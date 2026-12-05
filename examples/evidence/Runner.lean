@@ -9,7 +9,12 @@ in the OS sandbox) and prints `PASS`/`FAIL` per fixture.  A fixture is
 code.  `filter: false` switches the token restriction off, so that the second line of defence (the
 trailer's own checks, and Lean itself) is exercised on texts the filter would stop first.
 
-Usage: `noema-evidence-test [fixture-name ...]` from the repository root.
+`routine: false` marks a fixture that tests a rule another fixture already tests; it runs only in
+`--full` mode.  Every Lean launch costs about 7 s (importing the Noema oleans), so the routine run
+keeps one fixture per rule.
+
+Usage: `noema-evidence-test [--full] [fixture-name ...]` from the repository root.  Without names,
+routine mode runs the routine fixtures and `--full` runs all of them.
 -/
 open Noema Noema.Json Noema.Api Noema.Evidence NoemaShell.ProofCheck
 
@@ -39,14 +44,24 @@ def runFixture (repo : System.FilePath) (path : System.FilePath) : IO Bool := do
     IO.println s!"{if ok then "PASS" else "FAIL"} {name}: expected {expect}, got {got} ({ms} ms) {detail}"
     pure ok
 
+/-- A fixture is routine unless it says `"routine": false`. -/
+def isRoutine (path : System.FilePath) : IO Bool := do
+  let txt ← IO.FS.readFile path
+  pure (match parse txt with
+    | .ok j => (match j.get? "routine" with | some (.bool b) => b | _ => true)
+    | .error _ => true)
+
 def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
   let dir := repo / "examples" / "evidence"
+  let full := args.contains "--full"
+  let names := args.filter (· != "--full")
   let files ← dir.readDir
   let paths := (files.toList.map (·.path)).filter (fun p => p.extension == some "json")
   let paths := (paths.toArray.qsort (fun a b => a.toString < b.toString)).toList
-  let paths := if args.isEmpty then paths
-    else paths.filter fun p => args.contains (p.fileStem.getD "")
+  let paths ← if names.isEmpty then
+      (if full then pure paths else paths.filterM isRoutine)
+    else pure (paths.filter fun p => names.contains (p.fileStem.getD ""))
   let mut failed := 0
   for p in paths do
     unless ← runFixture repo p do failed := failed + 1

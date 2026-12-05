@@ -18,6 +18,7 @@ else
   if [ -n "$left" ]; then echo "UNRESOLVED CONFLICTS:"; echo "$left"; exit 1; fi
   git commit -qm "$msg" || true
 fi
+# This script builds and audits only. It runs no tests: the coordinator runs scripts/test.sh on the stack.
 # Every lean_exe/lean_lib target the lakefile declares (so new test exes are built too).
 targets=$(grep -oE '^lean_(exe|lib) [A-Za-z0-9_]+' lakefile.lean | awk '{print $2}' | tr '\n' ' ')
 lake build $targets 2>&1 | grep -E "^error" | head -20
