@@ -98,6 +98,10 @@ inductive Evidence where
   | leanTerm (term : String)
   /-- An explicitly recorded assumption. -/
   | assume (reason : String)
+  /-- A rewrite certificate for `obsEq a b`: the steps (registered rule name,
+  position path) that rewrite `a` into exactly `b`.  Replayed against the
+  verified rule registry (`Noema.Optimize.checkCert`). -/
+  | rewrite (steps : List (String × List Nat))
   deriving Repr, Inhabited, DecidableEq
 
 structure EvidenceDecl where

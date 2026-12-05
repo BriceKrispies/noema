@@ -209,6 +209,7 @@ def Evidence.ceiling : Evidence → VStatus
   | .leanTerm _ => .proven
   | .bounded _ _ => .boundedVerified
   | .assume _ => .assumed
+  | .rewrite _ => .proven
 
 /-- Cap a verifier answer by the evidence's ceiling (never upgrade). -/
 def clamp (e : Evidence) (st : VStatus) : VStatus :=
@@ -235,7 +236,8 @@ theorem verifyOne_ob (V : Verifier) (prog : Program) (ev : List (PropId × Evide
 
 /-- **No upgrade**: `proven` is recorded only when the obligation is stated,
 evidence for it was found, that evidence can support a proof (a decision
-procedure or a kernel-checked term) and the verifier answered `proven`. -/
+procedure, a kernel-checked term or a rewrite certificate) and the verifier
+answered `proven`. -/
 theorem verify_no_upgrade {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : TxnObligation}
     (h : (verifyOne V prog ev ob).status = .proven) :
     ∃ st e, ob.stmt = some st ∧ ev.lookup ob.key = some e ∧ Evidence.ceiling e = .proven ∧

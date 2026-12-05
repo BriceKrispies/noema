@@ -65,3 +65,6 @@ import Noema.Rewrite.Bisim
 import Noema.Rewrite.Sound
 import Noema.Rewrite.Normal
 import Noema.Rewrite.Rules
+import Noema.Optimize.Cert
+import Noema.Optimize.Search
+import Noema.Api.Optimize
