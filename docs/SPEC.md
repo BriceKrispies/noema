@@ -112,6 +112,12 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   calls at generation time). `SemObject.mir version bytes` and
   `SemObject.spirv bytes` hold opaque nyn MIR and SPIR-V modules (no semantics
   yet; canonical, JSON and persisted encodings only).
+* **Command schemas** (`SemObject.cmdschema`, `CmdSchemaDecl`): the closed vocabulary of commands a
+  pure-step-function program may emit towards its host, each with ordered, named, typed fields
+  (`int`, `str`, `path`). A policy over it (grants with per-field constraints) is applied by the pure
+  gate `Noema.Gate.filter` (default deny, proofs in `Noema/Gate/Filter.lean`), with a C mirror in
+  `ffi/gate`; see `docs/SECURITY.md`, "Command gate". A `cmdschema` has canonical, JSON and
+  persisted encodings (`decCmdSchemaDecl_enc`) and a well-formedness check (diagnostic `cmdSchemaDecl`).
 * **External tools** (`SemObject.tool`, `ToolDecl`): a `tool` object is an external binary
   as data: its SHA-256 (the only thing that makes a file on disk *this* tool), candidate
   locations (hints), an **argument schema**, declared input/output path scopes, environment

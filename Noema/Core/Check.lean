@@ -1,6 +1,7 @@
 import Noema.Core.Typing
 import Noema.Graph.Object
 import Noema.Tool.Wf
+import Noema.Gate.Wf
 /-!
 # Verified type checker
 
@@ -92,6 +93,8 @@ inductive Diag where
   /-- A `primitive` declaration that is not admissible (shape of its type, or its fast
   implementation does not fit the declared type). -/
   | primitiveDecl (id : String) (why : String)
+  /-- A `cmdschema` declaration that is not well-formed (`Noema.Gate.CmdSchemaDecl.wf`). -/
+  | cmdSchemaDecl (id : String) (why : String)
   deriving Repr, Inhabited
 
 /-! ## Latent-effect inclusion -/
@@ -538,6 +541,10 @@ def checkObject (P : Program) : ObjId → SemObject → Except Diag Unit
     match Noema.Tool.ToolDecl.wf td with
     | .ok () => .ok ()
     | .error why => .error (.toolDecl id why)
+  | id, .cmdschema sd =>
+    match Noema.Gate.CmdSchemaDecl.wf sd with
+    | .ok () => .ok ()
+    | .error why => .error (.cmdSchemaDecl id why)
   | _, .defn dd =>
     match infer P [] [] dd.body with
     | .error d => .error d

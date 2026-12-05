@@ -146,3 +146,10 @@ lean_exe noemacemitprobe where
   srcDir := "plugins/nyn"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The command gate (WG-6256): demo, `cmdschema` object checks, and a randomized differential test of
+the Lean gate against its C mirror (`ffi/gate`) compiled with gcc. -/
+lean_exe noemagatetest where
+  exeName := "noema-gate-test"
+  root := `NoemaTests.GateTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

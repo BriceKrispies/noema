@@ -575,6 +575,9 @@ def encObject : SemObject → J
   | .spirv b => .obj [("spirv", .obj [("hex", .str (Noema.Persist.hexStr b))])]
   | .tool d => .obj [("tool", encToolDecl d)]
   | .primitive d => .obj [("primitive", encPrimitiveDeclJ d)]
+  | .cmdschema d => .obj [("cmdschema", .obj [("commands", .arr (d.commands.map fun c =>
+      .obj [("name", .str c.name), ("fields", .arr (c.fields.map fun f =>
+        .obj [("name", .str f.name), ("ty", .str (match f.ty with | .int => "int" | .str => "str" | .path => "path"))]))]))])]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -602,6 +605,15 @@ def decObject : J → D SemObject
     .ok (.spirv (← need (Noema.Persist.unhex (← fieldStr j "hex")) "spirv: malformed hex"))
   | .obj [("tool", j)] => do .ok (.tool (← decToolDecl j))
   | .obj [("primitive", j)] => do .ok (.primitive (← decPrimitiveDeclJ j))
+  | .obj [("cmdschema", j)] => do
+    let decF (f : J) : D CmdField := do
+      let ty ← match (← fieldStr f "ty") with
+        | "int" => .ok FieldTy.int | "str" => .ok FieldTy.str | "path" => .ok FieldTy.path
+        | _ => .error "unknown command field type"
+      .ok { name := ← fieldStr f "name", ty := ty }
+    let decC (c : J) : D CmdDecl := do
+      .ok { name := ← fieldStr c "name", fields := ← decList decF (← field c "fields") }
+    .ok (.cmdschema { commands := ← decList decC (← field j "commands") })
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

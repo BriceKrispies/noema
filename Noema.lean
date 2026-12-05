@@ -80,6 +80,9 @@ import Noema.Evidence.Obligation
 import Noema.Nyn.NMIR
 import Noema.Nyn.NMIRCanon
 import Noema.Tool.Wf
+import Noema.Gate.Wf
+import Noema.Gate.Filter
+import Noema.Gate.CGen
 import Noema.Tool.Spec
 import Noema.Tool.Auth
 import Noema.Core.NumFacts

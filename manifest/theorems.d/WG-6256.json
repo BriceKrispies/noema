@@ -1,0 +1,92 @@
+[
+ {
+  "id": "Noema.Gate.filter_eq_allow_iff",
+  "statement": "filter p c = allow <-> p.Allows c",
+  "intent": "The gate allows exactly the commands of the schema with well-typed arguments that some grant admits (soundness and completeness)",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.allow_granted",
+  "statement": "filter p c = allow -> exists g in p.grants, g.cmd = c.name",
+  "intent": "A decision allows only commands the policy grants",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.allow_typed",
+  "statement": "filter p c = allow -> the command is in the schema and its arguments are well typed",
+  "intent": "Allowed commands are schema commands with typed arguments",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.default_deny",
+  "statement": "filter {schema, grants := []} c != allow",
+  "intent": "Default deny: a policy without grants allows nothing",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.deny_unknown",
+  "statement": "schema has no command c.name -> filter p c = deny unknownCommand",
+  "intent": "A command outside the schema is denied whatever the grants",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.deny_ungranted",
+  "statement": "no grant names c.name -> filter p c != allow",
+  "intent": "A command with no grant is denied",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.filter_mono",
+  "statement": "same schema, p.grants subset q.grants, filter p c = allow -> filter q c = allow",
+  "intent": "The gate is monotone in grants",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.admits_tighten",
+  "statement": "g' has g's command and at least g's constraints: admits g' c -> admits g c",
+  "intent": "Adding constraints to a grant only narrows what it admits",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Gate.allow_paths_safe",
+  "statement": "filter p c = allow, path s among c.args -> pathOk s and no component of s is '..'",
+  "intent": "Every path argument of an allowed command is a relative, traversal-free resource path",
+  "module": "Noema.Gate.Filter",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Canon.decCmdSchemaDecl_enc",
+  "statement": "decCmdSchemaDecl (encCmdSchemaDecl d ++ rest) = some (d, rest)",
+  "intent": "Command schemas round-trip through the canonical encoding",
+  "module": "Noema.Graph.Canon",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ }
+]
