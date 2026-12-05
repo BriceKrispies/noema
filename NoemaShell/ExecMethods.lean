@@ -98,8 +98,8 @@ def manifestJ (man : AuthorityManifest) : J :=
 def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
   match prepare sv permitted p with
   | .error e => pure (.error e)
-  | .ok (prog, man, _, _, primRep) =>
-    match genLeanChecked prog man with
+  | .ok (prog, man, rv, _, primRep) =>
+    match genLeanChecked prog man (snapshotTypes rv.snapshot prog) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
@@ -122,7 +122,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
                        ("outcome", match parse o.json with | .ok j => j | .error _ => .str o.json),
                        ("console", .str h.console), ("toolRuns", .arr log)]))
     else
-    match genLeanChecked prog man with
+    match genLeanChecked prog man (snapshotTypes rv.snapshot prog) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with

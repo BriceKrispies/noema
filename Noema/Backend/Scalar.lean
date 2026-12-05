@@ -227,36 +227,17 @@ private def sc (n : String) : String := "Noema.Backend.Sc." ++ n
 private def iw (w : IntWidth) : String := ctorArg w
 private def fw (w : FloatWidth) : String := ctorArg w
 
-/-- Fixed-width natives, dispatched on the width so the carrier type is known. -/
-def ibinN (w : IntWidth) (op : IntOp) : SRep.Fn [w.srep, w.srep] (Except String w.srep.T) :=
-  match w with
-  | .u8 => Sc.ibin (α := UInt8) .u8 op | .u16 => Sc.ibin (α := UInt16) .u16 op
-  | .u32 => Sc.ibin (α := UInt32) .u32 op | .u64 => Sc.ibin (α := UInt64) .u64 op
-  | .i32 => Sc.ibin (α := UInt32) .i32 op | .i64 => Sc.ibin (α := UInt64) .i64 op
-
-def iunN (w : IntWidth) (op : IntUnOp) : SRep.Fn [w.srep] (Except String w.srep.T) :=
-  match w with
-  | .u8 => fun a => .ok (Sc.iun (α := UInt8) .u8 op a) | .u16 => fun a => .ok (Sc.iun (α := UInt16) .u16 op a)
-  | .u32 => fun a => .ok (Sc.iun (α := UInt32) .u32 op a) | .u64 => fun a => .ok (Sc.iun (α := UInt64) .u64 op a)
-  | .i32 => fun a => .ok (Sc.iun (α := UInt32) .i32 op a) | .i64 => fun a => .ok (Sc.iun (α := UInt64) .i64 op a)
-
-def icmpN (w : IntWidth) (c : NumCmp) : SRep.Fn [w.srep, w.srep] (Except String Bool) :=
-  match w with
-  | .u8 => fun a b => .ok (Sc.icmp (α := UInt8) .u8 c a b) | .u16 => fun a b => .ok (Sc.icmp (α := UInt16) .u16 c a b)
-  | .u32 => fun a b => .ok (Sc.icmp (α := UInt32) .u32 c a b) | .u64 => fun a b => .ok (Sc.icmp (α := UInt64) .u64 c a b)
-  | .i32 => fun a b => .ok (Sc.icmp (α := UInt32) .i32 c a b) | .i64 => fun a b => .ok (Sc.icmp (α := UInt64) .i64 c a b)
-
 /-- Lift a function on a width's carrier with a `Bits` instance, uniformly over widths. -/
-def IntWidth.bitsInst : (w : IntWidth) → Sc.Bits w.srep.T
+@[reducible] def _root_.Noema.IntWidth.bitsInst : (w : IntWidth) → Sc.Bits w.srep.T
   | .u8 => inferInstanceAs (Sc.Bits UInt8) | .u16 => inferInstanceAs (Sc.Bits UInt16)
   | .u32 => inferInstanceAs (Sc.Bits UInt32) | .u64 => inferInstanceAs (Sc.Bits UInt64)
   | .i32 => inferInstanceAs (Sc.Bits UInt32) | .i64 => inferInstanceAs (Sc.Bits UInt64)
 
-def FloatWidth.bitsInst : (w : FloatWidth) → Sc.Bits w.srep.T
+@[reducible] def _root_.Noema.FloatWidth.bitsInst : (w : FloatWidth) → Sc.Bits w.srep.T
   | .f32 => inferInstanceAs (Sc.Bits UInt32) | .f64 => inferInstanceAs (Sc.Bits UInt64)
 
 /-- The native implementation of a primitive, if any. -/
-def Prim.native? : Prim → Option Native
+def _root_.Noema.Prim.native? : Prim → Option Native
   | .intAdd => some ⟨sc "intAdd", [.int, .int], .int, false, fun a b => .ok (Sc.intAdd a b)⟩
   | .intSub => some ⟨sc "intSub", [.int, .int], .int, false, fun a b => .ok (Sc.intSub a b)⟩
   | .intMul => some ⟨sc "intMul", [.int, .int], .int, false, fun a b => .ok (Sc.intMul a b)⟩
@@ -284,9 +265,12 @@ def Prim.native? : Prim → Option Native
   | .u64Eq => some ⟨sc "u64Eq", [.u64, .u64], .bool, false, fun a b => .ok (Sc.u64Eq a b)⟩
   | .u64OfInt => some ⟨sc "u64OfInt", [.int], .u64, true, Sc.u64OfInt⟩
   | .u64ToInt => some ⟨sc "u64ToInt", [.u64], .int, false, fun a => .ok (Sc.u64ToInt a)⟩
-  | .iBin op w => some ⟨s!"({sc "ibin"} {iw w} {ctorArg op})", [w.srep, w.srep], w.srep, true, ibinN w op⟩
-  | .iUn op w => some ⟨s!"({sc "iun"} {iw w} {ctorArg op})", [w.srep], w.srep, false, iunN w op⟩
-  | .iCmp c w => some ⟨s!"({sc "icmp"} {iw w} {ctorArg c})", [w.srep, w.srep], .bool, false, icmpN w c⟩
+  | .iBin op w => some ⟨s!"({sc "ibin"} {iw w} {ctorArg op})", [w.srep, w.srep], w.srep, true,
+      fun a b => @Sc.ibin _ w.bitsInst w op a b⟩
+  | .iUn op w => some ⟨s!"({sc "iun"} {iw w} {ctorArg op})", [w.srep], w.srep, false,
+      fun a => .ok (@Sc.iun _ w.bitsInst w op a)⟩
+  | .iCmp c w => some ⟨s!"({sc "icmp"} {iw w} {ctorArg c})", [w.srep, w.srep], .bool, false,
+      fun a b => .ok (@Sc.icmp _ w.bitsInst w c a b)⟩
   | .iConv s d => some ⟨s!"({sc "iconv"} {iw s} {iw d})", [s.srep], d.srep, false,
       fun a => .ok (@Sc.iconv _ _ s.bitsInst d.bitsInst s d a)⟩
   | .iOfInt w => some ⟨s!"({sc "iofint"} {iw w})", [.int], w.srep, true,
@@ -318,12 +302,22 @@ def Prim.native? : Prim → Option Native
   | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat => none
   | .callForeign _ _ _ => none
 
+theorem _root_.Except.map_map_eq {ε α β γ : Type} {f : β → γ} {g : α → β} {h : α → γ} (e : Except ε α)
+    (hfg : ∀ x, f (g x) = h x) : (e.map g).map f = e.map h := by
+  cases e <;> simp [Except.map, hfg]
+
 /-- **Native agreement.**  Every native primitive computes `Prim.eval` on unboxed values:
 on boxed native arguments, the reference result is the native result, boxed. -/
 theorem Native.sound {p : Prim} {n : Native} (h : p.native? = some n) (xs : SRep.Args n.args) :
     Prim.eval p (SRep.boxArgs n.args xs) = n.run xs := by
-  cases p with
-  | iBin op w => sorry
-  | _ => sorry
+  cases p <;> simp only [Prim.native?, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+    (try cases ‹IntWidth›) <;> (try cases ‹FloatWidth›) <;> (try cases ‹IntWidth›) <;>
+    simp only [SRep.Args, IntWidth.srep, FloatWidth.srep, FloatWidth.bitsW] at xs <;>
+    (repeat (first | obtain ⟨_, xs⟩ := xs)) <;>
+    first
+    | rfl
+    | (simp only [Prim.eval, litBin, litUn, SRep.boxArgs, SRep.box, Native.run, SRep.Fn.call,
+        IntWidth.get, Sc.ibin, Sc.iofint, Sc.Bits.toNat, Sc.Bits.ofNat, IntWidth.srep]
+       apply Eq.symm; apply Except.map_map_eq; intro; rfl)
 
 end Noema.Backend

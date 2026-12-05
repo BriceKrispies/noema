@@ -1,38 +1,87 @@
 import Noema.Backend.Host
+import Noema.Backend.Scalar
+import Noema.Backend.ConstCode
 import Noema.Authority.Manifest
+import Noema.Graph.Object
 /-!
 # Native backend: IR → Lean source
 
-`genLean prog manifest` prints an `IRProgram` as a Lean module that the shell builder
+`genLean prog manifest types` prints an `IRProgram` as a Lean module that the shell builder
 (`NoemaShell.NativeBuild`) elaborates (the Lean kernel checks the generated
-definitions' types) and compiles to C and a native executable.
+definitions' types) and compiles to C and a native executable.  `types` (`GenTypes`,
+`snapshotTypes`) are kernel facts from the type-checked snapshot the program was lowered
+from: each global's definition type and each algebraic type's constructors.  The IR itself
+is untyped; without `types` the generator still works, with fewer native representations.
 
-Shape of the generated module (direct style, closures as data):
+## Shape of the generated module
 
-* one `partial def f<i> (self : NV) (cenv : List NV) (arg : NV) : RtM NV` per lifted
-  function, whose environment is `arg :: self :: cenv` as in the IR machine;
-* one `partial def g<i> (_ : Unit) : RtM NV` per global and `entry` for the entry
-  expression, evaluated in the empty environment on every reference (as `irStep`
-  does for `global`);
-* a dispatch function `apply : NV → NV → RtM NV` matching the closure's code index;
-* `NV` is `Noema.Compile.IRValue` and `RtM` the shell runtime's monad
-  (`NoemaShell.Rt`); primitives call `primV`, i.e. `Noema.Backend.primApply`, i.e.
-  `Noema.Prim.eval`; `perform` calls `performV`, which decides with the pure
-  `Noema.Backend.hostPlan` on the effective authority embedded as `authority`.
+* **Known functions are first-order.**  A global whose body is a chain of `k` nested
+  closures (`fn x0 => fn x1 => ... body`, each closure created only there) gets an
+  uncurried function `G<g> (x0 ... x<k-1>)`.  Its parameters and result are native
+  scalars where the definition's kernel type says so (`peelSig`), else `NV`.  A call of the global with at
+  least `k` arguments, and a recursive call through any of its `self` positions, is a
+  direct call of `G<g>`: no closure allocation, no `apply` dispatch.  The closure values
+  `self0 ...` are still bound (as `nclo`) for the places that use them as values.
+* **Other closures** stay data: `partial def f<i> (self) (cenv) (arg)` per lifted function
+  (environment `arg :: self :: cenv`, as in the IR machine) and `apply`, a dispatch on the
+  code index.  The last function of a known chain forwards to `G<g>`.
+* `partial def g<i> (_ : Unit)` per global and `entry`, evaluated on every reference, as
+  `irStep` does for `global` (a reference to a known function is just its closure value).
 
-Evaluation order is the IR machine's: function before argument, constructor and
-primitive arguments left to right, `let` value before body, condition before branch.
+## Monads
 
-**Environments.**  Variables bound by `fn`, `let` and the function header are Lean
-locals (static de Bruijn positions).  A `case` alternative binds as many fields as the
-runtime value carries (see `Noema.Compile.IR`), so from there on the environment is a
-runtime list (`caseV` passes `fields.reverse ++ env`, exactly the IR machine's
-environment) and variables are looked up with `envGet`.  `mkClo` captures the whole
-current environment, as in the IR.
+`RtM` (authority, host actions, failure) only where effects are reachable: a known function
+whose body performs no effect, calls no closure, evaluates no value global and calls only
+such functions (`pureFunctions`, a greatest fixpoint over `effE`) runs in `PM = Except
+RunOutcome` (failure only) and is lifted (`liftP`) where effectful code calls it.
 
-Generated local names are `v<d>` / `e<d>` with `d` the lexical nesting depth, so no two
-visible locals share a name.  The generated code is *output*: it may use `partial`;
-the audited library (`Noema.*`) stays total and pure.
+## Values
+
+A value whose IR type is statically known is a **native Lean scalar** (`Noema.Backend.SRep`:
+`Int`, `Bool`, `String`, `UInt8`..`UInt64`, float bit patterns): literals, results of
+primitives (`Prim.sig`), `let`-bound variables and `if` expressions over those.  The uniform
+value `NV` (= `IRValue`) is used only at polymorphic boundaries: function arguments and
+results, constructor fields, closure environments, globals, effect arguments.  Primitives
+with a native implementation (`Prim.native?`) run it directly on native values
+(`Native.sound`: it computes `Prim.eval`); a boxed argument is unboxed by a pattern match
+whose other branch falls back to `primV` on the boxed values (`primApply`, the reference
+step), so even an argument of an unexpected shape gives the reference outcome.  Arguments
+of known functions with native parameters are unboxed at the call (a well-typed program
+always passes the declared type; anything else is a structured `stuck`).
+
+## Environments
+
+Variables bound by function headers, `let` and `case` alternatives are Lean locals at
+static de Bruijn positions.  A `case` alternative binds its fields as locals when its arity
+is known statically (`altShape`): from the scrutinee's algebraic type when that is known
+(`exprAdt`: parameters and results of known functions, constructor fields, constructors) and
+its declaration has one constructor per alternative, else when every constructor site of
+the program with that tag, of a type that can have that many constructors, has the same
+arity (`GenInfo.caseArity`; the only constructor values at run time are made by the
+program's `con` nodes — host responses are literals).  Both rely on the program being well
+typed, as the snapshot is.  Other alternatives build the IR machine's environment
+`fields.reverse ++ env` at run time and read it with `envGet`.
+
+## Constants
+
+A closed constructor expression of at least `constThreshold` nodes (embedded input data)
+is emitted as `constV "<encoding>"` (`Noema.Backend.ConstCode`): the string is decoded once
+(Lean hoists the closed term), so elaboration and C compilation cost a string literal
+instead of a term per node.
+
+## Loops
+
+Every direct call in tail position is emitted as the function's result (no `bind` after it),
+so a tail-recursive IR function — a self call through `self` in tail position — is a direct
+self tail call, which the Lean compiler turns into a jump (a loop in the emitted C).
+
+Evaluation order is the IR machine's: function before argument (a direct call's skipped
+intermediate closures are pure), constructor and primitive arguments left to right, `let`
+value before body, condition before branch.  Generated local names (`v<d>`, `c<d>_<j>`,
+`e<d>`, `u<d>_<j>`, `k<d>`, ...) carry the nesting depth `d`, so no two visible locals
+share a name.  The generated code is *output*: it may use `partial`; the audited library
+(`Noema.*`) stays total and pure (generation recurses on a fuel bounded by the expression
+size).
 -/
 namespace Noema.Backend
 
@@ -85,110 +134,659 @@ def capSrc (c : Capability) : String :=
 
 def policySrc (p : Policy) : String := "[" ++ ", ".intercalate (p.map capSrc) ++ "]"
 
+/-! ## Representations -/
+
+/-- A value's representation: a native scalar, or the uniform `NV` (`none`). -/
+abbrev Rep := Option SRep
+
+def Rep.ty : Rep → String
+  | some r => r.leanTy
+  | none => "NV"
+
+/-- The value as an `NV` term. -/
+def boxSrc : Rep → String → String
+  | none, x => x
+  | some r, x => s!"(nlit (Noema.Lit.{r.ctor} {x}))"
+
+/-- Join of the representations of two branches (`none` outer: the branch never returns). -/
+def joinRep : Option Rep → Option Rep → Rep
+  | none, none => none
+  | some r, none | none, some r => r
+  | some r, some s => if r == s then r else none
+
+/-! ## Program analysis -/
+
+mutual
+def cloSitesE (acc : Array Nat) : IRExpr → Array Nat
+  | .mkClo f => if f < acc.size then acc.modify f (· + 1) else acc
+  | .app f a | .letE f a => cloSitesE (cloSitesE acc f) a
+  | .con _ _ as | .prim _ as => cloSitesEs acc as
+  | .case s as => cloSitesEs (cloSitesE acc s) as
+  | .ite c t e => cloSitesE (cloSitesE (cloSitesE acc c) t) e
+  | .perform _ a => cloSitesE acc a
+  | .var _ | .lit _ | .global _ | .fail _ => acc
+def cloSitesEs (acc : Array Nat) : List IRExpr → Array Nat
+  | [] => acc
+  | e :: es => cloSitesEs (cloSitesE acc e) es
+end
+
+mutual
+/-- `(type, tag, arity)` of every constructor site. -/
+def conSitesE : IRExpr → List (TypeId × Nat × Nat)
+  | .con t k as => (t, k, as.length) :: conSitesEs as
+  | .prim _ as => conSitesEs as
+  | .app f a | .letE f a => conSitesE f ++ conSitesE a
+  | .case s as => conSitesE s ++ conSitesEs as
+  | .ite c t e => conSitesE c ++ conSitesE t ++ conSitesE e
+  | .perform _ a => conSitesE a
+  | .var _ | .lit _ | .mkClo _ | .global _ | .fail _ => []
+def conSitesEs : List IRExpr → List (TypeId × Nat × Nat)
+  | [] => []
+  | e :: es => conSitesE e ++ conSitesEs es
+end
+
+/-- Static facts the generator uses. -/
+structure GenInfo where
+  /-- number of globals -/
+  ng : Nat
+  /-- per global: the lifted functions of its closure chain (empty: not a known function) -/
+  chains : Array (List Nat)
+  /-- per lifted function: `(g, k)` when it is the last function of global `g`'s chain of `k` -/
+  lastOf : Array (Option (Nat × Nat))
+  /-- distinct constructor sites `(type, tag, arity)` -/
+  sites : List (TypeId × Nat × Nat)
+  /-- per type: the number of tags its sites use (`1 + max tag`) -/
+  ntags : List (TypeId × Nat)
+  /-- per type: its declared constructors' field types, when known -/
+  ctors : List (TypeId × List (List Ty)) := []
+  /-- per global with a chain: algebraic type ids of its parameters and of its result -/
+  sigAdts : Array (List (Option TypeId) × Option TypeId) := #[]
+  /-- per global with a chain: representations of its parameters and of its result -/
+  sigs : Array (List Rep × Rep)
+  /-- per global with a chain: `G<g>` reaches no effect (runs in `PM`, not `RtM`) -/
+  pureG : Array Bool := #[]
+
+/-- Follow `funs[f].body = mkClo f'` while each next closure is created only there. -/
+def chainFrom (prog : IRProgram) (sites : Array Nat) : Nat → Nat → List Nat
+  | 0, f => [f]
+  | fuel + 1, f =>
+    match prog.funs[f]? with
+    | some ⟨.mkClo f'⟩ => if sites.getD f' 0 == 1 && f' != f then f :: chainFrom prog sites fuel f' else [f]
+    | _ => [f]
+
+/-- Parameter and result representations of a function of `k` arguments of type `t`. -/
+def peelSig : Nat → Ty → Option (List Rep × Rep)
+  | 0, t => some ([], SRep.ofTy t)
+  | k + 1, .arrow a _ b => (peelSig k b).map fun (ps, r) => (SRep.ofTy a :: ps, r)
+  | _ + 1, _ => none
+
+/-- Kernel facts about a lowered program, from the (type-checked) snapshot it was lowered
+from: the type of each global's definition and the constructor count of each type. -/
+structure GenTypes where
+  globals : List (Option Ty) := []
+  ctors : List (TypeId × List (List Ty)) := []
+
+/-- The algebraic type id of a kernel type. -/
+def adtOf : Ty → Option TypeId
+  | .adt t _ => some t
+  | _ => none
+
+/-- Algebraic type ids of the parameters and result of a function of `k` arguments. -/
+def peelAdts : Nat → Ty → Option (List (Option TypeId) × Option TypeId)
+  | 0, t => some ([], adtOf t)
+  | k + 1, .arrow a _ b => (peelAdts k b).map fun (ps, r) => (adtOf a :: ps, r)
+  | _ + 1, _ => none
+
+def GenInfo.of (prog : IRProgram) (tys : GenTypes) : GenInfo :=
+  let nf := prog.funs.length
+  let sites0 := cloSitesE (Array.replicate nf 0) prog.entry
+  let sites1 := prog.globals.foldl (fun acc g => cloSitesE acc g.body) sites0
+  let sites := prog.funs.foldl (fun acc f => cloSitesE acc f.body) sites1
+  let chains := prog.globals.toArray.map fun g =>
+    match g.body with
+    | .mkClo f => if f < nf && sites.getD f 0 == 1 then chainFrom prog sites nf f else []
+    | _ => []
+  let lastOf := (List.range chains.size).foldl (fun (acc : Array (Option (Nat × Nat))) g =>
+      match (chains.getD g []).getLast? with
+      | some f => acc.setIfInBounds f (some (g, (chains.getD g []).length))
+      | none => acc) (Array.replicate nf none)
+  let cs := conSitesE prog.entry ++ prog.globals.flatMap (fun g => conSitesE g.body) ++
+    prog.funs.flatMap (fun f => conSitesE f.body)
+  let sites := cs.eraseDups
+  let ntags := sites.foldl (fun (acc : List (TypeId × Nat)) (t, k, _) =>
+    match acc.lookup t with
+    | some n => if k + 1 > n then (t, k + 1) :: acc.filter (·.1 != t) else acc
+    | none => (t, k + 1) :: acc) []
+  let ctors := tys.ctors
+  let sigAdts := (Array.range chains.size).map fun g =>
+    let k := (chains.getD g []).length
+    match (tys.globals[g]?.getD none).bind (peelAdts k) with
+    | some sg => sg
+    | none => (List.replicate k none, none)
+  let sigs := (Array.range chains.size).map fun g =>
+    let k := (chains.getD g []).length
+    match (tys.globals[g]?.getD none).bind (peelSig k) with
+    | some sg => sg
+    | none => (List.replicate k none, none)
+  { ng := prog.globals.length, chains, lastOf, sites, ntags, ctors, sigAdts, sigs }
+
+def GenInfo.sig (gi : GenInfo) (g : Nat) : List Rep × Rep := gi.sigs.getD g ([], none)
+
+/-- Arity of tag `i` in a `case` with `m` alternatives, when every constructor site with
+that tag, of a type that can have `m` constructors (declared with exactly `m`, or, for a
+type whose declaration is not known, using at most `m` tags), has the same arity.  A
+well-typed `case` has one alternative per constructor of its scrutinee's type, and every
+constructor value is made by one of the program's `con` sites, so in a well-typed program
+the scrutinee then always carries exactly that many fields. -/
+def GenInfo.caseArity (gi : GenInfo) (m i : Nat) : Option Nat :=
+  let fits (t : TypeId) : Bool := match gi.ctors.lookup t with
+    | some cs => cs.length == m
+    | none => (gi.ntags.lookup t).getD 0 ≤ m
+  let ar := gi.sites.filterMap fun (t, k, n) =>
+    if k == i && fits t then some n else none
+  match ar.eraseDups with
+  | [n] => some n
+  | _ => none
+
+def GenInfo.arity (gi : GenInfo) (g : Nat) : Nat := (gi.chains.getD g []).length
+
+/-- Where the code being generated lives. -/
+inductive SelfCtx where
+  | none
+  /-- generic lifted function `f<i>`: local `self` is `.clo i cenv` -/
+  | clo (i : Nat)
+  /-- `G<g>` of a chain of `k`: locals `s<j>` are the chain's closures, `x<j>` its arguments -/
+  | glob (g k : Nat)
+
+def GenInfo.isPure (gi : GenInfo) (g : Nat) : Bool := gi.pureG.getD g false
+
+/-- The monad of the code being generated: `PM` (failure only) in a direct function that
+reaches no effect, `RtM` (authority, host, failure) elsewhere. -/
+def GenInfo.monad (gi : GenInfo) : SelfCtx → String
+  | .glob g _ => if gi.isPure g then "PM" else "RtM"
+  | _ => "RtM"
+
+/-- A call of `G<g>` from code in context `sc` (lifted when a pure function is called from
+effectful code). -/
+def GenInfo.callG (gi : GenInfo) (sc : SelfCtx) (g : Nat) (call : String) : String :=
+  if gi.isPure g && gi.monad sc == "RtM" then s!"(liftP {call})" else call
+
 /-! ## Expressions -/
 
-/-- Compile-time environment: Lean names of the static positions (index 0 first) and a
-Lean term of type `List NV` holding the rest. -/
+/-- Compile-time environment: Lean names and representations of the static positions
+(index 0 first) and a Lean term of type `List NV` holding the rest. -/
 structure CEnv where
-  locals : List String
+  locals : List (String × Rep)
   tail : String
+  /-- algebraic type ids of the static positions, when known (aligned with `locals`) -/
+  adts : List (Option TypeId) := []
+
+def CEnv.adt (ce : CEnv) (i : Nat) : Option TypeId := (ce.adts[i]?).getD none
 
 /-- The whole current environment as a Lean `List NV` term. -/
 def CEnv.capture (ce : CEnv) : String :=
-  "(" ++ ce.locals.foldr (fun x acc => x ++ " :: " ++ acc) ce.tail ++ ")"
+  "(" ++ ce.locals.foldr (fun (x, r) acc => boxSrc r x ++ " :: " ++ acc) ce.tail ++ ")"
 
-/-- Run action `m`, bind its value to `v<d>` and continue. -/
-def bindSrc (m : String) (d : Nat) (k : Nat → String → String) : String :=
-  s!"(bindV {m} (fun v{d} => " ++ k (d + 1) s!"v{d}" ++ "))"
+/-- What to do with a value: return it from the function (`ret`), or continue with code
+`k depth term rep` whose type is `RtM rt`. -/
+inductive Cont where
+  /-- return from the function, whose result has this representation -/
+  | ret (r : Rep)
+  | k (f : Nat → String → Rep → String) (rt : String)
 
-def pureK : Nat → String → String := fun _ x => s!"(pureV {x})"
+def Cont.rt : Cont → String
+  | .ret r => r.ty
+  | .k _ rt => rt
+
+/-- Return value `x` (representation `rx`) from a function whose result is `r`. -/
+def retSrc (r : Rep) (x : String) (rx : Rep) (d : Nat) : String :=
+  if rx == r then s!"(pure {x})"
+  else match r, rx with
+    | none, _ => s!"(pure {boxSrc rx x})"
+    | some s, none => s!"(match {x} with | .lit (.{s.ctor} r{d}) => pure r{d} | _ => stuckV \"ill-typed result\")"
+    | some _, some _ => "(stuckV \"ill-typed result\")"
+
+def Cont.apply : Cont → Nat → String → Rep → String
+  | .ret r, d, x, rx => retSrc r x rx d
+  | .k f _, d, x, r => f d x r
+
+/-- Run action `m : RtM <ty r>` and continue (or, in tail position, return its result). -/
+def bindOrRet (m : String) (r : Rep) (d : Nat) : Cont → String
+  | .ret rr => if r == rr then m else s!"(bindV {m} (fun (v{d} : {r.ty}) => {retSrc rr s!"v{d}" r (d + 1)}))"
+  | .k f _ => s!"(bindV {m} (fun (v{d} : {r.ty}) => " ++ f (d + 1) s!"v{d}" r ++ "))"
 
 mutual
-/-- Generate code evaluating `e` and passing its value (a Lean term of type `NV`) and the
-next free depth to the continuation `k`.  `ng` is the number of globals. -/
-def genK (ng : Nat) (d : Nat) (ce : CEnv) : IRExpr → (Nat → String → String) → String
-  | .var i, k =>
-    match ce.locals[i]? with
-    | some x => k d x
-    | none => bindSrc s!"(envGet {ce.tail} {i - ce.locals.length})" d k
-  | .lit l, k => k d s!"(nlit {litSrc l})"
-  | .mkClo f, k => k d s!"(nclo {f} {ce.capture})"
-  | .app f a, k =>
-    genK ng d ce f fun d1 xf => genK ng d1 ce a fun d2 xa => bindSrc s!"(apply {xf} {xa})" d2 k
-  | .letE v b, k =>
-    genK ng d ce v fun d1 x =>
-      s!"(let v{d1} := {x}; " ++ genK ng (d1 + 1) { ce with locals := s!"v{d1}" :: ce.locals } b k ++ ")"
-  | .global g, k =>
-    if g < ng then bindSrc s!"(g{g} ())" d k
-    else bindSrc "(stuckV \"unknown definition\")" d k
-  | .con t c args, k =>
-    genArgs ng d ce args [] fun d1 xs => k d1 s!"(ncon {t.quote} {c} [{", ".intercalate xs}])"
-  | .case s alts, k =>
-    genK ng d ce s fun d1 x =>
-      bindSrc (s!"(caseV {x} {ce.capture} (fun tag e{d1} => match tag with" ++
-        genAlts ng (d1 + 1) s!"e{d1}" 0 alts ++ " | _ => stuckV \"missing case alternative\"))") d1 k
-  | .prim p args, k =>
-    genArgs ng d ce args [] fun d1 xs => bindSrc s!"(primV {primSrc p} [{", ".intercalate xs}])" d1 k
-  | .ite c t e, k =>
-    genK ng d ce c fun d1 x =>
-      bindSrc (s!"(iteV {x} (fun _ => " ++ genK ng (d1 + 1) ce t pureK ++ ") (fun _ => " ++
-        genK ng (d1 + 1) ce e pureK ++ "))") d1 k
-  | .perform op a, k =>
-    genK ng d ce a fun d1 x => bindSrc s!"(performV {op.quote} {x})" d1 k
-  | .fail m, _ => s!"(failV {m.quote})"
-/-- Arguments left to right; `acc` holds the values so far, reversed. -/
-def genArgs (ng : Nat) (d : Nat) (ce : CEnv) : List IRExpr → List String → (Nat → List String → String) → String
-  | [], acc, k => k d acc.reverse
-  | a :: as, acc, k => genK ng d ce a fun d1 x => genArgs ng d1 ce as (x :: acc) k
-/-- `case` alternatives `| i => body`; each body runs in the runtime environment `env`. -/
-def genAlts (ng : Nat) (d : Nat) (env : String) : Nat → List IRExpr → String
-  | _, [] => ""
-  | i, a :: as => s!" | {i} => (" ++ genK ng d ⟨[], env⟩ a pureK ++ ")" ++ genAlts ng d env (i + 1) as
+/-- Size of an expression (generation fuel is a multiple of it). -/
+def irNodes : IRExpr → Nat
+  | .app f a | .letE f a => irNodes f + irNodes a + 1
+  | .con _ _ as | .prim _ as => irNodesList as + 1
+  | .case s as => irNodes s + irNodesList as + 1
+  | .ite c t e => irNodes c + irNodes t + irNodes e + 1
+  | .perform _ a => irNodes a + 1
+  | .var _ | .lit _ | .mkClo _ | .global _ | .fail _ => 1
+def irNodesList : List IRExpr → Nat
+  | [] => 0
+  | e :: es => irNodes e + irNodesList es + 1
 end
 
-/-- Code of an expression in tail position. -/
-def genExpr (ng : Nat) (ce : CEnv) (e : IRExpr) : String := genK ng 0 ce e pureK
+/-- Generation fuel for an expression: every nested generator call consumes one unit and
+a call chain visits each node or list position at most twice. -/
+def irFuel (e : IRExpr) : Nat := 4 * irNodes e + 4
+
+/-- Head and arguments of an application spine. -/
+def irSpine : IRExpr → IRExpr × List IRExpr
+  | .app f a => let (h, as) := irSpine f; (h, as ++ [a])
+  | e => (e, [])
+
+/-- A primitive's native plan for the given argument representations: the native
+implementation, if every argument is either of its representation or boxed. -/
+def nativePlan (p : Prim) (rs : List Rep) : Option Native :=
+  match p.native? with
+  | some n =>
+    if rs.length == n.args.length && (rs.zip n.args).all (fun (r, a) => r.isNone || r == some a)
+    then some n else none
+  | none => none
+
+/-- Closed constructor expressions of at least this many nodes are embedded as one encoded
+string (`Noema.Backend.ConstCode`), decoded once at run time. -/
+def constThreshold : Nat := 16
+
+/-- Names `pfx0 .. pfx<n-1>`. -/
+def names (pfx : String) (n : Nat) : List String := (List.range n).map fun j => s!"{pfx}{j}"
+
+/-- A direct call for the head of a spine with `n` arguments: the call's prefix (function
+and the arguments already known) and the number of spine arguments it consumes. -/
+def directCall (gi : GenInfo) (sc : SelfCtx) (ce : CEnv) (h : IRExpr) (n : Nat) :
+    Option (String × Nat × List Rep × Rep × Option Nat) :=
+  match h with
+  | .global g =>
+    let k := gi.arity g
+    if 0 < k && k ≤ n then some (s!"G{g}", k, (gi.sig g).1, (gi.sig g).2, some g) else none
+  | .var i =>
+    match ce.locals[i]?, sc with
+    | some ("self", _), .clo fi => if 1 ≤ n then some (s!"f{fi} self cenv", 1, [none], none, none) else none
+    | some (x, _), .glob g k =>
+      match (List.range k).find? (fun j => x == s!"s{j}") with
+      | some j =>
+        let (ps, r) := gi.sig g
+        if k - j ≤ n then some (" ".intercalate (s!"G{g}" :: names "x" j), k - j, ps.drop j, r, some g) else none
+      | none => none
+    | _, _ => none
+  | _ => none
+
+/-- Pass argument values `xs` to parameters of representations `ps`: the argument terms and
+the code around the call (`wrap call`), which unboxes boxed arguments of scalar
+parameters (a mismatch is impossible in a well-typed program: `stuckV`). -/
+def passArgs (xs : List (String × Rep)) (ps : List Rep) (d : Nat) : List String × (String → String) :=
+  let idx := (List.range xs.length).zip (xs.zip (ps ++ List.replicate (xs.length - ps.length) none))
+  let terms := idx.map fun (i, (x, r), p) =>
+    if r == p then x else match p, r with
+      | none, _ => boxSrc r x
+      | some _, none => s!"a{d}_{i}"
+      | some _, some _ => x
+  let bad := idx.any fun (_, (_, r), p) => r != p && r.isSome && p.isSome
+  let unb := idx.filterMap fun (i, (x, r), p) =>
+    match p, r with
+    | some sp, none => some (x, s!"(.lit (.{sp.ctor} a{d}_{i}))")
+    | _, _ => none
+  let wrap (call : String) : String :=
+    if bad then "(stuckV \"ill-typed argument\")"
+    else if unb.isEmpty then call
+    else s!"(match {", ".intercalate (unb.map (·.1))} with | {", ".intercalate (unb.map (·.2))} => {call}" ++
+      s!" | {", ".intercalate (unb.map fun _ => "_")} => stuckV \"ill-typed argument\")"
+  (terms, wrap)
+
+/-- The algebraic type of an expression's value, when known statically: a variable of
+known type, a constructor, a full direct call of a function whose kernel result type is
+algebraic. -/
+def exprAdt (gi : GenInfo) (sc : SelfCtx) (ce : CEnv) (e : IRExpr) : Option TypeId :=
+  match e with
+  | .var i => ce.adt i
+  | .con t _ _ => some t
+  | .app _ _ =>
+    let (h, args) := irSpine e
+    match directCall gi sc ce h args.length with
+    | some (_, k, _, _, some g) => if args.length == k then (gi.sigAdts.getD g ([], none)).2 else none
+    | _ => none
+  | _ => none
+
+/-- Arity and field types (ids) of alternative `i` of a `case` with `m` alternatives on a
+scrutinee of algebraic type `sadt`: from the type's declaration when it is known and has
+`m` constructors (exact for a well-typed program), else `GenInfo.caseArity`. -/
+def altShape (gi : GenInfo) (sadt : Option TypeId) (m i : Nat) : Option (Nat × List (Option TypeId)) :=
+  match sadt.bind (gi.ctors.lookup ·) with
+  | some cs =>
+    if cs.length == m then (cs[i]?).map fun fs => (fs.length, fs.map adtOf)
+    else (gi.caseArity m i).map fun n => (n, List.replicate n none)
+  | none => (gi.caseArity m i).map fun n => (n, List.replicate n none)
+
+/-- Representation of an expression's value as seen by a continuation (`none`: the code
+never continues — a `fail` is reached first).  Mirrors `genK`. -/
+def repOf (gi : GenInfo) (sc : SelfCtx) (ls : List (String × Rep)) : Nat → IRExpr → Option Rep
+  | 0, _ => some none
+  | fuel + 1, e =>
+    match e with
+    | .var i => some ((ls[i]?.map (·.2)).getD none)
+    | .lit l => some ((SRep.ofLit l).map (·.1))
+    | .letE v b => (repOf gi sc ls fuel v).bind fun r => repOf gi sc (("_", r) :: ls) fuel b
+    | .prim p args =>
+      let rs := args.map (repOf gi sc ls fuel)
+      if rs.any Option.isNone then none
+      else match nativePlan p (rs.map (·.getD none)) with
+        | some n => some (some n.res)
+        | none => some none
+    | .ite c t e =>
+      match repOf gi sc ls fuel c with
+      | none => none
+      | some _ => some (joinRep (repOf gi sc ls fuel t) (repOf gi sc ls fuel e))
+    | .fail _ => none
+    | .app _ _ =>
+      let (h, args) := irSpine e
+      if (args.map (repOf gi sc ls fuel)).any Option.isNone then none
+      else match directCall gi sc ⟨ls, "", []⟩ h args.length with
+        | some (_, k, _, r, _) => if args.length == k then some r else some none
+        | none => (repOf gi sc ls fuel h).map fun _ => none
+    | .con _ _ args => if (args.map (repOf gi sc ls fuel)).any Option.isNone then none else some none
+    | .case s _ => (repOf gi sc ls fuel s).map fun _ => none
+    | .perform _ a => (repOf gi sc ls fuel a).map fun _ => none
+    | .mkClo _ | .global _ => some none
+
+/-- A primitive on argument values `xs`. -/
+def genPrim (mon : String) (p : Prim) (xs : List (String × Rep)) (d : Nat) (c : Cont) : String :=
+  let boxed := ", ".intercalate (xs.map fun (x, r) => boxSrc r x)
+  let generic := bindOrRet s!"(primV {primSrc p} [{boxed}])" none d c
+  match nativePlan p (xs.map (·.2)) with
+  | none => generic
+  | some n =>
+    let T := n.res.leanTy
+    let idx := (List.range xs.length).zip (xs.zip n.args)
+    let args := idx.map fun (i, (x, r), _) => if r.isNone then s!"u{d}_{i}" else x
+    let call := "(" ++ " ".intercalate (n.src :: args) ++ ")"
+    let unb := idx.filter fun (_, (_, r), _) => r.isNone
+    let cont := c.apply (d + 1) s!"v{d}" (some n.res)
+    if unb.isEmpty then
+      if n.fallible then
+        s!"(match ({call} : Except String {T}) with | .ok v{d} => " ++ cont ++ s!" | .error m{d} => failV m{d})"
+      else s!"(let v{d} : {T} := {call}; " ++ cont ++ ")"
+    else
+      let scruts := ", ".intercalate (unb.map fun (_, (x, _), _) => x)
+      let pats := ", ".intercalate (unb.map fun (i, _, a) => s!"(.lit (.{a.ctor} u{d}_{i}))")
+      let wild := ", ".intercalate (unb.map fun _ => "_")
+      let fast :=
+        if n.fallible then s!"(match ({call} : Except String {T}) with | .ok r{d} => k{d} r{d} | .error m{d} => failV m{d})"
+        else s!"(k{d} {call})"
+      s!"(let k{d} : {T} → {mon} {c.rt} := fun (v{d} : {T}) => " ++ cont ++
+        s!"; match {scruts} with | {pats} => {fast} | {wild} => " ++
+        s!"(bindV (primV {primSrc p} [{boxed}]) (fun (w{d} : NV) => match w{d} with " ++
+        s!"| .lit (.{n.res.ctor} r{d}) => k{d} r{d} | _ => stuckV \"primitive result\")))"
+
+mutual
+/-- Code evaluating `e` and passing its value to the continuation. -/
+def genK (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → IRExpr → Cont → String
+  | 0, _, _, _, _ => "(stuckV \"generator fuel\")"
+  | fuel + 1, d, ce, e, c =>
+    match e with
+    | .var i =>
+      match ce.locals[i]? with
+      | some (x, r) => c.apply d x r
+      | none => bindOrRet s!"(envGet {ce.tail} {i - ce.locals.length})" none d c
+    | .lit l =>
+      match SRep.ofLit l with
+      | some (r, src) => c.apply d src (some r)
+      | none => c.apply d s!"(nlit {litSrc l})" none
+    | .mkClo f => c.apply d s!"(nclo {f} {ce.capture})" none
+    | .app _ _ =>
+      let (h, args) := irSpine e
+      match directCall gi sc ce h args.length with
+      | some (pfx, k, ps, res, callee) =>
+        genArgs gi sc c.rt fuel d ce (args.take k) [] fun d1 xs =>
+          let (terms, wrap) := passArgs xs ps d1
+          let call0 := "(" ++ " ".intercalate (pfx :: terms) ++ ")"
+          let call := match callee with
+            | some g => gi.callG sc g call0
+            | none => call0
+          wrap (match args.drop k with
+            | [] => bindOrRet call res d1 c
+            | rest => bindOrRet call res d1
+                (.k (fun d2 xf rf => genApply gi sc fuel d2 ce (boxSrc rf xf) rest c) c.rt))
+      | none =>
+        genK gi sc fuel d ce h (.k (fun d1 xh rh => genApply gi sc fuel d1 ce (boxSrc rh xh) args c) c.rt)
+    | .letE v b =>
+      genK gi sc fuel d ce v (.k (fun d1 x r =>
+        s!"(let v{d1} : {r.ty} := {x}; " ++
+          genK gi sc fuel (d1 + 1)
+            { ce with locals := (s!"v{d1}", r) :: ce.locals, adts := exprAdt gi sc ce v :: ce.adts } b c ++ ")") c.rt)
+    | .global g =>
+      match gi.chains.getD g [] with
+      | f0 :: _ => c.apply d s!"(nclo {f0} [])" none
+      | [] =>
+        if g < gi.ng then bindOrRet s!"(g{g} ())" none d c
+        else bindOrRet "(stuckV \"unknown definition\")" none d c
+    | .con t k args =>
+      match constValue e with
+      | some v =>
+        if irNodes e ≥ constThreshold then bindOrRet s!"(constV {(encConst v).quote})" none d c
+        else genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
+          c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
+      | none =>
+      genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
+        c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
+    | .case s alts =>
+      genK gi sc fuel d ce s (.k (fun d1 x r =>
+        let body (ac : Cont) := s!"(caseOn {boxSrc r x} (fun tag fs{d1} => match tag, fs{d1} with" ++
+          genAlts gi sc fuel alts.length (exprAdt gi sc ce s) d1 ce 0 alts ac ++
+          " | _, _ => stuckV \"missing case alternative\"))"
+        match c with
+        | .ret _ => body c
+        | .k _ _ => bindOrRet (body (.ret none)) none d1 c) c.rt)
+    | .prim p args =>
+      genArgs gi sc c.rt fuel d ce args [] fun d1 xs => genPrim (gi.monad sc) p xs d1 c
+    | .ite cnd t el =>
+      genK gi sc fuel d ce cnd (.k (fun d1 x r =>
+        let branches (bc : Cont) :=
+          if r == some .bool then
+            s!"(if {x} then " ++ genK gi sc fuel (d1 + 1) ce t bc ++ " else " ++ genK gi sc fuel (d1 + 1) ce el bc ++ ")"
+          else
+            s!"(iteV {boxSrc r x} (fun _ => " ++ genK gi sc fuel (d1 + 1) ce t bc ++ ") (fun _ => " ++
+              genK gi sc fuel (d1 + 1) ce el bc ++ "))"
+        match c with
+        | .ret _ => branches c
+        | .k _ _ =>
+          let rr := joinRep (repOf gi sc ce.locals fuel t) (repOf gi sc ce.locals fuel el)
+          let bc := Cont.k (fun _ xb rb => s!"(pure ({if rb == rr then xb else boxSrc rb xb} : {rr.ty}))") rr.ty
+          bindOrRet (branches bc) rr d1 c) c.rt)
+    | .perform op a =>
+      genK gi sc fuel d ce a (.k (fun d1 x r => bindOrRet s!"(performV {op.quote} {boxSrc r x})" none d1 c) c.rt)
+    | .fail m => s!"(failV {m.quote})"
+/-- Arguments left to right; `acc` holds the values so far, reversed. -/
+def genArgs (gi : GenInfo) (sc : SelfCtx) (rt : String) : Nat → Nat → CEnv →
+    List IRExpr → List (String × Rep) → (Nat → List (String × Rep) → String) → String
+  | _, d, _, [], acc, k => k d acc.reverse
+  | 0, _, _, _ :: _, _, _ => "(stuckV \"generator fuel\")"
+  | fuel + 1, d, ce, a :: as, acc, k =>
+    genK gi sc fuel d ce a (.k (fun d1 x r => genArgs gi sc rt fuel d1 ce as ((x, r) :: acc) k) rt)
+/-- Apply the closure value `xf` to the remaining spine arguments, one at a time. -/
+def genApply (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → String →
+    List IRExpr → Cont → String
+  | _, d, _, xf, [], c => c.apply d xf none
+  | 0, _, _, _, _ :: _, _ => "(stuckV \"generator fuel\")"
+  | fuel + 1, d, ce, xf, a :: as, c =>
+    genK gi sc fuel d ce a (.k (fun d1 xa ra =>
+      let call := s!"(apply {xf} {boxSrc ra xa})"
+      match as with
+      | [] => bindOrRet call none d1 c
+      | _ => bindOrRet call none d1 (.k (fun d2 xf' _ => genApply gi sc fuel d2 ce xf' as c) c.rt)) c.rt)
+/-- `case` alternatives `| tag, fields => body`. -/
+def genAlts (gi : GenInfo) (sc : SelfCtx) :
+    Nat → Nat → Option TypeId → Nat → CEnv → Nat → List IRExpr → Cont → String
+  | _, _, _, _, _, _, [], _ => ""
+  | 0, _, _, _, _, _, _ :: _, _ => ""
+  | fuel + 1, m, sadt, d, ce, i, a :: as, c =>
+    let arm :=
+      match altShape gi sadt m i with
+      | some (n, fadts) =>
+        let fields := names s!"c{d}_" n
+        let ce' := { ce with locals := fields.reverse.map (·, none) ++ ce.locals,
+                             adts := fadts.reverse ++ ce.adts }
+        s!" | {i}, [{", ".intercalate fields}] => (" ++ genK gi sc fuel (d + 1) ce' a c ++ ")"
+      | none =>
+        s!" | {i}, _ => (let e{d} : List NV := fs{d}.reverse ++ {ce.capture}; " ++
+          genK gi sc fuel (d + 1) ⟨[], s!"e{d}", []⟩ a c ++ ")"
+    arm ++ genAlts gi sc fuel m sadt d ce (i + 1) as c
+end
 
 /-! ## Whole programs -/
 
-def genFun (ng : Nat) (i : Nat) (f : IRFun) : String :=
-  s!"partial def f{i} (self : NV) (cenv : List NV) (arg : NV) : RtM NV :=\n  " ++
-    genExpr ng ⟨["arg", "self"], "cenv"⟩ f.body ++ "\n"
+def header (name : String) (params : String) (res : Rep := none) (mon : String := "RtM") : String :=
+  s!"partial def {name} {params} : {mon} {res.ty} :=\n  "
 
-def genGlobal (ng : Nat) (i : Nat) (g : IRGlobal) : String :=
-  s!"/-- {g.name} -/\npartial def g{i} (_ : Unit) : RtM NV :=\n  " ++ genExpr ng ⟨[], "[]"⟩ g.body ++ "\n"
+def genFun (gi : GenInfo) (i : Nat) (f : IRFun) : String :=
+  header s!"f{i}" "(self : NV) (cenv : List NV) (arg : NV)" ++
+  (match gi.lastOf.getD i none with
+   | some (g, k) =>
+     -- `cenv` is `[x<k-2>, self<k-2>, ..., x0, self0]` (the chain's closures capture it whole)
+     let (ps, res) := gi.sig g
+     let (terms, wrap) := passArgs ((names "y" (k - 1) ++ ["arg"]).map (·, none)) ps 0
+     let call := gi.callG (.clo i) g ("(" ++ " ".intercalate (s!"G{g}" :: terms) ++ ")")
+     let fwd := wrap (bindOrRet call res 0 (.ret none))
+     if k == 1 then fwd
+     else
+       let pat := (List.range (k - 1)).reverse.flatMap fun j => [s!"y{j}", s!"z{j}"]
+       s!"(match cenv with | [{", ".intercalate pat}] => {fwd} | _ => stuckV \"closure environment\")"
+   | none => genK gi (.clo i) (irFuel f.body) 0 ⟨[("arg", none), ("self", none)], "cenv", []⟩ f.body (.ret none)) ++ "\n"
+
+/-- `G<g>`: the uncurried body of a known function. -/
+def genDirect (prog : IRProgram) (gi : GenInfo) (g : Nat) : String :=
+  match gi.chains.getD g [] with
+  | [] => ""
+  | chain =>
+    let k := chain.length
+    let (ps, res) := gi.sig g
+    let pr (j : Nat) : Rep := ps[j]?.getD none
+    let selfs := (List.range k).zip chain |>.map fun (j, f) =>
+      let env := (List.range j).reverse.flatMap fun m => [boxSrc (pr m) s!"x{m}", s!"s{m}"]
+      s!"let s{j} : NV := nclo {f} [{", ".intercalate env}]; "
+    let locals := (List.range k).reverse.flatMap fun j => [(s!"x{j}", pr j), (s!"s{j}", none)]
+    let pa := (gi.sigAdts.getD g ([], none)).1
+    let adts := (List.range k).reverse.flatMap fun j => [(pa[j]?).getD none, none]
+    let body := match chain.getLast? >>= (prog.funs[·]?) with
+      | some fn => fn.body
+      | none => .fail "missing function"
+    s!"/-- {(prog.globals[g]?.map (·.name)).getD ""} (direct) -/\n" ++
+    header s!"G{g}" (" ".intercalate ((List.range k).map fun j => s!"(x{j} : {(pr j).ty})")) res
+      (gi.monad (.glob g k)) ++
+      "(" ++ String.join selfs ++ genK gi (.glob g k) (irFuel body) 0 ⟨locals, "[]", adts⟩ body (.ret res) ++ ")\n"
+
+def genGlobal (gi : GenInfo) (i : Nat) (g : IRGlobal) : String :=
+  s!"/-- {g.name} -/\n" ++ header s!"g{i}" "(_ : Unit)" ++
+    genK gi .none (irFuel g.body) 0 ⟨[], "[]", []⟩ g.body (.ret none) ++ "\n"
 
 def genIndexed {α : Type} (f : Nat → α → String) : Nat → List α → List String
   | _, [] => []
   | i, x :: xs => f i x :: genIndexed f (i + 1) xs
 
-def genApply (nf : Nat) : String :=
+def genApplyFn (nf : Nat) : String :=
   "partial def apply (fv : NV) (a : NV) : RtM NV :=\n  match fv with\n  | .clo i env =>\n    (match i with\n" ++
     String.join ((List.range nf).map fun i => s!"     | {i} => f{i} fv env a\n") ++
     "     | _ => stuckV \"unknown function\")\n  | _ => stuckV \"application of a non-function\"\n"
 
+/-- Effects reachable from code of `G<g>` (chain of `k`) without a call: a `perform`, a
+call through a closure (`apply`), the evaluation of a value global; and the direct
+functions it calls.  `names` mirrors `genK`'s local names (only `s<j>` matters).
+Mirrors `genK`. -/
+def effE (gi : GenInfo) (g k : Nat) : Nat → CEnv → IRExpr → Bool × List Nat
+  | 0, _, _ => (true, [])
+  | fuel + 1, names, e =>
+    let ors (rs : List (Bool × List Nat)) : Bool × List Nat :=
+      (rs.any (·.1), rs.flatMap (·.2))
+    match e with
+    | .var _ | .lit _ | .mkClo _ | .fail _ => (false, [])
+    | .app _ _ =>
+      let (h, args) := irSpine e
+      let ra := ors (args.map (effE gi g k fuel names))
+      match directCall gi (.glob g k) names h args.length with
+      | some (_, kk, _, _, callee) =>
+        (ra.1 || args.length > kk, ra.2 ++ callee.toList)
+      | none => (true, ra.2)
+    | .letE v b => ors [effE gi g k fuel names v,
+        effE gi g k fuel { names with locals := ("_", none) :: names.locals,
+                                      adts := exprAdt gi (.glob g k) names v :: names.adts } b]
+    | .global g' => (gi.arity g' == 0, [])
+    | .con _ _ args => if (constValue e).isSome then (false, []) else ors (args.map (effE gi g k fuel names))
+    | .case s alts =>
+      let m := alts.length
+      let sadt := exprAdt gi (.glob g k) names s
+      let ra := (List.range m).zip alts |>.map fun (i, a) =>
+        match altShape gi sadt m i with
+        | some (n, fadts) =>
+          let ce' : CEnv := ⟨List.replicate n ("_", none) ++ names.locals, "", fadts.reverse ++ names.adts⟩
+          effE gi g k fuel ce' a
+        | none => effE gi g k fuel ⟨[], "", []⟩ a
+      ors (effE gi g k fuel names s :: ra)
+    | .prim _ args => ors (args.map (effE gi g k fuel names))
+    | .ite c t el => ors [effE gi g k fuel names c, effE gi g k fuel names t, effE gi g k fuel names el]
+    | .perform _ _ => (true, [])
+
+/-- Which direct functions reach no effect: the greatest set closed under "no effect of its
+own and only calls into the set" (iterated to a fixpoint, at most once per function). -/
+def pureFunctions (prog : IRProgram) (gi : GenInfo) : Array Bool :=
+  let own := (Array.range gi.chains.size).map fun g =>
+    let chain := gi.chains.getD g []
+    match chain.getLast? >>= (prog.funs[·]?) with
+    | some fn =>
+      let k := chain.length
+      let locals := (List.range k).reverse.flatMap fun j => [(s!"x{j}", (none : Rep)), (s!"s{j}", none)]
+      let pa := (gi.sigAdts.getD g ([], none)).1
+      let adts := (List.range k).reverse.flatMap fun j => [(pa[j]?).getD none, none]
+      some (effE gi g k (irFuel fn.body) ⟨locals, "", adts⟩ fn.body)
+    | none => none
+  let init := own.map fun o => match o with
+    | some (eff, _) => !eff
+    | none => false
+  let step (p : Array Bool) : Array Bool :=
+    (Array.range p.size).map fun g =>
+      p.getD g false && match own.getD g none with
+        | some (_, callees) => callees.all (p.getD · false)
+        | none => false
+  (List.range (gi.chains.size + 1)).foldl (fun p _ => step p) init
+
 /-- **The Lean projection of an IR program.**  Deterministic: a function of the program
-and the manifest only. -/
-def genLean (prog : IRProgram) (m : AuthorityManifest) : String :=
-  let ng := prog.globals.length
+and the manifest only.  The module lifts the elaborator's heartbeat limit
+(`maxHeartbeats 0`): its size grows with the program, and every definition is checked
+by the kernel regardless. -/
+def genLean (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) : String :=
+  let gi0 := GenInfo.of prog tys
+  let gi := { gi0 with pureG := pureFunctions prog gi0 }
   let eff := m.authority
   "-- Generated by Noema.Backend.genLean.  Do not edit.\n" ++
   "import NoemaShell.Rt\n" ++
   "set_option linter.unusedVariables false\n" ++
   "set_option maxRecDepth 100000\n" ++
+  "set_option maxHeartbeats 0\n" ++
   "open Noema Noema.Compile NoemaShell.Rt\n\n" ++
   "namespace NoemaGen\n\n" ++
   "def authority : Noema.Authority.EffectiveAuthority :=\n" ++
   s!"  ⟨{policySrc eff.requested},\n   {policySrc eff.permitted},\n   {policySrc eff.granted}⟩\n\n" ++
   s!"def manifestJson : String := {m.render.quote}\n\n" ++
   "mutual\n" ++
-  genApply prog.funs.length ++
-  String.join (genIndexed (genFun ng) 0 prog.funs) ++
-  String.join (genIndexed (genGlobal ng) 0 prog.globals) ++
-  "partial def entry (_ : Unit) : RtM NV :=\n  " ++ genExpr ng ⟨[], "[]"⟩ prog.entry ++ "\n" ++
+  genApplyFn prog.funs.length ++
+  String.join (genIndexed (genFun gi) 0 prog.funs) ++
+  String.join ((List.range gi.ng).map (genDirect prog gi)) ++
+  String.join (genIndexed (genGlobal gi) 0 prog.globals) ++
+  header "entry" "(_ : Unit)" ++ genK gi .none (irFuel prog.entry) 0 ⟨[], "[]", []⟩ prog.entry (.ret none) ++ "\n" ++
   "end\n\nend NoemaGen\n\n" ++
   "def main (args : List String) : IO UInt32 :=\n" ++
   "  NoemaShell.Rt.runMain NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry\n"
+
+/-- Kernel facts of a lowered program from the (type-checked) snapshot it was lowered from:
+`genLean`'s known functions take and return native scalars where the definitions' types
+say so, and `case` alternatives bind fields as locals where constructor counts decide the
+arity. -/
+def snapshotTypes (s : Snapshot) (prog : IRProgram) : GenTypes :=
+  let tids := (prog.funs.flatMap (fun f => conSitesE f.body) ++
+    prog.globals.flatMap (fun g => conSitesE g.body) ++ conSitesE prog.entry).map (·.1) |>.eraseDups
+  { globals := prog.globals.map fun g => (s.toProgram.def? g.name).map (·.ty)
+    ctors := tids.filterMap fun t => (s.toProgram.type? t).map fun td => (t, td.ctors.map (·.fields)) }
 
 mutual
 /-- Foreign calls in an IR expression: the native backend does not link foreign
@@ -211,12 +809,13 @@ def foreignCalls (prog : IRProgram) : List String :=
   prog.globals.flatMap (fun g => foreignCallsE g.body) ++ foreignCallsE prog.entry
 
 /-- `genLean`, refusing (structured error, at generation time) what the native
-backend does not support: calls of foreign functions.  Every other primitive,
-including the fixed-width, floating-point and byte-buffer ones, runs through
+backend does not support: calls of foreign functions.  Every other primitive runs
+either natively (`Prim.native?`, agreeing with `Prim.eval` by `Native.sound`) or through
 `Prim.eval` (`primV`), so it computes exactly the reference semantics. -/
-def genLeanChecked (prog : IRProgram) (m : AuthorityManifest) : Except String String :=
+def genLeanChecked (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) :
+    Except String String :=
   match foreignCalls prog with
-  | [] => .ok (genLean prog m)
+  | [] => .ok (genLean prog m tys)
   | id :: _ => .error s!"unsupported in the native backend: foreign call '{id}'"
 
 /-! ## Sample (checked at build time) -/
@@ -230,12 +829,58 @@ def genSample : IRProgram where
 def hasSub (s t : String) : Bool := (s.splitOn t).length > 1
 
 #guard hasSub (genLean genSample defaultManifest)
-  "partial def f0 (self : NV) (cenv : List NV) (arg : NV) : RtM NV :=\n  (bindV (g0 ()) (fun v0 => (bindV (primV Noema.Prim.intAdd [arg, v0]) (fun v1 => (pureV v1)))))"
+  "match arg, v0 with | (.lit (.int u1_0)), (.lit (.int u1_1)) => (k1 (Noema.Backend.Sc.intAdd u1_0 u1_1))"
 #guard hasSub (genLean genSample defaultManifest)
-  "partial def g0 (_ : Unit) : RtM NV :=\n  (pureV (nlit (Noema.Lit.int 1)))"
+  "partial def g0 (_ : Unit) : RtM NV :=
+  (pure (nlit (Noema.Lit.int (1 : Int))))"
 #guard hasSub (genLean genSample defaultManifest)
-  "partial def entry (_ : Unit) : RtM NV :=\n  (bindV (apply (nclo 0 ([])) (nlit (Noema.Lit.int 41))) (fun v0 => (pureV v0)))"
-#guard hasSub (genLean genSample defaultManifest) "     | 0 => f0 fv env a\n"
+  "partial def entry (_ : Unit) : RtM NV :=
+  (apply (nclo 0 ([])) (nlit (Noema.Lit.int (41 : Int))))"
+#guard hasSub (genLean genSample defaultManifest) "set_option maxHeartbeats 0
+"
 #guard genLean genSample defaultManifest == genLean genSample defaultManifest
+
+/-- Known functions: `add2 = fn a => fn b => a + b` (a chain of two closures) and a
+tail-recursive `count = fn n => if n <= 0 then 0 else count (n - 1)`; entry
+`add2 (count 5) 2`. -/
+def genSampleDirect : IRProgram where
+  funs := [⟨.mkClo 1⟩, ⟨.prim .intAdd [.var 2, .var 0]⟩,
+    ⟨.ite (.prim .intLe [.var 0, .lit (.int 0)]) (.lit (.int 0))
+      (.app (.var 1) (.prim .intSub [.var 0, .lit (.int 1)]))⟩]
+  globals := [⟨"add2", .mkClo 0⟩, ⟨"count", .mkClo 2⟩]
+  entry := .app (.app (.global 0) (.app (.global 1) (.lit (.int 5)))) (.lit (.int 2))
+
+-- direct, uncurried calls; no closure and no `apply` on the known path
+#guard hasSub (genLean genSampleDirect defaultManifest)
+  "partial def entry (_ : Unit) : RtM NV :=
+  (bindV (liftP (G1 (nlit (Noema.Lit.int (5 : Int))))) (fun (v0 : NV) => (liftP (G0 v0 (nlit (Noema.Lit.int (2 : Int)))))))"
+#guard hasSub (genLean genSampleDirect defaultManifest) "partial def G0 (x0 : NV) (x1 : NV) : PM NV :="
+-- the closure path forwards to the direct function
+#guard hasSub (genLean genSampleDirect defaultManifest) "(match cenv with | [y0, z0] => (liftP (G0 y0 arg)) | _ =>"
+-- the self call in tail position is a direct tail call (no bind after it)
+#guard hasSub (genLean genSampleDirect defaultManifest) "(G1 (nlit (Noema.Lit.int v"
+#guard hasSub (genLean genSampleDirect defaultManifest) "(if v"
+
+/-- `genSampleDirect` with its kernel types: the known functions take and return `Int`. -/
+def genSampleTys : GenTypes := { globals := [some (Ty.fn2 .int .int .int), some (Ty.fn1 .int .int)] }
+
+#guard hasSub (genLean genSampleDirect defaultManifest genSampleTys) "partial def G1 (x0 : Int) : PM Int :="
+#guard hasSub (genLean genSampleDirect defaultManifest genSampleTys) "partial def G0 (x0 : Int) (x1 : Int) : PM Int :="
+-- the native result of `count` flows into `add2` unboxed
+#guard hasSub (genLean genSampleDirect defaultManifest genSampleTys)
+  "(bindV (liftP (G1 (5 : Int))) (fun (v0 : Int) => (bindV (liftP (G0 v0 (2 : Int)))"
+
+/-- A known function that performs an effect runs in `RtM`; one that only calls pure known
+functions runs in `PM`. -/
+def genSampleEff : IRProgram where
+  funs := [⟨.perform "host.console.write" (.var 0)⟩, ⟨.app (.global 0) (.var 0)⟩, ⟨.app (.global 3) (.var 0)⟩,
+    ⟨.var 0⟩]
+  globals := [⟨"say", .mkClo 0⟩, ⟨"say2", .mkClo 1⟩, ⟨"idc", .mkClo 2⟩, ⟨"id", .mkClo 3⟩]
+  entry := .app (.global 1) (.lit (.str "x"))
+
+#guard hasSub (genLean genSampleEff defaultManifest) "partial def G0 (x0 : NV) : RtM NV :="
+#guard hasSub (genLean genSampleEff defaultManifest) "partial def G1 (x0 : NV) : RtM NV :="
+#guard hasSub (genLean genSampleEff defaultManifest) "partial def G2 (x0 : NV) : PM NV :="
+#guard hasSub (genLean genSampleEff defaultManifest) "partial def G3 (x0 : NV) : PM NV :="
 
 end Noema.Backend

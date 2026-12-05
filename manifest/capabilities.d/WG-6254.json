@@ -1,0 +1,39 @@
+[
+  {
+    "capability": "Native backend: native scalar representations where the type is known (Int, Bool, String, UInt8..UInt64, float bit patterns)",
+    "status": "implemented",
+    "modules": ["Noema.Backend.Scalar", "Noema.Backend.LeanGen"],
+    "limitations": [
+      "Types come from literals, primitive signatures, let bindings, if expressions and the kernel types of known (global) functions; closure arguments and results, constructor fields, environments and effect arguments stay in the uniform IRValue.",
+      "Fixed-width and float primitives compute on the bit pattern through the reference definitions (Nat arithmetic), not machine instructions; only int, bool, str and u64 primitives use Lean's native operations directly.",
+      "Byte buffers and foreign calls have no native implementation (uniform primApply path)."
+    ]
+  },
+  {
+    "capability": "Native backend: direct first-order calls of known functions (uncurried, no closure allocation, no apply dispatch) and loops for tail recursion",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen"],
+    "limitations": [
+      "Only globals whose body is a chain of closures created nowhere else are known functions; local lambdas stay closures.",
+      "A tail self call becomes a loop through the Lean compiler's self tail-call elimination; mutual tail calls are ordinary calls.",
+      "Constructors keep their type id as a shared string literal (no per-allocation cost); numeric type ids would need a separate runtime value type."
+    ]
+  },
+  {
+    "capability": "Native backend: effect monad only where effects are reachable (PM = Except for known functions without perform, closure calls or value globals)",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen", "NoemaShell.Rt"],
+    "limitations": [
+      "The analysis is syntactic on the IR: any call through a closure counts as effectful (the IR carries no effect rows)."
+    ]
+  },
+  {
+    "capability": "Native backend: static case arity, closed constants embedded as encoded strings, unlimited elaboration heartbeats in generated modules",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen", "Noema.Backend.ConstCode", "NoemaShell.Rt"],
+    "limitations": [
+      "Case fields are bound as locals only when the tag's arity is determined by the program's constructor sites of types with at most as many tags as the case has alternatives; this, and unboxing arguments of typed known functions, relies on the program being well typed (an ill-typed value gets a structured stuck outcome there, not the reference outcome).",
+      "decConst (encConst v) = some v is checked on samples (#guard), not proven."
+    ]
+  }
+]

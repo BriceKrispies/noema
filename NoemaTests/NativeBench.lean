@@ -111,7 +111,7 @@ def prepare (repo : System.FilePath) (b : Bench) : ExceptT String IO System.File
   let prog ← match lower s entry with
     | .ok p => pure p
     | .error _ => throw "lowering failed"
-  match ← (NativeBuild.buildNative repo (genLean prog defaultManifest) (ensure := false) : IO _) with
+  match ← (NativeBuild.buildNative repo (genLean prog defaultManifest (snapshotTypes s prog)) (ensure := false) : IO _) with
   | .ok built => pure built.exe
   | .error f => throw f.render
 

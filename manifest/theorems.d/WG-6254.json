@@ -1,0 +1,29 @@
+[
+  {
+    "id": "Noema.Backend.Native.sound",
+    "statement": "p.native? = some n -> Prim.eval p (SRep.boxArgs n.args xs) = n.run xs",
+    "intent": "Every native primitive implementation the native backend calls on unboxed scalars computes exactly the reference Prim.eval on the boxed arguments, boxed.",
+    "module": "Noema.Backend.Scalar",
+    "depends_on": ["Noema.Prim.eval"],
+    "assumptions": ["The generator applies the Lean term Native.src, which names the same function as Native.fn (textual link)."],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Backend.SRep.unbox_box",
+    "statement": "r.unbox (r.box x) = some x",
+    "intent": "Boxing a native scalar into a kernel literal and unboxing it gives the scalar back.",
+    "module": "Noema.Backend.Scalar",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Backend.SRep.ofLit_ty",
+    "statement": "SRep.ofLit l = some (r, s) -> SRep.ofTy l.ty = some r",
+    "intent": "A literal's native representation is the representation of its kernel type.",
+    "module": "Noema.Backend.Scalar",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
