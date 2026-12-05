@@ -329,6 +329,7 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "Bool.or", [a, b] => .ok (.ite a (N.bool true) b)
   | "Bool.eq", [a, b] => .ok (.prim .boolEq [a, b])
   | "String.append", [a, b] => .ok (.prim .strAppend [a, b])
+  | "String.lt", [a, b] => .ok (.prim .strLt [a, b])
   | "String.length", [a] => .ok (.prim .strLen [a])
   | "String.eq", [a, b] => .ok (.prim .strEq [a, b])
   | "Nat.repr", [a] | "Int.repr", [a] => .ok (.prim .strOfInt [a])
@@ -339,7 +340,7 @@ def primNames : List String :=
   ["Nat.add", "Nat.mul", "Nat.sub", "Nat.pred", "Nat.succ", "Nat.div", "Nat.mod", "Nat.lt", "Nat.le",
    "Nat.eq", "Nat.repr", "Int.add", "Int.sub", "Int.mul", "Int.neg", "Int.div", "Int.mod", "Int.lt",
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
-   "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq"]
+   "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt"]
 
 /-- Order alternatives by the declared constructor order; every constructor needs exactly one. -/
 def orderAlts (ctors : List String) (alts : List (String × List String × NExpr)) :

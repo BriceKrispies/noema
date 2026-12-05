@@ -72,7 +72,7 @@ def primParamCtors : List CtorDecl :=
    mkCtor "arrMake" [tTy], mkCtor "arrLen" [tTy], mkCtor "arrGet" [tTy], mkCtor "arrSet" [tTy],
    mkCtor "arrPush" [tTy], mkCtor "arrSlice" [tTy], mkCtor "arrFold" [tTy, tTy],
    mkCtor "arrMap" [tTy, tTy], mkCtor "arrFoldK" [tTy, tTy], mkCtor "arrMapK" [tTy, tTy],
-   mkCtor "arrEmpty" [tTy]]
+   mkCtor "arrEmpty" [tTy], mkCtor "strLt"]
 
 def primDecl : TypeDecl := ⟨0, primNames.map (fun n => mkCtor n) ++ primParamCtors⟩
 

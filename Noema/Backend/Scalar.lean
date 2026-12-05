@@ -130,6 +130,7 @@ instance : Bits UInt64 := ⟨UInt64.toNat, UInt64.ofNat⟩
 @[inline] def strAppend (a b : String) : String := a ++ b
 @[inline] def strEq (a b : String) : Bool := decide (a = b)
 @[inline] def strLen (a : String) : Int := a.length
+@[inline] def strLt (a b : String) : Bool := decide (a < b)
 @[inline] def strOfInt (a : Int) : String := toString a
 @[inline] def u64Add (a b : UInt64) : UInt64 := a + b
 @[inline] def u64Sub (a b : UInt64) : UInt64 := a - b
@@ -254,6 +255,7 @@ def _root_.Noema.Prim.native? : Prim → Option Native
   | .strAppend => some ⟨sc "strAppend", [.str, .str], .str, false, fun a b => .ok (Sc.strAppend a b)⟩
   | .strEq => some ⟨sc "strEq", [.str, .str], .bool, false, fun a b => .ok (Sc.strEq a b)⟩
   | .strLen => some ⟨sc "strLen", [.str], .int, false, fun a => .ok (Sc.strLen a)⟩
+  | .strLt => some ⟨sc "strLt", [.str, .str], .bool, false, fun a b => .ok (Sc.strLt a b)⟩
   | .strOfInt => some ⟨sc "strOfInt", [.int], .str, false, fun a => .ok (Sc.strOfInt a)⟩
   | .u64Add => some ⟨sc "u64Add", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Add a b)⟩
   | .u64Sub => some ⟨sc "u64Sub", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Sub a b)⟩

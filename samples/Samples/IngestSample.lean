@@ -1,3 +1,4 @@
+import Samples.MapSamples
 /-!
 # Sample definitions for semantic ingestion (WG-6222)
 

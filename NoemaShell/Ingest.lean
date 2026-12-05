@@ -1,5 +1,6 @@
 import Lean
 import Noema.Ingest.IR
+import Noema.Lib.Str
 
 /-!
 # Lean frontend of semantic ingestion
@@ -143,6 +144,7 @@ def primOf : Name → Option String
   | ``Int.toNat => some "Int.toNat" | ``Int.natAbs => some "Int.natAbs" | ``Int.repr => some "Int.repr"
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
+  | ``Noema.Lib.strLt => some "String.lt"
   | _ => none
 
 /-- Array operations (`Noema.Ingest.arrOps`): the operation, the number of arguments of the Lean

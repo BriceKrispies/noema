@@ -511,6 +511,7 @@ def primToNat : Prim → Nat
   | .arrMake _ => 52 | .arrLen _ => 53 | .arrGet _ => 54 | .arrSet _ => 55 | .arrPush _ => 56
   | .arrSlice _ => 57 | .arrFold .. => 58 | .arrMap .. => 59 | .arrFoldK .. => 60 | .arrMapK .. => 61
   | .arrEmpty _ => 62
+  | .strLt => 63
 
 /-- Field-less primitives by tag. -/
 def fieldlessPrims : List Prim :=
@@ -590,7 +591,7 @@ def primDecoders : List (Bytes → Option (Prim × Bytes)) :=
      let (id, r) ← decStr r
      let (ps, r) ← decList decTy r
      let (t, r) ← decTy r
-     some (.callForeign id ps t, r)] ++ arrDecoders
+     some (.callForeign id ps t, r)] ++ arrDecoders ++ [fun r => some (.strLt, r)]
 
 def decPrim : Dec Prim := fun bs => do
   let (n, r) ← decNat bs

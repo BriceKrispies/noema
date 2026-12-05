@@ -269,6 +269,9 @@ inductive Prim where
   | intAdd | intSub | intMul | intDiv | intMod | intNeg | intLt | intLe | intEq
   | boolNot | boolAnd | boolOr | boolEq
   | strAppend | strEq | strLen | strOfInt
+  /-- String order: the lexicographic order on code points, which is the order of the UTF-8
+  bytes (WG-6259; the key order of finite maps). -/
+  | strLt
   | u64Add | u64Sub | u64Mul
   | u64AddChecked | u64SubChecked | u64MulChecked
   | u64Lt | u64Eq | u64OfInt | u64ToInt
@@ -328,6 +331,7 @@ def Prim.sig : Prim → List Ty × Ty
   | .strEq => ([.str, .str], .bool)
   | .strLen => ([.str], .int)
   | .strOfInt => ([.int], .str)
+  | .strLt => ([.str, .str], .bool)
   | .u64Add | .u64Sub | .u64Mul | .u64AddChecked | .u64SubChecked | .u64MulChecked => ([.u64, .u64], .u64)
   | .u64Lt | .u64Eq => ([.u64, .u64], .bool)
   | .u64OfInt => ([.int], .u64)
@@ -428,6 +432,7 @@ def Prim.eval : Prim → List Lit → Except String Lit
   | .strEq => litBin Lit.getStr Lit.getStr Lit.bool fun a b => .ok (decide (a = b))
   | .strLen => litUn Lit.getStr Lit.int fun a => .ok a.length
   | .strOfInt => litUn Lit.getInt Lit.str fun a => .ok (toString a)
+  | .strLt => litBin Lit.getStr Lit.getStr Lit.bool fun a b => .ok (decide (a < b))
   | .u64Add => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a + b)
   | .u64Sub => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a - b)
   | .u64Mul => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a * b)
