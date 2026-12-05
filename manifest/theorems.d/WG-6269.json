@@ -1,0 +1,65 @@
+[
+ {
+  "id": "Noema.Incr.certOk_sound",
+  "statement": "If certOk holds for a set D, then every identity of the snapshot universe outside D has the same object in the old snapshot and in s, and D is closed under reverse dependency (a in D whenever a depends on a member)",
+  "intent": "The dirty set found by the untrusted worklist is checked: reuse never depends on the worklist being right",
+  "module": "Noema.Incr.Dirty",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Incr.reuseDirty_sound",
+  "statement": "If LocalOn f, x is a key of s and x is reusable under reuseDirty O s, then f s x = f O x",
+  "intent": "A reused cache entry is the clean value: the unchanged identities form a dependency-closed set containing x, on which both snapshots agree",
+  "module": "Noema.Incr.Cache",
+  "depends_on": [
+   "Noema.Incr.certOk_sound"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Incr.refreshOne_val",
+  "statement": "For a valid cache and a reuse test that implies f s x = f c.base x, the entry computed for x (found, reused or recomputed) holds f s x",
+  "intent": "Per-object correctness of the refresh step",
+  "module": "Noema.Incr.Cache",
+  "depends_on": [
+   "Noema.Incr.Cache.index_spec"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Incr.refreshIdx_values",
+  "statement": "If LocalOn f, Cache.Valid kind f c, idx = SnapIndex.of s and fnew = f s pointwise, then (refreshIdx kind c s idx fnew).values = s.keys.map (fun id => (id, f s id))",
+  "intent": "Incremental = clean for the indexed refresh, for every cache",
+  "module": "Noema.Incr.Cache",
+  "depends_on": [
+   "Noema.Incr.reuseDirty_sound",
+   "Noema.Incr.refreshOne_val"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Incr.refreshIdx_valid",
+  "statement": "The cache produced by refreshIdx is valid again (based on s)",
+  "intent": "Refreshes chain",
+  "module": "Noema.Incr.Cache",
+  "depends_on": [
+   "Noema.Incr.refreshOne_val"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Incr.Cache.index_spec",
+  "statement": "An entry found in the entry index has the requested kind and id and is one of the cache's entries",
+  "intent": "Hash lookup of the old entry is sound",
+  "module": "Noema.Incr.Cache",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ }
+]

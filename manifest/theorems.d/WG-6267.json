@@ -13,16 +13,9 @@
   "statement": "The kernel view built from the index of a snapshot equals the snapshot's own kernel view (Snapshot.toProgram)",
   "intent": "Type checking through the index is type checking of the snapshot",
   "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.SnapIndex.get?_of"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.objectKeyIdx_of",
-  "statement": "The object index key computed through the snapshot index equals objectKey of the snapshot",
-  "intent": "The indexed refresh selects the same candidate entries as the specification",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.SnapIndex.get?_of"],
+  "depends_on": [
+   "Noema.Incr.SnapIndex.get?_of"
+  ],
   "assumptions": [],
   "status": "proven"
  },
@@ -30,44 +23,11 @@
   "id": "Noema.Incr.checkDefIdx_of",
   "statement": "Type checking one object through the snapshot index equals checkDef of the snapshot",
   "intent": "The indexed per-object check is the specification's per-object check",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.SnapIndex.get?_of", "Noema.Incr.SnapIndex.toProgram_of"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.checkOneIdx_of",
-  "statement": "One step of the indexed type-check refresh equals the specification's refreshOne for checkDef",
-  "intent": "Each object is looked up, reused or recomputed exactly as in the specification",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.objectKeyIdx_of", "Noema.Incr.checkDefIdx_of"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.checkCacheFast_eq",
-  "statement": "The indexed type-check refresh equals the specification checkCache, for every cache and snapshot",
-  "intent": "All theorems about checkCache (checkCache_values) apply to the indexed refresh",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.checkOneIdx_of"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.checkCacheFast_values",
-  "statement": "For a valid cache, the values of the indexed type-check refresh are those of clean per-object checking",
-  "intent": "Incremental type checking through the index equals clean checking (checkCache_values through the index)",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.checkCacheFast_eq", "Noema.Incr.checkCache_values"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.checkCache_csimp",
-  "statement": "Compiled code computes checkCache with the indexed refresh (checkCacheFast): the two functions are equal",
-  "intent": "The fast implementation runs in every caller while the specification stays the object of the proofs",
-  "module": "Noema.Incr.Index",
-  "depends_on": ["Noema.Incr.checkCacheFast_eq"],
+  "module": "Noema.Incr.Cache",
+  "depends_on": [
+   "Noema.Incr.SnapIndex.get?_of",
+   "Noema.Incr.SnapIndex.toProgram_of"
+  ],
   "assumptions": [],
   "status": "proven"
  }

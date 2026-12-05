@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Incremental re-run of incr.check in time linear in the snapshot: reuse is decided for all objects at once from a checked dirty set (objects changed since the cache's base snapshot and everything depending on them, cycles included)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Incr.Dirty",
+   "Noema.Incr.Cache"
+  ],
+  "limitations": [
+   "The cache holds a single base snapshot and drops entries of other kinds on refresh",
+   "Reuse is decided on the whole dependency closure of an object: a change to any reachable object recomputes it, with no early cut-off when a recomputed dependency gives the same result",
+   "If the checked certificate fails (not expected) nothing is reused"
+  ]
+ }
+]
