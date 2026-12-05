@@ -24,7 +24,20 @@ inductive Value where
   | lit (l : Lit)
   | clo (env : List Value) (body : Expr)
   | con (t : TypeId) (ctor : Nat) (args : List Value)
-  deriving Repr, Inhabited
+  deriving Inhabited
+
+mutual
+def Value.fmt : Value → String
+  | .lit l => reprStr l
+  | .clo env b => "(closure [" ++ Value.fmtList env ++ "] " ++ b.fmt ++ ")"
+  | .con t k args => s!"({t}#{k} [" ++ Value.fmtList args ++ "])"
+def Value.fmtList : List Value → String
+  | [] => ""
+  | [v] => Value.fmt v
+  | v :: vs => Value.fmt v ++ ", " ++ Value.fmtList vs
+end
+
+instance : Repr Value := ⟨fun v _ => Std.Format.text v.fmt⟩
 
 /-- Continuation frames.  Lists of already evaluated values (`done`) are kept
 in reverse order. -/

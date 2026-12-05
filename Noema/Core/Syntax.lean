@@ -31,7 +31,23 @@ inductive Ty where
   | tvar (i : Nat)
   | arrow (dom : Ty) (eff : List EffId) (cod : Ty)
   | adt (name : TypeId) (args : List Ty)
-  deriving Repr, Inhabited
+  deriving Inhabited
+
+mutual
+/-- Structural rendering (derived `Repr` would be `partial` for nested types). -/
+def Ty.fmt : Ty → String
+  | .int => "int" | .bool => "bool" | .str => "str" | .unit => "unit" | .u64 => "u64"
+  | .tvar i => s!"'{i}"
+  | .arrow a e b => "(" ++ Ty.fmt a ++ " -" ++ toString e ++ "-> " ++ Ty.fmt b ++ ")"
+  | .adt n args => n ++ "[" ++ Ty.fmtList args ++ "]"
+def Ty.fmtList : List Ty → String
+  | [] => ""
+  | [t] => Ty.fmt t
+  | t :: ts => Ty.fmt t ++ ", " ++ Ty.fmtList ts
+end
+
+instance : Repr Ty := ⟨fun t _ => Std.Format.text t.fmt⟩
+instance : ToString Ty := ⟨Ty.fmt⟩
 
 mutual
 /-- Structural equality test on types (Lean cannot derive it for nested types). -/
@@ -236,7 +252,30 @@ inductive Expr where
   | ite (c t e : Expr)
   | perform (op : EffId) (arg : Expr)
   | fail (ty : Ty) (msg : String)
-  deriving Repr, Inhabited
+  deriving Inhabited
+
+mutual
+/-- Structural rendering in constructor notation. -/
+def Expr.fmt : Expr → String
+  | .var i => s!"#{i}"
+  | .lit l => s!"{reprStr l}"
+  | .fn a e c b => s!"(fn {a.fmt} {e} {c.fmt} " ++ Expr.fmt b ++ ")"
+  | .app f a => "(app " ++ Expr.fmt f ++ " " ++ Expr.fmt a ++ ")"
+  | .letE v b => "(let " ++ Expr.fmt v ++ " " ++ Expr.fmt b ++ ")"
+  | .ref d ts => s!"(ref {d} [{Ty.fmtList ts}])"
+  | .con t ts k args => s!"(con {t} [{Ty.fmtList ts}] {k} [" ++ Expr.fmtList args ++ "])"
+  | .case s alts => "(case " ++ Expr.fmt s ++ " [" ++ Expr.fmtList alts ++ "])"
+  | .prim p args => s!"(prim {reprStr p} [" ++ Expr.fmtList args ++ "])"
+  | .ite c t e => "(if " ++ Expr.fmt c ++ " " ++ Expr.fmt t ++ " " ++ Expr.fmt e ++ ")"
+  | .perform op a => s!"(perform {op} " ++ Expr.fmt a ++ ")"
+  | .fail ty m => s!"(fail {ty.fmt} {reprStr m})"
+def Expr.fmtList : List Expr → String
+  | [] => ""
+  | [e] => Expr.fmt e
+  | e :: es => Expr.fmt e ++ ", " ++ Expr.fmtList es
+end
+
+instance : Repr Expr := ⟨fun e _ => Std.Format.text e.fmt⟩
 
 mutual
 /-- Structural equality test on expressions. -/
