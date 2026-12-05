@@ -6,3 +6,4 @@ import Noema.Core.Safety
 import Noema.Graph.Object
 import Noema.Graph.SnapshotFacts
 import Noema.Api.Json
+import Noema.Graph.Deps
