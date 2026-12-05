@@ -65,3 +65,9 @@ import Noema.Rewrite.Bisim
 import Noema.Rewrite.Sound
 import Noema.Rewrite.Normal
 import Noema.Rewrite.Rules
+import Noema.Wasm.Syntax
+import Noema.Wasm.Binary
+import Noema.Wasm.Valid
+import Noema.Wasm.Interp
+import Noema.Wasm.Gen
+import Noema.Wasm.Diff

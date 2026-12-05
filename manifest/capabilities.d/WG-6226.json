@@ -1,0 +1,70 @@
+[
+  {
+    "capability": "Wasm module syntax for the backend subset: i32/i64, function types, function imports, functions, one funcref table with active element segments, one memory with active data segments, globals, exports; flat structured-control instructions, integer arithmetic/comparison/conversion, locals, globals, i32/i64 and 8-bit loads/stores, memory.size/grow, call, call_indirect, block/loop/if/else/br/br_if/return/unreachable/drop/select",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.Syntax"],
+    "limitations": [
+      "No floats, reference types, SIMD, bulk memory, multi-value, br_table, start function, imported tables/memories/globals or passive segments",
+      "Memory instructions keep only the offset; the alignment hint is fixed to natural alignment by the encoder and ignored by the decoder"
+    ]
+  },
+  {
+    "capability": "Wasm binary encoder and decoder (magic, version 1, LEB128/signed LEB128, sections 1-7, 9-11) for the subset",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.Binary"],
+    "limitations": [
+      "Round trip decode (encode m) = some m is NOT proved; it is checked by #guard on a hand-written module and on every generated module of the differential suite",
+      "Element/data offsets are encoded as i32.const, so the round trip needs offsets below 2^32",
+      "Custom sections and sections outside the subset are rejected by the decoder"
+    ]
+  },
+  {
+    "capability": "Wasm validation returning diagnostics: operand-stack type checking of function bodies with control frames and stack polymorphism (spec validation algorithm), block nesting, index bounds (types, functions, locals, globals, table, memory), export indices and duplicate names, segment bounds, global initialiser types, limits",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.Valid"],
+    "limitations": [
+      "No theorem relating validation to the interpreter (the interpreter is total and traps on ill-formed states instead)",
+      "Checked by #guard on small valid and invalid modules and on every generated module"
+    ]
+  },
+  {
+    "capability": "Fueled total Wasm interpreter with default-deny imports: instantiate (fails closed with ungrantedImport, then validates), invoke, outcomes value/trap/hostCall/exhausted carrying the instance or a resumable continuation, resume after host calls and after exhaustion; proven that host calls only name granted imports and that the empty environment yields no host calls",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.Interp"],
+    "limitations": [
+      "Interpreter semantics (arithmetic, memory, control) are not proved equal to the WebAssembly specification; they are tested by #guard on hand-written modules and through the differential suite",
+      "Memory is capped at the module maximum and at maxPagesLimit = 4096 pages; call depth is bounded only by fuel (no stack-overflow trap)",
+      "Trap messages are interpreter strings, not the specification's trap classification"
+    ]
+  },
+  {
+    "capability": "Code generation genWasm : IRProgram → Module with boxed values in linear memory (bump allocator, no GC), checked-i64 ints with the documented range trap 'int out of backend range', Euclidean intDiv/intMod, u64 wrapping and checked operations with the kernel's failure messages, UTF-8 strings with code-point length, closures via call_indirect with a uniform (i32)→i32 signature, interned constructor type ids, case, globals recomputed on every reference, failures as a distinguished trap carrying the message in memory, effects as imports noema.perform.<op>",
+    "status": "partial",
+    "modules": ["Noema.Wasm.Gen"],
+    "limitations": [
+      "Correctness is NOT proved: it is differentially tested against irRun (lower ...) in Noema.Wasm.Diff",
+      "int is restricted to the i64 range: any operation whose exact result leaves it traps with 'int out of backend range' (the documented divergence from the unbounded kernel Int); no wrong value is produced",
+      "No garbage collection: memory grows monotonically per instance (bump allocation for every boxed int, cons cell and record)",
+      "Environments are runtime linked lists (flat closures capture the whole environment, as in the IR); variable access walks the list",
+      "IR stuck states are not detected (a missing case alternative traps with 'unreachable'); they cannot occur for programs lowered from well-typed snapshots",
+      "Host responses must be representable boxed values (no closures)"
+    ]
+  },
+  {
+    "capability": "Differential testing of the Wasm backend: decoding boxed results (including closures and constructors) back to IRValue, host-side boxing of effect responses, drivers for the IR machine and the Wasm interpreter with a common host and effect trace, outcome comparison",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.Diff"],
+    "limitations": [
+      "29 #guard checks evaluated at build time: factorial, fib, mutual even/odd, list map and sum (constructor result), closures capturing and a closure result, strings (UTF-8 length, strOfInt of -2^63, strEq), u64 wrapping and checked failures, division/modulus by zero, Euclidean division semantics, explicit fail, an effect program with four host calls agreeing in outcome and trace, its refusal with no or partial grants, seven range-trap cases",
+      "Testing is bounded to these programs; it is not a proof"
+    ]
+  },
+  {
+    "capability": "Shell writer for .wasm files (NoemaShell.WasmWrite.writeModule / writeProgram)",
+    "status": "implemented",
+    "modules": ["NoemaShell.WasmWrite"],
+    "limitations": [
+      "Not wired into any CLI command"
+    ]
+  }
+]
