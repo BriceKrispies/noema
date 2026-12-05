@@ -1,0 +1,27 @@
+[
+  {
+    "capability": "Reflection: the meta. package (meta.List, Ty, Lit, Prim, Expr, Ctor, Obj, Op) and quote/unquote of types, literals, primitives, expressions, definitions, type and effect declarations, with round-trip and typing theorems",
+    "status": "implemented",
+    "modules": ["Noema.Meta.Package", "Noema.Meta.Quote"],
+    "limitations": [
+      "Naturals are kernel int literals; a negative integer where a natural is expected fails to unquote",
+      "Only defn/type/effect objects are quotable; machines, propositions, evidence, resources and notes are not",
+      "Typing theorems take the hypothesis HasMeta P (P.type? returns the package declarations); metaSnapshot_hasMeta shows it is satisfiable, but no general lemma lifts it through arbitrary snapshot edits",
+      "unquote is not proven to be a right inverse (quote of unquote of an arbitrary value) and does not check types; use ValTy for well-typedness"
+    ]
+  },
+  {
+    "capability": "Metaprogram results as proposals: MetaOp (put/remove), quoteOps and opsOfValue",
+    "status": "implemented",
+    "modules": ["Noema.Meta.Propose"],
+    "limitations": [
+      "MetaOp is local to Noema.Meta; the coordinator wires proposals into the transaction pipeline (a proposal is never applied directly)"
+    ]
+  },
+  {
+    "capability": "Example metaprogram meta.example.rename (x + 0 => x), type checked against a snapshot with the meta package and run on the reference machine, checked by #guard",
+    "status": "implemented",
+    "modules": ["Noema.Meta.Examples"],
+    "limitations": ["The rewrite is not proven equivalence-preserving in Lean; it is demonstrated by build-time #guard checks only"]
+  }
+]
