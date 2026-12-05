@@ -1136,6 +1136,75 @@ def decToolDecl : Dec ToolDecl := fun bs => do
   cases d; simp [encToolDecl, decToolDecl, List.append_assoc]
 @[simp] theorem rt_toolDecl : RT encToolDecl decToolDecl := decToolDecl_enc
 
+/-! ### Primitive declarations -/
+
+def encFastImpl : FastImpl → Bytes
+  | .prim p => encNat 0 ++ encPrim p
+  | .foreign id => encNat 1 ++ encStr id
+  | .intrinsic n => encNat 2 ++ encStr n
+def decFastImpl : Dec FastImpl := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => do let (p, r) ← decPrim r; some (.prim p, r)
+  | 1 => do let (i, r) ← decStr r; some (.foreign i, r)
+  | 2 => do let (n, r) ← decStr r; some (.intrinsic n, r)
+  | _ => none
+@[simp] theorem decFastImpl_enc (x : FastImpl) (rest : Bytes) :
+    decFastImpl (encFastImpl x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encFastImpl, decFastImpl, List.append_assoc]
+@[simp] theorem rt_fastImpl : RT encFastImpl decFastImpl := decFastImpl_enc
+
+def encOptFast : Option FastImpl → Bytes
+  | none => encNat 0
+  | some f => encNat 1 ++ encFastImpl f
+def decOptFast : Dec (Option FastImpl) := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => some (none, r)
+  | 1 => do let (f, r) ← decFastImpl r; some (some f, r)
+  | _ => none
+@[simp] theorem decOptFast_enc (x : Option FastImpl) (rest : Bytes) :
+    decOptFast (encOptFast x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encOptFast, decOptFast, List.append_assoc]
+
+def encAgreement (a : PrimAgreement) : Bytes :=
+  encVStatus a.status ++ encEvidence a.evidence ++ encList encPair a.binders ++ encStr a.fast ++ encStr a.reference
+def decAgreement : Dec PrimAgreement := fun bs => do
+  let (st, r) ← decVStatus bs
+  let (ev, r) ← decEvidence r
+  let (bs', r) ← decList decPair r
+  let (f, r) ← decStr r
+  let (rf, r) ← decStr r
+  some (⟨st, ev, bs', f, rf⟩, r)
+@[simp] theorem decAgreement_enc (a : PrimAgreement) (rest : Bytes) :
+    decAgreement (encAgreement a ++ rest) = some (a, rest) := by
+  cases a; simp [encAgreement, decAgreement, List.append_assoc]
+
+def encOptAgreement : Option PrimAgreement → Bytes
+  | none => encNat 0
+  | some a => encNat 1 ++ encAgreement a
+def decOptAgreement : Dec (Option PrimAgreement) := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => some (none, r)
+  | 1 => do let (a, r) ← decAgreement r; some (some a, r)
+  | _ => none
+@[simp] theorem decOptAgreement_enc (x : Option PrimAgreement) (rest : Bytes) :
+    decOptAgreement (encOptAgreement x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encOptAgreement, decOptAgreement, List.append_assoc]
+
+def encPrimitiveDecl (d : PrimitiveDecl) : Bytes :=
+  encDefDecl d.ref ++ encOptFast d.fast ++ encOptAgreement d.agreement
+def decPrimitiveDecl : Dec PrimitiveDecl := fun bs => do
+  let (rf, r) ← decDefDecl bs
+  let (f, r) ← decOptFast r
+  let (a, r) ← decOptAgreement r
+  some (⟨rf, f, a⟩, r)
+@[simp] theorem decPrimitiveDecl_enc (d : PrimitiveDecl) (rest : Bytes) :
+    decPrimitiveDecl (encPrimitiveDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encPrimitiveDecl, decPrimitiveDecl, List.append_assoc]
+@[simp] theorem rt_primitiveDecl : RT encPrimitiveDecl decPrimitiveDecl := decPrimitiveDecl_enc
+
 /-! ### Objects and snapshots -/
 
 def encObject : SemObject → Bytes
@@ -1151,6 +1220,7 @@ def encObject : SemObject → Bytes
   | .mir v b => encNat 9 ++ encNat v ++ encList encU8 b
   | .spirv b => encNat 10 ++ encList encU8 b
   | .tool d => encNat 11 ++ encToolDecl d
+  | .primitive d => encNat 12 ++ encPrimitiveDecl d
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -1173,6 +1243,7 @@ def decObject : Dec SemObject := fun bs => do
       some (.mir v b, r)
   | 10 => do let (b, r) ← decList decU8 r; some (.spirv b, r)
   | 11 => do let (d, r) ← decToolDecl r; some (.tool d, r)
+  | 12 => do let (d, r) ← decPrimitiveDecl r; some (.primitive d, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :

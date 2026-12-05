@@ -109,3 +109,10 @@ lean_exe noematooltest where
   exeName := "noema-tool-test"
   root := `NoemaTests.ToolTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Primitives as data end to end (WG-6240): plays `examples/rpc/primitive-f32.jsonl` through the
+shell (attestation hook, sandboxed Lean proof check, native execution). -/
+lean_exe noemaprimitivetest where
+  exeName := "noema-primitive-test"
+  root := `NoemaTests.PrimitiveTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

@@ -89,6 +89,9 @@ inductive Diag where
   | foreignSig (id : String) (why : String)
   /-- A `tool` declaration that is not well-formed (`Noema.Tool.ToolDecl.wf`). -/
   | toolDecl (id : String) (why : String)
+  /-- A `primitive` declaration that is not admissible (shape of its type, or its fast
+  implementation does not fit the declared type). -/
+  | primitiveDecl (id : String) (why : String)
   deriving Repr, Inhabited
 
 /-! ## Latent-effect inclusion -/
@@ -492,6 +495,38 @@ theorem infer_error_untypable {P : Program} {Γ : List Ty} {E : List EffId} {e :
 
 /-! ## Program-level checking -/
 
+/-- Parameter types and result of a curried pure function type `a₁ → … → aₙ → r`
+(each arrow with no latent effect). -/
+def Ty.curried : Ty → List Ty × Ty
+  | .arrow a [] b => ((Ty.curried b).1.cons a, (Ty.curried b).2)
+  | t => ([], t)
+
+/-- A primitive's declared type: a pure curried function over base types. -/
+def primTypeOk (ty : Ty) : Bool :=
+  let c := Ty.curried ty
+  !c.1.isEmpty && c.1.all Ty.isBase && c.2.isBase
+
+/-- Admissibility of a primitive's declaration (everything except its reference body, which
+`checkObject` checks exactly like a definition): no type parameters, a pure curried function
+type over base types, and a fast implementation whose signature is the declared one. -/
+def checkPrimitiveShape (P : Program) (id : ObjId) (d : PrimitiveDecl) : Except Diag Unit :=
+  if d.ref.params ≠ 0 then .error (.primitiveDecl id "a primitive takes no type parameters")
+  else if !primTypeOk d.ref.ty then
+    .error (.primitiveDecl id "the type must be a pure curried function over base types")
+  else
+    let c := Ty.curried d.ref.ty
+    match d.fast with
+    | none => .ok ()
+    | some (.prim q) =>
+      if q.sig = c then .ok ()
+      else .error (.primitiveDecl id "the fast kernel primitive has a different signature")
+    | some (.foreign f) =>
+      match P.foreign? f with
+      | some sg => if sg = c then .ok () else .error (.primitiveDecl id "the fast foreign function has a different signature")
+      | none => .error (.primitiveDecl id "the fast foreign object does not exist")
+    | some (.intrinsic n) =>
+      if n.isEmpty then .error (.primitiveDecl id "empty intrinsic name") else .ok ()
+
 /-- Check one semantic object: effect signatures closed, definition bodies of
 their declared type with no variables and no effects. -/
 def checkObject (P : Program) : ObjId → SemObject → Except Diag Unit
@@ -507,6 +542,13 @@ def checkObject (P : Program) : ObjId → SemObject → Except Diag Unit
     match infer P [] [] dd.body with
     | .error d => .error d
     | .ok τ => if τ = dd.ty then .ok () else .error (.mismatch dd.ty τ "definition body")
+  | id, .primitive pd =>
+    match checkPrimitiveShape P id pd with
+    | .error d => .error d
+    | .ok () =>
+      match infer P [] [] pd.ref.body with
+      | .error d => .error d
+      | .ok τ => if τ = pd.ref.ty then .ok () else .error (.mismatch pd.ref.ty τ "primitive reference definition")
   | _, _ => .ok ()
 
 /-- Diagnostics of every failing object. -/
@@ -583,6 +625,18 @@ theorem checkSnapshot_ok {s : Snapshot} (h : checkSnapshot s = .ok ()) : s.toPro
         split at hc
         · subst_vars; exact infer_sound hτ
         · simp at hc
+    · rename_i pd hget
+      simp only [Option.some.injEq] at hd; subst hd
+      have hc := hall d _ (lookup_mem hget)
+      simp only [checkObject] at hc
+      split at hc
+      · simp at hc
+      · split at hc
+        · simp at hc
+        · rename_i τ hτ
+          split at hc
+          · subst_vars; exact infer_sound hτ
+          · simp at hc
     · simp at hd
 
 /-! ## Well-formedness (diagnostics only)
@@ -642,6 +696,7 @@ def wfObject (P : Program) : SemObject → List Diag
   | .type td => td.ctors.flatMap fun c => wfTyList P td.arity s!"constructor {c.name}" c.fields
   | .effect sig => wfTy P 0 "effect argument" sig.arg ++ wfTy P 0 "effect result" sig.res
   | .defn dd => wfTy P dd.params "definition type" dd.ty ++ wfExpr P dd.params dd.body
+  | .primitive pd => wfTy P pd.ref.params "primitive type" pd.ref.ty ++ wfExpr P pd.ref.params pd.ref.body
   | _ => []
 
 /-- Well-formedness diagnostics of every object of a snapshot. -/

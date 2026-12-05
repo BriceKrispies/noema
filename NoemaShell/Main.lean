@@ -13,7 +13,11 @@ def usage : String :=
   "noema --db PATH backup FILE | export FILE | gc\n" ++
   "Without --db the store lives in memory for the session.
 " ++
-  "--permit CAPS: operator compilation policy for executables, a JSON list of {kind, scope}; default: nothing."
+  "--permit CAPS: operator compilation policy for executables, a JSON list of {kind, scope}; default: nothing.
+" ++
+  "--prim-accept STATUSES: comma-separated agreement-evidence statuses (proven, bounded-verified, assumed) under which a backend
+" ++
+  "  compiles a primitive's fast path instead of its reference definition; default: proven."
 
 def orFail {α : Type} (x : Store.M α) : IO α := do
   match ← x.run with
@@ -47,22 +51,24 @@ def shellMethods (permitted : Authority.Policy) (repo : System.FilePath) :
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
   Render.methods repo ++ ProofCheck.methods repo
 
-def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := []) : IO UInt32 := do
+def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
+    (primPolicy : Primitive.Policy := {}) : IO UInt32 := do
   let repo ← IO.currentDir
   let sm := shellMethods permitted repo
+  let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
-  | none => k { shell := sm } { Api.Server.init with api := { Api.Server.init.api with permitted } }
+  | none => k { shell := sm, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     let (db, sv) ← openServer p
-    let r ← k { dbHooks db with shell := sm } { sv with api := { sv.api with permitted } }
+    let r ← k { dbHooks db with shell := sm, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
     Sqlite.close db
     pure r
 
-def dispatch (db? : Option String) (permitted : Authority.Policy) : List String → IO UInt32
-  | ["rpc"] => runWith db? (permitted := permitted) fun h sv => do discard <| Rpc.serve h sv; pure 0
+def dispatch (db? : Option String) (permitted : Authority.Policy) (pp : Primitive.Policy := {}) : List String → IO UInt32
+  | ["rpc"] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do discard <| Rpc.serve h sv; pure 0
   | ["describe"] => runWith none fun h sv => do IO.println (← Rpc.step h sv (Rpc.request "noema.describe" "{}")).2; pure 0
-  | ["call", m] => runWith db? (permitted := permitted) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
-  | ["call", m, p] => runWith db? (permitted := permitted) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
+  | ["call", m] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
+  | ["call", m, p] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
   | ["integrity"] => match db? with
     | some p => do
       let (db, _) ← openServer p
@@ -81,14 +87,18 @@ where
 
 def main (args : List String) : IO UInt32 := do
   try
-    let rec opts (db? : Option String) (perm : Authority.Policy) : List String → IO UInt32
-      | "--db" :: p :: rest => opts (some p) perm rest
+    let rec opts (db? : Option String) (perm : Authority.Policy) (pp : Primitive.Policy) : List String → IO UInt32
+      | "--db" :: p :: rest => opts (some p) perm pp rest
       | "--permit" :: j :: rest => do
         match Json.parse j >>= Exec.decPolicy with
-        | .ok pol => opts db? (perm ++ pol) rest
+        | .ok pol => opts db? (perm ++ pol) pp rest
         | .error e => throw (IO.userError s!"--permit: {e}")
-      | rest => dispatch db? perm rest
-    opts none [] args
+      | "--prim-accept" :: l :: rest => do
+        match (l.splitOn ",").mapM (fun n => Api.decVStatusName n.trimAscii.toString) with
+        | .ok sts => opts db? perm { pp with accept := sts } rest
+        | .error e => throw (IO.userError s!"--prim-accept: {e}")
+      | rest => dispatch db? perm pp rest
+    opts none [] {} args
   catch e =>
     IO.eprintln s!"noema: {e}"
     pure 1

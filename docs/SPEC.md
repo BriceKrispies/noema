@@ -128,6 +128,33 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   object is a leaf for dependencies, checked for well-formedness (`ToolDecl.wf`, diagnostic
   `toolDecl`), and has canonical, JSON and persisted encodings with a round-trip proof
   (`decToolDecl_enc`). It has no semantics in the kernel: running it is the host effect below.
+* **Primitives as data** (`SemObject.primitive`, `PrimitiveDecl`, WG-6240): a new primitive is an
+  object admitted by a transaction, not a kernel edit. It carries a *reference definition* (a
+  closed Noema definition whose type is a curried pure function type over base types; this is
+  the semantics), an optional *fast implementation* (`FastImpl`: an existing kernel `Prim`, a
+  `foreign` object, or a backend intrinsic name) and *agreement evidence* (`PrimAgreement`: a
+  claimed `VStatus`, an `Evidence`, and for a Lean proof the `primAgree` obligation text).
+  Programs call it by `ref` like a definition; the kernel's view of a snapshot
+  (`Snapshot.toProgram`) gives a primitive object its reference definition, so the checker types
+  it by the declared type, the reference machine evaluates the reference body and every kernel
+  theorem is untouched (`Snapshot.toProgram_lowerPrims`: a snapshot with primitives has the same
+  kernel program as the one with each primitive replaced by the plain definition).
+  **Admission rule** (transaction gate, `Noema.Primitive.admission`): the declaration must type
+  check (`Check.checkPrimitiveShape` and the reference body, the ordinary validation); a fast path
+  needs agreement evidence whose status the commit policy accepts (`CommitPolicy.primAccept`,
+  default `proven`, `bounded-verified`) *and* that supports its label: `proven` needs
+  `Evidence.leanTerm` that the shell's sandboxed Lean accepted for this request
+  (`CommitPolicy.primAttested`, set by `NoemaShell.ProofCheck.attestPrimitives`, empty for the pure
+  core) and a clean kernel differential probe over boundary values; `bounded-verified` needs
+  `Evidence.bounded` rows on which the kernel primitive and the reference definition (run on the
+  reference machine) agree; `assumed` needs `Evidence.assume`. Anything else is a structured
+  `primitiveRefused` rejection (or `invalid` with the type error). **Backends**
+  (`Noema.Primitive.Plan`): the operator's policy (`--prim-accept`, default `proven` only) decides
+  whether a backend compiles the fast path (the eta-expanded kernel primitive) or the reference
+  definition; the choice and its reason are reported by `primitive.plan` and in
+  `compile.native` / `exec.native` / `compile.wasm` output; Wasm compiles reference definitions
+  only; the compiled snapshot is re-checked and falls back to the reference definitions if the
+  substitution does not type check (`specializeChecked_typed`).
 * `HasType P Γ E e τ` (`Noema.Core.Typing`), `Program.WellTyped`.
 * `step : Program → Config → Step` (CEK machine); `run P fuel c` returns an
   `Outcome` (`value | request | failed | stuck | exhausted c`) and steps used.

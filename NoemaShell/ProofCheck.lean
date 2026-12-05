@@ -143,6 +143,43 @@ def evidenceCheck (repo : System.FilePath) (_sv : Server) (p : J) :
     let out ← check repo o proof lim
     pure (.ok (out.toJson proof))
 
+/-! ## Attesting primitive agreement proofs for a commit -/
+
+/-- The `primAgree` obligation a primitive object declares, with its proof (only for a `proven`
+claim backed by `Evidence.leanTerm`). -/
+def primObligation (pd : PrimitiveDecl) : Option (Noema.Evidence.Obligation × String) :=
+  match pd.fast, pd.agreement with
+  | some _, some a =>
+    match a.status, a.evidence with
+    | .proven, .leanTerm proof => some (.primAgree a.binders a.fast a.reference, proof)
+    | _, _ => none
+  | _, _ => none
+
+/-- Before a transaction request is handled: run the sandboxed checker on the agreement proof of
+every primitive the request writes, and record those it accepts in the commit policy
+(`CommitPolicy.primAttested`), for this request only.  A proof the checker refuses leaves the
+primitive unattested, so the pure gate refuses its `proven` claim. -/
+def attestPrimitives (repo : System.FilePath) (sv : Server) (req : J) : IO Server := do
+  match req.get? "method" with
+  | some (.str m) =>
+    if m != "txn.commit" && m != "txn.preview" && m != "txn.propose" then return sv
+    let params := (req.get? "params").getD (.obj [])
+    match params.get? "ops" with
+    | none => return sv
+    | some opsJ =>
+      match decList decOp opsJ with
+      | .error _ => return sv
+      | .ok ops =>
+        let mut att : List (ObjId × PrimitiveDecl) := []
+        for op in ops do
+          if let .put id (.primitive pd) := op then
+            if let some (o, proof) := primObligation pd then
+              match ← check repo o proof with
+              | .proven .. => att := att ++ [(id, pd)]
+              | .refused .. => pure ()
+        return { sv with api := { sv.api with policy := { sv.api.policy with primAttested := att } } }
+  | _ => return sv
+
 def methods (repo : System.FilePath) :
     List (String × String × (Server → J → IO (Except (Int × String × J) J))) :=
   descriptions.map fun (n, d) => (n, d, evidenceCheck repo)

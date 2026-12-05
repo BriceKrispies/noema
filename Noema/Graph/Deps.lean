@@ -70,6 +70,8 @@ def SemObject.deps : SemObject → List ObjId
   | .evidence e => [e.prop]
   | .resource r => [r.target]
   | .note t _ => [t]
+  | .primitive d => Ty.refs d.ref.ty ++ Expr.refs d.ref.body ++
+      (match d.fast with | some (.foreign id) => [id] | _ => [])
   | .foreign _ | .mir _ _ | .spirv _ | .tool _ => []
 
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/

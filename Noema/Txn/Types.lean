@@ -2,6 +2,7 @@ import Noema.Txn.Op
 import Noema.Graph.Deps
 import Noema.Graph.Hash
 import Noema.Authority.Host
+import Noema.Primitive.Admit
 /-!
 # Transactions: data types
 
@@ -43,6 +44,14 @@ structure CommitPolicy where
   /-- Human approval required before a transaction can land. -/
   requireApproval : Bool := false
   minApprovals : Nat := 1
+  /-- Statuses of agreement evidence accepted for a `primitive` object's fast path at commit
+  (`Noema.Primitive.admission`).  A backend uses a fast path only under its own, separate
+  operator policy (`Noema.Primitive.Policy`). -/
+  primAccept : List VStatus := [.proven, .boundedVerified]
+  /-- Primitives whose `proven` agreement proof the shell's checker accepted for the request
+  being handled.  Set by the shell per request; empty otherwise, so a `proven` claim cannot
+  be admitted by the pure core alone. -/
+  primAttested : List (ObjId × PrimitiveDecl) := []
   deriving Repr, Inhabited
 
 def CommitPolicy.role? (P : CommitPolicy) (name : String) : Option Role :=
@@ -195,6 +204,8 @@ inductive Rejection where
   | rebaseConflict (ids : List ObjId)
   | branchExists (b : String)
   | proposal (msg : String)
+  /-- A `primitive` whose fast path has no agreement evidence the policy accepts. -/
+  | primitiveRefused (rs : List (ObjId × String))
   deriving Repr
 
 /-! ## Proposals -/

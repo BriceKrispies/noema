@@ -289,6 +289,10 @@ def previewIn (V : Verifier) (s : Store) (t : Txn) : Except Rejection Preview :=
 
 /-! ## Acceptance gates -/
 
+/-- Primitives written by the transaction whose fast path is not admissible. -/
+def primRefusals (P : CommitPolicy) (r : Snapshot) (t : Txn) : List (ObjId × String) :=
+  Primitive.refusals P.primAccept P.primAttested r t.touched
+
 /-- Each gate: (fails?, rejection).  All must pass. -/
 def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapshot) (pv : Preview) :
     List (Bool × Rejection) :=
@@ -308,7 +312,8 @@ def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapsho
         fun v => (v.ob.key, v.status))),
     (pv.verified.any (fun v => v.ob.kind.isEquiv && v.status != .proven),
       .unauthorizedChange ((pv.verified.filter fun v => v.ob.kind.isEquiv && v.status != .proven).map
-        fun v => (v.ob.key, v.status))) ]
+        fun v => (v.ob.key, v.status))),
+    (!(primRefusals P pv.result t).isEmpty, .primitiveRefused (primRefusals P pv.result t)) ]
 
 def firstFailure (gs : List (Bool × Rejection)) : Option Rejection := (gs.find? (·.1)).map (·.2)
 
@@ -333,13 +338,14 @@ structure GatesPass (P : CommitPolicy) (approvals : List String) (t : Txn) (base
   notDisproven : ∀ v ∈ pv.verified, v.status ≠ .disproven
   contracts : ∀ v ∈ pv.verified, v.ob.kind = .contract → P.contractOk v.status = true
   equivalences : ∀ v ∈ pv.verified, v.ob.kind.isEquiv = true → v.status = .proven
+  primitives : primRefusals P pv.result t = []
 
 theorem gates_pass {P : CommitPolicy} {approvals : List String} {t : Txn} {base : Snapshot} {pv : Preview}
     (h : firstFailure (gates P approvals t base pv) = none) : GatesPass P approvals t base pv := by
   have hg := firstFailure_none h
   simp only [gates, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hg
-  obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8⟩ := hg
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9⟩ := hg
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa using g1
   · simpa using g2
   · intro id hid; simp only [List.any_eq_false] at g3; simpa using g3 id hid
@@ -349,6 +355,7 @@ theorem gates_pass {P : CommitPolicy} {approvals : List String} {t : Txn} {base 
   · intro v hv; simp only [List.any_eq_false] at g6; simpa using g6 v hv
   · intro v hv hk; simp only [List.any_eq_false] at g7; simpa [hk] using g7 v hv
   · intro v hv hk; simp only [List.any_eq_false] at g8; simpa [hk] using g8 v hv
+  · simpa using g9
 
 /-! ## Commit -/
 

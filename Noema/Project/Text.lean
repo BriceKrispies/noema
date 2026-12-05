@@ -105,6 +105,18 @@ def objectLine (id : ObjId) : SemObject → String
     s!"foreign {id}({Ty.fmtList d.params}) : {d.res} = trusted C symbol {d.symbol} -- {d.trust}"
   | .mir v b => s!"mir {id} : format version {v}, {b.length} bytes (opaque)"
   | .spirv b => s!"spirv {id} : {b.length} bytes (opaque)"
+  | .primitive d =>
+    let fast := match d.fast with
+      | none => "no fast path"
+      | some (.prim p) => s!"fast path: kernel primitive {reprStr p}"
+      | some (.foreign f) => s!"fast path: foreign {f}"
+      | some (.intrinsic n) => s!"fast path: intrinsic {n}"
+    let ev := match d.agreement with
+      | none => "no agreement evidence"
+      | some a => s!"agreement claimed {a.status.name}"
+    s!"primitive {id} : {d.ref.ty} =
+  {d.ref.body.pretty}
+  -- reference definition is the meaning; {fast}; {ev}"
   | .tool d =>
     let holes := d.args.map fun a => String.join (a.map fun
       | .lit s => s

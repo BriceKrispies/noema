@@ -82,3 +82,6 @@ import Noema.Nyn.NMIRCanon
 import Noema.Tool.Wf
 import Noema.Tool.Spec
 import Noema.Tool.Auth
+import Noema.Core.NumFacts
+import Noema.Primitive.Admit
+import Noema.Primitive.Plan

@@ -520,6 +520,42 @@ def decToolDecl (j : J) : D ToolDecl := do
         limits := { memoryMb := ← fieldNat l "memoryMb", cpuMs := ← fieldNat l "cpuMs",
                     wallMs := ← fieldNat l "wallMs", maxOutputBytes := ← fieldNat l "maxOutputBytes" } }
 
+def decVStatusName : String → D VStatus
+  | "proven" => .ok .proven | "disproven" => .ok .disproven | "runtime-enforced" => .ok .runtimeEnforced
+  | "bounded-verified" => .ok .boundedVerified | "assumed" => .ok .assumed | "unresolved" => .ok .unresolved
+  | _ => .error "unknown verification status"
+
+def encFastImplJ : FastImpl → J
+  | .prim p => .obj [("prim", encPrimJ p)]
+  | .foreign id => .obj [("foreign", .str id)]
+  | .intrinsic n => .obj [("intrinsic", .str n)]
+def decFastImplJ : J → D FastImpl
+  | .obj [("prim", p)] => do .ok (.prim (← decPrimJ p))
+  | .obj [("foreign", .str id)] => .ok (.foreign id)
+  | .obj [("intrinsic", .str n)] => .ok (.intrinsic n)
+  | _ => .error "malformed fast implementation (prim | foreign | intrinsic)"
+
+def encAgreementJ (a : PrimAgreement) : J :=
+  .obj [("status", .str a.status.name), ("evidence", encEvidence a.evidence),
+        ("binders", .arr (a.binders.map fun (n, t) => .obj [("name", .str n), ("type", .str t)])),
+        ("fast", .str a.fast), ("reference", .str a.reference)]
+def decAgreementJ (j : J) : D PrimAgreement := do
+  .ok { status := ← decVStatusName (← fieldStr j "status"), evidence := ← decEvidence (← field j "evidence"),
+        binders := ← (match j.get? "binders" with
+          | some b => decList (fun x => do .ok (← fieldStr x "name", ← fieldStr x "type")) b
+          | none => .ok []),
+        fast := ← fieldStr j "fast", reference := ← fieldStr j "reference" }
+
+def encPrimitiveDeclJ (d : PrimitiveDecl) : J :=
+  .obj ([("params", .num d.ref.params), ("ty", encTy d.ref.ty), ("body", encExpr d.ref.body)] ++
+        (match d.fast with | some f => [("fast", encFastImplJ f)] | none => []) ++
+        (match d.agreement with | some a => [("agreement", encAgreementJ a)] | none => []))
+def decPrimitiveDeclJ (j : J) : D PrimitiveDecl := do
+  .ok { ref := { params := (← (field j "params" >>= fun x => need x.getNat? "params")),
+                 ty := ← decTy (← field j "ty"), body := ← decExpr (← field j "body") },
+        fast := ← (match j.get? "fast" with | some f => do .ok (some (← decFastImplJ f)) | none => .ok none),
+        agreement := ← (match j.get? "agreement" with | some a => do .ok (some (← decAgreementJ a)) | none => .ok none) }
+
 def encObject : SemObject → J
   | .type d => .obj [("type", .obj [("arity", .num d.arity), ("ctors", encList encCtor d.ctors)])]
   | .effect d => .obj [("effect", .obj [("arg", encTy d.arg), ("res", encTy d.res)])]
@@ -536,6 +572,7 @@ def encObject : SemObject → J
   | .mir v b => .obj [("mir", .obj [("version", .num v), ("hex", .str (Noema.Persist.hexStr b))])]
   | .spirv b => .obj [("spirv", .obj [("hex", .str (Noema.Persist.hexStr b))])]
   | .tool d => .obj [("tool", encToolDecl d)]
+  | .primitive d => .obj [("primitive", encPrimitiveDeclJ d)]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -562,6 +599,7 @@ def decObject : J → D SemObject
   | .obj [("spirv", j)] => do
     .ok (.spirv (← need (Noema.Persist.unhex (← fieldStr j "hex")) "spirv: malformed hex"))
   | .obj [("tool", j)] => do .ok (.tool (← decToolDecl j))
+  | .obj [("primitive", j)] => do .ok (.primitive (← decPrimitiveDeclJ j))
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

@@ -522,6 +522,7 @@ theorem def_mem_defNames {s : Snapshot} {d : DefId} {dd : DefDecl} (h : s.toProg
   simp only [Snapshot.toProgram, Snapshot.get?] at h
   split at h
   · next o ho => exact lookup_some_mem_keys ho
+  · next p ho => exact lookup_some_mem_keys ho
   · cases h
 
 theorem lowerGlobals_complete {names : List DefId} {P : Program} (hP : P.WellTyped)
