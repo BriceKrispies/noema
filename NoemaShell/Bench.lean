@@ -108,7 +108,7 @@ def litText : IRValue → String
   | _ => "<non-literal value>"
 
 def runRef (sv : Server) (permitted : Authority.Policy) (rv : Nat) (sp : Spec) : IO (Except String Measure) := do
-  match prepare sv permitted (.obj [("rev", .num rv), ("entry", .str sp.entry)]) with
+  match ← prepare sv permitted (.obj [("rev", .num rv), ("entry", .str sp.entry)]) with
   | .error (_, m, _) => pure (.error m)
   | .ok (prog, _, _, _, _) =>
     let mut samples := #[]
@@ -131,7 +131,7 @@ def runRef (sv : Server) (permitted : Authority.Policy) (rv : Nat) (sp : Spec) :
 
 def runNativeBench (repo : System.FilePath) (sv : Server) (permitted : Authority.Policy) (rv : Nat)
     (sp : Spec) : IO (Except String Measure) := do
-  match prepare sv permitted (.obj [("rev", .num rv), ("entry", .str sp.entry)]) with
+  match ← prepare sv permitted (.obj [("rev", .num rv), ("entry", .str sp.entry)]) with
   | .error (_, m, _) => pure (.error m)
   | .ok (prog, man, _, _, _) =>
     match genLeanChecked prog man with

@@ -52,10 +52,8 @@ extern_lib noemasqlite pkg := do
   let b ← noema_sqlite.o.fetch
   let c ← noema_sandbox.o.fetch
   let d ← noema_bench.o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d]
-
-  let d ← noema_telemetry.o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d]
+  let e ← noema_telemetry.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d, e]
 
 lean_exe noemacli where
   exeName := "noema"
