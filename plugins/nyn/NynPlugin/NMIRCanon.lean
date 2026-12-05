@@ -1,6 +1,6 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
-import Noema.Nyn.NMIR
+import NynPlugin.NMIR
 import Noema.Graph.Hash
 /-!
 # nyn's canon digests, recomputed from NMIR
@@ -22,9 +22,9 @@ same table from a decoded NMIR `Module` alone, following canon.rs step for step:
 Agreement with nyn's own table, row for row, is checked by `noema-nmir-test`
 against `nyn check --canon` output; nothing here is proved about it.
 -/
-namespace Noema.Nyn.NMIR.Canon
+namespace NynPlugin.NMIR.Canon
 
-open Noema.Nyn.NMIR
+open NynPlugin.NMIR
 
 def sha (b : ByteArray) : ByteArray := Noema.Hash.sha256 b
 
@@ -400,4 +400,4 @@ def table (m : Module) : String :=
   let body := rows.foldl (fun s (k, d, sym, rs, sp) => s ++ s!"{k}\t{d}\t{sym}\t{rs}\t{sp}\n") ""
   header ++ body ++ s!"program\t{hex program}\treachable:{members.length}\t-\t-\n"
 
-end Noema.Nyn.NMIR.Canon
+end NynPlugin.NMIR.Canon

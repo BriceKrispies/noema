@@ -53,6 +53,7 @@ import Noema.Api.Server
 import Noema.Incr.Local
 import Noema.Incr.Cache
 import Noema.Incr.Plan
+import Noema.Incr.Index
 import Noema.Incr.Demo
 import Noema.Persist.Hex
 import Noema.Persist.Codec
@@ -85,8 +86,6 @@ import Noema.Optimize.Cert
 import Noema.Optimize.Search
 import Noema.Api.Optimize
 import Noema.Evidence.Obligation
-import Noema.Nyn.NMIR
-import Noema.Nyn.NMIRCanon
 import Noema.Tool.Wf
 import Noema.Gate.Wf
 import Noema.Gate.Filter
