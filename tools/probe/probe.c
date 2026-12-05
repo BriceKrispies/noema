@@ -2,6 +2,7 @@
  * Built by scripts/sandbox-demo.sh with gcc (static, so it needs no DLLs beyond system ones).
  *   probe read <path>          open and read one byte of a file
  *   probe tcp <ip> <port>      TCP connect
+ *   probe pipe <name>          open a named pipe for reading (render-serve.ps1 -PipeProbe uses it as a stand-in)
  *   probe spawn                run cmd.exe /c echo hi
  *   probe env <NAME>           print an environment variable (ALLOWED if set)
  *   probe write <dir>          create a file inside a directory
@@ -25,6 +26,12 @@ int main(int argc, char **argv) {
     if (h == INVALID_HANDLE_VALUE) return denied("open");
     char c; DWORD n; BOOL ok = ReadFile(h, &c, 1, &n, NULL); CloseHandle(h);
     if (!ok) return denied("read");
+    puts("ALLOWED"); return 0;
+  }
+  if (!strcmp(m, "pipe") && argc >= 3) { /* open a named pipe by name (the events pipe of render-serve.ps1) */
+    HANDLE h = CreateFileA(argv[2], GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return denied("open pipe");
+    CloseHandle(h);
     puts("ALLOWED"); return 0;
   }
   if (!strcmp(m, "tcp") && argc >= 4) {

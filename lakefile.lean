@@ -134,6 +134,22 @@ lean_exe noemanyn where
   root := `NynPlugin.Main
   srcDir := "plugins/nyn"
 
+/-- Input-side trace replay (WG-6271): stand-in executables replay a synthetic trace through the sandbox
+(`NoemaShell/Replay.lean`); the trace must lie outside their grants, and divergent output is named. -/
+lean_exe noemareplaytest where
+  exeName := "noema-replay-test"
+  root := `NoemaTests.ReplayTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Golden gate integrity fixtures of the nyn render harness (WG-6271): copied PNGs are refused, a sealed run record
+is compared, an unpinned golden field is proved-nothing, the Noema-built gate refuses the golden-1 nyn executable.
+No GPU, no sandbox. -/
+lean_exe noemanynrendertest where
+  exeName := "noema-nyn-render-test"
+  root := `NynPlugin.RenderTest
+  srcDir := "plugins/nyn"
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Tool objects end to end (WG-6239): plays `examples/rpc/tool-clang.jsonl` against the sandboxed
 tool runner and checks default deny, binary-hash mismatch and a granted clang run. -/
 lean_exe noematooltest where

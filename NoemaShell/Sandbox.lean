@@ -45,6 +45,11 @@ structure SandboxConfig where
   /-- The private capability of a persistent staged tree prepared with `prepareStage` ("" = none): the
   process's token carries it, so it can read that tree without any per-launch ACL change. -/
   stageCap : String := ""
+  /-- The AppContainer profile this launch runs under ("" = a fresh profile with a generated name, which is
+  not known to the caller).  A caller's name must be `noema.run.<unique>` ([A-Za-z0-9._-], at most 47 characters
+  after the prefix) and must not be in use; its SID is `profileSid name`, known before the child runs, so a
+  supervisor can grant its pipe to exactly this launch.  The profile is still deleted after the run. -/
+  profile : String := ""
   /-- Extra environment variables (`NAME`, `VALUE`); the environment is otherwise only
   `LOCALAPPDATA` (the staging directory) and `SystemRoot`. -/
   env : List (String × String) := []
@@ -63,8 +68,8 @@ structure SandboxResult where
 @[extern "noema_sandbox_launch"]
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
-    (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String) (temp : Bool) :
-    IO (Array String)
+    (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
+    (profile : @& String) (temp : Bool) : IO (Array String)
 
 def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
     IO SandboxResult := do
@@ -77,7 +82,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.temp)
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp)
   if h : r.size = 6 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5] }
@@ -87,6 +92,11 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
 (inherited by everything below).  Used once, when the tree is created. -/
 @[extern "noema_sandbox_prepare_stage"]
 opaque prepareStage (dir : @& String) (capName : @& String) : IO Unit
+
+/-- The AppContainer SID (string form) of the profile named `name`, derived from the name alone: the SID a
+launch with `SandboxConfig.profile := name` runs under.  Creates nothing; `name` must be `noema.run.<unique>`. -/
+@[extern "noema_sandbox_profile_sid"]
+opaque profileSid (name : @& String) : IO String
 
 /-- Finish the cleanup of sandboxed launches that died (revoke their ACEs, delete their staging
 directories and AppContainer profiles); returns how many it finished.  Every launch does this first. -/

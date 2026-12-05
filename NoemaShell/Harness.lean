@@ -131,6 +131,26 @@ def gpuInfo : IO (List String) := do
   else pure (sortStrings ((o.stdout.splitOn "\n").filterMap fun l =>
     let t := l.trimAscii.toString; if t.isEmpty then none else some t))
 
+/-- The display driver files the video controllers load (`InstalledDisplayDrivers`), sorted and without
+repeats, each with the SHA-256 of its copy in `C:\Windows\System32` (`missing` if it is not there). -/
+def driverFiles : IO (List (String × String)) := do
+  let o ← runPwsh #["-Command",
+    "Get-CimInstance Win32_VideoController | ForEach-Object { $_.InstalledDisplayDrivers }"]
+  if o.exitCode != 0 then pure [("unavailable", o.stderr.trimAscii.toString)]
+  else
+    let names := ((o.stdout.replace "\r" "").splitOn "\n").foldl (init := ([] : List String)) fun acc l =>
+      (l.splitOn ",").foldl (init := acc) fun acc2 n =>
+        let t := n.trimAscii.toString
+        if t.isEmpty || acc2.contains t then acc2 else t :: acc2
+    let mut out : Array (String × String) := #[]
+    for n in sortStrings names do
+      -- InstalledDisplayDrivers gives either a full path (DriverStore) or a file name in System32
+      let f : System.FilePath := if n.contains '\\' then n else s!"C:\\Windows\\System32\\{n}"
+      let present ← f.pathExists
+      let h ← if present then sha256File f else pure "missing"
+      out := out.push (n, h)
+    pure out.toList
+
 /-- SHA-256 of the sorted listing (relative name and byte size of every file) below `root`, and the
 number of files. -/
 def listingDigest (root : System.FilePath) : IO (String × Nat) := do
@@ -247,6 +267,43 @@ def gpuLockScript : String := "C:\\dev\\gpu-lock\\gpu-run.ps1"
 
 abbrev Failure := Int × String × J
 
+/-! ## Sealed run records (WG-6271)
+
+A run's `result.json` is the record a comparison reads.  It carries `producedBy` (the harness and config that
+wrote it), `runDir` (the run directory, as realPath), the outputs with their SHA-256, the environment, and a
+`seal`: the SHA-256 of the rendering of the record without `seal`.  `readRecord` accepts only a record whose seal,
+producer and run directory all check out. -/
+
+/-- `body` with its seal: the SHA-256 of the body's rendering, as the last member `seal`. -/
+def sealRecord (body : J) : J :=
+  match body with
+  | .obj kvs => .obj (kvs ++ [("seal", .str (sha256Text body.render))])
+  | j => j
+
+/-- The record without its `seal` member. -/
+def unsealed : J → J
+  | .obj kvs => .obj (kvs.filter fun kv => kv.1 != "seal")
+  | j => j
+
+/-- The record in `<runDir>/result.json` written by `run` for the config named `name`, if it is one.  This is
+tamper evidence, not authentication: whoever can write the file can compute a seal.  The trust boundary is the
+account that owns the run directory; what the check adds is that copies of outputs or of a record into another
+directory are refused (the record names its own run directory). -/
+def readRecord (name : String) (runDir : System.FilePath) : IO (Except String J) := do
+  let f := runDir / "result.json"
+  unless ← f.pathExists do return .error s!"no result.json in {runDir}: not a run record"
+  let j ← match parse (← IO.FS.readFile f) with
+    | .ok j => pure j
+    | .error e => return .error s!"result.json is not JSON: {e}"
+  let sealText := match j.get? "seal" with | some (.str s) => s | _ => ""
+  let body := unsealed j
+  unless sealText != "" && sha256Text body.render == sealText do return .error "result.json: seal does not match its contents"
+  unless (body.get? "producedBy").bind J.getStr? == some s!"harness:{name}" do
+    return .error s!"result.json was not written by the {name} harness"
+  let real := (← IO.FS.realPath runDir).toString
+  unless (body.get? "runDir").bind J.getStr? == some real do return .error "result.json names another run directory"
+  pure (.ok body)
+
 /-- Run the pinned executable as configured and return the result object.  The result says whether the
 run completed and whether it is ok; the files it wrote are in `pngs` (PNG outputs with their hashes). -/
 def run (cfg : Config) : IO (Except Failure J) := do
@@ -304,7 +361,8 @@ def run (cfg : Config) : IO (Except Failure J) := do
   let exitOk := match (sandbox.get? "exitCode") with | some (.num 0) => true | _ => false
   let pngs ← filesWithExt "png" layout.outDir
   let good := if isSupervisor then answerOk && (shutdown == "clean" || shutdown == "pipe-closed") else answerOk
-  let result : J := .obj [
+  let body : J := .obj [
+    ("producedBy", .str s!"harness:{cfg.name}"),
     ("runDir", .str run.toString), ("pngDir", .str layout.outDir.toString), ("log", .str log.toString),
     ("envFile", .str (run / "env.json").toString),
     ("mode", .str cfg.mode), ("commandLine", .str sbx),
@@ -317,6 +375,7 @@ def run (cfg : Config) : IO (Except Failure J) := do
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
     ("environment", env),
     ("next", .arr (cfg.nextMethods.map J.str))]
+  let result := sealRecord body
   IO.FS.writeFile (run / "result.json") result.render
   pure (.ok result)
 

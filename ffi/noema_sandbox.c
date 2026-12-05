@@ -20,9 +20,14 @@ static lean_obj_res io_err(const char *msg) {
 #ifndef _WIN32
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
-    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap, uint8_t want_temp, lean_obj_arg w) {
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
+    b_lean_obj_arg pname, uint8_t want_temp, lean_obj_arg w) {
   (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
-  (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)want_temp; (void)w;
+  (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)pname; (void)want_temp; (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
+LEAN_EXPORT lean_obj_res noema_sandbox_profile_sid(b_lean_obj_arg name, lean_obj_arg w) {
+  (void)name; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
 LEAN_EXPORT lean_obj_res noema_sandbox_prepare_stage(b_lean_obj_arg dir, b_lean_obj_arg capname, lean_obj_arg w) {
@@ -41,6 +46,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
 #include <windows.h>
 #include <userenv.h>
 #include <aclapi.h>
+#include <sddl.h>
 #include <stdio.h>
 #include <wchar.h>
 
@@ -362,6 +368,43 @@ LEAN_EXPORT lean_obj_res noema_sandbox_prepare_stage(b_lean_obj_arg dir, b_lean_
   return lean_io_result_mk_ok(lean_box(0));
 }
 
+/* A caller-chosen AppContainer profile name: "noema.run." followed by at most 47 characters of
+   [A-Za-z0-9._-] (the name is also the journal's file name).  No fixed shared name is accepted for a
+   launch: the caller must pick a name unique to the run, and the profile exists only for that run. */
+static int valid_profile_name(const char *n) {
+  static const char pfx[] = "noema.run.";
+  size_t pl = sizeof pfx - 1, len = strlen(n);
+  if (len <= pl || len > pl + 47 || strncmp(n, pfx, pl) != 0) return 0;
+  for (size_t i = pl; i < len; i++) {
+    char c = n[i];
+    if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return 0;
+  }
+  return 1;
+}
+
+/* noema_sandbox_profile_sid name: the AppContainer SID that a launch with profile `name` will run under.
+   Derived from the name only (no profile is created), so a supervisor can grant its pipe to exactly that
+   launch before the child runs.  -> IO String (the SID in string form, S-1-15-2-...). */
+LEAN_EXPORT lean_obj_res noema_sandbox_profile_sid(b_lean_obj_arg name, lean_obj_arg w) {
+  (void)w; g_err[0] = 0;
+  const char *n = lean_string_cstr(name);
+  if (!valid_profile_name(n)) return io_err("sandbox: profile name must be noema.run.<unique> ([A-Za-z0-9._-]); refusing");
+  WCHAR *wn = to_wide(n); if (!wn) return io_err("sandbox: profile name is not valid UTF-8");
+  PSID sid = NULL; HRESULT hr = DeriveAppContainerSidFromAppContainerName(wn, &sid); free(wn);
+  if (FAILED(hr) || !sid) return io_err("sandbox: cannot derive the AppContainer SID of the profile");
+  LPWSTR str = NULL; lean_obj_res res = NULL;
+  if (ConvertSidToStringSidW(sid, &str) && str) {
+    int bn = WideCharToMultiByte(CP_UTF8, 0, str, -1, NULL, 0, NULL, NULL);
+    char *buf = (char *)malloc(bn > 0 ? (size_t)bn : 1);
+    if (buf && bn > 0 && WideCharToMultiByte(CP_UTF8, 0, str, -1, buf, bn, NULL, NULL))
+      res = lean_io_result_mk_ok(lean_mk_string(buf));
+    free(buf); LocalFree(str);
+  }
+  FreeSid(sid);
+  if (!res) return io_err("sandbox: cannot convert the AppContainer SID to a string");
+  return res;
+}
+
 /* noema_sandbox_cleanup: finish the cleanup of launches that died; returns how many were finished. */
 LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
   (void)w;
@@ -374,6 +417,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
  *   maxProcs: Job Object ActiveProcessLimit (1 = the executable alone); memory and CPU limits cover the whole job
  *   treeRel/treeSrc: files copied into the staging directory at the given relative paths (pinned children)
  *   exeRel: relative path of the staged executable ("" = its own file name, beside `staged`)
+ *   profile: "" = a fresh profile named noema.sbx.<pid>.<counter>; else a name "noema.run.<unique>" whose SID
+ *             is reported by noema_sandbox_profile_sid before the launch (the profile must not exist yet)
  *   want_temp: create the AppContainer's temp directory (GetTempPath ignores TMP/TEMP there) inside the staging
  *             directory: read/write/delete, never execute, emptied and removed afterwards
  *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr]
@@ -382,7 +427,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
-    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap, uint8_t want_temp, lean_obj_arg w) {
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
+    b_lean_obj_arg pname, uint8_t want_temp, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
@@ -414,6 +460,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   if (lean_array_size(trel) != lean_array_size(tsrc) || lean_array_size(trel) > MAX_TREE) return io_err("sandbox: bad staged tree; refusing to run");
   if (maxprocs == 0 || maxprocs > 64) return io_err("sandbox: process limit must be between 1 and 64; refusing to run");
   if (mem == 0 || cpu == 0 || wall == 0) return io_err("sandbox: memory, cpu and wall limits must be positive; refusing to run");
+  if (lean_string_size(pname) > 1 && !valid_profile_name(lean_string_cstr(pname)))
+    return io_err("sandbox: profile name must be noema.run.<unique> ([A-Za-z0-9._-]); refusing to run");
 
   /* --- executable --- */
   wexe = to_wide(lean_string_cstr(exe));
@@ -442,10 +490,14 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 
   /* --- AppContainer profile, no capabilities --- */
   sweep_stale(); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
-  { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
-    swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart);
-    HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
-    if (FAILED(hr) || !acsid) { failc("AppContainer profile", (DWORD)hr); goto done; }
+  if (lean_string_size(pname) > 1) { /* the caller's name: its SID is the one noema_sandbox_profile_sid reported */
+    WCHAR *wp = to_wide(lean_string_cstr(pname));
+    if (!wp) { fail("profile name is not valid UTF-8"); goto done; }
+    wcsncpy(profile, wp, 95); profile[95] = 0; free(wp); }
+  else { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
+    swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart); }
+  { HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    if (FAILED(hr) || !acsid) { failc("AppContainer profile (a caller's profile name must not be in use)", (DWORD)hr); goto done; }
     profile_made = 1; }
   sc.AppContainerSid = acsid; sc.Capabilities = NULL; sc.CapabilityCount = 0;
   if (lean_string_size(stagecap) > 1) { /* the one private capability of a persistent staged tree */

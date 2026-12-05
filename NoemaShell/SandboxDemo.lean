@@ -2,12 +2,15 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
-/-- `noema-sandbox-demo EXE [--grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS]... -- ARGS`
-Runs `EXE` through the sandbox, prints its stdout/stderr, then `EXIT <code> timedOut=.. mem=.. cpu=..`. -/
+/-- `noema-sandbox-demo EXE [--grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS | --profile NAME]... -- ARGS`
+Runs `EXE` through the sandbox, prints its stdout/stderr, then `EXIT <code> timedOut=.. mem=.. cpu=..`.
+`noema-sandbox-demo --profile-sid NAME` prints `SID <sid>`, the AppContainer SID a launch with `--profile NAME`
+runs under (no profile is created). -/
 def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
   | "--grant-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d }] } rest
   | "--grant-w" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true }] } rest
   | "--stage-cap" :: n :: rest => parse { cfg with stageCap := n } rest
+  | "--profile" :: n :: rest => parse { cfg with profile := n } rest
   | "--env" :: kv :: rest => (match kv.splitOn "=" with | k :: v => parse { cfg with env := cfg.env ++ [(k, "=".intercalate v)] } rest | _ => .error "bad --env") 
   | "--stage" :: f :: rest => parse { cfg with stage := cfg.stage ++ [f] } rest
   | "--mem" :: n :: rest => parse { cfg with memoryLimitBytes := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
@@ -20,6 +23,10 @@ def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig �
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
   | [] => IO.eprintln "usage: noema-sandbox-demo EXE [options] -- ARGS"; return 2
+  | ["--profile-sid", name] =>
+    -- the SID a launch with `--profile name` will run under; creates nothing (a supervisor grants its pipe to it)
+    try IO.println s!"SID {← profileSid name}"; return 0
+    catch e => IO.eprintln s!"PROFILE-ERROR {e}"; return 3
   | exe :: rest =>
     match parse {} rest with
     | .error e => IO.eprintln e; return 2

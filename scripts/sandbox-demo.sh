@@ -66,4 +66,24 @@ out=$("$DEMO" "$PROBE" --grant-w "$(w "$WORK")\\does-not-exist" -- spawn 2>&1 | 
 ok=FAIL; [[ "$out" == LAUNCH-ERROR*"refusing to run"* ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))
 printf '%-36s %-24s %-40s %s\n' "bad grant -> refuse to run" "-" "${out:0:40}" "$ok"
 
+# profile names: the launcher reports the SID of a run's profile before anything runs; a fixed or malformed
+# name is refused (WG-6275: no shared SID)
+sid=$("$DEMO" --profile-sid noema.run.demo.1 2>&1 | head -1)
+ok=FAIL; [[ "$sid" == SID\ S-1-15-2-* ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "profile SID reported before launch" "-" "${sid:0:40}" "$ok"
+out=$("$DEMO" "$PROBE" --profile noema.sandbox.v1 -- spawn 2>&1 | head -1)
+ok=FAIL; [[ "$out" == LAUNCH-ERROR*"refusing to run"* ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "fixed shared profile name -> refused" "-" "${out:0:40}" "$ok"
+
+# the render server's events pipe opens inside the sandbox (WG-6275): render-serve.ps1 creates the pipe with the
+# DACL of this run's profile SID, the sandboxed stand-in (probe pipe) opens it, the supervisor sees the connection.
+# No GPU and no renderer: the stand-in only opens the pipe.
+PIPERUN="$WORK/pipe-run"; mkdir -p "$PIPERUN" "$WORK/world" "$WORK/spv"
+pipe_out=$(pwsh -NoProfile -File plugins/nyn/scripts/render-serve.ps1 -Run "$(w "$PIPERUN")" -Launcher "$(w "$DEMO")" \
+  -Exe "$(w "$PROBE")" -World "$(w "$WORK/world")" -Spv "$(w "$WORK/spv")" -Ncam "$(w "$WORK")\\x.ncam" \
+  -Scene "$(w "$WORK")\\x.scene" -NoLock -PipeProbe 2>&1 | tr -d '\r')
+ok=FAIL; [[ "$pipe_out" == *"SHUTDOWN probe-connected"* && "$pipe_out" == *"EXIT 0 "* ]] && ok=OK
+[[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "events pipe opens inside sandbox" "-" "$(echo "$pipe_out" | grep -m1 SHUTDOWN)" "$ok"
+
 if [[ $FAILS -eq 0 ]]; then echo "ALL EXPECTATIONS HOLD"; exit 0; else echo "$FAILS EXPECTATION(S) FAILED"; exit 1; fi
