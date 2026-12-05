@@ -270,7 +270,7 @@ def genLit (cx : Cx) : Lit → List Instr
   | .i64 v => [.i64Const v, cx.c (.box64 kI64)]
   | .f32 v => [.i32Const v, cx.c (.box32 kF32)]
   | .f64 v => [.i64Const v, cx.c (.box64 kF64)]
-  | .bytes v => [i32c (cx.bytesAt v)]
+  | .bytes v => [i32c (cx.bytesAt v.bytes)]
 
 /-- The original (non-parametrised) primitives. -/
 def allPrims : List Prim :=
@@ -368,7 +368,7 @@ def addB (x : List UInt8) (xs : List (List UInt8)) : List (List UInt8) :=
 mutual
 def collectE : IRExpr → Acc → Acc
   | .lit (.str s), a => { a with strs := addU s a.strs }
-  | .lit (.bytes v), a => { a with bytes := addB v a.bytes }
+  | .lit (.bytes v), a => { a with bytes := addB v.bytes a.bytes }
   | .lit _, a => a
   | .var _, a => a
   | .mkClo _, a => a

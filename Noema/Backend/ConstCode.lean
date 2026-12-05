@@ -46,16 +46,22 @@ def encLitC : Lit → String
   | .i64 v => "W5" ++ encNatC v.toNat
   | .f32 v => "W6" ++ encNatC v.toNat
   | .f64 v => "W7" ++ encNatC v.toNat
-  | .bytes bs => "Y" ++ encNatC bs.length ++ String.join (bs.map fun b => encNatC b.toNat)
+  | .bytes bs => "Y" ++ encNatC bs.bytes.length ++ String.join (bs.bytes.map fun b => encNatC b.toNat)
 
 mutual
-def encConst : IRValue → String
-  | .lit l => encLitC l
-  | .con t k fs => "C" ++ encStrC t ++ encNatC k ++ encNatC fs.length ++ encConstList fs
-  | .clo f env => "K" ++ encNatC f ++ encNatC env.length ++ encConstList env
-def encConstList : List IRValue → String
-  | [] => ""
-  | v :: vs => encConst v ++ encConstList vs
+/-- The encoding of a closed value.  Arrays (`IRValue.arr`) have no literal form, so they
+have no encoding (`none`): a constant containing one is not embedded. -/
+def encConst : IRValue → Option String
+  | .lit l => some (encLitC l)
+  | .con t k fs => (encConstList fs).map fun s => "C" ++ encStrC t ++ encNatC k ++ encNatC fs.length ++ s
+  | .clo f env => (encConstList env).map fun s => "K" ++ encNatC f ++ encNatC env.length ++ s
+  | .arr _ => none
+def encConstList : List IRValue → Option String
+  | [] => some ""
+  | v :: vs => do
+    let a ← encConst v
+    let b ← encConstList vs
+    some (a ++ b)
 end
 
 /-- Digits up to a comma. -/
@@ -95,7 +101,7 @@ def decLitC : List Char → Option (Lit × List Char)
       | 0, r, acc => some (acc.reverse, r)
       | m + 1, r, acc => (decNatC r 0).bind fun (b, r') => bytes m r' (UInt8.ofNat b :: acc)
     let (bs, r') ← bytes n r []
-    some (.bytes bs, r')
+    some (.bytes (ByteArray.ofBytes bs), r')
   | _ => none
 
 mutual
@@ -136,7 +142,8 @@ def constSamples : List IRValue :=
    .con "T" 3 [.lit (.str "a,b\"c\nä€😀"), .lit (.str ""), .lit (.bool true), .lit (.bool false), .lit .unit],
    .con "W" 0 [.lit (.u8 255), .lit (.u16 65535), .lit (.u32 4294967295), .lit (.u64 18446744073709551615),
      .lit (.i32 2147483648), .lit (.i64 9223372036854775808), .lit (.f32 1065353216),
-     .lit (.f64 4607182418800017408), .lit (.bytes [0, 1, 255]), .lit (.bytes [])],
+     .lit (.f64 4607182418800017408), .lit (.bytes (ByteArray.ofBytes [0, 1, 255])),
+     .lit (.bytes (ByteArray.ofBytes []))],
    .lit (.int 123456789012345678901234567890), .lit (.int 0),
    .clo 3 [.lit (.int 1), .con "P" 0 []]]
 
@@ -146,14 +153,14 @@ def irValueEq : IRValue → IRValue → Bool
   | .lit a, .lit b => a == b
   | .con t k fs, .con t' k' fs' => t == t' && k == k' && irValueEqs fs fs'
   | .clo f e, .clo f' e' => f == f' && irValueEqs e e'
-  | _, _ => false
+  | _, _ => false  -- includes `.arr`: arrays are never closed constants (`encConst`)
 def irValueEqs : List IRValue → List IRValue → Bool
   | [], [] => true
   | a :: as, b :: bs => irValueEq a b && irValueEqs as bs
   | _, _ => false
 end
 
-#guard constSamples.all fun v => match decConst (encConst v) with
+#guard constSamples.all fun v => match (encConst v).bind decConst with
   | some w => irValueEq v w
   | none => false
 

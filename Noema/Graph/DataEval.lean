@@ -33,6 +33,7 @@ mutual
 def ofValue? : Value → Option DataVal
   | .lit l => some (.lit l)
   | .clo _ _ => none
+  | .arr _ => none
   | .con t k as => (ofValueList? as).map (.con t k)
 def ofValueList? : List Value → Option (List DataVal)
   | [] => some []

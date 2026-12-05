@@ -206,15 +206,15 @@ def bytesCases : List (Prim × List Lit) :=
     [-1, 0, 1, 3, 4, (b.length : Int) - sz, (b.length : Int) - sz + 1, (b.length : Int), (b.length : Int) + 1,
      -(2 ^ 63), 2 ^ 62]
   (pairs ([-1, 0, 1, 5, 100] : List Int) ([0, 1, 255] : List Nat)).map (fun (n, f) => (Prim.bytesMake, [Lit.int n, Lit.u8 (UInt8.ofNat f)])) ++
-  (bufs.map fun b => (Prim.bytesLen, [Lit.bytes b])) ++
-  (pairs bufs bufs).map (fun (a, b) => (Prim.bytesConcat, [Lit.bytes a, Lit.bytes b])) ++
+  (bufs.map fun b => (Prim.bytesLen, [Lit.bytes (ByteArray.ofBytes b)])) ++
+  (pairs bufs bufs).map (fun (a, b) => (Prim.bytesConcat, [Lit.bytes (ByteArray.ofBytes a), Lit.bytes (ByteArray.ofBytes b)])) ++
   (bufs.flatMap fun b =>
-    (pairs (offs b 0) (offs b 0)).map fun (o, l) => (Prim.bytesSlice, [Lit.bytes b, Lit.int o, Lit.int l])) ++
+    (pairs (offs b 0) (offs b 0)).map fun (o, l) => (Prim.bytesSlice, [Lit.bytes (ByteArray.ofBytes b), Lit.int o, Lit.int l])) ++
   (bufs.flatMap fun b => scalars.flatMap fun k =>
     (offs b k.size).flatMap fun o =>
-      (Prim.bytesGet k, [Lit.bytes b, Lit.int o]) ::
+      (Prim.bytesGet k, [Lit.bytes (ByteArray.ofBytes b), Lit.int o]) ::
       ((intVals (match k with | .int w => w | .float .f32 => .u32 | .float .f64 => .u64)).take 6).map fun v =>
-        (Prim.bytesSet k, [Lit.bytes b, Lit.int o, k.lit v]))
+        (Prim.bytesSet k, [Lit.bytes (ByteArray.ofBytes b), Lit.int o, k.lit v]))
 
 /-! ## Negative control -/
 
@@ -251,7 +251,7 @@ def composite : List (String × Expr) :=
     tup [p2 (.iBin .add .u8) (.u8 200) (.u8 100), p2 (.iBin .mul .i32) (.i32 0x10000) (.i32 0x10000),
          p2 (.fBin .div .f64) (.f64 0x3FF0000000000000) (.f64 0x4008000000000000),
          p2 (.fBin .sub .f32) (.f32 0x7F800000) (.f32 0x7F800000),
-         .prim .bytesConcat [.lit (.bytes [1, 2]), .lit (.bytes [3])]]),
+         .prim .bytesConcat [.lit (.bytes (ByteArray.ofBytes [1, 2])), .lit (.bytes (ByteArray.ofBytes [3]))]]),
    ("let-bound float through ite",
     .letE (p2 (.fBin .mul .f64) (.f64 0x4000000000000000) (.f64 0x4008000000000000))
       (.ite (.prim (.fCmp .lt .f64) [.var 0, .lit (.f64 0x4020000000000000)])
@@ -260,7 +260,7 @@ def composite : List (String × Expr) :=
     .letE (p2 (.fBin .add .f32) (.f32 0x3F800000) (.f32 0x40000000))
       (.prim (.iBin .div .i64) [.lit (.i64 5), .lit (.i64 0)])),
    ("buffer written then read",
-    .letE (.prim (.bytesSet (.int .u32)) [.lit (.bytes [0, 0, 0, 0, 0, 0]), .lit (.int 1), .lit (.u32 0xDEADBEEF)])
+    .letE (.prim (.bytesSet (.int .u32)) [.lit (.bytes (ByteArray.ofBytes [0, 0, 0, 0, 0, 0])), .lit (.int 1), .lit (.u32 0xDEADBEEF)])
       (tup [.prim (.bytesGet (.int .u16)) [.var 0, .lit (.int 3)], .prim .bytesLen [.var 0],
             .prim .bytesSlice [.var 0, .lit (.int 1), .lit (.int 4)]]))]
 

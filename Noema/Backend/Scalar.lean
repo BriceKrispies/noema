@@ -24,8 +24,8 @@ effects).  This module is the pure half of that:
   result, boxed.  So replacing `primApply` by the native function on unboxed values
   computes exactly the reference semantics.
 
-Byte buffers and foreign calls have no native implementation here (they stay on the
-uniform `primApply` path).
+Byte buffers, arrays and foreign calls have no native implementation here (they stay on the
+uniform `primApply` path; array operations go through `primArrV`).
 -/
 namespace Noema.Backend
 
@@ -300,6 +300,8 @@ def _root_.Noema.Prim.native? : Prim → Option Native
   | .fOfBits w => some ⟨sc "fbits", [w.bitsW.srep], w.srep, false,
       fun a => .ok (@Sc.fbits _ _ w.bitsW.bitsInst w.bitsInst a)⟩
   | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat => none
+  | .arrMake _ | .arrLen _ | .arrGet _ | .arrSet _ | .arrPush _ | .arrSlice _
+  | .arrFold _ _ | .arrMap _ _ | .arrFoldK _ _ | .arrMapK _ _ | .arrEmpty _ => none
   | .callForeign _ _ _ => none
 
 theorem _root_.Except.map_map_eq {ε α β γ : Type} {f : β → γ} {g : α → β} {h : α → γ} (e : Except ε α)

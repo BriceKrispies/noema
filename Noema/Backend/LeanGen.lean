@@ -579,14 +579,14 @@ def genK (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → IRExpr → Con
         if g < gi.ng then bindOrRet s!"(g{g} ())" none d c
         else bindOrRet "(stuckV \"unknown definition\")" none d c
     | .con t k args =>
-      match constValue e with
-      | some v =>
-        if irNodes e ≥ constThreshold then bindOrRet s!"(constV {(encConst v).quote})" none d c
-        else genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
-          c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
-      | none =>
-      genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
+      let plain := genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
         c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
+      -- a large closed constant is embedded as its encoding (`encConst` is `none` for arrays)
+      match (match constValue e with
+          | some v => if irNodes e ≥ constThreshold then encConst v else none
+          | none => none) with
+      | some s => bindOrRet s!"(constV {s.quote})" none d c
+      | none => plain
     | .case s alts =>
       genK gi sc fuel d ce s (.k (fun d1 x r =>
         let body (ac : Cont) := s!"(caseOn {boxSrc r x} (fun tag fs{d1} => match tag, fs{d1} with" ++

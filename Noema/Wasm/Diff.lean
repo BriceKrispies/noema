@@ -97,7 +97,7 @@ def decodeVal (tys : List TypeId) (mem : ByteArray) : Nat → Nat → Option IRV
       pure (.lit (.str s))
     else if kind = kBytes then
       let bs ← readBytes mem p
-      pure (.lit (.bytes bs))
+      pure (.lit (.bytes (ByteArray.ofBytes bs)))
     else if kind = kU8 ∨ kind = kU16 ∨ kind = kU32 ∨ kind = kI32 ∨ kind = kI64 ∨ kind = kF32 ∨ kind = kF64 then
       let v ← rd mem (p + 8) 8
       let l ← scalarLit kind v
@@ -178,10 +178,10 @@ def writeVal (tys : List TypeId) (s : Store) : IRValue → Option (Store × Nat)
   | .lit (.f32 v) => boxScalar s kF32 16 8 8 v.toNat
   | .lit (.f64 v) => boxScalar s kF64 16 8 8 v.toNat
   | .lit (.bytes bs) => do
-    let (s, p) ← hostAlloc s (8 + bs.length)
+    let (s, p) ← hostAlloc s (8 + bs.bytes.length)
     let mem ← writeLE s.mem p 4 kBytes
-    let mem ← writeLE mem (p + 4) 4 bs.length
-    pure ({ s with mem := writeBytes mem (p + 8) bs }, p)
+    let mem ← writeLE mem (p + 4) 4 bs.bytes.length
+    pure ({ s with mem := writeBytes mem (p + 8) bs.bytes }, p)
   | .clo _ _ => none
   | .arr _ => none
   | .con t tag fs => do
@@ -545,8 +545,8 @@ def eNumMix : Expr :=
         .prim .fTrunc [nl (.f64 0x7FF4000000000001)],
         .prim (.fBin .min .f64) [nl (.f64 0x8000000000000000), nl (.f64 0)],
         .prim (.fToIntSat .f64 .u8) [nl (.f64 0x4070000000000000)],
-        .prim (.bytesSet (.int .u32)) [nl (.bytes [0, 0, 0, 0, 0]), nl (.int 1), nl (.u32 0x12345678)],
-        .prim (.bytesGet (.float .f32)) [nl (.bytes [0, 0, 0x80, 0x3F]), nl (.int 0)]]
+        .prim (.bytesSet (.int .u32)) [nl (.bytes (ByteArray.ofBytes [0, 0, 0, 0, 0])), nl (.int 1), nl (.u32 0x12345678)],
+        .prim (.bytesGet (.float .f32)) [nl (.bytes (ByteArray.ofBytes [0, 0, 0x80, 0x3F])), nl (.int 0)]]
 
 #guard (diffReport snap eNumMix).agree
 -- the NaN results are the kernel's x86 policy, not the interpreter's choice
@@ -561,7 +561,7 @@ def eNumMix : Expr :=
 #guard (diffReport snap (.prim (.iBin .shl .u8) [nl (.u8 1), nl (.u8 8)])).agree
 #guard (diffReport snap (.prim (.iBin .addChecked .u32) [nl (.u32 0xFFFFFFFF), nl (.u32 1)])).agree
 #guard (diffReport snap (.prim (.fToInt .f64) [nl (.f64 0x7FF8000000000000)])).agree
-#guard (diffReport snap (.prim (.bytesGet (.int .u32)) [nl (.bytes [1, 2, 3]), nl (.int 0)])).agree
+#guard (diffReport snap (.prim (.bytesGet (.int .u32)) [nl (.bytes (ByteArray.ofBytes [1, 2, 3])), nl (.int 0)])).agree
 #guard match (diffReport snap (.prim (.iBin .div .i32) [nl (.i32 0x80000000), nl (.i32 0xFFFFFFFF)])).wasm with
   | .failed "signed division overflow" => true
   | _ => false
