@@ -43,6 +43,10 @@ def ToolDecl.wf (d : ToolDecl) : Except String Unit :=
     .error "environment names must be nonempty and contain no '='"
   else if !d.staged.all (fun (n, h) => scopeOk n && isHex64 h && !n.toList.any (fun c => isSep c)) then
     .error "a staged companion must be a plain file name with a 64-hex sha256"
+  else if d.maxProcs = 0 || 64 < d.maxProcs then .error "maxProcs must be between 1 and 64"
+  else if !d.children.all (fun (p, h) => !p.isEmpty && isHex64 h && !p.toList.any (fun c => c == '\x00') &&
+      !((p.replace "\\" "/").splitOn "/").any (fun c => c == "..")) then
+    .error "a pinned child needs a nonempty path (no '..') and a 64-hex sha256"
   else if d.limits.memoryMb = 0 || d.limits.cpuMs = 0 || d.limits.wallMs = 0 then .error "limits must be positive"
   else .ok ()
 

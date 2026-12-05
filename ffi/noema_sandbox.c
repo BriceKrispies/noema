@@ -6,8 +6,8 @@
  *
  * Layers: AppContainer (no capabilities) + per-launch staged copy of the
  * executable + explicit directory ACL grants (removed afterwards) + Job Object
- * (kill-on-close, one process, memory/CPU limits, UI restrictions) + exact
- * handle list + empty environment.
+ * (kill-on-close, bounded process count, memory/CPU limits for the whole process
+ * tree, UI restrictions, no breakaway) + exact handle list + minimal environment.
  */
 #include <lean/lean.h>
 #include <string.h>
@@ -19,8 +19,10 @@ static lean_obj_res io_err(const char *msg) {
 
 #ifndef _WIN32
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev, lean_obj_arg w) {
-  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev; (void)w;
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, uint8_t want_temp, lean_obj_arg w) {
+  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
+  (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)want_temp; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
 #else
@@ -34,8 +36,14 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 #include <stdio.h>
 #include <wchar.h>
 
+#ifndef JOB_OBJECT_MSG_END_OF_JOB_TIME
+#define JOB_OBJECT_MSG_END_OF_JOB_TIME 1
+#endif
 #ifndef JOB_OBJECT_MSG_END_OF_PROCESS_TIME
-#define JOB_OBJECT_MSG_END_OF_PROCESS_TIME 4
+#define JOB_OBJECT_MSG_END_OF_PROCESS_TIME 2
+#endif
+#ifndef JOB_OBJECT_MSG_JOB_MEMORY_LIMIT
+#define JOB_OBJECT_MSG_JOB_MEMORY_LIMIT 10
 #endif
 #ifndef JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT
 #define JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT 9
@@ -53,6 +61,7 @@ HRESULT WINAPI DeriveAppContainerSidFromAppContainerName(PCWSTR, PSID *);
 
 #define OUT_CAP (16u * 1024u * 1024u)
 #define MAX_GRANTS 32
+#define MAX_TREE 256
 static const WCHAR *PROFILE = L"noema.sandbox.v1";
 
 typedef struct { HANDLE h; char *buf; size_t len; } Reader;
@@ -118,6 +127,68 @@ static int failc(const char *what, DWORD code) {
   return 0;
 }
 
+/* A relative path of plain components separated by '/': no empty, '.' or '..' component, no drive,
+   no characters Windows treats specially.  Anything else is refused (the staging tree cannot be escaped). */
+static int rel_ok(const char *r) {
+  if (!*r) return 0;
+  const char *c = r;
+  for (;;) {
+    const char *e = strchr(c, '/'); size_t n = e ? (size_t)(e - c) : strlen(c);
+    if (n == 0 || (n == 1 && c[0] == '.') || (n == 2 && c[0] == '.' && c[1] == '.')) return 0;
+    for (size_t i = 0; i < n; i++) if (strchr("\\:*?\"<>|", c[i]) || (unsigned char)c[i] < 32) return 0;
+    if (c[n - 1] == ' ' || c[n - 1] == '.') return 0;
+    if (!e) return 1;
+    c = e + 1;
+  }
+}
+
+/* Copy `src` to `stage`\rel, creating directories (recorded for cleanup, in creation order).  The staging
+   directory's inheritable ACE gives every new directory and file the AppContainer's read+execute. */
+static int stage_put(const WCHAR *stage, const char *rel, const WCHAR *src, WCHAR **files, size_t *nf, WCHAR **dirs, size_t *nd, WCHAR **dst_out) {
+  if (!rel_ok(rel)) return failc("staged path is not a plain relative path", 0);
+  WCHAR *wr = to_wide(rel); if (!wr) return fail("staged path is not valid UTF-8");
+  for (WCHAR *p = wr; *p; p++) if (*p == L'/') *p = L'\\';
+  size_t M = wcslen(stage) + wcslen(wr) + 2;
+  WCHAR *dst = (WCHAR *)malloc(M * sizeof(WCHAR));
+  swprintf(dst, M, L"%ls\\%ls", stage, wr); free(wr);
+  for (WCHAR *p = dst + wcslen(stage) + 1; *p; p++) {
+    if (*p != L'\\') continue;
+    *p = 0;
+    if (CreateDirectoryW(dst, NULL)) {
+      if (*nd >= MAX_TREE) { *p = L'\\'; free(dst); return failc("too many staged directories", 0); }
+      dirs[(*nd)++] = _wcsdup(dst);
+    } else if (GetLastError() != ERROR_ALREADY_EXISTS) { *p = L'\\'; free(dst); return fail("create staged directory"); }
+    *p = L'\\';
+  }
+  if (*nf >= MAX_TREE) { free(dst); return failc("too many staged files", 0); }
+  if (!CopyFileW(src, dst, TRUE)) { free(dst); return fail("copy staged file (duplicate path?)"); }
+  files[(*nf)++] = dst;
+  if (dst_out) *dst_out = dst;
+  return 1;
+}
+
+/* Delete everything below `dir` (not following links); used for the private temp directory the tool wrote into. */
+static void rm_contents(const WCHAR *dir, int depth) {
+  if (depth > 16) return;
+  size_t L = wcslen(dir) + 4;
+  WCHAR *pat = (WCHAR *)malloc(L * sizeof(WCHAR));
+  swprintf(pat, L, L"%ls\\*", dir);
+  WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pat, &fd); free(pat);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do {
+    if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+    size_t M = wcslen(dir) + wcslen(fd.cFileName) + 2;
+    WCHAR *p = (WCHAR *)malloc(M * sizeof(WCHAR));
+    swprintf(p, M, L"%ls\\%ls", dir, fd.cFileName);
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+      rm_contents(p, depth + 1); RemoveDirectoryW(p);
+    } else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryW(p);
+    else { SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL); DeleteFileW(p); }
+    free(p);
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+}
+
 /* Add (add=1) or revoke (add=0) explicit ACEs for `sid` on `path` (inherited by children). */
 static int acl_edit(const WCHAR *path, PSID sid, DWORD mask, int add) {
   PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
@@ -145,13 +216,20 @@ out:
 static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
 
 /*
- * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes staged env
+ * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes staged env maxProcs treeRel treeSrc exeRel
  *   env: extra NAME=VALUE entries (LOCALAPPDATA and SystemRoot are reserved)
+ *   maxProcs: Job Object ActiveProcessLimit (1 = the executable alone); memory and CPU limits cover the whole job
+ *   treeRel/treeSrc: files copied into the staging directory at the given relative paths (pinned children)
+ *   exeRel: relative path of the staged executable ("" = its own file name, beside `staged`)
+ *   want_temp: create the AppContainer's temp directory (GetTempPath ignores TMP/TEMP there) inside the staging
+ *             directory: read/write/delete, never execute, emptied and removed afterwards
  *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr]
- * grantModes[i] is "r" or "w".
+ * grantModes[i] is "r" (read+execute), "d" (read only, no execute), "w" (read/write/execute/delete)
+ * or "v" (read/write/delete, no execute).
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev, lean_obj_arg w) {
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, uint8_t want_temp, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
@@ -161,7 +239,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
   WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS]; size_t ng = 0;
   int stage_made = 0, staged_made = 0, resumed = 0;
-  WCHAR *sfiles[MAX_GRANTS]; size_t nsf = 0;
+  WCHAR *sfiles[MAX_TREE + MAX_GRANTS + 1]; size_t nsf = 0;
+  WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
   Reader ro = {0}, re = {0}; Writer wr = {0};
   DWORD exitcode = 0; int timed_out = 0, mem_hit = 0, cpu_hit = 0;
   SECURITY_CAPABILITIES sc; memset(&sc, 0, sizeof sc);
@@ -178,6 +257,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if ((size_t)(eq - e) == 12 && !_strnicmp(e, "LOCALAPPDATA", 12)) return io_err("sandbox: LOCALAPPDATA is reserved; refusing to run");
     if ((size_t)(eq - e) == 10 && !_strnicmp(e, "SystemRoot", 10)) return io_err("sandbox: SystemRoot is reserved; refusing to run");
   }
+  if (lean_array_size(trel) != lean_array_size(tsrc) || lean_array_size(trel) > MAX_TREE) return io_err("sandbox: bad staged tree; refusing to run");
+  if (maxprocs == 0 || maxprocs > 64) return io_err("sandbox: process limit must be between 1 and 64; refusing to run");
   if (mem == 0 || cpu == 0 || wall == 0) return io_err("sandbox: memory, cpu and wall limits must be positive; refusing to run");
 
   /* --- executable --- */
@@ -198,6 +279,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY)) { fail("grant path is not an existing directory"); goto done; }
     if (n <= 3) { fail("refusing to grant a drive root"); goto done; }
     if (!strcmp(m, "r")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+    else if (!strcmp(m, "d")) gmask[ng] = FILE_GENERIC_READ & ~(DWORD)FILE_EXECUTE; /* data only: nothing under it can be executed or loaded */
+    else if (!strcmp(m, "v")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE; /* read/write, no execute */
     else if (!strcmp(m, "w")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
     else { fail("grant mode must be r or w"); goto done; }
     gpaths[ng] = _wcsdup(full); gdone[ng] = 0; ng++;
@@ -221,27 +304,82 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     const WCHAR *base = wcsrchr(wexe, L'\\'); const WCHAR *base2 = wcsrchr(wexe, L'/');
     if (base2 > base) base = base2;
     base = base ? base + 1 : wexe;
-    size_t L = wcslen(wstage) + wcslen(base) + 2;
-    wstaged = (WCHAR *)malloc(L * sizeof(WCHAR));
-    swprintf(wstaged, L, L"%ls\\%ls", wstage, base);
-    if (!CopyFileW(wexe, wstaged, TRUE)) { fail("copy executable to staging directory"); goto done; }
+    const char *erel = lean_string_cstr(exerel);
+    char *exe_rel = NULL; /* relative path of the executable inside the staging directory */
+    if (*erel) exe_rel = _strdup(erel);
+    else { /* its own file name */
+      int bn = WideCharToMultiByte(CP_UTF8, 0, base, -1, NULL, 0, NULL, NULL);
+      exe_rel = (char *)malloc(bn > 0 ? bn : 1);
+      if (bn <= 0 || !WideCharToMultiByte(CP_UTF8, 0, base, -1, exe_rel, bn, NULL, NULL)) { free(exe_rel); fail("executable name"); goto done; }
+    }
+    int okx = stage_put(wstage, exe_rel, wexe, sfiles, &nsf, sdirs, &nsd, &wstaged);
+    if (!okx) { free(exe_rel); goto done; }
     staged_made = 1;
+    /* directory of the executable inside the staging tree: where `staged` companions go */
+    char *exe_dir = _strdup(exe_rel); free(exe_rel);
+    { char *sl = strrchr(exe_dir, '/'); if (sl) sl[1] = 0; else exe_dir[0] = 0; }
     /* companion files (e.g. a pinned runtime DLL) copied next to the executable, read-only like it */
     for (size_t i = 0; i < lean_array_size(st); i++) {
       WCHAR *src = to_wide(lean_string_cstr(lean_array_get_core(st, i)));
-      if (!src) { fail("staged file path is not valid UTF-8"); goto done; }
+      if (!src) { free(exe_dir); fail("staged file path is not valid UTF-8"); goto done; }
       DWORD at = GetFileAttributesW(src);
-      if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { free(src); fail("staged file not found"); goto done; }
+      if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { free(src); free(exe_dir); fail("staged file not found"); goto done; }
       const WCHAR *b = wcsrchr(src, L'\\'); const WCHAR *b2 = wcsrchr(src, L'/');
       if (b2 > b) b = b2;
       b = b ? b + 1 : src;
-      size_t M = wcslen(wstage) + wcslen(b) + 2;
-      WCHAR *dst = (WCHAR *)malloc(M * sizeof(WCHAR));
-      swprintf(dst, M, L"%ls\\%ls", wstage, b);
-      BOOL okc = CopyFileW(src, dst, TRUE); free(src);
-      if (!okc) { free(dst); fail("copy staged file (duplicate name?)"); goto done; }
-      sfiles[nsf++] = dst;
+      int bn = WideCharToMultiByte(CP_UTF8, 0, b, -1, NULL, 0, NULL, NULL);
+      size_t dl = strlen(exe_dir);
+      char *rel = (char *)malloc(dl + (bn > 0 ? bn : 1));
+      memcpy(rel, exe_dir, dl);
+      if (bn <= 0 || !WideCharToMultiByte(CP_UTF8, 0, b, -1, rel + dl, bn, NULL, NULL)) { free(rel); free(src); free(exe_dir); fail("staged file name"); goto done; }
+      int okc = stage_put(wstage, rel, src, sfiles, &nsf, sdirs, &nsd, NULL); free(rel); free(src);
+      if (!okc) { free(exe_dir); goto done; }
+    }
+    free(exe_dir);
+    /* pinned children: files copied at their relative places in the staging tree */
+    for (size_t i = 0; i < lean_array_size(trel); i++) {
+      WCHAR *src = to_wide(lean_string_cstr(lean_array_get_core(tsrc, i)));
+      if (!src) { fail("tree file path is not valid UTF-8"); goto done; }
+      DWORD at = GetFileAttributesW(src);
+      if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { free(src); fail("tree file not found"); goto done; }
+      int okc = stage_put(wstage, lean_string_cstr(lean_array_get_core(trel, i)), src, sfiles, &nsf, sdirs, &nsd, NULL); free(src);
+      if (!okc) goto done;
     } }
+
+  /* --- private temp directory (GetTempPath in an AppContainer is LOCALAPPDATA\Packages\<profile>\AC\Temp) --- */
+  if (want_temp) {
+    const WCHAR *parts[4] = { L"Packages", PROFILE, L"AC", L"Temp" };
+    size_t L = wcslen(wstage) + 256;
+    WCHAR *d = (WCHAR *)calloc(L, sizeof(WCHAR));
+    swprintf(d, L, L"%ls", wstage);
+    for (int i = 0; i < 4; i++) {
+      size_t n = wcslen(d); swprintf(d + n, L - n, L"\\%ls", parts[i]);
+      if (!CreateDirectoryW(d, NULL)) { free(d); fail("create temp directory"); goto done; }
+      if (nsd >= MAX_TREE) { free(d); failc("too many staged directories", 0); goto done; }
+      sdirs[nsd++] = _wcsdup(d);
+    }
+    /* protected DACL: this user (to clean up) full control, the AppContainer read/write/delete, nothing executable */
+    HANDLE tok = NULL; DWORD tl = 0; PTOKEN_USER tu = NULL; int okt = 0;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) {
+      GetTokenInformation(tok, TokenUser, NULL, 0, &tl);
+      tu = (PTOKEN_USER)malloc(tl ? tl : 1);
+      if (tu && GetTokenInformation(tok, TokenUser, tu, tl, &tl)) {
+        EXPLICIT_ACCESSW ea[2]; memset(ea, 0, sizeof ea);
+        ea[0].grfAccessPermissions = GENERIC_ALL; ea[0].grfAccessMode = GRANT_ACCESS; ea[0].grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+        ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID; ea[0].Trustee.TrusteeType = TRUSTEE_IS_USER; ea[0].Trustee.ptstrName = (LPWSTR)tu->User.Sid;
+        ea[1].grfAccessPermissions = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE; ea[1].grfAccessMode = GRANT_ACCESS;
+        ea[1].grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+        ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID; ea[1].Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP; ea[1].Trustee.ptstrName = (LPWSTR)acsid;
+        PACL nw = NULL;
+        if (SetEntriesInAclW(2, ea, NULL, &nw) == ERROR_SUCCESS) {
+          okt = SetNamedSecurityInfoW(d, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, NULL, NULL, nw, NULL) == ERROR_SUCCESS;
+          LocalFree(nw);
+        }
+      }
+    }
+    free(tu); if (tok) CloseHandle(tok); free(d);
+    if (!okt) { fail("temp directory ACL"); goto done; }
+  }
 
   /* --- directory grants --- */
   for (size_t i = 0; i < ng; i++) {
@@ -259,11 +397,17 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   job = CreateJobObjectW(NULL, NULL);
   if (!job) { fail("CreateJobObject"); goto done; }
   { JOBOBJECT_EXTENDED_LIMIT_INFORMATION li; memset(&li, 0, sizeof li);
+    /* Deliberately absent: JOB_OBJECT_LIMIT_BREAKAWAY_OK and JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK (a child
+       can never leave the job).  Memory and CPU are limited per process AND for the whole job, so a process
+       tree cannot exceed them in aggregate. */
     li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
-        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_PROCESS_TIME | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
-    li.BasicLimitInformation.ActiveProcessLimit = 1;
+        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_PROCESS_TIME | JOB_OBJECT_LIMIT_JOB_MEMORY | JOB_OBJECT_LIMIT_JOB_TIME |
+        JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    li.BasicLimitInformation.ActiveProcessLimit = (DWORD)maxprocs;
     li.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart = (LONGLONG)cpu * 10000; /* ms -> 100ns */
+    li.BasicLimitInformation.PerJobUserTimeLimit.QuadPart = (LONGLONG)cpu * 10000;
     li.ProcessMemoryLimit = (SIZE_T)mem;
+    li.JobMemoryLimit = (SIZE_T)mem;
     if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li)) { fail("job limits"); goto done; }
     JOBOBJECT_BASIC_UI_RESTRICTIONS ui; ui.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DESKTOP | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS |
         JOB_OBJECT_UILIMIT_EXITWINDOWS | JOB_OBJECT_UILIMIT_GLOBALATOMS | JOB_OBJECT_UILIMIT_HANDLES |
@@ -337,8 +481,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
-      if (code == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT) mem_hit = 1;
-      if (code == JOB_OBJECT_MSG_END_OF_PROCESS_TIME) cpu_hit = 1;
+      if (code == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT || code == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT) mem_hit = 1;
+      if (code == JOB_OBJECT_MSG_END_OF_PROCESS_TIME || code == JOB_OBJECT_MSG_END_OF_JOB_TIME) cpu_hit = 1;
     } }
 
   { lean_object *arr = lean_mk_empty_array(); char nb[32];
@@ -375,12 +519,12 @@ done:
       if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
       free(gpaths[i]);
     }
-    for (size_t i = 0; i < nsf; i++) { DeleteFileW(sfiles[i]); free(sfiles[i]); }
-    if (staged_made) DeleteFileW(wstaged);
+    for (size_t i = 0; i < nsf; i++) { DeleteFileW(sfiles[i]); free(sfiles[i]); } /* includes the executable (wstaged) */
+    for (size_t i = nsd; i > 0; i--) { if (want_temp) rm_contents(sdirs[i - 1], 0); RemoveDirectoryW(sdirs[i - 1]); free(sdirs[i - 1]); }
     if (stage_made) RemoveDirectoryW(wstage);
     if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); } }
   if (acsid) FreeSid(acsid);
-  free(envblock); free(wexe); free(wstage); free(wstaged); free(cmd.s);
+  free(envblock); free(wexe); free(wstage); free(cmd.s);
   if (!result) return io_err(g_err[0] ? g_err : "sandbox: unknown failure; refusing to run");
   return result;
 }

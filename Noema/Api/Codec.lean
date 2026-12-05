@@ -499,7 +499,7 @@ def encToolDecl (d : ToolDecl) : J :=
         ("args", .arr (d.args.map fun a => .arr (a.map encPiece))),
         ("inputs", .arr (d.inputs.map .str)), ("outputs", .arr (d.outputs.map .str)),
         ("env", encStrPairs d.env), ("readRoots", .arr (d.readRoots.map .str)),
-        ("staged", encStrPairs d.staged),
+        ("staged", encStrPairs d.staged), ("maxProcs", .num d.maxProcs), ("children", encStrPairs d.children),
         ("limits", .obj [("memoryMb", .num d.limits.memoryMb), ("cpuMs", .num d.limits.cpuMs),
                          ("wallMs", .num d.limits.wallMs), ("maxOutputBytes", .num d.limits.maxOutputBytes)])]
 
@@ -517,6 +517,8 @@ def decToolDecl (j : J) : D ToolDecl := do
         inputs := ← decList decStrJ (← field j "inputs"), outputs := ← decList decStrJ (← field j "outputs"),
         env := ← decList decStrPair (← field j "env"), readRoots := ← decList decStrJ (← field j "readRoots"),
         staged := ← decList decStrPair (← field j "staged"),
+        maxProcs := (match j.get? "maxProcs" with | some m => m.getNat?.getD 1 | none => 1),
+        children := (match j.get? "children" with | some c => (decList decStrPair c).toOption.getD [] | none => []),
         limits := { memoryMb := ← fieldNat l "memoryMb", cpuMs := ← fieldNat l "cpuMs",
                     wallMs := ← fieldNat l "wallMs", maxOutputBytes := ← fieldNat l "maxOutputBytes" } }
 

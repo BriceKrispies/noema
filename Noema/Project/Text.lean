@@ -124,6 +124,7 @@ def objectLine (id : ObjId) : SemObject → String
       | .outPath => "<out>"
       | .str cs n => s!"<str:{reprStr cs}<={n}>")
     s!"tool {id} = {d.name} sha256 {d.sha256} -- args [{" ".intercalate holes}], inputs {d.inputs}, outputs {d.outputs}, readRoots {d.readRoots}, " ++
+      s!"processes <= {d.maxProcs}, pinned children {d.children.map (·.1)}, " ++
       s!"limits {d.limits.memoryMb} MB / {d.limits.cpuMs} ms cpu / {d.limits.wallMs} ms wall; run needs host.tool.run scoped to {id}"
 
 /-- Full textual projection of a snapshot. -/
