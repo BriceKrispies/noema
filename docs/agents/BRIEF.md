@@ -37,3 +37,17 @@ Rules
   tools anywhere in commits. Do not push. Do not merge.
 - Final report: what was built (files), theorem names, what is not done and why,
   and the commit hash.
+
+Lessons from earlier merges
+- Top-level names in namespace `Noema` must be unique across the library:
+  parallel modules collided on `Noema.Event` and `Noema.Verdict`. Before
+  introducing a short generic name (Event, Result, Verdict, State, Config...),
+  either put it in a sub-namespace (`Noema.Rev.Event`) or grep the repo.
+- Never `deriving Repr` (or other derived instances that recurse) on nested
+  inductives (types containing `List Self`): Lean generates them `partial`,
+  which `noema-audit` rejects. Write a structural `fmt` function instead (see
+  `Ty.fmt`, `Value.fmt`).
+- Never use `!` accessors (`xs[i]!`, `get!`, `set!`): they panic; use `?`/`getD`.
+- Run `lake exe noemaaudit` before committing; it must report no violations.
+- Bash heredocs in the agent shell collapse `\` to `\`: write files containing
+  backslashes with the file-writing tool, not heredocs.
