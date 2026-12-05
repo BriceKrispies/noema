@@ -10,3 +10,4 @@ import NoemaShell.NativeRun
 import NoemaShell.ExecMethods
 import NoemaShell.WasmWrite
 import NoemaShell.Render
+import NoemaShell.ProofCheck

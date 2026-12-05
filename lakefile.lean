@@ -89,3 +89,11 @@ lean_exe noemanativetest where
   exeName := "noema-native-test"
   root := `NoemaTests.NativeTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the
+sandboxed Lean proof checker and prints pass/fail per fixture. -/
+lean_exe noemaevidencetest where
+  exeName := "noema-evidence-test"
+  root := `Runner
+  srcDir := "examples/evidence"
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

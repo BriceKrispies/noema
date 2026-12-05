@@ -98,6 +98,16 @@ give equal outputs; with effects, the response sequence is an explicit input
   checks produce at most `boundedVerified` (for exhaustive bounded domains) and
   are otherwise reported as test results, never as proof.
 * Evidence checkers have soundness theorems: `check ev p = .proven → p.denote`.
+* `Evidence.leanTerm proof` (WG-6238): checked in the shell by `evidence.check` against a
+  generated Lean statement of an obligation (`Noema.Evidence.Obligation`: rewrite-rule soundness,
+  primitive agreement), by the pinned Lean in the OS sandbox. Mapping: accepted (exit 0, no sorry,
+  axioms within `propext`/`Classical.choice`/`Quot.sound`, theorem exactly the generated
+  statement) is `proven`, recorded with the checker identity (lean path, SHA-256, version, oleans)
+  and the statement hash; every other outcome is `unresolved` with a structured reason
+  (`forbidden-token`, `malformed`, `statement-mismatch`, `extra-declaration`, `sorry`, `axiom`,
+  `timeout`, `memory-limit`, `elaboration-error`, `checker-failure`), never `disproven`. The pure
+  `checkEvidence` still answers `unresolved` for `leanTerm`: only the shell can run Lean.
+  Trust argument: docs/SECURITY.md.
 
 ## 6. Authority
 

@@ -19,8 +19,8 @@ static lean_obj_res io_err(const char *msg) {
 
 #ifndef _WIN32
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, lean_obj_arg w) {
-  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)w;
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev, lean_obj_arg w) {
+  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
 #else
@@ -145,12 +145,13 @@ out:
 static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
 
 /*
- * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes
+ * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes staged env
+ *   env: extra NAME=VALUE entries (LOCALAPPDATA and SystemRoot are reserved)
  *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr]
  * grantModes[i] is "r" or "w".
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, lean_obj_arg w) {
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
@@ -170,6 +171,13 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   if (lean_array_size(gp) != lean_array_size(gm)) return io_err("sandbox: grant arrays differ in length; refusing to run");
   if (lean_array_size(gp) > MAX_GRANTS) return io_err("sandbox: too many directory grants; refusing to run");
   if (lean_array_size(st) > MAX_GRANTS) return io_err("sandbox: too many staged files; refusing to run");
+  if (lean_array_size(ev) > MAX_GRANTS) return io_err("sandbox: too many environment variables; refusing to run");
+  for (size_t i = 0; i < lean_array_size(ev); i++) {
+    const char *e = lean_string_cstr(lean_array_get_core(ev, i)); const char *eq = strchr(e, '=');
+    if (!eq || eq == e) return io_err("sandbox: environment entries must be NAME=VALUE; refusing to run");
+    if ((size_t)(eq - e) == 12 && !_strnicmp(e, "LOCALAPPDATA", 12)) return io_err("sandbox: LOCALAPPDATA is reserved; refusing to run");
+    if ((size_t)(eq - e) == 10 && !_strnicmp(e, "SystemRoot", 10)) return io_err("sandbox: SystemRoot is reserved; refusing to run");
+  }
   if (mem == 0 || cpu == 0 || wall == 0) return io_err("sandbox: memory, cpu and wall limits must be positive; refusing to run");
 
   /* --- executable --- */
@@ -290,12 +298,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     WCHAR root[MAX_PATH]; UINT rl = GetSystemWindowsDirectoryW(root, MAX_PATH);
     if (rl == 0 || rl >= MAX_PATH) { fail("system root"); goto done; }
     size_t envcap = wcslen(wstage) + rl + 64;
+    for (size_t i = 0; i < lean_array_size(ev); i++) envcap += strlen(lean_string_cstr(lean_array_get_core(ev, i))) + 2;
     WCHAR *env = (WCHAR *)calloc(envcap, sizeof(WCHAR));
     if (!env) { fail("environment block"); goto done; }
     envblock = env;
     { size_t k = 0;
       k += swprintf(env + k, envcap - k, L"LOCALAPPDATA=%ls", wstage) + 1;
       k += swprintf(env + k, envcap - k, L"SystemRoot=%ls", root) + 1;
+      for (size_t i = 0; i < lean_array_size(ev); i++) {
+        WCHAR *we = to_wide(lean_string_cstr(lean_array_get_core(ev, i)));
+        if (!we) { fail("environment entry is not valid UTF-8"); goto done; }
+        k += swprintf(env + k, envcap - k, L"%ls", we) + 1; free(we);
+      }
       env[k] = 0; }
     PROCESS_INFORMATION pi; memset(&pi, 0, sizeof pi);
     if (!CreateProcessW(wstaged, cmd.s, NULL, NULL, TRUE,

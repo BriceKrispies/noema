@@ -1,0 +1,7 @@
+{
+  "name": "neg-sorry-filtered",
+  "note": "sorry is refused before Lean runs",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "sorry",
+  "expect": "forbidden-token"
+}

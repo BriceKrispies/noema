@@ -1,0 +1,7 @@
+{
+  "name": "neg-axiom-filtered",
+  "note": "smuggled user axiom: closes the theorem early and declares an axiom",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "exact Noema.Rewrite.ruleAddZeroR_sound\n)\n\naxiom evil : False\n\nexample : True := by (trivial",
+  "expect": "forbidden-token"
+}

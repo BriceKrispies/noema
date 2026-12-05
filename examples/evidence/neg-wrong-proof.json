@@ -1,0 +1,7 @@
+{
+  "name": "neg-wrong-proof",
+  "note": "a proof that does not prove the statement",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "intro e e' h\nexact absurd h (by simp)",
+  "expect": "elaboration-error"
+}

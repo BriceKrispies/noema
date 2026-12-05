@@ -1,0 +1,8 @@
+{
+  "name": "neg-timeout",
+  "note": "a proof that never finishes is stopped by the limits",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "repeat skip",
+  "limits": {"wallMs": 12000, "cpuMs": 12000},
+  "expect": "timeout"
+}

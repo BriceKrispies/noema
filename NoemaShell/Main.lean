@@ -2,6 +2,7 @@ import NoemaShell.Rpc
 import NoemaShell.Store
 import NoemaShell.ExecMethods
 import NoemaShell.Render
+import NoemaShell.ProofCheck
 open NoemaShell Noema
 
 def usage : String :=
@@ -44,7 +45,7 @@ def shellMethods (permitted : Authority.Policy) (repo : System.FilePath) :
     List (String × String × (Api.Server → Json.J → IO (Except (Int × String × Json.J) Json.J))) :=
   (Exec.descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
-  Render.methods repo
+  Render.methods repo ++ ProofCheck.methods repo
 
 def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := []) : IO UInt32 := do
   let repo ← IO.currentDir

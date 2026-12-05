@@ -1,0 +1,8 @@
+{
+  "name": "neg-axiom-raw",
+  "note": "token filter off: the smuggled axiom is caught by the trailer (extra declaration)",
+  "filter": false,
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "exact Noema.Rewrite.ruleAddZeroR_sound\n)\n\naxiom evil : False\n\nexample : True := by (trivial",
+  "expect": "extra-declaration"
+}

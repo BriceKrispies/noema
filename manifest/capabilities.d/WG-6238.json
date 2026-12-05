@@ -1,0 +1,21 @@
+[
+  {
+    "capability": "Lean proof checking: evidence.check runs the pinned lean in the OS sandbox on a generated obligation file and accepts proofs only with allowed axioms and the exact generated statement",
+    "status": "implemented",
+    "modules": ["Noema.Evidence.Obligation", "NoemaShell.ProofCheck", "NoemaShell.Sandbox"],
+    "limitations": [
+      "Windows only (the sandbox is); on other platforms the check refuses.",
+      "Obligation kinds: rewrite-rule soundness (a Lean term of type RewriteRule) and primitive agreement over a stated Lean model; other kinds are not generated.",
+      "The pure checkEvidence still answers unresolved for leanTerm; the shell method evidence.check produces the proven result, and it is returned to the caller rather than written into a revision by the transaction pipeline.",
+      "The token filter is conservative: proofs may not use open, set_option, comments or local declarations, and strings containing a forbidden word are refused.",
+      "The checker identity records lean.exe's SHA-256 and the SHA-256 of Noema.olean only, not of every dependency; Noema's oleans must already be built.",
+      "Each check stages about 215 MB of toolchain DLLs and takes roughly ten seconds."
+    ]
+  },
+  {
+    "capability": "Sandbox: caller-supplied environment variables (SandboxConfig.env)",
+    "status": "implemented",
+    "modules": ["NoemaShell.Sandbox"],
+    "limitations": ["LOCALAPPDATA and SystemRoot are reserved; entries must be NAME=VALUE."]
+  }
+]

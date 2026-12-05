@@ -1,0 +1,12 @@
+{
+  "name": "pos-prim-add-zero",
+  "note": "x + 0 = x for Noema's integer addition primitive: fast path vs Prim.eval reference",
+  "obligation": {
+    "kind": "primAgree",
+    "binders": [{"name": "x", "type": "Int"}],
+    "fast": "fun x => (Except.ok (Noema.Lit.int x) : Except String Noema.Lit)",
+    "reference": "fun x => Noema.Prim.eval Noema.Prim.intAdd [Noema.Lit.int x, Noema.Lit.int 0]"
+  },
+  "proof": "intro x\nsimp [Noema.Prim.eval, Noema.litBin, Noema.Lit.getInt, Except.map]",
+  "expect": "proven"
+}

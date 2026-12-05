@@ -1,0 +1,7 @@
+{
+  "name": "pos-rule-add-zero-r",
+  "note": "soundness of the registered rewrite rule int.add-x-0",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "exact Noema.Rewrite.ruleAddZeroR_sound",
+  "expect": "proven"
+}

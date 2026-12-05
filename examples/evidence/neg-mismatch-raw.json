@@ -1,0 +1,13 @@
+{
+  "name": "neg-mismatch-raw",
+  "note": "token filter off: a macro added after the theorem changes how the statement elaborates; the trailer's fresh elaboration no longer agrees with the theorem",
+  "filter": false,
+  "obligation": {
+    "kind": "primAgree",
+    "binders": [{"name": "x", "type": "Int"}],
+    "fast": "fun x => (Except.ok (Noema.Lit.int x) : Except String Noema.Lit)",
+    "reference": "fun x => Noema.Prim.eval Noema.Prim.intAdd [Noema.Lit.int x, Noema.Lit.int 0]"
+  },
+  "proof": "intro x\nsimp [Noema.Prim.eval, Noema.litBin, Noema.Lit.getInt, Except.map]\n)\n\nmacro_rules | `($a = $b) => `(True)\n\nexample : True := by (trivial",
+  "expect": "statement-mismatch"
+}
