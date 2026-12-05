@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Native-executable sandbox (Windows): AppContainer without capabilities, per-launch staged executable, scoped directory grants, Job Object limits (memory, CPU, wall clock, one process, UI), exact handle list, minimal environment; fail closed",
+    "status": "implemented",
+    "modules": ["NoemaShell.Sandbox", "NoemaShell.SandboxDemo"],
+    "limitations": [
+      "Windows only; other platforms refuse to run (fail closed)",
+      "Network is always none; no other policy exists",
+      "Environment is SystemRoot and LOCALAPPDATA (staging dir), not fully empty: CreateProcess for an AppContainer fails without LOCALAPPDATA",
+      "Executable must be self-contained: only the executable is copied to staging, sibling DLLs are not",
+      "Not a defence against kernel exploits, side channels, or disk exhaustion inside a writable grant; see docs/SECURITY.md",
+      "Evidence is scripts/sandbox-demo.sh with tools/probe/probe.c; not part of the Lean build or test suite"
+    ]
+  }
+]
