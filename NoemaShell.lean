@@ -13,3 +13,4 @@ import NoemaShell.WasmWrite
 import NoemaShell.Render
 import NoemaShell.ProofCheck
 import NoemaShell.Bench
+import NoemaShell.Telemetry

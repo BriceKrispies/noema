@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ProofCheck
@@ -167,4 +168,4 @@ def main : IO UInt32 := do
 
 end PrimitiveTest
 
-def main : IO UInt32 := PrimitiveTest.main
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => PrimitiveTest.main

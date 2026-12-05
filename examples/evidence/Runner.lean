@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.ProofCheck
 /-!
@@ -51,7 +52,7 @@ def isRoutine (path : System.FilePath) : IO Bool := do
     | .ok j => (match j.get? "routine" with | some (.bool b) => b | _ => true)
     | .error _ => true)
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let repo ← IO.currentDir
   let dir := repo / "examples" / "evidence"
   let full := args.contains "--full"

@@ -1,4 +1,5 @@
 import Noema.Api.Server
+import NoemaShell.Telemetry
 /-!
 # JSON-RPC over stdio (imperative shell)
 
@@ -38,13 +39,20 @@ def clearAttestation (sv : Server) : Server :=
 def request (method params : String) : String :=
   s!"\{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":{(J.str method).render},\"params\":{params}}"
 
+/-- The method named by a request line (for telemetry names only). -/
+def methodOf (line : String) : String :=
+  match parse line with
+  | .ok req => match req.get? "method" with | some (.str m) => m | _ => "(no method)"
+  | .error _ => "(unparsed)"
+
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let mut st := st0
   if let .ok req := parse line then
     if let some (.str m) := req.get? "method" then
       if let some (_, _, f) := h.shell.find? (·.1 == m) then
         let id := (req.get? "id").getD .null
-        let r ← try f st ((req.get? "params").getD (.obj [])) catch e => pure (.error (5, s!"shell failure: {e}", .null))
+        let r ← Telemetry.spanWith (fun _ => "rpc.shell " ++ m) do
+          try f st ((req.get? "params").getD (.obj [])) catch e => pure (.error (5, s!"shell failure: {e}", .null))
         match r with
         | .error (c, msg, d) => return (st, (err id c msg d).render)
         | .ok j =>
@@ -65,15 +73,16 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
               | none => return (st', reply)
               | some msg => return (← h.reload st0, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
             else return (st', reply)
-    st ← try h.prepare st req catch _ => pure st0
-  let (st1, resp) := st.handle line (h.shell.map fun (n, d, _) => (n, d))
+    st ← Telemetry.span "rpc.prepare" (do try h.prepare st req catch _ => pure st0)
+  let (st1, resp) ← Telemetry.spanPure (fun _ => "rpc.pure " ++ methodOf line)
+    (fun _ => st.handle line (h.shell.map fun (n, d, _) => (n, d)))
   let st' := clearAttestation st1
   if storeChanged st0 st' then
-    match ← h.persist st0 st' with
+    match ← Telemetry.span "rpc.persist" (h.persist st0 st') with
     | none => pure (st', resp)
     | some msg =>
       let id := match parse line with | .ok j => (j.get? "id").getD .null | .error _ => .null
-      pure (← h.reload st0, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
+      pure (← Telemetry.span "rpc.reload" (h.reload st0), (err id 4 "not persisted: the change was not committed" (.str msg)).render)
   else pure (st', resp)
 
 partial def loop (h : Hooks) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (st : Server) : IO Server := do
@@ -81,7 +90,7 @@ partial def loop (h : Hooks) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (st 
   if line.isEmpty then return st
   let l := stripRight line
   if l.isEmpty then loop h stdin stdout st else
-  let (st', resp) ← step h st l
+  let (st', resp) ← Telemetry.span "rpc.request" (step h st l)
   stdout.putStrLn resp
   stdout.flush
   loop h stdin stdout st'

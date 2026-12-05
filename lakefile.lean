@@ -40,11 +40,21 @@ target noema_bench.o pkg : FilePath := do
   buildO (pkg.buildDir / "ffi" / "noema_bench.o") src
     #["-I", lean.includeDir.toString] #["-O2"] "gcc"
 
+/-- Telemetry runtime (WG-6265): per-thread rings drained to a file by a background thread. -/
+target noema_telemetry.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "ffi" / "noema_telemetry.c")
+  let lean ← getLeanInstall
+  buildO (pkg.buildDir / "ffi" / "noema_telemetry.o") src
+    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+
 extern_lib noemasqlite pkg := do
   let a ← sqlite3.o.fetch
   let b ← noema_sqlite.o.fetch
   let c ← noema_sandbox.o.fetch
   let d ← noema_bench.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d]
+
+  let d ← noema_telemetry.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d]
 
 lean_exe noemacli where

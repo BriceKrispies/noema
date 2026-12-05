@@ -1,5 +1,6 @@
 import Noema.Backend.LeanGen
 import Noema.Graph.Hash
+import NoemaShell.Telemetry
 /-!
 # Native builder (imperative shell)
 
@@ -50,12 +51,15 @@ def toolchainPrefix (repo : System.FilePath) : ExceptT BuildFailure IO System.Fi
 
 def libDir (repo : System.FilePath) : System.FilePath := repo / ".lake" / "build" / "lib"
 
+/-- The runtime archives, in link order.  `noemasqlite.a` comes last: its members (the telemetry
+runtime, WG-6265; the SQLite and sandbox objects only when referenced) resolve what the shell
+archive references, and are linked only when a program references them. -/
 def runtimeLibs (repo : System.FilePath) : List System.FilePath :=
-  [libDir repo / "noema_NoemaShell.a", libDir repo / "noema_Noema.a"]
+  [libDir repo / "noema_NoemaShell.a", libDir repo / "noema_Noema.a", libDir repo / "noemasqlite.a"]
 
 /-- Stage `runtime`: make sure both static libraries are built. -/
 def ensureRuntime (repo : System.FilePath) : ExceptT BuildFailure IO Unit := do
-  let o ← run "lake" #["build", "Noema:static", "NoemaShell:static"] (some repo)
+  let o ← ExceptT.lift (Telemetry.span "native.runtime" (run "lake" #["build", "Noema:static", "NoemaShell:static"] (some repo)))
   if o.exitCode != 0 then throw ⟨"runtime", outText o⟩
   for l in runtimeLibs repo do
     unless ← l.pathExists do throw ⟨"runtime", s!"missing {l}"⟩
@@ -77,11 +81,11 @@ def buildNative (repo : System.FilePath) (src : String) (ensure : Bool := true) 
   IO.FS.writeFile (dir / "Main.lean") src
   let pfx ← toolchainPrefix repo
   let leanPath := (libDir repo / "lean").toString
-  let el ← run (pfx / "bin" / "lean.exe").toString #["-c", "Main.c", "Main.lean"] (some dir)
-    #[("LEAN_PATH", some leanPath)]
+  let el ← ExceptT.lift (Telemetry.span "native.elaborate" (run (pfx / "bin" / "lean.exe").toString #["-c", "Main.c", "Main.lean"] (some dir)
+    #[("LEAN_PATH", some leanPath)]))
   if el.exitCode != 0 then throw ⟨"elaborate", outText el⟩
   let args := #["-O2", "-o", "prog.exe", "Main.c"] ++ (runtimeLibs repo).toArray.map (·.toString)
-  let lk ← run (pfx / "bin" / "leanc.exe").toString args (some dir)
+  let lk ← ExceptT.lift (Telemetry.span "native.link" (run (pfx / "bin" / "leanc.exe").toString args (some dir)))
   if lk.exitCode != 0 then throw ⟨"link", outText lk⟩
   unless ← exe.pathExists do throw ⟨"link", "leanc reported success but produced no prog.exe"⟩
   return ⟨dir, exe, hash, false⟩

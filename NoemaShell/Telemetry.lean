@@ -1,0 +1,219 @@
+import Std.Data.HashMap
+import Noema.Api.Json
+/-!
+# Telemetry (imperative shell, WG-6265)
+
+Spans and counters for diagnosis.  Off by default.  `--telemetry[=PATH]` on any Noema executable
+turns it on (`withSwitch` strips the switch from the arguments).  The recording itself is C
+(`ffi/noema_telemetry.c`): the hot path appends fixed-size records to a per-thread ring, and a
+background thread writes them as JSON Lines.  Schema and reading guide: `docs/telemetry.md`.
+
+* `span name act` runs `act` inside a span named `name` (closed with `try ... finally`, so a
+  failing action still ends its span);
+* `spanPure name f` times a pure computation (`f : Unit → α`, so the computation runs inside the
+  span);
+* `count name n` adds `n` to a counter event;
+* when telemetry is off, each of these costs one read of the flag (`enabledRaw`).
+
+Every extern is `never_extract`: its calls must run at the place they are written, not at
+module initialisation (a closed term would otherwise be evaluated before `--telemetry` is read).
+-/
+namespace NoemaShell.Telemetry
+open Noema Noema.Json
+
+@[extern "noema_tel_enabled", never_extract] opaque enabledRaw : Unit → Bool
+@[extern "noema_tel_start", never_extract] opaque startRaw : @& String → IO Bool
+@[extern "noema_tel_stop", never_extract] opaque stopRaw : IO Unit
+@[extern "noema_tel_begin", never_extract] opaque beginRaw : @& String → IO UInt64
+@[extern "noema_tel_end", never_extract] opaque endRaw : UInt64 → IO Unit
+@[extern "noema_tel_count", never_extract] opaque countRaw : @& String → UInt64 → IO Unit
+
+/-- Where `--telemetry` without a path writes. -/
+def defaultPath : String := "noema-telemetry.jsonl"
+
+/-- A span around `act`.  Off: `act` alone. -/
+@[always_inline, inline] def span {α : Type} (name : String) (act : IO α) : IO α := do
+  if enabledRaw () then
+    let id ← beginRaw name
+    try act finally endRaw id
+  else act
+
+/-- A span whose name is computed only when telemetry is on. -/
+@[always_inline, inline] def spanWith {α : Type} (name : Unit → String) (act : IO α) : IO α := do
+  if enabledRaw () then
+    let id ← beginRaw (name ())
+    try act finally endRaw id
+  else act
+
+/-- A span around the pure computation `f ()`.  The computation runs between the begin and the
+end (the `Unit` argument keeps it from being evaluated before the span starts). -/
+@[always_inline, inline] def spanPure {α : Type} (name : Unit → String) (f : Unit → α) : IO α := do
+  if enabledRaw () then
+    let id ← beginRaw (name ())
+    let r := f ()
+    endRaw id
+    pure r
+  else pure (f ())
+
+/-- Add `n` to the counter `name`. -/
+@[always_inline, inline] def count (name : String) (n : Nat) : IO Unit := do
+  if enabledRaw () then countRaw name n.toUInt64 else pure ()
+
+/-- Removes the switch from the arguments: `--telemetry` (to `defaultPath`) or `--telemetry=PATH`,
+the last one wins. -/
+def splitSwitch (args : List String) : Except String (Option String × List String) :=
+  go args none []
+where
+  go : List String → Option String → List String → Except String (Option String × List String)
+    | [], p, acc => .ok (p, acc.reverse)
+    | a :: rest, p, acc =>
+      if a == "--telemetry" then go rest (some defaultPath) acc
+      else if a.startsWith "--telemetry=" then
+        let v := (a.drop 12).toString
+        if v.isEmpty then .error "--telemetry=: empty path" else go rest (some v) acc
+      else go rest p (a :: acc)
+
+/-- Runs `k` on the arguments without the switch.  With the switch, recording runs from before `k`
+until after it returns or throws; the file is complete when this returns. -/
+def withSwitch (args : List String) (k : List String → IO UInt32) : IO UInt32 := do
+  match splitSwitch args with
+  | .error e =>
+    IO.eprintln s!"noema: {e}"
+    pure 2
+  | .ok (none, rest) => k rest
+  | .ok (some path, rest) =>
+    unless ← startRaw path do
+      IO.eprintln s!"noema: --telemetry: cannot write {path}"
+      return 2
+    try k rest finally stopRaw
+
+/-! ## Summary (`noema telemetry summary FILE`) -/
+
+/-- Nanoseconds as milliseconds with three decimals. -/
+def ms3 (ns : Nat) : String :=
+  let us := (ns + 500) / 1000
+  let frac := toString (us % 1000)
+  let pad := "".pushn '0' (3 - frac.length)
+  toString (us / 1000) ++ "." ++ pad ++ frac
+
+def padR (s : String) (w : Nat) : String := s.pushn ' ' (w - s.length)
+def padL (s : String) (w : Nat) : String := "".pushn ' ' (w - s.length) ++ s
+
+/-- Per-name totals. -/
+structure Agg where
+  calls : Nat := 0
+  total : Nat := 0
+  self : Nat := 0
+  maxDur : Nat := 0
+
+/-- One completed span. -/
+structure Done where
+  id : Nat
+  parent : Nat
+  name : String
+  tid : Nat
+  dur : Nat
+
+def fieldNat (j : J) (k : String) : Option Nat := (j.get? k).bind J.getNat?
+def fieldStr (j : J) (k : String) : Option String := (j.get? k).bind J.getStr?
+
+/-- Summary of a telemetry file: top spans by total and self time, counters, per-thread breakdown,
+and dropped-record counts.  Spans without a matching end (or end without begin) are counted, not
+used. -/
+def summary (file : String) (top : Nat := 15) : IO UInt32 := do
+  unless ← System.FilePath.pathExists file do
+    IO.eprintln s!"noema: telemetry: no such file {file}"
+    return 1
+  let lines ← IO.FS.lines file
+  let mut open_ : Std.HashMap Nat (String × Nat × Nat × Nat) := {}
+  let mut dones : Array Done := #[]
+  let mut counters : Std.HashMap String (Nat × Nat) := {}
+  let mut drops : Std.HashMap Nat Nat := {}
+  let mut badLines := 0
+  let mut orphanEnds := 0
+  let mut tmin : Option Nat := none
+  let mut tmax : Nat := 0
+  let mut records := 0
+  for line in lines do
+    if line.trimAscii.isEmpty then continue
+    match parse line with
+    | .error _ => badLines := badLines + 1
+    | .ok j =>
+      match fieldStr j "k" with
+      | some "b" =>
+        records := records + 1
+        match fieldNat j "id", fieldStr j "n", fieldNat j "t", fieldNat j "tid" with
+        | some id, some n, some t, some tid =>
+          let parent := (fieldNat j "p").getD 0
+          open_ := open_.insert id (n, parent, t, tid)
+          tmin := some (match tmin with | some m => min m t | none => t)
+          tmax := max tmax t
+        | _, _, _, _ => badLines := badLines + 1
+      | some "e" =>
+        records := records + 1
+        match fieldNat j "id", fieldNat j "t" with
+        | some id, some t =>
+          tmax := max tmax t
+          match open_.get? id with
+          | some (n, p, t0, tid) =>
+            open_ := open_.erase id
+            dones := dones.push { id, parent := p, name := n, tid, dur := t - t0 }
+          | none => orphanEnds := orphanEnds + 1
+        | _, _ => badLines := badLines + 1
+      | some "c" =>
+        records := records + 1
+        match fieldStr j "n", fieldNat j "v" with
+        | some n, some v =>
+          let (s, c) := counters.getD n (0, 0)
+          counters := counters.insert n (s + v, c + 1)
+        | _, _ => badLines := badLines + 1
+      | some "drop" =>
+        match fieldNat j "tid", fieldNat j "n" with
+        | some tid, some n => drops := drops.insert tid (drops.getD tid 0 + n)
+        | _, _ => badLines := badLines + 1
+      | none => pure ()  -- the header line has no "k"
+      | some _ => badLines := badLines + 1
+  -- self time: duration minus the durations of the direct children
+  let mut childSum : Std.HashMap Nat Nat := {}
+  for d in dones do
+    if d.parent != 0 then childSum := childSum.insert d.parent (childSum.getD d.parent 0 + d.dur)
+  let mut byName : Std.HashMap String Agg := {}
+  let mut byThread : Std.HashMap Nat (Nat × Nat) := {}   -- spans, root-span time
+  for d in dones do
+    let selfT := d.dur - min d.dur (childSum.getD d.id 0)
+    let a := byName.getD d.name {}
+    byName := byName.insert d.name { calls := a.calls + 1, total := a.total + d.dur, self := a.self + selfT,
+                                     maxDur := max a.maxDur d.dur }
+    let (sc, rt) := byThread.getD d.tid (0, 0)
+    byThread := byThread.insert d.tid (sc + 1, rt + (if d.parent == 0 then d.dur else 0))
+  let rows := byName.toList.toArray
+  let wall := match tmin with | some m => tmax - m | none => 0
+  let dropTotal := drops.fold (fun acc _ v => acc + v) 0
+  IO.println s!"telemetry summary: {file}"
+  IO.println s!"records: {records}, completed spans: {dones.size}, unmatched begins: {open_.size}, unmatched ends: {orphanEnds}, bad lines: {badLines}"
+  IO.println s!"wall time covered by records: {ms3 wall} ms, threads: {byThread.size}"
+  IO.println s!"dropped records: {dropTotal}"
+  let showTop (title : String) (key : Agg → Nat) : IO Unit := do
+    IO.println ""
+    IO.println title
+    IO.println s!"  {padR "name" 34} {padL "calls" 8} {padL "total ms" 12} {padL "self ms" 12} {padL "mean ms" 11} {padL "max ms" 11}"
+    let sorted := rows.qsort (fun a b => decide (key a.2 > key b.2) || (key a.2 == key b.2 && decide (a.1 < b.1)))
+    for (n, a) in sorted.toList.take top do
+      let mean := if a.calls == 0 then 0 else a.total / a.calls
+      IO.println s!"  {padR n 34} {padL (toString a.calls) 8} {padL (ms3 a.total) 12} {padL (ms3 a.self) 12} {padL (ms3 mean) 11} {padL (ms3 a.maxDur) 11}"
+  showTop "top spans by total time (nested spans overlap their parents)" (·.total)
+  showTop "top spans by self time (total minus direct children)" (·.self)
+  if !counters.isEmpty then
+    IO.println ""
+    IO.println "counters"
+    for (n, (s, c)) in counters.toList.mergeSort (fun a b => decide (a.1 ≤ b.1)) do
+      IO.println s!"  {padR n 34} events {padL (toString c) 8}  sum {s}"
+  IO.println ""
+  IO.println "threads"
+  IO.println s!"  {padL "tid" 8} {padL "spans" 10} {padL "root-span ms" 14}  dropped"
+  for (tid, (sc, rt)) in byThread.toList.mergeSort (fun a b => decide (a.1 ≤ b.1)) do
+    IO.println s!"  {padL (toString tid) 8} {padL (toString sc) 10} {padL (ms3 rt) 14}  {drops.getD tid 0}"
+  if drops.contains 0 then IO.println s!"  (tid 0: records from threads that found no ring slot: {drops.getD 0 0})"
+  pure 0
+
+end NoemaShell.Telemetry

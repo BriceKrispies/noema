@@ -1,6 +1,7 @@
 import Noema
 import NoemaShell.Sandbox
 import NoemaShell.ExecMethods
+import NoemaShell.Telemetry
 /-!
 # Render harness: sandboxed GPU renders, compared byte for byte with a golden manifest
 
@@ -254,7 +255,7 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
   IO.FS.writeBinFile (inDir / ncamName) (← IO.FS.readBinFile ncam)
   IO.FS.writeBinFile (inDir / sceneName) (← IO.FS.readBinFile scene)
   let inputs : Inputs := { exe, world, spv, ncam, scene, stage := stage.toList, size, warmup }
-  let env ← envRecord inputs
+  let env ← Telemetry.span "render.env" (envRecord inputs)
   IO.FS.writeFile (run / "env.json") env.render
   let stageArgs := String.join (stage.toList.map fun d => s!" --stage {d}")
   let wallMs := (timeoutMin * 60000) - 30000
@@ -271,7 +272,7 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
       "-TimeoutMin", toString timeoutMin] ++ (if useLock then #[] else #["-NoLock"])
   if mode == "serve" && !(← supervisor.pathExists) then
     return (.error (eRejected, s!"supervisor script {supervisor} not found", .null))
-  let (code, text) ← do
+  let (code, text) ← Telemetry.span "render.run" do
     if mode == "serve" then
       -- the supervisor takes the GPU lock itself (the server lives across the whole request)
       let o ← runPwsh serveArgs (some run)

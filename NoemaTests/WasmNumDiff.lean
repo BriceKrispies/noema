@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 /-!
 # Differential test of the Wasm numeric backend (`lake exe noemawasmnumdiff`)
@@ -266,7 +267,7 @@ def composite : List (String × Expr) :=
 end WasmNumDiff
 
 open WasmNumDiff in
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let full := args.contains "--full"
   IO.println (if full then "mode: full sweep" else "mode: routine sample (run with --full for the full sweep)")
   let groups : List Tally :=
