@@ -1,0 +1,9 @@
+{"jsonrpc":"2.0","id":1,"method":"txn.commit","params":{"message":"add factorial","ops":[{"put":["demo.fact",{"defn":{"params":0,"ty":{"arrow":["int",[],"int"]},"body":{"named":{"lam":{"self":"fact","x":"n","dom":"int","eff":[],"cod":"int","body":{"if":[{"prim":["int.le",[{"v":"n"},{"lit":{"int":0}}]]},{"lit":{"int":1}},{"prim":["int.mul",[{"v":"n"},{"app":[{"v":"fact"},{"prim":["int.sub",[{"v":"n"},{"lit":{"int":1}}]]}]}]]}]}}}}}}]}]}}
+{"jsonrpc":"2.0","id":2,"method":"expr.check","params":{"expr":{"named":{"app":[{"ref":["demo.fact",[]]},{"lit":{"int":20}}]}}}}
+{"jsonrpc":"2.0","id":3,"method":"expr.eval","params":{"expr":{"named":{"app":[{"ref":["demo.fact",[]]},{"lit":{"int":20}}]}}}}
+{"jsonrpc":"2.0","id":4,"method":"trace.replay","params":{"trace":0}}
+{"jsonrpc":"2.0","id":5,"method":"txn.commit","params":{"message":"bad","ops":[{"put":["demo.bad",{"defn":{"params":0,"ty":"int","body":{"named":{"prim":["int.add",[{"lit":{"int":1}},{"lit":{"bool":true}}]]}}}}]}]}}
+{"jsonrpc":"2.0","id":6,"method":"txn.commit","params":{"message":"redefine host","ops":[{"put":["host.console.write",{"note":{"target":"demo.fact","text":"y"}}]}]}}
+{"jsonrpc":"2.0","id":7,"method":"rev.log","params":{}}
+{"jsonrpc":"2.0","id":8,"method":"project","params":{"format":"text","prefix":"demo"}}
+{"jsonrpc":"2.0","id":9,"method":"no.such","params":{}}
