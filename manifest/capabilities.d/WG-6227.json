@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Live deployments of state machines: create, activate (hot reload or typed migration, all or nothing), rollback, step; API methods deploy.create/activate/rollback/step/get over a Store and a DeployState",
+    "status": "implemented",
+    "modules": ["Noema.Deploy.Model", "Noema.Api.Deploy"],
+    "limitations": [
+      "activate_typed assumes the old state is well typed in the new program (ValTy new Old); this is not checked at runtime, so a revision that changes the declaration of a type the old state mentions can break it",
+      "The machine id is fixed for the life of a deployment; renaming a machine across revisions is not supported",
+      "Machine declarations are not type checked by the kernel checker (checkSnapshot covers effects and definitions); only init is checked, guards and updates are checked only by running them",
+      "Rollback restores the version replaced by the last activation with the state it had then; transitions applied after the activation are lost",
+      "Deployed machines run with no host effects (an effect request is an aborted update)",
+      "deployMethods take a Store and DeployState, not ApiState; the coordinator must embed DeployState in ApiState and dispatch them in handleJ"
+    ]
+  }
+]
