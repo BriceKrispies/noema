@@ -36,15 +36,10 @@ def isHex64 (s : String) : Bool := s.length == 64 && s.all fun c => c.isDigit ||
 
 def sha256Text (s : String) : String := sha256Bytes s.toUTF8
 
-/-- SHA-256 of a file with Windows `certutil`.  The pure `Noema.Hash.sha256` is exact but its
-inner loop indexes `ByteArray.data` (an array copy per access), so a 5 MB PNG took minutes;
-it is kept for the small texts hashed here. -/
+/-- Lower-case hex SHA-256 of a file, from its bytes with the pure `Noema.Hash.sha256`. -/
 def sha256File (p : System.FilePath) : IO String := do
-  let o ← IO.Process.output { cmd := "certutil", args := #["-hashfile", p.toString, "SHA256"] }
-  let h := ((o.stdout.splitOn "\n").getD 1 "").toList.filter (fun c => c.isAlphanum)
-  let s := String.ofList (h.map Char.toLower)
-  if o.exitCode == 0 && isHex64 s then pure s
-  else throw (IO.userError s!"certutil failed for {p}: {o.stderr.trimAscii} {o.stdout.trimAscii}")
+  let bytes ← IO.FS.readBinFile p
+  pure (sha256Bytes bytes)
 
 def slashes (s : String) : String := s.map fun c => if c == '\\' then '/' else c
 
