@@ -292,7 +292,15 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
       IO.FS.writeFile log (o.stdout ++ o.stderr)
       pure (o.exitCode.toNat, o.stdout ++ o.stderr)
   let answer := (text.splitOn "\n").filter fun l => l.startsWith "status " || l.startsWith "pose " || l.startsWith "runs " || l.startsWith "request_s "
-  let sandbox := (parseExitLine text).getD .null
+  let shutdown : String :=
+    match (text.splitOn "
+").find? (·.startsWith "SHUTDOWN ") with
+    | some l => (l.drop 9).toString.trimAscii.toString
+    | none => if (parseExitLine text).isSome then "clean" else "unknown"
+  let killedAfterQuit := shutdown == "killed-after-quit"
+  let sandbox := (parseExitLine text).getD (if killedAfterQuit then .obj [("exitCode", .null), ("killedAfterQuit", .bool true)] else .null)
+  let answerOk := answer.any (·.startsWith "status ok")
+  let exitOk := match (sandbox.get? "exitCode") with | some (.num 0) => true | _ => false
   let pngs ← pngsOf outDir
   let result : J := .obj [
     ("runDir", .str run.toString), ("pngDir", .str outDir.toString), ("log", .str log.toString),
@@ -300,7 +308,10 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
     ("mode", .str mode), ("commandLine", .str (if mode == "serve" then " ".intercalate ("pwsh" :: "-NoProfile" :: serveArgs.toList) else sbx)),
     ("gpuLock", .bool useLock), ("serverAnswer", .arr (answer.map (fun l => J.str l.trimAscii.toString))),
     ("wrapperExitCode", .num code), ("sandbox", sandbox),
-    ("ok", .bool (code == 0 && (sandbox.get? "exitCode").bind J.getNat? == some 0 && !pngs.isEmpty)),
+    ("shutdown", .str shutdown), ("killedAfterQuit", .bool killedAfterQuit),
+    ("answerOk", .bool (if mode == "serve" then answerOk else code == 0)),
+    ("complete", .bool ((if mode == "serve" then answerOk else code == 0) && !pngs.isEmpty)),
+    ("ok", .bool ((if mode == "serve" then answerOk && (shutdown == "clean" || shutdown == "pipe-closed") else code == 0) && exitOk && !pngs.isEmpty)),
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
     ("environment", env),
     ("next", .arr [.str "render.compare", .str "render.sheet"])]
