@@ -1,7 +1,7 @@
 import NoemaShell.Telemetry
 import Lean
 import Noema
-import Noema.Nyn.NMIR
+import NynPlugin.NMIR
 import NoemaShell.Ingest
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -13,7 +13,7 @@ import NynPlugin.Lower
 
 Speed probe for WG-6234.  Steps (each timed, `docs/design/c-emitter.md` §6):
 
-1. decode the valley's NMIR file (`Noema.Nyn.NMIR.decode`) and pick the probe functions;
+1. decode the valley's NMIR file (`NynPlugin.NMIR.decode`) and pick the probe functions;
 2. **adapter** (plugin, shell side): each NMIR function → a `NynPlugin.Fn` (parsing NMIR v1's
    descriptor forms), then → a Noema expression of type `lean.NynPlugin.Fn`;
 3. **ingest** the emitter (`NynPlugin.Lower`, `Codegen.*`) into kernel objects and **commit** them,
@@ -38,8 +38,8 @@ open Lean Noema Noema.Json Noema.Api NoemaShell
 
 namespace CEmitProbe
 
-abbrev NM := Noema.Nyn.NMIR.Module
-abbrev NF := Noema.Nyn.NMIR.Function
+abbrev NM := NynPlugin.NMIR.Module
+abbrev NF := NynPlugin.NMIR.Function
 
 def defaultNmir : String :=
   "C:/dev/rho/.claude/worktrees/wg-6233/out/wg6233-valley-2/b/nemora_render.nmir"
@@ -111,17 +111,17 @@ def repOfIndex (m : NM) (i : Nat) : Except String NynPlugin.Rep := do
 
 def signedOf (n : Nat) : Int := if n < 2 ^ 127 then n else (n : Int) - 2 ^ 128
 
-def toInst (i : Noema.Nyn.NMIR.Inst) : NynPlugin.Inst :=
+def toInst (i : NynPlugin.NMIR.Inst) : NynPlugin.Inst :=
   .mk i.op i.dest (i.operands[0]?.getD none) (i.operands[1]?.getD none) (i.operands[2]?.getD none)
     (signedOf i.immediate) i.symbol i.stack i.signature i.arguments.toList i.aux
 
-def toTerm (t : Noema.Nyn.NMIR.Term) : NynPlugin.Term :=
+def toTerm (t : NynPlugin.NMIR.Term) : NynPlugin.Term :=
   .mk t.kind t.condition t.value (t.targets[0]?.getD none) (t.targets[1]?.getD none)
     (t.targetArguments[0]?.getD #[]).toList (t.targetArguments[1]?.getD #[]).toList
     t.default t.defaultArguments.toList
     (t.cases.toList.map fun c => .mk (signedOf c.value) c.target c.arguments.toList) t.aux
 
-def toBlock (f : NF) (b : Noema.Nyn.NMIR.Block) : NynPlugin.Block :=
+def toBlock (f : NF) (b : NynPlugin.NMIR.Block) : NynPlugin.Block :=
   let n := match b.terminator with | some (p, _) => p | none => b.count
   let insts := (f.instructions.extract b.start (b.start + n)).toList.map toInst
   .mk b.parameters.toList insts (b.terminator.map fun (_, t) => toTerm t)
@@ -541,7 +541,7 @@ def main (args : List String) : IO UInt32 := do
   -- 1. decode
   let t0 ← IO.monoMsNow
   let bytes ← IO.FS.readBinFile cfg.nmir
-  let m ← match Noema.Nyn.NMIR.decode bytes with
+  let m ← match NynPlugin.NMIR.decode bytes with
     | .ok m => pure m
     | .error e => throw (IO.userError s!"NMIR decode: {e}")
   let t1 ← IO.monoMsNow
