@@ -1,4 +1,5 @@
 import Noema.Core.Syntax
+import Noema.Graph.DataVal
 /-!
 # Semantic objects and snapshots
 
@@ -303,6 +304,9 @@ inductive SemObject where
   | primitive (d : PrimitiveDecl)
   /-- A host command schema (see `CmdSchemaDecl`). -/
   | cmdschema (d : CmdSchemaDecl)
+  /-- Structured data with its declared type, stored in the compact canonical encoding
+  (`Noema.DataVal`, WG-6261): inputs supplied to programs at run time. -/
+  | value (d : ValueDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
@@ -310,7 +314,7 @@ def SemObject.kind : SemObject → String
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
   | .tool _ => "tool" | .primitive _ => "primitive"
-  | .cmdschema _ => "cmdschema"
+  | .cmdschema _ => "cmdschema" | .value _ => "value"
 
 /-- The definition a kernel sees for an object: the object itself, except that a
 primitive is its reference definition. -/

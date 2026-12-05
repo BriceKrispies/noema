@@ -20,6 +20,15 @@ runtime effect decision (`Noema.Backend.hostPlan` → `authorize`).
 
 With the defaults the effective authority is empty and every host request is
 denied, by `Noema.Authority.default_deny`.
+
+**Run-time inputs** (WG-6261).  An entry `unit -[E]-> τ` takes no input.  An entry `A -[E]-> τ`
+with `A ≠ unit` is a function of a data value of type `A` that the caller supplies to
+`exec.native` as `input` (`{value: <value object id>}` or `{ty, hex}`), checked against `A`
+(`Noema.DataVal.check`).  The generated program does not contain the input
+(`Noema.Backend.genLean` with `input := true`), so its build is cached independently of it; the
+shell writes the input's compact encoding, as hex, on the first line of the program's standard
+input (`NoemaShell.Rt.runMainInput`).  Supplying an input is not a capability: it adds nothing to
+requested, permitted, granted or enforced authority, and the program cannot choose what it reads.
 -/
 namespace NoemaShell.Exec
 open Noema Noema.Json Noema.Api Noema.Compile Noema.Authority Noema.Backend NoemaShell
@@ -61,6 +70,27 @@ abbrev IOR := IO (Except (Int × String × J) J)
 
 def failJ (code : Int) (msg : String) (d : J := .null) : IOR := pure (.error (code, msg, d))
 
+/-- The run-time input type of an entry: none for `unit -[E]-> τ`, `A` for `A -[E]-> τ` (`A ≠ unit`). -/
+def entryInput? (rv : Revision) (entryId : String) : Option Ty :=
+  match rv.snapshot.toProgram.def? entryId with
+  | some d => match d.ty with
+    | .arrow dom _ _ => if dom = .unit then none else some dom
+    | _ => none
+  | none => none
+
+/-- The data value supplied for an entry's run-time input (`input`), checked against the entry's
+input type; `none` for entries without input. -/
+def inputOf (rv : Revision) (entryId : String) (p : J) : Except (Int × String × J) (Option DataVal) :=
+  match entryInput? rv entryId, p.get? "input" with
+  | none, none => .ok none
+  | none, some _ => fail eParams s!"entry '{entryId}' takes no run-time input (its type is unit -[E]-> τ)"
+  | some ty, none =>
+    fail eParams s!"entry '{entryId}' takes a run-time input of type {ty}: pass 'input' (value: a value object id, or ty and hex)"
+  | some ty, some j => do
+    let (ty', d) ← decDataArg rv j
+    if ty' = ty then .ok (some d)
+    else fail eType s!"input of type {ty'} given to entry '{entryId}', which takes {ty}"
+
 abbrev PrepT := ExceptT (Int × String × J) IO
 
 def ofExcept {α : Type} (x : Except (Int × String × J) α) : PrepT α :=
@@ -82,11 +112,16 @@ def prepare (sv : Server) (permitted : Policy) (p : J) (wasm : Bool := false) :
     let d ← match rv.snapshot.toProgram.def? entryId with
       | some d => pure d
       | none => throw (eNotFound, s!"no definition '{entryId}'", .null)
-    let entry : Expr := .app (.ref entryId []) (.lit .unit)
+    let takesInput := (entryInput? rv entryId).isSome
+    if wasm && takesInput then
+      throw (eRejected, s!"entry '{entryId}' takes a run-time input: not supported by the Wasm backend yet", .null)
+    -- an entry with a run-time input is lowered as the function itself; the program applies it to
+    -- the input it reads at start (`NoemaShell.Rt.runMainInput`)
+    let entry : Expr := if takesInput then .ref entryId [] else .app (.ref entryId []) (.lit .unit)
     let inferred : Except Check.Diag Ty ← ExceptT.lift (Telemetry.spanPure (fun _ => "check.entry")
         (fun _ => Check.infer rv.snapshot.toProgram [] (latentEffects d.ty) entry))
     match inferred with
-    | .error dg => throw (eType, s!"entry '{entryId}' must have type unit -[effects]-> τ", encDiag dg)
+    | .error dg => throw (eType, s!"entry '{entryId}' must have type unit -[effects]-> τ, or A -[effects]-> τ for a run-time input of type A", encDiag dg)
     | .ok _ => pure ()
     let snapOk : Except (List (ObjId × Check.Diag)) Unit ← ExceptT.lift (Telemetry.spanPure (fun _ => "check.snapshot")
         (fun _ => Check.checkSnapshot rv.snapshot))
@@ -119,13 +154,15 @@ def manifestJ (man : AuthorityManifest) : J :=
 def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
   match ← prepare sv permitted p with
   | .error e => pure (.error e)
-  | .ok (prog, man, _, _, primRep) =>
-    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man) with
+  | .ok (prog, man, rv, entryId, primRep) =>
+    let input? := entryInput? rv entryId
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (input := input?.isSome)) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
     | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
     | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool b.cached),
+                               ("input", match input? with | some t => encTy t | none => .null),
                                ("manifest", manifestJ man), ("primitives", primRep),
                                ("kernelChecked", .str "generated definitions elaborated by the Lean kernel"),
                                ("next", .arr [.str "exec.native"])]))
@@ -136,6 +173,12 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
   match ← prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, rv, entryId, primRep) =>
+    match inputOf rv entryId p with
+    | .error e => pure (.error e)
+    | .ok input? =>
+    if ToolRun.mentionsTool man.requested && input?.isSome then
+      failJ eRejected "a run-time input together with host.tool.run (brokered execution) is not supported yet"
+    else
     if ToolRun.mentionsTool man.requested then
       -- host.tool.run: brokered by the shell (a sandboxed executable cannot start processes)
       let (o, h, log) ← Telemetry.span "exec.broker" (ToolRun.brokerRun repo rv.snapshot prog man.authority 50000000 1000)
@@ -143,7 +186,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
                        ("outcome", match parse o.json with | .ok j => j | .error _ => .str o.json),
                        ("console", .str h.console), ("toolRuns", .arr log)]))
     else
-    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man) with
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (input := input?.isSome)) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
@@ -155,10 +198,17 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
       let eff := man.authority
       for (d, _) in NativeRun.fsGrants (effective eff.requested eff.permitted eff.granted) do
         IO.FS.createDirAll (d.foldl (fun (acc : System.FilePath) (c : String) => acc / c) root)
-      let r ← Telemetry.span "exec.run" (NativeRun.runNative b.exe eff root)
+      -- the run-time input, if any: its compact encoding as hex, the first line of stdin
+      let stdin := match input? with
+        | some d => Noema.Persist.hexStr (DataVal.encode d) ++ "\n"
+        | none => ""
+      let r ← Telemetry.span "exec.run" (NativeRun.runNative b.exe eff root (stdin := stdin))
       let outcome := match parse r.outcome with | .ok j => j | .error _ => .str r.outcome
       let reference := if (match p.get? "compare" with | some (.bool true) => true | _ => false) then
-          let (ro, rh) := refRun prog eff 50000000 1000 {} prog.start
+          let start := match input? with
+            | some d => Noema.Compile.IRConfig.eval (.app prog.entry (.var 0)) [d.toIR] []
+            | none => prog.start
+          let (ro, rh) := refRun prog eff 50000000 1000 {} start
           J.obj [("outcome", match parse ro.json with | .ok j => j | .error _ => .str ro.json), ("console", .str rh.console),
                  ("agrees", .bool (ro.json == r.outcome && rh.console == r.console))]
         else .null
@@ -207,7 +257,7 @@ def toolRun (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) 
 def descriptions : List (String × String) :=
   [("tool.run", "Run a `tool` object (an external binary pinned by sha256) in the OS sandbox. Params: tool (object id), rev|branch, values (array of strings: one per hole of the tool's argument templates, in order), inputs ({name: text | {hex}} input blobs), grants [{kind: \"host.tool.run\", scope: {path: <tool id>} | \"any\"}]. Authority: requested ∩ operator --permit ∩ grants; default deny. Refuses (outcome refused, code binaryMismatch) unless the binary on disk hashes to the object's sha256. Result: {outcome: ran|denied|refused|malformed, exitCode, stdout, stderr, argv, outputs [{path, sha256, size, blob, hex}]}."),
    ("compile.wasm", "Write the entry's WebAssembly module (validated) to out/wasm/. Its only imports are noema.perform.<op> for the effects it uses; hosts must grant each one."),
-   ("compile.native", "Lower the entry definition (unit -[E]-> τ) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. Params: entry, rev|branch, grants."),
-   ("exec.native", "Compile (cached by content) and run the entry under the OS sandbox (AppContainer, Job Object, no network). Effective authority = requested ∩ permitted ∩ granted; default deny. Params: entry, grants [{kind: host effect id, scope: \"unscoped\" | {path}}], workspace, compare.")]
+   ("compile.native", "Lower the entry definition (unit -[E]-> τ, or A -[E]-> τ for a run-time input of type A) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. The input is not part of the program: the build does not depend on it. Params: entry, rev|branch, grants."),
+   ("exec.native", "Compile (cached by content) and run the entry under the OS sandbox (AppContainer, Job Object, no network). Effective authority = requested ∩ permitted ∩ granted; default deny. Params: entry, grants [{kind: host effect id, scope: \"unscoped\" | {path}}], workspace, compare, input ({value: <value object id>} or {ty, hex}: the run-time input of an entry A -[E]-> τ, checked against A and passed to the program on stdin; no capability involved).")]
 
 end NoemaShell.Exec

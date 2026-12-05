@@ -105,6 +105,7 @@ def objectLine (id : ObjId) : SemObject → String
     s!"foreign {id}({Ty.fmtList d.params}) : {d.res} = trusted C symbol {d.symbol} -- {d.trust}"
   | .mir v b => s!"mir {id} : format version {v}, {b.length} bytes (opaque)"
   | .spirv b => s!"spirv {id} : {b.length} bytes (opaque)"
+  | .value d => s!"value {id} : {d.ty} = data value of {d.val.size} nodes"
   | .primitive d =>
     let fast := match d.fast with
       | none => "no fast path"

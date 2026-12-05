@@ -102,6 +102,15 @@ the toolchain's C compiler and linker, and the runtime's host actions (`NoemaShe
 Agreement of native results with the verified IR machine is tested
 (`lake exe noemanativetest`), not proven.
 
+**Run-time inputs (WG-6261).** An entry `A -[E]-> τ` gets its argument from the caller of
+`exec.native` (`input`: a value object of the revision or inline data), checked against `A`
+by the pure `DataVal.check` before launch. The shell writes the compact encoding, as hex, on
+the first line of the child's standard input; the runtime decodes it with the pure decoder and
+fails the run on malformed input. No capability is involved and no directory is granted: the
+caller chose the data exactly as it chose the program, the program cannot name or open
+anything to obtain it, and the effective authority (requested ∩ permitted ∩ granted) is the
+same with or without an input. The decoder is total and bounded by the input length.
+
 ## Render server events pipe
 
 `render.poses` in mode `serve` (`scripts/render-serve.ps1`) runs the renderer inside the sandbox

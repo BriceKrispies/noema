@@ -558,6 +558,15 @@ def decPrimitiveDeclJ (j : J) : D PrimitiveDecl := do
         fast := ← (match j.get? "fast" with | some f => do .ok (some (← decFastImplJ f)) | none => .ok none),
         agreement := ← (match j.get? "agreement" with | some a => do .ok (some (← decAgreementJ a)) | none => .ok none) }
 
+/-- A data value given as the hex text of its compact canonical encoding (`Noema.DataVal`). -/
+def decDataHex (h : String) : D DataVal := do
+  let bs ← need (Noema.Persist.unhex h) "value: malformed hex"
+  need (DataVal.decode bs) "value: malformed compact data encoding"
+
+/-- `{"ty": <type>, "hex": <compact encoding>}`. -/
+def decValueDeclJ (j : J) : D ValueDecl := do
+  .ok { ty := ← decTy (← field j "ty"), val := ← decDataHex (← fieldStr j "hex") }
+
 def encObject : SemObject → J
   | .type d => .obj [("type", .obj [("arity", .num d.arity), ("ctors", encList encCtor d.ctors)])]
   | .effect d => .obj [("effect", .obj [("arg", encTy d.arg), ("res", encTy d.res)])]
@@ -578,6 +587,7 @@ def encObject : SemObject → J
   | .cmdschema d => .obj [("cmdschema", .obj [("commands", .arr (d.commands.map fun c =>
       .obj [("name", .str c.name), ("fields", .arr (c.fields.map fun f =>
         .obj [("name", .str f.name), ("ty", .str (match f.ty with | .int => "int" | .str => "str" | .path => "path"))]))]))])]
+  | .value d => .obj [("value", .obj [("ty", encTy d.ty), ("hex", .str (Noema.Persist.hexStr (DataVal.encode d.val)))])]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -614,6 +624,7 @@ def decObject : J → D SemObject
     let decC (c : J) : D CmdDecl := do
       .ok { name := ← fieldStr c "name", fields := ← decList decF (← field c "fields") }
     .ok (.cmdschema { commands := ← decList decC (← field j "commands") })
+  | .obj [("value", j)] => do .ok (.value (← decValueDeclJ j))
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

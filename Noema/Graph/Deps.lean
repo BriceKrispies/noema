@@ -72,6 +72,9 @@ def SemObject.deps : SemObject → List ObjId
   | .note t _ => [t]
   | .primitive d => Ty.refs d.ref.ty ++ Expr.refs d.ref.body ++
       (match d.fast with | some (.foreign id) => [id] | _ => [])
+  -- a value depends on its declared type; the types of its constructors are reached through it
+  -- (a value is used only after `DataVal.check` against that type), so the data is never scanned
+  | .value d => Ty.refs d.ty
   | .foreign _ | .mir _ _ | .spirv _ | .tool _ | .cmdschema _ => []
 
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/

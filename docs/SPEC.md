@@ -118,6 +118,25 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   gate `Noema.Gate.filter` (default deny, proofs in `Noema/Gate/Filter.lean`), with a C mirror in
   `ffi/gate`; see `docs/SECURITY.md`, "Command gate". A `cmdschema` has canonical, JSON and
   persisted encodings (`decCmdSchemaDecl_enc`) and a well-formedness check (diagnostic `cmdSchemaDecl`).
+* **Value objects** (`SemObject.value`, `ValueDecl`, WG-6261): structured data stored as data.
+  A `DataVal` is a first-order value (a literal, or a constructor applied to data values: the
+  closure-free part of the machine's `Value`, `DataVal.toValue`); a value object holds one with
+  its declared type. Its canonical encoding is a compact binary format (`Noema.Graph.DataVal`):
+  a constructor table of the distinct `(type, ctor, arity)` triples, then the value in pre-order,
+  one byte per constructor node (tables under 114 entries), integers as LEB128/zigzag, floats as
+  their 4/8 bit-pattern bytes, strings and byte buffers length-prefixed. Round trip:
+  `DataVal.decode_encode`, `DataVal.dec_encode` (prefix form, used by `Canon.decObject_enc`, so
+  persistence and content ids cover value objects unchanged). JSON form: `{"value": {"ty", "hex"}}`
+  (hex of the compact encoding). A value is checked against its type where it is used
+  (`DataVal.check`; sound: `DataVal.check_sound` gives `ValTy`), not at commit time (the commit
+  checker is in `Noema.Core.Check`). **Run-time arguments**: `expr.eval` accepts `arg`
+  (`{value: <value object id>}` or `{ty, hex}`) and evaluates `applyConfig e v`
+  (`applyConfig_typed`, `applyData_safe`: type safety covers it); `compile.native`/`exec.native`
+  accept entries `A -[E]-> τ` (`A ≠ unit`) whose argument is supplied to `exec.native` as `input`,
+  checked against `A`, and handed to the executable on the first line of its standard input (hex of
+  the compact encoding, `NoemaShell.Rt.runMainInput`). The generated program does not embed the
+  input, so its build is independent of the input. Supplying an input is not authority: no
+  capability is requested or granted for it, and the program cannot choose what it reads.
 * **External tools** (`SemObject.tool`, `ToolDecl`): a `tool` object is an external binary
   as data: its SHA-256 (the only thing that makes a file on disk *this* tool), candidate
   locations (hints), an **argument schema**, declared input/output path scopes, environment

@@ -23,6 +23,9 @@ the proofs (every constructor consumes at least one byte).
 Consequence (`Noema.Canon.encodeSnapshot_injective` and friends): equality of
 objects is decided by equality of their canonical encodings.  Hashes of encodings
 (`Noema.Graph.Hash`) are only an index.
+
+Value objects (tag 13) embed their data in the compact format of `Noema.Graph.DataVal`
+(constructor table, one byte per constructor node), whose round trip is `DataVal.dec_encode`.
 -/
 namespace Noema.Canon
 
@@ -1267,6 +1270,7 @@ def encObject : SemObject → Bytes
   | .tool d => encNat 11 ++ encToolDecl d
   | .primitive d => encNat 12 ++ encPrimitiveDecl d
   | .cmdschema d => encNat 13 ++ encCmdSchemaDecl d
+  | .value d => encNat 14 ++ encTy d.ty ++ DataVal.encode d.val
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -1291,11 +1295,15 @@ def decObject : Dec SemObject := fun bs => do
   | 11 => do let (d, r) ← decToolDecl r; some (.tool d, r)
   | 12 => do let (d, r) ← decPrimitiveDecl r; some (.primitive d, r)
   | 13 => do let (d, r) ← decCmdSchemaDecl r; some (.cmdschema d, r)
+  | 14 => do
+      let (ty, r) ← decTy r
+      let (v, r) ← DataVal.dec r
+      some (.value ⟨ty, v⟩, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :
     decObject (encObject x ++ rest) = some (x, rest) := by
-  cases x <;> simp [encObject, decObject, List.append_assoc]
+  cases x <;> simp [encObject, decObject, List.append_assoc, DataVal.dec_encode]
 @[simp] theorem rt_object : RT encObject decObject := decObject_enc
 
 def encEntry (p : ObjId × SemObject) : Bytes := encStr p.1 ++ encObject p.2
