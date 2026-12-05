@@ -25,7 +25,8 @@ Speed probe for WG-6234.  Steps (each timed, `docs/design/c-emitter.md` §6):
 5. compile the emitted C with the pinned MinGW gcc as a `tool` object inside the sandbox
    (`tool.run`, `-c`), and build and run a small harness for functions without runtime calls.
 
-Usage: `noema-cemit-probe [--nmir FILE] [--skip-ref] [--skip-native] [--only N]`.
+Usage: `noema-cemit-probe [--nmir FILE] [--skip-ref] [--skip-native] [--only N]`, or `--all` for the whole
+valley (adapter, merged emitter, `out/cemit/valley.c`); `--all --gcc-valley` also compiles it at -O2 in the sandbox (WG-6270).
 Writes everything under `out/cemit/`.
 
 `--values` (WG-6261) runs the same emitter on the same functions, but the input is a committed
@@ -138,7 +139,8 @@ def toMir (m : NM) (k : Nat) (f : NF) : Except String NynPlugin.Fn := do
     unless st.pointers.isEmpty do throw "static with pointers"
     .ok (NynPlugin.Static.mk (st.bytes.toList.map (·.toNat)) st.align (st.mutability == 1))
   let stk := f.stack.toList.map fun s => NynPlugin.StackObj.mk s.size s.align
-  .ok (.mk k f.symbol params ret regs stk syms statics sigs f.entry (f.blocks.toList.map (toBlock f)))
+  let area := leadingNat (after (form m f.descriptors.tailReserve) "aggregate_bytes: ")
+  .ok (.mk k f.symbol params ret regs stk syms statics sigs f.entry (f.blocks.toList.map (toBlock f)) area)
 
 /-! ## `NynPlugin.Fn` → Noema expression (the ingested types' encoding) -/
 
@@ -184,10 +186,10 @@ def blockE : NynPlugin.Block → Noema.Expr
 def paramE : NynPlugin.Param → Noema.Expr
   | .mk r p => mk "Param" 0 [natE r, repE p]
 def fnE : NynPlugin.Fn → Noema.Expr
-  | .mk k s ps r regs stk syms sts sigs e bs =>
+  | .mk k s ps r regs stk syms sts sigs e bs area =>
     mk "Fn" 0 [natE k, .lit (.str s), lstE (T "Param") (ps.map paramE), retE r, lstE (T "Rep") (regs.map repE),
       lstE (T "StackObj") (stk.map stackE), lstE (T "Sym") (syms.map symE), lstE (T "Static") (sts.map staticE),
-      lstE (T "Sig") (sigs.map sigE), natE e, lstE (T "Block") (bs.map blockE)]
+      lstE (T "Sig") (sigs.map sigE), natE e, lstE (T "Block") (bs.map blockE), natE area]
 
 /-! ## `NynPlugin.Fn` → Noema data value (WG-6261): the same encoding, as data, not expressions -/
 
@@ -243,10 +245,10 @@ def blockD : NynPlugin.Block → DataVal
 def paramD : NynPlugin.Param → DataVal
   | .mk r p => .con tParam 0 [natD r, repD p]
 def fnD : NynPlugin.Fn → DataVal
-  | .mk k s ps r regs stk syms sts sigs e bs =>
+  | .mk k s ps r regs stk syms sts sigs e bs area =>
     .con tFn 0 [natD k, .lit (.str s), lstD (ps.map paramD), retD r, lstD (regs.map repD),
       lstD (stk.map stackD), lstD (syms.map symD), lstD (sts.map staticD), lstD (sigs.map sigD), natD e,
-      lstD (bs.map blockD)]
+      lstD (bs.map blockD), natD area]
 
 /-- The type of the probe input: `List Fn`. -/
 def inputTy : Ty := .adt s!"{pre}.List" [T "Fn"]
@@ -303,13 +305,19 @@ def provision (D : String) : IO Unit := do
 /-- The documented flag set (design note §4.2). -/
 def cflags : List String := ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11"]
 
-def gccArgs (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece) :=
-  (cflags ++ ["-fno-use-linker-plugin", "-Wl,--no-insert-timestamp", "-nostdinc"]).map (fun s => [ArgPiece.lit s]) ++
+def gccArgsF (flags : List String) (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece) :=
+  (flags ++ ["-fno-use-linker-plugin", "-Wl,--no-insert-timestamp", "-nostdinc"]).map (fun s => [ArgPiece.lit s]) ++
   [[.lit "-isystem", .lit s!"{D}/gcc/include"], [.lit "-isystem", .lit s!"{D}/gcc/include-fixed"],
    [.lit "-isystem", .lit s!"{D}/mingw/include"], [.lit "-B", .lit s!"{D}/gcc/"], [.lit "-B", .lit s!"{D}/mingw/lib/"],
    [.lit "-L", .lit s!"{D}/gcc"], [.lit "-L", .lit s!"{D}/mingw/lib"]] ++
   (if compileOnly then [[ArgPiece.lit "-c"]] else []) ++
   List.replicate nIn [ArgPiece.inPath] ++ [[.lit "-o"], [.outPath]]
+
+def gccArgs (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece) := gccArgsF cflags D compileOnly nIn
+
+/-- The flag set of the whole-valley build (WG-6270): the documented set plus `-fno-math-errno`,
+which keeps `sqrt` an `sqrtsd` on every path (nyn lowers it to `llvm.sqrt`, which sets no errno). -/
+def valleyFlags : List String := ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-math-errno", "-std=gnu11"]
 
 def mkGcc (D sha : String) (compileOnly : Bool) (nIn : Nat) (kids : List (String × String)) : ToolDecl :=
   { name := if compileOnly then "mingw-gcc-c" else "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
@@ -346,6 +354,56 @@ def refPow (w : String) (k : Nat) : Option Nat :=
   | .value (.lit (.f32 v)) => some v.toNat
   | _ => none
 
+/-! ## Whole-valley build in the sandbox (WG-6270) -/
+
+/-- The whole-valley tool object (WG-6270): the pinned gcc, the valley flag set, raised limits. -/
+def valleyTool (D sha : String) (kids : List (String × String)) : ToolDecl :=
+  { name := "mingw-gcc-valley", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
+    args := gccArgsF valleyFlags D true 1, inputs := ["in"], outputs := ["out"], env := [],
+    readRoots := [D], staged := [],
+    limits := ⟨8192, 900000, 900000, 256 * 1024 * 1024⟩, maxProcs := 4, children := kids }
+
+def flagText (j : J) (path : List String) : String :=
+  match at? j path with
+  | some (.bool b) => toString b
+  | _ => "?"
+
+/-- Compiles the whole valley's C with the pinned gcc as a tool object in the sandbox, with the
+raised limits of `tool.gcc-valley` (the sandbox's defaults are 256 MiB, 5 s CPU and 10 s wall;
+the limits here are 8 GiB, 900 s CPU and 900 s wall over the whole process tree, 256 MiB output).
+Writes `out/cemit/valley.o` and reports the wall time of the `tool.run` call and the outcome. -/
+def valleyGcc (repo : System.FilePath) (out : System.FilePath) (c : String) : IO UInt32 := do
+  let D := (out / "mingw-data").toString.replace "\\" "/"
+  provision D
+  let libexec := s!"{M}/libexec/gcc/{V}"
+  let kidPaths := [s!"{M}/bin/libwinpthread-1.dll", s!"{libexec}/cc1.exe", s!"{libexec}/collect2.exe",
+    s!"{M}/bin/libwinpthread-1.dll>{libexec}/libwinpthread-1.dll", s!"{TT}/bin/as.exe", s!"{TT}/bin/ld.exe"]
+  let mut kids : List (String × String) := []
+  for p in kidPaths do kids := kids ++ [(p, ← hashOf ((p.splitOn ">").headD p))]
+  let sha ← hashOf s!"{M}/bin/gcc.exe"
+  let tool := valleyTool D sha kids
+  let permit : Authority.Policy := [⟨.toolRun, .any⟩]
+  let hooks : Rpc.Hooks := { shell := [("tool.run", "", fun (sv : Server) (j : J) => Exec.toolRun repo sv permit j)] }
+  let st0 : Server := { Server.init with api := { Server.init.api with permitted := permit } }
+  let tcommit := req 1 "txn.commit" (.obj [("message", .str "WG-6270: pinned MinGW gcc tool object, raised limits, whole valley"),
+    ("ops", .arr [J.obj [("put", .arr [.str "tool.gcc-valley", encObject (.tool tool)])]])])
+  let (st1, tr) ← Rpc.step hooks st0 tcommit
+  if (parse tr |>.toOption |>.bind (·.get? "error")).isSome then
+    IO.println s!"valley gcc: tool object commit failed: {cut tr 300}"
+    return 1
+  let t0 ← IO.monoMsNow
+  let (_, gr) ← Rpc.step hooks st1 (toolRunReq 2 "tool.gcc-valley" ["in/valley.c", "out/valley.o"] [("in/valley.c", c)])
+  let t1 ← IO.monoMsNow
+  let gj := resultOf gr
+  let okC := str? gj ["outcome"] == some "ran" && num? gj ["exitCode"] == some 0 && (outBlob gj).isSome
+  IO.println s!"valley gcc -O2 in the sandbox: {if okC then "OK" else "FAILED"} wall={t1 - t0} ms, exit={(num? gj ["exitCode"]).getD 999}, cpuLimitHit={flagText gj ["limits", "cpu"]}, memoryLimitHit={flagText gj ["limits", "memory"]}, timedOut={flagText gj ["limits", "timedOut"]}, maxProcs={(num? gj ["maxProcs"]).getD 0}, input={c.utf8ByteSize} bytes"
+  IO.println s!"valley gcc stderr: {cut ((str? gj ["stderr"]).getD (cut gr 600)) 4000}"
+  if let some b := outBlob gj then
+    IO.FS.writeBinFile (out / "valley.o") (← IO.FS.readBinFile b)
+    let sz ← (out / "valley.o").metadata
+    IO.println s!"valley.o: {sz.byteSize} bytes"
+  pure (if okC then 0 else 1)
+
 /-! ## Main -/
 
 structure Cfg where
@@ -358,6 +416,7 @@ structure Cfg where
   perFn : Bool := false
   values : Bool := false
   valley : Bool := false
+  gccValley : Bool := false
 
 def parseArgs : List String → Cfg → Cfg
   | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
@@ -369,6 +428,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--per-fn" :: r, c => parseArgs r { c with perFn := true }
   | "--values" :: r, c => parseArgs r { c with values := true }
   | "--valley-values" :: r, c => parseArgs r { c with valley := true }
+  | "--gcc-valley" :: r, c => parseArgs r { c with gccValley := true }
   | _ :: r, c => parseArgs r c
   | [], c => c
 
@@ -578,6 +638,7 @@ def main (args : List String) : IO UInt32 := do
     let maxF := fl.foldl (fun acc f => if f.instructions.size > acc.1 then (f.instructions.size, f.registers.size) else acc) (0, 0)
     let probeIR := picked.foldl (fun acc (f, _) => acc + f.instructions.size * f.registers.size) 0
     log s!"all: sum(inst*regs) valley={sumIR} probe={probeIR}; largest function inst={maxF.1} regs={maxF.2}"
+    if cfg.gccValley then return ← valleyGcc repo out c
     return 0
   -- 2. adapter
   let t2 ← IO.monoMsNow
@@ -747,7 +808,7 @@ def main (args : List String) : IO UInt32 := do
     -- harness: the three pow10 functions (no runtime calls) emitted alone, linked with a C driver,
     -- run in the sandbox; every printed value is compared with the Noema reference machine
     let hfns := fns.filter fun f => match f with
-      | .mk _ s _ _ _ _ _ _ _ _ _ => s.endsWith ".pow10_u64" || s.endsWith ".pow10_exact" || s.endsWith ".pow10_f32"
+      | .mk _ s _ _ _ _ _ _ _ _ _ _ => s.endsWith ".pow10_u64" || s.endsWith ".pow10_exact" || s.endsWith ".pow10_f32"
     let hC := NynPlugin.emitC hfns
     IO.FS.writeFile (out / "harness_fns.c") hC
     let harness ← IO.FS.readFile (repo / "plugins" / "nyn" / "harness" / "pow10_harness.c")
