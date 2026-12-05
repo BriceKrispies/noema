@@ -1,0 +1,49 @@
+[
+  {
+    "capability": "Observational equivalence, refinement and SemEq over the reference machine under effect environments",
+    "status": "implemented",
+    "modules": [
+      "Noema.Semantics.Equiv"
+    ],
+    "limitations": [
+      "Observations are first order: closures are observed only as an opaque marker (ObsVal.fn); contextual equivalence for higher-order results is not defined.",
+      "No congruence lemmas yet (ObsEq is not proven to be preserved by expression contexts); only 'steps are invisible' and pure-value lemmas are available.",
+      "Refinement is traces-plus-divergences inclusion per deterministic environment; there is no nondeterministic specification construct, and stuck/failure are not treated as undefined behaviour.",
+      "Environments see observed histories only and are deterministic functions of the history."
+    ]
+  },
+  {
+    "capability": "Lean interpretation of Noema propositions (PropExpr.denote)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Proof.Prop"
+    ],
+    "limitations": [
+      "holds permits no effects: an expression that requests an effect never holds."
+    ]
+  },
+  {
+    "capability": "Verified decision procedure for the finite fragment (checkDecide) with sound and complete finite-type enumeration",
+    "status": "implemented",
+    "modules": [
+      "Noema.Proof.Decide"
+    ],
+    "limitations": [
+      "Finite types: bool, unit and non-recursive ADTs of finite fields up to nesting depth enumDepth = 32; int, str, u64, functions, type variables and recursive types are rejected (unresolved).",
+      "obsEq is decided only when both sides purely evaluate to values within the fuel (proven additionally requires first-order values); otherwise unresolved.",
+      "A holds that needs more fuel than given is unresolved; enumeration size is not bounded."
+    ]
+  },
+  {
+    "capability": "Evidence checking and proof obligations (checkEvidence, Obligation)",
+    "status": "partial",
+    "modules": [
+      "Noema.Proof.Obligation"
+    ],
+    "limitations": [
+      "leanTerm evidence is always unresolved here: it requires the isolated Lean kernel checker in the shell (separate work).",
+      "bounded inputs are literal rows only; binders of non-literal types (ADTs, functions) cannot be instantiated by bounded evidence.",
+      "Obligations are built per proposition; no tracking across revisions or invalidation is implemented here."
+    ]
+  }
+]
