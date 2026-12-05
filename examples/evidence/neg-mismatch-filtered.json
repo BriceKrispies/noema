@@ -1,0 +1,7 @@
+{
+  "name": "neg-mismatch-filtered",
+  "note": "closing the theorem early to prove a different statement under the same name",
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "exact Noema.Rewrite.ruleAddZeroR_sound\n)\n\ntheorem noema_obligation : True := trivial\n\nexample : True := by (trivial",
+  "expect": "forbidden-token"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "neg-redefine-raw",
+  "note": "token filter off: the proof declares a definition after closing the theorem",
+  "filter": false,
+  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
+  "proof": "exact Noema.Rewrite.ruleAddZeroR_sound\n)\n\ndef Noema.Rewrite.RewriteRule.Sound2 (r : Noema.Rewrite.RewriteRule) : Prop := True\n\nexample : True := by (trivial",
+  "expect": "extra-declaration"
+}

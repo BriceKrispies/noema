@@ -1,0 +1,13 @@
+{
+  "name": "neg-axiom-native-decide-raw",
+  "note": "token filter off: native_decide uses Lean.ofReduceBool, outside the allowed axioms",
+  "filter": false,
+  "obligation": {
+    "kind": "primAgree",
+    "binders": [],
+    "fast": "(Noema.Prim.eval Noema.Prim.intAdd [Noema.Lit.int 2, Noema.Lit.int 3]).toOption",
+    "reference": "some (Noema.Lit.int 5)"
+  },
+  "proof": "native_decide",
+  "expect": "axiom"
+}

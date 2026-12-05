@@ -99,3 +99,58 @@ Trusted for native programs, in addition to the launcher: the Lean compiler and 
 the toolchain's C compiler and linker, and the runtime's host actions (`NoemaShell.Rt`).
 Agreement of native results with the verified IR machine is tested
 (`lake exe noemanativetest`), not proven.
+
+
+## Checking Lean proof evidence (WG-6238)
+
+`Evidence.leanTerm` is checked by `evidence.check` (`NoemaShell/ProofCheck.lean`, pure half
+`Noema/Evidence/Obligation.lean`). The proof text is untrusted input to the pinned Lean elaborator
+and kernel; the result is `proven` only if all of the following hold.
+
+**Isolation.** `lean.exe` of the toolchain pinned by `lean-toolchain` (path, SHA-256 and `--version`
+recorded in the result) runs through `Sandbox.launch`: AppContainer without capabilities, no
+network, Job Object with memory/CPU/wall limits, an environment of `LOCALAPPDATA`, `SystemRoot` and
+`LEAN_PATH` only. Read grants: the toolchain's `lib/lean` and Noema's `.lake/build/lib/lean`.
+Write grant: only the fresh directory `out/evidence/<nonce>` holding the input file. The four
+runtime DLLs are staged, never granted. (This added an `env` list to `SandboxConfig`; the names
+`LOCALAPPDATA` and `SystemRoot` stay reserved.)
+
+**The statement cannot be altered by the proof text.** The file is generated:
+`import Lean; import Noema; theorem noema_obligation : <statement> := by ( <proof> )` followed by a
+trailer. The statement is a function of the obligation (`Obligation.statement`), spliced by us.
+Four independent layers:
+1. *Token restriction.* Before Lean runs, the proof and the obligation text must contain no `#`,
+   no comment opener (`--`, `/-`), no `«»`, and no token (also as a dotted component) among
+   `forbiddenTokens`: `theorem axiom def instance abbrev example opaque structure inductive class
+   mutual variable universe namespace section end open import export attribute set_option macro
+   macro_rules syntax elab notation run_cmd initialize deriving noncomputable unsafe partial private
+   local scoped extern implemented_by sorry admit native_decide` and more. So the proof cannot start a
+   command that declares, redefines, opens, imports, runs code or changes options.
+2. *Positional containment.* The proof sits inside `( ... )` on lines of its own, below a fixed
+   theorem header; the closing parenthesis is on its own line, so a comment cannot hide it.
+3. *The trailer re-checks, independently of what the proof did.* A `run_cmd` (no persistent
+   declaration) prints, tagged with a 128-bit random nonce chosen after the proof was received:
+   `statement-ok` iff `noema_obligation` is a theorem whose type is structurally equal to a fresh
+   elaboration of the statement text in the final environment (`statement-mismatch` otherwise, for
+   example if a macro changed how it elaborates); every declaration of the file whose root is not
+   `noema_obligation` (`extra`, for example a smuggled axiom or definition); and the axioms of
+   `noema_obligation` via `collectAxioms` (what `#print axioms` reports). The proof never sees the
+   nonce and has no way to print.
+4. *Acceptance reads only trusted evidence.* `Noema.Evidence.judge` accepts only with exit code 0,
+   no `sorry` report (`declaration uses sorry`, or `sorryAx` among the axioms), no `error:`, exactly
+   one nonce-tagged `statement-ok`, exactly one nonce-tagged axioms line, no `extra` line, and axioms
+   within `propext`, `Classical.choice`, `Quot.sound`. Text the proof manages to print can only add
+   refusal triggers; it cannot supply the nonce-tagged lines. If the proof swallows the trailer
+   (an unterminated string, for example) the markers are missing and the result is `checker-failure`.
+
+Layers 3 and 4 are exercised, on texts layer 1 would stop first, by the `filter: false` fixtures in
+`examples/evidence/` (run `lake exe noema-evidence-test`).
+
+**Trusted:** the Lean elaborator and kernel (`lean.exe` and `libleanshared*.dll` of the pinned
+toolchain), Noema's built oleans (the statement means what the library says; the result records the
+SHA-256 of `Noema.olean`, not of every module), the sandbox, and `Noema.Evidence.judge`.
+
+**Not guaranteed:** `proven` here means "Lean's kernel accepted a proof of that statement text", not
+that the statement is what the caller meant; the result carries the statement and its hash so the
+caller can compare. Resource limits can only produce refusals. Building the oleans is not part of the
+check (they must exist: `lake build Noema`).
