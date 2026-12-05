@@ -12,3 +12,7 @@ import Noema.Graph.Canon
 import Noema.Graph.Hash
 import Noema.Build.Named
 import Noema.Authority
+import Noema.Meta.Package
+import Noema.Meta.Quote
+import Noema.Meta.Propose
+import Noema.Meta.Examples
