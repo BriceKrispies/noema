@@ -9,6 +9,6 @@ git add Noema.lean NoemaShell.lean
 left=$(git diff --name-only --diff-filter=U)
 if [ -n "$left" ]; then echo "UNRESOLVED CONFLICTS:"; echo "$left"; exit 1; fi
 git commit -qm "$msg" || true
-lake build Noema NoemaShell Samples noemacli noemaaudit noemaingest noemasandboxdemo 2>&1 | grep -E "^error" | head -20
-lake build Noema NoemaShell Samples noemacli noemaaudit noemaingest noemasandboxdemo 2>&1 | tail -1
+lake build Noema NoemaShell Samples noemacli noemaaudit noemaingest noemasandboxdemo noemastoretest noemanativetest 2>&1 | grep -E "^error" | head -20
+lake build Noema NoemaShell Samples noemacli noemaaudit noemaingest noemasandboxdemo noemastoretest noemanativetest 2>&1 | tail -1
 lake exe noemaaudit 2>/dev/null | head -c 200; echo
