@@ -36,42 +36,73 @@ def H0 : Array UInt32 :=
 
 def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 
-/-- Process the 64-byte block of `data` starting at `off`. -/
-def compress (h : Array UInt32) (data : ByteArray) (off : Nat) : Array UInt32 := Id.run do
-  let mut w : Array UInt32 := Array.replicate 64 0
-  for t in [0:16] do
-    let b := fun (j : Nat) => ((data.data[off + 4 * t + j]?.getD 0)).toUInt32
-    w := w.setIfInBounds t ((b 0 <<< 24) ||| (b 1 <<< 16) ||| (b 2 <<< 8) ||| b 3)
-  for t in [16:64] do
-    let x := (w[t - 15]?.getD 0)
-    let y := (w[t - 2]?.getD 0)
+/-- The eight working registers (or, between blocks, the hash state `H`). -/
+structure Regs where
+  a : UInt32
+  b : UInt32
+  c : UInt32
+  d : UInt32
+  e : UInt32
+  f : UInt32
+  g : UInt32
+  h : UInt32
+
+/-- Initial hash value `H0` as registers. -/
+def initRegs : Regs := ⟨0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19⟩
+
+/-- Byte `i` of `data` as a `UInt32`, indexed with a proof (no `.data` projection,
+which would copy the whole array on every access).  Out-of-range reads give `0`;
+they never occur for padded blocks. -/
+@[inline] def byteAt (data : ByteArray) (i : Nat) : UInt32 :=
+  if h : i < data.size then (data[i]'h).toUInt32 else 0
+
+/-- Big-endian 32-bit word starting at byte `i`. -/
+@[inline] def be32 (data : ByteArray) (i : Nat) : UInt32 :=
+  (byteAt data i <<< 24) ||| (byteAt data (i + 1) <<< 16) ||| (byteAt data (i + 2) <<< 8)
+    ||| byteAt data (i + 3)
+
+/-- Append the 16 big-endian words of the block at `off` (`t` is the next index). -/
+def loadWords (data : ByteArray) (off : Nat) : Nat → Nat → Array UInt32 → Array UInt32
+  | 0, _, w => w
+  | n + 1, t, w => loadWords data off n (t + 1) (w.push (be32 data (off + 4 * t)))
+
+/-- Extend the message schedule from 16 to 64 words (`t` is the next index). -/
+def expandWords : Nat → Nat → Array UInt32 → Array UInt32
+  | 0, _, w => w
+  | n + 1, t, w =>
+    let x := w[t - 15]?.getD 0
+    let y := w[t - 2]?.getD 0
     let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
     let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
-    w := w.setIfInBounds t ((w[t - 16]?.getD 0) + s0 + (w[t - 7]?.getD 0) + s1)
-  let mut a := (h[0]?.getD 0)
-  let mut b := (h[1]?.getD 0)
-  let mut c := (h[2]?.getD 0)
-  let mut d := (h[3]?.getD 0)
-  let mut e := (h[4]?.getD 0)
-  let mut f := (h[5]?.getD 0)
-  let mut g := (h[6]?.getD 0)
-  let mut hh := (h[7]?.getD 0)
-  for t in [0:64] do
-    let s1 := rotr e 6 ^^^ rotr e 11 ^^^ rotr e 25
-    let ch := (e &&& f) ^^^ ((~~~e) &&& g)
-    let t1 := hh + s1 + ch + (K[t]?.getD 0) + (w[t]?.getD 0)
-    let s0 := rotr a 2 ^^^ rotr a 13 ^^^ rotr a 22
-    let maj := (a &&& b) ^^^ (a &&& c) ^^^ (b &&& c)
-    let t2 := s0 + maj
-    hh := g
-    g := f
-    f := e
-    e := d + t1
-    d := c
-    c := b
-    b := a
-    a := t1 + t2
-  return #[(h[0]?.getD 0) + a, (h[1]?.getD 0) + b, (h[2]?.getD 0) + c, (h[3]?.getD 0) + d, (h[4]?.getD 0) + e, (h[5]?.getD 0) + f, (h[6]?.getD 0) + g, (h[7]?.getD 0) + hh]
+    let v := (w[t - 16]?.getD 0) + s0 + (w[t - 7]?.getD 0) + s1
+    expandWords n (t + 1) (w.push v)
+
+/-- One round of the compression function with round constant plus schedule word `kw`. -/
+@[inline] def sha256Step (r : Regs) (kw : UInt32) : Regs :=
+  let s1 := rotr r.e 6 ^^^ rotr r.e 11 ^^^ rotr r.e 25
+  let ch := (r.e &&& r.f) ^^^ ((~~~r.e) &&& r.g)
+  let t1 := r.h + s1 + ch + kw
+  let s0 := rotr r.a 2 ^^^ rotr r.a 13 ^^^ rotr r.a 22
+  let maj := (r.a &&& r.b) ^^^ (r.a &&& r.c) ^^^ (r.b &&& r.c)
+  let t2 := s0 + maj
+  ⟨t1 + t2, r.a, r.b, r.c, r.d + t1, r.e, r.f, r.g⟩
+
+/-- Run `n` rounds starting at round index `t`. -/
+def sha256Rounds (w : Array UInt32) : Nat → Nat → Regs → Regs
+  | 0, _, r => r
+  | n + 1, t, r => sha256Rounds w n (t + 1) (sha256Step r ((K[t]?.getD 0) + (w[t]?.getD 0)))
+
+/-- Process the 64-byte block of `data` starting at `off`. -/
+def compress (h : Regs) (data : ByteArray) (off : Nat) : Regs :=
+  let w := expandWords 48 16 (loadWords data off 16 0 #[])
+  let r := sha256Rounds w 64 0 h
+  ⟨h.a + r.a, h.b + r.b, h.c + r.c, h.d + r.d, h.e + r.e, h.f + r.f, h.g + r.g, h.h + r.h⟩
+
+/-- Compress `n` consecutive blocks of the padded message `msg` from offset `off`. -/
+def hashBlocks (msg : ByteArray) : Nat → Nat → Regs → Regs
+  | 0, _, h => h
+  | n + 1, off, h => hashBlocks msg n (off + 64) (compress h msg off)
 
 /-- Message padding: `0x80`, zeros up to 56 mod 64, then the bit length as 64-bit big endian. -/
 def pad (data : ByteArray) : ByteArray := Id.run do
@@ -84,20 +115,20 @@ def pad (data : ByteArray) : ByteArray := Id.run do
     out := out.push (UInt8.ofNat (bits / 2 ^ (8 * (7 - i)) % 256))
   return out
 
-/-- SHA-256 digest (32 bytes). -/
-def sha256 (data : ByteArray) : ByteArray := Id.run do
+/-- Big-endian bytes of the eight hash words. -/
+def pushWordBE (out : ByteArray) (x : UInt32) : ByteArray :=
+  out.push (x >>> 24).toUInt8 |>.push (x >>> 16).toUInt8 |>.push (x >>> 8).toUInt8
+    |>.push x.toUInt8
+
+def digestOf (r : Regs) : ByteArray :=
+  let ws : List UInt32 := [r.a, r.b, r.c, r.d, r.e, r.f, r.g, r.h]
+  ws.foldl pushWordBE ByteArray.empty
+
+/-- SHA-256 digest (32 bytes).  Linear in the input length: the message is padded once,
+then each 64-byte block is compressed in place (no per-byte copies). -/
+def sha256 (data : ByteArray) : ByteArray :=
   let msg := pad data
-  let mut h := H0
-  for blk in [0:msg.size / 64] do
-    h := compress h msg (64 * blk)
-  let mut out := ByteArray.empty
-  for i in [0:8] do
-    let x := (h[i]?.getD 0)
-    out := out.push (x >>> 24).toUInt8
-    out := out.push (x >>> 16).toUInt8
-    out := out.push (x >>> 8).toUInt8
-    out := out.push x.toUInt8
-  return out
+  digestOf (hashBlocks msg (msg.size / 64) 0 initRegs)
 
 /-- SHA-256 on lists of bytes. -/
 def sha256Bytes (l : List UInt8) : List UInt8 := (sha256 ⟨⟨l⟩⟩).data.toList
@@ -112,6 +143,11 @@ def sha256Hex (l : List UInt8) : String := toHex (sha256Bytes l)
   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 #guard sha256Hex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".toUTF8.data.toList ==
   "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+
+-- The digest is opaque to definitional unfolding in proofs: comparing content ids
+-- (`contentIdOf`, `snapshotId`) must not evaluate the compression function.  Evaluation
+-- (`#eval`, compiled code, the `#guard`s above) is unaffected.
+attribute [irreducible] sha256
 
 /-! ### Content identifiers -/
 
