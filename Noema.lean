@@ -16,3 +16,4 @@ import Noema.Sim.Drive
 import Noema.Sim.Sched
 import Noema.Semantics.Machine
 import Noema.Api.Codec
+import Noema.Project.Text
