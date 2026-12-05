@@ -7,7 +7,7 @@ def usage : String :=
   "noema describe                 print the self-description of the API"
 
 def main (args : List String) : IO UInt32 := do
-  let st := Api.ApiState.init
+  let st := Api.Server.init
   match args with
   | ["rpc"] => discard <| Rpc.serve {} st; return 0
   | ["describe"] => IO.println (Rpc.callOnce st "noema.describe" "{}").2; return 0
