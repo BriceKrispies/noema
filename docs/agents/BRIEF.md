@@ -51,3 +51,18 @@ Lessons from earlier merges
 - Run `lake exe noemaaudit` before committing; it must report no violations.
 - Bash heredocs in the agent shell collapse `\` to `\`: write files containing
   backslashes with the file-writing tool, not heredocs.
+
+Test budget (WG-6266)
+- The routine test run is `scripts/test.sh`. It builds the test executables, runs them at most two
+  at a time, prints each exe's wall time and the total, and fails if any test fails or the total
+  exceeds the 60 s cap. The budget is 60 s hard, about 30 s as the target. The build is not timed.
+- Agents never run the test run themselves (see the rules above); the coordinator runs
+  `scripts/test.sh` on the stack. `scripts/merge-branch.sh` only builds and audits.
+- A new test replaces or merges with an old one that checks the same rule. Do not add a test
+  beside an existing one for the same rule; extend the old one or fold both into one.
+- Large generated sweeps are sampled in routine mode with a fixed seed. The known edge cases
+  (bit-exact float vectors, integer boundaries, NaN classes, out-of-bounds offsets) are always
+  included. The full sweep runs with `scripts/test.sh --full`, which is not budgeted.
+- Each sandboxed Lean launch (an evidence fixture, or a primitive attested through `lean`) costs
+  several seconds, mostly importing the Noema oleans. Keep one fixture per rule. A fixture that
+  repeats another rule is marked `"routine": false` and runs only under `--full`.

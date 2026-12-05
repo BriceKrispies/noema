@@ -57,13 +57,19 @@ def f32Special : List Nat :=
 def f64Vals : List Nat := f64Special ++ (rnd 14 7).map UInt64.toNat
 def f32Vals : List Nat := f32Special ++ (rnd 14 11).map fun (x : UInt64) => (x >>> 32).toNat % 4294967296
 
-/-- Integer edge values of a width (bit patterns). -/
-def intVals (w : IntWidth) : List Nat :=
+/-- Integer edge values of a width (bit patterns), the explicit part of `intVals`. -/
+def intEdge (w : IntWidth) : List Nat :=
   let m := w.modulus
   let h := m / 2
   ([0, 1, 2, 3, 7, 8, 10, 100, w.bits - 1, w.bits, w.bits + 1, 255 % m, 256 % m, m - 1, m - 2, m - 3, h, h - 1, h + 1,
-    m / 3, 2 * m / 3, 0x55555555555555 % m, 0xAAAAAAAAAAAAAA % m] ++
-   (rnd 4 (UInt64.ofNat (w.bits * 13))).map fun x => x.toNat % m).eraseDups
+    m / 3, 2 * m / 3, 0x55555555555555 % m, 0xAAAAAAAAAAAAAA % m]).eraseDups
+
+/-- Integer values of a width: the explicit edge values, then pseudo-random patterns.  The edge
+values are a prefix of the list (`eraseDups` keeps first occurrences), so `intEdge w` has
+`(intEdge w).length` leading entries. -/
+def intVals (w : IntWidth) : List Nat :=
+  let m := w.modulus
+  (intEdge w ++ (rnd 4 (UInt64.ofNat (w.bits * 13))).map fun x => x.toNat % m).eraseDups
 
 /-- `int` values around every range boundary (all inside the backend's `i64` range). -/
 def intBounds : List Int :=
@@ -73,6 +79,23 @@ def intBounds : List Int :=
    9007199254740993, 4611686018427387905]
 
 def pairs {α β : Type} (xs : List α) (ys : List β) : List (α × β) := xs.flatMap fun x => ys.map fun y => (x, y)
+
+/-- Routine sampling keeps one pair in this many of the non-edge pairs (full mode keeps all). -/
+def routineStride : Nat := 24
+
+/-- Operand pairs of a sweep over `xs`, whose first `E` entries are the explicit edge values.
+Full mode: every pair.  Routine mode (deterministic, fixed seed): the diagonal (every value against
+itself: NaN with NaN, equal operands), every edge value in both operand positions with two fixed
+partners, and a seeded one-in-`routineStride` sample of all pairs. -/
+def sweep2 (full : Bool) (E : Nat) (xs : List Nat) : List (Nat × Nat) :=
+  if full then pairs xs xs else
+  let n := xs.length
+  let get (i : Nat) : Nat := xs.getD (i % n) 0
+  let diag := (List.range n).map fun i => (get i, get i)
+  let edge := (List.range E).flatMap fun i => [(get i, get (i * 7 + 3)), (get (i * 5 + 1), get i)]
+  let sampled := (List.range (n * n)).filterMap fun k =>
+    if ((lcg (UInt64.ofNat (k + 1))) >>> 33).toNat % routineStride == 0 then some (get (k / n), get (k % n)) else none
+  diag ++ edge ++ sampled
 
 /-! ## Running cases -/
 
@@ -116,18 +139,18 @@ def intOps : List IntOp :=
   [.add, .sub, .mul, .addChecked, .subChecked, .mulChecked, .div, .rem, .and, .or, .xor, .shl, .shr]
 def cmps : List NumCmp := [.eq, .ne, .lt, .le, .gt, .ge]
 
-def intBinCases : List (Prim × List Lit) :=
+def intBinCases (full : Bool) : List (Prim × List Lit) :=
   allWidths.flatMap fun w =>
     intOps.flatMap fun op =>
-      (pairs (intVals w) (intVals w)).map fun (a, b) => (Prim.iBin op w, [w.lit a, w.lit b])
+      (sweep2 full (intEdge w).length (intVals w)).map fun (a, b) => (Prim.iBin op w, [w.lit a, w.lit b])
 
 def intUnCases : List (Prim × List Lit) :=
   allWidths.flatMap fun w =>
     [IntUnOp.not, .neg].flatMap fun op => (intVals w).map fun a => (Prim.iUn op w, [w.lit a])
 
-def intCmpCases : List (Prim × List Lit) :=
+def intCmpCases (full : Bool) : List (Prim × List Lit) :=
   allWidths.flatMap fun w =>
-    cmps.flatMap fun c => (pairs (intVals w) (intVals w)).map fun (a, b) => (Prim.iCmp c w, [w.lit a, w.lit b])
+    cmps.flatMap fun c => (sweep2 full (intEdge w).length (intVals w)).map fun (a, b) => (Prim.iCmp c w, [w.lit a, w.lit b])
 
 def intConvCases : List (Prim × List Lit) :=
   (pairs allWidths allWidths).flatMap fun (s, d) => (intVals s).map fun a => (Prim.iConv s d, [s.lit a])
@@ -141,16 +164,20 @@ def floatVals : FloatWidth → List Nat
   | .f32 => f32Vals
   | .f64 => f64Vals
 
-def floatBinCases : List (Prim × List Lit) :=
+def floatEdge : FloatWidth → Nat
+  | .f32 => f32Special.length
+  | .f64 => f64Special.length
+
+def floatBinCases (full : Bool) : List (Prim × List Lit) :=
   [FloatWidth.f32, .f64].flatMap fun fw =>
     ([FloatOp.add, .sub, .mul, .div, .min, .max].flatMap fun op =>
-      (pairs (floatVals fw) (floatVals fw)).map fun (a, b) => (Prim.fBin op fw, [fw.lit a, fw.lit b]))
+      (sweep2 full (floatEdge fw) (floatVals fw)).map fun (a, b) => (Prim.fBin op fw, [fw.lit a, fw.lit b]))
 
-def floatCmpCases : List (Prim × List Lit) :=
+def floatCmpCases (full : Bool) : List (Prim × List Lit) :=
   [FloatWidth.f32, .f64].flatMap fun fw =>
     (cmps.flatMap fun c =>
-      (pairs (floatVals fw) (floatVals fw)).map fun (a, b) => (Prim.fCmp c fw, [fw.lit a, fw.lit b])) ++
-    (pairs (floatVals fw) (floatVals fw)).map fun (a, b) => (Prim.fUno fw, [fw.lit a, fw.lit b])
+      (sweep2 full (floatEdge fw) (floatVals fw)).map fun (a, b) => (Prim.fCmp c fw, [fw.lit a, fw.lit b])) ++
+    (sweep2 full (floatEdge fw) (floatVals fw)).map fun (a, b) => (Prim.fUno fw, [fw.lit a, fw.lit b])
 
 def floatUnCases : List (Prim × List Lit) :=
   [FloatWidth.f32, .f64].flatMap fun fw =>
@@ -239,15 +266,17 @@ def composite : List (String × Expr) :=
 end WasmNumDiff
 
 open WasmNumDiff in
-def main : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
+  let full := args.contains "--full"
+  IO.println (if full then "mode: full sweep" else "mode: routine sample (run with --full for the full sweep)")
   let groups : List Tally :=
-    [runCases "int binary (13 ops x 6 widths)" intBinCases,
+    [runCases "int binary (13 ops x 6 widths)" (intBinCases full),
      runCases "int unary" intUnCases,
-     runCases "int compare" intCmpCases,
+     runCases "int compare" (intCmpCases full),
      runCases "int conversions iConv" intConvCases,
      runCases "iOfInt / iToInt" intOfToCases,
-     runCases "float binary (add sub mul div min max)" floatBinCases,
-     runCases "float compare / unordered" floatCmpCases,
+     runCases "float binary (add sub mul div min max)" (floatBinCases full),
+     runCases "float compare / unordered" (floatCmpCases full),
      runCases "float unary (neg abs sqrt)" floatUnCases,
      runCases "float conversions (ext trunc ofInt toInt toIntSat bits)" floatConvCases,
      runCases "byte buffers" bytesCases,

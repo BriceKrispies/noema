@@ -274,7 +274,7 @@ def findGcc : IO (Option String) := do
 
 def decodeCode (d : Decision) : String := toString d.code
 
-def differential (gcc : String) (dir : String) (nPolicies nCmds : Nat) : IO Nat := do
+def differential (gcc : String) (dir : String) (nPolicies nCmds minTotal minClass : Nat) : IO Nat := do
   IO.FS.createDirAll dir
   let mut bad := 0
   let mut seed : UInt64 := 0x9E3779B97F4A7C15
@@ -321,22 +321,30 @@ def differential (gcc : String) (dir : String) (nPolicies nCmds : Nat) : IO Nat 
           | [] => s!"exit {run.exitCode}, {got.length} vs {want.length} lines"
         bad := bad + tally (← report ok s!"differential: policy {pi} ({pol.schema.commands.length} commands, {pol.grants.length} grants, {cmds.length} commands tried)" detail)
   IO.println s!"   {total} commands decided by both; Lean decisions: allow {counts.getD 0 0}, unknown {counts.getD 1 0}, illTyped {counts.getD 2 0}, notGranted {counts.getD 3 0}"
-  bad := bad + tally (← report (total ≥ 200000) "differential: corpus of at least 200000 commands" s!"{total}")
-  bad := bad + tally (← report (counts.all (· ≥ 2000)) "differential: every decision class is well represented (>= 2000 each)" s!"{counts}")
+  bad := bad + tally (← report (total ≥ minTotal) s!"differential: corpus of at least {minTotal} commands" s!"{total}")
+  bad := bad + tally (← report (counts.all (· ≥ minClass)) s!"differential: every decision class is well represented (>= {minClass} each)" s!"{counts}")
   pure bad
 
-def main : IO UInt32 := do
+/-- Routine mode (default): 12 policies (the demo policy and 11 random ones) of 1000 commands each,
+about a twelfth of the full corpus.  `--full`: the 41 policies of 5000 commands each, the corpus of
+at least 200000 commands and 2000 of every decision class.  The routine bars are the full bars
+scaled to the routine corpus; every decision class is still required to occur. -/
+def main (args : List String) : IO UInt32 := do
+  let full := args.contains "--full"
   let mut bad := 0
   bad := bad + (← runDemo)
   bad := bad + (← objectChecks)
   match ← findGcc with
   | none => IO.println "SKIP  no gcc found: C differential test not run"
   | some gcc =>
-    IO.println s!"-- differential test against C ({gcc}) --"
-    bad := bad + (← differential gcc "out/gatetest" 41 5000)
+    IO.println s!"-- differential test against C ({gcc}, {if full then "full" else "routine"}) --"
+    if full then
+      bad := bad + (← differential gcc "out/gatetest" 41 5000 200000 2000)
+    else
+      bad := bad + (← differential gcc "out/gatetest" 12 1000 10000 200)
   IO.println (if bad = 0 then "ALL PASS" else s!"{bad} FAILED")
   pure (if bad = 0 then 0 else 1)
 
 end GateTest
 
-def main : IO UInt32 := GateTest.main
+def main (args : List String) : IO UInt32 := GateTest.main args
