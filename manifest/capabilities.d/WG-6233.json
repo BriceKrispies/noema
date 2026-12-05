@@ -1,6 +1,6 @@
 [
   {
-    "capability": "NMIR v1 codec: total decoder ByteArray -> Except String Module and encoder for nyn's optimised whole-program MIR (nyn docs/nmir.md)",
+    "capability": "NMIR v1 codec: total decoder ByteArray -> Except String Module (with the validation of nyn docs/nmir.md section 3.2) and encoder for nyn's optimised whole-program MIR",
     "status": "implemented",
     "modules": ["Noema.Nyn.NMIR"],
     "limitations": [
