@@ -202,6 +202,16 @@ structure ToolDecl where
   to it; each must hash as declared -/
   staged : List (String × String)
   limits : ToolLimits
+  /-- the most processes alive at once under the run's Job Object: the binary itself plus the
+  children it starts (a compiler driver starts a compiler, an assembler and a linker).  1 = the
+  binary alone. -/
+  maxProcs : Nat := 1
+  /-- pinned child files (path hint, sha256): each is hash-checked before launch and copied into
+  the run's private tool tree at the same place relative to the binary as on disk (the tree root
+  is the deepest directory containing the binary and every child).  A child written `SRC>DEST`
+  is read from SRC and placed where DEST would be.  Only these files (and the
+  companions in `staged`) can be executed; limits apply to the whole process tree. -/
+  children : List (String × String) := []
   deriving Repr, Inhabited, DecidableEq
 
 /-- Every kind of semantic object. -/

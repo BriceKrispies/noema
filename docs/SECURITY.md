@@ -40,8 +40,10 @@ policy type has the single constructor `none`.
   revoked after the run, which also removes it from files created inside. Grants
   must be existing directories and never a drive root.
 - **Job object.** `KILL_ON_JOB_CLOSE` (nothing survives the launcher),
-  `ACTIVE_PROCESS = 1` (no child processes; spawning fails with error 1816),
-  per-process memory limit, per-process user CPU time limit, a wall-clock timeout
+  `ACTIVE_PROCESS = maxProcs` (default 1: no child processes; spawning fails with error 1816;
+  more only for pinned process trees, see "Process trees" below), no breakaway
+  (`BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK` are never set), memory and user CPU time limits
+  both per process and for the whole job, a wall-clock timeout
   enforced by the launcher (`TerminateJobObject`), `DIE_ON_UNHANDLED_EXCEPTION`,
   and UI restrictions (desktop, display settings, exit windows, global atoms,
   USER handles, clipboard, system parameters). The process is assigned to the job
@@ -202,9 +204,9 @@ caller value passes only through a typed hole, and the process gets an argument 
 A string hole with charset `any` is the one way a tool author can allow free text.
 
 **Limitations (recorded, not hidden).**
-* The Job Object allows one process: a driver that spawns children (a compiler driver running a
-  separate linker, `gcc.exe` spawning `cc1`/`as`) fails. Single-process tools work: GCC's `cc1.exe`
-  and GNU `as.exe` run (the demo compiles C to assembly to a COFF object).
+* A tool object with `maxProcs` 1 (the default) allows one process: a driver that spawns children
+  fails. A driver that must (MinGW `gcc.exe` runs `cc1`, `as`, `collect2`, `ld`) declares
+  `maxProcs` and pinned `children`; see "Process trees (WG-6245)".
 * **LLVM tools (clang, lld, llvm-*) cannot start in this AppContainer on this machine.** They call
   `GetFinalPathNameByHandle` with a DOS volume name on their own executable at startup; in the
   AppContainer this returns access denied (`NT`/path-only names work) because the root of `C:` carries no
@@ -219,3 +221,62 @@ A string hole with charset `any` is the one way a tool author can allow free tex
 * The tool id must be a valid single path component (it is the scope subject).
 * Read roots and binary locations are machine paths inside the object; the read roots must be
   directories the sandbox can be granted (ones the user owns).
+
+## Process trees (WG-6245)
+
+Owner decision: the valley port emits C compiled by MinGW `gcc` inside the sandbox. The `gcc`
+driver starts `cc1`, `as`, `collect2` and `ld`, so a `tool` object may declare a bounded process
+tree: `maxProcs` (default 1, the old behaviour) and `children` (path hint + SHA-256 each; a child
+may be written `SRC>DEST` to stage a file read from SRC where DEST would be, e.g. a DLL that a child
+loads from its own directory).
+
+**What is enforced**
+* **Process count and containment.** The Job Object's `ActiveProcessLimit` is `maxProcs`;
+  `KILL_ON_JOB_CLOSE` is set; `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK` are not, so no process can leave
+  the job. Children inherit the AppContainer token (there is no way for them to drop it): tested, a
+  child cannot open a file the parent cannot, and can open what the grants allow. The wall limit,
+  and the launcher's end of run, terminate the whole job; tested with a sleeping child and a
+  sleeping parent, after which no process of the run remains.
+* **Pinned children.** Before launch every child is read and hashed with the pure
+  `Noema.Hash.sha256`; any difference (or a missing file) is the refusal `childMismatch` and nothing
+  starts. The verified bytes are written to the run's private directory and copied into the
+  per-launch staging tree at the child's place relative to the binary (the deepest common directory
+  of the binary and all children is the tree root; a driver such as `gcc` finds `cc1` and `as` by its
+  own location, so the layout must match the installation).
+* **Only pinned files are executable.** The AppContainer can only start or load a file it has
+  execute access to. The staging tree is the only place granted read+execute (to the AppContainer SID
+  only). The work directory (read/write), the object's `readRoots` and the private temp directory are
+  granted **without execute**, so nothing the tool writes (a linker's output exe) and nothing in a data
+  root can be started or loaded (tested: `CreateProcess` on an executable in a data-only grant fails with
+  access denied, while a pinned executable in the staging tree starts).
+* **Limits for the whole tree.** Memory (`JOB_MEMORY` and per process), user CPU time (`JOB_TIME`
+  and per process) are set on the Job Object, so the sum over all processes, not each process alone,
+  is bounded; the wall limit covers the run. Exceeding them kills the job; the result reports the
+  flags as before.
+* **Private temp directory** (for tools with `maxProcs` above 1): `GetTempPath` in an AppContainer
+  ignores `TMP`/`TEMP`, so gcc could not create intermediate files. The sandbox creates the
+  container's temp path inside the staging directory with a protected DACL (the launching user and the
+  AppContainer: read/write/delete, no execute), and empties and removes it after the run.
+
+**What is not enforced (honest limits)**
+* A process that is not pinned *can* start if the AppContainer can already execute it: the system
+  files readable and executable by every AppContainer (`C:\Windows\System32\*.exe`, for example
+  `cmd.exe`) are not blocked by the sandbox; they run under the same AppContainer token and Job Object
+  (counted in `maxProcs`, limited as the rest), with the same absence of network and of user data. A
+  pinned process list is therefore the set of files *we put* into the executable tree, not a closed
+  allow-list of everything the tool might start. (`noema-gcc-test` prints this as an INFO line.)
+* Everything in the staging tree is executable, including data files placed there as children; only
+  pinned bytes are ever placed there.
+* `maxProcs` counts live processes; it does not bound how many are started one after another over
+  the run (the wall and CPU limits do).
+* Data roots (headers, libraries) are granted read-only by the user's choice of path and are not
+  hash-pinned; they must be directories the launching user may change the ACL of. The MinGW
+  installation under `C:\ProgramData` is Administrators-owned, so the demo copies what gcc reads into a
+  user-owned directory (`out/gcctest/mingw-data`) and grants that. The files gcc reads for a C program:
+  the headers (`lib/gcc/<triple>/<ver>/include`, `include-fixed`, `<triple>/include`), the start files
+  `crtbegin.o`, `crtend.o`, `crt2.o` and the libraries named on the link line (`libgcc`, `libgcc_eh`,
+  `libmingw32`, `libmoldname`, `libmingwex`, `libmsvcrt`, `libkernel32`, `libpthread`, `libadvapi32`,
+  `libshell32`, `libuser32`, `libiconv`), passed with `-nostdinc -isystem .. -B .. -L ..`; with
+  `-fno-use-linker-plugin` the LTO plugin is not loaded.
+* The temp directory's disk use is not limited.
+* One tool run uses at most 256 staged files and directories.

@@ -1118,7 +1118,8 @@ def decLimits : Dec ToolLimits := fun bs => do
 def encToolDecl (d : ToolDecl) : Bytes :=
   encStr d.name ++ encStr d.sha256 ++ encList encStr d.paths ++ encList (encList encPiece) d.args ++
   encList encStr d.inputs ++ encList encStr d.outputs ++ encList encPair d.env ++
-  encList encStr d.readRoots ++ encList encPair d.staged ++ encLimits d.limits
+  encList encStr d.readRoots ++ encList encPair d.staged ++ encLimits d.limits ++
+  encNat d.maxProcs ++ encList encPair d.children
 def decToolDecl : Dec ToolDecl := fun bs => do
   let (name, r) ← decStr bs
   let (sha, r) ← decStr r
@@ -1130,7 +1131,9 @@ def decToolDecl : Dec ToolDecl := fun bs => do
   let (roots, r) ← decList decStr r
   let (stg, r) ← decList decPair r
   let (lim, r) ← decLimits r
-  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim⟩, r)
+  let (mp, r) ← decNat r
+  let (kids, r) ← decList decPair r
+  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim, mp, kids⟩, r)
 @[simp] theorem decToolDecl_enc (d : ToolDecl) (rest : Bytes) :
     decToolDecl (encToolDecl d ++ rest) = some (d, rest) := by
   cases d; simp [encToolDecl, decToolDecl, List.append_assoc]

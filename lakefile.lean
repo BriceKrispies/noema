@@ -109,3 +109,10 @@ lean_exe noematooltest where
   exeName := "noema-tool-test"
   root := `NoemaTests.ToolTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- MinGW gcc as a pinned tool with a bounded process tree (WG-6245): compiles and links C in the
+sandbox, runs the result, checks unpinned children and job-wide kill. -/
+lean_exe noemagcctest where
+  exeName := "noema-gcc-test"
+  root := `NoemaTests.GccTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

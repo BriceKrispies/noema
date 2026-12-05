@@ -24,8 +24,18 @@ import NoemaShell.Sandbox
    an `outPath` hole: read back (size-capped, path confined to the work directory), hashed
    (SHA-256) and stored content-addressed under `out/tools/blobs/<sha256>`.
 
-The Job Object allows one process, so a tool that spawns children (a compiler driver that
-invokes a separate linker) fails under this sandbox; compile-to-object invocations work.
+Process trees (WG-6245).  The object's `maxProcs` is the Job Object's ActiveProcessLimit (default
+1: the binary alone); a tool that starts children (a `gcc` driver starts `cc1`, `as`, `collect2`,
+`ld`) declares them in `children` (path hint + sha256).  Each child is hashed before launch
+(`childMismatch` on any difference) and only the verified bytes are copied into the run's private
+staging tree, at the same place relative to the binary as on disk; only that tree (and the
+`staged` companions) is executable.  A child may be written `SRC>DEST`: SRC is read and
+hashed and staged where DEST would be in the original layout (a DLL a child loads from its own
+directory, which on disk lives elsewhere).  The work directory and `readRoots` are granted *without*
+execute, so nothing a tool writes, and nothing in a data root, can be started or loaded.
+Memory and CPU limits cover the whole process tree; the wall limit kills the whole Job.
+A tool that may start children gets a private temp directory (`temp`; a compiler driver writes
+intermediate files there).
 -/
 namespace NoemaShell.ToolRun
 
@@ -54,6 +64,9 @@ structure Ran where
   stderr : String
   outputs : List OutFile
   missing : List String
+  /-- the pinned process tree actually staged: (path relative to the tree root, sha256) -/
+  tree : List (String × String) := []
+  maxProcs : Nat := 1
 
 inductive Reply where
   | denied (reason : String)
@@ -79,7 +92,9 @@ def Reply.toJ (withBytes : Bool) : Reply → J
           ("outputs", .arr (r.outputs.map fun o =>
             .obj ([("path", .str o.path), ("sha256", .str o.sha256), ("size", .num o.size), ("blob", .str o.blob)] ++
                   (if withBytes && o.size ≤ 65536 then [("hex", .str (hexOfBytes o.bytes))] else [])))),
-          ("missingOutputs", .arr (r.missing.map .str))]
+          ("missingOutputs", .arr (r.missing.map .str)),
+          ("maxProcs", .num r.maxProcs),
+          ("tree", .arr (r.tree.map fun (p, h) => .obj [("path", .str p), ("sha256", .str h)]))]
 
 def freshNonce : IO String := do
   pure (Noema.Persist.hexStr (← IO.getRandomBytes 8).data.toList)
@@ -100,6 +115,14 @@ def locateBinary (d : ToolDecl) : IO (Except Refusal (System.FilePath × ByteArr
   match firstActual with
   | some a => return .error (.binaryMismatch d.sha256 a)
   | none => return .error (.binaryMissing d.name)
+
+/-- The non-empty components of a path written with either separator. -/
+def pathComps (p : String) : List String := ((p.replace "\\" "/").splitOn "/").filter (· ≠ "")
+
+/-- Longest common prefix of two component lists (case-insensitive, as Windows paths are). -/
+def commonPrefix : List String → List String → List String
+  | x :: xs, y :: ys => if x.toLower == y.toLower then x :: commonPrefix xs ys else []
+  | _, _ => []
 
 def readConfined (work : System.FilePath) (rel : String) (cap : Nat) : IO (Option ByteArray) := do
   let f := joinPath work ((rel.splitOn "/").filter (· ≠ ""))
@@ -138,6 +161,23 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
     let a := sha256Hex b
     if a != h then return .refused (.stagedMismatch n h a)
     staged := staged ++ [(n, b)]
+  -- pinned children: hash-checked here, copied into the private staging tree by the sandbox
+  let mut kids : List (List String × String × ByteArray) := []
+  for (p0, h) in d.children do
+    -- `SRC>DEST`: read (and hash) SRC, stage it where DEST would be in the original layout
+    let (p, dest) := match p0.splitOn ">" with | [a, b] => (a, b) | _ => (p0, p0)
+    let fp : System.FilePath := p
+    unless (← fp.pathExists) && !(← fp.isDir) do return .refused (.childMismatch p h "(missing)")
+    let b ← IO.FS.readBinFile fp
+    let a := sha256Hex b
+    if a != h then return .refused (.childMismatch p h a)
+    kids := kids ++ [(pathComps dest, h, b)]
+  let binComps := pathComps binPath.toString
+  let treeRoot : List String :=
+    kids.foldl (fun acc (cs, _, _) => commonPrefix acc (cs.dropLast)) binComps.dropLast
+  if !kids.isEmpty && treeRoot.length < 2 then
+    return .refused (.environment "the binary and its pinned children share no directory below the drive root")
+  let relOf (cs : List String) : String := "/".intercalate (cs.drop treeRoot.length)
   IO.FS.createDirAll (root / "bin")
   IO.FS.createDirAll work
   for sc in d.outputs do
@@ -165,14 +205,27 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
   let workReal ← IO.FS.realPath work
   if workReal.toString.replace "\\" "/" != workStr then
     return .refused (.environment "the work directory resolved to a different path (links under out/); refusing")
-  let mut grants : List Sandbox.Grant := [{ path := workReal.toString, write := true }]
+  let mut treeFiles : List (String × String) := []
+  let mut treeHashes : List (String × String) := []
+  IO.FS.createDirAll (root / "tree")
+  let mut ki := 0
+  for (cs, h, b) in kids do
+    let sp := root / "tree" / s!"{ki}.bin"
+    IO.FS.writeBinFile sp b
+    treeFiles := treeFiles ++ [(relOf cs, sp.toString)]
+    treeHashes := treeHashes ++ [(relOf cs, h)]
+    ki := ki + 1
+  let mut grants : List Sandbox.Grant := [{ path := workReal.toString, write := true, data := true }]
   for r in d.readRoots do
     let rp : System.FilePath := r
     unless ← rp.pathExists do return .refused (.environment s!"read root '{r}' does not exist")
-    grants := grants ++ [{ path := (← IO.FS.realPath rp).toString }]
+    grants := grants ++ [{ path := (← IO.FS.realPath rp).toString, data := true }]
   let cfg : Sandbox.SandboxConfig :=
     { memoryLimitBytes := d.limits.memoryMb * 1048576, cpuLimitMs := d.limits.cpuMs,
-      wallTimeoutMs := d.limits.wallMs, grants, stage := stageFiles.toList, env := d.env }
+      wallTimeoutMs := d.limits.wallMs, grants, stage := stageFiles.toList,
+      env := d.env,
+      maxProcs := d.maxProcs, tree := treeFiles, temp := d.maxProcs > 1,
+      exeRel := if kids.isEmpty then "" else relOf binComps }
   let r ← try Sandbox.launch exe.toString plan.argv "" cfg
     catch e => return .refused (.environment s!"sandbox: {e}")
   let blobs := repoReal / "out" / "tools" / "blobs"
@@ -190,7 +243,7 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
   return .ran { tool, binaryPath := binPath.toString, binarySha256 := d.sha256, argv := plan.argv,
                 workDir := workReal.toString, exitCode := r.exitCode.toNat, timedOut := r.timedOut,
                 memoryLimitHit := r.memoryLimitHit, cpuLimitHit := r.cpuLimitHit,
-                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing }
+                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing, tree := treeHashes, maxProcs := d.maxProcs }
 
 /-- **The tool run**: authority, then everything above.  `values` and `inputs` are the JSON
 texts of `host.ToolReq`. -/

@@ -1,0 +1,23 @@
+[
+ {
+  "capability": "Tool objects declare a bounded process tree: maxProcs (Job Object ActiveProcessLimit, default 1) and pinned children (path hint + sha256, optional SRC>DEST), hash-checked before launch (refusal childMismatch) and staged into a private tree; work dir, data roots and a private temp dir are granted without execute; memory and CPU limits cover the whole job; no breakaway; canonical/JSON codecs (the existing decToolDecl_enc round-trip theorem now covers both fields), wf check, projection",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Object",
+   "Noema.Graph.Canon",
+   "Noema.Api.Codec",
+   "Noema.Project.Text",
+   "Noema.Tool.Wf",
+   "Noema.Tool.Spec",
+   "NoemaShell.Sandbox",
+   "NoemaShell.ToolRun"
+  ],
+  "limitations": [
+   "A system executable the AppContainer can already execute (System32) is not blocked; it runs under the same token and job, counted in maxProcs.",
+   "Data roots are not hash-pinned and must be directories the launching user can change the ACL of; the Administrators-owned MinGW install is copied to a user-owned directory first.",
+   "maxProcs bounds live processes, not the number started in sequence.",
+   "The private temp directory's disk use is not limited.",
+   "The sandbox's process, ACL and job behaviour is tested by noema-gcc-test, not proven; the JSON codec round trip is tested, not proven."
+  ]
+ }
+]

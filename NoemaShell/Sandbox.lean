@@ -3,7 +3,7 @@
 
 `launch` runs a native executable inside the Windows isolation layer
 implemented in `ffi/noema_sandbox.c` (AppContainer without capabilities, Job
-Object, exact handle list, empty environment, per-launch staged executable,
+Object (bounded process count), exact handle list, empty environment, per-launch staged executable,
 explicit directory grants).  Fail closed: if any layer cannot be established the
 program is not run and an error is returned.  See `docs/SECURITY.md`.
 -/
@@ -17,6 +17,9 @@ inductive Network where
 structure Grant where
   path : String
   write : Bool := false
+  /-- *without* execute: nothing under the directory can be started or loaded as a library
+  (read-only, or read/write/delete with `write`) -/
+  data : Bool := false
   deriving Repr
 
 structure SandboxConfig where
@@ -26,6 +29,18 @@ structure SandboxConfig where
   grants : List Grant := []
   /-- Files copied next to the staged executable (pinned runtime libraries); read-only. -/
   stage : List String := []
+  /-- The most processes alive at once (the executable plus its descendants); 1 = the executable
+  alone.  Memory and CPU limits cover the whole process tree. -/
+  maxProcs : Nat := 1
+  /-- Pinned child files: (relative path, source file) copied into the staging directory at that
+  relative path (`/`-separated, no `..`); read-only. -/
+  tree : List (String × String) := []
+  /-- Relative path of the staged executable inside the staging directory ("" = its file name). -/
+  exeRel : String := ""
+  /-- Give the process a private temp directory (an AppContainer's `GetTempPath` ignores `TMP`/`TEMP`:
+  it is `LOCALAPPDATA\Packages\..\AC\Temp`, here inside the staging directory): read/write/delete,
+  never execute, emptied and removed after the run.  Disk use in it is not limited. -/
+  temp : Bool := false
   /-- Extra environment variables (`NAME`, `VALUE`); the environment is otherwise only
   `LOCALAPPDATA` (the staging directory) and `SystemRoot`. -/
   env : List (String × String) := []
@@ -43,7 +58,8 @@ structure SandboxResult where
 
 @[extern "noema_sandbox_launch"]
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
-    (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String) :
+    (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
+    (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (temp : Bool) :
     IO (Array String)
 
 def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
@@ -53,10 +69,11 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   match cfg.network with
   | .none => pure ()
   let paths := cfg.grants.toArray.map (·.path)
-  let modes := cfg.grants.toArray.map (fun g => if g.write then "w" else "r")
+  let modes := cfg.grants.toArray.map (fun g => if g.write then (if g.data then "v" else "w") else if g.data then "d" else "r")
   let r ← launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
-    (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v)
+    (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.temp
   if h : r.size = 6 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5] }
