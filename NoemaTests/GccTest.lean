@@ -199,7 +199,7 @@ def main : IO UInt32 := do
     let dataExe := (work / "data" / "dataprog.exe").toString
     let probeArgs := ["tree", denied, granted, dataExe, "pinned.exe"]
     let treeCfg (n : Nat) : Sandbox.SandboxConfig :=
-      { cpuLimitMs := 10000, wallTimeoutMs := 6000, maxProcs := n,
+      { cpuLimitMs := 10000, wallTimeoutMs := 3000, maxProcs := n,
         grants := [{ path := (work / "data").toString, data := true }], tree := [("pinned.exe", progPath.toString)] }
     let t0 ← IO.monoMsNow
     let a ← Sandbox.launch spawn.toString probeArgs "" (treeCfg 4)

@@ -353,6 +353,69 @@ def Report.fmt (r : Report) : String :=
   s!"ir: {r.ir.fmt} | wasm: {r.wasm.fmt} | valid {r.valid} | roundtrip {r.roundTrip} | " ++
   s!"traces {r.irTrace.length}/{r.wasmTrace.length}"
 
+/-! ## Batched differential runs (WG-6266)
+
+Building the Wasm module of a one-primitive program, validating it, round-tripping its binary and
+instantiating it costs far more than evaluating the primitive, and every such module carries the same
+runtime.  `diffMany` therefore packs consecutive cases that complete on the IR machine with a plain value
+and no effect into one program, the tuple of their expressions, and compares the two machines on that one
+module.  The tuple's value is the tuple of the cases' values, so agreement on it is agreement on every
+case, with the same value comparison (`valBeq`, bit-exact literals).  Everything else is left to
+`diffReport` one case at a time: cases that fail or trap, effects, and every case of a tuple that does
+not agree, so a disagreement is always reported against the single case that causes it. -/
+
+def batchSize : Nat := 48
+
+def tupleTy : TypeId := "t.Tup"
+
+/-- The value of `e` on the IR machine when it is a plain value reached with no effect. -/
+def plainValue (s : Snapshot) (e : Expr) : Option IRValue :=
+  match lower s e with
+  | .error _ => none
+  | .ok prog =>
+    match runIR prog noHost with
+    | (.value v, []) => some v
+    | _ => none
+
+def tupleFields : IRValue → Option (List IRValue)
+  | .con t 0 fs => if t == tupleTy then some fs else none
+  | _ => none
+
+/-- Reports for the cases of `cands`, from one comparison of their tuple, when it agrees. -/
+def batchReports (s : Snapshot) (cands : List Expr) : Option (List Report) :=
+  let r := diffReport s (.con tupleTy [] 0 cands)
+  if !r.agree then none else
+  match r.ir, r.wasm with
+  | .value iv, .value wv =>
+    match tupleFields iv, tupleFields wv with
+    | some ics, some wcs =>
+      if ics.length == cands.length && wcs.length == cands.length then
+        some ((ics.zip wcs).map fun (i, w) => ⟨.value i, [], .value w, [], r.valid, r.roundTrip⟩)
+      else none
+    | _, _ => none
+  | _, _ => none
+
+/-- Merge: the next batch report for each candidate, a single-case report for every other case. -/
+def mergeReports (s : Snapshot) : List (Expr × Bool) → List Report → List Report
+  | [], _ => []
+  | (_, true) :: rest, r :: rs => r :: mergeReports s rest rs
+  | (e, _) :: rest, rs => diffReport s e :: mergeReports s rest rs
+
+def diffChunk (s : Snapshot) (chunk : List Expr) : List Report :=
+  let tagged := chunk.map fun e => (e, (plainValue s e).isSome)
+  let cands := tagged.filterMap fun (e, c) => if c then some e else none
+  match (if cands.length < 2 then none else batchReports s cands) with
+  | some rs => mergeReports s tagged rs
+  | none => chunk.map (diffReport s)
+
+/-- `diffReport` of every expression, in order, batched as described above. -/
+def diffMany (s : Snapshot) (es : List Expr) : List Report :=
+  let rec go : Nat → List Expr → List Report
+    | 0, _ => []
+    | _ + 1, [] => []
+    | fuel + 1, es => diffChunk s (es.take batchSize) ++ go fuel (es.drop batchSize)
+  go (es.length + 1) es
+
 /-! ## Test programs -/
 
 open N

@@ -23,9 +23,14 @@ policy type has the single constructor `none`.
 
 ## What each layer guarantees on Windows
 
-- **AppContainer, no capabilities** (`CreateAppContainerProfile`, profile
-  `noema.sandbox.v1`, launched with `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`).
+- **AppContainer, one profile per launch** (`CreateAppContainerProfile`, profile
+  `noema.sbx.<pid>.<counter>`, deleted after the run; launched with
+  `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; WG-6268). Because the SID is unique to the launch, the
+  ACEs it receives on grant directories are never shared: revoking them (`REVOKE_ACCESS` removes every
+  ACE of a SID) cannot take access from a concurrent launch, so launches may run in parallel.
   The process token is a low-box token whose only identity is the AppContainer SID.
+  It has no capabilities, with one optional exception: a launch that asks for a persistent staged tree
+  (`SandboxConfig.stageCap`, see "Persistent staged tree") carries that tree's private capability SID.
   Without `internetClient`/`privateNetworkClientServer` there is no network,
   including loopback (loopback exemption is not granted). The user profile and
   libraries are not readable, because their ACLs name neither the AppContainer SID
@@ -38,7 +43,33 @@ policy type has the single constructor `none`.
 - **Explicit directory grants.** Only directories listed in the config receive an
   inheritable ACE (read, or read+write+delete) for the AppContainer SID. The ACE is
   revoked after the run, which also removes it from files created inside. Grants
-  must be existing directories and never a drive root.
+  must be existing directories and never a drive root. Editing a DACL is read-modify-write, so every
+  edit (grant, revoke) runs under one named mutex (`Local\Noema.Sandbox.AclEdit.v1`); without it two
+  launches editing the same directory lost one another's ACE. Cost note: an inherited ACE is propagated
+  to every file below the directory, about 0.25 ms per file; do not grant a directory with thousands of
+  files per launch (see the persistent staged tree).
+- **Crash journal and cleanup** (WG-6268). Before changing anything a launch writes
+  `%LOCALAPPDATA%\Noema\sandbox\pending\<profile>.txt` (owner pid and process creation time, the
+  staging directory, each granted directory) and removes it once the ACEs are revoked, the staging
+  directory is deleted and the profile is dropped. A launch that dies (the host is killed) leaves its
+  journal; the next launch, or `noema sandbox cleanup` (prints `{"finished":N}`), finishes it for every
+  journal whose owner process is gone: revokes the dead profile's ACEs, deletes the `noema-sbx-*`
+  staging directory and the profile. A journal whose owner is still running is left alone. A launch
+  whose own cleanup fails reports an error and keeps its journal.
+- **Persistent staged tree** (WG-6266). A large read-only input that every launch needs (the Lean
+  toolchain's `.olean` files, about 230 MB in 10,000 files) is copied once into
+  `%LOCALAPPDATA%\Noema\sandbox\stage\<key>` (`key` = hash of the pinned `lean.exe` hash and version)
+  by `ProofCheck.ensureStage`. The directory has one permanent read+execute ACE for a private capability
+  SID (`DeriveCapabilitySidsFromName`, name `noema.stage.toolchain.v1`, which no system object refers
+  to), set once with `Sandbox.prepareStage` before the files are copied so that they inherit it. A launch
+  that sets `stageCap` has that capability in its token, so it reads the tree with no per-launch ACL
+  change (granting the toolchain `lib/lean` directly cost 4 s per launch). The ACE is never revoked, so
+  it cannot race; the tree is a private copy that the AppContainer can only read. The copy is built in a
+  sibling directory and renamed into place. Before first use in a process the tree is compared with its
+  manifest (every file's relative path, size and modification time; no extra file); a mismatch moves it
+  aside and rebuilds it. The manifest is not a content hash: hashing 230 MB per process in Lean costs
+  more than it saves, and the original toolchain files it replaces were never hashed either (only
+  `lean.exe` is).
 - **Job object.** `KILL_ON_JOB_CLOSE` (nothing survives the launcher),
   `ACTIVE_PROCESS = maxProcs` (default 1: no child processes; spawning fails with error 1816;
   more only for pinned process trees, see "Process trees" below), no breakaway
@@ -116,7 +147,7 @@ same with or without an input. The decoder is total and bounded by the input len
 `render.poses` in mode `serve` (`plugins/nyn/scripts/render-serve.ps1`) runs the renderer inside the sandbox
 in its `--serve` mode, which reads step events from a named pipe. The default DACL of a named pipe
 excludes AppContainer tokens, so the supervisor creates the pipe `\.\pipe\noema-rserve-<pid>` with a
-DACL naming only the owner, SYSTEM and the AppContainer SID of the `noema.sandbox.v1` profile, the
+DACL naming only the owner, SYSTEM and the AppContainer SID of the `noema.sandbox.v1` profile (since WG-6268 profiles are per launch, so `scripts/render-serve.ps1` no longer matches the launched SID and needs a launch option that names a fixed profile; open), the
 last with read access only (no write, no other pipe). The sandboxed process receives no inherited
 handle for it; it opens the pipe by name. Its other grants are unchanged apart from write access to
 the per-run server instance directory and output directory. Checked without the renderer by a
@@ -137,6 +168,18 @@ network, Job Object with memory/CPU/wall limits, an environment of `LOCALAPPDATA
 Write grant: only the fresh directory `out/evidence/<nonce>` holding the input file. The four
 runtime DLLs are staged, never granted. (This added an `env` list to `SandboxConfig`; the names
 `LOCALAPPDATA` and `SystemRoot` stay reserved.)
+
+**Batches (WG-6266).** `ProofCheck.checkMany` checks several obligations in one sandboxed process, the
+driver `noema-lean-batch` (`NoemaShell/LeanBatch.lean`): it imports `Lean` and `Noema` once and
+elaborates each generated file from that same immutable `Environment`, so one file's declarations,
+macros, axioms and instances cannot reach another's. Each file's output is judged by the same `judge`
+with its own nonce. The files of a batch share a process, so they must come from one trust domain (a
+file that escaped the token filter could read the process and the other files); production
+`evidence.check` still uses one process per obligation. A batch that hits a limit or answers in the
+wrong shape is redone one obligation at a time. `noema-evidence-test --compare` runs every fixture both
+ways and diffs the verdicts. Verdicts are also remembered per process, keyed by statement, proof,
+filter, limits, toolchain hash and version, `Noema.olean` hash and checker version; only proven results
+and refusals that come from the text are kept.
 
 **The statement cannot be altered by the proof text.** The file is generated:
 `import Lean; import Noema; theorem noema_obligation : <statement> := by ( <proof> )` followed by a
