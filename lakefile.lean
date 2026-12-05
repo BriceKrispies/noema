@@ -129,3 +129,26 @@ string-building loop, generated, built and timed (`NoemaTests/NativeBench.lean`)
 lean_exe noemanativebench where
   exeName := "noema-native-bench"
   root := `NoemaTests.NativeBench
+
+/-- Target-neutral code generation (WG-6252): authoring source of Noema definitions in the
+ingestible Lean subset (text building, the `Codegen.Code` program model, the C printer).
+Committed to the store as kernel objects by `noema-cemit-probe`; never imported by `Noema`. -/
+lean_lib Codegen where
+  srcDir := "codegen"
+  globs := #[.submodules `Codegen]
+
+/-- The nyn plugin's source side (WG-6252): nyn MIR as Noema data and its lowering to
+`Codegen.Code`, plus the probe driver.  Plugin material, never imported by `Noema`. -/
+lean_lib NynPlugin where
+  srcDir := "plugins/nyn"
+  globs := #[.submodules `NynPlugin]
+
+/-- Speed probe of the MIR -> C emitter slice (WG-6252): ingests and commits the emitter, runs it
+on valley functions under compiled Lean, the reference machine and the native backend, and
+compiles the C with the pinned gcc tool object in the sandbox.  Writes `out/cemit/`. -/
+lean_exe noemacemitprobe where
+  exeName := "noema-cemit-probe"
+  root := `CEmitProbe
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

@@ -1,0 +1,31 @@
+[
+ {
+  "capability": "Target-neutral code-generation layer as ingestible Noema definitions: Codegen.Code (typed first-order CFG model of emitted programs with fixed operator semantics) and Codegen.Text (rope with pairwise and linear renderers)",
+  "status": "partial",
+  "modules": ["Codegen.Code", "Codegen.Text"],
+  "limitations": [
+    "No structuring pass (Relooper/Stackifier) yet; targets without goto would print a dispatch loop.",
+    "Rendering cost relies on the host runtime appending in place; no stated cost in Noema's semantics (design note section 8, item 3).",
+    "Tested by byte-identical differential runs (reference machine, native backend, compiled Lean) on 30 valley functions; nothing is proven."
+  ]
+ },
+ {
+  "capability": "C backend printer (Codegen.C): Code to C text with a fixed prelude (memcpy loads/stores, bitcasts, saturating conversions, ordered float compares, wrapping pointer offsets) and __asm__ link names; output compiles with the pinned MinGW gcc flag set in the sandbox",
+  "status": "partial",
+  "modules": ["Codegen.C"],
+  "limitations": [
+    "TypeScript and Rust backends are sketched in docs/design/c-emitter.md only.",
+    "Only syntax/type checking (gcc -fsyntax-only) was run on the whole valley's emitted C; 30 functions were compiled to an object and 3 were executed against reference values."
+  ]
+ },
+ {
+  "capability": "nyn plugin (plugins/nyn): NMIR v1 functions as Noema ADT values (NynPlugin.Mir) and their lowering to Codegen.Code (NynPlugin.Lower), covering opcodes 0..33 and 51 and all terminators; probe driver noema-cemit-probe committing emitter and inputs through txn.commit and measuring the reference machine, the native backend and gcc in the sandbox",
+  "status": "partial",
+  "modules": ["NynPlugin.Mir", "NynPlugin.Lower"],
+  "limitations": [
+    "Opcodes 49 and 50 (tail-call, incoming-address) are refused with a non-compiling identifier; 54 valley functions use them.",
+    "Lowering uses List lookups and is quadratic in function size (measured, design note section 7.3).",
+    "Inputs are embedded as constructor expressions (about 1.7 KB of JSON per MIR instruction); compile.native needs maxHeartbeats lifted for the resulting module."
+  ]
+ }
+]
