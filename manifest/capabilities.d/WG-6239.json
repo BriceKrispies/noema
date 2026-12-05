@@ -1,0 +1,58 @@
+[
+ {
+  "capability": "SemObject kind tool: external binary pinned by sha256 with typed argument templates (literal, input path, output path, charset-bounded string), path scopes, env, read roots, hash-pinned companion files and limits; kind, deps, wf check (diagnostic toolDecl), canonical/JSON/persisted codecs with round-trip proof, text projection",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Object",
+   "Noema.Graph.Canon",
+   "Noema.Api.Codec",
+   "Noema.Project.Text",
+   "Noema.Tool.Wf",
+   "Noema.Core.Check"
+  ],
+  "limitations": [
+   "JSON codec round trip is tested (noema-tool-test), not proven.",
+   "No kernel semantics: a tool is data; its run is the host effect."
+  ]
+ },
+ {
+  "capability": "Host effect host.tool.run (Kind.toolRun, host.ToolReq) with a capability scoped to the tool id; covered by effective authority, default deny and authorize soundness",
+  "status": "implemented",
+  "modules": [
+   "Noema.Authority.Host",
+   "Noema.Tool.Auth",
+   "Noema.Backend.Host"
+  ],
+  "limitations": [
+   "The tool id must be a valid single path component.",
+   "The path scope of a run is declared in the tool object, not in the capability."
+  ]
+ },
+ {
+  "capability": "Argument gate Noema.Tool.instantiate: argument count and literals fixed by the object, typed holes only, charset/length/leading-dash and path-scope checks",
+  "status": "implemented",
+  "modules": [
+   "Noema.Tool.Spec"
+  ],
+  "limitations": [
+   "A string hole with charset any admits arbitrary text by design.",
+   "Tool-specific quoting or response-file semantics of the tool itself are not modelled (non-any charsets exclude '@', quotes and spaces)."
+  ]
+ },
+ {
+  "capability": "Shell tool runner: binary located by hash (binaryMismatch otherwise), hashed bytes are the bytes run, OS sandbox with exactly the work directory and declared read roots, inputs written from blobs, outputs read back, hashed and stored content-addressed; API method tool.run and brokered program path (exec.native with host.tool.run)",
+  "status": "partial",
+  "modules": [
+   "NoemaShell.ToolRun",
+   "NoemaShell.ExecMethods",
+   "NoemaShell.Main",
+   "NoemaTests.ToolTest"
+  ],
+  "limitations": [
+   "Job Object allows one process: tools that spawn children fail.",
+   "LLVM tools (clang, lld) cannot start in this AppContainer on this machine (GetFinalPathNameByHandle DOS name denied; see docs/SECURITY.md); gcc cc1 and GNU as work.",
+   "Programs reach the runner through a shell broker over the verified IR machine, not inside the sandboxed native executable; other host effects of such runs use the pure model host.",
+   "Windows only."
+  ]
+ }
+]

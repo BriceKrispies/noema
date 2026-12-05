@@ -70,7 +70,7 @@ def SemObject.deps : SemObject → List ObjId
   | .evidence e => [e.prop]
   | .resource r => [r.target]
   | .note t _ => [t]
-  | .foreign _ | .mir _ _ | .spirv _ => []
+  | .foreign _ | .mir _ _ | .spirv _ | .tool _ => []
 
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/
 def Snapshot.depsOf (s : Snapshot) (id : ObjId) : List ObjId :=

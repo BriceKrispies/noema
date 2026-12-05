@@ -11,8 +11,12 @@ fixes the vocabulary and says where each operation's *scope subject* (the path
 or destination it acts on) sits in its argument.
 
 Tuples do not exist in the kernel, so operations with several inputs take a
-closed ADT declared here: `host.FsWrite` (path, data) and `host.NetReq`
-(host, port, payload).
+closed ADT declared here: `host.FsWrite` (path, data), `host.NetReq`
+(host, port, payload) and `host.ToolReq` (tool id, argument values, input blobs).
+
+`host.tool.run` runs an external tool declared by a `tool` semantic object.  Its
+scope subject is the *tool id as a single path component*: a grant scoped
+`.path [id]` admits exactly that tool, `.path []` and `.any` admit every tool.
 
 **Console channels.**  `host.console.*` are the explicitly supplied stdin and
 stdout channels.  They are *not* default-granted: they need a `consoleRead` /
@@ -27,12 +31,13 @@ inductive Kind where
   | consoleWrite | consoleRead | clock | random
   | fsRead | fsWrite | fsCreate | fsDelete | fsList | fsMeta
   | netConnect | netListen | netResolve
+  | toolRun
   deriving DecidableEq, Repr
 
 def Kind.all : List Kind :=
   [.consoleWrite, .consoleRead, .clock, .random,
    .fsRead, .fsWrite, .fsCreate, .fsDelete, .fsList, .fsMeta,
-   .netConnect, .netListen, .netResolve]
+   .netConnect, .netListen, .netResolve, .toolRun]
 
 /-- The effect operation id of each kind. -/
 def Kind.op : Kind → EffId
@@ -49,9 +54,13 @@ def Kind.op : Kind → EffId
   | .netConnect => "host.net.connect"
   | .netListen => "host.net.listen"
   | .netResolve => "host.net.resolve"
+  | .toolRun => "host.tool.run"
 
 def FsWriteTy : TypeId := "host.FsWrite"
 def NetReqTy : TypeId := "host.NetReq"
+/-- `host.ToolReq(tool, values, inputs)`: the identity of a `tool` object, the
+JSON array of argument-hole values, and the JSON object of input blobs. -/
+def ToolReqTy : TypeId := "host.ToolReq"
 
 /-- Closed signature of each host operation. -/
 def Kind.decl : Kind → EffDecl
@@ -68,11 +77,13 @@ def Kind.decl : Kind → EffDecl
   | .netConnect => ⟨.adt NetReqTy [], .str⟩
   | .netListen => ⟨.adt NetReqTy [], .str⟩
   | .netResolve => ⟨.str, .str⟩
+  | .toolRun => ⟨.adt ToolReqTy [], .str⟩
 
 /-- Host algebraic types: `FsWrite(path, data)` and `NetReq(host, port, payload)`. -/
 def hostTypes : List (TypeId × TypeDecl) :=
   [(FsWriteTy, ⟨0, [⟨"mk", [.str, .str]⟩]⟩),
-   (NetReqTy, ⟨0, [⟨"mk", [.str, .int, .str]⟩]⟩)]
+   (NetReqTy, ⟨0, [⟨"mk", [.str, .int, .str]⟩]⟩),
+   (ToolReqTy, ⟨0, [⟨"mk", [.str, .str, .str]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/
 def hostEffects : List (EffId × EffDecl) :=
@@ -128,6 +139,8 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
   | .netListen, .con t 0 [.lit (.str h), .lit (.int p), .lit (.str _)] =>
       if t == NetReqTy then some (.net h p) else none
   | .netResolve, .lit (.str h) => some (.name h)
+  | .toolRun, .con t 0 [.lit (.str id), .lit (.str _), .lit (.str _)] =>
+      if t == ToolReqTy then some (.path id) else none
   | _, _ => none
 
 end Noema.Authority

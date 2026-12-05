@@ -470,6 +470,56 @@ def decBasis : String → D ResourceBasis
   | "proven" => .ok .proven | "analytical" => .ok .analytical | "simulated" => .ok .simulated
   | "measured" => .ok .measured | "assumed" => .ok .assumed | _ => .error "unknown resource basis"
 
+def charsetName : ArgCharset → String
+  | .digits => "digits" | .alnum => "alnum" | .ident => "ident" | .dashed => "dashed" | .any => "any"
+def decCharset : String → D ArgCharset
+  | "digits" => .ok .digits | "alnum" => .ok .alnum | "ident" => .ok .ident | "dashed" => .ok .dashed
+  | "any" => .ok .any | _ => .error "unknown argument charset"
+
+def encPiece : ArgPiece → J
+  | .lit s => .obj [("lit", .str s)]
+  | .inPath => .obj [("in", .null)]
+  | .outPath => .obj [("out", .null)]
+  | .str cs n => .obj [("str", .obj [("charset", .str (charsetName cs)), ("max", .num n)])]
+
+def decPiece : J → D ArgPiece
+  | .obj [("lit", .str s)] => .ok (.lit s)
+  | .obj [("in", .null)] => .ok .inPath
+  | .obj [("out", .null)] => .ok .outPath
+  | .obj [("str", j)] => do .ok (.str (← decCharset (← fieldStr j "charset")) (← fieldNat j "max"))
+  | _ => .error "malformed argument piece"
+
+def encStrPairs (l : List (String × String)) : J := .arr (l.map fun (a, b) => .arr [.str a, .str b])
+def decStrPair : J → D (String × String)
+  | .arr [.str a, .str b] => .ok (a, b)
+  | _ => .error "expected a [string, string] pair"
+
+def encToolDecl (d : ToolDecl) : J :=
+  .obj [("name", .str d.name), ("sha256", .str d.sha256), ("paths", .arr (d.paths.map .str)),
+        ("args", .arr (d.args.map fun a => .arr (a.map encPiece))),
+        ("inputs", .arr (d.inputs.map .str)), ("outputs", .arr (d.outputs.map .str)),
+        ("env", encStrPairs d.env), ("readRoots", .arr (d.readRoots.map .str)),
+        ("staged", encStrPairs d.staged),
+        ("limits", .obj [("memoryMb", .num d.limits.memoryMb), ("cpuMs", .num d.limits.cpuMs),
+                         ("wallMs", .num d.limits.wallMs), ("maxOutputBytes", .num d.limits.maxOutputBytes)])]
+
+def decStrJ : J → D String
+  | .str s => .ok s
+  | _ => .error "expected a string"
+
+def decToolDecl (j : J) : D ToolDecl := do
+  let l ← field j "limits"
+  .ok { name := ← fieldStr j "name", sha256 := ← fieldStr j "sha256",
+        paths := ← decList decStrJ (← field j "paths"),
+        args := ← decList (fun a => match a with
+                  | .arr ps => ps.mapM decPiece
+                  | _ => .error "an argument template is an array of pieces") (← field j "args"),
+        inputs := ← decList decStrJ (← field j "inputs"), outputs := ← decList decStrJ (← field j "outputs"),
+        env := ← decList decStrPair (← field j "env"), readRoots := ← decList decStrJ (← field j "readRoots"),
+        staged := ← decList decStrPair (← field j "staged"),
+        limits := { memoryMb := ← fieldNat l "memoryMb", cpuMs := ← fieldNat l "cpuMs",
+                    wallMs := ← fieldNat l "wallMs", maxOutputBytes := ← fieldNat l "maxOutputBytes" } }
+
 def encObject : SemObject → J
   | .type d => .obj [("type", .obj [("arity", .num d.arity), ("ctors", encList encCtor d.ctors)])]
   | .effect d => .obj [("effect", .obj [("arg", encTy d.arg), ("res", encTy d.res)])]
@@ -485,6 +535,7 @@ def encObject : SemObject → J
       ("symbol", .str d.symbol), ("trust", .str d.trust)])]
   | .mir v b => .obj [("mir", .obj [("version", .num v), ("hex", .str (Noema.Persist.hexStr b))])]
   | .spirv b => .obj [("spirv", .obj [("hex", .str (Noema.Persist.hexStr b))])]
+  | .tool d => .obj [("tool", encToolDecl d)]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -510,6 +561,7 @@ def decObject : J → D SemObject
     .ok (.mir (← fieldNat j "version") (← need (Noema.Persist.unhex (← fieldStr j "hex")) "mir: malformed hex"))
   | .obj [("spirv", j)] => do
     .ok (.spirv (← need (Noema.Persist.unhex (← fieldStr j "hex")) "spirv: malformed hex"))
+  | .obj [("tool", j)] => do .ok (.tool (← decToolDecl j))
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

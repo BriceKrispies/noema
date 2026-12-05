@@ -166,3 +166,56 @@ SHA-256 of `Noema.olean`, not of every module), the sandbox, and `Noema.Evidence
 that the statement is what the caller meant; the result carries the statement and its hash so the
 caller can compare. Resource limits can only produce refusals. Building the oleans is not part of the
 check (they must exist: `lake build Noema`).
+
+
+## External tools (WG-6239)
+
+`tool` objects (`docs/SPEC.md` section 4) let a compile pipeline name external programs (a C
+compiler, a linker, `spirv-val`) as data and request runs through the `host.tool.run` effect.
+
+**Trust argument.** The tool *binary is trusted by hash*: the object pins its SHA-256, and the
+runner reads each declared candidate location, hashes the bytes it read (pure
+`Noema.Hash.sha256`) and runs only bytes whose hash equals the object's. The bytes that were
+hashed are the bytes written to a private directory and launched (no check-then-use gap on the
+original path); companion files (DLLs) are checked the same way. A file with another hash is the
+structured refusal `binaryMismatch`; nothing is started. What the hash does *not* give: that the
+tool is correct, or free of behaviour the sandbox does not contain; whoever writes the `tool`
+object decides which binary to trust, and that object is part of the trusted base of any result
+that depends on it.
+
+**Authority.** Running is the host effect `host.tool.run`, decided by the same pure `authorize`
+as every host effect: effective = requested inter permitted inter granted, default deny (no
+grant, no run), a grant scoped to a tool id admits that tool only. The operator's `--permit` must
+also name `host.tool.run`; a caller's grant alone does nothing.
+
+**Isolation.** The tool runs through `Sandbox.launch` (AppContainer without capabilities, no
+network, Job Object with the object's memory/CPU/wall limits, exact handle list). Grants are exactly
+the fresh work directory (read/write; inputs are written there from blobs first) and the object's
+declared read-only roots; its environment is the object's `env`. Outputs are read back only from
+paths named by output holes, confined to the work directory (resolved path checked), size-capped,
+hashed and stored content-addressed under `out/tools/blobs/<sha256>`; an input may also reference
+such a blob by its hash, which is re-verified on use.
+
+**No argument injection.** The command line is built only by `Noema.Tool.instantiate` from the
+declared templates (see SPEC): the argument count and every literal come from the object, a
+caller value passes only through a typed hole, and the process gets an argument vector (no shell).
+A string hole with charset `any` is the one way a tool author can allow free text.
+
+**Limitations (recorded, not hidden).**
+* The Job Object allows one process: a driver that spawns children (a compiler driver running a
+  separate linker, `gcc.exe` spawning `cc1`/`as`) fails. Single-process tools work: GCC's `cc1.exe`
+  and GNU `as.exe` run (the demo compiles C to assembly to a COFF object).
+* **LLVM tools (clang, lld, llvm-*) cannot start in this AppContainer on this machine.** They call
+  `GetFinalPathNameByHandle` with a DOS volume name on their own executable at startup; in the
+  AppContainer this returns access denied (`NT`/path-only names work) because the root of `C:` carries no
+  ACL entry for application packages, and widening it needs administrator rights. They exit 1 with
+  `<exe>: permission denied`. The tool object, its hash check and the sandbox launch all work for
+  clang (`examples/rpc/tool-clang.jsonl`, last step); only the tool's own startup fails. Running
+  clang needs either that ACL change on the machine or a different sandbox tier, which is a
+  security decision, not taken here.
+* `host.tool.run` from a program is brokered by the shell driving the verified IR machine
+  (`brokerRun`); the sandboxed native executable cannot start processes. Other host effects of
+  such a run go to the pure model host (console buffer, in-memory files), not the real system.
+* The tool id must be a valid single path component (it is the scope subject).
+* Read roots and binary locations are machine paths inside the object; the read roots must be
+  directories the sandbox can be granted (ones the user owns).

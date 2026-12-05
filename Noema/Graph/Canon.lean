@@ -1052,6 +1052,90 @@ def decForeignDecl : Dec ForeignDecl := fun bs => do
   cases d; simp [encForeignDecl, decForeignDecl, List.append_assoc]
 @[simp] theorem rt_foreignDecl : RT encForeignDecl decForeignDecl := decForeignDecl_enc
 
+/-! ### Tool declarations -/
+
+def charsetToNat : ArgCharset → Nat
+  | .digits => 0 | .alnum => 1 | .ident => 2 | .dashed => 3 | .any => 4
+def charsetOfNat? : Nat → Option ArgCharset
+  | 0 => some .digits | 1 => some .alnum | 2 => some .ident | 3 => some .dashed | 4 => some .any
+  | _ => none
+theorem charsetOfNat?_toNat (x : ArgCharset) : charsetOfNat? (charsetToNat x) = some x := by
+  cases x <;> rfl
+def encCharset (x : ArgCharset) : Bytes := encNat (charsetToNat x)
+def decCharset : Dec ArgCharset := fun bs => do
+  let (n, r) ← decNat bs
+  let x ← charsetOfNat? n
+  some (x, r)
+@[simp] theorem decCharset_enc (x : ArgCharset) (rest : Bytes) :
+    decCharset (encCharset x ++ rest) = some (x, rest) := by
+  simp [encCharset, decCharset, charsetOfNat?_toNat]
+@[simp] theorem rt_charset : RT encCharset decCharset := decCharset_enc
+
+def encPiece : ArgPiece → Bytes
+  | .lit s => encNat 0 ++ encStr s
+  | .inPath => encNat 1
+  | .outPath => encNat 2
+  | .str cs n => encNat 3 ++ encCharset cs ++ encNat n
+def decPiece : Dec ArgPiece := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => do let (s, r) ← decStr r; some (.lit s, r)
+  | 1 => some (.inPath, r)
+  | 2 => some (.outPath, r)
+  | 3 => do
+      let (cs, r) ← decCharset r
+      let (n, r) ← decNat r
+      some (.str cs n, r)
+  | _ => none
+@[simp] theorem decPiece_enc (x : ArgPiece) (rest : Bytes) :
+    decPiece (encPiece x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encPiece, decPiece, List.append_assoc]
+@[simp] theorem rt_piece : RT encPiece decPiece := decPiece_enc
+
+def encPair (p : String × String) : Bytes := encStr p.1 ++ encStr p.2
+def decPair : Dec (String × String) := fun bs => do
+  let (a, r) ← decStr bs
+  let (b, r) ← decStr r
+  some ((a, b), r)
+@[simp] theorem decPair_enc (p : String × String) (rest : Bytes) :
+    decPair (encPair p ++ rest) = some (p, rest) := by
+  cases p; simp [encPair, decPair, List.append_assoc]
+@[simp] theorem rt_pair : RT encPair decPair := decPair_enc
+
+def encLimits (l : ToolLimits) : Bytes :=
+  encNat l.memoryMb ++ encNat l.cpuMs ++ encNat l.wallMs ++ encNat l.maxOutputBytes
+def decLimits : Dec ToolLimits := fun bs => do
+  let (a, r) ← decNat bs
+  let (b, r) ← decNat r
+  let (c, r) ← decNat r
+  let (d, r) ← decNat r
+  some (⟨a, b, c, d⟩, r)
+@[simp] theorem decLimits_enc (l : ToolLimits) (rest : Bytes) :
+    decLimits (encLimits l ++ rest) = some (l, rest) := by
+  cases l; simp [encLimits, decLimits, List.append_assoc]
+@[simp] theorem rt_limits : RT encLimits decLimits := decLimits_enc
+
+def encToolDecl (d : ToolDecl) : Bytes :=
+  encStr d.name ++ encStr d.sha256 ++ encList encStr d.paths ++ encList (encList encPiece) d.args ++
+  encList encStr d.inputs ++ encList encStr d.outputs ++ encList encPair d.env ++
+  encList encStr d.readRoots ++ encList encPair d.staged ++ encLimits d.limits
+def decToolDecl : Dec ToolDecl := fun bs => do
+  let (name, r) ← decStr bs
+  let (sha, r) ← decStr r
+  let (paths, r) ← decList decStr r
+  let (args, r) ← decList (decList decPiece) r
+  let (ins, r) ← decList decStr r
+  let (outs, r) ← decList decStr r
+  let (env, r) ← decList decPair r
+  let (roots, r) ← decList decStr r
+  let (stg, r) ← decList decPair r
+  let (lim, r) ← decLimits r
+  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim⟩, r)
+@[simp] theorem decToolDecl_enc (d : ToolDecl) (rest : Bytes) :
+    decToolDecl (encToolDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encToolDecl, decToolDecl, List.append_assoc]
+@[simp] theorem rt_toolDecl : RT encToolDecl decToolDecl := decToolDecl_enc
+
 /-! ### Objects and snapshots -/
 
 def encObject : SemObject → Bytes
@@ -1066,6 +1150,7 @@ def encObject : SemObject → Bytes
   | .foreign d => encNat 8 ++ encForeignDecl d
   | .mir v b => encNat 9 ++ encNat v ++ encList encU8 b
   | .spirv b => encNat 10 ++ encList encU8 b
+  | .tool d => encNat 11 ++ encToolDecl d
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -1087,6 +1172,7 @@ def decObject : Dec SemObject := fun bs => do
       let (b, r) ← decList decU8 r
       some (.mir v b, r)
   | 10 => do let (b, r) ← decList decU8 r; some (.spirv b, r)
+  | 11 => do let (d, r) ← decToolDecl r; some (.tool d, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :

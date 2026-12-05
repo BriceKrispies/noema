@@ -102,3 +102,10 @@ lean_exe noemaevidencetest where
 lean_exe noemanmirtest where
   exeName := "noema-nmir-test"
   root := `NoemaShell.NmirTestMain
+
+/-- Tool objects end to end (WG-6239): plays `examples/rpc/tool-clang.jsonl` against the sandboxed
+tool runner and checks default deny, binary-hash mismatch and a granted clang run. -/
+lean_exe noematooltest where
+  exeName := "noema-tool-test"
+  root := `NoemaTests.ToolTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

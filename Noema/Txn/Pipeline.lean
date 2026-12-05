@@ -37,6 +37,7 @@ namespace Txn
 /-- Identities supplied by the host vocabulary rather than the snapshot. -/
 def builtinRef (d : ObjId) : Bool :=
   (Authority.Kind.ofOp d).isSome || d == Authority.FsWriteTy || d == Authority.NetReqTy
+    || d == Authority.ToolReqTy
 
 def opProblems : Snapshot → List Op → List Problem
   | _, [] => []

@@ -140,6 +140,70 @@ structure ForeignDecl where
   trust : String
   deriving Repr, Inhabited, DecidableEq
 
+/-- Which characters a caller-supplied string hole admits. -/
+inductive ArgCharset where
+  /-- `0-9` -/
+  | digits
+  /-- `A-Z a-z 0-9` -/
+  | alnum
+  /-- `A-Z a-z 0-9 _ .` -/
+  | ident
+  /-- `A-Z a-z 0-9 _ . -` (target triples and the like); a hole that begins an
+  argument may not start with `-`. -/
+  | dashed
+  /-- Any character.  The only charset that lets a caller inject arbitrary
+  text (including flags); a tool author must choose it explicitly. -/
+  | any
+  deriving Repr, Inhabited, DecidableEq
+
+/-- One piece of a command-line argument template.  An argument is the
+concatenation of its pieces; the holes (every piece but `lit`) are filled, in
+order of appearance over the whole template, by the caller's values. -/
+inductive ArgPiece where
+  /-- fixed text -/
+  | lit (s : String)
+  /-- a path of an input blob: must lie within a declared input scope -/
+  | inPath
+  /-- a path of an output file: must lie within a declared output scope -/
+  | outPath
+  /-- a caller string of at most `maxLen` characters from `cs` -/
+  | str (cs : ArgCharset) (maxLen : Nat)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Resource limits of one tool run (the sandbox enforces them). -/
+structure ToolLimits where
+  memoryMb : Nat
+  cpuMs : Nat
+  wallMs : Nat
+  /-- largest single output file read back, in bytes -/
+  maxOutputBytes : Nat
+  deriving Repr, Inhabited, DecidableEq
+
+/-- An external tool as data: a binary pinned by SHA-256 plus everything the
+sandbox may give it.  Running it needs the `host.tool.run` capability for this
+tool's identity (`docs/SPEC.md`, `docs/SECURITY.md`). -/
+structure ToolDecl where
+  name : String
+  /-- lowercase hex SHA-256 of the binary: the only thing that makes a file on
+  disk this tool -/
+  sha256 : String
+  /-- candidate locations of the binary (hints; never trusted without the hash) -/
+  paths : List String
+  /-- argument templates: each argument is a concatenation of pieces -/
+  args : List (List ArgPiece)
+  /-- relative path scopes input blobs may be written under -/
+  inputs : List String
+  /-- relative path scopes output files may be read back from -/
+  outputs : List String
+  env : List (String × String)
+  /-- directories granted read-only to the sandbox (the tool's installation data) -/
+  readRoots : List String
+  /-- companion files (file name, sha256) found beside the binary and staged next
+  to it; each must hash as declared -/
+  staged : List (String × String)
+  limits : ToolLimits
+  deriving Repr, Inhabited, DecidableEq
+
 /-- Every kind of semantic object. -/
 inductive SemObject where
   | type (d : TypeDecl)
@@ -158,12 +222,16 @@ inductive SemObject where
   | mir (version : Nat) (bytes : List UInt8)
   /-- An opaque SPIR-V module. -/
   | spirv (bytes : List UInt8)
+  /-- An external tool run in the sandbox under a default-deny capability
+  (see `ToolDecl`). -/
+  | tool (d : ToolDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
   | .type _ => "type" | .effect _ => "effect" | .defn _ => "defn" | .machine _ => "machine"
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
+  | .tool _ => "tool"
 
 /-- A complete immutable program: objects sorted by logical identity, with no
 duplicate keys (`Snapshot.WF`).  An association list keeps the model simple to
