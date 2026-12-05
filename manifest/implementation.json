@@ -1,0 +1,326 @@
+{"theorem_registry": "manifest/theorems.json",
+ "project": "noema",
+ "capabilities":
+ [{"status": "implemented",
+   "source": "WG-6210.json",
+   "modules": ["Noema.Core.Check"],
+   "limitations":
+   ["A case with zero alternatives is rejected (Diag.emptyCase) although HasType gives it every type; completeness is proven only for expressions with Expr.noEmptyCase = true.",
+    "Diagnostics carry a short textual path (e.g. \"argument 2\", \"case alternative 1\"), not a full position in the expression tree."],
+   "capability":
+   "Verified kernel type checker (infer) with structured diagnostics"},
+  {"status": "implemented",
+   "source": "WG-6210.json",
+   "modules": ["Noema.Core.Check"],
+   "limitations":
+   ["Checks effect signatures and definition bodies only, which is what Program.WellTyped requires; machines, propositions and evidence are not type checked here."],
+   "capability":
+   "Snapshot type checking reporting all failing objects (checkSnapshot)"},
+  {"status": "partial",
+   "source": "WG-6210.json",
+   "modules": ["Noema.Core.Check"],
+   "limitations":
+   ["Diagnostics only, no theorems: type variables in range of the declared parameters, ADT existence and arity in types and annotations.",
+    "Does not check that ids referenced by notes, evidence, resources or machines exist."],
+   "capability":
+   "Well-formedness diagnostics (wfTy, wfExpr, wfObject, wfSnapshot)"},
+  {"status": "implemented",
+   "source": "WG-6211.json",
+   "modules": ["Noema.Graph.Canon"],
+   "limitations":
+   ["Decoders of nested types use input-length fuel (proved adequate)",
+    "UInt64 is encoded as a LEB128 natural, not fixed 8 bytes",
+    "Decoding is lenient about non-minimal LEB128 forms; encoding is canonical, so encode is injective but decode is not required to reject non-canonical input"],
+   "capability":
+   "Canonical deterministic encoding and verified prefix decoding of all semantic data and snapshots"},
+  {"status": "partial",
+   "source": "WG-6211.json",
+   "modules": ["Noema.Graph.Hash"],
+   "limitations":
+   ["SHA-256 is validated by NIST vectors at compile time (#guard), not formally verified",
+    "ContentId equality is never used as proof of object equality; use sameContent / sameSnapshot",
+    "snapshotId hashes (ObjId, ContentId) pairs, not referenced contents"],
+   "capability":
+   "Pure SHA-256 over bytes and content identifiers (objects, snapshots)"},
+  {"status": "implemented",
+   "source": "WG-6212.json",
+   "modules": ["Noema.Authority.Host"],
+   "limitations":
+   ["Signatures are declared but not yet merged into a Program by the compiler/shell",
+    "Console operations need a grant; the shell adds Policy.consoleChannels only for explicitly supplied channels"],
+   "capability":
+   "host effect vocabulary (console, clock, random, fs, net) with closed kernel types"},
+  {"status": "implemented",
+   "source": "WG-6212.json",
+   "modules": ["Noema.Authority.Path"],
+   "limitations":
+   ["Lexical only: symlinks, junctions, 8.3 short names, case folding and Unicode normalisation must be handled by the shell's resolve-and-recheck step",
+    "Scope roots need at least one component (the whole filesystem is not expressible)",
+    "Components '.' and '..' are rejected outright, not normalised"],
+   "capability": "pure path model and scope containment"},
+  {"status": "implemented",
+   "source": "WG-6212.json",
+   "modules": ["Noema.Authority.Net"],
+   "limitations":
+   ["DNS results (rebinding) are not modelled: the shell must re-check the resolved address against the restricted ranges",
+    "IPv6 is exact-literal only with no canonicalisation; IDNs must be punycode",
+    "The restricted-range table is fixed, not exhaustive of IANA special-use blocks",
+    "No protocol distinction beyond operation kind (connect is outbound, listen is inbound)"],
+   "capability": "network destination model"},
+  {"status": "implemented",
+   "source": "WG-6212.json",
+   "modules": ["Noema.Authority.Policy"],
+   "limitations":
+   ["effective uses pairwise meets; completeness (a request covered by all three sets is covered by effective) is not proven",
+    "Scope.any as a grant is an explicit unrestricted grant",
+    "The enforced set is recorded in the manifest, not decided here"],
+   "capability":
+   "capabilities, policies, effective authority and pure authorize decision"},
+  {"status": "implemented",
+   "source": "WG-6212.json",
+   "modules": ["Noema.Authority.Manifest"],
+   "limitations":
+   ["No parser or round-trip theorem for the rendering",
+    "Default resource limits are finite placeholders pending shell enforcement"],
+   "capability": "authority manifest with deterministic rendering"},
+  {"status": "implemented",
+   "source": "WG-6213.json",
+   "modules": ["Noema.Sim.Drive"],
+   "limitations":
+   ["Replay faithfulness is stated for HandlerResult lists; value-only replay requires a trace without aborts"],
+   "capability": "Effect driving with pure handlers, traces, replay"},
+  {"status": "implemented",
+   "source": "WG-6213.json",
+   "modules": ["Noema.Semantics.Machine"],
+   "limitations":
+   ["Guards/invariants are evaluated by Noema.run with one fuel budget per evaluation; running out of fuel rejects",
+    "Effects performed by an update that is later rejected are not rolled back",
+    "No typing hypothesis relates MachineDecl expressions to the state/param types"],
+   "capability":
+   "State-machine transition semantics with runtime-enforced invariants"},
+  {"status": "implemented",
+   "source": "WG-6213.json",
+   "modules": ["Noema.Sim.Sched"],
+   "limitations":
+   ["Trace event timestamps are recorded but their monotonicity along the trace is not proven (the world clock monotonicity is)",
+    "Log.emit restricts deps to issued ids by construction; the simulator only passes issued ids but this is not proven globally",
+    "Snapshots are in-memory values; no serialisation",
+    "Fairness/liveness of the scheduler is not stated",
+    "Message faults: drop and error discard the message; delay adds latency"],
+   "capability":
+   "Deterministic seeded simulation scheduler with virtual time, message queues, fault injection, snapshots, causal trace"},
+  {"status": "implemented",
+   "source": "WG-6214.json",
+   "modules": ["NoemaShell.Audit", "NoemaShell.AuditMain"],
+   "limitations":
+   ["Run as `lake exe noemaaudit` or `lake env .lake/build/bin/noema-audit.exe`; the exe needs libleanshared.dll on PATH, which lake provides",
+    "Library constants are checked by name against the deny list and not entered for the deny check; their axioms are fully traversed",
+    "Compiler artifacts (_unsafe_rec twins, ctorIdx/_impl) are exempt; a real partial def is reported on its opaque base constant",
+    "Manifest checks use the module recorded in each entry and require the id to be a theorem"],
+   "capability":
+   "noema-audit: mechanical audit of the compiled Noema environment (axioms, unsafe/partial/extern/implemented_by/opaque, denied IO/panic/unsafe references, core-to-shell import graph, theorem manifest existence and axioms)"},
+  {"status": "implemented",
+   "source": "WG-6214.json",
+   "modules": ["NoemaAuditFixture.Bad"],
+   "limitations":
+   ["Not a default target; built with -DwarningAsError=false so the sorry warning does not fail the build"],
+   "capability":
+   "Negative fixture for the auditor (NoemaAuditFixture.Bad) and scripts/audit-fixture.sh"},
+  {"status": "implemented",
+   "source": "WG-6215.json",
+   "modules": ["Noema.Semantics.Equiv"],
+   "limitations":
+   ["Observations are first order: closures are observed only as an opaque marker (ObsVal.fn); contextual equivalence for higher-order results is not defined.",
+    "No congruence lemmas yet (ObsEq is not proven to be preserved by expression contexts); only 'steps are invisible' and pure-value lemmas are available.",
+    "Refinement is traces-plus-divergences inclusion per deterministic environment; there is no nondeterministic specification construct, and stuck/failure are not treated as undefined behaviour.",
+    "Environments see observed histories only and are deterministic functions of the history."],
+   "capability":
+   "Observational equivalence, refinement and SemEq over the reference machine under effect environments"},
+  {"status": "implemented",
+   "source": "WG-6215.json",
+   "modules": ["Noema.Proof.Prop"],
+   "limitations":
+   ["holds permits no effects: an expression that requests an effect never holds."],
+   "capability": "Lean interpretation of Noema propositions (PropExpr.denote)"},
+  {"status": "implemented",
+   "source": "WG-6215.json",
+   "modules": ["Noema.Proof.Decide"],
+   "limitations":
+   ["Finite types: bool, unit and non-recursive ADTs of finite fields up to nesting depth enumDepth = 32; int, str, u64, functions, type variables and recursive types are rejected (unresolved).",
+    "obsEq is decided only when both sides purely evaluate to values within the fuel (proven additionally requires first-order values); otherwise unresolved.",
+    "A holds that needs more fuel than given is unresolved; enumeration size is not bounded."],
+   "capability":
+   "Verified decision procedure for the finite fragment (checkDecide) with sound and complete finite-type enumeration"},
+  {"status": "partial",
+   "source": "WG-6215.json",
+   "modules": ["Noema.Proof.Obligation"],
+   "limitations":
+   ["leanTerm evidence is always unresolved here: it requires the isolated Lean kernel checker in the shell (separate work).",
+    "bounded inputs are literal rows only; binders of non-literal types (ADTs, functions) cannot be instantiated by bounded evidence.",
+    "Obligations are built per proposition; no tracking across revisions or invalidation is implemented here."],
+   "capability":
+   "Evidence checking and proof obligations (checkEvidence, Obligation)"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Rev.Store", "Noema.Rev.Snap"],
+   "limitations":
+   ["Revisions and branches are association lists (linear lookup); persistence and indexing are separate concerns",
+    "Revision ids are list positions; unreachable revisions are never collected",
+    "commonAncestor is proven sound (an ancestor of both); that it is lowest, and completeness of the fuel-bounded BFS, are not proven"],
+   "capability": "revisions, branches and append-only store"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Txn.Op", "Noema.Txn.Types", "Noema.Txn.Pipeline"],
+   "limitations":
+   ["Evidence checking is a Verifier parameter; no concrete verifier is wired in yet (Noema.Proof is a separate task)",
+    "Equivalence obligations are stated only for definitions (obsEq of bodies) and propositions (mutual implication); other behavioural changes are unresolved and so need authorization",
+    "Both bodies of an obsEq obligation are checked against the new program; there is no cross-program equivalence judgement",
+    "Host-operation growth is measured over all references in the snapshot, not reachability from an entry point",
+    "References to built-in host declarations resolve by name (Kind.ofOp, host.FsWrite, host.NetReq)"],
+   "capability":
+   "transaction pipeline: validate, analyse, obligations, verify, preview, commit"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Txn.Types", "Noema.Txn.Pipeline"],
+   "limitations":
+   ["Namespaces are string prefixes; the trusted namespaces noema. and host. are writable by no role at all"],
+   "capability":
+   "commit policy: roles, namespace prefixes, trusted namespace, approvals, accepted statuses"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Txn.Rebase", "Noema.Txn.Pipeline"],
+   "limitations":
+   ["Rollback is a transaction through the full pipeline, so the policy or contracts can reject it"],
+   "capability": "rebase and rollback"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Txn.Proposal"],
+   "limitations":
+   ["Approver identity is a caller-supplied string; authentication belongs to the shell",
+    "The stored preview is computed against the proposal's base and is not refreshed; landing re-runs the full pipeline"],
+   "capability": "proposals (propose / approve / reject / land)"},
+  {"status": "implemented",
+   "source": "WG-6216.json",
+   "modules": ["Noema.Merge.ThreeWay"],
+   "limitations":
+   ["merge_comm_independent assumes both merges are accepted; symmetry of acceptance is not proven",
+    "Only dependency conflicts are mechanically resolvable (when the merged snapshot validates and re-verifies); same-id conflicts and dropped contracts always need a manual transaction",
+    "Dependency detection uses the merged snapshot's dependency closure, an over-approximation of semantic interference"],
+   "capability": "three-way semantic merge with classified conflicts"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IR"],
+   "limitations":
+   ["Closures capture the whole environment (flat closures): kernel case alternatives bind a runtime-determined number of fields, so static capture lists would need type-directed lowering; capture narrowing is not implemented",
+    "IR values keep the constructor's type name (unused at run time) so values correspond one-to-one with kernel constructor values"],
+   "capability":
+   "Typed first-order IR shared by native and Wasm backends: lifted unary functions, closure records (code index + captured environment), globals per definition, tagged records, case, primitives, ite, perform, fail; IR machine (irStep/irRun/irResume) with the kernel's outcome interface"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IRLower"],
+   "limitations":
+   ["Every definition of the snapshot becomes a global (no reachability pruning)",
+    "Lowering fails only on references to non-definitions (Diag.unknownDef); lower_complete shows it succeeds on well-typed snapshots and entries"],
+   "capability":
+   "Lowering Snapshot × Expr → Except Diag IRProgram (closure conversion, type erasure, definitions as globals including recursive and mutually recursive ones)"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IRSim"],
+   "limitations":
+   ["ValRel relates closures through their environments and code (LowE of the body); there is no decoding of IR closures back into kernel closures"],
+   "capability":
+   "Verified lowering: lock-step simulation of the kernel CEK machine by the IR machine for every fuel (values, requests, resumption, failures, stuck, exhaustion; equal step counts), both directions"},
+  {"status": "partial",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IRSim"],
+   "limitations":
+   ["IRProgram.wf checks closure code and global indices; functions are unary so arities match by construction",
+    "No static variable-scope check: depths below a case alternative are runtime-determined. Instead lower_not_stuck proves the IR machine is never stuck on programs lowered from well-typed ones",
+    "No standalone IR type system; IR typing is inherited from kernel typing through the simulation"],
+   "capability": "IR well-formedness and never-stuck"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IROptSim", "Noema.Compile.IRFold"],
+   "limitations":
+   ["Only successful Prim.eval results are folded; failing applications stay in place (failure preserved, not turned into fail nodes)",
+    "Preservation is stated for non-exhausted outcomes; the folded program may need fewer steps"],
+   "capability":
+   "Constant folding of primitive applications on literal arguments, with forward/backward behaviour preservation against the IR semantics"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IROptSim", "Noema.Compile.IRDle"],
+   "limitations":
+   ["Bound expression must be a literal or a closure record (pure, terminating, effect-free); variables and other pure-but-possibly-stuck expressions are not dropped",
+    "The body must not read the slot, must build no closure, and its case alternatives must be environment-free (canDrop 0 b); otherwise the let is kept"],
+   "capability":
+   "Dead-let elimination of pure bound expressions, with forward/backward behaviour preservation against the IR semantics"},
+  {"status": "implemented",
+   "source": "WG-6217.json",
+   "modules": ["Noema.Compile.IR"],
+   "limitations":
+   ["No decoder and no injectivity proof for the IR encoding (tagged, length-prefixed format like Canon.encExpr)"],
+   "capability":
+   "IR pretty projection (IRProgram.render) and deterministic canonical byte encoding (IRProgram.encode) from Noema.Graph.Canon primitives"},
+  {"status": "implemented",
+   "source": "WG-6218.json",
+   "modules": ["NoemaShell.Sandbox", "NoemaShell.SandboxDemo"],
+   "limitations":
+   ["Windows only; other platforms refuse to run (fail closed)",
+    "Network is always none; no other policy exists",
+    "Environment is SystemRoot and LOCALAPPDATA (staging dir), not fully empty: CreateProcess for an AppContainer fails without LOCALAPPDATA",
+    "Executable must be self-contained: only the executable is copied to staging, sibling DLLs are not",
+    "Not a defence against kernel exploits, side channels, or disk exhaustion inside a writable grant; see docs/SECURITY.md",
+    "Evidence is scripts/sandbox-demo.sh with tools/probe/probe.c; not part of the Lean build or test suite"],
+   "capability":
+   "Native-executable sandbox (Windows): AppContainer without capabilities, per-launch staged executable, scoped directory grants, Job Object limits (memory, CPU, wall clock, one process, UI), exact handle list, minimal environment; fail closed"},
+  {"status": "implemented",
+   "source": "WG-6219.json",
+   "modules": ["Noema.Meta.Package", "Noema.Meta.Quote"],
+   "limitations":
+   ["Naturals are kernel int literals; a negative integer where a natural is expected fails to unquote",
+    "Only defn/type/effect objects are quotable; machines, propositions, evidence, resources and notes are not",
+    "Typing theorems take the hypothesis HasMeta P (P.type? returns the package declarations); metaSnapshot_hasMeta shows it is satisfiable, but no general lemma lifts it through arbitrary snapshot edits",
+    "unquote is not proven to be a right inverse (quote of unquote of an arbitrary value) and does not check types; use ValTy for well-typedness"],
+   "capability":
+   "Reflection: the meta. package (meta.List, Ty, Lit, Prim, Expr, Ctor, Obj, Op) and quote/unquote of types, literals, primitives, expressions, definitions, type and effect declarations, with round-trip and typing theorems"},
+  {"status": "implemented",
+   "source": "WG-6219.json",
+   "modules": ["Noema.Meta.Propose"],
+   "limitations":
+   ["MetaOp is local to Noema.Meta; the coordinator wires proposals into the transaction pipeline (a proposal is never applied directly)"],
+   "capability":
+   "Metaprogram results as proposals: MetaOp (put/remove), quoteOps and opsOfValue"},
+  {"status": "implemented",
+   "source": "WG-6219.json",
+   "modules": ["Noema.Meta.Examples"],
+   "limitations":
+   ["The rewrite is not proven equivalence-preserving in Lean; it is demonstrated by build-time #guard checks only"],
+   "capability":
+   "Example metaprogram meta.example.rename (x + 0 => x), type checked against a snapshot with the meta package and run on the reference machine, checked by #guard"},
+  {"status": "implemented",
+   "source": "WG-6222.json",
+   "modules": ["Noema.Ingest.IR"],
+   "limitations":
+   ["Nat and Int both become kernel int; Nat non-negativity is not enforced by the kernel type (constructor fields and arguments of Nat type can hold negative integers if the caller supplies them).",
+    "Nat.sub truncates at 0; x / 0 = 0 and x % 0 = x for Nat and Int (Int division and modulus are Lean's ediv/emod, E-rounding), implemented with explicit zero checks because the kernel primitives fail on a zero divisor.",
+    "Bool.and / Bool.or translate to lazy kernel ite, like Lean's macro_inline && and ||.",
+    "No theorem about the translation is proven (no well-scopedness or semantics-preservation theorem); translation correctness is evidenced only by type checking the produced snapshot and by the differential runs in noema-ingest.",
+    "The IR has no local recursion, no mutual recursion between local functions, no effects and no machine objects; matches must list every constructor exactly once."],
+   "capability":
+   "Language-neutral ingestion IR (types with constructors, functions, named terms, primitives by name, local functions, recursion by global name, constructors and matches with named fields, if-then-else), a frontend notion (declarations plus Unsupported items) and a generic translation to kernel objects under an id prefix"},
+  {"status": "partial",
+   "source": "WG-6222.json",
+   "modules":
+   ["NoemaShell.Ingest", "NoemaShell.IngestMain", "Samples.IngestSample"],
+   "limitations":
+   ["Supported subset: Nat, Int, Bool, String, Unit; inductive types without indices (List, Option, Prod, user types, recursive and nested) as kernel ADTs; functions with explicit type parameters; structural and well-founded recursion; matchers unfolded to casesOn (Nat and Bool lowered to ite); local lambdas and let; if/cond/decide on equality and order of Nat/Int/Bool/String; && || !; class methods are unfolded through their instance to the underlying function; projections of structures.",
+    "Not supported (reported as Unsupported): typeclass-polymorphic functions, proof parameters and proof-carrying fields, dite, dependent types, Float, UIntN, Char, Array, IO, partial and opaque definitions, partially applied constructors, Int.casesOn, mutual structures needing indices.",
+    "TRUSTED ASSUMPTION: recursive definitions are read from the compiler-generated <name>._unsafe_rec twin, which is not kernel-checked against the original definition; non-recursive definitions are read from the kernel-checked value.",
+    "TRUSTED ASSUMPTION: @[implemented_by], @[extern] and @[csimp] are ignored (the logical definition is ingested); the Lean primitives named in Noema.Ingest.primNames (Nat/Int/String/Bool operations) are mapped to kernel primitives by name and their equivalence is checked only by the differential samples, not proven.",
+    "The Decidable instance of if/decide must agree with the synthesized instance up to defeq; the proposition itself is interpreted structurally (Eq, Ne, Not, And, Or, order on Nat/Int).",
+    "The differential check covers a fixed list of sample calls with small arguments (Noema.run is not tail recursive, so deep recursion is not exercised); agreement on those calls is evidence, not a proof of equivalence.",
+    "Samples is a separate lean_lib never imported by Noema; the executable links it to call the originals."],
+   "capability":
+   "Lean frontend and noema-ingest executable: reads definitions from a compiled Lean module and reports ingested objects, the kernel type-check result, unsupported items with offending head and reason, and a differential comparison (Noema.run on the ingested definitions against the compiled original) per sample call"}],
+ "audit":
+ {"violation_count": 0, "modules_audited": 49, "constants_audited": 9825}}

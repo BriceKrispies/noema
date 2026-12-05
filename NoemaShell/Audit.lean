@@ -139,6 +139,33 @@ def readFragments (dir : System.FilePath) : IO (Array Entry × Array String × A
           | .error _ => errs := errs.push ⟨p.toString, "", "manifest-parse", "entry without string `id`"⟩
   return (entries, files, errs)
 
+/-- Assemble `manifest/implementation.json`: every capability fragment in
+`capabilities.d/*.json` (sorted by file name) plus the audit summary.  The
+theorem registry is `manifest/theorems.json`. -/
+def writeImplementation (dir : System.FilePath) (audit : Json) : IO Unit := do
+  let capDir := dir / "capabilities.d"
+  let mut caps : Array Json := #[]
+  if ← capDir.pathExists then
+    let es ← capDir.readDir
+    let ps := (es.map (·.path)).filter (·.extension == some "json") |>.qsort (·.toString < ·.toString)
+    for p in ps do
+      match Json.parse (← IO.FS.readFile p) with
+      | .ok (.arr xs) =>
+        for x in xs do
+          caps := caps.push (x.setObjVal! "source" (Json.str (p.fileName.getD "")))
+      | _ => throw (IO.userError s!"malformed capability fragment {p}")
+  let summary := Json.mkObj [
+    ("modules_audited", audit.getObjValD "modules_audited"),
+    ("constants_audited", audit.getObjValD "constants_audited"),
+    ("violation_count", audit.getObjValD "violation_count")]
+  let out := Json.mkObj [
+    ("project", "noema"),
+    ("theorem_registry", "manifest/theorems.json"),
+    ("audit", summary),
+    ("capabilities", Json.arr caps)]
+  IO.FS.writeFile (dir / "implementation.json") (out.pretty ++ "
+")
+
 def usage : String :=
   "usage: noema-audit [--root <Module>] [--manifest-dir <dir>] [--write-registry]\n" ++
   "                   [--expect-violations rule1,rule2,...]\n" ++
@@ -265,6 +292,8 @@ def run (args : List String) : IO UInt32 := do
     ("expected_rules", toJson cfg.expect),
     ("missing_expected_rules", toJson missing),
     ("ok", ok)]
+  if cfg.writeRegistry then
+    writeImplementation cfg.manifestDir report
   IO.println report.pretty
   return if ok then 0 else 1
 
