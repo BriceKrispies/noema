@@ -412,7 +412,7 @@ Compiled Lean does the same work in 1.6 s.
 
 Each of the general capabilities below removes a measured cost. None is specific to nyn or to C.
 
-1. **Indexed arrays** (kernel type `array τ` with `size`, `get`, `set`, `push`, `ofList`; `set`
+1. **Indexed arrays** (WG-6258) (kernel type `array τ` with `size`, `get`, `set`, `push`, `ofList`; `set`
    in place when the array is unshared). *Fundamental because* any program that keeps a table
    indexed by small integers needs it: registers, blocks, symbol tables, interpreters, graph
    algorithms. Without it, every indexed lookup is O(n), and lowering becomes quadratic in
@@ -420,12 +420,12 @@ Each of the general capabilities below removes a measured cost. None is specific
    per-instruction lowering cost no longer depends on function size (the `inst·regs`
    coefficient goes from 38.6 to under 1 step), so the valley lowering takes at most 1.1 G
    reference steps.
-2. **Finite maps** (`map κ τ` over a total order on `int`/`str`/fixed-width keys: `empty`,
+2. **Finite maps** (WG-6259) (`map κ τ` over a total order on `int`/`str`/fixed-width keys: `empty`,
    `insert`, `find?`, `toList` in key order). *Fundamental because* deduplication, symbol
    resolution, interning and memoisation need it in every compiler and most programs. The slice
    deduplicates externs and statics with O(n²) list membership. *Target:* `find?`/`insert` in
    O(log n) steps, measured flat in n on a microbenchmark of 10⁵ keys.
-3. **A text builder with a stated cost** (a `text` type or the rope above made standard, with
+3. **A text builder with a stated cost** (WG-6260) (a `text` type or the rope above made standard, with
    `append` O(1) and `render` O(bytes), stated in the semantics and not left to the host's
    reference counts), together with **character/byte access to strings** (`str.byteAt`,
    `str.ofBytes`, `str.slice`). *Fundamental because* every emitter, printer and serialiser
@@ -434,7 +434,7 @@ Each of the general capabilities below removes a measured cost. None is specific
    literal) is impossible without byte access. *Target:* rendering stays at or below 1 step per
    leaf plus O(bytes) at 20 MB of output. It costs 7.5% today only because both runtimes happen
    to append in place.
-4. **Compact data values and inputs supplied at run time.** Large structured inputs should be
+4. **Compact data values and inputs supplied at run time** (WG-6261). Large structured inputs should be
    committed as canonical value objects (or `bytes` with a decoder), not as constructor
    expressions. `exec.native`/`expr.eval` should accept a value argument or a value-object id,
    instead of compiling the input into the program. *Fundamental because* any data-processing
@@ -442,7 +442,7 @@ Each of the general capabilities below removes a measured cost. None is specific
    the valley's MIR commits in under 50 MB (at least 8x smaller than the 1.7 KB/instruction
    expression encoding), and the native build of the emitter does not depend on input size (the
    probe's emitter, without the input, builds in under 30 s).
-5. **A native backend that compiles first-order code directly.** Known calls go directly to an
+5. **A native backend that compiles first-order code directly** (WG-6262). Known calls go directly to an
    uncurried function of the right arity, with no closure allocation and no `apply`.
    Constructor tags are numbers, with type ids resolved at build time. Environments become
    locals. The effect monad is used only where effects are reachable. Primitives are called
@@ -450,7 +450,7 @@ Each of the general capabilities below removes a measured cost. None is specific
    *Fundamental because* it is the speed of every Noema program, not only of emitters.
    *Target:* at least 25,000 MIR inst/s on this probe with item 1 in place, which is within
    10x of compiled Lean (225,000 inst/s) and 5x today's native rate.
-6. **A tail-recursive drive loop for `expr.eval`.** This is a defect, not a capability.
+6. **A tail-recursive drive loop for `expr.eval`** (WG-6263). This is a defect, not a capability.
    `driveCore` should get the constant-stack loop with an equality proof, as `run`/`runTR`
    already have. *Target:* a 100 M-step evaluation through the API completes.
 
