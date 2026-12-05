@@ -219,3 +219,41 @@ A string hole with charset `any` is the one way a tool author can allow free tex
 * The tool id must be a valid single path component (it is the scope subject).
 * Read roots and binary locations are machine paths inside the object; the read roots must be
   directories the sandbox can be granted (ones the user owns).
+
+## Primitives as data (WG-6240)
+
+A `primitive` object adds an operation to a program without touching the kernel. What is
+trusted, and what is not:
+
+* **The reference definition is the semantics, and it is checked like any definition.** The
+  reference machine never runs a fast path; the kernel's view of a primitive object is its
+  reference body (`Snapshot.toProgram_lowerPrims`). So registering a primitive cannot break type
+  safety or any kernel theorem; a wrong fast path can only make a *backend* disagree with the
+  reference machine.
+* **A fast path is trusted exactly as far as its agreement evidence is.** The compiled program is
+  always a plain definition program accepted by the checker (`specializeChecked_typed`); what
+  the substitution preserves *semantically* is what the evidence says.
+  * `proven`: a Lean proof of `∀ args, fast args = reference args` checked by `evidence.check`
+    (the pinned Lean in the OS sandbox, `Noema.Evidence.Obligation.primAgree`). The statement is
+    text written by the author in terms of `Noema.Prim.eval`; the checker does **not** derive it
+    from the reference body or the fast path. The gate therefore also runs a kernel differential
+    probe over boundary values (zeros, ones, extremes, ±0, ±inf, NaN, subnormals) between the
+    kernel primitive and the reference definition run on the reference machine, which refuses a
+    proof about a different function; it is not a proof that the statement describes the body.
+    The Lean checker, its toolchain and `Noema.olean` are trusted as in "Checking Lean proof
+    evidence".
+  * `bounded-verified` (tested / differential): agreement on the listed inputs only, checked by
+    the reference machine; says nothing about other inputs.
+  * `assumed`: a recorded claim, never checked; refused for fast paths by the default commit
+    policy.
+* **Who can attest.** `CommitPolicy.primAttested` is set only by the shell, per request, from the
+  sandboxed checker's verdict on the proofs that very request carries, and cleared afterwards. A
+  caller cannot supply it; the pure core alone never admits a `proven` fast path
+  (`admission_proven_attested`).
+* **Two policies, two decisions.** The commit policy decides what evidence a *commit* accepts for
+  a fast path; the operator's `--prim-accept` (default `proven` only) decides what evidence lets a
+  *backend* use it. `bounded-verified` evidence is therefore committed but compiled as the
+  reference definition unless the operator opts in. Wasm always compiles reference definitions.
+* **Foreign and intrinsic fast paths** add their own trust (the foreign symbol is trusted code, an
+  intrinsic is backend code) and cannot carry differential evidence, as the reference machine
+  cannot run them; no backend substitutes them today.

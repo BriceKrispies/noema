@@ -19,6 +19,10 @@ structure Hooks where
   reload : Server → IO Server := pure
   /-- Methods implemented by the shell (they need files or processes). -/
   shell : List (String × String × (Server → J → IO (Except (Int × String × J) J))) := []
+  /-- Runs before a pure method handles a request: the shell's chance to attach what only it can
+  establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
+  for this one request.  The attestation is cleared again afterwards. -/
+  prepare : Server → J → IO Server := fun sv _ => pure sv
 
 def storeChanged (a b : Server) : Bool :=
   a.api.store.revs.length != b.api.store.revs.length || a.api.store.branches != b.api.store.branches ||
@@ -28,7 +32,11 @@ def storeChanged (a b : Server) : Bool :=
 def stripRight (s : String) : String := String.ofList (s.toList.reverse.dropWhile Char.isWhitespace).reverse
 
 /-- Answer one line, persisting if needed. -/
-def step (h : Hooks) (st : Server) (line : String) : IO (Server × String) := do
+def clearAttestation (sv : Server) : Server :=
+  { sv with api := { sv.api with policy := { sv.api.policy with primAttested := [] } } }
+
+def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
+  let mut st := st0
   if let .ok req := parse line then
     if let some (.str m) := req.get? "method" then
       if let some (_, _, f) := h.shell.find? (·.1 == m) then
@@ -37,13 +45,15 @@ def step (h : Hooks) (st : Server) (line : String) : IO (Server × String) := do
         return (st, match r with
           | .ok j => (ok id j).render
           | .error (c, msg, d) => (err id c msg d).render)
-  let (st', resp) := st.handle line (h.shell.map fun (n, d, _) => (n, d))
-  if storeChanged st st' then
-    match ← h.persist st st' with
+    st ← try h.prepare st req catch _ => pure st0
+  let (st1, resp) := st.handle line (h.shell.map fun (n, d, _) => (n, d))
+  let st' := clearAttestation st1
+  if storeChanged st0 st' then
+    match ← h.persist st0 st' with
     | none => pure (st', resp)
     | some msg =>
       let id := match parse line with | .ok j => (j.get? "id").getD .null | .error _ => .null
-      pure (← h.reload st, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
+      pure (← h.reload st0, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
   else pure (st', resp)
 
 partial def loop (h : Hooks) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (st : Server) : IO Server := do

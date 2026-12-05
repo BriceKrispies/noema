@@ -204,6 +204,43 @@ structure ToolDecl where
   limits : ToolLimits
   deriving Repr, Inhabited, DecidableEq
 
+/-- A fast implementation offered for a registered primitive (`PrimitiveDecl`).
+It may replace the reference definition in a backend only when the agreement
+evidence is accepted by operator policy (`Noema.Primitive`). -/
+inductive FastImpl where
+  /-- an existing kernel primitive -/
+  | prim (p : Prim)
+  /-- a `foreign` object (trusted host code) -/
+  | foreign (id : ObjId)
+  /-- a backend intrinsic, by name -/
+  | intrinsic (name : String)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Evidence that the fast implementation agrees with the reference definition.
+`status` is the *claimed* label (`proven`, `boundedVerified` for tested/differential,
+`assumed`, ...): the transaction gate recomputes what the evidence supports and refuses
+an over-claim.  The Lean obligation of a `leanTerm` proof is the data `binders`/`fast`/
+`reference` (the statement is `∀ binders, fast binders = reference binders`, see
+`Noema.Evidence.Obligation.primAgree`). -/
+structure PrimAgreement where
+  status : VStatus
+  evidence : Evidence
+  binders : List (String × String)
+  fast : String
+  reference : String
+  deriving Repr, Inhabited, DecidableEq
+
+/-- A primitive registered as data.  Its meaning is the reference definition `ref`
+(a closed Noema definition whose type is a curried function type over base types):
+the kernel sees a primitive exactly as the plain definition `ref`
+(`Snapshot.toProgram`).  `fast` is an optional faster implementation, substituted by
+a backend only under an operator policy that accepts `agreement`. -/
+structure PrimitiveDecl where
+  ref : DefDecl
+  fast : Option FastImpl
+  agreement : Option PrimAgreement
+  deriving Repr, Inhabited, DecidableEq
+
 /-- Every kind of semantic object. -/
 inductive SemObject where
   | type (d : TypeDecl)
@@ -225,13 +262,21 @@ inductive SemObject where
   /-- An external tool run in the sandbox under a default-deny capability
   (see `ToolDecl`). -/
   | tool (d : ToolDecl)
+  /-- A primitive operation registered as data (see `PrimitiveDecl`). -/
+  | primitive (d : PrimitiveDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
   | .type _ => "type" | .effect _ => "effect" | .defn _ => "defn" | .machine _ => "machine"
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
-  | .tool _ => "tool"
+  | .tool _ => "tool" | .primitive _ => "primitive"
+
+/-- The definition a kernel sees for an object: the object itself, except that a
+primitive is its reference definition. -/
+def SemObject.asDef : SemObject → SemObject
+  | .primitive d => .defn d.ref
+  | o => o
 
 /-- A complete immutable program: objects sorted by logical identity, with no
 duplicate keys (`Snapshot.WF`).  An association list keeps the model simple to
@@ -267,7 +312,43 @@ def Snapshot.erase (s : Snapshot) (id : ObjId) : Snapshot := ⟨Snapshot.eraseKe
 def Snapshot.toProgram (s : Snapshot) : Program where
   type? id := match s.get? id with | some (.type d) => some d | _ => none
   eff? id := match s.get? id with | some (.effect d) => some d | _ => none
-  def? id := match s.get? id with | some (.defn d) => some d | _ => none
+  def? id := match s.get? id with | some (.defn d) => some d | some (.primitive p) => some p.ref | _ => none
   foreign? id := match s.get? id with | some (.foreign d) => some (d.params, d.res) | _ => none
+
+/-- Replace every primitive by its reference definition (the semantic reading). -/
+def Snapshot.lowerPrims (s : Snapshot) : Snapshot := ⟨s.entries.map fun e => (e.1, e.2.asDef)⟩
+
+theorem Snapshot.lookup_map_asDef (id : ObjId) : (es : List (ObjId × SemObject)) →
+    (es.map fun e => (e.1, e.2.asDef)).lookup id = (es.lookup id).map SemObject.asDef
+  | [] => rfl
+  | (k, v) :: rest => by
+    simp only [List.map_cons, List.lookup]
+    by_cases h : id == k
+    · simp [h]
+    · simp [h, Snapshot.lookup_map_asDef id rest]
+
+theorem Snapshot.lowerPrims_get? (s : Snapshot) (id : ObjId) :
+    s.lowerPrims.get? id = (s.get? id).map SemObject.asDef := by
+  simp [Snapshot.lowerPrims, Snapshot.get?, Snapshot.lookup_map_asDef]
+
+/-- A snapshot with primitives means exactly the snapshot with each primitive replaced by the
+plain definition of its reference body: the kernel's view (`Snapshot.toProgram`) is equal, so
+typing, evaluation and every theorem about programs apply unchanged. -/
+theorem Snapshot.toProgram_lowerPrims (s : Snapshot) : s.lowerPrims.toProgram = s.toProgram := by
+  have h : ∀ id, s.lowerPrims.get? id = (s.get? id).map SemObject.asDef := Snapshot.lowerPrims_get? s
+  unfold Snapshot.toProgram
+  congr 1
+  · funext id; rw [h id]; cases hg : s.get? id with
+      | none => rfl
+      | some o => cases o <;> simp [SemObject.asDef]
+  · funext id; rw [h id]; cases hg : s.get? id with
+      | none => rfl
+      | some o => cases o <;> simp [SemObject.asDef]
+  · funext id; rw [h id]; cases hg : s.get? id with
+      | none => rfl
+      | some o => cases o <;> simp [SemObject.asDef]
+  · funext id; rw [h id]; cases hg : s.get? id with
+      | none => rfl
+      | some o => cases o <;> simp [SemObject.asDef]
 
 end Noema

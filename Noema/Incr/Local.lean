@@ -168,9 +168,22 @@ def Program.BodyClosed (P : Program) (S : List ObjId) : Prop :=
   ∀ d ∈ S, ∀ dd, P.def? d = some dd → Expr.refs dd.body ⊆ S
 
 theorem Snapshot.toProgram_def? {s : Snapshot} {d : DefId} {dd : DefDecl}
-    (h : s.toProgram.def? d = some dd) : s.get? d = some (.defn dd) := by
+    (h : s.toProgram.def? d = some dd) : ∃ o, s.get? d = some o ∧ o.asDef = .defn dd := by
   simp only [Snapshot.toProgram] at h
-  split at h <;> simp_all
+  split at h
+  · rename_i dd' hg; simp only [Option.some.injEq] at h; subst h; exact ⟨_, hg, rfl⟩
+  · rename_i p hg; simp only [Option.some.injEq] at h; subst h; exact ⟨_, hg, rfl⟩
+  · simp at h
+
+/-- The references of a definition seen through an object lie in the object's dependencies. -/
+theorem Snapshot.def?_deps {s : Snapshot} {d : DefId} {dd : DefDecl}
+    (h : s.toProgram.def? d = some dd) : Ty.refs dd.ty ++ Expr.refs dd.body ⊆ s.depsOf d := by
+  obtain ⟨o, hg, ho⟩ := Snapshot.toProgram_def? h
+  intro x hx
+  simp only [Snapshot.depsOf, hg]
+  cases o <;> simp only [SemObject.asDef, reduceCtorEq] at ho
+  · simp only [SemObject.defn.injEq] at ho; subst ho; simpa [SemObject.deps] using hx
+  · simp only [SemObject.defn.injEq] at ho; subst ho; simp [SemObject.deps] at hx ⊢; rcases hx with hx | hx <;> simp [hx]
 
 theorem Snapshot.toProgram_type? {s : Snapshot} {t : TypeId} {td : TypeDecl}
     (h : s.toProgram.type? t = some td) : s.get? t = some (.type td) := by
@@ -186,7 +199,7 @@ theorem Snapshot.toProgram_eff? {s : Snapshot} {op : EffId} {sig : EffDecl}
 theorem Closed.tyClosed {s : Snapshot} {S : List ObjId} (hS : Closed s S) : s.toProgram.TyClosed S where
   def_ty d hd dd hdd := by
     intro x hx
-    exact hS d hd x (by simp [Snapshot.depsOf, Snapshot.toProgram_def? hdd, SemObject.deps, hx])
+    exact hS d hd x (Snapshot.def?_deps hdd (by simp [hx]))
   type_fields t ht td htd c hc := by
     intro x hx
     apply hS t ht x
@@ -202,7 +215,7 @@ theorem Closed.tyClosed {s : Snapshot} {S : List ObjId} (hS : Closed s S) : s.to
 /-- A dependency-closed set of a snapshot is body-closed for its program. -/
 theorem Closed.bodyClosed {s : Snapshot} {S : List ObjId} (hS : Closed s S) : s.toProgram.BodyClosed S := by
   intro d hd dd hdd x hx
-  exact hS d hd x (by simp [Snapshot.depsOf, Snapshot.toProgram_def? hdd, SemObject.deps, hx])
+  exact hS d hd x (Snapshot.def?_deps hdd (by simp [hx]))
 
 /-- Snapshots with the same objects on `S` give programs agreeing on `S`. -/
 theorem Snapshot.agreeOn_of_get {s t : Snapshot} {S : List ObjId}
@@ -512,6 +525,20 @@ theorem infer_closure_local {s t : Snapshot} {e : Expr} {E : List EffId}
     Check.infer s.toProgram [] E e = Check.infer t.toProgram [] E e :=
   infer_local_snapshot (s.closure_closed _) h (subset_closure s _) (by simp [Ty.refsList])
 
+theorem checkPrimitiveShape_congr {P Q : Program} {id : ObjId} {d : PrimitiveDecl}
+    (h : ∀ f, d.fast = some (.foreign f) → P.foreign? f = Q.foreign? f) :
+    Check.checkPrimitiveShape P id d = Check.checkPrimitiveShape Q id d := by
+  unfold Check.checkPrimitiveShape
+  split <;> try rfl
+  split <;> try rfl
+  cases hf : d.fast with
+  | none => rfl
+  | some fi =>
+    cases fi with
+    | prim q => rfl
+    | foreign f => simp [h f hf]
+    | intrinsic n => rfl
+
 /-- Checking one object (`Check.checkObject`, the per-object part of
 `checkSnapshot`) is local to any dependency-closed set containing it. -/
 theorem checkObject_local {s t : Snapshot} {S : List ObjId} (hS : Closed s S)
@@ -523,6 +550,16 @@ theorem checkObject_local {s t : Snapshot} {S : List ObjId} (hS : Closed s S)
     have hb : Expr.refs dd.body ⊆ S := fun x hx =>
       hS id hid x (by simp [Snapshot.depsOf, hget, SemObject.deps, hx])
     simp only [Check.checkObject, infer_local_snapshot hS hag hb (by simp [Ty.refsList] : Ty.refsList [] ⊆ S)]
+  | primitive pd =>
+    have hb : Expr.refs pd.ref.body ⊆ S := fun x hx =>
+      hS id hid x (by simp [Snapshot.depsOf, hget, SemObject.deps, hx])
+    have hf : ∀ f, pd.fast = some (.foreign f) → f ∈ S := fun f hf =>
+      hS id hid f (by simp [Snapshot.depsOf, hget, SemObject.deps, hf])
+    have hfo : ∀ f, pd.fast = some (.foreign f) → s.toProgram.foreign? f = t.toProgram.foreign? f := by
+      intro f hf'
+      simp only [Snapshot.toProgram, hag f (hf f hf')]
+    simp only [Check.checkObject, checkPrimitiveShape_congr hfo,
+      infer_local_snapshot hS hag hb (by simp [Ty.refsList] : Ty.refsList [] ⊆ S)]
   | _ => rfl
 
 /-! ## Execution is local -/

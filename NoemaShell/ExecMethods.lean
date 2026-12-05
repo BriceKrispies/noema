@@ -61,8 +61,8 @@ abbrev IOR := IO (Except (Int × String × J) J)
 def failJ (code : Int) (msg : String) (d : J := .null) : IOR := pure (.error (code, msg, d))
 
 /-- Prepare: the program, its manifest and effective authority. -/
-def prepare (sv : Server) (permitted : Policy) (p : J) :
-    Except (Int × String × J) (IRProgram × AuthorityManifest × Revision × String) := do
+def prepare (sv : Server) (permitted : Policy) (p : J) (wasm : Bool := false) :
+    Except (Int × String × J) (IRProgram × AuthorityManifest × Revision × String × J) := do
   let rv ← revOf sv.api p
   let entryId := match p.get? "entry" with | some (.str e) => e | _ => "main"
   let granted ← match p.get? "grants" with
@@ -76,14 +76,18 @@ def prepare (sv : Server) (permitted : Policy) (p : J) :
   match Check.checkSnapshot rv.snapshot with
   | .error es => fail eType s!"revision {rv.id} does not type check ({es.length} objects)"
   | .ok () => pure ()
-  let prog ← match lower rv.snapshot entry with
+  -- primitives: the fast path only under the operator's policy (never for Wasm); every choice is reported
+  let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else sv.api.primPolicy
+  let compiled := Primitive.specializeChecked pol rv.snapshot
+  let primRep := encPrimReport pol rv.snapshot
+  let prog ← match lower compiled entry with
     | .ok prog => .ok prog
     | .error _ => fail eRejected "lowering failed"
   let man : AuthorityManifest :=
     { defaultManifest with requested := requestedOfEntry d.ty, permitted, granted, enforced := granted,
                            executionPolicy := "api", semanticRevision := rv.snapId.hex,
                            artifactId := entryId }
-  .ok (prog, man, rv, entryId)
+  .ok (prog, man, rv, entryId, primRep)
 
 def manifestJ (man : AuthorityManifest) : J :=
   .obj [("requested", encPolicy man.requested), ("permitted", encPolicy man.permitted),
@@ -94,14 +98,14 @@ def manifestJ (man : AuthorityManifest) : J :=
 def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
   match prepare sv permitted p with
   | .error e => pure (.error e)
-  | .ok (prog, man, _, _) =>
+  | .ok (prog, man, _, _, primRep) =>
     match genLeanChecked prog man with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
     | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
     | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool b.cached),
-                               ("manifest", manifestJ man),
+                               ("manifest", manifestJ man), ("primitives", primRep),
                                ("kernelChecked", .str "generated definitions elaborated by the Lean kernel"),
                                ("next", .arr [.str "exec.native"])]))
 
@@ -110,7 +114,7 @@ def safeName (s : String) : String := String.ofList (s.toList.map fun c => if c.
 def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
   match prepare sv permitted p with
   | .error e => pure (.error e)
-  | .ok (prog, man, rv, entryId) =>
+  | .ok (prog, man, rv, entryId, primRep) =>
     if ToolRun.mentionsTool man.requested then
       -- host.tool.run: brokered by the shell (a sandboxed executable cannot start processes)
       let (o, h, log) ← ToolRun.brokerRun repo rv.snapshot prog man.authority 50000000 1000
@@ -137,7 +141,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
           J.obj [("outcome", match parse ro.json with | .ok j => j | .error _ => .str ro.json), ("console", .str rh.console),
                  ("agrees", .bool (ro.json == r.outcome && rh.console == r.console))]
         else .null
-      pure (.ok (.obj [("artifact", .str b.hash), ("manifest", manifestJ man), ("outcome", outcome),
+      pure (.ok (.obj [("artifact", .str b.hash), ("manifest", manifestJ man), ("primitives", primRep), ("outcome", outcome),
                        ("exitCode", .num r.exitCode.toNat), ("console", .str r.console),
                        ("workspace", .str root.toString),
                        ("limits", .obj [("timedOut", .bool r.timedOut), ("memory", .bool r.memoryLimitHit), ("cpu", .bool r.cpuLimitHit)]),
@@ -145,9 +149,9 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
 
 /-- Write the WebAssembly module of the entry to `out/wasm/<entry>-<snapshot>.wasm`. -/
 def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
-  match prepare sv permitted p with
+  match prepare sv permitted p (wasm := true) with
   | .error e => pure (.error e)
-  | .ok (prog, man, _, entryId) =>
+  | .ok (prog, man, _, entryId, primRep) =>
     match Wasm.Gen.genWasmChecked prog with
     | .error why => failJ eRejected why
     | .ok (m, _) =>
@@ -155,7 +159,7 @@ def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p :
     IO.FS.createDirAll dir
     let path := dir / s!"{safeName entryId}-{man.semanticRevision.take 16}.wasm"
     NoemaShell.WasmWrite.writeModule path m
-    pure (.ok (.obj [("path", .str path.toString), ("bytes", .num (Wasm.encodeBytes m).size),
+    pure (.ok (.obj [("path", .str path.toString), ("primitives", primRep), ("bytes", .num (Wasm.encodeBytes m).size),
                      ("valid", .bool (Wasm.validate m).isEmpty),
                      ("imports", .arr ((Wasm.Gen.requiredImports prog).map .str))]))
 

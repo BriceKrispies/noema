@@ -1,0 +1,78 @@
+[
+ {
+  "capability": "primitive objects: a primitive operation registered as data (reference definition over base types, optional fast implementation, agreement evidence)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Object",
+   "Noema.Graph.Canon",
+   "Noema.Graph.Deps",
+   "Noema.Api.Codec",
+   "Noema.Core.Check",
+   "Noema.Project.Text"
+  ],
+  "limitations": [
+   "a primitive's type is a curried pure function over base types with no type parameters",
+   "fast implementation kinds: kernel prim, foreign object, backend intrinsic; no backend has intrinsics and the native and Wasm backends refuse foreign calls, so only kernel-primitive fast paths are substituted today"
+  ]
+ },
+ {
+  "capability": "programs call a registered primitive by ref; the kernel sees its reference definition",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Object",
+   "Noema.Core.Check",
+   "Noema.Primitive.Plan"
+  ],
+  "limitations": [
+   "incr.check does not type check primitive objects (it checks definitions); transaction validation and Check.checkSnapshot do"
+  ]
+ },
+ {
+  "capability": "admission as a transaction gate: the reference definition must type check; a fast path needs evidence the commit policy accepts and that supports its label (proven: the sandboxed Lean accepted the proof in this request; bounded-verified: kernel differential run; assumed)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Primitive.Admit",
+   "Noema.Txn.Pipeline",
+   "Noema.Txn.Types",
+   "NoemaShell.ProofCheck",
+   "NoemaShell.Rpc"
+  ],
+  "limitations": [
+   "a proven agreement is a Lean statement about Prim.eval written by the author; the checker does not derive it from the reference body, so a kernel differential probe over boundary values guards against a statement that describes another function, but it is not a proof of the link",
+   "txn.preview does not report primitive refusals (commit does)",
+   "the attestation covers txn.commit, txn.preview and txn.propose requests made through the shell; a proposal landed later is gated again without attestation, so a proven fast path cannot yet be landed through a proposal"
+  ]
+ },
+ {
+  "capability": "backends substitute a fast path only under operator policy (default: proven only), report the choice and fall back to the reference definition; Wasm uses reference definitions only",
+  "status": "implemented",
+  "modules": [
+   "Noema.Primitive.Plan",
+   "NoemaShell.ExecMethods",
+   "NoemaShell.Main"
+  ],
+  "limitations": [
+   "operator policy via --prim-accept; the native backend compiles a kernel-primitive fast path as the eta-expanded primitive call (no hardware intrinsic exists yet)"
+  ]
+ },
+ {
+  "capability": "primitive.plan API method and compile outputs reporting the implementation chosen for each primitive",
+  "status": "implemented",
+  "modules": [
+   "Noema.Api.Handle",
+   "NoemaShell.ExecMethods"
+  ],
+  "limitations": []
+ },
+ {
+  "capability": "examples/rpc/primitive-f32.jsonl and noema-primitive-test: f32 negation registered with a Lean-proven fast path, a tested copy, and refusals",
+  "status": "implemented",
+  "modules": [
+   "NoemaTests.PrimitiveTest",
+   "Noema.Core.NumFacts"
+  ],
+  "limitations": [
+   "the test needs the pinned Lean, the sandbox and a native build (one exec.native run)"
+  ]
+ }
+]

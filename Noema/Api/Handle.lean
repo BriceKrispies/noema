@@ -1,5 +1,6 @@
 import Noema.Api.Codec
 import Noema.Txn.Pipeline
+import Noema.Primitive.Plan
 import Noema.Txn.Proposal
 import Noema.Txn.Rebase
 import Noema.Merge.ThreeWay
@@ -48,6 +49,9 @@ structure ApiState where
   /-- Compilation policy: host capabilities executables may be permitted at all
   (set by the operator, never by the API). -/
   permitted : Authority.Policy := []
+  /-- Operator policy for backends: which agreement evidence lets a primitive's fast path
+  replace its reference definition (default: `proven` only; never set by the API). -/
+  primPolicy : Primitive.Policy := {}
 
 /-- Trusted declarations installed at genesis. -/
 def foundation : List (ObjId × SemObject) :=
@@ -158,6 +162,9 @@ def encRejection : Rejection → J
   | .rebaseConflict ids => .obj [("rejection", .str "rebaseConflict"), ("ids", strs ids)]
   | .branchExists b => .obj [("rejection", .str "branchExists"), ("branch", .str b)]
   | .proposal m => .obj [("rejection", .str "proposal"), ("message", .str m)]
+  | .primitiveRefused rs => .obj [("rejection", .str "primitiveRefused"),
+      ("primitives", .arr (rs.map fun (id, why) => .obj [("primitive", .str id), ("reason", .str why)])),
+      ("next", strs ["evidence.check (a Lean proof of the agreement obligation)", "a bounded-verified differential row list", "drop the fast path"])]
 
 def encDiff (d : Diff) : J := .obj [("added", strs d.added), ("removed", strs d.removed), ("changed", strs d.changed)]
 
@@ -611,13 +618,44 @@ def mMetaRun : Method :=
             | .error r => fail eRejected "preview rejected" (encRejection r)
         | _ => fail eRejected "metaprogram did not produce a value within the budget" }
 
+/-- How one primitive is compiled, for reports. -/
+def encChoice (pol : Primitive.Policy) (id : ObjId) (d : PrimitiveDecl) (c : Primitive.Choice) : J :=
+  .obj ([("primitive", .str id),
+         ("choice", .str (match c with | .fast _ => "fast" | .reference _ => "reference")),
+         ("declaredFast", match d.fast with
+            | some f => encFastImplJ f
+            | none => .null),
+         ("evidence", match d.agreement with
+            | some a => .str (Primitive.statusLabel a.status)
+            | none => .str "none"),
+         ("accepted", .arr (pol.accept.map fun st => .str (Primitive.statusLabel st)))] ++
+        (match c with | .reference why => [("reason", .str why)] | .fast _ => []))
+
+def encPrimReport (pol : Primitive.Policy) (s : Snapshot) : J :=
+  .arr ((Primitive.report pol s).filterMap fun (id, c) =>
+    match s.get? id with
+    | some (.primitive d) => some (encChoice pol id d c)
+    | _ => none)
+
+def mPrimitivePlan : Method :=
+  { name := "primitive.plan",
+    summary := "Which implementation a backend compiles for each primitive object of a revision under the operator's primitive policy (default: the fast path only if its agreement evidence is proven; otherwise the reference definition). The Wasm backend always compiles the reference definitions.",
+    params := [("rev,branch", "optional"), ("backend", "native (default) | wasm")],
+    run := pure_ fun st p => do
+      let rv ← revOf st p
+      let wasm := match p.get? "backend" with | some (.str "wasm") => true | _ => false
+      let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else st.primPolicy
+      .ok (.obj [("rev", .num rv.id), ("backend", .str (if wasm then "wasm" else "native")),
+                 ("primitives", encPrimReport pol rv.snapshot),
+                 ("guarantee", .str "Noema.Primitive.specializeChecked_typed")]) }
+
 def vocabulary : J :=
   .obj [
     ("types", strs ["int", "bool", "str", "unit", "u64", "{tvar:i}", "{arrow:[dom,[effects],cod]}", "{adt:[name,[args]]}"]),
     ("expressions", strs ["var", "lit", "fn", "app", "let", "ref", "con", "case", "prim", "if", "perform", "fail", "named"]),
     ("primitives", .arr (allPrims.map fun p => .obj [("name", .str p.name),
         ("args", .arr (p.sig.1.map encTy)), ("result", encTy p.sig.2)])),
-    ("objects", strs ["type", "effect", "defn", "machine", "prop", "evidence", "resource", "note"]),
+    ("objects", strs ["type", "effect", "defn", "machine", "prop", "evidence", "resource", "note", "foreign", "mir", "spirv", "tool", "primitive"]),
     ("hostEffects", .arr (Authority.hostEffects.map fun (id, d) => .obj [("id", .str id), ("arg", encTy d.arg), ("res", encTy d.res)])),
     ("verificationStatuses", strs ["proven", "disproven", "runtime-enforced", "bounded-verified", "assumed", "unresolved"]),
     ("evidence", strs ["decide", "bounded", "leanTerm", "assume", "rewrite"]),
@@ -628,7 +666,7 @@ def vocabulary : J :=
 def methods : List Method :=
   [mObjectGet, mObjectList, mObjectSearch, mDeps, mRdeps, mAuthorityOf, mExprCheck, mExprEval, mTraceGet, mTraceReplay,
    mTxnPreview, mTxnCommit, mTxnRebase, mPropose, mApprove, mRejectProposal, mLand, mProposals,
-   mBranchCreate, mBranchList, mRevLog, mRevGet, mRevDiff, mRollback, mMerge, mPropCheck, mMachineRun, mProject, mMetaRun]
+   mPrimitivePlan, mBranchCreate, mBranchList, mRevLog, mRevGet, mRevDiff, mRollback, mMerge, mPropCheck, mMachineRun, mProject, mMetaRun]
 
 def describe (extra : List (String × String)) : J :=
   .obj [("name", .str "noema"), ("protocol", .str "JSON-RPC 2.0, one request per line"),
