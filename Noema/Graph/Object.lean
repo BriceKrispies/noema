@@ -153,13 +153,8 @@ def Snapshot.empty : Snapshot := ⟨[]⟩
 
 def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.entries.lookup id
 
-/-- Keys strictly increasing: canonical order, hence no duplicates. -/
-def Snapshot.sortedKeys : List (ObjId × SemObject) → Prop
-  | [] => True
-  | [_] => True
-  | a :: b :: rest => a.1 < b.1 ∧ Snapshot.sortedKeys (b :: rest)
-
-def Snapshot.WF (s : Snapshot) : Prop := Snapshot.sortedKeys s.entries
+/-- Keys strictly increasing: canonical order, hence no duplicate keys. -/
+def Snapshot.WF (s : Snapshot) : Prop := (s.entries.map Prod.fst).Pairwise (· < ·)
 
 /-- Insert or replace, keeping keys sorted. -/
 def Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject)
