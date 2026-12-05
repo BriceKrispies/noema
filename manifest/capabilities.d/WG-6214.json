@@ -1,0 +1,19 @@
+[
+  {
+    "capability": "noema-audit: mechanical audit of the compiled Noema environment (axioms, unsafe/partial/extern/implemented_by/opaque, denied IO/panic/unsafe references, core-to-shell import graph, theorem manifest existence and axioms)",
+    "status": "implemented",
+    "modules": ["NoemaShell.Audit", "NoemaShell.AuditMain"],
+    "limitations": [
+      "Run as `lake exe noemaaudit` or `lake env .lake/build/bin/noema-audit.exe`; the exe needs libleanshared.dll on PATH, which lake provides",
+      "Library constants are checked by name against the deny list and not entered for the deny check; their axioms are fully traversed",
+      "Compiler artifacts (_unsafe_rec twins, ctorIdx/_impl) are exempt; a real partial def is reported on its opaque base constant",
+      "Manifest checks use the module recorded in each entry and require the id to be a theorem"
+    ]
+  },
+  {
+    "capability": "Negative fixture for the auditor (NoemaAuditFixture.Bad) and scripts/audit-fixture.sh",
+    "status": "implemented",
+    "modules": ["NoemaAuditFixture.Bad"],
+    "limitations": ["Not a default target; built with -DwarningAsError=false so the sorry warning does not fail the build"]
+  }
+]
