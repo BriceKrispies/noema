@@ -1,0 +1,83 @@
+[
+  {
+    "id": "Noema.Check.infer_sound",
+    "statement": "infer P Γ E e = .ok τ → HasType P Γ E e τ",
+    "intent": "Every type the checker returns is derivable in the kernel typing relation.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.checkArgs_sound", "Noema.Check.inferAlts_sound", "Noema.Check.checkAlts_sound", "Noema.Check.effSubset_iff"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.checkArgs_sound'",
+    "statement": "checkArgs P Γ E k es ts = .ok () → HasTypes P Γ E es ts",
+    "intent": "Argument-list checking is sound for HasTypes.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.checkArgs_sound"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.inferAlts_sound'",
+    "statement": "inferAlts P Γ E k fss as = .ok τ → AltsTy P Γ E fss as τ",
+    "intent": "Case-alternative checking is sound for AltsTy.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.inferAlts_sound"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.infer_complete",
+    "statement": "HasType P Γ E e τ → e.noEmptyCase = true → infer P Γ E e = .ok τ",
+    "intent": "On expressions without an empty case, every derivable type is the one the checker returns.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.checkArgs_complete", "Noema.Check.inferAlts_complete", "Noema.Check.checkAlts_complete", "Noema.HasTypes.length_eq"],
+    "assumptions": ["e.noEmptyCase = true: a case with zero alternatives has every type (AltsTy.nil leaves τ free), so it has no unique type and the checker rejects it with Diag.emptyCase"],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.infer_iff",
+    "statement": "e.noEmptyCase = true → (infer P Γ E e = .ok τ ↔ HasType P Γ E e τ)",
+    "intent": "The checker decides HasType on the fragment without empty case.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.infer_sound", "Noema.Check.infer_complete"],
+    "assumptions": ["e.noEmptyCase = true"],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.hasType_unique",
+    "statement": "HasType P Γ E e τ₁ → HasType P Γ E e τ₂ → e.noEmptyCase = true → τ₁ = τ₂",
+    "intent": "Kernel typing is unique on the fragment without empty case.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.infer_complete"],
+    "assumptions": ["e.noEmptyCase = true"],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.infer_error_untypable",
+    "statement": "infer P Γ E e = .error d → e.noEmptyCase = true → ∀ τ, ¬ HasType P Γ E e τ",
+    "intent": "A diagnostic on the decided fragment means the expression has no type.",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.infer_complete"],
+    "assumptions": ["e.noEmptyCase = true"],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.effSubset_iff",
+    "statement": "effSubset L E = true ↔ L ⊆ E",
+    "intent": "The Boolean latent-effect inclusion test agrees with list subset.",
+    "module": "Noema.Core.Check",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Check.checkSnapshot_ok",
+    "statement": "checkSnapshot s = .ok () → s.toProgram.WellTyped",
+    "intent": "A snapshot accepted by the program checker is a well-typed program (closed effect signatures, every definition body of its declared type with Γ = [], E = []).",
+    "module": "Noema.Core.Check",
+    "depends_on": ["Noema.Check.infer_sound", "Noema.Check.checkEntries_nil", "Noema.Check.lookup_mem"],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

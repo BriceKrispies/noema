@@ -4,3 +4,4 @@ import Noema.Core.Typing
 import Noema.Core.Machine
 import Noema.Core.Safety
 import Noema.Graph.Object
+import Noema.Core.Check
