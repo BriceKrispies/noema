@@ -131,8 +131,11 @@ def classify (t : Tally) (p : Prim) (args : List Lit) (r : Report) : Tally :=
 def runCase (p : Prim) (args : List Lit) : Report :=
   diffReport Snapshot.empty (.prim p (args.map Expr.lit))
 
+/-- Every case is compared; those that complete on the IR machine are packed into shared modules
+(`Noema.Wasm.Diff.diffMany`), the rest and any tuple that disagrees run one case at a time. -/
 def runCases (name : String) (cases : List (Prim × List Lit)) : Tally :=
-  cases.foldl (fun t (c : Prim × List Lit) => classify t c.1 c.2 (runCase c.1 c.2)) { name }
+  let reports := diffMany Snapshot.empty (cases.map fun (p, args) => .prim p (args.map Expr.lit))
+  (cases.zip reports).foldl (fun t (c, r) => classify t c.1 c.2 r) { name }
 
 /-! ## Case generators -/
 

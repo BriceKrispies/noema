@@ -3,6 +3,6 @@
   "note": "a proof that never finishes is stopped by the limits",
   "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
   "proof": "repeat skip",
-  "limits": {"wallMs": 12000, "cpuMs": 12000},
+  "limits": {"wallMs": 6000, "cpuMs": 6000},
   "expect": "timeout"
 }

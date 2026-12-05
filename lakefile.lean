@@ -93,6 +93,13 @@ lean_exe noemaingest where
   root := `NoemaShell.IngestMain
   supportInterpreter := true
 
+/-- Batch Lean checker (WG-6266): elaborates several generated obligation files from one imported
+environment, in one process (`NoemaShell/LeanBatch.lean`). -/
+lean_exe noemaleanbatch where
+  exeName := "noema-lean-batch"
+  root := `NoemaShell.LeanBatch
+  supportInterpreter := true
+
 /-- Persistent store test: SQLite round trips, corruption, concurrency (WG-6223). -/
 lean_exe noemastoretest where
   exeName := "noema-store-test"

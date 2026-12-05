@@ -22,29 +22,92 @@ open Noema Noema.Json Noema.Api Noema.Evidence NoemaShell.ProofCheck
 
 def decLim (j : J) : Limits := decLimits j
 
-def runFixture (repo : System.FilePath) (path : System.FilePath) : IO Bool := do
+structure Fixture where
+  name : String
+  o : Noema.Evidence.Obligation
+  proof : String
+  expect : String
+  filter : Bool
+  lim : Limits
+  /-- own limits or `"single": true`: checked alone, in its own Lean process -/
+  single : Bool
+
+def loadFixture (path : System.FilePath) : IO (Except String Fixture) := do
   let txt ← IO.FS.readFile path
-  match (do
-      let j ← parse txt
-      let name ← fieldStr j "name"
-      let o ← decObligation (← field j "obligation")
-      let proof ← fieldStr j "proof"
-      let expect ← fieldStr j "expect"
-      let filter := match j.get? "filter" with | some (.bool b) => b | _ => true
-      let lim := match j.get? "limits" with | some l => decLim l | none => {}
-      pure (name, o, proof, expect, filter, lim) : D _) with
-  | .error e => IO.println s!"FAIL {path}: bad fixture: {e}"; pure false
-  | .ok (name, o, proof, expect, filter, lim) =>
+  pure (do
+    let j ← parse txt
+    let name ← fieldStr j "name"
+    let o ← decObligation (← field j "obligation")
+    let proof ← fieldStr j "proof"
+    let expect ← fieldStr j "expect"
+    let filter := match j.get? "filter" with | some (.bool b) => b | _ => true
+    let single := (match j.get? "single" with | some (.bool b) => b | _ => false) || (j.get? "limits").isSome
+    let lim := match j.get? "limits" with | some l => decLim l | none => {}
+    pure { name, o, proof, expect, filter, lim, single : Fixture })
+
+def code : Noema.Evidence.Outcome → String
+  | .proven .. => "proven"
+  | .refused r _ => r.reason.code
+
+def detailOf : Noema.Evidence.Outcome → String
+  | .proven _ h axs _ => s!"statement {(h.take 12).toString} axioms [{", ".intercalate axs}]"
+  | .refused r _ => ((r.detail.replace "
+" " ").take 140).toString
+
+def report (f : Fixture) (out : Noema.Evidence.Outcome) (ms : Nat) : IO Bool := do
+  let ok := code out == f.expect
+  IO.println s!"{if ok then "PASS" else "FAIL"} {f.name}: expected {f.expect}, got {code out} ({ms} ms) {detailOf out}"
+  pure ok
+
+/-- Check the fixtures: those with their own limits (or `"single": true`) each in a Lean process of
+their own through `check`, the others together in one process through `checkMany`.  The batched ones
+run in file-name order, so the refusals come before the positive ones: a refused file's declarations,
+macros and axioms must not reach the next file. -/
+def runFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat := do
+  let mut fs : Array Fixture := #[]
+  let mut bad := 0
+  for p in paths do
+    match ← loadFixture p with
+    | .error e => IO.println s!"FAIL {p}: bad fixture: {e}"; bad := bad + 1
+    | .ok f => fs := fs.push f
+  let batched := fs.filter (!·.single)
+  if !batched.isEmpty then
     let t0 ← IO.monoMsNow
-    let out ← check repo o proof lim filter
+    let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter))
     let ms := (← IO.monoMsNow) - t0
-    let got := match out with | .proven .. => "proven" | .refused r _ => r.reason.code
-    let detail := match out with
-      | .proven _ h axs _ => s!"statement {(h.take 12).toString} axioms [{", ".intercalate axs}]"
-      | .refused r _ => ((r.detail.replace "\n" " ").take 140).toString
-    let ok := got == expect
-    IO.println s!"{if ok then "PASS" else "FAIL"} {name}: expected {expect}, got {got} ({ms} ms) {detail}"
-    pure ok
+    IO.println s!"(batch of {batched.size} in one Lean process: {ms} ms)"
+    for (f, out) in batched.toList.zip outs.toList do
+      unless ← report f out 0 do bad := bad + 1
+  for f in fs.filter (·.single) do
+    let t0 ← IO.monoMsNow
+    let out ← check repo f.o f.proof f.lim f.filter
+    unless ← report f out ((← IO.monoMsNow) - t0) do bad := bad + 1
+  pure bad
+
+/-- `--compare`: every fixture checked in a Lean process of its own (`checkUncached`) and through the
+batch driver; prints whether verdict code, axioms and detail agree. -/
+def compareFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat := do
+  let mut fs : Array Fixture := #[]
+  for p in paths do
+    if let .ok f ← loadFixture p then fs := fs.push f
+  let batched := fs.filter (!·.single)
+  let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter)) {} 
+  let mut diff := 0
+  for (f, b) in batched.toList.zip outs.toList do
+    let s ← checkUncached repo f.o f.proof f.lim f.filter
+    -- the detail names the nonce directory of its own run: compare with the paths removed
+    let strip (t : String) : String :=
+      String.intercalate " " ((t.splitOn " ").map fun w => if (w.contains '\\' || w.contains ':') then "<path>" else w)
+    let same := code s == code b && (match s, b with
+      | .proven _ h a _, .proven _ h' a' _ => h == h' && a == a'
+      | .refused r _, .refused r' _ => (strip r.detail).take 300 == (strip r'.detail).take 300
+      | _, _ => false)
+    IO.println s!"{if same then "SAME" else "DIFF"} {f.name}: single={code s} batch={code b}"
+    unless same do
+      diff := diff + 1
+      IO.println s!"  single: {detailOf s}
+  batch:  {detailOf b}"
+  pure diff
 
 /-- A fixture is routine unless it says `"routine": false`. -/
 def isRoutine (path : System.FilePath) : IO Bool := do
@@ -81,6 +144,14 @@ def timeLaunch (repo : System.FilePath) : IO Unit := do
       let t0 ← IO.monoMsNow
       let r ← NoemaShell.Sandbox.launch t.lean.toString ["--version"] "" cfg
       IO.println s!"timing: sandboxed lean --version #{i + 1}: exit {r.exitCode}, {(← IO.monoMsNow) - t0} ms"
+    let cfgNoGrant := { cfg with grants := [] }
+    let cfgWork := { cfg with grants := [{ path := work.toString, write := true }] }
+    let cfgTool := { cfg with grants := [{ path := toolLib.toString }] }
+    for (nm, c) in [("no grants", cfgNoGrant), ("work only", cfgWork), ("toolLib only", cfgTool)] do
+      for i in [0:2] do
+        let t0 ← IO.monoMsNow
+        let r ← NoemaShell.Sandbox.launch t.lean.toString ["--version"] "" c
+        IO.println s!"timing: sandboxed lean --version, {nm} #{i + 1}: exit {r.exitCode}, {(← IO.monoMsNow) - t0} ms"
     -- the same launch on files of increasing import weight: prelude (no imports), Init, Lean, Noema
     let tdir := work / "timing"
     IO.FS.createDirAll tdir
@@ -112,15 +183,17 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     return 0
   let dir := repo / "examples" / "evidence"
   let full := args.contains "--full"
-  let names := args.filter (· != "--full")
+  let names := args.filter (fun a => a != "--full" && a != "--compare")
   let files ← dir.readDir
   let paths := (files.toList.map (·.path)).filter (fun p => p.extension == some "json")
   let paths := (paths.toArray.qsort (fun a b => a.toString < b.toString)).toList
   let paths ← if names.isEmpty then
-      (if full then pure paths else paths.filterM isRoutine)
+      (if full || args.contains "--compare" then pure paths else paths.filterM isRoutine)
     else pure (paths.filter fun p => names.contains (p.fileStem.getD ""))
-  let mut failed := 0
-  for p in paths do
-    unless ← runFixture repo p do failed := failed + 1
+  if args.contains "--compare" then
+    let d ← compareFixtures repo paths
+    IO.println s!"{d} differences"
+    return (if d == 0 then 0 else 1)
+  let failed ← runFixtures repo paths
   IO.println s!"{paths.length - failed}/{paths.length} fixtures passed"
   pure (if failed == 0 then 0 else 1)
