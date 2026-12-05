@@ -300,7 +300,8 @@ def measureHere (repo : System.FilePath) (sv : Server) (permitted : Authority.Po
     | "incr.check" => runIncr sp
     | _ => runNmir sp
   let (_, peak, _, _) ← memory
-  pure (r.map fun m => (m, ws0, peak))
+  -- a native run happens in another process: this process's memory says nothing about it
+  pure (r.map fun m => (m, ws0, if sp.backend == "native" then 0 else peak))
 
 def resultJ (sp : Spec) (runId : String) (env : J) (m : Measure) (ws0 peak : Nat) : J :=
   let s := summarize m.samples
@@ -405,7 +406,7 @@ def benchRun (repo : System.FilePath) (db : Option String) (permitted : Authorit
   let sb ← match p.get? "scoreboard" with
     | some s@(.obj _) =>
       let task := strOr s "task" ""
-      let seq := natOr s "seq" (runIds past).length + 1
+      let seq := natOr s "seq" ((runIds past).length + 1)
       let round := strOr s "round" s!"b{seq}"
       pure [("scoreboard", ← scoreboardRecord task round seq good runId)]
     | _ => pure []
@@ -532,7 +533,7 @@ def renderRun (r : J) : String := Id.run do
     | none =>
       let w := (x.get? "wallNs").getD .null
       let noise := natOr w "noisePermille" 0
-      out := out ++ s!"{pad (strOr x "name" "?") 24}{lpad (toString (natOr w "n" 0)) 4}{lpad (fmtMs (natOr w "p50" 0)) 12}{lpad (fmtMs (natOr w "p90" 0)) 12}{lpad (fmtDecimal noise 10 1) 9}{lpad (match (x.get? "steps").bind J.getNat? with | some s => toString s | none => "-") 12}{lpad (fmtDecimal (natOr x "peakRssBytes" 0) 1000000 1) 10}\n"
+      out := out ++ s!"{pad (strOr x "name" "?") 24}{lpad (toString (natOr w "n" 0)) 4}{lpad (fmtMs (natOr w "p50" 0)) 12}{lpad (fmtMs (natOr w "p90" 0)) 12}{lpad (fmtDecimal noise 10 1) 9}{lpad (match (x.get? "steps").bind J.getNat? with | some s => toString s | none => "-") 12}{lpad (if natOr x "peakRssBytes" 0 == 0 then "-" else fmtDecimal (natOr x "peakRssBytes" 0) 1000000 1) 10}\n"
   match r.get? "scoreboard" with
   | some s => out := out ++ s!"scoreboard: {s.render}\n"
   | none => pure ()
