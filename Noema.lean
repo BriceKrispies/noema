@@ -35,3 +35,9 @@ import Noema.Txn.Rebase
 import Noema.Txn.Proposal
 import Noema.Merge.ThreeWay
 import Noema.Api.Handle
+import Noema.Compile.IR
+import Noema.Compile.IRLower
+import Noema.Compile.IRSim
+import Noema.Compile.IROptSim
+import Noema.Compile.IRFold
+import Noema.Compile.IRDle
