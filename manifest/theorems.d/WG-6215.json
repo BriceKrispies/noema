@@ -1,0 +1,401 @@
+[
+  {
+    "id": "Noema.behave_final",
+    "statement": "(behave P σ n h c).2 ≠ .running → behave P σ (n + k) h c = behave P σ n h c",
+    "intent": "Terminating behaviours are unchanged by more fuel (determinism).",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.converges_unique",
+    "statement": "Converges P σ c b₁ → Converges P σ c b₂ → b₁ = b₂",
+    "intent": "A configuration converges to at most one behaviour per environment.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.behave_final"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.diverges_iff",
+    "statement": "Diverges P σ c ↔ ∀ b, ¬ Converges P σ c b",
+    "intent": "Divergence is exactly the absence of a terminating behaviour.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CObsEq.refl",
+    "statement": "CObsEq P c c",
+    "intent": "Observational equivalence is reflexive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CObsEq.symm",
+    "statement": "CObsEq P c₁ c₂ → CObsEq P c₂ c₁",
+    "intent": "Observational equivalence is symmetric.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CObsEq.trans",
+    "statement": "CObsEq P c₁ c₂ → CObsEq P c₂ c₃ → CObsEq P c₁ c₃",
+    "intent": "Observational equivalence is transitive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CObsEq.diverges_iff",
+    "statement": "CObsEq P c₁ c₂ → (Diverges P σ c₁ ↔ Diverges P σ c₂)",
+    "intent": "Equivalent configurations diverge together.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.diverges_iff"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CRefines.refl",
+    "statement": "CRefines P c c",
+    "intent": "Refinement is reflexive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.CRefines.trans",
+    "statement": "CRefines P c₁ c₂ → CRefines P c₂ c₃ → CRefines P c₁ c₃",
+    "intent": "Refinement is transitive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.cobsEq_iff_refines_both",
+    "statement": "CObsEq P c₁ c₂ ↔ CRefines P c₁ c₂ ∧ CRefines P c₂ c₁",
+    "intent": "Equivalence is refinement both ways (configurations).",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CObsEq.diverges_iff"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.ObsEq.refl",
+    "statement": "ObsEq P e e",
+    "intent": "Expression-level equivalence is reflexive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CObsEq.refl"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.ObsEq.symm",
+    "statement": "ObsEq P e₁ e₂ → ObsEq P e₂ e₁",
+    "intent": "Expression-level equivalence is symmetric.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CObsEq.symm"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.ObsEq.trans",
+    "statement": "ObsEq P e₁ e₂ → ObsEq P e₂ e₃ → ObsEq P e₁ e₃",
+    "intent": "Expression-level equivalence is transitive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CObsEq.trans"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Refines.refl",
+    "statement": "Refines P e e",
+    "intent": "Expression-level refinement is reflexive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CRefines.refl"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Refines.trans",
+    "statement": "Refines P e₁ e₂ → Refines P e₂ e₃ → Refines P e₁ e₃",
+    "intent": "Expression-level refinement is transitive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.CRefines.trans"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.obsEq_iff_refines_both",
+    "statement": "ObsEq P e₁ e₂ ↔ Refines P e₁ e₂ ∧ Refines P e₂ e₁",
+    "intent": "Equivalence is refinement both ways (closed expressions).",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.cobsEq_iff_refines_both"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.SemEq.refl",
+    "statement": "SemEq P dom f f",
+    "intent": "Semantic equivalence of functions is reflexive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.SemEq.symm",
+    "statement": "SemEq P dom f g → SemEq P dom g f",
+    "intent": "Semantic equivalence of functions is symmetric.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.SemEq.trans",
+    "statement": "SemEq P dom f g → SemEq P dom g k → SemEq P dom f k",
+    "intent": "Semantic equivalence of functions is transitive.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.cobsEq_of_step",
+    "statement": "step P c = .next c' → CObsEq P c c'",
+    "intent": "Steps are invisible: a configuration is equivalent to its successor (basis for rewriting and compiler proofs).",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.cobsEq_of_run_exhausted",
+    "statement": "(run P n c).1 = .exhausted c' → CObsEq P c c'",
+    "intent": "Running until fuel runs out yields an equivalent configuration.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [
+      "Noema.cobsEq_of_step",
+      "Noema.CObsEq.trans"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.cobsEq_of_run_values",
+    "statement": "(run P n₁ c₁).1 = .value v₁ → (run P n₂ c₂).1 = .value v₂ → ValObs v₁ v₂ → CObsEq P c₁ c₂",
+    "intent": "Configurations that purely reach observationally equal values are equivalent.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.not_cobsEq_of_run_values",
+    "statement": "(run P n₁ c₁).1 = .value v₁ → (run P n₂ c₂).1 = .value v₂ → ¬ ValObs v₁ v₂ → ¬ CObsEq P c₁ c₂",
+    "intent": "Configurations that purely reach observationally different values are not equivalent.",
+    "module": "Noema.Semantics.Equiv",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.run_final_mono",
+    "statement": "(run P n c).1.isExhausted = false → run P (n + k) c = run P n c",
+    "intent": "A final run outcome is unchanged by more fuel.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.run_final_unique",
+    "statement": "(run P n c).1.isExhausted = false → (run P m c).1.isExhausted = false → (run P n c).1 = (run P m c).1",
+    "intent": "Final run outcomes are unique across fuels (determinism of run).",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [
+      "Noema.run_final_mono"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.enumTy_sound",
+    "statement": "enumTy P d ty = .ok xs → ∀ v ∈ xs, ValTy P v ty",
+    "intent": "Every enumerated value has the enumerated type.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.enumTy_complete",
+    "statement": "enumTy P d ty = .ok xs → ValTy P v ty → v ∈ xs",
+    "intent": "Every value of a type that enumerates is enumerated.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.enumerate_complete",
+    "statement": "enumerate P ty = .ok vs → ValTy P v ty → v ∈ vs",
+    "intent": "Enumeration of finite types is complete.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [
+      "Noema.enumTy_complete"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.enumerate_sound",
+    "statement": "enumerate P ty = .ok vs → v ∈ vs → ValTy P v ty",
+    "intent": "Enumeration of finite types is sound.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [
+      "Noema.enumTy_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkDecide_sound",
+    "statement": "checkDecide P fuel env p = .proven → p.denote P env",
+    "intent": "The finite decision procedure only proves true propositions.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [
+      "Noema.enumerate_complete",
+      "Noema.cobsEq_of_run_values"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkDecide_refute",
+    "statement": "checkDecide P fuel env p = .disproven → ¬ p.denote P env",
+    "intent": "The finite decision procedure only refutes false propositions.",
+    "module": "Noema.Proof.Decide",
+    "depends_on": [
+      "Noema.run_final_unique",
+      "Noema.enumerate_sound",
+      "Noema.not_cobsEq_of_run_values"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.boundedRow_refute",
+    "statement": "boundedRow P fuel row env p = .disproven → ¬ p.denote P env",
+    "intent": "A counterexample found by bounded checking is a sound disproof.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.checkDecide_refute"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkBounded_not_proven",
+    "statement": "(checkBounded P fuel inputs p).1 ≠ .proven",
+    "intent": "Bounded evidence never yields proven.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkBounded_disproven_sound",
+    "statement": "(checkBounded P fuel inputs p).1 = .disproven → ¬ p.denote P []",
+    "intent": "Bounded disproof is sound.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.boundedRow_refute"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkEvidence_proven_sound",
+    "statement": "(checkEvidence P p ev).1 = .proven → p.denote P []",
+    "intent": "Checked evidence reports proven only for true propositions.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.checkDecide_sound",
+      "Noema.checkBounded_not_proven"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkEvidence_disproven_sound",
+    "statement": "(checkEvidence P p ev).1 = .disproven → ¬ p.denote P []",
+    "intent": "Checked evidence reports disproven only for false propositions.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.checkDecide_refute",
+      "Noema.checkBounded_disproven_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.checkEvidence_assumed_iff",
+    "statement": "(checkEvidence P p ev).1 = .assumed ↔ ∃ r, ev = .assume r",
+    "intent": "The assumed status arises exactly from explicit assumptions.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Obligation.discharge_proven",
+    "statement": "(Obligation.discharge P id propId p ev rev).status = .proven → p.denote P []",
+    "intent": "A proven obligation's statement holds.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.checkEvidence_proven_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Obligation.discharge_disproven",
+    "statement": "(Obligation.discharge P id propId p ev rev).status = .disproven → ¬ p.denote P []",
+    "intent": "A disproven obligation's statement is false.",
+    "module": "Noema.Proof.Obligation",
+    "depends_on": [
+      "Noema.checkEvidence_disproven_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

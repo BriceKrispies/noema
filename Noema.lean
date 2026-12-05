@@ -17,3 +17,7 @@ import Noema.Sim.Sched
 import Noema.Semantics.Machine
 import Noema.Api.Codec
 import Noema.Project.Text
+import Noema.Semantics.Equiv
+import Noema.Proof.Prop
+import Noema.Proof.Decide
+import Noema.Proof.Obligation
