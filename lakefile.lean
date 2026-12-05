@@ -123,3 +123,9 @@ lean_exe noemagcctest where
   exeName := "noema-gcc-test"
   root := `NoemaTests.GccTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Native backend benchmark (WG-6254): factorial, a fold over 10^6 elements and a
+string-building loop, generated, built and timed (`NoemaTests/NativeBench.lean`). -/
+lean_exe noemanativebench where
+  exeName := "noema-native-bench"
+  root := `NoemaTests.NativeBench

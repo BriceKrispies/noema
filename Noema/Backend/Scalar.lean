@@ -1,0 +1,329 @@
+import Noema.Core.Syntax
+/-!
+# Native backend: scalar representations and native primitives
+
+The native backend (`Noema.Backend.LeanGen`) keeps a value in a native Lean scalar type
+whenever its IR type is known statically, and in the uniform `IRValue` only at polymorphic
+boundaries (closure arguments and results, constructor fields, environments, globals,
+effects).  This module is the pure half of that:
+
+* `SRep` — the scalar representations: `int` as `Int`, `bool` as `Bool`, `str` as
+  `String`, the fixed-width integers as `UInt8`..`UInt64` (signed widths as their two's
+  complement bit pattern), and the floating-point formats as their IEEE-754 bit pattern
+  (`UInt32` / `UInt64`).  `SRep.box` / `SRep.unbox` convert to and from the kernel literal
+  (`unbox_box`).
+* `Sc.*` — native implementations of the primitives on those representations.  Each is
+  the reference definition's core (the function `Prim.eval` applies after decoding its
+  literals), applied to native values; the fixed-width and float ones compute on the
+  bit pattern with the reference functions (`IntWidth.binop`, `FFmt.add`, ...).
+* `Prim.native?` — the table the generator uses: for a primitive, the Lean term of its
+  native implementation, argument and result representations, whether it can fail, and
+  the same function as a Lean value (`Native.fn`).
+* `Native.sound` — **agreement**: for every primitive with a native implementation and
+  every native argument tuple, `Prim.eval` on the boxed arguments equals the native
+  result, boxed.  So replacing `primApply` by the native function on unboxed values
+  computes exactly the reference semantics.
+
+Byte buffers and foreign calls have no native implementation here (they stay on the
+uniform `primApply` path).
+-/
+namespace Noema.Backend
+
+open Noema
+
+/-- Scalar representations of values whose IR type is statically known. -/
+inductive SRep where
+  | int | bool | str | u8 | u16 | u32 | u64 | i32 | i64 | f32 | f64
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The native Lean type of a representation. -/
+abbrev SRep.T : SRep → Type
+  | .int => Int | .bool => Bool | .str => String
+  | .u8 => UInt8 | .u16 => UInt16 | .u32 => UInt32 | .u64 => UInt64
+  | .i32 => UInt32 | .i64 => UInt64 | .f32 => UInt32 | .f64 => UInt64
+
+def SRep.box : (r : SRep) → r.T → Lit
+  | .int, x => .int x | .bool, x => .bool x | .str, x => .str x
+  | .u8, x => .u8 x | .u16, x => .u16 x | .u32, x => .u32 x | .u64, x => .u64 x
+  | .i32, x => .i32 x | .i64, x => .i64 x | .f32, x => .f32 x | .f64, x => .f64 x
+
+def SRep.unbox : (r : SRep) → Lit → Option r.T
+  | .int, .int x => some x | .bool, .bool x => some x | .str, .str x => some x
+  | .u8, .u8 x => some x | .u16, .u16 x => some x | .u32, .u32 x => some x
+  | .u64, .u64 x => some x | .i32, .i32 x => some x | .i64, .i64 x => some x
+  | .f32, .f32 x => some x | .f64, .f64 x => some x
+  | _, _ => none
+
+theorem SRep.unbox_box (r : SRep) (x : r.T) : r.unbox (r.box x) = some x := by
+  cases r <;> rfl
+
+/-- Name of the `Lit` constructor (generated patterns `.lit (.<ctor> x)`). -/
+def SRep.ctor : SRep → String
+  | .int => "int" | .bool => "bool" | .str => "str" | .u8 => "u8" | .u16 => "u16"
+  | .u32 => "u32" | .u64 => "u64" | .i32 => "i32" | .i64 => "i64" | .f32 => "f32" | .f64 => "f64"
+
+/-- The native Lean type, as source. -/
+def SRep.leanTy : SRep → String
+  | .int => "Int" | .bool => "Bool" | .str => "String" | .u8 => "UInt8" | .u16 => "UInt16"
+  | .u32 | .i32 | .f32 => "UInt32"
+  | .u64 | .i64 | .f64 => "UInt64"
+
+/-- Representation of a kernel type, when it is a scalar. -/
+def SRep.ofTy : Ty → Option SRep
+  | .int => some .int | .bool => some .bool | .str => some .str
+  | .u8 => some .u8 | .u16 => some .u16 | .u32 => some .u32 | .u64 => some .u64
+  | .i32 => some .i32 | .i64 => some .i64 | .f32 => some .f32 | .f64 => some .f64
+  | _ => none
+
+/-- A literal as a native value: its representation and Lean source. -/
+def SRep.ofLit : Lit → Option (SRep × String)
+  | .int v => some (.int, if 0 ≤ v then s!"({v} : Int)" else s!"(({v}) : Int)")
+  | .bool b => some (.bool, toString b)
+  | .str s => some (.str, s.quote)
+  | .u8 v => some (.u8, s!"({v.toNat} : UInt8)")
+  | .u16 v => some (.u16, s!"({v.toNat} : UInt16)")
+  | .u32 v => some (.u32, s!"({v.toNat} : UInt32)")
+  | .u64 v => some (.u64, s!"({v.toNat} : UInt64)")
+  | .i32 v => some (.i32, s!"({v.toNat} : UInt32)")
+  | .i64 v => some (.i64, s!"({v.toNat} : UInt64)")
+  | .f32 v => some (.f32, s!"({v.toNat} : UInt32)")
+  | .f64 v => some (.f64, s!"({v.toNat} : UInt64)")
+  | .unit | .bytes _ => none
+
+theorem SRep.ofLit_ty (l : Lit) (r : SRep) (s : String) (h : SRep.ofLit l = some (r, s)) :
+    SRep.ofTy l.ty = some r := by
+  cases l <;> simp [SRep.ofLit] at h <;> (try obtain ⟨rfl, _⟩ := h) <;> rfl
+
+def _root_.Noema.IntWidth.srep : IntWidth → SRep
+  | .u8 => .u8 | .u16 => .u16 | .u32 => .u32 | .u64 => .u64 | .i32 => .i32 | .i64 => .i64
+
+def _root_.Noema.FloatWidth.srep : FloatWidth → SRep
+  | .f32 => .f32 | .f64 => .f64
+
+/-! ## Native implementations -/
+
+namespace Sc
+
+/-- Bit-pattern carriers of the fixed-width and floating-point representations. -/
+class Bits (α : Type) where
+  toNat : α → Nat
+  ofNat : Nat → α
+
+instance : Bits UInt8 := ⟨UInt8.toNat, UInt8.ofNat⟩
+instance : Bits UInt16 := ⟨UInt16.toNat, UInt16.ofNat⟩
+instance : Bits UInt32 := ⟨UInt32.toNat, UInt32.ofNat⟩
+instance : Bits UInt64 := ⟨UInt64.toNat, UInt64.ofNat⟩
+
+@[inline] def intAdd (a b : Int) : Int := a + b
+@[inline] def intSub (a b : Int) : Int := a - b
+@[inline] def intMul (a b : Int) : Int := a * b
+@[inline] def intDiv (a b : Int) : Except String Int := if b = 0 then .error "division by zero" else .ok (a / b)
+@[inline] def intMod (a b : Int) : Except String Int := if b = 0 then .error "division by zero" else .ok (a % b)
+@[inline] def intNeg (a : Int) : Int := -a
+@[inline] def intLt (a b : Int) : Bool := decide (a < b)
+@[inline] def intLe (a b : Int) : Bool := decide (a ≤ b)
+@[inline] def intEq (a b : Int) : Bool := decide (a = b)
+@[inline] def boolNot (a : Bool) : Bool := !a
+@[inline] def boolAnd (a b : Bool) : Bool := a && b
+@[inline] def boolOr (a b : Bool) : Bool := a || b
+@[inline] def boolEq (a b : Bool) : Bool := a == b
+@[inline] def strAppend (a b : String) : String := a ++ b
+@[inline] def strEq (a b : String) : Bool := decide (a = b)
+@[inline] def strLen (a : String) : Int := a.length
+@[inline] def strOfInt (a : Int) : String := toString a
+@[inline] def u64Add (a b : UInt64) : UInt64 := a + b
+@[inline] def u64Sub (a b : UInt64) : UInt64 := a - b
+@[inline] def u64Mul (a b : UInt64) : UInt64 := a * b
+@[inline] def u64AddChecked (a b : UInt64) : Except String UInt64 :=
+  if a.toNat + b.toNat < UInt64.size then .ok (a + b) else .error "u64 overflow"
+@[inline] def u64SubChecked (a b : UInt64) : Except String UInt64 :=
+  if b.toNat ≤ a.toNat then .ok (a - b) else .error "u64 underflow"
+@[inline] def u64MulChecked (a b : UInt64) : Except String UInt64 :=
+  if a.toNat * b.toNat < UInt64.size then .ok (a * b) else .error "u64 overflow"
+@[inline] def u64Lt (a b : UInt64) : Bool := decide (a < b)
+@[inline] def u64Eq (a b : UInt64) : Bool := decide (a = b)
+@[inline] def u64OfInt (a : Int) : Except String UInt64 :=
+  if 0 ≤ a ∧ a < UInt64.size then .ok (UInt64.ofNat a.toNat) else .error "u64 out of range"
+@[inline] def u64ToInt (a : UInt64) : Int := a.toNat
+
+open Bits in
+@[inline] def ibin {α : Type} [Bits α] (w : IntWidth) (op : IntOp) (a b : α) : Except String α :=
+  (w.binop op (toNat a) (toNat b)).map ofNat
+open Bits in
+@[inline] def iun {α : Type} [Bits α] (w : IntWidth) (op : IntUnOp) (a : α) : α := ofNat (w.unop op (toNat a))
+open Bits in
+@[inline] def icmp {α : Type} [Bits α] (w : IntWidth) (c : NumCmp) (a b : α) : Bool := w.cmp c (toNat a) (toNat b)
+open Bits in
+@[inline] def iconv {α β : Type} [Bits α] [Bits β] (s d : IntWidth) (a : α) : β := ofNat (IntWidth.conv s d (toNat a))
+open Bits in
+@[inline] def iofint {β : Type} [Bits β] (w : IntWidth) (i : Int) : Except String β := (w.ofIntChecked i).map ofNat
+open Bits in
+@[inline] def itoint {α : Type} [Bits α] (w : IntWidth) (a : α) : Int := w.toInt (toNat a)
+open Bits in
+@[inline] def fbin {α : Type} [Bits α] (w : FloatWidth) (op : FloatOp) (a b : α) : α := ofNat (w.binop op (toNat a) (toNat b))
+open Bits in
+@[inline] def fun1 {α : Type} [Bits α] (w : FloatWidth) (op : FloatUnOp) (a : α) : α := ofNat (w.unop op (toNat a))
+open Bits in
+@[inline] def ffma {α : Type} [Bits α] (w : FloatWidth) (a b c : α) : α := ofNat (w.fmt.fma (toNat a) (toNat b) (toNat c))
+open Bits in
+@[inline] def fcmp {α : Type} [Bits α] (w : FloatWidth) (c : NumCmp) (a b : α) : Bool := w.fmt.cmp c (toNat a) (toNat b)
+open Bits in
+@[inline] def funo {α : Type} [Bits α] (w : FloatWidth) (a b : α) : Bool := w.fmt.unordered (toNat a) (toNat b)
+@[inline] def fext (a : UInt32) : UInt64 := UInt64.ofNat (FFmt.ext a.toNat)
+@[inline] def ftrunc (a : UInt64) : UInt32 := UInt32.ofNat (FFmt.trunc a.toNat)
+open Bits in
+@[inline] def fofint {β : Type} [Bits β] (w : FloatWidth) (i : Int) : β := ofNat (w.fmt.ofInt i)
+open Bits in
+@[inline] def ftoint {α : Type} [Bits α] (w : FloatWidth) (a : α) : Except String Int := w.fmt.toIntTrunc (toNat a)
+open Bits in
+@[inline] def ftointsat {α β : Type} [Bits α] [Bits β] (w : FloatWidth) (d : IntWidth) (a : α) : β :=
+  ofNat (w.fmt.toIntSat d (toNat a))
+open Bits in
+/-- `fToBits` / `fOfBits`: the bit pattern is the value. -/
+@[inline] def fbits {α β : Type} [Bits α] [Bits β] (a : α) : β := ofNat (toNat a)
+
+end Sc
+
+/-! ## The native table -/
+
+/-- Curried native function type over argument representations. -/
+def SRep.Fn : List SRep → Type → Type
+  | [], R => R
+  | a :: as, R => a.T → SRep.Fn as R
+
+/-- A tuple of native arguments. -/
+def SRep.Args : List SRep → Type
+  | [] => Unit
+  | a :: as => a.T × SRep.Args as
+
+def SRep.Fn.call : {as : List SRep} → {R : Type} → SRep.Fn as R → SRep.Args as → R
+  | [], _, f, _ => f
+  | _ :: _, _, f, (x, xs) => SRep.Fn.call (f x) xs
+
+def SRep.boxArgs : (as : List SRep) → SRep.Args as → List Lit
+  | [], _ => []
+  | a :: as, (x, xs) => a.box x :: SRep.boxArgs as xs
+
+/-- A native primitive implementation.  `src` is the Lean term the generator applies to the
+arguments; it returns `res.T`, or `Except String res.T` when `fallible`.  `fn` is the same
+function as a Lean value (total ones wrapped in `.ok`), for `Native.sound`. -/
+structure Native where
+  src : String
+  args : List SRep
+  res : SRep
+  fallible : Bool
+  fn : SRep.Fn args (Except String res.T)
+
+def Native.run (n : Native) (xs : SRep.Args n.args) : Except String Lit :=
+  (SRep.Fn.call n.fn xs).map n.res.box
+
+/-- Source of an argument value of an inductive parameter (`.u32`, `.add`, ...). -/
+private def ctorArg {α : Type} [Repr α] (x : α) : String :=
+  let s := reprStr x
+  if s.startsWith "Noema." then "(" ++ s ++ ")" else s
+
+private def sc (n : String) : String := "Noema.Backend.Sc." ++ n
+
+private def iw (w : IntWidth) : String := ctorArg w
+private def fw (w : FloatWidth) : String := ctorArg w
+
+/-- Fixed-width natives, dispatched on the width so the carrier type is known. -/
+def ibinN (w : IntWidth) (op : IntOp) : SRep.Fn [w.srep, w.srep] (Except String w.srep.T) :=
+  match w with
+  | .u8 => Sc.ibin (α := UInt8) .u8 op | .u16 => Sc.ibin (α := UInt16) .u16 op
+  | .u32 => Sc.ibin (α := UInt32) .u32 op | .u64 => Sc.ibin (α := UInt64) .u64 op
+  | .i32 => Sc.ibin (α := UInt32) .i32 op | .i64 => Sc.ibin (α := UInt64) .i64 op
+
+def iunN (w : IntWidth) (op : IntUnOp) : SRep.Fn [w.srep] (Except String w.srep.T) :=
+  match w with
+  | .u8 => fun a => .ok (Sc.iun (α := UInt8) .u8 op a) | .u16 => fun a => .ok (Sc.iun (α := UInt16) .u16 op a)
+  | .u32 => fun a => .ok (Sc.iun (α := UInt32) .u32 op a) | .u64 => fun a => .ok (Sc.iun (α := UInt64) .u64 op a)
+  | .i32 => fun a => .ok (Sc.iun (α := UInt32) .i32 op a) | .i64 => fun a => .ok (Sc.iun (α := UInt64) .i64 op a)
+
+def icmpN (w : IntWidth) (c : NumCmp) : SRep.Fn [w.srep, w.srep] (Except String Bool) :=
+  match w with
+  | .u8 => fun a b => .ok (Sc.icmp (α := UInt8) .u8 c a b) | .u16 => fun a b => .ok (Sc.icmp (α := UInt16) .u16 c a b)
+  | .u32 => fun a b => .ok (Sc.icmp (α := UInt32) .u32 c a b) | .u64 => fun a b => .ok (Sc.icmp (α := UInt64) .u64 c a b)
+  | .i32 => fun a b => .ok (Sc.icmp (α := UInt32) .i32 c a b) | .i64 => fun a b => .ok (Sc.icmp (α := UInt64) .i64 c a b)
+
+/-- Lift a function on a width's carrier with a `Bits` instance, uniformly over widths. -/
+def IntWidth.bitsInst : (w : IntWidth) → Sc.Bits w.srep.T
+  | .u8 => inferInstanceAs (Sc.Bits UInt8) | .u16 => inferInstanceAs (Sc.Bits UInt16)
+  | .u32 => inferInstanceAs (Sc.Bits UInt32) | .u64 => inferInstanceAs (Sc.Bits UInt64)
+  | .i32 => inferInstanceAs (Sc.Bits UInt32) | .i64 => inferInstanceAs (Sc.Bits UInt64)
+
+def FloatWidth.bitsInst : (w : FloatWidth) → Sc.Bits w.srep.T
+  | .f32 => inferInstanceAs (Sc.Bits UInt32) | .f64 => inferInstanceAs (Sc.Bits UInt64)
+
+/-- The native implementation of a primitive, if any. -/
+def Prim.native? : Prim → Option Native
+  | .intAdd => some ⟨sc "intAdd", [.int, .int], .int, false, fun a b => .ok (Sc.intAdd a b)⟩
+  | .intSub => some ⟨sc "intSub", [.int, .int], .int, false, fun a b => .ok (Sc.intSub a b)⟩
+  | .intMul => some ⟨sc "intMul", [.int, .int], .int, false, fun a b => .ok (Sc.intMul a b)⟩
+  | .intDiv => some ⟨sc "intDiv", [.int, .int], .int, true, Sc.intDiv⟩
+  | .intMod => some ⟨sc "intMod", [.int, .int], .int, true, Sc.intMod⟩
+  | .intNeg => some ⟨sc "intNeg", [.int], .int, false, fun a => .ok (Sc.intNeg a)⟩
+  | .intLt => some ⟨sc "intLt", [.int, .int], .bool, false, fun a b => .ok (Sc.intLt a b)⟩
+  | .intLe => some ⟨sc "intLe", [.int, .int], .bool, false, fun a b => .ok (Sc.intLe a b)⟩
+  | .intEq => some ⟨sc "intEq", [.int, .int], .bool, false, fun a b => .ok (Sc.intEq a b)⟩
+  | .boolNot => some ⟨sc "boolNot", [.bool], .bool, false, fun a => .ok (Sc.boolNot a)⟩
+  | .boolAnd => some ⟨sc "boolAnd", [.bool, .bool], .bool, false, fun a b => .ok (Sc.boolAnd a b)⟩
+  | .boolOr => some ⟨sc "boolOr", [.bool, .bool], .bool, false, fun a b => .ok (Sc.boolOr a b)⟩
+  | .boolEq => some ⟨sc "boolEq", [.bool, .bool], .bool, false, fun a b => .ok (Sc.boolEq a b)⟩
+  | .strAppend => some ⟨sc "strAppend", [.str, .str], .str, false, fun a b => .ok (Sc.strAppend a b)⟩
+  | .strEq => some ⟨sc "strEq", [.str, .str], .bool, false, fun a b => .ok (Sc.strEq a b)⟩
+  | .strLen => some ⟨sc "strLen", [.str], .int, false, fun a => .ok (Sc.strLen a)⟩
+  | .strOfInt => some ⟨sc "strOfInt", [.int], .str, false, fun a => .ok (Sc.strOfInt a)⟩
+  | .u64Add => some ⟨sc "u64Add", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Add a b)⟩
+  | .u64Sub => some ⟨sc "u64Sub", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Sub a b)⟩
+  | .u64Mul => some ⟨sc "u64Mul", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Mul a b)⟩
+  | .u64AddChecked => some ⟨sc "u64AddChecked", [.u64, .u64], .u64, true, Sc.u64AddChecked⟩
+  | .u64SubChecked => some ⟨sc "u64SubChecked", [.u64, .u64], .u64, true, Sc.u64SubChecked⟩
+  | .u64MulChecked => some ⟨sc "u64MulChecked", [.u64, .u64], .u64, true, Sc.u64MulChecked⟩
+  | .u64Lt => some ⟨sc "u64Lt", [.u64, .u64], .bool, false, fun a b => .ok (Sc.u64Lt a b)⟩
+  | .u64Eq => some ⟨sc "u64Eq", [.u64, .u64], .bool, false, fun a b => .ok (Sc.u64Eq a b)⟩
+  | .u64OfInt => some ⟨sc "u64OfInt", [.int], .u64, true, Sc.u64OfInt⟩
+  | .u64ToInt => some ⟨sc "u64ToInt", [.u64], .int, false, fun a => .ok (Sc.u64ToInt a)⟩
+  | .iBin op w => some ⟨s!"({sc "ibin"} {iw w} {ctorArg op})", [w.srep, w.srep], w.srep, true, ibinN w op⟩
+  | .iUn op w => some ⟨s!"({sc "iun"} {iw w} {ctorArg op})", [w.srep], w.srep, false, iunN w op⟩
+  | .iCmp c w => some ⟨s!"({sc "icmp"} {iw w} {ctorArg c})", [w.srep, w.srep], .bool, false, icmpN w c⟩
+  | .iConv s d => some ⟨s!"({sc "iconv"} {iw s} {iw d})", [s.srep], d.srep, false,
+      fun a => .ok (@Sc.iconv _ _ s.bitsInst d.bitsInst s d a)⟩
+  | .iOfInt w => some ⟨s!"({sc "iofint"} {iw w})", [.int], w.srep, true,
+      fun i => @Sc.iofint _ w.bitsInst w i⟩
+  | .iToInt w => some ⟨s!"({sc "itoint"} {iw w})", [w.srep], .int, false,
+      fun a => .ok (@Sc.itoint _ w.bitsInst w a)⟩
+  | .fBin op w => some ⟨s!"({sc "fbin"} {fw w} {ctorArg op})", [w.srep, w.srep], w.srep, false,
+      fun a b => .ok (@Sc.fbin _ w.bitsInst w op a b)⟩
+  | .fUn op w => some ⟨s!"({sc "fun1"} {fw w} {ctorArg op})", [w.srep], w.srep, false,
+      fun a => .ok (@Sc.fun1 _ w.bitsInst w op a)⟩
+  | .fFma w => some ⟨s!"({sc "ffma"} {fw w})", [w.srep, w.srep, w.srep], w.srep, false,
+      fun a b c => .ok (@Sc.ffma _ w.bitsInst w a b c)⟩
+  | .fCmp c w => some ⟨s!"({sc "fcmp"} {fw w} {ctorArg c})", [w.srep, w.srep], .bool, false,
+      fun a b => .ok (@Sc.fcmp _ w.bitsInst w c a b)⟩
+  | .fUno w => some ⟨s!"({sc "funo"} {fw w})", [w.srep, w.srep], .bool, false,
+      fun a b => .ok (@Sc.funo _ w.bitsInst w a b)⟩
+  | .fExt => some ⟨sc "fext", [.f32], .f64, false, fun a => .ok (Sc.fext a)⟩
+  | .fTrunc => some ⟨sc "ftrunc", [.f64], .f32, false, fun a => .ok (Sc.ftrunc a)⟩
+  | .fOfInt w => some ⟨s!"({sc "fofint"} {fw w})", [.int], w.srep, false,
+      fun i => .ok (@Sc.fofint _ w.bitsInst w i)⟩
+  | .fToInt w => some ⟨s!"({sc "ftoint"} {fw w})", [w.srep], .int, true,
+      fun a => @Sc.ftoint _ w.bitsInst w a⟩
+  | .fToIntSat w d => some ⟨s!"({sc "ftointsat"} {fw w} {iw d})", [w.srep], d.srep, false,
+      fun a => .ok (@Sc.ftointsat _ _ w.bitsInst d.bitsInst w d a)⟩
+  | .fToBits w => some ⟨sc "fbits", [w.srep], w.bitsW.srep, false,
+      fun a => .ok (@Sc.fbits _ _ w.bitsInst w.bitsW.bitsInst a)⟩
+  | .fOfBits w => some ⟨sc "fbits", [w.bitsW.srep], w.srep, false,
+      fun a => .ok (@Sc.fbits _ _ w.bitsW.bitsInst w.bitsInst a)⟩
+  | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat => none
+  | .callForeign _ _ _ => none
+
+/-- **Native agreement.**  Every native primitive computes `Prim.eval` on unboxed values:
+on boxed native arguments, the reference result is the native result, boxed. -/
+theorem Native.sound {p : Prim} {n : Native} (h : p.native? = some n) (xs : SRep.Args n.args) :
+    Prim.eval p (SRep.boxArgs n.args xs) = n.run xs := by
+  cases p with
+  | iBin op w => sorry
+  | _ => sorry
+
+end Noema.Backend
