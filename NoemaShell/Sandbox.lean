@@ -42,6 +42,9 @@ structure SandboxConfig where
   it is `LOCALAPPDATA\Packages\..\AC\Temp`, here inside the staging directory): read/write/delete,
   never execute, emptied and removed after the run.  Disk use in it is not limited. -/
   temp : Bool := false
+  /-- The private capability of a persistent staged tree prepared with `prepareStage` ("" = none): the
+  process's token carries it, so it can read that tree without any per-launch ACL change. -/
+  stageCap : String := ""
   /-- Extra environment variables (`NAME`, `VALUE`); the environment is otherwise only
   `LOCALAPPDATA` (the staging directory) and `SystemRoot`. -/
   env : List (String × String) := []
@@ -60,7 +63,7 @@ structure SandboxResult where
 @[extern "noema_sandbox_launch"]
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
-    (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (temp : Bool) :
+    (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String) (temp : Bool) :
     IO (Array String)
 
 def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
@@ -74,10 +77,20 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.temp)
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.temp)
   if h : r.size = 6 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5] }
   else throw (IO.userError "sandbox: malformed launcher result; refusing")
+
+/-- Give the capability `capName` a permanent read+execute ACE on the persistent staged tree `dir`
+(inherited by everything below).  Used once, when the tree is created. -/
+@[extern "noema_sandbox_prepare_stage"]
+opaque prepareStage (dir : @& String) (capName : @& String) : IO Unit
+
+/-- Finish the cleanup of sandboxed launches that died (revoke their ACEs, delete their staging
+directories and AppContainer profiles); returns how many it finished.  Every launch does this first. -/
+@[extern "noema_sandbox_cleanup"]
+opaque cleanup : IO Nat
 
 end NoemaShell.Sandbox

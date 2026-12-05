@@ -12,6 +12,8 @@ def usage : String :=
   "noema [--db PATH] call METHOD [PARAMS] answer one request (PARAMS: JSON object)\n" ++
   "noema [--db PATH] bench init | list | run [NAMES] | history [NAME] | compare A B   benchmark harness and scoreboard
 " ++
+  "noema sandbox cleanup                  finish the cleanup of sandboxed launches that died (ACEs, staging directories, profiles)
+" ++
   "noema describe                         print the self-description of the API\n" ++
   "noema telemetry summary FILE           summarise a telemetry file (top spans, counters, threads)\n" ++
   "noema --telemetry[=PATH] ...           record spans to PATH (JSON Lines; default noema-telemetry.jsonl); off by default\n" ++
@@ -86,6 +88,9 @@ def dispatch (db? : Option String) (permitted : Authority.Policy) (pp : Primitiv
   | ["export", f] => withDb db? fun db => orFail (Store.exportFile db f)
   | ["gc"] => withDb db? fun db => do let n ← orFail (Store.gc db); IO.println s!"\{\"collected\":{n}}"
   | ["telemetry", "summary", f] => Telemetry.summary f
+  | ["sandbox", "cleanup"] => do
+    let n ← Sandbox.cleanup
+    IO.println s!"\{\"finished\":{n}}"; pure 0
   | _ => do IO.eprintln usage; pure 2
 where
   withDb (db? : Option String) (f : Sqlite.Db → IO Unit) : IO UInt32 := do

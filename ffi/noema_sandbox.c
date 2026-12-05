@@ -20,9 +20,17 @@ static lean_obj_res io_err(const char *msg) {
 #ifndef _WIN32
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
-    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, uint8_t want_temp, lean_obj_arg w) {
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap, uint8_t want_temp, lean_obj_arg w) {
   (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
-  (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)want_temp; (void)w;
+  (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)want_temp; (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
+LEAN_EXPORT lean_obj_res noema_sandbox_prepare_stage(b_lean_obj_arg dir, b_lean_obj_arg capname, lean_obj_arg w) {
+  (void)dir; (void)capname; (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
+LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
+  (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
 #else
@@ -58,11 +66,11 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 /* Not declared by the MinGW headers; exported by userenv.dll. */
 HRESULT WINAPI CreateAppContainerProfile(PCWSTR, PCWSTR, PCWSTR, PSID_AND_ATTRIBUTES, DWORD, PSID *);
 HRESULT WINAPI DeriveAppContainerSidFromAppContainerName(PCWSTR, PSID *);
+HRESULT WINAPI DeleteAppContainerProfile(PCWSTR);
 
 #define OUT_CAP (16u * 1024u * 1024u)
 #define MAX_GRANTS 32
 #define MAX_TREE 256
-static const WCHAR *PROFILE = L"noema.sandbox.v1";
 
 typedef struct { HANDLE h; char *buf; size_t len; } Reader;
 typedef struct { HANDLE h; const char *buf; size_t len; } Writer;
@@ -190,7 +198,7 @@ static void rm_contents(const WCHAR *dir, int depth) {
 }
 
 /* Add (add=1) or revoke (add=0) explicit ACEs for `sid` on `path` (inherited by children). */
-static int acl_edit(const WCHAR *path, PSID sid, DWORD mask, int add) {
+static int acl_edit_unlocked(const WCHAR *path, PSID sid, DWORD mask, int add) {
   PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
   DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &old, NULL, &sd);
   if (rc != ERROR_SUCCESS) { SetLastError(rc); return fail("GetNamedSecurityInfo"); }
@@ -213,7 +221,152 @@ out:
   return ok;
 }
 
+/* Changing a DACL is read-modify-write (GetNamedSecurityInfo, SetEntriesInAcl, SetNamedSecurityInfo, then
+   propagation to the children): two processes editing the same directory at once lose one another's ACE.
+   Every edit therefore runs under one machine-wide (per session) named mutex.  Each launch has its own
+   AppContainer SID, so what is serialised is only the edit itself, never a running child. */
+static int acl_edit(const WCHAR *path, PSID sid, DWORD mask, int add) {
+  HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\Noema.Sandbox.AclEdit.v1");
+  if (!m) return fail("ACL edit lock");
+  DWORD r = WaitForSingleObject(m, 300000); /* WAIT_ABANDONED: the holder died; the DACL it was writing is still consistent */
+  if (r != WAIT_OBJECT_0 && r != WAIT_ABANDONED) { CloseHandle(m); return failc("ACL edit lock timed out", r); }
+  int ok = acl_edit_unlocked(path, sid, mask, add);
+  ReleaseMutex(m); CloseHandle(m);
+  return ok;
+}
+
 static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
+
+/*
+ * Per-launch AppContainer and the crash journal (WG-6268).
+ *
+ * Every launch creates its own AppContainer profile (a name from the process id and a high-resolution
+ * counter), so the AppContainer SID is unique to that launch.  Its ACEs on grant directories are therefore
+ * never shared with another launch: revoking them (REVOKE_ACCESS removes every ACE of a SID) cannot take
+ * access away from a concurrent run.  The profile is deleted after the run.
+ *
+ * Before a launch changes anything it records, in a journal file under %LOCALAPPDATA%\Noema\sandbox\pending,
+ * its owner (process id and creation time), its profile name, each granted directory and its staging
+ * directory.  The file is removed once the ACEs are revoked and the staging directory deleted.  A launch
+ * (and `noema sandbox cleanup`) first finishes the work of every journal whose owner process is gone: it
+ * revokes the dead profile's ACEs, deletes the staging directory and the profile.
+ */
+static int journal_dir(WCHAR *out, size_t cap) {
+  WCHAR la[MAX_PATH];
+  DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH - 64) return 0;
+  const WCHAR *parts[3] = { L"Noema", L"sandbox", L"pending" };
+  swprintf(out, cap, L"%ls", la);
+  for (int i = 0; i < 3; i++) {
+    size_t l = wcslen(out); swprintf(out + l, cap - l, L"\\%ls", parts[i]);
+    if (!CreateDirectoryW(out, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return 0;
+  }
+  return 1;
+}
+
+static int journal_add(const WCHAR *jpath, WCHAR tag, const WCHAR *text) {
+  HANDLE h = CreateFileW(jpath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  size_t L = wcslen(text) + 4; WCHAR *line = (WCHAR *)malloc(L * sizeof(WCHAR));
+  swprintf(line, L, L"%lc %ls\n", tag, text);
+  DWORD w = 0; int ok = WriteFile(h, line, (DWORD)(wcslen(line) * sizeof(WCHAR)), &w, NULL);
+  free(line); CloseHandle(h); return ok;
+}
+
+static int owner_alive(DWORD pid, ULONGLONG ctime) {
+  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!p) return GetLastError() == ERROR_ACCESS_DENIED; /* unknown: assume alive */
+  FILETIME c, e, k, u; DWORD code = 0; int alive = 0;
+  if (GetProcessTimes(p, &c, &e, &k, &u) && GetExitCodeProcess(p, &code) && code == STILL_ACTIVE) {
+    ULONGLONG t = ((ULONGLONG)c.dwHighDateTime << 32) | c.dwLowDateTime;
+    alive = (t == ctime);
+  }
+  CloseHandle(p); return alive;
+}
+
+/* Finish the cleanup of every journal whose owner is gone.  Returns the number finished. */
+static unsigned sweep_stale(void) {
+  WCHAR dir[MAX_PATH + 64]; unsigned done = 0;
+  if (!journal_dir(dir, MAX_PATH + 64)) return 0;
+  WCHAR pat[MAX_PATH + 80]; swprintf(pat, MAX_PATH + 80, L"%ls\\*.txt", dir);
+  WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pat, &fd);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  do {
+    WCHAR jp[MAX_PATH + 160]; swprintf(jp, MAX_PATH + 160, L"%ls\\%ls", dir, fd.cFileName);
+    HANDLE f = CreateFileW(jp, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) continue; /* being written by a live launch */
+    DWORD sz = GetFileSize(f, NULL), got = 0;
+    if (sz == INVALID_FILE_SIZE || sz > (1u << 20)) { CloseHandle(f); continue; }
+    WCHAR *buf = (WCHAR *)calloc(sz / sizeof(WCHAR) + 2, sizeof(WCHAR));
+    int rd = buf && ReadFile(f, buf, sz, &got, NULL); CloseHandle(f);
+    if (!rd) { free(buf); continue; }
+    WCHAR profile[128]; swprintf(profile, 128, L"%ls", fd.cFileName);
+    { WCHAR *dot = wcsrchr(profile, L'.'); if (dot) *dot = 0; }
+    /* first line: P <pid> <creation time> */
+    DWORD pid = 0; unsigned long long ct = 0;
+    if (swscanf(buf, L"P %lu %llu", &pid, &ct) != 2) { free(buf); continue; }
+    if (owner_alive(pid, ct)) { free(buf); continue; }
+    PSID sid = NULL; int clean = 1;
+    if (FAILED(DeriveAppContainerSidFromAppContainerName(profile, &sid)) || !sid) { free(buf); continue; }
+    for (WCHAR *line = buf; line && *line;) {
+      WCHAR *nl = wcschr(line, L'\n'); if (nl) *nl = 0;
+      if ((line[0] == L'G' || line[0] == L'S') && line[1] == L' ' && line[2]) {
+        const WCHAR *path = line + 2;
+        DWORD at = GetFileAttributesW(path);
+        if (at != INVALID_FILE_ATTRIBUTES) {
+          if (line[0] == L'G') { if (!acl_edit(path, sid, 0, 0)) clean = 0; }
+          else {
+            const WCHAR *b = wcsrchr(path, L'\\'); b = b ? b + 1 : path;
+            if (!wcsncmp(b, L"noema-sbx-", 10)) { rm_contents(path, 0); RemoveDirectoryW(path); }
+          }
+        }
+      }
+      line = nl ? nl + 1 : NULL;
+    }
+    FreeSid(sid); free(buf);
+    if (clean) { DeleteAppContainerProfile(profile); DeleteFileW(jp); done++; }
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+  return done;
+}
+
+/* The SID of the capability `name` (a name private to Noema; no system resource refers to it).  Free with free(). */
+static PSID derive_capability_sid(const char *name) {
+  typedef BOOL (WINAPI *Fn)(LPCWSTR, PSID **, DWORD *, PSID **, DWORD *);
+  HMODULE k = LoadLibraryW(L"kernelbase.dll");
+  Fn fn = k ? (Fn)GetProcAddress(k, "DeriveCapabilitySidsFromName") : NULL;
+  if (!fn) { fail("DeriveCapabilitySidsFromName is not available"); return NULL; }
+  WCHAR *wn = to_wide(name); if (!wn) { fail("capability name"); return NULL; }
+  PSID *gs = NULL, *cs = NULL; DWORD ng = 0, nc = 0; PSID out = NULL;
+  if (fn(wn, &gs, &ng, &cs, &nc) && nc >= 1) {
+    DWORD l = GetLengthSid(cs[0]); out = malloc(l);
+    if (out && !CopySid(l, out, cs[0])) { free(out); out = NULL; }
+  } else fail("derive capability SID");
+  for (DWORD i = 0; i < ng; i++) LocalFree(gs[i]);
+  for (DWORD i = 0; i < nc; i++) LocalFree(cs[i]);
+  if (gs) LocalFree(gs);
+  if (cs) LocalFree(cs);
+  free(wn); return out;
+}
+
+/* noema_sandbox_prepare_stage dir capName: a persistent staged tree.  Gives the capability `capName` a
+   read+execute ACE on `dir`, inherited by everything below; the ACE is never revoked (the tree is a private
+   copy that only launches asking for this capability can read; see docs/SECURITY.md). */
+LEAN_EXPORT lean_obj_res noema_sandbox_prepare_stage(b_lean_obj_arg dir, b_lean_obj_arg capname, lean_obj_arg w) {
+  (void)w; g_err[0] = 0;
+  WCHAR *wd = to_wide(lean_string_cstr(dir)); if (!wd) return io_err("sandbox: stage path is not valid UTF-8");
+  PSID sid = derive_capability_sid(lean_string_cstr(capname));
+  int ok = sid && acl_edit(wd, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, 1);
+  free(sid); free(wd);
+  if (!ok) return io_err(g_err[0] ? g_err : "sandbox: stage grant failed");
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* noema_sandbox_cleanup: finish the cleanup of launches that died; returns how many were finished. */
+LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
+  (void)w;
+  return lean_io_result_mk_ok(lean_uint64_to_nat((uint64_t)sweep_stale()));
+}
 
 /*
  * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes staged env maxProcs treeRel treeSrc exeRel
@@ -229,10 +382,11 @@ static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
-    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, uint8_t want_temp, lean_obj_arg w) {
+    uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap, uint8_t want_temp, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
-  PSID acsid = NULL; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
+  PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
+  SID_AND_ATTRIBUTES capattr; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
   HANDLE inR = NULL, inW = NULL, outR = NULL, outW = NULL, errR = NULL, errW = NULL;
   HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
   LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
@@ -287,10 +441,17 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   }
 
   /* --- AppContainer profile, no capabilities --- */
-  { HRESULT hr = CreateAppContainerProfile(PROFILE, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
-    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) hr = DeriveAppContainerSidFromAppContainerName(PROFILE, &acsid);
-    if (FAILED(hr) || !acsid) { failc("AppContainer profile", (DWORD)hr); goto done; } }
+  sweep_stale(); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+  { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
+    swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart);
+    HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    if (FAILED(hr) || !acsid) { failc("AppContainer profile", (DWORD)hr); goto done; }
+    profile_made = 1; }
   sc.AppContainerSid = acsid; sc.Capabilities = NULL; sc.CapabilityCount = 0;
+  if (lean_string_size(stagecap) > 1) { /* the one private capability of a persistent staged tree */
+    capsid = derive_capability_sid(lean_string_cstr(stagecap)); if (!capsid) goto done;
+    capattr.Sid = capsid; capattr.Attributes = SE_GROUP_ENABLED;
+    sc.Capabilities = &capattr; sc.CapabilityCount = 1; }
 
   /* --- staging directory with a private copy of the executable --- */
   { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
@@ -300,6 +461,14 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     wstage = _wcsdup(d);
     if (!CreateDirectoryW(wstage, NULL)) { fail("create staging directory"); goto done; }
     stage_made = 1;
+    /* journal first: owner, profile, staging directory; each grant is added before its ACE is written */
+    { WCHAR jd[MAX_PATH + 64]; WCHAR line[96];
+      if (!journal_dir(jd, MAX_PATH + 64)) { fail("journal directory"); goto done; }
+      swprintf(jpath, MAX_PATH + 160, L"%ls\\%ls.txt", jd, profile);
+      FILETIME ct, et, kt, ut; GetProcessTimes(GetCurrentProcess(), &ct, &et, &kt, &ut);
+      swprintf(line, 96, L"%lu %llu", (unsigned long)GetCurrentProcessId(), (unsigned long long)((((ULONGLONG)ct.dwHighDateTime) << 32) | ct.dwLowDateTime));
+      if (!journal_add(jpath, L'P', line) || !journal_add(jpath, L'S', wstage)) { fail("write journal"); goto done; }
+      journaled = 1; }
     if (!acl_edit(wstage, acsid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, 1)) goto done;
     const WCHAR *base = wcsrchr(wexe, L'\\'); const WCHAR *base2 = wcsrchr(wexe, L'/');
     if (base2 > base) base = base2;
@@ -348,7 +517,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 
   /* --- private temp directory (GetTempPath in an AppContainer is LOCALAPPDATA\Packages\<profile>\AC\Temp) --- */
   if (want_temp) {
-    const WCHAR *parts[4] = { L"Packages", PROFILE, L"AC", L"Temp" };
+    const WCHAR *parts[4] = { L"Packages", profile, L"AC", L"Temp" };
     size_t L = wcslen(wstage) + 256;
     WCHAR *d = (WCHAR *)calloc(L, sizeof(WCHAR));
     swprintf(d, L, L"%ls", wstage);
@@ -383,6 +552,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 
   /* --- directory grants --- */
   for (size_t i = 0; i < ng; i++) {
+    if (!journal_add(jpath, L'G', gpaths[i])) { fail("write journal"); goto done; }
     gdone[i] = 1; /* mark first so a partial failure still revokes */
     if (!acl_edit(gpaths[i], acsid, gmask[i], 1)) goto done;
   }
@@ -522,8 +692,12 @@ done:
     for (size_t i = 0; i < nsf; i++) { DeleteFileW(sfiles[i]); free(sfiles[i]); } /* includes the executable (wstaged) */
     for (size_t i = nsd; i > 0; i--) { if (want_temp) rm_contents(sdirs[i - 1], 0); RemoveDirectoryW(sdirs[i - 1]); free(sdirs[i - 1]); }
     if (stage_made) RemoveDirectoryW(wstage);
-    if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); } }
+    if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); }
+    if (!cleanup_err) { /* nothing left to finish: the profile and the journal go */
+      if (profile_made) DeleteAppContainerProfile(profile);
+      if (journaled) DeleteFileW(jpath); } }
   if (acsid) FreeSid(acsid);
+  free(capsid);
   free(envblock); free(wexe); free(wstage); free(cmd.s);
   if (!result) return io_err(g_err[0] ? g_err : "sandbox: unknown failure; refusing to run");
   return result;
