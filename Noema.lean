@@ -12,3 +12,9 @@ import Noema.Graph.Canon
 import Noema.Graph.Hash
 import Noema.Build.Named
 import Noema.Authority
+import Noema.Compile.IR
+import Noema.Compile.IRLower
+import Noema.Compile.IRSim
+import Noema.Compile.IROptSim
+import Noema.Compile.IRFold
+import Noema.Compile.IRDle

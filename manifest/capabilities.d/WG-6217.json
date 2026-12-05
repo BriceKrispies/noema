@@ -1,0 +1,80 @@
+[
+  {
+    "capability": "Typed first-order IR shared by native and Wasm backends: lifted unary functions, closure records (code index + captured environment), globals per definition, tagged records, case, primitives, ite, perform, fail; IR machine (irStep/irRun/irResume) with the kernel's outcome interface",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IR"
+    ],
+    "limitations": [
+      "Closures capture the whole environment (flat closures): kernel case alternatives bind a runtime-determined number of fields, so static capture lists would need type-directed lowering; capture narrowing is not implemented",
+      "IR values keep the constructor's type name (unused at run time) so values correspond one-to-one with kernel constructor values"
+    ]
+  },
+  {
+    "capability": "Lowering Snapshot × Expr → Except Diag IRProgram (closure conversion, type erasure, definitions as globals including recursive and mutually recursive ones)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IRLower"
+    ],
+    "limitations": [
+      "Every definition of the snapshot becomes a global (no reachability pruning)",
+      "Lowering fails only on references to non-definitions (Diag.unknownDef); lower_complete shows it succeeds on well-typed snapshots and entries"
+    ]
+  },
+  {
+    "capability": "Verified lowering: lock-step simulation of the kernel CEK machine by the IR machine for every fuel (values, requests, resumption, failures, stuck, exhaustion; equal step counts), both directions",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IRSim"
+    ],
+    "limitations": [
+      "ValRel relates closures through their environments and code (LowE of the body); there is no decoding of IR closures back into kernel closures"
+    ]
+  },
+  {
+    "capability": "IR well-formedness and never-stuck",
+    "status": "partial",
+    "modules": [
+      "Noema.Compile.IRSim"
+    ],
+    "limitations": [
+      "IRProgram.wf checks closure code and global indices; functions are unary so arities match by construction",
+      "No static variable-scope check: depths below a case alternative are runtime-determined. Instead lower_not_stuck proves the IR machine is never stuck on programs lowered from well-typed ones",
+      "No standalone IR type system; IR typing is inherited from kernel typing through the simulation"
+    ]
+  },
+  {
+    "capability": "Constant folding of primitive applications on literal arguments, with forward/backward behaviour preservation against the IR semantics",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IROptSim",
+      "Noema.Compile.IRFold"
+    ],
+    "limitations": [
+      "Only successful Prim.eval results are folded; failing applications stay in place (failure preserved, not turned into fail nodes)",
+      "Preservation is stated for non-exhausted outcomes; the folded program may need fewer steps"
+    ]
+  },
+  {
+    "capability": "Dead-let elimination of pure bound expressions, with forward/backward behaviour preservation against the IR semantics",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IROptSim",
+      "Noema.Compile.IRDle"
+    ],
+    "limitations": [
+      "Bound expression must be a literal or a closure record (pure, terminating, effect-free); variables and other pure-but-possibly-stuck expressions are not dropped",
+      "The body must not read the slot, must build no closure, and its case alternatives must be environment-free (canDrop 0 b); otherwise the let is kept"
+    ]
+  },
+  {
+    "capability": "IR pretty projection (IRProgram.render) and deterministic canonical byte encoding (IRProgram.encode) from Noema.Graph.Canon primitives",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IR"
+    ],
+    "limitations": [
+      "No decoder and no injectivity proof for the IR encoding (tagged, length-prefixed format like Canon.encExpr)"
+    ]
+  }
+]
