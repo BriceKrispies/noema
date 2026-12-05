@@ -1,0 +1,555 @@
+import Lean
+import Noema
+import Noema.Nyn.NMIR
+import NoemaShell.Ingest
+import NoemaShell.ExecMethods
+import NoemaShell.ToolRun
+import NoemaShell.Rpc
+import NoemaShell.Sandbox
+import NynPlugin.Lower
+/-!
+# `noema-cemit-probe`: the MIR → C emitter slice, as Noema definitions, on valley functions (WG-6252)
+
+Speed probe for WG-6234.  Steps (each timed, `docs/design/c-emitter.md` §6):
+
+1. decode the valley's NMIR file (`Noema.Nyn.NMIR.decode`) and pick the probe functions;
+2. **adapter** (plugin, shell side): each NMIR function → a `NynPlugin.Fn` (parsing NMIR v1's
+   descriptor forms), then → a Noema expression of type `lean.NynPlugin.Fn`;
+3. **ingest** the emitter (`NynPlugin.Lower`, `Codegen.*`) into kernel objects and **commit** them,
+   the input data and the entry definitions with one `txn.commit` through the API (the request is
+   also written to `out/cemit/commit.jsonl`, so `noema rpc < out/cemit/commit.jsonl` replays it);
+4. run the emitter: compiled Lean (the same source, a ceiling and a differential oracle), the
+   **reference machine** (`expr.eval` through the API) and the **native backend**
+   (`compile.native` through the API, then the executable);
+5. compile the emitted C with the pinned MinGW gcc as a `tool` object inside the sandbox
+   (`tool.run`, `-c`), and build and run a small harness for functions without runtime calls.
+
+Usage: `noema-cemit-probe [--nmir FILE] [--skip-ref] [--skip-native] [--only N]`.
+Writes everything under `out/cemit/`.
+-/
+open Lean Noema Noema.Json Noema.Api NoemaShell
+
+namespace CEmitProbe
+
+abbrev NM := Noema.Nyn.NMIR.Module
+abbrev NF := Noema.Nyn.NMIR.Function
+
+def defaultNmir : String :=
+  "C:/dev/rho/.claude/worktrees/wg-6233/out/wg6233-valley-2/b/nemora_render.nmir"
+
+/-- The probe set: real valley functions covering integer and float arithmetic, comparisons,
+branches, loops, switches, calls, loads/stores, stack objects, statics and runtime checks. -/
+def probeNames : List String :=
+  [ "nyn.engine.camera.free_fly.fly_heading_deg", "nyn.engine.camera.free_fly.fly_speed",
+    "nyn.engine.camera.free_fly.fly_camera", "nyn.engine.camera.jitter.halton",
+    "nyn.engine.camera.jitter.jitter", "nyn.engine.camera.jitter.jitter_ndc",
+    "nyn.engine.camera.jitter.jittered", "nyn.engine.camera.ncam.pow10_exact",
+    "nyn.engine.camera.ncam.pow10_u64", "nyn.engine.camera.ncam.decimal_to_f64",
+    "nyn.engine.camera.ncam.first_sun_invalid", "nyn.engine.camera.ncam.bytes_at_are",
+    "nyn.engine.camera.ncam.digit_run", "nyn.engine.camera.ncam.at_byte",
+    "nyn.engine.camera.path.check_key", "nyn.engine.camera.path.count_frames_le",
+    "nyn.engine.camera.path.segment", "nyn.engine.camera.path.point",
+    "nyn.engine.frame.uniforms.world_split", "nyn.engine.input.bindings_text.pow10_f32",
+    "nyn.engine.input.bindings_text.parse_num", "nyn.engine.input.bindings_text.function_key",
+    "nyn.engine.input.live.pad_values", "nyn.engine.input.mapping.contribution",
+    "nyn.engine.input.mapping.action_value", "nyn.engine.nemora_agg_stream.predict.gi_level",
+    "nyn.engine.camera.glam.glam_slerp", "nyn.engine.frame.glam_mat.shuffle_ps",
+    "nyn.engine.frame.bytes.push_zero_bytes", "nyn.engine.nemora_agg_stream.tree.literal.0" ]
+
+/-! ## Adapter: NMIR v1 function → `NynPlugin.Fn` -/
+
+def after (s key : String) : String :=
+  match s.splitOn key with
+  | _ :: rest :: more => key.intercalate (rest :: more)
+  | _ => ""
+
+def leadingNat (s : String) : Nat :=
+  (String.ofList (s.toList.takeWhile Char.isDigit)).toNat?.getD 0
+
+def wordAt (s : String) : String := String.ofList (s.toList.takeWhile Char.isAlpha)
+
+/-- A `ValueRepr { class: C, bits: N, .. }` text (at its start) as a `Rep`. -/
+def repOfText (t : String) : Except String NynPlugin.Rep := do
+  let cls := wordAt (after t "class: ")
+  let bits := leadingNat (after t "bits: ")
+  match cls with
+  | "Integer" => .ok (.mk .int bits)
+  | "Float" => .ok (.mk .float bits)
+  | "Pointer" => .ok (.mk .ptr bits)
+  | c => .error s!"register class {c} is not lowered by this slice"
+
+def retOfText (t : String) : Except String NynPlugin.Ret := do
+  match wordAt (after t "kind: ") with
+  | "None" => .ok .none
+  | "Indirect" => .ok .indirect
+  | "Direct" => .ok (.direct (← repOfText (after t "repr: ")))
+  | k => .error s!"return kind {k}"
+
+def sigOfText (t : String) : Except String NynPlugin.Sig := do
+  unless (after t "variadic_from: ").startsWith "None" do throw "variadic signature"
+  let ps := ((after t "parameters: [").splitOn "], returns:").headD ""
+  let pieces := (ps.splitOn "ValueRepr {").drop 1
+  let reps ← pieces.mapM repOfText
+  .ok (.mk reps (← retOfText (after t "returns: Returns")))
+
+def form (m : NM) (i : Nat) : String := (m.forms[i]?).getD ""
+
+def repOfIndex (m : NM) (i : Nat) : Except String NynPlugin.Rep := do
+  let some r := m.reprs[i]? | throw "repr index"
+  match r.klass with
+  | 0 => .ok (.mk .int r.bits)
+  | 1 => .ok (.mk .float r.bits)
+  | 2 => .ok (.mk .ptr r.bits)
+  | k => .error s!"register class code {k} is not lowered by this slice"
+
+def signedOf (n : Nat) : Int := if n < 2 ^ 127 then n else (n : Int) - 2 ^ 128
+
+def toInst (i : Noema.Nyn.NMIR.Inst) : NynPlugin.Inst :=
+  .mk i.op i.dest (i.operands[0]?.getD none) (i.operands[1]?.getD none) (i.operands[2]?.getD none)
+    (signedOf i.immediate) i.symbol i.stack i.signature i.arguments.toList i.aux
+
+def toTerm (t : Noema.Nyn.NMIR.Term) : NynPlugin.Term :=
+  .mk t.kind t.condition t.value (t.targets[0]?.getD none) (t.targets[1]?.getD none)
+    (t.targetArguments[0]?.getD #[]).toList (t.targetArguments[1]?.getD #[]).toList
+    t.default t.defaultArguments.toList
+    (t.cases.toList.map fun c => .mk (signedOf c.value) c.target c.arguments.toList) t.aux
+
+def toBlock (f : NF) (b : Noema.Nyn.NMIR.Block) : NynPlugin.Block :=
+  let n := match b.terminator with | some (p, _) => p | none => b.count
+  let insts := (f.instructions.extract b.start (b.start + n)).toList.map toInst
+  .mk b.parameters.toList insts (b.terminator.map fun (_, t) => toTerm t)
+
+def toMir (m : NM) (k : Nat) (f : NF) : Except String NynPlugin.Fn := do
+  let params ← f.parameters.toList.mapM fun fi => do
+    let t := form m fi
+    .ok (NynPlugin.Param.mk (leadingNat (after t "RegId(")) (← repOfText (after t "repr: ")))
+  let ret ← retOfText (form m f.descriptors.returns)
+  let regs ← f.registers.toList.mapM (repOfIndex m)
+  let sigs ← f.signatures.toList.mapM fun fi => sigOfText (form m fi)
+  let syms := f.symbols.toList.map fun s => NynPlugin.Sym.mk s.name (s.kind == 0) s.data
+  let statics ← f.statics.toList.mapM fun st => do
+    unless st.pointers.isEmpty do throw "static with pointers"
+    .ok (NynPlugin.Static.mk (st.bytes.toList.map (·.toNat)) st.align (st.mutability == 1))
+  let stk := f.stack.toList.map fun s => NynPlugin.StackObj.mk s.size s.align
+  .ok (.mk k f.symbol params ret regs stk syms statics sigs f.entry (f.blocks.toList.map (toBlock f)))
+
+/-! ## `NynPlugin.Fn` → Noema expression (the ingested types' encoding) -/
+
+def pre : String := "lean"
+def T (n : String) : Ty := .adt s!"{pre}.NynPlugin.{n}" []
+def natE (n : Nat) : Noema.Expr := .lit (.int n)
+def intE (n : Int) : Noema.Expr := .lit (.int n)
+def lstE (t : Ty) : List Noema.Expr → Noema.Expr
+  | [] => .con s!"{pre}.List" [t] 0 []
+  | x :: xs => .con s!"{pre}.List" [t] 1 [x, lstE t xs]
+def optE (t : Ty) : Option Noema.Expr → Noema.Expr
+  | none => .con s!"{pre}.Option" [t] 0 []
+  | some x => .con s!"{pre}.Option" [t] 1 [x]
+def optN (o : Option Nat) : Noema.Expr := optE .int (o.map natE)
+def natsE (xs : List Nat) : Noema.Expr := lstE .int (xs.map natE)
+def mk (n : String) (k : Nat) (args : List Noema.Expr) : Noema.Expr := .con s!"{pre}.NynPlugin.{n}" [] k args
+
+def clsE : NynPlugin.Cls → Noema.Expr
+  | .int => mk "Cls" 0 [] | .float => mk "Cls" 1 [] | .ptr => mk "Cls" 2 []
+def repE : NynPlugin.Rep → Noema.Expr
+  | .mk c b => mk "Rep" 0 [clsE c, natE b]
+def retE : NynPlugin.Ret → Noema.Expr
+  | .none => mk "Ret" 0 [] | .direct r => mk "Ret" 1 [repE r] | .indirect => mk "Ret" 2 []
+def sigE : NynPlugin.Sig → Noema.Expr
+  | .mk ps r => mk "Sig" 0 [lstE (T "Rep") (ps.map repE), retE r]
+def symE : NynPlugin.Sym → Noema.Expr
+  | .mk n f d => mk "Sym" 0 [.lit (.str n), .lit (.bool f), optN d]
+def staticE : NynPlugin.Static → Noema.Expr
+  | .mk bs a mu => mk "Static" 0 [natsE bs, natE a, .lit (.bool mu)]
+def stackE : NynPlugin.StackObj → Noema.Expr
+  | .mk s a => mk "StackObj" 0 [natE s, natE a]
+def instE : NynPlugin.Inst → Noema.Expr
+  | .mk op d a b c imm sym stk sig args aux =>
+    mk "Inst" 0 [natE op, optN d, optN a, optN b, optN c, intE imm, optN sym, optN stk, optN sig, natsE args, natE aux]
+def caseE : NynPlugin.Case → Noema.Expr
+  | .mk v t as => mk "Case" 0 [intE v, natE t, natsE as]
+def termE : NynPlugin.Term → Noema.Expr
+  | .mk k c v t0 t1 a0 a1 d da cs aux =>
+    mk "Term" 0 [natE k, optN c, optN v, optN t0, optN t1, natsE a0, natsE a1, optN d, natsE da,
+      lstE (T "Case") (cs.map caseE), natE aux]
+def blockE : NynPlugin.Block → Noema.Expr
+  | .mk ps is t => mk "Block" 0 [natsE ps, lstE (T "Inst") (is.map instE), optE (T "Term") (t.map termE)]
+def paramE : NynPlugin.Param → Noema.Expr
+  | .mk r p => mk "Param" 0 [natE r, repE p]
+def fnE : NynPlugin.Fn → Noema.Expr
+  | .mk k s ps r regs stk syms sts sigs e bs =>
+    mk "Fn" 0 [natE k, .lit (.str s), lstE (T "Param") (ps.map paramE), retE r, lstE (T "Rep") (regs.map repE),
+      lstE (T "StackObj") (stk.map stackE), lstE (T "Sym") (syms.map symE), lstE (T "Static") (sts.map staticE),
+      lstE (T "Sig") (sigs.map sigE), natE e, lstE (T "Block") (bs.map blockE)]
+
+/-! ## Helpers -/
+
+def ms (t0 t1 : Nat) : Nat := t1 - t0
+
+def at? (j : J) : List String → Option J
+  | [] => some j
+  | k :: ks => (j.get? k).bind fun x => at? x ks
+
+def str? (j : J) (path : List String) : Option String :=
+  match at? j path with | some (.str s) => some s | _ => none
+
+def num? (j : J) (path : List String) : Option Nat :=
+  match at? j path with | some (.num n) => some n.toNat | _ => none
+
+def req (id : Nat) (method : String) (params : J) : String :=
+  (J.obj [("jsonrpc", .str "2.0"), ("id", .num id), ("method", .str method), ("params", params)]).render
+
+def resultOf (resp : String) : J :=
+  match parse resp with
+  | .ok j => (j.get? "result").getD j
+  | .error _ => .null
+
+def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
+
+def rate (n msT : Nat) : String :=
+  if msT == 0 then "inf" else toString ((n * 1000) / msT)
+
+/-! ## gcc as a tool object (as in `NoemaTests/GccTest.lean`) -/
+
+def M : String := "C:/ProgramData/mingw64/mingw64"
+def V : String := "x86_64-w64-mingw32/13.2.0"
+def G : String := s!"{M}/lib/gcc/{V}"
+def TT : String := s!"{M}/x86_64-w64-mingw32"
+
+def provision (D : String) : IO Unit := do
+  if ← System.FilePath.pathExists s!"{D}/ready" then return
+  IO.FS.createDirAll s!"{D}/gcc"
+  IO.FS.createDirAll s!"{D}/mingw/lib"
+  for (src, dst) in [(s!"{G}/include", s!"{D}/gcc/include"), (s!"{G}/include-fixed", s!"{D}/gcc/include-fixed"),
+                     (s!"{TT}/include", s!"{D}/mingw/include")] do
+    let o ← IO.Process.output { cmd := "robocopy", args := #[src, dst, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"] }
+    unless o.exitCode < 8 do throw (IO.userError s!"robocopy failed: {o.stdout}")
+  for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
+    IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
+  for f in ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
+            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a"] do
+    IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{TT}/lib/{f}")
+  IO.FS.writeFile s!"{D}/ready" "ok"
+
+/-- The documented flag set (design note §4.2). -/
+def cflags : List String := ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11"]
+
+def gccArgs (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece) :=
+  (cflags ++ ["-fno-use-linker-plugin", "-Wl,--no-insert-timestamp", "-nostdinc"]).map (fun s => [ArgPiece.lit s]) ++
+  [[.lit "-isystem", .lit s!"{D}/gcc/include"], [.lit "-isystem", .lit s!"{D}/gcc/include-fixed"],
+   [.lit "-isystem", .lit s!"{D}/mingw/include"], [.lit "-B", .lit s!"{D}/gcc/"], [.lit "-B", .lit s!"{D}/mingw/lib/"],
+   [.lit "-L", .lit s!"{D}/gcc"], [.lit "-L", .lit s!"{D}/mingw/lib"]] ++
+  (if compileOnly then [[ArgPiece.lit "-c"]] else []) ++
+  List.replicate nIn [ArgPiece.inPath] ++ [[.lit "-o"], [.outPath]]
+
+def mkGcc (D sha : String) (compileOnly : Bool) (nIn : Nat) (kids : List (String × String)) : ToolDecl :=
+  { name := if compileOnly then "mingw-gcc-c" else "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
+    args := gccArgs D compileOnly nIn, inputs := ["in"], outputs := ["out"], env := [],
+    readRoots := [D], staged := [],
+    limits := ⟨2048, 120000, 120000, 64 * 1024 * 1024⟩, maxProcs := 4, children := kids }
+
+def hashOf (p : String) : IO String := do pure (ToolRun.sha256Hex (← IO.FS.readBinFile p))
+
+def toolRunReq (id : Nat) (tool : String) (vals : List String) (ins : List (String × String)) : String :=
+  req id "tool.run" (.obj [("tool", .str tool), ("values", .arr (vals.map .str)),
+    ("inputs", .obj (ins.map fun (n, t) => (n, J.str t))),
+    ("grants", .arr [.obj [("kind", .str "host.tool.run"), ("scope", .obj [("path", .str tool)])]])])
+
+def outBlob (r : J) : Option String :=
+  match r.get? "outputs" with
+  | some (.arr (o :: _)) => str? o ["blob"]
+  | _ => none
+
+/-! ## Reference values for the harness (Noema reference machine, kernel primitives) -/
+
+/-- `10^k` by `k` multiplications on the reference machine: `u64` wrapping, or IEEE binary64 /
+binary32 round-to-nearest (`Noema.Core.Num` softfloat), as a bit pattern. -/
+def refPow (w : String) (k : Nat) : Option Nat :=
+  let (one, ten, p) : Lit × Lit × Prim := match w with
+    | "u64" => (.u64 1, .u64 10, .iBin .mul .u64)
+    | "f64" => (.f64 0x3FF0000000000000, .f64 0x4024000000000000, .fBin .mul .f64)
+    | _ => (.f32 0x3F800000, .f32 0x41200000, .fBin .mul .f32)
+  let e := (List.range k).foldl (fun acc _ => Noema.Expr.prim p [acc, .lit ten]) (.lit one)
+  let P : Program := { type? := fun _ => none, eff? := fun _ => none, def? := fun _ => none }
+  match (Noema.run P 100000 (Noema.Config.start e)).1 with
+  | .value (.lit (.u64 v)) => some v.toNat
+  | .value (.lit (.f64 v)) => some v.toNat
+  | .value (.lit (.f32 v)) => some v.toNat
+  | _ => none
+
+/-! ## Main -/
+
+structure Cfg where
+  nmir : String := defaultNmir
+  skipRef : Bool := false
+  skipNative : Bool := false
+  only : Option Nat := none
+  repeat_ : Nat := 1
+  all : Bool := false
+  perFn : Bool := false
+
+def parseArgs : List String → Cfg → Cfg
+  | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
+  | "--skip-ref" :: r, c => parseArgs r { c with skipRef := true }
+  | "--skip-native" :: r, c => parseArgs r { c with skipNative := true }
+  | "--only" :: n :: r, c => parseArgs r { c with only := n.toNat? }
+  | "--repeat" :: n :: r, c => parseArgs r { c with repeat_ := n.toNat?.getD 1 }
+  | "--all" :: r, c => parseArgs r { c with all := true }
+  | "--per-fn" :: r, c => parseArgs r { c with perFn := true }
+  | _ :: r, c => parseArgs r c
+  | [], c => c
+
+/-- One reference-machine run, kept out of line so its timing brackets exactly the run. -/
+@[noinline] def runRef (P : Program) (e : Noema.Expr) : IO (Outcome × Nat) := do
+  let r := Noema.run P 100000000000 (Noema.Config.start e)
+  pure r
+
+def entryDef (name : String) (cod : Ty) (body : Noema.Expr) : ObjId × SemObject :=
+  (name, .defn { params := 0, ty := .arrow .unit [] cod, body := .fn .unit [] cod body })
+
+def main (args : List String) : IO UInt32 := do
+  let cfg := parseArgs args {}
+  let repo ← IO.currentDir
+  let out := repo / "out" / "cemit"
+  IO.FS.createDirAll out
+  let log (s : String) : IO Unit := do IO.println s; (← IO.getStdout).flush
+  -- 1. decode
+  let t0 ← IO.monoMsNow
+  let bytes ← IO.FS.readBinFile cfg.nmir
+  let m ← match Noema.Nyn.NMIR.decode bytes with
+    | .ok m => pure m
+    | .error e => throw (IO.userError s!"NMIR decode: {e}")
+  let t1 ← IO.monoMsNow
+  log s!"decode: {m.functions.size} functions, {m.counts.instructions} instructions in {ms t0 t1} ms"
+  let names := match cfg.only with | some n => probeNames.take n | none => probeNames
+  let picked := names.filterMap fun n => (m.functions.toList.zipIdx.find? (·.1.symbol == n))
+  let nInst := picked.foldl (fun a (f, _) => a + f.instructions.size) 0
+  log s!"probe set: {picked.length} functions, {nInst} NMIR instructions"
+  if cfg.all then
+    -- whole-module coverage and the compiled-Lean ceiling at full scale (no store, no backend)
+    let a0 ← IO.monoMsNow
+    let mut okFns : List NynPlugin.Fn := []
+    let mut bad := 0
+    for (f, k) in m.functions.toList.zipIdx do
+      match toMir m k f with
+      | .ok x => okFns := x :: okFns
+      | .error _ => bad := bad + 1
+    let fnsAll := okFns.reverse
+    let a1 ← IO.monoMsNow
+    let c := NynPlugin.emitC fnsAll
+    let a2 ← IO.monoMsNow
+    IO.FS.writeFile (out / "valley.c") c
+    let refusedFns := fnsAll.filter fun f => ((NynPlugin.emitC [f]).splitOn "ECG_REFUSED_OPCODE_").length > 1
+    let ops := (c.splitOn "ECG_REFUSED_OPCODE_").drop 1 |>.map (fun s => (s.takeWhile Char.isDigit).toString)
+    let hist := ops.foldl (fun (acc : List (String × Nat)) o =>
+      match acc.find? (·.1 == o) with
+      | some _ => acc.map fun (k, n) => if k == o then (k, n + 1) else (k, n)
+      | none => acc ++ [(o, 1)]) []
+    log s!"all: adapter {fnsAll.length} ok / {bad} refused in {ms a0 a1} ms; compiled-Lean emitC {m.counts.instructions} inst -> {c.utf8ByteSize} bytes in {ms a1 a2} ms ({rate m.counts.instructions (ms a1 a2)} inst/s)"
+    log s!"all: functions containing a refused opcode: {refusedFns.length}; refused instruction sites by opcode: {hist}"
+    let fl := m.functions.toList
+    let sumIR := fl.foldl (fun acc f => acc + f.instructions.size * f.registers.size) 0
+    let maxF := fl.foldl (fun acc f => if f.instructions.size > acc.1 then (f.instructions.size, f.registers.size) else acc) (0, 0)
+    let probeIR := picked.foldl (fun acc (f, _) => acc + f.instructions.size * f.registers.size) 0
+    log s!"all: sum(inst*regs) valley={sumIR} probe={probeIR}; largest function inst={maxF.1} regs={maxF.2}"
+    return 0
+  -- 2. adapter
+  let t2 ← IO.monoMsNow
+  let fns ← picked.mapM fun (f, k) => match toMir m k f with
+    | .ok x => pure x
+    | .error e => throw (IO.userError s!"adapter: {f.symbol}: {e}")
+  let fnExprs := fns.map fnE
+  let t3 ← IO.monoMsNow
+  log s!"adapter (NMIR -> NynPlugin.Fn -> Noema expressions): {ms t2 t3} ms"
+  -- 4a. compiled Lean, same source
+  let tl0 ← IO.monoMsNow
+  let mut cLean := ""
+  for _ in [0:cfg.repeat_] do cLean := NynPlugin.emitC fns
+  let tl1 ← IO.monoMsNow
+  let leanMs := (tl1 - tl0) / cfg.repeat_
+  log s!"compiled Lean: {cLean.utf8ByteSize} bytes of C in {leanMs} ms ({rate nInst leanMs} inst/s)"
+  IO.FS.writeFile (out / "probe.c") cLean
+  -- 3. ingest and commit
+  let ti0 ← IO.monoMsNow
+  unsafe enableInitializersExecution
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `NynPlugin.Lower }] {} (loadExts := true)
+  let ctx : Core.Context := { fileName := "<cemit>", fileMap := default, maxHeartbeats := 0 }
+  let consts := [`NynPlugin.emitC, `NynPlugin.lowerOnly, `NynPlugin.printOnly, `NynPlugin.emitCLinear,
+    `NynPlugin.inputOnly]
+  let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
+  let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
+  unless ing.unsupported.isEmpty do
+    for u in ing.unsupported do log s!"unsupported: {u.name}: {u.head}: {u.reason}"
+    return 1
+  let entries ← match Ingest.translate pre ing.decls with
+    | .ok es => pure es
+    | .error ds =>
+      for d in ds do log s!"translate: {d.decl}: {d.msg}"
+      return 1
+  let ti1 ← IO.monoMsNow
+  let nTypes := entries.filter (fun (_, o) => match o with | .type _ => true | _ => false)
+  log s!"ingest: {entries.length} objects ({nTypes.length} types) in {ms ti0 ti1} ms"
+  let fnTy := T "Fn"
+  let inputDefs : List (ObjId × SemObject) := fnExprs.zipIdx.map fun (e, i) =>
+    (s!"cemit.input.f{i}", .defn { params := 0, ty := fnTy, body := e })
+  let inputList := lstE fnTy ((List.range fnExprs.length).map fun i => .ref s!"cemit.input.f{i}" [])
+  let inputs := inputDefs ++ [("cemit.input", .defn { params := 0, ty := .adt s!"{pre}.List" [fnTy], body := inputList })]
+  let call (d : String) : Noema.Expr := .app (.ref s!"{pre}.NynPlugin.{d}" []) (.ref "cemit.input" [])
+  let entriesMain := [entryDef "cemit.main.emit" .str (call "emitC"), entryDef "cemit.main.lower" .int (call "lowerOnly"),
+    entryDef "cemit.main.print" .int (call "printOnly"), entryDef "cemit.main.linear" .str (call "emitCLinear"),
+    entryDef "cemit.main.input" .int (call "inputOnly")]
+  let all := entries ++ inputs ++ entriesMain
+  let commitLine := req 1 "txn.commit" (.obj [("message", .str "WG-6252: MIR -> C emitter slice and probe inputs"),
+    ("ops", .arr (all.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]))])
+  IO.FS.writeFile (out / "commit.jsonl") (commitLine ++ "\n")
+  let permit : Authority.Policy := [⟨.toolRun, .any⟩]
+  let hooks : Rpc.Hooks := { shell :=
+    [("tool.run", "", fun (sv : Server) (j : J) => Exec.toolRun repo sv permit j),
+     ("compile.native", "", fun (sv : Server) (j : J) => Exec.compileNative repo sv permit j),
+     ("exec.native", "", fun (sv : Server) (j : J) => Exec.execNative repo sv permit j)] }
+  let st0 : Server := { Server.init with api := { Server.init.api with permitted := permit } }
+  let tc0 ← IO.monoMsNow
+  let (st, cr) ← Rpc.step hooks st0 commitLine
+  let tc1 ← IO.monoMsNow
+  let crj := resultOf cr
+  log s!"txn.commit ({all.length} objects, {commitLine.utf8ByteSize} bytes of JSON): {ms tc0 tc1} ms -> {cut cr 300}"
+  if (parse cr |>.toOption |>.bind (·.get? "error")).isSome then return 1
+  let _ := crj
+  -- 4b. reference machine on the committed revision.  `Noema.run` (tail recursive) is used
+  -- directly: the API's `expr.eval` drives the machine with `Noema.Sim.driveCore`, which recurses
+  -- once per step and overflows the stack on runs of this length (design note, verdict).
+  let mut summary : List String := [s!"functions={picked.length} instructions={nInst} cBytes={cLean.utf8ByteSize} leanMs={leanMs}"]
+  if !cfg.skipRef then
+    let P ← match revOf st.api (.obj []) with
+      | .ok rv => pure rv.snapshot.toProgram
+      | .error _ => throw (IO.userError "no head revision")
+    if cfg.perFn then
+      -- reference-machine steps of lowering one function at a time, against its shape
+      for ((f, _), i) in picked.zipIdx do
+        let one := lstE fnTy [.ref s!"cemit.input.f{i}" []]
+        let (_, sIn) ← runRef P (.app (.ref s!"{pre}.NynPlugin.inputOnly" []) one)
+        let (_, sLo) ← runRef P (.app (.ref s!"{pre}.NynPlugin.lowerOnly" []) one)
+        let (_, sPr) ← runRef P (.app (.ref s!"{pre}.NynPlugin.printOnly" []) one)
+        log s!"perfn {f.symbol} inst={f.instructions.size} regs={f.registers.size} blocks={f.blocks.size} input={sIn} lower={sLo - sIn} print={sPr - sLo} lowerPerInst={(sLo - sIn) / (max 1 f.instructions.size)}"
+    for (entry, label) in [("cemit.main.input", "input only"), ("cemit.main.lower", "lower only"),
+                           ("cemit.main.print", "lower+print (rope)"), ("cemit.main.emit", "full (render)"),
+                           ("cemit.main.linear", "full (linear render)")] do
+      let e : Noema.Expr := .app (.ref entry []) (.lit .unit)
+      let r0 ← IO.monoMsNow
+      let (o, steps) ← runRef P e
+      let r1 ← IO.monoMsNow
+      let res := match o with
+        | .value (.lit (.str s)) => s!"agrees-with-compiled-Lean={s == cLean} ({s.utf8ByteSize} bytes)"
+        | .value (.lit (.int n)) => s!"value={n}"
+        | .failed m => s!"failed: {m}"
+        | .stuck w => s!"stuck: {w}"
+        | .exhausted _ => "out of fuel"
+        | _ => "other outcome"
+      log s!"reference machine [{label}]: {ms r0 r1} ms, {steps} steps ({rate nInst (ms r0 r1)} inst/s, {rate steps (ms r0 r1)} steps/s) {res}"
+      summary := summary ++ [s!"ref[{label}] ms={ms r0 r1} steps={steps}"]
+  -- 4c. native backend through the API
+  if !cfg.skipNative then
+    for (entry, label) in [("cemit.main.input", "input only"), ("cemit.main.lower", "lower only"),
+                           ("cemit.main.print", "lower+print (rope)"),
+                           ("cemit.main.emit", "full (render)"), ("cemit.main.linear", "full (linear render)")] do
+      let n0 ← IO.monoMsNow
+      let (_, cresp) ← Rpc.step hooks st (req 3 "compile.native" (.obj [("entry", .str entry)]))
+      let n1 ← IO.monoMsNow
+      let cj := resultOf cresp
+      let exe? ← match str? cj ["exe"] with
+        | some e => pure (some e)
+        | none => do
+          log s!"native [{label}]: compile.native failed after {ms n0 n1} ms: {cut cresp 300}"
+          -- the same build with the generated module's heartbeat limit lifted (the only change)
+          match Exec.prepare st permit (.obj [("entry", .str entry)]) with
+          | .error _ => pure none
+          | .ok (prog, man, _, _, _) =>
+            match Noema.Backend.genLeanChecked prog man with
+            | .error w => do log s!"  generate: {w}"; pure none
+            | .ok src0 =>
+              let src := src0.replace "set_option maxRecDepth 100000\n" "set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n"
+              let b0 ← IO.monoMsNow
+              match ← NativeBuild.buildNative repo src with
+              | .error f => do log s!"  patched build failed: {cut f.render 600}"; pure none
+              | .ok b => do
+                let b1 ← IO.monoMsNow
+                log s!"  patched build (maxHeartbeats 0): {ms b0 b1} ms, generated Lean {src.utf8ByteSize} bytes, cached={b.cached}"
+                pure (some b.exe.toString)
+      match exe? with
+      | none => log s!"native [{label}]: no executable"
+      | some exe =>
+        let r0 ← IO.monoMsNow
+        let o ← IO.Process.output { cmd := exe }
+        let r1 ← IO.monoMsNow
+        let (_, outcome) := NativeRun.splitOutcome o.stdout
+        let agree := if entry == "cemit.main.emit" || entry == "cemit.main.linear" then
+            (match parse outcome with
+             | .ok j => match at? j ["value"] with
+               | some (.obj [("str", .str s)]) => s!" agrees-with-compiled-Lean={s == cLean}"
+               | _ => s!" outcome={cut outcome 200}"
+             | .error _ => s!" outcome={cut outcome 200}")
+          else s!" outcome={cut outcome 200}"
+        log s!"native [{label}]: compile {ms n0 n1} ms (cached={(at? cj ["cached"]).map (·.render) |>.getD "?"}), run {ms r0 r1} ms ({rate nInst (ms r0 r1)} inst/s), exe {exe}{agree}"
+        summary := summary ++ [s!"native[{label}] compileMs={ms n0 n1} runMs={ms r0 r1} exe={exe}"]
+  -- 5. gcc in the sandbox
+  let gccOk ← System.FilePath.pathExists s!"{M}/bin/gcc.exe"
+  if gccOk then
+    let D := (out / "mingw-data").toString.replace "\\" "/"
+    provision D
+    let libexec := s!"{M}/libexec/gcc/{V}"
+    let kidPaths := [s!"{M}/bin/libwinpthread-1.dll", s!"{libexec}/cc1.exe", s!"{libexec}/collect2.exe",
+      s!"{M}/bin/libwinpthread-1.dll>{libexec}/libwinpthread-1.dll", s!"{TT}/bin/as.exe", s!"{TT}/bin/ld.exe"]
+    let mut kids : List (String × String) := []
+    for p in kidPaths do kids := kids ++ [(p, ← hashOf ((p.splitOn ">").headD p))]
+    let sha ← hashOf s!"{M}/bin/gcc.exe"
+    let tools : List (String × ToolDecl) := [("tool.gcc-c", mkGcc D sha true 1 kids), ("tool.gcc-link2", mkGcc D sha false 2 kids)]
+    let tcommit := req 4 "txn.commit" (.obj [("message", .str "WG-6252: pinned MinGW gcc tool objects"),
+      ("ops", .arr (tools.map fun (id, d) => J.obj [("put", .arr [.str id, encObject (.tool d)])]))])
+    let (st2, tr) ← Rpc.step hooks st tcommit
+    log s!"tool objects commit: {cut tr 200}"
+    let g0 ← IO.monoMsNow
+    let (_, gr) ← Rpc.step hooks st2 (toolRunReq 5 "tool.gcc-c" ["in/probe.c", "out/probe.o"] [("in/probe.c", cLean)])
+    let g1 ← IO.monoMsNow
+    let gj := resultOf gr
+    let okC := str? gj ["outcome"] == some "ran" && num? gj ["exitCode"] == some 0 && (outBlob gj).isSome
+    log s!"gcc -c probe.c in the sandbox: {if okC then "OK" else "FAILED"} in {ms g0 g1} ms, exit={(num? gj ["exitCode"]).getD 999}"
+    log s!"gcc stderr: {cut ((str? gj ["stderr"]).getD (cut gr 600)) 4000}"
+    if let some b := outBlob gj then
+      IO.FS.writeBinFile (out / "probe.o") (← IO.FS.readBinFile b)
+    summary := summary ++ [s!"gcc ok={okC} ms={ms g0 g1}"]
+    -- harness: the three pow10 functions (no runtime calls) emitted alone, linked with a C driver,
+    -- run in the sandbox; every printed value is compared with the Noema reference machine
+    let hfns := fns.filter fun f => match f with
+      | .mk _ s _ _ _ _ _ _ _ _ _ => s.endsWith ".pow10_u64" || s.endsWith ".pow10_exact" || s.endsWith ".pow10_f32"
+    let hC := NynPlugin.emitC hfns
+    IO.FS.writeFile (out / "harness_fns.c") hC
+    let harness ← IO.FS.readFile (repo / "plugins" / "nyn" / "harness" / "pow10_harness.c")
+    let (_, hr) ← Rpc.step hooks st2 (toolRunReq 6 "tool.gcc-link2" ["in/fns.c", "in/harness.c", "out/harness.exe"]
+      [("in/fns.c", hC), ("in/harness.c", harness)])
+    let hj := resultOf hr
+    match outBlob hj with
+    | none => log s!"harness link failed: exit={(num? hj ["exitCode"]).getD 999} {cut ((str? hj ["stderr"]).getD (cut hr 600)) 3000}"
+    | some b =>
+      let exe := out / "harness.exe"
+      IO.FS.writeBinFile exe (← IO.FS.readBinFile b)
+      let pr ← Sandbox.launch exe.toString [] "" { cpuLimitMs := 5000, wallTimeoutMs := 10000 }
+      IO.FS.writeFile (out / "harness.txt") pr.stdout
+      let lines := ((pr.stdout.replace "\r" "").splitOn "\n").filter (· ≠ "")
+      let mut good := 0
+      let mut bad : List String := []
+      for l in lines do
+        match l.splitOn " " with
+        | [w, k, v] =>
+          let expect := refPow w (k.toNat?.getD 0)
+          if expect == v.toNat? then good := good + 1 else bad := bad ++ [s!"{l} (reference {expect})"]
+        | _ => bad := bad ++ [l]
+      log s!"harness in the sandbox: exit={pr.exitCode}; {good} of {lines.length} values equal the reference machine's"
+      for b in bad.take 10 do log s!"  differs: {b}"
+      summary := summary ++ [s!"harness exit={pr.exitCode} agree={good}/{lines.length}"]
+  IO.FS.writeFile (out / "summary.txt") ("\n".intercalate summary ++ "\n")
+  return 0
+
+end CEmitProbe
+
+def main (args : List String) : IO UInt32 := CEmitProbe.main args
