@@ -97,3 +97,8 @@ lean_exe noemaevidencetest where
   root := `Runner
   srcDir := "examples/evidence"
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- NMIR round trip and canon-digest comparison against nyn (WG-6233). -/
+lean_exe noemanmirtest where
+  exeName := "noema-nmir-test"
+  root := `NoemaShell.NmirTestMain
