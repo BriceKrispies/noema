@@ -1,0 +1,4 @@
+[
+  {"id": "Noema.driveTR_eq", "statement": "The accumulator drive loop driveTR equals driveCore with the reversed accumulated trace prepended and the accumulated step count added.", "intent": "Correctness of the constant-stack drive loop.", "module": "Noema.Sim.Drive", "depends_on": ["Noema.driveCore"], "assumptions": [], "status": "proven"},
+  {"id": "Noema.driveCore_eq_driveFast", "statement": "driveCore = driveFast (csimp): compiled drives (expr.eval, trace.replay, machine transitions) run in constant stack with identical results.", "intent": "Remove per-step recursion from compiled drives.", "module": "Noema.Sim.Drive", "depends_on": ["Noema.driveTR_eq"], "assumptions": [], "status": "proven"}
+]

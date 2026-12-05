@@ -82,6 +82,64 @@ def driveCore (P : Program) (resp : σ → EffId → Value → Option (σ × Han
         let d := driveCore P resp fuel s' (resume k r)
         { d with trace := .request op v :: .response r :: d.trace, steps := d.steps + 1 }
 
+/-- Tail-recursive drive loop (constant stack).  `pre` holds the events recorded so
+far, newest first; `acc` the steps taken so far.  `driveCore_eq_driveFast` proves
+it equal to `driveCore`, and `@[csimp]` makes compiled code use it. -/
+def driveTR (P : Program) (resp : σ → EffId → Value → Option (σ × HandlerResult)) :
+    Nat → σ → Config → List Event → Nat → DriveResult σ
+  | 0, s, c, pre, acc => ⟨.exhausted c, pre.reverse ++ [.outOfFuel], acc, s⟩
+  | fuel + 1, s, c, pre, acc =>
+    match step P c with
+    | .next c' => driveTR P resp fuel s c' pre (acc + 1)
+    | .done v => ⟨.value v, pre.reverse ++ [.final v], acc + 1, s⟩
+    | .failed m => ⟨.failed m, pre.reverse ++ [.failure m], acc + 1, s⟩
+    | .stuck w => ⟨.stuck w, pre.reverse ++ [.stuck w], acc + 1, s⟩
+    | .request op v k =>
+      match resp s op v with
+      | none => ⟨.needResponse op v k, pre.reverse ++ [.request op v, .needResponse op], acc + 1, s⟩
+      | some (s', .abort why) =>
+        ⟨.aborted why, pre.reverse ++ [.request op v, .abort why], acc + 1, s'⟩
+      | some (s', .respond r) =>
+        driveTR P resp fuel s' (resume k r) (.response r :: .request op v :: pre) (acc + 1)
+
+def driveFast (P : Program) (resp : σ → EffId → Value → Option (σ × HandlerResult))
+    (fuel : Nat) (s : σ) (c : Config) : DriveResult σ := driveTR P resp fuel s c [] 0
+
+theorem driveTR_eq (P : Program) (resp : σ → EffId → Value → Option (σ × HandlerResult)) :
+    ∀ (fuel : Nat) (s : σ) (c : Config) (pre : List Event) (acc : Nat),
+    driveTR P resp fuel s c pre acc =
+      { driveCore P resp fuel s c with
+        trace := pre.reverse ++ (driveCore P resp fuel s c).trace,
+        steps := (driveCore P resp fuel s c).steps + acc }
+  | 0, s, c, pre, acc => by simp [driveTR, driveCore]
+  | fuel + 1, s, c, pre, acc => by
+    unfold driveTR driveCore
+    cases hstep : step P c with
+    | next c' =>
+      simp only []
+      rw [driveTR_eq P resp fuel s c' pre (acc + 1)]
+      simp [Nat.add_comm, Nat.add_left_comm]
+    | done v => simp [Nat.add_comm]
+    | failed m => simp [Nat.add_comm]
+    | stuck w => simp [Nat.add_comm]
+    | request op v k =>
+      simp only []
+      cases hr : resp s op v with
+      | none => simp [Nat.add_comm]
+      | some p =>
+        obtain ⟨s', res⟩ := p
+        cases res with
+        | abort why => simp [Nat.add_comm]
+        | respond r =>
+          simp only []
+          rw [driveTR_eq P resp fuel s' (resume k r) _ (acc + 1)]
+          simp [Nat.add_comm, Nat.add_left_comm]
+
+@[csimp] theorem driveCore_eq_driveFast : @driveCore = @driveFast := by
+  funext σ P resp fuel s c
+  simp only [driveFast, driveTR_eq]
+  simp
+
 /-- Drive a configuration with a handler. -/
 def drive (P : Program) (h : Handler σ) (s : σ) (fuel : Nat) (c : Config) : DriveResult σ :=
   driveCore P (fun s op v => some (h.handle s op v)) fuel s c
