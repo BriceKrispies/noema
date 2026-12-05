@@ -1,0 +1,175 @@
+[
+  {
+    "id": "Noema.Canon.decNat_enc",
+    "statement": "decNat (encNat n ++ rest) = some (n, rest)",
+    "intent": "LEB128 naturals round-trip",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_str",
+    "statement": "decStr (encStr s ++ rest) = some (s, rest)",
+    "intent": "Strings (UTF-8, length-prefixed) round-trip via String.fromUTF8? s.toUTF8 = some s",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.fromUTF8_toUTF8"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_lit",
+    "statement": "RT encLit decLit",
+    "intent": "Literals (Int, Bool, String, Unit, UInt64) round-trip",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_ty",
+    "statement": "RT encTy decTy",
+    "intent": "Nested types round-trip (fuel = input length is adequate)",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.decTyF_enc"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_expr",
+    "statement": "RT encExpr decExpr",
+    "intent": "Nested expressions round-trip (fuel = input length is adequate)",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.decExprF_enc"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_prop",
+    "statement": "RT encProp decProp",
+    "intent": "Nested propositions round-trip",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.decPropF_enc"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_machine",
+    "statement": "RT encMachine decMachine",
+    "intent": "Machine declarations round-trip",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_evidence",
+    "statement": "RT encEvidence decEvidence",
+    "intent": "Evidence round-trips",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_resourceDecl",
+    "statement": "RT encResourceDecl decResourceDecl",
+    "intent": "Resource declarations round-trip",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_object",
+    "statement": "decObject (encObject o ++ rest) = some (o, rest)",
+    "intent": "Every semantic object round-trips as a prefix",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.rt_snapshot",
+    "statement": "decSnapshot (encSnapshot s ++ rest) = some (s, rest)",
+    "intent": "Snapshots (entries in stored order) round-trip as a prefix",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.decodeObject_encObject",
+    "statement": "decodeObject (encObject o) = some o",
+    "intent": "Top-level decoding of an object requires all input consumed and inverts encoding",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.decodeSnapshot_encSnapshot",
+    "statement": "decodeSnapshot (encSnapshot s) = some s",
+    "intent": "Top-level decoding of a snapshot inverts encoding",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.encObject_injective",
+    "statement": "Function.Injective encObject",
+    "intent": "Canonical encodings identify objects",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.rt_object"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Canon.encSnapshot_injective",
+    "statement": "Function.Injective encSnapshot",
+    "intent": "Canonical encodings identify snapshots",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [
+      "Noema.Canon.rt_snapshot"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Hash.sameContent_iff",
+    "statement": "sameContent a b = true <-> a = b",
+    "intent": "Object equality is decided by comparing canonical encodings, not hashes",
+    "module": "Noema.Graph.Hash",
+    "depends_on": [
+      "Noema.Canon.encObject_injective"
+    ],
+    "assumptions": [
+      "Hashes are only an index; no theorem assumes SHA-256 collision resistance"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Hash.sameSnapshot_iff",
+    "statement": "sameSnapshot a b = true <-> a = b",
+    "intent": "Snapshot equality is decided by comparing canonical encodings",
+    "module": "Noema.Graph.Hash",
+    "depends_on": [
+      "Noema.Canon.encSnapshot_injective"
+    ],
+    "assumptions": [
+      "Hashes are only an index"
+    ],
+    "status": "proven"
+  }
+]
