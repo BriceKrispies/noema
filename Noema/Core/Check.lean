@@ -657,6 +657,7 @@ mutual
 /-- Diagnostics for a type with `bound` type variables in scope. -/
 def wfTy (P : Program) (bound : Nat) (path : String) : Ty → List Diag
   | .tvar i => if i < bound then [] else [.tvarOutOfRange i bound path]
+  | .array t => wfTy P bound path t
   | .arrow a _ b => wfTy P bound path a ++ wfTy P bound path b
   | .adt t args =>
     let here := match P.type? t with
@@ -668,6 +669,13 @@ def wfTyList (P : Program) (bound : Nat) (path : String) : List Ty → List Diag
   | [] => []
   | t :: ts => wfTy P bound path t ++ wfTyList P bound path ts
 end
+
+/-- The element types an array primitive carries. -/
+def _root_.Noema.Prim.tyArgs : Prim → List Ty
+  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t => [t]
+  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => [t, s]
+  | .arrEmpty t => [t]
+  | _ => []
 
 /-- A foreign call must name a `foreign` object and carry exactly its signature. -/
 def wfPrim (P : Program) : Prim → List Diag
@@ -688,7 +696,7 @@ def wfExpr (P : Program) (bound : Nat) : Expr → List Diag
   | .ref _ ts => wfTyList P bound "reference type argument" ts
   | .con _ ts _ args => wfTyList P bound "constructor type argument" ts ++ wfExprList P bound args
   | .case s alts => wfExpr P bound s ++ wfExprList P bound alts
-  | .prim p args => wfPrim P p ++ wfExprList P bound args
+  | .prim p args => wfPrim P p ++ wfTyList P bound "array element type" p.tyArgs ++ wfExprList P bound args
   | .ite c t e => wfExpr P bound c ++ wfExpr P bound t ++ wfExpr P bound e
   | .perform _ a => wfExpr P bound a
   | .fail ty _ => wfTy P bound "fail annotation" ty

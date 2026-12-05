@@ -33,6 +33,7 @@ def valBeq : IRValue → IRValue → Bool
   | .lit a, .lit b => a == b
   | .clo f e, .clo g e' => f == g && valsBeq e e'
   | .con t k fs, .con t' k' fs' => t == t' && k == k' && valsBeq fs fs'
+  | .arr ⟨vs⟩, .arr ⟨ws⟩ => valsBeq vs ws
   | _, _ => false
 def valsBeq : List IRValue → List IRValue → Bool
   | [], [] => true
@@ -45,6 +46,7 @@ def valFmt : IRValue → String
   | .lit l => reprStr l
   | .clo f e => s!"<clo f{f} [" ++ valsFmt e ++ "]>"
   | .con t k fs => s!"{t}#{k}(" ++ valsFmt fs ++ ")"
+  | .arr ⟨vs⟩ => "#[" ++ valsFmt vs ++ "]"
 def valsFmt : List IRValue → String
   | [] => ""
   | [v] => valFmt v
@@ -181,6 +183,7 @@ def writeVal (tys : List TypeId) (s : Store) : IRValue → Option (Store × Nat)
     let mem ← writeLE mem (p + 4) 4 bs.length
     pure ({ s with mem := writeBytes mem (p + 8) bs }, p)
   | .clo _ _ => none
+  | .arr _ => none
   | .con t tag fs => do
     let tid ← tys.idxOf? t
     let (s, ptrs) ← writeVals tys s fs

@@ -67,6 +67,15 @@ def treeExpr : Samples.Tree → Expr
 
 instance : K Samples.Tree := ⟨.adt "lean.Samples.Tree" [], treeVal, treeExpr⟩
 
+/-- An array literal is a chain of pushes onto the empty array. -/
+instance [K α] : K (Array α) :=
+  ⟨.array (K.ty α), fun xs => .arr (xs.map K.val),
+   fun xs => xs.foldl (fun e x => .prim (.arrPush (K.ty α)) [e, K.expr x]) (.prim (.arrEmpty (K.ty α)) [])⟩
+
+instance [K α] : K (Option α) :=
+  ⟨.adt "lean.Option" [K.ty α], fun | none => .con "lean.Option" 0 [] | some x => .con "lean.Option" 1 [K.val x],
+   fun | none => .con "lean.Option" [K.ty α] 0 [] | some x => .con "lean.Option" [K.ty α] 1 [K.expr x]⟩
+
 /-- One differential check: the kernel call and the value the original Lean function returns. -/
 structure Call where
   label : String
@@ -111,7 +120,14 @@ def sampleCalls : List Call :=
     c1 "Samples.isEven" Samples.isEven (10 : Nat), c1 "Samples.isEven" Samples.isEven (7 : Nat),
     c2 "Samples.both" Samples.both true false, c2 "Samples.both" Samples.both true true,
     c1 "Samples.greet" Samples.greet "world", c1 "Samples.nameLen" Samples.nameLen "héllo",
-    c2 "Samples.sameName" Samples.sameName "a" "a", c2 "Samples.sameName" Samples.sameName "a" "b" ]
+    c2 "Samples.sameName" Samples.sameName "a" "a", c2 "Samples.sameName" Samples.sameName "a" "b",
+    c1 "Samples.arrRange" Samples.arrRange 0, c1 "Samples.arrRange" Samples.arrRange 6,
+    c1 "Samples.arrSum" Samples.arrSum #[], c1 "Samples.arrSum" Samples.arrSum #[3, 4, 50],
+    c2 "Samples.arrGetOpt" Samples.arrGetOpt #[3, 4, 50] 1, c2 "Samples.arrGetOpt" Samples.arrGetOpt #[3, 4, 50] 3,
+    c2 "Samples.arrBump" Samples.arrBump #[3, 4, 50] 2, c2 "Samples.arrBump" Samples.arrBump #[3, 4, 50] 9,
+    c1 "Samples.arrOfList" Samples.arrOfList ([] : List Nat), c1 "Samples.arrOfList" Samples.arrOfList [9, 8, 7],
+    c1 "Samples.arrLit" Samples.arrLit 4, c1 "Samples.arrNames" Samples.arrNames #["a", "b"],
+    c1 "Samples.arrFlags" Samples.arrFlags 3 ]
 
 /-- Run a call on the ingested program. -/
 def runCall (P : Program) (fuel : Nat) (c : Call) : String :=
@@ -136,7 +152,9 @@ def defaultConsts : List Name :=
    `Samples.Tree.size, `Samples.Tree.insert, `Samples.Tree.contains, `Samples.Tree.ofList,
    `Samples.Tree.toList, `Samples.subSat, `Samples.divNat, `Samples.modNat, `Samples.divInt,
    `Samples.modInt, `Samples.absDiff, `Samples.isEven, `Samples.both, `Samples.greet,
-   `Samples.nameLen, `Samples.sameName, `Samples.floatScale, `Samples.shout, `Samples.usesFloat]
+   `Samples.nameLen, `Samples.sameName, `Samples.arrRange, `Samples.arrSum, `Samples.arrGetOpt,
+   `Samples.arrBump, `Samples.arrOfList, `Samples.arrLit, `Samples.arrNames, `Samples.arrFlags,
+   `Samples.floatScale, `Samples.shout, `Samples.usesFloat]
 
 def parseArgs : List String → Config → Except String Config
   | [], c => .ok c

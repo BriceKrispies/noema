@@ -78,6 +78,8 @@ inductive IRValue where
   | lit (l : Lit)
   | clo (f : Nat) (env : List IRValue)
   | con (t : TypeId) (tag : Nat) (fields : List IRValue)
+  /-- An array (`Ty.array`, WG-6253). -/
+  | arr (elems : Array IRValue)
   deriving Inhabited
 
 inductive IRFrame where
@@ -116,13 +118,31 @@ def IRValue.asLit : IRValue → Option Lit
   | .lit l => some l
   | _ => none
 
+def IRValue.asArr : IRValue → Option (Array IRValue)
+  | .arr xs => some xs
+  | _ => none
+
+/-- IR values, for the generic array primitives (`Noema.arrStep`). -/
+def IRValue.ops : ValOps IRValue := ⟨IRValue.lit, IRValue.asLit, IRValue.arr, IRValue.asArr⟩
+
+/-- `Noema.ArrAct.toStep` on the IR machine. -/
+def irArrToStep (p : Prim) (k : List IRFrame) : ArrAct IRValue → IRStep
+  | .ret v => .next (.ret v k)
+  | .fail m => .failed m
+  | .stuck w => .stuck w
+  | .call1 f x done => .next (.ret x (.appFun f :: .primArgs p.arrK done [] [] :: k))
+  | .call2 f a b done => .next (.ret a (.appFun f :: .appArg [b] (.var 0) :: .primArgs p.arrK done [] [] :: k))
+
 def irPrimFinish (p : Prim) (vs : List IRValue) (k : List IRFrame) : IRStep :=
-  match vs.mapM IRValue.asLit with
-  | none => .stuck "primitive applied to a non-literal"
-  | some ls =>
-    match p.eval ls with
-    | .ok l => .next (.ret (.lit l) k)
-    | .error m => .failed m
+  match p.arrOp? with
+  | some op => irArrToStep p k (arrStep IRValue.ops op vs)
+  | none =>
+    match vs.mapM IRValue.asLit with
+    | none => .stuck "primitive applied to a non-literal"
+    | some ls =>
+      match p.eval ls with
+      | .ok l => .next (.ret (.lit l) k)
+      | .error m => .failed m
 
 /-- One step of the IR machine. -/
 def irStep (prog : IRProgram) : IRConfig → IRStep

@@ -45,6 +45,21 @@ theorem mapM_asLit_eq : ∀ {vs vs' : List Value}, Forall2 VR vs vs' →
     | lit => simp [List.mapM_cons, Value.asLit, mapM_asLit_eq hs]
     | clo _ _ => simp [List.mapM_cons, Value.asLit]
     | con _ => simp [List.mapM_cons, Value.asLit]
+    | arr _ => simp [List.mapM_cons, Value.asLit]
+
+/-- `VR` respects literals and arrays, so the array primitives preserve it. -/
+theorem vr_ops : ValOps.Rel Value.ops Value.ops VR where
+  lit _ := .lit
+  asLit h := by cases h <;> rfl
+  asArr h := by cases h <;> first | exact .none | exact .some (by assumption)
+  arr {xs ys} h := by cases xs; cases ys; exact .arr h
+
+theorem envR_single {b b' : Value} (h : VR b b') : EnvR some [b] [b'] := by
+  intro i j hij
+  cases hij
+  cases i with
+  | zero => exact .some h
+  | succ i => simpa using OVR.none
 
 theorem mapM_lits : ∀ ls : List Lit, (ls.map Value.lit).mapM Value.asLit = some ls
   | [] => rfl
@@ -55,14 +70,33 @@ theorem joint_primFinish {p : Prim} {vs vs' : List Value} {k k' : List Frame} {c
     (h1 : step P₁ c₁ = primFinish p vs k) (h2 : step P₂ c₂ = primFinish p vs' k') :
     Joint P₁ P₂ CR c₁ c₂ := by
   unfold primFinish at h1 h2
-  rw [← mapM_asLit_eq hvs] at h2
-  cases hm : vs.mapM Value.asLit with
-  | none => simp only [hm] at h1 h2; exact Joint.term (by rw [h1, h2]; trivial)
-  | some ls =>
-    simp only [hm] at h1 h2
-    cases he : p.eval ls with
-    | ok l => simp only [he] at h1 h2; exact Joint.step h1 h2 (.ret .lit hk)
-    | error m => simp only [he] at h1 h2; exact Joint.term (by rw [h1, h2]; simp [TM])
+  cases hop : p.arrOp? with
+  | some op =>
+    simp only [hop] at h1 h2
+    have h := arrStep_rel vr_ops op hvs
+    revert h h1 h2
+    generalize arrStep Value.ops op vs = a
+    generalize arrStep Value.ops op vs' = b
+    intro h1 h2 h
+    cases h with
+    | ret h => exact Joint.step h1 h2 (.ret h hk)
+    | fail => exact Joint.term (by rw [h1, h2]; simp [ArrAct.toStep, TM])
+    | stuck => exact Joint.term (by rw [h1, h2]; simp [ArrAct.toStep, TM])
+    | call1 hf hx hd =>
+      exact Joint.step h1 h2 (.ret hx (.cons (.appFun hf) (.cons (.primArgs hd (EnvR.nil some) .nil) hk)))
+    | call2 hf ha hb hd =>
+      exact Joint.step h1 h2 (.ret ha (.cons (.appFun hf) (.cons (.appArg (envR_single hb) (.var rfl))
+        (.cons (.primArgs hd (EnvR.nil some) .nil) hk))))
+  | none =>
+    simp only [hop] at h1 h2
+    rw [← mapM_asLit_eq hvs] at h2
+    cases hm : vs.mapM Value.asLit with
+    | none => simp only [hm] at h1 h2; exact Joint.term (by rw [h1, h2]; trivial)
+    | some ls =>
+      simp only [hm] at h1 h2
+      cases he : p.eval ls with
+      | ok l => simp only [he] at h1 h2; exact Joint.step h1 h2 (.ret .lit hk)
+      | error m => simp only [he] at h1 h2; exact Joint.term (by rw [h1, h2]; simp [TM])
 
 /-- One step from a related return configuration. -/
 theorem joint_ret {v v' : Value} {k k' : List Frame} (hv : VR v v') (hk : Forall2 FR k k') :
@@ -77,6 +111,7 @@ theorem joint_ret {v v' : Value} {k k' : List Frame} (hv : VR v v') (hk : Forall
       | lit => exact Joint.term (by simp [step, TM])
       | clo he hb => exact Joint.step rfl rfl (.eval ((EnvR.lift (VR.clo he hb) he).lift hv) hb hk)
       | con _ => exact Joint.term (by simp [step, TM])
+      | arr _ => exact Joint.term (by simp [step, TM])
     | letBody he hb => exact Joint.step rfl rfl (.eval (he.lift hv) hb hk)
     | conArgs hd he hrest =>
       cases hrest with
@@ -86,6 +121,7 @@ theorem joint_ret {v v' : Value} {k k' : List Frame} (hv : VR v v') (hk : Forall
       cases hv with
       | lit => exact Joint.term (by simp [step, TM])
       | clo _ _ => exact Joint.term (by simp [step, TM])
+      | arr _ => exact Joint.term (by simp [step, TM])
       | @con vs vs' t c hvs =>
         rcases halts.get c with ⟨h1, h2⟩ | ⟨alt, alt', h1, h2, hall⟩
         · exact Joint.term (by simp [step, h1, h2, TM])
@@ -107,6 +143,7 @@ theorem joint_ret {v v' : Value} {k k' : List Frame} (hv : VR v v') (hk : Forall
         | _ => exact Joint.term (by simp [step, TM])
       | clo _ _ => exact Joint.term (by simp [step, TM])
       | con _ => exact Joint.term (by simp [step, TM])
+      | arr _ => exact Joint.term (by simp [step, TM])
     | performArg =>
       exact Joint.term (by
         show TM CR (.request _ v _) (.request _ v' _)
@@ -146,12 +183,12 @@ theorem joint_fold {p : Prim} {ls : List Lit} {l : Lit} {env env' : List Value} 
     Joint P₁ P₂ CR (.eval (.prim p (ls.map Expr.lit)) env k) (.eval (.lit l) env' k') := by
   cases ls with
   | nil =>
-    exact ⟨1, 1, .ret (.lit l) k, .ret (.lit l) k', .one (by simp [step, primFinish, hl]), .one rfl,
+    exact ⟨1, 1, .ret (.lit l) k, .ret (.lit l) k', .one (by simp [step, primFinish, hl, Prim.arrOp?_of_eval_ok hl]), .one rfl,
       .inl ⟨by omega, by omega, .ret .lit hk⟩⟩
   | cons a rest =>
     obtain ⟨c, hc, hsc⟩ := primLits (P₁ := P₁) p env k rest a []
     have hfin : primFinish p ((a :: rest).map Value.lit) k = .next (.ret (.lit l) k) := by
-      unfold primFinish; rw [mapM_lits]; simp [hl]
+      unfold primFinish; rw [Prim.arrOp?_of_eval_ok hl]; simp only; rw [mapM_lits]; simp [hl]
     refine ⟨1 + 1 + 2 * rest.length + 1, 1, .ret (.lit l) k, .ret (.lit l) k', ?_, .one rfl,
       .inl ⟨by omega, by omega, .ret .lit hk⟩⟩
     exact ((Silent.cons rfl (Silent.one rfl)).trans hc).trans (.one (by rw [hsc]; simpa using hfin))

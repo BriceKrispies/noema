@@ -16,15 +16,20 @@ mutual
 def Ty.refs : Ty → List ObjId
   | .arrow a e b => Ty.refs a ++ e ++ Ty.refs b
   | .adt n args => n :: Ty.refsList args
+  | .array t => Ty.refs t
   | _ => []
 def Ty.refsList : List Ty → List ObjId
   | [] => []
   | t :: ts => Ty.refs t ++ Ty.refsList ts
 end
 
-/-- Identities a primitive refers to: the foreign object a foreign call names. -/
+/-- Identities a primitive refers to: the foreign object a foreign call names, and
+the types an array primitive's element types mention. -/
 def Prim.refs : Prim → List ObjId
   | .callForeign id _ _ => [id]
+  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t => Ty.refs t
+  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => Ty.refs t ++ Ty.refs s
+  | .arrEmpty t => Ty.refs t
   | _ => []
 
 mutual

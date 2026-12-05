@@ -92,6 +92,27 @@ def primV {m : Type → Type} [RtMonad m] (p : Prim) (vs : List NV) : m NV :=
   | .ok v => pure v
   | .failed msg => failV msg
   | .stuck w => stuckV w
+  | .call1 _ _ _ | .call2 _ _ _ _ => stuckV "array primitive without a function dispatcher"
+
+/-- Array primitives: `primApply`, calling the function of a `fold`/`map` with the
+generated dispatcher and resuming `p.arrK` exactly as the IR machine does
+(`Noema.Backend.irPrimFinish_primApply`).  Arrays are Lean `Array`s, updated in
+place when unshared. -/
+partial def primLoop (call : NV → NV → RtM NV) (p : Prim) (vs : List NV) : RtM NV :=
+  match primApply p vs with
+  | .ok v => pure v
+  | .failed m => failV m
+  | .stuck w => stuckV w
+  | .call1 f x d => do
+    let y ← call f x
+    primLoop call p.arrK (d.reverse ++ [y])
+  | .call2 f a b d => do
+    let g ← call f a
+    let y ← call g b
+    primLoop call p.arrK (d.reverse ++ [y])
+
+@[inline] def primArrV (call : NV → NV → RtM NV) (p : Prim) (vs : List NV) : RtM NV :=
+  primLoop call p vs
 
 @[inline] def iteV {m : Type → Type} [RtMonad m] {α : Type} (c : NV) (t e : Unit → m α) : m α :=
   match c with

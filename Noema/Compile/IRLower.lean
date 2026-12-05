@@ -37,7 +37,7 @@ inductive LowE (prog : IRProgram) : Expr → IRExpr → Prop
   | ref : prog.globals[g]? = some gl → gl.name = d → LowE prog (.ref d targs) (.global g)
   | con : LowEs prog args args' → LowE prog (.con t targs k args) (.con t k args')
   | case : LowE prog s s' → LowEs prog alts alts' → LowE prog (.case s alts) (.case s' alts')
-  | prim : LowEs prog args args' → LowE prog (.prim p args) (.prim p args')
+  | prim : LowEs prog args args' → LowE prog (.prim p args) (.prim p.erase args')
   | ite : LowE prog c c' → LowE prog t t' → LowE prog e e' → LowE prog (.ite c t e) (.ite c' t' e')
   | perform : LowE prog a a' → LowE prog (.perform op a) (.perform op a')
   | fail : LowE prog (.fail ty m) (.fail m)
@@ -66,7 +66,10 @@ theorem LowE.substTy (σ : List Ty) : LowE prog e e' → LowE prog (e.substTy σ
   | .ref h1 h2 => .ref h1 h2
   | .con h => .con (h.substTy σ)
   | .case hs ha => .case (hs.substTy σ) (ha.substTy σ)
-  | .prim h => .prim (h.substTy σ)
+  | .prim (p := p) h => by
+    have := LowE.prim (p := p.substTy σ) (h.substTy σ)
+    rw [Prim.erase_substTy] at this
+    exact this
   | .ite hc ht he => .ite (hc.substTy σ) (ht.substTy σ) (he.substTy σ)
   | .perform h => .perform (h.substTy σ)
   | .fail => .fail
@@ -152,7 +155,7 @@ def lowerE (names : List DefId) : Expr → List IRFun → Except Diag (IRExpr ×
   | .prim p args, fs =>
     match lowerEs names args fs with
     | .error d => .error d
-    | .ok (args', fs1) => .ok (.prim p args', fs1)
+    | .ok (args', fs1) => .ok (.prim p.erase args', fs1)
   | .ite c t e, fs =>
     match lowerE names c fs with
     | .error d => .error d

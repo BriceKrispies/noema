@@ -79,6 +79,8 @@ inductive ObsVal where
   | lit (l : Lit)
   | fn
   | con (t : TypeId) (ctor : Nat) (args : List ObsVal)
+  /-- An array: its elements, observed. -/
+  | arr (elems : List ObsVal)
   deriving Inhabited
 
 mutual
@@ -86,6 +88,7 @@ def ObsVal.fmt : ObsVal → String
   | .lit l => reprStr l
   | .fn => "<fn>"
   | .con t k args => s!"({t}#{k} [" ++ ObsVal.fmtList args ++ "])"
+  | .arr args => "#[" ++ ObsVal.fmtList args ++ "]"
 def ObsVal.fmtList : List ObsVal → String
   | [] => ""
   | v :: vs => ObsVal.fmt v ++ (if vs.isEmpty then "" else ", ") ++ ObsVal.fmtList vs
@@ -99,6 +102,7 @@ def ObsVal.beq : ObsVal → ObsVal → Bool
   | .lit l, .lit l' => l == l'
   | .fn, .fn => true
   | .con t k as, .con t' k' as' => t == t' && k == k' && ObsVal.beqList as as'
+  | .arr as, .arr as' => ObsVal.beqList as as'
   | _, _ => false
 def ObsVal.beqList : List ObsVal → List ObsVal → Bool
   | [], [] => true
@@ -112,6 +116,9 @@ theorem ObsVal.eq_of_beq : (a b : ObsVal) → ObsVal.beq a b = true → a = b
   | .con t k as, b, h => by
       cases b <;> simp [ObsVal.beq] at h
       case con t' k' as' => rw [h.1.1, h.1.2, ObsVal.eq_of_beqList as as' h.2]
+  | .arr as, b, h => by
+      cases b <;> simp [ObsVal.beq] at h
+      case arr as' => rw [ObsVal.eq_of_beqList as as' h]
 theorem ObsVal.eq_of_beqList : (a b : List ObsVal) → ObsVal.beqList a b = true → a = b
   | [], b, h => by cases b <;> simp_all [ObsVal.beqList]
   | x :: xs, b, h => by
@@ -123,6 +130,7 @@ mutual
 theorem ObsVal.beq_refl : (a : ObsVal) → ObsVal.beq a a = true
   | .lit _ | .fn => by simp [ObsVal.beq]
   | .con _ _ as => by simp [ObsVal.beq, ObsVal.beqList_refl as]
+  | .arr as => by simp [ObsVal.beq, ObsVal.beqList_refl as]
 theorem ObsVal.beqList_refl : (a : List ObsVal) → ObsVal.beqList a a = true
   | [] => rfl
   | x :: xs => by simp [ObsVal.beqList, ObsVal.beq_refl x, ObsVal.beqList_refl xs]
@@ -137,6 +145,7 @@ def Value.observe : Value → ObsVal
   | .lit l => .lit l
   | .clo _ _ => .fn
   | .con t k vs => .con t k (Value.observeList vs)
+  | .arr ⟨vs⟩ => .arr (Value.observeList vs)
 def Value.observeList : List Value → List ObsVal
   | [] => []
   | v :: vs => Value.observe v :: Value.observeList vs
@@ -148,6 +157,7 @@ def ObsVal.firstOrder : ObsVal → Bool
   | .lit _ => true
   | .fn => false
   | .con _ _ args => ObsVal.firstOrderList args
+  | .arr args => ObsVal.firstOrderList args
 def ObsVal.firstOrderList : List ObsVal → Bool
   | [] => true
   | o :: os => ObsVal.firstOrder o && ObsVal.firstOrderList os

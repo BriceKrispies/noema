@@ -256,6 +256,7 @@ def encTy : Ty → Bytes
   | .f32 => encNat 13
   | .f64 => encNat 14
   | .bytes => encNat 15
+  | .array t => encNat 16 ++ encTy t
 
 def decTyF : Nat → Dec Ty
   | 0, _ => none
@@ -285,6 +286,7 @@ def decTyF : Nat → Dec Ty
     | 13 => some (.f32, r)
     | 14 => some (.f64, r)
     | 15 => some (.bytes, r)
+    | 16 => do let (t, r) ← decTyF f r; some (.array t, r)
     | _ => none
 
 /-- Types decode with fuel equal to the input length. -/
@@ -295,7 +297,8 @@ theorem encTy_adt (n : String) (as : List Ty) :
   simp [encTy, encList]
 
 theorem encTy_length_pos (t : Ty) : 1 ≤ (encTy t).length := by
-  cases t <;> simp only [encTy, List.length_append] <;> first | lenpos | exact encNat_length_pos _
+  cases t <;> simp only [encTy, List.length_append] <;>
+    first | lenpos | exact encNat_length_pos _ | (have := encNat_length_pos 16; omega)
 
 theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤ f →
     decTyF f (encTy t ++ rest) = some (t, rest) := by
@@ -311,6 +314,11 @@ theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤
     | int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 | bytes =>
       simp [encTy, decTyF, decNat_enc]
     | tvar i => simp [encTy, decTyF, decNat_enc, List.append_assoc]
+    | array a =>
+      have hp := encNat_length_pos 16
+      simp only [encTy, List.length_append] at h
+      have ha := ih a rest (by omega)
+      simp [encTy, decTyF, List.append_assoc, decNat_enc, ha]
     | arrow a e b =>
       have hp := encNat_length_pos 6
       simp only [encTy, List.length_append, encList_length] at h
@@ -459,7 +467,7 @@ def encLit : Lit → Bytes
   | .i64 v => encNat 9 ++ encU64 v
   | .f32 v => encNat 10 ++ encU32 v
   | .f64 v => encNat 11 ++ encU64 v
-  | .bytes v => encNat 12 ++ encList encU8 v
+  | .bytes v => encNat 12 ++ encList encU8 v.bytes
 
 def decLit : Dec Lit := fun bs => do
   let (t, r) ← decNat bs
@@ -476,7 +484,7 @@ def decLit : Dec Lit := fun bs => do
   | 9 => do let (v, r) ← decU64 r; some (.i64 v, r)
   | 10 => do let (v, r) ← decU32 r; some (.f32 v, r)
   | 11 => do let (v, r) ← decU64 r; some (.f64 v, r)
-  | 12 => do let (v, r) ← decList decU8 r; some (.bytes v, r)
+  | 12 => do let (v, r) ← decList decU8 r; some (.bytes (.ofBytes v), r)
   | _ => none
 
 @[simp] theorem decLit_enc (x : Lit) (rest : Bytes) :
@@ -500,6 +508,9 @@ def primToNat : Prim → Nat
   | .fToIntSat .. => 42 | .fToBits _ => 43 | .fOfBits _ => 44 | .bytesMake => 45
   | .bytesLen => 46 | .bytesGet _ => 47 | .bytesSet _ => 48 | .bytesSlice => 49
   | .bytesConcat => 50 | .callForeign .. => 51
+  | .arrMake _ => 52 | .arrLen _ => 53 | .arrGet _ => 54 | .arrSet _ => 55 | .arrPush _ => 56
+  | .arrSlice _ => 57 | .arrFold .. => 58 | .arrMap .. => 59 | .arrFoldK .. => 60 | .arrMapK .. => 61
+  | .arrEmpty _ => 62
 
 /-- Field-less primitives by tag. -/
 def fieldlessPrims : List Prim :=
@@ -527,9 +538,25 @@ def encPrimFields : Prim → Bytes
   | .fToIntSat w d => encFW w ++ encIW d
   | .bytesGet k | .bytesSet k => encEnum MemScalar.toN k
   | .callForeign id ps r => encStr id ++ encList encTy ps ++ encTy r
+  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t | .arrEmpty t => encTy t
+  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => encTy t ++ encTy s
   | _ => []
 
 def encPrim (p : Prim) : Bytes := encNat (primToNat p) ++ encPrimFields p
+
+/-- Decoders of the array primitives (WG-6253), tags 52 – 62. -/
+def arrDecoders : List (Bytes → Option (Prim × Bytes)) :=
+  [fun r => do let (t, r) ← decTy r; some (.arrMake t, r),
+   fun r => do let (t, r) ← decTy r; some (.arrLen t, r),
+   fun r => do let (t, r) ← decTy r; some (.arrGet t, r),
+   fun r => do let (t, r) ← decTy r; some (.arrSet t, r),
+   fun r => do let (t, r) ← decTy r; some (.arrPush t, r),
+   fun r => do let (t, r) ← decTy r; some (.arrSlice t, r),
+   fun r => do let (t, r) ← decTy r; let (s, r) ← decTy r; some (.arrFold t s, r),
+   fun r => do let (t, r) ← decTy r; let (s, r) ← decTy r; some (.arrMap t s, r),
+   fun r => do let (t, r) ← decTy r; let (s, r) ← decTy r; some (.arrFoldK t s, r),
+   fun r => do let (t, r) ← decTy r; let (s, r) ← decTy r; some (.arrMapK t s, r),
+   fun r => do let (t, r) ← decTy r; some (.arrEmpty t, r)]
 
 /-- Decoders of the WG-6232 primitives, by tag `27 + i` (fields follow the tag). -/
 def primDecoders : List (Bytes → Option (Prim × Bytes)) :=
@@ -563,7 +590,7 @@ def primDecoders : List (Bytes → Option (Prim × Bytes)) :=
      let (id, r) ← decStr r
      let (ps, r) ← decList decTy r
      let (t, r) ← decTy r
-     some (.callForeign id ps t, r)]
+     some (.callForeign id ps t, r)] ++ arrDecoders
 
 def decPrim : Dec Prim := fun bs => do
   let (n, r) ← decNat bs
@@ -574,7 +601,7 @@ def decPrim : Dec Prim := fun bs => do
 
 @[simp] theorem decPrim_enc (p : Prim) (rest : Bytes) :
     decPrim (encPrim p ++ rest) = some (p, rest) := by
-  cases p <;> simp [encPrim, decPrim, primToNat, encPrimFields, primOfNat?, fieldlessPrims, primDecoders,
+  cases p <;> simp [encPrim, decPrim, primToNat, encPrimFields, primOfNat?, fieldlessPrims, primDecoders, arrDecoders,
     decNat_enc]
 
 @[simp] theorem rt_prim : RT encPrim decPrim := decPrim_enc

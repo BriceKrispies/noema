@@ -144,14 +144,14 @@ def okEq (e : Except String Nat) (n : Nat) : Bool :=
 
 #guard leRead [0x78, 0x56, 0x34, 0x12] == 0x12345678
 #guard leWrite 4 0x12345678 == [0x78, 0x56, 0x34, 0x12]
-#guard (match Prim.eval (.bytesGet (.int .u32)) [.bytes [1, 0x78, 0x56, 0x34, 0x12], .int 1] with
+#guard (match Prim.eval (.bytesGet (.int .u32)) [.bytes (.ofBytes [1, 0x78, 0x56, 0x34, 0x12]), .int 1] with
   | .ok (.u32 v) => v == 0x12345678 | _ => false)
-#guard (match Prim.eval (.bytesGet (.int .u32)) [.bytes [1, 2, 3], .int 0] with
+#guard (match Prim.eval (.bytesGet (.int .u32)) [.bytes (.ofBytes [1, 2, 3]), .int 0] with
   | .error m => m == bytesOob | _ => false)
-#guard (match Prim.eval (.bytesSet (.float .f32)) [.bytes [0, 0, 0, 0, 0], .int 1, .f32 0x3F800000] with
-  | .ok (.bytes b) => b == [0, 0, 0, 0x80, 0x3F] | _ => false)
-#guard (match Prim.eval .bytesSlice [.bytes [1, 2, 3, 4], .int 1, .int 2] with
-  | .ok (.bytes b) => b == [2, 3] | _ => false)
+#guard (match Prim.eval (.bytesSet (.float .f32)) [.bytes (.ofBytes [0, 0, 0, 0, 0]), .int 1, .f32 0x3F800000] with
+  | .ok (.bytes b) => b.bytes == [0, 0, 0, 0x80, 0x3F] | _ => false)
+#guard (match Prim.eval .bytesSlice [.bytes (.ofBytes [1, 2, 3, 4]), .int 1, .int 2] with
+  | .ok (.bytes b) => b.bytes == [2, 3] | _ => false)
 #guard (match Prim.eval (.fBin .add .f64) [.f64 0x3FB999999999999A, .f64 0x3FC999999999999A] with
   | .ok (.f64 v) => v == 0x3FD3333333333334 | _ => false)
 #guard (match Prim.eval (.iBin .mul .i64) [.i64 0x7FFFFFFFFFFFFFFF, .i64 2] with

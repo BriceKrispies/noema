@@ -1,0 +1,161 @@
+[
+ {
+  "id": "Noema.arrStep_rel",
+  "statement": "ValOps.Rel I J R -> Forall2 R vs ws -> ArrActRel R (arrStep I op vs) (arrStep J op ws)",
+  "intent": "The array primitives are representation independent: related arguments give related results, failures and function applications; every simulation proof uses this",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arr_safe",
+  "statement": "p.arrOp? = some op -> ValsTy P vs p.sig.1 -> StackTy P E k p.sig.2 R -> StepOk P E R ((arrStep Value.ops op vs).toStep p k)",
+  "intent": "Well-typed array primitives never get stuck: they return a value of their type, fail with a structured message, or apply a pure function and resume",
+  "module": "Noema.Core.Safety",
+  "depends_on": [
+   "Noema.arrStep_rel"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_len",
+  "statement": "arrStep I .len [I.arr xs] = .ret (I.lit (.int xs.size))",
+  "intent": "Array length law",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_get",
+  "statement": "i < xs.size -> arrStep I .get [I.arr xs, I.lit (.int i)] = .ret xs[i]",
+  "intent": "In-bounds read law",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_get_oob",
+  "statement": "not (0 <= i and i.toNat < xs.size) -> arrStep I .get [I.arr xs, I.lit (.int i)] = .fail arrOob",
+  "intent": "Out-of-bounds read is the structured failure 'array: out of bounds'",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_set",
+  "statement": "i < xs.size -> arrStep I .set [I.arr xs, I.lit (.int i), x] = .ret (I.arr (xs.set i x))",
+  "intent": "In-bounds write law (value semantics: a new array value)",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_push",
+  "statement": "arrStep I .push [I.arr xs, x] = .ret (I.arr (xs.push x))",
+  "intent": "Push law",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.arrStep_empty",
+  "statement": "arrStep I .empty [] = .ret (I.arr #[])",
+  "intent": "Empty array law",
+  "module": "Noema.Core.Arr",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.bytesReadBA_spec",
+  "statement": "bytesReadBA b off k = bytesRead b.bytes off k",
+  "intent": "ByteArray reads compute the list specification",
+  "module": "Noema.Core.Num",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.bytesWriteBA_spec",
+  "statement": "(bytesWriteBA b off k v).map ByteArray.bytes = bytesWrite b.bytes off k v",
+  "intent": "In-place ByteArray writes compute the list specification",
+  "module": "Noema.Core.Num",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesSet",
+  "statement": "k.get v = some x -> Prim.eval (.bytesSet k) [.bytes b, .int o, v] = (bytesWrite b.bytes o k.size x).map (fun l => .bytes (.ofBytes l))",
+  "intent": "The bytesSet primitive has the value semantics of the earlier list representation",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [
+   "Noema.bytesWriteBA_spec"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesGet",
+  "statement": "Prim.eval (.bytesGet k) [.bytes b, .int o] = (bytesRead b.bytes o k.size).map k.lit",
+  "intent": "The bytesGet primitive has the value semantics of the earlier list representation",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [
+   "Noema.bytesReadBA_spec"
+  ],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesLen",
+  "statement": "Prim.eval .bytesLen [.bytes b] = .ok (.int b.bytes.length)",
+  "intent": "Buffer length is the list length",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesSlice",
+  "statement": "Prim.eval .bytesSlice [.bytes b, .int o, .int n] = (bytesSlice b.bytes o n).map (fun l => .bytes (.ofBytes l))",
+  "intent": "Slicing has the list semantics",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesMake",
+  "statement": "Prim.eval .bytesMake [.int n, .u8 fill] = (bytesMake n fill).map (fun l => .bytes (.ofBytes l))",
+  "intent": "Buffer creation has the list semantics",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.eval_bytesConcat",
+  "statement": "Prim.eval .bytesConcat [.bytes a, .bytes b] = .ok (.bytes (.ofBytes (a.bytes ++ b.bytes)))",
+  "intent": "Concatenation has the list semantics",
+  "module": "Noema.Core.Syntax",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Prim.sig_substTy",
+  "statement": "(p.substTy σ).sig = (Ty.substList σ p.sig.1, Ty.subst σ p.sig.2)",
+  "intent": "Type instantiation commutes with primitive signatures, so polymorphic definitions may use array primitives",
+  "module": "Noema.Core.TySubst",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ }
+]

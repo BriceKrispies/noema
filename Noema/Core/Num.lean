@@ -470,4 +470,170 @@ def bytesSlice (buf : List UInt8) (off len : Int) : Except String (List UInt8) :
 def bytesMake (len : Int) (fill : UInt8) : Except String (List UInt8) :=
   if 0 ≤ len then .ok (List.replicate len.toNat fill) else .error "bytes: negative length"
 
+/-! ## Byte buffers as `ByteArray` (WG-6253)
+
+The functions above on `List UInt8` are the *specification*.  The kernel stores a
+buffer as a `ByteArray` and computes with the functions below: reading, writing
+and the length are `O(1)` per byte, and `ByteArray.set` updates the buffer in
+place when it is not shared (Lean's reference-counted runtime).  Their *values*
+are those of the specification (`bytesReadBA_spec`, `bytesWriteBA_spec`,
+`bytesSliceBA_spec`, `bytesMakeBA_spec`), so the semantics did not change. -/
+
+instance : Repr ByteArray := ⟨fun b _ => Std.Format.text ("ByteArray " ++ reprStr b.data.toList)⟩
+
+/-- The bytes of a buffer, in order. -/
+abbrev _root_.ByteArray.bytes (b : ByteArray) : List UInt8 := b.data.toList
+
+/-- The buffer holding a list of bytes. -/
+def _root_.ByteArray.ofBytes (l : List UInt8) : ByteArray := ⟨l.toArray⟩
+
+@[simp] theorem _root_.ByteArray.bytes_ofBytes (l : List UInt8) : (ByteArray.ofBytes l).bytes = l := by
+  simp [ByteArray.ofBytes, ByteArray.bytes]
+
+@[simp] theorem _root_.ByteArray.ofBytes_bytes (b : ByteArray) : ByteArray.ofBytes b.bytes = b := by
+  cases b; simp [ByteArray.ofBytes, ByteArray.bytes]
+
+theorem _root_.ByteArray.bytes_inj {a b : ByteArray} (h : a.bytes = b.bytes) : a = b := by
+  rw [← ByteArray.ofBytes_bytes a, h, ByteArray.ofBytes_bytes]
+
+theorem _root_.ByteArray.size_eq_length (b : ByteArray) : b.size = b.bytes.length := by
+  show b.data.size = b.data.toList.length; simp
+
+theorem _root_.ByteArray.size_set' (b : ByteArray) (o : Nat) (x : UInt8) (h : o < b.size) :
+    (b.set o x h).size = b.size := by
+  show (b.set o x h).data.size = b.data.size
+  simp [ByteArray.data_set]
+
+/-- Byte `o` of `b`, `0` past the end. -/
+def _root_.ByteArray.byteAt (b : ByteArray) (o : Nat) : UInt8 :=
+  if h : o < b.size then b.get o h else 0
+
+/-- Little-endian natural number of the `k` bytes of `b` from offset `o`. -/
+def leReadAt (b : ByteArray) : Nat → Nat → Nat
+  | _, 0 => 0
+  | o, k + 1 => (b.byteAt o).toNat + 256 * leReadAt b (o + 1) k
+
+/-- Write the `k` low bytes of `n` (little endian) at offset `o`, in place when `b`
+is not shared. -/
+def leWriteAt : ByteArray → Nat → Nat → Nat → ByteArray
+  | b, _, 0, _ => b
+  | b, o, k + 1, n =>
+    let b' := if h : o < b.size then b.set o (n % 256).toUInt8 h else b
+    leWriteAt b' (o + 1) k (n / 256)
+
+def bytesReadBA (buf : ByteArray) (off : Int) (k : Nat) : Except String Nat :=
+  if 0 ≤ off ∧ off.toNat + k ≤ buf.size then .ok (leReadAt buf off.toNat k)
+  else .error bytesOob
+
+def bytesWriteBA (buf : ByteArray) (off : Int) (k : Nat) (v : Nat) : Except String ByteArray :=
+  if 0 ≤ off ∧ off.toNat + k ≤ buf.size then .ok (leWriteAt buf off.toNat k v)
+  else .error bytesOob
+
+def bytesSliceBA (buf : ByteArray) (off len : Int) : Except String ByteArray :=
+  if 0 ≤ off ∧ 0 ≤ len ∧ off.toNat + len.toNat ≤ buf.size then
+    .ok (buf.extract off.toNat (off.toNat + len.toNat))
+  else .error bytesOob
+
+def bytesMakeBA (len : Int) (fill : UInt8) : Except String ByteArray :=
+  if 0 ≤ len then .ok ⟨Array.replicate len.toNat fill⟩ else .error "bytes: negative length"
+
+/-! ### The `ByteArray` functions compute the specification -/
+
+theorem _root_.ByteArray.byteAt_eq (b : ByteArray) (o : Nat) : b.byteAt o = b.bytes.getD o 0 := by
+  unfold ByteArray.byteAt
+  split
+  · next h =>
+    have h' : o < b.bytes.length := by rw [← ByteArray.size_eq_length]; exact h
+    simp [ByteArray.get, ByteArray.bytes, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h']
+  · next h =>
+    have h' : b.bytes.length ≤ o := by rw [← ByteArray.size_eq_length]; omega
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none h']
+
+theorem leRead_take_drop (l : List UInt8) : ∀ (o k : Nat),
+    leRead ((l.drop o).take (k + 1)) = (l.getD o 0).toNat + 256 * leRead ((l.drop (o + 1)).take k) := by
+  intro o k
+  by_cases h : o < l.length
+  · rw [List.drop_eq_getElem_cons h, List.take_succ_cons, leRead]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
+  · have h' : l.length ≤ o := by omega
+    simp [List.drop_eq_nil_of_le h', List.drop_eq_nil_of_le (Nat.le_succ_of_le h'),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_none h', leRead]
+
+theorem leReadAt_spec (b : ByteArray) : ∀ (o k : Nat), leReadAt b o k = leRead ((b.bytes.drop o).take k)
+  | o, 0 => by simp [leReadAt, leRead]
+  | o, k + 1 => by
+    rw [leReadAt, leReadAt_spec b (o + 1) k, leRead_take_drop, ByteArray.byteAt_eq]
+
+theorem leWrite_length : ∀ (k n : Nat), (leWrite k n).length = k
+  | 0, _ => rfl
+  | k + 1, n => by simp [leWrite, leWrite_length k]
+
+theorem leWriteAt_spec : ∀ (k : Nat) (b : ByteArray) (o n : Nat), o + k ≤ b.size →
+    (leWriteAt b o k n).bytes = b.bytes.take o ++ leWrite k n ++ b.bytes.drop (o + k)
+  | 0, b, o, n, _ => by simp [leWriteAt, leWrite]
+  | k + 1, b, o, n, h => by
+    have ho : o < b.size := by omega
+    simp only [leWriteAt, ho, ↓reduceDIte]
+    have hs := ByteArray.size_set' b o (n % 256).toUInt8 ho
+    rw [leWriteAt_spec k _ (o + 1) (n / 256) (by omega)]
+    have hl : o < b.bytes.length := by rw [← ByteArray.size_eq_length]; exact ho
+    have hset : (b.set o (n % 256).toUInt8 ho).bytes = b.bytes.set o (n % 256).toUInt8 := by
+      simp [ByteArray.bytes, ByteArray.data_set, Array.toList_set]
+    rw [hset, List.set_eq_take_append_cons_drop]; simp only [hl, ↓reduceIte]
+    have hlen : (List.take o b.bytes).length = o := List.length_take_of_le (by omega)
+    have h1 : List.take (o + 1) (List.take o b.bytes ++ (n % 256).toUInt8 :: List.drop (o + 1) b.bytes)
+        = List.take o b.bytes ++ [(n % 256).toUInt8] := by
+      rw [List.take_append, List.take_of_length_le (by rw [hlen]; omega), hlen,
+        show o + 1 - o = 1 by omega]
+      simp
+    have h2 : List.drop (o + 1 + k) (List.take o b.bytes ++ (n % 256).toUInt8 :: List.drop (o + 1) b.bytes)
+        = List.drop (o + (k + 1)) b.bytes := by
+      have hle : (List.take o b.bytes).length ≤ o + 1 + k := by rw [hlen]; omega
+      rw [List.drop_append, List.drop_eq_nil_of_le hle, hlen, List.nil_append,
+        show o + 1 + k - o = k + 1 by omega, List.drop_succ_cons, List.drop_drop]
+      congr 1; omega
+    rw [h1, h2]
+    simp [leWrite]
+
+theorem leWriteAt_size : ∀ (k : Nat) (b : ByteArray) (o n : Nat), (leWriteAt b o k n).size = b.size
+  | 0, b, o, n => rfl
+  | k + 1, b, o, n => by
+    simp only [leWriteAt]
+    rw [leWriteAt_size k]
+    split
+    · exact ByteArray.size_set' _ _ _ _
+    · rfl
+
+/-- **Reading** a `ByteArray` computes the list specification. -/
+theorem bytesReadBA_spec (b : ByteArray) (off : Int) (k : Nat) :
+    bytesReadBA b off k = bytesRead b.bytes off k := by
+  simp [bytesReadBA, bytesRead, leReadAt_spec]
+
+/-- **Writing** a `ByteArray` (in place when unshared) computes the list specification. -/
+theorem bytesWriteBA_spec (b : ByteArray) (off : Int) (k v : Nat) :
+    (bytesWriteBA b off k v).map ByteArray.bytes = bytesWrite b.bytes off k v := by
+  unfold bytesWriteBA bytesWrite
+  rw [← ByteArray.size_eq_length]
+  split
+  · next h => simp [Except.map, leWriteAt_spec k b off.toNat v h.2]
+  · rfl
+
+theorem bytesSliceBA_spec (b : ByteArray) (off len : Int) :
+    (bytesSliceBA b off len).map ByteArray.bytes = bytesSlice b.bytes off len := by
+  unfold bytesSliceBA bytesSlice
+  rw [← ByteArray.size_eq_length]
+  split
+  · simp [Except.map, ByteArray.bytes, ByteArray.data_extract, Array.toList_extract, List.extract]
+  · rfl
+
+theorem bytesMakeBA_spec (len : Int) (fill : UInt8) :
+    (bytesMakeBA len fill).map ByteArray.bytes = bytesMake len fill := by
+  unfold bytesMakeBA bytesMake
+  split
+  · simp [Except.map, ByteArray.bytes]
+  · rfl
+
+theorem _root_.ByteArray.bytes_append (a b : ByteArray) : (a ++ b).bytes = a.bytes ++ b.bytes := by
+  simp [ByteArray.bytes, ByteArray.data_append]
+
 end Noema

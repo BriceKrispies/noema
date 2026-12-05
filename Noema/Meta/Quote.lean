@@ -83,6 +83,7 @@ def quoteTy : Ty → Value
   | .f32 => .con "meta.Ty" 13 []
   | .f64 => .con "meta.Ty" 14 []
   | .bytes => .con "meta.Ty" 15 []
+  | .array t => .con "meta.Ty" 16 [quoteTy t]
 def quoteTyList : List Ty → Value
   | [] => qNil
   | t :: ts => qCons (quoteTy t) (quoteTyList ts)
@@ -115,6 +116,9 @@ def unquoteTy : Value → Option Ty
   | .con "meta.Ty" 13 [] => some .f32
   | .con "meta.Ty" 14 [] => some .f64
   | .con "meta.Ty" 15 [] => some .bytes
+  | .con "meta.Ty" 16 [t] => do
+    let t ← unquoteTy t
+    some (.array t)
   | _ => none
 def unquoteTyList : Value → Option (List Ty)
   | .con "meta.List" 0 [] => some []
@@ -130,6 +134,7 @@ theorem unquote_quoteTy : (t : Ty) → unquoteTy (quoteTy t) = some t
   | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64 | .f32 | .f64
   | .bytes => rfl
   | .tvar i => by simp [quoteTy, unquoteTy, dNat_qNat]
+  | .array a => by simp [quoteTy, unquoteTy, unquote_quoteTy a]
   | .arrow a e b => by
       simp [quoteTy, unquoteTy, unquote_quoteTy a, unquote_quoteStrs e, unquote_quoteTy b]
   | .adt n as => by simp [quoteTy, unquoteTy, dStr_qStr, unquote_quoteTyList as]
@@ -205,11 +210,28 @@ def primFields : Prim → List Value
   | .fToIntSat w d => [qNat w.toN, qNat d.toN]
   | .bytesGet k | .bytesSet k => [qNat k.toN]
   | .callForeign id ps r => [qStr id, quoteTyList ps, quoteTy r]
+  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t | .arrEmpty t => [quoteTy t]
+  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => [quoteTy t, quoteTy s]
   | _ => []
 
 def quotePrim (p : Prim) : Value := .con "meta.Prim" (primIndex p) (primFields p)
 
 def dEnum {α : Type} (ofN : Nat → Option α) (v : Value) : Option α := do ofN (← dNat v)
+
+/-- Array primitives (canonical tags 52 – 62), by tag and fields. -/
+def unquoteArrPrim (k : Nat) : List Value → Option Prim
+  | [t] => do
+    let t ← unquoteTy t
+    if k = 52 then some (.arrMake t) else if k = 53 then some (.arrLen t)
+    else if k = 54 then some (.arrGet t) else if k = 55 then some (.arrSet t)
+    else if k = 56 then some (.arrPush t) else if k = 57 then some (.arrSlice t)
+    else if k = 62 then some (.arrEmpty t) else none
+  | [t, s] => do
+    let t ← unquoteTy t
+    let s ← unquoteTy s
+    if k = 58 then some (.arrFold t s) else if k = 59 then some (.arrMap t s)
+    else if k = 60 then some (.arrFoldK t s) else if k = 61 then some (.arrMapK t s) else none
+  | _ => none
 
 def unquotePrim : Value → Option Prim
   | .con "meta.Prim" 27 [o, w] => do some (.iBin (← dEnum IntOp.ofN o) (← dEnum IntWidth.ofN w))
@@ -239,7 +261,7 @@ def unquotePrim : Value → Option Prim
   | .con "meta.Prim" 50 [] => some .bytesConcat
   | .con "meta.Prim" 51 [id, ps, r] => do
     some (.callForeign (← dStr id) (← unquoteTyList ps) (← unquoteTy r))
-  | .con "meta.Prim" k [] => primTable[k]?
+  | .con "meta.Prim" k fs => if k < 52 then (if fs = [] then primTable[k]? else none) else unquoteArrPrim k fs
   | _ => none
 
 theorem dEnum_qNat {α : Type} {toN : α → Nat} {ofN : Nat → Option α} (h : ∀ a, ofN (toN a) = some a)
@@ -247,7 +269,12 @@ theorem dEnum_qNat {α : Type} {toN : α → Nat} {ofN : Nat → Option α} (h :
   simp [dEnum, dNat_qNat, h]
 
 theorem unquote_quotePrim (p : Prim) : unquotePrim (quotePrim p) = some p := by
-  cases p <;> first
+  cases p
+  case arrMake | arrLen | arrGet | arrSet | arrPush | arrSlice | arrFold | arrMap | arrFoldK | arrMapK
+      | arrEmpty =>
+    all_goals simp [quotePrim, unquotePrim, unquoteArrPrim, primIndex, Canon.primToNat, primFields,
+      unquote_quoteTy]
+  all_goals first
     | rfl
     | simp [quotePrim, unquotePrim, primIndex, Canon.primToNat, primFields, dStr_qStr,
         unquote_quoteTyList, unquote_quoteTy,
@@ -493,6 +520,7 @@ theorem valTy_quoteTy (hm : HasMeta P) : (t : Ty) → ValTy P (quoteTy t) tTy
   | .f32 => .con hm.ty (k := 13) rfl .nil
   | .f64 => .con hm.ty (k := 14) rfl .nil
   | .bytes => .con hm.ty (k := 15) rfl .nil
+  | .array t => .con hm.ty (k := 16) rfl (.cons (valTy_quoteTy hm t) .nil)
 theorem valTy_quoteTyList (hm : HasMeta P) : (ts : List Ty) → ValTy P (quoteTyList ts) (tList tTy)
   | [] => valTy_qNil hm _
   | t :: ts => valTy_qCons hm (valTy_quoteTy hm t) (valTy_quoteTyList hm ts)
@@ -523,6 +551,8 @@ theorem valTy_quotePrim (hm : HasMeta P) (p : Prim) : ValTy P (quotePrim p) tPri
     | exact .con hm.prim rfl .nil
     | exact .con hm.prim rfl (.cons (valTy_qNat _) .nil)
     | exact .con hm.prim rfl (.cons (valTy_qNat _) (.cons (valTy_qNat _) .nil))
+    | exact .con hm.prim rfl (.cons (valTy_quoteTy hm _) .nil)
+    | exact .con hm.prim rfl (.cons (valTy_quoteTy hm _) (.cons (valTy_quoteTy hm _) .nil))
 
 mutual
 theorem valTy_quoteExpr (hm : HasMeta P) : (e : Expr) → ValTy P (quoteExpr e) tExpr

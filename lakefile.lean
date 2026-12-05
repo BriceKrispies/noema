@@ -168,6 +168,13 @@ lean_exe noemacemitprobe where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- Array and byte-buffer measurement (WG-6253): sequential updates on the kernel machine,
+the IR machine and the native backend.  A measurement program, not a test. -/
+lean_exe noemaarraybench where
+  exeName := "noema-array-bench"
+  root := `NoemaTests.ArrayBench
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- The command gate (WG-6256): demo, `cmdschema` object checks, and a randomized differential test of
 the Lean gate against its C mirror (`ffi/gate`) compiled with gcc. -/
 lean_exe noemagatetest where

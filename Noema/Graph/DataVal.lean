@@ -368,7 +368,7 @@ def pLit : Lit → Bytes → Bytes
   | .i64 v, r => pVar 10 (pVar v.toNat r)
   | .f32 v, r => pVar 11 (pFix 4 v.toNat r)
   | .f64 v, r => pVar 12 (pFix 8 v.toNat r)
-  | .bytes v, r => pVar 13 (pBytes v r)
+  | .bytes v, r => pVar 13 (pBytes v.bytes r)
 
 /-- Decode the payload of a literal whose tag `h` has been read. -/
 def dLit (h : Nat) (r : Bytes) : Option (Lit × Bytes) :=
@@ -386,7 +386,7 @@ def dLit (h : Nat) (r : Bytes) : Option (Lit × Bytes) :=
   | 10 => do let (n, r) ← dVar r; if n < UInt64.size then some (.i64 (UInt64.ofNat n), r) else none
   | 11 => do let (n, r) ← dFix 4 r; if n < UInt32.size then some (.f32 (UInt32.ofNat n), r) else none
   | 12 => do let (n, r) ← dFix 8 r; if n < UInt64.size then some (.f64 (UInt64.ofNat n), r) else none
-  | 13 => (dBytes r).map fun p => (.bytes p.1, p.2)
+  | 13 => (dBytes r).map fun p => (.bytes (.ofBytes p.1), p.2)
   | _ => none
 
 /-- Every literal is a tag below `litTags` followed by a payload that `dLit` decodes. -/
@@ -423,7 +423,7 @@ theorem pLit_acc (l : Lit) (r : Bytes) : pLit l r = pLit l [] ++ r := by
     simp only [pLit]; rw [pVar_acc, pVar_acc v.toNat, pVar_acc _ (pVar v.toNat [])]; simp
   | f32 v => simp only [pLit]; rw [pVar_acc, pFix_acc, pVar_acc 11 (pFix 4 v.toNat [])]; simp
   | f64 v => simp only [pLit]; rw [pVar_acc, pFix_acc, pVar_acc 12 (pFix 8 v.toNat [])]; simp
-  | bytes v => simp only [pLit]; rw [pVar_acc, pBytes_acc, pVar_acc 13 (pBytes v [])]; simp
+  | bytes v => simp only [pLit]; rw [pVar_acc, pBytes_acc, pVar_acc 13 (pBytes v.bytes [])]; simp
 
 theorem pLit_len (l : Lit) (r : Bytes) : r.length + 1 ≤ (pLit l r).length := by
   rw [pLit_acc, List.length_append]

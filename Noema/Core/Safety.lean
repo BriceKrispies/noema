@@ -17,11 +17,6 @@ a well-typed configuration
 -/
 namespace Noema
 
-/-- Pointwise relation between two lists. -/
-inductive Forall2 (R : α → β → Prop) : List α → List β → Prop
-  | nil : Forall2 R [] []
-  | cons : R a b → Forall2 R as bs → Forall2 R (a :: as) (b :: bs)
-
 /-- Typing of runtime values. -/
 inductive ValTy (P : Program) : Value → Ty → Prop
   | lit : ValTy P (.lit l) l.ty
@@ -29,6 +24,8 @@ inductive ValTy (P : Program) : Value → Ty → Prop
       ValTy P (.clo env body) (.arrow dom L cod)
   | con : P.type? t = some td → td.ctors[k]? = some c → Forall2 (ValTy P) vs (c.inst targs) →
       ValTy P (.con t k vs) (.adt t targs)
+  /-- An array of `τ`: every element is a `τ`. -/
+  | arr : (∀ v ∈ xs.toList, ValTy P v τ) → ValTy P (.arr xs) (.array τ)
 
 abbrev ValsTy (P : Program) := Forall2 (ValTy P)
 
@@ -67,11 +64,6 @@ theorem forall2_getElem? {R : α → β → Prop} : ∀ {l₁ : List α} {l₂ :
   | _, _, 0, _, .cons hab _, h => by simp at h; subst h; exact ⟨_, rfl, hab⟩
   | _, _, i + 1, _, .cons _ hrest, h => by simp at h; simpa using forall2_getElem? hrest h
 
-theorem forall2_append {R : α → β → Prop} : ∀ {a : List α} {b : List β} {c : List α} {d : List β},
-    Forall2 R a b → Forall2 R c d → Forall2 R (a ++ c) (b ++ d)
-  | _, _, _, _, .nil, h => h
-  | _, _, _, _, .cons h1 h2, h => .cons h1 (forall2_append h2 h)
-
 theorem forall2_reverse {R : α → β → Prop} : ∀ {a : List α} {b : List β},
     Forall2 R a b → Forall2 R a.reverse b.reverse
   | _, _, .nil => .nil
@@ -104,6 +96,7 @@ theorem ValTy.base : ValTy P v τ → τ.isBase = true → ∃ l, v = .lit l ∧
   | lit => exact ⟨_, rfl, rfl⟩
   | clo => simp [Ty.isBase] at hb
   | con => simp [Ty.isBase] at hb
+  | arr => simp [Ty.isBase] at hb
 
 theorem ValTy.bool_inv : ValTy P v .bool → ∃ b, v = .lit (.bool b) := by
   intro h
@@ -119,6 +112,7 @@ theorem ValTy.arrow_inv : ValTy P f (.arrow A L B) →
   | lit => rename_i l; cases l <;> simp [Lit.ty] at hT
   | clo h1 h2 => cases hT; exact ⟨_, _, _, rfl, h1, h2⟩
   | con => cases hT
+  | arr => cases hT
 
 theorem ValTy.adt_inv : ValTy P v (.adt t targs) →
     ∃ k vs td c, v = .con t k vs ∧ P.type? t = some td ∧ td.ctors[k]? = some c ∧ ValsTy P vs (c.inst targs) := by
@@ -128,6 +122,22 @@ theorem ValTy.adt_inv : ValTy P v (.adt t targs) →
   | lit => rename_i l; cases l <;> simp [Lit.ty] at hT
   | clo => cases hT
   | con h1 h2 h3 => cases hT; exact ⟨_, _, _, _, rfl, h1, h2, h3⟩
+  | arr => cases hT
+
+theorem ValTy.array_inv : ValTy P v (.array τ) → ∃ xs, v = .arr xs ∧ ∀ x ∈ xs.toList, ValTy P x τ := by
+  intro h
+  generalize hT : Ty.array τ = T at h
+  cases h with
+  | lit => rename_i l; cases l <;> simp [Lit.ty] at hT
+  | clo => cases hT
+  | con => cases hT
+  | arr h1 => cases hT; exact ⟨_, rfl, h1⟩
+
+theorem ValTy.int_inv : ValTy P v .int → ∃ n, v = .lit (.int n) := by
+  intro h
+  obtain ⟨l, rfl, hl⟩ := h.base rfl
+  cases l <;> simp [Lit.ty] at hl
+  exact ⟨_, rfl⟩
 
 /-- A successful primitive always returns a literal of its declared result
 type, whatever its arguments. -/
@@ -170,6 +180,9 @@ theorem Prim.eval_ty (p : Prim) (ls : List Lit) (l : Lit) : p.eval ls = .ok l �
   intro h
   cases p with
   | callForeign id ps r => simp [Prim.eval] at h
+  | arrMake | arrLen | arrGet | arrSet | arrPush | arrSlice | arrFold | arrMap | arrFoldK | arrMapK
+  | arrEmpty =>
+    simp [Prim.eval] at h
   | _ =>
     simp only [Prim.eval] at h <;>
     first
@@ -202,15 +215,158 @@ def StepOk (P : Program) (E : List EffId) (R : Ty) : Step → Prop
   | .failed _ => True
   | .stuck _ => False
 
+/-! ### Array primitives -/
+
+/-- Applying a pure function `f : A → C` to `x : A`, then resuming `q`. -/
+theorem call1_safe {f x : Value} {done : List Value} {q : Prim} {dts : List Ty}
+    (hf : ValTy P f (.arrow A [] C)) (hx : ValTy P x A) (hq : q.sig.1 = dts ++ [C])
+    (hd : ValsTy P done.reverse dts) (hk : StackTy P E k q.sig.2 R) :
+    StepOk P E R (.next (.ret x (.appFun f :: .primArgs q done [] [] :: k))) :=
+  .ret hx (.cons (.appFun hf (List.nil_subset _)) (.cons (.primArgs hq hd .nil .nil) hk))
+
+/-- Applying a pure curried function `f : A → B → C` to `a` and `b`, then resuming `q`. -/
+theorem call2_safe {f a b : Value} {done : List Value} {q : Prim} {dts : List Ty}
+    (hf : ValTy P f (.arrow A [] (.arrow B [] C))) (ha : ValTy P a A) (hb : ValTy P b B)
+    (hq : q.sig.1 = dts ++ [C]) (hd : ValsTy P done.reverse dts) (hk : StackTy P E k q.sig.2 R) :
+    StepOk P E R (.next (.ret a (.appFun f :: .appArg [b] (.var 0) :: .primArgs q done [] [] :: k))) :=
+  .ret ha (.cons (.appFun hf (List.nil_subset _))
+    (.cons (.appArg (.cons hb .nil) (.var rfl) (List.nil_subset _)) (.cons (.primArgs hq hd .nil .nil) hk)))
+
+theorem mem_toList_getElem {xs : Array Value} {i : Nat} (h : i < xs.size) : xs[i] ∈ xs.toList :=
+  Array.getElem_mem_toList h
+
+/-- Well-typed array primitives never get stuck and produce values of their type. -/
+theorem arr_safe {vs : List Value} (hop : p.arrOp? = some op) (hv : ValsTy P vs p.sig.1)
+    (hk : StackTy P E k p.sig.2 R) : StepOk P E R ((arrStep Value.ops op vs).toStep p k) := by
+  cases p <;> simp [Prim.arrOp?] at hop <;> subst hop <;> simp only [Prim.sig] at hv hk
+  case arrEmpty t =>
+    match vs, hv with
+    | [], .nil => exact .ret (.arr fun v hv => by simp at hv) hk
+  case arrMake t =>
+    match vs, hv with
+    | [n, x], .cons hn (.cons hx .nil) =>
+      obtain ⟨n, rfl⟩ := hn.int_inv
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Option.bind_some, Lit.getInt]
+      split
+      · refine .ret (.arr fun v hv => ?_) hk
+        simp only [Array.toList_replicate, List.mem_replicate] at hv
+        rw [hv.2]; exact hx
+      · trivial
+  case arrLen t =>
+    match vs, hv with
+    | [a], .cons ha .nil =>
+      obtain ⟨xs, rfl, _⟩ := ha.array_inv
+      exact .ret .lit hk
+  case arrGet t =>
+    match vs, hv with
+    | [a, i], .cons ha (.cons hi .nil) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      obtain ⟨i, rfl⟩ := hi.int_inv
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Value.asArr, Option.bind_some, Lit.getInt]
+      split
+      · next h => exact .ret (hxs _ (mem_toList_getElem h.2)) hk
+      · trivial
+  case arrSet t =>
+    match vs, hv with
+    | [a, i, x], .cons ha (.cons hi (.cons hx .nil)) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      obtain ⟨i, rfl⟩ := hi.int_inv
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Value.asArr, Option.bind_some, Lit.getInt]
+      split
+      · refine .ret (.arr fun v hv => ?_) hk
+        rw [Array.toList_set] at hv
+        rcases List.mem_or_eq_of_mem_set hv with h | h
+        · exact hxs _ h
+        · rw [h]; exact hx
+      · trivial
+  case arrPush t =>
+    match vs, hv with
+    | [a, x], .cons ha (.cons hx .nil) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      refine .ret (.arr fun v hv => ?_) hk
+      simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hv
+      rcases hv with h | h
+      · exact hxs _ h
+      · rw [h]; exact hx
+  case arrSlice t =>
+    match vs, hv with
+    | [a, o, n], .cons ha (.cons ho (.cons hn .nil)) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      obtain ⟨o, rfl⟩ := ho.int_inv
+      obtain ⟨n, rfl⟩ := hn.int_inv
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Value.asArr, Option.bind_some, Lit.getInt]
+      split
+      · refine .ret (.arr fun v hv => ?_) hk
+        simp only [Array.toList_extract, List.extract] at hv
+        exact hxs _ (List.mem_of_mem_drop (List.mem_of_mem_take hv))
+      · trivial
+  case arrFold t s =>
+    match vs, hv with
+    | [a, init, f], .cons ha (.cons hi (.cons hf .nil)) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      simp only [arrStep, Value.ops, Value.asArr]
+      split
+      · next h =>
+        exact call2_safe (dts := [.array t, .arrow s [] (.arrow t [] s), .int]) hf hi
+          (hxs _ (mem_toList_getElem h)) rfl (.cons (.arr hxs) (.cons hf (.cons .lit .nil))) hk
+      · exact .ret hi hk
+  case arrFoldK t s =>
+    match vs, hv with
+    | [a, f, i, acc], .cons ha (.cons hf (.cons hi (.cons hacc .nil))) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      obtain ⟨i, rfl⟩ := hi.int_inv
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Value.asArr, Option.bind_some, Lit.getInt]
+      split
+      · split
+        · next h =>
+          exact call2_safe (dts := [.array t, .arrow s [] (.arrow t [] s), .int]) hf hacc
+            (hxs _ (mem_toList_getElem h)) rfl (.cons (.arr hxs) (.cons hf (.cons .lit .nil))) hk
+        · exact .ret hacc hk
+      · trivial
+  case arrMap t s =>
+    match vs, hv with
+    | [a, f], .cons ha (.cons hf .nil) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      simp only [arrStep, Value.ops, Value.asArr]
+      split
+      · next h =>
+        refine call1_safe (dts := [.array t, .arrow t [] s, .int, .array s]) hf
+          (hxs _ (mem_toList_getElem h)) rfl (.cons (.arr hxs) (.cons hf (.cons .lit (.cons (.arr ?_) .nil)))) hk
+        simp [Array.emptyWithCapacity_eq]
+      · exact .ret (.arr (by simp)) hk
+  case arrMapK t s =>
+    match vs, hv with
+    | [a, f, i, out, y], .cons ha (.cons hf (.cons hi (.cons ho (.cons hy .nil)))) =>
+      obtain ⟨xs, rfl, hxs⟩ := ha.array_inv
+      obtain ⟨i, rfl⟩ := hi.int_inv
+      obtain ⟨ys, rfl, hys⟩ := ho.array_inv
+      have hp : ValTy P (.arr (ys.push y)) (.array s) := .arr fun v hv => by
+        simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hv
+        rcases hv with h | h
+        · exact hys _ h
+        · rw [h]; exact hy
+      simp only [arrStep, Value.ops, ValOps.asInt, Value.asLit, Value.asArr, Option.bind_some, Lit.getInt]
+      split
+      · split
+        · next h =>
+          exact call1_safe (dts := [.array t, .arrow t [] s, .int, .array s]) hf
+            (hxs _ (mem_toList_getElem h)) rfl (.cons (.arr hxs) (.cons hf (.cons .lit (.cons hp .nil)))) hk
+        · exact .ret hp hk
+      · trivial
+
 theorem primFinish_safe {vs : List Value} (hv : ValsTy P vs p.sig.1) (hk : StackTy P E k p.sig.2 R) :
     StepOk P E R (primFinish p vs k) := by
-  obtain ⟨ls, hls⟩ := mapM_asLit hv (Prim.sig_base p)
   unfold primFinish
-  rw [hls]
-  simp only
-  split
-  · next l hl => exact .ret (by rw [← Prim.eval_ty p ls l hl]; exact .lit) hk
-  · trivial
+  cases hop : p.arrOp? with
+  | some op => exact arr_safe hop hv hk
+  | none =>
+    obtain ⟨ls, hls⟩ := mapM_asLit hv (Prim.sig_base p hop)
+    simp only
+    rw [hls]
+    simp only
+    split
+    · next l hl => exact .ret (by rw [← Prim.eval_ty p ls l hl]; exact .lit) hk
+    · trivial
 
 theorem con_eval_safe {args : List Expr} (henv : ValsTy P env Γ) (ht : P.type? t = some td)
     (hc : td.ctors[k]? = some c) (hargs : HasTypes P Γ E args (c.inst targs))

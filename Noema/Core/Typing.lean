@@ -119,9 +119,11 @@ theorem HasType.substTy (hP : P.WellTyped) (σ : List Ty) :
       exact .case hs' ht ha'
   | .prim (p := p) h => by
       have h' := h.substTy hP σ
-      rw [Ty.substList_closed σ _ (Prim.sig_closed p).1] at h'
-      rw [Expr.substTy, Ty.subst_closed σ _ (Prim.sig_closed p).2]
-      exact .prim h'
+      have hs := Prim.sig_substTy σ p
+      rw [Expr.substTy]
+      have : (p.substTy σ).sig.2 = Ty.subst σ p.sig.2 := by rw [hs]
+      rw [← this]
+      exact .prim (by rw [hs]; exact h')
   | .ite hc ht he => by
       have hc' := hc.substTy hP σ
       exact .ite hc' (ht.substTy hP σ) (he.substTy hP σ)

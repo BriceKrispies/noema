@@ -67,6 +67,10 @@ theorem Ty.refs_subst_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList σ 
       | some t =>
         rw [Ty.refsList_eq, flatMap_subset] at hσ
         simpa using hσ t (List.mem_of_getElem? h)
+  | .array a, h => by
+      simp only [Ty.refs] at h
+      simp only [Ty.subst, Ty.refs]
+      exact Ty.refs_subst_sub hσ a h
   | .arrow a e b, h => by
       simp only [Ty.refs, List.append_subset] at h
       simp only [Ty.subst, Ty.refs, List.append_subset]
@@ -87,6 +91,11 @@ end
 /-- `Ty.refs (t.subst σ) ⊆ Ty.refs t ++ Ty.refsList σ`. -/
 theorem Ty.refs_subst (σ : List Ty) (t : Ty) : Ty.refs (t.subst σ) ⊆ Ty.refs t ++ Ty.refsList σ :=
   Ty.refs_subst_sub (List.subset_append_right _ _) t (List.subset_append_left _ _)
+
+theorem Prim.refs_substTy_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList σ ⊆ S) (p : Prim)
+    (h : Prim.refs p ⊆ S) : Prim.refs (p.substTy σ) ⊆ S := by
+  cases p <;> simp only [Prim.refs, Prim.substTy, List.append_subset] at h ⊢ <;>
+    first | exact h | exact ⟨Ty.refs_subst_sub hσ _ h.1, Ty.refs_subst_sub hσ _ h.2⟩ | exact Ty.refs_subst_sub hσ _ h
 
 mutual
 theorem Expr.refs_substTy_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList σ ⊆ S) :
@@ -120,7 +129,7 @@ theorem Expr.refs_substTy_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList
   | .prim p args, h => by
       simp only [Expr.refs, List.append_subset] at h
       simp only [Expr.substTy, Expr.refs, List.append_subset]
-      exact ⟨h.1, Expr.refsList_substTyList_sub hσ args h.2⟩
+      exact ⟨Prim.refs_substTy_sub hσ p h.1, Expr.refsList_substTyList_sub hσ args h.2⟩
   | .ite c t e, h => by
       simp only [Expr.refs, List.append_subset] at h
       simp only [Expr.substTy, Expr.refs, List.append_subset]
@@ -230,8 +239,16 @@ theorem Lit.ty_refs (l : Lit) : Ty.refs l.ty = [] := by cases l <;> rfl
 theorem Ty.refs_of_isBase (t : Ty) (h : t.isBase = true) : Ty.refs t = [] := by
   cases t <;> simp_all [Ty.isBase, Ty.refs]
 
-theorem Prim.sig_refs (p : Prim) : Ty.refs p.sig.2 = [] :=
-  Ty.refs_of_isBase _ (Prim.sig_res_base p)
+theorem Prim.sig_res_refs (p : Prim) : Ty.refs p.sig.2 ⊆ Prim.refs p := by
+  cases p with
+  | callForeign id ps r =>
+    simp only [Prim.sig]; split
+    · next h => simp only [Bool.and_eq_true] at h; simp [Ty.refs_of_isBase _ h.2]
+    · simp [Ty.refs]
+  | _ => simp [Prim.sig, Prim.refs, Ty.refs, Ty.refs_of_isBase]
+
+theorem Prim.sig_refs (p : Prim) (hp : p.arrOp? = none) : Ty.refs p.sig.2 = [] :=
+  Ty.refs_of_isBase _ (Prim.sig_res_base p hp)
 
 theorem refsList_cons_sub {S : List ObjId} {A : Ty} {Γ : List Ty} (hA : Ty.refs A ⊆ S)
     (hΓ : Ty.refsList Γ ⊆ S) : Ty.refsList (A :: Γ) ⊆ S := by
@@ -344,12 +361,14 @@ theorem infer_refs (hc : P.TyClosed S) : (e : Expr) → ∀ {Γ E τ},
       · rename_i td htd
         exact inferAlts_refs hc alts he.2 hΓ (inst_refs_sub hc hts.1 htd hts.2) h
     · simp at h
-  | .prim p args, Γ, E, τ, _, _, h => by
+  | .prim p args, Γ, E, τ, he, _, h => by
     simp only [Check.infer] at h
     split at h
     · split at h
       · simp at h
-      · simp only [Except.ok.injEq] at h; subst h; simp [Prim.sig_refs]
+      · simp only [Except.ok.injEq] at h; subst h
+        simp only [Expr.refs, List.append_subset] at he
+        exact List.Subset.trans (Prim.sig_res_refs p) he.1
     · simp at h
   | .ite c t e, Γ, E, τ, he, hΓ, h => by
     simp only [Expr.refs, List.append_subset] at he
@@ -570,6 +589,7 @@ def Value.refs : Value → List ObjId
   | .lit _ => []
   | .clo env b => Value.refsList env ++ Expr.refs b
   | .con _ _ args => Value.refsList args
+  | .arr ⟨args⟩ => Value.refsList args
 def Value.refsList : List Value → List ObjId
   | [] => []
   | v :: vs => Value.refs v ++ Value.refsList vs
@@ -615,14 +635,74 @@ def Outcome.refs : Outcome → List ObjId
   | .failed _ | .stuck _ => []
   | .exhausted c => Config.refs c
 
+/-- Array primitives build their results from their arguments and literals only. -/
+theorem arrStep_refs {S : List ObjId} (op : ArrOp) {vs : List Value} (hv : ∀ v ∈ vs, Value.refs v ⊆ S) :
+    ArrActRel (fun v w => v = w ∧ Value.refs v ⊆ S) (arrStep Value.ops op vs) (arrStep Value.ops op vs) := by
+  apply arrStep_rel
+  · refine ⟨fun l => ⟨rfl, by simp [Value.ops, Value.refs]⟩, fun h => by rw [h.1], fun {v w} h => ?_,
+      fun {xs ys} h => ?_⟩
+    · obtain ⟨rfl, hr⟩ := h
+      cases v with
+      | arr xs =>
+        refine .some ?_
+        rcases xs with ⟨l⟩
+        simp only [Value.refs, Value.refsList_eq, flatMap_subset] at hr
+        simp only
+        clear hv
+        induction l with
+        | nil => exact .nil
+        | cons x l ih => exact .cons ⟨rfl, hr x (by simp)⟩ (ih (fun y hy => hr y (by simp [hy])))
+      | _ => exact .none
+    · rcases xs with ⟨l⟩; rcases ys with ⟨l'⟩
+      simp only at h
+      have : l = l' ∧ Value.refsList l ⊆ S := by
+        clear hv
+        induction h with
+        | nil => exact ⟨rfl, by simp [Value.refsList]⟩
+        | cons h1 _ ih =>
+          obtain ⟨rfl, h1⟩ := h1
+          obtain ⟨rfl, ih⟩ := ih
+          exact ⟨rfl, by simp only [Value.refsList, List.append_subset]; exact ⟨h1, ih⟩⟩
+      obtain ⟨rfl, hr⟩ := this
+      exact ⟨rfl, by simpa [Value.ops, Value.refs] using hr⟩
+  · induction vs with
+    | nil => exact .nil
+    | cons v vs ih => exact .cons ⟨rfl, hv v (by simp)⟩ (ih (fun w hw => hv w (by simp [hw])))
+
+theorem refsList_of_forall2 {S : List ObjId} : ∀ {d d' : List Value},
+    Forall2 (fun v w => v = w ∧ Value.refs v ⊆ S) d d' → Value.refsList d ⊆ S
+  | _, _, .nil => by simp [Value.refsList]
+  | _, _, .cons h1 h => by
+    simp only [Value.refsList, List.append_subset]; exact ⟨h1.2, refsList_of_forall2 h⟩
+
 theorem primFinish_refs {S : List ObjId} (p : Prim) (vs : List Value) {k : List Frame}
-    (hk : Frame.refsK k ⊆ S) : Step.refs (primFinish p vs k) ⊆ S := by
+    (hv : ∀ v ∈ vs, Value.refs v ⊆ S) (hk : Frame.refsK k ⊆ S) : Step.refs (primFinish p vs k) ⊆ S := by
   unfold primFinish
   split
-  · simp [Step.refs]
+  · next op _ =>
+    have h := arrStep_refs (S := S) op hv
+    revert h
+    generalize arrStep Value.ops op vs = a
+    intro h
+    cases h with
+    | ret h => obtain ⟨-, h⟩ := h; simp [ArrAct.toStep, Step.refs, Config.refs, h, hk]
+    | fail => simp [ArrAct.toStep, Step.refs]
+    | stuck => simp [ArrAct.toStep, Step.refs]
+    | call1 hf hx hd =>
+      obtain ⟨-, hf⟩ := hf; obtain ⟨-, hx⟩ := hx
+      have hd' := refsList_of_forall2 hd
+      simp [ArrAct.toStep, Step.refs, Config.refs, Frame.refsK_cons, Frame.refs, Value.refsList,
+        Expr.refsList, hf, hx, hk, hd']
+    | call2 hf ha hb hd =>
+      obtain ⟨-, hf⟩ := hf; obtain ⟨-, ha⟩ := ha; obtain ⟨-, hb⟩ := hb
+      have hd' := refsList_of_forall2 hd
+      simp [ArrAct.toStep, Step.refs, Config.refs, Frame.refsK_cons, Frame.refs, Value.refsList,
+        Expr.refsList, Expr.refs, hf, ha, hb, hk, hd']
   · split
-    · simp [Step.refs, Config.refs, Value.refs, hk]
     · simp [Step.refs]
+    · split
+      · simp [Step.refs, Config.refs, Value.refs, hk]
+      · simp [Step.refs]
 
 /-- **Execution stays inside a body-closed set**: one step from a
 configuration mentioning only identities of `S` yields a result mentioning
@@ -686,7 +766,7 @@ theorem step_refs {P : Program} {S : List ObjId} (hb : P.BodyClosed S) (c : Conf
       replace he := he.2
       simp only [step]
       split
-      · exact primFinish_refs p [] hk
+      · exact primFinish_refs p [] (by simp) hk
       · next a rest =>
         simp only [List.forall_mem_cons] at he
         simp only [Step.refs, Config.refs, Frame.refsK_cons, Frame.refs,
@@ -768,7 +848,11 @@ theorem step_refs {P : Program} {S : List ObjId} (hb : P.BodyClosed S) (c : Conf
           flatMap_subset] at hf
         simp only [step]
         split
-        · exact primFinish_refs p _ hk'
+        · refine primFinish_refs p _ (fun x hx => ?_) hk'
+          simp only [List.reverse_cons, List.mem_append, List.mem_reverse, List.mem_singleton] at hx
+          rcases hx with hx | hx
+          · exact hf.1.1 x hx
+          · rw [hx]; exact hv
         · next a rest' =>
           simp only [List.forall_mem_cons] at hf
           simp only [Step.refs, Config.refs, Frame.refsK_cons, Frame.refs,

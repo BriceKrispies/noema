@@ -41,7 +41,7 @@ def litText : Lit → String
   | .u8 v => s!"{v}u8" | .u16 v => s!"{v}u16" | .u32 v => s!"{v}u32"
   | .i32 v => s!"{IntWidth.i32.toInt v.toNat}i32" | .i64 v => s!"{IntWidth.i64.toInt v.toNat}i64"
   | .f32 v => s!"f32bits({hexNat v.toNat})" | .f64 v => s!"f64bits({hexNat v.toNat})"
-  | .bytes v => "bytes[" ++ joinWith " " (v.map fun b => hexNat b.toNat) ++ "]"
+  | .bytes v => "bytes[" ++ joinWith " " (v.bytes.map fun b => hexNat b.toNat) ++ "]"
 
 mutual
 def pretty (ctx : List String) : Expr → String

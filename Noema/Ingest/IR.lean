@@ -25,6 +25,14 @@ declaration that (transitively) refers to something missing or unsupported, repo
   curried `fn` chain, recursion is `ref` by global name, type parameters are kernel type
   parameters.  Object ids are `<prefix>.<name>` for types and functions alike.
 * Names become de Bruijn indices through `NExpr.toDB`; an unbound name is a diagnostic.
+* `array τ` is the kernel's `array τ` (WG-6253), and the array operations (`IngestTerm.arr`, see
+  `arrOps`) are the kernel's array primitives.  Where the source operation is total and the
+  primitive fails out of bounds, the translation guards it with the bound, as the source does:
+  `getD a i d` is `if i < size a then a[i] else d`, `get? a i` gives `Option.some a[i]` or
+  `Option.none` (the ingested `Option` type), `set! a i v` leaves `a` unchanged out of bounds.
+  `ofList l` is a recursive loop over the ingested `List` that pushes onto an empty array.  The
+  array is always the last value a primitive receives from its binders, so an unshared array is
+  updated in place by the runtime.
 
 Binder names starting with `$` are reserved for the translator (they hold intermediate values
 of lowered primitives and self references); frontends must not produce them.
@@ -44,6 +52,8 @@ inductive IngestTy where
   | tvar (name : String)
   | fn (dom cod : IngestTy)
   | adt (name : String) (args : List IngestTy)
+  /-- Arrays of the element type (WG-6253). -/
+  | array (elem : IngestTy)
   deriving Inhabited
 
 mutual
@@ -52,6 +62,7 @@ def IngestTy.fmt : IngestTy → String
   | .tvar x => "'" ++ x
   | .fn a b => "(" ++ a.fmt ++ " -> " ++ b.fmt ++ ")"
   | .adt n args => n ++ "[" ++ IngestTy.fmtList args ++ "]"
+  | .array t => "Array[" ++ t.fmt ++ "]"
 def IngestTy.fmtList : List IngestTy → String
   | [] => ""
   | [t] => t.fmt
@@ -84,6 +95,8 @@ inductive IngestTerm where
   /-- Case analysis on a value of the named algebraic type; alternatives name the fields. -/
   | matchE (ty : String) (scrut : IngestTerm) (alts : List IngestAlt)
   | ite (c t e : IngestTerm)
+  /-- An array operation (one of `arrOps`) at element type `elem`. -/
+  | arr (op : String) (elem : IngestTy) (args : List IngestTerm)
 inductive IngestAlt where
   | mk (ctor : String) (fields : List String) (body : IngestTerm)
 end
@@ -138,11 +151,25 @@ mutual
 def IngestTy.refs : IngestTy → List String
   | .adt n args => n :: IngestTy.refsList args
   | .fn a b => a.refs ++ b.refs
+  | .array t => t.refs
   | _ => []
 def IngestTy.refsList : List IngestTy → List String
   | [] => []
   | t :: ts => t.refs ++ IngestTy.refsList ts
 end
+
+/-- The array operations and their arities: `size a`, `push a x`, `get a i` (in bounds, proof
+erased), `getD a i d`, `get? a i`, `set a i v` (in bounds, proof erased), `set! a i v`,
+`replicate n v`, `ofList l`, `empty`. -/
+def arrOps : List (String × Nat) :=
+  [("size", 1), ("push", 2), ("get", 2), ("getD", 3), ("get?", 2), ("set", 3), ("set!", 3),
+   ("replicate", 2), ("ofList", 1), ("empty", 0)]
+
+/-- Types an array operation's translation uses besides its element type. -/
+def arrOpRefs : String → List String
+  | "get?" => ["Option"]
+  | "ofList" => ["List"]
+  | _ => []
 
 mutual
 /-- Global names (types and functions) a term mentions. -/
@@ -156,6 +183,7 @@ def IngestTerm.refs : IngestTerm → List String
   | .con t ts _ args => t :: (IngestTy.refsList ts ++ IngestTerm.refsList args)
   | .matchE t s alts => t :: (s.refs ++ IngestTerm.refsAlts alts)
   | .ite c t e => c.refs ++ t.refs ++ e.refs
+  | .arr op t args => arrOpRefs op ++ t.refs ++ IngestTerm.refsList args
 def IngestTerm.refsList : List IngestTerm → List String
   | [] => []
   | t :: ts => t.refs ++ IngestTerm.refsList ts
@@ -249,6 +277,7 @@ def IngestTy.toTy (pre : String) (sg : Sig) (tps : List String) : IngestTy → E
     | some i => .ok (.tvar i)
     | none => .error s!"unbound type variable '{x}'"
   | .fn a b => do .ok (.arrow (← a.toTy pre sg tps) [] (← b.toTy pre sg tps))
+  | .array t => do .ok (.array (← t.toTy pre sg tps))
   | .adt n args =>
     match sg.types.find? (·.1 == n) with
     | none => .error s!"unknown type '{n}'"
@@ -325,6 +354,50 @@ def orderAlts (ctors : List String) (alts : List (String × List String × NExpr
 def ctorIndex (ctors : List String) (c : String) : Option Nat :=
   (ctors.findIdx? (· == c))
 
+/-- Constructor index of `ctor` in the ingested type `ty`, with the type's object id. -/
+def ctorOf (pre : String) (sg : Sig) (ty ctor : String) : Except String (ObjId × Nat) :=
+  match sg.types.find? (·.1 == ty) with
+  | none => .error s!"array operation needs the type '{ty}', which was not ingested"
+  | some (_, _, cs) =>
+    match ctorIndex cs ctor with
+    | some i => .ok (objId pre ty, i)
+    | none => .error s!"type '{ty}' has no constructor '{ctor}'"
+
+/-- Meaning of the array operations (`arrOps`) at kernel element type `t`. -/
+def trArr (pre : String) (sg : Sig) (t : Ty) (op : String) (args : List NExpr) : Except String NExpr :=
+  let inBounds := N.lt (N.v "$i") (.prim (.arrLen t) [N.v "$a"])
+  match op, args with
+  | "size", [a] => .ok (.prim (.arrLen t) [a])
+  | "push", [a, x] => .ok (.prim (.arrPush t) [a, x])
+  | "get", [a, i] => .ok (.prim (.arrGet t) [a, i])
+  | "set", [a, i, v] => .ok (.prim (.arrSet t) [a, i, v])
+  | "replicate", [n, v] => .ok (.prim (.arrMake t) [n, v])
+  | "empty", [] => .ok (.prim (.arrEmpty t) [])
+  | "getD", [a, i, d] =>
+    .ok (.letE "$a" a (.letE "$i" i (.letE "$d" d
+      (.ite inBounds (.prim (.arrGet t) [N.v "$a", N.v "$i"]) (N.v "$d")))))
+  | "set!", [a, i, v] =>
+    .ok (.letE "$a" a (.letE "$i" i (.letE "$v" v
+      (.ite inBounds (.prim (.arrSet t) [N.v "$a", N.v "$i", N.v "$v"]) (N.v "$a")))))
+  | "get?", [a, i] => do
+    let (opt, kNone) ← ctorOf pre sg "Option" "Option.none"
+    let (_, kSome) ← ctorOf pre sg "Option" "Option.some"
+    .ok (.letE "$a" a (.letE "$i" i
+      (.ite inBounds (.con opt [t] kSome [.prim (.arrGet t) [N.v "$a", N.v "$i"]]) (.con opt [t] kNone []))))
+  | "ofList", [l] => do
+    let (lst, kNil) ← ctorOf pre sg "List" "List.nil"
+    let (_, kCons) ← ctorOf pre sg "List" "List.cons"
+    let lt : Ty := .adt lst [t]
+    let aty : Ty := .array t
+    let step := N.app2 (N.v "$go") (N.v "$t") (.prim (.arrPush t) [N.v "$acc", N.v "$h"])
+    let alts := if kNil = 0 ∧ kCons = 1 then [([], N.v "$acc"), (["$h", "$t"], step)]
+      else [(["$h", "$t"], step), ([], N.v "$acc")]
+    -- `go xs acc`: the list first, the array last (it is the argument the push consumes)
+    let go := NExpr.fn "$go" "$xs" lt [] (.arrow aty [] aty)
+      (.fn "$goAcc" "$acc" aty [] aty (.case (N.v "$xs") alts))
+    .ok (N.app2 go l (.prim (.arrEmpty t) []))
+  | o, as => .error s!"unknown array operation '{o}' with {as.length} arguments"
+
 mutual
 def IngestTerm.tr (pre : String) (sg : Sig) (tps : List String) : IngestTerm → Except String NExpr
   | .var x => .ok (.var x)
@@ -368,6 +441,7 @@ def IngestTerm.tr (pre : String) (sg : Sig) (tps : List String) : IngestTerm →
       let alts' ← IngestTerm.trAlts pre sg tps alts
       .ok (.case s' (← orderAlts cs alts'))
   | .ite c t e => do .ok (.ite (← c.tr pre sg tps) (← t.tr pre sg tps) (← e.tr pre sg tps))
+  | .arr op t args => do trArr pre sg (← t.toTy pre sg tps) op (← IngestTerm.trList pre sg tps args)
 def IngestTerm.trList (pre : String) (sg : Sig) (tps : List String) : List IngestTerm → Except String (List NExpr)
   | [] => .ok []
   | t :: ts => do .ok ((← t.tr pre sg tps) :: (← IngestTerm.trList pre sg tps ts))

@@ -51,7 +51,7 @@ def tyDecl : TypeDecl :=
   ⟨0, [mkCtor "int", mkCtor "bool", mkCtor "str", mkCtor "unit", mkCtor "u64",
        mkCtor "tvar" [.int], mkCtor "arrow" [tTy, tList .str, tTy],
        mkCtor "adt" [.str, tList tTy], mkCtor "u8", mkCtor "u16", mkCtor "u32", mkCtor "i32",
-       mkCtor "i64", mkCtor "f32", mkCtor "f64", mkCtor "bytes"]⟩
+       mkCtor "i64", mkCtor "f32", mkCtor "f64", mkCtor "bytes", mkCtor "array" [tTy]]⟩
 
 def litDecl : TypeDecl :=
   ⟨0, [mkCtor "int" [.int], mkCtor "bool" [.bool], mkCtor "str" [.str], mkCtor "unit",
@@ -59,7 +59,7 @@ def litDecl : TypeDecl :=
        mkCtor "i32" [.i32], mkCtor "i64" [.i64], mkCtor "f32" [.f32], mkCtor "f64" [.f64],
        mkCtor "bytes" [.bytes]]⟩
 
-/-- Constructors of the parameterised primitives (canonical tags 27 – 51). -/
+/-- Constructors of the parameterised primitives (canonical tags 27 – 62). -/
 def primParamCtors : List CtorDecl :=
   [mkCtor "iBin" [.int, .int], mkCtor "iUn" [.int, .int], mkCtor "iCmp" [.int, .int],
    mkCtor "iConv" [.int, .int], mkCtor "iOfInt" [.int], mkCtor "iToInt" [.int],
@@ -68,7 +68,11 @@ def primParamCtors : List CtorDecl :=
    mkCtor "fOfInt" [.int], mkCtor "fToInt" [.int], mkCtor "fToIntSat" [.int, .int],
    mkCtor "fToBits" [.int], mkCtor "fOfBits" [.int], mkCtor "bytesMake", mkCtor "bytesLen",
    mkCtor "bytesGet" [.int], mkCtor "bytesSet" [.int], mkCtor "bytesSlice", mkCtor "bytesConcat",
-   mkCtor "callForeign" [.str, tList tTy, tTy]]
+   mkCtor "callForeign" [.str, tList tTy, tTy],
+   mkCtor "arrMake" [tTy], mkCtor "arrLen" [tTy], mkCtor "arrGet" [tTy], mkCtor "arrSet" [tTy],
+   mkCtor "arrPush" [tTy], mkCtor "arrSlice" [tTy], mkCtor "arrFold" [tTy, tTy],
+   mkCtor "arrMap" [tTy, tTy], mkCtor "arrFoldK" [tTy, tTy], mkCtor "arrMapK" [tTy, tTy],
+   mkCtor "arrEmpty" [tTy]]
 
 def primDecl : TypeDecl := ⟨0, primNames.map (fun n => mkCtor n) ++ primParamCtors⟩
 

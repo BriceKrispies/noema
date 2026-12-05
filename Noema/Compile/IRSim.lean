@@ -25,6 +25,7 @@ inductive ValRel (prog : IRProgram) : Value → IRValue → Prop
   | clo : Forall2 (ValRel prog) env env' → prog.funs[f]? = some fn → LowE prog b fn.body →
       ValRel prog (.clo env b) (.clo f env')
   | con : Forall2 (ValRel prog) vs ws → ValRel prog (.con t k vs) (.con t k ws)
+  | arr : Forall2 (ValRel prog) xs.toList ys.toList → ValRel prog (.arr xs) (.arr ys)
 
 abbrev EnvRel (prog : IRProgram) := Forall2 (ValRel prog)
 
@@ -37,7 +38,7 @@ inductive FrameRel (prog : IRProgram) : Frame → IRFrame → Prop
   | caseAlts : EnvRel prog env env' → LowEs prog alts alts' →
       FrameRel prog (.caseAlts env alts) (.caseAlts env' alts')
   | primArgs : EnvRel prog done done' → EnvRel prog env env' → LowEs prog rest rest' →
-      FrameRel prog (.primArgs p done env rest) (.primArgs p done' env' rest')
+      FrameRel prog (.primArgs p done env rest) (.primArgs p.erase done' env' rest')
   | iteBranch : EnvRel prog env env' → LowE prog t t' → LowE prog e e' →
       FrameRel prog (.iteBranch env t e) (.iteBranch env' t' e')
   | performArg : FrameRel prog (.performArg op) (.performArg op)
@@ -81,17 +82,46 @@ theorem mapM_asLit_rel : ∀ {vs : List Value} {ws : List IRValue}, EnvRel prog 
     have ih := mapM_asLit_rel hs
     cases h <;> simp [List.mapM_cons, Value.asLit, IRValue.asLit, ih]
 
+/-- `ValRel` respects literals and arrays, so the array primitives preserve it. -/
+theorem valOps_rel : ValOps.Rel Value.ops IRValue.ops (ValRel prog) where
+  lit _ := .lit
+  asLit h := by cases h <;> rfl
+  asArr h := by cases h <;> first | exact .none | exact .some (by assumption)
+  arr h := .arr h
+
 theorem primFinish_rel {vs : List Value} {ws : List IRValue} (hv : EnvRel prog vs ws)
-    (hk : StackRel prog k k') : StepRel prog (primFinish p vs k) (irPrimFinish p ws k') := by
+    (hk : StackRel prog k k') : StepRel prog (primFinish p vs k) (irPrimFinish p.erase ws k') := by
   unfold primFinish irPrimFinish
-  rw [mapM_asLit_rel hv]
-  cases ws.mapM IRValue.asLit with
-  | none => exact .stuck
-  | some ls =>
-    dsimp only
-    cases p.eval ls with
-    | ok l => exact .next (.ret .lit hk)
-    | error m => exact .failed
+  rw [Prim.arrOp?_erase]
+  cases hop : p.arrOp? with
+  | some op =>
+    simp only
+    have h := arrStep_rel valOps_rel op hv
+    revert h
+    generalize arrStep Value.ops op vs = a
+    generalize arrStep IRValue.ops op ws = b
+    intro h
+    cases h with
+    | ret h => exact .next (.ret h hk)
+    | fail => exact .failed
+    | stuck => exact .stuck
+    | call1 hf hx hd =>
+      simp only [ArrAct.toStep, irArrToStep, Prim.arrK_erase]
+      exact .next (.ret hx (.cons (.appFun hf) (.cons (.primArgs hd .nil .nil) hk)))
+    | call2 hf ha hb hd =>
+      simp only [ArrAct.toStep, irArrToStep, Prim.arrK_erase]
+      exact .next (.ret ha (.cons (.appFun hf) (.cons (.appArg (.cons hb .nil) .var)
+        (.cons (.primArgs hd .nil .nil) hk))))
+  | none =>
+    simp only
+    rw [Prim.erase_of_arrOp?_none hop, mapM_asLit_rel hv]
+    cases ws.mapM IRValue.asLit with
+    | none => exact .stuck
+    | some ls =>
+      dsimp only
+      cases p.eval ls with
+      | ok l => exact .next (.ret .lit hk)
+      | error m => exact .failed
 
 /-! ## The step simulation -/
 
@@ -136,6 +166,7 @@ theorem irStep_sim {P : Program} {prog : IRProgram} (hR : ProgRel P prog) :
         cases hf with
         | lit => exact .stuck
         | con _ => exact .stuck
+        | arr _ => exact .stuck
         | clo hcenv hfn hb =>
           simp only [step, irStep, hfn]
           exact .next (.eval (.cons hv (.cons (.clo hcenv hfn hb) hcenv)) hb hk)
@@ -148,6 +179,7 @@ theorem irStep_sim {P : Program} {prog : IRProgram} (hR : ProgRel P prog) :
         cases hv with
         | lit => exact .stuck
         | clo _ _ _ => exact .stuck
+        | arr _ => exact .stuck
         | @con vs ws t c hvs =>
           rcases ha.getElem? (i := c) with ⟨h1, h2⟩ | ⟨alt, alt', h1, h2, hl⟩
           · simp only [step, irStep, h1, h2]; exact .stuck
@@ -169,6 +201,7 @@ theorem irStep_sim {P : Program} {prog : IRProgram} (hR : ProgRel P prog) :
           | _ => exact .stuck
         | clo _ _ _ => exact .stuck
         | con _ => exact .stuck
+        | arr _ => exact .stuck
       | performArg => exact .request hv hk
 
 /-- **Fuel-bounded simulation.**  For every fuel, related configurations run to related

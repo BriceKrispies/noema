@@ -268,7 +268,8 @@ theorem ER.substTy (σ : List Ty) : ER r e e' → ER r (e.substTy σ) (e'.substT
   | .perform h => .perform (h.substTy σ)
   | .fail => .fail
   | .fold (ls := ls) h => by
-    simp only [Expr.substTy, substTyList_lits]; exact .fold h
+    simp only [Expr.substTy, substTyList_lits]
+    rw [Prim.substTy_of_arrOp?_none σ (Prim.arrOp?_of_eval_ok h)]; exact .fold h
   | .iteT h => .iteT (h.substTy σ)
   | .iteF h => .iteF (h.substTy σ)
   | .letElim (v := v) hv h => .letElim (by rw [isTotalValue_substTy]; exact hv) (h.substTy σ)
@@ -307,6 +308,7 @@ inductive VR : Value → Value → Prop
   | clo {r : Ren} : (∀ i j, r i = some j → OVR env[i]? env'[j]?) → ER r.lift.lift b b' →
       VR (.clo env b) (.clo env' b')
   | con : Forall2 VR vs vs' → VR (.con t k vs) (.con t k vs')
+  | arr : Forall2 VR vs vs' → VR (.arr ⟨vs⟩) (.arr ⟨vs'⟩)
 /-- Related lookup results. -/
 inductive OVR : Option Value → Option Value → Prop
   | none : OVR none none
@@ -328,6 +330,9 @@ theorem VR.observe_eq : ∀ {v v' : Value}, VR v v' → v.observe = v'.observe
   | .con _ _ _, _, h => by
     cases h with
     | con h2 => simp only [Value.observe, VR.observeList_eq h2]
+  | .arr ⟨_⟩, _, h => by
+    cases h with
+    | arr h2 => simp only [Value.observe, VR.observeList_eq h2]
 theorem VR.observeList_eq : ∀ {vs vs' : List Value}, Forall2 VR vs vs' →
     Value.observeList vs = Value.observeList vs'
   | [], _, h => by cases h; rfl
@@ -343,6 +348,7 @@ theorem VR.refl : ∀ v : Value, VR v v
       cases h; exact OVR.refl_get env i)
       (by rw [Ren.lift_some, Ren.lift_some]; exact ER.refl b)
   | .con _ _ vs => .con (VR.reflList vs)
+  | .arr ⟨vs⟩ => .arr (VR.reflList vs)
 theorem VR.reflList : ∀ vs : List Value, Forall2 VR vs vs
   | [] => .nil
   | v :: vs => .cons (VR.refl v) (VR.reflList vs)

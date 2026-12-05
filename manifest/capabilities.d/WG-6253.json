@@ -1,0 +1,82 @@
+[
+ {
+  "capability": "Byte buffers backed by ByteArray: Lit.bytes holds a ByteArray; length, reads and writes are O(1) per byte and a write updates the buffer in place when it is unshared; value semantics unchanged and proven against the List UInt8 specification (Prim.eval_bytes*)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Core.Num",
+   "Noema.Core.Syntax",
+   "Noema.Core.NumVectors",
+   "Noema.Core.ArrVectors"
+  ],
+  "limitations": [
+   "In-place update is a property of the Lean runtime (reference counting), not of the semantics; a buffer that is still referenced elsewhere (for example captured by a closure or a partial application) is copied on write.",
+   "Measured (noema-array-bench, 10^6 sets on a 1024-byte buffer): kernel machine 23.8 s -> 1.81 s, IR machine 26.6 s -> 2.28 s, native backend 24.8 s -> 1.38 s (native includes about 85 ms process start-up)."
+  ]
+ },
+ {
+  "capability": "General arrays: Ty.array, Value.arr / IRValue.arr (Lean Array), primitives arrEmpty, arrMake, arrLen, arrGet, arrSet, arrPush, arrSlice, arrFold, arrMap (with resumption primitives arrFoldK, arrMapK) with structured out-of-bounds and negative-length failures; typing, checker (wfTy, element types of primitives), kernel machine, IR machine, native runtime; type safety, IR lowering correctness, rewriting bisimulation and locality re-proven through the representation-independence lemma arrStep_rel",
+  "status": "implemented",
+  "modules": [
+   "Noema.Core.Arr",
+   "Noema.Core.Syntax",
+   "Noema.Core.TySubst",
+   "Noema.Core.Machine",
+   "Noema.Core.Safety",
+   "Noema.Core.Check",
+   "Noema.Compile.IR",
+   "Noema.Compile.IRLower",
+   "Noema.Compile.IRSim",
+   "Noema.Rewrite.Bisim",
+   "Noema.Incr.Local",
+   "Noema.Backend.Host",
+   "NoemaShell.Rt"
+  ],
+  "limitations": [
+   "fold/map take pure functions only (arrow s [] (arrow t [] s), arrow t [] s).",
+   "Arrays have no literal form; an array constant is an expression (arrPush over arrEmpty).",
+   "Linear time needs an unshared array: a loop must pass the array as the last curried argument. With the array curried first, each update copies it (kernel and IR machine quadratic: 10^4 / 10^5 pushes take 113 ms / 10.6 s), and the native backend keeps every copy alive on its stack (out of memory under 1 GiB at 10^4 pushes).",
+   "Measured (noema-array-bench, 10^6 operations): array u32 set kernel 1.73 s, IR 1.80 s, native 1.22 s; array u32 push kernel 1.48 s, IR 1.74 s, native 0.92 s; map then fold over 10^6 elements kernel 1.30 s, IR 1.24 s, native 0.78 s; 2*10^6 takes about twice as long in every case (linear)."
+  ]
+ },
+ {
+  "capability": "Array encodings: canonical (type tag 16, primitive tags 52-62), JSON ({\"array\": τ}, {\"arrGet\": τ}, ..., values {\"array\": [...]}), meta quotation (meta.Ty array, meta.Prim arr*), text projection, dependencies of element types; round trips proven for types and primitives",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Canon",
+   "Noema.Api.Codec",
+   "Noema.Meta.Package",
+   "Noema.Meta.Quote",
+   "Noema.Graph.Deps",
+   "Noema.Project.Text"
+  ],
+  "limitations": [
+   "The JSON value codec (encValue/decValue) has no round-trip theorem, for arrays as for the other values (it had none before)."
+  ]
+ },
+ {
+  "capability": "Backends: the native backend (LeanGen) runs arrays and ByteArray buffers, calling fold/map functions through the generated dispatcher (NoemaShell.Rt.primLoop, matching irPrimFinish_primApply); the Wasm backend refuses array primitives at generation time with its structured 'unsupported in the wasm backend' error",
+  "status": "implemented",
+  "modules": [
+   "Noema.Backend.LeanGen",
+   "NoemaShell.Rt",
+   "Noema.Wasm.Gen"
+  ],
+  "limitations": [
+   "Wasm has no array layout; programs with arrays cannot be compiled to Wasm."
+  ]
+ },
+ {
+  "capability": "Ingestion of Lean Array: IngestTy.array maps Lean Array α to array τ; Array.size, push, getD, a[i]? (GetElem? at Array/Nat), a[i] and set with the bound proof erased, set!/setIfInBounds, replicate, List.toArray (so #[...]), #[]/Array.empty/mkEmpty/emptyWithCapacity become kernel array primitives (total source operations guarded by the bound); checked differentially by noema-ingest (57/57 calls agree)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Ingest.IR",
+   "NoemaShell.Ingest",
+   "NoemaShell.IngestMain",
+   "samples/Samples/IngestSample.lean"
+  ],
+  "limitations": [
+   "Other Array functions (a[i]!, map, foldl, ...) are not recognised and are refused for what their definitions use.",
+   "Lean's compiled set! prints a panic message out of bounds before returning the array unchanged; the ingested meaning is the logical definition (unchanged, no message)."
+  ]
+ }
+]

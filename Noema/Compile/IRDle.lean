@@ -527,13 +527,27 @@ theorem DRes.prim {prog prog' : IRProgram} {c c' : IRConfig} (hk : DStack k k') 
   refine ⟨0, c, .refl, ?_⟩
   rw [h1, h2]
   unfold irPrimFinish
-  cases vs.mapM IRValue.asLit with
-  | none => exact .inl .stuck
-  | some ls =>
-    dsimp only
-    cases p.eval ls with
-    | ok l => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
-    | error m => exact .inl .failed
+  cases p.arrOp? with
+  | some op =>
+    simp only
+    cases arrStep IRValue.ops op vs with
+    | ret v => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
+    | fail m => exact .inl .failed
+    | stuck w => exact .inl .stuck
+    | call1 f x d =>
+      exact .inr ⟨_, _, rfl, rfl, .ret (.cons .appFun (.cons (.primArgs (m := []) rfl .nil) hk))⟩
+    | call2 f a b d =>
+      exact .inr ⟨_, _, rfl, rfl, .ret (.cons .appFun (.cons (.appArg (m := []) rfl (.var rfl))
+        (.cons (.primArgs (m := []) rfl .nil) hk)))⟩
+  | none =>
+    simp only
+    cases vs.mapM IRValue.asLit with
+    | none => exact .inl .stuck
+    | some ls =>
+      dsimp only
+      cases p.eval ls with
+      | ok l => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
+      | error m => exact .inl .failed
 
 /-- Simulation from an evaluation configuration (by recursion on the relation: a dropped
 binding is three silent steps of the original, then the body). -/
@@ -599,6 +613,7 @@ theorem dle_plusSim {prog prog' : IRProgram} (hP : DProg prog prog') : PlusSim p
         cases f with
         | lit => exact DRes.term .stuck
         | con => exact DRes.term .stuck
+        | arr => exact DRes.term .stuck
         | clo fi cenv =>
           rcases hP.funs fi with ⟨h1, h2⟩ | ⟨fn, fn', h1, h2, hr⟩
           · exact DRes.term (by simp only [irStep, h1, h2]; exact .stuck)
@@ -613,6 +628,7 @@ theorem dle_plusSim {prog prog' : IRProgram} (hP : DProg prog prog') : PlusSim p
         cases v with
         | lit => exact DRes.term .stuck
         | clo => exact DRes.term .stuck
+        | arr => exact DRes.term .stuck
         | con t c vs =>
           rcases ha.getElem? (i := c) with ⟨h1, h2⟩ | ⟨alt, alt', h1, h2, hr⟩
           · exact DRes.term (by simp only [irStep, h1, h2]; exact .stuck)
@@ -633,6 +649,7 @@ theorem dle_plusSim {prog prog' : IRProgram} (hP : DProg prog prog') : PlusSim p
           | _ => exact DRes.term .stuck
         | clo => exact DRes.term .stuck
         | con => exact DRes.term .stuck
+        | arr => exact DRes.term .stuck
       | performArg => exact DRes.term (.request hk)
 
 /-- **Dead-let elimination preserves behaviour (forward).** -/

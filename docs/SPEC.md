@@ -66,7 +66,7 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
 ## 4. Kernel (implemented, `Noema.Core`)
 
 * `Ty`: `int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 |
-  bytes | tvar i | arrow dom eff cod | adt name args`.
+  bytes | array τ | tvar i | arrow dom eff cod | adt name args`.
   `arrow` carries its latent effect list. Rank-1 polymorphism: definitions and
   algebraic types take type parameters `tvar 0..n-1`, instantiated explicitly
   (`ref d targs`, `con t targs k args`).
@@ -98,7 +98,36 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   * immutable byte buffers `bytes`: `bytesMake len fill`, `bytesLen`,
     `bytesGet k`/`bytesSet k` (scalar `k` at a byte offset, little endian),
     `bytesSlice`, `bytesConcat`; out of bounds is a structured failure; `set`
-    returns a new buffer.
+    returns a new buffer. A buffer literal holds a Lean `ByteArray` (WG-6253):
+    length, reads and writes are `O(1)` per byte and a write updates the buffer
+    in place when it is not shared. The meaning is the list specification
+    (`Prim.eval_bytesGet`/`eval_bytesSet`/`eval_bytesSlice`/`eval_bytesMake`/
+    `eval_bytesLen`/`eval_bytesConcat` relate every primitive to the functions on
+    `List UInt8` in `Noema.Core.Num`), so value semantics did not change.
+* **Arrays** (`array τ`, WG-6253, `Noema.Core.Arr`): a runtime value
+  `Value.arr` holding a Lean `Array` of values. Primitives carry their element
+  type(s): `arrEmpty t` (`[] → array t`), `arrMake t` (`n, x`; negative `n` fails
+  with `array: negative length`), `arrLen t`, `arrGet t` (`a, i`), `arrSet t`
+  (`a, i, x`), `arrPush t`, `arrSlice t` (`a, off, len`), `arrFold t s`
+  (`a, init, f : s → t → s`) and `arrMap t s` (`a, f : t → s`); an index or
+  range outside the array is the structured failure `array: out of bounds`.
+  `fold`/`map` take **pure** functions and run them with the machine's own
+  application frames: the primitive returns "apply `f`, then resume with
+  `arrFoldK`/`arrMapK`" (`ArrAct.call1`/`call2`), and those resumption
+  primitives are ordinary total primitives, so no new machine frame exists.
+  One generic step `arrStep (I : ValOps V)` serves the kernel machine, the IR
+  machine and the native runtime; `arrStep_rel` (representation independence)
+  carries every simulation proof (IR lowering, rewriting bisimulation,
+  locality). Arrays have value semantics: `set`/`push` return a new array, and
+  the Lean runtime performs the update in place exactly when the array is
+  unshared; no proof mentions sharing. The type-erased IR keeps `Prim.erase`
+  (element types `unit`). Arrays have no literal form: an array constant is an
+  expression (`arrPush` over `arrEmpty`). Canonical, JSON (`{"array": τ}`,
+  `{"arrGet": τ}`, values `{"array": [...]}`) and meta encodings exist with
+  round trips for types and primitives (`decTyF_enc`, `decTy_encTy`,
+  `decPrimJ_encPrimJ`, `unquote_quotePrim`); the native backend supports them,
+  the Wasm backend refuses them at generation time. Vectors are `#guard`ed in
+  `Noema.Core.ArrVectors`.
 * **Foreign functions** (`SemObject.foreign`, `Prim.callForeign id params res`):
   a `foreign` object declares a pure function implemented by a trusted C symbol
   (parameter and result types must be base types). It is pure *by

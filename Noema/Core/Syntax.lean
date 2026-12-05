@@ -34,6 +34,8 @@ inductive Ty where
   | f32 | f64
   /-- Immutable byte buffers. -/
   | bytes
+  /-- Immutable arrays of elements of one type (WG-6253). -/
+  | array (elem : Ty)
   | tvar (i : Nat)
   | arrow (dom : Ty) (eff : List EffId) (cod : Ty)
   | adt (name : TypeId) (args : List Ty)
@@ -45,6 +47,7 @@ def Ty.fmt : Ty → String
   | .int => "int" | .bool => "bool" | .str => "str" | .unit => "unit" | .u64 => "u64"
   | .u8 => "u8" | .u16 => "u16" | .u32 => "u32" | .i32 => "i32" | .i64 => "i64"
   | .f32 => "f32" | .f64 => "f64" | .bytes => "bytes"
+  | .array t => "array[" ++ Ty.fmt t ++ "]"
   | .tvar i => s!"'{i}"
   | .arrow a e b => "(" ++ Ty.fmt a ++ " -" ++ toString e ++ "-> " ++ Ty.fmt b ++ ")"
   | .adt n args => n ++ "[" ++ Ty.fmtList args ++ "]"
@@ -63,6 +66,7 @@ def Ty.beq : Ty → Ty → Bool
   | .int, .int | .bool, .bool | .str, .str | .unit, .unit | .u64, .u64 => true
   | .u8, .u8 | .u16, .u16 | .u32, .u32 | .i32, .i32 | .i64, .i64 => true
   | .f32, .f32 | .f64, .f64 | .bytes, .bytes => true
+  | .array a, .array b => Ty.beq a b
   | .tvar i, .tvar j => i == j
   | .arrow a e b, .arrow a' e' b' => Ty.beq a a' && e == e' && Ty.beq b b'
   | .adt n as, .adt n' as' => n == n' && Ty.beqList as as'
@@ -80,6 +84,9 @@ theorem Ty.eq_of_beq : (a b : Ty) → Ty.beq a b = true → a = b
   | .f32, b, h | .f64, b, h | .bytes, b, h => by
       cases b <;> simp_all [Ty.beq]
   | .tvar i, b, h => by cases b <;> simp_all [Ty.beq]
+  | .array x, b, h => by
+      cases b <;> simp [Ty.beq] at h
+      case array y => rw [Ty.eq_of_beq x y h]
   | .arrow x e y, b, h => by
       cases b <;> simp [Ty.beq] at h
       case arrow x' e' y' =>
@@ -99,6 +106,7 @@ theorem Ty.beq_refl : (a : Ty) → Ty.beq a a = true
   | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
   | .f32 | .f64 | .bytes => rfl
   | .tvar i => by simp [Ty.beq]
+  | .array x => by simp [Ty.beq, Ty.beq_refl x]
   | .arrow x e y => by simp [Ty.beq, Ty.beq_refl x, Ty.beq_refl y]
   | .adt n as => by simp [Ty.beq, Ty.beqList_refl as]
 theorem Ty.beqList_refl : (a : List Ty) → Ty.beqList a a = true
@@ -127,6 +135,7 @@ def Ty.subst (σ : List Ty) : Ty → Ty
   | .f32 => .f32
   | .f64 => .f64
   | .bytes => .bytes
+  | .array t => .array (Ty.subst σ t)
   | .tvar i => σ.getD i .unit
   | .arrow a e b => .arrow (Ty.subst σ a) e (Ty.subst σ b)
   | .adt n args => .adt n (Ty.substList σ args)
@@ -139,6 +148,7 @@ mutual
 /-- A type is closed when it mentions no type variable. -/
 def Ty.closed : Ty → Bool
   | .tvar _ => false
+  | .array t => Ty.closed t
   | .arrow a _ b => Ty.closed a && Ty.closed b
   | .adt _ args => Ty.closedList args
   | _ => true
@@ -163,7 +173,8 @@ inductive Lit where
   /-- IEEE-754 bit pattern. -/
   | f32 (v : UInt32)
   | f64 (v : UInt64)
-  | bytes (v : List UInt8)
+  /-- Held as a `ByteArray`: `O(1)` access, in-place update when unshared (WG-6253). -/
+  | bytes (v : ByteArray)
   deriving Repr, Inhabited, DecidableEq
 
 def Lit.ty : Lit → Ty
@@ -291,6 +302,14 @@ inductive Prim where
   /-- Byte buffers (immutable; little endian). -/
   | bytesMake | bytesLen | bytesGet (k : MemScalar) | bytesSet (k : MemScalar)
   | bytesSlice | bytesConcat
+  /-- Arrays (WG-6253), parameterised by their element type(s); see `ArrOp` and
+  `Noema.Core.Arr` for their meaning.  `arrFold`/`arrMap` apply a *pure* function
+  to the elements; `arrFoldK`/`arrMapK` are their resumption points (the machine
+  continues a fold or map with them; they are ordinary, total primitives). -/
+  | arrMake (t : Ty) | arrLen (t : Ty) | arrGet (t : Ty) | arrSet (t : Ty)
+  | arrPush (t : Ty) | arrSlice (t : Ty)
+  | arrFold (t s : Ty) | arrMap (t s : Ty) | arrFoldK (t s : Ty) | arrMapK (t s : Ty)
+  | arrEmpty (t : Ty)
   /-- Call of a trusted pure foreign function (semantic object `foreign`),
   carrying the signature it is typed at.  The reference machine does not
   evaluate foreign code: the call is a structured failure there
@@ -336,6 +355,17 @@ def Prim.sig : Prim → List Ty × Ty
   | .bytesSet k => ([.bytes, .int, k.ty], .bytes)
   | .bytesSlice => ([.bytes, .int, .int], .bytes)
   | .bytesConcat => ([.bytes, .bytes], .bytes)
+  | .arrMake t => ([.int, t], .array t)
+  | .arrLen t => ([.array t], .int)
+  | .arrGet t => ([.array t, .int], t)
+  | .arrSet t => ([.array t, .int, t], .array t)
+  | .arrPush t => ([.array t, t], .array t)
+  | .arrSlice t => ([.array t, .int, .int], .array t)
+  | .arrFold t s => ([.array t, s, .arrow s [] (.arrow t [] s)], s)
+  | .arrMap t s => ([.array t, .arrow t [] s], .array s)
+  | .arrFoldK t s => ([.array t, .arrow s [] (.arrow t [] s), .int, s], s)
+  | .arrMapK t s => ([.array t, .arrow t [] s, .int, .array s, s], .array s)
+  | .arrEmpty t => ([], .array t)
   | .callForeign _ ps r => if ps.all Ty.isBase && r.isBase then (ps, r) else ([], .unit)
 
 def Lit.getInt : Lit → Option Int | .int v => some v | _ => none
@@ -343,7 +373,7 @@ def Lit.getBool : Lit → Option Bool | .bool v => some v | _ => none
 def Lit.getStr : Lit → Option String | .str v => some v | _ => none
 def Lit.getU64 : Lit → Option UInt64 | .u64 v => some v | _ => none
 def Lit.getU8 : Lit → Option UInt8 | .u8 v => some v | _ => none
-def Lit.getBytes : Lit → Option (List UInt8) | .bytes v => some v | _ => none
+def Lit.getBytes : Lit → Option ByteArray | .bytes v => some v | _ => none
 
 def illTypedPrim : String := "ill-typed primitive application"
 
@@ -430,18 +460,135 @@ def Prim.eval : Prim → List Lit → Except String Lit
   | .fToIntSat w d => litUn w.get d.lit fun a => .ok (w.fmt.toIntSat d a)
   | .fToBits w => litUn w.get w.bitsW.lit fun a => .ok a
   | .fOfBits w => litUn w.bitsW.get w.lit fun a => .ok a
-  | .bytesMake => litBin Lit.getInt Lit.getU8 Lit.bytes Noema.bytesMake
-  | .bytesLen => litUn Lit.getBytes Lit.int fun b => .ok b.length
-  | .bytesGet k => litBin Lit.getBytes Lit.getInt k.lit fun b o => bytesRead b o k.size
-  | .bytesSet k => litTer Lit.getBytes Lit.getInt k.get Lit.bytes fun b o v => bytesWrite b o k.size v
-  | .bytesSlice => litTer Lit.getBytes Lit.getInt Lit.getInt Lit.bytes Noema.bytesSlice
+  | .bytesMake => litBin Lit.getInt Lit.getU8 Lit.bytes bytesMakeBA
+  | .bytesLen => litUn Lit.getBytes Lit.int fun b => .ok b.size
+  | .bytesGet k => litBin Lit.getBytes Lit.getInt k.lit fun b o => bytesReadBA b o k.size
+  | .bytesSet k => litTer Lit.getBytes Lit.getInt k.get Lit.bytes fun b o v => bytesWriteBA b o k.size v
+  | .bytesSlice => litTer Lit.getBytes Lit.getInt Lit.getInt Lit.bytes bytesSliceBA
   | .bytesConcat => litBin Lit.getBytes Lit.getBytes Lit.bytes fun a b => .ok (a ++ b)
+  /- Array primitives act on runtime values, not literals: the machine runs them
+  (`Noema.arrStep`); applied to literals they are ill typed. -/
+  | .arrMake _ | .arrLen _ | .arrGet _ | .arrSet _ | .arrPush _ | .arrSlice _
+  | .arrFold _ _ | .arrMap _ _ | .arrFoldK _ _ | .arrMapK _ _ | .arrEmpty _ => fun _ => .error illTypedPrim
   | .callForeign id _ _ => fun _ => .error (foreignCallMsg id)
+
+/-! ### Byte-buffer primitives agree with the list specification (WG-6253)
+
+A buffer literal holds a `ByteArray`; on its bytes (`ByteArray.bytes`) every byte
+primitive computes exactly the list functions of `Noema.Core.Num`, so the value
+semantics is that of the earlier list representation. -/
+
+theorem Prim.eval_bytesLen (b : ByteArray) :
+    Prim.eval .bytesLen [.bytes b] = .ok (.int b.bytes.length) := by
+  simp only [Prim.eval, litUn, Lit.getBytes, Except.map]
+  rw [ByteArray.size_eq_length]
+
+theorem Prim.eval_bytesGet (k : MemScalar) (b : ByteArray) (o : Int) :
+    Prim.eval (.bytesGet k) [.bytes b, .int o] = (bytesRead b.bytes o k.size).map k.lit := by
+  simp [Prim.eval, litBin, Lit.getBytes, Lit.getInt, bytesReadBA_spec]
+
+theorem Prim.eval_bytesSet (k : MemScalar) (b : ByteArray) (o : Int) (v : Lit) (x : Nat)
+    (hv : k.get v = some x) :
+    Prim.eval (.bytesSet k) [.bytes b, .int o, v] =
+      (bytesWrite b.bytes o k.size x).map fun l => .bytes (.ofBytes l) := by
+  simp only [Prim.eval, litTer, Lit.getBytes, Lit.getInt, hv]
+  rw [← bytesWriteBA_spec]
+  cases bytesWriteBA b o k.size x <;> simp [Except.map]
+
+theorem Prim.eval_bytesSlice (b : ByteArray) (o n : Int) :
+    Prim.eval .bytesSlice [.bytes b, .int o, .int n] =
+      (Noema.bytesSlice b.bytes o n).map fun l => .bytes (.ofBytes l) := by
+  simp only [Prim.eval, litTer, Lit.getBytes, Lit.getInt]
+  rw [← bytesSliceBA_spec]
+  cases bytesSliceBA b o n <;> simp [Except.map]
+
+theorem Prim.eval_bytesMake (n : Int) (fill : UInt8) :
+    Prim.eval .bytesMake [.int n, .u8 fill] = (Noema.bytesMake n fill).map fun l => .bytes (.ofBytes l) := by
+  simp only [Prim.eval, litBin, Lit.getInt, Lit.getU8]
+  rw [← bytesMakeBA_spec]
+  cases bytesMakeBA n fill <;> simp [Except.map]
+
+theorem Prim.eval_bytesConcat (a b : ByteArray) :
+    Prim.eval .bytesConcat [.bytes a, .bytes b] = .ok (.bytes (.ofBytes (a.bytes ++ b.bytes))) := by
+  simp only [Prim.eval, litBin, Lit.getBytes, Except.map]
+  rw [← ByteArray.bytes_append, ByteArray.ofBytes_bytes]
 
 /-- The reference machine never evaluates foreign code: a foreign call is a
 structured failure naming the function (kernel purity is kept). -/
 theorem Prim.eval_callForeign (id : String) (ps : List Ty) (r : Ty) (ls : List Lit) :
     Prim.eval (.callForeign id ps r) ls = .error (foreignCallMsg id) := rfl
+
+/-- The array operations, without their element types (the machine never looks at
+types). -/
+inductive ArrOp where
+  | make | len | get | set | push | slice | fold | map | foldK | mapK | empty
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The array operation of a primitive, if it is one. -/
+def Prim.arrOp? : Prim → Option ArrOp
+  | .arrMake _ => some .make | .arrLen _ => some .len | .arrGet _ => some .get
+  | .arrSet _ => some .set | .arrPush _ => some .push | .arrSlice _ => some .slice
+  | .arrFold _ _ => some .fold | .arrMap _ _ => some .map
+  | .arrFoldK _ _ => some .foldK | .arrMapK _ _ => some .mapK
+  | .arrEmpty _ => some .empty
+  | _ => none
+
+/-- The primitive with which the machine resumes a fold or a map. -/
+def Prim.arrK : Prim → Prim
+  | .arrFold t s | .arrFoldK t s => .arrFoldK t s
+  | .arrMap t s | .arrMapK t s => .arrMapK t s
+  | p => p
+
+/-- Instantiate the type parameters a primitive carries (array element types). -/
+def Prim.substTy (σ : List Ty) : Prim → Prim
+  | .arrMake t => .arrMake (t.subst σ) | .arrLen t => .arrLen (t.subst σ)
+  | .arrGet t => .arrGet (t.subst σ) | .arrSet t => .arrSet (t.subst σ)
+  | .arrPush t => .arrPush (t.subst σ) | .arrSlice t => .arrSlice (t.subst σ)
+  | .arrFold t s => .arrFold (t.subst σ) (s.subst σ) | .arrMap t s => .arrMap (t.subst σ) (s.subst σ)
+  | .arrFoldK t s => .arrFoldK (t.subst σ) (s.subst σ) | .arrMapK t s => .arrMapK (t.subst σ) (s.subst σ)
+  | .arrEmpty t => .arrEmpty (t.subst σ)
+  | p => p
+
+/-- A primitive with its type parameters erased (`unit`): what the type-erased IR keeps. -/
+def Prim.erase : Prim → Prim
+  | .arrMake _ => .arrMake .unit | .arrLen _ => .arrLen .unit
+  | .arrGet _ => .arrGet .unit | .arrSet _ => .arrSet .unit
+  | .arrPush _ => .arrPush .unit | .arrSlice _ => .arrSlice .unit
+  | .arrFold _ _ => .arrFold .unit .unit | .arrMap _ _ => .arrMap .unit .unit
+  | .arrFoldK _ _ => .arrFoldK .unit .unit | .arrMapK _ _ => .arrMapK .unit .unit
+  | .arrEmpty _ => .arrEmpty .unit
+  | p => p
+
+theorem Prim.erase_substTy (σ : List Ty) (p : Prim) : (p.substTy σ).erase = p.erase := by
+  cases p <;> rfl
+
+theorem Prim.arrOp?_erase (p : Prim) : p.erase.arrOp? = p.arrOp? := by
+  cases p <;> rfl
+
+theorem Prim.arrK_erase (p : Prim) : p.erase.arrK = p.arrK.erase := by
+  cases p <;> rfl
+
+theorem Prim.erase_erase (p : Prim) : p.erase.erase = p.erase := by
+  cases p <;> rfl
+
+theorem Prim.arrOp?_substTy (σ : List Ty) (p : Prim) : (p.substTy σ).arrOp? = p.arrOp? := by
+  cases p <;> rfl
+
+theorem Prim.substTy_of_arrOp?_none (σ : List Ty) {p : Prim} (h : p.arrOp? = none) : p.substTy σ = p := by
+  cases p <;> simp_all [Prim.arrOp?, Prim.substTy]
+
+theorem Prim.erase_of_arrOp?_none {p : Prim} (h : p.arrOp? = none) : p.erase = p := by
+  cases p <;> simp_all [Prim.arrOp?, Prim.erase]
+
+theorem Prim.eval_arr {p : Prim} {op : ArrOp} (h : p.arrOp? = some op) (ls : List Lit) :
+    p.eval ls = .error illTypedPrim := by
+  cases p <;> simp_all [Prim.arrOp?, Prim.eval]
+
+theorem Prim.arrOp?_of_eval_ok {p : Prim} {ls : List Lit} {l : Lit} (h : p.eval ls = .ok l) :
+    p.arrOp? = none := by
+  cases hp : p.arrOp? with
+  | none => rfl
+  | some op => rw [Prim.eval_arr hp] at h; cases h
 
 /-- Expressions.
 
@@ -580,7 +727,7 @@ def Expr.substTy (σ : List Ty) : Expr → Expr
   | .ref d ts => .ref d (Ty.substList σ ts)
   | .con t ts k args => .con t (Ty.substList σ ts) k (Expr.substTyList σ args)
   | .case s alts => .case (Expr.substTy σ s) (Expr.substTyList σ alts)
-  | .prim p args => .prim p (Expr.substTyList σ args)
+  | .prim p args => .prim (p.substTy σ) (Expr.substTyList σ args)
   | .ite c t e => .ite (Expr.substTy σ c) (Expr.substTy σ t) (Expr.substTy σ e)
   | .perform op a => .perform op (Expr.substTy σ a)
   | .fail ty m => .fail (ty.subst σ) m

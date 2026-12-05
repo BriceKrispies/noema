@@ -121,6 +121,10 @@ def _root_.Noema.Prim.name : Prim → String
   | .bytesMake => "bytes.make" | .bytesLen => "bytes.len"
   | .bytesGet k => s!"bytes.get.{k.name}" | .bytesSet k => s!"bytes.set.{k.name}"
   | .bytesSlice => "bytes.slice" | .bytesConcat => "bytes.concat"
+  | .arrMake _ => "array.make" | .arrLen _ => "array.len" | .arrGet _ => "array.get"
+  | .arrSet _ => "array.set" | .arrPush _ => "array.push" | .arrSlice _ => "array.slice"
+  | .arrFold _ _ => "array.fold" | .arrMap _ _ => "array.map"
+  | .arrFoldK _ _ => "array.foldK" | .arrMapK _ _ => "array.mapK" | .arrEmpty _ => "array.empty"
   | .callForeign id _ _ => s!"foreign.{id}"
 
 /-- Look a primitive up by display name (foreign calls are not named primitives). -/
@@ -145,6 +149,7 @@ def encTy : Ty → J
   | .int => .str "int" | .bool => .str "bool" | .str => .str "str" | .unit => .str "unit" | .u64 => .str "u64"
   | .u8 => .str "u8" | .u16 => .str "u16" | .u32 => .str "u32" | .i32 => .str "i32" | .i64 => .str "i64"
   | .f32 => .str "f32" | .f64 => .str "f64" | .bytes => .str "bytes"
+  | .array t => .obj [("array", encTy t)]
   | .tvar i => .obj [("tvar", .num i)]
   | .arrow a e b => .obj [("arrow", .arr [encTy a, .arr (e.map .str), encTy b])]
   | .adt n args => .obj [("adt", .arr [.str n, .arr (encTyList args)])]
@@ -164,6 +169,7 @@ def decTy : J → D Ty
   | .str "u8" => .ok .u8 | .str "u16" => .ok .u16 | .str "u32" => .ok .u32
   | .str "i32" => .ok .i32 | .str "i64" => .ok .i64
   | .str "f32" => .ok .f32 | .str "f64" => .ok .f64 | .str "bytes" => .ok .bytes
+  | .obj [("array", t)] => do .ok (.array (← decTy t))
   | .obj [("tvar", .num i)] => if 0 ≤ i then .ok (.tvar i.toNat) else .error "negative tvar"
   | .obj [("arrow", .arr [a, .arr e, b])] => do .ok (.arrow (← decTy a) (← decStrList e) (← decTy b))
   | .obj [("adt", .arr [.str n, .arr args])] => do .ok (.adt n (← decTyList args))
@@ -171,6 +177,27 @@ def decTy : J → D Ty
 def decTyList : List J → D (List Ty)
   | [] => .ok []
   | j :: js => do .ok ((← decTy j) :: (← decTyList js))
+end
+
+theorem decStrList_map (e : List String) : decStrList (e.map .str) = .ok e := by
+  induction e with
+  | nil => rfl
+  | cons x xs ih => simp [decStrList, ih, need, J.getStr?, bind, Except.bind]
+
+mutual
+/-- Types round-trip through JSON. -/
+theorem decTy_encTy : (t : Ty) → decTy (encTy t) = .ok t
+  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64 | .f32 | .f64 | .bytes => rfl
+  | .array t => by simp [encTy, decTy, decTy_encTy t, bind, Except.bind]
+  | .tvar i => by simp [encTy, decTy]
+  | .arrow a e b => by
+    simp [encTy, decTy, decTy_encTy a, decTy_encTy b, decStrList_map, bind, Except.bind]
+  | .adt n args => by
+    simp [encTy, decTy, decTyList_encTyList args, bind, Except.bind]
+theorem decTyList_encTyList : (ts : List Ty) → decTyList (encTyList ts) = .ok ts
+  | [] => rfl
+  | t :: ts => by
+    simp [encTyList, decTyList, decTy_encTy t, decTyList_encTyList ts, bind, Except.bind]
 end
 
 /-! ## Literals -/
@@ -188,7 +215,7 @@ def encLit : Lit → J
   | .i64 v => .obj [("i64", .num (IntWidth.i64.toInt v.toNat))]
   | .f32 v => .obj [("f32bits", .num v.toNat)]
   | .f64 v => .obj [("f64bits", .num v.toNat)]
-  | .bytes v => .obj [("bytes", .str (Noema.Persist.hexStr v))]
+  | .bytes v => .obj [("bytes", .str (Noema.Persist.hexStr v.bytes))]
 
 /-- A fixed-width literal given by its integer meaning (range checked). -/
 def decFixed (w : IntWidth) (v : Int) : D Lit :=
@@ -210,7 +237,7 @@ def decLit : J → D Lit
     if 0 ≤ v ∧ v < UInt32.size then .ok (.f32 (UInt32.ofNat v.toNat)) else .error "f32 bits out of range"
   | .obj [("f64bits", .num v)] =>
     if 0 ≤ v ∧ v < UInt64.size then .ok (.f64 (UInt64.ofNat v.toNat)) else .error "f64 bits out of range"
-  | .obj [("bytes", .str h)] => do .ok (.bytes (← need (Noema.Persist.unhex h) "bytes: malformed hex"))
+  | .obj [("bytes", .str h)] => do .ok (.bytes (.ofBytes (← need (Noema.Persist.unhex h) "bytes: malformed hex")))
   | _ => .error "malformed literal"
 
 /-! ## Primitives
@@ -246,9 +273,20 @@ def encPrimJ : Prim → J
   | .bytesSlice => .str "bytes.slice"
   | .bytesConcat => .str "bytes.concat"
   | .callForeign id ps r => .obj [("callForeign", .arr [.str id, .arr (encTyList ps), encTy r])]
+  | .arrMake t => .obj [("arrMake", encTy t)]
+  | .arrLen t => .obj [("arrLen", encTy t)]
+  | .arrGet t => .obj [("arrGet", encTy t)]
+  | .arrSet t => .obj [("arrSet", encTy t)]
+  | .arrPush t => .obj [("arrPush", encTy t)]
+  | .arrSlice t => .obj [("arrSlice", encTy t)]
+  | .arrFold t s => .obj [("arrFold", .arr [encTy t, encTy s])]
+  | .arrMap t s => .obj [("arrMap", .arr [encTy t, encTy s])]
+  | .arrFoldK t s => .obj [("arrFoldK", .arr [encTy t, encTy s])]
+  | .arrMapK t s => .obj [("arrMapK", .arr [encTy t, encTy s])]
+  | .arrEmpty t => .obj [("arrEmpty", encTy t)]
   | p => .str p.name
 
-def decPrimJ : J → D Prim
+def decPrimJBase : J → D Prim
   | .str "f.ext" => .ok .fExt
   | .str "f.trunc" => .ok .fTrunc
   | .str "bytes.make" => .ok .bytesMake
@@ -286,15 +324,47 @@ def decPrimJ : J → D Prim
     .ok (.callForeign id (← decTyList ps) (← decTy r))
   | _ => .error "malformed primitive"
 
+def decTy2 : J → D (Ty × Ty)
+  | .arr [t, s] => do .ok (← decTy t, ← decTy s)
+  | _ => .error "malformed primitive"
+
+/-- Array primitives (WG-6253): `{"arrGet": <type>}`, `{"arrFold": [<type>, <type>]}`. -/
+def decArrPrimJ (k : String) (v : J) : Option (D Prim) :=
+  if k = "arrMake" then some (do .ok (.arrMake (← decTy v)))
+  else if k = "arrLen" then some (do .ok (.arrLen (← decTy v)))
+  else if k = "arrGet" then some (do .ok (.arrGet (← decTy v)))
+  else if k = "arrSet" then some (do .ok (.arrSet (← decTy v)))
+  else if k = "arrPush" then some (do .ok (.arrPush (← decTy v)))
+  else if k = "arrSlice" then some (do .ok (.arrSlice (← decTy v)))
+  else if k = "arrFold" then some (do let (t, s) ← decTy2 v; .ok (.arrFold t s))
+  else if k = "arrMap" then some (do let (t, s) ← decTy2 v; .ok (.arrMap t s))
+  else if k = "arrFoldK" then some (do let (t, s) ← decTy2 v; .ok (.arrFoldK t s))
+  else if k = "arrMapK" then some (do let (t, s) ← decTy2 v; .ok (.arrMapK t s))
+  else if k = "arrEmpty" then some (do .ok (.arrEmpty (← decTy v)))
+  else none
+
+def decPrimJ (j : J) : D Prim :=
+  match j with
+  | .obj [(k, v)] => match decArrPrimJ k v with
+    | some r => r
+    | none => decPrimJBase j
+  | _ => decPrimJBase j
+
 /-- Every primitive other than a foreign call decodes from its JSON encoding. -/
 theorem decPrimJ_encPrimJ (p : Prim) (h : ∀ id ps r, p ≠ .callForeign id ps r) :
     decPrimJ (encPrimJ p) = .ok p := by
-  cases p <;> first
+  cases p
+  case arrMake | arrLen | arrGet | arrSet | arrPush | arrSlice | arrFold | arrMap | arrFoldK | arrMapK
+      | arrEmpty =>
+    all_goals simp (config := { decide := true }) [encPrimJ, decPrimJ, decArrPrimJ, decTy2, decTy_encTy,
+      bind, Except.bind, -String.reduceEq, -String.reduceNe]
+  all_goals first
     | rfl
     | (exfalso; exact h _ _ _ rfl)
-    | simp [encPrimJ, decPrimJ, need, intWidthOfName_name, floatWidthOfName_name, intOpOfName_name,
+    | simp (config := { decide := true }) [encPrimJ, decPrimJ, decArrPrimJ, decPrimJBase, need,
+        intWidthOfName_name, floatWidthOfName_name, intOpOfName_name,
         intUnOpOfName_name, cmpOfName_name, floatOpOfName_name, floatUnOpOfName_name,
-        memScalarOfName_name, bind, Except.bind]
+        memScalarOfName_name, bind, Except.bind, -String.reduceEq, -String.reduceNe]
 
 /-! ## Expressions (de Bruijn) -/
 
@@ -634,6 +704,7 @@ def encValue : Value → J
   | .lit l => encLit l
   | .clo _ _ => .obj [("closure", .null)]
   | .con t k args => .obj [("con", .obj [("type", .str t), ("ctor", .num k), ("args", .arr (encValueList args))])]
+  | .arr ⟨vs⟩ => .obj [("array", .arr (encValueList vs))]
 def encValueList : List Value → List J
   | [] => []
   | v :: vs => encValue v :: encValueList vs
@@ -646,6 +717,7 @@ def decValue : Nat → J → D Value
   | fuel + 1, .obj [("con", .obj [("type", .str t), ("ctor", .num k), ("args", .arr args)])] => do
     if k < 0 then .error "negative constructor index" else
     .ok (.con t k.toNat (← args.mapM (decValue fuel)))
+  | fuel + 1, .obj [("array", .arr xs)] => do .ok (.arr (← xs.mapM (decValue fuel)).toArray)
   | _ + 1, j => do .ok (.lit (← decLit j))
 
 end Noema.Api

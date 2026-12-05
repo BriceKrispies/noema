@@ -102,12 +102,26 @@ def litSrc : Lit → String
   | .i64 v => s!"(Noema.Lit.i64 {v.toNat})"
   | .f32 v => s!"(Noema.Lit.f32 {v.toNat})"
   | .f64 v => s!"(Noema.Lit.f64 {v.toNat})"
-  | .bytes v => "(Noema.Lit.bytes [" ++ ", ".intercalate (v.map fun b => toString b.toNat) ++ "])"
+  | .bytes v => "(Noema.Lit.bytes (ByteArray.ofBytes [" ++ ", ".intercalate (v.bytes.map fun b => toString b.toNat) ++ "]))"
+
+/-- An array primitive as a Lean term.  IR primitives are type-erased
+(`Prim.erase`), and the array semantics never looks at element types. -/
+def arrPrimSrc (op : ArrOp) : String :=
+  match op with
+  | .make => "(Noema.Prim.arrMake .unit)" | .len => "(Noema.Prim.arrLen .unit)"
+  | .get => "(Noema.Prim.arrGet .unit)" | .set => "(Noema.Prim.arrSet .unit)"
+  | .push => "(Noema.Prim.arrPush .unit)" | .slice => "(Noema.Prim.arrSlice .unit)"
+  | .fold => "(Noema.Prim.arrFold .unit .unit)" | .map => "(Noema.Prim.arrMap .unit .unit)"
+  | .foldK => "(Noema.Prim.arrFoldK .unit .unit)" | .mapK => "(Noema.Prim.arrMapK .unit .unit)"
+  | .empty => "(Noema.Prim.arrEmpty .unit)"
 
 /-- A primitive as a Lean term (parenthesised when it has parameters). -/
 def primSrc (p : Prim) : String :=
-  let s := reprStr p
-  if s.contains ' ' then "(" ++ s ++ ")" else s
+  match p.arrOp? with
+  | some op => arrPrimSrc op
+  | none =>
+    let s := reprStr p
+    if s.contains ' ' then "(" ++ s ++ ")" else s
 
 def strListSrc (xs : List String) : String := "[" ++ ", ".intercalate (xs.map String.quote) ++ "]"
 
@@ -494,6 +508,8 @@ def repOf (gi : GenInfo) (sc : SelfCtx) (ls : List (String × Rep)) : Nat → IR
 /-- A primitive on argument values `xs`. -/
 def genPrim (mon : String) (p : Prim) (xs : List (String × Rep)) (d : Nat) (c : Cont) : String :=
   let boxed := ", ".intercalate (xs.map fun (x, r) => boxSrc r x)
+  -- array primitives may call a function (`fold`/`map`): the runtime loop gets the dispatcher
+  if p.arrOp?.isSome then bindOrRet s!"(primArrV apply {primSrc p} [{boxed}])" none d c else
   let generic := bindOrRet s!"(primV {primSrc p} [{boxed}])" none d c
   match nativePlan p (xs.map (·.2)) with
   | none => generic
@@ -723,7 +739,9 @@ def effE (gi : GenInfo) (g k : Nat) : Nat → CEnv → IRExpr → Bool × List N
           effE gi g k fuel ce' a
         | none => effE gi g k fuel ⟨[], "", []⟩ a
       ors (effE gi g k fuel names s :: ra)
-    | .prim _ args => ors (args.map (effE gi g k fuel names))
+    -- array primitives may call a function (`fold`/`map`) through the dispatcher: the runtime monad
+    | .prim p args => if p.arrOp?.isSome then (true, (ors (args.map (effE gi g k fuel names))).2)
+        else ors (args.map (effE gi g k fuel names))
     | .ite c t el => ors [effE gi g k fuel names c, effE gi g k fuel names t, effE gi g k fuel names el]
     | .perform _ _ => (true, [])
 

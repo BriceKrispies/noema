@@ -1,4 +1,4 @@
-import Noema.Core.Syntax
+import Noema.Core.Arr
 /-!
 # Reference execution semantics: the Noema abstract machine
 
@@ -24,6 +24,8 @@ inductive Value where
   | lit (l : Lit)
   | clo (env : List Value) (body : Expr)
   | con (t : TypeId) (ctor : Nat) (args : List Value)
+  /-- An array value (`Ty.array`, WG-6253). -/
+  | arr (elems : Array Value)
   deriving Inhabited
 
 mutual
@@ -31,6 +33,7 @@ def Value.fmt : Value → String
   | .lit l => reprStr l
   | .clo env b => "(closure [" ++ Value.fmtList env ++ "] " ++ b.fmt ++ ")"
   | .con t k args => s!"({t}#{k} [" ++ Value.fmtList args ++ "])"
+  | .arr ⟨vs⟩ => "#[" ++ Value.fmtList vs ++ "]"
 def Value.fmtList : List Value → String
   | [] => ""
   | [v] => Value.fmt v
@@ -71,14 +74,33 @@ def Value.asLit : Value → Option Lit
   | .lit l => some l
   | _ => none
 
+def Value.asArr : Value → Option (Array Value)
+  | .arr xs => some xs
+  | _ => none
+
+/-- The kernel's values, for the generic array primitives (`Noema.arrStep`). -/
+def Value.ops : ValOps Value := ⟨Value.lit, Value.asLit, Value.arr, Value.asArr⟩
+
+/-- Carry out what an array primitive `p` asked for: return, fail, or apply a
+function and resume `p.arrK` (with ordinary frames: `appFun`, `appArg`, `primArgs`). -/
+def ArrAct.toStep (p : Prim) (k : List Frame) : ArrAct Value → Step
+  | .ret v => .next (.ret v k)
+  | .fail m => .failed m
+  | .stuck w => .stuck w
+  | .call1 f x done => .next (.ret x (.appFun f :: .primArgs p.arrK done [] [] :: k))
+  | .call2 f a b done => .next (.ret a (.appFun f :: .appArg [b] (.var 0) :: .primArgs p.arrK done [] [] :: k))
+
 /-- Apply a primitive to fully evaluated arguments (in order). -/
 def primFinish (p : Prim) (vs : List Value) (k : List Frame) : Step :=
-  match vs.mapM Value.asLit with
-  | none => .stuck "primitive applied to a non-literal"
-  | some ls =>
-    match p.eval ls with
-    | .ok l => .next (.ret (.lit l) k)
-    | .error m => .failed m
+  match p.arrOp? with
+  | some op => (arrStep Value.ops op vs).toStep p k
+  | none =>
+    match vs.mapM Value.asLit with
+    | none => .stuck "primitive applied to a non-literal"
+    | some ls =>
+      match p.eval ls with
+      | .ok l => .next (.ret (.lit l) k)
+      | .error m => .failed m
 
 /-- One step of the reference machine. -/
 def step (P : Program) : Config → Step

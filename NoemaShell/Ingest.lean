@@ -38,9 +38,13 @@ item (constant, offending head, reason).  Supported subset: `Nat`, `Int`, `Bool`
 `Unit`, algebraic data types without indices (including `List`, `Option`, `Prod`, user
 inductives, recursive and nested), type-polymorphic functions (explicit type parameters only),
 structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`, `decide` of
-equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, and the primitives listed in
-`Noema.Ingest.primNames`.  Not supported: typeclass-polymorphic functions, proof arguments and
-fields, `dite`, dependent types, `Float`/`UIntN`/`Char`/`Array`, `IO`, `partial`/opaque
+equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives listed in
+`Noema.Ingest.primNames`, and `Array` (WG-6253) with `size`, `push`, `getD`, `a[i]?`, `a[i]`
+(the bound proof is erased), `set` (proof erased), `set!`/`setIfInBounds`, `replicate`,
+`List.toArray` (so `#[...]`), `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
+(see `arrOpOf`).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
+`dite`, dependent types, `Float`/`UIntN`/`Char`, other `Array` functions (`a[i]!`, `map`,
+`foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, partially applied constructors.
 -/
 
@@ -105,6 +109,7 @@ partial def trTy (tv : TV) (e : Expr) : M IngestTy := do
       else if args.isEmpty && n == ``Bool then return .bool
       else if args.isEmpty && n == ``String then return .str
       else if args.isEmpty && (n == ``Unit || n == ``PUnit) then return .unit
+      else if n == ``Array && args.size == 1 then return .array (← trTy tv args[0]!)
       else
         match (← getEnv).find? n with
         | some (.inductInfo iv) =>
@@ -139,6 +144,29 @@ def primOf : Name → Option String
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
   | _ => none
+
+/-- Array operations (`Noema.Ingest.arrOps`): the operation, the number of arguments of the Lean
+constant, the position of the element type, and the positions of the value arguments (bound
+proofs and capacities are dropped).  `GetElem` projections are recognised only at `Array _`
+indexed by `Nat`, whose instance is the library's. -/
+def arrOpOf (n : Name) : Option (String × Nat × Nat × List Nat) :=
+  if n == ``Array.size then some ("size", 2, 0, [1])
+  else if n == ``Array.push then some ("push", 3, 0, [1, 2])
+  else if n == ``Array.getD then some ("getD", 4, 0, [1, 2, 3])
+  else if n == ``Array.set! || n == ``Array.setIfInBounds then some ("set!", 4, 0, [1, 2, 3])
+  else if n == ``Array.set then some ("set", 5, 0, [1, 2, 3])
+  else if n == ``Array.getInternal then some ("get", 4, 0, [1, 2])
+  else if n == ``Array.replicate then some ("replicate", 3, 0, [1, 2])
+  else if n == ``List.toArray then some ("ofList", 2, 0, [1])
+  else if n == ``Array.empty then some ("empty", 1, 0, [])
+  else if n == ``Array.mkEmpty || n == ``Array.emptyWithCapacity then some ("empty", 2, 0, [])
+  else if n == ``GetElem?.getElem? then some ("get?", 7, 2, [5, 6])
+  else if n == ``GetElem.getElem then some ("get", 8, 2, [5, 6])
+  else none
+
+/-- `Array _` indexed by `Nat` (the collection and index arguments of a `GetElem` projection). -/
+def isArrayNatIndex (coll idx : Expr) : Bool :=
+  coll.consumeMData.getAppFn.isConstOf ``Array && idx.consumeMData.isConstOf ``Nat
 
 def primArity : String → Nat
   | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
@@ -227,6 +255,15 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
     checkDecidable args[0]! args[1]!
     return ← trCond tv args[0]!
   if n == ``dite then fail' "dite" "dependent if-then-else (proof-carrying branches) is not supported"
+  -- array operations
+  if let some (op, arity, ti, vis) := arrOpOf n then
+    let getElem := n == ``GetElem?.getElem? || n == ``GetElem.getElem
+    if !getElem || (args.size ≥ 2 && isArrayNatIndex args[0]! args[1]!) then
+      if args.size != arity then fail' n.toString "partially or over-applied array operation"
+      if op == "get?" then need ``Option
+      if op == "ofList" then need ``List
+      let elem ← trTy tv args[ti]!
+      return .arr op elem (← vis.mapM fun i => tr tv args[i]!)
   -- primitives
   if let some p := primOf n then
     if args.size == primArity p then return .prim p (← args.toList.mapM (tr tv))

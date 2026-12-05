@@ -191,7 +191,7 @@ theorem FoldsTo.steps (prog : IRProgram) : FoldsTo e l → ∀ env k,
   | .lit, env, k => ⟨0, .single rfl⟩
   | .prim (args := args) (p := p) (ls := ls) hargs hl, env, k => by
     cases hargs with
-    | nil => exact ⟨0, .single (by simp [irStep, irPrimFinish, List.mapM_nil, hl])⟩
+    | nil => exact ⟨0, .single (by simp [irStep, irPrimFinish, List.mapM_nil, hl, Prim.arrOp?_of_eval_ok hl])⟩
     | @cons a la rest ls' ha hrest =>
       obtain ⟨n1, h1⟩ := ha.steps prog env (.primArgs p [] env rest :: k)
       obtain ⟨n2, h2⟩ := FoldsToL.steps prog hrest p env k (.lit la) [] [la] (by simp [IRValue.asLit])
@@ -202,8 +202,9 @@ theorem FoldsToL.steps (prog : IRProgram) : FoldsToL rest ls → ∀ p env k (v 
     ∃ n, Steps prog (n + 1) (.ret v (.primArgs p done env rest :: k)) (.ret (.lit l) k)
   | .nil, p, env, k, v, done, lsd, hm, hl => by
     refine ⟨0, .single ?_⟩
-    simp only [irStep, irPrimFinish, hm]
-    simp at hl; simp [hl]
+    simp at hl
+    simp only [irStep, irPrimFinish, hm, Prim.arrOp?_of_eval_ok hl]
+    simp [hl]
   | @FoldsToL.cons a la rest' ls' ha hrest, p, env, k, v, done, lsd, hm, hl => by
     obtain ⟨n1, h1⟩ := ha.steps prog env (.primArgs p (v :: done) env rest' :: k)
     have hm' : (IRValue.lit la :: v :: done).reverse.mapM IRValue.asLit = some (lsd ++ [la]) := by
@@ -233,13 +234,25 @@ theorem primFinish_sim {prog prog' : IRProgram} {c c' : IRConfig} (hk : FStack k
   refine ⟨0, c, .refl, ?_⟩
   rw [h1, h2]
   unfold irPrimFinish
-  cases vs.mapM IRValue.asLit with
-  | none => exact .inl .stuck
-  | some ls =>
-    dsimp only
-    cases p.eval ls with
-    | ok l => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
-    | error m => exact .inl .failed
+  cases p.arrOp? with
+  | some op =>
+    simp only
+    cases arrStep IRValue.ops op vs with
+    | ret v => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
+    | fail m => exact .inl .failed
+    | stuck w => exact .inl .stuck
+    | call1 f x d => exact .inr ⟨_, _, rfl, rfl, .ret (.cons .appFun (.cons (.primArgs .nil) hk))⟩
+    | call2 f a b d =>
+      exact .inr ⟨_, _, rfl, rfl, .ret (.cons .appFun (.cons (.appArg .var) (.cons (.primArgs .nil) hk)))⟩
+  | none =>
+    simp only
+    cases vs.mapM IRValue.asLit with
+    | none => exact .inl .stuck
+    | some ls =>
+      dsimp only
+      cases p.eval ls with
+      | ok l => exact .inr ⟨_, _, rfl, rfl, .ret hk⟩
+      | error m => exact .inl .failed
 
 /-- **Step simulation for constant folding.** -/
 theorem cfold_plusSim {prog prog' : IRProgram} (hP : FProg prog prog') : PlusSim prog prog' FCfg FStack := by
@@ -291,6 +304,7 @@ theorem cfold_plusSim {prog prog' : IRProgram} (hP : FProg prog prog') : PlusSim
         cases f with
         | lit => exact term .stuck
         | con => exact term .stuck
+        | arr => exact term .stuck
         | clo fi cenv =>
           rcases hP.funs fi with ⟨h1, h2⟩ | ⟨fn, fn', h1, h2, hr⟩
           · exact term (by simp only [irStep, h1, h2]; exact .stuck)
@@ -304,6 +318,7 @@ theorem cfold_plusSim {prog prog' : IRProgram} (hP : FProg prog prog') : PlusSim
         cases v with
         | lit => exact term .stuck
         | clo => exact term .stuck
+        | arr => exact term .stuck
         | con t c vs =>
           rcases ha.getElem? (i := c) with ⟨h1, h2⟩ | ⟨alt, alt', h1, h2, hr⟩
           · exact term (by simp only [irStep, h1, h2]; exact .stuck)
@@ -323,6 +338,7 @@ theorem cfold_plusSim {prog prog' : IRProgram} (hP : FProg prog prog') : PlusSim
           | _ => exact term .stuck
         | clo => exact term .stuck
         | con => exact term .stuck
+        | arr => exact term .stuck
       | performArg => exact term (.request hk)
 
 /-- **Constant folding preserves behaviour (forward).**  Any non-exhausted outcome of the

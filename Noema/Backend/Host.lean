@@ -39,6 +39,7 @@ def irToKernel : IRValue → Value
   | .lit l => .lit l
   | .clo _ env => .clo (irToKernelList env) (.fail .unit "IR closure")
   | .con t k fs => .con t k (irToKernelList fs)
+  | .arr ⟨vs⟩ => .arr ⟨irToKernelList vs⟩
 def irToKernelList : List IRValue → List Value
   | [] => []
   | v :: vs => irToKernel v :: irToKernelList vs
@@ -50,6 +51,7 @@ def encIRValue : IRValue → J
   | .lit l => Noema.Api.encLit l
   | .clo f env => .obj [("clo", .num f), ("env", .arr (encIRValueList env))]
   | .con t k fs => .obj [("con", .str t), ("tag", .num k), ("fields", .arr (encIRValueList fs))]
+  | .arr ⟨vs⟩ => .obj [("array", .arr (encIRValueList vs))]
 def encIRValueList : List IRValue → List J
   | [] => []
   | v :: vs => encIRValue v :: encIRValueList vs
@@ -61,29 +63,52 @@ inductive PrimRes where
   | ok (v : IRValue)
   | failed (msg : String)
   | stuck (why : String)
+  /-- Array `fold`/`map`: apply `f` to `x`, then resume `p.arrK` with `done` and the result. -/
+  | call1 (f x : IRValue) (done : List IRValue)
+  /-- Apply `f` to `a` and the result to `b`, then resume as for `call1`. -/
+  | call2 (f a b : IRValue) (done : List IRValue)
 
 /-- The IR machine's primitive step without its continuation. -/
 def primApply (p : Prim) (vs : List IRValue) : PrimRes :=
-  match vs.mapM IRValue.asLit with
-  | none => .stuck "primitive applied to a non-literal"
-  | some ls =>
-    match p.eval ls with
-    | .ok l => .ok (.lit l)
-    | .error m => .failed m
+  match p.arrOp? with
+  | some op =>
+    match arrStep IRValue.ops op vs with
+    | .ret v => .ok v
+    | .fail m => .failed m
+    | .stuck w => .stuck w
+    | .call1 f x d => .call1 f x d
+    | .call2 f a b d => .call2 f a b d
+  | none =>
+    match vs.mapM IRValue.asLit with
+    | none => .stuck "primitive applied to a non-literal"
+    | some ls =>
+      match p.eval ls with
+      | .ok l => .ok (.lit l)
+      | .error m => .failed m
 
 /-- **Shared primitive semantics.**  The IR machine's primitive step is `primApply`
-followed by returning to the continuation; the native runtime calls `primApply`. -/
+followed by returning to the continuation (or, for an array `fold`/`map`, by
+applying the function and resuming `p.arrK`); the native runtime calls `primApply`
+and does the same (`NoemaShell.Rt.primLoop`). -/
 theorem irPrimFinish_primApply (p : Prim) (vs : List IRValue) (k : List IRFrame) :
     irPrimFinish p vs k =
       match primApply p vs with
       | .ok v => .next (.ret v k)
       | .failed m => .failed m
-      | .stuck w => .stuck w := by
+      | .stuck w => .stuck w
+      | .call1 f x d => .next (.ret x (.appFun f :: .primArgs p.arrK d [] [] :: k))
+      | .call2 f a b d => .next (.ret a (.appFun f :: .appArg [b] (.var 0) :: .primArgs p.arrK d [] [] :: k)) := by
   unfold irPrimFinish primApply
-  rcases vs.mapM IRValue.asLit with _ | ls
-  · rfl
-  · simp only
-    rcases p.eval ls with m | l <;> rfl
+  cases p.arrOp? with
+  | some op =>
+    simp only
+    cases arrStep IRValue.ops op vs <;> rfl
+  | none =>
+    simp only
+    rcases vs.mapM IRValue.asLit with _ | ls
+    · rfl
+    · simp only
+      rcases p.eval ls with m | l <;> rfl
 
 /-! ## Outcomes -/
 

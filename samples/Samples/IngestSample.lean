@@ -69,6 +69,34 @@ def greet (s : String) : String := "hello, " ++ s
 def nameLen (s : String) : Nat := s.length
 def sameName (a b : String) : Bool := a == b
 
+/-! Arrays (WG-6253): Lean `Array` is the kernel's `array`. -/
+
+/-- `#[0, 1, ..., n-1]` by pushes. -/
+def arrRange : Nat → Array Nat
+  | 0 => #[]
+  | n + 1 => (arrRange n).push n
+
+def arrSumGo (a : Array Nat) : Nat → Nat → Nat
+  | 0, acc => acc
+  | n + 1, acc => arrSumGo a n (acc + a.getD n 0)
+
+/-- Sum by index with `getD`. -/
+def arrSum (a : Array Nat) : Nat := arrSumGo a a.size 0
+
+def arrGetOpt (a : Array Nat) (i : Nat) : Option Nat := a[i]?
+
+/-- `setIfInBounds` (also `set!`, whose compiled code additionally prints a panic message) leaves
+the array unchanged out of bounds. -/
+def arrBump (a : Array Nat) (i : Nat) : Array Nat := a.setIfInBounds i (a.getD i 0 + 100)
+
+def arrOfList (l : List Nat) : Array Nat := l.toArray
+
+def arrLit (n : Nat) : Array Nat := #[n, n + 1, 7]
+
+def arrNames (a : Array String) : Nat := (a.push "x").size
+
+def arrFlags (n : Nat) : Array Bool := Array.replicate n true
+
 /-- Not ingestible: `Float`. -/
 def floatScale (x : Float) : Float := x * 2.5
 

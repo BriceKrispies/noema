@@ -23,6 +23,7 @@ theorem Ty.subst_subst (σ τs : List Ty) : (t : Ty) →
       · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, List.getElem?_map]
       · have h' : τs.length ≤ i := Nat.le_of_not_lt h
         simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none h', Ty.subst]
+  | .array a => by simp [Ty.subst, Ty.subst_subst σ τs a]
   | .arrow a e b => by simp [Ty.subst, Ty.subst_subst σ τs a, Ty.subst_subst σ τs b]
   | .adt n args => by simp [Ty.subst, Ty.substList_subst σ τs args]
 theorem Ty.substList_subst (σ τs : List Ty) : (ts : List Ty) →
@@ -36,6 +37,9 @@ theorem Ty.subst_closed (σ : List Ty) : (t : Ty) → t.closed = true → Ty.sub
   | .int, _ | .bool, _ | .str, _ | .unit, _ | .u64, _ | .u8, _ | .u16, _ | .u32, _
   | .i32, _ | .i64, _ | .f32, _ | .f64, _ | .bytes, _ => rfl
   | .tvar _, h => by simp [Ty.closed] at h
+  | .array a, h => by
+      simp [Ty.closed] at h
+      simp [Ty.subst, Ty.subst_closed σ a h]
   | .arrow a e b, h => by
       simp [Ty.closed] at h
       simp [Ty.subst, Ty.subst_closed σ a h.1, Ty.subst_closed σ b h.2]
@@ -64,27 +68,38 @@ theorem Ty.closedList_of_isBase : (ts : List Ty) → (∀ t ∈ ts, t.isBase = t
       exact ⟨Ty.closed_of_isBase t (h t (by simp)),
         Ty.closedList_of_isBase ts (fun x hx => h x (by simp [hx]))⟩
 
-/-- Every argument type of a primitive is a base type. -/
-theorem Prim.sig_base (p : Prim) : ∀ τ ∈ p.sig.1, τ.isBase = true := by
+/-- Every argument type of a primitive on literals (every primitive but the array
+ones) is a base type. -/
+theorem Prim.sig_base (p : Prim) (hp : p.arrOp? = none) : ∀ τ ∈ p.sig.1, τ.isBase = true := by
   cases p with
   | callForeign id ps r =>
     simp only [Prim.sig]
     split
     · next h => simp only [Bool.and_eq_true, List.all_eq_true] at h; exact h.1
     · simp
-  | _ => simp [Prim.sig] <;> decide
+  | _ => simp_all [Prim.sig, Prim.arrOp?] <;> decide
 
-theorem Prim.sig_res_base (p : Prim) : p.sig.2.isBase = true := by
+theorem Prim.sig_res_base (p : Prim) (hp : p.arrOp? = none) : p.sig.2.isBase = true := by
   cases p with
   | callForeign id ps r =>
     simp only [Prim.sig]
     split
     · next h => simp only [Bool.and_eq_true] at h; exact h.2
     · rfl
-  | _ => simp [Prim.sig] <;> decide
+  | _ => simp_all [Prim.sig, Prim.arrOp?] <;> decide
 
-theorem Prim.sig_closed (p : Prim) : Ty.closedList p.sig.1 = true ∧ p.sig.2.closed = true :=
-  ⟨Ty.closedList_of_isBase _ (Prim.sig_base p), Ty.closed_of_isBase _ (Prim.sig_res_base p)⟩
+theorem Prim.sig_closed (p : Prim) (hp : p.arrOp? = none) :
+    Ty.closedList p.sig.1 = true ∧ p.sig.2.closed = true :=
+  ⟨Ty.closedList_of_isBase _ (Prim.sig_base p hp), Ty.closed_of_isBase _ (Prim.sig_res_base p hp)⟩
+
+/-- Instantiating a primitive's type parameters instantiates its signature. -/
+theorem Prim.sig_substTy (σ : List Ty) (p : Prim) :
+    (p.substTy σ).sig = (Ty.substList σ p.sig.1, Ty.subst σ p.sig.2) := by
+  cases h : p.arrOp? with
+  | none =>
+    rw [Prim.substTy_of_arrOp?_none σ h, Ty.substList_closed σ _ (Prim.sig_closed p h).1,
+      Ty.subst_closed σ _ (Prim.sig_closed p h).2]
+  | some op => cases p <;> simp_all [Prim.arrOp?, Prim.substTy, Prim.sig, Ty.substList, Ty.subst]
 
 theorem CtorDecl.inst_subst (σ targs : List Ty) (c : CtorDecl) :
     Ty.substList σ (c.inst targs) = c.inst (Ty.substList σ targs) := by
