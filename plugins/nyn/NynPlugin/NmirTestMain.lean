@@ -1,5 +1,5 @@
 import NoemaShell.Telemetry
-import Noema.Nyn.NMIRCanon
+import NynPlugin.NMIRCanon
 /-!
 # `noema-nmir-test`: an NMIR file through Noema
 
@@ -8,11 +8,11 @@ import Noema.Nyn.NMIRCanon
 Reads an NMIR file written by `nyn build --emit-nmir`, decodes it, encodes it
 again and requires the same bytes, and prints what it holds.  With `--canon`,
 computes nyn's canon digest table from the decoded module
-(`Noema.Nyn.NMIR.Canon.table`) and compares it row by row with the table
+(`NynPlugin.NMIR.Canon.table`) and compares it row by row with the table
 `nyn check --canon` wrote.  `--out` writes the computed table.
 Exit status 0 only if every check asked for passed.
 -/
-open Noema.Nyn.NMIR
+open NynPlugin.NMIR
 
 def compareTables (ours theirs : String) : IO Bool := do
   let a := ours.splitOn "\n"

@@ -25,7 +25,7 @@ Encoding conventions (as in the spec):
   a `Nat` below `2^128`;
 * `text`/`blob`: a `number` length, then that many bytes (text is UTF-8).
 -/
-namespace Noema.Nyn.NMIR
+namespace NynPlugin.NMIR
 
 /-- The four bytes every NMIR file starts with: `NMIR`. -/
 def magic : ByteArray := ⟨#[0x4E, 0x4D, 0x49, 0x52]⟩
@@ -728,4 +728,4 @@ def sample : Module :=
   | .ok _ => false
   | .error _ => true
 
-end Noema.Nyn.NMIR
+end NynPlugin.NMIR

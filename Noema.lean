@@ -84,8 +84,6 @@ import Noema.Optimize.Cert
 import Noema.Optimize.Search
 import Noema.Api.Optimize
 import Noema.Evidence.Obligation
-import Noema.Nyn.NMIR
-import Noema.Nyn.NMIRCanon
 import Noema.Tool.Wf
 import Noema.Gate.Wf
 import Noema.Gate.Filter

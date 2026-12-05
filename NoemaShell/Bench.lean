@@ -1,10 +1,9 @@
 import Noema
-import Noema.Nyn.NMIR
 import NoemaShell.Rpc
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
 import NoemaShell.ExecMethods
-import NoemaShell.Render
+import NoemaShell.Harness
 /-!
 # Benchmark harness and per-round scoreboard (WG-6255)
 
@@ -15,7 +14,7 @@ Shell-provided API methods `bench.init`, `bench.list`, `bench.run`, `bench.histo
   declaration `{noema: "benchmark", backend, entry, reps, warmup, ...}`.  Backends:
   `ref` (the reference IR machine, in process), `native` (generated Lean, kernel-checked,
   compiled once, then run in the OS sandbox), `incr.check` (`Incr.checkCache` on a generated
-  snapshot of `defs` definitions) and `nmir.decode` (`Nyn.NMIR.decode` of the file at `path`).
+  snapshot of `defs` definitions) and the backends plugins add (see `NoemaShell.Plugin`).
   `bench.init` commits the initial benchmark set with the programs it measures.
 * **A result is a store object**: `bench.result/<runId>/<name>`, a note whose text records the
   samples (nanoseconds), their summary, the step count, the peak memory and the environment
@@ -59,10 +58,10 @@ structure Spec where
 def natOr (j : J) (k : String) (d : Nat) : Nat := ((j.get? k).bind J.getNat?).getD d
 def strOr (j : J) (k : String) (d : String) : String := ((j.get? k).bind J.getStr?).getD d
 
-def specOf (name : String) (j : J) : Except String Spec := do
+def specOf (backends : List String) (name : String) (j : J) : Except String Spec := do
   unless strOr j "noema" "" == "benchmark" do throw s!"bench/{name}: not a benchmark declaration"
   let backend := strOr j "backend" ""
-  unless ["ref", "native", "incr.check", "nmir.decode"].contains backend do
+  unless (["ref", "native", "incr.check"] ++ backends).contains backend do
     throw s!"bench/{name}: unknown backend '{backend}'"
   pure { name, backend, entry := strOr j "entry" "main", reps := natOr j "reps" 10, warmup := natOr j "warmup" 1,
          fuel := natOr j "fuel" 2000000000, defs := natOr j "defs" 0, path := strOr j "path" "", shape := strOr j "shape" "chain" }
@@ -72,10 +71,10 @@ def declOf (s : Spec) : J :=
          ("warmup", .num s.warmup)] ++
         (if s.backend == "ref" || s.backend == "native" then [("entry", .str s.entry), ("fuel", .num s.fuel)] else []) ++
         (if s.backend == "incr.check" then [("defs", .num s.defs), ("shape", .str s.shape)] else []) ++
-        (if s.backend == "nmir.decode" then [("path", .str s.path)] else []))
+        (if s.path != "" then [("path", .str s.path)] else []))
 
 /-- The benchmarks declared in a snapshot (`bench/<name>` notes), sorted by name. -/
-def declared (snap : Snapshot) : List Spec × List String :=
+def declared (backends : List String) (snap : Snapshot) : List Spec × List String :=
   snap.entries.foldl (fun (ok, bad) (id, o) =>
     match o with
     | .note _ t =>
@@ -83,7 +82,7 @@ def declared (snap : Snapshot) : List Spec × List String :=
         let n := (id.drop 6).toString
         match parse t with
         | .error e => (ok, bad ++ [s!"{id}: {e}"])
-        | .ok j => match specOf n j with
+        | .ok j => match specOf backends n j with
           | .ok s => (ok ++ [s], bad)
           | .error e => (ok, bad ++ [e])
       else (ok, bad)
@@ -96,6 +95,14 @@ structure Measure where
   steps : Option Nat := none
   outcome : String := ""
   extra : List (String × J) := []
+
+/-- What a plugin adds to the harness: backends (a declaration whose `backend` is one of them is
+measured by its function), suite entries committed by `bench.init` (from its parameters), and CLI
+flags (`--flag VALUE` sets the parameter `key`). -/
+structure Extension where
+  backends : List (String × (Spec → IO (Except String Measure))) := []
+  suite : J → List Spec := fun _ => []
+  flags : List (String × String) := []
 
 def timed {α : Type} (f : Unit → α) : IO (α × Nat) := do
   let t0 ← IO.monoNanosNow
@@ -177,25 +184,6 @@ def runIncr (sp : Spec) : IO (Except String Measure) := do
   pure (.ok { samples := samples.toList, steps := some recomputed,
               outcome := s!"{recomputed} objects checked, 0 errors", extra := [("defs", .num sp.defs), ("shape", .str sp.shape)] })
 
-def runNmir (sp : Spec) : IO (Except String Measure) := do
-  let bytes ← IO.FS.readBinFile sp.path
-  let mut samples := #[]
-  let mut outcome := ""
-  let mut instrs := 0
-  for i in [0:sp.warmup + sp.reps] do
-    let (r, ns) ← timed fun _ =>
-      match Nyn.NMIR.decode bytes with
-      | .ok m => some m.counts
-      | .error _ => none
-    match r with
-    | none => return .error s!"{sp.path}: does not decode"
-    | some c =>
-      instrs := c.instructions
-      outcome := s!"{c.functions} functions, {c.blocks} blocks, {c.instructions} instructions"
-    if i ≥ sp.warmup then samples := samples.push ns
-  pure (.ok { samples := samples.toList, steps := some instrs, outcome,
-              extra := [("bytes", .num bytes.size), ("sha256", .str (← Render.sha256File sp.path))] })
-
 /-! ## Environment -/
 
 def firstLine (s : String) : String := (s.splitOn "\n").headD "" |>.trimAscii.toString
@@ -208,7 +196,7 @@ def git (repo : System.FilePath) (args : Array String) : IO String := do
 
 def hashOr (p : System.FilePath) : IO J := do
   try
-    if ← p.pathExists then pure (.str (← Render.sha256File p)) else pure .null
+    if ← p.pathExists then pure (.str (← Harness.sha256File p)) else pure .null
   catch _ => pure .null
 
 def machineScript : String :=
@@ -291,14 +279,16 @@ def fmtDecimal (ns : Nat) (div : Nat) (places : Nat) : String :=
 def fmtMs (ns : Nat) : String := fmtDecimal ns 1000000 3
 
 /-- Run one benchmark in this process. -/
-def measureHere (repo : System.FilePath) (sv : Server) (permitted : Authority.Policy) (rv : Nat) (sp : Spec) :
+def measureHere (repo : System.FilePath) (sv : Server) (permitted : Authority.Policy) (ext : Extension) (rv : Nat) (sp : Spec) :
     IO (Except String (Measure × Nat × Nat)) := do
   let (ws0, _, _, _) ← memory
   let r ← match sp.backend with
     | "ref" => runRef sv permitted rv sp
     | "native" => runNativeBench repo sv permitted rv sp
     | "incr.check" => runIncr sp
-    | _ => runNmir sp
+    | b => match ext.backends.find? (·.1 == b) with
+      | some (_, run) => run sp
+      | none => pure (.error s!"unknown backend {b}")
   let (_, peak, _, _) ← memory
   -- a native run happens in another process: this process's memory says nothing about it
   pure (r.map fun m => (m, ws0, if sp.backend == "native" then 0 else peak))
@@ -362,11 +352,11 @@ def scoreboardRecord (task round : String) (seq : Nat) (results : List J) (runId
               ("ok", .bool (o.exitCode == 0)), ("output", .str (o.stdout ++ o.stderr).trimAscii.toString)])
 
 def benchRun (repo : System.FilePath) (db : Option String) (permitted : Authority.Policy)
-    (sv : Server) (p : J) : IOR := do
+    (ext : Extension) (sv : Server) (p : J) : IOR := do
   match revOf sv.api p with
   | .error e => pure (.error e)
   | .ok rv =>
-  let (specs, bad) := declared rv.snapshot
+  let (specs, bad) := declared (ext.backends.map (·.1)) rv.snapshot
   if specs.isEmpty then
     return .error (eNotFound, "no benchmarks declared in this revision (bench.init commits the initial set)", .arr (bad.map .str))
   let only := ((p.get? "only").bind J.getArr?).map (·.filterMap J.getStr?)
@@ -388,7 +378,7 @@ def benchRun (repo : System.FilePath) (db : Option String) (permitted : Authorit
         let r0 ← measureIsolated dbp rv.id sp env runId
         pure (r0.map fun j => j)
       else do
-        match ← measureHere repo sv permitted rv.id sp with
+        match ← measureHere repo sv permitted ext rv.id sp with
         | .error e => pure (.error e)
         | .ok (m, ws0, peak) => pure (.ok (resultJ sp runId env m ws0 peak))
     results := results ++ [match r with
@@ -455,7 +445,7 @@ def programsJson : String := r#"[
  {"put":["bench.str.main",{"defn":{"params":0,"ty":{"arrow":["unit",[],"int"]},"body":{"named":{"lam":{"self":"m","x":"u","dom":"unit","eff":[],"cod":"int","body":{"prim":["str.len",[{"app":[{"app":[{"ref":["bench.str.build",[]]},{"lit":{"int":STRN}}]},{"lit":{"str":""}}]}]]}}}}}}]}
 ]"#
 
-def initialSet (nmirPath : String) (nDefs : Nat := 120) : List Spec :=
+def initialSet (nDefs : Nat := 120) : List Spec :=
   [{ name := "fact.ref", backend := "ref", entry := "bench.fact.main", reps := 15 },
    { name := "fact.native", backend := "native", entry := "bench.fact.main", reps := 10 },
    { name := "list-fold.ref", backend := "ref", entry := "bench.list.main", reps := 15 },
@@ -463,43 +453,39 @@ def initialSet (nmirPath : String) (nDefs : Nat := 120) : List Spec :=
    { name := "string-build.ref", backend := "ref", entry := "bench.str.main", reps := 15 },
    { name := "string-build.native", backend := "native", entry := "bench.str.main", reps := 10 },
    { name := "incr-check.wide", backend := "incr.check", shape := "wide", defs := 3000, reps := 10 },
-   { name := "incr-check.chain", backend := "incr.check", shape := "chain", defs := nDefs, reps := 10 },
-   { name := "nmir-decode.valley", backend := "nmir.decode", path := nmirPath, reps := 7 }]
+   { name := "incr-check.chain", backend := "incr.check", shape := "chain", defs := nDefs, reps := 10 }]
 
-def defaultNmir : String :=
-  "C:/dev/rho/.claude/worktrees/wg-6233/out/wg6233-valley-2/b/nemora_render.nmir"
 
-def benchInit (p : J) : IOR := do
-  let nmir := strOr p "nmir" defaultNmir
+def benchInit (ext : Extension) (p : J) : IOR := do
   let sizes := [("FACTN", natOr p "factN" 30000), ("LISTN", natOr p "listN" 100000), ("STRN", natOr p "strN" 20000)]
   let txt := sizes.foldl (fun (t : String) (k, v) => t.replace k (toString v)) programsJson
   match parse txt with
   | .error e => pure (.error (5, s!"bench.init: internal programs unreadable: {e}", .null))
   | .ok (.arr ops) =>
-    let benchOps := (initialSet nmir (natOr p "defs" 120)).map fun s =>
+    let benchOps := (initialSet (natOr p "defs" 120) ++ ext.suite p).map fun s =>
       J.obj [("put", .arr [.str s!"bench/{s.name}", .obj [("note", .obj [("target", .str "bench.suite"), ("text", .str (declOf s).render)])]])]
-    pure (.ok (.obj [("declared", .arr ((initialSet nmir (natOr p "defs" 120)).map fun s => J.str s.name)),
+    pure (.ok (.obj [("declared", .arr ((initialSet (natOr p "defs" 120) ++ ext.suite p).map fun s => J.str s.name)),
                      ("_commit", .obj [("message", .str "bench.init: initial benchmark set"), ("ops", .arr (ops ++ benchOps))])]))
   | .ok _ => pure (.error (5, "bench.init: internal programs unreadable", .null))
 
 def descriptions : List (String × String) :=
-  [("bench.init", "Commit the initial benchmark set: the benchmark programs (factorial, list fold, string building) and the benchmark declarations `bench/<name>` (reference machine and native factorial / list fold / string building, incr.check on a generated snapshot, NMIR decode of a file). Params: nmir (path of an .nmir file), factN, listN, strN (problem sizes)."),
+  [("bench.init", "Commit the initial benchmark set: the benchmark programs (factorial, list fold, string building) and the benchmark declarations `bench/<name>` (reference machine and native factorial / list fold / string building, incr.check on a generated snapshot). Params: factN, listN, strN (problem sizes); plugins add their own suite entries."),
    ("bench.list", "List the declared benchmarks of a revision (name, backend, entry, repetitions). Params: rev|branch."),
    ("bench.run", "Run declared benchmarks and record the results as store objects `bench.result/<runId>/<name>`. Params: rev|branch, only [names], reps, warmup (override the declarations), isolate (default true with a database: one fresh process per benchmark, so peak memory is per benchmark), record (default true), scoreboard {task, round, seq} (also record p50/p90/steps/peak memory to Workgraph task metrics). Result per benchmark: wall-time percentiles (ns), samples, steps, peak working set, outcome, environment (machine, Noema revision, toolchain hashes)."),
    ("bench.history", "Recorded benchmark results (queryable by Noema revision). Params: name (optional), noemaRev (optional prefix)."),
    ("bench.compare", "Compare two recorded runs (run ids, or Noema revision prefixes meaning that revision's latest run): per benchmark the median delta, the noise floor and a verdict faster / slower / within-noise. Params: a (baseline), b (candidate), minPermille (default 20), rev|branch.")]
 
-def methods (repo : System.FilePath) (db : Option String) (permitted : Authority.Policy) :
+def methods (repo : System.FilePath) (db : Option String) (permitted : Authority.Policy) (ext : Extension) :
     List (String × String × (Server → J → IOR)) :=
   let d (n : String) := (descriptions.find? (·.1 == n)).map (·.2) |>.getD ""
-  [("bench.init", d "bench.init", fun _ p => benchInit p),
+  [("bench.init", d "bench.init", fun _ p => benchInit ext p),
    ("bench.list", d "bench.list", fun sv p => pure (match revOf sv.api p with
       | .error e => .error e
       | .ok rv =>
-        let (specs, bad) := declared rv.snapshot
+        let (specs, bad) := declared (ext.backends.map (·.1)) rv.snapshot
         .ok (.obj [("rev", .num rv.id), ("benchmarks", .arr (specs.map fun s => .obj (("name", J.str s.name) :: (match declOf s with | .obj kv => kv | _ => [])))),
                    ("unreadable", .arr (bad.map .str))]))),
-   ("bench.run", d "bench.run", fun sv p => benchRun repo db permitted sv p),
+   ("bench.run", d "bench.run", fun sv p => benchRun repo db permitted ext sv p),
    ("bench.history", d "bench.history", fun sv p => pure (match revOf sv.api p with
       | .error e => .error e
       | .ok rv =>
@@ -554,8 +540,8 @@ def renderCompare (r : J) : String := Id.run do
 
 /-- `noema bench init | list | run [NAMES] [flags] | history [NAME] | compare A B [--min-permille N]`;
 flags: --rev N, --reps N, --warmup N, --scoreboard TASK, --round R, --seq N, --no-record, --no-isolate,
---nmir PATH, --json. -/
-def cli (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
+--json. -/
+def cli (extFlags : List (String × String)) (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   let rec flags : List String → List String → List (String × J) → Bool → Option (List String × List (String × J) × Bool)
     | [], pos, kv, js => some (pos.reverse, kv, js)
     | "--json" :: r, pos, kv, _ => flags r pos kv true
@@ -568,14 +554,15 @@ def cli (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
       | "--reps" => (num "reps").bind fun x => flags r pos (kv ++ [x]) js
       | "--warmup" => (num "warmup").bind fun x => flags r pos (kv ++ [x]) js
       | "--min-permille" => (num "minPermille").bind fun x => flags r pos (kv ++ [x]) js
-      | "--nmir" => flags r pos (kv ++ [("nmir", .str v)]) js
       | "--scoreboard" => flags r pos (kv ++ [("sb.task", .str v)]) js
       | "--round" => flags r pos (kv ++ [("sb.round", .str v)]) js
       | "--seq" => (num "sb.seq").bind fun x => flags r pos (kv ++ [x]) js
-      | _ => flags (v :: r) (f :: pos) kv js
+      | _ => match extFlags.find? (·.1 == f) with
+        | some (_, key) => flags r pos (kv ++ [(key, .str v)]) js
+        | none => flags (v :: r) (f :: pos) kv js
     | x :: r, pos, kv, js => flags r (x :: pos) kv js
   let usage := "noema [--db PATH] bench init | list | run [NAMES] | history [NAME] | compare A B\n" ++
-    "  flags: --rev N --reps N --warmup N --scoreboard TASK --round R --seq N --no-record --no-isolate --nmir PATH --min-permille N --json"
+    "  flags: --rev N --reps N --warmup N --scoreboard TASK --round R --seq N --no-record --no-isolate --min-permille N --json"
   match flags args [] [] false with
   | none => IO.eprintln usage; pure 2
   | some (pos, kv, js) =>

@@ -113,7 +113,7 @@ same with or without an input. The decoder is total and bounded by the input len
 
 ## Render server events pipe
 
-`render.poses` in mode `serve` (`scripts/render-serve.ps1`) runs the renderer inside the sandbox
+`render.poses` in mode `serve` (`plugins/nyn/scripts/render-serve.ps1`) runs the renderer inside the sandbox
 in its `--serve` mode, which reads step events from a named pipe. The default DACL of a named pipe
 excludes AppContainer tokens, so the supervisor creates the pipe `\.\pipe\noema-rserve-<pid>` with a
 DACL naming only the owner, SYSTEM and the AppContainer SID of the `noema.sandbox.v1` profile, the

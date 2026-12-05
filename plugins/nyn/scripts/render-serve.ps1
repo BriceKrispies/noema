@@ -1,5 +1,5 @@
 # Supervisor of the nemora_render server (--serve) with the server genuinely inside the Noema sandbox.
-# Called by `render.poses` (mode "serve"); see NoemaShell/Render.lean and docs/SECURITY.md.
+# Called by `render.poses` (mode "serve"); see plugins/nyn/NynPlugin/Render.lean and docs/SECURITY.md.
 #
 # What it does, in the order it does it (the protocol is the one of tools/nemora_render/serve/serve.ps1 + submit.ps1,
 # README "Render server"; golden-1 was captured exactly so):

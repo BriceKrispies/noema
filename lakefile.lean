@@ -113,10 +113,19 @@ lean_exe noemaevidencetest where
   srcDir := "examples/evidence"
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
-/-- NMIR round trip and canon-digest comparison against nyn (WG-6233). -/
+/-- NMIR round trip and canon-digest comparison against nyn (WG-6233).  Plugin material: rooted in the
+nyn plugin's package (`plugins/nyn`). -/
 lean_exe noemanmirtest where
   exeName := "noema-nmir-test"
-  root := `NoemaShell.NmirTestMain
+  root := `NynPlugin.NmirTestMain
+  srcDir := "plugins/nyn"
+
+/-- The `noema` shell with the nyn plugin (`render.*` methods, the `nmir.decode` benchmark). Plugin
+material, rooted in `plugins/nyn`; the core `noema` executable does not include the plugin. -/
+lean_exe noemanyn where
+  exeName := "noema-nyn"
+  root := `NynPlugin.Main
+  srcDir := "plugins/nyn"
 
 /-- Tool objects end to end (WG-6239): plays `examples/rpc/tool-clang.jsonl` against the sandboxed
 tool runner and checks default deny, binary-hash mismatch and a granted clang run. -/

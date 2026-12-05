@@ -42,7 +42,7 @@ byte-identical, and are) and an upper bound on speed for the same algorithm.
 ### 2.1 Types
 
 `NynPlugin.Mir` defines the types a Noema program receives a nyn function in. Each one is the
-NMIR v1 structure (`Noema.Nyn.NMIR.Function`) with its fields kept:
+NMIR v1 structure (`NynPlugin.NMIR.Function`) with its fields kept:
 
 | Type | Fields | Notes |
 |---|---|---|
