@@ -6,6 +6,7 @@ Runs `EXE` through the sandbox, prints its stdout/stderr, then `EXIT <code> time
 def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
   | "--grant-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d }] } rest
   | "--grant-w" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true }] } rest
+  | "--stage" :: f :: rest => parse { cfg with stage := cfg.stage ++ [f] } rest
   | "--mem" :: n :: rest => parse { cfg with memoryLimitBytes := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--cpu" :: n :: rest => parse { cfg with cpuLimitMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--wall" :: n :: rest => parse { cfg with wallTimeoutMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest

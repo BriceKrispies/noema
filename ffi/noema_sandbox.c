@@ -19,7 +19,7 @@ static lean_obj_res io_err(const char *msg) {
 
 #ifndef _WIN32
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, lean_obj_arg w) {
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, lean_obj_arg w) {
   (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
@@ -150,7 +150,7 @@ static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from
  * grantModes[i] is "r" or "w".
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
-    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, lean_obj_arg w) {
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
@@ -160,6 +160,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
   WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS]; size_t ng = 0;
   int stage_made = 0, staged_made = 0, resumed = 0;
+  WCHAR *sfiles[MAX_GRANTS]; size_t nsf = 0;
   Reader ro = {0}, re = {0}; Writer wr = {0};
   DWORD exitcode = 0; int timed_out = 0, mem_hit = 0, cpu_hit = 0;
   SECURITY_CAPABILITIES sc; memset(&sc, 0, sizeof sc);
@@ -168,6 +169,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   size_t nargs = lean_array_size(args);
   if (lean_array_size(gp) != lean_array_size(gm)) return io_err("sandbox: grant arrays differ in length; refusing to run");
   if (lean_array_size(gp) > MAX_GRANTS) return io_err("sandbox: too many directory grants; refusing to run");
+  if (lean_array_size(st) > MAX_GRANTS) return io_err("sandbox: too many staged files; refusing to run");
   if (mem == 0 || cpu == 0 || wall == 0) return io_err("sandbox: memory, cpu and wall limits must be positive; refusing to run");
 
   /* --- executable --- */
@@ -215,7 +217,23 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     wstaged = (WCHAR *)malloc(L * sizeof(WCHAR));
     swprintf(wstaged, L, L"%ls\\%ls", wstage, base);
     if (!CopyFileW(wexe, wstaged, TRUE)) { fail("copy executable to staging directory"); goto done; }
-    staged_made = 1; }
+    staged_made = 1;
+    /* companion files (e.g. a pinned runtime DLL) copied next to the executable, read-only like it */
+    for (size_t i = 0; i < lean_array_size(st); i++) {
+      WCHAR *src = to_wide(lean_string_cstr(lean_array_get_core(st, i)));
+      if (!src) { fail("staged file path is not valid UTF-8"); goto done; }
+      DWORD at = GetFileAttributesW(src);
+      if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { free(src); fail("staged file not found"); goto done; }
+      const WCHAR *b = wcsrchr(src, L'\\'); const WCHAR *b2 = wcsrchr(src, L'/');
+      if (b2 > b) b = b2;
+      b = b ? b + 1 : src;
+      size_t M = wcslen(wstage) + wcslen(b) + 2;
+      WCHAR *dst = (WCHAR *)malloc(M * sizeof(WCHAR));
+      swprintf(dst, M, L"%ls\\%ls", wstage, b);
+      BOOL okc = CopyFileW(src, dst, TRUE); free(src);
+      if (!okc) { free(dst); fail("copy staged file (duplicate name?)"); goto done; }
+      sfiles[nsf++] = dst;
+    } }
 
   /* --- directory grants --- */
   for (size_t i = 0; i < ng; i++) {
@@ -343,6 +361,7 @@ done:
       if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
       free(gpaths[i]);
     }
+    for (size_t i = 0; i < nsf; i++) { DeleteFileW(sfiles[i]); free(sfiles[i]); }
     if (staged_made) DeleteFileW(wstaged);
     if (stage_made) RemoveDirectoryW(wstage);
     if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); } }
