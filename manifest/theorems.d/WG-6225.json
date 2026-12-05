@@ -1,0 +1,38 @@
+[
+  {
+    "id": "Noema.Backend.irPrimFinish_primApply",
+    "statement": "irPrimFinish p vs k = match primApply p vs with | .ok v => .next (.ret v k) | .failed m => .failed m | .stuck w => .stuck w",
+    "intent": "The native runtime computes primitives with primApply, which is exactly the IR machine's primitive step (hence Noema.Prim.eval) without its continuation.",
+    "module": "Noema.Backend.Host",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Backend.hostPlan_allowed",
+    "statement": "hostPlan eff op arg = .ok a → (authorize eff op (irToKernel arg)).isAllow = true",
+    "intent": "The native runtime performs a host action only for a request that the pure authority decision allows on the run's effective authority (with authorize_sound: covered by requested, permitted and granted).",
+    "module": "Noema.Backend.Host",
+    "depends_on": ["Noema.Authority.authorize_sound"],
+    "assumptions": ["The shell runtime executes host actions only through hostPlan (code review of NoemaShell.Rt.performV)."],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Backend.hostPlan_none",
+    "statement": "hostPlan EffectiveAuthority.none op arg ≠ .ok a",
+    "intent": "With the default empty authority no request ever reaches the host.",
+    "module": "Noema.Backend.Host",
+    "depends_on": ["Noema.Backend.hostPlan_allowed", "Noema.Authority.default_deny_none"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Backend.irDrive_eq",
+    "statement": "irDrive prog fuel c acc = ((irRun prog fuel c).1, (irRun prog fuel c).2 + acc)",
+    "intent": "The tail-recursive driver used by the reference run is the IR machine's irRun.",
+    "module": "Noema.Backend.Host",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

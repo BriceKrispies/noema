@@ -79,3 +79,23 @@ the grant are all denied; a write inside a read-write grant succeeds; limits tri
 - Network other than `none`: not supported; there is no way to request it.
 - Dependency DLLs of the executable (not copied) and executables that need a user
   environment.
+
+## Native programs built by Noema (WG-6225)
+
+`NoemaShell.NativeBuild` compiles a generated Lean module (`Noema.Backend.genLean`) into
+`prog.exe`; `NoemaShell.NativeRun` runs it only through `launch`. Two layers then apply:
+
+- **In-process authority.** Every `perform` goes through the pure
+  `Noema.Backend.hostPlan`, which calls `Noema.Authority.authorize` on the effective
+  authority (requested ∩ permitted ∩ granted) embedded in the program. A denial ends the
+  run with the outcome `denied` ("authority denied: ...", exit code 12) before any host
+  call. Network operations are refused even when authorized.
+- **OS enforcement.** The runner grants the sandbox exactly the directories named by the
+  effective filesystem capabilities (read kinds: read; write kinds: read+write) under the
+  run's filesystem root, and no network. A program that bypassed its runtime would still
+  be confined by the sandbox.
+
+Trusted for native programs, in addition to the launcher: the Lean compiler and runtime,
+the toolchain's C compiler and linker, and the runtime's host actions (`NoemaShell.Rt`).
+Agreement of native results with the verified IR machine is tested
+(`lake exe noemanativetest`), not proven.

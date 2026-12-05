@@ -41,3 +41,5 @@ import Noema.Compile.IRSim
 import Noema.Compile.IROptSim
 import Noema.Compile.IRFold
 import Noema.Compile.IRDle
+import Noema.Backend.Host
+import Noema.Backend.LeanGen

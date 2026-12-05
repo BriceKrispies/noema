@@ -77,3 +77,10 @@ lean_exe noemaingest where
   exeName := "noema-ingest"
   root := `NoemaShell.IngestMain
   supportInterpreter := true
+
+/-- Differential test of the native backend (WG-6225): reference IR machine vs
+generated, compiled and sandboxed executables. -/
+lean_exe noemanativetest where
+  exeName := "noema-native-test"
+  root := `NoemaTests.NativeTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
