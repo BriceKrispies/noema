@@ -7,7 +7,9 @@ binary) that is **untrusted and may be hostile**. It must not read the user's
 files, reach the network, start other programs, learn the user's environment, or
 exhaust the machine. The only trusted components are the Noema launcher
 (`NoemaShell/Sandbox.lean`, `ffi/noema_sandbox.c`), the operating system kernel and
-the account that runs Noema.
+the account that runs Noema. A tool object that runs in the container tier adds the
+components listed in "Isolated toolchain tier (WG-6277)": the container engine, the WSL2
+virtual machine that hosts it, and the pinned image.
 
 ## Policy: fail closed
 
@@ -259,20 +261,160 @@ A string hole with charset `any` is the one way a tool author can allow free tex
 * A tool object with `maxProcs` 1 (the default) allows one process: a driver that spawns children
   fails. A driver that must (MinGW `gcc.exe` runs `cc1`, `as`, `collect2`, `ld`) declares
   `maxProcs` and pinned `children`; see "Process trees (WG-6245)".
-* **LLVM tools (clang, lld, llvm-*) cannot start in this AppContainer on this machine.** They call
+* **LLVM tools (clang, lld, llvm-*) cannot start in this AppContainer on this machine** (the
+  container tier below runs them instead). They call
   `GetFinalPathNameByHandle` with a DOS volume name on their own executable at startup; in the
   AppContainer this returns access denied (`NT`/path-only names work) because the root of `C:` carries no
   ACL entry for application packages, and widening it needs administrator rights. They exit 1 with
   `<exe>: permission denied`. The tool object, its hash check and the sandbox launch all work for
   clang (`examples/rpc/tool-clang.jsonl`, last step); only the tool's own startup fails. Running
-  clang needs either that ACL change on the machine or a different sandbox tier, which is a
-  security decision, not taken here.
+  clang needs that ACL change on the machine, or the container tier (WG-6277, above), which runs
+  clang from a pinned image; the AppContainer ACL was left as it is.
 * `host.tool.run` from a program is brokered by the shell driving the verified IR machine
   (`brokerRun`); the sandboxed native executable cannot start processes. Other host effects of
   such a run go to the pure model host (console buffer, in-memory files), not the real system.
 * The tool id must be a valid single path component (it is the scope subject).
 * Read roots and binary locations are machine paths inside the object; the read roots must be
   directories the sandbox can be granted (ones the user owns).
+
+## Isolated toolchain tier (WG-6277)
+
+Some toolchains cannot start in the AppContainer (LLVM, see "External tools"). A `tool` object
+with the tier `container <image> <digest>` runs its binary inside a pinned container image
+instead. The tier is general: the object names the image, the binary path inside it and the
+binary's SHA-256; nothing in the core knows a particular toolchain. The first image is
+`mstorsjo/llvm-mingw` (clang 23 for `x86_64-w64-mingw32`, MinGW-w64 headers and libraries),
+pinned by the manifest-list digest `069f854f06ad67c965ae0760a3f183787572bf8c4e177d33ca413bbf36779475`
+(`scripts/toolchain-image.sh`).
+
+### Comparison and decision
+
+Two ways were compared. Both were judged on the same questions: is each run's filesystem fresh,
+is the network off per run, is the host filesystem invisible, is the image pinned, and what does
+the run leave behind on the machine.
+
+| | (a) podman container in the existing WSL2 machine (chosen) | (b) dedicated WSL2 distro imported from a pinned rootfs |
+|---|---|---|
+| Fresh filesystem per run | yes: `run --rm` from an image; the writable layer is discarded | no: a distro's disk persists; a fresh run needs a re-import or a snapshot per run |
+| Network per run | `--network=none`: the container gets its own network namespace with only loopback (tested: `/proc/net/dev` lists only `lo`) | the VM has one network shared by every distro; per-run isolation would need `unshare -n` inside the distro (not tested here) |
+| Host filesystem | only the bind mount of the run's work directory; `/mnt`, `/Users` absent in the container (tested) | `C:` is visible unless the new distro's `/etc/wsl.conf` disables automount (a setting of that distro, not tested) |
+| Read-only root | `--read-only` per run (tested: writes to `/` fail) | a property of the distro's disk, set up once |
+| Capabilities | `--cap-drop=all`, `no-new-privileges` (tested: `CapEff` 0) | root inside the distro unless configured |
+| Image pin | the engine runs `image@sha256:<digest>` with `--pull=never`; the shell checks the digest in the local store | the rootfs tarball's sha256 at import; the state after import is mutable |
+| Footprint on the machine | the podman machine that was already installed; one cached image; no new distro, no global WSL config | a new distro and VHD under `%LOCALAPPDATA%\Noema\wsl`, plus a rootfs download |
+| Per-run start cost | about 0.9 s (measured, below) | not measured |
+
+**Decision: (a), podman.** Its isolation is enforced per container by the engine, not by a
+configuration that has to be kept right in a long-lived distro, and each run starts from the
+immutable image. It reuses the podman machine that was installed, so no distro and no WSL
+configuration was created. Option (b) remains possible for a toolchain that needs a persistent
+environment; it would be a second engine behind the same tier.
+
+### Design
+
+* **Object.** `ToolDecl.tier : ToolTier` (`appContainer` by default, the old behaviour; a
+  `container image digest` tier). The canonical encoding has a trailing tier field
+  (`decToolDecl_enc` is still a round trip). The JSON codec always writes a `tier` key and reads
+  an absent one as `appContainer`, so objects written before this change still load.
+* **Well-formedness** (`Noema.Tool.tierWf`, checked by `Check` with the rest). The digest is 64
+  lowercase hex digits. `paths` names exactly one absolute path inside the image, with no `..`.
+  A container tool has **no host read roots, staged companions or pinned children**: the image,
+  pinned as a whole, is the only code its run can execute (`tierWf_no_host_grants`).
+* **Authority.** Unchanged. A run needs `host.tool.run` granted for the tool's identity, and the
+  operator's `--permit`; default deny (`tool_default_deny`, `grant_denies_other_tool`).
+* **The argument vector** (`Noema.Tool.ContainerRun.args`, pure). It is built from the same
+  `instantiate` result as the AppContainer tier: literals and typed holes, no shell string. The
+  engine runs `sh -c <containerScript> sh <binary> <sha256> <argv...>`. `containerScript` is a
+  fixed text: it computes `sha256sum` of the in-image binary, compares it with `<sha256>`
+  (exit 126 and nothing started on a difference), then `exec`s the binary with the tool's
+  arguments. The caller's values reach the binary only as argv entries
+  (`container_argv_suffix`). The argument vector always contains `--network=none`,
+  `--read-only`, `--pull=never` and `--rm` (`container_no_network`, `container_read_only`,
+  `container_no_pull`, `container_removed`).
+* **Brokering.** The shell (`NoemaShell.Container`) starts `podman` as a Windows process. It
+  cannot run inside the AppContainer: the engine has to reach the WSL2 virtual machine. The
+  engine name is `podman` on the PATH, or `NOEMA_PODMAN`.
+* **Image.** The run names `image@sha256:<digest>` with `--pull=never`. A run never pulls. If the
+  engine fails (exit 125) the shell asks whether the image is present under that digest; if not,
+  the result is the refusal `imageMissing`, and `scripts/toolchain-image.sh pull` is the step that
+  fetches it (the only network use in the tier).
+* **Inputs and outputs** move only through the run's work directory, mounted at `/work`
+  read-write and nothing else. Input paths are `/work/<path>` in the arguments. Outputs are read
+  back from the host side with the same confinement and size cap as the AppContainer tier and
+  stored content-addressed.
+* **Limits.** Memory (`--memory`, no swap, `memoryMb`); processes and threads (`--pids-limit`,
+  `maxProcs`); CPU time per process (`--ulimit cpu`, `cpuMs`); wall clock (`--timeout`, `wallMs`);
+  a 256 MiB tmpfs on `/tmp`.
+* **Provenance.** The result has `"tier": {"container": {"image": ..., "digest": ...}}`, the
+  in-image binary path and its SHA-256, the argv and the limit flags.
+
+### Trusted base of the tier
+
+| Component | Why it is trusted | What the tests show |
+|---|---|---|
+| Noema shell (`NoemaShell.ToolRun`, `NoemaShell.Container`) | builds the argument vector, starts the engine, reads the results | `noema-container-test` |
+| podman client on Windows, its connection to the machine, rootless podman in the VM (crun, conmon) | creates, confines and removes each container | no network (only `lo`), read-only root, no capabilities, no host mounts visible inside the container, wrong binary hash refused |
+| The WSL2 virtual machine (`podman-machine-default`) and the Linux kernel of WSL2 (Microsoft) | the boundary between the container and the Windows host | not tested beyond the above |
+| The image `mstorsjo/llvm-mingw@sha256:069f854f...` (clang 23, lld, binutils, MinGW-w64, `/usr/bin/sh`) | produces the bytes that run. The binary named by the object is checked by SHA-256 inside the image; the rest of the image is trusted by its digest | the digest is recorded in every result |
+
+**What the VM exposes (read this).** The podman machine mounts the Windows system drive into the
+VM as `/mnt/c`, read-write (`mount` in the machine shows `C:\ on /mnt/c type 9p (rw ...)`). The
+container does not see it, and the run's bind mount is what podman needs for the work directory.
+A kernel escape out of the container would reach the VM, and from there `/mnt/c`. The AppContainer
+tier has no path like that. Closing it needs a change to the podman machine's configuration
+(automount of `C:` off, with the work directory copied in and out by `podman cp`). That change
+touches a system component and was not made here; it is an owner decision.
+
+**Not guaranteed.**
+* The engine does not name the limit that killed a container. An exit code 137 that is not the
+  wall timeout is reported as both a memory limit hit and a CPU limit hit.
+* stdout and stderr of a container run are read in full and are not size-capped (the output
+  files are capped as in the AppContainer tier). A hostile tool can make the shell use memory.
+* CPU time is limited per process; the sum over the container's processes is bounded only by the
+  wall limit.
+* The image's contents other than the named binary are trusted by digest, not hashed file by file.
+* `maxProcs` is the pids limit. clang needs about 64 (its thread pool); a tool must declare what it
+  needs. Under 8 the clang driver aborts with `Resource temporarily unavailable`.
+* Network isolation and the read-only root were tested with probes, not proven.
+
+### Overhead (measured on this machine)
+
+Measured with `podman` directly, with the same flags as the run, and with the Lean test:
+
+* `podman machine start` (machine stopped to running): 4.9 s. This happens once per boot, not per run.
+* **Cold** (first container run after the machine started, image cached in the machine): 1035 ms
+  for `sh -c true`.
+* **Warm** (10 further runs of `sh -c true`): 788 to 952 ms, median about 860 ms. This is the
+  engine's fixed cost per run: client, VM round trip, container create, start and remove.
+* **Warm clang run** (6 runs, cross-compile and link of `examples/gcc/main.c` + `rt.c` for
+  `x86_64-w64-mingw32`): 918 to 1304 ms; the first of the six was the slowest. The compile itself is
+  a small part of it.
+* **Tool run through Noema** (`noema-container-test`, the first clang run in its process, including
+  the shell's own work): about 2.0 s in the final version. The shell makes one engine call per run
+  on the normal path; an earlier version that also inspected the container afterwards and checked the
+  image before each run cost about 1.5 s more, which is why it was removed.
+* The AppContainer tier's launch cost was not measured in this task, so no ratio is given.
+
+### Adding another toolchain (for example rustc, or node for tsc)
+
+1. **Choose an image** that contains the binary, its linker and its libraries for the target,
+   and pin it. Get the manifest-list digest from `podman image inspect --format '{{json .RepoDigests}}'`
+   after pulling by tag, then pull by that digest. Copy `scripts/toolchain-image.sh` with the new
+   `IMAGE` and `DIGEST`. Check that the image is trusted for what it is: it runs your code.
+2. **Find the binary's SHA-256 inside the image**: `podman run --rm --pull=never --entrypoint sh <ref>
+   -c 'sha256sum <absolute path>'`. Symlinks are followed.
+3. **Write the tool object**: `tier` = `container <image> <digest>`; `paths` = the one absolute
+   in-image path; `sha256` = the hash from step 2; `args` = the template (`lit` for fixed flags,
+   `in` and `out` for files in `/work`, `str` only with a narrow charset); `inputs` and `outputs`
+   scopes; `readRoots`, `staged` and `children` empty; `maxProcs` = the pids the tool needs
+   (rustc with a linker: 64); limits as for any tool. For a script run by an interpreter (`tsc.js`
+   under `node`), the interpreter is the binary and the script path is a literal argument; the script
+   is part of the image, so the object pins it only through the image digest.
+4. **Test it like `noema-container-test`**: the tool compiles a fixed input, the output is hashed
+   and, if the target is Windows, run in the AppContainer; check the exit code and output; check
+   that a wrong binary hash ends with exit 126 and no output.
+5. **Mind the limits of the tier** listed above: stdout is not capped, the engine's VM mounts `C:`,
+   and the trust is in the image digest.
 
 ## Primitives as data (WG-6240)
 

@@ -93,6 +93,7 @@ import Noema.Gate.Filter
 import Noema.Gate.CGen
 import Noema.Tool.Spec
 import Noema.Tool.Auth
+import Noema.Tool.Container
 import Noema.Core.NumFacts
 import Noema.Primitive.Admit
 import Noema.Primitive.Plan

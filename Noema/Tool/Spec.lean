@@ -107,6 +107,8 @@ inductive Refusal where
   | binaryMismatch (expected actual : String)
   | stagedMismatch (file expected actual : String)
   | childMismatch (path expected actual : String)
+  /-- a container tool's image is not present locally under the pinned digest (WG-6277) -/
+  | imageMissing (ref : String)
   | environment (why : String)
   deriving Repr, DecidableEq
 
@@ -114,7 +116,8 @@ def Refusal.code : Refusal → String
   | .unknownTool _ => "unknownTool" | .arity .. => "arity" | .badValue .. => "badValue"
   | .badInput .. => "badInput" | .inputMissing _ => "inputMissing"
   | .binaryMissing _ => "binaryMissing" | .binaryMismatch .. => "binaryMismatch"
-  | .stagedMismatch .. => "stagedMismatch" | .childMismatch .. => "childMismatch" | .environment _ => "environment"
+  | .stagedMismatch .. => "stagedMismatch" | .childMismatch .. => "childMismatch"
+  | .imageMissing _ => "imageMissing" | .environment _ => "environment"
 
 def Refusal.detail : Refusal → String
   | .unknownTool id => s!"no tool object '{id}' in this revision"
@@ -126,6 +129,7 @@ def Refusal.detail : Refusal → String
   | .binaryMismatch e a => s!"binary hash {a} differs from the tool object's {e}; refusing to run"
   | .stagedMismatch f e a => s!"staged file '{f}' hashes to {a}, the tool object declares {e}"
   | .childMismatch p e a => s!"pinned child '{p}' hashes to {a}, the tool object declares {e}; refusing to run"
+  | .imageMissing r => s!"container image {r} is not present locally; pull it with scripts/toolchain-image.sh"
   | .environment w => w
 
 /-! ## Instantiating the argument template -/

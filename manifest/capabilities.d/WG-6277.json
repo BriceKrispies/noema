@@ -1,0 +1,24 @@
+[
+ {
+  "capability": "Isolated toolchain tier for tool objects (container tier): a tool object names an image by registry reference and manifest digest; the shell runs the binary in a fresh container under podman (WSL2 VM on Windows) with no network, a read-only root, the run's work directory as the only mount, pids/memory/CPU/wall limits, an in-image SHA-256 check of the binary, and the image digest in the result",
+  "status": "partial",
+  "modules": [
+    "Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Tool.Wf",
+    "Noema.Tool.Container",
+    "NoemaShell.Container",
+    "NoemaShell.ToolRun"
+  ],
+  "limitations": [
+    "Only podman is implemented as the engine; the WSL2 distro variant was not built (docs/SECURITY.md records the comparison).",
+    "Trust is in podman, its WSL2 VM kernel and the image; the sandbox argument (AppContainer) does not apply to this tier.",
+    "The engine does not name the limit that killed a container: exit 137 that is not the wall timeout is reported as both memory and CPU limit hit.",
+    "stdout and stderr of a container run are not size-capped; the output files are capped as in the AppContainer tier.",
+    "maxProcs is the container's pids limit (processes and threads); a tool must declare enough for its thread pool (clang needs about 64).",
+    "The argument vector and the wrapper are checked by Lean proofs; the engine's behaviour (network, mounts, read-only root) is tested (noema-container-test), not proven."
+  ]
+ }
+]

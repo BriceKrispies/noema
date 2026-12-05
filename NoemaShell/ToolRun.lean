@@ -1,5 +1,6 @@
 import Noema
 import NoemaShell.Sandbox
+import NoemaShell.Container
 /-!
 # Running external tools (imperative shell)
 
@@ -11,20 +12,28 @@ import NoemaShell.Sandbox
 2. **the tool object** — `tool` object of the revision under the request's id, and the request
    decoded (`Noema.Tool.decRequest`);
 3. **arguments** — `Noema.Tool.instantiate`, the single argument gate;
-4. **the binary** — each declared candidate location is read; the bytes are hashed with the
-   pure `Noema.Hash.sha256`; only a file whose hash is the object's `sha256` is used, and the
-   very bytes that were hashed are what is copied into a private directory and run (no
-   check-then-use gap).  Otherwise the structured refusal `binaryMismatch` (or
-   `binaryMissing`).  Declared companion files are checked the same way;
-5. **the sandbox** — the OS sandbox (`NoemaShell.Sandbox`: AppContainer without capabilities,
-   Job Object, no network, exact handle list, minimal environment) with exactly these grants:
-   the fresh work directory (read/write) and the tool's declared `readRoots` (read-only);
-   limits and environment from the object.  Inputs are written into the work directory first;
-6. **results** — the exit code, limit flags, stdout and stderr, and every output file named by
+4. **the tier** (`ToolDecl.tier`):
+   * `appContainer` — **the binary**: each declared candidate location is read; the bytes are
+     hashed with the pure `Noema.Hash.sha256`; only a file whose hash is the object's `sha256` is
+     used, and the very bytes that were hashed are what is copied into a private directory and
+     run (no check-then-use gap).  Otherwise the structured refusal `binaryMismatch` (or
+     `binaryMissing`).  Declared companion files are checked the same way.  **The sandbox**: the
+     OS sandbox (`NoemaShell.Sandbox`: AppContainer without capabilities, Job Object, no network,
+     exact handle list, minimal environment) with exactly these grants: the fresh work directory
+     (read/write) and the tool's declared `readRoots` (read-only); limits and environment from the
+     object.  Inputs are written into the work directory first;
+   * `container image digest` (WG-6277) — the image must be present under its digest
+     (`imageMissing` otherwise); the run is `podman run` with no network, a read-only root and the
+     work directory as the only mount (`NoemaShell.Container`, argument vector
+     `Noema.Tool.ContainerRun.args`).  The in-image binary's SHA-256 is checked inside the image
+     before the tool starts (exit 126 on a difference).  The shell starts the engine from outside
+     the AppContainer, because the engine needs the WSL2 VM;
+5. **results** — the exit code, limit flags, stdout and stderr, and every output file named by
    an `outPath` hole: read back (size-capped, path confined to the work directory), hashed
-   (SHA-256) and stored content-addressed under `out/tools/blobs/<sha256>`.
+   (SHA-256) and stored content-addressed under `out/tools/blobs/<sha256>`.  The result carries
+   the tier, and for a container the image reference and digest (provenance).
 
-Process trees (WG-6245).  The object's `maxProcs` is the Job Object's ActiveProcessLimit (default
+Process trees (WG-6245, appContainer tier).  The object's `maxProcs` is the Job Object's ActiveProcessLimit (default
 1: the binary alone); a tool that starts children (a `gcc` driver starts `cc1`, `as`, `collect2`,
 `ld`) declares them in `children` (path hint + sha256).  Each child is hashed before launch
 (`childMismatch` on any difference) and only the verified bytes are copied into the run's private
@@ -35,7 +44,8 @@ directory, which on disk lives elsewhere).  The work directory and `readRoots` a
 execute, so nothing a tool writes, and nothing in a data root, can be started or loaded.
 Memory and CPU limits cover the whole process tree; the wall limit kills the whole Job.
 A tool that may start children gets a private temp directory (`temp`; a compiler driver writes
-intermediate files there).
+intermediate files there).  In the container tier `maxProcs` is the container's pids limit
+(processes and threads), and the image's own processes are its pinned contents.
 -/
 namespace NoemaShell.ToolRun
 
@@ -52,6 +62,7 @@ structure OutFile where
 
 structure Ran where
   tool : String
+  /-- the binary that ran: a host path (appContainer) or the in-image path (container) -/
   binaryPath : String
   binarySha256 : String
   argv : List String
@@ -67,6 +78,8 @@ structure Ran where
   /-- the pinned process tree actually staged: (path relative to the tree root, sha256) -/
   tree : List (String × String) := []
   maxProcs : Nat := 1
+  /-- where it ran (WG-6277) -/
+  tier : ToolTier := .appContainer
 
 inductive Reply where
   | denied (reason : String)
@@ -85,6 +98,7 @@ def Reply.toJ (withBytes : Bool) : Reply → J
   | .ran r =>
     .obj [("outcome", .str "ran"), ("tool", .str r.tool),
           ("binary", .obj [("path", .str r.binaryPath), ("sha256", .str r.binarySha256)]),
+          ("tier", Api.encToolTierJ r.tier),
           ("argv", .arr (r.argv.map .str)), ("workDir", .str r.workDir),
           ("exitCode", .num r.exitCode),
           ("limits", .obj [("timedOut", .bool r.timedOut), ("memory", .bool r.memoryLimitHit), ("cpu", .bool r.cpuLimitHit)]),
@@ -137,21 +151,54 @@ def readConfined (work : System.FilePath) (rel : String) (cap : Nat) : IO (Optio
   if md.byteSize.toNat > cap then return none
   return some (← IO.FS.readBinFile real)
 
-/-- Steps 2-6.  `snap` supplies the tool object. -/
-def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req : Request) : IO Reply := do
-  let some (.tool d) := snap.get? tool | return .refused (.unknownTool tool)
-  let repoReal ← IO.FS.realPath repo
-  let nonce ← freshNonce
-  let root := repoReal / "out" / "tools" / nonce
-  let work := root / "work"
-  let workStr := work.toString.replace "\\" "/"
-  match instantiate d workStr req.values (req.inputs.map (·.1)) with
-  | .error r => return .refused r
-  | .ok plan =>
+/-- The work directory of a run, with the inputs written into it and the output directories made.
+Returns the real path of the work directory (refused if it resolves elsewhere). -/
+def prepareWork (repoReal work : System.FilePath) (d : ToolDecl) (req : Request) :
+    IO (Except Refusal System.FilePath) := do
+  IO.FS.createDirAll work
+  for sc in d.outputs do
+    if let .ok cs := parsePath sc then IO.FS.createDirAll (joinPath work cs)
+  for (name, src) in req.inputs do
+    let f := joinPath work ((parsePath name).toOption.getD [])
+    if let some par := f.parent then IO.FS.createDirAll par
+    match src with
+    | .bytes bytes => IO.FS.writeBinFile f ⟨bytes.toArray⟩
+    | .blob sha =>
+      let bp := repoReal / "out" / "tools" / "blobs" / sha
+      unless ← bp.pathExists do return .error (.badInput name s!"no stored blob {sha}")
+      let b ← IO.FS.readBinFile bp
+      if sha256Hex b != sha then return .error (.badInput name s!"stored blob {sha} does not hash to its name")
+      IO.FS.writeBinFile f b
+  let workReal ← IO.FS.realPath work
+  if workReal.toString.replace "\\" "/" != work.toString.replace "\\" "/" then
+    return .error (.environment "the work directory resolved to a different path (links under out/); refusing")
+  return .ok workReal
+
+/-- Read back the output files named by the plan (confined, size-capped), store them
+content-addressed, and report the ones that were not written. -/
+def collectOutputs (repoReal work : System.FilePath) (d : ToolDecl) (plan : Plan) :
+    IO (List OutFile × List String) := do
+  let blobs := repoReal / "out" / "tools" / "blobs"
+  IO.FS.createDirAll blobs
+  let mut outs : List OutFile := []
+  let mut missing : List String := []
+  for o in plan.outputs.eraseDups do
+    match ← readConfined work o d.limits.maxOutputBytes with
+    | none => missing := missing ++ [o]
+    | some b =>
+      let h := sha256Hex b
+      let bp := blobs / h
+      unless ← bp.pathExists do IO.FS.writeBinFile bp b
+      outs := outs ++ [{ path := o, sha256 := h, size := b.size, blob := bp.toString, bytes := b }]
+  return (outs, missing)
+
+/-- The appContainer tier: steps 4-5 for a host binary. -/
+def runHosted (repoReal root work : System.FilePath) (tool : String) (d : ToolDecl) (plan : Plan)
+    (req : Request) : IO Reply := do
+  -- the binary, companion files and pinned children are checked before anything is written
   match ← locateBinary d with
   | .error r => return .refused r
   | .ok (binPath, binBytes) =>
-  -- companion files: found beside the binary, hash-checked
   let binDir := binPath.parent.getD "."
   let mut staged : List (String × ByteArray) := []
   for (n, h) in d.staged do
@@ -161,7 +208,6 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
     let a := sha256Hex b
     if a != h then return .refused (.stagedMismatch n h a)
     staged := staged ++ [(n, b)]
-  -- pinned children: hash-checked here, copied into the private staging tree by the sandbox
   let mut kids : List (List String × String × ByteArray) := []
   for (p0, h) in d.children do
     -- `SRC>DEST`: read (and hash) SRC, stage it where DEST would be in the original layout
@@ -179,9 +225,6 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
     return .refused (.environment "the binary and its pinned children share no directory below the drive root")
   let relOf (cs : List String) : String := "/".intercalate (cs.drop treeRoot.length)
   IO.FS.createDirAll (root / "bin")
-  IO.FS.createDirAll work
-  for sc in d.outputs do
-    if let .ok cs := parsePath sc then IO.FS.createDirAll (joinPath work cs)
   let exeName := binPath.fileName.getD "tool.exe"
   let exe := root / "bin" / exeName
   IO.FS.writeBinFile exe binBytes
@@ -191,20 +234,9 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
     let sp := root / "stage" / n
     IO.FS.writeBinFile sp b
     stageFiles := stageFiles.push sp.toString
-  for (name, src) in req.inputs do
-    let f := joinPath work ((parsePath name).toOption.getD [])
-    if let some par := f.parent then IO.FS.createDirAll par
-    match src with
-    | .bytes bytes => IO.FS.writeBinFile f ⟨bytes.toArray⟩
-    | .blob sha =>
-      let bp := repoReal / "out" / "tools" / "blobs" / sha
-      unless ← bp.pathExists do return .refused (.badInput name s!"no stored blob {sha}")
-      let b ← IO.FS.readBinFile bp
-      if sha256Hex b != sha then return .refused (.badInput name s!"stored blob {sha} does not hash to its name")
-      IO.FS.writeBinFile f b
-  let workReal ← IO.FS.realPath work
-  if workReal.toString.replace "\\" "/" != workStr then
-    return .refused (.environment "the work directory resolved to a different path (links under out/); refusing")
+  match ← prepareWork repoReal work d req with
+  | .error r => return .refused r
+  | .ok workReal =>
   let mut treeFiles : List (String × String) := []
   let mut treeHashes : List (String × String) := []
   IO.FS.createDirAll (root / "tree")
@@ -228,22 +260,56 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
       exeRel := if kids.isEmpty then "" else relOf binComps }
   let r ← try Sandbox.launch exe.toString plan.argv "" cfg
     catch e => return .refused (.environment s!"sandbox: {e}")
-  let blobs := repoReal / "out" / "tools" / "blobs"
-  IO.FS.createDirAll blobs
-  let mut outs : List OutFile := []
-  let mut missing : List String := []
-  for o in plan.outputs.eraseDups do
-    match ← readConfined work o d.limits.maxOutputBytes with
-    | none => missing := missing ++ [o]
-    | some b =>
-      let h := sha256Hex b
-      let bp := blobs / h
-      unless ← bp.pathExists do IO.FS.writeBinFile bp b
-      outs := outs ++ [{ path := o, sha256 := h, size := b.size, blob := bp.toString, bytes := b }]
+  let (outs, missing) ← collectOutputs repoReal work d plan
   return .ran { tool, binaryPath := binPath.toString, binarySha256 := d.sha256, argv := plan.argv,
                 workDir := workReal.toString, exitCode := r.exitCode.toNat, timedOut := r.timedOut,
                 memoryLimitHit := r.memoryLimitHit, cpuLimitHit := r.cpuLimitHit,
-                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing, tree := treeHashes, maxProcs := d.maxProcs }
+                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing, tree := treeHashes,
+                maxProcs := d.maxProcs, tier := d.tier }
+
+/-- The container tier (WG-6277): step 4-5 for an image.  The image must be present under its
+digest; the run is `podman run` (see `NoemaShell.Container`). -/
+def runContained (repoReal root work : System.FilePath) (tool nonce : String) (d : ToolDecl) (plan : Plan)
+    (req : Request) (img dg : String) : IO Reply := do
+  let c : ContainerRun :=
+    { image := img, digest := dg, work := "", binary := d.paths.headD "", binarySha256 := d.sha256,
+      memoryMb := d.limits.memoryMb, cpuSec := (d.limits.cpuMs + 999) / 1000,
+      wallSec := (d.limits.wallMs + 999) / 1000, pids := d.maxProcs, tmpMb := 256,
+      name := s!"noema-{nonce}", env := d.env, argv := plan.argv }
+  IO.FS.createDirAll root
+  match ← prepareWork repoReal work d req with
+  | .error r => return .refused r
+  | .ok workReal =>
+  let c := { c with work := workReal.toString }
+  let res ← try NoemaShell.Container.run c
+    catch e => pure (.error (.environment s!"container engine: {e}"))
+  let r ← match res with
+    | .error refusal => return .refused refusal
+    | .ok r => pure r
+  let (outs, missing) ← collectOutputs repoReal work d plan
+  return .ran { tool, binaryPath := c.binary, binarySha256 := d.sha256, argv := plan.argv,
+                workDir := workReal.toString, exitCode := r.exitCode.toNat, timedOut := r.timedOut,
+                memoryLimitHit := r.memoryLimitHit, cpuLimitHit := r.cpuLimitHit,
+                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing,
+                maxProcs := d.maxProcs, tier := d.tier }
+
+/-- Steps 2-6.  `snap` supplies the tool object. -/
+def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req : Request) : IO Reply := do
+  let some (.tool d) := snap.get? tool | return .refused (.unknownTool tool)
+  let repoReal ← IO.FS.realPath repo
+  let nonce ← freshNonce
+  let root := repoReal / "out" / "tools" / nonce
+  let work := root / "work"
+  -- the tool sees its work directory at /work when it runs in a container
+  let argWork := match d.tier with
+    | .appContainer => work.toString.replace "\\" "/"
+    | .container .. => "/work"
+  match instantiate d argWork req.values (req.inputs.map (·.1)) with
+  | .error r => return .refused r
+  | .ok plan =>
+    match d.tier with
+    | .appContainer => runHosted repoReal root work tool d plan req
+    | .container img dg => runContained repoReal root work tool nonce d plan req img dg
 
 /-- **The tool run**: authority, then everything above.  `values` and `inputs` are the JSON
 texts of `host.ToolReq`. -/

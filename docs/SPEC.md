@@ -185,8 +185,10 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   (the Job Object's active-process limit; default 1 = the binary alone) and `children`, pinned
   child files (path hint + SHA-256, optionally `SRC>DEST`) that the runner hash-checks and stages
   at the same relative places as on disk; memory and CPU limits cover the whole tree, nothing
-  else is executable (docs/SECURITY.md, "Process trees"). It has no semantics in the kernel:
-  running it is the host effect below.
+  else is executable (docs/SECURITY.md, "Process trees"). Its `tier` says where it runs (WG-6277):
+  `appContainer` (the default, the host AppContainer) or `container <image> <digest>`, a binary in
+  a pinned container image run under podman with no network (docs/SECURITY.md, "Isolated toolchain
+  tier"). It has no semantics in the kernel: running it is the host effect below.
 * **Primitives as data** (`SemObject.primitive`, `PrimitiveDecl`, WG-6240): a new primitive is an
   object admitted by a transaction, not a kernel edit. It carries a *reference definition* (a
   closed Noema definition whose type is a curried pure function type over base types; this is
