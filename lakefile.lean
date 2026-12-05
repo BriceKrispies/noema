@@ -53,3 +53,14 @@ lean_lib NoemaAuditFixture where
 lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main
+
+/-- Sample Lean programs for semantic ingestion.  Never imported by `Noema`. -/
+lean_lib Samples where
+  srcDir := "samples"
+  globs := #[.submodules `Samples]
+
+/-- Lean frontend of semantic ingestion with a differential check (WG-6222). -/
+lean_exe noemaingest where
+  exeName := "noema-ingest"
+  root := `NoemaShell.IngestMain
+  supportInterpreter := true

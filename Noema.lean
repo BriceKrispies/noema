@@ -21,3 +21,4 @@ import Noema.Semantics.Equiv
 import Noema.Proof.Prop
 import Noema.Proof.Decide
 import Noema.Proof.Obligation
+import Noema.Ingest.IR
