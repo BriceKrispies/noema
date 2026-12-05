@@ -1,0 +1,34 @@
+[
+  {
+    "capability": "dependency-local semantics (type checking and execution)",
+    "status": "implemented",
+    "modules": ["Noema.Incr.Local"],
+    "limitations": [
+      "Type-checking locality needs the identity set closed under type-level dependencies (declared types of definitions, constructor fields, effect signatures), not just Expr.refs e: case on a referenced definition looks up the algebraic type named in that definition's declared type",
+      "Snapshot-level corollaries use Snapshot.closure, which also follows definition bodies; this over-approximates what type checking needs",
+      "Execution locality is stated for agreement on definitions only (the machine never looks up types or effects); constructor values do not record their type id in Value.refs"
+    ]
+  },
+  {
+    "capability": "content-addressed incremental cache (incremental = clean)",
+    "status": "implemented",
+    "modules": ["Noema.Incr.Cache"],
+    "limitations": [
+      "Cache entries store the full canonical bytes of the restricted snapshot so hits can be confirmed; storage cost grows with closure size",
+      "The cache is an association list with linear lookup; persistent/indexed storage is a separate concern",
+      "Concrete instances: per-object check (checkDef / checkCache), per-definition inference (inferDef) and fuel-bounded evaluation (evalDef); IR, compiled code and documentation artifacts plug in through artifactCache_values once their derivations are proven LocalOn",
+      "That only objects whose restricted snapshot changed are recomputed is demonstrated by #guard, not proven in general (closure exactness is not proven; closure is only shown complete and closed)"
+    ]
+  },
+  {
+    "capability": "incremental planner: affected set, dependency layers, priorities, batching, cancellation",
+    "status": "implemented",
+    "modules": ["Noema.Incr.Plan", "Noema.Incr.Demo"],
+    "limitations": [
+      "Strongly connected groups are approximated with Snapshot.closure membership; when no sink group is found the remaining jobs form one layer (still ordered correctly, but coarse)",
+      "Strict dependency-before-dependent order is proven only for acyclic snapshots; in general a dependency is in the same or an earlier layer",
+      "Priorities sort within a layer only (never across layers), so they cannot violate dependency order",
+      "Cancellation is a pure model: a token polled before each job; no concurrency is modelled"
+    ]
+  }
+]

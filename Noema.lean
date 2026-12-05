@@ -44,3 +44,7 @@ import Noema.Compile.IRDle
 import Noema.Deploy.Model
 import Noema.Api.Deploy
 import Noema.Api.Server
+import Noema.Incr.Local
+import Noema.Incr.Cache
+import Noema.Incr.Plan
+import Noema.Incr.Demo
