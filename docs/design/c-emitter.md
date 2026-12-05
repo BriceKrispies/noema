@@ -371,6 +371,20 @@ input decide whether a whole-valley run can even start:
   the generated Lean module. The probe's 2 MB module already needs 172 s to build and exceeds
   the default heartbeat limit. A valley-sized module (about 200 MB) cannot be built this way.
 
+**Update (WG-6261, measured).** Value objects and run-time inputs remove both costs. The valley's
+MIR (2,878 functions, 243,449 instructions, 7.48 M data nodes) is one value object
+(`SemObject.value`): 11.45 MB of compact canonical encoding, 47 bytes per instruction, sent as a
+22.9 MB `txn.commit` request (hex in JSON) and committed in 8.8 s, of which JSON parsing is 2.2 s and
+decoding 2.0 s. The expression encoding of the same data would be about 420 MB. The probe's emitter
+is built once, without its input (`compile.native` on `lean.NynPlugin.emitC : List Fn → str`:
+221 KB of generated Lean, 4.0 MB of C). One build took 29.0 s; with parallel work loading the
+machine, builds took 34.7 s (elaboration 15.7 s, C compile and link 17.3 s) and 37.7 s. With the
+input embedded it took 172 s. The 30 s target is therefore not reliably met: what remains is the
+emitter's own generated code, which the native backend work (WG-6262, WG-6254) shrinks. The
+same artifact runs on any input (`exec.native` with `input`, read from stdin) and its output is
+byte-identical to compiled Lean. Reproduce with `noema-cemit-probe --values` and
+`--valley-values`.
+
 ### 7.5 Native backend observations (read from the generated `Main.lean`)
 
 * Every global is a closure value. A multi-argument call allocates one closure per argument

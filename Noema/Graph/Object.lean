@@ -1,4 +1,5 @@
 import Noema.Core.Syntax
+import Noema.Graph.DataVal
 /-!
 # Semantic objects and snapshots
 
@@ -274,13 +275,16 @@ inductive SemObject where
   | tool (d : ToolDecl)
   /-- A primitive operation registered as data (see `PrimitiveDecl`). -/
   | primitive (d : PrimitiveDecl)
+  /-- Structured data with its declared type, stored in the compact canonical encoding
+  (`Noema.DataVal`, WG-6261): inputs supplied to programs at run time. -/
+  | value (d : ValueDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
   | .type _ => "type" | .effect _ => "effect" | .defn _ => "defn" | .machine _ => "machine"
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
-  | .tool _ => "tool" | .primitive _ => "primitive"
+  | .tool _ => "tool" | .primitive _ => "primitive" | .value _ => "value"
 
 /-- The definition a kernel sees for an object: the object itself, except that a
 primitive is its reference definition. -/

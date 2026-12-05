@@ -1,4 +1,5 @@
 import Noema.Api.Codec
+import Noema.Graph.DataEval
 import Noema.Txn.Pipeline
 import Noema.Primitive.Plan
 import Noema.Txn.Proposal
@@ -37,6 +38,8 @@ structure TraceRecord where
   rev : RevId
   expr : Expr
   responses : List Value
+  /-- the run-time argument the expression was applied to (`expr.eval` with `arg`) -/
+  arg : Option Value := none
   outcome : String
   events : List Event
   steps : Nat
@@ -350,14 +353,36 @@ def mExprCheck : Method :=
       | .ok t => .ok (.obj [("type", encTy t), ("text", .str (toString t)), ("guarantee", .str "Noema.Check.infer_sound")])
       | .error d => fail eType "type error" (encDiag d) }
 
-def recordTrace (st : ApiState) (rv : Revision) (e : Expr) (rs : List Value) (d : DriveResult (List HandlerResult)) : ApiState × Nat :=
-  let rec_ : TraceRecord := { id := st.nextTrace, rev := rv.id, expr := e, responses := rs,
+def recordTrace (st : ApiState) (rv : Revision) (e : Expr) (rs : List Value) (d : DriveResult (List HandlerResult))
+    (arg : Option Value := none) : ApiState × Nat :=
+  let rec_ : TraceRecord := { id := st.nextTrace, rev := rv.id, expr := e, responses := rs, arg,
                               outcome := (encDriveOutcome d.outcome).render, events := d.trace, steps := d.steps }
   ({ st with traces := st.traces ++ [rec_], nextTrace := st.nextTrace + 1 }, st.nextTrace)
 
+/-- The starting configuration of an evaluation: the closed expression itself, or its
+application to a run-time argument (`applyConfig`). -/
+def startConfig (e : Expr) : Option Value → Config
+  | none => Config.start e
+  | some v => applyConfig e v
+
+/-- A run-time data argument (WG-6261): `{"value": <object id>}` names a value object of the
+revision; `{"ty": <type>, "hex": <compact encoding>}` gives the data inline.  Either way the data is
+checked against its declared type (`DataVal.check`, sound by `DataVal.check_sound`). -/
+def decDataArg (rv : Revision) (j : J) : R (Ty × DataVal) := do
+  let (ty, d) ← match j with
+    | .obj [("value", .str id)] => match rv.snapshot.get? id with
+      | some (.value vd) => .ok (vd.ty, vd.val)
+      | some _ => fail eType s!"'{id}' is not a value object"
+      | none => fail eNotFound s!"no object '{id}' in revision {rv.id}"
+    | j => do let vd ← liftD (decValueDeclJ j); .ok (vd.ty, vd.val)
+  if DataVal.check rv.snapshot.toProgram ty d then .ok (ty, d)
+  else fail eType s!"the data value does not have its declared type {ty}"
+
 def mExprEval : Method :=
-  { name := "expr.eval", summary := "Evaluate a closed expression on the reference machine. Effect requests are answered only from the supplied 'responses' (replay/simulation): no host authority.",
-    params := [("expr", "expression"), ("fuel", "step budget, default 100000"), ("responses", "values answering effect requests in order")],
+  { name := "expr.eval", summary := "Evaluate a closed expression on the reference machine, optionally applied to a run-time data argument. Effect requests are answered only from the supplied 'responses' (replay/simulation): no host authority.",
+    params := [("expr", "expression (a function when 'arg' is given)"), ("fuel", "step budget, default 100000"),
+               ("responses", "values answering effect requests in order"),
+               ("arg", "optional run-time argument: {value: <value object id>} or {ty, hex} (compact data encoding); checked against its type")],
     run := fun st p => do
       let rv ← revOf st p
       let e ← decExprP p
@@ -365,8 +390,11 @@ def mExprEval : Method :=
       let rs ← match paramOpt p "responses" with
         | none => .ok []
         | some j => liftD (decList (decValue 64) j)
-      let d := driveWith rv.snapshot.toProgram rs fuel (Config.start e)
-      let (st', tid) := recordTrace st rv e rs d
+      let arg ← match paramOpt p "arg" with
+        | none => .ok none
+        | some j => do let (_, d) ← decDataArg rv j; .ok (some d.toValue)
+      let d := driveWith rv.snapshot.toProgram rs fuel (startConfig e arg)
+      let (st', tid) := recordTrace st rv e rs d arg
       .ok (st', .obj [("result", encDriveOutcome d.outcome), ("steps", .num d.steps), ("trace", .num tid),
                       ("next", strs ["trace.get", "trace.replay"])]) }
 
@@ -376,7 +404,7 @@ def mTraceGet : Method :=
     run := pure_ fun st p => do
       let tid ← pNat p "trace" 0
       match st.traces.find? (·.id == tid) with
-      | some t => .ok (.obj [("trace", .num t.id), ("rev", .num t.rev), ("expr", encExpr t.expr), ("steps", .num t.steps),
+      | some t => .ok (.obj [("trace", .num t.id), ("rev", .num t.rev), ("expr", encExpr t.expr), ("hasArg", .bool t.arg.isSome), ("steps", .num t.steps),
                              ("events", .arr (t.events.map encEvent)), ("outcome", .str t.outcome)])
       | none => fail eNotFound s!"no trace {tid}" }
 
@@ -391,7 +419,7 @@ def mTraceReplay : Method :=
         match st.store.getRev t.rev with
         | none => fail eNotFound "revision missing"
         | some rv =>
-          let d := driveWith rv.snapshot.toProgram t.responses (t.steps + 1) (Config.start t.expr)
+          let d := driveWith rv.snapshot.toProgram t.responses (t.steps + 1) (startConfig t.expr t.arg)
           let same := (encDriveOutcome d.outcome).render == t.outcome && d.steps == t.steps
           .ok (.obj [("identical", .bool same), ("steps", .num d.steps), ("result", encDriveOutcome d.outcome),
                      ("guarantee", .str "Noema.replay_faithful")]) }

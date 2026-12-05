@@ -26,6 +26,12 @@ Speed probe for WG-6234.  Steps (each timed, `docs/design/c-emitter.md` §6):
 
 Usage: `noema-cemit-probe [--nmir FILE] [--skip-ref] [--skip-native] [--only N]`.
 Writes everything under `out/cemit/`.
+
+`--values` (WG-6261) runs the same emitter on the same functions, but the input is a committed
+**value object** (`SemObject.value`, compact canonical encoding) supplied at run time: through
+`expr.eval`'s `arg` on the reference machine and through `exec.native`'s `input` natively (the
+native program reads it on stdin and does not embed it).  `--valley-values` commits the whole
+valley's MIR as one value object and reports its size and commit time.
 -/
 open Lean Noema Noema.Json Noema.Api NoemaShell
 
@@ -182,6 +188,68 @@ def fnE : NynPlugin.Fn → Noema.Expr
       lstE (T "StackObj") (stk.map stackE), lstE (T "Sym") (syms.map symE), lstE (T "Static") (sts.map staticE),
       lstE (T "Sig") (sigs.map sigE), natE e, lstE (T "Block") (bs.map blockE)]
 
+/-! ## `NynPlugin.Fn` → Noema data value (WG-6261): the same encoding, as data, not expressions -/
+
+def tList : String := s!"{pre}.List"
+def tOption : String := s!"{pre}.Option"
+def natD (n : Nat) : DataVal := .lit (.int n)
+def intD (n : Int) : DataVal := .lit (.int n)
+def lstD (xs : List DataVal) : DataVal := xs.foldr (fun x acc => .con tList 1 [x, acc]) (.con tList 0 [])
+def optD : Option DataVal → DataVal
+  | none => .con tOption 0 []
+  | some x => .con tOption 1 [x]
+def optND (o : Option Nat) : DataVal := optD (o.map natD)
+def natsD (xs : List Nat) : DataVal := lstD (xs.map natD)
+def tCls : String := s!"{pre}.NynPlugin.Cls"
+def tRep : String := s!"{pre}.NynPlugin.Rep"
+def tRet : String := s!"{pre}.NynPlugin.Ret"
+def tSig : String := s!"{pre}.NynPlugin.Sig"
+def tSym : String := s!"{pre}.NynPlugin.Sym"
+def tStatic : String := s!"{pre}.NynPlugin.Static"
+def tStack : String := s!"{pre}.NynPlugin.StackObj"
+def tInst : String := s!"{pre}.NynPlugin.Inst"
+def tCase : String := s!"{pre}.NynPlugin.Case"
+def tTerm : String := s!"{pre}.NynPlugin.Term"
+def tBlock : String := s!"{pre}.NynPlugin.Block"
+def tParam : String := s!"{pre}.NynPlugin.Param"
+def tFn : String := s!"{pre}.NynPlugin.Fn"
+
+def clsD : NynPlugin.Cls → DataVal
+  | .int => .con tCls 0 [] | .float => .con tCls 1 [] | .ptr => .con tCls 2 []
+def repD : NynPlugin.Rep → DataVal
+  | .mk c b => .con tRep 0 [clsD c, natD b]
+def retD : NynPlugin.Ret → DataVal
+  | .none => .con tRet 0 [] | .direct r => .con tRet 1 [repD r] | .indirect => .con tRet 2 []
+def sigD : NynPlugin.Sig → DataVal
+  | .mk ps r => .con tSig 0 [lstD (ps.map repD), retD r]
+def symD : NynPlugin.Sym → DataVal
+  | .mk n f d => .con tSym 0 [.lit (.str n), .lit (.bool f), optND d]
+def staticD : NynPlugin.Static → DataVal
+  | .mk bs a mu => .con tStatic 0 [natsD bs, natD a, .lit (.bool mu)]
+def stackD : NynPlugin.StackObj → DataVal
+  | .mk sz a => .con tStack 0 [natD sz, natD a]
+def instD : NynPlugin.Inst → DataVal
+  | .mk op d a b c imm sym stk sig args aux =>
+    .con tInst 0 [natD op, optND d, optND a, optND b, optND c, intD imm, optND sym, optND stk, optND sig, natsD args, natD aux]
+def caseD : NynPlugin.Case → DataVal
+  | .mk v t as => .con tCase 0 [intD v, natD t, natsD as]
+def termD : NynPlugin.Term → DataVal
+  | .mk k c v t0 t1 a0 a1 d da cs aux =>
+    .con tTerm 0 [natD k, optND c, optND v, optND t0, optND t1, natsD a0, natsD a1, optND d, natsD da,
+      lstD (cs.map caseD), natD aux]
+def blockD : NynPlugin.Block → DataVal
+  | .mk ps is t => .con tBlock 0 [natsD ps, lstD (is.map instD), optD (t.map termD)]
+def paramD : NynPlugin.Param → DataVal
+  | .mk r p => .con tParam 0 [natD r, repD p]
+def fnD : NynPlugin.Fn → DataVal
+  | .mk k s ps r regs stk syms sts sigs e bs =>
+    .con tFn 0 [natD k, .lit (.str s), lstD (ps.map paramD), retD r, lstD (regs.map repD),
+      lstD (stk.map stackD), lstD (syms.map symD), lstD (sts.map staticD), lstD (sigs.map sigD), natD e,
+      lstD (bs.map blockD)]
+
+/-- The type of the probe input: `List Fn`. -/
+def inputTy : Ty := .adt s!"{pre}.List" [T "Fn"]
+
 /-! ## Helpers -/
 
 def ms (t0 t1 : Nat) : Nat := t1 - t0
@@ -287,6 +355,8 @@ structure Cfg where
   repeat_ : Nat := 1
   all : Bool := false
   perFn : Bool := false
+  values : Bool := false
+  valley : Bool := false
 
 def parseArgs : List String → Cfg → Cfg
   | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
@@ -296,6 +366,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--repeat" :: n :: r, c => parseArgs r { c with repeat_ := n.toNat?.getD 1 }
   | "--all" :: r, c => parseArgs r { c with all := true }
   | "--per-fn" :: r, c => parseArgs r { c with perFn := true }
+  | "--values" :: r, c => parseArgs r { c with values := true }
+  | "--valley-values" :: r, c => parseArgs r { c with valley := true }
   | _ :: r, c => parseArgs r c
   | [], c => c
 
@@ -306,6 +378,158 @@ def parseArgs : List String → Cfg → Cfg
 
 def entryDef (name : String) (cod : Ty) (body : Noema.Expr) : ObjId × SemObject :=
   (name, .defn { params := 0, ty := .arrow .unit [] cod, body := .fn .unit [] cod body })
+
+/-- Ingest the emitter into kernel objects. -/
+def ingestEmitter : IO (Except String (List (ObjId × SemObject))) := do
+  unsafe enableInitializersExecution
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `NynPlugin.Lower }] {} (loadExts := true)
+  let ctx : Core.Context := { fileName := "<cemit>", fileMap := default, maxHeartbeats := 0 }
+  let consts := [`NynPlugin.emitC, `NynPlugin.lowerOnly, `NynPlugin.printOnly, `NynPlugin.emitCLinear,
+    `NynPlugin.inputOnly]
+  let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
+  let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
+  unless ing.unsupported.isEmpty do return .error s!"unsupported: {ing.unsupported.length} declarations"
+  match Ingest.translate pre ing.decls with
+  | .ok es => return .ok es
+  | .error ds => return .error s!"translate: {ds.length} errors"
+
+def putOp (id : ObjId) (o : SemObject) : J := J.obj [("put", .arr [.str id, encObject o])]
+
+/-- WG-6261: inputs as committed value objects, supplied at run time. -/
+def valuesMain (cfg : Cfg) (m : NM) (picked : List (NF × Nat)) (nInst : Nat) : IO UInt32 := do
+  let repo ← IO.currentDir
+  let out := repo / "out" / "cemit"
+  let log (s : String) : IO Unit := do IO.println s; (← IO.getStdout).flush
+  let permit : Authority.Policy := []
+  let hooks : Rpc.Hooks := { shell :=
+    [("compile.native", "", fun (sv : Server) (j : J) => Exec.compileNative repo sv permit j),
+     ("exec.native", "", fun (sv : Server) (j : J) => Exec.execNative repo sv permit j)] }
+  let ti0 ← IO.monoMsNow
+  let emitter ← match ← ingestEmitter with
+    | .ok es => pure es
+    | .error e => do log e; return 1
+  let ti1 ← IO.monoMsNow
+  log s!"ingest: {emitter.length} objects in {ms ti0 ti1} ms"
+  let st0 : Server := { Server.init with api := { Server.init.api with permitted := permit } }
+  let c0 := req 1 "txn.commit" (.obj [("message", .str "WG-6261: MIR -> C emitter"),
+    ("ops", .arr (emitter.map fun (id, o) => putOp id o))])
+  let tc0 ← IO.monoMsNow
+  let (st, cr0) ← Rpc.step hooks st0 c0
+  let tc1 ← IO.monoMsNow
+  log s!"txn.commit emitter only ({emitter.length} objects, {c0.utf8ByteSize} bytes of JSON): {ms tc0 tc1} ms -> {cut cr0 160}"
+  if cfg.valley then
+    -- the whole valley as one value object
+    let a0 ← IO.monoMsNow
+    let mut okFns : List NynPlugin.Fn := []
+    let mut bad := 0
+    let mut inst := 0
+    for (f, k) in m.functions.toList.zipIdx do
+      match toMir m k f with
+      | .ok x => okFns := x :: okFns; inst := inst + f.instructions.size
+      | .error _ => bad := bad + 1
+    let fns := okFns.reverse
+    let a1 ← IO.monoMsNow
+    let v := lstD (fns.map fnD)
+    let a2 ← IO.monoMsNow
+    let enc := DataVal.encode v
+    let a3 ← IO.monoMsNow
+    log s!"valley: {fns.length} functions ({bad} refused), {inst} instructions; adapter {ms a0 a1} ms, data value {v.size} nodes built in {ms a1 a2} ms, compact encoding {enc.length} bytes in {ms a2 a3} ms ({(enc.length * 100) / (max 1 inst) / 100}.{((enc.length * 100) / (max 1 inst)) % 100} bytes/instruction), constructor table {(DataVal.table v).length} entries"
+    let obj : SemObject := .value ⟨inputTy, v⟩
+    let hx := Noema.Persist.hexStr enc
+    log s!"valley: hex text {hx.length} characters"
+    let oj := encObject obj
+    log s!"valley: object JSON built ({(match oj.get? "value" with | some j => (j.get? "hex").isSome | none => false)})"
+    let line := req 2 "txn.commit" (.obj [("message", .str "WG-6261: the valley's MIR as one value object"),
+      ("ops", .arr [putOp "valley.mir" obj])])
+    let a4 ← IO.monoMsNow
+    log s!"valley: commit request {line.utf8ByteSize} bytes of JSON (built in {ms a3 a4} ms)"
+    IO.FS.writeFile (out / "valley-commit.jsonl") (line ++ "\n")
+    -- where the commit's time goes: JSON parsing and object decoding, measured separately
+    let p0 ← IO.monoMsNow
+    let parsed := parse line
+    let ok1 := parsed.isOk
+    let p1 ← IO.monoMsNow
+    let dec := (Api.decObject oj).toOption
+    let ok2 := dec.isSome
+    let p2 ← IO.monoMsNow
+    let same := dec == some obj
+    let p3 ← IO.monoMsNow
+    log s!"valley: JSON parse {ms p0 p1} ms ({ok1}); object decode from JSON {ms p1 p2} ms ({ok2}); equal to the original {same} ({ms p2 p3} ms)"
+    let a4 ← IO.monoMsNow
+    let (st2, cr) ← Rpc.step hooks st line
+    let a5 ← IO.monoMsNow
+    log s!"valley: txn.commit {ms a4 a5} ms -> {cut cr 200}"
+    let some rv := (revOf st2.api (.obj [])).toOption | do log "no head"; return 1
+    match rv.snapshot.get? "valley.mir" with
+    | some o =>
+      let row := Noema.Persist.objRow o
+      log s!"valley: stored object: canonical encoding {(Canon.encObject o).length} bytes; persisted row (hex) {row.bytes.length} characters; equal to the committed value: {o == obj}"
+    | none => log "valley: object missing after commit"
+    return 0
+  -- the probe functions as one value object
+  let fns ← picked.mapM fun (f, k) => match toMir m k f with
+    | .ok x => pure x
+    | .error e => throw (IO.userError s!"adapter: {f.symbol}: {e}")
+  let cLean := NynPlugin.emitC fns
+  let v := lstD (fns.map fnD)
+  let enc := DataVal.encode v
+  let line := req 2 "txn.commit" (.obj [("message", .str "WG-6261: probe input as a value object"),
+    ("ops", .arr [putOp "cemit.input" (.value ⟨inputTy, v⟩)])])
+  IO.FS.writeFile (out / "values-commit.jsonl") (c0 ++ "\n" ++ line ++ "\n")
+  let tv0 ← IO.monoMsNow
+  let (st, cr) ← Rpc.step hooks st line
+  let tv1 ← IO.monoMsNow
+  log s!"probe input: {fns.length} functions, {nInst} instructions, {v.size} nodes; compact encoding {enc.length} bytes; commit request {line.utf8ByteSize} bytes of JSON; txn.commit {ms tv0 tv1} ms -> {cut cr 160}"
+  -- expr.eval with a value-object argument (API path)
+  let ev := req 3 "expr.eval" (.obj [("expr", Api.encExpr (.ref s!"{pre}.NynPlugin.inputOnly" [])),
+    ("arg", .obj [("value", .str "cemit.input")]), ("fuel", .num 100000000)])
+  let (_, er) ← Rpc.step hooks st ev
+  log s!"expr.eval inputOnly with arg value=cemit.input: {cut er 300}"
+  -- a mistyped argument is refused
+  let bad := req 4 "expr.eval" (.obj [("expr", Api.encExpr (.ref s!"{pre}.NynPlugin.inputOnly" [])),
+    ("arg", .obj [("ty", Api.encTy (.adt s!"{pre}.List" [T "Fn"])), ("hex", .str (Noema.Persist.hexStr (DataVal.encode (lstD [natD 1]))))])])
+  let (_, br) ← Rpc.step hooks st bad
+  log s!"expr.eval with a mistyped inline argument: {cut br 200}"
+  -- the full emitter on the reference machine, from the same configuration `expr.eval` uses
+  -- (`applyConfig`), driven by the tail-recursive `Noema.run` (the drive loop's stack depth is WG-6263)
+  if !cfg.skipRef then
+    let some rv := (revOf st.api (.obj [])).toOption | do log "no head"; return 1
+    let r0 ← IO.monoMsNow
+    let (o, steps) := Noema.run rv.snapshot.toProgram 100000000000
+      (applyConfig (.ref s!"{pre}.NynPlugin.emitC" []) v.toValue)
+    let r1 ← IO.monoMsNow
+    let res := match o with
+      | .value (.lit (.str c)) => s!"agrees-with-compiled-Lean={c == cLean} ({c.utf8ByteSize} bytes)"
+      | _ => "unexpected outcome"
+    log s!"reference machine, emitC applied to the value object: {ms r0 r1} ms, {steps} steps, {res}"
+  -- native: the emitter is built without the input; the input arrives on stdin at run time
+  if !cfg.skipNative then
+    match ← (NativeBuild.ensureRuntime repo).run with
+    | .error f => do log s!"runtime: {f.render}"; return 1
+    | .ok () => pure ()
+    let n0 ← IO.monoMsNow
+    let (_, cresp) ← Rpc.step hooks st (req 5 "compile.native" (.obj [("entry", .str s!"{pre}.NynPlugin.emitC")]))
+    let n1 ← IO.monoMsNow
+    let cj := resultOf cresp
+    log s!"compile.native emitC (input supplied at run time): {ms n0 n1} ms, cached={(at? cj ["cached"]).map (·.render) |>.getD "?"}, artifact={(str? cj ["artifact"]).getD (cut cresp 400)}"
+    match str? cj ["exe"] with
+    | none => pure ()
+    | some exe =>
+      let src ← IO.FS.readFile ((System.FilePath.mk exe).parent.getD "." / "Main.lean")
+      log s!"  generated Lean module: {src.utf8ByteSize} bytes"
+    for (label, input) in [("value object cemit.input", J.obj [("value", .str "cemit.input")]),
+        ("inline, first 3 functions", J.obj [("ty", Api.encTy inputTy), ("hex", .str (Noema.Persist.hexStr (DataVal.encode (lstD ((fns.take 3).map fnD)))))])] do
+      let x0 ← IO.monoMsNow
+      let (_, xr) ← Rpc.step hooks st (req 6 "exec.native" (.obj [("entry", .str s!"{pre}.NynPlugin.emitC"), ("input", input)]))
+      let x1 ← IO.monoMsNow
+      let xj := resultOf xr
+      let agree := match at? xj ["outcome", "value"] with
+        | some (.obj [("str", .str c)]) =>
+          s!"agrees-with-compiled-Lean={c == NynPlugin.emitC (if label.startsWith "inline" then fns.take 3 else fns)} ({c.utf8ByteSize} bytes)"
+        | _ => s!"outcome={cut xr 400}"
+      log s!"exec.native emitC, input {label}: {ms x0 x1} ms (build cached + run), artifact={(str? xj ["artifact"]).getD "?"}, {agree}"
+  return 0
 
 def main (args : List String) : IO UInt32 := do
   let cfg := parseArgs args {}
@@ -325,6 +549,7 @@ def main (args : List String) : IO UInt32 := do
   let picked := names.filterMap fun n => (m.functions.toList.zipIdx.find? (·.1.symbol == n))
   let nInst := picked.foldl (fun a (f, _) => a + f.instructions.size) 0
   log s!"probe set: {picked.length} functions, {nInst} NMIR instructions"
+  if cfg.values || cfg.valley then return ← valuesMain cfg m picked nInst
   if cfg.all then
     -- whole-module coverage and the compiled-Lean ceiling at full scale (no store, no backend)
     let a0 ← IO.monoMsNow

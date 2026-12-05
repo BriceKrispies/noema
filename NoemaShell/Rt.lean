@@ -1,4 +1,6 @@
 import Noema.Backend.Host
+import Noema.Graph.DataEval
+import Noema.Persist.Hex
 import Std.Time
 /-!
 # Native runtime (imperative shell)
@@ -15,6 +17,12 @@ It contains no semantic decisions:
   refuses them because the OS sandbox gives the process no network.
 * the last line of stdout is the JSON outcome (`RunOutcome.json`), preceded by a
   newline, and the exit code is `RunOutcome.exitCode`.
+
+Run-time input (`runMainInput`, WG-6261): a program whose entry takes an argument reads it at start
+from the first line of standard input, as the hex text of a data value's compact canonical encoding
+(`Noema.DataVal.encode`); the shell writes it there (`exec.native` with `input`).  Reading it is
+not an effect of the program and needs no grant: the caller chose the data, as it chooses the
+program.  Later lines of standard input remain the console (`host.console.read`).
 
 Arguments: `--fs-root DIR` (filesystem root for `host.fs.*`; without it every
 filesystem action is a host error), `--manifest` (print the authority manifest and exit).
@@ -142,5 +150,24 @@ def runMain (auth : Noema.Authority.EffectiveAuthority) (manifestJson : String) 
     out.putStr ("\n" ++ o.json ++ "\n")
     out.flush
     return o.exitCode.toUInt32
+
+/-- The run-time input: the first line of standard input, the hex text of a data value's compact
+encoding, decoded and converted to a runtime value.  Malformed input fails the run. -/
+def readInputV : RtM NV := fun _ => do
+  let line ← (← IO.getStdin).getLine
+  let h := String.ofList (line.toList.filter fun c => c.toNat != 10 && c.toNat != 13)
+  match Noema.Persist.unhex h with
+  | none => throw (.failed "input: malformed hex")
+  | some bs =>
+    match Noema.DataVal.decode bs with
+    | none => throw (.failed "input: malformed compact data encoding")
+    | some d => pure d.toIR
+
+/-- Entry point of a generated program whose entry is a function of a run-time input
+(`Noema.Backend.genLean` with `input := true`): read the input, evaluate the entry, apply it. -/
+def runMainInput (auth : Noema.Authority.EffectiveAuthority) (manifestJson : String) (args : List String)
+    (entry : Unit → RtM NV) (apply : NV → NV → RtM NV) : IO UInt32 :=
+  runMain auth manifestJson args fun _ =>
+    bindV readInputV fun x => bindV (entry ()) fun f => apply f x
 
 end NoemaShell.Rt

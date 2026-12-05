@@ -1,0 +1,25 @@
+[
+ {
+  "capability": "Value objects: structured data committed as canonical data values (SemObject.value: a first-order DataVal with its declared type) in a compact binary encoding (constructor table, one byte per constructor node, LEB128/zigzag integers, fixed-width float bit patterns, length-prefixed strings and bytes), with a proven round trip, canonical/JSON/persisted encodings and content ids",
+  "status": "implemented",
+  "modules": ["Noema.Graph.DataVal", "Noema.Graph.Object", "Noema.Graph.Canon", "Noema.Api.Codec", "Noema.Persist.Hex"],
+  "limitations": [
+    "No sharing of repeated subtrees: the format is a tree, not a DAG (the valley's MIR is 47 bytes per instruction, 11.45 MB).",
+    "The value is checked against its declared type where it is used (expr.eval arg, exec.native input), not at commit time: the commit-time object checker lives in Noema.Core.Check, which this task did not edit.",
+    "Bytes are List UInt8 like every canonical encoding: a multi-megabyte value costs about 24 bytes of memory per encoded byte while it is encoded, hashed or hex-rendered (the valley commit peaks at about 2 GB in the probe process).",
+    "Encoding, decoding and the type check recurse once per nesting level; a right-nested list nests once per element, so the stack depth is the longest list (7,411 instructions in the valley's largest block)."
+  ]
+ },
+ {
+  "capability": "Run-time data arguments: expr.eval accepts arg ({value: <value object id>} or {ty, hex}), checked against its type (DataVal.check_sound) and applied through applyConfig (applyConfig_typed, applyData_safe); compile.native/exec.native accept entries A -[E]-> τ whose input is supplied to exec.native as input and handed to the executable on stdin, so the generated program never embeds its input",
+  "status": "implemented",
+  "modules": ["Noema.Graph.DataEval", "Noema.Api.Handle", "Noema.Backend.LeanGen", "NoemaShell.Rt", "NoemaShell.ExecMethods"],
+  "limitations": [
+    "Native: the input travels as hex on the first line of stdin and is decoded with List-based decoders; inputs of hundreds of megabytes would need a binary channel.",
+    "Not supported yet: run-time inputs with brokered host.tool.run execution and with the Wasm backend (both refused with a structured error).",
+    "expr.eval still drives the machine with the stack-recursive drive loop (WG-6263); the probe runs the full emitter with Noema.run from the same applyConfig configuration.",
+    "Agreement of the native run on a run-time input with the IR machine is tested (exec.native compare option, probe byte-identical output), not proven.",
+    "The build no longer depends on the input (same artifact for every input), but the probe emitter's own build measured 29.0 s once and 34.7 s / 37.7 s on a loaded machine: the 30 s target is not reliably met; the remaining cost is the size of the emitter's generated code (221 KB Lean, 4.0 MB C), native backend work (WG-6254)."
+  ]
+ }
+]
