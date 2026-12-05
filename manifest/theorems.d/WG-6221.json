@@ -1,0 +1,558 @@
+[
+  {
+    "id": "Noema.Rewrite.closed_rename",
+    "statement": "closedAt c e = true → rename f c e = some e",
+    "intent": "Renaming leaves terms whose variables are all below the cutoff unchanged.",
+    "module": "Noema.Rewrite.Subst",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.shift_zero",
+    "statement": "shift c 0 e = some e",
+    "intent": "Shifting by zero is the identity.",
+    "module": "Noema.Rewrite.Subst",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.unshift_shift",
+    "statement": "shift c 1 e = some e' → unshift c e' = some e",
+    "intent": "Shifting up and then removing the cutoff variable is the identity.",
+    "module": "Noema.Rewrite.Subst",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.rename_refs",
+    "statement": "rename f c e = some e' → e'.refs = e.refs",
+    "intent": "Renaming never changes referenced definitions, types or effects.",
+    "module": "Noema.Rewrite.Subst",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.rename_spec",
+    "statement": "rename f c e = some e' → ER (Ren.liftN c f) e e'",
+    "intent": "Binding correctness: a successful renaming relates the term to its image along the renaming.",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [
+      "Noema.Rewrite.ER.of_closed"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.shift_spec",
+    "statement": "shift 0 d e = some e' → ER (Ren.addRN d some) e e'",
+    "intent": "Binding correctness of shifting.",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [
+      "Noema.Rewrite.rename_spec"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.unshift_spec",
+    "statement": "unshift c e = some e' → ER (Ren.liftN c (Ren.drop some)) e e'",
+    "intent": "Binding correctness of unshifting (the cutoff variable is deleted).",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [
+      "Noema.Rewrite.rename_spec"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ER.refl",
+    "statement": "∀ e, ER some e e",
+    "intent": "The rewriting relation is reflexive.",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ER.of_closed",
+    "statement": "closedAt k e = true → (∀ i, i < k → r i = some i) → ER r e e",
+    "intent": "Closed terms are related to themselves by renamings that fix their variables (for every case-alternative arity).",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ER.substTy",
+    "statement": "ER r e e' → ER r (e.substTy σ) (e'.substTy σ)",
+    "intent": "Rewriting commutes with type instantiation (needed for definition bodies).",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.VR.observe_eq",
+    "statement": "VR v v' → v.observe = v'.observe",
+    "intent": "Related runtime values have equal observations (closures are opaque).",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.VR.refl",
+    "statement": "∀ v, VR v v",
+    "intent": "The value relation is reflexive (effect responses are related to themselves).",
+    "module": "Noema.Rewrite.Rel",
+    "depends_on": [
+      "Noema.Rewrite.ER.refl"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.sim_behave",
+    "statement": "IsSim P₁ P₂ R → R c₁ c₂ → ∃ m, behave P₁ σ n h c₁ = behave P₂ σ m h c₂",
+    "intent": "Every fuel-bounded behaviour of one side of a stuttering bisimulation is one of the other side.",
+    "module": "Noema.Rewrite.Sim",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.xobsEq_of_isSim",
+    "statement": "IsSim P₁ P₂ R → R c₁ c₂ → XObsEq P₁ P₂ c₁ c₂",
+    "intent": "Simulation theorem: stuttering-bisimilar configurations have the same terminating behaviours and reachable traces under every effect environment.",
+    "module": "Noema.Rewrite.Sim",
+    "depends_on": [
+      "Noema.Rewrite.sim_behave"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.cr_isSim",
+    "statement": "ProgR P₁ P₂ → IsSim P₁ P₂ CR",
+    "intent": "The configuration relation induced by rewriting (renaming + parallel base-rule contraction in every context, closures related by bodies and environments) is a stuttering bisimulation.",
+    "module": "Noema.Rewrite.Bisim",
+    "depends_on": [
+      "Noema.Rewrite.VR.observe_eq",
+      "Noema.Rewrite.VR.refl"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.cr_xobsEq",
+    "statement": "ProgR P₁ P₂ → CR c₁ c₂ → XObsEq P₁ P₂ c₁ c₂",
+    "intent": "Related configurations are observationally equivalent.",
+    "module": "Noema.Rewrite.Bisim",
+    "depends_on": [
+      "Noema.Rewrite.cr_isSim",
+      "Noema.Rewrite.xobsEq_of_isSim"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.er_xobsEq",
+    "statement": "ProgR P₁ P₂ → ER r e e' → EnvR r env env' → XObsEq P₁ P₂ (.eval e env []) (.eval e' env' [])",
+    "intent": "Related expressions in related environments are observationally equivalent.",
+    "module": "Noema.Rewrite.Bisim",
+    "depends_on": [
+      "Noema.Rewrite.cr_xobsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Rw.obsEq",
+    "statement": "Rw e e' → ObsEq P e e'",
+    "intent": "Contextual soundness: a base-rule rewrite at any position (including fn bodies, case alternatives, argument lists) is an observational equivalence, for every program and expression.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.er_xobsEq",
+      "Noema.Rewrite.ProgR.refl"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.BaseRw.obsEq",
+    "statement": "BaseRw e e' → ObsEq P e e'",
+    "intent": "Each base rule is sound.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.Rw.obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.RwStar.obsEq",
+    "statement": "RwStar e e' → ObsEq P e e'",
+    "intent": "Composition: sequences of sound rewrites are sound.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.Rw.obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Rw.obsEq_defBody",
+    "statement": "P.def? d = some dd → Rw dd.body b' → ∀ e, XObsEq P (setDefBody P d b') (.start e) (.start e)",
+    "intent": "Rewriting inside a definition body gives a program under which every expression behaves as before.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.er_xobsEq",
+      "Noema.Rewrite.ER.substTy"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.rename_xobsEq",
+    "statement": "rename f c e = some e' → EnvR (Ren.liftN c f) env env' → XObsEq P P (.eval e env []) (.eval e' env' [])",
+    "intent": "Substitution (renaming) correctness: a renamed term in a correspondingly renamed environment behaves the same.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.rename_spec",
+      "Noema.Rewrite.er_xobsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.unshift_xobsEq",
+    "statement": "unshift 0 e = some e' → XObsEq P P (.eval e (w :: env) []) (.eval e' env [])",
+    "intent": "Dropping an unused innermost variable from the environment preserves behaviour.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.unshift_spec",
+      "Noema.Rewrite.er_xobsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.BaseRw.refs_subset",
+    "statement": "BaseRw e e' → ∀ x ∈ e'.refs, x ∈ e.refs",
+    "intent": "Effect/authority preservation: base rules introduce no new definition, type or effect reference.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.rename_refs"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Rw.refs_subset",
+    "statement": "Rw e e' → ∀ x ∈ e'.refs, x ∈ e.refs",
+    "intent": "Effect/authority preservation for rewriting in any context.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.BaseRw.refs_subset"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.RwStar.refs_subset",
+    "statement": "RwStar e e' → ∀ x ∈ e'.refs, x ∈ e.refs",
+    "intent": "Effect/authority preservation for rewrite sequences.",
+    "module": "Noema.Rewrite.Sound",
+    "depends_on": [
+      "Noema.Rewrite.Rw.refs_subset"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.nstep_size_lt",
+    "statement": "NStep e e' → size e' < size e",
+    "intent": "Termination measure of the normalisation system.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.nstep_wf",
+    "statement": "WellFounded (fun e' e : Expr => NStep e e')",
+    "intent": "Termination: no infinite normalisation sequence.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.nstep_size_lt"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.norm_reach",
+    "statement": "Star NStep e (norm e)",
+    "intent": "Every expression normalises to its canonical form.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.nstep_norm",
+    "statement": "NStep e e' → norm e = norm e'",
+    "intent": "Canonical forms are invariant under normalisation steps.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.norm_normal",
+    "statement": "¬ NStep (norm e) x",
+    "intent": "Canonical forms are normal forms.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.nstep_size_lt",
+      "Noema.Rewrite.nstep_norm",
+      "Noema.Rewrite.norm_reach"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.nstep_confluent",
+    "statement": "Star NStep e a → Star NStep e b → ∃ d, Star NStep a d ∧ Star NStep b d",
+    "intent": "Confluence of the normalisation/canonicalisation system.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.nstep_norm",
+      "Noema.Rewrite.norm_reach"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.normal_form_unique",
+    "statement": "Star NStep e n → (∀ x, ¬ NStep n x) → n = norm e",
+    "intent": "Normal forms are unique.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.nstep_norm",
+      "Noema.Rewrite.norm_reach"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.norm_obsEq",
+    "statement": "ObsEq P e (norm e)",
+    "intent": "Normalisation is sound.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.RwStar.obsEq",
+      "Noema.Rewrite.norm_reach"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.norm_refs_subset",
+    "statement": "∀ x ∈ (norm e).refs, x ∈ e.refs",
+    "intent": "Normalisation introduces no new references.",
+    "module": "Noema.Rewrite.Normal",
+    "depends_on": [
+      "Noema.Rewrite.RwStar.refs_subset"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Pat.matchE_sound",
+    "statement": "p.matchE e σ = some σ' → p.inst σ' = some e",
+    "intent": "Verified matcher: instantiating the pattern with the computed substitution gives back the term.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_ext",
+      "Noema.Rewrite.Pat.inst_ext"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Pat.matchE_ext",
+    "statement": "p.matchE e σ = some σ' → σ.Ext σ'",
+    "intent": "Matching only extends the substitution.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.Pat.inst_ext",
+    "statement": "σ.Ext σ' → p.inst σ = some e → p.inst σ' = some e",
+    "intent": "Instantiation is monotone.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleIteTrue_sound",
+    "statement": "ruleIteTrue.Sound  (∀ e e', ruleIteTrue.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleIteTrue is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleIteFalse_sound",
+    "statement": "ruleIteFalse.Sound  (∀ e e', ruleIteFalse.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleIteFalse is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleLetElim_sound",
+    "statement": "ruleLetElim.Sound  (∀ e e', ruleLetElim.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleLetElim is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleBeta_sound",
+    "statement": "ruleBeta.Sound  (∀ e e', ruleBeta.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleBeta is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleCaseCon_sound",
+    "statement": "ruleCaseCon.Sound  (∀ e e', ruleCaseCon.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleCaseCon is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleFold_sound",
+    "statement": "ruleFold.Sound  (∀ e e', ruleFold.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleFold is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleAddZeroR_sound",
+    "statement": "ruleAddZeroR.Sound  (∀ e e', ruleAddZeroR.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleAddZeroR is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleAddZeroL_sound",
+    "statement": "ruleAddZeroL.Sound  (∀ e e', ruleAddZeroL.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleAddZeroL is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleMulOneR_sound",
+    "statement": "ruleMulOneR.Sound  (∀ e e', ruleMulOneR.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleMulOneR is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.ruleMulOneL_sound",
+    "statement": "ruleMulOneL.Sound  (∀ e e', ruleMulOneL.apply e = some e' → BaseRw e e')",
+    "intent": "Every application of the registered rule ruleMulOneL is a base-rule instance.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.Pat.matchE_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.registry_sound",
+    "statement": "∀ rule ∈ registry, rule.Sound",
+    "intent": "Every registered rule is sound.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.registry_apply_obsEq",
+    "statement": "rule ∈ registry → rule.apply e = some e' → ObsEq P e e'",
+    "intent": "Applying a registered rule at the root is an observational equivalence.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.registry_sound",
+      "Noema.Rewrite.BaseRw.obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.applyAt_rw",
+    "statement": "(∀ e e', f e = some e' → BaseRw e e') → applyAt f path e = some e' → Rw e e'",
+    "intent": "Application at a path is contextual rewriting.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Rewrite.RewriteRule.applyAt_obsEq",
+    "statement": "rule ∈ registry → rule.applyAt path e = some e' → ObsEq P e e' ∧ ∀ x ∈ e'.refs, x ∈ e.refs",
+    "intent": "Applying a registered rule at any position is sound and authority-preserving.",
+    "module": "Noema.Rewrite.Rules",
+    "depends_on": [
+      "Noema.Rewrite.applyAt_rw",
+      "Noema.Rewrite.registry_sound",
+      "Noema.Rewrite.Rw.obsEq",
+      "Noema.Rewrite.Rw.refs_subset"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

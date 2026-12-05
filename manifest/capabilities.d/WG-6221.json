@@ -1,0 +1,88 @@
+[
+  {
+    "capability": "de Bruijn shifting/unshifting with standard lemmas and binding/substitution correctness",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Subst",
+      "Noema.Rewrite.Rel",
+      "Noema.Rewrite.Sound"
+    ],
+    "limitations": [
+      "Renaming is partial: it fails when a case alternative mentions a variable bound outside the alternative, because the number of variables an alternative binds is fixed only at run time (constructor arity) and the machine is untyped; rewriting through such alternatives is unsound for the untyped machine with arbitrary effect responses.",
+      "There is no capture-avoiding substitution e[v/x]; let-elimination is restricted to unused variables (unshift) instead."
+    ]
+  },
+  {
+    "capability": "Rule language: patterns with metavariables, replacement templates, side conditions, verified matcher",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Rules"
+    ],
+    "limitations": [
+      "Patterns match type annotations, names and constructor indices literally (no metavariables for types or lists); the case-of-constructor, folding and beta rules use template operations on whole subterms instead."
+    ]
+  },
+  {
+    "capability": "Contextual soundness of rewriting (all contexts, including fn bodies, case alternatives, argument lists; also inside definition bodies)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Sim",
+      "Noema.Rewrite.Bisim",
+      "Noema.Rewrite.Sound"
+    ],
+    "limitations": [
+      "Stated for ObsEq (first-order observations, closures opaque); holds for every program and every expression, closed or not."
+    ]
+  },
+  {
+    "capability": "Base rules: constant folding, if true/false, let-elimination, beta to let, case of constructor, int.add/int.mul identities",
+    "status": "partial",
+    "modules": [
+      "Noema.Rewrite.Sound",
+      "Noema.Rewrite.Rules"
+    ],
+    "limitations": [
+      "int.add x 0 → x, 0 + x → x, x * 1 → x are proven only for x an integer literal: for x a variable or fn they are NOT observational equivalences (an effect environment may answer with a boolean, giving failure vs value; a closure gives stuck vs value), so the value-form version requested cannot be proven.",
+      "let-elimination requires the bound value to be a literal or fn: an unbound variable is observable as stuck.",
+      "case-of-constructor produces nested lets (no substitution); beta produces a let and requires the function not to refer to itself."
+    ]
+  },
+  {
+    "capability": "Composition of sound rewrites",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Sound"
+    ],
+    "limitations": []
+  },
+  {
+    "capability": "Normalisation system with termination proof and canonicalisation with confluence proof",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Normal"
+    ],
+    "limitations": [
+      "The designated system is constant folding of non-failing primitives on literals plus if true/false; confluence is proven directly via an invariant normal-form function rather than via Newman's lemma."
+    ]
+  },
+  {
+    "capability": "Effect/authority preservation of rewriting (refs e' ⊆ refs e)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Sound",
+      "Noema.Rewrite.Normal",
+      "Noema.Rewrite.Rules"
+    ],
+    "limitations": []
+  },
+  {
+    "capability": "Rule registry and application at a path with soundness theorems",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rewrite.Rules"
+    ],
+    "limitations": [
+      "Soundness theorem names are stored as strings in RewriteRule.soundness; the link is checked by registry_sound and by the manifest audit, not by the structure type."
+    ]
+  }
+]

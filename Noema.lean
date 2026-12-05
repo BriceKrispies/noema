@@ -58,3 +58,10 @@ import Noema.Persist.Sound
 import Noema.Persist.Ops
 import Noema.Backend.Host
 import Noema.Backend.LeanGen
+import Noema.Rewrite.Subst
+import Noema.Rewrite.Rel
+import Noema.Rewrite.Sim
+import Noema.Rewrite.Bisim
+import Noema.Rewrite.Sound
+import Noema.Rewrite.Normal
+import Noema.Rewrite.Rules
