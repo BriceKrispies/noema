@@ -1,0 +1,20 @@
+[
+  {
+    "capability": "NMIR v1 codec: total decoder ByteArray -> Except String Module and encoder for nyn's optimised whole-program MIR (nyn docs/nmir.md)",
+    "status": "implemented",
+    "modules": ["Noema.Nyn.NMIR"],
+    "limitations": [
+      "decode (encode m) = some m is not proved; it is checked by #guard on a hand-built module and by noema-nmir-test on real files (the valley renderer's 11,153,641-byte NMIR round-trips byte for byte).",
+      "Descriptor values (signatures, conventions, target, parameters, returns, facts, value representations) are kept as their nyn Debug-rendering text (NMIR forms), not parsed into structured Lean types.",
+      "NMIR v1 carries no debug-information section (variable tables, inline sites, spans), so it does not determine nyn's .ll byte for byte."
+    ]
+  },
+  {
+    "capability": "nyn canon digest table (nyn.canon.v1) recomputed from a decoded NMIR module",
+    "status": "implemented",
+    "modules": ["Noema.Nyn.NMIRCanon"],
+    "limitations": [
+      "Agreement with nyn check --canon is checked by noema-nmir-test (all 2,882 rows identical on the valley renderer), not proved."
+    ]
+  }
+]

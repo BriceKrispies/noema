@@ -89,3 +89,8 @@ lean_exe noemanativetest where
   exeName := "noema-native-test"
   root := `NoemaTests.NativeTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- NMIR round trip and canon-digest comparison against nyn (WG-6233). -/
+lean_exe noemanmirtest where
+  exeName := "noema-nmir-test"
+  root := `NoemaShell.NmirTestMain

@@ -40,7 +40,7 @@ def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 def compress (h : Array UInt32) (data : ByteArray) (off : Nat) : Array UInt32 := Id.run do
   let mut w : Array UInt32 := Array.replicate 64 0
   for t in [0:16] do
-    let b := fun (j : Nat) => ((data.data[off + 4 * t + j]?.getD 0)).toUInt32
+    let b := fun (j : Nat) => ((data[off + 4 * t + j]?.getD 0)).toUInt32
     w := w.setIfInBounds t ((b 0 <<< 24) ||| (b 1 <<< 16) ||| (b 2 <<< 8) ||| b 3)
   for t in [16:64] do
     let x := (w[t - 15]?.getD 0)
