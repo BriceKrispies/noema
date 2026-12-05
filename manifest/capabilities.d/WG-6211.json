@@ -1,0 +1,26 @@
+[
+  {
+    "capability": "Canonical deterministic encoding and verified prefix decoding of all semantic data and snapshots",
+    "status": "implemented",
+    "modules": [
+      "Noema.Graph.Canon"
+    ],
+    "limitations": [
+      "Decoders of nested types use input-length fuel (proved adequate)",
+      "UInt64 is encoded as a LEB128 natural, not fixed 8 bytes",
+      "Decoding is lenient about non-minimal LEB128 forms; encoding is canonical, so encode is injective but decode is not required to reject non-canonical input"
+    ]
+  },
+  {
+    "capability": "Pure SHA-256 over bytes and content identifiers (objects, snapshots)",
+    "status": "partial",
+    "modules": [
+      "Noema.Graph.Hash"
+    ],
+    "limitations": [
+      "SHA-256 is validated by NIST vectors at compile time (#guard), not formally verified",
+      "ContentId equality is never used as proof of object equality; use sameContent / sameSnapshot",
+      "snapshotId hashes (ObjId, ContentId) pairs, not referenced contents"
+    ]
+  }
+]

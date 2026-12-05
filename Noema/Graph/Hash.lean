@@ -1,0 +1,166 @@
+import Noema.Graph.Canon
+/-!
+# Content identity
+
+Pure SHA-256 (FIPS 180-4) over bytes, and the content identifiers built from it.
+
+**Hashing assumption.**  A `ContentId` is an *index*, never evidence of equality:
+the authority on whether two objects are equal is comparison of their canonical
+encodings (`sameContent`, `sameContent_iff`), which is injective
+(`Noema.Canon.encObject_injective`).  SHA-256 is assumed collision resistant only
+for the purposes of fast lookup and deduplication; a hash collision is detected
+(and harmless) because candidates are confirmed with `sameContent`.
+
+The implementation is a direct transcription of the standard on `ByteArray` /
+`Array UInt32`; its correctness is checked against the NIST test vectors at
+compile time (`#guard`), not proved.
+-/
+namespace Noema.Hash
+open Noema.Canon
+
+/-- Round constants: first 32 bits of the fractional parts of the cube roots of
+the first 64 primes. -/
+def K : Array UInt32 := #[
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]
+
+/-- Initial hash value. -/
+def H0 : Array UInt32 :=
+  #[0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+
+def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
+
+/-- Process the 64-byte block of `data` starting at `off`. -/
+def compress (h : Array UInt32) (data : ByteArray) (off : Nat) : Array UInt32 := Id.run do
+  let mut w : Array UInt32 := Array.replicate 64 0
+  for t in [0:16] do
+    let b := fun (j : Nat) => (data.get! (off + 4 * t + j)).toUInt32
+    w := w.set! t ((b 0 <<< 24) ||| (b 1 <<< 16) ||| (b 2 <<< 8) ||| b 3)
+  for t in [16:64] do
+    let x := w[t - 15]!
+    let y := w[t - 2]!
+    let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
+    let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
+    w := w.set! t (w[t - 16]! + s0 + w[t - 7]! + s1)
+  let mut a := h[0]!
+  let mut b := h[1]!
+  let mut c := h[2]!
+  let mut d := h[3]!
+  let mut e := h[4]!
+  let mut f := h[5]!
+  let mut g := h[6]!
+  let mut hh := h[7]!
+  for t in [0:64] do
+    let s1 := rotr e 6 ^^^ rotr e 11 ^^^ rotr e 25
+    let ch := (e &&& f) ^^^ ((~~~e) &&& g)
+    let t1 := hh + s1 + ch + K[t]! + w[t]!
+    let s0 := rotr a 2 ^^^ rotr a 13 ^^^ rotr a 22
+    let maj := (a &&& b) ^^^ (a &&& c) ^^^ (b &&& c)
+    let t2 := s0 + maj
+    hh := g
+    g := f
+    f := e
+    e := d + t1
+    d := c
+    c := b
+    b := a
+    a := t1 + t2
+  return #[h[0]! + a, h[1]! + b, h[2]! + c, h[3]! + d, h[4]! + e, h[5]! + f, h[6]! + g, h[7]! + hh]
+
+/-- Message padding: `0x80`, zeros up to 56 mod 64, then the bit length as 64-bit big endian. -/
+def pad (data : ByteArray) : ByteArray := Id.run do
+  let len := data.size
+  let mut out := data.push 0x80
+  for _ in [0:(55 + 64 - len % 64) % 64] do
+    out := out.push 0
+  let bits := len * 8
+  for i in [0:8] do
+    out := out.push (UInt8.ofNat (bits / 2 ^ (8 * (7 - i)) % 256))
+  return out
+
+/-- SHA-256 digest (32 bytes). -/
+def sha256 (data : ByteArray) : ByteArray := Id.run do
+  let msg := pad data
+  let mut h := H0
+  for blk in [0:msg.size / 64] do
+    h := compress h msg (64 * blk)
+  let mut out := ByteArray.empty
+  for i in [0:8] do
+    let x := h[i]!
+    out := out.push (x >>> 24).toUInt8
+    out := out.push (x >>> 16).toUInt8
+    out := out.push (x >>> 8).toUInt8
+    out := out.push x.toUInt8
+  return out
+
+/-- SHA-256 on lists of bytes. -/
+def sha256Bytes (l : List UInt8) : List UInt8 := (sha256 ⟨⟨l⟩⟩).data.toList
+
+/-- Lower-case hexadecimal SHA-256 digest of a byte string. -/
+def sha256Hex (l : List UInt8) : String := toHex (sha256Bytes l)
+
+-- NIST FIPS 180-4 / CAVS test vectors (checked at compile time; adds no axiom).
+#guard sha256Hex "".toUTF8.data.toList ==
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+#guard sha256Hex "abc".toUTF8.data.toList ==
+  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+#guard sha256Hex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".toUTF8.data.toList ==
+  "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+
+/-! ### Content identifiers -/
+
+/-- Content identity of a semantic object: the SHA-256 of its canonical encoding, in hex. -/
+structure ContentId where
+  hex : String
+  deriving DecidableEq, Repr, Inhabited
+
+instance : Ord ContentId := ⟨fun a b => compare a.hex b.hex⟩
+instance : LT ContentId := ⟨fun a b => a.hex < b.hex⟩
+instance : DecidableRel (α := ContentId) (· < ·) := fun a b => inferInstanceAs (Decidable (a.hex < b.hex))
+
+def contentIdOf (o : SemObject) : ContentId := ⟨sha256Hex (encObject o)⟩
+
+/-- Identity of a whole snapshot: the hash of the canonical encoding of its
+`(ObjId, ContentId-hex)` pairs sorted by object id.  It hashes the *identifiers
+and content ids* of the entries, not the contents of objects they reference, so
+reference cycles between objects are harmless.  Like every `ContentId` it is an
+index; equality of snapshots is `encSnapshot` equality. -/
+def snapshotId (s : Snapshot) : ContentId :=
+  let pairs := s.entries.map fun p => (p.1, (contentIdOf p.2).hex)
+  let sorted := pairs.mergeSort fun a b => decide (a.1 ≤ b.1)
+  ⟨sha256Hex (encList (fun p : String × String => encStr p.1 ++ encStr p.2) sorted)⟩
+
+/-- Content equality is decided on canonical encodings, not on hashes. -/
+def sameContent (a b : SemObject) : Bool := encObject a == encObject b
+
+theorem sameContent_iff (a b : SemObject) : sameContent a b = true ↔ a = b := by
+  constructor
+  · intro h
+    exact encObject_injective (by simpa [sameContent] using h)
+  · intro h
+    subst h
+    simp [sameContent]
+
+/-- Snapshot equality, likewise decided on encodings. -/
+def sameSnapshot (a b : Snapshot) : Bool := encSnapshot a == encSnapshot b
+
+theorem sameSnapshot_iff (a b : Snapshot) : sameSnapshot a b = true ↔ a = b := by
+  constructor
+  · intro h
+    exact encSnapshot_injective (by simpa [sameSnapshot] using h)
+  · intro h
+    subst h
+    simp [sameSnapshot]
+
+/-- Equal objects have equal content ids (the converse needs collision resistance
+and is deliberately not claimed). -/
+theorem contentIdOf_congr {a b : SemObject} (h : a = b) : contentIdOf a = contentIdOf b := by
+  subst h; rfl
+
+end Noema.Hash
