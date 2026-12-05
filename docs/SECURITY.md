@@ -24,8 +24,9 @@ policy type has the single constructor `none`.
 ## What each layer guarantees on Windows
 
 - **AppContainer, one profile per launch** (`CreateAppContainerProfile`, profile
-  `noema.sbx.<pid>.<counter>`, deleted after the run; launched with
-  `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; WG-6268). Because the SID is unique to the launch, the
+  `noema.sbx.<pid>.<counter>` or, when the caller names it, `noema.run.<unique>` whose SID is reported
+  by `Sandbox.profileSid` before the launch; deleted after the run; launched with
+  `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; WG-6268, WG-6275). Because the SID is unique to the launch, the
   ACEs it receives on grant directories are never shared: revoking them (`REVOKE_ACCESS` removes every
   ACE of a SID) cannot take access from a concurrent launch, so launches may run in parallel.
   The process token is a low-box token whose only identity is the AppContainer SID.
@@ -147,12 +148,21 @@ same with or without an input. The decoder is total and bounded by the input len
 `render.poses` in mode `serve` (`plugins/nyn/scripts/render-serve.ps1`) runs the renderer inside the sandbox
 in its `--serve` mode, which reads step events from a named pipe. The default DACL of a named pipe
 excludes AppContainer tokens, so the supervisor creates the pipe `\.\pipe\noema-rserve-<pid>` with a
-DACL naming only the owner, SYSTEM and the AppContainer SID of the `noema.sandbox.v1` profile (since WG-6268 profiles are per launch, so `scripts/render-serve.ps1` no longer matches the launched SID and needs a launch option that names a fixed profile; open), the
-last with read access only (no write, no other pipe). The sandboxed process receives no inherited
-handle for it; it opens the pipe by name. Its other grants are unchanged apart from write access to
-the per-run server instance directory and output directory. Checked without the renderer by a
-stand-in server running through `Sandbox.launch`, which opened the pipe, read it and wrote its
-instance and output directories.
+DACL naming only the owner, SYSTEM and the AppContainer SID of this run's profile, the last with read
+access only (no write, no other pipe). There is no fixed shared SID: the supervisor picks a profile name
+unique to the run, `noema.run.<pid>.<ticks>`, and asks the launcher for its SID before anything runs
+(`noema-sandbox-demo.exe --profile-sid <name>`, which is `Sandbox.profileSid`; it derives the SID from the
+name and creates nothing). The launch then runs with `--profile <name>` (`SandboxConfig.profile`): the
+launcher creates that profile, which must not already exist (a name in use is refused, so two launches
+never share a SID), and deletes it after the run like any other profile. A caller's name must match
+`noema.run.<unique>` ([A-Za-z0-9._-], at most 47 characters after the prefix); any other name, such as
+the retired `noema.sandbox.v1`, is refused before anything is created. The sandboxed process receives no
+inherited handle for the pipe; it opens the pipe by name. Its other grants are unchanged apart from write
+access to the per-run server instance directory and output directory.
+Checked without the renderer: `render-serve.ps1 -PipeProbe` runs `tools/probe/probe.c` (`probe pipe <name>`,
+a stand-in that only opens the pipe) through `Sandbox.launch` with the run's profile; the supervisor reports
+`SHUTDOWN probe-connected`, so the pipe opened inside the sandbox under that SID (`scripts/sandbox-demo.sh`
+has this check).
 
 
 ## Checking Lean proof evidence (WG-6238)

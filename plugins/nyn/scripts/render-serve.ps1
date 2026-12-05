@@ -4,17 +4,21 @@
 # What it does, in the order it does it (the protocol is the one of tools/nemora_render/serve/serve.ps1 + submit.ps1,
 # README "Render server"; golden-1 was captured exactly so):
 #   1. takes the machine-wide GPU lock (the mutexes of C:\dev\gpu-lock\gpu-run.ps1, heavy job) unless -NoLock;
-#   2. creates the events pipe \\.\pipe\noema-rserve-<pid> with a DACL that grants read access to exactly one
-#      principal besides the owner and SYSTEM: the AppContainer SID of the Noema sandbox profile (the default pipe
-#      DACL excludes AppContainers, so without this the sandboxed server could not connect);
-#   3. starts noema-sandbox-demo.exe, which runs `nemora_render <world> <spv> --serve <inst> --size WxH
-#      --scene-file <scene> --events <pipe>` inside AppContainer + Job Object (grants: read world, spv, inputs;
+#   2. chooses a sandbox profile unique to this run (`noema.run.<pid>.<ticks>`), asks the launcher for the AppContainer
+#      SID that profile will run under (`noema-sandbox-demo.exe --profile-sid`, before anything runs), and creates the
+#      events pipe \\.\pipe\noema-rserve-<pid> with a DACL that grants read access to exactly that SID besides the owner
+#      and SYSTEM (the default pipe DACL excludes AppContainers). No fixed shared SID is used (WG-6268);
+#   3. starts noema-sandbox-demo.exe `--profile <run profile>`, which runs `nemora_render <world> <spv> --serve <inst>
+#      --size WxH --scene-file <scene> --events <pipe>` inside AppContainer + Job Object (grants: read world, spv, inputs;
 #      write instance directory and output directory);
 #   4. pumps `--` step groups into the pipe until server.ready, writes req-1.txt (the request golden-1 used),
 #      pumps until req-1.done, writes the quit request, pumps until the server exits;
 #   5. prints the answer (req-1.result) and the sandbox driver's `EXIT <code> timedOut= mem= cpu=` line.
-# Prints `SHUTDOWN clean|pipe-closed|killed-after-quit|kill-failed|not-requested` (how the server ended after the quit request).
-# Exit status: 0 request answered `status ok`; 3 refused; 1 server failed; 124 timed out.
+# With -PipeProbe the sandboxed program is `probe pipe <pipe>` (tools/probe/probe.c, a stand-in that only opens the pipe):
+# no GPU, no renderer. It proves the events pipe opens inside the sandbox; the supervisor then ends the run.
+# Prints `SHUTDOWN clean|pipe-closed|killed-after-quit|kill-failed|not-requested|probe-connected` (how the server ended
+# after the quit request).
+# Exit status: 0 request answered `status ok` (or probe connected); 3 refused; 1 server failed; 124 timed out.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
     [Parameter(Mandatory = $true)][string]$Launcher,
@@ -29,14 +33,15 @@ param(
     [UInt64]$MemBytes = 17179869184,
     [UInt64]$CpuMs = 600000,
     [int]$TimeoutMin = 30,
-    [switch]$NoLock
+    [switch]$NoLock,
+    [switch]$PipeProbe
 )
 $ErrorActionPreference = 'Stop'
 $Run = (Resolve-Path $Run).Path
 $inDir = Join-Path $Run 'in'
 $outDir = Join-Path $Run 'out'
 $inst = Join-Path $Run 'serve'
-New-Item -ItemType Directory -Force $inst, $outDir | Out-Null
+New-Item -ItemType Directory -Force $inDir, $inst, $outDir | Out-Null
 $log = Join-Path $Run 'supervisor.log'
 function Say([string]$m) { Add-Content -Path $log -Value "$((Get-Date).ToString('s')) $m"; Write-Host $m }
 
@@ -68,18 +73,15 @@ function Unlock-Gpu {
 
 $proc = $null; $pipe = $null; $code = 1; $shutdown = 'not-requested'
 try {
-    # --- events pipe readable by the sandbox's AppContainer SID only ---
-    Add-Type -Namespace Noema -Name Ac -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("userenv.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern int DeriveAppContainerSidFromAppContainerName(string name, out System.IntPtr sid);
-[System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string str);
-'@
-    $p = [IntPtr]::Zero
-    if ([Noema.Ac]::DeriveAppContainerSidFromAppContainerName('noema.sandbox.v1', [ref]$p) -ne 0) { throw 'cannot derive the AppContainer SID of noema.sandbox.v1' }
-    $sidStr = ''
-    [void][Noema.Ac]::ConvertSidToStringSid($p, [ref]$sidStr)
+    # --- this run's sandbox profile and the SID it will run under (known before the child runs) ---
+    $profile = "noema.run.$PID.$((Get-Date).Ticks)"
+    $sidLine = @(& $Launcher --profile-sid $profile 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -like 'SID *' })
+    if ($LASTEXITCODE -ne 0 -or $sidLine.Count -ne 1) { throw "the sandbox launcher did not report the SID of profile $profile" }
+    $sidStr = ($sidLine[0] -replace '^SID\s+', '').Trim()
     $acSid = New-Object System.Security.Principal.SecurityIdentifier($sidStr)
+    Say "sandbox profile $profile, SID $sidStr"
+
+    # --- events pipe readable by this run's AppContainer SID only ---
     $sec = New-Object System.IO.Pipes.PipeSecurity
     $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
     $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($me, [System.IO.Pipes.PipeAccessRights]::FullControl, 'Allow')))
@@ -94,13 +96,16 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
         [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::Asynchronous, 0, 4096, $sec)
     $chunk = [System.Text.Encoding]::ASCII.GetBytes(("--`n" * 1024))
 
-    # --- the server, inside the sandbox ---
+    # --- the server, inside the sandbox (or the pipe stand-in with -PipeProbe) ---
     $a = @($Exe, '--grant-r', $World, '--grant-r', $Spv, '--grant-r', $inDir, '--grant-w', $inst, '--grant-w', $outDir)
     foreach ($d in ($Stage -split ';' | Where-Object { $_ })) { $a += @('--stage', $d) }
     $wallMs = [UInt64]($TimeoutMin * 60000 - 30000)
-    $a += @('--mem', "$MemBytes", '--cpu', "$CpuMs", '--wall', "$wallMs", '--',
-        $World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
-        '--events', "\\.\pipe\$pipeName")
+    $a += @('--mem', "$MemBytes", '--cpu', "$CpuMs", '--wall', "$wallMs", '--profile', $profile, '--')
+    if ($PipeProbe) { $a += @('pipe', "\\.\pipe\$pipeName") }
+    else {
+        $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
+            '--events', "\\.\pipe\$pipeName")
+    }
     $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $Run 'sandbox.out') -RedirectStandardError (Join-Path $Run 'sandbox.err')
     Say "sandbox driver pid $($proc.Id)"
@@ -155,6 +160,10 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
     }
     $pipe.EndWaitForConnection($wait)
     Say 'server connected to the events pipe'
+    if ($PipeProbe) {
+        Say "pipe probe: the sandboxed process (profile $profile) opened \\.\pipe\$pipeName"
+        $shutdown = 'probe-connected'; $code = 0
+    } else {
     $limit = $TimeoutMin * 60
     $ready = Join-Path $inst 'server.ready'
     $r = Invoke-Pump { Test-Path $ready } $limit
@@ -176,6 +185,7 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
         } else {
             Say "request failed: $r"; $code = if ($r -eq 'timeout') { 124 } else { 1 }
         }
+    }
     }
 } catch {
     Say "error: $_"; $code = 1

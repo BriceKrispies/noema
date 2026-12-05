@@ -178,6 +178,15 @@ def timeLaunch (repo : System.FilePath) : IO Unit := do
 
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let repo ← IO.currentDir
+  if args.contains "--warm" then
+    -- scripts/test.sh's untimed build step: build the persistent staged toolchain the timed Lean checks use
+    -- (ProofCheck.ensureStage), so that no timed run pays for it (WG-6275).  Runs no Lean.
+    match ← locate repo with
+    | .error e => IO.println s!"warm: {e}"; return 1
+    | .ok t =>
+      let dir ← ensureStage t
+      IO.println s!"warm: staged toolchain {dir}"
+      return 0
   if args.contains "--timing" then
     timeLaunch repo
     return 0

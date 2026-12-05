@@ -16,27 +16,37 @@ FULL=0
 [ "${1:-}" = "--full" ] && FULL=1
 
 # target  exe  extra-argument  lane
-# Lane "lean": runs Lean or lake (evidence imports the Noema oleans; native, primitive and tool
-# build through `lake build` inside the test process).  Those run one after another, never beside
-# each other: a concurrent `lake build` made the evidence run fail with "unknown module" (WG-6266).
-# Lane "free": no Lean, no lake.  The two lanes are the two test processes allowed at once.
+# The two lanes are the two test processes allowed at once; each runs its tests one after another.
+# Lane "lean" holds the evidence run alone: it imports the Noema oleans in sandboxed Lean processes.
+# Lane "free" holds the rest.  Native, primitive and tool tests call `lake build Noema:static
+# NoemaShell:static` (NativeBuild.ensureRuntime) inside their process; the untimed build step above has
+# built those archives, so that call is a no-op, and a no-op rewrites no olean, trace or archive (checked
+# by file times, WG-6275).  Measured: putting them beside the evidence run made the two lanes compete for
+# the CPU and did not shorten the run.
 TESTS="
 noemaevidencetest noema-evidence-test takes-full lean
-noemanativetest noema-native-test - lean
-noemaprimitivetest noema-primitive-test - lean
-noematooltest noema-tool-test - lean
+noemanativetest noema-native-test - free
+noemaprimitivetest noema-primitive-test - free
+noematooltest noema-tool-test - free
 noemastoretest noema-store-test - free
 noemagcctest noema-gcc-test - free
 noemagatetest noema-gate-test takes-full free
 noemawasmnumdiff noema-wasm-num-diff takes-full free
 "
 
-# Build every test executable first.  Not part of the timed run.
+# Build every test executable first, then warm the caches the timed tests use (WG-6275): the native
+# runtime archives (the same targets NativeBuild.ensureRuntime builds) and the persistent staged toolchain
+# (`noema-evidence-test --warm`, ProofCheck.ensureStage).  Not part of the timed run.
 targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr '\n' ' ')
 build_start=$(date +%s%N)
-if ! lake build $targets > out-test-build.log 2>&1; then
+if ! lake build $targets Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
+  exit 1
+fi
+if ! ./.lake/build/bin/noema-evidence-test.exe --warm >> out-test-build.log 2>&1; then
+  tail -5 out-test-build.log
+  echo "cache warm-up failed (see out-test-build.log)"
   exit 1
 fi
 build_ms=$(( ($(date +%s%N) - build_start) / 1000000 ))
