@@ -17,6 +17,8 @@ structure Hooks where
   persist : Server → Server → IO (Option String) := fun _ _ => pure none
   /-- Fresh state after a failed persist. -/
   reload : Server → IO Server := pure
+  /-- Methods implemented by the shell (they need files or processes). -/
+  shell : List (String × String × (Server → J → IO (Except (Int × String × J) J))) := []
 
 def storeChanged (a b : Server) : Bool :=
   a.api.store.revs.length != b.api.store.revs.length || a.api.store.branches != b.api.store.branches ||
@@ -27,7 +29,15 @@ def stripRight (s : String) : String := String.ofList (s.toList.reverse.dropWhil
 
 /-- Answer one line, persisting if needed. -/
 def step (h : Hooks) (st : Server) (line : String) : IO (Server × String) := do
-  let (st', resp) := st.handle line
+  if let .ok req := parse line then
+    if let some (.str m) := req.get? "method" then
+      if let some (_, _, f) := h.shell.find? (·.1 == m) then
+        let id := (req.get? "id").getD .null
+        let r ← try f st ((req.get? "params").getD (.obj [])) catch e => pure (.error (5, s!"shell failure: {e}", .null))
+        return (st, match r with
+          | .ok j => (ok id j).render
+          | .error (c, msg, d) => (err id c msg d).render)
+  let (st', resp) := st.handle line (h.shell.map fun (n, d, _) => (n, d))
   if storeChanged st st' then
     match ← h.persist st st' with
     | none => pure (st', resp)

@@ -54,7 +54,7 @@ def incrCall (sv : Server) (m : String) (p : J) : Option (R (Server × J)) :=
           ("guarantee", .str "Noema.Incr.checkCache_values")])
   | _ => none
 
-def Server.handleJ (sv : Server) (req : J) : Server × J :=
+def Server.handleJ (sv : Server) (req : J) (extra : List (String × String) := []) : Server × J :=
   let id := (req.get? "id").getD .null
   let params := (req.get? "params").getD (.obj [])
   match req.get? "method" with
@@ -66,12 +66,12 @@ def Server.handleJ (sv : Server) (req : J) : Server × J :=
       match incrCall sv m params with
       | some (.ok (sv', r)) => (sv', ok id r)
       | some (.error (c, msg, d)) => (sv, err id c msg d)
-      | none => let (a, r) := Api.handleJ deployDescriptions sv.api req; ({ sv with api := a }, r)
-  | _ => let (a, r) := Api.handleJ deployDescriptions sv.api req; ({ sv with api := a }, r)
+      | none => let (a, r) := Api.handleJ (deployDescriptions ++ extra) sv.api req; ({ sv with api := a }, r)
+  | _ => let (a, r) := Api.handleJ (deployDescriptions ++ extra) sv.api req; ({ sv with api := a }, r)
 
-def Server.handle (sv : Server) (line : String) : Server × String :=
+def Server.handle (sv : Server) (line : String) (extra : List (String × String) := []) : Server × String :=
   match parse line with
   | .error e => (sv, (err .null eParse e).render)
-  | .ok req => let (sv', r) := sv.handleJ req; (sv', r.render)
+  | .ok req => let (sv', r) := sv.handleJ req extra; (sv', r.render)
 
 end Noema.Api

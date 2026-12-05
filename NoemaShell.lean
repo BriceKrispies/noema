@@ -7,3 +7,4 @@ import NoemaShell.Store
 import NoemaShell.Rt
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
+import NoemaShell.ExecMethods

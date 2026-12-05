@@ -1,0 +1,3 @@
+{"jsonrpc":"2.0","id":1,"method":"txn.commit","params":{"message":"hello","ops":[{"put":["main",{"defn":{"params":0,"ty":{"arrow":["unit",["host.console.write"],"int"]},"body":{"named":{"lam":{"self":"f","x":"u","dom":"unit","eff":["host.console.write"],"cod":"int","body":{"let":["_",{"perform":["host.console.write",{"lit":{"str":"hello from a sandboxed Noema program\n"}}]},{"lit":{"int":42}}]}}}}}}]}]}}
+{"jsonrpc":"2.0","id":2,"method":"exec.native","params":{"entry":"main","workspace":"hello","compare":true}}
+{"jsonrpc":"2.0","id":3,"method":"exec.native","params":{"entry":"main","workspace":"hello","grants":[{"kind":"host.console.write"}],"compare":true}}

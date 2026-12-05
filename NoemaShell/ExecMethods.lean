@@ -1,0 +1,135 @@
+import Noema
+import NoemaShell.NativeBuild
+import NoemaShell.NativeRun
+/-!
+# Shell-provided API methods: native compilation and sandboxed execution
+
+These methods need the file system and processes, so they live in the shell.
+Every decision is still made by pure code: lowering (`Noema.Compile.lower`,
+proven to simulate the reference machine), code generation
+(`Noema.Backend.genLean`), the effective authority
+(`Noema.Authority.effective`: requested ∩ permitted ∩ granted) and every
+runtime effect decision (`Noema.Backend.hostPlan` → `authorize`).
+
+* requested: the latent effects of the entry definition's type;
+* permitted: the operator's compilation policy (`--permit`, default empty);
+* granted: the caller's `grants` for this execution.
+
+With the defaults the effective authority is empty and every host request is
+denied, by `Noema.Authority.default_deny`.
+-/
+namespace NoemaShell.Exec
+open Noema Noema.Json Noema.Api Noema.Compile Noema.Authority Noema.Backend NoemaShell
+
+def kindName (k : Kind) : String := k.op
+
+def decKind (s : String) : D Kind :=
+  match Kind.all.find? (fun k => k.op == s) with
+  | some k => .ok k
+  | none => .error s!"unknown capability kind '{s}' (use a host effect id such as host.console.write)"
+
+def decScope : J → D Scope
+  | .str "any" => .ok .any
+  | .str "unscoped" => .ok .unscoped
+  | .obj [("path", .str p)] => match parsePath p with
+    | .ok cs => .ok (.path cs)
+    | .error e => .error s!"bad path scope: {e}"
+  | _ => .error "scope must be \"any\", \"unscoped\" or {\"path\": \"a/b\"} (network scopes: not available for native execution)"
+
+def decCap (j : J) : D Capability := do
+  let k ← decKind (← fieldStr j "kind")
+  let sc ← match j.get? "scope" with
+    | some s => decScope s
+    | none => .ok .unscoped
+  .ok ⟨k, sc⟩
+
+def decPolicy (j : J) : D Policy := decList decCap j
+
+def encScope : Scope → J
+  | .any => .str "any"
+  | .unscoped => .str "unscoped"
+  | .path cs => .obj [("path", .str ("/".intercalate cs))]
+  | .net _ lo hi => .obj [("net", .arr [.num lo, .num hi])]
+
+def encPolicy (p : Policy) : J :=
+  .arr (p.map fun c => .obj [("kind", .str (kindName c.kind)), ("scope", encScope c.scope)])
+
+abbrev IOR := IO (Except (Int × String × J) J)
+
+def failJ (code : Int) (msg : String) (d : J := .null) : IOR := pure (.error (code, msg, d))
+
+/-- Prepare: the program, its manifest and effective authority. -/
+def prepare (sv : Server) (permitted : Policy) (p : J) :
+    Except (Int × String × J) (IRProgram × AuthorityManifest × Revision × String) := do
+  let rv ← revOf sv.api p
+  let entryId := match p.get? "entry" with | some (.str e) => e | _ => "main"
+  let granted ← match p.get? "grants" with
+    | some j => liftD (decPolicy j)
+    | none => .ok []
+  let some d := rv.snapshot.toProgram.def? entryId | fail eNotFound s!"no definition '{entryId}'"
+  let entry : Expr := .app (.ref entryId []) (.lit .unit)
+  match Check.infer rv.snapshot.toProgram [] (latentEffects d.ty) entry with
+  | .error dg => fail eType s!"entry '{entryId}' must have type unit -[effects]-> τ" (encDiag dg)
+  | .ok _ => pure ()
+  match Check.checkSnapshot rv.snapshot with
+  | .error es => fail eType s!"revision {rv.id} does not type check ({es.length} objects)"
+  | .ok () => pure ()
+  let prog ← match lower rv.snapshot entry with
+    | .ok prog => .ok prog
+    | .error _ => fail eRejected "lowering failed"
+  let man : AuthorityManifest :=
+    { defaultManifest with requested := requestedOfEntry d.ty, permitted, granted, enforced := granted,
+                           executionPolicy := "api", semanticRevision := rv.snapId.hex,
+                           artifactId := entryId }
+  .ok (prog, man, rv, entryId)
+
+def manifestJ (man : AuthorityManifest) : J :=
+  .obj [("requested", encPolicy man.requested), ("permitted", encPolicy man.permitted),
+        ("granted", encPolicy man.granted),
+        ("effective", encPolicy (effective man.requested man.permitted man.granted)),
+        ("semanticRevision", .str man.semanticRevision)]
+
+def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
+  match prepare sv permitted p with
+  | .error e => pure (.error e)
+  | .ok (prog, man, _, _) =>
+    match ← NativeBuild.buildNative repo (genLean prog man) with
+    | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
+    | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool b.cached),
+                               ("manifest", manifestJ man),
+                               ("kernelChecked", .str "generated definitions elaborated by the Lean kernel"),
+                               ("next", .arr [.str "exec.native"])]))
+
+def safeName (s : String) : String := String.ofList (s.toList.map fun c => if c.isAlphanum then c else '-')
+
+def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
+  match prepare sv permitted p with
+  | .error e => pure (.error e)
+  | .ok (prog, man, _, entryId) =>
+    match ← NativeBuild.buildNative repo (genLean prog man) with
+    | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
+    | .ok b =>
+      let ws := match p.get? "workspace" with | some (.str w) => safeName w | _ => safeName entryId
+      let root := repo / "out" / "workspaces" / ws
+      IO.FS.createDirAll root
+      let eff := man.authority
+      for (d, _) in NativeRun.fsGrants (effective eff.requested eff.permitted eff.granted) do
+        IO.FS.createDirAll (d.foldl (fun (acc : System.FilePath) (c : String) => acc / c) root)
+      let r ← NativeRun.runNative b.exe eff root
+      let outcome := match parse r.outcome with | .ok j => j | .error _ => .str r.outcome
+      let reference := if (match p.get? "compare" with | some (.bool true) => true | _ => false) then
+          let (ro, rh) := refRun prog eff 50000000 1000 {} prog.start
+          J.obj [("outcome", match parse ro.json with | .ok j => j | .error _ => .str ro.json), ("console", .str rh.console),
+                 ("agrees", .bool (ro.json == r.outcome && rh.console == r.console))]
+        else .null
+      pure (.ok (.obj [("artifact", .str b.hash), ("manifest", manifestJ man), ("outcome", outcome),
+                       ("exitCode", .num r.exitCode.toNat), ("console", .str r.console),
+                       ("workspace", .str root.toString),
+                       ("limits", .obj [("timedOut", .bool r.timedOut), ("memory", .bool r.memoryLimitHit), ("cpu", .bool r.cpuLimitHit)]),
+                       ("reference", reference)]))
+
+def descriptions : List (String × String) :=
+  [("compile.native", "Lower the entry definition (unit -[E]-> τ) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. Params: entry, rev|branch, grants."),
+   ("exec.native", "Compile (cached by content) and run the entry under the OS sandbox (AppContainer, Job Object, no network). Effective authority = requested ∩ permitted ∩ granted; default deny. Params: entry, grants [{kind: host effect id, scope: \"unscoped\" | {path}}], workspace, compare.")]
+
+end NoemaShell.Exec

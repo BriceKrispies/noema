@@ -1,14 +1,17 @@
 import NoemaShell.Rpc
 import NoemaShell.Store
+import NoemaShell.ExecMethods
 open NoemaShell Noema
 
 def usage : String :=
-  "noema [--db PATH] rpc                  serve JSON-RPC 2.0 on stdin/stdout (one request per line)\n" ++
+  "noema [--db PATH] [--permit CAPS] rpc                  serve JSON-RPC 2.0 on stdin/stdout (one request per line)\n" ++
   "noema [--db PATH] call METHOD [PARAMS] answer one request (PARAMS: JSON object)\n" ++
   "noema describe                         print the self-description of the API\n" ++
   "noema --db PATH integrity              validate the database (SQLite checks + full semantic re-validation)\n" ++
   "noema --db PATH backup FILE | export FILE | gc\n" ++
-  "Without --db the store lives in memory for the session."
+  "Without --db the store lives in memory for the session.
+" ++
+  "--permit CAPS: operator compilation policy for executables, a JSON list of {kind, scope}; default: nothing."
 
 def orFail {α : Type} (x : Store.M α) : IO α := do
   match ← x.run with
@@ -35,20 +38,28 @@ def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
     | .ok s => pure { sv with api := { sv.api with store := s } }
     | .error _ => pure sv
 
-def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) : IO UInt32 := do
+/-- Operator compilation policy (`--permit JSON`); empty by default. -/
+def shellMethods (permitted : Authority.Policy) (repo : System.FilePath) :
+    List (String × String × (Api.Server → Json.J → IO (Except (Int × String × Json.J) Json.J))) :=
+  Exec.descriptions.map fun (n, d) =>
+    (n, d, fun sv j => if n == "compile.native" then Exec.compileNative repo sv permitted j else Exec.execNative repo sv permitted j)
+
+def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := []) : IO UInt32 := do
+  let repo ← IO.currentDir
+  let sm := shellMethods permitted repo
   match db? with
-  | none => k {} Api.Server.init
+  | none => k { shell := sm } { Api.Server.init with api := { Api.Server.init.api with permitted } }
   | some p =>
     let (db, sv) ← openServer p
-    let r ← k (dbHooks db) sv
+    let r ← k { dbHooks db with shell := sm } { sv with api := { sv.api with permitted } }
     Sqlite.close db
     pure r
 
-def dispatch (db? : Option String) : List String → IO UInt32
-  | ["rpc"] => runWith db? fun h sv => do discard <| Rpc.serve h sv; pure 0
+def dispatch (db? : Option String) (permitted : Authority.Policy) : List String → IO UInt32
+  | ["rpc"] => runWith db? (permitted := permitted) fun h sv => do discard <| Rpc.serve h sv; pure 0
   | ["describe"] => runWith none fun h sv => do IO.println (← Rpc.step h sv (Rpc.request "noema.describe" "{}")).2; pure 0
-  | ["call", m] => runWith db? fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
-  | ["call", m, p] => runWith db? fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
+  | ["call", m] => runWith db? (permitted := permitted) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
+  | ["call", m, p] => runWith db? (permitted := permitted) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
   | ["integrity"] => match db? with
     | some p => do
       let (db, _) ← openServer p
@@ -67,9 +78,14 @@ where
 
 def main (args : List String) : IO UInt32 := do
   try
-    match args with
-    | "--db" :: p :: rest => dispatch (some p) rest
-    | rest => dispatch none rest
+    let rec opts (db? : Option String) (perm : Authority.Policy) : List String → IO UInt32
+      | "--db" :: p :: rest => opts (some p) perm rest
+      | "--permit" :: j :: rest => do
+        match Json.parse j >>= Exec.decPolicy with
+        | .ok pol => opts db? (perm ++ pol) rest
+        | .error e => throw (IO.userError s!"--permit: {e}")
+      | rest => dispatch db? perm rest
+    opts none [] args
   catch e =>
     IO.eprintln s!"noema: {e}"
     pure 1
