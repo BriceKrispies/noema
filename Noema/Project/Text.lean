@@ -105,6 +105,14 @@ def objectLine (id : ObjId) : SemObject → String
     s!"foreign {id}({Ty.fmtList d.params}) : {d.res} = trusted C symbol {d.symbol} -- {d.trust}"
   | .mir v b => s!"mir {id} : format version {v}, {b.length} bytes (opaque)"
   | .spirv b => s!"spirv {id} : {b.length} bytes (opaque)"
+  | .tool d =>
+    let holes := d.args.map fun a => String.join (a.map fun
+      | .lit s => s
+      | .inPath => "<in>"
+      | .outPath => "<out>"
+      | .str cs n => s!"<str:{reprStr cs}<={n}>")
+    s!"tool {id} = {d.name} sha256 {d.sha256} -- args [{" ".intercalate holes}], inputs {d.inputs}, outputs {d.outputs}, readRoots {d.readRoots}, " ++
+      s!"limits {d.limits.memoryMb} MB / {d.limits.cpuMs} ms cpu / {d.limits.wallMs} ms wall; run needs host.tool.run scoped to {id}"
 
 /-- Full textual projection of a snapshot. -/
 def _root_.Noema.Snapshot.toText (s : Snapshot) : String :=

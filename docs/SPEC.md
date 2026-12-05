@@ -112,6 +112,22 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   calls at generation time). `SemObject.mir version bytes` and
   `SemObject.spirv bytes` hold opaque nyn MIR and SPIR-V modules (no semantics
   yet; canonical, JSON and persisted encodings only).
+* **External tools** (`SemObject.tool`, `ToolDecl`): a `tool` object is an external binary
+  as data: its SHA-256 (the only thing that makes a file on disk *this* tool), candidate
+  locations (hints), an **argument schema**, declared input/output path scopes, environment
+  variables, read-only roots, companion files pinned by SHA-256 (staged beside the binary),
+  and resource limits. The argument schema is a list of argument templates; an argument is a
+  concatenation of pieces: a literal, an input-blob path hole, an output path hole, or a
+  string hole with a declared charset (`digits`, `alnum`, `ident`, `dashed`, `any`) and
+  maximum length. The caller supplies one value per hole and nothing else; a path hole must
+  parse (`parsePath`: no `..`, drive, absolute path) and lie within a declared scope, a string
+  hole must consist of its charset (a hole that begins an argument may not start with `-`
+  unless the charset is `any`, which a tool author must write explicitly), so a caller cannot
+  add a flag, an argument or an escaping path unless the tool object allows a free string
+  (`Noema.Tool.instantiate`, `instantiate_argc`, `strOk_no_flag`, `pathOk_sound`). A tool
+  object is a leaf for dependencies, checked for well-formedness (`ToolDecl.wf`, diagnostic
+  `toolDecl`), and has canonical, JSON and persisted encodings with a round-trip proof
+  (`decToolDecl_enc`). It has no semantics in the kernel: running it is the host effect below.
 * `HasType P Γ E e τ` (`Noema.Core.Typing`), `Program.WellTyped`.
 * `step : Program → Config → Step` (CEK machine); `run P fuel c` returns an
   `Outcome` (`value | request | failed | stuck | exhausted c`) and steps used.
@@ -164,6 +180,19 @@ credentials. Host effect operations live under the reserved `host.` prefix
 subject (path, destination) checked by `Noema.Authority.authorize` at runtime,
 by a pure function with a non-escalation theorem. Programs cannot construct
 grants: grants exist only in policies supplied by the shell's caller.
+
+`host.tool.run` (`Kind.toolRun`, argument `host.ToolReq(tool, values, inputs)`: the identity of
+a `tool` object, the JSON array of hole values and the JSON object of input blobs) is the
+host effect that runs an external tool. It is one more kind of the same table, so the
+effective-authority, `default_deny` and `authorize_sound` theorems cover it unchanged. Its scope
+subject is the tool id read as a single path component: a grant scoped `{path: <id>}` admits
+exactly that tool, `any` admits every tool (`Noema.Tool.grant_allows_granted_tool`,
+`grant_denies_other_tool`, `tool_default_deny`). The shell runs a permitted request only if the
+binary on disk hashes to the object's SHA-256 (`binaryMismatch` otherwise), in the OS sandbox
+with exactly the declared grants, in a fresh work directory; outputs come back hashed and
+content-addressed (`NoemaShell.ToolRun`, API method `tool.run`; programs perform
+`host.tool.run` under `exec.native`, where the shell brokers the request because a sandboxed
+executable cannot start processes).
 
 ## 7. Evolution
 

@@ -105,6 +105,8 @@ def execHost (ctx : RtCtx) : HostAction → IO NV
   | .fsMeta p => do
     let md ← (← resolve ctx p).metadata
     pure (.lit (.int md.byteSize.toNat))
+  | .toolRun _ _ _ =>
+    throw (IO.userError "host.tool.run is brokered by the shell (the sandboxed executable cannot start processes)")
 
 /-- `perform op v`: pure decision, then (only if allowed) the host action. -/
 def performV (op : EffId) (v : NV) : RtM NV := fun ctx =>

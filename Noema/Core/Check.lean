@@ -1,5 +1,6 @@
 import Noema.Core.Typing
 import Noema.Graph.Object
+import Noema.Tool.Wf
 /-!
 # Verified type checker
 
@@ -86,6 +87,8 @@ inductive Diag where
   non-base types, an unknown foreign object, or a call signature that differs
   from the declaration's. -/
   | foreignSig (id : String) (why : String)
+  /-- A `tool` declaration that is not well-formed (`Noema.Tool.ToolDecl.wf`). -/
+  | toolDecl (id : String) (why : String)
   deriving Repr, Inhabited
 
 /-! ## Latent-effect inclusion -/
@@ -496,6 +499,10 @@ def checkObject (P : Program) : ObjId → SemObject → Except Diag Unit
   | id, .foreign fd =>
     if fd.params.all Ty.isBase && fd.res.isBase then .ok ()
     else .error (.foreignSig id "parameter and result types must be base types")
+  | id, .tool td =>
+    match Noema.Tool.ToolDecl.wf td with
+    | .ok () => .ok ()
+    | .error why => .error (.toolDecl id why)
   | _, .defn dd =>
     match infer P [] [] dd.body with
     | .error d => .error d

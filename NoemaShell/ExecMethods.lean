@@ -2,6 +2,7 @@ import Noema
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
 import NoemaShell.WasmWrite
+import NoemaShell.ToolRun
 /-!
 # Shell-provided API methods: native compilation and sandboxed execution
 
@@ -109,7 +110,14 @@ def safeName (s : String) : String := String.ofList (s.toList.map fun c => if c.
 def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
   match prepare sv permitted p with
   | .error e => pure (.error e)
-  | .ok (prog, man, _, entryId) =>
+  | .ok (prog, man, rv, entryId) =>
+    if ToolRun.mentionsTool man.requested then
+      -- host.tool.run: brokered by the shell (a sandboxed executable cannot start processes)
+      let (o, h, log) ← ToolRun.brokerRun repo rv.snapshot prog man.authority 50000000 1000
+      pure (.ok (.obj [("brokered", .bool true), ("manifest", manifestJ man),
+                       ("outcome", match parse o.json with | .ok j => j | .error _ => .str o.json),
+                       ("console", .str h.console), ("toolRuns", .arr log)]))
+    else
     match genLeanChecked prog man with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
@@ -151,8 +159,29 @@ def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p :
                      ("valid", .bool (Wasm.validate m).isEmpty),
                      ("imports", .arr ((Wasm.Gen.requiredImports prog).map .str))]))
 
+/-- `tool.run`: run a `tool` object under `host.tool.run` (requested for any tool; permitted by
+the operator's `--permit`; granted by the caller's `grants`).  The decision and the run are
+`ToolRun.runRequest`. -/
+def toolRun (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
+  let parsed : Except (Int × String × J) (Revision × String × String × String × Policy) := do
+    let rv ← revOf sv.api p
+    let tool ← liftD (fieldStr p "tool")
+    let granted ← match p.get? "grants" with
+      | some j => liftD (decPolicy j)
+      | none => .ok []
+    let values := match p.get? "values" with | some j => j.render | none => "[]"
+    let inputs := match p.get? "inputs" with | some j => j.render | none => "{}"
+    .ok (rv, tool, values, inputs, granted)
+  match parsed with
+  | .error e => pure (.error e)
+  | .ok (rv, tool, values, inputs, granted) =>
+    let eff : EffectiveAuthority := ⟨[⟨.toolRun, .any⟩], permitted, granted⟩
+    let reply ← ToolRun.runRequest repo rv.snapshot eff tool values inputs
+    pure (.ok (reply.toJ true))
+
 def descriptions : List (String × String) :=
-  [("compile.wasm", "Write the entry's WebAssembly module (validated) to out/wasm/. Its only imports are noema.perform.<op> for the effects it uses; hosts must grant each one."),
+  [("tool.run", "Run a `tool` object (an external binary pinned by sha256) in the OS sandbox. Params: tool (object id), rev|branch, values (array of strings: one per hole of the tool's argument templates, in order), inputs ({name: text | {hex}} input blobs), grants [{kind: \"host.tool.run\", scope: {path: <tool id>} | \"any\"}]. Authority: requested ∩ operator --permit ∩ grants; default deny. Refuses (outcome refused, code binaryMismatch) unless the binary on disk hashes to the object's sha256. Result: {outcome: ran|denied|refused|malformed, exitCode, stdout, stderr, argv, outputs [{path, sha256, size, blob, hex}]}."),
+   ("compile.wasm", "Write the entry's WebAssembly module (validated) to out/wasm/. Its only imports are noema.perform.<op> for the effects it uses; hosts must grant each one."),
    ("compile.native", "Lower the entry definition (unit -[E]-> τ) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. Params: entry, rev|branch, grants."),
    ("exec.native", "Compile (cached by content) and run the entry under the OS sandbox (AppContainer, Job Object, no network). Effective authority = requested ∩ permitted ∩ granted; default deny. Params: entry, grants [{kind: host effect id, scope: \"unscoped\" | {path}}], workspace, compare.")]
 
