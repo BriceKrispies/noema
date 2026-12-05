@@ -1,0 +1,42 @@
+import Lake
+open Lake DSL System
+
+package noema where
+  -- Proof integrity: refuse `sorry` warnings as errors at build time.
+  moreLeanArgs := #["-DwarningAsError=true"]
+
+/-- The pure semantic core.  Must not import any `Noema.Shell` module (audited). -/
+@[default_target]
+lean_lib Noema where
+  globs := #[.submodules `Noema]
+
+/-- The imperative shell: the only place `IO` effects are interpreted. -/
+lean_lib NoemaShell where
+  globs := #[.submodules `NoemaShell]
+
+lean_lib NoemaTests where
+  globs := #[.submodules `NoemaTests]
+
+target sqlite3.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "third_party" / "sqlite" / "sqlite3.c")
+  buildO (pkg.buildDir / "ffi" / "sqlite3.o") src
+    #[] #["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"] "gcc"
+
+target noema_sqlite.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "ffi" / "noema_sqlite.c")
+  let lean ← getLeanInstall
+  buildO (pkg.buildDir / "ffi" / "noema_sqlite.o") src
+    #["-I", lean.includeDir.toString, "-I", (pkg.dir / "third_party" / "sqlite").toString] #["-O2"] "gcc"
+
+extern_lib noemasqlite pkg := do
+  let a ← sqlite3.o.fetch
+  let b ← noema_sqlite.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b]
+
+lean_exe noemacli where
+  exeName := "noema"
+  root := `NoemaShell.Main
+
+lean_exe noematests where
+  exeName := "noema-tests"
+  root := `NoemaTests.Main

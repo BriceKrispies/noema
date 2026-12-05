@@ -1,0 +1,93 @@
+/*
+ * Noema SQLite boundary.  This file is part of the trusted computing base and
+ * deliberately contains NO semantic logic: it opens/closes a database and runs
+ * one parameterised statement, returning every row as an array of nullable
+ * text cells.  All interpretation of the rows happens in Lean.
+ */
+#include <lean/lean.h>
+#include <string.h>
+#include "sqlite3.h"
+
+static void noema_db_finalize(void *p) { if (p) sqlite3_close_v2((sqlite3 *)p); }
+static void noema_db_foreach(void *p, b_lean_obj_arg f) { (void)p; (void)f; }
+static lean_external_class *g_db_class = NULL;
+
+static lean_external_class *db_class(void) {
+  if (!g_db_class) g_db_class = lean_register_external_class(noema_db_finalize, noema_db_foreach);
+  return g_db_class;
+}
+
+static lean_obj_res io_err(const char *msg) {
+  return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
+}
+
+/* noema_sqlite_open : @& String -> IO Db */
+LEAN_EXPORT lean_obj_res noema_sqlite_open(b_lean_obj_arg path, lean_obj_arg w) {
+  sqlite3 *db = NULL;
+  int rc = sqlite3_open_v2(lean_string_cstr(path), &db,
+                           SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, NULL);
+  if (rc != SQLITE_OK) {
+    lean_obj_res r = io_err(db ? sqlite3_errmsg(db) : "sqlite3_open_v2 failed");
+    if (db) sqlite3_close_v2(db);
+    return r;
+  }
+  sqlite3_busy_timeout(db, 5000);
+  sqlite3_extended_result_codes(db, 1);
+  return lean_io_result_mk_ok(lean_alloc_external(db_class(), db));
+}
+
+/* noema_sqlite_close : @& Db -> IO Unit  (idempotent) */
+LEAN_EXPORT lean_obj_res noema_sqlite_close(b_lean_obj_arg h, lean_obj_arg w) {
+  sqlite3 *db = (sqlite3 *)lean_get_external_data(h);
+  if (db) { sqlite3_close_v2(db); lean_set_external_data(h, NULL); }
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* noema_sqlite_query : @& Db -> @& String -> @& Array (Option String) -> IO (Array (Array (Option String))) */
+LEAN_EXPORT lean_obj_res noema_sqlite_query(b_lean_obj_arg h, b_lean_obj_arg sql, b_lean_obj_arg params, lean_obj_arg w) {
+  sqlite3 *db = (sqlite3 *)lean_get_external_data(h);
+  if (!db) return io_err("database is closed");
+  sqlite3_stmt *st = NULL;
+  const char *tail = NULL;
+  if (sqlite3_prepare_v2(db, lean_string_cstr(sql), -1, &st, &tail) != SQLITE_OK) return io_err(sqlite3_errmsg(db));
+  if (!st) return lean_io_result_mk_ok(lean_mk_empty_array());
+  if (tail && *tail) { /* exactly one statement per call; trailing whitespace allowed */
+    const char *t = tail; while (*t == ' ' || *t == '\n' || *t == '\r' || *t == '\t' || *t == ';') t++;
+    if (*t) { sqlite3_finalize(st); return io_err("multiple statements in one query"); }
+  }
+  size_t np = lean_array_size(params);
+  if ((int)np != sqlite3_bind_parameter_count(st)) { sqlite3_finalize(st); return io_err("parameter count mismatch"); }
+  for (size_t i = 0; i < np; i++) {
+    lean_object *o = lean_array_get_core(params, i);
+    int rc;
+    if (lean_is_scalar(o)) rc = sqlite3_bind_null(st, (int)i + 1);
+    else {
+      lean_object *s = lean_ctor_get(o, 0);
+      rc = sqlite3_bind_text(st, (int)i + 1, lean_string_cstr(s), (int)(lean_string_size(s) - 1), SQLITE_TRANSIENT);
+    }
+    if (rc != SQLITE_OK) { sqlite3_finalize(st); return io_err(sqlite3_errmsg(db)); }
+  }
+  lean_object *rows = lean_mk_empty_array();
+  for (;;) {
+    int rc = sqlite3_step(st);
+    if (rc == SQLITE_DONE) break;
+    if (rc != SQLITE_ROW) { lean_dec(rows); lean_obj_res e = io_err(sqlite3_errmsg(db)); sqlite3_finalize(st); return e; }
+    int nc = sqlite3_column_count(st);
+    lean_object *row = lean_alloc_array(0, nc);
+    for (int c = 0; c < nc; c++) {
+      lean_object *cell;
+      if (sqlite3_column_type(st, c) == SQLITE_NULL) cell = lean_box(0);
+      else {
+        const unsigned char *txt = sqlite3_column_text(st, c);
+        int n = sqlite3_column_bytes(st, c);
+        lean_object *s = lean_mk_string_from_bytes((const char *)txt, (size_t)n);
+        cell = lean_alloc_ctor(1, 1, 0);
+        lean_ctor_set(cell, 0, s);
+      }
+      row = lean_array_push(row, cell);
+    }
+    rows = lean_array_push(rows, row);
+  }
+  sqlite3_finalize(st);
+  return lean_io_result_mk_ok(rows);
+}

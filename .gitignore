@@ -1,0 +1,4 @@
+/.lake/
+*.db
+*.db-journal
+/out/
