@@ -21,3 +21,10 @@ import Noema.Semantics.Equiv
 import Noema.Proof.Prop
 import Noema.Proof.Decide
 import Noema.Proof.Obligation
+import Noema.Rewrite.Subst
+import Noema.Rewrite.Rel
+import Noema.Rewrite.Sim
+import Noema.Rewrite.Bisim
+import Noema.Rewrite.Sound
+import Noema.Rewrite.Normal
+import Noema.Rewrite.Rules
