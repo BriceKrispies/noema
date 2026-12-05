@@ -34,3 +34,4 @@ import Noema.Txn.Pipeline
 import Noema.Txn.Rebase
 import Noema.Txn.Proposal
 import Noema.Merge.ThreeWay
+import Noema.Api.Handle
