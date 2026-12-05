@@ -564,12 +564,24 @@ def decStrPair : J → D (String × String)
   | .arr [.str a, .str b] => .ok (a, b)
   | _ => .error "expected a [string, string] pair"
 
+def encToolTierJ : ToolTier → J
+  | .appContainer => .str "appContainer"
+  | .container img dg => .obj [("container", .obj [("image", .str img), ("digest", .str dg)])]
+
+/-- An absent `tier` key is the AppContainer tier (objects written before WG-6277). -/
+def decToolTierJ : Option J → D ToolTier
+  | none => .ok .appContainer
+  | some (.str "appContainer") => .ok .appContainer
+  | some (.obj [("container", c)]) => do .ok (.container (← fieldStr c "image") (← fieldStr c "digest"))
+  | _ => .error "unknown tool tier"
+
 def encToolDecl (d : ToolDecl) : J :=
   .obj [("name", .str d.name), ("sha256", .str d.sha256), ("paths", .arr (d.paths.map .str)),
         ("args", .arr (d.args.map fun a => .arr (a.map encPiece))),
         ("inputs", .arr (d.inputs.map .str)), ("outputs", .arr (d.outputs.map .str)),
         ("env", encStrPairs d.env), ("readRoots", .arr (d.readRoots.map .str)),
         ("staged", encStrPairs d.staged), ("maxProcs", .num d.maxProcs), ("children", encStrPairs d.children),
+        ("tier", encToolTierJ d.tier),
         ("limits", .obj [("memoryMb", .num d.limits.memoryMb), ("cpuMs", .num d.limits.cpuMs),
                          ("wallMs", .num d.limits.wallMs), ("maxOutputBytes", .num d.limits.maxOutputBytes)])]
 
@@ -589,6 +601,7 @@ def decToolDecl (j : J) : D ToolDecl := do
         staged := ← decList decStrPair (← field j "staged"),
         maxProcs := (match j.get? "maxProcs" with | some m => m.getNat?.getD 1 | none => 1),
         children := (match j.get? "children" with | some c => (decList decStrPair c).toOption.getD [] | none => []),
+        tier := ← decToolTierJ (j.get? "tier"),
         limits := { memoryMb := ← fieldNat l "memoryMb", cpuMs := ← fieldNat l "cpuMs",
                     wallMs := ← fieldNat l "wallMs", maxOutputBytes := ← fieldNat l "maxOutputBytes" } }
 

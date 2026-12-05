@@ -31,6 +31,22 @@ def pieceWf (d : ToolDecl) : ArgPiece → Bool
   | .outPath => !d.outputs.isEmpty
   | .str _ n => decide (0 < n ∧ n ≤ 4096)
 
+/-- The tier-specific part of well-formedness (WG-6277).  A container tool names one absolute
+binary path inside its image, and has no host read roots, no staged companions and no pinned
+children: the image, pinned by its digest, is the whole of what the run may execute. -/
+def tierWf (d : ToolDecl) : Except String Unit :=
+  match d.tier with
+  | .appContainer => .ok ()
+  | .container img dg =>
+    if img.isEmpty || img.toList.any (fun c => c.isWhitespace || c == '@' || c == '\x00') then
+      .error "a container image is a nonempty registry reference without whitespace or '@'"
+    else if !isHex64 dg then .error "a container digest must be 64 lowercase hex digits"
+    else if d.paths.length != 1 || !d.paths.all (fun p => p.startsWith "/" && !(p.splitOn "/").any (· == "..")) then
+      .error "a container tool names exactly one absolute path inside its image, with no '..'"
+    else if !d.readRoots.isEmpty || !d.staged.isEmpty || !d.children.isEmpty then
+      .error "a container tool has no host read roots, staged companions or pinned children (the image is pinned as a whole)"
+    else .ok ()
+
 /-- What `Check` demands of a tool declaration; the result names the first problem. -/
 def ToolDecl.wf (d : ToolDecl) : Except String Unit :=
   if d.name.isEmpty then .error "empty tool name"
@@ -48,6 +64,6 @@ def ToolDecl.wf (d : ToolDecl) : Except String Unit :=
       !((p.replace "\\" "/").splitOn "/").any (fun c => c == "..")) then
     .error "a pinned child needs a nonempty path (no '..') and a 64-hex sha256"
   else if d.limits.memoryMb = 0 || d.limits.cpuMs = 0 || d.limits.wallMs = 0 then .error "limits must be positive"
-  else .ok ()
+  else tierWf d
 
 end Noema.Tool

@@ -180,6 +180,17 @@ structure ToolLimits where
   maxOutputBytes : Nat
   deriving Repr, Inhabited, DecidableEq
 
+/-- Where an external tool runs (WG-6277).  An image is named by its registry reference and the
+SHA-256 of its manifest (`digest`, 64 lowercase hex digits; the run refuses any local image with
+another digest). -/
+inductive ToolTier where
+  /-- the host AppContainer (the original tier) -/
+  | appContainer
+  /-- a pinned container image, run with no network, a read-only root and only the run's work
+  directory mounted; the isolation is the container runtime's and the WSL2 VM's -/
+  | container (image : String) (digest : String)
+  deriving Repr, Inhabited, DecidableEq
+
 /-- An external tool as data: a binary pinned by SHA-256 plus everything the
 sandbox may give it.  Running it needs the `host.tool.run` capability for this
 tool's identity (`docs/SPEC.md`, `docs/SECURITY.md`). -/
@@ -213,6 +224,11 @@ structure ToolDecl where
   is read from SRC and placed where DEST would be.  Only these files (and the
   companions in `staged`) can be executed; limits apply to the whole process tree. -/
   children : List (String × String) := []
+  /-- Where the binary runs (WG-6277).  `appContainer` (the default): on the host, in the
+  AppContainer, the binary copied out of a hash-checked host file.  `container`: inside a pinned
+  container image (run by the shell through podman under WSL2, see `docs/SECURITY.md`); the
+  binary is then an in-image path and `sha256` is checked inside the image. -/
+  tier : ToolTier := .appContainer
   deriving Repr, Inhabited, DecidableEq
 
 /-- A fast implementation offered for a registered primitive (`PrimitiveDecl`).

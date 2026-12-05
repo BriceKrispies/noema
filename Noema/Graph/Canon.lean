@@ -1145,11 +1145,27 @@ def decLimits : Dec ToolLimits := fun bs => do
   cases l; simp [encLimits, decLimits, List.append_assoc]
 @[simp] theorem rt_limits : RT encLimits decLimits := decLimits_enc
 
+def encToolTier : ToolTier → Bytes
+  | .appContainer => encNat 0
+  | .container img dg => encNat 1 ++ encStr img ++ encStr dg
+def decToolTier : Dec ToolTier := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => some (.appContainer, r)
+  | 1 => do
+      let (img, r) ← decStr r
+      let (dg, r) ← decStr r
+      some (.container img dg, r)
+  | _ => none
+@[simp] theorem decToolTier_enc (x : ToolTier) (rest : Bytes) :
+    decToolTier (encToolTier x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encToolTier, decToolTier, List.append_assoc]
+@[simp] theorem rt_toolTier : RT encToolTier decToolTier := decToolTier_enc
 def encToolDecl (d : ToolDecl) : Bytes :=
   encStr d.name ++ encStr d.sha256 ++ encList encStr d.paths ++ encList (encList encPiece) d.args ++
   encList encStr d.inputs ++ encList encStr d.outputs ++ encList encPair d.env ++
   encList encStr d.readRoots ++ encList encPair d.staged ++ encLimits d.limits ++
-  encNat d.maxProcs ++ encList encPair d.children
+  encNat d.maxProcs ++ encList encPair d.children ++ encToolTier d.tier
 def decToolDecl : Dec ToolDecl := fun bs => do
   let (name, r) ← decStr bs
   let (sha, r) ← decStr r
@@ -1163,7 +1179,8 @@ def decToolDecl : Dec ToolDecl := fun bs => do
   let (lim, r) ← decLimits r
   let (mp, r) ← decNat r
   let (kids, r) ← decList decPair r
-  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim, mp, kids⟩, r)
+  let (tier, r) ← decToolTier r
+  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim, mp, kids, tier⟩, r)
 @[simp] theorem decToolDecl_enc (d : ToolDecl) (rest : Bytes) :
     decToolDecl (encToolDecl d ++ rest) = some (d, rest) := by
   cases d; simp [encToolDecl, decToolDecl, List.append_assoc]

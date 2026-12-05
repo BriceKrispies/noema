@@ -27,6 +27,7 @@ noemaprimitivetest noema-primitive-test - lean
 noematooltest noema-tool-test - lean
 noemastoretest noema-store-test - free
 noemagcctest noema-gcc-test - free
+noemacontainertest noema-container-test - free
 noemagatetest noema-gate-test takes-full free
 noemawasmnumdiff noema-wasm-num-diff takes-full free
 "

@@ -141,6 +141,13 @@ lean_exe noematooltest where
   root := `NoemaTests.ToolTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The container tier (WG-6277): clang cross-compiles the gcc example inside a pinned image under
+podman, and the exe runs in the AppContainer.  Skips when the engine or the image is absent. -/
+lean_exe noemacontainertest where
+  exeName := "noema-container-test"
+  root := `NoemaTests.ContainerTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Primitives as data end to end (WG-6240): plays `examples/rpc/primitive-f32.jsonl` through the
 shell (attestation hook, sandboxed Lean proof check, native execution). -/
 lean_exe noemaprimitivetest where
