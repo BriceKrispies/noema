@@ -37,6 +37,28 @@ run with a `Harness.Config` (the executable, grants, inputs, limits, driver, ans
 record) and calls `Harness.run`. The nyn plugin's `render.poses` is the first user
 (`plugins/nyn/NynPlugin/Render.lean`).
 
+## Trace replay (WG-6271)
+
+`NoemaShell/Replay.lean` replays a recorded host trace through a pinned executable: the executable gets the
+recorded host responses and its emitted commands are compared with the recorded command stream. A plugin converts
+its own trace to the format below and calls `NoemaShell.Replay.replay`.
+
+- **Trace file** (`trace.jsonl`, UTF-8): one JSON object per line, one line per step, in order:
+  `{"in": "<the step's host responses, one line>", "out": ["<command>", ...]}`. `in` has no line break; each
+  command is one non-empty line, not `END`.
+- **Protocol to the executable**: stdin carries one line per step (the `in` text, then a line break), all steps,
+  then end of input. stdout carries, per step, its commands one per line and then one line `END`, and nothing else.
+  Exit code 0 and no sandbox limit hit are required.
+- **Verdicts**: `refused` (the trace lies inside a read grant, which is checked before launch; the run ended
+  abnormally), `divergent` (the first differing command, or a different step count, or output after the last
+  `END`; the step, command index, expected and actual line are reported), `replayed` (every step equal; the
+  command count and the SHA-256 stream hash are computed by the harness from the bytes received and from the trace).
+- **Limits**: the executable is never granted the trace and never sees it except through stdin; stdout is capped at
+  16 MiB by the sandbox, so a larger stream is divergent (its `END` markers are lost) and must be split into steps
+  per run. The comparison covers the recorded trace only.
+
+Stand-ins for tests: `tools/replay/*.c`, run by `noema-replay-test`.
+
 ## Adding a plugin
 
 1. Create `plugins/<name>/<Name>Plugin/` with its modules, and a `lean_lib <Name>Plugin` in

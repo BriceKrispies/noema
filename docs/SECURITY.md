@@ -165,6 +165,52 @@ a stand-in that only opens the pipe) through `Sandbox.launch` with the run's pro
 has this check).
 
 
+## Golden gate integrity (WG-6271)
+
+A golden comparison is only evidence if the run it judges is the run that was made, of the exe that was
+claimed, in the environment that was pinned. Four rules make that checkable:
+
+- **Run-bound verdict.** `render.compare` takes the run directory of a `render.poses` result (`run`), not a
+  directory of PNGs and an environment file. The harness writes `result.json` in the run directory with
+  `producedBy` (`harness:render`), `runDir` (the run directory's realPath), the PNG names and SHA-256, the
+  environment record, and a `seal` (SHA-256 of the record's rendering without the seal). `readRecord` accepts
+  only a record whose seal, producer and run directory all match. The comparison re-hashes the run's PNGs and
+  refuses the run if one differs from its record. So copied golden PNGs are refused (no record), a copied record
+  is refused (it names another directory), and an edited record breaks the seal. Negative fixtures:
+  `noema-nyn-render-test`.
+  The seal is tamper evidence, not authentication: whoever can write the run directory can compute a seal. The
+  trust boundary is the account that owns the run directory.
+- **Pinned harness and nyn-built executables.** `plugins/nyn/pins/render.json` holds the SHA-256 of the sandbox
+  launcher (`noema-sandbox-demo.exe`) and of the supervisor (`render-serve.ps1`). `render.poses` refuses to run
+  unless both are the pinned files; after a review, `plugins/nyn/scripts/pin-render.ps1` re-pins them. The same
+  file lists the executables known to be built by nyn (the golden-1 `nemora_render.exe` and `nemora_kernels.exe`).
+- **Noema-built gate.** `render.poses` runs an executable only if it passes `noemaBuiltGate` (unless the call
+  sets `requireNoemaBuilt: false`): its hash is not in the nyn-built list, and `<exe>.provenance.json` beside it
+  says `builtBy: "noema"`, names an `artifact`, and names the executable's own SHA-256. The provenance record is
+  a claim checked against the repository's list, not a signature; the Noema build that writes it is the work of
+  WG-6235 (P4) and is not in this change. Negative fixture: the golden-1 hash is refused even with a Noema claim.
+- **Every golden field pinned.** A golden field that is absent or null (`worldFiles`, `worldFileCount`,
+  `sceneSha256`, `ncamSha256`, `stage`, `size`, `warmup`, `gpus`, `driverFiles`, the executable and the shader
+  directory) is unpinned, and a comparison that has an unpinned field can only be `proved-nothing`. `identical`
+  also needs every golden pose present and equal. `plugins/nyn/examples/render/golden1.env.json` pins what the
+  golden-1 inputs say; `gpus` and `driverFiles` are still null because the golden-1 capture did not record the GPU
+  or its driver, so no golden-1 comparison can be `identical` until a harness run has recorded them.
+
+The GPU name and driver version are read with `Win32_VideoController`, the display driver files with
+`InstalledDisplayDrivers`. These are what the machine reports; they pin the run to a driver only as far as the
+operating system reports it.
+
+## Input-side trace replay (WG-6271)
+
+A recorded host trace is replayed by feeding the executable its recorded responses and comparing the commands it
+emits with the recorded stream. The protocol and verdicts are in `NoemaShell/Replay.lean` and in
+`docs/plugins.md` ("Trace replay"). What the sandbox adds: the trace file is never granted to the executable
+(a trace inside a read grant is refused before launch), its input arrives on stdin only, its stdout is capped at
+16 MiB, and a non-zero exit or a limit hit refuses the run. Count and stream hash come from the bytes the
+executable wrote. `noema-replay-test` runs three stand-ins: one that computes its commands (replayed), one that
+echoes its input (divergent at step 0, command 0), and one that tries to read the trace (refused, the open is
+denied). The result is about the recorded stream only; it says nothing about the executable beyond that trace.
+
 ## Checking Lean proof evidence (WG-6238)
 
 `Evidence.leanTerm` is checked by `evidence.check` (`NoemaShell/ProofCheck.lean`, pure half

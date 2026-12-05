@@ -30,6 +30,8 @@ noemaprimitivetest noema-primitive-test - free
 noematooltest noema-tool-test - free
 noemastoretest noema-store-test - free
 noemagcctest noema-gcc-test - free
+noemareplaytest noema-replay-test - free
+noemanynrendertest noema-nyn-render-test - free
 noemagatetest noema-gate-test takes-full free
 noemawasmnumdiff noema-wasm-num-diff takes-full free
 "
