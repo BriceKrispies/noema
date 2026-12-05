@@ -8,14 +8,14 @@ package noema where
 /-- The pure semantic core.  Must not import any `Noema.Shell` module (audited). -/
 @[default_target]
 lean_lib Noema where
-  globs := #[.submodules `Noema]
+  globs := #[.andSubmodules `Noema]
 
 /-- The imperative shell: the only place `IO` effects are interpreted. -/
 lean_lib NoemaShell where
-  globs := #[.submodules `NoemaShell]
+  globs := #[.andSubmodules `NoemaShell]
 
 lean_lib NoemaTests where
-  globs := #[.submodules `NoemaTests]
+  globs := #[.andSubmodules `NoemaTests]
 
 target sqlite3.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "third_party" / "sqlite" / "sqlite3.c")

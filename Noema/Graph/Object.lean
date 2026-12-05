@@ -1,0 +1,185 @@
+import Noema.Core.Syntax
+/-!
+# Semantic objects and snapshots
+
+The canonical program is a set of semantic objects keyed by *logical
+identity* (`ObjId`).  A `Snapshot` is one complete, immutable program.  Every
+other representation (text, docs, binaries, graphs) is derived from snapshots.
+
+Identity notions (see `docs/SPEC.md` §3):
+* logical identity — the `ObjId` key; stable across revisions;
+* structural identity — equality of `SemObject` values (decidable);
+* content identity — hash of the canonical encoding (`Noema.Graph.Canon`);
+  structural identity is authoritative, hashes are an index whose collisions
+  are detected by comparing encodings;
+* semantic / observational equivalence and refinement — `Noema.Semantics.Equiv`.
+
+References between objects go by logical identity, so recursive and cyclic
+structures (mutually recursive definitions, recursive types) are represented
+directly; no object embeds another.
+-/
+namespace Noema
+
+abbrev ObjId := String
+abbrev PropId := String
+abbrev MachineId := String
+
+/-- One transition of a state machine.
+* `guard : state → param → bool` (pure): the precondition;
+* `update : state → param -[eff]→ state`: the state change. -/
+structure TransitionDecl where
+  name : String
+  param : Ty
+  eff : List EffId
+  guard : Expr
+  update : Expr
+  deriving Repr, Inhabited, DecidableEq
+
+/-- An explicit state machine: the unit of state and state transition.
+Each invariant is a pure `state → bool`. -/
+structure MachineDecl where
+  state : Ty
+  init : Expr
+  transitions : List TransitionDecl
+  invariants : List Expr
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Noema propositions.  Their meaning is an interpretation into Lean
+propositions (`Noema.Proof.Prop.denote`):
+* `holds e` — the closed boolean expression `e` evaluates to `true`;
+* `all ty p` — for every value of type `ty`, `p` holds with it bound at index 0;
+* `obsEq a b` — `a` and `b` are observationally equivalent;
+* `imp`, `and` — the connectives. -/
+inductive PropExpr where
+  | holds (e : Expr)
+  | all (ty : Ty) (body : PropExpr)
+  | obsEq (a b : Expr)
+  | imp (a b : PropExpr)
+  | and (a b : PropExpr)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- What a proposition is attached to, and how it may be discharged. -/
+inductive PropRole where
+  /-- A protected behavioural contract: transactions must preserve it. -/
+  | contract
+  /-- A machine invariant (redundant with the machine's own invariant list,
+  but nameable and provable). -/
+  | invariant (m : MachineId)
+  /-- An executable property used for testing only; never counts as proof. -/
+  | property
+  deriving Repr, Inhabited, DecidableEq
+
+structure PropDecl where
+  role : PropRole
+  stmt : PropExpr
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Verification status of an obligation.  Kept distinct on purpose: a test
+pass is never `proven`. -/
+inductive VStatus where
+  | proven
+  | disproven
+  | runtimeEnforced
+  | boundedVerified
+  | assumed
+  | unresolved
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Evidence submitted for a proposition.  Checked by `Noema.Proof.Check`;
+never trusted because its submitter claims success. -/
+inductive Evidence where
+  /-- Exhaustive enumeration over finite domains, checked by a verified decision
+  procedure (sound and complete for the finite fragment). -/
+  | decide (fuel : Nat)
+  /-- Checked only on the listed inputs (bounded verification). -/
+  | bounded (inputs : List (List Lit)) (fuel : Nat)
+  /-- A Lean proof term (serialized kernel expression) of the proposition's
+  Lean interpretation, checked by the Lean kernel in an isolated checker. -/
+  | leanTerm (term : String)
+  /-- An explicitly recorded assumption. -/
+  | assume (reason : String)
+  deriving Repr, Inhabited, DecidableEq
+
+structure EvidenceDecl where
+  prop : PropId
+  evidence : Evidence
+  deriving Repr, Inhabited, DecidableEq
+
+/-- A first-class resource constraint on a definition or machine transition. -/
+inductive ResourceBound where
+  | steps (n : Nat)
+  | allocations (n : Nat)
+  | stackDepth (n : Nat)
+  | effectCalls (op : EffId) (n : Nat)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Where a resource figure comes from.  Only `proven` is a guarantee. -/
+inductive ResourceBasis where
+  | proven | analytical | simulated | measured | assumed
+  deriving Repr, Inhabited, DecidableEq
+
+structure ResourceDecl where
+  target : ObjId
+  bound : ResourceBound
+  basis : ResourceBasis
+  deriving Repr, Inhabited, DecidableEq
+
+/-- Every kind of semantic object. -/
+inductive SemObject where
+  | type (d : TypeDecl)
+  | effect (d : EffDecl)
+  | defn (d : DefDecl)
+  | machine (m : MachineDecl)
+  | prop (p : PropDecl)
+  | evidence (e : EvidenceDecl)
+  | resource (r : ResourceDecl)
+  /-- Free-form annotation attached to an object (documentation input). -/
+  | note (target : ObjId) (text : String)
+  deriving Repr, Inhabited, DecidableEq
+
+def SemObject.kind : SemObject → String
+  | .type _ => "type" | .effect _ => "effect" | .defn _ => "defn" | .machine _ => "machine"
+  | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
+
+/-- A complete immutable program: objects sorted by logical identity, with no
+duplicate keys (`Snapshot.WF`).  An association list keeps the model simple to
+reason about; `Noema.Graph.Index` provides indexed lookups whose agreement with
+this model is proven. -/
+structure Snapshot where
+  entries : List (ObjId × SemObject)
+  deriving Repr, Inhabited, DecidableEq
+
+def Snapshot.empty : Snapshot := ⟨[]⟩
+
+def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.entries.lookup id
+
+/-- Keys strictly increasing: canonical order, hence no duplicates. -/
+def Snapshot.sortedKeys : List (ObjId × SemObject) → Prop
+  | [] => True
+  | [_] => True
+  | a :: b :: rest => a.1 < b.1 ∧ Snapshot.sortedKeys (b :: rest)
+
+def Snapshot.WF (s : Snapshot) : Prop := Snapshot.sortedKeys s.entries
+
+/-- Insert or replace, keeping keys sorted. -/
+def Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject)
+  | [] => [(id, o)]
+  | (k, v) :: rest =>
+    if id < k then (id, o) :: (k, v) :: rest
+    else if id = k then (id, o) :: rest
+    else (k, v) :: Snapshot.insertSorted id o rest
+
+def Snapshot.eraseKey (id : ObjId) : List (ObjId × SemObject) → List (ObjId × SemObject)
+  | [] => []
+  | (k, v) :: rest => if id = k then rest else (k, v) :: Snapshot.eraseKey id rest
+
+def Snapshot.insert (s : Snapshot) (id : ObjId) (o : SemObject) : Snapshot := ⟨Snapshot.insertSorted id o s.entries⟩
+def Snapshot.erase (s : Snapshot) (id : ObjId) : Snapshot := ⟨Snapshot.eraseKey id s.entries⟩
+
+/-- The kernel's view of a snapshot. -/
+def Snapshot.toProgram (s : Snapshot) : Program where
+  type? id := match s.get? id with | some (.type d) => some d | _ => none
+  eff? id := match s.get? id with | some (.effect d) => some d | _ => none
+  def? id := match s.get? id with | some (.defn d) => some d | _ => none
+
+end Noema
