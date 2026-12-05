@@ -71,6 +71,8 @@ import Noema.Wasm.Syntax
 import Noema.Wasm.Binary
 import Noema.Wasm.Valid
 import Noema.Wasm.Interp
+import Noema.Wasm.GenBase
+import Noema.Wasm.GenNum
 import Noema.Wasm.Gen
 import Noema.Wasm.Diff
 import Noema.Optimize.Cert

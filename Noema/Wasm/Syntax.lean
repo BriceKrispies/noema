@@ -3,7 +3,7 @@
 
 A WebAssembly 1.0 (MVP) module restricted to what `Noema.Wasm.Gen` emits:
 
-* value types `i32`, `i64` (no floats, no reference types, no SIMD);
+* value types `i32`, `i64`, `f32`, `f64` (no reference types, no SIMD);
 * function types with at most one result (no multi-value);
 * function imports only (no imported tables, memories or globals);
 * at most one table (`funcref`, filled by active element segments) and at most one
@@ -27,6 +27,8 @@ namespace Noema.Wasm
 inductive ValType where
   | i32
   | i64
+  | f32
+  | f64
   deriving DecidableEq, Repr, Inhabited
 
 structure FuncType where
@@ -54,6 +56,21 @@ inductive IRelOp where
   | eq | ne | ltS | ltU | gtS | gtU | leS | leU | geS | geU
   deriving DecidableEq, Repr, Inhabited
 
+/-- Float binary operators (`add sub mul div`; `min`/`max`/`copysign` are not used). -/
+inductive FBinOp where
+  | add | sub | mul | div
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Float unary operators. -/
+inductive FUnOp where
+  | abs | neg | sqrt
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Float comparison operators. -/
+inductive FRelOp where
+  | eq | ne | lt | gt | le | ge
+  deriving DecidableEq, Repr, Inhabited
+
 inductive Instr where
   | unreachable
   | nop
@@ -78,9 +95,11 @@ inductive Instr where
   | i32Load (off : Nat)
   | i64Load (off : Nat)
   | i32Load8u (off : Nat)
+  | i32Load16u (off : Nat)
   | i32Store (off : Nat)
   | i64Store (off : Nat)
   | i32Store8 (off : Nat)
+  | i32Store16 (off : Nat)
   | memorySize
   | memoryGrow
   | i32Const (v : UInt32)
@@ -94,21 +113,49 @@ inductive Instr where
   | i32WrapI64
   | i64ExtendI32s
   | i64ExtendI32u
+  /-- Constants are IEEE bit patterns. -/
+  | f32Const (v : UInt32)
+  | f64Const (v : UInt64)
+  | f32Rel (op : FRelOp)
+  | f64Rel (op : FRelOp)
+  | f32Un (op : FUnOp)
+  | f64Un (op : FUnOp)
+  | f32Bin (op : FBinOp)
+  | f64Bin (op : FBinOp)
+  /-- `f32.convert_i64_s`, `f64.convert_i64_s`. -/
+  | f32ConvertI64s
+  | f64ConvertI64s
+  | f32DemoteF64
+  | f64PromoteF32
+  | i32ReinterpretF32
+  | i64ReinterpretF64
+  | f32ReinterpretI32
+  | f64ReinterpretI64
+  /-- Non-trapping float-to-int conversions (`0xFC 2/3/6/7`; saturating, NaN gives 0). -/
+  | i32TruncSatF64 (signed : Bool)
+  | i64TruncSatF64 (signed : Bool)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Runtime values (also used for constant global initialisers). -/
 inductive Val where
   | i32 (v : UInt32)
   | i64 (v : UInt64)
+  /-- IEEE-754 bit patterns. -/
+  | f32 (v : UInt32)
+  | f64 (v : UInt64)
   deriving DecidableEq, Repr, Inhabited
 
 def Val.type : Val → ValType
   | .i32 _ => .i32
   | .i64 _ => .i64
+  | .f32 _ => .f32
+  | .f64 _ => .f64
 
 def Val.zero : ValType → Val
   | .i32 => .i32 0
   | .i64 => .i64 0
+  | .f32 => .f32 0
+  | .f64 => .f64 0
 
 structure Limits where
   min : Nat

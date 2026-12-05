@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Wasm backend: fixed-width integers u8 u16 u32 u64 i32 i64 (wrapping, checked, truncating div/rem with structured traps, shifts that fail out of range instead of masking, bitwise, comparisons, conversions, int<->width), IEEE binary32/binary64 (Wasm add/sub/mul/div/sqrt/neg/abs/compare/convert with explicit NaN canonicalisation to the kernel's x86-SSE policy, min/max as ordered select, promote/demote with rebuilt NaN bits, saturating float->int via trunc_sat, bit casts) and immutable byte buffers over linear memory (make, length, little-endian scalar get/set, slice, concat); only the primitives a program uses are instantiated",
+    "status": "implemented",
+    "modules": ["Noema.Wasm.GenBase", "Noema.Wasm.GenNum", "Noema.Wasm.Gen", "Noema.Wasm.Syntax", "Noema.Wasm.Binary", "Noema.Wasm.Valid", "Noema.Wasm.Interp", "Noema.Wasm.Diff", "NoemaTests.WasmNumDiff"],
+    "limitations": [
+      "Correctness of the generated code is differential evidence (about 148000 generated cases, `lake exe noemawasmnumdiff`), not a proof.",
+      "The Wasm interpreter computes float arithmetic with the kernel's softfloat for non-NaN results; it is independent of the kernel only in its NaN choices and instruction semantics. Rounding itself is evidenced by the kernel's hardware cross-check.",
+      "The Wasm specification leaves NaN payload and sign of arithmetic results to the engine; the generated code canonicalises every NaN result, so output is engine independent. The interpreter deliberately picks different legal NaN values than the kernel so a missing canonicalisation is a differential disagreement.",
+      "fma has no Wasm 1.0 instruction and is refused with a structured error (genWasmChecked); callForeign is refused.",
+      "int results outside the i64 range (iToInt/u64ToInt of a u64 >= 2^63, fToInt beyond +-2^63) stop with the documented backend range trap; byte buffers longer than 2^30-1 bytes or beyond the instance's memory stop with an allocation failure.",
+      "Boxed representation: every scalar is a 16-byte heap box, no garbage collection."
+    ]
+  }
+]

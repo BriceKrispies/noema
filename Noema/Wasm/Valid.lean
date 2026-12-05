@@ -181,9 +181,11 @@ def checkInstr (c : Ctx) : Instr → VM Unit
   | .i32Load _ => load c .i32
   | .i64Load _ => load c .i64
   | .i32Load8u _ => load c .i32
+  | .i32Load16u _ => load c .i32
   | .i32Store _ => store c .i32
   | .i64Store _ => store c .i64
   | .i32Store8 _ => store c .i32
+  | .i32Store16 _ => store c .i32
   | .memorySize => do needMem c; pushOpd (some .i32)
   | .memoryGrow => do needMem c; popExpect .i32; pushOpd (some .i32)
   | .i32Const _ => pushOpd (some .i32)
@@ -197,6 +199,24 @@ def checkInstr (c : Ctx) : Instr → VM Unit
   | .i32WrapI64 => do popExpect .i64; pushOpd (some .i32)
   | .i64ExtendI32s => do popExpect .i32; pushOpd (some .i64)
   | .i64ExtendI32u => do popExpect .i32; pushOpd (some .i64)
+  | .f32Const _ => pushOpd (some .f32)
+  | .f64Const _ => pushOpd (some .f64)
+  | .f32Rel _ => do popExpect .f32; popExpect .f32; pushOpd (some .i32)
+  | .f64Rel _ => do popExpect .f64; popExpect .f64; pushOpd (some .i32)
+  | .f32Un _ => do popExpect .f32; pushOpd (some .f32)
+  | .f64Un _ => do popExpect .f64; pushOpd (some .f64)
+  | .f32Bin _ => do popExpect .f32; popExpect .f32; pushOpd (some .f32)
+  | .f64Bin _ => do popExpect .f64; popExpect .f64; pushOpd (some .f64)
+  | .f32ConvertI64s => do popExpect .i64; pushOpd (some .f32)
+  | .f64ConvertI64s => do popExpect .i64; pushOpd (some .f64)
+  | .f32DemoteF64 => do popExpect .f64; pushOpd (some .f32)
+  | .f64PromoteF32 => do popExpect .f32; pushOpd (some .f64)
+  | .i32ReinterpretF32 => do popExpect .f32; pushOpd (some .i32)
+  | .i64ReinterpretF64 => do popExpect .f64; pushOpd (some .i64)
+  | .f32ReinterpretI32 => do popExpect .i32; pushOpd (some .f32)
+  | .f64ReinterpretI64 => do popExpect .i64; pushOpd (some .f64)
+  | .i32TruncSatF64 _ => do popExpect .f64; pushOpd (some .i32)
+  | .i64TruncSatF64 _ => do popExpect .f64; pushOpd (some .i64)
 
 /-- Check a body; on the first error return its position and message. -/
 def checkBody (c : Ctx) : List Instr → Nat → VSt → Option (Nat × String)
@@ -285,5 +305,10 @@ private def okMod : Module where
 #guard validate { okMod with funcs := [⟨0, [], [.unreachable, .i64Bin .add, .drop]⟩] } = []
 #guard (validate { okMod with funcs := [⟨0, [], [.localGet 0, .call 5]⟩] }).length = 1
 #guard (validate { okMod with exports := [⟨"f", .func, 3⟩] }).length = 1
+#guard validate { okMod with funcs := [⟨0, [.f32, .f64], [.localGet 0, .f32ReinterpretI32, .f32Const 0, .f32Bin .add,
+  .f32Un .sqrt, .i32ReinterpretF32, .localGet 2, .f64Un .abs, .f64Const 1, .f64Rel .lt, .i32Bin .add,
+  .f32Const 2, .f64PromoteF32, .i64TruncSatF64 true, .i32WrapI64, .i32Bin .add]⟩] } = []
+#guard (validate { okMod with funcs := [⟨0, [], [.localGet 0, .f64ReinterpretI64]⟩] }).length = 1
+#guard (validate { okMod with funcs := [⟨0, [], [.f32Const 0, .f64Const 0, .f32Bin .add, .i32ReinterpretF32]⟩] }).length = 1
 
 end Noema.Wasm

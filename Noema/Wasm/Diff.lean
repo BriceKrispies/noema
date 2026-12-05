@@ -55,6 +55,21 @@ end
 
 def rd (mem : ByteArray) (a n : Nat) : Option Nat := readLE mem a n
 
+def readBytes (mem : ByteArray) (p : Nat) : Option (List UInt8) := do
+  let len ← rd mem (p + 4) 4
+  if p + 8 + len ≤ mem.size then some (mem.extract (p + 8) (p + 8 + len)).toList else none
+
+/-- The scalar literal of kind `kind` with bit pattern `v`. -/
+def scalarLit (kind : Nat) (v : Nat) : Option Lit :=
+  if kind = kU8 then some (.u8 (UInt8.ofNat v))
+  else if kind = kU16 then some (.u16 (UInt16.ofNat v))
+  else if kind = kU32 then some (.u32 (UInt32.ofNat v))
+  else if kind = kI32 then some (.i32 (UInt32.ofNat v))
+  else if kind = kI64 then some (.i64 (UInt64.ofNat v))
+  else if kind = kF32 then some (.f32 (UInt32.ofNat v))
+  else if kind = kF64 then some (.f64 (UInt64.ofNat v))
+  else none
+
 def readStr (mem : ByteArray) (p : Nat) : Option String := do
   let len ← rd mem (p + 4) 4
   if p + 12 + len ≤ mem.size then String.fromUTF8? (mem.extract (p + 12) (p + 12 + len)) else none
@@ -78,6 +93,13 @@ def decodeVal (tys : List TypeId) (mem : ByteArray) : Nat → Nat → Option IRV
     else if kind = kStr then
       let s ← readStr mem p
       pure (.lit (.str s))
+    else if kind = kBytes then
+      let bs ← readBytes mem p
+      pure (.lit (.bytes bs))
+    else if kind = kU8 ∨ kind = kU16 ∨ kind = kU32 ∨ kind = kI32 ∨ kind = kI64 ∨ kind = kF32 ∨ kind = kF64 then
+      let v ← rd mem (p + 8) 8
+      let l ← scalarLit kind v
+      pure (.lit l)
     else if kind = kClo then
       let f ← rd mem (p + 4) 4
       let env ← rd mem (p + 8) 4
@@ -146,7 +168,18 @@ def writeVal (tys : List TypeId) (s : Store) : IRValue → Option (Store × Nat)
     let mem ← writeLE mem (p + 4) 4 bs.length
     let mem ← writeLE mem (p + 8) 4 str.length
     pure ({ s with mem := writeBytes mem (p + 12) bs }, p)
-  | .lit _ => none
+  | .lit (.u8 v) => boxScalar s kU8 16 8 8 v.toNat
+  | .lit (.u16 v) => boxScalar s kU16 16 8 8 v.toNat
+  | .lit (.u32 v) => boxScalar s kU32 16 8 8 v.toNat
+  | .lit (.i32 v) => boxScalar s kI32 16 8 8 v.toNat
+  | .lit (.i64 v) => boxScalar s kI64 16 8 8 v.toNat
+  | .lit (.f32 v) => boxScalar s kF32 16 8 8 v.toNat
+  | .lit (.f64 v) => boxScalar s kF64 16 8 8 v.toNat
+  | .lit (.bytes bs) => do
+    let (s, p) ← hostAlloc s (8 + bs.length)
+    let mem ← writeLE s.mem p 4 kBytes
+    let mem ← writeLE mem (p + 4) 4 bs.length
+    pure ({ s with mem := writeBytes mem (p + 8) bs }, p)
   | .clo _ _ => none
   | .con t tag fs => do
     let tid ← tys.idxOf? t
@@ -487,5 +520,51 @@ def rangeOk (r : Report) : Bool :=
 #guard rangeOk (diffReport snap eRangeNeg)
 -- the largest factorial inside i64 still agrees
 #guard (diffReport snap (eFact 20)).agree
+
+/-! ### Fixed-width integers, floats and byte buffers
+
+Smoke checks at build time; the generated, exhaustive agreement run over the bit-exact
+float vectors and the integer edge cases is `NoemaTests/WasmNumDiff.lean`. -/
+
+def nTup (args : List Expr) : Expr := .con "t.Tup" [] 0 args
+def nl (l : Lit) : Expr := .lit l
+
+def eNumMix : Expr :=
+  nTup [.prim (.iBin .add .u8) [nl (.u8 200), nl (.u8 100)],
+        .prim (.iBin .mulChecked .i32) [nl (.i32 0x10000), nl (.i32 3)],
+        .prim (.iBin .rem .i64) [nl (.i64 0xFFFFFFFFFFFFFFF9), nl (.i64 2)],
+        .prim (.iBin .shr .i32) [nl (.i32 0xFFFFFFF9), nl (.i32 1)],
+        .prim (.iConv .i32 .u64) [nl (.i32 0xFFFFFFFF)],
+        .prim (.fBin .div .f64) [nl (.f64 0x3FF0000000000000), nl (.f64 0x4008000000000000)],
+        .prim (.fBin .sub .f64) [nl (.f64 0x7FF0000000000000), nl (.f64 0x7FF0000000000000)],
+        .prim (.fBin .add .f32) [nl (.f32 0x7FA00001), nl (.f32 0xFFC00123)],
+        .prim .fExt [nl (.f32 0x7FA00001)],
+        .prim .fTrunc [nl (.f64 0x7FF4000000000001)],
+        .prim (.fBin .min .f64) [nl (.f64 0x8000000000000000), nl (.f64 0)],
+        .prim (.fToIntSat .f64 .u8) [nl (.f64 0x4070000000000000)],
+        .prim (.bytesSet (.int .u32)) [nl (.bytes [0, 0, 0, 0, 0]), nl (.int 1), nl (.u32 0x12345678)],
+        .prim (.bytesGet (.float .f32)) [nl (.bytes [0, 0, 0x80, 0x3F]), nl (.int 0)]]
+
+#guard (diffReport snap eNumMix).agree
+-- the NaN results are the kernel's x86 policy, not the interpreter's choice
+#guard match (diffReport snap (.prim (.fBin .sub .f64) [nl (.f64 0x7FF0000000000000), nl (.f64 0x7FF0000000000000)])).wasm with
+  | .value (.lit (.f64 0xFFF8000000000000)) => true
+  | _ => false
+#guard match (diffReport snap (.prim .fTrunc [nl (.f64 0xFFF8000000000123)])).wasm with
+  | .value (.lit (.f32 0xFFC00000)) => true
+  | _ => false
+-- structured failures with the kernel's messages
+#guard (diffReport snap (.prim (.iBin .div .i32) [nl (.i32 0x80000000), nl (.i32 0xFFFFFFFF)])).agree
+#guard (diffReport snap (.prim (.iBin .shl .u8) [nl (.u8 1), nl (.u8 8)])).agree
+#guard (diffReport snap (.prim (.iBin .addChecked .u32) [nl (.u32 0xFFFFFFFF), nl (.u32 1)])).agree
+#guard (diffReport snap (.prim (.fToInt .f64) [nl (.f64 0x7FF8000000000000)])).agree
+#guard (diffReport snap (.prim (.bytesGet (.int .u32)) [nl (.bytes [1, 2, 3]), nl (.int 0)])).agree
+#guard match (diffReport snap (.prim (.iBin .div .i32) [nl (.i32 0x80000000), nl (.i32 0xFFFFFFFF)])).wasm with
+  | .failed "signed division overflow" => true
+  | _ => false
+-- refused structurally: fused multiply-add (no Wasm 1.0 instruction)
+#guard match genWasmChecked ⟨[], [], .prim (.fFma .f64) [.lit (.f64 0), .lit (.f64 0), .lit (.f64 0)]⟩ with
+  | .error _ => true
+  | .ok _ => false
 
 end Noema.Wasm.Diff
