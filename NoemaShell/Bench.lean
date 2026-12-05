@@ -53,6 +53,10 @@ structure Spec where
   defs : Nat := 0
   path : String := ""
   shape : String := "chain"
+  /-- incr.check re-run: `leaf` changes the object nothing depends on (the top of the chain,
+  or the last wide definition), `root` changes the definition everything depends on (`d0`).
+  Empty: a clean check. -/
+  change : String := ""
   deriving Inhabited
 
 def natOr (j : J) (k : String) (d : Nat) : Nat := ((j.get? k).bind J.getNat?).getD d
@@ -63,14 +67,18 @@ def specOf (backends : List String) (name : String) (j : J) : Except String Spec
   let backend := strOr j "backend" ""
   unless (["ref", "native", "incr.check"] ++ backends).contains backend do
     throw s!"bench/{name}: unknown backend '{backend}'"
+  let change := strOr j "change" ""
+  unless ["", "leaf", "root"].contains change do throw s!"bench/{name}: unknown change '{change}'"
   pure { name, backend, entry := strOr j "entry" "main", reps := natOr j "reps" 10, warmup := natOr j "warmup" 1,
-         fuel := natOr j "fuel" 2000000000, defs := natOr j "defs" 0, path := strOr j "path" "", shape := strOr j "shape" "chain" }
+         fuel := natOr j "fuel" 2000000000, defs := natOr j "defs" 0, path := strOr j "path" "", shape := strOr j "shape" "chain",
+         change }
 
 def declOf (s : Spec) : J :=
   .obj ([("noema", .str "benchmark"), ("v", .num 1), ("backend", .str s.backend), ("reps", .num s.reps),
          ("warmup", .num s.warmup)] ++
         (if s.backend == "ref" || s.backend == "native" then [("entry", .str s.entry), ("fuel", .num s.fuel)] else []) ++
         (if s.backend == "incr.check" then [("defs", .num s.defs), ("shape", .str s.shape)] else []) ++
+        (if s.change != "" then [("change", .str s.change)] else []) ++
         (if s.path != "" then [("path", .str s.path)] else []))
 
 /-- The benchmarks declared in a snapshot (`bench/<name>` notes), sorted by name. -/
@@ -166,7 +174,49 @@ def runNativeBench (repo : System.FilePath) (sv : Server) (permitted : Authority
         pure (.ok { samples := samples.toList, outcome,
                     extra := [("buildNs", .num buildNs), ("cachedBuild", .bool b.cached), ("exe", .str b.hash)] })
 
+/-- The `Gen.chain` (or `Gen.wide`) snapshot of `n` definitions with definition `target` changed:
+its literal rises by 1000, and for `target = 0` the body of `d0` gains an addition. -/
+def changedSnapshot (wide : Bool) (n target : Nat) : Snapshot :=
+  ⟨(List.range n).map fun i =>
+    (Noema.Bench.Gen.id i, SemObject.defn
+      { params := 0, ty := .arrow .int [] .int,
+        body := match i with
+          | 0 => if target == 0 then .fn .int [] .int (.prim .intAdd [.var 0, .lit (.int 1000)])
+                 else .fn .int [] .int (.var 0)
+          | k + 1 =>
+            let bump := if i == target then 1000 else 0
+            let dep := if wide then Noema.Bench.Gen.id 0 else Noema.Bench.Gen.id k
+            .fn .int [] .int (.prim .intAdd [.app (.ref dep []) (.var 0), .lit (.int (k + 1 + bump))]) })⟩
+
+/-- Re-run after one change: a clean check of the base snapshot fills the cache (not timed), then
+the changed snapshot is checked against that cache and only the re-run is timed.  `change` leaf
+changes the definition nothing depends on; root changes `d0`, which everything depends on. -/
+def runRecheck (sp : Spec) : IO (Except String Measure) := do
+  let wide := sp.shape == "wide"
+  let mut samples := #[]
+  let mut recomputed := 0
+  let mut errors := 0
+  for i in [0:sp.warmup + sp.reps] do
+    -- the size varies by one definition between repetitions, so nothing is shared between them
+    let m := sp.defs + i % 2
+    if m == 0 then return .error "defs must be positive"
+    let target := if sp.change == "root" then 0 else m - 1
+    let base := if wide then Noema.Bench.Gen.wide m else Noema.Bench.Gen.chain m
+    let r0 ← IO.lazyPure fun _ => Incr.checkCache [] base
+    let changed := changedSnapshot wide m target
+    let (r, ns) ← timed fun _ =>
+      let r := Incr.checkCache r0.cache changed
+      (r.recomputed.length, r.values.countP fun (_, v) => match v with | some (.error _) => true | _ => false)
+    recomputed := r.1
+    errors := r.2
+    if i ≥ sp.warmup then samples := samples.push ns
+  if errors != 0 then return .error s!"{errors} changed definitions do not type check"
+  pure (.ok { samples := samples.toList, steps := some recomputed,
+              outcome := s!"{recomputed} objects re-checked, 0 errors",
+              extra := [("defs", .num sp.defs), ("shape", .str sp.shape), ("change", .str sp.change)] })
+
 def runIncr (sp : Spec) : IO (Except String Measure) := do
+  if sp.change != "" then return (← runRecheck sp)
   let mut samples := #[]
   let mut recomputed := 0
   let mut errors := 0
@@ -453,7 +503,15 @@ def initialSet (nDefs : Nat := 120) : List Spec :=
    { name := "string-build.ref", backend := "ref", entry := "bench.str.main", reps := 15 },
    { name := "string-build.native", backend := "native", entry := "bench.str.main", reps := 10 },
    { name := "incr-check.wide", backend := "incr.check", shape := "wide", defs := 3000, reps := 10 },
-   { name := "incr-check.chain", backend := "incr.check", shape := "chain", defs := nDefs, reps := 10 }]
+   { name := "incr-check.chain", backend := "incr.check", shape := "chain", defs := nDefs, reps := 10 }] ++
+  -- incremental re-runs: the time of the second check after one definition changed (WG-6269)
+  ([400, 800, 1600, 3200].flatMap fun n =>
+    ["leaf", "root"].map fun c =>
+      { name := s!"incr-recheck.chain-{n}-{c}", backend := "incr.check", shape := "chain", defs := n,
+        reps := 5, change := c }) ++
+  ["leaf", "root"].map fun c =>
+    { name := s!"incr-recheck.wide-3000-{c}", backend := "incr.check", shape := "wide", defs := 3000,
+      reps := 5, change := c }
 
 
 def benchInit (ext : Extension) (p : J) : IOR := do
