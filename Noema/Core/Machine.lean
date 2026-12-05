@@ -159,6 +159,36 @@ def run (P : Program) : Nat → Config → Outcome × Nat
     | .failed m => (.failed m, 1)
     | .stuck w => (.stuck w, 1)
 
+/-- Tail-recursive execution loop (constant stack); `run_eq_runFast` proves it
+equal to `run`, and `@[csimp]` makes compiled code use it. -/
+def runTR (P : Program) : Nat → Config → Nat → Outcome × Nat
+  | 0, c, acc => (.exhausted c, acc)
+  | fuel + 1, c, acc =>
+    match step P c with
+    | .next c' => runTR P fuel c' (acc + 1)
+    | .done v => (.value v, acc + 1)
+    | .request op v k => (.request op v k, acc + 1)
+    | .failed m => (.failed m, acc + 1)
+    | .stuck w => (.stuck w, acc + 1)
+
+def runFast (P : Program) (fuel : Nat) (c : Config) : Outcome × Nat := runTR P fuel c 0
+
+theorem runTR_eq (P : Program) : ∀ (fuel : Nat) (c : Config) (acc : Nat),
+    runTR P fuel c acc = ((run P fuel c).1, (run P fuel c).2 + acc)
+  | 0, c, acc => by simp [runTR, run]
+  | fuel + 1, c, acc => by
+    simp only [runTR, run]
+    cases step P c with
+    | next c' => simp only; rw [runTR_eq P fuel c' (acc + 1)]; simp; omega
+    | done v => simp; omega
+    | request op v k => simp; omega
+    | failed m => simp; omega
+    | stuck w => simp; omega
+
+@[csimp] theorem run_eq_runFast : @run = @runFast := by
+  funext P fuel c
+  simp only [runFast, runTR_eq, Nat.add_zero]
+
 /-- Initial configuration evaluating a closed expression. -/
 def Config.start (e : Expr) : Config := .eval e [] []
 
