@@ -3,6 +3,7 @@ import Noema.Api.Deploy
 import Noema.Incr.Cache
 import Noema.Incr.Plan
 import Noema.Wasm.Diff
+import Noema.Api.Optimize
 /-!
 # The complete pure server
 
@@ -29,7 +30,8 @@ def incrDescriptions : List (String × String) :=
    ("incr.check", "Incrementally type check every object of a revision, reusing cached results whose dependency closure is byte-identical (Noema.Incr.checkCache_values: equals clean checking).")]
 
 def deployDescriptions : List (String × String) :=
-  deployMethods.map (fun m => (m.name, m.summary)) ++ incrDescriptions
+  deployMethods.map (fun m => (m.name, m.summary)) ++ incrDescriptions ++
+  Optimize.optimizeMethods.map (fun m => (m.name, m.summary))
 
 def encIds (xs : List ObjId) : J := .arr (xs.map .str)
 
@@ -89,6 +91,10 @@ def Server.handleJ (sv : Server) (req : J) (extra : List (String × String) := [
     | some (.ok (ds, r)) => ({ sv with deploy := ds }, ok id r)
     | some (.error (c, msg, d)) => (sv, err id c msg d)
     | none =>
+      match Optimize.callOptimize sv.api.store m params with
+      | some (.ok r) => (sv, ok id r)
+      | some (.error (c, msg, d)) => (sv, err id c msg d)
+      | none =>
       match incrCall sv m params with
       | some (.ok (sv', r)) => (sv', ok id r)
       | some (.error (c, msg, d)) => (sv, err id c msg d)

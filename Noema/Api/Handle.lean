@@ -10,6 +10,7 @@ import Noema.Project.Text
 import Noema.Meta.Package
 import Noema.Meta.Propose
 import Noema.Authority
+import Noema.Optimize.Cert
 /-!
 # The machine-oriented programming interface (pure)
 
@@ -73,7 +74,8 @@ def defaultPolicy : CommitPolicy :=
 def ApiState.init (policy : CommitPolicy := defaultPolicy) : ApiState :=
   { store := genesisStore, policy }
 
-def verifier : Verifier := ⟨checkEvidence⟩
+/-- Evidence checker of the API: the verified checkers plus rewrite certificates. -/
+def verifier : Verifier := ⟨Optimize.checkEvidenceCert⟩
 
 /-! ## Responses -/
 
@@ -151,7 +153,11 @@ def encRejection : Rejection → J
   | .disproven ks => .obj [("rejection", .str "disproven"), ("props", strs ks)]
   | .contractUnverified ks => .obj [("rejection", .str "contractUnverified"), ("props", encStatusList ks),
       ("next", strs ["prop.check", "txn.preview"])]
-  | r => .obj [("rejection", .str (reprStr r))]
+  | .unauthorizedChange ks => .obj [("rejection", .str "unauthorizedChange"), ("obligations", encStatusList ks),
+      ("next", strs ["optimize.propose (certified rewrites)", "authorizedChanges", "evidence"])]
+  | .rebaseConflict ids => .obj [("rejection", .str "rebaseConflict"), ("ids", strs ids)]
+  | .branchExists b => .obj [("rejection", .str "branchExists"), ("branch", .str b)]
+  | .proposal m => .obj [("rejection", .str "proposal"), ("message", .str m)]
 
 def encDiff (d : Diff) : J := .obj [("added", strs d.added), ("removed", strs d.removed), ("changed", strs d.changed)]
 
@@ -538,7 +544,7 @@ def mPropCheck : Method :=
           | _ => fail eNotFound s!"no proposition '{pid}'"
         | j => liftD (decProp j)
       let ev ← liftD (decEvidence (← param p "evidence"))
-      let (status, msg) := checkEvidence rv.snapshot.toProgram pe ev
+      let (status, msg) := Optimize.checkEvidenceCert rv.snapshot.toProgram pe ev
       .ok (.obj [("status", .str status.name), ("message", .str msg),
                  ("guarantee", .str "Noema.checkEvidence_proven_sound, Noema.checkEvidence_disproven_sound")]) }
 
@@ -614,7 +620,7 @@ def vocabulary : J :=
     ("objects", strs ["type", "effect", "defn", "machine", "prop", "evidence", "resource", "note"]),
     ("hostEffects", .arr (Authority.hostEffects.map fun (id, d) => .obj [("id", .str id), ("arg", encTy d.arg), ("res", encTy d.res)])),
     ("verificationStatuses", strs ["proven", "disproven", "runtime-enforced", "bounded-verified", "assumed", "unresolved"]),
-    ("evidence", strs ["decide", "bounded", "leanTerm", "assume"]),
+    ("evidence", strs ["decide", "bounded", "leanTerm", "assume", "rewrite"]),
     ("trustedNamespaces", strs ["noema.", "host.", "meta. (installed at genesis)"]),
     ("semantics", .str "de Bruijn indices (0 = innermost); fn binds argument at 0 and itself at 1; case alternatives bind constructor fields with the last field at 0; reference machine Noema.step / Noema.run")]
 

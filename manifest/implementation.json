@@ -298,6 +298,65 @@
    "capability":
    "Example metaprogram meta.example.rename (x + 0 => x), type checked against a snapshot with the meta package and run on the reference machine, checked by #guard"},
   {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules":
+   ["Noema.Rewrite.Subst", "Noema.Rewrite.Rel", "Noema.Rewrite.Sound"],
+   "limitations":
+   ["Renaming is partial: it fails when a case alternative mentions a variable bound outside the alternative, because the number of variables an alternative binds is fixed only at run time (constructor arity) and the machine is untyped; rewriting through such alternatives is unsound for the untyped machine with arbitrary effect responses.",
+    "There is no capture-avoiding substitution e[v/x]; let-elimination is restricted to unused variables (unshift) instead."],
+   "capability":
+   "de Bruijn shifting/unshifting with standard lemmas and binding/substitution correctness"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules": ["Noema.Rewrite.Rules"],
+   "limitations":
+   ["Patterns match type annotations, names and constructor indices literally (no metavariables for types or lists); the case-of-constructor, folding and beta rules use template operations on whole subterms instead."],
+   "capability":
+   "Rule language: patterns with metavariables, replacement templates, side conditions, verified matcher"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules":
+   ["Noema.Rewrite.Sim", "Noema.Rewrite.Bisim", "Noema.Rewrite.Sound"],
+   "limitations":
+   ["Stated for ObsEq (first-order observations, closures opaque); holds for every program and every expression, closed or not."],
+   "capability":
+   "Contextual soundness of rewriting (all contexts, including fn bodies, case alternatives, argument lists; also inside definition bodies)"},
+  {"status": "partial",
+   "source": "WG-6221.json",
+   "modules": ["Noema.Rewrite.Sound", "Noema.Rewrite.Rules"],
+   "limitations":
+   ["int.add x 0 → x, 0 + x → x, x * 1 → x are proven only for x an integer literal: for x a variable or fn they are NOT observational equivalences (an effect environment may answer with a boolean, giving failure vs value; a closure gives stuck vs value), so the value-form version requested cannot be proven.",
+    "let-elimination requires the bound value to be a literal or fn: an unbound variable is observable as stuck.",
+    "case-of-constructor produces nested lets (no substitution); beta produces a let and requires the function not to refer to itself."],
+   "capability":
+   "Base rules: constant folding, if true/false, let-elimination, beta to let, case of constructor, int.add/int.mul identities"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules": ["Noema.Rewrite.Sound"],
+   "limitations": [],
+   "capability": "Composition of sound rewrites"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules": ["Noema.Rewrite.Normal"],
+   "limitations":
+   ["The designated system is constant folding of non-failing primitives on literals plus if true/false; confluence is proven directly via an invariant normal-form function rather than via Newman's lemma."],
+   "capability":
+   "Normalisation system with termination proof and canonicalisation with confluence proof"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules":
+   ["Noema.Rewrite.Sound", "Noema.Rewrite.Normal", "Noema.Rewrite.Rules"],
+   "limitations": [],
+   "capability":
+   "Effect/authority preservation of rewriting (refs e' ⊆ refs e)"},
+  {"status": "implemented",
+   "source": "WG-6221.json",
+   "modules": ["Noema.Rewrite.Rules"],
+   "limitations":
+   ["Soundness theorem names are stored as strings in RewriteRule.soundness; the link is checked by registry_sound and by the manifest audit, not by the structure type."],
+   "capability":
+   "Rule registry and application at a path with soundness theorems"},
+  {"status": "implemented",
    "source": "WG-6222.json",
    "modules": ["Noema.Ingest.IR"],
    "limitations":
@@ -321,6 +380,225 @@
     "The differential check covers a fixed list of sample calls with small arguments (Noema.run is not tail recursive, so deep recursion is not exercised); agreement on those calls is evidence, not a proof of equivalence.",
     "Samples is a separate lean_lib never imported by Noema; the executable links it to call the originals."],
    "capability":
-   "Lean frontend and noema-ingest executable: reads definitions from a compiled Lean module and reports ingested objects, the kernel type-check result, unsupported items with offending head and reason, and a differential comparison (Noema.run on the ingested definitions against the compiled original) per sample call"}],
+   "Lean frontend and noema-ingest executable: reads definitions from a compiled Lean module and reports ingested objects, the kernel type-check result, unsupported items with offending head and reason, and a differential comparison (Noema.run on the ingested definitions against the compiled original) per sample call"},
+  {"status": "implemented",
+   "source": "WG-6223.json",
+   "modules":
+   ["Noema.Persist.Hex",
+    "Noema.Persist.Codec",
+    "Noema.Persist.Rows",
+    "Noema.Persist.Encode",
+    "Noema.Persist.Decode",
+    "Noema.Persist.Roundtrip",
+    "Noema.Persist.Sound"],
+   "limitations":
+   ["decodeStore_encodeStore needs PersistValid (Store.Valid plus snapId = snapshotId, distinct branch names, no content-id collision between different objects); Store.Valid alone does not state these. PersistValid is preserved by commitRev (given no collision) and createBranch, but is not proven for the Txn.commit pipeline; the shell checks it at runtime because loadStore re-validates everything.",
+    "Snapshots are stored in full per revision (revision_entries), not as deltas: a commit writes one row per entry of the new snapshot (object bodies are deduplicated by content id).",
+    "The five derived-data tables (verification_results, traces, artifacts, provenance, deployments) are modelled as opaque hex rows keyed by (rev, key); decodeStore only checks that they reference existing revisions and hold hex. No later layer fills them yet.",
+    "Object-table order is not part of the model: SQL returns objects sorted by content id while encodeStore lists them in order of first use; the incremental-write theorem is exact for the model's own order."],
+   "capability":
+   "Pure persistence model: row types per table, canonical encodings of revision metadata, transactions, previews and proposals, encodeStore / decodeStore with full validation (hex, canonical form, content-id recomputation with distinct corruption and collision diagnostics, revision ids, parent order, snapshot well-formedness and snapshot ids, branches, proposals, derived-table references, schema version)"},
+  {"status": "implemented",
+   "source": "WG-6223.json",
+   "modules": ["Noema.Persist.Encode", "Noema.Persist.Ops"],
+   "limitations":
+   ["GC safety is proven for images produced by encodeStore (which contain no garbage) and idempotence for arbitrary images; the general statement 'decodeStore r = ok s implies decodeStore (gc r) = ok s' is not proven. The shell's gc re-checks decodeStore on the collected image before deleting anything.",
+    "branches, proposals and the meta counters are replaced wholesale by a commit when they changed (small tables); only objects, revisions and entries are append-only.",
+    "Only one migration step (1 to 2) exists; migrate dispatches on the version and is the specification of the SQL the shell runs."],
+   "capability":
+   "Incremental commit rows (rowsForCommit) with proof that merging the delta equals rewriting the store; garbage-collection model (gc) with safety theorem; backup/restore through a single canonical file; schema migration v1 to v2 (adds deployments) with decode-after-migrate theorems"},
+  {"status": "implemented",
+   "source": "WG-6223.json",
+   "modules": ["NoemaShell.Store", "NoemaTests.StoreTest"],
+   "limitations":
+   ["Conflict detection compares stored revision count, clock and branch rows with the base the commit was prepared on; it refuses rather than rebases (rebasing is the caller's job, see Noema.Txn.Rebase).",
+    "Reading a whole database is O(size); there is no lazy or partial load.",
+    "Cells come back from the FFI as text; integers are parsed with String.toNat?, so a non-numeric or negative value in an integer column is reported as badCell.",
+    "SQLite itself is trusted only for storage: file-level corruption is caught by PRAGMA integrity_check and by decodeStore, not repaired."],
+   "capability":
+   "SQLite store shell: openStore (schema creation / migration in one transaction), loadStore (never trusts the database), appendCommit (BEGIN IMMEDIATE, optimistic concurrency, hash-collision check on write), integrityCheck, backup (VACUUM INTO), restore, exportFile / importFile (canonical binary file), gc; test executable noema-store-test"},
+  {"status": "implemented",
+   "source": "WG-6224.json",
+   "modules": ["Noema.Incr.Local"],
+   "limitations":
+   ["Type-checking locality needs the identity set closed under type-level dependencies (declared types of definitions, constructor fields, effect signatures), not just Expr.refs e: case on a referenced definition looks up the algebraic type named in that definition's declared type",
+    "Snapshot-level corollaries use Snapshot.closure, which also follows definition bodies; this over-approximates what type checking needs",
+    "Execution locality is stated for agreement on definitions only (the machine never looks up types or effects); constructor values do not record their type id in Value.refs"],
+   "capability": "dependency-local semantics (type checking and execution)"},
+  {"status": "implemented",
+   "source": "WG-6224.json",
+   "modules": ["Noema.Incr.Cache"],
+   "limitations":
+   ["Cache entries store the full canonical bytes of the restricted snapshot so hits can be confirmed; storage cost grows with closure size",
+    "The cache is an association list with linear lookup; persistent/indexed storage is a separate concern",
+    "Concrete instances: per-object check (checkDef / checkCache), per-definition inference (inferDef) and fuel-bounded evaluation (evalDef); IR, compiled code and documentation artifacts plug in through artifactCache_values once their derivations are proven LocalOn",
+    "That only objects whose restricted snapshot changed are recomputed is demonstrated by #guard, not proven in general (closure exactness is not proven; closure is only shown complete and closed)"],
+   "capability": "content-addressed incremental cache (incremental = clean)"},
+  {"status": "implemented",
+   "source": "WG-6224.json",
+   "modules": ["Noema.Incr.Plan", "Noema.Incr.Demo"],
+   "limitations":
+   ["Strongly connected groups are approximated with Snapshot.closure membership; when no sink group is found the remaining jobs form one layer (still ordered correctly, but coarse)",
+    "Strict dependency-before-dependent order is proven only for acyclic snapshots; in general a dependency is in the same or an earlier layer",
+    "Priorities sort within a layer only (never across layers), so they cannot violate dependency order",
+    "Cancellation is a pure model: a token polled before each job; no concurrency is modelled"],
+   "capability":
+   "incremental planner: affected set, dependency layers, priorities, batching, cancellation"},
+  {"status": "differentially-tested",
+   "source": "WG-6225.json",
+   "modules": ["Noema.Backend.LeanGen"],
+   "limitations":
+   ["Not proven: no theorem relates the generated Lean program to irRun; agreement is established by the differential tester (noema-native-test) on its programs only",
+    "Generated functions are partial: the Lean kernel checks their types when the module is elaborated, not their termination or behaviour",
+    "After a case alternative the environment is a runtime list (fields bound per runtime value, as in the IR), so variable access there is a list lookup",
+    "No step/fuel accounting in native code: limits.steps of the manifest is not enforced natively; CPU, memory and wall-clock limits come from the sandbox"],
+   "capability":
+   "Native backend code generation: genLean IRProgram × AuthorityManifest → Lean module (one partial def per lifted function and global, mutual block, direct style over IRValue, closures as code index + environment applied through a generated dispatch function, primitives through primApply = Prim.eval, perform through the runtime hook, effective authority and manifest embedded)"},
+  {"status": "differentially-tested",
+   "source": "WG-6225.json",
+   "modules": ["Noema.Backend.Host", "NoemaShell.Rt"],
+   "limitations":
+   ["Trusted: the host actions themselves (Lean IO file and console primitives) and the operating system",
+    "Network kinds (host.net.connect/listen/resolve) are refused with a host error even when authorized: the sandbox gives native programs no network",
+    "Filesystem paths are resolved lexically under the root (parsePath forbids '..', drive letters, absolute paths); symbolic links and junctions inside a granted directory are not resolved by the runtime; the AppContainer ACLs are the enforcing layer",
+    "host.clock.now (ms since the Unix epoch) and host.random.u64 have no reference counterpart in the model host (it answers 0) and are not compared by the tester",
+    "The reference model host keeps a flat file map; fs.list/meta/create/delete are only approximated there and are not part of the differential tests"],
+   "capability":
+   "Native runtime NoemaShell.Rt: RtM monad, primitive/case/ite/apply helpers, perform decided by the pure hostPlan (authorize on requested ∩ permitted ∩ granted); denial ends the run with the structured outcome 'authority denied: ...' and exit code 12; host actions console write/read, clock, random, fs read/write/create/delete/list/meta under --fs-root; final stdout line is the JSON outcome"},
+  {"status": "differentially-tested",
+   "source": "WG-6225.json",
+   "modules": ["NoemaShell.NativeBuild"],
+   "limitations":
+   ["Trusted: the Lean compiler (code generator), the toolchain's C compiler and linker (leanc) and the Lean runtime",
+    "Windows only (toolchain paths lean.exe/leanc.exe and the sandbox)",
+    "The cache key covers the source text and the runtime library hashes; the toolchain is the repository's pinned lean-toolchain"],
+   "capability":
+   "Native builder NoemaShell.NativeBuild: content-addressed build directory out/native/<sha256 of source + runtime library hashes>, lean -c (elaboration and kernel check of the generated definitions, C emission), leanc link against noema_NoemaShell.a and noema_Noema.a into a self-contained prog.exe (system DLLs only); failures reported with stage (runtime, toolchain, elaborate, link) and tool output"},
+  {"status": "differentially-tested",
+   "source": "WG-6225.json",
+   "modules": ["NoemaShell.NativeRun"],
+   "limitations":
+   ["Trusted: the sandbox launcher and the Windows kernel (see docs/SECURITY.md)",
+    "Granted directories must exist before the run (the sandbox refuses to run otherwise)",
+    "Console output is the stdout pipe; the launcher caps it at 16 MiB"],
+   "capability":
+   "Native runner NoemaShell.NativeRun: launches prog.exe through NoemaShell.Sandbox.launch (AppContainer without capabilities, job object, no network) with directory grants derived from the effective authority (fs read kinds → read grant, fs write kinds → read+write grant, .path root → fsRoot/root, .any → fsRoot), memory/CPU/wall limits; returns exit code, outcome JSON, console output, stderr and limit flags"},
+  {"status": "differentially-tested",
+   "source": "WG-6225.json",
+   "modules": ["NoemaTests.NativeTest"],
+   "limitations":
+   ["Testing, not proof: covers only the listed programs",
+    "Builds and runs native executables (requires the toolchain and the Windows sandbox)"],
+   "capability":
+   "Differential tester noema-native-test: 16 programs (factorial, fibonacci through a global, mutual recursion, ADT list map/fold and list value, closures and a closure result value, strings append/len/ofInt with non-ASCII and escapes, u64 checked overflow, division by zero, explicit fail, console with and without grant, fs write+read inside grant, fs write outside grant, fs path climbing out of the grant); each type-checked, lowered, run on the IR machine (reference) and natively in the sandbox; outcome JSON, console output, exit code and files compared"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Syntax"],
+   "limitations":
+   ["No floats, reference types, SIMD, bulk memory, multi-value, br_table, start function, imported tables/memories/globals or passive segments",
+    "Memory instructions keep only the offset; the alignment hint is fixed to natural alignment by the encoder and ignored by the decoder"],
+   "capability":
+   "Wasm module syntax for the backend subset: i32/i64, function types, function imports, functions, one funcref table with active element segments, one memory with active data segments, globals, exports; flat structured-control instructions, integer arithmetic/comparison/conversion, locals, globals, i32/i64 and 8-bit loads/stores, memory.size/grow, call, call_indirect, block/loop/if/else/br/br_if/return/unreachable/drop/select"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Binary"],
+   "limitations":
+   ["Round trip decode (encode m) = some m is NOT proved; it is checked by #guard on a hand-written module and on every generated module of the differential suite",
+    "Element/data offsets are encoded as i32.const, so the round trip needs offsets below 2^32",
+    "Custom sections and sections outside the subset are rejected by the decoder"],
+   "capability":
+   "Wasm binary encoder and decoder (magic, version 1, LEB128/signed LEB128, sections 1-7, 9-11) for the subset"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Valid"],
+   "limitations":
+   ["No theorem relating validation to the interpreter (the interpreter is total and traps on ill-formed states instead)",
+    "Checked by #guard on small valid and invalid modules and on every generated module"],
+   "capability":
+   "Wasm validation returning diagnostics: operand-stack type checking of function bodies with control frames and stack polymorphism (spec validation algorithm), block nesting, index bounds (types, functions, locals, globals, table, memory), export indices and duplicate names, segment bounds, global initialiser types, limits"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Interp"],
+   "limitations":
+   ["Interpreter semantics (arithmetic, memory, control) are not proved equal to the WebAssembly specification; they are tested by #guard on hand-written modules and through the differential suite",
+    "Memory is capped at the module maximum and at maxPagesLimit = 4096 pages; call depth is bounded only by fuel (no stack-overflow trap)",
+    "Trap messages are interpreter strings, not the specification's trap classification"],
+   "capability":
+   "Fueled total Wasm interpreter with default-deny imports: instantiate (fails closed with ungrantedImport, then validates), invoke, outcomes value/trap/hostCall/exhausted carrying the instance or a resumable continuation, resume after host calls and after exhaustion; proven that host calls only name granted imports and that the empty environment yields no host calls"},
+  {"status": "partial",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Gen"],
+   "limitations":
+   ["Correctness is NOT proved: it is differentially tested against irRun (lower ...) in Noema.Wasm.Diff",
+    "int is restricted to the i64 range: any operation whose exact result leaves it traps with 'int out of backend range' (the documented divergence from the unbounded kernel Int); no wrong value is produced",
+    "No garbage collection: memory grows monotonically per instance (bump allocation for every boxed int, cons cell and record)",
+    "Environments are runtime linked lists (flat closures capture the whole environment, as in the IR); variable access walks the list",
+    "IR stuck states are not detected (a missing case alternative traps with 'unreachable'); they cannot occur for programs lowered from well-typed snapshots",
+    "Host responses must be representable boxed values (no closures)"],
+   "capability":
+   "Code generation genWasm : IRProgram → Module with boxed values in linear memory (bump allocator, no GC), checked-i64 ints with the documented range trap 'int out of backend range', Euclidean intDiv/intMod, u64 wrapping and checked operations with the kernel's failure messages, UTF-8 strings with code-point length, closures via call_indirect with a uniform (i32)→i32 signature, interned constructor type ids, case, globals recomputed on every reference, failures as a distinguished trap carrying the message in memory, effects as imports noema.perform.<op>"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["Noema.Wasm.Diff"],
+   "limitations":
+   ["29 #guard checks evaluated at build time: factorial, fib, mutual even/odd, list map and sum (constructor result), closures capturing and a closure result, strings (UTF-8 length, strOfInt of -2^63, strEq), u64 wrapping and checked failures, division/modulus by zero, Euclidean division semantics, explicit fail, an effect program with four host calls agreeing in outcome and trace, its refusal with no or partial grants, seven range-trap cases",
+    "Testing is bounded to these programs; it is not a proof"],
+   "capability":
+   "Differential testing of the Wasm backend: decoding boxed results (including closures and constructors) back to IRValue, host-side boxing of effect responses, drivers for the IR machine and the Wasm interpreter with a common host and effect trace, outcome comparison"},
+  {"status": "implemented",
+   "source": "WG-6226.json",
+   "modules": ["NoemaShell.WasmWrite"],
+   "limitations": ["Not wired into any CLI command"],
+   "capability":
+   "Shell writer for .wasm files (NoemaShell.WasmWrite.writeModule / writeProgram)"},
+  {"status": "implemented",
+   "source": "WG-6227.json",
+   "modules": ["Noema.Deploy.Model", "Noema.Api.Deploy"],
+   "limitations":
+   ["activate_typed assumes the old state is well typed in the new program (ValTy new Old); this is not checked at runtime, so a revision that changes the declaration of a type the old state mentions can break it",
+    "The machine id is fixed for the life of a deployment; renaming a machine across revisions is not supported",
+    "Machine declarations are not type checked by the kernel checker (checkSnapshot covers effects and definitions); only init is checked, guards and updates are checked only by running them",
+    "Rollback restores the version replaced by the last activation with the state it had then; transitions applied after the activation are lost",
+    "Deployed machines run with no host effects (an effect request is an aborted update)",
+    "deployMethods take a Store and DeployState, not ApiState; the coordinator must embed DeployState in ApiState and dispatch them in handleJ"],
+   "capability":
+   "Live deployments of state machines: create, activate (hot reload or typed migration, all or nothing), rollback, step; API methods deploy.create/activate/rollback/step/get over a Store and a DeployState"},
+  {"status": "implemented",
+   "source": "WG-6228.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Txn.Pipeline",
+    "Noema.Proof.Obligation"],
+   "limitations":
+   ["Noema.checkEvidence (Proof layer) answers unresolved for rewrite evidence, since the Proof layer may not import Noema.Rewrite; certificates are checked by Noema.Optimize.checkEvidenceCert / certVerifier, which Noema.Api.verifier and the prop.check method must use for certificates to be accepted through the API (wiring left to the coordinator)."],
+   "capability":
+   "Rewrite-certificate evidence (Evidence.rewrite) with canonical and JSON encodings, clamp ceiling proven"},
+  {"status": "implemented",
+   "source": "WG-6228.json",
+   "modules": ["Noema.Optimize.Cert"],
+   "limitations":
+   ["Certificates only discharge obsEq statements (equivalence obligations of definition changes); proposition equivalences (imp/and) are not certified.",
+    "A failing certificate is unresolved, never disproven."],
+   "capability":
+   "Certificate checker: replay of (rule, path) steps against the verified registry, sound for ObsEq"},
+  {"status": "implemented",
+   "source": "WG-6228.json",
+   "modules": ["Noema.Optimize.Search"],
+   "limitations":
+   ["Greedy (best single step each round), not a full best-first search with backtracking: steps that temporarily raise cost (e.g. beta to let followed by let elimination) are never taken.",
+    "Only definition bodies are optimised; machines (guards, updates, init, invariants) are not.",
+    "The cost model is static (size plus an evaluation-path step estimate), not measured."],
+   "capability":
+   "Bounded self-optimisation: cost model, greedy best-improvement search over registry rules at every position, budgets, certified proposals"},
+  {"status": "partial",
+   "source": "WG-6228.json",
+   "modules": ["Noema.Api.Optimize"],
+   "limitations":
+   ["Not dispatched yet: the coordinator wires Noema.Api.Optimize.optimizeMethods into Handle/Server.",
+    "txn.commit through the API accepts the returned transaction only once Noema.Api.verifier is Noema.Optimize.certVerifier; the build-time demo commits with certVerifier directly."],
+   "capability":
+   "API method optimize.propose (ops, rewrite evidence, cost deltas, preview)"}],
  "audit":
- {"violation_count": 0, "modules_audited": 49, "constants_audited": 9825}}
+ {"violation_count": 0, "modules_audited": 82, "constants_audited": 15827}}
