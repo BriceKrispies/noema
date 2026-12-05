@@ -35,6 +35,9 @@ def stripRight (s : String) : String := String.ofList (s.toList.reverse.dropWhil
 def clearAttestation (sv : Server) : Server :=
   { sv with api := { sv.api with policy := { sv.api.policy with primAttested := [] } } }
 
+def request (method params : String) : String :=
+  s!"\{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":{(J.str method).render},\"params\":{params}}"
+
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let mut st := st0
   if let .ok req := parse line then
@@ -42,9 +45,26 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
       if let some (_, _, f) := h.shell.find? (·.1 == m) then
         let id := (req.get? "id").getD .null
         let r ← try f st ((req.get? "params").getD (.obj [])) catch e => pure (.error (5, s!"shell failure: {e}", .null))
-        return (st, match r with
-          | .ok j => (ok id j).render
-          | .error (c, msg, d) => (err id c msg d).render)
+        match r with
+        | .error (c, msg, d) => return (st, (err id c msg d).render)
+        | .ok j =>
+          -- a shell method may ask for a commit by returning `_commit` (the params of a `txn.commit`):
+          -- the pure server applies it (full pipeline), and it is persisted like any other commit
+          match j.get? "_commit" with
+          | none => return (st, (ok id j).render)
+          | some c =>
+            let rest := match j with | .obj kvs => kvs.filter (·.1 != "_commit") | o => [("result", o)]
+            let (st1, resp) := st.handle (request "txn.commit" c.render) []
+            let outcome : J := match parse resp with
+              | .ok rj => (rj.get? "error").getD ((rj.get? "result").getD .null)
+              | .error _ => .null
+            let st' := clearAttestation st1
+            let reply := (ok id (.obj (rest ++ [("commit", outcome)]))).render
+            if storeChanged st0 st' then
+              match ← h.persist st0 st' with
+              | none => return (st', reply)
+              | some msg => return (← h.reload st0, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
+            else return (st', reply)
     st ← try h.prepare st req catch _ => pure st0
   let (st1, resp) := st.handle line (h.shell.map fun (n, d, _) => (n, d))
   let st' := clearAttestation st1
@@ -68,8 +88,5 @@ partial def loop (h : Hooks) (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) (st 
 
 def serve (h : Hooks) (st : Server) : IO Server := do
   loop h (← IO.getStdin) (← IO.getStdout) st
-
-def request (method params : String) : String :=
-  s!"\{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":{(J.str method).render},\"params\":{params}}"
 
 end NoemaShell.Rpc

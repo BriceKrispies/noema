@@ -90,3 +90,4 @@ import Noema.Tool.Auth
 import Noema.Core.NumFacts
 import Noema.Primitive.Admit
 import Noema.Primitive.Plan
+import Noema.Bench.Stats

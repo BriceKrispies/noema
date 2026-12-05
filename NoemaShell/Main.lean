@@ -3,11 +3,14 @@ import NoemaShell.Store
 import NoemaShell.ExecMethods
 import NoemaShell.Render
 import NoemaShell.ProofCheck
+import NoemaShell.Bench
 open NoemaShell Noema
 
 def usage : String :=
   "noema [--db PATH] [--permit CAPS] rpc                  serve JSON-RPC 2.0 on stdin/stdout (one request per line)\n" ++
   "noema [--db PATH] call METHOD [PARAMS] answer one request (PARAMS: JSON object)\n" ++
+  "noema [--db PATH] bench init | list | run [NAMES] | history [NAME] | compare A B   benchmark harness and scoreboard
+" ++
   "noema describe                         print the self-description of the API\n" ++
   "noema --db PATH integrity              validate the database (SQLite checks + full semantic re-validation)\n" ++
   "noema --db PATH backup FILE | export FILE | gc\n" ++
@@ -45,16 +48,16 @@ def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
     | .error _ => pure sv
 
 /-- Operator compilation policy (`--permit JSON`); empty by default. -/
-def shellMethods (permitted : Authority.Policy) (repo : System.FilePath) :
+def shellMethods (permitted : Authority.Policy) (repo : System.FilePath) (db? : Option String := none) :
     List (String × String × (Api.Server → Json.J → IO (Except (Int × String × Json.J) Json.J))) :=
   (Exec.descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
-  Render.methods repo ++ ProofCheck.methods repo
+  Render.methods repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted
 
 def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
     (primPolicy : Primitive.Policy := {}) : IO UInt32 := do
   let repo ← IO.currentDir
-  let sm := shellMethods permitted repo
+  let sm := shellMethods permitted repo db?
   let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
   | none => k { shell := sm, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
@@ -66,6 +69,7 @@ def runWith (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (
 
 def dispatch (db? : Option String) (permitted : Authority.Policy) (pp : Primitive.Policy := {}) : List String → IO UInt32
   | ["rpc"] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do discard <| Rpc.serve h sv; pure 0
+  | "bench" :: rest => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => Bench.cli h sv rest
   | ["describe"] => runWith none fun h sv => do IO.println (← Rpc.step h sv (Rpc.request "noema.describe" "{}")).2; pure 0
   | ["call", m] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
   | ["call", m, p] => runWith db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
