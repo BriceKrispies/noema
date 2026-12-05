@@ -1,0 +1,28 @@
+[
+  {
+    "capability": "Verified kernel type checker (infer) with structured diagnostics",
+    "status": "implemented",
+    "modules": ["Noema.Core.Check"],
+    "limitations": [
+      "A case with zero alternatives is rejected (Diag.emptyCase) although HasType gives it every type; completeness is proven only for expressions with Expr.noEmptyCase = true.",
+      "Diagnostics carry a short textual path (e.g. \"argument 2\", \"case alternative 1\"), not a full position in the expression tree."
+    ]
+  },
+  {
+    "capability": "Snapshot type checking reporting all failing objects (checkSnapshot)",
+    "status": "implemented",
+    "modules": ["Noema.Core.Check"],
+    "limitations": [
+      "Checks effect signatures and definition bodies only, which is what Program.WellTyped requires; machines, propositions and evidence are not type checked here."
+    ]
+  },
+  {
+    "capability": "Well-formedness diagnostics (wfTy, wfExpr, wfObject, wfSnapshot)",
+    "status": "partial",
+    "modules": ["Noema.Core.Check"],
+    "limitations": [
+      "Diagnostics only, no theorems: type variables in range of the declared parameters, ADT existence and arity in types and annotations.",
+      "Does not check that ids referenced by notes, evidence, resources or machines exist."
+    ]
+  }
+]
