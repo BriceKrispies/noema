@@ -70,8 +70,9 @@ inductive Param where
 
 inductive Fn where
   /-- index in the module, linker symbol, parameters, result, register reprs, stack objects,
-  symbols, statics, signatures, entry block, blocks. -/
+  symbols, statics, signatures, entry block, blocks, aggregate bytes of the tail reserve (the
+  incoming-argument area a tail-call cycle shares, see `NynPlugin.Lower`). -/
   | mk : Nat → String → List Param → Ret → List Rep → List StackObj → List Sym → List Static →
-      List Sig → Nat → List Block → Fn
+      List Sig → Nat → List Block → Nat → Fn
 
 end NynPlugin

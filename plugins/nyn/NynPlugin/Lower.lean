@@ -1,5 +1,6 @@
 import NynPlugin.Mir
 import Codegen.C
+import Codegen.Tail
 /-!
 # `NynPlugin.Lower`: nyn MIR → `Codegen.Code` (plugin, source side)
 
@@ -21,9 +22,24 @@ pin (`C:\dev\rho\.claude\worktrees\wg-6233`):
   width), and then calls `nyn_trap(i32 check, ptr site, i64 subject, i64 bound)`; a `trap`
   terminator is the same call with no site.
 
+Tail calls (49) and the incoming-argument area (50) (design note §4.2, §5):
+
+* `tail-call` is an ordinary call. Nyn's tail-call cycles are the strongly connected components
+  of the tail-call graph; their members are merged into one C function with a dispatch loop by
+  the target-neutral pass `Codegen.Tail.lift` (applied to the whole module in `emitC`). A tail
+  call is a call whose result the block returns at once, which the pass recognises.
+* `incoming-address` is `area + immediate`, where `area` is the cycle's incoming-argument area:
+  the nyn-llvm backend passes the area of a `tailcc` member as its last argument and a
+  `musttail` call hands it on (`modules/nyn-llvm/src/calls.rs`). Here every function that uses
+  it declares a stack object `area` of the tail reserve's aggregate bytes (at least 16, aligned
+  16); the pass declares the members' `area` once, as the largest of them, so all members of a
+  cycle address the same bytes. The valley's 54 users are all cycle members. A function outside a
+  cycle that uses it gets its own `area` of the same size; nyn's stand-in for it also holds the
+  copies of its incoming aggregates, which this lowering does not size (no such function exists in
+  the valley).
+
 Not lowered (they produce a C identifier `ECG_REFUSED_OPCODE_<n>` that does not compile, so a
-function using them fails loudly): vector opcodes (34..48, unused by the valley), `tail-call` and
-`incoming-address` (49, 50: tail-call cycles need guaranteed tail calls, design note §5).
+function using them fails loudly): vector opcodes (34..48, unused by the valley).
 -/
 namespace NynPlugin
 
@@ -343,6 +359,8 @@ def inst (c : Ctx) : Inst → List St
     else if op = 51 then
       let ty := regTy c d
       [.set (reg d) (.select (nonZero c (opt o0)) (readAs c (opt o1) ty) (readAs c (opt o2) ty))]
+    else if op = 49 then call c dest (opt sym) (opt sig) args
+    else if op = 50 then [setAs c d .ptr (.offset (.var "area") (.int s64 (wrapInt 64 imm)))]
     else [refused op]
 
 def insts (c : Ctx) : List Inst → List St
@@ -493,7 +511,7 @@ def externs (c : Ctx) (seenF seenX : List Nat) : List Inst → List Decl
   | [] => []
   | .mk op _ _ _ _ _ sym _ sig _ _ :: is =>
     let slot := opt sym
-    if op = 29 && !memNat slot seenF then
+    if (op = 29 || op = 49) && !memNat slot seenF then
       match nth c.syms slot with
       | none => externs c seenF seenX is
       | some (.mk n _ _) =>
@@ -530,22 +548,42 @@ def statics (c : Ctx) (sts : List Static) (seen : List Nat) : List Sym → List 
           .data (staticName c d) n bytes (if align = 0 then 1 else align) isMut :: statics c sts (d :: seen) ss
         | none => statics c sts seen ss
 
+/-- Whether some instruction of the blocks has opcode `op`. -/
+def anyOp (op : Nat) : List Inst → Bool
+  | [] => false
+  | .mk o _ _ _ _ _ _ _ _ _ _ :: is => if o = op then true else anyOp op is
+
+def usesOp (op : Nat) : List Block → Bool
+  | [] => false
+  | .mk _ is _ :: bs => if anyOp op is then true else usesOp op bs
+
+/-- The incoming-argument area of a function that uses `incoming-address` (see the module
+documentation): `area`, at least 16 bytes, aligned 16. -/
+def areaSlots (bs : List Block) (bytes : Nat) : List Slot :=
+  if usesOp 50 bs then [Slot.mk "area" (if bytes < 16 then 16 else bytes) 16] else []
+
 /-- One function: its external declarations, its statics and its definition. -/
 def lowerFn : Fn → List Decl
-  | .mk k sym ps ret regs stk syms sts sigs entry bs =>
+  | .mk k sym ps ret regs stk syms sts sigs entry bs area =>
     let c := Ctx.mk k regs syms sigs bs ret
     let trap := Decl.externFunc (trapName c) "nyn_trap" .void [.sint 32, .ptr, u64, u64]
     let body := Codegen.Block.mk "entry" (List.append (paramSets 0 ps) [.goto (name "b" entry)]) :: blocksOf c 0 bs
     let f := Func.mk (name "N" k) sym (retTy ret) (paramVars 0 ps)
-      (List.append (regVars 0 regs) (localsOf c 0 bs)) (stackSlots 0 stk) "entry" body
+      (List.append (regVars 0 regs) (localsOf c 0 bs)) (List.append (stackSlots 0 stk) (areaSlots bs area)) "entry" body
     trap :: List.append (externs c [] [] (allInsts bs)) (List.append (statics c sts [] syms) [.func f])
 
 def lowerFns : List Fn → List Decl
   | [] => []
   | f :: fs => List.append (lowerFn f) (lowerFns fs)
 
+/-- The module of the whole valley-or-any input: every function lowered, then its tail-call
+cycles merged (`Codegen.Tail.lift`; the merged functions are `cyc<g>`, the shared stack object is
+`area`). -/
+def loweredModule (fs : List Fn) : Codegen.Module :=
+  Codegen.Tail.lift "cyc" ["area"] (Codegen.Module.mk (lowerFns fs))
+
 /-- The whole emitter: nyn functions to one C translation unit. -/
-def emitC (fs : List Fn) : String := Text.render (C.unit (Codegen.Module.mk (lowerFns fs)))
+def emitC (fs : List Fn) : String := Text.render (C.unit (loweredModule fs))
 
 /-- Profiling variants (design note §6): stop after lowering, after printing to a rope. -/
 def countFns : List Fn → Nat
@@ -555,7 +593,7 @@ def countFns : List Fn → Nat
 /-- Builds the input and nothing else (the baseline the other variants are measured against). -/
 def inputOnly (fs : List Fn) : Nat := countFns fs
 def lowerOnly (fs : List Fn) : Nat := List.length (lowerFns fs)
-def printOnly (fs : List Fn) : Nat := Text.leafCount (C.unit (Codegen.Module.mk (lowerFns fs)))
-def emitCLinear (fs : List Fn) : String := Text.renderLinear (C.unit (Codegen.Module.mk (lowerFns fs)))
+def printOnly (fs : List Fn) : Nat := Text.leafCount (C.unit (loweredModule fs))
+def emitCLinear (fs : List Fn) : String := Text.renderLinear (C.unit (loweredModule fs))
 
 end NynPlugin

@@ -94,9 +94,10 @@ declarations:
   integer predicates `ord`/`uno` become `eq`/`ne`; float predicates are ordered, except `une`;
 * terminators: branch, conditional branch, switch (a duplicate case value keeps its first
   target, as LLVM does), return, unreachable, trap;
-* not lowered: opcodes 49 and 50 (`tail-call` and `incoming-address`). They print the identifier
-  `ECG_REFUSED_OPCODE_<n>`, which does not compile, so a function that uses them fails loudly
-  rather than silently. Section 5 covers tail calls.
+* opcodes 49 and 50 (`tail-call` and `incoming-address`) are lowered since WG-6270, as described
+  in section 9: a tail call is a call, the tail-call cycles are merged by `Codegen.Tail.lift`
+  (layer a), and `incoming-address` is `area + immediate`. Vector opcodes 34..48 still print
+  `ECG_REFUSED_OPCODE_<n>`, which does not compile, so a function that uses them fails loudly.
 
 The lowering reads registers, blocks, symbols and signatures by position from `List`s (`nth`),
 because the subset, and Noema, has no indexed array. This is the main measured hot spot
@@ -212,11 +213,10 @@ plugin knowledge and lives in layer (c):
   runtime function directly, which is the same behaviour without that optimisation.
 * **Program entry.** `nyn_program_init`/`nyn_program_step` (and `nyn_main`) are ordinary
   exported functions in NMIR, emitted under those link names.
-* **Not met yet.** Tail-call cycles: nyn emits `tailcc` + `musttail` for them, and C has no
-  guaranteed tail call. Options are `__attribute__((musttail))` (Clang only, not GCC 13),
-  trampolining, or merging a cycle's functions into one C function with a dispatch switch. This
-  affects the 54 functions that use opcodes 49/50. 128-bit division shims are not used by the
-  valley.
+* **Tail-call cycles** (met, WG-6270, section 9). nyn emits `tailcc` + `musttail` for them, and
+  GCC 13 has no guaranteed tail call. The C emitter merges each cycle into one C function with a
+  dispatch switch. This covers the 54 functions that use opcodes 49/50. 128-bit division shims
+  are not used by the valley.
 
 ### 4.3 TypeScript (sketch)
 
@@ -477,3 +477,134 @@ With items 1, 4 and 6, the projected whole-valley emit is about 120 s on the ref
 With item 5 it is in the tens of seconds natively. That is the point at which to proceed with
 the full emitter, starting with tail-call cycles (section 4.2) and the structuring pass that
 TypeScript and Rust will need (section 3.3).
+
+## 9. Tail-call cycles and the whole-valley build (WG-6270)
+
+Measured on the valley NMIR (WG-6233 build, `out/wg6233-valley-2/b/nemora_render.nmir`, 2,878
+functions, 243,449 emitted instructions) with `plugins/nyn/scripts/nmir_tailcycles.py`, which
+decodes the file by the rules of nyn's `docs/nmir.md` and reports the figures below.
+
+### 9.1 What the valley uses
+
+* **Vectors (34..48): not used.** No emitted instruction has one of these opcodes, so the
+  refusal for them is never reached.
+* **Tail calls (49): 111 sites in 54 functions.** Every site is followed, in its block, by a
+  return of its result. Every callee is defined in the module.
+* **Incoming address (50): 132 sites in the same 54 functions.** Immediates 0 to 480 (seven
+  distinct values).
+* **Tail-call graph: 24 components with a cycle.** One has 31 functions, and 23 are single
+  functions that tail-call themselves. That is 54 functions in cycles.
+  - No tail call leaves its component, and no tail call comes from outside a cycle.
+  - The `tail_cycle` flag (bit 3) is set on exactly these 54 functions.
+  - All members of a cycle return the same form.
+* **Reserves.** The 31-function cycle declares a tail reserve of 5,744 aggregate bytes. The
+  singletons declare 16 to 496 bytes. Every call signature at a call site into a member reserves
+  no more than the callee declares. Every incoming-address user is a cycle member.
+
+### 9.2 What `incoming-address` means (nyn's sources, read-only)
+
+`modules/nyn-llvm/src/calls.rs` (the NMIR v1 pin, `wg-6233`) gives the meaning. A `tailcc` member
+takes one extra pointer argument, the cycle's incoming-argument area. An ordinary call into a
+member is given an area of the callee's reserve, allocated by the caller, and a `musttail` call
+hands its own area on. The area holds the copies of by-value aggregates that a member passes on.
+Its lifetime is the cycle's activation: the comment there says each area is dead once its call
+returns. `incoming-address` with immediate `k` is `area + k`. A non-member function that uses it
+gets a local stand-in, sized by the larger of the copies it stages and its reserve.
+
+### 9.3 Mechanism
+
+* **Target-neutral pass, `Codegen.Tail.lift`** (`codegen/Codegen/Tail.lean`, layer a). It
+  recognises a tail-call site as a call whose value the block returns at once: `ret (call g a)`,
+  `set x (call g a); ret (var x)` or `eval (call g a); retVoid`. A site counts only when the
+  callee's result type is the caller's. The sites form a graph by link name. Each cyclic
+  strongly connected component becomes one function `cyc<g>`:
+  - parameters: a state `cyc_st : uint32`, then every member's parameters, renamed `m<k>_<name>`;
+  - locals and labels: every member's, renamed the same way;
+  - a stack object named in `shared` (here `area`) is declared once, at the largest member size,
+    and not renamed, so all members address the same bytes;
+  - the entry is a `switch` on `cyc_st` to each member's entry;
+  - a site of member `k` calling member `k'` assigns the callee's parameters through temporaries,
+    sets `cyc_st := k'` and jumps to the dispatch. No C frame is added.
+  Each member stays as a wrapper with its original name, link name and signature. It calls the
+  merged function with its own state and zeros for the other parameters. The merged function is
+  declared before the group's first wrapper.
+* **Lowering** (`plugins/nyn/NynPlugin/Lower.lean`). Opcode 49 is an ordinary call. Opcode 50 is
+  `offset(area, imm)`. A function that uses opcode 50 declares `area` of its reserve (at least
+  16 bytes, aligned 16). `Fn` carries the reserve as a new last field (`Mir.lean`,
+  `CEmitProbe.toMir`). `emitC` lowers the whole module through `loweredModule`, which applies
+  `Codegen.Tail.lift "cyc" ["area"]`.
+* **Why the shared area is correct.** Within one activation of a cycle, the merged frame owns
+  `area`, and every member's `area + k` refers to it. Results come back through the indirect
+  result pointer or by value, never through the area, and nyn's callers do not read the area after
+  their call returns. So the merged frame's area has the lifetime nyn's area has, and the cycle's
+  copies stay live across its jumps.
+
+Results on the valley: `lake exe noemacemitprobe --all` lowers all 2,878 functions with no refused
+opcode (`refused instruction sites by opcode: []`). The pass produces 24 merged functions (`cyc0`
+to `cyc23`) and 54 wrappers. It rewrites 111 sites into jumps (`grep -c "cyc_st = "` gives 111).
+The output is 20,962,321 bytes of C.
+
+### 9.4 gcc results
+
+Pinned gcc 13.2 (`C:/ProgramData/mingw64/mingw64/bin/gcc.exe`), flags `-fwrapv
+-fno-strict-aliasing -ffp-contract=off -std=gnu11`, and `-fno-math-errno` for the `-O2` builds.
+
+| Run | Result |
+|---|---|
+| `-fsyntax-only` on the whole unit (native) | exit 0, no diagnostics, 7.0 s wall |
+| `-O2 -c` through `tool.gcc-valley`, in the sandbox | exit 0, no diagnostics, no limit hit, 55.1 s wall, object 2,587,649 bytes |
+| `-O2 -c` natively, same flags | 32.4 s wall, object 2,587,649 bytes |
+| Peak memory of the native `-O2` run (gcc, cc1, as, ld, sampled every 100 ms) | 902 MB peak working set, 933 MB peak private |
+
+The sandbox run's time covers staging the 21 MB input through the request and reading the object
+back. The launcher does not report peak memory, so that figure is the native one, from the same
+binary and flags. The tool object's limits are 8 GiB of memory, 900 s of CPU and 900 s of wall
+over the whole process tree, 256 MiB of output, and a process limit of 4. They are set on the
+tool object `tool.gcc-valley` (`plugins/nyn/CEmitProbe.lean`, `valleyTool`), not in the sandbox
+default profile, which is unchanged. `lake exe noemacemitprobe --all --gcc-valley` reproduces the
+sandbox run.
+
+### 9.5 The `-fno-math-errno` decision
+
+The whole-valley build adds `-fno-math-errno` to the documented set. The reasons:
+
+* nyn lowers IEEE `squareRoot` to `llvm.sqrt` (`modules/nyn-llvm/src/ops.rs`), which sets no
+  errno. With math-errno on, GCC emits `sqrtsd` followed by a test and a fallback `call sqrt`,
+  taken when the result is NaN. With the flag, it emits `sqrtsd` alone.
+* The results agree. Compiled both ways and run, `sqrt` gives the same bits for -1.0, for the
+  quiet NaN 0xFFF8000000000000 and for -inf (fff8000000000000 in both builds), and for 2.0
+  (3ff6a09e667f3bcd in both).
+
+So the flag only removes the errno branch. `sqrt` stays one instruction on every path, and the
+results match nyn's.
+
+### 9.6 Stack-depth test
+
+`codegen/examples/TailStack.lean` builds a `Codegen.Code` module with mutual tail recursion
+(`ev`/`od`, 10^7 steps), a self tail call that swaps its arguments (`sw`), and a tail call from
+outside the cycle (`wrap`). `codegen/examples/tail_stack_main.c` calls `wrap(10^7)` and
+`sw(1, 2, 10^7 + 1)`. Reproduce with `lake env lean --run codegen/examples/TailStack.lean lift`
+(or `plain`) and GCC with `-Wl,--stack,1048576`.
+
+| Build | `-O0`, 1 MB stack | `-O2`, 1 MB stack |
+|---|---|---|
+| With `Tail.lift` | `wrap(10^7) = 1`, `sw(1,2,10^7+1) = 2`, exit 0 | same |
+| Without the pass | crashes (exit 127, no output) | same output (GCC's sibling-call optimisation makes the calls jumps here) |
+| Without the pass, `-O0`, 1 GB stack | same output, 0.58 s | not run |
+
+The pass gives the constant stack for any optimisation level. Without it, `-O0` depends on the
+stack size, and `-O2` happens to be correct here because GCC turns these particular calls into
+jumps.
+
+### 9.7 Limits and open points
+
+* A non-cycle function that uses opcode 50 gets a stand-in sized by the reserve alone. nyn's
+  stand-in also covers the copies of its incoming aggregates, which this lowering does not size.
+  The valley has no such function.
+* A tail-call site whose result the block does not return directly is not merged. All 111 valley
+  sites are direct.
+* The merged function takes every member's parameters, so a cycle with many parameters has a
+  wide signature (the 31-function cycle has 63).
+* Ingest (`NoemaShell.Ingest`) rejects wildcard catch-all patterns over `Decl` and `St`. The pass
+  uses explicit constructor cases, and the probe's ingest and commit path accepts it (`lake exe
+  noemacemitprobe --skip-ref --skip-native --only 1`).

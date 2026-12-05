@@ -1,0 +1,22 @@
+[
+ {
+  "capability": "Tail-call cycles in emitted C: Codegen.Tail.lift merges each strongly connected component of tail-call sites into one dispatch function with a state parameter, keeps each member's original signature as a wrapper, and shares one stack object across the members; nyn's opcodes 49 (tail-call) and 50 (incoming-address) are lowered through it",
+  "status": "partial",
+  "modules": ["Codegen.Tail", "NynPlugin.Lower"],
+  "limitations": [
+    "Constant stack is shown by a Code-level example (10^7 steps of mutual and self tail recursion in a 1 MB stack at -O0 and -O2), not by a proof.",
+    "A non-cycle function that uses incoming-address gets a stand-in sized by the tail reserve alone; nyn also sizes the copies of incoming aggregates there. The valley has no such function.",
+    "A tail-call site whose result is not returned directly by its block is not merged (all 111 valley sites are direct)."
+  ]
+ },
+ {
+  "capability": "Whole-valley C (2,878 functions, 20.96 MB) compiles with the pinned MinGW gcc 13.2 in the sandbox at -O2 with the documented flag set plus -fno-math-errno, through the tool object tool.gcc-valley with raised limits",
+  "status": "partial",
+  "modules": ["NynPlugin.CEmitProbe", "NynPlugin.Lower"],
+  "limitations": [
+    "The object is compiled and not run: no output comparison of the whole valley against nyn's golden exists yet.",
+    "Peak memory is measured natively (about 0.9 GB); the sandbox launcher does not report it.",
+    "The tool object's limits (8 GiB, 900 s CPU and wall, 256 MiB output) were chosen for this build and are not calibrated."
+  ]
+ }
+]
