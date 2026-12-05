@@ -40,26 +40,26 @@ def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 def compress (h : Array UInt32) (data : ByteArray) (off : Nat) : Array UInt32 := Id.run do
   let mut w : Array UInt32 := Array.replicate 64 0
   for t in [0:16] do
-    let b := fun (j : Nat) => (data.get! (off + 4 * t + j)).toUInt32
-    w := w.set! t ((b 0 <<< 24) ||| (b 1 <<< 16) ||| (b 2 <<< 8) ||| b 3)
+    let b := fun (j : Nat) => ((data.data[off + 4 * t + j]?.getD 0)).toUInt32
+    w := w.setIfInBounds t ((b 0 <<< 24) ||| (b 1 <<< 16) ||| (b 2 <<< 8) ||| b 3)
   for t in [16:64] do
-    let x := w[t - 15]!
-    let y := w[t - 2]!
+    let x := (w[t - 15]?.getD 0)
+    let y := (w[t - 2]?.getD 0)
     let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
     let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
-    w := w.set! t (w[t - 16]! + s0 + w[t - 7]! + s1)
-  let mut a := h[0]!
-  let mut b := h[1]!
-  let mut c := h[2]!
-  let mut d := h[3]!
-  let mut e := h[4]!
-  let mut f := h[5]!
-  let mut g := h[6]!
-  let mut hh := h[7]!
+    w := w.setIfInBounds t ((w[t - 16]?.getD 0) + s0 + (w[t - 7]?.getD 0) + s1)
+  let mut a := (h[0]?.getD 0)
+  let mut b := (h[1]?.getD 0)
+  let mut c := (h[2]?.getD 0)
+  let mut d := (h[3]?.getD 0)
+  let mut e := (h[4]?.getD 0)
+  let mut f := (h[5]?.getD 0)
+  let mut g := (h[6]?.getD 0)
+  let mut hh := (h[7]?.getD 0)
   for t in [0:64] do
     let s1 := rotr e 6 ^^^ rotr e 11 ^^^ rotr e 25
     let ch := (e &&& f) ^^^ ((~~~e) &&& g)
-    let t1 := hh + s1 + ch + K[t]! + w[t]!
+    let t1 := hh + s1 + ch + (K[t]?.getD 0) + (w[t]?.getD 0)
     let s0 := rotr a 2 ^^^ rotr a 13 ^^^ rotr a 22
     let maj := (a &&& b) ^^^ (a &&& c) ^^^ (b &&& c)
     let t2 := s0 + maj
@@ -71,7 +71,7 @@ def compress (h : Array UInt32) (data : ByteArray) (off : Nat) : Array UInt32 :=
     c := b
     b := a
     a := t1 + t2
-  return #[h[0]! + a, h[1]! + b, h[2]! + c, h[3]! + d, h[4]! + e, h[5]! + f, h[6]! + g, h[7]! + hh]
+  return #[(h[0]?.getD 0) + a, (h[1]?.getD 0) + b, (h[2]?.getD 0) + c, (h[3]?.getD 0) + d, (h[4]?.getD 0) + e, (h[5]?.getD 0) + f, (h[6]?.getD 0) + g, (h[7]?.getD 0) + hh]
 
 /-- Message padding: `0x80`, zeros up to 56 mod 64, then the bit length as 64-bit big endian. -/
 def pad (data : ByteArray) : ByteArray := Id.run do
@@ -92,7 +92,7 @@ def sha256 (data : ByteArray) : ByteArray := Id.run do
     h := compress h msg (64 * blk)
   let mut out := ByteArray.empty
   for i in [0:8] do
-    let x := h[i]!
+    let x := (h[i]?.getD 0)
     out := out.push (x >>> 24).toUInt8
     out := out.push (x >>> 16).toUInt8
     out := out.push (x >>> 8).toUInt8

@@ -17,7 +17,7 @@ inductive J where
   | str (s : String)
   | arr (xs : List J)
   | obj (kvs : List (String × J))
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 def hexDigit (n : Nat) : Char :=
   if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
@@ -56,6 +56,8 @@ def J.renderObj : List (String × J) → String
   | [(k, v)] => quote k ++ ":" ++ J.render v
   | (k, v) :: kvs => quote k ++ ":" ++ J.render v ++ "," ++ J.renderObj kvs
 end
+
+instance : Repr J := ⟨fun j _ => Std.Format.text j.render⟩
 
 /-! ## Parser: total, fuel bounded by input length -/
 

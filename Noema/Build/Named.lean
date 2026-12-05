@@ -25,7 +25,7 @@ inductive NExpr where
   | ite (c t e : NExpr)
   | perform (op : EffId) (arg : NExpr)
   | fail (ty : Ty) (msg : String)
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 def lookupIdx (x : String) : List String → Nat → Option Nat
   | [], _ => none
