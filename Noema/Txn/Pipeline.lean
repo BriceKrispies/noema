@@ -183,7 +183,7 @@ def equivKey (id : ObjId) : PropId := "equiv:" ++ id
 def needsEquiv (t : Txn) (c : ObjId × ChangeClass) : Bool :=
   (c.2 == .behavioural || c.2 == .removed) && !t.authorizedChanges.contains c.1
 
-def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List Obligation :=
+def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List TxnObligation :=
   let prot := protectedSet base t
   prot.map (fun c => ⟨c, .contract, propStmt result c⟩) ++
   (t.requiredProps.filter fun p => !prot.contains p).map (fun p => ⟨p, .required, propStmt result p⟩) ++
@@ -220,23 +220,23 @@ def snapshotEvidence (s : Snapshot) : List (PropId × Evidence) :=
     | .evidence d => some (d.prop, d.evidence)
     | _ => none
 
-def verifyOne (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : Obligation) : Verified :=
+def verifyOne (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : TxnObligation) : Verified :=
   match ob.stmt, ev.lookup ob.key with
   | some st, some e => ⟨ob, clamp e (V.check prog st e).1, (V.check prog st e).2⟩
   | none, _ => ⟨ob, .unresolved, "statement unavailable"⟩
   | some _, none => ⟨ob, .unresolved, "no evidence"⟩
 
-def verify (V : Verifier) (result : Snapshot) (t : Txn) (obs : List Obligation) : List Verified :=
+def verify (V : Verifier) (result : Snapshot) (t : Txn) (obs : List TxnObligation) : List Verified :=
   obs.map (verifyOne V result.toProgram (t.evidence ++ snapshotEvidence result))
 
-theorem verifyOne_ob (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : Obligation) :
+theorem verifyOne_ob (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : TxnObligation) :
     (verifyOne V prog ev ob).ob = ob := by
   unfold verifyOne; split <;> rfl
 
 /-- **No upgrade**: `proven` is recorded only when the obligation is stated,
 evidence for it was found, that evidence can support a proof (a decision
 procedure or a kernel-checked term) and the verifier answered `proven`. -/
-theorem verify_no_upgrade {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : Obligation}
+theorem verify_no_upgrade {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : TxnObligation}
     (h : (verifyOne V prog ev ob).status = .proven) :
     ∃ st e, ob.stmt = some st ∧ ev.lookup ob.key = some e ∧ Evidence.ceiling e = .proven ∧
       (V.check prog st e).1 = .proven := by
@@ -262,7 +262,7 @@ theorem verify_no_upgrade {V : Verifier} {prog : Program} {ev : List (PropId × 
   · simp at h
 
 /-- Without evidence an obligation stays `unresolved`. -/
-theorem verify_no_evidence {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : Obligation}
+theorem verify_no_evidence {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : TxnObligation}
     (h : ev.lookup ob.key = none) : (verifyOne V prog ev ob).status = .unresolved := by
   unfold verifyOne; split
   · next he => rw [h] at he; simp at he
@@ -544,7 +544,7 @@ theorem commit_contracts (hc : commitWith V P approvals s t = .ok (s', id)) :
   obtain ⟨br', _, hbr', _, hg, _⟩ := commitWith_ok hc
   rw [hbr] at hbr'; cases hbr'
   refine ⟨br, r, hbr, hr, fun c hc' => ?_⟩
-  let ob : Obligation := ⟨c, .contract, propStmt (applyOps br.snapshot t.ops) c⟩
+  let ob : TxnObligation := ⟨c, .contract, propStmt (applyOps br.snapshot t.ops) c⟩
   have hob : ob ∈ (preview V br.snapshot t).obligations := by
     simp only [preview, obligations, List.mem_append, List.mem_map]
     exact .inl (.inl (.inl ⟨c, hc', rfl⟩))
@@ -579,7 +579,7 @@ theorem commit_equivalence (hc : commitWith V P approvals s t = .ok (s', id)) :
   rw [hbr] at hbr'; cases hbr'
   refine ⟨br, r, hbr, hr, fun c hcm hne => ?_⟩
   let res := applyOps br.snapshot t.ops
-  let ob : Obligation := ⟨equivKey c.1, .equivalence c.1, equivStmt (br.snapshot.get? c.1) (res.get? c.1)⟩
+  let ob : TxnObligation := ⟨equivKey c.1, .equivalence c.1, equivStmt (br.snapshot.get? c.1) (res.get? c.1)⟩
   have hob : ob ∈ (preview V br.snapshot t).obligations := by
     simp only [preview, obligations, List.mem_append, List.mem_map]
     exact .inr ⟨c, List.mem_filter.2 ⟨hcm, hne⟩, rfl⟩

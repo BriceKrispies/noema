@@ -153,14 +153,14 @@ def ObKind.isEquiv : ObKind → Bool
 /-- A proof obligation.  `stmt = none` when it cannot be stated (the object
 is gone, or there is no equivalence notion for its kind); it is then
 `unresolved`. -/
-structure Obligation where
+structure TxnObligation where
   key : PropId
   kind : ObKind
   stmt : Option PropExpr
   deriving Repr, DecidableEq, Inhabited
 
 structure Verified where
-  ob : Obligation
+  ob : TxnObligation
   status : VStatus
   msg : String
   deriving Repr, Inhabited
@@ -175,7 +175,7 @@ structure Preview where
   diff : Diff
   problems : List Problem
   analysis : Analysis
-  obligations : List Obligation
+  obligations : List TxnObligation
   verified : List Verified
   deriving Repr
 
