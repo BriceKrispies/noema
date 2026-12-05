@@ -48,3 +48,11 @@ import Noema.Incr.Local
 import Noema.Incr.Cache
 import Noema.Incr.Plan
 import Noema.Incr.Demo
+import Noema.Persist.Hex
+import Noema.Persist.Codec
+import Noema.Persist.Rows
+import Noema.Persist.Encode
+import Noema.Persist.Decode
+import Noema.Persist.Roundtrip
+import Noema.Persist.Sound
+import Noema.Persist.Ops

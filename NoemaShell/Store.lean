@@ -1,0 +1,354 @@
+import NoemaShell.Sqlite
+import Noema.Persist.Ops
+/-!
+# Persistent store (imperative shell)
+
+The only module that talks to SQLite about stores.  It moves rows between the
+database and `Noema.Persist.Rows` and nothing else: every semantic decision is
+made by the proven pure functions (`decodeStore`, `rowsForCommit`, `gc`,
+`migrate`).  The database is never trusted: `loadStore` rebuilds the store with
+`decodeStore`, which re-checks hashes, ids, parents, snapshots and branches.
+
+Concurrency: `appendCommit` runs in `BEGIN IMMEDIATE` and refuses (and rolls
+back) when the stored revision count, clock or branch heads differ from the
+base the caller's commit was computed from (optimistic concurrency).
+-/
+namespace NoemaShell.Store
+open Noema Noema.Persist NoemaShell.Sqlite
+
+inductive StoreError where
+  /-- The database image failed validation (see `PersistError`). -/
+  | persist (e : PersistError)
+  | sql (msg : String)
+  | badCell (msg : String)
+  /-- Another writer committed first, or the base the caller assumed is stale. -/
+  | conflict (msg : String)
+  | integrity (msg : String)
+  | notAppend (msg : String)
+  | file (msg : String)
+  deriving Repr
+
+abbrev M := ExceptT StoreError IO
+
+def StoreError.describe : StoreError → String
+  | .persist e => s!"persist: {repr e}"
+  | .sql m => s!"sql: {m}"
+  | .badCell m => s!"badCell: {m}"
+  | .conflict m => s!"conflict: {m}"
+  | .integrity m => s!"integrity: {m}"
+  | .notAppend m => s!"notAppend: {m}"
+  | .file m => s!"file: {m}"
+
+/-! ## Plumbing -/
+
+def liftIO {α : Type} (x : IO α) : M α :=
+  ExceptT.mk (do
+    try pure (.ok (← x))
+    catch e => pure (.error (.sql (toString e))))
+
+/-- Run an action, returning its outcome instead of propagating the error. -/
+def attempt {α : Type} (x : M α) : M (Except StoreError α) :=
+  ExceptT.mk (do pure (.ok (← x.run)))
+
+def sql (db : Db) (q : String) (ps : Array (Option String) := #[]) : M (Array (Array (Option String))) :=
+  ExceptT.mk (do
+    try pure (.ok (← query db q ps))
+    catch e => pure (.error (.sql s!"{e} [{q}]")))
+
+def cellStr (row : Array (Option String)) (i : Nat) : M String :=
+  match row[i]? with
+  | some (some s) => pure s
+  | _ => throw (.badCell s!"column {i} is NULL or missing")
+
+def cellNat (row : Array (Option String)) (i : Nat) : M Nat := do
+  let s ← cellStr row i
+  match s.toNat? with
+  | some n => pure n
+  | none => throw (.badCell s!"column {i} is not a natural number: {s}")
+
+/-- Run `body` inside a transaction (`BEGIN` or `BEGIN IMMEDIATE`); roll back on any error. -/
+def withTx {α : Type} (db : Db) (begin_ : String) (body : M α) : M α := do
+  let _ ← sql db begin_
+  let res ← attempt body
+  match res with
+  | .ok a =>
+    match ← attempt (sql db "COMMIT") with
+    | .ok _ => pure a
+    | .error e =>
+      let _ ← attempt (sql db "ROLLBACK")
+      throw e
+  | .error e =>
+    let _ ← attempt (sql db "ROLLBACK")
+    throw e
+
+/-! ## Schema -/
+
+def ddlCommon : List String := [
+  "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
+  "CREATE TABLE objects(content_id TEXT PRIMARY KEY, kind TEXT NOT NULL, bytes TEXT NOT NULL)",
+  "CREATE TABLE revisions(id INTEGER PRIMARY KEY, parents TEXT NOT NULL, snapshot_id TEXT NOT NULL, meta TEXT NOT NULL)",
+  "CREATE TABLE revision_entries(rev INTEGER NOT NULL REFERENCES revisions(id), pos INTEGER NOT NULL, obj_id TEXT NOT NULL, content_id TEXT NOT NULL REFERENCES objects(content_id), PRIMARY KEY(rev, pos))",
+  "CREATE TABLE branches(name TEXT PRIMARY KEY, rev INTEGER NOT NULL REFERENCES revisions(id), pos INTEGER NOT NULL)",
+  "CREATE TABLE proposals(id INTEGER PRIMARY KEY, pos INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL)",
+  "CREATE TABLE verification_results(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))",
+  "CREATE TABLE traces(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))",
+  "CREATE TABLE artifacts(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))",
+  "CREATE TABLE provenance(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))"]
+
+/-- Added by the version 1 to 2 migration. -/
+def ddlDeployments : String :=
+  "CREATE TABLE deployments(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))"
+
+/-- Schema of a given version (1 or 2). -/
+def ddl (version : Nat) : List String :=
+  if version ≥ 2 then ddlCommon ++ [ddlDeployments] else ddlCommon
+
+def tableExists (db : Db) (name : String) : M Bool := do
+  let r ← sql db "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?" #[some name]
+  pure (!r.isEmpty)
+
+/-! ## Reading rows -/
+
+def readMeta (db : Db) (key : String) : M Nat := do
+  let r ← sql db "SELECT value FROM meta WHERE key = ?" #[some key]
+  match r[0]? with
+  | some row => cellNat row 0
+  | none => throw (.badCell s!"meta key missing: {key}")
+
+def derivedRows (db : Db) (table : String) : M (List DerivedRow) := do
+  if !(← tableExists db table) then return []
+  let r ← sql db s!"SELECT rev, key, body FROM {table} ORDER BY rev, key"
+  let rows ← r.mapM fun row => do
+    pure ({ rev := ← cellNat row 0, key := ← cellStr row 1, body := ← cellStr row 2 } : DerivedRow)
+  pure rows.toList
+
+/-- Read every table into the row model.  No validation: that is `decodeStore`'s job. -/
+def readRows (db : Db) : M Rows := do
+  let version ← readMeta db "schema_version"
+  let clock ← readMeta db "clock"
+  let nextProposal ← readMeta db "next_proposal"
+  let objects ← (← sql db "SELECT content_id, kind, bytes FROM objects ORDER BY content_id").mapM fun row => do
+    pure ({ contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 } : ObjRow)
+  let revisions ← (← sql db "SELECT id, parents, snapshot_id, meta FROM revisions ORDER BY id").mapM fun row => do
+    pure ({ id := ← cellNat row 0, parents := ← cellStr row 1, snapshotId := ← cellStr row 2,
+            info := ← cellStr row 3 } : RevRow)
+  let entries ← (← sql db "SELECT rev, pos, obj_id, content_id FROM revision_entries ORDER BY rev, pos").mapM fun row => do
+    pure ({ rev := ← cellNat row 0, pos := ← cellNat row 1, objId := ← cellStr row 2,
+            contentId := ← cellStr row 3 } : EntryRow)
+  let branches ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
+    pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
+  let proposals ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
+    pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
+            body := ← cellStr row 3 } : ProposalRow)
+  pure { version, clock, nextProposal, objects := objects.toList, revisions := revisions.toList,
+         entries := entries.toList, branches := branches.toList, proposals := proposals.toList,
+         verification := ← derivedRows db "verification_results", traces := ← derivedRows db "traces",
+         artifacts := ← derivedRows db "artifacts", provenance := ← derivedRows db "provenance",
+         deployments := ← derivedRows db "deployments" }
+
+/-! ## Writing rows -/
+
+def setMeta (db : Db) (key : String) (v : Nat) : M Unit := do
+  let _ ← sql db "INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)" #[some key, some (toString v)]
+
+def insertObj (db : Db) (o : ObjRow) : M Unit := do
+  let _ ← sql db "INSERT INTO objects(content_id, kind, bytes) VALUES(?, ?, ?)"
+    #[some o.contentId, some o.kind, some o.bytes]
+
+def insertRev (db : Db) (r : RevRow) : M Unit := do
+  let _ ← sql db "INSERT INTO revisions(id, parents, snapshot_id, meta) VALUES(?, ?, ?, ?)"
+    #[some (toString r.id), some r.parents, some r.snapshotId, some r.info]
+
+def insertEntry (db : Db) (e : EntryRow) : M Unit := do
+  let _ ← sql db "INSERT INTO revision_entries(rev, pos, obj_id, content_id) VALUES(?, ?, ?, ?)"
+    #[some (toString e.rev), some (toString e.pos), some e.objId, some e.contentId]
+
+def insertBranch (db : Db) (b : BranchRow) : M Unit := do
+  let _ ← sql db "INSERT INTO branches(name, rev, pos) VALUES(?, ?, ?)"
+    #[some b.name, some (toString b.rev), some (toString b.pos)]
+
+def insertProposal (db : Db) (p : ProposalRow) : M Unit := do
+  let _ ← sql db "INSERT INTO proposals(id, pos, state, body) VALUES(?, ?, ?, ?)"
+    #[some (toString p.id), some (toString p.pos), some p.state, some p.body]
+
+def insertDerived (db : Db) (table : String) (d : DerivedRow) : M Unit := do
+  let _ ← sql db s!"INSERT INTO {table}(rev, key, body) VALUES(?, ?, ?)"
+    #[some (toString d.rev), some d.key, some d.body]
+
+/-- Create the (empty) version-2 schema and fill it with `rows`.  Inside a transaction. -/
+def writeRows (db : Db) (rows : Rows) : M Unit := do
+  for q in ddl 2 do
+    let _ ← sql db q
+  setMeta db "schema_version" rows.version
+  setMeta db "clock" rows.clock
+  setMeta db "next_proposal" rows.nextProposal
+  for o in rows.objects do insertObj db o
+  for r in rows.revisions do insertRev db r
+  for e in rows.entries do insertEntry db e
+  for b in rows.branches do insertBranch db b
+  for p in rows.proposals do insertProposal db p
+  for d in rows.verification do insertDerived db "verification_results" d
+  for d in rows.traces do insertDerived db "traces" d
+  for d in rows.artifacts do insertDerived db "artifacts" d
+  for d in rows.provenance do insertDerived db "provenance" d
+  for d in rows.deployments do insertDerived db "deployments" d
+
+/-! ## Opening, loading -/
+
+/-- Open (creating if absent) a store database: create the schema, or migrate an older one, in one transaction. -/
+def openStore (path : String) : M Db := do
+  let db ← liftIO (openDb path)
+  let r ← attempt (do
+    let _ ← sql db "PRAGMA foreign_keys = ON"
+    withTx db "BEGIN IMMEDIATE" do
+      if !(← tableExists db "meta") then
+        writeRows db (encodeStore Store.initial)
+      else
+        match ← readMeta db "schema_version" with
+        | 2 => pure ()
+        | 1 =>
+          -- the pure migration decides; the SQL below is its image
+          match migrate (← readRows db) with
+          | .error e => throw (.persist e)
+          | .ok _ =>
+            let _ ← sql db ddlDeployments
+            setMeta db "schema_version" 2
+        | v => throw (.persist (.schemaVersion v)))
+  match r with
+  | .ok _ => pure db
+  | .error e =>
+    liftIO (close db)
+    throw e
+
+/-- Read the whole database and rebuild the store with full validation. -/
+def loadStore (db : Db) : M Store := do
+  let rows ← withTx db "BEGIN" (readRows db)
+  match decodeStore rows with
+  | .ok s => pure s
+  | .error e => throw (.persist e)
+
+/-! ## Appending a commit -/
+
+def readBranchRows (db : Db) : M (List BranchRow) := do
+  let rs ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
+    pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
+  pure rs.toList
+
+/-- Persist the step from `s` to `s'` (new revisions appended, branches moved).  Refuses
+with `conflict` when the database is no longer at `s`. -/
+def appendCommit (db : Db) (s s' : Store) : M Unit := do
+  let n := s.revs.length
+  if s'.revs.length < n || (s'.revs.take n).map revRow != s.revs.map revRow then
+    throw (.notAppend "the new store does not extend the base store")
+  withTx db "BEGIN IMMEDIATE" do
+    let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
+    if cnt != n then
+      throw (.conflict s!"database holds {cnt} revisions, the commit was prepared on {n}")
+    let clock ← readMeta db "clock"
+    if clock != s.clock then
+      throw (.conflict s!"database clock is {clock}, the commit was prepared at {s.clock}")
+    if (← readBranchRows db) != branchRowsFrom 0 s.branches then
+      throw (.conflict "branch heads moved since the commit was prepared")
+    let d := rowsForCommit s s'
+    for o in d.objects do
+      let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
+      match ex[0]? with
+      | none => insertObj db o
+      | some row =>
+        if (← cellStr row 0) != o.bytes then
+          throw (.persist (.hashCollision o.contentId))
+    for r in d.revisions do insertRev db r
+    for e in d.entries do insertEntry db e
+    if let some bs := d.branches then
+      let _ ← sql db "DELETE FROM branches"
+      for b in bs do insertBranch db b
+    if let some ps := d.proposals then
+      let _ ← sql db "DELETE FROM proposals"
+      for p in ps do insertProposal db p
+    setMeta db "clock" d.clock
+    setMeta db "next_proposal" d.nextProposal
+
+/-! ## Integrity, GC, backup, export -/
+
+/-- SQLite's own checks plus full validation of the contents; returns the validated store. -/
+def integrityCheck (db : Db) : M Store := do
+  let r ← sql db "PRAGMA integrity_check"
+  if r != #[#[some "ok"]] then
+    throw (.integrity s!"PRAGMA integrity_check: {repr r}")
+  let s ← loadStore db
+  let fk ← sql db "PRAGMA foreign_key_check"
+  if !fk.isEmpty then
+    throw (.integrity s!"PRAGMA foreign_key_check reported {fk.size} violation(s)")
+  pure s
+
+/-- Delete unreferenced object rows (never anything the pure `gc` would keep); returns how many.
+The collected image must still decode, or nothing is deleted. -/
+def gc (db : Db) : M Nat :=
+  withTx db "BEGIN IMMEDIATE" do
+    let rows ← readRows db
+    let kept := Persist.gc rows
+    match decodeStore kept with
+    | .error e => throw (.persist e)
+    | .ok _ =>
+      let dead := rows.objects.filter fun o => !(kept.objects.contains o)
+      for o in dead do
+        let _ ← sql db "DELETE FROM objects WHERE content_id = ?" #[some o.contentId]
+      pure dead.length
+
+private def requireAbsent (path : String) : M Unit := do
+  if ← liftIO (System.FilePath.pathExists path) then
+    throw (.file s!"{path} already exists")
+
+/-- Copy the database to `path` (`VACUUM INTO`), then check the copy loads to an equal store. -/
+def backup (db : Db) (path : String) : M Unit := do
+  requireAbsent path
+  let _ ← sql db "VACUUM INTO ?" #[some path]
+  let src ← loadStore db
+  let copy ← liftIO (openDb path)
+  let r ← attempt (loadStore copy)
+  liftIO (close copy)
+  match r with
+  | .error e => throw e
+  | .ok s =>
+    if encodeStore s != encodeStore src then
+      throw (.integrity "backup does not equal its source")
+
+/-- Restore the backup at `backupPath` into a new database at `target` after validating it in full. -/
+def restore (backupPath target : String) : M Store := do
+  requireAbsent target
+  let b ← liftIO (openDb backupPath)
+  let r ← attempt (do
+    let s ← integrityCheck b
+    let _ ← sql b "VACUUM INTO ?" #[some target]
+    pure s)
+  liftIO (close b)
+  match r with
+  | .error e => throw e
+  | .ok s => pure s
+
+/-- Write the whole validated database as one canonical binary file (`exportBytes`). -/
+def exportFile (db : Db) (path : String) : M Unit := do
+  let rows ← withTx db "BEGIN" (readRows db)
+  match decodeStore rows with
+  | .error e => throw (.persist e)
+  | .ok _ => liftIO (IO.FS.writeBinFile path (exportBytes rows))
+
+/-- Read an exported file, validate it in full and create a new database at `dbPath` from it. -/
+def importFile (path dbPath : String) : M Db := do
+  let bytes ← liftIO (IO.FS.readBinFile path)
+  match importBytes bytes with
+  | none => throw (.file s!"{path} is not a Noema store file")
+  | some rows =>
+    match decodeStore rows with
+    | .error e => throw (.persist e)
+    | .ok _ =>
+      requireAbsent dbPath
+      let db ← liftIO (openDb dbPath)
+      let r ← attempt (withTx db "BEGIN IMMEDIATE" (writeRows db rows))
+      match r with
+      | .ok _ => pure db
+      | .error e =>
+        liftIO (close db)
+        throw e
+
+end NoemaShell.Store
