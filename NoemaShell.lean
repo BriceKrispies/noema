@@ -4,3 +4,6 @@ import NoemaShell.Sandbox
 import NoemaShell.Ingest
 import NoemaShell.Rpc
 import NoemaShell.Store
+import NoemaShell.Rt
+import NoemaShell.NativeBuild
+import NoemaShell.NativeRun

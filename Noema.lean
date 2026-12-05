@@ -56,3 +56,5 @@ import Noema.Persist.Decode
 import Noema.Persist.Roundtrip
 import Noema.Persist.Sound
 import Noema.Persist.Ops
+import Noema.Backend.Host
+import Noema.Backend.LeanGen
