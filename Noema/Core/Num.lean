@@ -13,11 +13,10 @@ pattern `n < 2^bits`; its integer meaning is `IntWidth.toInt`.
 
 * `add sub mul` wrap modulo `2^bits`; `addChecked subChecked mulChecked` fail
   (structured failure) when the exact result leaves the width's range.
-* `div rem` truncate toward zero (LLVM `udiv/sdiv/urem/srem`, nyn §14); a zero
+* `div rem` truncate toward zero (LLVM `udiv/sdiv/urem/srem`); a zero
   divisor fails with `division by zero`, and the signed minimum divided by `-1`
-  fails with `signed division overflow` (for both `div` and `rem`, as nyn's
-  `division_valid`).
-* shifts follow nyn (spec §36, §96): the amount is read in its own type (here:
+  fails with `signed division overflow` (for both `div` and `rem`).
+* shifts: the amount is read in its own type (here:
   the same width as the shifted value); an amount that is negative or at least
   the bit width is a structured failure (`shift amount out of range`), never
   masked.  `shr` is logical on unsigned and arithmetic on signed widths.
@@ -32,7 +31,7 @@ rounded (exact rational arithmetic on naturals, then one rounding).  Subnormals
 are fully supported (no flush-to-zero).
 
 NaN policy — chosen to agree with x86-64 SSE/AVX scalar instructions, since
-bit-exact agreement with compiled nyn code is the long-term gate:
+bit-exact agreement with natively compiled code is a goal:
 * an operation with NaN operands returns the *first* NaN operand in argument
   order, quieted (quiet bit set, sign and remaining payload kept) — SSE's
   "first source operand" rule (Intel SDM Vol. 1, Table 4-7);
@@ -46,7 +45,7 @@ bit-exact agreement with compiled nyn code is the long-term gate:
   (`cvtsd2ss`).
 * `min a b = if a < b then a else b`, `max a b = if a > b then a else b` with
   ordered comparison: exactly x86 `minss/maxss` (second operand when either is a
-  NaN or both are zeros) and nyn's `min`/`max` (spec §15).  This is *not*
+  NaN or both are zeros).  This is *not*
   IEEE-2008 `minNum` nor IEEE-2019 `minimum`.
 * `fma` computes `a*b + c` with a single rounding; NaN operands are scanned in
   the order `a, b, c`.  (Compiled code may reorder `vfmadd` operands; agreement
@@ -57,7 +56,7 @@ Comparisons: `eq lt le gt ge` are ordered (false when either operand is a NaN);
 `-0 = +0`.
 
 Conversions to integers: `toIntSat` truncates toward zero and saturates at the
-destination width's bounds, a NaN converts to `0` (nyn §37, LLVM
+destination width's bounds, a NaN converts to `0` (LLVM
 `fptosi.sat`/`fptoui.sat`, documented saturation).  `toInt` (to the unbounded
 `int`) truncates toward zero and fails on a NaN or an infinity.  Integers to
 floats round to nearest even (values beyond the format's range overflow to

@@ -292,7 +292,7 @@ inductive SemObject where
   | note (target : ObjId) (text : String)
   /-- A trusted pure foreign function (see `ForeignDecl`). -/
   | foreign (d : ForeignDecl)
-  /-- An opaque MIR module (nyn's optimised MIR exchange encoding) with its
+  /-- An opaque MIR module (a source plugin's IR exchange encoding) with its
   format version.  No semantics yet: stored, hashed, transported. -/
   | mir (version : Nat) (bytes : List UInt8)
   /-- An opaque SPIR-V module. -/
