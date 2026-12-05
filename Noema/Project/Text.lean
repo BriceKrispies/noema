@@ -117,6 +117,10 @@ def objectLine (id : ObjId) : SemObject → String
     s!"primitive {id} : {d.ref.ty} =
   {d.ref.body.pretty}
   -- reference definition is the meaning; {fast}; {ev}"
+  | .cmdschema d =>
+    let cmds := d.commands.map fun c =>
+      s!"{c.name}({", ".intercalate (c.fields.map fun f => f.name ++ " : " ++ (match f.ty with | .int => "int" | .str => "str" | .path => "path"))})"
+    s!"cmdschema {id} : {"; ".intercalate cmds} -- a policy over it is applied by the command gate"
   | .tool d =>
     let holes := d.args.map fun a => String.join (a.map fun
       | .lit s => s

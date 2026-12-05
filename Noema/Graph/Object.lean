@@ -251,6 +251,33 @@ structure PrimitiveDecl where
   agreement : Option PrimAgreement
   deriving Repr, Inhabited, DecidableEq
 
+/-- The type of one field of a command (`CmdDecl`): a signed 64-bit integer, an arbitrary byte
+string, or a *resource path* (a relative, portable path with no traversal: see
+`Noema.Gate.pathOk`). -/
+inductive FieldTy where
+  | int
+  | str
+  | path
+  deriving Repr, Inhabited, DecidableEq
+
+/-- One typed, named field of a command. -/
+structure CmdField where
+  name : String
+  ty : FieldTy
+  deriving Repr, Inhabited, DecidableEq
+
+/-- One command of a host command schema: a name and its ordered, typed fields. -/
+structure CmdDecl where
+  name : String
+  fields : List CmdField
+  deriving Repr, Inhabited, DecidableEq
+
+/-- A command schema: the closed vocabulary of commands a program may emit towards its host
+(`docs/SECURITY.md`, "Command gate").  Policies over it live in `Noema.Gate`. -/
+structure CmdSchemaDecl where
+  commands : List CmdDecl
+  deriving Repr, Inhabited, DecidableEq
+
 /-- Every kind of semantic object. -/
 inductive SemObject where
   | type (d : TypeDecl)
@@ -274,6 +301,8 @@ inductive SemObject where
   | tool (d : ToolDecl)
   /-- A primitive operation registered as data (see `PrimitiveDecl`). -/
   | primitive (d : PrimitiveDecl)
+  /-- A host command schema (see `CmdSchemaDecl`). -/
+  | cmdschema (d : CmdSchemaDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
@@ -281,6 +310,7 @@ def SemObject.kind : SemObject → String
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
   | .tool _ => "tool" | .primitive _ => "primitive"
+  | .cmdschema _ => "cmdschema"
 
 /-- The definition a kernel sees for an object: the object itself, except that a
 primitive is its reference definition. -/

@@ -1,0 +1,43 @@
+[
+ {
+  "capability": "SemObject kind cmdschema: a host command schema (commands with typed fields int/str/path); kind, deps, wf check (diagnostic cmdSchemaDecl), canonical/JSON/persisted codecs, text projection",
+  "status": "implemented",
+  "modules": [
+   "Noema.Graph.Object",
+   "Noema.Graph.Canon",
+   "Noema.Api.Codec",
+   "Noema.Project.Text",
+   "Noema.Gate.Wf",
+   "Noema.Core.Check"
+  ],
+  "limitations": [
+   "JSON codec round trip is tested (noema-gate-test), not proven.",
+   "The policy is not yet a semantic object or an API method; it is Lean data (Noema.Gate.Policy)."
+  ]
+ },
+ {
+  "capability": "Command gate: pure default-deny filter over a command schema with per-command grants and field constraints (int range, string set, max length, path under roots), with proofs of default deny, soundness, completeness, monotonicity and path safety",
+  "status": "implemented",
+  "modules": [
+   "Noema.Gate.Filter"
+  ],
+  "limitations": [
+   "Constraints are per field; there are no cross-field constraints, no regular-expression or numeric-expression constraints.",
+   "Integers are signed 64-bit; strings are byte strings; paths are ASCII portable paths. The gate is lexical: resolving links or junctions is the host's job."
+  ]
+ },
+ {
+  "capability": "C mirror of the command gate: policy tables generated from the Lean policy (Noema.Gate.policyHeader) interpreted by a fixed C engine (ffi/gate), checked against Lean by a randomized differential test (noema-gate-test, over 200000 commands in 41 policies)",
+  "status": "implemented",
+  "modules": [
+   "Noema.Gate.CGen",
+   "ffi/gate/gate.c",
+   "ffi/gate/gate_main.c",
+   "NoemaTests/GateTest.lean"
+  ],
+  "limitations": [
+   "Equivalence of the C engine and Lean filter is tested, not proven.",
+   "The differential test compiles with plain MinGW gcc, not the sandboxed pinned gcc tool object."
+  ]
+ }
+]

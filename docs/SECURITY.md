@@ -318,3 +318,50 @@ loads from its own directory).
   `-fno-use-linker-plugin` the LTO plugin is not loaded.
 * The temp directory's disk use is not limited.
 * One tool run uses at most 256 staged files and directories.
+
+## Command gate (WG-6256)
+
+A program hosted as a pure step function (events in, host commands out) is only as contained as the
+filter between its commands and the host. Noema provides that filter as a general capability, generic
+over a *command schema*; nothing in it knows any particular program.
+
+**Objects.** A `cmdschema` object (`CmdSchemaDecl`) lists the commands a program may emit, each with
+ordered, named, typed fields: `int` (signed 64-bit), `str` (any bytes) or `path` (a resource path).
+A *policy* (`Noema.Gate.Policy`) is a schema plus *grants*: a command name and constraints on its
+fields (`intRange lo hi`, `strIn set`, `strMaxLen n`, `pathUnder roots`). Fields without a
+constraint are unconstrained but still typed.
+
+**The decision.** `Noema.Gate.filter : Policy -> Command -> Decision` is pure and total. It allows a
+command only if (1) its name is in the schema, (2) it has exactly the schema's fields and each value
+has the field's type, and (3) some grant for that name has every constraint satisfied. Otherwise it
+denies, with a reason (`unknownCommand`, `illTyped`, `notGranted`). A constraint that names a missing
+field, or constrains a field of another type, never holds (fail closed).
+
+**Resource paths.** A `path` value must be a relative `/`-separated path of at most 4096 bytes using
+only `A-Z a-z 0-9 _ . - /`, with no empty, `.` or `..` component, no component ending in `.`, and no
+Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`, with any extension). This is
+checked as part of typing, so an absolute path, a drive letter, a backslash, a NUL or a traversal is
+`illTyped` before any grant is consulted. `pathUnder` is a component-wise prefix test, so `assets`
+admits `assets/a.png` but not `assets2/a.png`; because no component can be `..`, the lexical prefix
+is a real containment (`allow_paths_safe`).
+
+**Proofs** (axioms: `propext`, `Classical.choice`, `Quot.sound` only):
+`filter_eq_allow_iff` (allow is exactly typed-and-granted, both directions), `allow_granted`,
+`allow_typed`, `default_deny` (no grants, nothing allowed), `deny_unknown`, `deny_ungranted`,
+`filter_mono` (more grants never turn an allow into a deny), `admits_tighten` (more constraints only
+narrow a grant) and `allow_paths_safe` (every path argument of an allowed command is a safe resource
+path).
+
+**The C mirror.** `ffi/gate/gate.c` is a fixed interpreter of policy tables; `Noema.Gate.policyHeader`
+generates the tables (`GATE_POLICY`) from the Lean policy, so a host in C gets exactly the policy
+Lean states. That the engine decides like `filter` is *tested*, not proven:
+`lake exe noemagatetest` compiles the generated tables of 41 policies (the demo policy and 40
+random ones, including grants for unknown commands and constraints on missing or wrongly typed fields)
+with `ffi/gate`, decides a randomized corpus of over 200000 commands (biased to constraint
+boundaries, path edge cases, non-ASCII, NUL, integers around 2^63) in both and demands identical
+decisions, reason included. The test compiles with plain MinGW `gcc`, not the sandboxed pinned-gcc
+tool object; it skips when no gcc is installed.
+
+**Not guaranteed.** The gate is lexical and schema-driven: it does not resolve symbolic links or
+junctions (the host does), has no cross-field constraints, and a policy is currently Lean data, not
+yet a semantic object or an API method. The C engine's agreement with Lean is empirical.

@@ -72,7 +72,7 @@ def SemObject.deps : SemObject → List ObjId
   | .note t _ => [t]
   | .primitive d => Ty.refs d.ref.ty ++ Expr.refs d.ref.body ++
       (match d.fast with | some (.foreign id) => [id] | _ => [])
-  | .foreign _ | .mir _ _ | .spirv _ | .tool _ => []
+  | .foreign _ | .mir _ _ | .spirv _ | .tool _ | .cmdschema _ => []
 
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/
 def Snapshot.depsOf (s : Snapshot) (id : ObjId) : List ObjId :=

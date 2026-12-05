@@ -123,3 +123,9 @@ lean_exe noemagcctest where
   exeName := "noema-gcc-test"
   root := `NoemaTests.GccTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- The command gate (WG-6256): demo, `cmdschema` object checks, and a randomized differential test of
+the Lean gate against its C mirror (`ffi/gate`) compiled with gcc. -/
+lean_exe noemagatetest where
+  exeName := "noema-gate-test"
+  root := `NoemaTests.GateTest

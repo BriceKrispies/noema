@@ -1208,6 +1208,48 @@ def decPrimitiveDecl : Dec PrimitiveDecl := fun bs => do
   cases d; simp [encPrimitiveDecl, decPrimitiveDecl, List.append_assoc]
 @[simp] theorem rt_primitiveDecl : RT encPrimitiveDecl decPrimitiveDecl := decPrimitiveDecl_enc
 
+/-! ### Command schemas -/
+
+def encFieldTy : FieldTy → Bytes
+  | .int => encNat 0 | .str => encNat 1 | .path => encNat 2
+def decFieldTy : Dec FieldTy := fun bs => do
+  let (n, r) ← decNat bs
+  match n with
+  | 0 => some (.int, r) | 1 => some (.str, r) | 2 => some (.path, r) | _ => none
+@[simp] theorem decFieldTy_enc (x : FieldTy) (rest : Bytes) :
+    decFieldTy (encFieldTy x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encFieldTy, decFieldTy]
+@[simp] theorem rt_fieldTy : RT encFieldTy decFieldTy := decFieldTy_enc
+
+def encCmdField (f : CmdField) : Bytes := encStr f.name ++ encFieldTy f.ty
+def decCmdField : Dec CmdField := fun bs => do
+  let (n, r) ← decStr bs
+  let (t, r) ← decFieldTy r
+  some (⟨n, t⟩, r)
+@[simp] theorem decCmdField_enc (f : CmdField) (rest : Bytes) :
+    decCmdField (encCmdField f ++ rest) = some (f, rest) := by
+  cases f; simp [encCmdField, decCmdField, List.append_assoc]
+@[simp] theorem rt_cmdField : RT encCmdField decCmdField := decCmdField_enc
+
+def encCmdDecl (c : CmdDecl) : Bytes := encStr c.name ++ encList encCmdField c.fields
+def decCmdDecl : Dec CmdDecl := fun bs => do
+  let (n, r) ← decStr bs
+  let (fs, r) ← decList decCmdField r
+  some (⟨n, fs⟩, r)
+@[simp] theorem decCmdDecl_enc (c : CmdDecl) (rest : Bytes) :
+    decCmdDecl (encCmdDecl c ++ rest) = some (c, rest) := by
+  cases c; simp [encCmdDecl, decCmdDecl, List.append_assoc]
+@[simp] theorem rt_cmdDecl : RT encCmdDecl decCmdDecl := decCmdDecl_enc
+
+def encCmdSchemaDecl (d : CmdSchemaDecl) : Bytes := encList encCmdDecl d.commands
+def decCmdSchemaDecl : Dec CmdSchemaDecl := fun bs => do
+  let (cs, r) ← decList decCmdDecl bs
+  some (⟨cs⟩, r)
+@[simp] theorem decCmdSchemaDecl_enc (d : CmdSchemaDecl) (rest : Bytes) :
+    decCmdSchemaDecl (encCmdSchemaDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encCmdSchemaDecl, decCmdSchemaDecl]
+@[simp] theorem rt_cmdSchemaDecl : RT encCmdSchemaDecl decCmdSchemaDecl := decCmdSchemaDecl_enc
+
 /-! ### Objects and snapshots -/
 
 def encObject : SemObject → Bytes
@@ -1224,6 +1266,7 @@ def encObject : SemObject → Bytes
   | .spirv b => encNat 10 ++ encList encU8 b
   | .tool d => encNat 11 ++ encToolDecl d
   | .primitive d => encNat 12 ++ encPrimitiveDecl d
+  | .cmdschema d => encNat 13 ++ encCmdSchemaDecl d
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -1247,6 +1290,7 @@ def decObject : Dec SemObject := fun bs => do
   | 10 => do let (b, r) ← decList decU8 r; some (.spirv b, r)
   | 11 => do let (d, r) ← decToolDecl r; some (.tool d, r)
   | 12 => do let (d, r) ← decPrimitiveDecl r; some (.primitive d, r)
+  | 13 => do let (d, r) ← decCmdSchemaDecl r; some (.cmdschema d, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :
