@@ -37,6 +37,19 @@ lean_exe noemacli where
   exeName := "noema"
   root := `NoemaShell.Main
 
+/-- Functional-core / imperative-shell and proof-integrity auditor.  Run as
+`lake exe noemaaudit` (see `NoemaShell/Audit.lean`). -/
+lean_exe noemaaudit where
+  exeName := "noema-audit"
+  root := `NoemaShell.AuditMain
+  supportInterpreter := true
+
+/-- Negative fixture for the auditor: deliberately violating declarations.
+Not a default target; never imported by `Noema`. -/
+lean_lib NoemaAuditFixture where
+  globs := #[.one `NoemaAuditFixture.Bad]
+  moreLeanArgs := #["-DwarningAsError=false"]
+
 lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main
