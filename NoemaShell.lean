@@ -9,3 +9,4 @@ import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
 import NoemaShell.ExecMethods
 import NoemaShell.WasmWrite
+import NoemaShell.Render
