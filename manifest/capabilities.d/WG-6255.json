@@ -1,0 +1,12 @@
+[
+ {
+  "capability": "Benchmark harness: benchmarks and results are store objects (notes bench/<name>, bench.result/<runId>/<name>); bench.init/list/run/history/compare API methods and `noema bench` CLI; per-benchmark wall-time percentiles from repeated runs, steps, peak working set, environment record (machine, Noema revision, toolchain hashes); compare with a noise floor (faster/slower/within-noise); scoreboard recording to Workgraph task metrics; backends ref, native, incr.check, nmir.decode",
+  "status": "implemented",
+  "modules": ["Noema.Bench.Stats", "NoemaShell.Bench", "NoemaShell.Rpc"],
+  "limitations": [
+   "Benchmarks and results are note objects (JSON text), not a dedicated object kind",
+   "Peak memory of a native benchmark run is not measured (the sandbox launcher does not report it)",
+   "Timings are wall clock on a shared machine; the noise floor is measured from the repetitions of each run, not from other load"
+  ]
+ }
+]
