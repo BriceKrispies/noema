@@ -1,38 +1,30 @@
 import Noema.Incr.Local
-import Noema.Graph.Hash
+import Noema.Incr.Dirty
 import Noema.Rev.Snap
 /-!
-# Content-addressed derivation cache
+# Incremental derivation cache
 
-A derived artifact of an object (type-check result, IR, compiled code, docs…)
-is computed from the *restricted snapshot* of the object: the entries of `s`
-whose ids lie in the dependency closure of `id` (`restrictedOf`).  A cache
-entry records the canonical encoding of that restricted snapshot
-(`closureBytes`) next to the value.
+A derived artifact of an object (type-check result, IR, compiled code, docs…) is a
+function `f s id` of the snapshot.  A cache remembers the snapshot `base` it was last
+refreshed against, with one entry per object: the value of `f` on `base`.
 
-**The index is not the authority.**  An entry is looked up by
-`(kind, id, objectKey s id)`, where `objectKey` is the content id of the object
-itself (it does not depend on the closure, so it costs time linear in one
-object).  A hit is accepted only if the entry's stored bytes equal the current
-restricted snapshot's bytes (`refreshOne`); a clean run has no entries, so it
-never computes a closure.  Because the canonical encoding is injective
-(`Canon.encSnapshot_injective`), the correctness theorem `refresh_values` holds
-**unconditionally** for every key function: no collision-freedom of SHA-256 is
-assumed, and the key never enters the proofs.  The reuse predicate is exactly
-"the stored closure bytes equal the current closure bytes", the same predicate
-as before the index changed.  Stored closure bytes are a `Thunk`, so they are
-computed only when a later run compares them.
+**Reuse is decided by what the object depends on, not by hashes or bytes.**  On a new
+snapshot `s`, an entry is reused when nothing the object depends on differs between
+`base` and `s`: every identity reachable from it (itself included) has the same object
+in both snapshots.  `Noema.Incr.dirtyOf` marks, for the whole snapshot at once, the
+identities for which this fails (a worklist over the reverse dependency index, linear
+in the number of objects and references, cycles included), and `certOk` checks the
+result.  A passing certificate gives a dependency-closed set of unchanged identities
+containing the object, so for a derivation `f` that is local to dependency-closed sets
+(`LocalOn`) the old value is the new value (`reuseDirty_sound`).  Correctness
+(`refresh_values`, `refresh_valid`) therefore holds **unconditionally**: no hash is
+involved and nothing is assumed about the worklist, which is only checked.
 
-For a *local* derivation `f` (its value for `id` depends only on the
-restricted snapshot; `Local`, or the more convenient `LocalOn`), refreshing a
-valid cache yields exactly the values of clean recomputation, whatever entries
-the cache held (`refresh_values`), and leaves a valid cache (`refresh_valid`).
+A clean run has no entries, so it computes no dirty set at all.
 -/
 namespace Noema.Incr
 
-open Noema.Canon Noema.Hash
-
-/-! ## Restricted snapshots and closure keys -/
+/-! ## Restricted snapshots -/
 
 /-- The entries of `s` whose ids are in `ids` (in `s`'s order, hence sorted
 when `s` is well formed). -/
@@ -41,17 +33,6 @@ def restrict (s : Snapshot) (ids : List ObjId) : Snapshot :=
 
 /-- The part of `s` that `id` depends on: its dependency closure. -/
 def restrictedOf (s : Snapshot) (id : ObjId) : Snapshot := restrict s (s.closure [id])
-
-/-- Canonical bytes of the restricted snapshot. -/
-def closureBytes (s : Snapshot) (id : ObjId) : List UInt8 := encSnapshot (restrictedOf s id)
-
-/-- Index of `id` in `s`: the content id (SHA-256 hex) of the object itself, or
-`""` when `id` is absent.  It selects candidate entries only; reuse is decided
-by `closureBytes` (`refreshOne`), so the index plays no part in correctness. -/
-def objectKey (s : Snapshot) (id : ObjId) : String :=
-  match s.get? id with
-  | some o => (contentIdOf o).hex
-  | none => ""
 
 theorem lookup_filter_key (ids : List ObjId) (x : ObjId) : ∀ (l : List (ObjId × SemObject)),
     (l.filter fun p => ids.contains p.1).lookup x = if x ∈ ids then l.lookup x else none
@@ -118,144 +99,208 @@ theorem LocalOn.toLocal {α : Type} {f : Snapshot → ObjId → α} (hf : LocalO
 
 /-! ## The cache -/
 
-/-- One cache entry: the key is an index; `bytes` (the canonical encoding of
-the restricted snapshot the value was computed from) is the authority.  The
-bytes are lazy: they are computed only when a later run compares them. -/
+/-- One cache entry: the value of a derivation of kind `kind` for `id`. -/
 structure CacheEntry (α : Type) where
   kind : String
   id : ObjId
-  key : String
-  bytes : Thunk (List UInt8)
   val : α
 
-/-- A cache: a map from `(kind, id, key)` to values. -/
-abbrev Cache (α : Type) := List (CacheEntry α)
+/-- A cache: the snapshot `base` it was computed against, and its entries.  Every entry
+holds the derivation's value *on `base`* (`Cache.Valid`).  Entries are reused for a new
+snapshot `s` when nothing the object depends on differs between `base` and `s`
+(`Noema.Incr.dirtyOf`), so no dependency closure and no hash is ever computed. -/
+structure Cache (α : Type) where
+  base : Snapshot
+  entries : List (CacheEntry α)
 
-def Cache.find? {α : Type} (c : Cache α) (kind : String) (id : ObjId) (key : String) :
-    Option (CacheEntry α) :=
-  List.find? (fun en => en.kind == kind && en.id == id && en.key == key) c
+/-- The empty cache: nothing is reused. -/
+def Cache.empty {α : Type} : Cache α := ⟨Snapshot.empty, []⟩
 
-/-- Every entry of kind `kind` holds `f` of some snapshot whose restricted
-snapshot for the entry's id has exactly the entry's bytes. -/
+/-- Every entry of kind `kind` holds `f` of the cache's base snapshot. -/
 def Cache.Valid {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α) : Prop :=
-  ∀ en ∈ c, en.kind = kind → ∃ s', en.bytes.get = closureBytes s' en.id ∧ en.val = f s' en.id
+  ∀ en ∈ c.entries, en.kind = kind → en.val = f c.base en.id
 
-theorem Cache.valid_nil {α : Type} (kind : String) (f : Snapshot → ObjId → α) :
-    Cache.Valid kind f ([] : Cache α) := by
-  intro en h; simp at h
+theorem Cache.valid_empty {α : Type} (kind : String) (f : Snapshot → ObjId → α) :
+    Cache.Valid kind f (Cache.empty : Cache α) := by
+  intro en h; simp [Cache.empty] at h
 
-/-- Compute (or reuse) the entry for `id`; the flag says whether `f` ran. -/
-def refreshOne {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α) (s : Snapshot)
-    (id : ObjId) : CacheEntry α × Bool :=
-  let key := objectKey s id
-  match c.find? kind id key with
-  | some en =>
-    if en.bytes.get == closureBytes s id then ({ kind, id, key, bytes := en.bytes, val := en.val }, false)
-    else ({ kind, id, key, bytes := Thunk.mk fun _ => closureBytes s id, val := f s id }, true)
-  | none => ({ kind, id, key, bytes := Thunk.mk fun _ => closureBytes s id, val := f s id }, true)
+/-- Hash index of the entries of kind `kind`, by id (the first such entry of an id). -/
+def Cache.index {α : Type} (c : Cache α) (kind : String) : Std.HashMap ObjId (CacheEntry α) :=
+  c.entries.foldr (fun en m => if en.kind == kind then m.insert en.id en else m) ∅
+
+theorem Cache.index_spec {α : Type} (kind : String) (k : ObjId) (en : CacheEntry α) :
+    ∀ l : List (CacheEntry α),
+      (l.foldr (fun en m => if en.kind == kind then m.insert en.id en else m)
+        (∅ : Std.HashMap ObjId (CacheEntry α)))[k]? = some en →
+      en ∈ l ∧ en.kind = kind ∧ en.id = k
+  | [], h => by simp at h
+  | e :: l, h => by
+    rw [List.foldr_cons] at h
+    by_cases hk : (e.kind == kind) = true
+    · simp only [hk, ↓reduceIte, Std.HashMap.getElem?_insert] at h
+      by_cases hid : (e.id == k) = true
+      · simp only [hid, ↓reduceIte] at h
+        have : e = en := Option.some.inj h
+        subst this
+        exact ⟨List.mem_cons_self .., by simpa using hk, by simpa using hid⟩
+      · simp only [hid] at h
+        obtain ⟨h1, h2, h3⟩ := Cache.index_spec kind k en l h
+        exact ⟨List.mem_cons_of_mem _ h1, h2, h3⟩
+    · simp only [hk] at h
+      obtain ⟨h1, h2, h3⟩ := Cache.index_spec kind k en l h
+      exact ⟨List.mem_cons_of_mem _ h1, h2, h3⟩
+
+/-- Compute (or reuse) the entry for `id`; the flag says whether the value was computed.
+`find` looks up the old entry, `reuse` says whether the object is unchanged since the old
+snapshot, `fnew` computes the value on the new snapshot. -/
+def refreshOne {α : Type} (kind : String) (find : ObjId → Option (CacheEntry α))
+    (reuse : ObjId → Bool) (fnew : ObjId → α) (id : ObjId) : CacheEntry α × Bool :=
+  match find id with
+  | some en => if reuse id then ({ kind, id, val := en.val }, false) else ({ kind, id, val := fnew id }, true)
+  | none => ({ kind, id, val := fnew id }, true)
 
 /-- Result of a refresh: values for every object, the new cache, and the ids
-for which `f` was actually run. -/
+for which the derivation was actually run. -/
 structure Refresh (α : Type) where
   values : List (ObjId × α)
   cache : Cache α
   recomputed : List ObjId
 
-/-- Assemble a refresh of kind `kind` from one step per object of `s` (`step id`
-gives the entry for `id` and whether it was computed). -/
-def refreshWith {α : Type} (kind : String) (c : Cache α) (s : Snapshot)
-    (step : ObjId → CacheEntry α × Bool) : Refresh α :=
+/-- Assemble a refresh from one step per object of `s` (`step id` gives the entry for
+`id` and whether it was computed).  The new cache is based on `s`. -/
+def refreshWith {α : Type} (s : Snapshot) (step : ObjId → CacheEntry α × Bool) : Refresh α :=
   let rs := s.keys.map step
   { values := rs.map fun r => (r.1.id, r.1.val)
-    cache := rs.map Prod.fst ++ c.filter fun en => en.kind != kind
+    cache := ⟨s, rs.map Prod.fst⟩
     recomputed := (rs.filter Prod.snd).map fun r => r.1.id }
 
-/-- Recompute `f` for every object of `s`, reusing cache entries whose key
-matches *and* whose stored bytes equal the current restricted snapshot. -/
+/-- The reuse decision of a refresh: nothing is reused when the cache has no entries. -/
+def reuseOf {α : Type} (c : Cache α) (s : Snapshot) (idx : SnapIndex) : Option (Std.HashSet ObjId) :=
+  if c.entries.isEmpty then none else reuseDirty c.base s idx
+
+/-- The refresh over a prebuilt index `idx` of `s` and a derivation `fnew` on `s`. -/
+def refreshIdx {α : Type} (kind : String) (c : Cache α) (s : Snapshot) (idx : SnapIndex)
+    (fnew : ObjId → α) : Refresh α :=
+  let ix := c.index kind
+  let ru := reuseOf c s idx
+  refreshWith s (refreshOne kind (fun id => ix[id]?) (reusable ru) fnew)
+
+/-- Recompute `f` for every object of `s`, reusing cache entries of objects whose
+dependencies are unchanged since the cache's base snapshot. -/
 def refresh {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α) (s : Snapshot) :
     Refresh α :=
-  refreshWith kind c s (refreshOne kind f c s)
+  refreshIdx kind c s (SnapIndex.of s) (f s)
 
-theorem refreshOne_id {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α)
-    (s : Snapshot) (id : ObjId) : (refreshOne kind f c s id).1.id = id := by
+/-- A reusable object has the same derivation value on the base snapshot and on `s`. -/
+theorem reuseDirty_sound {α : Type} {f : Snapshot → ObjId → α} (hf : LocalOn f)
+    {O s : Snapshot} {x : ObjId} (hx : x ∈ s.keys)
+    (h : reusable (reuseDirty O s (SnapIndex.of s)) x = true) : f s x = f O x := by
+  simp only [reuseDirty] at h
+  split at h
+  · next hc =>
+    simp only [reusable, Bool.not_eq_true'] at h
+    obtain ⟨h1, h2⟩ := certOk_sound hc
+    -- the unchanged identities of the universe form a dependency-closed set
+    let S := s.universe.filter fun y => !(dirtyOf (SnapIndex.of O) (SnapIndex.of s) s).contains y
+    have hS : ∀ y, y ∈ S ↔ y ∈ s.universe ∧ (dirtyOf (SnapIndex.of O) (SnapIndex.of s) s).contains y = false := by
+      intro y; simp [S]
+    have hxu : x ∈ s.universe := by
+      simp only [Snapshot.universe, List.mem_append]; exact .inl hx
+    apply hf s O x S
+    · intro a ha b hb
+      rw [hS] at ha ⊢
+      refine ⟨mem_universe_of_dep hb, ?_⟩
+      cases hbD : (dirtyOf (SnapIndex.of O) (SnapIndex.of s) s).contains b
+      · rfl
+      · have := h2 a b hb hbD
+        rw [ha.2] at this; exact absurd this (by simp)
+    · rw [hS]; exact ⟨hxu, h⟩
+    · intro y hy
+      rw [hS] at hy
+      exact (h1 y hy.1 hy.2).symm
+  · simp [reusable] at h
+
+theorem reuseOf_sound {α : Type} {f : Snapshot → ObjId → α} (hf : LocalOn f)
+    {c : Cache α} {s : Snapshot} {x : ObjId} (hx : x ∈ s.keys)
+    (h : reusable (reuseOf c s (SnapIndex.of s)) x = true) : f s x = f c.base x := by
+  unfold reuseOf at h
+  split at h
+  · simp [reusable] at h
+  · exact reuseDirty_sound hf hx h
+
+theorem refreshOne_id {α : Type} (kind : String) (find : ObjId → Option (CacheEntry α))
+    (reuse : ObjId → Bool) (fnew : ObjId → α) (id : ObjId) :
+    (refreshOne kind find reuse fnew id).1.id = id := by
   simp only [refreshOne]; split
   · split <;> rfl
   · rfl
 
-theorem refreshOne_kind {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α)
-    (s : Snapshot) (id : ObjId) : (refreshOne kind f c s id).1.kind = kind := by
-  simp only [refreshOne]; split
-  · split <;> rfl
-  · rfl
-
-theorem refreshOne_bytes {α : Type} (kind : String) (f : Snapshot → ObjId → α) (c : Cache α)
-    (s : Snapshot) (id : ObjId) : (refreshOne kind f c s id).1.bytes.get = closureBytes s id := by
-  simp only [refreshOne]; split
-  · split
-    · next hb => exact beq_iff_eq.mp hb
-    · rfl
-  · rfl
-
-/-- **A reused value is the clean value.**  No hash property is used: a hit
-is confirmed by comparing canonical bytes. -/
+/-- **A reused value is the clean value.** -/
 theorem refreshOne_val {α : Type} {kind : String} {f : Snapshot → ObjId → α} {c : Cache α}
-    (hv : Cache.Valid kind f c) (hl : Local f) (s : Snapshot) (id : ObjId) :
-    (refreshOne kind f c s id).1.val = f s id := by
+    (hv : Cache.Valid kind f c) {s : Snapshot} {fnew : ObjId → α} (hfn : ∀ x, fnew x = f s x)
+    {reuse : ObjId → Bool} {x : ObjId} (hr : reuse x = true → f s x = f c.base x) :
+    (refreshOne kind (fun id => (c.index kind)[id]?) reuse fnew x).1.val = f s x := by
   simp only [refreshOne]
   split
   · next en hfind =>
+    obtain ⟨hmem, hk, hid⟩ := Cache.index_spec kind x en c.entries hfind
     split
     · next hb =>
       simp only
-      have hmem : en ∈ c := List.mem_of_find?_eq_some hfind
-      have hp := List.find?_some hfind
-      simp only [Bool.and_eq_true, beq_iff_eq] at hp
-      obtain ⟨⟨hk, hid⟩, _⟩ := hp
-      obtain ⟨s', hbytes, hval⟩ := hv en hmem hk
-      rw [hid] at hbytes hval
-      have heq : closureBytes s' id = closureBytes s id := by
-        rw [← hbytes]; exact beq_iff_eq.mp hb
-      have hr : restrictedOf s' id = restrictedOf s id := encSnapshot_injective heq
-      rw [hval, hl s' s id hr]
-    · rfl
-  · rfl
+      rw [hv en hmem hk, hid]
+      exact (hr hb).symm
+    · exact hfn x
+  · exact hfn x
 
-/-- **Incremental = clean**: for a local `f` and any valid cache (in
-particular any set of previously computed entries, or none), the refreshed
-values are exactly those of recomputing `f` for every object from scratch.
-Holds without assuming SHA-256 is collision free. -/
-theorem refresh_values {α : Type} {kind : String} {f : Snapshot → ObjId → α} {c : Cache α}
-    (hv : Cache.Valid kind f c) (hl : Local f) (s : Snapshot) :
-    (refresh kind f c s).values = s.keys.map fun id => (id, f s id) := by
-  simp only [refresh, refreshWith, List.map_map]
+/-- **Incremental = clean**: for a derivation `f` that is local to dependency-closed
+sets and any valid cache (in particular none), the refreshed values are exactly those of
+recomputing `f` for every object from scratch.  No hash is involved. -/
+theorem refreshIdx_values {α : Type} {kind : String} {f : Snapshot → ObjId → α} (hf : LocalOn f)
+    {c : Cache α} (hv : Cache.Valid kind f c) {s : Snapshot} {idx : SnapIndex}
+    (hidx : idx = SnapIndex.of s) {fnew : ObjId → α} (hfn : ∀ x, fnew x = f s x) :
+    (refreshIdx kind c s idx fnew).values = s.keys.map fun id => (id, f s id) := by
+  subst hidx
+  simp only [refreshIdx, refreshWith, List.map_map]
   apply List.map_congr_left
-  intro id _
-  simp [refreshOne_id, refreshOne_val hv hl]
+  intro id hid
+  simp only [Function.comp, refreshOne_id]
+  rw [refreshOne_val hv hfn (fun h => reuseOf_sound hf hid h)]
+
+theorem refresh_values {α : Type} {kind : String} {f : Snapshot → ObjId → α} {c : Cache α}
+    (hv : Cache.Valid kind f c) (hf : LocalOn f) (s : Snapshot) :
+    (refresh kind f c s).values = s.keys.map fun id => (id, f s id) :=
+  refreshIdx_values hf hv rfl (fun _ => rfl)
 
 /-- The refreshed cache is valid again (so refreshes can be chained). -/
+theorem refreshIdx_valid {α : Type} {kind : String} {f : Snapshot → ObjId → α} (hf : LocalOn f)
+    {c : Cache α} (hv : Cache.Valid kind f c) {s : Snapshot} {idx : SnapIndex}
+    (hidx : idx = SnapIndex.of s) {fnew : ObjId → α} (hfn : ∀ x, fnew x = f s x) :
+    Cache.Valid kind f (refreshIdx kind c s idx fnew).cache := by
+  subst hidx
+  intro en hen _
+  simp only [refreshIdx, refreshWith, List.mem_map] at hen
+  obtain ⟨r, ⟨id, hid, rfl⟩, rfl⟩ := hen
+  simp only [refreshOne_id]
+  exact refreshOne_val hv hfn (fun h => reuseOf_sound hf hid h)
+
 theorem refresh_valid {α : Type} {kind : String} {f : Snapshot → ObjId → α} {c : Cache α}
-    (hv : Cache.Valid kind f c) (hl : Local f) (s : Snapshot) :
-    Cache.Valid kind f (refresh kind f c s).cache := by
-  intro en hen hk
-  simp only [refresh, refreshWith, List.mem_append, List.mem_map, List.mem_filter] at hen
-  rcases hen with ⟨r, ⟨id, _, rfl⟩, rfl⟩ | ⟨_, hne⟩
-  · refine ⟨s, ?_, ?_⟩
-    · rw [refreshOne_bytes, refreshOne_id]
-    · rw [refreshOne_val hv hl, refreshOne_id]
-  · simp [hk] at hne
+    (hv : Cache.Valid kind f c) (hf : LocalOn f) (s : Snapshot) :
+    Cache.Valid kind f (refresh kind f c s).cache :=
+  refreshIdx_valid hf hv rfl (fun _ => rfl)
 
 /-- Chained refreshes from an empty cache always give clean values. -/
 theorem refresh_chain_values {α : Type} {kind : String} {f : Snapshot → ObjId → α}
-    (hl : Local f) (s₁ s₂ : Snapshot) :
-    (refresh kind f (refresh kind f [] s₁).cache s₂).values = s₂.keys.map fun id => (id, f s₂ id) :=
-  refresh_values (refresh_valid (Cache.valid_nil kind f) hl s₁) hl s₂
+    (hf : LocalOn f) (s₁ s₂ : Snapshot) :
+    (refresh kind f (refresh kind f Cache.empty s₁).cache s₂).values = s₂.keys.map fun id => (id, f s₂ id) :=
+  refresh_values (refresh_valid (Cache.valid_empty kind f) hf s₁) hf s₂
 
 /-- With an empty cache every object is recomputed. -/
 theorem refresh_nil_recomputed {α : Type} (kind : String) (f : Snapshot → ObjId → α) (s : Snapshot) :
-    (refresh kind f [] s).recomputed = s.keys := by
-  simp only [refresh, refreshWith]
-  have h1 : ∀ id, (refreshOne kind f [] s id).2 = true := by
-    intro id; simp [refreshOne, Cache.find?]
+    (refresh kind f Cache.empty s).recomputed = s.keys := by
+  simp only [refresh, refreshIdx, refreshWith]
+  have h1 : ∀ id, (refreshOne kind (fun id => ((Cache.empty : Cache α).index kind)[id]?)
+      (reusable (reuseOf (Cache.empty : Cache α) s (SnapIndex.of s))) (f s) id).2 = true := by
+    intro id; simp [refreshOne, Cache.index, Cache.empty]
   rw [List.filter_eq_self.2 (fun r hr => by
     obtain ⟨id, _, rfl⟩ := List.mem_map.1 hr; exact h1 id), List.map_map]
   conv => rhs; rw [← List.map_id s.keys]
@@ -322,22 +367,34 @@ theorem evalDef_localOn (fuel : Nat) : LocalOn (evalDef fuel) := by
       simp only [run_local_snapshot hS hag hc fuel]
     | _ => rfl
 
-/-- The type-check cache. -/
+/-- `checkDef` through the snapshot index. -/
+def checkDefIdx (idx : SnapIndex) (id : ObjId) : Option (Except Check.Diag Unit) :=
+  match idx[id]? with
+  | some o => some (Check.checkObject idx.toProgram id o)
+  | none => none
+
+theorem checkDefIdx_of (s : Snapshot) (id : ObjId) :
+    checkDefIdx (SnapIndex.of s) id = checkDef s id := by
+  simp only [checkDefIdx, checkDef, SnapIndex.get?_of, SnapIndex.toProgram_of]
+  cases s.get? id <;> rfl
+
+/-- The type-check cache: the refresh runs the checker through a hash index of the snapshot. -/
 def checkCache (c : Cache (Option (Except Check.Diag Unit))) (s : Snapshot) :
     Refresh (Option (Except Check.Diag Unit)) :=
-  refresh "check" checkDef c s
+  let idx := SnapIndex.of s
+  refreshIdx "check" c s idx (checkDefIdx idx)
 
 /-- Incremental type checking equals clean per-object checking. -/
 theorem checkCache_values {c : Cache (Option (Except Check.Diag Unit))}
     (hv : Cache.Valid "check" checkDef c) (s : Snapshot) :
     (checkCache c s).values = s.keys.map fun id => (id, checkDef s id) :=
-  refresh_values hv checkDef_local s
+  refreshIdx_values checkDef_localOn hv rfl (fun x => checkDefIdx_of s x)
 
 /-- Generic artifact caches (IR, compiled code, documentation, …): any
 derivation proven `LocalOn` gets incremental = clean. -/
 theorem artifactCache_values {α : Type} (kind : String) {f : Snapshot → ObjId → α}
     (hf : LocalOn f) {c : Cache α} (hv : Cache.Valid kind f c) (s : Snapshot) :
     (refresh kind f c s).values = s.keys.map fun id => (id, f s id) :=
-  refresh_values hv hf.toLocal s
+  refresh_values hv hf s
 
 end Noema.Incr

@@ -1,12 +1,12 @@
 [
  {
-  "capability": "Incremental type checking of a revision (incr.check): a clean run and a cached re-run reuse an entry only when the canonical bytes of its dependency closure are unchanged; the per-run lookup is a hash index of the snapshot, so a clean run is linear in the number of objects apart from the cost of hashing each object",
+  "capability": "Incremental type checking of a revision (incr.check): a snapshot hash index makes lookups constant time (a clean run is linear in the number of objects and computes no hash)",
   "status": "implemented",
-  "modules": ["Noema.Incr.Cache", "Noema.Incr.Index"],
+  "modules": [
+   "Noema.Incr.Index"
+  ],
   "limitations": [
-    "A re-run that reuses entries still computes the dependency-closure bytes of every object (Snapshot.closure is a fixpoint over association lists, and restrictedOf filters the whole snapshot), so incremental re-checks of long dependency chains remain super-linear",
-    "The cache is a list: Cache.find? scans it, so an incremental run is quadratic in the number of cache entries",
-    "Snapshot.get? stays an association-list lookup in the kernel; the index is built once per refresh in Noema.Incr.Index and used only by the type-check refresh"
+   "Snapshot.get? stays an association-list lookup in the kernel; the index is built once per refresh and used by the type-check refresh and the dirty-set check"
   ]
  }
 ]

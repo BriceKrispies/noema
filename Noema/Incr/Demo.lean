@@ -33,7 +33,7 @@ def isOk : Option (Except Check.Diag Unit) → Bool
   | some (.ok ()) => true
   | _ => false
 
-def r0 : Refresh (Option (Except Check.Diag Unit)) := checkCache [] old
+def r0 : Refresh (Option (Except Check.Diag Unit)) := checkCache Cache.empty old
 def r1 : Refresh (Option (Except Check.Diag Unit)) := checkCache r0.cache new
 
 #guard old.WF ∧ new.WF

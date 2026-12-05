@@ -10,14 +10,13 @@
     ]
   },
   {
-    "capability": "content-addressed incremental cache (incremental = clean)",
+    "capability": "incremental derivation cache (incremental = clean)",
     "status": "implemented",
     "modules": ["Noema.Incr.Cache"],
     "limitations": [
-      "Cache entries store the full canonical bytes of the restricted snapshot so hits can be confirmed; storage cost grows with closure size",
-      "The cache is an association list with linear lookup; persistent/indexed storage is a separate concern",
+      "A cache remembers one base snapshot; every entry is the derivation on that snapshot, so a refresh against an unrelated snapshot reuses only objects whose dependencies are unchanged since that base",
       "Concrete instances: per-object check (checkDef / checkCache), per-definition inference (inferDef) and fuel-bounded evaluation (evalDef); IR, compiled code and documentation artifacts plug in through artifactCache_values once their derivations are proven LocalOn",
-      "That only objects whose restricted snapshot changed are recomputed is demonstrated by #guard, not proven in general (closure exactness is not proven; closure is only shown complete and closed)"
+      "That exactly the objects whose dependencies changed are recomputed (completeness of reuse) is demonstrated by #guard and benchmarks, not proven: only soundness of reuse is proven (a reused value is the clean value)"
     ]
   },
   {

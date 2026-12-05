@@ -202,7 +202,7 @@ def runRecheck (sp : Spec) : IO (Except String Measure) := do
     if m == 0 then return .error "defs must be positive"
     let target := if sp.change == "root" then 0 else m - 1
     let base := if wide then Noema.Bench.Gen.wide m else Noema.Bench.Gen.chain m
-    let r0 ← IO.lazyPure fun _ => Incr.checkCache [] base
+    let r0 ← IO.lazyPure fun _ => Incr.checkCache Incr.Cache.empty base
     let changed := changedSnapshot wide m target
     let (r, ns) ← timed fun _ =>
       let r := Incr.checkCache r0.cache changed
@@ -225,7 +225,7 @@ def runIncr (sp : Spec) : IO (Except String Measure) := do
     let snap := if sp.shape == "wide" then Gen.wide (sp.defs + i % 2) else Gen.chain (sp.defs + i % 2)
     if snap.entries.length == 0 then return .error "defs must be positive"
     let (r, ns) ← timed fun _ =>
-      let r := Incr.checkCache [] snap
+      let r := Incr.checkCache Incr.Cache.empty snap
       (r.recomputed.length, r.values.countP fun (_, v) => match v with | some (.error _) => true | _ => false)
     recomputed := r.1
     errors := r.2

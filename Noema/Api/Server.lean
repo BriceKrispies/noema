@@ -20,14 +20,14 @@ structure Server where
   api : ApiState
   deploy : DeployState := {}
   /-- Incremental type-check cache; valid by construction (`refresh_valid`). -/
-  checks : Incr.Cache (Option (Except Check.Diag Unit)) := []
+  checks : Incr.Cache (Option (Except Check.Diag Unit)) := Incr.Cache.empty
 
 def Server.init : Server := { api := ApiState.init }
 
 def incrDescriptions : List (String × String) :=
   [("incr.plan", "Incremental regeneration plan between revisions a and b: changed, affected (reverse dependencies), dependency-ordered layers and bounded jobs."),
    ("wasm.run", "Lower an expression to IR, generate a WebAssembly module, validate it and run it in the pure Wasm interpreter. Imports resolve only against 'grants' (default none: a module needing any import is refused, Noema.Wasm.instantiate_ungranted). 'compare': also run the IR machine and report agreement."),
-   ("incr.check", "Incrementally type check every object of a revision, reusing cached results whose dependency closure is byte-identical (Noema.Incr.checkCache_values: equals clean checking).")]
+   ("incr.check", "Incrementally type check every object of a revision, reusing cached results of objects whose dependencies are unchanged (Noema.Incr.checkCache_values: equals clean checking).")]
 
 def deployDescriptions : List (String × String) :=
   deployMethods.map (fun m => (m.name, m.summary)) ++ incrDescriptions ++
