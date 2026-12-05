@@ -51,6 +51,8 @@ def encName (s : String) : Bytes := uleb s.toUTF8.size ++ s.toUTF8.data.toList
 def encValType : ValType → Bytes
   | .i32 => [0x7F]
   | .i64 => [0x7E]
+  | .f32 => [0x7D]
+  | .f64 => [0x7C]
 
 def encFuncType (t : FuncType) : Bytes := [0x60] ++ encVec encValType t.params ++ encVec encValType t.results
 
@@ -81,6 +83,33 @@ def IRelOp.code64 : IRelOp → UInt8
   | .eq => 0x51 | .ne => 0x52 | .ltS => 0x53 | .ltU => 0x54 | .gtS => 0x55
   | .gtU => 0x56 | .leS => 0x57 | .leU => 0x58 | .geS => 0x59 | .geU => 0x5A
 
+def FRelOp.code32 : FRelOp → UInt8
+  | .eq => 0x5B | .ne => 0x5C | .lt => 0x5D | .gt => 0x5E | .le => 0x5F | .ge => 0x60
+
+def FRelOp.code64 : FRelOp → UInt8
+  | .eq => 0x61 | .ne => 0x62 | .lt => 0x63 | .gt => 0x64 | .le => 0x65 | .ge => 0x66
+
+def FUnOp.code32 : FUnOp → UInt8
+  | .abs => 0x8B | .neg => 0x8C | .sqrt => 0x91
+
+def FUnOp.code64 : FUnOp → UInt8
+  | .abs => 0x99 | .neg => 0x9A | .sqrt => 0x9F
+
+def FBinOp.code32 : FBinOp → UInt8
+  | .add => 0x92 | .sub => 0x93 | .mul => 0x94 | .div => 0x95
+
+def FBinOp.code64 : FBinOp → UInt8
+  | .add => 0xA0 | .sub => 0xA1 | .mul => 0xA2 | .div => 0xA3
+
+def FRelOp.all : List FRelOp := [.eq, .ne, .lt, .gt, .le, .ge]
+def FUnOp.all : List FUnOp := [.abs, .neg, .sqrt]
+def FBinOp.all : List FBinOp := [.add, .sub, .mul, .div]
+
+/-- Little-endian bytes of the low `k` bytes of `n`. -/
+def leBytes : Nat → Nat → Bytes
+  | 0, _ => []
+  | k + 1, n => (n % 256).toUInt8 :: leBytes k (n / 256)
+
 def IBinOp.all : List IBinOp :=
   [.add, .sub, .mul, .divS, .divU, .remS, .remU, .and, .or, .xor, .shl, .shrS, .shrU]
 def IRelOp.all : List IRelOp := [.eq, .ne, .ltS, .ltU, .gtS, .gtU, .leS, .leU, .geS, .geU]
@@ -110,9 +139,11 @@ def encInstr : Instr → Bytes
   | .i32Load o => [0x28] ++ memarg 2 o
   | .i64Load o => [0x29] ++ memarg 3 o
   | .i32Load8u o => [0x2D] ++ memarg 0 o
+  | .i32Load16u o => [0x2F] ++ memarg 1 o
   | .i32Store o => [0x36] ++ memarg 2 o
   | .i64Store o => [0x37] ++ memarg 3 o
   | .i32Store8 o => [0x3A] ++ memarg 0 o
+  | .i32Store16 o => [0x3B] ++ memarg 1 o
   | .memorySize => [0x3F, 0x00]
   | .memoryGrow => [0x40, 0x00]
   | .i32Const v => [0x41] ++ sleb (toS32 v)
@@ -126,10 +157,30 @@ def encInstr : Instr → Bytes
   | .i32WrapI64 => [0xA7]
   | .i64ExtendI32s => [0xAC]
   | .i64ExtendI32u => [0xAD]
+  | .f32Const v => [0x43] ++ leBytes 4 v.toNat
+  | .f64Const v => [0x44] ++ leBytes 8 v.toNat
+  | .f32Rel op => [op.code32]
+  | .f64Rel op => [op.code64]
+  | .f32Un op => [op.code32]
+  | .f64Un op => [op.code64]
+  | .f32Bin op => [op.code32]
+  | .f64Bin op => [op.code64]
+  | .f32ConvertI64s => [0xB4]
+  | .f64ConvertI64s => [0xB9]
+  | .f32DemoteF64 => [0xB6]
+  | .f64PromoteF32 => [0xBB]
+  | .i32ReinterpretF32 => [0xBC]
+  | .i64ReinterpretF64 => [0xBD]
+  | .f32ReinterpretI32 => [0xBE]
+  | .f64ReinterpretI64 => [0xBF]
+  | .i32TruncSatF64 signed => [0xFC] ++ uleb (if signed then 2 else 3)
+  | .i64TruncSatF64 signed => [0xFC] ++ uleb (if signed then 6 else 7)
 
 def encConstExpr : Val → Bytes
   | .i32 v => encInstr (.i32Const v) ++ [0x0B]
   | .i64 v => encInstr (.i64Const v) ++ [0x0B]
+  | .f32 v => encInstr (.f32Const v) ++ [0x0B]
+  | .f64 v => encInstr (.f64Const v) ++ [0x0B]
 
 /-- Run-length grouping of declared locals. -/
 def groupLocals : List ValType → List (Nat × ValType)
@@ -240,7 +291,8 @@ def pName : P String := do
 
 def pValType : P ValType := do
   let b ← byte
-  if b = 0x7F then pure .i32 else if b = 0x7E then pure .i64 else pfail
+  if b = 0x7F then pure .i32 else if b = 0x7E then pure .i64
+  else if b = 0x7D then pure .f32 else if b = 0x7C then pure .f64 else pfail
 
 def pFuncType : P FuncType := do
   expect 0x60
@@ -264,6 +316,8 @@ def pBlockType : P BlockType := do
   if b = 0x40 then pure .empty
   else if b = 0x7F then pure (.val .i32)
   else if b = 0x7E then pure (.val .i64)
+  else if b = 0x7D then pure (.val .f32)
+  else if b = 0x7C then pure (.val .f64)
   else pfail
 
 def pMemarg : P Nat := do
@@ -274,6 +328,18 @@ def binOf32 (b : UInt8) : Option IBinOp := IBinOp.all.find? (·.code32 = b)
 def binOf64 (b : UInt8) : Option IBinOp := IBinOp.all.find? (·.code64 = b)
 def relOf32 (b : UInt8) : Option IRelOp := IRelOp.all.find? (·.code32 = b)
 def relOf64 (b : UInt8) : Option IRelOp := IRelOp.all.find? (·.code64 = b)
+
+def relOfF32 (b : UInt8) : Option FRelOp := FRelOp.all.find? (·.code32 = b)
+def relOfF64 (b : UInt8) : Option FRelOp := FRelOp.all.find? (·.code64 = b)
+def unOfF32 (b : UInt8) : Option FUnOp := FUnOp.all.find? (·.code32 = b)
+def unOfF64 (b : UInt8) : Option FUnOp := FUnOp.all.find? (·.code64 = b)
+def binOfF32 (b : UInt8) : Option FBinOp := FBinOp.all.find? (·.code32 = b)
+def binOfF64 (b : UInt8) : Option FBinOp := FBinOp.all.find? (·.code64 = b)
+
+/-- `n` little-endian bytes as a number. -/
+def pLE (n : Nat) : P Nat := do
+  let bs ← takeN n
+  pure (bs.foldr (fun b acc => b.toNat + 256 * acc) 0)
 
 def pInstr : P Instr := do
   let op ← byte
@@ -303,9 +369,11 @@ def pInstr : P Instr := do
   | 0x28 => return .i32Load (← pMemarg)
   | 0x29 => return .i64Load (← pMemarg)
   | 0x2D => return .i32Load8u (← pMemarg)
+  | 0x2F => return .i32Load16u (← pMemarg)
   | 0x36 => return .i32Store (← pMemarg)
   | 0x37 => return .i64Store (← pMemarg)
   | 0x3A => return .i32Store8 (← pMemarg)
+  | 0x3B => return .i32Store16 (← pMemarg)
   | 0x3F => do expect 0x00; pure .memorySize
   | 0x40 => do expect 0x00; pure .memoryGrow
   | 0x41 => return .i32Const (ofInt32 (← pSleb))
@@ -315,13 +383,38 @@ def pInstr : P Instr := do
   | 0xA7 => pure .i32WrapI64
   | 0xAC => pure .i64ExtendI32s
   | 0xAD => pure .i64ExtendI32u
+  | 0x43 => return .f32Const (UInt32.ofNat (← pLE 4))
+  | 0x44 => return .f64Const (UInt64.ofNat (← pLE 8))
+  | 0xB4 => pure .f32ConvertI64s
+  | 0xB9 => pure .f64ConvertI64s
+  | 0xB6 => pure .f32DemoteF64
+  | 0xBB => pure .f64PromoteF32
+  | 0xBC => pure .i32ReinterpretF32
+  | 0xBD => pure .i64ReinterpretF64
+  | 0xBE => pure .f32ReinterpretI32
+  | 0xBF => pure .f64ReinterpretI64
+  | 0xFC => do
+    match ← pUleb with
+    | 2 => pure (.i32TruncSatF64 true)
+    | 3 => pure (.i32TruncSatF64 false)
+    | 6 => pure (.i64TruncSatF64 true)
+    | 7 => pure (.i64TruncSatF64 false)
+    | _ => pfail
   | _ =>
     match relOf32 op, binOf32 op, relOf64 op, binOf64 op with
     | some r, _, _, _ => pure (.i32Rel r)
     | _, some o, _, _ => pure (.i32Bin o)
     | _, _, some r, _ => pure (.i64Rel r)
     | _, _, _, some o => pure (.i64Bin o)
-    | _, _, _, _ => pfail
+    | _, _, _, _ =>
+      match relOfF32 op, relOfF64 op, unOfF32 op, unOfF64 op, binOfF32 op, binOfF64 op with
+      | some r, _, _, _, _, _ => pure (.f32Rel r)
+      | _, some r, _, _, _, _ => pure (.f64Rel r)
+      | _, _, some o, _, _, _ => pure (.f32Un o)
+      | _, _, _, some o, _, _ => pure (.f64Un o)
+      | _, _, _, _, some o, _ => pure (.f32Bin o)
+      | _, _, _, _, _, some o => pure (.f64Bin o)
+      | _, _, _, _, _, _ => pfail
 
 /-- Decode instructions until the input is exhausted (at most `fuel` of them). -/
 def pInstrsF : Nat → P (List Instr)
@@ -341,12 +434,14 @@ def pConstExpr : P Val := do
   match i with
   | .i32Const v => pure (.i32 v)
   | .i64Const v => pure (.i64 v)
+  | .f32Const v => pure (.f32 v)
+  | .f64Const v => pure (.f64 v)
   | _ => pfail
 
 def pOffset : P Nat := do
   match ← pConstExpr with
   | .i32 v => pure v.toNat
-  | .i64 _ => pfail
+  | _ => pfail
 
 def pImport : P Import := do
   let md ← pName
@@ -486,6 +581,18 @@ private def sampleModule : Module where
   datas := [⟨16, [1, 2, 3, 255]⟩, ⟨300, "héllo".toUTF8.data.toList⟩]
 
 #guard decode (encode sampleModule) = some sampleModule
+private def floatModule : Module where
+  types := [⟨[.f32, .f64], [.f64]⟩]
+  funcs := [⟨0, [.f32, .f64, .i32], [.localGet 0, .f32Const 0x7FC00000, .f32Bin .mul, .f32Un .sqrt, .f32Rel .ge,
+    .f64Const 0xFFF8000000000123, .f64Bin .div, .f64Un .neg, .f64Rel .ne, .f64ConvertI64s, .f32ConvertI64s,
+    .f32DemoteF64, .f64PromoteF32, .i32ReinterpretF32, .i64ReinterpretF64, .f32ReinterpretI32,
+    .f64ReinterpretI64, .i32TruncSatF64 true, .i32TruncSatF64 false, .i64TruncSatF64 true,
+    .i64TruncSatF64 false, .i32Load16u 2, .i32Store16 6]⟩]
+  globals := [⟨.f32, false, .f32 0x3F800000⟩, ⟨.f64, true, .f64 0xBFF0000000000000⟩]
+  exports := [⟨"f", .func, 0⟩]
+
+#guard decode (encode floatModule) = some floatModule
+#guard (encode (.f32Const 0x3F800000 |> fun i => ({ funcs := [⟨0, [], [i]⟩] } : Module))).length > 8
 #guard decode (encode {}) = some {}
 #guard (encode {}) = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
 

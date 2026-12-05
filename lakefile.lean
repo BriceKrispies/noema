@@ -153,3 +153,9 @@ lean_exe noemagatetest where
   exeName := "noema-gate-test"
   root := `NoemaTests.GateTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Differential test of the Wasm numeric backend (WG-6257): the reference IR machine vs the
+pure Wasm interpreter on generated integer, float (bit-exact vectors) and byte-buffer cases. -/
+lean_exe noemawasmnumdiff where
+  exeName := "noema-wasm-num-diff"
+  root := `NoemaTests.WasmNumDiff

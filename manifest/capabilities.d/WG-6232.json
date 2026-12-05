@@ -35,7 +35,7 @@
     ]
   },
   {
-    "capability": "Backend coverage of the new primitives: LeanGen emits everything except foreign calls; Wasm refuses every new type and primitive with a structured unsupported error at generation time",
+    "capability": "Backend coverage of the new primitives: LeanGen emits everything except foreign calls; (superseded for Wasm by WG-6257: the Wasm backend now supports fixed-width ints, IEEE floats except fma, and bytes)",
     "status": "implemented",
     "modules": ["Noema.Backend.LeanGen", "Noema.Wasm.Gen", "Noema.Api.Server", "NoemaShell.ExecMethods", "NoemaShell.WasmWrite"],
     "limitations": [

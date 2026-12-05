@@ -1,5 +1,5 @@
-import Noema.Wasm.Binary
-import Noema.Compile.IR
+import Noema.Wasm.GenBase
+import Noema.Wasm.GenNum
 /-!
 # Wasm code generation from the IR
 
@@ -19,6 +19,8 @@ Every IR value is a pointer (`i32`) to a *box* in linear memory (little endian):
 | `str` | `[4][UTF-8 byte length @4][code point count @8][bytes @12 …]` |
 | closure | `[5][code index @4][environment @8]` |
 | constructor | `[6][interned type id @4][tag @8][field count n @12][field pointers @16 …]` |
+| `u8` `u16` `u32` `i32` `i64` `f32` `f64` | `[kind 7…13][pad][bit pattern, zero-extended to 64 bits @8]` (16 bytes) |
+| `bytes` | `[14][length @4][bytes @8 …]`, immutable (`bytesSet` copies); literals are preallocated |
 
 Environments are linked lists of cons cells `[head @0][tail @4]` (`0` = empty), in
 exactly the order of the IR machine's environment lists: a function body runs in
@@ -43,6 +45,16 @@ preallocated, immutable boxes in the data segment.
   by `Prim.eval`): computed from the truncating Wasm operations with a sign fix-up.
 * **u64** wraps (`u64Add/Sub/Mul`) or fails (`*Checked`, `u64OfInt`) exactly as
   `Prim.eval`, with the kernel's failure messages.
+* **fixed-width integers, floats, bytes** (`Noema.Wasm.GenNum`, the full account is
+  there): wrapping, checked, division, shift and conversion primitives reproduce
+  `Prim.eval` including the kernel's failure messages; float arithmetic uses the Wasm
+  instructions with *explicit* NaN canonicalisation to the kernel's x86-SSE policy (the
+  Wasm specification leaves NaN payload and sign to the engine); byte buffers live in
+  linear memory.  `fFma` (no Wasm 1.0 instruction) and foreign calls are refused by
+  `genWasmChecked`.  Documented divergences: an `int` result outside the `i64` range
+  (`u64ToInt`/`iToInt u64` of a value ≥ 2^63, `fToInt` beyond ±2^63) stops with the
+  range trap, and a buffer longer than 2^30 − 1 bytes (or beyond the instance's memory)
+  stops with an allocation failure.
 * **strings**: `strLen` is the code point count (Lean `String.length`), stored in the
   box when the string is built; `strOfInt` is the decimal rendering of `toString`.
 * **failures** (`fail msg`, failing primitives): the message box address is stored in
@@ -68,121 +80,7 @@ namespace Noema.Wasm.Gen
 
 open Noema Noema.Compile
 
-/-! ## Layout constants -/
-
-def tII : Nat := 0
-def tIII : Nat := 1
-def tLI : Nat := 2
-def tI : Nat := 3
-def tLLL : Nat := 4
-def tLL : Nat := 5
-def tIv : Nat := 6
-def tv : Nat := 7
-def tIIIv : Nat := 8
-
-def typeTable : List FuncType :=
-  [⟨[.i32], [.i32]⟩, ⟨[.i32, .i32], [.i32]⟩, ⟨[.i64], [.i32]⟩, ⟨[], [.i32]⟩,
-   ⟨[.i64, .i64], [.i64]⟩, ⟨[.i64], [.i64]⟩, ⟨[.i32], []⟩, ⟨[], []⟩, ⟨[.i32, .i32, .i32], []⟩]
-
-def gHp : Nat := 0
-def gKind : Nat := 1
-def gMsg : Nat := 2
-
-def kInt : Nat := 0
-def kBool : Nat := 1
-def kUnit : Nat := 2
-def kU64 : Nat := 3
-def kStr : Nat := 4
-def kClo : Nat := 5
-def kCon : Nat := 6
-
-def unitAddr : Nat := 8
-def falseAddr : Nat := 16
-def trueAddr : Nat := 24
-def strBase : Nat := 32
-
-/-- Values of global 1 when the program stops. -/
-def fkFail : Nat := 1
-def fkRange : Nat := 2
-def fkOom : Nat := 4
-
-def rangeMsg : String := "int out of backend range"
-
-def msgDiv0 : String := "division by zero"
-def msgU64Ovf : String := "u64 overflow"
-def msgU64Unf : String := "u64 underflow"
-def msgU64Range : String := "u64 out of range"
-/-- Run-time guard for constructs outside the backend's subset; `genWasmChecked`
-refuses such programs before code generation, so it is never reached from there. -/
-def msgUnsupported : String := "unsupported in the wasm backend"
-def fixedMsgs : List String := [msgDiv0, msgU64Ovf, msgU64Unf, msgU64Range, illTypedPrim, msgUnsupported]
-
-def minI64 : Int := -(2 ^ 63)
-def maxI64 : Int := 2 ^ 63 - 1
-
-def importModule : String := "noema"
-def importName (op : EffId) : String := "perform." ++ op
-
-/-! ## Runtime helpers -/
-
-inductive RT where
-  | alloc | oom | failWith | rangeTrap | cons | boxInt | boxU64 | boxBool | mkClo | apply
-  | bindFields | memcpy | addChk | subChk | mulChk | negChk | ediv | emod
-  | prim (p : Prim)
-  deriving DecidableEq, Repr
-
-def allPrims : List Prim :=
-  [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
-   .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
-   .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
-   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt]
-
-def rtAll : List RT :=
-  [.alloc, .oom, .failWith, .rangeTrap, .cons, .boxInt, .boxU64, .boxBool, .mkClo, .apply,
-   .bindFields, .memcpy, .addChk, .subChk, .mulChk, .negChk, .ediv, .emod] ++ allPrims.map .prim
-
-def rtIdx (r : RT) : Nat := rtAll.idxOf r
-
-/-- Static code generation context. -/
-structure Cx where
-  nImports : Nat
-  ops : List EffId
-  strs : List (String × Nat)
-  tys : List TypeId
-  nFuns : Nat
-  nGlobals : Nat
-
-def Cx.rt (cx : Cx) (r : RT) : Nat := cx.nImports + rtIdx r
-def Cx.funBase (cx : Cx) : Nat := cx.nImports + rtAll.length
-def Cx.globBase (cx : Cx) : Nat := cx.funBase + cx.nFuns
-def Cx.mainIdx (cx : Cx) : Nat := cx.globBase + cx.nGlobals
-def Cx.str (cx : Cx) (s : String) : Nat := (cx.strs.lookup s).getD 0
-def Cx.op (cx : Cx) (op : EffId) : Nat := cx.ops.idxOf op
-def Cx.ty (cx : Cx) (t : TypeId) : Nat := cx.tys.idxOf t
-
-/-! ## Instruction shorthands -/
-
-def lg (i : Nat) : Instr := .localGet i
-def ls (i : Nat) : Instr := .localSet i
-def lt (i : Nat) : Instr := .localTee i
-def i32c (n : Nat) : Instr := .i32Const (UInt32.ofNat n)
-def i32ci (x : Int) : Instr := .i32Const (ofInt32 x)
-def i64c (x : Int) : Instr := .i64Const (ofInt64 x)
-def ld (o : Nat) : Instr := .i32Load o
-def st (o : Nat) : Instr := .i32Store o
-
-def Cx.c (cx : Cx) (r : RT) : Instr := .call (cx.rt r)
-
-/-- `if cond then <trap code> end` with the condition already on the stack. -/
-def guardTrap (trap : List Instr) : List Instr := [.if_ .empty] ++ trap ++ [.unreachable, .end_]
-
-def Cx.range (cx : Cx) : List Instr := [cx.c .rangeTrap]
-def Cx.failMsg (cx : Cx) (m : String) : List Instr := [i32c (cx.str m), cx.c .failWith]
-
-/-- Unbox the `i64` payload of an int/u64 box in local `k`. -/
-def un64 (k : Nat) : List Instr := [lg k, .i64Load 8]
-/-- Unbox the `i32` payload of a bool box in local `k`. -/
-def unB (k : Nat) : List Instr := [lg k, ld 4]
+/-! ## Primitive runtime functions -/
 
 def primFunc (cx : Cx) : Prim → Func
   | .intAdd => ⟨tIII, [], un64 0 ++ un64 1 ++ [cx.c .addChk, cx.c .boxInt]⟩
@@ -268,8 +166,9 @@ def primFunc (cx : Cx) : Prim → Func
       [lg 1, cx.c .boxU64]⟩
   | .u64ToInt =>
     ⟨tII, [.i64], un64 0 ++ [lt 1, i64c 0, .i64Rel .ltS] ++ guardTrap cx.range ++ [lg 1, cx.c .boxInt]⟩
-  -- Not in `allPrims`, so never instantiated (`genE` guards, `genWasmChecked` refuses).
-  | _ => ⟨tI, [], [.unreachable]⟩
+  -- Numeric and byte-buffer primitives live in `Noema.Wasm.GenNum`; unsupported ones
+  -- (`fFma`, `callForeign`) are never instantiated (`genE` guards, `genWasmChecked` refuses).
+  | p => numPrimFunc cx p
 
 def boxI64 (cx : Cx) (kind : Nat) : Func :=
   ⟨tLI, [.i32], [i32c 16, cx.c .alloc, lt 1, i32c kind, st 0, lg 1, lg 0, .i64Store 8, lg 1]⟩
@@ -348,6 +247,8 @@ def rtFunc (cx : Cx) : RT → Func
        lg 1, i64c 0, .i64Rel .gtS, .if_ (.val .i64), lg 2, lg 1, .i64Bin .add, .else_,
        lg 2, lg 1, .i64Bin .sub, .end_,
        .else_, lg 2, .end_]⟩
+  | .box32 k => ⟨tII, [.i32], [i32c 16, cx.c .alloc, lt 1, i32c k, st 0, lg 1, lg 0, .i64ExtendI32u, .i64Store 8, lg 1]⟩
+  | .box64 k => boxI64 cx k
   | .prim p => primFunc cx p
 
 /-! ## Expressions -/
@@ -362,9 +263,27 @@ def genLit (cx : Cx) : Lit → List Instr
   | .unit => [i32c unitAddr]
   | .str s => [i32c (cx.str s)]
   | .u64 v => [.i64Const v, cx.c .boxU64]
-  | _ => cx.failMsg msgUnsupported ++ [.unreachable]
+  | .u8 v => [i32c v.toNat, cx.c (.box32 kU8)]
+  | .u16 v => [i32c v.toNat, cx.c (.box32 kU16)]
+  | .u32 v => [.i32Const v, cx.c (.box32 kU32)]
+  | .i32 v => [.i32Const v, cx.c (.box32 kI32)]
+  | .i64 v => [.i64Const v, cx.c (.box64 kI64)]
+  | .f32 v => [.i32Const v, cx.c (.box32 kF32)]
+  | .f64 v => [.i64Const v, cx.c (.box64 kF64)]
+  | .bytes v => [i32c (cx.bytesAt v)]
+
+/-- The original (non-parametrised) primitives. -/
+def allPrims : List Prim :=
+  [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
+   .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
+   .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
+   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt]
 
 def primArity (p : Prim) : Nat := p.sig.1.length
+
+/-- Primitives with a runtime function: the original ones and the numeric/byte-buffer
+primitives of `Noema.Wasm.GenNum`. -/
+def primSupported (p : Prim) : Bool := allPrims.contains p || numPrimSupported p
 
 mutual
 /-- Code leaving a pointer to the boxed value of the expression on the stack. -/
@@ -397,7 +316,7 @@ def genE (cx : Cx) : IRExpr → GenM (List Instr)
           ca ++ [lg saved, ls 0])
   | .prim p args => do
     let cs ← genEs cx args
-    if !allPrims.contains p then
+    if !primSupported p then
       pure (cs ++ List.replicate args.length .drop ++ cx.failMsg msgUnsupported ++ [.unreachable])
     else if args.length = primArity p then pure (cs ++ [cx.c (.prim p)])
     else pure (cs ++ List.replicate args.length .drop ++ cx.failMsg illTypedPrim ++ [.unreachable])
@@ -438,12 +357,18 @@ structure Acc where
   strs : List String
   tys : List TypeId
   ops : List EffId
+  prims : List Prim := []
+  bytes : List (List UInt8) := []
 
 def addU (x : String) (xs : List String) : List String := if x ∈ xs then xs else xs ++ [x]
+def addP (x : Prim) (xs : List Prim) : List Prim := if x ∈ xs then xs else xs ++ [x]
+def addB (x : List UInt8) (xs : List (List UInt8)) : List (List UInt8) :=
+  if xs.any (· == x) then xs else xs ++ [x]
 
 mutual
 def collectE : IRExpr → Acc → Acc
   | .lit (.str s), a => { a with strs := addU s a.strs }
+  | .lit (.bytes v), a => { a with bytes := addB v a.bytes }
   | .lit _, a => a
   | .var _, a => a
   | .mkClo _, a => a
@@ -452,7 +377,7 @@ def collectE : IRExpr → Acc → Acc
   | .letE v b, a => collectE b (collectE v a)
   | .con t _ args, a => collectEs args { a with tys := addU t a.tys }
   | .case s alts, a => collectEs alts (collectE s a)
-  | .prim _ args, a => collectEs args a
+  | .prim p args, a => collectEs args { a with prims := addP p a.prims }
   | .ite c t e, a => collectE e (collectE t (collectE c a))
   | .perform op x, a => collectE x { a with ops := addU op a.ops }
   | .fail m, a => { a with strs := addU m a.strs }
@@ -482,6 +407,19 @@ def layoutStrs : List String → Nat → List (String × Nat) × List UInt8 × N
     let (tab, bytes, next) := layoutStrs ss (addr + b.length)
     ((s, addr) :: tab, b ++ bytes, next)
 
+/-- The box of a byte-buffer literal (padded to 8 bytes). -/
+def bytesBox (v : List UInt8) : List UInt8 :=
+  let raw := le32 kBytes ++ le32 v.length ++ v
+  raw ++ List.replicate (align8 raw.length - raw.length) 0
+
+/-- Addresses and bytes of the byte-buffer boxes, starting at `addr` (8-aligned). -/
+def layoutBytes : List (List UInt8) → Nat → List (List UInt8 × Nat) × List UInt8 × Nat
+  | [], addr => ([], [], addr)
+  | v :: vs, addr =>
+    let b := bytesBox v
+    let (tab, bytes, next) := layoutBytes vs (addr + b.length)
+    ((v, addr) :: tab, b ++ bytes, next)
+
 def constBoxes : List UInt8 :=
   List.replicate 8 0 ++ le32 kUnit ++ le32 0 ++ le32 kBool ++ le32 0 ++ le32 kBool ++ le32 1
 
@@ -501,15 +439,17 @@ def mkBody (cx : Cx) (firstTemp : Nat) (baseLocals : List ValType) (ty : Nat) (e
   ⟨ty, baseLocals ++ List.replicate (n - firstTemp) .i32, code⟩
 
 def genWasmInfo (prog : IRProgram) : Module × Info :=
-  let acc0 : Acc := ⟨fixedMsgs, [], []⟩
+  let acc0 : Acc := { strs := fixedMsgs, tys := [], ops := [] }
   let acc1 := prog.funs.foldl (fun a (f : IRFun) => collectE f.body a) acc0
   let acc2 := prog.globals.foldl (fun a (g : IRGlobal) => collectE g.body a) acc1
   let acc := collectE prog.entry acc2
   let (strTab, strBytes, strEnd) := layoutStrs acc.strs strBase
-  let heapStart := align8 strEnd
-  let cx : Cx := ⟨acc.ops.length, acc.ops, strTab, acc.tys, prog.funs.length, prog.globals.length⟩
+  let (bytesTab, bytesBytes, bytesEnd) := layoutBytes acc.bytes (align8 strEnd)
+  let heapStart := align8 bytesEnd
+  let cx : Cx := ⟨acc.ops.length, acc.ops, strTab, acc.tys, prog.funs.length, prog.globals.length,
+    acc.prims, bytesTab⟩
   let imports := acc.ops.map fun op => (⟨importModule, importName op, tII⟩ : Import)
-  let rtFuncs := rtAll.map (rtFunc cx)
+  let rtFuncs := baseRT.map (rtFunc cx) ++ acc.prims.map (primFunc cx)
   let funFuncs := prog.funs.map fun (f : IRFun) => mkBody cx 1 [] tII f.body
   let globFuncs := prog.globals.map fun (g : IRGlobal) => mkBody cx 1 [.i32] tI g.body
   let mainF := mkBody cx 1 [.i32] tI prog.entry
@@ -523,25 +463,24 @@ def genWasmInfo (prog : IRProgram) : Module × Info :=
     globals := [⟨.i32, true, .i32 (UInt32.ofNat heapStart)⟩, ⟨.i32, true, .i32 0⟩, ⟨.i32, true, .i32 0⟩]
     exports := [⟨"main", .func, cx.mainIdx⟩, ⟨"memory", .mem, 0⟩]
     elems := if nFuns = 0 then [] else [⟨0, (List.range nFuns).map (cx.funBase + ·)⟩]
-    datas := [⟨0, constBoxes ++ strBytes⟩] }
+    datas := [⟨0, constBoxes ++ strBytes ++ List.replicate (align8 strEnd - strEnd) 0 ++ bytesBytes⟩] }
   (m, ⟨acc.tys, acc.ops, heapStart⟩)
 
 /-- The Wasm module of an IR program; its export `main : () → i32` evaluates the
 entry expression and returns a pointer to the boxed result. -/
 def genWasm (prog : IRProgram) : Module := (genWasmInfo prog).1
 
-/-- Literals the backend represents (fixed-width integers other than `u64`, floats
-and byte buffers have no box layout yet). -/
+/-- Literals the backend represents (every kernel literal has a box layout). -/
 def litSupported : Lit → Bool
-  | .int _ | .bool _ | .str _ | .unit | .u64 _ => true
-  | _ => false
+  | .int _ | .bool _ | .str _ | .unit | .u64 _ | .u8 _ | .u16 _ | .u32 _ | .i32 _ | .i64 _
+  | .f32 _ | .f64 _ | .bytes _ => true
 
 mutual
 /-- Constructs of an IR expression outside the backend's subset. -/
 def unsupportedE : IRExpr → List String
   | .lit l => if litSupported l then [] else [s!"literal of type {l.ty.fmt}"]
   | .prim p args =>
-    (if allPrims.contains p then [] else [s!"primitive {reprStr p}"]) ++ unsupportedEs args
+    (if primSupported p then [] else [s!"primitive {reprStr p}"]) ++ unsupportedEs args
   | .app f x | .letE f x => unsupportedE f ++ unsupportedE x
   | .con _ _ args => unsupportedEs args
   | .case s alts => unsupportedE s ++ unsupportedEs alts
@@ -559,8 +498,8 @@ def unsupported (prog : IRProgram) : List String :=
   prog.globals.flatMap (fun g => unsupportedE g.body) ++ unsupportedE prog.entry
 
 /-- Code generation that refuses (structured error, at generation time) programs
-using constructs outside the backend's subset: fixed-width integers other than
-`u64`, floating point, byte buffers and foreign calls. -/
+using constructs outside the backend's subset: fused multiply-add (no Wasm 1.0
+instruction) and foreign calls. -/
 def genWasmChecked (prog : IRProgram) : Except String (Module × Info) :=
   match unsupported prog with
   | [] => .ok (genWasmInfo prog)

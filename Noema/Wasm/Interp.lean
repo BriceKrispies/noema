@@ -1,4 +1,5 @@
 import Noema.Wasm.Valid
+import Noema.Core.Num
 /-!
 # A fueled, total interpreter for the Wasm subset, with default-deny imports
 
@@ -153,6 +154,69 @@ def relOpN (w : Nat) (op : IRelOp) (a b : Nat) : Bool :=
 
 def boolVal (b : Bool) : Val := .i32 (if b then 1 else 0)
 
+/-! ## Floating-point semantics
+
+Finite results, infinities and zeros are the correctly rounded (nearest, ties to
+even) IEEE-754 results, computed with the kernel's exact softfloat
+(`Noema.FFmt`), whose non-NaN results were cross-checked against hardware.  The
+WebAssembly specification leaves the *payload and sign of a NaN result*
+nondeterministic (any arithmetic NaN is allowed).  This interpreter makes a fixed,
+legal choice that deliberately differs from the kernel's x86-SSE policy
+(`Noema.Core.Num`), so that every place where generated code relies on the
+engine's NaN choice shows up as a differential disagreement:
+
+* an arithmetic result that is a NaN is the **positive canonical NaN** (`0x7FC00000`
+  / `0x7FF8000000000000`) when no operand is a NaN (the kernel gives the *negative*
+  default NaN), and the **last** NaN operand, quieted, otherwise (the kernel gives
+  the *first*);
+* `promote` / `demote` of a NaN give the positive canonical NaN (the kernel keeps
+  sign and payload);
+* `abs`, `neg` and `reinterpret` only change or keep bits (deterministic in the
+  specification).
+-/
+
+/-- The positive canonical NaN of a format. -/
+def fCanonNaN (f : FFmt) : Nat := f.expMax * f.hidden + f.quietBit
+
+/-- The interpreter's NaN choice for the operands `xs` (see above). -/
+def fNanOf (f : FFmt) (xs : List Nat) : Nat :=
+  match (xs.filter f.isNaN).getLast? with
+  | some x => f.quiet x
+  | none => fCanonNaN f
+
+def fBinSem (f : FFmt) (op : FBinOp) (x y : Nat) : Nat :=
+  let r := match op with
+    | .add => f.add x y
+    | .sub => f.sub x y
+    | .mul => f.mul x y
+    | .div => f.div x y
+  if f.isNaN x || f.isNaN y || f.isNaN r then fNanOf f [x, y] else r
+
+def fUnSem (f : FFmt) (op : FUnOp) (x : Nat) : Nat :=
+  match op with
+  | .abs => f.abs x
+  | .neg => f.neg x
+  | .sqrt =>
+    let r := f.sqrt x
+    if f.isNaN x || f.isNaN r then fNanOf f [x] else r
+
+def fRelSem (f : FFmt) (op : FRelOp) (x y : Nat) : Bool :=
+  match op with
+  | .eq => f.cmp .eq x y
+  | .ne => f.cmp .ne x y
+  | .lt => f.cmp .lt x y
+  | .gt => f.cmp .gt x y
+  | .le => f.cmp .le x y
+  | .ge => f.cmp .ge x y
+
+def fPromoteSem (x : Nat) : Nat := if FFmt.f32.isNaN x then fCanonNaN FFmt.f64 else FFmt.ext x
+def fDemoteSem (x : Nat) : Nat := if FFmt.f64.isNaN x then fCanonNaN FFmt.f32 else FFmt.trunc x
+
+/-- `iNN.trunc_sat_f64_{s,u}` as a bit pattern of `bits` bits. -/
+def fTruncSatSem (signed : Bool) (bits : Nat) (x : Nat) : Nat :=
+  let w : IntWidth := if bits = 32 then (if signed then .i32 else .u32) else (if signed then .i64 else .u64)
+  FFmt.f64.toIntSat w x
+
 /-! ## Memory -/
 
 def mget (mem : ByteArray) (i : Nat) : UInt8 := if h : i < mem.size then mem[i] else 0
@@ -263,6 +327,32 @@ def bin64 (st : MState) (fr : Frame) (rest : List Frame) (f : Nat → Nat → Ex
       match f a.toNat b.toNat with
       | .ok v => adv st fr rest (stk'.push v)
       | .error m => .trap m st.store
+    | _ => .trap "type mismatch" st.store
+  | _ => .trap "type mismatch" st.store
+
+def unF32 (st : MState) (fr : Frame) (rest : List Frame) (f : UInt32 → Val) : StepRes n :=
+  match popVal st.stack with
+  | some (.f32 a, stk) => adv st fr rest (stk.push (f a))
+  | _ => .trap "type mismatch" st.store
+
+def unF64 (st : MState) (fr : Frame) (rest : List Frame) (f : UInt64 → Val) : StepRes n :=
+  match popVal st.stack with
+  | some (.f64 a, stk) => adv st fr rest (stk.push (f a))
+  | _ => .trap "type mismatch" st.store
+
+def binF32 (st : MState) (fr : Frame) (rest : List Frame) (f : Nat → Nat → Val) : StepRes n :=
+  match popVal st.stack with
+  | some (.f32 b, stk) =>
+    match popVal stk with
+    | some (.f32 a, stk') => adv st fr rest (stk'.push (f a.toNat b.toNat))
+    | _ => .trap "type mismatch" st.store
+  | _ => .trap "type mismatch" st.store
+
+def binF64 (st : MState) (fr : Frame) (rest : List Frame) (f : Nat → Nat → Val) : StepRes n :=
+  match popVal st.stack with
+  | some (.f64 b, stk) =>
+    match popVal stk with
+    | some (.f64 a, stk') => adv st fr rest (stk'.push (f a.toNat b.toNat))
     | _ => .trap "type mismatch" st.store
   | _ => .trap "type mismatch" st.store
 
@@ -402,9 +492,11 @@ def exec (s : Static) (fi : FuncInfo) (st : MState) (fr : Frame) (rest : List Fr
   | .i32Load off => loadOp st fr rest off 4 fun v => .i32 (UInt32.ofNat v)
   | .i64Load off => loadOp st fr rest off 8 fun v => .i64 (UInt64.ofNat v)
   | .i32Load8u off => loadOp st fr rest off 1 fun v => .i32 (UInt32.ofNat v)
+  | .i32Load16u off => loadOp st fr rest off 2 fun v => .i32 (UInt32.ofNat v)
   | .i32Store off => storeOp st fr rest off 4 getI32
   | .i64Store off => storeOp st fr rest off 8 getI64
   | .i32Store8 off => storeOp st fr rest off 1 getI32
+  | .i32Store16 off => storeOp st fr rest off 2 getI32
   | .memorySize => adv st fr rest (st.stack.push (.i32 (UInt32.ofNat (st.store.mem.size / pageSize))))
   | .memoryGrow =>
     match popVal st.stack with
@@ -427,6 +519,26 @@ def exec (s : Static) (fi : FuncInfo) (st : MState) (fr : Frame) (rest : List Fr
   | .i32WrapI64 => un64 st fr rest fun a => .i32 a.toUInt32
   | .i64ExtendI32s => un32 st fr rest fun a => .i64 (UInt64.ofNat (wrapInt 64 (toSigned 32 a.toNat)))
   | .i64ExtendI32u => un32 st fr rest fun a => .i64 a.toUInt64
+  | .f32Const v => adv st fr rest (st.stack.push (.f32 v))
+  | .f64Const v => adv st fr rest (st.stack.push (.f64 v))
+  | .f32Rel op => binF32 st fr rest fun a b => boolVal (fRelSem FFmt.f32 op a b)
+  | .f64Rel op => binF64 st fr rest fun a b => boolVal (fRelSem FFmt.f64 op a b)
+  | .f32Un op => unF32 st fr rest fun a => .f32 (UInt32.ofNat (fUnSem FFmt.f32 op a.toNat))
+  | .f64Un op => unF64 st fr rest fun a => .f64 (UInt64.ofNat (fUnSem FFmt.f64 op a.toNat))
+  | .f32Bin op => binF32 st fr rest fun a b => .f32 (UInt32.ofNat (fBinSem FFmt.f32 op a b))
+  | .f64Bin op => binF64 st fr rest fun a b => .f64 (UInt64.ofNat (fBinSem FFmt.f64 op a b))
+  | .f32ConvertI64s => un64 st fr rest fun a =>
+      .f32 (UInt32.ofNat (FFmt.f32.ofInt (toSigned 64 a.toNat)))
+  | .f64ConvertI64s => un64 st fr rest fun a =>
+      .f64 (UInt64.ofNat (FFmt.f64.ofInt (toSigned 64 a.toNat)))
+  | .f32DemoteF64 => unF64 st fr rest fun a => .f32 (UInt32.ofNat (fDemoteSem a.toNat))
+  | .f64PromoteF32 => unF32 st fr rest fun a => .f64 (UInt64.ofNat (fPromoteSem a.toNat))
+  | .i32ReinterpretF32 => unF32 st fr rest fun a => .i32 a
+  | .i64ReinterpretF64 => unF64 st fr rest fun a => .i64 a
+  | .f32ReinterpretI32 => un32 st fr rest fun a => .f32 a
+  | .f64ReinterpretI64 => un64 st fr rest fun a => .f64 a
+  | .i32TruncSatF64 sg => unF64 st fr rest fun a => .i32 (UInt32.ofNat (fTruncSatSem sg 32 a.toNat))
+  | .i64TruncSatF64 sg => unF64 st fr rest fun a => .i64 (UInt64.ofNat (fTruncSatSem sg 64 a.toNat))
 
 def step (s : Static) (st : MState) : StepRes s.imports.size :=
   match st.frames with
@@ -762,5 +874,36 @@ private def outVals : Outcome → Option (List Val)
 #guard match instantiate facMod ["env.ask"] with
   | .ok i => match invoke i "fac" [.i64 10] 5 with | .exhausted _ => true | _ => false
   | _ => false
+
+/-! Float instructions (bit-exact; NaN results follow the interpreter's documented choice). -/
+
+private def fltMod : Module where
+  types := [⟨[.f64, .f64], [.f64]⟩, ⟨[.f32], [.f64]⟩, ⟨[.f64], [.i32]⟩, ⟨[.f64], [.i64]⟩]
+  funcs := [
+    ⟨0, [], [.localGet 0, .localGet 1, .f64Bin .add]⟩,
+    ⟨1, [], [.localGet 0, .f64PromoteF32]⟩,
+    ⟨2, [], [.localGet 0, .i32TruncSatF64 true]⟩,
+    ⟨3, [], [.localGet 0, .i64TruncSatF64 false]⟩]
+  exports := [⟨"add", .func, 0⟩, ⟨"promote", .func, 1⟩, ⟨"sat32", .func, 2⟩, ⟨"sat64u", .func, 3⟩]
+
+private def fltRun (f : String) (args : List Val) : Option (List Val) :=
+  match instantiate fltMod [] with
+  | .ok i => outVals (invoke i f args 1000)
+  | .error _ => none
+
+-- 0.1 + 0.2; inf + -inf is the positive canonical NaN here (the kernel: negative default NaN)
+#guard fltRun "add" [.f64 0x3FB999999999999A, .f64 0x3FC999999999999A] = some [.f64 0x3FD3333333333334]
+#guard fltRun "add" [.f64 0x7FF0000000000000, .f64 0xFFF0000000000000] = some [.f64 0x7FF8000000000000]
+-- two NaN operands: the last one, quieted
+#guard fltRun "add" [.f64 0x7FF8000000000001, .f64 0xFFF4000000000002] = some [.f64 0xFFFC000000000002]
+-- promote is exact, a NaN becomes the positive canonical NaN
+#guard fltRun "promote" [.f32 0x3DCCCCCD] = some [.f64 0x3FB99999A0000000]
+#guard fltRun "promote" [.f32 0xFFC00123] = some [.f64 0x7FF8000000000000]
+-- saturating truncation: NaN gives 0, 2^31 saturates, negative to unsigned gives 0
+#guard fltRun "sat32" [.f64 0x7FF8000000000000] = some [.i32 0]
+#guard fltRun "sat32" [.f64 0x41E0000000000000] = some [.i32 0x7FFFFFFF]
+#guard fltRun "sat32" [.f64 0xC00C000000000000] = some [.i32 0xFFFFFFFD]
+#guard fltRun "sat64u" [.f64 0xBFF0000000000000] = some [.i64 0]
+#guard fltRun "sat64u" [.f64 0x43F0000000000000] = some [.i64 0xFFFFFFFFFFFFFFFF]
 
 end Noema.Wasm
