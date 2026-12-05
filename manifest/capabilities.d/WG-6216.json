@@ -1,0 +1,76 @@
+[
+  {
+    "capability": "revisions, branches and append-only store",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rev.Store",
+      "Noema.Rev.Snap"
+    ],
+    "limitations": [
+      "Revisions and branches are association lists (linear lookup); persistence and indexing are separate concerns",
+      "Revision ids are list positions; unreachable revisions are never collected",
+      "commonAncestor is proven sound (an ancestor of both); that it is lowest, and completeness of the fuel-bounded BFS, are not proven"
+    ]
+  },
+  {
+    "capability": "transaction pipeline: validate, analyse, obligations, verify, preview, commit",
+    "status": "implemented",
+    "modules": [
+      "Noema.Txn.Op",
+      "Noema.Txn.Types",
+      "Noema.Txn.Pipeline"
+    ],
+    "limitations": [
+      "Evidence checking is a Verifier parameter; no concrete verifier is wired in yet (Noema.Proof is a separate task)",
+      "Equivalence obligations are stated only for definitions (obsEq of bodies) and propositions (mutual implication); other behavioural changes are unresolved and so need authorization",
+      "Both bodies of an obsEq obligation are checked against the new program; there is no cross-program equivalence judgement",
+      "Host-operation growth is measured over all references in the snapshot, not reachability from an entry point",
+      "References to built-in host declarations resolve by name (Kind.ofOp, host.FsWrite, host.NetReq)"
+    ]
+  },
+  {
+    "capability": "commit policy: roles, namespace prefixes, trusted namespace, approvals, accepted statuses",
+    "status": "implemented",
+    "modules": [
+      "Noema.Txn.Types",
+      "Noema.Txn.Pipeline"
+    ],
+    "limitations": [
+      "Namespaces are string prefixes; the trusted namespaces noema. and host. are writable by no role at all"
+    ]
+  },
+  {
+    "capability": "rebase and rollback",
+    "status": "implemented",
+    "modules": [
+      "Noema.Txn.Rebase",
+      "Noema.Txn.Pipeline"
+    ],
+    "limitations": [
+      "Rollback is a transaction through the full pipeline, so the policy or contracts can reject it"
+    ]
+  },
+  {
+    "capability": "proposals (propose / approve / reject / land)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Txn.Proposal"
+    ],
+    "limitations": [
+      "Approver identity is a caller-supplied string; authentication belongs to the shell",
+      "The stored preview is computed against the proposal's base and is not refreshed; landing re-runs the full pipeline"
+    ]
+  },
+  {
+    "capability": "three-way semantic merge with classified conflicts",
+    "status": "implemented",
+    "modules": [
+      "Noema.Merge.ThreeWay"
+    ],
+    "limitations": [
+      "merge_comm_independent assumes both merges are accepted; symmetry of acceptance is not proven",
+      "Only dependency conflicts are mechanically resolvable (when the merged snapshot validates and re-verifies); same-id conflicts and dropped contracts always need a manual transaction",
+      "Dependency detection uses the merged snapshot's dependency closure, an over-approximation of semantic interference"
+    ]
+  }
+]
