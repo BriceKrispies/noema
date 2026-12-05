@@ -11,3 +11,4 @@ import Noema.Core.Check
 import Noema.Graph.Canon
 import Noema.Graph.Hash
 import Noema.Build.Named
+import Noema.Authority
