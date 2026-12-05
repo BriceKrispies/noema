@@ -1,0 +1,29 @@
+import NoemaShell.Sandbox
+open NoemaShell.Sandbox
+
+/-- `noema-sandbox-demo EXE [--grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS]... -- ARGS`
+Runs `EXE` through the sandbox, prints its stdout/stderr, then `EXIT <code> timedOut=.. mem=.. cpu=..`. -/
+def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
+  | "--grant-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d }] } rest
+  | "--grant-w" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true }] } rest
+  | "--mem" :: n :: rest => parse { cfg with memoryLimitBytes := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
+  | "--cpu" :: n :: rest => parse { cfg with cpuLimitMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
+  | "--wall" :: n :: rest => parse { cfg with wallTimeoutMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
+  | "--" :: rest => .ok (cfg, rest)
+  | [] => .ok (cfg, [])
+  | x :: _ => .error s!"unexpected {x}"
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | [] => IO.eprintln "usage: noema-sandbox-demo EXE [options] -- ARGS"; return 2
+  | exe :: rest =>
+    match parse {} rest with
+    | .error e => IO.eprintln e; return 2
+    | .ok (cfg, a) =>
+      try
+        let r ← launch exe a "" cfg
+        IO.print r.stdout
+        IO.eprint r.stderr
+        IO.println s!"EXIT {r.exitCode} timedOut={r.timedOut} mem={r.memoryLimitHit} cpu={r.cpuLimitHit}"
+        return 0
+      catch e => IO.eprintln s!"LAUNCH-ERROR {e}"; return 3

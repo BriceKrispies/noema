@@ -1,0 +1,354 @@
+/*
+ * Noema native-executable sandbox (Windows).  Part of the trusted computing
+ * base; contains no semantic logic.  Every isolation layer is mandatory: any
+ * failure before the child is resumed returns an error and the program is
+ * never run (fail closed).  See docs/SECURITY.md.
+ *
+ * Layers: AppContainer (no capabilities) + per-launch staged copy of the
+ * executable + explicit directory ACL grants (removed afterwards) + Job Object
+ * (kill-on-close, one process, memory/CPU limits, UI restrictions) + exact
+ * handle list + empty environment.
+ */
+#include <lean/lean.h>
+#include <string.h>
+#include <stdlib.h>
+
+static lean_obj_res io_err(const char *msg) {
+  return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
+}
+
+#ifndef _WIN32
+LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, lean_obj_arg w) {
+  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
+#else
+#define WIN32_LEAN_AND_MEAN
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <userenv.h>
+#include <aclapi.h>
+#include <stdio.h>
+#include <wchar.h>
+
+#ifndef JOB_OBJECT_MSG_END_OF_PROCESS_TIME
+#define JOB_OBJECT_MSG_END_OF_PROCESS_TIME 4
+#endif
+#ifndef JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT
+#define JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT 9
+#endif
+#ifndef PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES
+#define PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES 0x00020009
+#endif
+#ifndef PROC_THREAD_ATTRIBUTE_HANDLE_LIST
+#define PROC_THREAD_ATTRIBUTE_HANDLE_LIST 0x00020002
+#endif
+
+/* Not declared by the MinGW headers; exported by userenv.dll. */
+HRESULT WINAPI CreateAppContainerProfile(PCWSTR, PCWSTR, PCWSTR, PSID_AND_ATTRIBUTES, DWORD, PSID *);
+HRESULT WINAPI DeriveAppContainerSidFromAppContainerName(PCWSTR, PSID *);
+
+#define OUT_CAP (16u * 1024u * 1024u)
+#define MAX_GRANTS 32
+static const WCHAR *PROFILE = L"noema.sandbox.v1";
+
+typedef struct { HANDLE h; char *buf; size_t len; } Reader;
+typedef struct { HANDLE h; const char *buf; size_t len; } Writer;
+
+static DWORD WINAPI reader_main(LPVOID p) {
+  Reader *r = (Reader *)p; char tmp[8192]; DWORD n;
+  r->buf = (char *)malloc(1); r->len = 0;
+  while (ReadFile(r->h, tmp, sizeof tmp, &n, NULL) && n > 0) {
+    if (r->len + n <= OUT_CAP) {
+      char *nb = (char *)realloc(r->buf, r->len + n + 1);
+      if (!nb) continue;
+      r->buf = nb; memcpy(r->buf + r->len, tmp, n); r->len += n;
+    }
+  }
+  return 0;
+}
+static DWORD WINAPI writer_main(LPVOID p) {
+  Writer *w = (Writer *)p; size_t off = 0; DWORD n;
+  while (off < w->len && WriteFile(w->h, w->buf + off, (DWORD)(w->len - off), &n, NULL) && n > 0) off += n;
+  CloseHandle(w->h); w->h = NULL;
+  return 0;
+}
+
+static WCHAR *to_wide(const char *s) {
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+  if (n <= 0) return NULL;
+  WCHAR *w = (WCHAR *)malloc(n * sizeof(WCHAR));
+  if (w) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n);
+  return w;
+}
+
+typedef struct { WCHAR *s; size_t len, cap; } WBuf;
+static int wb_put(WBuf *b, WCHAR c) {
+  if (b->len + 2 > b->cap) {
+    size_t nc = b->cap ? b->cap * 2 : 256; WCHAR *n = (WCHAR *)realloc(b->s, nc * sizeof(WCHAR));
+    if (!n) return 0; b->s = n; b->cap = nc;
+  }
+  b->s[b->len++] = c; b->s[b->len] = 0; return 1;
+}
+/* Append one argument with MSVCRT quoting rules. */
+static int wb_arg(WBuf *b, const WCHAR *a) {
+  if (b->len && !wb_put(b, L' ')) return 0;
+  if (!wb_put(b, L'"')) return 0;
+  for (const WCHAR *p = a;; p++) {
+    size_t bs = 0;
+    while (*p == L'\\') { bs++; p++; }
+    if (*p == 0) { for (size_t i = 0; i < bs * 2; i++) if (!wb_put(b, L'\\')) return 0; break; }
+    if (*p == L'"') { for (size_t i = 0; i < bs * 2 + 1; i++) if (!wb_put(b, L'\\')) return 0; }
+    else { for (size_t i = 0; i < bs; i++) if (!wb_put(b, L'\\')) return 0; }
+    if (!wb_put(b, *p)) return 0;
+  }
+  return wb_put(b, L'"');
+}
+
+static char g_err[512];
+static int fail(const char *what) {
+  snprintf(g_err, sizeof g_err, "sandbox: %s (win32 error %lu); refusing to run", what, GetLastError());
+  return 0;
+}
+static int failc(const char *what, DWORD code) {
+  snprintf(g_err, sizeof g_err, "sandbox: %s (code 0x%lx); refusing to run", what, code);
+  return 0;
+}
+
+/* Add (add=1) or revoke (add=0) explicit ACEs for `sid` on `path` (inherited by children). */
+static int acl_edit(const WCHAR *path, PSID sid, DWORD mask, int add) {
+  PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
+  DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &old, NULL, &sd);
+  if (rc != ERROR_SUCCESS) { SetLastError(rc); return fail("GetNamedSecurityInfo"); }
+  EXPLICIT_ACCESSW ea; memset(&ea, 0, sizeof ea);
+  ea.grfAccessPermissions = mask;
+  ea.grfAccessMode = add ? GRANT_ACCESS : REVOKE_ACCESS;
+  ea.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+  ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+  ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+  ea.Trustee.ptstrName = (LPWSTR)sid;
+  rc = SetEntriesInAclW(1, &ea, old, &nw);
+  if (rc != ERROR_SUCCESS) { SetLastError(rc); fail("SetEntriesInAcl"); goto out; }
+  rc = SetNamedSecurityInfoW((LPWSTR)path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+                             NULL, NULL, nw, NULL);
+  if (rc != ERROR_SUCCESS) { SetLastError(rc); fail("SetNamedSecurityInfo"); goto out; }
+  ok = 1;
+out:
+  if (nw) LocalFree(nw);
+  if (sd) LocalFree(sd);
+  return ok;
+}
+
+static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
+
+/*
+ * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes
+ *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr]
+ * grantModes[i] is "r" or "w".
+ */
+LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
+    uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, lean_obj_arg w) {
+  (void)w;
+  lean_obj_res result = NULL;
+  PSID acsid = NULL; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
+  HANDLE inR = NULL, inW = NULL, outR = NULL, outW = NULL, errR = NULL, errW = NULL;
+  HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
+  LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
+  WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
+  WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS]; size_t ng = 0;
+  int stage_made = 0, staged_made = 0, resumed = 0;
+  Reader ro = {0}, re = {0}; Writer wr = {0};
+  DWORD exitcode = 0; int timed_out = 0, mem_hit = 0, cpu_hit = 0;
+  SECURITY_CAPABILITIES sc; memset(&sc, 0, sizeof sc);
+  g_err[0] = 0;
+
+  size_t nargs = lean_array_size(args);
+  if (lean_array_size(gp) != lean_array_size(gm)) return io_err("sandbox: grant arrays differ in length; refusing to run");
+  if (lean_array_size(gp) > MAX_GRANTS) return io_err("sandbox: too many directory grants; refusing to run");
+  if (mem == 0 || cpu == 0 || wall == 0) return io_err("sandbox: memory, cpu and wall limits must be positive; refusing to run");
+
+  /* --- executable --- */
+  wexe = to_wide(lean_string_cstr(exe));
+  if (!wexe) { fail("executable path is not valid UTF-8"); goto done; }
+  { DWORD at = GetFileAttributesW(wexe);
+    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { fail("executable not found"); goto done; } }
+
+  /* --- grants: validate before touching anything --- */
+  for (size_t i = 0; i < lean_array_size(gp); i++) {
+    WCHAR *p = to_wide(lean_string_cstr(lean_array_get_core(gp, i)));
+    const char *m = lean_string_cstr(lean_array_get_core(gm, i));
+    WCHAR full[MAX_PATH * 4];
+    if (!p) { fail("grant path is not valid UTF-8"); goto done; }
+    DWORD n = GetFullPathNameW(p, MAX_PATH * 4, full, NULL); free(p);
+    if (n == 0 || n >= MAX_PATH * 4) { fail("grant path cannot be resolved"); goto done; }
+    DWORD at = GetFileAttributesW(full);
+    if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY)) { fail("grant path is not an existing directory"); goto done; }
+    if (n <= 3) { fail("refusing to grant a drive root"); goto done; }
+    if (!strcmp(m, "r")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+    else if (!strcmp(m, "w")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
+    else { fail("grant mode must be r or w"); goto done; }
+    gpaths[ng] = _wcsdup(full); gdone[ng] = 0; ng++;
+  }
+
+  /* --- AppContainer profile, no capabilities --- */
+  { HRESULT hr = CreateAppContainerProfile(PROFILE, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) hr = DeriveAppContainerSidFromAppContainerName(PROFILE, &acsid);
+    if (FAILED(hr) || !acsid) { failc("AppContainer profile", (DWORD)hr); goto done; } }
+  sc.AppContainerSid = acsid; sc.Capabilities = NULL; sc.CapabilityCount = 0;
+
+  /* --- staging directory with a private copy of the executable --- */
+  { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
+    if (n == 0 || n > MAX_PATH - 64) { fail("temp path"); goto done; }
+    WCHAR d[MAX_PATH + 64];
+    swprintf(d, MAX_PATH + 64, L"%lsnoema-sbx-%lu-%lu", tmp, GetCurrentProcessId(), GetTickCount());
+    wstage = _wcsdup(d);
+    if (!CreateDirectoryW(wstage, NULL)) { fail("create staging directory"); goto done; }
+    stage_made = 1;
+    if (!acl_edit(wstage, acsid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, 1)) goto done;
+    const WCHAR *base = wcsrchr(wexe, L'\\'); const WCHAR *base2 = wcsrchr(wexe, L'/');
+    if (base2 > base) base = base2;
+    base = base ? base + 1 : wexe;
+    size_t L = wcslen(wstage) + wcslen(base) + 2;
+    wstaged = (WCHAR *)malloc(L * sizeof(WCHAR));
+    swprintf(wstaged, L, L"%ls\\%ls", wstage, base);
+    if (!CopyFileW(wexe, wstaged, TRUE)) { fail("copy executable to staging directory"); goto done; }
+    staged_made = 1; }
+
+  /* --- directory grants --- */
+  for (size_t i = 0; i < ng; i++) {
+    gdone[i] = 1; /* mark first so a partial failure still revokes */
+    if (!acl_edit(gpaths[i], acsid, gmask[i], 1)) goto done;
+  }
+
+  /* --- pipes (parent ends non-inheritable) --- */
+  { SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    if (!CreatePipe(&inR, &inW, &sa, 0) || !CreatePipe(&outR, &outW, &sa, 0) || !CreatePipe(&errR, &errW, &sa, 0)) { fail("CreatePipe"); goto done; }
+    if (!SetHandleInformation(inW, HANDLE_FLAG_INHERIT, 0) || !SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0) ||
+        !SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0)) { fail("SetHandleInformation"); goto done; } }
+
+  /* --- job object --- */
+  job = CreateJobObjectW(NULL, NULL);
+  if (!job) { fail("CreateJobObject"); goto done; }
+  { JOBOBJECT_EXTENDED_LIMIT_INFORMATION li; memset(&li, 0, sizeof li);
+    li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_PROCESS_TIME | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    li.BasicLimitInformation.ActiveProcessLimit = 1;
+    li.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart = (LONGLONG)cpu * 10000; /* ms -> 100ns */
+    li.ProcessMemoryLimit = (SIZE_T)mem;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li)) { fail("job limits"); goto done; }
+    JOBOBJECT_BASIC_UI_RESTRICTIONS ui; ui.UIRestrictionsClass = JOB_OBJECT_UILIMIT_DESKTOP | JOB_OBJECT_UILIMIT_DISPLAYSETTINGS |
+        JOB_OBJECT_UILIMIT_EXITWINDOWS | JOB_OBJECT_UILIMIT_GLOBALATOMS | JOB_OBJECT_UILIMIT_HANDLES |
+        JOB_OBJECT_UILIMIT_READCLIPBOARD | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | JOB_OBJECT_UILIMIT_WRITECLIPBOARD;
+    if (!SetInformationJobObject(job, JobObjectBasicUIRestrictions, &ui, sizeof ui)) { fail("job UI restrictions"); goto done; }
+    port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+    if (!port) { fail("completion port"); goto done; }
+    JOBOBJECT_ASSOCIATE_COMPLETION_PORT ap; ap.CompletionKey = job; ap.CompletionPort = port;
+    if (!SetInformationJobObject(job, JobObjectAssociateCompletionPortInformation, &ap, sizeof ap)) { fail("job completion port"); goto done; } }
+
+  /* --- command line, attributes, suspended creation --- */
+  if (!wb_arg(&cmd, wstaged)) { fail("command line"); goto done; }
+  for (size_t i = 0; i < nargs; i++) {
+    WCHAR *a = to_wide(lean_string_cstr(lean_array_get_core(args, i)));
+    if (!a) { fail("argument is not valid UTF-8"); goto done; }
+    int ok = wb_arg(&cmd, a); free(a);
+    if (!ok) { fail("command line"); goto done; }
+  }
+  { SIZE_T sz = 0; InitializeProcThreadAttributeList(NULL, 2, 0, &sz);
+    attrs = (LPPROC_THREAD_ATTRIBUTE_LIST)malloc(sz);
+    if (!attrs) { fail("attribute list"); goto done; }
+    if (!InitializeProcThreadAttributeList(attrs, 2, 0, &sz)) { fail("attribute list"); free(attrs); attrs = NULL; goto done; }
+    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &sc, sizeof sc, NULL, NULL)) { fail("security capabilities attribute"); goto done; }
+    HANDLE hl[3] = { inR, outW, errW };
+    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hl, sizeof hl, NULL, NULL)) { fail("handle list attribute"); goto done; }
+    STARTUPINFOEXW si; memset(&si, 0, sizeof si);
+    si.StartupInfo.cb = sizeof si; si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = inR; si.StartupInfo.hStdOutput = outW; si.StartupInfo.hStdError = errW;
+    si.lpAttributeList = attrs;
+    /* Environment: exactly LOCALAPPDATA (= the staging dir; CreateProcess for an AppContainer fails with
+       ERROR_ENVVAR_NOT_FOUND when it is absent) and SystemRoot (system DLL loading).  See docs/SECURITY.md. */
+    WCHAR root[MAX_PATH]; UINT rl = GetSystemWindowsDirectoryW(root, MAX_PATH);
+    if (rl == 0 || rl >= MAX_PATH) { fail("system root"); goto done; }
+    size_t envcap = wcslen(wstage) + rl + 64;
+    WCHAR *env = (WCHAR *)calloc(envcap, sizeof(WCHAR));
+    if (!env) { fail("environment block"); goto done; }
+    envblock = env;
+    { size_t k = 0;
+      k += swprintf(env + k, envcap - k, L"LOCALAPPDATA=%ls", wstage) + 1;
+      k += swprintf(env + k, envcap - k, L"SystemRoot=%ls", root) + 1;
+      env[k] = 0; }
+    PROCESS_INFORMATION pi; memset(&pi, 0, sizeof pi);
+    if (!CreateProcessW(wstaged, cmd.s, NULL, NULL, TRUE,
+                        EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                        env, wstage, &si.StartupInfo, &pi)) { fail("CreateProcess (AppContainer)"); goto done; }
+    proc = pi.hProcess; thr = pi.hThread; }
+  if (!AssignProcessToJobObject(job, proc)) { fail("assign to job"); goto done; }
+
+  /* child holds its ends now; close ours so EOF is observed */
+  CloseHandle(inR); inR = NULL; CloseHandle(outW); outW = NULL; CloseHandle(errW); errW = NULL;
+  ro.h = outR; re.h = errR;
+  th_out = CreateThread(NULL, 0, reader_main, &ro, 0, NULL);
+  th_err = CreateThread(NULL, 0, reader_main, &re, 0, NULL);
+  wr.h = inW; wr.buf = lean_string_cstr(in); wr.len = lean_string_size(in) - 1;
+  th_in = CreateThread(NULL, 0, writer_main, &wr, 0, NULL);
+  if (!th_out || !th_err || !th_in) { fail("threads"); goto done; }
+  inW = NULL; /* owned by the writer thread */
+  if (ResumeThread(thr) == (DWORD)-1) { fail("resume"); goto done; }
+  resumed = 1;
+
+  { DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
+    if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
+    GetExitCodeProcess(proc, &exitcode);
+    TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
+    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000); }
+  { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
+    while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
+      if (code == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT) mem_hit = 1;
+      if (code == JOB_OBJECT_MSG_END_OF_PROCESS_TIME) cpu_hit = 1;
+    } }
+
+  { lean_object *arr = lean_mk_empty_array(); char nb[32];
+    snprintf(nb, sizeof nb, "%lu", (unsigned long)exitcode); arr = lean_array_push(arr, lean_mk_string(nb));
+    arr = lean_array_push(arr, lean_mk_string(timed_out ? "1" : "0"));
+    arr = lean_array_push(arr, lean_mk_string(mem_hit ? "1" : "0"));
+    arr = lean_array_push(arr, lean_mk_string(cpu_hit ? "1" : "0"));
+    arr = lean_array_push(arr, str_of(ro.buf, ro.len));
+    arr = lean_array_push(arr, str_of(re.buf, re.len));
+    result = lean_io_result_mk_ok(arr); }
+
+done:
+  /* Never leave a suspended or running child behind. */
+  if (job) TerminateJobObject(job, 1);
+  if (proc && !resumed) TerminateProcess(proc, 1);
+  if (th_in) { WaitForSingleObject(th_in, 2000); CloseHandle(th_in); }
+  if (th_out) { WaitForSingleObject(th_out, 2000); CloseHandle(th_out); }
+  if (th_err) { WaitForSingleObject(th_err, 2000); CloseHandle(th_err); }
+  if (proc) CloseHandle(proc);
+  if (thr) CloseHandle(thr);
+  if (job) CloseHandle(job); /* KILL_ON_JOB_CLOSE */
+  if (port) CloseHandle(port);
+  if (inR) CloseHandle(inR);
+  if (inW) CloseHandle(inW);
+  if (outR) CloseHandle(outR);
+  if (outW) CloseHandle(outW);
+  if (errR) CloseHandle(errR);
+  if (errW) CloseHandle(errW);
+  free(ro.buf); free(re.buf);
+  if (attrs) { DeleteProcThreadAttributeList(attrs); free(attrs); }
+  /* revoke ACEs, remove staging */
+  { const char *cleanup_err = NULL;
+    for (size_t i = 0; i < ng; i++) {
+      if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
+      free(gpaths[i]);
+    }
+    if (staged_made) DeleteFileW(wstaged);
+    if (stage_made) RemoveDirectoryW(wstage);
+    if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); } }
+  if (acsid) FreeSid(acsid);
+  free(envblock); free(wexe); free(wstage); free(wstaged); free(cmd.s);
+  if (!result) return io_err(g_err[0] ? g_err : "sandbox: unknown failure; refusing to run");
+  return result;
+}
+#endif

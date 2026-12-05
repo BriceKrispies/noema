@@ -28,10 +28,17 @@ target noema_sqlite.o pkg : FilePath := do
   buildO (pkg.buildDir / "ffi" / "noema_sqlite.o") src
     #["-I", lean.includeDir.toString, "-I", (pkg.dir / "third_party" / "sqlite").toString] #["-O2"] "gcc"
 
+target noema_sandbox.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "ffi" / "noema_sandbox.c")
+  let lean ← getLeanInstall
+  buildO (pkg.buildDir / "ffi" / "noema_sandbox.o") src
+    #["-I", lean.includeDir.toString] #["-O2"] "gcc"
+
 extern_lib noemasqlite pkg := do
   let a ← sqlite3.o.fetch
   let b ← noema_sqlite.o.fetch
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b]
+  let c ← noema_sandbox.o.fetch
+  buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c]
 
 lean_exe noemacli where
   exeName := "noema"
@@ -53,3 +60,9 @@ lean_lib NoemaAuditFixture where
 lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main
+
+/-- Demo driver for the native-executable sandbox (`scripts/sandbox-demo.sh`). -/
+lean_exe noemasandboxdemo where
+  exeName := "noema-sandbox-demo"
+  root := `NoemaShell.SandboxDemo
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
