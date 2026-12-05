@@ -111,7 +111,7 @@ def manifestEnv (m : Manifest) : List (String × J) :=
   let exe := m.others.find? (·.name == "nemora_render.exe")
   let spv := m.others.filter (·.name.startsWith "spv/")
   (match exe with | some e => [("exeSha256", .str e.hash)] | none => []) ++
-  (if spv.isEmpty then [] else [("spvSha256", J.str (aggregate (spv.map fun e => (e.name, e.hash))))])
+  (if spv.isEmpty then [] else [("spvFiles", J.obj (spv.map fun e => (e.name, J.str e.hash)))])
 
 /-! ## Environment record -/
 
@@ -138,7 +138,7 @@ def spvList (spv : System.FilePath) : IO (List (String × String)) := do
   let fs ← filesBelow spv
   let mut out := #[]
   for f in fs do
-    if f.extension == some "spv" then out := out.push (s!"spv/{relPath spv f}", ← sha256File f)
+    out := out.push (s!"spv/{relPath spv f}", ← sha256File f)
   pure out.toList
 
 structure Inputs where
@@ -157,8 +157,8 @@ def envRecord (i : Inputs) : IO J := do
   let mut dlls := #[]
   for d in i.stage do
     dlls := dlls.push (J.obj [("name", .str (d.fileName.getD "")), ("sha256", .str (← sha256File d))])
-  pure (.obj [("exeSha256", .str (← sha256File i.exe)), ("spvSha256", .str (aggregate spv)),
-              ("spvFiles", .num spv.length), ("worldFiles", .str worldHash), ("worldFileCount", .num worldCount),
+  pure (.obj [("exeSha256", .str (← sha256File i.exe)), ("spvFiles", .obj (spv.map fun (n, h) => (n, J.str h))),
+              ("spvFileCount", .num spv.length), ("worldFiles", .str worldHash), ("worldFileCount", .num worldCount),
               ("sceneSha256", .str (← sha256File i.scene)), ("ncamSha256", .str (← sha256File i.ncam)),
               ("stage", .arr dlls.toList), ("size", .str i.size), ("warmup", .num i.warmup),
               ("gpus", .arr ((← gpuInfo).map .str))])
@@ -232,6 +232,8 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
   let cpuMs := optNat p "cpuMs" 600000
   let timeoutMin := optNat p "timeoutMin" 30
   let useLock := optBool p "gpuLock" true
+  let mode := optStr p "mode" "serve"
+  unless mode == "serve" || mode == "stills" do return (.error (eParams, "mode must be \"serve\" or \"stills\"", .null))
   let launcher := match p.get? "launcher" with
     | some (.str s) => System.FilePath.mk s
     | _ => repo / ".lake" / "build" / "bin" / "noema-sandbox-demo.exe"
@@ -263,8 +265,24 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
   let wallMs := (timeoutMin * 60000) - 30000
   let sbx := s!"{launcher} {exe} --grant-r {world} --grant-r {spv} --grant-r {inDir} --grant-w {outDir}{stageArgs} --mem {mem} --cpu {cpuMs} --wall {wallMs} -- {world} {spv} --path {inDir / ncamName} --scene-file {inDir / sceneName} --size {size} --stills --warmup {warmup} --ticks 1000000000 --out-dir {outDir}"
   let log := run / "render.log"
+  let supervisor := match p.get? "supervisor" with
+    | some (.str x) => System.FilePath.mk x
+    | _ => repo / "scripts" / "render-serve.ps1"
+  let serveArgs : Array String :=
+    #["-File", supervisor.toString, "-Run", run.toString, "-Launcher", launcher.toString, "-Exe", exe.toString,
+      "-World", world.toString, "-Spv", spv.toString, "-Ncam", (inDir / ncamName).toString,
+      "-Scene", (inDir / sceneName).toString, "-Size", size, "-Warmup", toString warmup,
+      "-Stage", ";".intercalate (stage.toList.map (·.toString)), "-MemBytes", toString mem, "-CpuMs", toString cpuMs,
+      "-TimeoutMin", toString timeoutMin] ++ (if useLock then #[] else #["-NoLock"])
+  if mode == "serve" && !(← supervisor.pathExists) then
+    return (.error (eRejected, s!"supervisor script {supervisor} not found", .null))
   let (code, text) ← do
-    if useLock then
+    if mode == "serve" then
+      -- the supervisor takes the GPU lock itself (the server lives across the whole request)
+      let o ← runPwsh serveArgs (some run)
+      IO.FS.writeFile log (o.stdout ++ o.stderr)
+      pure (o.exitCode.toNat, o.stdout ++ o.stderr)
+    else if useLock then
       let o ← runPwsh #["-File", "C:\\dev\\gpu-lock\\gpu-run.ps1", "-Cwd", run.toString, "-Log", log.toString, "-Run", sbx,
                          "-TimeoutMin", toString timeoutMin] (some run)
       let t ← if ← log.pathExists then IO.FS.readFile log else pure ""
@@ -273,12 +291,14 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := do
       let o ← IO.Process.output { cmd := launcher.toString, args := (sbx.splitOn " ").toArray.extract 1 100000, cwd := some run }
       IO.FS.writeFile log (o.stdout ++ o.stderr)
       pure (o.exitCode.toNat, o.stdout ++ o.stderr)
+  let answer := (text.splitOn "\n").filter fun l => l.startsWith "status " || l.startsWith "pose " || l.startsWith "runs " || l.startsWith "request_s "
   let sandbox := (parseExitLine text).getD .null
   let pngs ← pngsOf outDir
   let result : J := .obj [
     ("runDir", .str run.toString), ("pngDir", .str outDir.toString), ("log", .str log.toString),
     ("envFile", .str (run / "env.json").toString),
-    ("commandLine", .str sbx), ("gpuLock", .bool useLock),
+    ("mode", .str mode), ("commandLine", .str (if mode == "serve" then " ".intercalate ("pwsh" :: "-NoProfile" :: serveArgs.toList) else sbx)),
+    ("gpuLock", .bool useLock), ("serverAnswer", .arr (answer.map (fun l => J.str l.trimAscii.toString))),
     ("wrapperExitCode", .num code), ("sandbox", sandbox),
     ("ok", .bool (code == 0 && (sandbox.get? "exitCode").bind J.getNat? == some 0 && !pngs.isEmpty)),
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
@@ -297,10 +317,33 @@ def readJsonFile (p : System.FilePath) : IO (Option J) := do
   else pure none
 
 /-- Environment fields compared when the golden records them. -/
-def envKeys : List String := ["exeSha256", "spvSha256", "worldFiles", "sceneSha256", "stage", "size", "warmup", "gpus"]
+def envKeys : List String := ["exeSha256", "worldFiles", "sceneSha256", "stage", "size", "warmup", "gpus"]
 
 /-- Fields the golden records that the run does not match (`null` in the golden means not recorded). -/
+def objKvs : J → List (String × J)
+  | .obj kvs => kvs
+  | _ => []
+
+/-- Per-file comparison of the shader directory: every file the golden lists must exist in the run with the
+same hash; files only the run has are listed too. -/
+def spvDiff (golden run : J) : List J :=
+  let g := objKvs golden
+  let r := objKvs run
+  let bad := g.filterMap fun (n, h) => match r.find? (·.1 == n) with
+    | some (_, h') => if h'.render == h.render then none else some (J.obj [("file", .str n), ("golden", h), ("run", h')])
+    | none => none
+  let missing := (g.filter fun (n, _) => !r.any (·.1 == n)).map fun (n, _) => J.str n
+  let extra := (r.filter fun (n, _) => !g.any (·.1 == n)).map fun (n, _) => J.str n
+  if bad.isEmpty && missing.isEmpty && extra.isEmpty then []
+  else [J.obj [("field", .str "spvFiles"), ("goldenFiles", .num g.length), ("runFiles", .num r.length),
+               ("hashMismatch", .arr bad), ("missingInRun", .arr missing), ("extraInRun", .arr extra)]]
+
 def envDiffs (golden run : J) : List J :=
+  (match golden.get? "spvFiles" with
+   | some g => match run.get? "spvFiles" with
+     | some r => spvDiff g r
+     | none => [J.obj [("field", .str "spvFiles"), ("run", .str "not recorded by the run (pass spv to render.compare)")]]
+   | none => []) ++
   envKeys.filterMap fun k =>
     match golden.get? k with
     | none | some .null => none
@@ -319,7 +362,7 @@ def verdictOf (compared different : Nat) (envMismatch : Bool) : String × Nat :=
 def renderCompare (p : J) : IOR := do
   let dirS := optStr p "dir" ""
   let manS := optStr p "manifest" ""
-  if dirS.isEmpty || manS.isEmpty then return (.error (eParams, "params: dir, manifest (optional: env)", .null))
+  if dirS.isEmpty || manS.isEmpty then return (.error (eParams, "params: dir, manifest (optional: env, spv, exe)", .null))
   let dir := System.FilePath.mk dirS
   unless ← dir.pathExists do return (.error (eNotFound, s!"no such directory {dirS}", .null))
   unless ← (System.FilePath.mk manS).pathExists do return (.error (eNotFound, s!"no such manifest {manS}", .null))
@@ -335,6 +378,14 @@ def renderCompare (p : J) : IOR := do
     match ← readJsonFile (dir / "env.json") with
     | some j => pure (some j)
     | none => readJsonFile (dir / ".." / "env.json")
+  -- Live check of files the run's record lacks or that the caller wants rechecked: `spv` (directory), `exe`.
+  let mut live : List (String × J) := []
+  if let some (.str sp) := p.get? "spv" then
+    live := live ++ [("spvFiles", J.obj ((← spvList sp).map fun (n, h) => (n, J.str h)))]
+  if let some (.str ex) := p.get? "exe" then live := live ++ [("exeSha256", J.str (← sha256File ex))]
+  let runEnv? : Option J :=
+    if live.isEmpty then runEnv?
+    else some (mergeEnv live (match runEnv? with | some (.obj kvs) => kvs | _ => []))
   let mut results := #[]
   let mut equal := 0
   let mut different := 0
@@ -374,8 +425,8 @@ def renderSheet (p : J) : IOR := do
 /-! ## Registration -/
 
 def descriptions : List (String × String) :=
-  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher. Grants: read world, spv, copied inputs; write the output directory. Returns PNG sha256s, the environment record (exe, spv, world listing, scene, ncam, DLLs, GPU, driver), sandbox flags and the log path. Writes env.json and result.json in the run directory."),
-   ("render.compare", "Compare rendered PNGs with a golden manifest (lines '<sha256> *name', section '## png'). Params: dir (pngDir of a run), manifest, env (optional golden environment JSON). Verdict identical | different | proved-nothing (environment differs from the golden's, or nothing to compare); exitCode 0 | 1 | 2. CPU only."),
+  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher. Grants: read world, spv, copied inputs; write the output directory. Returns PNG sha256s, the environment record (exe, spv, world listing, scene, ncam, DLLs, GPU, driver), sandbox flags and the log path. Writes env.json and result.json in the run directory."),
+   ("render.compare", "Compare rendered PNGs with a golden manifest (lines '<sha256> *name', section '## png'). Params: dir (pngDir of a run), manifest, env (optional golden environment JSON), spv and exe (optional: hash the shader directory per file / the executable now instead of trusting the run's env.json). Shader files are compared one by one against the manifest's spv/ lines (mismatch, missing, extra), the executable by its line. Verdict identical | different | proved-nothing (environment differs from the golden's, or nothing to compare); exitCode 0 | 1 | 2. CPU only."),
    ("render.sheet", "Contact sheet of a directory of renders by running contact_sheet.py. Params: dir, out (default <dir>/../sheet.png), script.")]
 
 def methods (repo : System.FilePath) :

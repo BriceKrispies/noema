@@ -99,3 +99,15 @@ Trusted for native programs, in addition to the launcher: the Lean compiler and 
 the toolchain's C compiler and linker, and the runtime's host actions (`NoemaShell.Rt`).
 Agreement of native results with the verified IR machine is tested
 (`lake exe noemanativetest`), not proven.
+
+## Render server events pipe
+
+`render.poses` in mode `serve` (`scripts/render-serve.ps1`) runs the renderer inside the sandbox
+in its `--serve` mode, which reads step events from a named pipe. The default DACL of a named pipe
+excludes AppContainer tokens, so the supervisor creates the pipe `\.\pipe\noema-rserve-<pid>` with a
+DACL naming only the owner, SYSTEM and the AppContainer SID of the `noema.sandbox.v1` profile, the
+last with read access only (no write, no other pipe). The sandboxed process receives no inherited
+handle for it; it opens the pipe by name. Its other grants are unchanged apart from write access to
+the per-run server instance directory and output directory. Checked without the renderer by a
+stand-in server running through `Sandbox.launch`, which opened the pipe, read it and wrote its
+instance and output directories.
