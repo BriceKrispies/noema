@@ -1,3 +1,5 @@
+import Noema.Core.Num
+import Noema.Core.NumVectors
 import Noema.Core.Syntax
 import Noema.Core.TySubst
 import Noema.Core.Typing

@@ -317,8 +317,10 @@ theorem Rw.refs_subset {e e' : Expr} : Rw e e' → ∀ x ∈ e'.refs, x ∈ e.re
     · exact .inl hx
     · exact .inr (RwList.refs_subset h x hx)
   | .prim h, x, hx => by
-    simp only [Expr.refs] at hx ⊢
-    exact RwList.refs_subset h x hx
+    simp only [Expr.refs, List.mem_append] at hx ⊢
+    rcases hx with hx | hx
+    · exact .inl hx
+    · exact .inr (RwList.refs_subset h x hx)
   | .iteC h, x, hx => by
     simp only [Expr.refs, List.mem_append] at hx ⊢
     rcases hx with (hx | hx) | hx

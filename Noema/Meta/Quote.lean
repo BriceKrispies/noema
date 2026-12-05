@@ -75,6 +75,14 @@ def quoteTy : Ty → Value
   | .tvar i => .con "meta.Ty" 5 [qNat i]
   | .arrow a e b => .con "meta.Ty" 6 [quoteTy a, quoteStrs e, quoteTy b]
   | .adt n as => .con "meta.Ty" 7 [qStr n, quoteTyList as]
+  | .u8 => .con "meta.Ty" 8 []
+  | .u16 => .con "meta.Ty" 9 []
+  | .u32 => .con "meta.Ty" 10 []
+  | .i32 => .con "meta.Ty" 11 []
+  | .i64 => .con "meta.Ty" 12 []
+  | .f32 => .con "meta.Ty" 13 []
+  | .f64 => .con "meta.Ty" 14 []
+  | .bytes => .con "meta.Ty" 15 []
 def quoteTyList : List Ty → Value
   | [] => qNil
   | t :: ts => qCons (quoteTy t) (quoteTyList ts)
@@ -99,6 +107,14 @@ def unquoteTy : Value → Option Ty
     let n ← dStr n
     let as ← unquoteTyList as
     some (.adt n as)
+  | .con "meta.Ty" 8 [] => some .u8
+  | .con "meta.Ty" 9 [] => some .u16
+  | .con "meta.Ty" 10 [] => some .u32
+  | .con "meta.Ty" 11 [] => some .i32
+  | .con "meta.Ty" 12 [] => some .i64
+  | .con "meta.Ty" 13 [] => some .f32
+  | .con "meta.Ty" 14 [] => some .f64
+  | .con "meta.Ty" 15 [] => some .bytes
   | _ => none
 def unquoteTyList : Value → Option (List Ty)
   | .con "meta.List" 0 [] => some []
@@ -111,7 +127,8 @@ end
 
 mutual
 theorem unquote_quoteTy : (t : Ty) → unquoteTy (quoteTy t) = some t
-  | .int | .bool | .str | .unit | .u64 => rfl
+  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64 | .f32 | .f64
+  | .bytes => rfl
   | .tvar i => by simp [quoteTy, unquoteTy, dNat_qNat]
   | .arrow a e b => by
       simp [quoteTy, unquoteTy, unquote_quoteTy a, unquote_quoteStrs e, unquote_quoteTy b]
@@ -130,6 +147,14 @@ def quoteLit : Lit → Value
   | .str s => .con "meta.Lit" 2 [qStr s]
   | .unit => .con "meta.Lit" 3 []
   | .u64 v => .con "meta.Lit" 4 [qU64 v]
+  | .u8 v => .con "meta.Lit" 5 [.lit (.u8 v)]
+  | .u16 v => .con "meta.Lit" 6 [.lit (.u16 v)]
+  | .u32 v => .con "meta.Lit" 7 [.lit (.u32 v)]
+  | .i32 v => .con "meta.Lit" 8 [.lit (.i32 v)]
+  | .i64 v => .con "meta.Lit" 9 [.lit (.i64 v)]
+  | .f32 v => .con "meta.Lit" 10 [.lit (.f32 v)]
+  | .f64 v => .con "meta.Lit" 11 [.lit (.f64 v)]
+  | .bytes v => .con "meta.Lit" 12 [.lit (.bytes v)]
 
 def unquoteLit : Value → Option Lit
   | .con "meta.Lit" 0 [v] => (dI v).map .int
@@ -137,6 +162,14 @@ def unquoteLit : Value → Option Lit
   | .con "meta.Lit" 2 [s] => (dStr s).map .str
   | .con "meta.Lit" 3 [] => some .unit
   | .con "meta.Lit" 4 [v] => (dU64 v).map .u64
+  | .con "meta.Lit" 5 [.lit (.u8 v)] => some (.u8 v)
+  | .con "meta.Lit" 6 [.lit (.u16 v)] => some (.u16 v)
+  | .con "meta.Lit" 7 [.lit (.u32 v)] => some (.u32 v)
+  | .con "meta.Lit" 8 [.lit (.i32 v)] => some (.i32 v)
+  | .con "meta.Lit" 9 [.lit (.i64 v)] => some (.i64 v)
+  | .con "meta.Lit" 10 [.lit (.f32 v)] => some (.f32 v)
+  | .con "meta.Lit" 11 [.lit (.f64 v)] => some (.f64 v)
+  | .con "meta.Lit" 12 [.lit (.bytes v)] => some (.bytes v)
   | _ => none
 
 theorem unquote_quoteLit : (l : Lit) → unquoteLit (quoteLit l) = some l
@@ -145,16 +178,10 @@ theorem unquote_quoteLit : (l : Lit) → unquoteLit (quoteLit l) = some l
   | .str s => by simp [quoteLit, unquoteLit, dStr_qStr]
   | .unit => rfl
   | .u64 v => by simp [quoteLit, unquoteLit, dU64_qU64]
+  | .u8 _ | .u16 _ | .u32 _ | .i32 _ | .i64 _ | .f32 _ | .f64 _ | .bytes _ => rfl
 
-/-- Constructor index of a primitive, in `Prim` order (= `primNames`). -/
-def primIndex : Prim → Nat
-  | .intAdd => 0 | .intSub => 1 | .intMul => 2 | .intDiv => 3 | .intMod => 4
-  | .intNeg => 5 | .intLt => 6 | .intLe => 7 | .intEq => 8
-  | .boolNot => 9 | .boolAnd => 10 | .boolOr => 11 | .boolEq => 12
-  | .strAppend => 13 | .strEq => 14 | .strLen => 15 | .strOfInt => 16
-  | .u64Add => 17 | .u64Sub => 18 | .u64Mul => 19
-  | .u64AddChecked => 20 | .u64SubChecked => 21 | .u64MulChecked => 22
-  | .u64Lt => 23 | .u64Eq => 24 | .u64OfInt => 25 | .u64ToInt => 26
+/-- Constructor index of a primitive: its canonical tag. -/
+def primIndex (p : Prim) : Nat := Canon.primToNat p
 
 def primTable : List Prim :=
   [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
@@ -162,19 +189,71 @@ def primTable : List Prim :=
    .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
    .u64Lt, .u64Eq, .u64OfInt, .u64ToInt]
 
-theorem primTable_index (p : Prim) : primTable[primIndex p]? = some p := by
-  cases p <;> rfl
-
 theorem primNames_length : primNames.length = primTable.length := rfl
 
-def quotePrim (p : Prim) : Value := .con "meta.Prim" (primIndex p) []
+/-- Fields of a primitive's quotation. -/
+def primFields : Prim → List Value
+  | .iBin o w => [qNat o.toN, qNat w.toN]
+  | .iUn o w => [qNat o.toN, qNat w.toN]
+  | .iCmp c w => [qNat c.toN, qNat w.toN]
+  | .iConv s d => [qNat s.toN, qNat d.toN]
+  | .iOfInt w | .iToInt w => [qNat w.toN]
+  | .fBin o w => [qNat o.toN, qNat w.toN]
+  | .fUn o w => [qNat o.toN, qNat w.toN]
+  | .fCmp c w => [qNat c.toN, qNat w.toN]
+  | .fFma w | .fUno w | .fOfInt w | .fToInt w | .fToBits w | .fOfBits w => [qNat w.toN]
+  | .fToIntSat w d => [qNat w.toN, qNat d.toN]
+  | .bytesGet k | .bytesSet k => [qNat k.toN]
+  | .callForeign id ps r => [qStr id, quoteTyList ps, quoteTy r]
+  | _ => []
+
+def quotePrim (p : Prim) : Value := .con "meta.Prim" (primIndex p) (primFields p)
+
+def dEnum {α : Type} (ofN : Nat → Option α) (v : Value) : Option α := do ofN (← dNat v)
 
 def unquotePrim : Value → Option Prim
+  | .con "meta.Prim" 27 [o, w] => do some (.iBin (← dEnum IntOp.ofN o) (← dEnum IntWidth.ofN w))
+  | .con "meta.Prim" 28 [o, w] => do some (.iUn (← dEnum IntUnOp.ofN o) (← dEnum IntWidth.ofN w))
+  | .con "meta.Prim" 29 [o, w] => do some (.iCmp (← dEnum NumCmp.ofN o) (← dEnum IntWidth.ofN w))
+  | .con "meta.Prim" 30 [s, d] => do some (.iConv (← dEnum IntWidth.ofN s) (← dEnum IntWidth.ofN d))
+  | .con "meta.Prim" 31 [w] => do some (.iOfInt (← dEnum IntWidth.ofN w))
+  | .con "meta.Prim" 32 [w] => do some (.iToInt (← dEnum IntWidth.ofN w))
+  | .con "meta.Prim" 33 [o, w] => do some (.fBin (← dEnum FloatOp.ofN o) (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 34 [o, w] => do some (.fUn (← dEnum FloatUnOp.ofN o) (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 35 [w] => do some (.fFma (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 36 [o, w] => do some (.fCmp (← dEnum NumCmp.ofN o) (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 37 [w] => do some (.fUno (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 38 [] => some .fExt
+  | .con "meta.Prim" 39 [] => some .fTrunc
+  | .con "meta.Prim" 40 [w] => do some (.fOfInt (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 41 [w] => do some (.fToInt (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 42 [w, d] => do
+    some (.fToIntSat (← dEnum FloatWidth.ofN w) (← dEnum IntWidth.ofN d))
+  | .con "meta.Prim" 43 [w] => do some (.fToBits (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 44 [w] => do some (.fOfBits (← dEnum FloatWidth.ofN w))
+  | .con "meta.Prim" 45 [] => some .bytesMake
+  | .con "meta.Prim" 46 [] => some .bytesLen
+  | .con "meta.Prim" 47 [k] => do some (.bytesGet (← dEnum MemScalar.ofN k))
+  | .con "meta.Prim" 48 [k] => do some (.bytesSet (← dEnum MemScalar.ofN k))
+  | .con "meta.Prim" 49 [] => some .bytesSlice
+  | .con "meta.Prim" 50 [] => some .bytesConcat
+  | .con "meta.Prim" 51 [id, ps, r] => do
+    some (.callForeign (← dStr id) (← unquoteTyList ps) (← unquoteTy r))
   | .con "meta.Prim" k [] => primTable[k]?
   | _ => none
 
+theorem dEnum_qNat {α : Type} {toN : α → Nat} {ofN : Nat → Option α} (h : ∀ a, ofN (toN a) = some a)
+    (a : α) : dEnum ofN (qNat (toN a)) = some a := by
+  simp [dEnum, dNat_qNat, h]
+
 theorem unquote_quotePrim (p : Prim) : unquotePrim (quotePrim p) = some p := by
-  simp [quotePrim, unquotePrim, primTable_index]
+  cases p <;> first
+    | rfl
+    | simp [quotePrim, unquotePrim, primIndex, Canon.primToNat, primFields, dStr_qStr,
+        unquote_quoteTyList, unquote_quoteTy,
+        dEnum_qNat IntOp.ofN_toN, dEnum_qNat IntWidth.ofN_toN, dEnum_qNat IntUnOp.ofN_toN,
+        dEnum_qNat NumCmp.ofN_toN, dEnum_qNat FloatOp.ofN_toN, dEnum_qNat FloatUnOp.ofN_toN,
+        dEnum_qNat FloatWidth.ofN_toN, dEnum_qNat MemScalar.ofN_toN]
 
 /-! ## Expressions -/
 
@@ -406,6 +485,14 @@ theorem valTy_quoteTy (hm : HasMeta P) : (t : Ty) → ValTy P (quoteTy t) tTy
         (.cons (valTy_quoteTy hm a) (.cons (valTy_quoteStrs hm e) (.cons (valTy_quoteTy hm b) .nil)))
   | .adt n as =>
       .con hm.ty (k := 7) rfl (.cons (valTy_qStr n) (.cons (valTy_quoteTyList hm as) .nil))
+  | .u8 => .con hm.ty (k := 8) rfl .nil
+  | .u16 => .con hm.ty (k := 9) rfl .nil
+  | .u32 => .con hm.ty (k := 10) rfl .nil
+  | .i32 => .con hm.ty (k := 11) rfl .nil
+  | .i64 => .con hm.ty (k := 12) rfl .nil
+  | .f32 => .con hm.ty (k := 13) rfl .nil
+  | .f64 => .con hm.ty (k := 14) rfl .nil
+  | .bytes => .con hm.ty (k := 15) rfl .nil
 theorem valTy_quoteTyList (hm : HasMeta P) : (ts : List Ty) → ValTy P (quoteTyList ts) (tList tTy)
   | [] => valTy_qNil hm _
   | t :: ts => valTy_qCons hm (valTy_quoteTy hm t) (valTy_quoteTyList hm ts)
@@ -417,10 +504,25 @@ theorem valTy_quoteLit (hm : HasMeta P) : (l : Lit) → ValTy P (quoteLit l) tLi
   | .str s => .con hm.lit (k := 2) rfl (.cons (valTy_qStr s) .nil)
   | .unit => .con hm.lit (k := 3) rfl .nil
   | .u64 v => .con hm.lit (k := 4) rfl (.cons (valTy_qU64 v) .nil)
+  | .u8 _ => .con hm.lit (k := 5) rfl (.cons .lit .nil)
+  | .u16 _ => .con hm.lit (k := 6) rfl (.cons .lit .nil)
+  | .u32 _ => .con hm.lit (k := 7) rfl (.cons .lit .nil)
+  | .i32 _ => .con hm.lit (k := 8) rfl (.cons .lit .nil)
+  | .i64 _ => .con hm.lit (k := 9) rfl (.cons .lit .nil)
+  | .f32 _ => .con hm.lit (k := 10) rfl (.cons .lit .nil)
+  | .f64 _ => .con hm.lit (k := 11) rfl (.cons .lit .nil)
+  | .bytes _ => .con hm.lit (k := 12) rfl (.cons .lit .nil)
 
 theorem valTy_quotePrim (hm : HasMeta P) (p : Prim) : ValTy P (quotePrim p) tPrim := by
-  refine .con hm.prim (k := primIndex p) (c := mkCtor (primNames.getD (primIndex p) "")) ?_ .nil
-  cases p <;> rfl
+  cases p with
+  | callForeign id ps r =>
+    exact .con hm.prim (k := 51) rfl
+      (.cons (valTy_qStr id) (.cons (valTy_quoteTyList hm ps) (.cons (valTy_quoteTy hm r) .nil)))
+  | _ =>
+    first
+    | exact .con hm.prim rfl .nil
+    | exact .con hm.prim rfl (.cons (valTy_qNat _) .nil)
+    | exact .con hm.prim rfl (.cons (valTy_qNat _) (.cons (valTy_qNat _) .nil))
 
 mutual
 theorem valTy_quoteExpr (hm : HasMeta P) : (e : Expr) → ValTy P (quoteExpr e) tExpr

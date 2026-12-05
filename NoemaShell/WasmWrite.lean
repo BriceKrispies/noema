@@ -16,6 +16,8 @@ def writeModule (path : System.FilePath) (m : Wasm.Module) : IO Unit :=
 
 /-- Generate the Wasm module of an IR program and write it to `path`. -/
 def writeProgram (path : System.FilePath) (prog : Compile.IRProgram) : IO Unit :=
-  writeModule path (Wasm.Gen.genWasm prog)
+  match Wasm.Gen.genWasmChecked prog with
+  | .ok (m, _) => writeModule path m
+  | .error why => throw (IO.userError why)
 
 end NoemaShell.WasmWrite

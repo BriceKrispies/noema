@@ -68,7 +68,9 @@ def incrCall (sv : Server) (m : String) (p : J) : Option (R (Server × J)) :=
     match Compile.lower rv.snapshot e with
     | .error _ => fail eRejected "lowering failed"
     | .ok prog =>
-      let (m, info) := Wasm.Gen.genWasmInfo prog
+      match Wasm.Gen.genWasmChecked prog with
+      | .error why => fail eRejected why
+      | .ok (m, info) =>
       let diags := Wasm.validate m
       let (wo, _) := Wasm.Diff.runWasm m info grants Wasm.Diff.noHost
       let bytes := Wasm.encodeBytes m

@@ -65,7 +65,8 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
 
 ## 4. Kernel (implemented, `Noema.Core`)
 
-* `Ty`: `int | bool | str | unit | u64 | tvar i | arrow dom eff cod | adt name args`.
+* `Ty`: `int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 |
+  bytes | tvar i | arrow dom eff cod | adt name args`.
   `arrow` carries its latent effect list. Rank-1 polymorphism: definitions and
   algebraic types take type parameters `tvar 0..n-1`, instantiated explicitly
   (`ref d targs`, `con t targs k args`).
@@ -73,6 +74,44 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   argument, 1 = self), `app`, `letE`, `ref`, `con`, `case` (exhaustive by
   construction: one alternative per constructor), `prim`, `ite`,
   `perform op arg`, `fail ty msg`.
+* Machine numbers and buffers (`Noema.Core.Num`, WG-6232), all defined in pure
+  Lean over bit patterns (no hardware `Float`):
+  * fixed-width integers `u8 u16 u32 u64` (unsigned) and `i32 i64` (two's
+    complement), primitive families `iBin op w` (wrapping `add sub mul`,
+    checked `addChecked subChecked mulChecked`, truncating `div rem`, `and or
+    xor`, `shl shr`), `iUn` (`not`, wrapping `neg`), `iCmp`, `iConv src dst`
+    (zext/sext/trunc/reinterpret), `iOfInt` (range-checked), `iToInt`. Division
+    by zero and signed `MIN / -1` (also for `rem`) are structured failures; a
+    shift amount that is negative or ≥ the width is a structured failure (nyn
+    §36/§96), never masked; `shr` is arithmetic on signed widths.
+  * IEEE-754 binary32/binary64 (`f32`, `f64`): `fBin` (`add sub mul div min
+    max`), `fUn` (`neg abs sqrt`), `fFma` (one rounding), `fCmp` (ordered `eq lt
+    le gt ge`; `ne` is unordered-or-unequal), `fUno`, `fExt` (f32→f64), `fTrunc`
+    (f64→f32), `fOfInt`, `fToInt` (truncation to `int`, NaN/∞ fail),
+    `fToIntSat w dst` (truncate and saturate, NaN → 0: nyn §37, LLVM
+    `fpto[su]i.sat`), `fToBits`/`fOfBits`. Round to nearest even only;
+    subnormals supported. NaN policy = x86-64 SSE: NaN operands give the first
+    NaN operand quieted; invalid operations give the default NaN
+    `0xFFC00000`/`0xFFF8000000000000`; `min`/`max` are `minss`/`maxss`
+    (= nyn's `select(a < b, a, b)`), not IEEE `minNum`/`minimum`. Bit-exact
+    vectors are `#guard`ed in `Noema.Core.NumVectors`.
+  * immutable byte buffers `bytes`: `bytesMake len fill`, `bytesLen`,
+    `bytesGet k`/`bytesSet k` (scalar `k` at a byte offset, little endian),
+    `bytesSlice`, `bytesConcat`; out of bounds is a structured failure; `set`
+    returns a new buffer.
+* **Foreign functions** (`SemObject.foreign`, `Prim.callForeign id params res`):
+  a `foreign` object declares a pure function implemented by a trusted C symbol
+  (parameter and result types must be base types). It is pure *by
+  declaration*: foreign declarations and the symbols linked for them are part
+  of the **trusted base**, like the Lean kernel and the shell. A call carries
+  the signature it is typed at; `Check.wfSnapshot` reports calls whose
+  signature differs from the object's. The reference machine never runs
+  foreign code: a foreign call is a structured failure there
+  (`Prim.eval_callForeign`), so the kernel stays pure; backends that link the
+  symbol may run it (none does yet: the native and Wasm backends refuse foreign
+  calls at generation time). `SemObject.mir version bytes` and
+  `SemObject.spirv bytes` hold opaque nyn MIR and SPIR-V modules (no semantics
+  yet; canonical, JSON and persisted encodings only).
 * `HasType P Γ E e τ` (`Noema.Core.Typing`), `Program.WellTyped`.
 * `step : Program → Config → Step` (CEK machine); `run P fuel c` returns an
   `Outcome` (`value | request | failed | stuck | exhausted c`) and steps used.

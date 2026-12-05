@@ -82,6 +82,9 @@ def enumTy (P : Program) : Nat → Ty → Except String (List Value)
   | _, .int => .error "int is not a finite type"
   | _, .str => .error "str is not a finite type"
   | _, .u64 => .error "u64 is not enumerable (2^64 values)"
+  | _, .u8 | _, .u16 | _, .u32 | _, .i32 | _, .i64 => .error "fixed-width integer types are not enumerated"
+  | _, .f32 | _, .f64 => .error "floating-point types are not enumerated"
+  | _, .bytes => .error "bytes is not a finite type"
   | _, .tvar _ => .error "a type variable is not a finite type"
   | _, .arrow _ _ _ => .error "function types are not finite types"
   | 0, .adt t _ => .error s!"type {t}: nesting limit reached (recursive types are not finite)"
@@ -188,6 +191,8 @@ theorem enumTy_sound (P : Program) :
   | d, .unit, xs, h, v, hv => by
     simp [enumTy] at h; subst h; simp at hv; subst hv; exact ValTy.lit (l := .unit)
   | _, .int, _, h, _, _ | _, .str, _, h, _, _ | _, .u64, _, h, _, _ | _, .tvar _, _, h, _, _
+  | _, .u8, _, h, _, _ | _, .u16, _, h, _, _ | _, .u32, _, h, _, _ | _, .i32, _, h, _, _
+  | _, .i64, _, h, _, _ | _, .f32, _, h, _, _ | _, .f64, _, h, _, _ | _, .bytes, _, h, _, _
   | _, .arrow _ _ _, _, h, _, _ | 0, .adt _ _, _, h, _, _ => by simp [enumTy] at h
   | d + 1, .adt t targs, xs, h, v, hv => by
     simp only [enumTy] at h
@@ -211,6 +216,8 @@ theorem enumTy_complete (P : Program) :
     cases l <;> simp [Lit.ty] at hl
     simp
   | _, .int, _, _, h, _ | _, .str, _, _, h, _ | _, .u64, _, _, h, _ | _, .tvar _, _, _, h, _
+  | _, .u8, _, _, h, _ | _, .u16, _, _, h, _ | _, .u32, _, _, h, _ | _, .i32, _, _, h, _
+  | _, .i64, _, _, h, _ | _, .f32, _, _, h, _ | _, .f64, _, _, h, _ | _, .bytes, _, _, h, _
   | _, .arrow _ _ _, _, _, h, _ | 0, .adt _ _, _, _, h, _ => by simp [enumTy] at h
   | d + 1, .adt t targs, xs, v, h, hv => by
     simp only [enumTy] at h

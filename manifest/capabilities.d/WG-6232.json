@@ -1,0 +1,46 @@
+[
+  {
+    "capability": "Fixed-width integers u8 u16 u32 u64 i32 i64: wrapping and checked arithmetic, truncating div/rem with structured failures, bitwise ops, trapping shifts, comparisons, zext/sext/trunc and int conversions",
+    "status": "implemented",
+    "modules": ["Noema.Core.Num", "Noema.Core.Syntax", "Noema.Core.Safety", "Noema.Core.Check"],
+    "limitations": [
+      "Shift amounts that are negative or >= the width are structured failures (nyn spec §36/§96), not masked.",
+      "Signed MIN / -1 is a structured failure for both div and rem."
+    ]
+  },
+  {
+    "capability": "IEEE-754 binary32/binary64 in pure Lean over bit patterns (round to nearest even): add sub mul div sqrt fma neg abs min max, ordered/unordered comparisons, f32<->f64, int<->float, saturating float->fixed-width, bit casts; x86-64 SSE NaN policy; bit-exact #guard vectors",
+    "status": "implemented",
+    "modules": ["Noema.Core.Num", "Noema.Core.NumVectors"],
+    "limitations": [
+      "Only round-to-nearest-even; no other rounding modes and no exception flags.",
+      "min/max follow minss/maxss (second operand on NaN or equal zeros), not IEEE minNum/minimum.",
+      "Correctness is evidenced by test vectors and an out-of-repository hardware cross-check, not by a proof against an IEEE model."
+    ]
+  },
+  {
+    "capability": "Immutable bytes type: make, length, little-endian scalar get/set at byte offsets with structured out-of-bounds failure, slice, concat",
+    "status": "implemented",
+    "modules": ["Noema.Core.Num", "Noema.Core.Syntax"],
+    "limitations": ["Buffers are List UInt8; set copies the buffer."]
+  },
+  {
+    "capability": "SemObject kinds foreign, mir, spirv with kind, deps, canonical, JSON and persisted codecs and text projection; callForeign primitive (structured failure on the reference machine); foreign functions documented as trusted base",
+    "status": "implemented",
+    "modules": ["Noema.Graph.Object", "Noema.Graph.Canon", "Noema.Graph.Deps", "Noema.Api.Codec", "Noema.Project.Text", "Noema.Core.Check"],
+    "limitations": [
+      "mir and spirv objects are opaque payloads with no semantics yet.",
+      "The JSON round-trip theorem decPrimJ_encPrimJ excludes callForeign; Prim.ofName_name is stated for the original 27 named primitives only (parameterised primitives use structured JSON instead of names).",
+      "Noema.Proof.Decide does not enumerate the new types."
+    ]
+  },
+  {
+    "capability": "Backend coverage of the new primitives: LeanGen emits everything except foreign calls; Wasm refuses every new type and primitive with a structured unsupported error at generation time",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen", "Noema.Wasm.Gen", "Noema.Api.Server", "NoemaShell.ExecMethods", "NoemaShell.WasmWrite"],
+    "limitations": [
+      "Wasm: no new type, literal or primitive is compiled (genWasmChecked refuses them).",
+      "LeanGen: callForeign is refused (genLeanChecked); no backend links foreign symbols yet."
+    ]
+  }
+]

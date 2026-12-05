@@ -1,5 +1,6 @@
 import Noema.Graph.Object
 import Noema.Core.Safety
+import Noema.Graph.Canon
 /-!
 # The `meta.` package: Noema programs as Noema values
 
@@ -13,7 +14,12 @@ Representation (see `Noema.Meta.Quote`):
 * strings are kernel `str`, booleans `bool`, `u64` payloads `u64` literals;
 * lists are `meta.List 'a` (`nil` | `cons 'a (meta.List 'a)`);
 * every other syntactic category is the algebraic type of the same name, with
-  constructors in the order of the Lean inductive (`Ty`, `Lit`, `Prim`, `Expr`).
+  constructors in the order of the Lean inductive (`Ty`, `Lit`, `Prim`, `Expr`),
+  except that the WG-6232 types (`u8` … `bytes`) follow `adt` in `meta.Ty`;
+* fixed-width, float and byte literals are literals of their own type; the
+  enumeration parameters of primitives (`IntWidth`, `IntOp`, …) are `int`s
+  numbered as in the canonical encoding (`Noema.Canon`, `IntWidth.toN` …), and a
+  `meta.Prim` constructor index is the canonical tag `Canon.primToNat`.
 
 A metaprogram's output is data only; see `Noema.Meta.Propose`.
 -/
@@ -44,13 +50,27 @@ def listDecl : TypeDecl :=
 def tyDecl : TypeDecl :=
   ⟨0, [mkCtor "int", mkCtor "bool", mkCtor "str", mkCtor "unit", mkCtor "u64",
        mkCtor "tvar" [.int], mkCtor "arrow" [tTy, tList .str, tTy],
-       mkCtor "adt" [.str, tList tTy]]⟩
+       mkCtor "adt" [.str, tList tTy], mkCtor "u8", mkCtor "u16", mkCtor "u32", mkCtor "i32",
+       mkCtor "i64", mkCtor "f32", mkCtor "f64", mkCtor "bytes"]⟩
 
 def litDecl : TypeDecl :=
   ⟨0, [mkCtor "int" [.int], mkCtor "bool" [.bool], mkCtor "str" [.str], mkCtor "unit",
-       mkCtor "u64" [.u64]]⟩
+       mkCtor "u64" [.u64], mkCtor "u8" [.u8], mkCtor "u16" [.u16], mkCtor "u32" [.u32],
+       mkCtor "i32" [.i32], mkCtor "i64" [.i64], mkCtor "f32" [.f32], mkCtor "f64" [.f64],
+       mkCtor "bytes" [.bytes]]⟩
 
-def primDecl : TypeDecl := ⟨0, primNames.map fun n => mkCtor n⟩
+/-- Constructors of the parameterised primitives (canonical tags 27 – 51). -/
+def primParamCtors : List CtorDecl :=
+  [mkCtor "iBin" [.int, .int], mkCtor "iUn" [.int, .int], mkCtor "iCmp" [.int, .int],
+   mkCtor "iConv" [.int, .int], mkCtor "iOfInt" [.int], mkCtor "iToInt" [.int],
+   mkCtor "fBin" [.int, .int], mkCtor "fUn" [.int, .int], mkCtor "fFma" [.int],
+   mkCtor "fCmp" [.int, .int], mkCtor "fUno" [.int], mkCtor "fExt", mkCtor "fTrunc",
+   mkCtor "fOfInt" [.int], mkCtor "fToInt" [.int], mkCtor "fToIntSat" [.int, .int],
+   mkCtor "fToBits" [.int], mkCtor "fOfBits" [.int], mkCtor "bytesMake", mkCtor "bytesLen",
+   mkCtor "bytesGet" [.int], mkCtor "bytesSet" [.int], mkCtor "bytesSlice", mkCtor "bytesConcat",
+   mkCtor "callForeign" [.str, tList tTy, tTy]]
+
+def primDecl : TypeDecl := ⟨0, primNames.map (fun n => mkCtor n) ++ primParamCtors⟩
 
 def exprDecl : TypeDecl :=
   ⟨0, [mkCtor "var" [.int], mkCtor "lit" [tLit],

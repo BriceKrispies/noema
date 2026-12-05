@@ -31,12 +31,22 @@ def joinWith (sep : String) : List String → String
   | [s] => s
   | s :: ss => s ++ sep ++ joinWith sep ss
 
+def hexNat (n : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 n)
+
+/-- Textual literal: fixed-width integers by their integer meaning with a width
+suffix, floats by their IEEE bit pattern, byte buffers as hexadecimal bytes. -/
+def litText : Lit → String
+  | .int v => toString v | .bool b => toString b | .str s => Json.quote s
+  | .unit => "()" | .u64 v => s!"{v}u64"
+  | .u8 v => s!"{v}u8" | .u16 v => s!"{v}u16" | .u32 v => s!"{v}u32"
+  | .i32 v => s!"{IntWidth.i32.toInt v.toNat}i32" | .i64 v => s!"{IntWidth.i64.toInt v.toNat}i64"
+  | .f32 v => s!"f32bits({hexNat v.toNat})" | .f64 v => s!"f64bits({hexNat v.toNat})"
+  | .bytes v => "bytes[" ++ joinWith " " (v.map fun b => hexNat b.toNat) ++ "]"
+
 mutual
 def pretty (ctx : List String) : Expr → String
   | .var i => nameAt ctx i
-  | .lit l => match l with
-    | .int v => toString v | .bool b => toString b | .str s => Json.quote s
-    | .unit => "()" | .u64 v => s!"{v}u64"
+  | .lit l => litText l
   | .fn dom eff cod body =>
     let self := s!"f{ctx.length}"
     let x := binderName (ctx.length + 1)
@@ -91,6 +101,10 @@ def objectLine (id : ObjId) : SemObject → String
   | .evidence e => s!"evidence {id} for {e.prop}"
   | .resource r => s!"resource {id} on {r.target}"
   | .note t _ => s!"note {id} on {t}"
+  | .foreign d =>
+    s!"foreign {id}({Ty.fmtList d.params}) : {d.res} = trusted C symbol {d.symbol} -- {d.trust}"
+  | .mir v b => s!"mir {id} : format version {v}, {b.length} bytes (opaque)"
+  | .spirv b => s!"spirv {id} : {b.length} bytes (opaque)"
 
 /-- Full textual projection of a snapshot. -/
 def _root_.Noema.Snapshot.toText (s : Snapshot) : String :=

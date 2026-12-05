@@ -22,8 +22,14 @@ def Ty.refsList : List Ty → List ObjId
   | t :: ts => Ty.refs t ++ Ty.refsList ts
 end
 
+/-- Identities a primitive refers to: the foreign object a foreign call names. -/
+def Prim.refs : Prim → List ObjId
+  | .callForeign id _ _ => [id]
+  | _ => []
+
 mutual
-/-- Identities referenced by an expression (definitions, types, effects). -/
+/-- Identities referenced by an expression (definitions, types, effects,
+foreign functions). -/
 def Expr.refs : Expr → List ObjId
   | .var _ | .lit _ => []
   | .fn a e c b => Ty.refs a ++ e ++ Ty.refs c ++ Expr.refs b
@@ -32,7 +38,7 @@ def Expr.refs : Expr → List ObjId
   | .ref d ts => d :: Ty.refsList ts
   | .con t ts _ args => t :: Ty.refsList ts ++ Expr.refsList args
   | .case s alts => Expr.refs s ++ Expr.refsList alts
-  | .prim _ args => Expr.refsList args
+  | .prim p args => Prim.refs p ++ Expr.refsList args
   | .ite c t e => Expr.refs c ++ Expr.refs t ++ Expr.refs e
   | .perform op a => op :: Expr.refs a
   | .fail ty _ => Ty.refs ty
@@ -64,6 +70,7 @@ def SemObject.deps : SemObject → List ObjId
   | .evidence e => [e.prop]
   | .resource r => [r.target]
   | .note t _ => [t]
+  | .foreign _ | .mir _ _ | .spirv _ => []
 
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/
 def Snapshot.depsOf (s : Snapshot) (id : ObjId) : List ObjId :=

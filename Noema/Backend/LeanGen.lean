@@ -46,6 +46,19 @@ def litSrc : Lit → String
   | .str s => s!"(Noema.Lit.str {s.quote})"
   | .unit => "Noema.Lit.unit"
   | .u64 v => s!"(Noema.Lit.u64 {v.toNat})"
+  | .u8 v => s!"(Noema.Lit.u8 {v.toNat})"
+  | .u16 v => s!"(Noema.Lit.u16 {v.toNat})"
+  | .u32 v => s!"(Noema.Lit.u32 {v.toNat})"
+  | .i32 v => s!"(Noema.Lit.i32 {v.toNat})"
+  | .i64 v => s!"(Noema.Lit.i64 {v.toNat})"
+  | .f32 v => s!"(Noema.Lit.f32 {v.toNat})"
+  | .f64 v => s!"(Noema.Lit.f64 {v.toNat})"
+  | .bytes v => "(Noema.Lit.bytes [" ++ ", ".intercalate (v.map fun b => toString b.toNat) ++ "])"
+
+/-- A primitive as a Lean term (parenthesised when it has parameters). -/
+def primSrc (p : Prim) : String :=
+  let s := reprStr p
+  if s.contains ' ' then "(" ++ s ++ ")" else s
 
 def strListSrc (xs : List String) : String := "[" ++ ", ".intercalate (xs.map String.quote) ++ "]"
 
@@ -115,7 +128,7 @@ def genK (ng : Nat) (d : Nat) (ce : CEnv) : IRExpr → (Nat → String → Strin
       bindSrc (s!"(caseV {x} {ce.capture} (fun tag e{d1} => match tag with" ++
         genAlts ng (d1 + 1) s!"e{d1}" 0 alts ++ " | _ => stuckV \"missing case alternative\"))") d1 k
   | .prim p args, k =>
-    genArgs ng d ce args [] fun d1 xs => bindSrc s!"(primV {reprStr p} [{", ".intercalate xs}])" d1 k
+    genArgs ng d ce args [] fun d1 xs => bindSrc s!"(primV {primSrc p} [{", ".intercalate xs}])" d1 k
   | .ite c t e, k =>
     genK ng d ce c fun d1 x =>
       bindSrc (s!"(iteV {x} (fun _ => " ++ genK ng (d1 + 1) ce t pureK ++ ") (fun _ => " ++
@@ -176,6 +189,35 @@ def genLean (prog : IRProgram) (m : AuthorityManifest) : String :=
   "end\n\nend NoemaGen\n\n" ++
   "def main (args : List String) : IO UInt32 :=\n" ++
   "  NoemaShell.Rt.runMain NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry\n"
+
+mutual
+/-- Foreign calls in an IR expression: the native backend does not link foreign
+symbols yet, so it refuses them at generation time (`genLeanChecked`). -/
+def foreignCallsE : IRExpr → List String
+  | .prim (.callForeign id _ _) args => id :: foreignCallsEs args
+  | .prim _ args | .con _ _ args => foreignCallsEs args
+  | .app f x | .letE f x => foreignCallsE f ++ foreignCallsE x
+  | .case s alts => foreignCallsE s ++ foreignCallsEs alts
+  | .ite c t e => foreignCallsE c ++ foreignCallsE t ++ foreignCallsE e
+  | .perform _ x => foreignCallsE x
+  | .var _ | .lit _ | .mkClo _ | .global _ | .fail _ => []
+def foreignCallsEs : List IRExpr → List String
+  | [] => []
+  | e :: es => foreignCallsE e ++ foreignCallsEs es
+end
+
+def foreignCalls (prog : IRProgram) : List String :=
+  prog.funs.flatMap (fun f => foreignCallsE f.body) ++
+  prog.globals.flatMap (fun g => foreignCallsE g.body) ++ foreignCallsE prog.entry
+
+/-- `genLean`, refusing (structured error, at generation time) what the native
+backend does not support: calls of foreign functions.  Every other primitive,
+including the fixed-width, floating-point and byte-buffer ones, runs through
+`Prim.eval` (`primV`), so it computes exactly the reference semantics. -/
+def genLeanChecked (prog : IRProgram) (m : AuthorityManifest) : Except String String :=
+  match foreignCalls prog with
+  | [] => .ok (genLean prog m)
+  | id :: _ => .error s!"unsupported in the native backend: foreign call '{id}'"
 
 /-! ## Sample (checked at build time) -/
 

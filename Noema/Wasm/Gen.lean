@@ -112,7 +112,10 @@ def msgDiv0 : String := "division by zero"
 def msgU64Ovf : String := "u64 overflow"
 def msgU64Unf : String := "u64 underflow"
 def msgU64Range : String := "u64 out of range"
-def fixedMsgs : List String := [msgDiv0, msgU64Ovf, msgU64Unf, msgU64Range, illTypedPrim]
+/-- Run-time guard for constructs outside the backend's subset; `genWasmChecked`
+refuses such programs before code generation, so it is never reached from there. -/
+def msgUnsupported : String := "unsupported in the wasm backend"
+def fixedMsgs : List String := [msgDiv0, msgU64Ovf, msgU64Unf, msgU64Range, illTypedPrim, msgUnsupported]
 
 def minI64 : Int := -(2 ^ 63)
 def maxI64 : Int := 2 ^ 63 - 1
@@ -265,6 +268,8 @@ def primFunc (cx : Cx) : Prim → Func
       [lg 1, cx.c .boxU64]⟩
   | .u64ToInt =>
     ⟨tII, [.i64], un64 0 ++ [lt 1, i64c 0, .i64Rel .ltS] ++ guardTrap cx.range ++ [lg 1, cx.c .boxInt]⟩
+  -- Not in `allPrims`, so never instantiated (`genE` guards, `genWasmChecked` refuses).
+  | _ => ⟨tI, [], [.unreachable]⟩
 
 def boxI64 (cx : Cx) (kind : Nat) : Func :=
   ⟨tLI, [.i32], [i32c 16, cx.c .alloc, lt 1, i32c kind, st 0, lg 1, lg 0, .i64Store 8, lg 1]⟩
@@ -357,6 +362,7 @@ def genLit (cx : Cx) : Lit → List Instr
   | .unit => [i32c unitAddr]
   | .str s => [i32c (cx.str s)]
   | .u64 v => [.i64Const v, cx.c .boxU64]
+  | _ => cx.failMsg msgUnsupported ++ [.unreachable]
 
 def primArity (p : Prim) : Nat := p.sig.1.length
 
@@ -391,7 +397,9 @@ def genE (cx : Cx) : IRExpr → GenM (List Instr)
           ca ++ [lg saved, ls 0])
   | .prim p args => do
     let cs ← genEs cx args
-    if args.length = primArity p then pure (cs ++ [cx.c (.prim p)])
+    if !allPrims.contains p then
+      pure (cs ++ List.replicate args.length .drop ++ cx.failMsg msgUnsupported ++ [.unreachable])
+    else if args.length = primArity p then pure (cs ++ [cx.c (.prim p)])
     else pure (cs ++ List.replicate args.length .drop ++ cx.failMsg illTypedPrim ++ [.unreachable])
   | .ite c t e => do
     let cc ← genE cx c
@@ -521,6 +529,42 @@ def genWasmInfo (prog : IRProgram) : Module × Info :=
 /-- The Wasm module of an IR program; its export `main : () → i32` evaluates the
 entry expression and returns a pointer to the boxed result. -/
 def genWasm (prog : IRProgram) : Module := (genWasmInfo prog).1
+
+/-- Literals the backend represents (fixed-width integers other than `u64`, floats
+and byte buffers have no box layout yet). -/
+def litSupported : Lit → Bool
+  | .int _ | .bool _ | .str _ | .unit | .u64 _ => true
+  | _ => false
+
+mutual
+/-- Constructs of an IR expression outside the backend's subset. -/
+def unsupportedE : IRExpr → List String
+  | .lit l => if litSupported l then [] else [s!"literal of type {l.ty.fmt}"]
+  | .prim p args =>
+    (if allPrims.contains p then [] else [s!"primitive {reprStr p}"]) ++ unsupportedEs args
+  | .app f x | .letE f x => unsupportedE f ++ unsupportedE x
+  | .con _ _ args => unsupportedEs args
+  | .case s alts => unsupportedE s ++ unsupportedEs alts
+  | .ite c t e => unsupportedE c ++ unsupportedE t ++ unsupportedE e
+  | .perform _ x => unsupportedE x
+  | .var _ | .mkClo _ | .global _ | .fail _ => []
+def unsupportedEs : List IRExpr → List String
+  | [] => []
+  | e :: es => unsupportedE e ++ unsupportedEs es
+end
+
+/-- Every construct of a program the backend does not support. -/
+def unsupported (prog : IRProgram) : List String :=
+  prog.funs.flatMap (fun f => unsupportedE f.body) ++
+  prog.globals.flatMap (fun g => unsupportedE g.body) ++ unsupportedE prog.entry
+
+/-- Code generation that refuses (structured error, at generation time) programs
+using constructs outside the backend's subset: fixed-width integers other than
+`u64`, floating point, byte buffers and foreign calls. -/
+def genWasmChecked (prog : IRProgram) : Except String (Module × Info) :=
+  match unsupported prog with
+  | [] => .ok (genWasmInfo prog)
+  | u :: _ => .error s!"unsupported in the wasm backend: {u}"
 
 /-- The import names a generated module needs granted (one per effect operation). -/
 def requiredImports (prog : IRProgram) : List String :=

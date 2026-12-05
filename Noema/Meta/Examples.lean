@@ -41,13 +41,13 @@ private def exprAltsLit (litAlt : NExpr) (d : NExpr) : List (List String × NExp
 /-- `lit l` with `l = int n`, `n = 0` ⇒ the rewritten first argument. -/
 private def litCheck (d : NExpr) : NExpr :=
   .case (v "l")
-    [(["n"], .ite (eq (v "n") (int 0)) (rn (v "h")) d),
-     (["_"], d), (["_"], d), ([], d), (["_"], d)]
+    ((["n"], .ite (eq (v "n") (int 0)) (rn (v "h")) d) ::
+      (litDecl.ctors.drop 1).map fun c => (blanks c.fields.length, d))
 
 private def primAlt : NExpr :=
   .letE "d" (ce 8 [v "p", rl (v "as")])
     (.case (v "p")
-      ((List.range primNames.length).map fun k =>
+      ((List.range primDecl.ctors.length).map fun k =>
         if k = 0 then
           ([], .case (v "as")
             [([], v "d"),
@@ -56,7 +56,7 @@ private def primAlt : NExpr :=
                 (["h2", "t2"], .case (v "t2")
                   [([], .case (v "h2") (exprAltsLit (litCheck (v "d")) (v "d"))),
                    (["_", "_"], v "d")])])])
-        else ([], v "d")))
+        else (blanks ((primDecl.ctors.getD k default).fields.length), v "d")))
 
 private def renameBody : NExpr :=
   lam "e" E E (.case (v "e")
