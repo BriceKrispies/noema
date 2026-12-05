@@ -34,3 +34,11 @@ import Noema.Txn.Pipeline
 import Noema.Txn.Rebase
 import Noema.Txn.Proposal
 import Noema.Merge.ThreeWay
+import Noema.Persist.Hex
+import Noema.Persist.Codec
+import Noema.Persist.Rows
+import Noema.Persist.Encode
+import Noema.Persist.Decode
+import Noema.Persist.Roundtrip
+import Noema.Persist.Sound
+import Noema.Persist.Ops

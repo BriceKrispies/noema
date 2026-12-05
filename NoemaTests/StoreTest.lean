@@ -1,0 +1,296 @@
+import Noema
+import NoemaShell.Store
+/-!
+# Store persistence test (WG-6223)
+
+Builds a store with several commits, a branch and a proposal; persists it to a
+temporary SQLite file; reloads and compares; exercises export/import,
+backup/restore, GC, a simulated concurrent writer, a v1 to v2 migration and
+nine corruption cases.  One line per case; exit code 1 on any failure.
+-/
+open Noema Noema.Persist NoemaShell.Store NoemaShell.Sqlite
+
+structure Counter where
+  pass : IO.Ref Nat
+  fail : IO.Ref Nat
+
+def Counter.report (c : Counter) (name : String) (ok : Bool) (detail : String := "") : IO Unit := do
+  if ok then
+    c.pass.modify (· + 1)
+    IO.println s!"PASS {name}"
+  else
+    c.fail.modify (· + 1)
+    IO.println s!"FAIL {name}: {detail}"
+
+/-- The object table has no order in SQL: compare it sorted by content id. -/
+def norm (r : Rows) : Rows :=
+  { r with objects := r.objects.mergeSort fun a b => decide (a.contentId ≤ b.contentId) }
+
+/-- Structural equality of stores: rows, snapshots, branches, clock. -/
+def storeEq (a b : Store) : Bool :=
+  norm (encodeStore a) == norm (encodeStore b) && a.revs.map (·.snapshot) == b.revs.map (·.snapshot) &&
+    a.branches == b.branches && a.clock == b.clock && a.revs.length == b.revs.length
+
+def snapOf (xs : List (ObjId × SemObject)) : Snapshot :=
+  xs.foldl (fun s p => s.insert p.1 p.2) Snapshot.empty
+
+def okOr {α : Type} (r : Except Rejection α) : IO α :=
+  match r with
+  | .ok a => pure a
+  | .error e => throw (IO.userError s!"unexpected rejection: {repr e}")
+
+def run {α : Type} (x : M α) : IO (Except StoreError α) := x.run
+
+def expectOk {α : Type} (c : Counter) (name : String) (x : M α) : IO (Option α) := do
+  match ← run x with
+  | .ok a => c.report name true; pure (some a)
+  | .error e => c.report name false e.describe; pure none
+
+/-- Expect a failure satisfying `p`; prints the diagnostic. -/
+def expectErr {α : Type} (c : Counter) (name : String) (p : StoreError → Bool) (x : M α) : IO Unit := do
+  match ← run x with
+  | .ok _ => c.report name false "unexpectedly succeeded"
+  | .error e =>
+    if p e then c.report s!"{name} -> {e.describe}" true
+    else c.report name false s!"wrong diagnostic: {e.describe}"
+
+def isPersist (p : PersistError → Bool) : StoreError → Bool
+  | .persist e => p e
+  | _ => false
+
+def exec' (path : String) (stmts : List (String × Array (Option String))) : IO Unit := do
+  let db ← openDb path
+  exec db "PRAGMA foreign_keys = OFF"
+  for (q, ps) in stmts do exec db q ps
+  close db
+
+/-- A fresh copy of the database at `src` (via `VACUUM INTO`) at `dst`. -/
+def copyDb (src dst : String) : IO Unit := do
+  let db ← openDb src
+  exec db "VACUUM INTO ?" #[some dst]
+  close db
+
+def main : IO UInt32 := do
+  let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
+  let dir ← IO.FS.createTempDir
+  let p (n : String) : String := (dir / n).toString
+  IO.println s!"temp dir: {dir}"
+  -- ---- build the store -------------------------------------------------
+  let s0 := Store.initial
+  let snap1 := snapOf [("app.a", .note "app.a" "first note"), ("app.k", .defn ⟨0, .int, .lit (.int 42)⟩)]
+  let (s1, _) := s0.commitRev "main" [0] snap1 "alice" "add a and k" 10 [("p0", .proven)]
+  -- a real transaction through the commit pipeline
+  let V : Verifier := ⟨fun _ _ _ => (.unresolved, "")⟩
+  let P : CommitPolicy := { roles := [{ name := "dev", prefixes := ["app."] }], requireProofs := false }
+  let t : Txn := { branch := "main", base := 1, ops := [.put "app.b" (.note "app.b" "second \"quoted\" note ✓")],
+                   author := "bob", role := "dev", message := "add b through the pipeline", time := 20 }
+  let (s2, _) ← okOr (Txn.commit V P s1 t)
+  let s3 ← okOr (s2.createBranch "feature" 1)
+  let snap3 := (snapOf [("app.a", .note "app.a" "first note"), ("app.t", .type ⟨0, [⟨"A", []⟩]⟩),
+      ("app.p", .prop ⟨.contract, .holds (.lit (.bool true))⟩)])
+  let (s4, _) := s3.commitRev "feature" [1] snap3 "carol" "feature work" 30 []
+  let prop : Proposal :=
+    { id := 0
+      txn := { branch := "main", base := 2, ops := [.put "app.z" (.note "app.z" "z"), .remove "app.a"],
+               author := "dave", role := "dev", message := "proposal" }
+      preview :=
+        { result := snap1, diff := { added := ["app.z"], removed := ["app.a"], changed := [] },
+          problems := [.notWF, .typeErrors [("app.k", .mismatch .int .bool "body")]],
+          analysis := { classes := [("app.z", .added)], changed := ["app.z"], affectedOld := [],
+                        affectedNew := ["app.z"], newHostOps := [] },
+          obligations := [{ key := "p1", kind := .equivalence "app.k", stmt := some (.holds (.lit (.bool true))) }],
+          verified := [] }
+      approvals := ["erin"], state := .pending }
+  let s5 : Store := { s4 with proposals := [prop], nextProposal := 1 }
+  let (s6, _) := s5.commitRev "main" [2, 3] (snapOf [("app.a", .note "app.a" "merged")]) "alice" "merge feature" 40 []
+  c.report "built a store with 5 revisions (4 commits), 2 branches and a proposal" (s6.revs.length == 5 && s6.branches.length == 2 && s6.proposals.length == 1)
+  -- ---- persist step by step, reload, compare -------------------------------
+  let dbPath := p "store.db"
+  let some db ← expectOk c "openStore creates the schema and the initial store" (openStore dbPath) | return 1
+  if let some l0 ← expectOk c "loadStore of the fresh database" (loadStore db) then
+    c.report "fresh database equals Store.initial" (storeEq l0 s0)
+  let steps := [(s0, s1), (s1, s2), (s2, s3), (s3, s4), (s4, s5), (s5, s6)]
+  let mut ok := true
+  for (a, b) in steps do
+    match ← run (appendCommit db a b) with
+    | .ok _ => pure ()
+    | .error e => ok := false; IO.println s!"  append failed: {e.describe}"
+  c.report "appendCommit for 6 incremental steps" ok
+  let some l6 ← expectOk c "loadStore after the commits" (loadStore db) | return 1
+  c.report "reloaded store equals the in-memory store (snapshots, branches, clock)" (storeEq l6 s6)
+  c.report "proposal (txn, preview, approvals) survives persistence"
+    (l6.proposals.length == 1 && (l6.proposals.map encProposal) == [encProposal prop])
+  if let some rows ← expectOk c "readRows" (withTx db "BEGIN" (readRows db)) then
+    c.report "incremental writes produce exactly the rows of encodeStore (merge = rewrite, objects as a set)"
+      (norm rows == norm (encodeStore s6))
+  if let some _ ← expectOk c "integrityCheck of a healthy database" (integrityCheck db) then pure ()
+  -- reopening an existing database
+  close db
+  let some db ← expectOk c "reopen existing database" (openStore dbPath) | return 1
+  -- ---- append refuses a non-extension -------------------------------------
+  expectErr c "appendCommit of a store that does not extend the base" (fun e => match e with | .notAppend _ => true | _ => false)
+    (appendCommit db s6 s2)
+  -- ---- export / import ----------------------------------------------------
+  let exportPath := p "store.noema"
+  discard <| expectOk c "exportFile" (exportFile db exportPath)
+  let importedPath := p "imported.db"
+  if let some db2 ← expectOk c "importFile into a new database" (importFile exportPath importedPath) then
+    if let some l ← expectOk c "loadStore of the imported database" (loadStore db2) then
+      c.report "imported store equals the original" (storeEq l s6)
+    close db2
+  -- the file is canonical: exporting the imported database gives the same bytes
+  let db2 ← openDb importedPath
+  let exp2 := p "store2.noema"
+  discard <| expectOk c "re-export of the imported database" (exportFile db2 exp2)
+  close db2
+  let b1 ← IO.FS.readBinFile exportPath
+  let b2 ← IO.FS.readBinFile exp2
+  c.report "export(import(export db)) is byte-identical" (b1 == b2)
+  -- corrupted export files are refused
+  let truncated := p "truncated.noema"
+  IO.FS.writeBinFile truncated (b1.extract 0 (b1.size / 2))
+  expectErr c "importFile of a truncated file" (fun e => match e with | .file _ => true | _ => false)
+    (importFile truncated (p "never1.db"))
+  let flipped := p "flipped.noema"
+  let mid := b1.size * 3 / 4
+  IO.FS.writeBinFile flipped (b1.set! mid (b1.get! mid ^^^ 0x01))
+  expectErr c "importFile of a file with one flipped bit" (fun _ => true) (importFile flipped (p "never2.db"))
+  -- ---- backup / restore -----------------------------------------------------
+  let backupPath := p "backup.db"
+  discard <| expectOk c "backup (VACUUM INTO) and verify copy" (backup db backupPath)
+  let restoredPath := p "restored.db"
+  if let some rs ← expectOk c "restore from backup" (restore backupPath restoredPath) then
+    c.report "restored store equals the original" (storeEq rs s6)
+  let dbr ← openDb restoredPath
+  if let some l ← expectOk c "loadStore of the restored database" (loadStore dbr) then
+    c.report "restored database loads to the original store" (storeEq l s6)
+  close dbr
+  expectErr c "backup refuses to overwrite an existing file" (fun e => match e with | .file _ => true | _ => false)
+    (backup db backupPath)
+  -- ---- garbage collection ---------------------------------------------------
+  let garbage := objRow (.note "gc.junk" "unreferenced")
+  exec db "INSERT INTO objects(content_id, kind, bytes) VALUES(?, ?, ?)"
+    #[some garbage.contentId, some garbage.kind, some garbage.bytes]
+  if let some l ← expectOk c "an unreferenced valid object does not stop loading" (loadStore db) then
+    c.report "store with garbage still equals the original" (storeEq l s6)
+  if let some n ← expectOk c "gc" (gc db) then
+    c.report s!"gc removed exactly the unreferenced object (removed {n})" (n == 1)
+  if let some n ← expectOk c "gc again" (gc db) then
+    c.report "gc is idempotent" (n == 0)
+  if let some l ← expectOk c "loadStore after gc" (loadStore db) then
+    c.report "gc preserves the store" (storeEq l s6)
+  -- ---- simulated concurrent writer ------------------------------------------
+  let concPath := p "conc.db"
+  let dbA ← match ← run (openStore concPath) with
+    | .ok d => pure d
+    | .error e => throw (IO.userError e.describe)
+  discard <| expectOk c "concurrent: writer A appends the base commit" (appendCommit dbA s0 s1)
+  let dbB ← match ← run (openStore concPath) with
+    | .ok d => pure d
+    | .error e => throw (IO.userError e.describe)
+  let baseB ← match ← run (loadStore dbB) with
+    | .ok s => pure s
+    | .error e => throw (IO.userError e.describe)
+  let (fromA, _) := baseB.commitRev "main" [1] (snapOf [("app.a", .note "app.a" "from A")]) "a" "A's commit" 50 []
+  let (fromB, _) := baseB.commitRev "main" [1] (snapOf [("app.a", .note "app.a" "from B")]) "b" "B's commit" 51 []
+  discard <| expectOk c "concurrent: writer A commits on the shared base" (appendCommit dbA baseB fromA)
+  expectErr c "concurrent: writer B with a stale head is refused" (fun e => match e with | .conflict _ => true | _ => false)
+    (appendCommit dbB baseB fromB)
+  -- B reloads, rebases (here: recommits on the new head) and succeeds
+  if let some cur ← expectOk c "concurrent: writer B reloads" (loadStore dbB) then
+    c.report "B sees A's commit" (storeEq cur fromA)
+    let (b2, _) := cur.commitRev "main" [2] (snapOf [("app.a", .note "app.a" "from B")]) "b" "B's commit" 51 []
+    discard <| expectOk c "concurrent: writer B appends on the fresh head" (appendCommit dbB cur b2)
+    if let some fin ← expectOk c "concurrent: final load" (loadStore dbA) then
+      c.report "both commits are in the database, in order" (storeEq fin b2 && fin.revs.length == 4)
+  close dbA
+  close dbB
+  -- the refusal rolled back: nothing of B's stale commit remains
+  -- (checked by the equality above: 4 revisions and no duplicate rows)
+  -- hash collision on write: a different object already stored under the same content id
+  let collPath := p "coll.db"
+  discard <| expectOk c "collision: create database" (do let d ← openStore collPath; liftIO (close d))
+  let newObj : SemObject := .note "app.c" "collide"
+  let fake := objRow newObj
+  exec' collPath [("INSERT INTO objects(content_id, kind, bytes) VALUES(?, ?, ?)",
+    #[some fake.contentId, some fake.kind, some "00"])]
+  let dbC ← openDb collPath
+  let (sc, _) := s0.commitRev "main" [0] (snapOf [("app.c", newObj)]) "x" "collider" 1 []
+  expectErr c "appendCommit refuses an object whose content id is taken by different bytes"
+    (isPersist fun e => match e with | .hashCollision _ => true | _ => false) (appendCommit dbC s0 sc)
+  close dbC
+  -- ---- corruption cases ---------------------------------------------------------
+  -- each runs on its own copy of the healthy database, tampered with foreign keys off
+  let corrupt (name : String) (stmts : List (String × Array (Option String)))
+      (pred : StoreError → Bool) (viaOpen : Bool := false) : IO Unit := do
+    let f := p s!"corrupt-{name}.db"
+    copyDb dbPath f
+    exec' f stmts
+    if viaOpen then
+      expectErr c s!"corruption: {name}" pred (do let d ← openStore f; liftIO (close d))
+    else
+      let d ← openDb f
+      expectErr c s!"corruption: {name}" pred (loadStore d)
+      close d
+  corrupt "object bytes replaced by another object's encoding"
+    [("UPDATE objects SET bytes = (SELECT bytes FROM objects ORDER BY content_id DESC LIMIT 1) WHERE content_id = (SELECT content_id FROM objects ORDER BY content_id LIMIT 1)", #[])]
+    (isPersist fun e => match e with | .hashMismatch _ _ => true | _ => false)
+  corrupt "object bytes not hexadecimal"
+    [("UPDATE objects SET bytes = 'zz' WHERE content_id = (SELECT content_id FROM objects ORDER BY content_id LIMIT 1)", #[])]
+    (isPersist fun e => match e with | .badHex _ => true | _ => false)
+  corrupt "object content id altered"
+    [("UPDATE objects SET content_id = 'ff' || substr(content_id, 3) WHERE content_id = (SELECT content_id FROM objects ORDER BY content_id LIMIT 1)", #[])]
+    (isPersist fun e => match e with | .hashMismatch _ _ => true | _ => false)
+  corrupt "middle revision row deleted"
+    [("DELETE FROM revisions WHERE id = 1", #[])]
+    (isPersist fun e => match e with | .badRevisionId _ _ => true | _ => false)
+  corrupt "last revision row deleted"
+    [("DELETE FROM revisions WHERE id = (SELECT MAX(id) FROM revisions)", #[])]
+    (isPersist fun e => match e with | .danglingEntries => true | _ => false)
+  corrupt "parent self-cycle"
+    [("UPDATE revisions SET parents = ? WHERE id = 1", #[some (hexStr (encParents [1]))])]
+    (isPersist fun e => match e with | .badParent 1 1 => true | _ => false)
+  corrupt "parent points forward"
+    [("UPDATE revisions SET parents = ? WHERE id = 1", #[some (hexStr (encParents [3]))])]
+    (isPersist fun e => match e with | .badParent 1 3 => true | _ => false)
+  corrupt "snapshot id altered"
+    [("UPDATE revisions SET snapshot_id = 'deadbeef' WHERE id = 2", #[])]
+    (isPersist fun e => match e with | .snapshotIdMismatch 2 => true | _ => false)
+  corrupt "first entry of a snapshot deleted"
+    [("DELETE FROM revision_entries WHERE rev = 2 AND pos = 0", #[])]
+    (isPersist fun e => match e with | .badEntryOrder 2 => true | _ => false)
+  corrupt "branch points to a missing revision"
+    [("UPDATE branches SET rev = 99 WHERE name = 'main'", #[])]
+    (isPersist fun e => match e with | .danglingBranch _ 99 => true | _ => false)
+  corrupt "wrong schema version"
+    [("UPDATE meta SET value = '99' WHERE key = 'schema_version'", #[])]
+    (isPersist fun e => match e with | .schemaVersion 99 => true | _ => false) (viaOpen := true)
+  corrupt "wrong schema version (loadStore)"
+    [("UPDATE meta SET value = '99' WHERE key = 'schema_version'", #[])]
+    (isPersist fun e => match e with | .schemaVersion 99 => true | _ => false)
+  corrupt "integer column holds text"
+    [("UPDATE branches SET pos = 'x' WHERE name = 'main'", #[])]
+    (fun e => match e with | .badCell _ => true | _ => false)
+  -- ---- migration v1 -> v2 -------------------------------------------------------
+  let v1 := p "v1.db"
+  copyDb dbPath v1
+  exec' v1 [("DROP TABLE deployments", #[]), ("UPDATE meta SET value = '1' WHERE key = 'schema_version'", #[])]
+  let dv1 ← openDb v1
+  expectErr c "version 1 image is refused by loadStore until migrated"
+    (isPersist fun e => match e with | .schemaVersion 1 => true | _ => false) (loadStore dv1)
+  close dv1
+  if let some dm ← expectOk c "openStore migrates version 1 to 2" (openStore v1) then
+    if let some l ← expectOk c "loadStore after migration" (loadStore dm) then
+      c.report "migrated store equals the original" (storeEq l s6)
+    if let some rows ← expectOk c "readRows after migration" (withTx dm "BEGIN" (readRows dm)) then
+      c.report "migrated database has version 2 and an empty deployments table"
+        (rows.version == 2 && rows.deployments.isEmpty)
+    close dm
+  -- ---- summary --------------------------------------------------------------------
+  close db
+  let np ← c.pass.get
+  let nf ← c.fail.get
+  -- remove the test's own temporary directory (created above, never shared)
+  try IO.FS.removeDirAll dir catch _ => pure ()
+  IO.println s!"{np} passed, {nf} failed"
+  return (if nf == 0 then 0 else 1)

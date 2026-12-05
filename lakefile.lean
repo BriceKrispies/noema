@@ -77,3 +77,8 @@ lean_exe noemaingest where
   exeName := "noema-ingest"
   root := `NoemaShell.IngestMain
   supportInterpreter := true
+
+/-- Persistent store test: SQLite round trips, corruption, concurrency (WG-6223). -/
+lean_exe noemastoretest where
+  exeName := "noema-store-test"
+  root := `NoemaTests.StoreTest

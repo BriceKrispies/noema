@@ -1,0 +1,34 @@
+[
+  {
+    "capability": "Pure persistence model: row types per table, canonical encodings of revision metadata, transactions, previews and proposals, encodeStore / decodeStore with full validation (hex, canonical form, content-id recomputation with distinct corruption and collision diagnostics, revision ids, parent order, snapshot well-formedness and snapshot ids, branches, proposals, derived-table references, schema version)",
+    "status": "implemented",
+    "modules": ["Noema.Persist.Hex", "Noema.Persist.Codec", "Noema.Persist.Rows", "Noema.Persist.Encode", "Noema.Persist.Decode", "Noema.Persist.Roundtrip", "Noema.Persist.Sound"],
+    "limitations": [
+      "decodeStore_encodeStore needs PersistValid (Store.Valid plus snapId = snapshotId, distinct branch names, no content-id collision between different objects); Store.Valid alone does not state these. PersistValid is preserved by commitRev (given no collision) and createBranch, but is not proven for the Txn.commit pipeline; the shell checks it at runtime because loadStore re-validates everything.",
+      "Snapshots are stored in full per revision (revision_entries), not as deltas: a commit writes one row per entry of the new snapshot (object bodies are deduplicated by content id).",
+      "The five derived-data tables (verification_results, traces, artifacts, provenance, deployments) are modelled as opaque hex rows keyed by (rev, key); decodeStore only checks that they reference existing revisions and hold hex. No later layer fills them yet.",
+      "Object-table order is not part of the model: SQL returns objects sorted by content id while encodeStore lists them in order of first use; the incremental-write theorem is exact for the model's own order."
+    ]
+  },
+  {
+    "capability": "Incremental commit rows (rowsForCommit) with proof that merging the delta equals rewriting the store; garbage-collection model (gc) with safety theorem; backup/restore through a single canonical file; schema migration v1 to v2 (adds deployments) with decode-after-migrate theorems",
+    "status": "implemented",
+    "modules": ["Noema.Persist.Encode", "Noema.Persist.Ops"],
+    "limitations": [
+      "GC safety is proven for images produced by encodeStore (which contain no garbage) and idempotence for arbitrary images; the general statement 'decodeStore r = ok s implies decodeStore (gc r) = ok s' is not proven. The shell's gc re-checks decodeStore on the collected image before deleting anything.",
+      "branches, proposals and the meta counters are replaced wholesale by a commit when they changed (small tables); only objects, revisions and entries are append-only.",
+      "Only one migration step (1 to 2) exists; migrate dispatches on the version and is the specification of the SQL the shell runs."
+    ]
+  },
+  {
+    "capability": "SQLite store shell: openStore (schema creation / migration in one transaction), loadStore (never trusts the database), appendCommit (BEGIN IMMEDIATE, optimistic concurrency, hash-collision check on write), integrityCheck, backup (VACUUM INTO), restore, exportFile / importFile (canonical binary file), gc; test executable noema-store-test",
+    "status": "implemented",
+    "modules": ["NoemaShell.Store", "NoemaTests.StoreTest"],
+    "limitations": [
+      "Conflict detection compares stored revision count, clock and branch rows with the base the commit was prepared on; it refuses rather than rebases (rebasing is the caller's job, see Noema.Txn.Rebase).",
+      "Reading a whole database is O(size); there is no lazy or partial load.",
+      "Cells come back from the FFI as text; integers are parsed with String.toNat?, so a non-numeric or negative value in an integer column is reported as badCell.",
+      "SQLite itself is trusted only for storage: file-level corruption is caught by PRAGMA integrity_check and by decodeStore, not repaired."
+    ]
+  }
+]
