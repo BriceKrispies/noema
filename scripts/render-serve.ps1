@@ -1,0 +1,170 @@
+# Supervisor of the nemora_render server (--serve) with the server genuinely inside the Noema sandbox.
+# Called by `render.poses` (mode "serve"); see NoemaShell/Render.lean and docs/SECURITY.md.
+#
+# What it does, in the order it does it (the protocol is the one of tools/nemora_render/serve/serve.ps1 + submit.ps1,
+# README "Render server"; golden-1 was captured exactly so):
+#   1. takes the machine-wide GPU lock (the mutexes of C:\dev\gpu-lock\gpu-run.ps1, heavy job) unless -NoLock;
+#   2. creates the events pipe \\.\pipe\noema-rserve-<pid> with a DACL that grants read access to exactly one
+#      principal besides the owner and SYSTEM: the AppContainer SID of the Noema sandbox profile (the default pipe
+#      DACL excludes AppContainers, so without this the sandboxed server could not connect);
+#   3. starts noema-sandbox-demo.exe, which runs `nemora_render <world> <spv> --serve <inst> --size WxH
+#      --scene-file <scene> --events <pipe>` inside AppContainer + Job Object (grants: read world, spv, inputs;
+#      write instance directory and output directory);
+#   4. pumps `--` step groups into the pipe until server.ready, writes req-1.txt (the request golden-1 used),
+#      pumps until req-1.done, writes the quit request, pumps until the server exits;
+#   5. prints the answer (req-1.result) and the sandbox driver's `EXIT <code> timedOut= mem= cpu=` line.
+# Exit status: 0 request answered `status ok`; 3 refused; 1 server failed; 124 timed out.
+param(
+    [Parameter(Mandatory = $true)][string]$Run,
+    [Parameter(Mandatory = $true)][string]$Launcher,
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string]$World,
+    [Parameter(Mandatory = $true)][string]$Spv,
+    [Parameter(Mandatory = $true)][string]$Ncam,
+    [Parameter(Mandatory = $true)][string]$Scene,
+    [string]$Size = '1600x900',
+    [int]$Warmup = 60,
+    [string]$Stage = '',
+    [UInt64]$MemBytes = 17179869184,
+    [UInt64]$CpuMs = 600000,
+    [int]$TimeoutMin = 30,
+    [switch]$NoLock
+)
+$ErrorActionPreference = 'Stop'
+$Run = (Resolve-Path $Run).Path
+$inDir = Join-Path $Run 'in'
+$outDir = Join-Path $Run 'out'
+$inst = Join-Path $Run 'serve'
+New-Item -ItemType Directory -Force $inst, $outDir | Out-Null
+$log = Join-Path $Run 'supervisor.log'
+function Say([string]$m) { Add-Content -Path $log -Value "$((Get-Date).ToString('s')) $m"; Write-Host $m }
+
+# --- GPU lock (same names and order as gpu-run.ps1) ---
+$held = @(); $turn = $null; $slots = @(); $entry = $null
+if (-not $NoLock) {
+    $prefix = if ($env:NYN_GPU_LOCK_PREFIX) { $env:NYN_GPU_LOCK_PREFIX } else { 'nyn-gpu' }
+    $qdir = if ($env:NYN_GPU_LOCK_QUEUE) { $env:NYN_GPU_LOCK_QUEUE } else { 'C:\dev\gpu-lock\queue' }
+    New-Item -ItemType Directory -Force $qdir | Out-Null
+    $entry = Join-Path $qdir ("{0}.txt" -f $PID)
+    function Set-Entry([string]$state) {
+        "pid=$PID`nstate=$state`nmode=heavy`nsince=$((Get-Date).ToString('s'))`ntimeout_min=$TimeoutMin`ncwd=$Run`nlog=$log`nrun=noema render.poses (serve) $Exe" |
+            Out-File -FilePath $entry -Encoding utf8
+    }
+    $turn = New-Object System.Threading.Mutex($false, "Global\$prefix-heavy")
+    $slots = @((New-Object System.Threading.Mutex($false, "Global\$prefix-slot-0")), (New-Object System.Threading.Mutex($false, "Global\$prefix-slot-1")))
+    function Get-Mutex([System.Threading.Mutex]$mx) { try { [void]$mx.WaitOne() } catch [System.Threading.AbandonedMutexException] { } }
+    Set-Entry 'waiting'
+    Get-Mutex $turn
+    foreach ($s in $slots) { Get-Mutex $s; $held += $s }
+    Set-Entry 'running'
+    Say 'gpu lock taken'
+}
+function Unlock-Gpu {
+    foreach ($s in $held) { try { $s.ReleaseMutex() } catch { } }
+    if ($turn) { try { $turn.ReleaseMutex() } catch { } }
+    if ($entry) { Remove-Item $entry -ErrorAction SilentlyContinue }
+}
+
+$proc = $null; $pipe = $null; $code = 1
+try {
+    # --- events pipe readable by the sandbox's AppContainer SID only ---
+    Add-Type -Namespace Noema -Name Ac -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("userenv.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int DeriveAppContainerSidFromAppContainerName(string name, out System.IntPtr sid);
+[System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string str);
+'@
+    $p = [IntPtr]::Zero
+    if ([Noema.Ac]::DeriveAppContainerSidFromAppContainerName('noema.sandbox.v1', [ref]$p) -ne 0) { throw 'cannot derive the AppContainer SID of noema.sandbox.v1' }
+    $sidStr = ''
+    [void][Noema.Ac]::ConvertSidToStringSid($p, [ref]$sidStr)
+    $acSid = New-Object System.Security.Principal.SecurityIdentifier($sidStr)
+    $sec = New-Object System.IO.Pipes.PipeSecurity
+    $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($me, [System.IO.Pipes.PipeAccessRights]::FullControl, 'Allow')))
+    $sys = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+    $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($sys, [System.IO.Pipes.PipeAccessRights]::FullControl, 'Allow')))
+    $rights = [System.IO.Pipes.PipeAccessRights]::ReadData -bor [System.IO.Pipes.PipeAccessRights]::ReadAttributes -bor
+        [System.IO.Pipes.PipeAccessRights]::ReadExtendedAttributes -bor [System.IO.Pipes.PipeAccessRights]::ReadPermissions -bor
+        [System.IO.Pipes.PipeAccessRights]::Synchronize
+    $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($acSid, $rights, 'Allow')))
+    $pipeName = "noema-rserve-$PID"
+    $pipe = [System.IO.Pipes.NamedPipeServerStreamAcl]::Create($pipeName, [System.IO.Pipes.PipeDirection]::Out, 1,
+        [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::Asynchronous, 0, 4096, $sec)
+    $chunk = [System.Text.Encoding]::ASCII.GetBytes(("--`n" * 1024))
+
+    # --- the server, inside the sandbox ---
+    $a = @($Exe, '--grant-r', $World, '--grant-r', $Spv, '--grant-r', $inDir, '--grant-w', $inst, '--grant-w', $outDir)
+    foreach ($d in ($Stage -split ';' | Where-Object { $_ })) { $a += @('--stage', $d) }
+    $wallMs = [UInt64]($TimeoutMin * 60000 - 30000)
+    $a += @('--mem', "$MemBytes", '--cpu', "$CpuMs", '--wall', "$wallMs", '--',
+        $World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
+        '--events', "\\.\pipe\$pipeName")
+    $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `
+        -RedirectStandardOutput (Join-Path $Run 'sandbox.out') -RedirectStandardError (Join-Path $Run 'sandbox.err')
+    Say "sandbox driver pid $($proc.Id)"
+
+    function Invoke-Pump([scriptblock]$cond, [int]$timeoutSec) {
+        $t0 = Get-Date
+        while (-not (& $cond)) {
+            if ($proc.HasExited) { return 'died' }
+            if (((Get-Date) - $t0).TotalSeconds -gt $timeoutSec) { return 'timeout' }
+            try {
+                $task = $pipe.WriteAsync($chunk, 0, $chunk.Length)
+                while (-not $task.Wait(1000)) {
+                    if ($proc.HasExited) { return 'died' }
+                    if (((Get-Date) - $t0).TotalSeconds -gt $timeoutSec) { return 'timeout' }
+                }
+            } catch { return 'died' }
+        }
+        return 'ok'
+    }
+    function Send-Request([int]$n, [string[]]$lines) {
+        $tmp = Join-Path $inst "req-$n.tmp"
+        Set-Content -Path $tmp -Value $lines
+        Move-Item $tmp (Join-Path $inst "req-$n.txt")
+    }
+
+    $wait = $pipe.BeginWaitForConnection($null, $null)
+    $t0 = Get-Date
+    while (-not $wait.AsyncWaitHandle.WaitOne(500)) {
+        if ($proc.HasExited) { throw 'the sandboxed server exited before connecting to the events pipe (see sandbox.out, sandbox.err)' }
+        if (((Get-Date) - $t0).TotalMinutes -gt 2) { throw 'the sandboxed server did not connect to the events pipe within 2 minutes' }
+    }
+    $pipe.EndWaitForConnection($wait)
+    Say 'server connected to the events pipe'
+    $limit = $TimeoutMin * 60
+    $ready = Join-Path $inst 'server.ready'
+    $r = Invoke-Pump { Test-Path $ready } $limit
+    if ($r -ne 'ok') { Say "server did not become ready: $r"; $code = if ($r -eq 'timeout') { 124 } else { 1 } }
+    else {
+        Say 'server ready'
+        # The request golden-1 used (golden1\serve\g1\s2176-1\req-1.txt), with this run's paths.
+        Send-Request 1 @("# submitted $((Get-Date).ToString('s')) by noema render.poses", "ncam = $(Join-Path $inDir (Split-Path $Ncam -Leaf))",
+            "out = $outDir", "warmup = $Warmup", "scene = $(Join-Path $inDir (Split-Path $Scene -Leaf))", 'timing = 1',
+            "spv = $Spv", "world = $World", "size = $Size")
+        $done = Join-Path $inst 'req-1.done'
+        $r = Invoke-Pump { Test-Path $done } $limit
+        if ($r -eq 'ok') {
+            $res = @(Get-Content (Join-Path $inst 'req-1.result'))
+            $res | ForEach-Object { Write-Output $_ }
+            $status = ($res[0] -split ' ')[1]
+            $code = if ($status -eq 'ok') { 0 } elseif ($status -eq 'refused') { 3 } else { 1 }
+            Send-Request 2 @('quit = 1')
+            [void](Invoke-Pump { $proc.HasExited } 120)
+        } else {
+            Say "request failed: $r"; $code = if ($r -eq 'timeout') { 124 } else { 1 }
+        }
+    }
+} catch {
+    Say "error: $_"; $code = 1
+} finally {
+    if ($proc -and -not $proc.HasExited) { & taskkill.exe /PID $proc.Id /T /F | Out-Null }
+    if ($proc) { $proc.WaitForExit() }
+    if ($pipe) { try { $pipe.Dispose() } catch { } }
+    Unlock-Gpu
+    Say 'gpu lock released'
+}
+$so = Join-Path $Run 'sandbox.out'
+if (Test-Path $so) { Get-Content $so | Where-Object { $_ -like 'EXIT *' } | ForEach-Object { Write-Output $_ } }
+exit $code
