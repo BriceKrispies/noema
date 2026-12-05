@@ -1,0 +1,28 @@
+[
+  {
+    "capability": "Language-neutral ingestion IR (types with constructors, functions, named terms, primitives by name, local functions, recursion by global name, constructors and matches with named fields, if-then-else), a frontend notion (declarations plus Unsupported items) and a generic translation to kernel objects under an id prefix",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.IR"],
+    "limitations": [
+      "Nat and Int both become kernel int; Nat non-negativity is not enforced by the kernel type (constructor fields and arguments of Nat type can hold negative integers if the caller supplies them).",
+      "Nat.sub truncates at 0; x / 0 = 0 and x % 0 = x for Nat and Int (Int division and modulus are Lean's ediv/emod, E-rounding), implemented with explicit zero checks because the kernel primitives fail on a zero divisor.",
+      "Bool.and / Bool.or translate to lazy kernel ite, like Lean's macro_inline && and ||.",
+      "No theorem about the translation is proven (no well-scopedness or semantics-preservation theorem); translation correctness is evidenced only by type checking the produced snapshot and by the differential runs in noema-ingest.",
+      "The IR has no local recursion, no mutual recursion between local functions, no effects and no machine objects; matches must list every constructor exactly once."
+    ]
+  },
+  {
+    "capability": "Lean frontend and noema-ingest executable: reads definitions from a compiled Lean module and reports ingested objects, the kernel type-check result, unsupported items with offending head and reason, and a differential comparison (Noema.run on the ingested definitions against the compiled original) per sample call",
+    "status": "partial",
+    "modules": ["NoemaShell.Ingest", "NoemaShell.IngestMain", "Samples.IngestSample"],
+    "limitations": [
+      "Supported subset: Nat, Int, Bool, String, Unit; inductive types without indices (List, Option, Prod, user types, recursive and nested) as kernel ADTs; functions with explicit type parameters; structural and well-founded recursion; matchers unfolded to casesOn (Nat and Bool lowered to ite); local lambdas and let; if/cond/decide on equality and order of Nat/Int/Bool/String; && || !; class methods are unfolded through their instance to the underlying function; projections of structures.",
+      "Not supported (reported as Unsupported): typeclass-polymorphic functions, proof parameters and proof-carrying fields, dite, dependent types, Float, UIntN, Char, Array, IO, partial and opaque definitions, partially applied constructors, Int.casesOn, mutual structures needing indices.",
+      "TRUSTED ASSUMPTION: recursive definitions are read from the compiler-generated <name>._unsafe_rec twin, which is not kernel-checked against the original definition; non-recursive definitions are read from the kernel-checked value.",
+      "TRUSTED ASSUMPTION: @[implemented_by], @[extern] and @[csimp] are ignored (the logical definition is ingested); the Lean primitives named in Noema.Ingest.primNames (Nat/Int/String/Bool operations) are mapped to kernel primitives by name and their equivalence is checked only by the differential samples, not proven.",
+      "The Decidable instance of if/decide must agree with the synthesized instance up to defeq; the proposition itself is interpreted structurally (Eq, Ne, Not, And, Or, order on Nat/Int).",
+      "The differential check covers a fixed list of sample calls with small arguments (Noema.run is not tail recursive, so deep recursion is not exercised); agreement on those calls is evidence, not a proof of equivalence.",
+      "Samples is a separate lean_lib never imported by Noema; the executable links it to call the originals."
+    ]
+  }
+]

@@ -61,8 +61,21 @@ lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main
 
+<<<<<<< HEAD
 /-- Demo driver for the native-executable sandbox (`scripts/sandbox-demo.sh`). -/
 lean_exe noemasandboxdemo where
   exeName := "noema-sandbox-demo"
   root := `NoemaShell.SandboxDemo
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+=======
+/-- Sample Lean programs for semantic ingestion.  Never imported by `Noema`. -/
+lean_lib Samples where
+  srcDir := "samples"
+  globs := #[.submodules `Samples]
+
+/-- Lean frontend of semantic ingestion with a differential check (WG-6222). -/
+lean_exe noemaingest where
+  exeName := "noema-ingest"
+  root := `NoemaShell.IngestMain
+  supportInterpreter := true
+>>>>>>> worktree-agent-a581a557ea04197c4

@@ -25,3 +25,4 @@ import Noema.Meta.Package
 import Noema.Meta.Quote
 import Noema.Meta.Propose
 import Noema.Meta.Examples
+import Noema.Ingest.IR
