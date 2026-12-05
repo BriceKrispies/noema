@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 /-!
 # NMIR v1: nyn's optimised whole-program MIR as bytes
 
@@ -498,10 +499,161 @@ def module : D Module := do
   let externals ← list text
   pure { producer, maxOperands, maxTargets, vocabulary, forms, reprs, functions, kernels, externals }
 
-/-- Decode a whole NMIR v1 file; every byte must be consumed. -/
+/-! ## Validation (nyn `docs/nmir.md` §3.2)
+
+What a decoder refuses beyond the byte grammar, the same checks as nyn's
+`modules/nyn-build/src/nmir_check.rs`: the header's arities, the vocabulary's
+tables, every code against its table, every index against the table it names,
+canonical interning of forms and representations, increasing blob slots, and
+the external list.  A file that passes is one nyn's encoder writes for the
+decoded module. -/
+
+/-- The vocabulary tables NMIR v1 holds, in order. -/
+def vocabularyTables : Array String :=
+  #["opcode", "terminator", "symbol_kind", "provenance", "mutability", "value_class", "passing"]
+
+/-- A fold that stops at the first error; tail-recursive over the index. -/
+def foldE {α β : Type} (xs : Array α) (f : β → α → Except String β) (i : Nat) (acc : β) :
+    Except String β :=
+  if h : i < xs.size then
+    match f acc xs[i] with
+    | .ok b => foldE xs f (i + 1) b
+    | .error e => .error e
+  else .ok acc
+termination_by xs.size - i
+
+def optBelow (o : Option Nat) (n : Nat) : Bool :=
+  match o with
+  | some v => v < n
+  | none => true
+
+def allBelow (xs : Array Nat) (n : Nat) : Bool := xs.all (· < n)
+
+/-- Each vocabulary table's size, in `vocabularyTables` order. -/
+def codeSizes (m : Module) : Array Nat := m.vocabulary.map (·.2.size)
+
+def termOk (sizes : Array Nat) (blocks registers : Nat) (t : Term) : Bool :=
+  t.kind < sizes.getD 1 0 && optBelow t.condition registers && optBelow t.value registers
+    && t.targets.all (optBelow · blocks) && t.targetArguments.all (allBelow · registers)
+    && optBelow t.default blocks && allBelow t.defaultArguments registers
+    && t.cases.all (fun c => c.target < blocks && allBelow c.arguments registers)
+
+def instOk (sizes : Array Nat) (f : Function) (i : Inst) : Bool :=
+  let registers := f.registers.size
+  i.op < sizes.getD 0 0 && optBelow i.dest registers && i.operands.all (optBelow · registers)
+    && optBelow i.symbol f.symbols.size && optBelow i.stack f.stack.size
+    && optBelow i.signature f.signatures.size && allBelow i.arguments registers
+
+def functionOk (sizes : Array Nat) (f : Function) : Except String Unit :=
+  let symbols := f.symbols.size
+  let registers := f.registers.size
+  let blocks := f.blocks.size
+  let slots := f.blobs.map (·.1)
+  let increasing := (slots.toList.zip (slots.toList.drop 1)).all (fun (a, b) => a < b)
+  if !(increasing && allBelow slots symbols) then .error "blob slots not increasing or past the symbol table"
+  else if !(f.symbols.all fun s => s.kind < sizes.getD 2 0 && s.provenance < sizes.getD 3 0
+      && optBelow s.data f.statics.size) then .error "a symbol with a code or static index out of range"
+  else if !(f.statics.all fun d => d.mutability < sizes.getD 4 0 && d.pointers.all (·.2 < symbols)) then
+    .error "a static with a code or pointer target out of range"
+  else if !(f.instructions.all (instOk sizes f)) then .error "an instruction with a code or index out of range"
+  else if !(if blocks = 0 then f.entry = 0 else f.entry < blocks) then .error "entry block out of range"
+  else if !(f.blocks.all fun b => b.start + b.count ≤ f.instructions.size && allBelow b.parameters registers
+      && match b.terminator with
+         | none => true
+         | some (p, t) => p ≤ b.count && termOk sizes blocks registers t) then
+    .error "a block holds an index or code out of range"
+  else .ok ()
+
+/-- First-use numbering of forms and representations. -/
+structure Order where
+  forms : Array Bool
+  reprs : Array Bool
+  nextForm : Nat
+  nextRepr : Nat
+
+def Order.form (o : Order) (f : Nat) : Except String Order :=
+  match o.forms[f]? with
+  | none => .error s!"form {f} past the table"
+  | some true => .ok o
+  | some false =>
+    if f != o.nextForm then .error s!"form {f} first used where form {o.nextForm} was due"
+    else match o with
+      | ⟨fs, rs, nf, nr⟩ => .ok ⟨fs.modify f (fun _ => true), rs, nf + 1, nr⟩
+
+def Order.repr (m : Module) (o : Order) (r : Nat) : Except String Order :=
+  match o.reprs[r]? with
+  | none => .error s!"repr {r} past the table"
+  | some true => .ok o
+  | some false =>
+    if r != o.nextRepr then .error s!"repr {r} first used where repr {o.nextRepr} was due"
+    else
+      let form := (m.reprs[r]?.map (·.form)).getD (2 ^ 64)
+      match o with
+      | ⟨fs, rs, nf, nr⟩ => Order.form ⟨fs, rs.modify r (fun _ => true), nf, nr + 1⟩ form
+
+/-- One function's uses, in nyn's encoder order. -/
+def Order.function (m : Module) (o : Order) (f : Function) : Except String Order :=
+  let d := f.descriptors
+  let firstForms := #[d.arguments, d.memory, d.target, d.convention, d.returns, d.tailReserve]
+    ++ f.parameters ++ f.symbols.flatMap (fun s => #[s.trap, s.returns])
+  match foldE firstForms Order.form 0 o with
+  | .error e => .error e
+  | .ok o =>
+    match foldE f.registers (Order.repr m) 0 o with
+    | .error e => .error e
+    | .ok o =>
+      match foldE f.signatures Order.form 0 o with
+      | .error e => .error e
+      | .ok o => foldE (f.instructions.filterMap (·.access)) (Order.repr m) 0 o
+
+def interningOk (m : Module) : Except String Unit :=
+  let texts : Std.HashSet String := m.forms.foldl (fun s x => s.insert x) {}
+  let reprForms : Std.HashSet Nat := m.reprs.foldl (fun s r => s.insert r.form) {}
+  if texts.size != m.forms.size then .error "a form appears twice"
+  else if reprForms.size != m.reprs.size then .error "a representation appears twice"
+  else
+    let o0 : Order := ⟨Array.replicate m.forms.size false, Array.replicate m.reprs.size false, 0, 0⟩
+    match foldE m.functions (Order.function m) 0 o0 with
+    | .error e => .error e
+    | .ok o =>
+      if o.nextForm != m.forms.size || o.nextRepr != m.reprs.size then
+        .error "a form or representation no function uses"
+      else .ok ()
+
+/-- The sorted, unique set of symbol names no function defines. -/
+def externalsOf (fs : Array Function) : Array String :=
+  let defined : Std.HashSet String := fs.foldl (fun s f =>
+    f.blobs.foldl (fun s b => s.insert b.2) (s.insert f.symbol)) {}
+  let names : Std.HashSet String := fs.foldl (fun s f =>
+    f.symbols.foldl (fun s x => if x.name.isEmpty || defined.contains x.name then s else s.insert x.name) s) {}
+  (names.toList.mergeSort (fun a b => decide (a ≤ b))).toArray
+
+def validate (m : Module) : Except String Unit :=
+  let sizes := codeSizes m
+  if m.maxOperands != 3 || m.maxTargets != 2 then
+    .error s!"arities {m.maxOperands} operand(s) / {m.maxTargets} target(s); NMIR v1 has 3 / 2"
+  else if m.vocabulary.map (·.1) != vocabularyTables then .error "vocabulary tables are not NMIR v1's seven"
+  else match interningOk m with
+    | .error e => .error e
+    | .ok () =>
+      if !(m.reprs.all fun r => r.klass < sizes.getD 5 0 && r.passing < sizes.getD 6 0) then
+        .error "a repr holds a code past its vocabulary table"
+      else
+        match foldE m.functions (fun (i : Nat) f => match functionOk sizes f with
+            | .ok () => .ok (i + 1)
+            | .error e => .error s!"function {i} ({f.symbol}): {e}") 0 0 with
+        | .error e => .error e
+        | .ok _ =>
+          if m.externals != externalsOf m.functions then
+            .error "the external list is not the sorted, unique set of names no function defines"
+          else .ok ()
+
+/-- Decode a whole NMIR v1 file and validate it; every byte must be consumed. -/
 def decode (b : ByteArray) : Except String Module :=
   match (module.run 0).run b with
-  | .ok (m, i) => if i = b.size then .ok m else .error s!"{b.size - i} trailing byte(s) at offset {i}"
+  | .ok (m, i) =>
+    if i = b.size then (validate m).map (fun () => m)
+    else .error s!"{b.size - i} trailing byte(s) at offset {i}"
   | .error e => .error e
 
 /-- Decode, re-encode, and require the same bytes. -/
@@ -514,7 +666,10 @@ def roundTrip (b : ByteArray) : Except String Module :=
 
 def sample : Module :=
   { producer := "Nyn 0.1.0", maxOperands := 3, maxTargets := 2
-    vocabulary := #[("opcode", #["int-const", "runtime-check"]), ("terminator", #["branch", "return"])]
+    vocabulary := #[("opcode", #["int-const", "runtime-check"]), ("terminator", #["branch", "return"]),
+                    ("symbol_kind", #["function", "data"]), ("provenance", #["defined", "foreign"]),
+                    ("mutability", #["constant"]), ("value_class", #["Integer"]),
+                    ("passing", #["Undecided", "ByAddress", "InRegister"])]
     forms := #["Win64", "ValueRepr { class: Integer, bits: 32, passing: InRegister, lane: None }"]
     reprs := #[{ klass := 0, bits := 32, passing := 2, form := 1 }]
     functions := #[
@@ -562,5 +717,15 @@ def sample : Module :=
 
 -- A non-shortest LEB128 number is refused.
 #guard (num.run 0 |>.run ⟨#[0x80, 0x00]⟩ |> fun r => match r with | .ok _ => false | .error _ => true)
+
+-- A module whose instruction names a register past the table is refused.
+#guard match decode (encode { sample with functions := sample.functions.map (fun f => { f with registers := #[0] }) }) with
+  | .ok _ => false
+  | .error _ => true
+
+-- A module with an unused form is refused.
+#guard match decode (encode { sample with forms := sample.forms.push "unused" }) with
+  | .ok _ => false
+  | .error _ => true
 
 end Noema.Nyn.NMIR
