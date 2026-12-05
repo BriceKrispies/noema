@@ -156,7 +156,7 @@ def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p
   | .error e => pure (.error e)
   | .ok (prog, man, rv, entryId, primRep) =>
     let input? := entryInput? rv entryId
-    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (input := input?.isSome)) with
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (snapshotTypes rv.snapshot prog) (input := input?.isSome)) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
@@ -186,7 +186,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
                        ("outcome", match parse o.json with | .ok j => j | .error _ => .str o.json),
                        ("console", .str h.console), ("toolRuns", .arr log)]))
     else
-    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (input := input?.isSome)) with
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man (snapshotTypes rv.snapshot prog) (input := input?.isSome)) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with

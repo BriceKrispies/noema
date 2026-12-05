@@ -207,7 +207,7 @@ def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String 
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
   -- native
-  let built ← match ← (NativeBuild.buildNative repo (genLean prog man) (ensure := false) : IO _) with
+  let built ← match ← (NativeBuild.buildNative repo (genLean prog man (snapshotTypes s prog)) (ensure := false) : IO _) with
     | .ok b => pure b
     | .error f => throw f.render
   let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))

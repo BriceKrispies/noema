@@ -1,6 +1,8 @@
 import Noema.Backend.Host
 import Noema.Graph.DataEval
 import Noema.Persist.Hex
+import Noema.Backend.Scalar
+import Noema.Backend.ConstCode
 import Std.Time
 /-!
 # Native runtime (imperative shell)
@@ -8,7 +10,9 @@ import Std.Time
 The runtime linked into every native executable produced by `Noema.Backend.genLean`.
 It contains no semantic decisions:
 
-* primitives are `Noema.Backend.primApply` (= `Noema.Prim.eval`, as in the IR machine);
+* primitives on statically typed values are the native implementations `Noema.Backend.Sc.*`
+  (`Noema.Backend.Native.sound`: they compute `Noema.Prim.eval`); the others are
+  `Noema.Backend.primApply` (= `Noema.Prim.eval`, as in the IR machine);
 * an effect request is decided by the pure `Noema.Backend.hostPlan` (which calls
   `Noema.Authority.authorize` on the effective authority embedded in the program);
   a denial ends the run with the structured outcome `denied`; only an allowed request
@@ -45,31 +49,61 @@ instance : Inhabited (RtM NV) := ⟨fun _ => throw (.stuck "uninhabited")⟩
 @[inline] def nclo (f : Nat) (env : List NV) : NV := .clo f env
 @[inline] def ncon (t : TypeId) (k : Nat) (fs : List NV) : NV := .con t k fs
 
-@[inline] def bindV (m : RtM NV) (k : NV → RtM NV) : RtM NV := m >>= k
-@[inline] def pureV (v : NV) : RtM NV := pure v
-def stuckV (w : String) : RtM NV := throw (.stuck w)
-def failV (m : String) : RtM NV := throw (.failed m)
+/-- The monad of direct functions that reach no effect: failure only, no authority, no host. -/
+abbrev PM := Except RunOutcome
 
-def envGet (env : List NV) (i : Nat) : RtM NV :=
+/-- What generated code needs from its monad: failing with a structured outcome. -/
+class RtMonad (m : Type → Type) extends Monad m where
+  throwO {α : Type} : RunOutcome → m α
+
+instance : RtMonad RtM where
+  throwO o := throw o
+
+instance : RtMonad PM where
+  throwO o := .error o
+
+/-- A pure direct function called from effectful code. -/
+@[inline] def liftP {α : Type} (x : PM α) : RtM α :=
+  match x with
+  | .ok a => pure a
+  | .error o => throw o
+
+@[inline] def bindV {m : Type → Type} [Monad m] {α β : Type} (x : m α) (k : α → m β) : m β := x >>= k
+@[inline] def pureV (v : NV) : RtM NV := pure v
+def stuckV {m : Type → Type} [RtMonad m] {α : Type} (w : String) : m α := RtMonad.throwO (.stuck w)
+def failV {m : Type → Type} [RtMonad m] {α : Type} (msg : String) : m α := RtMonad.throwO (.failed msg)
+
+/-- A closed constant embedded as its encoding (`Noema.Backend.encConst`); inlined, so the
+decoding is a closed term the compiler evaluates once. -/
+@[inline] def constV {m : Type → Type} [RtMonad m] (s : String) : m NV :=
+  match decConst s with
+  | some v => pure v
+  | none => stuckV "constant decoding"
+
+@[inline] def envGet {m : Type → Type} [RtMonad m] (env : List NV) (i : Nat) : m NV :=
   match env[i]? with
   | some v => pure v
   | none => stuckV "unbound variable"
 
-def primV (p : Prim) (vs : List NV) : RtM NV :=
+/-- Primitives without a native implementation (and the fallback of native ones on
+arguments of an unexpected shape): exactly `primApply`, i.e. `Prim.eval`. -/
+def primV {m : Type → Type} [RtMonad m] (p : Prim) (vs : List NV) : m NV :=
   match primApply p vs with
   | .ok v => pure v
-  | .failed m => failV m
+  | .failed msg => failV msg
   | .stuck w => stuckV w
 
-@[inline] def iteV (c : NV) (t e : Unit → RtM NV) : RtM NV :=
+@[inline] def iteV {m : Type → Type} [RtMonad m] {α : Type} (c : NV) (t e : Unit → m α) : m α :=
   match c with
   | .lit (.bool b) => if b then t () else e ()
   | _ => stuckV "condition is not a boolean"
 
-/-- `case`: the alternative runs in `fields.reverse ++ env`, the IR machine's environment. -/
-@[inline] def caseV (s : NV) (env : List NV) (alt : Nat → List NV → RtM NV) : RtM NV :=
+/-- `case`: the alternative receives the tag and the fields (first field first); the
+generated code binds them as locals (or builds the IR machine's environment
+`fields.reverse ++ env` where the arity is not known statically). -/
+@[inline] def caseOn {m : Type → Type} [RtMonad m] {α : Type} (s : NV) (alt : Nat → List NV → m α) : m α :=
   match s with
-  | .con _ c vs => alt c (vs.reverse ++ env)
+  | .con _ c vs => alt c vs
   | _ => stuckV "case on a non-constructor"
 
 def resolve (ctx : RtCtx) (p : List String) : IO System.FilePath :=

@@ -139,6 +139,12 @@ lean_exe noemagcctest where
   root := `NoemaTests.GccTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- Native backend benchmark (WG-6254): factorial, a fold over 10^6 elements and a
+string-building loop, generated, built and timed (`NoemaTests/NativeBench.lean`). -/
+lean_exe noemanativebench where
+  exeName := "noema-native-bench"
+  root := `NoemaTests.NativeBench
+
 /-- Target-neutral code generation (WG-6252): authoring source of Noema definitions in the
 ingestible Lean subset (text building, the `Codegen.Code` program model, the C printer).
 Committed to the store as kernel objects by `noema-cemit-probe`; never imported by `Noema`. -/
