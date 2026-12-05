@@ -1,0 +1,650 @@
+import Noema.Rev.Store
+/-!
+# The transaction pipeline
+
+Explicit pure stages, each returning a structured report:
+
+1. `problems` (validation): operations well formed, the resulting snapshot is
+   well formed, every dependency resolves (to an object of the result or a
+   built-in host declaration), `checkSnapshot` passes, required propositions
+   exist;
+2. `analyse`: touched identities classified (`structural` when the canonical
+   encodings agree, `annotation` for notes and evidence, otherwise
+   `behavioural`, plus `added`/`removed`), impact sets before and after
+   (`Snapshot.affected`), host operations newly referenced;
+3. `obligations`: every protected contract, every required proposition, every
+   proposition whose dependencies reach a changed identity, and an
+   equivalence obligation for every behavioural change (or removal) that is
+   not in `authorizedChanges`;
+4. `verify`: the `Verifier` runs on each obligation with the submitted
+   evidence (or evidence objects of the snapshot); its answer is recorded and
+   capped by the evidence's strength (`clamp`), never upgraded;
+5. `preview`: all of the above, no state change;
+6. `commit`: optimistic concurrency against the branch head, then the
+   acceptance gates (`gates`), then one `Store.commitRev`.
+
+`commitOrKeep` is what an API uses: the new store on acceptance, the input
+store on rejection (`commit_reject_unchanged`).
+-/
+namespace Noema
+
+open Store
+
+namespace Txn
+
+/-! ## Validation -/
+
+/-- Identities supplied by the host vocabulary rather than the snapshot. -/
+def builtinRef (d : ObjId) : Bool :=
+  (Authority.Kind.ofOp d).isSome || d == Authority.FsWriteTy || d == Authority.NetReqTy
+
+def opProblems : Snapshot → List Op → List Problem
+  | _, [] => []
+  | s, op :: ops =>
+    (if op.target = "" then [Problem.emptyId] else []) ++
+    (match op with
+     | .remove id => if (s.get? id).isNone then [Problem.removeMissing id] else []
+     | .put _ _ => []) ++
+    opProblems (op.apply s) ops
+
+def refProblems (s : Snapshot) : List Problem :=
+  s.entries.flatMap fun e =>
+    (e.2.deps.filter fun d => !(s.get? d).isSome && !builtinRef d).map (Problem.danglingRef e.1)
+
+def typeProblems (s : Snapshot) : List Problem :=
+  match Check.checkSnapshot s with
+  | .ok () => []
+  | .error ds => [.typeErrors ds]
+
+def propStmt (s : Snapshot) (id : ObjId) : Option PropExpr :=
+  match s.get? id with
+  | some (.prop p) => some p.stmt
+  | _ => none
+
+/-- All validation problems of applying `t` to `base` (empty = valid). -/
+def problems (base : Snapshot) (t : Txn) : List Problem :=
+  let r := applyOps base t.ops
+  opProblems base t.ops ++ (if r.WF then [] else [.notWF]) ++ refProblems r ++ typeProblems r ++
+    (t.requiredProps.filter fun p => !(propStmt r p).isSome).map .requiredMissing
+
+/-- Every dependency of every object resolves. -/
+def RefsResolve (s : Snapshot) : Prop :=
+  ∀ k ∈ s.keys, ∀ d ∈ s.depsOf k, (s.get? d).isSome = true ∨ builtinRef d = true
+
+theorem refProblems_nil {s : Snapshot} (h : refProblems s = []) : RefsResolve s := by
+  intro k hk d hd
+  have hs := (s.get?_isSome_iff k).2 hk
+  cases hg : s.get? k with
+  | none => rw [hg] at hs; simp at hs
+  | some o =>
+    have hmem : (k, o) ∈ s.entries := Check.lookup_mem hg
+    have hd' : d ∈ o.deps := by simpa [Snapshot.depsOf, hg] using hd
+    unfold refProblems at h
+    rw [List.flatMap_eq_nil_iff] at h
+    have he := h (k, o) hmem
+    rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at he
+    have := he d hd'
+    by_cases h1 : (s.get? d).isSome = true
+    · exact .inl h1
+    · right; simpa [h1] using this
+
+/-- What a valid transaction guarantees about its result. -/
+structure ValidResult (r : Snapshot) (t : Txn) : Prop where
+  wf : r.WF
+  typed : Check.checkSnapshot r = .ok ()
+  refs : RefsResolve r
+  required : ∀ p ∈ t.requiredProps, (propStmt r p).isSome = true
+
+theorem problems_nil {base : Snapshot} {t : Txn} (h : problems base t = []) :
+    ValidResult (applyOps base t.ops) t := by
+  simp only [problems, List.append_eq_nil_iff] at h
+  obtain ⟨⟨⟨⟨_, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  refine ⟨?_, ?_, refProblems_nil h3, ?_⟩
+  · by_cases hw : (applyOps base t.ops).WF
+    · exact hw
+    · simp [hw] at h2
+  · unfold typeProblems at h4
+    split at h4
+    · assumption
+    · simp at h4
+  · intro p hp
+    rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at h5
+    exact Option.isSome_iff_ne_none.2 (by simpa using h5 p hp)
+
+/-! ## Analysis -/
+
+def isAnnotation : SemObject → Bool
+  | .note _ _ => true
+  | .evidence _ => true
+  | _ => false
+
+def classify : Option SemObject → Option SemObject → ChangeClass
+  | none, none => .structural
+  | none, some _ => .added
+  | some _, none => .removed
+  | some a, some b =>
+    if Hash.sameContent a b then .structural
+    else if isAnnotation a && isAnnotation b then .annotation
+    else .behavioural
+
+/-- `structural` exactly when the objects are equal (decided on canonical encodings). -/
+theorem classify_structural_iff (a b : SemObject) : classify (some a) (some b) = .structural ↔ a = b := by
+  simp only [classify]
+  by_cases h : Hash.sameContent a b = true
+  · have he := (Hash.sameContent_iff a b).1 h
+    subst he; simp [h]
+  · have hne : a ≠ b := fun he => h ((Hash.sameContent_iff a b).2 he)
+    simp only [h, Bool.false_eq_true, ↓reduceIte, hne, iff_false]
+    split <;> simp
+
+/-- Host operations referenced anywhere in a snapshot. -/
+def hostOpsOf (s : Snapshot) : List EffId := (s.universe.filter Authority.isHostOp).eraseDups
+
+def analyse (base result : Snapshot) (t : Txn) : Analysis :=
+  let cls := t.touched.map fun id => (id, classify (base.get? id) (result.get? id))
+  let changed := (cls.filter fun c => c.2 != .structural).map (·.1)
+  { classes := cls, changed, affectedOld := base.affected changed,
+    affectedNew := result.affected changed,
+    newHostOps := (hostOpsOf result).filter fun op => !(hostOpsOf base).contains op }
+
+/-! ## Obligations -/
+
+def guardedRole : PropRole → Bool
+  | .contract => true
+  | .invariant _ => true
+  | .property => false
+
+/-- Contracts and invariants of a snapshot. -/
+def guardedIds (s : Snapshot) : List PropId :=
+  s.entries.filterMap fun e =>
+    match e.2 with
+    | .prop p => if guardedRole p.role then some e.1 else none
+    | _ => none
+
+/-- Protected propositions: those the transaction names, plus every contract
+and invariant of the base snapshot not explicitly authorized to change. -/
+def protectedSet (base : Snapshot) (t : Txn) : List PropId :=
+  (t.protectedContracts ++ (guardedIds base).filter fun p => !t.authorizedChanges.contains p).eraseDups
+
+theorem mem_protectedSet {base : Snapshot} {t : Txn} {c : PropId} (h : c ∈ t.protectedContracts) :
+    c ∈ protectedSet base t := by
+  simp [protectedSet, List.mem_eraseDups, h]
+
+/-- The equivalence an unauthorized change must preserve, when expressible:
+observational equivalence of definition bodies, mutual implication of
+propositions. -/
+def equivStmt : Option SemObject → Option SemObject → Option PropExpr
+  | some (.defn a), some (.defn b) => some (.obsEq a.body b.body)
+  | some (.prop a), some (.prop b) => some (.and (.imp a.stmt b.stmt) (.imp b.stmt a.stmt))
+  | _, _ => none
+
+def equivKey (id : ObjId) : PropId := "equiv:" ++ id
+
+def needsEquiv (t : Txn) (c : ObjId × ChangeClass) : Bool :=
+  (c.2 == .behavioural || c.2 == .removed) && !t.authorizedChanges.contains c.1
+
+def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List Obligation :=
+  let prot := protectedSet base t
+  prot.map (fun c => ⟨c, .contract, propStmt result c⟩) ++
+  (t.requiredProps.filter fun p => !prot.contains p).map (fun p => ⟨p, .required, propStmt result p⟩) ++
+  (an.affectedNew.filter fun p =>
+      (propStmt result p).isSome && !prot.contains p && !t.requiredProps.contains p).map
+    (fun p => ⟨p, .reverify, propStmt result p⟩) ++
+  (an.classes.filter (needsEquiv t)).map
+    (fun c => ⟨equivKey c.1, .equivalence c.1, equivStmt (base.get? c.1) (result.get? c.1)⟩)
+
+/-! ## Verification -/
+
+def VStatus.rank : VStatus → Nat
+  | .proven => 3
+  | .boundedVerified => 2
+  | .runtimeEnforced => 2
+  | .assumed => 1
+  | .unresolved => 0
+  | .disproven => 0
+
+/-- The strongest status a kind of evidence can support. -/
+def Evidence.ceiling : Evidence → VStatus
+  | .decide _ => .proven
+  | .leanTerm _ => .proven
+  | .bounded _ _ => .boundedVerified
+  | .assume _ => .assumed
+
+/-- Cap a verifier answer by the evidence's ceiling (never upgrade). -/
+def clamp (e : Evidence) (st : VStatus) : VStatus :=
+  if st != .disproven && (VStatus.rank (Evidence.ceiling e)) < VStatus.rank st then Evidence.ceiling e else st
+
+def snapshotEvidence (s : Snapshot) : List (PropId × Evidence) :=
+  s.entries.filterMap fun e =>
+    match e.2 with
+    | .evidence d => some (d.prop, d.evidence)
+    | _ => none
+
+def verifyOne (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : Obligation) : Verified :=
+  match ob.stmt, ev.lookup ob.key with
+  | some st, some e => ⟨ob, clamp e (V.check prog st e).1, (V.check prog st e).2⟩
+  | none, _ => ⟨ob, .unresolved, "statement unavailable"⟩
+  | some _, none => ⟨ob, .unresolved, "no evidence"⟩
+
+def verify (V : Verifier) (result : Snapshot) (t : Txn) (obs : List Obligation) : List Verified :=
+  obs.map (verifyOne V result.toProgram (t.evidence ++ snapshotEvidence result))
+
+theorem verifyOne_ob (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : Obligation) :
+    (verifyOne V prog ev ob).ob = ob := by
+  unfold verifyOne; split <;> rfl
+
+/-- **No upgrade**: `proven` is recorded only when the obligation is stated,
+evidence for it was found, that evidence can support a proof (a decision
+procedure or a kernel-checked term) and the verifier answered `proven`. -/
+theorem verify_no_upgrade {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : Obligation}
+    (h : (verifyOne V prog ev ob).status = .proven) :
+    ∃ st e, ob.stmt = some st ∧ ev.lookup ob.key = some e ∧ Evidence.ceiling e = .proven ∧
+      (V.check prog st e).1 = .proven := by
+  unfold verifyOne at h
+  split at h
+  · next st e hs he =>
+    refine ⟨st, e, hs, he, ?_⟩
+    simp only [clamp] at h
+    split at h
+    · next hc =>
+      refine ⟨h, ?_⟩
+      have : VStatus.rank (Evidence.ceiling e) < VStatus.rank (V.check prog st e).1 := by
+        simp at hc; exact hc.2
+      rw [h] at this
+      exfalso
+      generalize (V.check prog st e).1 = x at this
+      cases x <;> simp [VStatus.rank] at this
+    · next hc =>
+      refine ⟨?_, h⟩
+      rw [h] at hc
+      cases e <;> simp_all [Evidence.ceiling, VStatus.rank]
+  · simp at h
+  · simp at h
+
+/-- Without evidence an obligation stays `unresolved`. -/
+theorem verify_no_evidence {V : Verifier} {prog : Program} {ev : List (PropId × Evidence)} {ob : Obligation}
+    (h : ev.lookup ob.key = none) : (verifyOne V prog ev ob).status = .unresolved := by
+  unfold verifyOne; split
+  · next he => rw [h] at he; simp at he
+  · rfl
+  · rfl
+
+/-! ## Preview -/
+
+def preview (V : Verifier) (base : Snapshot) (t : Txn) : Preview :=
+  let r := applyOps base t.ops
+  let an := analyse base r t
+  let obs := obligations base r t an
+  { result := r, diff := diff base r, problems := problems base t, analysis := an,
+    obligations := obs, verified := verify V r t obs }
+
+/-- Preview against the transaction's base revision (no state change). -/
+def previewIn (V : Verifier) (s : Store) (t : Txn) : Except Rejection Preview :=
+  match s.getRev t.base with
+  | some br => .ok (preview V br.snapshot t)
+  | none => .error (.noRevision t.base)
+
+/-! ## Acceptance gates -/
+
+/-- Each gate: (fails?, rejection).  All must pass. -/
+def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapshot) (pv : Preview) :
+    List (Bool × Rejection) :=
+  let prot := protectedSet base t
+  [ (!pv.problems.isEmpty, .invalid pv.problems),
+    (decide (approvals.length < P.approvalsNeeded), .needsApproval approvals.length P.approvalsNeeded),
+    (t.touched.any (fun id => !P.writable t.role id),
+      .unauthorizedWrite (t.touched.filter fun id => !P.writable t.role id)),
+    (pv.analysis.newHostOps.any (fun op => !P.hostAllowed t.role op),
+      .authorityForbidden (pv.analysis.newHostOps.filter fun op => !P.hostAllowed t.role op)),
+    (prot.any (fun c => (propStmt pv.result c).isNone),
+      .contractRemoved (prot.filter fun c => (propStmt pv.result c).isNone)),
+    (pv.verified.any (fun v => v.status == .disproven),
+      .disproven ((pv.verified.filter fun v => v.status == .disproven).map (·.ob.key))),
+    (pv.verified.any (fun v => v.ob.kind == .contract && !P.contractOk v.status),
+      .contractUnverified ((pv.verified.filter fun v => v.ob.kind == .contract && !P.contractOk v.status).map
+        fun v => (v.ob.key, v.status))),
+    (pv.verified.any (fun v => v.ob.kind.isEquiv && v.status != .proven),
+      .unauthorizedChange ((pv.verified.filter fun v => v.ob.kind.isEquiv && v.status != .proven).map
+        fun v => (v.ob.key, v.status))) ]
+
+def firstFailure (gs : List (Bool × Rejection)) : Option Rejection := (gs.find? (·.1)).map (·.2)
+
+theorem firstFailure_none {gs : List (Bool × Rejection)} (h : firstFailure gs = none) :
+    ∀ g ∈ gs, g.1 = false := by
+  unfold firstFailure at h
+  cases hf : gs.find? (·.1) with
+  | some g => rw [hf] at h; simp at h
+  | none =>
+    intro g hg
+    have := List.find?_eq_none.1 hf g hg
+    simpa using this
+
+/-- What passing every gate means. -/
+structure GatesPass (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapshot)
+    (pv : Preview) : Prop where
+  valid : pv.problems = []
+  approved : P.approvalsNeeded ≤ approvals.length
+  writable : ∀ id ∈ t.touched, P.writable t.role id = true
+  host : ∀ op ∈ pv.analysis.newHostOps, P.hostAllowed t.role op = true
+  present : ∀ c ∈ protectedSet base t, (propStmt pv.result c).isSome = true
+  notDisproven : ∀ v ∈ pv.verified, v.status ≠ .disproven
+  contracts : ∀ v ∈ pv.verified, v.ob.kind = .contract → P.contractOk v.status = true
+  equivalences : ∀ v ∈ pv.verified, v.ob.kind.isEquiv = true → v.status = .proven
+
+theorem gates_pass {P : CommitPolicy} {approvals : List String} {t : Txn} {base : Snapshot} {pv : Preview}
+    (h : firstFailure (gates P approvals t base pv) = none) : GatesPass P approvals t base pv := by
+  have hg := firstFailure_none h
+  simp only [gates, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hg
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8⟩ := hg
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa using g1
+  · simpa using g2
+  · intro id hid; simp only [List.any_eq_false] at g3; simpa using g3 id hid
+  · intro op hop; simp only [List.any_eq_false] at g4; simpa using g4 op hop
+  · intro c hc; simp only [List.any_eq_false] at g5
+    exact Option.isSome_iff_ne_none.2 (by simpa using g5 c hc)
+  · intro v hv; simp only [List.any_eq_false] at g6; simpa using g6 v hv
+  · intro v hv hk; simp only [List.any_eq_false] at g7; simpa [hk] using g7 v hv
+  · intro v hv hk; simp only [List.any_eq_false] at g8; simpa [hk] using g8 v hv
+
+/-! ## Commit -/
+
+def summaryOf (vs : List Verified) : List (PropId × VStatus) := vs.map fun v => (v.ob.key, v.status)
+
+/-- Commit with the given approvals (used by `land`). -/
+def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : Store) (t : Txn) :
+    Except Rejection (Store × RevId) :=
+  match s.head t.branch with
+  | none => .error (.noBranch t.branch)
+  | some h =>
+    if t.base = h then
+      match s.getRev h with
+      | none => .error (.noRevision h)
+      | some br =>
+        if t.draft then .error .draft
+        else
+          match firstFailure (gates P approvals t br.snapshot (preview V br.snapshot t)) with
+          | some r => .error r
+          | none => .ok (s.commitRev t.branch (h :: t.extraParents) (preview V br.snapshot t).result
+              t.author t.message t.time (summaryOf (preview V br.snapshot t).verified))
+    else .error (.conflict h)
+
+/-- Commit without approvals (direct commit). -/
+def commit (V : Verifier) (P : CommitPolicy) (s : Store) (t : Txn) : Except Rejection (Store × RevId) :=
+  commitWith V P [] s t
+
+/-- The API's view: the new store on acceptance, the same store on rejection. -/
+def commitOrKeep (V : Verifier) (P : CommitPolicy) (s : Store) (t : Txn) : Store :=
+  match commit V P s t with
+  | .ok p => p.1
+  | .error _ => s
+
+/-- Inversion of an accepted commit. -/
+theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String} {s s' : Store} {t : Txn}
+    {id : RevId} (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br, s.head t.branch = some t.base ∧ s.getRev t.base = some br ∧ t.draft = false ∧
+      GatesPass P approvals t br.snapshot (preview V br.snapshot t) ∧
+      (s', id) = s.commitRev t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+        t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) := by
+  unfold commitWith at hc
+  split at hc
+  · simp at hc
+  · next h hh =>
+    split at hc
+    · next hb =>
+      subst hb
+      split at hc
+      · simp at hc
+      · next br hbr =>
+        split at hc
+        · simp at hc
+        · next hd =>
+          split at hc
+          · simp at hc
+          · next hf =>
+            simp only [Except.ok.injEq] at hc
+            exact ⟨br, hh, hbr, by simpa using hd, gates_pass hf, hc.symm⟩
+    · simp at hc
+
+/-! ## Commit theorems -/
+
+section
+variable {V : Verifier} {P : CommitPolicy} {s s' : Store} {t : Txn} {id : RevId}
+
+/-- Rejection leaves the store the API holds unchanged. -/
+theorem commit_reject_unchanged {r : Rejection} (h : commit V P s t = .error r) : commitOrKeep V P s t = s := by
+  simp [commitOrKeep, h]
+
+theorem commitOrKeep_accept (h : commit V P s t = .ok (s', id)) : commitOrKeep V P s t = s' := by
+  simp [commitOrKeep, h]
+
+/-- **Optimistic concurrency**: a transaction whose base is not the branch head is rejected. -/
+theorem conflict_detected {h : RevId} (hh : s.head t.branch = some h) (hne : t.base ≠ h) :
+    commitWith V P approvals s t = .error (.conflict h) := by
+  simp [commitWith, hh, hne]
+
+/-- Drafts never commit. -/
+theorem commit_draft_rejected (hd : t.draft = true) (approvals : List String) :
+    ∀ x, commitWith V P approvals s t ≠ .ok x := by
+  intro ⟨s', id⟩ hc
+  obtain ⟨_, _, _, hnd, _⟩ := commitWith_ok hc
+  rw [hd] at hnd; exact Bool.noConfusion hnd
+
+/-- Without approvals a policy that requires them rejects every direct commit. -/
+theorem commit_requires_approval (hp : 0 < P.approvalsNeeded) : ∀ x, commit V P s t ≠ .ok x := by
+  intro ⟨s', id⟩ hc
+  obtain ⟨_, _, _, _, hg, _⟩ := commitWith_ok hc
+  have := hg.approved
+  simp at this; omega
+
+/-- **Atomicity**: the accepted revision's snapshot is exactly the base
+snapshot with every operation applied in order, and it is the new head. -/
+theorem commit_atomic (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br r, s.getRev t.base = some br ∧ s'.getRev id = some r ∧ r.snapshot = applyOps br.snapshot t.ops ∧
+      s'.head t.branch = some id := by
+  obtain ⟨br, _, hbr, _, _, he⟩ := commitWith_ok hc
+  obtain ⟨r, hr, hs, _⟩ := commitRev_get s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+    t.author t.message t.time (summaryOf (preview V br.snapshot t).verified)
+  rw [← he] at hr
+  refine ⟨br, r, hbr, hr, hs, ?_⟩
+  have := commitRev_head s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+    t.author t.message t.time (summaryOf (preview V br.snapshot t).verified)
+  rw [← he] at this
+  exact this
+
+/-- **Snapshot reconstruction**: reading the committed id returns exactly the
+committed snapshot, with its content id and verification summary. -/
+theorem snapshot_reconstruct (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br r, s.getRev t.base = some br ∧ s'.getRev id = some r ∧
+      r.snapshot = (preview V br.snapshot t).result ∧ r.snapId = Hash.snapshotId r.snapshot ∧
+      r.info.summary = summaryOf (preview V br.snapshot t).verified ∧ r.parents = t.base :: t.extraParents.filter (· < s.revs.length) := by
+  obtain ⟨br, _, hbr, _, _, he⟩ := commitWith_ok hc
+  obtain ⟨r, hr, hs, _, hp, hid, hsum⟩ := commitRev_get s t.branch (t.base :: t.extraParents)
+    (preview V br.snapshot t).result t.author t.message t.time (summaryOf (preview V br.snapshot t).verified)
+  rw [← he] at hr
+  refine ⟨br, r, hbr, hr, hs, by rw [hid, hs], hsum, ?_⟩
+  rw [hp, List.filter_cons_of_pos (by simpa using getRev_lt hbr)]
+
+/-- **Immutability**: every revision existing before a commit is unchanged after it. -/
+theorem commit_immutable (hc : commitWith V P approvals s t = .ok (s', id)) {i : RevId} {r : Revision}
+    (hr : s.getRev i = some r) : s'.getRev i = some r := by
+  obtain ⟨br, _, _, _, _, he⟩ := commitWith_ok hc
+  have := commitRev_immutable s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+    t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) hr
+  rw [← he] at this; exact this
+
+/-- **Branch isolation**: committing to `t.branch` leaves every other branch pointer unchanged. -/
+theorem branch_isolation (hc : commitWith V P approvals s t = .ok (s', id)) {b : String}
+    (hb : b ≠ t.branch) : s'.head b = s.head b := by
+  obtain ⟨br, _, _, _, _, he⟩ := commitWith_ok hc
+  have := commitRev_branch_isolation s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+    t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) hb
+  rw [← he] at this; exact this
+
+/-- The accepted snapshot passes validation. -/
+theorem commit_valid_result (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ r, s'.getRev id = some r ∧ ValidResult r.snapshot t := by
+  obtain ⟨br, r, hbr, hr, hs, _⟩ := commit_atomic hc
+  obtain ⟨br', _, hbr', _, hg, _⟩ := commitWith_ok hc
+  rw [hbr] at hbr'; cases hbr'
+  refine ⟨r, hr, ?_⟩
+  rw [hs]
+  exact problems_nil hg.valid
+
+/-- **Well-formedness** of the accepted head snapshot. -/
+theorem commit_wf (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ r, s'.getRev id = some r ∧ s'.head t.branch = some id ∧ r.snapshot.WF := by
+  obtain ⟨r, hr, hv⟩ := commit_valid_result hc
+  obtain ⟨_, _, _, _, _, hh⟩ := commit_atomic hc
+  exact ⟨r, hr, hh, hv.wf⟩
+
+/-- **Well-typedness** of the accepted head snapshot's program. -/
+theorem commit_welltyped (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ r, s'.getRev id = some r ∧ s'.head t.branch = some id ∧ r.snapshot.toProgram.WellTyped := by
+  obtain ⟨r, hr, hv⟩ := commit_valid_result hc
+  obtain ⟨_, _, _, _, _, hh⟩ := commit_atomic hc
+  exact ⟨r, hr, hh, Check.checkSnapshot_ok hv.typed⟩
+
+/-- References of the accepted snapshot resolve. -/
+theorem commit_refs (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ r, s'.getRev id = some r ∧ RefsResolve r.snapshot :=
+  let ⟨r, hr, hv⟩ := commit_valid_result hc; ⟨r, hr, hv.refs⟩
+
+/-- **Authority**: every identity an accepted transaction writes is writable
+by the committer's role (in particular none is in a trusted namespace). -/
+theorem commit_authority (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∀ op ∈ t.ops, P.writable t.role op.target = true ∧ trustedNs op.target = false := by
+  obtain ⟨_, _, _, _, hg, _⟩ := commitWith_ok hc
+  intro op hop
+  have hw := hg.writable _ (mem_touched hop)
+  refine ⟨hw, ?_⟩
+  cases ht : trustedNs op.target
+  · rfl
+  · rw [trusted_never_writable P t.role ht] at hw; exact absurd hw (by simp)
+
+/-- Newly referenced host operations are allowed for the committer's role. -/
+theorem commit_host (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br, s.getRev t.base = some br ∧
+      ∀ op ∈ (preview V br.snapshot t).analysis.newHostOps, P.hostAllowed t.role op = true := by
+  obtain ⟨br, _, hbr, _, hg, _⟩ := commitWith_ok hc
+  exact ⟨br, hbr, hg.host⟩
+
+theorem mem_summary {vs : List Verified} {v : Verified} (h : v ∈ vs) : (v.ob.key, v.status) ∈ summaryOf vs :=
+  List.mem_map.2 ⟨v, h, rfl⟩
+
+/-- **Contracts**: every protected proposition (those named by the
+transaction, and every contract/invariant of the base not authorized to
+change) has a contract obligation in the accepted revision's verification
+summary whose status is not `disproven` and is accepted by the policy. -/
+theorem commit_contracts (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br r, s.getRev t.base = some br ∧ s'.getRev id = some r ∧
+      ∀ c ∈ protectedSet br.snapshot t, ∃ st, (c, st) ∈ r.info.summary ∧ st ≠ .disproven ∧
+        P.contractOk st = true ∧ (propStmt r.snapshot c).isSome = true := by
+  obtain ⟨br, r, hbr, hr, hs, -, hsum, -⟩ := snapshot_reconstruct hc
+  obtain ⟨br', _, hbr', _, hg, _⟩ := commitWith_ok hc
+  rw [hbr] at hbr'; cases hbr'
+  refine ⟨br, r, hbr, hr, fun c hc' => ?_⟩
+  let ob : Obligation := ⟨c, .contract, propStmt (applyOps br.snapshot t.ops) c⟩
+  have hob : ob ∈ (preview V br.snapshot t).obligations := by
+    simp only [preview, obligations, List.mem_append, List.mem_map]
+    exact .inl (.inl (.inl ⟨c, hc', rfl⟩))
+  let v := verifyOne V (applyOps br.snapshot t.ops).toProgram
+    (t.evidence ++ snapshotEvidence (applyOps br.snapshot t.ops)) ob
+  have hv : v ∈ (preview V br.snapshot t).verified := by
+    simp only [preview, verify]
+    exact List.mem_map.2 ⟨ob, hob, rfl⟩
+  have hvob : v.ob = ob := verifyOne_ob _ _ _ _
+  have hok := hg.contracts v hv (by rw [hvob])
+  refine ⟨v.status, ?_, contractOk_not_disproven hok, hok, ?_⟩
+  · rw [hsum]; have := mem_summary hv; rwa [hvob] at this
+  · rw [hs]; exact hg.present c hc'
+
+/-- Corollary for the contracts the transaction names explicitly. -/
+theorem commit_protected (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ r, s'.getRev id = some r ∧
+      ∀ c ∈ t.protectedContracts, ∃ st, (c, st) ∈ r.info.summary ∧ st ≠ .disproven ∧ P.contractOk st = true := by
+  obtain ⟨br, r, _, hr, h⟩ := commit_contracts hc
+  exact ⟨r, hr, fun c hc' => let ⟨st, h1, h2, h3, _⟩ := h c (mem_protectedSet hc'); ⟨st, h1, h2, h3⟩⟩
+
+/-- **Unauthorized behavioural changes need a proven equivalence**: every
+touched identity whose object changed behaviourally (or was removed) and is
+not in `authorizedChanges` has a `proven` equivalence obligation in the
+accepted revision's summary. -/
+theorem commit_equivalence (hc : commitWith V P approvals s t = .ok (s', id)) :
+    ∃ br r, s.getRev t.base = some br ∧ s'.getRev id = some r ∧
+      ∀ c ∈ (preview V br.snapshot t).analysis.classes, needsEquiv t c = true →
+        (equivKey c.1, VStatus.proven) ∈ r.info.summary := by
+  obtain ⟨br, r, hbr, hr, -, -, hsum, -⟩ := snapshot_reconstruct hc
+  obtain ⟨br', _, hbr', _, hg, _⟩ := commitWith_ok hc
+  rw [hbr] at hbr'; cases hbr'
+  refine ⟨br, r, hbr, hr, fun c hcm hne => ?_⟩
+  let res := applyOps br.snapshot t.ops
+  let ob : Obligation := ⟨equivKey c.1, .equivalence c.1, equivStmt (br.snapshot.get? c.1) (res.get? c.1)⟩
+  have hob : ob ∈ (preview V br.snapshot t).obligations := by
+    simp only [preview, obligations, List.mem_append, List.mem_map]
+    exact .inr ⟨c, List.mem_filter.2 ⟨hcm, hne⟩, rfl⟩
+  let v := verifyOne V res.toProgram (t.evidence ++ snapshotEvidence res) ob
+  have hv : v ∈ (preview V br.snapshot t).verified := by
+    simp only [preview, verify]
+    exact List.mem_map.2 ⟨ob, hob, rfl⟩
+  have hvob : v.ob = ob := verifyOne_ob _ _ _ _
+  have hp := hg.equivalences v hv (by rw [hvob]; rfl)
+  rw [hsum]
+  have := mem_summary hv
+  rwa [hvob, hp] at this
+
+/-- Accepted commits preserve the store invariant. -/
+theorem commit_valid (hv : s.Valid) (hc : commitWith V P approvals s t = .ok (s', id)) : s'.Valid := by
+  obtain ⟨br, _, _, _, hg, he⟩ := commitWith_ok hc
+  have hw : (preview V br.snapshot t).result.WF := (problems_nil hg.valid).wf
+  have := commitRev_valid hv t.branch (t.base :: t.extraParents) hw t.author t.message t.time
+    (summaryOf (preview V br.snapshot t).verified)
+  rw [← he] at this; exact this
+
+end
+
+/-! ## Rollback -/
+
+/-- A transaction restoring branch `b` to the snapshot of revision `target`:
+its operations are the object-level difference from the current head.  It
+goes through the same pipeline (authority, contracts) as any commit. -/
+def rollbackTxn (s : Store) (b : String) (target : RevId) (author role : String) (time : Nat) :
+    Except Rejection Txn :=
+  match s.head b with
+  | none => .error (.noBranch b)
+  | some h =>
+    match s.getRev h, s.getRev target with
+    | some hr, some tr =>
+      .ok { branch := b, base := h, ops := diffOps hr.snapshot tr.snapshot, author, role, time,
+            message := "rollback to revision " ++ toString target,
+            authorizedChanges := changedIds hr.snapshot tr.snapshot }
+    | none, _ => .error (.noRevision h)
+    | _, none => .error (.noRevision target)
+
+/-- **Rollback**: an accepted rollback creates a new revision whose snapshot
+equals the target revision's snapshot. -/
+theorem rollback_snapshot {V : Verifier} {P : CommitPolicy} {s s' : Store} {b : String} {target : RevId}
+    {author role : String} {time : Nat} {t : Txn} {id : RevId} (hv : s.Valid)
+    (ht : rollbackTxn s b target author role time = .ok t) (hc : commit V P s t = .ok (s', id)) :
+    ∃ r tr, s'.getRev id = some r ∧ s.getRev target = some tr ∧ r.snapshot = tr.snapshot ∧
+      id = s.revs.length := by
+  obtain ⟨br, r, hbr, hr, hs, _⟩ := commit_atomic hc
+  obtain ⟨_, _, _, _, _, he⟩ := commitWith_ok hc
+  unfold rollbackTxn at ht
+  split at ht
+  · simp at ht
+  · next h _ =>
+    split at ht
+    · next hr' tr hhr htr =>
+      simp only [Except.ok.injEq] at ht
+      subst ht
+      simp only at hbr hs
+      rw [hhr] at hbr; cases hbr
+      refine ⟨r, tr, hr, htr, ?_, ?_⟩
+      · rw [hs]; exact applyOps_diffOps (hv.wf _ _ hhr) (hv.wf _ _ htr)
+      · have := congrArg Prod.snd he; simpa [commitRev] using this
+    · simp at ht
+    · simp at ht
+
+end Txn
+end Noema
