@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.ProofCheck
 /-!
@@ -39,7 +40,7 @@ def runFixture (repo : System.FilePath) (path : System.FilePath) : IO Bool := do
     IO.println s!"{if ok then "PASS" else "FAIL"} {name}: expected {expect}, got {got} ({ms} ms) {detail}"
     pure ok
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let repo ← IO.currentDir
   let dir := repo / "examples" / "evidence"
   let files ← dir.readDir

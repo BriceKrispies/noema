@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -149,4 +150,4 @@ def main : IO UInt32 := do
 
 end ToolTest
 
-def main : IO UInt32 := ToolTest.main
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => ToolTest.main

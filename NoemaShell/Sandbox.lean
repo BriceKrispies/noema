@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 /-!
 # Native-executable sandbox (imperative shell)
 
@@ -70,10 +71,10 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   | .none => pure ()
   let paths := cfg.grants.toArray.map (·.path)
   let modes := cfg.grants.toArray.map (fun g => if g.write then (if g.data then "v" else "w") else if g.data then "d" else "r")
-  let r ← launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
+  let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.temp
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.temp)
   if h : r.size = 6 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5] }

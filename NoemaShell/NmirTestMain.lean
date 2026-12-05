@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema.Nyn.NMIRCanon
 /-!
 # `noema-nmir-test`: an NMIR file through Noema
@@ -27,7 +28,7 @@ def compareTables (ours theirs : String) : IO Bool := do
   IO.println s!"noema-nmir-test: program row (nyn):   {lastOf b}"
   pure (diffs.isEmpty && a.length == b.length)
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let usage := "usage: noema-nmir-test <file.nmir> [--canon <nyn-canon.tsv>] [--out <table.tsv>]"
   match args with
   | [] => IO.eprintln usage; pure 2

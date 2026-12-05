@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 /-!
 # The command gate: demo, schema object checks and a differential test against C
@@ -339,4 +340,4 @@ def main : IO UInt32 := do
 
 end GateTest
 
-def main : IO UInt32 := GateTest.main
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => GateTest.main

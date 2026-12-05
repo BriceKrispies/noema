@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Lean
 import Noema.Api.Codec
 import Noema.Core.Check
@@ -219,4 +220,4 @@ def run (args : List String) : IO UInt32 := do
 
 end NoemaShell.IngestMain
 
-def main (args : List String) : IO UInt32 := NoemaShell.IngestMain.run args
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args NoemaShell.IngestMain.run

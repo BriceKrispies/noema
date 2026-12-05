@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 /-!
 # Differential test of the Wasm numeric backend (`lake exe noemawasmnumdiff`)
@@ -239,7 +240,7 @@ def composite : List (String × Expr) :=
 end WasmNumDiff
 
 open WasmNumDiff in
-def main : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let groups : List Tally :=
     [runCases "int binary (13 ops x 6 widths)" intBinCases,
      runCases "int unary" intUnCases,

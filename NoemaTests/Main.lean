@@ -1,1 +1,2 @@
-def main : IO UInt32 := pure 0
+import NoemaShell.Telemetry
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => pure 0

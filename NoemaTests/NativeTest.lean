@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
@@ -230,7 +231,7 @@ def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String 
 end NativeTest
 
 open NativeTest in
-def main : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with
   | .error f => IO.println s!"FAIL runtime: {f.render}"; return 1

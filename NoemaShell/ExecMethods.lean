@@ -3,6 +3,7 @@ import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
 import NoemaShell.WasmWrite
 import NoemaShell.ToolRun
+import NoemaShell.Telemetry
 /-!
 # Shell-provided API methods: native compilation and sandboxed execution
 
@@ -60,34 +61,54 @@ abbrev IOR := IO (Except (Int × String × J) J)
 
 def failJ (code : Int) (msg : String) (d : J := .null) : IOR := pure (.error (code, msg, d))
 
-/-- Prepare: the program, its manifest and effective authority. -/
+abbrev PrepT := ExceptT (Int × String × J) IO
+
+def ofExcept {α : Type} (x : Except (Int × String × J) α) : PrepT α :=
+  match x with
+  | .ok a => pure a
+  | .error e => throw e
+
+/-- Prepare: the program, its manifest and effective authority.  Each pure step runs inside its own
+telemetry span (`check.entry`, `check.snapshot`, `specialize`, `lower`), so a summary shows where
+preparation time goes; the results are those of the pure steps. -/
 def prepare (sv : Server) (permitted : Policy) (p : J) (wasm : Bool := false) :
-    Except (Int × String × J) (IRProgram × AuthorityManifest × Revision × String × J) := do
-  let rv ← revOf sv.api p
-  let entryId := match p.get? "entry" with | some (.str e) => e | _ => "main"
-  let granted ← match p.get? "grants" with
-    | some j => liftD (decPolicy j)
-    | none => .ok []
-  let some d := rv.snapshot.toProgram.def? entryId | fail eNotFound s!"no definition '{entryId}'"
-  let entry : Expr := .app (.ref entryId []) (.lit .unit)
-  match Check.infer rv.snapshot.toProgram [] (latentEffects d.ty) entry with
-  | .error dg => fail eType s!"entry '{entryId}' must have type unit -[effects]-> τ" (encDiag dg)
-  | .ok _ => pure ()
-  match Check.checkSnapshot rv.snapshot with
-  | .error es => fail eType s!"revision {rv.id} does not type check ({es.length} objects)"
-  | .ok () => pure ()
-  -- primitives: the fast path only under the operator's policy (never for Wasm); every choice is reported
-  let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else sv.api.primPolicy
-  let compiled := Primitive.specializeChecked pol rv.snapshot
-  let primRep := encPrimReport pol rv.snapshot
-  let prog ← match lower compiled entry with
-    | .ok prog => .ok prog
-    | .error _ => fail eRejected "lowering failed"
-  let man : AuthorityManifest :=
-    { defaultManifest with requested := requestedOfEntry d.ty, permitted, granted, enforced := granted,
-                           executionPolicy := "api", semanticRevision := rv.snapId.hex,
-                           artifactId := entryId }
-  .ok (prog, man, rv, entryId, primRep)
+    IO (Except (Int × String × J) (IRProgram × AuthorityManifest × Revision × String × J)) := do
+  let r : PrepT (IRProgram × AuthorityManifest × Revision × String × J) := do
+    let rv ← ofExcept (revOf sv.api p)
+    let entryId := match p.get? "entry" with | some (.str e) => e | _ => "main"
+    let granted ← ofExcept (match p.get? "grants" with
+      | some j => liftD (decPolicy j)
+      | none => .ok [])
+    let d ← match rv.snapshot.toProgram.def? entryId with
+      | some d => pure d
+      | none => throw (eNotFound, s!"no definition '{entryId}'", .null)
+    let entry : Expr := .app (.ref entryId []) (.lit .unit)
+    let inferred : Except Check.Diag Ty ← ExceptT.lift (Telemetry.spanPure (fun _ => "check.entry")
+        (fun _ => Check.infer rv.snapshot.toProgram [] (latentEffects d.ty) entry))
+    match inferred with
+    | .error dg => throw (eType, s!"entry '{entryId}' must have type unit -[effects]-> τ", encDiag dg)
+    | .ok _ => pure ()
+    let snapOk : Except (List (ObjId × Check.Diag)) Unit ← ExceptT.lift (Telemetry.spanPure (fun _ => "check.snapshot")
+        (fun _ => Check.checkSnapshot rv.snapshot))
+    match snapOk with
+    | .error es => throw (eType, s!"revision {rv.id} does not type check ({es.length} objects)", .null)
+    | .ok () => pure ()
+    -- primitives: the fast path only under the operator's policy (never for Wasm); every choice is reported
+    let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else sv.api.primPolicy
+    let compiled : Snapshot ← ExceptT.lift (Telemetry.spanPure (fun _ => "specialize")
+        (fun _ => Primitive.specializeChecked pol rv.snapshot))
+    let primRep := encPrimReport pol rv.snapshot
+    let lowered : Except Diag IRProgram ← ExceptT.lift (Telemetry.spanPure (fun _ => "lower")
+        (fun _ => lower compiled entry))
+    let prog ← match lowered with
+      | .ok prog => pure prog
+      | .error _ => throw (eRejected, "lowering failed", .null)
+    let man : AuthorityManifest :=
+      { defaultManifest with requested := requestedOfEntry d.ty, permitted, granted, enforced := granted,
+                             executionPolicy := "api", semanticRevision := rv.snapId.hex,
+                             artifactId := entryId }
+    pure (prog, man, rv, entryId, primRep)
+  r.run
 
 def manifestJ (man : AuthorityManifest) : J :=
   .obj [("requested", encPolicy man.requested), ("permitted", encPolicy man.permitted),
@@ -96,10 +117,10 @@ def manifestJ (man : AuthorityManifest) : J :=
         ("semanticRevision", .str man.semanticRevision)]
 
 def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
-  match prepare sv permitted p with
+  match ← prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, _, _, primRep) =>
-    match genLeanChecked prog man with
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
@@ -112,17 +133,17 @@ def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p
 def safeName (s : String) : String := String.ofList (s.toList.map fun c => if c.isAlphanum then c else '-')
 
 def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
-  match prepare sv permitted p with
+  match ← prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, rv, entryId, primRep) =>
     if ToolRun.mentionsTool man.requested then
       -- host.tool.run: brokered by the shell (a sandboxed executable cannot start processes)
-      let (o, h, log) ← ToolRun.brokerRun repo rv.snapshot prog man.authority 50000000 1000
+      let (o, h, log) ← Telemetry.span "exec.broker" (ToolRun.brokerRun repo rv.snapshot prog man.authority 50000000 1000)
       pure (.ok (.obj [("brokered", .bool true), ("manifest", manifestJ man),
                        ("outcome", match parse o.json with | .ok j => j | .error _ => .str o.json),
                        ("console", .str h.console), ("toolRuns", .arr log)]))
     else
-    match genLeanChecked prog man with
+    match ← Telemetry.spanPure (fun _ => "codegen") (fun _ => genLeanChecked prog man) with
     | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
@@ -134,7 +155,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
       let eff := man.authority
       for (d, _) in NativeRun.fsGrants (effective eff.requested eff.permitted eff.granted) do
         IO.FS.createDirAll (d.foldl (fun (acc : System.FilePath) (c : String) => acc / c) root)
-      let r ← NativeRun.runNative b.exe eff root
+      let r ← Telemetry.span "exec.run" (NativeRun.runNative b.exe eff root)
       let outcome := match parse r.outcome with | .ok j => j | .error _ => .str r.outcome
       let reference := if (match p.get? "compare" with | some (.bool true) => true | _ => false) then
           let (ro, rh) := refRun prog eff 50000000 1000 {} prog.start
@@ -149,7 +170,7 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
 
 /-- Write the WebAssembly module of the entry to `out/wasm/<entry>-<snapshot>.wasm`. -/
 def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
-  match prepare sv permitted p (wasm := true) with
+  match ← prepare sv permitted p (wasm := true) with
   | .error e => pure (.error e)
   | .ok (prog, man, _, entryId, primRep) =>
     match Wasm.Gen.genWasmChecked prog with
@@ -180,7 +201,7 @@ def toolRun (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) 
   | .error e => pure (.error e)
   | .ok (rv, tool, values, inputs, granted) =>
     let eff : EffectiveAuthority := ⟨[⟨.toolRun, .any⟩], permitted, granted⟩
-    let reply ← ToolRun.runRequest repo rv.snapshot eff tool values inputs
+    let reply ← Telemetry.span "tool.run" (ToolRun.runRequest repo rv.snapshot eff tool values inputs)
     pure (.ok (reply.toJ true))
 
 def descriptions : List (String × String) :=

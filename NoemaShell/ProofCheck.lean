@@ -1,6 +1,7 @@
 import Noema
 import NoemaShell.Sandbox
 import NoemaShell.ExecMethods
+import NoemaShell.Telemetry
 /-!
 # Lean proof checking (imperative shell)
 
@@ -107,7 +108,7 @@ def check (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : Stri
     let dir ← IO.FS.realPath dir
     let file := dir / "Obligation.lean"
     IO.FS.writeFile file (render o proof nonce)
-    let obs ← try runLean repo t dir file lim
+    let obs ← try Telemetry.span "evidence.lean" (runLean repo t dir file lim)
       catch e => return .refused ⟨.checkerFailure, s!"sandbox: {e}"⟩ h
     match judge nonce obs with
     | .error r => pure (.refused r h)
@@ -140,7 +141,7 @@ def evidenceCheck (repo : System.FilePath) (_sv : Server) (p : J) :
       pure (o, proof, lim) : D _) with
   | .error e => pure (.error (eParams, e, .null))
   | .ok (o, proof, lim) =>
-    let out ← check repo o proof lim
+    let out ← Telemetry.span "evidence.check" (check repo o proof lim)
     pure (.ok (out.toJson proof))
 
 /-! ## Attesting primitive agreement proofs for a commit -/

@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.Store
 /-!
@@ -70,7 +71,7 @@ def copyDb (src dst : String) : IO Unit := do
   exec db "VACUUM INTO ?" #[some dst]
   close db
 
-def main : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
   let dir ← IO.FS.createTempDir
   let p (n : String) : String := (dir / n).toString

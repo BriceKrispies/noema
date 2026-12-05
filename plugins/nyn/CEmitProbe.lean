@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Lean
 import Noema
 import Noema.Nyn.NMIR
@@ -462,7 +463,7 @@ def main (args : List String) : IO UInt32 := do
         | none => do
           log s!"native [{label}]: compile.native failed after {ms n0 n1} ms: {cut cresp 300}"
           -- the same build with the generated module's heartbeat limit lifted (the only change)
-          match Exec.prepare st permit (.obj [("entry", .str entry)]) with
+          match ← Exec.prepare st permit (.obj [("entry", .str entry)]) with
           | .error _ => pure none
           | .ok (prog, man, _, _, _) =>
             match Noema.Backend.genLeanChecked prog man with
@@ -552,4 +553,4 @@ def main (args : List String) : IO UInt32 := do
 
 end CEmitProbe
 
-def main (args : List String) : IO UInt32 := CEmitProbe.main args
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args CEmitProbe.main

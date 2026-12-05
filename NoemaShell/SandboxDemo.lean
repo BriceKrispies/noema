@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
@@ -14,7 +15,7 @@ def parse (cfg : SandboxConfig) : List String â†’ Except String (SandboxConfig Ã
   | [] => .ok (cfg, [])
   | x :: _ => .error s!"unexpected {x}"
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
   | [] => IO.eprintln "usage: noema-sandbox-demo EXE [options] -- ARGS"; return 2
   | exe :: rest =>

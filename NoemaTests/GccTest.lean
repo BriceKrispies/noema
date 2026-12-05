@@ -1,3 +1,4 @@
+import NoemaShell.Telemetry
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -225,4 +226,4 @@ def main : IO UInt32 := do
 
 end GccTest
 
-def main : IO UInt32 := GccTest.main
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => GccTest.main
