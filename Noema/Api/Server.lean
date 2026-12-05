@@ -2,6 +2,7 @@ import Noema.Api.Handle
 import Noema.Api.Deploy
 import Noema.Incr.Cache
 import Noema.Incr.Plan
+import Noema.Wasm.Diff
 /-!
 # The complete pure server
 
@@ -24,6 +25,7 @@ def Server.init : Server := { api := ApiState.init }
 
 def incrDescriptions : List (String × String) :=
   [("incr.plan", "Incremental regeneration plan between revisions a and b: changed, affected (reverse dependencies), dependency-ordered layers and bounded jobs."),
+   ("wasm.run", "Lower an expression to IR, generate a WebAssembly module, validate it and run it in the pure Wasm interpreter. Imports resolve only against 'grants' (default none: a module needing any import is refused, Noema.Wasm.instantiate_ungranted). 'compare': also run the IR machine and report agreement."),
    ("incr.check", "Incrementally type check every object of a revision, reusing cached results whose dependency closure is byte-identical (Noema.Incr.checkCache_values: equals clean checking).")]
 
 def deployDescriptions : List (String × String) :=
@@ -52,6 +54,30 @@ def incrCall (sv : Server) (m : String) (p : J) : Option (R (Server × J)) :=
     .ok ({ sv with checks := r.cache }, .obj [("rev", .num rv.id), ("objects", .num r.values.length),
           ("recomputed", encIds r.recomputed), ("errors", .arr errs),
           ("guarantee", .str "Noema.Incr.checkCache_values")])
+  | "wasm.run" => some do
+    let rv ← revOf sv.api p
+    let e ← decExprP p
+    let grants ← match p.get? "grants" with
+      | some j => liftD (decList (fun x => need x.getStr? "grants are import names") j)
+      | none => .ok []
+    match Check.infer rv.snapshot.toProgram [] [] e with
+    | .error d => fail eType "expression does not type check (wasm.run grants no effects to the checker)" (encDiag d)
+    | .ok _ => pure ()
+    match Compile.lower rv.snapshot e with
+    | .error _ => fail eRejected "lowering failed"
+    | .ok prog =>
+      let (m, info) := Wasm.Gen.genWasmInfo prog
+      let diags := Wasm.validate m
+      let (wo, _) := Wasm.Diff.runWasm m info grants Wasm.Diff.noHost
+      let bytes := Wasm.encodeBytes m
+      let cmp := if (match p.get? "compare" with | some (.bool true) => true | _ => false) then
+          let r := Wasm.Diff.diffReport rv.snapshot e Wasm.Diff.noHost (some grants)
+          J.obj [("ir", .str r.ir.fmt), ("agree", .bool (r.ir.beq r.wasm)), ("roundTrip", .bool r.roundTrip)]
+        else .null
+      .ok (sv, .obj [("bytes", .num bytes.size), ("valid", .bool diags.isEmpty), ("diagnostics", .num diags.length),
+                     ("imports", .arr ((Wasm.Gen.requiredImports prog).map .str)), ("grants", .arr (grants.map .str)),
+                     ("outcome", .str wo.fmt), ("compare", cmp),
+                     ("guarantees", encIds ["Noema.Wasm.instantiate_ungranted", "Noema.Wasm.invoke_no_hostCall_empty"])])
   | _ => none
 
 def Server.handleJ (sv : Server) (req : J) (extra : List (String × String) := []) : Server × J :=

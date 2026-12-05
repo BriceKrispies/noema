@@ -1,6 +1,7 @@
 import Noema
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
+import NoemaShell.WasmWrite
 /-!
 # Shell-provided API methods: native compilation and sandboxed execution
 
@@ -128,8 +129,23 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
                        ("limits", .obj [("timedOut", .bool r.timedOut), ("memory", .bool r.memoryLimitHit), ("cpu", .bool r.cpuLimitHit)]),
                        ("reference", reference)]))
 
+/-- Write the WebAssembly module of the entry to `out/wasm/<entry>-<snapshot>.wasm`. -/
+def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : J) : IOR := do
+  match prepare sv permitted p with
+  | .error e => pure (.error e)
+  | .ok (prog, man, _, entryId) =>
+    let m := Wasm.Gen.genWasm prog
+    let dir := repo / "out" / "wasm"
+    IO.FS.createDirAll dir
+    let path := dir / s!"{safeName entryId}-{man.semanticRevision.take 16}.wasm"
+    NoemaShell.WasmWrite.writeModule path m
+    pure (.ok (.obj [("path", .str path.toString), ("bytes", .num (Wasm.encodeBytes m).size),
+                     ("valid", .bool (Wasm.validate m).isEmpty),
+                     ("imports", .arr ((Wasm.Gen.requiredImports prog).map .str))]))
+
 def descriptions : List (String × String) :=
-  [("compile.native", "Lower the entry definition (unit -[E]-> τ) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. Params: entry, rev|branch, grants."),
+  [("compile.wasm", "Write the entry's WebAssembly module (validated) to out/wasm/. Its only imports are noema.perform.<op> for the effects it uses; hosts must grant each one."),
+   ("compile.native", "Lower the entry definition (unit -[E]-> τ) of a revision to IR, generate Lean, kernel-check, compile and link a native executable. Params: entry, rev|branch, grants."),
    ("exec.native", "Compile (cached by content) and run the entry under the OS sandbox (AppContainer, Job Object, no network). Effective authority = requested ∩ permitted ∩ granted; default deny. Params: entry, grants [{kind: host effect id, scope: \"unscoped\" | {path}}], workspace, compare.")]
 
 end NoemaShell.Exec
