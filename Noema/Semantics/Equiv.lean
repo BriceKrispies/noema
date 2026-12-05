@@ -79,7 +79,19 @@ inductive ObsVal where
   | lit (l : Lit)
   | fn
   | con (t : TypeId) (ctor : Nat) (args : List ObsVal)
-  deriving Repr, Inhabited
+  deriving Inhabited
+
+mutual
+def ObsVal.fmt : ObsVal → String
+  | .lit l => reprStr l
+  | .fn => "<fn>"
+  | .con t k args => s!"({t}#{k} [" ++ ObsVal.fmtList args ++ "])"
+def ObsVal.fmtList : List ObsVal → String
+  | [] => ""
+  | v :: vs => ObsVal.fmt v ++ (if vs.isEmpty then "" else ", ") ++ ObsVal.fmtList vs
+end
+
+instance : Repr ObsVal := ⟨fun v _ => Std.Format.text v.fmt⟩
 
 mutual
 /-- Structural equality test on observations. -/
@@ -151,7 +163,7 @@ theorem ValObs.trans {u v w : Value} : ValObs u v → ValObs v w → ValObs u w 
 instance (v w : Value) : Decidable (ValObs v w) := inferInstanceAs (Decidable (_ = _))
 
 /-- One observed effect interaction. -/
-structure Event where
+structure ObsEvent where
   op : EffId
   arg : ObsVal
   resp : ObsVal
@@ -159,7 +171,7 @@ structure Event where
 
 /-- An effect environment: history of observed events, current operation and
 observed argument ↦ response (`none` aborts the run). -/
-def EffEnv : Type := List Event → EffId → ObsVal → Option Value
+def EffEnv : Type := List ObsEvent → EffId → ObsVal → Option Value
 
 /-- Terminal observation of a run. -/
 inductive Obs where
@@ -174,11 +186,11 @@ inductive Obs where
   | running
   deriving Repr, Inhabited, DecidableEq
 
-abbrev Behaviour := List Event × Obs
+abbrev Behaviour := List ObsEvent × Obs
 
 /-- Fuel-bounded behaviour of a configuration under an environment; `hist`
 is the event trace so far (chronological). -/
-def behave (P : Program) (σ : EffEnv) : Nat → List Event → Config → Behaviour
+def behave (P : Program) (σ : EffEnv) : Nat → List ObsEvent → Config → Behaviour
   | 0, h, _ => (h, .running)
   | n + 1, h, c =>
     match step P c with
@@ -194,7 +206,7 @@ def behave (P : Program) (σ : EffEnv) : Nat → List Event → Config → Behav
 def Converges (P : Program) (σ : EffEnv) (c : Config) (b : Behaviour) : Prop :=
   ∃ n, behave P σ n [] c = b ∧ b.2 ≠ .running
 
-def Reaches (P : Program) (σ : EffEnv) (c : Config) (t : List Event) : Prop :=
+def Reaches (P : Program) (σ : EffEnv) (c : Config) (t : List ObsEvent) : Prop :=
   ∃ n, (behave P σ n [] c).1 = t
 
 def Diverges (P : Program) (σ : EffEnv) (c : Config) : Prop :=
@@ -204,7 +216,7 @@ def Diverges (P : Program) (σ : EffEnv) (c : Config) : Prop :=
 
 /-- A terminating behaviour is unchanged by more fuel. -/
 theorem behave_final (P : Program) (σ : EffEnv) :
-    ∀ (n k : Nat) (h : List Event) (c : Config),
+    ∀ (n k : Nat) (h : List ObsEvent) (c : Config),
       (behave P σ n h c).2 ≠ .running → behave P σ (n + k) h c = behave P σ n h c
   | 0, _, _, _, hn => absurd rfl hn
   | n + 1, k, h, c, hn => by
@@ -320,7 +332,7 @@ theorem SemEq.trans {P : Program} {dom : Ty} {f g k : Expr} (h₁ : SemEq P dom 
 /-! ## Steps are invisible -/
 
 theorem behave_next {P : Program} {σ : EffEnv} {c c' : Config} (hs : step P c = .next c')
-    (n : Nat) (h : List Event) : behave P σ (n + 1) h c = behave P σ n h c' := by
+    (n : Nat) (h : List ObsEvent) : behave P σ (n + 1) h c = behave P σ n h c' := by
   simp [behave, hs]
 
 /-- A configuration and its successor have the same behaviours. -/
@@ -360,7 +372,7 @@ theorem cobsEq_of_run_exhausted {P : Program} :
 /-- If the machine reaches a value without any request, every behaviour is
 either still running or that value, with an empty trace. -/
 theorem behave_of_run_value {P : Program} {σ : EffEnv} {v : Value} :
-    ∀ (n : Nat) (c : Config), (run P n c).1 = .value v → ∀ (k : Nat) (h : List Event),
+    ∀ (n : Nat) (c : Config), (run P n c).1 = .value v → ∀ (k : Nat) (h : List ObsEvent),
       (behave P σ k h c).1 = h ∧
         ((behave P σ k h c).2 = .running ∨ (behave P σ k h c).2 = .value v.observe)
   | 0, c, hr, _, _ => by simp [run] at hr
@@ -380,7 +392,7 @@ theorem behave_of_run_value {P : Program} {σ : EffEnv} {v : Value} :
       | _ => intro hr; simp at hr
 
 theorem behave_eq_of_run_value {P : Program} {σ : EffEnv} {v : Value} :
-    ∀ (n : Nat) (c : Config), (run P n c).1 = .value v → ∀ (h : List Event),
+    ∀ (n : Nat) (c : Config), (run P n c).1 = .value v → ∀ (h : List ObsEvent),
       behave P σ n h c = (h, .value v.observe)
   | 0, c, hr, _ => by simp [run] at hr
   | n + 1, c, hr, h => by
@@ -408,7 +420,7 @@ theorem converges_iff_of_run_value {P : Program} {σ : EffEnv} {n : Nat} {c : Co
     exact ⟨n, behave_eq_of_run_value n c hr [], by simp⟩
 
 theorem reaches_iff_of_run_value {P : Program} {σ : EffEnv} {n : Nat} {c : Config} {v : Value}
-    (hr : (run P n c).1 = .value v) (t : List Event) : Reaches P σ c t ↔ t = [] := by
+    (hr : (run P n c).1 = .value v) (t : List ObsEvent) : Reaches P σ c t ↔ t = [] := by
   constructor
   · rintro ⟨k, rfl⟩
     exact (behave_of_run_value (σ := σ) n c hr k []).1

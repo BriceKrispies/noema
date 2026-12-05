@@ -2,7 +2,7 @@ import Noema.Proof.Prop
 /-!
 # Verified decision procedure for the finite fragment
 
-`checkDecide P fuel env p` returns a `Verdict` for a proposition:
+`checkDecide P fuel env p` returns a `DVerdict` for a proposition:
 
 * `holds e` runs `e` with `fuel`: `true` proves it; any other *final* outcome
   (another value, failure, stuck, an effect request) disproves it, because
@@ -235,14 +235,14 @@ theorem enumerate_sound {P : Program} {ty : Ty} {vs : List Value} {v : Value}
 
 /-! ## The decision procedure -/
 
-inductive Verdict where
+inductive DVerdict where
   | proven
   | disproven
   | unresolved
   deriving Repr, Inhabited, DecidableEq
 
-/-- Verdict for `holds` from the outcome of one fuel-bounded run. -/
-def holdsVerdict : Outcome → Verdict
+/-- DVerdict for `holds` from the outcome of one fuel-bounded run. -/
+def holdsVerdict : Outcome → DVerdict
   | .value (.lit (.bool true)) => .proven
   | .exhausted _ => .unresolved
   | _ => .disproven
@@ -261,20 +261,20 @@ theorem holdsVerdict_disproven {o : Outcome} (h : holdsVerdict o = .disproven) :
   · cases o <;> simp_all [holdsVerdict, Outcome.isExhausted]
   · rintro rfl; simp [holdsVerdict] at h
 
-def andVerdict : Verdict → Verdict → Verdict
+def andVerdict : DVerdict → DVerdict → DVerdict
   | .proven, .proven => .proven
   | .disproven, _ => .disproven
   | _, .disproven => .disproven
   | _, _ => .unresolved
 
-def impVerdict : Verdict → Verdict → Verdict
+def impVerdict : DVerdict → DVerdict → DVerdict
   | .disproven, _ => .proven
   | _, .proven => .proven
   | .proven, .disproven => .disproven
   | _, _ => .unresolved
 
 /-- Decide a proposition in the finite fragment with the given fuel. -/
-def checkDecide (P : Program) (fuel : Nat) : List Value → PropExpr → Verdict
+def checkDecide (P : Program) (fuel : Nat) : List Value → PropExpr → DVerdict
   | env, .holds e => holdsVerdict (run P fuel (.eval e env [])).1
   | env, .all ty body =>
     match enumerate P ty with
@@ -293,12 +293,12 @@ def checkDecide (P : Program) (fuel : Nat) : List Value → PropExpr → Verdict
   | env, .imp a b => impVerdict (checkDecide P fuel env a) (checkDecide P fuel env b)
   | env, .and a b => andVerdict (checkDecide P fuel env a) (checkDecide P fuel env b)
 
-theorem andVerdict_cases {a b : Verdict} :
+theorem andVerdict_cases {a b : DVerdict} :
     (andVerdict a b = .proven → a = .proven ∧ b = .proven) ∧
     (andVerdict a b = .disproven → a = .disproven ∨ b = .disproven) := by
   cases a <;> cases b <;> simp [andVerdict]
 
-theorem impVerdict_cases {a b : Verdict} :
+theorem impVerdict_cases {a b : DVerdict} :
     (impVerdict a b = .proven → a = .disproven ∨ b = .proven) ∧
     (impVerdict a b = .disproven → a = .proven ∧ b = .disproven) := by
   cases a <;> cases b <;> simp [impVerdict]

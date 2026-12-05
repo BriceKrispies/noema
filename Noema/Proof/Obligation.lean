@@ -33,7 +33,7 @@ structure Obligation where
 
 /-- Decide one bounded instance: bind the row's literals to the outermost
 `all` binders (first literal to the outermost binder), then decide the rest. -/
-def boundedRow (P : Program) (fuel : Nat) : List Lit → List Value → PropExpr → Verdict
+def boundedRow (P : Program) (fuel : Nat) : List Lit → List Value → PropExpr → DVerdict
   | [], env, p => checkDecide P fuel env p
   | l :: ls, env, .all ty body =>
     if l.ty = ty then boundedRow P fuel ls (.lit l :: env) body else .unresolved
