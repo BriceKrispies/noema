@@ -1,0 +1,146 @@
+[
+  {
+    "id": "Noema.Wasm.checkImports_ungranted",
+    "statement": "(∃ i ∈ is, i.fullName ∉ env) → ∃ n, n ∉ env ∧ checkImports env is = .error (.ungrantedImport n)",
+    "intent": "The import check fails on any import list containing an ungranted import, naming an ungranted import.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.checkImports_ok",
+    "statement": "checkImports env is = .ok () → ∀ i ∈ is, i.fullName ∈ env",
+    "intent": "A passing import check means every import is granted.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.instantiate_ungranted",
+    "statement": "i ∈ m.imports → i.fullName ∉ env → ∃ n, n ∉ env ∧ instantiate m env = .error (.ungrantedImport n)",
+    "intent": "Default deny: a module importing anything not granted by the import environment is refused at instantiation (before validation or any other work).",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.checkImports_ungranted"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.instantiate_granted",
+    "statement": "instantiate m env = .ok inst → ∀ name ∈ inst.static.imports.toList.map ImportInfo.name, name ∈ env",
+    "intent": "Every import of an instance is granted by the environment it was instantiated under.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.checkImports_ok", "Noema.Wasm.importInfos_names"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.importInfos_names",
+    "statement": "(importInfos m).toList.map ImportInfo.name = m.imports.map Import.fullName",
+    "intent": "The instance's import table carries exactly the module's import names.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.run_hostCall",
+    "statement": "run s fuel st = .hostCall name args k → name ∈ s.imports.toList.map ImportInfo.name ∧ k.static = s",
+    "intent": "The interpreter can only yield host calls of the instance's own imports (the step function returns the import as a Fin index), and the continuation stays in the same instance.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.run_static",
+    "statement": "run s fuel st = .exhausted k → k.static = s",
+    "intent": "Fuel-exhaustion continuations stay in the same instance.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.invoke_hostCall",
+    "statement": "invoke inst f as fuel = .hostCall name args k → name ∈ inst.static.imports.toList.map ImportInfo.name ∧ k.static = inst.static",
+    "intent": "Host calls of an invocation are calls of the instance's imports.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.run_hostCall"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.invoke_exhausted",
+    "statement": "invoke inst f as fuel = .exhausted k → k.static = inst.static",
+    "intent": "Exhaustion continuations of an invocation belong to the invoked instance.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.run_static"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.resume_hostCall",
+    "statement": "resume k rs fuel = .hostCall name args k' → name ∈ k.static.imports.toList.map ImportInfo.name ∧ k'.static = k.static",
+    "intent": "Resumed computations only call imports of their instance.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.run_hostCall"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.invoke_hostCall_granted",
+    "statement": "instantiate m env = .ok inst → invoke inst f as fuel = .hostCall name args k → name ∈ env",
+    "intent": "Every host call of an instance names an import granted at instantiation.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.instantiate_granted", "Noema.Wasm.invoke_hostCall"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.resume_hostCall_granted",
+    "statement": "instantiate m env = .ok inst → k.static = inst.static → resume k rs fuel = .hostCall name args k' → name ∈ env ∧ k'.static = inst.static",
+    "intent": "Resuming a continuation of an instance (after a host call or exhaustion) again only calls granted imports and stays in the instance.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.instantiate_granted", "Noema.Wasm.resume_hostCall"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.invoke_no_hostCall_empty",
+    "statement": "instantiate m [] = .ok inst → invoke inst f as fuel ≠ .hostCall name args k",
+    "intent": "No authority without a grant: an instance created with the empty import environment never performs a host call.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.invoke_hostCall_granted"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.resume_no_hostCall_empty",
+    "statement": "instantiate m [] = .ok inst → k.static = inst.static → resume k rs fuel ≠ .hostCall name args k'",
+    "intent": "Continuing an instance created with the empty environment (e.g. after fuel exhaustion) never performs a host call either.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.resume_hostCall_granted"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.invoke_no_hostCall_of_no_imports",
+    "statement": "inst.static.imports.size = 0 → invoke inst f as fuel ≠ .hostCall name args k",
+    "intent": "An instance without imports never performs a host call, whatever environment it was created under.",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": ["Noema.Wasm.invoke_hostCall"],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Wasm.instantiate_no_imports_static",
+    "statement": "instantiate m env = .ok inst → m.imports = [] → inst.static.imports.size = 0",
+    "intent": "Modules without imports give instances without imports (so invoke_no_hostCall_of_no_imports applies).",
+    "module": "Noema.Wasm.Interp",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

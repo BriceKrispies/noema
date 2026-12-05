@@ -41,3 +41,9 @@ import Noema.Compile.IRSim
 import Noema.Compile.IROptSim
 import Noema.Compile.IRFold
 import Noema.Compile.IRDle
+import Noema.Wasm.Syntax
+import Noema.Wasm.Binary
+import Noema.Wasm.Valid
+import Noema.Wasm.Interp
+import Noema.Wasm.Gen
+import Noema.Wasm.Diff
