@@ -127,6 +127,7 @@ def kindClass : SemObject → ConflictClass
   | .defn _ => .definition
   | .evidence _ => .annotation
   | .note _ _ => .annotation
+  | .foreign _ | .mir _ _ | .spirv _ => .definition
 
 def hostRefs (x : SemObject) : List EffId := (x.deps.filter Authority.isHostOp).eraseDups
 

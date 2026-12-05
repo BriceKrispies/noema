@@ -128,6 +128,18 @@ structure ResourceDecl where
   basis : ResourceBasis
   deriving Repr, Inhabited, DecidableEq
 
+/-- A pure foreign function, implemented by trusted host code (the C symbol
+`symbol`).  It is pure *by declaration*: the declaration and the linked
+symbol are part of the trusted base (`docs/SPEC.md`).  Parameter and result
+types must be base types (`Ty.isBase`); calls are `Prim.callForeign`. -/
+structure ForeignDecl where
+  params : List Ty
+  res : Ty
+  symbol : String
+  /-- Why the function is trusted (provenance, numeric profile, ...). -/
+  trust : String
+  deriving Repr, Inhabited, DecidableEq
+
 /-- Every kind of semantic object. -/
 inductive SemObject where
   | type (d : TypeDecl)
@@ -139,11 +151,19 @@ inductive SemObject where
   | resource (r : ResourceDecl)
   /-- Free-form annotation attached to an object (documentation input). -/
   | note (target : ObjId) (text : String)
+  /-- A trusted pure foreign function (see `ForeignDecl`). -/
+  | foreign (d : ForeignDecl)
+  /-- An opaque MIR module (nyn's optimised MIR exchange encoding) with its
+  format version.  No semantics yet: stored, hashed, transported. -/
+  | mir (version : Nat) (bytes : List UInt8)
+  /-- An opaque SPIR-V module. -/
+  | spirv (bytes : List UInt8)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
   | .type _ => "type" | .effect _ => "effect" | .defn _ => "defn" | .machine _ => "machine"
   | .prop _ => "prop" | .evidence _ => "evidence" | .resource _ => "resource" | .note _ _ => "note"
+  | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
 
 /-- A complete immutable program: objects sorted by logical identity, with no
 duplicate keys (`Snapshot.WF`).  An association list keeps the model simple to
@@ -180,5 +200,6 @@ def Snapshot.toProgram (s : Snapshot) : Program where
   type? id := match s.get? id with | some (.type d) => some d | _ => none
   eff? id := match s.get? id with | some (.effect d) => some d | _ => none
   def? id := match s.get? id with | some (.defn d) => some d | _ => none
+  foreign? id := match s.get? id with | some (.foreign d) => some (d.params, d.res) | _ => none
 
 end Noema

@@ -1,3 +1,4 @@
+import Noema.Core.Num
 /-!
 # Noema kernel syntax
 
@@ -28,6 +29,11 @@ inductive Ty where
   | str
   | unit
   | u64
+  | u8 | u16 | u32 | i32 | i64
+  /-- IEEE-754 binary32 / binary64 (`Noema.Core.Num`). -/
+  | f32 | f64
+  /-- Immutable byte buffers. -/
+  | bytes
   | tvar (i : Nat)
   | arrow (dom : Ty) (eff : List EffId) (cod : Ty)
   | adt (name : TypeId) (args : List Ty)
@@ -37,6 +43,8 @@ mutual
 /-- Structural rendering (derived `Repr` would be `partial` for nested types). -/
 def Ty.fmt : Ty → String
   | .int => "int" | .bool => "bool" | .str => "str" | .unit => "unit" | .u64 => "u64"
+  | .u8 => "u8" | .u16 => "u16" | .u32 => "u32" | .i32 => "i32" | .i64 => "i64"
+  | .f32 => "f32" | .f64 => "f64" | .bytes => "bytes"
   | .tvar i => s!"'{i}"
   | .arrow a e b => "(" ++ Ty.fmt a ++ " -" ++ toString e ++ "-> " ++ Ty.fmt b ++ ")"
   | .adt n args => n ++ "[" ++ Ty.fmtList args ++ "]"
@@ -53,6 +61,8 @@ mutual
 /-- Structural equality test on types (Lean cannot derive it for nested types). -/
 def Ty.beq : Ty → Ty → Bool
   | .int, .int | .bool, .bool | .str, .str | .unit, .unit | .u64, .u64 => true
+  | .u8, .u8 | .u16, .u16 | .u32, .u32 | .i32, .i32 | .i64, .i64 => true
+  | .f32, .f32 | .f64, .f64 | .bytes, .bytes => true
   | .tvar i, .tvar j => i == j
   | .arrow a e b, .arrow a' e' b' => Ty.beq a a' && e == e' && Ty.beq b b'
   | .adt n as, .adt n' as' => n == n' && Ty.beqList as as'
@@ -65,7 +75,9 @@ end
 
 mutual
 theorem Ty.eq_of_beq : (a b : Ty) → Ty.beq a b = true → a = b
-  | .int, b, h | .bool, b, h | .str, b, h | .unit, b, h | .u64, b, h => by
+  | .int, b, h | .bool, b, h | .str, b, h | .unit, b, h | .u64, b, h
+  | .u8, b, h | .u16, b, h | .u32, b, h | .i32, b, h | .i64, b, h
+  | .f32, b, h | .f64, b, h | .bytes, b, h => by
       cases b <;> simp_all [Ty.beq]
   | .tvar i, b, h => by cases b <;> simp_all [Ty.beq]
   | .arrow x e y, b, h => by
@@ -84,7 +96,8 @@ end
 
 mutual
 theorem Ty.beq_refl : (a : Ty) → Ty.beq a a = true
-  | .int | .bool | .str | .unit | .u64 => rfl
+  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
+  | .f32 | .f64 | .bytes => rfl
   | .tvar i => by simp [Ty.beq]
   | .arrow x e y => by simp [Ty.beq, Ty.beq_refl x, Ty.beq_refl y]
   | .adt n as => by simp [Ty.beq, Ty.beqList_refl as]
@@ -106,6 +119,14 @@ def Ty.subst (σ : List Ty) : Ty → Ty
   | .str => .str
   | .unit => .unit
   | .u64 => .u64
+  | .u8 => .u8
+  | .u16 => .u16
+  | .u32 => .u32
+  | .i32 => .i32
+  | .i64 => .i64
+  | .f32 => .f32
+  | .f64 => .f64
+  | .bytes => .bytes
   | .tvar i => σ.getD i .unit
   | .arrow a e b => .arrow (Ty.subst σ a) e (Ty.subst σ b)
   | .adt n args => .adt n (Ty.substList σ args)
@@ -133,6 +154,16 @@ inductive Lit where
   | str (v : String)
   | unit
   | u64 (v : UInt64)
+  | u8 (v : UInt8)
+  | u16 (v : UInt16)
+  | u32 (v : UInt32)
+  /-- Two's complement bit pattern. -/
+  | i32 (v : UInt32)
+  | i64 (v : UInt64)
+  /-- IEEE-754 bit pattern. -/
+  | f32 (v : UInt32)
+  | f64 (v : UInt64)
+  | bytes (v : List UInt8)
   deriving Repr, Inhabited, DecidableEq
 
 def Lit.ty : Lit → Ty
@@ -141,6 +172,86 @@ def Lit.ty : Lit → Ty
   | .str _ => .str
   | .unit => .unit
   | .u64 _ => .u64
+  | .u8 _ => .u8
+  | .u16 _ => .u16
+  | .u32 _ => .u32
+  | .i32 _ => .i32
+  | .i64 _ => .i64
+  | .f32 _ => .f32
+  | .f64 _ => .f64
+  | .bytes _ => .bytes
+
+/-- Base types: inhabited only by literals. -/
+def Ty.isBase : Ty → Bool
+  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
+  | .f32 | .f64 | .bytes => true
+  | _ => false
+
+def IntWidth.ty : IntWidth → Ty
+  | .u8 => .u8 | .u16 => .u16 | .u32 => .u32 | .u64 => .u64 | .i32 => .i32 | .i64 => .i64
+
+/-- Bit pattern of a literal of this width. -/
+def IntWidth.get : IntWidth → Lit → Option Nat
+  | .u8, .u8 v => some v.toNat
+  | .u16, .u16 v => some v.toNat
+  | .u32, .u32 v => some v.toNat
+  | .u64, .u64 v => some v.toNat
+  | .i32, .i32 v => some v.toNat
+  | .i64, .i64 v => some v.toNat
+  | _, _ => none
+
+/-- Literal of a bit pattern (reduced modulo the width). -/
+def IntWidth.lit : IntWidth → Nat → Lit
+  | .u8, n => .u8 (UInt8.ofNat n)
+  | .u16, n => .u16 (UInt16.ofNat n)
+  | .u32, n => .u32 (UInt32.ofNat n)
+  | .u64, n => .u64 (UInt64.ofNat n)
+  | .i32, n => .i32 (UInt32.ofNat n)
+  | .i64, n => .i64 (UInt64.ofNat n)
+
+def FloatWidth.ty : FloatWidth → Ty
+  | .f32 => .f32 | .f64 => .f64
+
+def FloatWidth.get : FloatWidth → Lit → Option Nat
+  | .f32, .f32 v => some v.toNat
+  | .f64, .f64 v => some v.toNat
+  | _, _ => none
+
+def FloatWidth.lit : FloatWidth → Nat → Lit
+  | .f32, n => .f32 (UInt32.ofNat n)
+  | .f64, n => .f64 (UInt64.ofNat n)
+
+/-- The unsigned width of a format's bit pattern. -/
+def FloatWidth.bitsW : FloatWidth → IntWidth
+  | .f32 => .u32 | .f64 => .u64
+
+def MemScalar.ty : MemScalar → Ty
+  | .int w => w.ty
+  | .float w => w.ty
+
+def MemScalar.get : MemScalar → Lit → Option Nat
+  | .int w => w.get
+  | .float w => w.get
+
+def MemScalar.lit : MemScalar → Nat → Lit
+  | .int w => w.lit
+  | .float w => w.lit
+
+/-- A literal stores its bit pattern modulo the width: wrapped results are kept exactly. -/
+theorem IntWidth.get_lit (w : IntWidth) (n : Nat) : w.get (w.lit n) = some (n % w.modulus) := by
+  cases w <;> simp [IntWidth.get, IntWidth.lit, IntWidth.modulus, IntWidth.bits]
+
+theorem IntWidth.get_lit_wrap (w : IntWidth) (i : Int) : w.get (w.lit (w.wrap i)) = some (w.wrap i) := by
+  rw [IntWidth.get_lit, Nat.mod_eq_of_lt (IntWidth.wrap_lt w i)]
+
+@[simp] theorem IntWidth.ty_isBase (w : IntWidth) : w.ty.isBase = true := by cases w <;> rfl
+@[simp] theorem FloatWidth.ty_isBase (w : FloatWidth) : w.ty.isBase = true := by cases w <;> rfl
+@[simp] theorem MemScalar.ty_isBase (k : MemScalar) : k.ty.isBase = true := by
+  cases k <;> simp [MemScalar.ty]
+@[simp] theorem IntWidth.lit_ty (w : IntWidth) (n : Nat) : (w.lit n).ty = w.ty := by cases w <;> rfl
+@[simp] theorem FloatWidth.lit_ty (w : FloatWidth) (n : Nat) : (w.lit n).ty = w.ty := by cases w <;> rfl
+@[simp] theorem MemScalar.lit_ty (k : MemScalar) (n : Nat) : (k.lit n).ty = k.ty := by
+  cases k <;> simp [MemScalar.lit, MemScalar.ty]
 
 /-- Primitive operations on literals.  Their meaning is `Prim.eval`. -/
 inductive Prim where
@@ -150,6 +261,41 @@ inductive Prim where
   | u64Add | u64Sub | u64Mul
   | u64AddChecked | u64SubChecked | u64MulChecked
   | u64Lt | u64Eq | u64OfInt | u64ToInt
+  /-- Fixed-width integers (`Noema.Core.Num`, `IntWidth`). -/
+  | iBin (op : IntOp) (w : IntWidth)
+  | iUn (op : IntUnOp) (w : IntWidth)
+  | iCmp (op : NumCmp) (w : IntWidth)
+  /-- zext / sext / trunc / reinterpretation from `src` to `dst`. -/
+  | iConv (src dst : IntWidth)
+  /-- From `int`; fails outside the width's range. -/
+  | iOfInt (w : IntWidth)
+  | iToInt (w : IntWidth)
+  /-- IEEE-754 binary32 / binary64, round to nearest even. -/
+  | fBin (op : FloatOp) (w : FloatWidth)
+  | fUn (op : FloatUnOp) (w : FloatWidth)
+  | fFma (w : FloatWidth)
+  | fCmp (op : NumCmp) (w : FloatWidth)
+  /-- Unordered: either operand is a NaN. -/
+  | fUno (w : FloatWidth)
+  /-- binary32 → binary64. -/
+  | fExt
+  /-- binary64 → binary32 (rounded). -/
+  | fTrunc
+  | fOfInt (w : FloatWidth)
+  /-- Truncation toward zero to `int`; fails on NaN / infinity. -/
+  | fToInt (w : FloatWidth)
+  /-- Truncation toward zero, saturating at `dst`'s bounds; NaN gives 0. -/
+  | fToIntSat (w : FloatWidth) (dst : IntWidth)
+  | fToBits (w : FloatWidth)
+  | fOfBits (w : FloatWidth)
+  /-- Byte buffers (immutable; little endian). -/
+  | bytesMake | bytesLen | bytesGet (k : MemScalar) | bytesSet (k : MemScalar)
+  | bytesSlice | bytesConcat
+  /-- Call of a trusted pure foreign function (semantic object `foreign`),
+  carrying the signature it is typed at.  The reference machine does not
+  evaluate foreign code: the call is a structured failure there
+  (`foreignCallMsg`); backends that link the trusted symbol may run it. -/
+  | callForeign (id : String) (params : List Ty) (res : Ty)
   deriving Repr, Inhabited, DecidableEq
 
 /-- Argument and result types of each primitive. -/
@@ -167,11 +313,37 @@ def Prim.sig : Prim → List Ty × Ty
   | .u64Lt | .u64Eq => ([.u64, .u64], .bool)
   | .u64OfInt => ([.int], .u64)
   | .u64ToInt => ([.u64], .int)
+  | .iBin _ w => ([w.ty, w.ty], w.ty)
+  | .iUn _ w => ([w.ty], w.ty)
+  | .iCmp _ w => ([w.ty, w.ty], .bool)
+  | .iConv s d => ([s.ty], d.ty)
+  | .iOfInt w => ([.int], w.ty)
+  | .iToInt w => ([w.ty], .int)
+  | .fBin _ w => ([w.ty, w.ty], w.ty)
+  | .fUn _ w => ([w.ty], w.ty)
+  | .fFma w => ([w.ty, w.ty, w.ty], w.ty)
+  | .fCmp _ w | .fUno w => ([w.ty, w.ty], .bool)
+  | .fExt => ([.f32], .f64)
+  | .fTrunc => ([.f64], .f32)
+  | .fOfInt w => ([.int], w.ty)
+  | .fToInt w => ([w.ty], .int)
+  | .fToIntSat w d => ([w.ty], d.ty)
+  | .fToBits w => ([w.ty], w.bitsW.ty)
+  | .fOfBits w => ([w.bitsW.ty], w.ty)
+  | .bytesMake => ([.int, .u8], .bytes)
+  | .bytesLen => ([.bytes], .int)
+  | .bytesGet k => ([.bytes, .int], k.ty)
+  | .bytesSet k => ([.bytes, .int, k.ty], .bytes)
+  | .bytesSlice => ([.bytes, .int, .int], .bytes)
+  | .bytesConcat => ([.bytes, .bytes], .bytes)
+  | .callForeign _ ps r => if ps.all Ty.isBase && r.isBase then (ps, r) else ([], .unit)
 
 def Lit.getInt : Lit → Option Int | .int v => some v | _ => none
 def Lit.getBool : Lit → Option Bool | .bool v => some v | _ => none
 def Lit.getStr : Lit → Option String | .str v => some v | _ => none
 def Lit.getU64 : Lit → Option UInt64 | .u64 v => some v | _ => none
+def Lit.getU8 : Lit → Option UInt8 | .u8 v => some v | _ => none
+def Lit.getBytes : Lit → Option (List UInt8) | .bytes v => some v | _ => none
 
 def illTypedPrim : String := "ill-typed primitive application"
 
@@ -189,6 +361,18 @@ def litBin (inp₁ : Lit → Option α) (inp₂ : Lit → Option β) (out : γ �
     | some x, some y => (f x y).map out
     | _, _ => .error illTypedPrim
   | _ => .error illTypedPrim
+
+/-- A ternary primitive. -/
+def litTer (inp₁ : Lit → Option α) (inp₂ : Lit → Option β) (inp₃ : Lit → Option δ) (out : γ → Lit)
+    (f : α → β → δ → Except String γ) : List Lit → Except String Lit
+  | [a, b, c] => match inp₁ a, inp₂ b, inp₃ c with
+    | some x, some y, some z => (f x y z).map out
+    | _, _, _ => .error illTypedPrim
+  | _ => .error illTypedPrim
+
+/-- The reference machine's answer to a foreign call (see `Prim.callForeign`). -/
+def foreignCallMsg (id : String) : String :=
+  s!"foreign function '{id}' is trusted host code: the reference machine does not evaluate it"
 
 /-- Meaning of primitives.  `.error` is a *structured failure* of the
 authored program (division by zero, checked overflow); an argument list of the
@@ -228,6 +412,36 @@ def Prim.eval : Prim → List Lit → Except String Lit
   | .u64OfInt => litUn Lit.getInt Lit.u64 fun a =>
       if 0 ≤ a ∧ a < UInt64.size then .ok (UInt64.ofNat a.toNat) else .error "u64 out of range"
   | .u64ToInt => litUn Lit.getU64 Lit.int fun a => .ok a.toNat
+  | .iBin op w => litBin w.get w.get w.lit fun a b => w.binop op a b
+  | .iUn op w => litUn w.get w.lit fun a => .ok (w.unop op a)
+  | .iCmp c w => litBin w.get w.get Lit.bool fun a b => .ok (w.cmp c a b)
+  | .iConv s d => litUn s.get d.lit fun a => .ok (IntWidth.conv s d a)
+  | .iOfInt w => litUn Lit.getInt w.lit w.ofIntChecked
+  | .iToInt w => litUn w.get Lit.int fun a => .ok (w.toInt a)
+  | .fBin op w => litBin w.get w.get w.lit fun a b => .ok (w.binop op a b)
+  | .fUn op w => litUn w.get w.lit fun a => .ok (w.unop op a)
+  | .fFma w => litTer w.get w.get w.get w.lit fun a b c => .ok (w.fmt.fma a b c)
+  | .fCmp c w => litBin w.get w.get Lit.bool fun a b => .ok (w.fmt.cmp c a b)
+  | .fUno w => litBin w.get w.get Lit.bool fun a b => .ok (w.fmt.unordered a b)
+  | .fExt => litUn FloatWidth.f32.get FloatWidth.f64.lit fun a => .ok (FFmt.ext a)
+  | .fTrunc => litUn FloatWidth.f64.get FloatWidth.f32.lit fun a => .ok (FFmt.trunc a)
+  | .fOfInt w => litUn Lit.getInt w.lit fun i => .ok (w.fmt.ofInt i)
+  | .fToInt w => litUn w.get Lit.int w.fmt.toIntTrunc
+  | .fToIntSat w d => litUn w.get d.lit fun a => .ok (w.fmt.toIntSat d a)
+  | .fToBits w => litUn w.get w.bitsW.lit fun a => .ok a
+  | .fOfBits w => litUn w.bitsW.get w.lit fun a => .ok a
+  | .bytesMake => litBin Lit.getInt Lit.getU8 Lit.bytes Noema.bytesMake
+  | .bytesLen => litUn Lit.getBytes Lit.int fun b => .ok b.length
+  | .bytesGet k => litBin Lit.getBytes Lit.getInt k.lit fun b o => bytesRead b o k.size
+  | .bytesSet k => litTer Lit.getBytes Lit.getInt k.get Lit.bytes fun b o v => bytesWrite b o k.size v
+  | .bytesSlice => litTer Lit.getBytes Lit.getInt Lit.getInt Lit.bytes Noema.bytesSlice
+  | .bytesConcat => litBin Lit.getBytes Lit.getBytes Lit.bytes fun a b => .ok (a ++ b)
+  | .callForeign id _ _ => fun _ => .error (foreignCallMsg id)
+
+/-- The reference machine never evaluates foreign code: a foreign call is a
+structured failure naming the function (kernel purity is kept). -/
+theorem Prim.eval_callForeign (id : String) (ps : List Ty) (r : Ty) (ls : List Lit) :
+    Prim.eval (.callForeign id ps r) ls = .error (foreignCallMsg id) := rfl
 
 /-- Expressions.
 
@@ -408,6 +622,10 @@ structure Program where
   type? : TypeId → Option TypeDecl
   eff? : EffId → Option EffDecl
   def? : DefId → Option DefDecl
+  /-- Signatures of trusted foreign functions (semantic objects `foreign`), used
+  only by diagnostics (`Noema.Core.Check.wfExpr`): a `Prim.callForeign` carries
+  its own signature, so typing does not depend on this field. -/
+  foreign? : String → Option (List Ty × Ty) := fun _ => none
 
 /-- Instantiated field types of a constructor. -/
 def CtorDecl.inst (c : CtorDecl) (targs : List Ty) : List Ty := Ty.substList targs c.fields

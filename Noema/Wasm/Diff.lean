@@ -146,6 +146,7 @@ def writeVal (tys : List TypeId) (s : Store) : IRValue → Option (Store × Nat)
     let mem ← writeLE mem (p + 4) 4 bs.length
     let mem ← writeLE mem (p + 8) 4 str.length
     pure ({ s with mem := writeBytes mem (p + 12) bs }, p)
+  | .lit _ => none
   | .clo _ _ => none
   | .con t tag fs => do
     let tid ← tys.idxOf? t

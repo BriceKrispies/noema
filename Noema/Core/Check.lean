@@ -82,6 +82,10 @@ inductive Diag where
   | effSigNotClosed (op : EffId)
   /-- Well-formedness: type variable `index` used where only `bound` are in scope. -/
   | tvarOutOfRange (index bound : Nat) (path : String)
+  /-- A foreign function declaration or call whose signature is unusable:
+  non-base types, an unknown foreign object, or a call signature that differs
+  from the declaration's. -/
+  | foreignSig (id : String) (why : String)
   deriving Repr, Inhabited
 
 /-! ## Latent-effect inclusion -/
@@ -489,6 +493,9 @@ theorem infer_error_untypable {P : Program} {Γ : List Ty} {E : List EffId} {e :
 their declared type with no variables and no effects. -/
 def checkObject (P : Program) : ObjId → SemObject → Except Diag Unit
   | op, .effect sig => if sig.arg.closed && sig.res.closed then .ok () else .error (.effSigNotClosed op)
+  | id, .foreign fd =>
+    if fd.params.all Ty.isBase && fd.res.isBase then .ok ()
+    else .error (.foreignSig id "parameter and result types must be base types")
   | _, .defn dd =>
     match infer P [] [] dd.body with
     | .error d => .error d
@@ -594,6 +601,15 @@ def wfTyList (P : Program) (bound : Nat) (path : String) : List Ty → List Diag
   | t :: ts => wfTy P bound path t ++ wfTyList P bound path ts
 end
 
+/-- A foreign call must name a `foreign` object and carry exactly its signature. -/
+def wfPrim (P : Program) : Prim → List Diag
+  | .callForeign id ps r =>
+    match P.foreign? id with
+    | none => [.foreignSig id "no foreign object with this identity"]
+    | some (ps', r') =>
+      if ps = ps' ∧ r = r' then [] else [.foreignSig id "call signature differs from the declaration"]
+  | _ => []
+
 mutual
 /-- Diagnostics for the type annotations inside an expression. -/
 def wfExpr (P : Program) (bound : Nat) : Expr → List Diag
@@ -604,7 +620,7 @@ def wfExpr (P : Program) (bound : Nat) : Expr → List Diag
   | .ref _ ts => wfTyList P bound "reference type argument" ts
   | .con _ ts _ args => wfTyList P bound "constructor type argument" ts ++ wfExprList P bound args
   | .case s alts => wfExpr P bound s ++ wfExprList P bound alts
-  | .prim _ args => wfExprList P bound args
+  | .prim p args => wfPrim P p ++ wfExprList P bound args
   | .ite c t e => wfExpr P bound c ++ wfExpr P bound t ++ wfExpr P bound e
   | .perform _ a => wfExpr P bound a
   | .fail ty _ => wfTy P bound "fail annotation" ty

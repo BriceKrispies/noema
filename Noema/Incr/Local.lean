@@ -58,7 +58,8 @@ mutual
 references lie in `S` stays in `S`. -/
 theorem Ty.refs_subst_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList σ ⊆ S) :
     (t : Ty) → Ty.refs t ⊆ S → Ty.refs (t.subst σ) ⊆ S
-  | .int, _ | .bool, _ | .str, _ | .unit, _ | .u64, _ => by simp [Ty.subst, Ty.refs]
+  | .int, _ | .bool, _ | .str, _ | .unit, _ | .u64, _ | .u8, _ | .u16, _ | .u32, _ | .i32, _
+  | .i64, _ | .f32, _ | .f64, _ | .bytes, _ => by simp [Ty.subst, Ty.refs]
   | .tvar i, _ => by
       simp only [Ty.subst, List.getD_eq_getElem?_getD]
       cases h : σ[i]? with
@@ -117,9 +118,9 @@ theorem Expr.refs_substTy_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList
       simp only [Expr.substTy, Expr.refs, List.append_subset]
       exact ⟨Expr.refs_substTy_sub hσ s h.1, Expr.refsList_substTyList_sub hσ alts h.2⟩
   | .prim p args, h => by
-      simp only [Expr.refs] at h
-      simp only [Expr.substTy, Expr.refs]
-      exact Expr.refsList_substTyList_sub hσ args h
+      simp only [Expr.refs, List.append_subset] at h
+      simp only [Expr.substTy, Expr.refs, List.append_subset]
+      exact ⟨h.1, Expr.refsList_substTyList_sub hσ args h.2⟩
   | .ite c t e, h => by
       simp only [Expr.refs, List.append_subset] at h
       simp only [Expr.substTy, Expr.refs, List.append_subset]
@@ -213,7 +214,11 @@ theorem Snapshot.agreeOn_of_get {s t : Snapshot} {S : List ObjId}
 
 theorem Lit.ty_refs (l : Lit) : Ty.refs l.ty = [] := by cases l <;> rfl
 
-theorem Prim.sig_refs (p : Prim) : Ty.refs p.sig.2 = [] := by cases p <;> rfl
+theorem Ty.refs_of_isBase (t : Ty) (h : t.isBase = true) : Ty.refs t = [] := by
+  cases t <;> simp_all [Ty.isBase, Ty.refs]
+
+theorem Prim.sig_refs (p : Prim) : Ty.refs p.sig.2 = [] :=
+  Ty.refs_of_isBase _ (Prim.sig_res_base p)
 
 theorem refsList_cons_sub {S : List ObjId} {A : Ty} {Γ : List Ty} (hA : Ty.refs A ⊆ S)
     (hΓ : Ty.refsList Γ ⊆ S) : Ty.refsList (A :: Γ) ⊆ S := by
@@ -439,8 +444,8 @@ theorem infer_local (hc : P.TyClosed S) (hag : P.agreeOn Q S) : (e : Expr) → �
           exact inferAlts_local hc hag alts he.2 hΓ (inst_refs_sub hc hts.1 htd hts.2) _
       | _ => rfl
   | .prim p args, Γ, E, he, hΓ => by
-    simp only [Expr.refs] at he
-    simp only [Check.infer, checkArgs_local hc hag args he hΓ]
+    simp only [Expr.refs, List.append_subset] at he
+    simp only [Check.infer, checkArgs_local hc hag args he.2 hΓ]
   | .ite c t e, Γ, E, he, hΓ => by
     simp only [Expr.refs, List.append_subset] at he
     simp only [Check.infer, infer_local hc hag c he.1.1 hΓ, infer_local hc hag t he.1.2 hΓ,
@@ -640,7 +645,8 @@ theorem step_refs {P : Program} {S : List ObjId} (hb : P.BodyClosed S) (c : Conf
         List.append_subset, Value.refsList_eq, flatMap_subset]
       exact ⟨⟨he.1, henv⟩, ⟨henv, he.2⟩, hk⟩
     | prim p args =>
-      simp only [Expr.refs, Expr.refsList_eq, flatMap_subset] at he
+      simp only [Expr.refs, List.append_subset, Expr.refsList_eq, flatMap_subset] at he
+      replace he := he.2
       simp only [step]
       split
       · exact primFinish_refs p [] hk

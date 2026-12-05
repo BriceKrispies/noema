@@ -98,11 +98,6 @@ theorem HasTypes.cons_inv : HasTypes P Γ E (e :: es) τs →
   intro h; cases h with
   | cons h1 h2 => exact ⟨_, _, rfl, h1, h2⟩
 
-/-- Base types: inhabited only by literals. -/
-def Ty.isBase : Ty → Bool
-  | .int | .bool | .str | .unit | .u64 => true
-  | _ => false
-
 theorem ValTy.base : ValTy P v τ → τ.isBase = true → ∃ l, v = .lit l ∧ l.ty = τ := by
   intro h hb
   cases h with
@@ -134,12 +129,6 @@ theorem ValTy.adt_inv : ValTy P v (.adt t targs) →
   | clo => cases hT
   | con h1 h2 h3 => cases hT; exact ⟨_, _, _, _, rfl, h1, h2, h3⟩
 
-theorem Prim.sig_base (p : Prim) : ∀ τ ∈ p.sig.1, τ.isBase = true := by
-  cases p <;> decide
-
-theorem Prim.sig_res_base (p : Prim) : p.sig.2.isBase = true := by
-  cases p <;> decide
-
 /-- A successful primitive always returns a literal of its declared result
 type, whatever its arguments. -/
 theorem litUn_ty {inp : Lit → Option α} {out : γ → Lit} {f : α → Except String γ} {T : Ty}
@@ -165,12 +154,34 @@ theorem litBin_ty {inp₁ : Lit → Option α} {inp₂ : Lit → Option β} {out
     · intro h; cases h
   · intro h; cases h
 
+theorem litTer_ty {inp₁ : Lit → Option α} {inp₂ : Lit → Option β} {inp₃ : Lit → Option δ}
+    {out : γ → Lit} {f : α → β → δ → Except String γ} {T : Ty}
+    (hout : ∀ g, (out g).ty = T) : litTer inp₁ inp₂ inp₃ out f ls = .ok l → l.ty = T := by
+  unfold litTer
+  split
+  · split
+    · intro h
+      cases hf : f _ _ _ <;> rw [hf] at h <;> simp [Except.map] at h
+      subst h; exact hout _
+    · intro h; cases h
+  · intro h; cases h
+
 theorem Prim.eval_ty (p : Prim) (ls : List Lit) (l : Lit) : p.eval ls = .ok l → l.ty = p.sig.2 := by
   intro h
-  cases p <;> simp only [Prim.eval] at h <;>
+  cases p with
+  | callForeign id ps r => simp [Prim.eval] at h
+  | _ =>
+    simp only [Prim.eval] at h <;>
     first
     | exact litBin_ty (fun _ => rfl) h
     | exact litUn_ty (fun _ => rfl) h
+    | exact litBin_ty (IntWidth.lit_ty _) h
+    | exact litUn_ty (IntWidth.lit_ty _) h
+    | exact litBin_ty (FloatWidth.lit_ty _) h
+    | exact litUn_ty (FloatWidth.lit_ty _) h
+    | exact litTer_ty (FloatWidth.lit_ty _) h
+    | exact litBin_ty (MemScalar.lit_ty _) h
+    | exact litTer_ty (fun _ => rfl) h
 
 theorem mapM_asLit {vs : List Value} {τs : List Ty} (h : ValsTy P vs τs) (hb : ∀ τ ∈ τs, τ.isBase = true) :
     ∃ ls, vs.mapM Value.asLit = some ls := by

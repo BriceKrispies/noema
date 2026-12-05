@@ -165,6 +165,7 @@ def encDiag : Diag → Bytes
   | .notAdt t => encNat 14 ++ encTy t
   | .effSigNotClosed o => encNat 15 ++ encStr o
   | .tvarOutOfRange i b p => encNat 16 ++ encNat i ++ encNat b ++ encStr p
+  | .foreignSig i w => encNat 17 ++ encStr i ++ encStr w
 
 open Check in
 def decDiag : Dec Diag := fun bs => do
@@ -199,6 +200,7 @@ def decDiag : Dec Diag := fun bs => do
   | 16 => do
     let (i, r) ← decNat r; let (b, r) ← decNat r; let (p, r) ← decStr r
     some (.tvarOutOfRange i b p, r)
+  | 17 => do let (i, r) ← decStr r; let (w, r) ← decStr r; some (.foreignSig i w, r)
   | _ => none
 
 @[simp] theorem decDiag_enc (x : Check.Diag) (rest : Bytes) :

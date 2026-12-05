@@ -94,7 +94,10 @@ def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p
   match prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, _, _) =>
-    match ← NativeBuild.buildNative repo (genLean prog man) with
+    match genLeanChecked prog man with
+    | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
+    | .ok src =>
+    match ← NativeBuild.buildNative repo src with
     | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
     | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool b.cached),
                                ("manifest", manifestJ man),
@@ -107,7 +110,10 @@ def execNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p : 
   match prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, _, entryId) =>
-    match ← NativeBuild.buildNative repo (genLean prog man) with
+    match genLeanChecked prog man with
+    | .error why => failJ eRejected why (.obj [("stage", .str "generate")])
+    | .ok src =>
+    match ← NativeBuild.buildNative repo src with
     | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
     | .ok b =>
       let ws := match p.get? "workspace" with | some (.str w) => safeName w | _ => safeName entryId
@@ -134,7 +140,9 @@ def compileWasm (repo : System.FilePath) (sv : Server) (permitted : Policy) (p :
   match prepare sv permitted p with
   | .error e => pure (.error e)
   | .ok (prog, man, _, entryId) =>
-    let m := Wasm.Gen.genWasm prog
+    match Wasm.Gen.genWasmChecked prog with
+    | .error why => failJ eRejected why
+    | .ok (m, _) =>
     let dir := repo / "out" / "wasm"
     IO.FS.createDirAll dir
     let path := dir / s!"{safeName entryId}-{man.semanticRevision.take 16}.wasm"

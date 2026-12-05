@@ -234,65 +234,6 @@ theorem fromUTF8_toUTF8 (s : String) : String.fromUTF8? s.toUTF8 = some s := by
 
 @[simp] theorem rt_str : RT encStr decStr := decStr_enc
 
-/-! ### Literals, primitives -/
-
-def encLit : Lit → Bytes
-  | .int v => encNat 0 ++ encInt v
-  | .bool b => encNat 1 ++ encBool b
-  | .str s => encNat 2 ++ encStr s
-  | .unit => encNat 3
-  | .u64 v => encNat 4 ++ encU64 v
-
-def decLit : Dec Lit := fun bs => do
-  let (t, r) ← decNat bs
-  match t with
-  | 0 => do let (v, r) ← decInt r; some (.int v, r)
-  | 1 => do let (v, r) ← decBool r; some (.bool v, r)
-  | 2 => do let (v, r) ← decStr r; some (.str v, r)
-  | 3 => some (.unit, r)
-  | 4 => do let (v, r) ← decU64 r; some (.u64 v, r)
-  | _ => none
-
-@[simp] theorem decLit_enc (x : Lit) (rest : Bytes) :
-    decLit (encLit x ++ rest) = some (x, rest) := by
-  cases x <;> simp [encLit, decLit, List.append_assoc, decNat_enc]
-
-@[simp] theorem rt_lit : RT encLit decLit := decLit_enc
-
-def primToNat : Prim → Nat
-  | .intAdd => 0 | .intSub => 1 | .intMul => 2 | .intDiv => 3 | .intMod => 4 | .intNeg => 5
-  | .intLt => 6 | .intLe => 7 | .intEq => 8
-  | .boolNot => 9 | .boolAnd => 10 | .boolOr => 11 | .boolEq => 12
-  | .strAppend => 13 | .strEq => 14 | .strLen => 15 | .strOfInt => 16
-  | .u64Add => 17 | .u64Sub => 18 | .u64Mul => 19
-  | .u64AddChecked => 20 | .u64SubChecked => 21 | .u64MulChecked => 22
-  | .u64Lt => 23 | .u64Eq => 24 | .u64OfInt => 25 | .u64ToInt => 26
-
-def primOfNat? : Nat → Option Prim
-  | 0 => some .intAdd | 1 => some .intSub | 2 => some .intMul | 3 => some .intDiv
-  | 4 => some .intMod | 5 => some .intNeg | 6 => some .intLt | 7 => some .intLe
-  | 8 => some .intEq | 9 => some .boolNot | 10 => some .boolAnd | 11 => some .boolOr
-  | 12 => some .boolEq | 13 => some .strAppend | 14 => some .strEq | 15 => some .strLen
-  | 16 => some .strOfInt | 17 => some .u64Add | 18 => some .u64Sub | 19 => some .u64Mul
-  | 20 => some .u64AddChecked | 21 => some .u64SubChecked | 22 => some .u64MulChecked
-  | 23 => some .u64Lt | 24 => some .u64Eq | 25 => some .u64OfInt | 26 => some .u64ToInt
-  | _ => none
-
-theorem primOfNat?_toNat (p : Prim) : primOfNat? (primToNat p) = some p := by cases p <;> rfl
-
-def encPrim (p : Prim) : Bytes := encNat (primToNat p)
-
-def decPrim : Dec Prim := fun bs => do
-  let (n, r) ← decNat bs
-  let p ← primOfNat? n
-  some (p, r)
-
-@[simp] theorem decPrim_enc (p : Prim) (rest : Bytes) :
-    decPrim (encPrim p ++ rest) = some (p, rest) := by
-  simp [encPrim, decPrim, decNat_enc, primOfNat?_toNat]
-
-@[simp] theorem rt_prim : RT encPrim decPrim := decPrim_enc
-
 /-! ### Types -/
 
 def encTy : Ty → Bytes
@@ -304,6 +245,14 @@ def encTy : Ty → Bytes
   | .tvar i => encNat 5 ++ encNat i
   | .arrow a e b => encNat 6 ++ encTy a ++ encList encStr e ++ encTy b
   | .adt n as => encNat 7 ++ encStr n ++ encNat as.length ++ as.flatMap encTy
+  | .u8 => encNat 8
+  | .u16 => encNat 9
+  | .u32 => encNat 10
+  | .i32 => encNat 11
+  | .i64 => encNat 12
+  | .f32 => encNat 13
+  | .f64 => encNat 14
+  | .bytes => encNat 15
 
 def decTyF : Nat → Dec Ty
   | 0, _ => none
@@ -325,6 +274,14 @@ def decTyF : Nat → Dec Ty
         let (n, r) ← decStr r
         let (as, r) ← decList (decTyF f) r
         some (.adt n as, r)
+    | 8 => some (.u8, r)
+    | 9 => some (.u16, r)
+    | 10 => some (.u32, r)
+    | 11 => some (.i32, r)
+    | 12 => some (.i64, r)
+    | 13 => some (.f32, r)
+    | 14 => some (.f64, r)
+    | 15 => some (.bytes, r)
     | _ => none
 
 /-- Types decode with fuel equal to the input length. -/
@@ -335,7 +292,7 @@ theorem encTy_adt (n : String) (as : List Ty) :
   simp [encTy, encList]
 
 theorem encTy_length_pos (t : Ty) : 1 ≤ (encTy t).length := by
-  cases t <;> simp only [encTy, List.length_append] <;> lenpos
+  cases t <;> simp only [encTy, List.length_append] <;> first | lenpos | exact encNat_length_pos _
 
 theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤ f →
     decTyF f (encTy t ++ rest) = some (t, rest) := by
@@ -348,7 +305,8 @@ theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤
   | succ f ih =>
     intro t rest h
     cases t with
-    | int | bool | str | unit | u64 => simp [encTy, decTyF, decNat_enc]
+    | int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 | bytes =>
+      simp [encTy, decTyF, decNat_enc]
     | tvar i => simp [encTy, decTyF, decNat_enc, List.append_assoc]
     | arrow a e b =>
       have hp := encNat_length_pos 6
@@ -373,6 +331,250 @@ theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤
   simp [List.length_append]
 
 @[simp] theorem rt_ty : RT encTy decTy := decTy_enc
+
+/-! ### Fixed-width words and finite enumerations -/
+
+def encU8 (v : UInt8) : Bytes := encNat v.toNat
+def decU8 : Dec UInt8 := fun bs => do
+  let (n, r) ← decNat bs
+  if n < UInt8.size then some (UInt8.ofNat n, r) else none
+@[simp] theorem decU8_enc (x : UInt8) (rest : Bytes) : decU8 (encU8 x ++ rest) = some (x, rest) := by
+  have h : x.toNat < UInt8.size := x.toNat_lt_size
+  simp [encU8, decU8, decNat_enc, h]
+@[simp] theorem rt_u8 : RT encU8 decU8 := decU8_enc
+
+def encU16 (v : UInt16) : Bytes := encNat v.toNat
+def decU16 : Dec UInt16 := fun bs => do
+  let (n, r) ← decNat bs
+  if n < UInt16.size then some (UInt16.ofNat n, r) else none
+@[simp] theorem decU16_enc (x : UInt16) (rest : Bytes) : decU16 (encU16 x ++ rest) = some (x, rest) := by
+  have h : x.toNat < UInt16.size := x.toNat_lt_size
+  simp [encU16, decU16, decNat_enc, h]
+
+def encU32 (v : UInt32) : Bytes := encNat v.toNat
+def decU32 : Dec UInt32 := fun bs => do
+  let (n, r) ← decNat bs
+  if n < UInt32.size then some (UInt32.ofNat n, r) else none
+@[simp] theorem decU32_enc (x : UInt32) (rest : Bytes) : decU32 (encU32 x ++ rest) = some (x, rest) := by
+  have h : x.toNat < UInt32.size := x.toNat_lt_size
+  simp [encU32, decU32, decNat_enc, h]
+
+/-- A finite enumeration encoded as a natural number. -/
+def encEnum {α : Type} (toN : α → Nat) (a : α) : Bytes := encNat (toN a)
+def decEnum {α : Type} (ofN : Nat → Option α) : Dec α := fun bs => do
+  let (n, r) ← decNat bs
+  let a ← ofN n
+  some (a, r)
+theorem decEnum_enc {α : Type} {toN : α → Nat} {ofN : Nat → Option α} (h : ∀ a, ofN (toN a) = some a)
+    (a : α) (rest : Bytes) : decEnum ofN (encEnum toN a ++ rest) = some (a, rest) := by
+  simp [encEnum, decEnum, decNat_enc, h]
+
+def _root_.Noema.IntWidth.toN : IntWidth → Nat
+  | .u8 => 0 | .u16 => 1 | .u32 => 2 | .u64 => 3 | .i32 => 4 | .i64 => 5
+def _root_.Noema.IntWidth.ofN : Nat → Option IntWidth
+  | 0 => some .u8 | 1 => some .u16 | 2 => some .u32 | 3 => some .u64 | 4 => some .i32 | 5 => some .i64
+  | _ => none
+theorem _root_.Noema.IntWidth.ofN_toN (a : IntWidth) : IntWidth.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.FloatWidth.toN : FloatWidth → Nat | .f32 => 0 | .f64 => 1
+def _root_.Noema.FloatWidth.ofN : Nat → Option FloatWidth | 0 => some .f32 | 1 => some .f64 | _ => none
+theorem _root_.Noema.FloatWidth.ofN_toN (a : FloatWidth) : FloatWidth.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.IntOp.toN : IntOp → Nat
+  | .add => 0 | .sub => 1 | .mul => 2 | .addChecked => 3 | .subChecked => 4 | .mulChecked => 5
+  | .div => 6 | .rem => 7 | .and => 8 | .or => 9 | .xor => 10 | .shl => 11 | .shr => 12
+def _root_.Noema.IntOp.ofN : Nat → Option IntOp
+  | 0 => some .add | 1 => some .sub | 2 => some .mul | 3 => some .addChecked | 4 => some .subChecked
+  | 5 => some .mulChecked | 6 => some .div | 7 => some .rem | 8 => some .and | 9 => some .or
+  | 10 => some .xor | 11 => some .shl | 12 => some .shr | _ => none
+theorem _root_.Noema.IntOp.ofN_toN (a : IntOp) : IntOp.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.IntUnOp.toN : IntUnOp → Nat | .not => 0 | .neg => 1
+def _root_.Noema.IntUnOp.ofN : Nat → Option IntUnOp | 0 => some .not | 1 => some .neg | _ => none
+theorem _root_.Noema.IntUnOp.ofN_toN (a : IntUnOp) : IntUnOp.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.NumCmp.toN : NumCmp → Nat | .eq => 0 | .ne => 1 | .lt => 2 | .le => 3 | .gt => 4 | .ge => 5
+def _root_.Noema.NumCmp.ofN : Nat → Option NumCmp
+  | 0 => some .eq | 1 => some .ne | 2 => some .lt | 3 => some .le | 4 => some .gt | 5 => some .ge
+  | _ => none
+theorem _root_.Noema.NumCmp.ofN_toN (a : NumCmp) : NumCmp.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.FloatOp.toN : FloatOp → Nat
+  | .add => 0 | .sub => 1 | .mul => 2 | .div => 3 | .min => 4 | .max => 5
+def _root_.Noema.FloatOp.ofN : Nat → Option FloatOp
+  | 0 => some .add | 1 => some .sub | 2 => some .mul | 3 => some .div | 4 => some .min
+  | 5 => some .max | _ => none
+theorem _root_.Noema.FloatOp.ofN_toN (a : FloatOp) : FloatOp.ofN a.toN = some a := by cases a <;> rfl
+
+def _root_.Noema.FloatUnOp.toN : FloatUnOp → Nat | .neg => 0 | .abs => 1 | .sqrt => 2
+def _root_.Noema.FloatUnOp.ofN : Nat → Option FloatUnOp | 0 => some .neg | 1 => some .abs | 2 => some .sqrt | _ => none
+theorem _root_.Noema.FloatUnOp.ofN_toN (a : FloatUnOp) : FloatUnOp.ofN a.toN = some a := by cases a <;> rfl
+
+/-- `int w` is `w`'s number, `float w` is `6 +` `w`'s number. -/
+def _root_.Noema.MemScalar.toN : MemScalar → Nat
+  | .int w => w.toN
+  | .float w => 6 + w.toN
+def _root_.Noema.MemScalar.ofN (n : Nat) : Option MemScalar :=
+  if n < 6 then (IntWidth.ofN n).map .int else (FloatWidth.ofN (n - 6)).map .float
+theorem _root_.Noema.MemScalar.ofN_toN (a : MemScalar) : MemScalar.ofN a.toN = some a := by
+  cases a with
+  | int w => cases w <;> rfl
+  | float w => cases w <;> rfl
+
+@[simp] theorem decIW_enc (a : IntWidth) (rest : Bytes) :
+    decEnum IntWidth.ofN (encEnum IntWidth.toN a ++ rest) = some (a, rest) := decEnum_enc IntWidth.ofN_toN a rest
+@[simp] theorem decFW_enc (a : FloatWidth) (rest : Bytes) :
+    decEnum FloatWidth.ofN (encEnum FloatWidth.toN a ++ rest) = some (a, rest) :=
+  decEnum_enc FloatWidth.ofN_toN a rest
+@[simp] theorem decIntOp_enc (a : IntOp) (rest : Bytes) :
+    decEnum IntOp.ofN (encEnum IntOp.toN a ++ rest) = some (a, rest) := decEnum_enc IntOp.ofN_toN a rest
+@[simp] theorem decIntUnOp_enc (a : IntUnOp) (rest : Bytes) :
+    decEnum IntUnOp.ofN (encEnum IntUnOp.toN a ++ rest) = some (a, rest) := decEnum_enc IntUnOp.ofN_toN a rest
+@[simp] theorem decNumCmp_enc (a : NumCmp) (rest : Bytes) :
+    decEnum NumCmp.ofN (encEnum NumCmp.toN a ++ rest) = some (a, rest) := decEnum_enc NumCmp.ofN_toN a rest
+@[simp] theorem decFloatOp_enc (a : FloatOp) (rest : Bytes) :
+    decEnum FloatOp.ofN (encEnum FloatOp.toN a ++ rest) = some (a, rest) := decEnum_enc FloatOp.ofN_toN a rest
+@[simp] theorem decFloatUnOp_enc (a : FloatUnOp) (rest : Bytes) :
+    decEnum FloatUnOp.ofN (encEnum FloatUnOp.toN a ++ rest) = some (a, rest) :=
+  decEnum_enc FloatUnOp.ofN_toN a rest
+@[simp] theorem decMemScalar_enc (a : MemScalar) (rest : Bytes) :
+    decEnum MemScalar.ofN (encEnum MemScalar.toN a ++ rest) = some (a, rest) :=
+  decEnum_enc MemScalar.ofN_toN a rest
+
+/-! ### Literals, primitives -/
+
+def encLit : Lit → Bytes
+  | .int v => encNat 0 ++ encInt v
+  | .bool b => encNat 1 ++ encBool b
+  | .str s => encNat 2 ++ encStr s
+  | .unit => encNat 3
+  | .u64 v => encNat 4 ++ encU64 v
+  | .u8 v => encNat 5 ++ encU8 v
+  | .u16 v => encNat 6 ++ encU16 v
+  | .u32 v => encNat 7 ++ encU32 v
+  | .i32 v => encNat 8 ++ encU32 v
+  | .i64 v => encNat 9 ++ encU64 v
+  | .f32 v => encNat 10 ++ encU32 v
+  | .f64 v => encNat 11 ++ encU64 v
+  | .bytes v => encNat 12 ++ encList encU8 v
+
+def decLit : Dec Lit := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => do let (v, r) ← decInt r; some (.int v, r)
+  | 1 => do let (v, r) ← decBool r; some (.bool v, r)
+  | 2 => do let (v, r) ← decStr r; some (.str v, r)
+  | 3 => some (.unit, r)
+  | 4 => do let (v, r) ← decU64 r; some (.u64 v, r)
+  | 5 => do let (v, r) ← decU8 r; some (.u8 v, r)
+  | 6 => do let (v, r) ← decU16 r; some (.u16 v, r)
+  | 7 => do let (v, r) ← decU32 r; some (.u32 v, r)
+  | 8 => do let (v, r) ← decU32 r; some (.i32 v, r)
+  | 9 => do let (v, r) ← decU64 r; some (.i64 v, r)
+  | 10 => do let (v, r) ← decU32 r; some (.f32 v, r)
+  | 11 => do let (v, r) ← decU64 r; some (.f64 v, r)
+  | 12 => do let (v, r) ← decList decU8 r; some (.bytes v, r)
+  | _ => none
+
+@[simp] theorem decLit_enc (x : Lit) (rest : Bytes) :
+    decLit (encLit x ++ rest) = some (x, rest) := by
+  cases x <;> simp [encLit, decLit, List.append_assoc, decNat_enc]
+
+@[simp] theorem rt_lit : RT encLit decLit := decLit_enc
+
+/-- Tags of the field-less primitives (0 – 26) and of the parameterised ones (27 –). -/
+def primToNat : Prim → Nat
+  | .intAdd => 0 | .intSub => 1 | .intMul => 2 | .intDiv => 3 | .intMod => 4 | .intNeg => 5
+  | .intLt => 6 | .intLe => 7 | .intEq => 8
+  | .boolNot => 9 | .boolAnd => 10 | .boolOr => 11 | .boolEq => 12
+  | .strAppend => 13 | .strEq => 14 | .strLen => 15 | .strOfInt => 16
+  | .u64Add => 17 | .u64Sub => 18 | .u64Mul => 19
+  | .u64AddChecked => 20 | .u64SubChecked => 21 | .u64MulChecked => 22
+  | .u64Lt => 23 | .u64Eq => 24 | .u64OfInt => 25 | .u64ToInt => 26
+  | .iBin .. => 27 | .iUn .. => 28 | .iCmp .. => 29 | .iConv .. => 30 | .iOfInt _ => 31
+  | .iToInt _ => 32 | .fBin .. => 33 | .fUn .. => 34 | .fFma _ => 35 | .fCmp .. => 36
+  | .fUno _ => 37 | .fExt => 38 | .fTrunc => 39 | .fOfInt _ => 40 | .fToInt _ => 41
+  | .fToIntSat .. => 42 | .fToBits _ => 43 | .fOfBits _ => 44 | .bytesMake => 45
+  | .bytesLen => 46 | .bytesGet _ => 47 | .bytesSet _ => 48 | .bytesSlice => 49
+  | .bytesConcat => 50 | .callForeign .. => 51
+
+/-- Field-less primitives by tag. -/
+def fieldlessPrims : List Prim :=
+  [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
+   .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
+   .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
+   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt]
+
+def primOfNat? (n : Nat) : Option Prim := fieldlessPrims[n]?
+
+abbrev encIW := encEnum IntWidth.toN
+abbrev encFW := encEnum FloatWidth.toN
+
+/-- The fields of a primitive. -/
+def encPrimFields : Prim → Bytes
+  | .iBin o w => encEnum IntOp.toN o ++ encIW w
+  | .iUn o w => encEnum IntUnOp.toN o ++ encIW w
+  | .iCmp c w => encEnum NumCmp.toN c ++ encIW w
+  | .iConv s d => encIW s ++ encIW d
+  | .iOfInt w | .iToInt w => encIW w
+  | .fBin o w => encEnum FloatOp.toN o ++ encFW w
+  | .fUn o w => encEnum FloatUnOp.toN o ++ encFW w
+  | .fCmp c w => encEnum NumCmp.toN c ++ encFW w
+  | .fFma w | .fUno w | .fOfInt w | .fToInt w | .fToBits w | .fOfBits w => encFW w
+  | .fToIntSat w d => encFW w ++ encIW d
+  | .bytesGet k | .bytesSet k => encEnum MemScalar.toN k
+  | .callForeign id ps r => encStr id ++ encList encTy ps ++ encTy r
+  | _ => []
+
+def encPrim (p : Prim) : Bytes := encNat (primToNat p) ++ encPrimFields p
+
+/-- Decoders of the WG-6232 primitives, by tag `27 + i` (fields follow the tag). -/
+def primDecoders : List (Bytes → Option (Prim × Bytes)) :=
+  let dIW := decEnum IntWidth.ofN
+  let dFW := decEnum FloatWidth.ofN
+  [fun r => do let (o, r) ← decEnum IntOp.ofN r; let (w, r) ← dIW r; some (.iBin o w, r),
+   fun r => do let (o, r) ← decEnum IntUnOp.ofN r; let (w, r) ← dIW r; some (.iUn o w, r),
+   fun r => do let (c, r) ← decEnum NumCmp.ofN r; let (w, r) ← dIW r; some (.iCmp c w, r),
+   fun r => do let (s, r) ← dIW r; let (d, r) ← dIW r; some (.iConv s d, r),
+   fun r => do let (w, r) ← dIW r; some (.iOfInt w, r),
+   fun r => do let (w, r) ← dIW r; some (.iToInt w, r),
+   fun r => do let (o, r) ← decEnum FloatOp.ofN r; let (w, r) ← dFW r; some (.fBin o w, r),
+   fun r => do let (o, r) ← decEnum FloatUnOp.ofN r; let (w, r) ← dFW r; some (.fUn o w, r),
+   fun r => do let (w, r) ← dFW r; some (.fFma w, r),
+   fun r => do let (c, r) ← decEnum NumCmp.ofN r; let (w, r) ← dFW r; some (.fCmp c w, r),
+   fun r => do let (w, r) ← dFW r; some (.fUno w, r),
+   fun r => some (.fExt, r),
+   fun r => some (.fTrunc, r),
+   fun r => do let (w, r) ← dFW r; some (.fOfInt w, r),
+   fun r => do let (w, r) ← dFW r; some (.fToInt w, r),
+   fun r => do let (w, r) ← dFW r; let (d, r) ← dIW r; some (.fToIntSat w d, r),
+   fun r => do let (w, r) ← dFW r; some (.fToBits w, r),
+   fun r => do let (w, r) ← dFW r; some (.fOfBits w, r),
+   fun r => some (.bytesMake, r),
+   fun r => some (.bytesLen, r),
+   fun r => do let (k, r) ← decEnum MemScalar.ofN r; some (.bytesGet k, r),
+   fun r => do let (k, r) ← decEnum MemScalar.ofN r; some (.bytesSet k, r),
+   fun r => some (.bytesSlice, r),
+   fun r => some (.bytesConcat, r),
+   fun r => do
+     let (id, r) ← decStr r
+     let (ps, r) ← decList decTy r
+     let (t, r) ← decTy r
+     some (.callForeign id ps t, r)]
+
+def decPrim : Dec Prim := fun bs => do
+  let (n, r) ← decNat bs
+  if n < 27 then do let p ← primOfNat? n; some (p, r)
+  else match primDecoders[n - 27]? with
+    | some d => d r
+    | none => none
+
+@[simp] theorem decPrim_enc (p : Prim) (rest : Bytes) :
+    decPrim (encPrim p ++ rest) = some (p, rest) := by
+  cases p <;> simp [encPrim, decPrim, primToNat, encPrimFields, primOfNat?, fieldlessPrims, primDecoders,
+    decNat_enc]
+
+@[simp] theorem rt_prim : RT encPrim decPrim := decPrim_enc
 
 /-! ### Expressions -/
 
@@ -837,6 +1039,19 @@ def decResourceDecl : Dec ResourceDecl := fun bs => do
   cases d; simp [encResourceDecl, decResourceDecl, List.append_assoc]
 @[simp] theorem rt_resourceDecl : RT encResourceDecl decResourceDecl := decResourceDecl_enc
 
+def encForeignDecl (d : ForeignDecl) : Bytes :=
+  encList encTy d.params ++ encTy d.res ++ encStr d.symbol ++ encStr d.trust
+def decForeignDecl : Dec ForeignDecl := fun bs => do
+  let (ps, r) ← decList decTy bs
+  let (t, r) ← decTy r
+  let (s, r) ← decStr r
+  let (n, r) ← decStr r
+  some (⟨ps, t, s, n⟩, r)
+@[simp] theorem decForeignDecl_enc (d : ForeignDecl) (rest : Bytes) :
+    decForeignDecl (encForeignDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encForeignDecl, decForeignDecl, List.append_assoc]
+@[simp] theorem rt_foreignDecl : RT encForeignDecl decForeignDecl := decForeignDecl_enc
+
 /-! ### Objects and snapshots -/
 
 def encObject : SemObject → Bytes
@@ -848,6 +1063,9 @@ def encObject : SemObject → Bytes
   | .evidence e => encNat 5 ++ encEvidenceDecl e
   | .resource r => encNat 6 ++ encResourceDecl r
   | .note t s => encNat 7 ++ encStr t ++ encStr s
+  | .foreign d => encNat 8 ++ encForeignDecl d
+  | .mir v b => encNat 9 ++ encNat v ++ encList encU8 b
+  | .spirv b => encNat 10 ++ encList encU8 b
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -863,6 +1081,12 @@ def decObject : Dec SemObject := fun bs => do
       let (t, r) ← decStr r
       let (s, r) ← decStr r
       some (.note t s, r)
+  | 8 => do let (d, r) ← decForeignDecl r; some (.foreign d, r)
+  | 9 => do
+      let (v, r) ← decNat r
+      let (b, r) ← decList decU8 r
+      some (.mir v b, r)
+  | 10 => do let (b, r) ← decList decU8 r; some (.spirv b, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :

@@ -2,6 +2,7 @@ import Noema.Api.Json
 import Noema.Graph.Object
 import Noema.Build.Named
 import Noema.Core.Machine
+import Noema.Persist.Hex
 /-!
 # JSON codec for semantic objects (agent wire format)
 
@@ -17,11 +18,78 @@ use de Bruijn form, which is canonical.
 namespace Noema.Api
 open Noema.Json
 
+def allIntWidths : List IntWidth := [.u8, .u16, .u32, .u64, .i32, .i64]
+def allFloatWidths : List FloatWidth := [.f32, .f64]
+def allIntOps : List IntOp :=
+  [.add, .sub, .mul, .addChecked, .subChecked, .mulChecked, .div, .rem, .and, .or, .xor, .shl, .shr]
+def allIntUnOps : List IntUnOp := [.not, .neg]
+def allCmps : List NumCmp := [.eq, .ne, .lt, .le, .gt, .ge]
+def allFloatOps : List FloatOp := [.add, .sub, .mul, .div, .min, .max]
+def allFloatUnOps : List FloatUnOp := [.neg, .abs, .sqrt]
+def allMemScalars : List MemScalar := allIntWidths.map .int ++ allFloatWidths.map .float
+
+/-- Every primitive except foreign calls (which are parameterised by a foreign object). -/
 def allPrims : List Prim :=
   [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
    .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
    .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
-   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt]
+   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt] ++
+  allIntWidths.flatMap (fun w =>
+    allIntOps.map (Prim.iBin · w) ++ allIntUnOps.map (Prim.iUn · w) ++ allCmps.map (Prim.iCmp · w) ++
+    allIntWidths.map (Prim.iConv w ·) ++ [.iOfInt w, .iToInt w]) ++
+  allFloatWidths.flatMap (fun w =>
+    allFloatOps.map (Prim.fBin · w) ++ allFloatUnOps.map (Prim.fUn · w) ++
+    allCmps.map (Prim.fCmp · w) ++ [.fFma w, .fUno w, .fOfInt w, .fToInt w, .fToBits w, .fOfBits w] ++
+    allIntWidths.map (Prim.fToIntSat w ·)) ++
+  [.fExt, .fTrunc, .bytesMake, .bytesLen, .bytesSlice, .bytesConcat] ++
+  allMemScalars.map .bytesGet ++ allMemScalars.map .bytesSet
+
+def _root_.Noema.IntOp.name : IntOp → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .addChecked => "addChecked"
+  | .subChecked => "subChecked" | .mulChecked => "mulChecked" | .div => "div" | .rem => "rem"
+  | .and => "and" | .or => "or" | .xor => "xor" | .shl => "shl" | .shr => "shr"
+def _root_.Noema.IntUnOp.name : IntUnOp → String | .not => "not" | .neg => "neg"
+def _root_.Noema.NumCmp.name : NumCmp → String
+  | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
+def _root_.Noema.FloatOp.name : FloatOp → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .min => "min" | .max => "max"
+def _root_.Noema.FloatUnOp.name : FloatUnOp → String | .neg => "neg" | .abs => "abs" | .sqrt => "sqrt"
+
+def intWidthOfName : String → Option IntWidth
+  | "u8" => some .u8 | "u16" => some .u16 | "u32" => some .u32 | "u64" => some .u64
+  | "i32" => some .i32 | "i64" => some .i64 | _ => none
+def floatWidthOfName : String → Option FloatWidth
+  | "f32" => some .f32 | "f64" => some .f64 | _ => none
+def intOpOfName : String → Option IntOp
+  | "add" => some .add | "sub" => some .sub | "mul" => some .mul | "addChecked" => some .addChecked
+  | "subChecked" => some .subChecked | "mulChecked" => some .mulChecked | "div" => some .div
+  | "rem" => some .rem | "and" => some .and | "or" => some .or | "xor" => some .xor
+  | "shl" => some .shl | "shr" => some .shr | _ => none
+def intUnOpOfName : String → Option IntUnOp | "not" => some .not | "neg" => some .neg | _ => none
+def cmpOfName : String → Option NumCmp
+  | "eq" => some .eq | "ne" => some .ne | "lt" => some .lt | "le" => some .le | "gt" => some .gt
+  | "ge" => some .ge | _ => none
+def floatOpOfName : String → Option FloatOp
+  | "add" => some .add | "sub" => some .sub | "mul" => some .mul | "div" => some .div
+  | "min" => some .min | "max" => some .max | _ => none
+def floatUnOpOfName : String → Option FloatUnOp
+  | "neg" => some .neg | "abs" => some .abs | "sqrt" => some .sqrt | _ => none
+def memScalarOfName (s : String) : Option MemScalar :=
+  match intWidthOfName s with
+  | some w => some (.int w)
+  | none => (floatWidthOfName s).map .float
+
+theorem intWidthOfName_name (w : IntWidth) : intWidthOfName w.name = some w := by cases w <;> rfl
+theorem floatWidthOfName_name (w : FloatWidth) : floatWidthOfName w.name = some w := by cases w <;> rfl
+theorem intOpOfName_name (o : IntOp) : intOpOfName o.name = some o := by cases o <;> rfl
+theorem intUnOpOfName_name (o : IntUnOp) : intUnOpOfName o.name = some o := by cases o <;> rfl
+theorem cmpOfName_name (o : NumCmp) : cmpOfName o.name = some o := by cases o <;> rfl
+theorem floatOpOfName_name (o : FloatOp) : floatOpOfName o.name = some o := by cases o <;> rfl
+theorem floatUnOpOfName_name (o : FloatUnOp) : floatUnOpOfName o.name = some o := by cases o <;> rfl
+theorem memScalarOfName_name (k : MemScalar) : memScalarOfName k.name = some k := by
+  cases k with
+  | int w => cases w <;> rfl
+  | float w => cases w <;> rfl
 
 def _root_.Noema.Prim.name : Prim → String
   | .intAdd => "int.add" | .intSub => "int.sub" | .intMul => "int.mul" | .intDiv => "int.div"
@@ -32,11 +100,39 @@ def _root_.Noema.Prim.name : Prim → String
   | .u64AddChecked => "u64.addChecked" | .u64SubChecked => "u64.subChecked"
   | .u64MulChecked => "u64.mulChecked" | .u64Lt => "u64.lt" | .u64Eq => "u64.eq"
   | .u64OfInt => "u64.ofInt" | .u64ToInt => "u64.toInt"
+  | .iBin o w => s!"{w.name}.{o.name}"
+  | .iUn o w => s!"{w.name}.{o.name}"
+  | .iCmp c w => s!"{w.name}.{c.name}"
+  | .iConv s d => s!"{s.name}.to.{d.name}"
+  | .iOfInt w => s!"{w.name}.ofIntChecked"
+  | .iToInt w => s!"{w.name}.toIntValue"
+  | .fBin o w => s!"{w.name}.{o.name}"
+  | .fUn o w => s!"{w.name}.{o.name}"
+  | .fFma w => s!"{w.name}.fma"
+  | .fCmp c w => s!"{w.name}.{c.name}"
+  | .fUno w => s!"{w.name}.uno"
+  | .fExt => "f32.toF64"
+  | .fTrunc => "f64.toF32"
+  | .fOfInt w => s!"{w.name}.ofInt"
+  | .fToInt w => s!"{w.name}.toInt"
+  | .fToIntSat w d => s!"{w.name}.toSat.{d.name}"
+  | .fToBits w => s!"{w.name}.toBits"
+  | .fOfBits w => s!"{w.name}.ofBits"
+  | .bytesMake => "bytes.make" | .bytesLen => "bytes.len"
+  | .bytesGet k => s!"bytes.get.{k.name}" | .bytesSet k => s!"bytes.set.{k.name}"
+  | .bytesSlice => "bytes.slice" | .bytesConcat => "bytes.concat"
+  | .callForeign id _ _ => s!"foreign.{id}"
 
+/-- Look a primitive up by display name (foreign calls are not named primitives). -/
 def _root_.Noema.Prim.ofName (s : String) : Option Prim := allPrims.find? (·.name == s)
 
-theorem _root_.Noema.Prim.ofName_name (p : Prim) : Prim.ofName p.name = some p := by
-  cases p <;> rfl
+/-- The 27 original primitives are named by `Prim.name` (as before). -/
+theorem _root_.Noema.Prim.ofName_name (p : Prim) (h : p ∈ allPrims.take 27) :
+    Prim.ofName p.name = some p := by
+  simp only [allPrims] at h
+  simp at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 abbrev D := Except String
 
@@ -47,6 +143,8 @@ def need (o : Option α) (msg : String) : D α := match o with | some a => .ok a
 mutual
 def encTy : Ty → J
   | .int => .str "int" | .bool => .str "bool" | .str => .str "str" | .unit => .str "unit" | .u64 => .str "u64"
+  | .u8 => .str "u8" | .u16 => .str "u16" | .u32 => .str "u32" | .i32 => .str "i32" | .i64 => .str "i64"
+  | .f32 => .str "f32" | .f64 => .str "f64" | .bytes => .str "bytes"
   | .tvar i => .obj [("tvar", .num i)]
   | .arrow a e b => .obj [("arrow", .arr [encTy a, .arr (e.map .str), encTy b])]
   | .adt n args => .obj [("adt", .arr [.str n, .arr (encTyList args)])]
@@ -63,6 +161,9 @@ mutual
 def decTy : J → D Ty
   | .str "int" => .ok .int | .str "bool" => .ok .bool | .str "str" => .ok .str
   | .str "unit" => .ok .unit | .str "u64" => .ok .u64
+  | .str "u8" => .ok .u8 | .str "u16" => .ok .u16 | .str "u32" => .ok .u32
+  | .str "i32" => .ok .i32 | .str "i64" => .ok .i64
+  | .str "f32" => .ok .f32 | .str "f64" => .ok .f64 | .str "bytes" => .ok .bytes
   | .obj [("tvar", .num i)] => if 0 ≤ i then .ok (.tvar i.toNat) else .error "negative tvar"
   | .obj [("arrow", .arr [a, .arr e, b])] => do .ok (.arrow (← decTy a) (← decStrList e) (← decTy b))
   | .obj [("adt", .arr [.str n, .arr args])] => do .ok (.adt n (← decTyList args))
@@ -80,6 +181,18 @@ def encLit : Lit → J
   | .str s => .obj [("str", .str s)]
   | .unit => .obj [("unit", .null)]
   | .u64 v => .obj [("u64", .num v.toNat)]
+  | .u8 v => .obj [("u8", .num v.toNat)]
+  | .u16 v => .obj [("u16", .num v.toNat)]
+  | .u32 v => .obj [("u32", .num v.toNat)]
+  | .i32 v => .obj [("i32", .num (IntWidth.i32.toInt v.toNat))]
+  | .i64 v => .obj [("i64", .num (IntWidth.i64.toInt v.toNat))]
+  | .f32 v => .obj [("f32bits", .num v.toNat)]
+  | .f64 v => .obj [("f64bits", .num v.toNat)]
+  | .bytes v => .obj [("bytes", .str (Noema.Persist.hexStr v))]
+
+/-- A fixed-width literal given by its integer meaning (range checked). -/
+def decFixed (w : IntWidth) (v : Int) : D Lit :=
+  if w.inRange v then .ok (w.lit (w.wrap v)) else .error s!"{w.name} out of range"
 
 def decLit : J → D Lit
   | .obj [("int", .num v)] => .ok (.int v)
@@ -88,7 +201,100 @@ def decLit : J → D Lit
   | .obj [("unit", .null)] => .ok .unit
   | .obj [("u64", .num v)] =>
     if 0 ≤ v ∧ v < UInt64.size then .ok (.u64 (UInt64.ofNat v.toNat)) else .error "u64 out of range"
+  | .obj [("u8", .num v)] => decFixed .u8 v
+  | .obj [("u16", .num v)] => decFixed .u16 v
+  | .obj [("u32", .num v)] => decFixed .u32 v
+  | .obj [("i32", .num v)] => decFixed .i32 v
+  | .obj [("i64", .num v)] => decFixed .i64 v
+  | .obj [("f32bits", .num v)] =>
+    if 0 ≤ v ∧ v < UInt32.size then .ok (.f32 (UInt32.ofNat v.toNat)) else .error "f32 bits out of range"
+  | .obj [("f64bits", .num v)] =>
+    if 0 ≤ v ∧ v < UInt64.size then .ok (.f64 (UInt64.ofNat v.toNat)) else .error "f64 bits out of range"
+  | .obj [("bytes", .str h)] => do .ok (.bytes (← need (Noema.Persist.unhex h) "bytes: malformed hex"))
   | _ => .error "malformed literal"
+
+/-! ## Primitives
+
+The original primitives are their name (`"int.add"`); parameterised ones are a
+one-field object naming the family with its parameters, e.g.
+`{"iBin": ["add", "i32"]}`, `{"fToIntSat": ["f64", "i32"]}`,
+`{"callForeign": ["libm.sinf", ["f32"], "f32"]}`. -/
+
+def encPrimJ : Prim → J
+  | .iBin o w => .obj [("iBin", .arr [.str o.name, .str w.name])]
+  | .iUn o w => .obj [("iUn", .arr [.str o.name, .str w.name])]
+  | .iCmp c w => .obj [("iCmp", .arr [.str c.name, .str w.name])]
+  | .iConv s d => .obj [("iConv", .arr [.str s.name, .str d.name])]
+  | .iOfInt w => .obj [("iOfInt", .str w.name)]
+  | .iToInt w => .obj [("iToInt", .str w.name)]
+  | .fBin o w => .obj [("fBin", .arr [.str o.name, .str w.name])]
+  | .fUn o w => .obj [("fUn", .arr [.str o.name, .str w.name])]
+  | .fFma w => .obj [("fFma", .str w.name)]
+  | .fCmp c w => .obj [("fCmp", .arr [.str c.name, .str w.name])]
+  | .fUno w => .obj [("fUno", .str w.name)]
+  | .fExt => .str "f.ext"
+  | .fTrunc => .str "f.trunc"
+  | .fOfInt w => .obj [("fOfInt", .str w.name)]
+  | .fToInt w => .obj [("fToInt", .str w.name)]
+  | .fToIntSat w d => .obj [("fToIntSat", .arr [.str w.name, .str d.name])]
+  | .fToBits w => .obj [("fToBits", .str w.name)]
+  | .fOfBits w => .obj [("fOfBits", .str w.name)]
+  | .bytesMake => .str "bytes.make"
+  | .bytesLen => .str "bytes.len"
+  | .bytesGet k => .obj [("bytesGet", .str k.name)]
+  | .bytesSet k => .obj [("bytesSet", .str k.name)]
+  | .bytesSlice => .str "bytes.slice"
+  | .bytesConcat => .str "bytes.concat"
+  | .callForeign id ps r => .obj [("callForeign", .arr [.str id, .arr (encTyList ps), encTy r])]
+  | p => .str p.name
+
+def decPrimJ : J → D Prim
+  | .str "f.ext" => .ok .fExt
+  | .str "f.trunc" => .ok .fTrunc
+  | .str "bytes.make" => .ok .bytesMake
+  | .str "bytes.len" => .ok .bytesLen
+  | .str "bytes.slice" => .ok .bytesSlice
+  | .str "bytes.concat" => .ok .bytesConcat
+  | .str p => need (Prim.ofName p) s!"unknown primitive '{p}'"
+  | .obj [("iBin", .arr [.str o, .str w])] => do
+    .ok (.iBin (← need (intOpOfName o) "unknown integer operation") (← need (intWidthOfName w) "unknown width"))
+  | .obj [("iUn", .arr [.str o, .str w])] => do
+    .ok (.iUn (← need (intUnOpOfName o) "unknown integer operation") (← need (intWidthOfName w) "unknown width"))
+  | .obj [("iCmp", .arr [.str o, .str w])] => do
+    .ok (.iCmp (← need (cmpOfName o) "unknown comparison") (← need (intWidthOfName w) "unknown width"))
+  | .obj [("iConv", .arr [.str s, .str d])] => do
+    .ok (.iConv (← need (intWidthOfName s) "unknown width") (← need (intWidthOfName d) "unknown width"))
+  | .obj [("iOfInt", .str w)] => do .ok (.iOfInt (← need (intWidthOfName w) "unknown width"))
+  | .obj [("iToInt", .str w)] => do .ok (.iToInt (← need (intWidthOfName w) "unknown width"))
+  | .obj [("fBin", .arr [.str o, .str w])] => do
+    .ok (.fBin (← need (floatOpOfName o) "unknown float operation") (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fUn", .arr [.str o, .str w])] => do
+    .ok (.fUn (← need (floatUnOpOfName o) "unknown float operation") (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fFma", .str w)] => do .ok (.fFma (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fCmp", .arr [.str o, .str w])] => do
+    .ok (.fCmp (← need (cmpOfName o) "unknown comparison") (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fUno", .str w)] => do .ok (.fUno (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fOfInt", .str w)] => do .ok (.fOfInt (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fToInt", .str w)] => do .ok (.fToInt (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fToIntSat", .arr [.str w, .str d])] => do
+    .ok (.fToIntSat (← need (floatWidthOfName w) "unknown format") (← need (intWidthOfName d) "unknown width"))
+  | .obj [("fToBits", .str w)] => do .ok (.fToBits (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("fOfBits", .str w)] => do .ok (.fOfBits (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("bytesGet", .str k)] => do .ok (.bytesGet (← need (memScalarOfName k) "unknown scalar"))
+  | .obj [("bytesSet", .str k)] => do .ok (.bytesSet (← need (memScalarOfName k) "unknown scalar"))
+  | .obj [("callForeign", .arr [.str id, .arr ps, r])] => do
+    .ok (.callForeign id (← decTyList ps) (← decTy r))
+  | _ => .error "malformed primitive"
+
+/-- Every primitive other than a foreign call decodes from its JSON encoding. -/
+theorem decPrimJ_encPrimJ (p : Prim) (h : ∀ id ps r, p ≠ .callForeign id ps r) :
+    decPrimJ (encPrimJ p) = .ok p := by
+  cases p <;> first
+    | rfl
+    | (exfalso; exact h _ _ _ rfl)
+    | simp [encPrimJ, decPrimJ, need, intWidthOfName_name, floatWidthOfName_name, intOpOfName_name,
+        intUnOpOfName_name, cmpOfName_name, floatOpOfName_name, floatUnOpOfName_name,
+        memScalarOfName_name, bind, Except.bind]
 
 /-! ## Expressions (de Bruijn) -/
 
@@ -102,7 +308,7 @@ def encExpr : Expr → J
   | .ref d ts => .obj [("ref", .arr [.str d, .arr (encTyList ts)])]
   | .con t ts k args => .obj [("con", .obj [("type", .str t), ("targs", .arr (encTyList ts)), ("ctor", .num k), ("args", .arr (encExprList args))])]
   | .case s alts => .obj [("case", .arr [encExpr s, .arr (encExprList alts)])]
-  | .prim p args => .obj [("prim", .arr [.str p.name, .arr (encExprList args)])]
+  | .prim p args => .obj [("prim", .arr [encPrimJ p, .arr (encExprList args)])]
   | .ite c t e => .obj [("if", .arr [encExpr c, encExpr t, encExpr e])]
   | .perform op a => .obj [("perform", .arr [.str op, encExpr a])]
   | .fail ty m => .obj [("fail", .arr [encTy ty, .str m])]
@@ -124,8 +330,8 @@ def decExpr : J → D Expr
     if k < 0 then .error "negative constructor index" else
     .ok (.con t (← decTyList ts) k.toNat (← decExprList args))
   | .obj [("case", .arr [s, .arr alts])] => do .ok (.case (← decExpr s) (← decExprList alts))
-  | .obj [("prim", .arr [.str p, .arr args])] => do
-    .ok (.prim (← need (Prim.ofName p) s!"unknown primitive '{p}'") (← decExprList args))
+  | .obj [("prim", .arr [p, .arr args])] => do
+    .ok (.prim (← decPrimJ p) (← decExprList args))
   | .obj [("if", .arr [c, t, e])] => do .ok (.ite (← decExpr c) (← decExpr t) (← decExpr e))
   | .obj [("perform", .arr [.str op, a])] => do .ok (.perform op (← decExpr a))
   | .obj [("fail", .arr [ty, .str m])] => do .ok (.fail (← decTy ty) m)
@@ -151,8 +357,8 @@ def decNExpr : J → D NExpr
     if k < 0 then .error "negative constructor index" else
     .ok (.con t (← decTyList ts) k.toNat (← decNExprList args))
   | .obj [("case", .arr [s, .arr alts])] => do .ok (.case (← decNExpr s) (← decNAlts alts))
-  | .obj [("prim", .arr [.str p, .arr args])] => do
-    .ok (.prim (← need (Prim.ofName p) s!"unknown primitive '{p}'") (← decNExprList args))
+  | .obj [("prim", .arr [p, .arr args])] => do
+    .ok (.prim (← decPrimJ p) (← decNExprList args))
   | .obj [("if", .arr [c, t, e])] => do .ok (.ite (← decNExpr c) (← decNExpr t) (← decNExpr e))
   | .obj [("perform", .arr [.str op, a])] => do .ok (.perform op (← decNExpr a))
   | .obj [("fail", .arr [ty, .str m])] => do .ok (.fail (← decTy ty) m)
@@ -275,6 +481,10 @@ def encObject : SemObject → J
   | .resource r => .obj [("resource", .obj [("target", .str r.target), ("bound", encBound r.bound),
       ("basis", .str (basisName r.basis))])]
   | .note t s => .obj [("note", .obj [("target", .str t), ("text", .str s)])]
+  | .foreign d => .obj [("foreign", .obj [("params", .arr (encTyList d.params)), ("res", encTy d.res),
+      ("symbol", .str d.symbol), ("trust", .str d.trust)])]
+  | .mir v b => .obj [("mir", .obj [("version", .num v), ("hex", .str (Noema.Persist.hexStr b))])]
+  | .spirv b => .obj [("spirv", .obj [("hex", .str (Noema.Persist.hexStr b))])]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -293,6 +503,13 @@ def decObject : J → D SemObject
     .ok (.resource { target := ← fieldStr j "target", bound := ← decBound (← field j "bound"),
                      basis := ← decBasis (← fieldStr j "basis") })
   | .obj [("note", j)] => do .ok (.note (← fieldStr j "target") (← fieldStr j "text"))
+  | .obj [("foreign", j)] => do
+    .ok (.foreign { params := ← decList decTy (← field j "params"), res := ← decTy (← field j "res"),
+                    symbol := ← fieldStr j "symbol", trust := ← fieldStr j "trust" })
+  | .obj [("mir", j)] => do
+    .ok (.mir (← fieldNat j "version") (← need (Noema.Persist.unhex (← fieldStr j "hex")) "mir: malformed hex"))
+  | .obj [("spirv", j)] => do
+    .ok (.spirv (← need (Noema.Persist.unhex (← fieldStr j "hex")) "spirv: malformed hex"))
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/
