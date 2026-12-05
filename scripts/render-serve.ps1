@@ -13,6 +13,7 @@
 #   4. pumps `--` step groups into the pipe until server.ready, writes req-1.txt (the request golden-1 used),
 #      pumps until req-1.done, writes the quit request, pumps until the server exits;
 #   5. prints the answer (req-1.result) and the sandbox driver's `EXIT <code> timedOut= mem= cpu=` line.
+# Prints `SHUTDOWN clean|pipe-closed|killed-after-quit|kill-failed|not-requested` (how the server ended after the quit request).
 # Exit status: 0 request answered `status ok`; 3 refused; 1 server failed; 124 timed out.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
@@ -65,7 +66,7 @@ function Unlock-Gpu {
     if ($entry) { Remove-Item $entry -ErrorAction SilentlyContinue }
 }
 
-$proc = $null; $pipe = $null; $code = 1
+$proc = $null; $pipe = $null; $code = 1; $shutdown = 'not-requested'
 try {
     # --- events pipe readable by the sandbox's AppContainer SID only ---
     Add-Type -Namespace Noema -Name Ac -MemberDefinition @'
@@ -125,6 +126,27 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
         Move-Item $tmp (Join-Path $inst "req-$n.txt")
     }
 
+    # Shutdown: ask the server to quit and keep pumping (a server in its quit step may still need events); if it has not
+    # exited after 60 s close the pipe (EOF, in case it blocks reading it) and wait 60 s more; then end the sandbox
+    # driver itself. Killing the driver closes its Job Object (KILL_ON_JOB_CLOSE), which ends the sandboxed server:
+    # taskkill /T on the sandboxed child is refused ("operation not supported"), so the driver owns termination.
+    # Result: clean | pipe-closed | killed-after-quit | kill-failed.
+    function Stop-Server {
+        Send-Request 2 @('quit = 1')
+        [void](Invoke-Pump { $proc.HasExited } 60)
+        $ack = Join-Path $inst 'req-2.result'
+        Say ("quit answer: " + $(if (Test-Path $ack) { (Get-Content $ack -Raw).Trim() -replace '\s+', ' ' } else { 'none' }))
+        if ($proc.HasExited) { return 'clean' }
+        Say 'server still alive 60 s after quit; closing the events pipe'
+        try { $pipe.Dispose() } catch { }
+        if ($proc.WaitForExit(60000)) { return 'pipe-closed' }
+        $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessId):$($_.Name)" })
+        Say "still alive 120 s after quit; ending the sandbox driver (pid $($proc.Id), children: $($kids -join ' ')) to close its job"
+        try { $proc.Kill() } catch { Say "driver kill failed: $_" }
+        if ($proc.WaitForExit(30000)) { return 'killed-after-quit' }
+        return 'kill-failed'
+    }
+
     $wait = $pipe.BeginWaitForConnection($null, $null)
     $t0 = Get-Date
     while (-not $wait.AsyncWaitHandle.WaitOne(500)) {
@@ -150,8 +172,7 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
             $res | ForEach-Object { Write-Output $_ }
             $status = ($res[0] -split ' ')[1]
             $code = if ($status -eq 'ok') { 0 } elseif ($status -eq 'refused') { 3 } else { 1 }
-            Send-Request 2 @('quit = 1')
-            [void](Invoke-Pump { $proc.HasExited } 120)
+            $shutdown = Stop-Server
         } else {
             Say "request failed: $r"; $code = if ($r -eq 'timeout') { 124 } else { 1 }
         }
@@ -159,12 +180,13 @@ public static extern bool ConvertSidToStringSid(System.IntPtr sid, out string st
 } catch {
     Say "error: $_"; $code = 1
 } finally {
-    if ($proc -and -not $proc.HasExited) { & taskkill.exe /PID $proc.Id /T /F | Out-Null }
-    if ($proc) { $proc.WaitForExit() }
+    if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch { Say "driver kill failed: $_" } }
+    if ($proc) { [void]$proc.WaitForExit(60000) }
     if ($pipe) { try { $pipe.Dispose() } catch { } }
     Unlock-Gpu
     Say 'gpu lock released'
 }
+Write-Output "SHUTDOWN $shutdown"
 $so = Join-Path $Run 'sandbox.out'
 if (Test-Path $so) { Get-Content $so | Where-Object { $_ -like 'EXIT *' } | ForEach-Object { Write-Output $_ } }
 exit $code
