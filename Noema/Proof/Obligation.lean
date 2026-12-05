@@ -17,6 +17,9 @@ never trusted because its submitter claims success:
 * `leanTerm` needs the isolated Lean kernel checker in the shell and is
   `unresolved` here.
 * `assume r` records an explicit assumption: `assumed`.
+* `rewrite steps` is a rewrite certificate; it is replayed against the
+  verified rule registry by `Noema.Optimize.checkEvidenceCert` (a higher
+  layer), and is `unresolved` here.
 -/
 namespace Noema
 
@@ -74,6 +77,7 @@ def checkEvidence (P : Program) (p : PropExpr) : Evidence → VStatus × String
   | .bounded inputs fuel => checkBounded P fuel inputs p
   | .leanTerm _ => (.unresolved, "requires the isolated Lean kernel checker (shell)")
   | .assume r => (.assumed, s!"assumed: {r}")
+  | .rewrite _ => (.unresolved, "rewrite certificates are replayed by Noema.Optimize.checkEvidenceCert")
 
 theorem checkBounded_not_proven (P : Program) (fuel : Nat) (inputs : List (List Lit)) (p : PropExpr) :
     (checkBounded P fuel inputs p).1 ≠ .proven := by
@@ -108,6 +112,7 @@ theorem checkEvidence_proven_sound {P : Program} {p : PropExpr} {ev : Evidence}
   | bounded inputs fuel => exact absurd h (checkBounded_not_proven P fuel inputs p)
   | leanTerm _ => cases h
   | assume _ => cases h
+  | rewrite _ => cases h
 
 /-- `disproven` is a sound refutation. -/
 theorem checkEvidence_disproven_sound {P : Program} {p : PropExpr} {ev : Evidence}
@@ -122,6 +127,7 @@ theorem checkEvidence_disproven_sound {P : Program} {p : PropExpr} {ev : Evidenc
   | bounded inputs fuel => exact checkBounded_disproven_sound h
   | leanTerm _ => cases h
   | assume _ => cases h
+  | rewrite _ => cases h
 
 /-- `assumed` arises exactly from an explicit assumption. -/
 theorem checkEvidence_assumed_iff {P : Program} {p : PropExpr} {ev : Evidence} :
@@ -140,6 +146,7 @@ theorem checkEvidence_assumed_iff {P : Program} {p : PropExpr} {ev : Evidence} :
         · cases h
         · split at h <;> cases h
     | leanTerm _ => cases h
+    | rewrite _ => cases h
     | assume r => exact ⟨r, rfl⟩
   · rintro ⟨r, rfl⟩; rfl
 

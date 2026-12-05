@@ -1,0 +1,50 @@
+[
+  {
+    "capability": "Rewrite-certificate evidence (Evidence.rewrite) with canonical and JSON encodings, clamp ceiling proven",
+    "status": "implemented",
+    "modules": [
+      "Noema.Graph.Object",
+      "Noema.Graph.Canon",
+      "Noema.Api.Codec",
+      "Noema.Txn.Pipeline",
+      "Noema.Proof.Obligation"
+    ],
+    "limitations": [
+      "Noema.checkEvidence (Proof layer) answers unresolved for rewrite evidence, since the Proof layer may not import Noema.Rewrite; certificates are checked by Noema.Optimize.checkEvidenceCert / certVerifier, which Noema.Api.verifier and the prop.check method must use for certificates to be accepted through the API (wiring left to the coordinator)."
+    ]
+  },
+  {
+    "capability": "Certificate checker: replay of (rule, path) steps against the verified registry, sound for ObsEq",
+    "status": "implemented",
+    "modules": [
+      "Noema.Optimize.Cert"
+    ],
+    "limitations": [
+      "Certificates only discharge obsEq statements (equivalence obligations of definition changes); proposition equivalences (imp/and) are not certified.",
+      "A failing certificate is unresolved, never disproven."
+    ]
+  },
+  {
+    "capability": "Bounded self-optimisation: cost model, greedy best-improvement search over registry rules at every position, budgets, certified proposals",
+    "status": "implemented",
+    "modules": [
+      "Noema.Optimize.Search"
+    ],
+    "limitations": [
+      "Greedy (best single step each round), not a full best-first search with backtracking: steps that temporarily raise cost (e.g. beta to let followed by let elimination) are never taken.",
+      "Only definition bodies are optimised; machines (guards, updates, init, invariants) are not.",
+      "The cost model is static (size plus an evaluation-path step estimate), not measured."
+    ]
+  },
+  {
+    "capability": "API method optimize.propose (ops, rewrite evidence, cost deltas, preview)",
+    "status": "partial",
+    "modules": [
+      "Noema.Api.Optimize"
+    ],
+    "limitations": [
+      "Not dispatched yet: the coordinator wires Noema.Api.Optimize.optimizeMethods into Handle/Server.",
+      "txn.commit through the API accepts the returned transaction only once Noema.Api.verifier is Noema.Optimize.certVerifier; the build-time demo commits with certVerifier directly."
+    ]
+  }
+]

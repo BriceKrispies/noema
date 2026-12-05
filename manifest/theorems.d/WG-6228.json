@@ -1,0 +1,201 @@
+[
+  {
+    "id": "Noema.Canon.rt_rwStep",
+    "statement": "RT encRwStep decRwStep",
+    "intent": "Rewrite-certificate steps round-trip through the canonical encoding.",
+    "module": "Noema.Graph.Canon",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.replay_rwStar",
+    "statement": "replay e steps = some e' → RwStar e e'",
+    "intent": "Replaying certificate steps with registered rules is a rewrite sequence.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.Rewrite.registry_sound",
+      "Noema.Rewrite.RewriteRule.applyAt_rw"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkCert_sound",
+    "statement": "checkCert old new steps = true → RwStar old new",
+    "intent": "A certificate that checks is a rewrite sequence from the old to exactly the new expression.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.Optimize.replay_rwStar"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkCert_obsEq",
+    "statement": "checkCert old new steps = true → ∀ P, ObsEq P old new",
+    "intent": "A checked certificate proves observational equivalence under every program.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.Optimize.checkCert_sound",
+      "Noema.Rewrite.RwStar.obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkCert_refs",
+    "statement": "checkCert old new steps = true → ∀ x ∈ new.refs, x ∈ old.refs",
+    "intent": "A checked certificate introduces no new references (no new authority).",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.Optimize.checkCert_sound",
+      "Noema.Rewrite.RwStar.refs_subset"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkEvidenceCert_rewrite_proven_iff",
+    "statement": "(checkEvidenceCert P (.obsEq a b) (.rewrite steps)).1 = .proven ↔ checkCert a b steps = true",
+    "intent": "Certificate evidence for an obsEq statement is proven exactly when it replays to the new expression.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkEvidenceCert_other",
+    "statement": "(∀ steps, ev ≠ .rewrite steps) → checkEvidenceCert P p ev = checkEvidence P p ev",
+    "intent": "The extended checker agrees with checkEvidence on all other evidence.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkEvidenceCert_proven_sound",
+    "statement": "(checkEvidenceCert P p ev).1 = .proven → p.denote P []",
+    "intent": "Only checked evidence (decision procedure or rewrite certificate) yields proven, and then the proposition holds.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.checkEvidence_proven_sound",
+      "Noema.Optimize.checkCert_obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.checkEvidenceCert_disproven_sound",
+    "statement": "(checkEvidenceCert P p ev).1 = .disproven → ¬ p.denote P []",
+    "intent": "disproven is a sound refutation; certificates never disprove.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.checkEvidence_disproven_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.certVerifier_proven_sound",
+    "statement": "(certVerifier.check P p ev).1 = .proven → p.denote P []",
+    "intent": "The certificate-checking pipeline verifier is sound.",
+    "module": "Noema.Optimize.Cert",
+    "depends_on": [
+      "Noema.Optimize.checkEvidenceCert_proven_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.improve_replay",
+    "statement": "replay e (improve k e).2 = some (improve k e).1",
+    "intent": "The greedy improver records a certificate that replays to its result.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_cert_ok",
+    "statement": "p ∈ search s b → checkCert p.oldBody p.newBody p.steps = true",
+    "intent": "Every optimisation proposal's certificate checks, by construction.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [
+      "Noema.Optimize.improve_replay"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_obsEq",
+    "statement": "p ∈ search s b → ∀ P, ObsEq P p.oldBody p.newBody",
+    "intent": "Every proposal preserves observational equivalence.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [
+      "Noema.Optimize.search_cert_ok",
+      "Noema.Optimize.checkCert_obsEq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_refs",
+    "statement": "p ∈ search s b → ∀ x ∈ p.newBody.refs, x ∈ p.oldBody.refs",
+    "intent": "Proposals never add references (no new authority).",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [
+      "Noema.Optimize.search_cert_ok",
+      "Noema.Optimize.checkCert_refs"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_cost_lt",
+    "statement": "p ∈ search s b → p.costAfter < p.costBefore",
+    "intent": "Every proposal strictly lowers the cost model.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_growth",
+    "statement": "p ∈ search s b → size p.newBody ≤ size p.oldBody + b.maxGrowth",
+    "intent": "Size growth stays within the budget.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_source",
+    "statement": "p ∈ search s b → eligible p.id = true ∧ ∃ d, (p.id, .defn d) ∈ s.entries ∧ d.body = p.oldBody",
+    "intent": "A proposal rewrites the current body of an eligible definition.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_eligible",
+    "statement": "p ∈ search s b → trustedNs p.id = false ∧ p.id.startsWith \"meta.\" = false",
+    "intent": "Trusted namespaces and the reflection package are never touched.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [
+      "Noema.Optimize.search_source"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.search_steps_le",
+    "statement": "((search s b).map (·.steps.length)).sum ≤ b.maxSteps",
+    "intent": "The total number of rule applications is within the budget.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

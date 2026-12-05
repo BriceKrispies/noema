@@ -219,11 +219,19 @@ def decRole : J → D PropRole
   | .obj [("invariant", .str m)] => .ok (.invariant m)
   | _ => .error "malformed proposition role"
 
+/-- A rewrite-certificate step `[ruleName, [i, j, ...]]`. -/
+def encRwStep (s : String × List Nat) : J := .arr [.str s.1, .arr (s.2.map fun i => .num (Int.ofNat i))]
+def decRwStep : J → D (String × List Nat)
+  | .arr [.str n, path] => do
+    .ok (n, ← decList (fun x => need x.getNat? "path entries must be natural numbers") path)
+  | _ => .error "rewrite steps are [ruleName, [childIndex, ...]]"
+
 def encEvidence : Evidence → J
   | .decide f => .obj [("decide", .num f)]
   | .bounded ins f => .obj [("bounded", .arr [.arr (ins.map fun row => .arr (row.map encLit)), .num f])]
   | .leanTerm t => .obj [("leanTerm", .str t)]
   | .assume r => .obj [("assume", .str r)]
+  | .rewrite steps => .obj [("rewrite", encList encRwStep steps)]
 def decEvidence : J → D Evidence
   | .obj [("decide", .num f)] => if 0 ≤ f then .ok (.decide f.toNat) else .error "negative fuel"
   | .obj [("bounded", .arr [rows, .num f])] => do
@@ -231,6 +239,7 @@ def decEvidence : J → D Evidence
     .ok (.bounded (← decList (decList decLit) rows) f.toNat)
   | .obj [("leanTerm", .str t)] => .ok (.leanTerm t)
   | .obj [("assume", .str r)] => .ok (.assume r)
+  | .obj [("rewrite", steps)] => do .ok (.rewrite (← decList decRwStep steps))
   | _ => .error "malformed evidence"
 
 def _root_.Noema.VStatus.name : VStatus → String

@@ -71,3 +71,6 @@ import Noema.Wasm.Valid
 import Noema.Wasm.Interp
 import Noema.Wasm.Gen
 import Noema.Wasm.Diff
+import Noema.Optimize.Cert
+import Noema.Optimize.Search
+import Noema.Api.Optimize

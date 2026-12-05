@@ -737,11 +737,23 @@ def decVStatus : Dec VStatus := fun bs => do
   simp [encVStatus, decVStatus, vstatusOfNat?_toNat]
 @[simp] theorem rt_vstatus : RT encVStatus decVStatus := decVStatus_enc
 
+/-- One rewrite-certificate step: rule name, then the position path. -/
+def encRwStep (s : String × List Nat) : Bytes := encStr s.1 ++ encList encNat s.2
+def decRwStep : Dec (String × List Nat) := fun bs => do
+  let (n, r) ← decStr bs
+  let (p, r) ← decList decNat r
+  some ((n, p), r)
+@[simp] theorem decRwStep_enc (s : String × List Nat) (rest : Bytes) :
+    decRwStep (encRwStep s ++ rest) = some (s, rest) := by
+  cases s; simp [encRwStep, decRwStep, List.append_assoc]
+@[simp] theorem rt_rwStep : RT encRwStep decRwStep := decRwStep_enc
+
 def encEvidence : Evidence → Bytes
   | .decide fuel => encNat 0 ++ encNat fuel
   | .bounded inputs fuel => encNat 1 ++ encList (encList encLit) inputs ++ encNat fuel
   | .leanTerm t => encNat 2 ++ encStr t
   | .assume r => encNat 3 ++ encStr r
+  | .rewrite steps => encNat 4 ++ encList encRwStep steps
 
 def decEvidence : Dec Evidence := fun bs => do
   let (t, r) ← decNat bs
@@ -753,6 +765,7 @@ def decEvidence : Dec Evidence := fun bs => do
       some (.bounded i n, r)
   | 2 => do let (s, r) ← decStr r; some (.leanTerm s, r)
   | 3 => do let (s, r) ← decStr r; some (.assume s, r)
+  | 4 => do let (st, r) ← decList decRwStep r; some (.rewrite st, r)
   | _ => none
 
 @[simp] theorem decEvidence_enc (x : Evidence) (rest : Bytes) :
