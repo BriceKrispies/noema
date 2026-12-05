@@ -49,6 +49,7 @@ import Noema.Api.Server
 import Noema.Incr.Local
 import Noema.Incr.Cache
 import Noema.Incr.Plan
+import Noema.Incr.Index
 import Noema.Incr.Demo
 import Noema.Persist.Hex
 import Noema.Persist.Codec
