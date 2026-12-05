@@ -1,0 +1,243 @@
+[
+  {
+    "id": "Noema.replay_faithful",
+    "statement": "Replaying the responses recorded in a drive's trace (plus any extra) reproduces the drive's outcome, trace and step count; extras unused.",
+    "intent": "Recorded effect responses are a complete replay log.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [
+      "Noema.drive",
+      "Noema.driveReplay",
+      "Noema.responsesOf"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.driveWith_faithful",
+    "statement": "If the drive recorded no abort, replaying its response values via driveWith reproduces outcome, trace and steps.",
+    "intent": "Replay with plain values.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [
+      "Noema.replay_faithful"
+    ],
+    "assumptions": [
+      "no abort event in the trace"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.drive_deterministic",
+    "statement": "drive is a function of its explicit inputs.",
+    "intent": "Determinism of driving.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.driveCore_steps_le",
+    "statement": "A drive takes at most its fuel in machine steps.",
+    "intent": "Fuel is a global step budget.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.drive_safe",
+    "statement": "Driving a well-typed config with a handler that is well typed (HandlerWT, preserving a state invariant) never ends stuck or needResponse; values have the declared type; exhausted configs stay well typed; the handler invariant is preserved.",
+    "intent": "Type safety and effect soundness lift through handlers.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [
+      "Noema.step_safe",
+      "Noema.resume_safe"
+    ],
+    "assumptions": [
+      "Program.WellTyped",
+      "ConfigTy P E c R",
+      "HandlerWT P E h Inv",
+      "Inv s"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.drive_not_stuck",
+    "statement": "A drive of a well-typed config with a well-typed handler never reports stuck.",
+    "intent": "Corollary of drive_safe.",
+    "module": "Noema.Sim.Drive",
+    "depends_on": [
+      "Noema.drive_safe"
+    ],
+    "assumptions": [
+      "as drive_safe"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.reject_unchanged",
+    "statement": "A rejected transition request returns the input machine state.",
+    "intent": "Rejection leaves state unchanged.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.applyTransition_spec"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.accepted_invariants",
+    "statement": "An accepted transition's new state makes every machine invariant evaluate to true within the fuel budget.",
+    "intent": "Runtime enforcement of invariants is sound.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.applyTransition_spec"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.reject_frame",
+    "statement": "Every rejection leaves the machine state unchanged; a rejection decided before the update (unknown transition, guard false/error/fuel) also leaves handler state and trace untouched.",
+    "intent": "Frame condition for rejected steps.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.applyTransition_spec"
+    ],
+    "assumptions": [
+      "effects of a late rejection (failed/aborted update, violated invariant) are not rolled back; handler state and trace record them"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.applyTransition_spec",
+    "statement": "Every applyTransition result is either accepted with invariants established or rejected with the state unchanged.",
+    "intent": "Complete case description of a transition.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.firstViolation_none"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.run_transitions_invariant",
+    "statement": "If the starting state satisfies all invariants, every state visited by any list of transition requests does.",
+    "intent": "Inductive machine safety.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.applyStep_invariants"
+    ],
+    "assumptions": [
+      "starting state satisfies the invariants"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.applyList_invariant",
+    "statement": "The final state of any list of requests satisfies the invariants if the starting state does.",
+    "intent": "Final-state form of machine safety.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.applyStep_invariants"
+    ],
+    "assumptions": [
+      "starting state satisfies the invariants"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.reachable_from_init",
+    "statement": "From an initial state satisfying the invariants, every reachable state does.",
+    "intent": "Machine safety from init.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [
+      "Noema.run_transitions_invariant"
+    ],
+    "assumptions": [
+      "initial state satisfies the invariants"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.applyList_append",
+    "statement": "Applying a concatenation of request lists equals applying the parts in turn (a fold).",
+    "intent": "Sequential composition.",
+    "module": "Noema.Semantics.Machine",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.sched_deterministic",
+    "statement": "Equal seed, environment state and initial processes give equal traces for the same program/config and step count.",
+    "intent": "Determinism of the simulator (definitional: no hidden state).",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.simRun_add",
+    "statement": "Running n+m scheduler steps equals running n then m.",
+    "intent": "Compositionality of simulation.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.snapshot_restore",
+    "statement": "Running n+m steps equals running n, snapshotting, restoring and running m.",
+    "intent": "Snapshots capture the whole scheduler state.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [
+      "Noema.simRun_add"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.trace_causal_order",
+    "statement": "Every causal dependency of a trace event appears earlier in the trace (ids are indices; deps have smaller ids).",
+    "intent": "Happens-before is acyclic and respects trace order.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [
+      "Noema.CausalWF.snoc"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Log.emit_deps",
+    "statement": "When all given dependencies are already issued ids, the event is stored with exactly those dependencies.",
+    "intent": "Dependency filtering in emit is the identity for valid deps.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [],
+    "assumptions": [
+      "deps are issued ids"
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.virtual_time_monotone",
+    "statement": "Virtual time never decreases over any number of scheduler steps.",
+    "intent": "Clock monotonicity.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [
+      "Noema.simStep_now_ge"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.SplitMix.below_lt",
+    "statement": "The seeded draw below n is < n for n > 0.",
+    "intent": "Choice points stay in range.",
+    "module": "Noema.Sim.Sched",
+    "depends_on": [],
+    "assumptions": [
+      "0 < n"
+    ],
+    "status": "proven"
+  }
+]

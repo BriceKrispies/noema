@@ -1,0 +1,38 @@
+[
+  {
+    "capability": "Effect driving with pure handlers, traces, replay",
+    "status": "implemented",
+    "modules": [
+      "Noema.Sim.Drive"
+    ],
+    "limitations": [
+      "Replay faithfulness is stated for HandlerResult lists; value-only replay requires a trace without aborts"
+    ]
+  },
+  {
+    "capability": "State-machine transition semantics with runtime-enforced invariants",
+    "status": "implemented",
+    "modules": [
+      "Noema.Semantics.Machine"
+    ],
+    "limitations": [
+      "Guards/invariants are evaluated by Noema.run with one fuel budget per evaluation; running out of fuel rejects",
+      "Effects performed by an update that is later rejected are not rolled back",
+      "No typing hypothesis relates MachineDecl expressions to the state/param types"
+    ]
+  },
+  {
+    "capability": "Deterministic seeded simulation scheduler with virtual time, message queues, fault injection, snapshots, causal trace",
+    "status": "implemented",
+    "modules": [
+      "Noema.Sim.Sched"
+    ],
+    "limitations": [
+      "Trace event timestamps are recorded but their monotonicity along the trace is not proven (the world clock monotonicity is)",
+      "Log.emit restricts deps to issued ids by construction; the simulator only passes issued ids but this is not proven globally",
+      "Snapshots are in-memory values; no serialisation",
+      "Fairness/liveness of the scheduler is not stated",
+      "Message faults: drop and error discard the message; delay adds latency"
+    ]
+  }
+]
