@@ -82,17 +82,18 @@ is the gap this note's design names (section 5) and the reason the inputs in thi
 | Layer | Content | Where |
 |---|---|---|
 | General (core) | The SPIR-V module model and printer: sections in the specification's layout order, fresh ids, unique types and constants, header, little-endian bytes, instruction reader, opcode and operand numbers. No source language | `codegen/Codegen/Spirv.lean` (`lean.Codegen.Spirv`), beside `Codegen.Code` and the C printer |
-| nyn kernel IR | nyn's HIR as Noema data, field for field: expression arena with nyn's numeric kind and operator codes, locals, type arena (primitive codes and records, `@device_vector`) | `plugins/nyn/NynPlugin/SpirvKir.lean` |
-| nyn lowering | The post-order walk, type declaration order, operator and conversion tables, literal rules, function emission, vertex entry point, capabilities, reach | `plugins/nyn/NynPlugin/SpirvLower.lean` |
-| Kernels | The kernels the emitter generates, as KIR data, and the file-to-kernel table of `ports.json` | `plugins/nyn/NynPlugin/SpirvModules.lean`, `SpirvPorts.lean` |
-| Tool | `noema-spirv gen / table / inventory / roundtrip` | `plugins/nyn/SpirvGen.lean` (lake exe `noemaspirv`) |
+| nyn kernel IR | nyn's kernel HIR dump (WG-6404) as Noema data, field for field, with the decoder and the encoder that returns the same bytes | `plugins/nyn/NynPlugin/SpirvKir.lean` |
+| nyn lowering | nyn's worklist machine over the dumped bodies: the type, layout and handle declarations (`SpirvArena`, `SpirvState`), the expression steps and operator tables (`SpirvEmit`), structured control (`SpirvControl`), resource reads, storage access and domain operations (`SpirvAccess`), the 114 device operations (`SpirvDevice`), calls, functions, specialisations, entry points and the module (`SpirvLower`) | `plugins/nyn/NynPlugin/Spirv*.lean` |
+| Ports and manifest | the file-to-kernel table and the layout entries of `ports.json`; `manifest.json` derived from the generated modules as `spv_dir.py` derives it | `SpirvPorts.lean`, `SpirvManifest.lean` |
+| Tool | `noema-spirv khir / gen / manifest / table / inventory / roundtrip` | `plugins/nyn/SpirvGen.lean` (lake exe `noemaspirv`) |
 
 The general layer is what the target contract of WG-6288 needs from a SPIR-V target: the model and printer know
 nothing of nyn, so a second front end (another language's kernels) uses them unchanged. Everything nyn-specific is in
-the plugin. Like the C emitter (`docs/design/c-emitter.md`), the code is written in the ingestible Lean subset
-(structural recursion, `Nat`, `List`, `Option`, `String`), with monomorphic helpers, so it can be committed as kernel
-objects and run on the reference machine; the tool here runs the compiled definitions, and the object path is the
-same evidence structure as the C emitter's (section 7 lists it).
+the plugin. The core model (`Codegen.Spirv`) is in the ingestible subset of the C emitter
+(`docs/design/c-emitter.md`). The plugin's lowering is not: it ports an imperative worklist walk, so it is written as a
+state monad over one record (`NynPlugin.Spv.LS`), with fuel in place of recursion that Lean cannot see terminating.
+The byte comparison against nyn's modules is its check. The tool runs the compiled definitions; the object path (section
+7) would need the lowering rewritten into the subset first.
 
 ### 2.2 What byte equality demands of the lowering
 
@@ -297,16 +298,21 @@ Total: 170 modules, 6744148 bytes. Byte-identical from Noema: **2 / 170**.
 
 ```
 lake build noemaspirv noemasandboxdemo
-D=.lake/build/bin/noema-sandbox-demo.exe ; R=C:/dev/nyn-consolidate/stack2/build/spv ; O=$PWD/out/spirv-gen
-$D .lake/build/bin/noema-spirv.exe --mem 2147483648 --cpu 120000 --wall 120000 --grant-w $O -- gen $O
-$D .lake/build/bin/noema-spirv.exe --mem 2147483648 --cpu 120000 --wall 120000 --grant-r $R --grant-r $O -- table $R $O
+S=.lake/build/bin/noema-sandbox-demo.exe ; X=.lake/build/bin/noema-spirv.exe
+K=$PWD/out/khir ; R=C:/dev/nyn-consolidate/stack2/build/spv ; O=$PWD/out/spirv-gen
+$S $X --grant-r $K --mem 8000000000 --wall 600000 -- khir $K/k.nkhr
+$S $X --grant-r $K --grant-w $O --mem 8000000000 --cpu 1500000 --wall 1500000 -- gen $K/k.nkhr $O
+$S $X --grant-r $O --grant-w $O --mem 8000000000 --cpu 1500000 --wall 1500000 -- manifest $O
+$S $X --grant-r $R --grant-r $O --mem 4000000000 --cpu 600000 --wall 300000 -- table $R $O
 ```
 
-`table` prints one line per module of nyn's directory, `file <TAB> nyn sha256 <TAB> Noema sha256 <TAB> equal |
-different | missing`, and the count (`equal N / 170`); its exit status is 0 only at 170 of 170. `inventory` prints
-file, kernel, bytes, instruction count and sha256 of nyn's modules (the source of the table above), and `roundtrip`
-decodes every module with the Noema reader and prints it again with the Noema printer. Both tools only read and write
-files; they run through the sandbox runner with the directories granted.
+(paths as the sandbox wants them, Windows form.) `khir` decodes the dump and requires the re-encoding to be identical;
+`gen` lowers every kernel that has a published file and writes it; `manifest` writes `manifest.json` from the
+modules in the directory; `table` prints one line per module of nyn's directory, `file <TAB> nyn sha256 <TAB> Noema
+sha256 <TAB> equal | different | missing`, then the `manifest.json` line and the counts (`equal N / 170`); its exit
+status is 0 only at 170 of 170 with an equal manifest. `inventory` prints file, kernel, bytes, instruction count and
+sha256 of nyn's modules, and `roundtrip` decodes every module with the Noema reader and prints it again with the Noema
+printer. The tools only read and write files; they run through the sandbox runner with the directories granted.
 
 Round trip at this pin: **170 of 170** modules decode and print again to the same bytes (the general layer's printer
 and reader agree with nyn's modules, including the largest at 201,792 bytes).
@@ -334,27 +340,24 @@ Each landing is a commit whose message carries the per-module table; this list i
 | Landing | Modules equal | Commit |
 |---|---|---|
 | General layer, KIR, vertex lowering, the two fullscreen-triangle vertex kernels | 2 / 170 | see `git log --grep WG-6399` |
+| Decoder of the kernel HIR dump (re-encodes to identical bytes) | n/a | see `git log --grep WG-6399` |
+| Whole lowering from the dump: every stage, resources, control, saturating conversions, device operations, specialisation; `manifest.json` | 170 / 170, manifest equal | see `git log --grep WG-6399` |
 
+The table of the last landing is `docs/design/spirv-table.tsv` (file, nyn sha256, Noema sha256, verdict).
 
 ## 7. What is done and what remains
 
-Done: the inventory (sections 1 and 3); the general SPIR-V model, printer and reader (round trip 170/170); the nyn
-KIR and the lowering for the vertex stage (types, constants, operators with literal-shift and literal-division rules,
-conversions, field reads, aggregates, calls, bindings, `@contract`); the comparison command.
+Done: the inventory; the general SPIR-V model, printer and reader; the decoder and encoder of the kernel HIR dump
+(`noema-spirv khir`: 203 kernels, 9,493 bodies, 394,772 expressions, byte-identical re-encoding); the whole lowering
+from the dump; `manifest.json` from the generated modules. Result at this pin: **170 of 170 modules equal and
+`manifest.json` equal** (`noema-spirv table`). The 33 dumped kernels with no published file are not generated.
 
-Remaining, in dependency order:
+Remaining:
 
-1. Fragment entry points (`spv_stages::fragment_entry`, with and without an interface record) and the colour
-   wrapper; compute entry (`spv_compute::compute_entry`, the `Lane` record, `LocalSize`, capabilities).
-2. Resources: uniform and push blocks with std140 layout (`spv_uniform`), storage buffers and workgroup memory,
-   images, samplers (`spv_compute` handles, `spv_access`), mutable locals (`Function` variables).
-3. Control: `if`, `match`, short circuit, `loop` and `recur`, the four domain operations (`spv_control`,
-   `spv_domain`); saturating float to integer conversion; selects over records.
-4. Device operations (`spv_device`): atomics, barriers, image reads and writes, samplers, derivatives, vector
-   builtins, `GLSL.std.450` calls.
-5. The real inputs (section 5), then every kernel as dumped HIR instead of by hand.
-6. `manifest.json` as a function of the generated modules (`spv_dir.py`'s derivation), so the whole served directory
-   is generated.
-7. The object path: ingest `Codegen.Spirv` and `NynPlugin.Spv*` as kernel objects, generate on the reference machine,
-   and compare with the compiled path as the C emitter does (`noema-cemit-probe`), then the coordinator's GPU turn
-   for the third criterion (golden-1 still byte-identical with the Noema SPIR-V).
+1. The object path: ingest `Codegen.Spirv` and the lowering as kernel objects, generate on the reference machine and
+   compare with the compiled path as the C emitter does (`noema-cemit-probe`). The lowering is a state monad and not
+   in the ingestible subset, so this needs it rewritten (list and `Nat` threading) first.
+2. The coordinator's GPU turn for the third criterion: golden-1 still byte-identical with the Noema SPIR-V served as
+   `-Spv` (`stack2/gpu_turn.ps1` with the generated directory in place of `stack2/build/spv`).
+3. The front end (WG-6236's second criterion) producing the dump's arena from Nyn source, so the input no longer comes
+   from nyn's compiler.
