@@ -1,0 +1,21 @@
+[
+  {
+    "capability": "A general SPIR-V module model and printer as Noema definitions: logical-layout sections, fresh ids, unique types and constants, header, little-endian bytes, an instruction reader, and the opcode and operand numbers lowerings use. Decodes and prints again all 170 modules of nyn's valley directory to the same bytes (WG-6399)",
+    "status": "implemented",
+    "modules": ["Codegen.Spirv"],
+    "limitations": [
+      "No validator: validity is judged by spirv-val outside Noema",
+      "Runs as compiled Lean; committing it as kernel objects and running it on the reference machine is not done"
+    ]
+  },
+  {
+    "capability": "nyn's kernel lowering to SPIR-V as Noema definitions (plugin): the nyn HIR as Noema data (KIR) and the vertex-stage lowering with nyn's id, type and operator order. Generates the two fullscreen-triangle vertex modules byte-identical to nyn's (2 of 170) from hand-written KIR; compared by the noema-spirv table (WG-6399)",
+    "status": "partial",
+    "modules": ["NynPlugin.SpirvKir", "NynPlugin.SpirvLower", "NynPlugin.SpirvModules", "NynPlugin.SpirvPorts"],
+    "limitations": [
+      "Fragment and compute entry points, resources and blocks, mutable locals, control flow, domain operations, device operations and saturating conversions are not lowered; a kernel using one is named in the tool output and gets no module",
+      "The kernels are written by hand from the Nyn source: nyn has no HIR export, so the real input (docs/design/spirv-emitter.md section 5) does not exist yet",
+      "manifest.json of the served directory is not generated"
+    ]
+  }
+]
