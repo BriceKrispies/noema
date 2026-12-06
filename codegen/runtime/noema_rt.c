@@ -49,6 +49,18 @@
 #include <sys/types.h>
 #endif
 
+/* The end of a program's run.  A batch build (`NRT_BATCH`, WG-6324) runs several programs in one
+ * process: an outcome then leaves the running program by a long jump to the batch's dispatcher, which
+ * records the exit code and runs the next program; a single program ends the process as before. */
+#ifdef NRT_BATCH
+#include <setjmp.h>
+static jmp_buf nrt_case_jb;
+static int nrt_case_code;
+static void nrt_exit(int code) { nrt_case_code = code; longjmp(nrt_case_jb, 1); }
+#else
+static void nrt_exit(int code) { exit(code); }
+#endif
+
 typedef uint8_t *V;
 
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
@@ -66,7 +78,7 @@ typedef struct Obj {
 
 #define O(v) ((Obj *)(v))
 
-static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); exit(70); }
+static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_exit(70); }
 
 /* ---- memory: a conservative mark-and-sweep collector ----
  * Every value, and every block a value points to, is allocated here.  The roots are the registers and
@@ -108,6 +120,9 @@ static size_t gc_nlarge, gc_caplarge;
 static uintptr_t gc_lo = UINTPTR_MAX, gc_hi = 0;
 static GcItem *gc_stk;
 static size_t gc_nstk, gc_capstk;
+/* the collection threshold between collections is at least gc_base bytes; a batch run may lower it
+ * (the collector's stress run, WG-6324) before its first program */
+static size_t gc_base = NRT_GC_BYTES;
 static size_t gc_since = 0, gc_threshold = NRT_GC_BYTES, gc_live = 0;
 static int gc_inhibit = 0, gc_ready = 0;
 static uintptr_t nrt_stack_base = 0;
@@ -328,7 +343,7 @@ static void gc_collect(void) {
   gc_drain();
   gc_sweep();
   gc_since = 0;
-  gc_threshold = gc_live > NRT_GC_BYTES ? gc_live : NRT_GC_BYTES;
+  gc_threshold = gc_live > gc_base ? gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
 }
 
@@ -392,14 +407,14 @@ static void outcome_failed(const uint8_t *m, uint64_t n) {
   fputs("\n{\"outcome\":\"failed\",\"message\":", stdout);
   json_bytes(m, n);
   fputs("}\n", stdout);
-  exit(10);
+  nrt_exit(10);
 }
 
 static void outcome_stuck(const char *why) {
   fputs("\n{\"outcome\":\"stuck\",\"reason\":", stdout);
   json_bytes((const uint8_t *)why, strlen(why));
   fputs("}\n", stdout);
-  exit(11);
+  nrt_exit(11);
 }
 
 static void failp(const char *m) { outcome_failed((const uint8_t *)m, strlen(m)); }
@@ -411,7 +426,7 @@ static void outcome_denied(const uint8_t *op, uint64_t n, const uint8_t *reason,
   fputs(",\"message\":\"authority denied: ", stdout);
   json_raw(reason, rn);
   fputs("\"}\n", stdout);
-  exit(12);
+  nrt_exit(12);
 }
 
 static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
@@ -420,7 +435,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
   fputs(",\"message\":", stdout);
   json_bytes((const uint8_t *)msg, strlen(msg));
   fputs("}\n", stdout);
-  exit(13);
+  nrt_exit(13);
 }
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
@@ -2447,6 +2462,7 @@ V nrt_input(void) {
 
 extern uint8_t *main_entry(void);
 
+#ifndef NRT_BATCH
 /* Arguments: `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
  * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
  * cut a large result off). */
@@ -2473,3 +2489,4 @@ int main(int argc, char **argv) {
   fputs("}\n", stdout);
   return 0;
 }
+#endif /* NRT_BATCH */

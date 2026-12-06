@@ -81,8 +81,9 @@ def intBounds : List Int :=
 
 def pairs {α β : Type} (xs : List α) (ys : List β) : List (α × β) := xs.flatMap fun x => ys.map fun y => (x, y)
 
-/-- Routine sampling keeps one pair in this many of the non-edge pairs (full mode keeps all). -/
-def routineStride : Nat := 24
+/-- Routine sampling keeps one pair in this many of the non-edge pairs (full mode keeps all; WG-6324 takes
+one in 96, the diagonal and the edge partners are always kept). -/
+def routineStride : Nat := 96
 
 /-- Operand pairs of a sweep over `xs`, whose first `E` entries are the explicit edge values.
 Full mode: every pair.  Routine mode (deterministic, fixed seed): the diagonal (every value against

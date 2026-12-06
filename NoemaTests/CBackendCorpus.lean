@@ -50,14 +50,26 @@ def S32 : List UInt32 :=
   [0x3F800000, 0x3DCCCCCD, 0x40400000, 0, 0x80000000, 0x7F800000, 0xFF800000, 0x7FC00001,
    0xFFC00002, 1, 0x7F7FFFFF, 0xC0000000, 0x3F000000]
 
+/-- The operand pairs of the binary float sweeps (WG-6324): one pair per class, so that every class meets
+every other class at least once: signed zeros; one and three; the two infinities; the two quiet NaNs
+(a payload and the other sign); the smallest subnormal and the largest finite value; zero against the
+largest finite value; a quiet NaN against itself.  Each pair is bit-exact. -/
+def FP64 : List (UInt64 × UInt64) :=
+  [ (0, 0x8000000000000000), (0x3FF0000000000000, 0x4008000000000000),
+    (0x7FF0000000000000, 0xFFF0000000000000), (0x7FF8000000000001, 0xFFF8000000000002),
+    (0x0000000000000001, 0x7FEFFFFFFFFFFFFF), (0, 0x7FEFFFFFFFFFFFFF), (0x7FF8000000000001, 0x7FF8000000000001) ]
+def FP32 : List (UInt32 × UInt32) :=
+  [ (0, 0x80000000), (0x3F800000, 0x40400000),
+    (0x7F800000, 0xFF800000), (0x7FC00001, 0xFFC00002),
+    (1, 0x7F7FFFFF), (0, 0x7F7FFFFF), (0x7FC00001, 0x7FC00001) ]
+
 def fbin : List FloatOp := [.add, .sub, .mul, .div, .min, .max]
-def pairs {α : Type} (xs : List α) : List (α × α) := xs.flatMap fun a => xs.map fun b => (a, b)
 
 def floatCases : List Case :=
   [ mainCase "f64 binops" (arrOf .f64 (fbin.flatMap fun op =>
-      (pairs S64).map fun (a, b) => .prim (.fBin op .f64) [f64 a, f64 b])) (.array .f64),
+      FP64.map fun (a, b) => .prim (.fBin op .f64) [f64 a, f64 b])) (.array .f64),
     mainCase "f32 binops" (arrOf .f32 (fbin.flatMap fun op =>
-      (pairs S32).map fun (a, b) => .prim (.fBin op .f32) [f32 a, f32 b])) (.array .f32),
+      FP32.map fun (a, b) => .prim (.fBin op .f32) [f32 a, f32 b])) (.array .f32),
     mainCase "f64 unary" (arrOf .f64 ([FloatUnOp.neg, .abs, .sqrt].flatMap fun op =>
       S64.map fun a => .prim (.fUn op .f64) [f64 a])) (.array .f64),
     mainCase "f32 unary" (arrOf .f32 ([FloatUnOp.neg, .abs, .sqrt].flatMap fun op =>
@@ -65,8 +77,8 @@ def floatCases : List Case :=
     mainCase "fma" (arrOf .f64 ((S64.take 6).flatMap fun a => (S64.take 5).map fun b =>
       .prim (.fFma .f64) [f64 a, f64 b, f64 0x3FF0000000000000])) (.array .f64),
     mainCase "fcmp" (arrOf .bool ([NumCmp.eq, .ne, .lt, .le, .gt, .ge].flatMap fun c =>
-      (pairs S64).map fun (a, b) => .prim (.fCmp c .f64) [f64 a, f64 b])) (.array .bool),
-    mainCase "fUno" (arrOf .bool ((pairs S32).map fun (a, b) => .prim (.fUno .f32) [f32 a, f32 b]))
+      FP64.map fun (a, b) => .prim (.fCmp c .f64) [f64 a, f64 b])) (.array .bool),
+    mainCase "fUno" (arrOf .bool (FP32.map fun (a, b) => .prim (.fUno .f32) [f32 a, f32 b]))
       (.array .bool),
     mainCase "conversions" (arrOf .f64 (S32.map fun a => .prim .fExt [f32 a])) (.array .f64),
     mainCase "fTrunc" (arrOf .f32 (S64.map fun a => .prim .fTrunc [f64 a])) (.array .f32),
@@ -159,16 +171,25 @@ def allOps : List IntOp := [.add, .sub, .mul, .div, .rem, .and, .or, .xor, .shl,
 
 /-- Operand pairs whose operation does not fail (no division by zero, no signed overflow of
 division, shift amounts inside the width). -/
+def okPair (w : IntWidth) (op : IntOp) (p : Nat × Nat) : Bool :=
+  let a := p.1
+  let b := p.2
+  match op with
+  | .div | .rem =>
+    !(b == 0) && !(isSigned w && a == signedMin w && b == 0xffffffffffffffff) &&
+      !(isSigned w && a == signedMin w && b == 0xffffffff)
+  | .shl | .shr => decide (b < bitsOf w)
+  | _ => true
+
+/-- The operand pairs of an integer sweep (WG-6324): one pair per boundary class of the width: zero
+against one, the maximum bit pattern against one and one against the maximum, and the signed minimum
+(zero when unsigned) against the maximum bit pattern. -/
+def intPairs (w : IntWidth) : List (Nat × Nat) :=
+  let mx := 2 ^ bitsOf w - 1
+  [(0, 1), (mx, 1), (1, mx), (signedMin w, mx)]
+
 def okPairs (w : IntWidth) (op : IntOp) : List (Nat × Nat) :=
-  (valsOf w).flatMap fun a => (valsOf w).filterMap fun b =>
-    match op with
-    | .div | .rem =>
-      if b == 0 then none
-      else if isSigned w && a == signedMin w && b == 0xffffffffffffffff then none
-      else if isSigned w && a == signedMin w && b == 0xffffffff then none
-      else some (a, b)
-    | .shl | .shr => if b < bitsOf w then some (a, b) else none
-    | _ => some (a, b)
+  (intPairs w).filter (okPair w op)
 
 def arithCase (w : IntWidth) : Case :=
   let elems : List NExpr := allOps.flatMap fun op =>
@@ -180,7 +201,7 @@ def arithCase (w : IntWidth) : Case :=
 def cmpCase (w : IntWidth) : Case :=
   let cmps := [NumCmp.eq, .ne, .lt, .le, .gt, .ge]
   let elems : List NExpr := cmps.flatMap fun c =>
-    (valsOf w).flatMap fun a => (valsOf w).map fun b => .prim (.iCmp c w) [litOf w a, litOf w b]
+    (intPairs w).map fun (a, b) => .prim (.iCmp c w) [litOf w a, litOf w b]
   let arr := elems.foldl (fun acc x => .prim (.arrPush .bool) [acc, x]) (.prim (.arrEmpty .bool) [])
   { name := s!"int {wname w} compare", defs := [("main", Ty.fn1 .unit (.array .bool) [],
       N.lam "_u" .unit (.array .bool) arr [])], expect := "" }

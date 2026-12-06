@@ -11,12 +11,14 @@ in the OS sandbox) and prints `PASS`/`FAIL` per fixture.  A fixture is
 code.  `filter: false` switches the token restriction off, so that the second line of defence (the
 trailer's own checks, and Lean itself) is exercised on texts the filter would stop first.
 
-`routine: false` marks a fixture that tests a rule another fixture already tests; it runs only in
-`--full` mode.  Every Lean launch costs about 7 s (importing the Noema oleans), so the routine run
-keeps one fixture per rule.
+There is one run and one budget (WG-6324): every fixture runs.  A fixture that tests a rule another
+fixture already tests is deleted, not kept behind a flag.  Every Lean launch costs several seconds
+(importing the Noema oleans): the fixtures without their own limits share one Lean process, and the
+two fixtures with their own limits (`"single": true`, or `limits`) each take a process of their own,
+which runs beside the shared one.
 
-Usage: `noema-evidence-test [--full] [fixture-name ...]` from the repository root.  Without names,
-routine mode runs the routine fixtures and `--full` runs all of them.
+Usage: `noema-evidence-test [fixture-name ...]` from the repository root.  Without names it runs every
+fixture.
 -/
 open Noema Noema.Json Noema.Api Noema.Evidence NoemaShell.ProofCheck
 
@@ -62,7 +64,8 @@ def report (f : Fixture) (out : Noema.Evidence.Outcome) (ms : Nat) : IO Bool := 
 /-- Check the fixtures: those with their own limits (or `"single": true`) each in a Lean process of
 their own through `check`, the others together in one process through `checkMany`.  The batched ones
 run in file-name order, so the refusals come before the positive ones: a refused file's declarations,
-macros and axioms must not reach the next file. -/
+macros and axioms must not reach the next file.  The batch and the single processes run side by side
+(each is its own process, so the run waits for the longer, not for the sum; WG-6324). -/
 def runFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat := do
   let mut fs : Array Fixture := #[]
   let mut bad := 0
@@ -71,17 +74,22 @@ def runFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat
     | .error e => IO.println s!"FAIL {p}: bad fixture: {e}"; bad := bad + 1
     | .ok f => fs := fs.push f
   let batched := fs.filter (!·.single)
-  if !batched.isEmpty then
-    let t0 ← IO.monoMsNow
-    let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter))
-    let ms := (← IO.monoMsNow) - t0
-    IO.println s!"(batch of {batched.size} in one Lean process: {ms} ms)"
-    for (f, out) in batched.toList.zip outs.toList do
-      unless ← report f out 0 do bad := bad + 1
+  let batchTask ← IO.asTask (do
+    if batched.isEmpty then pure ((#[] : Array Noema.Evidence.Outcome), 0) else
+      let t0 ← IO.monoMsNow
+      let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter))
+      pure (outs, (← IO.monoMsNow) - t0))
   for f in fs.filter (·.single) do
     let t0 ← IO.monoMsNow
     let out ← check repo f.o f.proof f.lim f.filter
     unless ← report f out ((← IO.monoMsNow) - t0) do bad := bad + 1
+  match ← IO.wait batchTask with
+  | .error e => throw e
+  | .ok (outs, ms) =>
+    if !batched.isEmpty then
+      IO.println s!"(batch of {batched.size} in one Lean process: {ms} ms)"
+      for (f, out) in batched.toList.zip outs.toList do
+        unless ← report f out 0 do bad := bad + 1
   pure bad
 
 /-- `--compare`: every fixture checked in a Lean process of its own (`checkUncached`) and through the
@@ -108,13 +116,6 @@ def compareFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO
       IO.println s!"  single: {detailOf s}
   batch:  {detailOf b}"
   pure diff
-
-/-- A fixture is routine unless it says `"routine": false`. -/
-def isRoutine (path : System.FilePath) : IO Bool := do
-  let txt ← IO.FS.readFile path
-  pure (match parse txt with
-    | .ok j => (match j.get? "routine" with | some (.bool b) => b | _ => true)
-    | .error _ => true)
 
 /-- Phase timing of one sandboxed Lean launch (WG-6266 part 2): the same configuration `runLean` uses,
 running `lean --version`, so the time is staging the runtime and starting the process, without the
@@ -191,13 +192,11 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     timeLaunch repo
     return 0
   let dir := repo / "examples" / "evidence"
-  let full := args.contains "--full"
-  let names := args.filter (fun a => a != "--full" && a != "--compare")
+  let names := args.filter (fun a => a != "--compare")
   let files ← dir.readDir
   let paths := (files.toList.map (·.path)).filter (fun p => p.extension == some "json")
   let paths := (paths.toArray.qsort (fun a b => a.toString < b.toString)).toList
-  let paths ← if names.isEmpty then
-      (if full || args.contains "--compare" then pure paths else paths.filterM isRoutine)
+  let paths ← if names.isEmpty then pure paths
     else pure (paths.filter fun p => names.contains (p.fileStem.getD ""))
   if args.contains "--compare" then
     let d ← compareFixtures repo paths

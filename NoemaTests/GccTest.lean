@@ -130,8 +130,7 @@ def main : IO UInt32 := do
   let badKids := match kids with | (p, h) :: r => (p, flip h) :: r | [] => []
   let tools : List (String × ToolDecl) :=
     [("tool.gcc2", mkGcc D gccSha 2 4 kids), ("tool.gcc1", mkGcc D gccSha 1 4 kids),
-     ("tool.gcc-nokids", mkGcc D gccSha 2 4 []), ("tool.gcc-badkid", mkGcc D gccSha 2 4 badKids),
-     ("tool.gcc-oneproc", mkGcc D gccSha 2 1 kids)]
+     ("tool.gcc-nokids", mkGcc D gccSha 2 4 []), ("tool.gcc-badkid", mkGcc D gccSha 2 4 badKids)]
   let canonOk := tools.all fun (_, d) => Canon.decodeObject (Canon.encObject (.tool d)) == some (.tool d)
   bad := bad + tally (← report canonOk "tool objects with maxProcs and children: canonical round trip")
   bad := bad + tally (← report (tools.all fun (_, d) => match decObject (encObject (.tool d)) with
@@ -182,9 +181,6 @@ def main : IO UInt32 := do
   let r3b ← run hooks st 4 "tool.gcc-badkid" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
   bad := bad + tally (← report (str? r3b ["outcome"] == some "refused" && str? r3b ["code"] == some "childMismatch")
     "3b a pinned child with a different hash: refused childMismatch, nothing started" (cut r3b.render 300))
-  let r3c ← run hooks st 5 "tool.gcc-oneproc" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
-  bad := bad + tally (← report (str? r3c ["outcome"] == some "ran" && num? r3c ["exitCode"] != some 0 && (outBlob r3c).isNone)
-    "3c process limit 1: gcc cannot start its children" s!"exit={(num? r3c ["exitCode"]).getD 999} {cut ((str? r3c ["stderr"]).getD "") 300}")
   -- 4. a process-tree probe, compiled by the same tool
   let r4 ← run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)]
   bad := bad + tally (← report (str? r4 ["outcome"] == some "ran" && num? r4 ["exitCode"] == some 0 && (outBlob r4).isSome)

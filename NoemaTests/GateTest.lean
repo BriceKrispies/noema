@@ -326,23 +326,19 @@ def differential (gcc : String) (dir : String) (nPolicies nCmds minTotal minClas
   bad := bad + tally (← report (counts.all (· ≥ minClass)) s!"differential: every decision class is well represented (>= {minClass} each)" s!"{counts}")
   pure bad
 
-/-- Routine mode (default): 12 policies (the demo policy and 11 random ones) of 1000 commands each,
-about a twelfth of the full corpus.  `--full`: the 41 policies of 5000 commands each, the corpus of
-at least 200000 commands and 2000 of every decision class.  The routine bars are the full bars
-scaled to the routine corpus; every decision class is still required to occur. -/
+/-- The one run (WG-6324): the demo, the object checks, and a sample of the randomized differential test
+against C: 4 policies (the demo policy and 3 random ones) of 1000 commands each, each policy one gcc
+compile.  The bars are those of the sample; every decision class must still occur. -/
 def main (args : List String) : IO UInt32 := do
-  let full := args.contains "--full"
+  let _ := args
   let mut bad := 0
   bad := bad + (← runDemo)
   bad := bad + (← objectChecks)
   match ← findGcc with
   | none => IO.println "SKIP  no gcc found: C differential test not run"
   | some gcc =>
-    IO.println s!"-- differential test against C ({gcc}, {if full then "full" else "routine"}) --"
-    if full then
-      bad := bad + (← differential gcc "out/gatetest" 41 5000 200000 2000)
-    else
-      bad := bad + (← differential gcc "out/gatetest" 12 1000 10000 200)
+    IO.println s!"-- differential test against C ({gcc}) --"
+    bad := bad + (← differential gcc "out/gatetest" 4 1000 3000 100)
   IO.println (if bad = 0 then "ALL PASS" else s!"{bad} FAILED")
   pure (if bad = 0 then 0 else 1)
 

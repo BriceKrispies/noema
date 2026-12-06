@@ -49,6 +49,9 @@ structure GS where
   fm : Array (List Nat)
   /-- the field counts of the constructors of the program's types -/
   tbl : List (List Nat)
+  /-- the prefix of every global name of the program (its functions, globals, data and
+  `main_entry`): programs with distinct prefixes can share one translation unit (WG-6324) -/
+  pre : String
 
 /-! ## Small helpers -/
 
@@ -79,35 +82,35 @@ def revDecls : List Decl → List Decl → List Decl
   | d :: ds, acc => revDecls ds (d :: acc)
 
 def gsOut : GS → List St
-  | GS.mk _ _ _ _ o _ _ => o
+  | GS.mk _ _ _ _ o _ _ _ => o
 
 def gsWithOut (g : GS) (o : List St) : GS :=
   match g with
-  | GS.mk n l sl d _ fm tb => GS.mk n l sl d o fm tb
+  | GS.mk n l sl d _ fm tb pr => GS.mk n l sl d o fm tb pr
 
 def emitSt (s : St) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl d o fm tb => GS.mk n l sl d (s :: o) fm tb
+  | GS.mk n l sl d o fm tb pr => GS.mk n l sl d (s :: o) fm tb pr
 
 def addSlot (s : Slot) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl d o fm tb => GS.mk n l (s :: sl) d o fm tb
+  | GS.mk n l sl d o fm tb pr => GS.mk n l (s :: sl) d o fm tb pr
 
 def addData (d : Decl) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl ds o fm tb => GS.mk n l sl (d :: ds) o fm tb
+  | GS.mk n l sl ds o fm tb pr => GS.mk n l sl (d :: ds) o fm tb pr
 
 /-- A fresh name with `pfx`, not yet a variable. -/
 def freshN (pfx : String) (g : GS) : Prod String GS :=
   match g with
-  | GS.mk n l sl d o fm tb => Prod.mk (String.append pfx (Nat.repr n)) (GS.mk (n + 1) l sl d o fm tb)
+  | GS.mk n l sl d o fm tb pr => Prod.mk (String.append pr (String.append pfx (Nat.repr n))) (GS.mk (n + 1) l sl d o fm tb pr)
 
 /-- A fresh pointer-typed temporary. -/
 def fresh (pfx : String) (g : GS) : Prod String GS :=
   match g with
-  | GS.mk n l sl d o fm tb =>
-    let name := String.append pfx (Nat.repr n)
-    Prod.mk name (GS.mk (n + 1) (Var.mk name Ty.ptr :: l) sl d o fm tb)
+  | GS.mk n l sl d o fm tb pr =>
+    let name := String.append pr (String.append pfx (Nat.repr n))
+    Prod.mk name (GS.mk (n + 1) (Var.mk name Ty.ptr :: l) sl d o fm tb pr)
 
 def byteCount {α : Type} : List α → Nat := listLen
 
@@ -234,11 +237,16 @@ def dataWords (ws : List Nat) (g : GS) : Prod String GS :=
 
 def fmOf (g : GS) (f : Nat) : List Nat :=
   match g with
-  | GS.mk _ _ _ _ _ fm _ => fm.getD f []
+  | GS.mk _ _ _ _ _ fm _ _ => fm.getD f []
 
 def tblOf (g : GS) : List (List Nat) :=
   match g with
-  | GS.mk _ _ _ _ _ _ tb => tb
+  | GS.mk _ _ _ _ _ _ tb _ => tb
+
+/-- The name prefix of a generator state. -/
+def preOf (g : GS) : String :=
+  match g with
+  | GS.mk _ _ _ _ _ _ _ pr => pr
 
 /-- The closure of function `f` over the slots `keep` of the environment `env` (ascending): with no
 slot it has the empty environment, else it copies the cells up to the last slot kept. -/
@@ -246,12 +254,12 @@ def lowerClo (f : Nat) (env : String) : List Nat → GS → Prod String GS
   | [], g =>
       let t := fresh "t" g
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_clo"
-        [u64 f, Ex.funcRef (String.append "f" (Nat.repr f)), Ex.int Ty.ptr 0])) t.2)
+        [u64 f, Ex.funcRef (String.append (preOf g) (String.append "f" (Nat.repr f))), Ex.int Ty.ptr 0])) t.2)
   | k :: ks, g =>
       let d := dataWords (k :: ks) g
       let t := fresh "t" d.2
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_clo_keep"
-        [u64 f, Ex.funcRef (String.append "f" (Nat.repr f)), vx env,
+        [u64 f, Ex.funcRef (String.append (preOf g) (String.append "f" (Nat.repr f))), vx env,
          u64 (listLen (k :: ks)), Ex.addr d.1])) t.2)
 
 /-! ## Expressions -/
@@ -278,7 +286,7 @@ def lowerE : XExpr → String → GS → Prod String GS
       lowerE b e2.1 (emitSt (St.set e2.1 (callE "nrt_cons" [vx pv.1, vx env])) e2.2)
   | XExpr.glob k, _, g =>
       let t := fresh "t" g
-      Prod.mk t.1 (emitSt (St.set t.1 (callE (String.append "g" (Nat.repr k)) [])) t.2)
+      Prod.mk t.1 (emitSt (St.set t.1 (callE (String.append (preOf g) (String.append "g" (Nat.repr k))) [])) t.2)
   | XExpr.con tn tag args, env, g =>
       let pa := lowerList args env g
       let d := dataFor tn pa.2
@@ -412,19 +420,19 @@ def capsStmts : List XCap → GS → Prod (List St) GS
 return value. -/
 def funDecl (name : String) (params : List Var) (inits : List St) (body : XExpr) (g : GS) : Prod Decl GS :=
   match g with
-  | GS.mk n _ _ d _ fm tb =>
-    let g0 := emitAll inits (GS.mk n [Var.mk "env0" Ty.ptr] [] d [] fm tb)
+  | GS.mk n _ _ d _ fm tb pr =>
+    let g0 := emitAll inits (GS.mk n [Var.mk "env0" Ty.ptr] [] d [] fm tb pr)
     let r := lowerE body "env0" g0
     let sts := List.append (revSts (gsOut r.2) []) [St.ret (vx r.1)]
     match r.2 with
-    | GS.mk n2 locals slots d2 _ fm2 tb2 =>
+    | GS.mk n2 locals slots d2 _ fm2 tb2 pr2 =>
       Prod.mk (Decl.func (Func.mk name name Ty.ptr params locals slots "e" [Block.mk "e" sts]))
-        (GS.mk n2 [] [] d2 [] fm2 tb2)
+        (GS.mk n2 [] [] d2 [] fm2 tb2 pr2)
 
 def funsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
   | [], g => Prod.mk [] g
   | f :: fs, g =>
-    let d := funDecl (String.append "f" (Nat.repr k))
+    let d := funDecl (String.append (preOf g) (String.append "f" (Nat.repr k)))
       [Var.mk "arg" Ty.ptr, Var.mk "self" Ty.ptr]
       [St.set "env0" (callE "nrt_env_fun" [vx "arg", vx "self"])] f g
     let rest := funsOf (k + 1) fs d.2
@@ -433,39 +441,57 @@ def funsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
 def globsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
   | [], g => Prod.mk [] g
   | e :: es, g =>
-    let d := funDecl (String.append "g" (Nat.repr k)) []
+    let d := funDecl (String.append (preOf g) (String.append "g" (Nat.repr k))) []
       [St.set "env0" (callE "nrt_env_nil" [])] e g
     let rest := globsOf (k + 1) es d.2
     Prod.mk (d.1 :: rest.1) rest.2
 
 def gsData (g : GS) : List Decl :=
   match g with
-  | GS.mk _ _ _ d _ _ _ => d
+  | GS.mk _ _ _ d _ _ _ _ => d
 
 /-- Prototypes of the generated closure bodies `f<k>(arg, self)`, so that any body may call any other. -/
-def protosF (k : Nat) : List XExpr → List Decl
+def protosF (pre : String) (k : Nat) : List XExpr → List Decl
   | [] => []
-  | _e :: es => Decl.externFunc (String.append "f" (Nat.repr k)) (String.append "f" (Nat.repr k))
-      Ty.ptr [Ty.ptr, Ty.ptr] :: protosF (k + 1) es
+  | _e :: es => Decl.externFunc (String.append pre (String.append "f" (Nat.repr k))) (String.append pre (String.append "f" (Nat.repr k)))
+      Ty.ptr [Ty.ptr, Ty.ptr] :: protosF pre (k + 1) es
 
 /-- Prototypes of the global constants `g<k>()`. -/
-def protosG (k : Nat) : List XExpr → List Decl
+def protosG (pre : String) (k : Nat) : List XExpr → List Decl
   | [] => []
-  | _e :: es => Decl.externFunc (String.append "g" (Nat.repr k)) (String.append "g" (Nat.repr k))
-      Ty.ptr [] :: protosG (k + 1) es
+  | _e :: es => Decl.externFunc (String.append pre (String.append "g" (Nat.repr k))) (String.append pre (String.append "g" (Nat.repr k)))
+      Ty.ptr [] :: protosG pre (k + 1) es
 
-/-- The whole program as a module: data, prototypes, lifted functions, globals, and `main_entry`. -/
-def lowerProgram : XProgram → Module
+/-- The whole program as a module with the global names prefixed by `pre` (`pre` = "" is the program
+on its own): data, prototypes, lifted functions, globals, and `pre`-prefixed `main_entry`. -/
+def lowerProgramP (pre : String) : XProgram → Module
   | XProgram.mk fs gs entry caps tbl =>
-    let f := funsOf 0 fs (GS.mk 0 [] [] [] [] (needFuns tbl fs #[]) tbl)
+    let f := funsOf 0 fs (GS.mk 0 [] [] [] [] (needFuns tbl fs #[]) tbl pre)
     let gl := globsOf 0 gs f.2
     let au := capsStmts caps gl.2
-    let en := funDecl "main_entry" [] (List.append au.1 [St.set "env0" (callE "nrt_env_nil" [])]) entry au.2
+    let en := funDecl (String.append pre "main_entry") [] (List.append au.1 [St.set "env0" (callE "nrt_env_nil" [])]) entry au.2
     Module.mk (List.append (revDecls (gsData en.2) [])
-      (List.append (protosF 0 fs) (List.append (protosG 0 gs)
+      (List.append (protosF pre 0 fs) (List.append (protosG pre 0 gs)
         (List.append f.1 (List.append gl.1 [en.1])))))
+
+/-- The whole program as a module, with no prefix. -/
+def lowerProgram : XProgram → Module := lowerProgramP ""
 
 /-- The C text of a program: the printer's prelude and the declarations, as one string. -/
 def emitC (p : XProgram) : String := Text.renderPairwise (C.unit (lowerProgram p))
+
+/-- The declarations of a module. -/
+def modDecls : Module → List Decl
+  | Module.mk ds => ds
+
+/-- The declarations of several programs, the program at position `i` prefixed `p<i>` (its entry is
+`p<i>main_entry`). -/
+def batchDecls : Nat → List XProgram → List Decl
+  | _i, [] => []
+  | i, p :: ps => List.append (modDecls (lowerProgramP (String.append "p" (Nat.repr i)) p)) (batchDecls (i + 1) ps)
+
+/-- Several programs as one C text: one prelude and every program's declarations, with distinct names
+(WG-6324: the C backend agreement test compiles its whole corpus into one program per build). -/
+def emitBatch (ps : List XProgram) : String := Text.renderPairwise (C.unit (Module.mk (batchDecls 0 ps)))
 
 end Codegen.Backend
