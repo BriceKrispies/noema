@@ -359,3 +359,17 @@ lean_exe noemarustsyntax where
   exeName := "noema-rust-syntax"
   root := `RustSyntaxMain
   srcDir := "plugins/rust/syntax"
+
+/-- Rust syntax trees as Noema value objects (WG-6419): the pure model (types, tree to value object and back,
+queries).  Plugin material, never imported by `Noema`. -/
+lean_lib RustStore where
+  srcDir := "plugins/rust/store"
+  globs := #[.submodules `RustStore]
+
+/-- Commits Rust files into a store through the API, prints them back, queries them (WG-6419). -/
+lean_exe noemaruststore where
+  exeName := "noema-rust-store"
+  root := `RustStoreMain
+  srcDir := "plugins/rust/store"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

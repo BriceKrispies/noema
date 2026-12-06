@@ -53,6 +53,7 @@ import NynPlugin.SpirvLower
 import NynPlugin.SpirvManifest
 import RustSyntax.Tree
 import RustSyntax.Bundle
+import RustStore.Model
 
 /-!
 # Audit roots (WG-6273)

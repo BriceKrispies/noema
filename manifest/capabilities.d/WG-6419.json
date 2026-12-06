@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Rust syntax trees as Noema value objects: one content-addressed object per file, committed through the API, printed back from the store byte for byte, queried from the stored trees",
+    "status": "implemented",
+    "modules": ["RustStore.Model", "RustStoreMain"],
+    "limitations": [
+      "txn.commit persistence re-encodes and re-hashes the whole snapshot, so commit and store load time grow with the store (WG-6431)",
+      "reading a file through object.get goes through JSON and hex; bulk reads should use a server-side method such as rust.impls"
+    ]
+  }
+]
