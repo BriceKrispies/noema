@@ -21,6 +21,8 @@ def body(name, params):
         return "{ uint32_t i; for (i = 0; i < count; i += 1) pipelines[i] = ++fake_next_handle; }"
     if name in ("noema_vkGetBufferMemoryRequirements", "noema_vkGetImageMemoryRequirements"):
         return "{ uint64_t *r = (uint64_t *)requirements; r[0] = 65536; r[1] = 256; ((uint32_t *)(r + 2))[0] = 0xFFFFFFFFu; }"
+    if name == "noema_vkMapMemory":
+        return "{ static uint8_t *fake_map; if (fake_map == 0) fake_map = (uint8_t *)calloc(1, 40u << 20); *data = fake_map; }"
     return ""
 for name in sorted(protos):
     out.append("int32_t %s(%s) { (void)cache; %s return 0; }\n" % (name, protos[name], body(name, protos[name])))

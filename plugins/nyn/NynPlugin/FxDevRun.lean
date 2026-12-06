@@ -66,7 +66,9 @@ def beforeWork (r : Run) : Run :=
   let r1 := if r.workBefore && !r.justBarriered then emit r 47 #[0] else r
   { r1 with workBefore := true, justBarriered := false }
 
-def bufIdx (t : Tables) (id : Nat) : Nat := t.resIndex.getD id 0
+/-- What the machine reads as a resource: the resource id itself (`noema_dv_buffer_of` and `noema_dv_texture_of` index
+their `res` table by id), not the position in the buffer or texture table. -/
+def bufIdx (_t : Tables) (id : Nat) : Nat := id
 
 /-- `nyn_dv_region` (the checks of a texel copy region): the refusal reason, or 0. -/
 def regionCheck (x : Tex) (mip ox oy oz sx sy sz aspect : Nat) : Nat :=
@@ -132,7 +134,7 @@ def opWriteTexture (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run
         else
           let span := layoutSpan bpr rpi sx sy sz x.bytes
           if dataOff > blobLen || span > blobLen - dataOff then refuse r rRange
-          else emit (beforeWork r) 41 #[bufIdx t x.id, mip, ox, oy, oz, sx, sy, sz, aspect, bpr, rpi, blobOff, blobLen, dataOff, span]
+          else emit (beforeWork r) 41 #[bufIdx t x.id, mip, ox, oy, oz, sx, sy, sz, aspect, bpr, rpi, blobOff + dataOff, span]
 
 def opCopyB2B (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 32 then refuse r rTruncated
@@ -176,7 +178,7 @@ def opCopyBT (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) (toImage : 
       else if !(fits off (layoutSpan bpr rpi sx sy sz x.bytes) bf.size) || (bpr ≠ 0 && bpr < sx * x.bytes)
           || (rpi ≠ 0 && rpi < sy) then refuse r rRange
       else if bpr % x.bytes ≠ 0 || off % (if x.bytes > 4 then 4 else x.bytes) ≠ 0 then refuse r rBadState
-      else emit (beforeWork r) 43 #[toImage, bufIdx t bf.id, bufIdx t x.id, off, bpr / x.bytes, rpi, mip, ox, oy, oz, sx, sy, sz, aspect]
+      else emit (beforeWork r) 43 #[toImage, bufIdx t bf.id, bufIdx t x.id, off, bpr, rpi, mip, ox, oy, oz, sx, sy, sz, aspect]
 
 def opCopyT2T (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 56 then refuse r rTruncated
@@ -206,7 +208,7 @@ def opCopyT2T (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
           let rc2 := regionCheck d dmip dox doy doz sx sy sz (le b (body + 53) 1)
           if rc2 ≠ 0 then refuse r rc2
           else if sx = 0 || sy = 0 || sz = 0 then r
-          else emit (beforeWork r) 44 #[bufIdx t s.id, bufIdx t d.id, smip, dmip, sox, soy, soz, dox, doy, doz, sx, sy, sz]
+          else emit (beforeWork r) 44 #[bufIdx t s.id, bufIdx t d.id, smip, dmip, sox, soy, soz, dox, doy, doz, sx, sy, sz, le b (body + 52) 1, le b (body + 53) 1]
 
 def opClearBuffer (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 24 then refuse r rTruncated
@@ -265,6 +267,31 @@ def attachmentsMove (r : Run) (toAtt : Bool) : Run :=
   let args := moveLoop r toAtt (#[r.attTex.size]) r.attTex.size
   { (emit r 47 args) with workBefore := true, justBarriered := true }
 
+/-- A double (low and high 32 bits) as the bit pattern of the nearest single, ties to even: nyn's `(float)value` of a
+colour clear. -/
+def f64ToF32 (lo hi : Nat) : Nat :=
+  let sign := (hi / 2147483648) * 2147483648
+  let e := (hi / 1048576) % 2048
+  let mhi := hi % 1048576
+  if e = 2047 then (if mhi = 0 && lo = 0 then sign + 2139095040 else sign + 2143289344)
+  else if e = 0 then sign
+  else if e ≥ 1151 then sign + 2139095040
+  else if e ≥ 897 then
+    let mant := mhi * 8 + lo / 536870912
+    let rem := lo % 536870912
+    let up := if rem > 268435456 || (rem = 268435456 && mant % 2 = 1) then 1 else 0
+    sign + (e - 896) * 8388608 + mant + up
+  else
+    let s := 926 - e
+    if s > 54 then sign
+    else
+      let full := (1048576 + mhi) * 4294967296 + lo
+      let d := pow2 s
+      let mant := full / d
+      let rem := full % d
+      let up := if rem > d / 2 || (rem = d / 2 && mant % 2 = 1) then 1 else 0
+      sign + mant + up
+
 /-- The words of one colour slot of `R_BEGIN_RENDERING`, or the failure. -/
 structure Slot where
   err : Option Err
@@ -275,7 +302,7 @@ structure Slot where
   layers : Nat
   present : Bool
 
-def absentSlot : Array Nat := #[0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0]
+def absentSlot : Array Nat := #[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 def colorSlot (t : Tables) (b : Array Nat) (rec : Nat) (idx : Nat) : Slot :=
   let id := le b rec 4
@@ -294,8 +321,9 @@ def colorSlot (t : Tables) (b : Array Nat) (rec : Nat) (idx : Nat) : Slot :=
       let bl := le b (rec + 20) 4
       let lc := le b (rec + 24) 4
       { err := none, tex := bufIdx t x.id, w := max1 (x.width / pow2 bm), h := max1 (x.height / pow2 bm), layers := lc, present := true,
-        words := #[1, bufIdx t x.id, fmt, dim, asp, bm, mc, bl, lc, (if load = 0 then 1 else 0), (if store = 0 then 0 else 1),
-                   le b (rec + 32) 8, le b (rec + 40) 8, le b (rec + 48) 8, le b (rec + 56) 8] }
+        words := #[bufIdx t x.id, fmt, dim, asp, bm, mc, bl, lc, (if load = 0 then 1 else 0), (if store = 0 then 0 else 1),
+                   f64ToF32 (le b (rec + 32) 4) (le b (rec + 36) 4), f64ToF32 (le b (rec + 40) 4) (le b (rec + 44) 4),
+                   f64ToF32 (le b (rec + 48) 4) (le b (rec + 52) 4), f64ToF32 (le b (rec + 56) 4) (le b (rec + 60) 4)] }
 
 def colorSlots (t : Tables) (b : Array Nat) (rec0 idx : Nat) : Nat → Nat → Array Nat → Array Nat → Array Nat → Option Err × (Array Nat × Array Nat × Array Nat)
   | 0, _, words, texs, dims => (none, (words, texs, dims))
@@ -354,7 +382,7 @@ def opBeginRender (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run 
             let r1 := attachAll r0 texs texs.size
             let r2 := if hd ≠ 0 then attach r1 (dw.getD 0 0) dlay else r1
             let r3 := attachmentsMove r2 true
-            emit r3 48 ((appendArr (appendArr #[cc, hd, first.getD 0 0, first.getD 1 0, first.getD 2 0] words 0 words.size) dw 0 dw.size))
+            emit r3 48 ((appendArr (appendArr #[0, cc, hd, first.getD 0 0, first.getD 1 0, first.getD 2 0] words 0 words.size) dw 0 dw.size))
 
 def opEndRender (r : Run) : Run :=
   if r.pass ≠ 2 then refuse r rBadState
@@ -398,7 +426,7 @@ def opSetPipeline (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run 
       if r.pass = 0 || (if p.kind == 0 then r.pass ≠ 1 else r.pass = 1) then refuse r rBadState
       else
         let lay := t.layouts.getD p.layout { id := 0, sets := #[], immediateSize := 0 }
-        let r1 := emit r 50 #[p.kind, id - 1]
+        let r1 := emit r 50 #[p.kind, id]
         let r2 := if r1.bound ≠ p.layout + 1 then { r1 with dirty := #[1, 1, 1, 1], bound := p.layout + 1 } else r1
         let r3 := { r2 with pipe := id }
         if lay.immediateSize > 0 then emit r3 52 (appendArr #[p.layout, 0, lay.immediateSize] r3.imm 0 lay.immediateSize) else r3
@@ -485,7 +513,7 @@ def bindSets (t : Tables) (gs : Array Ginfo) (r : Run) (lay : Playout) (point la
     if lbgl.entries.size == 0 || r.dirty.getD set 0 == 0 then bindSets t gs r lay point layoutIdx n
     else
       let offs := r.dyn.getD set #[]
-      let r1 := emit r 51 (appendArr #[point, layoutIdx, set, r.group.getD set 0 - 1, r.dynN.getD set 0] offs 0 offs.size)
+      let r1 := emit r 51 (appendArr #[point, layoutIdx, set, r.group.getD set 0, r.dynN.getD set 0] offs 0 offs.size)
       bindSets t gs r1 lay point layoutIdx n
 
 def clearDirty (d : Array Nat) (count : Nat) : Nat → Array Nat
