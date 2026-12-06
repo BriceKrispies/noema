@@ -365,7 +365,7 @@ def run (cfg : Config) : IO (Except Failure J) := do
     ("producedBy", .str s!"harness:{cfg.name}"),
     ("runDir", .str run.toString), ("pngDir", .str layout.outDir.toString), ("log", .str log.toString),
     ("envFile", .str (run / "env.json").toString),
-    ("mode", .str cfg.mode), ("commandLine", .str sbx),
+    ("mode", .str cfg.mode), ("exe", .str cfg.exe.toString), ("commandLine", .str sbx),
     ("gpuLock", .bool cfg.gpuLock), ("serverAnswer", .arr (answer.map J.str)),
     ("wrapperExitCode", .num code), ("sandbox", sandbox),
     ("shutdown", .str shutdown), ("killedAfterQuit", .bool killedAfterQuit),
