@@ -290,5 +290,26 @@ def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.A
     Except String String := do
   emitOf objs (← xOfProgramInput p eff tbl)
 
+/-! ## Compiling a program with the pinned gcc
+
+The generated code calls itself for every call of the program (a closure body is a C function and
+there is no loop construct), so a program that recurses a million deep needs a stack of that many
+frames.  The backend's compile flags therefore carry the stack reservation (`-Wl,--stack`): the
+operating system commits it page by page, so a program that does not recurse deeply pays nothing. -/
+
+/-- The pinned MinGW gcc (as in `plugins/nyn/CEmitProbe.lean`). -/
+def gccPath : String := "C:/ProgramData/mingw64/mingw64/bin/gcc.exe"
+
+def cflags : List String :=
+  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11", "-w"]
+
+/-- The stack the generated program may use: 1 GiB reserved (not committed). -/
+def stackBytes : Nat := 1073741824
+
+def ldflags : List String := [s!"-Wl,--stack,{stackBytes}"]
+
+/-- The gcc arguments that build `exe` from the C file `src` (the runtime followed by the program). -/
+def gccArgs (src exe : String) : Array String :=
+  (cflags ++ ["-o", exe, src] ++ ldflags).toArray
 
 end NoemaTests.CBackend

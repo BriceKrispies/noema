@@ -21,12 +21,6 @@ open Noema Noema.Compile Noema.Authority Noema.Backend NoemaShell NativeTest
 
 namespace NoemaTests.CBackendTest
 
-/-- The pinned MinGW gcc (as in `plugins/nyn/CEmitProbe.lean`). -/
-def gccPath : String := "C:/ProgramData/mingw64/mingw64/bin/gcc.exe"
-
-def cflags : List String :=
-  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11", "-w"]
-
 mutual
 /-- A closure value reduced to its function index: the C backend's closure holds only the
 environment slots its body reads (the reference closure holds the whole environment), so the
@@ -82,8 +76,8 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   IO.FS.createDirAll dir
   for d in c.dirs do IO.FS.createDirAll (dir / d)
   IO.FS.writeFile (dir / "program.c") (rt ++ "\n" ++ text)
-  let args := (cflags ++ ["-o", (dir / "program.exe").toString, (dir / "program.c").toString]).toArray
-  let g ← (IO.Process.output { cmd := gccPath, args } : IO _)
+  let args := NoemaTests.CBackend.gccArgs (dir / "program.c").toString (dir / "program.exe").toString
+  let g ← (IO.Process.output { cmd := NoemaTests.CBackend.gccPath, args } : IO _)
   unless g.exitCode == 0 do throw s!"gcc: {g.stderr.take 600}"
   let r ← (NativeRun.runNative (dir / "program.exe") eff dir : IO _)
   check (!r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit) "C run hit a sandbox limit"
