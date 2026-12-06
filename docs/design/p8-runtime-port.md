@@ -352,7 +352,7 @@ kind except in-flight, drain, retain, retained and graph-release.
 
 | Kinds | Operation | Handler (file:line) |
 |---|---|---|
-| 1, 2 | open, close the device | `nyn_gpu_open` (`nyn_effects.c` 6009 section), `nyn_gpu_close` |
+| 1, 2 | open, close the device | `nyn_gpu_open` 6433, `nyn_gpu_close` 6610 (`nyn_effects.c`) |
 | 20, 21, 22 | shader module create, pipeline create, object destroy | `nyn_render_shader_module` 7514, `nyn_render_pipeline` 7585, `nyn_render_destroy` 7707 |
 | 30 | submit | `nyn_render_submit` (`nyn_effect_submit.h`, 658 lines) |
 | 10 to 14 | buffer and image create, upload, readback, destroy | `nyn_gpu_res_*` (`nyn_effect_resource.h`, 1290 lines) |
@@ -395,7 +395,7 @@ PROBED 42. Payloads are little-endian `u32` fields packed back to back (`nyn_eff
 header comment, section 6.1 and 6.2 of `docs/map/device-stream.md` in the rho tree).
 
 **Where the valley's codes are defined.** `CommandGate.lean` named in the brief is not present in
-this worktree or in `C:/dev/rho` (search of both trees, 2026-12-06). The codes above come from the
+this worktree or in `C:/dev/rho` (`git ls-files` of both trees, 2026-12-06). The codes above come from the
 constants in `nyn_effects.h`, which is the wire definition. Owner to confirm the list is the valley's
 gate.
 
@@ -433,7 +433,7 @@ path, `QueryPerformanceCounter` for timing, `MultiByteToWideChar` (device stream
 - The window executor's HWND and instance (`nyn_window_native_of`, `nyn_window_instance_of`, section 1.1
   of this note) are consumed by surface creation (code 19) and by `nyn_pres_attach`. WG-6286's window
   slice has the window side; the surface side is this part.
-- The device family's session (`nyn_dv_sessions`, 1 table of 8 entries, device stream header) is an
+- The device family's session (`nyn_dv_sessions`, a table of `NYN_DV_MAX_SESSIONS` = 4 entries, `nyn_effect_device_stream.h` 16 and `nyn_effect_device_data.h` 945) is an
   independent executor of recorded command streams; it does not share the render table.
 
 ### 10.4 Port plan (milestones by dependency, not durations)
