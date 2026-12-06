@@ -353,10 +353,10 @@ int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, i
   return 0;
 }
 
-/* the facts the placement policy reads, in this order: work area (left, top, right, bottom), DPI,
- * frame width and height (outer minus client, at that DPI), restored rectangle (left, top, right,
- * bottom), and whether a restored rectangle exists. */
-int nwin_info(int64_t h, int64_t out[12]) {
+/* the facts the placement policy reads, in this order: work area (left, top, right, bottom), monitor
+ * rectangle (the same four), DPI, frame width and height (outer minus client, at that DPI), restored
+ * windowed rectangle (left, top, right, bottom), and whether a restored rectangle exists. */
+int nwin_info(int64_t h, int64_t out[16]) {
   nwin_slot *s = nwin_find(h);
   MONITORINFO mi;
   HMONITOR mon;
@@ -374,14 +374,18 @@ int nwin_info(int64_t h, int64_t out[12]) {
   out[1] = mi.rcWork.top;
   out[2] = mi.rcWork.right;
   out[3] = mi.rcWork.bottom;
-  out[4] = (int64_t)dpi;
-  out[5] = (int64_t)(frame.right - frame.left - 100);
-  out[6] = (int64_t)(frame.bottom - frame.top - 100);
-  out[7] = s->saved_ok ? s->saved.left : 0;
-  out[8] = s->saved_ok ? s->saved.top : 0;
-  out[9] = s->saved_ok ? s->saved.right : 0;
-  out[10] = s->saved_ok ? s->saved.bottom : 0;
-  out[11] = s->saved_ok ? 1 : 0;
+  out[4] = mi.rcMonitor.left;
+  out[5] = mi.rcMonitor.top;
+  out[6] = mi.rcMonitor.right;
+  out[7] = mi.rcMonitor.bottom;
+  out[8] = (int64_t)dpi;
+  out[9] = (int64_t)(frame.right - frame.left - 100);
+  out[10] = (int64_t)(frame.bottom - frame.top - 100);
+  out[11] = s->saved_ok ? s->saved.left : 0;
+  out[12] = s->saved_ok ? s->saved.top : 0;
+  out[13] = s->saved_ok ? s->saved.right : 0;
+  out[14] = s->saved_ok ? s->saved.bottom : 0;
+  out[15] = s->saved_ok ? 1 : 0;
   return 0;
 }
 

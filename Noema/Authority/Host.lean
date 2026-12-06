@@ -81,8 +81,9 @@ def WindowTitleTy : TypeId := "host.WindowTitle"
 computed, and the style (0 overlapped frame, 1 borderless). -/
 def WindowPlaceTy : TypeId := "host.WindowPlace"
 /-- `host.WindowInfo`: the facts placement reads, all integers: the monitor work area (left, top,
-right, bottom), the DPI, the frame width and height (outer minus client, at that DPI), the restored
-windowed rectangle (left, top, right, bottom) and 1 when it exists (0 when it does not). -/
+right, bottom), the monitor rectangle (the same four), the DPI, the frame width and height (outer
+minus client, at that DPI), the restored windowed rectangle (left, top, right, bottom) and 1 when it
+exists (0 when it does not). -/
 def WindowInfoTy : TypeId := "host.WindowInfo"
 /-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
 def InputCaptureTy : TypeId := "host.InputCapture"
@@ -121,7 +122,7 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (WindowOpenTy, ⟨0, [⟨"mk", [.str, .int, .int]⟩]⟩),
    (WindowTitleTy, ⟨0, [⟨"mk", [.int, .str]⟩]⟩),
    (WindowPlaceTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int, .int]⟩]⟩),
-   (WindowInfoTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int, .int, .int]⟩]⟩),
+   (WindowInfoTy, ⟨0, [⟨"mk", List.replicate 16 .int⟩]⟩),
    (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/

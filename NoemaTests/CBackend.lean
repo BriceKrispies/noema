@@ -310,9 +310,10 @@ def cflags : List String :=
 /-- The stack the generated program may use: 1 GiB reserved (not committed). -/
 def stackBytes : Nat := 1073741824
 
-def ldflags : List String := [s!"-Wl,--stack,{stackBytes}"]
+def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32"]
 
-/-- The gcc arguments that build `exe` from the C file `src` (the runtime followed by the program). -/
+/-- The gcc arguments that build `exe` from the C file `src` (the runtime, the window executor and the program;
+the window executor needs user32). -/
 def gccArgs (src exe : String) : Array String :=
   (cflags ++ ["-o", exe, src] ++ ldflags).toArray
 

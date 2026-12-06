@@ -2120,7 +2120,7 @@ int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t heig
 int nwin_close(int64_t h);
 int nwin_title(int64_t h, const uint8_t *t, uint64_t tn);
 int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style);
-int nwin_info(int64_t h, int64_t out[12]);
+int nwin_info(int64_t h, int64_t out[16]);
 int nwin_capture(int64_t h, int64_t mode);
 void nwin_show(int visible);
 char *nwin_poll(uint64_t *n);
@@ -2152,12 +2152,12 @@ static V window_execute(int k, const uint8_t *op, uint64_t opn, V arg) {
     return nrt_mk_unit();
   }
   case 18: {
-    int64_t out[12];
-    V fields[12];
+    int64_t out[16];
+    V fields[16];
     int i;
     window_status(nwin_info((int64_t)O(arg)->n2, out), op, opn);
-    for (i = 0; i < 12; i++) fields[i] = nrt_mk_int(out[i]);
-    return nrt_con(0, (const uint8_t *)"host.WindowInfo", 12, fields);
+    for (i = 0; i < 16; i++) fields[i] = nrt_mk_int(out[i]);
+    return nrt_con(0, (const uint8_t *)"host.WindowInfo", 16, fields);
   }
   case 19: {
     V *fs = (V *)O(arg)->p;
