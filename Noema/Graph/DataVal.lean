@@ -417,22 +417,6 @@ def dLitX (m : Nat) (r : Bytes) : Option (Lit × Bytes) :=
     | .error _ => none
   | _ => none
 
-theorem word128_lo (lo hi : UInt64) : UInt64.ofNat (lo.toNat + 18446744073709551616 * hi.toNat) = lo := by
-  have h1 := lo.toNat_lt_size
-  apply UInt64.toNat_inj.mp
-  rw [UInt64.toNat_ofNat']
-  simp only [UInt64.size] at h1 ⊢
-  omega
-
-theorem word128_hi (lo hi : UInt64) :
-    UInt64.ofNat ((lo.toNat + 18446744073709551616 * hi.toNat) / 18446744073709551616) = hi := by
-  have h1 := lo.toNat_lt_size
-  have h2 := hi.toNat_lt_size
-  apply UInt64.toNat_inj.mp
-  rw [UInt64.toNat_ofNat']
-  simp only [UInt64.size] at h1 h2 ⊢
-  omega
-
 /-- Every literal is either a tag below `litTags` followed by a payload that `dLit` decodes, or (for
 the literals added by WG-6416) a tag past the `n` constructor tags that `dLitX` decodes. -/
 theorem pLit_spec (n : Nat) (l : Lit) (r : Bytes) :

@@ -282,6 +282,23 @@ def MemScalar.lit : MemScalar → Nat → Lit
   | .int w => w.lit
   | .float w => w.lit
 
+
+theorem word128_lo (lo hi : UInt64) : UInt64.ofNat (lo.toNat + 18446744073709551616 * hi.toNat) = lo := by
+  have h1 := lo.toNat_lt_size
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_ofNat']
+  simp only [UInt64.size] at h1 ⊢
+  omega
+
+theorem word128_hi (lo hi : UInt64) :
+    UInt64.ofNat ((lo.toNat + 18446744073709551616 * hi.toNat) / 18446744073709551616) = hi := by
+  have h1 := lo.toNat_lt_size
+  have h2 := hi.toNat_lt_size
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_ofNat']
+  simp only [UInt64.size] at h1 h2 ⊢
+  omega
+
 /-- A literal stores its bit pattern modulo the width: wrapped results are kept exactly. -/
 theorem IntWidth.get_lit (w : IntWidth) (n : Nat) : w.get (w.lit n) = some (n % w.modulus) := by
   cases w <;> simp [IntWidth.get, IntWidth.lit, IntWidth.modulus, IntWidth.bits] <;> omega
