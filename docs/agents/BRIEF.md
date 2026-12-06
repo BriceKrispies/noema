@@ -21,6 +21,11 @@ memory), fast native code, GPU shaders and host interface as general capabilitie
 CPU and GPU, incremental builds and hot reload, source-level tools, a standalone shipped executable,
 deterministic replay. Milestones are WG-6295's children; both goals share the target contract (WG-6288).
 
+Naming work: refer to work only by its Workgraph key (WG-1234) with a short title, in reports,
+commits, docs and task titles. Do not number phases or milestones (no "P3", "G1-G3", "F2", "M4") and do
+not invent letter codes: when work splits, it becomes child tasks of a parent whose title says what it
+delivers.
+
 Language law: hardware congruency (owner, WG-6305..6307). The language's design pushes programs to use
 the CPU and GPU fully, without the programmer arranging it:
 - there are no threads, locks or shared mutable state in the language; parallelism follows from the
