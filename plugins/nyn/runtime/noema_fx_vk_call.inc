@@ -213,6 +213,9 @@ static int32_t gx_vk_call(noema_vk_cache *cache, int32_t slot, const uint64_t *a
   case NOEMA_VK_SLOT_GETPHYSICALDEVICEFEATURES:
     if (n != 2) { *known = 0; return 0; }
     return noema_vkGetPhysicalDeviceFeatures(cache, (void *)(uintptr_t)a[0], (void *)(uintptr_t)a[1]);
+  case NOEMA_VK_SLOT_GETPHYSICALDEVICEFEATURES2:
+    if (n != 3) { *known = 0; return 0; }
+    return noema_vkGetPhysicalDeviceFeatures2(cache, (void *)(uintptr_t)a[0], (void *)(uintptr_t)a[1], (void *)(uintptr_t)a[2]);
   case NOEMA_VK_SLOT_GETPHYSICALDEVICEIMAGEFORMATPROPERTIES:
     if (n != 7) { *known = 0; return 0; }
     return noema_vkGetPhysicalDeviceImageFormatProperties(cache, (void *)(uintptr_t)a[0], (uint32_t)a[1], (uint32_t)a[2], (uint32_t)a[3], (uint32_t)a[4], (uint32_t)a[5], (void *)(uintptr_t)a[6]);

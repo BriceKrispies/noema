@@ -1,4 +1,4 @@
-import NynPlugin.FxGpuSubBodies
+import NynPlugin.FxGpuSubInstance
 /-!
 # `NynPlugin.FxGpuSubmit`: the session around a graphics-submission handler, and the entry (WG-6398)
 
@@ -13,7 +13,6 @@ next action, in bytes.
 -/
 namespace NynPlugin.FxGpu.Sub
 
-def sCreateMessenger : Nat := 33
 def sDestroyMessenger : Nat := 51
 
 /-- The body of a code. -/
@@ -76,11 +75,6 @@ def shape (code : Nat) : Nat × Nat × Nat :=
 /-- `status` as the 64-bit pattern of the signed 32-bit value (`native_code`). -/
 def signExt64 (status : Nat) : Nat :=
   if status ≥ 2147483648 then (two64m - (4294967296 - status)) + 1 else status
-
-def takeN : Nat → List Nat → List Nat
-  | 0, _ => []
-  | _ + 1, [] => []
-  | n + 1, x :: r => x :: takeN n r
 
 def padTo (xs : List Nat) (n : Nat) : List Nat := takeN n xs ++ zeroN (n - xs.length)
 
@@ -148,6 +142,9 @@ def runStep (code : Nat) (a : Array Nat) : List Nat :=
     else drive code a 6 true m n 0 16
 
 /-- The entry: the next action, as an array of bytes. -/
-def submit (code : Nat) (a : Array Nat) : Array Nat := (runStep code a).toArray
+def submit (code : Nat) (a : Array Nat) : Array Nat :=
+  if code = 1 then (runInstance a).toArray
+  else if code = 2 then (runDevice a).toArray
+  else (runStep code a).toArray
 
 end NynPlugin.FxGpu.Sub

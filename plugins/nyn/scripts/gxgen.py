@@ -39,6 +39,9 @@ EXTRA = {
  'QueuePresentKHR': 'if (presentInfo != NULL) { const uint8_t *s = (const uint8_t *)presentInfo; uint32_t n; uint64_t sw, ix; memcpy(&n, s + 32, 4); memcpy(&sw, s + 40, 8); memcpy(&ix, s + 48, 8); if (sw != 0) gs_dump("sw", (const void *)(uintptr_t)sw, 8u * n); if (ix != 0) gs_dump("ix", (const void *)(uintptr_t)ix, 4u * n); }',
 }
 BODY = {
+ 'GetPhysicalDeviceFeatures': 'memset(features, (gs.feat & 1) ? 1 : 0, 0); if (gs.feat & 1) { uint32_t k; for (k = 0; k < 55; k += 1) ((uint32_t *)features)[k] = 1; } else memset(features, 0, 220);',
+ 'CreateInstance': '{ const uint8_t *s = (const uint8_t *)createInfo; uint64_t pn; memcpy(&pn, s + 8, 8); if (pn != 0) { const uint8_t *m = (const uint8_t *)(uintptr_t)pn; uint64_t f, u; uint32_t t; memcpy(&t, m, 4); if (t == 1000128004u) { memcpy(&f, m + 32, 8); memcpy(&u, m + 40, 8); gs.cb = (uint32_t (*)(uint32_t, uint32_t, const void *, void *))(uintptr_t)f; gs.cb_user = (void *)(uintptr_t)u; } } *out = (void *)(uintptr_t)gs_new(); }',
+ 'DestroyInstance': 'gs.cb = NULL;',
  'EnumeratePhysicalDevices': 'if (devices == NULL) { *count = gs.ndev; } else { uint32_t k; for (k = 0; k < *count && k < gs.ndev; k += 1) devices[k] = (void *)(uintptr_t)(0x5001u + k); *count = (*count < gs.ndev) ? *count : gs.ndev; }',
  'GetPhysicalDeviceMemoryProperties': '{ uint32_t *w = (uint32_t *)properties; memset(properties, 0, 520); w[0] = 3; w[1] = 1; w[2] = 0; w[3] = 6; w[4] = 1; w[5] = 14; w[6] = 1; w[65] = 2; w[66] = 1048576; w[67] = 0; w[68] = 0; w[69] = 0; w[70] = 524288; w[71] = 0; w[72] = 0; w[73] = 0; }',
  'GetPhysicalDeviceQueueFamilyProperties': 'if (properties == NULL) { *count = 2; } else { uint32_t *w = (uint32_t *)properties; memset(properties, 0, 24u * (*count < 2 ? *count : 2)); if (*count >= 1) { w[0] = 7; w[1] = 4; w[2] = 64; } if (*count >= 2) { w[6] = 4; w[7] = 1; w[8] = 64; } *count = (*count < 2) ? *count : 2; }',
@@ -72,6 +75,18 @@ for i, (name, args) in enumerate(protos):
     w('#define GSLOT_%s %d' % (name, i))
 w('static const char *const gs_names[GS_COUNT] = {%s};' % ', '.join('"%s"' % n for n, _ in protos))
 for i, (name, args) in enumerate(protos):
+    if name == 'GetPhysicalDeviceFeatures2':
+        w('static int32_t __stdcall gs_GetPhysicalDeviceFeatures2(void *physicalDevice, void *features)'); w('{')
+        w('  uint8_t *p = (uint8_t *)features; int guard = 0;')
+        w('  printf("VK GetPhysicalDeviceFeatures2"); gs_hv((uintptr_t)physicalDevice); printf(" chain=");')
+        w('  while (p != NULL && guard < 8) { uint32_t t; uint64_t nx; size_t sz = 0; memcpy(&t, p, 4); memcpy(&nx, p + 8, 8); printf("%x,", (unsigned)t);')
+        w('    if (t == 1000059000u) sz = 240; else if (t == 1000275000u || t == 1000276000u) sz = 24; else if (t == 51u) sz = 208;')
+        w('    if (sz > 16) { size_t k; for (k = 16; k + 4 <= sz; k += 4) { uint32_t v = (t == 1000059000u) ? (uint32_t)(gs.feat & 1) : (uint32_t)((gs.feat >> 1) & 1); memcpy(p + k, &v, 4); } }')
+        w('    p = (uint8_t *)(uintptr_t)nx; guard += 1; }')
+        w('  putchar(10);')
+        w('  { int32_t st = gs_status(GSLOT_GetPhysicalDeviceFeatures2); (void)st; }')
+        w('  return 0;'); w('}')
+        continue
     sig = ', '.join('%s %s' % (t if t.endswith('*') else t + ' ', n) if True else '' for t, n in args)
     w('static int32_t __stdcall gs_%s(%s)\n{' % (name, sig))
     w('  printf("VK %s");' % name)

@@ -20,6 +20,7 @@ static struct {
   uint32_t (*cb)(uint32_t, uint32_t, const void *, void *);
   void *cb_user;
   uint32_t ndev;
+  uint32_t feat; /* bit 0: the core features report 1; bit 1: the chained structures report 1 */
 } gs = { .next_handle = 0x1000, .ndev = 1 };
 
 static uint64_t gs_new(void) { return gs.next_handle++; }

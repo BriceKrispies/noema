@@ -109,12 +109,15 @@ int main(void) {
       memset(gs.fail_after, 0, sizeof gs.fail_after);
       gs.msg_cmd = 0;
       gs.ndev = 1;
+      gs.feat = 0;
     } else if (strcmp(w[0], "MSG") == 0 && nw >= 5) {
       int slot = gs_slot_of(w[1]);
       gs.msg_cmd = slot < 0 ? 0u : (uint32_t)slot + 1u;
       gs.msg_sev = (uint32_t)strtoul(w[2], NULL, 0);
       gs.msg_typ = (uint32_t)strtoul(w[3], NULL, 0);
       gs.msg_n = (uint32_t)strtoul(w[4], NULL, 0);
+    } else if (strcmp(w[0], "FEAT") == 0 && nw >= 2) {
+      gs.feat = (uint32_t)strtoul(w[1], NULL, 0);
     } else if (strcmp(w[0], "DEV") == 0 && nw >= 2) {
       gs.ndev = (uint32_t)strtoul(w[1], NULL, 0);
     } else if (strcmp(w[0], "EXEC") == 0 && nw >= 2) {

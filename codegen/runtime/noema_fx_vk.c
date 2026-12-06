@@ -307,6 +307,7 @@ int32_t noema_vkGetBufferMemoryRequirements(noema_vk_cache *cache, void *device,
 int32_t noema_vkGetDeviceQueue(noema_vk_cache *cache, void *device, uint32_t family, uint32_t index, void **out);
 int32_t noema_vkGetImageMemoryRequirements(noema_vk_cache *cache, void *device, uint64_t image, void *requirements);
 int32_t noema_vkGetPhysicalDeviceFeatures(noema_vk_cache *cache, void *physicalDevice, void *features);
+int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *instance, void *physicalDevice, void *features);
 int32_t noema_vkGetPhysicalDeviceImageFormatProperties(noema_vk_cache *cache, void *physicalDevice, uint32_t format, uint32_t type, uint32_t tiling, uint32_t usage, uint32_t flags, void *properties);
 int32_t noema_vkGetPhysicalDeviceMemoryProperties(noema_vk_cache *cache, void *physicalDevice, void *properties);
 int32_t noema_vkGetPhysicalDeviceProperties(noema_vk_cache *cache, void *physicalDevice, void *properties);
@@ -1323,4 +1324,18 @@ int32_t noema_vkWaitForFences(noema_vk_cache *cache, void *device, uint32_t coun
     return NOEMA_VK_NOT_PRESENT;
   }
   return fn(device, count, fences, waitAll, timeout);
+}
+
+/* A command outside the loader's table: `vkGetPhysicalDeviceFeatures2` is resolved through the instance. */
+#define NOEMA_VK_SLOT_GETPHYSICALDEVICEFEATURES2 89
+
+int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *instance, void *physicalDevice, void *features)
+{
+  void (*fn)(void *, void *) = (void (*)(void *, void *))noema_vk_get_instance_proc(cache, instance, "vkGetPhysicalDeviceFeatures2");
+
+  if (fn == NULL) {
+    return NOEMA_VK_NOT_PRESENT;
+  }
+  fn(physicalDevice, features);
+  return 0;
 }

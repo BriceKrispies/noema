@@ -18,7 +18,7 @@ DEMO = os.path.join(ROOT, '.lake', 'build', 'bin', 'noema-sandbox-demo.exe')
 GPUAGREE = os.path.join(ROOT, '.lake', 'build', 'bin', 'noema-gpuagree.exe')
 EFFECT = NYN + '/executors/effect'
 MEM = '8589934592'
-CODES = [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,23,24,25,26,27,28,49,50,51,52,73]
+CODES = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,19,20,21,22,23,24,25,26,27,28,49,50,51,52,73]
 
 def read(p): return open(p, encoding='utf8', errors='replace').read()
 
@@ -89,6 +89,11 @@ def make_cases(codes, per, seed):
                     elif r < 0.75: ws.append(sum(rnd.choice(lane) << (16 * j) for j in range(4)))
                     elif r < 0.95: ws.append(sum(rnd.choice(lane + [3840, 1920, 1080]) << (32 * j) for j in range(2)))
                     else: ws.append(rnd.getrandbits(32))
+            if code == 1:
+                ws[0] = rnd.choice([0, 0, 1, 1, 2]); ws[1] = rnd.choice([0, 1, 2, 3, 5, 7, 31, 32]); ws[3] = rnd.choice([0, 0, 4096, 4352, 3]); ws[4] = rnd.choice([0, 1, 2, 7])
+            if code == 2:
+                ws[1] = rnd.choice([0, 0, 1, 2, 16]); ws[2] = rnd.choice([0, 0, 1, 2, 3]); ws[3] = rnd.choice([0, 1, 2, 3, 5, 7, 4, 6, 8])
+                ws[6] = rnd.choice([0, 0, 4096, 4352, 3]); ws[7] = rnd.choice([0, 1, 2, 7])
             if code == 49:  # the source is an address the executor copies from: keep it inside a real block
                 ws[3] = rnd.choice([0, 1, 8, 16]); ws[4] = rnd.choice([0, 1, 4, 8, 16, 32])
                 ws[5] = 9; ws[6] = rnd.choice([0, 16, 64, 1024])
@@ -101,7 +106,7 @@ def make_cases(codes, per, seed):
             'AllocateCommandBuffers','BeginCommandBuffer','CmdPipelineBarrier','CmdClearColorImage','EndCommandBuffer',
             'CreateFence','QueueSubmit','WaitForFences','CreateWin32SurfaceKHR','CreateSwapchainKHR','QueuePresentKHR',
             'AcquireNextImageKHR','GetSwapchainImagesKHR','GetPhysicalDeviceSurfaceFormatsKHR','MapMemory',
-            'GetPhysicalDeviceMemoryProperties','EnumeratePhysicalDevices','CreateDebugUtilsMessengerEXT']
+            'GetPhysicalDeviceMemoryProperties','EnumeratePhysicalDevices','CreateDebugUtilsMessengerEXT','CreateInstance','CreateDevice','GetDeviceQueue','GetPhysicalDeviceQueueFamilyProperties','GetPhysicalDeviceFeatures','GetPhysicalDeviceFeatures2','DestroyDevice']
     out = ['BUF src ' + ''.join('%02x' % (k * 7 % 256) for k in range(96))]
     for b in allpairs:
         out.append('STUBCLEAR')
@@ -109,6 +114,7 @@ def make_cases(codes, per, seed):
             out.append('STUB %s %d %d' % (rnd.choice(cmds), rnd.choice(statuses), rnd.choice([0, 0, 1])))
         if rnd.random() < 0.5:
             out.append('MSG %s %d %d %d' % (rnd.choice(cmds), rnd.choice([0x1000, 0x100, 0x1100, 0x10]), rnd.choice([1, 2, 7]), rnd.choice([1, 2, 3])))
+        out.append('FEAT %d' % rnd.choice([0, 1, 2, 3, 3]))
         out.append(lines[0])
         out.extend(b)
         out.append('EXEC 2')
@@ -133,7 +139,8 @@ def main():
                             '--grant-w', WW + '/out', '--env', 'PATH=' + TC + '/bin;C:/Windows/System32;C:/Windows', '--env', 'LEAN_SYSROOT=' + TC,
                             '--env', 'LEAN_PATH=' + WW + '/.lake/build/lib/lean', '--mem', MEM, '--cpu', '800000', '--wall', '850000', '--',
                             'emit', WW + '/out/fxg/fx.c'], capture_output=True, text=True, timeout=900)
-        print(r.stdout.strip().split(chr(10))[0])
+        print(r.stdout.strip().split(chr(10))[0][:2000])
+        if not r.stdout.startswith('wrote'): sys.exit('emit failed')
     submit = read(os.path.join(rn, 'noema_fx_submit.c')).replace('#include "noema_fx_vk_call.inc"', read(os.path.join(rn, 'noema_fx_vk_call.inc')))
     glue = bundle_text(os.path.join(rn, 'noema_fx_nyn.c'), [EFFECT, NYN + '/runtime', rt, rn])
     noe = ('#define NRT_LIBRARY 1\n' + read(os.path.join(rt, 'noema_rt.c')) + '\n' + read(os.path.join(rt, 'noema_win.c')) + '\n'

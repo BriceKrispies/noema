@@ -77,7 +77,7 @@ static uint64_t gx_take(gx_reader *r, unsigned bytes) {
 }
 
 #define GX_MAX_ARGS 16
-#define GX_MAX_BLOBS 8
+#define GX_MAX_BLOBS 24
 #define GX_MAX_OUTS 8
 
 /* One call: the record is `status(4)`, the out buffers, then the blobs flagged to return. */
@@ -212,9 +212,11 @@ static uint8_t *gx_perform(const uint8_t *act, size_t alen, gx_cache *c, size_t 
   case 3: {
     uint64_t instance = gx_take(&r, 8);
     unsigned which = (unsigned)gx_take(&r, 1);
-    int32_t slot = (which == 0) ? NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT : NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT;
+    const char *name = (which == 0) ? noema_vk_name(NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT)
+                     : (which == 1) ? noema_vk_name(NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT)
+                     : (which == 2) ? "vkGetPhysicalDeviceFeatures2" : "vkGetPhysicalDeviceFeatures";
     rec = gx_record(1);
-    rec[0] = (noema_vk_get_instance_proc(&c->vk, (void *)(uintptr_t)instance, noema_vk_name(slot)) != NULL) ? 1u : 0u;
+    rec[0] = (noema_vk_get_instance_proc(&c->vk, (void *)(uintptr_t)instance, name) != NULL) ? 1u : 0u;
     *rlen = 1;
     return rec;
   }
@@ -313,9 +315,9 @@ static void gx_handler(const nyn_effect_request *request, const nyn_effect_batch
   gx_malformed("the handler did not end");
 }
 
-/* The codes this part handles: graphics-submission 3 to 17, 19 to 28, 49 to 52, 73. */
+/* The codes this part handles: graphics-submission 1 to 17, 19 to 28, 49 to 52, 73. */
 static const uint32_t gx_codes[] = {
-  3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
   49, 50, 51, 52, 73
 };
 
