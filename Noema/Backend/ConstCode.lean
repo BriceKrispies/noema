@@ -66,76 +66,95 @@ end
 /-- The encoding of a closed value (`none` when it contains an array). -/
 def encConst (v : IRValue) : Option String := encConstAcc v ""
 
-/-- Digits up to a comma. -/
-def decNatC : List Char → Nat → Option (Nat × List Char)
-  | ',' :: rest, acc => some (acc, rest)
-  | c :: rest, acc => if c.isDigit then decNatC rest (acc * 10 + (c.toNat - '0'.toNat)) else none
-  | [], _ => none
+/-! ### Decoding
 
-/-- The first `n` characters (in linear time in `n`). -/
-def takeC : Nat → List Char → List Char → Option (List Char × List Char)
-  | 0, cs, acc => some (acc.reverse, cs)
-  | _ + 1, [], _ => none
-  | n + 1, c :: cs, acc => takeC n cs (c :: acc)
+The decoder walks the string by position (`String.Pos.Raw`), so it allocates no character list; every
+function takes the position of the next unread character and returns the position after what it
+read.  Fuel (the string's byte size bounds the number of steps and the nesting) keeps every
+definition structurally recursive. -/
 
-def decStrC (cs : List Char) : Option (String × List Char) := do
-  let (n, rest) ← decNatC cs 0
-  let (s, r) ← takeC n rest []
-  some (String.ofList s, r)
+/-- Digits up to a comma, from position `p`. -/
+def decNatC (s : String) (p : String.Pos.Raw) (acc : Nat) : Nat → Option (Nat × String.Pos.Raw)
+  | 0 => none
+  | fuel + 1 =>
+    if s.utf8ByteSize ≤ p.byteIdx then none
+    else
+      let c := String.Pos.Raw.get s p
+      if c == ',' then some (acc, String.Pos.Raw.next s p)
+      else if c.isDigit then decNatC s (String.Pos.Raw.next s p) (acc * 10 + (c.toNat - '0'.toNat)) fuel
+      else none
 
-def decLitC : List Char → Option (Lit × List Char)
-  | 'I' :: '-' :: cs => (decNatC cs 0).map fun (n, r) => (.int (-(n : Int)), r)
-  | 'I' :: cs => (decNatC cs 0).map fun (n, r) => (.int n, r)
-  | 'B' :: '0' :: cs => some (.bool false, cs)
-  | 'B' :: '1' :: cs => some (.bool true, cs)
-  | 'S' :: cs => (decStrC cs).map fun (s, r) => (.str s, r)
-  | 'U' :: cs => some (.unit, cs)
-  | 'W' :: w :: cs => (decNatC cs 0).bind fun (n, r) =>
-    match w with
-    | '0' => some (.u8 (UInt8.ofNat n), r) | '1' => some (.u16 (UInt16.ofNat n), r)
-    | '2' => some (.u32 (UInt32.ofNat n), r) | '3' => some (.u64 (UInt64.ofNat n), r)
-    | '4' => some (.i32 (UInt32.ofNat n), r) | '5' => some (.i64 (UInt64.ofNat n), r)
-    | '6' => some (.f32 (UInt32.ofNat n), r) | '7' => some (.f64 (UInt64.ofNat n), r)
-    | _ => none
-  | 'Y' :: cs => do
-    let (n, r) ← decNatC cs 0
-    let rec bytes : Nat → List Char → List UInt8 → Option (List UInt8 × List Char)
+/-- Position after `n` characters from `p` (`none` past the end). -/
+def skipC (s : String) (p : String.Pos.Raw) : Nat → Option String.Pos.Raw
+  | 0 => some p
+  | n + 1 => if s.utf8ByteSize ≤ p.byteIdx then none else skipC s (String.Pos.Raw.next s p) n
+
+def decStrC (s : String) (p : String.Pos.Raw) : Option (String × String.Pos.Raw) := do
+  let (n, p1) ← decNatC s p 0 (s.utf8ByteSize + 1)
+  let q ← skipC s p1 n
+  some (String.Pos.Raw.extract s p1 q, q)
+
+def decLitC (s : String) (p : String.Pos.Raw) : Option (Lit × String.Pos.Raw) :=
+  if s.utf8ByteSize ≤ p.byteIdx then none else
+  let p1 := String.Pos.Raw.next s p
+  match String.Pos.Raw.get s p with
+  | 'I' =>
+    if String.Pos.Raw.get s p1 == '-' then
+      (decNatC s (String.Pos.Raw.next s p1) 0 (s.utf8ByteSize + 1)).map fun (n, r) => (.int (-(n : Int)), r)
+    else (decNatC s p1 0 (s.utf8ByteSize + 1)).map fun (n, r) => (.int n, r)
+  | 'B' => if String.Pos.Raw.get s p1 == '0' then some (.bool false, String.Pos.Raw.next s p1)
+           else if String.Pos.Raw.get s p1 == '1' then some (.bool true, String.Pos.Raw.next s p1) else none
+  | 'S' => (decStrC s p1).map fun (str, r) => (.str str, r)
+  | 'U' => some (.unit, p1)
+  | 'W' =>
+    (decNatC s (String.Pos.Raw.next s p1) 0 (s.utf8ByteSize + 1)).bind fun (n, r) =>
+      match String.Pos.Raw.get s p1 with
+      | '0' => some (.u8 (UInt8.ofNat n), r) | '1' => some (.u16 (UInt16.ofNat n), r)
+      | '2' => some (.u32 (UInt32.ofNat n), r) | '3' => some (.u64 (UInt64.ofNat n), r)
+      | '4' => some (.i32 (UInt32.ofNat n), r) | '5' => some (.i64 (UInt64.ofNat n), r)
+      | '6' => some (.f32 (UInt32.ofNat n), r) | '7' => some (.f64 (UInt64.ofNat n), r)
+      | _ => none
+  | 'Y' => do
+    let (n, r) ← decNatC s p1 0 (s.utf8ByteSize + 1)
+    let rec bytes : Nat → String.Pos.Raw → List UInt8 → Option (List UInt8 × String.Pos.Raw)
       | 0, r, acc => some (acc.reverse, r)
-      | m + 1, r, acc => (decNatC r 0).bind fun (b, r') => bytes m r' (UInt8.ofNat b :: acc)
+      | m + 1, r, acc => (decNatC s r 0 (s.utf8ByteSize + 1)).bind fun (b, r') => bytes m r' (UInt8.ofNat b :: acc)
     let (bs, r') ← bytes n r []
     some (.bytes (ByteArray.ofBytes bs), r')
   | _ => none
 
 mutual
-/-- Decode one value (fuel: the input length bounds the nesting). -/
-def decConstV : Nat → List Char → Option (IRValue × List Char)
+/-- Decode one value from position `p` (fuel: the input size bounds the nesting). -/
+def decConstV (s : String) : Nat → String.Pos.Raw → Option (IRValue × String.Pos.Raw)
   | 0, _ => none
-  | fuel + 1, 'C' :: cs => do
-    let (t, r1) ← decStrC cs
-    let (k, r2) ← decNatC r1 0
-    let (n, r3) ← decNatC r2 0
-    let (fs, r4) ← decConstVs fuel n r3
-    some (.con t k fs, r4)
-  | fuel + 1, 'K' :: cs => do
-    let (f, r1) ← decNatC cs 0
-    let (n, r2) ← decNatC r1 0
-    let (env, r3) ← decConstVs fuel n r2
-    some (.clo f env, r3)
-  | _ + 1, cs => (decLitC cs).map fun (l, r) => (.lit l, r)
-def decConstVs : Nat → Nat → List Char → Option (List IRValue × List Char)
-  | _, 0, cs => some ([], cs)
+  | fuel + 1, p =>
+    if s.utf8ByteSize ≤ p.byteIdx then none else
+    match String.Pos.Raw.get s p with
+    | 'C' => do
+      let (t, r1) ← decStrC s (String.Pos.Raw.next s p)
+      let (k, r2) ← decNatC s r1 0 (s.utf8ByteSize + 1)
+      let (n, r3) ← decNatC s r2 0 (s.utf8ByteSize + 1)
+      let (fs, r4) ← decConstVs s fuel n r3
+      some (.con t k fs, r4)
+    | 'K' => do
+      let (f, r1) ← decNatC s (String.Pos.Raw.next s p) 0 (s.utf8ByteSize + 1)
+      let (n, r2) ← decNatC s r1 0 (s.utf8ByteSize + 1)
+      let (env, r3) ← decConstVs s fuel n r2
+      some (.clo f env, r3)
+    | _ => (decLitC s p).map fun (l, r) => (.lit l, r)
+def decConstVs (s : String) : Nat → Nat → String.Pos.Raw → Option (List IRValue × String.Pos.Raw)
+  | _, 0, p => some ([], p)
   | 0, _ + 1, _ => none
-  | fuel + 1, n + 1, cs => do
-    let (v, r1) ← decConstV fuel cs
-    let (vs, r2) ← decConstVs fuel n r1
+  | fuel + 1, n + 1, p => do
+    let (v, r1) ← decConstV s fuel p
+    let (vs, r2) ← decConstVs s fuel n r1
     some (v :: vs, r2)
 end
 
 def decConst (s : String) : Option IRValue :=
-  let cs := s.toList
-  match decConstV (cs.length + 1) cs with
-  | some (v, []) => some v
-  | _ => none
+  match decConstV s (s.utf8ByteSize + 1) ⟨0⟩ with
+  | some (v, p) => if p.byteIdx == s.utf8ByteSize then some v else none
+  | none => none
 
 /-! Round trips over every encoding case. -/
 

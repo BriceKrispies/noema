@@ -40,27 +40,43 @@ RunOutcome` (failure only) and is lifted (`liftP`) where effectful code calls it
 A value whose IR type is statically known is a **native Lean scalar** (`Noema.Backend.SRep`:
 `Int`, `Bool`, `String`, `UInt8`..`UInt64`, float bit patterns): literals, results of
 primitives (`Prim.sig`), `let`-bound variables and `if` expressions over those.  The uniform
-value `NV` (= `IRValue`) is used only at polymorphic boundaries: function arguments and
+value `NV` (the native runtime value, `NoemaShell.Rt.NV`) is used only at polymorphic boundaries: function arguments and
 results, constructor fields, closure environments, globals, effect arguments.  Primitives
 with a native implementation (`Prim.native?`) run it directly on native values
 (`Native.sound`: it computes `Prim.eval`); a boxed argument is unboxed by a pattern match
-whose other branch falls back to `primV` on the boxed values (`primApply`, the reference
+whose other branch falls back to `primV` on the boxed values (`primApplyN`, the reference
 step), so even an argument of an unexpected shape gives the reference outcome.  Arguments
 of known functions with native parameters are unboxed at the call (a well-typed program
 always passes the declared type; anything else is a structured `stuck`).
+
+## Constructor values
+
+A constructor value is a native `NoemaShell.Rt.NV` record: `NV.c0 .. c4` hold up to four fields inline,
+`NV.cn` more in an array.  Its constructor tag is a number, and so is its type id: the index of the
+type in the program's **type table** `tyTab`, which this generator fixes (`GenInfo.tys`: the declared
+types and every type a constructor site builds) and emits as `def tyTab`.  No string and no field
+list is built or inspected at run time.  The reference machine's `IRValue` is unchanged; a value
+crosses to it only at the boundary (`NV.toIR` for the outcome and the arguments of a host request,
+which restores the type id string from the table; `NV.ofIR` for embedded constants and the run-time
+input).
 
 ## Environments
 
 Variables bound by function headers, `let` and `case` alternatives are Lean locals at
 static de Bruijn positions.  A `case` alternative binds its fields as locals when its arity
-is known statically (`altShape`): from the scrutinee's algebraic type when that is known
-(`exprAdt`: parameters and results of known functions, constructor fields, constructors) and
-its declaration has one constructor per alternative.  The arity is never guessed from the
-constructor sites of the program (WG-6262): run-time input (WG-6261) is built outside the
-program, and a closure's argument may be such input, so a value of unknown type takes the
-dynamic path.  Both static rules rely on the program being well typed, as the snapshot is.
-Other alternatives build the IR machine's environment `fields.reverse ++ env` at run time
-and read it with `envGet`.
+is known statically (`altShape`): from the scrutinee's algebraic type when that is known and
+its declaration has one constructor per alternative.  The scrutinee's type (`exprAdt`) comes from
+the kernel types of known functions (parameters, and results instantiated from the argument types
+for a polymorphic function: `instResult`), from constructors (their arguments' types), from the
+fields of an alternative (the declared field type with the scrutinee type's arguments substituted:
+the elements of a `List Op` are `Op`s), from `let` and `if`, and from array primitives.  Such an
+alternative is a pattern on the record, `| .c2 1 _ c0_0 c0_1 => ...`, whose fields are locals.
+The arity is never guessed from the constructor sites of the program (WG-6262): run-time input
+(WG-6261) is built outside the program, and a closure's argument may be such input, so a value of
+unknown type takes the dynamic path.  Both static rules rely on the program being well typed, as
+the snapshot is.  The remaining alternatives (a value whose type the kernel types do not reach:
+the parameter of a local lambda) and any value of another shape take the `caseOn` fallback, which
+builds the IR machine's environment `fields.reverse ++ env` at run time and reads it with `envGet`.
 
 ## Constants
 
@@ -209,12 +225,19 @@ structure GenInfo where
   lastOf : Array (Option (Nat × Nat))
   /-- per type: its declared constructors' field types, when known -/
   ctors : List (TypeId × List (List Ty)) := []
-  /-- per global with a chain: algebraic type ids of its parameters and of its result -/
-  sigAdts : Array (List (Option TypeId) × Option TypeId) := #[]
+  /-- per global with a chain: algebraic types of its parameters and of its result (`Ty.adt`, with
+  the definition's own type variables) -/
+  sigAdts : Array (List (Option Ty) × Option Ty) := #[]
+  /-- per global with a chain: the full parameter types and the result type (with the
+  definition's own type variables), to instantiate a polymorphic call's result type -/
+  sigFull : Array (Option (List Ty × Ty)) := #[]
   /-- per global with a chain: representations of its parameters and of its result -/
   sigs : Array (List Rep × Rep)
   /-- per global with a chain: `G<g>` reaches no effect (runs in `PM`, not `RtM`) -/
   pureG : Array Bool := #[]
+  /-- the type table: every constructor type id of the program, in a fixed order; a constructor
+  value carries its index (resolved here, at generation time), not the string -/
+  tys : Array TypeId := #[]
 
 /-- Follow `funs[f].body = mkClo f'` while each next closure is created only there. -/
 def chainFrom (prog : IRProgram) (sites : Array Nat) : Nat → Nat → List Nat
@@ -236,13 +259,49 @@ structure GenTypes where
   globals : List (Option Ty) := []
   ctors : List (TypeId × List (List Ty)) := []
 
-/-- The algebraic type id of a kernel type. -/
-def adtOf : Ty → Option TypeId
-  | .adt t _ => some t
+/-- A kernel type worth tracking: algebraic (its arguments are kept: they type the fields) or an
+array (its element type types `get`). -/
+def adtOf : Ty → Option Ty
+  | .adt t args => some (.adt t args)
+  | .array e => some (.array e)
   | _ => none
 
-/-- Algebraic type ids of the parameters and result of a function of `k` arguments. -/
-def peelAdts : Nat → Ty → Option (List (Option TypeId) × Option TypeId)
+/-- Parameter types and result type of a function of `k` arguments. -/
+def peelFull : Nat → Ty → Option (List Ty × Ty)
+  | 0, t => some ([], t)
+  | k + 1, .arrow a _ b => (peelFull k b).map fun (ps, r) => (a :: ps, r)
+  | _ + 1, _ => none
+
+mutual
+/-- Bind the type variables of a parameter type `p` by matching it against the type `a` of the
+argument (first binding wins; shapes that do not match bind nothing). -/
+def unifyTy : Ty → Ty → List (Nat × Ty) → List (Nat × Ty)
+  | .tvar i, a, acc => if (acc.lookup i).isSome then acc else (i, a) :: acc
+  | .adt n ps, .adt m as, acc => if n == m then unifyTys ps as acc else acc
+  | .array p, .array a, acc => unifyTy p a acc
+  | .arrow p _ q, .arrow a _ b, acc => unifyTy q b (unifyTy p a acc)
+  | _, _, acc => acc
+def unifyTys : List Ty → List Ty → List (Nat × Ty) → List (Nat × Ty)
+  | p :: ps, a :: as, acc => unifyTys ps as (unifyTy p a acc)
+  | _, _, acc => acc
+end
+
+/-- The type variables fixed by arguments of the (partly) known types `args` for parameters of
+types `ps`, as a substitution (a variable no argument fixes becomes `unit`, which is not
+algebraic, so an unfixed variable never yields a wrong constructor list). -/
+def bindArgs (ps : List Ty) (args : List (Option Ty)) : List Ty :=
+  let acc := (ps.zip args).foldl (fun acc (p, a) => match a with
+    | some a => unifyTy p a acc
+    | none => acc) []
+  let n := acc.foldl (fun m (i, _) => max m (i + 1)) 0
+  (List.range n).map fun i => (acc.lookup i).getD .unit
+
+/-- The result type of a call of a function with parameter types `ps` and result `r` on
+arguments of the (partly) known types `args`. -/
+def instResult (ps : List Ty) (r : Ty) (args : List (Option Ty)) : Ty := r.subst (bindArgs ps args)
+
+/-- Algebraic types of the parameters and result of a function of `k` arguments. -/
+def peelAdts : Nat → Ty → Option (List (Option Ty) × Option Ty)
   | 0, t => some ([], adtOf t)
   | k + 1, .arrow a _ b => (peelAdts k b).map fun (ps, r) => (adtOf a :: ps, r)
   | _ + 1, _ => none
@@ -266,12 +325,22 @@ def GenInfo.of (prog : IRProgram) (tys : GenTypes) : GenInfo :=
     match (tys.globals[g]?.getD none).bind (peelAdts k) with
     | some sg => sg
     | none => (List.replicate k none, none)
+  let sigFull := (Array.range chains.size).map fun g =>
+    let k := (chains.getD g []).length
+    (tys.globals[g]?.getD none).bind (peelFull k)
   let sigs := (Array.range chains.size).map fun g =>
     let k := (chains.getD g []).length
     match (tys.globals[g]?.getD none).bind (peelSig k) with
     | some sg => sg
     | none => (List.replicate k none, none)
-  { ng := prog.globals.length, chains, lastOf, ctors, sigAdts, sigs }
+  let built := (prog.funs.flatMap (fun f => conSitesE f.body) ++
+    prog.globals.flatMap (fun g => conSitesE g.body) ++ conSitesE prog.entry).map (·.1)
+  let tys := (ctors.map (·.1) ++ built).foldl (fun (acc : Array TypeId) t => if acc.contains t then acc else acc.push t) #[]
+  { ng := prog.globals.length, chains, lastOf, ctors, sigAdts, sigFull, sigs, tys }
+
+/-- The index of a type id in the type table (`0` for an id the table lacks: it holds every
+constructor site's type, so it cannot happen). -/
+def GenInfo.tyId (gi : GenInfo) (t : TypeId) : Nat := (gi.tys.findIdx? (· == t)).getD 0
 
 def GenInfo.sig (gi : GenInfo) (g : Nat) : List Rep × Rep := gi.sigs.getD g ([], none)
 
@@ -305,10 +374,10 @@ def GenInfo.callG (gi : GenInfo) (sc : SelfCtx) (g : Nat) (call : String) : Stri
 structure CEnv where
   locals : List (String × Rep)
   tail : String
-  /-- algebraic type ids of the static positions, when known (aligned with `locals`) -/
-  adts : List (Option TypeId) := []
+  /-- algebraic types of the static positions, when known (aligned with `locals`) -/
+  adts : List (Option Ty) := []
 
-def CEnv.adt (ce : CEnv) (i : Nat) : Option TypeId := (ce.adts[i]?).getD none
+def CEnv.adt (ce : CEnv) (i : Nat) : Option Ty := (ce.adts[i]?).getD none
 
 /-- The whole current environment as a Lean `List NV` term. -/
 def CEnv.capture (ce : CEnv) : String :=
@@ -364,6 +433,14 @@ def irFuel (e : IRExpr) : Nat := 4 * irNodes e + 4
 def irSpine : IRExpr → IRExpr × List IRExpr
   | .app f a => let (h, as) := irSpine f; (h, as ++ [a])
   | e => (e, [])
+
+/-- A constructor record (`NoemaShell.Rt.NV.c0` .. `cn`): the numeric tag and the numeric type id
+(the index into the program's type table, resolved here), fields inline up to four. -/
+def conSrc (gi : GenInfo) (t : TypeId) (k : Nat) (fs : List String) : String :=
+  let ty := gi.tyId t
+  match fs.length with
+  | 0 | 1 | 2 | 3 | 4 => s!"(NV.c{fs.length} {k} {ty}" ++ String.join (fs.map (" " ++ ·)) ++ ")"
+  | _ => s!"(NV.cn {k} {ty} #[{", ".intercalate fs}])"
 
 /-- A primitive's native plan for the given argument representations: the native
 implementation, if every argument is either of its representation or boxed. -/
@@ -426,26 +503,57 @@ def passArgs (xs : List (String × Rep)) (ps : List Rep) (d : Nat) : List String
 /-- The algebraic type of an expression's value, when known statically: a variable of
 known type, a constructor, a full direct call of a function whose kernel result type is
 algebraic. -/
-def exprAdt (gi : GenInfo) (sc : SelfCtx) (ce : CEnv) (e : IRExpr) : Option TypeId :=
+def exprAdt (gi : GenInfo) (sc : SelfCtx) (ce : CEnv) : Nat → IRExpr → Option Ty
+  | 0, _ => none
+  | fuel + 1, e =>
   match e with
   | .var i => ce.adt i
-  | .con t _ _ => some t
+  | .con t k args =>
+    -- the type's arguments from the field types and the arguments' types
+    match (gi.ctors.lookup t).bind (·[k]?) with
+    | some fts =>
+      some (.adt t (bindArgs fts (args.map (exprAdt gi sc ce fuel))))
+    | none => some (.adt t [])
+  | .prim p args =>
+    match p.arrOp?, args.map (exprAdt gi sc ce fuel) with
+    | some .get, [some (.array el), _] => adtOf el
+    | some .set, some a :: _ | some .push, some a :: _ | some .slice, some a :: _ => some a
+    | some .make, [_, some x] => some (.array x)
+    | _, _ => none
   | .app _ _ =>
     let (h, args) := irSpine e
     match directCall gi sc ce h args.length with
-    | some (_, k, _, _, some g) => if args.length == k then (gi.sigAdts.getD g ([], none)).2 else none
+    | some (_, k, _, _, some g) =>
+      if args.length == k then
+        match gi.sigFull.getD g none with
+        | some (ps, r) => adtOf (instResult ps r (args.map (exprAdt gi sc ce fuel)))
+        | none => none
+      else none
     | _ => none
+  | .letE v b =>
+    exprAdt gi sc { ce with locals := ("_", none) :: ce.locals, adts := exprAdt gi sc ce fuel v :: ce.adts } fuel b
+  | .ite _ t e' =>
+    match exprAdt gi sc ce fuel t, e' with
+    | some a, _ => some a
+    | none, .fail _ => none
+    | none, _ => exprAdt gi sc ce fuel e'
   | _ => none
 
-/-- Arity and field types (ids) of alternative `i` of a `case` with `m` alternatives on a
+/-- Arity and field types of alternative `i` of a `case` with `m` alternatives on a
 scrutinee of algebraic type `sadt`: from the type's declaration when it is known and has
-`m` constructors (exact for a well-typed program), else `none` (dynamic environment). -/
-def altShape (gi : GenInfo) (sadt : Option TypeId) (m i : Nat) : Option (Nat × List (Option TypeId)) :=
-  match sadt.bind (gi.ctors.lookup ·) with
-  | some cs =>
-    if cs.length == m then (cs[i]?).map fun fs => (fs.length, fs.map adtOf)
-    else none
-  | none => none
+`m` constructors (exact for a well-typed program), else `none` (dynamic environment).  A
+field's type is its declared type with the scrutinee type's arguments substituted, so the
+elements of a `List Op` are known to be `Op`s; a field of a bare type variable has no known
+type. -/
+def altShape (gi : GenInfo) (sadt : Option Ty) (m i : Nat) : Option (Nat × List (Option Ty)) :=
+  match sadt with
+  | some (.adt t args) =>
+    match gi.ctors.lookup t with
+    | some cs =>
+      if cs.length == m then (cs[i]?).map fun fs => (fs.length, fs.map fun f => adtOf (f.subst args))
+      else none
+    | none => none
+  | _ => none
 
 /-- Representation of an expression's value as seen by a continuation (`none`: the code
 never continues — a `fail` is reached first).  Mirrors `genK`. -/
@@ -544,7 +652,7 @@ def genK (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → IRExpr → Con
       genK gi sc fuel d ce v (.k (fun d1 x r =>
         s!"(let v{d1} : {r.ty} := {x}; " ++
           genK gi sc fuel (d1 + 1)
-            { ce with locals := (s!"v{d1}", r) :: ce.locals, adts := exprAdt gi sc ce v :: ce.adts } b c ++ ")") c.rt)
+            { ce with locals := (s!"v{d1}", r) :: ce.locals, adts := exprAdt gi sc ce fuel v :: ce.adts } b c ++ ")") c.rt)
     | .global g =>
       match gi.chains.getD g [] with
       | f0 :: _ => c.apply d s!"(nclo {f0} [])" none
@@ -558,15 +666,20 @@ def genK (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → IRExpr → Con
       match (match constValue e with
           | some v => if irNodes e ≥ constThreshold then encConst v else none
           | none => none) with
-      | some s => bindOrRet s!"(constV {s.quote})" none d c
+      | some s => bindOrRet s!"(constV tyIdx {s.quote})" none d c
       | none =>
         genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
-          c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
+          c.apply d1 (conSrc gi t k (xs.map fun (x, r) => boxSrc r x)) none
     | .case s alts =>
       genK gi sc fuel d ce s (.k (fun d1 x r =>
-        let body (ac : Cont) := s!"(caseOn {boxSrc r x} (fun tag fs{d1} => match tag, fs{d1} with" ++
-          genAlts gi sc fuel alts.length (exprAdt gi sc ce s) d1 ce 0 alts ac ++
-          s!" | t{d1}, f{d1} => stuckV (\"missing case alternative: tag \" ++ toString t{d1} ++ \" with \" ++ toString f{d1}.length ++ \" fields\")))"
+        let sty := exprAdt gi sc ce fuel s
+        -- alternatives of known arity match the value's own constructor and bind its fields as
+        -- locals; the rest (and a value of another shape) take the dynamic path of `caseOn`
+        let body (ac : Cont) := s!"(match {boxSrc r x} with" ++
+          genAlts gi sc fuel alts.length sty d1 ce 0 alts ac true ++
+          s!" | q{d1} => (caseOn q{d1} (fun tag fs{d1} => match tag, fs{d1} with" ++
+          genAlts gi sc fuel alts.length sty d1 ce 0 alts ac false ++
+          s!" | t{d1}, f{d1} => stuckV (\"missing case alternative: tag \" ++ toString t{d1} ++ \" with \" ++ toString f{d1}.length ++ \" fields\"))))"
         match c with
         | .ret _ => body c
         | .k _ _ => bindOrRet (body (.ret none)) none d1 c) c.rt)
@@ -609,21 +722,25 @@ def genApply (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → String →
       | _ => bindOrRet call none d1 (.k (fun d2 xf' _ => genApply gi sc fuel d2 ce xf' as c) c.rt)) c.rt)
 /-- `case` alternatives `| tag, fields => body`. -/
 def genAlts (gi : GenInfo) (sc : SelfCtx) :
-    Nat → Nat → Option TypeId → Nat → CEnv → Nat → List IRExpr → Cont → String
-  | _, _, _, _, _, _, [], _ => ""
-  | 0, _, _, _, _, _, _ :: _, _ => ""
-  | fuel + 1, m, sadt, d, ce, i, a :: as, c =>
+    Nat → Nat → Option Ty → Nat → CEnv → Nat → List IRExpr → Cont → Bool → String
+  | _, _, _, _, _, _, [], _, _ => ""
+  | 0, _, _, _, _, _, _ :: _, _, _ => ""
+  | fuel + 1, m, sadt, d, ce, i, a :: as, c, static =>
     let arm :=
       match altShape gi sadt m i with
       | some (n, fadts) =>
+        if !static then "" else
         let fields := names s!"c{d}_" n
         let ce' := { ce with locals := fields.reverse.map (·, none) ++ ce.locals,
                              adts := fadts.reverse ++ ce.adts }
-        s!" | {i}, [{", ".intercalate fields}] => (" ++ genK gi sc fuel (d + 1) ce' a c ++ ")"
+        let pat := if n ≤ 4 then s!".c{n} {i} _" ++ String.join (fields.map (" " ++ ·))
+          else s!".cn {i} _ #[{", ".intercalate fields}]"
+        s!" | {pat} => (" ++ genK gi sc fuel (d + 1) ce' a c ++ ")"
       | none =>
+        if static then "" else
         s!" | {i}, _ => (let e{d} : List NV := fs{d}.reverse ++ {ce.capture}; " ++
           genK gi sc fuel (d + 1) ⟨[], s!"e{d}", []⟩ a c ++ ")"
-    arm ++ genAlts gi sc fuel m sadt d ce (i + 1) as c
+    arm ++ genAlts gi sc fuel m sadt d ce (i + 1) as c static
 end
 
 /-! ## Whole programs -/
@@ -708,12 +825,12 @@ def effE (gi : GenInfo) (g k : Nat) : Nat → CEnv → IRExpr → Bool × List N
       | none => (true, ra.2)
     | .letE v b => ors [effE gi g k fuel names v,
         effE gi g k fuel { names with locals := ("_", none) :: names.locals,
-                                      adts := exprAdt gi (.glob g k) names v :: names.adts } b]
+                                      adts := exprAdt gi (.glob g k) names fuel v :: names.adts } b]
     | .global g' => (gi.arity g' == 0, [])
     | .con _ _ args => if (constValue e).isSome then (false, []) else ors (args.map (effE gi g k fuel names))
     | .case s alts =>
       let m := alts.length
-      let sadt := exprAdt gi (.glob g k) names s
+      let sadt := exprAdt gi (.glob g k) names fuel s
       let ra := (List.range m).zip alts |>.map fun (i, a) =>
         match altShape gi sadt m i with
         | some (n, fadts) =>
@@ -765,6 +882,7 @@ def genLean (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) (i
   let eff := m.authority
   "-- Generated by Noema.Backend.genLean.  Do not edit.\n" ++
   "import NoemaShell.Rt\n" ++
+  "import Std.Data.HashMap\n" ++
   "import NoemaShell.Telemetry\n" ++
   "set_option linter.unusedVariables false\n" ++
   "set_option maxRecDepth 100000\n" ++
@@ -774,6 +892,9 @@ def genLean (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) (i
   "def authority : Noema.Authority.EffectiveAuthority :=\n" ++
   s!"  ⟨{policySrc eff.requested},\n   {policySrc eff.permitted},\n   {policySrc eff.granted}⟩\n\n" ++
   s!"def manifestJson : String := {m.render.quote}\n\n" ++
+  "/-- The type table: a constructor value carries the index of its type here, not the string. -/\n" ++
+  s!"def tyTab : Array TypeId := #[{", ".intercalate (gi.tys.toList.map String.quote)}]\n\n" ++
+  "def tyIdx : Std.HashMap TypeId Nat := NoemaShell.Rt.tyIndex tyTab\n\n" ++
   "mutual\n" ++
   genApplyFn prog.funs.length ++
   String.join (genIndexed (genFun gi) 0 prog.funs) ++
@@ -784,9 +905,9 @@ def genLean (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) (i
   "def main (args : List String) : IO UInt32 :=\n" ++
   "  NoemaShell.Telemetry.withSwitch args fun args => NoemaShell.Telemetry.span \"program.run\"\n" ++
   (if input then
-    "    (NoemaShell.Rt.runMainInput NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry NoemaGen.apply)\n"
+    "    (NoemaShell.Rt.runMainInput NoemaGen.authority NoemaGen.tyTab NoemaGen.tyIdx NoemaGen.manifestJson args NoemaGen.entry NoemaGen.apply)\n"
   else
-    "    (NoemaShell.Rt.runMain NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry)\n")
+    "    (NoemaShell.Rt.runMain NoemaGen.authority NoemaGen.tyTab NoemaGen.manifestJson args NoemaGen.entry)\n")
 
 mutual
 /-- Algebraic type ids a kernel type mentions. -/
@@ -877,7 +998,7 @@ def hasSub (s t : String) : Bool := (s.splitOn t).length > 1
 "
 #guard genLean genSample defaultManifest == genLean genSample defaultManifest
 #guard hasSub (genLean genSample defaultManifest (input := true))
-  "(NoemaShell.Rt.runMainInput NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry NoemaGen.apply)\n"
+  "(NoemaShell.Rt.runMainInput NoemaGen.authority NoemaGen.tyTab NoemaGen.tyIdx NoemaGen.manifestJson args NoemaGen.entry NoemaGen.apply)\n"
 
 /-- Known functions: `add2 = fn a => fn b => a + b` (a chain of two closures) and a
 tail-recursive `count = fn n => if n <= 0 then 0 else count (n - 1)`; entry
@@ -921,5 +1042,30 @@ def genSampleEff : IRProgram where
 #guard hasSub (genLean genSampleEff defaultManifest) "partial def G1 (x0 : NV) : RtM NV :="
 #guard hasSub (genLean genSampleEff defaultManifest) "partial def G2 (x0 : NV) : PM NV :="
 #guard hasSub (genLean genSampleEff defaultManifest) "partial def G3 (x0 : NV) : PM NV :="
+
+
+/-- A constructor of a declared type, and a `case` on it: numeric tag and type id (an index into
+the type table), no type string, the field bound as a local, and a dynamic path only as the
+fallback for a value of another shape. -/
+def genSampleCon : IRProgram where
+  funs := []
+  globals := []
+  entry := .case (.con "T" 0 [.lit (.int 7)]) [.var 0, .lit (.int 0)]
+
+def genSampleConTys : GenTypes := { ctors := [("T", [[.int], []])] }
+
+#guard hasSub (genLean genSampleCon defaultManifest genSampleConTys) "def tyTab : Array TypeId := #[\"T\"]"
+#guard hasSub (genLean genSampleCon defaultManifest genSampleConTys)
+  "(match (NV.c1 0 0 (nlit (Noema.Lit.int (7 : Int)))) with | .c1 0 _ c0_0 => ((pure c0_0)) | .c0 1 _ =>"
+#guard !hasSub (genLean genSampleCon defaultManifest genSampleConTys) "ncon"
+#guard !hasSub (genLean genSampleCon defaultManifest genSampleConTys) "List NV := fs"
+
+-- without the declaration the arity is unknown: the alternatives take the dynamic path
+#guard hasSub (genLean genSampleCon defaultManifest) "List NV := fs0.reverse"
+
+-- a polymorphic result type is instantiated from the argument types: a `List S` argument of
+-- `List a -> Option a` gives `Option S`, whose `some` field is an `S`
+#guard Ty.fmt (instResult [.adt "L" [.tvar 0]] (.adt "O" [.tvar 0]) [some (.adt "L" [.adt "S" []])]) == "O[S[]]"
+#guard Ty.fmt (instResult [.adt "L" [.tvar 0]] (.adt "O" [.tvar 0]) [none]) == "O[unit]"
 
 end Noema.Backend

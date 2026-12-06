@@ -1,0 +1,36 @@
+[
+  {
+    "capability": "Native backend: constructor values with numeric tags and numeric type ids (an index into a per-program type table fixed at generation time), fields held inline up to four, converted to the reference machine's IRValue only at the boundary (outcome, host request arguments, embedded constants, run-time input)",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen", "NoemaShell.Rt"],
+    "limitations": [
+      "The conversion NV.toIR / NV.ofIR and the native primitive step primApplyN are runtime code in the shell, checked by byte-identical output against the reference machine, not by a theorem; primApplyN reuses the generic array semantics (Noema.arrStep) and Prim.eval.",
+      "A constructor of a type the program neither declares nor builds cannot be converted from the run-time input; the run fails with a structured 'input: a constructor of a type the program does not know'."
+    ]
+  },
+  {
+    "capability": "Native backend: case alternatives of statically known arity bind their fields as locals (a pattern on the record); the scrutinee's type is inferred from kernel types of known functions (results of polymorphic functions instantiated from the argument types), constructors, alternative fields (declared field types with the scrutinee type's arguments substituted), let, if and array primitives",
+    "status": "implemented",
+    "modules": ["Noema.Backend.LeanGen"],
+    "limitations": [
+      "An alternative whose scrutinee type the kernel types do not reach (the parameter of a local lambda) takes the dynamic environment path (fields.reverse ++ env, read with envGet); on the cemit probe 10 of 719 alternatives.",
+      "Static arity relies on the program being well typed; a value of another shape gets a structured stuck outcome, not the reference outcome."
+    ]
+  },
+  {
+    "capability": "Native backend: byte buffers as a native representation (ByteArray) with native bytesMake/Len/Get/Set/Slice/Concat and strOfBytes, agreeing with Prim.eval (Native.sound covers them)",
+    "status": "implemented",
+    "modules": ["Noema.Backend.Scalar", "Noema.Backend.LeanGen"],
+    "limitations": [
+      "A boxed buffer (constructor field, closure environment) is unboxed by a pattern match at each native primitive; a buffer carried in a field is therefore shared and a write to it copies."
+    ]
+  },
+  {
+    "capability": "Native runtime: positional decoder for embedded constants (no character list) and a single-pass JSON string quoting",
+    "status": "implemented",
+    "modules": ["Noema.Backend.ConstCode", "Noema.Api.Json"],
+    "limitations": [
+      "decConst (encConst v) = some v and quote = the characters' escapes concatenated are checked on samples (#guard), not proven."
+    ]
+  }
+]

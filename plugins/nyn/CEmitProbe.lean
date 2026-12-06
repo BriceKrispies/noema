@@ -428,10 +428,13 @@ structure Cfg where
   valley : Bool := false
   gccValley : Bool := false
   genProfile : Bool := false
+  /-- native entries to build and run (suffixes `input`, `lower`, `print`, `emit`, `linear`); empty: all -/
+  nativeEntries : List String := []
 
 def parseArgs : List String → Cfg → Cfg
   | "--gen-profile" :: r, c => parseArgs r { c with genProfile := true }
   | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
+  | "--native-entries" :: l :: r, c => parseArgs r { c with nativeEntries := l.splitOn "," }
   | "--skip-ref" :: r, c => parseArgs r { c with skipRef := true }
   | "--skip-native" :: r, c => parseArgs r { c with skipNative := true }
   | "--only" :: n :: r, c => parseArgs r { c with only := n.toNat? }
@@ -789,12 +792,20 @@ def main (args : List String) : IO UInt32 := do
       let src := Noema.Backend.genLean prog man tys false
       let p5 ← IO.monoMsNow
       log s!"genLean: {ms p4 p5} ms; {src.utf8ByteSize} bytes"
+      IO.FS.writeFile (out / "gen-emitC.lean") src
+      let cnt (pat : String) : Nat := (src.splitOn pat).length - 1
+      let statics := ["0", "1", "2", "3", "4", "n"].foldl (fun a n => a + cnt s!" | .c{n} ") 0
+      log s!"case alternatives: {statics} with field locals; {cnt "(caseOn q"} cases with a dynamic fallback; dynamic-environment alternatives (List NV := fs) {cnt "List NV := fs"}; envGet reads {cnt "(envGet "}; constructor sites {cnt "(NV.c"}; string type ids {cnt "ncon \""}; type table {gi0.tys.size} ids"
     return 0
   -- 4c. native backend through the API
   if !cfg.skipNative then
+    let mut nativeBest : List (String × Nat) := []
+    let mut nativeStart : List (String × Nat) := []
+    let mut nativeEval : List (String × Nat) := []
     for (entry, label) in [("cemit.main.input", "input only"), ("cemit.main.lower", "lower only"),
                            ("cemit.main.print", "lower+print (rope)"),
                            ("cemit.main.emit", "full (render)"), ("cemit.main.linear", "full (linear render)")] do
+      if !(cfg.nativeEntries.isEmpty || cfg.nativeEntries.any (fun s => entry == s!"cemit.main.{s}")) then continue
       let n0 ← IO.monoMsNow
       let (_, cresp) ← Rpc.step hooks st (req 3 "compile.native" (.obj [("entry", .str entry)]))
       let n1 ← IO.monoMsNow
@@ -808,10 +819,40 @@ def main (args : List String) : IO UInt32 := do
       match exe? with
       | none => log s!"native [{label}]: no executable"
       | some exe =>
-        let r0 ← IO.monoMsNow
-        -- WG-6262: every native run goes through the sandbox, with a memory cap of 8 GiB and a wall limit
-        let o ← Sandbox.launch exe [] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
-        let r1 ← IO.monoMsNow
+        -- WG-6262: every native run goes through the sandbox, with a memory cap of 8 GiB and a wall limit.
+        -- Seven runs; the reported time is the fastest (sandbox start-up is inside every run).
+        let mut best := 1000000000
+        let mut bestEval := 1000000000
+        let mut bestOut := 1000000000
+        let mut coldEval := 1000000000
+        let mut o ← Sandbox.launch exe [] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
+        for _ in [0:7] do
+          let q0 ← IO.monoMsNow
+          o ← Sandbox.launch exe [] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
+          let q1 ← IO.monoMsNow
+          best := min best (ms q0 q1)
+        for _ in [0:7] do
+          -- `--time`: seven evaluations per process, the first cold; all seven give the best
+          let ot ← Sandbox.launch exe ["--time"] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
+          let evs := (((((ot.stderr.splitOn "eval-us: ").getD 1 "").splitOn "\n").headD "").trimAscii.toString.splitOn " ").map
+            (fun x => x.toNat?.getD 1000000000)
+          bestEval := min bestEval (evs.foldl min 1000000000)
+          coldEval := min coldEval (evs.headD 1000000000)
+          let oc := ((((ot.stderr.splitOn "outcome-us: ").getD 1 "").splitOn "\n").headD "").trimAscii.toString.toNat?.getD 1000000000
+          bestOut := min bestOut oc
+        let r0 := 0
+        let r1 := best
+        nativeBest := nativeBest ++ [(entry, best)]
+        nativeEval := nativeEval ++ [(entry, bestEval)]
+        log s!"native [{label}]: in-process evaluation (microseconds): best of 49 {bestEval}, best cold (first of a process, 7 processes) {coldEval}; outcome encoding + printing: {bestOut}"
+        -- start-up only: the same executable asked for its manifest (process creation, sandbox, runtime load)
+        let mut bestStart := 1000000000
+        for _ in [0:7] do
+          let q0 ← IO.monoMsNow
+          let _ ← Sandbox.launch exe ["--manifest"] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
+          let q1 ← IO.monoMsNow
+          bestStart := min bestStart (ms q0 q1)
+        nativeStart := nativeStart ++ [(entry, bestStart)]
         let (_, outcome) := NativeRun.splitOutcome o.stdout
         let agree := if entry == "cemit.main.emit" || entry == "cemit.main.linear" then
             (match parse outcome with
@@ -822,6 +863,21 @@ def main (args : List String) : IO UInt32 := do
           else s!" outcome={cut outcome 200}"
         log s!"native [{label}]: compile {ms n0 n1} ms (cached={(at? cj ["cached"]).map (·.render) |>.getD "?"}), run {ms r0 r1} ms ({rate nInst (ms r0 r1)} inst/s), exe {exe}{agree}"
         summary := summary ++ [s!"native[{label}] compileMs={ms n0 n1} runMs={ms r0 r1} exe={exe}"]
+    -- net rate: (best of seven sandboxed runs of the full program) - (best of seven sandboxed
+    -- `--manifest` runs of the same executable: process creation, sandbox, runtime load, no program
+    -- work).  The embedded input's decoding and the program's own evaluation both count as work.
+    for (e, b) in nativeBest do
+      if e == "cemit.main.emit" || e == "cemit.main.linear" then
+        let st := (nativeStart.lookup e).getD 0
+        log s!"native net [{e}], process wall clock: {b} ms - start-up {st} ms = {b - st} ms, {rate nInst (b - st)} MIR inst/s net ({nInst} inst)"
+    -- in-process: the monotonic clock around the program's evaluation inside the sandboxed process
+    -- (`--time`), so process creation, the sandbox, runtime start-up and module initialisation are
+    -- outside it.  gross = full program; net = gross minus the input-only program's evaluation (the
+    -- embedded input is handled by both).
+    for (e, ev) in nativeEval do
+      if e == "cemit.main.emit" || e == "cemit.main.linear" then
+        let inp := (nativeEval.lookup "cemit.main.input").getD 0
+        log s!"native in-process [{e}]: gross {ev} us = {(nInst * 1000000) / (max ev 1)} MIR inst/s; net of input-only ({inp} us): {ev - inp} us = {(nInst * 1000000) / (max (ev - inp) 1)} MIR inst/s ({nInst} inst)"
   -- 5. gcc in the sandbox
   let gccOk ← System.FilePath.pathExists s!"{M}/bin/gcc.exe"
   if gccOk then
