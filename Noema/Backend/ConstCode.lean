@@ -49,20 +49,22 @@ def encLitC : Lit → String
   | .bytes bs => "Y" ++ encNatC bs.bytes.length ++ String.join (bs.bytes.map fun b => encNatC b.toNat)
 
 mutual
-/-- The encoding of a closed value.  Arrays (`IRValue.arr`) have no literal form, so they
-have no encoding (`none`): a constant containing one is not embedded. -/
-def encConst : IRValue → Option String
-  | .lit l => some (encLitC l)
-  | .con t k fs => (encConstList fs).map fun s => "C" ++ encStrC t ++ encNatC k ++ encNatC fs.length ++ s
-  | .clo f env => (encConstList env).map fun s => "K" ++ encNatC f ++ encNatC env.length ++ s
-  | .arr _ => none
-def encConstList : List IRValue → Option String
-  | [] => some ""
-  | v :: vs => do
-    let a ← encConst v
-    let b ← encConstList vs
-    some (a ++ b)
+/-- The encoding of a closed value, appended to `acc`.  The string is only ever extended in order,
+so its cost is linear in the size of the value (WG-6262: the former right-nested concatenation
+copied every subterm's text once per enclosing level).  Arrays (`IRValue.arr`) have no literal
+form, so they have no encoding (`none`): a constant containing one is not embedded. -/
+def encConstAcc : IRValue → String → Option String
+  | .lit l, acc => some (acc ++ encLitC l)
+  | .con t k fs, acc => encConstFieldsAcc fs (acc ++ "C" ++ encStrC t ++ encNatC k ++ encNatC fs.length)
+  | .clo f env, acc => encConstFieldsAcc env (acc ++ "K" ++ encNatC f ++ encNatC env.length)
+  | .arr _, _ => none
+def encConstFieldsAcc : List IRValue → String → Option String
+  | [], acc => some acc
+  | v :: vs, acc => (encConstAcc v acc).bind (encConstFieldsAcc vs)
 end
+
+/-- The encoding of a closed value (`none` when it contains an array). -/
+def encConst (v : IRValue) : Option String := encConstAcc v ""
 
 /-- Digits up to a comma. -/
 def decNatC : List Char → Nat → Option (Nat × List Char)

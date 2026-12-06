@@ -55,12 +55,12 @@ Variables bound by function headers, `let` and `case` alternatives are Lean loca
 static de Bruijn positions.  A `case` alternative binds its fields as locals when its arity
 is known statically (`altShape`): from the scrutinee's algebraic type when that is known
 (`exprAdt`: parameters and results of known functions, constructor fields, constructors) and
-its declaration has one constructor per alternative, else when every constructor site of
-the program with that tag, of a type that can have that many constructors, has the same
-arity (`GenInfo.caseArity`; the only constructor values at run time are made by the
-program's `con` nodes — host responses are literals).  Both rely on the program being well
-typed, as the snapshot is.  Other alternatives build the IR machine's environment
-`fields.reverse ++ env` at run time and read it with `envGet`.
+its declaration has one constructor per alternative.  The arity is never guessed from the
+constructor sites of the program (WG-6262): run-time input (WG-6261) is built outside the
+program, and a closure's argument may be such input, so a value of unknown type takes the
+dynamic path.  Both static rules rely on the program being well typed, as the snapshot is.
+Other alternatives build the IR machine's environment `fields.reverse ++ env` at run time
+and read it with `envGet`.
 
 ## Constants
 
@@ -207,10 +207,6 @@ structure GenInfo where
   chains : Array (List Nat)
   /-- per lifted function: `(g, k)` when it is the last function of global `g`'s chain of `k` -/
   lastOf : Array (Option (Nat × Nat))
-  /-- distinct constructor sites `(type, tag, arity)` -/
-  sites : List (TypeId × Nat × Nat)
-  /-- per type: the number of tags its sites use (`1 + max tag`) -/
-  ntags : List (TypeId × Nat)
   /-- per type: its declared constructors' field types, when known -/
   ctors : List (TypeId × List (List Ty)) := []
   /-- per global with a chain: algebraic type ids of its parameters and of its result -/
@@ -264,13 +260,6 @@ def GenInfo.of (prog : IRProgram) (tys : GenTypes) : GenInfo :=
       match (chains.getD g []).getLast? with
       | some f => acc.setIfInBounds f (some (g, (chains.getD g []).length))
       | none => acc) (Array.replicate nf none)
-  let cs := conSitesE prog.entry ++ prog.globals.flatMap (fun g => conSitesE g.body) ++
-    prog.funs.flatMap (fun f => conSitesE f.body)
-  let sites := cs.eraseDups
-  let ntags := sites.foldl (fun (acc : List (TypeId × Nat)) (t, k, _) =>
-    match acc.lookup t with
-    | some n => if k + 1 > n then (t, k + 1) :: acc.filter (·.1 != t) else acc
-    | none => (t, k + 1) :: acc) []
   let ctors := tys.ctors
   let sigAdts := (Array.range chains.size).map fun g =>
     let k := (chains.getD g []).length
@@ -282,25 +271,9 @@ def GenInfo.of (prog : IRProgram) (tys : GenTypes) : GenInfo :=
     match (tys.globals[g]?.getD none).bind (peelSig k) with
     | some sg => sg
     | none => (List.replicate k none, none)
-  { ng := prog.globals.length, chains, lastOf, sites, ntags, ctors, sigAdts, sigs }
+  { ng := prog.globals.length, chains, lastOf, ctors, sigAdts, sigs }
 
 def GenInfo.sig (gi : GenInfo) (g : Nat) : List Rep × Rep := gi.sigs.getD g ([], none)
-
-/-- Arity of tag `i` in a `case` with `m` alternatives, when every constructor site with
-that tag, of a type that can have `m` constructors (declared with exactly `m`, or, for a
-type whose declaration is not known, using at most `m` tags), has the same arity.  A
-well-typed `case` has one alternative per constructor of its scrutinee's type, and every
-constructor value is made by one of the program's `con` sites, so in a well-typed program
-the scrutinee then always carries exactly that many fields. -/
-def GenInfo.caseArity (gi : GenInfo) (m i : Nat) : Option Nat :=
-  let fits (t : TypeId) : Bool := match gi.ctors.lookup t with
-    | some cs => cs.length == m
-    | none => (gi.ntags.lookup t).getD 0 ≤ m
-  let ar := gi.sites.filterMap fun (t, k, n) =>
-    if k == i && fits t then some n else none
-  match ar.eraseDups with
-  | [n] => some n
-  | _ => none
 
 def GenInfo.arity (gi : GenInfo) (g : Nat) : Nat := (gi.chains.getD g []).length
 
@@ -466,13 +439,13 @@ def exprAdt (gi : GenInfo) (sc : SelfCtx) (ce : CEnv) (e : IRExpr) : Option Type
 
 /-- Arity and field types (ids) of alternative `i` of a `case` with `m` alternatives on a
 scrutinee of algebraic type `sadt`: from the type's declaration when it is known and has
-`m` constructors (exact for a well-typed program), else `GenInfo.caseArity`. -/
+`m` constructors (exact for a well-typed program), else `none` (dynamic environment). -/
 def altShape (gi : GenInfo) (sadt : Option TypeId) (m i : Nat) : Option (Nat × List (Option TypeId)) :=
   match sadt.bind (gi.ctors.lookup ·) with
   | some cs =>
     if cs.length == m then (cs[i]?).map fun fs => (fs.length, fs.map adtOf)
-    else (gi.caseArity m i).map fun n => (n, List.replicate n none)
-  | none => (gi.caseArity m i).map fun n => (n, List.replicate n none)
+    else none
+  | none => none
 
 /-- Representation of an expression's value as seen by a continuation (`none`: the code
 never continues — a `fail` is reached first).  Mirrors `genK`. -/
@@ -579,19 +552,21 @@ def genK (gi : GenInfo) (sc : SelfCtx) : Nat → Nat → CEnv → IRExpr → Con
         if g < gi.ng then bindOrRet s!"(g{g} ())" none d c
         else bindOrRet "(stuckV \"unknown definition\")" none d c
     | .con t k args =>
-      let plain := genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
-        c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
-      -- a large closed constant is embedded as its encoding (`encConst` is `none` for arrays)
+      -- a large closed constant is embedded as its encoding (`encConst` is `none` for arrays);
+      -- its subterms are then not generated at all (WG-6262: generating them as well cost
+      -- O(size x depth) string work per constant and made the input data of a program unbuildable)
       match (match constValue e with
           | some v => if irNodes e ≥ constThreshold then encConst v else none
           | none => none) with
       | some s => bindOrRet s!"(constV {s.quote})" none d c
-      | none => plain
+      | none =>
+        genArgs gi sc c.rt fuel d ce args [] fun d1 xs =>
+          c.apply d1 s!"(ncon {t.quote} {k} [{", ".intercalate (xs.map fun (x, r) => boxSrc r x)}])" none
     | .case s alts =>
       genK gi sc fuel d ce s (.k (fun d1 x r =>
         let body (ac : Cont) := s!"(caseOn {boxSrc r x} (fun tag fs{d1} => match tag, fs{d1} with" ++
           genAlts gi sc fuel alts.length (exprAdt gi sc ce s) d1 ce 0 alts ac ++
-          " | _, _ => stuckV \"missing case alternative\"))"
+          s!" | t{d1}, f{d1} => stuckV (\"missing case alternative: tag \" ++ toString t{d1} ++ \" with \" ++ toString f{d1}.length ++ \" fields\")))"
         match c with
         | .ret _ => body c
         | .k _ _ => bindOrRet (body (.ret none)) none d1 c) c.rt)
@@ -688,10 +663,17 @@ def genDirect (prog : IRProgram) (gi : GenInfo) (g : Nat) : String :=
     let body := match chain.getLast? >>= (prog.funs[·]?) with
       | some fn => fn.body
       | none => .fail "missing function"
+    let code := genK gi (.glob g k) (irFuel body) 0 ⟨locals, "[]", adts⟩ body (.ret res)
+    -- the chain's closures are built only when the body refers to one (WG-6262: building all of
+    -- them on every call was the dominant allocation of a direct call); `s<j>` captures `s<m>`,
+    -- m < j, so the closures up to the highest referenced one are built
+    let toks : List String := (code.split (fun c => !(c.isAlphanum || c == '_'))).toList.map (·.toString)
+    let used := (List.range k).filter fun j => toks.contains s!"s{j}"
+    let needed := used.foldl (fun n j => max n (j + 1)) 0
     s!"/-- {(prog.globals[g]?.map (·.name)).getD ""} (direct) -/\n" ++
     header s!"G{g}" (" ".intercalate ((List.range k).map fun j => s!"(x{j} : {(pr j).ty})")) res
       (gi.monad (.glob g k)) ++
-      "(" ++ String.join selfs ++ genK gi (.glob g k) (irFuel body) 0 ⟨locals, "[]", adts⟩ body (.ret res) ++ ")\n"
+      "(" ++ String.join (selfs.take needed) ++ code ++ ")\n"
 
 def genGlobal (gi : GenInfo) (i : Nat) (g : IRGlobal) : String :=
   s!"/-- {g.name} -/\n" ++ header s!"g{i}" "(_ : Unit)" ++
@@ -806,13 +788,40 @@ def genLean (prog : IRProgram) (m : AuthorityManifest) (tys : GenTypes := {}) (i
   else
     "    (NoemaShell.Rt.runMain NoemaGen.authority NoemaGen.manifestJson args NoemaGen.entry)\n")
 
+mutual
+/-- Algebraic type ids a kernel type mentions. -/
+def adtsOf : Ty → List TypeId
+  | .array e => adtsOf e
+  | .arrow a _ b => adtsOf a ++ adtsOf b
+  | .adt t args => t :: adtsOfs args
+  | _ => []
+def adtsOfs : List Ty → List TypeId
+  | [] => []
+  | t :: ts => adtsOf t ++ adtsOfs ts
+end
+
+/-- The types reachable from `todo` through constructor fields (`acc`: those already visited). -/
+def reachTypes (s : Snapshot) : Nat → List TypeId → List TypeId → List TypeId
+  | 0, _, acc => acc
+  | _ + 1, [], acc => acc
+  | n + 1, t :: todo, acc =>
+    if acc.contains t then reachTypes s n todo acc
+    else match s.toProgram.type? t with
+      | some td => reachTypes s n (todo ++ td.ctors.flatMap (fun c => c.fields.flatMap adtsOf)) (t :: acc)
+      | none => reachTypes s n todo (t :: acc)
+
 /-- Kernel facts of a lowered program from the (type-checked) snapshot it was lowered from:
 `genLean`'s known functions take and return native scalars where the definitions' types
 say so, and `case` alternatives bind fields as locals where constructor counts decide the
-arity. -/
-def snapshotTypes (s : Snapshot) (prog : IRProgram) : GenTypes :=
-  let tids := (prog.funs.flatMap (fun f => conSitesE f.body) ++
-    prog.globals.flatMap (fun g => conSitesE g.body) ++ conSitesE prog.entry).map (·.1) |>.eraseDups
+arity.  `roots` are kernel types of run-time data that the program does not construct (the
+entry's input, WG-6261): their declarations, and those of the types their fields reach, are
+included, so no `case` on such a value falls back to the arity of another type's constructor
+with the same tag (WG-6262: that fallback made `missing case alternative` on the input). -/
+def snapshotTypes (s : Snapshot) (prog : IRProgram) (roots : List Ty := []) : GenTypes :=
+  let built := (prog.funs.flatMap (fun f => conSitesE f.body) ++
+    prog.globals.flatMap (fun g => conSitesE g.body) ++ conSitesE prog.entry).map (·.1)
+  let tids := reachTypes s (4 * (built.length + roots.length) + 1024) (built ++ roots.flatMap adtsOf) []
+    |>.eraseDups
   { globals := prog.globals.map fun g => (s.toProgram.def? g.name).map (·.ty)
     ctors := tids.filterMap fun t => (s.toProgram.type? t).map fun td => (t, td.ctors.map (·.fields)) }
 

@@ -427,8 +427,10 @@ structure Cfg where
   values : Bool := false
   valley : Bool := false
   gccValley : Bool := false
+  genProfile : Bool := false
 
 def parseArgs : List String → Cfg → Cfg
+  | "--gen-profile" :: r, c => parseArgs r { c with genProfile := true }
   | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
   | "--skip-ref" :: r, c => parseArgs r { c with skipRef := true }
   | "--skip-native" :: r, c => parseArgs r { c with skipNative := true }
@@ -765,6 +767,29 @@ def main (args : List String) : IO UInt32 := do
         | _ => "other outcome"
       log s!"reference machine [{label}]: {ms r0 r1} ms, {steps} steps ({rate nInst (ms r0 r1)} inst/s, {rate steps (ms r0 r1)} steps/s) {res}"
       summary := summary ++ [s!"ref[{label}] ms={ms r0 r1} steps={steps}"]
+  -- 4c0 (WG-6262). Stage timings of native generation for one entry, no build.
+  if cfg.genProfile then
+    let entry := s!"{pre}.NynPlugin.emitC"
+    let p0 ← IO.monoMsNow
+    match ← Exec.prepare st permit (.obj [("entry", .str entry)]) with
+    | .error e => log s!"prepare failed: {e.2.1}"
+    | .ok (prog, man, rv, _, _) =>
+      let p1 ← IO.monoMsNow
+      let nCon := (prog.funs.flatMap (fun f => Noema.Backend.conSitesE f.body)).length
+      log s!"prepare: {ms p0 p1} ms; funs={prog.funs.length} globals={prog.globals.length} con sites in funs={nCon}"
+      let tys := Noema.Backend.snapshotTypes rv.snapshot prog
+      let p2 ← IO.monoMsNow
+      log s!"snapshotTypes: {ms p1 p2} ms; globals with types={tys.globals.length} ctors={tys.ctors.length}"
+      let gi0 := Noema.Backend.GenInfo.of prog tys
+      let p3 ← IO.monoMsNow
+      log s!"GenInfo.of: {ms p2 p3} ms; chains={gi0.chains.size}"
+      let pu := Noema.Backend.pureFunctions prog gi0
+      let p4 ← IO.monoMsNow
+      log s!"pureFunctions: {ms p3 p4} ms; pure={(pu.filter id).size} of {pu.size}"
+      let src := Noema.Backend.genLean prog man tys false
+      let p5 ← IO.monoMsNow
+      log s!"genLean: {ms p4 p5} ms; {src.utf8ByteSize} bytes"
+    return 0
   -- 4c. native backend through the API
   if !cfg.skipNative then
     for (entry, label) in [("cemit.main.input", "input only"), ("cemit.main.lower", "lower only"),
@@ -777,27 +802,15 @@ def main (args : List String) : IO UInt32 := do
       let exe? ← match str? cj ["exe"] with
         | some e => pure (some e)
         | none => do
+          -- WG-6262: no patched fallback; a failed compile.native is reported as it is
           log s!"native [{label}]: compile.native failed after {ms n0 n1} ms: {cut cresp 300}"
-          -- the same build with the generated module's heartbeat limit lifted (the only change)
-          match ← Exec.prepare st permit (.obj [("entry", .str entry)]) with
-          | .error _ => pure none
-          | .ok (prog, man, _, _, _) =>
-            match Noema.Backend.genLeanChecked prog man with
-            | .error w => do log s!"  generate: {w}"; pure none
-            | .ok src0 =>
-              let src := src0.replace "set_option maxRecDepth 100000\n" "set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n"
-              let b0 ← IO.monoMsNow
-              match ← NativeBuild.buildNative repo src with
-              | .error f => do log s!"  patched build failed: {cut f.render 600}"; pure none
-              | .ok b => do
-                let b1 ← IO.monoMsNow
-                log s!"  patched build (maxHeartbeats 0): {ms b0 b1} ms, generated Lean {src.utf8ByteSize} bytes, cached={b.cached}"
-                pure (some b.exe.toString)
+          pure none
       match exe? with
       | none => log s!"native [{label}]: no executable"
       | some exe =>
         let r0 ← IO.monoMsNow
-        let o ← IO.Process.output { cmd := exe }
+        -- WG-6262: every native run goes through the sandbox, with a memory cap of 8 GiB and a wall limit
+        let o ← Sandbox.launch exe [] "" { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 120000 }
         let r1 ← IO.monoMsNow
         let (_, outcome) := NativeRun.splitOutcome o.stdout
         let agree := if entry == "cemit.main.emit" || entry == "cemit.main.linear" then
