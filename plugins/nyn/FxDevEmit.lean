@@ -106,7 +106,7 @@ partial def inlineC (path : String) (seen : IO.Ref (List String)) : IO String :=
     | some name =>
       let base := (System.FilePath.mk name).fileName.getD name
       let mut found : Option String := none
-      for c in [(dir / name).toString, s!"{effectDir}/{base}", s!"{runtimeDir}/{base}"] do
+      for c in [(dir / name).toString, (dir / ".." / "runtime" / name).toString, s!"{effectDir}/{base}", s!"{runtimeDir}/{base}"] do
         if found.isNone && (← System.FilePath.pathExists c) then found := some c
       match found with
       | none => out := out ++ line ++ "\n"
@@ -134,8 +134,27 @@ def bundleCmd (repo out : String) : IO UInt32 := do
   IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
   return 0
 
+/-- The same unit with a machine that touches no Vulkan and a driver that replays recorded commands
+(`plugins/nyn/harness/dev_smoke.c`, `scripts/devtrace.py`): the agreement run of the logic and the glue. -/
+def smokeCmd (repo out : String) : IO UInt32 := do
+  let gen ← match ← emitText with
+    | .ok t => pure t
+    | .error e => do IO.println s!"FAIL {e}"; return 1
+  let r := System.FilePath.mk repo
+  let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
+  let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
+  let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
+    (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
+    (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++
+    (← inl "plugins/nyn/harness/dev_stub.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "\n" ++
+    (← inl "plugins/nyn/harness/dev_smoke.c")
+  IO.FS.writeFile out text
+  IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
+  return 0
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | ["emit", out] => emitCmd out
   | ["bundle", repo, out] => bundleCmd repo out
+  | ["smoke", repo, out] => smokeCmd repo out
   | _ => do IO.println "usage: noema-fxdevemit emit OUT.c | bundle REPO OUT.c"; return 2

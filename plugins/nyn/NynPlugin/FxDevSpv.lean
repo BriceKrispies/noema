@@ -174,7 +174,7 @@ def capRow (cap : Nat) : Nat :=
 
 /-! ## The SPIR-V scan (`nyn_dv_spv_scan_words`) -/
 
-def spvMagic : Nat := 117440515
+def spvMagic : Nat := 119734787
 def entryNameMax : Nat := 128
 
 structure Scan where
