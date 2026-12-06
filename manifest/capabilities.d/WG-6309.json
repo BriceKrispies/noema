@@ -1,0 +1,47 @@
+[
+  {
+    "capability": "General GPU host interface in core: eight default-denied host operations (host.gpu.open, close, create, destroy, write, submit, present, read; kinds 40 to 47) with closed kernel signatures, argument-shape checks in the C runtime and a weak executor hook; the reference plan decodes them and the model host refuses them (WG-6309, G2)",
+    "status": "partial",
+    "modules": [
+      "Noema.Authority.Host",
+      "Noema.Backend.Host",
+      "NoemaShell.Rt",
+      "NoemaTests.CBackend",
+      "NoemaShell.Sandbox"
+    ],
+    "limitations": [
+      "The subject is the unit: a grant is whole-GPU authority, narrowed only by the OS sandbox",
+      "The reference machine answers these operations only with a refusal; a runtime text that links no GPU executor answers an authorized request with a failed outcome",
+      "No executor is linked yet: the handlers (graphics submission, render family, device family) are G4 to G6"
+    ]
+  },
+  {
+    "capability": "The pure validators and decoders of nyn's GPU executor as Noema definitions compiled by the Noema C backend: render description and bindings, pipeline keys and fingerprints, resource and image shapes, the render graph parser (header, resources, uploads, passes) and its dump, device payload lengths, formats, SHA-256 and the SPIR-V scan. Agrees with nyn's own C (nyn_effects.c built with the pinned gcc) run sandboxed (WG-6309, G1)",
+    "status": "partial",
+    "modules": [
+      "NynPlugin.FxGpuWire",
+      "NynPlugin.FxGpuRender",
+      "NynPlugin.FxGpuGraph",
+      "NynPlugin.FxGpuDevice",
+      "NynPlugin.FxGpuAgree",
+      "NynPlugin.FxGpuCases",
+      "GpuAgree"
+    ],
+    "limitations": [
+      "Agreement is established by scripts/gpuagree.sh (a coordinator step), not by the routine suite",
+      "The device family's Vulkan paths, JSON manifest parser and file loading are not ported (G6)",
+      "By-reference pipeline blobs are excluded from the generated graph cases: nyn dereferences program memory there"
+    ]
+  },
+  {
+    "capability": "The minimal Vulkan shim codegen/runtime/noema_fx_vk.c: 89 named Vulkan commands resolved from the loader module through a per-batch cache and forwarded with no decision. Compiles without warnings under -Wall -Wextra -Werror with the pinned gcc; never run against a device (WG-6309, G3)",
+    "status": "partial",
+    "modules": [
+      "codegen/runtime/noema_fx_vk.c"
+    ],
+    "limitations": [
+      "Not exercised: creating an instance or a device is a coordinator GPU session",
+      "The Vulkan loader and the driver behind it are trusted"
+    ]
+  }
+]
