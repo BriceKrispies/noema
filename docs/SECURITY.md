@@ -201,12 +201,15 @@ claimed, in the environment that was pinned. Four rules make that checkable:
   says `builtBy: "noema"`, names an `artifact`, and names the executable's own SHA-256. The provenance record is
   a claim checked against the repository's list, not a signature; the Noema build that writes it is the work of
   WG-6235 (P4) and is not in this change. Negative fixture: the golden-1 hash is refused even with a Noema claim.
-- **Every golden field pinned.** A golden field that is absent or null (`worldFiles`, `worldFileCount`,
-  `sceneSha256`, `ncamSha256`, `stage`, `size`, `warmup`, `gpus`, `driverFiles`, the executable and the shader
-  directory) is unpinned, and a comparison that has an unpinned field can only be `proved-nothing`. `identical`
-  also needs every golden pose present and equal. `plugins/nyn/examples/render/golden1.env.json` pins what the
-  golden-1 inputs say; `gpus` and `driverFiles` are still null because the golden-1 capture did not record the GPU
-  or its driver, so no golden-1 comparison can be `identical` until a harness run has recorded them.
+- **The golden fixes the environment; the executable is the subject (WG-6330).** The golden's environment
+  (`worldFiles`, `worldFileCount`, `sceneSha256`, `ncamSha256`, `size`, `warmup`, `gpus`, `driverFiles`, the shader
+  directory, and `stage` when the golden lists staged DLLs) must be pinned (not absent or null) and must agree with
+  the run's record, or the comparison is `proved-nothing`. The run's executable is not compared with the golden's
+  hash. Instead the run's record names the executable (`exe`), the file on disk must have the hash the run recorded,
+  and `<exe>.provenance.json` must be an accepted Noema record for that hash (`noemaBuiltGate`). Without that,
+  `proved-nothing` with the reason listed in `reasons`. `identical` also needs every golden pose present and equal.
+  `plugins/nyn/examples/render/golden1.env.json` pins what the golden-1 inputs say; its `gpus` and `driverFiles`
+  were copied from the first harness run that recorded them (out/render/3), not from the golden-1 capture.
 
 The GPU name and driver version are read with `Win32_VideoController`, the display driver files with
 `InstalledDisplayDrivers`. These are what the machine reports; they pin the run to a driver only as far as the

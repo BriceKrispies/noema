@@ -16,8 +16,10 @@ holds what is specific to nyn's renderer:
 * the pins of the harness (`plugins/nyn/pins/render.json`): the launcher and the supervisor by SHA-256, and the
   executables built by nyn, which the Noema-built gate refuses;
 * the golden manifest's sections (`## png`, `## exe and spv`) and the golden environment JSON, and
-  the verdict rule: `identical` only when every golden field is pinned, the run's environment agrees with it, and
-  every golden pose was compared equal.
+  the verdict rule (`NynPlugin.Verdict`): the golden fixes the environment (world, shaders, scene, camera, size,
+  warmup, drivers, GPUs, and staged DLLs if the golden had any); the subject is the run's executable, which must be
+  the file the run recorded and carry an accepted Noema provenance record (WG-6330).  `identical` only when every
+  golden field is pinned, the environment agrees, the subject is accepted, and every golden pose was compared equal.
 
 Comparison is bound to a run: `render.compare` takes the run directory of a `render.poses` result, whose sealed
 record (`NoemaShell.Harness.readRecord`) supplies the PNG hashes and the environment.  Caller-supplied hashes are
@@ -198,8 +200,10 @@ def renderEnvironment (p : J) : IOR := ExceptT.run do
 
 /-! ## render.compare -/
 
-/-- Environment fields compared with the golden's.  Every one must be pinned in the golden (see `unpinnedFields`). -/
-def envKeys : List String := ["exeSha256", "worldFiles", "worldFileCount", "sceneSha256", "ncamSha256", "stage", "size",
+/-- Environment fields compared with the golden's.  Every one must be pinned in the golden (see `unpinnedFields`).
+The executable is not here: it is the subject under test, checked by `subjectOf`.  The staged DLLs are compared
+only when the golden lists some (see `goldenStaged`). -/
+def envKeys : List String := ["worldFiles", "worldFileCount", "sceneSha256", "ncamSha256", "size",
   "warmup", "gpus", "driverFiles"]
 
 def objKvs : J → List (String × J)
@@ -220,6 +224,23 @@ def spvDiff (golden run : J) : List J :=
   else [J.obj [("field", .str "spvFiles"), ("goldenFiles", .num g.length), ("runFiles", .num r.length),
                ("hashMismatch", .arr bad), ("missingInRun", .arr missing), ("extraInRun", .arr extra)]]
 
+/-- One pinned field of the golden against the run's record: a difference, or none (absent or null golden fields
+are not compared here; `unpinnedFields` reports them). -/
+def fieldDiff (golden run : J) (k : String) : Option J :=
+  match golden.get? k with
+  | none | some .null => none
+  | some g =>
+    match run.get? k with
+    | some r => if r.render == g.render then none else some (.obj [("field", .str k), ("golden", g), ("run", r)])
+    | none => some (.obj [("field", .str k), ("golden", g), ("run", .str "not recorded by the run")])
+
+/-- The golden lists staged DLLs (a non-empty `stage`).  An empty list means the golden run staged nothing, so the
+run's staged DLLs are not part of the fixed environment. -/
+def goldenStaged (golden : J) : Bool :=
+  match golden.get? "stage" with
+  | some (.arr (_ :: _)) => true
+  | _ => false
+
 /-- Differences between the golden's environment and the run's, for the fields the golden pins. -/
 def envDiffs (golden run : J) : List J :=
   (match golden.get? "spvFiles" with
@@ -227,25 +248,20 @@ def envDiffs (golden run : J) : List J :=
      | some r => spvDiff (golden.get? "spvFiles" |>.getD .null) r
      | none => [J.obj [("field", .str "spvFiles"), ("run", .str "not recorded by the run")]]
    | _ => []) ++
-  envKeys.filterMap fun k =>
-    match golden.get? k with
-    | none | some .null => none
-    | some g =>
-      match run.get? k with
-      | some r => if r.render == g.render then none else some (.obj [("field", .str k), ("golden", g), ("run", r)])
-      | none => some (.obj [("field", .str k), ("golden", g), ("run", .str "not recorded by the run")])
+  (if goldenStaged golden then (fieldDiff golden run "stage").toList else []) ++
+  envKeys.filterMap (fieldDiff golden run)
 
 /-- The golden's fields that are not pinned (absent or null): a comparison against them proves nothing. -/
 def unpinnedFields (golden : J) : List String :=
   (envKeys.filter fun k => match golden.get? k with | none | some .null => true | _ => false) ++
+  (match golden.get? "stage" with | some (.arr _) => [] | _ => ["stage"]) ++
   (match golden.get? "spvFiles" with | some (.obj _) => [] | _ => ["spvFiles"])
 
-/-- The golden's environment as far as the manifest records it (the `## exe and spv` section). -/
+/-- The golden's environment as far as the manifest records it (the `## exe and spv` section's shader files).
+The executable line of that section is not an environment field: the subject is checked by `subjectOf`. -/
 def manifestEnv (others : List ManifestEntry) : List (String × J) :=
-  let exe := others.find? (·.name == "nemora_render.exe")
   let spv := others.filter (·.name.startsWith "spv/")
-  (match exe with | some e => [("exeSha256", .str e.hash)] | none => []) ++
-  (if spv.isEmpty then [] else [("spvFiles", J.obj (spv.map fun e => (e.name, J.str e.hash)))])
+  if spv.isEmpty then [] else [("spvFiles", J.obj (spv.map fun e => (e.name, J.str e.hash)))]
 
 def mergeEnv (a b : List (String × J)) : J :=
   .obj (a ++ b.filter fun (k, _) => !a.any (·.1 == k))
@@ -259,7 +275,44 @@ def recordedPngs (rj : J) : List (String × String) :=
       | _, _ => none
   | _ => []
 
-def renderCompare (p : J) : IOR := do
+/-- The executable a sealed run record names: its `exe` member; for a record written before that member existed,
+the `-Exe` argument of its supervisor command line, or the second word of a one-shot launcher line.  Either way the
+hash the run recorded must match the file on disk (see `subjectOf`), so a wrong path is refused, not trusted. -/
+def recordedExe (rj : J) : Option System.FilePath :=
+  match (rj.get? "exe").bind J.getStr? with
+  | some e => some (System.FilePath.mk e)
+  | none =>
+    match (rj.get? "commandLine").bind J.getStr? with
+    | none => none
+    | some cl =>
+      let ws := (cl.splitOn " ").toArray
+      match ws.findIdx? (· == "-Exe") with
+      | some i => (ws[i + 1]?).map System.FilePath.mk
+      | none => (ws[1]?).map System.FilePath.mk
+
+/-- The subject of a comparison: the run's executable, as the run recorded it.  It must be the file on disk, and it
+must carry an accepted Noema provenance record beside it (`noemaBuiltGate`: builtBy noema, an artifact, the same
+hash, not a known nyn-built executable).  Returns a summary, or the reason it is refused. -/
+def subjectOf (repo : System.FilePath) (rj : J) : IO (Except String J) := do
+  let some exe := recordedExe rj | return .error "the run record names no executable"
+  let some recSha := ((rj.get? "environment").bind (·.get? "exeSha256")).bind J.getStr?
+    | return .error "the run record names no executable hash"
+  unless ← exe.pathExists do return .error s!"executable {exe} is not on disk"
+  let diskSha ← sha256File exe
+  unless diskSha == recSha do
+    return .error s!"executable {exe} is not the one the run recorded (sha256 {diskSha}, run recorded {recSha})"
+  let pins ← match ← loadPins repo with
+    | .ok x => pure x
+    | .error e => return .error e
+  let prov ← readJsonFile (System.FilePath.mk (exe.toString ++ ".provenance.json"))
+  match noemaBuiltGate diskSha prov pins.nynBuiltExe with
+  | .error e => pure (.error e)
+  | .ok () =>
+    let artifact := ((prov.bind (·.get? "artifact")).bind J.getStr?).getD ""
+    pure (.ok (.obj [("exe", .str exe.toString), ("exeSha256", .str diskSha), ("provenance", .str "accepted"),
+                     ("artifact", .str artifact)]))
+
+def renderCompare (repo : System.FilePath) (p : J) : IOR := do
   if (p.get? "dir").isSome || (p.get? "spv").isSome || (p.get? "exe").isSome then
     return (.error (eParams, "render.compare takes run (the run directory of a render.poses result) and manifest; dir, spv and exe are not accepted (WG-6271): the run's record supplies the hashes and the environment", .null))
   let runS := optStr p "run" ""
@@ -304,11 +357,26 @@ def renderCompare (p : J) : IOR := do
                 ("actual", .str (c.actual.getD ""))]
   let diffs := envDiffs golden runEnv
   let unpinned := unpinnedFields golden
-  let (verdict, code) := verdictOf (equal + different) different missing (!diffs.isEmpty) (!unpinned.isEmpty)
+  let subject ← subjectOf repo recJ
+  let subjectRefused := match subject with | .error _ => true | .ok _ => false
+  let subjectJ := match subject with
+    | .ok j => j
+    | .error e => .obj [("refused", .str e)]
+  let (verdict, code) := verdictOf (equal + different) different missing (!diffs.isEmpty) (!unpinned.isEmpty) subjectRefused
+  -- why the verdict is not identical or different, one line per cause
+  let reasons : List String :=
+    (match subject with | .error e => [s!"subject: {e}"] | .ok _ => []) ++
+    (if diffs.isEmpty then [] else
+      [s!"environment differs: {", ".intercalate (diffs.map fun d => (d.get? "field").bind J.getStr? |>.getD "?")}"]) ++
+    (if unpinned.isEmpty then [] else [s!"unpinned golden fields: {", ".intercalate unpinned}"]) ++
+    (if equal + different == 0 then ["nothing compared"] else []) ++
+    (if missing > 0 then [s!"{missing} pose(s) missing"] else [])
   pure (.ok (.obj [("verdict", .str verdict), ("exitCode", .num code),
     ("run", .str runDir.toString),
     ("equal", .num equal), ("different", .num different), ("missing", .num missing),
     ("complete", .bool (missing == 0 && !pngs.isEmpty)),
+    ("subject", subjectJ),
+    ("reasons", .arr (reasons.map J.str)),
     ("unpinnedGoldenFields", .arr (unpinned.map J.str)),
     ("environmentDifferences", .arr diffs),
     ("poses", .arr results)]))
@@ -327,7 +395,7 @@ def renderSheet (p : J) : IOR := do
 
 def descriptions : List (String × String) :=
   [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher, requireNoemaBuilt (true: the executable needs a provenance record <exe>.provenance.json naming Noema as its builder and not a known nyn-built hash). The launcher and the supervisor must be the files pinned in plugins/nyn/pins/render.json. Returns PNG sha256s, the environment record (exe, spv, world listing, scene and camera, DLLs, GPU, driver files), sandbox flags and the log path. Writes the sealed record result.json (with env.json) in the run directory."),
-   ("render.compare", "Compare the PNGs of a render.poses run with a golden manifest (lines '<sha256> *name', section '## png'). Params: run (the run directory returned by render.poses), manifest, env (optional golden environment JSON; a golden field that is absent or null is unpinned). The hashes and the environment come only from the run's sealed record; a directory that is not a run record (for example copied golden PNGs) is refused, and so is a run whose PNGs changed since it was recorded. Verdict identical | different | proved-nothing (an environment difference, an unpinned golden field, a missing pose or nothing compared); exitCode 0 | 1 | 2. CPU only."),
+   ("render.compare", "Compare the PNGs of a render.poses run with a golden manifest (lines '<sha256> *name', section '## png'). Params: run (the run directory returned by render.poses), manifest, env (optional golden environment JSON; a golden field that is absent or null is unpinned). The hashes and the environment come only from the run's sealed record; a directory that is not a run record (for example copied golden PNGs) is refused, and so is a run whose PNGs changed since it was recorded. Verdict identical | different | proved-nothing (an environment difference, an unpinned golden field, a subject without accepted Noema provenance, a missing pose or nothing compared); the reasons are listed; exitCode 0 | 1 | 2. The golden fixes the environment; the run's executable is the subject: it must be the recorded file and carry <exe>.provenance.json naming Noema and its hash. CPU only."),
    ("render.sheet", "Contact sheet of a directory of renders by running contact_sheet.py. Params: dir, out (default <dir>/../sheet.png), script."),
    ("render.environment", "The environment record of given inputs without a run (the record render.poses writes). Params: exe, world, spv, ncam, scene, stage [dll paths], size, warmup. CPU only.")]
 
@@ -336,7 +404,7 @@ def methods (repo : System.FilePath) :
     List (String × String × (Server → J → IO (Except (Int × String × J) J))) :=
   descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "render.poses" then renderPoses repo sv j
-                       else if n == "render.compare" then renderCompare j
+                       else if n == "render.compare" then renderCompare repo j
                        else if n == "render.environment" then renderEnvironment j else renderSheet j)
 
 end NynPlugin.Render
