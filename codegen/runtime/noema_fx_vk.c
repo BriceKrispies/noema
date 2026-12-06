@@ -233,6 +233,7 @@ typedef struct {
 /* the interface, for a translation unit that appends this file to its own */
 void noema_vk_cache_clear(noema_vk_cache *cache);
 const char *noema_vk_name(int32_t slot);
+void *noema_vk_module(noema_vk_cache *cache);
 void *noema_vk_proc(noema_vk_cache *cache, int32_t slot);
 void *noema_vk_proc_either(noema_vk_cache *cache, int32_t first, int32_t second);
 void *noema_vk_get_instance_proc(noema_vk_cache *cache, void *instance, const char *name);
@@ -306,6 +307,7 @@ int32_t noema_vkGetBufferMemoryRequirements(noema_vk_cache *cache, void *device,
 int32_t noema_vkGetDeviceQueue(noema_vk_cache *cache, void *device, uint32_t family, uint32_t index, void **out);
 int32_t noema_vkGetImageMemoryRequirements(noema_vk_cache *cache, void *device, uint64_t image, void *requirements);
 int32_t noema_vkGetPhysicalDeviceFeatures(noema_vk_cache *cache, void *physicalDevice, void *features);
+int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *instance, void *physicalDevice, void *features);
 int32_t noema_vkGetPhysicalDeviceImageFormatProperties(noema_vk_cache *cache, void *physicalDevice, uint32_t format, uint32_t type, uint32_t tiling, uint32_t usage, uint32_t flags, void *properties);
 int32_t noema_vkGetPhysicalDeviceMemoryProperties(noema_vk_cache *cache, void *physicalDevice, void *properties);
 int32_t noema_vkGetPhysicalDeviceProperties(noema_vk_cache *cache, void *physicalDevice, void *properties);
@@ -351,6 +353,12 @@ static void *noema_vk_module_of(noema_vk_cache *cache)
     }
   }
   return cache->module;
+}
+
+/* the loader module of the cache, or NULL when the process has none (a probe: nothing is called) */
+void *noema_vk_module(noema_vk_cache *cache)
+{
+  return noema_vk_module_of(cache);
 }
 
 /* one command, resolved at most once per cache; NULL for a command the loader does not export */
@@ -747,7 +755,8 @@ int32_t noema_vkCreateComputePipelines(noema_vk_cache *cache, void *device, uint
 
 int32_t noema_vkCreateDebugUtilsMessengerEXT(noema_vk_cache *cache, void *instance, const void *createInfo, const void *allocator, uint64_t *out)
 {
-  int32_t (*fn)(void *, const void *, const void *, uint64_t *) = (int32_t (*)(void *, const void *, const void *, uint64_t *))noema_vk_proc(cache, NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT);
+  /* an instance extension command: the loader does not export it, `vkGetInstanceProcAddr` resolves it */
+  int32_t (*fn)(void *, const void *, const void *, uint64_t *) = (int32_t (*)(void *, const void *, const void *, uint64_t *))noema_vk_get_instance_proc(cache, instance, noema_vk_names[NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT]);
 
   if (fn == NULL) {
     return NOEMA_VK_NOT_PRESENT;
@@ -929,7 +938,7 @@ int32_t noema_vkDestroyCommandPool(noema_vk_cache *cache, void *device, uint64_t
 
 int32_t noema_vkDestroyDebugUtilsMessengerEXT(noema_vk_cache *cache, void *instance, uint64_t messenger, const void *allocator)
 {
-  void (*fn)(void *, uint64_t, const void *) = (void (*)(void *, uint64_t, const void *))noema_vk_proc(cache, NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT);
+  void (*fn)(void *, uint64_t, const void *) = (void (*)(void *, uint64_t, const void *))noema_vk_get_instance_proc(cache, instance, noema_vk_names[NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT]);
 
   if (fn == NULL) {
     return NOEMA_VK_NOT_PRESENT;
@@ -1315,4 +1324,18 @@ int32_t noema_vkWaitForFences(noema_vk_cache *cache, void *device, uint32_t coun
     return NOEMA_VK_NOT_PRESENT;
   }
   return fn(device, count, fences, waitAll, timeout);
+}
+
+/* A command outside the loader's table: `vkGetPhysicalDeviceFeatures2` is resolved through the instance. */
+#define NOEMA_VK_SLOT_GETPHYSICALDEVICEFEATURES2 89
+
+int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *instance, void *physicalDevice, void *features)
+{
+  void (*fn)(void *, void *) = (void (*)(void *, void *))noema_vk_get_instance_proc(cache, instance, "vkGetPhysicalDeviceFeatures2");
+
+  if (fn == NULL) {
+    return NOEMA_VK_NOT_PRESENT;
+  }
+  fn(physicalDevice, features);
+  return 0;
 }

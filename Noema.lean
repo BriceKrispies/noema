@@ -106,3 +106,13 @@ import Noema.Primitive.Admit
 import Noema.Primitive.Agreement
 import Noema.Primitive.Plan
 import Noema.Bench.Stats
+import Noema.Cost.Graph
+import Noema.Cost.Greedy
+import Noema.Cost.Prim
+import Noema.Cost.Machine
+import Noema.Cost.Run
+import Noema.Cost.Main
+import Noema.Cost.Report
+import Noema.Cost.Spec
+import Noema.Cost.Examples
+import Noema.Api.Cost

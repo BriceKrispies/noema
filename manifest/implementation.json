@@ -671,6 +671,40 @@
    "capability":
    "nyn canon digest table (nyn.canon.v1) recomputed from a decoded NMIR module"},
   {"status": "implemented",
+   "source": "WG-6234.json",
+   "modules":
+   ["NynPlugin.NmirValue",
+    "NynPlugin.Adapt",
+    "NynPlugin.Import",
+    "NynPlugin.Lower",
+    "Codegen.C",
+    "Codegen.Tail"],
+   "limitations":
+   ["the emitter's output is tested (byte-identical to compiled Lean, trace replay), not proven",
+    "debug section, contract and target descriptions of NMIR are not carried"],
+   "capability":
+   "nyn MIR to C emitter as committed Noema definitions: NMIR value object, adapter, lowering, printer, run natively in the sandbox"},
+  {"status": "implemented",
+   "source": "WG-6234.json",
+   "modules": ["plugins/nyn/NynBuild.lean"],
+   "limitations":
+   ["gcc and the nyn runtime and executors objects are trusted",
+    "provenance is a claim, not a signature"],
+   "capability":
+   "pinned MinGW gcc compile and link of the emitted C through tool objects, with a provenance record"},
+  {"status": "implemented",
+   "source": "WG-6234.json",
+   "modules":
+   ["NynPlugin.HostTrace",
+    "NynPlugin.CommandGate",
+    "plugins/nyn/NynReplay.lean"],
+   "limitations":
+   ["covers the recorded golden-1 trace only",
+    "the gate does not see payload contents",
+    "the gate runs in the harness, not in the executable"],
+   "capability":
+   "input-side replay of a nyn host trace through an executable in the sandbox, and the valley command policy through Noema.Gate.filter"},
+  {"status": "implemented",
    "source": "WG-6238.json",
    "modules":
    ["Noema.Evidence.Obligation", "NoemaShell.ProofCheck", "NoemaShell.Sandbox"],
@@ -1089,6 +1123,36 @@
    "capability":
    "Run-time data arguments: expr.eval accepts arg ({value: <value object id>} or {ty, hex}), checked against its type (DataVal.check_sound) and applied through applyConfig (applyConfig_typed, applyData_safe); compile.native/exec.native accept entries A -[E]-> τ whose input is supplied to exec.native as input and handed to the executable on stdin, so the generated program never embeds its input"},
   {"status": "implemented",
+   "source": "WG-6262.json",
+   "modules": ["Noema.Backend.LeanGen", "NoemaShell.Rt"],
+   "limitations":
+   ["The conversion NV.toIR / NV.ofIR and the native primitive step primApplyN are runtime code in the shell, checked by byte-identical output against the reference machine, not by a theorem; primApplyN reuses the generic array semantics (Noema.arrStep) and Prim.eval.",
+    "A constructor of a type the program neither declares nor builds cannot be converted from the run-time input; the run fails with a structured 'input: a constructor of a type the program does not know'."],
+   "capability":
+   "Native backend: constructor values with numeric tags and numeric type ids (an index into a per-program type table fixed at generation time), fields held inline up to four, converted to the reference machine's IRValue only at the boundary (outcome, host request arguments, embedded constants, run-time input)"},
+  {"status": "implemented",
+   "source": "WG-6262.json",
+   "modules": ["Noema.Backend.LeanGen"],
+   "limitations":
+   ["An alternative whose scrutinee type the kernel types do not reach (the parameter of a local lambda) takes the dynamic environment path (fields.reverse ++ env, read with envGet); on the cemit probe 10 of 719 alternatives.",
+    "Static arity relies on the program being well typed; a value of another shape gets a structured stuck outcome, not the reference outcome."],
+   "capability":
+   "Native backend: case alternatives of statically known arity bind their fields as locals (a pattern on the record); the scrutinee's type is inferred from kernel types of known functions (results of polymorphic functions instantiated from the argument types), constructors, alternative fields (declared field types with the scrutinee type's arguments substituted), let, if and array primitives"},
+  {"status": "implemented",
+   "source": "WG-6262.json",
+   "modules": ["Noema.Backend.Scalar", "Noema.Backend.LeanGen"],
+   "limitations":
+   ["A boxed buffer (constructor field, closure environment) is unboxed by a pattern match at each native primitive; a buffer carried in a field is therefore shared and a write to it copies."],
+   "capability":
+   "Native backend: byte buffers as a native representation (ByteArray) with native bytesMake/Len/Get/Set/Slice/Concat and strOfBytes, agreeing with Prim.eval (Native.sound covers them)"},
+  {"status": "implemented",
+   "source": "WG-6262.json",
+   "modules": ["Noema.Backend.ConstCode", "Noema.Api.Json"],
+   "limitations":
+   ["decConst (encConst v) = some v and quote = the characters' escapes concatenated are checked on samples (#guard), not proven."],
+   "capability":
+   "Native runtime: positional decoder for embedded constants (no character list) and a single-pass JSON string quoting"},
+  {"status": "implemented",
    "source": "WG-6267.json",
    "modules": ["Noema.Incr.Index"],
    "limitations":
@@ -1195,11 +1259,11 @@
     "Codegen.Backend.Lower",
     "codegen/runtime/noema_rt.c"],
    "limitations":
-   ["Effects (perform) are not implemented: the generated code calls nrt_perform, which reports stuck. Console and filesystem native cases are skipped by the agreement driver.",
-    "Floating-point primitives are not implemented (stuck); bytes get and set for f32 and f64 are not implemented.",
-    "Higher-order array primitives (fold, map) are not implemented.",
-    "Integers are 64-bit in C: an integer literal or result outside 64 bits is refused (stuck) rather than computed.",
+   ["Network and tool host operations are refused by the backend at compile time (NoemaTests.CBackend.refusedOps): the C runtime decides the console, clock, random and filesystem kinds only.",
+    "Filesystem host errors carry the C runtime's error text (strerror and fixed messages), not the Lean IO error text; denials and failures of the authority plan match the reference.",
+    "Integers are 64-bit in C: an integer literal, or a result such as iToInt of a value at or above 2^63, outside 64 bits is refused (stuck) rather than computed.",
     "No garbage collector: a run allocates and never frees.",
+    "callForeign is refused at compile time (not implemented by the C backend).",
     "Lean's Int division and modulo are Euclidean, matched in the runtime; the fixed-width division uses truncation, as the specification's Int.tdiv and Int.tmod."],
    "capability":
    "Noema IR to C backend (Codegen.Backend): closures with environments, constructors and case, let, global calls, explicit failure, integer and boolean and string and fixed-width and byte-buffer and array primitives, generated as ingestible Noema definitions and printed through the Codegen C printer"},
@@ -1211,10 +1275,22 @@
     "NoemaTests.NativeTest",
     "NoemaTests.NativeTestMain"],
    "limitations":
-   ["11 of 16 native cases agree; the 5 effect cases are skipped (see the backend's effects limitation), not counted as agreement.",
+   ["Agreement is recorded by the agent's scratch driver, which runs the executable without the sandbox; the official driver (noema-cbackend-test, sandboxed) is run by the coordinator on the stack.",
     "The agreement driver compiles with the documented flags -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 and -w."],
    "capability":
-   "Agreement of the C backend with the reference IR machine on the native differential cases: the ingested emitter runs on the reference machine, its C output is compiled with the pinned gcc and run in the sandbox, and its outcome line, console and exit code equal refRun's"},
+   "Agreement of the C backend with the reference IR machine: the ingested backend runs on the reference machine, its C output is compiled with the pinned gcc, and the executable's outcome line, console and exit code equal refRun's, for the native differential cases and for edge cases of floats, arrays, fixed-width integers and host authority (denials, path normalisation, filesystem under the root)"},
+  {"status": "implemented",
+   "source": "WG-6274.json",
+   "modules":
+   ["codegen/runtime/noema_rt.c",
+    "codegen/Codegen/Backend/Ir.lean",
+    "codegen/Codegen/Backend/Lower.lean",
+    "NoemaTests.CBackend"],
+   "limitations":
+   ["Verified by the agent's scratch driver on five data values (nested constructors, every literal kind, extreme integers): the output equals the reference rendering of the same value. Not in the repository's test suite.",
+    "A value whose integer is outside 64 bits is refused (stuck) rather than decoded."],
+   "capability":
+   "Run-time input of the generated program: its first stdin line is the hex of a data value's compact encoding (Noema.DataVal, format 1), decoded iteratively by nrt_input; the XExpr.inp form applies a program's entry to it (xOfProgramInput)"},
   {"status": "missing",
    "source": "WG-6274.json",
    "modules": [],
@@ -1252,9 +1328,144 @@
    ["A case alternative entered with a field count outside the arity set the annotation derived from the snapshot's type declarations gives bail; fastRun then recomputes on the reference machine",
     "fastRun returns the trimmed machine's result only for literal values and failures; other outcomes are recomputed on the reference machine"],
    "capability":
-   "Liveness-trimmed reference machine: frames and closures hold only the environment slots their continuation reads, so byte buffers and arrays bound in the environment are updated in place and the wall time per step no longer grows with the size of the data (WG-6260, WG-6279); proven to take the reference IR machine's steps in lock step (and, through lowering, Noema.run's)"}],
+   "Liveness-trimmed reference machine: frames and closures hold only the environment slots their continuation reads, so byte buffers and arrays bound in the environment are updated in place and the wall time per step no longer grows with the size of the data (WG-6260, WG-6279); proven to take the reference IR machine's steps in lock step (and, through lowering, Noema.run's)"},
+  {"status": "partial",
+   "source": "WG-6286.json",
+   "modules":
+   ["Noema.Authority.Host",
+    "Noema.Backend.Host",
+    "NoemaShell.Rt",
+    "NoemaTests.CBackend"],
+   "limitations":
+   ["Window handles are not scoped: an unscoped grant covers every window the executor issues",
+    "The reference machine answers these operations only with a refusal; the C executor (codegen/runtime/noema_win.c) performs them and has not opened a window in a check",
+    "The valley does not yet link the adapter (plugins/nyn/executor/nyn_window_input.c) or bind its placement and resolve hooks: WG-6310 does this (design section 9)",
+    "The valley's look key is unbound until the program sets it (no nyn default); the adapter's pads and raw buttons are verified only in sandboxed stub runs (design section 9)"],
+   "capability":
+   "Host vocabulary for windows and input: ten host operations (host.window.open, close, title, place, info, restore, present; host.input.capture, show, poll) with closed kernel signatures, default-denied by Noema.Authority.authorize like every host kind; the reference plan (hostPlan) decodes them and the model host refuses them (WG-6286, M1)"},
+  {"status": "partial",
+   "source": "WG-6286.json",
+   "modules": ["Noema.Host.Window", "codegen/runtime/noema_win.c"],
+   "limitations":
+   ["Placement (window.place), capture (window.applied, window.after) and look (window.look) are Noema definitions; placement is checked on the reference machine and through its C output, and the routine primitive test (NoemaTests/WindowPolicyCheck.lean) holds the cases, to be run by the coordinator",
+    "The restored placement is the rectangle recorded in this process; it is not persisted across runs by the executor (the program persists it)",
+    "No key event feeds window.look yet; the capture modes the shim applies are not yet checked against the Noema definitions by a conformance run"],
+   "capability":
+   "Windows conventions as policy: per-monitor v2 DPI, work-area clamp and restored placement, pointer capture by consent released on Escape, focus loss and move/size loops, Alt+Enter borderless fullscreen (WG-6286)"},
+  {"status": "implemented",
+   "source": "WG-6305.json",
+   "modules":
+   ["Noema.Cost.Graph",
+    "Noema.Cost.Prim",
+    "Noema.Cost.Machine",
+    "Noema.Cost.Run",
+    "Noema.Cost.Main",
+    "Noema.Cost.Spec",
+    "Noema.Cost.Examples"],
+   "limitations":
+   ["Parallelism comes from argument lists (primitive and constructor arguments, function and argument of an application) and from arrMap; let, case, if, function bodies and arrFold are sequential, and no dependency analysis splits independent lets",
+    "The language has no parallel reduce, scan, scatter, gather or filter primitive yet: their cost statements are targets (Noema.Cost.Spec), only the balanced reduction graph is proved",
+    "Forks cost a fork tree of depth ceil(log2 n) for n independent applications or data operations; joins are free (a successor depends on all predecessors)",
+    "arrSet, arrPush and bytesSet are charged one unit (in-place update under unique ownership); the reference machine does not track sharing, so a shared buffer's copy is not charged; unbounded int arithmetic is one unit whatever the magnitude; a foreign call is one step (the reference machine does not run it)",
+    "An effect request ends the cost of the segment; the host's answer and its cost are outside the program's cost, and effects are not reordered by the model"],
+   "capability":
+   "Work/span cost semantics on the reference machine (WG-6305): the cost machine runs Noema.step with a series-parallel cost graph; work is the Noema.run step count plus data work of size-proportional primitives, span the longest dependency chain; every Prim states its data work with no catch-all; arrMap's applications are independent, arrFold's sequential"},
+  {"status": "implemented",
+   "source": "WG-6305.json",
+   "modules": ["Noema.Cost.Greedy", "Noema.Cost.Main"],
+   "limitations":
+   ["Unit-time operations in synchronous rounds with no scheduling or communication overhead: the bound is about the graph, not about a particular GPU, SIMD or thread pool (placement and its measured utilisation are WG-6307)",
+    "The model schedules series-parallel graphs, which is every graph the cost semantics builds"],
+   "capability":
+   "Brent-style scheduling bound (WG-6305): a greedy scheduler model on series-parallel cost graphs (any choice of ready operations, min P ready per round) and the theorem t <= W/P + S, in exact form P*t + S <= W + P*S, the sharper (W-S)/P + S, existence of a greedy schedule, and greedy within a factor two of any schedule"},
+  {"status": "implemented",
+   "source": "WG-6305.json",
+   "modules": ["Noema.Api.Cost", "Noema.Cost.Report", "Noema.Api.Server"],
+   "limitations":
+   ["Definitions that are generic or whose parameter type has no default argument (algebraic types, functions) are listed as skipped with the reason",
+    "The cost is that of one run with the default argument, not a symbolic cost as a function of input size"],
+   "capability":
+   "cost.report API method (WG-6305): work W, span S, parallelism W/S and the greedy bound W/P + S per definition of a revision, functions applied to a default argument"},
+  {"status": "partial",
+   "source": "WG-6308.json",
+   "modules":
+   ["Noema.Authority.Host",
+    "Noema.Backend.Host",
+    "NoemaShell.Rt",
+    "NoemaTests.CBackend",
+    "codegen/runtime/noema_fx_file.c",
+    "NoemaShell.Sandbox"],
+   "limitations":
+   ["The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
+    "host.mem.read copies any address the program names: the grant is whole-process-memory read authority (the by-reference requests of nyn's protocol need it)",
+    "The reference machine answers these operations only with a refusal; the C executor performs them"],
+   "capability":
+   "Host vocabulary for native files and standard streams: nine host operations (host.file.read, write, move, remove, readbegin, readpoll; host.stream.write; host.mem.read, block) with closed kernel signatures, default-denied by Noema.Authority.authorize; the reference plan decodes them and the model host refuses them (WG-6308)"},
+  {"status": "partial",
+   "source": "WG-6308.json",
+   "modules":
+   ["NynPlugin.FxFile",
+    "FxEmit",
+    "FxAgree",
+    "codegen/runtime/noema_fx_file.c",
+    "plugins/nyn/runtime/noema_fx_nyn.c"],
+   "limitations":
+   ["The test-only fault hook NYN_EFFECTS_FILE_INJECT is not ported",
+    "Agreement is established by the run of noema-fxagree (a coordinator step), not by the routine suite",
+    "The program-level dispatch (family judgement, queue, take_results) is C glue in noema_fx_nyn.c"],
+   "capability":
+   "nyn's file family (4) and write family (6), and the delivery of finished asynchronous reads, as Noema definitions: payload decoding, UTF-8 and path validation, limits, the order of a replace, status mapping, reply layout and queue-room rules are definitions in NynPlugin.Fx, compiled by the Noema C backend; the C is the OS shim (codegen/runtime/noema_fx_file.c) and the marshalling glue (plugins/nyn/runtime/noema_fx_nyn.c). Agrees with nyn's executor (nyn_effects.c, built with the pinned gcc) on 180 cases run sandboxed (WG-6308, F1)"},
+  {"status": "partial",
+   "source": "WG-6308.json",
+   "modules":
+   ["NynPlugin.FxBatch", "plugins/nyn/runtime/noema_fx_nyn.c", "FxAgree"],
+   "limitations":
+   ["No new authority: the part still holds only the nine file, stream and memory kinds",
+    "Rules 11 (arena schema length) and 12 (element handle slots) are implemented from the schema table but no row of nyn's table names a schema, so no agreement case can reach them",
+    "Codes 1 to 73 (graphics) have no registered handler here: an active request for one refuses the whole batch (UNSUPPORTED) until WG-6309 registers its operations; code 55 (bulk read) and code 65 (timing) need that session and are not ported",
+    "nyn_effects_outcome_contract and the development trace entries are not provided"],
+   "capability":
+   "nyn's batch executor core as Noema definitions: the eleven inspection rules and thirteen defect labels, the operations table (82 rows) and arena schemas 0 to 3, preparation of one answer per request, admission of the whole batch, and the test operations 74 to 81 (the deterministic asynchronous ticket family) are definitions in NynPlugin.Fx (FxBatch.lean) compiled by the Noema C backend; the glue (noema_fx_nyn.c) keeps the caller's memory, the single handler call site (active and EXECUTE), the trap, and a per-operation-code registration interface (noema_fx_register_operation) for the render, device and window parts. Agrees with nyn's executor on the same 180 sandboxed cases, defect and misuse traps compared by stderr and exit code (WG-6308, F2)"},
+  {"status": "partial",
+   "source": "WG-6309.json",
+   "modules":
+   ["Noema.Authority.Host",
+    "Noema.Backend.Host",
+    "NoemaShell.Rt",
+    "NoemaTests.CBackend",
+    "NoemaShell.Sandbox"],
+   "limitations":
+   ["The subject is the unit: a grant is whole-GPU authority, narrowed only by the OS sandbox",
+    "The reference machine answers these operations only with a refusal; a runtime text that links no GPU executor answers an authorized request with a failed outcome",
+    "No executor is linked yet: the handlers (graphics submission, render family, device family) are G4 to G6"],
+   "capability":
+   "General GPU host interface in core: eight default-denied host operations (host.gpu.open, close, create, destroy, write, submit, present, read; kinds 40 to 47) with closed kernel signatures, argument-shape checks in the C runtime and a weak executor hook; the reference plan decodes them and the model host refuses them (WG-6309, G2)"},
+  {"status": "partial",
+   "source": "WG-6309.json",
+   "modules":
+   ["NynPlugin.FxGpuWire",
+    "NynPlugin.FxGpuRender",
+    "NynPlugin.FxGpuGraph",
+    "NynPlugin.FxGpuDevice",
+    "NynPlugin.FxGpuAgree",
+    "NynPlugin.FxGpuCases",
+    "GpuAgree"],
+   "limitations":
+   ["Agreement is established by scripts/gpuagree.sh (a coordinator step), not by the routine suite",
+    "The device family's Vulkan paths, JSON manifest parser and file loading are not ported (G6)",
+    "By-reference pipeline blobs are excluded from the generated graph cases: nyn dereferences program memory there"],
+   "capability":
+   "The pure validators and decoders of nyn's GPU executor as Noema definitions compiled by the Noema C backend: render description and bindings, pipeline keys and fingerprints, resource and image shapes, the render graph parser (header, resources, uploads, passes) and its dump, device payload lengths, formats, SHA-256 and the SPIR-V scan. Agrees with nyn's own C (nyn_effects.c built with the pinned gcc) run sandboxed (WG-6309, G1)"},
+  {"status": "partial",
+   "source": "WG-6309.json",
+   "modules": ["codegen/runtime/noema_fx_vk.c"],
+   "limitations":
+   ["Not exercised: creating an instance or a device is a coordinator GPU session",
+    "The Vulkan loader and the driver behind it are trusted"],
+   "capability":
+   "The minimal Vulkan shim codegen/runtime/noema_fx_vk.c: 89 named Vulkan commands resolved from the loader module through a per-batch cache and forwarded with no decision. Compiles without warnings under -Wall -Wextra -Werror with the pinned gcc; never run against a device (WG-6309, G3)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 134,
-  "exported_theorems": 1506,
-  "constants_audited": 26365}}
+  "modules_audited": 158,
+  "exported_theorems": 1571,
+  "constants_audited": 29367}}
