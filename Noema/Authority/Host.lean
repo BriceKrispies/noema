@@ -272,6 +272,10 @@ inductive RawSubject where
   | path (p : String)
   | net (host : String) (port : Int)
   | name (host : String)
+  /-- a native absolute path (WG-6426), parsed by `parseNative` -/
+  | native (p : String)
+  /-- two native paths, both of which must be in scope (a move) -/
+  | nativePair (a b : String)
   deriving DecidableEq, Repr
 
 /-- Extract the scope subject of a request.  `none` means the argument does not
@@ -314,19 +318,19 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
       if t == WindowRestoreTy then some .unit else none
   | .windowPresent, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.bytes _)] =>
       if t == WindowPresentTy then some .unit else none
-  -- File and stream requests name native paths the executor opens as given: their subject is the
-  -- unit, so a grant is the whole-filesystem authority of the process (the OS sandbox is what
-  -- narrows it).  Scoped, parsed paths are the `host.fs.*` kinds.
-  | .fileRead, .con t 0 [.lit (.str _), .lit (.int _), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
-      if t == FileReadTy then some .unit else none
-  | .fileWrite, .con t 0 [.lit (.str _), .lit (.bytes _), .lit (.int _), .lit (.int _), .lit (.int _),
+  -- File requests name native absolute paths (WG-6426): their subject is the parsed path (or, for a
+  -- move, both parsed paths), checked against the granted roots.  The stream and poll requests name
+  -- no path: their subject is the unit.
+  | .fileRead, .con t 0 [.lit (.str p), .lit (.int _), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
+      if t == FileReadTy then some (.native p) else none
+  | .fileWrite, .con t 0 [.lit (.str p), .lit (.bytes _), .lit (.int _), .lit (.int _), .lit (.int _),
       .lit (.u64 _), .lit (.int _)] =>
-      if t == FileWriteTy then some .unit else none
-  | .fileMove, .con t 0 [.lit (.str _), .lit (.str _)] =>
-      if t == FileMoveTy then some .unit else none
-  | .fileRemove, .lit (.str _) => some .unit
-  | .fileReadBegin, .con t 0 [.lit (.u64 _), .lit (.str _), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
-      if t == FileAsyncTy then some .unit else none
+      if t == FileWriteTy then some (.native p) else none
+  | .fileMove, .con t 0 [.lit (.str a), .lit (.str b)] =>
+      if t == FileMoveTy then some (.nativePair a b) else none
+  | .fileRemove, .lit (.str p) => some (.native p)
+  | .fileReadBegin, .con t 0 [.lit (.u64 _), .lit (.str p), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
+      if t == FileAsyncTy then some (.native p) else none
   | .fileReadPoll, .lit .unit => some .unit
   | .streamWrite, .con t 0 [.lit (.int _), .lit (.bytes _), .lit (.int _), .lit (.int _)] =>
       if t == StreamWriteTy then some .unit else none
