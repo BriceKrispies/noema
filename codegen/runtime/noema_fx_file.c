@@ -152,9 +152,273 @@ static void nfx_open_log(const wchar_t *path, const wchar_t *mode) {
   errno = saved_errno;
 }
 
-static FILE *nfx_fopen(const wchar_t *path, const wchar_t *mode) {
+/* ---- the open-time check (WG-6426) ----
+ *
+ * The request's path was checked lexically (parse_native and the granted roots) before this file is
+ * called.  A lexical check cannot see a symbolic link, junction or reparse point on the way, so the
+ * executor also checks what it actually opened: it opens the final path, asks the system for the
+ * handle's final name (GetFinalPathNameByHandleW) and requires that name to lie under a granted root of
+ * the request's kind, the root itself resolved the same way.  A file created for the check that turns
+ * out to lie outside is deleted again before anything is written to it.  Move and remove check the
+ * object they act on (a link is acted on, not followed); a path that does not exist yet is checked
+ * through its parent directory.  What is not covered: the interval between the check and a move or a
+ * remove (the system call names the path again), and the directories a `parents` write creates through
+ * a link above the root (the file itself is then refused). */
+
+/* errno of a Win32 error, as the C library maps the ones that matter here */
+static int nfx_errno_of(DWORD e) {
+  switch (e) {
+  case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_BAD_NETPATH:
+  case ERROR_BAD_PATHNAME: case ERROR_INVALID_NAME: case ERROR_DIRECTORY: return ENOENT;
+  case ERROR_ACCESS_DENIED: case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION:
+  case ERROR_NETWORK_ACCESS_DENIED: return EACCES;
+  case ERROR_TOO_MANY_OPEN_FILES: return EMFILE;
+  case ERROR_FILE_EXISTS: case ERROR_ALREADY_EXISTS: return EEXIST;
+  case ERROR_DIR_NOT_EMPTY: return ENOTEMPTY;
+  case ERROR_NOT_ENOUGH_MEMORY: case ERROR_OUTOFMEMORY: return ENOMEM;
+  case ERROR_DISK_FULL: case ERROR_HANDLE_DISK_FULL: return ENOSPC;
+  default: return EINVAL;
+  }
+}
+
+/* UTF-16 to UTF-8 in malloc storage (NULL on failure) */
+static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
+  int need = WideCharToMultiByte(CP_UTF8, 0, w, units, NULL, 0, NULL, NULL);
+  char *u;
+  if (need <= 0) return NULL;
+  u = (char *)malloc((size_t)need + 1);
+  if (u == NULL) die("out of memory");
+  if (WideCharToMultiByte(CP_UTF8, 0, w, units, u, need, NULL, NULL) <= 0) { free(u); return NULL; }
+  u[need] = '\0';
+  *outlen = need;
+  return u;
+}
+
+/* The components of a handle's final name: buffer `*buf` (to be freed) and `*cs` (to be freed). */
+static int nfx_final_comps(HANDLE h, uint8_t **buf, Str **cs, uint64_t *nc) {
+  const DWORD cap = 32768;
+  wchar_t *w = (wchar_t *)malloc((size_t)cap * sizeof(wchar_t));
+  DWORD len;
+  char *u;
+  int ulen;
+  const char *start;
+  uint64_t slen;
+  Str bad;
+  const char *err;
+  char *tmp;
+  if (w == NULL) die("out of memory");
+  len = GetFinalPathNameByHandleW(h, w, cap, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if (len == 0 || len >= cap) { free(w); return 0; }
+  u = nfx_narrow(w, (int)len, &ulen);
+  free(w);
+  if (u == NULL) return 0;
+  start = u;
+  slen = (uint64_t)ulen;
+  /* \\?\UNC\server\share\x is the UNC path \\server\share\x; \\?\C:\x is C:\x */
+  if (slen >= 8 && strncmp(start, "\\\\?\\UNC\\", 8) == 0) {
+    tmp = (char *)malloc(slen);
+    if (tmp == NULL) die("out of memory");
+    tmp[0] = '\\';
+    tmp[1] = '\\';
+    memcpy(tmp + 2, start + 8, slen - 8);
+    free(u);
+    u = tmp;
+    slen = slen - 6;
+  } else if (slen >= 4 && strncmp(start, "\\\\?\\", 4) == 0) {
+    memmove(u, u + 4, slen - 4);
+    slen -= 4;
+  }
+  if (!parse_native((const uint8_t *)u, slen, cs, nc, &bad, &err)) { free(u); return 0; }
+  *buf = (uint8_t *)u;
+  return 1;
+}
+
+/* The final components lie under a root granted for `kind`.  The root is resolved to its own final
+ * name; a root that does not resolve is compared as granted. */
+static int nfx_comps_ok(int kind, const Str *fc, uint64_t fn) {
+  for (uint64_t c = 0; c < ncaps; c++) {
+    Cap *cap = &caps[c];
+    if (cap->kind != (uint64_t)kind) continue;
+    if (cap->tag == 0) return 1;
+    if (cap->tag != 2) continue;
+    {
+      /* the root as a wide path: C:\a\b or \\server\share\a */
+      size_t total = 8;
+      char *path;
+      wchar_t *wide;
+      HANDLE rh;
+      int ok = 0;
+      for (uint64_t i = 0; i < cap->ncomp; i++) total += cap->comp[i].n + 1;
+      path = (char *)malloc(total);
+      if (path == NULL) die("out of memory");
+      path[0] = '\0';
+      if (cap->ncomp > 0 && cap->comp[0].n == 2 && cap->comp[0].p[0] == '/') strcat(path, "\\\\");
+      else if (cap->ncomp > 0) { strncat(path, (const char *)cap->comp[0].p, cap->comp[0].n); strcat(path, "\\"); }
+      for (uint64_t i = 1; i < cap->ncomp; i++) {
+        strncat(path, (const char *)cap->comp[i].p, cap->comp[i].n);
+        if (i + 1 < cap->ncomp) strcat(path, "\\");
+      }
+      wide = nfx_wide((const uint8_t *)path, strlen(path));
+      free(path);
+      if (wide != NULL) {
+        rh = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                         FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        free(wide);
+        if (rh != INVALID_HANDLE_VALUE) {
+          uint8_t *rb = NULL;
+          Str *rc = NULL;
+          uint64_t rn = 0;
+          if (nfx_final_comps(rh, &rb, &rc, &rn)) {
+            ok = within(rc, rn, fc, fn);
+            free(rc);
+            free(rb);
+          }
+          CloseHandle(rh);
+        } else {
+          ok = within(cap->comp, cap->ncomp, fc, fn);
+        }
+      }
+      if (ok) return 1;
+    }
+  }
+  return 0;
+}
+
+/* The opened object's final name lies under a granted root of `kind`. */
+static int nfx_final_ok(int kind, HANDLE h) {
+  uint8_t *fb = NULL;
+  Str *fc = NULL;
+  uint64_t fn = 0;
+  int ok;
+  if (!nfx_final_comps(h, &fb, &fc, &fn)) return 0;
+  ok = nfx_comps_ok(kind, fc, fn);
+  free(fc);
+  free(fb);
+  return ok;
+}
+
+/* The path as a lexical request: native, accepted, under a granted root of `kind`. */
+static int nfx_lexical_ok(int kind, const wchar_t *w) {
+  int ulen;
+  char *u = nfx_narrow(w, -1, &ulen);
+  Str *cs = NULL;
+  uint64_t nc = 0;
+  Str bad;
+  const char *err;
+  int ok = 0;
+  if (u == NULL) return 0;
+  if (ulen > 0 && u[ulen - 1] == '\0') ulen -= 1;
+  if (parse_native((const uint8_t *)u, (uint64_t)ulen, &cs, &nc, &bad, &err)) {
+    for (uint64_t c = 0; c < ncaps && !ok; c++) {
+      Cap *cap = &caps[c];
+      if (cap->kind != (uint64_t)kind) continue;
+      if (cap->tag == 0) ok = 1;
+      else if (cap->tag == 2 && within(cap->comp, cap->ncomp, cs, nc)) ok = 1;
+    }
+    free(cs);
+  }
+  free(u);
+  return ok;
+}
+
+/* Check the object a move or remove acts on, without following a link at its end.  1: it lies under a
+ * granted root, or it does not exist (the system call will say so); 0: refused.  `may_be_new` checks a
+ * path that does not exist yet through its parent directory. */
+static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
+  HANDLE h = CreateFileW(w, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h != INVALID_HANDLE_VALUE) {
+    int ok = nfx_final_ok(kind, h);
+    CloseHandle(h);
+    return ok;
+  }
+  if (!may_be_new) return 1;
+  {
+    size_t len = wcslen(w), at = len;
+    wchar_t *parent;
+    HANDLE ph;
+    int ok = 1;
+    while (at > 0 && w[at - 1] != L'\\' && w[at - 1] != L'/') at -= 1;
+    if (at == 0) return 1;
+    parent = (wchar_t *)malloc((at + 1) * sizeof(wchar_t));
+    if (parent == NULL) die("out of memory");
+    memcpy(parent, w, at * sizeof(wchar_t));
+    parent[at - 1] = L'\0'; /* drop the separator */
+    ph = CreateFileW(parent, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    free(parent);
+    if (ph != INVALID_HANDLE_VALUE) {
+      uint8_t *fb = NULL;
+      Str *fc = NULL;
+      uint64_t fn = 0;
+      ok = 0;
+      if (nfx_final_comps(ph, &fb, &fc, &fn)) {
+        int nl;
+        char *name = nfx_narrow(w + at, -1, &nl);
+        if (name != NULL) {
+          Str *all = (Str *)malloc((fn + 1) * sizeof(Str));
+          if (all == NULL) die("out of memory");
+          memcpy(all, fc, fn * sizeof(Str));
+          if (nl > 0 && name[nl - 1] == '\0') nl -= 1;
+          all[fn].p = (const uint8_t *)name;
+          all[fn].n = (uint64_t)nl;
+          ok = nfx_comps_ok(kind, all, fn + 1);
+          free(all);
+          free(name);
+        }
+        free(fc);
+        free(fb);
+      }
+      CloseHandle(ph);
+    }
+    return ok;
+  }
+}
+
+/* fopen, with the open-time check: `rb`, `wb`, `w+b` and `r+b` as the C library gives them.  A new
+ * file is created for the check and deleted again if it lies outside every granted root. */
+static FILE *nfx_fopen(int kind, const wchar_t *path, const wchar_t *mode) {
+  const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE;
+  DWORD access;
+  int create = 0, trunc = 0, oflag, created = 0, fd;
+  HANDLE h;
+  FILE *f;
   nfx_open_log(path, mode);
-  return _wfopen(path, mode);
+  if (wcscmp(mode, L"rb") == 0) { access = GENERIC_READ; oflag = _O_RDONLY | _O_BINARY; }
+  else if (wcscmp(mode, L"wb") == 0) { access = GENERIC_WRITE; create = 1; trunc = 1; oflag = _O_WRONLY | _O_BINARY; }
+  else if (wcscmp(mode, L"w+b") == 0) { access = GENERIC_READ | GENERIC_WRITE; create = 1; trunc = 1; oflag = _O_RDWR | _O_BINARY; }
+  else if (wcscmp(mode, L"r+b") == 0) { access = GENERIC_READ | GENERIC_WRITE; oflag = _O_RDWR | _O_BINARY; }
+  else { errno = EINVAL; return NULL; }
+  h = CreateFileW(path, access, share, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE && create && GetLastError() == ERROR_FILE_NOT_FOUND) {
+    h = CreateFileW(path, access | DELETE, share, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    created = 1;
+  }
+  if (h == INVALID_HANDLE_VALUE) { errno = nfx_errno_of(GetLastError()); return NULL; }
+  if (!nfx_final_ok(kind, h)) {
+    if (created) {
+      FILE_DISPOSITION_INFO di;
+      di.DeleteFile = TRUE;
+      (void)SetFileInformationByHandle(h, FileDispositionInfo, &di, (DWORD)sizeof di);
+    }
+    CloseHandle(h);
+    errno = EACCES;
+    return NULL;
+  }
+  if (trunc && !created) {
+    LARGE_INTEGER zero;
+    zero.QuadPart = 0;
+    if (!SetFilePointerEx(h, zero, NULL, FILE_BEGIN) || !SetEndOfFile(h)) {
+      errno = nfx_errno_of(GetLastError());
+      CloseHandle(h);
+      return NULL;
+    }
+  }
+  fd = _open_osfhandle((intptr_t)h, oflag);
+  if (fd < 0) { CloseHandle(h); errno = EMFILE; return NULL; }
+  f = _wfdopen(fd, mode);
+  if (f == NULL) { int saved = errno; _close(fd); errno = saved; return NULL; }
+  return f;
 }
 
 /* ---- outcomes ---- */
@@ -179,7 +443,7 @@ static V nfx_out_res(nfx_result r) { return nfx_out(r.status, r.os, NULL, 0); }
 /* ---- reading ---- */
 
 /* the whole file: the size is asked first (a file of more than `limit` bytes is not read) */
-static nfx_result nfx_read_whole(const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
+static nfx_result nfx_read_whole(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
   FILE *stream;
   int64_t size;
   uint8_t *block;
@@ -187,7 +451,7 @@ static nfx_result nfx_read_whole(const wchar_t *path, uint64_t limit, uint8_t **
   *data = NULL;
   *count = 0;
   errno = 0;
-  stream = nfx_fopen(path, L"rb");
+  stream = nfx_fopen(kind, path, L"rb");
   if (stream == NULL) return nfx_err();
   if (_fseeki64(stream, 0, SEEK_END) != 0 || (size = _ftelli64(stream)) < 0 || _fseeki64(stream, 0, SEEK_SET) != 0) {
     nfx_result r = nfx_err();
@@ -212,14 +476,14 @@ static nfx_result nfx_read_whole(const wchar_t *path, uint64_t limit, uint8_t **
 }
 
 /* one pass of at most `limit` bytes, the size never asked */
-static nfx_result nfx_read_stream(const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
+static nfx_result nfx_read_stream(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
   FILE *stream;
   uint8_t *block;
   size_t got;
   *data = NULL;
   *count = 0;
   errno = 0;
-  stream = nfx_fopen(path, L"rb");
+  stream = nfx_fopen(kind, path, L"rb");
   if (stream == NULL) return nfx_err();
   block = (uint8_t *)gc_alloc((size_t)limit + 2);
   errno = 0;
@@ -237,7 +501,7 @@ static nfx_result nfx_read_stream(const wchar_t *path, uint64_t limit, uint8_t *
 }
 
 /* `length` bytes at `offset`, into `into` (NULL: allocated in the collected heap) */
-static nfx_result nfx_read_range_into(FILE **held, const wchar_t *path, uint64_t offset, uint64_t length,
+static nfx_result nfx_read_range_into(int kind, FILE **held, const wchar_t *path, uint64_t offset, uint64_t length,
                                       uint64_t limit, uint8_t *into, uint8_t **data) {
   FILE *stream = NULL;
   int64_t size;
@@ -249,7 +513,7 @@ static nfx_result nfx_read_range_into(FILE **held, const wchar_t *path, uint64_t
     stream = *held;
   } else {
     errno = 0;
-    stream = nfx_fopen(path, L"rb");
+    stream = nfx_fopen(kind, path, L"rb");
     if (stream == NULL) return nfx_err();
   }
   /* the size is asked for every read, so a file rewritten under a run is noticed */
@@ -288,9 +552,9 @@ static V nfx_file_read(V arg) {
   uint64_t count = 0;
   nfx_result r;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
-  if (ranged == 0) r = nfx_read_whole(wide, limit, &data, &count);
-  else if (ranged == 1) { r = nfx_read_range_into(NULL, wide, offset, length, limit, NULL, &data); count = length; }
-  else r = nfx_read_stream(wide, limit, &data, &count);
+  if (ranged == 0) r = nfx_read_whole(24, wide, limit, &data, &count);
+  else if (ranged == 1) { r = nfx_read_range_into(24, NULL, wide, offset, length, limit, NULL, &data); count = length; }
+  else r = nfx_read_stream(24, wide, limit, &data, &count);
   free(wide);
   if (r.status != NFX_OK) return nfx_out_res(r);
   return nfx_out(NFX_OK, 0, data, count);
@@ -306,7 +570,7 @@ static void nfx_make_parents(wchar_t *path) {
     if (path[at] == L'\\' || path[at] == L'/') {
       kept = path[at];
       path[at] = L'\0';
-      (void)_wmkdir(path);
+      if (nfx_lexical_ok(25, path)) (void)_wmkdir(path);
       path[at] = kept;
     }
   }
@@ -316,12 +580,12 @@ static nfx_result nfx_write_file(wchar_t *path, int mode, uint64_t offset, const
   FILE *stream;
   size_t written;
   errno = 0;
-  stream = nfx_fopen(path, mode == 0 ? L"wb" : mode == 2 ? L"w+b" : L"r+b");
+  stream = nfx_fopen(25, path, mode == 0 ? L"wb" : mode == 2 ? L"w+b" : L"r+b");
   if (stream == NULL && mode == 3 && errno == ENOENT) {
     /* update in place; a file that is not there is created empty under its parents */
     nfx_make_parents(path);
     errno = 0;
-    stream = nfx_fopen(path, L"w+b");
+    stream = nfx_fopen(25, path, L"w+b");
   }
   if (stream == NULL) return nfx_err();
   if (mode != 0) {
@@ -389,7 +653,9 @@ static V nfx_file_move(V arg) {
     free(to);
     return nfx_out(NFX_SYSTEM, 123u, NULL, 0); /* ERROR_INVALID_NAME */
   }
-  if (MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
+  if (!nfx_path_ok(26, from, 0) || !nfx_path_ok(26, to, 1))
+    out = nfx_out(NFX_SYSTEM, (uint32_t)ERROR_ACCESS_DENIED, NULL, 0);
+  else if (MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
     out = nfx_out(NFX_SYSTEM, (uint32_t)GetLastError(), NULL, 0);
   else
     out = nfx_out(NFX_OK, 0, NULL, 0);
@@ -403,7 +669,8 @@ static V nfx_file_remove(V arg) {
   V out;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
   errno = 0;
-  if (_wremove(wide) != 0) out = nfx_out(NFX_ERRNO, (uint32_t)errno, NULL, 0);
+  if (!nfx_path_ok(27, wide, 0)) out = nfx_out(NFX_ERRNO, (uint32_t)EACCES, NULL, 0);
+  else if (_wremove(wide) != 0) out = nfx_out(NFX_ERRNO, (uint32_t)errno, NULL, 0);
   else out = nfx_out(NFX_OK, 0, NULL, 0);
   free(wide);
   return out;
@@ -439,7 +706,7 @@ static void nfx_perform(nfx_job *job, FILE **held, wchar_t **held_path) {
     free(*held_path);
     *held_path = NULL;
     errno = 0;
-    *held = nfx_fopen(job->path, L"rb");
+    *held = nfx_fopen(28, job->path, L"rb");
     if (*held == NULL) { r = nfx_err(); job->status = r.status; job->os = r.os; return; }
     *held_path = _wcsdup(job->path);
   }
@@ -447,7 +714,7 @@ static void nfx_perform(nfx_job *job, FILE **held, wchar_t **held_path) {
   if (job->data == NULL) { job->status = NFX_TOO_LARGE; return; }
   {
     uint8_t *got = NULL;
-    r = nfx_read_range_into(held, job->path, job->offset, job->length, job->limit, job->data, &got);
+    r = nfx_read_range_into(28, held, job->path, job->offset, job->length, job->limit, job->data, &got);
     job->status = r.status;
     job->os = r.os;
     if (r.status != NFX_OK) { free(job->data); job->data = NULL; }

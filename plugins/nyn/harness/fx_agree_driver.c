@@ -174,8 +174,17 @@ static void dr_dump(const char *hexpath) {
   fclose(f);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
   static char line[1 << 21];
+#ifdef NRT_LIBRARY
+  /* the Noema build holds no file authority until it is given roots: --allow-read DIR, --allow-write DIR */
+  {
+    const char *sw = nrt_take_switches(&argc, argv);
+    if (sw != NULL) { fprintf(stderr, "%s\n", sw); return 2; }
+  }
+#endif
+  (void)argc;
+  (void)argv;
   setvbuf(stdout, NULL, _IOFBF, 1 << 16);
   while (fgets(line, sizeof line, stdin) != NULL) {
     char *w[32];

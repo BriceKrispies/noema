@@ -15,7 +15,6 @@ host kinds granted: that grant is the executor part's whole authority.  The text
 -/
 open Lean Noema Noema.Compile Noema.Authority
 
-/-- The authority of the executor part: the kinds of `fileRead` to `memBlock`, unit subject. -/
 /-- The executor part's authority (WG-6426): the file kinds are requested and permitted for any root
 and granted none at compile time; the operator's roots arrive at run time (`Noema.Authority.executorGranted`). -/
 def fxRequested : Policy := executorRequested
