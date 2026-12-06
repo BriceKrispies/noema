@@ -787,3 +787,17 @@ run that holds the grant. The C runtime decides by argument shape and performs t
 calls, `MoveFileExW`, reader threads, the standard streams). It decides no limit, status layout or step
 order: those are Noema definitions. Reader threads touch no collected heap. Failures are returned as
 values (`host.FileOut`), not run-ending host errors.
+
+**Native memory descriptors (`host.mem.read`, `host.mem.block`).** nyn's by-reference requests carry
+the address and length of a block of the process. `host.mem.read` copies such a block into a byte
+buffer; `host.mem.block` copies a byte buffer into a new block (from the allocator the embedding host
+sets with `nfx_set_block_alloc`, malloc by default) and returns its address. They are kinds like the
+others, default-denied, with the unit subject; a grant of `host.mem.read` is read authority over the
+whole address space of the process. The nyn executor part (`plugins/nyn/runtime/noema_fx_nyn.c`) is
+compiled with exactly the nine file, stream and memory kinds granted and holds no other authority:
+no network, console, clock, window or tool kind.
+
+**Agreement.** `noema-fxagree` builds nyn's own executor (`nyn_effects.c`, headers inlined, the pinned
+gcc) and the Noema part, runs the same scripts of nyn-format commands through both in the sandbox
+(1 GiB, a write grant on a scratch directory only) and compares standard output, standard error, exit
+code and the files left behind.

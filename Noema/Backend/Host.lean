@@ -187,6 +187,8 @@ inductive HostAction where
   | fileReadBegin (id : Nat) (path : String) (offset length limit : Nat)
   | fileReadPoll
   | streamWrite (stream : Int) (data : ByteArray) (start len : Int)
+  | memRead (address length : Nat)
+  | memBlock (data : ByteArray)
 
 def networkRefused : String :=
   "network unavailable: the sandbox gives native programs no network"
@@ -232,6 +234,8 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .fileReadPoll, .lit .unit => some .fileReadPoll
   | .streamWrite, .con _ 0 [.lit (.int s), .lit (.bytes d), .lit (.int f), .lit (.int n)] =>
       some (.streamWrite s d f n)
+  | .memRead, .con _ 0 [.lit (.u64 a), .lit (.u64 l)] => some (.memRead a.toNat l.toNat)
+  | .memBlock, .lit (.bytes d) => some (.memBlock d)
   | _, _ => none
 
 def _root_.Noema.Authority.Kind.isNet : Kind → Bool

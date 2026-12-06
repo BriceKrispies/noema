@@ -1,18 +1,36 @@
 [
   {
-    "capability": "Host vocabulary for native files and standard streams: seven host operations (host.file.read, write, move, remove, readbegin, readpoll; host.stream.write) with closed kernel signatures, default-denied by Noema.Authority.authorize; the reference plan decodes them and the model host refuses them (WG-6308)",
+    "capability": "Host vocabulary for native files and standard streams: nine host operations (host.file.read, write, move, remove, readbegin, readpoll; host.stream.write; host.mem.read, block) with closed kernel signatures, default-denied by Noema.Authority.authorize; the reference plan decodes them and the model host refuses them (WG-6308)",
     "status": "partial",
     "modules": [
       "Noema.Authority.Host",
       "Noema.Backend.Host",
       "NoemaShell.Rt",
       "NoemaTests.CBackend",
-      "codegen/runtime/noema_fx_file.c"
+      "codegen/runtime/noema_fx_file.c",
+      "NoemaShell.Sandbox"
     ],
     "limitations": [
       "The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
-      "The reference machine answers these operations only with a refusal; the C executor performs them",
-      "The nyn-protocol executor logic (decoding, admission, dispatch) is not yet written in Noema"
+      "host.mem.read copies any address the program names: the grant is whole-process-memory read authority (the by-reference requests of nyn's protocol need it)",
+      "The reference machine answers these operations only with a refusal; the C executor performs them"
+    ]
+  },
+  {
+    "capability": "nyn's file family (4) and write family (6), and the delivery of finished asynchronous reads, as Noema definitions: payload decoding, UTF-8 and path validation, limits, the order of a replace, status mapping, reply layout and queue-room rules are definitions in NynPlugin.Fx, compiled by the Noema C backend; the C is the OS shim (codegen/runtime/noema_fx_file.c) and the marshalling glue (plugins/nyn/runtime/noema_fx_nyn.c). Agrees with nyn's executor (nyn_effects.c, built with the pinned gcc) on 105 cases run sandboxed (WG-6308, F1)",
+    "status": "partial",
+    "modules": [
+      "NynPlugin.FxFile",
+      "FxEmit",
+      "FxAgree",
+      "codegen/runtime/noema_fx_file.c",
+      "plugins/nyn/runtime/noema_fx_nyn.c"
+    ],
+    "limitations": [
+      "The test-only fault hook NYN_EFFECTS_FILE_INJECT is not ported",
+      "Agreement is established by the run of noema-fxagree (a coordinator step), not by the routine suite",
+      "The program-level dispatch (family judgement, queue, take_results) is C glue in noema_fx_nyn.c, not yet Noema definitions (F2)",
+      "Codes 55 and 65 and the batch executor are not ported"
     ]
   }
 ]

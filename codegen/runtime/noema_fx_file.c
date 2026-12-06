@@ -19,6 +19,14 @@
  *   26 host.file.readbegin  FileAsync(id, path, offset, length, limit)      -> int (1 queued)
  *   27 host.file.readpoll   unit                                            -> FileDone
  *   28 host.stream.write    StreamWrite(stream, data, from, len)            -> bool
+ *   29 host.mem.read        MemRead(address, length)                        -> bytes
+ *   30 host.mem.block       bytes                                           -> u64 address
+ *
+ * Memory descriptors (29, 30): a program that holds the (address, length) of a block in this process
+ * (nyn's by-reference requests do) has the block copied into a byte buffer, or a byte buffer copied into
+ * a new block whose address it is given. Blocks come from `nfx_block_alloc` (malloc unless the embedding
+ * host sets another allocator with `nfx_set_block_alloc`). Both are authority kinds like the others:
+ * without their grant a program cannot read or create native memory.
  *
  * FileOut(status, os, data): status 0 done, 1 failed in the C library (os = errno), 2 failed in the
  * system (os = GetLastError), 6 more than the limit, 7 the range ends past the file's last byte.
@@ -87,6 +95,8 @@ int nfx_shape(int k, V arg) {
     case 26: return nfx_con(arg, "host.FileAsync", 5, "usuuu");
     case 27: return O(arg)->kind == K_LIT && O(arg)->n1 == LK_UNIT;
     case 28: return nfx_con(arg, "host.StreamWrite", 4, "iyii");
+    case 29: return nfx_con(arg, "host.MemRead", 2, "uu");
+    case 30: return O(arg)->kind == K_BYTES;
     default: return 0;
   }
 }
@@ -306,7 +316,13 @@ static nfx_result nfx_write_file(wchar_t *path, int mode, uint64_t offset, const
   FILE *stream;
   size_t written;
   errno = 0;
-  stream = nfx_fopen(path, mode == 0 ? L"wb" : mode == 1 ? L"r+b" : L"w+b");
+  stream = nfx_fopen(path, mode == 0 ? L"wb" : mode == 2 ? L"w+b" : L"r+b");
+  if (stream == NULL && mode == 3 && errno == ENOENT) {
+    /* update in place; a file that is not there is created empty under its parents */
+    nfx_make_parents(path);
+    errno = 0;
+    stream = nfx_fopen(path, L"w+b");
+  }
   if (stream == NULL) return nfx_err();
   if (mode != 0) {
     errno = 0;
@@ -354,7 +370,7 @@ static V nfx_file_write(V arg) {
   const uint8_t *dp = bytesof(dv, &dn);
   nfx_result r;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
-  if (from < 0 || len < 0 || (uint64_t)from + (uint64_t)len > dn || mode < 0 || mode > 2) {
+  if (from < 0 || len < 0 || (uint64_t)from + (uint64_t)len > dn || mode < 0 || mode > 3) {
     free(wide);
     return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
   }
@@ -561,6 +577,31 @@ static V nfx_stream_write(V arg) {
   return nrt_mk_bool(ok);
 }
 
+/* ---- native memory descriptors ---- */
+
+static void *(*nfx_block_alloc_hook)(size_t) = NULL;
+/* the embedding host's allocator for blocks handed to a program (nyn: the state-heap allocator) */
+void nfx_set_block_alloc(void *(*alloc)(size_t)) { nfx_block_alloc_hook = alloc; }
+
+static V nfx_mem_read(V arg) {
+  uint64_t address = nfx_bits(nfx_field(arg, 0)), length = nfx_bits(nfx_field(arg, 1));
+  uint8_t *copy;
+  if (length > ((uint64_t)1 << 40)) outcome_stuck("host.mem.read: length out of range");
+  if (length > 0 && address == 0) outcome_stuck("host.mem.read: null address");
+  copy = (uint8_t *)gc_alloc((size_t)length + 1);
+  if (length > 0) memcpy(copy, (const void *)(uintptr_t)address, (size_t)length);
+  return nrt_mk_bytes(copy, length);
+}
+
+static V nfx_mem_block(V arg) {
+  uint64_t n;
+  const uint8_t *p = bytesof(arg, &n);
+  void *block = nfx_block_alloc_hook != NULL ? nfx_block_alloc_hook((size_t)n) : malloc(n > 0 ? (size_t)n : 1u);
+  if (block == NULL) die("out of memory");
+  if (n > 0) memcpy(block, p, (size_t)n);
+  return nrt_mk_bits(LK_U64, (uint64_t)(uintptr_t)block);
+}
+
 /* an allowed file or stream request (the kinds 22 to 28 of Noema.Authority.Kind.all) */
 V nfx_execute(int k, V arg) {
   switch (k) {
@@ -571,6 +612,8 @@ V nfx_execute(int k, V arg) {
     case 26: return nfx_read_begin(arg);
     case 27: return nfx_read_poll();
     case 28: return nfx_stream_write(arg);
+    case 29: return nfx_mem_read(arg);
+    case 30: return nfx_mem_block(arg);
     default: return NULL;
   }
 }

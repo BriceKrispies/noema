@@ -35,6 +35,7 @@ inductive Kind where
   | windowOpen | windowClose | windowTitle | windowPlace | windowInfo
   | inputCapture | inputShow | inputPoll
   | fileRead | fileWrite | fileMove | fileRemove | fileReadBegin | fileReadPoll | streamWrite
+  | memRead | memBlock
   deriving DecidableEq, Repr
 
 def Kind.all : List Kind :=
@@ -43,7 +44,8 @@ def Kind.all : List Kind :=
    .netConnect, .netListen, .netResolve, .toolRun,
    .windowOpen, .windowClose, .windowTitle, .windowPlace, .windowInfo,
    .inputCapture, .inputShow, .inputPoll,
-   .fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite]
+   .fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
+   .memRead, .memBlock]
 
 /-- The effect operation id of each kind. -/
 def Kind.op : Kind → EffId
@@ -76,6 +78,8 @@ def Kind.op : Kind → EffId
   | .fileReadBegin => "host.file.readbegin"
   | .fileReadPoll => "host.file.readpoll"
   | .streamWrite => "host.stream.write"
+  | .memRead => "host.mem.read"
+  | .memBlock => "host.mem.block"
 
 def FsWriteTy : TypeId := "host.FsWrite"
 def NetReqTy : TypeId := "host.NetReq"
@@ -105,7 +109,8 @@ def FileReadTy : TypeId := "host.FileRead"
 /-- `host.FileWrite(path, data, from, len, mode, offset, parents)`: write `data[from, from + len)`.
 `mode` 0 creates or truncates the file, writes, flushes and commits it to the disk; 1 opens an existing
 file for update and writes at `offset` (nothing is truncated); 2 creates or truncates a file opened for
-update and writes at `offset`.  `parents` 1 first creates every missing directory above the path
+update and writes at `offset`; 3 is 1, except that a file that does not exist is created empty (under
+its parents) and then written.  `parents` 1 first creates every missing directory above the path
 (a prefix the system refuses is left alone: the open that follows reports the real failure). -/
 def FileWriteTy : TypeId := "host.FileWrite"
 /-- `host.FileMove(from, to)`: move a file over another, replacing it, written through to the disk. -/
@@ -125,6 +130,10 @@ def FileDoneTy : TypeId := "host.FileDone"
 translation) to the process's standard output (`stream` 1) or standard error (2), flushed; the
 answer is whether the whole range was written. -/
 def StreamWriteTy : TypeId := "host.StreamWrite"
+/-- `host.MemRead(address, length)`: copy `length` bytes of the process's memory at `address` (a
+descriptor a program holds, such as the 16-byte (address, length) record of nyn's by-reference
+requests) into a byte buffer; address 0 with length 0 is the empty buffer. -/
+def MemReadTy : TypeId := "host.MemRead"
 
 /-- Closed signature of each host operation. -/
 def Kind.decl : Kind → EffDecl
@@ -157,6 +166,8 @@ def Kind.decl : Kind → EffDecl
   | .fileReadBegin => ⟨.adt FileAsyncTy [], .int⟩
   | .fileReadPoll => ⟨.unit, .adt FileDoneTy []⟩
   | .streamWrite => ⟨.adt StreamWriteTy [], .bool⟩
+  | .memRead => ⟨.adt MemReadTy [], .bytes⟩
+  | .memBlock => ⟨.bytes, .u64⟩
 
 /-- Host algebraic types: `FsWrite(path, data)` and `NetReq(host, port, payload)`, and the
 window and input requests. -/
@@ -175,7 +186,8 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (FileAsyncTy, ⟨0, [⟨"mk", [.u64, .str, .u64, .u64, .u64]⟩]⟩),
    (FileOutTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
    (FileDoneTy, ⟨0, [⟨"mk", [.u64, .int, .int, .bytes]⟩]⟩),
-   (StreamWriteTy, ⟨0, [⟨"mk", [.int, .bytes, .int, .int]⟩]⟩)]
+   (StreamWriteTy, ⟨0, [⟨"mk", [.int, .bytes, .int, .int]⟩]⟩),
+   (MemReadTy, ⟨0, [⟨"mk", [.u64, .u64]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/
 def hostEffects : List (EffId × EffDecl) :=
@@ -263,6 +275,9 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
   | .fileReadPoll, .lit .unit => some .unit
   | .streamWrite, .con t 0 [.lit (.int _), .lit (.bytes _), .lit (.int _), .lit (.int _)] =>
       if t == StreamWriteTy then some .unit else none
+  | .memRead, .con t 0 [.lit (.u64 _), .lit (.u64 _)] =>
+      if t == MemReadTy then some .unit else none
+  | .memBlock, .lit (.bytes _) => some .unit
   | _, _ => none
 
 end Noema.Authority

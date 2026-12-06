@@ -1812,17 +1812,17 @@ void nrt_auth_comp(const uint8_t *p, uint64_t n) {
 /* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names. Codes 10 to 13
  * are the network and tool kinds, which the backend refuses (NULL here); 14 to 21 are the window and
  * input kinds, decided by the window executor (noema_win.c, WG-6286). */
-static const char *kind_ops[29] = {
+static const char *kind_ops[31] = {
   "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
   "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta",
   NULL, NULL, NULL, NULL,
   "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
   "host.input.capture", "host.input.show", "host.input.poll",
   "host.file.read", "host.file.write", "host.file.move", "host.file.remove", "host.file.readbegin",
-  "host.file.readpoll", "host.stream.write" };
+  "host.file.readpoll", "host.stream.write", "host.mem.read", "host.mem.block" };
 
 static int kind_of_op(const uint8_t *op, uint64_t n) {
-  for (int k = 0; k < 29; k++)
+  for (int k = 0; k < 31; k++)
     if (kind_ops[k] != NULL && strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
   return -1;
 }
