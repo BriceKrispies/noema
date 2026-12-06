@@ -8,11 +8,13 @@
 #                                            standard output, OUT.err its error output (with the
 #                                            collector's statistics) and OUT.exit the sandbox verdict
 #   scripts/cstage.sh unwrap OUT TEXT        the string a program's outcome line holds
+#   scripts/cstage.sh fixpoint DIR [HEX]     the bootstrap fixpoint: emit, build and run the stages, compare hashes
 #
 # The gcc flags are those of `NoemaTests.CBackend.gccArgs` (the optimisation flags and the stack
 # reservation); change both together.
 set -u
 cd "$(dirname "$0")/.." || exit 2
+SELF="$(pwd)/scripts/cstage.sh"
 WW=$(pwd -W)
 TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
 GCC="C:/ProgramData/mingw64/mingw64/bin/gcc.exe"
@@ -43,5 +45,36 @@ case "${1:-}" in
       --out "$OUTD/$(basename "$4")" > "$4.exit" 2> "$4.err"
     cat "$4.exit" "$4.err" ;;
   unwrap) tool unwrap "$WW/$2" "$WW/$3" ;;
+  fixpoint)
+    # scripts/cstage.sh fixpoint DIR [VALLEY_HEX]: stage 1 is the backend on the reference machine,
+    # stage 2 the backend compiled by stage 1 and run natively, stage 3 the backend compiled by
+    # stage 2.  The C text of the emitter and of the backend must be the same at every stage; with
+    # VALLEY_HEX the emitters of stages 1 and 2 are run on the whole valley and must print the same C.
+    D="$2"; VALLEY="${3:-}"
+    sha() { sha256sum "$1" | cut -c1-64; }
+    fail=0
+    "$SELF" emit "$D" > /dev/null || exit 1
+    "$SELF" build "$D/backend.1.c" "$D/backend1.exe" || exit 1
+    for p in emitter backend; do
+      "$SELF" run "$D/backend1.exe" "$D/$p.in" "$D/$p.2.raw" > /dev/null && "$SELF" unwrap "$D/$p.2.raw" "$D/$p.2.c" > /dev/null || exit 1
+    done
+    "$SELF" build "$D/backend.2.c" "$D/backend2.exe" || exit 1
+    for p in emitter backend; do
+      "$SELF" run "$D/backend2.exe" "$D/$p.in" "$D/$p.3.raw" > /dev/null && "$SELF" unwrap "$D/$p.3.raw" "$D/$p.3.c" > /dev/null || exit 1
+    done
+    for p in emitter backend; do
+      a=$(sha "$D/$p.1.c"); b=$(sha "$D/$p.2.c"); c=$(sha "$D/$p.3.c")
+      echo "$p: stage1 $a"; echo "$p: stage2 $b"; echo "$p: stage3 $c"
+      [ "$a" = "$b" ] && [ "$b" = "$c" ] || { echo "$p: STAGES DIFFER"; fail=1; }
+    done
+    if [ -n "$VALLEY" ]; then
+      for s in 1 2; do
+        "$SELF" build "$D/emitter.$s.c" "$D/emitter$s.exe" || exit 1
+        "$SELF" run "$D/emitter$s.exe" "$VALLEY" "$D/valley$s.raw" 560000 > /dev/null && "$SELF" unwrap "$D/valley$s.raw" "$D/valley.s$s.c" > /dev/null || exit 1
+        echo "valley from the stage-$s emitter: $(sha "$D/valley.s$s.c")"
+      done
+      [ "$(sha "$D/valley.s1.c")" = "$(sha "$D/valley.s2.c")" ] || { echo "VALLEY DIFFERS"; fail=1; }
+    fi
+    exit $fail ;;
   *) echo "usage: scripts/cstage.sh emit|build|run|unwrap ..."; exit 2 ;;
 esac

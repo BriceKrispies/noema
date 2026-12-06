@@ -662,3 +662,64 @@ TypeScript has no pointers into a byte heap, so `ptr` values and `funcRef` need 
 table representation above, chosen once per module. An aggregate copied through `DataView` loses
 its padding, which the model never reads. The masking rules of `sw` and of integer arithmetic are
 part of the model, so each printer has to reproduce them, not choose its own.
+
+## 11. The backend's memory, and the bootstrap fixpoint (WG-6274)
+
+### 11.1 What a closure keeps alive
+
+The environment of a lifted function is `arg :: self :: captured`, a runtime list. `clo f` used to
+capture the creation site's whole environment, so every binding beside a closure stayed reachable
+while the closure lived. The lowering now captures only the slots the body reads
+(`Codegen.Backend.needE`; `nrt_clo_keep` in the runtime): the closure's environment runs to the last
+slot read, the slots between hold one shared cleared value, and every index in the body keeps its
+meaning. A `case` alternative reads outer slots shifted by the field count of the matched
+constructor, which is only known at run time (an IR `case` binds as many fields as the value has);
+the set is the union over the arities the program's types declare for that constructor index
+(`XProgram`'s table, `Noema.Compile.typeTable`), and `nrt_bind` stops a run whose value has another
+field count. A slot past the end of the site's environment is one only another field count reads,
+and is skipped. The reference closure keeps the whole environment, so a closure that is part of a
+program's result is compared by function index.
+
+The same trimming is not applied to the frame of a running function: its environment variable lives
+until its last use, which the whole-valley run shows to be enough (section 11.3).
+
+### 11.2 Collector footprint
+
+Chunks were 1 MiB allocations aligned to 1 MiB; the Windows heap pads such a request to 2 MiB, so a
+chunk cost twice what the collector counted and the valley died at the 8 GiB cap with 4 GB counted.
+Chunks are found through the sorted table, so alignment is not needed. `NOEMA_RT_STATS=1` makes a
+program report at exit its peak live bytes, peak footprint, deepest stack at a collection and
+footprint at exit. The stack reservation is a link flag of the backend (`NoemaTests.CBackend.ldflags`,
+1 GiB reserved, committed on demand); the whole valley's deepest stack at a collection was 1.4 MB.
+
+### 11.3 Measurements (emitter compiled through the backend, input on standard input, sandbox 8 GiB)
+
+Peak live bytes after a collection, footprint (the chunks and large blocks the collector held) and
+wall time on a machine in use for other work. Before the change the live set was dominated by
+environment cells (39.8M at the last collections of the valley run); after it, 800 cells at 500
+functions, and the live set is the decoded input and the output being built.
+
+| input | hex bytes | peak live | peak footprint | wall |
+|---|---|---|---|---|
+| 30 functions | 0.12 MB | 11 MB | 286 MB | 4 s |
+| 100 | 0.89 MB | 92 MB | 385 MB | 10 s |
+| 500 | 3.9 MB | 392 MB | 811 MB | 51 s |
+| 1000 | 8.1 MB | 755 MB | 1.56 GB | 89 s |
+| 2000 | 13.8 MB | 1.30 GB | 2.65 GB | 156 s |
+| whole valley, 2878 | 22.9 MB | 2.22 GB | 4.49 GB (4.51 GB at exit) | 312 and 377 s (two runs) |
+
+The valley's C is byte-identical to `out/cemit/valley.c`
+(sha256 afcbc3f5eba690e624e67add9f9f59d19ecd05f361909c62664a0d3d7d8af503).
+
+### 11.4 The fixpoint
+
+`scripts/cstage.sh fixpoint DIR [VALLEY_HEX]` (`plugins/nyn/CStage.lean` produces stage 1). The two
+programs are the MIR -> C emitter (`NynPlugin.emitC`) and the backend (`Codegen.Backend.emitC`), each
+lowered to IR with its entry applied to the run-time input, which is the compact encoding of the
+program's backend mirror. Stage 1: the ingested backend on the reference machine emits the C of both.
+Stage 2: the backend's stage-1 C, built and run natively, emits the C of both. Stage 3: the backend's
+stage-2 C emits them again. The C text is the same at every stage (sha256 of the emitter's:
+868148195c6a6964055c10a382dd09f62a9ecd256f88b5ea4fe0cce2a42c02f6; of the backend's:
+879d925cccdd14d883c5d84713acecc6b4974956eb1d6b2b17d06d9068baeede); with a valley input, the emitters
+of stages 1 and 2 print the same C for it. Stage 1 takes about 10 s per program on the reference
+machine; stage 2 takes about 1.7 s.
