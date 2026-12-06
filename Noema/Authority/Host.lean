@@ -32,12 +32,16 @@ inductive Kind where
   | fsRead | fsWrite | fsCreate | fsDelete | fsList | fsMeta
   | netConnect | netListen | netResolve
   | toolRun
+  | windowOpen | windowClose | windowTitle | windowPlace | windowInfo
+  | inputCapture | inputShow | inputPoll
   deriving DecidableEq, Repr
 
 def Kind.all : List Kind :=
   [.consoleWrite, .consoleRead, .clock, .random,
    .fsRead, .fsWrite, .fsCreate, .fsDelete, .fsList, .fsMeta,
-   .netConnect, .netListen, .netResolve, .toolRun]
+   .netConnect, .netListen, .netResolve, .toolRun,
+   .windowOpen, .windowClose, .windowTitle, .windowPlace, .windowInfo,
+   .inputCapture, .inputShow, .inputPoll]
 
 /-- The effect operation id of each kind. -/
 def Kind.op : Kind → EffId
@@ -55,12 +59,28 @@ def Kind.op : Kind → EffId
   | .netListen => "host.net.listen"
   | .netResolve => "host.net.resolve"
   | .toolRun => "host.tool.run"
+  | .windowOpen => "host.window.open"
+  | .windowClose => "host.window.close"
+  | .windowTitle => "host.window.title"
+  | .windowPlace => "host.window.place"
+  | .windowInfo => "host.window.info"
+  | .inputCapture => "host.input.capture"
+  | .inputShow => "host.input.show"
+  | .inputPoll => "host.input.poll"
 
 def FsWriteTy : TypeId := "host.FsWrite"
 def NetReqTy : TypeId := "host.NetReq"
 /-- `host.ToolReq(tool, values, inputs)`: the identity of a `tool` object, the
 JSON array of argument-hole values, and the JSON object of input blobs. -/
 def ToolReqTy : TypeId := "host.ToolReq"
+/-- `host.WindowOpen(title, width, height)`: a window of the given client size, placed by policy. -/
+def WindowOpenTy : TypeId := "host.WindowOpen"
+/-- `host.WindowTitle(handle, title)`. -/
+def WindowTitleTy : TypeId := "host.WindowTitle"
+/-- `host.WindowPlace(handle, x, y, width, height)`: a rectangle the placement policy computed. -/
+def WindowPlaceTy : TypeId := "host.WindowPlace"
+/-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
+def InputCaptureTy : TypeId := "host.InputCapture"
 
 /-- Closed signature of each host operation. -/
 def Kind.decl : Kind → EffDecl
@@ -78,12 +98,25 @@ def Kind.decl : Kind → EffDecl
   | .netListen => ⟨.adt NetReqTy [], .str⟩
   | .netResolve => ⟨.str, .str⟩
   | .toolRun => ⟨.adt ToolReqTy [], .str⟩
+  | .windowOpen => ⟨.adt WindowOpenTy [], .int⟩
+  | .windowClose => ⟨.int, .unit⟩
+  | .windowTitle => ⟨.adt WindowTitleTy [], .unit⟩
+  | .windowPlace => ⟨.adt WindowPlaceTy [], .unit⟩
+  | .windowInfo => ⟨.int, .str⟩
+  | .inputCapture => ⟨.adt InputCaptureTy [], .unit⟩
+  | .inputShow => ⟨.bool, .unit⟩
+  | .inputPoll => ⟨.unit, .str⟩
 
-/-- Host algebraic types: `FsWrite(path, data)` and `NetReq(host, port, payload)`. -/
+/-- Host algebraic types: `FsWrite(path, data)` and `NetReq(host, port, payload)`, and the
+window and input requests. -/
 def hostTypes : List (TypeId × TypeDecl) :=
   [(FsWriteTy, ⟨0, [⟨"mk", [.str, .str]⟩]⟩),
    (NetReqTy, ⟨0, [⟨"mk", [.str, .int, .str]⟩]⟩),
-   (ToolReqTy, ⟨0, [⟨"mk", [.str, .str, .str]⟩]⟩)]
+   (ToolReqTy, ⟨0, [⟨"mk", [.str, .str, .str]⟩]⟩),
+   (WindowOpenTy, ⟨0, [⟨"mk", [.str, .int, .int]⟩]⟩),
+   (WindowTitleTy, ⟨0, [⟨"mk", [.int, .str]⟩]⟩),
+   (WindowPlaceTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int]⟩]⟩),
+   (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/
 def hostEffects : List (EffId × EffDecl) :=
@@ -141,6 +174,20 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
   | .netResolve, .lit (.str h) => some (.name h)
   | .toolRun, .con t 0 [.lit (.str id), .lit (.str _), .lit (.str _)] =>
       if t == ToolReqTy then some (.path id) else none
+  -- Window and input requests carry no path or destination: their subject is the unit.  The
+  -- window handle is checked by the executor (a stale handle is a failed answer, not a refusal).
+  | .windowOpen, .con t 0 [.lit (.str _), .lit (.int _), .lit (.int _)] =>
+      if t == WindowOpenTy then some .unit else none
+  | .windowClose, .lit (.int _) => some .unit
+  | .windowTitle, .con t 0 [.lit (.int _), .lit (.str _)] =>
+      if t == WindowTitleTy then some .unit else none
+  | .windowPlace, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _)] =>
+      if t == WindowPlaceTy then some .unit else none
+  | .windowInfo, .lit (.int _) => some .unit
+  | .inputCapture, .con t 0 [.lit (.int _), .lit (.int _)] =>
+      if t == InputCaptureTy then some .unit else none
+  | .inputShow, .lit (.bool _) => some .unit
+  | .inputPoll, .lit .unit => some .unit
   | _, _ => none
 
 end Noema.Authority

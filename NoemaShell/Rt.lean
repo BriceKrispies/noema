@@ -258,6 +258,8 @@ def execHost (ctx : RtCtx) : HostAction → IO NV
     pure (.lit (.int md.byteSize.toNat))
   | .toolRun _ _ _ =>
     throw (IO.userError "host.tool.run is brokered by the shell (the sandboxed executable cannot start processes)")
+  | _ =>
+    throw (IO.userError "window and input requests are performed by the window executor (codegen/runtime/noema_win.c), not by this runtime")
 
 /-- `perform op v`: pure decision, then (only if allowed) the host action. -/
 def performV (op : EffId) (v : NV) : RtM NV := fun ctx =>

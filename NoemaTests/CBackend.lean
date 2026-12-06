@@ -48,7 +48,10 @@ def fwCode : FloatWidth → Nat
 /-- Host operations the C runtime does not decide (network and tool kinds): a program that performs
 one is refused by the backend, with its name. -/
 def refusedOps : List String :=
-  ["host.net.connect", "host.net.listen", "host.net.resolve", "host.tool.run"]
+  ["host.net.connect", "host.net.listen", "host.net.resolve", "host.tool.run",
+   -- window and input kinds (WG-6286): the C executor decides them from M2 on (docs/design/p8-runtime-port.md)
+   "host.window.open", "host.window.close", "host.window.title", "host.window.place",
+   "host.window.info", "host.input.capture", "host.input.show", "host.input.poll"]
 
 /-- Kind codes of the runtime's operation table (the order of `Noema.Authority.Kind.all`). -/
 def kindCode : Noema.Authority.Kind → Option Nat
