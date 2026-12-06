@@ -427,6 +427,8 @@ structure Cfg where
   values : Bool := false
   valley : Bool := false
   gccValley : Bool := false
+  /-- WG-6285: write the valley's value object as hex text to this file, and stop -/
+  valleyHex : Option String := none
   genProfile : Bool := false
   /-- native entries to build and run (suffixes `input`, `lower`, `print`, `emit`, `linear`); empty: all -/
   nativeEntries : List String := []
@@ -444,6 +446,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--values" :: r, c => parseArgs r { c with values := true }
   | "--valley-values" :: r, c => parseArgs r { c with valley := true }
   | "--gcc-valley" :: r, c => parseArgs r { c with gccValley := true }
+  | "--valley-hex" :: f :: r, c => parseArgs r { c with valleyHex := some f }
   | _ :: r, c => parseArgs r c
   | [], c => c
 
@@ -474,6 +477,21 @@ def ingestEmitter : IO (Except String (List (ObjId × SemObject))) := do
   | .error ds => return .error s!"translate: {ds.length} errors"
 
 def putOp (id : ObjId) (o : SemObject) : J := J.obj [("put", .arr [.str id, encObject o])]
+
+/-- WG-6285: the valley's MIR as the value object `--valley-values` commits (every function adapted
+to `NynPlugin.Fn`, as one list), written as the hexadecimal text of its compact encoding, one line.
+That text is the input line of the staged emitters (`scripts/cstage.sh fixpoint DIR HEX`). -/
+def valleyHex (m : NM) (path : String) : IO UInt32 := do
+  let mut fns : List NynPlugin.Fn := []
+  let mut bad := 0
+  for (f, k) in m.functions.toList.zipIdx do
+    match toMir m k f with
+    | .ok x => fns := x :: fns
+    | .error _ => bad := bad + 1
+  let enc := DataVal.encode (lstD (fns.reverse.map fnD))
+  IO.FS.writeFile path (Noema.Persist.hexStr enc ++ "\n")
+  IO.println s!"valley hex: {fns.length} functions ({bad} refused), {enc.length} bytes -> {path}"
+  return 0
 
 /-- WG-6261: inputs as committed value objects, supplied at run time. -/
 def valuesMain (cfg : Cfg) (m : NM) (picked : List (NF × Nat)) (nInst : Nat) : IO UInt32 := do
@@ -628,6 +646,7 @@ def main (args : List String) : IO UInt32 := do
   let picked := names.filterMap fun n => (m.functions.toList.zipIdx.find? (·.1.symbol == n))
   let nInst := picked.foldl (fun a (f, _) => a + f.instructions.size) 0
   log s!"probe set: {picked.length} functions, {nInst} NMIR instructions"
+  if let some path := cfg.valleyHex then return ← valleyHex m path
   if cfg.values || cfg.valley then return ← valuesMain cfg m picked nInst
   if cfg.all then
     -- whole-module coverage and the compiled-Lean ceiling at full scale (no store, no backend)
