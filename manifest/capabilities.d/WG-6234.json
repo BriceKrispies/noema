@@ -1,0 +1,14 @@
+[
+  {"capability": "nyn MIR to C emitter as committed Noema definitions: NMIR value object, adapter, lowering, printer, run natively in the sandbox",
+   "status": "implemented",
+   "modules": ["NynPlugin.NmirValue", "NynPlugin.Adapt", "NynPlugin.Import", "NynPlugin.Lower", "Codegen.C", "Codegen.Tail"],
+   "limitations": ["the emitter's output is tested (byte-identical to compiled Lean, trace replay), not proven", "debug section, contract and target descriptions of NMIR are not carried"]},
+  {"capability": "pinned MinGW gcc compile and link of the emitted C through tool objects, with a provenance record",
+   "status": "implemented",
+   "modules": ["plugins/nyn/NynBuild.lean"],
+   "limitations": ["gcc and the nyn runtime and executors objects are trusted", "provenance is a claim, not a signature"]},
+  {"capability": "input-side replay of a nyn host trace through an executable in the sandbox, and the valley command policy through Noema.Gate.filter",
+   "status": "implemented",
+   "modules": ["NynPlugin.HostTrace", "NynPlugin.CommandGate", "plugins/nyn/NynReplay.lean"],
+   "limitations": ["covers the recorded golden-1 trace only", "the gate does not see payload contents", "the gate runs in the harness, not in the executable"]}
+]

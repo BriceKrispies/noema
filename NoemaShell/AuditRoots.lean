@@ -9,6 +9,8 @@ import NynPlugin.Mir
 import NynPlugin.NmirValue
 import NynPlugin.Adapt
 import NynPlugin.Import
+import NynPlugin.HostTrace
+import NynPlugin.CommandGate
 import NynPlugin.Lower
 import NynPlugin.NMIR
 import NynPlugin.NMIRCanon

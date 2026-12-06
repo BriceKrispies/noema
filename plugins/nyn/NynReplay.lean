@@ -4,6 +4,7 @@ import NoemaShell.Sandbox
 import NoemaShell.Harness
 import NoemaShell.Replay
 import NynPlugin.HostTrace
+import NynPlugin.CommandGate
 /-!
 # `noema-nyn-replay`: input-side replay of a recorded nyn host trace through an executable (WG-6234, WG-6271)
 
@@ -201,7 +202,15 @@ def main (args : List String) : IO UInt32 := do
       finish { base with verdict := "divergent", reason := s!"the run ends differently: recorded {tr.end_.map fun e => (e.how, e.status, e.steps)}, got {gt.end_.map fun e => (e.how, e.status, e.steps)}" }
     else if gotSha != wantSha || gotN != wantN then
       finish { base with verdict := "divergent", reason := "stream hash or count differs" }
-    else finish base
+    else
+      -- the command stream the executable emitted, through the default-deny gate with the valley's grant set
+      let (allowed, denied) := gt.commands.foldl (fun (a, d) (_, bt) =>
+        let (x, y) := NynPlugin.CommandGate.tally NynPlugin.CommandGate.valleyPolicy bt
+        (a + x, d + y)) (0, 0)
+      log s!"command gate (NynPlugin.CommandGate.valleyPolicy, Noema.Gate.filter): {allowed} allowed, {denied} denied of {gotN}"
+      IO.FS.writeFile (out / "gate-result.json") ((J.obj [("allowed", .num allowed), ("denied", .num denied), ("commands", .num gotN)]).render ++ "\n")
+      if denied != 0 then finish { base with verdict := "gate-denied", reason := s!"{denied} commands denied by the gate" }
+      else finish base
 
 end NynReplay
 

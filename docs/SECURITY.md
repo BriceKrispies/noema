@@ -642,6 +642,13 @@ boundaries, path edge cases, non-ASCII, NUL, integers around 2^63) in both and d
 decisions, reason included. The test compiles with plain MinGW `gcc`, not the sandboxed pinned-gcc
 tool object; it skips when no gcc is installed.
 
+**Use on the valley's command stream (WG-6234).** `NynPlugin.CommandGate.valleyPolicy` (grant set: FILE kinds
+6, 7, 8; WRITE 0; STOP 0; OWNED 0; DEVICE 4, 5, 7, 27, 28, 36, 37, 38; each with payload length 0..65536 and
+at most 16 blocks; everything else denied) is applied by `noema-nyn-replay` with the Lean `filter` to every command
+the executable emitted in the trace replay. The gate runs in the harness, not inside the executable; the C mirror
+is not part of that executable. Evidence: the filter is proven; the policy and the conversion are tested; payload
+contents (file paths, device streams) are not visible to it. See `docs/design/c-emitter.md` section 13.
+
 **Not guaranteed.** The gate is lexical and schema-driven: it does not resolve symbolic links or
 junctions (the host does), has no cross-field constraints, and a policy is currently Lean data, not
 yet a semantic object or an API method. The C engine's agreement with Lean is empirical.

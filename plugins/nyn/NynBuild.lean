@@ -48,7 +48,7 @@ structure Cfg where
   chunk : Nat := 6 * 1024 * 1024
   /-- stop after this stage: import | commit | emit | compile | link -/
   until_ : String := "link"
-  libs : List String := ["m", "kernel32", "gdi32", "user32", "advapi32", "userenv", "ole32", "shell32", "winmm"]
+  libs : List String := ["kernel32", "gdi32"]
 
 def parseArgs : List String → Cfg → Cfg
   | "--nmir" :: f :: r, c => parseArgs r { c with nmir := f }
