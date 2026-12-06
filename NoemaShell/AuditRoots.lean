@@ -19,6 +19,8 @@ import NynPlugin.ShiftCheck
 import NynPlugin.Bench
 import NynPlugin.Plugin
 import NynPlugin.Render
+import NynPlugin.FxFile
+import NynPlugin.FxBatch
 
 /-!
 # Audit roots (WG-6273)

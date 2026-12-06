@@ -70,7 +70,11 @@ the order of the values), then `-o outPath`.  `kids` are the pinned children (pa
 def gccTool (name D sha : String) (extra : List String) (nIn procs : Nat)
     (kids : List (String × String)) : ToolDecl :=
   { name := name, sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
-    args := flags D ++ extra.map (fun s => [ArgPiece.lit s]) ++ List.replicate nIn [ArgPiece.inPath] ++
+    -- libraries (`-l...`) follow the inputs: a static import library only supplies symbols that are
+    -- already undefined when the linker reaches it (WG-6308: `-lgdi32` before the file left
+    -- `StretchDIBits` unresolved).
+    args := flags D ++ (extra.filter (fun s => !s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
+      List.replicate nIn [ArgPiece.inPath] ++ (extra.filter (fun s => s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
       [[.lit "-o"], [.outPath]],
     inputs := ["in"], outputs := ["out"], env := [],
     readRoots := [D], staged := [],

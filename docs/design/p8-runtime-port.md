@@ -423,3 +423,119 @@ RIDEV_INPUTSINK; a change re-registers without removing first). Keys and the whe
 in nyn, not from window messages. The shim's raw decoder (`nwin_raw_decode`) is checked in a sandboxed stub
 run on synthetic reports, and the registration sequence in an adapter stub run.
 
+## 9. Effects executor, lines 1 to 6008: inventory and port plan (WG-6308)
+
+Parent: WG-6276. Source: `executors/effect/nyn_effects.c` (10,202 lines) and the headers it includes,
+read only. Line numbers below are the file's. The brief's range is "every family before
+`family render (5)` at line 6009". That boundary falls after the file family and the write family, and
+the section contains no store family and no bulk-read family of its own, so the inventory is by the
+file's actual contents.
+
+### 9.1 What the section contains
+
+| Part | Lines | What it is |
+|---|---|---|
+| Diagnostics and traps | 1-410 | log file helpers (105-160), `nyn_effect_die`, `trap_defect`, `trap_misuse` (250-280) |
+| Frame-local procedure cache | 281-409 | `nyn_vk_proc_cache`, the lookup of Vulkan entry points by `GetModuleHandleA` and `GetProcAddress` (1129-1190) |
+| Operation registry | 410-506 | `nyn_effect_row`, the handler type, the family column |
+| Handle table and described payloads | 507-955 | `nyn_effect_handle_of/put`, `nyn_effect_described`, ticket words |
+| Test operations (codes 74 to 81) | 956-1031 | counter, arena, handle, async begin/poll/cancel/acknowledge; built only under `NYN_EFFECTS_TEST_OPERATION` |
+| Vulkan instance and device support | 1032-2681 | `nyn_vk_message`, validation scope, `create_instance` (1439), feature enablement (1768-1944), `make_device` (1945), `create_device` (2183), watch and session (2435-2580) |
+| Vulkan handle answers and per-code handlers | 2682-4714 | per-code sections for codes 3 to 28 and 49 to 52, described in 9.2 |
+| Bulk read, timing, blit | 4715-4740 | `nyn_effect_bulk.h` (170 lines, code 55), `nyn_effect_timing.h` (340 lines, code 65), `nyn_effect_blit.h` (189 lines, code 73) |
+| Operation table | 4742-4970 | `nyn_effect_operations[]`, the code-to-row map, 74 registered rows |
+| Arena schemas | 4977-5255 | `nyn_effect_arena_schemas[]`, the shape of described payloads, and the outcome contract |
+| Checks and admission | 5256-5560 | `nyn_effect_check_*` (5270-5529), `stream_check.h` (136 lines, included at 5507), `nyn_effect_inspect` (5547) |
+| Preparation, admission, dispatch | 5561-5731 | `nyn_effect_prepare`, `nyn_effect_admit`, `nyn_effect_dispatch` (5663-5667), `nyn_effects_submit_batch` (5725-5784) |
+| Program dispatch | 5832-5955 | `nyn_program_push`, `nyn_program_reply`, the family table type, `nyn_program_test_echo` |
+| The write family (family 6) | 5895-6005 | `nyn_program_write` (5956), UTF-8 validation (5909), little-endian reads |
+| The file family (family 4) | 6006-6008 | `nyn_effect_file.h` (680 lines) and `nyn_effect_file_async.h` (293 lines) |
+
+`nyn_effect_trace.h` (1141 lines) is included at line 83 and is wholly under `NYN_DEV_TRACE`. It is
+diagnostics and is not in the port.
+
+### 9.2 Protocol: the live codes in the section
+
+The handler for each code is the last column of its row in `nyn_effect_operations[]` (4742-4970).
+Codes 18, 29 to 48, 53, 54, 56 to 64, 66 to 72 are retired and have no handler.
+
+| Code | Operation | Handler (file) |
+|---|---|---|
+| 1 | graphics-submission.create_instance | `nyn_effect_vulkan_create_instance` (1439) |
+| 2 | graphics-submission.create_device | `nyn_effect_vulkan_create_device` (2183) |
+| 3 | graphics-submission.memory_types | `nyn_effect_vulkan_memory_types` (2737) |
+| 4 | graphics-submission.create_image_2d | `nyn_effect_vulkan_create_image` (2847) |
+| 5 | graphics-submission.create_buffer | `nyn_effect_vulkan_create_buffer` (2898) |
+| 6 | graphics-submission.bind_image_memory | `nyn_effect_vulkan_bind_image_memory` (2973) |
+| 7 | graphics-submission.bind_buffer_memory | `nyn_effect_vulkan_bind_buffer_memory` (2989) |
+| 8 | graphics-submission.create_command_pool | `nyn_effect_vulkan_create_command_pool` (3038) |
+| 9 | graphics-submission.allocate_command_buffer | `nyn_effect_vulkan_allocate_command_buffer` (3098) |
+| 10 | graphics-submission.begin_command_buffer | `nyn_effect_vulkan_begin_command_buffer` (3141) |
+| 11 | graphics-submission.cmd_color_image_barrier | `nyn_effect_vulkan_color_image_barrier` (3270) |
+| 12 | graphics-submission.cmd_clear_color_image | `nyn_effect_vulkan_clear_color_image` (3326) |
+| 13 | graphics-submission.cmd_copy_color_image_to_buffer | `nyn_effect_vulkan_copy_image_to_buffer` (3383) |
+| 14 | graphics-submission.end_command_buffer | `nyn_effect_vulkan_end_command_buffer` (3176) |
+| 15 | graphics-submission.create_fence | `nyn_effect_vulkan_create_fence` (3430) |
+| 16 | graphics-submission.queue_submit | `nyn_effect_vulkan_queue_submit` (3515) |
+| 17 | graphics-submission.wait_for_fence | `nyn_effect_vulkan_wait_for_fence` (3570) |
+| 19 | graphics-submission.create_win32_surface | `nyn_effect_vulkan_create_win32_surface` (3693) |
+| 20 | graphics-submission.surface_support | `nyn_effect_vulkan_surface_support` (3758) |
+| 21 | graphics-submission.surface_capabilities | `nyn_effect_vulkan_surface_capabilities` (3838) |
+| 22 | graphics-submission.surface_composition | `nyn_effect_vulkan_surface_composition` (3879) |
+| 23 | graphics-submission.surface_formats | `nyn_effect_vulkan_surface_formats` (4036) |
+| 24 | graphics-submission.surface_present_modes | `nyn_effect_vulkan_surface_present_modes` (4052) |
+| 25 | graphics-submission.create_swapchain | `nyn_effect_vulkan_create_swapchain` (4189) |
+| 26 | graphics-submission.swapchain_images | `nyn_effect_vulkan_swapchain_images` (4259) |
+| 27 | graphics-submission.acquire_next_image | `nyn_effect_vulkan_acquire_next_image` (4353) |
+| 28 | graphics-submission.queue_present | `nyn_effect_vulkan_queue_present` (4432) |
+| 49 | graphics-submission.write_memory | `nyn_effect_vulkan_write_memory` (4536) |
+| 50 | graphics-submission.cmd_image_barrier | `nyn_effect_vulkan_image_barrier` (`nyn_effect_depth.h`, 151) |
+| 51 | graphics-submission.cmd_copy_buffer | `nyn_effect_vulkan_copy_buffer` (4608) |
+| 52 | graphics-submission.cmd_copy_buffer_to_color_image | `nyn_effect_vulkan_copy_buffer_to_image` (4687) |
+| 55 | graphics-submission.read_memory_bulk | `nyn_effect_vulkan_read_memory_bulk` (`nyn_effect_bulk.h`) |
+| 65 | graphics-submission.timing_properties | `nyn_effect_vulkan_timing_properties` (`nyn_effect_timing.h`) |
+| 73 | graphics-submission.cmd_blit_color_image | `nyn_effect_vulkan_cmd_blit_color_image` (`nyn_effect_blit.h`) |
+| test 74 to 81 | reserved.test_* | `nyn_effect_test_*` (956-1031 and 770-942), under `NYN_EFFECTS_TEST_OPERATION` only |
+
+Program families in the section (family numbers from `NYN_PROGRAM_FAMILY_*`):
+
+| Family | Kinds | Handler |
+|---|---|---|
+| 4 file | 0 READ, 1 WRITE, 2 REPLACE, 3 CREATE_WRITE, 4 READ_REF, 5 REPLACE_REF, 6 CREATE_WRITE_REF, 7 READ_PATH_REF, 8 READ_RANGE_REF, 9 WRITE_AT_REF, 10 READ_RANGE_ASYNC | `nyn_effect_file.h`, `nyn_effect_file_async.h` |
+| 6 write | WRITE (the bytes to a stream) | `nyn_program_write` (5956) |
+
+Statuses (file): OK 0, NOT_FOUND 1, DENIED 2, DISK_FULL 3, OTHER 4 (with the OS code), BAD_PATH 5,
+TOO_LARGE 6, OUT_OF_RANGE 7. Reply layout: u32 status, u32 os_error, then the bytes for a read.
+
+### 9.3 OS and Vulkan surface
+
+| Area | Calls |
+|---|---|
+| File (`nyn_effect_file.h`) | `_wfopen`, `fread`, `fwrite`, `fseek`, `ftell`, `fflush`, `fclose`, `ferror`, `_wremove`, `MoveFileExW` (atomic replace), `_wmkdir` (create-write), `GetLastError` |
+| File async (`nyn_effect_file_async.h`) | `CreateThread` (reader thread), `SleepConditionVariableSRW` and the matching wake call, `_wfopen`, `fread`, `fclose`, `free` |
+| Write family | `_wfopen`-style stream selection via `fcntl.h` and `io.h`; UTF-8 validation is pure |
+| Vulkan | `GetModuleHandleA` and `GetProcAddress` (`NYN_VK_GET_PROC_ADDRESS`), about 70 `vk*` entry points named in `nyn_effect_vulkan.h`, the validation-layer message callback (1238, 1316), `vkCreateWin32SurfaceKHR` family |
+| Console and logging | `WideCharToMultiByte` (dllimport, line 100), the `nyn_open_log_wide` log files (105-160) |
+
+### 9.4 Milestone split (dependency order, not durations)
+
+1. **F1, file and write families (program families 4 and 6).** General host interface in core: a file
+   host kind per operation (read, write, replace, create-write, ranged read, ranged write, async read)
+   with default-deny authority (see section 2.2 for the pattern). The C shim `codegen/runtime/noema_fx_file.c`
+   holds the OS calls (`_wfopen`, `MoveFileExW`, `_wmkdir`, the reader thread). The status mapping and
+   payload layout are Noema definitions. The nyn adapter in `plugins/nyn` maps the program envelope and
+   the reply layout. Agreement: the same request bytes produce the same reply bytes as `nyn_effect_file.h`.
+2. **F2, the executor core (checks, admission, dispatch, handle table, arena schemas).** Needed by any
+   effect code. Depends on the program-envelope model from F1's adapter.
+3. **F3, Vulkan graphics-submission (codes 1 to 28, 49 to 52, 55, 65, 73).** About 4,700 lines of C
+   across lines 1032 to 4714 plus `nyn_effect_vulkan.h`, `nyn_effect_depth.h`, `nyn_effect_bulk.h`, `nyn_effect_timing.h`,
+   `nyn_effect_blit.h`. It needs a Vulkan host interface (entry-point resolution, validation scope, the
+   Win32 surface) in core and a shim in `codegen/runtime`. Depends on F2.
+   **Overlap:** codes 2 (create_device, 2183) and 19 to 28 (surface and swapchain) are the device and
+   present side that WG-6309 covers. The owner must decide which task owns them before F3 starts.
+
+### 9.5 What WG-6308 delivers in this run
+
+Only 9.1 to 9.4 (this inventory). No F1 to F3 code is landed: F1 is the smallest complete part, and its
+agreement evidence needs nyn's file code built under the sandbox, which was not run here. F1 is the next
+part to take.

@@ -60,6 +60,9 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowPlace => some 17 | .windowInfo => some 18
   | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
   | .windowRestore => some 22 | .windowPresent => some 23
+  | .fileRead => some 24 | .fileWrite => some 25 | .fileMove => some 26 | .fileRemove => some 27
+  | .fileReadBegin => some 28 | .fileReadPoll => some 29 | .streamWrite => some 30
+  | .memRead => some 31 | .memBlock => some 32
   | _ => none
 
 def primCode (p : Prim) : Except String (String × List Nat) :=
@@ -93,6 +96,7 @@ def primCode (p : Prim) : Except String (String × List Nat) :=
   | .bytesSet (.float .f32) => ok "bytesSet" [6]
   | .bytesSet (.float .f64) => ok "bytesSet" [7]
   | .bytesConcat => ok "bytesConcat" []
+  | .bytesSlice => ok "bytesSlice" []
   | .arrEmpty _ => ok "arrEmpty" []
   | .arrLen _ => ok "arrLen" []
   | .arrGet _ => ok "arrGet" []
