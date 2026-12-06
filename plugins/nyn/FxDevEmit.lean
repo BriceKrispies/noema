@@ -1,7 +1,7 @@
 import Lean
 import Noema
 import NynPlugin.FxBatch
-import NynPlugin.FxDevDispatch
+import NynPlugin.FxDevSess
 import NynPlugin.FxDevSpv
 import NoemaShell.Ingest
 import NoemaTests.CBackend
@@ -35,44 +35,107 @@ def ingestOf (modules : Array Name) (consts : List Name) : IO (Except String (Li
   | .ok es => return .ok es
   | .error ds => return .error s!"translate: {ds.length} errors"
 
-/-- The device entries the program exports, with their module. -/
-def deviceEntries : List Name := [`NynPlugin.FxDev.gateArr, `NynPlugin.FxDev.specProbe]
+/-- The device closures the entry value carries after `fx.run`, in order (`fx.Entry` fields 1 to 4). -/
+def deviceEntries : List Name :=
+  [`NynPlugin.FxDev.devInit, `NynPlugin.FxDev.devPrepare, `NynPlugin.FxDev.devStep, `NynPlugin.FxDev.devFinish]
 
-def emitCmd (out : String) : IO UInt32 := do
+def emitText : IO (Except String String) := do
   let s0 ← match NativeTest.snapshotOf fxCase with
     | .ok s => pure s
-    | .error e => do IO.println s!"FAIL construction: {e}"; return 1
-  let objs ← match ← ingestOf #[`NynPlugin.FxDevDispatch, `NynPlugin.FxDevSpv] deviceEntries with
+    | .error e => return .error s!"construction: {e}"
+  let objs ← match ← ingestOf #[`NynPlugin.FxDevSess] deviceEntries with
     | .ok o => pure o
-    | .error e => do IO.println s!"FAIL ingest device: {e}"; return 1
+    | .error e => return .error s!"ingest device: {e}"
   let s1 := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) s0
   let tyOf (n : String) : Option Ty := (s1.toProgram.def? n).map (·.ty)
-  let some tyRun := tyOf "fx.run" | do IO.println "FAIL no fx.run"; return 1
-  let some tyDev := tyOf "lean.NynPlugin.FxDev.gateArr" | do IO.println "FAIL no device entry"; return 1
-  IO.println s!"device entry type: {repr tyDev}"
-  let entryE : NExpr := .con "fx.Entry" [] 0 [.ref "fx.run" [], .ref "lean.NynPlugin.FxDev.gateArr" []]
+  let some tyRun := tyOf "fx.run" | return .error "no fx.run"
+  let mut tys : List Ty := [tyRun]
+  let mut refs : List NExpr := [.ref "fx.run" []]
+  for n in deviceEntries do
+    let id := s!"lean.{n}"
+    match tyOf id with
+    | some ty => tys := tys ++ [ty]; refs := refs ++ [.ref id []]
+    | none => return .error s!"no device entry {id}"
+  let entryE : NExpr := .con "fx.Entry" [] 0 refs
   let body ← match entryE.toDB [] with
     | .ok b => pure b
-    | .error e => do IO.println s!"FAIL entry: {e}"; return 1
-  let s := (s1.insert "fx.Entry" (.type ⟨0, [⟨"mk", [tyRun, tyDev]⟩]⟩)).insert "fx.entry" (.defn ⟨0, .adt "fx.Entry" [], body⟩)
+    | .error e => return .error s!"entry: {e}"
+  let s := (s1.insert "fx.Entry" (.type ⟨0, [⟨"mk", tys⟩]⟩)).insert "fx.entry" (.defn ⟨0, .adt "fx.Entry" [], body⟩)
   if let .error ds := Check.checkSnapshot s then
-    for (id, d) in ds do IO.println s!"FAIL check {id}: {repr d}"
-    return 1
+    return .error ("check: " ++ "; ".intercalate (ds.map fun (id, d) => s!"{id}: {repr d}"))
   let prog ← match lower s (.ref "fx.entry" []) with
     | .ok p => pure p
-    | .error _ => do IO.println "FAIL lowering"; return 1
+    | .error _ => return .error "lowering"
   let eff : EffectiveAuthority := ⟨fxPolicy, fxPolicy, fxPolicy⟩
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
-    | .error e => do IO.println s!"FAIL ingest backend: {e}"; return 1
+    | .error e => return .error s!"ingest backend: {e}"
   match NoemaTests.CBackend.emitC bobjs prog eff (Noema.Compile.typeTable s) with
+  | .ok text => return .ok text
+  | .error e => return .error s!"backend: {e}"
+
+def emitCmd (out : String) : IO UInt32 := do
+  match ← emitText with
   | .ok text =>
     IO.FS.writeFile out text
     IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
     return 0
-  | .error e => do IO.println s!"FAIL backend: {e}"; return 1
+  | .error e => do IO.println s!"FAIL {e}"; return 1
+
+def effectDir : String := "C:/dev/rho/executors/effect"
+def runtimeDir : String := "C:/dev/rho/runtime"
+
+def includeName (line : String) : Option String :=
+  let t := line.trimAsciiStart.toString
+  if t.startsWith "#" then
+    let r := (t.drop 1).trimAsciiStart.toString
+    if r.startsWith "include" then
+      let q := (r.drop 7).trimAsciiStart.toString
+      if q.startsWith "\"" then some ((q.drop 1).takeWhile (· != '\"')).toString else none
+    else none
+  else none
+
+/-- A C file with its quoted includes inlined (nyn's headers from the read-only nyn tree). -/
+partial def inlineC (path : String) (seen : IO.Ref (List String)) : IO String := do
+  let text ← IO.FS.readFile path
+  let dir := (System.FilePath.mk path).parent.getD "."
+  let mut out := ""
+  for line in text.splitOn "\n" do
+    match includeName line with
+    | none => out := out ++ line ++ "\n"
+    | some name =>
+      let base := (System.FilePath.mk name).fileName.getD name
+      let mut found : Option String := none
+      for c in [(dir / name).toString, s!"{effectDir}/{base}", s!"{runtimeDir}/{base}"] do
+        if found.isNone && (← System.FilePath.pathExists c) then found := some c
+      match found with
+      | none => out := out ++ line ++ "\n"
+      | some f =>
+        let key := (← IO.FS.realPath f).toString
+        if !(← seen.get).contains key then
+          seen.modify (key :: ·)
+          out := out ++ s!"/* begin {base} */\n" ++ (← inlineC f seen) ++ s!"/* end {base} */\n"
+  return out
+
+/-- The one translation unit of the executor: runtime, file shim, the program's C, the core, the Vulkan shim,
+the machine and the glue (`docs/design/p8-runtime-port.md`, section 11). -/
+def bundleCmd (repo out : String) : IO UInt32 := do
+  let gen ← match ← emitText with
+    | .ok t => pure t
+    | .error e => do IO.println s!"FAIL {e}"; return 1
+  let r := System.FilePath.mk repo
+  let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
+  let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
+  let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
+    (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
+    (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
+    (← inl "plugins/nyn/runtime/noema_fx_device_glue.c")
+  IO.FS.writeFile out text
+  IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
+  return 0
 
 def main (args : List String) : IO UInt32 :=
   match args with
   | ["emit", out] => emitCmd out
-  | _ => do IO.println "usage: noema-fxdevemit emit OUT.c"; return 2
+  | ["bundle", repo, out] => bundleCmd repo out
+  | _ => do IO.println "usage: noema-fxdevemit emit OUT.c | bundle REPO OUT.c"; return 2

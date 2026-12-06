@@ -210,19 +210,18 @@ def imageEls (t : Tables) (le_ : BglEntry) (en : PgEntry) (dyn : Array Dyn) : Na
 
 /-- One entry of a bind group against its layout entry; the new dynamic list, or the refusal. -/
 def groupEntry (t : Tables) (src : Pg) (en : PgEntry) (le_ : BglEntry) (dyn : Array Dyn) : Option Err × Array Dyn :=
-  let bufferKind := le_.kind ≤ 2
+  let bufferKind := if le_.kind ≤ 2 then true else false
   let expect := if le_.kind ≤ 2 then 0 else if le_.kind = 5 then 2 else if le_.arrayCount > 0 then 3 else 1
   let kindOk := en.kind = expect || (expect = 3 && en.kind = 1) || (expect = 1 && en.kind = 3)
   let count := en.elements.size
-  let bad := fun (reason id : Nat) => (some (errOf phResources reason id), dyn)
-  if !kindOk || count = 0 || count > max1 le_.arrayCount then bad rLayout src.id
+  if !kindOk || count = 0 || count > max1 le_.arrayCount then (some (errOf phResources rLayout src.id), dyn)
   else if bufferKind then
     let el := en.elements.getD 0 { id := 0, offset := 0, size := 0, format := 0, dimension := 0, aspect := 0,
                                    baseMip := 0, mipCount := 0, baseLayer := 0, layerCount := 0 }
     match bufOf t el.id with
-    | none => bad rUnknownResource el.id
+    | none => (some (errOf phResources rUnknownResource el.id), dyn)
     | some bf =>
-      if el.size = 0 || el.offset > bf.size || el.size > bf.size - el.offset then bad rRange el.id
+      if el.size = 0 || el.offset > bf.size || el.size > bf.size - el.offset then (some (errOf phResources rRange el.id), dyn)
       else if le_.dynamicOffset ≠ 0 then
         (none, insertDyn dyn { binding := le_.binding, buffer := t.resIndex.getD el.id 0, offset := el.offset, size := el.size } dyn.size)
       else (none, dyn)
@@ -322,8 +321,12 @@ def doOpen (s : Sess) (p : Array Nat) : Out :=
   let rs := curStr rh.2
   let rb := curStr rs.2
   let flags := if !rb.2.bad && curRemain rb.2 ≥ 4 then (curLe rb.2 4).1 else 0
-  match rs.1, rb.1 with
-  | some spv, some blobs =>
+  match rs.1 with
+  | none => refused s phLoad rTruncated 0 0
+  | some spv =>
+   match rb.1 with
+   | none => refused s phLoad rTruncated 0 0
+   | some blobs =>
     if rb.2.bad then refused s phLoad rTruncated 0 0
     else if spv.size = 0 then refused s phLoad rBadPath 0 0
     else if s.live.size ≥ 4 then refused s phLoad rOutOfMemory 0 0
@@ -335,7 +338,6 @@ def doOpen (s : Sess) (p : Array Nat) : Out :=
       let one : One := { id := s.next, w := w, h := h, stage := 0, usable := 1, pending := 0, spv := spv, t := noTables, gs := #[] }
       let s2 : Sess := { next := s.next + 1, live := s.live.push one }
       withPlan s2 s.next ops (wordsReply 11 #[s.next, 0, 0, 0, 0, w + h * 4294967296, 0, 0, 0]) 0
-  | _, _ => refused s phLoad rTruncated 0 0
 
 def noBuf : Buf := { id := 0, usage := 0, size := 0, blobOff := 0, blobLen := 0, owner := 0, flags := 0 }
 

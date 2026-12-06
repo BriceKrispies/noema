@@ -137,21 +137,28 @@ def opWriteTexture (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run
 def opCopyB2B (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 32 then refuse r rTruncated
   else
-    match bufOf t (le b body 4), bufOf t (le b (body + 4) 4) with
-    | some s, some d =>
-      let so := le b (body + 8) 8
-      let dofs := le b (body + 16) 8
-      let size := le b (body + 24) 8
-      if !(fits so size s.size) || !(fits dofs size d.size) then refuse r rRange
-      else if size = 0 then r
-      else emit (beforeWork r) 42 #[bufIdx t s.id, bufIdx t d.id, so, dofs, size]
-    | _, _ => refuse r rUnknownResource
+    match bufOf t (le b body 4) with
+    | none => refuse r rUnknownResource
+    | some s =>
+      match bufOf t (le b (body + 4) 4) with
+      | none => refuse r rUnknownResource
+      | some d =>
+        let so := le b (body + 8) 8
+        let dofs := le b (body + 16) 8
+        let size := le b (body + 24) 8
+        if !(fits so size s.size) || !(fits dofs size d.size) then refuse r rRange
+        else if size = 0 then r
+        else emit (beforeWork r) 42 #[bufIdx t s.id, bufIdx t d.id, so, dofs, size]
 
 def opCopyBT (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) (toImage : Nat) : Run :=
   if len < 56 then refuse r rTruncated
   else
-    match bufOf t (le b body 4), texOf t (le b (body + 4) 4) with
-    | some bf, some x =>
+    match bufOf t (le b body 4) with
+    | none => refuse r rUnknownResource
+    | some bf =>
+     match texOf t (le b (body + 4) 4) with
+     | none => refuse r rUnknownResource
+     | some x =>
       let off := le b (body + 8) 8
       let bpr := le b (body + 16) 4
       let rpi := le b (body + 20) 4
@@ -170,13 +177,16 @@ def opCopyBT (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) (toImage : 
           || (rpi ≠ 0 && rpi < sy) then refuse r rRange
       else if bpr % x.bytes ≠ 0 || off % (if x.bytes > 4 then 4 else x.bytes) ≠ 0 then refuse r rBadState
       else emit (beforeWork r) 43 #[toImage, bufIdx t bf.id, bufIdx t x.id, off, bpr / x.bytes, rpi, mip, ox, oy, oz, sx, sy, sz, aspect]
-    | _, _ => refuse r rUnknownResource
 
 def opCopyT2T (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 56 then refuse r rTruncated
   else
-    match texOf t (le b body 4), texOf t (le b (body + 20) 4) with
-    | some s, some d =>
+    match texOf t (le b body 4) with
+    | none => refuse r rUnknownResource
+    | some s =>
+     match texOf t (le b (body + 20) 4) with
+     | none => refuse r rUnknownResource
+     | some d =>
       let smip := le b (body + 4) 4
       let dmip := le b (body + 24) 4
       let sox := le b (body + 8) 4
@@ -197,7 +207,6 @@ def opCopyT2T (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
           if rc2 ≠ 0 then refuse r rc2
           else if sx = 0 || sy = 0 || sz = 0 then r
           else emit (beforeWork r) 44 #[bufIdx t s.id, bufIdx t d.id, smip, dmip, sox, soy, soz, dox, doy, doz, sx, sy, sz]
-    | _, _ => refuse r rUnknownResource
 
 def opClearBuffer (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 24 then refuse r rTruncated
@@ -238,6 +247,10 @@ def hasAtt (a : Array Nat) (x : Nat) : Nat → Bool
 def attach (r : Run) (tex layout : Nat) : Run :=
   if hasAtt r.attTex tex r.attTex.size then r
   else { r with attTex := r.attTex.push tex, attLayout := r.attLayout.push layout }
+
+def attachAll (r : Run) (texs : Array Nat) : Nat → Run
+  | 0 => r
+  | n + 1 => attachAll (attach r (texs.getD (texs.size - (n + 1)) 0) 2) texs n
 
 /-- `nyn_dv_attachments_move`: one barrier moving every attachment between general and its layout. -/
 def moveLoop (r : Run) (toAtt : Bool) (acc : Array Nat) : Nat → Array Nat
@@ -338,7 +351,7 @@ def opBeginRender (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run 
           let first := if dims.size ≥ 3 then firstDims dims else ddims
           if first.size < 3 then refuse r0 rBadState
           else
-            let r1 := (texs.foldl (fun (acc : Run) (x : Nat) => attach acc x 2) r0)
+            let r1 := attachAll r0 texs texs.size
             let r2 := if hd ≠ 0 then attach r1 (dw.getD 0 0) dlay else r1
             let r3 := attachmentsMove r2 true
             emit r3 48 ((appendArr (appendArr #[cc, hd, first.getD 0 0, first.getD 1 0, first.getD 2 0] words 0 words.size) dw 0 dw.size))
@@ -362,9 +375,7 @@ def bglEqLoop (xs ys : Array BglEntry) : Nat → Bool
   | 0 => true
   | n + 1 =>
     let i := xs.size - (n + 1)
-    match xs[i]?, ys[i]? with
-    | some x, some y => entryEq x y && bglEqLoop xs ys n
-    | _, _ => false
+    entryEq (xs.getD i noEntry) (ys.getD i noEntry) && bglEqLoop xs ys n
 
 /-- `nyn_dv_bgl_equal`. -/
 def bglEq (a b2 : Bgl) : Bool :=
@@ -384,7 +395,7 @@ def opSetPipeline (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run 
     if id = 0 || id > t.pipes.size then refuse r rUnknownPipeline
     else
       let p := t.pipes.getD (id - 1) emptyPipe
-      if r.pass = 0 || (p.kind == 0) != (r.pass == 1) then refuse r rBadState
+      if r.pass = 0 || (if p.kind == 0 then r.pass ≠ 1 else r.pass = 1) then refuse r rBadState
       else
         let lay := t.layouts.getD p.layout { id := 0, sets := #[], immediateSize := 0 }
         let r1 := emit r 50 #[p.kind, id - 1]
@@ -509,7 +520,7 @@ def opDispatch (t : Tables) (gs : Array Ginfo) (r : Run) (b : Array Nat) (body l
 
 def opDraw (t : Tables) (gs : Array Ginfo) (r : Run) (b : Array Nat) (opcode body len : Nat) : Run :=
   let indexed := opcode == 81 || opcode == 83
-  let indirect := opcode ≥ 82
+  let indirect := if opcode ≥ 82 then true else false
   let need := if indirect then 16 else (if indexed then 20 else 16)
   if len < need then refuse r rTruncated
   else
