@@ -763,7 +763,7 @@ program's backend mirror. Stage 1: the ingested backend on the reference machine
 Stage 2: the backend's stage-1 C, built and run natively, emits the C of both. Stage 3: the backend's
 stage-2 C emits them again. The C text is the same at every stage (sha256 of the emitter's:
 868148195c6a6964055c10a382dd09f62a9ecd256f88b5ea4fe0cce2a42c02f6; of the backend's:
-879d925cccdd14d883c5d84713acecc6b4974956eb1d6b2b17d06d9068baeede); with a valley input, the emitters
+5db68956194444b68f144fac5ddbcf9b137c1ac484692903c1245584d929d022 as measured by the coordinator at all three stages under WG-6324, after the backend's lowering gained the batch prefix); with a valley input, the emitters
 of stages 1 and 2 print the same C for it. Stage 1 takes about 10 s per program on the reference
 machine; stage 2 takes about 1.7 s.
 
@@ -772,17 +772,22 @@ machine; stage 2 takes about 1.7 s.
 * The C is compiled by the pinned MinGW gcc tool object (`NoemaTests.PinnedGcc`): `tool.run` in the
   OS sandbox, with the backend's flags (`NoemaTests.CBackend.cflags`, `ldflags`). `noema-cstage build`
   is the stage driver's compile step; no host gcc is run by the C driver.
-* `noema-cbackend-test` (`NoemaTests/CBackendTest.lean`) runs the agreement corpus
-  (`NoemaTests/CBackendCorpus.lean`: the native differential cases and 72 corpus cases, 88 in all)
-  against the reference machine, each case twice: the default runtime and the collector stress build
-  (`-DNRT_GC_BYTES=4096`). Every generated program runs in the sandbox under an 8 GiB cap.
-* `scripts/test.sh --full` runs the agreement and the fixpoint (stages 1 to 3 with the emitter and
-  backend hashes above). The routine run does neither.
-* The valley input is produced by `scripts/cstage.sh valley-hex OUT`: `noema-cemit-probe --valley-hex`
-  decodes the valley's NMIR (`--nmir FILE`, default the wg-6233 build output), adapts every function
-  to `NynPlugin.Fn` as `--valley-values` does, and writes the hex of that value object's compact
-  encoding, one line. `scripts/test.sh --full --valley` runs the fixpoint with that input (about 6
-  minutes and 4.5 GB); the valley stage is behind that flag and is not part of the default `--full`.
+* `noema-cbackend-test` (`NoemaTests/CBackendTest.lean`, WG-6324) runs the agreement corpus
+  (`NoemaTests/CBackendCorpus.lean`: the native differential cases and the corpus groups, 88 cases)
+  against the reference machine. The backend emits one C text for all cases (`Codegen.Backend.emitBatch`:
+  program `i` is `p<i>`, one prelude, the runtime built with `NRT_BATCH`, where an outcome ends the case
+  by a long jump). The pinned gcc compiles it once, and the executable runs once in the sandbox per
+  variant: the default collector threshold and `--gc-stress` (a 4 KiB threshold). Each case's outcome,
+  console and exit code are compared with the reference and named on failure. The run is under an
+  8 GiB cap.
+* The bootstrap fixpoint is a coordinator check, not part of `scripts/test.sh` (WG-6324): stages 1 to 3
+  with the emitter and backend hashes above, run as `scripts/cstage.sh fixpoint DIR`. Stage 1 alone takes
+  about 10 s per program on the reference machine, so no smoke of it fits the 60 s budget.
+* The whole-valley stage is a coordinator check too, run by hand with `scripts/cstage.sh valley-hex OUT`
+  then `scripts/cstage.sh fixpoint DIR OUT`. `noema-cemit-probe --valley-hex` decodes the valley's NMIR
+  (`--nmir FILE`, default the wg-6233 build output), adapts every function to `NynPlugin.Fn` as
+  `--valley-values` does, and writes the hex of that value object's compact encoding, one line. The
+  whole-valley run takes about 6 minutes and 4.5 GB.
 
 ## 12. The pipeline as Noema definitions (WG-6234)
 

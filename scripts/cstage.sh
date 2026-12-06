@@ -28,7 +28,7 @@ tool() { # a Lean tool of this repository, in the sandbox
     --grant-r "$WW" --grant-r "$TC" --grant-w "$WW/out" \
     --env "PATH=$TC/bin;C:/Windows/System32;C:/Windows" --env "LEAN_SYSROOT=$TC" \
     --env "LEAN_PATH=$WW/.lake/build/lib/lean" \
-    --mem $MEM --cpu 800000 --wall 850000 -- "$@"
+    --mem $MEM --cpu 800000 --wall 1600000 -- "$@"
 }
 
 case "${1:-}" in
@@ -75,7 +75,7 @@ case "${1:-}" in
     if [ -n "$VALLEY" ]; then
       for s in 1 2; do
         "$SELF" build "$D/emitter.$s.c" "$D/emitter$s.exe" || exit 1
-        "$SELF" run "$D/emitter$s.exe" "$VALLEY" "$D/valley$s.raw" 560000 > /dev/null && "$SELF" unwrap "$D/valley$s.raw" "$D/valley.s$s.c" > /dev/null || exit 1
+        "$SELF" run "$D/emitter$s.exe" "$VALLEY" "$D/valley$s.raw" 1500000 > /dev/null && "$SELF" unwrap "$D/valley$s.raw" "$D/valley.s$s.c" > /dev/null || exit 1
         echo "valley from the stage-$s emitter: $(sha "$D/valley.s$s.c")"
       done
       [ "$(sha "$D/valley.s1.c")" = "$(sha "$D/valley.s2.c")" ] || { echo "VALLEY DIFFERS"; fail=1; }

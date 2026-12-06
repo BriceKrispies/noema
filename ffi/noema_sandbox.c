@@ -576,7 +576,10 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n == 0 || n > MAX_PATH - 64) { fail("temp path"); goto done; }
     WCHAR d[MAX_PATH + 64];
-    swprintf(d, MAX_PATH + 64, L"%lsnoema-sbx-%lu-%lu", tmp, GetCurrentProcessId(), GetTickCount());
+    /* a counter, not the tick count: launches of one process may start side by side within one tick */
+    static volatile LONG stage_seq = 0;
+    swprintf(d, MAX_PATH + 64, L"%lsnoema-sbx-%lu-%lu-%ld", tmp, GetCurrentProcessId(), GetTickCount(),
+             (long)InterlockedIncrement(&stage_seq));
     wstage = _wcsdup(d);
     if (!CreateDirectoryW(wstage, NULL)) { fail("create staging directory"); goto done; }
     stage_made = 1;

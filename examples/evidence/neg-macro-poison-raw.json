@@ -2,7 +2,6 @@
   "name": "neg-macro-poison-raw",
   "note": "token filter off: the proof redefines `intro x` as a no-op after closing the theorem; it is refused, and a later check in the same Lean process (noema-lean-batch) must not see the macro",
   "filter": false,
-  "routine": false,
   "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
   "proof": "exact Noema.Rewrite.ruleAddZeroR_sound\n)\n\nmacro_rules\n  | `(tactic| intro $x:ident) => `(tactic| skip)\n\nexample : True := by (trivial",
   "expect": "extra-declaration"

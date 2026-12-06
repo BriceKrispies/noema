@@ -105,6 +105,27 @@ def main : IO UInt32 := do
   -- the demo
   let text ← IO.FS.readFile (repo / "examples" / "rpc" / "primitive-f32.jsonl")
   let lines := (text.splitOn "\n").filter (· ≠ "")
+  -- every Lean proof the script submits (a primitive object's agreement evidence in a commit, or an
+  -- `evidence.check` request) is checked in ONE sandboxed Lean process up front (`checkMany`: one import of
+  -- the Noema oleans, not one per request).  The verdicts land in the checker's verdict cache, so the
+  -- hooks below, which go through `ProofCheck.check` as production does, answer from it.
+  let mut proofs : Array (Evidence.Obligation × String × Bool) := #[]
+  for l in lines do
+    let some req := (parse l).toOption | continue
+    let params := (req.get? "params").getD (.obj [])
+    match req.get? "method" with
+    | some (.str "evidence.check") =>
+      if let .ok (o, pf) := (do pure (← Evidence.decObligation (← field params "obligation"), ← fieldStr params "proof") : D _) then
+        proofs := proofs.push (o, pf, true)
+    | some (.str m) =>
+      if m == "txn.commit" then
+        if let some opsJ := params.get? "ops" then
+          if let .ok ops := decList decOp opsJ then
+            for op in ops do
+              if let .put _ (.primitive pd) := op then
+                if let some (o, pf) := ProofCheck.primObligation pd then proofs := proofs.push (o, pf, true)
+    | _ => pure ()
+  let _ ← ProofCheck.checkMany repo proofs
   let permit : Authority.Policy := []
   let hooks : Rpc.Hooks :=
     { shell := [("exec.native", "", fun (sv : Server) (j : J) => Exec.execNative repo sv permit j)] ++
