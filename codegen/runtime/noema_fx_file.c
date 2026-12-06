@@ -7,22 +7,22 @@
  * request or answer are Noema definitions (plugins/nyn/NynPlugin/Fx*.lean for nyn's protocol).
  *
  * The runtime text is `codegen/runtime/noema_rt.c` followed by this file (and `noema_win.c`), as one
- * translation unit. The runtime decides the authority of every request (kinds 22 to 28 of
+ * translation unit. The runtime decides the authority of every request (kinds 24 to 32 of
  * `Noema.Authority.Kind.all`, default-deny, unit subject) and then calls `nfx_execute`; this file
  * never sees a denied request.
  *
  * Kinds (the signatures are `Noema.Authority.Kind.decl`):
- *   22 host.file.read       FileRead(path, ranged, offset, length, limit)  -> FileOut
- *   23 host.file.write      FileWrite(path, data, from, len, mode, offset, parents) -> FileOut
- *   24 host.file.move       FileMove(from, to)                              -> FileOut
- *   25 host.file.remove     path                                            -> FileOut
- *   26 host.file.readbegin  FileAsync(id, path, offset, length, limit)      -> int (1 queued)
- *   27 host.file.readpoll   unit                                            -> FileDone
- *   28 host.stream.write    StreamWrite(stream, data, from, len)            -> bool
- *   29 host.mem.read        MemRead(address, length)                        -> bytes
- *   30 host.mem.block       bytes                                           -> u64 address
+ *   24 host.file.read       FileRead(path, ranged, offset, length, limit)  -> FileOut
+ *   25 host.file.write      FileWrite(path, data, from, len, mode, offset, parents) -> FileOut
+ *   26 host.file.move       FileMove(from, to)                              -> FileOut
+ *   27 host.file.remove     path                                            -> FileOut
+ *   28 host.file.readbegin  FileAsync(id, path, offset, length, limit)      -> int (1 queued)
+ *   29 host.file.readpoll   unit                                            -> FileDone
+ *   30 host.stream.write    StreamWrite(stream, data, from, len)            -> bool
+ *   31 host.mem.read        MemRead(address, length)                        -> bytes
+ *   32 host.mem.block       bytes                                           -> u64 address
  *
- * Memory descriptors (29, 30): a program that holds the (address, length) of a block in this process
+ * Memory descriptors (31, 32): a program that holds the (address, length) of a block in this process
  * (nyn's by-reference requests do) has the block copied into a byte buffer, or a byte buffer copied into
  * a new block whose address it is given. Blocks come from `nfx_block_alloc` (malloc unless the embedding
  * host sets another allocator with `nfx_set_block_alloc`). Both are authority kinds like the others:
@@ -88,15 +88,15 @@ static int nfx_con(V arg, const char *ty, uint64_t arity, const char *kinds) {
 /* 1 when the argument has the shape of the operation's request (Noema.Authority.rawSubject) */
 int nfx_shape(int k, V arg) {
   switch (k) {
-    case 22: return nfx_con(arg, "host.FileRead", 5, "siuuu");
-    case 23: return nfx_con(arg, "host.FileWrite", 7, "syiiiui");
-    case 24: return nfx_con(arg, "host.FileMove", 2, "ss");
-    case 25: return O(arg)->kind == K_STR;
-    case 26: return nfx_con(arg, "host.FileAsync", 5, "usuuu");
-    case 27: return O(arg)->kind == K_LIT && O(arg)->n1 == LK_UNIT;
-    case 28: return nfx_con(arg, "host.StreamWrite", 4, "iyii");
-    case 29: return nfx_con(arg, "host.MemRead", 2, "uu");
-    case 30: return O(arg)->kind == K_BYTES;
+    case 24: return nfx_con(arg, "host.FileRead", 5, "siuuu");
+    case 25: return nfx_con(arg, "host.FileWrite", 7, "syiiiui");
+    case 26: return nfx_con(arg, "host.FileMove", 2, "ss");
+    case 27: return O(arg)->kind == K_STR;
+    case 28: return nfx_con(arg, "host.FileAsync", 5, "usuuu");
+    case 29: return O(arg)->kind == K_LIT && O(arg)->n1 == LK_UNIT;
+    case 30: return nfx_con(arg, "host.StreamWrite", 4, "iyii");
+    case 31: return nfx_con(arg, "host.MemRead", 2, "uu");
+    case 32: return O(arg)->kind == K_BYTES;
     default: return 0;
   }
 }
@@ -602,18 +602,18 @@ static V nfx_mem_block(V arg) {
   return nrt_mk_bits(LK_U64, (uint64_t)(uintptr_t)block);
 }
 
-/* an allowed file or stream request (the kinds 22 to 28 of Noema.Authority.Kind.all) */
+/* an allowed file or stream request (the kinds 24 to 32 of Noema.Authority.Kind.all) */
 V nfx_execute(int k, V arg) {
   switch (k) {
-    case 22: return nfx_file_read(arg);
-    case 23: return nfx_file_write(arg);
-    case 24: return nfx_file_move(arg);
-    case 25: return nfx_file_remove(arg);
-    case 26: return nfx_read_begin(arg);
-    case 27: return nfx_read_poll();
-    case 28: return nfx_stream_write(arg);
-    case 29: return nfx_mem_read(arg);
-    case 30: return nfx_mem_block(arg);
+    case 24: return nfx_file_read(arg);
+    case 25: return nfx_file_write(arg);
+    case 26: return nfx_file_move(arg);
+    case 27: return nfx_file_remove(arg);
+    case 28: return nfx_read_begin(arg);
+    case 29: return nfx_read_poll();
+    case 30: return nfx_stream_write(arg);
+    case 31: return nfx_mem_read(arg);
+    case 32: return nfx_mem_block(arg);
     default: return NULL;
   }
 }

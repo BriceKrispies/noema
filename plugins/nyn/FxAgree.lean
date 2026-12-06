@@ -299,11 +299,11 @@ def cases : List Case :=
        cmd 4 10 144 [.h ⟨#[1]⟩],
        "PRUN", "WAIT 400", "TAKE"],
     c "async: the step's batch has room for one event" [("f.bin", some (big 4000))] fun r =>
-      ((List.range 3).map fun k => cmd 4 10 (300 + k) [.h (rangePayload (k * 100) 50 (under r "f.bin"))]) ++
-        ["PRUN", "WAIT 400", "TAKE 255 0", "TAKE 255 0", "TAKE 255 0", "TAKE 255 0"],
+      ((List.range 3).flatMap fun k => [cmd 4 10 (300 + k) [.h (rangePayload (k * 100) 50 (under r "f.bin"))], "PRUN", "WAIT 200"]) ++
+        ["TAKE 255 0", "TAKE 255 0", "TAKE 255 0", "TAKE 255 0"],
     c "async: the step's batch has room for one event's bytes" [("f.bin", some (big 4000))] fun r =>
-      ((List.range 3).map fun k => cmd 4 10 (310 + k) [.h (rangePayload (k * 100) 50 (under r "f.bin"))]) ++
-        ["PRUN", "WAIT 400", "TAKE 0 65510", "TAKE 0 65511", "TAKE 0 65535", "TAKE 0 0"],
+      ((List.range 3).flatMap fun k => [cmd 4 10 (310 + k) [.h (rangePayload (k * 100) 50 (under r "f.bin"))], "PRUN", "WAIT 200"]) ++
+        ["TAKE 0 65510", "TAKE 0 65511", "TAKE 0 65535", "TAKE 0 0"],
     c "async: a read of nothing" [("f.bin", some (big 10))] fun r =>
       [cmd 4 10 320 [.h (rangePayload 10 0 (under r "f.bin"))], "PRUN", "WAIT 300", "TAKE"],
     c "async: reads of one file in turn" [("f.bin", some (big 100000))] fun r =>

@@ -255,6 +255,7 @@ int main(void) {
       Sleep((unsigned long)strtoul(w[1], NULL, 0));
     } else if (strcmp(w[0], "DUMP") == 0 && nw >= 2) {
       dr_dump(w[1]);
+    #ifdef FX_TABLE
     } else if (strcmp(w[0], "TABLE") == 0) {
       /* the operation table's shape columns and the arena schemas, as the executor answers them */
       uint32_t code, count = nyn_effects_operation_count();
@@ -277,6 +278,7 @@ int main(void) {
         for (k = 0; k < 10; k++) printf(" %u", (unsigned)into[k]);
         putchar('\n');
       }
+    #endif
     } else if (strcmp(w[0], "ECHO") == 0) {
       printf("ECHO %s\n", nw >= 2 ? w[1] : "");
     }

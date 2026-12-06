@@ -61,7 +61,7 @@ def provision (D : String) : IO Unit := do
   for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
     IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
   for f in ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
-            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a"] do
+            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a"] do
     IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{T}/lib/{f}")
   IO.FS.writeFile s!"{D}/ready" "ok"
 
@@ -70,7 +70,11 @@ the order of the values), then `-o outPath`.  `kids` are the pinned children (pa
 def gccTool (name D sha : String) (extra : List String) (nIn procs : Nat)
     (kids : List (String × String)) : ToolDecl :=
   { name := name, sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
-    args := flags D ++ extra.map (fun s => [ArgPiece.lit s]) ++ List.replicate nIn [ArgPiece.inPath] ++
+    -- libraries (`-l...`) follow the inputs: a static import library only supplies symbols that are
+    -- already undefined when the linker reaches it (WG-6308: `-lgdi32` before the file left
+    -- `StretchDIBits` unresolved).
+    args := flags D ++ (extra.filter (fun s => !s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
+      List.replicate nIn [ArgPiece.inPath] ++ (extra.filter (fun s => s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
       [[.lit "-o"], [.outPath]],
     inputs := ["in"], outputs := ["out"], env := [],
     readRoots := [D], staged := [],

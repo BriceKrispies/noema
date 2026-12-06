@@ -59,9 +59,10 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowOpen => some 14 | .windowClose => some 15 | .windowTitle => some 16
   | .windowPlace => some 17 | .windowInfo => some 18
   | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
-  | .fileRead => some 22 | .fileWrite => some 23 | .fileMove => some 24 | .fileRemove => some 25
-  | .fileReadBegin => some 26 | .fileReadPoll => some 27 | .streamWrite => some 28
-  | .memRead => some 29 | .memBlock => some 30
+  | .windowRestore => some 22 | .windowPresent => some 23
+  | .fileRead => some 24 | .fileWrite => some 25 | .fileMove => some 26 | .fileRemove => some 27
+  | .fileReadBegin => some 28 | .fileReadPoll => some 29 | .streamWrite => some 30
+  | .memRead => some 31 | .memBlock => some 32
   | _ => none
 
 def primCode (p : Prim) : Except String (String × List Nat) :=
@@ -312,6 +313,6 @@ def cflags : List String :=
 /-- The stack the generated program may use: 1 GiB reserved (not committed). -/
 def stackBytes : Nat := 1073741824
 
-def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32"]
+def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32", "-lgdi32"]
 
 end NoemaTests.CBackend

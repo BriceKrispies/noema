@@ -34,6 +34,7 @@ inductive Kind where
   | toolRun
   | windowOpen | windowClose | windowTitle | windowPlace | windowInfo
   | inputCapture | inputShow | inputPoll
+  | windowRestore | windowPresent
   | fileRead | fileWrite | fileMove | fileRemove | fileReadBegin | fileReadPoll | streamWrite
   | memRead | memBlock
   deriving DecidableEq, Repr
@@ -44,6 +45,7 @@ def Kind.all : List Kind :=
    .netConnect, .netListen, .netResolve, .toolRun,
    .windowOpen, .windowClose, .windowTitle, .windowPlace, .windowInfo,
    .inputCapture, .inputShow, .inputPoll,
+   .windowRestore, .windowPresent,
    .fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
    .memRead, .memBlock]
 
@@ -71,6 +73,8 @@ def Kind.op : Kind → EffId
   | .inputCapture => "host.input.capture"
   | .inputShow => "host.input.show"
   | .inputPoll => "host.input.poll"
+  | .windowRestore => "host.window.restore"
+  | .windowPresent => "host.window.present"
   | .fileRead => "host.file.read"
   | .fileWrite => "host.file.write"
   | .fileMove => "host.file.move"
@@ -98,6 +102,12 @@ right, bottom), the monitor rectangle (the same four), the DPI, the frame width 
 minus client, at that DPI), the restored windowed rectangle (left, top, right, bottom) and 1 when it
 exists (0 when it does not). -/
 def WindowInfoTy : TypeId := "host.WindowInfo"
+/-- `host.WindowRestore(handle, left, top, right, bottom)`: seeds the restored windowed rectangle
+(the policy's input for a later placement; the caller persists it, e.g. with the filesystem). -/
+def WindowRestoreTy : TypeId := "host.WindowRestore"
+/-- `host.WindowPresent(handle, width, height, pixels)`: a BGRA frame (32 bits a pixel, top row first)
+stretched to the client area. -/
+def WindowPresentTy : TypeId := "host.WindowPresent"
 /-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
 def InputCaptureTy : TypeId := "host.InputCapture"
 
@@ -159,6 +169,8 @@ def Kind.decl : Kind → EffDecl
   | .inputCapture => ⟨.adt InputCaptureTy [], .unit⟩
   | .inputShow => ⟨.bool, .unit⟩
   | .inputPoll => ⟨.unit, .str⟩
+  | .windowRestore => ⟨.adt WindowRestoreTy [], .unit⟩
+  | .windowPresent => ⟨.adt WindowPresentTy [], .unit⟩
   | .fileRead => ⟨.adt FileReadTy [], .adt FileOutTy []⟩
   | .fileWrite => ⟨.adt FileWriteTy [], .adt FileOutTy []⟩
   | .fileMove => ⟨.adt FileMoveTy [], .adt FileOutTy []⟩
@@ -179,6 +191,8 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (WindowTitleTy, ⟨0, [⟨"mk", [.int, .str]⟩]⟩),
    (WindowPlaceTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int, .int]⟩]⟩),
    (WindowInfoTy, ⟨0, [⟨"mk", List.replicate 16 .int⟩]⟩),
+   (WindowRestoreTy, ⟨0, [⟨"mk", List.replicate 5 .int⟩]⟩),
+   (WindowPresentTy, ⟨0, [⟨"mk", [.int, .int, .int, .bytes]⟩]⟩),
    (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩),
    (FileReadTy, ⟨0, [⟨"mk", [.str, .int, .u64, .u64, .u64]⟩]⟩),
    (FileWriteTy, ⟨0, [⟨"mk", [.str, .bytes, .int, .int, .int, .u64, .int]⟩]⟩),
@@ -259,6 +273,10 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
       if t == InputCaptureTy then some .unit else none
   | .inputShow, .lit (.bool _) => some .unit
   | .inputPoll, .lit .unit => some .unit
+  | .windowRestore, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _)] =>
+      if t == WindowRestoreTy then some .unit else none
+  | .windowPresent, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.bytes _)] =>
+      if t == WindowPresentTy then some .unit else none
   -- File and stream requests name native paths the executor opens as given: their subject is the
   -- unit, so a grant is the whole-filesystem authority of the process (the OS sandbox is what
   -- narrows it).  Scoped, parsed paths are the `host.fs.*` kinds.

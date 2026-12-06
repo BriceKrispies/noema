@@ -654,16 +654,23 @@ tool object; it skips when no gcc is installed. This is the one remaining host g
 drivers (`noema-cbackend-test` and `noema-cstage build`, WG-6285) compile only through the pinned
 tool object (`NoemaTests/PinnedGcc.lean`), in the sandbox.
 
+**Use on the valley's command stream (WG-6234).** `NynPlugin.CommandGate.valleyPolicy` (grant set: FILE kinds
+6, 7, 8; WRITE 0; STOP 0; OWNED 0; DEVICE 4, 5, 7, 27, 28, 36, 37, 38; each with payload length 0..65536 and
+at most 16 blocks; everything else denied) is applied by `noema-nyn-replay` with the Lean `filter` to every command
+the executable emitted in the trace replay. The gate runs in the harness, not inside the executable; the C mirror
+is not part of that executable. Evidence: the filter is proven; the policy and the conversion are tested; payload
+contents (file paths, device streams) are not visible to it. See `docs/design/c-emitter.md` section 13.
+
 **Not guaranteed.** The gate is lexical and schema-driven: it does not resolve symbolic links or
 junctions (the host does), has no cross-field constraints, and a policy is currently Lean data, not
 yet a semantic object or an API method. The C engine's agreement with Lean is empirical.
 
 ## Windows and input (WG-6286)
 
-**What a program may ask.** Eight host operations, reserved under `host.` like the others:
+**What a program may ask.** Ten host operations, reserved under `host.` like the others:
 `host.window.open`, `host.window.close`, `host.window.title`, `host.window.place`, `host.window.info`,
-`host.input.capture`, `host.input.show` and `host.input.poll` (`Noema/Authority/Host.lean`, kinds
-`windowOpen` to `inputPoll`, codes after the existing kinds). They carry no path and no destination:
+`host.window.restore`, `host.window.present`, `host.input.capture`, `host.input.show` and `host.input.poll`
+(`Noema/Authority/Host.lean`, kinds `windowOpen` to `windowPresent`, codes 14 to 23, after the existing kinds). They carry no path and no destination:
 their scope subject is the unit, so a grant is `unscoped` or `any`. A window is named by a handle the
 executor issues. A stale or foreign handle ends the run with a host error, not an authority decision.
 
@@ -672,18 +679,23 @@ operations only when the run's effective authority (requested, permitted and gra
 no program constructs a policy. The pure plan `Noema.Backend.hostPlan` decides them the same way and
 never returns an action for a denied request. The reference machine (`RefHost`) has no windows and
 refuses them. The C backend decides them by argument shape and performs them through the window
-executor (`codegen/runtime/noema_rt.c`, kinds 14 to 21, and `codegen/runtime/noema_win.c`).
+executor (`codegen/runtime/noema_rt.c`, kinds 14 to 23, and `codegen/runtime/noema_win.c`).
 
 **What the executor may do.** It creates and destroys windows, moves them to a rectangle the policy
 gives it, reads facts (monitor work area, DPI, placement, client size), registers raw keyboard and
-mouse input, clips and hides the cursor when told, and turns window messages into text events
-(`host.input.poll`). It makes no placement, DPI or capture decision: those are Noema definitions
+mouse input, clips and hides the cursor when told, turns window messages into text events
+(`host.input.poll`), seeds a restored rectangle (`host.window.restore`) and stretches a frame into
+the client (`host.window.present`). It makes no placement, DPI or capture decision: those are Noema definitions
 (`docs/design/p8-runtime-port.md` sections 3.1 and 3.2), so a reviewer reads them in Noema, not in C.
 Capture is never re-asserted per frame or per move message; it is released on Escape, on focus loss,
-and for the whole of a move or size loop.
+and for the whole of a move or size loop. The look key (`window.look`, bound by the program, none by default) holds the pointer
+only while it is held; Escape releases a requested capture. A window the adapter could not place is destroyed, never shown: a missing placement hook
+fails OPEN closed (the adapter contract in `docs/design/p8-runtime-port.md` section 9).
+The restored rectangle is per process; a program persists it through the filesystem families.
 
-**Trusted base.** `codegen/runtime/noema_win.c` is the one OS-facing file of this slice (the window
-and input calls of the Win32 API, DPI awareness, the raw input registration and the clip). It is
+**Trusted base.** `codegen/runtime/noema_win.c` is the one OS-facing file of this slice (the window and
+input calls of the Win32 API, DPI awareness, the raw input registration and the clip). The nyn-protocol
+adapter `plugins/nyn/executor/nyn_window_input.c` is a translator with no OS calls of its own. The shim is
 trusted. It is compiled with the pinned MinGW gcc without warnings, and its placement results are
 checked through the C output of the policy definitions (`Noema/Host/WindowPolicy.lean`). No window
 has been opened by it: a windowed check needs the owner's display and runs as a coordinator session,
@@ -776,7 +788,7 @@ Evidence class per row; the rows follow the components the tier and the native p
 
 **Authority.** Seven host kinds, default-denied like every other: `host.file.read`, `host.file.write`,
 `host.file.move`, `host.file.remove`, `host.file.readbegin`, `host.file.readpoll` and
-`host.stream.write` (runtime kinds 22 to 28). Their subject is the unit: a grant is whole-filesystem
+`host.stream.write` (runtime kinds 24 to 30). Their subject is the unit: a grant is whole-filesystem
 authority over the native paths the program names, not a scoped path. This is an owner-visible
 decision: the executor opens paths exactly as given (absolute, drive-lettered, relative to the working
 directory), which the scoped `host.fs.*` parser refuses by design, so the OS sandbox is what narrows a

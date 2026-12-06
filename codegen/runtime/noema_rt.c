@@ -1812,17 +1812,17 @@ void nrt_auth_comp(const uint8_t *p, uint64_t n) {
 /* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names. Codes 10 to 13
  * are the network and tool kinds, which the backend refuses (NULL here); 14 to 21 are the window and
  * input kinds, decided by the window executor (noema_win.c, WG-6286). */
-static const char *kind_ops[31] = {
+static const char *kind_ops[33] = {
   "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
   "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta",
   NULL, NULL, NULL, NULL,
   "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
-  "host.input.capture", "host.input.show", "host.input.poll",
+  "host.input.capture", "host.input.show", "host.input.poll", "host.window.restore", "host.window.present",
   "host.file.read", "host.file.write", "host.file.move", "host.file.remove", "host.file.readbegin",
   "host.file.readpoll", "host.stream.write", "host.mem.read", "host.mem.block" };
 
 static int kind_of_op(const uint8_t *op, uint64_t n) {
-  for (int k = 0; k < 31; k++)
+  for (int k = 0; k < 33; k++)
     if (kind_ops[k] != NULL && strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
   return -1;
 }
@@ -1923,6 +1923,7 @@ static int con_shape(V arg, const char *ty, uint64_t arity, const char *kinds) {
     char want = kinds[i];
     if (want == 's' && f->kind != K_STR) return 0;
     if (want == 'i' && !(f->kind == K_LIT && f->n1 == LK_INT)) return 0;
+    if (want == 'b' && f->kind != K_BYTES) return 0;
   }
   return 1;
 }
@@ -1938,6 +1939,8 @@ static int win_shape(int k, V arg) {
   case 19: return con_shape(arg, "host.InputCapture", 2, "ii");
   case 20: return o->kind == K_LIT && o->n1 == LK_BOOL;
   case 21: return o->kind == K_LIT && o->n1 == LK_UNIT;
+  case 22: return con_shape(arg, "host.WindowRestore", 5, "iiiii");
+  case 23: return con_shape(arg, "host.WindowPresent", 4, "iiib");
   default: return 0;
   }
 }
@@ -1950,7 +1953,7 @@ int nfx_shape(int k, V arg) __attribute__((weak));
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
   Obj *o = O(arg);
-  if (k >= 22) return (nfx_shape != NULL && nfx_shape(k, arg)) ? 1 : 0;
+  if (k >= 24) return (nfx_shape != NULL && nfx_shape(k, arg)) ? 1 : 0;
   if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
@@ -2132,6 +2135,8 @@ int nwin_info(int64_t h, int64_t out[16]);
 int nwin_capture(int64_t h, int64_t mode);
 void nwin_show(int visible);
 char *nwin_poll(uint64_t *n);
+int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b);
+int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n);
 
 static void window_status(int rc, const uint8_t *op, uint64_t opn) {
   if (rc == -1) outcome_hosterr(op, opn, "no such window");
@@ -2178,7 +2183,25 @@ static V window_execute(int k, const uint8_t *op, uint64_t opn, V arg) {
   case 21: {
     uint64_t n = 0;
     char *text = nwin_poll(&n);
-    return nrt_mk_str((const uint8_t *)text, n);
+    V r;
+    if (text == NULL) return mk_str_copy((const uint8_t *)"", 0);
+    r = mk_str_copy((const uint8_t *)text, n);
+    free(text);
+    return r;
+  }
+  case 22: {
+    V *fs = (V *)O(arg)->p;
+    window_status(nwin_seed((int64_t)O(fs[0])->n2, (int64_t)O(fs[1])->n2, (int64_t)O(fs[2])->n2,
+                            (int64_t)O(fs[3])->n2, (int64_t)O(fs[4])->n2), op, opn);
+    return nrt_mk_unit();
+  }
+  case 23: {
+    V *fs = (V *)O(arg)->p;
+    uint64_t n = 0;
+    const uint8_t *px = bytesof(fs[3], &n);
+    window_status(nwin_present((int64_t)O(fs[0])->n2, (int64_t)O(fs[1])->n2, (int64_t)O(fs[2])->n2, px, n),
+                  op, opn);
+    return nrt_mk_unit();
   }
   default:
     outcome_stuck("unknown host operation");
@@ -2226,7 +2249,7 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
     else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
   }
   if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
-  if (k >= 22) return nfx_execute(k, arg);
+  if (k >= 24) return nfx_execute(k, arg);
   if (k >= 14) return window_execute(k, op, n, arg);
   return execute(k, op, n, arg, shape, cs, nc);
 }

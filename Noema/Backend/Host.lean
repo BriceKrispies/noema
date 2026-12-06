@@ -177,6 +177,10 @@ inductive HostAction where
   | inputCapture (h mode : Int)
   | inputShow (visible : Bool)
   | inputPoll
+  /-- seeds the restored windowed rectangle of a window -/
+  | windowRestore (h l t r b : Int)
+  /-- a BGRA frame of `width` by `height` pixels for the window's client area -/
+  | windowPresent (h width height : Int) (pixels : ByteArray)
   /-- file and stream actions (WG-6308): performed only by the file executor
   (`codegen/runtime/noema_fx_file.c`); the model host has no native files.  The arguments are those
   of the request records (`Noema.Authority.FileReadTy` and the others). -/
@@ -222,6 +226,10 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .inputCapture, .con _ 0 [.lit (.int h), .lit (.int m)] => some (.inputCapture h m)
   | .inputShow, .lit (.bool b) => some (.inputShow b)
   | .inputPoll, .lit .unit => some .inputPoll
+  | .windowRestore, .con _ 0 [.lit (.int h), .lit (.int l), .lit (.int t), .lit (.int r), .lit (.int b)] =>
+      some (.windowRestore h l t r b)
+  | .windowPresent, .con _ 0 [.lit (.int h), .lit (.int w), .lit (.int v), .lit (.bytes p)] =>
+      some (.windowPresent h w v p)
   | .fileRead, .con _ 0 [.lit (.str p), .lit (.int r), .lit (.u64 o), .lit (.u64 l), .lit (.u64 m)] =>
       some (.fileRead p r o.toNat l.toNat m.toNat)
   | .fileWrite, .con _ 0 [.lit (.str p), .lit (.bytes d), .lit (.int f), .lit (.int n), .lit (.int m),

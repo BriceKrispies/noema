@@ -246,10 +246,10 @@ Each milestone is a child of WG-6276 and begins only when the milestone it depen
    M3: a routine reference case in the suite, the look-button consent (a button held gives confinement
    to held), and the persisted restored placement across runs (the policy has only the rectangle the
    executor recorded in this process).
-4. **M4, nyn-protocol adapter in `plugins/nyn`**: translates the envelope of section 1.1 to the
-   host operations of section 2 and back. Depends on M2 and M3.
-5. **M5, device family**: the Vulkan presentation (`nyn_effect_device_present.h`) takes an HWND from
-   the Noema window executor, and the device family's own surface code moves with it. Depends on M2.
+4. **M4, nyn-protocol adapter in `plugins/nyn`** (done, section 9): translates the window and input
+   codes of section 1.1 to the shim's calls and the events back. Depends on M2 and M3.
+5. **M5, window side** (done, section 9): present pixels and the HWND and instance for the device family.
+   The device family itself (Vulkan, WG-6309) is not this slice's.
 6. **M6, the valley link**: the valley exe links the Noema executor for families 2 and 3. Depends on
    M4 and M5 (section 5 explains why M4 alone does not remove nyn's code from the link).
 7. **M7, golden-1 gate and trace replay on the fully Noema-built exe**: the coordinator's GPU turn
@@ -262,6 +262,9 @@ runtime. Its link recipe is in `plugins/nyn/CEmitProbe.lean` (`gccArgsF`, the pi
 render executable is built by nyn's own toolchain and links `nyn_effects.c` whole. The window and
 input section there is not a separable object: its functions are `static` in `nyn_effects.c`, and the
 family table `nyn_program_families` (7877) is `static` too.
+
+**Decided by the owner (section 6): option (b).** The Noema executor replaces all of `nyn_effects.c`
+for the valley (WG-6308, WG-6309, WG-6310). Section 9 is what this slice hands to WG-6310.
 
 **The Noema side, done (M2, M3).** The runtime text is `codegen/runtime/noema_rt.c` followed by
 `codegen/runtime/noema_win.c` (one translation unit, as `NoemaTests/CBackendTest.lean` already passes
@@ -283,6 +286,8 @@ adapter contract (section 1.1 against section 2.1), and the open decision. It do
 valley's link, and no windowed run is possible until M4 and the decision land.
 
 ## 6. Decision for the owner
+
+Decided 2026-12-06: (b).
 
 Dropping nyn's window and input code from the valley link needs one of:
 
@@ -320,6 +325,103 @@ Measured on this worktree and on the golden inputs, not assumed:
 - No change to nyn or to `plugins/nyn` beyond what the owner's rule allows (section 6).
 - The `--fly` coordinator command is written in the slice report, not run here: it needs the owner's
   display and a window session.
+
+## 9. M4 and M5 for WG-6310 (window and input)
+
+**Files.** The trusted shim `codegen/runtime/noema_win.c` (appended to the runtime text by
+`scripts/cstage.sh`), and the nyn-protocol adapter `plugins/nyn/executor/nyn_window_input.h` and
+`nyn_window_input.c` (new, `plugins/nyn` only). The adapter is one object; WG-6310 compiles it with the
+pinned gcc (`-O2 -fwrapv -fno-strict-aliasing -std=gnu11`) and links it with the valley exe.
+
+**C interface of the shim (for WG-6310 and WG-6309).** Return codes: 0 done, -1 no such window, -2 bad
+argument. Handles are `(generation << 8) | (slot + 1)`, 8 slots.
+
+- `int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t height)`: hidden window; 0 on failure.
+- `int nwin_close(int64_t h)`, `int nwin_title(int64_t h, const uint8_t *t, uint64_t tn)`.
+- `int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style)`:
+  style 0 overlapped, 1 popup (borderless). Records the rectangle as the saved placement.
+- `int nwin_info(int64_t h, int64_t out[16])`: the input of the Noema policy `window.place`.
+- `int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b)`: the restored rectangle, given to
+  the policy as the saved placement before OPEN's placement. Per process only (see below).
+- `int nwin_capture(int64_t h, int64_t mode)`: 0 free, 1 confined to the client, 2 held (centre square).
+- `void nwin_show(int visible)`; `char *nwin_poll(uint64_t *n)` pumps messages and returns the events as
+  text lines (the caller frees it; NULL when memory runs out).
+- `int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n)`: stretches
+  a top-down 32-bit frame into the client (GDI `StretchDIBits`); `n` must be `width * height * 4`.
+- `void *nwin_native_of(int64_t h)`: the HWND (NULL when there is no such window). WG-6309 creates its
+  Vulkan surface from this HWND and `nwin_instance()`.
+- `void *nwin_instance(void)`: the HINSTANCE of the process.
+- `int nwin_pointer(int64_t h, int64_t *x, int64_t *y)`: the cursor in client pixels.
+
+**Adapter contract.** `nynw_state` holds the emit callback, the placement hook, and the resolve hook.
+`nynw_command(st, family, kind, identity, payload, length)` answers family 3 (OPEN, SET_TITLE, CLOSE,
+PRESENT_PIXELS, PRESENT_PIXELS_REF) and family 2 (CAPTURE_CURSOR, SHOW_CURSOR, POINTER_CAPTURE), with
+nyn's payload layouts (checked against `executors/effect/nyn_effects.c` in rho), and returns 0 for any
+other code. `nynw_step(st)` drains the shim's events and emits, in order: the events (resized, close
+requested, focus, key, client press), then the pointer position (when it changed and the pointer is not
+held), then the summed move and the summed wheel. A captured pointer state applies on the next step;
+leaving it releases at once.
+
+- **Placement hook (WG-6310 binds it).** `st->place(ctx, handle, width, height)` must run the Noema
+  `window.place` on the `nwin_info` record, call `nwin_place` with the result, and return 0. Returning
+  non-zero, or leaving the hook NULL, makes OPEN fail closed: the window is destroyed and the reply
+  carries handle 0. A window is never shown unplaced.
+- **Resolve hook (WG-6310 binds it).** `st->resolve(ctx, address, length)` maps a program storage
+  descriptor to bytes for PRESENT_PIXELS_REF. NULL makes the command refused.
+
+**Verified in this worktree.** The shim and the runtime compile warning-free with the pinned flags
+(`-Wall -Wextra`). The adapter compiles warning-free. A sandboxed run of the adapter against a stub
+executor (no window) gives the expected replies: OPEN places through the hook, a captured state reads back
+as hold (2) after the next step, a bad state is refused, and the step emits the events in order with the
+moves summed. `lake build` (all targets) and `lake exe noemaaudit` pass. `noema-primitive-test` now
+carries the window policy checks (`NoemaTests/WindowPolicyCheck.lean`, folded in as the routine case);
+it builds here and is run by the coordinator, not in this worktree.
+
+**Link (WG-6310).** `ldflags` is `-Wl,--stack,...`, `-luser32`, `-lgdi32` (`NoemaTests/CBackend.lean`);
+the pinned tool object lists `libgdi32.a` (`NoemaTests/PinnedGcc.lean`). The runtime text is
+`noema_rt.c` followed by `noema_win.c`. The adapter object is linked next to the valley's C.
+
+**Input codes: nyn's code and the handler that answers it** (family 2; all handled in
+`plugins/nyn/executor/nyn_window_input.c`, the OS calls in `codegen/runtime/noema_win.c`):
+
+| nyn code | nyn name | handler |
+|---|---|---|
+| 0x01 | KEY (event) | shim raw keyboard `key` lines (`nwin_raw_decode`: change of state only, modifiers folded); look key and Escape in the adapter |
+| 0x02 | MOUSE_MOVE (event) | shim raw mouse `move` lines, summed per step |
+| 0x03 | MOUSE_BUTTON (event) | shim raw input `button N 0/1` lines (RAWMOUSE button flags 1 to 5) |
+| 0x04 | PAD (event) | `nwin_pad` (XInput, loaded as nyn loads it) in `pads_step`: first poll, connection or packet change |
+| 0x05 | WHEEL (event) | shim raw mouse `wheel` lines (RI_MOUSE_WHEEL, signed notches), summed per step |
+| 0x06 | CLIENT_PRESS (event) | shim `press` lines (WM_LBUTTONDOWN, RBUTTON, MBUTTON, XBUTTON) |
+| 0x07 | POINTER_AT (event) | `nwin_pointer` in `nynw_step`, only while `nwin_foreground` is 1 and not held |
+| 0x10 | CAPTURE_CURSOR | `input_capture`: confinement bit; applied through `nwin_capture` |
+| 0x11 | SHOW_CURSOR | `input_show` through `nwin_show` |
+| 0x12 | CAPTURE_ANSWERED (reply) | `answer_status` |
+| 0x13 | SHOW_ANSWERED (reply) | `answer_status` |
+| 0x14 | POINTER_CAPTURE | `input_pointer_capture`; captured applies on the next step, leaving it at once; the raw registration follows it (`raw_step`: none removes, follow focus and captured flags 0, input sink RIDEV_INPUTSINK) |
+| 0x15 | POINTER_CAPTURE_ANSWERED (reply) | `answer_status` |
+
+Window family (3) codes are in `nynw_command`: OPEN, SET_TITLE, CLOSE, PRESENT_PIXELS and
+PRESENT_PIXELS_REF are answered; the events RESIZED (5), CLOSE_REQUESTED (6), FOCUS (7) and
+PRESENTED (9) are emitted from the shim's events.
+
+**Closed in this round (the four gaps of the coordinator's request):** XInput pads (PAD, as nyn polls
+them), raw mouse button down and up (MOUSE_BUTTON), foreground gating of POINTER_AT, and the look key
+feeding `window.look` with Escape releasing the request. Keys still held when the window loses focus are
+reported released after the step's events, as nyn does.
+
+**Program decisions WG-6310 and the owner must confirm.**
+
+- The look key has no default: `look_vkey` is 0 (no look key) until the program sets it. nyn has no look
+  key (its mouse look is `pointer_capture(captured)`), and Shift is the valley's speed key in the default
+  bindings, so Shift must not be the look key by default.
+- Escape releases the requested capture (`window.after` event 1): the adapter clears the state and the
+  confinement, so the mode returns to free.
+
+**Matched to nyn in the final round.** Raw registration follows the pointer state per nyn's apply step
+(`nwin_raw`: none removes keyboard and mouse, follow focus and captured register with flags 0, input sink with
+RIDEV_INPUTSINK; a change re-registers without removing first). Keys and the wheel come from raw input, as
+in nyn, not from window messages. The shim's raw decoder (`nwin_raw_decode`) is checked in a sandboxed stub
+run on synthetic reports, and the registration sequence in an adapter stub run.
 
 ## 9. Effects executor, lines 1 to 6008: inventory and port plan (WG-6308)
 
