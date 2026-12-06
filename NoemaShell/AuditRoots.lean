@@ -6,6 +6,9 @@ import Codegen.Text
 import Codegen.Backend.Ir
 import Codegen.Backend.Lower
 import NynPlugin.Mir
+import NynPlugin.NmirValue
+import NynPlugin.Adapt
+import NynPlugin.Import
 import NynPlugin.Lower
 import NynPlugin.NMIR
 import NynPlugin.NMIRCanon

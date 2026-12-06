@@ -216,6 +216,16 @@ lean_exe noemacemitprobe where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- Builds a nyn program's executable from its NMIR with Noema definitions (WG-6234): the NMIR value
+object, the committed emitter (adapter, lowering, C printer), the pinned MinGW gcc as tool objects in the
+sandbox, and the executable's provenance record.  Writes `out/nyn-build/` by default. -/
+lean_exe noemanynbuild where
+  exeName := "noema-nyn-build"
+  root := `NynBuild
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Finite-map step counts at several key counts (WG-6259). -/
 lean_exe noemamapbench where
   exeName := "noema-map-bench"
