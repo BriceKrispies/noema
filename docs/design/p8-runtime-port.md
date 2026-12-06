@@ -320,3 +320,161 @@ Measured on this worktree and on the golden inputs, not assumed:
 - No change to nyn or to `plugins/nyn` beyond what the owner's rule allows (section 6).
 - The `--fly` coordinator command is written in the slice report, not run here: it needs the owner's
   display and a window session.
+
+## 10. GPU executor: inventory and port plan (WG-6309)
+
+Parent: WG-6276. Scope (owner correction, 2026-12-06): every Vulkan and GPU code of
+`nyn_effects.c`, wherever it sits. That is the graphics-submission codes (the Vulkan handlers of the
+effect table, lines 1032 to 4714 and their headers), the render family (program family 5, `nyn_effects.c`
+6009 to 8260 and the render headers), and the device family (program family 11, the device command
+stream). WG-6308 keeps the executor core, the file family (4), the write family (6), bulk read (55) and
+timing (65); those are cited in section 9, not repeated here. Read-only inputs: `C:/dev/rho/executors/effect/`.
+Line numbers are the file's unless a header is named.
+
+### 10.1 Protocol served
+
+Three code spaces reach the GPU. They are different protocols and are ported as three adapters.
+
+**(a) Graphics-submission operations (effect table, codes 1 to 28, 49 to 52, 73).** Handlers in
+`nyn_effect_vulkan.h` (2961 lines, the bulk) plus `nyn_effect_depth.h` (code 50) and
+`nyn_effect_blit.h` (code 73). Codes 1 (`create_instance`) and 2 (`create_device`) are the instance
+and device pair. Codes 19 to 28 are surface and swapchain: `create_win32_surface` (3693), surface
+support, capabilities, composition, formats, present modes, `create_swapchain` (4189),
+`swapchain_images` (4259), `acquire_next_image` (4353), `queue_present` (4432). The WG-6308 inventory
+(section 9.2) gives each code's handler line. Code 1 is listed by the coordinator as WG-6308's
+"instance" wording and is taken here, with the device pair, because the instance is created by the
+same call sequence as code 2.
+
+**(b) Render family (program family 5, `NYN_PROGRAM_FAMILY_RENDER`, `nyn_effects.h:349`).** Kinds are
+`NYN_GPU_KIND_*` (`nyn_effects.h:670` to 1514). Dispatch is `nyn_program_render_scoped`
+(`nyn_effects.c` 7772 to 7870), which first retires pending frames (`nyn_flight_quiesce_all`) for every
+kind except in-flight, drain, retain, retained and graph-release.
+
+| Kinds | Operation | Handler (file:line) |
+|---|---|---|
+| 1, 2 | open, close the device | `nyn_gpu_open` (`nyn_effects.c` 6009 section), `nyn_gpu_close` |
+| 20, 21, 22 | shader module create, pipeline create, object destroy | `nyn_render_shader_module` 7514, `nyn_render_pipeline` 7585, `nyn_render_destroy` 7707 |
+| 30 | submit | `nyn_render_submit` (`nyn_effect_submit.h`, 658 lines) |
+| 10 to 14 | buffer and image create, upload, readback, destroy | `nyn_gpu_res_*` (`nyn_effect_resource.h`, 1290 lines) |
+| 40 to 49 | image readback, image clear, attach window, present, rebuild swapchain, detach | `nyn_pres_*` (`nyn_effect_present.h`, 1172 lines; attach 847, rebuild 909) |
+| 50 to 53 | render graph, in-flight, drain, retain, graph release | `nyn_render_graph` (`nyn_effect_graph.h` 2698), `nyn_render_drain` (`nyn_effect_flight.h` 1282), `nyn_render_retain` / `nyn_render_retained` (`nyn_effect_retained.h`, 466), `nyn_render_graph_release` |
+
+Replies: `NYN_GPU_KIND_*ED` (the reply kind of each command, e.g. `OPENED` 3, `FAILED` 4, `CLOSED` 5,
+`CREATED` 15, `SUBMITTED` 31, `PRESENTED` 47, `RENDERED` 51, `DRAINED` 57, `RETAINED` 59 range).
+
+**(c) Device family (program family 11, `NYN_PROGRAM_FAMILY_DEVICE`, `nyn_effects.h:369`).** Device
+stream kinds (`nyn_effects.h:377` to 458). Dispatch is `nyn_program_device`
+(`nyn_effect_device_stream.h:1143`). The valley's DEVICE codes named in the brief (4, 5, 7, 27, 28, 36,
+37, 38) are these stream kinds:
+
+| Code | Kind | Handler (`nyn_effect_device_stream.h`) |
+|---|---|---|
+| 1 | LOAD (open a recording directory) | `nyn_dv_do_load` 90 |
+| 2 | RUN (replay commands on Vulkan) | `nyn_dv_do_run` 143 |
+| 3 | RESET | `nyn_dv_do_reset` 173 |
+| 4 | READBACK | `nyn_dv_do_readback` 216 |
+| 5 | READBACK_FILE | `nyn_dv_do_readback_file` 300 |
+| 6 | HASH | `nyn_dv_do_hash` 354 |
+| 7 | CLOSE | `nyn_dv_do_close` 391 |
+| 20 | WRITE | `nyn_dv_do_write` 510 |
+| 21, 22 | OVERRIDE, OVERRIDE_CLEAR | `nyn_dv_do_override` 943, 977 |
+| 23 | REWIND | `nyn_dv_do_rewind` 992 |
+| 24, 25, 26 | PRESENT_OPEN, PRESENT, PRESENT_CLOSE | `nyn_dv_do_present_open` 1022, `nyn_dv_do_present` 1069, `nyn_dv_do_present_close` 1096 |
+| 27 | WRITE_OWNED | `nyn_dv_do_write_owned` 525 |
+| 28 | RUN_STREAM | `nyn_dv_do_run_stream` 642 |
+| 36 | OPEN | `nyn_dv_do_open` 681 |
+| 37 | DEFINE | `nyn_dv_do_define` 753 |
+| 38 | WRITE_TEXTURE_OWNED | `nyn_dv_do_write_texture_owned` 853 |
+| 39 | UPLOAD_FROM_FILE | `nyn_dv_do_upload_file` 904 |
+| 41 | PROBE | `nyn_dv_do_probe` 802 |
+| 44 | TAIL | `nyn_dv_do_tail` 546 |
+
+Replies: LOADED 11, RAN 12, RESET_DONE 13, BYTES 14, FILED 15, HASHED 16, CLOSED 17, FAILED 18,
+WRITTEN 30, OVERRIDDEN 31, REWOUND 32, PRESENT_OPENED 33, PRESENTED 34, PRESENT_CLOSED 35, DEFINED 40,
+PROBED 42. Payloads are little-endian `u32` fields packed back to back (`nyn_effect_device_stream.h`
+header comment, section 6.1 and 6.2 of `docs/map/device-stream.md` in the rho tree).
+
+**Where the valley's codes are defined.** `CommandGate.lean` named in the brief is not present in
+this worktree or in `C:/dev/rho` (search of both trees, 2026-12-06). The codes above come from the
+constants in `nyn_effects.h`, which is the wire definition. Owner to confirm the list is the valley's
+gate.
+
+### 10.2 Size and Vulkan surface (measured, lines and distinct `vk*` entry points per file)
+
+| Part | File | Lines | `vk*` names (distinct) | Role |
+|---|---|---|---|---|
+| Vulkan handlers, codes 1 to 28, 49, 51, 52 | `nyn_effect_vulkan.h` | 2961 | 89 | effect handlers, instance, device, memory, images, command buffers, fences, submit, surface, swapchain |
+| Vulkan handler span in the file | `nyn_effects.c` 1032 to 4714 | about 3680 | 62 call sites | feature enablement (1768 to 1944), `make_device` (1945), `create_device` (2183), validation (1238, 1316), session (2514 to 2580) |
+| depth barrier (code 50) | `nyn_effect_depth.h` | 167 | 1 | `image_barrier` |
+| blit (code 73) | `nyn_effect_blit.h` | 189 | 3 | `cmd_blit_color_image` |
+| render family, file body | `nyn_effects.c` 6009 to 8260 | about 2250 | 2 call sites | device open/close, shader and pipeline objects, dispatch |
+| render helpers | `nyn_effect_flight.h`, `_graph.h`, `_present.h`, `_submit.h`, `_draw.h`, `_bind.h`, `_plan_run.h`, `_retained.h`, `_resource.h`, `_barrier.h`, `_counts.h`, `_residency.h` | 1317, 2703, 1172, 658, 1189, 576, 924, 466, 1290, 314, 171, 31 (total 10,811) | 3, 1, 2, 8, 1, 3, 4, 0, 0, 2, 1, 0 | flight frames, the graph (recording, validation, build, run), present, submit, draw, bind, plan, retained, resource |
+| device family | `nyn_effect_device_stream.h` | 1206 | 2 | dispatch and per-kind handlers |
+| device family, Vulkan | `nyn_effect_device_vk.h` 625 (98), `_make.h` 1896 (51), `_run.h` 2452 (40), `_load.h` 1298 (16), `_probe.h` 904 (13), `_present.h` 687 (24), `_define.h` 304 (1), `_data.h` 1274 (0) | 9,440 | about 130 distinct across the family | session, device make and load, run, probe, present |
+| Vulkan entry-point resolution | `nyn_effects.c` 1032 to 1190, `nyn_effect_vulkan.h` | included above | the `vk*` names in `nyn_vk_proc_names` (1045) | `GetModuleHandleA`, `GetProcAddress`, `vkGetInstanceProcAddr` |
+
+Totals for this part: about 24,000 lines of C across 24 files, about 100 distinct `vk*` entry points used
+directly (the full list is in the table of `vk*` names above, derived by grep over the file and headers).
+
+Win32 and OS calls in these parts (not Vulkan): `GetModuleHandleA`, `GetProcAddress`, `LoadLibraryA`
+(validation layer and driver loading), `CreateWin32SurfaceKHR` (through `vkCreateWin32SurfaceKHR` with
+the HWND from the window executor, see section 4 M5), `GetDC` and `ReleaseDC` for the device present
+path, `QueryPerformanceCounter` for timing, `MultiByteToWideChar` (device stream path names).
+
+### 10.3 Dependencies that cross the section boundary
+
+- The graphics-submission handlers and the render and device families share `nyn_vk_proc_cache`,
+  `nyn_vk_session` and the validation scope (`nyn_vk_scope_*`, 6189 to 6340). These are the executor
+  foundation of WG-6308 (section 9.1: "Vulkan instance and device support" 1032 to 2681), so the GPU
+  host interface must be designed with that foundation, not beside it.
+- The render family's handle table (`nyn_render_table`, 6714) and the graph's resident table use the
+  same handle discipline as WG-6308's handle table (507 to 955): a handle is never reused and a stale
+  one names nothing. One design, shared.
+- The window executor's HWND and instance (`nyn_window_native_of`, `nyn_window_instance_of`, section 1.1
+  of this note) are consumed by surface creation (code 19) and by `nyn_pres_attach`. WG-6286's window
+  slice has the window side; the surface side is this part.
+- The device family's session (`nyn_dv_sessions`, 1 table of 8 entries, device stream header) is an
+  independent executor of recorded command streams; it does not share the render table.
+
+### 10.4 Port plan (milestones by dependency, not durations)
+
+Each milestone is a child of WG-6276 and begins when the one it depends on has landed. The
+agreement evidence for each is listed in the milestone itself.
+
+- **G1, pure validation and decode (no Vulkan, no OS).** Render description and bindings validators
+  (`nyn_render_range_ok`, `ranges_overlap`, `stages_allowed`, `bindings_ok`, `description_ok`,
+  `descriptor_type`, `vk_stages`, `attribute_word`, `nyn_render_hash` and the fingerprint, around 6721
+  to 7170), the device-stream payload decode and reply words (`nyn_dv_reply_words` 46 and the
+  per-kind parsers), and the graph parser (`nyn_graph_parse_*`, `nyn_effect_graph.h` 454 to 1068). As
+  Noema definitions compiled by the C backend. Agreement: the same request bytes give the same reply
+  bytes as nyn's functions, sandboxed, with the cases the functions themselves reject.
+- **G2, the GPU host interface in core (default-deny).** New `host.gpu.*` operations for: entry-point
+  resolution, instance and device create and destroy, queue submit and wait, buffer and image create,
+  memory map and copy, surface and swapchain, present. Each is a closed `Kind` with its code after the
+  file kinds of WG-6308, plus the C-runtime code table row. Authority is default-deny and the GPU
+  grants are separate from window grants. The trusted-base row lists the Vulkan driver and loader.
+- **G3, minimal Vulkan shim.** `codegen/runtime/noema_fx_vk.c`: loads the loader DLL, resolves the
+  named entry points through `vkGetInstanceProcAddr` and `vkGetDeviceProcAddr`, and forwards calls.
+  It makes no decision (no validation, no ordering, no state). Compiled with the pinned gcc; never
+  run on the host except through the sandbox, and the coordinator runs any GPU round through
+  `C:\dev\gpu-lock`.
+- **G4, graphics-submission handlers (codes 1 to 28, 49 to 52, 73).** Noema definitions over G2 and G3,
+  in the order of the dependency chain: instance and device (1, 2), memory and resources (3 to 9,
+  49, 51, 52), command buffers and fences (10 to 17), surface and swapchain (19 to 28), barrier and
+  blit (50, 73). Depends on G1 for the shared checks and on WG-6308's F2 executor core.
+- **G5, render family (5).** Shader modules, pipelines, objects (20 to 22), submit (30), buffers and
+  images (10 to 14), present and attach (40 to 49), the graph and retained graphs (50 to 61).
+  Depends on G4 and on the window slice M5 for the surface.
+- **G6, device family (11).** Session, load, run, reset, readback, hash, close, write, present, probe,
+  tail, the 20 to 44 kinds. Depends on G4 and G5 (the device stream runs the same submit path).
+- **G7, nyn-protocol adapter in `plugins/nyn`.** Envelope and reply encoding of section 10.1 for the
+  three code spaces, and the linkable executor part. Depends on G1 to G6.
+- **G8, agreement and integration.** Golden replays by the coordinator (WG-6310) on the fully
+  Noema-built exe. Depends on G7.
+
+### 10.5 What this run delivers
+
+Only this inventory (section 10.1 to 10.4). No G1 to G8 code is landed. G1 is the next part: it needs
+no GPU, no Vulkan and no authority decision, and its agreement evidence is sandboxed. It starts when
+the owner confirms the valley code list in 10.1 (the missing `CommandGate.lean`), and when WG-6308's
+F2 core is on the integration line, since G4 depends on it.
