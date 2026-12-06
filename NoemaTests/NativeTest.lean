@@ -183,7 +183,10 @@ def entry : Expr := .app (.ref "main" []) (.lit .unit)
 
 def check (b : Bool) (msg : String) : ExceptT String IO Unit := unless b do throw msg
 
-def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String := do
+/-- One case.  With `warm`, the case stops once its program is built (the same generated source and
+the same `buildNative` call, so the content-addressed cache entry is the one the timed run reuses);
+nothing runs and no reference is computed (`--warm`, used by `scripts/test.sh` in its untimed step). -/
+def runCase (repo root : System.FilePath) (c : Case) (warm : Bool := false) : ExceptT String IO String := do
   let s ← match snapshotOf c with
     | .ok s => pure s
     | .error e => throw s!"construction: {e}"
@@ -210,6 +213,7 @@ def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String 
   let built ← match ← (NativeBuild.buildNative repo (genLean prog man (snapshotTypes s prog)) (ensure := false) : IO _) with
     | .ok b => pure b
     | .error f => throw f.render
+  if warm then return s!"built{if built.cached then " (cached)" else ""}"
   let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))
   IO.FS.createDirAll dir
   for d in c.dirs do IO.FS.createDirAll (dir / d)
@@ -231,16 +235,17 @@ def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String 
 end NativeTest
 
 open NativeTest in
-def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
+  let warm := rest.contains "--warm"
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with
   | .error f => IO.println s!"FAIL runtime: {f.render}"; return 1
   | .ok () => pure ()
   let root := repo / "out" / "native-test" / toString (← IO.monoMsNow)
-  IO.FS.createDirAll root
+  unless warm do IO.FS.createDirAll root
   let mut failures := 0
   for c in cases do
-    match ← (runCase repo root c).run with
+    match ← (runCase repo root c warm).run with
     | .ok info => IO.println s!"PASS {c.name}: {info}"
     | .error e => failures := failures + 1; IO.println s!"FAIL {c.name}: {e}"
   IO.println s!"{cases.length - failures}/{cases.length} passed"
