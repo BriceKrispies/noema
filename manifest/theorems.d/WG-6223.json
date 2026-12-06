@@ -1,191 +1,198 @@
-[
-  {
-    "id": "Noema.Persist.unhex_hexStr",
-    "statement": "unhex (hexStr bs) = some bs",
-    "intent": "Byte columns are stored as strict lower-case hexadecimal text and parse back exactly.",
-    "module": "Noema.Persist.Hex",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decProposal_enc",
-    "statement": "decProposal (encProposal x ++ rest) = some (x, rest)",
-    "intent": "Proposals (transaction, preview with diagnostics and analysis, approvals, state) have a canonical encoding that decodes back; the Revision metadata and Txn encoders (decRevInfo_enc, decTxn_enc, decPreview_enc) carry the same law.",
-    "module": "Noema.Persist.Codec",
-    "depends_on": ["Noema.Canon.rt_object", "Noema.Canon.rt_snapshot", "Noema.Canon.rt_ty", "Noema.Canon.rt_prop"],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decRevInfo_enc",
-    "statement": "decRevInfo (encRevInfo x ++ rest) = some (x, rest)",
-    "intent": "Revision metadata round-trips through its canonical encoding.",
-    "module": "Noema.Persist.Codec",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decTxn_enc",
-    "statement": "decTxn (encTxn x ++ rest) = some (x, rest)",
-    "intent": "Transactions round-trip through their canonical encoding.",
-    "module": "Noema.Persist.Codec",
-    "depends_on": ["Noema.Canon.rt_object"],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.importBytes_exportBytes",
-    "statement": "importBytes (exportBytes r) = some r",
-    "intent": "The single-file export of a database image parses back to the same image.",
-    "module": "Noema.Persist.Rows",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.merge_rowsForCommit",
-    "statement": "s'.revs = s.revs ++ new -> (encodeStore s).merge (rowsForCommit s s') = encodeStore s'",
-    "intent": "Incremental write equivalence: inserting only the rows of the appended revisions (objects deduplicated, small mutable tables replaced when changed) gives exactly the image of rewriting the whole store.",
-    "module": "Noema.Persist.Encode",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_encodeStore",
-    "statement": "PersistValid s -> decodeStore (encodeStore s) = .ok s",
-    "intent": "Round trip: a valid store survives encoding to database rows and fully validated decoding.",
-    "module": "Noema.Persist.Roundtrip",
-    "depends_on": ["Noema.Persist.unhex_hexStr", "Noema.Persist.decProposal_enc", "Noema.Persist.decRevInfo_enc"],
-    "assumptions": ["PersistValid s: Store.Valid, revision snapIds equal the snapshot hash, distinct branch names, and no two different objects share a content id (the hashing assumption of Noema.Graph.Hash; decidable per store)"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_persistValid",
-    "statement": "decodeStore r = .ok s -> PersistValid s",
-    "intent": "Whatever decodeStore accepts satisfies the persistence invariant (and hence can be re-persisted).",
-    "module": "Noema.Persist.Sound",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_valid",
-    "statement": "decodeStore r = .ok s -> s.Valid",
-    "intent": "Soundness of loading: the database is never trusted, and every store it yields satisfies the store invariant (ids equal positions, parents smaller, snapshots well formed, branches in range).",
-    "module": "Noema.Persist.Sound",
-    "depends_on": ["Noema.Persist.decodeStore_persistValid"],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_merge_commit",
-    "statement": "s'.revs = s.revs ++ new -> PersistValid s' -> decodeStore ((encodeStore s).merge (rowsForCommit s s')) = .ok s'",
-    "intent": "Writing only the delta of a commit and reading the database back yields the new store.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Persist.merge_rowsForCommit", "Noema.Persist.decodeStore_encodeStore"],
-    "assumptions": ["PersistValid s'"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.gc_encodeStore",
-    "statement": "gc (encodeStore s) = encodeStore s",
-    "intent": "Every object row of a store image is referenced by some revision entry, so garbage collection removes nothing from it.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_gc_encodeStore",
-    "statement": "PersistValid s -> decodeStore (gc (encodeStore s)) = .ok s",
-    "intent": "GC safety: collecting unreferenced objects loses no store content.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Persist.gc_encodeStore", "Noema.Persist.decodeStore_encodeStore"],
-    "assumptions": ["PersistValid s"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.gc_idempotent",
-    "statement": "gc (gc r) = gc r",
-    "intent": "Garbage collection is idempotent.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.initial_persistValid",
-    "statement": "PersistValid Store.initial",
-    "intent": "A fresh store satisfies the persistence invariant.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Store.initial_valid"],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.commitRev_persistValid",
-    "statement": "PersistValid s -> snap.WF -> (no hash collision among old and new objects) -> PersistValid (s.commitRev ..).1",
-    "intent": "Committing a revision preserves the persistence invariant, provided the new objects do not collide in content id with different old objects.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Store.commitRev_valid"],
-    "assumptions": ["no content-id collision between different objects (decidable; checked on write by appendCommit)"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.createBranch_persistValid",
-    "statement": "PersistValid s -> s.createBranch name src = .ok s' -> PersistValid s'",
-    "intent": "Creating a branch preserves the persistence invariant.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Store.createBranch_valid"],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.backup_restore",
-    "statement": "PersistValid s -> exists r, importBytes (exportBytes (encodeStore s)) = some r /\\ decodeStore r = .ok s",
-    "intent": "Backup then restore through the single-file form gives back the same store.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Persist.importBytes_exportBytes", "Noema.Persist.decodeStore_encodeStore"],
-    "assumptions": ["PersistValid s"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.migrate_encodeStoreV1",
-    "statement": "migrate (encodeStoreV1 s) = .ok (encodeStore s)",
-    "intent": "The version 1 to 2 migration (adds the empty deployments table, bumps the version) turns the version 1 image of a store into its version 2 image.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_migrate_v1",
-    "statement": "PersistValid s -> (migrate (encodeStoreV1 s)).bind decodeStore = .ok s",
-    "intent": "Decoding after migration equals decoding the version 2 encoding: migration loses nothing.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": ["Noema.Persist.migrate_encodeStoreV1", "Noema.Persist.decodeStore_encodeStore"],
-    "assumptions": ["PersistValid s"],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_v1_refused",
-    "statement": "decodeStore (encodeStoreV1 s) = .error (.schemaVersion 1)",
-    "intent": "An unmigrated old image is refused, never silently read.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Persist.decodeStore_migrate",
-    "statement": "r.version = 1 -> r.deployments = [] -> migrate r = .ok r' -> decodeStore r' = decodeStore { r with version := currentVersion }",
-    "intent": "Migration changes only the version: any version 1 image decodes after migration exactly as the same data labelled version 2.",
-    "module": "Noema.Persist.Ops",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  }
-]
+[{"status": "proven",
+  "statement":
+  "∀ (bs : Noema.Canon.Bytes), Noema.Persist.unhex (Noema.Persist.hexStr bs) = some bs",
+  "module": "Noema.Persist.Hex",
+  "intent":
+  "Byte columns are stored as strict lower-case hexadecimal text and parse back exactly.",
+  "id": "Noema.Persist.unhex_hexStr",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : Noema.Proposal) (rest : Noema.Canon.Bytes), Noema.Persist.decProposal (Noema.Persist.encProposal x ++ rest) = some (x, rest)",
+  "module": "Noema.Persist.Codec",
+  "intent":
+  "Proposals (transaction, preview with diagnostics and analysis, approvals, state) have a canonical encoding that decodes back; the Revision metadata and Txn encoders (decRevInfo_enc, decTxn_enc, decPreview_enc) carry the same law.",
+  "id": "Noema.Persist.decProposal_enc",
+  "depends_on":
+  ["Noema.Canon.rt_object",
+   "Noema.Canon.rt_snapshot",
+   "Noema.Canon.rt_ty",
+   "Noema.Canon.rt_prop"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : Noema.RevInfo) (rest : Noema.Canon.Bytes), Noema.Persist.decRevInfo (Noema.Persist.encRevInfo x ++ rest) = some (x, rest)",
+  "module": "Noema.Persist.Codec",
+  "intent": "Revision metadata round-trips through its canonical encoding.",
+  "id": "Noema.Persist.decRevInfo_enc",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : Noema.Txn) (rest : Noema.Canon.Bytes), Noema.Persist.decTxn (Noema.Persist.encTxn x ++ rest) = some (x, rest)",
+  "module": "Noema.Persist.Codec",
+  "intent": "Transactions round-trip through their canonical encoding.",
+  "id": "Noema.Persist.decTxn_enc",
+  "depends_on": ["Noema.Canon.rt_object"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (r : Noema.Persist.Rows), Noema.Persist.importBytes (Noema.Persist.exportBytes r) = some r",
+  "module": "Noema.Persist.Rows",
+  "intent":
+  "The single-file export of a database image parses back to the same image.",
+  "id": "Noema.Persist.importBytes_exportBytes",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s s' : Noema.Store} {new : List Noema.Revision}, s'.revs = s.revs ++ new → (Noema.Persist.encodeStore s).merge (Noema.Persist.rowsForCommit s s') = Noema.Persist.encodeStore s'",
+  "module": "Noema.Persist.Encode",
+  "intent":
+  "Incremental write equivalence: inserting only the rows of the appended revisions (objects deduplicated, small mutable tables replaced when changed) gives exactly the image of rewriting the whole store.",
+  "id": "Noema.Persist.merge_rowsForCommit",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Store}, Noema.Persist.PersistValid s → Noema.Persist.decodeStore (Noema.Persist.encodeStore s) = Except.ok s",
+  "module": "Noema.Persist.Roundtrip",
+  "intent":
+  "Round trip: a valid store survives encoding to database rows and fully validated decoding.",
+  "id": "Noema.Persist.decodeStore_encodeStore",
+  "depends_on":
+  ["Noema.Persist.unhex_hexStr",
+   "Noema.Persist.decProposal_enc",
+   "Noema.Persist.decRevInfo_enc"],
+  "assumptions":
+  ["PersistValid s: Store.Valid, revision snapIds equal the snapshot hash, distinct branch names, and no two different objects share a content id (the hashing assumption of Noema.Graph.Hash; decidable per store)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {r : Noema.Persist.Rows} {s : Noema.Store}, Noema.Persist.decodeStore r = Except.ok s → Noema.Persist.PersistValid s",
+  "module": "Noema.Persist.Sound",
+  "intent":
+  "Whatever decodeStore accepts satisfies the persistence invariant (and hence can be re-persisted).",
+  "id": "Noema.Persist.decodeStore_persistValid",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {r : Noema.Persist.Rows} {s : Noema.Store}, Noema.Persist.decodeStore r = Except.ok s → s.Valid",
+  "module": "Noema.Persist.Sound",
+  "intent":
+  "Soundness of loading: the database is never trusted, and every store it yields satisfies the store invariant (ids equal positions, parents smaller, snapshots well formed, branches in range).",
+  "id": "Noema.Persist.decodeStore_valid",
+  "depends_on": ["Noema.Persist.decodeStore_persistValid"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s s' : Noema.Store} {new : List Noema.Revision}, s'.revs = s.revs ++ new → Noema.Persist.PersistValid s' → Noema.Persist.decodeStore ((Noema.Persist.encodeStore s).merge (Noema.Persist.rowsForCommit s s')) = Except.ok s'",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Writing only the delta of a commit and reading the database back yields the new store.",
+  "id": "Noema.Persist.decodeStore_merge_commit",
+  "depends_on":
+  ["Noema.Persist.merge_rowsForCommit",
+   "Noema.Persist.decodeStore_encodeStore"],
+  "assumptions": ["PersistValid s'"]},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Store), Noema.Persist.gc (Noema.Persist.encodeStore s) = Noema.Persist.encodeStore s",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Every object row of a store image is referenced by some revision entry, so garbage collection removes nothing from it.",
+  "id": "Noema.Persist.gc_encodeStore",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Store}, Noema.Persist.PersistValid s → Noema.Persist.decodeStore (Noema.Persist.gc (Noema.Persist.encodeStore s)) = Except.ok s",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "GC safety: collecting unreferenced objects loses no store content.",
+  "id": "Noema.Persist.decodeStore_gc_encodeStore",
+  "depends_on":
+  ["Noema.Persist.gc_encodeStore", "Noema.Persist.decodeStore_encodeStore"],
+  "assumptions": ["PersistValid s"]},
+ {"status": "proven",
+  "statement":
+  "∀ (r : Noema.Persist.Rows), Noema.Persist.gc (Noema.Persist.gc r) = Noema.Persist.gc r",
+  "module": "Noema.Persist.Ops",
+  "intent": "Garbage collection is idempotent.",
+  "id": "Noema.Persist.gc_idempotent",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Persist.PersistValid Noema.Store.initial",
+  "module": "Noema.Persist.Ops",
+  "intent": "A fresh store satisfies the persistence invariant.",
+  "id": "Noema.Persist.initial_persistValid",
+  "depends_on": ["Noema.Store.initial_valid"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Store}, Noema.Persist.PersistValid s → ∀ (b : String) (ps : List Noema.RevId) {snap : Noema.Snapshot}, snap.WF → ∀ (au msg : String) (tm : Nat) (sm : List (Noema.PropId × Noema.VStatus)), (∀ (o₁ : Noema.SemObject), o₁ ∈ Noema.Persist.allObjs s ++ List.map Prod.snd snap.entries → ∀ (o₂ : Noema.SemObject), o₂ ∈ Noema.Persist.allObjs s ++ List.map Prod.snd snap.entries → (Noema.Hash.contentIdOf o₁).hex = (Noema.Hash.contentIdOf o₂).hex → o₁ = o₂) → Noema.Persist.PersistValid (s.commitRev b ps snap au msg tm sm).fst",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Committing a revision preserves the persistence invariant, provided the new objects do not collide in content id with different old objects.",
+  "id": "Noema.Persist.commitRev_persistValid",
+  "depends_on": ["Noema.Store.commitRev_valid"],
+  "assumptions":
+  ["no content-id collision between different objects (decidable; checked on write by appendCommit)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {s s' : Noema.Store}, Noema.Persist.PersistValid s → ∀ {name : String} {src : Noema.RevId}, s.createBranch name src = Except.ok s' → Noema.Persist.PersistValid s'",
+  "module": "Noema.Persist.Ops",
+  "intent": "Creating a branch preserves the persistence invariant.",
+  "id": "Noema.Persist.createBranch_persistValid",
+  "depends_on": ["Noema.Store.createBranch_valid"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Store}, Noema.Persist.PersistValid s → ∃ r, Noema.Persist.importBytes (Noema.Persist.exportBytes (Noema.Persist.encodeStore s)) = some r ∧ Noema.Persist.decodeStore r = Except.ok s",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Backup then restore through the single-file form gives back the same store.",
+  "id": "Noema.Persist.backup_restore",
+  "depends_on":
+  ["Noema.Persist.importBytes_exportBytes",
+   "Noema.Persist.decodeStore_encodeStore"],
+  "assumptions": ["PersistValid s"]},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Store), Noema.Persist.migrate (Noema.Persist.encodeStoreV1 s) = Except.ok (Noema.Persist.encodeStore s)",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "The version 1 to 2 migration (adds the empty deployments table, bumps the version) turns the version 1 image of a store into its version 2 image.",
+  "id": "Noema.Persist.migrate_encodeStoreV1",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Store}, Noema.Persist.PersistValid s → (Noema.Persist.migrate (Noema.Persist.encodeStoreV1 s)).bind Noema.Persist.decodeStore = Except.ok s",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Decoding after migration equals decoding the version 2 encoding: migration loses nothing.",
+  "id": "Noema.Persist.decodeStore_migrate_v1",
+  "depends_on":
+  ["Noema.Persist.migrate_encodeStoreV1",
+   "Noema.Persist.decodeStore_encodeStore"],
+  "assumptions": ["PersistValid s"]},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Store), Noema.Persist.decodeStore (Noema.Persist.encodeStoreV1 s) = Except.error (Noema.Persist.PersistError.schemaVersion 1)",
+  "module": "Noema.Persist.Ops",
+  "intent": "An unmigrated old image is refused, never silently read.",
+  "id": "Noema.Persist.decodeStore_v1_refused",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {r r' : Noema.Persist.Rows}, r.version = 1 → r.deployments = [] → Noema.Persist.migrate r = Except.ok r' → Noema.Persist.decodeStore r' = Noema.Persist.decodeStore { version := Noema.Persist.currentVersion, clock := r.clock, nextProposal := r.nextProposal, objects := r.objects, revisions := r.revisions, entries := r.entries, branches := r.branches, proposals := r.proposals, verification := r.verification, traces := r.traces, artifacts := r.artifacts, provenance := r.provenance, deployments := r.deployments }",
+  "module": "Noema.Persist.Ops",
+  "intent":
+  "Migration changes only the version: any version 1 image decodes after migration exactly as the same data labelled version 2.",
+  "id": "Noema.Persist.decodeStore_migrate",
+  "depends_on": [],
+  "assumptions": []}]

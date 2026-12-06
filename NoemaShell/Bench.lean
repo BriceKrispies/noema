@@ -12,7 +12,7 @@ Shell-provided API methods `bench.init`, `bench.list`, `bench.run`, `bench.histo
 
 * **A benchmark is a store object**: a `note` object with id `bench/<name>` whose text is a JSON
   declaration `{noema: "benchmark", backend, entry, reps, warmup, ...}`.  Backends:
-  `ref` (the reference IR machine, in process), `native` (generated Lean, kernel-checked,
+  `ref` (the reference IR machine, in process), `native` (generated Lean, elaborated and
   compiled once, then run in the OS sandbox), `incr.check` (`Incr.checkCache` on a generated
   snapshot of `defs` definitions) and the backends plugins add (see `NoemaShell.Plugin`).
   `bench.init` commits the initial benchmark set with the programs it measures.

@@ -1,153 +1,128 @@
-[
- {
-  "id": "Noema.Canon.decToolDecl_enc",
-  "statement": "decToolDecl (encToolDecl d ++ rest) = some (d, rest)",
-  "intent": "Tool declarations round-trip through the canonical encoding",
+[{"status": "proven",
+  "statement":
+  "∀ (d : Noema.ToolDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decToolDecl (Noema.Canon.encToolDecl d ++ rest) = some (d, rest)",
   "module": "Noema.Graph.Canon",
-  "depends_on": [
-   "Noema.Canon.decStr_enc"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Authority.Kind.ofOp_op",
-  "statement": "Kind.ofOp k.op = some k",
-  "intent": "The host effect table, now including host.tool.run, is consistent",
+  "intent": "Tool declarations round-trip through the canonical encoding",
+  "id": "Noema.Canon.decToolDecl_enc",
+  "depends_on": ["Noema.Canon.decStr_enc"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (k : Noema.Authority.Kind), Noema.Authority.Kind.ofOp k.op = some k",
   "module": "Noema.Authority.Host",
+  "intent": "The host effect table, now including host.tool.run, is consistent",
+  "id": "Noema.Authority.Kind.ofOp_op",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {cs : Noema.ArgCharset} {n : Nat} {acc v : String}, Noema.Tool.strOk cs n acc v = true → v.length ≤ n ∧ ∀ (c : Char), c ∈ v.toList → cs.admits c = true",
+  "module": "Noema.Tool.Spec",
+  "intent":
+  "A string hole value is confined to its declared charset and length",
   "id": "Noema.Tool.strOk_chars",
-  "statement": "strOk cs n acc v = true -> v.length <= n and every character of v is admitted by cs",
-  "intent": "A string hole value is confined to its declared charset and length",
-  "module": "Noema.Tool.Spec",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.strOk_no_flag",
-  "statement": "cs != any and strOk cs n \"\" v = true -> v does not begin with '-'",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {cs : Noema.ArgCharset} {n : Nat} {v : String}, cs ≠ Noema.ArgCharset.any → Noema.Tool.strOk cs n \"\" v = true → Noema.Tool.leadsDash v = false",
+  "module": "Noema.Tool.Spec",
   "intent": "Only an any hole can begin an argument with a flag marker",
-  "module": "Noema.Tool.Spec",
+  "id": "Noema.Tool.strOk_no_flag",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {cs : Noema.ArgCharset}, cs ≠ Noema.ArgCharset.any → ∀ (c : Char), cs.admits c = true → c ≠ ' ' ∧ c ≠ '\\\"' ∧ c ≠ '@' ∧ c ≠ '\\\\' ∧ c ≠ '/'",
+  "module": "Noema.Tool.Spec",
+  "intent":
+  "Non-any charsets contain no whitespace, quote, response-file marker or separator",
   "id": "Noema.Tool.charset_inert",
-  "statement": "cs != any and cs admits c -> c is not space, double quote, '@', backslash or '/'",
-  "intent": "Non-any charsets contain no whitespace, quote, response-file marker or separator",
-  "module": "Noema.Tool.Spec",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {scopes : List String} {v : String}, Noema.Tool.pathOk scopes v = true → ∃ cs root sc, Noema.Authority.parsePath v = Except.ok cs ∧ sc ∈ scopes ∧ Noema.Authority.parsePath sc = Except.ok root ∧ ∃ suffix, cs = root ++ suffix ∧ ∀ (c : String), c ∈ suffix → c ≠ \"\" ∧ c ≠ \".\" ∧ c ≠ \"..\"",
+  "module": "Noema.Tool.Spec",
+  "intent":
+  "Path holes cannot leave their declared scope (no .., drive or absolute path)",
   "id": "Noema.Tool.pathOk_sound",
-  "statement": "pathOk scopes v = true -> v parses (parsePath) and lies below a parsed declared scope root with a suffix of plain components",
-  "intent": "Path holes cannot leave their declared scope (no .., drive or absolute path)",
+  "depends_on": ["Noema.Authority.parsePath_within"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.ToolDecl} {work : String} {vs inputs : List String} {p : Noema.Tool.Plan}, Noema.Tool.instantiate d work vs inputs = Except.ok p → p.argv.length = d.args.length",
   "module": "Noema.Tool.Spec",
-  "depends_on": [
-   "Noema.Authority.parsePath_within"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.instantiate_argc",
-  "statement": "instantiate d work vs inputs = .ok p -> p.argv.length = d.args.length",
   "intent": "A caller can neither add nor remove a command-line argument",
+  "id": "Noema.Tool.instantiate_argc",
+  "depends_on": ["Noema.Tool.renderArgs_length"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.ToolDecl} {work acc : String} {inputs : List String} {idx : Nat} {cs : Noema.ArgCharset} {n : Nat} {v : String} {vs : List String} {r : String × List String}, Noema.Tool.renderPiece d work acc inputs idx (Noema.ArgPiece.str cs n) (v :: vs) = Except.ok r → Noema.Tool.strOk cs n acc v = true ∧ r = (v, vs)",
   "module": "Noema.Tool.Spec",
-  "depends_on": [
-   "Noema.Tool.renderArgs_length"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "String-hole values reach the argument vector only through the charset gate",
   "id": "Noema.Tool.renderPiece_str",
-  "statement": "a string piece renders to the caller's value only if strOk holds",
-  "intent": "String-hole values reach the argument vector only through the charset gate",
+  "depends_on": ["Noema.Tool.strOk_chars"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.ToolDecl} {work acc : String} {inputs : List String} {idx : Nat} {v : String} {vs : List String} {r : String × List String}, Noema.Tool.renderPiece d work acc inputs idx Noema.ArgPiece.inPath (v :: vs) = Except.ok r → Noema.Tool.pathOk d.inputs v = true ∧ v ∈ inputs",
   "module": "Noema.Tool.Spec",
-  "depends_on": [
-   "Noema.Tool.strOk_chars"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.renderPiece_inPath",
-  "statement": "an input path piece renders only if the path is within a declared input scope and names a supplied blob",
   "intent": "Input holes reference only declared, supplied inputs",
+  "id": "Noema.Tool.renderPiece_inPath",
+  "depends_on": ["Noema.Tool.pathOk_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.ToolDecl} {work acc : String} {inputs : List String} {idx : Nat} {v : String} {vs : List String} {r : String × List String}, Noema.Tool.renderPiece d work acc inputs idx Noema.ArgPiece.outPath (v :: vs) = Except.ok r → Noema.Tool.pathOk d.outputs v = true ∧ ¬v ∈ inputs",
   "module": "Noema.Tool.Spec",
-  "depends_on": [
-   "Noema.Tool.pathOk_sound"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "Output holes stay in declared output scopes and cannot overwrite inputs",
   "id": "Noema.Tool.renderPiece_outPath",
-  "statement": "an output path piece renders only if the path is within a declared output scope and is not an input name",
-  "intent": "Output holes stay in declared output scopes and cannot overwrite inputs",
-  "module": "Noema.Tool.Spec",
-  "depends_on": [
-   "Noema.Tool.pathOk_sound"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.tool_default_deny",
-  "statement": "authorize <R, P, []> \"host.tool.run\" (reqValue tool values inputs) denies",
+  "depends_on": ["Noema.Tool.pathOk_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (R P : Noema.Authority.Policy) (tool values inputs : String), (Noema.Authority.authorize { requested := R, permitted := P, granted := [] } \"host.tool.run\" (Noema.Tool.reqValue tool values inputs)).isAllow = false",
+  "module": "Noema.Tool.Auth",
   "intent": "Default deny for tool runs: with nothing granted no tool runs",
+  "id": "Noema.Tool.tool_default_deny",
+  "depends_on": ["Noema.Authority.default_deny"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "(Noema.Authority.authorize (Noema.Tool.grantFor \"clang\") \"host.tool.run\" (Noema.Tool.reqValue \"clang\" \"[]\" \"{}\")).isAllow = true",
   "module": "Noema.Tool.Auth",
-  "depends_on": [
-   "Noema.Authority.default_deny"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "One instance: the clang grant admits a clang run. The general form is Noema.Tool.tool_allow_covered",
   "id": "Noema.Tool.grant_allows_granted_tool",
-  "statement": "with host.tool.run granted for path [clang] only, a request for clang is allowed",
-  "intent": "A tool-scoped grant admits its tool",
-  "module": "Noema.Tool.Auth",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "(Noema.Authority.authorize (Noema.Tool.grantFor \"clang\") \"host.tool.run\" (Noema.Tool.reqValue \"gcc\" \"[]\" \"{}\")).isAllow = false",
+  "module": "Noema.Tool.Auth",
+  "intent":
+  "One instance: the clang grant does not admit a gcc run. The general form is Noema.Tool.tool_allow_covered",
   "id": "Noema.Tool.grant_denies_other_tool",
-  "statement": "with host.tool.run granted for path [clang] only, a request for gcc is denied",
-  "intent": "A tool-scoped grant admits no other tool",
-  "module": "Noema.Tool.Auth",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "(Noema.Authority.authorize { requested := [{ kind := Noema.Authority.Kind.toolRun, scope := Noema.Authority.Scope.any }], permitted := [{ kind := Noema.Authority.Kind.toolRun, scope := Noema.Authority.Scope.any }], granted := [{ kind := Noema.Authority.Kind.toolRun, scope := Noema.Authority.Scope.any }] } \"host.tool.run\" (Noema.Tool.reqValue \"../clang\" \"[]\" \"{}\")).isAllow = false",
+  "module": "Noema.Tool.Auth",
+  "intent":
+  "One instance: a tool id spelled as a path (../clang) is denied under an any-scope grant. The general form is Noema.Tool.pathOk_sound",
   "id": "Noema.Tool.bad_tool_id_denied",
-  "statement": "a tool id that is not a valid path component (../clang) is denied even with an unrestricted grant",
-  "intent": "Tool identities cannot be forged through path syntax",
-  "module": "Noema.Tool.Auth",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.tool_allow_covered",
-  "statement": "an allowed host.tool.run has a subject covered by requested, permitted and granted authority",
-  "intent": "Non-escalation for tool runs",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {tool values inputs : String}, (Noema.Authority.authorize eff \"host.tool.run\" (Noema.Tool.reqValue tool values inputs)).isAllow = true → ∃ x, Noema.Authority.subjectOf Noema.Authority.Kind.toolRun (Noema.Tool.reqValue tool values inputs) = Except.ok x ∧ eff.requested.allows Noema.Authority.Kind.toolRun x = true ∧ eff.permitted.allows Noema.Authority.Kind.toolRun x = true ∧ eff.granted.allows Noema.Authority.Kind.toolRun x = true",
   "module": "Noema.Tool.Auth",
-  "depends_on": [
-   "Noema.Authority.authorize_sound"
-  ],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "intent": "Non-escalation for tool runs",
+  "id": "Noema.Tool.tool_allow_covered",
+  "depends_on": ["Noema.Authority.authorize_sound"],
+  "assumptions": []}]

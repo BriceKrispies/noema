@@ -1,199 +1,175 @@
-[
- {
+[{"status": "proven",
+  "statement": "∀ (s : Noema.Snapshot), s.lowerPrims.toProgram = s.toProgram",
+  "module": "Noema.Graph.Object",
+  "intent":
+  "The kernel's view of a snapshot with primitive objects equals its view of the snapshot with each primitive replaced by the plain definition of its reference body: typing, evaluation and every kernel theorem apply unchanged",
   "id": "Noema.Snapshot.toProgram_lowerPrims",
-  "statement": "s.lowerPrims.toProgram = s.toProgram",
-  "intent": "The kernel's view of a snapshot with primitive objects equals its view of the snapshot with each primitive replaced by the plain definition of its reference body: typing, evaluation and every kernel theorem apply unchanged",
+  "depends_on": ["Noema.Snapshot.lowerPrims_get?"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (id : Noema.ObjId), s.lowerPrims.get? id = Option.map Noema.SemObject.asDef (s.get? id)",
   "module": "Noema.Graph.Object",
-  "depends_on": [
-   "Noema.Snapshot.lowerPrims_get?"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Snapshot.lowerPrims_get?",
-  "statement": "s.lowerPrims.get? id = (s.get? id).map SemObject.asDef",
   "intent": "Lookup in the lowered snapshot",
-  "module": "Noema.Graph.Object",
+  "id": "Noema.Snapshot.lowerPrims_get?",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Canon.decPrimitiveDecl_enc",
-  "statement": "decPrimitiveDecl (encPrimitiveDecl d ++ rest) = some (d, rest)",
-  "intent": "Primitive declarations (reference definition, fast implementation, agreement evidence) round-trip through the canonical encoding; with decObject_enc this gives the object round-trip",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.PrimitiveDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decPrimitiveDecl (Noema.Canon.encPrimitiveDecl d ++ rest) = some (d, rest)",
   "module": "Noema.Graph.Canon",
-  "depends_on": [
-   "Noema.Canon.decDefDecl_enc",
-   "Noema.Canon.decEvidence_enc"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.checkPrimitiveShape_congr",
-  "statement": "(forall f, d.fast = some (foreign f) -> P.foreign? f = Q.foreign? f) -> checkPrimitiveShape P id d = checkPrimitiveShape Q id d",
-  "intent": "Checking a primitive's declaration depends on the program only through its fast foreign object, so incremental checking stays local",
+  "intent":
+  "Primitive declarations (reference definition, fast implementation, agreement evidence) round-trip through the canonical encoding; with decObject_enc this gives the object round-trip",
+  "id": "Noema.Canon.decPrimitiveDecl_enc",
+  "depends_on": ["Noema.Canon.decDefDecl_enc", "Noema.Canon.decEvidence_enc"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P Q : Noema.Program} {id : Noema.ObjId} {d : Noema.PrimitiveDecl}, (∀ (f : Noema.ObjId), d.fast = some (Noema.FastImpl.foreign f) → P.foreign? f = Q.foreign? f) → Noema.Check.checkPrimitiveShape P id d = Noema.Check.checkPrimitiveShape Q id d",
   "module": "Noema.Incr.Local",
+  "intent":
+  "Checking a primitive's declaration depends on the program only through its fast foreign object, so incremental checking stays local",
+  "id": "Noema.checkPrimitiveShape_congr",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {id : Noema.ObjId} {o : Noema.SemObject}, Noema.Check.checkObject P id o = Except.ok () → Noema.Check.checkObject P id o.asDef = Except.ok ()",
+  "module": "Noema.Primitive.Plan",
+  "intent":
+  "A primitive that passes the checker passes it as the plain definition of its reference body",
   "id": "Noema.Primitive.checkObject_asDef",
-  "statement": "checkObject P id o = ok -> checkObject P id o.asDef = ok",
-  "intent": "A primitive that passes the checker passes it as the plain definition of its reference body",
-  "module": "Noema.Primitive.Plan",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot}, Noema.Check.checkSnapshot s = Except.ok () → Noema.Check.checkSnapshot s.lowerPrims = Except.ok ()",
+  "module": "Noema.Primitive.Plan",
+  "intent":
+  "A snapshot with primitives that type checks also type checks when read as plain definitions (the converse fails only on the extra shape checks of primitives)",
   "id": "Noema.Primitive.checkSnapshot_lowerPrims",
-  "statement": "checkSnapshot s = ok -> checkSnapshot s.lowerPrims = ok",
-  "intent": "A snapshot with primitives that type checks also type checks when read as plain definitions (the converse fails only on the extra shape checks of primitives)",
+  "depends_on":
+  ["Noema.Snapshot.toProgram_lowerPrims", "Noema.Primitive.checkObject_asDef"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (pol : Noema.Primitive.Policy) {s : Noema.Snapshot}, Noema.Check.checkSnapshot s = Except.ok () → Noema.Check.checkSnapshot (Noema.Primitive.specializeChecked pol s) = Except.ok ()",
   "module": "Noema.Primitive.Plan",
-  "depends_on": [
-   "Noema.Snapshot.toProgram_lowerPrims",
-   "Noema.Primitive.checkObject_asDef"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "Whatever the policy and the fast paths, the program a backend compiles type checks: it is a plain definition program, so kernel safety applies to it (the substitution falls back to the reference definitions if it does not type check)",
   "id": "Noema.Primitive.specializeChecked_typed",
-  "statement": "checkSnapshot s = ok -> checkSnapshot (specializeChecked pol s) = ok",
-  "intent": "Whatever the policy and the fast paths, the program a backend compiles type checks: it is a plain definition program, so kernel safety applies to it (the substitution falls back to the reference definitions if it does not type check)",
+  "depends_on": ["Noema.Primitive.checkSnapshot_lowerPrims"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (fl : Bool) (ins : List String) (s : Noema.Snapshot), Noema.Primitive.specialize { accept := [], foreignLinked := fl, intrinsics := ins } s = s.lowerPrims",
   "module": "Noema.Primitive.Plan",
-  "depends_on": [
-   "Noema.Primitive.checkSnapshot_lowerPrims"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "A policy that accepts no evidence compiles the reference definitions everywhere (the Wasm backend's setting)",
   "id": "Noema.Primitive.specialize_accept_none",
-  "statement": "specialize <[], fl, ins, []> s = s.lowerPrims",
-  "intent": "A policy that accepts no evidence compiles the reference definitions everywhere (the Wasm backend's setting)",
+  "depends_on": ["Noema.Primitive.choice_accept_none"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.PrimitiveDecl) (fl : Bool) (ins : List String) (id : Noema.ObjId) (P : Noema.Program), ∃ why, Noema.PrimitiveDecl.choice { accept := [], foreignLinked := fl, intrinsics := ins } id P d = Noema.Primitive.Choice.reference why",
   "module": "Noema.Primitive.Plan",
-  "depends_on": [
-   "Noema.Primitive.choice_accept_none"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Primitive.choice_accept_none",
-  "statement": "exists why, d.choice <[], fl, ins, []> id P = reference why",
   "intent": "No accepted evidence status means no fast path",
-  "module": "Noema.Primitive.Plan",
+  "id": "Noema.Primitive.choice_accept_none",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.PrimitiveDecl) (id : Noema.ObjId) (P : Noema.Program) (f : Noema.FastImpl), Noema.PrimitiveDecl.choice { } id P d = Noema.Primitive.Choice.fast f → ∃ a, d.agreement = some a ∧ a.status = Noema.VStatus.proven",
+  "module": "Noema.Primitive.Plan",
+  "intent":
+  "Under the default operator policy a fast path is substituted only with proven agreement evidence",
   "id": "Noema.Primitive.choice_default_needs_proven",
-  "statement": "d.choice {} id P = fast f -> d.agreement = some a with a.status = proven",
-  "intent": "Under the default operator policy a fast path is substituted only with proven agreement evidence",
-  "module": "Noema.Primitive.Plan",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (pol : Noema.Primitive.Policy) (id : Noema.ObjId) (P : Noema.Program) (d : Noema.PrimitiveDecl) (why : String), Noema.PrimitiveDecl.choice pol id P d = Noema.Primitive.Choice.reference why → Noema.PrimitiveDecl.compiled pol id P d = d.ref",
+  "module": "Noema.Primitive.Plan",
+  "intent":
+  "Without a usable fast path the compiled definition is the reference definition",
   "id": "Noema.Primitive.choice_reference_compiled",
-  "statement": "d.choice pol id P = reference why -> d.compiled pol id P = d.ref",
-  "intent": "Without a usable fast path the compiled definition is the reference definition",
-  "module": "Noema.Primitive.Plan",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Primitive.admission_reference_only",
-  "statement": "pd.fast = none -> admission accept attested P id pd = none",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (accept : List Noema.VStatus) (attested : List (Noema.ObjId × Noema.PrimitiveDecl)) (P : Noema.Program) (id : Noema.ObjId) (pd : Noema.PrimitiveDecl), pd.fast = none → Noema.Primitive.admission accept attested P id pd = none",
+  "module": "Noema.Primitive.Admit",
   "intent": "A reference-only primitive needs no agreement evidence",
-  "module": "Noema.Primitive.Admit",
+  "id": "Noema.Primitive.admission_reference_only",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Primitive.admission_needs_evidence",
-  "statement": "pd.fast = some f -> pd.agreement = none -> admission accept attested P id pd != none",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (accept : List Noema.VStatus) (attested : List (Noema.ObjId × Noema.PrimitiveDecl)) (P : Noema.Program) (id : Noema.ObjId) (pd : Noema.PrimitiveDecl) (f : Noema.FastImpl), pd.fast = some f → pd.agreement = none → Noema.Primitive.admission accept attested P id pd ≠ none",
+  "module": "Noema.Primitive.Admit",
   "intent": "A fast path is never admitted without agreement evidence",
-  "module": "Noema.Primitive.Admit",
+  "id": "Noema.Primitive.admission_needs_evidence",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (accept : List Noema.VStatus) (attested : List (Noema.ObjId × Noema.PrimitiveDecl)) (P : Noema.Program) (id : Noema.ObjId) (pd : Noema.PrimitiveDecl) (f : Noema.FastImpl) (a : Noema.PrimAgreement), pd.fast = some f → pd.agreement = some a → ¬a.status ∈ accept → Noema.Primitive.admission accept attested P id pd ≠ none",
+  "module": "Noema.Primitive.Admit",
+  "intent":
+  "A fast path whose evidence status the commit policy does not accept is refused",
   "id": "Noema.Primitive.admission_policy",
-  "statement": "pd.fast = some f -> pd.agreement = some a -> a.status not in accept -> admission accept attested P id pd != none",
-  "intent": "A fast path whose evidence status the commit policy does not accept is refused",
-  "module": "Noema.Primitive.Admit",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (accept : List Noema.VStatus) (attested : List (Noema.ObjId × Noema.PrimitiveDecl)) (P : Noema.Program) (id : Noema.ObjId) (pd : Noema.PrimitiveDecl) (f : Noema.FastImpl) (a : Noema.PrimAgreement) (t : String), pd.fast = some f → pd.agreement = some a → a.status = Noema.VStatus.proven → a.evidence = Noema.Evidence.leanTerm t → Noema.Primitive.admission accept attested P id pd = none → (id, pd) ∈ attested",
+  "module": "Noema.Primitive.Admit",
+  "intent":
+  "A proven claim is admitted only for an object the shell's sandboxed Lean checker attested in this request",
   "id": "Noema.Primitive.admission_proven_attested",
-  "statement": "pd.fast = some f -> pd.agreement = some a -> a.status = proven -> a.evidence = leanTerm t -> admission accept attested P id pd = none -> (id, pd) in attested",
-  "intent": "A proven claim is admitted only for an object the shell's sandboxed Lean checker attested in this request",
-  "module": "Noema.Primitive.Admit",
   "depends_on": [],
-  "assumptions": [
-   "the attestation list is set only by the shell (NoemaShell.ProofCheck.attestPrimitives) and cleared after each request"
-  ],
-  "status": "proven"
- },
- {
-  "id": "Noema.Prim.eval_f32_neg",
-  "statement": "Prim.eval (fUn neg f32) [f32 x] = ok (f32 (x ^^^ 0x80000000))",
+  "assumptions":
+  ["the attestation list is set only by the shell (NoemaShell.ProofCheck.attestPrimitives) and cleared after each request"]},
+ {"status": "proven",
+  "statement":
+  "∀ (x : UInt32), (Noema.Prim.fUn Noema.FloatUnOp.neg Noema.FloatWidth.f32).eval [Noema.Lit.f32 x] = Except.ok (Noema.Lit.f32 (x ^^^ 2147483648))",
+  "module": "Noema.Core.NumFacts",
   "intent": "f32 negation flips the sign bit",
-  "module": "Noema.Core.NumFacts",
+  "id": "Noema.Prim.eval_f32_neg",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Prim.eval_fToBits_f32",
-  "statement": "Prim.eval (fToBits f32) [f32 x] = ok (u32 x)",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : UInt32), (Noema.Prim.fToBits Noema.FloatWidth.f32).eval [Noema.Lit.f32 x] = Except.ok (Noema.Lit.u32 x)",
+  "module": "Noema.Core.NumFacts",
   "intent": "Bit cast f32 to u32",
-  "module": "Noema.Core.NumFacts",
+  "id": "Noema.Prim.eval_fToBits_f32",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Prim.eval_fOfBits_f32",
-  "statement": "Prim.eval (fOfBits f32) [u32 x] = ok (f32 x)",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : UInt32), (Noema.Prim.fOfBits Noema.FloatWidth.f32).eval [Noema.Lit.u32 x] = Except.ok (Noema.Lit.f32 x)",
+  "module": "Noema.Core.NumFacts",
   "intent": "Bit cast u32 to f32",
-  "module": "Noema.Core.NumFacts",
+  "id": "Noema.Prim.eval_fOfBits_f32",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Prim.eval_xor_u32",
-  "statement": "Prim.eval (iBin xor u32) [u32 a, u32 b] = ok (u32 (a ^^^ b))",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (a b : UInt32), (Noema.Prim.iBin Noema.IntOp.xor Noema.IntWidth.u32).eval [Noema.Lit.u32 a, Noema.Lit.u32 b] = Except.ok (Noema.Lit.u32 (a ^^^ b))",
+  "module": "Noema.Core.NumFacts",
   "intent": "u32 xor is Lean's UInt32 xor",
-  "module": "Noema.Core.NumFacts",
+  "id": "Noema.Prim.eval_xor_u32",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Txn.gates_pass",
-  "statement": "firstFailure (gates P approvals t base pv) = none -> GatesPass P approvals t base pv",
-  "intent": "Extended: passing every gate now includes primRefusals P pv.result t = [], i.e. every primitive written by the transaction has an admissible fast path or none",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.CommitPolicy} {approvals : List String} {t : Noema.Txn} {base : Noema.Snapshot} {pv : Noema.Preview}, Noema.Txn.firstFailure (Noema.Txn.gates P approvals t base pv) = none → Noema.Txn.GatesPass P approvals t base pv",
   "module": "Noema.Txn.Pipeline",
-  "depends_on": [
-   "Noema.Primitive.admission_needs_evidence",
-   "Noema.Primitive.admission_policy"
-  ],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "intent":
+  "Extended: passing every gate now includes primRefusals P pv.result t = [], i.e. every primitive written by the transaction has an admissible fast path or none",
+  "id": "Noema.Txn.gates_pass",
+  "depends_on":
+  ["Noema.Primitive.admission_needs_evidence",
+   "Noema.Primitive.admission_policy"],
+  "assumptions": []}]

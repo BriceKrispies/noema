@@ -1,0 +1,26 @@
+import Noema
+import Codegen.Code
+import Codegen.C
+import Codegen.Tail
+import Codegen.Text
+import NynPlugin.Mir
+import NynPlugin.Lower
+import NynPlugin.NMIR
+import NynPlugin.NMIRCanon
+import NynPlugin.Verdict
+import NynPlugin.ShiftCheck
+import NynPlugin.Bench
+import NynPlugin.Plugin
+import NynPlugin.Render
+
+/-!
+# Audit roots (WG-6273)
+
+Imports every audited module of the plugin and of the code generator, so that `noema-audit`, which
+imports this module, loads them.  The audit's completeness rule fails if a source file under
+`Noema/`, `codegen/Codegen/` or `plugins/nyn/NynPlugin/` is not reachable from here or from `Noema`,
+except the executable roots (`NynPlugin.Main`, `NynPlugin.NmirTestMain`, `NynPlugin.RenderTest`),
+which define `main` and cannot be imported beside the audit's own `main`.
+
+This module is never imported by `Noema` or by the program executables.
+-/

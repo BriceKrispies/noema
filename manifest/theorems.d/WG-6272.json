@@ -1,24 +1,18 @@
-[
-  {
-    "id": "Noema.Primitive.statementCheck_none",
-    "statement": "statementCheck a pd = none -> exists r, renderStatement pd = ok r /\\ a.binders = r.binders /\\ a.fast = r.fast /\\ a.reference = r.reference",
-    "intent": "A stored agreement statement that passes admission is exactly the statement rendered from the object (fast path and reference definition): a proof about another function cannot be admitted for this object",
-    "module": "Noema.Primitive.Admit",
-    "depends_on": [
-      "Noema.Primitive.renderStatement"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Primitive.admission_none_agreement",
-    "statement": "d.fast = some f -> admission accept att P id d = none -> exists a, d.agreement = some a /\\ a.status in accept",
-    "intent": "An admitted fast path has agreement evidence whose status the policy accepts (the compile-time choice cannot substitute a label the policy does not accept)",
-    "module": "Noema.Primitive.Plan",
-    "depends_on": [
-      "Noema.Primitive.admission"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  }
-]
+[{"status": "proven",
+  "statement":
+  "∀ (a : Noema.PrimAgreement) (pd : Noema.PrimitiveDecl), Noema.Primitive.statementCheck a pd = none → ∃ r, Noema.Primitive.renderStatement pd = Except.ok r ∧ a.binders = r.binders ∧ a.fast = r.fast ∧ a.reference = r.reference",
+  "module": "Noema.Primitive.Admit",
+  "intent":
+  "A stored agreement statement that passes admission is exactly the statement rendered from the object (fast path and reference definition): a proof about another function cannot be admitted for this object",
+  "id": "Noema.Primitive.statementCheck_none",
+  "depends_on": ["Noema.Primitive.renderStatement"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (accept : List Noema.VStatus) (att : List (Noema.ObjId × Noema.PrimitiveDecl)) (P : Noema.Program) (id : Noema.ObjId) (d : Noema.PrimitiveDecl) (f : Noema.FastImpl), d.fast = some f → Noema.Primitive.admission accept att P id d = none → ∃ a, d.agreement = some a ∧ a.status ∈ accept",
+  "module": "Noema.Primitive.Plan",
+  "intent":
+  "An admitted fast path has agreement evidence whose status the policy accepts (the compile-time choice cannot substitute a label the policy does not accept)",
+  "id": "Noema.Primitive.admission_none_agreement",
+  "depends_on": ["Noema.Primitive.admission"],
+  "assumptions": []}]

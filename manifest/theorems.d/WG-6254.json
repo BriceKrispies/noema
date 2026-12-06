@@ -1,29 +1,28 @@
-[
-  {
-    "id": "Noema.Backend.Native.sound",
-    "statement": "p.native? = some n -> Prim.eval p (SRep.boxArgs n.args xs) = n.run xs",
-    "intent": "Every native primitive implementation the native backend calls on unboxed scalars computes exactly the reference Prim.eval on the boxed arguments, boxed.",
-    "module": "Noema.Backend.Scalar",
-    "depends_on": ["Noema.Prim.eval"],
-    "assumptions": ["The generator applies the Lean term Native.src, which names the same function as Native.fn (textual link)."],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Backend.SRep.unbox_box",
-    "statement": "r.unbox (r.box x) = some x",
-    "intent": "Boxing a native scalar into a kernel literal and unboxing it gives the scalar back.",
-    "module": "Noema.Backend.Scalar",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Backend.SRep.ofLit_ty",
-    "statement": "SRep.ofLit l = some (r, s) -> SRep.ofTy l.ty = some r",
-    "intent": "A literal's native representation is the representation of its kernel type.",
-    "module": "Noema.Backend.Scalar",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  }
-]
+[{"status": "proven",
+  "statement":
+  "∀ {p : Noema.Prim} {n : Noema.Backend.Native}, p.native? = some n → ∀ (xs : Noema.Backend.SRep.Args n.args), p.eval (Noema.Backend.SRep.boxArgs n.args xs) = n.run xs",
+  "module": "Noema.Backend.Scalar",
+  "intent":
+  "Every native primitive implementation the native backend calls on unboxed scalars computes exactly the reference Prim.eval on the boxed arguments, boxed.",
+  "id": "Noema.Backend.Native.sound",
+  "depends_on": ["Noema.Prim.eval"],
+  "assumptions":
+  ["The generator applies the Lean term Native.src, which names the same function as Native.fn (textual link)."]},
+ {"status": "proven",
+  "statement":
+  "∀ (r : Noema.Backend.SRep) (x : r.T), r.unbox (r.box x) = some x",
+  "module": "Noema.Backend.Scalar",
+  "intent":
+  "Boxing a native scalar into a kernel literal and unboxing it gives the scalar back.",
+  "id": "Noema.Backend.SRep.unbox_box",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (l : Noema.Lit) (r : Noema.Backend.SRep) (s : String), Noema.Backend.SRep.ofLit l = some (r, s) → Noema.Backend.SRep.ofTy l.ty = some r",
+  "module": "Noema.Backend.Scalar",
+  "intent":
+  "A literal's native representation is the representation of its kernel type.",
+  "id": "Noema.Backend.SRep.ofLit_ty",
+  "depends_on": [],
+  "assumptions": []}]

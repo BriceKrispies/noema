@@ -1,101 +1,96 @@
-[
- {
+[{"status": "proven",
+  "statement": "∀ (d : Noema.DataVal), Noema.DataVal.decode d.encode = some d",
+  "module": "Noema.Graph.DataVal",
+  "intent":
+  "The compact canonical encoding of data values (constructor table + pre-order nodes) is decoded back to the same value",
   "id": "Noema.DataVal.decode_encode",
-  "statement": "decode (encode d) = some d for every data value d",
-  "intent": "The compact canonical encoding of data values (constructor table + pre-order nodes) is decoded back to the same value",
-  "module": "Noema.Graph.DataVal",
   "depends_on": ["Noema.DataVal.dec_encode"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal) (r : Noema.DataVal.Bytes), Noema.DataVal.dec (d.encode ++ r) = some (d, r)",
+  "module": "Noema.Graph.DataVal",
+  "intent":
+  "Prefix round trip of the compact encoding; used by the canonical object encoding of value objects (Canon.decObject_enc)",
   "id": "Noema.DataVal.dec_encode",
-  "statement": "dec (encode d ++ rest) = some (d, rest)",
-  "intent": "Prefix round trip of the compact encoding; used by the canonical object encoding of value objects (Canon.decObject_enc)",
-  "module": "Noema.Graph.DataVal",
   "depends_on": ["Noema.DataVal.dec_encodeAcc", "Noema.DataVal.encodeAcc_eq"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (tb : List Noema.DataVal.Sig) (f : Nat) (d : Noema.DataVal) (r : Noema.DataVal.Bytes), (∀ (s : Noema.DataVal.Sig), s ∈ d.sigs → s ∈ tb) → d.size ≤ f → Noema.DataVal.decD tb f (Noema.DataVal.encD tb d r) = some (d, r)",
+  "module": "Noema.Graph.DataVal",
+  "intent":
+  "Node-level round trip with fuel adequacy (each node occupies at least one byte: encD_len)",
   "id": "Noema.DataVal.decD_encD",
-  "statement": "If every constructor signature of d is in the table tb and size d <= f, then decD tb f (encD tb d r) = some (d, r)",
-  "intent": "Node-level round trip with fuel adequacy (each node occupies at least one byte: encD_len)",
+  "depends_on":
+  ["Noema.DataVal.getElem?_sigIdx",
+   "Noema.DataVal.pLit_spec",
+   "Noema.DataVal.dRep_encDs"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal) (r : Noema.DataVal.Bytes), d.encodeAcc r = d.encode ++ r",
   "module": "Noema.Graph.DataVal",
-  "depends_on": ["Noema.DataVal.getElem?_sigIdx", "Noema.DataVal.pLit_spec", "Noema.DataVal.dRep_encDs"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.DataVal.encodeAcc_eq",
-  "statement": "encodeAcc d r = encode d ++ r",
   "intent": "The linear-time accumulator encoder agrees with the append form",
-  "module": "Noema.Graph.DataVal",
+  "id": "Noema.DataVal.encodeAcc_eq",
   "depends_on": ["Noema.DataVal.encD_acc", "Noema.DataVal.pVar_acc"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.DataVal.encode_injective",
-  "statement": "encode a = encode b -> a = b",
-  "intent": "Equality of value objects is decided by their canonical encodings",
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ {a b : Noema.DataVal}, a.encode = b.encode → a = b",
   "module": "Noema.Graph.DataVal",
+  "intent": "Equality of value objects is decided by their canonical encodings",
+  "id": "Noema.DataVal.encode_injective",
   "depends_on": ["Noema.DataVal.decode_encode"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {ty : Noema.Ty} {d : Noema.DataVal}, Noema.DataVal.check P ty d = true → Noema.ValTy P d.toValue ty",
+  "module": "Noema.Graph.DataEval",
+  "intent":
+  "A data value accepted by the structural check is a well-typed kernel value, so type safety applies to programs run on it",
   "id": "Noema.DataVal.check_sound",
-  "statement": "check P ty d = true -> ValTy P d.toValue ty",
-  "intent": "A data value accepted by the structural check is a well-typed kernel value, so type safety applies to programs run on it",
+  "depends_on":
+  ["Noema.DataVal.checkWith_sound", "Noema.DataVal.lookup_typeTable"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal), Noema.DataVal.ofValue? d.toValue = some d",
   "module": "Noema.Graph.DataEval",
-  "depends_on": ["Noema.DataVal.checkWith_sound", "Noema.DataVal.lookup_typeTable"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.DataVal.ofValue?_toValue",
-  "statement": "ofValue? d.toValue = some d",
   "intent": "Data values are exactly the closure-free machine values",
-  "module": "Noema.Graph.DataEval",
+  "id": "Noema.DataVal.ofValue?_toValue",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {E L : List Noema.EffId} {e : Noema.Expr} {A B : Noema.Ty} {v : Noema.Value}, Noema.HasType P [] E e (A.arrow L B) → L ⊆ E → Noema.ValTy P v A → Noema.ConfigTy P E (Noema.applyConfig e v) B",
+  "module": "Noema.Graph.DataEval",
+  "intent":
+  "expr.eval with a run-time argument starts from a well-typed configuration",
   "id": "Noema.applyConfig_typed",
-  "statement": "HasType P [] E e (A -[L]-> B) -> L ⊆ E -> ValTy P v A -> ConfigTy P E (applyConfig e v) B",
-  "intent": "expr.eval with a run-time argument starts from a well-typed configuration",
-  "module": "Noema.Graph.DataEval",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.applyData_safe",
-  "statement": "P.WellTyped -> HasType P [] E e (A -[L]-> B) -> L ⊆ E -> DataVal.check P A d = true -> OutcomeOk P E B (run P fuel (applyConfig e d.toValue)).1",
-  "intent": "Running a well-typed closed function on a checked data value is never stuck and yields a value of the result type (or a structured failure, request or resumable exhaustion)",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program}, P.WellTyped → ∀ {E L : List Noema.EffId} {e : Noema.Expr} {A B : Noema.Ty} {d : Noema.DataVal}, Noema.HasType P [] E e (A.arrow L B) → L ⊆ E → Noema.DataVal.check P A d = true → ∀ (fuel : Nat), Noema.OutcomeOk P E B (Noema.run P fuel (Noema.applyConfig e d.toValue)).fst",
   "module": "Noema.Graph.DataEval",
-  "depends_on": ["Noema.run_safe", "Noema.applyConfig_typed", "Noema.DataVal.check_sound"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "intent":
+  "Running a well-typed closed function on a checked data value is never stuck and yields a value of the result type (or a structured failure, request or resumable exhaustion)",
+  "id": "Noema.applyData_safe",
+  "depends_on":
+  ["Noema.run_safe", "Noema.applyConfig_typed", "Noema.DataVal.check_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Persist.hexBytes = Noema.Persist.hexBytesTR",
+  "module": "Noema.Persist.Hex",
+  "intent":
+  "Constant-stack hex rendering used in compiled code (@[csimp]); large value objects overflowed the stack",
   "id": "Noema.Persist.hexBytes_eq_hexBytesTR",
-  "statement": "hexBytes = hexBytesTR",
-  "intent": "Constant-stack hex rendering used in compiled code (@[csimp]); large value objects overflowed the stack",
-  "module": "Noema.Persist.Hex",
   "depends_on": ["Noema.Persist.hexBytesAux_eq"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Persist.unhexL_eq_unhexLTR",
-  "statement": "unhexL = unhexLTR",
-  "intent": "Constant-stack hex parsing used in compiled code (@[csimp])",
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Persist.unhexL = Noema.Persist.unhexLTR",
   "module": "Noema.Persist.Hex",
+  "intent": "Constant-stack hex parsing used in compiled code (@[csimp])",
+  "id": "Noema.Persist.unhexL_eq_unhexLTR",
   "depends_on": ["Noema.Persist.unhexAux_eq"],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]

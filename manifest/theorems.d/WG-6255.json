@@ -1,11 +1,9 @@
-[
- {
-  "id": "Noema.Bench.compare_threshold_symm",
-  "statement": "The noise threshold of a benchmark comparison is the same when baseline and candidate are swapped",
-  "intent": "A verdict cannot depend on which side is called the baseline for its threshold",
+[{"status": "proven",
+  "statement":
+  "∀ (a b : Noema.Bench.Summary) (m : Nat), (Noema.Bench.compare a b m).thresholdPermille = (Noema.Bench.compare b a m).thresholdPermille",
   "module": "Noema.Bench.Stats",
+  "intent":
+  "A verdict cannot depend on which side is called the baseline for its threshold",
+  "id": "Noema.Bench.compare_threshold_symm",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]

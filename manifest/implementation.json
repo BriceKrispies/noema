@@ -429,11 +429,10 @@
    "source": "WG-6224.json",
    "modules": ["Noema.Incr.Cache"],
    "limitations":
-   ["Cache entries store the full canonical bytes of the restricted snapshot so hits can be confirmed; storage cost grows with closure size",
-    "The cache is an association list with linear lookup; persistent/indexed storage is a separate concern",
+   ["A cache remembers one base snapshot; every entry is the derivation on that snapshot, so a refresh against an unrelated snapshot reuses only objects whose dependencies are unchanged since that base",
     "Concrete instances: per-object check (checkDef / checkCache), per-definition inference (inferDef) and fuel-bounded evaluation (evalDef); IR, compiled code and documentation artifacts plug in through artifactCache_values once their derivations are proven LocalOn",
-    "That only objects whose restricted snapshot changed are recomputed is demonstrated by #guard, not proven in general (closure exactness is not proven; closure is only shown complete and closed)"],
-   "capability": "content-addressed incremental cache (incremental = clean)"},
+    "That exactly the objects whose dependencies changed are recomputed (completeness of reuse) is demonstrated by #guard and benchmarks, not proven: only soundness of reuse is proven (a reused value is the clean value)"],
+   "capability": "incremental derivation cache (incremental = clean)"},
   {"status": "implemented",
    "source": "WG-6224.json",
    "modules": ["Noema.Incr.Plan", "Noema.Incr.Demo"],
@@ -599,6 +598,610 @@
    ["Not dispatched yet: the coordinator wires Noema.Api.Optimize.optimizeMethods into Handle/Server.",
     "txn.commit through the API accepts the returned transaction only once Noema.Api.verifier is Noema.Optimize.certVerifier; the build-time demo commits with certVerifier directly."],
    "capability":
-   "API method optimize.propose (ops, rewrite evidence, cost deltas, preview)"}],
+   "API method optimize.propose (ops, rewrite evidence, cost deltas, preview)"},
+  {"status": "implemented",
+   "source": "WG-6232.json",
+   "modules":
+   ["Noema.Core.Num",
+    "Noema.Core.Syntax",
+    "Noema.Core.Safety",
+    "Noema.Core.Check"],
+   "limitations":
+   ["Shift amounts that are negative or >= the width are structured failures (nyn spec §36/§96), not masked.",
+    "Signed MIN / -1 is a structured failure for both div and rem."],
+   "capability":
+   "Fixed-width integers u8 u16 u32 u64 i32 i64: wrapping and checked arithmetic, truncating div/rem with structured failures, bitwise ops, trapping shifts, comparisons, zext/sext/trunc and int conversions"},
+  {"status": "implemented",
+   "source": "WG-6232.json",
+   "modules": ["Noema.Core.Num", "Noema.Core.NumVectors"],
+   "limitations":
+   ["Only round-to-nearest-even; no other rounding modes and no exception flags.",
+    "min/max follow minss/maxss (second operand on NaN or equal zeros), not IEEE minNum/minimum.",
+    "Correctness is evidenced by test vectors and an out-of-repository hardware cross-check, not by a proof against an IEEE model."],
+   "capability":
+   "IEEE-754 binary32/binary64 in pure Lean over bit patterns (round to nearest even): add sub mul div sqrt fma neg abs min max, ordered/unordered comparisons, f32<->f64, int<->float, saturating float->fixed-width, bit casts; x86-64 SSE NaN policy; bit-exact #guard vectors"},
+  {"status": "implemented",
+   "source": "WG-6232.json",
+   "modules": ["Noema.Core.Num", "Noema.Core.Syntax"],
+   "limitations": ["Buffers are List UInt8; set copies the buffer."],
+   "capability":
+   "Immutable bytes type: make, length, little-endian scalar get/set at byte offsets with structured out-of-bounds failure, slice, concat"},
+  {"status": "implemented",
+   "source": "WG-6232.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Graph.Deps",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Core.Check"],
+   "limitations":
+   ["mir and spirv objects are opaque payloads with no semantics yet.",
+    "The JSON round-trip theorem decPrimJ_encPrimJ excludes callForeign; Prim.ofName_name is stated for the original 27 named primitives only (parameterised primitives use structured JSON instead of names).",
+    "Noema.Proof.Decide does not enumerate the new types."],
+   "capability":
+   "SemObject kinds foreign, mir, spirv with kind, deps, canonical, JSON and persisted codecs and text projection; callForeign primitive (structured failure on the reference machine); foreign functions documented as trusted base"},
+  {"status": "implemented",
+   "source": "WG-6232.json",
+   "modules":
+   ["Noema.Backend.LeanGen",
+    "Noema.Wasm.Gen",
+    "Noema.Api.Server",
+    "NoemaShell.ExecMethods",
+    "NoemaShell.WasmWrite"],
+   "limitations":
+   ["Wasm: no new type, literal or primitive is compiled (genWasmChecked refuses them).",
+    "LeanGen: callForeign is refused (genLeanChecked); no backend links foreign symbols yet."],
+   "capability":
+   "Backend coverage of the new primitives: LeanGen emits everything except foreign calls; (superseded for Wasm by WG-6257: the Wasm backend now supports fixed-width ints, IEEE floats except fma, and bytes)"},
+  {"status": "implemented",
+   "source": "WG-6233.json",
+   "modules": ["NynPlugin.NMIR"],
+   "limitations":
+   ["decode (encode m) = some m is not proved; it is checked by #guard on a hand-built module and by noema-nmir-test on real files (the valley renderer's 11,153,641-byte NMIR round-trips byte for byte).",
+    "Descriptor values (signatures, conventions, target, parameters, returns, facts, value representations) are kept as their nyn Debug-rendering text (NMIR forms), not parsed into structured Lean types.",
+    "NMIR v1 carries no debug-information section (variable tables, inline sites, spans), so it does not determine nyn's .ll byte for byte."],
+   "capability":
+   "NMIR v1 codec: fuel-bounded decoder (no totality theorem) ByteArray -> Except String Module (with the validation of nyn docs/nmir.md section 3.2) and encoder for nyn's optimised whole-program MIR"},
+  {"status": "implemented",
+   "source": "WG-6233.json",
+   "modules": ["NynPlugin.NMIRCanon"],
+   "limitations":
+   ["Agreement with nyn check --canon is checked by noema-nmir-test (all 2,882 rows identical on the valley renderer), not proved."],
+   "capability":
+   "nyn canon digest table (nyn.canon.v1) recomputed from a decoded NMIR module"},
+  {"status": "implemented",
+   "source": "WG-6238.json",
+   "modules":
+   ["Noema.Evidence.Obligation", "NoemaShell.ProofCheck", "NoemaShell.Sandbox"],
+   "limitations":
+   ["Windows only (the sandbox is); on other platforms the check refuses.",
+    "Obligation kinds: rewrite-rule soundness (a Lean term of type RewriteRule) and primitive agreement over a stated Lean model; other kinds are not generated.",
+    "The pure checkEvidence still answers unresolved for leanTerm; the shell method evidence.check produces the proven result, and it is returned to the caller rather than written into a revision by the transaction pipeline.",
+    "The token filter is conservative: proofs may not use open, set_option, comments or local declarations, and strings containing a forbidden word are refused.",
+    "The checker identity records lean.exe's SHA-256 and the SHA-256 of Noema.olean only, not of every dependency; Noema's oleans must already be built.",
+    "Each check stages about 215 MB of toolchain DLLs and takes roughly ten seconds."],
+   "capability":
+   "Lean proof checking: evidence.check runs the pinned lean in the OS sandbox on a generated obligation file and accepts proofs only with allowed axioms and the exact generated statement"},
+  {"status": "implemented",
+   "source": "WG-6238.json",
+   "modules": ["NoemaShell.Sandbox"],
+   "limitations":
+   ["LOCALAPPDATA and SystemRoot are reserved; entries must be NAME=VALUE."],
+   "capability":
+   "Sandbox: caller-supplied environment variables (SandboxConfig.env)"},
+  {"status": "implemented",
+   "source": "WG-6239.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Tool.Wf",
+    "Noema.Core.Check"],
+   "limitations":
+   ["JSON codec round trip is tested (noema-tool-test), not proven.",
+    "No kernel semantics: a tool is data; its run is the host effect."],
+   "capability":
+   "SemObject kind tool: external binary pinned by sha256 with typed argument templates (literal, input path, output path, charset-bounded string), path scopes, env, read roots, hash-pinned companion files and limits; kind, deps, wf check (diagnostic toolDecl), canonical/JSON/persisted codecs with round-trip proof, text projection"},
+  {"status": "implemented",
+   "source": "WG-6239.json",
+   "modules": ["Noema.Authority.Host", "Noema.Tool.Auth", "Noema.Backend.Host"],
+   "limitations":
+   ["The tool id must be a valid single path component.",
+    "The path scope of a run is declared in the tool object, not in the capability."],
+   "capability":
+   "Host effect host.tool.run (Kind.toolRun, host.ToolReq) with a capability scoped to the tool id; covered by effective authority, default deny and authorize soundness"},
+  {"status": "implemented",
+   "source": "WG-6239.json",
+   "modules": ["Noema.Tool.Spec"],
+   "limitations":
+   ["A string hole with charset any admits arbitrary text by design.",
+    "Tool-specific quoting or response-file semantics of the tool itself are not modelled (non-any charsets exclude '@', quotes and spaces)."],
+   "capability":
+   "Argument gate Noema.Tool.instantiate: argument count and literals fixed by the object, typed holes only, charset/length/leading-dash and path-scope checks"},
+  {"status": "partial",
+   "source": "WG-6239.json",
+   "modules":
+   ["NoemaShell.ToolRun",
+    "NoemaShell.ExecMethods",
+    "NoemaShell.Main",
+    "NoemaTests.ToolTest"],
+   "limitations":
+   ["Job Object allows one process: tools that spawn children fail.",
+    "LLVM tools (clang, lld) cannot start in this AppContainer on this machine (GetFinalPathNameByHandle DOS name denied; see docs/SECURITY.md); gcc cc1 and GNU as work.",
+    "Programs reach the runner through a shell broker over the verified IR machine, not inside the sandboxed native executable; other host effects of such runs use the pure model host.",
+    "Windows only."],
+   "capability":
+   "Shell tool runner: binary located by hash (binaryMismatch otherwise), hashed bytes are the bytes run, OS sandbox with exactly the work directory and declared read roots, inputs written from blobs, outputs read back, hashed and stored content-addressed; API method tool.run and brokered program path (exec.native with host.tool.run)"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Graph.Deps",
+    "Noema.Api.Codec",
+    "Noema.Core.Check",
+    "Noema.Project.Text"],
+   "limitations":
+   ["a primitive's type is a curried pure function over base types with no type parameters",
+    "fast implementation kinds: kernel prim, foreign object, backend intrinsic; no backend has intrinsics and the native and Wasm backends refuse foreign calls, so only kernel-primitive fast paths are substituted today"],
+   "capability":
+   "primitive objects: a primitive operation registered as data (reference definition over base types, optional fast implementation, agreement evidence)"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules":
+   ["Noema.Graph.Object", "Noema.Core.Check", "Noema.Primitive.Plan"],
+   "limitations":
+   ["incr.check does not type check primitive objects (it checks definitions); transaction validation and Check.checkSnapshot do"],
+   "capability":
+   "programs call a registered primitive by ref; the kernel sees its reference definition"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules":
+   ["Noema.Primitive.Admit",
+    "Noema.Txn.Pipeline",
+    "Noema.Txn.Types",
+    "NoemaShell.ProofCheck",
+    "NoemaShell.Rpc"],
+   "limitations":
+   ["a proven agreement is a Lean statement about Prim.eval written by the author; the checker does not derive it from the reference body, so a kernel differential probe over boundary values guards against a statement that describes another function, but it is not a proof of the link",
+    "txn.preview does not report primitive refusals (commit does)",
+    "the attestation covers txn.commit, txn.preview and txn.propose requests made through the shell; a proposal landed later is gated again without attestation, so a proven fast path cannot yet be landed through a proposal"],
+   "capability":
+   "admission as a transaction gate: the reference definition must type check; a fast path needs evidence the commit policy accepts and that supports its label (proven: the sandboxed Lean accepted the proof in this request; bounded-verified: kernel differential run; assumed)"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules":
+   ["Noema.Primitive.Plan", "NoemaShell.ExecMethods", "NoemaShell.Main"],
+   "limitations":
+   ["operator policy via --prim-accept; the native backend compiles a kernel-primitive fast path as the eta-expanded primitive call (no hardware intrinsic exists yet)"],
+   "capability":
+   "backends substitute a fast path only under operator policy (default: proven only), report the choice and fall back to the reference definition; Wasm uses reference definitions only"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules": ["Noema.Api.Handle", "NoemaShell.ExecMethods"],
+   "limitations": [],
+   "capability":
+   "primitive.plan API method and compile outputs reporting the implementation chosen for each primitive"},
+  {"status": "implemented",
+   "source": "WG-6240.json",
+   "modules": ["NoemaTests.PrimitiveTest", "Noema.Core.NumFacts"],
+   "limitations":
+   ["the test needs the pinned Lean, the sandbox and a native build (one exec.native run)"],
+   "capability":
+   "examples/rpc/primitive-f32.jsonl and noema-primitive-test: f32 negation registered with a Lean-proven fast path, a tested copy, and refusals"},
+  {"status": "implemented",
+   "source": "WG-6245.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Tool.Wf",
+    "Noema.Tool.Spec",
+    "NoemaShell.Sandbox",
+    "NoemaShell.ToolRun"],
+   "limitations":
+   ["A system executable the AppContainer can already execute (System32) is not blocked; it runs under the same token and job, counted in maxProcs.",
+    "Data roots are not hash-pinned and must be directories the launching user can change the ACL of; the Administrators-owned MinGW install is copied to a user-owned directory first.",
+    "maxProcs bounds live processes, not the number started in sequence.",
+    "The private temp directory's disk use is not limited.",
+    "The sandbox's process, ACL and job behaviour is tested by noema-gcc-test, not proven; the JSON codec round trip is tested, not proven."],
+   "capability":
+   "Tool objects declare a bounded process tree: maxProcs (Job Object ActiveProcessLimit, default 1) and pinned children (path hint + sha256, optional SRC>DEST), hash-checked before launch (refusal childMismatch) and staged into a private tree; work dir, data roots and a private temp dir are granted without execute; memory and CPU limits cover the whole job; no breakaway; canonical/JSON codecs (the existing decToolDecl_enc round-trip theorem now covers both fields), wf check, projection"},
+  {"status": "partial",
+   "source": "WG-6252.json",
+   "modules": ["Codegen.Code", "Codegen.Text"],
+   "limitations":
+   ["No structuring pass (Relooper/Stackifier) yet; targets without goto would print a dispatch loop.",
+    "Rendering cost relies on the host runtime appending in place; no stated cost in Noema's semantics (design note section 8, item 3).",
+    "Tested by byte-identical differential runs (reference machine, native backend, compiled Lean) on 30 valley functions; nothing is proven."],
+   "capability":
+   "Target-neutral code-generation layer as ingestible Noema definitions: Codegen.Code (typed first-order CFG model of emitted programs with fixed operator semantics) and Codegen.Text (rope with pairwise and linear renderers)"},
+  {"status": "partial",
+   "source": "WG-6252.json",
+   "modules": ["Codegen.C"],
+   "limitations":
+   ["TypeScript and Rust backends are sketched in docs/design/c-emitter.md only.",
+    "Only syntax/type checking (gcc -fsyntax-only) was run on the whole valley's emitted C; 30 functions were compiled to an object and 3 were executed against reference values."],
+   "capability":
+   "C backend printer (Codegen.C): Code to C text with a fixed prelude (memcpy loads/stores, bitcasts, saturating conversions, ordered float compares, wrapping pointer offsets) and __asm__ link names; output compiles with the pinned MinGW gcc flag set in the sandbox"},
+  {"status": "partial",
+   "source": "WG-6252.json",
+   "modules": ["NynPlugin.Mir", "NynPlugin.Lower"],
+   "limitations":
+   ["Opcodes 49 and 50 (tail-call, incoming-address) are refused with a non-compiling identifier; 54 valley functions use them.",
+    "Lowering uses List lookups and is quadratic in function size (measured, design note section 7.3).",
+    "Inputs are embedded as constructor expressions (about 1.7 KB of JSON per MIR instruction); compile.native needs maxHeartbeats lifted for the resulting module."],
+   "capability":
+   "nyn plugin (plugins/nyn): NMIR v1 functions as Noema ADT values (NynPlugin.Mir) and their lowering to Codegen.Code (NynPlugin.Lower), covering opcodes 0..33 and 51 and all terminators; probe driver noema-cemit-probe committing emitter and inputs through txn.commit and measuring the reference machine, the native backend and gcc in the sandbox"},
+  {"status": "implemented",
+   "source": "WG-6253.json",
+   "modules":
+   ["Noema.Core.Num",
+    "Noema.Core.Syntax",
+    "Noema.Core.NumVectors",
+    "Noema.Core.ArrVectors"],
+   "limitations":
+   ["In-place update is a property of the Lean runtime (reference counting), not of the semantics; a buffer that is still referenced elsewhere (for example captured by a closure or a partial application) is copied on write.",
+    "Measured (noema-array-bench, 10^6 sets on a 1024-byte buffer): kernel machine 23.8 s -> 1.81 s, IR machine 26.6 s -> 2.28 s, native backend 24.8 s -> 1.38 s (native includes about 85 ms process start-up)."],
+   "capability":
+   "Byte buffers backed by ByteArray: Lit.bytes holds a ByteArray; length, reads and writes are O(1) per byte and a write updates the buffer in place when it is unshared; value semantics unchanged and proven against the List UInt8 specification (Prim.eval_bytes*)"},
+  {"status": "implemented",
+   "source": "WG-6253.json",
+   "modules":
+   ["Noema.Core.Arr",
+    "Noema.Core.Syntax",
+    "Noema.Core.TySubst",
+    "Noema.Core.Machine",
+    "Noema.Core.Safety",
+    "Noema.Core.Check",
+    "Noema.Compile.IR",
+    "Noema.Compile.IRLower",
+    "Noema.Compile.IRSim",
+    "Noema.Rewrite.Bisim",
+    "Noema.Incr.Local",
+    "Noema.Backend.Host",
+    "NoemaShell.Rt"],
+   "limitations":
+   ["fold/map take pure functions only (arrow s [] (arrow t [] s), arrow t [] s).",
+    "Arrays have no literal form; an array constant is an expression (arrPush over arrEmpty).",
+    "Linear time needs an unshared array: a loop must pass the array as the last curried argument. With the array curried first, each update copies it (kernel and IR machine quadratic: 10^4 / 10^5 pushes take 113 ms / 10.6 s), and the native backend keeps every copy alive on its stack (out of memory under 1 GiB at 10^4 pushes).",
+    "Measured (noema-array-bench, 10^6 operations): array u32 set kernel 1.73 s, IR 1.80 s, native 1.22 s; array u32 push kernel 1.48 s, IR 1.74 s, native 0.92 s; map then fold over 10^6 elements kernel 1.30 s, IR 1.24 s, native 0.78 s; 2*10^6 takes about twice as long in every case (linear)."],
+   "capability":
+   "General arrays: Ty.array, Value.arr / IRValue.arr (Lean Array), primitives arrEmpty, arrMake, arrLen, arrGet, arrSet, arrPush, arrSlice, arrFold, arrMap (with resumption primitives arrFoldK, arrMapK) with structured out-of-bounds and negative-length failures; typing, checker (wfTy, element types of primitives), kernel machine, IR machine, native runtime; type safety, IR lowering correctness, rewriting bisimulation and locality re-proven through the representation-independence lemma arrStep_rel"},
+  {"status": "implemented",
+   "source": "WG-6253.json",
+   "modules":
+   ["Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Meta.Package",
+    "Noema.Meta.Quote",
+    "Noema.Graph.Deps",
+    "Noema.Project.Text"],
+   "limitations":
+   ["The JSON value codec (encValue/decValue) has no round-trip theorem, for arrays as for the other values (it had none before)."],
+   "capability":
+   "Array encodings: canonical (type tag 16, primitive tags 52-62), JSON ({\"array\": τ}, {\"arrGet\": τ}, ..., values {\"array\": [...]}), meta quotation (meta.Ty array, meta.Prim arr*), text projection, dependencies of element types; round trips proven for types and primitives"},
+  {"status": "implemented",
+   "source": "WG-6253.json",
+   "modules": ["Noema.Backend.LeanGen", "NoemaShell.Rt", "Noema.Wasm.Gen"],
+   "limitations":
+   ["Wasm has no array layout; programs with arrays cannot be compiled to Wasm."],
+   "capability":
+   "Backends: the native backend (LeanGen) runs arrays and ByteArray buffers, calling fold/map functions through the generated dispatcher (NoemaShell.Rt.primLoop, matching irPrimFinish_primApply); the Wasm backend refuses array primitives at generation time with its structured 'unsupported in the wasm backend' error"},
+  {"status": "implemented",
+   "source": "WG-6253.json",
+   "modules":
+   ["Noema.Ingest.IR",
+    "NoemaShell.Ingest",
+    "NoemaShell.IngestMain",
+    "samples/Samples/IngestSample.lean"],
+   "limitations":
+   ["Other Array functions (a[i]!, map, foldl, ...) are not recognised and are refused for what their definitions use.",
+    "Lean's compiled set! prints a panic message out of bounds before returning the array unchanged; the ingested meaning is the logical definition (unchanged, no message)."],
+   "capability":
+   "Ingestion of Lean Array: IngestTy.array maps Lean Array α to array τ; Array.size, push, getD, a[i]? (GetElem? at Array/Nat), a[i] and set with the bound proof erased, set!/setIfInBounds, replicate, List.toArray (so #[...]), #[]/Array.empty/mkEmpty/emptyWithCapacity become kernel array primitives (total source operations guarded by the bound); checked differentially by noema-ingest (57/57 calls agree)"},
+  {"status": "implemented",
+   "source": "WG-6254.json",
+   "modules": ["Noema.Backend.Scalar", "Noema.Backend.LeanGen"],
+   "limitations":
+   ["Types come from literals, primitive signatures, let bindings, if expressions and the kernel types of known (global) functions; closure arguments and results, constructor fields, environments and effect arguments stay in the uniform IRValue.",
+    "Fixed-width and float primitives compute on the bit pattern through the reference definitions (Nat arithmetic), not machine instructions; only int, bool, str and u64 primitives use Lean's native operations directly.",
+    "Byte buffers and foreign calls have no native implementation (uniform primApply path)."],
+   "capability":
+   "Native backend: native scalar representations where the type is known (Int, Bool, String, UInt8..UInt64, float bit patterns)"},
+  {"status": "implemented",
+   "source": "WG-6254.json",
+   "modules": ["Noema.Backend.LeanGen"],
+   "limitations":
+   ["Only globals whose body is a chain of closures created nowhere else are known functions; local lambdas stay closures.",
+    "A tail self call becomes a loop through the Lean compiler's self tail-call elimination; mutual tail calls are ordinary calls.",
+    "Constructors keep their type id as a shared string literal (no per-allocation cost); numeric type ids would need a separate runtime value type."],
+   "capability":
+   "Native backend: direct first-order calls of known functions (uncurried, no closure allocation, no apply dispatch) and loops for tail recursion"},
+  {"status": "implemented",
+   "source": "WG-6254.json",
+   "modules": ["Noema.Backend.LeanGen", "NoemaShell.Rt"],
+   "limitations":
+   ["The analysis is syntactic on the IR: any call through a closure counts as effectful (the IR carries no effect rows)."],
+   "capability":
+   "Native backend: effect monad only where effects are reachable (PM = Except for known functions without perform, closure calls or value globals)"},
+  {"status": "implemented",
+   "source": "WG-6254.json",
+   "modules":
+   ["Noema.Backend.LeanGen", "Noema.Backend.ConstCode", "NoemaShell.Rt"],
+   "limitations":
+   ["Case fields are bound as locals only when the tag's arity is determined by the program's constructor sites of types with at most as many tags as the case has alternatives; this, and unboxing arguments of typed known functions, relies on the program being well typed (an ill-typed value gets a structured stuck outcome there, not the reference outcome).",
+    "decConst (encConst v) = some v is checked on samples (#guard), not proven."],
+   "capability":
+   "Native backend: static case arity, closed constants embedded as encoded strings, unlimited elaboration heartbeats in generated modules"},
+  {"status": "implemented",
+   "source": "WG-6255.json",
+   "modules": ["Noema.Bench.Stats", "NoemaShell.Bench", "NoemaShell.Rpc"],
+   "limitations":
+   ["Benchmarks and results are note objects (JSON text), not a dedicated object kind",
+    "Peak memory of a native benchmark run is not measured (the sandbox launcher does not report it)",
+    "Timings are wall clock on a shared machine; the noise floor is measured from the repetitions of each run, not from other load"],
+   "capability":
+   "Benchmark harness: benchmarks and results are store objects (notes bench/<name>, bench.result/<runId>/<name>); bench.init/list/run/history/compare API methods and `noema bench` CLI; per-benchmark wall-time percentiles from repeated runs, steps, peak working set, environment record (machine, Noema revision, toolchain hashes); compare with a noise floor (faster/slower/within-noise); scoreboard recording to Workgraph task metrics; backends ref, native, incr.check, nmir.decode"},
+  {"status": "implemented",
+   "source": "WG-6256.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Gate.Wf",
+    "Noema.Core.Check"],
+   "limitations":
+   ["JSON codec round trip is tested (noema-gate-test), not proven.",
+    "The policy is not yet a semantic object or an API method; it is Lean data (Noema.Gate.Policy)."],
+   "capability":
+   "SemObject kind cmdschema: a host command schema (commands with typed fields int/str/path); kind, deps, wf check (diagnostic cmdSchemaDecl), canonical/JSON/persisted codecs, text projection"},
+  {"status": "implemented",
+   "source": "WG-6256.json",
+   "modules": ["Noema.Gate.Filter"],
+   "limitations":
+   ["Constraints are per field; there are no cross-field constraints, no regular-expression or numeric-expression constraints.",
+    "Integers are signed 64-bit; strings are byte strings; paths are ASCII portable paths. The gate is lexical: resolving links or junctions is the host's job."],
+   "capability":
+   "Command gate: pure default-deny filter over a command schema with per-command grants and field constraints (int range, string set, max length, path under roots), with proofs of default deny, soundness, completeness, monotonicity and path safety"},
+  {"status": "implemented",
+   "source": "WG-6256.json",
+   "modules":
+   ["Noema.Gate.CGen",
+    "ffi/gate/gate.c",
+    "ffi/gate/gate_main.c",
+    "NoemaTests/GateTest.lean"],
+   "limitations":
+   ["Equivalence of the C engine and Lean filter is tested, not proven.",
+    "The differential test compiles with plain MinGW gcc, not the sandboxed pinned gcc tool object."],
+   "capability":
+   "C mirror of the command gate: policy tables generated from the Lean policy (Noema.Gate.policyHeader) interpreted by a fixed C engine (ffi/gate), checked against Lean by a randomized differential test (noema-gate-test, over 200000 commands in 41 policies)"},
+  {"status": "implemented",
+   "source": "WG-6257.json",
+   "modules":
+   ["Noema.Wasm.GenBase",
+    "Noema.Wasm.GenNum",
+    "Noema.Wasm.Gen",
+    "Noema.Wasm.Syntax",
+    "Noema.Wasm.Binary",
+    "Noema.Wasm.Valid",
+    "Noema.Wasm.Interp",
+    "Noema.Wasm.Diff",
+    "NoemaTests.WasmNumDiff"],
+   "limitations":
+   ["Correctness of the generated code is differential evidence (about 148000 generated cases, `lake exe noemawasmnumdiff`), not a proof.",
+    "The Wasm interpreter computes float arithmetic with the kernel's softfloat for non-NaN results; it is independent of the kernel only in its NaN choices and instruction semantics. Rounding itself is evidenced by the kernel's hardware cross-check.",
+    "The Wasm specification leaves NaN payload and sign of arithmetic results to the engine; the generated code canonicalises every NaN result, so output is engine independent. The interpreter deliberately picks different legal NaN values than the kernel so a missing canonicalisation is a differential disagreement.",
+    "fma has no Wasm 1.0 instruction and is refused with a structured error (genWasmChecked); callForeign is refused.",
+    "int results outside the i64 range (iToInt/u64ToInt of a u64 >= 2^63, fToInt beyond +-2^63) stop with the documented backend range trap; byte buffers longer than 2^30-1 bytes or beyond the instance's memory stop with an allocation failure.",
+    "Boxed representation: every scalar is a 16-byte heap box, no garbage collection."],
+   "capability":
+   "Wasm backend: fixed-width integers u8 u16 u32 u64 i32 i64 (wrapping, checked, truncating div/rem with structured traps, shifts that fail out of range instead of masking, bitwise, comparisons, conversions, int<->width), IEEE binary32/binary64 (Wasm add/sub/mul/div/sqrt/neg/abs/compare/convert with explicit NaN canonicalisation to the kernel's x86-SSE policy, min/max as ordered select, promote/demote with rebuilt NaN bits, saturating float->int via trunc_sat, bit casts) and immutable byte buffers over linear memory (make, length, little-endian scalar get/set, slice, concat); only the primitives a program uses are instantiated"},
+  {"status": "implemented",
+   "source": "WG-6259.json",
+   "modules":
+   ["Noema.Lib.Map",
+    "Noema.Lib.MapLaws",
+    "Noema.Lib.MapTree",
+    "Noema.Lib.MapSpec",
+    "Noema.Lib.MapBalance"],
+   "limitations":
+   ["Keys are ordered by a comparison function with the OrdCmp laws; the provided orders are integers (intCmp) and strings (strCmp, kernel primitive str.lt). Fixed-width integer keys are not expressible in the ingest subset yet.",
+    "The theorems are about the Lean definitions. Their correspondence with the kernel objects produced by noema-ingest is tested by the differential run (63 calls agree, including the map probes), not proven.",
+    "Step counts are measured on the kernel machine for 10^3, 10^4 and 10^5 keys (noema-map-bench); the logarithmic bound is proven on the depth (depth_log), not on the machine's step count."],
+   "capability":
+   "Finite maps keyed by a total order (Noema.Lib.Map: empty, insert, find?, toList, size) with reference semantics and a balanced 2-3 tree"},
+  {"status": "implemented",
+   "source": "WG-6259.json",
+   "modules":
+   ["Noema.Core.Syntax",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Meta.Package",
+    "Noema.Meta.Quote",
+    "Noema.Backend.Scalar",
+    "Noema.Ingest.IR",
+    "Noema.Lib.Str"],
+   "limitations":
+   ["Order is the code point order (equal to the UTF-8 byte order); no locale collation."],
+   "capability":
+   "String order primitive str.lt (kernel prim, native Scalar case, ingest mapping of String order on Noema.Lib.strLt)"},
+  {"status": "implemented",
+   "source": "WG-6260.json",
+   "modules":
+   ["Noema.Core.StrBytes",
+    "Noema.Core.Syntax",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Meta.Package",
+    "Noema.Meta.Quote",
+    "Noema.Backend.Scalar",
+    "Noema.Ingest.IR",
+    "Noema.Lib.StrBytes"],
+   "limitations":
+   ["The Wasm backend refuses the four primitives through its existing unsupported-primitive path; it has no runtime for them.",
+    "Ingest wrappers return a default where a primitive fails (0, \"\"); a program must establish the range first. Lean's ingest does not see the failure.",
+    "str.ofBytes decodes with String.fromUTF8Lossy in the Lean wrapper; the kernel primitive fails on invalid input, and the two differ only there."],
+   "capability":
+   "Byte access to strings: kernel primitives str.byteLen, str.byteAt, str.ofBytes, str.slice (UTF-8 byte offsets, structured failures out of range, off a character boundary and on invalid UTF-8)"},
+  {"status": "implemented",
+   "source": "WG-6260.json",
+   "modules": ["Noema.Lib.Text", "Codegen.Text"],
+   "limitations":
+   ["Linear render cost relies on in-place updates of the byte buffer: native backend, yes; reference machine: the wall time of a 3e5-leaf render is far from linear (6 MB output: about 206 s against 22 s for 2 MB), while its step count is exactly linear.",
+    "render equals flat (the specification) is not proven; it is checked by the probe (reference machine against the compiled Lean, 202412 bytes) and by the render bench at 10^4, 10^5 and 3x10^5 leaves on the kernel machine and up to 10^6 leaves natively.",
+    "Codegen.Text.renderPairwise (the old rounds renderer) is kept for comparison; the probe measures renderLinear beside render, not renderPairwise."],
+   "capability":
+   "Text builder (Noema.Lib.Text): rope with O(1) append, O(bytes + leaves) render into one byte buffer, used by the C code generator (Codegen.Text.render)"},
+  {"status": "implemented",
+   "source": "WG-6261.json",
+   "modules":
+   ["Noema.Graph.DataVal",
+    "Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Persist.Hex"],
+   "limitations":
+   ["No sharing of repeated subtrees: the format is a tree, not a DAG (the valley's MIR is 47 bytes per instruction, 11.45 MB).",
+    "The value is checked against its declared type where it is used (expr.eval arg, exec.native input), not at commit time: the commit-time object checker lives in Noema.Core.Check, which this task did not edit.",
+    "Bytes are List UInt8 like every canonical encoding: a multi-megabyte value costs about 24 bytes of memory per encoded byte while it is encoded, hashed or hex-rendered (the valley commit peaks at about 2 GB in the probe process).",
+    "Encoding, decoding and the type check recurse once per nesting level; a right-nested list nests once per element, so the stack depth is the longest list (7,411 instructions in the valley's largest block)."],
+   "capability":
+   "Value objects: structured data committed as canonical data values (SemObject.value: a first-order DataVal with its declared type) in a compact binary encoding (constructor table, one byte per constructor node, LEB128/zigzag integers, fixed-width float bit patterns, length-prefixed strings and bytes), with a proven round trip, canonical/JSON/persisted encodings and content ids"},
+  {"status": "implemented",
+   "source": "WG-6261.json",
+   "modules":
+   ["Noema.Graph.DataEval",
+    "Noema.Api.Handle",
+    "Noema.Backend.LeanGen",
+    "NoemaShell.Rt",
+    "NoemaShell.ExecMethods"],
+   "limitations":
+   ["Native: the input travels as hex on the first line of stdin and is decoded with List-based decoders; inputs of hundreds of megabytes would need a binary channel.",
+    "Not supported yet: run-time inputs with brokered host.tool.run execution and with the Wasm backend (both refused with a structured error).",
+    "expr.eval still drives the machine with the stack-recursive drive loop (WG-6263); the probe runs the full emitter with Noema.run from the same applyConfig configuration.",
+    "Agreement of the native run on a run-time input with the IR machine is tested (exec.native compare option, probe byte-identical output), not proven.",
+    "The build no longer depends on the input (same artifact for every input), but the probe emitter's own build measured 29.0 s once and 34.7 s / 37.7 s on a loaded machine: the 30 s target is not reliably met; the remaining cost is the size of the emitter's generated code (221 KB Lean, 4.0 MB C), native backend work (WG-6254)."],
+   "capability":
+   "Run-time data arguments: expr.eval accepts arg ({value: <value object id>} or {ty, hex}), checked against its type (DataVal.check_sound) and applied through applyConfig (applyConfig_typed, applyData_safe); compile.native/exec.native accept entries A -[E]-> τ whose input is supplied to exec.native as input and handed to the executable on stdin, so the generated program never embeds its input"},
+  {"status": "implemented",
+   "source": "WG-6267.json",
+   "modules": ["Noema.Incr.Index"],
+   "limitations":
+   ["Snapshot.get? stays an association-list lookup in the kernel; the index is built once per refresh and used by the type-check refresh and the dirty-set check"],
+   "capability":
+   "Incremental type checking of a revision (incr.check): a snapshot hash index makes lookups constant time (a clean run is linear in the number of objects and computes no hash)"},
+  {"status": "implemented",
+   "source": "WG-6269.json",
+   "modules": ["Noema.Incr.Dirty", "Noema.Incr.Cache"],
+   "limitations":
+   ["The cache holds a single base snapshot and drops entries of other kinds on refresh",
+    "Reuse is decided on the whole dependency closure of an object: a change to any reachable object recomputes it, with no early cut-off when a recomputed dependency gives the same result",
+    "If the checked certificate fails (not expected) nothing is reused"],
+   "capability":
+   "Incremental re-run of incr.check in time linear in the snapshot: reuse is decided for all objects at once from a checked dirty set (objects changed since the cache's base snapshot and everything depending on them, cycles included)"},
+  {"status": "partial",
+   "source": "WG-6270.json",
+   "modules": ["Codegen.Tail", "NynPlugin.Lower"],
+   "limitations":
+   ["Constant stack is shown by a Code-level example (10^7 steps of mutual and self tail recursion in a 1 MB stack at -O0 and -O2), not by a proof.",
+    "A non-cycle function that uses incoming-address gets a stand-in sized by the tail reserve alone; nyn also sizes the copies of incoming aggregates there. The valley has no such function.",
+    "A tail-call site whose result is not returned directly by its block is not merged (all 111 valley sites are direct)."],
+   "capability":
+   "Tail-call cycles in emitted C: Codegen.Tail.lift merges each strongly connected component of tail-call sites into one dispatch function with a state parameter, keeps each member's original signature as a wrapper, and shares one stack object across the members; nyn's opcodes 49 (tail-call) and 50 (incoming-address) are lowered through it"},
+  {"status": "partial",
+   "source": "WG-6270.json",
+   "modules": ["NynPlugin.CEmitProbe", "NynPlugin.Lower"],
+   "limitations":
+   ["The object is compiled and not run: no output comparison of the whole valley against nyn's golden exists yet.",
+    "Peak memory is measured natively (about 0.9 GB); the sandbox launcher does not report it.",
+    "The tool object's limits (8 GiB, 900 s CPU and wall, 256 MiB output) were chosen for this build and are not calibrated."],
+   "capability":
+   "Whole-valley C (2,878 functions, 20.96 MB) compiles with the pinned MinGW gcc 13.2 in the sandbox at -O2 with the documented flag set plus -fno-math-errno, through the tool object tool.gcc-valley with raised limits"},
+  {"status": "implemented",
+   "source": "WG-6272.json",
+   "modules":
+   ["Noema.Primitive.Agreement",
+    "Noema.Primitive.Admit",
+    "Noema.Primitive.Plan",
+    "NoemaShell.ProofCheck",
+    "NoemaShell.Rpc"],
+   "limitations":
+   ["The Lean denotation Noema.Primitive.denote of the quoted reference is not proven equal to Noema.run; machine agreement is checked by decide, bounded rows and the boundary probe",
+    "The generated statement covers fast paths that are kernel primitives (FastImpl.prim) and references in the quoted fragment (fn without effects, var, lit, prim) over base types; foreign and intrinsic fast paths are refused",
+    "decide evidence is limited to finite domains (bool, u8, u16 arguments; at most 65536 tuples)",
+    "Compile re-runs the checker on the proven primitives of the revision it reads; verdicts are cached by statement, proof, limits and checker identity (Noema.olean hash included)",
+    "The native backend's code is covered by Native.sound against Prim.eval and by the Noema.olean hash in the checker identity, not by a separate hash of the emitted code"],
+   "capability":
+   "primitive agreement generated from the object: statement rendered from the reference definition and the kernel fast path; stored text must match; compile re-checks admission; exhaustive decide over finite domains"},
+  {"status": "implemented",
+   "source": "WG-6273.json",
+   "modules":
+   ["NoemaShell.Audit",
+    "NoemaShell.AuditRoots",
+    "NynPlugin.Lower",
+    "Codegen.Code"],
+   "limitations":
+   ["The plugin's shell (NynPlugin.Bench, NynPlugin.Plugin, NynPlugin.Render) is exempt from the import and io rules only; the executable roots NynPlugin.Main, NynPlugin.NmirTestMain and NynPlugin.RenderTest, the driver plugins/nyn/CEmitProbe.lean, NoemaShell and NoemaTests are not audited.",
+    "The audit checks sorry, axioms, partial, unsafe, extern, implemented_by, opaque and denied references; it does not check termination of recursive definitions that the kernel accepts, nor the semantics of the plugin's translation (see the shift differential)."],
+   "capability":
+   "Audit coverage: noema-audit loads and checks the core (Noema), the nyn plugin's sources (NynPlugin) and the code generator (Codegen); every source file of those directories must be loaded (rule unaudited-module)"},
+  {"status": "implemented",
+   "source": "WG-6273.json",
+   "modules": ["NoemaShell.Audit"],
+   "limitations":
+   ["Catalogue entries (manifest/theorems.d/catalog.json) carry no curated intent and no depends_on; the intent says so.",
+    "The status vocabulary is proven, tested, trusted; only proven entries are checked against Lean (theorem, approved axioms, statement); tested and trusted entries are not checked by the audit."],
+   "capability":
+   "Manifest generated from elaborated theorem types: statement is the pretty-printed type; every exported theorem (public, not generated by Lean) is registered, with a generated catalogue entry when it has no curated one; the registry equals the assembled fragments"},
+  {"status": "tested",
+   "source": "WG-6273.json",
+   "modules": ["NynPlugin.ShiftCheck", "NynPlugin.Lower"],
+   "limitations":
+   ["Checked on sampled values and counts (all 8-bit counts, boundary samples for 16/32/64-bit counts), not for all inputs.",
+    "Assumes nyn's guard precedes every non-literal shift in its MIR; the Lean side does not check that ordering (docs/SECURITY.md, shift semantics)."],
+   "capability":
+   "Shift lowering agrees with the kernel and with nyn's shift guard on sampled out-of-range counts: NynPlugin.ShiftCheck evaluates Lower's shift and guard statements and compares them with Noema.IntWidth.binop at build time"},
+  {"status": "implemented",
+   "source": "WG-6273.json",
+   "modules": ["NynPlugin.Verdict", "NynPlugin.Render"],
+   "limitations":
+   ["No theorem backs the rule; it is exercised by noema-nyn-render-test through render.compare."],
+   "capability":
+   "Render verdict rule (identical, different, proved-nothing) as a pure function, moved out of the shell-importing render module"},
+  {"status": "implemented",
+   "source": "WG-6273.json",
+   "modules": [],
+   "limitations":
+   ["The table is hand-written; the audit does not check it against the code."],
+   "capability":
+   "Trusted base table with an evidence class per component (docs/SECURITY.md, Trusted base and audit coverage)"},
+  {"status": "partial",
+   "source": "WG-6277.json",
+   "modules":
+   ["Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "Noema.Project.Text",
+    "Noema.Tool.Wf",
+    "Noema.Tool.Container",
+    "NoemaShell.Container",
+    "NoemaShell.ToolRun"],
+   "limitations":
+   ["Only podman is implemented as the engine; the WSL2 distro variant was not built (docs/SECURITY.md records the comparison).",
+    "Trust is in podman, its WSL2 VM kernel and the image; the sandbox argument (AppContainer) does not apply to this tier.",
+    "The engine does not name the limit that killed a container: exit 137 that is not the wall timeout is reported as both memory and CPU limit hit.",
+    "stdout and stderr of a container run are not size-capped; the output files are capped as in the AppContainer tier.",
+    "maxProcs is the container's pids limit (processes and threads); a tool must declare enough for its thread pool (clang needs about 64).",
+    "The argument vector and the wrapper are checked by Lean proofs; the engine's behaviour (network, mounts, read-only root) is tested (noema-container-test), not proven."],
+   "capability":
+   "Isolated toolchain tier for tool objects (container tier): a tool object names an image by registry reference and manifest digest; the shell runs the binary in a fresh container under podman (WSL2 VM on Windows) with no network, a read-only root, the run's work directory as the only mount, pids/memory/CPU/wall limits, an in-image SHA-256 check of the binary, and the image digest in the result"}],
  "audit":
- {"violation_count": 0, "modules_audited": 82, "constants_audited": 15827}}
+ {"violation_count": 0,
+  "modules_audited": 129,
+  "exported_theorems": 1450,
+  "constants_audited": 25003}}
