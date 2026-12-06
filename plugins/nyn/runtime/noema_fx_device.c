@@ -3831,6 +3831,23 @@ static int noema_dv_one(noema_vk_cache *cache, uint64_t sid, uint64_t code, noem
   return noema_dv_run_op(s, code, c, error, phase, index);
 }
 
+/* With NOEMA_DEV_LOG set to a file name, every plan op outside the recorded run (codes below 40, and 60, 61)
+ * is logged before it runs and, when it fails, with its result: a crash inside a Vulkan call leaves the op
+ * that was entered as the last line. Appended and flushed per line. */
+static void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+{
+  static FILE *file;
+  static int tried;
+  if (!tried) {
+    const char *name = getenv("NOEMA_DEV_LOG");
+    tried = 1;
+    if (name != NULL && name[0] != 0) file = fopen(name, "ab");
+  }
+  if (file == NULL) return;
+  fprintf(file, format, (unsigned long long)a, (unsigned long long)b, (unsigned long long)c, (unsigned long long)d);
+  fflush(file);
+}
+
 void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noema_dev_result *out)
 {
   uint64_t at = 1;
@@ -3868,7 +3885,9 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     cursor.n = length;
     cursor.at = 0;
     cursor.bad = 0;
+    if (code < 40u || code >= 60u) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
     if (noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index) != 0) {
+      noema_dv_log("session %llu op %llu failed: reason %llu native %llu\n", plan[0], code, error.reason, (uint64_t)(uint32_t)error.native);
       out->ok = 0;
       out->phase = error.phase;
       out->reason = error.reason;

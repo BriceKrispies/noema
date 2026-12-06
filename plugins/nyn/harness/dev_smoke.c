@@ -3,6 +3,17 @@
  * replies with the recorded ones (WG-6397). The script is made by `scripts/devtrace.py` from a nyn host trace.
  * Usage: dev_smoke SCRIPT.bin. Prints one line per mismatch and a summary; exit 0 when every reply agrees.
  */
+#include <time.h>
+typedef struct { uint32_t cb, PageFaultCount; size_t PeakWorkingSetSize, WorkingSetSize, a, b, c, d, e, PagefileUsage, PeakPagefileUsage; } smoke_pmc;
+__declspec(dllimport) int __stdcall K32GetProcessMemoryInfo(void *process, smoke_pmc *counters, uint32_t cb);
+__declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+static double smoke_peak_mib(void) {
+  smoke_pmc c;
+  memset(&c, 0, sizeof c);
+  c.cb = (uint32_t)sizeof c;
+  K32GetProcessMemoryInfo(GetCurrentProcess(), &c, c.cb);
+  return (double)c.PeakWorkingSetSize / 1048576.0;
+}
 typedef struct { uint32_t kind; uint64_t ident; uint32_t len; uint8_t *data; } smoke_ev;
 
 static smoke_ev want[100000], got[100000];
@@ -66,7 +77,14 @@ int main(int argc, char **argv) {
       }
       cmd.family = 11; cmd.kind = kind; cmd.identity = ident; cmd.payload_offset = 0; cmd.payload_length = len;
       q.events = events; q.capacity = NYN_PROGRAM_MAX_RECORDS; q.count = 0; q.bytes = arena; q.byte_capacity = 1 << 20; q.byte_count = 0;
-      (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
+      {
+        clock_t t0 = clock();
+        double dt;
+        (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
+        dt = (double)(clock() - t0) / CLOCKS_PER_SEC;
+        if (dt > 0.2 || kind == 36 || kind == 37)
+          printf("command %u kind %u payload %u block bytes %u: %.2f s, peak %.0f MiB%s", ncmd, kind, len, nb, dt, smoke_peak_mib(), "\n");
+      }
       for (i = 0; i < q.count; i += 1) {
         got[ngot].kind = events[i].kind; got[ngot].ident = events[i].identity; got[ngot].len = events[i].payload_length;
         got[ngot].data = (uint8_t *)malloc(events[i].payload_length + 1);

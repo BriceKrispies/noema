@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extracts the device-family (family 11) commands and replies of a nyn host trace (WG-6397).
 
-  devtrace.py TRACE_DIR OUT.bin [MAX_COMMANDS]
+  devtrace.py TRACE_DIR OUT.bin [MAX_COMMANDS [nowrites]]
 
 Reads `steps.bin` and the blobs it names from `blobs.bin` (read only) and writes a binary script for
 `plugins/nyn/harness/dev_smoke.c`: items `C kind identity length payload nblocks (at length bytes)*` for a
@@ -29,6 +29,7 @@ def entries(b, pos, stop):
 def main():
     trace, out = sys.argv[1], sys.argv[2]
     maxc = int(sys.argv[3]) if len(sys.argv) > 3 else 200
+    nowrites = len(sys.argv) > 4 and sys.argv[4] == 'nowrites'   # drop owned writes (27, 38) and their replies (30)
     with open(os.path.join(trace, 'steps.bin'), 'rb') as f:
         b = f.read()
     pos = 16
@@ -39,7 +40,7 @@ def main():
         body = pos + 16
         if tag in (2, 3):
             for e in entries(b, body + 8, body + ln):
-                if e[0] == 11:
+                if e[0] == 11 and not (nowrites and (e[1] in (27, 38) if tag == 3 else e[1] == 30)):
                     items.append(('C' if tag == 3 else 'R',) + e[1:])
                     if tag == 3:
                         ncmd += 1

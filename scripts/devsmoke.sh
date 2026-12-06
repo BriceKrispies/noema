@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Replay of recorded device commands through the Noema logic and the glue, machine stubbed (WG-6397).
 # No Vulkan, no GPU.  A coordinator check, not a suite test.
-#   scripts/devsmoke.sh TRACE_DIR [COMMANDS]   extract, emit, build, run sandboxed (8 GiB cap)
+#   scripts/devsmoke.sh TRACE_DIR [COMMANDS [nowrites]]   extract, emit, build, run sandboxed (8 GiB cap)
 set -u
 cd "$(dirname "$0")/.." || exit 2
 WW=$(pwd -W)
 TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
 TRACE="${1:-C:/dev/nyn-consolidate/golden1/trace}"
 mkdir -p out/devtrace
-python scripts/devtrace.py "$TRACE" out/devtrace/script.bin "${2:-400}" || exit 1
+python scripts/devtrace.py "$TRACE" out/devtrace/script.bin "${2:-400}" ${3:-} || exit 1
 lake exe noemafxdevemit smoke "$WW" out/devtrace/smoke.c || exit 1
 PATH="$(cygpath -u "$TC/bin"):$PATH" ./.lake/build/bin/noema-fxdev.exe gcc "$WW/out/devtrace/smoke.c" "$WW/out/devtrace/smoke.exe" \
   -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -Wl,--stack,1073741824 -luser32 -lgdi32 || exit 1

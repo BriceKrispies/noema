@@ -552,6 +552,61 @@ def manifestLookup (text : Array Nat) (name : Array Nat) : Found :=
 def manifestFind (text : Array Nat) (name : Array Nat) : Option ManifestFile :=
   (manifestLookup text name).found
 
+/-! ### The manifest read once
+
+`manifestFind` parses the files array up to the entry it wants, so a lookup per shader stage reads the
+manifest hundreds of times.  `manifestIndex` reads it once and keeps every entry before the first malformed
+one, in order; the first entry whose `file` is `name` is what `manifestFind` answers (an entry after a
+malformed point is never reached by either). -/
+
+def filesCollect (t : Array Nat) : Nat → J → Array ManifestFile → Array ManifestFile × J
+  | 0, j, acc => (acc, jBad j)
+  | n + 1, j, acc =>
+    if j.bad then (acc, j)
+    else
+      let e := jsEat t 93 j
+      if e.1 then (acc, e.2)
+      else
+        let r := fileObject t e.2
+        if r.2.bad then (acc, r.2)
+        else
+          let c := jsEat t 44 r.2
+          filesCollect t n c.2 (acc.push r.1)
+
+def topCollect (t : Array Nat) : Nat → J → Array ManifestFile → Array ManifestFile
+  | 0, _, acc => acc
+  | n + 1, j, acc =>
+    if j.bad then acc
+    else
+      let e := jsEat t 125 j
+      if e.1 then acc
+      else
+        let k := jsString t 32 e.2
+        let col := jsEat t 58 k.2
+        if !col.1 then acc
+        else if arrEq k.1 kFiles then
+          let o := jsEat t 91 col.2
+          if !o.1 then acc
+          else
+            let r := filesCollect t (t.size + 2) o.2 acc
+            let c := jsEat t 44 r.2
+            topCollect t n c.2 r.1
+        else
+          let s := jsSkip t col.2
+          let c := jsEat t 44 s
+          topCollect t n c.2 acc
+
+/-- Every entry of the manifest's `files`, read once. -/
+def manifestIndex (text : Array Nat) : Array ManifestFile :=
+  let e := jsEat text 123 { p := 0, bad := false }
+  if !e.1 then #[] else topCollect text (text.size + 2) e.2 #[]
+
+def indexFind (idx : Array ManifestFile) (name : Array Nat) : Nat → Nat → Option ManifestFile
+  | 0, _ => none
+  | n + 1, i =>
+    let f := idx.getD i noManifestFile
+    if arrEq f.file name then some f else indexFind idx name n (i + 1)
+
 def isNynGo (t : Array Nat) : Nat → J → Bool → Bool
   | 0, _, nyn => nyn
   | n + 1, j, nyn =>
@@ -628,11 +683,11 @@ def prepFail (needed : Nat) (entries : Array (Array Nat)) (reason id : Nat) : Pr
   { err := some (errOf phPipelines reason id), needed := needed, entries := entries }
 
 /-- One stage: the refusal (as a reason) or the scan. -/
-def prepSlot (t : Tables) (manifest : Array Nat) (p : Pipe) (slot : Nat) (bytes : Array Nat) :
+def prepSlot (t : Tables) (manifest : Array ManifestFile) (p : Pipe) (slot : Nat) (bytes : Array Nat) :
     Nat × Scan :=
   let name := if slot = 0 then p.spv0 else p.spv1
   let noScan : Scan := { failed := false, unknownCapability := false, executionModel := 0, features := 0, entry := #[] }
-  match manifestFind manifest name with
+  match indexFind manifest name manifest.size 0 with
   | none => (rSpvMissing, noScan)
   | some f =>
     if bytes.size = 0 then (rSpvMissing, noScan)
@@ -647,7 +702,7 @@ def prepSlot (t : Tables) (manifest : Array Nat) (p : Pipe) (slot : Nat) (bytes 
 
 /-- Every pipeline in order, slot 0 then slot 1 (graphics only); `spv` holds the file bytes at
 `pipeline * 2 + slot`. -/
-def prepGo (t : Tables) (manifest : Array Nat) (spv : Array (Array Nat)) : Nat → Nat → Nat → Prep → Prep
+def prepGo (t : Tables) (manifest : Array ManifestFile) (spv : Array (Array Nat)) : Nat → Nat → Nat → Prep → Prep
   | 0, _, _, st => st
   | n + 1, i, slot, st =>
     let p := t.pipes.getD i emptyPipe
@@ -666,7 +721,7 @@ def prepGo (t : Tables) (manifest : Array Nat) (spv : Array (Array Nat)) : Nat �
 failing check, the pipeline id), the union of the capability features, and the entry-point name of each
 stage at `pipeline * 2 + slot`. `spv` holds the file bytes of each stage (empty: unreadable). -/
 def prepareShaders (t : Tables) (manifest : Array Nat) (spv : Array (Array Nat)) : Prep :=
-  prepGo t manifest spv (2 * t.pipes.size + 2) 0 0
+  prepGo t (manifestIndex manifest) spv (2 * t.pipes.size + 2) 0 0
     { err := none, needed := 0, entries := Array.replicate (t.pipes.size * 2) (#[] : Array Nat) }
 
 /-! ## Feature derivation (`nyn_dv_derive_features`) -/
