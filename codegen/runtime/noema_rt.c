@@ -1812,15 +1812,17 @@ void nrt_auth_comp(const uint8_t *p, uint64_t n) {
 /* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names. Codes 10 to 13
  * are the network and tool kinds, which the backend refuses (NULL here); 14 to 21 are the window and
  * input kinds, decided by the window executor (noema_win.c, WG-6286). */
-static const char *kind_ops[22] = {
+static const char *kind_ops[29] = {
   "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
   "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta",
   NULL, NULL, NULL, NULL,
   "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
-  "host.input.capture", "host.input.show", "host.input.poll" };
+  "host.input.capture", "host.input.show", "host.input.poll",
+  "host.file.read", "host.file.write", "host.file.move", "host.file.remove", "host.file.readbegin",
+  "host.file.readpoll", "host.stream.write" };
 
 static int kind_of_op(const uint8_t *op, uint64_t n) {
-  for (int k = 0; k < 22; k++)
+  for (int k = 0; k < 29; k++)
     if (kind_ops[k] != NULL && strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
   return -1;
 }
@@ -1940,9 +1942,15 @@ static int win_shape(int k, V arg) {
   }
 }
 
+/* file and stream executor (WG-6308): codegen/runtime/noema_fx_file.c, appended after this file. The
+ * functions are weak so that a runtime text without it still links: those kinds are then refused. */
+V nfx_execute(int k, V arg) __attribute__((weak));
+int nfx_shape(int k, V arg) __attribute__((weak));
+
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
   Obj *o = O(arg);
+  if (k >= 22) return (nfx_shape != NULL && nfx_shape(k, arg)) ? 1 : 0;
   if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
@@ -2218,6 +2226,7 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
     else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
   }
   if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
+  if (k >= 22) return nfx_execute(k, arg);
   if (k >= 14) return window_execute(k, op, n, arg);
   return execute(k, op, n, arg, shape, cs, nc);
 }
@@ -2447,6 +2456,8 @@ V nrt_input(void) {
 
 extern uint8_t *main_entry(void);
 
+#ifndef NRT_LIBRARY
+
 /* Arguments: `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
  * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
  * cut a large result off). */
@@ -2473,3 +2484,39 @@ int main(int argc, char **argv) {
   fputs("}\n", stdout);
   return 0;
 }
+#else
+/* Library mode (-DNRT_LIBRARY, WG-6308): the runtime is linked into a host program, which calls the
+ * generated program's closures through the functions below instead of running `main`. */
+
+/* the program's entry value (a function): installs the authority plan and evaluates the entry */
+V nrt_lib_entry(void) {
+  V v;
+  if (!gc_ready) gc_setup();
+  v = main_entry();
+  return v;
+}
+
+/* the top of the calling thread's stack (the thread information block's StackBase): the collector
+ * scans the stack of the thread that calls into the program, from the current frame up to it */
+void nrt_lib_attach(void) {
+#if defined(_WIN64)
+  uintptr_t top;
+  __asm__("movq %%gs:8, %0" : "=r"(top)); /* NT_TIB.StackBase */
+  nrt_stack_base = top;
+#else
+  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+#endif
+}
+
+/* apply the closure `f` to `a` (Codegen.Backend.Lower: `app`) */
+V nrt_lib_apply(V f, V a) {
+  uint8_t *fp = nrt_clo_fn(f);
+  return ((V (*)(V, V))fp)(a, f);
+}
+
+V nrt_lib_proj(V con, uint64_t i) { return ((V *)O(con)->p)[i]; }
+uint64_t nrt_lib_tag(V con) { return O(con)->n1; }
+uint64_t nrt_lib_nfields(V con) { return O(con)->n2; }
+int64_t nrt_lib_int(V v) { return (int64_t)O(v)->n2; }
+const uint8_t *nrt_lib_bytes(V v, uint64_t *n) { return bytesof(v, n); }
+#endif

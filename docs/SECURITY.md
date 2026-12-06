@@ -771,3 +771,19 @@ Evidence class per row; the rows follow the components the tier and the native p
 | Shift lowering: `NynPlugin.Lower` shift and guard, against nyn's guard and the kernel | the golden programs' shift behaviour | tested + trusted | `NynPlugin.ShiftCheck` (build-time differential). Assumption: the guard precedes every non-literal shift in nyn's MIR. |
 | The Noema shell: `NoemaShell.*` (process launch, file I/O, hashing of run files) | I/O and the file checks of every gate | tested | Not in the audited set. Its file and process behaviour is checked by its executables. |
 | `noema-audit` itself | enforces the rules above | tested | `NoemaAuditFixture` (deliberate violations) and the clean run on the repository. |
+
+## File and stream executor (WG-6308)
+
+**Authority.** Seven host kinds, default-denied like every other: `host.file.read`, `host.file.write`,
+`host.file.move`, `host.file.remove`, `host.file.readbegin`, `host.file.readpoll` and
+`host.stream.write` (runtime kinds 22 to 28). Their subject is the unit: a grant is whole-filesystem
+authority over the native paths the program names, not a scoped path. This is an owner-visible
+decision: the executor opens paths exactly as given (absolute, drive-lettered, relative to the working
+directory), which the scoped `host.fs.*` parser refuses by design, so the OS sandbox is what narrows a
+run that holds the grant. The C runtime decides by argument shape and performs them through
+`codegen/runtime/noema_fx_file.c`.
+
+**Trusted base.** `codegen/runtime/noema_fx_file.c` is the OS-facing file of this slice (C library file
+calls, `MoveFileExW`, reader threads, the standard streams). It decides no limit, status layout or step
+order: those are Noema definitions. Reader threads touch no collected heap. Failures are returned as
+values (`host.FileOut`), not run-ending host errors.

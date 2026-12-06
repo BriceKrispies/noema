@@ -1,0 +1,18 @@
+[
+  {
+    "capability": "Host vocabulary for native files and standard streams: seven host operations (host.file.read, write, move, remove, readbegin, readpoll; host.stream.write) with closed kernel signatures, default-denied by Noema.Authority.authorize; the reference plan decodes them and the model host refuses them (WG-6308)",
+    "status": "partial",
+    "modules": [
+      "Noema.Authority.Host",
+      "Noema.Backend.Host",
+      "NoemaShell.Rt",
+      "NoemaTests.CBackend",
+      "codegen/runtime/noema_fx_file.c"
+    ],
+    "limitations": [
+      "The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
+      "The reference machine answers these operations only with a refusal; the C executor performs them",
+      "The nyn-protocol executor logic (decoding, admission, dispatch) is not yet written in Noema"
+    ]
+  }
+]

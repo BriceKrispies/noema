@@ -177,6 +177,16 @@ inductive HostAction where
   | inputCapture (h mode : Int)
   | inputShow (visible : Bool)
   | inputPoll
+  /-- file and stream actions (WG-6308): performed only by the file executor
+  (`codegen/runtime/noema_fx_file.c`); the model host has no native files.  The arguments are those
+  of the request records (`Noema.Authority.FileReadTy` and the others). -/
+  | fileRead (path : String) (ranged : Int) (offset length limit : Nat)
+  | fileWrite (path : String) (data : ByteArray) (start len mode : Int) (offset : Nat) (parents : Int)
+  | fileMove (src dst : String)
+  | fileRemove (path : String)
+  | fileReadBegin (id : Nat) (path : String) (offset length limit : Nat)
+  | fileReadPoll
+  | streamWrite (stream : Int) (data : ByteArray) (start len : Int)
 
 def networkRefused : String :=
   "network unavailable: the sandbox gives native programs no network"
@@ -210,6 +220,18 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .inputCapture, .con _ 0 [.lit (.int h), .lit (.int m)] => some (.inputCapture h m)
   | .inputShow, .lit (.bool b) => some (.inputShow b)
   | .inputPoll, .lit .unit => some .inputPoll
+  | .fileRead, .con _ 0 [.lit (.str p), .lit (.int r), .lit (.u64 o), .lit (.u64 l), .lit (.u64 m)] =>
+      some (.fileRead p r o.toNat l.toNat m.toNat)
+  | .fileWrite, .con _ 0 [.lit (.str p), .lit (.bytes d), .lit (.int f), .lit (.int n), .lit (.int m),
+      .lit (.u64 o), .lit (.int pa)] =>
+      some (.fileWrite p d f n m o.toNat pa)
+  | .fileMove, .con _ 0 [.lit (.str a), .lit (.str b)] => some (.fileMove a b)
+  | .fileRemove, .lit (.str p) => some (.fileRemove p)
+  | .fileReadBegin, .con _ 0 [.lit (.u64 i), .lit (.str p), .lit (.u64 o), .lit (.u64 l), .lit (.u64 m)] =>
+      some (.fileReadBegin i.toNat p o.toNat l.toNat m.toNat)
+  | .fileReadPoll, .lit .unit => some .fileReadPoll
+  | .streamWrite, .con _ 0 [.lit (.int s), .lit (.bytes d), .lit (.int f), .lit (.int n)] =>
+      some (.streamWrite s d f n)
   | _, _ => none
 
 def _root_.Noema.Authority.Kind.isNet : Kind → Bool
@@ -287,7 +309,7 @@ def RefHost.exec (h : RefHost) : HostAction → Except String (IRValue × RefHos
     | some d => .ok (.lit (.int d.utf8ByteSize), h)
     | none => .error "no such file"
   | .toolRun _ _ _ => .error "tool runs are performed by the shell's tool broker, not the model host"
-  | _ => .error "window and input requests are performed by the shell's window executor, not the model host"
+  | _ => .error "window, input, file and stream requests are performed by the shell's executors, not the model host"
 
 /-- `irRun` with an accumulator: tail recursive, so a long run needs no stack. -/
 def irDrive (prog : IRProgram) : Nat → IRConfig → Nat → IROutcome × Nat

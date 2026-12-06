@@ -59,6 +59,8 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowOpen => some 14 | .windowClose => some 15 | .windowTitle => some 16
   | .windowPlace => some 17 | .windowInfo => some 18
   | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
+  | .fileRead => some 22 | .fileWrite => some 23 | .fileMove => some 24 | .fileRemove => some 25
+  | .fileReadBegin => some 26 | .fileReadPoll => some 27 | .streamWrite => some 28
   | _ => none
 
 def primCode (p : Prim) : Except String (String × List Nat) :=
