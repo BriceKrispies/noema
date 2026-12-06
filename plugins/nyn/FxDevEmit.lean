@@ -18,12 +18,14 @@ entry, so one program, one `main_entry`, serves both through `nrt_lib_proj`.
 -/
 open Lean Noema Noema.Compile Noema.Authority
 
-def fxPolicy : Policy :=
-  [Kind.fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
-   .memRead, .memBlock].map fun k => ⟨k, .unscoped⟩
+/-- The executor part's authority (WG-6426): the file kinds are requested and permitted for any root
+and granted none at compile time; the operator's roots arrive at run time (`Noema.Authority.executorGranted`). -/
+def fxRequested : Policy := executorRequested
+
+def fxGranted : Policy := executorGranted
 
 def fxCase : NativeTest.Case :=
-  { name := "fx", defs := NynPlugin.Fx.defsGpu, permitted := fxPolicy, granted := fxPolicy, expect := "" }
+  { name := "fx", defs := NynPlugin.Fx.defsGpu, permitted := fxRequested, granted := fxGranted, expect := "" }
 
 def ingestOf (modules : Array Name) (consts : List Name) : IO (Except String (List (ObjId × SemObject))) := do
   unsafe enableInitializersExecution
@@ -99,7 +101,7 @@ def emitText : IO (Except String String) := do
   let prog ← match lower s (.ref "fx.entry" []) with
     | .ok p => pure p
     | .error _ => return .error "lowering"
-  let eff : EffectiveAuthority := ⟨fxPolicy, fxPolicy, fxPolicy⟩
+  let eff : EffectiveAuthority := ⟨fxRequested, fxRequested, fxGranted⟩
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => return .error s!"ingest backend: {e}"

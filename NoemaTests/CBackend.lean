@@ -129,9 +129,12 @@ def utf8 (s : String) : List Nat := s.toUTF8.toList.map (·.toNat)
 def bytesList (b : ByteArray) : List Nat := b.toList.map (·.toNat)
 
 /-- The capabilities of the effective authority the runtime decides.  Network and tool kinds and
-network scopes are dropped: no request of a kind the runtime decides can be covered by them. -/
-def xCapsOf (eff : Noema.Authority.EffectiveAuthority) : List Codegen.Backend.XCap :=
-  (Noema.Authority.effective eff.requested eff.permitted eff.granted).filterMap fun c =>
+network scopes are dropped: no request of a kind the runtime decides can be covered by them.  The
+operator's flags (WG-6426) decide whether a file kind granted without a path root (the old unit
+subject) survives: by default it does not. -/
+def xCapsOf (eff : Noema.Authority.EffectiveAuthority) (flags : Noema.Authority.OperatorFlags := {}) :
+    List Codegen.Backend.XCap :=
+  ((Noema.Authority.effective eff.requested eff.permitted eff.granted).forOperator flags).filterMap fun c =>
     match kindCode c.kind, c.scope with
     | some k, .any => some (.mk k .any)
     | some k, .unscoped => some (.mk k .unscoped)

@@ -15,12 +15,14 @@ expects (`scripts/fxgpu.sh`), with `noema_fx_submit.c` registering the codes.
 -/
 open Lean Noema Noema.Compile Noema.Authority
 
-def fxPolicy : Policy :=
-  [Kind.fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
-   .memRead, .memBlock].map fun k => ⟨k, .unscoped⟩
+/-- The executor part's authority (WG-6426): the file kinds are requested and permitted for any root
+and granted none at compile time; the operator's roots arrive at run time (`Noema.Authority.executorGranted`). -/
+def fxRequested : Policy := executorRequested
+
+def fxGranted : Policy := executorGranted
 
 def fxCase : NativeTest.Case :=
-  { name := "fx", defs := NynPlugin.Fx.defsGpu, permitted := fxPolicy, granted := fxPolicy, expect := "" }
+  { name := "fx", defs := NynPlugin.Fx.defsGpu, permitted := fxRequested, granted := fxGranted, expect := "" }
 
 def ingestSubmit : IO (Except String (List (ObjId × SemObject))) := do
   unsafe enableInitializersExecution
@@ -50,7 +52,7 @@ def emitCmd (out : String) : IO UInt32 := do
   let prog ← match lower s (.ref "fx.run" []) with
     | .ok p => pure p
     | .error _ => do IO.println "FAIL lowering"; return 1
-  let eff : EffectiveAuthority := ⟨fxPolicy, fxPolicy, fxPolicy⟩
+  let eff : EffectiveAuthority := ⟨fxRequested, fxRequested, fxGranted⟩
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest backend: {e}"; return 1

@@ -392,4 +392,67 @@ theorem netGrants_never_listen {s : String} {G : Policy} (h : netGrants s = .ok 
   · obtain ⟨c, hcg, hck⟩ := allows_kind hc
     exact absurd hck (netGrants_no_listen h c hcg)
 
+/-! ### The authority of the nyn executor parts -/
+
+/-- The kinds of the file family: their grants are path roots, given by the operator at run time. -/
+def executorFileKinds : List Kind :=
+  [.fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin]
+
+/-- The kinds that carry no path: the standard streams, the poll of finished reads and the
+memory-descriptor requests of nyn's protocol (unit subject). -/
+def executorUnitKinds : List Kind := [.fileReadPoll, .streamWrite, .memRead, .memBlock]
+
+/-- What the executor parts request and are permitted: any root for the file kinds. -/
+def executorRequested : Policy :=
+  executorFileKinds.map (fun k => (⟨k, .any⟩ : Capability)) ++
+    executorUnitKinds.map (fun k => (⟨k, .unscoped⟩ : Capability))
+
+/-- What the executor parts are *compiled* with granted: no file root at all.  The roots (the
+valley's world, shader directory and output or serve directory) arrive at run time as
+`--allow-read DIR` / `--allow-write DIR` (`nrt_allow_read`, `nrt_allow_write`), so a part started
+without them can read and write nothing. -/
+def executorGranted : Policy :=
+  executorUnitKinds.map (fun k => (⟨k, .unscoped⟩ : Capability))
+
+/-- **The executor is compiled without file authority.**  Nothing it is compiled to hold lets it
+touch a file: with only the compiled grant, no file request is allowed. -/
+theorem executor_no_file_authority {k : Kind} (hk : k.isFile = true) (x : Subject) :
+    (effective executorRequested executorRequested executorGranted).allows k x = false := by
+  cases h : (effective executorRequested executorRequested executorGranted).allows k x
+  · rfl
+  · exfalso
+    obtain ⟨_, _, hg⟩ := effective_sound h
+    obtain ⟨c, hc, hck⟩ := allows_kind hg
+    simp only [executorGranted, List.mem_map] at hc
+    obtain ⟨k', hk', rfl⟩ := hc
+    subst hck
+    simp [executorUnitKinds] at hk'
+    rcases hk' with rfl | rfl | rfl | rfl <;> simp [Kind.isFile] at hk
+
+/-- The operator's flags applied to an effective authority: only the granted policy is filtered. -/
+def EffectiveAuthority.forOperator (f : OperatorFlags) (e : EffectiveAuthority) : EffectiveAuthority :=
+  ⟨e.requested, e.permitted, e.granted.forOperator f⟩
+
+/-- A larger granted policy allows whatever a smaller one does, in `effective`. -/
+theorem effective_mono_granted {R P G G' : Policy} (hsub : ∀ c ∈ G', c ∈ G) {k : Kind} {x : Subject}
+    (h : (effective R P G').allows k x = true) : (effective R P G).allows k x = true := by
+  simp only [Policy.allows, effective, List.any_eq_true, List.mem_flatMap, List.mem_filterMap] at h ⊢
+  obtain ⟨e, ⟨r, hr, p, hp, g, hg, hm⟩, he⟩ := h
+  exact ⟨e, ⟨r, hr, p, hp, g, hsub g hg, hm⟩, he⟩
+
+/-- Filtering by the operator's flags never allows a request the unfiltered authority denies. -/
+theorem forOperator_authorize_sound {f : OperatorFlags} {eff : EffectiveAuthority} {op : EffId}
+    {arg : Value} (h : (authorize (eff.forOperator f) op arg).isAllow = true) :
+    (authorize eff op arg).isAllow = true := by
+  obtain ⟨k, x, h1, h2, h3, _⟩ := authorize_sound h
+  have heff : (effective eff.requested eff.permitted eff.granted).allows k x = true := by
+    unfold authorize at h
+    simp only [h1, h2, h3, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    split at h
+    · rename_i hall
+      exact effective_mono_granted (fun c hc => (forOperator_mem hc).1) hall
+    · simp [Decision.isAllow] at h
+  unfold authorize
+  simp [h1, h2, h3, heff, Decision.isAllow]
+
 end Noema.Authority
