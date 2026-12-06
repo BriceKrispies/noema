@@ -5,3 +5,4 @@ import Noema.Authority.Policy
 import Noema.Authority.Manifest
 import Noema.Authority.NativePath
 import Noema.Authority.Scoped
+import Noema.Authority.Startup
