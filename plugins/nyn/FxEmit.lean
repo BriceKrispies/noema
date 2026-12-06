@@ -1,6 +1,6 @@
 import Lean
 import Noema
-import NynPlugin.FxFile
+import NynPlugin.FxBatch
 import NoemaShell.Ingest
 import NoemaTests.CBackend
 import NoemaTests.NativeTest

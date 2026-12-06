@@ -121,6 +121,13 @@ def run (lines : List String) : String := "\n".intercalate lines ++ "\n"
 
 def dump (root rel : String) : String := s!"DUMP {hexOf (under root rel)}"
 
+/-- A request of a batch: id, operation, active, payload words, reserved halfword, payload. -/
+def rq (id op active words reserved : Nat) (ws : List String := []) : String :=
+  s!"REQ {id} {op} {active} {words} {reserved} " ++ " ".intercalate ws
+
+/-- `nyn_effect_execute` over the batch built so far. -/
+def ex (mode : Int) (flags : String := "") : String := s!"EXEC {mode} {flags}"
+
 def big (n : Nat) : ByteArray := ⟨(List.range n).toArray.map fun i => (i % 251).toUInt8⟩
 
 def cases : List Case :=
@@ -315,7 +322,120 @@ def cases : List Case :=
     c "program: the loop's dispatch and take" [("hello.txt", some (bs "hello"))] fun r =>
       [fileB 0 160 (under r "hello.txt"), cmd 6 0 161 [.h (u32 1 ++ bs "via program\n")], "PRUN", "TAKE", "TAKE"],
     c "program: stop and owned commands are not forwarded" [] fun _ =>
-      [cmd 9 0 170 [], cmd 10 0 171 [], cmd 12 0 172 [], "PRUN", "TAKE"]
+      [cmd 9 0 170 [], cmd 10 0 171 [], cmd 12 0 172 [], "PRUN", "TAKE"],
+    -- the executor core: the table, the eleven rules, admission, the line, the test operations
+    c "table: shapes, schemas, performable" [] fun _ => ["TABLE"],
+    c "batch: no requests" [] fun _ => [ex 2],
+    c "batch: a counter" [] fun _ => [rq 1 74 1 1 0 ["77"], ex 2],
+    c "batch: two counters keep counting" [] fun _ => [rq 1 74 1 1 0 ["5"], rq 2 74 1 2 0 ["6", "7"], ex 2],
+    c "batch: inactive is not attempted" [] fun _ => [rq 1 74 0 1 0 ["5"], rq 2 74 1 1 0 ["6"], ex 2],
+    c "batch: a dry run attempts nothing" [] fun _ => [rq 1 74 1 1 0 ["5"], ex 1],
+    c "batch: payload words beyond the row are fine" [] fun _ => [rq 1 74 1 8 0 ["1", "2", "3", "4", "5", "6", "7", "8"], ex 2],
+    c "batch: an unsupported inactive request" [] fun _ => [rq 1 75 0 0 0, rq 2 74 1 1 0 ["1"], ex 2],
+    c "batch: an unsupported active request refuses the batch" [] fun _ =>
+      [rq 1 74 1 1 0 ["1"], rq 2 75 1 0 0, rq 3 74 1 1 0 ["2"], ex 2],
+    c "batch: a refused dry run" [] fun _ => [rq 1 75 1 0 0, rq 2 76 0 1 1 ["0"], ex 1],
+    c "batch: the arena test sums the range" [] fun _ =>
+      ["ARENA 000102030405060708", rq 1 76 1 1 1 ["0x300000001"], rq 2 76 1 1 1 ["0x500000004"], rq 3 76 1 1 1 ["0"], ex 2],
+    c "batch: the handle test" [] fun _ =>
+      ["HANDLES 5 0 9 0", rq 1 77 1 2 0 ["0", "1"], rq 2 77 1 2 0 ["1", "3"], rq 3 77 1 2 0 ["2", "0"], ex 2],
+    c "batch: a handle word of the largest value" [] fun _ =>
+      ["HANDLES 0xffffffffffffffff 0", rq 1 77 1 2 0 ["0", "1"], ex 2],
+    c "batch: a handle request that names a slot twice" [] fun _ =>
+      ["HANDLES 3", rq 1 77 1 2 0 ["0", "0"], ex 2],
+    c "batch: a GPU-family record that is not active" [] fun _ =>
+      ["HANDLES 1 2 3 4 5 6 7 8", rq 1 10 0 5 0 ["0", "1", "2", "3", "4"], rq 2 65 0 5 0 ["0", "0", "0", "0", "0"], ex 2],
+    c "batch: the results table is exact" [] fun _ => [rq 77 74 1 1 0 ["9"], ex 2 "cap=1"],
+    c "batch: a short result capacity writes nothing" [] fun _ => [rq 1 74 1 1 0 ["1"], rq 2 74 1 1 0 ["1"], ex 2 "cap=1"],
+    c "batch: a zero capacity" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 2 "cap=0"],
+    c "batch: a null arena of no bytes" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 2 "noarena"],
+    c "batch: a null handle table of no slots" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 2 "nohandles"],
+    -- the defects, one per label, each ending the process before anything runs
+    c "defect: unknown operation" [] fun _ => [rq 1 74 1 1 0 ["1"], rq 2 82 1 0 0, ex 2],
+    c "defect: unknown operation (the largest code)" [] fun _ => [rq 1 4294967295 0 0 0, ex 2],
+    c "defect: reserved operation" [] fun _ => [rq 1 0 0 0 0, ex 2],
+    c "defect: reserved operation, active" [] fun _ => [rq 1 0 1 0 0, ex 2],
+    c "defect: a retired code is a row, not a defect" [] fun _ => [rq 1 18 0 0 0, ex 2],
+    c "defect: reserved field" [] fun _ => [rq 1 74 0 1 0 ["1"], rq 2 74 1 1 256 ["1"], ex 2],
+    c "defect: reserved field, the top bit" [] fun _ => [rq 1 74 1 1 32768 ["1"], ex 2],
+    c "defect: active is a mask" [] fun _ => [rq 1 74 2 1 0 ["1"], ex 2],
+    c "defect: active, 255" [] fun _ => [rq 1 74 255 1 0 ["1"], ex 2],
+    c "defect: nine payload words" [] fun _ => [rq 1 74 1 9 0 ["1"], ex 2],
+    c "defect: 255 payload words" [] fun _ => [rq 1 74 0 255 0 ["1"], ex 2],
+    c "defect: below the row" [] fun _ => [rq 1 74 1 0 0, ex 2],
+    c "defect: below the row, inactive" [] fun _ => [rq 1 77 0 1 0 ["0"], ex 2],
+    c "defect: arena word not declared (none expected)" [] fun _ => [rq 1 74 0 1 1 ["0"], ex 2],
+    c "defect: arena word not declared (one expected)" [] fun _ => ["ARENA 00", rq 1 76 1 1 0 ["0"], ex 2],
+    c "defect: arena word not declared (the wrong word)" [] fun _ => ["ARENA 00", rq 1 76 1 1 2 ["0"], ex 2],
+    c "defect: arena word is also a handle slot" [] fun _ => ["HANDLES 1 2", rq 1 77 1 2 1 ["0", "1"], ex 2],
+    c "defect: arena word is also a handle slot (the second)" [] fun _ => ["HANDLES 1 2", rq 1 77 1 2 2 ["0", "1"], ex 2],
+    c "defect: the disjoint rule comes before the declared rule" [] fun _ => ["HANDLES 1", rq 1 78 1 3 1 ["0", "1", "1"], ex 2],
+    c "defect: arena reference out of range" [] fun _ => ["ARENA 0102", rq 1 76 1 1 1 ["0x300000000"], ex 2],
+    c "defect: arena reference, offset past the end" [] fun _ => ["ARENA 0102", rq 1 76 1 1 1 ["0x100000003"], ex 2],
+    c "defect: arena reference, the sum cannot wrap" [] fun _ =>
+      ["ARENA 0102", rq 1 76 1 1 1 ["0xffffffffffffffff"], ex 2],
+    c "defect: arena reference, no arena" [] fun _ => [rq 1 76 1 1 1 ["0x100000000"], ex 2 "noarena"],
+    c "defect: arena reference, inactive" [] fun _ => ["ARENA 01", rq 1 76 0 1 1 ["0x200000000"], ex 2],
+    c "defect: handle slot out of range" [] fun _ => ["HANDLES 1 2", rq 1 77 1 2 0 ["0", "2"], ex 2],
+    c "defect: handle slot out of range (the first word)" [] fun _ => ["HANDLES 1 2", rq 1 77 1 2 0 ["2", "0"], ex 2],
+    c "defect: handle slot, the largest value" [] fun _ => ["HANDLES 1", rq 1 77 1 2 0 ["0", "0xffffffffffffffff"], ex 2],
+    c "defect: handle slot, no table" [] fun _ => [rq 1 77 1 2 0 ["0", "0"], ex 2 "nohandles"],
+    c "defect: handle slot, inactive" [] fun _ => ["HANDLES 1", rq 1 77 0 2 0 ["0", "5"], ex 2],
+    c "defect: the first defective request is reported" [] fun _ =>
+      [rq 1 74 1 1 0 ["1"], rq 2 82 1 0 0, rq 3 74 2 1 0 ["1"], ex 2],
+    c "defect: the first failing rule of one request is reported" [] fun _ => [rq 1 82 7 99 255 ["1"], ex 2],
+    c "defect: a GPU row's handle words, in range, inactive" [] fun _ =>
+      ["HANDLES 1 2", rq 1 10 0 5 0 ["0", "1", "2", "3", "4"], ex 2],
+    c "defect: a GPU row's handle words, in range" [] fun _ =>
+      ["HANDLES 1 2 3 4 5 6 7 8 9", rq 1 55 0 8 0 ["0", "1", "2", "3", "4", "5", "6", "7"], ex 2],
+    c "defect: a word that is not a handle word may hold anything" [] fun _ =>
+      ["HANDLES 1 2 3 4", rq 1 10 0 5 0 ["0", "1", "9", "3", "4"], ex 2],
+    -- misuse
+    c "misuse: unknown mode 0" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 0],
+    c "misuse: unknown mode 3" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 3],
+    c "misuse: unknown mode, no requests" [] fun _ => [ex 7],
+    c "misuse: unknown mode, negative" [] fun _ => [rq 1 74 1 1 0 ["1"], ex (-1)],
+    c "misuse: null requests" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 2 "nullreq"],
+    c "misuse: null results" [] fun _ => [rq 1 74 1 1 0 ["1"], ex 2 "nullres"],
+    c "misuse: null arena" [] fun _ => ["ARENA 01", rq 1 74 1 1 0 ["1"], ex 2 "nullarena"],
+    c "misuse: null handles" [] fun _ => ["HANDLES 1", rq 1 74 1 1 0 ["1"], ex 2 "nullhandles"],
+    -- the deterministic asynchronous family
+    c "async: a full lifecycle" [] fun _ =>
+      ["HANDLES 0", rq 1 78 1 3 0 ["0", "2", "3"], rq 2 79 1 2 0 ["0", "1"], rq 3 79 1 2 0 ["0", "1"],
+       rq 4 81 1 2 0 ["0", "1"], rq 5 78 1 3 0 ["0", "1", "3"], rq 6 80 1 2 0 ["0", "2"],
+       rq 7 79 1 2 0 ["0", "2"], rq 8 81 1 2 0 ["0", "2"], ex 2],
+    c "async: the last generation retires the slot" [] fun _ =>
+      ["HANDLES 0", rq 1 78 1 3 0 ["0", "1", "1"], rq 2 79 1 2 0 ["0", "1"], rq 3 81 1 2 0 ["0", "1"],
+       rq 4 78 1 3 0 ["0", "1", "1"], ex 2],
+    c "async: begin refused" [] fun _ =>
+      ["HANDLES 0 0x1000200000001 0x4000000000000 0x200000000000000 0x5000000000000",
+       rq 1 78 1 3 0 ["0", "1", "3"], rq 2 78 1 3 0 ["1", "1", "3"], rq 3 78 1 3 0 ["2", "1", "3"],
+       rq 4 78 1 3 0 ["3", "1", "3"], rq 5 78 1 3 0 ["4", "1", "3"], ex 2],
+    c "async: begin's own limits" [] fun _ =>
+      ["HANDLES 0 0 0 0 0 0",
+       rq 1 78 1 3 0 ["0", "0", "3"], rq 2 78 1 3 0 ["1", "65536", "3"], rq 3 78 1 3 0 ["2", "1", "0"],
+       rq 4 78 1 3 0 ["3", "1", "4294967296"], rq 5 78 1 3 0 ["4", "65535", "4294967295"], ex 2],
+    c "async: begin at the last generation" [] fun _ =>
+      ["HANDLES 0x3", rq 1 78 1 3 0 ["0", "1", "3"], rq 2 78 1 3 0 ["0", "1", "3"], ex 2],
+    c "async: poll counts down" [] fun _ =>
+      ["HANDLES 0", rq 1 78 1 3 0 ["0", "4", "9"], rq 2 79 1 2 0 ["0", "1"], rq 3 79 1 2 0 ["0", "1"],
+       rq 4 79 1 2 0 ["0", "1"], rq 5 79 1 2 0 ["0", "1"], rq 6 79 1 2 0 ["0", "1"], ex 2],
+    c "async: stale and absent tickets" [] fun _ =>
+      ["HANDLES 0 0x1000200000001 0x200000000000000",
+       rq 1 79 1 2 0 ["0", "1"], rq 2 79 1 2 0 ["1", "0"], rq 3 79 1 2 0 ["1", "2"],
+       rq 4 79 1 2 0 ["1", "4294967296"], rq 5 79 1 2 0 ["2", "1"], rq 6 79 1 2 0 ["2", "0"],
+       rq 7 80 1 2 0 ["0", "5"], rq 8 81 1 2 0 ["1", "2"], ex 2],
+    c "async: cancel, then poll, then acknowledge" [] fun _ =>
+      ["HANDLES 0x1000500000003", rq 1 80 1 2 0 ["0", "3"], rq 2 80 1 2 0 ["0", "3"], rq 3 81 1 2 0 ["0", "3"],
+       rq 4 79 1 2 0 ["0", "3"], rq 5 79 1 2 0 ["0", "3"], rq 6 80 1 2 0 ["0", "3"], rq 7 81 1 2 0 ["0", "3"], ex 2],
+    c "async: acknowledge the final generation" [] fun _ =>
+      ["HANDLES 0x103000000000001", rq 1 81 1 2 0 ["0", "1"], rq 2 81 1 2 0 ["0", "1"], rq 3 78 1 3 0 ["0", "1", "1"], ex 2],
+    c "async: dry run and inactive leave the table alone" [] fun _ =>
+      ["HANDLES 0", rq 1 78 1 3 0 ["0", "2", "3"], rq 2 79 0 2 0 ["0", "1"], ex 1],
+    c "async: inactive records are version 2" [] fun _ => ["HANDLES 0", rq 1 78 0 3 0 ["0", "2", "3"], ex 2],
+    c "async: a refused batch leaves version 2 answers" [] fun _ =>
+      ["HANDLES 0", rq 1 78 1 3 0 ["0", "2", "3"], rq 2 75 1 0 0, ex 2],
+    c "async: slot out of range" [] fun _ => ["HANDLES 0", rq 1 79 1 2 0 ["1", "1"], ex 2]
   ]
 
 /-! ## Building and running -/

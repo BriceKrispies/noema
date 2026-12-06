@@ -813,3 +813,11 @@ no network, console, clock, window or tool kind.
 gcc) and the Noema part, runs the same scripts of nyn-format commands through both in the sandbox
 (1 GiB, a write grant on a scratch directory only) and compares standard output, standard error, exit
 code and the files left behind.
+
+**Batch executor core (F2).** No new authority. The inspection of a batch, the preparation and admission
+of its answers and the test operations are Noema definitions (`plugins/nyn/NynPlugin/FxBatch.lean`), pure
+over the bytes they are given. The glue calls a registered handler only for a request that is active in
+EXECUTE mode, from one call site; a code with no handler refuses the whole batch. Other parts register
+handlers per operation code with `noema_fx_register_operation`; whatever authority such a handler needs
+is that part's own (window kinds, GPU kinds), not this part's. The agreement run is `scripts/fxagree.sh`
+(a coordinator command, minutes of gcc time, not a suite test).

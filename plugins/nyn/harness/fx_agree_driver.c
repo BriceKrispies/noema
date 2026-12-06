@@ -50,6 +50,12 @@ static int dr_ncmds;
 static uint8_t dr_arena[1 << 20];
 static uint32_t dr_arena_len;
 static uint32_t dr_qcap = 256, dr_qbytes = 65536;
+static nyn_effect_request br_reqs[64];
+static int br_nreqs;
+static uint8_t br_arena[4096];
+static uint64_t br_arena_len;
+static uint64_t br_handles[64];
+static uint64_t br_nhandles;
 static nyn_program_batch dr_batch;
 
 static int hexval(int c) {
@@ -172,12 +178,12 @@ int main(void) {
   static char line[1 << 21];
   setvbuf(stdout, NULL, _IOFBF, 1 << 16);
   while (fgets(line, sizeof line, stdin) != NULL) {
-    char *w[8];
+    char *w[32];
     int nw = 0;
     char *p = line;
     size_t len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
-    while (*p && nw < 8) {
+    while (*p && nw < 32) {
       while (*p == ' ') p++;
       if (!*p) break;
       w[nw++] = p;
@@ -255,7 +261,54 @@ int main(void) {
       Sleep((unsigned long)strtoul(w[1], NULL, 0));
     } else if (strcmp(w[0], "DUMP") == 0 && nw >= 2) {
       dr_dump(w[1]);
-    #ifdef FX_TABLE
+    } else if (strcmp(w[0], "REQ") == 0 && nw >= 6) {
+      nyn_effect_request *r = &br_reqs[br_nreqs++];
+      int k;
+      memset(r, 0, sizeof *r);
+      r->id = strtoull(w[1], NULL, 0);
+      r->operation = (uint32_t)strtoul(w[2], NULL, 0);
+      r->active = (uint8_t)strtoul(w[3], NULL, 0);
+      r->payload_words = (uint8_t)strtoul(w[4], NULL, 0);
+      r->reserved = (uint16_t)strtoul(w[5], NULL, 0);
+      for (k = 0; k < 8 && 6 + k < nw; k++) r->payload[k] = strtoull(w[6 + k], NULL, 0);
+    } else if (strcmp(w[0], "ARENA") == 0 && nw >= 2) {
+      br_arena_len = strcmp(w[1], "-") == 0 ? 0 : dr_unhex(w[1], br_arena);
+    } else if (strcmp(w[0], "HANDLES") == 0) {
+      int k;
+      br_nhandles = 0;
+      for (k = 1; k < nw; k++) br_handles[br_nhandles++] = strtoull(w[k], NULL, 0);
+    } else if (strcmp(w[0], "EXEC") == 0 && nw >= 2) {
+      static nyn_effect_result results[64];
+      const nyn_effect_request *rq = br_reqs;
+      nyn_effect_result *rs = results;
+      const uint8_t *ar = br_arena;
+      uint64_t *hs = br_handles;
+      uint64_t cap = (uint64_t)br_nreqs, count = (uint64_t)br_nreqs, got;
+      uint64_t arena_len = br_arena_len, handle_len = br_nhandles;
+      int k, i2;
+      memset(results, 0xAA, sizeof results);
+      for (k = 2; k < nw; k++) {
+        if (strcmp(w[k], "nullreq") == 0) rq = NULL;
+        else if (strcmp(w[k], "nullres") == 0) rs = NULL;
+        else if (strcmp(w[k], "nullarena") == 0) ar = NULL;
+        else if (strcmp(w[k], "nullhandles") == 0) hs = NULL;
+        else if (strcmp(w[k], "noarena") == 0) { ar = NULL; arena_len = 0; }
+        else if (strcmp(w[k], "nohandles") == 0) { hs = NULL; handle_len = 0; }
+        else if (strncmp(w[k], "cap=", 4) == 0) cap = strtoull(w[k] + 4, NULL, 0);
+      }
+      got = nyn_effect_execute(rq, count, ar, arena_len, hs, handle_len, rs, cap, (int32_t)strtol(w[1], NULL, 0));
+      printf("EXEC %llu", (unsigned long long)got);
+      putchar(10);
+      for (i2 = 0; i2 < br_nreqs; i2++) {
+        printf("RES %d ", i2);
+        dr_print_hex((const uint8_t *)&results[i2], 96);
+        putchar(10);
+      }
+      printf("HANDLES");
+      for (i2 = 0; i2 < (int)br_nhandles; i2++) printf(" %llx", (unsigned long long)br_handles[i2]);
+      putchar(10);
+      printf("CALLS %llu", (unsigned long long)nyn_effects_test_calls());
+      putchar(10);
     } else if (strcmp(w[0], "TABLE") == 0) {
       /* the operation table's shape columns and the arena schemas, as the executor answers them */
       uint32_t code, count = nyn_effects_operation_count();
@@ -278,8 +331,7 @@ int main(void) {
         for (k = 0; k < 10; k++) printf(" %u", (unsigned)into[k]);
         putchar('\n');
       }
-    #endif
-    } else if (strcmp(w[0], "ECHO") == 0) {
+        } else if (strcmp(w[0], "ECHO") == 0) {
       printf("ECHO %s\n", nw >= 2 ? w[1] : "");
     }
     fflush(stdout);

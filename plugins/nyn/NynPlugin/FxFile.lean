@@ -379,21 +379,6 @@ def deliverBody : NExpr :=
                     (cat (v "acc") (cat (v "rec") (v "body")))))))])))) 
   (cat (front (i 0) (i 0)) (app3 (v "go") (v "rc") (v "rb") empty))))))
 
-/-! ## The entry -/
-
-/-- `fx.run sel kind ident payload rc rb`: see the module comment. -/
-def runDef : DefId × Ty × NExpr :=
-  ("fx.run", fnTy [.int, .int, .u64, .bytes, .int, .int] fxEffs .bytes,
-   lamsE [("sel", .int), ("kind", .int), ("ident", .u64), ("p", .bytes), ("rc", .int), ("rb", .int)]
-     fxEffs .bytes
-     (let_ "n" (blen (v "p"))
-       (ite (eq (v "sel") (i 0)) fileBody
-       (ite (eq (v "sel") (i 1)) writeBody
-       (ite (eq (v "sel") (i 2)) deliverBody (.fail .bytes "fx.run: unknown selector"))))))
-
-/-- Every definition of the nyn file and write families, for a snapshot. -/
-def defs : List (DefId × Ty × NExpr) := [utf8Def, runDef]
-
 end
 
 end NynPlugin.Fx
