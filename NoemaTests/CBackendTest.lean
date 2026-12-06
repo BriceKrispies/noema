@@ -1,21 +1,27 @@
-import NoemaTests.NativeTest
-import NoemaTests.CBackend
+import NoemaTests.CBackendCorpus
+import NoemaTests.PinnedGcc
 import NoemaShell.NativeRun
 /-!
-# Agreement of the C backend with the reference machine (`lake exe noema-cbackend-test`, WG-6274)
+# Agreement of the C backend with the reference machine (`lake exe noema-cbackend-test`, WG-6274, WG-6285)
 
-For every case of the native differential test (`NativeTest.cases`), the case runs as `runCase`
-does, with the native executable replaced by the C backend:
+For every case of `NoemaTests.CBackendCorpus.cases` (the native differential cases and the corpus
+groups, 88 in all), the case runs as `runCase` does, with the native executable replaced by the C
+backend:
 
 1. the case is lowered to IR and run by the reference machine (`refRun`);
 2. the ingested backend (`Codegen.Backend.emitC`) runs on the reference machine over the IR's
    mirror and returns the C text of the program;
-3. the runtime (`codegen/runtime/noema_rt.c`) and that text are compiled with the pinned MinGW gcc
-   (flags `-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11`);
-4. the executable runs in the sandbox with the case's effective authority; its outcome line,
-   console and exit code must equal the reference's.
+3. the runtime (`codegen/runtime/noema_rt.c`) and that text are compiled by the pinned MinGW gcc
+   tool object (`NoemaTests.PinnedGcc`: a `tool.run` in the OS sandbox, the backend's flags);
+4. the executable runs in the sandbox (8 GiB memory cap) with the case's effective authority; its
+   outcome line, console and exit code must equal the reference's.
 
-Output goes under `out/cbackend/<case>/`.
+Every case is built twice: the default runtime, and the collector's stress build (a 4 KiB
+collection threshold, `-DNRT_GC_BYTES=4096`), so the collector runs at every few allocations.
+A run-time input path check (the identity program applied to a value read from standard input)
+runs in both builds.
+
+Output goes under `out/cbackend/<case>/` (default build) and `out/cbackend-gc/<case>/`.
 -/
 open Noema Noema.Compile Noema.Authority Noema.Backend NoemaShell NativeTest
 
@@ -45,9 +51,20 @@ def sameOutcome (c ref : String) : Bool :=
   | .ok a, .ok b => (noClosureEnv a).render == (noClosureEnv b).render
   | _, _ => false
 
-/-- One case through the C backend; returns the outcome line on agreement. -/
-def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : String)
-    (c : Case) : ExceptT String IO String := do
+/-- The two build variants: the tool object's id, the output subdirectory and the extra flags. -/
+def variants : List (String × String × List String) :=
+  [("tool.cbackend", "cbackend", []),
+   ("tool.cbackend-gc", "cbackend-gc", ["-DNRT_GC_BYTES=4096"])]
+
+/-- Every generated program runs in the sandbox with this cap (8 GiB) and two minutes of CPU and wall time. -/
+def sandboxLimits : NativeRun.RunLimits :=
+  { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 120000, wallTimeoutMs := 120000 }
+
+def dirName (s : String) : String := String.ofList (s.toList.map fun ch => if ch.isAlphanum then ch else '-')
+
+/-- One case through the C backend in the build variant `tool`; returns the outcome line on agreement. -/
+def runOne (repo : System.FilePath) (snap : Snapshot) (sub tool : String)
+    (objs : List (ObjId × SemObject)) (rt : String) (c : Case) : ExceptT String IO String := do
   let s ← match snapshotOf c with
     | .ok s => pure s
     | .error e => throw s!"construction: {e}"
@@ -72,14 +89,17 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   let text ← match NoemaTests.CBackend.emitC objs prog eff (Noema.Compile.typeTable s) with
     | .ok t => pure t
     | .error e => throw s!"backend: {e}"
-  let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))
+  let dir := repo / "out" / sub / dirName c.name
   IO.FS.createDirAll dir
   for d in c.dirs do IO.FS.createDirAll (dir / d)
-  IO.FS.writeFile (dir / "program.c") (rt ++ "\n" ++ text)
-  let args := NoemaTests.CBackend.gccArgs (dir / "program.c").toString (dir / "program.exe").toString
-  let g ← (IO.Process.output { cmd := NoemaTests.CBackend.gccPath, args } : IO _)
-  unless g.exitCode == 0 do throw s!"gcc: {g.stderr.take 600}"
-  let r ← (NativeRun.runNative (dir / "program.exe") eff dir : IO _)
+  let src := rt ++ "\n" ++ text
+  IO.FS.writeFile (dir / "program.c") src
+  let built : Except String ByteArray ← PinnedGcc.compileC repo snap tool src
+  let exe ← match built with
+    | .ok b => pure b
+    | .error e => throw s!"gcc: {e}"
+  IO.FS.writeBinFile (dir / "program.exe") exe
+  let r ←(NativeRun.runNative (dir / "program.exe") eff dir sandboxLimits : IO _)
   check (!r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit) "C run hit a sandbox limit"
   check (sameOutcome r.outcome refJson)
     s!"C outcome {r.outcome.quote} differs from reference {refJson} (exit {r.exitCode}, stderr {r.stderr.quote})"
@@ -87,32 +107,87 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   check (r.exitCode.toNat == ro.exitCode) s!"exit code {r.exitCode} expected {ro.exitCode}"
   return s!"{r.outcome} exit={r.exitCode}"
 
+/-- The run-time input path: the identity program is applied to each value, which the test feeds as
+one line of hex on standard input (the encoding of `Noema.DataVal`).  The values are those the C
+runtime represents exactly (no 128-bit or unrepresentable constructors). -/
+def inputValues : List (String × Noema.DataVal) :=
+  let lst : List Noema.DataVal → Noema.DataVal :=
+    fun xs => xs.foldr (fun x acc => .con "lean.List" 1 [x, acc]) (.con "lean.List" 0 [])
+  [ ("list", lst [.lit (.int 1), .lit (.int 2), .lit (.int 3)]),
+    ("empty list", lst []),
+    ("int extremes", lst [.lit (.int (-9223372036854775808)), .lit (.int 9223372036854775807), .lit (.int 0)]) ]
+
+def inputCheck (repo : System.FilePath) (snap : Snapshot) (sub tool : String)
+    (objs : List (ObjId × SemObject)) (rt : String) : ExceptT String IO (List String) := do
+  let s ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
+    | .ok s => pure s
+    | .error e => throw s!"construction: {e}"
+  let prog ← match lower s (.ref "ident" []) with
+    | .ok p => pure p
+    | .error _ => throw "lowering failed"
+  let eff : EffectiveAuthority := EffectiveAuthority.none
+  let text ← match NoemaTests.CBackend.emitCInput objs prog eff (Noema.Compile.typeTable s) with
+    | .ok t => pure t
+    | .error e => throw s!"backend: {e}"
+  let dir := repo / "out" / sub / "input-identity"
+  IO.FS.createDirAll dir
+  let src := rt ++ "\n" ++ text
+  let built : Except String ByteArray ← PinnedGcc.compileC repo snap tool src
+  let exe ← match built with
+    | .ok b => pure b
+    | .error e => throw s!"gcc: {e}"
+  IO.FS.writeBinFile (dir / "program.exe") exe
+  let mut out := []
+  for (name, d) in inputValues do
+    let hex := Noema.Persist.hexStr (Noema.DataVal.encode d)
+    let expected := (RunOutcome.value d.toIR).json
+    let r ← (NativeRun.runNative (dir / "program.exe") eff dir sandboxLimits (hex ++ "\n") : IO _)
+    check (!r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit) s!"input {name}: sandbox limit"
+    check (sameOutcome r.outcome expected)
+      s!"input {name}: C outcome {r.outcome.quote} differs from {expected.quote} (exit {r.exitCode})"
+    out := out ++ [s!"input {name}: {r.outcome}"]
+  return out
+
 end NoemaTests.CBackendTest
 
 open NoemaTests.CBackendTest in
-def main : IO UInt32 := do
+/-- `--warm`: provisions the pinned gcc (its data copy) and exits, so that the test and the fixpoint
+run in parallel lanes find it ready (`scripts/test.sh`, untimed step). -/
+def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
-  let root := repo / "out" / "cbackend"
-  IO.FS.createDirAll root
+  if args == ["--warm"] then
+    match ← NoemaTests.PinnedGcc.driverSnapshot repo (variants.map fun (id, _, flags) => (id, flags)) with
+    | .ok _ => return 0
+    | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
   let rt ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_rt.c")
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest: {e}"; return 1
   IO.println s!"ingested the backend: {objs.length} objects"
+  let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo (variants.map fun (id, _, flags) => (id, flags)) with
+    | .ok s => pure s
+    | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
+  let cases := NoemaTests.CBackendCorpus.cases
   let mut failures := 0
-  let mut skipped := 0
-  let mut passed := 0
-  for c in NativeTest.cases do
-    match ← (runOne root objs rt c).run with
-    | .ok info =>
-      if info.startsWith "SKIP" then
-        skipped := skipped + 1
-        IO.println s!"{c.name}: {info}"
-      else
-        passed := passed + 1
-        IO.println s!"PASS {c.name}: {info}"
-    | .error e =>
-      failures := failures + 1
-      IO.println s!"FAIL {c.name}: {e}"
-  IO.println s!"{passed} agree with the reference, {skipped} skipped (effects), {failures} disagree"
+  for (tool, sub, _) in variants do
+    let mut passed := 0
+    let mut skipped := 0
+    let mut failed := 0
+    for c in cases do
+      match ← (runOne repo snap sub tool objs rt c).run with
+      | .ok info =>
+        if info.startsWith "SKIP" then
+          skipped := skipped + 1
+          IO.println s!"[{sub}] {c.name}: {info}"
+        else
+          passed := passed + 1
+          IO.println s!"[{sub}] PASS {c.name}: {info}"
+      | .error e =>
+        failed := failed + 1
+        IO.println s!"[{sub}] FAIL {c.name}: {e}"
+    match ← (inputCheck repo snap sub tool objs rt).run with
+    | .ok lines => for l in lines do IO.println s!"[{sub}] PASS {l}"
+    | .error e => failed := failed + 1; IO.println s!"[{sub}] FAIL input: {e}"
+    IO.println s!"[{sub}] {passed} agree with the reference, {skipped} skipped, {failed} disagree"
+    failures := failures + failed
   return (if failures == 0 then 0 else 1)

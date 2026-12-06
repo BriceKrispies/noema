@@ -1,0 +1,115 @@
+import Noema
+import NoemaShell.ToolRun
+import NoemaTests.CBackend
+/-!
+# The pinned MinGW gcc as the compiler of the C drivers (WG-6285)
+
+The MinGW gcc installed under `C:/ProgramData/mingw64/mingw64` is declared as a `tool` object: the
+binary, the children it starts (`cc1`, `collect2`, `as`, `ld`, and the DLL `cc1` loads) and every
+file it reads are pinned by SHA-256 computed from the installed files.  A compile is a `tool.run`
+of that object (`NoemaShell.ToolRun.runRequest`): the authority is the one a run of the tool needs
+(`host.tool.run`), gcc runs inside the OS sandbox with a pinned process tree, and its output
+executable is the content-addressed blob the run returns.  The C drivers (`noema-cbackend-test`,
+`noema-cstage build`) compile only through this path; nothing runs the host gcc.
+
+The installation is owned by Administrators, so the data gcc reads (headers, crt objects and the
+libraries on the link line) is copied once into a directory the current user owns (`provision`).
+Its flags are the backend's compile flags (`NoemaTests.CBackend.cflags`, `ldflags`).
+
+`scripts/test.sh` and the tests of this module need the installation; when it is absent
+`driverSnapshot` returns an error.
+-/
+open Noema Noema.Json Noema.Authority NoemaShell
+
+namespace NoemaTests.PinnedGcc
+
+def M : String := "C:/ProgramData/mingw64/mingw64"
+def V : String := "x86_64-w64-mingw32/13.2.0"
+def G : String := s!"{M}/lib/gcc/{V}"
+def T : String := s!"{M}/x86_64-w64-mingw32"
+def libexec : String := s!"{M}/libexec/gcc/{V}"
+
+/-- The installed files the gcc driver starts or loads: pinned as children (`SRC>DEST` puts a DLL
+where `cc1` loads it from). -/
+def kidPaths : List String :=
+  [s!"{M}/bin/libwinpthread-1.dll", s!"{libexec}/cc1.exe", s!"{libexec}/collect2.exe",
+   s!"{M}/bin/libwinpthread-1.dll>{libexec}/libwinpthread-1.dll", s!"{T}/bin/as.exe", s!"{T}/bin/ld.exe"]
+
+def hashOf (p : String) : IO String := do
+  pure (ToolRun.sha256Hex (← IO.FS.readBinFile p))
+
+/-- The gcc driver's own flags, with the data copy `D` as the include and library roots. -/
+def flags (D : String) : List (List ArgPiece) :=
+  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-use-linker-plugin",
+   "-Wl,--no-insert-timestamp", "-nostdinc"].map (fun s => [ArgPiece.lit s]) ++
+  [[.lit "-isystem", .lit s!"{D}/gcc/include"], [.lit "-isystem", .lit s!"{D}/gcc/include-fixed"],
+   [.lit "-isystem", .lit s!"{D}/mingw/include"], [.lit "-B", .lit s!"{D}/gcc/"], [.lit "-B", .lit s!"{D}/mingw/lib/"],
+   [.lit "-L", .lit s!"{D}/gcc"], [.lit "-L", .lit s!"{D}/mingw/lib"]]
+
+/-- The installation is owned by Administrators, so the sandbox cannot be given read access to it in
+place (changing its ACL needs WRITE_DAC).  The data gcc reads - headers, crt objects and the
+libraries named on the link line - is copied once into a directory the current user owns; that
+directory is what the tool object's `readRoots` names, and it is granted read-only, no execute. -/
+def provision (D : String) : IO Unit := do
+  if ← System.FilePath.pathExists s!"{D}/ready" then return
+  IO.FS.createDirAll s!"{D}/gcc"
+  IO.FS.createDirAll s!"{D}/mingw/lib"
+  for (src, dst) in [(s!"{G}/include", s!"{D}/gcc/include"), (s!"{G}/include-fixed", s!"{D}/gcc/include-fixed"),
+                     (s!"{T}/include", s!"{D}/mingw/include")] do
+    let o ← IO.Process.output { cmd := "robocopy", args := #[src, dst, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"] }
+    unless o.exitCode < 8 do throw (IO.userError s!"robocopy failed: {o.stdout}")
+  for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
+    IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
+  for f in ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
+            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a"] do
+    IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{T}/lib/{f}")
+  IO.FS.writeFile s!"{D}/ready" "ok"
+
+/-- A gcc tool object: `extra` flags after the driver's own, `nIn` input files (`inPath` holes, in
+the order of the values), then `-o outPath`.  `kids` are the pinned children (path, sha256). -/
+def gccTool (name D sha : String) (extra : List String) (nIn procs : Nat)
+    (kids : List (String × String)) : ToolDecl :=
+  { name := name, sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
+    args := flags D ++ extra.map (fun s => [ArgPiece.lit s]) ++ List.replicate nIn [ArgPiece.inPath] ++
+      [[.lit "-o"], [.outPath]],
+    inputs := ["in"], outputs := ["out"], env := [],
+    readRoots := [D], staged := [],
+    limits := ⟨2048, 300000, 300000, 64 * 1024 * 1024⟩, maxProcs := procs, children := kids }
+
+/-- The pinned tool objects of the C driver, one per build variant: `variants` gives each object's
+id and the extra flags of its variant (the backend's compile and link flags are always there).
+The installation is provisioned under `repo/out/pinned-gcc`. -/
+def driverSnapshot (repo : System.FilePath) (variants : List (String × List String)) :
+    IO (Except String Snapshot) := do
+  unless ← System.FilePath.pathExists s!"{M}/bin/gcc.exe" do
+    return .error s!"no MinGW installation at {M}"
+  let D := (repo / "out" / "pinned-gcc" / "mingw-data").toString.replace "\\" "/"
+  provision D
+  let mut kids : List (String × String) := []
+  for p in kidPaths do kids := kids ++ [(p, ← hashOf ((p.splitOn ">").headD p))]
+  let sha ← hashOf s!"{M}/bin/gcc.exe"
+  let cflags := NoemaTests.CBackend.cflags ++ NoemaTests.CBackend.ldflags
+  let mut snap := Snapshot.empty
+  for (id, extra) in variants do
+    snap := snap.insert id (.tool (gccTool id D sha (cflags ++ extra) 1 4 kids))
+  return .ok snap
+
+/-- Compile one C file (`src`, the runtime followed by the program) to an executable with the pinned
+gcc object `tool` of `snap`, inside the sandbox.  The executable's bytes, or why it was not built. -/
+def compileC (repo : System.FilePath) (snap : Snapshot) (tool src : String) :
+    IO (Except String ByteArray) := do
+  let eff : EffectiveAuthority := ⟨[⟨.toolRun, .any⟩], [⟨.toolRun, .any⟩], [⟨.toolRun, .any⟩]⟩
+  let values := (J.arr [.str "in/program.c", .str "out/program.exe"]).render
+  let inputs := (J.obj [("in/program.c", .str src)]).render
+  match ← ToolRun.runRequest repo snap eff tool values inputs with
+  | .ran r =>
+    if r.exitCode != 0 || r.timedOut || r.cpuLimitHit || r.memoryLimitHit then
+      return .error s!"gcc exit {r.exitCode}{if r.timedOut then " (timed out)" else ""}: {r.stderr.take 600}"
+    match r.outputs with
+    | o :: _ => return .ok o.bytes
+    | [] => return .error s!"gcc wrote no executable (missing {r.missing})"
+  | .refused r => return .error s!"tool refused: {r.code}: {r.detail}"
+  | .denied r => return .error s!"tool denied: {r}"
+  | .malformed w => return .error s!"tool request malformed: {w}"
+
+end NoemaTests.PinnedGcc

@@ -650,7 +650,9 @@ random ones, including grants for unknown commands and constraints on missing or
 with `ffi/gate`, decides a randomized corpus of over 200000 commands (biased to constraint
 boundaries, path edge cases, non-ASCII, NUL, integers around 2^63) in both and demands identical
 decisions, reason included. The test compiles with plain MinGW `gcc`, not the sandboxed pinned-gcc
-tool object; it skips when no gcc is installed.
+tool object; it skips when no gcc is installed. This is the one remaining host gcc use: the C
+drivers (`noema-cbackend-test` and `noema-cstage build`, WG-6285) compile only through the pinned
+tool object (`NoemaTests/PinnedGcc.lean`), in the sandbox.
 
 **Not guaranteed.** The gate is lexical and schema-driven: it does not resolve symbolic links or
 junctions (the host does), has no cross-field constraints, and a policy is currently Lean data, not
@@ -721,7 +723,7 @@ Evidence class per row; the rows follow the components the tier and the native p
 | Lean 4.36.0 toolchain: kernel, elaborator, `lake`, the `lean -c` C emitter | checks every proof; compiles the audit, the shell and generated C-emitting Lean | trusted | Proofs and `#print axioms` via `noema-audit`. The kernel itself is not re-verified. |
 | Lean `partial`, `implemented_by` and `_unsafe_rec` in generated code | generated native programs are compiled without kernel checking of their bodies | trusted | Rejected in `Noema.*` and `NynPlugin`/`Codegen` by the audit. Generated Lean (`Noema.Backend.LeanGen`) is elaborated, not kernel-checked (`partial def`); see `NoemaShell/Ingest.lean`. |
 | nyn C runtime and executors (`runtime/nyn_runtime.h`, nyn-llvm output) | `nyn_trap`, the valley's executables | tested | `noema-nmir-test` (canon digests), `noema-cemit-probe` (byte-identical reference, native and compiled output on 30 valley functions), golden render gate. Not proven. |
-| MinGW gcc (pinned tool object, run in the sandbox) | compiles the emitted C | tested | `noema-gcc-test`; 30 valley functions compiled to objects, 3 executed against reference values (WG-6252). Compiler correctness is trusted. |
+| MinGW gcc (pinned tool object, run in the sandbox) | compiles the emitted C | tested | `noema-gcc-test`; the C backend corpus (`noema-cbackend-test`) and the bootstrap fixpoint compile through it too (WG-6285); 30 valley functions compiled to objects, 3 executed against reference values (WG-6252). Compiler correctness is trusted. |
 | ucrtbase (Windows C runtime) | libc functions of the emitted C and of the executables | trusted | Only exercised by the tests above. |
 | Vulkan driver and GPU (nyn render executable) | produces the golden PNGs | trusted | The gate compares output hashes; it does not test the driver. Not proven. |
 | SQLite (`third_party/sqlite/sqlite3.c`, `ffi/noema_sqlite.c`) | persistent store | trusted | Vendored release, not re-audited. `noema-store-test` (round trips, corruption, concurrency). |

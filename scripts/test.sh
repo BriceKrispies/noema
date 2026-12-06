@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # The routine test run (WG-6266).
 #
-#   scripts/test.sh           routine run: sampled sweeps, one evidence fixture per rule
-#   scripts/test.sh --full    full sweeps and every evidence fixture (not budgeted)
+#   scripts/test.sh                 routine run: sampled sweeps, one evidence fixture per rule
+#   scripts/test.sh --full          full sweeps, every evidence fixture, the C-backend agreement corpus
+#                                   and the bootstrap fixpoint (not budgeted)
+#   scripts/test.sh --full --valley as --full, and the fixpoint also runs on the whole valley (about
+#                                   6 minutes and 4.5 GB; the valley hex is made first, WG-6285)
 #
 # Builds the test executables (not counted in the budget), then runs each routine test exe, at
 # most two at a time, and prints each exe's wall time and the total wall time of the run.  Exits
@@ -10,12 +13,31 @@
 # Each exe's full output is kept in out/test/<exe>.log.
 set -u
 cd "$(dirname "$0")/.." || exit 2
+# the test executables that interpret Lean load the runtime DLL of the toolchain (PATH) and import
+# the repository's modules from its build (LEAN_PATH), as `lake env` sets them
+export PATH="$(lake env printenv PATH)"
+export LEAN_PATH="$(lake env printenv LEAN_PATH)"
 
 CAP_MS=60000
 FULL=0
-[ "${1:-}" = "--full" ] && FULL=1
+VALLEY=0
+for arg in "$@"; do
+  case "$arg" in
+    --full) FULL=1 ;;
+    --valley) VALLEY=1 ;;
+    *) echo "usage: scripts/test.sh [--full [--valley]]"; exit 2 ;;
+  esac
+done
+if [ "$VALLEY" = 1 ] && [ "$FULL" != 1 ]; then
+  echo "--valley needs --full"; exit 2
+fi
 
 # target  exe  extra-argument  lane
+# extra-argument: "-" (routine), "takes-full" (runs in both modes, gets --full in full mode) or
+# "full-only" (runs only with --full).  The bootstrap fixpoint is the pseudo exe `cstage-fixpoint`
+# (`scripts/cstage.sh fixpoint`, WG-6285), not a binary.
+# The C backend test (lane A) and the fixpoint (lane B) both compile through the pinned gcc tool object;
+# its data copy is made in the untimed build step first (`noema-cbackend-test --warm`).
 # The two lanes are the two test processes allowed at once; each runs its tests one after another.
 # Native, primitive and tool tests call `lake build Noema:static NoemaShell:static` (NativeBuild.ensureRuntime)
 # inside their process; the untimed build step above has built those archives, so that call is a no-op, and
@@ -38,6 +60,8 @@ noemareplaytest noema-replay-test - A
 noemanynrendertest noema-nyn-render-test - B
 noemagatetest noema-gate-test takes-full B
 noemawasmnumdiff noema-wasm-num-diff takes-full B
+noemacbackendtest noema-cbackend-test full-only A
+cstage-fixpoint cstage-fixpoint full-only B
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not part
@@ -50,7 +74,10 @@ noemawasmnumdiff noema-wasm-num-diff takes-full B
 #   - the primitive test's exec.native program, which comes out of its attestation flow and has no
 #     warm mode: that test runs once here, untimed; its own checks run again in the timed run.
 # The verdict cache of the Lean checker is per process, on purpose: no verdict is reused across runs.
-targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr '\n' ' ')
+# The stage tools of the fixpoint (`scripts/cstage.sh`, WG-6285) are built here too: noema-cstage,
+# the emit probe (the valley hex) and the sandbox driver that runs every built program.
+targets=$(echo "$TESTS" | awk 'NF && $2 != "cstage-fixpoint" {print $1}' | tr '\n' ' ')
+targets="$targets noemacstage noemacemitprobe noemasandboxdemo"
 build_start=$(date +%s%N)
 if ! lake build $targets Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
@@ -69,11 +96,29 @@ if ! ./.lake/build/bin/noema-native-test.exe --warm >> out-test-build.log 2>&1; 
 fi
 ./.lake/build/bin/noema-primitive-test.exe >> out-test-build.log 2>&1
 echo "primitive warm-up rc=$? (its failures show in the timed run)" >> out-test-build.log
+# the pinned gcc's data copy (PinnedGcc.provision), made before the two lanes that compile with it
+if [ "$FULL" = 1 ] && ! ./.lake/build/bin/noema-cbackend-test.exe --warm >> out-test-build.log 2>&1; then
+  tail -5 out-test-build.log
+  echo "pinned gcc provisioning failed (see out-test-build.log)"
+  exit 1
+fi
 build_ms=$(( ($(date +%s%N) - build_start) / 1000000 ))
 rm -f out-test-build.log
 
 mkdir -p out/test
 rm -f out/test/*.log out/test/*.result
+
+# The bootstrap fixpoint (WG-6285): with --valley, the valley hex is made first, from the valley's NMIR
+# (`noema-cemit-probe --valley-hex`), and the fixpoint also runs the emitters on the whole valley.
+fixpoint_run() {
+  local hex=""
+  mkdir -p out/cstage
+  if [ "$VALLEY" = 1 ]; then
+    bash scripts/cstage.sh valley-hex out/cstage/valley.hex || return 1
+    hex=out/cstage/valley.hex
+  fi
+  bash scripts/cstage.sh fixpoint out/cstage $hex
+}
 
 # Runs one exe; writes "<rc> <wall_ms>" to out/test/<exe>.result.
 run_one() {
@@ -82,18 +127,23 @@ run_one() {
   [ "$extra" = "takes-full" ] && [ "$FULL" = 1 ] && args=(--full)
   local s e rc
   s=$(date +%s%N)
-  "./.lake/build/bin/$exe.exe" "${args[@]}" > "out/test/$exe.log" 2>&1
+  if [ "$exe" = "cstage-fixpoint" ]; then
+    fixpoint_run > "out/test/$exe.log" 2>&1
+  else
+    "./.lake/build/bin/$exe.exe" "${args[@]}" > "out/test/$exe.log" 2>&1
+  fi
   rc=$?
   e=$(date +%s%N)
   echo "$rc $(( (e - s) / 1000000 ))" > "out/test/$exe.result"
 }
 
-# Runs every test of one lane, one after another.
+# Runs every test of one lane, one after another.  Full-only tests are skipped in routine mode.
 run_lane() {
   local lane=$1 target exe extra tag
   while read -r target exe extra tag; do
     [ -z "${target:-}" ] && continue
     [ "$tag" = "$lane" ] || continue
+    [ "${extra:-}" = "full-only" ] && [ "$FULL" != 1 ] && continue
     run_one "$exe" "${extra:-}"
   done < <(echo "$TESTS" | awk 'NF')
 }
@@ -109,6 +159,7 @@ echo "build (not timed): $(awk "BEGIN{printf \"%.1f\", $build_ms/1000}") s"
 printf "%-24s %4s %8s\n" "test" "rc" "wall"
 while read -r target exe extra tag; do
   [ -z "${target:-}" ] && continue
+  [ "${extra:-}" = "full-only" ] && [ "$FULL" != 1 ] && continue
   read -r rc ms < "out/test/$exe.result"
   printf "%-24s %4s %7ss\n" "$exe" "$rc" "$(awk "BEGIN{printf \"%.1f\", $ms/1000}")"
   if [ "$rc" != 0 ]; then

@@ -3,6 +3,7 @@ import Noema
 import NynPlugin.Lower
 import NoemaShell.Ingest
 import NoemaTests.CBackend
+import NoemaTests.PinnedGcc
 /-!
 # `noema-cstage`: the bootstrap stages of the MIR -> C emitter through the C backend (WG-6274)
 
@@ -24,6 +25,8 @@ backend compiled to C by stage 1 and run natively, over the same programs.  The 
   line of hex: the input of a compiled backend).
 * `unwrap OUT TEXT`: the string of an outcome line a generated program printed (`{"outcome":"value",
   "value":{"str":...}}`), written as is.
+* `build SRC EXE`: compiles the C file SRC with the pinned gcc tool object (`NoemaTests.PinnedGcc`),
+  inside the sandbox, into EXE (WG-6285).
 
 Generated programs are run only through `noema-sandbox-demo` (memory limited), never by this tool.
 -/
@@ -97,10 +100,24 @@ def unwrapCmd (out text : String) : IO UInt32 := do
     | some (.str c) => IO.FS.writeFile text c; return 0
     | _ => IO.println s!"FAIL: not a string outcome: {(s.take 300)}"; return 1
 
+/-- WG-6285: compile a C file (the runtime followed by a program) with the pinned gcc tool object,
+inside the sandbox, into `exe`.  Runs on the host: the sandboxed part is gcc itself. -/
+def buildCmd (src exe : String) : IO UInt32 := do
+  let repo ← IO.currentDir
+  let text ← IO.FS.readFile src
+  let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [("tool.cstage", [])] with
+    | .ok s => pure s
+    | .error e => do IO.println s!"FAIL build: {e}"; return 1
+  let built : Except String ByteArray ← NoemaTests.PinnedGcc.compileC repo snap "tool.cstage" text
+  match built with
+  | .ok b => IO.FS.writeBinFile exe b; return 0
+  | .error e => IO.println s!"FAIL build {src}: {e}"; return 1
+
 end CStage
 
 def main (args : List String) : IO UInt32 :=
   match args with
   | ["emit", dir] => CStage.emitCmd dir
   | ["unwrap", out, text] => CStage.unwrapCmd out text
-  | _ => do IO.println "usage: noema-cstage emit DIR | unwrap OUT TEXT"; return 2
+  | ["build", src, exe] => CStage.buildCmd src exe
+  | _ => do IO.println "usage: noema-cstage emit DIR | unwrap OUT TEXT | build SRC EXE"; return 2
