@@ -54,11 +54,16 @@ inductive IngestTy where
   | adt (name : String) (args : List IngestTy)
   /-- Arrays of the element type (WG-6253). -/
   | array (elem : IngestTy)
+  /-- `UInt8` (the element type of byte buffers, WG-6260). -/
+  | u8
+  /-- `ByteArray`, a byte buffer (WG-6260). -/
+  | bytes
   deriving Inhabited
 
 mutual
 def IngestTy.fmt : IngestTy → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .str => "String" | .unit => "Unit"
+  | .u8 => "UInt8" | .bytes => "ByteArray"
   | .tvar x => "'" ++ x
   | .fn a b => "(" ++ a.fmt ++ " -> " ++ b.fmt ++ ")"
   | .adt n args => n ++ "[" ++ IngestTy.fmtList args ++ "]"
@@ -273,6 +278,8 @@ def IngestTy.toTy (pre : String) (sg : Sig) (tps : List String) : IngestTy → E
   | .bool => .ok .bool
   | .str => .ok .str
   | .unit => .ok .unit
+  | .u8 => .ok .u8
+  | .bytes => .ok .bytes
   | .tvar x => match lookupIdx x tps 0 with
     | some i => .ok (.tvar i)
     | none => .error s!"unbound type variable '{x}'"
@@ -330,6 +337,13 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "Bool.eq", [a, b] => .ok (.prim .boolEq [a, b])
   | "String.append", [a, b] => .ok (.prim .strAppend [a, b])
   | "String.lt", [a, b] => .ok (.prim .strLt [a, b])
+  | "String.byteLen", [a] => .ok (.prim .strByteLen [a])
+  | "String.byteAt", [a, b] => .ok (.prim .strByteAt [a, b])
+  | "String.slice", [a, b, c] => .ok (.prim .strSlice [a, b, c])
+  | "String.ofBytes", [a] => .ok (.prim .strOfBytes [a])
+  | "Bytes.zeros", [n] => .ok (.prim .bytesMake [n, .lit (.u8 0)])
+  | "Bytes.len", [b] => .ok (.prim .bytesLen [b])
+  | "Bytes.set", [b, i, x] => .ok (.prim (.bytesSet (.int .u8)) [b, i, x])
   | "String.length", [a] => .ok (.prim .strLen [a])
   | "String.eq", [a, b] => .ok (.prim .strEq [a, b])
   | "Nat.repr", [a] | "Int.repr", [a] => .ok (.prim .strOfInt [a])
@@ -340,7 +354,9 @@ def primNames : List String :=
   ["Nat.add", "Nat.mul", "Nat.sub", "Nat.pred", "Nat.succ", "Nat.div", "Nat.mod", "Nat.lt", "Nat.le",
    "Nat.eq", "Nat.repr", "Int.add", "Int.sub", "Int.mul", "Int.neg", "Int.div", "Int.mod", "Int.lt",
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
-   "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt"]
+   "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt",
+   "String.byteLen", "String.byteAt", "String.slice", "String.ofBytes", "Bytes.zeros",
+   "Bytes.len", "Bytes.set"]
 
 /-- Order alternatives by the declared constructor order; every constructor needs exactly one. -/
 def orderAlts (ctors : List String) (alts : List (String × List String × NExpr)) :

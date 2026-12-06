@@ -1,4 +1,5 @@
 import Noema.Core.Num
+import Noema.Core.StrBytes
 /-!
 # Noema kernel syntax
 
@@ -272,6 +273,9 @@ inductive Prim where
   /-- String order: the lexicographic order on code points, which is the order of the UTF-8
   bytes (WG-6259; the key order of finite maps). -/
   | strLt
+  /-- UTF-8 byte access (WG-6260): `str.byteLen s`, `str.byteAt s i` (fails outside the string),
+  `str.ofBytes b` (fails on invalid UTF-8), `str.slice s off len` (fails off a character boundary). -/
+  | strByteLen | strByteAt | strOfBytes | strSlice
   | u64Add | u64Sub | u64Mul
   | u64AddChecked | u64SubChecked | u64MulChecked
   | u64Lt | u64Eq | u64OfInt | u64ToInt
@@ -332,6 +336,10 @@ def Prim.sig : Prim → List Ty × Ty
   | .strLen => ([.str], .int)
   | .strOfInt => ([.int], .str)
   | .strLt => ([.str, .str], .bool)
+  | .strByteLen => ([.str], .int)
+  | .strByteAt => ([.str, .int], .u8)
+  | .strOfBytes => ([.bytes], .str)
+  | .strSlice => ([.str, .int, .int], .str)
   | .u64Add | .u64Sub | .u64Mul | .u64AddChecked | .u64SubChecked | .u64MulChecked => ([.u64, .u64], .u64)
   | .u64Lt | .u64Eq => ([.u64, .u64], .bool)
   | .u64OfInt => ([.int], .u64)
@@ -433,6 +441,10 @@ def Prim.eval : Prim → List Lit → Except String Lit
   | .strLen => litUn Lit.getStr Lit.int fun a => .ok a.length
   | .strOfInt => litUn Lit.getInt Lit.str fun a => .ok (toString a)
   | .strLt => litBin Lit.getStr Lit.getStr Lit.bool fun a b => .ok (decide (a < b))
+  | .strByteLen => litUn Lit.getStr Lit.int fun s => .ok (s.utf8ByteSize : Int)
+  | .strByteAt => litBin Lit.getStr Lit.getInt Lit.u8 strByteAtSpec
+  | .strOfBytes => litUn Lit.getBytes Lit.str strOfBytesSpec
+  | .strSlice => litTer Lit.getStr Lit.getInt Lit.getInt Lit.str strSliceSpec
   | .u64Add => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a + b)
   | .u64Sub => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a - b)
   | .u64Mul => litBin Lit.getU64 Lit.getU64 Lit.u64 fun a b => .ok (a * b)

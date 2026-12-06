@@ -1,21 +1,25 @@
+import Noema.Lib.Text
 /-!
 # `Codegen.Text`: text building for emitters (target-neutral layer)
 
-Authoring source of Noema definitions: this module is written in the Lean subset that
-`noema-ingest` translates into kernel objects (`NoemaShell.Ingest`), and is committed to the
-store as those objects (ids `lean.Codegen.Text.*`).  It is also compiled as ordinary Lean so the
-same definitions can be run directly (differential check and speed ceiling).
+Compiled as ordinary Lean (the probe and the speed measurements run these definitions directly).
+The rope itself is `Noema.Lib.Text` (WG-6260); this module keeps the `Codegen` printer API.
 
 A `Text` is a rope: building one is O(1) per piece and never copies.  Text is turned into a
-string once, at the end.  Two renderers exist because the kernel's only string operation that
-builds text is `strAppend` (a copy of both operands):
+string once, at the end.
 
-* `render` collects the leaves and joins them pairwise in rounds (`joinRounds`), so every byte is
-  copied O(log leaves) times;
+`render` is the byte-buffer renderer of `Noema.Lib.Text` (WG-6260): one buffer of the output's
+size, every byte written once, O(bytes + leaves).  It converts this rope to that one and renders
+it.  Two older renderers are kept to measure the difference:
+
+* `renderPairwise` collects the leaves and joins them pairwise in rounds (`joinRounds`), so every
+  byte is copied O(log leaves) times;
 * `renderLinear` appends leaf by leaf, which is O(bytes x leaves) unless the backend appends in
-  place.  It is kept to measure exactly that difference.
+  place.
 
-Subset rules (see `NoemaShell/Ingest.lean`): no `Char`, no `Array`, no type classes, no `s!`.
+This module is not in the `noema-ingest` subset yet: the byte buffer of `render` (`bytes`) has no
+ingest translation.  Subset rules still hold for the rest: no `Char`, no `Array`, no type classes,
+no `s!`.
 -/
 namespace Codegen
 
@@ -74,8 +78,17 @@ def joinRounds : Nat → List String → String
       | [] => x
       | _ :: _ => joinRounds n (pairUp xs)
 
+/-- The rope of `Noema.Lib.Text` with the same leaves. -/
+def toLib : Text → Noema.Lib.Text
+  | .nil => .nil
+  | .str s => .str s
+  | .cat a b => .cat (toLib a) (toLib b)
+
+/-- Text to string by the byte-buffer renderer: O(bytes + leaves) (`Noema.Lib.Text.render`). -/
+def render (t : Text) : String := Noema.Lib.Text.render (toLib t)
+
 /-- Text to string, O(bytes x log leaves) copying with `strAppend`. -/
-def render (t : Text) : String := joinRounds 64 (leaves t [])
+def renderPairwise (t : Text) : String := joinRounds 64 (leaves t [])
 
 /-- Text to string by appending leaf after leaf (quadratic without in-place append). -/
 def renderLinear (t : Text) : String := appendAll (leaves t []) ""

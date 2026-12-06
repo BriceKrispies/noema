@@ -1,4 +1,5 @@
 import Lean
+import Noema.Lib.StrBytes
 import Noema.Ingest.IR
 import Noema.Lib.Str
 
@@ -43,8 +44,8 @@ equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives lis
 `Noema.Ingest.primNames`, and `Array` (WG-6253) with `size`, `push`, `getD`, `a[i]?`, `a[i]`
 (the bound proof is erased), `set` (proof erased), `set!`/`setIfInBounds`, `replicate`,
 `List.toArray` (so `#[...]`), `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
-(see `arrOpOf`).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`/`UIntN`/`Char`, other `Array` functions (`a[i]!`, `map`,
+(see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
+`dite`, dependent types, `Float`, `UIntN` other than `UInt8`, `Char`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, partially applied constructors.
 -/
@@ -110,6 +111,8 @@ partial def trTy (tv : TV) (e : Expr) : M IngestTy := do
       else if args.isEmpty && n == ``Bool then return .bool
       else if args.isEmpty && n == ``String then return .str
       else if args.isEmpty && (n == ``Unit || n == ``PUnit) then return .unit
+      else if args.isEmpty && n == ``UInt8 then return .u8
+      else if args.isEmpty && n == ``ByteArray then return .bytes
       else if n == ``Array && args.size == 1 then return .array (← trTy tv args[0]!)
       else
         match (← getEnv).find? n with
@@ -145,6 +148,10 @@ def primOf : Name → Option String
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
   | ``Noema.Lib.strLt => some "String.lt"
+  | ``Noema.Lib.strByteLen => some "String.byteLen" | ``Noema.Lib.strByteAt => some "String.byteAt"
+  | ``Noema.Lib.strSlice => some "String.slice" | ``Noema.Lib.strOfBytes => some "String.ofBytes"
+  | ``Noema.Lib.bytesZeros => some "Bytes.zeros" | ``Noema.Lib.bytesLen => some "Bytes.len"
+  | ``Noema.Lib.bytesSet => some "Bytes.set"
   | _ => none
 
 /-- Array operations (`Noema.Ingest.arrOps`): the operation, the number of arguments of the Lean
@@ -172,7 +179,9 @@ def isArrayNatIndex (coll idx : Expr) : Bool :=
 
 def primArity : String → Nat
   | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
-  | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" => 1
+  | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" | "String.byteLen" | "String.ofBytes"
+  | "Bytes.zeros" | "Bytes.len" => 1
+  | "String.slice" | "Bytes.set" => 3
   | _ => 2
 
 def countTParams (ty : Expr) : Nat :=

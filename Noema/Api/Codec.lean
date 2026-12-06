@@ -33,7 +33,8 @@ def allPrims : List Prim :=
   [.intAdd, .intSub, .intMul, .intDiv, .intMod, .intNeg, .intLt, .intLe, .intEq,
    .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
    .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
-   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt, .strLt] ++
+   .u64Lt, .u64Eq, .u64OfInt, .u64ToInt, .strLt, .strByteLen, .strByteAt, .strOfBytes,
+   .strSlice] ++
   allIntWidths.flatMap (fun w =>
     allIntOps.map (Prim.iBin · w) ++ allIntUnOps.map (Prim.iUn · w) ++ allCmps.map (Prim.iCmp · w) ++
     allIntWidths.map (Prim.iConv w ·) ++ [.iOfInt w, .iToInt w]) ++
@@ -97,6 +98,10 @@ def _root_.Noema.Prim.name : Prim → String
   | .intEq => "int.eq" | .boolNot => "bool.not" | .boolAnd => "bool.and" | .boolOr => "bool.or"
   | .boolEq => "bool.eq" | .strAppend => "str.append" | .strEq => "str.eq" | .strLen => "str.len"
   | .strLt => "str.lt"
+  | .strByteLen => "str.byteLen"
+  | .strByteAt => "str.byteAt"
+  | .strOfBytes => "str.ofBytes"
+  | .strSlice => "str.slice"
   | .strOfInt => "str.ofInt" | .u64Add => "u64.add" | .u64Sub => "u64.sub" | .u64Mul => "u64.mul"
   | .u64AddChecked => "u64.addChecked" | .u64SubChecked => "u64.subChecked"
   | .u64MulChecked => "u64.mulChecked" | .u64Lt => "u64.lt" | .u64Eq => "u64.eq"
