@@ -4,6 +4,7 @@ import Noema.Incr.Cache
 import Noema.Incr.Plan
 import Noema.Wasm.Diff
 import Noema.Api.Optimize
+import Noema.Api.Cost
 /-!
 # The complete pure server
 
@@ -31,7 +32,8 @@ def incrDescriptions : List (String × String) :=
 
 def deployDescriptions : List (String × String) :=
   deployMethods.map (fun m => (m.name, m.summary)) ++ incrDescriptions ++
-  Optimize.optimizeMethods.map (fun m => (m.name, m.summary))
+  Optimize.optimizeMethods.map (fun m => (m.name, m.summary)) ++
+  Cost.costMethods.map (fun m => (m.name, m.summary))
 
 def encIds (xs : List ObjId) : J := .arr (xs.map .str)
 
@@ -94,6 +96,10 @@ def Server.handleJ (sv : Server) (req : J) (extra : List (String × String) := [
     | some (.error (c, msg, d)) => (sv, err id c msg d)
     | none =>
       match Optimize.callOptimize sv.api.store m params with
+      | some (.ok r) => (sv, ok id r)
+      | some (.error (c, msg, d)) => (sv, err id c msg d)
+      | none =>
+      match Cost.callCost sv.api.store m params with
       | some (.ok r) => (sv, ok id r)
       | some (.error (c, msg, d)) => (sv, err id c msg d)
       | none =>
