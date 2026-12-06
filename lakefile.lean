@@ -316,3 +316,10 @@ lean_exe noemafxdev where
   srcDir := "plugins/nyn"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The file, write and device families as one Noema program compiled to C (WG-6397). -/
+lean_exe noemafxdevemit where
+  exeName := "noema-fxdevemit"
+  root := `FxDevEmit
+  srcDir := "plugins/nyn"
+  supportInterpreter := true

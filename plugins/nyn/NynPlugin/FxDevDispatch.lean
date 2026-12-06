@@ -55,3 +55,9 @@ def gate (kind len : Nat) : Nat :=
   | some n => if len < n then 2 else 0
 
 end NynPlugin.FxDev
+
+namespace NynPlugin.FxDev
+/-- The device entry as arrays: `[kind, payload length]` to `[gate answer]` (a prototype of the bridge
+between the C glue and the definitions). -/
+def gateArr (a : Array Nat) : Array Nat := #[gate (a.getD 0 0) (a.getD 1 0)]
+end NynPlugin.FxDev
