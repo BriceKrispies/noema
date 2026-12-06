@@ -4,6 +4,8 @@
  * Usage: dev_smoke SCRIPT.bin. Prints one line per mismatch and a summary; exit 0 when every reply agrees.
  */
 #include <time.h>
+int _fseeki64(FILE *f, long long off, int origin);
+long long _ftelli64(FILE *f);
 typedef struct { uint32_t cb, PageFaultCount; size_t PeakWorkingSetSize, WorkingSetSize, a, b, c, d, e, PagefileUsage, PeakPagefileUsage; } smoke_pmc;
 __declspec(dllimport) int __stdcall K32GetProcessMemoryInfo(void *process, smoke_pmc *counters, uint32_t cb);
 __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
@@ -25,16 +27,16 @@ static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd
 int main(int argc, char **argv) {
   FILE *f;
   uint8_t *buf, *p, *end;
-  long size;
+  long long size;
   static nyn_program_envelope events[NYN_PROGRAM_MAX_RECORDS];
   static uint8_t arena[1 << 20];
   uint32_t i, bad = 0, ncmd = 0;
   if (argc < 2) return 2;
   f = fopen(argv[1], "rb");
   if (f == NULL) return 2;
-  fseek(f, 0, SEEK_END);
-  size = ftell(f);
-  fseek(f, 0, SEEK_SET);
+  _fseeki64(f, 0, SEEK_END);
+  size = _ftelli64(f);
+  _fseeki64(f, 0, SEEK_SET);
   buf = (uint8_t *)malloc((size_t)size);
   if (fread(buf, 1, (size_t)size, f) != (size_t)size) return 2;
   fclose(f);
@@ -59,9 +61,8 @@ int main(int argc, char **argv) {
       for (k = 0; k < nb; k += 1) {
         uint32_t at = rd32(p);
         uint64_t bl = rd64(p + 4);
-        uint8_t *block = (uint8_t *)malloc((size_t)bl + 1);
+        uint8_t *block = p + 12; /* the block stays in the script's buffer: no second copy */
         uint64_t addr = (uint64_t)(uintptr_t)block;
-        memcpy(block, p + 12, (size_t)bl);
         /* the canonical placeholder 0xFFFF000000000000 | k is written back as the block's address */
         {
           uint32_t b;
@@ -99,7 +100,12 @@ int main(int argc, char **argv) {
     if (want[i].kind != got[i].kind || want[i].len != got[i].len) diff = 1;
     else
       for (b = 0; b < want[i].len; b += 1)
-        if (want[i].data[b] != got[i].data[b]) { if (!diff) first = b; diff += 1; }
+        if (want[i].data[b] != got[i].data[b]) {
+          /* what a stubbed machine cannot know: a run's GPU time (word 3 of a kind 12 reply) and readback data */
+          if ((want[i].kind == 12 && b >= 24 && b < 32) || (want[i].kind == 14 && b >= 32)) continue;
+          if (!diff) first = b;
+          diff += 1;
+        }
     if (diff) {
       bad += 1;
       if (bad <= 20) {

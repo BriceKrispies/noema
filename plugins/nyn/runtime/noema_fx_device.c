@@ -19,6 +19,7 @@
  * this file is compiled after that file, in the same translation unit, with `-I plugins/nyn/runtime`.
  */
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -3834,18 +3835,50 @@ static int noema_dv_one(noema_vk_cache *cache, uint64_t sid, uint64_t code, noem
 /* With NOEMA_DEV_LOG set to a file name, every plan op outside the recorded run (codes below 40, and 60, 61)
  * is logged before it runs and, when it fails, with its result: a crash inside a Vulkan call leaves the op
  * that was entered as the last line. Appended and flushed per line. */
-static void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
 {
   static FILE *file;
   static int tried;
   if (!tried) {
     const char *name = getenv("NOEMA_DEV_LOG");
+    const char *opens = getenv(NFX_OPEN_LOG_ENV);
+    char path[1024];
     tried = 1;
-    if (name != NULL && name[0] != 0) file = fopen(name, "ab");
+    if (name != NULL && name[0] != 0) {
+      file = fopen(name, "ab");
+    } else if (opens != NULL && opens[0] != 0 && strlen(opens) < 900u) {
+      /* the directory the opens log is already granted in */
+      size_t len = strlen(opens), k = len;
+      while (k > 0 && opens[k - 1] != '/' && opens[k - 1] != 92) k -= 1;
+      memcpy(path, opens, k);
+      strcpy(path + k, "nemora_dev.log");
+      file = fopen(path, "ab");
+    }
   }
   if (file == NULL) return;
   fprintf(file, format, (unsigned long long)a, (unsigned long long)b, (unsigned long long)c, (unsigned long long)d);
   fflush(file);
+}
+
+/* A native crash or an abort names itself in the op log. */
+static long __stdcall noema_dv_crash(void *info)
+{
+  void **record = *(void ***)info; /* EXCEPTION_POINTERS.ExceptionRecord */
+  noema_dv_log("CRASH exception code %llx at address %llx\n", (uint64_t)*(uint32_t *)record, (uint64_t)(uintptr_t)record[2], 0, 0);
+  return 0;
+}
+static void noema_dv_abort_note(int signal_number)
+{
+  noema_dv_log("ABORT signal %llu\n", (uint64_t)signal_number, 0, 0, 0);
+  _exit(3);
+}
+static void noema_dv_exit_note(void) { noema_dv_log("process exit\n", 0, 0, 0, 0); }
+static void __attribute__((constructor)) noema_dv_handlers(void)
+{
+  SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)noema_dv_crash);
+  signal(SIGABRT, noema_dv_abort_note);
+  atexit(noema_dv_exit_note);
+  noema_dv_log("executor loaded\n", 0, 0, 0, 0);
 }
 
 void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noema_dev_result *out)
