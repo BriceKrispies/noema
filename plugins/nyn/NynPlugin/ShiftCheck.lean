@@ -107,7 +107,7 @@ def exec (env : Env) : St → Res
 /-- Registers: `r0` the value (`wV` bits), `r1` the count (`cb` bits), `r2` the bound, `r3` the
 destination (`wV` bits).  Every integer register is `uint`, as `Lower` declares them. -/
 def ctxFor (wV cb : Nat) : Ctx :=
-  .mk 0 [.mk .int wV, .mk .int cb, .mk .int cb, .mk .int wV] [] [] [] .none
+  .mk 0 #[.mk .int wV, .mk .int cb, .mk .int cb, .mk .int wV] #[] #[] #[] .none
 
 /-- What one (value, count) pair does: a value, a trap, or outside the model. -/
 inductive Outcome where
