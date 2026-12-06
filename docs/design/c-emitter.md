@@ -398,6 +398,49 @@ byte-identical to compiled Lean. Reproduce with `noema-cemit-probe --values` and
 Compiled Lean runs the same algorithm 45x faster than the native backend (225,000 vs
 4,900 inst/s net).
 
+### 7.7 Native backend after WG-6262 (numeric constructor records, local fields, native byte buffers)
+
+Changes since 7.5: a constructor value is a native record (`NV.c0` .. `c4`, `cn`) with a numeric
+tag and a numeric type id (an index into a per-program type table fixed at generation time, no
+string, no field list); a `case` alternative of known arity is a pattern on the record that binds
+its fields as locals (scrutinee types come from the kernel types of known functions, polymorphic
+results instantiated from the argument types, constructors, alternative fields, `let`, `if` and
+array primitives); byte buffers are a native `ByteArray` representation with native
+`bytes*`/`strOfBytes` primitives (`Native.sound` covers them); embedded constants are decoded by
+position, without a character list; the outcome's JSON string is quoted in one pass.
+
+How the probe computes the rates (`noema-cemit-probe --native-entries input,emit,linear`; every
+native run is inside the sandbox with an 8 GiB memory cap, a CPU limit and a wall limit):
+
+* **in-process gross**: the monotonic clock around the program's evaluation inside the sandboxed
+  process (`--time`; seven evaluations per process, seven processes: the best of 49, and the best
+  first, cold, evaluation). Process creation, the sandbox, runtime start-up and module
+  initialisation are outside it. Rate = 2,248 MIR instructions / that time.
+* **in-process net**: gross minus the same measure for the input-only program (the embedded input
+  is handled by both).
+* **process wall clock**: the best of seven sandboxed runs of the full program minus the best of
+  seven runs of the same executable with `--manifest` (start-up only). This includes the input
+  decoding and the outcome encoding, and the host's scheduling noise: the numbers moved by
+  tens of milliseconds between runs on a loaded machine.
+
+Measured on the probe (30 functions, 2,248 MIR instructions; output byte-identical to the reference
+machine and to compiled Lean, 202,412 bytes), full (render) entry, same probe and sandbox, on a
+development PC that was loaded by other programs during both runs:
+
+| | before (147b812) | after |
+|---|---|---|
+| in-process gross, warm (best of 49 evaluations) | 146.7 ms, 15,300 MIR inst/s | 48.4 ms, 46,500 MIR inst/s |
+| in-process gross, cold (best first evaluation of a process) | 188.0 ms, 12,000 MIR inst/s | 74.6 ms, 30,100 MIR inst/s |
+| input-only program, cold | 46.3 ms | 23.4 ms |
+| in-process net (cold full minus cold input-only) | 141.7 ms, 15,900 MIR inst/s | 51.2 ms, 43,900 MIR inst/s |
+| outcome encoding and printing | 16.7 ms | 1.2 ms |
+
+The process wall clock minus the `--manifest` start-up gave 21,800 to 33,500 MIR inst/s after the
+change, depending on host load, and is not a stable measure (the sandbox start-up alone ranged
+from 250 to 440 ms between runs). The generated module for `emitC` has 709 of 719 `case`
+alternatives with field locals; the 10 left are the parameters of local lambdas, whose type the
+kernel types do not give to the generator.
+
 ### 7.6 Defects found on the way
 
 * `expr.eval` overflows the stack (`Stack overflow detected`) on a 28 M-step evaluation, even
