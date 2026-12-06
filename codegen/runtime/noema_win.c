@@ -166,29 +166,50 @@ static void nwin_apply(void) {
   nwin_sync_cursor();
 }
 
+/* keys reported down, as nyn's table: a key event is sent only on a change of state */
+static unsigned char nwin_key_down[256];
+
+/* Decodes one raw input report into events, as nyn's WM_INPUT decoder does: mouse buttons (1 to 5, in
+ * the order the flags give), the wheel (RI_MOUSE_WHEEL, signed notches of usButtonData), the relative
+ * move; keyboard keys by virtual-key code, left and right modifiers folded to the generic code, a
+ * change of state only. Split from the message so a stub check can feed it a report. */
+void nwin_raw_decode(const RAWINPUT *ri) {
+  if (ri->header.dwType == RIM_TYPEMOUSE) {
+    /* raw button flags, in order: button 1 left, 2 right, 3 middle, 4 first X, 5 second X */
+    static const USHORT down_flag[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
+    static const USHORT up_flag[5] = {0x0002, 0x0008, 0x0020, 0x0080, 0x0200};
+    int b;
+    for (b = 0; b < 5; b++) {
+      if (ri->data.mouse.usButtonFlags & down_flag[b]) nwin_ev_put("button %d 1\n", b + 1);
+      if (ri->data.mouse.usButtonFlags & up_flag[b]) nwin_ev_put("button %d 0\n", b + 1);
+    }
+    if (ri->data.mouse.usButtonFlags & 0x0400)
+      nwin_ev_put("wheel %d\n", (int)(int16_t)ri->data.mouse.usButtonData);
+    if ((ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0
+        && (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0))
+      nwin_ev_put("move %ld %ld\n", ri->data.mouse.lLastX, ri->data.mouse.lLastY);
+  } else if (ri->header.dwType == RIM_TYPEKEYBOARD) {
+    USHORT vk = ri->data.keyboard.VKey;
+    unsigned char down = (ri->data.keyboard.Flags & RI_KEY_BREAK) == 0 ? 1 : 0;
+    if (vk == 0xA0 || vk == 0xA1) vk = 0x10;
+    else if (vk == 0xA2 || vk == 0xA3) vk = 0x11;
+    else if (vk == 0xA4 || vk == 0xA5) vk = 0x12;
+    if (vk == 0 || vk >= 256) return;
+    if (nwin_key_down[vk] != down) {
+      nwin_key_down[vk] = down;
+      nwin_ev_put("key %u %d\n", (unsigned)vk, (int)down);
+    }
+  }
+}
+
 static void nwin_raw_input(LPARAM lp) {
   UINT size = 0;
   BYTE *buf;
-  RAWINPUT *ri;
   if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, NULL, &size, sizeof(RAWINPUTHEADER)) != 0 || size == 0) return;
   buf = (BYTE *)malloc(size);
   if (buf == NULL) return;
-  if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, buf, &size, sizeof(RAWINPUTHEADER)) == size) {
-    ri = (RAWINPUT *)buf;
-    if (ri->header.dwType == RIM_TYPEMOUSE) {
-      /* raw button flags, in order: button 1 left, 2 right, 3 middle, 4 first X, 5 second X */
-      static const USHORT down_flag[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
-      static const USHORT up_flag[5] = {0x0002, 0x0008, 0x0020, 0x0080, 0x0200};
-      int b;
-      for (b = 0; b < 5; b++) {
-        if (ri->data.mouse.usButtonFlags & down_flag[b]) nwin_ev_put("button %d 1\n", b + 1);
-        if (ri->data.mouse.usButtonFlags & up_flag[b]) nwin_ev_put("button %d 0\n", b + 1);
-      }
-      if ((ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0
-          && (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0))
-        nwin_ev_put("move %ld %ld\n", ri->data.mouse.lLastX, ri->data.mouse.lLastY);
-    }
-  }
+  if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, buf, &size, sizeof(RAWINPUTHEADER)) == size)
+    nwin_raw_decode((const RAWINPUT *)buf);
   free(buf);
 }
 
@@ -226,14 +247,8 @@ static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_KILLFOCUS:
     if (h) { nwin_ev_put("focus %lld 0\n", (long long)h); }
     if (hwnd == nwin_cap_hwnd) nwin_release();
-    break;
-  case WM_KEYDOWN:
-  case WM_SYSKEYDOWN:
-    if (h && (lp & (1 << 30)) == 0) nwin_ev_put("key %u 1\n", (unsigned)wp);
-    break;
-  case WM_KEYUP:
-  case WM_SYSKEYUP:
-    if (h) nwin_ev_put("key %u 0\n", (unsigned)wp);
+    /* the adapter reports the held keys released; the next raw report of a key is a change again */
+    memset(nwin_key_down, 0, sizeof nwin_key_down);
     break;
   case WM_XBUTTONDOWN:
     if (h) nwin_ev_put("press %d %lld\n", HIWORD(wp) == XBUTTON2 ? 5 : 4, (long long)h);
@@ -242,9 +257,6 @@ static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_RBUTTONDOWN:
   case WM_MBUTTONDOWN:
     if (h) nwin_ev_put("press %d %lld\n", msg == WM_LBUTTONDOWN ? 1 : msg == WM_RBUTTONDOWN ? 2 : 3, (long long)h);
-    break;
-  case WM_MOUSEWHEEL:
-    nwin_ev_put("wheel %d\n", (int)GET_WHEEL_DELTA_WPARAM(wp));
     break;
   case WM_INPUT:
     nwin_raw_input(lp);
@@ -290,7 +302,6 @@ int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t heig
   int wl;
   wchar_t *wt;
   HWND hwnd;
-  RAWINPUTDEVICE rid;
   if (width <= 0 || height <= 0 || width > NWIN_EDGE_MAX || height > NWIN_EDGE_MAX) return 0;
   if (!nwin_init()) return 0;
   for (slot = 0; slot < NWIN_SLOTS && nwin_slots[slot].hwnd != NULL; slot++) {}
@@ -310,13 +321,28 @@ int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t heig
   nwin_slots[slot].handle = (int64_t)((nwin_generation << 8) | (uint64_t)(slot + 1));
   nwin_slots[slot].borderless = 0;
   nwin_slots[slot].saved_ok = 0;
-  /* raw mouse for the look: relative counts, delivered while this window has focus */
-  rid.usUsagePage = 0x01;
-  rid.usUsage = 0x02;
-  rid.dwFlags = 0;
-  rid.hwndTarget = hwnd;
-  RegisterRawInputDevices(&rid, 1, sizeof rid);
+  /* raw input is not registered here: the pointer state decides it (nwin_raw, driven by the adapter) */
   return nwin_slots[slot].handle;
+}
+
+/* Registers keyboard and mouse as raw input for the window of h, as nyn's pointer state asks: mode 0
+ * removes both (none), 1 registers them for delivery while the window has focus (follow focus, and the
+ * captured state, which is one registration), 2 for delivery whether or not it is foreground (input
+ * sink, RIDEV_INPUTSINK). Returns 0, -1 for no such window (mode 1 or 2), -2 for a bad mode. */
+int nwin_raw(int64_t h, int64_t mode) {
+  RAWINPUTDEVICE rid[2];
+  nwin_slot *s;
+  if (mode == 0) {
+    rid[0].usUsagePage = 0x01; rid[0].usUsage = 0x06; rid[0].dwFlags = RIDEV_REMOVE; rid[0].hwndTarget = NULL;
+    rid[1].usUsagePage = 0x01; rid[1].usUsage = 0x02; rid[1].dwFlags = RIDEV_REMOVE; rid[1].hwndTarget = NULL;
+    return RegisterRawInputDevices(rid, 2, sizeof rid[0]) ? 0 : -2;
+  }
+  if (mode != 1 && mode != 2) return -2;
+  s = nwin_find(h);
+  if (s == NULL) return -1;
+  rid[0].usUsagePage = 0x01; rid[0].usUsage = 0x06; rid[0].dwFlags = mode == 2 ? RIDEV_INPUTSINK : 0; rid[0].hwndTarget = s->hwnd;
+  rid[1].usUsagePage = 0x01; rid[1].usUsage = 0x02; rid[1].dwFlags = mode == 2 ? RIDEV_INPUTSINK : 0; rid[1].hwndTarget = s->hwnd;
+  return RegisterRawInputDevices(rid, 2, sizeof rid[0]) ? 0 : -2;
 }
 
 int nwin_close(int64_t h) {
