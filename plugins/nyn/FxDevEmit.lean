@@ -159,7 +159,7 @@ def bundleCmd (repo out : String) : IO UInt32 := do
   let r := System.FilePath.mk repo
   let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
-  let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
+  let text := "#define NOEMA_FX_ENTRY_RECORD 1\n#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
     (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
 " ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
@@ -177,7 +177,7 @@ def smokeCmd (repo out : String) : IO UInt32 := do
   let r := System.FilePath.mk repo
   let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
-  let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
+  let text := "#define NOEMA_FX_ENTRY_RECORD 1\n#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
     (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++
     (← inl "plugins/nyn/harness/dev_stub.c") ++ "\n" ++ (← inl "plugins/nyn/executor/nyn_window_input.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "\n" ++

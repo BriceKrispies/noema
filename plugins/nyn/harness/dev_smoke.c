@@ -94,6 +94,42 @@ int main(int argc, char **argv) {
       }
     }
   }
+  /* the other entry points of the executor object: a file command, input and window commands, a step.
+   * Each goes through the entry record's `fx.run` or the window adapter and the placement policy. */
+  {
+    static nyn_program_batch cmds, evs;
+    static const uint8_t d1[4] = {1, 0, 0, 0};
+    static const uint8_t d0[4] = {0, 0, 0, 0};
+    static const uint8_t dt[12] = {1, 0, 0, 0, 0, 0, 0, 0, 'a', 'b', 'c', 'd'};
+    static const uint8_t dopen[10] = {100, 0, 0, 0, 100, 0, 0, 0, 'a', 'b'};
+    static const uint8_t dh[8] = {1, 0, 0, 0, 0, 0, 0, 0};
+    struct { uint32_t family, kind; uint64_t ident; uint32_t len; const uint8_t *data; } extra[] = {
+      { NYN_PROGRAM_FAMILY_FILE, 0, 901, 0, d0 },
+      { NYN_PROGRAM_FAMILY_FILE, 1, 902, 4, d1 },
+      { NYN_PROGRAM_FAMILY_INPUT, 0x10, 903, 4, d0 },
+      { NYN_PROGRAM_FAMILY_INPUT, 0x14, 904, 4, d0 },
+      { NYN_PROGRAM_FAMILY_WINDOW, 1, 905, 12, dt },
+      { NYN_PROGRAM_FAMILY_WINDOW, 0, 906, 10, dopen },
+      { NYN_PROGRAM_FAMILY_WINDOW, 2, 907, 8, dh },
+    };
+    uint32_t x, off = 0;
+    for (x = 0; x < sizeof extra / sizeof extra[0]; x += 1) {
+      memcpy(cmds.bytes + off, extra[x].data, extra[x].len);
+      cmds.records[x].family = extra[x].family; cmds.records[x].kind = extra[x].kind;
+      cmds.records[x].identity = extra[x].ident; cmds.records[x].payload_offset = off;
+      cmds.records[x].payload_length = extra[x].len;
+      off += extra[x].len;
+    }
+    cmds.count = (uint32_t)(sizeof extra / sizeof extra[0]);
+    cmds.byte_count = off;
+    nyn_program_dispatch(&cmds);
+    nyn_program_take_results(&evs);
+    printf("extra commands %u, replies and events %u\n", cmds.count, evs.count);
+    for (x = 0; x < evs.count; x += 1)
+      printf("  family %u kind %u identity %llu length %u\n", evs.records[x].family, evs.records[x].kind,
+             (unsigned long long)evs.records[x].identity, evs.records[x].payload_length);
+    if (evs.count < 5) bad += 1;
+  }
   printf("commands %u, recorded replies %u, replies produced %u, mismatches %u, plans %llu, ops %llu\n", ncmd, nwant,
          ngot, bad, (unsigned long long)stub_plans, (unsigned long long)stub_ops);
   return (bad == 0 && nwant <= ngot) ? 0 : 1; /* replies of the last step are beyond the cut */

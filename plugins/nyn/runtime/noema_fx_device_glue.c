@@ -36,7 +36,7 @@ static void dv_init(void) {
   nrt_root(&dv_small);
   nrt_root(&dv_sess);
   noema_vk_cache_clear(&dv_cache);
-  dv_sess = nrt_lib_apply(nrt_lib_proj(fx_entry, 1), nrt_mk_int(0));
+  dv_sess = nrt_lib_apply(nrt_lib_proj(fx_record, 1), nrt_mk_int(0));
   dv_ready = 1;
 }
 
@@ -177,7 +177,7 @@ static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *by
     args[1] = nrt_mk_int(kind);
     args[2] = p;
     args[3] = files;
-    requests = dv_call(nrt_lib_proj(fx_entry, 2), 4, args);
+    requests = dv_call(nrt_lib_proj(fx_record, 2), 4, args);
     if (arr_len(requests) == 0) break;
     files = dv_files(requests, files);
   }
@@ -186,7 +186,7 @@ static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *by
   args[2] = p;
   args[3] = files;
   args[4] = nrt_mk_int(room < 0 ? 0 : room);
-  out = dv_call(nrt_lib_proj(fx_entry, 3), 5, args);
+  out = dv_call(nrt_lib_proj(fx_record, 3), 5, args);
   dv_sess = nrt_lib_proj(out, 0);
   ops = nrt_lib_proj(out, 2);
   if (arr_len(ops) == 0) return dv_send(command, queue, nrt_lib_proj(out, 1), 0, &r);
@@ -219,7 +219,7 @@ failed:
   args[5] = nrt_mk_int(r.reason);
   args[6] = nrt_mk_int(r.index);
   args[7] = nrt_mk_int((uint32_t)r.native);
-  finish = dv_call(nrt_lib_proj(fx_entry, 4), 8, args);
+  finish = dv_call(nrt_lib_proj(fx_record, 4), 8, args);
   dv_sess = nrt_lib_proj(finish, 0);
   ops = nrt_lib_proj(finish, 2);
   if (arr_len(ops) > 0) {
@@ -472,7 +472,7 @@ static int dv_win_place(void *ctx, int64_t handle, int64_t width, int64_t height
   args[2] = nrt_mk_int(width);
   args[3] = nrt_mk_int(height);
   args[4] = nrt_mk_int(0);
-  place = dv_call(nrt_lib_proj(fx_entry, 5), 5, args);
+  place = dv_call(nrt_lib_proj(fx_record, 5), 5, args);
   return nwin_place(nrt_lib_int(nrt_lib_proj(place, 0)), nrt_lib_int(nrt_lib_proj(place, 1)),
                     nrt_lib_int(nrt_lib_proj(place, 2)), nrt_lib_int(nrt_lib_proj(place, 3)),
                     nrt_lib_int(nrt_lib_proj(place, 4)), nrt_lib_int(nrt_lib_proj(place, 5))) == 0 ? 0 : 1;

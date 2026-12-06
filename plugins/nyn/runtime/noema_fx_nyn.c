@@ -39,13 +39,20 @@
 
 /* ---- part 1: calling the Noema program ---- */
 
-static V fx_entry;
+static V fx_entry;  /* the closure `fx.run` */
+static V fx_record; /* the program's entry value; with NOEMA_FX_ENTRY_RECORD a record whose field 0 is `fx.run` */
 static int fx_ready;
 
 static void fx_init(void) {
   if (fx_ready) return;
   nrt_lib_attach();
-  fx_entry = nrt_lib_entry();
+  fx_record = nrt_lib_entry();
+  nrt_root(&fx_record);
+#ifdef NOEMA_FX_ENTRY_RECORD
+  fx_entry = nrt_lib_proj(fx_record, 0);
+#else
+  fx_entry = fx_record;
+#endif
   nrt_root(&fx_entry);
   fx_ready = 1;
 }
