@@ -61,7 +61,7 @@ def removeLoop (live acc : Array One) (id : Nat) : Nat → Nat → Array One
 
 def removeOne (s : Sess) (id : Nat) : Sess := { s with live := removeLoop s.live #[] id s.live.size 0 }
 
-def putOne (s : Sess) (i : Nat) (o : One) : Sess := { s with live := s.live.set! i o }
+def putOne (s : Sess) (i : Nat) (o : One) : Sess := { s with live := s.live.setIfInBounds i o }
 
 /-! ## Words and replies -/
 
@@ -352,13 +352,13 @@ def zeroBlobsBufs (bs : Array Buf) : Nat → Array Buf
   | 0 => bs
   | n + 1 =>
     let i := bs.size - (n + 1)
-    zeroBlobsBufs (bs.set! i (zeroBuf (bs.getD i noBuf))) n
+    zeroBlobsBufs (bs.setIfInBounds i (zeroBuf (bs.getD i noBuf))) n
 
 def zeroBlobsTexs (ts : Array Tex) : Nat → Array Tex
   | 0 => ts
   | n + 1 =>
     let i := ts.size - (n + 1)
-    zeroBlobsTexs (ts.set! i (zeroTex (ts.getD i noTex))) n
+    zeroBlobsTexs (ts.setIfInBounds i (zeroTex (ts.getD i noTex))) n
 
 def pushChecks (ls : Array Playout) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc

@@ -48,8 +48,8 @@ def bufRecord (resCount : Nat) (c0 : Cur) (t : Tables) : Step :=
   else if b.size = 0 || b.blobLen > b.size || (b.blobLen ≠ 0 && b.blobLen ≠ b.size) then
     stepErr c t phResources rRange b.id
   else
-    stepOk c { t with bufs := t.bufs.push b, resKind := t.resKind.set! b.id 1,
-                      resIndex := t.resIndex.set! b.id t.bufs.size }
+    stepOk c { t with bufs := t.bufs.push b, resKind := t.resKind.setIfInBounds b.id 1,
+                      resIndex := t.resIndex.setIfInBounds b.id t.bufs.size }
 
 def bufLoop (resCount : Nat) : Nat → Cur → Tables → Step
   | 0, c, t => stepOk c t
@@ -96,8 +96,8 @@ def texRecord (resCount : Nat) (c0 : Cur) (t : Tables) : Step :=
                      aspect := if f.2.1 ≠ 0 then 2 else 1 }
     if x.blobLen ≠ 0 && x.blobLen ≠ texBlobBytes x then stepErr c t phResources rRange id
     else
-      stepOk c { t with texs := t.texs.push x, resKind := t.resKind.set! id 2,
-                        resIndex := t.resIndex.set! id t.texs.size }
+      stepOk c { t with texs := t.texs.push x, resKind := t.resKind.setIfInBounds id 2,
+                        resIndex := t.resIndex.setIfInBounds id t.texs.size }
 
 def texLoop (resCount : Nat) : Nat → Cur → Tables → Step
   | 0, c, t => stepOk c t

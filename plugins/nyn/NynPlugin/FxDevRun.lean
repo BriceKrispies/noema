@@ -384,9 +384,9 @@ def bglEq (a b2 : Bgl) : Bool :=
 /-- `memcpy(imm + off, src, size)` of `nyn_dv_op_set_immediates`. -/
 def immCopy (imm src : Array Nat) (from_ off : Nat) : Nat → Array Nat
   | 0 => imm
-  | n + 1 => immCopy (imm.set! off (src.getD from_ 0)) src (from_ + 1) (off + 1) n
+  | n + 1 => immCopy (imm.setIfInBounds off (src.getD from_ 0)) src (from_ + 1) (off + 1) n
 
-def setAt (a : Array Nat) (i v : Nat) : Array Nat := a.set! i v
+def setAt (a : Array Nat) (i v : Nat) : Array Nat := a.setIfInBounds i v
 
 def opSetPipeline (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 4 then refuse r rTruncated
@@ -429,7 +429,7 @@ def opSetBindGroup (t : Tables) (gs : Array Ginfo) (r : Run) (b : Array Nat) (bo
         | none => refuse r rBadDynamic
         | some offs =>
           { r with group := setAt r.group set id, dynN := setAt r.dynN set count,
-                   dyn := r.dyn.set! set offs, dirty := setAt r.dirty set 1 }
+                   dyn := r.dyn.setIfInBounds set offs, dirty := setAt r.dirty set 1 }
 
 def opSetImmediates (t : Tables) (r : Run) (b : Array Nat) (body len : Nat) : Run :=
   if len < 8 then refuse r rTruncated
@@ -490,7 +490,7 @@ def bindSets (t : Tables) (gs : Array Ginfo) (r : Run) (lay : Playout) (point la
 
 def clearDirty (d : Array Nat) (count : Nat) : Nat → Array Nat
   | 0 => d
-  | n + 1 => clearDirty (d.set! (count - (n + 1)) 0) count n
+  | n + 1 => clearDirty (d.setIfInBounds (count - (n + 1)) 0) count n
 
 def prepareWork (t : Tables) (gs : Array Ginfo) (r : Run) (pass : Nat) : Run :=
   if r.pass ≠ pass || r.pipe = 0 then refuse r rBadState

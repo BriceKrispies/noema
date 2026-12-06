@@ -342,8 +342,8 @@ def skipGo (t : Array Nat) : Nat → J → Array Nat → Nat → Bool → J
           else if c = 123 then
             let k := jsString t 0 e.2
             let col := jsEat t 58 k.2
-            if col.1 then skipGo t n col.2 (st.set! sp 125) (sp + 1) true else jBad col.2
-          else skipGo t n e.2 (st.set! sp 93) (sp + 1) true
+            if col.1 then skipGo t n col.2 (st.setIfInBounds sp 125) (sp + 1) true else jBad col.2
+          else skipGo t n e.2 (st.setIfInBounds sp 93) (sp + 1) true
         else skipGo t n { j1 with p := scalarEnd t t.size j1.p } st sp false
     else if sp = 0 then j
     else
@@ -660,7 +660,7 @@ def prepGo (t : Tables) (manifest : Array Nat) (spv : Array (Array Nat)) : Nat �
       else
         prepGo t manifest spv n i (slot + 1)
           { err := none, needed := orMask st.needed r.2.features,
-            entries := st.entries.set! (i * 2 + slot) r.2.entry }
+            entries := st.entries.setIfInBounds (i * 2 + slot) r.2.entry }
 
 /-- `nyn_dv_prepare_shaders` as a pure function: the first refusal (phase pipelines, the reason of the
 failing check, the pipeline id), the union of the capability features, and the entry-point name of each
