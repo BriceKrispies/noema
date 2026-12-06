@@ -784,7 +784,26 @@ elements, nested structures inline (`FxDevData.lean`).
 | 60 | READ_BACK | resource aspect mip layer from to | into the machine's result bytes |
 | 61 | READ_BACK_FILE | resource aspect mip layer pathLen path[] | whole subresource written to a file |
 
-After a plan the machine's result is `(ok, reason, native, index, gpuNs)` and, for 60, the bytes.
+After a plan the machine's result is `noema_dev_result` = `(ok, phase, reason, index, native, gpuNs)` and, for 60,
+the bytes (`noema_dev_bytes`). `phase` is the failing op's `phase` field, unchanged. A failing plan leaves its session
+usable for the next plan (a half-recorded command buffer is ended and dropped by the next op that records). A plan
+`[sid, CLOSE_SESSION]` destroys whatever the session holds and answers ok, also for a session whose MAKE_DEVICE failed
+halfway; an op for a session that was not made is refused `unknown_session`, an op that names a table index out of
+range is refused `bad_state` (never a crash).
+
+Conventions the machine fixes (the table above leaves them open). All are in `noema_fx_device.c`.
+
+| subject | convention |
+|---|---|
+| byte strings | a path or entry name is `len` then one byte per word; MAKE_DEVICE's `blobs` of length 0 means no blobs file |
+| indices | `Playout.sets` and `Pipe.layout` are table indices (0-based); `Pg.bglId`, sampler ids and R_BIND_PIPELINE `index` are 1-based ids; resource ids are the Noema ids (buffers and textures share one id space, 1-based) |
+| CREATE_PIPELINES `entries[]` | for each pipeline in table order, for each stage slot (1 for compute, 2 otherwise): a length then the entry-point name bytes (length 0 for no module); Noema scans the SPIR-V, C reads the files by name |
+| pipeline layouts | made by CREATE_PIPELINES (their push-constant stages are the union of the entries' visibility and the using pipelines' stages); CREATE_LAYOUTS makes the descriptor set layouts |
+| R_BEGIN_RENDERING `record` | `resume colorCount hasDepth width height layers`, then `colorCount` colour records `resource format dimension aspect baseMip mipCount baseLayer layerCount loadOp storeOp clear0 clear1 clear2 clear3` (resource 0 = absent slot, still 14 words; loadOp, storeOp Vulkan values; clears f32 bit patterns), then if `hasDepth` `resource format dimension aspect baseMip mipCount baseLayer layerCount loadOp storeOp readOnly clearDepth`; viewport flipped, scissor the render area |
+| R_PUSH | `bytes[]` one byte per word |
+| R_BIND_SET | `layout` is the pipeline layout's table index, `group` the group id (1-based) |
+| WRITE_HOST | `address` is a host address of `length` readable bytes; the copy is recorded and left open (FLUSH_WRITES, a window or a read back submits it) |
+| texture copies | the rows are staged tight; `bpr` 0 and `rpi` 0 mean tight; 3-D textures use depth, 2-D arrays use layers |
 
 ### 11.4 Session interface for codes 55 and 65 (shared with WG-6398)
 
