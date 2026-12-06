@@ -3841,18 +3841,25 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
   static int tried;
   if (!tried) {
     const char *name = getenv("NOEMA_DEV_LOG");
-    const char *opens = getenv(NFX_OPEN_LOG_ENV);
     char path[1024];
     tried = 1;
     if (name != NULL && name[0] != 0) {
       file = fopen(name, "ab");
-    } else if (opens != NULL && opens[0] != 0 && strlen(opens) < 900u) {
-      /* the directory the opens log is already granted in */
-      size_t len = strlen(opens), k = len;
-      while (k > 0 && opens[k - 1] != '/' && opens[k - 1] != 92) k -= 1;
-      memcpy(path, opens, k);
-      strcpy(path + k, "nemora_dev.log");
-      file = fopen(path, "ab");
+    } else {
+      /* the directory after "--serve" on the command line (the instance directory, granted writable) */
+      const char *line = GetCommandLineA();
+      const char *at = line == NULL ? NULL : strstr(line, "--serve");
+      if (at != NULL) {
+        size_t k = 0;
+        at += 7;
+        while (*at == ' ') at += 1;
+        if (*at == 34) at += 1;
+        while (at[k] != 0 && at[k] != 34 && at[k] != 32 && k < 900u) { path[k] = at[k]; k += 1; }
+        path[k] = 0;
+        strcat(path, "/nemora_dev.log");
+        file = fopen(path, "ab");
+      }
+      if (file == NULL) file = fopen("nemora_dev.log", "ab");
     }
   }
   if (file == NULL) return;

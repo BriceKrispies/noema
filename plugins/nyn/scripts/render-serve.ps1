@@ -192,6 +192,7 @@ try {
 } finally {
     if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch { Say "driver kill failed: $_" } }
     if ($proc) { [void]$proc.WaitForExit(60000) }
+    if ($proc -and $proc.HasExited) { Say "sandbox driver exited with code $($proc.ExitCode)" }
     if ($pipe) { try { $pipe.Dispose() } catch { } }
     Unlock-Gpu
     Say 'gpu lock released'
