@@ -66,7 +66,9 @@ inductive Ph where
   | fail : Nat → Ph
   | ok : Nat → Ph
 
-/-- Three stages from `k0`: count, list, then the device.  The loop reads at most 16 devices. -/
+/-- Three stages from `k0`: count, list, then the device.  A count or list answer that is not `VK_SUCCESS` but
+is in the `none` category (`VK_INCOMPLETE`) leaves the device unset and the caller carries on with it, as
+nyn does; the missing list call is then a probe of nothing, so that the records stay in step.  The loop reads at most 16 devices. -/
 def physAt (a : Array Nat) (base k0 k idx : Nat) : Ph :=
   let inst := hv a 0
   if k = k0 then
@@ -74,16 +76,17 @@ def physAt (a : Array Nat) (base k0 k idx : Nat) : Ph :=
   else if k = k0 + 1 then
     let st := rd32 a (base + k0) 0
     let avail := rd32 a (base + k0) 4
-    if st ≠ 0 then Ph.fail (catOf st)
+    if st ≠ 0 then (if catOf st = fNone then Ph.call (opProbe []) else Ph.fail (catOf st))
     else if idx ≥ avail then Ph.fail fNotFound
     else
       let w := if avail > 16 then 16 else avail
       Ph.call (encCall (Call.mk sEnumeratePhysicalDevices [sc inst, bl 0, ou 0] [(1, p4 w)] [128] []))
+  else if rd32 a (base + k0) 0 ≠ 0 then Ph.ok 0
   else
     let st := rd32 a (base + k0 + 1) 0
     let written := rd32 a (base + k0 + 1) 132
     let dev := rd64 a (base + k0 + 1) (4 + 8 * (idx % 16))
-    if st ≠ 0 && st ≠ 5 then Ph.fail (catOf st)
+    if st ≠ 0 && st ≠ 5 then (if catOf st = fNone then Ph.ok 0 else Ph.fail (catOf st))
     else if idx ≥ written || dev = 0 then Ph.fail fNotFound
     else Ph.ok dev
 

@@ -275,6 +275,9 @@ def dvAfterFam (a : Array Nat) (n bits qf watcher pos3 phys : Nat) : List Nat :=
 
 def dvMain (a : Array Nat) (n bits idx qf p watcher : Nat) : List Nat :=
   let ending := fun (pos f : Nat) => dvEnd a n pos watcher f 0 0 0 0 0
+  if n > p && rd32 a p 0 ≠ 0 then ending (p + 1) (catOf (rd32 a p 0))
+  else if n > p + 1 && rd32 a (p + 1) 0 ≠ 0 && rd32 a (p + 1) 0 ≠ 5 then ending (p + 2) (catOf (rd32 a (p + 1) 0))
+  else
   match physAt a p 0 (if n ≤ p then 0 else 1) idx with
   | Ph.fail f => ending (p + 1) f
   | Ph.ok _ => ending (p + 1) fFaulted
