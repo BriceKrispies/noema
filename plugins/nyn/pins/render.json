@@ -2,7 +2,7 @@
   "_about": "Pins of the nyn render harness (WG-6271). render.poses refuses to run unless the launcher and, in serve mode, the supervisor have these SHA-256 values, and refuses an executable that fails the Noema-built gate. Re-pin with plugins/nyn/scripts/pin-render.ps1 after reviewing a change to either file.",
   "launcher": {
     "path": ".lake/build/bin/noema-sandbox-demo.exe",
-    "sha256": "03e3a948ecf3b8ab5718e00763a547b2fac331b0b1ed678b83994d013059b546"
+    "sha256": "5fabdcdbe48288dfda68d13aa9e4b208b2e7dc5df67637d4f5836ea2cbe49cc5"
   },
   "supervisor": {
     "path": "plugins/nyn/scripts/render-serve.ps1",
