@@ -1180,6 +1180,48 @@
    ["The table is hand-written; the audit does not check it against the code."],
    "capability":
    "Trusted base table with an evidence class per component (docs/SECURITY.md, Trusted base and audit coverage)"},
+  {"status": "implemented",
+   "source": "WG-6274.json",
+   "modules": ["Codegen.Code", "Codegen.C", "Codegen.Tail"],
+   "limitations":
+   ["TypeScript and Rust are design only (docs/design/c-emitter.md section 10); no printers for them exist.",
+    "The aggregate and function-value forms are exercised by the backend's runtime only through the structured model, not by a separate printer test."],
+   "capability":
+   "Structured code model: typed aggregates (Ty.agg, Decl.aggregate, field, mkAgg), function values (Ty.fn, funcRef, callInd), structured control flow (ite, switch, loop, break, continue); the C printer and the tail-call merger handle them; valley C output unchanged"},
+  {"status": "partial",
+   "source": "WG-6274.json",
+   "modules":
+   ["Codegen.Backend.Ir",
+    "Codegen.Backend.Lower",
+    "codegen/runtime/noema_rt.c"],
+   "limitations":
+   ["Effects (perform) are not implemented: the generated code calls nrt_perform, which reports stuck. Console and filesystem native cases are skipped by the agreement driver.",
+    "Floating-point primitives are not implemented (stuck); bytes get and set for f32 and f64 are not implemented.",
+    "Higher-order array primitives (fold, map) are not implemented.",
+    "Integers are 64-bit in C: an integer literal or result outside 64 bits is refused (stuck) rather than computed.",
+    "No garbage collector: a run allocates and never frees.",
+    "Lean's Int division and modulo are Euclidean, matched in the runtime; the fixed-width division uses truncation, as the specification's Int.tdiv and Int.tmod."],
+   "capability":
+   "Noema IR to C backend (Codegen.Backend): closures with environments, constructors and case, let, global calls, explicit failure, integer and boolean and string and fixed-width and byte-buffer and array primitives, generated as ingestible Noema definitions and printed through the Codegen C printer"},
+  {"status": "partial",
+   "source": "WG-6274.json",
+   "modules":
+   ["NoemaTests.CBackend",
+    "NoemaTests.CBackendTest",
+    "NoemaTests.NativeTest",
+    "NoemaTests.NativeTestMain"],
+   "limitations":
+   ["11 of 16 native cases agree; the 5 effect cases are skipped (see the backend's effects limitation), not counted as agreement.",
+    "The agreement driver compiles with the documented flags -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 and -w."],
+   "capability":
+   "Agreement of the C backend with the reference IR machine on the native differential cases: the ingested emitter runs on the reference machine, its C output is compiled with the pinned gcc and run in the sandbox, and its outcome line, console and exit code equal refRun's"},
+  {"status": "missing",
+   "source": "WG-6274.json",
+   "modules": [],
+   "limitations":
+   ["Not attempted: the emitter's input is a program value, and the generated main_entry takes no input. A decoder for the IR input, a stage entry point that reads it and the valley-scale memory use without a collector remain to be built."],
+   "capability":
+   "Bootstrap fixpoint: the emitter compiled through the backend emits itself, stage1 equals stage2 for emitted C, and the valley C is identical"},
   {"status": "partial",
    "source": "WG-6277.json",
    "modules":
@@ -1199,9 +1241,20 @@
     "maxProcs is the container's pids limit (processes and threads); a tool must declare enough for its thread pool (clang needs about 64).",
     "The argument vector and the wrapper are checked by Lean proofs; the engine's behaviour (network, mounts, read-only root) is tested (noema-container-test), not proven."],
    "capability":
-   "Isolated toolchain tier for tool objects (container tier): a tool object names an image by registry reference and manifest digest; the shell runs the binary in a fresh container under podman (WSL2 VM on Windows) with no network, a read-only root, the run's work directory as the only mount, pids/memory/CPU/wall limits, an in-image SHA-256 check of the binary, and the image digest in the result"}],
+   "Isolated toolchain tier for tool objects (container tier): a tool object names an image by registry reference and manifest digest; the shell runs the binary in a fresh container under podman (WSL2 VM on Windows) with no network, a read-only root, the run's work directory as the only mount, pids/memory/CPU/wall limits, an in-image SHA-256 check of the binary, and the image digest in the result"},
+  {"status": "implemented",
+   "source": "WG-6279.json",
+   "modules":
+   ["Noema.Compile.IRLive",
+    "Noema.Compile.IRLiveRun",
+    "Noema.Compile.IRLiveSim"],
+   "limitations":
+   ["A case alternative entered with a field count outside the arity set the annotation derived from the snapshot's type declarations gives bail; fastRun then recomputes on the reference machine",
+    "fastRun returns the trimmed machine's result only for literal values and failures; other outcomes are recomputed on the reference machine"],
+   "capability":
+   "Liveness-trimmed reference machine: frames and closures hold only the environment slots their continuation reads, so byte buffers and arrays bound in the environment are updated in place and the wall time per step no longer grows with the size of the data (WG-6260, WG-6279); proven to take the reference IR machine's steps in lock step (and, through lowering, Noema.run's)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 131,
-  "exported_theorems": 1458,
-  "constants_audited": 25449}}
+  "modules_audited": 134,
+  "exported_theorems": 1506,
+  "constants_audited": 26365}}

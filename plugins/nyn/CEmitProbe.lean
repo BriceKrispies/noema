@@ -463,9 +463,12 @@ def parseArgs : List String → Cfg → Cfg
   | _ :: r, c => parseArgs r c
   | [], c => c
 
-/-- One reference-machine run, kept out of line so its timing brackets exactly the run. -/
-@[noinline] def runRef (P : Program) (e : Noema.Expr) : IO (Outcome × Nat) := do
-  let r := Noema.run P 100000000000 (Noema.Config.start e)
+/-- One reference-machine run, kept out of line so its timing brackets exactly the run.  It runs on
+the liveness-trimmed machine (`Noema.Compile.fastRun`, WG-6279), which `fastRun_eq` proves returns
+`Noema.run`'s own outcome and step count: the reference machine's wall time grew with the size of
+the data (every frame kept the whole environment alive, so byte buffers were copied on update). -/
+@[noinline] def runRef (S : Snapshot) (e : Noema.Expr) : IO (Outcome × Nat) := do
+  let r := Noema.Compile.fastRun S 100000000000 e
   pure r
 
 def entryDef (name : String) (cod : Ty) (body : Noema.Expr) : ObjId × SemObject :=
@@ -739,8 +742,8 @@ def main (args : List String) : IO UInt32 := do
   -- once per step and overflows the stack on runs of this length (design note, verdict).
   let mut summary : List String := [s!"functions={picked.length} instructions={nInst} cBytes={cLean.utf8ByteSize} leanMs={leanMs}"]
   if !cfg.skipRef then
-    let P ← match revOf st.api (.obj []) with
-      | .ok rv => pure rv.snapshot.toProgram
+    let S ← match revOf st.api (.obj []) with
+      | .ok rv => pure rv.snapshot
       | .error _ => throw (IO.userError "no head revision")
     if cfg.perFn then
       -- reference-machine steps of lowering one function at a time, against its shape
@@ -749,11 +752,11 @@ def main (args : List String) : IO UInt32 := do
       let mut lowMs := 0
       for ((f, _), i) in picked.zipIdx do
         let one := lstE fnTy [.ref s!"cemit.input.f{i}" []]
-        let (_, sIn) ← runRef P (.app (.ref s!"{pre}.NynPlugin.inputOnly" []) one)
+        let (_, sIn) ← runRef S (.app (.ref s!"{pre}.NynPlugin.inputOnly" []) one)
         let l0 ← IO.monoMsNow
-        let (_, sLo) ← runRef P (.app (.ref s!"{pre}.NynPlugin.lowerOnly" []) one)
+        let (_, sLo) ← runRef S (.app (.ref s!"{pre}.NynPlugin.lowerOnly" []) one)
         let l1 ← IO.monoMsNow
-        let (_, sPr) ← runRef P (.app (.ref s!"{pre}.NynPlugin.printOnly" []) one)
+        let (_, sPr) ← runRef S (.app (.ref s!"{pre}.NynPlugin.printOnly" []) one)
         log s!"perfn {f.symbol} inst={f.instructions.size} regs={f.registers.size} blocks={f.blocks.size} input={sIn} lower={sLo - sIn} print={sPr - sLo} lowerPerInst={(sLo - sIn) / (max 1 f.instructions.size)}"
         pts := pts.push (f.instructions.size, f.instructions.size * f.registers.size, sLo - sIn)
         lowSteps := lowSteps + (sLo - sIn)
@@ -772,7 +775,7 @@ def main (args : List String) : IO UInt32 := do
                            ("cemit.main.linear", "full (linear render)")] do
       let e : Noema.Expr := .app (.ref entry []) (.lit .unit)
       let r0 ← IO.monoMsNow
-      let (o, steps) ← runRef P e
+      let (o, steps) ← runRef S e
       let r1 ← IO.monoMsNow
       let res := match o with
         | .value (.lit (.str s)) => s!"agrees-with-compiled-Lean={s == cLean} ({s.utf8ByteSize} bytes)"

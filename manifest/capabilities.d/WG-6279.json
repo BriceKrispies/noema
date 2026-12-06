@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Liveness-trimmed reference machine: frames and closures hold only the environment slots their continuation reads, so byte buffers and arrays bound in the environment are updated in place and the wall time per step no longer grows with the size of the data (WG-6260, WG-6279); proven to take the reference IR machine's steps in lock step (and, through lowering, Noema.run's)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Compile.IRLive",
+      "Noema.Compile.IRLiveRun",
+      "Noema.Compile.IRLiveSim"
+    ],
+    "limitations": [
+      "A case alternative entered with a field count outside the arity set the annotation derived from the snapshot's type declarations gives bail; fastRun then recomputes on the reference machine",
+      "fastRun returns the trimmed machine's result only for literal values and failures; other outcomes are recomputed on the reference machine"
+    ]
+  }
+]

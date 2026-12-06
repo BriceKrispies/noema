@@ -58,23 +58,35 @@ def ms (t0 t1 : Nat) : String :=
   let us := (t1 - t0) / 1000
   s!"{us / 1000}.{toString (us % 1000 + 1000) |>.drop 1}"
 
-def runCase (repo root : System.FilePath) (s : Snapshot) (n : Nat) (nativeOnly : Bool) :
+def runCase (repo root : System.FilePath) (s : Snapshot) (n : Nat) (nativeOnly ref noNative : Bool) :
     ExceptT String IO Unit := do
   let e := entry n
   let want : Int := (leafBytes * n : Nat)
   if let .error d := Check.infer s.toProgram [] [] e then throw s!"ill-typed entry: {reprStr d}"
-  -- kernel machine (skipped with --native-only: its wall time is not linear at the largest sizes)
+  -- kernel machine: the liveness-trimmed machine by default (`--ref`: the reference machine, whose wall
+  -- time is not linear at the largest sizes; `--native-only` skips both)
+  let p0 ← IO.monoNanosNow
+  let some lp := liveProgram s e | throw "lowering or annotation failed"
+  let some lpIn := liveProgram s (buildEntry n) | throw "lowering or annotation failed (input)"
+  let p1 ← IO.monoNanosNow
   let t0 ← IO.monoNanosNow
   let (kok, steps) : Bool × Nat := if nativeOnly then (true, 0) else
-    match runFast s.toProgram 100000000000 (.eval e [] []) with
-    | (.value (.lit (.int v)), k) => (v == want, k)
-    | (_, k) => (false, k)
+    if ref then
+      match runFast s.toProgram 100000000000 (.eval e [] []) with
+      | (.value (.lit (.int v)), k) => (v == want, k)
+      | (_, k) => (false, k)
+    else
+      match liveRun lp 100000000000 with
+      | (.value (.lit (.int v)), k) => (v == want, k)
+      | (_, k) => (false, k)
   let t1 ← IO.monoNanosNow
   let buildSteps : Nat := if nativeOnly then 0 else
-    (runFast s.toProgram 100000000000 (.eval (buildEntry n) [] [])).2
+    if ref then (runFast s.toProgram 100000000000 (.eval (buildEntry n) [] [])).2
+    else (liveRun lpIn 100000000000).2
   let renderSteps := steps - buildSteps
   if !nativeOnly then
-    IO.println s!"n={n}\tkernel done: render {renderSteps} steps (input {buildSteps}, {ms t0 t1} ms{if kok then "" else ", WRONG"})"
+    IO.println s!"n={n}	kernel{if ref then " (reference)" else " (trimmed)"} done: render {renderSteps} steps (input {buildSteps}, {ms t0 t1} ms{if kok then "" else ", WRONG"}; lower+annotate {ms p0 p1} ms; {(t1 - t0) / (max 1 steps)} ns/step)"
+  if noNative then return
   -- native backend
   let prog ← match lower s e with
     | .ok p => pure p
@@ -100,7 +112,9 @@ end TextBench
 open TextBench in
 def main (args : List String) : IO UInt32 := do
   let nativeOnly := args.contains "--native-only"
-  let ns := if args.all (· == "--native-only") then [10000, 100000, 1000000]
+  let ref := args.contains "--ref"
+  let noNative := args.contains "--no-native"
+  let ns := if args.all (fun a => a.startsWith "--") then [10000, 100000, 1000000]
     else args.filterMap String.toNat?
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with
@@ -110,7 +124,7 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll root
   let s ← ingestSnapshot
   for n in ns do
-    match ← (runCase repo root s n nativeOnly).run with
+    match ← (runCase repo root s n nativeOnly ref noNative).run with
     | .ok () => pure ()
     | .error e => IO.println s!"n={n}\tERROR {e}"
   return 0
