@@ -132,7 +132,13 @@ def sampleCalls : List Call :=
     c2 "Samples.arrBump" Samples.arrBump #[3, 4, 50] 2, c2 "Samples.arrBump" Samples.arrBump #[3, 4, 50] 9,
     c1 "Samples.arrOfList" Samples.arrOfList ([] : List Nat), c1 "Samples.arrOfList" Samples.arrOfList [9, 8, 7],
     c1 "Samples.arrLit" Samples.arrLit 4, c1 "Samples.arrNames" Samples.arrNames #["a", "b"],
-    c1 "Samples.arrFlags" Samples.arrFlags 3 ]
+    c1 "Samples.arrFlags" Samples.arrFlags 3,
+    c1 "Samples.arrToListMap" Samples.arrToListMap #[], c1 "Samples.arrToListMap" Samples.arrToListMap #[3, 4, 50],
+    c1 "Samples.arrHead" Samples.arrHead #[], c1 "Samples.arrHead" Samples.arrHead #[7, 8],
+    c1 "Samples.arrMk" Samples.arrMk [], c1 "Samples.arrMk" Samples.arrMk [4, 5, 6],
+    c1 "Samples.arrMatch" Samples.arrMatch #[], c1 "Samples.arrMatch" Samples.arrMatch #[7, 8, 9],
+    c1 "Samples.intCase" Samples.intCase (0 : Int), c1 "Samples.intCase" Samples.intCase (5 : Int),
+    c1 "Samples.intCase" Samples.intCase (-1 : Int), c1 "Samples.intCase" Samples.intCase (-4 : Int) ]
 
 /-- Run a call on the ingested program. -/
 def runCall (P : Program) (fuel : Nat) (c : Call) : String :=
@@ -158,7 +164,8 @@ def defaultConsts : List Name :=
    `Samples.Tree.toList, `Samples.subSat, `Samples.divNat, `Samples.modNat, `Samples.divInt,
    `Samples.modInt, `Samples.absDiff, `Samples.isEven, `Samples.both, `Samples.greet,
    `Samples.nameLen, `Samples.sameName, `Samples.arrRange, `Samples.arrSum, `Samples.arrGetOpt,
-   `Samples.arrBump, `Samples.arrOfList, `Samples.arrLit, `Samples.arrNames, `Samples.arrFlags,
+   `Samples.arrBump, `Samples.arrOfList, `Samples.arrLit, `Samples.arrNames, `Samples.arrFlags, `Samples.arrToListMap, `Samples.arrHead,
+   `Samples.arrMk, `Samples.arrMatch, `Samples.intCase,
    `Samples.floatScale, `Samples.shout, `Samples.usesFloat,
    `Samples.Maps.intSize, `Samples.Maps.intProbe, `Samples.Maps.strProbe]
 

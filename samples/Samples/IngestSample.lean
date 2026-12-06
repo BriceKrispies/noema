@@ -98,6 +98,29 @@ def arrNames (a : Array String) : Nat := (a.push "x").size
 
 def arrFlags (n : Nat) : Array Bool := Array.replicate n true
 
+/-- `Array.toList` then `List.map` (WG-6406). -/
+def arrToListMap (a : Array Nat) : List Nat := a.toList.map (fun x => x * 2)
+
+/-- `Array.toList` then a `match` on the list (WG-6406). -/
+def arrHead (a : Array Nat) : Nat :=
+  match a.toList with
+  | [] => 0
+  | x :: _ => x
+
+/-- The constructor and a `match` on the structure `Array` (WG-6406). -/
+def arrMk (l : List Nat) : Array Nat := Array.mk l
+
+def arrMatch (a : Array Nat) : Nat :=
+  match a with
+  | ⟨[]⟩ => 0
+  | ⟨x :: xs⟩ => x + xs.length
+
+/-- `Int` has a built-in representation: a `match` on its constructors (WG-6406). -/
+def intCase (i : Int) : Nat :=
+  match i with
+  | .ofNat k => k + 1
+  | .negSucc k => k * 10
+
 /-- Not ingestible: `Float`. -/
 def floatScale (x : Float) : Float := x * 2.5
 

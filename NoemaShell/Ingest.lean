@@ -43,7 +43,9 @@ structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`
 equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives listed in
 `Noema.Ingest.primNames`, and `Array` (WG-6253) with `size`, `push`, `getD`, `a[i]?`, `a[i]`
 (the bound proof is erased), `set` (proof erased), `set!`/`setIfInBounds`, `replicate`,
-`List.toArray` (so `#[...]`), `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
+`List.toArray` (so `#[...]`), `Array.toList`, the constructor `Array.mk` and a `match` on an `Array`
+(WG-6406: `Array` is a structure over a `List`, but its values are kernel arrays, so it is never ingested
+as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
 (see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
 `dite`, dependent types, `Float`, `UIntN` other than `UInt8`, `Char`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
@@ -167,11 +169,21 @@ def arrOpOf (n : Name) : Option (String × Nat × Nat × List Nat) :=
   else if n == ``Array.getInternal then some ("get", 4, 0, [1, 2])
   else if n == ``Array.replicate then some ("replicate", 3, 0, [1, 2])
   else if n == ``List.toArray then some ("ofList", 2, 0, [1])
+  else if n == ``Array.toList then some ("toList", 2, 0, [1])
   else if n == ``Array.empty then some ("empty", 1, 0, [])
   else if n == ``Array.mkEmpty || n == ``Array.emptyWithCapacity then some ("empty", 2, 0, [])
   else if n == ``GetElem?.getElem? then some ("get?", 7, 2, [5, 6])
   else if n == ``GetElem.getElem then some ("get", 8, 2, [5, 6])
   else none
+
+/-- Types whose values the IR represents natively (`trTy` maps them to the kernel's own types), so that
+their Lean constructors, projections and `casesOn` must not be read as an ingested algebraic type: a
+`match` over such a value would meet a kernel value that is not a constructor (WG-6406).  `Nat`, `Bool`
+and `Unit` have their own `casesOn` lowering, `Array` and `Int` are lowered in `trCases`, `.proj`
+and the constructor case of `trConst`; the others are refused. -/
+def builtinRepr (n : Name) : Bool :=
+  n == ``Nat || n == ``Int || n == ``Bool || n == ``String || n == ``Unit || n == ``PUnit ||
+    n == ``UInt8 || n == ``ByteArray || n == ``Array
 
 /-- `Array _` indexed by `Nat` (the collection and index arguments of a `GetElem` projection). -/
 def isArrayNatIndex (coll idx : Expr) : Bool :=
@@ -272,7 +284,7 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
     if !getElem || (args.size ≥ 2 && isArrayNatIndex args[0]! args[1]!) then
       if args.size != arity then fail' n.toString "partially or over-applied array operation"
       if op == "get?" then need ``Option
-      if op == "ofList" then need ``List
+      if op == "ofList" || op == "toList" then need ``List
       let elem ← trTy tv args[ti]!
       return .arr op elem (← vis.mapM fun i => tr tv args[i]!)
   -- primitives
@@ -292,6 +304,13 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   match env.find? n with
   | some (.ctorInfo cv) =>
     if args.size < cv.numParams + cv.numFields then fail' n.toString "partially applied constructor"
+    else if cv.induct == ``Array then
+      -- `Array.mk l` is `List.toArray l`
+      if args.size != 2 then fail' n.toString "over-applied constructor"
+      need ``List
+      return .arr "ofList" (← trTy tv args[0]!) [← tr tv args[1]!]
+    else if builtinRepr cv.induct then
+      fail' n.toString s!"constructor of {cv.induct}, which has a built-in representation"
     else
       need cv.induct
       let targs ← (args.extract 0 cv.numParams).toList.mapM (trTy tv)
@@ -344,6 +363,31 @@ partial def trCases (tv : TV) (n : Name) (_us : List Level) (args : Array Expr) 
     return .ite (← tr tv major) t f
   else if iName == ``PUnit || iName == ``Unit then
     withFields 0 0 fun _ b => tr tv b
+  else if iName == ``Int then
+    -- `ofNat k` for a non-negative value, `negSucc k` (the value `-(k+1)`) for a negative one
+    let pos ← withFields 0 1 fun ns b => do
+      let body ← tr tv b
+      match ns with
+      | [x] => return .letE x (.prim "Int.toNat" [.var "$m"]) body
+      | _ => fail' n.toString "Int.casesOn arity"
+    let neg ← withFields 1 1 fun ns b => do
+      let body ← tr tv b
+      match ns with
+      | [x] => return .letE x (.prim "Nat.sub" [.prim "Int.natAbs" [.var "$m"], .natLit 1]) body
+      | _ => fail' n.toString "Int.casesOn arity"
+    return .letE "$m" (← tr tv major)
+      (.ite (.prim "Int.lt" [.var "$m", .intLit 0]) neg pos)
+  else if iName == ``Array then
+    -- the one field of `Array.mk` is the array's list
+    let some elemTy := (← inferType major).consumeMData.getAppArgs[0]? | fail' n.toString "array element type"
+    need ``List
+    withFields 0 1 fun ns b => do
+      let body ← tr tv b
+      match ns with
+      | [x] => return .letE x (.arr "toList" (← trTy tv elemTy) [← tr tv major]) body
+      | _ => fail' n.toString "Array.casesOn arity"
+  else if builtinRepr iName then
+    fail' n.toString s!"casesOn of {iName}, which has a built-in representation"
   else
     need iName
     let mut alts : Array IngestAlt := #[]
@@ -377,6 +421,12 @@ partial def tr (tv : TV) (e : Expr) : M IngestTerm := do
       return .lam (← varName x.fvarId!) dom cod (← tr tv b)
   | .proj sn i s =>
     let env ← getEnv
+    if sn == ``Array then
+      -- `Array` is a structure over a `List`, but its values are kernel arrays: field 0 is `toList`
+      let some elemTy := (← inferType s).consumeMData.getAppArgs[0]? | fail' "proj" "array element type"
+      need ``List
+      return .arr "toList" (← trTy tv elemTy) [← tr tv s]
+    if builtinRepr sn then fail' "proj" s!"projection of {sn}, which has a built-in representation"
     let some (.inductInfo iv) := env.find? sn | fail' "proj" "projection of a non-structure"
     let [c] := iv.ctors | fail' "proj" "projection of a non-structure"
     let some (.ctorInfo cv) := env.find? c | fail' "proj" "unknown constructor"
@@ -391,6 +441,7 @@ end
 /-! ## Declarations -/
 
 def ingestType (n : Name) (iv : InductiveVal) : M Unit := do
+  if builtinRepr n then fail' n.toString "type with a built-in representation"
   if iv.isUnsafe then fail' n.toString "unsafe inductive type"
   if iv.numIndices ≠ 0 then fail' n.toString "indexed inductive family"
   let tps := (List.range iv.numParams).map fun i => s!"a{i}"

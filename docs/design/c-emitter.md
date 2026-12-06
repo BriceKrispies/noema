@@ -773,7 +773,7 @@ machine; stage 2 takes about 1.7 s.
   OS sandbox, with the backend's flags (`NoemaTests.CBackend.cflags`, `ldflags`). `noema-cstage build`
   is the stage driver's compile step; no host gcc is run by the C driver.
 * `noema-cbackend-test` (`NoemaTests/CBackendTest.lean`, WG-6324) runs the agreement corpus
-  (`NoemaTests/CBackendCorpus.lean`: the native differential cases and the corpus groups, 88 cases)
+  (`NoemaTests/CBackendCorpus.lean`: the native differential cases and the corpus groups, 90 cases)
   against the reference machine. The backend emits one C text for all cases (`Codegen.Backend.emitBatch`:
   program `i` is `p<i>`, one prelude, the runtime built with `NRT_BATCH`, where an outcome ends the case
   by a long jump). The pinned gcc compiles it once, and the executable runs once in the sandbox per

@@ -30,7 +30,10 @@ declaration that (transitively) refers to something missing or unsupported, repo
   primitive fails out of bounds, the translation guards it with the bound, as the source does:
   `getD a i d` is `if i < size a then a[i] else d`, `get? a i` gives `Option.some a[i]` or
   `Option.none` (the ingested `Option` type), `set! a i v` leaves `a` unchanged out of bounds.
-  `ofList l` is a recursive loop over the ingested `List` that pushes onto an empty array.  The
+  `ofList l` is a recursive loop over the ingested `List` that pushes onto an empty array, and
+  `toList a` a recursive loop over the indices that conses the elements from the last back to the first.
+  Lean's `Array` is a structure over a `List`; its constructor `Array.mk`, its projection `Array.toList`
+  and a `match` on it are these two operations, never an ingested `Array` type (WG-6406).  The
   array is always the last value a primitive receives from its binders, so an unshared array is
   updated in place by the runtime.
 
@@ -165,15 +168,15 @@ end
 
 /-- The array operations and their arities: `size a`, `push a x`, `get a i` (in bounds, proof
 erased), `getD a i d`, `get? a i`, `set a i v` (in bounds, proof erased), `set! a i v`,
-`replicate n v`, `ofList l`, `empty`. -/
+`replicate n v`, `ofList l`, `toList a`, `empty`. -/
 def arrOps : List (String × Nat) :=
   [("size", 1), ("push", 2), ("get", 2), ("getD", 3), ("get?", 2), ("set", 3), ("set!", 3),
-   ("replicate", 2), ("ofList", 1), ("empty", 0)]
+   ("replicate", 2), ("ofList", 1), ("toList", 1), ("empty", 0)]
 
 /-- Types an array operation's translation uses besides its element type. -/
 def arrOpRefs : String → List String
   | "get?" => ["Option"]
-  | "ofList" => ["List"]
+  | "ofList" | "toList" => ["List"]
   | _ => []
 
 mutual
@@ -413,6 +416,17 @@ def trArr (pre : String) (sg : Sig) (t : Ty) (op : String) (args : List NExpr) :
     let go := NExpr.fn "$go" "$xs" lt [] (.arrow aty [] aty)
       (.fn "$goAcc" "$acc" aty [] aty (.case (N.v "$xs") alts))
     .ok (N.app2 go l (.prim (.arrEmpty t) []))
+  | "toList", [a] => do
+    let (lst, kNil) ← ctorOf pre sg "List" "List.nil"
+    let (_, kCons) ← ctorOf pre sg "List" "List.cons"
+    let lt : Ty := .adt lst [t]
+    -- `go i acc` builds the list from the last element back to index 0
+    let nil := NExpr.con lst [t] kNil []
+    let cell := NExpr.con lst [t] kCons [.prim (.arrGet t) [N.v "$a", N.sub (N.v "$i") (N.int 1)], N.v "$acc"]
+    let step := N.app2 (N.v "$go") (N.sub (N.v "$i") (N.int 1)) cell
+    let go := NExpr.fn "$go" "$i" .int [] (.arrow lt [] lt)
+      (.fn "$goAcc" "$acc" lt [] lt (.ite (N.le (N.v "$i") (N.int 0)) (N.v "$acc") step))
+    .ok (.letE "$a" a (N.app2 go (.prim (.arrLen t) [N.v "$a"]) nil))
   | o, as => .error s!"unknown array operation '{o}' with {as.length} arguments"
 
 mutual

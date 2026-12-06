@@ -20,9 +20,11 @@ differential cases (`NativeTest.cases`).  Each is a snapshot of named Noema term
   and order (the order of finite-map keys);
 * `effectCases`: host effects with and without grants, path refusals, sorted listing, metadata and
   delete, a clock without its grant, console reads at end of input;
+* `ingestCases`: ingested Lean (the IR a frontend produces, translated by `Noema.Ingest.translate`):
+  `Array.toList` then `List.map`, `Array.mk`, a `match` on `Array` and a `match` on `Int` (WG-6406);
 * `failureCases`: checked integer overflow, an explicit `fail` in a closure.
 
-The corpus has 88 cases in all (`cases.length`): 16 native, 72 added here.
+The corpus has 90 cases in all (`cases.length`): 16 native, 74 added here.
 -/
 open Noema Noema.Compile Noema.Authority Noema.Backend NoemaShell NativeTest
 
@@ -312,6 +314,61 @@ def textCases : List Case :=
     mainCase "text: order of finite-map keys" (.prim .strLt [N.str "apple", N.str "apples"]) .bool,
     mainCase "text: built from bytes" (.prim .strOfBytes [.lit (.bytes ⟨#[104, 105]⟩)]) .str ]
 
+/-- Ingested Lean (WG-6406): the IR a frontend produces for `Array.toList`, `Array.mk`, a `match` on
+`Array` and a `match` on `Int`, translated by `Noema.Ingest.translate`, run through both sides.  Lean's
+`Array` is a structure over a `List`, but an ingested array is the kernel's array: reading the
+structure as an ingested type made `Array.toList` a `case` on an array ("case on a non-constructor"). -/
+def ingestObjects : List (ObjId × SemObject) :=
+  open Noema.Ingest in
+  let lst := fun (t : IngestTy) => IngestTy.adt "List" [t]
+  let ds : List IngestDecl :=
+    [ .type "List" ["a"] [⟨"List.nil", []⟩, ⟨"List.cons", [.tvar "a", lst (.tvar "a")]⟩],
+      .func "List.map" ["a", "b"] [("f", .fn (.tvar "a") (.tvar "b")), ("xs", lst (.tvar "a"))] (lst (.tvar "b"))
+        (.matchE "List" (.var "xs")
+          [.mk "List.nil" [] (.con "List" [.tvar "b"] "List.nil" []),
+           .mk "List.cons" ["h", "t"] (.con "List" [.tvar "b"] "List.cons"
+             [.app (.var "f") [.var "h"], .call "List.map" [.tvar "a", .tvar "b"] [.var "f", .var "t"]])]),
+      -- `a.toList.map (· * 2)`
+      .func "toListMap" [] [("a", .array .int)] (lst .int)
+        (.call "List.map" [.int, .int] [.lam "x" .int .int (.prim "Int.mul" [.var "x", .intLit 2]),
+          .arr "toList" .int [.var "a"]]),
+      -- `match a.toList with | [] => 0 | x :: _ => x`
+      .func "head" [] [("a", .array .int)] .int
+        (.matchE "List" (.arr "toList" .int [.var "a"])
+          [.mk "List.nil" [] (.intLit 0), .mk "List.cons" ["h", "t"] (.var "h")]),
+      -- `match a with | ⟨[]⟩ => 0 | ⟨x :: xs⟩ => x` (the structure's field is `toList`)
+      .func "unwrap" [] [("a", .array .int)] .int
+        (.letE "l" (.arr "toList" .int [.var "a"])
+          (.matchE "List" (.var "l")
+            [.mk "List.nil" [] (.intLit 0), .mk "List.cons" ["h", "t"] (.var "h")])),
+      -- `(Array.mk a.toList).size`, the round trip
+      .func "roundTrip" [] [("a", .array .int)] .int
+        (.arr "size" .int [.arr "ofList" .int [.arr "toList" .int [.var "a"]]]),
+      -- `match i with | .ofNat k => k + 1 | .negSucc k => k * 10`
+      .func "intCase" [] [("i", .int)] .int
+        (.letE "$m" (.var "i")
+          (.ite (.prim "Int.lt" [.var "$m", .intLit 0])
+            (.letE "k" (.prim "Nat.sub" [.prim "Int.natAbs" [.var "$m"], .natLit 1])
+              (.prim "Nat.mul" [.var "k", .natLit 10]))
+            (.letE "k" (.prim "Int.toNat" [.var "$m"]) (.prim "Nat.add" [.var "k", .natLit 1])))) ]
+  match translate "lean" ds with
+  | .ok os => os
+  | .error _ => []
+
+def ingestCases : List Case :=
+  let c (n : String) : NExpr := .ref s!"lean.{n}" []
+  let ints (xs : List Int) : NExpr := arrOf .int (xs.map N.int)
+  [ { name := "ingested: Array.toList then List.map", objects := ingestObjects,
+      defs := [main1 (.adt "lean.List" [.int]) (.app (c "toListMap") arrInts)],
+      expect := "{\"outcome\":\"value\",\"value\":{\"con\":\"lean.List\",\"tag\":1,\"fields\":[{\"int\":2},{\"con\":\"lean.List\",\"tag\":1,\"fields\":[{\"int\":4}," },
+    { name := "ingested: Array.toList, Array.mk and Int match", objects := ingestObjects,
+      defs := [main1 (.array .int) (arrOf .int
+        [ .app (c "head") (ints []), .app (c "head") arrInts, .app (c "unwrap") (ints [7, 8]),
+          .app (c "roundTrip") (ints []), .app (c "roundTrip") arrInts,
+          .app (c "intCase") (N.int 0), .app (c "intCase") (N.int 5),
+          .app (c "intCase") (N.int (-1)), .app (c "intCase") (N.int (-4)) ])],
+      expect := "{\"outcome\":\"value\",\"value\":{\"array\":[{\"int\":0},{\"int\":1},{\"int\":7},{\"int\":0},{\"int\":3},{\"int\":1},{\"int\":6},{\"int\":0},{\"int\":30}]}" } ]
+
 /-- Failures that end a run with a failure outcome: checked overflow, `fail` inside a closure. -/
 def failureCases : List Case :=
   [ mainCase "failure: i32 checked add overflows" (.prim (.iBin .addChecked .i32) [.lit (.i32 0x7fffffff), .lit (.i32 1)])
@@ -329,6 +386,6 @@ def identityCase : Case :=
 /-- The whole corpus: the native differential cases, then the groups above. -/
 def cases : List Case :=
   NativeTest.cases ++ floatCases ++ arrayCases ++ effectCases ++ IntGroup.intCases ++ bigCases ++
-    closureCases ++ adtCases ++ bytesCases ++ textCases ++ failureCases
+    closureCases ++ adtCases ++ bytesCases ++ textCases ++ ingestCases ++ failureCases
 
 end NoemaTests.CBackendCorpus
