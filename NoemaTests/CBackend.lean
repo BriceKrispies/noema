@@ -50,11 +50,15 @@ one is refused by the backend, with its name. -/
 def refusedOps : List String :=
   ["host.net.connect", "host.net.listen", "host.net.resolve", "host.tool.run"]
 
-/-- Kind codes of the runtime's operation table (the order of `Noema.Authority.Kind.all`). -/
+/-- Kind codes of the runtime's operation table (the order of `Noema.Authority.Kind.all`); the
+window and input kinds (14 to 21, WG-6286) are decided by `codegen/runtime/noema_win.c`. -/
 def kindCode : Noema.Authority.Kind → Option Nat
   | .consoleWrite => some 0 | .consoleRead => some 1 | .clock => some 2 | .random => some 3
   | .fsRead => some 4 | .fsWrite => some 5 | .fsCreate => some 6 | .fsDelete => some 7
   | .fsList => some 8 | .fsMeta => some 9
+  | .windowOpen => some 14 | .windowClose => some 15 | .windowTitle => some 16
+  | .windowPlace => some 17 | .windowInfo => some 18
+  | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
   | _ => none
 
 def primCode (p : Prim) : Except String (String × List Nat) :=
@@ -304,6 +308,6 @@ def cflags : List String :=
 /-- The stack the generated program may use: 1 GiB reserved (not committed). -/
 def stackBytes : Nat := 1073741824
 
-def ldflags : List String := [s!"-Wl,--stack,{stackBytes}"]
+def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32"]
 
 end NoemaTests.CBackend

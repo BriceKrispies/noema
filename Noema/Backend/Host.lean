@@ -167,6 +167,16 @@ inductive HostAction where
   /-- run the external tool `tool` (a `tool` object's identity) with JSON `values` and
   JSON `inputs` (`Noema.Tool.decRequest`).  Performed only by the shell's tool broker. -/
   | toolRun (tool values inputs : String)
+  /-- window and input actions: performed only by the shell's window executor (the model host
+  has no windows).  Handles are the executor's; `title` is UTF-8. -/
+  | windowOpen (title : String) (width height : Int)
+  | windowClose (h : Int)
+  | windowTitle (h : Int) (title : String)
+  | windowPlace (h x y width height style : Int)
+  | windowInfo (h : Int)
+  | inputCapture (h mode : Int)
+  | inputShow (visible : Bool)
+  | inputPoll
 
 def networkRefused : String :=
   "network unavailable: the sandbox gives native programs no network"
@@ -191,6 +201,15 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .fsMeta, .lit (.str p) => (pathArg p).map .fsMeta
   | .fsWrite, .con _ 0 [.lit (.str p), .lit (.str d)] => (pathArg p).map (.fsWrite · d)
   | .toolRun, .con _ 0 [.lit (.str t), .lit (.str v), .lit (.str i)] => some (.toolRun t v i)
+  | .windowOpen, .con _ 0 [.lit (.str t), .lit (.int w), .lit (.int h)] => some (.windowOpen t w h)
+  | .windowClose, .lit (.int h) => some (.windowClose h)
+  | .windowTitle, .con _ 0 [.lit (.int h), .lit (.str t)] => some (.windowTitle h t)
+  | .windowPlace, .con _ 0 [.lit (.int h), .lit (.int x), .lit (.int y), .lit (.int w), .lit (.int v), .lit (.int s)] =>
+      some (.windowPlace h x y w v s)
+  | .windowInfo, .lit (.int h) => some (.windowInfo h)
+  | .inputCapture, .con _ 0 [.lit (.int h), .lit (.int m)] => some (.inputCapture h m)
+  | .inputShow, .lit (.bool b) => some (.inputShow b)
+  | .inputPoll, .lit .unit => some .inputPoll
   | _, _ => none
 
 def _root_.Noema.Authority.Kind.isNet : Kind → Bool
@@ -268,6 +287,7 @@ def RefHost.exec (h : RefHost) : HostAction → Except String (IRValue × RefHos
     | some d => .ok (.lit (.int d.utf8ByteSize), h)
     | none => .error "no such file"
   | .toolRun _ _ _ => .error "tool runs are performed by the shell's tool broker, not the model host"
+  | _ => .error "window and input requests are performed by the shell's window executor, not the model host"
 
 /-- `irRun` with an accumulator: tail recursive, so a long run needs no stack. -/
 def irDrive (prog : IRProgram) : Nat → IRConfig → Nat → IROutcome × Nat

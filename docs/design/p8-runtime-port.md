@@ -1,0 +1,322 @@
+# P8 runtime port: inventory, plan and the window and input slice (WG-6286)
+
+Parent: WG-6276 (P8, port nyn's C runtime and executors into Noema definitions). This note is the
+inventory that WG-6286 requires before any port, the general interface the slice adds, and the
+plan the remaining P8 milestones follow. Line numbers refer to `C:/dev/rho/executors/effect/`
+(read only) and to this worktree.
+
+## 1. Inventory of nyn's window and input executor
+
+Source: `executors/effect/nyn_effects.c` (10,202 lines in all). The window section runs from
+about line 8415 to 9310 and the input section from about 9297 to 10202. Both are `static` functions
+of that one translation unit; no other nyn file calls them except through the family table.
+
+### 1.1 Protocol served
+
+The window family (code 3, `NYN_PROGRAM_FAMILY_WINDOW`) and the input family (code 2,
+`NYN_PROGRAM_FAMILY_INPUT`) are rows of `nyn_program_families` (`nyn_effects.c:7877`). The wire
+protocol is documented in `executors/effect/nyn_effects.h:1518-1576` (window) and
+`nyn_effects.c:9370-9470` (input). The envelope is a `nyn_program_envelope` (family, kind,
+identity, payload range); the reply or event is a `nyn_program_queue` entry.
+
+| Family / kind | Direction | Payload | Handler |
+|---|---|---|---|
+| window 0 `OPEN` | command | u32 w, u32 h, UTF-8 title | `nyn_window_open` 8931 → `OPENED` (3) with u64 handle, 0 on refusal |
+| window 1 `SET_TITLE` | command | u64 handle, title | `nyn_window_set_title` 8981 → `ANSWERED` (4) |
+| window 2 `CLOSE` | command | u64 handle | `nyn_window_close` 9001 → `ANSWERED` (4) |
+| window 8 `PRESENT_PIXELS` | command | handle, w, h, BGRA rows (inline, 64 KB cap) | `nyn_window_present` 9082 → `PRESENTED` (9) |
+| window 10 `PRESENT_PIXELS_REF` | command | handle, w, h, descriptor to program storage | same, `nyn_window_present_reply` 9161 |
+| window 5 `RESIZED` | event | u64 handle, client w, h | emitted from `WM_SIZE` (8722 procedure) |
+| window 6 `CLOSE_REQUESTED` | event | u64 handle | `WM_CLOSE`; the window is not destroyed |
+| window 7 `FOCUS` | event | u64 handle, u8 gained | `WM_SETFOCUS` / `WM_KILLFOCUS` |
+| input 0x10 `CAPTURE_CURSOR` | command | u32 mask (bit 0 confine) | `nyn_input_capture` 10094 → `CAPTURE_ANSWERED` (0x12) |
+| input 0x11 `SHOW_CURSOR` | command | u32 mask (bit 0 visible) | `nyn_input_show` 10120 → `SHOW_ANSWERED` (0x13) |
+| input 0x14 `POINTER_CAPTURE` | command | u32 state: none 0, follow focus 1, input sink 2, captured 3 | `nyn_input_pointer_set` 10136 → `POINTER_CAPTURE_ANSWERED` (0x15) |
+| input 1 `KEY` | event | u32 VK code, u8 down | `WM_INPUT` via `nyn_input_raw` 9904 |
+| input 2 `MOUSE_MOVE` | event | i32 dx, i32 dy (summed per step) | `nyn_input_flush_move` 9642 |
+| input 3 `MOUSE_BUTTON` | event | u8 button, u8 down | `nyn_input_button` 9656 |
+| input 4 `PAD` | event | XINPUT_STATE per slot | `nyn_input_poll_pads` 9964 (program thread) |
+| input 5 `WHEEL` | event | i32 delta | `nyn_input_wheel` 9682 |
+| input 6 `CLIENT_PRESS` | event | u8 button | `WM_LBUTTONDOWN` and friends, client area only |
+| input 7 `POINTER_AT` | event | u64 handle, i32 x, i32 y | `nyn_input_report_position` 9771 |
+
+Replies: `WINDOW_ANSWER_*` (DONE 0, NO_SUCH_WINDOW 1, REFUSED 2) and `INPUT_ANSWER_*` (DONE 0,
+NO_WINDOW 1, REFUSED 2). Window handles are `(generation << 8) | (slot + 1)`, 8 slots, titles up to
+256 bytes, edges up to 16,384 pixels (`nyn_effects.c:8406-8409`). The event queue holds
+`NYN_WINDOW_QUEUE_EVENTS` entries with a `NYN_WINDOW_INPUT_LIMIT` reserve and counts dropped
+events (`nyn_window_dropped_events`, 8508).
+
+Consumers outside the section: `nyn_effect_device_present.h` (Vulkan surface from the HWND, via
+`nyn_window_native_of`, `nyn_window_instance_of`, `nyn_window_open_for_device`,
+`nyn_window_close_for_device`), and `nyn_effect_device_present.h`'s presentation path. The Vulkan
+device executor therefore depends on the window section; a Noema window executor has to offer the
+same HWND and instance to it, or the device family moves with it (P8 milestone, section 4).
+
+### 1.2 Threads
+
+One window thread (`nyn_window_thread_main` 8818) owns every window and pumps messages all the
+time. Commands reach it as `nyn_window_call` posted with `NYN_WINDOW_WM_CALL` and answered by an
+event (`nyn_window_run` 8888). Input state lives on that thread (`nyn_input_*` globals from 9569).
+`nyn_program_poll` (9355) runs the per-step part on the program thread.
+
+### 1.3 Win32 calls
+
+From the section (counts are call sites in lines 7750-10202):
+
+- Window: `RegisterClassExW`, `CreateWindowExW` (3), `AdjustWindowRect`, `ShowWindow`,
+  `DestroyWindow`, `SetWindowTextW`, `DefWindowProcW`, `GetModuleHandleW`, `LoadCursorW`,
+  `PostMessageW`, `PeekMessageW`, `TranslateMessage`, `DispatchMessageW`,
+  `MsgWaitForMultipleObjectsEx`, `CreateThread`, `CreateEventW`, `SetEvent`, `WaitForSingleObject`.
+- Geometry and pointer: `GetClientRect` (5), `ClientToScreen` (3), `ScreenToClient` (2),
+  `GetCursorPos` (2), `ClipCursor` (6), `ShowCursor` (4), `GetForegroundWindow` (4).
+- Raw input: `RegisterRawInputDevices` (3), `GetRawInputData` (2), message `WM_INPUT`.
+- XInput: `LoadLibraryA`, `LoadLibraryW`, `GetProcAddress` (xinput1_4.dll and fallbacks).
+- Presentation: `GetDC`, `ReleaseDC` (GDI blit for `PRESENT_PIXELS`), `QueryPerformanceCounter`.
+- Not used anywhere in the section: `SetProcessDpiAwareness`, `SetProcessDpiAwarenessContext`,
+  `GetDpiForWindow`, `MonitorFromWindow`, `GetMonitorInfoW`, `WM_DPICHANGED`,
+  `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE`, `WM_GETMINMAXINFO`, `SystemParametersInfoW`
+  (work area), `GetWindowPlacement` / `SetWindowPlacement`. Grepping `nyn_effects.c` for DPI finds
+  nothing.
+
+### 1.4 Root causes of the reported symptoms
+
+Each symptom is traced to the code, so the Noema design fixes the cause and not the symptom.
+
+1. **Window opens half off-screen.** `nyn_window_open` (8931) calls `CreateWindowExW` with
+   `CW_USEDEFAULT` for position and the frame-adjusted size, then `ShowWindow`. The process is
+   DPI-unaware, so Windows lays the window out in virtualised pixels and scales it, and nothing
+   clamps the rectangle to the monitor's work area or restores a saved placement. On a 4096x1152
+   logical desktop at 125 % the cascade position and the unscaled size overrun the visible area.
+2. **Snaps back when dragged.** `nyn_input_hold` (9826) re-asserts `ClipCursor` to a 16-pixel square
+   at the client centre on every `nyn_input_track` call (9826 via 10056), and `nyn_input_track` runs
+   on `WM_MOVE`, `WM_SIZE`, `WM_SETFOCUS` and every service step (8722, 10074). While the title bar
+   is dragged the system runs a modal move loop that dispatches `WM_MOVE` but not the program's
+   step, and the clip is re-asserted at the old centre each message, so the pointer and the window
+   fight. Nothing handles `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE`, so the clip is never released for
+   the duration of the drag.
+3. **No release key.** Capture ends only on a program command, focus loss, or a step that finds the
+   window not foreground (9854, 10074). Esc is not read anywhere, and there is no Alt+Enter.
+
+## 2. The Noema-native host interface (general, in core)
+
+Core (`Noema/Authority/Host.lean`, `NoemaShell/Rt.lean`, the C backend in `codegen/`) gains only
+general capabilities: a windowing and input vocabulary of host effect operations under the
+`host.` prefix, with the same default-deny authority as the existing console and filesystem kinds.
+Nothing in it names nyn's envelope, its families or its byte layout. The nyn-specific adapter
+(the envelope and reply encoding of section 1.1) lives in `plugins/nyn`.
+
+### 2.1 Operations
+
+Each operation is a `host.*` effect with a closed signature (`Noema.Authority.Kind.decl`). Subjects
+are unscoped for now: a window is named by a handle the runtime issues, and the runtime refuses
+a stale handle as a host error (the run ends with its structured outcome), not as an authority question.
+
+| Operation | Argument | Answer | Meaning |
+|---|---|---|---|
+| `host.window.open` | `WindowOpen(title, width, height)` | int handle (0 refused) | create a window at a placement chosen by the policy (section 3) |
+| `host.window.close` | int handle | unit | destroy the window |
+| `host.window.title` | `WindowTitle(handle, title)` | unit | set the title |
+| `host.window.place` | `WindowPlace(handle, x, y, width, height, style)` | unit | move and size the window to an outer rectangle the policy computed; style 0 overlapped frame, 1 borderless (WS_POPUP) |
+| `host.window.info` | int handle | `WindowInfo` record of 16 integers (section 3.1) | facts the placement and DPI policy reads |
+| `host.input.capture` | `InputCapture(handle, mode)` | unit | apply a pointer capture state (mode: none, confined, held) |
+| `host.input.show` | bool | unit | show or hide the cursor |
+| `host.input.poll` | unit | str (events, one per line, section 2.3) | drain the event stream: keys, presses, raw moves, wheel, focus, resize, close request, move/size loop begin and end, DPI change |
+
+The event stream is text (UTF-8, one event per line) so that the kernel's `Lit` values need no
+binary payload. Facts are a typed record, not text, so that policy reads fields and not strings.
+Window pixels are out of slice 1 (section 8).
+
+### 2.2 Authority
+
+`Kind` (in `Noema/Authority/Host.lean`) gains `windowOpen | windowClose | windowTitle | windowPlace |
+windowInfo | inputCapture | inputShow | inputPoll` with C-runtime kind codes 14 to 21, after the network
+and tool kinds (10 to 13, refused by the backend), so that codes 0 to 9 keep their meaning (the C
+backend's `kindCode`, `NoemaTests/CBackend.lean`, is the code table). Every new kind is default-denied: `authorize` denies it unless the run's
+effective authority (requested, permitted and granted, `Noema/Authority/Policy.lean`) covers it. No
+program constructs a policy, so a program cannot grant itself a window. The sandboxed run's manifest
+lists the window kinds with the same four-way split as the others.
+
+Window and input operations are never network-like, so `hostPlan` (`Noema/Backend/Host.lean`) decides
+them exactly as it decides the filesystem kinds, and `hostPlan_none` (no request reaches the host
+under empty authority) holds for them unchanged.
+
+### 2.3 The C shim
+
+`codegen/runtime/noema_win.c` is the one OS-facing file of the slice. It is mechanism only: it creates
+and destroys windows, moves them, reads facts (monitor work area, DPI, placement, client size),
+registers raw input, clips and hides the cursor when told, and turns window messages into the text
+events above. It makes no placement, DPI or capture decision. It is listed in the trusted base
+(`docs/SECURITY.md`, section "Windows and input"). Its size is in section 3.4.
+
+## 3. Windows conventions as Noema policy
+
+Policy is Noema definitions in `Noema/Host/WindowPolicy.lean` (`Noema.Host.Window.defs`), written
+in the named construction vocabulary of `Noema.Build.Named`. They are type-checked, lowered and
+compiled to C by Noema's backend (`NoemaTests.CBackend.emitC`), and the C runs on the same inputs
+as the reference machine (section 3.5).
+
+### 3.1 Placement (DPI and work area)
+
+Process DPI awareness is per-monitor v2 (the shim calls `SetProcessDpiAwarenessContext` with
+`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` on the first window). `host.window.info` gives the
+monitor's work area and rectangle, its DPI, the frame size at that DPI (outer minus client, from
+`AdjustWindowRectExForDpi`), and the restored windowed rectangle if one was recorded. The policy
+`window.place(handle, info, width, height, mode)` returns a `WindowPlace`:
+
+1. Physical client size = round(logical × DPI / 96); the outer size adds the frame.
+2. The outer size is cut to the work area (never the full monitor, so the taskbar is kept clear).
+3. Mode 0 (windowed): a restored rectangle, if one exists, is sized to the work area and clamped
+   into it; otherwise the window is centred on the work area. Style 0.
+4. Mode 1 (Alt+Enter, borderless fullscreen): the whole monitor rectangle, style 1.
+
+`host.window.place` applies the result. The shim never uses `CW_USEDEFAULT`; a window is created
+hidden and unplaced, so nothing is shown before the policy has placed it.
+
+### 3.2 Pointer capture (state machine)
+
+Capture is two pure definitions over integer codes (0 free, 1 confined to the client area, 2 held
+at the centre for relative look). The program keeps the requested mode and the executor applies
+the mode `window.applied` returns:
+
+- `window.applied(requested, foreground, loop)`: the requested mode while the window is the
+  foreground and no move or size loop runs, free otherwise. This is the only place the mode is
+  decided per state change; it is never re-asserted per frame.
+- `window.after(requested, event, arg)`: escape (1), focus lost (2) and window closed (3) end the
+  request (mode 0); a request (4) sets the mode to its argument when that is 0 to 2; a client-area
+  press (5) gives consent to confinement when nothing is requested.
+
+A move or size loop is the one case the executor handles without the program: the system runs the
+loop inside a message dispatch, so no program step runs during it. The executor therefore releases
+the pointer on entry to a loop and re-applies the requested mode on exit (`window.applied` with
+`loop` = 0 after the exit event). The request itself is kept across the loop, so a drag never
+snaps back and the pointer is not left clipped to a stale position.
+
+Alt+Enter is a placement change (`window.place` with mode 1, then mode 0 to restore), not a
+capture change.
+
+### 3.3 What the windows conventions require that nyn does not have
+
+| Convention | nyn today | Noema policy |
+|---|---|---|
+| per-monitor v2 DPI | not set (grep finds no DPI call) | section 3.1, the shim sets it |
+| work-area clamp, restored placement | `CW_USEDEFAULT`, no clamp | section 3.1 |
+| capture by consent, released on Esc, focus loss, move/size | held every step, no Esc, no move loop | section 3.2 |
+| Alt+Enter borderless fullscreen | absent | section 3.2 and 3.1 mode 1 |
+
+### 3.4 Size (measured on this worktree)
+
+| Artifact | Lines | Role |
+|---|---|---|
+| `codegen/runtime/noema_win.c` | 432 | the trusted OS shim: mechanism only (create, place, facts, cursor clip and show, raw mouse, text events) |
+| `Noema/Host/WindowPolicy.lean` | 120 | policy as Noema definitions: placement (1 definition), applied and after (2) |
+| `codegen/runtime/noema_rt.c`, window part | about 110 added | dispatch of kinds 14 to 21 by argument shape, and the record of the facts |
+| `Noema/Authority/Host.lean`, window part | about 60 added | the eight kinds, their signatures and shapes |
+
+nyn's section for comparison: about 880 lines of window code and about 900 of input code in
+`nyn_effects.c`, most of which is the protocol adapter (M4) and the pad and trace paths.
+
+### 3.5 Checked on the reference machine and the C output (not in the routine suite)
+
+Run on 2026-12-06 as a one-off elaboration and sandboxed demo (not committed as tests):
+
+| Case | Expected (owner display: 5120x1440 physical, DPI 120, work area 5120x1400, frame 20x49) | Reference and C |
+|---|---|---|
+| windowed 1600x900, no restored rectangle | outer 2020x1174 at (1550, 113) | equal |
+| windowed 1600x900, restored (6000,100)-(7000,900) | 1000x800 at (4120, 100), clamped in | equal |
+| windowed 8000x2000 | outer cut to 5120x1400 at (0, 0) | equal (reference) |
+| fullscreen | monitor 5120x1440 at (0, 0), style 1 | equal (reference) |
+| `window.applied` (2,1,0), (2,0,0), (2,1,1) | 2, 0, 0 | equal (reference) |
+| `window.after` escape, press from free, request 2, request 7 | 0, 1, 2, 1 | equal (reference) |
+
+The C of the first two rows was built with the pinned gcc (`-luser32`) and run in the sandbox
+(`noema-sandbox-demo.exe`, 8 GiB cap): both outcome lines equal the reference. The other rows
+are reference only; the coordinator adds them as one routine case with the next stack.
+
+## 4. Port plan (P8 milestones, by dependency)
+
+Each milestone is a child of WG-6276 and begins only when the milestone it depends on has landed.
+
+1. **M1, interface and authority** (landed, WG-6286): the vocabulary of section 2, the C backend kind
+   codes, the trusted-base row, and the capabilities manifest (`manifest/capabilities.d/WG-6286.json`).
+2. **M2, the C shim and its dispatch** (landed): `codegen/runtime/noema_win.c` and the dispatch of
+   kinds 14 to 21 in `codegen/runtime/noema_rt.c`. Compiled with the pinned gcc without warnings and
+   run once as a sandboxed demo through the policy programs (section 3.5); no window was opened.
+3. **M3, policy as Noema definitions** (placement and capture landed, section 3): the definitions
+   in `Noema/Host/WindowPolicy.lean`, their reference results and C output (section 3.5). Open within
+   M3: a routine reference case in the suite, the look-button consent (a button held gives confinement
+   to held), and the persisted restored placement across runs (the policy has only the rectangle the
+   executor recorded in this process).
+4. **M4, nyn-protocol adapter in `plugins/nyn`**: translates the envelope of section 1.1 to the
+   host operations of section 2 and back. Depends on M2 and M3.
+5. **M5, device family**: the Vulkan presentation (`nyn_effect_device_present.h`) takes an HWND from
+   the Noema window executor, and the device family's own surface code moves with it. Depends on M2.
+6. **M6, the valley link**: the valley exe links the Noema executor for families 2 and 3. Depends on
+   M4 and M5 (section 5 explains why M4 alone does not remove nyn's code from the link).
+7. **M7, golden-1 gate and trace replay on the fully Noema-built exe**: the coordinator's GPU turn
+   (WG-6276's acceptance criteria). Depends on M6.
+
+## 5. How the valley links the executor, and what is still open
+
+The valley exe is built from the C that Noema emits (`out/cemit/valley.c`, WG-6270) plus the Noema
+runtime. Its link recipe is in `plugins/nyn/CEmitProbe.lean` (`gccArgsF`, the pinned gcc). The nyn
+render executable is built by nyn's own toolchain and links `nyn_effects.c` whole. The window and
+input section there is not a separable object: its functions are `static` in `nyn_effects.c`, and the
+family table `nyn_program_families` (7877) is `static` too.
+
+**The Noema side, done (M2, M3).** The runtime text is `codegen/runtime/noema_rt.c` followed by
+`codegen/runtime/noema_win.c` (one translation unit, as `NoemaTests/CBackendTest.lean` already passes
+the runtime). The link adds `-luser32` (`NoemaTests/CBackend.lean`, `ldflags`). The valley link
+recipe changes in the same two ways: the runtime text gains `noema_win.c`, and the link gains
+`-luser32`. Nothing else in the recipe changes.
+
+**The nyn side, not done (M4 to M6).** Linking the Noema executor for families 2 and 3 instead of
+nyn's window code needs the executor to answer nyn's envelopes. Two things block that without a
+change to nyn:
+
+- nyn's window and input code is `static` in `nyn_effects.c`, with its family table, so the valley
+  cannot replace it at link time (section 6);
+- the valley program does not yet emit `host.window.*` or `host.input.*` requests: the nyn-protocol
+  adapter (M4) translates nyn's commands to these requests and the events back.
+
+So the slice delivers the linkable object (`noema_win.c`, compiled to `noema_win.o` in the link), the
+adapter contract (section 1.1 against section 2.1), and the open decision. It does not change the
+valley's link, and no windowed run is possible until M4 and the decision land.
+
+## 6. Decision for the owner
+
+Dropping nyn's window and input code from the valley link needs one of:
+
+- (a) a minimal seam in `nyn_effects.c` (owner-approved): the family table becomes a parameter, or
+  the window and input sections move to their own file. Smallest change, touches nyn;
+- (b) the Noema executor replaces all of `nyn_effects.c` for the valley, which is P8's end state and
+  needs the device family too (M5).
+
+This slice does not choose. Under (a) M6 is a one-line change in the valley link recipe plus the
+seam; under (b) M6 waits for M5.
+
+## 7. Evidence that golden-1 and trace replay are unaffected
+
+Measured on this worktree and on the golden inputs, not assumed:
+
+- The golden-1 inputs (`plugins/nyn/examples/render/golden1.env.json`) and the recorded RPC golden
+  (`plugins/nyn/examples/rpc/render-golden.jsonl`) contain no `window` or `host.window` text
+  (grep count 0 in both). The render server's grants are `readGrants := [world, spv]` and inputs
+  (`plugins/nyn/NynPlugin/Render.lean:165`), with no window or input grant.
+- The new kinds are appended after the existing ones. Their codes are 14 to 21. A program that does
+  not perform them, or a run under the existing grants, reaches none of the new code, and
+  `authorize` denies them under default-deny. The render server is headless and does not call the
+  window executor; no code path of golden-1 is touched by the change.
+- The trace (`NYN_HOST_TRACE`) records performed host requests. No recorded trace contains a
+  window or input request, so replay of the existing traces is unchanged by construction. The
+  input-side replay (WG-6271) replays nyn's recorded events, which come from nyn's executor and are
+  not produced by the Noema shim.
+- The full golden-1 gate and the trace replay on a Noema-built exe with windows are coordinator
+  GPU turns (M7). Nothing in this slice runs them.
+
+## 8. What this slice does not do
+
+- No window pixel presentation (`PRESENT_PIXELS`) in the Noema executor: M5 with the device family.
+- No Vulkan surface: the Vulkan family keeps nyn's executor until M5.
+- No change to nyn or to `plugins/nyn` beyond what the owner's rule allows (section 6).
+- The `--fly` coordinator command is written in the slice report, not run here: it needs the owner's
+  display and a window session.

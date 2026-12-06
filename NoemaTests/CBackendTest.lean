@@ -160,6 +160,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok _ => return 0
     | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
   let rt ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_rt.c")
+  let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_win.c"))
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest: {e}"; return 1

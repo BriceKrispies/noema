@@ -17,6 +17,7 @@ import Noema.Core.Check
 import Noema.Graph.Canon
 import Noema.Graph.Hash
 import Noema.Build.Named
+import Noema.Host.WindowPolicy
 import Noema.Authority
 import Noema.Sim.Drive
 import Noema.Sim.Sched

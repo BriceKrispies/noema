@@ -25,6 +25,11 @@
  * executes an allowed request as `NoemaShell.Rt.execHost` does, under the `--fs-root` directory.
  * Network and tool kinds are refused by the backend and never reach the runtime.
  *
+ * Window and input (WG-6286): the kinds 14 to 21 (host.window.* and host.input.*) are decided here by
+ * their argument shape and performed by the window executor, codegen/runtime/noema_win.c, which the
+ * build appends to this file (the runtime text is this file followed by noema_win.c). Their
+ * placement, DPI and capture policy is Noema code, not C. A stale window handle is a host error.
+ *
  * Every primitive of the kernel is implemented except `callForeign`; the network and tool effects
  * are refused by the backend (codegen adapter `NoemaTests.CBackend.refusedOps`).
  */
@@ -1804,14 +1809,19 @@ void nrt_auth_comp(const uint8_t *p, uint64_t n) {
   c->ncomp++;
 }
 
-/* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names */
-static const char *kind_ops[10] = {
+/* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names. Codes 10 to 13
+ * are the network and tool kinds, which the backend refuses (NULL here); 14 to 21 are the window and
+ * input kinds, decided by the window executor (noema_win.c, WG-6286). */
+static const char *kind_ops[22] = {
   "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
-  "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta" };
+  "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta",
+  NULL, NULL, NULL, NULL,
+  "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
+  "host.input.capture", "host.input.show", "host.input.poll" };
 
 static int kind_of_op(const uint8_t *op, uint64_t n) {
-  for (int k = 0; k < 10; k++)
-    if (strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
+  for (int k = 0; k < 22; k++)
+    if (kind_ops[k] != NULL && strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
   return -1;
 }
 
@@ -1901,9 +1911,39 @@ static void deny(const uint8_t *op, uint64_t n, const char *reason) {
   outcome_denied(op, n, (const uint8_t *)reason, strlen(reason));
 }
 
+/* window and input argument shapes (Noema.Authority.rawSubject, all unit subjects): the type name,
+ * the constructor's arity and the field kinds ('s' string, 'i' integer, 'b' boolean, 'u' unit) */
+static int con_shape(V arg, const char *ty, uint64_t arity, const char *kinds) {
+  Obj *o = O(arg);
+  if (o->kind != K_CON || strcmp((const char *)o->q, ty) != 0 || o->n1 != 0 || o->n2 != arity) return 0;
+  for (uint64_t i = 0; i < arity; i++) {
+    Obj *f = O(((V *)o->p)[i]);
+    char want = kinds[i];
+    if (want == 's' && f->kind != K_STR) return 0;
+    if (want == 'i' && !(f->kind == K_LIT && f->n1 == LK_INT)) return 0;
+  }
+  return 1;
+}
+
+static int win_shape(int k, V arg) {
+  Obj *o = O(arg);
+  switch (k) {
+  case 14: return con_shape(arg, "host.WindowOpen", 3, "sii");
+  case 15: return o->kind == K_LIT && o->n1 == LK_INT;
+  case 16: return con_shape(arg, "host.WindowTitle", 2, "is");
+  case 17: return con_shape(arg, "host.WindowPlace", 6, "iiiiii");
+  case 18: return o->kind == K_LIT && o->n1 == LK_INT;
+  case 19: return con_shape(arg, "host.InputCapture", 2, "ii");
+  case 20: return o->kind == K_LIT && o->n1 == LK_BOOL;
+  case 21: return o->kind == K_LIT && o->n1 == LK_UNIT;
+  default: return 0;
+  }
+}
+
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
   Obj *o = O(arg);
+  if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
     case 1: case 2: case 3:
@@ -2074,6 +2114,70 @@ static V execute(int k, const uint8_t *op, uint64_t opn, V arg, int subj, const 
   return NULL;
 }
 
+/* ---- window and input (WG-6286): the window executor is codegen/runtime/noema_win.c, concatenated
+ * after this file. It is mechanism only; placement, DPI and capture are Noema definitions. */
+int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t height);
+int nwin_close(int64_t h);
+int nwin_title(int64_t h, const uint8_t *t, uint64_t tn);
+int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style);
+int nwin_info(int64_t h, int64_t out[16]);
+int nwin_capture(int64_t h, int64_t mode);
+void nwin_show(int visible);
+char *nwin_poll(uint64_t *n);
+
+static void window_status(int rc, const uint8_t *op, uint64_t opn) {
+  if (rc == -1) outcome_hosterr(op, opn, "no such window");
+  if (rc == -2) outcome_hosterr(op, opn, "invalid window argument");
+}
+
+/* an allowed window or input request (the kinds 14 to 21 of Noema.Authority.Kind.all) */
+static V window_execute(int k, const uint8_t *op, uint64_t opn, V arg) {
+  switch (k) {
+  case 14: {
+    V *fs = (V *)O(arg)->p;
+    return nrt_mk_int(nwin_open(O(fs[0])->p, O(fs[0])->n1, (int64_t)O(fs[1])->n2, (int64_t)O(fs[2])->n2));
+  }
+  case 15:
+    window_status(nwin_close((int64_t)O(arg)->n2), op, opn);
+    return nrt_mk_unit();
+  case 16: {
+    V *fs = (V *)O(arg)->p;
+    window_status(nwin_title((int64_t)O(fs[0])->n2, O(fs[1])->p, O(fs[1])->n1), op, opn);
+    return nrt_mk_unit();
+  }
+  case 17: {
+    V *fs = (V *)O(arg)->p;
+    window_status(nwin_place((int64_t)O(fs[0])->n2, (int64_t)O(fs[1])->n2, (int64_t)O(fs[2])->n2,
+                             (int64_t)O(fs[3])->n2, (int64_t)O(fs[4])->n2, (int64_t)O(fs[5])->n2), op, opn);
+    return nrt_mk_unit();
+  }
+  case 18: {
+    int64_t out[16];
+    V fields[16];
+    int i;
+    window_status(nwin_info((int64_t)O(arg)->n2, out), op, opn);
+    for (i = 0; i < 16; i++) fields[i] = nrt_mk_int(out[i]);
+    return nrt_con(0, (const uint8_t *)"host.WindowInfo", 16, fields);
+  }
+  case 19: {
+    V *fs = (V *)O(arg)->p;
+    window_status(nwin_capture((int64_t)O(fs[0])->n2, (int64_t)O(fs[1])->n2), op, opn);
+    return nrt_mk_unit();
+  }
+  case 20:
+    nwin_show(O(arg)->n2 ? 1 : 0);
+    return nrt_mk_unit();
+  case 21: {
+    uint64_t n = 0;
+    char *text = nwin_poll(&n);
+    return nrt_mk_str((const uint8_t *)text, n);
+  }
+  default:
+    outcome_stuck("unknown host operation");
+    return NULL;
+  }
+}
+
 /* `perform op v` (Noema.Backend.hostPlan): authority first, then the action; denials and host errors
  * end the run with their structured outcome. */
 V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
@@ -2114,6 +2218,7 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
     else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
   }
   if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
+  if (k >= 14) return window_execute(k, op, n, arg);
   return execute(k, op, n, arg, shape, cs, nc);
 }
 
