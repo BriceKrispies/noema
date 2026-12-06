@@ -1,0 +1,28 @@
+[
+ {
+  "capability": "Schedule-independent parallel evaluation on the reference machine (WG-6306): a fork-join machine over the CEK machine (join parts of primitives, constructors and applications in any order) whose every schedule gives Noema.run's result; ownership model with in-place and copy-on-write buffer writes refining the pure primitives; disjoint tasks' writes commute; fixed balanced-tree reduce (reference kernel definition Noema.Parallel.reduceFn, stated cost in Noema.Cost.Prim, thread-count independence proved); threaded C reduction and a float agreement corpus; the auditor rejects concurrency constructs",
+  "status": "implemented",
+  "modules": [
+   "Noema.Parallel.Context",
+   "Noema.Parallel.Seq",
+   "Noema.Parallel.Model",
+   "Noema.Parallel.Progress",
+   "Noema.Parallel.Own",
+   "Noema.Parallel.Tasks",
+   "Noema.Parallel.Reduce",
+   "Noema.Parallel.BigStep",
+   "Noema.Parallel.ReduceExpr",
+   "Noema.Cost.Prim",
+   "NoemaShell.Audit",
+   "NoemaShell.ParAgree"
+  ],
+  "limitations": [
+   "reduce is a library definition, not a kernel Prim fast path (owner decision)",
+   "scan is not implemented; its target cost is not stated",
+   "arrMap element applications are not in the fork model",
+   "ownership soundness is stated for the model of the store; the compiler's ownership analysis is not proved",
+   "progress is proved; fairness (every schedule terminates) is not",
+   "the GPU executor's reduction is not implemented: it must evaluate the same tree (treeRange) with the same float rules, checked against ref.out of scripts/paragree.sh"
+  ]
+ }
+]

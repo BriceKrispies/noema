@@ -79,6 +79,38 @@ theorem CostMode.span_comb (m : CostMode) (gs : List CG) :
   · simp [CostMode.comb, CostMode.fork, CG.span, span_seqAll]
   · simp [CostMode.comb, CostMode.fork, CG.span, span_parAll]
 
+/-! ## Data-parallel reduction (WG-6306)
+
+`reduce` is not a kernel primitive: it is the library definition `Noema.Parallel.reduceFn`, a
+recursion on index ranges whose two recursive calls are the function part and the argument of one
+application, so the machine evaluates them side by side.  Its result is the fixed balanced tree
+`Noema.Parallel.treeFold`.  **Stated cost** for `n >= 1` elements, where `fw` and `fs` are the work and
+span of evaluating `(f x) y` for evaluated `x` and `y` (the application `app (app (var 0) (var 1))
+(var 2)` in the environment `[f, x, y]`; 16 and 13 for a closure over a scalar primitive):
+
+| | work | span |
+|---|---|---|
+| `reduce a f z`, `n >= 1` | `47 + (n - 1) * (65 + fw)` | `<= 37 + ⌈log₂ n⌉ * (23 + fs)`, equal when `n` is a power of two |
+| `reduce a f z`, `n = 0` | `36` | `28` |
+
+The shape is that of the balanced tree `treeReduce`: `n` leaves, `n - 1` combines, depth `⌈log₂ n⌉`
+(its work and span are proved in `Noema.Cost.Spec`, `treeReduce_work` and `treeReduce_span`, for any leaf
+and combine graphs).  A leaf (one element: the recursive call, the two tests and the `arrGet`) costs 47 work and 37
+span; every internal node adds `65 + fw` work and `23 + fs` span (its call, tests, division, index
+arithmetic and the two applications of the combining function; the two subtrees run side by side).
+Counted per node the work and span shares are not those of one `treeReduce` instance (a combine's
+span would exceed its work), so the stated contract is the closed form.  The numbers are the reference machine's, checked for the scalar closure
+by `Noema.Cost.Examples`; the general formula in `fw` and `fs` is the contract a closure with a
+heavier body is held to (each combine pays the closure's own cost). -/
+
+/-- The stated work of `reduce` on `n >= 1` elements; `fw` is the work of one application of the
+combining function. -/
+def reduceWork (n fw : Nat) : Nat := 47 + (n - 1) * (65 + fw)
+
+/-- The stated span bound of `reduce` on `n >= 1` elements; `fs` is the span of one application of
+the combining function; equal when `n` is a power of two. -/
+def reduceSpanBound (n fs : Nat) : Nat := 37 + clog2 n * (23 + fs)
+
 end Noema.Cost
 
 namespace Noema

@@ -1,4 +1,5 @@
 import Noema.Cost.Report
+import Noema.Parallel.ReduceExpr
 /-!
 # Worked costs (WG-6305)
 
@@ -55,5 +56,60 @@ example : costOf (foldE 16) = ("value", 188, 208, 157) := by decide
 /-- A failure ends the cost at the failing step; an effect request ends the segment. -/
 example : costOf (.prim .intDiv [lint 1, lint 0]) = ("failed: division by zero", 5, 5, 4) := by decide
 example : costOf (.perform "e" (.lit .unit)) = ("request e", 3, 3, 3) := by decide
+
+/-! ### `reduce` (WG-6306)
+
+The reference definition `Noema.Parallel.reduceFn` against its stated cost (`Noema.Cost.Prim`,
+`reduceWork`, `reduceSpanBound`).  `fw` and `fs` are the work and span of one application of the
+combining closure to two evaluated values: 16 and 13 for the closure over a scalar primitive, 20 and
+16 for a closure whose body adds two more primitives. -/
+
+def addClo : Value := .clo [] (.fn .int [] .int (.prim .intAdd [.var 2, .var 0]))
+def addClo2 : Value :=
+  .clo [] (.fn .int [] .int (.prim .intAdd [.prim .intAdd [.var 2, .var 0], .lit (.int 0)]))
+
+/-- The integers `0 .. n - 1` (structural, so that the kernel can evaluate it). -/
+def intList : Nat → List Value
+  | 0 => []
+  | n + 1 => intList n ++ [.lit (.int (n : Int))]
+
+def ints (n : Nat) : Value := .arr ⟨intList n⟩
+
+/-- `(outcome, work, span)` of `reduce a f 0` over `n` integers. -/
+def reduceCost (c : Value) (n : Nat) (fuel : Nat := 1000000) : String × Nat × Nat :=
+  let P : Program := { type? := fun _ => none, eff? := fun _ => none, def? := fun _ => none }
+  let r := crun P fuel (.eval (Parallel.reduceEntry .int) [ints n, c, .lit (.int 0)] .nil [])
+  (outcomeBrief r.outcome, r.cost.work, r.cost.span)
+
+/-- The cost of one application of a combining closure. -/
+def applyCost (c : Value) : Nat × Nat :=
+  let P : Program := { type? := fun _ => none, eff? := fun _ => none, def? := fun _ => none }
+  let r := crun P 100000 (.eval (.app (.app (.var 0) (.var 1)) (.var 2)) [c, .lit (.int 1), .lit (.int 2)] .nil [])
+  (r.cost.work, r.cost.span)
+
+example : applyCost addClo = (16, 13) := by decide
+example : applyCost addClo2 = (20, 16) := by decide
+
+/-- An empty array costs the call and the first test. -/
+example : reduceCost addClo 0 = ("value", 36, 28) := by decide
+
+/-- The stated work holds exactly and the stated span bound holds (with equality at powers of two),
+for `n = 1 .. 20` and both closures. -/
+example : (List.range 20).all (fun k =>
+    let n := k + 1
+    let r := reduceCost addClo n
+    r.1 == "value" && r.2.1 == Cost.reduceWork n 16 && r.2.2 ≤ Cost.reduceSpanBound n 13 &&
+      (if n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 ∨ n = 16 then r.2.2 == Cost.reduceSpanBound n 13 else true)) = true := by
+  decide
+example : (List.range 12).all (fun k =>
+    let n := k + 1
+    let r := reduceCost addClo2 n
+    r.1 == "value" && r.2.1 == Cost.reduceWork n 20 && r.2.2 ≤ Cost.reduceSpanBound n 16 &&
+      (if n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 then r.2.2 == Cost.reduceSpanBound n 16 else true)) = true := by
+  decide
+
+/-- Doubling the array adds 81 per element to the work and 36 to the span (`n = 64, 128`). -/
+example : reduceCost addClo 64 = ("value", Cost.reduceWork 64 16, Cost.reduceSpanBound 64 13) := by decide
+example : reduceCost addClo 128 = ("value", Cost.reduceWork 128 16, Cost.reduceSpanBound 128 13) := by decide
 
 end Noema.Cost.Examples
