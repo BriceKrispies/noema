@@ -30,10 +30,14 @@ fi
 # This script builds and audits only. It runs no tests: the coordinator runs scripts/test.sh on the stack.
 # Every lean_exe/lean_lib target the lakefile declares (so new test exes are built too).
 targets=$(grep -oE '^lean_(exe|lib) [A-Za-z0-9_]+' lakefile.lean | awk '{print $2}' | tr '\n' ' ')
-lake build $targets 2>&1 | grep -E "^error" | head -20
-lake build $targets 2>&1 | tail -1
+lake build $targets > out/merge-build.log 2>&1; build_rc=$?
+grep -E "^error" out/merge-build.log | head -20; tail -1 out/merge-build.log
+if [ $build_rc != 0 ]; then echo "MERGE CHECK FAILED: lake build exit $build_rc"; exit 1; fi
 if [ "${regen_registry:-0}" = 1 ]; then
   lake exe noemaaudit --write-registry >/dev/null 2>&1
   git add manifest/theorems.json && git commit -qm "Rewrite the theorem registry from the fragments after merging $b" || true
 fi
-lake exe noemaaudit 2>/dev/null | head -c 200; echo
+# The audit must pass: a merge that leaves violations fails here (it once printed them and exited 0).
+lake exe noemaaudit > out/merge-audit.log 2>&1; audit_rc=$?
+head -c 400 out/merge-audit.log; echo
+if [ $audit_rc != 0 ]; then echo "MERGE CHECK FAILED: noemaaudit exit $audit_rc (out/merge-audit.log)"; exit 1; fi
