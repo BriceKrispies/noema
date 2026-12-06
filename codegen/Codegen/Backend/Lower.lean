@@ -45,6 +45,10 @@ structure GS where
   slots : List Slot
   data : List Decl
   out : List St
+  /-- the slots of its environment each lifted function reads (`needE`), by function index -/
+  fm : Array (List Nat)
+  /-- the field counts of the constructors of the program's types -/
+  tbl : List (List Nat)
 
 /-! ## Small helpers -/
 
@@ -75,35 +79,35 @@ def revDecls : List Decl → List Decl → List Decl
   | d :: ds, acc => revDecls ds (d :: acc)
 
 def gsOut : GS → List St
-  | GS.mk _ _ _ _ o => o
+  | GS.mk _ _ _ _ o _ _ => o
 
 def gsWithOut (g : GS) (o : List St) : GS :=
   match g with
-  | GS.mk n l sl d _ => GS.mk n l sl d o
+  | GS.mk n l sl d _ fm tb => GS.mk n l sl d o fm tb
 
 def emitSt (s : St) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl d o => GS.mk n l sl d (s :: o)
+  | GS.mk n l sl d o fm tb => GS.mk n l sl d (s :: o) fm tb
 
 def addSlot (s : Slot) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl d o => GS.mk n l (s :: sl) d o
+  | GS.mk n l sl d o fm tb => GS.mk n l (s :: sl) d o fm tb
 
 def addData (d : Decl) (g : GS) : GS :=
   match g with
-  | GS.mk n l sl ds o => GS.mk n l sl (d :: ds) o
+  | GS.mk n l sl ds o fm tb => GS.mk n l sl (d :: ds) o fm tb
 
 /-- A fresh name with `pfx`, not yet a variable. -/
 def freshN (pfx : String) (g : GS) : Prod String GS :=
   match g with
-  | GS.mk n l sl d o => Prod.mk (String.append pfx (Nat.repr n)) (GS.mk (n + 1) l sl d o)
+  | GS.mk n l sl d o fm tb => Prod.mk (String.append pfx (Nat.repr n)) (GS.mk (n + 1) l sl d o fm tb)
 
 /-- A fresh pointer-typed temporary. -/
 def fresh (pfx : String) (g : GS) : Prod String GS :=
   match g with
-  | GS.mk n l sl d o =>
+  | GS.mk n l sl d o fm tb =>
     let name := String.append pfx (Nat.repr n)
-    Prod.mk name (GS.mk (n + 1) (Var.mk name Ty.ptr :: l) sl d o)
+    Prod.mk name (GS.mk (n + 1) (Var.mk name Ty.ptr :: l) sl d o fm tb)
 
 def byteCount {α : Type} : List α → Nat := listLen
 
@@ -119,6 +123,137 @@ def storesOf (sl : String) (names : List String) (i : Nat) : List St :=
   | x :: xs =>
     St.store Ty.ptr (Ex.offset (Ex.addr sl) (Ex.int (Ty.sint 64) (8 * i))) (vx x) :: storesOf sl xs (i + 1)
 
+/-! ## The environment slots an expression reads
+
+A closure created by `clo f` captures the slots its body reads and no others, and the slots the
+body of an alternative reads from the outer environment depend on how many fields the matched
+constructor carries (an IR `case` binds as many fields as the value has).  Both are computed
+here on sets of slots, as sorted lists of distinct numbers.  The arities an alternative may be
+entered with are those of the constructors of that index in the program's types (`tbl`, as
+`Noema.Compile.arityMask`); the runtime checks the arity when it binds the fields. -/
+
+/-- Insert into a sorted set. -/
+def insertSet (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x = y then y :: ys else if x < y then x :: y :: ys else y :: insertSet x ys
+
+def unionSet : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => unionSet xs (insertSet x ys)
+
+/-- Slot `j + k` of an environment extended by `k` entries is slot `j` of the one it extends. -/
+def shiftDown (k : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x < k then shiftDown k xs else (x - k) :: shiftDown k xs
+
+def nthOpt : List Nat → Nat → Option Nat
+  | [], _ => none
+  | x :: _, 0 => some x
+  | _ :: xs, k + 1 => nthOpt xs k
+
+/-- The field counts of the `c`-th constructors of the types with `m` constructors. -/
+def arityScan (m c : Nat) : List (List Nat) → List Nat → List Nat
+  | [], acc => acc
+  | cs :: rest, acc =>
+    if listLen cs = m then
+      match nthOpt cs c with
+      | some n => arityScan m c rest (insertSet n acc)
+      | none => arityScan m c rest acc
+    else arityScan m c rest acc
+
+/-- The arities the `c`-th of `m` alternatives may be entered with (0 to 7 when no type says). -/
+def orElseList : List Nat → List Nat → List Nat
+  | [], d => d
+  | x :: xs, _ => x :: xs
+
+def arityOf (m c : Nat) (tbl : List (List Nat)) : List Nat :=
+  orElseList (arityScan m c tbl []) [0, 1, 2, 3, 4, 5, 6, 7]
+
+/-- The outer slots an alternative reads, whatever arity it is entered with. -/
+def windowSet (u : List Nat) : List Nat → List Nat
+  | [] => []
+  | a :: as => unionSet (shiftDown a u) (windowSet u as)
+
+def pow2 : Nat → Nat
+  | 0 => 1
+  | k + 1 => pow2 k * 2
+
+/-- The arities as a bit set, for the runtime's check (arities from 64 on are never allowed). -/
+def arityMask : List Nat → Nat
+  | [] => 0
+  | a :: as => if a < 64 then pow2 a + arityMask as else arityMask as
+
+mutual
+/-- The slots of the environment `e` runs in that it reads (an over-approximation). -/
+def needE (tbl : List (List Nat)) (fm : Array (List Nat)) : XExpr → List Nat
+  | XExpr.vr i => [i]
+  | XExpr.lt _ => []
+  | XExpr.clo f => shiftDown 2 (fm.getD f [])
+  | XExpr.app f a => unionSet (needE tbl fm f) (needE tbl fm a)
+  | XExpr.letb v b => unionSet (needE tbl fm v) (shiftDown 1 (needE tbl fm b))
+  | XExpr.glob _ => []
+  | XExpr.con _ _ args => needList tbl fm args
+  | XExpr.cas s alts => unionSet (needE tbl fm s) (needAlts tbl fm (listLen alts) 0 alts)
+  | XExpr.prm _ _ args => needList tbl fm args
+  | XExpr.ifx c t e => unionSet (needE tbl fm c) (unionSet (needE tbl fm t) (needE tbl fm e))
+  | XExpr.perf _ a => needE tbl fm a
+  | XExpr.fl _ => []
+  | XExpr.inp => []
+
+def needList (tbl : List (List Nat)) (fm : Array (List Nat)) : List XExpr → List Nat
+  | [] => []
+  | e :: es => unionSet (needE tbl fm e) (needList tbl fm es)
+
+/-- The outer slots the alternatives read (`m` alternatives, the first has index `k`). -/
+def needAlts (tbl : List (List Nat)) (fm : Array (List Nat)) (m k : Nat) : List XExpr → List Nat
+  | [] => []
+  | e :: es =>
+    unionSet (windowSet (needE tbl fm e) (arityOf m k tbl)) (needAlts tbl fm m (k + 1) es)
+end
+
+/-- The slots each function reads of its own environment (slot 0 its argument, 1 itself, 2 on what
+it captured), function by function: a closure refers to functions before it, as `lower` builds the
+table. -/
+def needFuns (tbl : List (List Nat)) : List XExpr → Array (List Nat) → Array (List Nat)
+  | [], fm => fm
+  | f :: fs, fm => needFuns tbl fs (fm.push (needE tbl fm f))
+
+/-- Little-endian bytes of a 64-bit word. -/
+def wordBytes (n : Nat) : Nat → List Nat
+  | 0 => []
+  | k + 1 => (n % 256) :: wordBytes (n / 256) k
+
+def wordsBytes : List Nat → List Nat
+  | [] => []
+  | n :: ns => List.append (wordBytes n 8) (wordsBytes ns)
+
+/-- A read-only data object of 64-bit words. -/
+def dataWords (ws : List Nat) (g : GS) : Prod String GS :=
+  let p := freshN "d" g
+  Prod.mk p.1 (addData (Decl.data p.1 p.1 (wordsBytes ws) 8 false) p.2)
+
+def fmOf (g : GS) (f : Nat) : List Nat :=
+  match g with
+  | GS.mk _ _ _ _ _ fm _ => fm.getD f []
+
+def tblOf (g : GS) : List (List Nat) :=
+  match g with
+  | GS.mk _ _ _ _ _ _ tb => tb
+
+/-- The closure of function `f` over the slots `keep` of the environment `env` (ascending): with no
+slot it has the empty environment, else it copies the cells up to the last slot kept. -/
+def lowerClo (f : Nat) (env : String) : List Nat → GS → Prod String GS
+  | [], g =>
+      let t := fresh "t" g
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_clo"
+        [u64 f, Ex.funcRef (String.append "f" (Nat.repr f)), Ex.int Ty.ptr 0])) t.2)
+  | k :: ks, g =>
+      let d := dataWords (k :: ks) g
+      let t := fresh "t" d.2
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_clo_keep"
+        [u64 f, Ex.funcRef (String.append "f" (Nat.repr f)), vx env,
+         u64 (listLen (k :: ks)), Ex.addr d.1])) t.2)
+
 /-! ## Expressions -/
 
 mutual
@@ -128,10 +263,7 @@ def lowerE : XExpr → String → GS → Prod String GS
       let t := fresh "t" g
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_nth" [vx env, u64 i])) t.2)
   | XExpr.lt l, _, g => lowerLit l g
-  | XExpr.clo f, env, g =>
-      let t := fresh "t" g
-      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_clo"
-        [u64 f, Ex.funcRef (String.append "f" (Nat.repr f)), vx env])) t.2)
+  | XExpr.clo f, env, g => lowerClo f env (shiftDown 2 (fmOf g f)) g
   | XExpr.app f a, env, g =>
       let pf := lowerE f env g
       let pa := lowerE a env pf.2
@@ -164,7 +296,7 @@ def lowerE : XExpr → String → GS → Prod String GS
   | XExpr.cas s alts, env, g =>
       let ps := lowerE s env g
       let res := fresh "r" ps.2
-      let arms := lowerArms alts 0 ps.1 env res.1 res.2
+      let arms := lowerArms alts (listLen alts) 0 ps.1 env res.1 res.2
       let dflt := [St.eval (callE "nrt_stuck_code" [u64 1])]
       Prod.mk res.1 (emitSt (St.sw (Ty.uint 64) (callE "nrt_tag" [vx ps.1]) arms.1 dflt) arms.2)
   | XExpr.prm name ns args, env, g =>
@@ -239,13 +371,13 @@ def armOf (pre : List St) (e : XExpr) (env : String) (res : String) (g : GS) : P
   Prod.mk (revSts (gsOut g1) []) (gsWithOut g1 saved)
 
 /-- The arms of a `case` on the tag `vs`, arm `k` for constructor `k`; each binds its fields. -/
-def lowerArms : List XExpr → Nat → String → String → String → GS → Prod (List (Nat × List St)) GS
-  | [], _, _, _, _, g => Prod.mk [] g
-  | alt :: alts, k, vs, env, res, g =>
+def lowerArms : List XExpr → Nat → Nat → String → String → String → GS → Prod (List (Nat × List St)) GS
+  | [], _, _, _, _, _, g => Prod.mk [] g
+  | alt :: alts, m, k, vs, env, res, g =>
     let e := fresh "e" g
-    let bind := St.set e.1 (callE "nrt_bind" [vx vs, vx env])
+    let bind := St.set e.1 (callE "nrt_bind" [vx vs, vx env, u64 (arityMask (arityOf m k (tblOf g)))])
     let arm := armOf [bind] alt e.1 res e.2
-    let rest := lowerArms alts (k + 1) vs env res arm.2
+    let rest := lowerArms alts m (k + 1) vs env res arm.2
     Prod.mk (Prod.mk k arm.1 :: rest.1) rest.2
 end
 
@@ -280,14 +412,14 @@ def capsStmts : List XCap → GS → Prod (List St) GS
 return value. -/
 def funDecl (name : String) (params : List Var) (inits : List St) (body : XExpr) (g : GS) : Prod Decl GS :=
   match g with
-  | GS.mk n _ _ d _ =>
-    let g0 := emitAll inits (GS.mk n [Var.mk "env0" Ty.ptr] [] d [])
+  | GS.mk n _ _ d _ fm tb =>
+    let g0 := emitAll inits (GS.mk n [Var.mk "env0" Ty.ptr] [] d [] fm tb)
     let r := lowerE body "env0" g0
     let sts := List.append (revSts (gsOut r.2) []) [St.ret (vx r.1)]
     match r.2 with
-    | GS.mk n2 locals slots d2 _ =>
+    | GS.mk n2 locals slots d2 _ fm2 tb2 =>
       Prod.mk (Decl.func (Func.mk name name Ty.ptr params locals slots "e" [Block.mk "e" sts]))
-        (GS.mk n2 [] [] d2 [])
+        (GS.mk n2 [] [] d2 [] fm2 tb2)
 
 def funsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
   | [], g => Prod.mk [] g
@@ -308,7 +440,7 @@ def globsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
 
 def gsData (g : GS) : List Decl :=
   match g with
-  | GS.mk _ _ _ d _ => d
+  | GS.mk _ _ _ d _ _ _ => d
 
 /-- Prototypes of the generated closure bodies `f<k>(arg, self)`, so that any body may call any other. -/
 def protosF (k : Nat) : List XExpr → List Decl
@@ -324,8 +456,8 @@ def protosG (k : Nat) : List XExpr → List Decl
 
 /-- The whole program as a module: data, prototypes, lifted functions, globals, and `main_entry`. -/
 def lowerProgram : XProgram → Module
-  | XProgram.mk fs gs entry caps =>
-    let f := funsOf 0 fs (GS.mk 0 [] [] [] [])
+  | XProgram.mk fs gs entry caps tbl =>
+    let f := funsOf 0 fs (GS.mk 0 [] [] [] [] (needFuns tbl fs #[]) tbl)
     let gl := globsOf 0 gs f.2
     let au := capsStmts caps gl.2
     let en := funDecl "main_entry" [] (List.append au.1 [St.set "env0" (callE "nrt_env_nil" [])]) entry au.2

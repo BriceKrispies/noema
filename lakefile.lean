@@ -216,6 +216,16 @@ lean_exe noemacemitprobe where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- The bootstrap stages of the MIR -> C emitter through the C backend (WG-6274): emits the emitter
+and the backend as C with the ingested backend and unwraps program outcomes (`scripts/cstage.sh`
+builds and runs the generated programs, in the sandbox only). -/
+lean_exe noemacstage where
+  exeName := "noema-cstage"
+  root := `CStage
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Finite-map step counts at several key counts (WG-6259). -/
 lean_exe noemamapbench where
   exeName := "noema-map-bench"
