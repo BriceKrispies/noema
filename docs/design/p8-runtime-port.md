@@ -696,3 +696,101 @@ TOO_LARGE 6, OUT_OF_RANGE 7. Reply layout: u32 status, u32 os_error, then the by
 Only 9.1 to 9.4 (this inventory). No F1 to F3 code is landed: F1 is the smallest complete part, and its
 agreement evidence needs nyn's file code built under the sandbox, which was not run here. F1 is the next
 part to take.
+
+## 11. Device family (program family 11): logic in Noema, Vulkan in a C machine (WG-6397)
+
+Scope: command kinds 4 READBACK, 5 READBACK_FILE, 7 CLOSE, 27 WRITE_OWNED, 28 RUN_STREAM, 36 OPEN, 37 DEFINE,
+38 WRITE_TEXTURE_OWNED, and the 17 valley stream opcodes; effect codes 55 `read_memory_bulk` and 65
+`timing_properties`. Not in scope (answered as nyn answers an unknown kind, or refused with a stated reason):
+kinds 1 LOAD, 2 RUN, 3 RESET, 6 HASH, 20 WRITE, 21..26 override, rewind, present, 39 UPLOAD_FROM_FILE, 41 PROBE, 44 TAIL,
+and `NYN_DS_OPEN_FLIGHT` (frames in flight).
+
+### 11.1 Division of labour
+
+* Noema definitions (`plugins/nyn/NynPlugin/FxDev*.lean`, ingested Lean, compiled by the Noema C backend): the
+  payload gates, every decode, every validation, the session record (`Sess`: resource and pipeline tables, define
+  stage, usable flag, pending-write flag, staging bookkeeping), the run executor (state machine of passes, pipeline,
+  bind groups, dirty mask, immediates, barriers) and every reply and failure word.
+* The C machine (`plugins/nyn/runtime/noema_fx_device.c`): mechanism only. It owns the Vulkan objects of a session
+  (instance, device, queue, memory blocks, buffers, images, views, samplers, layouts, pipelines, descriptor sets,
+  command buffer, fence, staging) in tables indexed exactly as the Noema tables are, and executes a PLAN, a flat
+  word array, op by op. It decides nothing about what a command means. It reaches Vulkan only through
+  `noema_vkXxx(cache, ...)` of `codegen/runtime/noema_fx_vk.c`.
+* The glue (`plugins/nyn/runtime/noema_fx_device_glue.c`): registers family 11, moves payload bytes into the Noema
+  program and the plan into the machine, builds the reply from what the Noema step returns.
+
+### 11.2 One program, one entry value
+
+The program's entry value is `fx.Entry`, a record of closures (`nrt_lib_proj(entry, i)`): 0 `fx.run` (file and write
+families, unchanged), 1 `devInit`, 2 `devPrepare`, 3 `devStep`, 4 `devFinish`. The device closures take and return
+`Array Nat` (one element per byte or word) and a `Sess` record that C keeps as a rooted value
+(`nrt_root`) between calls and passes back on the next call. Choice made after prototyping both risks: a mixed
+snapshot (NExpr definitions plus ingested Lean) checks, lowers and compiles (`noema-fxdevemit`), and an
+`Array Nat` call through `nrt_lib_apply` returns correctly with the entry rooted.
+
+Sans-IO protocol of one command:
+
+1. `devPrepare sess cmd` answers the files the command needs read first (paths as byte arrays; for DEFINE of the
+   pipelines table: the manifest and the shader files), possibly none.
+2. C reads them (a missing file is passed as an empty array: Noema refuses with nyn's reason) and calls
+   `devStep sess cmd files`, which returns `Out { sess, reply, plan, tail }`. `reply` is the finished reply (a
+   command kind and its payload words) when the command needs no machine; else `plan` is a machine plan and
+   `tail` the reply to give on success.
+3. C runs the plan on the machine. On success it replies with `tail`. On the first failing op it calls
+   `devFinish sess cmd (reason, native, index)` which returns the failure reply and the session to keep.
+
+### 11.3 The machine plan
+
+A plan is `[sid, op, op, ...]`; an op is `[code, phase, index, n, a1 .. an]`. Every value is a natural number below
+2^63. `phase` and `index` are what the failure reply names unless the machine overrides `index` (it returns
+`(reason, native, index)` of the failing op; reasons are nyn's numbers, `NynPlugin.FxDev.r*`). Structure images
+(`image(T)`): the fields of the Lean structure in declaration order, `Nat` as one word, `Array T` as a count then its
+elements, nested structures inline (`FxDevData.lean`).
+
+| code | name | args | effect (nyn function) |
+|---|---|---|---|
+| 1 | MAKE_DEVICE | width height flags spvLen spv[] blobsLen blobs[] | `nyn_dv_open`: device with every supported soft feature, machinery, blobs file |
+| 2 | CHECK_FEATURES | needed | refuse unsupported_feature unless `needed` is within the device's features (`nyn_dv_define_features`) |
+| 3 | CHECK_PUSH | size | refuse unsupported_feature (index = layout id) when `size` exceeds the push-constant limit |
+| 4 | CLOSE_SESSION | | `nyn_dv_session_destroy` |
+| 5 | FLUSH_WRITES | | `nyn_dv_flush_writes` |
+| 10 | CREATE_RESOURCES | image(Buf[]) image(Tex[]) image(Smp[]) | `nyn_dv_create_resources` and the zero restore |
+| 11 | CREATE_LAYOUTS | image(Bgl[]) image(Playout[]) | `nyn_dv_create_layouts` |
+| 12 | CREATE_PIPELINES | image(Pipe[]) entries[] | `nyn_dv_create_pipelines` (C reads `.spv` files by name from the session's spv directory) |
+| 13 | CREATE_GROUPS | image(Pg[]) | `nyn_dv_create_groups` |
+| 20 | WRITE_HOST | buffer offset address length | `nyn_dv_write_bytes` |
+| 21 | WRITE_TEXTURE_HOST | texture mip ox oy oz sx sy sz bpr rpi address length | `nyn_dv_write_texture_owned` |
+| 30 | WINDOW_BEGIN | stagingBytes | staging ensure, command buffer begin, timestamp |
+| 31 | WINDOW_END | | timestamp, `nyn_dv_cb_submit` (submit and wait) |
+| 32 | WINDOW_ABORT | renderingOpen | `nyn_dv_abort` |
+| 40 | R_WRITE_BLOB | buffer offset blobOffset size | staged copy from the blobs file |
+| 41 | R_WRITE_TEXTURE | texture mip ox oy oz sx sy sz aspect bpr rpi blobOffset span | texel copy from the blobs file |
+| 42 | R_COPY_B2B | src dst srcOffset dstOffset size | |
+| 43 | R_COPY_BT | toImage buffer texture offset bpr rpi mip ox oy oz sx sy sz aspect | `nyn_dv_op_copy_buffer_texture` |
+| 44 | R_COPY_T2T | src dst srcMip dstMip sox soy soz dox doy doz sx sy sz srcAspect dstAspect | |
+| 45 | R_CLEAR_BUFFER | buffer offset size | |
+| 46 | R_CLEAR_TEXTURE | texture baseMip levels baseLayer layers | |
+| 47 | R_BARRIER | n (texture from to)* | full barrier, plus image layout transitions |
+| 48 | R_BEGIN_RENDERING | resume record | the open pass's attachments (view keys), viewport, scissor |
+| 49 | R_END_RENDERING | | |
+| 50 | R_BIND_PIPELINE | kind index | |
+| 51 | R_BIND_SET | bindPoint layout set group dynN dyn[] | |
+| 52 | R_PUSH | layout offset n bytes[] | |
+| 53 | R_BIND_INDEX | buffer offset format | |
+| 54 | R_DISPATCH | x y z | |
+| 55 | R_DISPATCH_INDIRECT | buffer offset | |
+| 56 | R_DRAW | indexed v0 v1 v2 v3 v4 | |
+| 57 | R_DRAW_INDIRECT | indexed buffer offset | |
+| 60 | READ_BACK | resource aspect mip layer from to | into the machine's result bytes |
+| 61 | READ_BACK_FILE | resource aspect mip layer pathLen path[] | whole subresource written to a file |
+
+After a plan the machine's result is `(ok, reason, native, index, gpuNs)` and, for 60, the bytes.
+
+### 11.4 Session interface for codes 55 and 65 (shared with WG-6398)
+
+nyn's `nyn_vk_session_open` (instance from handle slot of request word 0, loader module, debug messenger by
+severity and type words) is reached by the 16 operation codes of the graphics-submission block (WG-6398) and by
+codes 55 and 65 (WG-6397). The shared form is `noema_fx_vk_session_open(request, batch, severityWord, cache,
+&session)` and `noema_fx_vk_session_close`, in `plugins/nyn/runtime/noema_fx_device_glue.c`, with nyn's behaviour:
+slot word 0 zero answers not-found, the loader module found once per cache, the watcher created or the call answers
+unsupported. WG-6398 may use the same two functions; neither section changes them without telling the other.
