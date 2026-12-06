@@ -99,8 +99,10 @@ launch with `SandboxConfig.profile := name` runs under.  Creates nothing; `name`
 opaque profileSid (name : @& String) : IO String
 
 /-- Finish the cleanup of sandboxed launches that died (revoke their ACEs, delete their staging
-directories and AppContainer profiles); returns how many it finished.  Every launch does this first. -/
+directories and AppContainer profiles), retrying the journals whose earlier revoke failed.  Returns how many
+journals it finished, and one line per revoke that still fails ("journal: path: reason").  Every launch does
+the finishing first, but never retries a failed revoke; only this retries (see docs/SECURITY.md). -/
 @[extern "noema_sandbox_cleanup"]
-opaque cleanup : IO Nat
+opaque cleanup : IO (Nat × Array String)
 
 end NoemaShell.Sandbox

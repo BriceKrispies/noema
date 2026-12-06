@@ -129,16 +129,17 @@ def timeLaunch (repo : System.FilePath) : IO Unit := do
   match loc with
   | .error e => IO.println s!"timing: {e}"
   | .ok t =>
-    let toolLib ← IO.FS.realPath (t.prefixDir / "lib" / "lean")
+    -- the toolchain's library comes from the persistent staged tree (its private capability), never from a
+    -- direct grant on the installed toolchain (WG-6284): a direct grant re-writes the ACL of ~15,000 files per launch
+    let toolLib ← ensureStage t
     let noemaLib ← IO.FS.realPath (repo / ".lake" / "build" / "lib" / "lean")
     let work ← IO.FS.realPath (repo / "out" / "evidence")
     let lim : Limits := {}
     let cfg : NoemaShell.Sandbox.SandboxConfig :=
       { memoryLimitBytes := lim.memoryLimitBytes, cpuLimitMs := lim.cpuLimitMs,
         wallTimeoutMs := lim.wallTimeoutMs,
-        grants := [{ path := toolLib.toString }, { path := noemaLib.toString },
-                   { path := work.toString, write := true }],
-        stage := stagedDlls t,
+        grants := [{ path := noemaLib.toString }, { path := work.toString, write := true }],
+        stage := stagedDlls t, stageCap := stageCapName,
         env := [("LEAN_PATH", toolLib.toString ++ ";" ++ noemaLib.toString)] }
     for i in [0:3] do
       let t0 ← IO.monoMsNow
@@ -146,8 +147,7 @@ def timeLaunch (repo : System.FilePath) : IO Unit := do
       IO.println s!"timing: sandboxed lean --version #{i + 1}: exit {r.exitCode}, {(← IO.monoMsNow) - t0} ms"
     let cfgNoGrant := { cfg with grants := [] }
     let cfgWork := { cfg with grants := [{ path := work.toString, write := true }] }
-    let cfgTool := { cfg with grants := [{ path := toolLib.toString }] }
-    for (nm, c) in [("no grants", cfgNoGrant), ("work only", cfgWork), ("toolLib only", cfgTool)] do
+    for (nm, c) in [("staged tree only", cfgNoGrant), ("work only", cfgWork)] do
       for i in [0:2] do
         let t0 ← IO.monoMsNow
         let r ← NoemaShell.Sandbox.launch t.lean.toString ["--version"] "" c

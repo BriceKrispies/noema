@@ -241,6 +241,24 @@ static int acl_edit(const WCHAR *path, PSID sid, DWORD mask, int add) {
   return ok;
 }
 
+/* Read only: does the object's own DACL carry an ACE (allow or deny, explicit or inherited) for `sid`?  Nothing
+   is written, so a path without such an ACE is never re-written: the write would propagate to every child. */
+static int acl_has_sid(const WCHAR *path, PSID sid, int *has) {
+  PACL dacl = NULL; PSECURITY_DESCRIPTOR sd = NULL;
+  DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd);
+  if (rc != ERROR_SUCCESS) { SetLastError(rc); return fail("GetNamedSecurityInfo"); }
+  *has = 0;
+  for (DWORD i = 0; dacl && i < dacl->AceCount; i++) {
+    void *ace = NULL;
+    if (!GetAce(dacl, i, &ace)) continue;
+    ACE_HEADER *h = (ACE_HEADER *)ace;
+    if ((h->AceType == ACCESS_ALLOWED_ACE_TYPE || h->AceType == ACCESS_DENIED_ACE_TYPE) &&
+        EqualSid((PSID)&((ACCESS_ALLOWED_ACE *)ace)->SidStart, sid)) { *has = 1; break; }
+  }
+  if (sd) LocalFree(sd);
+  return 1;
+}
+
 static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
 
 /*
@@ -255,7 +273,9 @@ static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from
  * its owner (process id and creation time), its profile name, each granted directory and its staging
  * directory.  The file is removed once the ACEs are revoked and the staging directory deleted.  A launch
  * (and `noema sandbox cleanup`) first finishes the work of every journal whose owner process is gone: it
- * revokes the dead profile's ACEs, deletes the staging directory and the profile.
+ * revokes the dead profile's ACEs (only where the object carries one; see acl_has_sid), deletes the staging
+ * directory and the profile.  A revoke that fails is recorded in the journal as an "F" line (path and reason);
+ * launches leave such a journal alone, and `noema sandbox cleanup` retries it and prints what still fails.
  */
 static int journal_dir(WCHAR *out, size_t cap) {
   WCHAR la[MAX_PATH];
@@ -290,8 +310,41 @@ static int owner_alive(DWORD pid, ULONGLONG ctime) {
   CloseHandle(p); return alive;
 }
 
-/* Finish the cleanup of every journal whose owner is gone.  Returns the number finished. */
-static unsigned sweep_stale(void) {
+/* Remove a dead launch's ACE from one granted directory.  An object without an ACE for `sid` is left untouched
+   (no write, so no propagation to its children).  Otherwise the ACE is revoked and the result is read back: the
+   revoke counts as done only when the object carries no ACE for `sid`.  Returns 1 then; on failure g_err says why. */
+static int revoke_dead_ace(const WCHAR *path, PSID sid) {
+  int has = 0;
+  if (!acl_has_sid(path, sid, &has)) return 0;
+  if (!has) return 1;
+  if (!acl_edit(path, sid, 0, 0)) return 0;
+  if (!acl_has_sid(path, sid, &has)) return 0;
+  if (has) { snprintf(g_err, sizeof g_err, "sandbox: the revoke left an ACE for the profile"); return 0; }
+  return 1;
+}
+
+/* Record a revoke that failed: an "F <path> <reason>" line in the journal (so ordinary launches stop retrying
+   it), and, when `fails` is given, a "<journal>: <path>: <reason>" entry for `noema sandbox cleanup` to print. */
+static void note_fail(const WCHAR *jp, const WCHAR *jname, const WCHAR *path, lean_object **fails) {
+  char reason[512], msg[1200], upath[MAX_PATH * 4], ujn[256];
+  snprintf(reason, sizeof reason, "%s", g_err[0] ? g_err : "sandbox: revoke failed");
+  WCHAR *wr = to_wide(reason);
+  size_t L = wcslen(path) + (wr ? wcslen(wr) : 0) + 8;
+  WCHAR *t = (WCHAR *)malloc(L * sizeof(WCHAR));
+  if (t) { swprintf(t, L, L"%ls %ls", path, wr ? wr : L"?"); journal_add(jp, L'F', t); free(t); }
+  free(wr);
+  if (fails) {
+    WideCharToMultiByte(CP_UTF8, 0, path, -1, upath, sizeof upath, NULL, NULL);
+    WideCharToMultiByte(CP_UTF8, 0, jname, -1, ujn, sizeof ujn, NULL, NULL);
+    snprintf(msg, sizeof msg, "%s: %s: %s", ujn, upath, reason);
+    *fails = lean_array_push(*fails, lean_mk_string(msg));
+  }
+}
+
+/* Finish the cleanup of every journal whose owner is gone.  A journal holding a recorded failed revoke ("F"
+   line) is left alone unless `retry` is set: launches never retry it, `noema sandbox cleanup` does, once.
+   Returns the number of journals finished. */
+static unsigned sweep_stale(int retry, lean_object **fails) {
   WCHAR dir[MAX_PATH + 64]; unsigned done = 0;
   if (!journal_dir(dir, MAX_PATH + 64)) return 0;
   WCHAR pat[MAX_PATH + 80]; swprintf(pat, MAX_PATH + 80, L"%ls\\*.txt", dir);
@@ -312,6 +365,13 @@ static unsigned sweep_stale(void) {
     DWORD pid = 0; unsigned long long ct = 0;
     if (swscanf(buf, L"P %lu %llu", &pid, &ct) != 2) { free(buf); continue; }
     if (owner_alive(pid, ct)) { free(buf); continue; }
+    int has_fail = 0;
+    for (WCHAR *l = buf; l && *l;) {
+      WCHAR *nl = wcschr(l, L'\n');
+      if (l[0] == L'F' && l[1] == L' ') has_fail = 1;
+      l = nl ? nl + 1 : NULL;
+    }
+    if (has_fail && !retry) { free(buf); continue; }
     PSID sid = NULL; int clean = 1;
     if (FAILED(DeriveAppContainerSidFromAppContainerName(profile, &sid)) || !sid) { free(buf); continue; }
     for (WCHAR *line = buf; line && *line;) {
@@ -320,8 +380,9 @@ static unsigned sweep_stale(void) {
         const WCHAR *path = line + 2;
         DWORD at = GetFileAttributesW(path);
         if (at != INVALID_FILE_ATTRIBUTES) {
-          if (line[0] == L'G') { if (!acl_edit(path, sid, 0, 0)) clean = 0; }
-          else {
+          if (line[0] == L'G') {
+            if (!revoke_dead_ace(path, sid)) { note_fail(jp, fd.cFileName, path, fails); clean = 0; }
+          } else {
             const WCHAR *b = wcsrchr(path, L'\\'); b = b ? b + 1 : path;
             if (!wcsncmp(b, L"noema-sbx-", 10)) { rm_contents(path, 0); RemoveDirectoryW(path); }
           }
@@ -405,10 +466,16 @@ LEAN_EXPORT lean_obj_res noema_sandbox_profile_sid(b_lean_obj_arg name, lean_obj
   return res;
 }
 
-/* noema_sandbox_cleanup: finish the cleanup of launches that died; returns how many were finished. */
+/* noema_sandbox_cleanup: finish the cleanup of launches that died, retrying journals with recorded failures.
+   -> IO (Nat × Array String): how many journals were finished, and one entry per revoke that still fails. */
 LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
   (void)w;
-  return lean_io_result_mk_ok(lean_uint64_to_nat((uint64_t)sweep_stale()));
+  lean_object *fails = lean_mk_empty_array();
+  unsigned n = sweep_stale(1, &fails);
+  lean_object *pair = lean_alloc_ctor(0, 2, 0);
+  lean_ctor_set(pair, 0, lean_uint64_to_nat((uint64_t)n));
+  lean_ctor_set(pair, 1, fails);
+  return lean_io_result_mk_ok(pair);
 }
 
 /*
@@ -489,7 +556,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   }
 
   /* --- AppContainer profile, no capabilities --- */
-  sweep_stale(); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+  sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
   if (lean_string_size(pname) > 1) { /* the caller's name: its SID is the one noema_sandbox_profile_sid reported */
     WCHAR *wp = to_wide(lean_string_cstr(pname));
     if (!wp) { fail("profile name is not valid UTF-8"); goto done; }

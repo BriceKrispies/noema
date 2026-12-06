@@ -88,8 +88,10 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | ["gc"] => withDb db? fun db => do let n ← orFail (Store.gc db); IO.println s!"\{\"collected\":{n}}"
   | ["telemetry", "summary", f] => Telemetry.summary f
   | ["sandbox", "cleanup"] => do
-    let n ← Sandbox.cleanup
-    IO.println s!"\{\"finished\":{n}}"; pure 0
+    let (n, fails) ← Sandbox.cleanup
+    IO.println s!"\{\"finished\":{n}}"
+    for f in fails do IO.eprintln s!"sandbox cleanup: revoke still failing: {f}"
+    pure (if fails.isEmpty then 0 else 1)
   | _ => do IO.eprintln usage; pure 2
 where
   withDb (db? : Option String) (f : Sqlite.Db → IO Unit) : IO UInt32 := do

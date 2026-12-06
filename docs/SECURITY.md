@@ -59,6 +59,13 @@ policy type has the single constructor `none`.
   journal whose owner process is gone: revokes the dead profile's ACEs, deletes the `noema-sbx-*`
   staging directory and the profile. A journal whose owner is still running is left alone. A launch
   whose own cleanup fails reports an error and keeps its journal.
+  The revoke of a dead profile's ACE happens only where the granted directory still carries an ACE for that
+  SID: the DACL is read first, and an object without one is not written at all (a write would propagate to
+  every file below it, even though nothing needs removing). A revoke is read back and counts as done only
+  when the ACE is gone. A revoke that fails, or leaves its ACE, is recorded in the journal as an
+  `F <path> <reason>` line. Launches leave such a journal alone, so a stuck journal does not cost every launch
+  a retry. `noema sandbox cleanup` retries each one once, prints every revoke that still fails to stderr
+  (`sandbox cleanup: revoke still failing: <journal>: <path>: <reason>`) and exits 1 if any remain (WG-6284).
 - **Persistent staged tree** (WG-6266). A large read-only input that every launch needs (the Lean
   toolchain's `.olean` files, about 230 MB in 10,000 files) is copied once into
   `%LOCALAPPDATA%\Noema\sandbox\stage\<key>` (`key` = hash of the pinned `lean.exe` hash and version)
@@ -66,7 +73,10 @@ policy type has the single constructor `none`.
   SID (`DeriveCapabilitySidsFromName`, name `noema.stage.toolchain.v1`, which no system object refers
   to), set once with `Sandbox.prepareStage` before the files are copied so that they inherit it. A launch
   that sets `stageCap` has that capability in its token, so it reads the tree with no per-launch ACL
-  change (granting the toolchain `lib/lean` directly cost 4 s per launch). The ACE is never revoked, so
+  change (granting the toolchain `lib/lean` directly cost 4 s per launch). No caller grants the installed
+  toolchain or the MinGW installation directly any more: the evidence runner's timing (`noema-evidence-test`)
+  uses the staged tree too, and the gcc tool objects grant their own user-owned copy of the headers and
+  libraries (`readRoots`), never the installation (WG-6284). The ACE is never revoked, so
   it cannot race; the tree is a private copy that the AppContainer can only read. The copy is built in a
   sibling directory and renamed into place. Before first use in a process the tree is compared with its
   manifest (every file's relative path, size and modification time; no extra file); a mismatch moves it
