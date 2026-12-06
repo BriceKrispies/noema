@@ -233,6 +233,7 @@ typedef struct {
 /* the interface, for a translation unit that appends this file to its own */
 void noema_vk_cache_clear(noema_vk_cache *cache);
 const char *noema_vk_name(int32_t slot);
+void *noema_vk_module(noema_vk_cache *cache);
 void *noema_vk_proc(noema_vk_cache *cache, int32_t slot);
 void *noema_vk_proc_either(noema_vk_cache *cache, int32_t first, int32_t second);
 void *noema_vk_get_instance_proc(noema_vk_cache *cache, void *instance, const char *name);
@@ -351,6 +352,12 @@ static void *noema_vk_module_of(noema_vk_cache *cache)
     }
   }
   return cache->module;
+}
+
+/* the loader module of the cache, or NULL when the process has none (a probe: nothing is called) */
+void *noema_vk_module(noema_vk_cache *cache)
+{
+  return noema_vk_module_of(cache);
 }
 
 /* one command, resolved at most once per cache; NULL for a command the loader does not export */
@@ -747,7 +754,8 @@ int32_t noema_vkCreateComputePipelines(noema_vk_cache *cache, void *device, uint
 
 int32_t noema_vkCreateDebugUtilsMessengerEXT(noema_vk_cache *cache, void *instance, const void *createInfo, const void *allocator, uint64_t *out)
 {
-  int32_t (*fn)(void *, const void *, const void *, uint64_t *) = (int32_t (*)(void *, const void *, const void *, uint64_t *))noema_vk_proc(cache, NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT);
+  /* an instance extension command: the loader does not export it, `vkGetInstanceProcAddr` resolves it */
+  int32_t (*fn)(void *, const void *, const void *, uint64_t *) = (int32_t (*)(void *, const void *, const void *, uint64_t *))noema_vk_get_instance_proc(cache, instance, noema_vk_names[NOEMA_VK_SLOT_CREATEDEBUGUTILSMESSENGEREXT]);
 
   if (fn == NULL) {
     return NOEMA_VK_NOT_PRESENT;
@@ -929,7 +937,7 @@ int32_t noema_vkDestroyCommandPool(noema_vk_cache *cache, void *device, uint64_t
 
 int32_t noema_vkDestroyDebugUtilsMessengerEXT(noema_vk_cache *cache, void *instance, uint64_t messenger, const void *allocator)
 {
-  void (*fn)(void *, uint64_t, const void *) = (void (*)(void *, uint64_t, const void *))noema_vk_proc(cache, NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT);
+  void (*fn)(void *, uint64_t, const void *) = (void (*)(void *, uint64_t, const void *))noema_vk_get_instance_proc(cache, instance, noema_vk_names[NOEMA_VK_SLOT_DESTROYDEBUGUTILSMESSENGEREXT]);
 
   if (fn == NULL) {
     return NOEMA_VK_NOT_PRESENT;
