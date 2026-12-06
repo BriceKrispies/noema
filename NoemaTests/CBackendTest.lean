@@ -94,7 +94,9 @@ def main : IO UInt32 := do
   let repo ← IO.currentDir
   let root := repo / "out" / "cbackend"
   IO.FS.createDirAll root
+  -- the runtime text is the runtime followed by the window executor (WG-6286), one translation unit
   let rt ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_rt.c")
+  let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_win.c"))
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest: {e}"; return 1

@@ -1,0 +1,428 @@
+/*
+ * noema_win.c: the window and input executor of the Noema C backend (WG-6286, M2). TRUSTED BASE.
+ *
+ * Mechanism only. It creates and destroys windows, moves them to the rectangle the placement
+ * policy computed, reads the facts that policy needs (monitor work area, DPI, frame size, the
+ * restored placement), applies a pointer capture mode the capture policy requested, and turns
+ * window and raw mouse messages into text events. It decides nothing about placement, DPI or
+ * capture: those are Noema definitions (docs/design/p8-runtime-port.md sections 3.1 and 3.2).
+ *
+ * The runtime text is `codegen/runtime/noema_rt.c` followed by this file, as one translation unit
+ * (NoemaTests/CBackendTest.lean). The runtime calls only the `nwin_*` functions below. Everything
+ * runs on the calling thread: a message pump is run by `nwin_poll`, and while the system runs a
+ * move or size loop, its messages reach the window procedure from inside DispatchMessageW.
+ *
+ * Win32 use (the whole list): RegisterClassExW, CreateWindowExW, DestroyWindow, SetWindowPos,
+ * SetWindowLongPtrW, GetWindowLongPtrW, GetWindowRect, GetClientRect, ClientToScreen,
+ * SetWindowTextW, MonitorFromWindow, GetMonitorInfoW, GetDpiForWindow, AdjustWindowRectExForDpi,
+ * SetProcessDpiAwarenessContext, RegisterRawInputDevices, GetRawInputData, PeekMessageW,
+ * TranslateMessage, DispatchMessageW, DefWindowProcW, GetForegroundWindow, ClipCursor, ShowCursor,
+ * MultiByteToWideChar, GetModuleHandleW, LoadCursorW.
+ *
+ * Handles: `(generation << 8) | (slot + 1)`, as in nyn's executor, so a closed handle is never
+ * reused. Handle 0 names no window.
+ *
+ * Returns: a handle or 0 (open refused); 0 success for the unit operations; -1 when the handle
+ * names no live window; -2 when an argument is out of range or not UTF-8. The runtime turns -1 and
+ * -2 into a host error, which ends the run with its structured outcome.
+ *
+ * Events (text, one per line, read by `host.input.poll` in the order they happened):
+ *   resized <handle> <client width> <client height>
+ *   close <handle>                      (the window is not destroyed: the program decides)
+ *   focus <handle> <1 gained | 0 lost>
+ *   moveloop <handle> <1 begins | 0 ends>
+ *   dpi <handle> <dpi>                  (the system's suggested rectangle is applied as well)
+ *   key <virtual-key code> <1 down | 0 up>     (autorepeat is not reported)
+ *   press <button> <handle>             (1 left, 2 right, 3 middle; client area only)
+ *   move <dx> <dy>                      (raw mouse counts, read while the window has focus)
+ *   wheel <delta>                       (120 to a notch)
+ *   dropped <count>                     (events lost to the buffer limit since the last poll)
+ */
+
+#include <windows.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NWIN_SLOTS 8
+#define NWIN_EDGE_MAX 16384
+#define NWIN_EVENT_LIMIT (1u << 20)
+#define NWIN_HOLD_HALF 8
+#define NWIN_CLASS L"NoemaWindow"
+
+#ifndef DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+#define DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 ((DPI_AWARENESS_CONTEXT)-4)
+#endif
+
+typedef struct {
+  HWND hwnd;
+  int64_t handle;
+  int borderless;   /* style 1 (WS_POPUP) is applied */
+  int saved_ok;     /* `saved` holds the windowed rectangle before the last borderless placement */
+  RECT saved;
+} nwin_slot;
+
+static nwin_slot nwin_slots[NWIN_SLOTS];
+static uint64_t nwin_generation;
+static int nwin_ready;
+static int nwin_class_ready;
+
+/* capture: the requested mode and the window it applies to; the cursor state applied */
+static int nwin_mode;             /* 0 free, 1 confined to the client area, 2 held at the centre */
+static HWND nwin_cap_hwnd;
+static int nwin_suspended;        /* a move or size loop is running: the pointer is released */
+static int nwin_applied_hide;     /* the applied mode hides the pointer */
+static int nwin_show_req = 1;     /* host.input.show's last request */
+static int nwin_hidden;           /* ShowCursor(FALSE) is in effect (balanced by sync) */
+
+static char *nwin_ev;
+static uint64_t nwin_ev_len, nwin_ev_cap, nwin_ev_dropped;
+
+static void nwin_ev_append(const char *s, size_t n) {
+  if (nwin_ev_len + n > NWIN_EVENT_LIMIT) { nwin_ev_dropped += 1; return; }
+  if (nwin_ev_len + n + 1 > nwin_ev_cap) {
+    uint64_t cap = nwin_ev_cap ? nwin_ev_cap * 2 : 4096;
+    char *grown;
+    while (cap < nwin_ev_len + n + 1) cap *= 2;
+    grown = (char *)realloc(nwin_ev, cap);
+    if (grown == NULL) { nwin_ev_dropped += 1; return; }
+    nwin_ev = grown;
+    nwin_ev_cap = cap;
+  }
+  memcpy(nwin_ev + nwin_ev_len, s, n);
+  nwin_ev_len += n;
+}
+
+static void nwin_ev_put(const char *fmt, ...) {
+  char line[160];
+  va_list ap;
+  int n;
+  va_start(ap, fmt);
+  n = vsnprintf(line, sizeof line, fmt, ap);
+  va_end(ap);
+  if (n > 0) nwin_ev_append(line, (size_t)(n < (int)sizeof line ? n : (int)sizeof line - 1));
+}
+
+static nwin_slot *nwin_find(int64_t h) {
+  uint64_t slot;
+  if (h <= 0) return NULL;
+  slot = ((uint64_t)h & 0xFFu);
+  if (slot == 0 || slot > NWIN_SLOTS) return NULL;
+  if (nwin_slots[slot - 1].hwnd == NULL || nwin_slots[slot - 1].handle != h) return NULL;
+  return &nwin_slots[slot - 1];
+}
+
+static nwin_slot *nwin_by_hwnd(HWND hwnd) {
+  for (int i = 0; i < NWIN_SLOTS; i++)
+    if (nwin_slots[i].hwnd == hwnd) return &nwin_slots[i];
+  return NULL;
+}
+
+/* the cursor: hidden when the applied mode hides it, or when the program asked for a hidden cursor */
+static void nwin_sync_cursor(void) {
+  int want_hidden = nwin_applied_hide || !nwin_show_req;
+  if (want_hidden && !nwin_hidden) { ShowCursor(FALSE); nwin_hidden = 1; }
+  if (!want_hidden && nwin_hidden) { ShowCursor(TRUE); nwin_hidden = 0; }
+}
+
+/* lets the pointer go: the clip freed, the cursor shown as the show request says; the mode is kept */
+static void nwin_release(void) {
+  ClipCursor(NULL);
+  nwin_applied_hide = 0;
+  nwin_sync_cursor();
+}
+
+/* applies the requested mode to its window, when that window is the foreground and no move or size
+ * loop runs. Called on a state change (capture, focus, exit of a loop, a move or resize of the
+ * window), never per frame. */
+static void nwin_apply(void) {
+  RECT r;
+  POINT origin = { 0, 0 };
+  RECT clip;
+  if (nwin_cap_hwnd == NULL || nwin_mode == 0 || nwin_suspended || GetForegroundWindow() != nwin_cap_hwnd
+      || GetClientRect(nwin_cap_hwnd, &r) == 0 || ClientToScreen(nwin_cap_hwnd, &origin) == 0) {
+    nwin_release();
+    return;
+  }
+  if (nwin_mode == 1) {
+    clip.left = r.left + origin.x;
+    clip.top = r.top + origin.y;
+    clip.right = r.right + origin.x;
+    clip.bottom = r.bottom + origin.y;
+    nwin_applied_hide = 0;
+  } else {
+    LONG cx = (r.right / 2) + origin.x;
+    LONG cy = (r.bottom / 2) + origin.y;
+    if (r.right <= 0 || r.bottom <= 0) { nwin_release(); return; }
+    clip.left = cx - NWIN_HOLD_HALF;
+    clip.top = cy - NWIN_HOLD_HALF;
+    clip.right = cx + NWIN_HOLD_HALF;
+    clip.bottom = cy + NWIN_HOLD_HALF;
+    nwin_applied_hide = 1;
+  }
+  if (ClipCursor(&clip) == 0) { nwin_release(); return; }
+  nwin_sync_cursor();
+}
+
+static void nwin_raw_input(LPARAM lp) {
+  UINT size = 0;
+  BYTE *buf;
+  RAWINPUT *ri;
+  if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, NULL, &size, sizeof(RAWINPUTHEADER)) != 0 || size == 0) return;
+  buf = (BYTE *)malloc(size);
+  if (buf == NULL) return;
+  if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, buf, &size, sizeof(RAWINPUTHEADER)) == size) {
+    ri = (RAWINPUT *)buf;
+    if (ri->header.dwType == RIM_TYPEMOUSE && (ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0
+        && (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0))
+      nwin_ev_put("move %ld %ld\n", ri->data.mouse.lLastX, ri->data.mouse.lLastY);
+  }
+  free(buf);
+}
+
+static int64_t nwin_handle_of(HWND hwnd) {
+  nwin_slot *s = nwin_by_hwnd(hwnd);
+  return s == NULL ? 0 : s->handle;
+}
+
+static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  int64_t h = nwin_handle_of(hwnd);
+  switch (msg) {
+  case WM_CLOSE:
+    if (h) nwin_ev_put("close %lld\n", (long long)h);
+    return 0;
+  case WM_SIZE:
+    if (h && wp != SIZE_MINIMIZED) nwin_ev_put("resized %lld %d %d\n", (long long)h, (int)LOWORD(lp), (int)HIWORD(lp));
+    if (h && hwnd == nwin_cap_hwnd && !nwin_suspended) nwin_apply();
+    break;
+  case WM_MOVE:
+    if (h && hwnd == nwin_cap_hwnd && !nwin_suspended) nwin_apply();
+    break;
+  case WM_ENTERSIZEMOVE:
+    /* the system drives a modal loop: the pointer is free for its whole length, whatever was asked */
+    if (h) { nwin_ev_put("moveloop %lld 1\n", (long long)h); }
+    if (hwnd == nwin_cap_hwnd) { nwin_suspended = 1; nwin_release(); }
+    break;
+  case WM_EXITSIZEMOVE:
+    if (h) { nwin_ev_put("moveloop %lld 0\n", (long long)h); }
+    if (hwnd == nwin_cap_hwnd) { nwin_suspended = 0; nwin_apply(); }
+    break;
+  case WM_SETFOCUS:
+    if (h) { nwin_ev_put("focus %lld 1\n", (long long)h); }
+    if (hwnd == nwin_cap_hwnd) nwin_apply();
+    break;
+  case WM_KILLFOCUS:
+    if (h) { nwin_ev_put("focus %lld 0\n", (long long)h); }
+    if (hwnd == nwin_cap_hwnd) nwin_release();
+    break;
+  case WM_KEYDOWN:
+  case WM_SYSKEYDOWN:
+    if (h && (lp & (1 << 30)) == 0) nwin_ev_put("key %u 1\n", (unsigned)wp);
+    break;
+  case WM_KEYUP:
+  case WM_SYSKEYUP:
+    if (h) nwin_ev_put("key %u 0\n", (unsigned)wp);
+    break;
+  case WM_LBUTTONDOWN:
+  case WM_RBUTTONDOWN:
+  case WM_MBUTTONDOWN:
+    if (h) nwin_ev_put("press %d %lld\n", msg == WM_LBUTTONDOWN ? 1 : msg == WM_RBUTTONDOWN ? 2 : 3, (long long)h);
+    break;
+  case WM_MOUSEWHEEL:
+    nwin_ev_put("wheel %d\n", (int)GET_WHEEL_DELTA_WPARAM(wp));
+    break;
+  case WM_INPUT:
+    nwin_raw_input(lp);
+    break;
+  case WM_DPICHANGED: {
+    RECT *suggested = (RECT *)lp;
+    if (h) nwin_ev_put("dpi %lld %d\n", (long long)h, (int)HIWORD(wp));
+    SetWindowPos(hwnd, NULL, suggested->left, suggested->top, suggested->right - suggested->left,
+                 suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+    break;
+  }
+  default:
+    break;
+  }
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+/* DPI awareness and the window class, once, before the first window (lazily, by the first open) */
+static int nwin_init(void) {
+  WNDCLASSEXW wc;
+  if (nwin_ready) return 1;
+  /* per-monitor v2: the process sees physical pixels on every monitor; the policy scales logical sizes */
+  if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 0
+      && GetLastError() != ERROR_ACCESS_DENIED)   /* already set by the process: the same mode */
+    return 0;
+  if (!nwin_class_ready) {
+    memset(&wc, 0, sizeof wc);
+    wc.cbSize = sizeof wc;
+    wc.lpfnWndProc = nwin_proc;
+    wc.hInstance = GetModuleHandleW(NULL);
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.lpszClassName = NWIN_CLASS;
+    if (RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 0;
+    nwin_class_ready = 1;
+  }
+  nwin_ready = 1;
+  return 1;
+}
+
+/* a window, created hidden and unplaced: the policy places it (nwin_place) before it is shown */
+int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t height) {
+  int slot;
+  int wl;
+  wchar_t *wt;
+  HWND hwnd;
+  RAWINPUTDEVICE rid;
+  if (width <= 0 || height <= 0 || width > NWIN_EDGE_MAX || height > NWIN_EDGE_MAX) return 0;
+  if (!nwin_init()) return 0;
+  for (slot = 0; slot < NWIN_SLOTS && nwin_slots[slot].hwnd != NULL; slot++) {}
+  if (slot == NWIN_SLOTS) return 0;
+  wl = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (LPCSTR)title, (int)tn, NULL, 0);
+  if (wl < 0 || (wl == 0 && tn != 0)) return 0;
+  wt = (wchar_t *)malloc(((size_t)wl + 1) * sizeof(wchar_t));
+  if (wt == NULL) return 0;
+  MultiByteToWideChar(CP_UTF8, 0, (LPCSTR)title, (int)tn, wt, wl);
+  wt[wl] = 0;
+  hwnd = CreateWindowExW(0, NWIN_CLASS, wt, WS_OVERLAPPEDWINDOW, 0, 0, 1, 1, NULL, NULL,
+                         GetModuleHandleW(NULL), NULL);
+  free(wt);
+  if (hwnd == NULL) return 0;
+  nwin_generation += 1;
+  nwin_slots[slot].hwnd = hwnd;
+  nwin_slots[slot].handle = (int64_t)((nwin_generation << 8) | (uint64_t)(slot + 1));
+  nwin_slots[slot].borderless = 0;
+  nwin_slots[slot].saved_ok = 0;
+  /* raw mouse for the look: relative counts, delivered while this window has focus */
+  rid.usUsagePage = 0x01;
+  rid.usUsage = 0x02;
+  rid.dwFlags = 0;
+  rid.hwndTarget = hwnd;
+  RegisterRawInputDevices(&rid, 1, sizeof rid);
+  return nwin_slots[slot].handle;
+}
+
+int nwin_close(int64_t h) {
+  nwin_slot *s = nwin_find(h);
+  HWND hwnd;
+  if (s == NULL) return -1;
+  hwnd = s->hwnd;
+  if (hwnd == nwin_cap_hwnd) { nwin_cap_hwnd = NULL; nwin_mode = 0; nwin_suspended = 0; nwin_release(); }
+  s->hwnd = NULL;   /* freed before DestroyWindow: the messages it sends reach no event */
+  s->handle = 0;
+  DestroyWindow(hwnd);
+  return 0;
+}
+
+int nwin_title(int64_t h, const uint8_t *t, uint64_t tn) {
+  nwin_slot *s = nwin_find(h);
+  int wl;
+  wchar_t *wt;
+  if (s == NULL) return -1;
+  wl = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (LPCSTR)t, (int)tn, NULL, 0);
+  if (wl < 0 || (wl == 0 && tn != 0)) return -2;
+  wt = (wchar_t *)malloc(((size_t)wl + 1) * sizeof(wchar_t));
+  if (wt == NULL) return -2;
+  MultiByteToWideChar(CP_UTF8, 0, (LPCSTR)t, (int)tn, wt, wl);
+  wt[wl] = 0;
+  SetWindowTextW(s->hwnd, wt);
+  free(wt);
+  return 0;
+}
+
+/* style 0: overlapped frame; style 1: borderless (WS_POPUP, the Alt+Enter form). Entering a
+ * borderless placement records the windowed rectangle for the policy to restore. */
+int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style) {
+  nwin_slot *s = nwin_find(h);
+  LONG_PTR visible;
+  if (s == NULL) return -1;
+  if ((style != 0 && style != 1) || width <= 0 || height <= 0 || width > NWIN_EDGE_MAX || height > NWIN_EDGE_MAX)
+    return -2;
+  if (style == 1 && !s->borderless) {
+    if (GetWindowRect(s->hwnd, &s->saved)) s->saved_ok = 1;
+  }
+  visible = GetWindowLongPtrW(s->hwnd, GWL_STYLE) & WS_VISIBLE;
+  SetWindowLongPtrW(s->hwnd, GWL_STYLE, (style == 1 ? WS_POPUP : WS_OVERLAPPEDWINDOW) | visible);
+  s->borderless = (style == 1);
+  SetWindowPos(s->hwnd, NULL, (int)x, (int)y, (int)width, (int)height,
+               SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  return 0;
+}
+
+/* the facts the placement policy reads, in this order: work area (left, top, right, bottom), DPI,
+ * frame width and height (outer minus client, at that DPI), restored rectangle (left, top, right,
+ * bottom), and whether a restored rectangle exists. */
+int nwin_info(int64_t h, int64_t out[12]) {
+  nwin_slot *s = nwin_find(h);
+  MONITORINFO mi;
+  HMONITOR mon;
+  UINT dpi;
+  RECT frame = { 0, 0, 100, 100 };
+  if (s == NULL) return -1;
+  mon = MonitorFromWindow(s->hwnd, MONITOR_DEFAULTTONEAREST);
+  memset(&mi, 0, sizeof mi);
+  mi.cbSize = sizeof mi;
+  if (!GetMonitorInfoW(mon, &mi)) return -2;
+  dpi = GetDpiForWindow(s->hwnd);
+  if (dpi == 0) return -2;
+  AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+  out[0] = mi.rcWork.left;
+  out[1] = mi.rcWork.top;
+  out[2] = mi.rcWork.right;
+  out[3] = mi.rcWork.bottom;
+  out[4] = (int64_t)dpi;
+  out[5] = (int64_t)(frame.right - frame.left - 100);
+  out[6] = (int64_t)(frame.bottom - frame.top - 100);
+  out[7] = s->saved_ok ? s->saved.left : 0;
+  out[8] = s->saved_ok ? s->saved.top : 0;
+  out[9] = s->saved_ok ? s->saved.right : 0;
+  out[10] = s->saved_ok ? s->saved.bottom : 0;
+  out[11] = s->saved_ok ? 1 : 0;
+  return 0;
+}
+
+/* the pointer capture mode for a window: 0 free, 1 confined, 2 held. The mode persists; the clip is
+ * applied when the window is the foreground and no move or size loop runs. */
+int nwin_capture(int64_t h, int64_t mode) {
+  nwin_slot *s = nwin_find(h);
+  if (s == NULL) return -1;
+  if (mode < 0 || mode > 2) return -2;
+  nwin_mode = (int)mode;
+  nwin_cap_hwnd = (mode == 0) ? NULL : s->hwnd;
+  if (mode == 0) nwin_release(); else nwin_apply();
+  return 0;
+}
+
+/* the cursor show request (host.input.show) */
+void nwin_show(int visible) {
+  nwin_show_req = visible ? 1 : 0;
+  nwin_sync_cursor();
+}
+
+/* pumps the window messages that are waiting, then returns the events since the last poll as
+ * UTF-8 text (malloc'd, NUL-terminated; *n is its length). */
+char *nwin_poll(uint64_t *n) {
+  MSG m;
+  char *out;
+  while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
+    TranslateMessage(&m);
+    DispatchMessageW(&m);
+  }
+  if (nwin_ev_dropped) {
+    char line[64];
+    int len = snprintf(line, sizeof line, "dropped %llu\n", (unsigned long long)nwin_ev_dropped);
+    nwin_ev_dropped = 0;
+    nwin_ev_append(line, (size_t)len);
+  }
+  out = (char *)malloc(nwin_ev_len + 1);
+  if (out == NULL) { *n = 0; return (char *)""; }
+  if (nwin_ev_len) memcpy(out, nwin_ev, nwin_ev_len);
+  out[nwin_ev_len] = 0;
+  *n = nwin_ev_len;
+  nwin_ev_len = 0;
+  return out;
+}

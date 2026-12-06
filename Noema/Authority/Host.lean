@@ -77,8 +77,13 @@ def ToolReqTy : TypeId := "host.ToolReq"
 def WindowOpenTy : TypeId := "host.WindowOpen"
 /-- `host.WindowTitle(handle, title)`. -/
 def WindowTitleTy : TypeId := "host.WindowTitle"
-/-- `host.WindowPlace(handle, x, y, width, height)`: a rectangle the placement policy computed. -/
+/-- `host.WindowPlace(handle, x, y, width, height, style)`: an outer rectangle the placement policy
+computed, and the style (0 overlapped frame, 1 borderless). -/
 def WindowPlaceTy : TypeId := "host.WindowPlace"
+/-- `host.WindowInfo`: the facts placement reads, all integers: the monitor work area (left, top,
+right, bottom), the DPI, the frame width and height (outer minus client, at that DPI), the restored
+windowed rectangle (left, top, right, bottom) and 1 when it exists (0 when it does not). -/
+def WindowInfoTy : TypeId := "host.WindowInfo"
 /-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
 def InputCaptureTy : TypeId := "host.InputCapture"
 
@@ -102,7 +107,7 @@ def Kind.decl : Kind → EffDecl
   | .windowClose => ⟨.int, .unit⟩
   | .windowTitle => ⟨.adt WindowTitleTy [], .unit⟩
   | .windowPlace => ⟨.adt WindowPlaceTy [], .unit⟩
-  | .windowInfo => ⟨.int, .str⟩
+  | .windowInfo => ⟨.int, .adt WindowInfoTy []⟩
   | .inputCapture => ⟨.adt InputCaptureTy [], .unit⟩
   | .inputShow => ⟨.bool, .unit⟩
   | .inputPoll => ⟨.unit, .str⟩
@@ -115,7 +120,8 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (ToolReqTy, ⟨0, [⟨"mk", [.str, .str, .str]⟩]⟩),
    (WindowOpenTy, ⟨0, [⟨"mk", [.str, .int, .int]⟩]⟩),
    (WindowTitleTy, ⟨0, [⟨"mk", [.int, .str]⟩]⟩),
-   (WindowPlaceTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int]⟩]⟩),
+   (WindowPlaceTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int, .int]⟩]⟩),
+   (WindowInfoTy, ⟨0, [⟨"mk", [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int, .int, .int]⟩]⟩),
    (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/
@@ -181,7 +187,7 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
   | .windowClose, .lit (.int _) => some .unit
   | .windowTitle, .con t 0 [.lit (.int _), .lit (.str _)] =>
       if t == WindowTitleTy then some .unit else none
-  | .windowPlace, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _)] =>
+  | .windowPlace, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _)] =>
       if t == WindowPlaceTy then some .unit else none
   | .windowInfo, .lit (.int _) => some .unit
   | .inputCapture, .con t 0 [.lit (.int _), .lit (.int _)] =>

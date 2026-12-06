@@ -172,7 +172,7 @@ inductive HostAction where
   | windowOpen (title : String) (width height : Int)
   | windowClose (h : Int)
   | windowTitle (h : Int) (title : String)
-  | windowPlace (h x y width height : Int)
+  | windowPlace (h x y width height style : Int)
   | windowInfo (h : Int)
   | inputCapture (h mode : Int)
   | inputShow (visible : Bool)
@@ -204,8 +204,8 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .windowOpen, .con _ 0 [.lit (.str t), .lit (.int w), .lit (.int h)] => some (.windowOpen t w h)
   | .windowClose, .lit (.int h) => some (.windowClose h)
   | .windowTitle, .con _ 0 [.lit (.int h), .lit (.str t)] => some (.windowTitle h t)
-  | .windowPlace, .con _ 0 [.lit (.int h), .lit (.int x), .lit (.int y), .lit (.int w), .lit (.int v)] =>
-      some (.windowPlace h x y w v)
+  | .windowPlace, .con _ 0 [.lit (.int h), .lit (.int x), .lit (.int y), .lit (.int w), .lit (.int v), .lit (.int s)] =>
+      some (.windowPlace h x y w v s)
   | .windowInfo, .lit (.int h) => some (.windowInfo h)
   | .inputCapture, .con _ 0 [.lit (.int h), .lit (.int m)] => some (.inputCapture h m)
   | .inputShow, .lit (.bool b) => some (.inputShow b)
