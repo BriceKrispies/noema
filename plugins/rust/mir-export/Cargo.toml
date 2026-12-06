@@ -1,0 +1,10 @@
+[package]
+name = "noema-mir-export"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "noema-mir-export"
+path = "src/main.rs"
+

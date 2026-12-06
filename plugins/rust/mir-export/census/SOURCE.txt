@@ -1,0 +1,4 @@
+rho commit: 17f5709de8eb0476a2501473fdb4a9a9cddc777a
+rho working tree: only untracked log files besides the commit (git status --short)
+toolchain: nightly-2026-04-16-x86_64-pc-windows-msvc
+profile: cargo check --release (overflow checks off), -Zmir-opt-level=0
