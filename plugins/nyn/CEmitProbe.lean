@@ -280,6 +280,37 @@ def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
 def rate (n msT : Nat) : String :=
   if msT == 0 then "inf" else toString ((n * 1000) / msT)
 
+/-- Least squares of `y ≈ a * x1 + b * x2` (no intercept) over `(x1, x2, y)` points: `(a, b, R²)`. -/
+def fitTwo (pts : Array (Nat × Nat × Nat)) : Float × Float × Float := Id.run do
+  let mut s11 : Float := 0
+  let mut s12 : Float := 0
+  let mut s22 : Float := 0
+  let mut b1 : Float := 0
+  let mut b2 : Float := 0
+  let mut sy : Float := 0
+  for (x1, x2, y) in pts do
+    let p := x1.toFloat
+    let q := x2.toFloat
+    let c := y.toFloat
+    s11 := s11 + p * p
+    s12 := s12 + p * q
+    s22 := s22 + q * q
+    b1 := b1 + p * c
+    b2 := b2 + q * c
+    sy := sy + c
+  let det := s11 * s22 - s12 * s12
+  let a := (b1 * s22 - b2 * s12) / det
+  let b := (s11 * b2 - s12 * b1) / det
+  let ybar := sy / (max 1 pts.size).toFloat
+  let mut ssRes : Float := 0
+  let mut ssTot : Float := 0
+  for (x1, x2, y) in pts do
+    let c := y.toFloat
+    let r := c - a * x1.toFloat - b * x2.toFloat
+    ssRes := ssRes + r * r
+    ssTot := ssTot + (c - ybar) * (c - ybar)
+  return (a, b, 1 - ssRes / ssTot)
+
 /-! ## gcc as a tool object (as in `NoemaTests/GccTest.lean`) -/
 
 def M : String := "C:/ProgramData/mingw64/mingw64"
@@ -713,12 +744,29 @@ def main (args : List String) : IO UInt32 := do
       | .error _ => throw (IO.userError "no head revision")
     if cfg.perFn then
       -- reference-machine steps of lowering one function at a time, against its shape
+      let mut pts : Array (Nat × Nat × Nat) := #[]
+      let mut lowSteps := 0
+      let mut lowMs := 0
       for ((f, _), i) in picked.zipIdx do
         let one := lstE fnTy [.ref s!"cemit.input.f{i}" []]
         let (_, sIn) ← runRef P (.app (.ref s!"{pre}.NynPlugin.inputOnly" []) one)
+        let l0 ← IO.monoMsNow
         let (_, sLo) ← runRef P (.app (.ref s!"{pre}.NynPlugin.lowerOnly" []) one)
+        let l1 ← IO.monoMsNow
         let (_, sPr) ← runRef P (.app (.ref s!"{pre}.NynPlugin.printOnly" []) one)
         log s!"perfn {f.symbol} inst={f.instructions.size} regs={f.registers.size} blocks={f.blocks.size} input={sIn} lower={sLo - sIn} print={sPr - sLo} lowerPerInst={(sLo - sIn) / (max 1 f.instructions.size)}"
+        pts := pts.push (f.instructions.size, f.instructions.size * f.registers.size, sLo - sIn)
+        lowSteps := lowSteps + (sLo - sIn)
+        lowMs := lowMs + (l1 - l0)
+      -- least squares of lowering steps = a * inst + b * inst*regs (no intercept), and its R^2
+      let (fa, fb, fr2) := fitTwo pts
+      log s!"fit over {pts.size} functions: lower steps = {fa} * inst + {fb} * inst*regs (R^2 {fr2}); steps per instruction {fa} + {fb} * regs"
+      -- the whole valley at the same fit: sums over every function of the module
+      let vInst := m.functions.foldl (fun acc f => acc + f.instructions.size) 0
+      let vIR := m.functions.foldl (fun acc f => acc + f.instructions.size * f.registers.size) 0
+      let vSteps := fa * vInst.toFloat + fb * vIR.toFloat
+      let stepsPerMs := (lowSteps.toFloat) / (max 1 lowMs).toFloat
+      log s!"projection, whole valley ({m.functions.size} functions, sum inst={vInst}, sum inst*regs={vIR}): lowering {vSteps} reference steps, {vSteps / (max 1 vInst).toFloat} steps per instruction; at the measured lower-only rate ({stepsPerMs} steps/ms over this loop): {vSteps / (max 1 stepsPerMs) / 1000} s"
     for (entry, label) in [("cemit.main.input", "input only"), ("cemit.main.lower", "lower only"),
                            ("cemit.main.print", "lower+print (rope)"), ("cemit.main.emit", "full (render)"),
                            ("cemit.main.linear", "full (linear render)")] do
