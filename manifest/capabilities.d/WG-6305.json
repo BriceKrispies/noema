@@ -1,0 +1,32 @@
+[
+  {
+    "capability": "Work/span cost semantics on the reference machine (WG-6305): the cost machine runs Noema.step with a series-parallel cost graph; work is the Noema.run step count plus data work of size-proportional primitives, span the longest dependency chain; every Prim states its data work with no catch-all; arrMap's applications are independent, arrFold's sequential",
+    "status": "implemented",
+    "modules": ["Noema.Cost.Graph", "Noema.Cost.Prim", "Noema.Cost.Machine", "Noema.Cost.Run", "Noema.Cost.Main", "Noema.Cost.Spec", "Noema.Cost.Examples"],
+    "limitations": [
+      "Parallelism comes from argument lists (primitive and constructor arguments, function and argument of an application) and from arrMap; let, case, if, function bodies and arrFold are sequential, and no dependency analysis splits independent lets",
+      "The language has no parallel reduce, scan, scatter, gather or filter primitive yet: their cost statements are targets (Noema.Cost.Spec), only the balanced reduction graph is proved",
+      "Forks cost a fork tree of depth ceil(log2 n) for n independent applications or data operations; joins are free (a successor depends on all predecessors)",
+      "arrSet, arrPush and bytesSet are charged one unit (in-place update under unique ownership); the reference machine does not track sharing, so a shared buffer's copy is not charged; unbounded int arithmetic is one unit whatever the magnitude; a foreign call is one step (the reference machine does not run it)",
+      "An effect request ends the cost of the segment; the host's answer and its cost are outside the program's cost, and effects are not reordered by the model"
+    ]
+  },
+  {
+    "capability": "Brent-style scheduling bound (WG-6305): a greedy scheduler model on series-parallel cost graphs (any choice of ready operations, min P ready per round) and the theorem t <= W/P + S, in exact form P*t + S <= W + P*S, the sharper (W-S)/P + S, existence of a greedy schedule, and greedy within a factor two of any schedule",
+    "status": "implemented",
+    "modules": ["Noema.Cost.Greedy", "Noema.Cost.Main"],
+    "limitations": [
+      "Unit-time operations in synchronous rounds with no scheduling or communication overhead: the bound is about the graph, not about a particular GPU, SIMD or thread pool (placement and its measured utilisation are WG-6307)",
+      "The model schedules series-parallel graphs, which is every graph the cost semantics builds"
+    ]
+  },
+  {
+    "capability": "cost.report API method (WG-6305): work W, span S, parallelism W/S and the greedy bound W/P + S per definition of a revision, functions applied to a default argument",
+    "status": "implemented",
+    "modules": ["Noema.Api.Cost", "Noema.Cost.Report", "Noema.Api.Server"],
+    "limitations": [
+      "Definitions that are generic or whose parameter type has no default argument (algebraic types, functions) are listed as skipped with the reason",
+      "The cost is that of one run with the default argument, not a symbolic cost as a function of input size"
+    ]
+  }
+]

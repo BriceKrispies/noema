@@ -1,0 +1,162 @@
+[{"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t : Nat}, 0 < P → Noema.Cost.Sched P g t → P * t + g.span ≤ g.work + P * g.span",
+  "module": "Noema.Cost.Greedy",
+  "intent":
+  "Brent's bound in exact form: every greedy schedule (each round executes min P (ready) ready operations, any choice) of a cost graph on P >= 1 processors satisfies P*t + S <= W + P*S.",
+  "id": "Noema.Cost.Sched.brent",
+  "depends_on":
+  ["Noema.Cost.Take.work",
+   "Noema.Cost.Take.span_all",
+   "Noema.Cost.Take.span_le",
+   "Noema.Cost.CG.rdy_pos"],
+  "assumptions":
+  ["the cost graph is series-parallel (CG); unit-time operations; synchronous rounds"]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t : Nat}, 0 < P → Noema.Cost.Sched P g t → t ≤ g.work / P + g.span",
+  "module": "Noema.Cost.Greedy",
+  "intent": "Time on P processors of a greedy schedule is at most W/P + S.",
+  "id": "Noema.Cost.Sched.brent_div",
+  "depends_on": ["Noema.Cost.Sched.brent"],
+  "assumptions": ["as Noema.Cost.Sched.brent"]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t : Nat}, 0 < P → Noema.Cost.Sched P g t → t ≤ (g.work - g.span) / P + g.span",
+  "module": "Noema.Cost.Greedy",
+  "intent": "The sharper form of Brent's bound, (W - S)/P + S.",
+  "id": "Noema.Cost.Sched.brent_tight",
+  "depends_on": ["Noema.Cost.Sched.brent"],
+  "assumptions": ["as Noema.Cost.Sched.brent"]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat}, 0 < P → ∀ (n : Nat) (g : Noema.Cost.CG), g.work ≤ n → ∃ t, Noema.Cost.Sched P g t",
+  "module": "Noema.Cost.Greedy",
+  "intent":
+  "A greedy schedule exists for every cost graph (the scheduler model is not vacuous).",
+  "id": "Noema.Cost.Sched.exists",
+  "depends_on": ["Noema.Cost.Take.exists", "Noema.Cost.CG.rdy_pos"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t t' : Nat}, 0 < P → Noema.Cost.Sched P g t → Noema.Cost.Run P g t' → t ≤ 2 * t'",
+  "module": "Noema.Cost.Greedy",
+  "intent":
+  "A greedy schedule takes at most twice as long as any schedule (any choice of 1..P ready operations per round) of the same graph on the same processors.",
+  "id": "Noema.Cost.Sched.two_competitive",
+  "depends_on":
+  ["Noema.Cost.Sched.brent_div",
+   "Noema.Cost.Run.span_le",
+   "Noema.Cost.Run.work_le"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t : Nat}, Noema.Cost.Run P g t → g.span ≤ t",
+  "module": "Noema.Cost.Greedy",
+  "intent": "No schedule beats the span.",
+  "id": "Noema.Cost.Run.span_le",
+  "depends_on": ["Noema.Cost.Take.span_ge"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Nat} {g : Noema.Cost.CG} {t : Nat}, Noema.Cost.Run P g t → g.work ≤ P * t",
+  "module": "Noema.Cost.Greedy",
+  "intent": "No schedule beats the work divided by the processors.",
+  "id": "Noema.Cost.Run.work_le",
+  "depends_on": ["Noema.Cost.Take.work"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (c : Noema.Cost.CConfig), (Noema.Cost.cstep P c).erase = Noema.step P c.erase",
+  "module": "Noema.Cost.Machine",
+  "intent":
+  "The cost machine takes exactly the reference machine's step: erasing the cost bookkeeping commutes with stepping, so results, failures, effect requests and step counts are the reference machine's.",
+  "id": "Noema.Cost.cstep_erase",
+  "depends_on":
+  ["Noema.Cost.erase_cprimFinish", "Noema.Cost.erase_cprimFinishK"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (c : Noema.Cost.CConfig), (Noema.Cost.cstep P c).total.steps = c.cost.steps + 1",
+  "module": "Noema.Cost.Machine",
+  "intent":
+  "Every reference-machine step adds exactly one step leaf to the total cost graph: work counts machine steps.",
+  "id": "Noema.Cost.cstep_steps",
+  "depends_on":
+  ["Noema.Cost.unwind_steps",
+   "Noema.Cost.steps_cprimFinish",
+   "Noema.Cost.steps_cprimFinishK"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (fuel : Nat) (c : Noema.Cost.CConfig), c.cost.steps = 0 → (Noema.Cost.crun P fuel c).outcome = (Noema.run P fuel c.erase).fst ∧ (Noema.Cost.crun P fuel c).steps = (Noema.run P fuel c.erase).snd ∧ (Noema.Cost.crun P fuel c).cost.steps = (Noema.Cost.crun P fuel c).steps",
+  "module": "Noema.Cost.Run",
+  "intent":
+  "The cost run ends exactly where Noema.run ends, with the same outcome and number of steps, and its cost graph has one step leaf per step.",
+  "id": "Noema.Cost.crun_agree",
+  "depends_on":
+  ["Noema.Cost.crunTR_agree",
+   "Noema.Cost.cstep_erase",
+   "Noema.Cost.cstep_steps"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (fuel : Nat) (c : Noema.Cost.CConfig), c.cost.steps = 0 → ∀ (procs t : Nat), 0 < procs → Noema.Cost.Sched procs (Noema.Cost.crun P fuel c).cost t → (Noema.Cost.crun P fuel c).outcome = (Noema.run P fuel c.erase).fst ∧ (Noema.Cost.crun P fuel c).steps = (Noema.run P fuel c.erase).snd ∧ (Noema.Cost.crun P fuel c).steps ≤ (Noema.Cost.crun P fuel c).cost.work ∧ (Noema.Cost.crun P fuel c).cost.span ≤ (Noema.Cost.crun P fuel c).cost.work ∧ t ≤ (Noema.Cost.crun P fuel c).cost.work / procs + (Noema.Cost.crun P fuel c).cost.span",
+  "module": "Noema.Cost.Main",
+  "intent":
+  "Work and span of a reference-machine run, and the scheduling bound, together: any greedy schedule of the run's cost graph on procs processors takes at most W/procs + S rounds.",
+  "id": "Noema.Cost.run_brent",
+  "depends_on": ["Noema.Cost.crun_agree", "Noema.Cost.Sched.brent_div"],
+  "assumptions":
+  ["the cost graph models the program's dependencies as stated in Noema.Cost.Machine (arguments and function/argument in parallel, let/case/if/bodies/fold sequential, map elements in parallel)"]},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (fuel : Nat) (c : Noema.Cost.CConfig) (procs : Nat), 0 < procs → ∃ t, Noema.Cost.Sched procs (Noema.Cost.crun P fuel c).cost t",
+  "module": "Noema.Cost.Main",
+  "intent": "A greedy schedule exists for the cost graph of every run.",
+  "id": "Noema.Cost.run_sched_exists",
+  "depends_on": ["Noema.Cost.Sched.exists"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (g : Noema.Cost.CG), g.span ≤ g.work",
+  "module": "Noema.Cost.Graph",
+  "intent": "The longest chain is no longer than the total work.",
+  "id": "Noema.Cost.CG.span_le_work",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (m : Noema.Cost.CostMode) (gs : List Noema.Cost.CG),\n  (m.comb gs).span =\n    m.fork gs.length +\n      match m with\n      | Noema.Cost.CostMode.seq => (List.map Noema.Cost.CG.span gs).sum\n      | Noema.Cost.CostMode.par => Noema.Cost.listMax (List.map Noema.Cost.CG.span gs)",
+  "module": "Noema.Cost.Prim",
+  "intent":
+  "Stated span of a resumed higher-order primitive: a fold's applications add up, a map's applications take the maximum behind a fork tree of depth ceil(log2 n).",
+  "id": "Noema.Cost.CostMode.span_comb",
+  "depends_on": ["Noema.Cost.span_seqAll", "Noema.Cost.span_parAll"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (m : Noema.Cost.CostMode) (gs : List Noema.Cost.CG), (m.comb gs).work = m.fork gs.length + (List.map Noema.Cost.CG.work gs).sum",
+  "module": "Noema.Cost.Prim",
+  "intent":
+  "Stated work of a resumed higher-order primitive: the sum of its applications plus the fork tree.",
+  "id": "Noema.Cost.CostMode.work_comb",
+  "depends_on": ["Noema.Cost.work_seqAll", "Noema.Cost.work_parAll"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (leaf comb : Noema.Cost.CG) (n : Nat), 1 ≤ n → (Noema.Cost.treeReduce leaf comb n).work = n * leaf.work + (n - 1) * comb.work",
+  "module": "Noema.Cost.Spec",
+  "intent":
+  "Work of a balanced binary reduction: the shape any new fixed-order reduce primitive must state.",
+  "id": "Noema.Cost.treeReduce_work",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (leaf comb : Noema.Cost.CG) (n : Nat), 1 ≤ n → (Noema.Cost.treeReduce leaf comb n).span = leaf.span + Noema.Cost.clog2 n * comb.span",
+  "module": "Noema.Cost.Spec",
+  "intent":
+  "Span of a balanced binary reduction: the leaf plus ceil(log2 n) combines.",
+  "id": "Noema.Cost.treeReduce_span",
+  "depends_on": ["Noema.Cost.clog2_mono", "Noema.Cost.clog2_step"],
+  "assumptions": []}]
