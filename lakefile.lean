@@ -226,6 +226,15 @@ lean_exe noemanynbuild where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- Input-side replay of a recorded nyn host trace through an executable in the sandbox (WG-6234,
+WG-6271): the input projection of the trace is granted, the executable's own recorded commands are
+compared with the recorded ones.  Writes `out/nyn-replay/`. -/
+lean_exe noemanynreplay where
+  exeName := "noema-nyn-replay"
+  root := `NynReplay
+  srcDir := "plugins/nyn"
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Finite-map step counts at several key counts (WG-6259). -/
 lean_exe noemamapbench where
   exeName := "noema-map-bench"
