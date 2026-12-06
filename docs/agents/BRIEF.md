@@ -21,6 +21,24 @@ memory), fast native code, GPU shaders and host interface as general capabilitie
 CPU and GPU, incremental builds and hot reload, source-level tools, a standalone shipped executable,
 deterministic replay. Milestones are WG-6295's children; both goals share the target contract (WG-6288).
 
+Language law: hardware congruency (owner, WG-6305..6307). The language's design pushes programs to use
+the CPU and GPU fully, without the programmer arranging it:
+- there are no threads, locks or shared mutable state in the language; parallelism follows from the
+  program's shape, and the audit checks that no such construct exists;
+- bulk data is handled with data-parallel operations (map, reduce, scan, scatter, gather, filter);
+  a large sequential loop where a parallel form exists is flagged;
+- the compiler, not the programmer, places pure data-parallel work on the GPU, SIMD lanes or CPU
+  threads, using a cost model, and every placement agrees with the reference machine; data defaults to
+  hardware-friendly layouts (structure of arrays);
+- concurrent effects go through structured tasks or actors with ordering in their types;
+- results are deterministic: reductions use a fixed tree order, so outputs are byte-identical at any
+  thread count and on any target.
+What is proved: no data races (no shared mutable state; in-place reuse only under unique ownership),
+schedule independence (any parallel order equals sequential evaluation), and a work/span cost
+semantics with a scheduling bound (time on P processors <= W/P + S). What is measured, every round:
+how well the hardware is used (core, SIMD and GPU occupancy per frame). Any case where hand-written
+concurrency would be wanted is a design flaw, filed as below.
+
 Problems are design flaws (owner rule): Noema's whole design is open to change, kernel, code model,
 runtime and authority model included. Any problem found (a crash, slowness, an awkward workaround, a
 recurring kind of bug, a smell) is first asked "what in Noema's design allowed this?" and fixed there,
