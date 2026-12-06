@@ -1,0 +1,121 @@
+# Aggregate census (rho crates/ and modules/, layer order, release profile, overflow checks off)
+
+crates exported: 33
+totals: {"blob_bytes": 31109424, "blocks": 222260, "bodies": 44248, "closure_bodies": 19202, "dyn_virtual_calls": 310, "locals": 562333, "statements": 1152598, "terminators": 222260, "unresolved_generic_calls": 291}
+bytes/statement (all MIR statements): 26.99 ; bytes/(statement+terminator): 22.63
+
+## Per crate (layer order): crate, bodies, statements, terminators, blob bytes, bytes/statement
+nyn-kernel               1375    26870    4846    785103   29.2
+nyn-source                274     5040    1069    156772   31.1
+nyn-syntax                302     3053     682    123055   40.3
+nyn-lexing                112     2354     449     69358   29.5
+nyn-parsing               761    21848    3495    514647   23.6
+nyn-semantics            1421    27963    5732    799521   28.6
+nyn-binding               908    23230    4106    618008   26.6
+nyn-analysis              260     7346    1381    189884   25.8
+nyn-target                274     4081     762    131061   32.1
+nyn-mir                  1721    31989    6249    879743   27.5
+nyn-bytecode             1683    28161    5480    832513   29.6
+nyn-indexing               66     1684     321     53700   31.9
+nyn-typing               1370    31471    5747    834592   26.5
+nyn-checking             8508   239165   46890   6683957   27.9
+nyn-link                   67     2001     457     49854   24.9
+nyn-llvm                  861    39343    7387    835118   21.2
+nyn-hir                  1108    28466    5995    748612   26.3
+nyn-spirv                 322     1278     438     76172   59.6
+nyn-lowering             7096   222171   36497   5697751   25.6
+nyn-manifest              512    10234    2121    298708   29.2
+nyn-object                 87     1471     286     52712   35.8
+nyn-telemetry            1964    51133   10449   1323888   25.9
+nyn-optimize             1858    56217    9952   1467283   26.1
+nyn-query                 314     4507    1024    162537   36.1
+nyn-comptime             2709    62801   13076   1763565   28.1
+nyn-reflect              1073    24823    5814    678789   27.3
+nyn-reporting             153     5307    1346    129553   24.4
+nyn-pipeline             2574    60560   12461   1812415   29.9
+nyn-build                1719    53659   10504   1391508   25.9
+nyn-patching              100     3800     675     83631   22.0
+nyn-agent                 866    37769    9909    887866   23.5
+nyn-build-plan            757    15840    3362    472125   29.8
+nyn-effects              1073    16963    3298    505423   29.8
+
+## Distinct external items per class (each distinct DefPath counted once across all crates)
+{"effect": 20, "ingest": 3989, "std_model": 1023}
+call sites per class: {"effect": 46, "ingest": 19983, "std_model": 75551}
+by reason: {"effect/env": 3, "effect/stdio": 1, "effect/sync": 7, "effect/thread": 6, "effect/time": 3, "ingest/workspace_crate": 3989, "std_model/std": 1023}
+by kind: {"effect": {"assoc_fn": 11, "enum": 1, "fn": 3, "struct": 5}, "ingest": {"assoc_const": 831, "assoc_fn": 2420, "closure": 31, "const": 41, "ctor": 1, "enum": 89, "fn": 119, "opaque_ty": 11, "struct": 438, "trait": 8}, "std_model": {"assoc_const": 18, "assoc_fn": 821, "assoc_ty": 4, "ctor": 5, "enum": 9, "fn": 20, "struct": 119, "trait": 26, "union": 1}}
+std model: 841 distinct fns/methods, 129 distinct types
+
+## Top std model functions by call sites
+  4019  <std::vec::Vec<T, A> as std::ops::Deref>::deref
+  3164  core::slice::<impl [T]>::iter
+  3011  std::iter::Iterator::collect
+  2920  std::option::Option::<T>::map
+  2754  core::fmt::rt::Argument::<'_>::new_display
+  2559  std::option::Option::<T>::and_then
+  2313  <std::string::String as std::ops::Deref>::deref
+  2001  std::iter::Iterator::map
+  1698  core::bool::<impl bool>::then
+  1439  std::option::Option::<T>::filter
+  1420  std::fmt::Arguments::<'a>::new
+  1406  std::fmt::format
+  1406  std::hint::must_use
+  1394  std::iter::Iterator::for_each
+  1362  <std::option::Option<T> as std::iter::IntoIterator>::into_iter
+  1286  std::option::Option::<&T>::copied
+  1214  std::iter::Iterator::filter
+  1140  core::slice::<impl [T]>::get
+  1132  std::option::Option::<T>::unwrap_or
+  1103  <std::option::Option<T> as std::cmp::PartialEq>::eq
+   906  std::option::Option::<T>::is_some_and
+   879  <std::vec::Vec<T, A> as std::iter::IntoIterator>::into_iter
+   879  std::iter::Iterator::chain
+   791  std::option::Option::<T>::zip
+   689  std::iter::Iterator::filter_map
+
+## Effect items (all)
+     9  sync     std::sync::Mutex::<T>::lock
+     8  sync     <std::sync::MutexGuard<'_, T> as std::ops::DerefMut>::deref_mut
+     7  sync     <std::sync::MutexGuard<'_, T> as std::ops::Deref>::deref
+     5  stdio    std::io::_eprint
+     3  sync     std::sync::Mutex::<T>::new
+     2  env      std::env::var_os
+     2  thread   std::thread::local_impl::LazyStorage::<T, D>::get_or_init
+     2  thread   std::thread::local_impl::LazyStorage::<T, D>::new
+     2  time     std::time::Instant::now
+     2  time     std::time::Instant::saturating_duration_since
+     1  env      std::env::var
+     1  thread   std::thread::LocalKey::<T>::new
+     1  thread   std::thread::LocalKey::<T>::with
+     1  sync     std::sync::Mutex::<T>::into_inner
+     0  env      std::env::VarError
+     0  sync     std::sync::Mutex
+     0  sync     std::sync::MutexGuard
+     0  thread   std::thread::local_impl::LazyStorage
+     0  thread   std::thread::LocalKey
+     0  time     std::time::Instant
+
+## Foreign items (all)
+
+## Kernel type gaps (locals, fields, consts, casts, signatures)
+char   [885, 0, 0, 11, 9]
+i128   [3956, 27, 0, 62, 174]
+i16    [21209, 0, 0, 69, 0]
+i8     [4365, 0, 0, 17, 0]
+isize  [4394, 0, 0, 0, 0]
+u128   [1615, 18, 0, 37, 45]
+usize  [61892, 340, 0, 1207, 1802]
+
+## Type shapes outside the kernel Ty (local-variable occurrences): {"array_fixed": 19052, "closure": 51512, "dyn": 7629, "float": 277, "fn_ptr": 54273, "never": 267, "raw_ptr": 341, "ref_mut": 47820, "ref_shared": 353025, "slice": 22898, "str_unsized": 53033, "tuple": 128724}
+
+## Panics / overflow: {"assert_bounds_check": 1704, "assert_div_by_zero": 50, "assert_overflow_add": 20, "assert_overflow_div": 7, "assert_overflow_mul": 2, "assert_overflow_shl": 54, "assert_overflow_sub": 5, "assert_rem_by_zero": 25, "panic_call": 11, "unreachable_terminator": 309}
+
+## Unsafe: {"box_deref_lowering:not_unsafe_box_elaboration": 268, "static_ref:static": 7, "union_field:union_field_access:expanded": 222, "unsafe_block:unsafe_block:expanded": 1426, "unsafe_call:call_unsafe_fn:expanded": 1423, "unsafe_impl:unsafe_impl:expanded": 720}
+
+## Shared state / interior mutability / threads: {"atomic:Atomic in field": 3, "atomic:Atomic in local": 30, "atomic:Atomic in static": 2, "interior_mutability:Cell in field": 25, "interior_mutability:Cell in local": 270, "interior_mutability:OnceCell in field": 2, "interior_mutability:OnceCell in local": 14, "interior_mutability:RefCell in field": 2, "interior_mutability:RefCell in local": 55, "shared_ownership:Arc in field": 10, "shared_ownership:Arc in local": 192, "shared_ownership:Rc in field": 5, "shared_ownership:Rc in local": 84, "shared_state:Mutex in field": 2, "shared_state:Mutex in local": 80, "shared_state:Mutex in static": 1, "shared_state:OnceLock in local": 34, "shared_state:OnceLock in static": 3, "thread:call thread": 6, "thread:thread in local": 10, "thread:thread in static": 2, "thread:thread_local": 2}
+
+## Unordered iteration: {}
+
+## Statement kinds: {"assign": 372020, "const_eval_counter": 3355, "storage_dead": 391330, "storage_live": 385893}
+## Terminator kinds: {"assert": 1867, "call": 129291, "drop": 22499, "goto": 6732, "return": 44248, "switch_int": 8983, "unreachable": 309, "unwind_resume": 8331}
+## Rvalue kinds: {"aggregate": 42354, "binary_op": 9122, "cast": 9400, "discriminant": 3045, "raw_ptr": 60, "ref": 150643, "repeat": 113, "thread_local_ref": 2, "unary_op": 2167, "use": 155114}
