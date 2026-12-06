@@ -2342,19 +2342,26 @@ V nrt_input(void) {
 
 extern uint8_t *main_entry(void);
 
+/* Arguments: `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
+ * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
+ * cut a large result off). */
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--fs-root") == 0 && i + 1 < argc) { fs_root = argv[++i]; continue; }
+    if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
+      if (freopen(argv[++i], "wb", stdout) == NULL) { fprintf(stderr, "noema runtime: cannot open the output file\n"); return 15; }
+      continue;
+    }
+    fprintf(stderr, "noema runtime: unexpected argument %s\n", argv[i]);
+    return 15;
+  }
 #ifdef _WIN32
   /* the outcome lines are LF-terminated, as on every other target: no CRLF translation */
   _setmode(_fileno(stdout), _O_BINARY);
   _setmode(_fileno(stdin), _O_BINARY);
 #endif
-  for (int i = 1; i < argc; i++) {
-    if (strcmp(argv[i], "--fs-root") == 0 && i + 1 < argc) { fs_root = argv[++i]; continue; }
-    fprintf(stderr, "noema runtime: unexpected argument %s\n", argv[i]);
-    return 15;
-  }
   v = main_entry();
   fputs("\n{\"outcome\":\"value\",\"value\":", stdout);
   print_value(v);
