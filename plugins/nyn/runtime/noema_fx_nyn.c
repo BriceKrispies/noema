@@ -719,8 +719,14 @@ static void fx_deliver(nyn_program_queue *queue, uint32_t max_count, uint64_t ma
   }
 }
 
+/* A part with events of its own (the window and input part) registers a hook run once per step, before the
+ * replies of the step are handed over: it appends its events to `queue`. */
+static void (*fx_step_hook)(nyn_program_queue *queue);
+void noema_fx_register_step(void (*hook)(nyn_program_queue *queue)) { fx_step_hook = hook; }
+
 void nyn_program_take_results(nyn_program_batch *events) {
   uint32_t index;
+  if (fx_step_hook != NULL) fx_step_hook(&fx_pending);
   fx_deliver(&fx_pending,
              events->count < NYN_PROGRAM_MAX_RECORDS ? NYN_PROGRAM_MAX_RECORDS - events->count : 0u,
              events->byte_count < NYN_PROGRAM_BYTE_CAPACITY ? NYN_PROGRAM_BYTE_CAPACITY - events->byte_count : 0u);

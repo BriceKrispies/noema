@@ -2,6 +2,7 @@ import Lean
 import Noema
 import NynPlugin.FxBatch
 import NynPlugin.FxGpuEntry
+import Noema.Host.WindowPolicy
 import NynPlugin.FxGpuSubmit
 import NynPlugin.FxDevSess
 import NynPlugin.FxDevSpv
@@ -41,6 +42,29 @@ def ingestOf (modules : Array Name) (consts : List Name) : IO (Except String (Li
 def deviceEntries : List Name :=
   [`NynPlugin.FxDev.devInit, `NynPlugin.FxDev.devPrepare, `NynPlugin.FxDev.devStep, `NynPlugin.FxDev.devFinish]
 
+/-- The entry's fields after the device closures: the window placement policy (field 5). -/
+def policyEntries : List String := ["window.placeArr"]
+
+/-- `window.placeArr(handle, info, width, height, mode)`: `window.place` over the facts as an array of
+sixteen numbers, which is how C hands them over (the record is built here). -/
+def placeArrDef : DefId × Ty × NExpr :=
+  let arr := Ty.array .int
+  let get (i : Nat) : NExpr := .prim (.arrGet .int) [N.v "info", N.int i]
+  ("window.placeArr", Noema.Host.Window.fnTy [.int, arr, .int, .int, .int] (.adt WindowPlaceTy []),
+   Noema.Host.Window.lams [("handle", .int), ("info", arr), ("width", .int), ("height", .int), ("mode", .int)]
+     (.adt WindowPlaceTy [])
+     (.app (.app (.app (.app (.app (.ref "window.place" []) (N.v "handle"))
+        (.con WindowInfoTy [] 0 ((List.range 16).map get))) (N.v "width")) (N.v "height")) (N.v "mode")))
+
+/-- The snapshot with the host types and the window policy definitions (WG-6286) added. -/
+def windowSnapshot (s : Snapshot) : Except String Snapshot := do
+  let mut s := s
+  for (t, d) in hostTypes do s := s.insert t (.type d)
+  for (n, ty, body) in Noema.Host.Window.defs ++ [placeArrDef] do
+    let b ← body.toDB []
+    s := s.insert n (.defn ⟨0, ty, b⟩)
+  return s
+
 def emitText : IO (Except String String) := do
   let s0 ← match NativeTest.snapshotOf fxCase with
     | .ok s => pure s
@@ -48,6 +72,9 @@ def emitText : IO (Except String String) := do
   let objs ← match ← ingestOf #[`NynPlugin.FxDevSess, `NynPlugin.FxGpuSubmit] (deviceEntries ++ [`NynPlugin.FxGpu.Sub.submit]) with
     | .ok o => pure o
     | .error e => return .error s!"ingest device: {e}"
+  let s0 ← match windowSnapshot s0 with
+    | .ok s => pure s
+    | .error e => return .error s!"window policy: {e}"
   let s1 := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) s0
   let tyOf (n : String) : Option Ty := (s1.toProgram.def? n).map (·.ty)
   let some tyRun := tyOf "fx.run" | return .error "no fx.run"
@@ -58,6 +85,10 @@ def emitText : IO (Except String String) := do
     match tyOf id with
     | some ty => tys := tys ++ [ty]; refs := refs ++ [.ref id []]
     | none => return .error s!"no device entry {id}"
+  for n in policyEntries do
+    match tyOf n with
+    | some ty => tys := tys ++ [ty]; refs := refs ++ [.ref n []]
+    | none => return .error s!"no policy entry {n}"
   let entryE : NExpr := .con "fx.Entry" [] 0 refs
   let body ← match entryE.toDB [] with
     | .ok b => pure b
@@ -108,7 +139,7 @@ partial def inlineC (path : String) (seen : IO.Ref (List String)) : IO String :=
     | some name =>
       let base := (System.FilePath.mk name).fileName.getD name
       let mut found : Option String := none
-      for c in [(dir / name).toString, (dir / ".." / "runtime" / name).toString, s!"{effectDir}/{base}", s!"{runtimeDir}/{base}"] do
+      for c in [(dir / name).toString, (dir / ".." / "runtime" / name).toString, (dir / ".." / "executor" / name).toString, s!"{effectDir}/{base}", s!"{runtimeDir}/{base}"] do
         if found.isNone && (← System.FilePath.pathExists c) then found := some c
       match found with
       | none => out := out ++ line ++ "\n"
@@ -132,7 +163,7 @@ def bundleCmd (repo out : String) : IO UInt32 := do
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
     (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
 " ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
-    (← inl "plugins/nyn/runtime/noema_fx_device_glue.c")
+    (← inl "plugins/nyn/executor/nyn_window_input.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c")
   IO.FS.writeFile out text
   IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
   return 0
@@ -149,7 +180,7 @@ def smokeCmd (repo out : String) : IO UInt32 := do
   let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
     (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++
-    (← inl "plugins/nyn/harness/dev_stub.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "\n" ++
+    (← inl "plugins/nyn/harness/dev_stub.c") ++ "\n" ++ (← inl "plugins/nyn/executor/nyn_window_input.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "\n" ++
     (← inl "plugins/nyn/harness/dev_smoke.c")
   IO.FS.writeFile out text
   IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"

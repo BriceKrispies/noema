@@ -436,9 +436,81 @@ static void dv_timing_properties(const nyn_effect_request *request, const nyn_ef
   dv_report(&s, 4, result);
 }
 
+/* ---- window (family 3) and input (family 2): the adapter `nyn_window_input.c` over the shim `noema_win.c` ----
+ *
+ * The adapter speaks nyn's envelopes; this part only gives it a place to put its replies and events (the queue
+ * of the command, or the step's pending queue), the placement policy (`window.place`, a Noema definition: the
+ * entry's field 5, `window.placeArr`), and storage descriptors (an address of the program's state heap). */
+
+int nwin_info(int64_t h, int64_t out[16]);
+int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style);
+
+static nynw_state dv_win;
+static nyn_program_queue *dv_win_queue;
+
+static void dv_win_emit(void *ctx, uint32_t family, uint32_t kind, uint64_t identity, const uint8_t *payload,
+                        uint32_t length) {
+  (void)ctx;
+  if (dv_win_queue == NULL || fx_push_raw(dv_win_queue, family, kind, identity, payload, length) == 0) {
+    fputs("nyn: the window executor could not queue a reply or an event\n", stderr);
+    fx_die();
+  }
+}
+
+/* `window.place` on the facts the shim reports; 0 when placed. */
+static int dv_win_place(void *ctx, int64_t handle, int64_t width, int64_t height) {
+  int64_t info[16];
+  V facts, args[5], place;
+  int k;
+  (void)ctx;
+  dv_init();
+  if (nwin_info(handle, info) != 0) return 1;
+  facts = nrt_p_arrEmpty();
+  for (k = 0; k < 16; k += 1) facts = nrt_p_arrPush(facts, nrt_mk_int(info[k]));
+  args[0] = nrt_mk_int(handle);
+  args[1] = facts;
+  args[2] = nrt_mk_int(width);
+  args[3] = nrt_mk_int(height);
+  args[4] = nrt_mk_int(0);
+  place = dv_call(nrt_lib_proj(fx_entry, 5), 5, args);
+  return nwin_place(nrt_lib_int(nrt_lib_proj(place, 0)), nrt_lib_int(nrt_lib_proj(place, 1)),
+                    nrt_lib_int(nrt_lib_proj(place, 2)), nrt_lib_int(nrt_lib_proj(place, 3)),
+                    nrt_lib_int(nrt_lib_proj(place, 4)), nrt_lib_int(nrt_lib_proj(place, 5))) == 0 ? 0 : 1;
+}
+
+static const uint8_t *dv_win_resolve(void *ctx, uint64_t address, uint64_t length) {
+  (void)ctx;
+  return (address == 0 || length == 0) ? NULL : (const uint8_t *)(uintptr_t)address;
+}
+
+static void dv_win_setup(void) {
+  if (dv_win.emit != NULL) return;
+  dv_win.emit = dv_win_emit;
+  dv_win.place = dv_win_place;
+  dv_win.resolve = dv_win_resolve;
+}
+
+static int32_t dv_window_command(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
+  const uint8_t *payload = (bytes == NULL) ? NULL : bytes + command->payload_offset;
+  dv_win_setup();
+  dv_win_queue = queue;
+  if (nynw_command(&dv_win, command->family, command->kind, command->identity, payload, command->payload_length) == 0)
+    return noema_fx_reply(queue, command, NYN_PROGRAM_KIND_UNSUPPORTED, NULL, 0);
+  return 1;
+}
+
+static void dv_win_step(nyn_program_queue *queue) {
+  dv_win_setup();
+  dv_win_queue = queue;
+  nynw_step(&dv_win);
+}
+
 /* The registrations, before the first dispatch of the host. */
 static void __attribute__((constructor)) dv_register(void) {
   noema_fx_register_family(NYN_PROGRAM_FAMILY_DEVICE, dv_command);
+  noema_fx_register_family(NYN_PROGRAM_FAMILY_INPUT, dv_window_command);
+  noema_fx_register_family(NYN_PROGRAM_FAMILY_WINDOW, dv_window_command);
+  noema_fx_register_step(dv_win_step);
   noema_fx_register_operation(55, dv_read_memory_bulk);
   noema_fx_register_operation(65, dv_timing_properties);
 }
