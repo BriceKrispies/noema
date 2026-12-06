@@ -608,3 +608,57 @@ jumps.
 * Ingest (`NoemaShell.Ingest`) rejects wildcard catch-all patterns over `Decl` and `St`. The pass
   uses explicit constructor cases, and the probe's ingest and commit path accepts it (`lake exe
   noemacemitprobe --skip-ref --skip-native --only 1`).
+
+## 10. Structured model extension and the TypeScript and Rust mapping (WG-6274)
+
+### 10.1 What `Codegen.Code` gained
+
+The model is still first order and explicitly typed. Every existing constructor keeps its meaning
+and its C spelling, so the valley's C (`lake exe noemacemitprobe --all`) is byte-identical to the
+output before the change (sha256 of `out/cemit/valley.c`:
+afcbc3f5eba690e624e67add9f9f59d19ecd05f361909c62664a0d3d7d8af503).
+
+* Types: `agg name`, a named aggregate declared once by `Decl.aggregate name fields` (fields in
+  order, each a type) before any use; `fn params ret`, a function value. A function value is a
+  code address, so it has the size of `ptr` and is stored, loaded and passed as one.
+* Expressions: `funcRef f` (the address of a module function), `callInd fty f args` (a call of a
+  function value at its signature `fty`), `mkAgg name fields` (an aggregate built from its fields
+  in declaration order) and `field e name`. `load` and `store` at an aggregate type move the
+  aggregate's bytes, so typed memory works for scalars and aggregates alike.
+* Statements, structured: `ite c then else`, `sw ty e arms default` (each arm is a bit pattern at
+  `ty` with its statements; the scrutinee is masked to the width first), and `loop label body`
+  with `brk label` (leave) and `cont label` (next round). The printer names the two jump targets
+  `label__brk` and `label__cont`, so loop labels must be unique within a function. Labelled
+  blocks remain, and structured statements mix with them.
+* Printer: `Codegen.C` spells these as `struct`s and compound literals, `((T (*)(P))(f))(args)`,
+  `if` / `else`, a `switch` on `((uint64_t)(e)) & mask`, and `for (;;)` with `goto` to the two
+  labels. A call through a value that is not a function type prints `ECG_REFUSED_CALLIND`, which
+  does not compile, as refused opcodes already do.
+* The tail-call pass (`Codegen.Tail`) renames labels and variables inside structured statements,
+  and compares aggregate types by name. It recognises tail calls only at block ends, so a tail
+  call inside `ite` or `sw` is not merged. That is a missed optimisation, not a wrong result.
+
+### 10.2 How the other targets would print each construct
+
+No printer is written for these targets. The table records the mapping the model was shaped for.
+
+| Construct | C (built) | TypeScript (sketch) | Rust (sketch) |
+|---|---|---|---|
+| `ptr` and byte memory | `uint8_t *`, helper loads and stores | one `Uint8Array` heap per module; typed access by `DataView` at a byte offset | raw `*mut u8` with unaligned reads and writes, or indices into one `Vec<u8>` |
+| `sint n` / `uint n` | `intN_t` / `uintN_t`; `-fwrapv` and casts wrap | `number` up to 32 bits; `bigint` with `BigInt.asIntN` / `asUintN` for 64 bits | `i8`..`i64`, `u8`..`u64` with `wrapping_*` operations |
+| `float n` | `float` / `double` | `number` (binary32 rounded with `Math.fround`) | `f32` / `f64` |
+| `agg name` and `Decl.aggregate` | `typedef struct` | an `interface` and a constructor function; a value is copied on assignment | `#[derive(Clone, Copy)] #[repr(C)] struct` |
+| `mkAgg`, `field` | compound literal, `.name` | object literal, `.name` | struct literal, `.name` |
+| `load` / `store` at an aggregate | `memcpy` of `sizeof` | one `DataView` access per field, at offsets the printer computes from the field types | `ptr::read_unaligned` / `write_unaligned` of the `repr(C)` struct |
+| `fn ps r` value | code address (`uint8_t *`) | a function value, or a table index where a byte representation is needed | a plain `fn(P) -> R` pointer |
+| `funcRef f` | `(uint8_t *)(f)` | the function itself, or its table index | `f as fn(P) -> R` |
+| `callInd fty f args` | cast to `R (*)(P)` and call | `f(args)`; the signature in `fty` is not needed at run time | `f(args)` |
+| `ite` | `if` / `else` | `if` / `else` | `if` / `else` |
+| `sw` | `switch` on the masked value; `break` after each arm | `switch` on the masked number or bigint | `match` on the masked value |
+| `loop`, `brk`, `cont` | `for (;;)` with `goto label__brk` / `label__cont` | `label: for (;;)` with `break label` / `continue label` | `'label: loop` with `break 'label` / `continue 'label` |
+| labelled blocks with `goto` | labels and `goto` | a dispatch loop over the block index, as section 3.3 | the same dispatch loop: `loop { match bb { .. } }` |
+
+TypeScript has no pointers into a byte heap, so `ptr` values and `funcRef` need the byte-heap or
+table representation above, chosen once per module. An aggregate copied through `DataView` loses
+its padding, which the model never reads. The masking rules of `sw` and of integer arithmetic are
+part of the model, so each printer has to reproduce them, not choose its own.

@@ -31,6 +31,8 @@ def tyName : Ty → String
   | .float b => if b = 32 then "float" else "double"
   | .ptr => "uint8_t*"
   | .void => "void"
+  | .agg n => n
+  | .fn _ _ => "uint8_t*"
 
 /-- The short name helpers are suffixed with (`u32`, `s8`, `f64`, `p`). -/
 def tySuffix : Ty → String
@@ -39,6 +41,8 @@ def tySuffix : Ty → String
   | .float b => String.append "f" (Nat.repr b)
   | .ptr => "p"
   | .void => "v"
+  | .agg _ => "a"
+  | .fn _ _ => "p"
 
 def isPtr : Ty → Bool
   | .sint _ => false
@@ -46,6 +50,8 @@ def isPtr : Ty → Bool
   | .float _ => false
   | .ptr => true
   | .void => false
+  | .agg _ => false
+  | .fn _ _ => true
 
 def litSuffix (ty : Ty) : String := if Ty.bits ty = 64 then "ull" else "u"
 
@@ -90,6 +96,47 @@ def conv (to fr : Ty) (a : Text) : Text :=
     cast to (.cat (s "(uintptr_t)") (paren a))
   else cast to (cast fr a)
 
+/-- The parameter list of a function type (`void` when empty). -/
+def fnParams : List Ty → Text
+  | [] => s "void"
+  | t :: ts => sepBy (s ", ") (List.map (fun (x : Ty) => s (tyName x)) (t :: ts))
+
+/-- The name of an aggregate type, if it is one. -/
+def aggOpt : Ty → Option String
+  | .sint _ => none
+  | .uint _ => none
+  | .float _ => none
+  | .ptr => none
+  | .void => none
+  | .agg n => some n
+  | .fn _ _ => none
+
+/-- The parameters and result of a function type, if it is one. -/
+def fnOpt : Ty → Option (List Ty × Ty)
+  | .sint _ => none
+  | .uint _ => none
+  | .float _ => none
+  | .ptr => none
+  | .void => none
+  | .agg _ => none
+  | .fn ps r => some (ps, r)
+
+/-- A load of type `ty` from the address text `addr`: a byte copy for an aggregate, else the helper. -/
+def loadText (o : Option String) (ty : Ty) (addr : Text) : Text :=
+  match o with
+  | some n =>
+      .cat (s "({ ") (.cat (s n) (.cat (s " ecg_v_; __builtin_memcpy(&ecg_v_, ") (.cat (paren addr)
+        (s ", sizeof ecg_v_); ecg_v_; })"))))
+  | none => .cat (s "ecg_ld_") (.cat (s (tySuffix ty)) (paren addr))
+
+/-- A call of the function value `f` at type `fo`; without a function type it is a refusal (see the note in `ex`). -/
+def callIndText (fo : Option (List Ty × Ty)) (f args : Text) : Text :=
+  match fo with
+  | some (ps, r) =>
+      .cat (s "((") (.cat (s (tyName r)) (.cat (s " (*)(") (.cat (fnParams ps) (.cat (s "))(") (.cat (paren f)
+        (.cat (s "))(") (.cat args (s ")"))))))))
+  | none => .cat (s "ECG_REFUSED_CALLIND(") (.cat f (.cat (s ", ") (.cat args (s ")"))))
+
 mutual
 def ex : Ex → Text
   | .var x => s x
@@ -104,10 +151,17 @@ def ex : Ex → Text
   | .sat to fr a =>
       .cat (s "ecg_sat_") (.cat (s (tySuffix to)) (.cat (s "_") (.cat (s (tySuffix fr)) (paren (ex a)))))
   | .sqrt ty a => sqrtText ty (ex a)
-  | .load ty a => .cat (s "ecg_ld_") (.cat (s (tySuffix ty)) (paren (ex a)))
+  | .load ty a => loadText (aggOpt ty) ty (ex a)
   | .offset a b => .cat (s "ecg_off(") (.cat (ex a) (.cat (s ", ") (.cat (ex b) (s ")"))))
   | .addr x => .cat (s "((uint8_t*)&") (.cat (s x) (s ")"))
   | .call f args => .cat (s f) (paren (exList args))
+  | .funcRef f => .cat (s "((uint8_t*)(") (.cat (s f) (s "))"))
+  | .callInd t f args => callIndText (fnOpt t) (ex f) (exList args)
+  | .mkAgg n fs =>
+      (match fs with
+       | [] => .cat (s "((") (.cat (s n) (s "){0})"))
+       | _ :: _ => .cat (s "((") (.cat (s n) (.cat (s "){") (.cat (exList fs) (s "})")))))
+  | .field e f => .cat (s "(") (.cat (paren (ex e)) (.cat (s ".") (.cat (s f) (s ")"))))
   | .select c a b =>
       paren (.cat (paren (ex c)) (.cat (s " ? ") (.cat (paren (ex a)) (.cat (s " : ") (paren (ex b))))))
 def exList : List Ex → Text
@@ -127,10 +181,16 @@ def arms : List Arm → Text
   | [] => .nil
   | a :: as => .cat (armText a) (arms as)
 
+mutual
 def st : St → Text
   | .set x e => .cat ind (.cat (s x) (.cat (s " = ") (.cat (ex e) (s ";\n"))))
   | .store ty a v =>
-      .cat ind (.cat (s "ecg_st_") (.cat (s (tySuffix ty)) (.cat (s "(") (.cat (ex a) (.cat (s ", ") (.cat (ex v) (s ");\n")))))))
+      (match aggOpt ty with
+       | some n =>
+           .cat ind (.cat (s "{ ") (.cat (s n) (.cat (s " ecg_v_ = ") (.cat (ex v)
+             (.cat (s "; __builtin_memcpy(") (.cat (ex a) (s ", &ecg_v_, sizeof ecg_v_); }\n")))))))
+       | none =>
+           .cat ind (.cat (s "ecg_st_") (.cat (s (tySuffix ty)) (.cat (s "(") (.cat (ex a) (.cat (s ", ") (.cat (ex v) (s ");\n"))))))))
   | .eval e => .cat ind (.cat (ex e) (s ";\n"))
   | .copyBytes d a n =>
       .cat ind (.cat (s "__builtin_memcpy(") (.cat (ex d) (.cat (s ", ") (.cat (ex a) (.cat (s ", ") (.cat (s (Nat.repr n)) (s ");\n")))))))
@@ -147,10 +207,29 @@ def st : St → Text
   | .ret e => .cat ind (.cat (s "return ") (.cat (ex e) (s ";\n")))
   | .retVoid => .cat ind (s "return;\n")
   | .unreachable => .cat ind (s "__builtin_unreachable();\n")
+  | .ite c t e =>
+      .cat ind (.cat (s "if (") (.cat (ex c) (.cat (s ") {\n") (.cat (sts t)
+        (.cat ind (.cat (s "} else {\n") (.cat (sts e) (.cat ind (s "}\n")))))))))
+  | .sw ty e as d =>
+      .cat ind (.cat (s "switch (((uint64_t)(") (.cat (ex e) (.cat (s ")) & ")
+        (.cat (s (Nat.repr (pow2 (Ty.bits ty) - 1))) (.cat (s "ULL) {\n") (.cat (swArms as)
+        (.cat (s "    default: {\n") (.cat (sts d) (s "    }\n  }\n")))))))))
+  | .loop l body =>
+      .cat ind (.cat (s "for (;;) {\n") (.cat (sts body) (.cat (s "  ") (.cat (s l)
+        (.cat (s "__cont: ;\n") (.cat ind (.cat (s "}\n") (.cat (s l) (s "__brk: ;\n")))))))))
+  | .brk l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__brk;\n")))
+  | .cont l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__cont;\n")))
+
+def swArms : List (Nat × List St) → Text
+  | [] => .nil
+  | arm :: rest =>
+      .cat (s "    case ") (.cat (s (Nat.repr arm.1)) (.cat (s "u: {\n") (.cat (sts arm.2)
+        (.cat (s "    break; }\n") (swArms rest)))))
 
 def sts : List St → Text
   | [] => .nil
   | x :: xs => .cat (st x) (sts xs)
+end
 
 def block : Block → Text
   | .mk l body => .cat (s l) (.cat (s ":;\n") (sts body))
@@ -203,6 +282,10 @@ def func : Func → Text
     join [head, asmLabel link, s ";\n", head, s " {\n", locals ls, slots ss,
       s "  goto ", s entry, s ";\n", blocks bs, s "}\n\n"]
 
+def aggFields : List (String × Ty) → Text
+  | [] => .nil
+  | (f, t) :: rest => .cat ind (.cat (s (tyName t)) (.cat (s " ") (.cat (s f) (.cat (s ";\n") (aggFields rest)))))
+
 def decl : Decl → Text
   | .func f => func f
   | .externFunc name link ret ps =>
@@ -212,6 +295,7 @@ def decl : Decl → Text
       join [s "_Alignas(", s (Nat.repr align), s ") ", s (if isMut then "" else "const "), s "uint8_t ", s name,
         s "[", s (Nat.repr (List.length bytes)), s "]", asmLabel link, s " = {", bytesText bytes, s "};\n"]
   | .note n => join [s "/* ", s n, s " */\n"]
+  | .aggregate n fs => join [s "typedef struct ", s n, s " {\n", aggFields fs, s "} ", s n, s ";\n"]
 
 def decls : List Decl → Text
   | [] => .nil

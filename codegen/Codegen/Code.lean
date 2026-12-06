@@ -7,7 +7,8 @@ TypeScript, Rust and others later: `docs/design/c-emitter.md` §3).  It is a fir
 explicitly typed, control-flow-graph program:
 
 * **types** `Ty`: fixed-width signed/unsigned integers, IEEE binary32/64, one byte-addressed
-  pointer type, `void`;
+  pointer type, `void`; and (WG-6274) `agg name`, a named aggregate declared by a
+  `Decl.aggregate`, and `fn params ret`, a function value (a code address, as `ptr` in memory);
 * **expressions** `Ex` are pure except `call` and `load`; every operation names the type it
   works at, so no printer has to infer types, and each operator's meaning is fixed here, not by
   a target (integer arithmetic wraps; `div`/`rem` truncate and are never applied to a zero divisor
@@ -20,6 +21,12 @@ explicitly typed, control-flow-graph program:
   jump, a branch, a switch, a return or `unreachable`.  A target with `goto` prints labels; a
   target without it (TypeScript, Rust) prints a dispatch loop over the labels or structures the
   graph first (design note §3.3).
+* **structured control flow** (WG-6274): `ite`, `sw` (a switch with per-arm statement lists and a
+  default) and `loop` with `brk` / `cont`, which name their loop by its label.  Structured
+  statements may mix with labelled blocks.
+* **aggregates and function values** (WG-6274): `mkAgg` builds an aggregate from its fields in
+  declaration order, `field` selects one by name, `load` / `store` at an aggregate type move its
+  bytes, `funcRef` takes the address of a module function and `callInd` calls a function value.
 * **declarations** `Decl`: function definitions, external functions and data, byte data.
 
 Names (`String`) are target identifiers chosen by the producer; `link` names are the symbol
@@ -34,6 +41,10 @@ inductive Ty where
   | float : Nat → Ty
   | ptr : Ty
   | void : Ty
+  /-- A named aggregate, declared by `Decl.aggregate` before its first use. -/
+  | agg : String → Ty
+  /-- A function value: parameter types and result. -/
+  | fn : List Ty → Ty → Ty
 
 inductive BinOp where
   | add | sub | mul | div | rem | band | bor | bxor | shl | shr
@@ -61,6 +72,14 @@ inductive Ex where
   | addr : String → Ex
   | call : String → List Ex → Ex
   | select : Ex → Ex → Ex → Ex
+  /-- The address of a module function, by its C name (a value of type `fn`). -/
+  | funcRef : String → Ex
+  /-- `callInd fty f args`: a call of the function value `f` at its signature `fty` (a `Ty.fn`). -/
+  | callInd : Ty → Ex → List Ex → Ex
+  /-- An aggregate value of type `agg name`, from its fields in declaration order. -/
+  | mkAgg : String → List Ex → Ex
+  /-- Field `name` of an aggregate value. -/
+  | field : Ex → String → Ex
 
 /-- A switch arm: the case's bit pattern at the scrutinee's type, and its target. -/
 inductive Arm where
@@ -80,6 +99,15 @@ inductive St where
   | ret : Ex → St
   | retVoid : St
   | unreachable : St
+  /-- `ite c t e`: `t` when `c` is non-zero, else `e`. -/
+  | ite : Ex → List St → List St → St
+  /-- `sw ty e arms default`: a structured switch on the bit pattern of `e` at `ty`; each arm is
+  its case's bit pattern and its statements (nested through `Prod`, which the ingest subset takes). -/
+  | sw : Ty → Ex → List (Nat × List St) → List St → St
+  /-- `loop label body`: repeats `body` until `brk label`; `cont label` starts the next round. -/
+  | loop : String → List St → St
+  | brk : String → St
+  | cont : String → St
 
 inductive Block where
   | mk : String → List St → Block
@@ -105,6 +133,8 @@ inductive Decl where
   | data : String → String → List Nat → Nat → Bool → Decl
   /-- A note for the reader of the output (a refusal, a provenance line). -/
   | note : String → Decl
+  /-- A named aggregate type: its name and its fields (name, type) in order; declared before use. -/
+  | aggregate : String → List (String × Ty) → Decl
 
 /-- A unit of output: what one file holds. -/
 inductive Module where
@@ -117,6 +147,8 @@ def Ty.bits : Ty → Nat
   | .float b => b
   | .ptr => 64
   | .void => 0
+  | .agg _ => 0
+  | .fn _ _ => 64
 
 /-- `2^n`, by repeated doubling (the subset has no `Nat.pow` primitive). -/
 def pow2 : Nat → Nat
