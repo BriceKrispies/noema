@@ -10,7 +10,7 @@ differential cases (`NativeTest.cases`).  Each is a snapshot of named Noema term
 * `floatCases`: IEEE binary64 and binary32 operations, unary operations, fused multiply-add,
   comparisons, the unordered predicate, conversions and saturating float-to-int, over bit-exact
   edge vectors (signed zeros, infinities, NaN payloads, subnormals);
-* `intCases`: fixed-width integers (`u8` ... `i64`): arithmetic, comparisons, unary operations,
+* `intCases`: fixed-width integers (`u8` ... `i128`, signed and unsigned, WG-6416): arithmetic, comparisons, unary operations,
   conversions and the int conversion of every width, over the boundary values of the width;
 * `bigCases`: unbounded integers beyond 64 bits, computed in the program;
 * `arrayCases`: arrays (fold, map, foldK, mapK, slice, set, out-of-bounds and negative-length
@@ -138,11 +138,9 @@ def effectCases : List Case :=
 
 namespace IntGroup
 
-def wname : IntWidth → String
-  | .u8 => "u8" | .u16 => "u16" | .u32 => "u32" | .u64 => "u64" | .i32 => "i32" | .i64 => "i64"
+def wname : IntWidth → String := IntWidth.name
 
-def bitsOf : IntWidth → Nat
-  | .u8 => 8 | .u16 => 16 | .u32 => 32 | .u64 => 64 | .i32 => 32 | .i64 => 64
+def bitsOf : IntWidth → Nat := IntWidth.bits
 
 def valsOf : IntWidth → List Nat
   | .u8 => [0, 1, 127, 128, 255]
@@ -151,6 +149,11 @@ def valsOf : IntWidth → List Nat
   | .u64 => [0, 1, 0x8000000000000000, 0xffffffffffffffff]
   | .i32 => [0, 1, 0xffffffff, 0x80000000, 0x7fffffff]
   | .i64 => [0, 1, 0xffffffffffffffff, 0x8000000000000000, 0x7fffffffffffffff]
+  | .i8 => [0, 1, 0xff, 0x80, 0x7f]
+  | .i16 => [0, 1, 0xffff, 0x8000, 0x7fff]
+  | .u128 => [0, 1, 0x80000000000000000000000000000000, 0xffffffffffffffffffffffffffffffff]
+  | .i128 => [0, 1, 0xffffffffffffffffffffffffffffffff, 0x80000000000000000000000000000000,
+      0x7fffffffffffffffffffffffffffffff]
 
 /-- A literal of width `w` with bit pattern `b`. -/
 def litOf (w : IntWidth) (b : Nat) : NExpr :=
@@ -158,14 +161,16 @@ def litOf (w : IntWidth) (b : Nat) : NExpr :=
   | .u8 => .lit (.u8 (UInt8.ofNat b)) | .u16 => .lit (.u16 (UInt16.ofNat b))
   | .u32 => .lit (.u32 (UInt32.ofNat b)) | .u64 => .lit (.u64 (UInt64.ofNat b))
   | .i32 => .lit (.i32 (UInt32.ofNat b)) | .i64 => .lit (.i64 (UInt64.ofNat b))
+  | .i8 => .lit (.i8 (UInt8.ofNat b)) | .i16 => .lit (.i16 (UInt16.ofNat b))
+  | .u128 => .lit (.u128 (UInt64.ofNat b) (UInt64.ofNat (b / 2 ^ 64)))
+  | .i128 => .lit (.i128 (UInt64.ofNat b) (UInt64.ofNat (b / 2 ^ 64)))
 
 def signedMin (w : IntWidth) : Nat :=
   match w with
-  | .i32 => 0x80000000 | .i64 => 0x8000000000000000 | _ => 0
+  | .i32 => 0x80000000 | .i64 => 0x8000000000000000 | .i8 => 0x80 | .i16 => 0x8000
+  | .i128 => 0x80000000000000000000000000000000 | _ => 0
 
-def isSigned : IntWidth → Bool
-  | .i32 | .i64 => true
-  | _ => false
+def isSigned : IntWidth → Bool := IntWidth.signed
 
 def allOps : List IntOp := [.add, .sub, .mul, .div, .rem, .and, .or, .xor, .shl, .shr]
 
@@ -176,8 +181,7 @@ def okPair (w : IntWidth) (op : IntOp) (p : Nat × Nat) : Bool :=
   let b := p.2
   match op with
   | .div | .rem =>
-    !(b == 0) && !(isSigned w && a == signedMin w && b == 0xffffffffffffffff) &&
-      !(isSigned w && a == signedMin w && b == 0xffffffff)
+    !(b == 0) && !(isSigned w && a == signedMin w && b == 2 ^ bitsOf w - 1)
   | .shl | .shr => decide (b < bitsOf w)
   | _ => true
 
@@ -215,11 +219,15 @@ def wrapTo (d : IntWidth) (x : Int) : Nat := (x % (2 ^ bitsOf d : Int)).toNat
 def dstVal (d : IntWidth) (n : Nat) : Int :=
   if isSigned d && n ≥ 2 ^ (bitsOf d - 1) then (n : Int) - 2 ^ bitsOf d else (n : Int)
 
-/-- the int conversion of a value is in the 64-bit range (the C backend refuses others) -/
+/-- the int conversion of a value is in the 64-bit range (the sweeps of the 64-bit and narrower
+widths keep to it); the 128-bit widths are swept over their whole range (unbounded ints, as
+`bigCases`) -/
 def fitsI64 (x : Int) : Bool := decide (-(2 ^ 63 : Int) ≤ x) && decide (x < 2 ^ 63)
 
+def wide (w : IntWidth) : Bool := bitsOf w == 128
+
 def unaryCase (w : IntWidth) : Case :=
-  let vs := (valsOf w).filter fun a => fitsI64 (sval w a) && fitsI64 (dstVal w (wrapTo w (-(sval w a) - 1))) && fitsI64 (dstVal w (wrapTo w (-(sval w a))))
+  let vs := (valsOf w).filter fun a => wide w || (fitsI64 (sval w a) && fitsI64 (dstVal w (wrapTo w (-(sval w a) - 1))) && fitsI64 (dstVal w (wrapTo w (-(sval w a)))))
   let elems : List NExpr := vs.flatMap fun a =>
     [ .prim (.iToInt w) [.prim (.iUn .not w) [litOf w a]],
       .prim (.iToInt w) [.prim (.iUn .neg w) [litOf w a]],
@@ -229,16 +237,16 @@ def unaryCase (w : IntWidth) : Case :=
       N.lam "_u" .unit (.array .int) arr [])], expect := "" }
 
 def convCase (w : IntWidth) : Case :=
-  let dsts := [IntWidth.u8, .u16, .u32, .u64, .i32, .i64]
+  let dsts := [IntWidth.u8, .u16, .u32, .u64, .i32, .i64, .i8, .i16, .u128, .i128]
   let elems : List NExpr := dsts.flatMap fun d =>
-    (valsOf w).filter (fun a => fitsI64 (dstVal d (wrapTo d (sval w a)))) |>.map fun a =>
+    (valsOf w).filter (fun a => wide d || fitsI64 (dstVal d (wrapTo d (sval w a)))) |>.map fun a =>
       .prim (.iToInt d) [.prim (.iConv w d) [litOf w a]]
   let arr := elems.foldl (fun acc x => .prim (.arrPush .int) [acc, x]) (.prim (.arrEmpty .int) [])
   { name := s!"int {wname w} conversions", defs := [("main", Ty.fn1 .unit (.array .int) [],
       N.lam "_u" .unit (.array .int) arr [])], expect := "" }
 
 def intCases : List Case :=
-  [.u8, .u16, .u32, .u64, .i32, .i64].flatMap fun w => [arithCase w, cmpCase w, unaryCase w, convCase w]
+  [.u8, .u16, .u32, .u64, .i32, .i64, .i8, .i16, .u128, .i128].flatMap fun w => [arithCase w, cmpCase w, unaryCase w, convCase w]
 
 end IntGroup
 
@@ -321,6 +329,67 @@ def failureCases : List Case :=
     mainCase "failure: fail inside a closure" (.letE "f" (lam "x" .int .int (.fail .int "boom"))
       (.app (v "f") (N.int 1))) .int ]
 
+/-- WG-6416: the Unicode scalar and the widths that need more than the generic sweeps: `char` at its
+boundaries (conversion from and to `u32`, comparison, the checked conversion refusing a surrogate and a
+value above U+10FFFF), the 128-bit widths through unbounded ints, byte buffers of every new scalar, and
+float-to-int saturation at the new widths. -/
+def u32 (n : Nat) : NExpr := .lit (.u32 (UInt32.ofNat n))
+
+def scalarCases : List Case :=
+  let cps : List Nat := [0, 0xD7FF, 0xE000, 0x10FFFF]
+  let chars : List NExpr := cps.map fun n => .prim .charOfU32 [u32 n]
+  let two64 : NExpr := .prim .intMul [N.int 4294967296, N.int 4294967296]
+  let two127 : NExpr := .prim .intMul [two64, .prim .intMul [N.int 2147483648, N.int 4294967296]]
+  let two128 : NExpr := .prim .intMul [two64, two64]
+  let big : List NExpr :=
+    [ .prim (.iToInt .u128) [.prim (.iOfInt .u128) [.prim .intSub [two128, N.int 1]]],
+      .prim (.iToInt .i128) [.prim (.iOfInt .i128) [.prim .intSub [two127, N.int 1]]],
+      .prim (.iToInt .i128) [.prim (.iOfInt .i128) [.prim .intNeg [two127]]],
+      .prim (.iToInt .u128) [.prim (.iConv .i8 .u128) [.lit (.i8 0xff)]],
+      .prim (.iToInt .i128) [.prim (.iConv .u128 .i128) [.lit (.u128 0xffffffffffffffff 0xffffffffffffffff)]],
+      .prim (.iToInt .u8) [.prim (.iConv .u128 .u8) [.lit (.u128 0x123 0x456)]],
+      .prim (.iToInt .u128) [.prim (.iBin .mul .u128) [.lit (.u128 0xffffffffffffffff 0xffffffffffffffff),
+        .lit (.u128 3 0)]],
+      .prim (.iToInt .u128) [.prim (.iBin .shl .u128) [.lit (.u128 1 0), .lit (.u128 127 0)]],
+      .prim (.iToInt .i128) [.prim (.iBin .shr .i128) [.lit (.i128 0 0x8000000000000000), .lit (.i128 127 0)]] ]
+  let sat : List NExpr :=
+    [ .prim (.iToInt .u128) [.prim (.fToIntSat .f64 .u128) [f64 0x4630000000000000]],
+      .prim (.iToInt .u128) [.prim (.fToIntSat .f64 .u128) [f64 0xBFF0000000000000]],
+      .prim (.iToInt .i128) [.prim (.fToIntSat .f64 .i128) [f64 0xC7F0000000000000]],
+      .prim (.iToInt .i8) [.prim (.fToIntSat .f64 .i8) [f64 0x4059000000000000]],
+      .prim (.iToInt .i16) [.prim (.fToIntSat .f64 .i16) [f64 0xC0F0000000000000]],
+      .prim (.iToInt .i128) [.prim (.fToIntSat .f64 .i128) [f64 0x7FF8000000000001]] ]
+  let sc (k : MemScalar) (v : NExpr) (rd : NExpr → NExpr) : NExpr :=
+    rd (.prim (.bytesGet k) [.prim (.bytesSet k) [.prim .bytesMake [N.int 18, .lit (.u8 0xAA)], N.int 1, v], N.int 1])
+  [ mainCase "char: conversions and order" (arrOf .u32 (chars.map fun c => .prim .charToU32 [c]) ) (.array .u32),
+    mainCase "char: comparisons" (arrOf .bool ([NumCmp.eq, .ne, .lt, .le, .gt, .ge].flatMap fun c =>
+      [.prim (.charCmp c) [chars[0]!, chars[3]!], .prim (.charCmp c) [chars[1]!, chars[2]!],
+       .prim (.charCmp c) [chars[2]!, chars[2]!]])) (.array .bool),
+    mainCase "char: literal result" (.prim .charOfU32 [u32 0x1F600]) .char,
+    mainCase "wide integers through unbounded ints" (arrOf .int big) (.array .int),
+    mainCase "saturating float to new widths" (arrOf .int sat) (.array .int),
+    mainCase "bytes: i8 i16 u128 i128" (arrOf .int
+      [ sc (.int .i8) (.lit (.i8 0x80)) fun x => .prim (.iToInt .i8) [x],
+        sc (.int .i16) (.lit (.i16 0x8001)) fun x => .prim (.iToInt .i16) [x],
+        sc (.int .u128) (.lit (.u128 0x0807060504030201 0x100f0e0d0c0b0a09)) fun x => .prim (.iToInt .u128) [x],
+        sc (.int .i128) (.lit (.i128 0xffffffffffffffff 0xffffffffffffffff)) fun x => .prim (.iToInt .i128) [x] ])
+      (.array .int) ]
+
+/-- Failures of the new widths: the checked conversion to `char`, checked and out-of-range `int`
+conversions, signed division overflow, a shift amount past the width, division by zero. -/
+def scalarFailureCases : List Case :=
+  [ mainCase "failure: surrogate is not a char" (.prim .charOfU32 [u32 0xD800]) .char,
+    mainCase "failure: above U+10FFFF is not a char" (.prim .charOfU32 [u32 0x110000]) .char,
+    mainCase "failure: i8 out of range" (.prim (.iOfInt .i8) [N.int 128]) .i8,
+    mainCase "failure: u128 negative" (.prim (.iOfInt .u128) [N.int (-1)]) .u128,
+    mainCase "failure: u128 checked add overflows" (.prim (.iBin .addChecked .u128)
+      [.lit (.u128 0xffffffffffffffff 0xffffffffffffffff), .lit (.u128 1 0)]) .u128,
+    mainCase "failure: i128 minimum divided by -1" (.prim (.iBin .div .i128)
+      [.lit (.i128 0 0x8000000000000000), .lit (.i128 0xffffffffffffffff 0xffffffffffffffff)]) .i128,
+    mainCase "failure: i128 shift amount past the width" (.prim (.iBin .shl .i128)
+      [.lit (.i128 1 0), .lit (.i128 128 0)]) .i128,
+    mainCase "failure: i16 division by zero" (.prim (.iBin .div .i16) [.lit (.i16 5), .lit (.i16 0)]) .i16 ]
+
 /-- The run-time input path: the identity on a value of the input type. -/
 def identityCase : Case :=
   { name := "input identity", defs := [("ident", Ty.fn1 .int .int, N.lam "x" .int .int (N.v "x") [])],
@@ -329,6 +398,7 @@ def identityCase : Case :=
 /-- The whole corpus: the native differential cases, then the groups above. -/
 def cases : List Case :=
   NativeTest.cases ++ floatCases ++ arrayCases ++ effectCases ++ IntGroup.intCases ++ bigCases ++
-    closureCases ++ adtCases ++ bytesCases ++ textCases ++ failureCases
+    closureCases ++ adtCases ++ bytesCases ++ textCases ++ failureCases ++ scalarCases ++
+    scalarFailureCases
 
 end NoemaTests.CBackendCorpus

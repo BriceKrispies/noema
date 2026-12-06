@@ -363,6 +363,9 @@ def lowerLit : XLit → GS → Prod String GS
   | XLit.bits k v, g =>
       let t := fresh "t" g
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_bits" [u64 k, u64 v])) t.2)
+  | XLit.wide k lo hi, g =>
+      let t := fresh "t" g
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_wide" [u64 k, u64 lo, u64 hi])) t.2)
 
 /-- Emit statements (given in order) into `g`. -/
 def emitAll : List St → GS → GS

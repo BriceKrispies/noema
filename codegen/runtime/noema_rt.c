@@ -66,7 +66,12 @@ typedef uint8_t *V;
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
 /* literal kinds (the codes of the generated `nrt_mk_bits`, and 1..3 for the rest) */
 enum { LK_INT = 1, LK_BOOL = 2, LK_UNIT = 3, LK_U8 = 4, LK_U16 = 5, LK_U32 = 6, LK_U64 = 7,
-       LK_I32 = 8, LK_I64 = 9, LK_F32 = 10, LK_F64 = 11, LK_BIG = 12 };
+       LK_I32 = 8, LK_I64 = 9, LK_F32 = 10, LK_F64 = 11, LK_BIG = 12,
+       /* WG-6416: i8, i16, the 128-bit integers (low word in n2, high word in p) and the Unicode scalar */
+       LK_I8 = 13, LK_I16 = 14, LK_U128 = 15, LK_I128 = 16, LK_CHAR = 17 };
+
+typedef unsigned __int128 U128;
+typedef __int128 I128;
 
 typedef struct Obj {
   uint64_t kind;
@@ -442,6 +447,21 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
 
 static void print_value(V v);
 
+/* the 128-bit pattern of a u128 / i128 literal: the low word in n2, the high word in p */
+static U128 lit128(V v) { return ((U128)(uint64_t)(uintptr_t)O(v)->p << 64) | (U128)O(v)->n2; }
+/* decimal text of a 128-bit pattern, as a signed value when `sg` (buffer of at least 41 bytes) */
+static char *u128_dec(U128 x, int sg, char *buf) {
+  char tmp[48];
+  int n = 0, neg = 0, i = 0;
+  if (sg && (I128)x < 0) { neg = 1; x = (U128)0 - x; }
+  if (x == 0) tmp[n++] = '0';
+  while (x != 0) { tmp[n++] = (char)('0' + (int)(x % 10)); x /= 10; }
+  if (neg) buf[i++] = '-';
+  while (n > 0) buf[i++] = tmp[--n];
+  buf[i] = 0;
+  return buf;
+}
+
 static void print_list_env(V cells) {
   int first = 1;
   putchar('[');
@@ -474,6 +494,11 @@ static void print_value(V v) {
         case LK_I64: printf("{\"i64\":%" PRId64 "}", (int64_t)o->n2); break;
         case LK_F32: printf("{\"f32bits\":%" PRIu64 "}", o->n2); break;
         case LK_F64: printf("{\"f64bits\":%" PRIu64 "}", o->n2); break;
+        case LK_I8: printf("{\"i8\":%" PRId64 "}", (int64_t)(int8_t)(uint8_t)o->n2); break;
+        case LK_I16: printf("{\"i16\":%" PRId64 "}", (int64_t)(int16_t)(uint16_t)o->n2); break;
+        case LK_U128: { char b[48]; fputs("{\"u128\":", stdout); fputs(u128_dec(lit128(v), 0, b), stdout); fputs("}", stdout); break; }
+        case LK_I128: { char b[48]; fputs("{\"i128\":", stdout); fputs(u128_dec(lit128(v), 1, b), stdout); fputs("}", stdout); break; }
+        case LK_CHAR: printf("{\"char\":%" PRIu64 "}", o->n2); break;
         default: die("print: literal kind");
       }
       break;
@@ -523,6 +548,10 @@ V nrt_mk_int(int64_t v) { V r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint6
 V nrt_mk_bool(uint8_t b) { V r = obj(K_LIT); O(r)->n1 = LK_BOOL; O(r)->n2 = b ? 1 : 0; return r; }
 V nrt_mk_unit(void) { V r = obj(K_LIT); O(r)->n1 = LK_UNIT; return r; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
+/* a 128-bit integer literal: low word, high word */
+V nrt_mk_wide(uint64_t kind, uint64_t lo, uint64_t hi) {
+  V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = lo; O(r)->p = (uint8_t *)(uintptr_t)hi; return r;
+}
 V nrt_mk_str(const uint8_t *b, uint64_t n) { V r = obj(K_STR); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
 /* ---- byte arrays: versions of one buffer (rerooting) ----
  * The newest version of a buffer owns it: its cell is a root, whose data is the buffer.  A set makes a new
@@ -533,7 +562,7 @@ typedef struct BCell {
   uint64_t diff;          /* 0: root (data is the buffer); 1: a difference */
   uint8_t *data;          /* root only */
   uint64_t idx, k;        /* difference: bytes [idx, idx + k) of the buffer differ ... */
-  uint8_t saved[8];       /* ... and these are the bytes of this version there */
+  uint8_t saved[16];      /* ... and these are the bytes of this version there */
   struct BCell *next;     /* difference: the version it is relative to */
 } BCell;
 #define BC(v) ((BCell *)O(v)->q)
@@ -550,7 +579,7 @@ static void bytes_reroot(BCell *c) {
   for (i = len; i > 0; i--) {
     BCell *d = path[i - 1], *n = d->next;
     uint8_t *D = n->data;
-    uint8_t tmp[8];
+    uint8_t tmp[16];
     memcpy(tmp, D + d->idx, (size_t)d->k);
     memcpy(D + d->idx, d->saved, (size_t)d->k);
     memcpy(n->saved, tmp, (size_t)d->k);
@@ -1220,9 +1249,14 @@ V nrt_p_u64ToInt(V a) { return bg_v(bg_u64(getbits(a), 0)); }
 
 /* ---- primitives: fixed-width integers (codes in the header comment) ---- */
 
-static const int width_bits[6] = { 8, 16, 32, 64, 32, 64 };
-static const int width_signed[6] = { 0, 0, 0, 0, 1, 1 };
-static const char *width_name[6] = { "u8", "u16", "u32", "u64", "i32", "i64" };
+/* Width codes are those of the canonical encoding (`Noema.Canon.IntWidth.toN`): 0 u8, 1 u16, 2 u32,
+ * 3 u64, 4 i32, 5 i64, and (WG-6416) 6 i8, 7 i16, 8 u128, 9 i128.  Widths up to 64 bits are computed
+ * on a 64-bit pattern through `__int128`; the 128-bit widths on `unsigned __int128` patterns with the
+ * compiler's overflow builtins (their exact integer value does not fit `__int128`). */
+#define NW 10
+static const int width_bits[NW] = { 8, 16, 32, 64, 32, 64, 8, 16, 128, 128 };
+static const int width_signed[NW] = { 0, 0, 0, 0, 1, 1, 1, 1, 0, 1 };
+static const char *width_name[NW] = { "u8", "u16", "u32", "u64", "i32", "i64", "i8", "i16", "u128", "i128" };
 
 static __int128 w_mod(int w) { return ((__int128)1) << width_bits[w]; }
 
@@ -1243,7 +1277,7 @@ static __int128 w_min(int w) { return width_signed[w] ? -(((__int128)1) << (widt
 static __int128 w_max(int w) { return width_signed[w] ? (((__int128)1) << (width_bits[w] - 1)) - 1 : w_mod(w) - 1; }
 
 static V w_lit(int w, uint64_t bits) {
-  static const uint64_t kinds[6] = { LK_U8, LK_U16, LK_U32, LK_U64, LK_I32, LK_I64 };
+  static const uint64_t kinds[NW] = { LK_U8, LK_U16, LK_U32, LK_U64, LK_I32, LK_I64, LK_I8, LK_I16, 0, 0 };
   return mk_u(kinds[w], bits);
 }
 
@@ -1256,6 +1290,10 @@ static int width_of_lit(V v) {
     case LK_U64: return 3;
     case LK_I32: return 4;
     case LK_I64: return 5;
+    case LK_I8: return 6;
+    case LK_I16: return 7;
+    case LK_U128: return 8;
+    case LK_I128: return 9;
     default: outcome_stuck("fixed-width primitive applied to a non-integer");
   }
   return 0;
@@ -1265,6 +1303,64 @@ static uint64_t w_arg(int w, V v) {
   if (O(v)->kind != K_LIT) outcome_stuck("primitive applied to a non-literal");
   if (width_of_lit(v) != w) outcome_stuck("fixed-width primitive: width mismatch");
   return O(v)->n2;
+}
+
+/* ---- the 128-bit widths ---- */
+
+static int w_wide(int w) { return width_bits[w] == 128; }
+
+static U128 w128_arg(int w, V v) {
+  if (O(v)->kind != K_LIT) outcome_stuck("primitive applied to a non-literal");
+  if (width_of_lit(v) != w) outcome_stuck("fixed-width primitive: width mismatch");
+  return lit128(v);
+}
+
+static V w128_lit(int w, U128 x) {
+  return nrt_mk_wide(w == 8 ? LK_U128 : LK_I128, (uint64_t)x, (uint64_t)(x >> 64));
+}
+
+static V w128_binop(int w, uint64_t op, U128 a, U128 b) {
+  int sg = width_signed[w];
+  I128 sa = (I128)a, sb = (I128)b;
+  I128 smin = (I128)((U128)1 << 127);
+  char msg[64];
+  switch (op) {
+    case 0: return w128_lit(w, a + b);
+    case 1: return w128_lit(w, a - b);
+    case 2: return w128_lit(w, a * b);
+    case 3: case 4: case 5: {
+      int ovf;
+      U128 ur = 0;
+      I128 sr = 0;
+      if (sg) {
+        ovf = op == 3 ? __builtin_add_overflow(sa, sb, &sr) : op == 4 ? __builtin_sub_overflow(sa, sb, &sr)
+                                                                       : __builtin_mul_overflow(sa, sb, &sr);
+        ur = (U128)sr;
+      } else {
+        ovf = op == 3 ? __builtin_add_overflow(a, b, &ur) : op == 4 ? __builtin_sub_overflow(a, b, &ur)
+                                                                     : __builtin_mul_overflow(a, b, &ur);
+      }
+      if (ovf) { snprintf(msg, sizeof msg, "%s overflow", width_name[w]); failp(msg); }
+      return w128_lit(w, ur);
+    }
+    case 6: case 7:
+      if (b == 0) failp("division by zero");
+      if (sg && sa == smin && sb == -1) failp("signed division overflow");
+      if (sg) return w128_lit(w, (U128)(op == 6 ? sa / sb : sa % sb));
+      return w128_lit(w, op == 6 ? a / b : a % b);
+    case 8: return w128_lit(w, a & b);
+    case 9: return w128_lit(w, a | b);
+    case 10: return w128_lit(w, a ^ b);
+    case 11: case 12: {
+      /* the amount is read in the shifted value's own type: never masked, a negative one is refused */
+      int ok = sg ? (sb >= 0 && sb < 128) : (b < 128);
+      if (!ok) failp("shift amount out of range");
+      if (op == 11) return w128_lit(w, a << (int)b);
+      return w128_lit(w, sg ? (U128)(sa >> (int)b) : a >> (int)b);
+    }
+    default: outcome_stuck("unknown integer operator");
+  }
+  return NULL;
 }
 
 static V w_binop(int w, uint64_t op, uint64_t a, uint64_t b) {
@@ -1300,18 +1396,38 @@ static V w_binop(int w, uint64_t op, uint64_t a, uint64_t b) {
 
 V nrt_p_iBin(uint64_t op, uint64_t wcode, V a, V b) {
   int w = (int)wcode;
+  if (w_wide(w)) return w128_binop(w, op, w128_arg(w, a), w128_arg(w, b));
   return w_binop(w, op, w_arg(w, a), w_arg(w, b));
 }
 V nrt_p_iUn(uint64_t op, uint64_t wcode, V a) {
   int w = (int)wcode;
+  if (w_wide(w)) {
+    U128 x = w128_arg(w, a);
+    return w128_lit(w, op == 0 ? ~x : (U128)0 - x);
+  }
   uint64_t x = w_arg(w, a);
   if (op == 0) return w_lit(w, w_wrap(w, -w_toint(w, x) - 1));
   return w_lit(w, w_wrap(w, -w_toint(w, x)));
 }
 V nrt_p_iCmp(uint64_t c, uint64_t wcode, V a, V b) {
   int w = (int)wcode;
-  __int128 x = w_toint(w, w_arg(w, a)), y = w_toint(w, w_arg(w, b));
   int r = 0;
+  if (w_wide(w)) {
+    U128 ua = w128_arg(w, a), ub = w128_arg(w, b);
+    int lt = width_signed[w] ? (I128)ua < (I128)ub : ua < ub;
+    int eq = ua == ub;
+    switch (c) {
+      case 0: r = eq; break;
+      case 1: r = !eq; break;
+      case 2: r = lt; break;
+      case 3: r = lt || eq; break;
+      case 4: r = !lt && !eq; break;
+      case 5: r = !lt; break;
+      default: outcome_stuck("unknown comparison");
+    }
+    return mk_bool(r);
+  }
+  __int128 x = w_toint(w, w_arg(w, a)), y = w_toint(w, w_arg(w, b));
   switch (c) {
     case 0: r = x == y; break;
     case 1: r = x != y; break;
@@ -1325,12 +1441,40 @@ V nrt_p_iCmp(uint64_t c, uint64_t wcode, V a, V b) {
 }
 V nrt_p_iConv(uint64_t src, uint64_t dst, V a) {
   int s = (int)src, d = (int)dst;
-  return w_lit(d, w_wrap(d, w_toint(s, w_arg(s, a))));
+  /* the source's integer value as a 128-bit pattern (sign- or zero-extended), then reduced to `d` */
+  U128 pat = w_wide(s) ? w128_arg(s, a) : (U128)w_toint(s, w_arg(s, a));
+  if (w_wide(d)) return w128_lit(d, pat);
+  return w_lit(d, w_wrap(d, (I128)(U128)(pat & (U128)(w_mod(d) - 1))));
 }
+
+/* a non-negative magnitude (below 2^128) as an int value */
+static Bg bg_from_mag128(U128 m, int neg) {
+  Bg r = bg_alloc(4, neg);
+  for (int i = 0; i < 4; i++) { r.d[i] = (uint32_t)m; m >>= 32; }
+  bg_trim(&r);
+  return r;
+}
+/* the magnitude of an int of at most 128 bits */
+static U128 bg_mag128(Bg a) {
+  U128 m = 0;
+  for (uint64_t i = a.n; i > 0 && i <= 4; i--) m = (m << 32) | a.d[i - 1];
+  return m;
+}
+
 V nrt_p_iOfInt(uint64_t wcode, V a) {
   int w = (int)wcode;
   Bg x = bg_of(a);
   char msg[64];
+  if (w_wide(w)) {
+    Bg lo, hi;
+    if (width_signed[w]) { lo = bg_from_mag128((U128)1 << 127, 1); hi = bg_from_mag128(((U128)1 << 127) - 1, 0); }
+    else { lo = bg_zero(); hi = bg_from_mag128(~(U128)0, 0); }
+    if (bg_cmp(x, lo) < 0 || bg_cmp(x, hi) > 0) {
+      snprintf(msg, sizeof msg, "%s out of range", width_name[w]);
+      failp(msg);
+    }
+    { U128 m = bg_mag128(x); return w128_lit(w, x.neg ? (U128)0 - m : m); }
+  }
   if (bg_cmp(x, bg_i128(w_min(w))) < 0 || bg_cmp(x, bg_i128(w_max(w))) > 0) {
     snprintf(msg, sizeof msg, "%s out of range", width_name[w]);
     failp(msg);
@@ -1339,8 +1483,44 @@ V nrt_p_iOfInt(uint64_t wcode, V a) {
 }
 V nrt_p_iToInt(uint64_t wcode, V a) {
   int w = (int)wcode;
+  if (w_wide(w)) {
+    U128 x = w128_arg(w, a);
+    if (width_signed[w] && (I128)x < 0) return bg_v(bg_from_mag128((U128)0 - x, 1));
+    return bg_v(bg_from_mag128(x, 0));
+  }
   __int128 x = w_toint(w, w_arg(w, a));
   return bg_v(bg_i128(x));
+}
+
+/* ---- primitives: Unicode scalar values (WG-6416) ---- */
+
+V nrt_p_charOfU32(V a) {
+  uint64_t n;
+  if (O(a)->kind != K_LIT || O(a)->n1 != LK_U32) outcome_stuck("primitive applied to a non-literal");
+  n = O(a)->n2;
+  if (!(n < 0xD800 || (n > 0xDFFF && n < 0x110000))) failp("char: not a Unicode scalar value");
+  return mk_u(LK_CHAR, n);
+}
+V nrt_p_charToU32(V a) {
+  if (O(a)->kind != K_LIT || O(a)->n1 != LK_CHAR) outcome_stuck("primitive applied to a non-literal");
+  return mk_u(LK_U32, O(a)->n2);
+}
+V nrt_p_charCmp(uint64_t c, V a, V b) {
+  uint64_t x, y;
+  int r = 0;
+  if (O(a)->kind != K_LIT || O(a)->n1 != LK_CHAR || O(b)->kind != K_LIT || O(b)->n1 != LK_CHAR)
+    outcome_stuck("primitive applied to a non-literal");
+  x = O(a)->n2; y = O(b)->n2;
+  switch (c) {
+    case 0: r = x == y; break;
+    case 1: r = x != y; break;
+    case 2: r = x < y; break;
+    case 3: r = x <= y; break;
+    case 4: r = x > y; break;
+    case 5: r = x >= y; break;
+    default: outcome_stuck("unknown comparison");
+  }
+  return mk_bool(r);
 }
 
 /* ---- primitives: floating point (IEEE-754 binary32 / binary64 as Noema.Core.Num) ----
@@ -1539,8 +1719,18 @@ V nrt_p_fToIntSat(uint64_t wcode, uint64_t dcode, V a) {
   uint64_t x = fbits_arg(w, a);
   double t;
   double hi_excl, lo_val;
-  if (fnan(w, x)) return w_lit(d, 0);
+  if (fnan(w, x)) return w_wide(d) ? w128_lit(d, 0) : w_lit(d, 0);
   t = trunc(w == 0 ? (double)f32of(x) : f64of(x));
+  if (w_wide(d)) {
+    if (width_signed[d]) {
+      if (t >= ldexp(1.0, 127)) return w128_lit(d, ((U128)1 << 127) - 1);
+      if (t < -ldexp(1.0, 127)) return w128_lit(d, (U128)1 << 127);
+      return w128_lit(d, (U128)(I128)t);
+    }
+    if (t >= ldexp(1.0, 128)) return w128_lit(d, ~(U128)0);
+    if (t < 0.0) return w128_lit(d, 0);
+    return w128_lit(d, (U128)t);
+  }
   hi_excl = width_signed[d] ? ldexp(1.0, width_bits[d] - 1) : ldexp(1.0, width_bits[d]);
   lo_val = width_signed[d] ? -ldexp(1.0, width_bits[d] - 1) : 0.0;
   if (t >= hi_excl) return w_lit(d, w_wrap(d, w_max(d)));
@@ -1574,37 +1764,51 @@ V nrt_p_bytesMake(V len, V fill) {
   return nrt_mk_bytes(c, (uint64_t)n);
 }
 V nrt_p_bytesLen(V b) { uint64_t n; bytesof(b, &n); return mk_int64((int64_t)n); }
-/* kcode: an integer width (0..5), or a float (6 binary32, 7 binary64) */
+/* kcode: an integer width (0..5), a float (6 binary32, 7 binary64), or an integer width added by
+ * WG-6416 (its width code + 2: 8 i8, 9 i16, 10 u128, 11 i128), the numbering of `Canon.MemScalar.toN` */
 V nrt_p_bytesGet(uint64_t kcode, V b, V off) {
   uint64_t n;
   const uint8_t *p = bytesof(b, &n);
   int64_t o = getidx(off);
   int w = (int)kcode;
   uint64_t k, r = 0;
-  if (w >= 6) {
-    k = w == 6 ? 4 : 8;
+  U128 r128 = 0;
+  if (w >= 8) w -= 2;
+  if (w == 6 || w == 7) {
+    if (kcode < 8) k = w == 6 ? 4 : 8; else k = (uint64_t)width_bits[w] / 8;
   } else {
     k = (uint64_t)width_bits[w] / 8;
   }
   if (!(o >= 0 && (uint64_t)o + k <= n)) failp(bytes_oob);
+  if (kcode < 8 && (w == 6 || w == 7)) {
+    for (uint64_t i = k; i > 0; i--) r = (r << 8) | p[(uint64_t)o + i - 1];
+    return mk_float(w == 6 ? 0 : 1, r);
+  }
+  if (w_wide(w)) {
+    for (uint64_t i = k; i > 0; i--) r128 = (r128 << 8) | p[(uint64_t)o + i - 1];
+    return w128_lit(w, r128);
+  }
   for (uint64_t i = k; i > 0; i--) r = (r << 8) | p[(uint64_t)o + i - 1];
-  if (w == 6) return mk_float(0, r);
-  if (w == 7) return mk_float(1, r);
   return w_lit(w, r);
 }
 V nrt_p_bytesSet(uint64_t kcode, V b, V off, V v) {
   uint64_t n;
   int64_t o = getidx(off);
   int w = (int)kcode;
-  uint64_t k, x, i;
-  uint8_t saved[8];
+  uint64_t k, i;
+  U128 x;
+  uint8_t saved[16];
   BCell *cb;
   V nb;
   uint8_t *D;
   bytesof(b, &n);                     /* moves the root to b: b's cell is then the buffer's root */
-  if (w >= 6) {
+  if (w >= 8) w -= 2;
+  if (kcode < 8 && (w == 6 || w == 7)) {
     k = w == 6 ? 4 : 8;
     x = fbits_arg(w == 6 ? 0 : 1, v);
+  } else if (w_wide(w)) {
+    k = 16;
+    x = w128_arg(w, v);
   } else {
     k = (uint64_t)width_bits[w] / 8;
     x = w_arg(w, v);
@@ -2325,6 +2529,39 @@ static uint64_t rd_var(Rd *r) {
   }
 }
 
+/* unsigned LEB128 of up to 128 bits (the 128-bit literals of the compact encoding) */
+static U128 rd_var128(Rd *r) {
+  U128 v = 0;
+  unsigned shift = 0;
+  for (;;) {
+    uint8_t b;
+    if (r->pos >= r->n) bad_input();
+    b = r->p[r->pos++];
+    if (shift >= 128 || (shift == 126 && (b & 0x7C) != 0)) bad_input();
+    v |= (U128)(b & 0x7F) << shift;
+    if (!(b & 0x80)) return v;
+    shift += 7;
+  }
+}
+
+/* a literal node past the constructor tags of the table (`Noema.DataVal.dLitX`, WG-6416): the tag
+ * is 14 + count + m, with m 0 i8, 1 i16, 2 u128, 3 i128, 4 char */
+static V decode_lit_ext(Rd *r, uint64_t m) {
+  switch (m) {
+    case 0: { uint64_t n = rd_var(r); if (n > 0xFF) bad_input(); return mk_u(LK_I8, n); }
+    case 1: { uint64_t n = rd_var(r); if (n > 0xFFFF) bad_input(); return mk_u(LK_I16, n); }
+    case 2: { U128 n = rd_var128(r); return nrt_mk_wide(LK_U128, (uint64_t)n, (uint64_t)(n >> 64)); }
+    case 3: { U128 n = rd_var128(r); return nrt_mk_wide(LK_I128, (uint64_t)n, (uint64_t)(n >> 64)); }
+    case 4: {
+      uint64_t n = rd_var(r);
+      if (!(n < 0xD800 || (n > 0xDFFF && n < 0x110000))) bad_input();
+      return mk_u(LK_CHAR, n);
+    }
+    default: bad_input();
+  }
+  return NULL;
+}
+
 /* a length-prefixed byte string: a pointer into the input */
 static const uint8_t *rd_bytes(Rd *r, uint64_t *n) {
   uint64_t len = rd_var(r);
@@ -2451,8 +2688,9 @@ static V decode_data(const uint8_t *p, uint64_t n) {
       val = decode_lit(&r, h);
     } else {
       uint64_t j = h - 14;
-      if (j >= count) bad_input();
-      if (tb[j].arity == 0) {
+      if (j >= count) {
+        val = decode_lit_ext(&r, j - count);
+      } else if (tb[j].arity == 0) {
         val = nrt_con(tb[j].k, tb[j].name, 0, NULL);
       } else {
         if (sp == scap) {
