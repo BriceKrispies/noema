@@ -12,7 +12,6 @@
       "Window handles are not scoped: an unscoped grant covers every window the executor issues",
       "The reference machine answers these operations only with a refusal; the C executor (codegen/runtime/noema_win.c) performs them and has not opened a window in a check",
       "The valley does not yet link the adapter (plugins/nyn/executor/nyn_window_input.c) or bind its placement and resolve hooks: WG-6310 does this (design section 9)",
-      "Raw mouse registration is not released by POINTER_CAPTURE none (the shim registers raw input when a window opens); WHEEL comes from WM_MOUSEWHEEL, not RAWMOUSE (design section 9)",
       "The valley's look key is unbound until the program sets it (no nyn default); the adapter's pads and raw buttons are verified only in sandboxed stub runs (design section 9)"
     ]
   },

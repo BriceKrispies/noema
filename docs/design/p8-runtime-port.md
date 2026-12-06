@@ -386,18 +386,18 @@ the pinned tool object lists `libgdi32.a` (`NoemaTests/PinnedGcc.lean`). The run
 
 | nyn code | nyn name | handler |
 |---|---|---|
-| 0x01 | KEY (event) | shim `key` lines (WM_KEYDOWN/UP, autorepeat dropped); look key and Escape handled in the adapter |
-| 0x02 | MOUSE_MOVE (event) | shim raw input `move` lines, summed per step |
+| 0x01 | KEY (event) | shim raw keyboard `key` lines (`nwin_raw_decode`: change of state only, modifiers folded); look key and Escape in the adapter |
+| 0x02 | MOUSE_MOVE (event) | shim raw mouse `move` lines, summed per step |
 | 0x03 | MOUSE_BUTTON (event) | shim raw input `button N 0/1` lines (RAWMOUSE button flags 1 to 5) |
 | 0x04 | PAD (event) | `nwin_pad` (XInput, loaded as nyn loads it) in `pads_step`: first poll, connection or packet change |
-| 0x05 | WHEEL (event) | shim `wheel` lines (WM_MOUSEWHEEL), summed per step |
+| 0x05 | WHEEL (event) | shim raw mouse `wheel` lines (RI_MOUSE_WHEEL, signed notches), summed per step |
 | 0x06 | CLIENT_PRESS (event) | shim `press` lines (WM_LBUTTONDOWN, RBUTTON, MBUTTON, XBUTTON) |
 | 0x07 | POINTER_AT (event) | `nwin_pointer` in `nynw_step`, only while `nwin_foreground` is 1 and not held |
 | 0x10 | CAPTURE_CURSOR | `input_capture`: confinement bit; applied through `nwin_capture` |
 | 0x11 | SHOW_CURSOR | `input_show` through `nwin_show` |
 | 0x12 | CAPTURE_ANSWERED (reply) | `answer_status` |
 | 0x13 | SHOW_ANSWERED (reply) | `answer_status` |
-| 0x14 | POINTER_CAPTURE | `input_pointer_capture`; captured applies on the next step, leaving it at once |
+| 0x14 | POINTER_CAPTURE | `input_pointer_capture`; captured applies on the next step, leaving it at once; the raw registration follows it (`raw_step`: none removes, follow focus and captured flags 0, input sink RIDEV_INPUTSINK) |
 | 0x15 | POINTER_CAPTURE_ANSWERED (reply) | `answer_status` |
 
 Window family (3) codes are in `nynw_command`: OPEN, SET_TITLE, CLOSE, PRESENT_PIXELS and
@@ -417,18 +417,9 @@ reported released after the step's events, as nyn does.
 - Escape releases the requested capture (`window.after` event 1): the adapter clears the state and the
   confinement, so the mode returns to free.
 
-**Still differing from nyn (open, not in the four gaps).**
-
-- POINTER_CAPTURE's raw registration: nyn registers raw mouse for follow focus, input sink and captured, and
-  releases it for none. The shim registers raw input when a window opens and never releases it, so `none`
-  does not stop raw input.
-- WHEEL comes from WM_MOUSEWHEEL in the shim, not from RAWMOUSE as nyn reads it; the summed value is the
-  same notch count, but it arrives through a different message.
-
-**Persisted restored placement.** The shim keeps the saved rectangle only in the process. Persisting
-it across runs is the program's job: it reads the file with the filesystem families, passes it to
-`host.window.restore` (`nwin_seed`), and writes the rectangle back from `nwin_info`. Nothing persists in C.
-
-**Coordinator's --fly command.** Not yet runnable: it needs WG-6310's linked exe and the owner's desktop
-(not AppContainer, no sandbox). The exact command is written when WG-6310 builds the exe.
+**Matched to nyn in the final round.** Raw registration follows the pointer state per nyn's apply step
+(`nwin_raw`: none removes keyboard and mouse, follow focus and captured register with flags 0, input sink with
+RIDEV_INPUTSINK; a change re-registers without removing first). Keys and the wheel come from raw input, as
+in nyn, not from window messages. The shim's raw decoder (`nwin_raw_decode`) is checked in a sandboxed stub
+run on synthetic reports, and the registration sequence in an adapter stub run.
 
