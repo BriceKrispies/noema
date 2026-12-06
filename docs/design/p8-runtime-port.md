@@ -387,7 +387,7 @@ Codes 18, 29 to 48, 53, 54, 56 to 64, 66 to 72 are retired and have no handler.
 | 27 | graphics-submission.acquire_next_image | `nyn_effect_vulkan_acquire_next_image` (4353) |
 | 28 | graphics-submission.queue_present | `nyn_effect_vulkan_queue_present` (4432) |
 | 49 | graphics-submission.write_memory | `nyn_effect_vulkan_write_memory` (4536) |
-| 50 | graphics-submission.cmd_image_barrier | `nyn_effect_vulkan_image_barrier` (in `nyn_effect_vulkan.h`) |
+| 50 | graphics-submission.cmd_image_barrier | `nyn_effect_vulkan_image_barrier` (`nyn_effect_depth.h`, 151) |
 | 51 | graphics-submission.cmd_copy_buffer | `nyn_effect_vulkan_copy_buffer` (4608) |
 | 52 | graphics-submission.cmd_copy_buffer_to_color_image | `nyn_effect_vulkan_copy_buffer_to_image` (4687) |
 | 55 | graphics-submission.read_memory_bulk | `nyn_effect_vulkan_read_memory_bulk` (`nyn_effect_bulk.h`) |
@@ -426,7 +426,7 @@ TOO_LARGE 6, OUT_OF_RANGE 7. Reply layout: u32 status, u32 os_error, then the by
 2. **F2, the executor core (checks, admission, dispatch, handle table, arena schemas).** Needed by any
    effect code. Depends on the program-envelope model from F1's adapter.
 3. **F3, Vulkan graphics-submission (codes 1 to 28, 49 to 52, 55, 65, 73).** About 4,700 lines of C
-   across lines 1032 to 4714 plus `nyn_effect_vulkan.h`, `nyn_effect_bulk.h`, `nyn_effect_timing.h`,
+   across lines 1032 to 4714 plus `nyn_effect_vulkan.h`, `nyn_effect_depth.h`, `nyn_effect_bulk.h`, `nyn_effect_timing.h`,
    `nyn_effect_blit.h`. It needs a Vulkan host interface (entry-point resolution, validation scope, the
    Win32 surface) in core and a shim in `codegen/runtime`. Depends on F2.
    **Overlap:** codes 2 (create_device, 2183) and 19 to 28 (surface and swapchain) are the device and
