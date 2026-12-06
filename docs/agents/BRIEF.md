@@ -15,6 +15,12 @@ with the reference machine. Consequences for every change:
 - the milestones, in dependency order, are WG-6287's children; the nyn port (WG-6230) runs alongside
   as the proof that Noema carries a real, large program.
 
+Second goal (owner, WG-6295): Noema is also a games systems programming language with the GPU, like
+nyn but general, for production-quality games: every frame on time (no collector pauses, predictable
+memory), fast native code, GPU shaders and host interface as general capabilities with types shared by
+CPU and GPU, incremental builds and hot reload, source-level tools, a standalone shipped executable,
+deterministic replay. Milestones are WG-6295's children; both goals share the target contract (WG-6288).
+
 Read first: `docs/SPEC.md` (authoritative architecture), then the kernel:
 `Noema/Core/Syntax.lean`, `Typing.lean`, `Machine.lean`, `Safety.lean`,
 `Noema/Graph/Object.lean`. Build on these definitions; never introduce a
