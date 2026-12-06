@@ -307,3 +307,12 @@ lean_exe noemagpuagree where
   srcDir := "plugins/nyn"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Agreement of the Noema device-family logic with nyn's executor (WG-6397): cases, the Noema program
+as C, the reference bundle (`plugins/nyn/FxDevAgree.lean`); `scripts/fxdev.sh` runs both in the sandbox. -/
+lean_exe noemafxdev where
+  exeName := "noema-fxdev"
+  root := `FxDevAgree
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
