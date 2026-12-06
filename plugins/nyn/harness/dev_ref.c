@@ -111,12 +111,75 @@ static void ref_case_groups(void)
     printf("ok:%u", (unsigned)s->group_count);
 }
 
+static void ref_case_stream(void)
+{
+    nyn_dv_session *s = (nyn_dv_session *)calloc(1, sizeof *s);
+    nyn_dv_error error;
+    uint64_t count = 0;
+
+    memset(&error, 0, sizeof error);
+    if (nyn_dv_count_records(ref_bytes, ref_len, &count, &error, NYN_DV_PHASE_RUN) != 0
+        || nyn_dv_index_records(ref_bytes, 0, ref_len, count, &s->record_offsets, &error, NYN_DV_PHASE_RUN) != 0) {
+        ref_err(&error);
+        return;
+    }
+    s->commands = ref_bytes;
+    s->record_count = count;
+    if (nyn_dv_check_range(s, 0, count, &error) != 0) {
+        ref_err(&error);
+        return;
+    }
+    printf("ok:%llu", (unsigned long long)count);
+}
+
+static void ref_case_subresource(void)
+{
+    nyn_dv_session *s = (nyn_dv_session *)calloc(1, sizeof *s);
+    nyn_dv_files files;
+    nyn_dv_error error;
+    uint8_t payload[48];
+    uint64_t total = 0;
+    uint64_t from = 0;
+    uint64_t to = 0;
+
+    memset(&files, 0, sizeof files);
+    memset(&error, 0, sizeof error);
+    memset(payload, 0, sizeof payload);
+    s->defined = 1;
+    if (ref_len < 32u) {
+        printf("short");
+        return;
+    }
+    files.resources = ref_bytes + 32;
+    files.resources_bytes = ref_len - 32;
+    if (nyn_dv_parse_resources(s, &files, &error) != 0) {
+        ref_err(&error);
+        return;
+    }
+    memcpy(payload + 24, ref_bytes + 16, 8);
+    memcpy(payload + 32, ref_bytes + 24, 8);
+    if (nyn_dv_subresource_bytes(s, (uint32_t)nyn_dv_le(ref_bytes, 4), (uint32_t)nyn_dv_le(ref_bytes + 4, 4),
+                                 (uint32_t)nyn_dv_le(ref_bytes + 8, 4), (uint32_t)nyn_dv_le(ref_bytes + 12, 4), &total,
+                                 &error) != 0) {
+        ref_err(&error);
+        return;
+    }
+    payload[8] = ref_bytes[0]; payload[9] = ref_bytes[1]; payload[10] = ref_bytes[2]; payload[11] = ref_bytes[3];
+    if (nyn_dv_window(payload, total, &from, &to, &error) != 0) {
+        ref_err(&error);
+        return;
+    }
+    printf("ok:%llu:%llu:%llu", (unsigned long long)total, (unsigned long long)from, (unsigned long long)to);
+}
+
 static void ref_case(unsigned id)
 {
     switch (id) {
     case 1: ref_case_resources(); break;
     case 2: ref_case_pipelines(); break;
     case 3: ref_case_groups(); break;
+    case 4: ref_case_stream(); break;
+    case 5: ref_case_subresource(); break;
     default: printf("?"); break;
     }
 }

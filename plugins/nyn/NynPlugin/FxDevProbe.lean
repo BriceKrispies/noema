@@ -1,4 +1,4 @@
-import NynPlugin.FxDevTables
+import NynPlugin.FxDevStream
 import NynPlugin.FxGpuAgree
 /-!
 # `NynPlugin.FxDevProbe`: the agreement entry of the device tables (WG-6397)
@@ -45,10 +45,41 @@ def grpText (p : Parsed) : String :=
   | some e => errText e
   | none => String.append "ok:" (Nat.repr p.t.groups.size)
 
+def scanText (s : Scan) : String :=
+  match streamRefusal s with
+  | some e => errText e
+  | none => String.append "ok:" (Nat.repr s.count)
+
+def opsText : Array Nat → Nat → String
+  | _, 0 => ""
+  | ops, n + 1 =>
+    let i := ops.size - (n + 1)
+    String.append (Nat.repr (opcodeClass (ops.getD i 0))) (String.append "," (opsText ops n))
+
+/-- Kind 5: `[resource, aspect, mip, layer, offset(8), length(8)]` then a `resources.bin`. -/
+def subText (b : Array Nat) : String :=
+  if b.size < 32 then "short" else
+  let p := parseResources (appendArr #[] b 32 (b.size - 32))
+  match p.err with
+  | some e => errText e
+  | none =>
+    let r := subresourceBytes p.t (le b 0 4) (le b 4 4) (le b 8 4) (le b 12 4)
+    match r.2 with
+    | some e => errText e
+    | none =>
+      let w := window (le b 16 8) (le b 24 8) r.1 (le b 0 4)
+      match w.2 with
+      | some e => errText e
+      | none => String.append "ok:" (String.append (Nat.repr r.1) (String.append ":" (String.append
+          (Nat.repr w.1.1) (String.append ":" (Nat.repr w.1.2)))))
+
 def probeCase (id : Nat) (b : Array Nat) : String :=
   if id = 1 then resText (parseResources b)
   else if id = 2 then pipText (parsePipelines b noTables)
   else if id = 3 then grpText (parseGroups b noTables)
+  else if id = 4 then scanText (scanStream b)
+  else if id = 5 then subText b
+  else if id = 6 then opsText (scanStream b).ops (scanStream b).ops.size
   else "?"
 
 def probeCases : List (List Nat) → String
