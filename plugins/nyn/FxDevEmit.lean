@@ -2,6 +2,7 @@ import Lean
 import Noema
 import NynPlugin.FxBatch
 import NynPlugin.FxDevDispatch
+import NynPlugin.FxDevSpv
 import NoemaShell.Ingest
 import NoemaTests.CBackend
 import NoemaTests.NativeTest
@@ -21,10 +22,10 @@ def fxPolicy : Policy :=
 def fxCase : NativeTest.Case :=
   { name := "fx", defs := NynPlugin.Fx.defs, permitted := fxPolicy, granted := fxPolicy, expect := "" }
 
-def ingestOf (module : Name) (consts : List Name) : IO (Except String (List (ObjId × SemObject))) := do
+def ingestOf (modules : Array Name) (consts : List Name) : IO (Except String (List (ObjId × SemObject))) := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module }] {} (loadExts := true)
+  let env ← importModules (modules.map fun m => { module := m }) {} (loadExts := true)
   let ctx : Core.Context := { fileName := "<fxdevemit>", fileMap := default, maxHeartbeats := 0 }
   let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
   let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
@@ -35,13 +36,13 @@ def ingestOf (module : Name) (consts : List Name) : IO (Except String (List (Obj
   | .error ds => return .error s!"translate: {ds.length} errors"
 
 /-- The device entries the program exports, with their module. -/
-def deviceEntries : List Name := [`NynPlugin.FxDev.gateArr]
+def deviceEntries : List Name := [`NynPlugin.FxDev.gateArr, `NynPlugin.FxDev.specProbe]
 
 def emitCmd (out : String) : IO UInt32 := do
   let s0 ← match NativeTest.snapshotOf fxCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL construction: {e}"; return 1
-  let objs ← match ← ingestOf `NynPlugin.FxDevDispatch deviceEntries with
+  let objs ← match ← ingestOf #[`NynPlugin.FxDevDispatch, `NynPlugin.FxDevSpv] deviceEntries with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest device: {e}"; return 1
   let s1 := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) s0
