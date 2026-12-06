@@ -13,14 +13,14 @@ open NynPlugin.FxGpu
 
 /-! ## Records -/
 
-structure Scan where
+structure RecScan where
   count : Nat
   err : Option Err
   ops : Array Nat
 
 /-- Walks the record headers of a stream (`u16 opcode, u16 0, u32 body length, body`), as
 `nyn_dv_count_records`: a header or body past the end is `truncated_file` with the record index. -/
-def scanLoop (b : Array Nat) : Nat → Nat → Array Nat → Scan
+def scanLoop (b : Array Nat) : Nat → Nat → Array Nat → RecScan
   | 0, _, ops => { count := ops.size, err := none, ops := ops }
   | f + 1, pos, ops =>
     if pos ≥ b.size then { count := ops.size, err := none, ops := ops }
@@ -31,7 +31,7 @@ def scanLoop (b : Array Nat) : Nat → Nat → Array Nat → Scan
         { count := ops.size, err := some (errOf phRun rTruncated ops.size), ops := ops }
       else scanLoop b f (pos + 8 + body) (ops.push (le b pos 2))
 
-def scanStream (b : Array Nat) : Scan := scanLoop b (b.size + 1) 0 #[]
+def scanStream (b : Array Nat) : RecScan := scanLoop b (b.size + 1) 0 #[]
 
 /-- A pass left open at the end of the range (`nyn_dv_check_range`). -/
 def openAtEnd (ops : Array Nat) (open_ : Bool) : Nat → Bool
@@ -43,7 +43,7 @@ def openAtEnd (ops : Array Nat) (open_ : Bool) : Nat → Bool
     openAtEnd ops o n
 
 /-- The refusal `nyn_dv_execute` gives before running a stream, if any. -/
-def streamRefusal (s : Scan) : Option Err :=
+def streamRefusal (s : RecScan) : Option Err :=
   match s.err with
   | some e => some e
   | none => if openAtEnd s.ops false s.ops.size then some (errOf phRun rBadState s.count) else none
@@ -82,8 +82,11 @@ def window (offset length total resource : Nat) : (Nat × Nat) × Option Err :=
 
 /-! ## Replies -/
 
-/-- `DS_FAILED` (kind 18): phase, category, reason, native code, session, index, as `u64` words. -/
+/-- `DS_FAILED` (kind 18): phase, category, reason, native code, session, index, as `u64` words (the native
+code is a 32-bit signed value, sign extended: `e.native` holds its 32 bits). -/
 def failedWords (e : Err) (session : Nat) : Array Nat :=
-  put64 (put64 (put64 (put64 (put64 (put64 #[] e.phase) (reasonCategory e.reason)) e.reason) e.native) session) e.index
+  let lo := e.native % 4294967296
+  let hi := if lo ≥ 2147483648 then 4294967295 else 0
+  put64 (put64 (put32 (put32 (put64 (put64 (put64 #[] e.phase) (reasonCategory e.reason)) e.reason) lo) hi) session) e.index
 
 end NynPlugin.FxDev

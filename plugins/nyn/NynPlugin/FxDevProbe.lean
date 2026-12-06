@@ -45,7 +45,7 @@ def grpText (p : Parsed) : String :=
   | some e => errText e
   | none => String.append "ok:" (Nat.repr p.t.groups.size)
 
-def scanText (s : Scan) : String :=
+def scanText (s : RecScan) : String :=
   match streamRefusal s with
   | some e => errText e
   | none => String.append "ok:" (Nat.repr s.count)
