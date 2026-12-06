@@ -123,13 +123,13 @@ def imgBgls (bs : Array Bgl) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc
   | n + 1, i =>
     let x := bs.getD i noBgl
-    imgBgls bs (imgEntries x.entries (appendArr acc #[x.id, x.dynamicCount, x.entries.size] 0 3) x.entries.size 0) n (i + 1)
+    imgBgls bs ((imgEntries x.entries (appendArr acc #[x.id, x.entries.size] 0 2) x.entries.size 0).push x.dynamicCount) n (i + 1)
 
 def imgLayouts (ls : Array Playout) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc
   | n + 1, i =>
     let x := ls.getD i noLayout
-    imgLayouts ls (appendArr (appendArr acc #[x.id, x.immediateSize, x.sets.size] 0 3) x.sets 0 x.sets.size) n (i + 1)
+    imgLayouts ls ((appendArr (appendArr acc #[x.id, x.sets.size] 0 2) x.sets 0 x.sets.size).push x.immediateSize) n (i + 1)
 
 def imgTargets (ts : Array Target) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc
@@ -151,12 +151,19 @@ def imgPipes (ps : Array Pipe) (acc : Array Nat) : Nat → Nat → Array Nat
                   x.sampleMask, x.alphaToCoverage, x.vertexBufferCount, x.targets.size] 0 18
     imgPipes ps (imgTargets x.targets a2 x.targets.size 0) n (i + 1)
 
-/-- The entry-point names of the stages, one per `pipeline * 2 + slot`: count, then length-prefixed bytes. -/
-def imgNames (es : Array (Array Nat)) (acc : Array Nat) : Nat → Nat → Array Nat
+/-- The entry-point names of the stages in pipeline table order, as `noema_dv_op_create_pipelines` reads them: for each
+pipeline a length then that many bytes for its first stage slot, and for a render pipeline (kind not 0) the same for its
+second. `es` holds one array per `pipeline * 2 + slot`. No count word: the pipeline count came first. -/
+def imgNames (ps : Array Pipe) (es : Array (Array Nat)) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc
   | n + 1, i =>
-    let e := es.getD i #[]
-    imgNames es (appendArr (acc.push e.size) e 0 e.size) n (i + 1)
+    let p := ps.getD i emptyPipe
+    let e0 := es.getD (i * 2) #[]
+    let a1 := appendArr (acc.push e0.size) e0 0 e0.size
+    if p.kind = 0 then imgNames ps es a1 n (i + 1)
+    else
+      let e1 := es.getD (i * 2 + 1) #[]
+      imgNames ps es (appendArr (a1.push e1.size) e1 0 e1.size) n (i + 1)
 
 def imgEls (es : Array PgEl) (acc : Array Nat) : Nat → Nat → Array Nat
   | 0, _ => acc
@@ -412,7 +419,7 @@ def doDefine (s : Sess) (p : Array Nat) (files : Array (Array Nat)) : Out :=
                 let a1 := appendArr pushes (opOf 2 phPipelines 0 #[needed]) 0 5
                 let lay := imgLayouts t2.layouts ((imgBgls t2.bgls #[t2.bgls.size] t2.bgls.size 0).push t2.layouts.size) t2.layouts.size 0
                 let a2 := appendArr a1 (opOf 11 phPipelines 0 lay) 0 (4 + lay.size)
-                let pip := imgNames prep.entries (imgPipes t2.pipes #[t2.pipes.size] t2.pipes.size 0 |>.push prep.entries.size) prep.entries.size 0
+                let pip := imgNames t2.pipes prep.entries (imgPipes t2.pipes #[t2.pipes.size] t2.pipes.size 0) t2.pipes.size 0
                 let a3 := appendArr a2 (opOf 12 phPipelines 0 pip) 0 (4 + pip.size)
                 withPlan (putOne s i { o with t := t2, stage := 2 }) id a3
                   (wordsReply 40 #[id, 2, t2.bgls.size, t2.layouts.size, t2.pipes.size]) 0

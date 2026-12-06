@@ -721,7 +721,7 @@ def prepGo (t : Tables) (manifest : Array ManifestFile) (spv : Array (Array Nat)
 failing check, the pipeline id), the union of the capability features, and the entry-point name of each
 stage at `pipeline * 2 + slot`. `spv` holds the file bytes of each stage (empty: unreadable). -/
 def prepareShaders (t : Tables) (manifest : Array Nat) (spv : Array (Array Nat)) : Prep :=
-  prepGo t (manifestIndex manifest) spv (2 * t.pipes.size + 2) 0 0
+  prepGo t (manifestIndex manifest) spv (3 * t.pipes.size + 3) 0 0
     { err := none, needed := 0, entries := Array.replicate (t.pipes.size * 2) (#[] : Array Nat) }
 
 /-! ## Feature derivation (`nyn_dv_derive_features`) -/
