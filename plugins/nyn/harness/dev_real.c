@@ -8,7 +8,7 @@
  * A failing setup op is printed with its code, its plan index and the machine's reason, and the replay counts it.
  */
 static void (*dev_real_exec)(noema_vk_cache *, const uint64_t *, uint64_t, noema_dev_result *) = noema_dev_exec;
-static uint64_t dev_real_failures, dev_real_count[16];
+static uint64_t dev_real_failures, dev_real_count[64];
 
 static void dev_real_run(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noema_dev_result *out) {
   uint64_t at = 1;
@@ -27,15 +27,17 @@ static void dev_real_run(noema_vk_cache *cache, const uint64_t *plan, uint64_t n
       length = noema_dv_w(&cur);
       s->spv_dir = noema_dv_str(&cur, length);
       s->features = ~0ull; s->push_limit = 1u << 20;
+      s->command = (void *)1; s->queue = (void *)1; s->device = (void *)1; s->timestamp_bits = 0;
       s->memory.memoryTypeCount = 1; s->memory.memoryTypes[0].propertyFlags = 0xFu;
-    } else if (code == 4 || (code >= 2 && code <= 5) || (code >= 10 && code <= 13)) {
+      { noema_dv_error e; memset(&e, 0, sizeof e); if (noema_dv_make_machinery(s, &e, 0) != 0) fprintf(stderr, "REAL MACHINE: machinery refused, reason %u\n", (unsigned)e.reason); }
+    } else {
       noema_dev_result r;
       /* a single-op plan: copy header and arguments */
       uint64_t *buf = (uint64_t *)malloc((size_t)(cnt + 5u) * sizeof *buf);
       memcpy(buf, plan, 1u * sizeof *buf);
       memcpy(buf + 1, plan + at, (size_t)(cnt + 4u) * sizeof *buf);
       dev_real_exec(cache, buf, cnt + 5u, &r);
-      if (code < 16u) dev_real_count[code] += 1;
+      if (code < 64u) dev_real_count[code] += 1;
       free(buf);
       if (r.ok == 0) {
         dev_real_failures += 1;
@@ -43,7 +45,7 @@ static void dev_real_run(noema_vk_cache *cache, const uint64_t *plan, uint64_t n
                 (unsigned long long)code, (unsigned long long)plan[at + 2], (unsigned long long)r.reason,
                 (unsigned long long)r.index, (unsigned long long)r.phase);
         fprintf(stderr, "  refused in %s\n", noema_dv_refused_in == NULL ? "?" : noema_dv_refused_in);
-        if (code == NOEMA_DV_OP_CREATE_PIPELINES) fprintf(stderr, "  why: %s\n", noema_dv_why);
+        fprintf(stderr, "  why: %s\n", noema_dv_why);
         *out = r;
         return;
       }
@@ -52,5 +54,10 @@ static void dev_real_run(noema_vk_cache *cache, const uint64_t *plan, uint64_t n
   }
 }
 #define noema_dev_exec dev_real_run
-static void dev_real_report(void) { fprintf(stderr, "real machine: ops run 10:%llu 11:%llu 12:%llu 13:%llu, %llu refused\n", (unsigned long long)dev_real_count[10], (unsigned long long)dev_real_count[11], (unsigned long long)dev_real_count[12], (unsigned long long)dev_real_count[13], (unsigned long long)dev_real_failures); }
+static void dev_real_report(void) {
+  unsigned k;
+  fprintf(stderr, "real machine ops run:");
+  for (k = 0; k < 64u; k += 1) if (dev_real_count[k] != 0) fprintf(stderr, " %u:%llu", k, (unsigned long long)dev_real_count[k]);
+  fprintf(stderr, ", %llu refused\n", (unsigned long long)dev_real_failures);
+}
 static void __attribute__((constructor)) dev_real_hook(void) { atexit(dev_real_report); }

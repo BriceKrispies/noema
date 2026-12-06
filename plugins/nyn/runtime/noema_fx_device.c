@@ -1129,6 +1129,9 @@ static int noema_dv_stage(noema_dv_session *s, uint64_t bytes, int flush, uint64
 {
   uint64_t at = NOEMA_DV_ALIGN_UP(s->staging_used, 16ull);
 
+  if (s->staging_capacity == 0) { /* no staging buffer: a chunk loop over it would never end */
+    return noema_dv_refuse(error, phase, NOEMA_DV_R_BAD_STATE, index);
+  }
   if (at + bytes > s->staging_capacity) {
     if (flush == 0 || bytes > s->staging_capacity) {
       return noema_dv_refuse(error, phase, NOEMA_DV_R_TOO_LARGE, index);
@@ -2325,7 +2328,7 @@ static int noema_dv_create_compute(noema_dv_session *s, noema_dv_pipeline *pipel
 
 /* One row of the pipeline table (see FxDevData.lean `Pipe`). */
 /* The check that refused the last pipeline table, named for the log (which pipeline, which condition). */
-static char noema_dv_why[200];
+static char noema_dv_why[320];
 static void noema_dv_why_set(const char *what, uint64_t a, uint64_t b2)
 {
   snprintf(noema_dv_why, sizeof noema_dv_why, "%s %llu %llu", what, (unsigned long long)a, (unsigned long long)b2);
@@ -2872,9 +2875,15 @@ static int noema_dv_op_write_host(noema_dv_session *s, noema_dv_cur *c, noema_dv
   int failed;
 
   if (c->bad != 0 || buffer == NULL || (length > 0 && address == 0)) {
+    snprintf(noema_dv_why, sizeof noema_dv_why, "write_host %s: id %llu offset %llu address %llx length %llu (words read %llu of %llu, buffer table %u, resources %u)",
+             c->bad != 0 ? "plan words ran out" : (buffer == NULL ? "no buffer with that resource id" : "length without an address"),
+             (unsigned long long)id, (unsigned long long)offset, (unsigned long long)address, (unsigned long long)length,
+             (unsigned long long)c->at, (unsigned long long)c->n, (unsigned)s->buffer_count, (unsigned)s->res_count);
     return noema_dv_refuse(error, phase, NOEMA_DV_R_BAD_STATE, (uint32_t)id);
   }
   if (noema_dv_fits(offset, length, buffer->size) == 0) {
+    snprintf(noema_dv_why, sizeof noema_dv_why, "write_host range: id %llu offset %llu length %llu buffer size %llu",
+             (unsigned long long)id, (unsigned long long)offset, (unsigned long long)length, (unsigned long long)buffer->size);
     return noema_dv_refuse(error, phase, NOEMA_DV_R_RANGE_OUT_OF_BOUNDS, (uint32_t)id);
   }
   if (length == 0) {
@@ -3968,10 +3977,11 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     cursor.at = 0;
     cursor.bad = 0;
     if (code < 40u || code >= 60u) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
+    noema_dv_why[0] = 0;
     if (noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index) != 0) {
       noema_dv_log("session %llu op %llu failed: reason %llu native %llu\n", plan[0], code, error.reason, (uint64_t)(uint32_t)error.native);
       noema_dv_log_text(noema_dv_refused_in == NULL ? "" : noema_dv_refused_in);
-      if (code == NOEMA_DV_OP_CREATE_PIPELINES) noema_dv_log_text(noema_dv_why);
+      noema_dv_log_text(noema_dv_why);
       out->ok = 0;
       out->phase = error.phase;
       out->reason = error.reason;
