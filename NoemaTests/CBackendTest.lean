@@ -27,6 +27,30 @@ def gccPath : String := "C:/ProgramData/mingw64/mingw64/bin/gcc.exe"
 def cflags : List String :=
   ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11", "-w"]
 
+mutual
+/-- A closure value reduced to its function index: the C backend's closure holds only the
+environment slots its body reads (the reference closure holds the whole environment), so the
+environment of a closure that is part of a program's result is not part of what must agree. -/
+def noClosureEnv : Noema.Json.J → Noema.Json.J
+  | .obj kvs =>
+    if kvs.any (·.1 == "clo") then .obj (kvs.filter (·.1 == "clo"))
+    else .obj (noClosureEnvKvs kvs)
+  | .arr xs => .arr (noClosureEnvList xs)
+  | j => j
+def noClosureEnvList : List Noema.Json.J → List Noema.Json.J
+  | [] => []
+  | x :: xs => noClosureEnv x :: noClosureEnvList xs
+def noClosureEnvKvs : List (String × Noema.Json.J) → List (String × Noema.Json.J)
+  | [] => []
+  | (k, v) :: kvs => (k, noClosureEnv v) :: noClosureEnvKvs kvs
+end
+
+def sameOutcome (c ref : String) : Bool :=
+  c == ref ||
+  match Noema.Json.parse c, Noema.Json.parse ref with
+  | .ok a, .ok b => (noClosureEnv a).render == (noClosureEnv b).render
+  | _, _ => false
+
 /-- One case through the C backend; returns the outcome line on agreement. -/
 def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : String)
     (c : Case) : ExceptT String IO String := do
@@ -51,7 +75,7 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  let text ← match NoemaTests.CBackend.emitC objs prog eff with
+  let text ← match NoemaTests.CBackend.emitC objs prog eff (Noema.Compile.typeTable s) with
     | .ok t => pure t
     | .error e => throw s!"backend: {e}"
   let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))
@@ -63,7 +87,7 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   unless g.exitCode == 0 do throw s!"gcc: {g.stderr.take 600}"
   let r ← (NativeRun.runNative (dir / "program.exe") eff dir : IO _)
   check (!r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit) "C run hit a sandbox limit"
-  check (r.outcome == refJson)
+  check (sameOutcome r.outcome refJson)
     s!"C outcome {r.outcome.quote} differs from reference {refJson} (exit {r.exitCode}, stderr {r.stderr.quote})"
   check (r.console == rh.console) s!"C console {r.console.quote} differs from reference {rh.console.quote}"
   check (r.exitCode.toNat == ro.exitCode) s!"exit code {r.exitCode} expected {ro.exitCode}"

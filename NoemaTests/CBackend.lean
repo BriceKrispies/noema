@@ -169,20 +169,45 @@ def xOfList : List IRExpr → Except String (List Codegen.Backend.XExpr)
   | e :: es => do return (← xOf e) :: (← xOfList es)
 end
 
+mutual
+/-- Every closure `e` creates refers to a function before index `k` (the backend computes what each
+function reads of its environment in table order; `Noema.Compile.lower` puts a function after the
+functions nested in it). -/
+def cloBelow (k : Nat) : IRExpr → Bool
+  | .mkClo f => decide (f < k)
+  | .app f a => cloBelow k f && cloBelow k a
+  | .letE v b => cloBelow k v && cloBelow k b
+  | .con _ _ args => cloBelowList k args
+  | .case s alts => cloBelow k s && cloBelowList k alts
+  | .prim _ args => cloBelowList k args
+  | .ite c t e => cloBelow k c && cloBelow k t && cloBelow k e
+  | .perform _ a => cloBelow k a
+  | _ => true
+def cloBelowList (k : Nat) : List IRExpr → Bool
+  | [] => true
+  | e :: es => cloBelow k e && cloBelowList k es
+end
+
+def funsOrdered (p : IRProgram) : Bool :=
+  (p.funs.zipIdx.all fun (f, i) => cloBelow i f.body) &&
+  p.globals.all (fun g => cloBelow p.funs.length g.body) && cloBelow p.funs.length p.entry
+
 /-- The backend's program of an IR program: its entry is evaluated. -/
-def xOfProgram (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+def xOfProgram (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) (tbl : List (List Nat)) :
     Except String Codegen.Backend.XProgram := do
+  unless funsOrdered p do throw "a closure refers to a function that does not come before it"
   let fs ← xOfList (p.funs.map (·.body))
   let gs ← xOfList (p.globals.map (·.body))
-  return .mk fs gs (← xOf p.entry) (xCapsOf eff)
+  return .mk fs gs (← xOf p.entry) (xCapsOf eff) tbl
 
 /-- The backend's program of an IR program whose entry is a function of the run-time input: the
 entry is applied to the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/
-def xOfProgramInput (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+def xOfProgramInput (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) (tbl : List (List Nat)) :
     Except String Codegen.Backend.XProgram := do
+  unless funsOrdered p do throw "a closure refers to a function that does not come before it"
   let fs ← xOfList (p.funs.map (·.body))
   let gs ← xOfList (p.globals.map (·.body))
-  return .mk fs gs (.app (← xOf p.entry) .inp) (xCapsOf eff)
+  return .mk fs gs (.app (← xOf p.entry) .inp) (xCapsOf eff) tbl
 
 /-! ## Mirror → data value (the input of the ingested backend) -/
 
@@ -226,7 +251,7 @@ def dCap : Codegen.Backend.XCap → DataVal
   | .mk k s => .con "lean.Codegen.Backend.XCap" 0 [dNat k, dScope s]
 
 def dProgram : Codegen.Backend.XProgram → DataVal
-  | .mk fs gs e caps => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e, dList (caps.map dCap)]
+  | .mk fs gs e caps tbl => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e, dList (caps.map dCap), dList (tbl.map dNats)]
 
 /-! ## Ingest and run -/
 
@@ -240,7 +265,7 @@ def ingestBackend : IO (Except String (List (ObjId × SemObject))) := do
   let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
   let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
   unless ing.unsupported.isEmpty do
-    return .error s!"unsupported: {ing.unsupported.length} declarations"
+    return .error ("unsupported: " ++ "; ".intercalate (ing.unsupported.map fun u => s!"{u.name}: {u.head}: {u.reason}"))
   match Noema.Ingest.translate "lean" ing.decls with
   | .ok es => return .ok es
   | .error ds => return .error s!"translate: {ds.length} errors"
@@ -254,13 +279,16 @@ def emitOf (objs : List (ObjId × SemObject)) (xp : Codegen.Backend.XProgram) : 
   | _ => throw "emitC: the backend did not return a string"
 
 /-- The C text of an IR program (its entry evaluated). -/
-def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority)
+    (tbl : List (List Nat)) :
     Except String String := do
-  emitOf objs (← xOfProgram p eff)
+  emitOf objs (← xOfProgram p eff tbl)
 
 /-- The C text of an IR program whose entry is applied to the run-time input. -/
-def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority)
+    (tbl : List (List Nat)) :
     Except String String := do
-  emitOf objs (← xOfProgramInput p eff)
+  emitOf objs (← xOfProgramInput p eff tbl)
+
 
 end NoemaTests.CBackend

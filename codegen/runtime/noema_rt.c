@@ -115,7 +115,31 @@ void nrt_root(V *cell) {
   gc_roots[gc_nroots++] = cell;
 }
 
+/* With NOEMA_RT_STATS set in the environment, the process reports on standard error at exit how
+ * much the collector kept alive after its collections, the memory it held then, the deepest stack
+ * a collection met, and the memory it held at exit. */
+static size_t st_ncoll = 0, st_peak_live = 0, st_peak_fp = 0, st_peak_stack = 0;
+static size_t gc_footprint(void) {
+  size_t fp = gc_nchunks * GC_CHUNK, i;
+  for (i = 0; i < gc_nlarge; i++) fp += gc_large[i].n;
+  return fp;
+}
+static void gc_stats_report(void) {
+  fprintf(stderr, "NRT-STATS collections=%llu peak_live_bytes=%llu peak_footprint_bytes=%llu peak_stack_bytes=%llu exit_footprint_bytes=%llu\n",
+          (unsigned long long)st_ncoll, (unsigned long long)st_peak_live,
+          (unsigned long long)st_peak_fp, (unsigned long long)st_peak_stack,
+          (unsigned long long)gc_footprint());
+}
+static void gc_stats_note(uintptr_t stack) {
+  size_t fp = gc_footprint();
+  st_ncoll++;
+  if (gc_live > st_peak_live) st_peak_live = gc_live;
+  if (fp > st_peak_fp) st_peak_fp = fp;
+  if (stack > st_peak_stack) st_peak_stack = stack;
+}
+
 static void gc_setup(void) {
+  if (getenv("NOEMA_RT_STATS") != NULL) atexit(gc_stats_report);
   static const size_t extra[] = { 640, 768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
                                   5120, 6144, 7168, 8192, 10240, 12288, 14336, 16384 };
   size_t cls = 0, g, k;
@@ -134,11 +158,9 @@ static GcChunk *gc_new_chunk(size_t cls) {
   uint8_t *b;
   size_t i, k;
   if (c == NULL) die("out of memory");
-#ifdef _WIN32
-  b = (uint8_t *)_aligned_malloc(GC_CHUNK, GC_CHUNK);
-#else
-  b = (uint8_t *)aligned_alloc(GC_CHUNK, GC_CHUNK);
-#endif
+  /* chunks are found by address through the sorted table, so they need no alignment beyond malloc's:
+   * an aligned allocation of a megabyte at a megabyte boundary costs two (the Windows heap pads it) */
+  b = (uint8_t *)malloc(GC_CHUNK);
   if (b == NULL) die("out of memory");
   c->base = b;
   c->esz = gc_csize[cls];
@@ -302,6 +324,7 @@ static void gc_collect(void) {
   gc_sweep();
   gc_since = 0;
   gc_threshold = gc_live > NRT_GC_BYTES ? gc_live : NRT_GC_BYTES;
+  gc_stats_note(nrt_stack_base - lo);
 }
 
 /* zeroed memory of n bytes in the collected heap */
@@ -551,6 +574,33 @@ V nrt_clo(uint64_t idx, uint8_t *code, V env) {
   V r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = env; return r;
 }
 
+/* the value of an environment slot nobody reads */
+static V cleared_value = NULL;
+static V cleared(void) {
+  if (cleared_value == NULL) { cleared_value = nrt_mk_unit(); nrt_root(&cleared_value); }
+  return cleared_value;
+}
+
+/* A closure that captures only the slots of `env` listed in keep[0..n) (ascending, n >= 1).  Its
+ * environment runs to the last slot listed; the slots between hold a cleared value, so every index
+ * the function body uses means what it meant, and nothing else of `env` is reachable from the
+ * closure (a dead binding does not stay alive because a closure was made beside it). */
+V nrt_clo_keep(uint64_t idx, uint8_t *code, V env, uint64_t n, const uint64_t *keep) {
+  uint64_t last = keep[n - 1], i, k = 0;
+  V head = NULL, prev = NULL, c = env, cell, v, r;
+  for (i = 0; i <= last; i++) {
+    /* a slot past the end of `env` is one the body reads only for another field count of a
+     * `case` than this run has (the set is the union over the possible counts): nobody reads it */
+    if (c == NULL) break;
+    if (k < n && keep[k] == i) { v = O(c)->p; k++; } else v = cleared();
+    cell = nrt_cons(v, NULL);
+    if (prev == NULL) head = cell; else O(prev)->q = cell;
+    prev = cell;
+    c = O(c)->q;
+  }
+  r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = head; return r;
+}
+
 uint8_t *nrt_clo_fn(V c) {
   if (O(c)->kind != K_CLO) outcome_stuck("application of a non-function");
   return O(c)->p;
@@ -571,9 +621,13 @@ uint64_t nrt_tag(V v) {
 }
 
 /* the IR's `vs.reverse ++ env`: the last field is variable 0 */
-V nrt_bind(V v, V env) {
+V nrt_bind(V v, V env, uint64_t arities) {
   V r = env;
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
+  /* the generated code left out of closures the slots an alternative reads only if it had a
+   * different number of fields: the arities it was compiled for are the bits of `arities` */
+  if (O(v)->n2 >= 64 || !((arities >> O(v)->n2) & 1))
+    outcome_stuck("case on a constructor whose field count the program's types do not declare");
   for (uint64_t i = 0; i < O(v)->n2; i++) r = nrt_cons(((V *)O(v)->p)[i], r);
   return r;
 }

@@ -69,8 +69,12 @@ inductive XCap where
   | mk : Nat → XScope → XCap
 
 /-- A whole program: its lifted functions, its globals, its entry expression, and the capabilities
-of its effective authority (the runtime's authority plan, decided by `nrt_perform`). -/
+of its effective authority (the runtime's authority plan, decided by `nrt_perform`), and the field
+counts of the constructors of every type the program may match on (`Noema.Compile.typeTable`):
+they bound the arities a `case` alternative is entered with, which decide the environment slots a
+closure may leave out (`Codegen.Backend.needE`).  A closure may only refer to functions before it,
+as `Noema.Compile.lower` builds the table. -/
 inductive XProgram where
-  | mk : List XExpr → List XExpr → XExpr → List XCap → XProgram
+  | mk : List XExpr → List XExpr → XExpr → List XCap → List (List Nat) → XProgram
 
 end Codegen.Backend
