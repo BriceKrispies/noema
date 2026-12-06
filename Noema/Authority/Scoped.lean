@@ -78,8 +78,9 @@ def splitHostPort (s : String) : Option (String × String) :=
 
 /-- A canonical decimal port: digits only, no leading zero, 1 to 65535. -/
 def parsePortText (p : String) : Option Nat :=
-  if !p.isEmpty && p.all Char.isDigit && toString (p.toNat!) == p then parsePort (Int.ofNat p.toNat!)
-  else none
+  match p.toNat? with
+  | some n => if !p.isEmpty && p.all Char.isDigit && toString n == p then parsePort (Int.ofNat n) else none
+  | none => none
 
 /-- `--allow-net HOST:PORT`: the destination as a rule and a port.  `*.domain` is the suffix rule
 (never loopback, private or IPv6 destinations); anything else is that exact canonical host. -/

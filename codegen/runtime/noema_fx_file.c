@@ -194,12 +194,14 @@ static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
   return u;
 }
 
-/* The final name of a handle: the volume's serial number and the components of the normalised name the
- * file system holds for the object, relative to the volume (`\dir\sub\f` is `dir`, `sub`, `f`).  This
- * is what the object really is after every link, junction and short name has been resolved, and it is
- * asked of the handle itself, so there is no gap between the name checked and the file used.  (The DOS
- * form of the name, GetFinalPathNameByHandle, needs the mount-point manager, which a sandboxed process
- * cannot reach.)  `*buf` and `*cs` are to be freed. */
+/* The final name of a handle: the volume's serial number and the components of the name the file
+ * system holds for the object, relative to the volume (`\dir\sub\f` is `dir`, `sub`, `f`).  The
+ * handle is the object after every link, junction and reparse point has been followed, so this is where
+ * the file really is, asked of the handle itself: there is no gap between the name checked and the file
+ * used.  A path spelled with a short (8.3) name or another case than the granted root gives another
+ * spelling and is refused (the check fails closed).  The DOS form of the name,
+ * GetFinalPathNameByHandle, and the normalised name both need the mount-point manager, which a sandboxed
+ * process cannot reach.  `*buf` and `*cs` are to be freed. */
 static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint64_t *nc) {
   BY_HANDLE_FILE_INFORMATION bi;
   const DWORD cap = 65536;
@@ -210,7 +212,7 @@ static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint6
   Str *out;
   if (ni == NULL) die("out of memory");
   if (!GetFileInformationByHandle(h, &bi) ||
-      !GetFileInformationByHandleEx(h, FileNormalizedNameInfo, ni, cap)) { free(ni); return 0; }
+      !GetFileInformationByHandleEx(h, FileNameInfo, ni, cap)) { free(ni); return 0; }
   u = nfx_narrow(ni->FileName, (int)(ni->FileNameLength / sizeof(wchar_t)), &ulen);
   free(ni);
   if (u == NULL) return 0;
