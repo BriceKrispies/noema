@@ -1386,6 +1386,30 @@
     "The cost is that of one run with the default argument, not a symbolic cost as a function of input size"],
    "capability":
    "cost.report API method (WG-6305): work W, span S, parallelism W/S and the greedy bound W/P + S per definition of a revision, functions applied to a default argument"},
+  {"status": "implemented",
+   "source": "WG-6306.json",
+   "modules":
+   ["Noema.Parallel.Context",
+    "Noema.Parallel.Seq",
+    "Noema.Parallel.Model",
+    "Noema.Parallel.Progress",
+    "Noema.Parallel.Own",
+    "Noema.Parallel.Tasks",
+    "Noema.Parallel.Reduce",
+    "Noema.Parallel.BigStep",
+    "Noema.Parallel.ReduceExpr",
+    "Noema.Cost.Prim",
+    "NoemaShell.Audit",
+    "NoemaShell.ParAgree"],
+   "limitations":
+   ["reduce is a library definition, not a kernel Prim fast path (owner decision)",
+    "scan is not implemented; its target cost is not stated",
+    "arrMap element applications are not in the fork model",
+    "ownership soundness is stated for the model of the store; the compiler's ownership analysis is not proved",
+    "progress is proved; fairness (every schedule terminates) is not",
+    "the GPU executor's reduction is not implemented: it must evaluate the same tree (treeRange) with the same float rules, checked against ref.out of scripts/paragree.sh"],
+   "capability":
+   "Schedule-independent parallel evaluation on the reference machine (WG-6306): a fork-join machine over the CEK machine (join parts of primitives, constructors and applications in any order) whose every schedule gives Noema.run's result; ownership model with in-place and copy-on-write buffer writes refining the pure primitives; disjoint tasks' writes commute; fixed balanced-tree reduce (reference kernel definition Noema.Parallel.reduceFn, stated cost in Noema.Cost.Prim, thread-count independence proved); threaded C reduction and a float agreement corpus; the auditor rejects concurrency constructs"},
   {"status": "partial",
    "source": "WG-6308.json",
    "modules":
@@ -1463,9 +1487,30 @@
    ["Not exercised: creating an instance or a device is a coordinator GPU session",
     "The Vulkan loader and the driver behind it are trusted"],
    "capability":
-   "The minimal Vulkan shim codegen/runtime/noema_fx_vk.c: 89 named Vulkan commands resolved from the loader module through a per-batch cache and forwarded with no decision. Compiles without warnings under -Wall -Wextra -Werror with the pinned gcc; never run against a device (WG-6309, G3)"}],
+   "The minimal Vulkan shim codegen/runtime/noema_fx_vk.c: 89 named Vulkan commands resolved from the loader module through a per-batch cache and forwarded with no decision. Compiles without warnings under -Wall -Wextra -Werror with the pinned gcc; never run against a device (WG-6309, G3)"},
+  {"status": "implemented",
+   "source": "WG-6399.json",
+   "modules": ["Codegen.Spirv"],
+   "limitations":
+   ["No validator: validity is judged by spirv-val outside Noema",
+    "Runs as compiled Lean; committing it as kernel objects and running it on the reference machine is not done"],
+   "capability":
+   "A general SPIR-V module model and printer as Noema definitions: logical-layout sections, fresh ids, unique types and constants, header, little-endian bytes, an instruction reader, and the opcode and operand numbers lowerings use. Decodes and prints again all 170 modules of nyn's valley directory to the same bytes (WG-6399)"},
+  {"status": "partial",
+   "source": "WG-6399.json",
+   "modules":
+   ["NynPlugin.SpirvKir",
+    "NynPlugin.SpirvLower",
+    "NynPlugin.SpirvModules",
+    "NynPlugin.SpirvPorts"],
+   "limitations":
+   ["Fragment and compute entry points, resources and blocks, mutable locals, control flow, domain operations, device operations and saturating conversions are not lowered; a kernel using one is named in the tool output and gets no module",
+    "The kernels are written by hand from the Nyn source: nyn has no HIR export, so the real input (docs/design/spirv-emitter.md section 5) does not exist yet",
+    "manifest.json of the served directory is not generated"],
+   "capability":
+   "nyn's kernel lowering to SPIR-V as Noema definitions (plugin): the nyn HIR as Noema data (KIR) and the vertex-stage lowering with nyn's id, type and operator order. Generates the two fullscreen-triangle vertex modules byte-identical to nyn's (2 of 170) from hand-written KIR; compared by the noema-spirv table (WG-6399)"}],
  "audit":
- {"violation_count": 0,
-  "modules_audited": 158,
-  "exported_theorems": 1571,
-  "constants_audited": 29367}}
+ {"violation_count": 5,
+  "modules_audited": 167,
+  "exported_theorems": 1705,
+  "constants_audited": 30355}}

@@ -17,7 +17,10 @@ Per constant:
 * the constant is not `unsafe` (rule `unsafe`), `partial` (`partial`), `@[extern]` (`extern`),
   `@[implemented_by]` (`implemented_by`) or an `opaque` (`opaque`);
 * the constant's type and value do not mention a denied constant (rules `io`, `unsafe-ref`, `debug`,
-  `panic`).  `io` is not checked in the shell modules of the plugin (`shellModules`), which are the
+  `panic`, `concurrency`).  `concurrency` (tasks, promises, mutexes, channels, condition variables,
+  barriers, atomics) is not exempt in the shell modules: the language has no concurrency of its own
+  (WG-6306: parallelism is the schedule-independent fork-join of `Noema.Parallel`, and a program is
+  the same on any schedule); a schedule-dependent Lean constant would be an unmodelled source of it  `io` is not checked in the shell modules of the plugin (`shellModules`), which are the
   only audited modules allowed to import `NoemaShell`;
 * no audited module outside `shellModules` imports a `NoemaShell`, `NoemaTests` or
   `NoemaAuditFixture` module (rule `import`).
@@ -96,7 +99,16 @@ def denyClass (n : Name) : Option (String × String) :=
   let root := n.getRoot
   let single := n.components.length == 1
   let lastS := match n with | .str _ s => s | _ => ""
-  if root == `IO || root == `EIO || root == `BaseIO then some ("io", "IO-family constant")
+  let second := match n.components with | _ :: .str _ s :: _ => s | _ => ""
+  if root == `Task then some ("concurrency", "task")
+  else if [`IO, `EIO, `BaseIO].contains root && ["asTask", "mapTask", "mapTasks", "bindTask", "bindTasks",
+      "chainTask", "wait", "waitAny", "cancel", "checkCanceled", "Promise", "Mutex", "Channel", "Condvar",
+      "Barrier", "Notify"].contains (if root == `IO && second != "" && lastS != second then second else lastS) then
+    some ("concurrency", "task, promise or synchronisation primitive")
+  else if root == `Std && ["Mutex", "BaseMutex", "Channel", "CloseableChannel", "Condvar", "Barrier",
+      "Notify", "Atomic", "Promise"].contains second then
+    some ("concurrency", "synchronisation primitive")
+  else if root == `IO || root == `EIO || root == `BaseIO then some ("io", "IO-family constant")
   else if (`ST.Ref).isPrefixOf n || (`ST.Prim).isPrefixOf n || root == `StateRefT || root == `StateRefT' then
     some ("io", "mutable reference")
   else if single && [`unsafeCast, `unsafeIO, `unsafeBaseIO, `unsafeEIO, `ptrAddrUnsafe, `ptrEq,

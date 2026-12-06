@@ -115,4 +115,13 @@ import Noema.Cost.Main
 import Noema.Cost.Report
 import Noema.Cost.Spec
 import Noema.Cost.Examples
+import Noema.Parallel.Context
+import Noema.Parallel.Seq
+import Noema.Parallel.Model
+import Noema.Parallel.Progress
+import Noema.Parallel.Own
+import Noema.Parallel.Tasks
+import Noema.Parallel.Reduce
+import Noema.Parallel.BigStep
+import Noema.Parallel.ReduceExpr
 import Noema.Api.Cost

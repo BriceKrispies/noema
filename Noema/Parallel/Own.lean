@@ -22,8 +22,7 @@ What is proved:
 * `inplace_set_sound`, `inplace_push_sound`, `inplace_bytesSet_sound`: under unique ownership the
   in-place update denotes exactly the result of the kernel primitive (`arrStep ... .set`,
   `.push`, `Prim.eval (.bytesSet k)`), the other holders still stand for what they stood for, and the
-  heap stays acyclic.  If the buffer is shared the primitive copies instead (`cow_set_sound`,
-  `cow_push_sound`), with the same two guarantees.  The aliasing case `arrSet a i a` is excluded by
+  heap stays acyclic.  If the buffer is shared the primitive copies instead (`cow_set_sound`; a push copies the same way), with the same two guarantees.  The aliasing case `arrSet a i a` is excluded by
   uniqueness (`a` is then another holder of its own buffer).
 * `Act`, `Shuffle`, `run_shuffle`: tasks that write only to locations they own (disjoint from every
   other task's) can be interleaved in any way and the final heap is the one of running the tasks one

@@ -15,4 +15,6 @@ def ioDef : IO Unit := IO.println "effect"
 
 def panicky (xs : Array Nat) : Nat := xs[0]!
 
+def spawnDef : Task Nat := Task.spawn fun _ => 1
+
 end Noema.AuditFixture

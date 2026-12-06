@@ -1,0 +1,200 @@
+[{"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (c : Noema.Config) (r : Noema.Parallel.Res), Noema.Parallel.Halts P c r ↔ ∃ fuel, (Noema.run P fuel c).fst = r.toOutcome",
+  "module": "Noema.Parallel.Context",
+  "intent":
+  "Halts is exactly the reference machine's run: a configuration halts with result r iff Noema.run reaches r with some fuel; the whole parallel model is stated against this relation.",
+  "id": "Noema.Parallel.halts_iff_run",
+  "depends_on": ["Noema.Parallel.halts_of_run", "Noema.Parallel.run_of_halts"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (c : Noema.Config), c.Live → ∀ (k' : List Noema.Frame), Noema.step P (c.pushK k') = (Noema.step P c).pushK k'",
+  "module": "Noema.Parallel.Context",
+  "intent":
+  "Frame independence: stepping a configuration that is live commutes with appending frames below it; a part of a computation is a computation of its own.",
+  "id": "Noema.Parallel.step_pushK",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {e : Noema.Expr} {env : List Noema.Value} {pc : Noema.Parallel.PC} {r : Noema.Parallel.Res}, Noema.Parallel.PStar P (Noema.Parallel.PC.start e env) pc → pc.Final r → Noema.Parallel.Halts P (Noema.Config.eval e env []) r ∧ ∃ fuel, (Noema.run P fuel (Noema.Config.eval e env [])).fst = r.toOutcome",
+  "module": "Noema.Parallel.Model",
+  "intent":
+  "Schedule independence: whatever the fork-join schedule (parts of a primitive, constructor or application evaluated in any order, any interleaving), a parallel run that reaches a final configuration reaches exactly the result Noema.run gives.",
+  "id": "Noema.Parallel.parallel_eq_sequential",
+  "depends_on": ["Noema.Parallel.pstar_halts", "Noema.Parallel.pstep_halts"],
+  "assumptions":
+  ["parts of a join are evaluated by the reference machine's own rules; effect requests are final results of a part"]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {a pc1 pc2 : Noema.Parallel.PC} {r1 r2 : Noema.Parallel.Res}, Noema.Parallel.PStar P a pc1 → Noema.Parallel.PStar P a pc2 → pc1.Final r1 → pc2.Final r2 → r1 = r2",
+  "module": "Noema.Parallel.Model",
+  "intent":
+  "Any two schedules of a parallel run that reach final configurations reach the same result.",
+  "id": "Noema.Parallel.parallel_unique",
+  "depends_on":
+  ["Noema.Parallel.parallel_eq_sequential", "Noema.Parallel.Halts.unique"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {a b : Noema.Parallel.PC}, Noema.Parallel.PStep P a b → ∀ (r : Noema.Parallel.Res), Noema.Parallel.PHalts P a r ↔ Noema.Parallel.PHalts P b r",
+  "module": "Noema.Parallel.Model",
+  "intent":
+  "Every step of the fork-join machine (any ready part, in any order) preserves the meaning of the configuration.",
+  "id": "Noema.Parallel.pstep_halts",
+  "depends_on":
+  ["Noema.Parallel.kstep_evs",
+   "Noema.Parallel.halts_prim",
+   "Noema.Parallel.halts_con",
+   "Noema.Parallel.halts_app"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (pc : Noema.Parallel.PC) (r : Noema.Parallel.Res), Noema.Parallel.PHalts P pc r → ∃ pc', Noema.Parallel.PStar P pc pc' ∧ pc'.Final r",
+  "module": "Noema.Parallel.Progress",
+  "intent":
+  "Some schedule reaches the result of Noema.run: the parallel machine loses no answer.",
+  "id": "Noema.Parallel.parallel_complete",
+  "depends_on": ["Noema.Parallel.pprogress"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (pc : Noema.Parallel.PC), (∃ r, pc.Final r) ∨ (∃ pc', Noema.Parallel.PStep P pc pc') ∨ Noema.Parallel.Blocked P pc",
+  "module": "Noema.Parallel.Progress",
+  "intent":
+  "Progress of the fork-join machine: a configuration is final, can take a step, or is blocked on an effect request; nothing else.",
+  "id": "Noema.Parallel.pprogress",
+  "depends_on": ["Noema.Parallel.kids_progress"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {c : Noema.Config} {r : Noema.Parallel.Res}, Noema.Parallel.Halts P c r → ∃ pc', Noema.Parallel.PStar P (Noema.Parallel.PC.task c) pc' ∧ pc'.Final r",
+  "module": "Noema.Parallel.Progress",
+  "intent":
+  "A task (a part of a join) that halts is reached by some schedule of the parallel machine.",
+  "id": "Noema.Parallel.task_complete",
+  "depends_on": ["Noema.Parallel.pprogress"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {H : Noema.Parallel.Own.Heap} {l : Nat} (c : Noema.Parallel.Own.Cell) {v : Noema.Parallel.Own.HVal} {x : Noema.Value}, Noema.Parallel.Own.Den H v x → ¬Noema.Parallel.Own.RefsReach H v.refs l → Noema.Parallel.Own.Den (H.upd l c) v x",
+  "module": "Noema.Parallel.Own",
+  "intent":
+  "Frame lemma of the ownership model: writing a buffer that a value cannot reach leaves what the value stands for unchanged.",
+  "id": "Noema.Parallel.Own.den_upd",
+  "depends_on": ["Noema.Parallel.Own.reach_upd_of_not"],
+  "assumptions":
+  ["Heap, Cell, HVal are the model of a store with sharing; Acyclic heaps"]},
+ {"status": "proven",
+  "statement":
+  "∀ {H : Noema.Parallel.Own.Heap}, Noema.Parallel.Own.Acyclic H → ∀ {l : Nat} {xs : Array Noema.Parallel.Own.HVal} {vs : Array Noema.Value}, H l = Noema.Parallel.Own.Cell.arr xs → Noema.Parallel.Own.DenL H xs.toList vs.toList → ∀ {i : Int} (hi : 0 ≤ i ∧ i.toNat < vs.size) {x : Noema.Parallel.Own.HVal} {vx : Noema.Value}, Noema.Parallel.Own.Den H x vx → ¬Noema.Parallel.Own.HVal.reaches H x l → ∀ (others : List Noema.Parallel.Own.HVal), (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ¬Noema.Parallel.Own.HVal.reaches H o l) → ∃ hi', Noema.arrStep Noema.Value.ops Noema.ArrOp.set [Noema.Value.arr vs, Noema.Value.lit (Noema.Lit.int i), vx] = Noema.ArrAct.ret (Noema.Value.arr (vs.set i.toNat vx ⋯)) ∧ Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi'))) (Noema.Parallel.Own.HVal.aref l) (Noema.Value.arr (vs.set i.toNat vx ⋯)) ∧ (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ∀ (v : Noema.Value), Noema.Parallel.Own.Den H o v → Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi'))) o v) ∧ Noema.Parallel.Own.Acyclic (H.upd l (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi')))",
+  "module": "Noema.Parallel.Own",
+  "intent":
+  "In-place arrSet on a uniquely owned buffer refines the pure arrStep/Prim.eval result: the heap after the in-place write stands for the array the pure primitive returns, and every other value is unaffected.",
+  "id": "Noema.Parallel.Own.inplace_set_sound",
+  "depends_on": ["Noema.Parallel.Own.den_upd"],
+  "assumptions": ["the buffer is uniquely owned (no other value reaches it)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {H : Noema.Parallel.Own.Heap}, Noema.Parallel.Own.Acyclic H → ∀ {l : Nat} {xs : Array Noema.Parallel.Own.HVal} {vs : Array Noema.Value}, H l = Noema.Parallel.Own.Cell.arr xs → Noema.Parallel.Own.DenL H xs.toList vs.toList → ∀ {x : Noema.Parallel.Own.HVal} {vx : Noema.Value}, Noema.Parallel.Own.Den H x vx → ¬Noema.Parallel.Own.HVal.reaches H x l → ∀ (others : List Noema.Parallel.Own.HVal), (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ¬Noema.Parallel.Own.HVal.reaches H o l) → Noema.arrStep Noema.Value.ops Noema.ArrOp.push [Noema.Value.arr vs, vx] = Noema.ArrAct.ret (Noema.Value.arr (vs.push vx)) ∧ Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.arr (xs.push x))) (Noema.Parallel.Own.HVal.aref l) (Noema.Value.arr (vs.push vx)) ∧ (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ∀ (v : Noema.Value), Noema.Parallel.Own.Den H o v → Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.arr (xs.push x))) o v) ∧ Noema.Parallel.Own.Acyclic (H.upd l (Noema.Parallel.Own.Cell.arr (xs.push x)))",
+  "module": "Noema.Parallel.Own",
+  "intent":
+  "In-place arrPush on a uniquely owned buffer refines the pure result.",
+  "id": "Noema.Parallel.Own.inplace_push_sound",
+  "depends_on": ["Noema.Parallel.Own.den_upd"],
+  "assumptions": ["the buffer is uniquely owned"]},
+ {"status": "proven",
+  "statement":
+  "∀ {H : Noema.Parallel.Own.Heap}, Noema.Parallel.Own.Acyclic H → ∀ {l : Nat} {b b' : ByteArray}, H l = Noema.Parallel.Own.Cell.bytes b → ∀ {k : Noema.MemScalar} {o : Int} {v : Noema.Lit}, (Noema.Prim.bytesSet k).eval [Noema.Lit.bytes b, Noema.Lit.int o, v] = Except.ok (Noema.Lit.bytes b') → ∀ (others : List Noema.Parallel.Own.HVal), (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ¬Noema.Parallel.Own.HVal.reaches H o l) → Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.bytes b')) (Noema.Parallel.Own.HVal.bref l) (Noema.Value.lit (Noema.Lit.bytes b')) ∧ (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ∀ (v : Noema.Value), Noema.Parallel.Own.Den H o v → Noema.Parallel.Own.Den (H.upd l (Noema.Parallel.Own.Cell.bytes b')) o v) ∧ Noema.Parallel.Own.Acyclic (H.upd l (Noema.Parallel.Own.Cell.bytes b'))",
+  "module": "Noema.Parallel.Own",
+  "intent":
+  "In-place bytesSet on a uniquely owned byte buffer refines the pure result.",
+  "id": "Noema.Parallel.Own.inplace_bytesSet_sound",
+  "depends_on": ["Noema.Parallel.Own.den_upd"],
+  "assumptions": ["the buffer is uniquely owned"]},
+ {"status": "proven",
+  "statement":
+  "∀ {H : Noema.Parallel.Own.Heap}, Noema.Parallel.Own.Acyclic H → ∀ {l f : Nat} {xs : Array Noema.Parallel.Own.HVal} {vs : Array Noema.Value}, H l = Noema.Parallel.Own.Cell.arr xs → Noema.Parallel.Own.DenL H xs.toList vs.toList → ∀ {i : Int} (hi : 0 ≤ i ∧ i.toNat < vs.size) {x : Noema.Parallel.Own.HVal} {vx : Noema.Value}, Noema.Parallel.Own.Den H x vx → ¬Noema.Parallel.Own.HVal.reaches H (Noema.Parallel.Own.HVal.aref l) f → ¬Noema.Parallel.Own.HVal.reaches H x f → ∀ (others : List Noema.Parallel.Own.HVal), (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ¬Noema.Parallel.Own.HVal.reaches H o f) → ∃ hi', Noema.Parallel.Own.Den (H.upd f (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi'))) (Noema.Parallel.Own.HVal.aref f) (Noema.Value.arr (vs.set i.toNat vx ⋯)) ∧ Noema.Parallel.Own.Den (H.upd f (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi'))) (Noema.Parallel.Own.HVal.aref l) (Noema.Value.arr vs) ∧ (∀ (o : Noema.Parallel.Own.HVal), o ∈ others → ∀ (v : Noema.Value), Noema.Parallel.Own.Den H o v → Noema.Parallel.Own.Den (H.upd f (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi'))) o v) ∧ Noema.Parallel.Own.Acyclic (H.upd f (Noema.Parallel.Own.Cell.arr (xs.set i.toNat x hi')))",
+  "module": "Noema.Parallel.Own",
+  "intent":
+  "Copy-on-write arrSet on a shared buffer (a fresh copy is written) refines the pure result and leaves every other value unaffected.",
+  "id": "Noema.Parallel.Own.cow_set_sound",
+  "depends_on": ["Noema.Parallel.Own.den_upd"],
+  "assumptions": ["the old buffer stays unchanged"]},
+ {"status": "proven",
+  "statement":
+  "∀ {ts : List (List Noema.Parallel.Own.Act)} {zs : List Noema.Parallel.Own.Act}, Noema.Parallel.Own.ShuffleAll ts zs → Noema.Parallel.Own.TasksDisjoint ts → ∀ (H : Noema.Parallel.Own.Heap), Noema.Parallel.Own.run zs H = Noema.Parallel.Own.run ts.flatten H",
+  "module": "Noema.Parallel.Tasks",
+  "intent":
+  "Tasks that write disjoint buffers: every interleaving of their writes gives the heap of running them one after the other.",
+  "id": "Noema.Parallel.Own.run_shuffleAll",
+  "depends_on":
+  ["Noema.Parallel.Own.run_shuffle", "Noema.Parallel.Own.run_append"],
+  "assumptions": ["pairwise disjoint write sets"]},
+ {"status": "proven",
+  "statement":
+  "∀ (o : Noema.Parallel.Own.HVal) (locs : List Nat) (acts : List Noema.Parallel.Own.Act) (H : Noema.Parallel.Own.Heap), (∀ (a : Noema.Parallel.Own.Act), a ∈ acts → a.loc ∈ locs) → Noema.Parallel.Own.Isolated H o locs → (∀ (v : Noema.Value), Noema.Parallel.Own.Den H o v → Noema.Parallel.Own.Den (Noema.Parallel.Own.run acts H) o v) ∧ Noema.Parallel.Own.Isolated (Noema.Parallel.Own.run acts H) o locs",
+  "module": "Noema.Parallel.Tasks",
+  "intent":
+  "No data races: any number of in-place writes to locations a value cannot reach leave what the value stands for unchanged and leave it unable to reach them.",
+  "id": "Noema.Parallel.Own.run_isolated",
+  "depends_on":
+  ["Noema.Parallel.Own.den_upd", "Noema.Parallel.Own.reach_upd_of_not"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (op : α → α → α) (z : α) (xs : Array α) (d lo n : Nat), Noema.Parallel.cutRange op (Noema.Parallel.treeRange op z xs) d lo n = Noema.Parallel.treeRange op z xs lo n",
+  "module": "Noema.Parallel.Reduce",
+  "intent":
+  "A reduction that cuts the balanced tree at any depth and reduces the pieces by the tree is the tree.",
+  "id": "Noema.Parallel.cutRange_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (op : α → α → α) (z : α) (xs : Array α) (T : Nat), Noema.Parallel.parReduce op z xs T = Noema.Parallel.treeFold op z xs",
+  "module": "Noema.Parallel.Reduce",
+  "intent":
+  "The number of threads cannot change a reduction: parReduce on T threads equals the fixed balanced-tree fold for every T.",
+  "id": "Noema.Parallel.parReduce_eq",
+  "depends_on": ["Noema.Parallel.cutRange_eq"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.Parallel.chunked (fun a b => 2 * a + b) 0 [1, 2, 3, 4, 5, 6, 7, 8] 1 ≠ Noema.Parallel.chunked (fun a b => 2 * a + b) 0 [1, 2, 3, 4, 5, 6, 7, 8] 2",
+  "module": "Noema.Parallel.Reduce",
+  "intent":
+  "Counterexample: one sequential fold per thread and a fold of the partial results depends on the thread count (non-associative operation 2a+b); this is why the reduction tree is fixed by the language.",
+  "id": "Noema.Parallel.chunked_not_tree",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {t : Noema.Ty} {fv z : Noema.Value} {op : Noema.Value → Noema.Value → Noema.Value} {dom : Noema.Value → Prop},\n  Noema.Parallel.CombOp P fv op dom →\n    ∀ {vs : Array Noema.Value},\n      dom z →\n        (∀ (x : Noema.Value), x ∈ vs → dom x) →\n          ∀ (c1 c2 sA : Noema.Value) (rest : List Noema.Value),\n            have cenv := z :: c2 :: fv :: c1 :: Noema.Value.arr vs :: sA :: rest;\n            ∀ (n lo : Nat), lo + n ≤ vs.size → Noema.Parallel.Ev P (Noema.Value.lit (Noema.Lit.int ↑n) :: Noema.Parallel.goInner t cenv lo :: Noema.Value.lit (Noema.Lit.int ↑lo) :: Noema.Parallel.goClo t cenv :: cenv) (Noema.Parallel.goBody2 t) (Noema.Parallel.treeRange op z vs lo n)",
+  "module": "Noema.Parallel.ReduceExpr",
+  "intent":
+  "The recursion of the reference reduce, run on the reference machine, computes treeRange for every range, given a combining closure that implements op.",
+  "id": "Noema.Parallel.go_sound",
+  "depends_on": ["Noema.Parallel.ev_call", "Noema.Parallel.treeRange_step"],
+  "assumptions": ["CombOp: the closure is curried and closed on the domain"]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {t : Noema.Ty} {fv z : Noema.Value} {op : Noema.Value → Noema.Value → Noema.Value} {dom : Noema.Value → Prop}, Noema.Parallel.CombOp P fv op dom → ∀ (vs : Array Noema.Value), dom z → (∀ (x : Noema.Value), x ∈ vs → dom x) → Noema.Parallel.Ev P [Noema.Value.arr vs, fv, z] (Noema.Parallel.reduceEntry t) (Noema.Parallel.treeFold op z vs)",
+  "module": "Noema.Parallel.ReduceExpr",
+  "intent":
+  "The reference definition of reduce (a kernel expression whose two recursive calls are the function and argument of one application) evaluates on the reference machine to the fixed balanced-tree fold.",
+  "id": "Noema.Parallel.reduceFn_eval",
+  "depends_on": ["Noema.Parallel.go_sound", "Noema.Parallel.reduceBody_eval"],
+  "assumptions":
+  ["the combining closure implements op on a domain containing the elements and z"]},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (o : Noema.FloatOp) (w : Noema.FloatWidth) (vs : Array Noema.Value) (z : Noema.Value), Noema.Parallel.FloatDom w z → (∀ (x : Noema.Value), x ∈ vs → Noema.Parallel.FloatDom w x) → Noema.Parallel.Ev P [Noema.Value.arr vs, Noema.Parallel.fbinClosure o w, z] (Noema.Parallel.reduceEntry w.ty) (Noema.Parallel.treeFold (Noema.Parallel.fOp o w) z vs)",
+  "module": "Noema.Parallel.ReduceExpr",
+  "intent":
+  "Floating-point reduce on the reference machine: with the closure of a float operation (add, sub, mul, div, min, max) of either width, reduceFn computes the fixed tree of that operation on the elements' bit patterns.",
+  "id": "Noema.Parallel.reduceFn_float_eval",
+  "depends_on":
+  ["Noema.Parallel.reduceFn_eval", "Noema.Parallel.fbinClosure_comb"],
+  "assumptions": ["elements and z are float literals of the width"]}]
