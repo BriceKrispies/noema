@@ -248,11 +248,37 @@ end
 
 /-! ## Functions and the program -/
 
-/-- One function: its environment initialised by `init`, its body lowered, its return value. -/
-def funDecl (name : String) (params : List Var) (init : St) (body : XExpr) (g : GS) : Prod Decl GS :=
+/-! ## The authority plan -/
+
+/-- The paths of one path scope, each as a data object: `nrt_auth_comp` per component. -/
+def pathCompsStmts : List (List Nat) → GS → Prod (List St) GS
+  | [], g => Prod.mk [] g
+  | bs :: bss, g =>
+    let d := dataFor bs g
+    let rest := pathCompsStmts bss d.2
+    Prod.mk (St.eval (callE "nrt_auth_comp" [Ex.addr d.1, u64 (byteCount bs)]) :: rest.1) rest.2
+
+/-- One capability: `nrt_auth_cap(kind, scope)` (0 any, 1 unscoped, 2 path), then its components. -/
+def scopeStmts (k : Nat) : XScope → GS → Prod (List St) GS
+  | XScope.any, g => Prod.mk [St.eval (callE "nrt_auth_cap" [u64 k, u64 0])] g
+  | XScope.unscoped, g => Prod.mk [St.eval (callE "nrt_auth_cap" [u64 k, u64 1])] g
+  | XScope.path cs, g =>
+    let rest := pathCompsStmts cs g
+    Prod.mk (St.eval (callE "nrt_auth_cap" [u64 k, u64 2]) :: rest.1) rest.2
+
+def capsStmts : List XCap → GS → Prod (List St) GS
+  | [], g => Prod.mk [] g
+  | XCap.mk k s :: cs, g =>
+    let a := scopeStmts k s g
+    let rest := capsStmts cs a.2
+    Prod.mk (List.append a.1 rest.1) rest.2
+
+/-- One function: its environment initialised by the statements `inits`, its body lowered, its
+return value. -/
+def funDecl (name : String) (params : List Var) (inits : List St) (body : XExpr) (g : GS) : Prod Decl GS :=
   match g with
   | GS.mk n _ _ d _ =>
-    let g0 := emitSt init (GS.mk n [Var.mk "env0" Ty.ptr] [] d [])
+    let g0 := emitAll inits (GS.mk n [Var.mk "env0" Ty.ptr] [] d [])
     let r := lowerE body "env0" g0
     let sts := List.append (revSts (gsOut r.2) []) [St.ret (vx r.1)]
     match r.2 with
@@ -265,7 +291,7 @@ def funsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
   | f :: fs, g =>
     let d := funDecl (String.append "f" (Nat.repr k))
       [Var.mk "arg" Ty.ptr, Var.mk "self" Ty.ptr]
-      (St.set "env0" (callE "nrt_env_fun" [vx "arg", vx "self"])) f g
+      [St.set "env0" (callE "nrt_env_fun" [vx "arg", vx "self"])] f g
     let rest := funsOf (k + 1) fs d.2
     Prod.mk (d.1 :: rest.1) rest.2
 
@@ -273,7 +299,7 @@ def globsOf (k : Nat) : List XExpr → GS → Prod (List Decl) GS
   | [], g => Prod.mk [] g
   | e :: es, g =>
     let d := funDecl (String.append "g" (Nat.repr k)) []
-      (St.set "env0" (callE "nrt_env_nil" [])) e g
+      [St.set "env0" (callE "nrt_env_nil" [])] e g
     let rest := globsOf (k + 1) es d.2
     Prod.mk (d.1 :: rest.1) rest.2
 
@@ -295,10 +321,11 @@ def protosG (k : Nat) : List XExpr → List Decl
 
 /-- The whole program as a module: data, prototypes, lifted functions, globals, and `main_entry`. -/
 def lowerProgram : XProgram → Module
-  | XProgram.mk fs gs entry =>
+  | XProgram.mk fs gs entry caps =>
     let f := funsOf 0 fs (GS.mk 0 [] [] [] [])
     let gl := globsOf 0 gs f.2
-    let en := funDecl "main_entry" [] (St.set "env0" (callE "nrt_env_nil" [])) entry gl.2
+    let au := capsStmts caps gl.2
+    let en := funDecl "main_entry" [] (List.append au.1 [St.set "env0" (callE "nrt_env_nil" [])]) entry au.2
     Module.mk (List.append (revDecls (gsData en.2) [])
       (List.append (protosF 0 fs) (List.append (protosG 0 gs)
         (List.append f.1 (List.append gl.1 [en.1])))))

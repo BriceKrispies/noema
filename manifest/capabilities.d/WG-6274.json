@@ -2,7 +2,11 @@
   {
     "capability": "Structured code model: typed aggregates (Ty.agg, Decl.aggregate, field, mkAgg), function values (Ty.fn, funcRef, callInd), structured control flow (ite, switch, loop, break, continue); the C printer and the tail-call merger handle them; valley C output unchanged",
     "status": "implemented",
-    "modules": ["Codegen.Code", "Codegen.C", "Codegen.Tail"],
+    "modules": [
+      "Codegen.Code",
+      "Codegen.C",
+      "Codegen.Tail"
+    ],
     "limitations": [
       "TypeScript and Rust are design only (docs/design/c-emitter.md section 10); no printers for them exist.",
       "The aggregate and function-value forms are exercised by the backend's runtime only through the structured model, not by a separate printer test."
@@ -11,22 +15,31 @@
   {
     "capability": "Noema IR to C backend (Codegen.Backend): closures with environments, constructors and case, let, global calls, explicit failure, integer and boolean and string and fixed-width and byte-buffer and array primitives, generated as ingestible Noema definitions and printed through the Codegen C printer",
     "status": "partial",
-    "modules": ["Codegen.Backend.Ir", "Codegen.Backend.Lower", "codegen/runtime/noema_rt.c"],
+    "modules": [
+      "Codegen.Backend.Ir",
+      "Codegen.Backend.Lower",
+      "codegen/runtime/noema_rt.c"
+    ],
     "limitations": [
-      "Effects (perform) are not implemented: the generated code calls nrt_perform, which reports stuck. Console and filesystem native cases are skipped by the agreement driver.",
-      "Floating-point primitives are not implemented (stuck); bytes get and set for f32 and f64 are not implemented.",
-      "Higher-order array primitives (fold, map) are not implemented.",
-      "Integers are 64-bit in C: an integer literal or result outside 64 bits is refused (stuck) rather than computed.",
+      "Network and tool host operations are refused by the backend at compile time (NoemaTests.CBackend.refusedOps): the C runtime decides the console, clock, random and filesystem kinds only.",
+      "Filesystem host errors carry the C runtime's error text (strerror and fixed messages), not the Lean IO error text; denials and failures of the authority plan match the reference.",
+      "Integers are 64-bit in C: an integer literal, or a result such as iToInt of a value at or above 2^63, outside 64 bits is refused (stuck) rather than computed.",
       "No garbage collector: a run allocates and never frees.",
+      "callForeign is refused at compile time (not implemented by the C backend).",
       "Lean's Int division and modulo are Euclidean, matched in the runtime; the fixed-width division uses truncation, as the specification's Int.tdiv and Int.tmod."
     ]
   },
   {
-    "capability": "Agreement of the C backend with the reference IR machine on the native differential cases: the ingested emitter runs on the reference machine, its C output is compiled with the pinned gcc and run in the sandbox, and its outcome line, console and exit code equal refRun's",
+    "capability": "Agreement of the C backend with the reference IR machine: the ingested backend runs on the reference machine, its C output is compiled with the pinned gcc, and the executable's outcome line, console and exit code equal refRun's, for the native differential cases and for edge cases of floats, arrays, fixed-width integers and host authority (denials, path normalisation, filesystem under the root)",
     "status": "partial",
-    "modules": ["NoemaTests.CBackend", "NoemaTests.CBackendTest", "NoemaTests.NativeTest", "NoemaTests.NativeTestMain"],
+    "modules": [
+      "NoemaTests.CBackend",
+      "NoemaTests.CBackendTest",
+      "NoemaTests.NativeTest",
+      "NoemaTests.NativeTestMain"
+    ],
     "limitations": [
-      "11 of 16 native cases agree; the 5 effect cases are skipped (see the backend's effects limitation), not counted as agreement.",
+      "Agreement is recorded by the agent's scratch driver, which runs the executable without the sandbox; the official driver (noema-cbackend-test, sandboxed) is run by the coordinator on the stack.",
       "The agreement driver compiles with the documented flags -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 and -w."
     ]
   },

@@ -50,8 +50,24 @@ inductive XExpr where
   /-- structured failure with its message (bytes) -/
   | fl : List Nat → XExpr
 
-/-- A whole program: its lifted functions, its globals and its entry expression. -/
+/-- Scope of a grant: every subject (`any`), the unit subject (`unscoped`), or paths below a root
+(its components, as UTF-8 bytes; `path`).  The kernel's `Noema.Authority.Scope` without the
+network scopes, which the C backend does not decide. -/
+inductive XScope where
+  | any : XScope
+  | unscoped : XScope
+  | path : List (List Nat) → XScope
+
+/-- One capability of the run's effective authority: the kind code (the index of the kind in
+`Noema.Authority.Kind.all`, which is also the order of the runtime's operation table) and its
+scope.  Only the kinds the C runtime decides are present (`Noema.Backend.Host` network and tool
+kinds are refused by the lowering). -/
+inductive XCap where
+  | mk : Nat → XScope → XCap
+
+/-- A whole program: its lifted functions, its globals, its entry expression, and the capabilities
+of its effective authority (the runtime's authority plan, decided by `nrt_perform`). -/
 inductive XProgram where
-  | mk : List XExpr → List XExpr → XExpr → XProgram
+  | mk : List XExpr → List XExpr → XExpr → List XCap → XProgram
 
 end Codegen.Backend
