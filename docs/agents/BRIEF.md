@@ -1,5 +1,20 @@
 # Common brief for agents working on Noema
 
+Where Noema is heading (owner goal, WG-6287): because Noema owns the semantics of its programs, an
+agent should be able to build whatever is asked, for example a full-stack web platform: a pure
+functional TypeScript/JavaScript frontend with semantic HTML, ARIA and modern CSS, talking to a Rust
+backend with its own actor model. The agent writes Noema definitions through Noema's API
+(transactions, checks, proofs; never by editing the SQLite store directly), and Noema emits every file.
+The guarantees come from the single source: shared types and API contracts checked end to end,
+default-deny authority across every part, accessibility checked on typed HTML, and per-target agreement
+with the reference machine. Consequences for every change:
+- the core stays general (no target-, language- or application-specific code); targets, source
+  languages and document models are plugins over one target contract (WG-6288);
+- every emitted target needs agreement evidence, and every foreign runtime it relies on goes in the
+  trusted base;
+- the milestones, in dependency order, are WG-6287's children; the nyn port (WG-6230) runs alongside
+  as the proof that Noema carries a real, large program.
+
 Read first: `docs/SPEC.md` (authoritative architecture), then the kernel:
 `Noema/Core/Syntax.lean`, `Typing.lean`, `Machine.lean`, `Safety.lean`,
 `Noema/Graph/Object.lean`. Build on these definitions; never introduce a
