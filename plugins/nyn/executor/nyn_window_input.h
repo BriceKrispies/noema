@@ -91,6 +91,8 @@ typedef struct nynw_state {
   uint32_t look_vkey;        /* the look key's virtual-key code (window.look); 0 binds none, so no look */
   int look_down;             /* the look key is held: the pointer is held (window.look) */
   uint8_t key_down[256];     /* keys reported down; released when the window loses focus */
+  uint32_t raw_applied;      /* the raw registration in force: 0 none, 1 follow focus, 2 input sink */
+  uint64_t raw_handle;       /* the window the registration targets (0 when none) */
   int pad_reported[4];       /* per slot: a PAD event has been sent */
   int pad_connected[4];
   uint32_t pad_packet[4];

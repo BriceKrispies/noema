@@ -21,6 +21,7 @@ int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels
 int nwin_pointer(int64_t h, int64_t *x, int64_t *y);
 int nwin_pad(uint32_t slot, uint8_t state[16]);
 int nwin_foreground(int64_t h);
+int nwin_raw(int64_t h, int64_t mode);
 
 #define NYNW_VK_ESCAPE 0x1Bu
 #define NYNW_LIVE_MAX 8u
@@ -294,6 +295,28 @@ static void event_line(nynw_state *st, const char *line, int32_t *dx, int32_t *d
   }
 }
 
+/* Raw input registration, as nyn's apply step: none removes it (and so keyboard and mouse), follow focus
+ * and captured register it for delivery while the window has focus (one registration), input sink
+ * registers it whether or not the window is foreground. A change re-registers without removing first,
+ * as nyn does; the registration is dropped when there is no live window. */
+static void raw_step(nynw_state *st) {
+  uint64_t h = first_live(st);
+  uint32_t want = 0;
+  if (h != 0) {
+    if (st->pointer_state == NYNW_POINTER_INPUT_SINK) want = 2;
+    else if (st->pointer_state == NYNW_POINTER_FOLLOW_FOCUS || st->pointer_state == NYNW_POINTER_CAPTURED) want = 1;
+  }
+  if (want == st->raw_applied && (want == 0 || h == st->raw_handle)) return;
+  if (want == 0) {
+    nwin_raw(0, 0);
+    st->raw_applied = 0;
+    st->raw_handle = 0;
+  } else if (nwin_raw((int64_t)h, want) == 0) {
+    st->raw_applied = want;
+    st->raw_handle = h;
+  }
+}
+
 /* INPUT_PAD, as nyn polls it: each slot whose connection or packet number moved since it was last
  * reported, and every slot on the first step that polls it. Without an XInput DLL there are no pads. */
 static void pads_step(nynw_state *st) {
@@ -336,6 +359,7 @@ void nynw_step(nynw_state *st) {
     st->pointer_pending = 0;
     apply_mode(st);
   }
+  raw_step(st);
   pads_step(st);
   text = nwin_poll(&n);
   if (text != NULL) {
