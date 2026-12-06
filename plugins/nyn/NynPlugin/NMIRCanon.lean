@@ -69,17 +69,14 @@ def text (w : W) (s : String) : W := mapOut (putText s) w
 def raw (w : W) (b : ByteArray) : W := mapOut (fun o => o.append b) w
 def regs (w : W) (xs : Array Nat) : W := xs.foldl (fun w r => w.num r) (w.num xs.size)
 
-def form (m : Module) (w : W) (i : Nat) : W := w.text (m.forms.getD i "")
-
 def repr (m : Module) (w : W) (i : Nat) : W :=
   match w.reprs.get? i with
   | some at_ => (w.flag false).num at_
   | none =>
-    let f := (m.reprs[i]?.map (·.form)).getD (2 ^ 64)
     match w with
     | ⟨o, r, c, cs⟩ =>
       let at_ := r.size
-      form m (W.flag ⟨o, r.insert i at_, c, cs⟩ true) f
+      (W.flag ⟨o, r.insert i at_, c, cs⟩ true).text (Render.reprAt m i)
 
 def callee (w : W) (index : Nat) : W :=
   match w.calleeAt.get? index with
@@ -117,8 +114,8 @@ def encSymbols (m : Module) (defined : Std.HashMap String Defined) (sp : Special
   (f.symbols.zipIdx).foldl (fun w (sym, slot) =>
     let w := w.num sym.kind
     let w := w.num sym.provenance
-    let w := W.form m w sym.trap
-    let w := W.form m w sym.returns
+    let w := w.text (Render.trap m sym.trap)
+    let w := w.text (Render.returnFact m sym.returns)
     let w := w.flag sym.sharesMemory
     let blob : Option Static :=
       if own.contains slot then sym.data.bind (fun d => f.statics[d]?) else none
@@ -166,12 +163,13 @@ def encBlocks (m : Module) (sp : Special) (f : Function) (w : W) : W :=
   let w := (w.num f.entry).num f.blocks.size
   f.blocks.foldl (fun w b =>
     let w := w.regs b.parameters
-    let count := match b.terminator with | some (p, _) => min p b.count | none => b.count
+    let first := b.firstTerminator f.terminators
+    let count := match first with | some t => min t.position b.count | none => b.count
     let emitted := (List.range count).filterMap (fun k => f.instructions[b.start + k]?)
       |>.filter (fun i => some i.op != sp.debugValue && some i.op != sp.debugLocation)
     let w := emitted.foldl (encInst m) (w.num emitted.length)
-    match b.terminator with
-    | some (_, t) => encTerm (w.opt (some 0)) t
+    match first with
+    | some t => encTerm (w.opt (some 0)) t
     | none => w.opt none) w
 
 /-- One function's canon encoding and the program functions it names, in
@@ -186,13 +184,17 @@ def encode (m : Module) (defined : Std.HashMap String Defined) (sp : Special) (f
   let w := w.opt (if contract then some 0 else none)
   let w := if contract then w.text f.symbol else w
   let w := [fl.generated, fl.tailCycle, fl.noInline, fl.alwaysInline, fl.willreturn].foldl W.flag w
-  let d := f.descriptors
-  let w := [d.arguments, d.memory, d.target, d.convention, d.returns, d.tailReserve].foldl (W.form m) w
-  let w := f.parameters.foldl (W.form m) (w.num f.parameters.size)
+  let w := w.text (Render.arguments f.arguments)
+  let w := w.text (Render.memory m f.memory)
+  let w := w.text (Render.target m f.target)
+  let w := w.text (Render.convention m f.convention)
+  let w := w.text (Render.returns m f.returns)
+  let w := w.text (Render.tail f.tailReserve)
+  let w := f.parameters.foldl (fun w p => w.text (Render.parameter m p)) (w.num f.parameters.size)
   let w := encSymbols m defined sp f w
   let w := f.registers.foldl (W.repr m) (w.num f.registers.size)
   let w := f.stack.foldl (fun w s => ((w.num s.size).num s.align).flag s.addressTaken) (w.num f.stack.size)
-  let w := f.signatures.foldl (W.form m) (w.num f.signatures.size)
+  let w := f.signatures.foldl (fun w s => w.text (Render.signature m s)) (w.num f.signatures.size)
   let w := encBlocks m sp f w
   (w.out, w.callees)
 
