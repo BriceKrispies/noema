@@ -1488,6 +1488,43 @@
     "The Vulkan loader and the driver behind it are trusted"],
    "capability":
    "The minimal Vulkan shim codegen/runtime/noema_fx_vk.c: 89 named Vulkan commands resolved from the loader module through a per-batch cache and forwarded with no decision. Compiles without warnings under -Wall -Wextra -Werror with the pinned gcc; never run against a device (WG-6309, G3)"},
+  {"status": "partial",
+   "source": "WG-6397.json",
+   "modules":
+   ["NynPlugin.FxDevData",
+    "NynPlugin.FxDevTables",
+    "NynPlugin.FxDevDispatch",
+    "NynPlugin.FxDevStream",
+    "NynPlugin.FxDevSpv",
+    "NynPlugin.FxDevRun",
+    "NynPlugin.FxDevSess",
+    "NynPlugin.FxDevProbe",
+    "FxDevEmit",
+    "FxDevAgree",
+    "plugins/nyn/runtime/noema_fx_device.c",
+    "plugins/nyn/runtime/noema_fx_device_glue.c",
+    "plugins/nyn/runtime/noema_fx_vk_more.c"],
+   "limitations":
+   ["Not handled (answered unsupported): kinds 1 load, 2 run, 3 reset, 6 hash, 20 write, 21 to 26 overrides and rewind, 39 upload from file, 41 probe, 44 tail; OPEN with the flight flag is refused as unsupported",
+    "The machine is compiled and linked but never run against a GPU in this task: its agreement with nyn on the device is the coordinator's golden run",
+    "The machine picks the first discrete GPU and times a window with one two-stamp query pool; nyn matches a recorded GPU and keeps a per-pass profile",
+    "A zero-length shader file is refused as missing (nyn: truncated file); the push-constant and feature checks that need the device run after the Noema checks, so the order of two simultaneous refusals can differ from nyn's",
+    "Codes 55 and 65 keep nyn's checks in C (about 130 lines) and use their own Vulkan cache, not the one the graphics-submission handlers register",
+    "Ingested Lean cannot read bytes from a ByteArray and the C backend fails at run time on Array.toList.map, so bytes are Array Nat with one element per byte; marshalling cost per byte is untested at scale",
+    "Sixteen Vulkan commands are forwarded by plugins/nyn/runtime/noema_fx_vk_more.c until the shim gains them"],
+   "capability":
+   "nyn's device family (program family 11) as Noema definitions plus a C Vulkan machine: kinds 4 readback, 5 readback to file, 7 close, 27 owned write, 28 run stream (the 17 valley opcodes), 36 open, 37 define (resources, pipelines, groups), 38 owned texture write. Payload gates, decoding, validation, shader preparation (SPIR-V scan, manifest agreement, feature derivation), the run executor (pass state machine, pipeline and bind-group state, barriers, dynamic offsets, push constants), the session table and every reply and failure word are definitions in NynPlugin.FxDev*, ingested Lean compiled by the Noema C backend; the C machine (plugins/nyn/runtime/noema_fx_device.c) executes a flat plan op by op and reaches Vulkan only through noema_vkXxx of the shim. Effect codes 55 read_memory_bulk and 65 timing_properties are C handlers over the same shim. 394 recorded golden-1 replies agree with the Noema logic and the glue over a stubbed machine (WG-6397)"},
+  {"status": "partial",
+   "source": "WG-6397.json",
+   "modules":
+   ["FxDevEmit",
+    "plugins/nyn/runtime/noema_fx_nyn.c",
+    "plugins/nyn/executor/nyn_window_input.c"],
+   "limitations":
+   ["Linked into the valley executable with the pinned gcc and nyn's runtime object; run only by the coordinator's GPU turn",
+    "nyn's family 5 (render) is not part of the object"],
+   "capability":
+   "One linkable executor object: the file, write, device, input and window families and operation codes 55, 65 and the graphics-submission codes from one translation unit built by noema-fxdevemit bundle; the core gains a per-step hook (noema_fx_register_step) and the window placement policy window.place is the entry's field 5 (WG-6397)"},
   {"status": "implemented",
    "source": "WG-6399.json",
    "modules": ["Codegen.Spirv"],
@@ -1508,9 +1545,25 @@
     "The kernels are written by hand from the Nyn source: nyn has no HIR export, so the real input (docs/design/spirv-emitter.md section 5) does not exist yet",
     "manifest.json of the served directory is not generated"],
    "capability":
-   "nyn's kernel lowering to SPIR-V as Noema definitions (plugin): the nyn HIR as Noema data (KIR) and the vertex-stage lowering with nyn's id, type and operator order. Generates the two fullscreen-triangle vertex modules byte-identical to nyn's (2 of 170) from hand-written KIR; compared by the noema-spirv table (WG-6399)"}],
+   "nyn's kernel lowering to SPIR-V as Noema definitions (plugin): the nyn HIR as Noema data (KIR) and the vertex-stage lowering with nyn's id, type and operator order. Generates the two fullscreen-triangle vertex modules byte-identical to nyn's (2 of 170) from hand-written KIR; compared by the noema-spirv table (WG-6399)"},
+  {"status": "implemented",
+   "source": "WG-6416.json",
+   "modules":
+   ["Noema.Core.Num",
+    "Noema.Core.Syntax",
+    "Noema.Graph.Canon",
+    "Noema.Graph.DataVal",
+    "Noema.Backend.Scalar",
+    "Noema.Meta.Package"],
+   "limitations":
+   ["The Wasm backend refuses i8, i16, u128, i128 and char with a structured unsupported error",
+    "The native Lean backend runs u128 and i128 on its uniform path; i8, i16 and char are native",
+    "The meta package declarations meta.Ty, meta.Lit and meta.Prim gain appended constructors, so their declaration content differs from before",
+    "The Lean ingest subset admits none of the new types"],
+   "capability":
+   "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)"}],
  "audit":
- {"violation_count": 5,
-  "modules_audited": 167,
-  "exported_theorems": 1705,
-  "constants_audited": 30355}}
+ {"violation_count": 0,
+  "modules_audited": 193,
+  "exported_theorems": 1714,
+  "constants_audited": 34570}}

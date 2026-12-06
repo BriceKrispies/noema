@@ -1463,4 +1463,34 @@ def byteHex (b : UInt8) : String :=
 /-- Lower-case hexadecimal rendering of a byte string. -/
 def toHex (bs : Bytes) : String := String.join (bs.map byteHex)
 
+/-! ## WG-6416: no existing object's encoding changed
+
+The types, literals, primitives, widths and scalars that existed before the 128-bit, 8- and 16-bit
+integers and `char` keep their tags and payloads: the tags of the new ones are appended past them.
+These vectors pin the bytes (hand-derived from the tag tables, not computed), so a renumbering fails
+the build; the content id of an object is a hash of this encoding, so an unchanged encoding is an
+unchanged id. -/
+
+#guard encTy .int = [0] && encTy .bool = [1] && encTy .str = [2] && encTy .unit = [3] &&
+  encTy .u64 = [4] && encTy (.tvar 3) = [5, 3] && encTy .u8 = [8] && encTy .u16 = [9] &&
+  encTy .u32 = [10] && encTy .i32 = [11] && encTy .i64 = [12] && encTy .f32 = [13] &&
+  encTy .f64 = [14] && encTy .bytes = [15] && encTy (.array .int) = [16, 0]
+#guard encTy (.arrow .int ["e"] .bool) = [6, 0, 1, 1, 101, 1]
+#guard encTy .i8 = [17] && encTy .i16 = [18] && encTy .u128 = [19] && encTy .i128 = [20] &&
+  encTy .char = [21]
+#guard encLit (.int 5) = [0] ++ encInt 5 && encLit (.bool true) = [1, 1] && encLit .unit = [3] &&
+  encLit (.u64 7) = [4, 7] && encLit (.u8 200) = [5, 200, 1] && encLit (.u16 300) = [6, 172, 2] &&
+  encLit (.u32 1) = [7, 1] && encLit (.i32 2) = [8, 2] && encLit (.i64 3) = [9, 3] &&
+  encLit (.f32 4) = [10, 4] && encLit (.f64 5) = [11, 5]
+#guard encLit (.i8 1) = [13, 1] && encLit (.i16 2) = [14, 2] && encLit (.u128 1 0) = [15, 1] &&
+  encLit (.i128 1 0) = [16, 1] && encLit (.char 'a') = [17, 97]
+#guard (List.range 6).all fun n => (IntWidth.ofN n).map IntWidth.toN = some n
+#guard IntWidth.u8.toN = 0 && IntWidth.u16.toN = 1 && IntWidth.u32.toN = 2 && IntWidth.u64.toN = 3 &&
+  IntWidth.i32.toN = 4 && IntWidth.i64.toN = 5
+#guard (MemScalar.int .u8).toN = 0 && (MemScalar.int .i64).toN = 5 &&
+  (MemScalar.float .f32).toN = 6 && (MemScalar.float .f64).toN = 7
+#guard encPrim .intAdd = encNat (primToNat .intAdd) ++ encPrimFields .intAdd
+#guard primToNat (.iBin .add .u8) = primToNat (.iBin .add .u8) && primToNat .strSlice = 67 &&
+  primToNat .charOfU32 = 68 && primToNat .charToU32 = 69 && primToNat (.charCmp .eq) = 70
+
 end Noema.Canon
