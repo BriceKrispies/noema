@@ -18,7 +18,7 @@ use de Bruijn form, which is canonical.
 namespace Noema.Api
 open Noema.Json
 
-def allIntWidths : List IntWidth := [.u8, .u16, .u32, .u64, .i32, .i64]
+def allIntWidths : List IntWidth := [.u8, .u16, .u32, .u64, .i32, .i64, .i8, .i16, .u128, .i128]
 def allFloatWidths : List FloatWidth := [.f32, .f64]
 def allIntOps : List IntOp :=
   [.add, .sub, .mul, .addChecked, .subChecked, .mulChecked, .div, .rem, .and, .or, .xor, .shl, .shr]
@@ -34,7 +34,7 @@ def allPrims : List Prim :=
    .boolNot, .boolAnd, .boolOr, .boolEq, .strAppend, .strEq, .strLen, .strOfInt,
    .u64Add, .u64Sub, .u64Mul, .u64AddChecked, .u64SubChecked, .u64MulChecked,
    .u64Lt, .u64Eq, .u64OfInt, .u64ToInt, .strLt, .strByteLen, .strByteAt, .strOfBytes,
-   .strSlice] ++
+   .strSlice, .charOfU32, .charToU32] ++ allCmps.map .charCmp ++
   allIntWidths.flatMap (fun w =>
     allIntOps.map (Prim.iBin · w) ++ allIntUnOps.map (Prim.iUn · w) ++ allCmps.map (Prim.iCmp · w) ++
     allIntWidths.map (Prim.iConv w ·) ++ [.iOfInt w, .iToInt w]) ++
@@ -58,7 +58,8 @@ def _root_.Noema.FloatUnOp.name : FloatUnOp → String | .neg => "neg" | .abs =>
 
 def intWidthOfName : String → Option IntWidth
   | "u8" => some .u8 | "u16" => some .u16 | "u32" => some .u32 | "u64" => some .u64
-  | "i32" => some .i32 | "i64" => some .i64 | _ => none
+  | "i32" => some .i32 | "i64" => some .i64
+  | "i8" => some .i8 | "i16" => some .i16 | "u128" => some .u128 | "i128" => some .i128 | _ => none
 def floatWidthOfName : String → Option FloatWidth
   | "f32" => some .f32 | "f64" => some .f64 | _ => none
 def intOpOfName : String → Option IntOp
@@ -132,6 +133,7 @@ def _root_.Noema.Prim.name : Prim → String
   | .arrFold _ _ => "array.fold" | .arrMap _ _ => "array.map"
   | .arrFoldK _ _ => "array.foldK" | .arrMapK _ _ => "array.mapK" | .arrEmpty _ => "array.empty"
   | .callForeign id _ _ => s!"foreign.{id}"
+  | .charOfU32 => "char.ofU32" | .charToU32 => "char.toU32" | .charCmp c => s!"char.{c.name}"
 
 /-- Look a primitive up by display name (foreign calls are not named primitives). -/
 def _root_.Noema.Prim.ofName (s : String) : Option Prim := allPrims.find? (·.name == s)
@@ -154,6 +156,7 @@ mutual
 def encTy : Ty → J
   | .int => .str "int" | .bool => .str "bool" | .str => .str "str" | .unit => .str "unit" | .u64 => .str "u64"
   | .u8 => .str "u8" | .u16 => .str "u16" | .u32 => .str "u32" | .i32 => .str "i32" | .i64 => .str "i64"
+  | .i8 => .str "i8" | .i16 => .str "i16" | .u128 => .str "u128" | .i128 => .str "i128" | .char => .str "char"
   | .f32 => .str "f32" | .f64 => .str "f64" | .bytes => .str "bytes"
   | .array t => .obj [("array", encTy t)]
   | .tvar i => .obj [("tvar", .num i)]
@@ -174,6 +177,8 @@ def decTy : J → D Ty
   | .str "unit" => .ok .unit | .str "u64" => .ok .u64
   | .str "u8" => .ok .u8 | .str "u16" => .ok .u16 | .str "u32" => .ok .u32
   | .str "i32" => .ok .i32 | .str "i64" => .ok .i64
+  | .str "i8" => .ok .i8 | .str "i16" => .ok .i16 | .str "u128" => .ok .u128 | .str "i128" => .ok .i128
+  | .str "char" => .ok .char
   | .str "f32" => .ok .f32 | .str "f64" => .ok .f64 | .str "bytes" => .ok .bytes
   | .obj [("array", t)] => do .ok (.array (← decTy t))
   | .obj [("tvar", .num i)] => if 0 ≤ i then .ok (.tvar i.toNat) else .error "negative tvar"
@@ -193,7 +198,8 @@ theorem decStrList_map (e : List String) : decStrList (e.map .str) = .ok e := by
 mutual
 /-- Types round-trip through JSON. -/
 theorem decTy_encTy : (t : Ty) → decTy (encTy t) = .ok t
-  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64 | .f32 | .f64 | .bytes => rfl
+  | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64 | .f32 | .f64 | .bytes
+  | .i8 | .i16 | .u128 | .i128 | .char => rfl
   | .array t => by simp [encTy, decTy, decTy_encTy t, bind, Except.bind]
   | .tvar i => by simp [encTy, decTy]
   | .arrow a e b => by
@@ -219,6 +225,11 @@ def encLit : Lit → J
   | .u32 v => .obj [("u32", .num v.toNat)]
   | .i32 v => .obj [("i32", .num (IntWidth.i32.toInt v.toNat))]
   | .i64 v => .obj [("i64", .num (IntWidth.i64.toInt v.toNat))]
+  | .i8 v => .obj [("i8", .num (IntWidth.i8.toInt v.toNat))]
+  | .i16 v => .obj [("i16", .num (IntWidth.i16.toInt v.toNat))]
+  | .u128 lo hi => .obj [("u128", .num (IntWidth.u128.toInt (lo.toNat + 2 ^ 64 * hi.toNat)))]
+  | .i128 lo hi => .obj [("i128", .num (IntWidth.i128.toInt (lo.toNat + 2 ^ 64 * hi.toNat)))]
+  | .char c => .obj [("char", .num c.val.toNat)]
   | .f32 v => .obj [("f32bits", .num v.toNat)]
   | .f64 v => .obj [("f64bits", .num v.toNat)]
   | .bytes v => .obj [("bytes", .str (Noema.Persist.hexStr v.bytes))]
@@ -239,6 +250,13 @@ def decLit : J → D Lit
   | .obj [("u32", .num v)] => decFixed .u32 v
   | .obj [("i32", .num v)] => decFixed .i32 v
   | .obj [("i64", .num v)] => decFixed .i64 v
+  | .obj [("i8", .num v)] => decFixed .i8 v
+  | .obj [("i16", .num v)] => decFixed .i16 v
+  | .obj [("u128", .num v)] => decFixed .u128 v
+  | .obj [("i128", .num v)] => decFixed .i128 v
+  | .obj [("char", .num v)] =>
+    if 0 ≤ v then (match charOfNat v.toNat with | .ok c => .ok (.char c) | .error m => .error m)
+    else .error "char out of range"
   | .obj [("f32bits", .num v)] =>
     if 0 ≤ v ∧ v < UInt32.size then .ok (.f32 (UInt32.ofNat v.toNat)) else .error "f32 bits out of range"
   | .obj [("f64bits", .num v)] =>
@@ -274,6 +292,7 @@ def encPrimJ : Prim → J
   | .fOfBits w => .obj [("fOfBits", .str w.name)]
   | .bytesMake => .str "bytes.make"
   | .bytesLen => .str "bytes.len"
+  | .charCmp c => .obj [("charCmp", .str c.name)]
   | .bytesGet k => .obj [("bytesGet", .str k.name)]
   | .bytesSet k => .obj [("bytesSet", .str k.name)]
   | .bytesSlice => .str "bytes.slice"
@@ -324,6 +343,7 @@ def decPrimJBase : J → D Prim
     .ok (.fToIntSat (← need (floatWidthOfName w) "unknown format") (← need (intWidthOfName d) "unknown width"))
   | .obj [("fToBits", .str w)] => do .ok (.fToBits (← need (floatWidthOfName w) "unknown format"))
   | .obj [("fOfBits", .str w)] => do .ok (.fOfBits (← need (floatWidthOfName w) "unknown format"))
+  | .obj [("charCmp", .str o)] => do .ok (.charCmp (← need (cmpOfName o) "unknown comparison"))
   | .obj [("bytesGet", .str k)] => do .ok (.bytesGet (← need (memScalarOfName k) "unknown scalar"))
   | .obj [("bytesSet", .str k)] => do .ok (.bytesSet (← need (memScalarOfName k) "unknown scalar"))
   | .obj [("callForeign", .arr [.str id, .arr ps, r])] => do
