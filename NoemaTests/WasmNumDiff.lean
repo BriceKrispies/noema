@@ -274,21 +274,23 @@ open WasmNumDiff in
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   let full := args.contains "--full"
   IO.println (if full then "mode: full sweep" else "mode: routine sample (run with --full for the full sweep)")
-  let groups : List Tally :=
-    [runCases "int binary (13 ops x 6 widths)" (intBinCases full),
-     runCases "int unary" intUnCases,
-     runCases "int compare" (intCmpCases full),
-     runCases "int conversions iConv" intConvCases,
-     runCases "iOfInt / iToInt" intOfToCases,
-     runCases "float binary (add sub mul div min max)" (floatBinCases full),
-     runCases "float compare / unordered" (floatCmpCases full),
-     runCases "float unary (neg abs sqrt)" floatUnCases,
-     runCases "float conversions (ext trunc ofInt toInt toIntSat bits)" floatConvCases,
-     runCases "byte buffers" bytesCases,
-     composite.foldl (fun t (c : String × Expr) =>
+  -- the groups are independent pure computations: one task each (WG-6324)
+  let tasks : List (Task Tally) :=
+    [Task.spawn fun _ => runCases "int binary (13 ops x 6 widths)" (intBinCases full),
+     Task.spawn fun _ => runCases "int unary" intUnCases,
+     Task.spawn fun _ => runCases "int compare" (intCmpCases full),
+     Task.spawn fun _ => runCases "int conversions iConv" intConvCases,
+     Task.spawn fun _ => runCases "iOfInt / iToInt" intOfToCases,
+     Task.spawn fun _ => runCases "float binary (add sub mul div min max)" (floatBinCases full),
+     Task.spawn fun _ => runCases "float compare / unordered" (floatCmpCases full),
+     Task.spawn fun _ => runCases "float unary (neg abs sqrt)" floatUnCases,
+     Task.spawn fun _ => runCases "float conversions (ext trunc ofInt toInt toIntSat bits)" floatConvCases,
+     Task.spawn fun _ => runCases "byte buffers" bytesCases,
+     Task.spawn fun _ => composite.foldl (fun t (c : String × Expr) =>
        let r := diffReport Snapshot.empty c.2
        if r.agree then { t with total := t.total + 1, agree := t.agree + 1 }
        else { t with total := t.total + 1, bad := t.bad ++ [s!"{c.1}: {r.fmt}"] }) { name := "composite programs" }]
+  let groups : List Tally := tasks.map Task.get
   let mut bad := 0
   let mut total := 0
   let mut agree := 0

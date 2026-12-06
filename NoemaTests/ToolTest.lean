@@ -77,9 +77,20 @@ def main : IO UInt32 := do
   let hooks : Rpc.Hooks := { shell := sm permit }
   let mut st : Server := { Server.init with api := { Server.init.api with permitted := permit } }
   let mut answers : List (Nat × J) := []
-  for l in lines do
-    let (st', resp) ← Rpc.step hooks st l
+  -- line 1 commits the objects; every later line only reads that state, and each costs a sandboxed tool
+  -- or a native program, so they run side by side (WG-6324) and are reported in order
+  let mut resps : Array (String × String) := #[]
+  if let some l0 := lines.head? then
+    let (st', resp) ← Rpc.step hooks st l0
     st := st'
+    resps := resps.push (l0, resp)
+  let stAfter := st
+  let tasks ← lines.tail.mapM fun l => do
+    let t ← IO.asTask (do let (_, resp) ← Rpc.step hooks stAfter l; pure resp)
+    pure (l, t)
+  for (l, t) in tasks do
+    resps := resps.push (l, ← IO.ofExcept (← IO.wait t))
+  for (l, resp) in resps do
     IO.println s!">> {cut l 150}{if l.length > 150 then " ..." else ""}"
     IO.println s!"<< {cut resp 1400}{if resp.length > 1400 then " ..." else ""}\n"
     if let .ok j := parse resp then

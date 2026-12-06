@@ -274,63 +274,82 @@ def main (args : List String) : IO UInt32 := do
       failures := failures + 1
       IO.println s!"[{sub}] FAIL {c.name}: {e}"
   IO.println s!"[{sub}] timing: prepare {(← IO.monoMsNow) - tp} ms for {prepared.size} cases"
-  let idIndex := prepared.size
-  let inputRoot := repo / "out" / sub / "input-identity"
-  IO.FS.createDirAll inputRoot
-  let progs := prepared.toList.map (·.xp) ++ [idXp]
-  -- the input entries run first: they read the lines of standard input, and the other cases see its end
-  let entries := inputValues.map (fun _ => (s!"p{idIndex}main_entry", inputRoot.toString)) ++
-    (prepared.toList.zip (List.range prepared.size)).map (fun (p, i) =>
-      (s!"p{i}main_entry", p.root.toString))
-  let stdin := String.join (inputValues.map fun (_, d) => Noema.Persist.hexStr (Noema.DataVal.encode d) ++ "\n")
-  let grants := prepared.toList.flatMap grantsOf ++ [({ path := inputRoot.toString, write := false } : NoemaShell.Sandbox.Grant)]
-  let mk := fun (xs : List Codegen.Backend.XProgram) => NoemaTests.CBackend.emitOfBatch objs xs
-  let te ← IO.monoMsNow
-  match ← ((do
-      let src ← batchSource rt progs entries mk
-      IO.println s!"[{sub}] timing: emit {(← IO.monoMsNow) - te} ms"
-      batchRun repo snap sub src entries stdin grants) : ExceptT String IO _).run with
-  | .error e =>
-    IO.println s!"[{sub}] FAIL batch: {e}"
-    return 1
-  | .ok outs =>
-    for (flag, file) in outs do
-      let out ← IO.FS.readFile file
-      let label := if flag.isEmpty then "default" else flag
-      let mut passed := 0
-      let mut failed := 0
-      for (p, i) in prepared.toList.zip (List.range prepared.size) do
-        let bad : Option String :=
-          match segmentOf out (inputValues.length + i) with
-          | none => some "no output (the run ended before this case)"
-          | some (console, outcome, code) =>
-            if !sameOutcome outcome p.refJson then
-              some s!"C outcome {outcome.quote} differs from reference {p.refJson}"
-            else if console != p.refConsole then
-              some s!"C console {console.quote} differs from reference {p.refConsole.quote}"
-            else if code != p.refExit then
-              some s!"exit code {code} expected {p.refExit}"
-            else none
-        match bad with
-        | none =>
-          passed := passed + 1
-          IO.println s!"[{sub}/{label}] PASS {p.name}"
-        | some why =>
-          failed := failed + 1
-          IO.println s!"[{sub}/{label}] FAIL {p.name}: {why}"
-      for ((name, d), k) in inputValues.zip (List.range inputValues.length) do
-        let expected := (RunOutcome.value d.toIR).json
-        match segmentOf out k with
-        | some (_, outcome, code) =>
-          if sameOutcome outcome expected && code == 0 then
+  -- gcc -O2 over the whole corpus is the longest step of the run, so the corpus is two batches (the
+  -- cases alternate between them) compiled and run side by side, two gcc jobs at once (WG-6324); the
+  -- input entries are in the first batch.  Each batch is exactly the one-program-per-build design.
+  let groupCount := 2
+  let mut tasks : Array (Task (Except IO.Error (Except String (List (String × String))))) := #[]
+  let mut members : Array (Array (Nat × Prepared)) := #[]
+  for g in [0:groupCount] do
+    let ms := (prepared.toList.zip (List.range prepared.size)).filter (fun (_, i) => i % groupCount == g)
+    let ms := (ms.map fun (p, i) => (i, p)).toArray
+    let idIndex := ms.size
+    let inputRoot := repo / "out" / sub / "input-identity"
+    IO.FS.createDirAll inputRoot
+    let withInputs := g == 0
+    let progs := ms.toList.map (·.2.xp) ++ (if withInputs then [idXp] else [])
+    -- the input entries run first: they read the lines of standard input, and the other cases see its end
+    let entries := (if withInputs then inputValues.map (fun _ => (s!"p{idIndex}main_entry", inputRoot.toString)) else []) ++
+      (ms.toList.zip (List.range ms.size)).map (fun ((_, p), k) => (s!"p{k}main_entry", p.root.toString))
+    let stdin := if withInputs then String.join (inputValues.map fun (_, d) => Noema.Persist.hexStr (Noema.DataVal.encode d) ++ "
+") else ""
+    let grants := ms.toList.flatMap (fun (_, p) => grantsOf p) ++
+      (if withInputs then [({ path := inputRoot.toString, write := false } : NoemaShell.Sandbox.Grant)] else [])
+    let mk := fun (xs : List Codegen.Backend.XProgram) => NoemaTests.CBackend.emitOfBatch objs xs
+    let gsub := s!"{sub}/batch{g}"
+    let t ← IO.asTask ((do
+        let te ← IO.monoMsNow
+        let src ← batchSource rt progs entries mk
+        IO.println s!"[{gsub}] timing: emit {(← IO.monoMsNow) - te} ms"
+        batchRun repo snap gsub src entries stdin grants : ExceptT String IO _).run)
+    tasks := tasks.push t
+    members := members.push ms
+  for g in [0:groupCount] do
+    let ms := members[g]!
+    let inputN := if g == 0 then inputValues.length else 0
+    match ← IO.ofExcept (← IO.wait tasks[g]!) with
+    | .error e =>
+      IO.println s!"[{sub}] FAIL batch {g}: {e}"
+      failures := failures + 1
+    | .ok outs =>
+      for (flag, file) in outs do
+        let out ← IO.FS.readFile file
+        let label := if flag.isEmpty then "default" else flag
+        let mut passed := 0
+        let mut failed := 0
+        for ((_, p), k) in ms.toList.zip (List.range ms.size) do
+          let bad : Option String :=
+            match segmentOf out (inputN + k) with
+            | none => some "no output (the run ended before this case)"
+            | some (console, outcome, code) =>
+              if !sameOutcome outcome p.refJson then
+                some s!"C outcome {outcome.quote} differs from reference {p.refJson}"
+              else if console != p.refConsole then
+                some s!"C console {console.quote} differs from reference {p.refConsole.quote}"
+              else if code != p.refExit then
+                some s!"exit code {code} expected {p.refExit}"
+              else none
+          match bad with
+          | none =>
             passed := passed + 1
-            IO.println s!"[{sub}/{label}] PASS input {name}"
-          else
+            IO.println s!"[{sub}/{label}] PASS {p.name}"
+          | some why =>
             failed := failed + 1
-            IO.println s!"[{sub}/{label}] FAIL input {name}: C outcome {outcome.quote} differs from {expected.quote} (exit {code})"
-        | none =>
-          failed := failed + 1
-          IO.println s!"[{sub}/{label}] FAIL input {name}: no output"
-      IO.println s!"[{sub}/{label}] {passed} agree with the reference, {failed} disagree"
-      failures := failures + failed
+            IO.println s!"[{sub}/{label}] FAIL {p.name}: {why}"
+        if g == 0 then
+          for ((name, d), k) in inputValues.zip (List.range inputValues.length) do
+            let expected := (RunOutcome.value d.toIR).json
+            match segmentOf out k with
+            | some (_, outcome, code) =>
+              if sameOutcome outcome expected && code == 0 then
+                passed := passed + 1
+                IO.println s!"[{sub}/{label}] PASS input {name}"
+              else
+                failed := failed + 1
+                IO.println s!"[{sub}/{label}] FAIL input {name}: C outcome {outcome.quote} differs from {expected.quote} (exit {code})"
+            | none =>
+              failed := failed + 1
+              IO.println s!"[{sub}/{label}] FAIL input {name}: no output"
+        IO.println s!"[{sub}/{label}] batch {g}: {passed} agree with the reference, {failed} disagree"
+        failures := failures + failed
   return (if failures == 0 then 0 else 1)

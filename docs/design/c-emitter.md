@@ -763,7 +763,7 @@ program's backend mirror. Stage 1: the ingested backend on the reference machine
 Stage 2: the backend's stage-1 C, built and run natively, emits the C of both. Stage 3: the backend's
 stage-2 C emits them again. The C text is the same at every stage (sha256 of the emitter's:
 868148195c6a6964055c10a382dd09f62a9ecd256f88b5ea4fe0cce2a42c02f6; of the backend's:
-378e2d24c88f22d59afafa37feb2a434e3f4df04c96a2f87a372c5691b2c52e3 as measured under WG-6324, after the backend's lowering gained the batch prefix; the earlier 879d925c... value predates it); with a valley input, the emitters
+5db68956194444b68f144fac5ddbcf9b137c1ac484692903c1245584d929d022 as measured by the coordinator at all three stages under WG-6324, after the backend's lowering gained the batch prefix); with a valley input, the emitters
 of stages 1 and 2 print the same C for it. Stage 1 takes about 10 s per program on the reference
 machine; stage 2 takes about 1.7 s.
 

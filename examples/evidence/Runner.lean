@@ -13,9 +13,10 @@ trailer's own checks, and Lean itself) is exercised on texts the filter would st
 
 There is one run and one budget (WG-6324): every fixture runs.  A fixture that tests a rule another
 fixture already tests is deleted, not kept behind a flag.  Every Lean launch costs several seconds
-(importing the Noema oleans): the fixtures without their own limits share one Lean process, and the
-two fixtures with their own limits (`"single": true`, or `limits`) each take a process of their own,
-which runs beside the shared one.
+(importing the Noema oleans; each file's own elaboration is about 0.1-0.5 s): the fixtures without
+their own limits share one Lean process, and a fixture with its own limits (`limits`, or
+`"single": true`) takes a process of its own, which runs beside the shared one.  Only the timeout
+fixture needs that: the limit belongs to the process.
 
 Usage: `noema-evidence-test [fixture-name ...]` from the repository root.  Without names it runs every
 fixture.
@@ -79,10 +80,16 @@ def runFixtures (repo : System.FilePath) (paths : List System.FilePath) : IO Nat
       let t0 ← IO.monoMsNow
       let outs ← checkMany repo (batched.map fun f => (f.o, f.proof, f.filter))
       pure (outs, (← IO.monoMsNow) - t0))
-  for f in fs.filter (·.single) do
-    let t0 ← IO.monoMsNow
-    let out ← check repo f.o f.proof f.lim f.filter
-    unless ← report f out ((← IO.monoMsNow) - t0) do bad := bad + 1
+  let singleTasks ← (fs.filter (·.single)).mapM fun f => do
+    let t ← IO.asTask (do
+      let t0 ← IO.monoMsNow
+      let out ← check repo f.o f.proof f.lim f.filter
+      pure (out, (← IO.monoMsNow) - t0))
+    pure (f, t)
+  for (f, t) in singleTasks do
+    match ← IO.wait t with
+    | .error e => throw e
+    | .ok (out, ms) => unless ← report f out ms do bad := bad + 1
   match ← IO.wait batchTask with
   | .error e => throw e
   | .ok (outs, ms) =>

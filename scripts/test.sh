@@ -25,21 +25,21 @@ fi
 
 # exe  lane
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
-# The C backend test (lane A, one compile of its batch) and the gcc and gate tests (lane B) compile through
+# The C backend test and the gcc test (lane A; the C backend compiles two batches side by side) and the gate test compile through
 # the pinned gcc tool object; its data copy is made in the untimed build step first (`noema-cbackend-test --warm`).
 TESTS="
-noema-evidence-test A
 noema-cbackend-test A
+noema-gcc-test A
+noema-evidence-test A
+noema-store-test A
 noema-primitive-test B
-noema-native-test B
-noema-tool-test B
-noema-store-test B
-noema-gcc-test B
 noema-container-test B
+noema-tool-test B
+noema-native-test B
+noema-wasm-num-diff B
+noema-gate-test B
 noema-replay-test B
 noema-nyn-render-test B
-noema-gate-test B
-noema-wasm-num-diff B
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not

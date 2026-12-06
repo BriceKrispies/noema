@@ -152,7 +152,11 @@ def main : IO UInt32 := do
   let rtC ← IO.FS.readFile (repo / "examples" / "gcc" / "rt.c")
   let spawnC ← IO.FS.readFile (repo / "examples" / "gcc" / "spawner.c")
   -- 1. compile and link two translation units inside the sandbox
-  let r1 ← run hooks st 2 "tool.gcc2" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
+  -- (WG-6324: the two compiles are independent, so they run side by side, the probe's compile too;
+  -- the checks are made in the order of the numbering)
+  let h1 ← IO.asTask (run hooks st 2 "tool.gcc2" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h4 ← IO.asTask (run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)])
+  let r1 ← IO.ofExcept (← IO.wait h1)
   IO.println s!"gcc run: exit={(num? r1 ["exitCode"]).getD 999} processes<={(num? r1 ["maxProcs"]).getD 0} stderr={cut ((str? r1 ["stderr"]).getD "") 400}"
   IO.println s!"pinned tree: {(at? r1 ["tree"]).map (·.render) |>.getD "?"}"
   bad := bad + tally (← report (str? r1 ["outcome"] == some "ran" && num? r1 ["exitCode"] == some 0 && (outBlob r1).isSome)
@@ -182,7 +186,7 @@ def main : IO UInt32 := do
   bad := bad + tally (← report (str? r3b ["outcome"] == some "refused" && str? r3b ["code"] == some "childMismatch")
     "3b a pinned child with a different hash: refused childMismatch, nothing started" (cut r3b.render 300))
   -- 4. a process-tree probe, compiled by the same tool
-  let r4 ← run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)]
+  let r4 ← IO.ofExcept (← IO.wait h4)
   bad := bad + tally (← report (str? r4 ["outcome"] == some "ran" && num? r4 ["exitCode"] == some 0 && (outBlob r4).isSome)
     "4 gcc compiled the process-tree probe" (cut r4.render 600))
   if let some blob4 := outBlob r4 then
@@ -197,6 +201,8 @@ def main : IO UInt32 := do
     let treeCfg (n : Nat) : Sandbox.SandboxConfig :=
       { cpuLimitMs := 10000, wallTimeoutMs := 3000, maxProcs := n,
         grants := [{ path := (work / "data").toString, data := true }], tree := [("pinned.exe", progPath.toString)] }
+    -- both tree runs end on the wall limit: run side by side, not one after the other (WG-6324)
+    let bTask ← IO.asTask (Sandbox.launch spawn.toString probeArgs "" (treeCfg 2))
     let t0 ← IO.monoMsNow
     let a ← Sandbox.launch spawn.toString probeArgs "" (treeCfg 4)
     let t1 ← IO.monoMsNow
@@ -210,7 +216,7 @@ def main : IO UInt32 := do
     bad := bad + tally (← report (hasSub a.stdout "pinned-exe-start=1") "5 a pinned executable in the staged tree can be started")
     bad := bad + tally (← report (hasSub a.stdout "second-child-start=1 alive=1") "5 within the limit a second child runs")
     IO.println s!"INFO  a system executable (C:\\Windows\\System32\\cmd.exe, readable and executable by every AppContainer) started: {hasSub a.stdout "system-exe-start=1"}; see docs/SECURITY.md"
-    let b ← Sandbox.launch spawn.toString probeArgs "" (treeCfg 2)
+    let b ← IO.ofExcept (← IO.wait bTask)
     IO.println s!"process tree (limit 2): timedOut={b.timedOut}; stdout:\n{b.stdout}"
     bad := bad + tally (← report (hasSub b.stdout "child-alive=1" && !hasSub b.stdout "second-child-start=1 alive=1")
       "6 process limit 2: a third process cannot run")

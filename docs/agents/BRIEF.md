@@ -118,7 +118,12 @@ Test budget (WG-6266, WG-6324)
   operand positions. Random sampling uses a fixed seed.
 - Each sandboxed Lean launch (an evidence fixture, or a primitive attested through `lean`) costs
   several seconds, mostly importing the Noema oleans. Fixtures without their own limits share one
-  Lean process; fixtures with their own limits each take a process, which runs beside the shared one.
+  Lean process; fixtures with their own limits (only the timeout fixture) take a process, which runs
+  beside the shared one. A test that submits several proofs (the primitive test) checks them all up
+  front in one process (`ProofCheck.checkMany`); the hooks under test then answer from the verdict cache.
+- Independent sandboxed runs inside one test run side by side (one task each) and are reported in
+  order: the tool, container, gcc and native tests do. A test's wall time is its slowest run, not the sum.
+  The C backend corpus is two batches (two gcc jobs at once, the most the machine takes).
 - Many generated programs are compiled as one translation unit with one case dispatcher, and run once
   per build variant (`noema-cbackend-test`). Each case is still compared individually with the
   reference machine and named on failure. One gcc compile and one sandboxed run per variant; a sandboxed
