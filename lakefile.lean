@@ -314,3 +314,12 @@ lean_exe noemaspirv where
   exeName := "noema-spirv"
   root := `SpirvGen
   srcDir := "plugins/nyn"
+
+/-- The executor with the graphics-submission handlers (WG-6398): emits the C text of
+`NynPlugin.Fx.defsGpu` and the ingested `NynPlugin.FxGpu.Sub.submit` (`plugins/nyn/FxGpuEmit.lean`). -/
+lean_exe noemafxgpuemit where
+  exeName := "noema-fxgpuemit"
+  root := `FxGpuEmit
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

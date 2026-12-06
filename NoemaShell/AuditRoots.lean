@@ -27,6 +27,11 @@ import NynPlugin.FxGpuGraph
 import NynPlugin.FxGpuDevice
 import NynPlugin.FxGpuAgree
 import NynPlugin.FxGpuCases
+import NynPlugin.FxGpuSubOps
+import NynPlugin.FxGpuSubInstance
+import NynPlugin.FxGpuSubBodies
+import NynPlugin.FxGpuSubmit
+import NynPlugin.FxGpuEntry
 
 /-!
 # Audit roots (WG-6273)
