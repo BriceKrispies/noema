@@ -35,8 +35,20 @@ def escapeChar (c : Char) : String :=
       "\\u00" ++ (hexDigit (n / 16)).toString ++ (hexDigit (n % 16)).toString
     else c.toString
 
+/-- `acc` followed by the escaped character (an unescaped one is pushed without building a string). -/
+@[inline] def quoteChar (acc : String) (c : Char) : String :=
+  match c with
+  | '"' | '\\' | '\n' | '\r' | '\t' => acc ++ escapeChar c
+  | c => if c.toNat < 0x20 then acc ++ escapeChar c else acc.push c
+
+/-- The JSON string literal of `s`: one pass over the characters, appending to one string (a native
+program's outcome is rendered here, and its value may be a megabyte of text). -/
 def quote (s : String) : String :=
-  "\"" ++ String.join (s.toList.map escapeChar) ++ "\""
+  (s.foldl quoteChar "\"").push '"'
+
+-- `quote` is the characters' escapes concatenated between quotes
+#guard ["", "abc", "a\"b\\c\nd\re\tf\u0001g\u001fh ä€😀", "\u007f"].all fun s =>
+  quote s == "\"" ++ String.join (s.toList.map escapeChar) ++ "\""
 
 mutual
 /-- Compact, deterministic rendering (object keys in the order given). -/

@@ -4,6 +4,7 @@ import Noema.Persist.Hex
 import Noema.Backend.Scalar
 import Noema.Backend.ConstCode
 import Std.Time
+import Std.Data.HashMap
 /-!
 # Native runtime (imperative shell)
 
@@ -12,7 +13,7 @@ It contains no semantic decisions:
 
 * primitives on statically typed values are the native implementations `Noema.Backend.Sc.*`
   (`Noema.Backend.Native.sound`: they compute `Noema.Prim.eval`); the others are
-  `Noema.Backend.primApply` (= `Noema.Prim.eval`, as in the IR machine);
+  `NoemaShell.Rt.primApplyN` (= `Noema.Backend.primApply` on native values, = `Noema.Prim.eval`);
 * an effect request is decided by the pure `Noema.Backend.hostPlan` (which calls
   `Noema.Authority.authorize` on the effective authority embedded in the program);
   a denial ends the run with the structured outcome `denied`; only an allowed request
@@ -35,11 +36,84 @@ namespace NoemaShell.Rt
 
 open Noema Noema.Compile Noema.Backend
 
-abbrev NV := IRValue
+/-- The native runtime's value (WG-6262).  Literals, closure records and arrays are as in
+`IRValue`; a constructor record has its *numeric* constructor tag and its *numeric* type id (an
+index into the program's type table `tyTab`, fixed when the program is generated) and holds up to
+four fields inline (`c0` .. `c4`), more in an array (`cn`).  No constructor record carries a string
+or a field list, so building and taking one apart is one allocation and no list traversal.  The
+reference machine's `IRValue` is unchanged: values cross to it only at the boundary (`NV.toIR`:
+the outcome and the arguments of a host request; `NV.ofIR`: embedded constants and the run-time
+input), which restore the type id string from the table. -/
+inductive NV where
+  | lit (l : Lit)
+  | clo (f : Nat) (env : List NV)
+  | arr (elems : Array NV)
+  | c0 (tag ty : Nat)
+  | c1 (tag ty : Nat) (a : NV)
+  | c2 (tag ty : Nat) (a b : NV)
+  | c3 (tag ty : Nat) (a b c : NV)
+  | c4 (tag ty : Nat) (a b c d : NV)
+  | cn (tag ty : Nat) (fs : Array NV)
+  deriving Inhabited
+
+/-- Constructor tag, type id and fields (first field first) of a constructor record. -/
+def NV.con? : NV → Option (Nat × Nat × List NV)
+  | .c0 k t => some (k, t, [])
+  | .c1 k t a => some (k, t, [a])
+  | .c2 k t a b => some (k, t, [a, b])
+  | .c3 k t a b c => some (k, t, [a, b, c])
+  | .c4 k t a b c d => some (k, t, [a, b, c, d])
+  | .cn k t fs => some (k, t, fs.toList)
+  | _ => none
+
+/-- A constructor record from a field list (the representation is fixed by the length). -/
+def NV.mkCon (k t : Nat) : List NV → NV
+  | [] => .c0 k t
+  | [a] => .c1 k t a
+  | [a, b] => .c2 k t a b
+  | [a, b, c] => .c3 k t a b c
+  | [a, b, c, d] => .c4 k t a b c d
+  | fs => .cn k t fs.toArray
+
+def NV.asLit : NV → Option Lit
+  | .lit l => some l
+  | _ => none
+
+def NV.asArr : NV → Option (Array NV)
+  | .arr xs => some xs
+  | _ => none
+
+/-- Native values for the generic array primitives (`Noema.arrStep`). -/
+def NV.ops : ValOps NV := ⟨NV.lit, NV.asLit, NV.arr, NV.asArr⟩
+
+/-- Back to the reference machine's value; `tys` is the program's type table. -/
+partial def NV.toIR (tys : Array TypeId) : NV → IRValue
+  | .lit l => .lit l
+  | .clo f env => .clo f (env.map (NV.toIR tys))
+  | .arr es => .arr (es.map (NV.toIR tys))
+  | v => match v.con? with
+    | some (k, t, fs) => .con (tys.getD t "?") k (fs.map (NV.toIR tys))
+    | none => .lit .unit
+
+/-- Type id string to table index. -/
+def tyIndex (tys : Array TypeId) : Std.HashMap TypeId Nat :=
+  (tys.zipIdx.foldl (fun (m : Std.HashMap TypeId Nat) (t, i) => m.insert t i) {})
+
+/-- From the reference machine's value; `none` when it mentions a type the table does not hold. -/
+partial def NV.ofIR (idx : Std.HashMap TypeId Nat) : IRValue → Option NV
+  | .lit l => some (.lit l)
+  | .clo f env => (env.mapM (NV.ofIR idx)).map (.clo f)
+  | .arr es => (es.mapM (NV.ofIR idx)).map .arr
+  | .con t k fs => do
+    let ti ← idx[t]?
+    let fs' ← fs.mapM (NV.ofIR idx)
+    some (NV.mkCon k ti fs')
 
 structure RtCtx where
   authority : Noema.Authority.EffectiveAuthority
   fsRoot : Option System.FilePath
+  /-- the program's type table (constructor type ids are indices into it) -/
+  tys : Array TypeId := #[]
 
 abbrev RtM := ReaderT RtCtx (ExceptT RunOutcome IO)
 
@@ -47,7 +121,6 @@ instance : Inhabited (RtM NV) := ⟨fun _ => throw (.stuck "uninhabited")⟩
 
 @[inline] def nlit (l : Lit) : NV := .lit l
 @[inline] def nclo (f : Nat) (env : List NV) : NV := .clo f env
-@[inline] def ncon (t : TypeId) (k : Nat) (fs : List NV) : NV := .con t k fs
 
 /-- The monad of direct functions that reach no effect: failure only, no authority, no host. -/
 abbrev PM := Except RunOutcome
@@ -75,8 +148,8 @@ def failV {m : Type → Type} [RtMonad m] {α : Type} (msg : String) : m α := R
 
 /-- A closed constant embedded as its encoding (`Noema.Backend.encConst`); inlined, so the
 decoding is a closed term the compiler evaluates once. -/
-@[inline] def constV {m : Type → Type} [RtMonad m] (s : String) : m NV :=
-  match decConst s with
+@[inline] def constV {m : Type → Type} [RtMonad m] (idx : Std.HashMap TypeId Nat) (s : String) : m NV :=
+  match (decConst s).bind (NV.ofIR idx) with
   | some v => pure v
   | none => stuckV "constant decoding"
 
@@ -85,23 +158,37 @@ decoding is a closed term the compiler evaluates once. -/
   | some v => pure v
   | none => stuckV "unbound variable"
 
+/-- The primitive step on native values: `Noema.Backend.primApply` (the IR machine's step,
+`irPrimFinish_primApply`) with `NV` in place of `IRValue`: arrays through the generic
+`Noema.arrStep`, every other primitive through `Prim.eval` on literals. -/
+def primApplyN (p : Prim) (vs : List NV) : ArrAct NV :=
+  match p.arrOp? with
+  | some op => arrStep NV.ops op vs
+  | none =>
+    match vs.mapM NV.asLit with
+    | none => .stuck "primitive applied to a non-literal"
+    | some ls =>
+      match p.eval ls with
+      | .ok l => .ret (.lit l)
+      | .error m => .fail m
+
 /-- Primitives without a native implementation (and the fallback of native ones on
-arguments of an unexpected shape): exactly `primApply`, i.e. `Prim.eval`. -/
+arguments of an unexpected shape): exactly `primApplyN`, i.e. `Prim.eval`. -/
 def primV {m : Type → Type} [RtMonad m] (p : Prim) (vs : List NV) : m NV :=
-  match primApply p vs with
-  | .ok v => pure v
-  | .failed msg => failV msg
+  match primApplyN p vs with
+  | .ret v => pure v
+  | .fail msg => failV msg
   | .stuck w => stuckV w
   | .call1 _ _ _ | .call2 _ _ _ _ => stuckV "array primitive without a function dispatcher"
 
-/-- Array primitives: `primApply`, calling the function of a `fold`/`map` with the
+/-- Array primitives: `primApplyN`, calling the function of a `fold`/`map` with the
 generated dispatcher and resuming `p.arrK` exactly as the IR machine does
 (`Noema.Backend.irPrimFinish_primApply`).  Arrays are Lean `Array`s, updated in
 place when unshared. -/
 partial def primLoop (call : NV → NV → RtM NV) (p : Prim) (vs : List NV) : RtM NV :=
-  match primApply p vs with
-  | .ok v => pure v
-  | .failed m => failV m
+  match primApplyN p vs with
+  | .ret v => pure v
+  | .fail m => failV m
   | .stuck w => stuckV w
   | .call1 f x d => do
     let y ← call f x
@@ -119,13 +206,14 @@ partial def primLoop (call : NV → NV → RtM NV) (p : Prim) (vs : List NV) : R
   | .lit (.bool b) => if b then t () else e ()
   | _ => stuckV "condition is not a boolean"
 
-/-- `case`: the alternative receives the tag and the fields (first field first); the
-generated code binds them as locals (or builds the IR machine's environment
-`fields.reverse ++ env` where the arity is not known statically). -/
+/-- `case` on a value whose alternative has no static field arity (and the alternatives that
+did not match): the alternative receives the tag and the fields (first field first); the
+generated code builds the IR machine's environment `fields.reverse ++ env` and reads it with
+`envGet`. -/
 @[inline] def caseOn {m : Type → Type} [RtMonad m] {α : Type} (s : NV) (alt : Nat → List NV → m α) : m α :=
-  match s with
-  | .con _ c vs => alt c vs
-  | _ => stuckV "case on a non-constructor"
+  match s.con? with
+  | some (c, _, vs) => alt c vs
+  | none => stuckV "case on a non-constructor"
 
 def resolve (ctx : RtCtx) (p : List String) : IO System.FilePath :=
   match ctx.fsRoot with
@@ -173,7 +261,7 @@ def execHost (ctx : RtCtx) : HostAction → IO NV
 
 /-- `perform op v`: pure decision, then (only if allowed) the host action. -/
 def performV (op : EffId) (v : NV) : RtM NV := fun ctx =>
-  match hostPlan ctx.authority op v with
+  match hostPlan ctx.authority op (v.toIR ctx.tys) with
   | .error o => throw o
   | .ok a => do
     match ← (execHost ctx a).toBaseIO with
@@ -187,10 +275,14 @@ def parseArgs (ctx : RtCtx) : List String → Except String (RtCtx × Bool)
   | x :: _ => .error s!"unexpected argument {x}"
 
 /-- Entry point of a generated program. -/
-def runMain (auth : Noema.Authority.EffectiveAuthority) (manifestJson : String) (args : List String)
-    (entry : Unit → RtM NV) : IO UInt32 := do
+def runMain (auth : Noema.Authority.EffectiveAuthority) (tys : Array TypeId) (manifestJson : String)
+    (args0 : List String) (entry : Unit → RtM NV) : IO UInt32 := do
   let out ← IO.getStdout
-  match parseArgs ⟨auth, none⟩ args with
+  -- `--time`: the wall time of the program's own evaluation, in microseconds, on standard error
+  -- (the probe reads it; it is not part of the outcome)
+  let timed := args0.contains "--time"
+  let args := args0.filter (· != "--time")
+  match parseArgs ⟨auth, none, tys⟩ args with
   | .error e =>
     IO.eprintln e
     return usageExitCode.toUInt32
@@ -198,17 +290,32 @@ def runMain (auth : Noema.Authority.EffectiveAuthority) (manifestJson : String) 
     out.putStrLn manifestJson
     return 0
   | .ok (ctx, false) =>
+    let t0 ← IO.monoNanosNow
     let r ← (entry () ctx).run
+    let t1 ← IO.monoNanosNow
+    if timed then
+      -- the first evaluation is the cold one; six more give the warm times (the program runs seven
+      -- times in all, so only a program without effects may be timed)
+      let mut times : List Nat := [(t1 - t0) / 1000]
+      for _ in [0:6] do
+        let a ← IO.monoNanosNow
+        let _ ← (entry () ctx).run
+        let b ← IO.monoNanosNow
+        times := times ++ [(b - a) / 1000]
+      IO.eprintln s!"eval-us: {" ".intercalate (times.map toString)}"
+    let t1 ← IO.monoNanosNow
     let o : RunOutcome := match r with
-      | .ok v => .value v
+      | .ok v => .value (v.toIR tys)
       | .error o => o
     out.putStr ("\n" ++ o.json ++ "\n")
     out.flush
+    let t2 ← IO.monoNanosNow
+    if timed then IO.eprintln s!"outcome-us: {(t2 - t1) / 1000}"
     return o.exitCode.toUInt32
 
 /-- The run-time input: the first line of standard input, the hex text of a data value's compact
 encoding, decoded and converted to a runtime value.  Malformed input fails the run. -/
-def readInputV : RtM NV := fun _ => do
+def readInputV (idx : Std.HashMap TypeId Nat) : RtM NV := fun _ => do
   let line ← (← IO.getStdin).getLine
   let h := String.ofList (line.toList.filter fun c => c.toNat != 10 && c.toNat != 13)
   match Noema.Persist.unhex h with
@@ -216,13 +323,17 @@ def readInputV : RtM NV := fun _ => do
   | some bs =>
     match Noema.DataVal.decode bs with
     | none => throw (.failed "input: malformed compact data encoding")
-    | some d => pure d.toIR
+    | some d =>
+      match NV.ofIR idx d.toIR with
+      | some v => pure v
+      | none => throw (.failed "input: a constructor of a type the program does not know")
 
 /-- Entry point of a generated program whose entry is a function of a run-time input
 (`Noema.Backend.genLean` with `input := true`): read the input, evaluate the entry, apply it. -/
-def runMainInput (auth : Noema.Authority.EffectiveAuthority) (manifestJson : String) (args : List String)
+def runMainInput (auth : Noema.Authority.EffectiveAuthority) (tys : Array TypeId) (idx : Std.HashMap TypeId Nat)
+    (manifestJson : String) (args : List String)
     (entry : Unit → RtM NV) (apply : NV → NV → RtM NV) : IO UInt32 :=
-  runMain auth manifestJson args fun _ =>
-    bindV readInputV fun x => bindV (entry ()) fun f => apply f x
+  runMain auth tys manifestJson args fun _ =>
+    bindV (readInputV idx) fun x => bindV (entry ()) fun f => apply f x
 
 end NoemaShell.Rt

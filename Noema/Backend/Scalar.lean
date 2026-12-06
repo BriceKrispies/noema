@@ -24,8 +24,10 @@ effects).  This module is the pure half of that:
   result, boxed.  So replacing `primApply` by the native function on unboxed values
   computes exactly the reference semantics.
 
-Byte buffers, arrays and foreign calls have no native implementation here (they stay on the
-uniform `primApply` path; array operations go through `primArrV`).
+Byte buffers are a native representation too (`SRep.bytes`, WG-6262: a render loop that writes a
+buffer byte by byte allocates nothing per byte and updates the buffer in place).  Arrays and foreign
+calls have no native implementation here (they stay on the uniform path; array operations go
+through `primArrV`).
 -/
 namespace Noema.Backend
 
@@ -34,6 +36,8 @@ open Noema
 /-- Scalar representations of values whose IR type is statically known. -/
 inductive SRep where
   | int | bool | str | u8 | u16 | u32 | u64 | i32 | i64 | f32 | f64
+  /-- byte buffers (WG-6262): a Lean `ByteArray`, updated in place when unshared -/
+  | bytes
   deriving Repr, Inhabited, DecidableEq
 
 /-- The native Lean type of a representation. -/
@@ -41,17 +45,18 @@ abbrev SRep.T : SRep → Type
   | .int => Int | .bool => Bool | .str => String
   | .u8 => UInt8 | .u16 => UInt16 | .u32 => UInt32 | .u64 => UInt64
   | .i32 => UInt32 | .i64 => UInt64 | .f32 => UInt32 | .f64 => UInt64
+  | .bytes => ByteArray
 
 def SRep.box : (r : SRep) → r.T → Lit
   | .int, x => .int x | .bool, x => .bool x | .str, x => .str x
   | .u8, x => .u8 x | .u16, x => .u16 x | .u32, x => .u32 x | .u64, x => .u64 x
-  | .i32, x => .i32 x | .i64, x => .i64 x | .f32, x => .f32 x | .f64, x => .f64 x
+  | .i32, x => .i32 x | .i64, x => .i64 x   | .f32, x => .f32 x | .f64, x => .f64 x | .bytes, x => .bytes x
 
 def SRep.unbox : (r : SRep) → Lit → Option r.T
   | .int, .int x => some x | .bool, .bool x => some x | .str, .str x => some x
   | .u8, .u8 x => some x | .u16, .u16 x => some x | .u32, .u32 x => some x
   | .u64, .u64 x => some x | .i32, .i32 x => some x | .i64, .i64 x => some x
-  | .f32, .f32 x => some x | .f64, .f64 x => some x
+  | .f32, .f32 x => some x | .f64, .f64 x => some x | .bytes, .bytes x => some x
   | _, _ => none
 
 theorem SRep.unbox_box (r : SRep) (x : r.T) : r.unbox (r.box x) = some x := by
@@ -61,18 +66,21 @@ theorem SRep.unbox_box (r : SRep) (x : r.T) : r.unbox (r.box x) = some x := by
 def SRep.ctor : SRep → String
   | .int => "int" | .bool => "bool" | .str => "str" | .u8 => "u8" | .u16 => "u16"
   | .u32 => "u32" | .u64 => "u64" | .i32 => "i32" | .i64 => "i64" | .f32 => "f32" | .f64 => "f64"
+  | .bytes => "bytes"
 
 /-- The native Lean type, as source. -/
 def SRep.leanTy : SRep → String
   | .int => "Int" | .bool => "Bool" | .str => "String" | .u8 => "UInt8" | .u16 => "UInt16"
   | .u32 | .i32 | .f32 => "UInt32"
   | .u64 | .i64 | .f64 => "UInt64"
+  | .bytes => "ByteArray"
 
 /-- Representation of a kernel type, when it is a scalar. -/
 def SRep.ofTy : Ty → Option SRep
   | .int => some .int | .bool => some .bool | .str => some .str
   | .u8 => some .u8 | .u16 => some .u16 | .u32 => some .u32 | .u64 => some .u64
   | .i32 => some .i32 | .i64 => some .i64 | .f32 => some .f32 | .f64 => some .f64
+  | .bytes => some .bytes
   | _ => none
 
 /-- A literal as a native value: its representation and Lean source. -/
@@ -99,6 +107,9 @@ def _root_.Noema.IntWidth.srep : IntWidth → SRep
 
 def _root_.Noema.FloatWidth.srep : FloatWidth → SRep
   | .f32 => .f32 | .f64 => .f64
+
+def _root_.Noema.MemScalar.srep : MemScalar → SRep
+  | .int w => w.srep | .float w => w.srep
 
 /-! ## Native implementations -/
 
@@ -193,6 +204,20 @@ open Bits in
 /-- `fToBits` / `fOfBits`: the bit pattern is the value. -/
 @[inline] def fbits {α β : Type} [Bits α] [Bits β] (a : α) : β := ofNat (toNat a)
 
+/-- Byte buffers (WG-6262): the reference functions on a native `ByteArray` (they update in place
+when the buffer is unshared); a scalar is read and written through its bit pattern. -/
+@[inline] def bytesLen (b : ByteArray) : Int := b.size
+@[inline] def bytesMake (n : Int) (fill : UInt8) : Except String ByteArray := bytesMakeBA n fill
+open Bits in
+@[inline] def bget {α : Type} [Bits α] (k : MemScalar) (b : ByteArray) (o : Int) : Except String α :=
+  (bytesReadBA b o k.size).map ofNat
+open Bits in
+@[inline] def bset {α : Type} [Bits α] (k : MemScalar) (b : ByteArray) (o : Int) (v : α) : Except String ByteArray :=
+  bytesWriteBA b o k.size (toNat v)
+@[inline] def bytesSlice (b : ByteArray) (off len : Int) : Except String ByteArray := bytesSliceBA b off len
+@[inline] def bytesConcat (a b : ByteArray) : ByteArray := a ++ b
+@[inline] def strOfBytes (b : ByteArray) : Except String String := strOfBytesSpec b
+
 end Sc
 
 /-! ## The native table -/
@@ -247,6 +272,9 @@ private def fw (w : FloatWidth) : String := ctorArg w
 @[reducible] def _root_.Noema.FloatWidth.bitsInst : (w : FloatWidth) → Sc.Bits w.srep.T
   | .f32 => inferInstanceAs (Sc.Bits UInt32) | .f64 => inferInstanceAs (Sc.Bits UInt64)
 
+@[reducible] def _root_.Noema.MemScalar.bitsInst : (k : MemScalar) → Sc.Bits k.srep.T
+  | .int w => w.bitsInst | .float w => w.bitsInst
+
 /-- The native implementation of a primitive, if any. -/
 def _root_.Noema.Prim.native? : Prim → Option Native
   | .intAdd => some ⟨sc "intAdd", [.int, .int], .int, false, fun a b => .ok (Sc.intAdd a b)⟩
@@ -269,7 +297,7 @@ def _root_.Noema.Prim.native? : Prim → Option Native
   | .strByteLen => some ⟨sc "strByteLen", [.str], .int, false, fun a => .ok (Sc.strByteLen a)⟩
   | .strByteAt => some ⟨sc "strByteAt", [.str, .int], .u8, true, Sc.strByteAt⟩
   | .strSlice => some ⟨sc "strSlice", [.str, .int, .int], .str, true, Sc.strSlice⟩
-  | .strOfBytes => none
+  | .strOfBytes => some ⟨sc "strOfBytes", [.bytes], .str, true, Sc.strOfBytes⟩
   | .strOfInt => some ⟨sc "strOfInt", [.int], .str, false, fun a => .ok (Sc.strOfInt a)⟩
   | .u64Add => some ⟨sc "u64Add", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Add a b)⟩
   | .u64Sub => some ⟨sc "u64Sub", [.u64, .u64], .u64, false, fun a b => .ok (Sc.u64Sub a b)⟩
@@ -315,7 +343,14 @@ def _root_.Noema.Prim.native? : Prim → Option Native
       fun a => .ok (@Sc.fbits _ _ w.bitsInst w.bitsW.bitsInst a)⟩
   | .fOfBits w => some ⟨sc "fbits", [w.bitsW.srep], w.srep, false,
       fun a => .ok (@Sc.fbits _ _ w.bitsW.bitsInst w.bitsInst a)⟩
-  | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat => none
+  | .bytesMake => some ⟨sc "bytesMake", [.int, .u8], .bytes, true, Sc.bytesMake⟩
+  | .bytesLen => some ⟨sc "bytesLen", [.bytes], .int, false, fun a => .ok (Sc.bytesLen a)⟩
+  | .bytesGet k => some ⟨s!"({sc "bget"} {ctorArg k})", [.bytes, .int], k.srep, true,
+      fun b o => @Sc.bget _ k.bitsInst k b o⟩
+  | .bytesSet k => some ⟨s!"({sc "bset"} {ctorArg k})", [.bytes, .int, k.srep], .bytes, true,
+      fun b o v => @Sc.bset _ k.bitsInst k b o v⟩
+  | .bytesSlice => some ⟨sc "bytesSlice", [.bytes, .int, .int], .bytes, true, Sc.bytesSlice⟩
+  | .bytesConcat => some ⟨sc "bytesConcat", [.bytes, .bytes], .bytes, false, fun a b => .ok (Sc.bytesConcat a b)⟩
   | .arrMake _ | .arrLen _ | .arrGet _ | .arrSet _ | .arrPush _ | .arrSlice _
   | .arrFold _ _ | .arrMap _ _ | .arrFoldK _ _ | .arrMapK _ _ | .arrEmpty _ => none
   | .callForeign _ _ _ => none
@@ -329,13 +364,14 @@ on boxed native arguments, the reference result is the native result, boxed. -/
 theorem Native.sound {p : Prim} {n : Native} (h : p.native? = some n) (xs : SRep.Args n.args) :
     Prim.eval p (SRep.boxArgs n.args xs) = n.run xs := by
   cases p <;> simp only [Prim.native?, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
-    (try cases ‹IntWidth›) <;> (try cases ‹FloatWidth›) <;> (try cases ‹IntWidth›) <;>
+    (try cases ‹MemScalar›) <;> (try cases ‹IntWidth›) <;> (try cases ‹FloatWidth›) <;> (try cases ‹IntWidth›) <;>
     simp only [SRep.Args, IntWidth.srep, FloatWidth.srep, FloatWidth.bitsW] at xs <;>
     (repeat (first | obtain ⟨_, xs⟩ := xs)) <;>
     first
     | rfl
     | (simp only [Prim.eval, litBin, litUn, SRep.boxArgs, SRep.box, Native.run, SRep.Fn.call,
-        IntWidth.get, Sc.ibin, Sc.iofint, Sc.Bits.toNat, Sc.Bits.ofNat, IntWidth.srep]
+        IntWidth.get, Sc.ibin, Sc.iofint, Sc.Bits.toNat, Sc.Bits.ofNat, IntWidth.srep,
+        Sc.bget, MemScalar.srep, MemScalar.lit, FloatWidth.srep]
        apply Eq.symm; apply Except.map_map_eq; intro; rfl)
 
 end Noema.Backend
