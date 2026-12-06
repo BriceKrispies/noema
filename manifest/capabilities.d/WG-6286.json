@@ -1,6 +1,6 @@
 [
   {
-    "capability": "Host vocabulary for windows and input: eight host operations (host.window.open, close, title, place, info; host.input.capture, show, poll) with closed kernel signatures, default-denied by Noema.Authority.authorize like every host kind; the reference plan (hostPlan) decodes them and the model host refuses them (WG-6286, M1)",
+    "capability": "Host vocabulary for windows and input: ten host operations (host.window.open, close, title, place, info, restore, present; host.input.capture, show, poll) with closed kernel signatures, default-denied by Noema.Authority.authorize like every host kind; the reference plan (hostPlan) decodes them and the model host refuses them (WG-6286, M1)",
     "status": "partial",
     "modules": [
       "Noema.Authority.Host",
@@ -9,10 +9,10 @@
       "NoemaTests.CBackend"
     ],
     "limitations": [
-      "Window pixel presentation (PRESENT_PIXELS) is not in the vocabulary; it arrives with the device family (M5)",
       "Window handles are not scoped: an unscoped grant covers every window the executor issues",
       "The reference machine answers these operations only with a refusal; the C executor (codegen/runtime/noema_win.c) performs them and has not opened a window in a check",
-      "The valley does not yet emit these requests: the nyn-protocol adapter (M4) and the link decision (design section 6) are open"
+      "The valley does not yet link the adapter (plugins/nyn/executor/nyn_window_input.c) or bind its placement and resolve hooks: WG-6310 does this (design section 9)",
+      "INPUT_PAD and raw mouse button events are not in the executor; nyn's executor keeps them until WG-6310 decides (design section 9)"
     ]
   },
   {
@@ -23,9 +23,9 @@
       "codegen/runtime/noema_win.c"
     ],
     "limitations": [
-      "Placement (window.place) and capture (window.applied, window.after) are Noema definitions, checked against the reference machine and through their C output for placement; the routine suite does not yet hold a case for them",
-      "The look-button consent (a held button gives held capture) is not defined",
-      "The restored placement is the rectangle recorded in this process; it is not persisted across runs"
+      "Placement (window.place), capture (window.applied, window.after) and look (window.look) are Noema definitions; placement is checked on the reference machine and through its C output, and the routine primitive test (NoemaTests/WindowPolicyCheck.lean) holds the cases, to be run by the coordinator",
+      "The restored placement is the rectangle recorded in this process; it is not persisted across runs by the executor (the program persists it)",
+      "No key event feeds window.look yet; the capture modes the shim applies are not yet checked against the Noema definitions by a conformance run"
     ]
   }
 ]
