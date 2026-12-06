@@ -433,7 +433,7 @@ path, `QueryPerformanceCounter` for timing, `MultiByteToWideChar` (device stream
 - The window executor's HWND and instance (`nyn_window_native_of`, `nyn_window_instance_of`, section 1.1
   of this note) are consumed by surface creation (code 19) and by `nyn_pres_attach`. WG-6286's window
   slice has the window side; the surface side is this part.
-- The device family's session (`nyn_dv_sessions`, a table of `NYN_DV_MAX_SESSIONS` = 4 entries, `nyn_effect_device_stream.h` 16 and `nyn_effect_device_data.h` 945) is an
+- The device family's session (`nyn_dv_sessions`, a table of `NYN_DV_MAX_SESSIONS` = 4 entries, `nyn_effect_device_stream.h` 23 and `nyn_effect_device_data.h` 945) is an
   independent executor of recorded command streams; it does not share the render table.
 
 ### 10.4 Port plan (milestones by dependency, not durations)
