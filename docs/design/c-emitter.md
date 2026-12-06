@@ -783,3 +783,96 @@ machine; stage 2 takes about 1.7 s.
   to `NynPlugin.Fn` as `--valley-values` does, and writes the hex of that value object's compact
   encoding, one line. `scripts/test.sh --full --valley` runs the fixpoint with that input (about 6
   minutes and 4.5 GB); the valley stage is behind that flag and is not part of the default `--full`.
+
+## 12. The pipeline as Noema definitions (WG-6234)
+
+`noema-nyn-build` (`plugins/nyn/NynBuild.lean`) builds a nyn program's executable from its NMIR. What is
+a Noema definition, and what the shell does:
+
+| Step | Where it lives | What decides |
+|---|---|---|
+| NMIR as data | value object `nmir.<name>` of type `lean.NynPlugin.NV.Module` (`NynPlugin/NmirValue.lean`), the NMIR v2 module field for field, arrays as lists, `i128` as a `Nat` | the file |
+| NMIR to `NynPlugin.Fn` (the adapter) | `NynPlugin.Adapt` (`fnOf`, `adaptModule`): register representation, signature and result parsing through the module's own vocabulary tables, block slicing, immediate sign | Noema definition, committed as `lean.NynPlugin.Adapt.*` |
+| Lowering, tail-cycle merge, C printer | `NynPlugin.Lower`, `Codegen.Tail`, `Codegen.C`, `Codegen.Text` | Noema definitions |
+| Entry | `lean.NynPlugin.emitSlice : EmitJob -> str`, bytes `[offset, offset+length)` of the C | Noema definition |
+| Import of the NMIR file | `NynPlugin.Import` (pure) re-shapes the decoded file into the value; the decode is `NynPlugin.NMIR.decode` | shell side, a re-shaping only: it looks nothing up and chooses nothing |
+| Commit, run, tools | `txn.commit` (383 objects: 380 ingested emitter objects, the value object, two tool objects), `compile.native`, `Sandbox.launch` of the built entry, `tool.run` | the shell writes blobs, sends requests and runs objects |
+
+The fields of NMIR that the emitter does not read are not carried: the debug section (spans, inline sites,
+variable tables), the source-file table, the optimisation contract, per-function target descriptions, blobs,
+kernels and the external-symbol list. The aux-code meanings and operand-slot roles stay in `NynPlugin.Lower`,
+taken from nyn's MIR definitions at the NMIR v1 pin, as before.
+
+**Run.** The sandbox caps a run's standard output at 16 MiB and the valley's C is 20,962,321 bytes, so the entry
+returns a byte range and the shell asks four times (6 MiB each; the whole emitter runs each time, 12 to 15 s
+natively) and concatenates. The value object is 13,360,517 bytes encoded (9,024,814 nodes); the commit request is
+27 MB of JSON. The C is byte-identical to the compiled-Lean output of `noema-cemit-probe --all`
+(sha256 `afcbc3f5eba690e624e67add9f9f59d19ecd05f361909c62664a0d3d7d8af503`). It holds all 2,878 functions, no
+`ECG_REFUSED` identifier, 24 merged tail-cycle functions `cyc0`..`cyc23` and 111 tail-call sites rewritten into
+jumps (the mechanism of section 9: constant stack, no C frame per tail call).
+
+## 13. The pinned compile and link
+
+Tool objects (`tool.mingw-gcc-compile`, `tool.mingw-gcc-link`), both the MinGW-w64 `gcc.exe` 13.2.0 pinned by
+SHA-256 (`b72bc0885782d829474e411596d69d6e863d4f57b2db806afdba51178f92cfec`) with `cc1`, `collect2`, `as`, `ld`
+and `libwinpthread` pinned as children, run in the AppContainer through `tool.run` (authority `host.tool.run`,
+scope the tool object), limits 8 GiB, 900 s CPU, 900 s wall, 4 processes. The headers and libraries are copied
+into a user-owned read root first.
+
+| Flag | Why |
+|---|---|
+| `-O2` | the optimisation level of nyn's own build of the same program (`-O2` in its build manifest) |
+| `-fwrapv` | nyn integer arithmetic wraps. The emitted C does arithmetic on unsigned types, but 8- and 16-bit operands are promoted to `int`, where a multiply can overflow; `-fwrapv` makes that defined |
+| `-fno-strict-aliasing` | memory is untyped bytes: the same address is read as different types. Loads and stores also go through `memcpy`, and the flag is the second guard |
+| `-ffp-contract=off` | without it GCC may fuse `a*b+c` into an FMA, which rounds differently from nyn's separate multiply and add |
+| `-fno-math-errno` | nyn lowers IEEE `sqrt` to `llvm.sqrt`, which sets no errno; the flag removes GCC's errno branch and fallback call. The results are bit-identical (section 9.5, WG-6270) |
+| `-std=gnu11` | the emitted C uses `__asm__` labels and `__builtin_*` |
+| no `-ffast-math`, no `-O3`, no `-march` | fast-math changes float results; no CPU-specific code, so the executable runs where nyn's does |
+| `-fno-use-linker-plugin`, `-nostdinc` with `-isystem` | gcc loads no LTO plugin and reads only the headers copied into the read root |
+| link: `-Wl,--no-insert-timestamp` | nyn's linker arguments for the target, from the NMIR target description (program `gcc`) |
+| link: `-lkernel32 -lgdi32` | the program's `link_system_library` calls (`tools/nemora_render/build.nyn`); the runtime and effects objects need nothing else (a link with these two libraries succeeds) |
+
+**Traps and checks.** They are emitted explicitly by the lowering, from nyn's MIR semantics, not left to C:
+a `runtime-check` is `if (cond) { nyn_trap(check, site, subject, bound); __builtin_unreachable(); }`
+with the operand counts and comparison rules of section 4.2; a `trap` terminator is the same call with no
+site; shift amounts are masked to the width (the guard precedes every unproven shift, see `ShiftCheck`);
+float-to-integer conversions saturate with NaN to 0 (`ecg_sat_*`).
+
+**Inputs of the link**, pinned by SHA-256 in the provenance record: the compiled object, nyn's
+`nyn_runtime-release.o` (`d5a71aea0e6dde9bef66543bf02442ef6451dadc947c2ffece34ab95df298c22`) and
+`nyn_effects-release.o` (`a20f3d9c6b74e91a37ca30f9e4dfda64e3caeacb50ee70fc0ef6949efd13bcd6`) from the
+golden-1 build (`nyn-consolidate`, `eba54214b`): the trusted runtime and executors of owner decision D3.
+`nyn_trace_registry` (a weak symbol only used for function names in a host trace) stays unresolved; the
+replay of section 13 ran without it. The NMIR's direct libm calls (`acosf`, `powf`, ...) resolve to MinGW's
+libm in the link, where nyn routes some through `nyn_crt_*`; the replay does not exercise them.
+
+**Provenance.** `<exe>.provenance.json` (`builtBy: "noema"`, `exeSha256`, `artifact`, the committed revision's
+snapshot hash, the NMIR file and value-object hashes, the C hash and the compile and link records with the
+argument vectors, the pinned tool trees and the input hashes). It is the record `render.poses` checks
+(`noemaBuiltGate`); it is a claim checked against the repository's list, not a signature.
+
+## 14. Input-side trace replay and the command gate
+
+`noema-nyn-replay` (`plugins/nyn/NynReplay.lean`), for golden-1's trace (`golden1/trace`: 760,868 command lists,
+1,111,613 commands, 760,867 steps):
+
+1. `NynPlugin.HostTrace` parses `steps.bin`. The harness writes the **input projection**: the ARGS, EVENTS and
+   END records and only the blobs the events name (237,059 of them, 103 MB of records). It holds no command and
+   no command payload.
+2. The executable runs in the sandbox with that directory granted read-only, no execute (`NYN_HOST_REPLAY`), an
+   empty directory granted read/write (`NYN_HOST_TRACE`), the recorded arguments, 8 GiB, no GPU, no device. The
+   full trace is never granted, copied or named. nyn's own runtime reads the events, performs no command, and
+   records the commands its program returns.
+3. The harness reads that output trace and compares, per step, every command by family, kind, identity, payload
+   length, payload SHA-256 and blocks, checks that it was fed the recorded events and that the run ended as
+   recorded, and computes the command count and the stream hash (`NoemaShell.Replay.streamText`) itself from
+   both traces.
+4. Every emitted command goes through `Noema.Gate.filter` with `NynPlugin.CommandGate.valleyPolicy`.
+
+This is not the stdin line protocol of `NoemaShell.Replay`: nyn executables speak nyn's trace-directory protocol.
+The definition of WG-6271 is kept (responses in, the exe's own commands compared, trace outside the grants,
+count and hash from the harness). **Gate placement:** the gate runs in the harness, over the stream the exe
+emitted; neither the Lean filter nor its C mirror is compiled into the executable, whose host loop performs its
+commands as nyn's trusted executors do. Evidence class: the filter is *proven* (`filter_eq_allow_iff`,
+`default_deny`, `filter_mono`); the policy and the entry-to-command conversion are plugin code, *tested*; the
+gate sees (family, kind, payload length, block count), not payload contents, so it does not scope file paths.
