@@ -27,6 +27,17 @@ import NynPlugin.FxGpuGraph
 import NynPlugin.FxGpuDevice
 import NynPlugin.FxGpuAgree
 import NynPlugin.FxGpuCases
+import Codegen.Spirv
+import NynPlugin.SpirvKir
+import NynPlugin.SpirvPorts
+import NynPlugin.SpirvArena
+import NynPlugin.SpirvState
+import NynPlugin.SpirvEmit
+import NynPlugin.SpirvControl
+import NynPlugin.SpirvAccess
+import NynPlugin.SpirvDevice
+import NynPlugin.SpirvLower
+import NynPlugin.SpirvManifest
 
 /-!
 # Audit roots (WG-6273)

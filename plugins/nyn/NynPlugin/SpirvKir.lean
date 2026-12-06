@@ -28,6 +28,7 @@ structure KMember where
   owned : Bool
   flat : Bool
   disc : Int
+  deriving Inhabited
 
 /-- One type of the arena closure, field for field the arena's `Type` less its declaration site. -/
 structure KType where
@@ -41,17 +42,20 @@ structure KType where
   reqAlign : Nat
   flags : Nat
   abi : Nat
+  deriving Inhabited
 
 structure KLocal where
   name : String
   ty : Nat
   flags : Nat
+  deriving Inhabited
 
 /-- How one `call` resolved at its own site: callee body, device operation, `march` binding. -/
 structure KSite where
   callee : Option Nat
   op : Option String
   march : Option (String × String)
+  deriving Inhabited
 
 /-- One HIR expression. -/
 structure KExpr where
@@ -65,6 +69,7 @@ structure KExpr where
   cstart : Nat
   ccount : Nat
   site : KSite
+  deriving Inhabited
 
 /-- One reached body. -/
 structure KBody where
@@ -81,6 +86,7 @@ structure KBody where
   ops : Array (String × String)
   unresolved : Array String
   marched : Array String
+  deriving Inhabited
 
 /-- One kernel: its declared shape and every body it reaches, the entry first. -/
 structure KKernel where
@@ -91,6 +97,7 @@ structure KKernel where
   contract : Bool
   bindings : Array (Option (Nat × Nat))
   functions : Array KBody
+  deriving Inhabited
 
 /-- The whole dump. -/
 structure KFile where
