@@ -4,18 +4,25 @@ import Noema.Primitive.Admit
 
 The kernel sees a `primitive` object as its reference definition
 (`Snapshot.toProgram_lowerPrims`).  A backend may *substitute the fast implementation*, but only
-when the operator's `Policy` accepts the status of the agreement evidence (default: `proven`
-only) and the backend can run that kind of implementation:
+when `admission` (`Admit.lean`) accepts it under the operator's `Policy`, which is re-run at every
+compile, not read from the stored status label (WG-6272):
 
-* `FastImpl.prim q`: the substituted definition is the eta-expansion `fn x₁ … xₙ => prim q [x₁ … xₙ]`;
-* `FastImpl.foreign f`: `prim (callForeign f params res)` (only when the backend links foreign symbols);
-* `FastImpl.intrinsic n`: only for intrinsic names the backend declares.
+* the stored statement is the statement rendered from this object (`renderStatement`);
+* a `proven` claim needs the Lean checker's attestation for this very object (`Policy.attested`,
+  filled by the shell from the sandboxed checker, cached by statement hash and checker identity);
+  a persisted `proven` label without an attestation is not substituted;
+* a `decide` claim is re-checked by exhaustive enumeration over its finite domain;
+* a `bounded-verified` claim is re-checked on its listed rows.
+
+The fast paths that can be substituted are kernel primitives (`FastImpl.prim q`): the substituted
+definition is the eta-expansion `fn x₁ … xₙ => prim q [x₁ … xₙ]`.  Foreign and intrinsic fast
+paths have no generated statement and are never substituted.
 
 `specialize` builds the substituted snapshot, `specializeChecked` re-checks it with the verified
 type checker and falls back to the reference definitions if the substitution does not type check,
 so a compiled program is always a *plain definition* program accepted by the checker: kernel
 safety is untouched (`specializeChecked_typed`).  What the substitution preserves *semantically*
-is exactly what the agreement evidence says; that is the trusted part, recorded in `docs/SECURITY.md`.
+is what the admitted evidence says; that is the trusted part, recorded in `docs/SECURITY.md`.
 The Wasm backend always uses the reference definitions (`Snapshot.lowerPrims`).
 -/
 namespace Noema.Primitive
@@ -24,10 +31,13 @@ namespace Noema.Primitive
 structure Policy where
   /-- statuses of agreement evidence under which a fast path may replace the reference -/
   accept : List VStatus := [.proven]
-  /-- whether the backend links trusted foreign symbols -/
+  /-- whether the backend links trusted foreign symbols (no effect on kernel primitives) -/
   foreignLinked : Bool := false
   /-- backend intrinsics -/
   intrinsics : List String := []
+  /-- `proven` agreement proofs the sandboxed checker accepted for these objects (by id and
+  content).  Empty unless the shell attested them for the revision being compiled. -/
+  attested : List (ObjId × PrimitiveDecl) := []
   deriving Repr, Inhabited
 
 inductive Choice where
@@ -35,21 +45,16 @@ inductive Choice where
   | reference (why : String)
   deriving Repr, DecidableEq, Inhabited
 
-/-- Which implementation a backend uses for a primitive under a policy. -/
-def _root_.Noema.PrimitiveDecl.choice (pol : Policy) (d : PrimitiveDecl) : Choice :=
-  match d.fast with
-  | none => .reference "no fast implementation declared"
-  | some f =>
-    match d.agreement with
-    | none => .reference "no agreement evidence"
-    | some a =>
-      if !pol.accept.contains a.status then
-        .reference s!"agreement evidence is '{statusLabel a.status}'; the operator policy accepts only {pol.accept.map statusLabel}"
-      else
-        match f with
-        | .prim _ => .fast f
-        | .foreign _ => if pol.foreignLinked then .fast f else .reference "the backend does not link foreign symbols"
-        | .intrinsic n => if pol.intrinsics.contains n then .fast f else .reference s!"the backend has no intrinsic '{n}'"
+/-- Which implementation a backend uses for a primitive under a policy.  The fast path is chosen
+only when `admission` accepts it now. -/
+def _root_.Noema.PrimitiveDecl.choice (pol : Policy) (id : ObjId) (P : Program) (d : PrimitiveDecl) :
+    Choice :=
+  match admission pol.accept pol.attested P id d with
+  | some why => .reference why
+  | none =>
+    match d.fast with
+    | some f => .fast f
+    | none => .reference "no fast implementation declared"
 
 def mkCurried : List Ty → Ty → Ty
   | [], r => r
@@ -72,18 +77,19 @@ def fastDef (d : PrimitiveDecl) (f : FastImpl) : Option DefDecl :=
   | .intrinsic _ => none
 
 /-- What a primitive object becomes in the specialised snapshot. -/
-def _root_.Noema.PrimitiveDecl.compiled (pol : Policy) (d : PrimitiveDecl) : DefDecl :=
-  match d.choice pol with
+def _root_.Noema.PrimitiveDecl.compiled (pol : Policy) (id : ObjId) (P : Program) (d : PrimitiveDecl) :
+    DefDecl :=
+  match d.choice pol id P with
   | .fast f => (fastDef d f).getD d.ref
   | .reference _ => d.ref
 
-def specializeObj (pol : Policy) : SemObject → SemObject
-  | .primitive d => .defn (d.compiled pol)
+def specializeObj (pol : Policy) (P : Program) (id : ObjId) : SemObject → SemObject
+  | .primitive d => .defn (d.compiled pol id P)
   | o => o
 
 /-- Replace each primitive by the definition the backend compiles. -/
 def specialize (pol : Policy) (s : Snapshot) : Snapshot :=
-  ⟨s.entries.map fun e => (e.1, specializeObj pol e.2)⟩
+  ⟨s.entries.map fun e => (e.1, specializeObj pol s.toProgram e.1 e.2)⟩
 
 /-- `specialize`, falling back to the reference definitions if the substituted program does not
 type check. -/
@@ -104,48 +110,63 @@ def report (pol : Policy) (s : Snapshot) : List (ObjId × Choice) :=
   s.entries.filterMap fun e =>
     match e.2 with
     | .primitive d =>
-      some (e.1, if substitutionKept pol s then d.choice pol
+      some (e.1, if substitutionKept pol s then d.choice pol e.1 s.toProgram
                  else .reference "the fast-path substitution did not type check")
     | _ => none
 
 /-! ## Theorems -/
 
-/-- Without any usable fast path the specialisation is the reference reading. -/
-theorem choice_reference_compiled (pol : Policy) (d : PrimitiveDecl) (why : String)
-    (h : d.choice pol = .reference why) : d.compiled pol = d.ref := by
+/-- Without a usable fast path the compiled definition is the reference definition. -/
+theorem choice_reference_compiled (pol : Policy) (id : ObjId) (P : Program) (d : PrimitiveDecl)
+    (why : String) (h : d.choice pol id P = .reference why) : d.compiled pol id P = d.ref := by
   simp [PrimitiveDecl.compiled, h]
 
-/-- The default policy never substitutes a fast path whose evidence is not `proven`. -/
-theorem choice_default_needs_proven (d : PrimitiveDecl) (f : FastImpl)
-    (h : d.choice {} = .fast f) : ∃ a, d.agreement = some a ∧ a.status = .proven := by
-  unfold PrimitiveDecl.choice at h
-  cases hf : d.fast with
-  | none => simp [hf] at h
-  | some f' =>
-    cases ha : d.agreement with
-    | none => simp [hf, ha] at h
-    | some a =>
-      refine ⟨a, rfl, ?_⟩
-      simp only [hf, ha] at h
-      split at h
-      · cases h
-      · rename_i hn
-        simpa [Policy.accept] using hn
+/-- A fast path is chosen only if admission accepted it, and admission accepts only the policy's
+statuses: under the default policy the evidence is `proven`. -/
+theorem admission_none_agreement (accept : List VStatus) (att : List (ObjId × PrimitiveDecl))
+    (P : Program) (id : ObjId) (d : PrimitiveDecl) (f : FastImpl) (hf : d.fast = some f)
+    (h : admission accept att P id d = none) : ∃ a, d.agreement = some a ∧ a.status ∈ accept := by
+  unfold admission at h
+  simp only [hf] at h
+  cases ha : d.agreement with
+  | none => simp [ha] at h
+  | some a =>
+    refine ⟨a, rfl, ?_⟩
+    simp only [ha] at h
+    split at h
+    · simp at h
+    · rename_i hacc
+      simpa using hacc
 
-/-- A policy that accepts nothing always compiles the reference definition. -/
-theorem choice_accept_none (d : PrimitiveDecl) (fl : Bool) (ins : List String) :
-    ∃ why, d.choice ⟨[], fl, ins⟩ = .reference why := by
-  cases hc : d.choice ⟨[], fl, ins⟩ with
-  | reference w => exact ⟨w, rfl⟩
-  | fast f' =>
-    exfalso
-    unfold PrimitiveDecl.choice at hc
+/-- The default operator policy never substitutes a fast path whose evidence is not `proven`. -/
+theorem choice_default_needs_proven (d : PrimitiveDecl) (id : ObjId) (P : Program) (f : FastImpl)
+    (h : d.choice {} id P = .fast f) : ∃ a, d.agreement = some a ∧ a.status = .proven := by
+  unfold PrimitiveDecl.choice at h
+  cases hadm : admission ({} : Policy).accept ({} : Policy).attested P id d with
+  | some w => simp [hadm] at h
+  | none =>
+    simp only [hadm] at h
     cases hf : d.fast with
-    | none => simp [hf] at hc
-    | some f =>
+    | none => simp [hf] at h
+    | some f' =>
+      simp only [hf] at h
+      obtain ⟨a, ha, hmem⟩ := admission_none_agreement _ _ P id d f' hf hadm
+      refine ⟨a, ha, ?_⟩
+      simpa [Policy.accept] using hmem
+
+/-- A policy that accepts no evidence always compiles the reference definition. -/
+theorem choice_accept_none (d : PrimitiveDecl) (fl : Bool) (ins : List String) (id : ObjId)
+    (P : Program) : ∃ why, d.choice ⟨[], fl, ins, []⟩ id P = .reference why := by
+  cases hf : d.fast with
+  | none => exact ⟨"no fast implementation declared", by simp [PrimitiveDecl.choice, admission, hf]⟩
+  | some f =>
+    have hne : admission [] [] P id d ≠ none := by
       cases ha : d.agreement with
-      | none => simp [hf, ha] at hc
-      | some a => simp [hf, ha] at hc
+      | none => simp [admission_needs_evidence [] [] P id d f hf ha]
+      | some a => exact admission_policy [] [] P id d f a hf ha (by simp)
+    cases h : admission [] [] P id d with
+    | some w => exact ⟨w, by simp [PrimitiveDecl.choice, h]⟩
+    | none => exact absurd h hne
 
 theorem checkEntries_nil_of_forall {P : Program} : (es : List (ObjId × SemObject)) →
     (∀ id o, (id, o) ∈ es → Check.checkObject P id o = .ok ()) → Check.checkEntries P es = []
@@ -198,14 +219,14 @@ theorem specializeChecked_typed (pol : Policy) {s : Snapshot} (h : Check.checkSn
 /-- With a policy that accepts no evidence, the compiled snapshot is the reference reading,
 on every object. -/
 theorem specialize_accept_none (fl : Bool) (ins : List String) (s : Snapshot) :
-    specialize ⟨[], fl, ins⟩ s = s.lowerPrims := by
+    specialize ⟨[], fl, ins, []⟩ s = s.lowerPrims := by
   unfold specialize Snapshot.lowerPrims
   congr 1
   apply List.map_congr_left
   intro e _
   cases hq : e.2 with
   | primitive d =>
-    obtain ⟨why, hw⟩ := choice_accept_none d fl ins
+    obtain ⟨why, hw⟩ := choice_accept_none d fl ins e.1 s.toProgram
     simp [specializeObj, SemObject.asDef, PrimitiveDecl.compiled, hw]
   | _ => simp [specializeObj, SemObject.asDef]
 

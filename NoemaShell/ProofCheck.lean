@@ -391,24 +391,45 @@ def evidenceCheck (repo : System.FilePath) (_sv : Server) (p : J) :
 /-! ## Attesting primitive agreement proofs for a commit -/
 
 /-- The `primAgree` obligation a primitive object declares, with its proof (only for a `proven`
-claim backed by `Evidence.leanTerm`). -/
+claim backed by `Evidence.leanTerm`).  The statement is the one rendered from the object
+(`Primitive.renderStatement`), never the stored text: admission refuses stored text that differs. -/
 def primObligation (pd : PrimitiveDecl) : Option (Noema.Evidence.Obligation × String) :=
-  match pd.fast, pd.agreement with
-  | some _, some a =>
+  match pd.agreement, (Primitive.renderStatement pd).toOption with
+  | some a, some r =>
     match a.status, a.evidence with
-    | .proven, .leanTerm proof => some (.primAgree a.binders a.fast a.reference, proof)
+    | .proven, .leanTerm proof => some (.primAgree r.binders r.fast r.reference, proof)
     | _, _ => none
   | _, _ => none
 
-/-- Before a transaction request is handled: run the sandboxed checker on the agreement proof of
-every primitive the request writes, and record those it accepts in the commit policy
-(`CommitPolicy.primAttested`), for this request only.  A proof the checker refuses leaves the
-primitive unattested, so the pure gate refuses its `proven` claim. -/
+/-- The `proven` agreement of each primitive of a snapshot that the sandboxed checker accepts for its
+rendered statement.  Verdicts are cached by statement, proof and checker identity (`check`). -/
+def attestSnapshot (repo : System.FilePath) (s : Snapshot) : IO (List (ObjId × PrimitiveDecl)) := do
+  let mut att : List (ObjId × PrimitiveDecl) := []
+  for e in s.entries do
+    if let .primitive pd := e.2 then
+      if let some (o, proof) := primObligation pd then
+        match ← check repo o proof with
+        | .proven .. => att := att ++ [(e.1, pd)]
+        | .refused .. => pure ()
+  pure att
+
+/-- Before a request is handled: the checker's verdicts on the primitives the request reads.
+A transaction attests the agreement proofs it writes (`CommitPolicy.primAttested`, for this request
+only).  Compile and plan requests (`exec.native`, `primitive.plan`) attest every primitive of the
+revision they read (`Primitive.Policy.attested`), so a persisted `proven` label is substituted only
+when the checker accepts its statement now. -/
 def attestPrimitives (repo : System.FilePath) (sv : Server) (req : J) : IO Server := do
   match req.get? "method" with
   | some (.str m) =>
-    if m != "txn.commit" && m != "txn.preview" && m != "txn.propose" then return sv
     let params := (req.get? "params").getD (.obj [])
+    if m == "exec.native" || m == "primitive.plan" then
+      match revOf sv.api params with
+      | .ok rv =>
+        let att ← attestSnapshot repo rv.snapshot
+        return { sv with api := { sv.api with primPolicy := { sv.api.primPolicy with attested := att } } }
+      | .error _ => return sv
+    else if m != "txn.commit" && m != "txn.preview" && m != "txn.propose" then return sv
+    else
     match params.get? "ops" with
     | none => return sv
     | some opsJ =>

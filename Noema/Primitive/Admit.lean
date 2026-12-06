@@ -1,3 +1,4 @@
+import Noema.Primitive.Agreement
 import Noema.Core.Check
 import Noema.Core.Machine
 /-!
@@ -11,9 +12,13 @@ only if
   types, reference body of exactly that type, fast implementation of the declared signature) —
   this is part of the ordinary validation of every transaction;
 * **a claimed fast path has agreement evidence that the commit policy accepts and that really
-  supports its label** (`admission`):
+  supports its label, for the statement rendered from this object** (`admission`, WG-6272): the
+  stored `binders`/`fast`/`reference` text must equal `renderStatement pd` (`statementCheck`), so
+  a proof about another function cannot be attached; the fast path must be a kernel primitive;
   * `proven` needs `Evidence.leanTerm` and the shell's attestation (`attested`) that the pinned,
-    sandboxed Lean accepted that proof of the declared obligation *in this request*;
+    sandboxed Lean accepted that proof of the rendered obligation *in this request* (compile
+    attests again, through the cached checker verdict); `Evidence.decide` (finite domains only) is
+    instead enumerated here on the reference machine, and needs no attestation;
   * `boundedVerified` (tested / differential) needs `Evidence.bounded` rows and a *kernel*
     differential run: for every row the kernel primitive and the reference definition (run on the
     reference machine) must agree, and at least one row must exist; foreign and intrinsic fast
@@ -80,6 +85,32 @@ def probeRows (cap : Nat) : List Ty → List (List Lit)
   | [] => [[]]
   | t :: ts => ((probeLits t).flatMap fun l => (probeRows cap ts).map (l :: ·)).take cap
 
+/-- The stored statement text must be the rendering of the object (`renderStatement`): a Lean proof
+is checked against the statement of this fast path and this reference definition, and no other. -/
+def statementCheck (a : PrimAgreement) (pd : PrimitiveDecl) : Option String :=
+  match renderStatement pd with
+  | .error why => some s!"no agreement statement is generated for this fast path: {why}"
+  | .ok r =>
+    if a.binders != r.binders || a.fast != r.fast || a.reference != r.reference then
+      some "the stored agreement statement differs from the statement generated from this primitive's fast path and reference definition"
+    else none
+
+/-- What an accepted stored statement means: its text is exactly the rendering of the object. -/
+theorem statementCheck_none (a : PrimAgreement) (pd : PrimitiveDecl) (h : statementCheck a pd = none) :
+    ∃ r, renderStatement pd = .ok r ∧ a.binders = r.binders ∧ a.fast = r.fast ∧ a.reference = r.reference := by
+  unfold statementCheck at h
+  cases hr : renderStatement pd with
+  | error e => simp [hr] at h
+  | ok r =>
+    simp only [hr] at h
+    split at h
+    · simp at h
+    · rename_i hc
+      refine ⟨r, rfl, ?_, ?_, ?_⟩
+      · exact Classical.byContradiction fun hne => hc (by simp [bne_iff_ne, hne])
+      · exact Classical.byContradiction fun hne => hc (by simp [bne_iff_ne, hne])
+      · exact Classical.byContradiction fun hne => hc (by simp [bne_iff_ne, hne])
+
 /-- `none` when the primitive's fast path is admissible, otherwise the reason it is refused. -/
 def admission (accept : List VStatus) (attested : List (ObjId × PrimitiveDecl)) (P : Program)
     (id : ObjId) (pd : PrimitiveDecl) : Option String :=
@@ -90,8 +121,11 @@ def admission (accept : List VStatus) (attested : List (ObjId × PrimitiveDecl))
     | none => some "a fast path needs agreement evidence"
     | some a =>
       if !accept.contains a.status then
-        some s!"agreement evidence is '{statusLabel a.status}', which the commit policy does not accept for a fast path"
+        some s!"agreement evidence is '{statusLabel a.status}', which the policy does not accept for a fast path"
       else
+        match statementCheck a pd with
+        | some why => some why
+        | none =>
         match a.status, a.evidence with
         | .proven, .leanTerm _ =>
           if !decide ((id, pd) ∈ attested) then
@@ -104,6 +138,14 @@ def admission (accept : List VStatus) (attested : List (ObjId × PrimitiveDecl))
               if (probeRows 512 (Check.Ty.curried pd.ref.ty).1).all (rowAgrees P id 100000 q (Check.Ty.curried pd.ref.ty).1) then none
               else some "the proof is accepted, but the fast kernel primitive disagrees with the reference definition on a probe input: the proven statement does not describe this reference definition"
             | _ => none
+        | .proven, .decide fuel =>
+          -- exhaustive decide: every argument tuple of a finite domain, on the reference machine
+          match f, finiteRows (Check.Ty.curried pd.ref.ty).1 with
+          | .prim q, some rows =>
+            if rows.all (rowAgrees P id fuel q (Check.Ty.curried pd.ref.ty).1) then none
+            else some "exhaustive check: the fast kernel primitive disagrees with the reference definition on an input of the finite domain"
+          | .prim _, none => some "exhaustive decide needs a finite domain (bool, u8, u16 arguments, at most 65536 tuples)"
+          | _, _ => some "exhaustive decide needs a kernel primitive as fast path"
         | .boundedVerified, .bounded rows fuel =>
           match f with
           | .prim q =>
@@ -142,19 +184,23 @@ theorem admission_policy (accept : List VStatus) (attested : List (ObjId × Prim
     admission accept attested P id pd ≠ none := by
   simp [admission, hf, ha, hs]
 
-/-- A `proven` claim is admitted only with the checker's attestation for this very object. -/
+/-- A `proven` claim backed by a Lean proof is admitted only with the checker's attestation for this
+very object.  (Exhaustive `decide` evidence needs no attestation: see `admission`.) -/
 theorem admission_proven_attested (accept : List VStatus) (attested : List (ObjId × PrimitiveDecl))
-    (P : Program) (id : ObjId) (pd : PrimitiveDecl) (f : FastImpl) (a : PrimAgreement)
+    (P : Program) (id : ObjId) (pd : PrimitiveDecl) (f : FastImpl) (a : PrimAgreement) (t : String)
     (hf : pd.fast = some f) (ha : pd.agreement = some a) (hp : a.status = .proven)
+    (he : a.evidence = .leanTerm t)
     (hok : admission accept attested P id pd = none) : (id, pd) ∈ attested := by
   unfold admission at hok
   simp only [hf, ha] at hok
   split at hok
   · simp at hok
-  · rw [hp] at hok
-    split at hok
-    all_goals first
-      | (split at hok <;> simp_all)
-      | simp_all
+  · split at hok
+    · simp at hok
+    · simp only [hp, he] at hok
+      split at hok
+      · simp at hok
+      · rename_i hn
+        simpa using hn
 
 end Noema.Primitive

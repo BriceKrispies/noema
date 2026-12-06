@@ -672,7 +672,7 @@ def mPrimitivePlan : Method :=
     run := pure_ fun st p => do
       let rv ← revOf st p
       let wasm := match p.get? "backend" with | some (.str "wasm") => true | _ => false
-      let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else st.primPolicy
+      let pol : Primitive.Policy := if wasm then ⟨[], false, [], []⟩ else st.primPolicy
       .ok (.obj [("rev", .num rv.id), ("backend", .str (if wasm then "wasm" else "native")),
                  ("primitives", encPrimReport pol rv.snapshot),
                  ("guarantee", .str "Noema.Primitive.specializeChecked_typed")]) }

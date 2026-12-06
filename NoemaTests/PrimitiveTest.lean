@@ -81,6 +81,26 @@ def main : IO UInt32 := do
   let s' := s.lowerPrims
   bad := bad + tally (← report (s.toProgram.def? "p" == s'.toProgram.def? "p" && (s'.toProgram.def? "p").isSome)
     "kernel view: the primitive is its reference definition (Snapshot.toProgram_lowerPrims)")
+  -- exhaustive decide over a finite domain (u8): an agreeing fast path is admitted; a changed fast
+  -- path is refused by the exhaustive check; stale evidence for the old fast path is refused by the
+  -- stored-statement check
+  let refNot : DefDecl := { params := 0, ty := .arrow .u8 [] .u8,
+                            body := .fn .u8 [] .u8 (.prim (.iUn .not .u8) [.var 0]) }
+  let pdNot : PrimitiveDecl := { ref := refNot, fast := some (.prim (.iUn .not .u8)), agreement := none }
+  let withDecide (pd : PrimitiveDecl) : PrimitiveDecl :=
+    match Primitive.renderStatement pd with
+    | .ok r => { pd with agreement := some { status := .proven, evidence := .decide 100000,
+                                              binders := r.binders, fast := r.fast, reference := r.reference } }
+    | .error _ => pd
+  let pNot0 : Program := (Snapshot.empty.insert "f" (.primitive pdNot)).toProgram
+  let changedFast : PrimitiveDecl := { pdNot with fast := some (.prim (.iUn .neg .u8)) }
+  let admitsOk := (Primitive.admission [.proven] [] pNot0 "f" (withDecide pdNot)) == none
+  let refusesChanged := (Primitive.admission [.proven] [] pNot0 "f" (withDecide changedFast)).isSome
+  let refusesStale := (Primitive.admission [.proven] [] pNot0 "f"
+    { changedFast with agreement := (withDecide pdNot).agreement }).isSome
+  bad := bad + tally (← report admitsOk "decide: an agreeing u8 fast path is admitted by exhaustive enumeration")
+  bad := bad + tally (← report refusesChanged "decide: a changed u8 fast path is refused by the exhaustive check")
+  bad := bad + tally (← report refusesStale "decide: a changed fast path with the old evidence is refused (stored statement)")
   -- the demo
   let text ← IO.FS.readFile (repo / "examples" / "rpc" / "primitive-f32.jsonl")
   let lines := (text.splitOn "\n").filter (· ≠ "")
@@ -108,7 +128,7 @@ def main : IO UInt32 := do
   bad := bad + tally (← report (str? p2 ["choice"] == some "fast" && str? p2 ["evidence"] == some "proven")
     "2 (b) default policy: proven primitive compiles its fast path")
   bad := bad + tally (← report (str? t2 ["choice"] == some "reference" && str? t2 ["evidence"] == some "bounded-verified"
-      && (str? t2 ["reason"]).any (hasSub · "accepts only"))
+      && (str? t2 ["reason"]).any (hasSub · "does not accept"))
     "2 (b) default policy: tested primitive compiles the reference definition, with the reason" (t2.render))
   bad := bad + tally (← report (str? (planEntry (res 3) "prim.f32.neg") ["choice"] == some "reference")
     "3 Wasm: reference definition only")
@@ -137,6 +157,9 @@ def main : IO UInt32 := do
     "11 fast path without evidence: refused")
   bad := bad + tally (← report (rejection 12 == some "invalid" && hasSub (ans 12).render "different signature")
     "12 fast path of the wrong signature: rejected by the checker")
+  -- a valid proof about another function (the stored statement is the negation; the fast path is abs)
+  bad := bad + tally (← report (rejection 15 == some "primitiveRefused" && hasSub (ans 15).render "stored agreement statement differs")
+    "15 (c) stored statement of another function, with a valid proof of it: refused" (cut (ans 15).render 400))
   -- the commit state: only the admitted revision exists
   let heads := st.api.store.revs.length
   bad := bad + tally (← report (heads == 3) s!"rejections left the store unchanged (revisions: {heads})")
@@ -156,8 +179,16 @@ def main : IO UInt32 := do
     match (run s.toProgram 1000000 (Config.start entry)).1 with
     | .value v => v.fmt
     | _ => "no value"
-  let fastS := Primitive.specializeChecked {} snap
-  let refS := Primitive.specializeChecked ⟨[], false, []⟩ snap
+  -- compile re-checks admission: the checker's verdicts on the revision's proofs are the attestation
+  let att ← ProofCheck.attestSnapshot repo snap
+  bad := bad + tally (← report (att.length == 1 && att.all (fun (id, _) => id == "prim.f32.neg"))
+    "14 compile: the sandboxed checker attests exactly the proven primitive of the revision" s!"{att.map (·.1)}")
+  let fastS := Primitive.specializeChecked { attested := att } snap
+  let refS := Primitive.specializeChecked ⟨[], false, [], []⟩ snap
+  -- a persisted `proven` label without an attestation is not substituted
+  bad := bad + tally (← report ((Primitive.report {} snap).all fun (_, c) =>
+      match c with | .reference _ => true | .fast _ => false)
+    "14 compile without attestation: no fast path is substituted for a proven label")
   bad := bad + tally (← report ((match Check.checkSnapshot fastS with | .ok () => true | .error _ => false) &&
     (match Check.checkSnapshot refS with | .ok () => true | .error _ => false))
     "14 compiled snapshots (fast and reference) type check")

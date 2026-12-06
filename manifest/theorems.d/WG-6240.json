@@ -74,7 +74,7 @@
  },
  {
   "id": "Noema.Primitive.specialize_accept_none",
-  "statement": "specialize <[], fl, ins> s = s.lowerPrims",
+  "statement": "specialize <[], fl, ins, []> s = s.lowerPrims",
   "intent": "A policy that accepts no evidence compiles the reference definitions everywhere (the Wasm backend's setting)",
   "module": "Noema.Primitive.Plan",
   "depends_on": [
@@ -85,7 +85,7 @@
  },
  {
   "id": "Noema.Primitive.choice_accept_none",
-  "statement": "exists why, d.choice <[], fl, ins> = reference why",
+  "statement": "exists why, d.choice <[], fl, ins, []> id P = reference why",
   "intent": "No accepted evidence status means no fast path",
   "module": "Noema.Primitive.Plan",
   "depends_on": [],
@@ -94,7 +94,7 @@
  },
  {
   "id": "Noema.Primitive.choice_default_needs_proven",
-  "statement": "d.choice {} = fast f -> d.agreement = some a with a.status = proven",
+  "statement": "d.choice {} id P = fast f -> d.agreement = some a with a.status = proven",
   "intent": "Under the default operator policy a fast path is substituted only with proven agreement evidence",
   "module": "Noema.Primitive.Plan",
   "depends_on": [],
@@ -103,7 +103,7 @@
  },
  {
   "id": "Noema.Primitive.choice_reference_compiled",
-  "statement": "d.choice pol = reference why -> d.compiled pol = d.ref",
+  "statement": "d.choice pol id P = reference why -> d.compiled pol id P = d.ref",
   "intent": "Without a usable fast path the compiled definition is the reference definition",
   "module": "Noema.Primitive.Plan",
   "depends_on": [],
@@ -139,7 +139,7 @@
  },
  {
   "id": "Noema.Primitive.admission_proven_attested",
-  "statement": "a.status = proven -> admission accept attested P id pd = none -> (id, pd) in attested",
+  "statement": "pd.fast = some f -> pd.agreement = some a -> a.status = proven -> a.evidence = leanTerm t -> admission accept attested P id pd = none -> (id, pd) in attested",
   "intent": "A proven claim is admitted only for an object the shell's sandboxed Lean checker attested in this request",
   "module": "Noema.Primitive.Admit",
   "depends_on": [],

@@ -194,7 +194,8 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   closed Noema definition whose type is a curried pure function type over base types; this is
   the semantics), an optional *fast implementation* (`FastImpl`: an existing kernel `Prim`, a
   `foreign` object, or a backend intrinsic name) and *agreement evidence* (`PrimAgreement`: a
-  claimed `VStatus`, an `Evidence`, and for a Lean proof the `primAgree` obligation text).
+  claimed `VStatus`, an `Evidence`, and the `binders/fast/reference` text, which must be the statement
+  rendered from the object: `Noema.Primitive.renderStatement`, WG-6272).
   Programs call it by `ref` like a definition; the kernel's view of a snapshot
   (`Snapshot.toProgram`) gives a primitive object its reference definition, so the checker types
   it by the declared type, the reference machine evaluates the reference body and every kernel
@@ -203,10 +204,12 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   **Admission rule** (transaction gate, `Noema.Primitive.admission`): the declaration must type
   check (`Check.checkPrimitiveShape` and the reference body, the ordinary validation); a fast path
   needs agreement evidence whose status the commit policy accepts (`CommitPolicy.primAccept`,
-  default `proven`, `bounded-verified`) *and* that supports its label: `proven` needs
+  default `proven`, `bounded-verified`), whose stored text is the rendered statement of this
+  object (`statementCheck`), and that supports its label: `proven` needs
   `Evidence.leanTerm` that the shell's sandboxed Lean accepted for this request
   (`CommitPolicy.primAttested`, set by `NoemaShell.ProofCheck.attestPrimitives`, empty for the pure
-  core) and a clean kernel differential probe over boundary values; `bounded-verified` needs
+  core) and a clean kernel differential probe over boundary values, or `Evidence.decide` on a finite
+  domain that the kernel primitive and the reference agree on for every argument tuple; `bounded-verified` needs
   `Evidence.bounded` rows on which the kernel primitive and the reference definition (run on the
   reference machine) agree; `assumed` needs `Evidence.assume`. Anything else is a structured
   `primitiveRefused` rejection (or `invalid` with the type error). **Backends**

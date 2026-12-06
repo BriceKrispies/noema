@@ -1,0 +1,20 @@
+[
+  {
+    "capability": "primitive agreement generated from the object: statement rendered from the reference definition and the kernel fast path; stored text must match; compile re-checks admission; exhaustive decide over finite domains",
+    "status": "implemented",
+    "modules": [
+      "Noema.Primitive.Agreement",
+      "Noema.Primitive.Admit",
+      "Noema.Primitive.Plan",
+      "NoemaShell.ProofCheck",
+      "NoemaShell.Rpc"
+    ],
+    "limitations": [
+      "The Lean denotation Noema.Primitive.denote of the quoted reference is not proven equal to Noema.run; machine agreement is checked by decide, bounded rows and the boundary probe",
+      "The generated statement covers fast paths that are kernel primitives (FastImpl.prim) and references in the quoted fragment (fn without effects, var, lit, prim) over base types; foreign and intrinsic fast paths are refused",
+      "decide evidence is limited to finite domains (bool, u8, u16 arguments; at most 65536 tuples)",
+      "Compile re-runs the checker on the proven primitives of the revision it reads; verdicts are cached by statement, proof, limits and checker identity (Noema.olean hash included)",
+      "The native backend's code is covered by Native.sound against Prim.eval and by the Noema.olean hash in the checker identity, not by a separate hash of the emitted code"
+    ]
+  }
+]

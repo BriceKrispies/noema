@@ -484,31 +484,61 @@ trusted, and what is not:
   reference machine.
 * **A fast path is trusted exactly as far as its agreement evidence is.** The compiled program is
   always a plain definition program accepted by the checker (`specializeChecked_typed`); what
-  the substitution preserves *semantically* is what the evidence says.
-  * `proven`: a Lean proof of `∀ args, fast args = reference args` checked by `evidence.check`
-    (the pinned Lean in the OS sandbox, `Noema.Evidence.Obligation.primAgree`). The statement is
-    text written by the author in terms of `Noema.Prim.eval`; the checker does **not** derive it
-    from the reference body or the fast path. The gate therefore also runs a kernel differential
-    probe over boundary values (zeros, ones, extremes, ±0, ±inf, NaN, subnormals) between the
-    kernel primitive and the reference definition run on the reference machine, which refuses a
-    proof about a different function; it is not a proof that the statement describes the body.
-    The Lean checker, its toolchain and `Noema.olean` are trusted as in "Checking Lean proof
-    evidence".
-  * `bounded-verified` (tested / differential): agreement on the listed inputs only, checked by
-    the reference machine; says nothing about other inputs.
-  * `assumed`: a recorded claim, never checked; refused for fast paths by the default commit
-    policy.
-* **Who can attest.** `CommitPolicy.primAttested` is set only by the shell, per request, from the
-  sandboxed checker's verdict on the proofs that very request carries, and cleared afterwards. A
-  caller cannot supply it; the pure core alone never admits a `proven` fast path
-  (`admission_proven_attested`).
+  the substitution preserves *semantically* is what the admitted evidence says.
+
+### Primitive agreement (WG-6272)
+
+What is checked, and what is not:
+
+* **The statement is rendered from the object, not stored by the author.** `renderStatement`
+  (`Noema/Primitive/Agreement.lean`) quotes the reference definition as a `Noema.Expr` term and
+  the fast kernel primitive (`FastImpl.prim q`) as a `Noema.Prim` term, and produces
+  `∀ x0 … xn, (fast) x0 … xn = (reference) x0 … xn` with the binders typed by the reference's
+  parameter types (bool, str, int, fixed-width integers, floats). The quoted fragment is `fn`
+  (effect-free), `var`, `lit` and `prim`; a reference outside it, a foreign or intrinsic fast path,
+  or a non-base parameter type has no generated statement and its fast path is refused.
+* **Stored text must be that rendering.** Admission (`statementCheck`, theorem
+  `statementCheck_none`) refuses a `PrimAgreement` whose `binders`, `fast` or `reference` differs
+  from the rendering of the object. A proof about another function therefore cannot be attached to
+  this object, whatever its evidence says. A change of the reference or of the fast path changes
+  the rendering, so the old evidence no longer applies and the fast path is refused until it is
+  re-admitted.
+* **`proven` by Lean proof** (`Evidence.leanTerm`): the proof is checked by `evidence.check` against
+  the rendered statement (the pinned Lean in the OS sandbox). Compile (`primitive.plan`,
+  `exec.native`) re-runs the checker on the proven primitives of the revision it reads
+  (`ProofCheck.attestSnapshot`, `Policy.attested`); the verdict is cached by statement, proof,
+  limits and checker identity (Lean hash and version, `Noema.olean` hash), so a changed statement
+  or checker is checked again. A persisted `proven` label without such an attestation is not
+  substituted. The Lean checker, its toolchain and `Noema.olean` are trusted as in "Checking Lean
+  proof evidence".
+* **`proven` by exhaustive decide** (`Evidence.decide`): only for finite domains (bool, u8, u16
+  arguments; at most 65536 argument tuples). Admission evaluates the rendered reference on the
+  reference machine (`Noema.run`) and the kernel primitive on every tuple, and requires agreement on
+  all of them. This needs no Lean checker and is re-run at every compile. It is exhaustive for the
+  machine and the kernel primitive, and says nothing about the native code (see the next item).
+* **`bounded-verified`**: the listed rows, run on the reference machine, must agree. Agreement on
+  those inputs only.
+* **Boundary probe.** A `proven` leanTerm claim also passes a probe over boundary values (zeros,
+  ones, extremes, ±0, ±inf, NaN, subnormals) on the reference machine, as a second line of
+  defence. It is a sample, not a proof.
+* **What is not proven.** The Lean denotation `Noema.Primitive.denote` of the quoted reference
+  (used by `runFn` in the generated statement) is not linked by a theorem to `Noema.run`. A Lean
+  proof therefore establishes agreement with the denotation of the quoted body; agreement with the
+  machine is what `decide`, the bounded rows and the probe check. The native backend's code
+  (`Prim.native?`) is covered by `Native.sound`, proven against `Prim.eval`, not by the
+  attestation. Backend code changes are detected through the checker identity, which includes
+  the `Noema.olean` hash (the native term text is compiled into that olean).
+* **Who can attest.** `CommitPolicy.primAttested` (for a commit) and `Policy.attested` (for
+  compile) are set only by the shell, per request, from the sandboxed checker's verdicts, and
+  cleared afterwards. A caller cannot supply them; the pure core alone never admits a `proven`
+  leanTerm fast path (`admission_proven_attested`).
 * **Two policies, two decisions.** The commit policy decides what evidence a *commit* accepts for
   a fast path; the operator's `--prim-accept` (default `proven` only) decides what evidence lets a
   *backend* use it. `bounded-verified` evidence is therefore committed but compiled as the
   reference definition unless the operator opts in. Wasm always compiles reference definitions.
-* **Foreign and intrinsic fast paths** add their own trust (the foreign symbol is trusted code, an
-  intrinsic is backend code) and cannot carry differential evidence, as the reference machine
-  cannot run them; no backend substitutes them today.
+* **Foreign and intrinsic fast paths** have no generated statement and are refused as fast paths
+  (`renderStatement` reports why). Their trust (the foreign symbol is trusted code, an intrinsic is
+  backend code) is therefore not admitted by any evidence today.
 
 ## Process trees (WG-6245)
 

@@ -129,7 +129,7 @@ def prepare (sv : Server) (permitted : Policy) (p : J) (wasm : Bool := false) :
     | .error es => throw (eType, s!"revision {rv.id} does not type check ({es.length} objects)", .null)
     | .ok () => pure ()
     -- primitives: the fast path only under the operator's policy (never for Wasm); every choice is reported
-    let pol : Primitive.Policy := if wasm then ⟨[], false, []⟩ else sv.api.primPolicy
+    let pol : Primitive.Policy := if wasm then ⟨[], false, [], []⟩ else sv.api.primPolicy
     let compiled : Snapshot ← ExceptT.lift (Telemetry.spanPure (fun _ => "specialize")
         (fun _ => Primitive.specializeChecked pol rv.snapshot))
     let primRep := encPrimReport pol rv.snapshot

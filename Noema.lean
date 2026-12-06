@@ -99,5 +99,6 @@ import Noema.Tool.Auth
 import Noema.Tool.Container
 import Noema.Core.NumFacts
 import Noema.Primitive.Admit
+import Noema.Primitive.Agreement
 import Noema.Primitive.Plan
 import Noema.Bench.Stats
