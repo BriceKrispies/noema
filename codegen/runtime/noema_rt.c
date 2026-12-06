@@ -63,8 +63,275 @@ typedef struct Obj {
 
 static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); exit(70); }
 
+/* ---- memory: a conservative mark-and-sweep collector ----
+ * Every value, and every block a value points to, is allocated here.  The roots are the registers and
+ * the stack of the main thread (scanned from the current frame up to the outermost one,
+ * nrt_stack_base) and the cells registered with nrt_root.  A word that points into an allocated block,
+ * at its start or inside it, keeps the block.  Nothing moves, so the generated code needs no support.
+ * Collection runs when the bytes allocated since the last one pass max(256 MiB, live bytes); the
+ * decoder of the run-time input runs with collection inhibited (its partial values are not roots). */
+#include <setjmp.h>
+#ifdef _WIN32
+#include <malloc.h>
+#endif
+
+#ifndef NRT_GC_BYTES
+#define NRT_GC_BYTES ((size_t)256 << 20)
+#endif
+#define GC_CHUNK ((size_t)1 << 20)
+#define GC_MAXSMALL 16384
+#define GC_NCLASS 96
+
+typedef struct GcChunk {
+  uint8_t *base;
+  size_t esz, n;
+  uint8_t *alloc, *mark;
+  void *free;
+  int cls;
+  struct GcChunk *next_cls;
+} GcChunk;
+typedef struct { uint8_t *p; size_t n; uint8_t mark; } GcLarge;
+typedef struct { uintptr_t p; size_t n; } GcItem;
+
+static GcChunk **gc_chunks;
+static size_t gc_nchunks, gc_capchunks;
+static GcChunk *gc_class_chunks[GC_NCLASS];
+static size_t gc_csize[GC_NCLASS];
+static unsigned char gc_cls_of[GC_MAXSMALL / 8 + 1];
+static GcLarge *gc_large;
+static size_t gc_nlarge, gc_caplarge;
+static uintptr_t gc_lo = UINTPTR_MAX, gc_hi = 0;
+static GcItem *gc_stk;
+static size_t gc_nstk, gc_capstk;
+static size_t gc_since = 0, gc_threshold = NRT_GC_BYTES, gc_live = 0;
+static int gc_inhibit = 0, gc_ready = 0;
+static uintptr_t nrt_stack_base = 0;
+static V *gc_roots[64];
+static size_t gc_nroots = 0;
+
+/* a V variable that is a root for the whole run (static storage the stack scan does not see) */
+void nrt_root(V *cell) {
+  if (gc_nroots == 64) die("too many roots");
+  gc_roots[gc_nroots++] = cell;
+}
+
+static void gc_setup(void) {
+  static const size_t extra[] = { 640, 768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
+                                  5120, 6144, 7168, 8192, 10240, 12288, 14336, 16384 };
+  size_t cls = 0, g, k;
+  for (g = 1; g <= 64; g++) gc_csize[cls++] = 8 * g;
+  for (g = 0; g < sizeof extra / sizeof extra[0]; g++) gc_csize[cls++] = extra[g];
+  for (g = 1; g <= GC_MAXSMALL / 8; g++) {
+    k = 0;
+    while (gc_csize[k] < 8 * g) k++;
+    gc_cls_of[g] = (unsigned char)k;
+  }
+  gc_ready = 1;
+}
+
+static GcChunk *gc_new_chunk(size_t cls) {
+  GcChunk *c = (GcChunk *)calloc(1, sizeof(GcChunk));
+  uint8_t *b;
+  size_t i, k;
+  if (c == NULL) die("out of memory");
+#ifdef _WIN32
+  b = (uint8_t *)_aligned_malloc(GC_CHUNK, GC_CHUNK);
+#else
+  b = (uint8_t *)aligned_alloc(GC_CHUNK, GC_CHUNK);
+#endif
+  if (b == NULL) die("out of memory");
+  c->base = b;
+  c->esz = gc_csize[cls];
+  c->n = GC_CHUNK / c->esz;
+  c->cls = (int)cls;
+  c->alloc = (uint8_t *)calloc(c->n, 1);
+  c->mark = (uint8_t *)calloc(c->n, 1);
+  if (c->alloc == NULL || c->mark == NULL) die("out of memory");
+  c->free = NULL;
+  for (i = c->n; i > 0; i--) {
+    void *slot = b + (i - 1) * c->esz;
+    *(void **)slot = c->free;
+    c->free = slot;
+  }
+  if (gc_nchunks == gc_capchunks) {
+    gc_capchunks = gc_capchunks ? 2 * gc_capchunks : 64;
+    gc_chunks = (GcChunk **)realloc(gc_chunks, gc_capchunks * sizeof(GcChunk *));
+    if (gc_chunks == NULL) die("out of memory");
+  }
+  k = gc_nchunks;
+  while (k > 0 && gc_chunks[k - 1]->base > b) { gc_chunks[k] = gc_chunks[k - 1]; k--; }
+  gc_chunks[k] = c;
+  gc_nchunks++;
+  if ((uintptr_t)b < gc_lo) gc_lo = (uintptr_t)b;
+  if ((uintptr_t)b + GC_CHUNK > gc_hi) gc_hi = (uintptr_t)b + GC_CHUNK;
+  c->next_cls = gc_class_chunks[cls];
+  gc_class_chunks[cls] = c;
+  return c;
+}
+
+static GcChunk *gc_find_chunk(uintptr_t a) {
+  size_t lo = 0, hi = gc_nchunks;
+  while (lo < hi) {
+    size_t mid = (lo + hi) / 2;
+    if ((uintptr_t)gc_chunks[mid]->base <= a) lo = mid + 1; else hi = mid;
+  }
+  if (lo == 0) return NULL;
+  if (a < (uintptr_t)gc_chunks[lo - 1]->base + GC_CHUNK) return gc_chunks[lo - 1];
+  return NULL;
+}
+
+static void *gc_alloc_large(size_t n) {
+  uint8_t *p = (uint8_t *)calloc(1, n);
+  size_t k;
+  if (p == NULL) die("out of memory");
+  if (gc_nlarge == gc_caplarge) {
+    gc_caplarge = gc_caplarge ? 2 * gc_caplarge : 64;
+    gc_large = (GcLarge *)realloc(gc_large, gc_caplarge * sizeof(GcLarge));
+    if (gc_large == NULL) die("out of memory");
+  }
+  k = gc_nlarge;
+  while (k > 0 && (uintptr_t)gc_large[k - 1].p > (uintptr_t)p) { gc_large[k] = gc_large[k - 1]; k--; }
+  gc_large[k].p = p;
+  gc_large[k].n = n;
+  gc_large[k].mark = 0;
+  gc_nlarge++;
+  if ((uintptr_t)p < gc_lo) gc_lo = (uintptr_t)p;
+  if ((uintptr_t)p + n > gc_hi) gc_hi = (uintptr_t)p + n;
+  gc_since += n;
+  return p;
+}
+
+static void gc_mark_word(uintptr_t w) {
+  GcChunk *c;
+  if (w < gc_lo || w >= gc_hi) return;
+  c = gc_find_chunk(w);
+  if (c != NULL) {
+    size_t idx = (w - (uintptr_t)c->base) / c->esz;
+    if (idx < c->n && c->alloc[idx] && !c->mark[idx]) {
+      c->mark[idx] = 1;
+      if (gc_nstk == gc_capstk) {
+        gc_capstk = gc_capstk ? 2 * gc_capstk : 4096;
+        gc_stk = (GcItem *)realloc(gc_stk, gc_capstk * sizeof(GcItem));
+        if (gc_stk == NULL) die("out of memory");
+      }
+      gc_stk[gc_nstk].p = (uintptr_t)(c->base + idx * c->esz);
+      gc_stk[gc_nstk].n = c->esz;
+      gc_nstk++;
+    }
+    return;
+  }
+  if (gc_nlarge > 0) {
+    size_t lo = 0, hi = gc_nlarge;
+    while (lo < hi) {
+      size_t mid = (lo + hi) / 2;
+      if ((uintptr_t)gc_large[mid].p <= w) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0) {
+      GcLarge *L = &gc_large[lo - 1];
+      if (w < (uintptr_t)L->p + L->n && !L->mark) {
+        L->mark = 1;
+        if (gc_nstk == gc_capstk) {
+          gc_capstk = gc_capstk ? 2 * gc_capstk : 4096;
+          gc_stk = (GcItem *)realloc(gc_stk, gc_capstk * sizeof(GcItem));
+          if (gc_stk == NULL) die("out of memory");
+        }
+        gc_stk[gc_nstk].p = (uintptr_t)L->p;
+        gc_stk[gc_nstk].n = L->n;
+        gc_nstk++;
+      }
+    }
+  }
+}
+
+static void gc_drain(void) {
+  while (gc_nstk > 0) {
+    GcItem it = gc_stk[--gc_nstk];
+    size_t off;
+    for (off = 0; off + 8 <= it.n; off += 8) gc_mark_word(*(uintptr_t *)(it.p + off));
+  }
+}
+
+static void gc_sweep(void) {
+  size_t cls, k, i;
+  for (cls = 0; cls < GC_NCLASS; cls++) gc_class_chunks[cls] = NULL;
+  gc_live = 0;
+  for (k = 0; k < gc_nchunks; k++) {
+    GcChunk *c = gc_chunks[k];
+    c->free = NULL;
+    for (i = c->n; i > 0; i--) {
+      size_t j = i - 1;
+      uint8_t *slot = c->base + j * c->esz;
+      if (c->alloc[j] && c->mark[j]) {
+        c->mark[j] = 0;
+        gc_live += c->esz;
+        continue;
+      }
+      c->alloc[j] = 0;
+      *(void **)slot = c->free;
+      c->free = slot;
+    }
+    if (c->free != NULL) {
+      c->next_cls = gc_class_chunks[c->cls];
+      gc_class_chunks[c->cls] = c;
+    }
+  }
+  k = 0;
+  for (i = 0; i < gc_nlarge; i++) {
+    if (gc_large[i].mark) {
+      gc_large[i].mark = 0;
+      gc_live += gc_large[i].n;
+      gc_large[k++] = gc_large[i];
+    } else {
+      free(gc_large[i].p);
+    }
+  }
+  gc_nlarge = k;
+}
+
+static void gc_collect(void) {
+  jmp_buf jb;
+  volatile uintptr_t here = 0;
+  uintptr_t lo, a;
+  size_t r;
+  setjmp(jb);
+  lo = (uintptr_t)&here;
+  if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
+  for (a = lo & ~(uintptr_t)7; a < nrt_stack_base; a += 8) gc_mark_word(*(uintptr_t *)a);
+  for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
+  gc_drain();
+  gc_sweep();
+  gc_since = 0;
+  gc_threshold = gc_live > NRT_GC_BYTES ? gc_live : NRT_GC_BYTES;
+}
+
+/* zeroed memory of n bytes in the collected heap */
+static void *gc_alloc(size_t n) {
+  size_t cls;
+  GcChunk *c;
+  uint8_t *p;
+  size_t idx;
+  if (!gc_ready) gc_setup();
+  if (!gc_inhibit && gc_since >= gc_threshold) gc_collect();
+  if (n == 0) n = 1;
+  if (n > GC_MAXSMALL) return gc_alloc_large(n);
+  cls = gc_cls_of[(n + 7) / 8];
+  c = gc_class_chunks[cls];
+  while (c != NULL && c->free == NULL) {
+    c = c->next_cls;
+    gc_class_chunks[cls] = c;
+  }
+  if (c == NULL) c = gc_new_chunk(cls);
+  p = (uint8_t *)c->free;
+  c->free = *(void **)p;
+  idx = (size_t)(p - c->base) / c->esz;
+  c->alloc[idx] = 1;
+  memset(p, 0, c->esz);
+  gc_since += c->esz;
+  return p;
+}
+
 static V obj(uint64_t kind) {
-  Obj *o = (Obj *)calloc(1, sizeof(Obj));
+  Obj *o = (Obj *)gc_alloc(sizeof(Obj));
   if (o == NULL) die("out of memory");
   o->kind = kind;
   return (V)o;
@@ -145,6 +412,8 @@ static void print_list_env(V cells) {
 
 static char *bg_dec_of(V v, uint64_t *len);
 
+static const uint8_t *bytesof(V v, uint64_t *n);
+
 static void print_value(V v) {
   Obj *o = O(v);
   switch (o->kind) {
@@ -171,7 +440,7 @@ static void print_value(V v) {
     case K_BYTES: {
       static const char hex[] = "0123456789abcdef";
       fputs("{\"bytes\":\"", stdout);
-      for (uint64_t i = 0; i < o->n1; i++) { putchar(hex[o->p[i] / 16]); putchar(hex[o->p[i] % 16]); }
+      { uint64_t bn; const uint8_t *bp = bytesof(v, &bn); for (uint64_t i = 0; i < bn; i++) { putchar(hex[bp[i] / 16]); putchar(hex[bp[i] % 16]); } }
       fputs("\"}", stdout);
       break;
     }
@@ -212,7 +481,56 @@ V nrt_mk_bool(uint8_t b) { V r = obj(K_LIT); O(r)->n1 = LK_BOOL; O(r)->n2 = b ? 
 V nrt_mk_unit(void) { V r = obj(K_LIT); O(r)->n1 = LK_UNIT; return r; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
 V nrt_mk_str(const uint8_t *b, uint64_t n) { V r = obj(K_STR); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
-V nrt_mk_bytes(const uint8_t *b, uint64_t n) { V r = obj(K_BYTES); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
+/* ---- byte arrays: versions of one buffer (rerooting) ----
+ * The newest version of a buffer owns it: its cell is a root, whose data is the buffer.  A set makes a new
+ * root for the new version and turns the old version's cell into a difference from it (the bytes the set
+ * overwrote).  A linear use (each version used once, as a loop does) costs O(bytes written) per set.
+ * Reading an older version moves the root to it, replaying the differences on the way. */
+typedef struct BCell {
+  uint64_t diff;          /* 0: root (data is the buffer); 1: a difference */
+  uint8_t *data;          /* root only */
+  uint64_t idx, k;        /* difference: bytes [idx, idx + k) of the buffer differ ... */
+  uint8_t saved[8];       /* ... and these are the bytes of this version there */
+  struct BCell *next;     /* difference: the version it is relative to */
+} BCell;
+#define BC(v) ((BCell *)O(v)->q)
+
+static void bytes_reroot(BCell *c) {
+  BCell *cur = c, **path;
+  uint64_t len = 0, i;
+  while (cur->diff) { len++; cur = cur->next; }
+  if (len == 0) return;
+  path = (BCell **)malloc(len * sizeof(BCell *));
+  if (path == NULL) die("out of memory");
+  cur = c;
+  for (i = 0; i < len; i++) { path[i] = cur; cur = cur->next; }
+  for (i = len; i > 0; i--) {
+    BCell *d = path[i - 1], *n = d->next;
+    uint8_t *D = n->data;
+    uint8_t tmp[8];
+    memcpy(tmp, D + d->idx, (size_t)d->k);
+    memcpy(D + d->idx, d->saved, (size_t)d->k);
+    memcpy(n->saved, tmp, (size_t)d->k);
+    n->diff = 1;
+    n->idx = d->idx;
+    n->k = d->k;
+    n->next = d;
+    n->data = NULL;
+    d->diff = 0;
+    d->data = D;
+  }
+  free(path);
+}
+static V bytes_new(uint8_t *data, uint64_t n) {
+  V r = obj(K_BYTES);
+  BCell *c = (BCell *)gc_alloc(sizeof(BCell));
+  c->diff = 0;
+  c->data = data;
+  O(r)->n1 = n;
+  O(r)->q = (uint8_t *)c;
+  return r;
+}
+V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n); }
 
 /* ---- environments, closures, constructors ---- */
 
@@ -240,7 +558,7 @@ uint8_t *nrt_clo_fn(V c) {
 
 V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
   V r = obj(K_CON);
-  V *copy = (V *)calloc(n == 0 ? 1 : n, sizeof(V));
+  V *copy = (V *)gc_alloc((n == 0 ? 1 : n) * sizeof(V));
   if (copy == NULL) die("out of memory");
   for (uint64_t i = 0; i < n; i++) copy[i] = fields[i];
   O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)copy; O(r)->q = (uint8_t *)tyname;
@@ -344,7 +662,7 @@ static V bg_v(Bg a) {
     if (!a.neg && m <= (uint64_t)INT64_MAX) return nrt_mk_int((int64_t)m);
     if (a.neg && m <= (uint64_t)INT64_MAX + 1) return nrt_mk_int(-(int64_t)(m - 1) - 1);
   }
-  L = (Limbs *)malloc(sizeof(Limbs) + a.n * sizeof(uint32_t));
+  L = (Limbs *)gc_alloc(sizeof(Limbs) + a.n * sizeof(uint32_t));
   if (L == NULL) die("out of memory");
   L->n = a.n;
   if (a.n) memcpy(L->d, a.d, a.n * sizeof(uint32_t));
@@ -600,10 +918,11 @@ static const uint8_t *strbytes(V v, uint64_t *n) {
 static const uint8_t *bytesof(V v, uint64_t *n) {
   if (O(v)->kind != K_BYTES) outcome_stuck("primitive applied to a non-buffer");
   *n = O(v)->n1;
-  return O(v)->p;
+  bytes_reroot(BC(v));
+  return BC(v)->data;
 }
 static V mk_str_copy(const uint8_t *b, uint64_t n) {
-  uint8_t *c = (uint8_t *)malloc(n + 1);
+  uint8_t *c = (uint8_t *)gc_alloc(n + 1);
   if (c == NULL) die("out of memory");
   if (n) memcpy(c, b, n);
   c[n] = 0;
@@ -721,15 +1040,36 @@ V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
 V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
 V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
 
+/* A string value: n1 is its length, p its bytes, n2 the capacity of the bytes block, q the fill
+ * count of the block (as for arrays): appending to the newest version of a block writes in place, any
+ * other append copies into a block of twice the length. */
 V nrt_p_strAppend(V a, V b) {
-  uint64_t na, nb;
+  uint64_t na, nb, cap;
   const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
-  uint8_t *c = (uint8_t *)malloc(na + nb + 1);
-  if (c == NULL) die("out of memory");
+  uint64_t *fill = (uint64_t *)O(a)->q;
+  uint8_t *c;
+  V r;
+  if (fill != NULL && *fill == na && na + nb <= O(a)->n2) {
+    if (nb) memmove(O(a)->p + na, sb, nb);
+    *fill = na + nb;
+    r = obj(K_STR);
+    O(r)->n1 = na + nb;
+    O(r)->n2 = O(a)->n2;
+    O(r)->p = O(a)->p;
+    O(r)->q = (uint8_t *)fill;
+    return r;
+  }
+  cap = 2 * (na + nb) + 16;
+  c = (uint8_t *)gc_alloc(cap);
   if (na) memcpy(c, sa, na);
   if (nb) memcpy(c + na, sb, nb);
-  c[na + nb] = 0;
-  return nrt_mk_str(c, na + nb);
+  r = obj(K_STR);
+  O(r)->n1 = na + nb;
+  O(r)->n2 = cap;
+  O(r)->p = c;
+  O(r)->q = (uint8_t *)gc_alloc(sizeof(uint64_t));
+  *(uint64_t *)O(r)->q = na + nb;
+  return r;
 }
 V nrt_p_strEq(V a, V b) {
   uint64_t na, nb;
@@ -1154,7 +1494,7 @@ V nrt_p_bytesMake(V len, V fill) {
   int64_t n = getidx(len);
   uint64_t f = getbits(fill);
   if (n < 0) failp("bytes: negative length");
-  uint8_t *c = (uint8_t *)malloc((size_t)n + 1);
+  uint8_t *c = (uint8_t *)gc_alloc((size_t)n + 1);
   if (c == NULL) die("out of memory");
   memset(c, (int)f, (size_t)n);
   return nrt_mk_bytes(c, (uint64_t)n);
@@ -1180,11 +1520,14 @@ V nrt_p_bytesGet(uint64_t kcode, V b, V off) {
 }
 V nrt_p_bytesSet(uint64_t kcode, V b, V off, V v) {
   uint64_t n;
-  const uint8_t *p = bytesof(b, &n);
   int64_t o = getidx(off);
   int w = (int)kcode;
-  uint64_t k, x;
-  uint8_t *c;
+  uint64_t k, x, i;
+  uint8_t saved[8];
+  BCell *cb;
+  V nb;
+  uint8_t *D;
+  bytesof(b, &n);                     /* moves the root to b: b's cell is then the buffer's root */
   if (w >= 6) {
     k = w == 6 ? 4 : 8;
     x = fbits_arg(w == 6 ? 0 : 1, v);
@@ -1193,12 +1536,18 @@ V nrt_p_bytesSet(uint64_t kcode, V b, V off, V v) {
     x = w_arg(w, v);
   }
   if (!(o >= 0 && (uint64_t)o + k <= n)) failp(bytes_oob);
-  c = (uint8_t *)malloc(n + 1);
-  if (c == NULL) die("out of memory");
-  memcpy(c, p, n);
-  for (uint64_t i = 0; i < k; i++) c[(uint64_t)o + i] = (uint8_t)(x >> (8 * i));
-  c[n] = 0;
-  return nrt_mk_bytes(c, n);
+  cb = BC(b);
+  D = cb->data;
+  memcpy(saved, D + o, (size_t)k);
+  for (i = 0; i < k; i++) D[(uint64_t)o + i] = (uint8_t)(x >> (8 * i));
+  nb = bytes_new(D, n);
+  cb->diff = 1;
+  cb->idx = (uint64_t)o;
+  cb->k = k;
+  memcpy(cb->saved, saved, (size_t)k);
+  cb->next = BC(nb);
+  cb->data = NULL;
+  return nb;
 }
 V nrt_p_bytesSlice(V b, V off, V len) {
   uint64_t n;
@@ -1206,7 +1555,7 @@ V nrt_p_bytesSlice(V b, V off, V len) {
   int64_t o = getidx(off), l = getidx(len);
   uint8_t *c;
   if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp(bytes_oob);
-  c = (uint8_t *)malloc((size_t)l + 1);
+  c = (uint8_t *)gc_alloc((size_t)l + 1);
   if (c == NULL) die("out of memory");
   if (l) memcpy(c, p + o, (size_t)l);
   c[l] = 0;
@@ -1215,7 +1564,7 @@ V nrt_p_bytesSlice(V b, V off, V len) {
 V nrt_p_bytesConcat(V a, V b) {
   uint64_t na, nb;
   const uint8_t *pa = bytesof(a, &na), *pb = bytesof(b, &nb);
-  uint8_t *c = (uint8_t *)malloc(na + nb + 1);
+  uint8_t *c = (uint8_t *)gc_alloc(na + nb + 1);
   if (c == NULL) die("out of memory");
   if (na) memcpy(c, pa, na);
   if (nb) memcpy(c + na, pb, nb);
@@ -1228,11 +1577,16 @@ V nrt_p_bytesConcat(V a, V b) {
 static const char *arr_oob = "array: out of bounds";
 static const char *arr_neg = "array: negative length";
 
+/* An array value: n1 is its length, p its items, n2 the capacity of the items, and q the fill
+ * count of the items block (a word in the collected heap).  Pushing onto the newest version of a block
+ * writes the next item in place; an older version keeps its own length, so it still reads the same
+ * items.  Any other push copies into a block of twice the length. */
 static V arr_new(uint64_t cap) {
   V r = obj(K_ARR);
+  uint64_t *fill = (uint64_t *)gc_alloc(sizeof(uint64_t));
   O(r)->n2 = cap;
-  O(r)->p = (uint8_t *)calloc(cap ? cap : 1, sizeof(V));
-  if (O(r)->p == NULL) die("out of memory");
+  O(r)->p = (uint8_t *)gc_alloc((cap ? cap : 1) * sizeof(V));
+  O(r)->q = (uint8_t *)fill;
   return r;
 }
 static V *arr_items(V a) {
@@ -1261,10 +1615,23 @@ V nrt_p_arrGet(V a, V i) {
 }
 V nrt_p_arrPush(V a, V x) {
   uint64_t n = arr_len(a);
-  V r = arr_new(n + 1);
+  uint64_t *fill = (uint64_t *)O(a)->q;
+  V r;
+  if (fill != NULL && *fill == n && n < O(a)->n2) {
+    ((V *)O(a)->p)[n] = x;
+    *fill = n + 1;
+    r = obj(K_ARR);
+    O(r)->n1 = n + 1;
+    O(r)->n2 = O(a)->n2;
+    O(r)->p = O(a)->p;
+    O(r)->q = (uint8_t *)fill;
+    return r;
+  }
+  r = arr_new(n < 4 ? 8 : 2 * n);
   if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V));
   ((V *)O(r)->p)[n] = x;
   O(r)->n1 = n + 1;
+  *(uint64_t *)O(r)->q = n + 1;
   return r;
 }
 V nrt_p_arrSet(V a, V i, V x) {
@@ -1325,15 +1692,27 @@ V nrt_p_arrFoldK(V a, V f, V i, V acc) {
 }
 V nrt_p_arrMapK(V a, V f, V i, V out, V y) {
   int64_t k = getidx(i);
-  uint64_t n = arr_len(a), m = arr_len(out);
+  uint64_t n = arr_len(a), m = arr_len(out), need, c;
+  uint64_t *fill = (uint64_t *)O(out)->q;
   V r;
   if (k < 0) failp(arr_oob);
-  r = arr_new(m + 1 + (k < (int64_t)n ? n - (uint64_t)k : 0));
-  if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
+  need = m + 1 + (k < (int64_t)n ? n - (uint64_t)k : 0);
+  if (fill != NULL && *fill == m && need <= O(out)->n2) {
+    /* the newest version of the output block: its next items are written in place */
+    r = obj(K_ARR);
+    O(r)->n2 = O(out)->n2;
+    O(r)->p = O(out)->p;
+    O(r)->q = (uint8_t *)fill;
+  } else {
+    r = arr_new(need);
+    if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
+    fill = (uint64_t *)O(r)->q;
+  }
   ((V *)O(r)->p)[m] = y;
-  uint64_t c = m + 1;
+  c = m + 1;
   for (uint64_t j = (uint64_t)k; j < n; j++) ((V *)O(r)->p)[c++] = apply1(f, arr_items(a)[j]);
   O(r)->n1 = c;
+  *fill = c;
   return r;
 }
 
@@ -1721,7 +2100,7 @@ static const uint8_t *rd_bytes(Rd *r, uint64_t *n) {
 }
 
 static uint8_t *cstr_copy(const uint8_t *s, uint64_t n) {
-  uint8_t *c = (uint8_t *)malloc(n + 1);
+  uint8_t *c = (uint8_t *)gc_alloc(n + 1);
   if (c == NULL) die("out of memory");
   if (n) memcpy(c, s, n);
   c[n] = 0;
@@ -1878,6 +2257,8 @@ V nrt_input(void) {
   int ch;
   uint8_t *hex, *bytes;
   if (input_read) return input_value;
+  if (!gc_ready) gc_setup();
+  gc_inhibit++;
   hex = (uint8_t *)malloc(cap);
   if (hex == NULL) die("out of memory");
   while ((ch = getchar()) != EOF && ch != '\n') {
@@ -1897,6 +2278,8 @@ V nrt_input(void) {
     bytes[bn++] = (uint8_t)(hi * 16 + lo);
   }
   input_value = decode_data(bytes, bn);
+  gc_inhibit--;
+  nrt_root(&input_value);
   input_read = 1;
   return input_value;
 }
@@ -1907,6 +2290,7 @@ extern uint8_t *main_entry(void);
 
 int main(int argc, char **argv) {
   V v;
+  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
 #ifdef _WIN32
   /* the outcome lines are LF-terminated, as on every other target: no CRLF translation */
   _setmode(_fileno(stdout), _O_BINARY);
