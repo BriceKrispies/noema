@@ -1,0 +1,99 @@
+# Noema: vision
+
+Owner's statement (2026-12-06): point Noema at effectively any codebase. It creates accurate ingestors
+for every language in that codebase, pulls all of it into Noema, and can still produce the same codebase.
+The code and the languages themselves can then be queried and changed through Noema.
+
+This file says what that means and what follows from it. `docs/SPEC.md` fixes the architecture;
+`docs/agents/BRIEF.md` holds the working laws; Workgraph holds the status (outcome tasks are named below).
+
+## What Noema is for
+
+1. **Ingest anything.** Given a repository in any mix of languages (Rust, C, C++, TypeScript, Lean, nyn,
+   build scripts, shaders, data formats), Noema gets an ingestor for each language and pulls the whole
+   codebase in as Noema objects. Agents create the ingestors, as mechanically as possible, using the
+   language's own toolchain as the reference.
+2. **Produce the same codebase.** From the ingested objects, Noema reproduces the codebase:
+   - the source files, byte for byte;
+   - the build outputs, identical to what the language's own toolchain makes from those files.
+   Ingesting loses nothing.
+3. **Query and change the code.** Once ingested, the code is typed, resolved, content-addressed data:
+   - agents query it (callers, types, effects, authority, where a value flows);
+   - they refactor it through checked transactions;
+   - they prove properties about it;
+   - they emit it to other targets, with agreement evidence.
+4. **Query and change the language itself.** A language's meaning (its types, its evaluation, its
+   compiler passes) is held as Noema definitions too, not hidden inside a foreign compiler. The language
+   can be inspected, extended or redesigned like any other code, and every program written in it follows
+   from the change. nyn is the first example: its compiler is to become Noema objects (WG-6415).
+
+## Two levels of fidelity, both required
+
+| Level | What is held | What proves it |
+|---|---|---|
+| Text | A lossless syntax tree of every file, comments and layout included | Printing the tree gives the original bytes |
+| Meaning | The program as typed Noema definitions, taken from the language's own compiler after expansion and checking (for Rust, its borrow-checked MIR) | The Noema-built program produces the same outputs as the original build: byte-identical where the original is deterministic, and agreement with the reference machine for each function |
+
+Each text node is linked to the meaning it produces, so a change made at either level can be shown at
+the other. A change to the meaning is printed back into source text in the language's own style.
+
+## How an ingestor is built
+
+The core stays general. Everything specific to one language is a plugin (`docs/plugins.md`), built to one
+shape:
+
+1. **Census.** List every construct and outside item the codebase uses: standard library calls,
+   third-party packages, `unsafe` and foreign code, build-time code generation, shared mutable state,
+   unordered iteration. Translation of a unit starts only when its census is complete. Nothing is
+   skipped silently.
+2. **Lossless syntax.** A parser that keeps every byte, stored as syntax objects.
+3. **Semantic export.** The language's own compiler exports its checked intermediate form. Noema decodes
+   it and checks the decoding by re-encoding it to identical bytes.
+4. **Translation** into Noema definitions. Mechanical rules, each stated once and proved or tested once,
+   not per program. A shape the rules do not cover becomes a named refusal, never an approximation.
+5. **Library models.** The language's standard library and runtime, as Noema definitions with agreement
+   evidence, written once per language and shared by every codebase in it.
+6. **Gates.**
+   - Text round trip.
+   - Exporting twice gives identical bytes.
+   - Per-function agreement.
+   - The rebuilt codebase's outputs match the original build.
+   - The ingested toolchain rebuilds itself to the same bytes, where the codebase is a compiler.
+
+## Rules that follow
+
+- **The ingested code is not changed to suit the ingestor.** "Produce the same codebase" means the
+  original source is the fixed point. If a language has unordered iteration, platform-dependent
+  behaviour, randomness or undefined behaviour, Noema models it faithfully: as an explicit seed, an effect,
+  or a stated assumption. Rewriting the source to avoid it is not allowed.
+- **Whole codebases, not the convenient part.** `unsafe` code, foreign calls, build scripts and platform
+  code are ingested too. Code whose meaning Noema cannot prove becomes objects with a stated evidence class
+  in the trusted base, not something left outside.
+- **Core primitives cover what languages have.** Ingesting arbitrary languages needs:
+  - the complete fixed-width integer family, signed and unsigned, 8 to 128 bits;
+  - Unicode scalars;
+  - the IEEE float formats in use;
+  - byte buffers that stay bytes.
+  These are general capabilities and belong in the core. Language-specific types are plugin data types
+  built on them. Each addition to the kernel is still proposed to the owner first (BRIEF).
+- **Prefer the language's own toolchain as the oracle** over re-implementing its front end by hand.
+  Hand-written front ends are a fallback where no usable export exists.
+- **Refuse rather than approximate.** An ingestor that cannot represent something says so with the
+  location; it never produces something that only looks like the original.
+- **Fidelity before convenience, quality never cut.** This is the BRIEF's "problems are design flaws"
+  rule applied to ingestion: a construct that is hard to ingest shows a gap in Noema's design, and the gap
+  is fixed there.
+
+## How the current work fits
+
+- **WG-6230, the nyn port:** the first complete instance, one language and one large program. Noema
+  already rebuilds the valley from nyn's exported intermediate form and generates all its GPU shaders.
+  WG-6415 extends this to ingesting nyn's own Rust compiler, about 300,000 lines.
+- **WG-6247, codebase-ingestion plugins:** the general route (WG-6248 contract, WG-6249 C build capture,
+  WG-6250 C semantics, WG-6251 LLVM IR adapter). Under this vision these are central, not optional.
+- **WG-6287 (web) and WG-6295 (games):** the emitting side. Noema produces new systems in other languages
+  from one checked source. Ingestion and emission meet in the same objects, so ingested code can be
+  re-emitted to another target.
+- **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
+  determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
+  keeps its original semantics, and its deviations from the laws are recorded, not hidden.

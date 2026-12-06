@@ -1,5 +1,11 @@
 # Common brief for agents working on Noema
 
+Vision (owner, docs/VISION.md): point Noema at any codebase, ingest every language in it, reproduce the
+same codebase (source bytes and build outputs), and query and change both the code and the languages
+themselves through Noema. Read docs/VISION.md before designing ingestion, the core's primitives or a
+plugin; its rules (never change ingested source to suit an ingestor, whole codebases, refuse rather than
+approximate) bind every change.
+
 Where Noema is heading (owner goal, WG-6287): because Noema owns the semantics of its programs, an
 agent should be able to build whatever is asked, for example a full-stack web platform: a pure
 functional TypeScript/JavaScript frontend with semantic HTML, ARIA and modern CSS, talking to a Rust
