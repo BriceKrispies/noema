@@ -194,104 +194,111 @@ static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
   return u;
 }
 
-/* The components of a handle's final name: buffer `*buf` (to be freed) and `*cs` (to be freed). */
-static int nfx_final_comps(HANDLE h, uint8_t **buf, Str **cs, uint64_t *nc) {
-  const DWORD cap = 32768;
-  wchar_t *w = (wchar_t *)malloc((size_t)cap * sizeof(wchar_t));
-  DWORD len;
+/* The final name of a handle: the volume's serial number and the components of the normalised name the
+ * file system holds for the object, relative to the volume (`\dir\sub\f` is `dir`, `sub`, `f`).  This
+ * is what the object really is after every link, junction and short name has been resolved, and it is
+ * asked of the handle itself, so there is no gap between the name checked and the file used.  (The DOS
+ * form of the name, GetFinalPathNameByHandle, needs the mount-point manager, which a sandboxed process
+ * cannot reach.)  `*buf` and `*cs` are to be freed. */
+static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint64_t *nc) {
+  BY_HANDLE_FILE_INFORMATION bi;
+  const DWORD cap = 65536;
+  FILE_NAME_INFO *ni = (FILE_NAME_INFO *)malloc(cap);
   char *u;
   int ulen;
-  const char *start;
-  uint64_t slen;
-  Str bad;
-  const char *err;
-  char *tmp;
-  if (w == NULL) die("out of memory");
-  len = GetFinalPathNameByHandleW(h, w, cap, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  if (len == 0 || len >= cap) { free(w); return 0; }
-  u = nfx_narrow(w, (int)len, &ulen);
-  free(w);
+  uint64_t cap_c = 8, k = 0, start = 0, i;
+  Str *out;
+  if (ni == NULL) die("out of memory");
+  if (!GetFileInformationByHandle(h, &bi) ||
+      !GetFileInformationByHandleEx(h, FileNormalizedNameInfo, ni, cap)) { free(ni); return 0; }
+  u = nfx_narrow(ni->FileName, (int)(ni->FileNameLength / sizeof(wchar_t)), &ulen);
+  free(ni);
   if (u == NULL) return 0;
-  start = u;
-  slen = (uint64_t)ulen;
-  /* \\?\UNC\server\share\x is the UNC path \\server\share\x; \\?\C:\x is C:\x */
-  if (slen >= 8 && strncmp(start, "\\\\?\\UNC\\", 8) == 0) {
-    tmp = (char *)malloc(slen);
-    if (tmp == NULL) die("out of memory");
-    tmp[0] = '\\';
-    tmp[1] = '\\';
-    memcpy(tmp + 2, start + 8, slen - 8);
-    free(u);
-    u = tmp;
-    slen = slen - 6;
-  } else if (slen >= 4 && strncmp(start, "\\\\?\\", 4) == 0) {
-    memmove(u, u + 4, slen - 4);
-    slen -= 4;
+  out = (Str *)malloc(cap_c * sizeof(Str));
+  if (out == NULL) die("out of memory");
+  /* the name starts with a backslash; split on backslashes, dropping empty components */
+  for (i = 0; i <= (uint64_t)ulen; i++) {
+    if (i == (uint64_t)ulen || u[i] == '\\') {
+      if (i > start) {
+        if (k == cap_c) { cap_c *= 2; out = (Str *)realloc(out, cap_c * sizeof(Str)); if (out == NULL) die("out of memory"); }
+        out[k].p = (const uint8_t *)u + start;
+        out[k].n = i - start;
+        k++;
+      }
+      start = i + 1;
+    }
   }
-  if (!parse_native((const uint8_t *)u, slen, cs, nc, &bad, &err)) { free(u); return 0; }
+  *serial = bi.dwVolumeSerialNumber;
   *buf = (uint8_t *)u;
+  *cs = out;
+  *nc = k;
   return 1;
 }
 
-/* The final components lie under a root granted for `kind`.  The root is resolved to its own final
- * name; a root that does not resolve is compared as granted. */
-static int nfx_comps_ok(int kind, const Str *fc, uint64_t fn) {
+/* the root as a wide path: C:\a\b or \\server\share\a */
+static wchar_t *nfx_root_wide(const Cap *cap) {
+  size_t total = 8;
+  char *path;
+  wchar_t *wide;
+  for (uint64_t i = 0; i < cap->ncomp; i++) total += cap->comp[i].n + 1;
+  path = (char *)malloc(total);
+  if (path == NULL) die("out of memory");
+  path[0] = '\0';
+  if (cap->ncomp > 0 && cap->comp[0].n == 2 && cap->comp[0].p[0] == '/') strcat(path, "\\\\");
+  else if (cap->ncomp > 0) { strncat(path, (const char *)cap->comp[0].p, cap->comp[0].n); strcat(path, "\\"); }
+  for (uint64_t i = 1; i < cap->ncomp; i++) {
+    strncat(path, (const char *)cap->comp[i].p, cap->comp[i].n);
+    if (i + 1 < cap->ncomp) strcat(path, "\\");
+  }
+  wide = nfx_wide((const uint8_t *)path, strlen(path));
+  free(path);
+  return wide;
+}
+
+/* The object (volume serial, components) lies under a root granted for `kind`.  Each root is resolved
+ * the same way, from its own handle; a root that cannot be opened admits nothing (nothing exists under
+ * it). */
+static int nfx_comps_ok(int kind, DWORD serial, const Str *fc, uint64_t fn) {
   for (uint64_t c = 0; c < ncaps; c++) {
     Cap *cap = &caps[c];
+    wchar_t *wide;
+    HANDLE rh;
+    int ok = 0;
     if (cap->kind != (uint64_t)kind) continue;
     if (cap->tag == 0) return 1;
     if (cap->tag != 2) continue;
+    wide = nfx_root_wide(cap);
+    if (wide == NULL) continue;
+    rh = CreateFileW(wide, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    free(wide);
+    if (rh == INVALID_HANDLE_VALUE) continue;
     {
-      /* the root as a wide path: C:\a\b or \\server\share\a */
-      size_t total = 8;
-      char *path;
-      wchar_t *wide;
-      HANDLE rh;
-      int ok = 0;
-      for (uint64_t i = 0; i < cap->ncomp; i++) total += cap->comp[i].n + 1;
-      path = (char *)malloc(total);
-      if (path == NULL) die("out of memory");
-      path[0] = '\0';
-      if (cap->ncomp > 0 && cap->comp[0].n == 2 && cap->comp[0].p[0] == '/') strcat(path, "\\\\");
-      else if (cap->ncomp > 0) { strncat(path, (const char *)cap->comp[0].p, cap->comp[0].n); strcat(path, "\\"); }
-      for (uint64_t i = 1; i < cap->ncomp; i++) {
-        strncat(path, (const char *)cap->comp[i].p, cap->comp[i].n);
-        if (i + 1 < cap->ncomp) strcat(path, "\\");
+      DWORD rserial = 0;
+      uint8_t *rb = NULL;
+      Str *rc = NULL;
+      uint64_t rn = 0;
+      if (nfx_vol_comps(rh, &rserial, &rb, &rc, &rn)) {
+        ok = rserial == serial && rn > 0 && within(rc, rn, fc, fn);
+        free(rc);
+        free(rb);
       }
-      wide = nfx_wide((const uint8_t *)path, strlen(path));
-      free(path);
-      if (wide != NULL) {
-        rh = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
-                         FILE_FLAG_BACKUP_SEMANTICS, NULL);
-        free(wide);
-        if (rh != INVALID_HANDLE_VALUE) {
-          uint8_t *rb = NULL;
-          Str *rc = NULL;
-          uint64_t rn = 0;
-          if (nfx_final_comps(rh, &rb, &rc, &rn)) {
-            ok = within(rc, rn, fc, fn);
-            free(rc);
-            free(rb);
-          }
-          CloseHandle(rh);
-        } else {
-          ok = within(cap->comp, cap->ncomp, fc, fn);
-        }
-      }
-      if (ok) return 1;
     }
+    CloseHandle(rh);
+    if (ok) return 1;
   }
   return 0;
 }
 
 /* The opened object's final name lies under a granted root of `kind`. */
 static int nfx_final_ok(int kind, HANDLE h) {
+  DWORD serial = 0;
   uint8_t *fb = NULL;
   Str *fc = NULL;
   uint64_t fn = 0;
   int ok;
-  if (!nfx_final_comps(h, &fb, &fc, &fn)) return 0;
-  ok = nfx_comps_ok(kind, fc, fn);
+  if (!nfx_vol_comps(h, &serial, &fb, &fc, &fn)) return 0;
+  ok = nfx_comps_ok(kind, serial, fc, fn);
   free(fc);
   free(fb);
   return ok;
@@ -348,11 +355,12 @@ static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
                      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     free(parent);
     if (ph != INVALID_HANDLE_VALUE) {
+      DWORD serial = 0;
       uint8_t *fb = NULL;
       Str *fc = NULL;
       uint64_t fn = 0;
       ok = 0;
-      if (nfx_final_comps(ph, &fb, &fc, &fn)) {
+      if (nfx_vol_comps(ph, &serial, &fb, &fc, &fn)) {
         int nl;
         char *name = nfx_narrow(w + at, -1, &nl);
         if (name != NULL) {
@@ -362,7 +370,7 @@ static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
           if (nl > 0 && name[nl - 1] == '\0') nl -= 1;
           all[fn].p = (const uint8_t *)name;
           all[fn].n = (uint64_t)nl;
-          ok = nfx_comps_ok(kind, all, fn + 1);
+          ok = nfx_comps_ok(kind, serial, all, fn + 1);
           free(all);
           free(name);
         }

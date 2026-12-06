@@ -39,6 +39,7 @@ def demoSchema : CmdSchemaDecl :=
     ⟨"play", [fld "sound" .path, fld "vol" .int]⟩,
     ⟨"save", [fld "slot" .str, fld "file" .path]⟩,
     ⟨"log", [fld "msg" .str]⟩,
+    ⟨"open", [fld "file" .str]⟩,
     ⟨"quit", []⟩]⟩
 
 def demoPolicy : Policy :=
@@ -46,7 +47,45 @@ def demoPolicy : Policy :=
    [⟨"draw", [⟨"sprite", .pathUnder ["assets"]⟩, ⟨"x", .intRange 0 4096⟩, ⟨"y", .intRange 0 4096⟩]⟩,
     ⟨"play", [⟨"sound", .pathUnder ["assets/audio"]⟩, ⟨"vol", .intRange 0 100⟩]⟩,
     ⟨"save", [⟨"slot", .strIn ["slot1", "slot2", "slot3"]⟩, ⟨"file", .pathUnder ["saves"]⟩]⟩,
-    ⟨"log", [⟨"msg", .strMaxLen 200⟩]⟩]⟩
+    ⟨"log", [⟨"msg", .strMaxLen 200⟩]⟩,
+    -- native paths (WG-6426): the valley's three roots, one of them UNC
+    ⟨"open", [⟨"file", .nativeUnder ["C:/dev/world", "d:\\shaders", "//srv/share/out"]⟩]⟩]⟩
+
+/-- The native-path cases (WG-6426): accepted under a root, and the refusals. -/
+def nativeCases : List (String × Command × Decision) :=
+  let o (s : String) : Command := ⟨"open", [.str s]⟩
+  [("native: a file under a root", o "C:/dev/world/a.bin", .allow),
+   ("native: backslashes and an upper-case drive", o "C:\\dev\\world\\sub\\a.bin", .allow),
+   ("native: the drive letter's case is folded", o "c:/dev/world/a.bin", .allow),
+   ("native: a root spelled with backslashes", o "D:/shaders/x.spv", .allow),
+   ("native: the UNC root admits UNC", o "\\\\srv\\share\\out\\f.png", .allow),
+   ("native: no file system access outside the roots", o "C:/dev/other/a.bin", .deny .notGranted),
+   ("native: a sibling sharing the root's text prefix", o "C:/dev/world2/a.bin", .deny .notGranted),
+   ("native: the root itself is not a file under it", o "C:/dev", .deny .notGranted),
+   ("native: another drive", o "E:/dev/world/a.bin", .deny .notGranted),
+   ("native: a drive root never admits UNC and the reverse", o "\\\\srv\\share\\dev\\world\\a", .deny .notGranted),
+   ("native: a UNC server not granted", o "//other/share/out/f", .deny .notGranted),
+   ("native: a .. escape", o "C:/dev/world/../other/a", .deny .notGranted),
+   ("native: a . component", o "C:/dev/world/./a", .deny .notGranted),
+   ("native: an alternate data stream", o "C:/dev/world/a.bin:stream", .deny .notGranted),
+   ("native: a stream of the data type", o "C:/dev/world/a.bin::$DATA", .deny .notGranted),
+   ("native: a device name", o "C:/dev/world/NUL", .deny .notGranted),
+   ("native: a device name with an extension", o "C:/dev/world/com1.txt", .deny .notGranted),
+   ("native: the device namespace", o "\\\\.\\C:\\dev\\world\\a", .deny .notGranted),
+   ("native: the extended-length namespace", o "\\\\?\\C:\\dev\\world\\a", .deny .notGranted),
+   ("native: a device pipe", o "\\\\.\\pipe\\x", .deny .notGranted),
+   ("native: a relative path", o "dev/world/a.bin", .deny .notGranted),
+   ("native: a drive-relative path", o "C:dev/world/a.bin", .deny .notGranted),
+   ("native: a rooted path without a drive", o "/dev/world/a.bin", .deny .notGranted),
+   ("native: the bare drive root", o "C:/", .deny .notGranted),
+   ("native: a doubled separator", o "C:/dev//world/a", .deny .notGranted),
+   ("native: a trailing separator", o "C:/dev/world/", .deny .notGranted),
+   ("native: a trailing dot", o "C:/dev/world/a.", .deny .notGranted),
+   ("native: a wildcard", o "C:/dev/world/*", .deny .notGranted),
+   ("native: a UNC path without a share", o "//srv", .deny .notGranted),
+   ("native: an empty path", o "", .deny .notGranted),
+   ("native: a non-ASCII drive", o "é:/dev/world/a", .deny .notGranted),
+   ("native: a case difference below the drive is a different path", o "C:/Dev/World/a", .deny .notGranted)]
 
 def demoCases : List (String × Command × Decision) :=
   [("draw a sprite in bounds", ⟨"draw", [.path "assets/hero.png", .int 10, .int 20]⟩, .allow),
@@ -67,7 +106,7 @@ def demoCases : List (String × Command × Decision) :=
    ("log within the length bound", ⟨"log", [.str "hello"]⟩, .allow),
    ("log over the length bound", ⟨"log", [.str (String.ofList (List.replicate 201 'a'))]⟩, .deny .notGranted),
    ("a command in the schema without a grant", ⟨"quit", []⟩, .deny .notGranted),
-   ("a command outside the schema", ⟨"format_disk", []⟩, .deny .unknownCommand)]
+   ("a command outside the schema", ⟨"format_disk", []⟩, .deny .unknownCommand)] ++ nativeCases
 
 def runDemo : IO Nat := do
   IO.println "-- demo: game-host schema --"
@@ -125,7 +164,13 @@ def nasty : List String :=
   ["", "/", "/abs", "a/", "a//b", "a/./b", "a/../b", "..", ".", "assets/..", "assets/../saves", "C:/x", "a\\b",
    "con", "assets/NUL", "assets/Com1.txt", "assets/lpt9", "assets/com0", "assets/aux.", "assets/x.", "assets/.hidden",
    "assets/a b", "assets/é", "assets/a\x00b", "assets2", "assetsx/y", "assets/audio2/x", "Assets/x", "ASSETS/x",
-   "a/b/c/d", "a/b", "saves/", "saves/..", "saves/a.sav", "z/z/z", "hello", "slot1", "slot2"]
+   "a/b/c/d", "a/b", "saves/", "saves/..", "saves/a.sav", "z/z/z", "hello", "slot1", "slot2",
+   "C:/dev/world/a.bin", "c:\\dev\\world\\a", "C:/dev/world/../x", "C:/dev/world/a:s", "C:/dev/world/nul",
+   "\\\\.\\C:\\dev", "\\\\?\\C:\\dev", "\\\\srv\\share\\out\\f", "//srv/share", "C:", "C:/", "C:x", "D:/shaders/a.spv",
+   "d:/shaders//a", "C:/dev/world/a.", "é:/x/y"]
+/-- Native roots for random policies (WG-6426). -/
+def nativeRoots : List String :=
+  ["C:/dev/world", "d:\\shaders", "//srv/share/out", "C:/dev", "e:/a/b/c", "C:/", "rel/x", "C:/dev/world/..", "C:/NUL"]
 
 def randomChars (n : Nat) : R String := do
   let mut cs : List Char := []
@@ -204,8 +249,12 @@ def randomCons (d : CmdDecl) : R Constraint := do
     let lo := max lo (-9223372036854775808); let hi := min hi 9223372036854775807
     pure ⟨f, .intRange lo hi⟩
   | 1 =>
-    let n ← below 5
-    pure ⟨f, .strIn (← (List.range n).mapM fun _ => randomStr)⟩
+    if ← chance 35 then
+      let n ← below 3
+      pure ⟨f, .nativeUnder (← (List.range n).mapM fun _ => pick nativeRoots)⟩
+    else
+      let n ← below 5
+      pure ⟨f, .strIn (← (List.range n).mapM fun _ => randomStr)⟩
   | 2 => pure ⟨f, .strMaxLen (← pick [0, 1, 5, 12, 200, 4096])⟩
   | _ =>
     let n ← below 3
@@ -232,6 +281,7 @@ def constants (p : Policy) : List Int × List String :=
   let strs := ks.flatMap fun k => match k.c with
     | .strIn xs => xs ++ xs.map (· ++ "x")
     | .pathUnder rs => rs ++ rs.map (· ++ "/f") ++ rs.map (· ++ "x") ++ rs.map (· ++ "/../f")
+    | .nativeUnder rs => rs ++ rs.map (· ++ "/f") ++ rs.map (· ++ "x") ++ rs.map (· ++ "/../f") ++ rs.map (· ++ ":s") ++ rs.map (· ++ "/NUL")
     | _ => []
   (ints, strs)
 
