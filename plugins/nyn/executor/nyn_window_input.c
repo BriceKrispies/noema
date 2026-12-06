@@ -19,7 +19,10 @@ void nwin_show(int visible);
 char *nwin_poll(uint64_t *n);
 int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n);
 int nwin_pointer(int64_t h, int64_t *x, int64_t *y);
+int nwin_pad(uint32_t slot, uint8_t state[16]);
+int nwin_foreground(int64_t h);
 
+#define NYNW_VK_ESCAPE 0x1Bu
 #define NYNW_LIVE_MAX 8u
 #define NYNW_HELD 2
 #define NYNW_CONFINED 1
@@ -71,10 +74,13 @@ static uint64_t first_live(nynw_state *st) {
  * confinement is requested, free otherwise. The Noema policy (window.applied, window.after,
  * window.look) decides whether it applies (foreground, move and size loops); the executor gates on
  * that state when it applies the mode. */
+/* window.look: while the look key is down the pointer is held, whatever was requested */
 static int requested_mode(const nynw_state *st) {
+  int requested;
+  if (st->look_down) return NYNW_HELD;
   if (st->pointer_state == NYNW_POINTER_CAPTURED) return NYNW_HELD;
-  if (st->confine) return NYNW_CONFINED;
-  return NYNW_FREE;
+  requested = st->confine ? NYNW_CONFINED : NYNW_FREE;
+  return requested;
 }
 
 static void apply_mode(nynw_state *st) {
@@ -229,9 +235,9 @@ int nynw_command(nynw_state *st, uint32_t family, uint32_t kind, uint64_t identi
   return 0;
 }
 
-/* one line of the executor's text events (noema_win.c, "Events"), answered as nyn's events */
+/* one line of the executor's text events (noema_win.c), answered as nyn's events */
 static void event_line(nynw_state *st, const char *line, int32_t *dx, int32_t *dy, int32_t *wheel, int *moved,
-                       int *wheeled) {
+                       int *wheeled, int *lost) {
   long long a, b, c;
   int d;
   unsigned long long handle;
@@ -250,11 +256,30 @@ static void event_line(nynw_state *st, const char *line, int32_t *dx, int32_t *d
     put_u64(out, handle);
     out[8] = (uint8_t)(d ? 1 : 0);
     reply(st, NYNW_FAMILY_WINDOW, NYNW_WINDOW_FOCUS, 0, out, 9);
+    if (!d) *lost = 1;
   } else if (sscanf(line, "key %lld %d", &a, &d) == 2) {
     uint8_t out[5];
-    put_u32(out, (uint32_t)a);
+    uint32_t vk = (uint32_t)a & 0xFFu;
+    put_u32(out, vk);
     out[4] = (uint8_t)(d ? 1 : 0);
     reply(st, NYNW_FAMILY_INPUT, NYNW_INPUT_KEY, 0, out, 5);
+    st->key_down[vk] = (uint8_t)(d ? 1 : 0);
+    if (st->look_vkey != 0 && vk == st->look_vkey && st->look_down != (d != 0)) {
+      st->look_down = d != 0;
+      apply_mode(st);
+    }
+    /* Escape ends the request (window.after, event 1): the pointer is released and the mode returns to free */
+    if (d && vk == NYNW_VK_ESCAPE) {
+      st->pointer_state = NYNW_POINTER_NONE;
+      st->confine = 0;
+      st->pointer_pending = 0;
+      apply_mode(st);
+    }
+  } else if (sscanf(line, "button %lld %d", &a, &d) == 2) {
+    uint8_t out[2];
+    out[0] = (uint8_t)a;
+    out[1] = (uint8_t)(d ? 1 : 0);
+    reply(st, NYNW_FAMILY_INPUT, NYNW_INPUT_MOUSE_BUTTON, 0, out, 2);
   } else if (sscanf(line, "press %d %llu", &d, &handle) == 2) {
     uint8_t out[1];
     out[0] = (uint8_t)d;
@@ -267,32 +292,82 @@ static void event_line(nynw_state *st, const char *line, int32_t *dx, int32_t *d
     *wheel += (int32_t)a;
     *wheeled = 1;
   }
-  (void)st;
 }
 
+/* INPUT_PAD, as nyn polls it: each slot whose connection or packet number moved since it was last
+ * reported, and every slot on the first step that polls it. Without an XInput DLL there are no pads. */
+static void pads_step(nynw_state *st) {
+  uint32_t slot;
+  for (slot = 0; slot < NYNW_PAD_SLOTS; slot++) {
+    uint8_t state[16];
+    uint8_t payload[21];
+    int rc = nwin_pad(slot, state);
+    int connected;
+    uint32_t packet;
+    if (rc < 0) return;
+    connected = rc == 1;
+    packet = get_u32(state);
+    if (st->pad_reported[slot] && st->pad_connected[slot] == connected && st->pad_packet[slot] == packet) continue;
+    put_u32(payload, slot);
+    payload[4] = (uint8_t)connected;
+    put_u32(payload + 5, packet);
+    payload[9] = state[4];
+    payload[10] = state[5];
+    payload[11] = state[6];
+    payload[12] = state[7];
+    memcpy(payload + 13, state + 8, 8);
+    reply(st, NYNW_FAMILY_INPUT, NYNW_INPUT_PAD, 0, payload, 21);
+    st->pad_reported[slot] = 1;
+    st->pad_connected[slot] = connected;
+    st->pad_packet[slot] = packet;
+  }
+}
+
+/* Once per step, in nyn's order: the pending capture state, the pads, the window and input events in
+ * the order they happened (keys released by a lost focus after them), the pointer position (only while
+ * the window is the foreground and the pointer is not held), then the summed move and wheel. */
 void nynw_step(nynw_state *st) {
   uint64_t n = 0;
   char *text;
   int32_t dx = 0, dy = 0, wheel = 0;
-  int moved = 0, wheeled = 0;
-  if (st->pointer_pending) { st->pointer_pending = 0; apply_mode(st); }
+  int moved = 0, wheeled = 0, lost = 0;
+  uint32_t vk;
+  if (st->pointer_pending) {
+    st->pointer_pending = 0;
+    apply_mode(st);
+  }
+  pads_step(st);
   text = nwin_poll(&n);
   if (text != NULL) {
     char *p = text;
     while (*p != 0) {
       char *eol = strchr(p, '\n');
       if (eol != NULL) *eol = 0;
-      event_line(st, p, &dx, &dy, &wheel, &moved, &wheeled);
+      event_line(st, p, &dx, &dy, &wheel, &moved, &wheeled, &lost);
       if (eol == NULL) break;
       p = eol + 1;
     }
     free(text);
   }
-  /* the pointer position, when it changed; held pointers say nothing (nyn: a held pointer sits at the
-   * centre). Sent before the step's summed move and wheel. */
+  if (lost) {
+    for (vk = 0; vk < 256u; vk++) {
+      if (!st->key_down[vk]) continue;
+      {
+        uint8_t out[5];
+        put_u32(out, vk);
+        out[4] = 0;
+        reply(st, NYNW_FAMILY_INPUT, NYNW_INPUT_KEY, 0, out, 5);
+      }
+      st->key_down[vk] = 0;
+      if (st->look_vkey != 0 && vk == st->look_vkey && st->look_down) {
+        st->look_down = 0;
+        apply_mode(st);
+      }
+    }
+  }
   {
     uint64_t h = first_live(st);
-    if (h != 0 && requested_mode(st) != NYNW_HELD) {
+    if (h != 0 && nwin_foreground((int64_t)h) == 1 && requested_mode(st) != NYNW_HELD) {
       int64_t x = 0, y = 0;
       if (nwin_pointer((int64_t)h, &x, &y) == 0) {
         if (!st->pointer_sent || st->pointer_handle != h || st->pointer_x != x || st->pointer_y != y) {
@@ -308,10 +383,10 @@ void nynw_step(nynw_state *st) {
         }
       }
     } else {
+      /* a position is sent again after the window regains focus or the hold ends */
       st->pointer_sent = 0;
     }
   }
-  /* the step's summed moves and wheel come after its keys, buttons and the pointer position */
   if (moved) {
     uint8_t out[8];
     put_u32(out, (uint32_t)dx);

@@ -47,6 +47,9 @@
 #define NYNW_INPUT_SHOW_ANSWERED 0x13u
 #define NYNW_INPUT_POINTER_CAPTURE 0x14u
 #define NYNW_INPUT_POINTER_CAPTURE_ANSWERED 0x15u
+#define NYNW_INPUT_PAD 4u
+
+#define NYNW_PAD_SLOTS 4u
 
 /* statuses of the answers */
 #define NYNW_DONE 0u
@@ -85,6 +88,12 @@ typedef struct nynw_state {
   int confine;               /* CAPTURE_CURSOR bit 0 */
   uint32_t pointer_state;    /* POINTER_CAPTURE state */
   int pointer_pending;       /* a captured state requested by a command, applied on the next step */
+  uint32_t look_vkey;        /* the look key's virtual-key code (window.look); 0 binds none, so no look */
+  int look_down;             /* the look key is held: the pointer is held (window.look) */
+  uint8_t key_down[256];     /* keys reported down; released when the window loses focus */
+  int pad_reported[4];       /* per slot: a PAD event has been sent */
+  int pad_connected[4];
+  uint32_t pad_packet[4];
   int pointer_sent;          /* a POINTER_AT has been sent for the current position */
   uint64_t pointer_handle;
   int64_t pointer_x, pointer_y;
@@ -95,8 +104,9 @@ typedef struct nynw_state {
 int nynw_command(nynw_state *st, uint32_t family, uint32_t kind, uint64_t identity,
                  const uint8_t *payload, uint32_t length);
 
-/* Once per step: drains the executor's events in the order they happened, emits them (identity 0),
- * then the step's summed mouse move and wheel, then the pointer position when it changed. */
+/* Once per step (identity 0 for every event): the pending capture state, the pads, the window and input
+ * events in the order they happened, the pointer position (only while the window is the foreground and
+ * the pointer is not held), then the summed mouse move and wheel. The state must be zeroed before first use. */
 void nynw_step(nynw_state *st);
 
 #endif
