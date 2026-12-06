@@ -36,6 +36,8 @@ def leanBase : Ty → Option (String × String)
   | .u8 => some ("UInt8", "u8") | .u16 => some ("UInt16", "u16") | .u32 => some ("UInt32", "u32")
   | .u64 => some ("UInt64", "u64") | .i32 => some ("UInt32", "i32") | .i64 => some ("UInt64", "i64")
   | .f32 => some ("UInt32", "f32") | .f64 => some ("UInt64", "f64")
+  | .i8 => some ("UInt8", "i8") | .i16 => some ("UInt16", "i16") | .char => some ("Char", "char")
+  -- `u128` and `i128` are two words: no single Lean carrier, so no generated statement
   | _ => none
 
 /-- A Lean string literal with the escapes the Lean lexer needs. -/
@@ -48,6 +50,8 @@ def quoteTy : Ty → Option String
   | .unit => some "Noema.Ty.unit" | .u64 => some "Noema.Ty.u64" | .u8 => some "Noema.Ty.u8"
   | .u16 => some "Noema.Ty.u16" | .u32 => some "Noema.Ty.u32" | .i32 => some "Noema.Ty.i32"
   | .i64 => some "Noema.Ty.i64" | .f32 => some "Noema.Ty.f32" | .f64 => some "Noema.Ty.f64"
+  | .i8 => some "Noema.Ty.i8" | .i16 => some "Noema.Ty.i16" | .u128 => some "Noema.Ty.u128"
+  | .i128 => some "Noema.Ty.i128" | .char => some "Noema.Ty.char"
   | .arrow a [] b =>
     match quoteTy a, quoteTy b with
     | some qa, some qb => some s!"(Noema.Ty.arrow {qa} [] {qb})"
@@ -63,6 +67,9 @@ def quoteLit : Lit → Option String
   | .u16 v => some s!"(Noema.Lit.u16 {v})" | .u32 v => some s!"(Noema.Lit.u32 {v})"
   | .i32 v => some s!"(Noema.Lit.i32 {v})" | .i64 v => some s!"(Noema.Lit.i64 {v})"
   | .f32 v => some s!"(Noema.Lit.f32 {v})" | .f64 v => some s!"(Noema.Lit.f64 {v})"
+  | .i8 v => some s!"(Noema.Lit.i8 {v})" | .i16 v => some s!"(Noema.Lit.i16 {v})"
+  | .u128 lo hi => some s!"(Noema.Lit.u128 {lo} {hi})" | .i128 lo hi => some s!"(Noema.Lit.i128 {lo} {hi})"
+  | .char c => some s!"(Noema.Lit.char (Char.ofNat {c.val.toNat}))"
   | .bytes _ => none
 
 /-- A kernel primitive as a Lean term: its derived `Repr` is constructor notation. -/
@@ -170,7 +177,7 @@ def renderStatement (d : PrimitiveDecl) : Except String Rendered :=
   else
     let ps := (Check.Ty.curried d.ref.ty).1
     match paramSpecs ps with
-    | none => .error "a parameter type is not a base type (int, bool, str, fixed-width integer or float)"
+    | none => .error "a parameter type has no generated statement (int, bool, str, char, fixed-width integer up to 64 bits and float have one; u128, i128 and the other types do not)"
     | some specs =>
       match d.fast with
       | none => .error "no fast implementation"

@@ -271,6 +271,9 @@ def genLit (cx : Cx) : Lit → List Instr
   | .f32 v => [.i32Const v, cx.c (.box32 kF32)]
   | .f64 v => [.i64Const v, cx.c (.box64 kF64)]
   | .bytes v => [i32c (cx.bytesAt v.bytes)]
+  -- WG-6416: no box layout; `genWasmChecked` refuses programs with these, and the unchecked
+  -- generator traps with the unsupported message like an unsupported primitive
+  | .i8 _ | .i16 _ | .u128 _ _ | .i128 _ _ | .char _ => cx.failMsg msgUnsupported ++ [.unreachable]
 
 /-- The original (non-parametrised) primitives. -/
 def allPrims : List Prim :=
@@ -470,10 +473,12 @@ def genWasmInfo (prog : IRProgram) : Module × Info :=
 entry expression and returns a pointer to the boxed result. -/
 def genWasm (prog : IRProgram) : Module := (genWasmInfo prog).1
 
-/-- Literals the backend represents (every kernel literal has a box layout). -/
+/-- Literals the backend represents. -/
 def litSupported : Lit → Bool
   | .int _ | .bool _ | .str _ | .unit | .u64 _ | .u8 _ | .u16 _ | .u32 _ | .i32 _ | .i64 _
   | .f32 _ | .f64 _ | .bytes _ => true
+  -- WG-6416: no box layout for these; a program using one is refused by `genWasmChecked`
+  | .i8 _ | .i16 _ | .u128 _ _ | .i128 _ _ | .char _ => false
 
 mutual
 /-- Constructs of an IR expression outside the backend's subset. -/

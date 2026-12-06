@@ -34,6 +34,14 @@ def numCmpCode : NumCmp → Nat
 
 def widthCode : IntWidth → Nat
   | .u8 => 0 | .u16 => 1 | .u32 => 2 | .u64 => 3 | .i32 => 4 | .i64 => 5
+  | .i8 => 6 | .i16 => 7 | .u128 => 8 | .i128 => 9
+
+/-- Scalar codes of the runtime's byte-buffer primitives (`Noema.Canon.MemScalar.toN`): an integer
+width is its width code, a float is 6 or 7, and the widths added by WG-6416 follow as `code + 2`. -/
+def memCode : MemScalar → Nat
+  | .int w => if widthCode w < 6 then widthCode w else widthCode w + 2
+  | .float .f32 => 6
+  | .float .f64 => 7
 
 def floatOpCode : FloatOp → Nat
   | .add => 0 | .sub => 1 | .mul => 2 | .div => 3 | .min => 4 | .max => 5
@@ -91,12 +99,11 @@ def primCode (p : Prim) : Except String (String × List Nat) :=
   | .iToInt w => ok "iToInt" [widthCode w]
   | .bytesMake => ok "bytesMake" []
   | .bytesLen => ok "bytesLen" []
-  | .bytesGet (.int w) => ok "bytesGet" [widthCode w]
-  | .bytesSet (.int w) => ok "bytesSet" [widthCode w]
-  | .bytesGet (.float .f32) => ok "bytesGet" [6]
-  | .bytesGet (.float .f64) => ok "bytesGet" [7]
-  | .bytesSet (.float .f32) => ok "bytesSet" [6]
-  | .bytesSet (.float .f64) => ok "bytesSet" [7]
+  | .bytesGet k => ok "bytesGet" [memCode k]
+  | .bytesSet k => ok "bytesSet" [memCode k]
+  | .charOfU32 => ok "charOfU32" []
+  | .charToU32 => ok "charToU32" []
+  | .charCmp c => ok "charCmp" [numCmpCode c]
   | .bytesConcat => ok "bytesConcat" []
   | .bytesSlice => ok "bytesSlice" []
   | .arrEmpty _ => ok "arrEmpty" []
@@ -155,6 +162,11 @@ def xLit : Lit → Except String Codegen.Backend.XLit
   | .i64 v => .ok (.bits 9 v.toNat)
   | .f32 v => .ok (.bits 10 v.toNat)
   | .f64 v => .ok (.bits 11 v.toNat)
+  | .i8 v => .ok (.bits 13 v.toNat)
+  | .i16 v => .ok (.bits 14 v.toNat)
+  | .u128 lo hi => .ok (.wide 15 lo.toNat hi.toNat)
+  | .i128 lo hi => .ok (.wide 16 lo.toNat hi.toNat)
+  | .char c => .ok (.bits 17 c.val.toNat)
   | .bytes b => .ok (.bytes (bytesList b))
 
 mutual
@@ -232,6 +244,7 @@ def dLit : Codegen.Backend.XLit → DataVal
   | .str bs => .con "lean.Codegen.Backend.XLit" 3 [dNats bs]
   | .bits k v => .con "lean.Codegen.Backend.XLit" 4 [dNat k, dNat v]
   | .bytes bs => .con "lean.Codegen.Backend.XLit" 5 [dNats bs]
+  | .wide k lo hi => .con "lean.Codegen.Backend.XLit" 6 [dNat k, dNat lo, dNat hi]
 
 mutual
 def dExpr : Codegen.Backend.XExpr → DataVal

@@ -16,6 +16,7 @@ mutual
 theorem Ty.subst_subst (σ τs : List Ty) : (t : Ty) →
     Ty.subst σ (Ty.subst τs t) = Ty.subst (Ty.substList σ τs) t
   | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
+  | .i8 | .i16 | .u128 | .i128 | .char
   | .f32 | .f64 | .bytes => rfl
   | .tvar i => by
       simp only [Ty.subst, Ty.substList_eq_map]
@@ -35,7 +36,8 @@ end
 mutual
 theorem Ty.subst_closed (σ : List Ty) : (t : Ty) → t.closed = true → Ty.subst σ t = t
   | .int, _ | .bool, _ | .str, _ | .unit, _ | .u64, _ | .u8, _ | .u16, _ | .u32, _
-  | .i32, _ | .i64, _ | .f32, _ | .f64, _ | .bytes, _ => rfl
+  | .i32, _ | .i64, _ | .i8, _ | .i16, _ | .u128, _ | .i128, _ | .char, _
+  | .f32, _ | .f64, _ | .bytes, _ => rfl
   | .tvar _, h => by simp [Ty.closed] at h
   | .array a, h => by
       simp [Ty.closed] at h

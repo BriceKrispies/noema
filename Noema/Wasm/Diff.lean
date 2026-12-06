@@ -182,6 +182,7 @@ def writeVal (tys : List TypeId) (s : Store) : IRValue → Option (Store × Nat)
     let mem ← writeLE s.mem p 4 kBytes
     let mem ← writeLE mem (p + 4) 4 bs.bytes.length
     pure ({ s with mem := writeBytes mem (p + 8) bs.bytes }, p)
+  | .lit (.i8 _) | .lit (.i16 _) | .lit (.u128 _ _) | .lit (.i128 _ _) | .lit (.char _) => none
   | .clo _ _ => none
   | .arr _ => none
   | .con t tag fs => do
@@ -628,6 +629,13 @@ def eNumMix : Expr :=
 #guard match (diffReport snap (.prim (.iBin .div .i32) [nl (.i32 0x80000000), nl (.i32 0xFFFFFFFF)])).wasm with
   | .failed "signed division overflow" => true
   | _ => false
+-- refused structurally (WG-6416): the types and primitives of the wider family have no box layout
+#guard match genWasmChecked ⟨[], [], .lit (.i128 1 0)⟩ with | .error _ => true | .ok _ => false
+#guard match genWasmChecked ⟨[], [], .lit (.char 'a')⟩ with | .error _ => true | .ok _ => false
+#guard match genWasmChecked ⟨[], [], .prim (.iBin .add .i8) [.lit (.u8 0), .lit (.u8 0)]⟩ with
+  | .error _ => true
+  | .ok _ => false
+#guard match genWasmChecked ⟨[], [], .prim .charToU32 [.lit (.u8 0)]⟩ with | .error _ => true | .ok _ => false
 -- refused structurally: fused multiply-add (no Wasm 1.0 instruction)
 #guard match genWasmChecked ⟨[], [], .prim (.fFma .f64) [.lit (.f64 0), .lit (.f64 0), .lit (.f64 0)]⟩ with
   | .error _ => true

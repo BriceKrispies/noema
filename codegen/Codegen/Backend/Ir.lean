@@ -22,7 +22,9 @@ Correspondence with `Noema.Compile.IRExpr`:
 namespace Codegen.Backend
 
 /-- Literal payloads.  `bits k v`: a fixed-width or float value; `k` is the kind code of the
-runtime (4 u8, 5 u16, 6 u32, 7 u64, 8 i32, 9 i64, 10 f32, 11 f64) and `v` its bit pattern. -/
+runtime (4 u8, 5 u16, 6 u32, 7 u64, 8 i32, 9 i64, 10 f32, 11 f64, and from WG-6416 13 i8, 14 i16,
+17 char with its code point) and `v` its bit pattern.  `wide k lo hi` is a 128-bit integer (kind 15
+u128, 16 i128) as its low and high 64-bit words. -/
 inductive XLit where
   | int : Int → XLit
   | bool : Bool → XLit
@@ -30,6 +32,7 @@ inductive XLit where
   | str : List Nat → XLit
   | bits : Nat → Nat → XLit
   | bytes : List Nat → XLit
+  | wide : Nat → Nat → Nat → XLit
 
 /-- IR expressions (de Bruijn variables into the runtime environment, as in the IR). -/
 inductive XExpr where

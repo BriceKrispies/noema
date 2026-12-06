@@ -257,6 +257,11 @@ def encTy : Ty → Bytes
   | .f64 => encNat 14
   | .bytes => encNat 15
   | .array t => encNat 16 ++ encTy t
+  | .i8 => encNat 17
+  | .i16 => encNat 18
+  | .u128 => encNat 19
+  | .i128 => encNat 20
+  | .char => encNat 21
 
 def decTyF : Nat → Dec Ty
   | 0, _ => none
@@ -287,6 +292,11 @@ def decTyF : Nat → Dec Ty
     | 14 => some (.f64, r)
     | 15 => some (.bytes, r)
     | 16 => do let (t, r) ← decTyF f r; some (.array t, r)
+    | 17 => some (.i8, r)
+    | 18 => some (.i16, r)
+    | 19 => some (.u128, r)
+    | 20 => some (.i128, r)
+    | 21 => some (.char, r)
     | _ => none
 
 /-- Types decode with fuel equal to the input length. -/
@@ -311,7 +321,8 @@ theorem decTyF_enc : ∀ (f : Nat) (t : Ty) (rest : Bytes), (encTy t).length ≤
   | succ f ih =>
     intro t rest h
     cases t with
-    | int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 | bytes =>
+    | int | bool | str | unit | u64 | u8 | u16 | u32 | i32 | i64 | f32 | f64 | bytes
+    | i8 | i16 | u128 | i128 | char =>
       simp [encTy, decTyF, decNat_enc]
     | tvar i => simp [encTy, decTyF, decNat_enc, List.append_assoc]
     | array a =>
@@ -370,6 +381,31 @@ def decU32 : Dec UInt32 := fun bs => do
   have h : x.toNat < UInt32.size := x.toNat_lt_size
   simp [encU32, decU32, decNat_enc, h]
 
+/-- A 128-bit word as one natural number: `lo + 2^64 * hi`. -/
+def encU128 (lo hi : UInt64) : Bytes := encNat (lo.toNat + 2 ^ 64 * hi.toNat)
+def decU128 : Dec (UInt64 × UInt64) := fun bs => do
+  let (n, r) ← decNat bs
+  if n < 2 ^ 128 then some ((UInt64.ofNat n, UInt64.ofNat (n / 2 ^ 64)), r) else none
+@[simp] theorem decU128_enc (lo hi : UInt64) (rest : Bytes) :
+    decU128 (encU128 lo hi ++ rest) = some ((lo, hi), rest) := by
+  have h1 := lo.toNat_lt_size
+  have h2 := hi.toNat_lt_size
+  have hlt : lo.toNat + 2 ^ 64 * hi.toNat < 2 ^ 128 := by
+    simp only [UInt64.size] at h1 h2; omega
+  simp [encU128, decU128, decNat_enc, hlt, word128_hi]
+
+/-- A Unicode scalar value as its code point. -/
+def encChar (c : Char) : Bytes := encNat c.val.toNat
+def decChar : Dec Char := fun bs => do
+  let (n, r) ← decNat bs
+  match charOfNat n with
+  | .ok c => some (c, r)
+  | .error _ => none
+@[simp] theorem decChar_enc (c : Char) (rest : Bytes) :
+    decChar (encChar c ++ rest) = some (c, rest) := by
+  simp [encChar, decChar, decNat_enc]
+  rw [show c.toNat = c.val.toNat from rfl, charOfNat_ok]
+
 /-- A finite enumeration encoded as a natural number. -/
 def encEnum {α : Type} (toN : α → Nat) (a : α) : Bytes := encNat (toN a)
 def decEnum {α : Type} (ofN : Nat → Option α) : Dec α := fun bs => do
@@ -380,10 +416,13 @@ theorem decEnum_enc {α : Type} {toN : α → Nat} {ofN : Nat → Option α} (h 
     (a : α) (rest : Bytes) : decEnum ofN (encEnum toN a ++ rest) = some (a, rest) := by
   simp [encEnum, decEnum, decNat_enc, h]
 
+/-- Widths 0 – 5 are those of the first encoding; WG-6416 appended `i8 i16 u128 i128` as 6 – 9. -/
 def _root_.Noema.IntWidth.toN : IntWidth → Nat
   | .u8 => 0 | .u16 => 1 | .u32 => 2 | .u64 => 3 | .i32 => 4 | .i64 => 5
+  | .i8 => 6 | .i16 => 7 | .u128 => 8 | .i128 => 9
 def _root_.Noema.IntWidth.ofN : Nat → Option IntWidth
   | 0 => some .u8 | 1 => some .u16 | 2 => some .u32 | 3 => some .u64 | 4 => some .i32 | 5 => some .i64
+  | 6 => some .i8 | 7 => some .i16 | 8 => some .u128 | 9 => some .i128
   | _ => none
 theorem _root_.Noema.IntWidth.ofN_toN (a : IntWidth) : IntWidth.ofN a.toN = some a := by cases a <;> rfl
 
@@ -421,12 +460,16 @@ def _root_.Noema.FloatUnOp.toN : FloatUnOp → Nat | .neg => 0 | .abs => 1 | .sq
 def _root_.Noema.FloatUnOp.ofN : Nat → Option FloatUnOp | 0 => some .neg | 1 => some .abs | 2 => some .sqrt | _ => none
 theorem _root_.Noema.FloatUnOp.ofN_toN (a : FloatUnOp) : FloatUnOp.ofN a.toN = some a := by cases a <;> rfl
 
-/-- `int w` is `w`'s number, `float w` is `6 +` `w`'s number. -/
+/-- The first six `int w` are `w`'s number, `float w` is `6 +` `w`'s number, and the integer widths
+added by WG-6416 (`w`'s number 6 – 9) follow the floats as `2 +` `w`'s number (8 – 11), so no
+existing scalar changes its number. -/
 def _root_.Noema.MemScalar.toN : MemScalar → Nat
-  | .int w => w.toN
+  | .int w => if w.toN < 6 then w.toN else w.toN + 2
   | .float w => 6 + w.toN
 def _root_.Noema.MemScalar.ofN (n : Nat) : Option MemScalar :=
-  if n < 6 then (IntWidth.ofN n).map .int else (FloatWidth.ofN (n - 6)).map .float
+  if n < 6 then (IntWidth.ofN n).map .int
+  else if n < 8 then (FloatWidth.ofN (n - 6)).map .float
+  else (IntWidth.ofN (n - 2)).map .int
 theorem _root_.Noema.MemScalar.ofN_toN (a : MemScalar) : MemScalar.ofN a.toN = some a := by
   cases a with
   | int w => cases w <;> rfl
@@ -468,6 +511,11 @@ def encLit : Lit → Bytes
   | .f32 v => encNat 10 ++ encU32 v
   | .f64 v => encNat 11 ++ encU64 v
   | .bytes v => encNat 12 ++ encList encU8 v.bytes
+  | .i8 v => encNat 13 ++ encU8 v
+  | .i16 v => encNat 14 ++ encU16 v
+  | .u128 lo hi => encNat 15 ++ encU128 lo hi
+  | .i128 lo hi => encNat 16 ++ encU128 lo hi
+  | .char c => encNat 17 ++ encChar c
 
 def decLit : Dec Lit := fun bs => do
   let (t, r) ← decNat bs
@@ -485,6 +533,11 @@ def decLit : Dec Lit := fun bs => do
   | 10 => do let (v, r) ← decU32 r; some (.f32 v, r)
   | 11 => do let (v, r) ← decU64 r; some (.f64 v, r)
   | 12 => do let (v, r) ← decList decU8 r; some (.bytes (.ofBytes v), r)
+  | 13 => do let (v, r) ← decU8 r; some (.i8 v, r)
+  | 14 => do let (v, r) ← decU16 r; some (.i16 v, r)
+  | 15 => do let (v, r) ← decU128 r; some (.u128 v.1 v.2, r)
+  | 16 => do let (v, r) ← decU128 r; some (.i128 v.1 v.2, r)
+  | 17 => do let (v, r) ← decChar r; some (.char v, r)
   | _ => none
 
 @[simp] theorem decLit_enc (x : Lit) (rest : Bytes) :
@@ -516,6 +569,9 @@ def primToNat : Prim → Nat
   | .strByteAt => 65
   | .strOfBytes => 66
   | .strSlice => 67
+  | .charOfU32 => 68
+  | .charToU32 => 69
+  | .charCmp _ => 70
 
 /-- Field-less primitives by tag. -/
 def fieldlessPrims : List Prim :=
@@ -542,6 +598,7 @@ def encPrimFields : Prim → Bytes
   | .fFma w | .fUno w | .fOfInt w | .fToInt w | .fToBits w | .fOfBits w => encFW w
   | .fToIntSat w d => encFW w ++ encIW d
   | .bytesGet k | .bytesSet k => encEnum MemScalar.toN k
+  | .charCmp c => encEnum NumCmp.toN c
   | .callForeign id ps r => encStr id ++ encList encTy ps ++ encTy r
   | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t | .arrEmpty t => encTy t
   | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => encTy t ++ encTy s
@@ -597,7 +654,9 @@ def primDecoders : List (Bytes → Option (Prim × Bytes)) :=
      let (t, r) ← decTy r
      some (.callForeign id ps t, r)] ++ arrDecoders ++ [fun r => some (.strLt, r),
      fun r => some (.strByteLen, r), fun r => some (.strByteAt, r),
-     fun r => some (.strOfBytes, r), fun r => some (.strSlice, r)]
+     fun r => some (.strOfBytes, r), fun r => some (.strSlice, r),
+     fun r => some (.charOfU32, r), fun r => some (.charToU32, r),
+     fun r => do let (c, r) ← decEnum NumCmp.ofN r; some (.charCmp c, r)]
 
 def decPrim : Dec Prim := fun bs => do
   let (n, r) ← decNat bs
@@ -1403,5 +1462,35 @@ def byteHex (b : UInt8) : String :=
 
 /-- Lower-case hexadecimal rendering of a byte string. -/
 def toHex (bs : Bytes) : String := String.join (bs.map byteHex)
+
+/-! ## WG-6416: no existing object's encoding changed
+
+The types, literals, primitives, widths and scalars that existed before the 128-bit, 8- and 16-bit
+integers and `char` keep their tags and payloads: the tags of the new ones are appended past them.
+These vectors pin the bytes (hand-derived from the tag tables, not computed), so a renumbering fails
+the build; the content id of an object is a hash of this encoding, so an unchanged encoding is an
+unchanged id. -/
+
+#guard encTy .int = [0] && encTy .bool = [1] && encTy .str = [2] && encTy .unit = [3] &&
+  encTy .u64 = [4] && encTy (.tvar 3) = [5, 3] && encTy .u8 = [8] && encTy .u16 = [9] &&
+  encTy .u32 = [10] && encTy .i32 = [11] && encTy .i64 = [12] && encTy .f32 = [13] &&
+  encTy .f64 = [14] && encTy .bytes = [15] && encTy (.array .int) = [16, 0]
+#guard encTy (.arrow .int ["e"] .bool) = [6, 0, 1, 1, 101, 1]
+#guard encTy .i8 = [17] && encTy .i16 = [18] && encTy .u128 = [19] && encTy .i128 = [20] &&
+  encTy .char = [21]
+#guard encLit (.int 5) = [0] ++ encInt 5 && encLit (.bool true) = [1, 1] && encLit .unit = [3] &&
+  encLit (.u64 7) = [4, 7] && encLit (.u8 200) = [5, 200, 1] && encLit (.u16 300) = [6, 172, 2] &&
+  encLit (.u32 1) = [7, 1] && encLit (.i32 2) = [8, 2] && encLit (.i64 3) = [9, 3] &&
+  encLit (.f32 4) = [10, 4] && encLit (.f64 5) = [11, 5]
+#guard encLit (.i8 1) = [13, 1] && encLit (.i16 2) = [14, 2] && encLit (.u128 1 0) = [15, 1] &&
+  encLit (.i128 1 0) = [16, 1] && encLit (.char 'a') = [17, 97]
+#guard (List.range 6).all fun n => (IntWidth.ofN n).map IntWidth.toN = some n
+#guard IntWidth.u8.toN = 0 && IntWidth.u16.toN = 1 && IntWidth.u32.toN = 2 && IntWidth.u64.toN = 3 &&
+  IntWidth.i32.toN = 4 && IntWidth.i64.toN = 5
+#guard (MemScalar.int .u8).toN = 0 && (MemScalar.int .i64).toN = 5 &&
+  (MemScalar.float .f32).toN = 6 && (MemScalar.float .f64).toN = 7
+#guard encPrim .intAdd = encNat (primToNat .intAdd) ++ encPrimFields .intAdd
+#guard primToNat (.iBin .add .u8) = primToNat (.iBin .add .u8) && primToNat .strSlice = 67 &&
+  primToNat .charOfU32 = 68 && primToNat .charToU32 = 69 && primToNat (.charCmp .eq) = 70
 
 end Noema.Canon

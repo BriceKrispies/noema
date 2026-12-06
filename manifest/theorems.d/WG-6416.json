@@ -1,0 +1,44 @@
+[{"status": "proven",
+  "statement":
+  "∀ {n : Nat}, ¬n.isValidChar → Noema.charOfNat n = Except.error Noema.charNotScalar",
+  "module": "Noema.Core.Num",
+  "intent":
+  "The checked u32-to-char conversion fails with a structured error exactly on surrogates and values above 0x10FFFF.",
+  "id": "Noema.charOfNat_error",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Char), Noema.charOfNat c.val.toNat = Except.ok c",
+  "module": "Noema.Core.Num",
+  "intent":
+  "A Unicode scalar's code point converts back to that scalar: the checked u32-to-char conversion accepts every char.",
+  "id": "Noema.charOfNat_ok",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {n : Nat} {c : Char}, Noema.charOfNat n = Except.ok c → c.val.toNat = n",
+  "module": "Noema.Core.Num",
+  "intent":
+  "A successful checked conversion yields the char whose code point is the input.",
+  "id": "Noema.charOfNat_val",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (lo hi : UInt64) (rest : Noema.Canon.Bytes), Noema.Canon.decU128 (Noema.Canon.encU128 lo hi ++ rest) = some ((lo, hi), rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The canonical encoding of a 128-bit literal (low and high word) decodes back to it, leaving the rest of the stream (WG-6416).",
+  "id": "Noema.Canon.decU128_enc",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (c : Char) (rest : Noema.Canon.Bytes), Noema.Canon.decChar (Noema.Canon.encChar c ++ rest) = some (c, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The canonical encoding of a char decodes back to it, leaving the rest of the stream (WG-6416).",
+  "id": "Noema.Canon.decChar_enc",
+  "depends_on": [],
+  "assumptions": []}]

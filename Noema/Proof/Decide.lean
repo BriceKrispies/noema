@@ -82,7 +82,9 @@ def enumTy (P : Program) : Nat → Ty → Except String (List Value)
   | _, .int => .error "int is not a finite type"
   | _, .str => .error "str is not a finite type"
   | _, .u64 => .error "u64 is not enumerable (2^64 values)"
-  | _, .u8 | _, .u16 | _, .u32 | _, .i32 | _, .i64 => .error "fixed-width integer types are not enumerated"
+  | _, .u8 | _, .u16 | _, .u32 | _, .i32 | _, .i64 | _, .i8 | _, .i16 | _, .u128 | _, .i128 =>
+    .error "fixed-width integer types are not enumerated"
+  | _, .char => .error "char is not enumerated"
   | _, .f32 | _, .f64 => .error "floating-point types are not enumerated"
   | _, .bytes => .error "bytes is not a finite type"
   | _, .array _ => .error "array types are not finite types"
@@ -194,6 +196,8 @@ theorem enumTy_sound (P : Program) :
   | _, .int, _, h, _, _ | _, .str, _, h, _, _ | _, .u64, _, h, _, _ | _, .tvar _, _, h, _, _
   | _, .u8, _, h, _, _ | _, .u16, _, h, _, _ | _, .u32, _, h, _, _ | _, .i32, _, h, _, _
   | _, .i64, _, h, _, _ | _, .f32, _, h, _, _ | _, .f64, _, h, _, _ | _, .bytes, _, h, _, _
+  | _, .i8, _, h, _, _ | _, .i16, _, h, _, _ | _, .u128, _, h, _, _ | _, .i128, _, h, _, _
+  | _, .char, _, h, _, _
   | _, .array _, _, h, _, _
   | _, .arrow _ _ _, _, h, _, _ | 0, .adt _ _, _, h, _, _ => by simp [enumTy] at h
   | d + 1, .adt t targs, xs, h, v, hv => by
@@ -220,6 +224,8 @@ theorem enumTy_complete (P : Program) :
   | _, .int, _, _, h, _ | _, .str, _, _, h, _ | _, .u64, _, _, h, _ | _, .tvar _, _, _, h, _
   | _, .u8, _, _, h, _ | _, .u16, _, _, h, _ | _, .u32, _, _, h, _ | _, .i32, _, _, h, _
   | _, .i64, _, _, h, _ | _, .f32, _, _, h, _ | _, .f64, _, _, h, _ | _, .bytes, _, _, h, _
+  | _, .i8, _, _, h, _ | _, .i16, _, _, h, _ | _, .u128, _, _, h, _ | _, .i128, _, _, h, _
+  | _, .char, _, _, h, _
   | _, .array _, _, _, h, _
   | _, .arrow _ _ _, _, _, h, _ | 0, .adt _ _, _, _, h, _ => by simp [enumTy] at h
   | d + 1, .adt t targs, xs, v, h, hv => by

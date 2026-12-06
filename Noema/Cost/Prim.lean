@@ -166,6 +166,7 @@ def Prim.dataWork (p : Prim) (vs : List Value) : Nat :=
   | .u64Add | .u64Sub | .u64Mul | .u64AddChecked | .u64SubChecked | .u64MulChecked
   | .u64Lt | .u64Eq | .u64OfInt | .u64ToInt
   | .iBin _ _ | .iUn _ _ | .iCmp _ _ | .iConv _ _ | .iOfInt _ | .iToInt _
+  | .charOfU32 | .charToU32 | .charCmp _
   | .fBin _ _ | .fUn _ _ | .fFma _ | .fCmp _ _ | .fUno _
   | .fExt | .fTrunc | .fOfInt _ | .fToInt _ | .fToIntSat _ _ | .fToBits _ | .fOfBits _
   | .bytesLen | .bytesGet _ | .bytesSet _

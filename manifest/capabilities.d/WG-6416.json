@@ -1,0 +1,20 @@
+[
+  {
+    "capability": "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Core.Num",
+      "Noema.Core.Syntax",
+      "Noema.Graph.Canon",
+      "Noema.Graph.DataVal",
+      "Noema.Backend.Scalar",
+      "Noema.Meta.Package"
+    ],
+    "limitations": [
+      "The Wasm backend refuses i8, i16, u128, i128 and char with a structured unsupported error",
+      "The native Lean backend runs u128 and i128 on its uniform path; i8, i16 and char are native",
+      "The meta package declarations meta.Ty, meta.Lit and meta.Prim gain appended constructors, so their declaration content differs from before",
+      "The Lean ingest subset admits none of the new types"
+    ]
+  }
+]

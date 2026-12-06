@@ -27,7 +27,10 @@ node    := 0  zigzag(int)                     -- int
          | 9  i32 | 10 i64                    -- signed fixed width: bit pattern as a number
          | 11 4 bytes LE | 12 8 bytes LE      -- f32 | f64 bit patterns
          | 13 length bytes                    -- bytes
-         | 14+j  node^arity(j)                -- constructor j of the table
+         | 14+j  node^arity(j)                -- constructor j of the table (j < count)
+         | 14+count+0 i8 | +1 i16             -- WG-6416: further literals, after the table's tags,
+         | 14+count+2 u128 | +3 i128          --   as numbers (a signed width: bit pattern);
+         | 14+count+4 char                    --   char: its code point
 string  := length utf8-bytes
 ```
 
@@ -354,7 +357,9 @@ theorem pBytes_acc (v : List UInt8) (r : Bytes) : pBytes v r = pBytes v [] ++ r 
 /-- Number of literal tags; constructor nodes start here. -/
 def litTags : Nat := 14
 
-def pLit : Lit → Bytes → Bytes
+/-- Tag of a literal that has no tag below `litTags`: after the `n` constructor tags of the table, so
+that every value without these literals keeps its encoding (WG-6416). -/
+def pLit (n : Nat) : Lit → Bytes → Bytes
   | .int v, r => pVar 0 (pVar (zz v) r)
   | .bool false, r => pVar 1 r
   | .bool true, r => pVar 2 r
@@ -369,6 +374,11 @@ def pLit : Lit → Bytes → Bytes
   | .f32 v, r => pVar 11 (pFix 4 v.toNat r)
   | .f64 v, r => pVar 12 (pFix 8 v.toNat r)
   | .bytes v, r => pVar 13 (pBytes v.bytes r)
+  | .i8 v, r => pVar (litTags + n + 0) (pVar v.toNat r)
+  | .i16 v, r => pVar (litTags + n + 1) (pVar v.toNat r)
+  | .u128 lo hi, r => pVar (litTags + n + 2) (pVar (lo.toNat + 2 ^ 64 * hi.toNat) r)
+  | .i128 lo hi, r => pVar (litTags + n + 3) (pVar (lo.toNat + 2 ^ 64 * hi.toNat) r)
+  | .char c, r => pVar (litTags + n + 4) (pVar c.val.toNat r)
 
 /-- Decode the payload of a literal whose tag `h` has been read. -/
 def dLit (h : Nat) (r : Bytes) : Option (Lit × Bytes) :=
@@ -389,31 +399,81 @@ def dLit (h : Nat) (r : Bytes) : Option (Lit × Bytes) :=
   | 13 => (dBytes r).map fun p => (.bytes (.ofBytes p.1), p.2)
   | _ => none
 
-/-- Every literal is a tag below `litTags` followed by a payload that `dLit` decodes. -/
-theorem pLit_spec (l : Lit) (r : Bytes) :
-    ∃ h p, pLit l r = pVar h p ∧ h < litTags ∧ dLit h p = some (l, r) := by
+/-- Decode the payload of a literal whose tag is `litTags + n + m` (`m` counted past the table). -/
+def dLitX (m : Nat) (r : Bytes) : Option (Lit × Bytes) :=
+  match m with
+  | 0 => do let (n, r) ← dVar r; if n < UInt8.size then some (.i8 (UInt8.ofNat n), r) else none
+  | 1 => do let (n, r) ← dVar r; if n < UInt16.size then some (.i16 (UInt16.ofNat n), r) else none
+  | 2 => do
+    let (n, r) ← dVar r
+    if n < 2 ^ 128 then some (.u128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64)), r) else none
+  | 3 => do
+    let (n, r) ← dVar r
+    if n < 2 ^ 128 then some (.i128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64)), r) else none
+  | 4 => do
+    let (n, r) ← dVar r
+    match charOfNat n with
+    | .ok c => some (.char c, r)
+    | .error _ => none
+  | _ => none
+
+/-- Every literal is either a tag below `litTags` followed by a payload that `dLit` decodes, or (for
+the literals added by WG-6416) a tag past the `n` constructor tags that `dLitX` decodes. -/
+theorem pLit_spec (n : Nat) (l : Lit) (r : Bytes) :
+    ∃ h p, pLit n l r = pVar h p ∧
+      ((h < litTags ∧ dLit h p = some (l, r)) ∨ (litTags + n ≤ h ∧ dLitX (h - litTags - n) p = some (l, r))) := by
   cases l with
-  | int v => exact ⟨0, _, rfl, by decide, by simp [dLit, dVar_pVar, unzz_zz]⟩
+  | int v => exact ⟨0, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, unzz_zz]⟩⟩
   | bool b => cases b
-              · exact ⟨1, _, rfl, by decide, rfl⟩
-              · exact ⟨2, _, rfl, by decide, rfl⟩
-  | str s => exact ⟨3, _, rfl, by decide, by simp [dLit, dStr_pStr]⟩
-  | unit => exact ⟨4, _, rfl, by decide, rfl⟩
-  | u64 v => exact ⟨5, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
-  | u8 v => exact ⟨6, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
-  | u16 v => exact ⟨7, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
-  | u32 v => exact ⟨8, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
-  | i32 v => exact ⟨9, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
-  | i64 v => exact ⟨10, _, rfl, by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩
+              · exact ⟨1, _, rfl, Or.inl ⟨by decide, rfl⟩⟩
+              · exact ⟨2, _, rfl, Or.inl ⟨by decide, rfl⟩⟩
+  | str s => exact ⟨3, _, rfl, Or.inl ⟨by decide, by simp [dLit, dStr_pStr]⟩⟩
+  | unit => exact ⟨4, _, rfl, Or.inl ⟨by decide, rfl⟩⟩
+  | u64 v => exact ⟨5, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | u8 v => exact ⟨6, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | u16 v => exact ⟨7, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | u32 v => exact ⟨8, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | i32 v => exact ⟨9, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | i64 v => exact ⟨10, _, rfl, Or.inl ⟨by decide, by simp [dLit, dVar_pVar, v.toNat_lt_size]⟩⟩
   | f32 v =>
     have hv : v.toNat < 256 ^ 4 := v.toNat_lt_size
-    exact ⟨11, _, rfl, by decide, by simp [dLit, dFix_pFix 4 v.toNat r hv, v.toNat_lt_size]⟩
+    exact ⟨11, _, rfl, Or.inl ⟨by decide, by simp [dLit, dFix_pFix 4 v.toNat r hv, v.toNat_lt_size]⟩⟩
   | f64 v =>
     have hv : v.toNat < 256 ^ 8 := v.toNat_lt_size
-    exact ⟨12, _, rfl, by decide, by simp [dLit, dFix_pFix 8 v.toNat r hv, v.toNat_lt_size]⟩
-  | bytes v => exact ⟨13, _, rfl, by decide, by simp [dLit, dBytes_pBytes]⟩
+    exact ⟨12, _, rfl, Or.inl ⟨by decide, by simp [dLit, dFix_pFix 8 v.toNat r hv, v.toNat_lt_size]⟩⟩
+  | bytes v => exact ⟨13, _, rfl, Or.inl ⟨by decide, by simp [dLit, dBytes_pBytes]⟩⟩
+  | i8 v =>
+    have e : litTags + n + 0 - litTags - n = 0 := by unfold litTags; omega
+    exact ⟨litTags + n + 0, _, rfl, Or.inr ⟨by omega, by simp [dLitX, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | i16 v =>
+    have e : litTags + n + 1 - litTags - n = 1 := by unfold litTags; omega
+    exact ⟨litTags + n + 1, _, rfl, Or.inr ⟨by omega, by simp [e, dLitX, dVar_pVar, v.toNat_lt_size]⟩⟩
+  | u128 lo hi =>
+    have h1 := lo.toNat_lt_size
+    have h2 := hi.toNat_lt_size
+    have hlt : lo.toNat + 2 ^ 64 * hi.toNat < 2 ^ 128 := by
+      simp only [UInt64.size] at h1 h2; omega
+    have e : litTags + n + 2 - litTags - n = 2 := by unfold litTags; omega
+    refine ⟨litTags + n + 2, _, rfl, Or.inr ⟨by omega, ?_⟩⟩
+    simp [e, dLitX, dVar_pVar, hlt, word128_hi]
+  | i128 lo hi =>
+    have h1 := lo.toNat_lt_size
+    have h2 := hi.toNat_lt_size
+    have hlt : lo.toNat + 2 ^ 64 * hi.toNat < 2 ^ 128 := by
+      simp only [UInt64.size] at h1 h2; omega
+    have e : litTags + n + 3 - litTags - n = 3 := by unfold litTags; omega
+    refine ⟨litTags + n + 3, _, rfl, Or.inr ⟨by omega, ?_⟩⟩
+    simp [e, dLitX, dVar_pVar, hlt, word128_hi]
+  | char c =>
+    have e : litTags + n + 4 - litTags - n = 4 := by unfold litTags; omega
+    refine ⟨litTags + n + 4, _, rfl, Or.inr ⟨by omega, ?_⟩⟩
+    simp [e, dLitX, dVar_pVar]
+    rw [show c.toNat = c.val.toNat from rfl, charOfNat_ok]
 
-theorem pLit_acc (l : Lit) (r : Bytes) : pLit l r = pLit l [] ++ r := by
+theorem pVar2_acc (t x : Nat) (r : Bytes) : pVar t (pVar x r) = pVar t (pVar x []) ++ r := by
+  rw [pVar_acc, pVar_acc x, pVar_acc t (pVar x [])]; simp
+
+theorem pLit_acc (n : Nat) (l : Lit) (r : Bytes) : pLit n l r = pLit n l [] ++ r := by
   cases l with
   | bool b => cases b <;> simp only [pLit] <;> rw [pVar_acc]
   | int v => simp only [pLit]; rw [pVar_acc, pVar_acc (zz v), pVar_acc 0 (pVar (zz v) [])]; simp
@@ -424,10 +484,13 @@ theorem pLit_acc (l : Lit) (r : Bytes) : pLit l r = pLit l [] ++ r := by
   | f32 v => simp only [pLit]; rw [pVar_acc, pFix_acc, pVar_acc 11 (pFix 4 v.toNat [])]; simp
   | f64 v => simp only [pLit]; rw [pVar_acc, pFix_acc, pVar_acc 12 (pFix 8 v.toNat [])]; simp
   | bytes v => simp only [pLit]; rw [pVar_acc, pBytes_acc, pVar_acc 13 (pBytes v.bytes [])]; simp
+  | i8 v | i16 v => simp only [pLit]; exact pVar2_acc _ _ r
+  | u128 lo hi | i128 lo hi => simp only [pLit]; exact pVar2_acc _ _ r
+  | char c => simp only [pLit]; exact pVar2_acc _ _ r
 
-theorem pLit_len (l : Lit) (r : Bytes) : r.length + 1 ≤ (pLit l r).length := by
+theorem pLit_len (n : Nat) (l : Lit) (r : Bytes) : r.length + 1 ≤ (pLit n l r).length := by
   rw [pLit_acc, List.length_append]
-  obtain ⟨h, p, he, _, _⟩ := pLit_spec l []
+  obtain ⟨h, p, he, _⟩ := pLit_spec n l []
   have := pVar_len h p
   rw [← he] at this
   omega
@@ -437,7 +500,7 @@ theorem pLit_len (l : Lit) (r : Bytes) : r.length + 1 ≤ (pLit l r).length := b
 mutual
 /-- A node, given the constructor table `tb`, prepended to `r`. -/
 def encD (tb : List Sig) : DataVal → Bytes → Bytes
-  | .lit l, r => pLit l r
+  | .lit l, r => pLit tb.length l r
   | .con t k as, r => pVar (litTags + sigIdx (t, k, as.length) tb) (encDs tb as r)
 def encDs (tb : List Sig) : List DataVal → Bytes → Bytes
   | [], r => r
@@ -463,11 +526,11 @@ def decD (tb : List Sig) : Nat → Bytes → Option (DataVal × Bytes)
       if h < litTags then (dLit h r).map fun p => (.lit p.1, p.2)
       else match tb[h - litTags]? with
         | some (t, k, n) => (dRep (decD tb f) n r).map fun p => (.con t k p.1, p.2)
-        | none => none
+        | none => (dLitX (h - litTags - tb.length) r).map fun p => (.lit p.1, p.2)
 
 mutual
 theorem encD_acc (tb : List Sig) : (d : DataVal) → (r : Bytes) → encD tb d r = encD tb d [] ++ r
-  | .lit l, r => by simp only [encD]; exact pLit_acc l r
+  | .lit l, r => by simp only [encD]; exact pLit_acc tb.length l r
   | .con t k as, r => by
       simp only [encD]
       rw [pVar_acc, encDs_acc tb as r, pVar_acc _ (encDs tb as [])]; simp
@@ -480,7 +543,7 @@ end
 
 mutual
 theorem encD_len (tb : List Sig) : (d : DataVal) → (r : Bytes) → size d + r.length ≤ (encD tb d r).length
-  | .lit l, r => by simp only [encD, size]; have := pLit_len l r; omega
+  | .lit l, r => by simp only [encD, size]; have := pLit_len tb.length l r; omega
   | .con t k as, r => by
       simp only [encD, size]
       have h1 := encDs_len tb as r
@@ -510,8 +573,12 @@ theorem decD_encD (tb : List Sig) : (f : Nat) → (d : DataVal) → (r : Bytes) 
     (∀ s ∈ sigs d, s ∈ tb) → size d ≤ f → decD tb f (encD tb d r) = some (d, r)
   | 0, d, r, _, hf => by cases d <;> simp [size] at hf
   | f + 1, .lit l, r, _, _ => by
-      obtain ⟨h, p, he, hlt, hd⟩ := pLit_spec l r
-      simp [encD, decD, he, dVar_pVar, hlt, hd]
+      obtain ⟨h, p, he, hh⟩ := pLit_spec tb.length l r
+      rcases hh with ⟨hlt, hd⟩ | ⟨hge, hd⟩
+      · simp [encD, decD, he, dVar_pVar, hlt, hd]
+      · have hnot : ¬ h < litTags := by omega
+        have hnone : tb[h - litTags]? = none := List.getElem?_eq_none (by omega)
+        simp [encD, decD, he, dVar_pVar, hnot, hnone, hd]
   | f + 1, .con t k as, r, hs, hf => by
       have hmem : (t, k, as.length) ∈ tb := hs _ (by simp [sigs])
       have hget := getElem?_sigIdx hmem

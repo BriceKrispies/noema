@@ -118,6 +118,11 @@ def litSrc : Lit → String
   | .i64 v => s!"(Noema.Lit.i64 {v.toNat})"
   | .f32 v => s!"(Noema.Lit.f32 {v.toNat})"
   | .f64 v => s!"(Noema.Lit.f64 {v.toNat})"
+  | .i8 v => s!"(Noema.Lit.i8 {v.toNat})"
+  | .i16 v => s!"(Noema.Lit.i16 {v.toNat})"
+  | .u128 lo hi => s!"(Noema.Lit.u128 {lo.toNat} {hi.toNat})"
+  | .i128 lo hi => s!"(Noema.Lit.i128 {lo.toNat} {hi.toNat})"
+  | .char c => s!"(Noema.Lit.char (Char.ofNat {c.val.toNat}))"
   | .bytes v => "(Noema.Lit.bytes (ByteArray.ofBytes [" ++ ", ".intercalate (v.bytes.map fun b => toString b.toNat) ++ "]))"
 
 /-- An array primitive as a Lean term.  IR primitives are type-erased

@@ -46,6 +46,11 @@ def encLitC : Lit → String
   | .i64 v => "W5" ++ encNatC v.toNat
   | .f32 v => "W6" ++ encNatC v.toNat
   | .f64 v => "W7" ++ encNatC v.toNat
+  | .i8 v => "W8" ++ encNatC v.toNat
+  | .i16 v => "W9" ++ encNatC v.toNat
+  | .u128 lo hi => "Wa" ++ encNatC (lo.toNat + 2 ^ 64 * hi.toNat)
+  | .i128 lo hi => "Wb" ++ encNatC (lo.toNat + 2 ^ 64 * hi.toNat)
+  | .char c => "Wc" ++ encNatC c.val.toNat
   | .bytes bs => "Y" ++ encNatC bs.bytes.length ++ String.join (bs.bytes.map fun b => encNatC b.toNat)
 
 mutual
@@ -113,6 +118,10 @@ def decLitC (s : String) (p : String.Pos.Raw) : Option (Lit × String.Pos.Raw) :
       | '2' => some (.u32 (UInt32.ofNat n), r) | '3' => some (.u64 (UInt64.ofNat n), r)
       | '4' => some (.i32 (UInt32.ofNat n), r) | '5' => some (.i64 (UInt64.ofNat n), r)
       | '6' => some (.f32 (UInt32.ofNat n), r) | '7' => some (.f64 (UInt64.ofNat n), r)
+      | '8' => some (.i8 (UInt8.ofNat n), r) | '9' => some (.i16 (UInt16.ofNat n), r)
+      | 'a' => if n < 2 ^ 128 then some (.u128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64)), r) else none
+      | 'b' => if n < 2 ^ 128 then some (.i128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64)), r) else none
+      | 'c' => match charOfNat n with | .ok c => some (.char c, r) | .error _ => none
       | _ => none
   | 'Y' => do
     let (n, r) ← decNatC s p1 0 (s.utf8ByteSize + 1)
@@ -164,7 +173,9 @@ def constSamples : List IRValue :=
    .con "W" 0 [.lit (.u8 255), .lit (.u16 65535), .lit (.u32 4294967295), .lit (.u64 18446744073709551615),
      .lit (.i32 2147483648), .lit (.i64 9223372036854775808), .lit (.f32 1065353216),
      .lit (.f64 4607182418800017408), .lit (.bytes (ByteArray.ofBytes [0, 1, 255])),
-     .lit (.bytes (ByteArray.ofBytes []))],
+     .lit (.bytes (ByteArray.ofBytes [])),
+     .lit (.i8 128), .lit (.i16 32768), .lit (.u128 18446744073709551615 18446744073709551615),
+     .lit (.i128 0 9223372036854775808), .lit (.char (Char.ofNat 1114111)), .lit (.char 'a')],
    .lit (.int 123456789012345678901234567890), .lit (.int 0),
    .clo 3 [.lit (.int 1), .con "P" 0 []]]
 

@@ -50,11 +50,24 @@ open Noema Noema.Compile
 
 /-! ## Width helpers -/
 
+/-- The widths this backend generates code for (WG-6416): the six it had.  `i8`, `i16`, `u128`, `i128`
+and `char` have no box layout here, and a program using them is refused with a structured error
+(`genWasmChecked`: `unsupported in the wasm backend: ...`). -/
+def wasmWidth : IntWidth → Bool
+  | .u8 | .u16 | .u32 | .u64 | .i32 | .i64 => true
+  | .i8 | .i16 | .u128 | .i128 => false
+
+def wasmScalar : MemScalar → Bool
+  | .int w => wasmWidth w
+  | .float _ => true
+
 def is64 (w : IntWidth) : Bool := w.bits == 64
 def vtW (w : IntWidth) : ValType := if is64 w then .i64 else .i32
 
 def kindW : IntWidth → Nat
   | .u8 => kU8 | .u16 => kU16 | .u32 => kU32 | .u64 => kU64 | .i32 => kI32 | .i64 => kI64
+  -- never generated: `wasmWidth` is false, so `numPrimSupported` and `litSupported` refuse them
+  | .i8 | .i16 | .u128 | .i128 => kU64
 
 /-- Box an `i32`/`i64` bit pattern of width `w` (on the stack). -/
 def Cx.boxW (cx : Cx) (w : IntWidth) : Instr :=
@@ -111,6 +124,7 @@ def iBinFunc (cx : Cx) (w : IntWidth) (op : IntOp) : Func :=
         | .u32 | .u64 => [lg 4, lg 2, relI w .ltU]
         | .i32 | .i64 =>
           [lg 2, lg 4, binI w .xor, lg 3, lg 4, binI w .xor, binI w .and, zero, relI w .ltS]
+        | .i8 | .i16 | .u128 | .i128 => []
       pre ++ [lg 2, lg 3, binI w .add, ls 4] ++ cond ++ ovf ++ [lg 4] ++ fin
     | .subChecked =>
       if w.signed then
@@ -141,6 +155,7 @@ def iBinFunc (cx : Cx) (w : IntWidth) (op : IntOp) : Func :=
           [lg 2, .i64Eqz, .if_ (.val .i64), i64c 0, .else_,
            lg 2, lg 3, .i64Bin .mul, lt 4, lg 2, .i64Bin .divS, lg 3, .i64Rel .ne] ++
           ovf ++ [lg 4, .end_] ++ fin
+      | .i8 | .i16 | .u128 | .i128 => pre ++ fin
     | .div | .rem =>
       let o : IBinOp :=
         match op with
@@ -181,7 +196,7 @@ def iOfIntFunc (cx : Cx) (w : IntWidth) : Func :=
     | .u64 => [lg 1, i64c 0, .i64Rel .ltS] ++ guardTrap (cx.failMsg (w.name ++ " out of range"))
     | .i32 => [lg 1, i64c (2 ^ 31), .i64Bin .add, i64c (2 ^ 32), .i64Rel .geU] ++
         guardTrap (cx.failMsg (w.name ++ " out of range"))
-    | .i64 => []
+    | .i64 | .i8 | .i16 | .u128 | .i128 => []
   ⟨tII, [.i64], un64 0 ++ [ls 1] ++ bad ++ [lg 1] ++ (if is64 w then [] else [.i32WrapI64]) ++ [cx.boxW w]⟩
 
 def iToIntFunc (cx : Cx) (w : IntWidth) : Func :=
@@ -322,6 +337,7 @@ def fToIntSatFunc (cx : Cx) (fw : FloatWidth) (d : IntWidth) : Func :=
     | .i32 => [.i32TruncSatF64 true]
     | .i64 => [.i64TruncSatF64 true]
     | .u64 => [.i64TruncSatF64 false]
+    | .i8 | .i16 | .u128 | .i128 => []
   ⟨tII, [.i32], asF64Bits fw ++ [.f64ReinterpretI64] ++ conv ++ [cx.boxW d]⟩
 
 def fToBitsFunc (cx : Cx) (fw : FloatWidth) : Func :=
@@ -438,10 +454,13 @@ def numPrimFunc (cx : Cx) : Prim → Func
 
 /-- The numeric and byte-buffer primitives this backend generates code for. -/
 def numPrimSupported : Prim → Bool
-  | .iBin .. | .iUn .. | .iCmp .. | .iConv .. | .iOfInt _ | .iToInt _ => true
+  | .iBin _ w | .iUn _ w | .iCmp _ w | .iOfInt w | .iToInt w => wasmWidth w
+  | .iConv s d => wasmWidth s && wasmWidth d
+  | .fToIntSat _ d => wasmWidth d
   | .fBin .. | .fUn .. | .fCmp .. | .fUno _ | .fExt | .fTrunc | .fOfInt _ | .fToInt _
-  | .fToIntSat .. | .fToBits _ | .fOfBits _ => true
-  | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat => true
+  | .fToBits _ | .fOfBits _ => true
+  | .bytesGet k | .bytesSet k => wasmScalar k
+  | .bytesMake | .bytesLen | .bytesSlice | .bytesConcat => true
   | _ => false
 
 end Noema.Wasm.Gen
