@@ -14,8 +14,17 @@ else
   if git diff --name-only --diff-filter=U | grep -qx lakefile.lean; then
     python scripts/resolve_lakefile.py lakefile.lean && git add lakefile.lean
   fi
+  # manifest/theorems.json is generated from the fragments: take either side, rewrite it after the build.
+  regen_registry=0
+  if git diff --name-only --diff-filter=U | grep -qx manifest/theorems.json; then
+    git checkout --theirs manifest/theorems.json && git add manifest/theorems.json; regen_registry=1
+  fi
   left=$(git diff --name-only --diff-filter=U)
-  if [ -n "$left" ]; then echo "UNRESOLVED CONFLICTS:"; echo "$left"; exit 1; fi
+  if [ -n "$left" ]; then
+    echo "UNRESOLVED CONFLICTS:"; echo "$left"
+    echo "$left" | grep -q '^manifest/theorems.d/' && echo "hint: fragment statements are generated; if only statement texts conflict, take one side, then lake exe noemaaudit --regenerate && lake exe noemaaudit --write-registry"
+    exit 1
+  fi
   git commit -qm "$msg" || true
 fi
 # This script builds and audits only. It runs no tests: the coordinator runs scripts/test.sh on the stack.
@@ -23,4 +32,8 @@ fi
 targets=$(grep -oE '^lean_(exe|lib) [A-Za-z0-9_]+' lakefile.lean | awk '{print $2}' | tr '\n' ' ')
 lake build $targets 2>&1 | grep -E "^error" | head -20
 lake build $targets 2>&1 | tail -1
+if [ "${regen_registry:-0}" = 1 ]; then
+  lake exe noemaaudit --write-registry >/dev/null 2>&1
+  git add manifest/theorems.json && git commit -qm "Rewrite the theorem registry from the fragments after merging $b" || true
+fi
 lake exe noemaaudit 2>/dev/null | head -c 200; echo
