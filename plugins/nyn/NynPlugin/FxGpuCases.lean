@@ -5,7 +5,7 @@ Plain Lean (never ingested): the inputs both sides of the agreement read.  A cas
 (`NynPlugin.FxGpuAgree`) and its input bytes.  The generators are deterministic: fixed seeds, fixed
 boundary values.
 -/
-namespace NynPlugin.FxCases
+namespace NynPlugin.FxGpuCases
 
 abbrev Case := Nat × List Nat
 
@@ -335,4 +335,4 @@ def deviceCases : List Case :=
 
 def allCases : List Case := renderCases ++ graphCases ++ imageCases ++ blobCases ++ deviceCases
 
-end NynPlugin.FxCases
+end NynPlugin.FxGpuCases

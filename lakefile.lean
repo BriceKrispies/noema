@@ -280,6 +280,24 @@ lean_exe noemawasmnumdiff where
   exeName := "noema-wasm-num-diff"
   root := `NoemaTests.WasmNumDiff
 
+/-- nyn's file and write families compiled to C (WG-6308): emits the C text of `NynPlugin.Fx.defs` with
+the Noema backend (`plugins/nyn/FxEmit.lean`); the agreement harness is `noema-fxagree`. -/
+lean_exe noemafxemit where
+  exeName := "noema-fxemit"
+  root := `FxEmit
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Agreement of the Noema file and write families with nyn's executor (WG-6308): builds both with the
+pinned gcc and runs them in the sandbox over the same scripts (`plugins/nyn/FxAgree.lean`). -/
+lean_exe noemafxagree where
+  exeName := "noema-fxagree"
+  root := `FxAgree
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Agreement of the Noema GPU decoders with nyn's C (WG-6309, G1): prepares cases, emits the Noema
 decoders as C, bundles nyn's executor for the reference, and compares answers
 (`scripts/gpuagree.sh` runs everything, in the sandbox). -/

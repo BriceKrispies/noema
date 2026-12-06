@@ -8,7 +8,7 @@ import NynPlugin.FxGpuCases
 /-!
 # `noema-gpuagree`: agreement of the Noema GPU decoders with nyn's C (WG-6309, G1)
 
-The Noema side is `NynPlugin.Fx.agree` (`plugins/nyn/NynPlugin/FxGpuAgree.lean`): validators and
+The Noema side is `NynPlugin.FxGpu.agree` (`plugins/nyn/NynPlugin/FxGpuAgree.lean`): validators and
 decoders of nyn's GPU executor written as Noema definitions, compiled to C by the Noema C backend.
 The reference side is nyn's own C: `executors/effect/nyn_effects.c` with its headers inlined, plus
 `plugins/nyn/harness/gpu_ref.c`, compiled by the pinned gcc.  Both read the same cases and print one
@@ -17,7 +17,7 @@ programs (always in the sandbox, memory-capped).
 
 * `cases DIR`: writes `DIR/cases.txt` (`<id> <hex>` per line, the reference's input) and `DIR/noema.in`
   (the same cases as the encoded input of the compiled Noema program).
-* `emit DIR`: ingests `NynPlugin.Fx.agree`, runs the Noema C backend on it, writes `DIR/noema.c`
+* `emit DIR`: ingests `NynPlugin.FxGpu.agree`, runs the Noema C backend on it, writes `DIR/noema.c`
   (the runtime followed by the program).
 * `bundle OUT [NYN_DIR]`: nyn's executor and the harness as one C file.
 * `gcc SRC EXE [FLAGS...]`: compiles one C file with the pinned gcc tool object in the sandbox.
@@ -65,7 +65,7 @@ def pack7 (bs : List Nat) : List Nat := pack7Fuel (bs.length / 7 + 1) bs
 
 def casesCmd (dir : String) (stride : Nat) (lo hi : Nat := 0) : IO UInt32 := do
   IO.FS.createDirAll dir
-  let all := NynPlugin.FxCases.allCases
+  let all := NynPlugin.FxGpuCases.allCases
   let noGraph := stride > 200000
   let graphOnly := stride > 100000 && !noGraph
   let stride := if noGraph then 1 else if graphOnly then stride - 100000 else stride
@@ -82,10 +82,10 @@ def emitCmd (dir repo : String) : IO UInt32 := do
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok es => pure es
     | .error e => do IO.println s!"FAIL ingest backend: {e}"; return 1
-  let objs ← match ← ingestOf `NynPlugin.FxGpuAgree [`NynPlugin.Fx.agree] with
+  let objs ← match ← ingestOf `NynPlugin.FxGpuAgree [`NynPlugin.FxGpu.agree] with
     | .ok es => pure es
     | .error e => do IO.println s!"FAIL ingest decoders: {e}"; return 1
-  let xp ← match mirrorOf objs "lean.NynPlugin.Fx.agree" with
+  let xp ← match mirrorOf objs "lean.NynPlugin.FxGpu.agree" with
     | .ok x => pure x
     | .error e => do IO.println s!"FAIL lower: {e}"; return 1
   let text ← match NoemaTests.CBackend.emitOf bobjs xp with

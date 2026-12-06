@@ -19,6 +19,8 @@ import NynPlugin.ShiftCheck
 import NynPlugin.Bench
 import NynPlugin.Plugin
 import NynPlugin.Render
+import NynPlugin.FxFile
+import NynPlugin.FxBatch
 import NynPlugin.FxGpuWire
 import NynPlugin.FxGpuRender
 import NynPlugin.FxGpuGraph

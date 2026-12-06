@@ -8,7 +8,7 @@ here: the payload length each command needs (`nyn_dv_payload_need`), the closed 
 (`nyn_dv_format_of`), SHA-256 (`nyn_dv_sha256`) and the SPIR-V scan with its capability table
 (`nyn_dv_spv_scan_words`).  Written in the ingest subset, compiled by the Noema C backend.
 -/
-namespace NynPlugin.Fx
+namespace NynPlugin.FxGpu
 
 /-- `nyn_dv_payload_need`: the payload bytes a command kind needs at least, or `2 ^ 32 - 1`. -/
 def payloadNeed (kind : Nat) : Nat :=
@@ -184,4 +184,4 @@ def spvScanText (b : Array Nat) : String :=
             (String.append ":" (String.join (s.entry.map hexByteText))))))))
       else "1"
 
-end NynPlugin.Fx
+end NynPlugin.FxGpu

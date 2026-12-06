@@ -60,6 +60,9 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowPlace => some 17 | .windowInfo => some 18
   | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
   | .windowRestore => some 22 | .windowPresent => some 23
+  | .fileRead => some 24 | .fileWrite => some 25 | .fileMove => some 26 | .fileRemove => some 27
+  | .fileReadBegin => some 28 | .fileReadPoll => some 29 | .streamWrite => some 30
+  | .memRead => some 31 | .memBlock => some 32
   | .gpuOpen => some 40 | .gpuClose => some 41 | .gpuCreate => some 42 | .gpuDestroy => some 43
   | .gpuWrite => some 44 | .gpuSubmit => some 45 | .gpuPresent => some 46 | .gpuRead => some 47
   | _ => none
@@ -95,6 +98,7 @@ def primCode (p : Prim) : Except String (String × List Nat) :=
   | .bytesSet (.float .f32) => ok "bytesSet" [6]
   | .bytesSet (.float .f64) => ok "bytesSet" [7]
   | .bytesConcat => ok "bytesConcat" []
+  | .bytesSlice => ok "bytesSlice" []
   | .arrEmpty _ => ok "arrEmpty" []
   | .arrLen _ => ok "arrLen" []
   | .arrGet _ => ok "arrGet" []
@@ -268,7 +272,7 @@ def ingestBackend : IO (Except String (List (ObjId × SemObject))) := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := `Codegen.Backend.Lower }] {} (loadExts := true)
   let ctx : Core.Context := { fileName := "<cbackend>", fileMap := default, maxHeartbeats := 0 }
-  let consts := [`Codegen.Backend.emitC]
+  let consts := [`Codegen.Backend.emitC, `Codegen.Backend.emitBatch]
   let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
   let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
   unless ing.unsupported.isEmpty do
@@ -284,6 +288,15 @@ def emitOf (objs : List (ObjId × SemObject)) (xp : Codegen.Backend.XProgram) : 
   match (Noema.run prog 100000000000 (applyConfig (.ref "lean.Codegen.Backend.emitC" []) (dProgram xp).toValue)).1 with
   | .value (.lit (.str c)) => return c
   | _ => throw "emitC: the backend did not return a string"
+
+/-- The C text of several backend programs as one translation unit (WG-6324): program `i` is named
+`p<i>` (its entry `p<i>main_entry`), with one prelude and no name shared between programs. -/
+def emitOfBatch (objs : List (ObjId × SemObject)) (xps : List Codegen.Backend.XProgram) : Except String String := do
+  let snap := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) Snapshot.empty
+  let prog := snap.toProgram
+  match (Noema.run prog 100000000000 (applyConfig (.ref "lean.Codegen.Backend.emitBatch" []) (dList (xps.map dProgram)).toValue)).1 with
+  | .value (.lit (.str c)) => return c
+  | _ => throw "emitBatch: the backend did not return a string"
 
 /-- The C text of an IR program (its entry evaluated). -/
 def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority)

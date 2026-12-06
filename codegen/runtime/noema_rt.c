@@ -49,6 +49,18 @@
 #include <sys/types.h>
 #endif
 
+/* The end of a program's run.  A batch build (`NRT_BATCH`, WG-6324) runs several programs in one
+ * process: an outcome then leaves the running program by a long jump to the batch's dispatcher, which
+ * records the exit code and runs the next program; a single program ends the process as before. */
+#ifdef NRT_BATCH
+#include <setjmp.h>
+static jmp_buf nrt_case_jb;
+static int nrt_case_code;
+static void nrt_exit(int code) { nrt_case_code = code; longjmp(nrt_case_jb, 1); }
+#else
+static void nrt_exit(int code) { exit(code); }
+#endif
+
 typedef uint8_t *V;
 
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
@@ -66,7 +78,7 @@ typedef struct Obj {
 
 #define O(v) ((Obj *)(v))
 
-static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); exit(70); }
+static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_exit(70); }
 
 /* ---- memory: a conservative mark-and-sweep collector ----
  * Every value, and every block a value points to, is allocated here.  The roots are the registers and
@@ -108,6 +120,9 @@ static size_t gc_nlarge, gc_caplarge;
 static uintptr_t gc_lo = UINTPTR_MAX, gc_hi = 0;
 static GcItem *gc_stk;
 static size_t gc_nstk, gc_capstk;
+/* the collection threshold between collections is at least gc_base bytes; a batch run may lower it
+ * (the collector's stress run, WG-6324) before its first program */
+static size_t gc_base = NRT_GC_BYTES;
 static size_t gc_since = 0, gc_threshold = NRT_GC_BYTES, gc_live = 0;
 static int gc_inhibit = 0, gc_ready = 0;
 static uintptr_t nrt_stack_base = 0;
@@ -328,7 +343,7 @@ static void gc_collect(void) {
   gc_drain();
   gc_sweep();
   gc_since = 0;
-  gc_threshold = gc_live > NRT_GC_BYTES ? gc_live : NRT_GC_BYTES;
+  gc_threshold = gc_live > gc_base ? gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
 }
 
@@ -392,14 +407,14 @@ static void outcome_failed(const uint8_t *m, uint64_t n) {
   fputs("\n{\"outcome\":\"failed\",\"message\":", stdout);
   json_bytes(m, n);
   fputs("}\n", stdout);
-  exit(10);
+  nrt_exit(10);
 }
 
 static void outcome_stuck(const char *why) {
   fputs("\n{\"outcome\":\"stuck\",\"reason\":", stdout);
   json_bytes((const uint8_t *)why, strlen(why));
   fputs("}\n", stdout);
-  exit(11);
+  nrt_exit(11);
 }
 
 static void failp(const char *m) { outcome_failed((const uint8_t *)m, strlen(m)); }
@@ -411,7 +426,7 @@ static void outcome_denied(const uint8_t *op, uint64_t n, const uint8_t *reason,
   fputs(",\"message\":\"authority denied: ", stdout);
   json_raw(reason, rn);
   fputs("\"}\n", stdout);
-  exit(12);
+  nrt_exit(12);
 }
 
 static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
@@ -420,7 +435,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
   fputs(",\"message\":", stdout);
   json_bytes((const uint8_t *)msg, strlen(msg));
   fputs("}\n", stdout);
-  exit(13);
+  nrt_exit(13);
 }
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
@@ -1818,8 +1833,11 @@ static const char *kind_ops[48] = {
   NULL, NULL, NULL, NULL,
   "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
   "host.input.capture", "host.input.show", "host.input.poll", "host.window.restore", "host.window.present",
-  /* 24 to 39: the file, stream and memory kinds (WG-6308) */
-  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+  /* 24 to 32: the file, stream and memory kinds (WG-6308) */
+  "host.file.read", "host.file.write", "host.file.move", "host.file.remove", "host.file.readbegin",
+  "host.file.readpoll", "host.stream.write", "host.mem.read", "host.mem.block",
+  /* 33 to 39: unallocated */
+  NULL, NULL, NULL, NULL, NULL, NULL, NULL,
   /* 40 to 47: the GPU kinds (WG-6309) */
   "host.gpu.open", "host.gpu.close", "host.gpu.create", "host.gpu.destroy", "host.gpu.write",
   "host.gpu.submit", "host.gpu.present", "host.gpu.read" };
@@ -1968,10 +1986,16 @@ static int gpu_shape(int k, V arg) {
  * without an executor still links: the GPU kinds are then authorized and answered by a refusal. */
 V ngpu_execute(int k, V arg) __attribute__((weak));
 
+/* file and stream executor (WG-6308): codegen/runtime/noema_fx_file.c, appended after this file. The
+ * functions are weak so that a runtime text without it still links: those kinds are then refused. */
+V nfx_execute(int k, V arg) __attribute__((weak));
+int nfx_shape(int k, V arg) __attribute__((weak));
+
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
   Obj *o = O(arg);
   if (k >= 40) return gpu_shape(k, arg) ? 1 : 0;
+  if (k >= 24) return (nfx_shape != NULL && nfx_shape(k, arg)) ? 1 : 0;
   if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
@@ -2271,6 +2295,7 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
     if (ngpu_execute == NULL) failp("host.gpu: no GPU executor is linked into this program");
     return ngpu_execute(k, arg);
   }
+  if (k >= 24) return nfx_execute(k, arg);
   if (k >= 14) return window_execute(k, op, n, arg);
   return execute(k, op, n, arg, shape, cs, nc);
 }
@@ -2500,6 +2525,8 @@ V nrt_input(void) {
 
 extern uint8_t *main_entry(void);
 
+#if !defined(NRT_LIBRARY) && !defined(NRT_BATCH)
+
 /* Arguments: `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
  * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
  * cut a large result off). */
@@ -2526,3 +2553,39 @@ int main(int argc, char **argv) {
   fputs("}\n", stdout);
   return 0;
 }
+#elif defined(NRT_LIBRARY)
+/* Library mode (-DNRT_LIBRARY, WG-6308): the runtime is linked into a host program, which calls the
+ * generated program's closures through the functions below instead of running `main`. */
+
+/* the program's entry value (a function): installs the authority plan and evaluates the entry */
+V nrt_lib_entry(void) {
+  V v;
+  if (!gc_ready) gc_setup();
+  v = main_entry();
+  return v;
+}
+
+/* the top of the calling thread's stack (the thread information block's StackBase): the collector
+ * scans the stack of the thread that calls into the program, from the current frame up to it */
+void nrt_lib_attach(void) {
+#if defined(_WIN64)
+  uintptr_t top;
+  __asm__("movq %%gs:8, %0" : "=r"(top)); /* NT_TIB.StackBase */
+  nrt_stack_base = top;
+#else
+  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+#endif
+}
+
+/* apply the closure `f` to `a` (Codegen.Backend.Lower: `app`) */
+V nrt_lib_apply(V f, V a) {
+  uint8_t *fp = nrt_clo_fn(f);
+  return ((V (*)(V, V))fp)(a, f);
+}
+
+V nrt_lib_proj(V con, uint64_t i) { return ((V *)O(con)->p)[i]; }
+uint64_t nrt_lib_tag(V con) { return O(con)->n1; }
+uint64_t nrt_lib_nfields(V con) { return O(con)->n2; }
+int64_t nrt_lib_int(V v) { return (int64_t)O(v)->n2; }
+const uint8_t *nrt_lib_bytes(V v, uint64_t *n) { return bytesof(v, n); }
+#endif

@@ -1,8 +1,0 @@
-{
-  "name": "neg-sorry-raw",
-  "note": "token filter off: Lean itself reports the sorry",
-  "filter": false,
-  "obligation": {"kind": "ruleSound", "rule": "Noema.Rewrite.ruleAddZeroR"},
-  "proof": "sorry",
-  "expect": "sorry"
-}

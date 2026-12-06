@@ -50,27 +50,42 @@ def flags (D : String) : List (List ArgPiece) :=
 place (changing its ACL needs WRITE_DAC).  The data gcc reads - headers, crt objects and the
 libraries named on the link line - is copied once into a directory the current user owns; that
 directory is what the tool object's `readRoots` names, and it is granted read-only, no execute. -/
+def gccDataFiles : List String := ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"]
+
+def mingwLibFiles : List String :=
+  ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
+   "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a"]
+
+/-- What a provisioned directory holds: the marker records it, so a changed file list re-provisions
+(a marker that only said "ready" kept a copy made before `libgdi32.a` was added). -/
+def provisionStamp : String :=
+  String.intercalate "," (gccDataFiles ++ ["|"] ++ mingwLibFiles)
+
 def provision (D : String) : IO Unit := do
-  if ← System.FilePath.pathExists s!"{D}/ready" then return
+  if ← System.FilePath.pathExists s!"{D}/ready" then
+    if (← IO.FS.readFile s!"{D}/ready") == provisionStamp then return
   IO.FS.createDirAll s!"{D}/gcc"
   IO.FS.createDirAll s!"{D}/mingw/lib"
   for (src, dst) in [(s!"{G}/include", s!"{D}/gcc/include"), (s!"{G}/include-fixed", s!"{D}/gcc/include-fixed"),
                      (s!"{T}/include", s!"{D}/mingw/include")] do
     let o ← IO.Process.output { cmd := "robocopy", args := #[src, dst, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"] }
     unless o.exitCode < 8 do throw (IO.userError s!"robocopy failed: {o.stdout}")
-  for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
+  for f in gccDataFiles do
     IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
-  for f in ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
-            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a"] do
+  for f in mingwLibFiles do
     IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{T}/lib/{f}")
-  IO.FS.writeFile s!"{D}/ready" "ok"
+  IO.FS.writeFile s!"{D}/ready" provisionStamp
 
 /-- A gcc tool object: `extra` flags after the driver's own, `nIn` input files (`inPath` holes, in
 the order of the values), then `-o outPath`.  `kids` are the pinned children (path, sha256). -/
 def gccTool (name D sha : String) (extra : List String) (nIn procs : Nat)
     (kids : List (String × String)) : ToolDecl :=
   { name := name, sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
-    args := flags D ++ extra.map (fun s => [ArgPiece.lit s]) ++ List.replicate nIn [ArgPiece.inPath] ++
+    -- libraries (`-l...`) follow the inputs: a static import library only supplies symbols that are
+    -- already undefined when the linker reaches it (WG-6308: `-lgdi32` before the file left
+    -- `StretchDIBits` unresolved).
+    args := flags D ++ (extra.filter (fun s => !s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
+      List.replicate nIn [ArgPiece.inPath] ++ (extra.filter (fun s => s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
       [[.lit "-o"], [.outPath]],
     inputs := ["in"], outputs := ["out"], env := [],
     readRoots := [D], staged := [],

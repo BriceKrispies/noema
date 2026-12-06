@@ -10,7 +10,7 @@ bytes; every function reads them as nyn's C does and answers as it does (0 or 1 
 
 Refusal is the only answer a bad description gets: nothing is repaired or truncated.
 -/
-namespace NynPlugin.Fx
+namespace NynPlugin.FxGpu
 
 /-- One push-constant range word: its offset, size and stage flags, against the stages allowed
 (`nyn_render_range_ok`). -/
@@ -170,4 +170,4 @@ def keyBytes (w : Array Nat) : Nat → List Nat
 /-- The fingerprint of a pipeline key of 43 words (`nyn_render_key_fingerprint`). -/
 def keyFingerprint (w : Array Nat) : Nat := fnvFold fnvOffset (keyBytes w 43)
 
-end NynPlugin.Fx
+end NynPlugin.FxGpu

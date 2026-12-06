@@ -10,7 +10,7 @@ the decoder id, then the input bytes.  `agree` answers one line `<id>:<result>` 
 
 The ids: render family 1 to 19 (`FxGpuRender`), graph parser 20 to 39, device family 40 and up.
 -/
-namespace NynPlugin.Fx
+namespace NynPlugin.FxGpu
 
 def boolText (b : Bool) : String := if b then "1" else "0"
 
@@ -95,4 +95,4 @@ def runCases : List (List Nat) → String
 /-- The entry: every case of the input, one answer line each. -/
 def agree (cases : List (List Nat)) : String := runCases cases
 
-end NynPlugin.Fx
+end NynPlugin.FxGpu

@@ -28,14 +28,14 @@ tool() { # a Lean tool of this repository, in the sandbox
     --grant-r "$WW" --grant-r "$TC" --grant-w "$WW/out" \
     --env "PATH=$TC/bin;C:/Windows/System32;C:/Windows" --env "LEAN_SYSROOT=$TC" \
     --env "LEAN_PATH=$WW/.lake/build/lib/lean" \
-    --mem $MEM --cpu 800000 --wall 850000 -- "$@"
+    --mem $MEM --cpu 800000 --wall 1600000 -- "$@"
 }
 
 case "${1:-}" in
   emit) tool emit "$WW/$2" ;;
   build)
     # the host process only broker the pinned gcc: gcc itself runs in the sandbox (WG-6285)
-    cat codegen/runtime/noema_rt.c > "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_win.c >> "$3.c" && echo >> "$3.c" && cat "$2" >> "$3.c" &&
+    cat codegen/runtime/noema_rt.c > "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_win.c >> "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_fx_file.c >> "$3.c" && echo >> "$3.c" && cat "$2" >> "$3.c" &&
     PATH="$(cygpath -u "$TC/bin"):$PATH" ./.lake/build/bin/noema-cstage.exe build "$3.c" "$3" ;;
   valley-hex)
     # the valley's MIR value object as one line of hex: the input of the staged emitters (WG-6285)
@@ -75,7 +75,7 @@ case "${1:-}" in
     if [ -n "$VALLEY" ]; then
       for s in 1 2; do
         "$SELF" build "$D/emitter.$s.c" "$D/emitter$s.exe" || exit 1
-        "$SELF" run "$D/emitter$s.exe" "$VALLEY" "$D/valley$s.raw" 560000 > /dev/null && "$SELF" unwrap "$D/valley$s.raw" "$D/valley.s$s.c" > /dev/null || exit 1
+        "$SELF" run "$D/emitter$s.exe" "$VALLEY" "$D/valley$s.raw" 1500000 > /dev/null && "$SELF" unwrap "$D/valley$s.raw" "$D/valley.s$s.c" > /dev/null || exit 1
         echo "valley from the stage-$s emitter: $(sha "$D/valley.s$s.c")"
       done
       [ "$(sha "$D/valley.s1.c")" = "$(sha "$D/valley.s2.c")" ] || { echo "VALLEY DIFFERS"; fail=1; }

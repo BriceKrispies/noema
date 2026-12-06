@@ -244,8 +244,11 @@ def runMain (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch 
   let root := repo / "out" / "native-test" / toString (← IO.monoMsNow)
   unless warm do IO.FS.createDirAll root
   let mut failures := 0
-  for c in cases do
-    match ← (runCase repo root c warm).run with
+  -- the cases are independent (each has its own directory and a cached program): they run side by
+  -- side, one task each, and are reported in order (WG-6324)
+  let tasks ← cases.mapM fun c => do pure (c, ← IO.asTask ((runCase repo root c warm).run))
+  for (c, t) in tasks do
+    match ← IO.ofExcept (← IO.wait t) with
     | .ok info => IO.println s!"PASS {c.name}: {info}"
     | .error e => failures := failures + 1; IO.println s!"FAIL {c.name}: {e}"
   IO.println s!"{cases.length - failures}/{cases.length} passed"

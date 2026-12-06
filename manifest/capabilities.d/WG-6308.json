@@ -1,0 +1,50 @@
+[
+  {
+    "capability": "Host vocabulary for native files and standard streams: nine host operations (host.file.read, write, move, remove, readbegin, readpoll; host.stream.write; host.mem.read, block) with closed kernel signatures, default-denied by Noema.Authority.authorize; the reference plan decodes them and the model host refuses them (WG-6308)",
+    "status": "partial",
+    "modules": [
+      "Noema.Authority.Host",
+      "Noema.Backend.Host",
+      "NoemaShell.Rt",
+      "NoemaTests.CBackend",
+      "codegen/runtime/noema_fx_file.c",
+      "NoemaShell.Sandbox"
+    ],
+    "limitations": [
+      "The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
+      "host.mem.read copies any address the program names: the grant is whole-process-memory read authority (the by-reference requests of nyn's protocol need it)",
+      "The reference machine answers these operations only with a refusal; the C executor performs them"
+    ]
+  },
+  {
+    "capability": "nyn's file family (4) and write family (6), and the delivery of finished asynchronous reads, as Noema definitions: payload decoding, UTF-8 and path validation, limits, the order of a replace, status mapping, reply layout and queue-room rules are definitions in NynPlugin.Fx, compiled by the Noema C backend; the C is the OS shim (codegen/runtime/noema_fx_file.c) and the marshalling glue (plugins/nyn/runtime/noema_fx_nyn.c). Agrees with nyn's executor (nyn_effects.c, built with the pinned gcc) on 180 cases run sandboxed (WG-6308, F1)",
+    "status": "partial",
+    "modules": [
+      "NynPlugin.FxFile",
+      "FxEmit",
+      "FxAgree",
+      "codegen/runtime/noema_fx_file.c",
+      "plugins/nyn/runtime/noema_fx_nyn.c"
+    ],
+    "limitations": [
+      "The test-only fault hook NYN_EFFECTS_FILE_INJECT is not ported",
+      "Agreement is established by the run of noema-fxagree (a coordinator step), not by the routine suite",
+      "The program-level dispatch (family judgement, queue, take_results) is C glue in noema_fx_nyn.c"
+    ]
+  },
+  {
+    "capability": "nyn's batch executor core as Noema definitions: the eleven inspection rules and thirteen defect labels, the operations table (82 rows) and arena schemas 0 to 3, preparation of one answer per request, admission of the whole batch, and the test operations 74 to 81 (the deterministic asynchronous ticket family) are definitions in NynPlugin.Fx (FxBatch.lean) compiled by the Noema C backend; the glue (noema_fx_nyn.c) keeps the caller's memory, the single handler call site (active and EXECUTE), the trap, and a per-operation-code registration interface (noema_fx_register_operation) for the render, device and window parts. Agrees with nyn's executor on the same 180 sandboxed cases, defect and misuse traps compared by stderr and exit code (WG-6308, F2)",
+    "status": "partial",
+    "modules": [
+      "NynPlugin.FxBatch",
+      "plugins/nyn/runtime/noema_fx_nyn.c",
+      "FxAgree"
+    ],
+    "limitations": [
+      "No new authority: the part still holds only the nine file, stream and memory kinds",
+      "Rules 11 (arena schema length) and 12 (element handle slots) are implemented from the schema table but no row of nyn's table names a schema, so no agreement case can reach them",
+      "Codes 1 to 73 (graphics) have no registered handler here: an active request for one refuses the whole batch (UNSUPPORTED) until WG-6309 registers its operations; code 55 (bulk read) and code 65 (timing) need that session and are not ported",
+      "nyn_effects_outcome_contract and the development trace entries are not provided"
+    ]
+  }
+]

@@ -11,7 +11,7 @@ structural recursion), so the C backend compiles them as they are.  A byte paylo
 `Array Nat` of values below 256; an out-of-range read gives 0 (`Array.getD`), and every caller
 checks lengths first, as nyn's C does.
 -/
-namespace NynPlugin.Fx
+namespace NynPlugin.FxGpu
 
 /-- `2 ^ n`. -/
 def pow2 : Nat → Nat
@@ -86,4 +86,4 @@ def zeroRun (b : Array Nat) (off : Nat) : Nat → Bool
 def zeroWords (b : Array Nat) (base from_ to_ : Nat) : Bool :=
   if from_ < to_ then zeroRun b (base + 8 * from_) (to_ - from_) else true
 
-end NynPlugin.Fx
+end NynPlugin.FxGpu

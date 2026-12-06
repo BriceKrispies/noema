@@ -35,6 +35,8 @@ inductive Kind where
   | windowOpen | windowClose | windowTitle | windowPlace | windowInfo
   | inputCapture | inputShow | inputPoll
   | windowRestore | windowPresent
+  | fileRead | fileWrite | fileMove | fileRemove | fileReadBegin | fileReadPoll | streamWrite
+  | memRead | memBlock
   | gpuOpen | gpuClose | gpuCreate | gpuDestroy | gpuWrite | gpuSubmit | gpuPresent | gpuRead
   deriving DecidableEq, Repr
 
@@ -45,6 +47,8 @@ def Kind.all : List Kind :=
    .windowOpen, .windowClose, .windowTitle, .windowPlace, .windowInfo,
    .inputCapture, .inputShow, .inputPoll,
    .windowRestore, .windowPresent,
+   .fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
+   .memRead, .memBlock,
    .gpuOpen, .gpuClose, .gpuCreate, .gpuDestroy, .gpuWrite, .gpuSubmit, .gpuPresent, .gpuRead]
 
 /-- The effect operation id of each kind. -/
@@ -73,6 +77,15 @@ def Kind.op : Kind → EffId
   | .inputPoll => "host.input.poll"
   | .windowRestore => "host.window.restore"
   | .windowPresent => "host.window.present"
+  | .fileRead => "host.file.read"
+  | .fileWrite => "host.file.write"
+  | .fileMove => "host.file.move"
+  | .fileRemove => "host.file.remove"
+  | .fileReadBegin => "host.file.readbegin"
+  | .fileReadPoll => "host.file.readpoll"
+  | .streamWrite => "host.stream.write"
+  | .memRead => "host.mem.read"
+  | .memBlock => "host.mem.block"
   | .gpuOpen => "host.gpu.open"
   | .gpuClose => "host.gpu.close"
   | .gpuCreate => "host.gpu.create"
@@ -108,6 +121,39 @@ def WindowPresentTy : TypeId := "host.WindowPresent"
 /-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
 def InputCaptureTy : TypeId := "host.InputCapture"
 
+/-- `host.FileRead(path, ranged, offset, length, limit)` (WG-6308): read a file named by a native path
+(absolute or relative to the process's working directory, never normalised by the host).  `ranged` 0
+reads the whole file; `ranged` 1 reads exactly `length` bytes at `offset` (u64 each).  A read of more
+than `limit` bytes (a whole file longer than it, or a range longer than it) is not performed. -/
+def FileReadTy : TypeId := "host.FileRead"
+/-- `host.FileWrite(path, data, from, len, mode, offset, parents)`: write `data[from, from + len)`.
+`mode` 0 creates or truncates the file, writes, flushes and commits it to the disk; 1 opens an existing
+file for update and writes at `offset` (nothing is truncated); 2 creates or truncates a file opened for
+update and writes at `offset`; 3 is 1, except that a file that does not exist is created empty (under
+its parents) and then written.  `parents` 1 first creates every missing directory above the path
+(a prefix the system refuses is left alone: the open that follows reports the real failure). -/
+def FileWriteTy : TypeId := "host.FileWrite"
+/-- `host.FileMove(from, to)`: move a file over another, replacing it, written through to the disk. -/
+def FileMoveTy : TypeId := "host.FileMove"
+/-- `host.FileAsync(id, path, offset, length, limit)`: a ranged read (as `FileRead` with `ranged` 1)
+performed on a reader thread; the answer is collected with `host.file.readpoll`. -/
+def FileAsyncTy : TypeId := "host.FileAsync"
+/-- `host.FileOut(status, os, data)`: the outcome of a file operation as a value, not a run-ending
+host error.  `status` is 0 done; 1 failed in the C library (`os` is `errno`); 2 failed in the system
+(`os` is the system's last-error code); 6 more than the limit; 7 the range ends past the file's last
+byte.  `data` holds the bytes of a successful read, otherwise it is empty. -/
+def FileOutTy : TypeId := "host.FileOut"
+/-- `host.FileDone(id, status, os, data)`: one finished asynchronous read, as `FileOut` with the
+`id` it was begun with; `status` -1 (and `id` 0) when none has finished. -/
+def FileDoneTy : TypeId := "host.FileDone"
+/-- `host.StreamWrite(stream, data, from, len)`: write `data[from, from + len)` as bytes (no line-end
+translation) to the process's standard output (`stream` 1) or standard error (2), flushed; the
+answer is whether the whole range was written. -/
+def StreamWriteTy : TypeId := "host.StreamWrite"
+/-- `host.MemRead(address, length)`: copy `length` bytes of the process's memory at `address` (a
+descriptor a program holds, such as the 16-byte (address, length) record of nyn's by-reference
+requests) into a byte buffer; address 0 with length 0 is the empty buffer. -/
+def MemReadTy : TypeId := "host.MemRead"
 /-- `host.GpuCreate(device, what, spec)`: a resource of the kind `what` (the executor's table: buffer,
 image, shader module, pipeline, and so on), described by the bytes `spec`. -/
 def GpuCreateTy : TypeId := "host.GpuCreate"
@@ -148,6 +194,15 @@ def Kind.decl : Kind → EffDecl
   | .inputPoll => ⟨.unit, .str⟩
   | .windowRestore => ⟨.adt WindowRestoreTy [], .unit⟩
   | .windowPresent => ⟨.adt WindowPresentTy [], .unit⟩
+  | .fileRead => ⟨.adt FileReadTy [], .adt FileOutTy []⟩
+  | .fileWrite => ⟨.adt FileWriteTy [], .adt FileOutTy []⟩
+  | .fileMove => ⟨.adt FileMoveTy [], .adt FileOutTy []⟩
+  | .fileRemove => ⟨.str, .adt FileOutTy []⟩
+  | .fileReadBegin => ⟨.adt FileAsyncTy [], .int⟩
+  | .fileReadPoll => ⟨.unit, .adt FileDoneTy []⟩
+  | .streamWrite => ⟨.adt StreamWriteTy [], .bool⟩
+  | .memRead => ⟨.adt MemReadTy [], .bytes⟩
+  | .memBlock => ⟨.bytes, .u64⟩
   | .gpuOpen => ⟨.int, .int⟩
   | .gpuClose => ⟨.int, .unit⟩
   | .gpuCreate => ⟨.adt GpuCreateTy [], .int⟩
@@ -170,6 +225,14 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (WindowRestoreTy, ⟨0, [⟨"mk", List.replicate 5 .int⟩]⟩),
    (WindowPresentTy, ⟨0, [⟨"mk", [.int, .int, .int, .bytes]⟩]⟩),
    (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩),
+   (FileReadTy, ⟨0, [⟨"mk", [.str, .int, .u64, .u64, .u64]⟩]⟩),
+   (FileWriteTy, ⟨0, [⟨"mk", [.str, .bytes, .int, .int, .int, .u64, .int]⟩]⟩),
+   (FileMoveTy, ⟨0, [⟨"mk", [.str, .str]⟩]⟩),
+   (FileAsyncTy, ⟨0, [⟨"mk", [.u64, .str, .u64, .u64, .u64]⟩]⟩),
+   (FileOutTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
+   (FileDoneTy, ⟨0, [⟨"mk", [.u64, .int, .int, .bytes]⟩]⟩),
+   (StreamWriteTy, ⟨0, [⟨"mk", [.int, .bytes, .int, .int]⟩]⟩),
+   (MemReadTy, ⟨0, [⟨"mk", [.u64, .u64]⟩]⟩),
    (GpuCreateTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
    (GpuDestroyTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩),
    (GpuWriteTy, ⟨0, [⟨"mk", [.int, .int, .int, .bytes]⟩]⟩),
@@ -251,6 +314,25 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
       if t == WindowRestoreTy then some .unit else none
   | .windowPresent, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.bytes _)] =>
       if t == WindowPresentTy then some .unit else none
+  -- File and stream requests name native paths the executor opens as given: their subject is the
+  -- unit, so a grant is the whole-filesystem authority of the process (the OS sandbox is what
+  -- narrows it).  Scoped, parsed paths are the `host.fs.*` kinds.
+  | .fileRead, .con t 0 [.lit (.str _), .lit (.int _), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
+      if t == FileReadTy then some .unit else none
+  | .fileWrite, .con t 0 [.lit (.str _), .lit (.bytes _), .lit (.int _), .lit (.int _), .lit (.int _),
+      .lit (.u64 _), .lit (.int _)] =>
+      if t == FileWriteTy then some .unit else none
+  | .fileMove, .con t 0 [.lit (.str _), .lit (.str _)] =>
+      if t == FileMoveTy then some .unit else none
+  | .fileRemove, .lit (.str _) => some .unit
+  | .fileReadBegin, .con t 0 [.lit (.u64 _), .lit (.str _), .lit (.u64 _), .lit (.u64 _), .lit (.u64 _)] =>
+      if t == FileAsyncTy then some .unit else none
+  | .fileReadPoll, .lit .unit => some .unit
+  | .streamWrite, .con t 0 [.lit (.int _), .lit (.bytes _), .lit (.int _), .lit (.int _)] =>
+      if t == StreamWriteTy then some .unit else none
+  | .memRead, .con t 0 [.lit (.u64 _), .lit (.u64 _)] =>
+      if t == MemReadTy then some .unit else none
+  | .memBlock, .lit (.bytes _) => some .unit
   -- GPU requests (WG-6309) carry no path or destination either: their subject is the unit.  The
   -- device and resource handles are checked by the executor.
   | .gpuOpen, .lit (.int _) => some .unit

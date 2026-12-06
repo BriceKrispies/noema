@@ -43,7 +43,7 @@ abbrev NM := NynPlugin.NMIR.Module
 abbrev NF := NynPlugin.NMIR.Function
 
 def defaultNmir : String :=
-  "C:/dev/rho/.claude/worktrees/wg-6233/out/wg6233-valley-2/b/nemora_render.nmir"
+  "C:/dev/rho/.claude/worktrees/wg-6242/out/wg6242-valley-v2/b/nemora_render.nmir"
 
 /-- The probe set: real valley functions covering integer and float arithmetic, comparisons,
 branches, loops, switches, calls, loads/stores, stack objects, statics and runtime checks. -/

@@ -17,7 +17,7 @@ A by-reference upload (`NYN_GRAPH_UPLOAD_REF`) names bytes in the program's own 
 only the address is part of the payload.  The parser here checks a by-reference pipeline blob against
 `refBlob`, the bytes the caller read from that address.
 -/
-namespace NynPlugin.Fx
+namespace NynPlugin.FxGpu
 
 /-- The device facts the parser reads (`nyn_gpu_table[i].storage_range` and `.image_dimension`), or none. -/
 structure Dev where
@@ -613,4 +613,4 @@ def graphDump (b refBlob : Array Nat) (len : Nat) (dev : Dev) : String :=
   let h := headerWhy b len
   if h ≠ "" then String.append "no " h else graphDumpOk b refBlob len dev
 
-end NynPlugin.Fx
+end NynPlugin.FxGpu

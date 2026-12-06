@@ -16,7 +16,7 @@ NYN="${NYN_DIR:-C:/dev/rho}"
 DEMO=".lake/build/bin/noema-sandbox-demo.exe"
 EXE="$WW/.lake/build/bin/noema-gpuagree.exe"
 MEM=8589934592
-RTFLAGS="-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -Wl,--stack,1073741824 -luser32 -lgdi32 -Wl,-u,StretchDIBits"
+RTFLAGS="-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -Wl,--stack,1073741824 -luser32 -lgdi32"
 REFFLAGS="-O1 -std=gnu11 -w -DNYN_DEV_TRACE -ffunction-sections -Wl,--gc-sections -Wl,--stack,268435456 -luser32 -lgdi32"
 
 tool() { # the Lean tool of this repository, in the sandbox

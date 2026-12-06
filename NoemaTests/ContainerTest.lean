@@ -96,6 +96,12 @@ def run (hooks : Rpc.Hooks) (st : Server) (id : Nat) (tool : String) (vals : Lis
   | .ok j => pure ((j.get? "result").getD j)
   | .error _ => pure .null
 
+/-- Start `act` on its own thread: the container runs of this test are independent, and each costs a
+`podman run` (WG-6324: they run side by side, the test waits for the slowest, not the sum). -/
+def spawn (act : IO J) : IO (Task (Except IO.Error J)) := IO.asTask act
+
+def join (t : Task (Except IO.Error J)) : IO J := do IO.ofExcept (← IO.wait t)
+
 def outBlob (r : J) : Option String :=
   match r.get? "outputs" with
   | some (.arr (o :: _)) => str? o ["blob"]
@@ -133,7 +139,10 @@ def main : IO UInt32 := do
   let rtC ← IO.FS.readFile (repo / "examples" / "gcc" / "rt.c")
   -- 1. clang cross-compiles the two translation units inside the container
   let t0 ← IO.monoMsNow
-  let r1 ← run hooks st 2 "tool.clang-mingw" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
+  let h1 ← spawn (run hooks st 2 "tool.clang-mingw" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h3 ← spawn (run hooks st 3 "tool.probe" [] [])
+  let h4 ← spawn (run hooks st 4 "tool.clang-wrong-hash" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let r1 ← join h1
   let t1 ← IO.monoMsNow
   IO.println s!"clang run: {t1 - t0} ms; exit={(num? r1 ["exitCode"]).getD 999}; stderr={cut ((str? r1 ["stderr"]).getD "") 300}"
   bad := bad + tally (← report (str? r1 ["outcome"] == some "ran" && num? r1 ["exitCode"] == some 0 && (outBlob r1).isSome)
@@ -165,13 +174,13 @@ def main : IO UInt32 := do
   else
     IO.println "INFO  out/gcctest/prog.exe absent: compared with the expected output only"
   -- 3. the container is isolated: no network, read-only root
-  let r3 ← run hooks st 3 "tool.probe" [] []
+  let r3 ← join h3
   let out3 := (str? r3 ["stdout"]).getD ""
   bad := bad + tally (← report (str? r3 ["outcome"] == some "ran" && hasSub out3 "lo" && !hasSub out3 "eth"
       && hasSub out3 "read-only" && !hasSub out3 "writable")
     "3 inside the container: only the loopback interface, and the root is read-only" (cut r3.render 400))
   -- 4. the in-image binary's hash is checked before the tool starts
-  let r4 ← run hooks st 4 "tool.clang-wrong-hash" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
+  let r4 ← join h4
   bad := bad + tally (← report (str? r4 ["outcome"] == some "ran" && num? r4 ["exitCode"] == some 126 && (outBlob r4).isNone
       && hasSub ((str? r4 ["stderr"]).getD "") "differs")
     "4 a wrong in-image binary hash: exit 126, nothing started, no output" (cut r4.render 400))

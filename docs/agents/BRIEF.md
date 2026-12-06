@@ -101,17 +101,30 @@ Lessons from earlier merges
 - Bash heredocs in the agent shell collapse `\` to `\`: write files containing
   backslashes with the file-writing tool, not heredocs.
 
-Test budget (WG-6266)
-- The routine test run is `scripts/test.sh`. It builds the test executables, runs them at most two
-  at a time, prints each exe's wall time and the total, and fails if any test fails or the total
-  exceeds the 60 s cap. The budget is 60 s hard, about 30 s as the target. The build is not timed.
+Test budget (WG-6266, WG-6324)
+- There is one test run: `scripts/test.sh`. It has no other mode (no `--full`, no `--valley`). It
+  builds the test executables, runs every test in two lanes, prints each exe's wall time and the total,
+  and fails if any test fails or the total exceeds the 60 s cap. The build and the cache warm-up steps
+  are not timed.
 - Agents never run the test run themselves (see the rules above); the coordinator runs
   `scripts/test.sh` on the stack. `scripts/merge-branch.sh` only builds and audits.
-- A new test replaces or merges with an old one that checks the same rule. Do not add a test
-  beside an existing one for the same rule; extend the old one or fold both into one.
-- Large generated sweeps are sampled in routine mode with a fixed seed. The known edge cases
-  (bit-exact float vectors, integer boundaries, NaN classes, out-of-bounds offsets) are always
-  included. The full sweep runs with `scripts/test.sh --full`, which is not budgeted.
+- Heavy checks that cannot fit the budget are coordinator checks, not tests: the bootstrap fixpoint
+  and the whole-valley emission run with `scripts/cstage.sh` (docs/design/c-emitter.md, section 11.4).
+- Each rule keeps at least one test that can fail for it. A new test replaces or merges with an old
+  one that checks the same rule. Do not add a test beside an existing one for the same rule; extend
+  the old one or fold both into one. A test that repeats another rule is deleted, not kept behind a flag.
+- Sweeps are sampled by a fixed rule, never the full product in the suite. The sample keeps the edge
+  classes (bit-exact float vectors, integer boundaries, NaN classes, out-of-bounds offsets) in both
+  operand positions. Random sampling uses a fixed seed.
 - Each sandboxed Lean launch (an evidence fixture, or a primitive attested through `lean`) costs
-  several seconds, mostly importing the Noema oleans. Keep one fixture per rule. A fixture that
-  repeats another rule is marked `"routine": false` and runs only under `--full`.
+  several seconds, mostly importing the Noema oleans. Fixtures without their own limits share one
+  Lean process; fixtures with their own limits (only the timeout fixture) take a process, which runs
+  beside the shared one. A test that submits several proofs (the primitive test) checks them all up
+  front in one process (`ProofCheck.checkMany`); the hooks under test then answer from the verdict cache.
+- Independent sandboxed runs inside one test run side by side (one task each) and are reported in
+  order: the tool, container, gcc and native tests do. A test's wall time is its slowest run, not the sum.
+  The C backend corpus is two batches (two gcc jobs at once, the most the machine takes).
+- Many generated programs are compiled as one translation unit with one case dispatcher, and run once
+  per build variant (`noema-cbackend-test`). Each case is still compared individually with the
+  reference machine and named on failure. One gcc compile and one sandboxed run per variant; a sandboxed
+  run costs about a second whatever it runs.
