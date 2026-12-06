@@ -1,5 +1,6 @@
 import NynPlugin.FxGpuRender
 import NynPlugin.FxGpuGraph
+import NynPlugin.FxGpuDevice
 /-!
 # `NynPlugin.FxGpuAgree`: the agreement entry of the GPU decoders (WG-6309, G1)
 
@@ -49,8 +50,21 @@ def graphCase (id : Nat) (b : Array Nat) : String :=
   else if id = 26 then natText (texelBytes (wd b 0 % two32))
   else "?"
 
+/-- The device family's cases (ids 40 to 49). -/
+def deviceCase (id : Nat) (b : Array Nat) : String :=
+  if id = 40 then natText (payloadNeed (wd b 0 % two32))
+  else if id = 41 then
+    (match formatRow (wd b 0 % two32) with
+     | none => "-"
+     | some (bytes, depth, vk) => joinWith ":" [natText bytes, natText depth, natText vk])
+  else if id = 42 then natText (fnvFold (wd b 0) (slice b 8 (b.size - 8)))
+  else if id = 43 then sha256Hex (slice b 0 b.size)
+  else if id = 44 then spvScanText b
+  else "?"
+
 def runCase (id : Nat) (b : Array Nat) : String :=
-  if id < 20 then renderCase id b else if id < 40 then graphCase id b else "?"
+  if id < 20 then renderCase id b else if id < 40 then graphCase id b
+  else if id < 50 then deviceCase id b else "?"
 
 /-- The low `k` bytes of `x`, pushed low byte first. -/
 def pushBytes (acc : Array Nat) (x : Nat) : Nat → Array Nat

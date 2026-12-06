@@ -303,9 +303,70 @@ static void ref_case_graph(unsigned id)
     }
 }
 
+static void ref_case_device(unsigned id)
+{
+    switch (id) {
+    case 40:
+        printf("%u", (unsigned)nyn_dv_payload_need((uint32_t)ref_word(0)));
+        break;
+    case 41: {
+        const nyn_dv_format *row = nyn_dv_format_of((uint32_t)ref_word(0));
+
+        if (row == NULL) {
+            printf("-");
+        } else {
+            printf("%u:%u:%u", (unsigned)row->bytes, (unsigned)row->depth, (unsigned)row->vk);
+        }
+        break;
+    }
+    case 42:
+        printf("%llu", (unsigned long long)nyn_dv_fnv(ref_word(0), ref_len > 8 ? ref_bytes + 8 : ref_bytes,
+                                                      ref_len > 8 ? ref_len - 8 : 0));
+        break;
+    case 43: {
+        uint8_t digest[32];
+        unsigned at;
+
+        nyn_dv_sha256(ref_bytes, ref_len, digest);
+        for (at = 0; at < 32; at += 1) {
+            printf("%02x", (unsigned)digest[at]);
+        }
+        break;
+    }
+    case 44: {
+        nyn_dv_spv_scan scan;
+        uint64_t count = ref_len / 4u;
+        uint32_t *words = (uint32_t *)malloc(4u * (count + 1u));
+        uint64_t at;
+        size_t i;
+
+        for (at = 0; at < count; at += 1) {
+            words[at] = (uint32_t)ref_bytes[4u * at] | ((uint32_t)ref_bytes[4u * at + 1u] << 8)
+                | ((uint32_t)ref_bytes[4u * at + 2u] << 16) | ((uint32_t)ref_bytes[4u * at + 3u] << 24);
+        }
+        if (nyn_dv_spv_scan_words(words, count, &scan) != 0) {
+            printf("1");
+        } else {
+            printf("0:%llu:%u:%u:", (unsigned long long)scan.features, (unsigned)scan.unknown_capability,
+                   (unsigned)scan.execution_model);
+            for (i = 0; scan.entry[i] != ' '; i += 1) {
+                printf("%02x", (unsigned)(uint8_t)scan.entry[i]);
+            }
+        }
+        free(words);
+        break;
+    }
+    default:
+        printf("?");
+        break;
+    }
+}
+
 static void ref_case(unsigned id)
 {
-    if (id >= 20 && id <= 39) {
+    if (id >= 40 && id <= 49) {
+        ref_case_device(id);
+    } else if (id >= 20 && id <= 39) {
         ref_case_graph(id);
     } else if (id >= 1 && id <= 19) {
         ref_case_render(id);

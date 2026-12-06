@@ -16,8 +16,8 @@ NYN="${NYN_DIR:-C:/dev/rho}"
 DEMO=".lake/build/bin/noema-sandbox-demo.exe"
 EXE="$WW/.lake/build/bin/noema-gpuagree.exe"
 MEM=8589934592
-RTFLAGS="-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -Wl,--stack,1073741824 -luser32"
-REFFLAGS="-O1 -std=gnu11 -w -DNYN_DEV_TRACE -ffunction-sections -Wl,--gc-sections -Wl,--stack,268435456 -luser32"
+RTFLAGS="-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -Wl,--stack,1073741824 -luser32 -lgdi32 -Wl,-u,StretchDIBits"
+REFFLAGS="-O1 -std=gnu11 -w -DNYN_DEV_TRACE -ffunction-sections -Wl,--gc-sections -Wl,--stack,268435456 -luser32 -lgdi32"
 
 tool() { # the Lean tool of this repository, in the sandbox
   timeout 900 "$DEMO" "$EXE" \
@@ -41,7 +41,7 @@ case "${1:-}" in
   run)
     D="${2:-out/gpuagree}"
     DW="$WW/$D"
-    tool cases "$DW" ${GPUAGREE_STRIDE:-3} || exit 1
+    tool cases "$DW" ${GPUAGREE_STRIDE:-40} || exit 1
     tool emit "$DW" "$WW" || exit 1
     tool bundle "$DW/ref.c" "$NYN" "$WW" || exit 1
     build "$DW/noema.c" "$DW/noema.exe" $RTFLAGS || exit 1
@@ -56,6 +56,18 @@ case "${1:-}" in
     grep "^EXIT " "$DW/noema.run"
     tool unwrap "$DW/noema.raw" "$DW/noema.out" && tool compare "$DW/noema.out" "$DW/ref.out" ;;
   ref) D="${2:-out/gpuagree}"; DW="$WW/$D"; tool bundle "$DW/ref.c" "$NYN" "$WW" && build "$DW/ref.c" "$DW/ref.exe" $REFFLAGS ;;
+  chunks) D="${2:-out/gpuagree}"; DW="$WW/$D"; N="${3:-3000}"; TOTAL=$(grep -c . "$DW/ref.out"); : > "$DW/noema.out"
+    for ((lo = 0; lo < TOTAL; lo += N)); do
+      hi=$((lo + N)); tool cases "$DW/c" 1 $lo $hi > /dev/null || exit 1
+      timeout 1700 "$DEMO" "$DW/noema.exe" --stdin "$DW/c/noema.in" --grant-w "$DW/c" --mem $MEM --cpu 1600000 --wall 1650000 -- --out "$DW/c/noema.raw" > "$DW/c/noema.run" 2>&1
+      grep "^EXIT " "$DW/c/noema.run" | tr '
+' ' '
+      tool unwrap "$DW/c/noema.raw" "$DW/c/noema.out" || exit 1
+      cat "$DW/c/noema.out" >> "$DW/noema.out"; echo "[$lo,$hi)"
+    done
+    tool compare "$DW/noema.out" "$DW/ref.out" ;;
+  nbuild) D="${2:-out/gpuagree}"; DW="$WW/$D"; build "$DW/noema.c" "$DW/noema.exe" $RTFLAGS ;;
+  shim) build "$WW/codegen/runtime/noema_fx_vk.c" "$WW/out/noema_fx_vk.o" -c -Wall -Wextra -Werror ;;
   emit) D="${2:-out/gpuagree}"; tool emit "$WW/$D" "$WW" ;;
   *) echo "usage: scripts/gpuagree.sh run [DIR]"; exit 2 ;;
 esac

@@ -63,12 +63,14 @@ def pack7Fuel : Nat → List Nat → List Nat
 
 def pack7 (bs : List Nat) : List Nat := pack7Fuel (bs.length / 7 + 1) bs
 
-def casesCmd (dir : String) (stride : Nat) : IO UInt32 := do
+def casesCmd (dir : String) (stride : Nat) (lo hi : Nat := 0) : IO UInt32 := do
   IO.FS.createDirAll dir
   let all := NynPlugin.FxCases.allCases
-  let graphOnly := stride > 100000
-  let stride := if graphOnly then stride - 100000 else stride
-  let cs := ((all.filter fun (id, _) => id == 20 || !graphOnly).zipIdx.filter fun ((id, _), i) => id != 20 || i % stride == 0).map (·.1)
+  let noGraph := stride > 200000
+  let graphOnly := stride > 100000 && !noGraph
+  let stride := if noGraph then 1 else if graphOnly then stride - 100000 else stride
+  let cs := ((all.filter fun (id, _) => if noGraph then id != 20 else (id == 20 || !graphOnly)).zipIdx.filter fun ((id, _), i) => id != 20 || i % stride == 0).map (·.1)
+  let cs := if hi = 0 then cs else (cs.drop lo).take (hi - lo)
   IO.FS.writeFile s!"{dir}/cases.txt" (String.join (cs.map fun (id, bs) => s!"{id} {hexOf bs}\n"))
   let dv := NoemaTests.CBackend.dList (cs.map fun (id, bs) => NoemaTests.CBackend.dNats (id :: bs.length :: pack7 bs))
   IO.FS.writeFile s!"{dir}/noema.in" (Noema.Persist.hexStr (DataVal.encode dv) ++ "\n")
@@ -182,6 +184,7 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | ["cases", dir] => GpuAgree.casesCmd dir 1
   | ["cases", dir, stride] => GpuAgree.casesCmd dir stride.toNat!
+  | ["cases", dir, stride, lo, hi] => GpuAgree.casesCmd dir stride.toNat! lo.toNat! hi.toNat!
   | ["emit", dir, repo] => GpuAgree.emitCmd dir repo
   | ["bundle", out, nyn, repo] => GpuAgree.bundleCmd out nyn repo
   | "gcc" :: src :: exe :: flags => GpuAgree.gccCmd src exe flags

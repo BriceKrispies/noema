@@ -275,6 +275,64 @@ def blobCases : List Case :=
     ++ [(21, bl.take 359), (21, bl.take 360), (21, bl ++ [0]), (21, bl ++ w64 0)])
   ++ [(21, []), (21, List.replicate 360 0)]
 
-def allCases : List Case := renderCases ++ graphCases ++ imageCases ++ blobCases
+/-! ## The device family's pure parts (ids 40 to 44) -/
+
+/-- A SPIR-V instruction: the opcode and the operand words. -/
+def spvOp (opcode : Nat) (operands : List Nat) : List Nat :=
+  w32 ((operands.length + 1) * 65536 + opcode) ++ operands.flatMap w32
+
+/-- The bytes of a name as operand words, zero padded to a whole word (a terminator always present). -/
+def spvName (chars : List Nat) : List Nat :=
+  let padded := chars ++ List.replicate (4 - chars.length % 4) 0
+  (List.range (padded.length / 4)).map fun i =>
+    padded.getD (4 * i) 0 + 256 * padded.getD (4 * i + 1) 0 + 65536 * padded.getD (4 * i + 2) 0
+      + 16777216 * padded.getD (4 * i + 3) 0
+
+def spvHead : List Nat := w32 119734787 ++ w32 66304 ++ w32 0 ++ w32 20 ++ w32 0
+
+def spvEntry (model : Nat) (name : List Nat) : List Nat :=
+  spvOp 15 ([model, 1] ++ spvName name)
+
+def spvCaps (caps : List Nat) : List Nat := caps.flatMap fun c => spvOp 17 [c]
+
+def mainName : List Nat := [109, 97, 105, 110]
+
+def spvCases : List Case :=
+  let caps := [0, 1, 9, 10, 11, 12, 22, 25, 28, 29, 30, 31, 32, 33, 34, 35, 39, 43, 44, 45, 46, 47, 49, 50,
+    51, 55, 56, 61, 62, 63, 64, 65, 66, 67, 68, 4427, 4433, 4434, 4435, 4436, 4441, 4442, 4448, 4449, 4450,
+    4466, 5301, 5302, 5306, 5307, 5308, 5309, 5345, 5379]
+  let unknown := [2, 3, 4, 5, 8, 21, 4428, 5300, 5380, 65535, 65536]
+  let each := (caps ++ unknown).map fun c => (44, spvHead ++ spvCaps [1, c] ++ spvEntry 5 mainName)
+  let models := [0, 1, 4, 5, 6, 2 ^ 32 - 1].map fun m => (44, spvHead ++ spvCaps [1] ++ spvEntry m mainName)
+  let all := [(44, spvHead ++ spvCaps (caps ++ [3, 7]) ++ spvEntry 5 mainName),
+    (44, spvHead ++ spvEntry 5 mainName ++ spvCaps [1]),
+    (44, spvHead ++ spvEntry 5 mainName ++ spvEntry 0 [97, 98, 99]),
+    (44, spvHead ++ spvOp 17 [1, 9] ++ spvEntry 5 mainName),
+    (44, spvHead ++ spvOp 99 [1, 2, 3] ++ spvEntry 5 mainName),
+    (44, spvHead ++ spvOp 15 [5, 1] ++ spvEntry 5 mainName),
+    (44, spvHead ++ spvOp 15 [5, 1, 0x61]),
+    (44, spvHead ++ spvCaps [1]), (44, spvHead), (44, []), (44, spvHead.take 19),
+    (44, spvHead ++ spvEntry 5 (List.replicate 126 97)),
+    (44, spvHead ++ spvEntry 5 (List.replicate 127 97)),
+    (44, spvHead ++ spvEntry 5 (List.replicate 128 97)),
+    (44, spvHead ++ spvEntry 5 (List.replicate 200 97)),
+    (44, spvHead ++ spvEntry 5 []),
+    (44, spvHead ++ spvOp 15 [5, 1, 0x64636261]),
+    (44, spvHead ++ spvOp 15 [5, 1, 0x64636261, 0x68676665]),
+    (44, spvHead ++ w32 0), (44, spvHead ++ w32 (65536 * 9 + 17)),
+    (44, w32 119734786 ++ spvHead.drop 4 ++ spvEntry 5 mainName),
+    (44, spvHead ++ spvEntry 5 mainName ++ [1, 2, 3])]
+  each ++ models ++ all
+
+def deviceCases : List Case :=
+  ((List.range 50).map fun k => (40, w64 k)) ++ [(40, w64 (2 ^ 32 + 1)), (40, w64 (2 ^ 64 - 1)), (40, [])]
+  ++ ((List.range 16).map fun c => (41, w64 c)) ++ [(41, w64 (2 ^ 32 + 3)), (41, w64 (2 ^ 64 - 1))]
+  ++ [(42, w64 0), (42, w64 14695981039346656037 ++ [97]), (42, w64 14695981039346656037 ++ [97, 98, 99]),
+      (42, w64 1 ++ (List.range 70).map (fun i => (i * 7 + 3) % 256)), (42, w64 (2 ^ 64 - 1) ++ [0, 255])]
+  ++ ((List.range 140).map fun n => (43, (List.range n).map fun i => (i * 7 + 3) % 256))
+  ++ [(43, [97, 98, 99]), (43, List.replicate 1000 255)]
+  ++ spvCases
+
+def allCases : List Case := renderCases ++ graphCases ++ imageCases ++ blobCases ++ deviceCases
 
 end NynPlugin.FxCases

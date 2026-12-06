@@ -242,7 +242,7 @@ def passReads (b : Array Nat) (p : Nat) : List Nat :=
   if kind = 2 then []
   else if kind = 4 then [pw b p 1]
   else
-    let n := bindingCount b p
+    let n := if bindingCount b p > 12 then 12 else bindingCount b p
     let hs := (List.range n).map (fun w => pw b p (handleWord w))
     let ac := (List.range n).map (fun w => pw b p (accessWord w))
     if kind = 1 then
@@ -257,7 +257,7 @@ def passWrites (b : Array Nat) (p : Nat) : List Nat :=
   if kind = 2 then [pw b p 1]
   else if kind = 4 then [pw b p 2]
   else
-    let n := bindingCount b p
+    let n := if bindingCount b p > 12 then 12 else bindingCount b p
     let hs := (List.range n).map (fun w => pw b p (handleWord w))
     let ac := (List.range n).map (fun w => pw b p (accessWord w))
     if kind = 1 then
@@ -505,7 +505,7 @@ def passesLoop (b : Array Nat) (len samples : Nat) : Nat → Nat → Nat → Str
       (pick [(len - p < 528, "pass_short"), (isDraw && extra > 7, "pass_extra_count"),
              (len - p < 528 * (1 + extra), "pass_group_short")])
       (firstOf (passWhy b p index)
-        (firstOf (if extra = 0 then "" else extrasWhy b p (decodeDraw b p) extra 0)
+        (firstOf (if extra = 0 || extra > 7 then "" else extrasWhy b p (decodeDraw b p) extra 0)
           (if samples = 4 && loadOps ≠ 0 then "msaa_load" else "")))
     if w ≠ "" then (w, offset)
     else passesLoop b len samples n (index + 1) (offset + 528 * (1 + extra))
@@ -580,7 +580,7 @@ def lastPassAt (b : Array Nat) : Nat → Nat → Nat
 
 /-- The parse of a payload (`nyn_graph_parse`) as text: `no <why>` for a refusal, else the decoded graph.
 `refBlob` holds the bytes of a by-reference pipeline blob. -/
-def graphDump (b refBlob : Array Nat) (len : Nat) (dev : Dev) : String :=
+def graphDumpOk (b refBlob : Array Nat) (len : Nat) (dev : Dev) : String :=
   let records := word b 32 % two32
   let uploadCount := word b 24 % two32
   let passCount := word b 40 % two32
@@ -605,5 +605,12 @@ def graphDump (b refBlob : Array Nat) (len : Nat) (dev : Dev) : String :=
        String.append "U " (if up.ups.isEmpty then "-" else joinWith "," (up.ups.map uplText))]
       ++ (passTexts b passCount up.offset)
       ++ [String.append "T " (nat (if copyOut ≠ 0 then headOr0 lastWrites else 0))])
+
+/-- The dump of a graph, or `no <why>`.  The header is judged first, alone: every count the rest
+reads is bounded by then (the evaluation is strict, so a count of 2 ^ 32 - 1 would otherwise be
+walked). -/
+def graphDump (b refBlob : Array Nat) (len : Nat) (dev : Dev) : String :=
+  let h := headerWhy b len
+  if h ≠ "" then String.append "no " h else graphDumpOk b refBlob len dev
 
 end NynPlugin.Fx

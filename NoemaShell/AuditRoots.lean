@@ -19,6 +19,12 @@ import NynPlugin.ShiftCheck
 import NynPlugin.Bench
 import NynPlugin.Plugin
 import NynPlugin.Render
+import NynPlugin.FxGpuWire
+import NynPlugin.FxGpuRender
+import NynPlugin.FxGpuGraph
+import NynPlugin.FxGpuDevice
+import NynPlugin.FxGpuAgree
+import NynPlugin.FxGpuCases
 
 /-!
 # Audit roots (WG-6273)
