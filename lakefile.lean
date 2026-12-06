@@ -258,3 +258,13 @@ pure Wasm interpreter on generated integer, float (bit-exact vectors) and byte-b
 lean_exe noemawasmnumdiff where
   exeName := "noema-wasm-num-diff"
   root := `NoemaTests.WasmNumDiff
+
+/-- Agreement of the Noema GPU decoders with nyn's C (WG-6309, G1): prepares cases, emits the Noema
+decoders as C, bundles nyn's executor for the reference, and compares answers
+(`scripts/gpuagree.sh` runs everything, in the sandbox). -/
+lean_exe noemagpuagree where
+  exeName := "noema-gpuagree"
+  root := `GpuAgree
+  srcDir := "plugins/nyn"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
