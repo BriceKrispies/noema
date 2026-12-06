@@ -255,6 +255,28 @@ int main(void) {
       Sleep((unsigned long)strtoul(w[1], NULL, 0));
     } else if (strcmp(w[0], "DUMP") == 0 && nw >= 2) {
       dr_dump(w[1]);
+    } else if (strcmp(w[0], "TABLE") == 0) {
+      /* the operation table's shape columns and the arena schemas, as the executor answers them */
+      uint32_t code, count = nyn_effects_operation_count();
+      uint32_t id, k;
+      printf("OPS %u\n", (unsigned)count);
+      for (code = 0; code < count; code++) {
+        uint8_t shape[8];
+        const char *name = nyn_effects_operation_name(code);
+        memset(shape, 0, sizeof shape);
+        nyn_effects_operation_shape(code, shape);
+        printf("ROW %u %s %u %u %u %u %u %u %u schema=%d\n", (unsigned)code, name, shape[0], shape[1], shape[2], shape[3],
+               shape[4], shape[5], shape[6], (int)nyn_effects_operation_result_schema(code));
+        if (code >= 74u) printf("PERF %u %d\n", (unsigned)code, (int)nyn_effects_is_performable(code));
+      }
+      for (id = 0; id < 4; id++) {
+        uint16_t into[10];
+        memset(into, 0, sizeof into);
+        if (nyn_effects_arena_schema(id, into) == 0) { printf("SCHEMA %u none\n", (unsigned)id); continue; }
+        printf("SCHEMA %u", (unsigned)id);
+        for (k = 0; k < 10; k++) printf(" %u", (unsigned)into[k]);
+        putchar('\n');
+      }
     } else if (strcmp(w[0], "ECHO") == 0) {
       printf("ECHO %s\n", nw >= 2 ? w[1] : "");
     }

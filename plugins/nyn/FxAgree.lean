@@ -383,6 +383,22 @@ def firstDiff (a b : String) : String :=
 
 def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
+  if args == ["--table"] then
+    -- the reference's operation table and arena schemas, for `NynPlugin/FxTable.lean`
+    let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [("tool.fxagree", [])] with
+      | .ok s => pure s
+      | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
+    let base := repo / "out" / "fxagree" / s!"table-{← IO.monoMsNow}"
+    IO.FS.createDirAll base
+    match ← NoemaTests.PinnedGcc.compileC repo snap "tool.fxagree" (← referenceText repo) with
+    | .error e => do IO.println s!"FAIL build: {e}"; return 1
+    | .ok b =>
+      IO.FS.writeBinFile (base / "reference.exe") b
+      let cfg : Sandbox.SandboxConfig := { memoryLimitBytes := 1024 * 1024 * 1024, cpuLimitMs := 60000, wallTimeoutMs := 60000 }
+      let r ← Sandbox.launch (← IO.FS.realPath (base / "reference.exe")).toString [] "TABLE\n" cfg
+      IO.FS.writeFile (base / "table.txt") r.stdout
+      IO.println r.stdout
+      return 0
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [("tool.fxagree", [])] with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
