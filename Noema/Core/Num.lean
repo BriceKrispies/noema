@@ -8,7 +8,7 @@ hardware floating point (`Float`) is used: the semantics is defined bit by bit.
 
 ## Fixed-width integers (`IntWidth`)
 
-`u8 u16 u32 u64` are unsigned, `i32 i64` two's complement.  A value is its bit
+`u8 u16 u32 u64 u128` are unsigned, `i8 i16 i32 i64 i128` two's complement (WG-6416).  A value is its bit
 pattern `n < 2^bits`; its integer meaning is `IntWidth.toInt`.
 
 * `add sub mul` wrap modulo `2^bits`; `addChecked subChecked mulChecked` fail
@@ -67,6 +67,8 @@ namespace Noema
 /-- Fixed integer widths. -/
 inductive IntWidth where
   | u8 | u16 | u32 | u64 | i32 | i64
+  /-- WG-6416: the family is complete at 8, 16, 32, 64 and 128 bits, signed and unsigned. -/
+  | u128 | i8 | i16 | i128
   deriving Repr, Inhabited, DecidableEq
 
 /-- Floating-point formats. -/
@@ -110,13 +112,15 @@ namespace IntWidth
 
 def bits : IntWidth → Nat
   | u8 => 8 | u16 => 16 | u32 => 32 | u64 => 64 | i32 => 32 | i64 => 64
+  | u128 => 128 | i8 => 8 | i16 => 16 | i128 => 128
 
 def signed : IntWidth → Bool
-  | i32 | i64 => true
+  | i8 | i16 | i32 | i64 | i128 => true
   | _ => false
 
 def name : IntWidth → String
   | u8 => "u8" | u16 => "u16" | u32 => "u32" | u64 => "u64" | i32 => "i32" | i64 => "i64"
+  | u128 => "u128" | i8 => "i8" | i16 => "i16" | i128 => "i128"
 
 def modulus (w : IntWidth) : Nat := 2 ^ w.bits
 
@@ -193,6 +197,34 @@ def conv (src dst : IntWidth) (a : Nat) : Nat := dst.wrap (src.toInt a)
 def ofIntChecked (w : IntWidth) (i : Int) : Except String Nat := w.checked "out of range" i
 
 end IntWidth
+
+/-! ## Unicode scalar values (WG-6416)
+
+A `char` is a Unicode scalar value: a code point outside the surrogate range
+`U+D800 .. U+DFFF` and not above `U+10FFFF`.  `charOfNat` is the checked conversion from a
+`u32` bit pattern. -/
+
+def charNotScalar : String := "char: not a Unicode scalar value"
+
+def charOfNat (n : Nat) : Except String Char :=
+  if h : n.isValidChar then .ok (Char.ofNatAux n h) else .error charNotScalar
+
+/-- Valid code points convert, and the conversion is the identity on the code point. -/
+theorem charOfNat_ok (c : Char) : charOfNat c.val.toNat = .ok c := by
+  have h : c.val.toNat.isValidChar := c.valid
+  unfold charOfNat
+  simp only [h, ↓reduceDIte]
+  congr 1
+
+theorem charOfNat_val {n : Nat} {c : Char} (h : charOfNat n = .ok c) : c.val.toNat = n := by
+  unfold charOfNat at h
+  split at h
+  · cases h; rfl
+  · cases h
+
+/-- A surrogate or a value above `U+10FFFF` is refused. -/
+theorem charOfNat_error {n : Nat} (h : ¬ n.isValidChar) : charOfNat n = .error charNotScalar := by
+  simp [charOfNat, h]
 
 /-! ## IEEE-754 binary formats -/
 

@@ -36,6 +36,9 @@ open Noema
 /-- Scalar representations of values whose IR type is statically known. -/
 inductive SRep where
   | int | bool | str | u8 | u16 | u32 | u64 | i32 | i64 | f32 | f64
+  /-- WG-6416: the rest of the fixed-width family (128-bit values are a pair of 64-bit words, low
+  word first) and the Unicode scalar value. -/
+  | i8 | i16 | u128 | i128 | char
   /-- byte buffers (WG-6262): a Lean `ByteArray`, updated in place when unshared -/
   | bytes
   deriving Repr, Inhabited, DecidableEq
@@ -45,18 +48,24 @@ abbrev SRep.T : SRep → Type
   | .int => Int | .bool => Bool | .str => String
   | .u8 => UInt8 | .u16 => UInt16 | .u32 => UInt32 | .u64 => UInt64
   | .i32 => UInt32 | .i64 => UInt64 | .f32 => UInt32 | .f64 => UInt64
+  | .i8 => UInt8 | .i16 => UInt16 | .u128 => UInt64 × UInt64 | .i128 => UInt64 × UInt64
+  | .char => Char
   | .bytes => ByteArray
 
 def SRep.box : (r : SRep) → r.T → Lit
   | .int, x => .int x | .bool, x => .bool x | .str, x => .str x
   | .u8, x => .u8 x | .u16, x => .u16 x | .u32, x => .u32 x | .u64, x => .u64 x
   | .i32, x => .i32 x | .i64, x => .i64 x   | .f32, x => .f32 x | .f64, x => .f64 x | .bytes, x => .bytes x
+  | .i8, x => .i8 x | .i16, x => .i16 x | .u128, x => .u128 x.1 x.2 | .i128, x => .i128 x.1 x.2
+  | .char, x => .char x
 
 def SRep.unbox : (r : SRep) → Lit → Option r.T
   | .int, .int x => some x | .bool, .bool x => some x | .str, .str x => some x
   | .u8, .u8 x => some x | .u16, .u16 x => some x | .u32, .u32 x => some x
   | .u64, .u64 x => some x | .i32, .i32 x => some x | .i64, .i64 x => some x
   | .f32, .f32 x => some x | .f64, .f64 x => some x | .bytes, .bytes x => some x
+  | .i8, .i8 x => some x | .i16, .i16 x => some x | .u128, .u128 lo hi => some (lo, hi)
+  | .i128, .i128 lo hi => some (lo, hi) | .char, .char x => some x
   | _, _ => none
 
 theorem SRep.unbox_box (r : SRep) (x : r.T) : r.unbox (r.box x) = some x := by
@@ -67,12 +76,14 @@ def SRep.ctor : SRep → String
   | .int => "int" | .bool => "bool" | .str => "str" | .u8 => "u8" | .u16 => "u16"
   | .u32 => "u32" | .u64 => "u64" | .i32 => "i32" | .i64 => "i64" | .f32 => "f32" | .f64 => "f64"
   | .bytes => "bytes"
+  | .i8 => "i8" | .i16 => "i16" | .u128 => "u128" | .i128 => "i128" | .char => "char"
 
 /-- The native Lean type, as source. -/
 def SRep.leanTy : SRep → String
   | .int => "Int" | .bool => "Bool" | .str => "String" | .u8 => "UInt8" | .u16 => "UInt16"
   | .u32 | .i32 | .f32 => "UInt32"
   | .u64 | .i64 | .f64 => "UInt64"
+  | .i8 => "UInt8" | .i16 => "UInt16" | .u128 | .i128 => "(UInt64 × UInt64)" | .char => "Char"
   | .bytes => "ByteArray"
 
 /-- Representation of a kernel type, when it is a scalar. -/
@@ -80,6 +91,8 @@ def SRep.ofTy : Ty → Option SRep
   | .int => some .int | .bool => some .bool | .str => some .str
   | .u8 => some .u8 | .u16 => some .u16 | .u32 => some .u32 | .u64 => some .u64
   | .i32 => some .i32 | .i64 => some .i64 | .f32 => some .f32 | .f64 => some .f64
+  | .i8 => some .i8 | .i16 => some .i16 | .u128 => some .u128 | .i128 => some .i128
+  | .char => some .char
   | .bytes => some .bytes
   | _ => none
 
@@ -96,6 +109,11 @@ def SRep.ofLit : Lit → Option (SRep × String)
   | .i64 v => some (.i64, s!"({v.toNat} : UInt64)")
   | .f32 v => some (.f32, s!"({v.toNat} : UInt32)")
   | .f64 v => some (.f64, s!"({v.toNat} : UInt64)")
+  | .i8 v => some (.i8, s!"({v.toNat} : UInt8)")
+  | .i16 v => some (.i16, s!"({v.toNat} : UInt16)")
+  | .u128 lo hi => some (.u128, s!"(({lo.toNat} : UInt64), ({hi.toNat} : UInt64))")
+  | .i128 lo hi => some (.i128, s!"(({lo.toNat} : UInt64), ({hi.toNat} : UInt64))")
+  | .char c => some (.char, s!"(Char.ofNat {c.val.toNat})")
   | .unit | .bytes _ => none
 
 theorem SRep.ofLit_ty (l : Lit) (r : SRep) (s : String) (h : SRep.ofLit l = some (r, s)) :
@@ -104,6 +122,7 @@ theorem SRep.ofLit_ty (l : Lit) (r : SRep) (s : String) (h : SRep.ofLit l = some
 
 def _root_.Noema.IntWidth.srep : IntWidth → SRep
   | .u8 => .u8 | .u16 => .u16 | .u32 => .u32 | .u64 => .u64 | .i32 => .i32 | .i64 => .i64
+  | .i8 => .i8 | .i16 => .i16 | .u128 => .u128 | .i128 => .i128
 
 def _root_.Noema.FloatWidth.srep : FloatWidth → SRep
   | .f32 => .f32 | .f64 => .f64
@@ -123,6 +142,9 @@ class Bits (α : Type) where
 instance : Bits UInt8 := ⟨UInt8.toNat, UInt8.ofNat⟩
 instance : Bits UInt16 := ⟨UInt16.toNat, UInt16.ofNat⟩
 instance : Bits UInt32 := ⟨UInt32.toNat, UInt32.ofNat⟩
+/-- A 128-bit pattern: low word, high word. -/
+instance : Bits (UInt64 × UInt64) :=
+  ⟨fun p => p.1.toNat + 2 ^ 64 * p.2.toNat, fun n => (UInt64.ofNat n, UInt64.ofNat (n / 2 ^ 64))⟩
 instance : Bits UInt64 := ⟨UInt64.toNat, UInt64.ofNat⟩
 
 @[inline] def intAdd (a b : Int) : Int := a + b
@@ -217,6 +239,9 @@ open Bits in
 @[inline] def bytesSlice (b : ByteArray) (off len : Int) : Except String ByteArray := bytesSliceBA b off len
 @[inline] def bytesConcat (a b : ByteArray) : ByteArray := a ++ b
 @[inline] def strOfBytes (b : ByteArray) : Except String String := strOfBytesSpec b
+@[inline] def charOfU32 (a : UInt32) : Except String Char := charOfNat a.toNat
+@[inline] def charToU32 (c : Char) : UInt32 := UInt32.ofNat c.val.toNat
+@[inline] def charCmp (c : NumCmp) (a b : Char) : Bool := IntWidth.u32.cmp c a.val.toNat b.val.toNat
 
 end Sc
 
@@ -268,6 +293,9 @@ private def fw (w : FloatWidth) : String := ctorArg w
   | .u8 => inferInstanceAs (Sc.Bits UInt8) | .u16 => inferInstanceAs (Sc.Bits UInt16)
   | .u32 => inferInstanceAs (Sc.Bits UInt32) | .u64 => inferInstanceAs (Sc.Bits UInt64)
   | .i32 => inferInstanceAs (Sc.Bits UInt32) | .i64 => inferInstanceAs (Sc.Bits UInt64)
+  | .i8 => inferInstanceAs (Sc.Bits UInt8) | .i16 => inferInstanceAs (Sc.Bits UInt16)
+  | .u128 => inferInstanceAs (Sc.Bits (UInt64 × UInt64))
+  | .i128 => inferInstanceAs (Sc.Bits (UInt64 × UInt64))
 
 @[reducible] def _root_.Noema.FloatWidth.bitsInst : (w : FloatWidth) → Sc.Bits w.srep.T
   | .f32 => inferInstanceAs (Sc.Bits UInt32) | .f64 => inferInstanceAs (Sc.Bits UInt64)
@@ -308,6 +336,10 @@ def _root_.Noema.Prim.native? : Prim → Option Native
   | .u64Lt => some ⟨sc "u64Lt", [.u64, .u64], .bool, false, fun a b => .ok (Sc.u64Lt a b)⟩
   | .u64Eq => some ⟨sc "u64Eq", [.u64, .u64], .bool, false, fun a b => .ok (Sc.u64Eq a b)⟩
   | .u64OfInt => some ⟨sc "u64OfInt", [.int], .u64, true, Sc.u64OfInt⟩
+  | .charOfU32 => some ⟨sc "charOfU32", [.u32], .char, true, Sc.charOfU32⟩
+  | .charToU32 => some ⟨sc "charToU32", [.char], .u32, false, fun a => .ok (Sc.charToU32 a)⟩
+  | .charCmp c => some ⟨s!"({sc "charCmp"} {ctorArg c})", [.char, .char], .bool, false,
+      fun a b => .ok (Sc.charCmp c a b)⟩
   | .u64ToInt => some ⟨sc "u64ToInt", [.u64], .int, false, fun a => .ok (Sc.u64ToInt a)⟩
   | .iBin op w => some ⟨s!"({sc "ibin"} {iw w} {ctorArg op})", [w.srep, w.srep], w.srep, true,
       fun a b => @Sc.ibin _ w.bitsInst w op a b⟩

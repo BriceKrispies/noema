@@ -31,6 +31,8 @@ inductive Ty where
   | unit
   | u64
   | u8 | u16 | u32 | i32 | i64
+  /-- WG-6416: the rest of the fixed-width family, and the Unicode scalar value. -/
+  | i8 | i16 | u128 | i128 | char
   /-- IEEE-754 binary32 / binary64 (`Noema.Core.Num`). -/
   | f32 | f64
   /-- Immutable byte buffers. -/
@@ -47,6 +49,7 @@ mutual
 def Ty.fmt : Ty → String
   | .int => "int" | .bool => "bool" | .str => "str" | .unit => "unit" | .u64 => "u64"
   | .u8 => "u8" | .u16 => "u16" | .u32 => "u32" | .i32 => "i32" | .i64 => "i64"
+  | .i8 => "i8" | .i16 => "i16" | .u128 => "u128" | .i128 => "i128" | .char => "char"
   | .f32 => "f32" | .f64 => "f64" | .bytes => "bytes"
   | .array t => "array[" ++ Ty.fmt t ++ "]"
   | .tvar i => s!"'{i}"
@@ -66,6 +69,7 @@ mutual
 def Ty.beq : Ty → Ty → Bool
   | .int, .int | .bool, .bool | .str, .str | .unit, .unit | .u64, .u64 => true
   | .u8, .u8 | .u16, .u16 | .u32, .u32 | .i32, .i32 | .i64, .i64 => true
+  | .i8, .i8 | .i16, .i16 | .u128, .u128 | .i128, .i128 | .char, .char => true
   | .f32, .f32 | .f64, .f64 | .bytes, .bytes => true
   | .array a, .array b => Ty.beq a b
   | .tvar i, .tvar j => i == j
@@ -82,6 +86,7 @@ mutual
 theorem Ty.eq_of_beq : (a b : Ty) → Ty.beq a b = true → a = b
   | .int, b, h | .bool, b, h | .str, b, h | .unit, b, h | .u64, b, h
   | .u8, b, h | .u16, b, h | .u32, b, h | .i32, b, h | .i64, b, h
+  | .i8, b, h | .i16, b, h | .u128, b, h | .i128, b, h | .char, b, h
   | .f32, b, h | .f64, b, h | .bytes, b, h => by
       cases b <;> simp_all [Ty.beq]
   | .tvar i, b, h => by cases b <;> simp_all [Ty.beq]
@@ -105,6 +110,7 @@ end
 mutual
 theorem Ty.beq_refl : (a : Ty) → Ty.beq a a = true
   | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
+  | .i8 | .i16 | .u128 | .i128 | .char
   | .f32 | .f64 | .bytes => rfl
   | .tvar i => by simp [Ty.beq]
   | .array x => by simp [Ty.beq, Ty.beq_refl x]
@@ -133,6 +139,11 @@ def Ty.subst (σ : List Ty) : Ty → Ty
   | .u32 => .u32
   | .i32 => .i32
   | .i64 => .i64
+  | .i8 => .i8
+  | .i16 => .i16
+  | .u128 => .u128
+  | .i128 => .i128
+  | .char => .char
   | .f32 => .f32
   | .f64 => .f64
   | .bytes => .bytes
@@ -171,6 +182,13 @@ inductive Lit where
   /-- Two's complement bit pattern. -/
   | i32 (v : UInt32)
   | i64 (v : UInt64)
+  | i8 (v : UInt8)
+  | i16 (v : UInt16)
+  /-- 128-bit patterns: low and high 64-bit words (WG-6416). -/
+  | u128 (lo hi : UInt64)
+  | i128 (lo hi : UInt64)
+  /-- A Unicode scalar value (never a surrogate, never above U+10FFFF). -/
+  | char (v : Char)
   /-- IEEE-754 bit pattern. -/
   | f32 (v : UInt32)
   | f64 (v : UInt64)
@@ -189,6 +207,11 @@ def Lit.ty : Lit → Ty
   | .u32 _ => .u32
   | .i32 _ => .i32
   | .i64 _ => .i64
+  | .i8 _ => .i8
+  | .i16 _ => .i16
+  | .u128 _ _ => .u128
+  | .i128 _ _ => .i128
+  | .char _ => .char
   | .f32 _ => .f32
   | .f64 _ => .f64
   | .bytes _ => .bytes
@@ -196,11 +219,13 @@ def Lit.ty : Lit → Ty
 /-- Base types: inhabited only by literals. -/
 def Ty.isBase : Ty → Bool
   | .int | .bool | .str | .unit | .u64 | .u8 | .u16 | .u32 | .i32 | .i64
+  | .i8 | .i16 | .u128 | .i128 | .char
   | .f32 | .f64 | .bytes => true
   | _ => false
 
 def IntWidth.ty : IntWidth → Ty
   | .u8 => .u8 | .u16 => .u16 | .u32 => .u32 | .u64 => .u64 | .i32 => .i32 | .i64 => .i64
+  | .i8 => .i8 | .i16 => .i16 | .u128 => .u128 | .i128 => .i128
 
 /-- Bit pattern of a literal of this width. -/
 def IntWidth.get : IntWidth → Lit → Option Nat
@@ -210,6 +235,10 @@ def IntWidth.get : IntWidth → Lit → Option Nat
   | .u64, .u64 v => some v.toNat
   | .i32, .i32 v => some v.toNat
   | .i64, .i64 v => some v.toNat
+  | .i8, .i8 v => some v.toNat
+  | .i16, .i16 v => some v.toNat
+  | .u128, .u128 lo hi => some (lo.toNat + 2 ^ 64 * hi.toNat)
+  | .i128, .i128 lo hi => some (lo.toNat + 2 ^ 64 * hi.toNat)
   | _, _ => none
 
 /-- Literal of a bit pattern (reduced modulo the width). -/
@@ -220,6 +249,10 @@ def IntWidth.lit : IntWidth → Nat → Lit
   | .u64, n => .u64 (UInt64.ofNat n)
   | .i32, n => .i32 (UInt32.ofNat n)
   | .i64, n => .i64 (UInt64.ofNat n)
+  | .i8, n => .i8 (UInt8.ofNat n)
+  | .i16, n => .i16 (UInt16.ofNat n)
+  | .u128, n => .u128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64))
+  | .i128, n => .i128 (UInt64.ofNat n) (UInt64.ofNat (n / 2 ^ 64))
 
 def FloatWidth.ty : FloatWidth → Ty
   | .f32 => .f32 | .f64 => .f64
@@ -251,7 +284,7 @@ def MemScalar.lit : MemScalar → Nat → Lit
 
 /-- A literal stores its bit pattern modulo the width: wrapped results are kept exactly. -/
 theorem IntWidth.get_lit (w : IntWidth) (n : Nat) : w.get (w.lit n) = some (n % w.modulus) := by
-  cases w <;> simp [IntWidth.get, IntWidth.lit, IntWidth.modulus, IntWidth.bits]
+  cases w <;> simp [IntWidth.get, IntWidth.lit, IntWidth.modulus, IntWidth.bits] <;> omega
 
 theorem IntWidth.get_lit_wrap (w : IntWidth) (i : Int) : w.get (w.lit (w.wrap i)) = some (w.wrap i) := by
   rw [IntWidth.get_lit, Nat.mod_eq_of_lt (IntWidth.wrap_lt w i)]
@@ -288,6 +321,9 @@ inductive Prim where
   /-- From `int`; fails outside the width's range. -/
   | iOfInt (w : IntWidth)
   | iToInt (w : IntWidth)
+  /-- Unicode scalar values (WG-6416): checked from `u32` (a surrogate or a value above
+  U+10FFFF is a structured failure), to `u32`, and ordered by code point. -/
+  | charOfU32 | charToU32 | charCmp (op : NumCmp)
   /-- IEEE-754 binary32 / binary64, round to nearest even. -/
   | fBin (op : FloatOp) (w : FloatWidth)
   | fUn (op : FloatUnOp) (w : FloatWidth)
@@ -350,6 +386,9 @@ def Prim.sig : Prim → List Ty × Ty
   | .iConv s d => ([s.ty], d.ty)
   | .iOfInt w => ([.int], w.ty)
   | .iToInt w => ([w.ty], .int)
+  | .charOfU32 => ([.u32], .char)
+  | .charToU32 => ([.char], .u32)
+  | .charCmp _ => ([.char, .char], .bool)
   | .fBin _ w => ([w.ty, w.ty], w.ty)
   | .fUn _ w => ([w.ty], w.ty)
   | .fFma w => ([w.ty, w.ty, w.ty], w.ty)
@@ -384,6 +423,7 @@ def Lit.getInt : Lit → Option Int | .int v => some v | _ => none
 def Lit.getBool : Lit → Option Bool | .bool v => some v | _ => none
 def Lit.getStr : Lit → Option String | .str v => some v | _ => none
 def Lit.getU64 : Lit → Option UInt64 | .u64 v => some v | _ => none
+def Lit.getChar : Lit → Option Char | .char v => some v | _ => none
 def Lit.getU8 : Lit → Option UInt8 | .u8 v => some v | _ => none
 def Lit.getBytes : Lit → Option ByteArray | .bytes v => some v | _ => none
 
@@ -465,6 +505,9 @@ def Prim.eval : Prim → List Lit → Except String Lit
   | .iConv s d => litUn s.get d.lit fun a => .ok (IntWidth.conv s d a)
   | .iOfInt w => litUn Lit.getInt w.lit w.ofIntChecked
   | .iToInt w => litUn w.get Lit.int fun a => .ok (w.toInt a)
+  | .charOfU32 => litUn IntWidth.u32.get Lit.char charOfNat
+  | .charToU32 => litUn Lit.getChar IntWidth.u32.lit fun c => .ok c.val.toNat
+  | .charCmp c => litBin Lit.getChar Lit.getChar Lit.bool fun a b => .ok (IntWidth.u32.cmp c a.val.toNat b.val.toNat)
   | .fBin op w => litBin w.get w.get w.lit fun a b => .ok (w.binop op a b)
   | .fUn op w => litUn w.get w.lit fun a => .ok (w.unop op a)
   | .fFma w => litTer w.get w.get w.get w.lit fun a b c => .ok (w.fmt.fma a b c)

@@ -59,7 +59,8 @@ references lie in `S` stays in `S`. -/
 theorem Ty.refs_subst_sub {S : List ObjId} {σ : List Ty} (hσ : Ty.refsList σ ⊆ S) :
     (t : Ty) → Ty.refs t ⊆ S → Ty.refs (t.subst σ) ⊆ S
   | .int, _ | .bool, _ | .str, _ | .unit, _ | .u64, _ | .u8, _ | .u16, _ | .u32, _ | .i32, _
-  | .i64, _ | .f32, _ | .f64, _ | .bytes, _ => by simp [Ty.subst, Ty.refs]
+  | .i64, _ | .i8, _ | .i16, _ | .u128, _ | .i128, _ | .char, _
+  | .f32, _ | .f64, _ | .bytes, _ => by simp [Ty.subst, Ty.refs]
   | .tvar i, _ => by
       simp only [Ty.subst, List.getD_eq_getElem?_getD]
       cases h : σ[i]? with
