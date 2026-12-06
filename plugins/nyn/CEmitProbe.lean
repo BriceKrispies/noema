@@ -14,8 +14,8 @@ import NynPlugin.Lower
 Speed probe for WG-6234.  Steps (each timed, `docs/design/c-emitter.md` §6):
 
 1. decode the valley's NMIR file (`NynPlugin.NMIR.decode`) and pick the probe functions;
-2. **adapter** (plugin, shell side): each NMIR function → a `NynPlugin.Fn` (parsing NMIR v1's
-   descriptor forms), then → a Noema expression of type `lean.NynPlugin.Fn`;
+2. **adapter** (plugin, shell side): each NMIR function → a `NynPlugin.Fn` (reading NMIR v2's
+   structured descriptor fields), then → a Noema expression of type `lean.NynPlugin.Fn`;
 3. **ingest** the emitter (`NynPlugin.Lower`, `Codegen.*`) into kernel objects and **commit** them,
    the input data and the entry definitions with one `txn.commit` through the API (the request is
    also written to `out/cemit/commit.jsonl`, so `noema rpc < out/cemit/commit.jsonl` replays it);
@@ -64,51 +64,30 @@ def probeNames : List String :=
     "nyn.engine.camera.glam.glam_slerp", "nyn.engine.frame.glam_mat.shuffle_ps",
     "nyn.engine.frame.bytes.push_zero_bytes", "nyn.engine.nemora_agg_stream.tree.literal.0" ]
 
-/-! ## Adapter: NMIR v1 function → `NynPlugin.Fn` -/
+/-! ## Adapter: NMIR v2 function → `NynPlugin.Fn`
 
-def after (s key : String) : String :=
-  match s.splitOn key with
-  | _ :: rest :: more => key.intercalate (rest :: more)
-  | _ => ""
-
-def leadingNat (s : String) : Nat :=
-  (String.ofList (s.toList.takeWhile Char.isDigit)).toNat?.getD 0
-
-def wordAt (s : String) : String := String.ofList (s.toList.takeWhile Char.isAlpha)
-
-/-- A `ValueRepr { class: C, bits: N, .. }` text (at its start) as a `Rep`. -/
-def repOfText (t : String) : Except String NynPlugin.Rep := do
-  let cls := wordAt (after t "class: ")
-  let bits := leadingNat (after t "bits: ")
-  match cls with
-  | "Integer" => .ok (.mk .int bits)
-  | "Float" => .ok (.mk .float bits)
-  | "Pointer" => .ok (.mk .ptr bits)
-  | c => .error s!"register class {c} is not lowered by this slice"
-
-def retOfText (t : String) : Except String NynPlugin.Ret := do
-  match wordAt (after t "kind: ") with
-  | "None" => .ok .none
-  | "Indirect" => .ok .indirect
-  | "Direct" => .ok (.direct (← repOfText (after t "repr: ")))
-  | k => .error s!"return kind {k}"
-
-def sigOfText (t : String) : Except String NynPlugin.Sig := do
-  unless (after t "variadic_from: ").startsWith "None" do throw "variadic signature"
-  let ps := ((after t "parameters: [").splitOn "], returns:").headD ""
-  let pieces := (ps.splitOn "ValueRepr {").drop 1
-  let reps ← pieces.mapM repOfText
-  .ok (.mk reps (← retOfText (after t "returns: Returns")))
-
-def form (m : NM) (i : Nat) : String := (m.forms[i]?).getD ""
+NMIR v2 carries every descriptor as fields, so the adapter reads them directly;
+the names of the codes come from the file's vocabulary. -/
 
 def repOfIndex (m : NM) (i : Nat) : Except String NynPlugin.Rep := do
   let some r := m.reprs[i]? | throw "repr index"
-  match r.klass with
-  | 0 => .ok (.mk .int r.bits)
-  | 1 => .ok (.mk .float r.bits)
-  | 2 => .ok (.mk .ptr r.bits)
-  | k => .error s!"register class code {k} is not lowered by this slice"
+  match NynPlugin.NMIR.Render.name m "value_class" r.klass with
+  | "Integer" => .ok (.mk .int r.bits)
+  | "Float" => .ok (.mk .float r.bits)
+  | "Pointer" => .ok (.mk .ptr r.bits)
+  | c => .error s!"register class {c} is not lowered by this slice"
+
+def retOf (m : NM) (r : NynPlugin.NMIR.Returns) : Except String NynPlugin.Ret := do
+  match NynPlugin.NMIR.Render.name m "return_kind" r.kind with
+  | "None" => .ok .none
+  | "Indirect" => .ok .indirect
+  | "Direct" => .ok (.direct (← repOfIndex m r.repr))
+  | k => .error s!"return kind {k}"
+
+def sigOf (m : NM) (s : NynPlugin.NMIR.Sig) : Except String NynPlugin.Sig := do
+  if s.variadicFrom.isSome then throw "variadic signature"
+  let reps ← s.parameters.toList.mapM (repOfIndex m)
+  .ok (.mk reps (← retOf m s.returns))
 
 def signedOf (n : Nat) : Int := if n < 2 ^ 127 then n else (n : Int) - 2 ^ 128
 
@@ -123,23 +102,23 @@ def toTerm (t : NynPlugin.NMIR.Term) : NynPlugin.Term :=
     (t.cases.toList.map fun c => .mk (signedOf c.value) c.target c.arguments.toList) t.aux
 
 def toBlock (f : NF) (b : NynPlugin.NMIR.Block) : NynPlugin.Block :=
-  let n := match b.terminator with | some (p, _) => p | none => b.count
+  let first := b.firstTerminator f.terminators
+  let n := match first with | some t => t.position | none => b.count
   let insts := (f.instructions.extract b.start (b.start + n)).toList.map toInst
-  .mk b.parameters.toList insts (b.terminator.map fun (_, t) => toTerm t)
+  .mk b.parameters.toList insts (first.map toTerm)
 
 def toMir (m : NM) (k : Nat) (f : NF) : Except String NynPlugin.Fn := do
-  let params ← f.parameters.toList.mapM fun fi => do
-    let t := form m fi
-    .ok (NynPlugin.Param.mk (leadingNat (after t "RegId(")) (← repOfText (after t "repr: ")))
-  let ret ← retOfText (form m f.descriptors.returns)
+  let params ← f.parameters.toList.mapM fun p => do
+    .ok (NynPlugin.Param.mk p.register (← repOfIndex m p.repr))
+  let ret ← retOf m f.returns
   let regs ← f.registers.toList.mapM (repOfIndex m)
-  let sigs ← f.signatures.toList.mapM fun fi => sigOfText (form m fi)
+  let sigs ← f.signatures.toList.mapM (sigOf m)
   let syms := f.symbols.toList.map fun s => NynPlugin.Sym.mk s.name (s.kind == 0) s.data
   let statics ← f.statics.toList.mapM fun st => do
     unless st.pointers.isEmpty do throw "static with pointers"
     .ok (NynPlugin.Static.mk (st.bytes.toList.map (·.toNat)) st.align (st.mutability == 1))
   let stk := f.stack.toList.map fun s => NynPlugin.StackObj.mk s.size s.align
-  let area := leadingNat (after (form m f.descriptors.tailReserve) "aggregate_bytes: ")
+  let area := f.tailReserve.aggregateBytes
   .ok (.mk k f.symbol params ret regs stk syms statics sigs f.entry (f.blocks.toList.map (toBlock f)) area)
 
 /-! ## `NynPlugin.Fn` → Noema expression (the ingested types' encoding) -/
