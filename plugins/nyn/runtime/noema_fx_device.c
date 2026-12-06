@@ -20,6 +20,7 @@
  */
 #include <stdio.h>
 #include <signal.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -3858,6 +3859,16 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
         path[k] = 0;
         strcat(path, "/nemora_dev.log");
         file = fopen(path, "ab");
+      }
+      if (file == NULL) {
+        /* the instance directory did not open: say why on stderr, then try the process's own LOCALAPPDATA and the working directory */
+        const char *local = getenv("LOCALAPPDATA");
+        fprintf(stderr, "noema device executor: cannot open the log under --serve (errno %d); command line: %.200s\n", errno, line == NULL ? "" : line);
+        if (local != NULL && strlen(local) < 900u) {
+          strcpy(path, local);
+          strcat(path, "/nemora_dev.log");
+          file = fopen(path, "ab");
+        }
       }
       if (file == NULL) file = fopen("nemora_dev.log", "ab");
     }
