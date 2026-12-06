@@ -35,16 +35,28 @@ def numCmpCode : NumCmp → Nat
 def widthCode : IntWidth → Nat
   | .u8 => 0 | .u16 => 1 | .u32 => 2 | .u64 => 3 | .i32 => 4 | .i64 => 5
 
-/-- Primitives the runtime implements, by the name the generated code calls (`nrt_p_<name>`). -/
-def implementedPrims : List String :=
-  ["intAdd", "intSub", "intMul", "intDiv", "intMod", "intNeg", "intLt", "intLe", "intEq",
-   "boolNot", "boolAnd", "boolOr", "boolEq", "strAppend", "strEq", "strLen", "strOfInt", "strLt",
-   "strByteLen", "strByteAt", "strOfBytes", "strSlice", "u64Add", "u64Sub", "u64Mul",
-   "u64AddChecked", "u64SubChecked", "u64MulChecked", "u64Lt", "u64Eq", "u64OfInt", "u64ToInt",
-   "iBin", "iUn", "iCmp", "iConv", "iOfInt", "iToInt", "bytesMake", "bytesLen", "bytesGet",
-   "bytesSet", "bytesConcat", "arrEmpty", "arrLen", "arrGet", "arrPush", "arrSet", "arrMake"]
+def floatOpCode : FloatOp → Nat
+  | .add => 0 | .sub => 1 | .mul => 2 | .div => 3 | .min => 4 | .max => 5
 
-/-- Name and numeric parameters of a primitive, if the C runtime implements it. -/
+def floatUnOpCode : FloatUnOp → Nat
+  | .neg => 0 | .abs => 1 | .sqrt => 2
+
+/-- Float width codes of the runtime: binary32 0, binary64 1. -/
+def fwCode : FloatWidth → Nat
+  | .f32 => 0 | .f64 => 1
+
+/-- Host operations the C runtime does not decide (network and tool kinds): a program that performs
+one is refused by the backend, with its name. -/
+def refusedOps : List String :=
+  ["host.net.connect", "host.net.listen", "host.net.resolve", "host.tool.run"]
+
+/-- Kind codes of the runtime's operation table (the order of `Noema.Authority.Kind.all`). -/
+def kindCode : Noema.Authority.Kind → Option Nat
+  | .consoleWrite => some 0 | .consoleRead => some 1 | .clock => some 2 | .random => some 3
+  | .fsRead => some 4 | .fsWrite => some 5 | .fsCreate => some 6 | .fsDelete => some 7
+  | .fsList => some 8 | .fsMeta => some 9
+  | _ => none
+
 def primCode (p : Prim) : Except String (String × List Nat) :=
   let ok (n : String) (ns : List Nat) : Except String (String × List Nat) := .ok (n, ns)
   match p with
@@ -71,6 +83,10 @@ def primCode (p : Prim) : Except String (String × List Nat) :=
   | .bytesLen => ok "bytesLen" []
   | .bytesGet (.int w) => ok "bytesGet" [widthCode w]
   | .bytesSet (.int w) => ok "bytesSet" [widthCode w]
+  | .bytesGet (.float .f32) => ok "bytesGet" [6]
+  | .bytesGet (.float .f64) => ok "bytesGet" [7]
+  | .bytesSet (.float .f32) => ok "bytesSet" [6]
+  | .bytesSet (.float .f64) => ok "bytesSet" [7]
   | .bytesConcat => ok "bytesConcat" []
   | .arrEmpty _ => ok "arrEmpty" []
   | .arrLen _ => ok "arrLen" []
@@ -78,11 +94,40 @@ def primCode (p : Prim) : Except String (String × List Nat) :=
   | .arrPush _ => ok "arrPush" []
   | .arrSet _ => ok "arrSet" []
   | .arrMake _ => ok "arrMake" []
+  | .arrSlice _ => ok "arrSlice" []
+  | .arrFold _ _ => ok "arrFold" []
+  | .arrMap _ _ => ok "arrMap" []
+  | .arrFoldK _ _ => ok "arrFoldK" []
+  | .arrMapK _ _ => ok "arrMapK" []
+  | .fBin op w => ok "fBin" [floatOpCode op, fwCode w]
+  | .fUn op w => ok "fUn" [floatUnOpCode op, fwCode w]
+  | .fFma w => ok "fFma" [fwCode w]
+  | .fCmp c w => ok "fCmp" [numCmpCode c, fwCode w]
+  | .fUno w => ok "fUno" [fwCode w]
+  | .fExt => ok "fExt" []
+  | .fTrunc => ok "fTrunc" []
+  | .fOfInt w => ok "fOfInt" [fwCode w]
+  | .fToInt w => ok "fToInt" [fwCode w]
+  | .fToIntSat w d => ok "fToIntSat" [fwCode w, widthCode d]
+  | .fToBits w => ok "fToBits" [fwCode w]
+  | .fOfBits w => ok "fOfBits" [fwCode w]
   | p => .error s!"primitive {reprStr p} is not implemented by the C backend"
 
 def utf8 (s : String) : List Nat := s.toUTF8.toList.map (·.toNat)
 
 def bytesList (b : ByteArray) : List Nat := b.toList.map (·.toNat)
+
+/-- The capabilities of the effective authority the runtime decides.  Network and tool kinds and
+network scopes are dropped: no request of a kind the runtime decides can be covered by them. -/
+def xCapsOf (eff : Noema.Authority.EffectiveAuthority) : List Codegen.Backend.XCap :=
+  (Noema.Authority.effective eff.requested eff.permitted eff.granted).filterMap fun c =>
+    match kindCode c.kind, c.scope with
+    | some k, .any => some (.mk k .any)
+    | some k, .unscoped => some (.mk k .unscoped)
+    | some k, .path r => some (.mk k (.path (r.map utf8)))
+    | _, _ => none
+
+/-- Name and numeric parameters of a primitive, if the C runtime implements it. -/
 
 def xLit : Lit → Except String Codegen.Backend.XLit
   | .int v =>
@@ -115,17 +160,29 @@ def xOf : IRExpr → Except String Codegen.Backend.XExpr
     let (n, ns) ← primCode p
     return .prm n ns (← xOfList args)
   | .ite c t e => do return .ifx (← xOf c) (← xOf t) (← xOf e)
-  | .perform op a => do return .perf (utf8 op) (← xOf a)
+  | .perform op a =>
+    if refusedOps.contains op then .error s!"host operation {op} is not decided by the C backend"
+    else do return .perf (utf8 op) (← xOf a)
   | .fail m => .ok (.fl (utf8 m))
 def xOfList : List IRExpr → Except String (List Codegen.Backend.XExpr)
   | [] => .ok []
   | e :: es => do return (← xOf e) :: (← xOfList es)
 end
 
-def xOfProgram (p : IRProgram) : Except String Codegen.Backend.XProgram := do
+/-- The backend's program of an IR program: its entry is evaluated. -/
+def xOfProgram (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String Codegen.Backend.XProgram := do
   let fs ← xOfList (p.funs.map (·.body))
   let gs ← xOfList (p.globals.map (·.body))
-  return .mk fs gs (← xOf p.entry)
+  return .mk fs gs (← xOf p.entry) (xCapsOf eff)
+
+/-- The backend's program of an IR program whose entry is a function of the run-time input: the
+entry is applied to the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/
+def xOfProgramInput (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String Codegen.Backend.XProgram := do
+  let fs ← xOfList (p.funs.map (·.body))
+  let gs ← xOfList (p.globals.map (·.body))
+  return .mk fs gs (.app (← xOf p.entry) .inp) (xCapsOf eff)
 
 /-! ## Mirror → data value (the input of the ingested backend) -/
 
@@ -154,13 +211,22 @@ def dExpr : Codegen.Backend.XExpr → DataVal
   | .ifx c t e => .con "lean.Codegen.Backend.XExpr" 9 [dExpr c, dExpr t, dExpr e]
   | .perf op a => .con "lean.Codegen.Backend.XExpr" 10 [dNats op, dExpr a]
   | .fl m => .con "lean.Codegen.Backend.XExpr" 11 [dNats m]
+  | .inp => .con "lean.Codegen.Backend.XExpr" 12 []
 def dExprs : List Codegen.Backend.XExpr → DataVal
   | [] => .con "lean.List" 0 []
   | e :: es => .con "lean.List" 1 [dExpr e, dExprs es]
 end
 
+def dScope : Codegen.Backend.XScope → DataVal
+  | .any => .con "lean.Codegen.Backend.XScope" 0 []
+  | .unscoped => .con "lean.Codegen.Backend.XScope" 1 []
+  | .path cs => .con "lean.Codegen.Backend.XScope" 2 [dList (cs.map dNats)]
+
+def dCap : Codegen.Backend.XCap → DataVal
+  | .mk k s => .con "lean.Codegen.Backend.XCap" 0 [dNat k, dScope s]
+
 def dProgram : Codegen.Backend.XProgram → DataVal
-  | .mk fs gs e => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e]
+  | .mk fs gs e caps => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e, dList (caps.map dCap)]
 
 /-! ## Ingest and run -/
 
@@ -179,13 +245,22 @@ def ingestBackend : IO (Except String (List (ObjId × SemObject))) := do
   | .ok es => return .ok es
   | .error ds => return .error s!"translate: {ds.length} errors"
 
-/-- The C text of an IR program, computed by the ingested backend on the reference machine. -/
-def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) : Except String String := do
-  let xp ← xOfProgram p
+/-- The C text of a backend program, computed by the ingested backend on the reference machine. -/
+def emitOf (objs : List (ObjId × SemObject)) (xp : Codegen.Backend.XProgram) : Except String String := do
   let snap := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) Snapshot.empty
   let prog := snap.toProgram
   match (Noema.run prog 100000000000 (applyConfig (.ref "lean.Codegen.Backend.emitC" []) (dProgram xp).toValue)).1 with
   | .value (.lit (.str c)) => return c
   | _ => throw "emitC: the backend did not return a string"
+
+/-- The C text of an IR program (its entry evaluated). -/
+def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String String := do
+  emitOf objs (← xOfProgram p eff)
+
+/-- The C text of an IR program whose entry is applied to the run-time input. -/
+def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String String := do
+  emitOf objs (← xOfProgramInput p eff)
 
 end NoemaTests.CBackend

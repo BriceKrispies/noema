@@ -9,21 +9,39 @@
  * numeric parameters of a primitive are the codes of the Noema constructors, in declaration order:
  *   IntOp (Noema.Core.Num): add 0, sub 1, mul 2, addChecked 3, subChecked 4, mulChecked 5,
  *     div 6, rem 7, and 8, or 9, xor 10, shl 11, shr 12;  IntUnOp: not 0, neg 1;
- *   NumCmp: eq 0, ne 1, lt 2, le 3, gt 4, ge 5;  IntWidth: u8 0, u16 1, u32 2, u64 3, i32 4, i64 5.
+ *   NumCmp: eq 0, ne 1, lt 2, le 3, gt 4, ge 5;  IntWidth: u8 0, u16 1, u32 2, u64 3, i32 4, i64 5;
+ *   FloatOp: add 0, sub 1, mul 2, div 3, min 4, max 5;  FloatUnOp: neg 0, abs 1, sqrt 2;
+ *   FloatWidth: f32 0, f64 1;  memory scalars of bytesGet/bytesSet: the int widths 0..5, f32 6, f64 7.
  * A failing primitive prints the `failed` outcome and exits with 10; a stuck run prints `stuck`
- * and exits with 11 (Noema.Backend.RunOutcome.exitCode).  The last line is the outcome.
+ * and exits with 11; a denied host request exits with 12 and a host error with 13
+ * (Noema.Backend.RunOutcome.exitCode).  The outcome line is preceded by a newline and is the last
+ * line of stdout (NoemaShell.Rt.runMain).
  *
- * Not implemented (each prints `stuck` naming it): floating-point primitives, higher-order array
- * primitives (fold, map and their resumptions), effects.  See the capability record for WG-6274.
+ * Effects (WG-6274): the run's authority plan is installed by the program's prologue
+ * (`nrt_auth_cap`, `nrt_auth_comp`): the effective authority of the run, `effective requested
+ * permitted granted`, computed by the backend's adapter.  `nrt_perform` decides each request
+ * as `Noema.Authority.authorize` does (`isHostOp`, `Kind.ofOp`, `subjectOf` with the path
+ * normalisation of `Noema.Authority.parsePath`, then the coverage test of `Policy.allows`), and
+ * executes an allowed request as `NoemaShell.Rt.execHost` does, under the `--fs-root` directory.
+ * Network and tool kinds are refused by the backend and never reach the runtime.
+ *
+ * Every primitive of the kernel is implemented except `callForeign`; the network and tool effects
+ * are refused by the backend (codegen adapter `NoemaTests.CBackend.refusedOps`).
  */
+#define _CRT_RAND_S
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
+#include <math.h>
+#include <time.h>
+#include <errno.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <io.h>
 #include <fcntl.h>
+#include <sys/types.h>
 #endif
 
 typedef uint8_t *V;
@@ -31,7 +49,7 @@ typedef uint8_t *V;
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
 /* literal kinds (the codes of the generated `nrt_mk_bits`, and 1..3 for the rest) */
 enum { LK_INT = 1, LK_BOOL = 2, LK_UNIT = 3, LK_U8 = 4, LK_U16 = 5, LK_U32 = 6, LK_U64 = 7,
-       LK_I32 = 8, LK_I64 = 9, LK_F32 = 10, LK_F64 = 11 };
+       LK_I32 = 8, LK_I64 = 9, LK_F32 = 10, LK_F64 = 11, LK_BIG = 12 };
 
 typedef struct Obj {
   uint64_t kind;
@@ -45,8 +63,275 @@ typedef struct Obj {
 
 static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); exit(70); }
 
+/* ---- memory: a conservative mark-and-sweep collector ----
+ * Every value, and every block a value points to, is allocated here.  The roots are the registers and
+ * the stack of the main thread (scanned from the current frame up to the outermost one,
+ * nrt_stack_base) and the cells registered with nrt_root.  A word that points into an allocated block,
+ * at its start or inside it, keeps the block.  Nothing moves, so the generated code needs no support.
+ * Collection runs when the bytes allocated since the last one pass max(256 MiB, live bytes); the
+ * decoder of the run-time input runs with collection inhibited (its partial values are not roots). */
+#include <setjmp.h>
+#ifdef _WIN32
+#include <malloc.h>
+#endif
+
+#ifndef NRT_GC_BYTES
+#define NRT_GC_BYTES ((size_t)256 << 20)
+#endif
+#define GC_CHUNK ((size_t)1 << 20)
+#define GC_MAXSMALL 16384
+#define GC_NCLASS 96
+
+typedef struct GcChunk {
+  uint8_t *base;
+  size_t esz, n;
+  uint8_t *alloc, *mark;
+  void *free;
+  int cls;
+  struct GcChunk *next_cls;
+} GcChunk;
+typedef struct { uint8_t *p; size_t n; uint8_t mark; } GcLarge;
+typedef struct { uintptr_t p; size_t n; } GcItem;
+
+static GcChunk **gc_chunks;
+static size_t gc_nchunks, gc_capchunks;
+static GcChunk *gc_class_chunks[GC_NCLASS];
+static size_t gc_csize[GC_NCLASS];
+static unsigned char gc_cls_of[GC_MAXSMALL / 8 + 1];
+static GcLarge *gc_large;
+static size_t gc_nlarge, gc_caplarge;
+static uintptr_t gc_lo = UINTPTR_MAX, gc_hi = 0;
+static GcItem *gc_stk;
+static size_t gc_nstk, gc_capstk;
+static size_t gc_since = 0, gc_threshold = NRT_GC_BYTES, gc_live = 0;
+static int gc_inhibit = 0, gc_ready = 0;
+static uintptr_t nrt_stack_base = 0;
+static V *gc_roots[64];
+static size_t gc_nroots = 0;
+
+/* a V variable that is a root for the whole run (static storage the stack scan does not see) */
+void nrt_root(V *cell) {
+  if (gc_nroots == 64) die("too many roots");
+  gc_roots[gc_nroots++] = cell;
+}
+
+static void gc_setup(void) {
+  static const size_t extra[] = { 640, 768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
+                                  5120, 6144, 7168, 8192, 10240, 12288, 14336, 16384 };
+  size_t cls = 0, g, k;
+  for (g = 1; g <= 64; g++) gc_csize[cls++] = 8 * g;
+  for (g = 0; g < sizeof extra / sizeof extra[0]; g++) gc_csize[cls++] = extra[g];
+  for (g = 1; g <= GC_MAXSMALL / 8; g++) {
+    k = 0;
+    while (gc_csize[k] < 8 * g) k++;
+    gc_cls_of[g] = (unsigned char)k;
+  }
+  gc_ready = 1;
+}
+
+static GcChunk *gc_new_chunk(size_t cls) {
+  GcChunk *c = (GcChunk *)calloc(1, sizeof(GcChunk));
+  uint8_t *b;
+  size_t i, k;
+  if (c == NULL) die("out of memory");
+#ifdef _WIN32
+  b = (uint8_t *)_aligned_malloc(GC_CHUNK, GC_CHUNK);
+#else
+  b = (uint8_t *)aligned_alloc(GC_CHUNK, GC_CHUNK);
+#endif
+  if (b == NULL) die("out of memory");
+  c->base = b;
+  c->esz = gc_csize[cls];
+  c->n = GC_CHUNK / c->esz;
+  c->cls = (int)cls;
+  c->alloc = (uint8_t *)calloc(c->n, 1);
+  c->mark = (uint8_t *)calloc(c->n, 1);
+  if (c->alloc == NULL || c->mark == NULL) die("out of memory");
+  c->free = NULL;
+  for (i = c->n; i > 0; i--) {
+    void *slot = b + (i - 1) * c->esz;
+    *(void **)slot = c->free;
+    c->free = slot;
+  }
+  if (gc_nchunks == gc_capchunks) {
+    gc_capchunks = gc_capchunks ? 2 * gc_capchunks : 64;
+    gc_chunks = (GcChunk **)realloc(gc_chunks, gc_capchunks * sizeof(GcChunk *));
+    if (gc_chunks == NULL) die("out of memory");
+  }
+  k = gc_nchunks;
+  while (k > 0 && gc_chunks[k - 1]->base > b) { gc_chunks[k] = gc_chunks[k - 1]; k--; }
+  gc_chunks[k] = c;
+  gc_nchunks++;
+  if ((uintptr_t)b < gc_lo) gc_lo = (uintptr_t)b;
+  if ((uintptr_t)b + GC_CHUNK > gc_hi) gc_hi = (uintptr_t)b + GC_CHUNK;
+  c->next_cls = gc_class_chunks[cls];
+  gc_class_chunks[cls] = c;
+  return c;
+}
+
+static GcChunk *gc_find_chunk(uintptr_t a) {
+  size_t lo = 0, hi = gc_nchunks;
+  while (lo < hi) {
+    size_t mid = (lo + hi) / 2;
+    if ((uintptr_t)gc_chunks[mid]->base <= a) lo = mid + 1; else hi = mid;
+  }
+  if (lo == 0) return NULL;
+  if (a < (uintptr_t)gc_chunks[lo - 1]->base + GC_CHUNK) return gc_chunks[lo - 1];
+  return NULL;
+}
+
+static void *gc_alloc_large(size_t n) {
+  uint8_t *p = (uint8_t *)calloc(1, n);
+  size_t k;
+  if (p == NULL) die("out of memory");
+  if (gc_nlarge == gc_caplarge) {
+    gc_caplarge = gc_caplarge ? 2 * gc_caplarge : 64;
+    gc_large = (GcLarge *)realloc(gc_large, gc_caplarge * sizeof(GcLarge));
+    if (gc_large == NULL) die("out of memory");
+  }
+  k = gc_nlarge;
+  while (k > 0 && (uintptr_t)gc_large[k - 1].p > (uintptr_t)p) { gc_large[k] = gc_large[k - 1]; k--; }
+  gc_large[k].p = p;
+  gc_large[k].n = n;
+  gc_large[k].mark = 0;
+  gc_nlarge++;
+  if ((uintptr_t)p < gc_lo) gc_lo = (uintptr_t)p;
+  if ((uintptr_t)p + n > gc_hi) gc_hi = (uintptr_t)p + n;
+  gc_since += n;
+  return p;
+}
+
+static void gc_mark_word(uintptr_t w) {
+  GcChunk *c;
+  if (w < gc_lo || w >= gc_hi) return;
+  c = gc_find_chunk(w);
+  if (c != NULL) {
+    size_t idx = (w - (uintptr_t)c->base) / c->esz;
+    if (idx < c->n && c->alloc[idx] && !c->mark[idx]) {
+      c->mark[idx] = 1;
+      if (gc_nstk == gc_capstk) {
+        gc_capstk = gc_capstk ? 2 * gc_capstk : 4096;
+        gc_stk = (GcItem *)realloc(gc_stk, gc_capstk * sizeof(GcItem));
+        if (gc_stk == NULL) die("out of memory");
+      }
+      gc_stk[gc_nstk].p = (uintptr_t)(c->base + idx * c->esz);
+      gc_stk[gc_nstk].n = c->esz;
+      gc_nstk++;
+    }
+    return;
+  }
+  if (gc_nlarge > 0) {
+    size_t lo = 0, hi = gc_nlarge;
+    while (lo < hi) {
+      size_t mid = (lo + hi) / 2;
+      if ((uintptr_t)gc_large[mid].p <= w) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0) {
+      GcLarge *L = &gc_large[lo - 1];
+      if (w < (uintptr_t)L->p + L->n && !L->mark) {
+        L->mark = 1;
+        if (gc_nstk == gc_capstk) {
+          gc_capstk = gc_capstk ? 2 * gc_capstk : 4096;
+          gc_stk = (GcItem *)realloc(gc_stk, gc_capstk * sizeof(GcItem));
+          if (gc_stk == NULL) die("out of memory");
+        }
+        gc_stk[gc_nstk].p = (uintptr_t)L->p;
+        gc_stk[gc_nstk].n = L->n;
+        gc_nstk++;
+      }
+    }
+  }
+}
+
+static void gc_drain(void) {
+  while (gc_nstk > 0) {
+    GcItem it = gc_stk[--gc_nstk];
+    size_t off;
+    for (off = 0; off + 8 <= it.n; off += 8) gc_mark_word(*(uintptr_t *)(it.p + off));
+  }
+}
+
+static void gc_sweep(void) {
+  size_t cls, k, i;
+  for (cls = 0; cls < GC_NCLASS; cls++) gc_class_chunks[cls] = NULL;
+  gc_live = 0;
+  for (k = 0; k < gc_nchunks; k++) {
+    GcChunk *c = gc_chunks[k];
+    c->free = NULL;
+    for (i = c->n; i > 0; i--) {
+      size_t j = i - 1;
+      uint8_t *slot = c->base + j * c->esz;
+      if (c->alloc[j] && c->mark[j]) {
+        c->mark[j] = 0;
+        gc_live += c->esz;
+        continue;
+      }
+      c->alloc[j] = 0;
+      *(void **)slot = c->free;
+      c->free = slot;
+    }
+    if (c->free != NULL) {
+      c->next_cls = gc_class_chunks[c->cls];
+      gc_class_chunks[c->cls] = c;
+    }
+  }
+  k = 0;
+  for (i = 0; i < gc_nlarge; i++) {
+    if (gc_large[i].mark) {
+      gc_large[i].mark = 0;
+      gc_live += gc_large[i].n;
+      gc_large[k++] = gc_large[i];
+    } else {
+      free(gc_large[i].p);
+    }
+  }
+  gc_nlarge = k;
+}
+
+static void gc_collect(void) {
+  jmp_buf jb;
+  volatile uintptr_t here = 0;
+  uintptr_t lo, a;
+  size_t r;
+  setjmp(jb);
+  lo = (uintptr_t)&here;
+  if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
+  for (a = lo & ~(uintptr_t)7; a < nrt_stack_base; a += 8) gc_mark_word(*(uintptr_t *)a);
+  for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
+  gc_drain();
+  gc_sweep();
+  gc_since = 0;
+  gc_threshold = gc_live > NRT_GC_BYTES ? gc_live : NRT_GC_BYTES;
+}
+
+/* zeroed memory of n bytes in the collected heap */
+static void *gc_alloc(size_t n) {
+  size_t cls;
+  GcChunk *c;
+  uint8_t *p;
+  size_t idx;
+  if (!gc_ready) gc_setup();
+  if (!gc_inhibit && gc_since >= gc_threshold) gc_collect();
+  if (n == 0) n = 1;
+  if (n > GC_MAXSMALL) return gc_alloc_large(n);
+  cls = gc_cls_of[(n + 7) / 8];
+  c = gc_class_chunks[cls];
+  while (c != NULL && c->free == NULL) {
+    c = c->next_cls;
+    gc_class_chunks[cls] = c;
+  }
+  if (c == NULL) c = gc_new_chunk(cls);
+  p = (uint8_t *)c->free;
+  c->free = *(void **)p;
+  idx = (size_t)(p - c->base) / c->esz;
+  c->alloc[idx] = 1;
+  memset(p, 0, c->esz);
+  gc_since += c->esz;
+  return p;
+}
+
 static V obj(uint64_t kind) {
-  Obj *o = (Obj *)calloc(1, sizeof(Obj));
+  Obj *o = (Obj *)gc_alloc(sizeof(Obj));
   if (o == NULL) die("out of memory");
   o->kind = kind;
   return (V)o;
@@ -54,9 +339,8 @@ static V obj(uint64_t kind) {
 
 /* ---- outcomes ---- */
 
-static void json_bytes(const uint8_t *s, uint64_t n) {
+static void json_raw(const uint8_t *s, uint64_t n) {
   static const char hex[] = "0123456789abcdef";
-  putchar('"');
   for (uint64_t i = 0; i < n; i++) {
     uint8_t c = s[i];
     if (c == '"') fputs("\\\"", stdout);
@@ -68,24 +352,48 @@ static void json_bytes(const uint8_t *s, uint64_t n) {
       putchar(hex[c / 16]); putchar(hex[c % 16]); }
     else putchar(c);
   }
+}
+
+static void json_bytes(const uint8_t *s, uint64_t n) {
+  putchar('"');
+  json_raw(s, n);
   putchar('"');
 }
 
 static void outcome_failed(const uint8_t *m, uint64_t n) {
-  fputs("{\"outcome\":\"failed\",\"message\":", stdout);
+  fputs("\n{\"outcome\":\"failed\",\"message\":", stdout);
   json_bytes(m, n);
   fputs("}\n", stdout);
   exit(10);
 }
 
 static void outcome_stuck(const char *why) {
-  fputs("{\"outcome\":\"stuck\",\"reason\":", stdout);
+  fputs("\n{\"outcome\":\"stuck\",\"reason\":", stdout);
   json_bytes((const uint8_t *)why, strlen(why));
   fputs("}\n", stdout);
   exit(11);
 }
 
 static void failp(const char *m) { outcome_failed((const uint8_t *)m, strlen(m)); }
+
+/* a denied request: `authority denied: <reason>` (RunOutcome.denied) */
+static void outcome_denied(const uint8_t *op, uint64_t n, const uint8_t *reason, uint64_t rn) {
+  fputs("\n{\"outcome\":\"denied\",\"op\":", stdout);
+  json_bytes(op, n);
+  fputs(",\"message\":\"authority denied: ", stdout);
+  json_raw(reason, rn);
+  fputs("\"}\n", stdout);
+  exit(12);
+}
+
+static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
+  fputs("\n{\"outcome\":\"host-error\",\"op\":", stdout);
+  json_bytes(op, n);
+  fputs(",\"message\":", stdout);
+  json_bytes((const uint8_t *)msg, strlen(msg));
+  fputs("}\n", stdout);
+  exit(13);
+}
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
 
@@ -102,12 +410,17 @@ static void print_list_env(V cells) {
   putchar(']');
 }
 
+static char *bg_dec_of(V v, uint64_t *len);
+
+static const uint8_t *bytesof(V v, uint64_t *n);
+
 static void print_value(V v) {
   Obj *o = O(v);
   switch (o->kind) {
     case K_LIT:
       switch (o->n1) {
         case LK_INT: printf("{\"int\":%" PRId64 "}", (int64_t)o->n2); break;
+        case LK_BIG: { uint64_t n; char *d = bg_dec_of(v, &n); printf("{\"int\":%s}", d); free(d); break; }
         case LK_BOOL: fputs(o->n2 ? "{\"bool\":true}" : "{\"bool\":false}", stdout); break;
         case LK_UNIT: fputs("{\"unit\":null}", stdout); break;
         case LK_U8: printf("{\"u8\":%" PRIu64 "}", o->n2); break;
@@ -127,7 +440,7 @@ static void print_value(V v) {
     case K_BYTES: {
       static const char hex[] = "0123456789abcdef";
       fputs("{\"bytes\":\"", stdout);
-      for (uint64_t i = 0; i < o->n1; i++) { putchar(hex[o->p[i] / 16]); putchar(hex[o->p[i] % 16]); }
+      { uint64_t bn; const uint8_t *bp = bytesof(v, &bn); for (uint64_t i = 0; i < bn; i++) { putchar(hex[bp[i] / 16]); putchar(hex[bp[i] % 16]); } }
       fputs("\"}", stdout);
       break;
     }
@@ -168,7 +481,56 @@ V nrt_mk_bool(uint8_t b) { V r = obj(K_LIT); O(r)->n1 = LK_BOOL; O(r)->n2 = b ? 
 V nrt_mk_unit(void) { V r = obj(K_LIT); O(r)->n1 = LK_UNIT; return r; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
 V nrt_mk_str(const uint8_t *b, uint64_t n) { V r = obj(K_STR); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
-V nrt_mk_bytes(const uint8_t *b, uint64_t n) { V r = obj(K_BYTES); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
+/* ---- byte arrays: versions of one buffer (rerooting) ----
+ * The newest version of a buffer owns it: its cell is a root, whose data is the buffer.  A set makes a new
+ * root for the new version and turns the old version's cell into a difference from it (the bytes the set
+ * overwrote).  A linear use (each version used once, as a loop does) costs O(bytes written) per set.
+ * Reading an older version moves the root to it, replaying the differences on the way. */
+typedef struct BCell {
+  uint64_t diff;          /* 0: root (data is the buffer); 1: a difference */
+  uint8_t *data;          /* root only */
+  uint64_t idx, k;        /* difference: bytes [idx, idx + k) of the buffer differ ... */
+  uint8_t saved[8];       /* ... and these are the bytes of this version there */
+  struct BCell *next;     /* difference: the version it is relative to */
+} BCell;
+#define BC(v) ((BCell *)O(v)->q)
+
+static void bytes_reroot(BCell *c) {
+  BCell *cur = c, **path;
+  uint64_t len = 0, i;
+  while (cur->diff) { len++; cur = cur->next; }
+  if (len == 0) return;
+  path = (BCell **)malloc(len * sizeof(BCell *));
+  if (path == NULL) die("out of memory");
+  cur = c;
+  for (i = 0; i < len; i++) { path[i] = cur; cur = cur->next; }
+  for (i = len; i > 0; i--) {
+    BCell *d = path[i - 1], *n = d->next;
+    uint8_t *D = n->data;
+    uint8_t tmp[8];
+    memcpy(tmp, D + d->idx, (size_t)d->k);
+    memcpy(D + d->idx, d->saved, (size_t)d->k);
+    memcpy(n->saved, tmp, (size_t)d->k);
+    n->diff = 1;
+    n->idx = d->idx;
+    n->k = d->k;
+    n->next = d;
+    n->data = NULL;
+    d->diff = 0;
+    d->data = D;
+  }
+  free(path);
+}
+static V bytes_new(uint8_t *data, uint64_t n) {
+  V r = obj(K_BYTES);
+  BCell *c = (BCell *)gc_alloc(sizeof(BCell));
+  c->diff = 0;
+  c->data = data;
+  O(r)->n1 = n;
+  O(r)->q = (uint8_t *)c;
+  return r;
+}
+V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n); }
 
 /* ---- environments, closures, constructors ---- */
 
@@ -196,7 +558,7 @@ uint8_t *nrt_clo_fn(V c) {
 
 V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
   V r = obj(K_CON);
-  V *copy = (V *)calloc(n == 0 ? 1 : n, sizeof(V));
+  V *copy = (V *)gc_alloc((n == 0 ? 1 : n) * sizeof(V));
   if (copy == NULL) die("out of memory");
   for (uint64_t i = 0; i < n; i++) copy[i] = fields[i];
   O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)copy; O(r)->q = (uint8_t *)tyname;
@@ -228,18 +590,313 @@ void nrt_stuck_code(uint64_t code) {
 
 V nrt_fail(const uint8_t *m, uint64_t n) { outcome_failed(m, n); return NULL; }
 
-/* Effects are not implemented: the reference's host answers are not reproduced by this runtime. */
-V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
-  (void)op; (void)n; (void)arg;
-  outcome_stuck("effect not supported by the C backend");
-  return NULL;
+/* ---- unbounded integers (the kernel's `int`) ----
+ * An int within 64 bits is an LK_INT literal (n2 is its value).  Any other is an LK_BIG literal: n2
+ * is the sign (1 when negative) and p points to a Limbs block: the limb count, then the 32-bit
+ * magnitude limbs, little-endian, with no leading zero limb.  An int that fits 64 bits is always
+ * LK_INT, so equal values have one representation. */
+typedef struct { uint64_t n; uint32_t d[]; } Limbs;
+typedef struct { int neg; uint64_t n; uint32_t *d; } Bg;   /* sign and magnitude d[0..n) */
+
+static Bg bg_alloc(uint64_t n, int neg) {
+  Bg r;
+  r.neg = neg;
+  r.n = n;
+  r.d = (uint32_t *)calloc(n ? n : 1, sizeof(uint32_t));
+  if (r.d == NULL) die("out of memory");
+  return r;
+}
+static void bg_trim(Bg *a) {
+  while (a->n > 0 && a->d[a->n - 1] == 0) a->n--;
+  if (a->n == 0) a->neg = 0;
+}
+static Bg bg_zero(void) { return bg_alloc(0, 0); }
+static Bg bg_u64(uint64_t m, int neg) {
+  Bg r = bg_alloc(2, neg);
+  r.d[0] = (uint32_t)m;
+  r.d[1] = (uint32_t)(m >> 32);
+  bg_trim(&r);
+  return r;
+}
+static Bg bg_i64(int64_t x) {
+  return x < 0 ? bg_u64((uint64_t)0 - (uint64_t)x, 1) : bg_u64((uint64_t)x, 0);
+}
+static Bg bg_i128(__int128 x) {
+  int neg = x < 0;
+  unsigned __int128 m = neg ? (unsigned __int128)0 - (unsigned __int128)x : (unsigned __int128)x;
+  Bg r = bg_alloc(4, neg);
+  for (int i = 0; i < 4; i++) { r.d[i] = (uint32_t)m; m >>= 32; }
+  bg_trim(&r);
+  return r;
+}
+/* the magnitude's low 64 bits */
+static uint64_t bg_mag64(Bg a) {
+  return (a.n > 0 ? (uint64_t)a.d[0] : 0) | (a.n > 1 ? (uint64_t)a.d[1] << 32 : 0);
+}
+/* a value within 2^64 in magnitude, as a 128-bit integer */
+static __int128 bg_to128(Bg a) {
+  __int128 x = (__int128)bg_mag64(a);
+  return a.neg ? -x : x;
+}
+
+/* a view of an int value (shares the limbs of a big value: never mutated) */
+static Bg bg_of(V v) {
+  Obj *o = O(v);
+  Bg r;
+  if (o->kind != K_LIT) outcome_stuck("primitive applied to a non-literal");
+  if (o->n1 == LK_INT) return bg_i64((int64_t)o->n2);
+  if (o->n1 != LK_BIG) outcome_stuck("primitive applied to a non-literal");
+  r.neg = (int)o->n2;
+  r.n = ((Limbs *)o->p)->n;
+  r.d = ((Limbs *)o->p)->d;
+  return r;
+}
+/* the value as an int: LK_INT when it fits 64 bits, else a fresh LK_BIG */
+static V bg_v(Bg a) {
+  uint64_t m;
+  Limbs *L;
+  V r;
+  bg_trim(&a);
+  if (a.n <= 2) {
+    m = bg_mag64(a);
+    if (!a.neg && m <= (uint64_t)INT64_MAX) return nrt_mk_int((int64_t)m);
+    if (a.neg && m <= (uint64_t)INT64_MAX + 1) return nrt_mk_int(-(int64_t)(m - 1) - 1);
+  }
+  L = (Limbs *)gc_alloc(sizeof(Limbs) + a.n * sizeof(uint32_t));
+  if (L == NULL) die("out of memory");
+  L->n = a.n;
+  if (a.n) memcpy(L->d, a.d, a.n * sizeof(uint32_t));
+  r = obj(K_LIT);
+  O(r)->n1 = LK_BIG;
+  O(r)->n2 = a.neg ? 1 : 0;
+  O(r)->p = (uint8_t *)L;
+  return r;
+}
+
+static int mag_cmp(const uint32_t *a, uint64_t na, const uint32_t *b, uint64_t nb) {
+  if (na != nb) return na < nb ? -1 : 1;
+  for (uint64_t i = na; i > 0; i--)
+    if (a[i - 1] != b[i - 1]) return a[i - 1] < b[i - 1] ? -1 : 1;
+  return 0;
+}
+static Bg mag_add(Bg a, Bg b) {
+  uint64_t n = (a.n > b.n ? a.n : b.n) + 1;
+  Bg r = bg_alloc(n, 0);
+  uint64_t carry = 0;
+  for (uint64_t i = 0; i < n; i++) {
+    uint64_t s = carry + (i < a.n ? a.d[i] : 0) + (i < b.n ? b.d[i] : 0);
+    r.d[i] = (uint32_t)s;
+    carry = s >> 32;
+  }
+  bg_trim(&r);
+  return r;
+}
+/* a - b for magnitudes with a >= b */
+static Bg mag_sub(Bg a, Bg b) {
+  Bg r = bg_alloc(a.n, 0);
+  uint64_t br = 0;
+  for (uint64_t i = 0; i < a.n; i++) {
+    uint64_t x = a.d[i], y = (i < b.n ? (uint64_t)b.d[i] : 0) + br;
+    if (x >= y) { r.d[i] = (uint32_t)(x - y); br = 0; }
+    else { r.d[i] = (uint32_t)(x + ((uint64_t)1 << 32) - y); br = 1; }
+  }
+  bg_trim(&r);
+  return r;
+}
+static Bg mag_mul(Bg a, Bg b) {
+  Bg r;
+  if (a.n == 0 || b.n == 0) return bg_zero();
+  r = bg_alloc(a.n + b.n, 0);
+  for (uint64_t i = 0; i < a.n; i++) {
+    uint64_t carry = 0;
+    for (uint64_t j = 0; j < b.n; j++) {
+      uint64_t t = (uint64_t)a.d[i] * b.d[j] + r.d[i + j] + carry;
+      r.d[i + j] = (uint32_t)t;
+      carry = t >> 32;
+    }
+    r.d[i + b.n] = (uint32_t)carry;
+  }
+  bg_trim(&r);
+  return r;
+}
+static Bg mag_shl(Bg a, uint64_t k) {
+  uint64_t w = k / 32;
+  unsigned s = (unsigned)(k % 32);
+  Bg r;
+  if (a.n == 0) return bg_zero();
+  r = bg_alloc(a.n + w + 1, 0);
+  for (uint64_t i = 0; i < a.n; i++) {
+    uint64_t v = (uint64_t)a.d[i] << s;
+    r.d[i + w] |= (uint32_t)v;
+    r.d[i + w + 1] |= (uint32_t)(v >> 32);
+  }
+  bg_trim(&r);
+  return r;
+}
+static Bg mag_shr1(Bg a) {
+  Bg r = bg_alloc(a.n, 0);
+  for (uint64_t i = 0; i < a.n; i++)
+    r.d[i] = (a.d[i] >> 1) | (i + 1 < a.n ? (a.d[i + 1] & 1u) << 31 : 0u);
+  bg_trim(&r);
+  return r;
+}
+/* magnitude division by shift and subtract: a = q*b + r with r < b (b nonzero) */
+static void mag_divmod(Bg a, Bg b, Bg *q, Bg *r) {
+  uint64_t L = b.n + 1, bits = a.n * 32;
+  uint32_t *rem = (uint32_t *)calloc(L, sizeof(uint32_t));
+  uint32_t *bl = (uint32_t *)calloc(L, sizeof(uint32_t));
+  Bg qq = bg_alloc(a.n, 0);
+  Bg rr;
+  if (rem == NULL || bl == NULL) die("out of memory");
+  memcpy(bl, b.d, b.n * sizeof(uint32_t));
+  for (uint64_t i = bits; i > 0; i--) {
+    uint64_t bit = i - 1;
+    uint32_t carry = (a.d[bit / 32] >> (bit % 32)) & 1u;
+    int ge = 1;
+    uint64_t j;
+    for (j = 0; j < L; j++) {
+      uint32_t nc = rem[j] >> 31;
+      rem[j] = (rem[j] << 1) | carry;
+      carry = nc;
+    }
+    for (j = L; j > 0; j--) {
+      if (rem[j - 1] != bl[j - 1]) { ge = rem[j - 1] > bl[j - 1]; break; }
+    }
+    if (ge) {
+      uint64_t br = 0;
+      for (j = 0; j < L; j++) {
+        uint64_t x = rem[j], y = (uint64_t)bl[j] + br;
+        if (x >= y) { rem[j] = (uint32_t)(x - y); br = 0; }
+        else { rem[j] = (uint32_t)(x + ((uint64_t)1 << 32) - y); br = 1; }
+      }
+      qq.d[bit / 32] |= (uint32_t)1u << (bit % 32);
+    }
+  }
+  bg_trim(&qq);
+  rr = bg_alloc(L, 0);
+  memcpy(rr.d, rem, L * sizeof(uint32_t));
+  bg_trim(&rr);
+  *q = qq;
+  *r = rr;
+  free(rem);
+  free(bl);
+}
+
+static Bg bg_add(Bg a, Bg b) {
+  Bg r;
+  if (a.neg == b.neg) {
+    r = mag_add(a, b);
+    r.neg = a.neg;
+  } else {
+    int c = mag_cmp(a.d, a.n, b.d, b.n);
+    if (c == 0) return bg_zero();
+    if (c > 0) { r = mag_sub(a, b); r.neg = a.neg; }
+    else { r = mag_sub(b, a); r.neg = b.neg; }
+  }
+  bg_trim(&r);
+  return r;
+}
+static Bg bg_neg(Bg a) { a.neg = !a.neg; bg_trim(&a); return a; }
+static Bg bg_sub(Bg a, Bg b) { return bg_add(a, bg_neg(b)); }
+static Bg bg_mul(Bg a, Bg b) {
+  Bg r = mag_mul(a, b);
+  r.neg = a.neg != b.neg;
+  bg_trim(&r);
+  return r;
+}
+static int bg_cmp(Bg a, Bg b) {
+  int c;
+  if (a.neg != b.neg) return a.neg ? -1 : 1;
+  c = mag_cmp(a.d, a.n, b.d, b.n);
+  return a.neg ? -c : c;
+}
+/* Lean's `/` and `%` on Int (Int.ediv, Int.emod): 0 <= r < |b|, a = b*q + r; b nonzero */
+static void bg_divmod(Bg a, Bg b, Bg *q, Bg *r) {
+  int bneg = b.neg;
+  Bg qm, rm;
+  mag_divmod(a, b, &qm, &rm);
+  if (!a.neg) {
+    qm.neg = bneg;
+    bg_trim(&qm);
+    *q = qm;
+    *r = rm;
+  } else if (rm.n == 0) {
+    qm.neg = !bneg;
+    bg_trim(&qm);
+    *q = qm;
+    *r = rm;
+  } else {
+    Bg babs = b;
+    babs.neg = 0;
+    qm = mag_add(qm, bg_u64(1, 0));
+    qm.neg = !bneg;
+    bg_trim(&qm);
+    *q = qm;
+    *r = mag_sub(babs, rm);
+    bg_trim(r);
+  }
+}
+
+/* the decimal text of an int (malloc'd, NUL-terminated; *len its length) */
+static char *bg_dec_of(V v, uint64_t *len) {
+  Bg a = bg_of(v);
+  uint32_t *t = (uint32_t *)malloc((a.n ? a.n : 1) * sizeof(uint32_t));
+  uint32_t *chunks = (uint32_t *)malloc((2 * a.n + 2) * sizeof(uint32_t));
+  uint64_t n = a.n, nc = 0, i;
+  char *s;
+  if (t == NULL || chunks == NULL) die("out of memory");
+  if (n) memcpy(t, a.d, n * sizeof(uint32_t));
+  while (n > 0) {
+    uint64_t rem = 0, j;
+    for (j = n; j > 0; j--) {
+      uint64_t cur = (rem << 32) | t[j - 1];
+      t[j - 1] = (uint32_t)(cur / 1000000000u);
+      rem = cur % 1000000000u;
+    }
+    chunks[nc++] = (uint32_t)rem;
+    while (n > 0 && t[n - 1] == 0) n--;
+  }
+  s = (char *)malloc(nc * 10 + 4);
+  if (s == NULL) die("out of memory");
+  *len = 0;
+  if (a.neg) s[(*len)++] = '-';
+  if (nc == 0) {
+    s[(*len)++] = '0';
+  } else {
+    *len += (uint64_t)sprintf(s + *len, "%u", chunks[nc - 1]);
+    for (i = nc - 1; i > 0; i--) *len += (uint64_t)sprintf(s + *len, "%09u", chunks[i - 1]);
+  }
+  s[*len] = 0;
+  free(t);
+  free(chunks);
+  return s;
+}
+/* an integer-valued finite double, exactly */
+static Bg bg_from_dint(double t) {
+  int neg = t < 0, e = 0;
+  double a = neg ? -t : t, f;
+  uint64_t mant;
+  Bg r;
+  if (a < 18446744073709551616.0) return bg_u64((uint64_t)a, neg);
+  f = frexp(a, &e);                /* a = f * 2^e with f in [0.5, 1), e > 64 here */
+  mant = (uint64_t)ldexp(f, 53);   /* a = mant * 2^(e - 53) */
+  r = mag_shl(bg_u64(mant, 0), (uint64_t)(e - 53));
+  r.neg = neg;
+  bg_trim(&r);
+  return r;
 }
 
 /* ---- primitives: helpers ---- */
 
-static int64_t getint(V v) {
+static int64_t getsmall(V v) {
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_INT) outcome_stuck("primitive applied to a non-literal");
   return (int64_t)O(v)->n2;
+}
+/* an index, length or offset: a value beyond 64 bits clamps to the nearest 64-bit bound, which every
+   array and string bound refuses (or which the allocation refuses) as the kernel does */
+static int64_t getidx(V v) {
+  if (O(v)->kind == K_LIT && O(v)->n1 == LK_BIG) return O(v)->n2 ? INT64_MIN : INT64_MAX;
+  return getsmall(v);
 }
 static uint64_t getbits(V v) {
   if (O(v)->kind != K_LIT) outcome_stuck("primitive applied to a non-literal");
@@ -261,20 +918,17 @@ static const uint8_t *strbytes(V v, uint64_t *n) {
 static const uint8_t *bytesof(V v, uint64_t *n) {
   if (O(v)->kind != K_BYTES) outcome_stuck("primitive applied to a non-buffer");
   *n = O(v)->n1;
-  return O(v)->p;
+  bytes_reroot(BC(v));
+  return BC(v)->data;
 }
 static V mk_str_copy(const uint8_t *b, uint64_t n) {
-  uint8_t *c = (uint8_t *)malloc(n + 1);
+  uint8_t *c = (uint8_t *)gc_alloc(n + 1);
   if (c == NULL) die("out of memory");
   if (n) memcpy(c, b, n);
   c[n] = 0;
   return nrt_mk_str(c, n);
 }
 
-/* signed int64 arithmetic that refuses to wrap (the Noema `int` is unbounded) */
-static int64_t chk_add(int64_t a, int64_t b) { int64_t r; if (__builtin_add_overflow(a, b, &r)) outcome_stuck("integer outside 64 bits (C backend)"); return r; }
-static int64_t chk_sub(int64_t a, int64_t b) { int64_t r; if (__builtin_sub_overflow(a, b, &r)) outcome_stuck("integer outside 64 bits (C backend)"); return r; }
-static int64_t chk_mul(int64_t a, int64_t b) { int64_t r; if (__builtin_mul_overflow(a, b, &r)) outcome_stuck("integer outside 64 bits (C backend)"); return r; }
 
 /* Lean's `/` and `%` on Int: Euclidean (the remainder is never negative) */
 static int64_t e_mod(int64_t a, int64_t b) {
@@ -318,7 +972,179 @@ static int utf8_valid(const uint8_t *s, uint64_t n) {
   return 1;
 }
 
-/* ---- fixed-width integers (Noema.Core.Num, IntWidth) ---- */
+/* ---- literals and environment: entry points of the generated program ---- */
+
+/* ---- primitives: integers, booleans, strings ---- */
+
+#define IS_SMALL(v) (O(v)->kind == K_LIT && O(v)->n1 == LK_INT)
+
+V nrt_p_intAdd(V a, V b) {
+  int64_t r;
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  return bg_v(bg_add(bg_of(a), bg_of(b)));
+}
+V nrt_p_intSub(V a, V b) {
+  int64_t r;
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  return bg_v(bg_sub(bg_of(a), bg_of(b)));
+}
+V nrt_p_intMul(V a, V b) {
+  int64_t r;
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  return bg_v(bg_mul(bg_of(a), bg_of(b)));
+}
+V nrt_p_intDiv(V a, V b) {
+  Bg y, q, r;
+  if (IS_SMALL(a) && IS_SMALL(b)) {
+    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    if (d == 0) failp("division by zero");
+    if (!(x == INT64_MIN && d == -1)) return mk_int64(e_div(x, d));
+  }
+  y = bg_of(b);
+  if (y.n == 0) failp("division by zero");
+  bg_divmod(bg_of(a), y, &q, &r);
+  return bg_v(q);
+}
+V nrt_p_intMod(V a, V b) {
+  Bg y, q, r;
+  if (IS_SMALL(a) && IS_SMALL(b)) {
+    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    if (d == 0) failp("division by zero");
+    if (d == -1) return mk_int64(0);
+    return mk_int64(e_mod(x, d));
+  }
+  y = bg_of(b);
+  if (y.n == 0) failp("division by zero");
+  bg_divmod(bg_of(a), y, &q, &r);
+  return bg_v(r);
+}
+V nrt_p_intNeg(V a) {
+  if (IS_SMALL(a) && (int64_t)O(a)->n2 != INT64_MIN) return mk_int64(-(int64_t)O(a)->n2);
+  return bg_v(bg_neg(bg_of(a)));
+}
+V nrt_p_intLt(V a, V b) {
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 < (int64_t)O(b)->n2);
+  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) < 0);
+}
+V nrt_p_intLe(V a, V b) {
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 <= (int64_t)O(b)->n2);
+  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) <= 0);
+}
+V nrt_p_intEq(V a, V b) {
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 == (int64_t)O(b)->n2);
+  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) == 0);
+}
+
+V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
+V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
+V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
+V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
+
+/* A string value: n1 is its length, p its bytes, n2 the capacity of the bytes block, q the fill
+ * count of the block (as for arrays): appending to the newest version of a block writes in place, any
+ * other append copies into a block of twice the length. */
+V nrt_p_strAppend(V a, V b) {
+  uint64_t na, nb, cap;
+  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
+  uint64_t *fill = (uint64_t *)O(a)->q;
+  uint8_t *c;
+  V r;
+  if (fill != NULL && *fill == na && na + nb <= O(a)->n2) {
+    if (nb) memmove(O(a)->p + na, sb, nb);
+    *fill = na + nb;
+    r = obj(K_STR);
+    O(r)->n1 = na + nb;
+    O(r)->n2 = O(a)->n2;
+    O(r)->p = O(a)->p;
+    O(r)->q = (uint8_t *)fill;
+    return r;
+  }
+  cap = 2 * (na + nb) + 16;
+  c = (uint8_t *)gc_alloc(cap);
+  if (na) memcpy(c, sa, na);
+  if (nb) memcpy(c + na, sb, nb);
+  r = obj(K_STR);
+  O(r)->n1 = na + nb;
+  O(r)->n2 = cap;
+  O(r)->p = c;
+  O(r)->q = (uint8_t *)gc_alloc(sizeof(uint64_t));
+  *(uint64_t *)O(r)->q = na + nb;
+  return r;
+}
+V nrt_p_strEq(V a, V b) {
+  uint64_t na, nb;
+  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
+  return mk_bool(na == nb && (na == 0 || memcmp(sa, sb, na) == 0));
+}
+V nrt_p_strLt(V a, V b) {
+  uint64_t na, nb;
+  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
+  uint64_t m = na < nb ? na : nb;
+  int c = m ? memcmp(sa, sb, m) : 0;
+  return mk_bool(c < 0 || (c == 0 && na < nb));
+}
+V nrt_p_strLen(V a) { uint64_t n; const uint8_t *s = strbytes(a, &n); return mk_int64((int64_t)utf8_len(s, n)); }
+V nrt_p_strByteLen(V a) { uint64_t n; strbytes(a, &n); return mk_int64((int64_t)n); }
+V nrt_p_strOfInt(V a) {
+  uint64_t n;
+  char *d = bg_dec_of(a, &n);
+  V r = mk_str_copy((const uint8_t *)d, n);
+  free(d);
+  return r;
+}
+V nrt_p_strByteAt(V s, V i) {
+  uint64_t n;
+  const uint8_t *b = strbytes(s, &n);
+  int64_t k = getidx(i);
+  if (!(k >= 0 && (uint64_t)k < n)) failp("str.byteAt: index out of range");
+  return mk_u(LK_U8, b[k]);
+}
+V nrt_p_strOfBytes(V bs) {
+  uint64_t n;
+  const uint8_t *b = bytesof(bs, &n);
+  if (!utf8_valid(b, n)) failp("str.ofBytes: not valid UTF-8");
+  return mk_str_copy(b, n);
+}
+V nrt_p_strSlice(V s, V off, V len) {
+  uint64_t n;
+  const uint8_t *b = strbytes(s, &n);
+  int64_t o = getidx(off), l = getidx(len);
+  if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp("str.slice: range out of bounds");
+  if ((o < (int64_t)n && (b[o] & 0xC0) == 0x80) || ((uint64_t)o + (uint64_t)l < n && (b[o + l] & 0xC0) == 0x80))
+    failp("str.slice: not on character boundaries");
+  if (!utf8_valid(b + o, (uint64_t)l)) failp("str.slice: not on character boundaries");
+  return mk_str_copy(b + o, (uint64_t)l);
+}
+
+/* ---- primitives: 64-bit unsigned (Noema u64*) ---- */
+
+V nrt_p_u64Add(V a, V b) { return mk_u(LK_U64, getbits(a) + getbits(b)); }
+V nrt_p_u64Sub(V a, V b) { return mk_u(LK_U64, getbits(a) - getbits(b)); }
+V nrt_p_u64Mul(V a, V b) { return mk_u(LK_U64, getbits(a) * getbits(b)); }
+V nrt_p_u64AddChecked(V a, V b) {
+  uint64_t r;
+  if (__builtin_add_overflow(getbits(a), getbits(b), &r)) failp("u64 overflow");
+  return mk_u(LK_U64, r);
+}
+V nrt_p_u64SubChecked(V a, V b) {
+  if (getbits(b) > getbits(a)) failp("u64 underflow");
+  return mk_u(LK_U64, getbits(a) - getbits(b));
+}
+V nrt_p_u64MulChecked(V a, V b) {
+  uint64_t r;
+  if (__builtin_mul_overflow(getbits(a), getbits(b), &r)) failp("u64 overflow");
+  return mk_u(LK_U64, r);
+}
+V nrt_p_u64Lt(V a, V b) { return mk_bool(getbits(a) < getbits(b)); }
+V nrt_p_u64Eq(V a, V b) { return mk_bool(getbits(a) == getbits(b)); }
+V nrt_p_u64OfInt(V a) {
+  Bg x = bg_of(a);
+  if (x.neg || x.n > 2) failp("u64 out of range");
+  return mk_u(LK_U64, bg_mag64(x));
+}
+V nrt_p_u64ToInt(V a) { return bg_v(bg_u64(getbits(a), 0)); }
+
+/* ---- primitives: fixed-width integers (codes in the header comment) ---- */
 
 static const int width_bits[6] = { 8, 16, 32, 64, 32, 64 };
 static const int width_signed[6] = { 0, 0, 0, 0, 1, 1 };
@@ -398,116 +1224,6 @@ static V w_binop(int w, uint64_t op, uint64_t a, uint64_t b) {
   return NULL;
 }
 
-/* ---- primitives: integers, booleans, strings ---- */
-
-V nrt_p_intAdd(V a, V b) { return mk_int64(chk_add(getint(a), getint(b))); }
-V nrt_p_intSub(V a, V b) { return mk_int64(chk_sub(getint(a), getint(b))); }
-V nrt_p_intMul(V a, V b) { return mk_int64(chk_mul(getint(a), getint(b))); }
-V nrt_p_intDiv(V a, V b) {
-  int64_t x = getint(a), y = getint(b);
-  if (y == 0) failp("division by zero");
-  if (x == INT64_MIN && y == -1) outcome_stuck("integer outside 64 bits (C backend)");
-  return mk_int64(e_div(x, y));
-}
-V nrt_p_intMod(V a, V b) {
-  int64_t x = getint(a), y = getint(b);
-  if (y == 0) failp("division by zero");
-  if (y == -1) return mk_int64(0);
-  return mk_int64(e_mod(x, y));
-}
-V nrt_p_intNeg(V a) { return mk_int64(chk_sub(0, getint(a))); }
-V nrt_p_intLt(V a, V b) { return mk_bool(getint(a) < getint(b)); }
-V nrt_p_intLe(V a, V b) { return mk_bool(getint(a) <= getint(b)); }
-V nrt_p_intEq(V a, V b) { return mk_bool(getint(a) == getint(b)); }
-
-V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
-V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
-V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
-V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
-
-V nrt_p_strAppend(V a, V b) {
-  uint64_t na, nb;
-  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
-  uint8_t *c = (uint8_t *)malloc(na + nb + 1);
-  if (c == NULL) die("out of memory");
-  if (na) memcpy(c, sa, na);
-  if (nb) memcpy(c + na, sb, nb);
-  c[na + nb] = 0;
-  return nrt_mk_str(c, na + nb);
-}
-V nrt_p_strEq(V a, V b) {
-  uint64_t na, nb;
-  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
-  return mk_bool(na == nb && (na == 0 || memcmp(sa, sb, na) == 0));
-}
-V nrt_p_strLt(V a, V b) {
-  uint64_t na, nb;
-  const uint8_t *sa = strbytes(a, &na), *sb = strbytes(b, &nb);
-  uint64_t m = na < nb ? na : nb;
-  int c = m ? memcmp(sa, sb, m) : 0;
-  return mk_bool(c < 0 || (c == 0 && na < nb));
-}
-V nrt_p_strLen(V a) { uint64_t n; const uint8_t *s = strbytes(a, &n); return mk_int64((int64_t)utf8_len(s, n)); }
-V nrt_p_strByteLen(V a) { uint64_t n; strbytes(a, &n); return mk_int64((int64_t)n); }
-V nrt_p_strOfInt(V a) {
-  char buf[32];
-  int k = snprintf(buf, sizeof buf, "%" PRId64, getint(a));
-  return mk_str_copy((const uint8_t *)buf, (uint64_t)k);
-}
-V nrt_p_strByteAt(V s, V i) {
-  uint64_t n;
-  const uint8_t *b = strbytes(s, &n);
-  int64_t k = getint(i);
-  if (!(k >= 0 && (uint64_t)k < n)) failp("str.byteAt: index out of range");
-  return mk_u(LK_U8, b[k]);
-}
-V nrt_p_strOfBytes(V bs) {
-  uint64_t n;
-  const uint8_t *b = bytesof(bs, &n);
-  if (!utf8_valid(b, n)) failp("str.ofBytes: not valid UTF-8");
-  return mk_str_copy(b, n);
-}
-V nrt_p_strSlice(V s, V off, V len) {
-  uint64_t n;
-  const uint8_t *b = strbytes(s, &n);
-  int64_t o = getint(off), l = getint(len);
-  if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp("str.slice: range out of bounds");
-  if ((o < (int64_t)n && (b[o] & 0xC0) == 0x80) || ((uint64_t)o + (uint64_t)l < n && (b[o + l] & 0xC0) == 0x80))
-    failp("str.slice: not on character boundaries");
-  if (!utf8_valid(b + o, (uint64_t)l)) failp("str.slice: not on character boundaries");
-  return mk_str_copy(b + o, (uint64_t)l);
-}
-
-/* ---- primitives: 64-bit unsigned (Noema u64*) ---- */
-
-V nrt_p_u64Add(V a, V b) { return mk_u(LK_U64, getbits(a) + getbits(b)); }
-V nrt_p_u64Sub(V a, V b) { return mk_u(LK_U64, getbits(a) - getbits(b)); }
-V nrt_p_u64Mul(V a, V b) { return mk_u(LK_U64, getbits(a) * getbits(b)); }
-V nrt_p_u64AddChecked(V a, V b) {
-  uint64_t r;
-  if (__builtin_add_overflow(getbits(a), getbits(b), &r)) failp("u64 overflow");
-  return mk_u(LK_U64, r);
-}
-V nrt_p_u64SubChecked(V a, V b) {
-  if (getbits(b) > getbits(a)) failp("u64 underflow");
-  return mk_u(LK_U64, getbits(a) - getbits(b));
-}
-V nrt_p_u64MulChecked(V a, V b) {
-  uint64_t r;
-  if (__builtin_mul_overflow(getbits(a), getbits(b), &r)) failp("u64 overflow");
-  return mk_u(LK_U64, r);
-}
-V nrt_p_u64Lt(V a, V b) { return mk_bool(getbits(a) < getbits(b)); }
-V nrt_p_u64Eq(V a, V b) { return mk_bool(getbits(a) == getbits(b)); }
-V nrt_p_u64OfInt(V a) {
-  int64_t x = getint(a);
-  if (x < 0) failp("u64 out of range");
-  return mk_u(LK_U64, (uint64_t)x);
-}
-V nrt_p_u64ToInt(V a) { return mk_int64((int64_t)getbits(a)); }
-
-/* ---- primitives: fixed-width integers (codes in the header comment) ---- */
-
 V nrt_p_iBin(uint64_t op, uint64_t wcode, V a, V b) {
   int w = (int)wcode;
   return w_binop(w, op, w_arg(w, a), w_arg(w, b));
@@ -539,14 +1255,235 @@ V nrt_p_iConv(uint64_t src, uint64_t dst, V a) {
 }
 V nrt_p_iOfInt(uint64_t wcode, V a) {
   int w = (int)wcode;
-  __int128 x = getint(a);
+  Bg x = bg_of(a);
   char msg[64];
-  if (x < w_min(w) || x > w_max(w)) { snprintf(msg, sizeof msg, "%s out of range", width_name[w]); failp(msg); }
-  return w_lit(w, w_wrap(w, x));
+  if (bg_cmp(x, bg_i128(w_min(w))) < 0 || bg_cmp(x, bg_i128(w_max(w))) > 0) {
+    snprintf(msg, sizeof msg, "%s out of range", width_name[w]);
+    failp(msg);
+  }
+  return w_lit(w, w_wrap(w, bg_to128(x)));
 }
 V nrt_p_iToInt(uint64_t wcode, V a) {
   int w = (int)wcode;
-  return mk_int64((int64_t)w_toint(w, w_arg(w, a)));
+  __int128 x = w_toint(w, w_arg(w, a));
+  return bg_v(bg_i128(x));
+}
+
+/* ---- primitives: floating point (IEEE-754 binary32 / binary64 as Noema.Core.Num) ----
+ * Bit patterns are carried in the low bits of a uint64 (binary32 in the low 32).  The NaN policy is
+ * the kernel's: an operation with a NaN operand returns the first NaN operand, quieted; an invalid
+ * operation without one returns the default NaN; min and max are `a < b ? a : b` and
+ * `a > b ? a : b`; neg, abs and the bit casts only touch the sign bit. */
+
+#define F32_DEFAULT_NAN 0xFFC00000u
+#define F64_DEFAULT_NAN 0xFFF8000000000000ull
+
+static int fnan(int w, uint64_t b) {
+  if (w == 0) return (((uint32_t)b) & 0x7F800000u) == 0x7F800000u && (((uint32_t)b) & 0x007FFFFFu) != 0;
+  return (b & 0x7FF0000000000000ull) == 0x7FF0000000000000ull && (b & 0x000FFFFFFFFFFFFFull) != 0;
+}
+static uint64_t fquiet(int w, uint64_t b) { return w == 0 ? (uint64_t)(((uint32_t)b) | 0x00400000u) : (b | 0x0008000000000000ull); }
+static float f32of(uint64_t b) { uint32_t u = (uint32_t)b; float f; memcpy(&f, &u, 4); return f; }
+static double f64of(uint64_t b) { double d; memcpy(&d, &b, 8); return d; }
+static uint64_t f32bits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
+static uint64_t f64bits(double d) { uint64_t u; memcpy(&u, &d, 8); return u; }
+
+/* the bit pattern of a float literal, checked against its width */
+static uint64_t fbits_arg(int w, V v) {
+  if (O(v)->kind != K_LIT) outcome_stuck("primitive applied to a non-literal");
+  if (O(v)->n1 != (w == 0 ? LK_F32 : LK_F64)) outcome_stuck("float primitive: width mismatch");
+  return O(v)->n2;
+}
+static V mk_float(int w, uint64_t bits) { return mk_u(w == 0 ? LK_F32 : LK_F64, w == 0 ? (bits & 0xFFFFFFFFu) : bits); }
+
+static uint64_t farith(int op, int w, uint64_t a, uint64_t b) {
+  if (op >= 4) {
+    if (w == 0) { float x = f32of(a), y = f32of(b); float r = op == 4 ? (x < y ? x : y) : (x > y ? x : y); return f32bits(r); }
+    else { double x = f64of(a), y = f64of(b); double r = op == 4 ? (x < y ? x : y) : (x > y ? x : y); return f64bits(r); }
+  }
+  if (fnan(w, a)) return fquiet(w, a);
+  if (fnan(w, b)) return fquiet(w, b);
+  if (w == 0) {
+    float x = f32of(a), y = f32of(b), r;
+    switch (op) {
+      case 0: r = x + y; break;
+      case 1: r = x - y; break;
+      case 2: r = x * y; break;
+      default: r = x / y; break;
+    }
+    if (r != r) return F32_DEFAULT_NAN;
+    return f32bits(r);
+  } else {
+    double x = f64of(a), y = f64of(b), r;
+    switch (op) {
+      case 0: r = x + y; break;
+      case 1: r = x - y; break;
+      case 2: r = x * y; break;
+      default: r = x / y; break;
+    }
+    if (r != r) return F64_DEFAULT_NAN;
+    return f64bits(r);
+  }
+}
+
+V nrt_p_fBin(uint64_t op, uint64_t w, V a, V b) {
+  int wi = (int)w;
+  return mk_float(wi, farith((int)op, wi, fbits_arg(wi, a), fbits_arg(wi, b)));
+}
+
+V nrt_p_fUn(uint64_t op, uint64_t wcode, V a) {
+  int w = (int)wcode;
+  uint64_t x = fbits_arg(w, a);
+  uint64_t sign = w == 0 ? 0x80000000u : 0x8000000000000000ull;
+  uint64_t mag = w == 0 ? 0x7FFFFFFFu : 0x7FFFFFFFFFFFFFFFull;
+  if (op == 0) return mk_float(w, (x ^ sign));
+  if (op == 1) return mk_float(w, (x & mag));
+  /* sqrt */
+  if (fnan(w, x)) return mk_float(w, fquiet(w, x));
+  if (w == 0) {
+    float f = f32of(x);
+    if (f < 0) return mk_float(w, F32_DEFAULT_NAN);
+    return mk_float(w, f32bits(sqrtf(f)));
+  } else {
+    double d = f64of(x);
+    if (d < 0) return mk_float(w, F64_DEFAULT_NAN);
+    return mk_float(w, f64bits(sqrt(d)));
+  }
+}
+
+V nrt_p_fFma(uint64_t wcode, V a, V b, V c) {
+  int w = (int)wcode;
+  uint64_t x = fbits_arg(w, a), y = fbits_arg(w, b), z = fbits_arg(w, c), r;
+  if (fnan(w, x)) return mk_float(w, fquiet(w, x));
+  if (fnan(w, y)) return mk_float(w, fquiet(w, y));
+  if (fnan(w, z)) return mk_float(w, fquiet(w, z));
+  if (w == 0) {
+    float q = fmaf(f32of(x), f32of(y), f32of(z));
+    r = q != q ? F32_DEFAULT_NAN : f32bits(q);
+  } else {
+    double q = fma(f64of(x), f64of(y), f64of(z));
+    r = q != q ? F64_DEFAULT_NAN : f64bits(q);
+  }
+  return mk_float(w, r);
+}
+
+V nrt_p_fCmp(uint64_t c, uint64_t wcode, V a, V b) {
+  int w = (int)wcode;
+  int r = 0;
+  if (w == 0) {
+    float x = f32of(fbits_arg(w, a)), y = f32of(fbits_arg(w, b));
+    switch (c) { case 0: r = x == y; break; case 1: r = x != y; break; case 2: r = x < y; break;
+      case 3: r = x <= y; break; case 4: r = x > y; break; case 5: r = x >= y; break;
+      default: outcome_stuck("unknown comparison"); }
+  } else {
+    double x = f64of(fbits_arg(w, a)), y = f64of(fbits_arg(w, b));
+    switch (c) { case 0: r = x == y; break; case 1: r = x != y; break; case 2: r = x < y; break;
+      case 3: r = x <= y; break; case 4: r = x > y; break; case 5: r = x >= y; break;
+      default: outcome_stuck("unknown comparison"); }
+  }
+  return mk_bool(r);
+}
+
+V nrt_p_fUno(uint64_t wcode, V a, V b) {
+  int w = (int)wcode;
+  return mk_bool(fnan(w, fbits_arg(w, a)) || fnan(w, fbits_arg(w, b)));
+}
+
+/* binary32 -> binary64: NaNs keep sign and payload (shifted up 29 bits), quieted (cvtss2sd) */
+V nrt_p_fExt(V a) {
+  uint64_t x = fbits_arg(0, a);
+  if (fnan(0, x)) {
+    uint64_t r = ((x & 0x80000000u) << 32) | 0x7FF0000000000000ull | ((x & 0x007FFFFFu) << 29) | 0x0008000000000000ull;
+    return mk_float(1, r);
+  }
+  return mk_float(1, f64bits((double)f32of(x)));
+}
+
+/* binary64 -> binary32: NaNs keep sign and the 22 payload bits below the quiet bit, quieted (cvtsd2ss) */
+V nrt_p_fTrunc(V a) {
+  uint64_t x = fbits_arg(1, a);
+  if (fnan(1, x)) {
+    uint64_t r = ((x >> 32) & 0x80000000u) | 0x7F800000u | ((x >> 29) & 0x003FFFFFu) | 0x00400000u;
+    return mk_float(0, r);
+  }
+  return mk_float(0, f32bits((float)f64of(x)));
+}
+
+/* integer to float: the kernel's `ofInt`, rounded once to nearest-even.  A value wider than 64 bits
+   keeps its top 64 bits, with the bits below them folded into the lowest bit (a sticky bit), which
+   rounds the same as the exact value because the format is narrower than 63 bits. */
+V nrt_p_fOfInt(uint64_t wcode, V a) {
+  int w = (int)wcode;
+  Bg x = bg_of(a);
+  uint64_t L = 0, shift = 0, m = 0, k;
+  int sticky = 0;
+  if (x.n > 0) L = (x.n - 1) * 32 + (uint64_t)(32 - __builtin_clz(x.d[x.n - 1]));
+  if (L > 64) {
+    shift = L - 64;
+    for (k = 0; k < 64; k++) {
+      uint64_t bt = shift + k;
+      m |= (uint64_t)((x.d[bt / 32] >> (bt % 32)) & 1u) << k;
+    }
+    for (k = 0; k < shift / 32; k++) if (x.d[k]) sticky = 1;
+    if (shift % 32 && (x.d[shift / 32] & ((1u << (shift % 32)) - 1u))) sticky = 1;
+    if (sticky) m |= 1u;
+  } else {
+    m = bg_mag64(x);
+  }
+  if (w == 0) {
+    float f = (float)m;
+    if (L > 64) f = ldexpf(f, (int)shift);
+    if (x.neg) f = -f;
+    return mk_float(0, f32bits(f));
+  }
+  {
+    double d = (double)m;
+    if (L > 64) d = ldexp(d, (int)shift);
+    if (x.neg) d = -d;
+    return mk_float(1, f64bits(d));
+  }
+}
+
+/* the truncation of a finite float toward zero, as the kernel's `toIntTrunc` (failures as there) */
+static double ftrunc_checked(int w, uint64_t x) {
+  double d = w == 0 ? (double)f32of(x) : f64of(x);
+  if (d != d) failp("float to int: NaN");
+  if (isinf(d)) failp("float to int: infinity");
+  return trunc(d);
+}
+
+V nrt_p_fToInt(uint64_t wcode, V a) {
+  int w = (int)wcode;
+  double t = ftrunc_checked(w, fbits_arg(w, a));
+  if (t >= -9223372036854775808.0 && t < 9223372036854775808.0) return mk_int64((int64_t)t);
+  return bg_v(bg_from_dint(t));
+}
+
+/* truncation saturating at the destination's bounds; a NaN gives 0 (the kernel's `toIntSat`) */
+V nrt_p_fToIntSat(uint64_t wcode, uint64_t dcode, V a) {
+  int w = (int)wcode, d = (int)dcode;
+  uint64_t x = fbits_arg(w, a);
+  double t;
+  double hi_excl, lo_val;
+  if (fnan(w, x)) return w_lit(d, 0);
+  t = trunc(w == 0 ? (double)f32of(x) : f64of(x));
+  hi_excl = width_signed[d] ? ldexp(1.0, width_bits[d] - 1) : ldexp(1.0, width_bits[d]);
+  lo_val = width_signed[d] ? -ldexp(1.0, width_bits[d] - 1) : 0.0;
+  if (t >= hi_excl) return w_lit(d, w_wrap(d, w_max(d)));
+  if (t < lo_val) return w_lit(d, w_wrap(d, w_min(d)));
+  return w_lit(d, w_wrap(d, (__int128)t));
+}
+
+/* bit casts: the bits of the literal, of the other width kind */
+V nrt_p_fToBits(uint64_t wcode, V a) {
+  int w = (int)wcode;
+  uint64_t x = fbits_arg(w, a);
+  return mk_u(w == 0 ? LK_U32 : LK_U64, x);
+}
+V nrt_p_fOfBits(uint64_t wcode, V a) {
+  int w = (int)wcode;
+  uint64_t x = getbits(a);
+  return mk_float(w, x);
 }
 
 /* ---- primitives: byte buffers (immutable; little endian; Noema.Core.Num) ---- */
@@ -554,48 +1491,71 @@ V nrt_p_iToInt(uint64_t wcode, V a) {
 static const char *bytes_oob = "bytes: out of bounds";
 
 V nrt_p_bytesMake(V len, V fill) {
-  int64_t n = getint(len);
+  int64_t n = getidx(len);
   uint64_t f = getbits(fill);
   if (n < 0) failp("bytes: negative length");
-  uint8_t *c = (uint8_t *)malloc((size_t)n + 1);
+  uint8_t *c = (uint8_t *)gc_alloc((size_t)n + 1);
   if (c == NULL) die("out of memory");
   memset(c, (int)f, (size_t)n);
   return nrt_mk_bytes(c, (uint64_t)n);
 }
 V nrt_p_bytesLen(V b) { uint64_t n; bytesof(b, &n); return mk_int64((int64_t)n); }
+/* kcode: an integer width (0..5), or a float (6 binary32, 7 binary64) */
 V nrt_p_bytesGet(uint64_t kcode, V b, V off) {
-  /* kcode: an integer width (0..5) only; the float codes are not implemented */
   uint64_t n;
   const uint8_t *p = bytesof(b, &n);
-  int64_t o = getint(off);
+  int64_t o = getidx(off);
   int w = (int)kcode;
-  uint64_t k = (uint64_t)width_bits[w] / 8, r = 0;
+  uint64_t k, r = 0;
+  if (w >= 6) {
+    k = w == 6 ? 4 : 8;
+  } else {
+    k = (uint64_t)width_bits[w] / 8;
+  }
   if (!(o >= 0 && (uint64_t)o + k <= n)) failp(bytes_oob);
   for (uint64_t i = k; i > 0; i--) r = (r << 8) | p[(uint64_t)o + i - 1];
+  if (w == 6) return mk_float(0, r);
+  if (w == 7) return mk_float(1, r);
   return w_lit(w, r);
 }
 V nrt_p_bytesSet(uint64_t kcode, V b, V off, V v) {
   uint64_t n;
-  const uint8_t *p = bytesof(b, &n);
-  int64_t o = getint(off);
+  int64_t o = getidx(off);
   int w = (int)kcode;
-  uint64_t k = (uint64_t)width_bits[w] / 8, x = w_arg(w, v);
-  uint8_t *c;
+  uint64_t k, x, i;
+  uint8_t saved[8];
+  BCell *cb;
+  V nb;
+  uint8_t *D;
+  bytesof(b, &n);                     /* moves the root to b: b's cell is then the buffer's root */
+  if (w >= 6) {
+    k = w == 6 ? 4 : 8;
+    x = fbits_arg(w == 6 ? 0 : 1, v);
+  } else {
+    k = (uint64_t)width_bits[w] / 8;
+    x = w_arg(w, v);
+  }
   if (!(o >= 0 && (uint64_t)o + k <= n)) failp(bytes_oob);
-  c = (uint8_t *)malloc(n + 1);
-  if (c == NULL) die("out of memory");
-  memcpy(c, p, n);
-  for (uint64_t i = 0; i < k; i++) c[(uint64_t)o + i] = (uint8_t)(x >> (8 * i));
-  c[n] = 0;
-  return nrt_mk_bytes(c, n);
+  cb = BC(b);
+  D = cb->data;
+  memcpy(saved, D + o, (size_t)k);
+  for (i = 0; i < k; i++) D[(uint64_t)o + i] = (uint8_t)(x >> (8 * i));
+  nb = bytes_new(D, n);
+  cb->diff = 1;
+  cb->idx = (uint64_t)o;
+  cb->k = k;
+  memcpy(cb->saved, saved, (size_t)k);
+  cb->next = BC(nb);
+  cb->data = NULL;
+  return nb;
 }
 V nrt_p_bytesSlice(V b, V off, V len) {
   uint64_t n;
   const uint8_t *p = bytesof(b, &n);
-  int64_t o = getint(off), l = getint(len);
+  int64_t o = getidx(off), l = getidx(len);
   uint8_t *c;
   if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp(bytes_oob);
-  c = (uint8_t *)malloc((size_t)l + 1);
+  c = (uint8_t *)gc_alloc((size_t)l + 1);
   if (c == NULL) die("out of memory");
   if (l) memcpy(c, p + o, (size_t)l);
   c[l] = 0;
@@ -604,7 +1564,7 @@ V nrt_p_bytesSlice(V b, V off, V len) {
 V nrt_p_bytesConcat(V a, V b) {
   uint64_t na, nb;
   const uint8_t *pa = bytesof(a, &na), *pb = bytesof(b, &nb);
-  uint8_t *c = (uint8_t *)malloc(na + nb + 1);
+  uint8_t *c = (uint8_t *)gc_alloc(na + nb + 1);
   if (c == NULL) die("out of memory");
   if (na) memcpy(c, pa, na);
   if (nb) memcpy(c + na, pb, nb);
@@ -612,36 +1572,73 @@ V nrt_p_bytesConcat(V a, V b) {
   return nrt_mk_bytes(c, na + nb);
 }
 
-/* ---- primitives: arrays (first order; fold and map are not implemented) ---- */
+/* ---- primitives: arrays (Noema.Core.Arr: failures as the kernel's arrOob / arrNegLen) ---- */
 
+static const char *arr_oob = "array: out of bounds";
+static const char *arr_neg = "array: negative length";
+
+/* An array value: n1 is its length, p its items, n2 the capacity of the items, and q the fill
+ * count of the items block (a word in the collected heap).  Pushing onto the newest version of a block
+ * writes the next item in place; an older version keeps its own length, so it still reads the same
+ * items.  Any other push copies into a block of twice the length. */
 static V arr_new(uint64_t cap) {
   V r = obj(K_ARR);
+  uint64_t *fill = (uint64_t *)gc_alloc(sizeof(uint64_t));
   O(r)->n2 = cap;
-  O(r)->p = (uint8_t *)calloc(cap ? cap : 1, sizeof(V));
-  if (O(r)->p == NULL) die("out of memory");
+  O(r)->p = (uint8_t *)gc_alloc((cap ? cap : 1) * sizeof(V));
+  O(r)->q = (uint8_t *)fill;
   return r;
 }
-V nrt_p_arrEmpty(void) { return arr_new(0); }
-V nrt_p_arrLen(V a) { if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array"); return mk_int64((int64_t)O(a)->n1); }
-V nrt_p_arrGet(V a, V i) {
-  int64_t k = getint(i);
+static V *arr_items(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
-  if (!(k >= 0 && (uint64_t)k < O(a)->n1)) outcome_stuck("array index out of range");
-  return ((V *)O(a)->p)[k];
+  return (V *)O(a)->p;
+}
+static uint64_t arr_len(V a) {
+  if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
+  return O(a)->n1;
+}
+
+/* a function value applied to one argument: the generated code's convention f(arg, self) */
+static V apply1(V f, V x) {
+  if (O(f)->kind != K_CLO) outcome_stuck("application of a non-function");
+  return ((V (*)(V, V))(void *)O(f)->p)(x, f);
+}
+static V apply2(V f, V a, V b) { return apply1(apply1(f, a), b); }
+
+V nrt_p_arrEmpty(void) { return arr_new(0); }
+V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
+V nrt_p_arrGet(V a, V i) {
+  int64_t k = getidx(i);
+  uint64_t n = arr_len(a);
+  if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
+  return arr_items(a)[k];
 }
 V nrt_p_arrPush(V a, V x) {
-  uint64_t n = O(a)->n1;
-  V r = arr_new(n + 1);
+  uint64_t n = arr_len(a);
+  uint64_t *fill = (uint64_t *)O(a)->q;
+  V r;
+  if (fill != NULL && *fill == n && n < O(a)->n2) {
+    ((V *)O(a)->p)[n] = x;
+    *fill = n + 1;
+    r = obj(K_ARR);
+    O(r)->n1 = n + 1;
+    O(r)->n2 = O(a)->n2;
+    O(r)->p = O(a)->p;
+    O(r)->q = (uint8_t *)fill;
+    return r;
+  }
+  r = arr_new(n < 4 ? 8 : 2 * n);
   if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V));
   ((V *)O(r)->p)[n] = x;
   O(r)->n1 = n + 1;
+  *(uint64_t *)O(r)->q = n + 1;
   return r;
 }
 V nrt_p_arrSet(V a, V i, V x) {
-  int64_t k = getint(i);
-  uint64_t n = O(a)->n1;
+  int64_t k = getidx(i);
+  uint64_t n = arr_len(a);
   V r;
-  if (!(k >= 0 && (uint64_t)k < n)) outcome_stuck("array index out of range");
+  if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
   r = arr_new(n);
   memcpy(O(r)->p, O(a)->p, n * sizeof(V));
   ((V *)O(r)->p)[k] = x;
@@ -649,27 +1646,663 @@ V nrt_p_arrSet(V a, V i, V x) {
   return r;
 }
 V nrt_p_arrMake(V len, V v) {
-  int64_t n = getint(len);
+  int64_t n = getidx(len);
   V r;
-  if (n < 0) outcome_stuck("array: negative length");
+  if (n < 0) failp(arr_neg);
   r = arr_new((uint64_t)n);
   for (int64_t i = 0; i < n; i++) ((V *)O(r)->p)[i] = v;
   O(r)->n1 = (uint64_t)n;
   return r;
 }
+V nrt_p_arrSlice(V a, V off, V len) {
+  uint64_t n = arr_len(a);
+  int64_t o = getidx(off), l = getidx(len);
+  V r;
+  if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp(arr_oob);
+  r = arr_new((uint64_t)l);
+  if (l) memcpy(O(r)->p, arr_items(a) + o, (size_t)l * sizeof(V));
+  O(r)->n1 = (uint64_t)l;
+  return r;
+}
+/* fold a init f = f (... (f init a[0]) ...) a[n-1] */
+V nrt_p_arrFold(V a, V init, V f) {
+  uint64_t n = arr_len(a);
+  V acc = init;
+  for (uint64_t i = 0; i < n; i++) acc = apply2(f, acc, arr_items(a)[i]);
+  return acc;
+}
+/* map a f = #[f a[0], ..., f a[n-1]] */
+V nrt_p_arrMap(V a, V f) {
+  uint64_t n = arr_len(a);
+  V r = arr_new(n);
+  for (uint64_t i = 0; i < n; i++) {
+    V y = apply1(f, arr_items(a)[i]);
+    ((V *)O(r)->p)[i] = y;
+  }
+  O(r)->n1 = n;
+  return r;
+}
+/* resumption points of fold and map (continue at index i) */
+V nrt_p_arrFoldK(V a, V f, V i, V acc) {
+  int64_t k = getidx(i);
+  uint64_t n = arr_len(a);
+  if (k < 0) failp(arr_oob);
+  for (uint64_t j = (uint64_t)k; j < n; j++) acc = apply2(f, acc, arr_items(a)[j]);
+  return acc;
+}
+V nrt_p_arrMapK(V a, V f, V i, V out, V y) {
+  int64_t k = getidx(i);
+  uint64_t n = arr_len(a), m = arr_len(out), need, c;
+  uint64_t *fill = (uint64_t *)O(out)->q;
+  V r;
+  if (k < 0) failp(arr_oob);
+  need = m + 1 + (k < (int64_t)n ? n - (uint64_t)k : 0);
+  if (fill != NULL && *fill == m && need <= O(out)->n2) {
+    /* the newest version of the output block: its next items are written in place */
+    r = obj(K_ARR);
+    O(r)->n2 = O(out)->n2;
+    O(r)->p = O(out)->p;
+    O(r)->q = (uint8_t *)fill;
+  } else {
+    r = arr_new(need);
+    if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
+    fill = (uint64_t *)O(r)->q;
+  }
+  ((V *)O(r)->p)[m] = y;
+  c = m + 1;
+  for (uint64_t j = (uint64_t)k; j < n; j++) ((V *)O(r)->p)[c++] = apply1(f, arr_items(a)[j]);
+  O(r)->n1 = c;
+  *fill = c;
+  return r;
+}
 
-/* ---- the program ---- */
+/* ---- effects: the authority plan (Noema.Authority, decided as Noema.Backend.hostPlan) ---- */
+
+typedef struct { const uint8_t *p; uint64_t n; } Str;
+
+/* a capability: kind code, scope tag (0 any, 1 unscoped, 2 path) and the path's components */
+typedef struct { uint64_t kind; uint64_t tag; uint64_t ncomp; Str *comp; } Cap;
+static Cap *caps = NULL;
+static uint64_t ncaps = 0, capcap = 0;
+static const char *fs_root = NULL;
+
+void nrt_auth_cap(uint64_t kind, uint64_t tag) {
+  if (ncaps == capcap) {
+    capcap = capcap ? 2 * capcap : 8;
+    caps = (Cap *)realloc(caps, capcap * sizeof(Cap));
+    if (caps == NULL) die("out of memory");
+  }
+  caps[ncaps].kind = kind;
+  caps[ncaps].tag = tag;
+  caps[ncaps].ncomp = 0;
+  caps[ncaps].comp = NULL;
+  ncaps++;
+}
+
+void nrt_auth_comp(const uint8_t *p, uint64_t n) {
+  Cap *c;
+  if (ncaps == 0) die("authority: component without a capability");
+  c = &caps[ncaps - 1];
+  c->comp = (Str *)realloc(c->comp, (c->ncomp + 1) * sizeof(Str));
+  if (c->comp == NULL) die("out of memory");
+  c->comp[c->ncomp].p = p;
+  c->comp[c->ncomp].n = n;
+  c->ncomp++;
+}
+
+/* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names */
+static const char *kind_ops[10] = {
+  "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
+  "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta" };
+
+static int kind_of_op(const uint8_t *op, uint64_t n) {
+  for (int k = 0; k < 10; k++)
+    if (strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
+  return -1;
+}
+
+/* Noema.Authority.parsePath: components separated by `/` or `\`; a component is refused when empty,
+ * when it contains `:`, a control character (below U+0020, U+007F), `* ? " < > |`, when it ends with
+ * `.` or a space, or when its name before the first `.` (trailing spaces removed, ASCII upper case)
+ * is a Windows device name (CON PRN AUX NUL COM1..9 LPT1..9, and their superscript digits). */
+static int is_device_name(const uint8_t *c, uint64_t n) {
+  static const char *names[] = { "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM\xC2\xB9", "COM\xC2\xB2", "COM\xC2\xB3",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT\xC2\xB9", "LPT\xC2\xB2", "LPT\xC2\xB3" };
+  uint64_t b = 0;
+  char base[16];
+  while (b < n && c[b] != '.') b++;
+  while (b > 0 && c[b - 1] == ' ') b--;
+  if (b >= sizeof base) return 0;
+  for (uint64_t i = 0; i < b; i++) {
+    uint8_t ch = c[i];
+    if (ch >= 'a' && ch <= 'z') ch = (uint8_t)(ch - 32);
+    base[i] = (char)ch;
+  }
+  base[b] = 0;
+  for (size_t k = 0; k < sizeof names / sizeof names[0]; k++)
+    if (strlen(names[k]) == b && memcmp(names[k], base, b) == 0) return 1;
+  return 0;
+}
+
+static int comp_valid(const uint8_t *c, uint64_t n) {
+  if (n == 0) return 0;
+  for (uint64_t i = 0; i < n; i++) {
+    uint8_t ch = c[i];
+    if (ch == ':' || ch < 32 || ch == 127 || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') return 0;
+  }
+  if (c[n - 1] == '.' || c[n - 1] == ' ') return 0;
+  return !is_device_name(c, n);
+}
+
+/* On a refused component: its bytes in `bad`, returns 0. */
+static int parse_path(const uint8_t *s, uint64_t n, Str **out, uint64_t *nout, Str *bad) {
+  uint64_t cap = 4, k = 0, start = 0;
+  Str *cs = (Str *)malloc(cap * sizeof(Str));
+  if (cs == NULL) die("out of memory");
+  for (uint64_t i = 0; i <= n; i++) {
+    if (i == n || s[i] == '/' || s[i] == '\\') {
+      Str c = { s + start, i - start };
+      if (!comp_valid(c.p, c.n)) { *bad = c; free(cs); return 0; }
+      if (k == cap) { cap *= 2; cs = (Str *)realloc(cs, cap * sizeof(Str)); if (cs == NULL) die("out of memory"); }
+      cs[k++] = c;
+      start = i + 1;
+    }
+  }
+  *out = cs;
+  *nout = k;
+  return 1;
+}
+
+/* Noema.Authority.Scope.covers for a path subject: the scope's root is a prefix of the components */
+static int within(const Str *root, uint64_t rn, const Str *cs, uint64_t n) {
+  if (rn > n) return 0;
+  for (uint64_t i = 0; i < rn; i++)
+    if (root[i].n != cs[i].n || (root[i].n && memcmp(root[i].p, cs[i].p, root[i].n) != 0)) return 0;
+  return 1;
+}
+
+/* Lean's String.quote (the repr of the refused component) */
+static void quote_bytes(const Str *s, uint8_t **buf, uint64_t *len) {
+  uint64_t cap = 2 * s->n + 3, k = 0;
+  static const char hex[] = "0123456789abcdef";
+  uint8_t *b = (uint8_t *)malloc(cap);
+  if (b == NULL) die("out of memory");
+  b[k++] = '"';
+  for (uint64_t i = 0; i < s->n; i++) {
+    uint8_t c = s->p[i];
+    if (c == '\n') { b[k++] = '\\'; b[k++] = 'n'; }
+    else if (c == '\t') { b[k++] = '\\'; b[k++] = 't'; }
+    else if (c == '\\') { b[k++] = '\\'; b[k++] = '\\'; }
+    else if (c == '"') { b[k++] = '\\'; b[k++] = '"'; }
+    else if (c < 32 || c == 127) { b[k++] = '\\'; b[k++] = 'x'; b[k++] = (uint8_t)hex[c / 16]; b[k++] = (uint8_t)hex[c % 16]; }
+    else b[k++] = c;
+  }
+  b[k++] = '"';
+  *buf = b;
+  *len = k;
+}
+
+static void deny(const uint8_t *op, uint64_t n, const char *reason) {
+  outcome_denied(op, n, (const uint8_t *)reason, strlen(reason));
+}
+
+/* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
+static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
+  Obj *o = O(arg);
+  switch (k) {
+    case 0: if (o->kind == K_STR) return 1; return 0;
+    case 1: case 2: case 3:
+      if (o->kind == K_LIT && o->n1 == LK_UNIT) return 1;
+      return 0;
+    case 5:
+      if (o->kind == K_CON && strcmp((const char *)o->q, "host.FsWrite") == 0 && o->n1 == 0 && o->n2 == 2) {
+        V *fs = (V *)o->p;
+        if (O(fs[0])->kind == K_STR && O(fs[1])->kind == K_STR) { *p = O(fs[0])->p; *pn = O(fs[0])->n1; return 2; }
+      }
+      return 0;
+    default:
+      if (o->kind == K_STR) { *p = o->p; *pn = o->n1; return 2; }
+      return 0;
+  }
+}
+
+/* the root joined with the components, as a NUL-terminated path (the host's `resolve`) */
+static char *resolve_path(const Str *cs, uint64_t nc) {
+  size_t total = strlen(fs_root) + 2;
+  char *out;
+  for (uint64_t i = 0; i < nc; i++) total += cs[i].n + 1;
+  out = (char *)malloc(total);
+  if (out == NULL) die("out of memory");
+  strcpy(out, fs_root);
+  for (uint64_t i = 0; i < nc; i++) {
+    strcat(out, "/");
+    strncat(out, (const char *)cs[i].p, cs[i].n);
+  }
+  return out;
+}
+
+static void write_bytes_file(const char *path, const uint8_t *d, uint64_t n, const uint8_t *op, uint64_t opn) {
+  FILE *f = fopen(path, "wb");
+  if (f == NULL) outcome_hosterr(op, opn, strerror(errno));
+  if (n && fwrite(d, 1, n, f) != n) { fclose(f); outcome_hosterr(op, opn, "write failed"); }
+  fclose(f);
+}
+
+/* a line of standard input without its trailing CR and LF characters (Rt.execHost) */
+static V console_read_line(void) {
+  uint64_t cap = 128, n = 0;
+  int ch;
+  uint8_t *buf = (uint8_t *)malloc(cap);
+  if (buf == NULL) die("out of memory");
+  while ((ch = getchar()) != EOF && ch != '\n') {
+    if (n == cap) { cap *= 2; buf = (uint8_t *)realloc(buf, cap); if (buf == NULL) die("out of memory"); }
+    buf[n++] = (uint8_t)ch;
+  }
+  while (n > 0 && (buf[n - 1] == '\r' || buf[n - 1] == '\n')) n--;
+  return nrt_mk_str(buf, n);
+}
+
+static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* the names of a directory's entries, sorted, joined by LF (Rt.execHost, fsList) */
+static V fs_list_dir(const uint8_t *op, uint64_t opn, const char *dir) {
+  char *pat = (char *)malloc(strlen(dir) + 3);
+  struct _finddata_t fd;
+  intptr_t h;
+  char **names = NULL;
+  uint64_t cnt = 0, cap = 0, total = 0;
+  uint8_t *out;
+  if (pat == NULL) die("out of memory");
+  strcpy(pat, dir);
+  strcat(pat, "/*");
+  h = _findfirst(pat, &fd);
+  if (h == -1) outcome_hosterr(op, opn, "directory not found");
+  do {
+    if (strcmp(fd.name, ".") == 0 || strcmp(fd.name, "..") == 0) continue;
+    if (cnt == cap) { cap = cap ? 2 * cap : 8; names = (char **)realloc(names, cap * sizeof(char *)); }
+    names[cnt] = strdup(fd.name);
+    total += strlen(fd.name) + 1;
+    cnt++;
+  } while (_findnext(h, &fd) == 0);
+  _findclose(h);
+  free(pat);
+  if (cnt) qsort(names, cnt, sizeof(char *), cmp_names);
+  out = (uint8_t *)malloc(total + 1);
+  if (out == NULL) die("out of memory");
+  {
+    uint64_t k = 0;
+    for (uint64_t i = 0; i < cnt; i++) {
+      size_t l = strlen(names[i]);
+      if (i) out[k++] = '\n';
+      memcpy(out + k, names[i], l);
+      k += l;
+      free(names[i]);
+    }
+    out[k] = 0;
+    free(names);
+    return nrt_mk_str(out, k);
+  }
+}
+
+static V execute(int k, const uint8_t *op, uint64_t opn, V arg, int subj, const Str *cs, uint64_t nc) {
+  (void)subj;
+  switch (k) {
+    case 0: {
+      uint64_t n;
+      const uint8_t *s = strbytes(arg, &n);
+      if (n) fwrite(s, 1, n, stdout);
+      fflush(stdout);
+      return nrt_mk_unit();
+    }
+    case 1: return console_read_line();
+    case 2: {
+      struct timespec ts;
+      timespec_get(&ts, TIME_UTC);
+      return mk_int64((int64_t)ts.tv_sec * 1000 + (int64_t)(ts.tv_nsec / 1000000));
+    }
+    case 3: {
+      unsigned int hi = 0, lo = 0;
+      rand_s(&hi);
+      rand_s(&lo);
+      return mk_u(LK_U64, ((uint64_t)hi << 32) | lo);
+    }
+    default: break;
+  }
+  if (fs_root == NULL) outcome_hosterr(op, opn, "no filesystem root supplied");
+  {
+    char *path = resolve_path(cs, nc);
+    switch (k) {
+      case 4: {
+        FILE *f = fopen(path, "rb");
+        uint8_t *buf;
+        long len;
+        size_t got;
+        if (f == NULL) outcome_hosterr(op, opn, strerror(errno));
+        fseek(f, 0, SEEK_END);
+        len = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        buf = (uint8_t *)malloc((size_t)len + 1);
+        if (buf == NULL) die("out of memory");
+        got = fread(buf, 1, (size_t)len, f);
+        fclose(f);
+        if (!utf8_valid(buf, got)) outcome_hosterr(op, opn, "stream did not contain valid UTF-8");
+        return nrt_mk_str(buf, got);
+      }
+      case 5: {
+        const uint8_t *d;
+        uint64_t dn;
+        if (!(O(arg)->kind == K_CON)) outcome_stuck("host request argument");
+        d = O(((V *)O(arg)->p)[1])->p;
+        dn = O(((V *)O(arg)->p)[1])->n1;
+        write_bytes_file(path, d, dn, op, opn);
+        return nrt_mk_unit();
+      }
+      case 6: {
+        int fdsc = _open(path, _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+        if (fdsc == -1) outcome_hosterr(op, opn, strerror(errno));
+        _close(fdsc);
+        return nrt_mk_unit();
+      }
+      case 7:
+        if (remove(path) != 0) outcome_hosterr(op, opn, strerror(errno));
+        return nrt_mk_unit();
+      case 8: return fs_list_dir(op, opn, path);
+      case 9: {
+        struct stat st;
+        if (stat(path, &st) != 0) outcome_hosterr(op, opn, strerror(errno));
+        return mk_int64((int64_t)st.st_size);
+      }
+      default: break;
+    }
+  }
+  outcome_stuck("unknown host operation");
+  return NULL;
+}
+
+/* `perform op v` (Noema.Backend.hostPlan): authority first, then the action; denials and host errors
+ * end the run with their structured outcome. */
+V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
+  int k;
+  int shape;
+  const uint8_t *p = NULL;
+  uint64_t pn = 0;
+  Str *cs = NULL;
+  uint64_t nc = 0;
+  Str bad;
+  int allowed = 0;
+  if (!(n >= 5 && memcmp(op, "host.", 5) == 0)) deny(op, n, "not a host operation");
+  k = kind_of_op(op, n);
+  if (k < 0) deny(op, n, "unknown host operation");
+  shape = raw_subject(k, arg, &p, &pn);
+  if (shape == 0) deny(op, n, "malformed host request argument");
+  if (shape == 2) {
+    if (!parse_path(p, pn, &cs, &nc, &bad)) {
+      uint8_t *q;
+      uint64_t ql;
+      uint8_t *msg;
+      uint64_t mlen;
+      const char *head = "rejected path component ";
+      quote_bytes(&bad, &q, &ql);
+      mlen = strlen(head) + ql;
+      msg = (uint8_t *)malloc(mlen + 1);
+      memcpy(msg, head, strlen(head));
+      memcpy(msg + strlen(head), q, ql);
+      msg[mlen] = 0;
+      outcome_denied(op, n, msg, mlen);
+    }
+  }
+  for (uint64_t c = 0; c < ncaps && !allowed; c++) {
+    Cap *cap = &caps[c];
+    if (cap->kind != (uint64_t)k) continue;
+    if (cap->tag == 0) allowed = 1;
+    else if (cap->tag == 1 && shape == 1) allowed = 1;
+    else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
+  }
+  if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
+  return execute(k, op, n, arg, shape, cs, nc);
+}
+
+/* ---- run-time input: the compact encoding of a data value (Noema.DataVal, format version 1) ----
+ * The first line of standard input is the hex text of the encoding (NoemaShell.Rt.readInputV).
+ * The decoder is iterative: a right-nested list is as deep as it is long. */
+
+typedef struct { const uint8_t *p; uint64_t n; uint64_t pos; } Rd;
+typedef struct { uint8_t *name; uint64_t k; uint64_t arity; } Sig;
+typedef struct { uint64_t sig; uint64_t arity; uint64_t filled; V *fields; } Frame;
+
+static void bad_input(void) { failp("input: malformed compact data encoding"); }
+
+/* unsigned LEB128; a value beyond 64 bits is refused */
+static uint64_t rd_var(Rd *r) {
+  uint64_t v = 0;
+  unsigned shift = 0;
+  for (;;) {
+    uint8_t b;
+    if (r->pos >= r->n) bad_input();
+    b = r->p[r->pos++];
+    if (shift >= 64 || (shift == 63 && (b & 0x7E) != 0)) outcome_stuck("integer outside 64 bits (C backend)");
+    v |= (uint64_t)(b & 0x7F) << shift;
+    if (!(b & 0x80)) return v;
+    shift += 7;
+  }
+}
+
+/* a length-prefixed byte string: a pointer into the input */
+static const uint8_t *rd_bytes(Rd *r, uint64_t *n) {
+  uint64_t len = rd_var(r);
+  const uint8_t *s;
+  if (len > r->n - r->pos) bad_input();
+  s = r->p + r->pos;
+  r->pos += len;
+  *n = len;
+  return s;
+}
+
+static uint8_t *cstr_copy(const uint8_t *s, uint64_t n) {
+  uint8_t *c = (uint8_t *)gc_alloc(n + 1);
+  if (c == NULL) die("out of memory");
+  if (n) memcpy(c, s, n);
+  c[n] = 0;
+  return c;
+}
+
+static uint64_t rd_fixed_le(Rd *r, unsigned k) {
+  uint64_t v = 0;
+  if (r->n - r->pos < k) bad_input();
+  for (unsigned i = k; i > 0; i--) v = (v << 8) | r->p[r->pos + i - 1];
+  r->pos += k;
+  return v;
+}
+
+/* an unsigned LEB128 magnitude of any length */
+static Bg rd_bigmag(Rd *r) {
+  Bg acc = bg_zero();
+  uint64_t shift = 0;
+  for (;;) {
+    uint8_t b;
+    if (r->pos >= r->n) bad_input();
+    b = r->p[r->pos++];
+    if (b & 0x7Fu) acc = bg_add(acc, mag_shl(bg_u64(b & 0x7Fu, 0), shift));
+    shift += 7;
+    if (!(b & 0x80)) return acc;
+    if (shift > ((uint64_t)1 << 24)) bad_input();
+  }
+}
+/* a zigzag-coded int literal of the encoding: the 64-bit case first, then any size */
+static V rd_int(Rd *r) {
+  uint64_t start = r->pos, v = 0;
+  unsigned sh = 0;
+  int fits = 1;
+  Bg m, q;
+  for (;;) {
+    uint8_t b;
+    if (r->pos >= r->n) bad_input();
+    b = r->p[r->pos++];
+    if (sh > 56) { fits = 0; break; }
+    v |= (uint64_t)(b & 0x7F) << sh;
+    if (!(b & 0x80)) break;
+    sh += 7;
+  }
+  if (fits) return (v & 1) ? nrt_mk_int(-(int64_t)(v >> 1) - 1) : nrt_mk_int((int64_t)(v >> 1));
+  r->pos = start;
+  m = rd_bigmag(r);
+  if (m.n == 0 || !(m.d[0] & 1u)) {
+    q = mag_shr1(m);
+  } else {
+    q = mag_shr1(bg_add(m, bg_u64(1, 0)));
+    q.neg = 1;
+  }
+  bg_trim(&q);
+  return bg_v(q);
+}
+
+/* a literal node, its tag already read (Noema.DataVal.pLit) */
+static V decode_lit(Rd *r, uint64_t h) {
+  switch (h) {
+    case 0: return rd_int(r);
+    case 1: return mk_bool(0);
+    case 2: return mk_bool(1);
+    case 3: {
+      uint64_t n;
+      const uint8_t *s = rd_bytes(r, &n);
+      return nrt_mk_str(cstr_copy(s, n), n);
+    }
+    case 4: return nrt_mk_unit();
+    case 5: return mk_u(LK_U64, rd_var(r));
+    case 6: return mk_u(LK_U8, rd_var(r));
+    case 7: return mk_u(LK_U16, rd_var(r));
+    case 8: return mk_u(LK_U32, rd_var(r));
+    case 9: return mk_u(LK_I32, rd_var(r));
+    case 10: return mk_u(LK_I64, rd_var(r));
+    case 11: return mk_u(LK_F32, rd_fixed_le(r, 4));
+    case 12: return mk_u(LK_F64, rd_fixed_le(r, 8));
+    case 13: {
+      uint64_t n;
+      const uint8_t *s = rd_bytes(r, &n);
+      return nrt_mk_bytes(cstr_copy(s, n), n);
+    }
+    default: bad_input();
+  }
+  return NULL;
+}
+
+/* the value of a data value's encoding `p[0..n)`, all of it consumed */
+static V decode_data(const uint8_t *p, uint64_t n) {
+  Rd r = { p, n, 0 };
+  uint64_t version, count, i;
+  Sig *tb;
+  Frame *st = NULL;
+  uint64_t sp = 0, scap = 0;
+  V val;
+  version = rd_var(&r);
+  if (version != 1) bad_input();
+  count = rd_var(&r);
+  if (count > n) bad_input();
+  tb = (Sig *)calloc(count ? count : 1, sizeof(Sig));
+  if (tb == NULL) die("out of memory");
+  for (i = 0; i < count; i++) {
+    uint64_t tn;
+    const uint8_t *ts = rd_bytes(&r, &tn);
+    tb[i].name = cstr_copy(ts, tn);
+    tb[i].k = rd_var(&r);
+    tb[i].arity = rd_var(&r);
+  }
+  for (;;) {
+    uint64_t h = rd_var(&r);
+    if (h < 14) {
+      val = decode_lit(&r, h);
+    } else {
+      uint64_t j = h - 14;
+      if (j >= count) bad_input();
+      if (tb[j].arity == 0) {
+        val = nrt_con(tb[j].k, tb[j].name, 0, NULL);
+      } else {
+        if (sp == scap) {
+          scap = scap ? 2 * scap : 16;
+          st = (Frame *)realloc(st, scap * sizeof(Frame));
+          if (st == NULL) die("out of memory");
+        }
+        st[sp].sig = j;
+        st[sp].arity = tb[j].arity;
+        st[sp].filled = 0;
+        st[sp].fields = (V *)calloc(tb[j].arity, sizeof(V));
+        if (st[sp].fields == NULL) die("out of memory");
+        sp++;
+        continue;
+      }
+    }
+    for (;;) {
+      Frame *f;
+      if (sp == 0) {
+        if (r.pos != r.n) bad_input();
+        return val;
+      }
+      f = &st[sp - 1];
+      f->fields[f->filled++] = val;
+      if (f->filled < f->arity) break;
+      val = nrt_con(tb[f->sig].k, tb[f->sig].name, f->arity, f->fields);
+      free(f->fields);
+      sp--;
+    }
+  }
+}
+
+static V input_value;
+static int input_read = 0;
+
+/* the run-time input (Codegen.Backend.XExpr.inp): read once, from the first line of standard input */
+V nrt_input(void) {
+  uint64_t cap = 256, n = 0, bn = 0, i;
+  int ch;
+  uint8_t *hex, *bytes;
+  if (input_read) return input_value;
+  if (!gc_ready) gc_setup();
+  gc_inhibit++;
+  hex = (uint8_t *)malloc(cap);
+  if (hex == NULL) die("out of memory");
+  while ((ch = getchar()) != EOF && ch != '\n') {
+    if (ch == '\r') continue;
+    if (n == cap) { cap *= 2; hex = (uint8_t *)realloc(hex, cap); if (hex == NULL) die("out of memory"); }
+    hex[n++] = (uint8_t)ch;
+  }
+  if (n % 2 != 0) failp("input: malformed hex");
+  bytes = (uint8_t *)malloc(n / 2 + 1);
+  if (bytes == NULL) die("out of memory");
+  for (i = 0; i < n; i += 2) {
+    int hi = -1, lo = -1;
+    uint8_t a = hex[i], b = hex[i + 1];
+    if (a >= '0' && a <= '9') hi = a - '0'; else if (a >= 'a' && a <= 'f') hi = a - 'a' + 10; else if (a >= 'A' && a <= 'F') hi = a - 'A' + 10;
+    if (b >= '0' && b <= '9') lo = b - '0'; else if (b >= 'a' && b <= 'f') lo = b - 'a' + 10; else if (b >= 'A' && b <= 'F') lo = b - 'A' + 10;
+    if (hi < 0 || lo < 0) failp("input: malformed hex");
+    bytes[bn++] = (uint8_t)(hi * 16 + lo);
+  }
+  input_value = decode_data(bytes, bn);
+  gc_inhibit--;
+  nrt_root(&input_value);
+  input_read = 1;
+  return input_value;
+}
+
+/* ---- run-time input and the program ---- */
 
 extern uint8_t *main_entry(void);
 
-int main(void) {
+int main(int argc, char **argv) {
   V v;
+  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
 #ifdef _WIN32
   /* the outcome lines are LF-terminated, as on every other target: no CRLF translation */
   _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stdin), _O_BINARY);
 #endif
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--fs-root") == 0 && i + 1 < argc) { fs_root = argv[++i]; continue; }
+    fprintf(stderr, "noema runtime: unexpected argument %s\n", argv[i]);
+    return 15;
+  }
   v = main_entry();
-  fputs("{\"outcome\":\"value\",\"value\":", stdout);
+  fputs("\n{\"outcome\":\"value\",\"value\":", stdout);
   print_value(v);
   fputs("}\n", stdout);
   return 0;

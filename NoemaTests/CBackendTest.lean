@@ -51,12 +51,9 @@ def runOne (root : System.FilePath) (objs : List (ObjId × SemObject)) (rt : Str
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  let text ← match NoemaTests.CBackend.emitC objs prog with
+  let text ← match NoemaTests.CBackend.emitC objs prog eff with
     | .ok t => pure t
     | .error e => throw s!"backend: {e}"
-  -- effects (host.console, host.fs) are not implemented by the C runtime yet: not covered, not a failure
-  if (text.splitOn "nrt_perform(").length > 1 then
-    return "SKIP effects are not implemented by the C runtime"
   let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))
   IO.FS.createDirAll dir
   for d in c.dirs do IO.FS.createDirAll (dir / d)
