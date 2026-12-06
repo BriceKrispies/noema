@@ -175,9 +175,19 @@ static void nwin_raw_input(LPARAM lp) {
   if (buf == NULL) return;
   if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, buf, &size, sizeof(RAWINPUTHEADER)) == size) {
     ri = (RAWINPUT *)buf;
-    if (ri->header.dwType == RIM_TYPEMOUSE && (ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0
-        && (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0))
-      nwin_ev_put("move %ld %ld\n", ri->data.mouse.lLastX, ri->data.mouse.lLastY);
+    if (ri->header.dwType == RIM_TYPEMOUSE) {
+      /* raw button flags, in order: button 1 left, 2 right, 3 middle, 4 first X, 5 second X */
+      static const USHORT down_flag[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
+      static const USHORT up_flag[5] = {0x0002, 0x0008, 0x0020, 0x0080, 0x0200};
+      int b;
+      for (b = 0; b < 5; b++) {
+        if (ri->data.mouse.usButtonFlags & down_flag[b]) nwin_ev_put("button %d 1\n", b + 1);
+        if (ri->data.mouse.usButtonFlags & up_flag[b]) nwin_ev_put("button %d 0\n", b + 1);
+      }
+      if ((ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0
+          && (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0))
+        nwin_ev_put("move %ld %ld\n", ri->data.mouse.lLastX, ri->data.mouse.lLastY);
+    }
   }
   free(buf);
 }
@@ -224,6 +234,9 @@ static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   case WM_KEYUP:
   case WM_SYSKEYUP:
     if (h) nwin_ev_put("key %u 0\n", (unsigned)wp);
+    break;
+  case WM_XBUTTONDOWN:
+    if (h) nwin_ev_put("press %d %lld\n", HIWORD(wp) == XBUTTON2 ? 5 : 4, (long long)h);
     break;
   case WM_LBUTTONDOWN:
   case WM_RBUTTONDOWN:
@@ -493,4 +506,39 @@ int nwin_pointer(int64_t h, int64_t *x, int64_t *y) {
   *x = (int64_t)p.x;
   *y = (int64_t)p.y;
   return 0;
+}
+
+/* ---- pads and foreground (WG-6286, for the nyn-protocol adapter, WG-6310) ---- */
+
+typedef DWORD (WINAPI *nwin_xinput_get_state_fn)(DWORD, void *);
+static HMODULE nwin_xinput_module;
+static int nwin_xinput_probed;
+static nwin_xinput_get_state_fn nwin_xinput_get_state;
+
+/* Reads pad slot 0 to 3 into state (16 bytes, the XINPUT_STATE layout). XInput is loaded once, from
+ * xinput1_4.dll, then the older DLLs, as nyn does. Returns 1 when the slot is connected (state filled),
+ * 0 when it is not (state zeroed), -2 for a bad slot, and -3 when no XInput DLL is present (the caller
+ * then reports no pads at all). */
+int nwin_pad(uint32_t slot, uint8_t state[16]) {
+  if (slot > 3) return -2;
+  if (!nwin_xinput_probed) {
+    static const wchar_t *const names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
+    int i;
+    nwin_xinput_probed = 1;
+    for (i = 0; i < 3 && nwin_xinput_module == NULL; i++) nwin_xinput_module = LoadLibraryW(names[i]);
+    if (nwin_xinput_module != NULL)
+      nwin_xinput_get_state = (nwin_xinput_get_state_fn)(void *)GetProcAddress(nwin_xinput_module, "XInputGetState");
+  }
+  memset(state, 0, 16);
+  if (nwin_xinput_get_state == NULL) return -3;
+  if (nwin_xinput_get_state(slot, state) == 0) return 1;
+  memset(state, 0, 16);
+  return 0;
+}
+
+/* 1 when the window is the desktop's foreground, 0 when it is not, -1 when there is no such window. */
+int nwin_foreground(int64_t h) {
+  nwin_slot *s = nwin_find(h);
+  if (s == NULL) return -1;
+  return GetForegroundWindow() == s->hwnd ? 1 : 0;
 }
