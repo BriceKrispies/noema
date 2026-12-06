@@ -188,6 +188,9 @@ def lowerE : XExpr → String → GS → Prod String GS
       let d := dataFor msg g
       let t := fresh "t" d.2
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_fail" [Ex.addr d.1, u64 (byteCount msg)])) t.2)
+  | XExpr.inp, _, g =>
+      let t := fresh "t" g
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_input" [])) t.2)
 
 /-- Lower a list left to right: the variables holding the values, in order. -/
 def lowerList : List XExpr → String → GS → Prod (List String) GS

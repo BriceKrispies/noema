@@ -49,6 +49,9 @@ inductive XExpr where
   | perf : List Nat → XExpr → XExpr
   /-- structured failure with its message (bytes) -/
   | fl : List Nat → XExpr
+  /-- the run-time input: the compact encoding of a data value, read from standard input once
+  (`nrt_input`); the entry of a program that takes an argument applies its function to it -/
+  | inp : XExpr
 
 /-- Scope of a grant: every subject (`any`), the unit subject (`unscoped`), or paths below a root
 (its components, as UTF-8 bytes; `path`).  The kernel's `Noema.Authority.Scope` without the

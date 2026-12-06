@@ -44,6 +44,20 @@
     ]
   },
   {
+    "capability": "Run-time input of the generated program: its first stdin line is the hex of a data value's compact encoding (Noema.DataVal, format 1), decoded iteratively by nrt_input; the XExpr.inp form applies a program's entry to it (xOfProgramInput)",
+    "status": "implemented",
+    "modules": [
+      "codegen/runtime/noema_rt.c",
+      "codegen/Codegen/Backend/Ir.lean",
+      "codegen/Codegen/Backend/Lower.lean",
+      "NoemaTests.CBackend"
+    ],
+    "limitations": [
+      "Verified by the agent's scratch driver on five data values (nested constructors, every literal kind, extreme integers): the output equals the reference rendering of the same value. Not in the repository's test suite.",
+      "A value whose integer is outside 64 bits is refused (stuck) rather than decoded."
+    ]
+  },
+  {
     "capability": "Bootstrap fixpoint: the emitter compiled through the backend emits itself, stage1 equals stage2 for emitted C, and the valley C is identical",
     "status": "missing",
     "modules": [],

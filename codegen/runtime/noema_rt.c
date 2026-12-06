@@ -1314,6 +1314,190 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
   return execute(k, op, n, arg, shape, cs, nc);
 }
 
+/* ---- run-time input: the compact encoding of a data value (Noema.DataVal, format version 1) ----
+ * The first line of standard input is the hex text of the encoding (NoemaShell.Rt.readInputV).
+ * The decoder is iterative: a right-nested list is as deep as it is long. */
+
+typedef struct { const uint8_t *p; uint64_t n; uint64_t pos; } Rd;
+typedef struct { uint8_t *name; uint64_t k; uint64_t arity; } Sig;
+typedef struct { uint64_t sig; uint64_t arity; uint64_t filled; V *fields; } Frame;
+
+static void bad_input(void) { failp("input: malformed compact data encoding"); }
+
+/* unsigned LEB128; a value beyond 64 bits is refused */
+static uint64_t rd_var(Rd *r) {
+  uint64_t v = 0;
+  unsigned shift = 0;
+  for (;;) {
+    uint8_t b;
+    if (r->pos >= r->n) bad_input();
+    b = r->p[r->pos++];
+    if (shift >= 64 || (shift == 63 && (b & 0x7E) != 0)) outcome_stuck("integer outside 64 bits (C backend)");
+    v |= (uint64_t)(b & 0x7F) << shift;
+    if (!(b & 0x80)) return v;
+    shift += 7;
+  }
+}
+
+/* a length-prefixed byte string: a pointer into the input */
+static const uint8_t *rd_bytes(Rd *r, uint64_t *n) {
+  uint64_t len = rd_var(r);
+  const uint8_t *s;
+  if (len > r->n - r->pos) bad_input();
+  s = r->p + r->pos;
+  r->pos += len;
+  *n = len;
+  return s;
+}
+
+static uint8_t *cstr_copy(const uint8_t *s, uint64_t n) {
+  uint8_t *c = (uint8_t *)malloc(n + 1);
+  if (c == NULL) die("out of memory");
+  if (n) memcpy(c, s, n);
+  c[n] = 0;
+  return c;
+}
+
+static uint64_t rd_fixed_le(Rd *r, unsigned k) {
+  uint64_t v = 0;
+  if (r->n - r->pos < k) bad_input();
+  for (unsigned i = k; i > 0; i--) v = (v << 8) | r->p[r->pos + i - 1];
+  r->pos += k;
+  return v;
+}
+
+/* a literal node, its tag already read (Noema.DataVal.pLit) */
+static V decode_lit(Rd *r, uint64_t h) {
+  switch (h) {
+    case 0: {
+      /* zigzag: even m is m/2, odd m is -(m/2) - 1; outside the int64 range is refused */
+      uint64_t m = rd_var(r), q = m >> 1;
+      if (!(m & 1)) {
+        if (q > (uint64_t)INT64_MAX) outcome_stuck("integer outside 64 bits (C backend)");
+        return mk_int64((int64_t)q);
+      }
+      if (q > (uint64_t)INT64_MAX) outcome_stuck("integer outside 64 bits (C backend)");
+      return mk_int64(-(int64_t)q - 1);
+    }
+    case 1: return mk_bool(0);
+    case 2: return mk_bool(1);
+    case 3: {
+      uint64_t n;
+      const uint8_t *s = rd_bytes(r, &n);
+      return nrt_mk_str(cstr_copy(s, n), n);
+    }
+    case 4: return nrt_mk_unit();
+    case 5: return mk_u(LK_U64, rd_var(r));
+    case 6: return mk_u(LK_U8, rd_var(r));
+    case 7: return mk_u(LK_U16, rd_var(r));
+    case 8: return mk_u(LK_U32, rd_var(r));
+    case 9: return mk_u(LK_I32, rd_var(r));
+    case 10: return mk_u(LK_I64, rd_var(r));
+    case 11: return mk_u(LK_F32, rd_fixed_le(r, 4));
+    case 12: return mk_u(LK_F64, rd_fixed_le(r, 8));
+    case 13: {
+      uint64_t n;
+      const uint8_t *s = rd_bytes(r, &n);
+      return nrt_mk_bytes(cstr_copy(s, n), n);
+    }
+    default: bad_input();
+  }
+  return NULL;
+}
+
+/* the value of a data value's encoding `p[0..n)`, all of it consumed */
+static V decode_data(const uint8_t *p, uint64_t n) {
+  Rd r = { p, n, 0 };
+  uint64_t version, count, i;
+  Sig *tb;
+  Frame *st = NULL;
+  uint64_t sp = 0, scap = 0;
+  V val;
+  version = rd_var(&r);
+  if (version != 1) bad_input();
+  count = rd_var(&r);
+  if (count > n) bad_input();
+  tb = (Sig *)calloc(count ? count : 1, sizeof(Sig));
+  if (tb == NULL) die("out of memory");
+  for (i = 0; i < count; i++) {
+    uint64_t tn;
+    const uint8_t *ts = rd_bytes(&r, &tn);
+    tb[i].name = cstr_copy(ts, tn);
+    tb[i].k = rd_var(&r);
+    tb[i].arity = rd_var(&r);
+  }
+  for (;;) {
+    uint64_t h = rd_var(&r);
+    if (h < 14) {
+      val = decode_lit(&r, h);
+    } else {
+      uint64_t j = h - 14;
+      if (j >= count) bad_input();
+      if (tb[j].arity == 0) {
+        val = nrt_con(tb[j].k, tb[j].name, 0, NULL);
+      } else {
+        if (sp == scap) {
+          scap = scap ? 2 * scap : 16;
+          st = (Frame *)realloc(st, scap * sizeof(Frame));
+          if (st == NULL) die("out of memory");
+        }
+        st[sp].sig = j;
+        st[sp].arity = tb[j].arity;
+        st[sp].filled = 0;
+        st[sp].fields = (V *)calloc(tb[j].arity, sizeof(V));
+        if (st[sp].fields == NULL) die("out of memory");
+        sp++;
+        continue;
+      }
+    }
+    for (;;) {
+      Frame *f;
+      if (sp == 0) {
+        if (r.pos != r.n) bad_input();
+        return val;
+      }
+      f = &st[sp - 1];
+      f->fields[f->filled++] = val;
+      if (f->filled < f->arity) break;
+      val = nrt_con(tb[f->sig].k, tb[f->sig].name, f->arity, f->fields);
+      free(f->fields);
+      sp--;
+    }
+  }
+}
+
+static V input_value;
+static int input_read = 0;
+
+/* the run-time input (Codegen.Backend.XExpr.inp): read once, from the first line of standard input */
+V nrt_input(void) {
+  uint64_t cap = 256, n = 0, bn = 0, i;
+  int ch;
+  uint8_t *hex, *bytes;
+  if (input_read) return input_value;
+  hex = (uint8_t *)malloc(cap);
+  if (hex == NULL) die("out of memory");
+  while ((ch = getchar()) != EOF && ch != '\n') {
+    if (ch == '\r') continue;
+    if (n == cap) { cap *= 2; hex = (uint8_t *)realloc(hex, cap); if (hex == NULL) die("out of memory"); }
+    hex[n++] = (uint8_t)ch;
+  }
+  if (n % 2 != 0) failp("input: malformed hex");
+  bytes = (uint8_t *)malloc(n / 2 + 1);
+  if (bytes == NULL) die("out of memory");
+  for (i = 0; i < n; i += 2) {
+    int hi = -1, lo = -1;
+    uint8_t a = hex[i], b = hex[i + 1];
+    if (a >= '0' && a <= '9') hi = a - '0'; else if (a >= 'a' && a <= 'f') hi = a - 'a' + 10; else if (a >= 'A' && a <= 'F') hi = a - 'A' + 10;
+    if (b >= '0' && b <= '9') lo = b - '0'; else if (b >= 'a' && b <= 'f') lo = b - 'a' + 10; else if (b >= 'A' && b <= 'F') lo = b - 'A' + 10;
+    if (hi < 0 || lo < 0) failp("input: malformed hex");
+    bytes[bn++] = (uint8_t)(hi * 16 + lo);
+  }
+  input_value = decode_data(bytes, bn);
+  input_read = 1;
+  return input_value;
+}
+
 /* ---- run-time input and the program ---- */
 
 extern uint8_t *main_entry(void);

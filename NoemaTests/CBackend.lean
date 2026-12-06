@@ -169,11 +169,20 @@ def xOfList : List IRExpr → Except String (List Codegen.Backend.XExpr)
   | e :: es => do return (← xOf e) :: (← xOfList es)
 end
 
+/-- The backend's program of an IR program: its entry is evaluated. -/
 def xOfProgram (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
     Except String Codegen.Backend.XProgram := do
   let fs ← xOfList (p.funs.map (·.body))
   let gs ← xOfList (p.globals.map (·.body))
   return .mk fs gs (← xOf p.entry) (xCapsOf eff)
+
+/-- The backend's program of an IR program whose entry is a function of the run-time input: the
+entry is applied to the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/
+def xOfProgramInput (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String Codegen.Backend.XProgram := do
+  let fs ← xOfList (p.funs.map (·.body))
+  let gs ← xOfList (p.globals.map (·.body))
+  return .mk fs gs (.app (← xOf p.entry) .inp) (xCapsOf eff)
 
 /-! ## Mirror → data value (the input of the ingested backend) -/
 
@@ -202,6 +211,7 @@ def dExpr : Codegen.Backend.XExpr → DataVal
   | .ifx c t e => .con "lean.Codegen.Backend.XExpr" 9 [dExpr c, dExpr t, dExpr e]
   | .perf op a => .con "lean.Codegen.Backend.XExpr" 10 [dNats op, dExpr a]
   | .fl m => .con "lean.Codegen.Backend.XExpr" 11 [dNats m]
+  | .inp => .con "lean.Codegen.Backend.XExpr" 12 []
 def dExprs : List Codegen.Backend.XExpr → DataVal
   | [] => .con "lean.List" 0 []
   | e :: es => .con "lean.List" 1 [dExpr e, dExprs es]
@@ -235,14 +245,22 @@ def ingestBackend : IO (Except String (List (ObjId × SemObject))) := do
   | .ok es => return .ok es
   | .error ds => return .error s!"translate: {ds.length} errors"
 
-/-- The C text of an IR program, computed by the ingested backend on the reference machine. -/
-def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
-    Except String String := do
-  let xp ← xOfProgram p eff
+/-- The C text of a backend program, computed by the ingested backend on the reference machine. -/
+def emitOf (objs : List (ObjId × SemObject)) (xp : Codegen.Backend.XProgram) : Except String String := do
   let snap := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) Snapshot.empty
   let prog := snap.toProgram
   match (Noema.run prog 100000000000 (applyConfig (.ref "lean.Codegen.Backend.emitC" []) (dProgram xp).toValue)).1 with
   | .value (.lit (.str c)) => return c
   | _ => throw "emitC: the backend did not return a string"
+
+/-- The C text of an IR program (its entry evaluated). -/
+def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String String := do
+  emitOf objs (← xOfProgram p eff)
+
+/-- The C text of an IR program whose entry is applied to the run-time input. -/
+def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String String := do
+  emitOf objs (← xOfProgramInput p eff)
 
 end NoemaTests.CBackend
