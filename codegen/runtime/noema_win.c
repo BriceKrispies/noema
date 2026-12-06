@@ -408,7 +408,7 @@ void nwin_show(int visible) {
 }
 
 /* pumps the window messages that are waiting, then returns the events since the last poll as
- * UTF-8 text (malloc'd, NUL-terminated; *n is its length). */
+ * UTF-8 text (malloc'd, NUL-terminated; *n is its length; NULL when memory runs out). The caller frees it. */
 char *nwin_poll(uint64_t *n) {
   MSG m;
   char *out;
@@ -423,10 +423,74 @@ char *nwin_poll(uint64_t *n) {
     nwin_ev_append(line, (size_t)len);
   }
   out = (char *)malloc(nwin_ev_len + 1);
-  if (out == NULL) { *n = 0; return (char *)""; }
+  if (out == NULL) { *n = 0; return NULL; }
   if (nwin_ev_len) memcpy(out, nwin_ev, nwin_ev_len);
   out[nwin_ev_len] = 0;
   *n = nwin_ev_len;
   nwin_ev_len = 0;
   return out;
+}
+
+/* seeds the restored windowed rectangle of a window (host.window.restore). The caller persists it;
+ * the shim keeps it for this process only. */
+int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b) {
+  nwin_slot *s = nwin_find(h);
+  if (s == NULL) return -1;
+  if (r < l || b < t) return -2;
+  s->saved.left = (LONG)l;
+  s->saved.top = (LONG)t;
+  s->saved.right = (LONG)r;
+  s->saved.bottom = (LONG)b;
+  s->saved_ok = 1;
+  return 0;
+}
+
+/* stretches a BGRA frame (32 bits a pixel, top row first, width * height * 4 bytes) to the client area
+ * (host.window.present). A window with an empty client area (minimised) is not an error. */
+int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n) {
+  nwin_slot *s = nwin_find(h);
+  RECT client;
+  HDC dc;
+  BITMAPINFO bi;
+  if (s == NULL) return -1;
+  if (width <= 0 || height <= 0 || width > NWIN_EDGE_MAX || height > NWIN_EDGE_MAX) return -2;
+  if (n != (uint64_t)width * (uint64_t)height * 4u) return -2;
+  if (GetClientRect(s->hwnd, &client) == 0) return -2;
+  if (client.right <= 0 || client.bottom <= 0) return 0;
+  memset(&bi, 0, sizeof bi);
+  bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bi.bmiHeader.biWidth = (LONG)width;
+  bi.bmiHeader.biHeight = -(LONG)height;   /* negative: top row first */
+  bi.bmiHeader.biPlanes = 1;
+  bi.bmiHeader.biBitCount = 32;
+  bi.bmiHeader.biCompression = BI_RGB;
+  dc = GetDC(s->hwnd);
+  if (dc == NULL) return -2;
+  StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, (int)width, (int)height, pixels, &bi,
+                DIB_RGB_COLORS, SRCCOPY);
+  ReleaseDC(s->hwnd, dc);
+  return 0;
+}
+
+/* the native handles of a window, for the device family's Vulkan surface (WG-6309): the HWND of a
+ * handle (NULL when it names no live window) and the HINSTANCE of the process. */
+void *nwin_native_of(int64_t h) {
+  nwin_slot *s = nwin_find(h);
+  return s == NULL ? NULL : (void *)s->hwnd;
+}
+
+void *nwin_instance(void) {
+  return (void *)GetModuleHandleW(NULL);
+}
+
+/* the pointer's position in a window's client area, in pixels (it may lie outside the client area). */
+int nwin_pointer(int64_t h, int64_t *x, int64_t *y) {
+  nwin_slot *s = nwin_find(h);
+  POINT p;
+  if (s == NULL) return -1;
+  if (GetCursorPos(&p) == 0) return -2;
+  if (ScreenToClient(s->hwnd, &p) == 0) return -2;
+  *x = (int64_t)p.x;
+  *y = (int64_t)p.y;
+  return 0;
 }

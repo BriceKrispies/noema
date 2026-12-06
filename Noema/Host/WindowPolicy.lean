@@ -114,7 +114,14 @@ def afterDef : DefId × Ty × NExpr :=
   ("window.after", fnTy [iTy, iTy, iTy] iTy,
    lams [("requested", iTy), ("event", iTy), ("arg", iTy)] iTy afterBody)
 
+/-- Look-button consent: while the look button is held the pointer is held (2), whatever was
+requested; when it is released the requested mode applies again. -/
+def lookDef : DefId × Ty × NExpr :=
+  ("window.look", fnTy [iTy, iTy] iTy,
+   lams [("requested", iTy), ("lookDown", iTy)] iTy
+     (.ite (N.eq (N.v "lookDown") (N.int 1)) (N.int 2) (N.v "requested")))
+
 /-- Every policy definition, for a snapshot. -/
-def defs : List (DefId × Ty × NExpr) := [placeDef, appliedDef, afterDef]
+def defs : List (DefId × Ty × NExpr) := [placeDef, appliedDef, afterDef, lookDef]
 
 end Noema.Host.Window
