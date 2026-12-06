@@ -646,14 +646,18 @@ static uint64_t noema_dv_result_length;
 /* Errors                                                                      */
 /* ------------------------------------------------------------------------ */
 
-static int noema_dv_refuse(noema_dv_error *error, uint32_t phase, uint32_t reason, uint32_t index)
+/* The function that last refused, named in the log with the pipeline detail. */
+static const char *noema_dv_refused_in;
+static int noema_dv_refuse_in(const char *where, noema_dv_error *error, uint32_t phase, uint32_t reason, uint32_t index)
 {
+  noema_dv_refused_in = where;
   error->phase = phase;
   error->reason = reason;
   error->native = 0;
   error->index = index;
   return 1;
 }
+#define noema_dv_refuse(...) noema_dv_refuse_in(__func__, __VA_ARGS__)
 
 static int noema_dv_vkfail(noema_dv_error *error, uint32_t phase, int32_t result, uint32_t index)
 {
@@ -2320,6 +2324,13 @@ static int noema_dv_create_compute(noema_dv_session *s, noema_dv_pipeline *pipel
 }
 
 /* One row of the pipeline table (see FxDevData.lean `Pipe`). */
+/* The check that refused the last pipeline table, named for the log (which pipeline, which condition). */
+static char noema_dv_why[200];
+static void noema_dv_why_set(const char *what, uint64_t a, uint64_t b2)
+{
+  snprintf(noema_dv_why, sizeof noema_dv_why, "%s %llu %llu", what, (unsigned long long)a, (unsigned long long)b2);
+}
+
 static void noema_dv_read_pipeline(noema_dv_cur *c, noema_dv_pipeline *p)
 {
   uint64_t length;
@@ -2360,21 +2371,24 @@ static int noema_dv_pipeline_sound(const noema_dv_session *s, const noema_dv_pip
 {
   uint32_t target;
 
-  if (p->kind > 1u || p->layout >= s->layout_count || p->spv[0] == NULL || p->spv[0][0] == '\0'
-      || p->entry[0] == NULL || p->entry[0][0] == '\0') {
-    return 0;
-  }
+  if (p->kind > 1u) { noema_dv_why_set("pipeline kind out of range: id kind", p->id, p->kind); return 0; }
+  if (p->layout >= s->layout_count) { noema_dv_why_set("pipeline layout index out of range: id layout", p->id, p->layout); return 0; }
+  if (p->spv[0] == NULL || p->spv[0][0] == '\0') { noema_dv_why_set("pipeline has no first module name: id", p->id, 0); return 0; }
+  if (p->entry[0] == NULL || p->entry[0][0] == '\0') { noema_dv_why_set("pipeline has no first entry name: id", p->id, 0); return 0; }
   if (p->kind == 1u && p->spv[1] != NULL && p->spv[1][0] != '\0' && (p->entry[1] == NULL || p->entry[1][0] == '\0')) {
+    noema_dv_why_set("pipeline second stage has no entry name: id", p->id, 0);
     return 0;
   }
   if (p->kind == 1u) {
     if (p->ds_present != 0 && noema_dv_format_of(p->ds_format) == NULL) {
+      noema_dv_why_set("pipeline depth format unknown: id format", p->id, p->ds_format);
       return 0;
     }
     for (target = 0; target < p->target_count; target += 1) {
       const noema_dv_target *t = &p->targets[target];
 
       if (t->format > 12u || t->color_src > 12u || t->color_dst > 12u || t->alpha_src > 12u || t->alpha_dst > 12u) {
+        noema_dv_why_set("pipeline target field out of range: id target", p->id, target);
         return 0;
       }
     }
@@ -2397,6 +2411,7 @@ static int noema_dv_op_create_pipelines(noema_dv_session *s, noema_dv_cur *c, no
   uint32_t entry;
 
   if (s->have_pipelines != 0 || s->have_bgls == 0) {
+    noema_dv_why_set("pipelines op in the wrong state: have_pipelines have_bgls", (uint64_t)s->have_pipelines, (uint64_t)s->have_bgls);
     return noema_dv_refuse(error, phase, NOEMA_DV_R_BAD_STATE, op_index);
   }
   np = noema_dv_count(c, 20);
@@ -2414,6 +2429,8 @@ static int noema_dv_op_create_pipelines(noema_dv_session *s, noema_dv_cur *c, no
   if (pipelines == NULL || c->bad != 0) {
     uint32_t reason = c->bad == 2 ? NOEMA_DV_R_UNSUPPORTED_FEATURE
                                   : (pipelines == NULL ? NOEMA_DV_R_OUT_OF_MEMORY : NOEMA_DV_R_BAD_STATE);
+
+    noema_dv_why_set(c->bad != 0 ? "pipeline table unreadable: words read, words in op" : "pipeline table allocation failed", c->at, c->n);
 
     for (at = 0; pipelines != NULL && at < np; at += 1) {
       free(pipelines[at].spv[0]); free(pipelines[at].spv[1]);
@@ -3878,6 +3895,20 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
   fflush(file);
 }
 
+/* One line of text (no format) in the op log. */
+void noema_dv_log_text(const char *text)
+{
+  noema_dv_log("  why: ", 0, 0, 0, 0);
+  while (*text != 0) {
+    char one[2];
+    one[0] = *text;
+    one[1] = 0;
+    noema_dv_log(one[0] == '%' ? "%%" : one, 0, 0, 0, 0);
+    text += 1;
+  }
+  noema_dv_log("\n", 0, 0, 0, 0);
+}
+
 /* A native crash or an abort names itself in the op log. */
 static long __stdcall noema_dv_crash(void *info)
 {
@@ -3939,6 +3970,8 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     if (code < 40u || code >= 60u) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
     if (noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index) != 0) {
       noema_dv_log("session %llu op %llu failed: reason %llu native %llu\n", plan[0], code, error.reason, (uint64_t)(uint32_t)error.native);
+      noema_dv_log_text(noema_dv_refused_in == NULL ? "" : noema_dv_refused_in);
+      if (code == NOEMA_DV_OP_CREATE_PIPELINES) noema_dv_log_text(noema_dv_why);
       out->ok = 0;
       out->phase = error.phase;
       out->reason = error.reason;

@@ -170,17 +170,38 @@ def bundleCmd (repo out : String) : IO UInt32 := do
 
 /-- The same unit with a machine that touches no Vulkan and a driver that replays recorded commands
 (`plugins/nyn/harness/dev_smoke.c`, `scripts/devtrace.py`): the agreement run of the logic and the glue. -/
-def smokeCmd (repo out : String) : IO UInt32 := do
+def smokeCmd (repo out : String) (real : Bool := false) : IO UInt32 := do
   let gen ← match ← emitText with
     | .ok t => pure t
     | .error e => do IO.println s!"FAIL {e}"; return 1
   let r := System.FilePath.mk repo
   let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
-  let text := "#define NOEMA_FX_ENTRY_RECORD 1\n#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
-    (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
-    (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++
-    (← inl "plugins/nyn/harness/dev_stub.c") ++ "\n" ++ (← inl "plugins/nyn/executor/nyn_window_input.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "\n" ++
+  let pre := if real then "#define DEV_REAL 1
+" else ""
+  let machine ← if real then
+      pure ((← rd "out/devtrace/vkfake.h") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "
+" ++ (← inl "plugins/nyn/harness/dev_real.c"))
+    else pure ""
+  let text := pre ++ "#define NOEMA_FX_ENTRY_RECORD 1
+#define NRT_LIBRARY 1
+" ++ (← rd "codegen/runtime/noema_rt.c") ++ "
+" ++ (← rd "codegen/runtime/noema_win.c") ++ "
+" ++
+    (← rd "codegen/runtime/noema_fx_file.c") ++ "
+" ++ gen ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "
+" ++
+    (← inl "codegen/runtime/noema_fx_vk.c") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "
+" ++ machine ++ "
+" ++
+    (← inl "plugins/nyn/harness/dev_stub.c") ++ "
+" ++ (← inl "plugins/nyn/executor/nyn_window_input.c") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_device_glue.c") ++ "
+" ++
     (← inl "plugins/nyn/harness/dev_smoke.c")
   IO.FS.writeFile out text
   IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
@@ -191,4 +212,5 @@ def main (args : List String) : IO UInt32 :=
   | ["emit", out] => emitCmd out
   | ["bundle", repo, out] => bundleCmd repo out
   | ["smoke", repo, out] => smokeCmd repo out
+  | ["smoke-real", repo, out] => smokeCmd repo out true
   | _ => do IO.println "usage: noema-fxdevemit emit OUT.c | bundle REPO OUT.c"; return 2

@@ -6,6 +6,7 @@
  */
 #include "noema_fx_device.h"
 
+#ifndef DEV_REAL
 static uint64_t stub_plans, stub_ops;
 static uint8_t stub_bytes[1 << 21];
 static uint64_t stub_n;
@@ -31,6 +32,10 @@ const uint8_t *noema_dev_bytes(uint64_t *n) {
   return stub_bytes;
 }
 
+#else
+static uint64_t stub_plans, stub_ops;
+#endif
+
 /* the runtime's allocator, as the file-family harness stands it in */
 void *nyn_buffer_alloc(size_t bytes, size_t align, nyn_arena_kind arena_kind) {
   (void)align; (void)arena_kind;
@@ -41,4 +46,6 @@ void nyn_buffer_release(void *ptr, size_t bytes, nyn_arena_kind arena_kind) {
   free(ptr);
 }
 
+#ifndef DEV_REAL
 void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { (void)format; (void)a; (void)b; (void)c; (void)d; }
+#endif
