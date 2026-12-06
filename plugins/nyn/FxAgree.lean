@@ -488,11 +488,98 @@ def execute (exe : System.FilePath) (dir : System.FilePath) (c : Case) : IO Outc
   let cfg : Sandbox.SandboxConfig :=
     { memoryLimitBytes := 1024 * 1024 * 1024, cpuLimitMs := 120000, wallTimeoutMs := 120000,
       grants := [{ path := (← IO.FS.realPath dir).toString, write := true }] }
-  let r ← Sandbox.launch (← IO.FS.realPath exe).toString [] (c.script root) cfg
+  -- the Noema build holds no file authority but the scratch directory it is given (WG-6426); the
+  -- reference build ignores the switches
+  let native := (← IO.FS.realPath dir).toString
+  let r ← Sandbox.launch (← IO.FS.realPath exe).toString ["--allow-read", native, "--allow-write", native]
+    (c.script root) cfg
   IO.FS.writeFile (dir.toString ++ ".out") r.stdout
   IO.FS.writeFile (dir.toString ++ ".err") r.stderr
   return { exit := r.exitCode, stdout := r.stdout, stderr := r.stderr, tree := ← tree dir,
            limit := r.timedOut || r.memoryLimitHit || r.cpuLimitHit }
+
+/-! ## Refusals (WG-6426)
+
+nyn's executor has no notion of authority, so these have no reference run.  The Noema build is given
+`read` and `write` roots (directories under the scratch directory, `--allow-read` and `--allow-write`)
+and a request outside them, or one the path normaliser refuses, must end the run with the authority
+denial (exit 12, the outcome naming `reason`), leaving every file as the setup made it. -/
+
+structure Refusal where
+  name : String
+  setup : List (String × Option ByteArray) := []
+  read : List String := []
+  write : List String := []
+  script : String → String
+  reason : String := "not authorized by requested, permitted and granted authority"
+
+def refusals : List Refusal :=
+  let r (name : String) (read write : List String) (reason : String)
+      (f : String → List String) : Refusal :=
+    { name := name, setup := [("g/f.txt", some (bs "inside")), ("o/f.txt", some (bs "outside")), ("gx/f.txt", some (bs "sibling"))],
+      read := read, write := write, script := fun root => run (f root), reason := reason }
+  let ok := "not authorized by requested, permitted and granted authority"
+  let comp := "rejected path component"
+  [ r "refuse: read outside the root" ["g"] [] ok fun s => [fileB 0 1 (under s "o/f.txt"), "RUN"],
+    r "refuse: read with no root at all" [] [] ok fun s => [fileB 0 2 (under s "g/f.txt"), "RUN"],
+    r "refuse: read with only a write root" [] ["g"] ok fun s => [fileB 0 3 (under s "g/f.txt"), "RUN"],
+    r "refuse: write outside the write root" [] ["g"] ok fun s =>
+      [fileB 1 4 (inlineWrite (under s "o/new.txt") (bs "x")), "RUN"],
+    r "refuse: write with only a read root" ["g"] [] ok fun s =>
+      [fileB 1 5 (inlineWrite (under s "g/new.txt") (bs "x")), "RUN"],
+    r "refuse: replace outside the write root" [] ["g"] ok fun s =>
+      [fileB 2 6 (inlineWrite (under s "o/r.txt") (bs "x")), "RUN"],
+    r "refuse: parents outside the write root" [] ["g"] ok fun s =>
+      [fileB 3 7 (inlineWrite (under s "o/a/b/c.txt") (bs "x")), "RUN"],
+    r "refuse: ranged read outside the root" ["g"] [] ok fun s =>
+      [fileB 8 8 (rangePayload 0 3 (under s "o/f.txt")), "RUN"],
+    r "refuse: asynchronous read outside the root" ["g"] [] ok fun s =>
+      [cmd 4 10 9 [.h (rangePayload 0 3 (under s "o/f.txt"))], "PRUN", "WAIT 300", "TAKE"],
+    r "refuse: by-reference read outside the root" ["g"] [] ok fun s =>
+      [fileB 4 10 (under s "o/f.txt"), "RUN"],
+    r "refuse: a sibling that has the root as a text prefix" ["g"] [] ok fun s =>
+      [fileB 0 11 (under s "gx/f.txt"), "RUN"],
+    r "refuse: the root's parent" ["g"] [] ok fun s => [fileB 0 12 (bs s), "RUN"],
+    r "refuse: a .. escape" ["g"] [] comp fun s => [fileB 0 13 (under s "g/../o/f.txt"), "RUN"],
+    r "refuse: a . component" ["g"] [] comp fun s => [fileB 0 14 (under s "g/./f.txt"), "RUN"],
+    r "refuse: an alternate data stream" ["g"] [] comp fun s => [fileB 0 15 (under s "g/f.txt:stream"), "RUN"],
+    r "refuse: a device name" ["g"] [] comp fun s => [fileB 0 16 (under s "g/NUL"), "RUN"],
+    r "refuse: a device name with an extension" ["g"] [] comp fun s => [fileB 0 17 (under s "g/con.txt"), "RUN"],
+    r "refuse: the device namespace" ["g"] [] comp fun s => [fileB 0 18 (bs ("//./" ++ s ++ "/g/f.txt")), "RUN"],
+    r "refuse: the extended-length namespace" ["g"] [] comp fun s => [fileB 0 19 (bs ("//?/" ++ s ++ "/g/f.txt")), "RUN"],
+    r "refuse: a UNC path without a UNC root" ["g"] [] ok fun _ => [fileB 0 20 (bs "//server/share/f.txt"), "RUN"],
+    r "refuse: a relative path" ["g"] [] "native path must be absolute" fun _ => [fileB 0 21 (bs "g/f.txt"), "RUN"],
+    r "refuse: a drive-relative path" ["g"] [] "drive-relative path refused" fun _ => [fileB 0 22 (bs "C:f.txt"), "RUN"],
+    r "refuse: the bare drive root" ["g"] [] comp fun _ => [fileB 0 23 (bs "C:/"), "RUN"],
+    r "refuse: a trailing separator" ["g"] [] comp fun s => [fileB 0 24 (bs (s ++ "/g/")), "RUN"],
+    r "refuse: a doubled separator" ["g"] [] comp fun s => [fileB 0 25 (bs (s ++ "/g//f.txt")), "RUN"]
+  ]
+
+def executeRefusal (exe : System.FilePath) (dir : System.FilePath) (c : Refusal) : IO (List String) := do
+  IO.FS.createDirAll dir
+  for (rel, data) in c.setup do
+    match data with
+    | none => IO.FS.createDirAll (dir / rel)
+    | some d =>
+      if let some p := (dir / rel).parent then IO.FS.createDirAll p
+      IO.FS.writeBinFile (dir / rel) d
+  let root := (← IO.FS.realPath dir).toString.replace "\\" "/"
+  let native := (← IO.FS.realPath dir).toString
+  let before ← tree dir
+  let switches := (c.read.flatMap fun d => ["--allow-read", native ++ "/" ++ d]) ++
+    (c.write.flatMap fun d => ["--allow-write", native ++ "/" ++ d])
+  let cfg : Sandbox.SandboxConfig :=
+    { memoryLimitBytes := 1024 * 1024 * 1024, cpuLimitMs := 120000, wallTimeoutMs := 120000,
+      grants := [{ path := native, write := true }] }
+  let r ← Sandbox.launch (← IO.FS.realPath exe).toString switches (c.script root) cfg
+  let after ← tree dir
+  let mut why : List String := []
+  if r.exitCode != 12 then why := why ++ [s!"exit {r.exitCode}, expected 12 (authority denied)"]
+  unless (r.stdout.splitOn c.reason).length > 1 do
+    why := why ++ [s!"the outcome does not name '{c.reason}': {r.stdout.take 300}"]
+  if before != after then why := why ++ ["the files changed"]
+  return why
+
 
 def firstDiff (a b : String) : String :=
   let la := a.splitOn "\n"
@@ -554,7 +641,17 @@ def main (args : List String) : IO UInt32 := do
     else
       failed := failed + 1
       IO.println s!"FAIL {c.name}: {"; ".intercalate why}"
-  IO.println s!"{passed} agree, {failed} differ, of {selected.length} cases (artifacts in {base})"
+  let chosen := refusals.filter fun c => args.isEmpty || args.contains c.name
+  let mut refused := 0
+  for (c, idx) in chosen.zip (List.range chosen.length) do
+    let why ← executeRefusal noeExe (base / "refuse" / s!"{idx}") c
+    if why.isEmpty then
+      refused := refused + 1
+      IO.println s!"PASS {c.name}"
+    else
+      failed := failed + 1
+      IO.println s!"FAIL {c.name}: {"; ".intercalate why}"
+  IO.println s!"{passed} agree, {failed} differ, of {selected.length} cases; {refused} refusals of {chosen.length} (artifacts in {base})"
   return if failed == 0 then 0 else 1
 
 end FxAgree

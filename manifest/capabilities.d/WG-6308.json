@@ -11,7 +11,7 @@
       "NoemaShell.Sandbox"
     ],
     "limitations": [
-      "The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
+      "Path-naming file kinds are scoped by granted roots since WG-6426 (a unit-subject grant needs the operator flag); poll, stream and memory kinds keep the unit subject",
       "host.mem.read copies any address the program names: the grant is whole-process-memory read authority (the by-reference requests of nyn's protocol need it)",
       "The reference machine answers these operations only with a refusal; the C executor performs them"
     ]

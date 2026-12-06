@@ -39,6 +39,7 @@ def consOkC : Constraint → Bool
   | ⟨_, .intRange lo hi⟩ => decide (int64Min ≤ lo ∧ lo ≤ int64Max ∧ int64Min ≤ hi ∧ hi ≤ int64Max)
   | ⟨_, .strMaxLen n⟩ => decide (n < 18446744073709551616)
   | ⟨_, .pathUnder rs⟩ => rs.all pathOk
+  | ⟨_, .nativeUnder rs⟩ => rs.all fun r => (Authority.parseNative r).toOption.isSome
   | ⟨_, .strIn _⟩ => true
 
 /-- Policies the generator accepts. -/
@@ -69,16 +70,18 @@ def consInit (g j : Nat) : Constraint → String
   | ⟨f, .strIn xs⟩ => s!"\{{cStr f}, GATE_STR_IN, 0, 0, 0, {xs.length}, G{g}_K{j}}"
   | ⟨f, .strMaxLen n⟩ => s!"\{{cStr f}, GATE_STR_MAXLEN, 0, 0, {n}ULL, 0, 0}"
   | ⟨f, .pathUnder rs⟩ => s!"\{{cStr f}, GATE_PATH_UNDER, 0, 0, 0, {rs.length}, G{g}_K{j}}"
+  | ⟨f, .nativeUnder rs⟩ => s!"\{{cStr f}, GATE_NATIVE_UNDER, 0, 0, 0, {rs.length}, G{g}_K{j}}"
 
 def consStrs : Constraint → List String
   | ⟨_, .strIn xs⟩ => xs
   | ⟨_, .pathUnder rs⟩ => rs
+  | ⟨_, .nativeUnder rs⟩ => rs
   | _ => []
 
 def grantDecls (g : Nat) (gr : Grant) : String :=
   let strTables := String.join ((gr.cons.zipIdx).map fun (k, j) =>
     match k.c with
-    | .strIn _ | .pathUnder _ => arrDecl "gate_str" s!"G{g}_K{j}" ((consStrs k).map cStr)
+    | .strIn _ | .pathUnder _ | .nativeUnder _ => arrDecl "gate_str" s!"G{g}_K{j}" ((consStrs k).map cStr)
     | _ => "")
   strTables ++ arrDecl "gate_constraint" s!"G{g}_C" ((gr.cons.zipIdx).map fun (k, j) => consInit g j k)
 

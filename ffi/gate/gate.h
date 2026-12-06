@@ -23,12 +23,12 @@ typedef struct { gate_str name; size_t nargs; const gate_val *args; } gate_cmd;
 typedef struct { gate_str name; int ty; } gate_field;
 typedef struct { gate_str name; size_t nfields; const gate_field *fields; } gate_cmddecl;
 
-enum { GATE_INT_RANGE = 0, GATE_STR_IN = 1, GATE_STR_MAXLEN = 2, GATE_PATH_UNDER = 3 };
+enum { GATE_INT_RANGE = 0, GATE_STR_IN = 1, GATE_STR_MAXLEN = 2, GATE_PATH_UNDER = 3, GATE_NATIVE_UNDER = 4 };
 typedef struct {
   gate_str field; int kind;
   int64_t lo, hi;            /* GATE_INT_RANGE */
   uint64_t maxlen;           /* GATE_STR_MAXLEN */
-  size_t nstrs; const gate_str *strs;  /* GATE_STR_IN, GATE_PATH_UNDER */
+  size_t nstrs; const gate_str *strs;  /* GATE_STR_IN, GATE_PATH_UNDER, GATE_NATIVE_UNDER (the roots) */
 } gate_constraint;
 typedef struct { gate_str cmd; size_t ncons; const gate_constraint *cons; } gate_grant;
 

@@ -1,0 +1,24 @@
+[
+  {
+    "capability": "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots",
+    "status": "partial",
+    "modules": [
+      "Noema.Authority.NativePath",
+      "Noema.Authority.Scoped",
+      "Noema.Authority.Host",
+      "Noema.Authority.Policy",
+      "Noema.Gate.Filter",
+      "codegen/runtime/noema_rt.c",
+      "codegen/runtime/noema_fx_file.c",
+      "ffi/gate",
+      "NoemaTests.GateTest",
+      "NynPlugin.FxAgree"
+    ],
+    "limitations": [
+      "There is no network executor: the C runtime denies every network kind and the reference machine answers an authorized one with networkRefused; the policy is checked by authorize only.",
+      "The open-time link check is tested (noema-fxagree: 180 agreement cases, 25 refusals), not proved; it relies on the file system's account of a handle's name.",
+      "Move, remove and parent-directory creation name the path again after the check, so a swap between check and call is a residual window.",
+      "Comparison is case-sensitive below the drive letter and 8.3 short names are not folded: a differently spelled path is refused (fail closed)."
+    ]
+  }
+]

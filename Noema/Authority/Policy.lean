@@ -1,6 +1,7 @@
 import Noema.Authority.Host
 import Noema.Authority.Path
 import Noema.Authority.Net
+import Noema.Authority.NativePath
 /-!
 # Authority: capabilities, policies and the pure `authorize` decision
 
@@ -27,6 +28,8 @@ inductive Subject where
   | path (cs : List String)
   | net (h : Host) (port : Nat)
   | name (h : Host)
+  /-- both paths of a move (WG-6426): each must be in scope -/
+  | pair (a b : List String)
   deriving DecidableEq, Repr
 
 /-- The extent of a grant. -/
@@ -47,6 +50,7 @@ def Scope.covers : Scope → Subject → Bool
   | .any, _ => true
   | .unscoped, .unit => true
   | .path root, .path cs => withinScope root cs
+  | .path root, .pair a b => withinScope root a && withinScope root b
   | .net pat lo hi, .net h port => pat.admits h && decide (lo ≤ port) && decide (port ≤ hi)
   | .net pat _ _, .name h => pat.admits h
   | _, _ => false
@@ -88,7 +92,9 @@ theorem Scope.meet_sound {s t u : Scope} {x : Subject} (hm : s.meet t = some u)
         subst hm
         refine ⟨?_, hu⟩
         cases x <;> simp_all only [Scope.covers, withinScope, decide_eq_true_eq]
-        exact hab.trans hu
+        · exact hab.trans hu
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at hu ⊢
+          exact ⟨hab.trans hu.1, hab.trans hu.2⟩
       · split at hm
         · rename_i hba0
           have hba := of_decide_eq_true hba0
@@ -96,7 +102,9 @@ theorem Scope.meet_sound {s t u : Scope} {x : Subject} (hm : s.meet t = some u)
           subst hm
           refine ⟨hu, ?_⟩
           cases x <;> simp_all only [Scope.covers, withinScope, decide_eq_true_eq]
-          exact hba.trans hu
+          · exact hba.trans hu
+          · simp only [Bool.and_eq_true, decide_eq_true_eq] at hu ⊢
+            exact ⟨hba.trans hu.1, hba.trans hu.2⟩
         · cases hm
   | net p l₁ h₁ =>
     cases t with
@@ -113,6 +121,7 @@ theorem Scope.meet_sound {s t u : Scope} {x : Subject} (hm : s.meet t = some u)
         cases x with
         | unit => simp [Scope.covers] at hu
         | path _ => simp [Scope.covers] at hu
+        | pair _ _ => simp [Scope.covers] at hu
         | name h =>
           simp only [Scope.covers] at hu ⊢
           exact HostPat.meet_sound hp hu
@@ -230,6 +239,12 @@ def subjectOf (k : Kind) (arg : Value) : Except String Subject :=
   | none => .error "malformed host request argument"
   | some .unit => .ok .unit
   | some (.path p) => (parsePath p).map .path
+  | some (.native p) => (parseNative p).map .path
+  | some (.nativePair a b) =>
+      match parseNative a, parseNative b with
+      | .ok ca, .ok cb => .ok (.pair ca cb)
+      | .error e, _ => .error e
+      | _, .error e => .error e
   | some (.name h) => (parseHost h).map .name
   | some (.net h port) =>
       match parseHost h, parsePort port with

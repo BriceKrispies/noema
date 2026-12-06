@@ -1,4 +1,5 @@
 import Noema.Gate.Wf
+import Noema.Authority.NativePath
 /-!
 # The command gate
 
@@ -45,6 +46,10 @@ inductive Cons where
   | strMaxLen (n : Nat)
   /-- the path lies under one of these roots (component prefix), on a `path` field -/
   | pathUnder (roots : List String)
+  /-- the string is a native absolute path (`Noema.Authority.parseNative`: drive-lettered or UNC, no `..`,
+  stream, device name or link syntax) lying under one of these native roots (each accepted by
+  `parseNative`), on a `str` field (WG-6426) -/
+  | nativeUnder (roots : List String)
   deriving Repr, Inhabited, DecidableEq
 
 structure Constraint where
@@ -93,6 +98,16 @@ def pathOk (p : String) : Bool :=
 /-- `root` is a component-wise prefix of `p`. -/
 def under (root p : String) : Bool := (root.splitOn "/").isPrefixOf (p.splitOn "/")
 
+/-- `s` is a native path (`parseNative` accepts it) under one of the native roots (WG-6426).  A root
+`parseNative` refuses admits nothing. -/
+def nativeUnder (rs : List String) (s : String) : Bool :=
+  match Authority.parseNative s with
+  | .error _ => false
+  | .ok cs => rs.any fun r =>
+      match Authority.parseNative r with
+      | .ok rc => Authority.withinScope rc cs
+      | .error _ => false
+
 /-! ## Typing -/
 
 def intOk (i : Int) : Bool := decide ((-9223372036854775808 : Int) ≤ i ∧ i ≤ 9223372036854775807)
@@ -125,6 +140,7 @@ def consOk (d : CmdDecl) (args : List Val) (k : Constraint) : Bool :=
     | .strIn xs, some (.str s) => xs.contains s
     | .strMaxLen n, some (.str s) => decide (s.utf8ByteSize ≤ n)
     | .pathUnder rs, some (.path p) => rs.any (under · p)
+    | .nativeUnder rs, some (.str p) => nativeUnder rs p
     | _, _ => false
 
 def admits (d : CmdDecl) (g : Grant) (c : Command) : Bool :=
@@ -235,5 +251,43 @@ theorem allow_paths_safe {p : Policy} {c : Command} (h : filter p c = .allow)
   simp only [pathOk, Bool.and_eq_true, List.all_eq_true] at hp
   have := hp.2 x hx
   simp [compOk, hxx] at this
+
+/-! ## Native paths (WG-6426) -/
+
+/-- **A native path constraint admits only a normalised native path in a granted root.** -/
+theorem nativeUnder_sound {rs : List String} {s : String} (h : nativeUnder rs s = true) :
+    ∃ cs r rc, Authority.parseNative s = .ok cs ∧ r ∈ rs ∧ Authority.parseNative r = .ok rc ∧
+      Authority.withinScope rc cs = true := by
+  unfold nativeUnder at h
+  cases hp : Authority.parseNative s with
+  | error e => simp [hp] at h
+  | ok cs =>
+    simp only [hp, List.any_eq_true] at h
+    obtain ⟨r, hr, hm⟩ := h
+    cases hq : Authority.parseNative r with
+    | error e => simp [hq] at hm
+    | ok rc =>
+      simp only [hq] at hm
+      exact ⟨cs, r, rc, rfl, hr, hq, hm⟩
+
+/-- A path `parseNative` refuses (`..`, stream, device, relative, UNC without share) is never under
+any root. -/
+theorem nativeUnder_refuses {rs : List String} {s : String} {e : String}
+    (h : Authority.parseNative s = .error e) : nativeUnder rs s = false := by
+  simp [nativeUnder, h]
+
+/-- No roots, no native path: a constraint without roots denies. -/
+theorem nativeUnder_nil (s : String) : nativeUnder [] s = false := by
+  unfold nativeUnder
+  cases Authority.parseNative s <;> simp
+
+/-- Whatever `nativeUnder` admits lies in the root as the root followed by strict components (no
+`..`, no stream, no device name). -/
+theorem nativeUnder_contained {rs : List String} {s : String} (h : nativeUnder rs s = true) :
+    ∃ r rc cs suffix, r ∈ rs ∧ Authority.parseNative r = .ok rc ∧ Authority.parseNative s = .ok cs ∧
+      cs = rc ++ suffix ∧ ∀ c ∈ suffix, Authority.StrictComp c := by
+  obtain ⟨cs, r, rc, hs, hr, hq, hw⟩ := nativeUnder_sound h
+  obtain ⟨suffix, e, hsc⟩ := Authority.parseNative_within hq hs hw
+  exact ⟨r, rc, cs, suffix, hr, hq, hs, e, hsc⟩
 
 end Noema.Gate

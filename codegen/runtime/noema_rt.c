@@ -2138,6 +2138,123 @@ static void deny(const uint8_t *op, uint64_t n, const char *reason) {
   outcome_denied(op, n, (const uint8_t *)reason, strlen(reason));
 }
 
+/* Noema.Authority.parseNative (WG-6426): a native absolute path is `D:` followed by a separator (D an
+ * ASCII letter, case folded to lower case), or two separators (UNC), then components that are all
+ * valid (`comp_valid`, as parsePath); a UNC path needs a server and a share.  The first component of
+ * the result is the root marker "x:" or "//".  On refusal `*err` is the Lean message, or NULL when
+ * `bad` names the refused component. */
+static const uint8_t nat_unc_mark[2] = { '/', '/' };
+static const uint8_t nat_drive_marks[26][2] = {
+  {'a',':'},{'b',':'},{'c',':'},{'d',':'},{'e',':'},{'f',':'},{'g',':'},{'h',':'},{'i',':'},
+  {'j',':'},{'k',':'},{'l',':'},{'m',':'},{'n',':'},{'o',':'},{'p',':'},{'q',':'},{'r',':'},
+  {'s',':'},{'t',':'},{'u',':'},{'v',':'},{'w',':'},{'x',':'},{'y',':'},{'z',':'} };
+
+static int nat_sep(uint8_t c) { return c == '/' || c == '\\'; }
+
+static int parse_native(const uint8_t *s, uint64_t n, Str **out, uint64_t *nout, Str *bad, const char **err) {
+  static const char *ABS = "native path must be absolute: a drive letter or UNC";
+  uint64_t cap = 8, k = 0, start, i;
+  int unc = 0;
+  Str *cs;
+  *err = NULL;
+  if (n < 3) { *err = ABS; return 0; }
+  if (s[1] == ':') {
+    uint8_t d = s[0];
+    if (!((d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z'))) { *err = "a path with a colon must start with a drive letter"; return 0; }
+    if (!nat_sep(s[2])) { *err = "drive-relative path refused: a drive letter must be followed by a separator"; return 0; }
+    start = 3;
+  } else if (nat_sep(s[0]) && nat_sep(s[1])) {
+    unc = 1;
+    start = 2;
+  } else { *err = ABS; return 0; }
+  cs = (Str *)malloc(cap * sizeof(Str));
+  if (cs == NULL) die("out of memory");
+  if (unc) { cs[0].p = nat_unc_mark; cs[0].n = 2; }
+  else { uint8_t d = s[0]; cs[0].p = nat_drive_marks[(d >= 'a' ? d - 'a' : d - 'A')]; cs[0].n = 2; }
+  k = 1;
+  {
+    uint64_t cstart = start;
+    for (i = start; i <= n; i++) {
+      if (i == n || nat_sep(s[i])) {
+        Str c = { s + cstart, i - cstart };
+        if (!comp_valid(c.p, c.n)) { *bad = c; free(cs); return 0; }
+        if (k == cap) { cap *= 2; cs = (Str *)realloc(cs, cap * sizeof(Str)); if (cs == NULL) die("out of memory"); }
+        cs[k++] = c;
+        cstart = i + 1;
+      }
+    }
+  }
+  if (unc && k < 3) { *err = "UNC path needs a server and a share"; free(cs); return 0; }
+  *out = cs;
+  *nout = k;
+  return 1;
+}
+
+/* The denial text of a refused native path, as Noema.Authority.subjectOf gives it. */
+static void deny_native(const uint8_t *op, uint64_t n, const char *err, const Str *bad) {
+  if (err != NULL) deny(op, n, err);
+  else {
+    uint8_t *q;
+    uint64_t ql;
+    uint8_t *msg;
+    uint64_t mlen;
+    const char *head = "rejected path component ";
+    quote_bytes(bad, &q, &ql);
+    mlen = strlen(head) + ql;
+    msg = (uint8_t *)malloc(mlen + 1);
+    memcpy(msg, head, strlen(head));
+    memcpy(msg + strlen(head), q, ql);
+    msg[mlen] = 0;
+    outcome_denied(op, n, msg, mlen);
+  }
+}
+
+/* A grant made at run time by the operator (WG-6426): `--allow-read DIR`, `--allow-write DIR`.  The
+ * root must be accepted by parse_native; its components are copied.  Returns 1 on success. */
+static int nrt_grant_root(uint64_t kind, const char *path) {
+  Str *cs = NULL;
+  uint64_t nc = 0, i;
+  Str bad;
+  const char *err;
+  if (!parse_native((const uint8_t *)path, strlen(path), &cs, &nc, &bad, &err)) return 0;
+  nrt_auth_cap(kind, 2);
+  for (i = 0; i < nc; i++) {
+    uint8_t *copy = (uint8_t *)malloc(cs[i].n + 1);
+    if (copy == NULL) die("out of memory");
+    memcpy(copy, cs[i].p, cs[i].n);
+    nrt_auth_comp(copy, cs[i].n);
+  }
+  free(cs);
+  return 1;
+}
+
+/* `--allow-read DIR`: host.file.read (24) and host.file.readbegin (28) under DIR. */
+int nrt_allow_read(const char *dir) { return nrt_grant_root(24, dir) && nrt_grant_root(28, dir); }
+/* `--allow-write DIR`: host.file.write (25), move (26) and remove (27) under DIR. */
+int nrt_allow_write(const char *dir) {
+  return nrt_grant_root(25, dir) && nrt_grant_root(26, dir) && nrt_grant_root(27, dir);
+}
+
+/* Consume the access switches of a command line: `--allow-read DIR`, `--allow-write DIR` (each may
+ * repeat).  Other arguments are kept in order.  `--allow-net` is refused: there is no network
+ * executor.  Returns 0 or a message for a refused switch; `*argc` is the new count. */
+const char *nrt_take_switches(int *argc, char **argv) {
+  int out = 1;
+  for (int i = 1; i < *argc; i++) {
+    if (strcmp(argv[i], "--allow-read") == 0 || strcmp(argv[i], "--allow-write") == 0) {
+      int write = argv[i][8] == 'w';
+      if (i + 1 >= *argc) return "a switch needs a directory";
+      i++;
+      if (!(write ? nrt_allow_write(argv[i]) : nrt_allow_read(argv[i])))
+        return "a granted directory must be an absolute drive-lettered or UNC path without '..', streams or device names";
+    } else if (strcmp(argv[i], "--allow-net") == 0) {
+      return "network access is not available: this runtime has no network executor";
+    } else argv[out++] = argv[i];
+  }
+  *argc = out;
+  return NULL;
+}
+
 /* window and input argument shapes (Noema.Authority.rawSubject, all unit subjects): the type name,
  * the constructor's arity and the field kinds ('s' string, 'i' integer, 'b' boolean, 'u' unit) */
 static int con_shape(V arg, const char *ty, uint64_t arity, const char *kinds) {
@@ -2195,11 +2312,22 @@ V ngpu_execute(int k, V arg) __attribute__((weak));
 V nfx_execute(int k, V arg) __attribute__((weak));
 int nfx_shape(int k, V arg) __attribute__((weak));
 
-/* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
-static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
+/* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string),
+ * 3 native path (WG-6426: host.file.read, write, remove, readbegin; the string in `p`), 4 two native
+ * paths (host.file.move; the second in `p2`) */
+static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn, const uint8_t **p2, uint64_t *pn2) {
   Obj *o = O(arg);
   if (k >= 40) return gpu_shape(k, arg) ? 1 : 0;
-  if (k >= 24) return (nfx_shape != NULL && nfx_shape(k, arg)) ? 1 : 0;
+  if (k >= 24) {
+    if (nfx_shape == NULL || !nfx_shape(k, arg)) return 0;
+    switch (k) {
+    case 24: case 25: { V *fs = (V *)o->p; *p = O(fs[0])->p; *pn = O(fs[0])->n1; return 3; }
+    case 28: { V *fs = (V *)o->p; *p = O(fs[1])->p; *pn = O(fs[1])->n1; return 3; }
+    case 27: *p = o->p; *pn = o->n1; return 3;
+    case 26: { V *fs = (V *)o->p; *p = O(fs[0])->p; *pn = O(fs[0])->n1; *p2 = O(fs[1])->p; *pn2 = O(fs[1])->n1; return 4; }
+    default: return 1;
+    }
+  }
   if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
@@ -2460,16 +2588,17 @@ static V window_execute(int k, const uint8_t *op, uint64_t opn, V arg) {
 V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
   int k;
   int shape;
-  const uint8_t *p = NULL;
-  uint64_t pn = 0;
-  Str *cs = NULL;
-  uint64_t nc = 0;
+  const uint8_t *p = NULL, *p2 = NULL;
+  uint64_t pn = 0, pn2 = 0;
+  Str *cs = NULL, *cs2 = NULL;
+  uint64_t nc = 0, nc2 = 0;
   Str bad;
+  const char *nerr = NULL;
   int allowed = 0;
   if (!(n >= 5 && memcmp(op, "host.", 5) == 0)) deny(op, n, "not a host operation");
   k = kind_of_op(op, n);
   if (k < 0) deny(op, n, "unknown host operation");
-  shape = raw_subject(k, arg, &p, &pn);
+  shape = raw_subject(k, arg, &p, &pn, &p2, &pn2);
   if (shape == 0) deny(op, n, "malformed host request argument");
   if (shape == 2) {
     if (!parse_path(p, pn, &cs, &nc, &bad)) {
@@ -2487,13 +2616,21 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
       outcome_denied(op, n, msg, mlen);
     }
   }
+  if (shape == 3 || shape == 4) {
+    if (!parse_native(p, pn, &cs, &nc, &bad, &nerr)) deny_native(op, n, nerr, &bad);
+    if (shape == 4 && !parse_native(p2, pn2, &cs2, &nc2, &bad, &nerr)) deny_native(op, n, nerr, &bad);
+  }
   for (uint64_t c = 0; c < ncaps && !allowed; c++) {
     Cap *cap = &caps[c];
     if (cap->kind != (uint64_t)k) continue;
     if (cap->tag == 0) allowed = 1;
     else if (cap->tag == 1 && shape == 1) allowed = 1;
     else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
+    else if (cap->tag == 2 && shape == 3 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
+    else if (cap->tag == 2 && shape == 4 && within(cap->comp, cap->ncomp, cs, nc) &&
+             within(cap->comp, cap->ncomp, cs2, nc2)) allowed = 1;
   }
+  if (shape == 3 || shape == 4) { free(cs); free(cs2); cs = NULL; cs2 = NULL; }
   if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
   if (k >= 40) {
     if (ngpu_execute == NULL) failp("host.gpu: no GPU executor is linked into this program");
@@ -2765,12 +2902,17 @@ extern uint8_t *main_entry(void);
 
 #if !defined(NRT_LIBRARY) && !defined(NRT_BATCH)
 
-/* Arguments: `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
+/* Arguments: `--allow-read DIR` and `--allow-write DIR` (the only roots the native file kinds reach;
+ * none given: the run has no file authority), `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
  * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
  * cut a large result off). */
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+  {
+    const char *sw = nrt_take_switches(&argc, argv);
+    if (sw != NULL) { fprintf(stderr, "noema runtime: %s\n", sw); return 15; }
+  }
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--fs-root") == 0 && i + 1 < argc) { fs_root = argv[++i]; continue; }
     if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {

@@ -203,6 +203,22 @@ static fx_row fx_families[] = {
 };
 #define FX_ROWS (sizeof fx_families / sizeof fx_families[0])
 
+/* File authority (WG-6426). The part is compiled with no file root granted: it reads and writes only
+ * under the directories the embedding host names, before the first dispatch, with these calls (the
+ * runtime's `nrt_allow_read`, `nrt_allow_write`, `nrt_take_switches`). A root is an absolute
+ * drive-lettered or UNC path without `..`, streams or device names. The valley's executor is given its
+ * three roots: the world and the shader directory to read, the output or serve directory to write.
+ *
+ *   int noema_fx_allow_read(const char *dir);     host.file.read, host.file.readbegin under dir
+ *   int noema_fx_allow_write(const char *dir);    host.file.write, move, remove under dir
+ *   const char *noema_fx_take_switches(int *argc, char **argv);   --allow-read DIR, --allow-write DIR
+ *
+ * The first two return 1 on success and 0 for a root `parseNative` refuses; the switches return NULL on
+ * success, or the message of the refused switch. */
+int noema_fx_allow_read(const char *dir) { return nrt_allow_read(dir) ? 1 : 0; }
+int noema_fx_allow_write(const char *dir) { return nrt_allow_write(dir) ? 1 : 0; }
+const char *noema_fx_take_switches(int *argc, char **argv) { return nrt_take_switches(argc, argv); }
+
 void noema_fx_register_family(uint32_t family, noema_fx_handler handler) {
   size_t row;
   for (row = 0; row < FX_ROWS; row += 1) {

@@ -621,7 +621,7 @@ over a *command schema*; nothing in it knows any particular program.
 **Objects.** A `cmdschema` object (`CmdSchemaDecl`) lists the commands a program may emit, each with
 ordered, named, typed fields: `int` (signed 64-bit), `str` (any bytes) or `path` (a resource path).
 A *policy* (`Noema.Gate.Policy`) is a schema plus *grants*: a command name and constraints on its
-fields (`intRange lo hi`, `strIn set`, `strMaxLen n`, `pathUnder roots`). Fields without a
+fields (`intRange lo hi`, `strIn set`, `strMaxLen n`, `pathUnder roots`, `nativeUnder roots` for a native absolute path in a `str` field, WG-6426). Fields without a
 constraint are unconstrained but still typed.
 
 **The decision.** `Noema.Gate.filter : Policy -> Command -> Decision` is pure and total. It allows a
@@ -828,17 +828,88 @@ Evidence class per row; the rows follow the components the tier and the native p
 
 ## File and stream executor (WG-6308)
 
-**Authority.** Seven host kinds, default-denied like every other: `host.file.read`, `host.file.write`,
-`host.file.move`, `host.file.remove`, `host.file.readbegin`, `host.file.readpoll` and
-`host.stream.write` (runtime kinds 24 to 30). Their subject is the unit: a grant is whole-filesystem
-authority over the native paths the program names, not a scoped path. This is an owner-visible
-decision: the executor opens paths exactly as given (absolute, drive-lettered, relative to the working
-directory), which the scoped `host.fs.*` parser refuses by design, so the OS sandbox is what narrows a
-run that holds the grant. The C runtime decides by argument shape and performs them through
-`codegen/runtime/noema_fx_file.c`.
+**Authority (WG-6426: path-scoped).** Seven host kinds, default-denied like every other:
+`host.file.read`, `host.file.write`, `host.file.move`, `host.file.remove`, `host.file.readbegin`,
+`host.file.readpoll` and `host.stream.write` (runtime kinds 24 to 30). The five kinds that name a path
+(read, write, move, remove, readbegin) have a **native path subject**, not the unit: a grant is
+`⟨kind, path root⟩`, and a request is covered only when `Noema.Authority.parseNative` accepts its path and
+the root is a prefix of its components. A move names two paths and both must lie in one root. The poll and
+the standard-stream kinds name no path and keep the unit subject (`host.stream.write` writes only the
+process's own stdout and stderr). Read access (`host.file.read`, `readbegin`) and write access (`write`,
+`move`, `remove`) are separate kinds, so `--allow-read DIR` never lets a program write.
+
+*Normalisation (`parseNative`, `Noema/Authority/NativePath.lean`).* Accepted: an absolute drive-lettered
+path (`D:` and a separator, `D` an ASCII letter, case folded) or a UNC path (two separators, then server,
+share and more), with `/` or `\`, followed by components that are all valid. Refused, never repaired:
+`..` and `.` components (and any component ending in `.` or a space), alternate data streams and any
+other `:` (`f:s`, `f::$DATA`, `C:name` drive-relative), the device namespaces `\\.\` and `\\?\` (their
+`.` and `?` are not valid server names), reserved device names with or without an extension (`CON`, `NUL`,
+`COM1` to `COM9`, `LPT1` to `LPT9`, the superscript digits), wildcard and control characters, relative and
+rooted-without-drive paths, the bare drive root, empty, doubled and trailing separators, UNC without a
+share. A UNC request is admitted only by a granted UNC root, and a drive root never covers it. A root is
+itself a `parseNative` path with at least one component below the drive, so a whole drive cannot be
+granted. The comparison is lexical and case-sensitive below the drive letter: a request spelled in another
+case than the granted root is refused (fail closed).
+
+*Links and junctions, checked at open time.* A lexical check cannot see a symbolic link, junction or
+reparse point. The executor therefore opens first, asks the open handle for its own name
+(`GetFileInformationByHandle` and `GetFileInformationByHandleEx(FileNameInfo)`: the volume serial number
+and the name the file system holds for the object after every link has been followed), resolves each
+granted root the same way from its own handle, and requires the file's name to lie under a root of the
+request's kind on the same volume. A file created in order to be checked and found outside every root is
+deleted again before anything is written to it. The check is on the handle that is then used, so there is
+no gap for a file. Move and remove check the object they act on (a link is acted on, not followed) and a
+destination that does not exist yet through its parent directory; the system call then names the path
+again, so a swap between the check and the call is **not** covered (residual window, recorded in the
+capability manifest). The directories a `parents` write creates are created only where the lexical path is
+under a granted write root.
+
+*Operator flag for unit-subject file kinds.* Before WG-6426 a grant of a file kind was whole-filesystem
+authority (the unit subject). That grant, or `.any`, on a file kind is now **refused unless the operator
+explicitly enables it**: `OperatorFlags.allowUnscopedFiles` (default off) decides, in the capability plan
+the backend emits (`xCapsOf`, `Policy.forOperator`); with the default no file capability survives unless it
+is a path root, and a file kind granted `.unscoped` covers nothing, since no file request has the unit as
+its subject. The same flag exists for network kinds (`allowUnscopedNet`). Both are proved
+(`forOperator_default_scoped`, `forOperator_allows`, `forOperator_authorize_sound`).
+
+*Network kinds (no executor yet).* `host.net.connect`, `host.net.listen` and `host.net.resolve` have the
+destination `host:port` as subject (`Noema.Authority.Net`: canonical IPv4, lower-case host names, IPv6
+only by exact literal, wildcard rules never reach loopback or private destinations) and are covered only by
+destination rules `.net pat lo hi`. `--allow-net HOST:PORT` grants (`netGrants`) connect to that exact
+port and resolution of that host, never listening; `*.domain:PORT` is the suffix rule. There is no network
+executor: the C runtime knows no network kind and answers every one with a denial, and the reference
+machine answers an authorized one with `networkRefused`. A network request without a matching grant is
+denied by `authorize` before that. Runtime switches: `--allow-read DIR`, `--allow-write DIR` are applied by
+`nrt_take_switches` (a Noema-built executable's `main`, and the executor part's
+`noema_fx_take_switches`); `--allow-net` is refused with a message, because there is nothing to run.
+
+*The nyn executor.* `plugins/nyn/FxEmit.lean`, `FxDevEmit.lean` and `FxGpuEmit.lean` compile the part with
+the file kinds requested and permitted for any root and **no file root granted** (`executorGranted`,
+`executor_no_file_authority`). Started without switches it can read and write nothing. The valley's
+executor is given its three roots by its embedding host: the world and the shader directory to read
+(`noema_fx_allow_read`), the output or serve directory to write (`noema_fx_allow_write`). A request outside
+them ends the run with the authority denial (exit 12), as every other denied request does.
+
+*Theorems* (Lean, axioms `propext`, `Classical.choice`, `Quot.sound` only): `parseNative_idem` (normalisation
+is idempotent), `parseNative_within` (an accepted request within a root is the root followed by strict
+components), `parseNative_refusals`, `unc_needs_unc_root`, `nativeNegatives_refused` (40 negative requests),
+`authorize_file_outside_refused`, `authorize_file_unparsed`, `authorize_move_outside_refused`,
+`authorize_net_outside_refused`, `authorize_net_no_grant` (`default_deny` extended: a request outside every
+granted root or host is denied), `authorize_file_contained`, `attenuate_file_in_both_roots` and
+`attenuate_net_in_both_rules` (attenuation is monotone), `netGrants_never_listen`. What is not proved: the
+C parser and the open-time check are tested against the Lean definition (below), not proved, and the
+open-time check relies on the file system's own account of a handle's name.
+
+*Mirror in the command gate.* `Cons.nativeUnder roots` constrains a `str` field of a gate command to a
+native path under the roots (`Noema.Gate.nativeUnder_sound`, `nativeUnder_refuses`, `nativeUnder_contained`);
+`ffi/gate/gate.c` mirrors it (`GATE_NATIVE_UNDER`). The gate test checks the native cases (accepted and
+refused) in the demo and through the differential against C.
+
+The C runtime decides by argument shape (the same parser, `parse_native` in `noema_rt.c`) and performs the
+requests through `codegen/runtime/noema_fx_file.c`.
 
 **Trusted base.** `codegen/runtime/noema_fx_file.c` is the OS-facing file of this slice (C library file
-calls, `MoveFileExW`, reader threads, the standard streams). It decides no limit, status layout or step
+calls, `CreateFileW` and the handle-name queries of the open-time check, `MoveFileExW`, reader threads, the standard streams). It decides no limit, status layout or step
 order: those are Noema definitions. Reader threads touch no collected heap. Failures are returned as
 values (`host.FileOut`), not run-ending host errors.
 
@@ -848,8 +919,9 @@ buffer; `host.mem.block` copies a byte buffer into a new block (from the allocat
 sets with `nfx_set_block_alloc`, malloc by default) and returns its address. They are kinds like the
 others, default-denied, with the unit subject; a grant of `host.mem.read` is read authority over the
 whole address space of the process. The nyn executor part (`plugins/nyn/runtime/noema_fx_nyn.c`) is
-compiled with exactly the nine file, stream and memory kinds granted and holds no other authority:
-no network, console, clock, window or tool kind.
+compiled with exactly the unit-subject stream, poll and memory kinds granted, the file kinds only for the
+roots the operator names at run time, and holds no other authority: no network, console, clock, window or
+tool kind.
 
 **Agreement.** `noema-fxagree` builds nyn's own executor (`nyn_effects.c`, headers inlined, the pinned
 gcc) and the Noema part, runs the same scripts of nyn-format commands through both in the sandbox

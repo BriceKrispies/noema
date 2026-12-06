@@ -1,0 +1,223 @@
+[{"status": "proven",
+  "statement":
+  "∀ {s : String} {cs : List String}, Noema.Authority.parseNative s = Except.ok cs → Noema.Authority.parseNative (Noema.Authority.renderNative cs) = Except.ok cs",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "Normalisation of a native path is idempotent: the canonical text of an accepted path parses back to exactly that path.",
+  "id": "Noema.Authority.parseNative_idem",
+  "depends_on": ["Noema.Authority.parseNativeChars_idem"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : String} {cs : List String}, Noema.Authority.parseNative s = Except.ok cs → Noema.Authority.NativeOk cs",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "An accepted native path is a root marker (a lower-case drive letter and colon, or // for UNC with at least a server and a share) followed by strict components.",
+  "id": "Noema.Authority.parseNative_ok",
+  "depends_on": ["Noema.Authority.parseNativeChars_shape"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {rs s : String} {root cs : List String}, Noema.Authority.parseNative rs = Except.ok root → Noema.Authority.parseNative s = Except.ok cs → Noema.Authority.withinScope root cs = true → ∃ suffix, cs = root ++ suffix ∧ ∀ (c : String), c ∈ suffix → Noema.Authority.StrictComp c",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "When a native request lies within a native root, it is the root followed by strict components: it cannot climb out with .., name a stream or a device, or change drive or server.",
+  "id": "Noema.Authority.parseNative_within",
+  "depends_on":
+  ["Noema.Authority.parseNative_ok", "Noema.Authority.withinScope_spec"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : String} {cs : List String}, Noema.Authority.parseNative s = Except.ok cs → ¬\".\" ∈ cs ∧ ¬\"..\" ∈ cs ∧ ¬\"\" ∈ cs ∧ ∃ t, cs.tail = t ∧ ∀ (c : String), c ∈ t → ¬':' ∈ c.toList ∧ Noema.Authority.isReserved c.toList = false",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "An accepted native path has no ., .. or empty component, no colon beyond the drive marker (no alternate data stream) and no reserved device name.",
+  "id": "Noema.Authority.parseNative_refusals",
+  "depends_on": ["Noema.Authority.parseNative_ok"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {m : String} {r cs : List String}, m ≠ \"//\" → cs.head? = some \"//\" → Noema.Authority.withinScope (m :: r) cs = false",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "A UNC request is never within a root that is not a UNC root, in particular never within a drive root: UNC paths are admitted only by a granted UNC root.",
+  "id": "Noema.Authority.unc_needs_unc_root",
+  "depends_on": ["Noema.Authority.withinScope_head"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "(Noema.Authority.nativeNegatives.all fun s =>\n    match Noema.Authority.parseNative s with\n    | Except.error a => true\n    | Except.ok a => false) =\n  true",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "A fixed list of 40 negative requests (.. escapes, streams, device names and namespaces, drive-relative and relative paths, bare drive root, doubled and trailing separators, wildcards, UNC without a share) is refused by parseNative, checked by kernel evaluation.",
+  "id": "Noema.Authority.nativeNegatives_refused",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "(Noema.Authority.parseNative \"C:\\\\Dev\\\\Valley\\\\x.bin\").toOption = some [\"c:\", \"Dev\", \"Valley\", \"x.bin\"] ∧ (Noema.Authority.parseNative \"c:/Dev/Valley/x.bin\").toOption = some [\"c:\", \"Dev\", \"Valley\", \"x.bin\"] ∧ (Noema.Authority.parseNative \"D:/w\").toOption = some [\"d:\", \"w\"] ∧ (Noema.Authority.parseNative \"\\\\\\\\srv\\\\share\\\\dir\\\\f\").toOption = some [\"//\", \"srv\", \"share\", \"dir\", \"f\"]",
+  "module": "Noema.Authority.NativePath",
+  "intent":
+  "Drive letters of either case and either separator, and UNC, normalise to the expected components.",
+  "id": "Noema.Authority.native_accepts_examples",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind} {p : String}, Noema.Authority.Kind.ofOp op = some k → k.isFile = true → Noema.Authority.rawSubject k arg = some (Noema.Authority.RawSubject.native p) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind.isFile = true → ∃ r, c.scope = Noema.Authority.Scope.path r) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind = k → ∀ (r : List String), c.scope = Noema.Authority.Scope.path r → ∀ (cs : List String), Noema.Authority.parseNative p = Except.ok cs → Noema.Authority.withinScope r cs = false) → (Noema.Authority.authorize eff op arg).isAllow = false",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "default_deny extended to file kinds: when every granted file capability is a path root, a file request whose normalised path lies in no granted root of its kind is denied by authorize.",
+  "id": "Noema.Authority.authorize_file_outside_refused",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.allows_scoped_file"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind} {p : String}, Noema.Authority.Kind.ofOp op = some k → Noema.Authority.rawSubject k arg = some (Noema.Authority.RawSubject.native p) → ∀ {e : String}, Noema.Authority.parseNative p = Except.error e → (Noema.Authority.authorize eff op arg).isAllow = false",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "A file request whose path parseNative refuses is denied whatever is granted.",
+  "id": "Noema.Authority.authorize_file_unparsed",
+  "depends_on": ["Noema.Authority.authorize_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind} {a b : String}, Noema.Authority.Kind.ofOp op = some k → k.isFile = true → Noema.Authority.rawSubject k arg = some (Noema.Authority.RawSubject.nativePair a b) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind.isFile = true → ∃ r, c.scope = Noema.Authority.Scope.path r) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind = k → ∀ (r : List String), c.scope = Noema.Authority.Scope.path r → ∀ (ca cb : List String), Noema.Authority.parseNative a = Except.ok ca → Noema.Authority.parseNative b = Except.ok cb → (Noema.Authority.withinScope r ca && Noema.Authority.withinScope r cb) = false) → (Noema.Authority.authorize eff op arg).isAllow = false",
+  "module": "Noema.Authority.Scoped",
+  "intent": "A move is allowed only when both paths lie in one granted root.",
+  "id": "Noema.Authority.authorize_move_outside_refused",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.allows_scoped_file"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind} {h : String} {port : Int}, Noema.Authority.Kind.ofOp op = some k → k.isNetwork = true → Noema.Authority.rawSubject k arg = some (Noema.Authority.RawSubject.net h port) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind.isNetwork = true → ∃ pat lo hi, c.scope = Noema.Authority.Scope.net pat lo hi) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind = k → ∀ (pat : Noema.Authority.HostPat) (lo hi : Nat), c.scope = Noema.Authority.Scope.net pat lo hi → ∀ (host : Noema.Authority.Host) (n : Nat), Noema.Authority.parseHost h = Except.ok host → Noema.Authority.parsePort port = some n → (pat.admits host && decide (lo ≤ n) && decide (n ≤ hi)) = false) → (Noema.Authority.authorize eff op arg).isAllow = false",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "default_deny extended to network kinds: when every granted network capability is a destination rule, a request whose host and port are admitted by no granted rule of its kind is denied by authorize.",
+  "id": "Noema.Authority.authorize_net_outside_refused",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.allows_scoped_net"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind}, Noema.Authority.Kind.ofOp op = some k → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind ≠ k) → (Noema.Authority.authorize eff op arg).isAllow = false",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "A network request of a kind for which nothing is granted is denied.",
+  "id": "Noema.Authority.authorize_net_no_grant",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.allows_kind"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {k : Noema.Authority.Kind} {p : String}, Noema.Authority.Kind.ofOp op = some k → k.isFile = true → Noema.Authority.rawSubject k arg = some (Noema.Authority.RawSubject.native p) → (∀ (c : Noema.Authority.Capability), c ∈ eff.granted → c.kind.isFile = true → ∃ rs r, Noema.Authority.parseNative rs = Except.ok r ∧ c.scope = Noema.Authority.Scope.path r) → (Noema.Authority.authorize eff op arg).isAllow = true → ∃ c, c ∈ eff.granted ∧ c.kind = k ∧ ∃ rs r cs suffix, Noema.Authority.parseNative rs = Except.ok r ∧ c.scope = Noema.Authority.Scope.path r ∧ Noema.Authority.parseNative p = Except.ok cs ∧ cs = r ++ suffix ∧ ∀ (s : String), s ∈ suffix → Noema.Authority.StrictComp s",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "An allowed single-path file request, under roots accepted by parseNative, is a granted root followed by strict components.",
+  "id": "Noema.Authority.authorize_file_contained",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.parseNative_within"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {G L : Noema.Authority.Policy}, (∀ (c : Noema.Authority.Capability), c ∈ G → c.kind.isFile = true → ∃ r, c.scope = Noema.Authority.Scope.path r) → (∀ (c : Noema.Authority.Capability), c ∈ L → c.kind.isFile = true → ∃ r, c.scope = Noema.Authority.Scope.path r) → ∀ {k : Noema.Authority.Kind}, k.isFile = true → ∀ {x : Noema.Authority.Subject}, (G.attenuate L).allows k x = true → (∃ c, c ∈ G ∧ c.kind = k ∧ ∃ r, c.scope = Noema.Authority.Scope.path r ∧ (Noema.Authority.Scope.path r).covers x = true) ∧ ∃ c, c ∈ L ∧ c.kind = k ∧ ∃ r, c.scope = Noema.Authority.Scope.path r ∧ (Noema.Authority.Scope.path r).covers x = true",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "Attenuation is monotone for file grants: a request allowed by the attenuation lies in a root of the grant and in a root of the limit.",
+  "id": "Noema.Authority.attenuate_file_in_both_roots",
+  "depends_on":
+  ["Noema.Authority.attenuate_mono", "Noema.Authority.allows_scoped_file"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {G L : Noema.Authority.Policy}, (∀ (c : Noema.Authority.Capability), c ∈ G → c.kind.isNetwork = true → ∃ pat lo hi, c.scope = Noema.Authority.Scope.net pat lo hi) → (∀ (c : Noema.Authority.Capability), c ∈ L → c.kind.isNetwork = true → ∃ pat lo hi, c.scope = Noema.Authority.Scope.net pat lo hi) → ∀ {k : Noema.Authority.Kind}, k.isNetwork = true → ∀ {x : Noema.Authority.Subject}, (G.attenuate L).allows k x = true → (∃ c, c ∈ G ∧ c.kind = k ∧ ∃ pat lo hi, c.scope = Noema.Authority.Scope.net pat lo hi ∧ (Noema.Authority.Scope.net pat lo hi).covers x = true) ∧ ∃ c, c ∈ L ∧ c.kind = k ∧ ∃ pat lo hi, c.scope = Noema.Authority.Scope.net pat lo hi ∧ (Noema.Authority.Scope.net pat lo hi).covers x = true",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "Attenuation is monotone for network grants: a request allowed by the attenuation is admitted by a rule of the grant and a rule of the limit.",
+  "id": "Noema.Authority.attenuate_net_in_both_rules",
+  "depends_on":
+  ["Noema.Authority.attenuate_mono", "Noema.Authority.allows_scoped_net"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : String} {G : Noema.Authority.Policy}, Noema.Authority.netGrants s = Except.ok G → ∀ (x : Noema.Authority.Subject), G.allows Noema.Authority.Kind.netListen x = false",
+  "module": "Noema.Authority.Scoped",
+  "intent": "Grants made from --allow-net HOST:PORT never allow listening.",
+  "id": "Noema.Authority.netGrants_never_listen",
+  "depends_on":
+  ["Noema.Authority.allows_kind", "Noema.Authority.netGrants_no_listen"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {G : Noema.Authority.Policy} (c : Noema.Authority.Capability), c ∈ Noema.Authority.Policy.forOperator { } G → (c.kind.isFile = true → ∃ r, c.scope = Noema.Authority.Scope.path r) ∧ (c.kind.isNetwork = true → ∃ p lo hi, c.scope = Noema.Authority.Scope.net p lo hi)",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "With the operator's flags off, every file capability that survives is a path root and every network capability a destination rule: unit-subject file kinds are refused unless explicitly enabled.",
+  "id": "Noema.Authority.forOperator_default_scoped",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {f : Noema.Authority.OperatorFlags} {G : Noema.Authority.Policy} {k : Noema.Authority.Kind} {x : Noema.Authority.Subject}, (Noema.Authority.Policy.forOperator f G).allows k x = true → G.allows k x = true",
+  "module": "Noema.Authority.Scoped",
+  "intent": "Filtering by the operator's flags only removes authority.",
+  "id": "Noema.Authority.forOperator_allows",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {f : Noema.Authority.OperatorFlags} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value}, (Noema.Authority.authorize (Noema.Authority.EffectiveAuthority.forOperator f eff) op arg).isAllow = true → (Noema.Authority.authorize eff op arg).isAllow = true",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "A request allowed on the operator-filtered authority is allowed on the unfiltered one.",
+  "id": "Noema.Authority.forOperator_authorize_sound",
+  "depends_on":
+  ["Noema.Authority.authorize_sound", "Noema.Authority.effective_mono_granted"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {k : Noema.Authority.Kind}, k.isFile = true → ∀ (x : Noema.Authority.Subject), (Noema.Authority.effective Noema.Authority.executorRequested Noema.Authority.executorRequested Noema.Authority.executorGranted).allows k x = false",
+  "module": "Noema.Authority.Scoped",
+  "intent":
+  "The nyn executor parts are compiled with no file authority: with only the compiled grant no file request is allowed; the roots come from the operator at run time.",
+  "id": "Noema.Authority.executor_no_file_authority",
+  "depends_on":
+  ["Noema.Authority.effective_sound", "Noema.Authority.allows_kind"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {rs : List String} {s : String}, Noema.Gate.nativeUnder rs s = true → ∃ cs r rc, Noema.Authority.parseNative s = Except.ok cs ∧ r ∈ rs ∧ Noema.Authority.parseNative r = Except.ok rc ∧ Noema.Authority.withinScope rc cs = true",
+  "module": "Noema.Gate.Filter",
+  "intent":
+  "The command gate's native path constraint admits only a path parseNative accepts that lies within a native root of the constraint.",
+  "id": "Noema.Gate.nativeUnder_sound",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {rs : List String} {s e : String}, Noema.Authority.parseNative s = Except.error e → Noema.Gate.nativeUnder rs s = false",
+  "module": "Noema.Gate.Filter",
+  "intent":
+  "A path parseNative refuses is never under any root of the command gate's constraint.",
+  "id": "Noema.Gate.nativeUnder_refuses",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {rs : List String} {s : String}, Noema.Gate.nativeUnder rs s = true → ∃ r rc cs suffix, r ∈ rs ∧ Noema.Authority.parseNative r = Except.ok rc ∧ Noema.Authority.parseNative s = Except.ok cs ∧ cs = rc ++ suffix ∧ ∀ (c : String), c ∈ suffix → Noema.Authority.StrictComp c",
+  "module": "Noema.Gate.Filter",
+  "intent":
+  "What the command gate's native constraint admits is a root followed by strict components.",
+  "id": "Noema.Gate.nativeUnder_contained",
+  "depends_on":
+  ["Noema.Gate.nativeUnder_sound", "Noema.Authority.parseNative_within"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (s : String), Noema.Gate.nativeUnder [] s = false",
+  "module": "Noema.Gate.Filter",
+  "intent": "A native path constraint with no roots admits nothing.",
+  "id": "Noema.Gate.nativeUnder_nil",
+  "depends_on": [],
+  "assumptions": []}]
