@@ -35,7 +35,9 @@ Target statements, the primitive's own contribution without evaluating its argum
 
 Only `map`, `fold` and the bulk primitives exist today; their statements are proved from the machine
 (see `Noema.Cost.Examples` for the kernel-checked instances).  `reduce` is proved below as a graph
-statement.  `scan` and `filter` are listed as the targets they must meet, not proved.
+statement; the reference definition of `reduce` (WG-6306, `Noema.Parallel.reduceFn`) states its
+measured contract in `Noema.Cost.Prim` (`reduceWork`, `reduceSpanBound`).  `scan` and `filter` are
+listed as the targets they must meet, not proved.
 -/
 namespace Noema.Cost
 
