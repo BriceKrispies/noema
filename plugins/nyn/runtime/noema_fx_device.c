@@ -3845,7 +3845,7 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
     char path[1024];
     tried = 1;
     if (name != NULL && name[0] != 0) {
-      file = fopen(name, "ab");
+      file = fopen(name, "wb");
     } else {
       /* the directory after "--serve" on the command line (the instance directory, granted writable) */
       const char *line = GetCommandLineA();
@@ -3853,12 +3853,12 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
       if (at != NULL) {
         size_t k = 0;
         at += 7;
-        while (*at == ' ') at += 1;
-        if (*at == 34) at += 1;
+        /* skip the closing quote of a quoted "--serve", the spaces, and the opening quote of the path */
+        while (*at == ' ' || *at == 34) at += 1;
         while (at[k] != 0 && at[k] != 34 && at[k] != 32 && k < 900u) { path[k] = at[k]; k += 1; }
         path[k] = 0;
         strcat(path, "/nemora_dev.log");
-        file = fopen(path, "ab");
+        file = fopen(path, "wb");
       }
       if (file == NULL) {
         /* the instance directory did not open: say why on stderr, then try the process's own LOCALAPPDATA and the working directory */
@@ -3867,10 +3867,10 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
         if (local != NULL && strlen(local) < 900u) {
           strcpy(path, local);
           strcat(path, "/nemora_dev.log");
-          file = fopen(path, "ab");
+          file = fopen(path, "wb");
         }
       }
-      if (file == NULL) file = fopen("nemora_dev.log", "ab");
+      if (file == NULL) file = fopen("nemora_dev.log", "wb");
     }
   }
   if (file == NULL) return;
