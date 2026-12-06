@@ -1,7 +1,7 @@
 /*
  * noema_fx_vk_more.c: the Vulkan commands the device family's machine calls that the shim `noema_fx_vk.c`
  * does not forward yet (WG-6397). The shim is another task's trusted-base file and is left as it is; these
- * seventeen follow its conventions (a dispatchable handle is `void *`, a non-dispatchable one `uint64_t`, a
+ * sixteen follow its conventions (a dispatchable handle is `void *`, a non-dispatchable one `uint64_t`, a
  * structure `const void *`, the answer is the command's VkResult or 0, `NOEMA_VK_NOT_PRESENT` when the loader
  * lacks the command). Mechanism only: each resolves its name in the loader module the shim already loaded,
  * and forwards. Appended after `noema_fx_vk.c` in the unity text. When the shim gains them, this file goes.
@@ -190,18 +190,6 @@ int32_t noema_vkEnumerateDeviceExtensionProperties(noema_vk_cache *cache, void *
     return NOEMA_VK_NOT_PRESENT;
   }
   return fn(physicalDevice, layer, count, properties);
-}
-
-int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *physicalDevice, void *features)
-{
-  void (*fn)(void *, void *) = (void (*)(void *, void *))noema_vk_more_proc("vkGetPhysicalDeviceFeatures2");
-
-  (void)cache;
-  if (fn == NULL) {
-    return NOEMA_VK_NOT_PRESENT;
-  }
-  fn(physicalDevice, features);
-  return 0;
 }
 
 int32_t noema_vkResetFences(noema_vk_cache *cache, void *device, uint32_t count, const uint64_t *fences)

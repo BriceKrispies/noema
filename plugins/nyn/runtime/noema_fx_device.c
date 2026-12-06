@@ -5,7 +5,7 @@
  * op by op against Vulkan and owns the Vulkan objects of up to four sessions. It decides nothing about what
  * a command means: validation, the state machine of passes, the barriers between work and every refusal
  * that does not depend on the GPU are Noema definitions' business (`plugins/nyn/NynPlugin/FxDev*.lean`),
- * made before a plan is built. The op table, the plan encoding and the result are section 11 of
+ * made before a plan is built. The op table, the plan encoding and the result are section 12 of
  * `docs/design/p8-runtime-port.md`; the interface is `noema_fx_device.h`.
  *
  * What the machine still refuses by itself is what would otherwise be undefined behaviour on its own
@@ -1464,7 +1464,7 @@ static int noema_dv_make_device(noema_dv_session *s, noema_dv_error *error, uint
     free(extensions);
   }
   noema_dv_feature_set_init(&supported, has_robustness2);
-  (void)noema_vkGetPhysicalDeviceFeatures2(s->cache, s->physical, &supported.f2);
+  (void)noema_vkGetPhysicalDeviceFeatures2(s->cache, s->instance, s->physical, &supported.f2);
   for (id = 0; id < NOEMA_DV_FEATURE_COUNT; id += 1) {
     supported_mask |= (*noema_dv_feature_slot(&supported, id) != 0) ? (1ull << id) : 0ull;
   }

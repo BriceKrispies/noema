@@ -4,7 +4,7 @@
  * `noema_fx_device.c` executes a flat word array, a plan, op by op against Vulkan. It is mechanism only:
  * every decision (validation, the state machine of passes, barriers, every refusal that does not depend
  * on the GPU) is Noema's and is made before a plan is built. The plan encoding and the op table are
- * section 11 of `docs/design/p8-runtime-port.md`.
+ * section 12 of `docs/design/p8-runtime-port.md`.
  *
  * Include order: `noema_vk_cache` (codegen/runtime/noema_fx_vk.c) must be declared before this header, as
  * in the unity build the executor part is compiled from. Compile the machine with
@@ -60,7 +60,6 @@ int32_t noema_vkDestroyImageView(noema_vk_cache *cache, void *device, uint64_t h
 int32_t noema_vkDestroyQueryPool(noema_vk_cache *cache, void *device, uint64_t handle, const void *allocator);
 int32_t noema_vkDestroySampler(noema_vk_cache *cache, void *device, uint64_t handle, const void *allocator);
 int32_t noema_vkEnumerateDeviceExtensionProperties(noema_vk_cache *cache, void *physicalDevice, const char *layer, uint32_t *count, void *properties);
-int32_t noema_vkGetPhysicalDeviceFeatures2(noema_vk_cache *cache, void *physicalDevice, void *features);
 int32_t noema_vkResetFences(noema_vk_cache *cache, void *device, uint32_t count, const uint64_t *fences);
 /* end of shim additions needed */
 

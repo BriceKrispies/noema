@@ -1,6 +1,8 @@
 import Lean
 import Noema
 import NynPlugin.FxBatch
+import NynPlugin.FxGpuEntry
+import NynPlugin.FxGpuSubmit
 import NynPlugin.FxDevSess
 import NynPlugin.FxDevSpv
 import NoemaShell.Ingest
@@ -20,7 +22,7 @@ def fxPolicy : Policy :=
    .memRead, .memBlock].map fun k => ⟨k, .unscoped⟩
 
 def fxCase : NativeTest.Case :=
-  { name := "fx", defs := NynPlugin.Fx.defs, permitted := fxPolicy, granted := fxPolicy, expect := "" }
+  { name := "fx", defs := NynPlugin.Fx.defsGpu, permitted := fxPolicy, granted := fxPolicy, expect := "" }
 
 def ingestOf (modules : Array Name) (consts : List Name) : IO (Except String (List (ObjId × SemObject))) := do
   unsafe enableInitializersExecution
@@ -43,7 +45,7 @@ def emitText : IO (Except String String) := do
   let s0 ← match NativeTest.snapshotOf fxCase with
     | .ok s => pure s
     | .error e => return .error s!"construction: {e}"
-  let objs ← match ← ingestOf #[`NynPlugin.FxDevSess] deviceEntries with
+  let objs ← match ← ingestOf #[`NynPlugin.FxDevSess, `NynPlugin.FxGpuSubmit] (deviceEntries ++ [`NynPlugin.FxGpu.Sub.submit]) with
     | .ok o => pure o
     | .error e => return .error s!"ingest device: {e}"
   let s1 := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) s0
@@ -118,7 +120,7 @@ partial def inlineC (path : String) (seen : IO.Ref (List String)) : IO String :=
   return out
 
 /-- The one translation unit of the executor: runtime, file shim, the program's C, the core, the Vulkan shim,
-the machine and the glue (`docs/design/p8-runtime-port.md`, section 11). -/
+the machine and the glue (`docs/design/p8-runtime-port.md`, section 12). -/
 def bundleCmd (repo out : String) : IO UInt32 := do
   let gen ← match ← emitText with
     | .ok t => pure t
@@ -128,7 +130,8 @@ def bundleCmd (repo out : String) : IO UInt32 := do
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
   let text := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
-    (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
+    (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
     (← inl "plugins/nyn/runtime/noema_fx_device_glue.c")
   IO.FS.writeFile out text
   IO.println s!"wrote {out}: {text.utf8ByteSize} bytes"
