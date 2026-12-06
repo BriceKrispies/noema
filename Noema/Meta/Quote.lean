@@ -261,6 +261,11 @@ def unquotePrim : Value → Option Prim
   | .con "meta.Prim" 50 [] => some .bytesConcat
   | .con "meta.Prim" 51 [id, ps, r] => do
     some (.callForeign (← dStr id) (← unquoteTyList ps) (← unquoteTy r))
+  | .con "meta.Prim" 63 [] => some .strLt
+  | .con "meta.Prim" 64 [] => some .strByteLen
+  | .con "meta.Prim" 65 [] => some .strByteAt
+  | .con "meta.Prim" 66 [] => some .strOfBytes
+  | .con "meta.Prim" 67 [] => some .strSlice
   | .con "meta.Prim" k fs => if k < 52 then (if fs = [] then primTable[k]? else none) else unquoteArrPrim k fs
   | _ => none
 

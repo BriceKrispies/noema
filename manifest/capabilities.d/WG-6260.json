@@ -1,0 +1,22 @@
+[
+  {
+    "capability": "Byte access to strings: kernel primitives str.byteLen, str.byteAt, str.ofBytes, str.slice (UTF-8 byte offsets, structured failures out of range, off a character boundary and on invalid UTF-8)",
+    "status": "implemented",
+    "modules": ["Noema.Core.StrBytes", "Noema.Core.Syntax", "Noema.Graph.Canon", "Noema.Api.Codec", "Noema.Meta.Package", "Noema.Meta.Quote", "Noema.Backend.Scalar", "Noema.Ingest.IR", "Noema.Lib.StrBytes"],
+    "limitations": [
+      "The Wasm backend refuses the four primitives through its existing unsupported-primitive path; it has no runtime for them.",
+      "Ingest wrappers return a default where a primitive fails (0, \"\"); a program must establish the range first. Lean's ingest does not see the failure.",
+      "str.ofBytes decodes with String.fromUTF8Lossy in the Lean wrapper; the kernel primitive fails on invalid input, and the two differ only there."
+    ]
+  },
+  {
+    "capability": "Text builder (Noema.Lib.Text): rope with O(1) append, O(bytes + leaves) render into one byte buffer, used by the C code generator (Codegen.Text.render)",
+    "status": "implemented",
+    "modules": ["Noema.Lib.Text", "Codegen.Text"],
+    "limitations": [
+      "Linear render cost relies on in-place updates of the byte buffer: native backend, yes; reference machine: the wall time of a 3e5-leaf render is far from linear (6 MB output: about 206 s against 22 s for 2 MB), while its step count is exactly linear.",
+      "render equals flat (the specification) is not proven; it is checked by the probe (reference machine against the compiled Lean, 202412 bytes) and by the render bench at 10^4, 10^5 and 3x10^5 leaves on the kernel machine and up to 10^6 leaves natively.",
+      "Codegen.Text.renderPairwise (the old rounds renderer) is kept for comparison; the probe measures renderLinear beside render, not renderPairwise."
+    ]
+  }
+]

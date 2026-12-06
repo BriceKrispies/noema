@@ -1,0 +1,137 @@
+[
+ {
+  "id": "Noema.Lib.strCmp_eq_iff",
+  "statement": "strCmp a b = .eq <-> a = b",
+  "intent": "The string key order is a total order whose equal case is equality",
+  "module": "Noema.Lib.Str",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.strCmp_swap",
+  "statement": "strCmp a b = .gt <-> strCmp b a = .lt",
+  "intent": "The string key order is antisymmetric in the sense the map laws need",
+  "module": "Noema.Lib.Str",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.strCmp_trans",
+  "statement": "strCmp a b = .lt -> strCmp b c = .lt -> strCmp a c = .lt",
+  "intent": "The string key order is transitive",
+  "module": "Noema.Lib.Str",
+  "depends_on": ["Noema.Lib.strCmp_eq_iff"],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.insL_lookup_self",
+  "statement": "OrdCmp cmp -> lookupL cmp (insL cmp L k v) k = some v",
+  "intent": "Reference semantics: after inserting a key into a sorted association list, its lookup returns the new value",
+  "module": "Noema.Lib.MapLaws",
+  "depends_on": [],
+  "assumptions": ["OrdCmp cmp (equality, swap and transitivity of the key comparison)"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.insL_lookup_other",
+  "statement": "OrdCmp cmp -> cmp k' k <> .eq -> lookupL cmp (insL cmp L k v) k' = lookupL cmp L k'",
+  "intent": "Reference semantics: an insertion does not change the answer for any other key",
+  "module": "Noema.Lib.MapLaws",
+  "depends_on": [],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.insL_sorted",
+  "statement": "OrdCmp cmp -> Sorted cmp L -> Sorted cmp (insL cmp L k v)",
+  "intent": "Reference semantics: insertion keeps the entries in strictly increasing key order",
+  "module": "Noema.Lib.MapLaws",
+  "depends_on": [],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.ins_list",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> insRes (ins cmp t k v) = insL cmp (toList t) k v",
+  "intent": "The 2-3 tree insertion produces exactly the entries of the sorted-list insertion, in every case (left, equal, middle, right, and the node splits)",
+  "module": "Noema.Lib.MapTree",
+  "depends_on": ["Noema.Lib.insL_append_lt", "Noema.Lib.insL_append_gt", "Noema.Lib.insL_sorted"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.find_eq_lookup",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> find? cmp t k = lookupL cmp (toList t) k",
+  "intent": "Lookup in the tree is lookup in the entries in key order",
+  "module": "Noema.Lib.MapSpec",
+  "depends_on": ["Noema.Lib.lookupL_append_none"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.toList_insert",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> toList (insert cmp t k v) = insL cmp (toList t) k v",
+  "intent": "Insertion into the map is insertion into the sorted list of its entries",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": ["Noema.Lib.ins_list"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.insert_sorted",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> Sorted cmp (toList (insert cmp t k v))",
+  "intent": "Insertion keeps the entries in key order, so toList is always in key order",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": ["Noema.Lib.toList_insert", "Noema.Lib.insL_sorted"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.find_insert_self",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> find? cmp (insert cmp t k v) k = some v",
+  "intent": "Lookup after insert returns the inserted value",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": ["Noema.Lib.find_eq_lookup", "Noema.Lib.toList_insert", "Noema.Lib.insL_lookup_self"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.find_insert_other",
+  "statement": "OrdCmp cmp -> Sorted cmp (toList t) -> cmp k' k <> .eq -> find? cmp (insert cmp t k v) k' = find? cmp t k'",
+  "intent": "Lookup after insert does not change the answer for any other key",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": ["Noema.Lib.find_eq_lookup", "Noema.Lib.toList_insert", "Noema.Lib.insL_lookup_other"],
+  "assumptions": ["OrdCmp cmp"],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.ins_depth",
+  "statement": "Ht t d -> InsHt (ins cmp t k v) d",
+  "intent": "Insertion keeps every leaf at one depth: the subtree stays at depth d, or splits into two subtrees of depth d",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.insert_depth",
+  "statement": "Ht t d -> exists d', (d' = d or d' = d + 1) and Ht (insert cmp t k v) d'",
+  "intent": "Insertion raises the depth of a balanced map by at most one (a root split), so the tree stays balanced",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": ["Noema.Lib.ins_depth"],
+  "assumptions": [],
+  "status": "proven"
+ },
+ {
+  "id": "Noema.Lib.depth_log",
+  "statement": "Ht t d -> 2 ^ d <= size t + 1",
+  "intent": "A balanced map of depth d has at least 2^d - 1 keys, so its depth is at most log2 (n + 1): find? and insert visit O(log n) nodes",
+  "module": "Noema.Lib.MapBalance",
+  "depends_on": [],
+  "assumptions": [],
+  "status": "proven"
+ }
+]

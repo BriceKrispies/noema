@@ -32,6 +32,9 @@ import Noema.Meta.Quote
 import Noema.Meta.Propose
 import Noema.Meta.Examples
 import Noema.Ingest.IR
+import Noema.Lib.MapBalance
+import Noema.Lib.StrBytes
+import Noema.Lib.Text
 import Noema.Rev.Snap
 import Noema.Txn.Op
 import Noema.Txn.Types

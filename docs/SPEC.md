@@ -223,6 +223,42 @@ referenced *ids*, never referenced contents, so hashing terminates on cycles.
   `pure_no_request` (pure isolation), `HasType.substTy`, `HasType.weaken`,
   `run_add` (fuel compositionality), `run_steps_le`.
 
+* **Finite maps and string order (WG-6259, `Noema.Lib`, library code in the
+  ingest subset; no new value kind).** `Noema.Lib.Map κ τ` is a 2-3 tree keyed by
+  a total order `cmp : κ → κ → Cmp` satisfying `OrdCmp` (equality, swap and
+  transitivity). Operations: `empty`, `insert cmp t k v`, `find? cmp t k`,
+  `toList t` (entries in key order), `size`. The order comes from `intCmp` (integers)
+  or `strCmp` (strings, the kernel primitive `str.lt`, code point order, which is
+  the UTF-8 byte order). Reference semantics: sorted association lists (`insL`,
+  `lookupL`, `Sorted`); the tree operations agree with them (`ins_list`,
+  `find_eq_lookup`, `toList_insert`). Theorems: `find_insert_self`,
+  `find_insert_other`, `insert_sorted`, `insert_depth` (balance: leaves stay at
+  one depth), `depth_log` (`2^d ≤ size + 1`, so the depth is at most log₂(n+1)).
+  Measured kernel steps per operation (`noema-map-bench`, slope over 100 operations
+  on one map): `find?` 494 / 651 / 816 steps at 10³ / 10⁴ / 10⁵ keys, insertion
+  699 / 922 / 1147. Not expressible yet: fixed-width integer keys in the ingest
+  subset. The correspondence of the kernel objects with the Lean definitions is
+  checked by the differential run of `noema-ingest` (`Samples.Maps.*`), not proven.
+  `str.lt` is a kernel primitive: `Prim.strLt` (tag 63), native `Sc.strLt`, and the
+  Wasm backend refuses it with the usual structured error.
+* **Byte access to strings and the text builder (WG-6260, `Noema.Core.StrBytes`,
+  `Noema.Lib.Text`).** Four primitives on UTF-8 byte offsets: `str.byteLen s`
+  (`Prim.strByteLen`, tag 64), `str.byteAt s i` (tag 65, `u8`, fails outside the
+  string), `str.ofBytes b` (tag 66, fails on invalid UTF-8), `str.slice s off len`
+  (tag 67, fails out of range or off a character boundary). Their meaning is
+  `strByteAtSpec`, `strOfBytesSpec`, `strSliceSpec`; `Noema.Lib.StrBytes` proves
+  each primitive computes its meaning (`eval_*`). `Noema.Lib.Text` is a rope with
+  O(1) append, `byteLen` in O(leaves), and `render` in O(bytes + leaves): one byte
+  buffer of the output's size, each byte written once (`bytesSet`), read back with
+  `str.ofBytes`. `byteLen_flat` is proven; `render = flat` is checked by the
+  code generator's probe, not proven. Measured: the kernel step count of the render
+  is exactly linear (19.9M, 198.5M, 595.5M steps at 10^4, 10^5, 3·10^5 leaves of 20
+  bytes); native wall time is 0.29, 1.04, 2.7, 8.5 s at 10^4, 10^5, 3·10^5, 10^6
+  leaves (20 MB). The codegen probe's output is byte-identical (202412 bytes).
+  Ingest: `UInt8` and `ByteArray` are supported types and the wrappers
+  (`strByteAt`, `bytesSet`, ...) map to the primitives; the render is translated and
+  agrees with the compiled Lean. Not proven: correctness of the render's copy loop.
+
 Determinism is definitional: `step` and `run` are functions, so equal inputs
 give equal outputs; with effects, the response sequence is an explicit input
 (`Noema.Sim.Replay`).

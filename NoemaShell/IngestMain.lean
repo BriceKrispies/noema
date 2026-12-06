@@ -5,6 +5,7 @@ import Noema.Core.Check
 import Noema.Core.Machine
 import NoemaShell.Ingest
 import Samples.IngestSample
+import Samples.MapSamples
 
 /-!
 # `noema-ingest`: semantic ingestion of compiled Lean definitions, with a differential check
@@ -118,6 +119,10 @@ def sampleCalls : List Call :=
     c2 "Samples.modInt" Samples.modInt (-7 : Int) (0 : Int),
     c2 "Samples.absDiff" Samples.absDiff (3 : Int) (-4 : Int), c2 "Samples.absDiff" Samples.absDiff (-4 : Int) (3 : Int),
     c1 "Samples.isEven" Samples.isEven (10 : Nat), c1 "Samples.isEven" Samples.isEven (7 : Nat),
+    c1 "Samples.Maps.intSize" Samples.Maps.intSize [3, 1, 2, 1], c2 "Samples.Maps.intProbe" Samples.Maps.intProbe [5, 3, 8, 1] 3,
+    c2 "Samples.Maps.intProbe" Samples.Maps.intProbe [4, 2, 4] 2, c2 "Samples.Maps.intProbe" Samples.Maps.intProbe [5, 3, 8] 9,
+    c2 "Samples.Maps.strProbe" Samples.Maps.strProbe ["pear", "apple", "fig"] "apple",
+    c2 "Samples.Maps.strProbe" Samples.Maps.strProbe ["pear", "apple", "fig"] "kiwi",
     c2 "Samples.both" Samples.both true false, c2 "Samples.both" Samples.both true true,
     c1 "Samples.greet" Samples.greet "world", c1 "Samples.nameLen" Samples.nameLen "héllo",
     c2 "Samples.sameName" Samples.sameName "a" "a", c2 "Samples.sameName" Samples.sameName "a" "b",
@@ -154,7 +159,8 @@ def defaultConsts : List Name :=
    `Samples.modInt, `Samples.absDiff, `Samples.isEven, `Samples.both, `Samples.greet,
    `Samples.nameLen, `Samples.sameName, `Samples.arrRange, `Samples.arrSum, `Samples.arrGetOpt,
    `Samples.arrBump, `Samples.arrOfList, `Samples.arrLit, `Samples.arrNames, `Samples.arrFlags,
-   `Samples.floatScale, `Samples.shout, `Samples.usesFloat]
+   `Samples.floatScale, `Samples.shout, `Samples.usesFloat,
+   `Samples.Maps.intSize, `Samples.Maps.intProbe, `Samples.Maps.strProbe]
 
 def parseArgs : List String → Config → Except String Config
   | [], c => .ok c

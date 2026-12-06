@@ -207,6 +207,19 @@ lean_exe noemacemitprobe where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- Finite-map step counts at several key counts (WG-6259). -/
+lean_exe noemamapbench where
+  exeName := "noema-map-bench"
+  root := `NoemaTests.MapBench
+  supportInterpreter := true
+
+/-- Text-builder render measurement, kernel and native (WG-6260). -/
+lean_exe noematextbench where
+  exeName := "noema-text-bench"
+  root := `NoemaTests.TextBench
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Array and byte-buffer measurement (WG-6253): sequential updates on the kernel machine,
 the IR machine and the native backend.  A measurement program, not a test. -/
 lean_exe noemaarraybench where

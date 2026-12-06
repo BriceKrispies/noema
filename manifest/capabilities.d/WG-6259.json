@@ -1,0 +1,20 @@
+[
+  {
+    "capability": "Finite maps keyed by a total order (Noema.Lib.Map: empty, insert, find?, toList, size) with reference semantics and a balanced 2-3 tree",
+    "status": "implemented",
+    "modules": ["Noema.Lib.Map", "Noema.Lib.MapLaws", "Noema.Lib.MapTree", "Noema.Lib.MapSpec", "Noema.Lib.MapBalance"],
+    "limitations": [
+      "Keys are ordered by a comparison function with the OrdCmp laws; the provided orders are integers (intCmp) and strings (strCmp, kernel primitive str.lt). Fixed-width integer keys are not expressible in the ingest subset yet.",
+      "The theorems are about the Lean definitions. Their correspondence with the kernel objects produced by noema-ingest is tested by the differential run (63 calls agree, including the map probes), not proven.",
+      "Step counts are measured on the kernel machine for 10^3, 10^4 and 10^5 keys (noema-map-bench); the logarithmic bound is proven on the depth (depth_log), not on the machine's step count."
+    ]
+  },
+  {
+    "capability": "String order primitive str.lt (kernel prim, native Scalar case, ingest mapping of String order on Noema.Lib.strLt)",
+    "status": "implemented",
+    "modules": ["Noema.Core.Syntax", "Noema.Graph.Canon", "Noema.Api.Codec", "Noema.Meta.Package", "Noema.Meta.Quote", "Noema.Backend.Scalar", "Noema.Ingest.IR", "Noema.Lib.Str"],
+    "limitations": [
+      "Order is the code point order (equal to the UTF-8 byte order); no locale collation."
+    ]
+  }
+]
