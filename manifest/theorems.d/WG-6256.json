@@ -1,92 +1,82 @@
-[
- {
+[{"status": "proven",
+  "statement":
+  "∀ (p : Noema.Gate.Policy) (c : Noema.Gate.Command), Noema.Gate.filter p c = Noema.Gate.Decision.allow ↔ p.Allows c",
+  "module": "Noema.Gate.Filter",
+  "intent":
+  "The gate allows exactly the commands of the schema with well-typed arguments that some grant admits (soundness and completeness)",
   "id": "Noema.Gate.filter_eq_allow_iff",
-  "statement": "filter p c = allow <-> p.Allows c",
-  "intent": "The gate allows exactly the commands of the schema with well-typed arguments that some grant admits (soundness and completeness)",
-  "module": "Noema.Gate.Filter",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.allow_granted",
-  "statement": "filter p c = allow -> exists g in p.grants, g.cmd = c.name",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p : Noema.Gate.Policy} {c : Noema.Gate.Command}, Noema.Gate.filter p c = Noema.Gate.Decision.allow → ∃ g, g ∈ p.grants ∧ g.cmd = c.name",
+  "module": "Noema.Gate.Filter",
   "intent": "A decision allows only commands the policy grants",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.allow_granted",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.allow_typed",
-  "statement": "filter p c = allow -> the command is in the schema and its arguments are well typed",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p : Noema.Gate.Policy} {c : Noema.Gate.Command}, Noema.Gate.filter p c = Noema.Gate.Decision.allow → ∃ d, p.schema.find? c.name = some d ∧ Noema.Gate.typedB d.fields c.args = true",
+  "module": "Noema.Gate.Filter",
   "intent": "Allowed commands are schema commands with typed arguments",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.allow_typed",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.default_deny",
-  "statement": "filter {schema, grants := []} c != allow",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.CmdSchemaDecl) (c : Noema.Gate.Command), Noema.Gate.filter { schema := s, grants := [] } c ≠ Noema.Gate.Decision.allow",
+  "module": "Noema.Gate.Filter",
   "intent": "Default deny: a policy without grants allows nothing",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.default_deny",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.deny_unknown",
-  "statement": "schema has no command c.name -> filter p c = deny unknownCommand",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (p : Noema.Gate.Policy) (c : Noema.Gate.Command), p.schema.find? c.name = none → Noema.Gate.filter p c = Noema.Gate.Decision.deny Noema.Gate.Reason.unknownCommand",
+  "module": "Noema.Gate.Filter",
   "intent": "A command outside the schema is denied whatever the grants",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.deny_unknown",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.deny_ungranted",
-  "statement": "no grant names c.name -> filter p c != allow",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p : Noema.Gate.Policy} {c : Noema.Gate.Command}, (∀ (g : Noema.Gate.Grant), g ∈ p.grants → g.cmd ≠ c.name) → Noema.Gate.filter p c ≠ Noema.Gate.Decision.allow",
+  "module": "Noema.Gate.Filter",
   "intent": "A command with no grant is denied",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.deny_ungranted",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.filter_mono",
-  "statement": "same schema, p.grants subset q.grants, filter p c = allow -> filter q c = allow",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p q : Noema.Gate.Policy}, p.schema = q.schema → (∀ (g : Noema.Gate.Grant), g ∈ p.grants → g ∈ q.grants) → ∀ {c : Noema.Gate.Command}, Noema.Gate.filter p c = Noema.Gate.Decision.allow → Noema.Gate.filter q c = Noema.Gate.Decision.allow",
+  "module": "Noema.Gate.Filter",
   "intent": "The gate is monotone in grants",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.filter_mono",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Gate.admits_tighten",
-  "statement": "g' has g's command and at least g's constraints: admits g' c -> admits g c",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.CmdDecl} {g g' : Noema.Gate.Grant} {c : Noema.Gate.Command}, g'.cmd = g.cmd → (∀ (k : Noema.Gate.Constraint), k ∈ g.cons → k ∈ g'.cons) → Noema.Gate.admits d g' c = true → Noema.Gate.admits d g c = true",
+  "module": "Noema.Gate.Filter",
   "intent": "Adding constraints to a grant only narrows what it admits",
-  "module": "Noema.Gate.Filter",
+  "id": "Noema.Gate.admits_tighten",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p : Noema.Gate.Policy} {c : Noema.Gate.Command}, Noema.Gate.filter p c = Noema.Gate.Decision.allow → ∀ {s : String}, Noema.Gate.Val.path s ∈ c.args → Noema.Gate.pathOk s = true ∧ ∀ (x : String), x ∈ s.splitOn \"/\" → x ≠ \"..\"",
+  "module": "Noema.Gate.Filter",
+  "intent":
+  "Every path argument of an allowed command is a relative, traversal-free resource path",
   "id": "Noema.Gate.allow_paths_safe",
-  "statement": "filter p c = allow, path s among c.args -> pathOk s and no component of s is '..'",
-  "intent": "Every path argument of an allowed command is a relative, traversal-free resource path",
-  "module": "Noema.Gate.Filter",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Canon.decCmdSchemaDecl_enc",
-  "statement": "decCmdSchemaDecl (encCmdSchemaDecl d ++ rest) = some (d, rest)",
-  "intent": "Command schemas round-trip through the canonical encoding",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.CmdSchemaDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decCmdSchemaDecl (Noema.Canon.encCmdSchemaDecl d ++ rest) = some (d, rest)",
   "module": "Noema.Graph.Canon",
+  "intent": "Command schemas round-trip through the canonical encoding",
+  "id": "Noema.Canon.decCmdSchemaDecl_enc",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]

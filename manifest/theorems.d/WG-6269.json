@@ -1,65 +1,50 @@
-[
- {
-  "id": "Noema.Incr.certOk_sound",
-  "statement": "If certOk holds for a set D, then every identity of the snapshot universe outside D has the same object in the old snapshot and in s, and D is closed under reverse dependency (a in D whenever a depends on a member)",
-  "intent": "The dirty set found by the untrusted worklist is checked: reuse never depends on the worklist being right",
+[{"status": "proven",
+  "statement":
+  "∀ {O s : Noema.Snapshot} {D : Std.HashSet Noema.ObjId}, Noema.Incr.certOk (Noema.Incr.SnapIndex.of O) (Noema.Incr.SnapIndex.of s) s D = true → (∀ (y : Noema.ObjId), y ∈ s.universe → D.contains y = false → O.get? y = s.get? y) ∧ ∀ (a b : Noema.ObjId), b ∈ s.depsOf a → D.contains b = true → D.contains a = true",
   "module": "Noema.Incr.Dirty",
+  "intent":
+  "The dirty set found by the untrusted worklist is checked: reuse never depends on the worklist being right",
+  "id": "Noema.Incr.certOk_sound",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {f : Noema.Snapshot → Noema.ObjId → α}, Noema.Incr.LocalOn f → ∀ {O s : Noema.Snapshot} {x : Noema.ObjId}, x ∈ s.keys → Noema.Incr.reusable (Noema.Incr.reuseDirty O s (Noema.Incr.SnapIndex.of s)) x = true → f s x = f O x",
+  "module": "Noema.Incr.Cache",
+  "intent":
+  "A reused cache entry is the clean value: the unchanged identities form a dependency-closed set containing x, on which both snapshots agree",
   "id": "Noema.Incr.reuseDirty_sound",
-  "statement": "If LocalOn f, x is a key of s and x is reusable under reuseDirty O s, then f s x = f O x",
-  "intent": "A reused cache entry is the clean value: the unchanged identities form a dependency-closed set containing x, on which both snapshots agree",
+  "depends_on": ["Noema.Incr.certOk_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {kind : String} {f : Noema.Snapshot → Noema.ObjId → α} {c : Noema.Incr.Cache α}, Noema.Incr.Cache.Valid kind f c → ∀ {s : Noema.Snapshot} {fnew : Noema.ObjId → α}, (∀ (x : Noema.ObjId), fnew x = f s x) → ∀ {reuse : Noema.ObjId → Bool} {x : Noema.ObjId}, (reuse x = true → f s x = f c.base x) → (Noema.Incr.refreshOne kind (fun id => (c.index kind)[id]?) reuse fnew x).fst.val = f s x",
   "module": "Noema.Incr.Cache",
-  "depends_on": [
-   "Noema.Incr.certOk_sound"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.refreshOne_val",
-  "statement": "For a valid cache and a reuse test that implies f s x = f c.base x, the entry computed for x (found, reused or recomputed) holds f s x",
   "intent": "Per-object correctness of the refresh step",
+  "id": "Noema.Incr.refreshOne_val",
+  "depends_on": ["Noema.Incr.Cache.index_spec"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {kind : String} {f : Noema.Snapshot → Noema.ObjId → α}, Noema.Incr.LocalOn f → ∀ {c : Noema.Incr.Cache α}, Noema.Incr.Cache.Valid kind f c → ∀ {s : Noema.Snapshot} {idx : Noema.Incr.SnapIndex}, idx = Noema.Incr.SnapIndex.of s → ∀ {fnew : Noema.ObjId → α}, (∀ (x : Noema.ObjId), fnew x = f s x) → (Noema.Incr.refreshIdx kind c s idx fnew).values = List.map (fun id => (id, f s id)) s.keys",
   "module": "Noema.Incr.Cache",
-  "depends_on": [
-   "Noema.Incr.Cache.index_spec"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.refreshIdx_values",
-  "statement": "If LocalOn f, Cache.Valid kind f c, idx = SnapIndex.of s and fnew = f s pointwise, then (refreshIdx kind c s idx fnew).values = s.keys.map (fun id => (id, f s id))",
   "intent": "Incremental = clean for the indexed refresh, for every cache",
+  "id": "Noema.Incr.refreshIdx_values",
+  "depends_on": ["Noema.Incr.reuseDirty_sound", "Noema.Incr.refreshOne_val"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {kind : String} {f : Noema.Snapshot → Noema.ObjId → α}, Noema.Incr.LocalOn f → ∀ {c : Noema.Incr.Cache α}, Noema.Incr.Cache.Valid kind f c → ∀ {s : Noema.Snapshot} {idx : Noema.Incr.SnapIndex}, idx = Noema.Incr.SnapIndex.of s → ∀ {fnew : Noema.ObjId → α}, (∀ (x : Noema.ObjId), fnew x = f s x) → Noema.Incr.Cache.Valid kind f (Noema.Incr.refreshIdx kind c s idx fnew).cache",
   "module": "Noema.Incr.Cache",
-  "depends_on": [
-   "Noema.Incr.reuseDirty_sound",
-   "Noema.Incr.refreshOne_val"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.refreshIdx_valid",
-  "statement": "The cache produced by refreshIdx is valid again (based on s)",
   "intent": "Refreshes chain",
+  "id": "Noema.Incr.refreshIdx_valid",
+  "depends_on": ["Noema.Incr.refreshOne_val"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (kind : String) (k : Noema.ObjId) (en : Noema.Incr.CacheEntry α) (l : List (Noema.Incr.CacheEntry α)), (List.foldr (fun en m => if (en.kind == kind) = true then m.insert en.id en else m) ∅ l)[k]? = some en → en ∈ l ∧ en.kind = kind ∧ en.id = k",
   "module": "Noema.Incr.Cache",
-  "depends_on": [
-   "Noema.Incr.refreshOne_val"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.Cache.index_spec",
-  "statement": "An entry found in the entry index has the requested kind and id and is one of the cache's entries",
   "intent": "Hash lookup of the old entry is sound",
-  "module": "Noema.Incr.Cache",
+  "id": "Noema.Incr.Cache.index_spec",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]

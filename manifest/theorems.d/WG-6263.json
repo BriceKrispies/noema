@@ -1,4 +1,15 @@
-[
-  {"id": "Noema.driveTR_eq", "statement": "The accumulator drive loop driveTR equals driveCore with the reversed accumulated trace prepended and the accumulated step count added.", "intent": "Correctness of the constant-stack drive loop.", "module": "Noema.Sim.Drive", "depends_on": ["Noema.driveCore"], "assumptions": [], "status": "proven"},
-  {"id": "Noema.driveCore_eq_driveFast", "statement": "driveCore = driveFast (csimp): compiled drives (expr.eval, trace.replay, machine transitions) run in constant stack with identical results.", "intent": "Remove per-step recursion from compiled drives.", "module": "Noema.Sim.Drive", "depends_on": ["Noema.driveTR_eq"], "assumptions": [], "status": "proven"}
-]
+[{"status": "proven",
+  "statement":
+  "∀ {σ : Type} (P : Noema.Program) (resp : σ → Noema.EffId → Noema.Value → Option (σ × Noema.HandlerResult)) (fuel : Nat) (s : σ) (c : Noema.Config) (pre : List Noema.Event) (acc : Nat),\n  Noema.driveTR P resp fuel s c pre acc =\n    have __src := Noema.driveCore P resp fuel s c;\n    { outcome := __src.outcome, trace := pre.reverse ++ (Noema.driveCore P resp fuel s c).trace, steps := (Noema.driveCore P resp fuel s c).steps + acc, hstate := __src.hstate }",
+  "module": "Noema.Sim.Drive",
+  "intent": "Correctness of the constant-stack drive loop.",
+  "id": "Noema.driveTR_eq",
+  "depends_on": ["Noema.driveCore"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "@Noema.driveCore = @Noema.driveFast",
+  "module": "Noema.Sim.Drive",
+  "intent": "Remove per-step recursion from compiled drives.",
+  "id": "Noema.driveCore_eq_driveFast",
+  "depends_on": ["Noema.driveTR_eq"],
+  "assumptions": []}]

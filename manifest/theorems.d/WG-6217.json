@@ -1,345 +1,284 @@
-[
-  {
-    "id": "Noema.Compile.irRun_add",
-    "statement": "irRun prog (a + b) c = match irRun prog a c with | (.exhausted c', n) => let (o, m) := irRun prog b c'; (o, n + m) | r => r",
-    "intent": "IR execution fuel is compositional, as for the kernel machine (run_add).",
-    "module": "Noema.Compile.IR",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.LowE.substTy",
-    "statement": "LowE prog e e' → LowE prog (e.substTy σ) e'",
-    "intent": "Type erasure: instantiating type parameters does not change the lowering, so one IR body serves every instantiation of a generic definition (the kernel step never inspects types).",
-    "module": "Noema.Compile.IRLower",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_sound",
-    "statement": "lower s e = .ok prog → ProgRel s.toProgram prog ∧ LowE prog e prog.entry ∧ prog.globals.map IRGlobal.name = defNames s ∧ TableOk prog",
-    "intent": "The executable lowering produces the declarative lowering relation: every global implements the snapshot definition it is named after, the entry is a lowering of the kernel entry, and every lifted function is the lowering of a kernel expression.",
-    "module": "Noema.Compile.IRLower",
-    "depends_on": [
-      "Noema.Compile.lowerE_sound",
-      "Noema.Compile.lowerGlobals_sound"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_complete",
-    "statement": "s.toProgram.WellTyped → HasType s.toProgram [] E e τ → ∃ prog, lower s e = .ok prog",
-    "intent": "Lowering never fails on a well-typed snapshot with a well-typed entry expression.",
-    "module": "Noema.Compile.IRLower",
-    "depends_on": [
-      "Noema.Compile.lowerE_complete",
-      "Noema.Compile.lowerGlobals_complete",
-      "Noema.Compile.def_mem_defNames"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.irStep_sim",
-    "statement": "ProgRel P prog → CfgRel prog c c' → StepRel prog (step P c) (irStep prog c')",
-    "intent": "One kernel step and one IR step from related configurations give related results: related next configurations, related final values, requests with the same operation and related argument and continuation, identical failure messages, or both stuck.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.LowE.substTy",
-      "Noema.Compile.mapM_asLit_rel",
-      "Noema.Compile.primFinish_rel"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.irRun_sim",
-    "statement": "ProgRel P prog → CfgRel prog c c' → OutRel prog (run P n c).1 (irRun prog n c').1 ∧ (run P n c).2 = (irRun prog n c').2",
-    "intent": "Lock-step simulation for every fuel: related outcomes (value/request/failed/stuck/exhausted, each only with its counterpart) in exactly the same number of steps. Gives forward and backward simulation at once.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.irStep_sim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.irResume_sim",
-    "statement": "StackRel prog k k' → ValRel prog r r' → CfgRel prog (resume k r) (irResume k' r')",
-    "intent": "Resuming related suspended machines with related responses keeps the simulation.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_correct",
-    "statement": "lower s e = .ok prog → OutRel prog (run s.toProgram n (Config.start e)).1 (irRun prog n prog.start).1 ∧ (run s.toProgram n (Config.start e)).2 = (irRun prog n prog.start).2",
-    "intent": "End-to-end correctness of lowering: for every fuel the kernel machine on e and the IR machine on the lowered program have related outcomes and equal step counts.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_sound",
-      "Noema.Compile.irRun_sim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_value_forward",
-    "statement": "lower s e = .ok prog → (run s.toProgram n (Config.start e)).1 = .value v → ∃ w, (irRun prog n prog.start).1 = .value w ∧ ValRel prog v w",
-    "intent": "Every kernel result value is matched by a related IR value with the same fuel.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_correct"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_value_backward",
-    "statement": "lower s e = .ok prog → (irRun prog n prog.start).1 = .value w → ∃ v, (run s.toProgram n (Config.start e)).1 = .value v ∧ ValRel prog v w",
-    "intent": "The IR program produces no result value the kernel does not.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_correct"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_request_forward",
-    "statement": "lower s e = .ok prog → (run s.toProgram n (Config.start e)).1 = .request op v k → ∃ w k', (irRun prog n prog.start).1 = .request op w k' ∧ ValRel prog v w ∧ StackRel prog k k'",
-    "intent": "Every kernel effect request is matched by an IR request for the same operation with related argument and continuation.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_correct"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_request_backward",
-    "statement": "lower s e = .ok prog → (irRun prog n prog.start).1 = .request op w k' → ∃ v k, (run s.toProgram n (Config.start e)).1 = .request op v k ∧ ValRel prog v w ∧ StackRel prog k k'",
-    "intent": "The IR program issues no effect request the kernel does not.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_correct"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_failed_iff",
-    "statement": "lower s e = .ok prog → ((run s.toProgram n (Config.start e)).1 = .failed m ↔ (irRun prog n prog.start).1 = .failed m)",
-    "intent": "Structured failures correspond exactly, with the same message.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_correct"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_resume_sim",
-    "statement": "lower s e = .ok prog → StackRel prog k k' → ValRel prog r r' → OutRel prog (run s.toProgram n (resume k r)).1 (irRun prog n (irResume k' r')).1 ∧ (run s.toProgram n (resume k r)).2 = (irRun prog n (irResume k' r')).2",
-    "intent": "After an effect request, resuming both machines with related responses keeps related outcomes for every fuel.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.irRun_sim",
-      "Noema.Compile.irResume_sim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.irRun_not_stuck",
-    "statement": "P.WellTyped → ProgRel P prog → CfgRel prog c c' → ConfigTy P E c R → (irRun prog n c').1 ≠ .stuck why",
-    "intent": "An IR configuration related to a well-typed kernel configuration never gets stuck under any fuel.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.irRun_sim",
-      "Noema.run_safe"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_not_stuck",
-    "statement": "s.toProgram.WellTyped → HasType s.toProgram [] E e τ → lower s e = .ok prog → (irRun prog n prog.start).1 ≠ .stuck why",
-    "intent": "The IR program lowered from a well-typed snapshot and entry never gets stuck.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.irRun_not_stuck",
-      "Noema.Compile.lower_sound",
-      "Noema.start_safe"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.LowE.wf",
-    "statement": "LowE prog e e' → e'.wf prog = true",
-    "intent": "A lowered expression only uses in-range closure code and global indices.",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.lower_wf",
-    "statement": "lower s e = .ok prog → prog.wf = true",
-    "intent": "Lowered programs are well formed (all closure code and global indices in range in the entry, every function and every global).",
-    "module": "Noema.Compile.IRSim",
-    "depends_on": [
-      "Noema.Compile.lower_sound",
-      "Noema.Compile.LowE.wf"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.plusSim_forward",
-    "statement": "PlusSim prog prog' R SR → R c c' → (∀ c0, (irRun prog n c).1 ≠ .exhausted c0) → ∃ m, m ≤ n ∧ OptOut SR (irRun prog n c).1 (irRun prog' m c').1",
-    "intent": "Generic optimisation correctness, forward: every finished outcome of the original is matched by the optimised program within no more steps.",
-    "module": "Noema.Compile.IROptSim",
-    "depends_on": [
-      "Noema.Compile.Steps.run",
-      "Noema.Compile.Steps.run_le"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.plusSim_backward",
-    "statement": "PlusSim prog prog' R SR → R c c' → (∀ c0, (irRun prog' m c').1 ≠ .exhausted c0) → ∃ n, OptOut SR (irRun prog n c).1 (irRun prog' m c').1",
-    "intent": "Generic optimisation correctness, backward: the optimised program has no outcome the original lacks.",
-    "module": "Noema.Compile.IROptSim",
-    "depends_on": [
-      "Noema.Compile.Steps.run"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.cfold_FR",
-    "statement": "FR e e.cfold",
-    "intent": "Constant folding only replaces successful primitive trees over literals by their value.",
-    "module": "Noema.Compile.IRFold",
-    "depends_on": [],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.cfold_plusSim",
-    "statement": "FProg prog prog' → PlusSim prog prog' FCfg FStack",
-    "intent": "Step simulation for constant folding.",
-    "module": "Noema.Compile.IRFold",
-    "depends_on": [
-      "Noema.Compile.FoldsTo.steps"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.cfold_forward",
-    "statement": "(∀ c0, (irRun prog n prog.start).1 ≠ .exhausted c0) → ∃ m, m ≤ n ∧ OptOut FStack (irRun prog n prog.start).1 (irRun prog.cfold m prog.cfold.start).1",
-    "intent": "Constant folding preserves behaviour (forward): same value, same effect request (operation and argument), same failure message, or stuck.",
-    "module": "Noema.Compile.IRFold",
-    "depends_on": [
-      "Noema.Compile.plusSim_forward",
-      "Noema.Compile.cfold_plusSim",
-      "Noema.Compile.cfold_FR"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.cfold_backward",
-    "statement": "(∀ c0, (irRun prog.cfold m prog.cfold.start).1 ≠ .exhausted c0) → ∃ n, OptOut FStack (irRun prog n prog.start).1 (irRun prog.cfold m prog.cfold.start).1",
-    "intent": "Constant folding introduces no new observation; failures are never folded into values.",
-    "module": "Noema.Compile.IRFold",
-    "depends_on": [
-      "Noema.Compile.plusSim_backward",
-      "Noema.Compile.cfold_plusSim",
-      "Noema.Compile.cfold_FR"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.cfold_resume",
-    "statement": "FStack k k' → (∀ c0, (irRun prog n (irResume k r)).1 ≠ .exhausted c0) → ∃ m, m ≤ n ∧ OptOut FStack (irRun prog n (irResume k r)).1 (irRun prog.cfold m (irResume k' r)).1",
-    "intent": "Constant-folding preservation continues after resuming related continuations with the same response.",
-    "module": "Noema.Compile.IRFold",
-    "depends_on": [
-      "Noema.Compile.plusSim_forward",
-      "Noema.Compile.cfold_plusSim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.dle_DR",
-    "statement": "DR [] e e.dle",
-    "intent": "Dead-let elimination yields the masked-environment relation.",
-    "module": "Noema.Compile.IRDle",
-    "depends_on": [
-      "Noema.Compile.dleM_DR",
-      "Noema.Compile.adm_allTrue"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.dle_plusSim",
-    "statement": "DProg prog prog' → PlusSim prog prog' DCfg DStack",
-    "intent": "Step simulation for dead-let elimination (a dropped binding is three silent steps of the original).",
-    "module": "Noema.Compile.IRDle",
-    "depends_on": [
-      "Noema.Compile.DR.sim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.dle_forward",
-    "statement": "(∀ c0, (irRun prog n prog.start).1 ≠ .exhausted c0) → ∃ m, m ≤ n ∧ OptOut DStack (irRun prog n prog.start).1 (irRun prog.dle m prog.dle.start).1",
-    "intent": "Dead-let elimination preserves behaviour (forward).",
-    "module": "Noema.Compile.IRDle",
-    "depends_on": [
-      "Noema.Compile.plusSim_forward",
-      "Noema.Compile.dle_plusSim",
-      "Noema.Compile.dle_DR"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.dle_backward",
-    "statement": "(∀ c0, (irRun prog.dle m prog.dle.start).1 ≠ .exhausted c0) → ∃ n, OptOut DStack (irRun prog n prog.start).1 (irRun prog.dle m prog.dle.start).1",
-    "intent": "Dead-let elimination introduces no new observation.",
-    "module": "Noema.Compile.IRDle",
-    "depends_on": [
-      "Noema.Compile.plusSim_backward",
-      "Noema.Compile.dle_plusSim",
-      "Noema.Compile.dle_DR"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  },
-  {
-    "id": "Noema.Compile.dle_resume",
-    "statement": "DStack k k' → (∀ c0, (irRun prog n (irResume k r)).1 ≠ .exhausted c0) → ∃ m, m ≤ n ∧ OptOut DStack (irRun prog n (irResume k r)).1 (irRun prog.dle m (irResume k' r)).1",
-    "intent": "Dead-let preservation continues after resuming related continuations with the same response.",
-    "module": "Noema.Compile.IRDle",
-    "depends_on": [
-      "Noema.Compile.plusSim_forward",
-      "Noema.Compile.dle_plusSim"
-    ],
-    "assumptions": [],
-    "status": "proven"
-  }
-]
+[{"status": "proven",
+  "statement":
+  "∀ (prog : Noema.Compile.IRProgram) (a b : Nat) (c : Noema.Compile.IRConfig),\n  Noema.Compile.irRun prog (a + b) c =\n    match Noema.Compile.irRun prog a c with\n    | (Noema.Compile.IROutcome.exhausted c', n) =>\n      match Noema.Compile.irRun prog b c' with\n      | (o, m) => (o, n + m)\n    | r => r",
+  "module": "Noema.Compile.IR",
+  "intent":
+  "IR execution fuel is compositional, as for the kernel machine (run_add).",
+  "id": "Noema.Compile.irRun_add",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog : Noema.Compile.IRProgram} {e : Noema.Expr} {e' : Noema.Compile.IRExpr} (σ : List Noema.Ty), Noema.Compile.LowE prog e e' → Noema.Compile.LowE prog (Noema.Expr.substTy σ e) e'",
+  "module": "Noema.Compile.IRLower",
+  "intent":
+  "Type erasure: instantiating type parameters does not change the lowering, so one IR body serves every instantiation of a generic definition (the kernel step never inspects types).",
+  "id": "Noema.Compile.LowE.substTy",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → Noema.Compile.ProgRel s.toProgram prog ∧ Noema.Compile.LowE prog e prog.entry ∧ List.map Noema.Compile.IRGlobal.name prog.globals = Noema.Compile.defNames s ∧ Noema.Compile.TableOk prog",
+  "module": "Noema.Compile.IRLower",
+  "intent":
+  "The executable lowering produces the declarative lowering relation: every global implements the snapshot definition it is named after, the entry is a lowering of the kernel entry, and every lifted function is the lowering of a kernel expression.",
+  "id": "Noema.Compile.lower_sound",
+  "depends_on":
+  ["Noema.Compile.lowerE_sound", "Noema.Compile.lowerGlobals_sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {E : List Noema.EffId} {τ : Noema.Ty}, s.toProgram.WellTyped → Noema.HasType s.toProgram [] E e τ → ∃ prog, Noema.Compile.lower s e = Except.ok prog",
+  "module": "Noema.Compile.IRLower",
+  "intent":
+  "Lowering never fails on a well-typed snapshot with a well-typed entry expression.",
+  "id": "Noema.Compile.lower_complete",
+  "depends_on":
+  ["Noema.Compile.lowerE_complete",
+   "Noema.Compile.lowerGlobals_complete",
+   "Noema.Compile.def_mem_defNames"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {c : Noema.Config} {c' : Noema.Compile.IRConfig} {P : Noema.Program} {prog : Noema.Compile.IRProgram}, Noema.Compile.ProgRel P prog → Noema.Compile.CfgRel prog c c' → Noema.Compile.StepRel prog (Noema.step P c) (Noema.Compile.irStep prog c')",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "One kernel step and one IR step from related configurations give related results: related next configurations, related final values, requests with the same operation and related argument and continuation, identical failure messages, or both stuck.",
+  "id": "Noema.Compile.irStep_sim",
+  "depends_on":
+  ["Noema.Compile.LowE.substTy",
+   "Noema.Compile.mapM_asLit_rel",
+   "Noema.Compile.primFinish_rel"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {prog : Noema.Compile.IRProgram}, Noema.Compile.ProgRel P prog → ∀ (n : Nat) {c : Noema.Config} {c' : Noema.Compile.IRConfig}, Noema.Compile.CfgRel prog c c' → Noema.Compile.OutRel prog (Noema.run P n c).fst (Noema.Compile.irRun prog n c').fst ∧ (Noema.run P n c).snd = (Noema.Compile.irRun prog n c').snd",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "Lock-step simulation for every fuel: related outcomes (value/request/failed/stuck/exhausted, each only with its counterpart) in exactly the same number of steps. Gives forward and backward simulation at once.",
+  "id": "Noema.Compile.irRun_sim",
+  "depends_on": ["Noema.Compile.irStep_sim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog : Noema.Compile.IRProgram} {k : List Noema.Frame} {k' : List Noema.Compile.IRFrame} {r : Noema.Value} {r' : Noema.Compile.IRValue}, Noema.Compile.StackRel prog k k' → Noema.Compile.ValRel prog r r' → Noema.Compile.CfgRel prog (Noema.resume k r) (Noema.Compile.irResume k' r')",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "Resuming related suspended machines with related responses keeps the simulation.",
+  "id": "Noema.Compile.irResume_sim",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ (n : Nat), Noema.Compile.OutRel prog (Noema.run s.toProgram n (Noema.Config.start e)).fst (Noema.Compile.irRun prog n prog.start).fst ∧ (Noema.run s.toProgram n (Noema.Config.start e)).snd = (Noema.Compile.irRun prog n prog.start).snd",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "End-to-end correctness of lowering: for every fuel the kernel machine on e and the IR machine on the lowered program have related outcomes and equal step counts.",
+  "id": "Noema.Compile.lower_correct",
+  "depends_on": ["Noema.Compile.lower_sound", "Noema.Compile.irRun_sim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ {n : Nat} {v : Noema.Value}, (Noema.run s.toProgram n (Noema.Config.start e)).fst = Noema.Outcome.value v → ∃ w, (Noema.Compile.irRun prog n prog.start).fst = Noema.Compile.IROutcome.value w ∧ Noema.Compile.ValRel prog v w",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "Every kernel result value is matched by a related IR value with the same fuel.",
+  "id": "Noema.Compile.lower_value_forward",
+  "depends_on": ["Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ {n : Nat} {w : Noema.Compile.IRValue}, (Noema.Compile.irRun prog n prog.start).fst = Noema.Compile.IROutcome.value w → ∃ v, (Noema.run s.toProgram n (Noema.Config.start e)).fst = Noema.Outcome.value v ∧ Noema.Compile.ValRel prog v w",
+  "module": "Noema.Compile.IRSim",
+  "intent": "The IR program produces no result value the kernel does not.",
+  "id": "Noema.Compile.lower_value_backward",
+  "depends_on": ["Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ {n : Nat} {op : Noema.EffId} {v : Noema.Value} {k : List Noema.Frame}, (Noema.run s.toProgram n (Noema.Config.start e)).fst = Noema.Outcome.request op v k → ∃ w k', (Noema.Compile.irRun prog n prog.start).fst = Noema.Compile.IROutcome.request op w k' ∧ Noema.Compile.ValRel prog v w ∧ Noema.Compile.StackRel prog k k'",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "Every kernel effect request is matched by an IR request for the same operation with related argument and continuation.",
+  "id": "Noema.Compile.lower_request_forward",
+  "depends_on": ["Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ {n : Nat} {op : Noema.EffId} {w : Noema.Compile.IRValue} {k' : List Noema.Compile.IRFrame}, (Noema.Compile.irRun prog n prog.start).fst = Noema.Compile.IROutcome.request op w k' → ∃ v k, (Noema.run s.toProgram n (Noema.Config.start e)).fst = Noema.Outcome.request op v k ∧ Noema.Compile.ValRel prog v w ∧ Noema.Compile.StackRel prog k k'",
+  "module": "Noema.Compile.IRSim",
+  "intent": "The IR program issues no effect request the kernel does not.",
+  "id": "Noema.Compile.lower_request_backward",
+  "depends_on": ["Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ (n : Nat) (m : String), (Noema.run s.toProgram n (Noema.Config.start e)).fst = Noema.Outcome.failed m ↔ (Noema.Compile.irRun prog n prog.start).fst = Noema.Compile.IROutcome.failed m",
+  "module": "Noema.Compile.IRSim",
+  "intent": "Structured failures correspond exactly, with the same message.",
+  "id": "Noema.Compile.lower_failed_iff",
+  "depends_on": ["Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → ∀ {k : List Noema.Frame} {k' : List Noema.Compile.IRFrame} {r : Noema.Value} {r' : Noema.Compile.IRValue}, Noema.Compile.StackRel prog k k' → Noema.Compile.ValRel prog r r' → ∀ (n : Nat), Noema.Compile.OutRel prog (Noema.run s.toProgram n (Noema.resume k r)).fst (Noema.Compile.irRun prog n (Noema.Compile.irResume k' r')).fst ∧ (Noema.run s.toProgram n (Noema.resume k r)).snd = (Noema.Compile.irRun prog n (Noema.Compile.irResume k' r')).snd",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "After an effect request, resuming both machines with related responses keeps related outcomes for every fuel.",
+  "id": "Noema.Compile.lower_resume_sim",
+  "depends_on": ["Noema.Compile.irRun_sim", "Noema.Compile.irResume_sim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {prog : Noema.Compile.IRProgram} {E : List Noema.EffId} {R : Noema.Ty}, P.WellTyped → Noema.Compile.ProgRel P prog → ∀ {c : Noema.Config} {c' : Noema.Compile.IRConfig}, Noema.Compile.CfgRel prog c c' → Noema.ConfigTy P E c R → ∀ (n : Nat) (why : String), (Noema.Compile.irRun prog n c').fst ≠ Noema.Compile.IROutcome.stuck why",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "An IR configuration related to a well-typed kernel configuration never gets stuck under any fuel.",
+  "id": "Noema.Compile.irRun_not_stuck",
+  "depends_on": ["Noema.Compile.irRun_sim", "Noema.run_safe"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram} {E : List Noema.EffId} {τ : Noema.Ty}, s.toProgram.WellTyped → Noema.HasType s.toProgram [] E e τ → Noema.Compile.lower s e = Except.ok prog → ∀ (n : Nat) (why : String), (Noema.Compile.irRun prog n prog.start).fst ≠ Noema.Compile.IROutcome.stuck why",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "The IR program lowered from a well-typed snapshot and entry never gets stuck.",
+  "id": "Noema.Compile.lower_not_stuck",
+  "depends_on":
+  ["Noema.Compile.irRun_not_stuck",
+   "Noema.Compile.lower_sound",
+   "Noema.start_safe"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog : Noema.Compile.IRProgram} {e : Noema.Expr} {e' : Noema.Compile.IRExpr}, Noema.Compile.LowE prog e e' → Noema.Compile.IRExpr.wf prog e' = true",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "A lowered expression only uses in-range closure code and global indices.",
+  "id": "Noema.Compile.LowE.wf",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram}, Noema.Compile.lower s e = Except.ok prog → prog.wf = true",
+  "module": "Noema.Compile.IRSim",
+  "intent":
+  "Lowered programs are well formed (all closure code and global indices in range in the entry, every function and every global).",
+  "id": "Noema.Compile.lower_wf",
+  "depends_on": ["Noema.Compile.lower_sound", "Noema.Compile.LowE.wf"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog prog' : Noema.Compile.IRProgram} {R : Noema.Compile.IRConfig → Noema.Compile.IRConfig → Prop} {SR : List Noema.Compile.IRFrame → List Noema.Compile.IRFrame → Prop}, Noema.Compile.PlusSim prog prog' R SR → ∀ (n : Nat) (c c' : Noema.Compile.IRConfig), R c c' → (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog n c).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ m, m ≤ n ∧ Noema.Compile.OptOut SR (Noema.Compile.irRun prog n c).fst (Noema.Compile.irRun prog' m c').fst",
+  "module": "Noema.Compile.IROptSim",
+  "intent":
+  "Generic optimisation correctness, forward: every finished outcome of the original is matched by the optimised program within no more steps.",
+  "id": "Noema.Compile.plusSim_forward",
+  "depends_on": ["Noema.Compile.Steps.run", "Noema.Compile.Steps.run_le"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog prog' : Noema.Compile.IRProgram} {R : Noema.Compile.IRConfig → Noema.Compile.IRConfig → Prop} {SR : List Noema.Compile.IRFrame → List Noema.Compile.IRFrame → Prop}, Noema.Compile.PlusSim prog prog' R SR → ∀ (m : Nat) (c c' : Noema.Compile.IRConfig), R c c' → (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog' m c').fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ n, Noema.Compile.OptOut SR (Noema.Compile.irRun prog n c).fst (Noema.Compile.irRun prog' m c').fst",
+  "module": "Noema.Compile.IROptSim",
+  "intent":
+  "Generic optimisation correctness, backward: the optimised program has no outcome the original lacks.",
+  "id": "Noema.Compile.plusSim_backward",
+  "depends_on": ["Noema.Compile.Steps.run"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (e : Noema.Compile.IRExpr), Noema.Compile.FR e e.cfold",
+  "module": "Noema.Compile.IRFold",
+  "intent":
+  "Constant folding only replaces successful primitive trees over literals by their value.",
+  "id": "Noema.Compile.cfold_FR",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog prog' : Noema.Compile.IRProgram}, Noema.Compile.FProg prog prog' → Noema.Compile.PlusSim prog prog' Noema.Compile.FCfg Noema.Compile.FStack",
+  "module": "Noema.Compile.IRFold",
+  "intent": "Step simulation for constant folding.",
+  "id": "Noema.Compile.cfold_plusSim",
+  "depends_on": ["Noema.Compile.FoldsTo.steps"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (prog : Noema.Compile.IRProgram) (n : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog n prog.start).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ m, m ≤ n ∧ Noema.Compile.OptOut Noema.Compile.FStack (Noema.Compile.irRun prog n prog.start).fst (Noema.Compile.irRun prog.cfold m prog.cfold.start).fst",
+  "module": "Noema.Compile.IRFold",
+  "intent":
+  "Constant folding preserves behaviour (forward): same value, same effect request (operation and argument), same failure message, or stuck.",
+  "id": "Noema.Compile.cfold_forward",
+  "depends_on":
+  ["Noema.Compile.plusSim_forward",
+   "Noema.Compile.cfold_plusSim",
+   "Noema.Compile.cfold_FR"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (prog : Noema.Compile.IRProgram) (m : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog.cfold m prog.cfold.start).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ n, Noema.Compile.OptOut Noema.Compile.FStack (Noema.Compile.irRun prog n prog.start).fst (Noema.Compile.irRun prog.cfold m prog.cfold.start).fst",
+  "module": "Noema.Compile.IRFold",
+  "intent":
+  "Constant folding introduces no new observation; failures are never folded into values.",
+  "id": "Noema.Compile.cfold_backward",
+  "depends_on":
+  ["Noema.Compile.plusSim_backward",
+   "Noema.Compile.cfold_plusSim",
+   "Noema.Compile.cfold_FR"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {k k' : List Noema.Compile.IRFrame} (prog : Noema.Compile.IRProgram), Noema.Compile.FStack k k' → ∀ (r : Noema.Compile.IRValue) (n : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog n (Noema.Compile.irResume k r)).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ m, m ≤ n ∧ Noema.Compile.OptOut Noema.Compile.FStack (Noema.Compile.irRun prog n (Noema.Compile.irResume k r)).fst (Noema.Compile.irRun prog.cfold m (Noema.Compile.irResume k' r)).fst",
+  "module": "Noema.Compile.IRFold",
+  "intent":
+  "Constant-folding preservation continues after resuming related continuations with the same response.",
+  "id": "Noema.Compile.cfold_resume",
+  "depends_on":
+  ["Noema.Compile.plusSim_forward", "Noema.Compile.cfold_plusSim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (e : Noema.Compile.IRExpr), Noema.Compile.DR [] e e.dle",
+  "module": "Noema.Compile.IRDle",
+  "intent": "Dead-let elimination yields the masked-environment relation.",
+  "id": "Noema.Compile.dle_DR",
+  "depends_on": ["Noema.Compile.dleM_DR", "Noema.Compile.adm_allTrue"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog prog' : Noema.Compile.IRProgram}, Noema.Compile.DProg prog prog' → Noema.Compile.PlusSim prog prog' Noema.Compile.DCfg Noema.Compile.DStack",
+  "module": "Noema.Compile.IRDle",
+  "intent":
+  "Step simulation for dead-let elimination (a dropped binding is three silent steps of the original).",
+  "id": "Noema.Compile.dle_plusSim",
+  "depends_on": ["Noema.Compile.DR.sim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (prog : Noema.Compile.IRProgram) (n : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog n prog.start).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ m, m ≤ n ∧ Noema.Compile.OptOut Noema.Compile.DStack (Noema.Compile.irRun prog n prog.start).fst (Noema.Compile.irRun prog.dle m prog.dle.start).fst",
+  "module": "Noema.Compile.IRDle",
+  "intent": "Dead-let elimination preserves behaviour (forward).",
+  "id": "Noema.Compile.dle_forward",
+  "depends_on":
+  ["Noema.Compile.plusSim_forward",
+   "Noema.Compile.dle_plusSim",
+   "Noema.Compile.dle_DR"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (prog : Noema.Compile.IRProgram) (m : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog.dle m prog.dle.start).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ n, Noema.Compile.OptOut Noema.Compile.DStack (Noema.Compile.irRun prog n prog.start).fst (Noema.Compile.irRun prog.dle m prog.dle.start).fst",
+  "module": "Noema.Compile.IRDle",
+  "intent": "Dead-let elimination introduces no new observation.",
+  "id": "Noema.Compile.dle_backward",
+  "depends_on":
+  ["Noema.Compile.plusSim_backward",
+   "Noema.Compile.dle_plusSim",
+   "Noema.Compile.dle_DR"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {k k' : List Noema.Compile.IRFrame} (prog : Noema.Compile.IRProgram), Noema.Compile.DStack k k' → ∀ (r : Noema.Compile.IRValue) (n : Nat), (∀ (c0 : Noema.Compile.IRConfig), (Noema.Compile.irRun prog n (Noema.Compile.irResume k r)).fst ≠ Noema.Compile.IROutcome.exhausted c0) → ∃ m, m ≤ n ∧ Noema.Compile.OptOut Noema.Compile.DStack (Noema.Compile.irRun prog n (Noema.Compile.irResume k r)).fst (Noema.Compile.irRun prog.dle m (Noema.Compile.irResume k' r)).fst",
+  "module": "Noema.Compile.IRDle",
+  "intent":
+  "Dead-let preservation continues after resuming related continuations with the same response.",
+  "id": "Noema.Compile.dle_resume",
+  "depends_on": ["Noema.Compile.plusSim_forward", "Noema.Compile.dle_plusSim"],
+  "assumptions": []}]

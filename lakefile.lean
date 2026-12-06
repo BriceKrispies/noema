@@ -65,6 +65,7 @@ lean_exe noemaaudit where
   exeName := "noema-audit"
   root := `NoemaShell.AuditMain
   supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
 /-- Negative fixture for the auditor: deliberately violating declarations.
 Not a default target; never imported by `Noema`. -/

@@ -1,34 +1,27 @@
-[
- {
+[{"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (k : Noema.ObjId), (Noema.Incr.SnapIndex.of s)[k]? = s.get? k",
+  "module": "Noema.Incr.Index",
+  "intent":
+  "Replacing association-list lookups by the index changes cost, not answers",
   "id": "Noema.Incr.SnapIndex.get?_of",
-  "statement": "The hash index of a snapshot answers each key as Snapshot.get? does: the value of the first entry with that key",
-  "intent": "Replacing association-list lookups by the index changes cost, not answers",
-  "module": "Noema.Incr.Index",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.SnapIndex.toProgram_of",
-  "statement": "The kernel view built from the index of a snapshot equals the snapshot's own kernel view (Snapshot.toProgram)",
-  "intent": "Type checking through the index is type checking of the snapshot",
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot), (Noema.Incr.SnapIndex.of s).toProgram = s.toProgram",
   "module": "Noema.Incr.Index",
-  "depends_on": [
-   "Noema.Incr.SnapIndex.get?_of"
-  ],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Incr.checkDefIdx_of",
-  "statement": "Type checking one object through the snapshot index equals checkDef of the snapshot",
-  "intent": "The indexed per-object check is the specification's per-object check",
+  "intent": "Type checking through the index is type checking of the snapshot",
+  "id": "Noema.Incr.SnapIndex.toProgram_of",
+  "depends_on": ["Noema.Incr.SnapIndex.get?_of"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (id : Noema.ObjId), Noema.Incr.checkDefIdx (Noema.Incr.SnapIndex.of s) id = Noema.Incr.checkDef s id",
   "module": "Noema.Incr.Cache",
-  "depends_on": [
-   "Noema.Incr.SnapIndex.get?_of",
-   "Noema.Incr.SnapIndex.toProgram_of"
-  ],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "intent":
+  "The indexed per-object check is the specification's per-object check",
+  "id": "Noema.Incr.checkDefIdx_of",
+  "depends_on":
+  ["Noema.Incr.SnapIndex.get?_of", "Noema.Incr.SnapIndex.toProgram_of"],
+  "assumptions": []}]

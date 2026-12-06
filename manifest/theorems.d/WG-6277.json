@@ -1,65 +1,56 @@
-[
- {
-  "id": "Noema.Canon.decToolTier_enc",
-  "statement": "decToolTier (encToolTier x ++ rest) = some (x, rest)",
-  "intent": "The tool tier round-trips through the canonical encoding (appContainer or container image and digest)",
+[{"status": "proven",
+  "statement":
+  "∀ (x : Noema.ToolTier) (rest : Noema.Canon.Bytes), Noema.Canon.decToolTier (Noema.Canon.encToolTier x ++ rest) = some (x, rest)",
   "module": "Noema.Graph.Canon",
+  "intent":
+  "The tool tier round-trips through the canonical encoding (appContainer or container image and digest)",
+  "id": "Noema.Canon.decToolTier_enc",
   "depends_on": ["Noema.Canon.decStr_enc"],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {d : Noema.ToolDecl} {img dg : String}, d.tier = Noema.ToolTier.container img dg → Noema.Tool.tierWf d = Except.ok () → d.readRoots = [] ∧ d.staged = [] ∧ d.children = []",
+  "module": "Noema.Tool.Container",
+  "intent":
+  "A container tool has no host grants: the pinned image is the only code its run can execute",
   "id": "Noema.Tool.tierWf_no_host_grants",
-  "statement": "d.tier = .container img dg -> tierWf d = .ok () -> d.readRoots = [] and d.staged = [] and d.children = []",
-  "intent": "A container tool has no host grants: the pinned image is the only code its run can execute",
-  "module": "Noema.Tool.Container",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.container_no_network",
-  "statement": "\"--network=none\" is an argument of every container run",
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Noema.Tool.ContainerRun), \"--network=none\" ∈ c.args",
+  "module": "Noema.Tool.Container",
   "intent": "A container tool run has no network: the engine is always told so",
-  "module": "Noema.Tool.Container",
+  "id": "Noema.Tool.container_no_network",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Tool.container_read_only",
-  "statement": "\"--read-only\" is an argument of every container run",
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Noema.Tool.ContainerRun), \"--read-only\" ∈ c.args",
+  "module": "Noema.Tool.Container",
   "intent": "The root filesystem of a container tool run is read-only",
-  "module": "Noema.Tool.Container",
+  "id": "Noema.Tool.container_read_only",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Noema.Tool.ContainerRun), \"--pull=never\" ∈ c.args",
+  "module": "Noema.Tool.Container",
+  "intent":
+  "A container tool run never pulls: the image must already be present under its digest",
   "id": "Noema.Tool.container_no_pull",
-  "statement": "\"--pull=never\" is an argument of every container run",
-  "intent": "A container tool run never pulls: the image must already be present under its digest",
-  "module": "Noema.Tool.Container",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Noema.Tool.ContainerRun), \"--rm\" ∈ c.args",
+  "module": "Noema.Tool.Container",
+  "intent":
+  "Each container tool run has a fresh filesystem that is removed when it exits",
   "id": "Noema.Tool.container_removed",
-  "statement": "\"--rm\" is an argument of every container run",
-  "intent": "Each container tool run has a fresh filesystem that is removed when it exits",
-  "module": "Noema.Tool.Container",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (c : Noema.Tool.ContainerRun), c.argv <:+ c.args",
+  "module": "Noema.Tool.Container",
+  "intent":
+  "The tool's argument vector ends the engine's command line: the fixed script and its two positional parameters precede it, nothing of the caller's is shell text",
   "id": "Noema.Tool.container_argv_suffix",
-  "statement": "c.argv is a suffix of c.args",
-  "intent": "The tool's argument vector ends the engine's command line: the fixed script and its two positional parameters precede it, nothing of the caller's is shell text",
-  "module": "Noema.Tool.Container",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]

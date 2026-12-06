@@ -1,5 +1,6 @@
 import NoemaShell.ExecMethods
 import NoemaShell.Harness
+import NynPlugin.Verdict
 /-!
 # Render harness of the nyn plugin: `render.poses`, `render.compare`, `render.sheet`, `render.environment`
 
@@ -26,7 +27,7 @@ Method names are kept as they were before the split (`render.poses`, `render.com
 `render.sheet`); they are registered by `NynPlugin.plugin`, not by the core `noema` shell.
 -/
 namespace NynPlugin.Render
-open Noema Noema.Json Noema.Api NoemaShell NoemaShell.Exec NoemaShell.Harness
+open Noema Noema.Json Noema.Api NoemaShell NoemaShell.Exec NoemaShell.Harness NynPlugin.Verdict
 
 /-! ## Argument helpers -/
 
@@ -248,14 +249,6 @@ def manifestEnv (others : List ManifestEntry) : List (String × J) :=
 
 def mergeEnv (a b : List (String × J)) : J :=
   .obj (a ++ b.filter fun (k, _) => !a.any (·.1 == k))
-
-/-- `identical` needs every golden field pinned and equal, at least one pose compared, and every golden pose
-present and equal.  A differing pose is `different` (when the environment agrees).  Otherwise `proved-nothing`. -/
-def verdictOf (compared different missing : Nat) (envMismatch unpinned : Bool) : String × Nat :=
-  if envMismatch || unpinned || compared == 0 then ("proved-nothing", 2)
-  else if different > 0 then ("different", 1)
-  else if missing > 0 then ("proved-nothing", 2)
-  else ("identical", 0)
 
 /-- The PNGs a sealed run record lists, as (name, SHA-256). -/
 def recordedPngs (rj : J) : List (String × String) :=

@@ -1,65 +1,61 @@
-[
- {
-  "id": "Noema.Lib.eval_strByteLen",
-  "statement": "Prim.eval .strByteLen [.str s] = .ok (.int s.utf8ByteSize)",
+[{"status": "proven",
+  "statement":
+  "∀ (s : String), Noema.Prim.strByteLen.eval [Noema.Lit.str s] = Except.ok (Noema.Lit.int ↑s.utf8ByteSize)",
+  "module": "Noema.Lib.StrBytes",
   "intent": "The primitive str.byteLen is the byte count of the UTF-8 encoding",
-  "module": "Noema.Lib.StrBytes",
+  "id": "Noema.Lib.eval_strByteLen",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : String) (i : Int), Noema.Prim.strByteAt.eval [Noema.Lit.str s, Noema.Lit.int i] = Except.map Noema.Lit.u8 (Noema.strByteAtSpec s i)",
+  "module": "Noema.Lib.StrBytes",
+  "intent":
+  "The primitive str.byteAt computes the byte at index i of the UTF-8 encoding, and fails outside the string",
   "id": "Noema.Lib.eval_strByteAt",
-  "statement": "Prim.eval .strByteAt [.str s, .int i] = (strByteAtSpec s i).map Lit.u8",
-  "intent": "The primitive str.byteAt computes the byte at index i of the UTF-8 encoding, and fails outside the string",
-  "module": "Noema.Lib.StrBytes",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (b : ByteArray), Noema.Prim.strOfBytes.eval [Noema.Lit.bytes b] = Except.map Noema.Lit.str (Noema.strOfBytesSpec b)",
+  "module": "Noema.Lib.StrBytes",
+  "intent":
+  "The primitive str.ofBytes decodes a byte buffer as UTF-8 and fails on invalid input",
   "id": "Noema.Lib.eval_strOfBytes",
-  "statement": "Prim.eval .strOfBytes [.bytes b] = (strOfBytesSpec b).map Lit.str",
-  "intent": "The primitive str.ofBytes decodes a byte buffer as UTF-8 and fails on invalid input",
-  "module": "Noema.Lib.StrBytes",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : String) (off len : Int), Noema.Prim.strSlice.eval [Noema.Lit.str s, Noema.Lit.int off, Noema.Lit.int len] = Except.map Noema.Lit.str (Noema.strSliceSpec s off len)",
+  "module": "Noema.Lib.StrBytes",
+  "intent":
+  "The primitive str.slice takes the bytes [off, off + len) and fails outside the string or off a character boundary",
   "id": "Noema.Lib.eval_strSlice",
-  "statement": "Prim.eval .strSlice [.str s, .int off, .int len] = (strSliceSpec s off len).map Lit.str",
-  "intent": "The primitive str.slice takes the bytes [off, off + len) and fails outside the string or off a character boundary",
-  "module": "Noema.Lib.StrBytes",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : String} {i : Int} {b : UInt8}, Noema.strByteAtSpec s i = Except.ok b → Noema.Lib.strByteAt s i = b",
+  "module": "Noema.Lib.StrBytes",
+  "intent":
+  "The ingest wrapper of str.byteAt returns the primitive's byte wherever the primitive succeeds",
   "id": "Noema.Lib.strByteAt_of_ok",
-  "statement": "strByteAtSpec s i = .ok b -> strByteAt s i = b",
-  "intent": "The ingest wrapper of str.byteAt returns the primitive's byte wherever the primitive succeeds",
-  "module": "Noema.Lib.StrBytes",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : String} {off len : Int} {r : String}, Noema.strSliceSpec s off len = Except.ok r → Noema.Lib.strSlice s off len = r",
+  "module": "Noema.Lib.StrBytes",
+  "intent":
+  "The ingest wrapper of str.slice returns the primitive's slice wherever the primitive succeeds",
   "id": "Noema.Lib.strSlice_of_ok",
-  "statement": "strSliceSpec s off len = .ok r -> strSlice s off len = r",
-  "intent": "The ingest wrapper of str.slice returns the primitive's slice wherever the primitive succeeds",
-  "module": "Noema.Lib.StrBytes",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- },
- {
-  "id": "Noema.Lib.Text.byteLen_flat",
-  "statement": "(flat t).utf8ByteSize = byteLen t",
-  "intent": "The byte count of a rope is the UTF-8 byte count of its meaning, so the byte buffer that render allocates has the output's size",
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (t : Noema.Lib.Text), t.flat.utf8ByteSize = t.byteLen",
   "module": "Noema.Lib.Text",
+  "intent":
+  "The byte count of a rope is the UTF-8 byte count of its meaning, so the byte buffer that render allocates has the output's size",
+  "id": "Noema.Lib.Text.byteLen_flat",
   "depends_on": [],
-  "assumptions": [],
-  "status": "proven"
- }
-]
+  "assumptions": []}]
