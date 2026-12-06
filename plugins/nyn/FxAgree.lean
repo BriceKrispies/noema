@@ -539,7 +539,7 @@ def refusals : List Refusal :=
       [fileB 4 10 (under s "o/f.txt"), "RUN"],
     r "refuse: a sibling that has the root as a text prefix" ["g"] [] ok fun s =>
       [fileB 0 11 (under s "gx/f.txt"), "RUN"],
-    r "refuse: the root's parent" ["g"] [] ok fun s => [fileB 0 12 (under s "g"), "RUN"],
+    r "refuse: the root's parent" ["g"] [] ok fun s => [fileB 0 12 (bs s), "RUN"],
     r "refuse: a .. escape" ["g"] [] comp fun s => [fileB 0 13 (under s "g/../o/f.txt"), "RUN"],
     r "refuse: a . component" ["g"] [] comp fun s => [fileB 0 14 (under s "g/./f.txt"), "RUN"],
     r "refuse: an alternate data stream" ["g"] [] comp fun s => [fileB 0 15 (under s "g/f.txt:stream"), "RUN"],

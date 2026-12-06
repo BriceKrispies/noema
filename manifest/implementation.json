@@ -1420,7 +1420,7 @@
     "codegen/runtime/noema_fx_file.c",
     "NoemaShell.Sandbox"],
    "limitations":
-   ["The subject is the unit: a grant is whole-filesystem authority over native paths, narrowed only by the OS sandbox",
+   ["Path-naming file kinds are scoped by granted roots since WG-6426 (a unit-subject grant needs the operator flag); poll, stream and memory kinds keep the unit subject",
     "host.mem.read copies any address the program names: the grant is whole-process-memory read authority (the by-reference requests of nyn's protocol need it)",
     "The reference machine answers these operations only with a refusal; the C executor performs them"],
    "capability":
@@ -1553,7 +1553,27 @@
    ["Array.toList, Array.mk and a match on Array need the List type, which is ingested with them",
     "String, ByteArray and UInt8 constructors, projections and matches are refused, not lowered"],
    "capability":
-   "Ingested Lean reads Array as the kernel array everywhere: Array.toList, the constructor Array.mk, a match or projection on Array, and a match on Int are lowered to array and integer operations; constructors, projections and casesOn of String, ByteArray and UInt8 are refused. Before, Array.toList was ingested as a case over an algebraic type Array, which an array value is not (WG-6406)"}],
+   "Ingested Lean reads Array as the kernel array everywhere: Array.toList, the constructor Array.mk, a match or projection on Array, and a match on Int are lowered to array and integer operations; constructors, projections and casesOn of String, ByteArray and UInt8 are refused. Before, Array.toList was ingested as a case over an algebraic type Array, which an array value is not (WG-6406)"},
+  {"status": "partial",
+   "source": "WG-6426.json",
+   "modules":
+   ["Noema.Authority.NativePath",
+    "Noema.Authority.Scoped",
+    "Noema.Authority.Host",
+    "Noema.Authority.Policy",
+    "Noema.Gate.Filter",
+    "codegen/runtime/noema_rt.c",
+    "codegen/runtime/noema_fx_file.c",
+    "ffi/gate",
+    "NoemaTests.GateTest",
+    "NynPlugin.FxAgree"],
+   "limitations":
+   ["There is no network executor: the C runtime denies every network kind and the reference machine answers an authorized one with networkRefused; the policy is checked by authorize only.",
+    "The open-time link check is tested (noema-fxagree: 180 agreement cases, 25 refusals), not proved; it relies on the file system's account of a handle's name.",
+    "Move, remove and parent-directory creation name the path again after the check, so a swap between check and call is a residual window.",
+    "Comparison is case-sensitive below the drive letter and 8.3 short names are not folded: a differently spelled path is refused (fail closed)."],
+   "capability":
+   "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 195,
