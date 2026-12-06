@@ -235,7 +235,7 @@ def runCase (repo root : System.FilePath) (c : Case) (warm : Bool := false) : Ex
 end NativeTest
 
 open NativeTest in
-def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
+def runMain (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
   let warm := rest.contains "--warm"
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with

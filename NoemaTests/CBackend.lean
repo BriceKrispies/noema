@@ -1,0 +1,191 @@
+import Lean
+import Noema
+import NoemaShell.Ingest
+import Codegen.Backend.Lower
+/-!
+# The C backend's shell side (WG-6274): adapter, ingest, and the run on the reference machine
+
+* `xOfProgram` turns a `Noema.Compile.IRProgram` into the backend's mirror
+  (`Codegen.Backend.XProgram`): literal payloads, primitive names and numeric codes, UTF-8
+  bytes of strings.  A primitive the C runtime does not implement is refused here with its name.
+* `ingestBackend` ingests `Codegen.Backend.emitC` (the lowering and the printer, as Noema
+  definitions) and returns its kernel objects.
+* `emitC` runs that definition on the reference machine (`Noema.run`) over the mirror of an IR
+  program: the C text of the program is the machine's output.
+
+Only the conversions that a Noema program cannot perform are here (Lean `Lit`, `Prim`, `String`).
+Numeric codes are those of `codegen/runtime/noema_rt.c`.
+-/
+namespace NoemaTests.CBackend
+
+open Lean Noema Noema.Compile Noema.Json
+
+/-! ## IR → mirror -/
+
+def intOpCode : IntOp → Nat
+  | .add => 0 | .sub => 1 | .mul => 2 | .addChecked => 3 | .subChecked => 4 | .mulChecked => 5
+  | .div => 6 | .rem => 7 | .and => 8 | .or => 9 | .xor => 10 | .shl => 11 | .shr => 12
+
+def intUnOpCode : IntUnOp → Nat
+  | .not => 0 | .neg => 1
+
+def numCmpCode : NumCmp → Nat
+  | .eq => 0 | .ne => 1 | .lt => 2 | .le => 3 | .gt => 4 | .ge => 5
+
+def widthCode : IntWidth → Nat
+  | .u8 => 0 | .u16 => 1 | .u32 => 2 | .u64 => 3 | .i32 => 4 | .i64 => 5
+
+/-- Primitives the runtime implements, by the name the generated code calls (`nrt_p_<name>`). -/
+def implementedPrims : List String :=
+  ["intAdd", "intSub", "intMul", "intDiv", "intMod", "intNeg", "intLt", "intLe", "intEq",
+   "boolNot", "boolAnd", "boolOr", "boolEq", "strAppend", "strEq", "strLen", "strOfInt", "strLt",
+   "strByteLen", "strByteAt", "strOfBytes", "strSlice", "u64Add", "u64Sub", "u64Mul",
+   "u64AddChecked", "u64SubChecked", "u64MulChecked", "u64Lt", "u64Eq", "u64OfInt", "u64ToInt",
+   "iBin", "iUn", "iCmp", "iConv", "iOfInt", "iToInt", "bytesMake", "bytesLen", "bytesGet",
+   "bytesSet", "bytesConcat", "arrEmpty", "arrLen", "arrGet", "arrPush", "arrSet", "arrMake"]
+
+/-- Name and numeric parameters of a primitive, if the C runtime implements it. -/
+def primCode (p : Prim) : Except String (String × List Nat) :=
+  let ok (n : String) (ns : List Nat) : Except String (String × List Nat) := .ok (n, ns)
+  match p with
+  | .intAdd => ok "intAdd" [] | .intSub => ok "intSub" [] | .intMul => ok "intMul" []
+  | .intDiv => ok "intDiv" [] | .intMod => ok "intMod" [] | .intNeg => ok "intNeg" []
+  | .intLt => ok "intLt" [] | .intLe => ok "intLe" [] | .intEq => ok "intEq" []
+  | .boolNot => ok "boolNot" [] | .boolAnd => ok "boolAnd" [] | .boolOr => ok "boolOr" []
+  | .boolEq => ok "boolEq" []
+  | .strAppend => ok "strAppend" [] | .strEq => ok "strEq" [] | .strLen => ok "strLen" []
+  | .strOfInt => ok "strOfInt" [] | .strLt => ok "strLt" []
+  | .strByteLen => ok "strByteLen" [] | .strByteAt => ok "strByteAt" []
+  | .strOfBytes => ok "strOfBytes" [] | .strSlice => ok "strSlice" []
+  | .u64Add => ok "u64Add" [] | .u64Sub => ok "u64Sub" [] | .u64Mul => ok "u64Mul" []
+  | .u64AddChecked => ok "u64AddChecked" [] | .u64SubChecked => ok "u64SubChecked" []
+  | .u64MulChecked => ok "u64MulChecked" [] | .u64Lt => ok "u64Lt" [] | .u64Eq => ok "u64Eq" []
+  | .u64OfInt => ok "u64OfInt" [] | .u64ToInt => ok "u64ToInt" []
+  | .iBin op w => ok "iBin" [intOpCode op, widthCode w]
+  | .iUn op w => ok "iUn" [intUnOpCode op, widthCode w]
+  | .iCmp c w => ok "iCmp" [numCmpCode c, widthCode w]
+  | .iConv s d => ok "iConv" [widthCode s, widthCode d]
+  | .iOfInt w => ok "iOfInt" [widthCode w]
+  | .iToInt w => ok "iToInt" [widthCode w]
+  | .bytesMake => ok "bytesMake" []
+  | .bytesLen => ok "bytesLen" []
+  | .bytesGet (.int w) => ok "bytesGet" [widthCode w]
+  | .bytesSet (.int w) => ok "bytesSet" [widthCode w]
+  | .bytesConcat => ok "bytesConcat" []
+  | .arrEmpty _ => ok "arrEmpty" []
+  | .arrLen _ => ok "arrLen" []
+  | .arrGet _ => ok "arrGet" []
+  | .arrPush _ => ok "arrPush" []
+  | .arrSet _ => ok "arrSet" []
+  | .arrMake _ => ok "arrMake" []
+  | p => .error s!"primitive {reprStr p} is not implemented by the C backend"
+
+def utf8 (s : String) : List Nat := s.toUTF8.toList.map (·.toNat)
+
+def bytesList (b : ByteArray) : List Nat := b.toList.map (·.toNat)
+
+def xLit : Lit → Except String Codegen.Backend.XLit
+  | .int v =>
+    if -(2 ^ 63 : Int) ≤ v ∧ v < 2 ^ 63 then .ok (.int v)
+    else .error s!"integer literal {v} is outside 64 bits (the C backend's integers are 64-bit)"
+  | .bool b => .ok (.bool b)
+  | .str s => .ok (.str (utf8 s))
+  | .unit => .ok .unit
+  | .u8 v => .ok (.bits 4 v.toNat)
+  | .u16 v => .ok (.bits 5 v.toNat)
+  | .u32 v => .ok (.bits 6 v.toNat)
+  | .u64 v => .ok (.bits 7 v.toNat)
+  | .i32 v => .ok (.bits 8 v.toNat)
+  | .i64 v => .ok (.bits 9 v.toNat)
+  | .f32 v => .ok (.bits 10 v.toNat)
+  | .f64 v => .ok (.bits 11 v.toNat)
+  | .bytes b => .ok (.bytes (bytesList b))
+
+mutual
+def xOf : IRExpr → Except String Codegen.Backend.XExpr
+  | .var i => .ok (.vr i)
+  | .lit l => do return .lt (← xLit l)
+  | .mkClo f => .ok (.clo f)
+  | .app f a => do return .app (← xOf f) (← xOf a)
+  | .letE v b => do return .letb (← xOf v) (← xOf b)
+  | .global g => .ok (.glob g)
+  | .con t k args => do return .con (utf8 t) k (← xOfList args)
+  | .case s alts => do return .cas (← xOf s) (← xOfList alts)
+  | .prim p args => do
+    let (n, ns) ← primCode p
+    return .prm n ns (← xOfList args)
+  | .ite c t e => do return .ifx (← xOf c) (← xOf t) (← xOf e)
+  | .perform op a => do return .perf (utf8 op) (← xOf a)
+  | .fail m => .ok (.fl (utf8 m))
+def xOfList : List IRExpr → Except String (List Codegen.Backend.XExpr)
+  | [] => .ok []
+  | e :: es => do return (← xOf e) :: (← xOfList es)
+end
+
+def xOfProgram (p : IRProgram) : Except String Codegen.Backend.XProgram := do
+  let fs ← xOfList (p.funs.map (·.body))
+  let gs ← xOfList (p.globals.map (·.body))
+  return .mk fs gs (← xOf p.entry)
+
+/-! ## Mirror → data value (the input of the ingested backend) -/
+
+def dNat (n : Nat) : DataVal := .lit (.int n)
+def dNats (xs : List Nat) : DataVal := xs.foldr (fun x acc => .con "lean.List" 1 [dNat x, acc]) (.con "lean.List" 0 [])
+def dList (xs : List DataVal) : DataVal := xs.foldr (fun x acc => .con "lean.List" 1 [x, acc]) (.con "lean.List" 0 [])
+def dLit : Codegen.Backend.XLit → DataVal
+  | .int v => .con "lean.Codegen.Backend.XLit" 0 [.lit (.int v)]
+  | .bool b => .con "lean.Codegen.Backend.XLit" 1 [.lit (.bool b)]
+  | .unit => .con "lean.Codegen.Backend.XLit" 2 []
+  | .str bs => .con "lean.Codegen.Backend.XLit" 3 [dNats bs]
+  | .bits k v => .con "lean.Codegen.Backend.XLit" 4 [dNat k, dNat v]
+  | .bytes bs => .con "lean.Codegen.Backend.XLit" 5 [dNats bs]
+
+mutual
+def dExpr : Codegen.Backend.XExpr → DataVal
+  | .vr i => .con "lean.Codegen.Backend.XExpr" 0 [dNat i]
+  | .lt l => .con "lean.Codegen.Backend.XExpr" 1 [dLit l]
+  | .clo f => .con "lean.Codegen.Backend.XExpr" 2 [dNat f]
+  | .app f a => .con "lean.Codegen.Backend.XExpr" 3 [dExpr f, dExpr a]
+  | .letb v b => .con "lean.Codegen.Backend.XExpr" 4 [dExpr v, dExpr b]
+  | .glob g => .con "lean.Codegen.Backend.XExpr" 5 [dNat g]
+  | .con t k args => .con "lean.Codegen.Backend.XExpr" 6 [dNats t, dNat k, dExprs args]
+  | .cas s alts => .con "lean.Codegen.Backend.XExpr" 7 [dExpr s, dExprs alts]
+  | .prm n ns args => .con "lean.Codegen.Backend.XExpr" 8 [.lit (.str n), dNats ns, dExprs args]
+  | .ifx c t e => .con "lean.Codegen.Backend.XExpr" 9 [dExpr c, dExpr t, dExpr e]
+  | .perf op a => .con "lean.Codegen.Backend.XExpr" 10 [dNats op, dExpr a]
+  | .fl m => .con "lean.Codegen.Backend.XExpr" 11 [dNats m]
+def dExprs : List Codegen.Backend.XExpr → DataVal
+  | [] => .con "lean.List" 0 []
+  | e :: es => .con "lean.List" 1 [dExpr e, dExprs es]
+end
+
+def dProgram : Codegen.Backend.XProgram → DataVal
+  | .mk fs gs e => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e]
+
+/-! ## Ingest and run -/
+
+/-- Ingest `Codegen.Backend.emitC` (and what it refers to) into kernel objects. -/
+def ingestBackend : IO (Except String (List (ObjId × SemObject))) := do
+  unsafe enableInitializersExecution
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `Codegen.Backend.Lower }] {} (loadExts := true)
+  let ctx : Core.Context := { fileName := "<cbackend>", fileMap := default, maxHeartbeats := 0 }
+  let consts := [`Codegen.Backend.emitC]
+  let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
+  let ing := ing0.pruneTo (consts.map NoemaShell.Ingest.irName)
+  unless ing.unsupported.isEmpty do
+    return .error s!"unsupported: {ing.unsupported.length} declarations"
+  match Noema.Ingest.translate "lean" ing.decls with
+  | .ok es => return .ok es
+  | .error ds => return .error s!"translate: {ds.length} errors"
+
+/-- The C text of an IR program, computed by the ingested backend on the reference machine. -/
+def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) : Except String String := do
+  let xp ← xOfProgram p
+  let snap := objs.foldl (fun (s : Snapshot) (kv : ObjId × SemObject) => s.insert kv.1 kv.2) Snapshot.empty
+  let prog := snap.toProgram
+  match (Noema.run prog 100000000000 (applyConfig (.ref "lean.Codegen.Backend.emitC" []) (dProgram xp).toValue)).1 with
+  | .value (.lit (.str c)) => return c
+  | _ => throw "emitC: the backend did not return a string"
+
+end NoemaTests.CBackend

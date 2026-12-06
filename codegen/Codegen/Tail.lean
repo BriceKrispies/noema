@@ -49,8 +49,23 @@ def tyKey : Ty → Nat
   | .float b => 3000 + b
   | .ptr => 4000
   | .void => 5000
+  | .agg _ => 6000
+  | .fn _ _ => 7000
 
-def tyEq (a b : Ty) : Bool := natEqB (tyKey a) (tyKey b)
+/-- An aggregate's name; empty for every other type (no wildcard, for the ingest subset). -/
+def aggNameOf : Ty → String
+  | .sint _ => ""
+  | .uint _ => ""
+  | .float _ => ""
+  | .ptr => ""
+  | .void => ""
+  | .agg n => n
+  | .fn _ _ => ""
+
+/-- Same type: equal keys, and for an aggregate the same name. -/
+def tyEq (a b : Ty) : Bool :=
+  if natEqB (tyKey a) (tyKey b) then (if memStr (aggNameOf a) [aggNameOf b] then true else false)
+  else false
 
 def isVoidTy (t : Ty) : Bool := natEqB (tyKey t) 5000
 
@@ -78,6 +93,8 @@ def zeroEx (t : Ty) : Ex :=
   | .void => .int (.uint 8) 0
   | .sint _ => .int t 0
   | .uint _ => .int t 0
+  | .agg n => .mkAgg n []
+  | .fn _ _ => .conv .ptr (.uint 64) (.int (.uint 64) 0)
 
 /-! ## Renaming a member's statements into the merged function -/
 
@@ -98,6 +115,10 @@ def renEx (p : String) (sh : List String) : Ex → Ex
   | .addr x => .addr x
   | .call f args => .call f (renExs p sh args)
   | .select c a b => .select (renEx p sh c) (renEx p sh a) (renEx p sh b)
+  | .funcRef f => .funcRef f
+  | .callInd t f args => .callInd t (renEx p sh f) (renExs p sh args)
+  | .mkAgg n fs => .mkAgg n (renExs p sh fs)
+  | .field e f => .field (renEx p sh e) f
 
 def renExs (p : String) (sh : List String) : List Ex → List Ex
   | [] => []
@@ -108,6 +129,7 @@ def renArms (p : String) : List Arm → List Arm
   | [] => []
   | (.mk v l) :: as => (.mk v (lab p l)) :: renArms p as
 
+mutual
 def renSt (p : String) (sh : List String) : St → St
   | .set x e => .set (ren p sh x) (renEx p sh e)
   | .store t a v => .store t (renEx p sh a) (renEx p sh v)
@@ -121,10 +143,20 @@ def renSt (p : String) (sh : List String) : St → St
   | .ret e => .ret (renEx p sh e)
   | .retVoid => .retVoid
   | .unreachable => .unreachable
+  | .ite c t e => .ite (renEx p sh c) (renSts p sh t) (renSts p sh e)
+  | .sw t e as d => .sw t (renEx p sh e) (renSwArms p sh as) (renSts p sh d)
+  | .loop l body => .loop (lab p l) (renSts p sh body)
+  | .brk l => .brk (lab p l)
+  | .cont l => .cont (lab p l)
 
 def renSts (p : String) (sh : List String) : List St → List St
   | [] => []
   | s :: ss => renSt p sh s :: renSts p sh ss
+
+def renSwArms (p : String) (sh : List String) : List (Nat × List St) → List (Nat × List St)
+  | [] => []
+  | arm :: rest => (arm.1, renSts p sh arm.2) :: renSwArms p sh rest
+end
 
 /-! ## Tail-call sites -/
 
@@ -145,6 +177,10 @@ def callOf : Ex → Option (String × List Ex)
   | .offset _ _ => none
   | .addr _ => none
   | .select _ _ _ => none
+  | .funcRef _ => none
+  | .callInd _ _ _ => none
+  | .mkAgg _ _ => none
+  | .field _ _ => none
 
 def varName : Ex → Option String
   | .var x => some x
@@ -162,6 +198,10 @@ def varName : Ex → Option String
   | .addr _ => none
   | .call _ _ => none
   | .select _ _ _ => none
+  | .funcRef _ => none
+  | .callInd _ _ _ => none
+  | .mkAgg _ _ => none
+  | .field _ _ => none
 
 def asRet : St → Option Ex
   | .set _ _ => none
@@ -173,6 +213,11 @@ def asRet : St → Option Ex
   | .goto _ => none
   | .branch _ _ _ => none
   | .switch _ _ _ _ => none
+  | .ite _ _ _ => none
+  | .sw _ _ _ _ => none
+  | .loop _ _ => none
+  | .brk _ => none
+  | .cont _ => none
   | .ret e => some e
   | .retVoid => none
   | .unreachable => none
@@ -187,6 +232,11 @@ def asEval : St → Option Ex
   | .goto _ => none
   | .branch _ _ _ => none
   | .switch _ _ _ _ => none
+  | .ite _ _ _ => none
+  | .sw _ _ _ _ => none
+  | .loop _ _ => none
+  | .brk _ => none
+  | .cont _ => none
   | .ret _ => none
   | .retVoid => none
   | .unreachable => none
@@ -201,6 +251,11 @@ def asSet : St → Option (String × Ex)
   | .goto _ => none
   | .branch _ _ _ => none
   | .switch _ _ _ _ => none
+  | .ite _ _ _ => none
+  | .sw _ _ _ _ => none
+  | .loop _ _ => none
+  | .brk _ => none
+  | .cont _ => none
   | .ret _ => none
   | .retVoid => none
   | .unreachable => none
@@ -215,6 +270,11 @@ def isRetVoid : St → Bool
   | .goto _ => false
   | .branch _ _ _ => false
   | .switch _ _ _ _ => false
+  | .ite _ _ _ => false
+  | .sw _ _ _ _ => false
+  | .loop _ _ => false
+  | .brk _ => false
+  | .cont _ => false
   | .ret _ => false
   | .retVoid => true
   | .unreachable => false
@@ -315,6 +375,7 @@ def declFunc : Decl → List Func
   | .externData _ _ => []
   | .data _ _ _ _ _ => []
   | .note _ => []
+  | .aggregate _ _ => []
 
 def funcsOfDecls : List Decl → List Func
   | [] => []
@@ -327,6 +388,7 @@ def declNames : Decl → List (String × String)
   | .externData _ _ => []
   | .data _ _ _ _ _ => []
   | .note _ => []
+  | .aggregate _ _ => []
 
 /-- C name to link name, for every function the module declares or defines. -/
 def namesOf : List Decl → List (String × String)
@@ -631,6 +693,7 @@ def outDecl (stem : String) (shared : List String) (names : List (String × Stri
   | .externData n l => [Decl.externData n l]
   | .data n l b a m => [Decl.data n l b a m]
   | .note t => [Decl.note t]
+  | .aggregate n fs => [Decl.aggregate n fs]
 
 def outDecls (stem : String) (shared : List String) (names : List (String × String)) (ms : List Member) :
     List Decl → List Decl

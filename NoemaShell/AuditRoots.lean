@@ -3,6 +3,8 @@ import Codegen.Code
 import Codegen.C
 import Codegen.Tail
 import Codegen.Text
+import Codegen.Backend.Ir
+import Codegen.Backend.Lower
 import NynPlugin.Mir
 import NynPlugin.Lower
 import NynPlugin.NMIR
