@@ -1,0 +1,53 @@
+[{"status": "proven",
+  "statement":
+  "∀ {c : Noema.Compile.IRConfig} {c' : Noema.Compile.LConfig} {prog : Noema.Compile.IRProgram} {lp : Noema.Compile.LProgram}, Noema.Compile.LRel prog lp → Noema.Compile.LCR lp c c' → Noema.Compile.LStepR lp (Noema.Compile.irStep prog c) (Noema.Compile.lstep lp c')",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent":
+  "One-step simulation of the reference IR machine by the liveness-trimmed machine.",
+  "id": "Noema.Compile.lstep_sim",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {prog : Noema.Compile.IRProgram} {lp : Noema.Compile.LProgram}, Noema.Compile.LRel prog lp → ∀ (n : Nat) {c : Noema.Compile.IRConfig} {c' : Noema.Compile.LConfig}, Noema.Compile.LCR lp c c' → (Noema.Compile.lrun lp n c').fst = Noema.Compile.LOutcome.bail ∨ Noema.Compile.LOutR lp (Noema.Compile.irRun prog n c).fst (Noema.Compile.lrun lp n c').fst ∧ (Noema.Compile.irRun prog n c).snd = (Noema.Compile.lrun lp n c').snd",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent":
+  "Fuel-bounded simulation: the trimmed machine computes what the IR machine computes, step for step.",
+  "id": "Noema.Compile.lrun_sim",
+  "depends_on": ["Noema.Compile.lstep_sim"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {tbl : List (List Nat)} {prog : Noema.Compile.IRProgram} {lp : Noema.Compile.LProgram}, Noema.Compile.annotProgram tbl prog = some lp → Noema.Compile.LRel prog lp",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent": "Soundness of the liveness annotation.",
+  "id": "Noema.Compile.annotProgram_rel",
+  "depends_on": ["Noema.Compile.annotE_spec"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram} {lp : Noema.Compile.LProgram}, Noema.Compile.lower s e = Except.ok prog → Noema.Compile.annotProgram (Noema.Compile.typeTable s) prog = some lp → ∀ {n : Nat} {l : Noema.Lit} {k : Nat}, Noema.Compile.liveRun lp n = (Noema.Compile.LOutcome.value (Noema.Compile.IRValue.lit l), k) → Noema.run s.toProgram n (Noema.Config.start e) = (Noema.Outcome.value (Noema.Value.lit l), k)",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent":
+  "A literal result of the trimmed machine is the kernel machine's, with the same step count.",
+  "id": "Noema.Compile.liveRun_lit",
+  "depends_on": ["Noema.Compile.lrun_sim", "Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Snapshot} {e : Noema.Expr} {prog : Noema.Compile.IRProgram} {lp : Noema.Compile.LProgram}, Noema.Compile.lower s e = Except.ok prog → Noema.Compile.annotProgram (Noema.Compile.typeTable s) prog = some lp → ∀ {n : Nat} {m : String} {k : Nat}, Noema.Compile.liveRun lp n = (Noema.Compile.LOutcome.failed m, k) → Noema.run s.toProgram n (Noema.Config.start e) = (Noema.Outcome.failed m, k)",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent":
+  "A failure of the trimmed machine is the kernel machine's, with the same step count.",
+  "id": "Noema.Compile.liveRun_failed",
+  "depends_on": ["Noema.Compile.lrun_sim", "Noema.Compile.lower_correct"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (fuel : Nat) (e : Noema.Expr), Noema.Compile.fastRun s fuel e = Noema.run s.toProgram fuel (Noema.Config.start e)",
+  "module": "Noema.Compile.IRLiveSim",
+  "intent":
+  "Noema.run's outcome and step count, computed on the trimmed machine where it applies (literal results, failures) and on the reference machine otherwise: the callers that need speed (probe, agreement checks, benches) use fastRun and get Noema.run's own result.",
+  "id": "Noema.Compile.fastRun_eq",
+  "depends_on": ["Noema.Compile.liveRun_lit", "Noema.Compile.liveRun_failed"],
+  "assumptions": []}]

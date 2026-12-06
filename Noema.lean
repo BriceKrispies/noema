@@ -47,6 +47,9 @@ import Noema.Api.Handle
 import Noema.Compile.IR
 import Noema.Compile.IRLower
 import Noema.Compile.IRSim
+import Noema.Compile.IRLive
+import Noema.Compile.IRLiveRun
+import Noema.Compile.IRLiveSim
 import Noema.Compile.IROptSim
 import Noema.Compile.IRFold
 import Noema.Compile.IRDle
