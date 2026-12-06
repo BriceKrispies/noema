@@ -129,5 +129,8 @@ if [ "$run_ms" -gt "$CAP_MS" ]; then
   echo "over the 60 s cap"
   fail=1
 fi
-if [ "$fail" = 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; fi
+if [ "$fail" = 0 ]; then echo "RESULT: PASS"; else
+  # Keep the failing run's per-exe logs: the next run overwrites out/test (WG-6424).
+  keep="out/test-fail/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$keep" && cp out/test/*.log "$keep"/ 2>/dev/null
+  echo "RESULT: FAIL (logs kept in $keep)"; fi
 exit "$fail"
