@@ -109,28 +109,29 @@ Nothing in it names nyn's envelope, its families or its byte layout. The nyn-spe
 
 Each operation is a `host.*` effect with a closed signature (`Noema.Authority.Kind.decl`). Subjects
 are unscoped for now: a window is named by a handle the runtime issues, and the runtime refuses
-a stale handle as a failed answer, not as an authority question.
+a stale handle as a host error (the run ends with its structured outcome), not as an authority question.
 
 | Operation | Argument | Answer | Meaning |
 |---|---|---|---|
 | `host.window.open` | `WindowOpen(title, width, height)` | int handle (0 refused) | create a window at a placement chosen by the policy (section 3) |
 | `host.window.close` | int handle | unit | destroy the window |
 | `host.window.title` | `WindowTitle(handle, title)` | unit | set the title |
-| `host.window.place` | `WindowPlace(handle, x, y, width, height)` | unit | move and size the window to a rectangle the policy computed |
-| `host.window.info` | int handle | str (`monitor work area, DPI, client size, placement`, see 3.2) | facts the placement and DPI policy reads |
+| `host.window.place` | `WindowPlace(handle, x, y, width, height, style)` | unit | move and size the window to an outer rectangle the policy computed; style 0 overlapped frame, 1 borderless (WS_POPUP) |
+| `host.window.info` | int handle | `WindowInfo` record of 16 integers (section 3.1) | facts the placement and DPI policy reads |
 | `host.input.capture` | `InputCapture(handle, mode)` | unit | apply a pointer capture state (mode: none, confined, held) |
 | `host.input.show` | bool | unit | show or hide the cursor |
-| `host.input.poll` | unit | str (events, one per line: `kind field field ...`) | drain the event stream: keys, buttons, raw moves, focus, resize, close request, move/size loop begin and end, Esc |
+| `host.input.poll` | unit | str (events, one per line, section 2.3) | drain the event stream: keys, presses, raw moves, wheel, focus, resize, close request, move/size loop begin and end, DPI change |
 
 The event stream is text (UTF-8, one event per line) so that the kernel's `Lit` values need no
-binary payload. Window pixels are out of slice 1 (section 5).
+binary payload. Facts are a typed record, not text, so that policy reads fields and not strings.
+Window pixels are out of slice 1 (section 8).
 
 ### 2.2 Authority
 
 `Kind` (in `Noema/Authority/Host.lean`) gains `windowOpen | windowClose | windowTitle | windowPlace |
-windowInfo | inputCapture | inputShow | inputPoll`, appended after `toolRun` so that the existing
-C-runtime kind codes 0 to 9 keep their meaning (the C backend's `kindCode`, `NoemaTests/CBackend.lean`,
-is the code table). Every new kind is default-denied: `authorize` denies it unless the run's
+windowInfo | inputCapture | inputShow | inputPoll` with C-runtime kind codes 14 to 21, after the network
+and tool kinds (10 to 13, refused by the backend), so that codes 0 to 9 keep their meaning (the C
+backend's `kindCode`, `NoemaTests/CBackend.lean`, is the code table). Every new kind is default-denied: `authorize` denies it unless the run's
 effective authority (requested, permitted and granted, `Noema/Authority/Policy.lean`) covers it. No
 program constructs a policy, so a program cannot grant itself a window. The sandboxed run's manifest
 lists the window kinds with the same four-way split as the others.
@@ -149,78 +150,102 @@ events above. It makes no placement, DPI or capture decision. It is listed in th
 
 ## 3. Windows conventions as Noema policy
 
-Policy is Noema definitions, compiled to C by the Noema C backend (`Codegen.Backend`). It is the
-part a reviewer reads and the part a test can exercise with the reference machine. Two pure
-functions carry it.
+Policy is Noema definitions in `Noema/Host/WindowPolicy.lean` (`Noema.Host.Window.defs`), written
+in the named construction vocabulary of `Noema.Build.Named`. They are type-checked, lowered and
+compiled to C by Noema's backend (`NoemaTests.CBackend.emitC`), and the C runs on the same inputs
+as the reference machine (section 3.5).
 
 ### 3.1 Placement (DPI and work area)
 
 Process DPI awareness is per-monitor v2 (the shim calls `SetProcessDpiAwarenessContext` with
-`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` before the first window). The policy receives, from
-`host.window.info`, the work area of the monitor the last placement was on, the DPI of that
-monitor, and the last saved placement (`GetWindowPlacement`'s normal rectangle) if one exists. It
-returns a rectangle:
+`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` on the first window). `host.window.info` gives the
+monitor's work area and rectangle, its DPI, the frame size at that DPI (outer minus client, from
+`AdjustWindowRectExForDpi`), and the restored windowed rectangle if one was recorded. The policy
+`window.place(handle, info, width, height, mode)` returns a `WindowPlace`:
 
-1. Physical size = logical size × DPI / 96, rounded; the frame is added with the DPI-aware
-   `AdjustWindowRectExForDpi`.
-2. If a saved placement exists and its monitor is still present, use it, scaled to the monitor's
-   DPI.
-3. Otherwise centre the window on the work area (never on the full monitor, so the taskbar is kept
-   clear).
-4. Clamp: the window rectangle is intersected with the work area. A size larger than the work area
-   is cut to it. A position is moved so that at least a title-bar grab region is on screen.
+1. Physical client size = round(logical × DPI / 96); the outer size adds the frame.
+2. The outer size is cut to the work area (never the full monitor, so the taskbar is kept clear).
+3. Mode 0 (windowed): a restored rectangle, if one exists, is sized to the work area and clamped
+   into it; otherwise the window is centred on the work area. Style 0.
+4. Mode 1 (Alt+Enter, borderless fullscreen): the whole monitor rectangle, style 1.
 
-`host.window.place` applies the result. The shim never uses `CW_USEDEFAULT`.
+`host.window.place` applies the result. The shim never uses `CW_USEDEFAULT`; a window is created
+hidden and unplaced, so nothing is shown before the policy has placed it.
 
 ### 3.2 Pointer capture (state machine)
 
-Capture is a pure state machine over events. States: `free`, `confined` (ClipCursor to the client
-area, pointer visible), `held` (pointer hidden and confined to a small square at the client centre
-for relative look). Events: `captureRequest(mode)`, `clientClick`, `focusGained`, `focusLost`,
-`escape`, `moveSizeBegin`, `moveSizeEnd`, `windowClosed`.
+Capture is two pure definitions over integer codes (0 free, 1 confined to the client area, 2 held
+at the centre for relative look). The program keeps the requested mode and the executor applies
+the mode `window.applied` returns:
 
-- `held` is entered only by `captureRequest(held)` made while the window is foreground, or by a
-  client click while the window has consent (a click in the client area, or a look button held).
-  Nothing enters it on a timer or per frame.
-- Leaves `held` on `escape`, `focusLost`, `windowClosed`, and on `moveSizeBegin`. On
-  `moveSizeBegin` the clip is released, and it is not re-asserted until `moveSizeEnd`, so a drag
-  never snaps back.
-- The clip is applied on state entry, on `moveSizeEnd`, and on `focusGained` when the state is
-  `held`. It is not re-asserted per frame or per `WM_MOVE`.
-- Alt+Enter toggles a borderless fullscreen placement (the window's `WS_POPUP` style over the
-  monitor rectangle, restoring the saved placement on the second toggle). It is a window event,
-  not a capture change.
+- `window.applied(requested, foreground, loop)`: the requested mode while the window is the
+  foreground and no move or size loop runs, free otherwise. This is the only place the mode is
+  decided per state change; it is never re-asserted per frame.
+- `window.after(requested, event, arg)`: escape (1), focus lost (2) and window closed (3) end the
+  request (mode 0); a request (4) sets the mode to its argument when that is 0 to 2; a client-area
+  press (5) gives consent to confinement when nothing is requested.
 
-The transition function is total and returns the new state and the list of shim actions, so the
-C backend's output is checked against the reference machine for each event sequence.
+A move or size loop is the one case the executor handles without the program: the system runs the
+loop inside a message dispatch, so no program step runs during it. The executor therefore releases
+the pointer on entry to a loop and re-applies the requested mode on exit (`window.applied` with
+`loop` = 0 after the exit event). The request itself is kept across the loop, so a drag never
+snaps back and the pointer is not left clipped to a stale position.
+
+Alt+Enter is a placement change (`window.place` with mode 1, then mode 0 to restore), not a
+capture change.
 
 ### 3.3 What the windows conventions require that nyn does not have
 
 | Convention | nyn today | Noema policy |
 |---|---|---|
-| per-monitor v2 DPI | not set | section 3.1 |
+| per-monitor v2 DPI | not set (grep finds no DPI call) | section 3.1, the shim sets it |
 | work-area clamp, restored placement | `CW_USEDEFAULT`, no clamp | section 3.1 |
 | capture by consent, released on Esc, focus loss, move/size | held every step, no Esc, no move loop | section 3.2 |
-| Alt+Enter borderless fullscreen | absent | section 3.2 |
+| Alt+Enter borderless fullscreen | absent | section 3.2 and 3.1 mode 1 |
 
-### 3.4 Size (lines, measured)
+### 3.4 Size (measured on this worktree)
 
-Counts are from this worktree as the slice lands; the commit messages carry the final numbers.
-The inventory figures above are measured on `nyn_effects.c` (window section about 880 lines,
-input section about 900 lines, of which the state machine and the sections that touch only the
-pad and the trace are not carried over).
+| Artifact | Lines | Role |
+|---|---|---|
+| `codegen/runtime/noema_win.c` | 432 | the trusted OS shim: mechanism only (create, place, facts, cursor clip and show, raw mouse, text events) |
+| `Noema/Host/WindowPolicy.lean` | 120 | policy as Noema definitions: placement (1 definition), applied and after (2) |
+| `codegen/runtime/noema_rt.c`, window part | about 110 added | dispatch of kinds 14 to 21 by argument shape, and the record of the facts |
+| `Noema/Authority/Host.lean`, window part | about 60 added | the eight kinds, their signatures and shapes |
+
+nyn's section for comparison: about 880 lines of window code and about 900 of input code in
+`nyn_effects.c`, most of which is the protocol adapter (M4) and the pad and trace paths.
+
+### 3.5 Checked on the reference machine and the C output (not in the routine suite)
+
+Run on 2026-12-06 as a one-off elaboration and sandboxed demo (not committed as tests):
+
+| Case | Expected (owner display: 5120x1440 physical, DPI 120, work area 5120x1400, frame 20x49) | Reference and C |
+|---|---|---|
+| windowed 1600x900, no restored rectangle | outer 2020x1174 at (1550, 113) | equal |
+| windowed 1600x900, restored (6000,100)-(7000,900) | 1000x800 at (4120, 100), clamped in | equal |
+| windowed 8000x2000 | outer cut to 5120x1400 at (0, 0) | equal (reference) |
+| fullscreen | monitor 5120x1440 at (0, 0), style 1 | equal (reference) |
+| `window.applied` (2,1,0), (2,0,0), (2,1,1) | 2, 0, 0 | equal (reference) |
+| `window.after` escape, press from free, request 2, request 7 | 0, 1, 2, 1 | equal (reference) |
+
+The C of the first two rows was built with the pinned gcc (`-luser32`) and run in the sandbox
+(`noema-sandbox-demo.exe`, 8 GiB cap): both outcome lines equal the reference. The other rows
+are reference only; the coordinator adds them as one routine case with the next stack.
 
 ## 4. Port plan (P8 milestones, by dependency)
 
 Each milestone is a child of WG-6276 and begins only when the milestone it depends on has landed.
 
-1. **M1, interface and authority** (this slice, WG-6286): the vocabulary of section 2, the C backend
-   kind codes, the trusted-base row, and the capabilities and theorem manifests.
-2. **M2, the C shim and its dispatch**: `codegen/runtime/noema_win.c` and the `nrt_perform` branch
-   for the new kinds in `codegen/runtime/noema_rt.c`. Depends on M1.
-3. **M3, policy as Noema definitions**: sections 3.1 and 3.2 as definitions, reference-machine tests
-   of the placement rectangle and the capture transitions, and their C output. Depends on M1; the
-   output links with M2.
+1. **M1, interface and authority** (landed, WG-6286): the vocabulary of section 2, the C backend kind
+   codes, the trusted-base row, and the capabilities manifest (`manifest/capabilities.d/WG-6286.json`).
+2. **M2, the C shim and its dispatch** (landed): `codegen/runtime/noema_win.c` and the dispatch of
+   kinds 14 to 21 in `codegen/runtime/noema_rt.c`. Compiled with the pinned gcc without warnings and
+   run once as a sandboxed demo through the policy programs (section 3.5); no window was opened.
+3. **M3, policy as Noema definitions** (placement and capture landed, section 3): the definitions
+   in `Noema/Host/WindowPolicy.lean`, their reference results and C output (section 3.5). Open within
+   M3: a routine reference case in the suite, the look-button consent (a button held gives confinement
+   to held), and the persisted restored placement across runs (the policy has only the rectangle the
+   executor recorded in this process).
 4. **M4, nyn-protocol adapter in `plugins/nyn`**: translates the envelope of section 1.1 to the
    host operations of section 2 and back. Depends on M2 and M3.
 5. **M5, device family**: the Vulkan presentation (`nyn_effect_device_present.h`) takes an HWND from
@@ -232,21 +257,30 @@ Each milestone is a child of WG-6276 and begins only when the milestone it depen
 
 ## 5. How the valley links the executor, and what is still open
 
-The valley exe is built from the C that Noema emits (`out/cemit/valley.c`, WG-6270) plus
-`codegen/runtime/noema_rt.c`, with the pinned MinGW gcc (`plugins/nyn/CEmitProbe.lean`). The nyn
+The valley exe is built from the C that Noema emits (`out/cemit/valley.c`, WG-6270) plus the Noema
+runtime. Its link recipe is in `plugins/nyn/CEmitProbe.lean` (`gccArgsF`, the pinned gcc). The nyn
 render executable is built by nyn's own toolchain and links `nyn_effects.c` whole. The window and
-input section is not a separable object: its functions are `static` in `nyn_effects.c`, and the
+input section there is not a separable object: its functions are `static` in `nyn_effects.c`, and the
 family table `nyn_program_families` (7877) is `static` too.
 
-Consequence: a link that drops nyn's window code needs a seam in `nyn_effects.c` (a family table
-the caller supplies, or the window section split into its own translation unit), and the owner's
-rule is that nothing gets fixed in nyn. The slice therefore delivers:
+**The Noema side, done (M2, M3).** The runtime text is `codegen/runtime/noema_rt.c` followed by
+`codegen/runtime/noema_win.c` (one translation unit, as `NoemaTests/CBackendTest.lean` already passes
+the runtime). The link adds `-luser32` (`NoemaTests/CBackend.lean`, `ldflags`). The valley link
+recipe changes in the same two ways: the runtime text gains `noema_win.c`, and the link gains
+`-luser32`. Nothing else in the recipe changes.
 
-- a linkable Noema window object, `noema_win.o` (built from `codegen/runtime/noema_win.c`, with
-  `noema_rt.o`), that exports the operations of section 2.1 with the C names of section 2.3;
-- the adapter's contract (M4), which is the family and kind translation of section 1.1, so the
-  adapter can be written against the executor's public functions once a seam exists;
-- the open decision for the owner, stated in section 6.
+**The nyn side, not done (M4 to M6).** Linking the Noema executor for families 2 and 3 instead of
+nyn's window code needs the executor to answer nyn's envelopes. Two things block that without a
+change to nyn:
+
+- nyn's window and input code is `static` in `nyn_effects.c`, with its family table, so the valley
+  cannot replace it at link time (section 6);
+- the valley program does not yet emit `host.window.*` or `host.input.*` requests: the nyn-protocol
+  adapter (M4) translates nyn's commands to these requests and the events back.
+
+So the slice delivers the linkable object (`noema_win.c`, compiled to `noema_win.o` in the link), the
+adapter contract (section 1.1 against section 2.1), and the open decision. It does not change the
+valley's link, and no windowed run is possible until M4 and the decision land.
 
 ## 6. Decision for the owner
 

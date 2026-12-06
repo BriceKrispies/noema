@@ -9,19 +9,23 @@
       "NoemaTests.CBackend"
     ],
     "limitations": [
-      "The C backend refuses these operations (NoemaTests.CBackend.refusedOps) until the C executor decides them (M2, codegen/runtime/noema_win.c)",
       "Window pixel presentation (PRESENT_PIXELS) is not in the vocabulary; it arrives with the device family (M5)",
       "Window handles are not scoped: an unscoped grant covers every window the executor issues",
-      "No executor exists in the repository yet; the reference machine answers these operations only with a refusal",
-      "Placement and pointer capture policy are not yet Noema definitions (M3)"
+      "The reference machine answers these operations only with a refusal; the C executor (codegen/runtime/noema_win.c) performs them and has not opened a window in a check",
+      "The valley does not yet emit these requests: the nyn-protocol adapter (M4) and the link decision (design section 6) are open"
     ]
   },
   {
-    "capability": "Windows conventions as policy: per-monitor v2 DPI, work-area clamp and restored placement, pointer capture by consent released on Escape, focus loss and move/size loops, Alt+Enter borderless fullscreen (design, WG-6286)",
-    "status": "missing",
-    "modules": [],
+    "capability": "Windows conventions as policy: per-monitor v2 DPI, work-area clamp and restored placement, pointer capture by consent released on Escape, focus loss and move/size loops, Alt+Enter borderless fullscreen (WG-6286)",
+    "status": "partial",
+    "modules": [
+      "Noema.Host.Window",
+      "codegen/runtime/noema_win.c"
+    ],
     "limitations": [
-      "Designed in docs/design/p8-runtime-port.md section 3; no definition, executor or test exists yet (M2, M3)"
+      "Placement (window.place) and capture (window.applied, window.after) are Noema definitions, checked against the reference machine and through their C output for placement; the routine suite does not yet hold a case for them",
+      "The look-button consent (a held button gives held capture) is not defined",
+      "The restored placement is the rectangle recorded in this process; it is not persisted across runs"
     ]
   }
 ]

@@ -663,14 +663,14 @@ yet a semantic object or an API method. The C engine's agreement with Lean is em
 `host.input.capture`, `host.input.show` and `host.input.poll` (`Noema/Authority/Host.lean`, kinds
 `windowOpen` to `inputPoll`, codes after the existing kinds). They carry no path and no destination:
 their scope subject is the unit, so a grant is `unscoped` or `any`. A window is named by a handle the
-executor issues. A stale or foreign handle gets a failed answer, not an authority decision.
+executor issues. A stale or foreign handle ends the run with a host error, not an authority decision.
 
 **Authority.** Default-deny, as for every host kind. `Noema.Authority.authorize` allows one of these
 operations only when the run's effective authority (requested, permitted and granted) covers it, and
 no program constructs a policy. The pure plan `Noema.Backend.hostPlan` decides them the same way and
 never returns an action for a denied request. The reference machine (`RefHost`) has no windows and
-refuses them. The C backend refuses them at lowering (`NoemaTests.CBackend.refusedOps`) until the C
-executor decides them (WG-6286 M2); until then a grant of these kinds never reaches the C runtime.
+refuses them. The C backend decides them by argument shape and performs them through the window
+executor (`codegen/runtime/noema_rt.c`, kinds 14 to 21, and `codegen/runtime/noema_win.c`).
 
 **What the executor may do.** It creates and destroys windows, moves them to a rectangle the policy
 gives it, reads facts (monitor work area, DPI, placement, client size), registers raw keyboard and
@@ -682,9 +682,10 @@ and for the whole of a move or size loop.
 
 **Trusted base.** `codegen/runtime/noema_win.c` is the one OS-facing file of this slice (the window
 and input calls of the Win32 API, DPI awareness, the raw input registration and the clip). It is
-trusted: its evidence class is `tested` only once M2 runs the window executor under the sandbox
-(the owner's display is needed for the windowed checks, so they run as coordinator sessions). Until
-then it is compiled and syntax-checked, and nothing more is claimed for it.
+trusted. It is compiled with the pinned MinGW gcc without warnings, and its placement results are
+checked through the C output of the policy definitions (`Noema/Host/WindowPolicy.lean`). No window
+has been opened by it: a windowed check needs the owner's display and runs as a coordinator session,
+so its evidence class is `tested` only after that session. Until then nothing more is claimed for it.
 
 **Not guaranteed.** A window is a desktop object, and the sandbox profile of a run that creates one
 must allow desktop handles (the job's UI restrictions relaxed for that run). That profile change is
