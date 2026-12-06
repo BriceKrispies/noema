@@ -45,12 +45,12 @@ namespace NynPlugin
 
 open Codegen
 
-/-! ## Small list helpers (the subset has no `Array`) -/
+/-! ## Helpers
 
-def nth {α : Type} : List α → Nat → Option α
-  | [], _ => none
-  | x :: _, 0 => some x
-  | _ :: xs, n + 1 => nth xs n
+The tables a lowering looks up by index (registers, symbols, signatures, blocks, statics) are
+`Array`s inside `Ctx`, so each lookup is one `arrGet` (WG-6258).  The input carries them as
+`List`s, because the value encoding of the committed input has no array form; `lowerFn` converts
+each table once, which is linear in its size.  Iteration over the tables stays on the lists. -/
 
 def memNat (x : Nat) : List Nat → Bool
   | [] => false
@@ -106,18 +106,18 @@ def coerce (fr to : Ty) (e : Ex) : Ex :=
 /-! ## Context -/
 
 inductive Ctx where
-  /-- function index, register reprs, symbols, signatures, blocks, result. -/
-  | mk : Nat → List Rep → List Sym → List Sig → List Block → Ret → Ctx
+  /-- function index, register reprs, symbols, signatures, blocks (arrays, indexed), result. -/
+  | mk : Nat → Array Rep → Array Sym → Array Sig → Array Block → Ret → Ctx
 
 def Ctx.k : Ctx → Nat | .mk k _ _ _ _ _ => k
-def Ctx.regs : Ctx → List Rep | .mk _ r _ _ _ _ => r
-def Ctx.syms : Ctx → List Sym | .mk _ _ s _ _ _ => s
-def Ctx.sigs : Ctx → List Sig | .mk _ _ _ g _ _ => g
-def Ctx.blocks : Ctx → List Block | .mk _ _ _ _ b _ => b
+def Ctx.regs : Ctx → Array Rep | .mk _ r _ _ _ _ => r
+def Ctx.syms : Ctx → Array Sym | .mk _ _ s _ _ _ => s
+def Ctx.sigs : Ctx → Array Sig | .mk _ _ _ g _ _ => g
+def Ctx.blocks : Ctx → Array Block | .mk _ _ _ _ b _ => b
 def Ctx.ret : Ctx → Ret | .mk _ _ _ _ _ r => r
 
 def regTy (c : Ctx) (r : Nat) : Ty :=
-  match nth c.regs r with
+  match c.regs[r]? with
   | some rp => repTy rp
   | none => u64
 
@@ -159,7 +159,7 @@ def symData : Option Sym → Option Nat
   | some (.mk _ _ d) => d
 
 def symAddr (c : Ctx) (slot : Nat) : Ex :=
-  match symData (nth c.syms slot) with
+  match symData (c.syms[slot]?) with
   | some d => .addr (staticName c d)
   | none => .addr (symExtern c slot)
 
@@ -260,7 +260,7 @@ def zipArgs (c : Ctx) : List Nat → List Rep → List Ex
     | p :: ps' => readAs c r (repTy p) :: zipArgs c rs ps'
 
 def call (c : Ctx) (dest : Option Nat) (sym sig : Nat) (args : List Nat) : List St :=
-  match nth c.sigs sig with
+  match c.sigs[sig]? with
   | some (.mk ps ret) =>
     let e := Ex.call (symFunc c sym) (zipArgs c args ps)
     match dest with
@@ -370,7 +370,7 @@ def insts (c : Ctx) : List Inst → List St
 /-! ## Terminators and edges -/
 
 def blockParams (c : Ctx) (i : Nat) : List Nat :=
-  match nth c.blocks i with
+  match c.blocks[i]? with
   | some (.mk ps _ _) => ps
   | none => []
 
@@ -512,10 +512,10 @@ def externs (c : Ctx) (seenF seenX : List Nat) : List Inst → List Decl
   | .mk op _ _ _ _ _ sym _ sig _ _ :: is =>
     let slot := opt sym
     if (op = 29 || op = 49) && !memNat slot seenF then
-      match nth c.syms slot with
+      match c.syms[slot]? with
       | none => externs c seenF seenX is
       | some (.mk n _ _) =>
-        match nth c.sigs (opt sig) with
+        match c.sigs[opt sig]? with
         | none => externs c seenF seenX is
         | some (.mk ps ret) =>
           .externFunc (symFunc c slot) n (retTy ret) (List.map repTy ps) :: externs c (slot :: seenF) seenX is
@@ -523,7 +523,7 @@ def externs (c : Ctx) (seenF seenX : List Nat) : List Inst → List Decl
       match sym with
       | none => externs c seenF seenX is
       | some _ =>
-        match nth c.syms slot with
+        match c.syms[slot]? with
         | none => externs c seenF seenX is
         | some (.mk n _ d) =>
           match d with
@@ -536,14 +536,14 @@ def allInsts : List Block → List Inst
   | .mk _ is _ :: bs => List.append is (allInsts bs)
 
 /-- The statics this function defines, under the names of the symbols that name them. -/
-def statics (c : Ctx) (sts : List Static) (seen : List Nat) : List Sym → List Decl
+def statics (c : Ctx) (sts : Array Static) (seen : List Nat) : List Sym → List Decl
   | [] => []
   | .mk n _ od :: ss =>
     match od with
     | none => statics c sts seen ss
     | some d =>
       if memNat d seen then statics c sts seen ss
-      else match nth sts d with
+      else match sts[d]? with
         | some (.mk bytes align isMut) =>
           .data (staticName c d) n bytes (if align = 0 then 1 else align) isMut :: statics c sts (d :: seen) ss
         | none => statics c sts seen ss
@@ -565,12 +565,12 @@ def areaSlots (bs : List Block) (bytes : Nat) : List Slot :=
 /-- One function: its external declarations, its statics and its definition. -/
 def lowerFn : Fn → List Decl
   | .mk k sym ps ret regs stk syms sts sigs entry bs area =>
-    let c := Ctx.mk k regs syms sigs bs ret
+    let c := Ctx.mk k regs.toArray syms.toArray sigs.toArray bs.toArray ret
     let trap := Decl.externFunc (trapName c) "nyn_trap" .void [.sint 32, .ptr, u64, u64]
     let body := Codegen.Block.mk "entry" (List.append (paramSets 0 ps) [.goto (name "b" entry)]) :: blocksOf c 0 bs
     let f := Func.mk (name "N" k) sym (retTy ret) (paramVars 0 ps)
       (List.append (regVars 0 regs) (localsOf c 0 bs)) (List.append (stackSlots 0 stk) (areaSlots bs area)) "entry" body
-    trap :: List.append (externs c [] [] (allInsts bs)) (List.append (statics c sts [] syms) [.func f])
+    trap :: List.append (externs c [] [] (allInsts bs)) (List.append (statics c sts.toArray [] syms) [.func f])
 
 def lowerFns : List Fn → List Decl
   | [] => []
