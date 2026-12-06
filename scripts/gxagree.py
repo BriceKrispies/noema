@@ -64,6 +64,21 @@ def opRows():
     rows = re.findall(r'\[(\d+), (\d+), (\d+), (\d+), (\d+), (\d+), (\d+), (\d+)\]', body)
     return [list(map(int, r)) for r in rows]
 
+TEMPLATES = {
+    20: {1: [0, 0, 1], 2: [0, 0, 1, 2], 3: [1, 2, 3], 4: [0x1000, 0, 0x1000 | 2 << 16]},
+    21: {1: [0, 0, 1], 2: [1, 2, 3], 3: [0, 0x1000]},
+    22: {1: [0, 0, 1], 2: [1, 2, 3], 3: [0, 0x1000]},
+    25: {1: [1, 2, 3], 2: [1, 2, 3], 3: [0, 4, 5], 4: [44, 44 | 1 << 32, 50], 5: [16, 16 | 2 << 32, 0x1f | 0 << 32],
+         6: [640 | 480 << 16 | 3 << 32 | 1 << 48, 1280 | 720 << 16 | 2 << 32 | 1 << 48, 640 | 480 << 16 | 3 << 32 | 2 << 48],
+         7: [0, 1 << 32, 1 << 32 | 1 << 16, 2 << 32]},
+    50: {1: [1, 2, 3], 2: [4, 5, 6], 3: [1 | 3 << 32, 7 | 7 << 32], 4: [0, 0x100 | 0x400 << 32], 5: [1 | 4 << 32, 0x400 | 0x200 << 32],
+         6: [2, 4, 3, 2 | 1 << 32 | 1 << 40]},
+    73: {1: [1, 2, 3], 2: [4, 5, 6], 3: [5, 6, 7], 4: [6 | 7 << 32, 1 | 2 << 32], 5: [640 | 480 << 32, 64 | 64 << 32, 0],
+         6: [320 | 240 << 32, 640 | 480 << 32, 64 | 64 << 32], 7: [0, 1 << 32, 1 << 32 | 1 << 16]},
+    52: {1: [1, 2, 3], 2: [4, 5, 6], 3: [5, 6, 7], 4: [0, 64], 5: [64 | 64 << 32, 640 | 480 << 32, 1 | 1 << 32], 6: [7, 7 | 1 << 32, 7 | 1 << 32 | 1 << 40]},
+}
+
+
 def make_cases(codes, per, seed):
     rows = opRows()
     rnd = random.Random(seed)
@@ -89,6 +104,10 @@ def make_cases(codes, per, seed):
                     elif r < 0.75: ws.append(sum(rnd.choice(lane) << (16 * j) for j in range(4)))
                     elif r < 0.95: ws.append(sum(rnd.choice(lane + [3840, 1920, 1080]) << (32 * j) for j in range(2)))
                     else: ws.append(rnd.getrandbits(32))
+            tm = TEMPLATES.get(code)
+            if tm is not None and rnd.random() < 0.6:  # plausible requests reach the bodies' deep paths
+                for i, vals in tm.items():
+                    if i < words: ws[i] = rnd.choice(vals)
             if code == 1:
                 ws[0] = rnd.choice([0, 0, 1, 1, 2]); ws[1] = rnd.choice([0, 1, 2, 3, 5, 7, 31, 32]); ws[3] = rnd.choice([0, 0, 4096, 4352, 3]); ws[4] = rnd.choice([0, 1, 2, 7])
             if code == 2:
