@@ -34,13 +34,17 @@ def joinWith (sep : String) : List String → String
 def hexNat (n : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 n)
 
 /-- Textual literal: fixed-width integers by their integer meaning with a width
-suffix, floats by their IEEE bit pattern, byte buffers as hexadecimal bytes. -/
+suffix, a `char` by its code point, floats by their IEEE bit pattern, byte buffers as hexadecimal bytes. -/
 def litText : Lit → String
   | .int v => toString v | .bool b => toString b | .str s => Json.quote s
   | .unit => "()" | .u64 v => s!"{v}u64"
   | .u8 v => s!"{v}u8" | .u16 v => s!"{v}u16" | .u32 v => s!"{v}u32"
   | .i32 v => s!"{IntWidth.i32.toInt v.toNat}i32" | .i64 v => s!"{IntWidth.i64.toInt v.toNat}i64"
   | .f32 v => s!"f32bits({hexNat v.toNat})" | .f64 v => s!"f64bits({hexNat v.toNat})"
+  | .i8 v => s!"{IntWidth.i8.toInt v.toNat}i8" | .i16 v => s!"{IntWidth.i16.toInt v.toNat}i16"
+  | .u128 lo hi => s!"{lo.toNat + 2 ^ 64 * hi.toNat}u128"
+  | .i128 lo hi => s!"{IntWidth.i128.toInt (lo.toNat + 2 ^ 64 * hi.toNat)}i128"
+  | .char c => s!"char({hexNat c.val.toNat})"
   | .bytes v => "bytes[" ++ joinWith " " (v.bytes.map fun b => hexNat b.toNat) ++ "]"
 
 mutual

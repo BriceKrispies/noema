@@ -91,8 +91,9 @@ def SRep.ofTy : Ty → Option SRep
   | .int => some .int | .bool => some .bool | .str => some .str
   | .u8 => some .u8 | .u16 => some .u16 | .u32 => some .u32 | .u64 => some .u64
   | .i32 => some .i32 | .i64 => some .i64 | .f32 => some .f32 | .f64 => some .f64
-  | .i8 => some .i8 | .i16 => some .i16 | .u128 => some .u128 | .i128 => some .i128
-  | .char => some .char
+  | .i8 => some .i8 | .i16 => some .i16 | .char => some .char
+  -- `u128` and `i128` have a native pair representation (`SRep.u128`) used by `Sc`, but values of
+  -- these types stay on the uniform path (see `SRep.twoWord`)
   | .bytes => some .bytes
   | _ => none
 
@@ -111,8 +112,7 @@ def SRep.ofLit : Lit → Option (SRep × String)
   | .f64 v => some (.f64, s!"({v.toNat} : UInt64)")
   | .i8 v => some (.i8, s!"({v.toNat} : UInt8)")
   | .i16 v => some (.i16, s!"({v.toNat} : UInt16)")
-  | .u128 lo hi => some (.u128, s!"(({lo.toNat} : UInt64), ({hi.toNat} : UInt64))")
-  | .i128 lo hi => some (.i128, s!"(({lo.toNat} : UInt64), ({hi.toNat} : UInt64))")
+  | .u128 _ _ | .i128 _ _ => none
   | .char c => some (.char, s!"(Char.ofNat {c.val.toNat})")
   | .unit | .bytes _ => none
 
@@ -303,8 +303,8 @@ private def fw (w : FloatWidth) : String := ctorArg w
 @[reducible] def _root_.Noema.MemScalar.bitsInst : (k : MemScalar) → Sc.Bits k.srep.T
   | .int w => w.bitsInst | .float w => w.bitsInst
 
-/-- The native implementation of a primitive, if any. -/
-def _root_.Noema.Prim.native? : Prim → Option Native
+/-- The native implementations the table defines (before the exclusion of the two-word widths). -/
+def _root_.Noema.Prim.native0? : Prim → Option Native
   | .intAdd => some ⟨sc "intAdd", [.int, .int], .int, false, fun a b => .ok (Sc.intAdd a b)⟩
   | .intSub => some ⟨sc "intSub", [.int, .int], .int, false, fun a b => .ok (Sc.intSub a b)⟩
   | .intMul => some ⟨sc "intMul", [.int, .int], .int, false, fun a b => .ok (Sc.intMul a b)⟩
@@ -387,6 +387,30 @@ def _root_.Noema.Prim.native? : Prim → Option Native
   | .arrFold _ _ | .arrMap _ _ | .arrFoldK _ _ | .arrMapK _ _ | .arrEmpty _ => none
   | .callForeign _ _ _ => none
 
+/-- Representations that are a pair of words (`u128`, `i128`): the generator's scalar patterns
+(`.lit (.<ctor> x)`) and its boxing assume one field, so these values stay on the uniform path
+(`SRep.ofTy` is `none` for them and no native primitive takes or returns one; WG-6416). -/
+def SRep.twoWord : SRep → Bool
+  | .u128 | .i128 => true
+  | _ => false
+
+/-- The native implementation of a primitive, if any: none involving a two-word representation. -/
+def _root_.Noema.Prim.native? (p : Prim) : Option Native :=
+  match p.native0? with
+  | some n => if n.args.any SRep.twoWord || n.res.twoWord then none else some n
+  | none => none
+
+theorem _root_.Noema.Prim.native?_native0 {p : Prim} {n : Native} (h : p.native? = some n) :
+    p.native0? = some n := by
+  unfold Prim.native? at h
+  cases h0 : p.native0? with
+  | none => simp [h0] at h
+  | some m =>
+    simp only [h0] at h
+    split at h
+    · cases h
+    · cases h; rfl
+
 theorem _root_.Except.map_map_eq {ε α β γ : Type} {f : β → γ} {g : α → β} {h : α → γ} (e : Except ε α)
     (hfg : ∀ x, f (g x) = h x) : (e.map g).map f = e.map h := by
   cases e <;> simp [Except.map, hfg]
@@ -395,7 +419,8 @@ theorem _root_.Except.map_map_eq {ε α β γ : Type} {f : β → γ} {g : α �
 on boxed native arguments, the reference result is the native result, boxed. -/
 theorem Native.sound {p : Prim} {n : Native} (h : p.native? = some n) (xs : SRep.Args n.args) :
     Prim.eval p (SRep.boxArgs n.args xs) = n.run xs := by
-  cases p <;> simp only [Prim.native?, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+  replace h := Prim.native?_native0 h
+  cases p <;> simp only [Prim.native0?, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
     (try cases ‹MemScalar›) <;> (try cases ‹IntWidth›) <;> (try cases ‹FloatWidth›) <;> (try cases ‹IntWidth›) <;>
     simp only [SRep.Args, IntWidth.srep, FloatWidth.srep, FloatWidth.bitsW] at xs <;>
     (repeat (first | obtain ⟨_, xs⟩ := xs)) <;>
