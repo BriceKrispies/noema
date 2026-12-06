@@ -834,11 +834,30 @@ Conventions the machine fixes (the table above leaves them open). All are in `no
 | WRITE_HOST | `address` is a host address of `length` readable bytes; the copy is recorded and left open (FLUSH_WRITES, a window or a read back submits it) |
 | texture copies | the rows are staged tight; `bpr` 0 and `rpi` 0 mean tight; 3-D textures use depth, 2-D arrays use layers |
 
-### 12.4 Session interface for codes 55 and 65 (shared with WG-6398)
+### 12.4 Codes 55 and 65, and the session they open
 
-nyn's `nyn_vk_session_open` (instance from handle slot of request word 0, loader module, debug messenger by
-severity and type words) is reached by the 16 operation codes of the graphics-submission block (WG-6398) and by
-codes 55 and 65 (WG-6397). The shared form is `noema_fx_vk_session_open(request, batch, severityWord, cache,
-&session)` and `noema_fx_vk_session_close`, in `plugins/nyn/runtime/noema_fx_device_glue.c`, with nyn's behaviour:
-slot word 0 zero answers not-found, the loader module found once per cache, the watcher created or the call answers
-unsupported. WG-6398 may use the same two functions; neither section changes them without telling the other.
+`noema_fx_device_glue.c` holds `read_memory_bulk` (55) and `timing_properties` (65) with nyn's checks and result
+words (`nyn_effect_bulk.h`, `nyn_effect_timing.h`): the instance of handle slot word 0 (zero is not-found), the loader
+module, a debug messenger created by severity and type words (word 7 packed for 55, words 3 and 4 for 65; failure to
+create one answers unsupported) and the four-figure tally appended to the result. They reach Vulkan only through
+`noema_vkXxx`. Their Vulkan cache is the glue's own static one, cleared per call: the executor core holds one
+registered cache (`noema_fx_register_cache`) and the graphics-submission handlers (WG-6398) use it, so these two
+neither register one nor depend on it. The session is private to the glue (`dv_session_open`), not a shared interface.
+
+### 12.5 The one executor object
+
+`noema-fxdevemit bundle REPO OUT.c` writes one translation unit: `noema_rt.c` (library mode), `noema_win.c`,
+`noema_fx_file.c`, the C of the Noema program (`fx.Entry`: fx.run with the graphics-submission selector, `devInit`,
+`devPrepare`, `devStep`, `devFinish`, `window.placeArr`), `noema_fx_nyn.c` (core), `noema_fx_vk.c` (shim),
+`noema_fx_vk_more.c`, `noema_fx_submit.c`, `noema_fx_device.c` (machine), `nyn_window_input.c` and
+`noema_fx_device_glue.c`; nyn's headers are inlined from the read-only nyn tree. Compile it with the pinned gcc:
+`gcc -c -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w exec.c -o exec.o`
+(`noema-fxdev gcc exec.c exec.o -c ...`). The object replaces `nyn_effects-release.o` in the valley link:
+`noema-nyn-build --nmir FILE --out DIR --effects exec.o --libs kernel32,gdi32,user32`
+(`nyn_runtime-release.o` stays). Registration is by constructors in the glue: family 11, families 2 and 3, the
+per-step hook (`noema_fx_register_step`, a core capability: a part appends events to the step's queue before its
+replies are handed over), operations 55 and 65.
+
+Checks that need no GPU: `scripts/devsmoke.sh TRACE_DIR` extracts the family-11 commands and recorded replies of a
+nyn host trace (`scripts/devtrace.py`), replays them through the Noema logic and the glue with a machine that
+touches no Vulkan (`plugins/nyn/harness/dev_stub.c`) and compares the replies word for word.
