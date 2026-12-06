@@ -67,6 +67,13 @@ lean_exe noemaaudit where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- Agreement of the threaded C reduction with the reference machine (WG-6306): prepares the float corpus and
+the reference answers, compares the threaded answers (`scripts/paragree.sh` runs everything). -/
+lean_exe noemaparagree where
+  exeName := "noema-paragree"
+  root := `NoemaShell.ParAgree
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Negative fixture for the auditor: deliberately violating declarations.
 Not a default target; never imported by `Noema`. -/
 lean_lib NoemaAuditFixture where
