@@ -110,7 +110,15 @@ lean_exe noemastoretest where
 generated, compiled and sandboxed executables. -/
 lean_exe noemanativetest where
   exeName := "noema-native-test"
-  root := `NoemaTests.NativeTest
+  root := `NoemaTests.NativeTestMain
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- C backend agreement (WG-6274): the ingested Noema-IR to C backend, compiled with the pinned gcc,
+agrees with the reference IR machine on every native differential case. -/
+lean_exe noemacbackendtest where
+  exeName := "noema-cbackend-test"
+  root := `NoemaTests.CBackendTest
+  supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
 /-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the

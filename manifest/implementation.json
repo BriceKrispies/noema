@@ -1202,6 +1202,6 @@
    "Isolated toolchain tier for tool objects (container tier): a tool object names an image by registry reference and manifest digest; the shell runs the binary in a fresh container under podman (WSL2 VM on Windows) with no network, a read-only root, the run's work directory as the only mount, pids/memory/CPU/wall limits, an in-image SHA-256 check of the binary, and the image digest in the result"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 129,
-  "exported_theorems": 1450,
-  "constants_audited": 25003}}
+  "modules_audited": 131,
+  "exported_theorems": 1458,
+  "constants_audited": 25449}}
