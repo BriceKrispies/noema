@@ -381,17 +381,49 @@ it builds here and is run by the coordinator, not in this worktree.
 the pinned tool object lists `libgdi32.a` (`NoemaTests/PinnedGcc.lean`). The runtime text is
 `noema_rt.c` followed by `noema_win.c`. The adapter object is linked next to the valley's C.
 
-**Gaps WG-6310 must cover (or keep nyn's code for).**
+**Input codes: nyn's code and the handler that answers it** (family 2; all handled in
+`plugins/nyn/executor/nyn_window_input.c`, the OS calls in `codegen/runtime/noema_win.c`):
 
-- INPUT_PAD (XInput pads) is not in the shim. Nyn's executor keeps it, or the pad code moves in.
-- INPUT_MOUSE_BUTTON (raw button down and up) is not emitted; the shim reports only client presses
-  (`press`). Game input needs the raw button events.
-- Pointer and capture details not modelled: POINTER_AT is not gated on foreground in the adapter; raw
-  mouse is always registered (follow focus and input sink are not distinct); the capture modes are the
-  shim's and mirror `window.applied` / `window.after` in C, which is not yet checked against the Noema
-  definitions by a conformance run.
-- The look button (`window.look` in `Noema/Host/WindowPolicy.lean`) is defined, but no key event feeds
-  it yet, and the adapter does not implement a look command.
+| nyn code | nyn name | handler |
+|---|---|---|
+| 0x01 | KEY (event) | shim `key` lines (WM_KEYDOWN/UP, autorepeat dropped); look key and Escape handled in the adapter |
+| 0x02 | MOUSE_MOVE (event) | shim raw input `move` lines, summed per step |
+| 0x03 | MOUSE_BUTTON (event) | shim raw input `button N 0/1` lines (RAWMOUSE button flags 1 to 5) |
+| 0x04 | PAD (event) | `nwin_pad` (XInput, loaded as nyn loads it) in `pads_step`: first poll, connection or packet change |
+| 0x05 | WHEEL (event) | shim `wheel` lines (WM_MOUSEWHEEL), summed per step |
+| 0x06 | CLIENT_PRESS (event) | shim `press` lines (WM_LBUTTONDOWN, RBUTTON, MBUTTON, XBUTTON) |
+| 0x07 | POINTER_AT (event) | `nwin_pointer` in `nynw_step`, only while `nwin_foreground` is 1 and not held |
+| 0x10 | CAPTURE_CURSOR | `input_capture`: confinement bit; applied through `nwin_capture` |
+| 0x11 | SHOW_CURSOR | `input_show` through `nwin_show` |
+| 0x12 | CAPTURE_ANSWERED (reply) | `answer_status` |
+| 0x13 | SHOW_ANSWERED (reply) | `answer_status` |
+| 0x14 | POINTER_CAPTURE | `input_pointer_capture`; captured applies on the next step, leaving it at once |
+| 0x15 | POINTER_CAPTURE_ANSWERED (reply) | `answer_status` |
+
+Window family (3) codes are in `nynw_command`: OPEN, SET_TITLE, CLOSE, PRESENT_PIXELS and
+PRESENT_PIXELS_REF are answered; the events RESIZED (5), CLOSE_REQUESTED (6), FOCUS (7) and
+PRESENTED (9) are emitted from the shim's events.
+
+**Closed in this round (the four gaps of the coordinator's request):** XInput pads (PAD, as nyn polls
+them), raw mouse button down and up (MOUSE_BUTTON), foreground gating of POINTER_AT, and the look key
+feeding `window.look` with Escape releasing the request. Keys still held when the window loses focus are
+reported released after the step's events, as nyn does.
+
+**Program decisions WG-6310 and the owner must confirm.**
+
+- The look key has no default: `look_vkey` is 0 (no look key) until the program sets it. nyn has no look
+  key (its mouse look is `pointer_capture(captured)`), and Shift is the valley's speed key in the default
+  bindings, so Shift must not be the look key by default.
+- Escape releases the requested capture (`window.after` event 1): the adapter clears the state and the
+  confinement, so the mode returns to free.
+
+**Still differing from nyn (open, not in the four gaps).**
+
+- POINTER_CAPTURE's raw registration: nyn registers raw mouse for follow focus, input sink and captured, and
+  releases it for none. The shim registers raw input when a window opens and never releases it, so `none`
+  does not stop raw input.
+- WHEEL comes from WM_MOUSEWHEEL in the shim, not from RAWMOUSE as nyn reads it; the summed value is the
+  same notch count, but it arrives through a different message.
 
 **Persisted restored placement.** The shim keeps the saved rectangle only in the process. Persisting
 it across runs is the program's job: it reads the file with the filesystem families, passes it to

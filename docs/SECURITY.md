@@ -681,8 +681,8 @@ mouse input, clips and hides the cursor when told, turns window messages into te
 the client (`host.window.present`). It makes no placement, DPI or capture decision: those are Noema definitions
 (`docs/design/p8-runtime-port.md` sections 3.1 and 3.2), so a reviewer reads them in Noema, not in C.
 Capture is never re-asserted per frame or per move message; it is released on Escape, on focus loss,
-and for the whole of a move or size loop. The look button (`window.look`) holds the pointer only while
-it is held. A window the adapter could not place is destroyed, never shown: a missing placement hook
+and for the whole of a move or size loop. The look key (`window.look`, bound by the program, none by default) holds the pointer
+only while it is held; Escape releases a requested capture. A window the adapter could not place is destroyed, never shown: a missing placement hook
 fails OPEN closed (the adapter contract in `docs/design/p8-runtime-port.md` section 9).
 The restored rectangle is per process; a program persists it through the filesystem families.
 
