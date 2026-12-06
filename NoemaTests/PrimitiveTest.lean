@@ -1,5 +1,6 @@
 import NoemaShell.Telemetry
 import Noema
+import NoemaTests.WindowPolicyCheck
 import NoemaShell.ExecMethods
 import NoemaShell.ProofCheck
 import NoemaShell.Rpc

@@ -61,7 +61,7 @@ def provision (D : String) : IO Unit := do
   for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
     IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
   for f in ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
-            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a"] do
+            "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a"] do
     IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{T}/lib/{f}")
   IO.FS.writeFile s!"{D}/ready" "ok"
 

@@ -177,6 +177,10 @@ inductive HostAction where
   | inputCapture (h mode : Int)
   | inputShow (visible : Bool)
   | inputPoll
+  /-- seeds the restored windowed rectangle of a window -/
+  | windowRestore (h l t r b : Int)
+  /-- a BGRA frame of `width` by `height` pixels for the window's client area -/
+  | windowPresent (h width height : Int) (pixels : ByteArray)
 
 def networkRefused : String :=
   "network unavailable: the sandbox gives native programs no network"
@@ -210,6 +214,10 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
   | .inputCapture, .con _ 0 [.lit (.int h), .lit (.int m)] => some (.inputCapture h m)
   | .inputShow, .lit (.bool b) => some (.inputShow b)
   | .inputPoll, .lit .unit => some .inputPoll
+  | .windowRestore, .con _ 0 [.lit (.int h), .lit (.int l), .lit (.int t), .lit (.int r), .lit (.int b)] =>
+      some (.windowRestore h l t r b)
+  | .windowPresent, .con _ 0 [.lit (.int h), .lit (.int w), .lit (.int v), .lit (.bytes p)] =>
+      some (.windowPresent h w v p)
   | _, _ => none
 
 def _root_.Noema.Authority.Kind.isNet : Kind → Bool
