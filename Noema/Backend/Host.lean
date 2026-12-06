@@ -181,6 +181,17 @@ inductive HostAction where
   | windowRestore (h l t r b : Int)
   /-- a BGRA frame of `width` by `height` pixels for the window's client area -/
   | windowPresent (h width height : Int) (pixels : ByteArray)
+  /-- GPU actions (WG-6309): performed only by a GPU executor linked into the native runtime; the
+  model host has no GPU.  The arguments are those of the request records
+  (`Noema.Authority.GpuCreateTy` and the others). -/
+  | gpuOpen (flags : Int)
+  | gpuClose (device : Int)
+  | gpuCreate (device what : Int) (spec : ByteArray)
+  | gpuDestroy (device resource : Int)
+  | gpuWrite (device resource offset : Int) (data : ByteArray)
+  | gpuSubmit (device : Int) (commands : ByteArray)
+  | gpuPresent (device window image : Int)
+  | gpuRead (device resource offset length : Int)
 
 def networkRefused : String :=
   "network unavailable: the sandbox gives native programs no network"
@@ -218,6 +229,16 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
       some (.windowRestore h l t r b)
   | .windowPresent, .con _ 0 [.lit (.int h), .lit (.int w), .lit (.int v), .lit (.bytes p)] =>
       some (.windowPresent h w v p)
+  | .gpuOpen, .lit (.int f) => some (.gpuOpen f)
+  | .gpuClose, .lit (.int d) => some (.gpuClose d)
+  | .gpuCreate, .con _ 0 [.lit (.int d), .lit (.int w), .lit (.bytes s)] => some (.gpuCreate d w s)
+  | .gpuDestroy, .con _ 0 [.lit (.int d), .lit (.int r)] => some (.gpuDestroy d r)
+  | .gpuWrite, .con _ 0 [.lit (.int d), .lit (.int r), .lit (.int o), .lit (.bytes x)] =>
+      some (.gpuWrite d r o x)
+  | .gpuSubmit, .con _ 0 [.lit (.int d), .lit (.bytes c)] => some (.gpuSubmit d c)
+  | .gpuPresent, .con _ 0 [.lit (.int d), .lit (.int w), .lit (.int i)] => some (.gpuPresent d w i)
+  | .gpuRead, .con _ 0 [.lit (.int d), .lit (.int r), .lit (.int o), .lit (.int l)] =>
+      some (.gpuRead d r o l)
   | _, _ => none
 
 def _root_.Noema.Authority.Kind.isNet : Kind → Bool

@@ -35,6 +35,7 @@ inductive Kind where
   | windowOpen | windowClose | windowTitle | windowPlace | windowInfo
   | inputCapture | inputShow | inputPoll
   | windowRestore | windowPresent
+  | gpuOpen | gpuClose | gpuCreate | gpuDestroy | gpuWrite | gpuSubmit | gpuPresent | gpuRead
   deriving DecidableEq, Repr
 
 def Kind.all : List Kind :=
@@ -43,7 +44,8 @@ def Kind.all : List Kind :=
    .netConnect, .netListen, .netResolve, .toolRun,
    .windowOpen, .windowClose, .windowTitle, .windowPlace, .windowInfo,
    .inputCapture, .inputShow, .inputPoll,
-   .windowRestore, .windowPresent]
+   .windowRestore, .windowPresent,
+   .gpuOpen, .gpuClose, .gpuCreate, .gpuDestroy, .gpuWrite, .gpuSubmit, .gpuPresent, .gpuRead]
 
 /-- The effect operation id of each kind. -/
 def Kind.op : Kind → EffId
@@ -71,6 +73,14 @@ def Kind.op : Kind → EffId
   | .inputPoll => "host.input.poll"
   | .windowRestore => "host.window.restore"
   | .windowPresent => "host.window.present"
+  | .gpuOpen => "host.gpu.open"
+  | .gpuClose => "host.gpu.close"
+  | .gpuCreate => "host.gpu.create"
+  | .gpuDestroy => "host.gpu.destroy"
+  | .gpuWrite => "host.gpu.write"
+  | .gpuSubmit => "host.gpu.submit"
+  | .gpuPresent => "host.gpu.present"
+  | .gpuRead => "host.gpu.read"
 
 def FsWriteTy : TypeId := "host.FsWrite"
 def NetReqTy : TypeId := "host.NetReq"
@@ -98,6 +108,20 @@ def WindowPresentTy : TypeId := "host.WindowPresent"
 /-- `host.InputCapture(handle, mode)`: a pointer capture state (0 free, 1 confined, 2 held). -/
 def InputCaptureTy : TypeId := "host.InputCapture"
 
+/-- `host.GpuCreate(device, what, spec)`: a resource of the kind `what` (the executor's table: buffer,
+image, shader module, pipeline, and so on), described by the bytes `spec`. -/
+def GpuCreateTy : TypeId := "host.GpuCreate"
+/-- `host.GpuDestroy(device, resource)`. -/
+def GpuDestroyTy : TypeId := "host.GpuDestroy"
+/-- `host.GpuWrite(device, resource, offset, data)`: bytes into a resource. -/
+def GpuWriteTy : TypeId := "host.GpuWrite"
+/-- `host.GpuSubmit(device, commands)`: one batch of commands, in the executor's command encoding. -/
+def GpuSubmitTy : TypeId := "host.GpuSubmit"
+/-- `host.GpuPresent(device, window, image)`: an image to a window's client area. -/
+def GpuPresentTy : TypeId := "host.GpuPresent"
+/-- `host.GpuRead(device, resource, offset, length)`: bytes out of a resource. -/
+def GpuReadTy : TypeId := "host.GpuRead"
+
 /-- Closed signature of each host operation. -/
 def Kind.decl : Kind → EffDecl
   | .consoleWrite => ⟨.str, .unit⟩
@@ -124,6 +148,14 @@ def Kind.decl : Kind → EffDecl
   | .inputPoll => ⟨.unit, .str⟩
   | .windowRestore => ⟨.adt WindowRestoreTy [], .unit⟩
   | .windowPresent => ⟨.adt WindowPresentTy [], .unit⟩
+  | .gpuOpen => ⟨.int, .int⟩
+  | .gpuClose => ⟨.int, .unit⟩
+  | .gpuCreate => ⟨.adt GpuCreateTy [], .int⟩
+  | .gpuDestroy => ⟨.adt GpuDestroyTy [], .unit⟩
+  | .gpuWrite => ⟨.adt GpuWriteTy [], .unit⟩
+  | .gpuSubmit => ⟨.adt GpuSubmitTy [], .int⟩
+  | .gpuPresent => ⟨.adt GpuPresentTy [], .unit⟩
+  | .gpuRead => ⟨.adt GpuReadTy [], .bytes⟩
 
 /-- Host algebraic types: `FsWrite(path, data)` and `NetReq(host, port, payload)`, and the
 window and input requests. -/
@@ -137,7 +169,13 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (WindowInfoTy, ⟨0, [⟨"mk", List.replicate 16 .int⟩]⟩),
    (WindowRestoreTy, ⟨0, [⟨"mk", List.replicate 5 .int⟩]⟩),
    (WindowPresentTy, ⟨0, [⟨"mk", [.int, .int, .int, .bytes]⟩]⟩),
-   (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩)]
+   (InputCaptureTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩),
+   (GpuCreateTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
+   (GpuDestroyTy, ⟨0, [⟨"mk", [.int, .int]⟩]⟩),
+   (GpuWriteTy, ⟨0, [⟨"mk", [.int, .int, .int, .bytes]⟩]⟩),
+   (GpuSubmitTy, ⟨0, [⟨"mk", [.int, .bytes]⟩]⟩),
+   (GpuPresentTy, ⟨0, [⟨"mk", [.int, .int, .int]⟩]⟩),
+   (GpuReadTy, ⟨0, [⟨"mk", [.int, .int, .int, .int]⟩]⟩)]
 
 /-- All host effect operations with their signatures. -/
 def hostEffects : List (EffId × EffDecl) :=
@@ -213,6 +251,22 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
       if t == WindowRestoreTy then some .unit else none
   | .windowPresent, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.bytes _)] =>
       if t == WindowPresentTy then some .unit else none
+  -- GPU requests (WG-6309) carry no path or destination either: their subject is the unit.  The
+  -- device and resource handles are checked by the executor.
+  | .gpuOpen, .lit (.int _) => some .unit
+  | .gpuClose, .lit (.int _) => some .unit
+  | .gpuCreate, .con t 0 [.lit (.int _), .lit (.int _), .lit (.bytes _)] =>
+      if t == GpuCreateTy then some .unit else none
+  | .gpuDestroy, .con t 0 [.lit (.int _), .lit (.int _)] =>
+      if t == GpuDestroyTy then some .unit else none
+  | .gpuWrite, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.bytes _)] =>
+      if t == GpuWriteTy then some .unit else none
+  | .gpuSubmit, .con t 0 [.lit (.int _), .lit (.bytes _)] =>
+      if t == GpuSubmitTy then some .unit else none
+  | .gpuPresent, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _)] =>
+      if t == GpuPresentTy then some .unit else none
+  | .gpuRead, .con t 0 [.lit (.int _), .lit (.int _), .lit (.int _), .lit (.int _)] =>
+      if t == GpuReadTy then some .unit else none
   | _, _ => none
 
 end Noema.Authority

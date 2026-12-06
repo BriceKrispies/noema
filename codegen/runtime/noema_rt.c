@@ -1812,15 +1812,20 @@ void nrt_auth_comp(const uint8_t *p, uint64_t n) {
 /* Noema.Authority.Host: the kinds, in `Kind.all` order, and their operation names. Codes 10 to 13
  * are the network and tool kinds, which the backend refuses (NULL here); 14 to 21 are the window and
  * input kinds, decided by the window executor (noema_win.c, WG-6286). */
-static const char *kind_ops[24] = {
+static const char *kind_ops[48] = {
   "host.console.write", "host.console.read", "host.clock.now", "host.random.u64",
   "host.fs.read", "host.fs.write", "host.fs.create", "host.fs.delete", "host.fs.list", "host.fs.meta",
   NULL, NULL, NULL, NULL,
   "host.window.open", "host.window.close", "host.window.title", "host.window.place", "host.window.info",
-  "host.input.capture", "host.input.show", "host.input.poll", "host.window.restore", "host.window.present" };
+  "host.input.capture", "host.input.show", "host.input.poll", "host.window.restore", "host.window.present",
+  /* 24 to 39: the file, stream and memory kinds (WG-6308) */
+  NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+  /* 40 to 47: the GPU kinds (WG-6309) */
+  "host.gpu.open", "host.gpu.close", "host.gpu.create", "host.gpu.destroy", "host.gpu.write",
+  "host.gpu.submit", "host.gpu.present", "host.gpu.read" };
 
 static int kind_of_op(const uint8_t *op, uint64_t n) {
-  for (int k = 0; k < 24; k++)
+  for (int k = 0; k < 48; k++)
     if (kind_ops[k] != NULL && strlen(kind_ops[k]) == n && memcmp(kind_ops[k], op, n) == 0) return k;
   return -1;
 }
@@ -1943,9 +1948,30 @@ static int win_shape(int k, V arg) {
   }
 }
 
+/* GPU request shapes (Noema.Authority.rawSubject, WG-6309): every GPU kind's subject is the unit. */
+static int gpu_shape(int k, V arg) {
+  Obj *o = O(arg);
+  switch (k) {
+  case 40: case 41: return o->kind == K_LIT && o->n1 == LK_INT;
+  case 42: return con_shape(arg, "host.GpuCreate", 3, "iib");
+  case 43: return con_shape(arg, "host.GpuDestroy", 2, "ii");
+  case 44: return con_shape(arg, "host.GpuWrite", 4, "iiib");
+  case 45: return con_shape(arg, "host.GpuSubmit", 2, "ib");
+  case 46: return con_shape(arg, "host.GpuPresent", 3, "iii");
+  case 47: return con_shape(arg, "host.GpuRead", 4, "iiii");
+  default: return 0;
+  }
+}
+
+/* The GPU executor (WG-6309): linked as a separate file after this one (the Vulkan shim
+ * codegen/runtime/noema_fx_vk.c is its mechanism).  The function is weak so that a runtime text
+ * without an executor still links: the GPU kinds are then authorized and answered by a refusal. */
+V ngpu_execute(int k, V arg) __attribute__((weak));
+
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn) {
   Obj *o = O(arg);
+  if (k >= 40) return gpu_shape(k, arg) ? 1 : 0;
   if (k >= 14) return win_shape(k, arg) ? 1 : 0;
   switch (k) {
     case 0: if (o->kind == K_STR) return 1; return 0;
@@ -2241,6 +2267,10 @@ V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
     else if (cap->tag == 2 && shape == 2 && within(cap->comp, cap->ncomp, cs, nc)) allowed = 1;
   }
   if (!allowed) deny(op, n, "not authorized by requested, permitted and granted authority");
+  if (k >= 40) {
+    if (ngpu_execute == NULL) failp("host.gpu: no GPU executor is linked into this program");
+    return ngpu_execute(k, arg);
+  }
   if (k >= 14) return window_execute(k, op, n, arg);
   return execute(k, op, n, arg, shape, cs, nc);
 }

@@ -60,6 +60,8 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowPlace => some 17 | .windowInfo => some 18
   | .inputCapture => some 19 | .inputShow => some 20 | .inputPoll => some 21
   | .windowRestore => some 22 | .windowPresent => some 23
+  | .gpuOpen => some 40 | .gpuClose => some 41 | .gpuCreate => some 42 | .gpuDestroy => some 43
+  | .gpuWrite => some 44 | .gpuSubmit => some 45 | .gpuPresent => some 46 | .gpuRead => some 47
   | _ => none
 
 def primCode (p : Prim) : Except String (String × List Nat) :=

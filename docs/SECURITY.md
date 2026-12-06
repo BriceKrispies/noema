@@ -709,6 +709,45 @@ must allow desktop handles (the job's UI restrictions relaxed for that run). Tha
 not part of this slice: a run that needs a window is refused until it lands. The sandbox's network
 and file guarantees say nothing about windows or input.
 
+## GPU (WG-6309)
+
+**What a program may ask.** Eight host operations, reserved under `host.` like the others:
+`host.gpu.open`, `host.gpu.close`, `host.gpu.create`, `host.gpu.destroy`, `host.gpu.write`,
+`host.gpu.submit`, `host.gpu.present` and `host.gpu.read` (`Noema/Authority/Host.lean`, kinds `gpuOpen`
+to `gpuRead`, codes 40 to 47). Codes 24 to 32 belong to the file, stream and memory kinds (WG-6308);
+33 to 39 are unallocated. The interface is general: a device is a handle the executor issues
+(`host.gpu.open`), a resource (buffer, image, shader module, pipeline, and so on) is a handle the
+executor issues for a description in bytes (`host.gpu.create`), and the program writes bytes into
+resources, submits a batch of commands in the executor's command encoding, presents an image to a
+window of `host.window.*`, and reads bytes back. Nothing in it names a program: the nyn executor's
+operation codes are one encoding of the command bytes, not part of the interface.
+
+**Authority.** Default-deny, as for every host kind. The requests carry no path and no destination:
+their scope subject is the unit, so a grant is `unscoped` or `any`. `Noema.Authority.authorize` allows
+one of them only when the run's effective authority (requested, permitted and granted) covers it, and
+no program constructs a policy. The pure plan `Noema.Backend.hostPlan` decides them the same way and
+never returns an action for a denied request. The reference machine (`RefHost`) has no GPU and refuses
+them. The C backend decides them by argument shape inside the runtime (`codegen/runtime/noema_rt.c`,
+`gpu_shape`) and hands an authorized request to `ngpu_execute`, which is a weak symbol: a runtime text
+that links no GPU executor answers an authorized request with a failed outcome, never with a device.
+
+**Trusted base.** `codegen/runtime/noema_fx_vk.c` is the one file of this slice that touches the OS
+and the driver. It names 89 Vulkan commands (the entry points nyn's GPU executor uses), finds them in the
+loader module (`vulkan-1.dll`, a constant: the shim takes the module already in the process, else loads
+that name from the system directory, so no program chooses a library) and forwards a call. It validates no
+argument, keeps no handle table, orders no call and has no state beyond a per-batch lookup cache. The
+Vulkan loader and the driver behind it run in the process and are trusted. The shim is compiled with the
+pinned MinGW gcc with `-Wall -Wextra -Werror` and no warning. Evidence class: *tested* for compilation
+only; no Vulkan instance or device has been created by it (a GPU round is a coordinator session through the
+GPU lock), so nothing more is claimed.
+
+**Not guaranteed.** The interface is a decision point, not a validator of command bytes: the validators
+of nyn's command encoding are Noema definitions (`plugins/nyn/NynPlugin/FxGpu*.lean`) that an adapter
+applies before it calls the executor. A stale device or resource handle is a failed answer from the
+executor, not an authority decision. A GPU is shared with every other process and driver code runs in
+the program's process, outside the sandbox's guarantees; the sandbox profile of a run that opens a
+device is not part of this slice.
+
 ## Trusted base and audit coverage (WG-6273)
 
 **Evidence classes.** *Proven*: a Lean theorem whose axioms are among `propext`, `Classical.choice`
