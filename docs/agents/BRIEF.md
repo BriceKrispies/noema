@@ -21,6 +21,16 @@ memory), fast native code, GPU shaders and host interface as general capabilitie
 CPU and GPU, incremental builds and hot reload, source-level tools, a standalone shipped executable,
 deterministic replay. Milestones are WG-6295's children; both goals share the target contract (WG-6288).
 
+Problems are design flaws (owner rule): Noema's whole design is open to change, kernel, code model,
+runtime and authority model included. Any problem found (a crash, slowness, an awkward workaround, a
+recurring kind of bug, a smell) is first asked "what in Noema's design allowed this?" and fixed there,
+not patched where it surfaced; file it with the tag `design-flaw`. What never gives way is what the
+product delivers: render quality, resolution, accuracy, frame rate, features, golden outputs, proofs
+and acceptance criteria are fixed targets. Running out of memory is fixed in the memory model or the
+generated code, never by drawing a smaller scene. A redesign states the flaw, why it is in the design
+and not only the code, and why the fix keeps the quality. Large one-way changes (the kernel, the
+authority model, owner decisions) are proposed to the owner with that evidence before they are made.
+
 Read first: `docs/SPEC.md` (authoritative architecture), then the kernel:
 `Noema/Core/Syntax.lean`, `Typing.lean`, `Machine.lean`, `Safety.lean`,
 `Noema/Graph/Object.lean`. Build on these definitions; never introduce a
