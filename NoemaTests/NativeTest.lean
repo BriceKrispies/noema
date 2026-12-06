@@ -29,6 +29,8 @@ structure Case where
   name : String
   types : List (TypeId × TypeDecl) := []
   defs : List (DefId × Ty × NExpr)
+  /-- kernel objects added as they are (the output of `Noema.Ingest.translate`) -/
+  objects : List (ObjId × SemObject) := []
   permitted : Policy := []
   granted : Policy := []
   /-- directories created under the run's filesystem root -/
@@ -173,6 +175,7 @@ def snapshotOf (c : Case) : Except String Snapshot := do
   let mut s := Snapshot.empty
   for (t, d) in hostTypes ++ c.types do s := s.insert t (.type d)
   for (op, d) in hostEffects do s := s.insert op (.effect d)
+  for (id, o) in c.objects do s := s.insert id o
   for (n, ty, body) in c.defs do
     let params := 0
     let b ← body.toDB []
