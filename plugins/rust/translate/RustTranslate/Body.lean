@@ -310,6 +310,18 @@ def scalarLit (x : BCtx) (ty : Nat) (bits : Nat) : Tr Expr := do
     | none => refuse "const:scalar-type"
   | none => refuse "type:unbound"
 
+/-- Does the standard-library item `di` take dictionaries (a trait bound of its callee record that the models pass as a
+leading argument)?  Such an item is a value only applied to them: the call translation builds that (`stdFnValue`). -/
+def stdTakesDicts (t : TCtx) (di : DefInfo) : Bool :=
+  match t.w.calleeRec.get? di.path with
+  | none => false
+  | some l =>
+    match (t.w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map fun r => (cv, r) with
+    | some (cv, r) => r.generics.preds.any fun p => match p with
+      | .trait 0 tr _ => ((cv.def? tr).map (·.path)).any fun tp => (dictMethod? tp).isSome
+      | _ => false
+    | none => false
+
 /-- A fn item as a value: its definition applied to its type arguments. -/
 def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
@@ -320,6 +332,8 @@ def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   | 2 =>
     -- a standard-library function as a value: its model, at its type arguments (its type is from the callee record)
     if (heapOp? di.display).isSome || !x.t.w.calleeRec.contains di.path then refuse "const:fn-item-std-value" di.path else
+    -- its dictionaries are made where the call's types are known (`stdFnValue`); anywhere else it is refused
+    if stdTakesDicts x.t di then refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
     let ts ← gargsTr x.t 64 args
     pure (B.ref (defName di) ts)
   | _ => refuse "call:foreign" di.path

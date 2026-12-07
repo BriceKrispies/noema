@@ -398,3 +398,25 @@ for i in range(40):
     nm = (f'(case ("std::iter::from_fn@heap" {f} {LOG0}) (T2 (it hp) (case ("{IT}take@heap" it {m}u64 hp) (T2 (it2 hp2) '
           f'("{IT}collect@heap" h.collect_vec.H it2 hp2)))))')
     raw(f'rust.std.heap:from_fn#{i}', nm, wrap(f'std::iter::from_fn({fr}).take({m}).collect::<Vec<u64>>()'))
+
+
+# WG-6519: the lifted dictionary helpers, as the translation passes them to the `@heap` models
+FV = 'dict.FromIterator.Vec.H'   # the lifted helpers' bodies; the `@heap` names wrap them
+for i in range(40):
+    rng = random.Random(f'heapdict:{i}')
+    g = Gen(rng)
+    nsrc, rsrc = src(vals(rng, 7))
+    f = g.map()
+    raw(f'rust.std.heap:dict.FromIterator@Vec#{i}',
+        f'(case ("{IT}map@heap" {nsrc} {f[0]} {LOG0}) (T2 (it hp) ("{IT}collect@heap" {FV} it hp)))',
+        wrap(f'{rsrc}.map({f[1]}).collect::<Vec<u64>>()'))
+    nsrc, rsrc = src(vals(rng, 7))
+    f = g.opt()
+    raw(f'rust.std.heap:dict.FromIterator@Option#{i}',
+        f'(case ("{IT}map@heap" {nsrc} {f[0]} {LOG0}) (T2 (it hp) ("{IT}collect@heap" (dict.FromIterator.Option.H {FV}) it hp)))',
+        wrap(f'{rsrc}.map({f[1]}).collect::<Option<Vec<u64>>>()'))
+    nsrc, rsrc = src(vals(rng, 5))
+    f = g.flat()
+    raw(f'rust.std.heap:dict.IntoIterator@Vec#{i}',
+        f'(case ("{IT}flat_map@heap" (lam ((v (array u64)) (hh {LT})) (T2 (h.iter_lift (dict.IntoIterator.Vec v)) hh)) {nsrc} {f[0]} {LOG0}) (T2 (it hp) ("{IT}collect@heap" {FV} it hp)))',
+        wrap(f'{rsrc}.flat_map({f[1]}).collect::<Vec<u64>>()'))

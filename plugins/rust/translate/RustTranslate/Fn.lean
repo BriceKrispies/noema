@@ -801,6 +801,13 @@ def stdHead (cv : CV) : Nat → Nat → Option String
     | some (.tuple ts) => if ts.length == 2 then some "Tuple2" else if ts.length == 3 then some "Tuple3" else none
     | _ => none
 
+/-- Does a model type mention the heap-threading iterator (the dictionary of an `@heap` model)? -/
+partial def mentionsIterH : NTy → Bool
+  | .adt n args => n == "rust.std.h.IterH" || args.any mentionsIterH
+  | .arrow a _ b => mentionsIterH a || mentionsIterH b
+  | .array t => mentionsIterH t
+  | _ => false
+
 /-- Rebuild curried arrows. -/
 def arrowsTy (doms : List NTy) (ret : NTy) : NTy := doms.foldr (fun a acc => .arrow a [] acc) ret
 
@@ -829,16 +836,25 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
       | some a, some b, .arrow src [] _ =>
         if showTy x 12 a == showTy x 12 b then return B.fnNamed 3000210 src src (B.var 3000210)
       | _, _, _ => pure ()
+    -- `Deref` of the std smart pointers and owned buffers whose kernel value is their target's: the identity
+    if trait == "core::ops::deref::Deref" then
+      match self?.bind (stdHead cv 6), dom with
+      | some h, .arrow a [] b =>
+        if ["String", "Vec", "Box", "Rc", "Arc", "Cow"].contains h && a.fmt == b.fmt then
+          return B.fnNamed 3000211 a a (B.var 3000211)
+      | _, _ => pure ()
     -- a standard type: the helper at its head
     -- `From` at a standard type goes through the impl's own model (its bounds lead), not a helper: refused below
     let head? : Option String := if trait == "core::convert::From" then none else self?.bind fun s => stdHead cv 6 s
     let helperName? : Option String := head?.map fun h =>
       let h := if trait == "core::iter::traits::collect::FromIterator" && h == "String" then
           (match dom with
-           | .arrow (.adt "rust.std.h.Iter" [it]) [] _ => if it.fmt == Noema.Ty.char.fmt then "String" else "String<str>"
+           | .arrow (.adt "rust.std.h.Iter" [it]) [] _ | .arrow (.adt "rust.std.h.IterH" [_, it]) [] _ =>
+             if it.fmt == Noema.Ty.char.fmt then "String" else "String<str>"
            | _ => h)
         else h
-      "rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ h
+      -- a dictionary slot of an `@heap` model threads the heap: the lifted helper (`harness/lift.py`)
+      "rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ h ++ (if mentionsIterH dom then "@heap" else "")
     match helperName?.bind fun n => (x.w.models.get? n).map (n, ·) with
     | some (name, ms) =>
       let (hdoms, hret) := uncurryTy ms.ty
@@ -853,7 +869,8 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
       let mut i := 0
       for ld in leads do
         let sub : Option (String × Option Nat) := match ld with
-          | .arrow (.adt "rust.std.h.Iter" _) [] _ => some ("core::iter::traits::collect::FromIterator", self?.bind (rustArg cv · 0))
+          | .arrow (.adt "rust.std.h.Iter" _) [] _ | .arrow (.adt "rust.std.h.IterH" _) [] _ =>
+            some ("core::iter::traits::collect::FromIterator", self?.bind (rustArg cv · 0))
           | .arrow a [] (.arrow _ [] (.adt n [])) =>
             if n == cmpOrderingName then some ("core::cmp::Ord", self?.bind (rustArg cv · 0)) else
             let _ := a
@@ -872,6 +889,10 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
         | some a, some b =>
           let sk := showTy x 12 a
           let bk := showTy x 12 b
+          -- between primitive types the impl is std's (`std::convert::num`), by its readable path
+          let disp := "std::convert::num::<impl std::convert::From<" ++ bk ++ "> for " ++ sk ++ ">::from"
+          let prim? : Option String := x.w.stdDisplay.fold (fun acc k v => if acc.isNone && v == disp && x.w.models.contains k then some k else acc) none
+          if let some k := prim? then return B.ref k [] else
           let mut found : Option DefInfo := none
           for c2 in x.w.crates do
             let t2 : TCtx := { x with cv := c2 }
@@ -895,6 +916,28 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
         | _, _ => refuse "call:model-dictionary" (trait ++ " at " ++ dom.fmt)
       else dictFor x tr dom method
 
+/-- A range of integers where the model takes an iterator: the range's own `Iterator` impl, as the models give it
+(`h.range_iter`, `h.range_inclusive_iter`) with the integer `Step` (`<` and `+ 1`, which cannot overflow below the end).
+Lifted to the heap-threading kind where the model's parameter is an `IterH`. -/
+def rangeAsIter? (param arg : NTy) (e : B) : Option (B × NTy) :=
+  let step := fun (w : IntWidth) (a : NTy) =>
+    let lt := B.fnNamed 3000221 a (.arrow a [] .bool) (B.fnNamed 3000222 a .bool (B.prim (.iCmp .lt w) [B.var 3000221, B.var 3000222]))
+    let succ := B.fnNamed 3000223 a a (B.prim (.iBin .add w) [B.var 3000223, B.lit (IntRules.lit w 1)])
+    (lt, succ)
+  let conv : Option (B × NTy) := match arg with
+    | .adt "rust.std.core::ops::range::Range" [a] => (intWidthOfTy? a).map fun w =>
+      let (lt, succ) := step w a
+      (B.appN (B.ref "rust.std.h.range_iter" [a]) [lt, succ, e], .adt "rust.std.h.Iter" [a])
+    | .adt "rust.std.core::ops::range::RangeInclusive" [a] => (intWidthOfTy? a).map fun w =>
+      let (lt, succ) := step w a
+      (B.appN (B.ref "rust.std.h.range_inclusive_iter" [a]) [lt, succ, e], .adt "rust.std.h.Iter" [a])
+    | _ => none
+  match param, conv with
+  | .adt "rust.std.h.Iter" _, some c => some c
+  | .adt "rust.std.h.IterH" _, some (b, .adt _ [a]) =>
+    some (B.app (B.ref "rust.std.h.iter_lift" [heapTy, a]) b, .adt "rust.std.h.IterH" [heapTy, a])
+  | _, _ => none
+
 /-- A call of a standard-library item that has a model: the model's type arguments (found by matching the model's
 type against the types of the arguments and the result), the dictionaries for the item's trait bounds, then the
 arguments.  `none` when the library has no model for the item. -/
@@ -909,6 +952,13 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
              else doms.length - nargs
     if doms.length < nargs then refuse "call:model-arity" di.path else
     let vdoms := doms.drop d
+    -- a range where the model takes an iterator is the range's iterator
+    let conv := (List.range nargs).map fun k => match vdoms[k]?, argTys[k]?, es[k]? with
+      | some p, some q, some e => (rangeAsIter? p q e).getD (e, q)
+      | _, some q, some e => (e, q)
+      | _, _, _ => (B.lit (.lit .unit), Noema.Ty.unit)
+    let es := if es.length == nargs && argTys.length == nargs then conv.map (·.1) else es
+    let argTys := if es.length == nargs && argTys.length == nargs then conv.map (·.2) else argTys
     let σ0 := ((vdoms.zip argTys).foldl (fun acc (p, q) => acc.bind (matchTy p q)) (some []))
     let σ1 ← match σ0 with
       | some σ => pure σ
@@ -934,9 +984,13 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
     let _ := cc
     let mut dicts : List B := []
     let mut j := 0
-    for (tp, rargs) in preds do
+    for (tp0, rargs) in preds do
       match ddoms[j]? with
       | some dom =>
+        -- a collection built by `Default` then `Extend` (`unzip`) takes the slot of its `FromIterator`, which the std
+        -- collections define as the same thing
+        let tp := if tp0 == "core::default::Default" && dictShape "core::iter::traits::collect::FromIterator" dom
+          then "core::iter::traits::collect::FromIterator" else tp0
         -- `From`'s shape (`S -> T`) is any arrow: it takes a dictionary slot only when the bound's Rust types give it
         let fits := if tp == "core::convert::From" then
             (match rargs with
@@ -953,10 +1007,35 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
           dicts := dicts ++ [← dictAt x.t tp dom meth rargs 4]
           j := j + 1
       | none => pure ()
-    if j < d then refuse "call:model-dictionary" s!"{di.path}: {d - j} of {d} dictionaries"
+    let why := s!"{di.path}: {d - j} of {d} dictionaries (bounds {(preds.map (·.1)).toString}, slots {(ddoms.map (·.fmt)).toString})"
+    if j < d then refuse "call:model-dictionary" why
     else
       let es' := if es.isEmpty && !(doms.drop d).isEmpty then [B.lit (.lit .unit)] else es
       pure (some (B.appN (B.ref (defName di ++ suffix) mts) (dicts ++ es')))
+
+/-- A standard-library fn item that takes dictionaries, as a value (`.map(u64::from)`): the function of its arguments
+that calls its model, the dictionaries made at the item's type arguments as for a call. -/
+def stdFnValue (x : BCtx) (di : DefInfo) (fty : Nat) (targs : List GArg) : Tr B := do
+  let nt ← tyTr x.t 64 fty
+  let (ins, out) := uncurryTy nt
+  if ins.isEmpty then refuse "const:fn-item-std-value" (di.path ++ ": no arguments") else
+  let names := (List.range ins.length).map (· + 3000231)
+  let some body ← modelCall x di ins (some out) (names.map B.var) "" targs
+    | refuse "const:fn-item-std-value" di.path
+  let rec lam : List (Nat × NTy) → B
+    | [] => body
+    | (n, t) :: rest => B.fnNamed n t (match rest with | [] => out | _ => curryTy (rest.map (·.2)) out) (lam rest)
+  pure (lam (names.zip ins))
+
+/-- `argTr`, with a standard-library fn item that takes dictionaries applied to them (`stdFnValue`). -/
+def argOrStdFn (x : BCtx) (o : Operand) (fm : Bool) : Tr B := do
+  if !fm then
+    if let .const (.value t .zeroSized) := o then
+      if let some (.fnItem d a) := x.ty? t then
+        if let some di := x.t.cv.def? d then
+          if di.cls == 2 && stdTakesDicts x.t di && (heapOp? di.display).isNone then
+            return ← stdFnValue x di t a
+  argTr x o fm
 
 /-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
 def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
@@ -972,7 +1051,7 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
   let md ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
   if md.path.startsWith "core::ops::function::" then refuse "call:virtual" "a call of a closure object" else
   let sv ← opTr x self
-  let rest ← (args.drop 1).mapM (fun o => argTr x o false)
+  let rest ← (args.drop 1).mapM (fun o => argOrStdFn x o false)
   let impls ← srcs.toList.mapM fun s => implFor x d s targs
   let anyH := impls.any (·.2)
   if anyH && !impls.all (·.2) then refuse "call:virtual" "implementations that differ in using the heap" else
@@ -1090,7 +1169,7 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       | _ => refuse "call:fnmut-argument" (di.path ++ ": not a closure")
     else
       let isHC := heapClos.getD k false
-      let mut e ← (if isHC then opTr x o else argTr x o false)
+      let mut e ← (if isHC then opTr x o else argOrStdFn x o false)
       let mut ty := vtys.getD k Noema.Ty.unit
       -- a pure iterator is lifted to the heap-threading kind, a pure function is wrapped
       match ty with
@@ -1290,7 +1369,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
         heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc
       else
-      let es ← match (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false)) with
+      let es ← match (args.zipIdx).mapM (fun (o, k) => argOrStdFn x o (fmPos.getD k false)) with
         | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
         | .ok es => pure es
       -- a call that returns a `&mut` derived from an argument, or a value that holds one: its model returns the pair

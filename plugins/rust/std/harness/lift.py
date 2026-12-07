@@ -22,6 +22,14 @@ HOF_PRIMS = {'arr.fold': 'h.arr_fold_H', 'arr.map': 'h.arr_map_H'}
 TYPE_ARG_HEADS = {'arr.empty', 'arr.lit'}
 PURE_CTX_CTORS = {'TryMk'}          # their fields are pure functions: the try dictionary
 EXCLUDE = ('std::fmt::', 'core::fmt::', 'rust.std.')
+# the dictionary helpers are lifted too: an iterator dictionary (FromIterator, IntoIterator, Sum) is passed lifted
+LIFTED_HELPERS = ('rust.std.h.dict.',)
+
+
+def excluded(path):
+    return path.startswith(EXCLUDE) and not path.startswith(LIFTED_HELPERS)
+
+
 # census items whose trailing function parameters are dictionaries, not closures: (path fragment, parameter names)
 DICT_PARAMS = [('Iterator::partition', {'push'}), ('::concat', {'c'}), ('TryFrom<&[T]> for [T; N]>::try_from', {'c'}),
                ]
@@ -198,7 +206,7 @@ class Lifter:
     def seeds(self):
         out = []
         for d in self.defs:
-            if not d.path or d.path in PATFN or d.path.startswith(EXCLUDE) or d.n == 0 and not mentions(d.ty, TYPE_REN):
+            if not d.path or d.path in PATFN or excluded(d.path) or d.n == 0 and not mentions(d.ty, TYPE_REN):
                 continue
             if d.path in ('std::ops::Fn::call', 'std::ops::FnMut::call_mut', 'std::ops::FnOnce::call_once'):
                 continue

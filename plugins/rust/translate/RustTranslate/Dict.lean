@@ -47,6 +47,13 @@ def dictMethod? : String → Option (String × String)
   | "core::slice::index::SliceIndex" => some ("core::slice::index::SliceIndex", "index")
   | "core::str::pattern::Pattern" => some ("core::str::pattern::Pattern", "into_searcher")
   | "core::convert::From" => some ("core::convert::From", "from")
+  | "core::ops::deref::Deref" => some ("core::ops::deref::Deref", "deref")
+  | "alloc::slice::Join" => some ("alloc::slice::Join", "join")
+  | "core::iter::traits::accum::Sum" => some ("core::iter::traits::accum::Sum", "sum")
+  | "core::fmt::LowerHex" => some ("core::fmt::LowerHex", "fmt")
+  | "core::fmt::UpperHex" => some ("core::fmt::UpperHex", "fmt")
+  | "core::str::traits::FromStr" => some ("core::str::traits::FromStr", "from_str")
+  | "core::ops::index::Index" => some ("core::ops::index::Index", "index")
   | _ => none
 
 /-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
@@ -62,9 +69,18 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::hash::Hash", .arrow _ [] (.arrow _ [] _) => true
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.Iter" _) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
+  -- the same dictionaries in the heap-threading universe of the `@heap` models (an iterator dictionary is passed lifted)
+  | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.arrow _ [] (.adt "rust.tuple.2" (.adt "rust.std.h.IterH" _ :: _))) => true
+  | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.IterH" _) [] _ => true
   | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
   | "core::str::pattern::Pattern", .arrow _ [] (.adt "rust.std.h.Pat" []) => true
   | "core::convert::From", .arrow _ [] _ => true
+  | "core::ops::deref::Deref", .arrow _ [] _ => true
+  | "alloc::slice::Join", .arrow (.array _) [] (.arrow _ [] _) => true
+  | "core::iter::traits::accum::Sum", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
+  | "core::fmt::LowerHex", .arrow _ [] (.arrow _ [] _) | "core::fmt::UpperHex", .arrow _ [] (.arrow _ [] _) => true
+  | "core::str::traits::FromStr", .arrow .str [] (.adt "rust.std.core::result::Result" _) => true
+  | "core::ops::index::Index", .arrow (.array _) [] (.arrow _ [] _) => true
   | _, _ => false
 
 /-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
@@ -92,6 +108,15 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none
     match trait, dom with
     | "core::slice::index::SliceIndex", .arrow (.array e) [] (.arrow idx [] _) =>
       B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ idx.fmt) [e]
+    -- `Index<I> for [T]` is `I: SliceIndex<[T]>`'s `index`
+    | "core::ops::index::Index", .arrow (.array e) [] (.arrow idx [] _) =>
+      B.ref ("rust.std.h.dict.SliceIndex.index@" ++ idx.fmt) [e]
+    -- `Sum` and `FromStr` are named by the type they produce, `Join` by the separator's relation to the elements
+    | "core::iter::traits::accum::Sum", .arrow _ [] r => B.ref ("rust.std.h.dict.Sum.sum@" ++ r.fmt) []
+    | "core::str::traits::FromStr", .arrow _ [] (.adt _ (t :: _)) => B.ref ("rust.std.h.dict.FromStr.from_str@" ++ t.fmt) []
+    | "alloc::slice::Join", .arrow (.array .str) [] (.arrow .str [] .str) => B.ref "rust.std.h.dict.Join.join@str" []
+    | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow (.array _) [] _) => B.ref "rust.std.h.dict.Join.join@slice" [e]
+    | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow _ [] _) => B.ref "rust.std.h.dict.Join.join@elem" [e]
     | _, _ => B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ self.fmt) []
   match key? with
   | some key =>
