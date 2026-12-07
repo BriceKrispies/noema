@@ -36,3 +36,8 @@
 (type "std::array::TryFromSliceError" TryFromSliceError () (TryFromSliceErrorMk))
 (type "std::convert::Infallible" Infallible () )
 (type "std::marker::PhantomData" PhantomData (T) (PhantomMk))
+
+(type "std::str::Utf8Error" Utf8Error () (Utf8ErrorMk u64 (Option u8)))
+(type "std::string::FromUtf8Error" FromUtf8Error () (FromUtf8ErrorMk (array u8) Utf8Error))
+; a string pattern: the first match at or after a byte offset, and the last match ending at or before one
+(type Pat () (PatMk (-> str int (Option (Tuple2 int int))) (-> str int (Option (Tuple2 int int)))))

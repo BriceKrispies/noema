@@ -21,7 +21,7 @@ mkdir -p "$OUT"
 python plugins/rust/std/harness/gen.py "$OUT" "${ONLY[@]}"
 lake build noemaruststd 2>&1 | grep -v '^✔' | grep -v '^trace' | grep -v 'Build completed' || true
 if [ "$NORUST" = 0 ]; then
-  ( cd "$OUT/rs" && CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR="$ROOT/out/rs-target" cargo build --release 2>&1 | grep -v '^\s*Compiling\|^\s*Finished' || true )
+  ( cd "$OUT/rs" && RUST_MIN_STACK=1073741824 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR="$ROOT/out/rs-target" cargo build --release 2>&1 | grep -v '^\s*Compiling\|^\s*Finished' || true )
   .lake/build/bin/noema-sandbox-demo.exe "$(W "$ROOT/out/rs-target/release/ruststd-harness.exe")" \
     --mem 8000000000 --cpu 900000 --wall 600000 -- > "$OUT/rust_out.txt" 2> "$OUT/rust_err.txt" || true
   tail -n 1 "$OUT/rust_out.txt"
