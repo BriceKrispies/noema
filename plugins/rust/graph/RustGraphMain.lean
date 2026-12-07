@@ -5,6 +5,7 @@ import Noema.Layer1.Ingest
 import RustGraph.Items
 import RustGraph.Index
 import RustGraph.Link
+import RustGraph.Layer2
 /-!
 # `noema-rust-graph` (WG-6446)
 
@@ -12,6 +13,7 @@ import RustGraph.Link
 noema-rust-graph check  FILE.nmrx...
 noema-rust-graph build  --db DB --bundle FILE.nsyb --kinds KINDS.tsv [--repo NAME] [--commit REV] [--batch N] FILE.nmrx...
 noema-rust-graph verify --db DB --blobs DIR [--deep]
+noema-rust-graph conform --db DB
 noema-rust-graph print  --db DB --base DIR [--repo NAME] [--out DIR]
 noema-rust-graph stats  --db DB
 noema-rust-graph query  --db DB (callers|callees|users|impls|fields|ctors|vtable|link|synlink|synimpls) NAME
@@ -427,6 +429,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
   let mut conflicts : Array String := #[]
   let mut dupItems : Array String := #[]
   let mut linkRev : Std.HashMap String (Array (String × Nat)) := {}
+  let mut ownerLink : Std.HashMap String (LocSpan × Option (String × Nat)) := {}
   let mut kindCount : Std.HashMap String Nat := {}
   let mut cov : Std.HashMap (String × Nat) Nat := {}
   let mut nItems := 0
@@ -456,8 +459,14 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       nItems := nItems + 1
       let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | 6 => "promoted" | _ => "alias"
       kindCount := kindCount.insert kn (kindCount.getD kn 0 + 1)
+      let l2kind := if kn == "closure" then "fn" else kn
       match it.loc with
-      | none => pure ()
+      | none =>
+        -- a promoted constant sits in its owner's body: it links where the owner does (as contained)
+        let owner := (it.key.splitOn "::{promoted#").headD it.key
+        match (if it.kind == 6 then ownerLink[owner]? else none) with
+        | some (ol, osyn) => pending := pending.push (L2.linkOf c.repo l2kind it.key (some ol) (osyn.map fun (k, _) => (k, 3))).object
+        | none => pending := pending.push (L2.linkOf c.repo l2kind it.key none none).object
       | some l =>
         let file := utf8Of l.file
         let lk := link (synPos.getD file #[]) l (it.info.kind == 30)
@@ -468,6 +477,8 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
         pending := pending.push (locId it.key, .value ⟨gT "Loc", gcon "Loc" 0
           [bytesD l.file, RustMir.nD l.lineLo, RustMir.nD l.colLo, RustMir.nD l.lineHi, RustMir.nD l.colHi,
            RustMir.optD' (synKey.map strD), RustMir.nD how]⟩)
+        pending := pending.push (L2.linkOf c.repo l2kind it.key (some l) (synKey.map fun k => (k, how))).object
+        if it.kind == 0 then ownerLink := ownerLink.insert it.key (l, synKey.map fun k => (k, how))
     let mut view : Array DataVal := #[]
     for (k, i) in infos do
       let base : Info := match canon[k]? with | some c => c | none => { i with display := ByteArray.empty, foreign := false }
@@ -533,7 +544,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
 where
   utf8Of (b : ByteArray) : String := RustMir.utf8 b
   allTypeObjectsFull : List (ObjId × SemObject) :=
-    allTypeObjects ++ syntaxTypeObjects
+    allTypeObjects ++ syntaxTypeObjects ++ Noema.Layer2.typeObjects
 
 
 /-! ## Opening without replaying the whole store
@@ -718,6 +729,33 @@ def printBack (c : Cfg) : IO UInt32 := do
   return if bad.isEmpty && !files.isEmpty then 0 else 1
 
 /-! ## stats -/
+
+/-! ## conform: every construct follows the layer-2 contract -/
+
+/-- Every item of the dialect has its `l2.link` object, whose layer-1 nodes exist; an `l2.up`, when present, names
+rules of the dialect and definitions that exist.  Prints the contract's coverage. -/
+def conform (c : Cfg) : IO UInt32 := do
+  let (db, es) ← openAll c.db
+  let fetch (id : String) : Option DataVal := entryOf es id
+  let mut problems : Array String := #[]
+  let mut cov : Noema.Layer2.Coverage := {}
+  let mut byKind : Std.HashMap String Nat := {}
+  for (id, o) in es do
+    if id.startsWith "rust.g.item:" then
+      match valOf o with
+      | none => pure ()
+      | some v =>
+        let ps := Noema.Layer2.conformsOne L2.dialect fetch id v
+        problems := problems ++ ps.toArray
+        cov := cov.add L2.dialect fetch id v
+        match L2.dialect.construct? id v with
+        | some (k, _) => byKind := byKind.insert k.name (byKind.getD k.name 0 + 1)
+        | none => pure ()
+  IO.println s!"conform: dialect {L2.dialect.name}: {cov.constructs} constructs {byKind.toList.toArray.qsort (fun a b => a.1 < b.1)}, linked to a layer-1 node {cov.linked}, unlinked with a reason {cov.unlinked}, translated {cov.translated}, refused {cov.refused}, problems {problems.size}"
+  for p in problems.toList.take 20 do IO.println s!"  {p}"
+  IO.println s!"conform: contract check of the dialect declaration: {Noema.Layer2.checkAll [L2.dialect]}"
+  Sqlite.close db
+  return if problems.isEmpty && cov.constructs > 0 then 0 else 1
 
 def stats (c : Cfg) : IO UInt32 := do
   let (db, es) ← openAll c.db
@@ -972,9 +1010,10 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     let c := RustGraphMain.parseArgs r {}
     RustGraphMain.build c c.rest
   | "verify" :: r => RustGraphMain.verify (RustGraphMain.parseArgs r {})
+  | "conform" :: r => RustGraphMain.conform (RustGraphMain.parseArgs r {})
   | "print" :: r => RustGraphMain.printBack (RustGraphMain.parseArgs r {})
   | "profile" :: r => RustGraphMain.profileCommit (RustGraphMain.parseArgs r {})
   | "stats" :: r => RustGraphMain.stats (RustGraphMain.parseArgs r {})
   | "query" :: r => RustGraphMain.query (RustGraphMain.parseArgs r {})
   | "diff" :: r => RustGraphMain.diff (RustGraphMain.parseArgs r {})
-  | _ => do IO.eprintln "usage: noema-rust-graph check|build|verify|print|stats|query|diff"; return 2
+  | _ => do IO.eprintln "usage: noema-rust-graph check|build|verify|conform|print|stats|query|diff"; return 2

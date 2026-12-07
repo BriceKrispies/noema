@@ -1,3 +1,4 @@
+import Noema.Layer2.Contract
 /-! Negative fixture for `noema-audit`: every declaration here is deliberately illegal. -/
 namespace Noema.AuditFixture
 
@@ -16,5 +17,9 @@ def ioDef : IO Unit := IO.println "effect"
 def panicky (xs : Array Nat) : Nat := xs[0]!
 
 def spawnDef : Task Nat := Task.spawn fun _ => 1
+
+/-- A layer-2 dialect that breaks the contract: a bad name, no grammar, no kinds, a rule of another dialect. -/
+def badDialect : Noema.Layer2.Dialect :=
+  { name := "Bad Name", grammar := "", kinds := [], rules := ["other.rule"], keys := "" }
 
 end Noema.AuditFixture

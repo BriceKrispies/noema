@@ -150,3 +150,4 @@ import Noema.Layer1.Query
 import Noema.Layer1.Bundle
 import Noema.Layer1.Ingest
 import Noema.Layer1.Regions
+import Noema.Layer2.Contract
