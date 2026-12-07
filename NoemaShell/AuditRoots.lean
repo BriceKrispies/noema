@@ -56,6 +56,8 @@ import RustSyntax.Bundle
 import RustStore.Model
 import RustMir.Blob
 import RustMir.Store
+import RustGraph.Index
+import RustGraph.Link
 
 /-!
 # Audit roots (WG-6273)
