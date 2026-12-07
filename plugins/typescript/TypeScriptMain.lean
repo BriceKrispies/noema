@@ -1,10 +1,12 @@
 import TypeScriptPlugin.Export
 import TypeScriptPlugin.Census
+import TypeScriptPlugin.NumStr
 /-!
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
 
     noema-ts roundtrip EXPORT    decode, check the references, re-encode: the bytes must be identical
     noema-ts census EXPORT       the census: every node kind classified, every refusal with its location
+    noema-ts numbers FIXTURE     the JavaScript number and string fixture checked against the kernel's binary64 model
 
 Both exit 1 when the export is not canonical or not well formed.
 -/
@@ -48,6 +50,15 @@ def main (args : List String) : IO UInt32 := do
       else
         for l in report path d do IO.println l
         pure 0
+  | ["numbers", path] =>
+    let text ← IO.FS.readFile path
+    match TypeScriptPlugin.NumStr.check text with
+    | .error e =>
+      IO.eprintln s!"NUMBERS-FAIL {e}"
+      pure 1
+    | .ok (n, s) =>
+      IO.println s!"NUMBERS-OK numbers={n} strings={s} selftest=ok"
+      pure 0
   | _ =>
-    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT"
+    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT | numbers FIXTURE"
     pure 2
