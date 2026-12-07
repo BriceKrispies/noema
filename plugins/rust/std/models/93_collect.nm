@@ -1,0 +1,55 @@
+; Dictionaries at generic std types (WG-6442).  `rust.std.h.dict.<Trait>.<method>@<Head>`: the trait's method at the std
+; type whose last path segment is <Head> (Vec, VecDeque, String, Option, Result, HashMap, BTreeMap, ..).  Type arguments
+; are found by unification; the dictionaries of the element types lead, in the order of the impl's bounds.  Several impls
+; at one type are told apart by a suffix: `@String` collects chars, `@String<str>` collects strings.  `Vec`, `VecDeque`
+; and arrays are all `array T`, so the Rust type, not the kernel type, picks the helper.
+
+; ---- Default.default: a value, built from the element dictionaries where the impl needs them ----
+(def "rust.std.h.dict.Default.default@Vec" dict.Default.Vec (T) (array T) (arr.empty T))
+(def "rust.std.h.dict.Default.default@VecDeque" dict.Default.VecDeque (T) (array T) (arr.empty T))
+(def "rust.std.h.dict.Default.default@Option" dict.Default.Option (T) (Option T) (None))
+(def "rust.std.h.dict.Default.default@String" dict.Default.String () str "")
+(def "rust.std.h.dict.Default.default@BTreeMap" dict.Default.BTreeMap (K V) (BMap K V) BTreeMap.new)
+(def "rust.std.h.dict.Default.default@BTreeSet" dict.Default.BTreeSet (T) (BMap T unit) BTreeSet.new)
+(def "rust.std.h.dict.Default.default@Box" dict.Default.Box (T) (-> T T) (lam (d) d))
+(def "rust.std.h.dict.Default.default@Rc" dict.Default.Rc (T) (-> T T) (lam (d) d))
+(def "rust.std.h.dict.Default.default@Arc" dict.Default.Arc (T) (-> T T) (lam (d) d))
+(def "rust.std.h.dict.Default.default@Tuple2" dict.Default.Tuple2 (A B) (-> A B (Tuple2 A B)) (lam (a b) (T2 a b)))
+(def "rust.std.h.dict.Default.default@Tuple3" dict.Default.Tuple3 (A B C) (-> A B C (Tuple3 A B C)) (lam (a b c) (T3 a b c)))
+; a HashMap and a HashSet are built from the RandomState seed, as HashMap::new is: the dictionary applied to (k0 k1 esz)
+(def "rust.std.h.dict.Default.default@HashMap" dict.Default.HashMap (K V) (-> u64 u64 u64 (HMap K V)) (lam (k0 k1 esz) (HashMap.new k0 k1 esz)))
+(def "rust.std.h.dict.Default.default@HashSet" dict.Default.HashSet (T) (-> u64 u64 u64 (HMap T unit)) (lam (k0 k1 esz) (HashMap.new k0 k1 esz)))
+
+; ---- FromIterator.from_iter ----
+(def "rust.std.h.dict.FromIterator.from_iter@Vec" dict.FromIterator.Vec (T) (-> (Iter T) (array T)) (lam (it) (h.collect_vec it)))
+(def "rust.std.h.dict.FromIterator.from_iter@VecDeque" dict.FromIterator.VecDeque (T) (-> (Iter T) (array T)) (lam (it) (h.collect_vec it)))
+(def "rust.std.h.dict.FromIterator.from_iter@String" dict.FromIterator.String () (-> (Iter char) str) (lam (it) (h.collect_str it)))
+(def h.collect_strs_acc () (-> (Iter str) str str)
+  (lam (it acc) (case (h.next it) (Done acc) (Yield (x rest) (h.collect_strs_acc rest (+ acc x))))))
+(def "rust.std.h.dict.FromIterator.from_iter@String<str>" dict.FromIterator.String_str () (-> (Iter str) str) (lam (it) (h.collect_strs_acc it "")))
+(def h.opt_collect (A) (-> (Iter (Option A)) (array A) (Option (array A)))
+  (lam (it acc) (case (h.next it) (Done (Some acc))
+    (Yield (x rest) (case x (None (None)) (Some (v) (h.opt_collect rest (arr.push acc v))))))))
+(def "rust.std.h.dict.FromIterator.from_iter@Option" dict.FromIterator.Option (A V) (-> (-> (Iter A) V) (Iter (Option A)) (Option V))
+  (lam (inner it) (case (h.opt_collect it (arr.empty A)) (None (None)) (Some (xs) (Some (inner (h.from_vec xs)))))))
+(def h.res_collect (A E) (-> (Iter (Result A E)) (array A) (Result (array A) E))
+  (lam (it acc) (case (h.next it) (Done (Ok acc))
+    (Yield (x rest) (case x (Err (e) (Err e)) (Ok (v) (h.res_collect rest (arr.push acc v))))))))
+(def "rust.std.h.dict.FromIterator.from_iter@Result" dict.FromIterator.Result (A E V) (-> (-> (Iter A) V) (Iter (Result A E)) (Result V E))
+  (lam (inner it) (case (h.res_collect it (arr.empty A)) (Err (e) (Err e)) (Ok (xs) (Ok (inner (h.from_vec xs)))))))
+(def h.drain () (-> (Iter unit) unit) (lam (it) (case (h.next it) (Done ()) (Yield (x rest) (h.drain rest)))))
+(def "rust.std.h.dict.FromIterator.from_iter@unit" dict.FromIterator.unit () (-> (Iter unit) unit) (lam (it) (h.drain it)))
+(def "rust.std.h.dict.FromIterator.from_iter@BTreeMap" dict.FromIterator.BTreeMap (K V) (-> (-> K K Ordering) (Iter (Tuple2 K V)) (BMap K V))
+  (lam (cmp it) (h.bm_insert_all cmp BTreeMap.new it)))
+(def "rust.std.h.dict.FromIterator.from_iter@BTreeSet" dict.FromIterator.BTreeSet (T) (-> (-> T T Ordering) (Iter T) (BMap T unit))
+  (lam (cmp it) (h.bm_insert_all cmp BTreeSet.new (h.map it (lam ((x T)) (T2 x ()))))))
+
+; ---- From.from: the trait item takes the impl's `from` as its dictionary; the dictionaries at generic std types ----
+(def "std::convert::From::from" From.from (T U) (-> (-> T U) T U) (lam (d x) (d x)))
+(def "rust.std.h.dict.From.from@Option" dict.From.Option (T) (-> T (Option T)) (lam (x) (Some x)))
+(def "rust.std.h.dict.From.from@Vec" dict.From.Vec (T) (-> (array T) (array T)) (lam (a) a))
+(def "rust.std.h.dict.From.from@VecDeque" dict.From.VecDeque (T) (-> (array T) (array T)) (lam (a) a))
+(def "rust.std.h.dict.From.from@Box" dict.From.Box (T) (-> T T) (lam (x) x))
+(def "rust.std.h.dict.From.from@Rc" dict.From.Rc (T) (-> T T) (lam (x) x))
+(def "rust.std.h.dict.From.from@Arc" dict.From.Arc (T) (-> T T) (lam (x) x))
+(def "rust.std.h.dict.From.from@String<char>" dict.From.String_char () (-> char str) (lam (c) (h.collect_str (h.once c))))

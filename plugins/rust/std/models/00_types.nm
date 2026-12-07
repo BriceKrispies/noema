@@ -17,6 +17,8 @@
 ; adapter that is not fused goes on calling its closures when it is called again.  (A single-ended iterator's next_back fails.)
 (type Step (T) (Done (Iter T)) (Yield T (Iter T)))
 (type Iter (T) (Mk (-> unit (Step T)) (-> unit (Step T))))
+; A `&mut` iterator holds the array it iterates (the referent moved in), the next index and the end (see NAMING.md, returned `&mut`).
+(type "std::slice::IterMut" IterMut (T) (IterMutMk (array T) int int))
 
 ; Ranges (fields in declaration order: start, end).
 (type "std::ops::Range" Range (A) (RangeMk A A))

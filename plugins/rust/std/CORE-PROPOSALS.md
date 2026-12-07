@@ -65,4 +65,8 @@ to the kernel and so is the owner's decision. Each option says what it costs and
   belongs in the translation (WG-6441): lower the expansion to an array literal when it recognises the `vec!` pattern.
   Recorded in `plugins/rust/std/NAMING.md`, conflict 6.
 * Cells, `RefCell`, atomics and `Mutex` are generated per workspace by the translation (its heap), conflict 4.
-* Returned `&mut` (`get_mut`, `deref_mut`, `entry`...) needs a place lowering in the translation, conflict 5.
+* Returned `&mut` is modelled in the (referent, back) encoding (`NAMING.md`, conflict 5); only `deref_mut` and `index_mut`
+  stay the translation's place lowering.
+* `HashMap::from_iter` and `HashSet::from_iter` reserve the iterator's `size_hint` lower bound, which fixes the table's
+  capacity and so the iteration order. `Iter` carries no `size_hint`; modelling them exactly needs a lower-bound field on
+  `Iter` (a change to every adapter) or the translation passing the hint. They are not modelled.
