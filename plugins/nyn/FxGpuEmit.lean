@@ -49,14 +49,11 @@ def emitCmd (out : String) : IO UInt32 := do
   if let .error ds := Check.checkSnapshot s then
     for (id, d) in ds do IO.println s!"FAIL check {id}: {repr d}"
     return 1
-  let prog ← match lower s (.ref "fx.run" []) with
-    | .ok p => pure p
-    | .error _ => do IO.println "FAIL lowering"; return 1
   let eff : EffectiveAuthority := ⟨fxRequested, fxRequested, fxGranted⟩
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => do IO.println s!"FAIL ingest backend: {e}"; return 1
-  match NoemaTests.CBackend.emitC objs prog eff (Noema.Compile.typeTable s) with
+  match NoemaTests.CBackend.emitC objs s (.ref "fx.run" []) eff with
   | .ok text =>
     IO.FS.writeFile out text
     IO.println s!"wrote {out}: {text.utf8ByteSize} bytes, {ing.length} ingested objects"

@@ -39,6 +39,7 @@ void __stdcall smoke_sleep(uint32_t ms) __asm__("Sleep");
 void *__stdcall smoke_module(const char *n) __asm__("GetModuleHandleA");
 static void *smoke_main_thread;
 static volatile int smoke_sampling;
+static volatile uint32_t smoke_cur_kind = 0xFFFFu, smoke_want_kind = 0xFFFFu; /* --profile-kind K samples only while a command of kind K runs */
 static uint64_t smoke_samples[200000];
 static uint64_t smoke_stack[200000][24]; /* the first text addresses found above the stack pointer */
 static uint64_t smoke_text_lo, smoke_text_hi, smoke_top;
@@ -50,6 +51,7 @@ static uint32_t __stdcall smoke_sampler(void *unused)
   (void)unused;
   while (smoke_sampling) {
     smoke_sleep(1);
+    if (smoke_want_kind != 0xFFFFu && smoke_cur_kind != smoke_want_kind) continue;
     if (smoke_suspend(smoke_main_thread) == 0xFFFFFFFFu) continue;
     *(uint32_t *)(ctx + 0x30) = 0x10001u; /* CONTEXT_CONTROL */
     if (smoke_get_context(smoke_main_thread, ctx) != 0 && smoke_nsamples < 200000u) {
@@ -64,17 +66,27 @@ static uint32_t __stdcall smoke_sampler(void *unused)
   }
   return 0;
 }
-static void smoke_profile_start(int argc, char **argv)
+static int smoke_prof_on, smoke_prof_all;
+static void smoke_profile_begin(void)
 {
   uint32_t id;
-  int a, on = 0;
-  for (a = 1; a < argc; a += 1) if (strcmp(argv[a], "--profile") == 0) on = 1;
-  if (!on) return;
-  smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
-  smoke_text_lo = (uint64_t)(uintptr_t)smoke_module(NULL) + 0x1000; smoke_text_hi = smoke_text_lo + 0x200000;
+  if (!smoke_prof_on || smoke_sampling) return;
+  smoke_text_lo = (uint64_t)(uintptr_t)smoke_module(NULL) + 0x1000; smoke_text_hi = smoke_text_lo + 0x400000;
   smoke_main_thread = smoke_open_thread(0x1A, 0, smoke_tid()); /* SUSPEND_RESUME | GET_CONTEXT | QUERY_INFORMATION */
   smoke_sampling = 1;
   smoke_create_thread(NULL, 0, (void *)smoke_sampler, NULL, 0, &id);
+}
+/* --profile samples from the fifth command on (the opening and the three defines are the one-off start-up); --profile-all from the start */
+static void smoke_profile_start(int argc, char **argv)
+{
+  int a;
+  smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
+  for (a = 1; a < argc; a += 1) {
+    if (strcmp(argv[a], "--profile") == 0) smoke_prof_on = 1;
+    if (strncmp(argv[a], "--profile-kind=", 15) == 0) { smoke_prof_on = 1; smoke_prof_all = 1; smoke_want_kind = (uint32_t)atoi(argv[a] + 15); }
+    if (strcmp(argv[a], "--profile-all") == 0) { smoke_prof_on = 1; smoke_prof_all = 1; }
+  }
+  if (smoke_prof_all) smoke_profile_begin();
 }
 static uint64_t smoke_image_base(void) { return (uint64_t)(uintptr_t)smoke_module(NULL); }
 static int smoke_cmp(const void *a, const void *c) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)c; return x < y ? -1 : x > y; }
@@ -129,11 +141,23 @@ static void smoke_profile_report(void)
 }
 
 static double kind_total[64]; static unsigned kind_count[64]; static double kind_bytes[64];
+#ifdef NRT_ALLOC_STATS
+static unsigned long long kind_alloc_n[64][16], kind_alloc_b[64][16];
+#endif
 static void kind_report(void)
 {
   unsigned k;
   for (k = 0; k < 64; k += 1)
     if (kind_count[k] != 0) printf("kind %u: %u commands, %.2f s, %.0f payload bytes\n", k, kind_count[k], kind_total[k], kind_bytes[k]);
+#ifdef NRT_ALLOC_STATS
+  for (k = 0; k < 64; k += 1)
+    if (kind_count[k] != 0) {
+      int ai;
+      printf("alloc kind %u:", k);
+      for (ai = 0; ai < 16; ai += 1) if (kind_alloc_n[k][ai] != 0) printf(" [%d] %llu/%lluB", ai, kind_alloc_n[k][ai], kind_alloc_b[k][ai]);
+      printf("\n");
+    }
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -202,7 +226,16 @@ int main(int argc, char **argv) {
       {
         clock_t t0 = clock();
         double dt;
+        smoke_cur_kind = kind;
+#ifdef NRT_ALLOC_STATS
+        unsigned long long as_before[16], as_bbefore[16];
+        memcpy(as_before, as_n, sizeof as_before); memcpy(as_bbefore, as_b, sizeof as_bbefore);
+#endif
         (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
+        smoke_cur_kind = 0xFFFFu;
+#ifdef NRT_ALLOC_STATS
+        { int ai; for (ai = 0; ai < 16; ai += 1) { kind_alloc_n[kind & 63][ai] += as_n[ai] - as_before[ai]; kind_alloc_b[kind & 63][ai] += as_b[ai] - as_bbefore[ai]; } }
+#endif
         dt = (double)(clock() - t0) / CLOCKS_PER_SEC;
         kind_total[kind & 63] += dt; kind_count[kind & 63] += 1; kind_bytes[kind & 63] += len;
         if (dt > 0.2 || kind == 36 || kind == 37)
@@ -215,6 +248,7 @@ int main(int argc, char **argv) {
         ngot += 1;
       }
       ncmd += 1;
+      if (ncmd == 4) smoke_profile_begin();
       if (ncmd % 2000 == 0) {
         static clock_t mark;
         clock_t now = clock();

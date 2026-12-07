@@ -42,6 +42,8 @@ structure Case where
   /-- files after the native run: `(path, some content)` must exist with that content,
   `(path, none)` must not exist -/
   files : List (String × Option String) := []
+  /-- the reference machine's step budget for one drive -/
+  fuel : Nat := 50000000
 
 def listTy : TypeDecl := ⟨1, [⟨"nil", []⟩, ⟨"cons", [.tvar 0, .adt "List" [.tvar 0]]⟩]⟩
 def L : Ty := .adt "List" [.int]

@@ -92,6 +92,11 @@ def floatCases : List Case :=
 
 def arrInts : NExpr := .prim (.arrPush .int) [.prim (.arrPush .int) [.prim (.arrPush .int) [.prim (.arrEmpty .int) [], N.int 1], N.int 2], N.int 3]
 
+/-- reads of several versions of one array -/
+def versionReads : List NExpr :=
+  [("xs", 0), ("xs", 1), ("ys", 0), ("zs", 3), ("zs", 0), ("ws", 0), ("ws", 1), ("zs", 1), ("xs", 2)].map
+    fun (n, i) => NExpr.prim (.arrGet .int) [v n, N.int i]
+
 def arrayCases : List Case :=
   [ mainCase "array fold and map" (.letE "xs" arrInts
       (.prim (.arrFold .int .int) [.prim (.arrMap .int .int) [v "xs", lam "x" .int .int (mul (v "x") (v "x"))],
@@ -103,6 +108,12 @@ def arrayCases : List Case :=
       (.prim (.arrGet .int) [.prim (.arrSlice .int) [v "ys", N.int 0, N.int 2], N.int 0])) .int,
     mainCase "array foldK from index" (.prim (.arrFoldK .int .int) [arrInts,
         lam "acc" .int (Ty.fn1 .int .int) (lam "x" .int .int (add (v "acc") (v "x"))), N.int 1, N.int 100]) .int,
+    mainCase "array: older versions stay readable after set and push"
+      (.letE "xs" arrInts
+        (.letE "ys" (.prim (.arrSet .int) [v "xs", N.int 0, N.int 9])
+          (.letE "zs" (.prim (.arrPush .int) [v "ys", N.int 4])
+            (.letE "ws" (.prim (.arrSet .int) [v "xs", N.int 1, N.int 8])
+              (arrOf .int (versionReads ++ ["xs", "ys", "zs", "ws"].map fun n => (NExpr.prim (.arrLen .int) [v n]))))))) (.array .int),
     mainCase "array mapK from index" (.prim (.arrMapK .int .int) [arrInts,
         lam "x" .int .int (mul (v "x") (N.int 2)), N.int 1, arrInts, N.int 7]) (.array .int)
   ]
@@ -290,6 +301,36 @@ def closureCases : List Case :=
       (.letE "mk" (lam "a" .int (Ty.fn1 .int .int) (lam "b" .int .int (add (v "a") (add (v "b") (v "k")))))
         (.app (.app (v "mk") (N.int 10)) (N.int 100)))) .int ]
 
+/-- Tail calls (WG-6454): ten million deep, in a function that calls itself, in two functions that call each
+other, and through a function value passed in, each run under a one-megabyte stack. -/
+def tailDepth : Int := 10000000
+
+def tailCases : List Case :=
+  [ { name := "tail call: self, ten million deep"
+      defs := [("count", Ty.fn1 .int (Ty.fn1 .int .int),
+          lam "n" .int (Ty.fn1 .int .int) (lam "acc" .int .int (.ite (eq (v "n") (N.int 0)) (v "acc")
+            (app2 (.ref "count" []) (sub (v "n") (N.int 1)) (add (v "acc") (N.int 1)))))),
+        main1 .int (app2 (.ref "count" []) (N.int tailDepth) (N.int 0))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"int\":10000000}}" },
+    { name := "tail call: even and odd, ten million deep"
+      defs := [("isEven", Ty.fn1 .int .bool,
+          lam "n" .int .bool (.ite (eq (v "n") (N.int 0)) (N.bool true) (.app (.ref "isOdd" []) (sub (v "n") (N.int 1))))),
+        ("isOdd", Ty.fn1 .int .bool,
+          lam "n" .int .bool (.ite (eq (v "n") (N.int 0)) (N.bool false) (.app (.ref "isEven" []) (sub (v "n") (N.int 1))))),
+        main1 .bool (.app (.ref "isEven" []) (N.int tailDepth))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"bool\":true}}" },
+    { name := "tail call: through a function value, ten million deep"
+      defs := [("loop", Ty.fn1 (Ty.fn1 .int .int) (Ty.fn1 .int .int),
+          lam "k" (Ty.fn1 .int .int) (Ty.fn1 .int .int) (lam "n" .int .int (.ite (eq (v "n") (N.int 0)) (N.int 7)
+            (.app (v "k") (sub (v "n") (N.int 1)))))),
+        ("go", Ty.fn1 .int .int,
+          lam "n" .int .int (app2 (.ref "loop" []) (lam "m" .int .int (.app (.ref "go" []) (v "m"))) (v "n"))),
+        main1 .int (.app (.ref "go" []) (N.int tailDepth))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"int\":7}}" } ]
+
 /-- Constructors and `case` over a type with three constructors, and a constructor returned as a value. -/
 def shapeTy : TypeDecl := ⟨0, [⟨"empty", []⟩, ⟨"circle", [.int]⟩, ⟨"rect", [.int, .int]⟩]⟩
 
@@ -455,7 +496,7 @@ def identityCase : Case :=
 /-- The whole corpus: the native differential cases, then the groups above. -/
 def cases : List Case :=
   NativeTest.cases ++ floatCases ++ arrayCases ++ effectCases ++ IntGroup.intCases ++ bigCases ++
-    closureCases ++ adtCases ++ bytesCases ++ textCases ++ ingestCases ++ failureCases ++ scalarCases ++
+    closureCases ++ tailCases ++ adtCases ++ bytesCases ++ textCases ++ ingestCases ++ failureCases ++ scalarCases ++
     scalarFailureCases
 
 end NoemaTests.CBackendCorpus
