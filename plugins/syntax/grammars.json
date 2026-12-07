@@ -1,0 +1,73 @@
+{
+  "description": "Verification record of the tree-sitter grammars of the syntax plugins (WG-6540). Each crate was downloaded from crates.io (static.crates.io), its SHA-256 checked against the checksum in the crates.io index (index.crates.io), and scanned with Windows Defender (MpCmdRun -Scan -ScanType 3) as the .crate file and as the extracted sources. The exact pins are in plugins/syntax/exporter/Cargo.toml and Cargo.lock (Cargo.lock's checksum equals the index checksum); the plugin names and pins are in src/main.rs (PLUGINS) and plugins/syntax/SyntaxLang/.",
+  "verified": "2026-12-07",
+  "defender": "Microsoft Defender Antivirus MpCmdRun 4.18.26100.4-0, scan type 3 (custom scan), result 'found no threats' for every .crate file and every extracted source directory",
+  "grammars": [
+    {
+      "plugin": "html",
+      "crate": "tree-sitter-html",
+      "version": "0.23.2",
+      "sha256": "261b708e5d92061ede329babaaa427b819329a9d427a1d710abb0f67bbef63ee",
+      "repository": "https://github.com/tree-sitter/tree-sitter-html",
+      "license": "MIT"
+    },
+    {
+      "plugin": "css",
+      "crate": "tree-sitter-css",
+      "version": "0.25.0",
+      "sha256": "a5cbc5e18f29a2c6d6435891f42569525cf95435a3e01c2f1947abcde178686f",
+      "repository": "https://github.com/tree-sitter/tree-sitter-css",
+      "license": "MIT"
+    },
+    {
+      "plugin": "json",
+      "crate": "tree-sitter-json",
+      "version": "0.24.8",
+      "sha256": "4d727acca406c0020cffc6cf35516764f36c8e3dc4408e5ebe2cb35a947ec471",
+      "repository": "https://github.com/tree-sitter/tree-sitter-json",
+      "license": "MIT"
+    },
+    {
+      "plugin": "yaml",
+      "crate": "tree-sitter-yaml",
+      "version": "0.7.1",
+      "sha256": "3d5893f2a05e57c86a2338aa3aed167a1e5c68b8fdff3bf4a460941f2d8fc944",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-yaml",
+      "license": "MIT"
+    },
+    {
+      "plugin": "toml",
+      "crate": "tree-sitter-toml-ng",
+      "version": "0.7.0",
+      "sha256": "e9adc2c898ae49730e857d75be403da3f92bb81d8e37a2f918a08dd10de5ebb1",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-toml",
+      "license": "MIT"
+    },
+    {
+      "plugin": "markdown",
+      "crate": "tree-sitter-md",
+      "version": "0.3.2",
+      "sha256": "17f968c22a01010b83fc960455ae729db08dbeb6388617d9113897cb9204b030",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-markdown",
+      "license": "MIT",
+      "note": "the block grammar; its tree-sitter dependency (^0.23) is optional and off, so the crate links the exporter's tree-sitter 0.25.2 through tree-sitter-language"
+    },
+    {
+      "plugin": "sql",
+      "crate": "tree-sitter-sequel",
+      "version": "0.3.13",
+      "sha256": "711e236e1ae0708f911d8413c3b5656f522416cba683ea91589aebc49eda1b5a",
+      "repository": "https://github.com/derekstride/tree-sitter-sql.git",
+      "license": "MIT"
+    },
+    {
+      "plugin": "bash",
+      "crate": "tree-sitter-bash",
+      "version": "0.25.1",
+      "sha256": "9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062",
+      "repository": "https://github.com/tree-sitter/tree-sitter-bash",
+      "license": "MIT"
+    }
+  ],
+  "compatibility": "Every grammar's normal dependency is tree-sitter-language ^0.1 (the ABI interface, compatible with tree-sitter 0.25.2). The tree-sitter requirement in each grammar is a dev-dependency, except tree-sitter-md's optional one, so no second tree-sitter version enters the build. tree-sitter-yaml 0.7.1 names tree-sitter ^0.25.4 only in its dev-dependencies; the exporter builds and runs with 0.25.2."
+}

@@ -7,7 +7,8 @@ tree. `NSYN` is the one encoding for every grammar. It generalises the Rust-only
 The exporter is `plugins/syntax/exporter` (`nsyn-export`, Rust). Each grammar is a `Plugin` entry in
 `PLUGINS` (`src/main.rs`): its name, its languages and file extensions (the claim rule), its parser
 function and its crate pin. All pins use `=` versions and are locked in `exporter/Cargo.lock`; the
-grammars are read from the local cargo cache, so the exporter runs offline.
+grammars are read from the local cargo cache, so the exporter runs offline. The download and checksum
+record of the grammars is `plugins/syntax/grammars.json` (WG-6540).
 
 | plugin | languages | extensions | pin |
 |---|---|---|---|
@@ -18,30 +19,42 @@ grammars are read from the local cargo cache, so the exporter runs offline.
 | `csharp` | c# | cs | tree-sitter-c-sharp 0.23.5 |
 | `python` | python | py | tree-sitter-python 0.25.0 |
 | `go` | go | go | tree-sitter-go 0.25.0 |
+| `html` | html | html htm | tree-sitter-html 0.23.2 |
+| `css` | css | css | tree-sitter-css 0.25.0 |
+| `json` | json | json jsonc | tree-sitter-json 0.24.8 |
+| `yaml` | yaml | yaml yml | tree-sitter-yaml 0.7.1 |
+| `toml` | toml | toml | tree-sitter-toml-ng 0.7.0 |
+| `markdown` | markdown | md markdown | tree-sitter-md 0.3.2 (block grammar) |
+| `sql` | sql | sql | tree-sitter-sequel 0.3.13 |
+| `bash` | shell | sh bash | tree-sitter-bash 0.25.1 |
 
-All use tree-sitter 0.25.2.
+All use tree-sitter 0.25.2 (each grammar reaches it through `tree-sitter-language`, see `grammars.json`).
 
 ## Blob (one region)
 
 ```
-blob    := "NSYN" version(=1) grammar(bytes) pin(bytes) abi kindCount base length item
+blob    := "NSYN" version(=1 or 2) grammar(bytes) pin(bytes) abi kindCount base length item
 grammar    tag of the plugin ("javascript", "csharp", ...), so a blob names its own grammar
 pin        the crate and version the tree was produced by
 abi        tree-sitter ABI of the grammar; kindCount its number of node kinds
 base       absolute byte offset in the host file where the region starts (0 for a whole file)
 length     region length in bytes; the root covers exactly [base, base + length)
 item    := header body
-header  := number   kind * 4 + form
+header  := number   kind * 2^w + form       (w = 2 in version 1, w = 3 in version 2)
 body    := (form 0 token)    bytes
          | (form 1 branch)   count item^count
          | (form 2 gap)      bytes                -- bytes no child covers (whitespace, line-comment text)
          | (form 3 missing)  (nothing)            -- zero-width node the parser inserted
+         | (form 4 region)   plugin(bytes) lo hi map(bytes) child(bytes)   -- version 2 only, see "Nested regions"
 ```
 
 Numbers are unsigned LEB128 in shortest form; `bytes` is a length then the bytes. Items are pre-order. The
 decoder accepts only the canonical encoding. Printing is concatenation of token and gap bytes, so a decoded
 blob prints exactly `length` bytes. Kind codes are tree-sitter `kind_id` values of the pinned grammar; a
 grammar's kind table is printed by its pin, not stored in the blob.
+
+A blob is version 1 unless it holds a region, then version 2 (the header width is 3 bits, so the form 4 fits).
+Version 1 blobs, including every stored Rust, nyn and JavaScript blob, keep their bytes.
 
 Bundles (`NSYB`, `nsyn-export bundle`) hold `path(bytes) blob(bytes)` entries sorted by path bytes. The
 exporter picks each file's grammar by its extension through `claim`.
@@ -59,19 +72,59 @@ Each plugin provides four entry points (the Rust exporter exposes them as functi
 - **describe**: `nsyn-export describe` prints each plugin's manifest as one JSON line: grammar pin, ABI, node
   kind count, and the languages with their extensions.
 
-### Nested regions
+## Nested regions (WG-6540)
 
-A host language hands a byte range to a child plugin. Example: the `<script>` element of an HTML file. The
-HTML plugin finds the element's text range `[lo, hi)` in its own tree and calls `export_region` for the
-`javascript` plugin with that range. The child parses only that range (tree-sitter's included ranges, with
-row and column points computed from the host file), and its blob carries `base = lo`. The host records the
-child's blob as the body of its region node, so the host's layer-1 tree keeps the bytes between the regions
-and the child's tree holds the region's bytes. Printing the host prints the host's gaps and regions in
-order, and printing a child blob prints `length` bytes starting at `base`. A check on a region must compare
-`decode(child).text` with `src[lo..hi]`; the `region` command does this.
+A host tree holds a region where another grammar's text sits. The host plugin decides where its regions are
+(the sites below); the child plugin parses the region's text, and the host keeps the bytes around it.
 
-The host-level node that carries a region (a form for "region of another grammar") is not part of this
-step, because HTML is WG-6548. The current format encodes a region only as a standalone blob.
+**The sites.** An unknown site (a script of a type no plugin knows, an entity the decoding table does not have, an
+escape it does not decode, a code block of an unknown language) is not a region: its bytes stay in the host and the
+exporter lists it as `UNKNOWN`.
+
+| host | site | child | decoding |
+|---|---|---|---|
+| `html` | `<script>` content, by `type`: none, `text/javascript`, `application/javascript`, `module`, `text/ecmascript`, `application/ecmascript` | javascript | none (raw text) |
+| `html` | `<script>` content, `application/json`, `application/ld+json`, `importmap` | json | none |
+| `html` | `<style>` content, no type or `text/css` | css | none |
+| `html` | `style=""` attribute | css, wrapped as `a{` ... `}` (synthetic, no host bytes) | entities |
+| `html` | `on*=""` attribute | javascript | entities |
+| `javascript`, `typescript`, `tsx` | template literal tagged `html` or `css` (its content, between the backticks) | html or css | cooked template escapes; each `${...}` is the placeholder `x` |
+| `markdown` | fenced code block, by its info string language (`js`, `ts`, `html`, `css`, `json`, `yaml`, `toml`, `sql`, `sh`, `bash`, `md`, `rs`, `py` and their names) | the plugin of that language | none |
+
+Every region node of the host (and of a child) replaces the host's syntax children inside it with one region item;
+the children outside it are kept, so the host tree still prints its own bytes around the region.
+
+**Decoding maps.** A region's text may differ from the host bytes: an HTML attribute value is entity-decoded before
+the embedded language sees it, a template literal is cooked, a substitution is a placeholder. The region therefore
+carries a decoding map: a sequence of segments, `plain n` (n bytes the host and the child share) and `esc d host`
+(`host` bytes of the host shown to the child as `d` bytes; `host` is empty for a synthetic wrapper). The map covers
+the child's text exactly and its host bytes exactly the region. Printing a region prints its child's text, then
+maps it back to the host bytes: an entity prints as the entity's own bytes, a substitution as its `${...}` bytes.
+The map encoding is `count` then `0 n` or `1 d bytes` per segment, length-prefixed in the body.
+
+Escape kinds with fixtures (`plugins/syntax/fixtures/regions`, expected results in `expected-check.txt`):
+named entities (`&quot;`, `&amp;`), decimal and hexadecimal references (`&#39;`, `&#x27;`), the style wrapper, JavaScript
+template escapes (`\\`, `` \` ``, `\$`, `\n`, `A`, `\x41`) and substitutions, a nested Markdown case, an unknown
+entity and an unknown script type.
+
+**The child's blob.** Its blob is parsed by the child plugin: over the host bytes with absolute offsets when the region
+is plain (its `base` is `lo`), or over the decoded text when it is not (its `base` is 0 and its `length` the decoded
+length). Regions nest: a child's own regions are in its blob the same way.
+
+**Refusals.** A child whose tree has ERROR or MISSING nodes makes the host file a parse-error refusal (exact bytes,
+named by the child), as a file of its own would be. A region the decoding map cannot give (see the unknown sites) is
+listed, not refused.
+
+**The Lean side.** `Noema.Layer1.Model` holds a region as the node `Region (plugin tree lo hi map)`: `tree` is the
+object id of the child's `syn.File` (`regionId`, the content id of the child's blob), `map` the encoded decoding map.
+Printing the host goes through the link and maps back (`printNode`). `Noema.Layer1.Regions.regionObjects` gives the
+child objects of a parsed file, and the commit stores them beside the file. `Noema.Layer1.Nsyn` decodes, encodes and
+prints version 2 blobs; `print` gives the empty text for a tree that cannot be printed, which never equals a
+non-empty file, so such a tree is not trusted.
+
+**Status of the design.** Whether a host node is a region, and this node and map shape, are a proposal that
+`docs/VISION.md` does not settle. The shape is kept in one place per layer (the exporter's `Seg` and `Plan`, the
+NSYN region body, `Model.Region`), so changing it touches those only.
 
 ## Refusals
 
@@ -98,27 +151,31 @@ types; `noema-syntax query files|items` lists both.
 - provenance: `syn.Source` (repository, commit, path, mode, SHA-256), canonical encoding proved to round trip
   (`Source.ofData_toData`); a source whose bytes are unchanged keeps its object.
 
-### Nested regions (proposal for the owner, not settled by VISION.md)
-
-A host tree holds a `Region (plugin, tree, lo, hi)` node where another grammar's text sits (the `<script>` of an HTML
-file): the claiming plugin, the object id of the embedded `syn.File`, and the host byte range. Printing the host
-prints the embedded file's root through the link, and the embedded file's `base` must be `lo` and its length
-`hi - lo`. A region no plugin claims stays inside the host's `Gap` or `Token`. The smallest alternative is to store the
-region's bytes inline and link the tree separately; the node can be changed without touching the other types.
-
 ## Measured round trips
 
 `noema-syntax print` reads every file back from the store and compares it with the original bytes and the stored SHA-256.
 
 | Files | Files | From syntax trees | From exact bytes | Mismatch |
 |---|---|---|---|---|
-| Quarry corpus (`corpus/`, WG-6531) | 1031 | 844 (JavaScript 771, TypeScript 29, C# 20, Rust 15, Python 9) | 187, "bytes, not understood" | 0 |
+| Quarry corpus (`corpus/`, WG-6531), all 1031 tracked files, WG-6540 | 1031 | 998 | 33 | 0 |
 | Rust workspace of the nyn compiler, through `noema-rust-graph` and `noema-rust-store` | 683 | 683 | 0 | 0 |
 | nyn sources, through `noema-nyn-syntax` | 609 (+10 package files) | 609 | 0 | 0 |
+| Region fixtures (`plugins/syntax/fixtures/regions`, WG-6540) | 8 | 7 | 1 | 0 |
+
+The Quarry's 998 trees by language: JavaScript 771, JSON 129, TypeScript 29, C# 20, Rust 15, Python 9, HTML 5, TOML 5,
+Markdown 4, Bash 4, SQL 4, CSS 1, YAML 2. Its 33 exact-byte files: 6 named refusals (SQL 2 `parse-error`, Bash 1, CSS 3: `styles/base.css` has the
+deliberate IE hacks `*zoom` and `_height`, `styles/layers.css` the `layer(...)` forms and `styles/widgets.css` a
+`@container` query, which tree-sitter-css 0.25.0 does not parse), and 27 files no plugin claims or a configuration file
+(`cargo-lock`, `make`, `msbuild-project`, `msbuild-solution`, and unclaimed data files).
+The Quarry's regions: 8 in `web/index.html`, 3 in `web/admin.html`, 2 in `web/tool.html`, 4 in
+`server/templates/dashboard.html`, 3 in `server/templates/tool.html`; the `<script type="text/x-template">` of `web/index.html`
+is listed `UNKNOWN`.
 
 `nsyn-export check` on local C# and Go files: 1923 clean, 7 refused (parse errors), 0 mismatch.
 
 ## Status
 
-Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool.
-Left to WG-6539: the census object kind and `noema census`/`ingest.status` over `Verdict.levelReason`.
+Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool,
+the eight web, data and shell plugins and the regions (WG-6540).
+Left to WG-6539: the census object kind and `noema census`/`ingest.status` over `Verdict.levelReason`; the census's
+listing of regions held as bytes (the exporter lists them in `check` output today).
