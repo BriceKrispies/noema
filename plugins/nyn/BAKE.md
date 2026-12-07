@@ -158,3 +158,30 @@ output is identical to the round-4 compiler's.
 The sun-8 bake (azimuth 98, elevation 8, products 123) ran: exit 42, 1521 s wall, peak 0.41 GB, into `out/sun8/light`.
 
 Not done: replay/record/snapshot/frame-report host options; the source site in guard-failure reports.
+
+## 12. The NMIR export and the sandbox (WG-6519, WG-6520)
+
+The export step (`joblaunch.c`) stays outside the sandbox: nyn's Rust compiler asks for a null stdin (`apps/nyn/src/native.rs:1037`,
+`Stdio::null()`), which opens the NUL device, and the AppContainer cannot open it. No NUL access is granted and the driver is not
+changed. The compiler is being replaced: WG-6519 builds the translated compiler with Noema, with file access as Noema effects under
+explicit authority and no null stdin (a comment on WG-6519 says so); the export goes into the sandbox as part of WG-6519 and
+WG-6520, and `joblaunch.c` goes then.
+
+## 13. The sun-8 world for the look round
+
+No tool of the chain reads the light products (only `bake_light` names `light_*.bin`; checked in the nine executables), so there
+is no step downstream of `bake_light` to re-run, and `world_imp` does not depend on the sun. The light products reach the
+renderer through `--light-rt FILE` (`tools/nemora_render/src/args.nyn:43`, on when the scene's `gi_baked` is not 0), packed by
+`pack_runtime.py` (deleted from nyn at 73ba2aedb; recovered from its parent into `plugins/nyn/tools/pack_runtime.py`, unchanged).
+
+    out/world-sun8/world_imp/   32 files, hard links of out/world-final/world_imp; byte-identical to C:/dev/target3-r4/world/world_imp
+    out/world-sun8/light/       light_atlas.bin, light_assets.bin, light_instances.bin of the sun bake (out/sun8/light)
+    out/world-sun8/light_rt.bin the packed light for --light-rt; sha256 1830dca1c3278a66647f3f619cb20a784fbe3fcc64a12c6fd684e4b6e0850efe, 193288424 bytes
+
+    python -I plugins/nyn/tools/pack_runtime.py out/world-sun8/light out/world-sun8/light_rt.bin     # numpy; 412 tiles, 45 assets, 34714 instances
+
+The packer ran outside the sandbox: Python does not start inside the AppContainer (exit 0xC0000135, DLL not found). It reads
+three files and writes one.
+
+worldFiles / worldFileCount (the digest of `render.environment`, sorted `name size` lines): 500e7ef14cddcb5bac9406790561f564c9bb4b0905894215719d570c0f0561a5,
+32 files: the same as golden1.env.json, since the files are the same. Per-file sha256: `plugins/nyn/BAKE-SUN8-WORLD.tsv`.
