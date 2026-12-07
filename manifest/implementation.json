@@ -1554,6 +1554,30 @@
     "String, ByteArray and UInt8 constructors, projections and matches are refused, not lowered"],
    "capability":
    "Ingested Lean reads Array as the kernel array everywhere: Array.toList, the constructor Array.mk, a match or projection on Array, and a match on Int are lowered to array and integer operations; constructors, projections and casesOn of String, ByteArray and UInt8 are refused. Before, Array.toList was ingested as a case over an algebraic type Array, which an array value is not (WG-6406)"},
+  {"status": "implemented",
+   "source": "WG-6416.json",
+   "modules":
+   ["Noema.Core.Num",
+    "Noema.Core.Syntax",
+    "Noema.Graph.Canon",
+    "Noema.Graph.DataVal",
+    "Noema.Backend.Scalar",
+    "Noema.Meta.Package"],
+   "limitations":
+   ["The Wasm backend refuses i8, i16, u128, i128 and char with a structured unsupported error",
+    "The native Lean backend runs u128 and i128 on its uniform path; i8, i16 and char are native",
+    "The meta package declarations meta.Ty, meta.Lit and meta.Prim gain appended constructors, so their declaration content differs from before",
+    "The Lean ingest subset admits none of the new types"],
+   "capability":
+   "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)"},
+  {"status": "implemented",
+   "source": "WG-6419.json",
+   "modules": ["RustStore.Model", "RustStoreMain"],
+   "limitations":
+   ["txn.commit persistence re-encodes and re-hashes the whole snapshot, so commit and store load time grow with the store (WG-6431)",
+    "reading a file through object.get goes through JSON and hex; bulk reads should use a server-side method such as rust.impls"],
+   "capability":
+   "Rust syntax trees as Noema value objects: one content-addressed object per file, committed through the API, printed back from the store byte for byte, queried from the stored trees"},
   {"status": "partial",
    "source": "WG-6426.json",
    "modules":
@@ -1573,9 +1597,38 @@
     "Move, remove and parent-directory creation name the path again after the check, so a swap between check and call is a residual window.",
     "Comparison is case-sensitive below the drive letter and 8.3 short names are not folded: a differently spelled path is refused (fail closed)."],
    "capability":
-   "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots"}],
+   "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots"},
+  {"status": "partial",
+   "source": "WG-6428.json",
+   "modules":
+   ["Noema.Pe.Bytes",
+    "Noema.Pe.Parse",
+    "Noema.Pe.X86",
+    "Noema.Pe.Map",
+    "Noema.Pe.Check",
+    "Noema.Pe.Policies",
+    "Noema.Pe.Report",
+    "NoemaShell.PeCheck",
+    "NoemaShell.PeCheckMain",
+    "NoemaTests.PinnedGcc",
+    "NynBuild",
+    "codegen/runtime/noema_rt.c",
+    "codegen/runtime/noema_win.c",
+    "codegen/runtime/noema_fx_file.c",
+    "scripts/pecheck-fixtures.sh",
+    "examples/pecheck"],
+   "limitations":
+   ["Code reached by a jump into the middle of an instruction is not seen: instructions are read from the start of each input section, and a direct branch target is not checked to be an instruction start. The OS-level layers of WG-6425 bound what such code could do.",
+    "The linker map is taken from the linker run that wrote the executable and is trusted to describe it; a forged map could attribute program code to the executor.",
+    "The executor of the C backend is the section .nxexec of the one translation unit that also holds the program: a program function placed in that section by source would be treated as the executor. The emitter does not produce section attributes.",
+    "The valley's executor objects are nyn's own: nyn_runtime calls file, pipe, process-memory, dynamic-resolution and executable-memory functions and is held to an explicit allow-list that records them; moving those calls into the executor object is a change to nyn's runtime.",
+    "The C library's start-up code (pseudo-relocation) imports VirtualProtect and VirtualQuery; they are in the toolchain allow-list, which is trusted base, and not analysed for the protection flags they are called with.",
+    "The decoder is a length decoder for the one-byte, 0F, 0F38, 0F3A and VEX maps: EVEX and opcodes invalid in 64-bit mode make the code undecodable and are refused outside toolchain objects. It agrees with objdump's instruction boundaries on the checked executables except inside constant data placed among code.",
+    "Only PE32+ x86-64 is parsed. Linux and macOS executables are not checked."],
+   "capability":
+   "Default-deny byte check of every produced executable (WG-6428): a PE parser bounded by the file, an x86-64 instruction-length decoder, linker-map attribution of every byte of code to an object and a role, explicit per-role import allow-lists, and refusal of hidden OS imports, dynamic resolution, executable memory, writable+executable sections, system-call instructions and a foreign entry point. Runs as the last step of the nyn build and of every C-backend build; the verdict and the allow-lists are recorded in the executable's provenance record."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 195,
-  "exported_theorems": 1748,
-  "constants_audited": 34446}}
+  "modules_audited": 203,
+  "exported_theorems": 1772,
+  "constants_audited": 35558}}

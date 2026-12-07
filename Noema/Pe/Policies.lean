@@ -26,13 +26,13 @@ namespace Noema.Pe
 def libcPlain : List String :=
   ["calloc", "free", "malloc", "realloc", "memchr", "memcmp", "memcpy", "memmove", "memset", "strcmp", "strlen",
    "strncmp", "strcpy", "strncpy", "strncat", "strrchr", "strtoll", "strtoull", "strerror", "qsort", "frexp",
-   "_errno", "getenv", "__intrinsic_setjmpex"]
+   "_errno", "getenv", "__intrinsic_setjmpex", "longjmp"]
 
 /-- Operations on streams that are already open (standard input, output and error, or a stream the executor
 returned): none of them opens, creates, renames or removes a file. -/
 def streamOps : List String :=
   ["__acrt_iob_func", "_fileno", "_setmode", "fclose", "ferror", "fflush", "fgetc", "fgets", "fputc", "fputs",
-   "fread", "fwrite", "getchar", "putchar", "_fseeki64", "_ftelli64", "rewind", "exit", "abort"]
+   "fread", "fwrite", "getchar", "putchar", "puts", "_fseeki64", "_ftelli64", "rewind", "exit", "abort"]
 
 /-- What program code and the runtime that is built with it may reference. -/
 def programAllow : List String := libcPlain ++ streamOps
@@ -55,6 +55,19 @@ def toolchainAllow : List String :=
 def toolchainRules : List (Matcher × String) :=
   [(.obj "crt2.o", "toolchain"), (.obj "crtbegin.o", "toolchain"), (.obj "crtend.o", "toolchain"),
    (.obj ".a(", "toolchain"), (.obj "*fill*", "toolchain")]
+
+/-- What the MinGW threading library (`libpthread.a`) calls: thread, event, semaphore, critical-section and
+timing functions of the OS, and nothing for files or the network.  It is toolchain, trusted base: the link
+puts it in whenever the runtime uses threads. -/
+def winpthreadAllow : List String :=
+  ["AddVectoredExceptionHandler", "CloseHandle", "CreateEventA", "CreateSemaphoreA", "DuplicateHandle",
+   "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThread", "GetCurrentThreadId", "GetHandleInformation",
+   "GetProcessAffinityMask", "GetSystemTimeAsFileTime", "GetThreadContext", "GetThreadPriority", "GetTickCount64",
+   "IsDebuggerPresent", "OpenProcess", "OutputDebugStringA", "RaiseException", "ReleaseSemaphore",
+   "RemoveVectoredExceptionHandler", "ResetEvent", "ResumeThread", "SetEvent", "SetLastError",
+   "SetProcessAffinityMask", "SetThreadContext", "SetThreadPriority", "SuspendThread", "TlsAlloc", "TlsSetValue",
+   "TryEnterCriticalSection", "WaitForMultipleObjects", "WaitForSingleObject", "__intrinsic_setjmpex",
+   "_beginthreadex", "_endthreadex", "_strdup", "_ultoa", "longjmp", "memmove", "memset"]
 
 def toolchainRole : RoleSpec := { name := "toolchain", allow := toolchainAllow, scanData := false, resync := true }
 
@@ -124,10 +137,12 @@ def nynValley : Policy :=
     roles := [{ name := "program", allow := programAllow },
               { name := "runtime", allow := nynRuntimeAllow },
               { name := "executor", allow := nynExecutorAllow, syscalls := false, scanData := false },
+              { name := "winpthread", allow := toolchainAllow ++ winpthreadAllow, scanData := false, resync := true },
               toolchainRole]
-    rules := [(.obj "nyn_effects", "executor"), (.obj "nyn_runtime", "runtime")] ++ toolchainRules
+    rules := [(.obj "nyn_effects", "executor"), (.obj "nyn_runtime", "runtime"), (.obj "libpthread.a(", "winpthread")] ++
+      toolchainRules
     defaultRole := "program"
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
-    tlsRoles := ["toolchain"] }
+    tlsRoles := ["toolchain", "winpthread"] }
 
 end Noema.Pe

@@ -70,10 +70,15 @@ def mapLine (st : MapSt) (line : String) : MapSt :=
         match ws with
         | [t] => if isSecName t && t.startsWith "." then { st with pending := some t } else st
         | t0 :: t1 :: t2 :: rest =>
-          match hexOf? t1, hexOf? t2 with
-          | some a, some s => if isSecName t0 then pushSec t0 a s rest else st
+          match hexOf? t0, hexOf? t1 with
+          | some a, some s =>
+            -- a data directive of the linker script (`LONG 0x0`): constructor and destructor list ends
+            if t2 == "LONG" || t2 == "QUAD" || t2 == "SHORT" || t2 == "BYTE" then pushSec ".ldata" a s ["(linker script)"]
+            else st
           | _, _ =>
-            st
+            match hexOf? t1, hexOf? t2 with
+            | some a, some s => if isSecName t0 then pushSec t0 a s rest else st
+            | _, _ => st
         | [t0, t1] =>
           match hexOf? t0 with
           | some a => if t1.startsWith "=" || t1.startsWith "(" then st else { st with syms := (t1, a) :: st.syms }

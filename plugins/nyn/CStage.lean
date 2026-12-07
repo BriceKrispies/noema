@@ -108,7 +108,9 @@ def buildCmd (src exe : String) : IO UInt32 := do
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [("tool.cstage", [])] with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL build: {e}"; return 1
+  -- the build's last step is the byte-level check of the executable (WG-6428); its verdict is kept beside it
   let built : Except String ByteArray ← NoemaTests.PinnedGcc.compileC repo snap "tool.cstage" text
+    (some Noema.Pe.cBackend) (some (System.FilePath.mk (exe ++ ".pecheck.json")))
   match built with
   | .ok b => IO.FS.writeBinFile exe b; return 0
   | .error e => IO.println s!"FAIL build {src}: {e}"; return 1

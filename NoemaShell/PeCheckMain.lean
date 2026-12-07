@@ -40,9 +40,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     unless c.json.isEmpty do IO.FS.writeFile c.json (o.json.render ++ "\n")
     unless c.starts.isEmpty do
       let st := instructionStarts pol (← IO.FS.readBinFile c.exe) (← IO.FS.readFile c.map)
-      IO.FS.writeFile c.starts ("
-".intercalate (st.toList.map fun a => String.ofList (Nat.toDigits 16 a)) ++ "
-")
+      IO.FS.writeFile c.starts ("\n".intercalate (st.toList.map fun a => String.ofList (Nat.toDigits 16 a)) ++ "\n")
     let v := o.verdict
     IO.println s!"{c.exe}: {if v.ok then "ACCEPTED" else "REFUSED"} under policy {pol.name}: {v.insns} instructions, entry {v.entry}"
     for x in v.violations do IO.println s!"  [{x.rule}] x{x.count}: {x.detail}"

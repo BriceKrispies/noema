@@ -204,17 +204,21 @@ def batchSource (rt : String) (progs : List Codegen.Backend.XProgram) (entries :
 /-- Compiles the batch once and runs it twice: with the default collector threshold and with
 `--gc-stress`.  Returns each run's output file. -/
 def batchRun (repo : System.FilePath) (snap : Snapshot) (sub : String) (src : String)
-    (entries : List (String × String)) (stdin : String) (grants : List NoemaShell.Sandbox.Grant) :
-    ExceptT String IO (List (String × String)) := do
+    (entries : List (String × String)) (stdin : String) (grants : List NoemaShell.Sandbox.Grant)
+    (buildOnly : Bool := false) : ExceptT String IO (List (String × String)) := do
   let dir := repo / "out" / sub
   IO.FS.createDirAll dir
   let t1 ← IO.monoMsNow
-  let built : Except String ByteArray ← PinnedGcc.compileC repo snap tool src
+  -- the build's last step is the byte-level check of the executable (WG-6428): a violation refuses it, and
+  -- the verdict is kept beside the executable
+  let built : Except String ByteArray ←
+    PinnedGcc.compileC repo snap tool src (some Noema.Pe.cBackend) (some (dir / "batch.exe.pecheck.json"))
   let exe ← match built with
     | .ok b => pure b
     | .error e => throw s!"gcc: {e}"
   IO.FS.writeBinFile (dir / "batch.exe") exe
-  IO.println s!"[{sub}] timing: {entries.length} entries, C text {src.length} bytes, compile {(← IO.monoMsNow) - t1} ms"
+  IO.println s!"[{sub}] timing: {entries.length} entries, C text {src.length} bytes, compile {(← IO.monoMsNow) - t1} ms; byte check accepted (batch.exe.pecheck.json)"
+  if buildOnly then return []
   let dirReal ← IO.FS.realPath dir
   let exeReal ← IO.FS.realPath (dir / "batch.exe")
   let cfg : NoemaShell.Sandbox.SandboxConfig :=
@@ -234,10 +238,12 @@ def batchRun (repo : System.FilePath) (snap : Snapshot) (sub : String) (src : St
 end NoemaTests.CBackendTest
 
 open NoemaTests.CBackendTest in
-/-- `--warm`: provisions the pinned gcc (its data copy) and exits, so that the test run finds it ready
+/-- `--build-only`: builds and byte-checks the batch executables, and does not run them.
+`--warm`: provisions the pinned gcc (its data copy) and exits, so that the test run finds it ready
 (`scripts/test.sh`, untimed step). -/
 def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
+  let buildOnly := args.contains "--build-only"
   if args == ["--warm"] then
     match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, toolFlags)] with
     | .ok _ => return 0
@@ -302,7 +308,7 @@ def main (args : List String) : IO UInt32 := do
         let te ← IO.monoMsNow
         let src ← batchSource rt progs entries mk
         IO.println s!"[{gsub}] timing: emit {(← IO.monoMsNow) - te} ms"
-        batchRun repo snap gsub src entries stdin grants : ExceptT String IO _).run)
+        batchRun repo snap gsub src entries stdin grants buildOnly : ExceptT String IO _).run)
     tasks := tasks.push t
     members := members.push ms
   for g in [0:groupCount] do

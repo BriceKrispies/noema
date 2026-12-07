@@ -219,7 +219,7 @@ def collectThunks (b : ByteArray) (iat : Std.HashMap Nat String) (regs : List Re
       (sweep true b (r.off + r.size) f th r.off none r.size).1) {}
 
 /-- Input sections the linker places among code but that hold constructor and destructor tables, not code. -/
-def isDataSection (n : String) : Bool := n.startsWith ".ctors" || n.startsWith ".dtors"
+def isDataSection (n : String) : Bool := n.startsWith ".ctors" || n.startsWith ".dtors" || n == ".ldata"
 
 def mkRegions (p : Policy) (img : Image) (lm : LinkMap) : List Region × List String :=
   lm.secs.foldl (fun (acc : List Region × List String) s =>
@@ -245,7 +245,7 @@ def gapRegions (p : Policy) (img : Image) (regs : List Region) : List Region :=
     else
       let lo := img.imageBase + ps.rva
       let hi := lo + min ps.vsize ps.rawSize
-      let inSec := (regs.filter fun r => r.exec && lo ≤ r.addr && r.addr < hi).toArray.qsort (fun x y => x.addr < y.addr)
+      let inSec := (regs.filter fun r => lo ≤ r.addr && r.addr < hi).toArray.qsort (fun x y => x.addr < y.addr)
       let (gaps, cur) := inSec.foldl (fun (g, c) r =>
         let g' := if c < r.addr then
             { addr := c, size := r.addr - c, off := ps.rawPtr + (c - lo), obj := "(gap)", sec := ps.name,

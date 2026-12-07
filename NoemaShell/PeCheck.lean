@@ -20,16 +20,19 @@ structure Outcome where
   verdict : Pe.Verdict
   json : J
 
-/-- Check the executable `exe` against its map `map` under `policy`.  The record carries both files' hashes. -/
-def checkFiles (policy : Policy) (exe map : System.FilePath) : IO Outcome := do
-  let eb ← IO.FS.readBinFile exe
-  let mt ← IO.FS.readFile map
+/-- Check an executable's bytes against its linker map's text under `policy`.  The record carries both
+hashes. -/
+def checkBytes (policy : Policy) (eb : ByteArray) (mt : String) : Outcome :=
   let v := check policy eb mt
   let base := verdictJson policy.name v
   let j := match base with
     | .obj kvs => J.obj (kvs ++ [("exeSha256", .str (ToolRun.sha256Hex eb)),
         ("linkMapSha256", .str (ToolRun.sha256Hex mt.toUTF8))])
     | j => j
-  pure { verdict := v, json := j }
+  { verdict := v, json := j }
+
+/-- Check the executable file `exe` against its map file `map`. -/
+def checkFiles (policy : Policy) (exe map : System.FilePath) : IO Outcome := do
+  pure (checkBytes policy (← IO.FS.readBinFile exe) (← IO.FS.readFile map))
 
 end NoemaShell.PeCheck
