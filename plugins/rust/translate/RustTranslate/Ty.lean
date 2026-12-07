@@ -582,6 +582,20 @@ def iterPaths : List String :=
    "alloc::collections::btree::map::Range", "alloc::collections::btree::map::Keys",
    "alloc::collections::btree::map::Values", "alloc::collections::btree::map::IntoValues"]
 
+/-- An iterator type that holds a closure which writes its captures (directly or through the iterators it adapts): the
+models run it as an `IterH`, whose steps thread the heap (`NAMING.md`, `@heap`). -/
+def iterStateful (c : TCtx) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.closure cd a) => closureKind? c cd a == some 1
+    | some (.ref _ t) => iterStateful c f t
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path) with
+      | some p => iterPaths.contains p && a.any fun g => match g with | .ty t => iterStateful c f t | _ => false
+      | none => false
+    | _ => false
+
 /-- A standard-library algebraic type the models represent otherwise (`NAMING.md`, the types table).  `none` when the
 type is its own algebraic type, or when the models are not linked. -/
 def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NTy)
@@ -605,7 +619,9 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     | "core::fmt::Arguments" => pure (some (.adt "rust.std.h.Arguments" []))
     | "core::fmt::rt::Argument" => pure (some (.adt "rust.std.h.Argument" []))
     | _ =>
-      if iterPaths.contains p then do pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
+      if iterPaths.contains p then do
+        if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
       else pure none
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []

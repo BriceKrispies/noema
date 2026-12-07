@@ -327,3 +327,45 @@ pub fn rm_getter(a: u32, b: u32) -> u32 {
     *h.n_mut() = h.n_mut().wrapping_add(5);
     h.n.wrapping_add(h.m)
 }
+
+// Closures that write their captures, run by an iterator consumer (the iterator is lifted to the heap-threading kind).
+fn small_vec(n: u8) -> Vec<u32> {
+    let mut v = Vec::new();
+    let mut i = 0u32;
+    while i < (n as u32 % 6) {
+        v.push(i.wrapping_mul(7).wrapping_add(1));
+        i += 1;
+    }
+    v
+}
+
+pub fn fm_iter_for_each(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut s = 0u32;
+    let mut c = 0u32;
+    v.iter().for_each(|x| {
+        c += 1;
+        s = s.wrapping_add(x.wrapping_mul(c));
+    });
+    s.wrapping_add(c)
+}
+
+pub fn fm_iter_fold(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let r = v.iter().fold(5u32, |a, x| {
+        calls += 1;
+        a.wrapping_mul(3).wrapping_add(*x)
+    });
+    r.wrapping_add(calls)
+}
+
+pub fn fm_iter_any(n: u8, t: u32) -> u32 {
+    let v = small_vec(n);
+    let mut seen = 0u32;
+    let hit = v.iter().any(|x| {
+        seen += 1;
+        *x > t % 40
+    });
+    seen.wrapping_mul(2).wrapping_add(hit as u32)
+}

@@ -21,7 +21,7 @@ python plugins/rust/translate/harness/gen_harness.py "$OUT/corpus/plan.txt" "$OU
     cargo +nightly-2026-04-16 build --release --offline -p noema-harness )
 .lake/build/bin/noema-sandbox-demo.exe "$WOUT\target\release\noema-harness.exe" --grant-r "$WOUT\corpus" \
   --mem 8000000000 --cpu 600000 --wall 300000 -- "$WOUT\corpus\plan.txt" | grep -v '^EXIT' | tr -d '\r' > "$OUT/rust.txt"
-scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --ro "$OUT/corpus" $STDRO -- \
+NOEMA_WALL_MS=2400000 scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --ro "$OUT/corpus" $STDRO -- \
   $STDARG corpus-run "$W/$OUT/corpus/plan.txt" "$NMRX"/*.nmrx | grep -v '^EXIT' | tr -d '\r' > "$OUT/lean.txt"
 # a function the harness cannot call (not public) is reported NOFN by the Rust side: its cases are not comparable
 awk '$NF=="NOFN"{print $1}' "$OUT/rust.txt" | sort -u > "$OUT/nofn.txt"

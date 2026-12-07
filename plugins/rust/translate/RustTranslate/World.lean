@@ -389,7 +389,20 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
                 | none => false
               | _ => false
             | _ => false
-          (st.1 || d || (heapClosures && stdCall && args.any writing), c ++ st.2)
+          -- a closure passed to a standard-library item that uses a cell makes the caller thread the heap too
+          let closPaths := if !stdCall then [] else args.filterMap fun o =>
+            match o with
+            | .move p | .copy p =>
+              if !p.projs.isEmpty then none else
+              let cl := (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]?
+              let cl := match cl with
+                | some (.ref _ t) => cv.tys[t]?
+                | o => o
+              match cl with
+              | some (.closure cd2 _) => (cv.defs[cd2]?).map (·.path)
+              | _ => none
+            | _ => none
+          (st.1 || d || (heapClosures && stdCall && args.any writing), closPaths ++ c ++ st.2)
         | .drop p _ _ _ =>
           let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
             | some (.adt d _) => match cv.defs[d]? with
