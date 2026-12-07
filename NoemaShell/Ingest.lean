@@ -114,6 +114,9 @@ partial def trTy (tv : TV) (e : Expr) : M IngestTy := do
       else if args.isEmpty && n == ``String then return .str
       else if args.isEmpty && (n == ``Unit || n == ``PUnit) then return .unit
       else if args.isEmpty && n == ``UInt8 then return .u8
+      else if args.isEmpty && n == ``UInt16 then return .u16
+      else if args.isEmpty && n == ``UInt32 then return .u32
+      else if args.isEmpty && n == ``UInt64 then return .u64
       else if args.isEmpty && n == ``ByteArray then return .bytes
       else if n == ``Array && args.size == 1 then return .array (← trTy tv args[0]!)
       else
@@ -138,6 +141,15 @@ def isMachinery (n : Name) : Bool :=
       "noConfusionType", "sizeOf_spec"].contains s
   | _ => false
 
+/-- `UInt64.add` and the like (WG-6416): the fixed-width operations of `Noema.Ingest.uintOps`.  `lt`, `le` and `eq`
+are propositions in Lean (`UInt64.lt`): they are recognised by `trCond`, not as terms; `decEq` and the
+`Decidable` instances are the canonical ones. -/
+def uintPrimOf : Name → Option String
+  | .str (.str .anonymous t) op =>
+    if (uintWidth t).isSome && uintOps.contains op && op != "lt" && op != "le" && op != "eq" then some (t ++ "." ++ op)
+    else none
+  | _ => none
+
 def primOf : Name → Option String
   | ``Nat.add => some "Nat.add" | ``Nat.mul => some "Nat.mul" | ``Nat.sub => some "Nat.sub"
   | ``Nat.div => some "Nat.div" | ``Nat.mod => some "Nat.mod" | ``Nat.succ => some "Nat.succ"
@@ -154,7 +166,7 @@ def primOf : Name → Option String
   | ``Noema.Lib.strSlice => some "String.slice" | ``Noema.Lib.strOfBytes => some "String.ofBytes"
   | ``Noema.Lib.bytesZeros => some "Bytes.zeros" | ``Noema.Lib.bytesLen => some "Bytes.len"
   | ``Noema.Lib.bytesSet => some "Bytes.set"
-  | _ => none
+  | n => uintPrimOf n
 
 /-- Array operations (`Noema.Ingest.arrOps`): the operation, the number of arguments of the Lean
 constant, the position of the element type, and the positions of the value arguments (bound
@@ -183,18 +195,23 @@ and `Unit` have their own `casesOn` lowering, `Array` and `Int` are lowered in `
 and the constructor case of `trConst`; the others are refused. -/
 def builtinRepr (n : Name) : Bool :=
   n == ``Nat || n == ``Int || n == ``Bool || n == ``String || n == ``Unit || n == ``PUnit ||
-    n == ``UInt8 || n == ``ByteArray || n == ``Array
+    n == ``UInt8 || n == ``UInt16 || n == ``UInt32 || n == ``UInt64 || n == ``ByteArray || n == ``Array
 
 /-- `Array _` indexed by `Nat` (the collection and index arguments of a `GetElem` projection). -/
 def isArrayNatIndex (coll idx : Expr) : Bool :=
   coll.consumeMData.getAppFn.isConstOf ``Array && idx.consumeMData.isConstOf ``Nat
 
-def primArity : String → Nat
+def primArity0 : String → Nat
   | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
   | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" | "String.byteLen" | "String.ofBytes"
   | "Bytes.zeros" | "Bytes.len" => 1
   | "String.slice" | "Bytes.set" => 3
   | _ => 2
+
+def primArity (p : String) : Nat :=
+  match uintSplit p with
+  | some (_, op) => uintArity op
+  | none => primArity0 p
 
 def countTParams (ty : Expr) : Nat :=
   go ty 0
@@ -230,6 +247,10 @@ partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
       | .int => return .prim "Int.eq" [a, b]
       | .bool => return .prim "Bool.eq" [a, b]
       | .str => return .prim "String.eq" [a, b]
+      | .u8 => return .prim "UInt8.eq" [a, b]
+      | .u16 => return .prim "UInt16.eq" [a, b]
+      | .u32 => return .prim "UInt32.eq" [a, b]
+      | .u64 => return .prim "UInt64.eq" [a, b]
       | t => fail' "Eq" s!"decidable equality on {t} is not supported"
     | ``Ne, 3 =>
       return .prim "Bool.not" [← trCond tv (mkAppN (mkConst ``Eq us) args)]
@@ -248,7 +269,14 @@ partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
       match ← unfoldProjInst? c with
       | some c' => trCond tv c'
       | none => fail' n.toString "order on a type with no known primitive order"
-    | _, _ => fail' n.toString "unsupported proposition"
+    | _, _ =>
+      -- `UInt64.lt a b`, `UInt8.le a b`: the order propositions of the fixed-width types (WG-6416)
+      match n, args.size with
+      | .str (.str .anonymous t) op, 2 =>
+        if (uintWidth t).isSome && (op == "lt" || op == "le") then
+          return .prim (t ++ "." ++ op) [← tr tv args[0]!, ← tr tv args[1]!]
+        else fail' n.toString "unsupported proposition"
+      | _, _ => fail' n.toString "unsupported proposition"
   | f => fail' f.ctorName "unsupported proposition"
 
 partial def trApp (tv : TV) (e : Expr) : M IngestTerm := do

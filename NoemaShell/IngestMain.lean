@@ -48,6 +48,11 @@ instance : K Int := ⟨.int, fun n => .lit (.int n), fun n => .lit (.int n)⟩
 instance : K Bool := ⟨.bool, fun b => .lit (.bool b), fun b => .lit (.bool b)⟩
 instance : K String := ⟨.str, fun s => .lit (.str s), fun s => .lit (.str s)⟩
 
+instance : K UInt8 := ⟨.u8, fun n => .lit (.u8 n), fun n => .lit (.u8 n)⟩
+instance : K UInt16 := ⟨.u16, fun n => .lit (.u16 n), fun n => .lit (.u16 n)⟩
+instance : K UInt32 := ⟨.u32, fun n => .lit (.u32 n), fun n => .lit (.u32 n)⟩
+instance : K UInt64 := ⟨.u64, fun n => .lit (.u64 n), fun n => .lit (.u64 n)⟩
+
 def listVal [K α] : List α → Value
   | [] => .con "lean.List" 0 []
   | x :: xs => .con "lean.List" 1 [K.val x, listVal xs]
@@ -91,6 +96,47 @@ def c1 [K α] [K β] (n : String) (f : α → β) (a : α) (targs : List Ty := [
 def c2 [K α] [K β] [K γ] (n : String) (f : α → β → γ) (a : α) (b : β) : Call :=
   { label := s!"{n} {(encValue (K.val a)).render} {(encValue (K.val b)).render}", defn := n, targs := [],
     args := [K.expr a, K.expr b], expect := K.val (f a b) }
+
+/-- Edge values of each fixed-width type, and shift amounts at and beyond the width (WG-6416). -/
+def u64s : List UInt64 := [0, 1, 2, 7, 8, 255, 256, 65535, 65536, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x100000000,
+  0x7FFFFFFFFFFFFFFF, 0x8000000000000000, 0xFFFFFFFFFFFFFFFF]
+def sh64 : List UInt64 := [0, 1, 7, 8, 31, 32, 63, 64, 65, 200, 0xFFFFFFFFFFFFFFFF]
+def u32s : List UInt32 := [0, 1, 2, 31, 32, 33, 255, 65535, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF]
+def u16s : List UInt16 := [0, 1, 2, 15, 16, 17, 255, 256, 0x7FFF, 0x8000, 0xFFFF]
+def u8s : List UInt8 := [0, 1, 2, 7, 8, 9, 127, 128, 255]
+
+def pairs (xs : List α) (ys : List β) : List (α × β) := xs.flatMap fun x => ys.map fun y => (x, y)
+
+def uintCalls : List Call :=
+  let p2 (n : String) (f : UInt64 → UInt64 → UInt64) : List Call := (pairs u64s u64s).map fun (a, b) => c2 n f a b
+  p2 "Samples.u64Add" Samples.u64Add ++ p2 "Samples.u64Sub" Samples.u64Sub ++ p2 "Samples.u64Mul" Samples.u64Mul
+  ++ p2 "Samples.u64Div" Samples.u64Div ++ p2 "Samples.u64Mod" Samples.u64Mod ++ p2 "Samples.u64And" Samples.u64And
+  ++ p2 "Samples.u64Or" Samples.u64Or ++ p2 "Samples.u64Xor" Samples.u64Xor ++ p2 "Samples.u64Pick" Samples.u64Pick
+  ++ (pairs u64s sh64).map (fun (a, b) => c2 "Samples.u64Shl" Samples.u64Shl a b)
+  ++ (pairs u64s sh64).map (fun (a, b) => c2 "Samples.u64Shr" Samples.u64Shr a b)
+  ++ (pairs u64s u64s).map (fun (a, b) => c2 "Samples.u64Lt" Samples.u64Lt a b)
+  ++ (pairs u64s u64s).map (fun (a, b) => c2 "Samples.u64Le" Samples.u64Le a b)
+  ++ (pairs u64s u64s).map (fun (a, b) => c2 "Samples.u64Eq" Samples.u64Eq a b)
+  ++ u64s.map (fun a => c1 "Samples.u64Not" Samples.u64Not a)
+  ++ u64s.map (fun a => c1 "Samples.u64ToNat" Samples.u64ToNat a)
+  ++ u64s.map (fun a => c1 "Samples.u64Narrow" Samples.u64Narrow a)
+  ++ u64s.map (fun a => c1 "Samples.u64Narrow8" Samples.u64Narrow8 a)
+  ++ [0, 1, 255, 2 ^ 32, 2 ^ 63, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 5, 2 ^ 70 + 3].map (fun n => c1 "Samples.u64OfNat" Samples.u64OfNat n)
+  ++ u32s.map (fun a => c1 "Samples.u32Wide" Samples.u32Wide a)
+  ++ (pairs u32s u32s).map (fun (a, b) => c2 "Samples.u32Add" Samples.u32Add a b)
+  ++ (pairs u32s u32s).map (fun (a, b) => c2 "Samples.u32Shl" Samples.u32Shl a b)
+  ++ (pairs u32s u32s).map (fun (a, b) => c2 "Samples.u32Div" Samples.u32Div a b)
+  ++ (pairs u32s u32s).map (fun (a, b) => c2 "Samples.u32Mod" Samples.u32Mod a b)
+  ++ (pairs u16s u16s).map (fun (a, b) => c2 "Samples.u16Mul" Samples.u16Mul a b)
+  ++ (pairs u16s u16s).map (fun (a, b) => c2 "Samples.u16Shr" Samples.u16Shr a b)
+  ++ (pairs u16s u16s).map (fun (a, b) => c2 "Samples.u16Lt" Samples.u16Lt a b)
+  ++ (pairs u8s u8s).map (fun (a, b) => c2 "Samples.u8Add" Samples.u8Add a b)
+  ++ (pairs u8s u8s).map (fun (a, b) => c2 "Samples.u8Shl" Samples.u8Shl a b)
+  ++ (pairs u8s u8s).map (fun (a, b) => c2 "Samples.u8Div" Samples.u8Div a b)
+  ++ (pairs u8s u8s).map (fun (a, b) => c2 "Samples.u8Mod" Samples.u8Mod a b)
+  ++ u8s.map (fun a => c1 "Samples.u8Widen" Samples.u8Widen a)
+  ++ [c2 "Samples.leWord" Samples.leWord #[1, 2, 3, 4, 5, 6, 7, 255, 9] 8, c2 "Samples.leWord" Samples.leWord #[1, 2, 3, 4, 5, 6, 7, 255, 9] 5,
+      c2 "Samples.leWord" Samples.leWord #[200, 201] 2]
 
 def sampleCalls : List Call :=
   let t1 := Samples.Tree.ofList [5, 3, 8, 1, 4, 7]
@@ -138,7 +184,7 @@ def sampleCalls : List Call :=
     c1 "Samples.arrMk" Samples.arrMk [], c1 "Samples.arrMk" Samples.arrMk [4, 5, 6],
     c1 "Samples.arrMatch" Samples.arrMatch #[], c1 "Samples.arrMatch" Samples.arrMatch #[7, 8, 9],
     c1 "Samples.intCase" Samples.intCase (0 : Int), c1 "Samples.intCase" Samples.intCase (5 : Int),
-    c1 "Samples.intCase" Samples.intCase (-1 : Int), c1 "Samples.intCase" Samples.intCase (-4 : Int) ]
+    c1 "Samples.intCase" Samples.intCase (-1 : Int), c1 "Samples.intCase" Samples.intCase (-4 : Int) ] ++ uintCalls
 
 /-- Run a call on the ingested program. -/
 def runCall (P : Program) (fuel : Nat) (c : Call) : String :=
@@ -166,6 +212,11 @@ def defaultConsts : List Name :=
    `Samples.nameLen, `Samples.sameName, `Samples.arrRange, `Samples.arrSum, `Samples.arrGetOpt,
    `Samples.arrBump, `Samples.arrOfList, `Samples.arrLit, `Samples.arrNames, `Samples.arrFlags, `Samples.arrToListMap, `Samples.arrHead,
    `Samples.arrMk, `Samples.arrMatch, `Samples.intCase,
+   `Samples.u64Add, `Samples.u64Sub, `Samples.u64Mul, `Samples.u64Div, `Samples.u64Mod, `Samples.u64And, `Samples.u64Or,
+   `Samples.u64Xor, `Samples.u64Shl, `Samples.u64Shr, `Samples.u64Not, `Samples.u64OfNat, `Samples.u64ToNat,
+   `Samples.u64Lt, `Samples.u64Le, `Samples.u64Eq, `Samples.u64Pick, `Samples.u64Lit, `Samples.u64Narrow, `Samples.u64Narrow8,
+   `Samples.u32Wide, `Samples.u32Add, `Samples.u32Shl, `Samples.u32Div, `Samples.u32Mod, `Samples.u16Mul, `Samples.u16Shr,
+   `Samples.u16Lt, `Samples.u8Add, `Samples.u8Shl, `Samples.u8Div, `Samples.u8Mod, `Samples.u8Widen, `Samples.leFold, `Samples.leWord,
    `Samples.floatScale, `Samples.shout, `Samples.usesFloat,
    `Samples.Maps.intSize, `Samples.Maps.intProbe, `Samples.Maps.strProbe]
 

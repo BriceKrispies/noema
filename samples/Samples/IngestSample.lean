@@ -121,6 +121,48 @@ def intCase (i : Int) : Nat :=
   | .ofNat k => k + 1
   | .negSucc k => k * 10
 
+/-! ### Fixed-width unsigned integers (WG-6416) -/
+
+def u64Add (a b : UInt64) : UInt64 := a + b
+def u64Sub (a b : UInt64) : UInt64 := a - b
+def u64Mul (a b : UInt64) : UInt64 := a * b
+def u64Div (a b : UInt64) : UInt64 := a / b
+def u64Mod (a b : UInt64) : UInt64 := a % b
+def u64And (a b : UInt64) : UInt64 := a &&& b
+def u64Or (a b : UInt64) : UInt64 := a ||| b
+def u64Xor (a b : UInt64) : UInt64 := a ^^^ b
+def u64Shl (a b : UInt64) : UInt64 := a <<< b
+def u64Shr (a b : UInt64) : UInt64 := a >>> b
+def u64Not (a : UInt64) : UInt64 := ~~~a
+def u64OfNat (n : Nat) : UInt64 := n.toUInt64
+def u64ToNat (a : UInt64) : Nat := a.toNat
+def u64Lt (a b : UInt64) : Bool := a < b
+def u64Le (a b : UInt64) : Bool := a ≤ b
+def u64Eq (a b : UInt64) : Bool := a == b
+def u64Pick (a b : UInt64) : UInt64 := if a > b then a else if a = b then 7 else b
+def u64Lit : UInt64 := 0xFFFF_FFFF_FFFF_FFFF
+def u64Narrow (a : UInt64) : UInt32 := a.toUInt32
+def u64Narrow8 (a : UInt64) : UInt8 := a.toUInt8
+def u32Wide (a : UInt32) : UInt64 := a.toUInt64
+def u32Add (a b : UInt32) : UInt32 := a + b
+def u32Shl (a b : UInt32) : UInt32 := a <<< b
+def u32Div (a b : UInt32) : UInt32 := a / b
+def u32Mod (a b : UInt32) : UInt32 := a % b
+def u16Mul (a b : UInt16) : UInt16 := a * b
+def u16Shr (a b : UInt16) : UInt16 := a >>> b
+def u16Lt (a b : UInt16) : Bool := a < b
+def u8Add (a b : UInt8) : UInt8 := a + b
+def u8Shl (a b : UInt8) : UInt8 := a <<< b
+def u8Div (a b : UInt8) : UInt8 := a / b
+def u8Mod (a b : UInt8) : UInt8 := a % b
+def u8Widen (a : UInt8) : UInt16 := a.toUInt16
+/-- A loop over a word, as the executor models read little-endian values. -/
+def leFold (b : Array Nat) (off : Nat) : Nat → UInt64 → UInt64
+  | 0, acc => acc
+  | n + 1, acc => leFold b off n ((acc <<< 8) ||| (b.getD (off + n) 0).toUInt64)
+
+def leWord (b : Array Nat) (n : Nat) : UInt64 := leFold b 0 n 0
+
 /-- Not ingestible: `Float`. -/
 def floatScale (x : Float) : Float := x * 2.5
 
