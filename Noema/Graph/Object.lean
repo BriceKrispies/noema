@@ -1,5 +1,6 @@
 import Noema.Core.Syntax
 import Noema.Graph.DataVal
+import Noema.Graph.OMap
 /-!
 # Semantic objects and snapshots
 
@@ -339,19 +340,52 @@ def SemObject.asDef : SemObject → SemObject
   | o => o
 
 /-- A complete immutable program: objects sorted by logical identity, with no
-duplicate keys (`Snapshot.WF`).  An association list keeps the model simple to
-reason about; `Noema.Graph.Index` provides indexed lookups whose agreement with
-this model is proven. -/
+duplicate keys (`Snapshot.WF`).  The objects are an ordered map (`OMap`, a persistent balanced tree: lookups,
+inserts and removals are O(log n) and a revision shares all but the touched paths with its parent); the
+specification is its sorted listing `entries`, and two snapshots with the same listing are equal
+(`Snapshot.ext_entries`).  Well-formedness holds of every snapshot by construction (`Snapshot.wf`). -/
 structure Snapshot where
-  entries : List (ObjId × SemObject)
-  deriving Repr, Inhabited, DecidableEq
+  map : OMap SemObject
+  deriving Inhabited, DecidableEq
 
-def Snapshot.empty : Snapshot := ⟨[]⟩
+/-- The sorted listing of the snapshot: keys strictly increasing. -/
+def Snapshot.entries (s : Snapshot) : List (ObjId × SemObject) := s.map.toList
 
-def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.entries.lookup id
+instance : Repr Snapshot := ⟨fun s n => reprPrec s.entries n⟩
+
+/-- The snapshot of a list of entries (a later entry replaces an earlier one with the same key); for a
+sorted list it is that list (`Snapshot.entries_ofList`). -/
+def Snapshot.ofList (l : List (ObjId × SemObject)) : Snapshot := ⟨OMap.ofList l⟩
+
+def Snapshot.empty : Snapshot := ⟨OMap.empty⟩
+
+@[simp] theorem Snapshot.entries_empty : Snapshot.empty.entries = [] := rfl
+
+def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.map.get? id
+
+/-- Lookup is the association-list lookup of the listing. -/
+theorem Snapshot.get?_eq_lookup (s : Snapshot) (id : ObjId) : s.get? id = s.entries.lookup id :=
+  OMap.get?_eq_lookup s.map id
+
+theorem Snapshot.mem_of_get? {s : Snapshot} {id : ObjId} {o : SemObject} (h : s.get? id = some o) :
+    (id, o) ∈ s.entries :=
+  (lookup_eq_some_iff_mem s.map.sorted).1 (by have := Snapshot.get?_eq_lookup s id; rw [h] at this; exact this.symm)
 
 /-- Keys strictly increasing: canonical order, hence no duplicate keys. -/
 def Snapshot.WF (s : Snapshot) : Prop := (s.entries.map Prod.fst).Pairwise (· < ·)
+
+/-- Every snapshot is well formed: the map keeps its keys ordered. -/
+theorem Snapshot.wf (s : Snapshot) : s.WF := s.map.sorted
+
+theorem Snapshot.ofList_entries {l : List (ObjId × SemObject)} (h : SortedL l) : (Snapshot.ofList l).entries = l :=
+  OMap.toList_ofList h
+
+/-- Snapshots with the same listing are equal. -/
+theorem Snapshot.ext_entries {a b : Snapshot} (h : a.entries = b.entries) : a = b := by
+  cases a; cases b; simp only [Snapshot.mk.injEq]; exact OMap.ext h
+
+theorem Snapshot.ofList_entries_self (s : Snapshot) : Snapshot.ofList s.entries = s :=
+  Snapshot.ext_entries (Snapshot.ofList_entries s.wf)
 
 /-- Whether the keys of `es` increase strictly from the key `a`: adjacent pairs only. -/
 def Snapshot.chainB (a : ObjId) : List (ObjId × SemObject) → Bool
@@ -375,30 +409,23 @@ theorem Snapshot.chainB_iff : ∀ (es : List (ObjId × SemObject)) (a : ObjId),
     · rintro ⟨h1, h2⟩
       exact ⟨h1 _ (List.mem_cons_self ..), ih.2 h2⟩
 
-/-- Well-formedness is decided in one pass over adjacent keys (the specification, `Pairwise`, compares
-every pair: quadratic). -/
-instance (s : Snapshot) : Decidable s.WF :=
-  match h : s.entries with
-  | [] => isTrue (by unfold Snapshot.WF; rw [h]; exact List.Pairwise.nil)
-  | e :: es =>
-    if hc : Snapshot.chainB e.1 es = true then
-      isTrue (by unfold Snapshot.WF; rw [h]; exact (Snapshot.chainB_iff es e.1).1 hc)
-    else isFalse (fun hw => hc ((Snapshot.chainB_iff es e.1).2 (by unfold Snapshot.WF at hw; rw [h] at hw; exact hw)))
+/-- Well-formedness always holds (`Snapshot.wf`), so deciding it costs nothing. -/
+instance (s : Snapshot) : Decidable s.WF := isTrue s.wf
 
-/-- Insert or replace, keeping keys sorted. -/
-def Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject)
-  | [] => [(id, o)]
-  | (k, v) :: rest =>
-    if id < k then (id, o) :: (k, v) :: rest
-    else if id = k then (id, o) :: rest
-    else (k, v) :: Snapshot.insertSorted id o rest
+/-- Insert or replace in a sorted listing. -/
+abbrev Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject) :=
+  OMap.insertL id o
 
-def Snapshot.eraseKey (id : ObjId) : List (ObjId × SemObject) → List (ObjId × SemObject)
-  | [] => []
-  | (k, v) :: rest => if id = k then rest else (k, v) :: Snapshot.eraseKey id rest
+abbrev Snapshot.eraseKey (id : ObjId) : List (ObjId × SemObject) → List (ObjId × SemObject) := OMap.eraseL id
 
-def Snapshot.insert (s : Snapshot) (id : ObjId) (o : SemObject) : Snapshot := ⟨Snapshot.insertSorted id o s.entries⟩
-def Snapshot.erase (s : Snapshot) (id : ObjId) : Snapshot := ⟨Snapshot.eraseKey id s.entries⟩
+def Snapshot.insert (s : Snapshot) (id : ObjId) (o : SemObject) : Snapshot := ⟨s.map.insert id o⟩
+def Snapshot.erase (s : Snapshot) (id : ObjId) : Snapshot := ⟨s.map.erase id⟩
+
+theorem Snapshot.entries_insert (s : Snapshot) (id : ObjId) (o : SemObject) :
+    (s.insert id o).entries = Snapshot.insertSorted id o s.entries := OMap.toList_insert s.map id o
+
+theorem Snapshot.entries_erase (s : Snapshot) (id : ObjId) :
+    (s.erase id).entries = Snapshot.eraseKey id s.entries := OMap.toList_erase s.map id
 
 /-- The kernel's view of a snapshot. -/
 def Snapshot.toProgram (s : Snapshot) : Program where
@@ -408,7 +435,7 @@ def Snapshot.toProgram (s : Snapshot) : Program where
   foreign? id := match s.get? id with | some (.foreign d) => some (d.params, d.res) | _ => none
 
 /-- Replace every primitive by its reference definition (the semantic reading). -/
-def Snapshot.lowerPrims (s : Snapshot) : Snapshot := ⟨s.entries.map fun e => (e.1, e.2.asDef)⟩
+def Snapshot.lowerPrims (s : Snapshot) : Snapshot := Snapshot.ofList (s.entries.map fun e => (e.1, e.2.asDef))
 
 theorem Snapshot.lookup_map_asDef (id : ObjId) : (es : List (ObjId × SemObject)) →
     (es.map fun e => (e.1, e.2.asDef)).lookup id = (es.lookup id).map SemObject.asDef
@@ -419,9 +446,24 @@ theorem Snapshot.lookup_map_asDef (id : ObjId) : (es : List (ObjId × SemObject)
     · simp [h]
     · simp [h, Snapshot.lookup_map_asDef id rest]
 
+theorem Snapshot.entries_lowerPrims (s : Snapshot) :
+    s.lowerPrims.entries = s.entries.map fun e => (e.1, e.2.asDef) := by
+  have hs : SortedL (s.entries.map fun e => (e.1, e.2.asDef)) := by
+    have := s.wf
+    unfold Snapshot.WF at this
+    unfold SortedL
+    simpa [Function.comp_def] using this
+  exact Snapshot.ofList_entries hs
+
 theorem Snapshot.lowerPrims_get? (s : Snapshot) (id : ObjId) :
     s.lowerPrims.get? id = (s.get? id).map SemObject.asDef := by
-  simp [Snapshot.lowerPrims, Snapshot.get?, Snapshot.lookup_map_asDef]
+  have hs : SortedL (s.entries.map fun e => (e.1, e.2.asDef)) := by
+    have := s.wf
+    unfold Snapshot.WF at this
+    unfold SortedL
+    simpa [Function.comp_def] using this
+  rw [Snapshot.get?_eq_lookup, Snapshot.get?_eq_lookup, Snapshot.lowerPrims, Snapshot.ofList_entries hs,
+    Snapshot.lookup_map_asDef]
 
 /-- A snapshot with primitives means exactly the snapshot with each primitive replaced by the
 plain definition of its reference body: the kernel's view (`Snapshot.toProgram`) is equal, so

@@ -31,7 +31,7 @@ theorem SnapIndex.get?_foldr : ∀ (l : List (ObjId × SemObject)) (k : ObjId),
       simp [h, hb]
 
 theorem SnapIndex.get?_of (s : Snapshot) (k : ObjId) : (SnapIndex.of s)[k]? = s.get? k :=
-  SnapIndex.get?_foldr s.entries k
+  (SnapIndex.get?_foldr s.entries k).trans (Snapshot.get?_eq_lookup s k).symm
 
 /-- The kernel view through the index: the same declarations as `Snapshot.toProgram`. -/
 def SnapIndex.toProgram (idx : SnapIndex) : Program where

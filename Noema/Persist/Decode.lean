@@ -212,13 +212,17 @@ def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (cont
                 else match hE : decodeEntries objs i 0 es with
                   | .error e => .error e
                   | .ok entries =>
-                    let snap : Snapshot := ⟨entries⟩
-                    if snap.WF then
+                    if hw : SortedL entries then
+                      let snap : Snapshot := Snapshot.ofList entries
                       -- the snapshot id is checked from the content ids of the entry rows, which the
                       -- object table has verified: no object is hashed here
                       if (snapshotIdOfCids (entries.map Prod.fst) (cidsOfRows es)).hex = row.snapshotId then
                         pure { id := i, parents := ps, snapshot := snap, snapId := ⟨row.snapshotId⟩, info := info,
-                               cids := cidsOfRows es, cids_eq := decodeEntries_cids hobjs i es 0 hE }
+                               cids := cidsOfRows es,
+                               cids_eq := by
+                                 show cidsOfRows es = (Snapshot.ofList entries).entries.map _
+                                 rw [Snapshot.ofList_entries hw]
+                                 exact decodeEntries_cids hobjs i es 0 hE }
                       else .error (.snapshotIdMismatch i)
                     else .error (.snapshotNotWF i)
 

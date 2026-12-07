@@ -29,7 +29,7 @@ namespace Noema.Incr
 /-- The entries of `s` whose ids are in `ids` (in `s`'s order, hence sorted
 when `s` is well formed). -/
 def restrict (s : Snapshot) (ids : List ObjId) : Snapshot :=
-  ⟨s.entries.filter fun p => ids.contains p.1⟩
+  Snapshot.ofList (s.entries.filter fun p => ids.contains p.1)
 
 /-- The part of `s` that `id` depends on: its dependency closure. -/
 def restrictedOf (s : Snapshot) (id : ObjId) : Snapshot := restrict s (s.closure [id])
@@ -54,7 +54,14 @@ theorem lookup_filter_key (ids : List ObjId) (x : ObjId) : ∀ (l : List (ObjId 
 
 theorem restrict_get (s : Snapshot) (ids : List ObjId) (x : ObjId) :
     (restrict s ids).get? x = if x ∈ ids then s.get? x else none :=
-  lookup_filter_key ids x s.entries
+  by
+    have hs : SortedL (s.entries.filter fun p => ids.contains p.1) := by
+      have := s.wf
+      unfold Snapshot.WF at this
+      unfold SortedL
+      exact List.Pairwise.sublist (List.filter_sublist.map Prod.fst) this
+    rw [Snapshot.get?_eq_lookup, restrict, Snapshot.ofList_entries hs, Snapshot.get?_eq_lookup]
+    exact lookup_filter_key ids x s.entries
 
 /-! ## Locality of derivations -/
 

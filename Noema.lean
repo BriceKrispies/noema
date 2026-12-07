@@ -7,6 +7,7 @@ import Noema.Core.Arr
 import Noema.Core.Machine
 import Noema.Core.ArrVectors
 import Noema.Core.Safety
+import Noema.Graph.OMap
 import Noema.Graph.Object
 import Noema.Graph.DataVal
 import Noema.Graph.DataEval

@@ -331,6 +331,6 @@ def Loaded.program (l : Loaded) : Program :=
 def Loaded.snapshot (l : Loaded) : Snapshot :=
   let entries : List (ObjId × SemObject) :=
     (l.types.map fun (i, d) => (i, SemObject.type d)) ++ (l.defs.map fun (i, d) => (i, SemObject.defn d))
-  ⟨entries.toArray.qsort (fun a b => a.1 < b.1) |>.toList⟩
+  Snapshot.ofList (entries.toArray.qsort (fun a b => a.1 < b.1) |>.toList)
 
 end RustStd

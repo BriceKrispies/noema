@@ -272,7 +272,7 @@ def run (args : List String) : IO UInt32 := do
     fields := fields ++ [("translate_errors", jlist (ds.map fun d =>
       J.obj [("decl", jstr d.decl), ("msg", jstr d.msg)]))]
   | .ok entries =>
-    let snap : Snapshot := ⟨entries⟩
+    let snap : Snapshot := Snapshot.ofList entries
     if cfg.objects then
       fields := fields ++ [("objects", jlist (entries.map fun (id, o) =>
         J.obj [("id", jstr id), ("object", encObject o)]))]

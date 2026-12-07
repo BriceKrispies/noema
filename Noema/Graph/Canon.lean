@@ -1430,10 +1430,10 @@ def decEntry : Dec (ObjId × SemObject) := fun bs => do
 def encSnapshot (s : Snapshot) : Bytes := encList encEntry s.entries
 def decSnapshot : Dec Snapshot := fun bs => do
   let (es, r) ← decList decEntry bs
-  some (⟨es⟩, r)
+  some (Snapshot.ofList es, r)
 @[simp] theorem decSnapshot_enc (s : Snapshot) (rest : Bytes) :
     decSnapshot (encSnapshot s ++ rest) = some (s, rest) := by
-  cases s; simp [encSnapshot, decSnapshot]
+  simp [encSnapshot, decSnapshot, Snapshot.ofList_entries_self]
 @[simp] theorem rt_snapshot : RT encSnapshot decSnapshot := decSnapshot_enc
 
 /-! ### Top level -/

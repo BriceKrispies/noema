@@ -613,7 +613,7 @@ theorem checkSnapshot_ok {s : Snapshot} (h : checkSnapshot s = .ok ()) : s.toPro
     split at hsig
     · rename_i d hget
       simp only [Option.some.injEq] at hsig; subst hsig
-      have hc := hall op _ (lookup_mem hget)
+      have hc := hall op _ (Snapshot.mem_of_get? hget)
       simp only [checkObject] at hc
       split at hc
       · simpa using (by assumption : (d.arg.closed && d.res.closed) = true)
@@ -624,7 +624,7 @@ theorem checkSnapshot_ok {s : Snapshot} (h : checkSnapshot s = .ok ()) : s.toPro
     split at hd
     · rename_i dd' hget
       simp only [Option.some.injEq] at hd; subst hd
-      have hc := hall d _ (lookup_mem hget)
+      have hc := hall d _ (Snapshot.mem_of_get? hget)
       simp only [checkObject] at hc
       split at hc
       · simp at hc
@@ -634,7 +634,7 @@ theorem checkSnapshot_ok {s : Snapshot} (h : checkSnapshot s = .ok ()) : s.toPro
         · simp at hc
     · rename_i pd hget
       simp only [Option.some.injEq] at hd; subst hd
-      have hc := hall d _ (lookup_mem hget)
+      have hc := hall d _ (Snapshot.mem_of_get? hget)
       simp only [checkObject] at hc
       split at hc
       · simp at hc

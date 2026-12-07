@@ -82,7 +82,7 @@ theorem certOk_sound {O s : Snapshot} {D : HashSet ObjId}
     | none => simp [hg] at hb
     | some o =>
       rw [hg] at hb
-      have hmem : (a, o) ∈ s.entries := mem_of_lookup_eq_some hg
+      have hmem : (a, o) ∈ s.entries := Snapshot.mem_of_get? hg
       have := h2 (a, o) hmem b hb
       rcases this with h | h
       · rw [hD] at h; exact absurd h (by simp)

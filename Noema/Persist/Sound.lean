@@ -68,12 +68,13 @@ theorem decodeRev_spec {objs : List (String × SemObject)} {hobjs : ∀ x ∈ ob
       · next hs =>
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
-        refine ⟨rfl, ?_, hw, ?_, decodeEntries_spec objs i es 0 hE⟩
+        have hent : (Snapshot.ofList entries).entries = entries := Snapshot.ofList_entries hw
+        refine ⟨rfl, ?_, Snapshot.wf _, ?_, by simp only [hent]; exact decodeEntries_spec objs i es 0 hE⟩
         · intro p hp
           have := List.find?_eq_none.1 hbp p hp
           simpa using this
-        · show (⟨row.snapshotId⟩ : ContentId) = snapshotId ⟨entries⟩
-          rw [← snapshotIdOfCids_eq, ← decodeEntries_cids hobjs i es 0 hE]
+        · show (⟨row.snapshotId⟩ : ContentId) = snapshotId (Snapshot.ofList entries)
+          rw [← snapshotIdOfCids_eq, hent, ← decodeEntries_cids hobjs i es 0 hE]
           cases hh : snapshotIdOfCids (List.map Prod.fst entries) (cidsOfRows es)
           simp only [hh] at hs
           simp [hs]

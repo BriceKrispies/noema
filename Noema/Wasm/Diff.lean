@@ -461,14 +461,14 @@ def sumBody : NExpr :=
 def listType : ObjId × SemObject := ("t.List", .type ⟨0, [⟨"nil", []⟩, ⟨"cons", [.int, intList]⟩]⟩)
 
 /-- One snapshot with every test definition. -/
-def snap : Snapshot := ⟨[
+def snap : Snapshot := Snapshot.ofList [
   listType,
   defn "t.even" (Ty.fn1 .int .bool) evenBody,
   defn "t.fact" (Ty.fn1 .int .int) factBody,
   defn "t.fib" (Ty.fn1 .int .int) fibBody,
   defn "t.map" (Ty.fn2 (Ty.fn1 .int .int) intList intList) mapBody,
   defn "t.odd" (Ty.fn1 .int .bool) oddBody,
-  defn "t.sum" (Ty.fn1 intList .int) sumBody]⟩
+  defn "t.sum" (Ty.fn1 intList .int) sumBody]
 
 def call1 (d : DefId) (a : NExpr) : NExpr := .app (.ref d []) a
 

@@ -522,7 +522,7 @@ theorem lookup_some_mem_keys : ∀ {es : List (ObjId × SemObject)} {d : ObjId} 
 theorem def_mem_defNames {s : Snapshot} {d : DefId} {dd : DefDecl} (h : s.toProgram.def? d = some dd) :
     d ∈ defNames s := by
   simp only [defNames, List.mem_filter, h, Option.isSome_some, and_true]
-  simp only [Snapshot.toProgram, Snapshot.get?] at h
+  simp only [Snapshot.toProgram, Snapshot.get?_eq_lookup] at h
   split at h
   · next o ho => exact lookup_some_mem_keys ho
   · next p ho => exact lookup_some_mem_keys ho

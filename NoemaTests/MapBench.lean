@@ -45,7 +45,7 @@ def ingestSnapshot : IO Snapshot := do
   match Ingest.translate pre ing.decls with
   | .error ds => throw (IO.userError s!"translate: {ds.map (·.msg)}")
   | .ok entries =>
-    let snap : Snapshot := ⟨entries⟩
+    let snap : Snapshot := Snapshot.ofList entries
     match Check.checkSnapshot snap with
     | .ok () => pure snap
     | .error _ => throw (IO.userError "snapshot does not type check")

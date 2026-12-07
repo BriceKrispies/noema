@@ -89,7 +89,7 @@ def specializeObj (pol : Policy) (P : Program) (id : ObjId) : SemObject → SemO
 
 /-- Replace each primitive by the definition the backend compiles. -/
 def specialize (pol : Policy) (s : Snapshot) : Snapshot :=
-  ⟨s.entries.map fun e => (e.1, specializeObj pol s.toProgram e.1 e.2)⟩
+  Snapshot.ofList (s.entries.map fun e => (e.1, specializeObj pol s.toProgram e.1 e.2))
 
 /-- `specialize`, falling back to the reference definitions if the substituted program does not
 type check. -/
@@ -200,7 +200,8 @@ theorem checkSnapshot_lowerPrims {s : Snapshot} (h : Check.checkSnapshot s = .ok
   have : Check.checkEntries s.toProgram s.lowerPrims.entries = [] := by
     apply checkEntries_nil_of_forall
     intro id o hmem
-    simp only [Snapshot.lowerPrims, List.mem_map] at hmem
+    rw [Snapshot.entries_lowerPrims] at hmem
+    simp only [List.mem_map] at hmem
     obtain ⟨⟨k, v⟩, hv, he⟩ := hmem
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he

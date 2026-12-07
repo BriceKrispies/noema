@@ -78,7 +78,7 @@ theorem refProblems_nil {s : Snapshot} (h : refProblems s = []) : RefsResolve s 
   cases hg : s.get? k with
   | none => rw [hg] at hs; simp at hs
   | some o =>
-    have hmem : (k, o) ∈ s.entries := Check.lookup_mem hg
+    have hmem : (k, o) ∈ s.entries := Snapshot.mem_of_get? hg
     have hd' : d ∈ o.deps := by simpa [Snapshot.depsOf, hg] using hd
     unfold refProblems at h
     rw [List.flatMap_eq_nil_iff] at h

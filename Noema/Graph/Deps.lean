@@ -145,7 +145,7 @@ theorem mem_universe_of_dep {s : Snapshot} {a b : ObjId} (h : b ∈ s.depsOf a) 
   unfold Snapshot.depsOf at h
   split at h
   · next o ho =>
-    have hmem : (a, o) ∈ s.entries := mem_of_lookup_eq_some ho
+    have hmem : (a, o) ∈ s.entries := Snapshot.mem_of_get? ho
     simp only [Snapshot.universe, List.mem_append, List.mem_flatten, List.mem_map]
     exact .inr ⟨o.deps, ⟨(a, o), hmem, rfl⟩, h⟩
   · simp at h
@@ -359,7 +359,7 @@ theorem Snapshot.affected_complete (s : Snapshot) (changed : List ObjId) {id c :
         unfold Snapshot.depsOf at hb
         split at hb
         · next o ho =>
-          have hmem : (_, o) ∈ s.entries := mem_of_lookup_eq_some ho
+          have hmem : (_, o) ∈ s.entries := Snapshot.mem_of_get? ho
           apply h2 (_, o.deps) (by simp only [Snapshot.depTable, List.mem_map]; exact ⟨_, hmem, rfl⟩)
           rw [List.any_eq_true]
           exact ⟨_, hb, hbA⟩

@@ -16,13 +16,13 @@ namespace Noema.Incr.Demo
 
 def mkDef (body : Expr) : SemObject := .defn { params := 0, ty := .int, body }
 
-def old : Snapshot := ⟨[
+def old : Snapshot := Snapshot.ofList [
   ("a1", mkDef (.lit (.int 1))),
   ("a2", mkDef (.prim .intAdd [.ref "a1" [], .lit (.int 1)])),
   ("a3", mkDef (.prim .intAdd [.ref "a2" [], .ref "a2" []])),
   ("b1", mkDef (.lit (.int 10))),
   ("b2", mkDef (.ref "b1" [])),
-  ("b3", mkDef (.prim .intMul [.ref "b1" [], .lit (.int 2)]))]⟩
+  ("b3", mkDef (.prim .intMul [.ref "b1" [], .lit (.int 2)]))]
 
 /-- `a2` changed: adds 5 instead of 1. -/
 def new : Snapshot := old.insert "a2" (mkDef (.prim .intAdd [.ref "a1" [], .lit (.int 5)]))

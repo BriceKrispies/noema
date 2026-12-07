@@ -177,7 +177,7 @@ def runNativeBench (repo : System.FilePath) (sv : Server) (permitted : Authority
 /-- The `Gen.chain` (or `Gen.wide`) snapshot of `n` definitions with definition `target` changed:
 its literal rises by 1000, and for `target = 0` the body of `d0` gains an addition. -/
 def changedSnapshot (wide : Bool) (n target : Nat) : Snapshot :=
-  ⟨(List.range n).map fun i =>
+  Snapshot.ofList <| (List.range n).map fun i =>
     (Noema.Bench.Gen.id i, SemObject.defn
       { params := 0, ty := .arrow .int [] .int,
         body := match i with
@@ -186,7 +186,7 @@ def changedSnapshot (wide : Bool) (n target : Nat) : Snapshot :=
           | k + 1 =>
             let bump := if i == target then 1000 else 0
             let dep := if wide then Noema.Bench.Gen.id 0 else Noema.Bench.Gen.id k
-            .fn .int [] .int (.prim .intAdd [.app (.ref dep []) (.var 0), .lit (.int (k + 1 + bump))]) })⟩
+            .fn .int [] .int (.prim .intAdd [.app (.ref dep []) (.var 0), .lit (.int (k + 1 + bump))]) })
 
 /-- Re-run after one change: a clean check of the base snapshot fills the cache (not timed), then
 the changed snapshot is checked against that cache and only the re-run is timed.  `change` leaf

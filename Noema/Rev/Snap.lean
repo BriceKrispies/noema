@@ -31,7 +31,8 @@ theorem lookup_isSome_iff {k : ObjId} : ∀ {l : List (ObjId × SemObject)},
       exact lookup_isSome_iff
 
 theorem Snapshot.get?_isSome_iff (s : Snapshot) (k : ObjId) :
-    (s.get? k).isSome = true ↔ k ∈ s.keys := lookup_isSome_iff
+    (s.get? k).isSome = true ↔ k ∈ s.keys := by
+  rw [Snapshot.get?_eq_lookup]; exact lookup_isSome_iff
 
 theorem Snapshot.get?_eq_none_of_not_mem {s : Snapshot} {k : ObjId} (h : k ∉ s.keys) :
     s.get? k = none := by
@@ -45,52 +46,14 @@ theorem Snapshot.mem_keys_of_get? {s : Snapshot} {k : ObjId} {o : SemObject} (h 
 
 theorem entries_ext : ∀ {l1 l2 : List (ObjId × SemObject)},
     (l1.map Prod.fst).Pairwise (· < ·) → (l2.map Prod.fst).Pairwise (· < ·) →
-    (∀ k, l1.lookup k = l2.lookup k) → l1 = l2
-  | [], [], _, _, _ => rfl
-  | [], (k, v) :: _, _, _, h => by have := h k; simp [List.lookup] at this
-  | (k, v) :: _, [], _, _, h => by have := h k; simp [List.lookup] at this
-  | (k1, v1) :: r1, (k2, v2) :: r2, h1, h2, h => by
-    rw [pairwise_keys_cons] at h1 h2
-    have hk : k1 = k2 := by
-      rcases Std.lt_trichotomy k1 k2 with hl | he | hg
-      · have e := h k1
-        have hn : ((k2, v2) :: r2).lookup k1 = none := by
-          apply lookup_none_of_lt
-          intro p hp
-          rcases List.mem_cons.1 hp with hp | hp
-          · subst hp; exact hl
-          · exact Std.lt_trans hl (h2.1 p hp)
-        rw [hn] at e
-        simp [List.lookup] at e
-      · exact he
-      · have e := h k2
-        have hn : ((k1, v1) :: r1).lookup k2 = none := by
-          apply lookup_none_of_lt
-          intro p hp
-          rcases List.mem_cons.1 hp with hp | hp
-          · subst hp; exact hg
-          · exact Std.lt_trans hg (h1.1 p hp)
-        rw [hn] at e
-        simp [List.lookup] at e
-    subst hk
-    have hv : v1 = v2 := by have e := h k1; simpa [List.lookup] using e
-    subst hv
-    have hr : r1 = r2 := by
-      apply entries_ext h1.2 h2.2
-      intro k
-      by_cases hk : k = k1
-      · subst hk; rw [lookup_none_of_lt h1.1, lookup_none_of_lt h2.1]
-      · have hb : (k == k1) = false := by simp [hk]
-        have e := h k
-        simpa [List.lookup, hb] using e
-    rw [hr]
+    (∀ k, l1.lookup k = l2.lookup k) → l1 = l2 :=
+  fun h1 h2 h => OMap.entries_ext h1 h2 h
 
 /-- **Extensionality**: well-formed snapshots with the same lookups are equal. -/
 theorem Snapshot.ext_get {a b : Snapshot} (ha : a.WF) (hb : b.WF) (h : ∀ k, a.get? k = b.get? k) :
     a = b := by
-  cases a; cases b
-  simp only [Snapshot.mk.injEq]
-  exact entries_ext ha hb h
+  apply Snapshot.ext_entries
+  exact entries_ext ha hb (fun k => by rw [← Snapshot.get?_eq_lookup, ← Snapshot.get?_eq_lookup, h k])
 
 /-! ## Changed identities and diffs -/
 
@@ -224,8 +187,8 @@ theorem buildSnap_get (f : ObjId → Option SemObject) (ks : List ObjId) (k : Ob
   rw [foldl_buildStep_get]
   by_cases hk : k ∈ ks
   · cases hf : f k
-    · simp [Snapshot.get?, Snapshot.empty]
+    · simp [Snapshot.get?_empty]
     · simp [hk]
-  · simp [hk, Snapshot.get?, Snapshot.empty]
+  · simp [hk, Snapshot.get?_empty]
 
 end Noema

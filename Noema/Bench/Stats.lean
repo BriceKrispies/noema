@@ -94,23 +94,23 @@ def id (i : Nat) : String :=
 /-- `d0 = fn x => x`, `d_i = fn x => d_{i-1} x + i`: `n` definitions, each depending on the
 previous one, each with a typed body of a few nodes. -/
 def chain (n : Nat) : Snapshot :=
-  ⟨(List.range n).map fun i =>
+  Snapshot.ofList <| (List.range n).map fun i =>
     (id i, SemObject.defn
       { params := 0, ty := .arrow .int [] .int,
         body := match i with
           | 0 => .fn .int [] .int (.var 0)
           | k + 1 => .fn .int [] .int
-              (.prim .intAdd [.app (.ref (id k) []) (.var 0), .lit (.int (k + 1))]) })⟩
+              (.prim .intAdd [.app (.ref (id k) []) (.var 0), .lit (.int (k + 1))]) })
 
 /-- `n` definitions that all depend only on `d0` (a wide snapshot: small dependency closures). -/
 def wide (n : Nat) : Snapshot :=
-  ⟨(List.range n).map fun i =>
+  Snapshot.ofList <| (List.range n).map fun i =>
     (id i, SemObject.defn
       { params := 0, ty := .arrow .int [] .int,
         body := match i with
           | 0 => .fn .int [] .int (.var 0)
           | k + 1 => .fn .int [] .int
-              (.prim .intAdd [.app (.ref (id 0) []) (.var 0), .lit (.int (k + 1))]) })⟩
+              (.prim .intAdd [.app (.ref (id 0) []) (.var 0), .lit (.int (k + 1))]) })
 
 end Gen
 end Noema.Bench
