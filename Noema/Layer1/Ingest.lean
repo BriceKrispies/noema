@@ -60,4 +60,12 @@ def classify (ps : List SyntaxPlugin) (kindCount : String → Option Nat) (repos
     | none, some why => raw (.refused p.name why)
     | none, none => raw (.refused p.name "the plugin exported no tree")
 
+/-- The kind names of `nsyn-export kinds`: rows `code TAB named TAB name`, one per line, in code order. -/
+def kindTableOfTsv (text : String) : List String :=
+  ((text.splitOn "
+").filter fun l => !l.isEmpty).map fun l =>
+    match l.splitOn "	" with
+    | _ :: _ :: name => "	".intercalate name
+    | _ => ""
+
 end Noema.Layer1

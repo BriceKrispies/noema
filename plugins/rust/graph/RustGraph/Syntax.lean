@@ -1,12 +1,12 @@
 import RustGraph.Model
-import RustSyntax.Tree
+import Noema.Layer1.Model
 import Std.Data.HashMap
 /-!
 # Rust syntax as one object per item (WG-6446)
 
-A file's lossless tree (`RustSyntax.Tree`) is cut at its items: every function, struct, enum, union, impl, trait,
+A file's lossless tree (`Noema.Layer1.Tree`, the shared layer-1 model, WG-6475) is cut at its items: every function, struct, enum, union, impl, trait,
 const, static, type alias, module, `use`, macro call and macro definition of a file (and those inside modules, impls
-and traits) is its own object, `rust.g.syn:<file>#<path>`.  An item holds, losslessly, the attributes and doc
+and traits) is its own object, `syn.item:<repository>:<file>/<path>` (`Noema.Layer1.itemId`).  An item holds, losslessly, the attributes and doc
 comments before it (`leading`) and its own tree (`core`), where the items nested in its body are replaced by `Ref`
 nodes naming their objects.  A file object holds the file's tree down to the items: whitespace, comments, and one
 `Ref` per item.  Printing a file is the concatenation of the leaves reached through the refs.
@@ -15,7 +15,7 @@ The key of an item is its file and the chain of its enclosing items' `<kind>:<na
 one parent getting `#<n>`, never a position; moving an item up or down its file keeps its object.
 -/
 namespace RustGraph
-open Noema RustSyntax RustMir
+open Noema RustMir
 
 inductive SN where
   | tok (kind : Nat) (text : ByteArray)
@@ -26,7 +26,7 @@ inductive SN where
   deriving Inhabited
 
 /-- A tree's flat items as nested nodes (each branch remembers its index in the flat array). -/
-def buildSN (t : Tree) : Option SN := Id.run do
+def buildSN (t : Layer1.Tree) : Option SN := Id.run do
   let n := t.items.size
   let mut stack : List SN := []
   for j in [0:n] do
@@ -56,7 +56,7 @@ def advance (line col : Nat) (text : ByteArray) : Nat × Nat := Id.run do
   return (l, c)
 
 /-- Per flat index: where the node starts and ends (start line, start column, end line, end column). -/
-def positions (t : Tree) : Array (Nat × Nat × Nat × Nat) := Id.run do
+def positions (t : Layer1.Tree) : Array (Nat × Nat × Nat × Nat) := Id.run do
   let n := t.items.size
   let mut res : Array (Nat × Nat × Nat × Nat) := Array.replicate n (0, 0, 0, 0)
   let mut line := 1
@@ -105,57 +105,27 @@ def snText (n : SN) : ByteArray := snTextF 100000 n ByteArray.empty
 
 /-! ## Values -/
 
-def tSNode := G "SNode"
-def tSItem := G "SItem"
-def tSFile := G "SFile"
-def tSLink := G "SLink"
-
-def synId (key : String) : ObjId := "rust.g.syn:" ++ key
-def synFileId (path : String) : ObjId := "rust.g.synfile:" ++ path
 def synLinkId (key : String) : ObjId := "rust.g.synmir:" ++ key
 def synImplsId (trait : String) : ObjId := "rust.g.synimpls:" ++ trait
-def kindsId : ObjId := "rust.g.kinds"
 
-def snNodeTy : NTy' := gT "SNode"
+/-- The link type: the MIR items that come from one syntax item (the item and file objects are the shared
+layer-1 model's, `Noema.Layer1`). -/
+def tSLink := G "SLink"
 
 def syntaxTypeObjects : List (ObjId × SemObject) :=
-  [gdecl "SNode"
-     [("Token", [.int, .bytes]), ("Gap", [.bytes]), ("Missing", [.int]), ("Branch", [.int, lstT (gT "SNode")]),
-      ("Ref", [strT])],
-   gdecl "SItem" [("SItem", [strT, strT, lstT (gT "SNode"), gT "SNode"])],
-   gdecl "SFile" [("SFile", [.int, .int, .int, gT "SNode"])],
-   gdecl "SLink" [("SLink", [lstT (pairT strT .int)])]]
+  Layer1.typeObjects ++ [gdecl "SLink" [("SLink", [lstT (pairT strT .int)])]]
 
+/-- The grammar tag of Rust files in the shared model. -/
+def grammar : String := "rust"
+
+/-- A nested node as a shared `syn.Node` value. -/
 def snD : Nat → SN → DataVal
-  | 0, _ => .con tSNode 2 [nD 0]
-  | _, .tok k t => .con tSNode 0 [nD k, bytesD t]
-  | _, .gap t => .con tSNode 1 [bytesD t]
-  | _, .miss k => .con tSNode 2 [nD k]
-  | f + 1, .br _ k ks => .con tSNode 3 [nD k, lstD (ks.toList.map (snD f))]
-  | _, .ref key => .con tSNode 4 [strD key]
-
-/-- The file's text through its refs: `fetch` gives an item object's value. -/
-def printNode (fetch : String → Option DataVal) : Nat → DataVal → ByteArray → Except String ByteArray
-  | 0, _, _ => .error "tree too deep"
-  | f + 1, d, o =>
-    match d with
-    | .con _ 0 [_, .lit (.bytes b)] => .ok (o ++ b)
-    | .con _ 1 [.lit (.bytes b)] => .ok (o ++ b)
-    | .con _ 2 _ => .ok o
-    | .con _ 3 [_, kids] =>
-      match lstOf some kids with
-      | none => .error "bad children"
-      | some ks => ks.foldlM (fun acc k => printNode fetch f k acc) o
-    | .con _ 4 [.lit (.str key)] =>
-      match fetch key with
-      | some (.con _ 0 [_, _, lead, core]) =>
-        match lstOf some lead with
-        | none => .error "bad leading"
-        | some ls => do
-          let o ← ls.foldlM (fun acc k => printNode fetch f k acc) o
-          printNode fetch f core o
-      | _ => .error s!"missing syntax item {key}"
-    | _ => .error "not a syntax node"
+  | 0, _ => Layer1.missingD 0
+  | _, .tok k t => Layer1.tokenD k t
+  | _, .gap t => Layer1.gapD t
+  | _, .miss k => Layer1.missingD k
+  | f + 1, .br _ k ks => Layer1.branchD k (Layer1.nodesD (ks.toList.map (snD f)))
+  | _, .ref key => Layer1.refD key
 
 /-! ## Cutting a file into items -/
 
@@ -182,6 +152,7 @@ structure SplitState where
 structure SplitCx where
   names : Array String
   pos : Array (Nat × Nat × Nat × Nat)
+  repo : String
   file : String
 
 def itemKinds : List String :=
@@ -325,13 +296,13 @@ def splitContainer (cx : SplitCx) : Nat → String → Array SN → StateM Split
           let ks' ← splitBody cx fuel key nm ks
           let p := cx.pos.getD idx (0, 0, 0, 0)
           let core := SN.br idx k ks'
-          let value := .con tSItem 0 [strD nm, strD name, lstD (lead.toList.map (snD 100000)), snD 100000 core]
+          let value := Layer1.itemD grammar nm name (lead.toList.map (snD 100000)) [snD 100000 core] ByteArray.empty
           let implOf := if nm == "impl_item" then implInfo cx ks else none
           let first : Option (Nat × Nat × Nat × Nat) := lead.findSome? fun n => match n with | .br i _ _ => some (cx.pos.getD i (0, 0, 0, 0)) | _ => none
           let x := first.getD p
           let it : SynItem := { key, kind := nm, name, parent, sl := p.1, sc := p.2.1, el := p.2.2.1, ec := p.2.2.2, value, implOf, xl := x.1, xc := x.2.1 }
           modify fun s => { s with items := s.items.push it }
-          out := out.push (SN.ref key)
+          out := out.push (SN.ref (Layer1.itemId cx.repo key))
         | _ => out := out.push kid
       else pending := pending.push kid
     return out ++ pending
@@ -359,7 +330,7 @@ end
 end RustGraph
 
 namespace RustGraph
-open Noema RustSyntax RustMir
+open Noema RustMir
 
 /-- A file cut into items: the file object's value and its items. -/
 structure SynFile where
@@ -367,31 +338,15 @@ structure SynFile where
   value : DataVal
   items : Array SynItem
 
-def splitFile (names : Array String) (path : String) (t : Tree) : Option SynFile := do
+def splitFile (names : Array String) (repo path : String) (t : Layer1.Tree) : Option SynFile := do
   let root ← buildSN t
   match root with
   | .br idx k kids =>
-    let cx : SplitCx := ⟨names, positions t, path⟩
+    let cx : SplitCx := ⟨names, positions t, repo, path⟩
     let (kids', st) := (splitContainer cx 100000 path kids).run {}
-    let value := DataVal.con tSFile 0 [nD t.abi, nD t.kindCount, nD t.sourceLen, snD 100000 (.br idx k kids')]
+    let value := Layer1.fileD ⟨t.grammar, t.pin, t.abi, t.kindCount, t.base, t.length, Layer1.sourceId repo path, ""⟩
+      (snD 100000 (.br idx k kids'))
     some ⟨path, value, st.items⟩
   | _ => none
-
-/-- The kind names in order of code, from the text `rsyn-export kinds` prints (rows `| code | named | name |`). -/
-def parseKinds (text : String) : Except String (Array String) := do
-  let mut names : Array String := #[]
-  for line in text.splitOn "\n" do
-    let l := line.trimAscii.toString
-    if l.startsWith "| " then
-      let fields := (l.splitOn "|").map (·.trimAscii.toString)
-      match fields[1]?.bind String.toNat? with
-      | none => pure ()
-      | some code =>
-        let parts := l.splitOn "`"
-        if parts.length < 3 then throw s!"kinds row without a name: {l}"
-        let name := String.intercalate "`" ((parts.drop 1).take (parts.length - 2))
-        if code != names.size then throw s!"kinds table out of order at {code}"
-        names := names.push name
-  return names
 
 end RustGraph

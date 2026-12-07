@@ -122,13 +122,9 @@ def parseLsFiles (raw : ByteArray) : Except String (List (String × String)) := 
   return rows.toList
 
 /-- `grammar.tsv` rows `code TAB named TAB name`: the number of kinds. -/
-def kindCountOf (text : String) : Nat := (text.splitOn "\n").filter (fun l => !l.isEmpty) |>.length
+def kindCountOf (text : String) : Nat := (kindTableOfTsv text).length
 
-def kindNames (text : String) : List String :=
-  ((text.splitOn "\n").filter fun l => !l.isEmpty).map fun l =>
-    match l.splitOn "\t" with
-    | _ :: _ :: name => "\t".intercalate name
-    | _ => ""
+def kindNames (text : String) : List String := kindTableOfTsv text
 
 def head? (sv : Server) : Option Snapshot := do
   let r ← sv.api.store.head Store.mainBranch
