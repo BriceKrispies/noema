@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 WW=$(pwd -W)
-TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
+TC="${NOEMA_LEAN_TOOLCHAIN:-$(cygpath -m "$HOME")/.elan/toolchains/leanprover--lean4---v4.36.0}"
 TRACE="${1:-C:/dev/nyn-consolidate/golden1/trace}"
 python scripts/devtrace.py "$TRACE" out/devtrace/script.bin "${2:-17100}" keep "${START:-0}" > /dev/null || exit 1
 NOEMA_EMIT_FAST=1 NOEMA_EMIT_NAMES="$WW/out/devtrace/names.txt" lake exe noemafxdevemit smoke "$WW" out/devtrace/smoke.c > /dev/null || exit 1
