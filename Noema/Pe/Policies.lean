@@ -25,7 +25,7 @@ namespace Noema.Pe
 /-- Memory, string and character functions of the C library: no file, network or process effect. -/
 def libcPlain : List String :=
   ["calloc", "free", "malloc", "realloc", "memchr", "memcmp", "memcpy", "memmove", "memset", "strcmp", "strlen",
-   "strncmp", "strcpy", "strncpy", "strncat", "strrchr", "strtoll", "strtoull", "strerror", "qsort", "frexp",
+   "strncmp", "strcpy", "strncpy", "strncat", "strrchr", "strchr", "strstr", "strtoll", "strtoull", "strerror", "qsort", "frexp",
    "_errno", "getenv", "__intrinsic_setjmpex", "longjmp"]
 
 /-- Operations on streams that are already open (standard input, output and error, or a stream the executor
