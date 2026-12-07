@@ -75,8 +75,8 @@ step, because HTML is WG-6548. The current format encodes a region only as a sta
 
 ## Refusals
 
-- A file whose tree has `ERROR` or `MISSING` nodes still prints its exact bytes. The exporter marks it
-  `REFUSED parse-error` in `check` and the census records that refusal; the tree is not trusted.
+- A file whose tree has `ERROR` or `MISSING` nodes still prints its exact bytes. The exporter reports it as
+  `REFUSED parse-error` in `check`; the census (WG-6539) takes that refusal. The tree is not trusted.
 - A file whose printed tree differs from its bytes is a `mismatch` and fails the check (exit 1). None occur in
   the measured sets below.
 - A file no plugin claims is stored as exact bytes marked not understood (the core's rule; the census lists it).
@@ -87,7 +87,7 @@ step, because HTML is WG-6548. The current format encodes a region only as a sta
 
 | Files (local disk, offline) | Clean | Refused parse-error | Mismatch |
 |---|---|---|---|
-| JavaScript, Exegra at the pinned commit 9d9f567 (tracked `.js`) | 491 | 2 | 0 |
+| JavaScript, Exegra at its HEAD 9d9f567, clean working tree (tracked `.js`) | 491 | 2 | 0 |
 | TypeScript and TSX, Exegra (tracked `.ts`, `.tsx`) | 27 | 0 | 0 |
 | Python, Exegra (`.py`) and local `.py` files | 2633 | 3 | 0 |
 | C# and Go, local files | 1923 | 7 | 0 |
