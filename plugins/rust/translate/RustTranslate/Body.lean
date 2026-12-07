@@ -29,6 +29,16 @@ structure BCtx where
   locals : Array Local
   blocks : Array RustMir.Block
   isClosure : Bool
+  /-- Per local of type `&mut _`: the place it borrows (the borrow is a statically known alias of it), see `Fn.analyseRefs`. -/
+  homes : Array (Option Place) := #[]
+  /-- Per local that holds `&mut` fields (a struct, tuple or closure built from borrows): for each such field its
+  variant, position, type and the place it borrows.  A write to the local writes the fields back to those places. -/
+  fieldHomes : Array (List (Option Nat × Nat × Nat × Place)) := #[]
+  /-- The parameters that are in-out (`&mut`), in order, and the types of their values. -/
+  outLocals : List Nat := []
+  outTys : List NTy := []
+  /-- The declared result type (without the in-out components). -/
+  retTy : NTy := .unit
 
 def BCtx.c (x : BCtx) : TCtx := x.t
 
@@ -78,7 +88,7 @@ def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
   | some (.closure _ a) =>
     match closureUpvars? x.t a with
     | some us =>
-      let tys ← tysTr x.t 64 us
+      let tys ← us.mapM (valTyIx x.t 64)
       pure (tupleName us.length, tys, #[us.length])
     | none => refuse "type:unbound" "closure upvars"
   | _ => refuse "place:std-field" "field of a type with no known constructors"
@@ -87,7 +97,7 @@ def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
 def fieldGet (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (i : Nat) (fty : Nat) : Tr B := do
   let (_, _, counts) ← ctorsAt x ty
   let k := var.getD 0
-  let ft ← x.tyOf fty
+  let ft ← valTyIx x.t 64 fty
   if (counts[k]?).isNone then refuse "place:std-field" "variant out of range" else
   pure (B.caseF cur (counts.toList.zipIdx.map fun (n, v) =>
     (n, fun ns => if v == k then B.var (ns.getD i 0) else B.fail ft "field of another variant")))
@@ -141,7 +151,7 @@ def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List
   | [] => pure new
   | p :: rest => do
     match p with
-    | .deref => refuse "place:mut-reference-alias"
+    | .deref => updProjs x cur (← projTy x ty p) none new rest
     | .field i t => fieldUpd x cur ty var i fun old => updProjs x old t none new rest
     | .downcast v => updProjs x cur ty (some v) new rest
     | .index l =>
@@ -163,14 +173,28 @@ def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List
     | .opaqueCast _ => refuse "place:opaque-cast"
     | .unwrapBinder _ => refuse "place:unsafe-binder"
 
-/-- `place = v; k` as a function of the continuation `k`. -/
-def assignW (x : BCtx) (p : Place) (v : B) : Tr (B → B) := do
-  match p.projs with
-  | [] => pure (fun k => B.bind p.loc v k)
-  | _ =>
+/-- `place = v; k` as a function of the continuation `k`.  Two rules make a `&mut` an alias rather than a pointer:
+
+* a write through a `&mut` local whose borrow is a statically known alias of a place (`homes`) also writes the new
+  value to that place, so the place is current wherever it is next read (the borrow checker guarantees nothing reads it
+  meanwhile);
+* a write to a local that holds `&mut` fields (`fieldHomes`) writes each such field back to the place it borrows. -/
+def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
+  | 0, _, _ => refuse "place:mut-reference-alias" "chain of borrows too long"
+  | fuel + 1, p, v => do
     let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
-    let whole ← updProjs x (B.var p.loc) l.ty none v p.projs
-    pure (fun k => B.bind p.loc whole k)
+    let whole ← match p.projs with
+      | [] => pure v
+      | _ => updProjs x (B.var p.loc) l.ty none v p.projs
+    let wt ← match p.projs, (x.homes[p.loc]?).bind id with
+      | _ :: _, some h => if isMutRef x.t l.ty then assignWF x fuel h (B.var p.loc) else pure id
+      | _, _ => pure id
+    let wbs ← (x.fieldHomes.getD p.loc []).mapM fun (var, i, fty, h) => do
+      let fld ← fieldGet x (B.var p.loc) l.ty var i fty
+      assignWF x fuel h fld
+    pure (fun k => B.bind p.loc whole (wt (wbs.foldr (fun w acc => w acc) k)))
+
+def assignW (x : BCtx) (p : Place) (v : B) : Tr (B → B) := assignWF x 32 p v
 
 /-! ## Constants and operands -/
 
@@ -476,8 +500,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
     | some (.value _ (.leaf _ n)) =>
       pure (B.prim (.arrMake elem) [B.lit (.lit (.int n)), e])
     | _ => refuse "rvalue:repeat-length"
-  | .ref borrow p => do
-    if borrow.val ≥ 3 then refuse "rvalue:mut-borrow" else
+  | .ref _ p => do
     let ty ← placeTy x p
     if freeTy x.t 64 ty then readPlace x p else refuse "rvalue:borrow-interior-mutable"
   | .threadLocalRef _ => refuse "rvalue:thread-local"
@@ -505,6 +528,8 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
     | _ => refuse "rvalue:discriminant-shape"
   | .aggregate k ops => do
     let es ← ops.mapM (opTr x)
+    let anyMut ← ops.anyM fun o => do pure (isMutRef x.t (← opTy x o))
+    if anyMut && !carriesTy x.t destTy then refuse "place:mut-reference-alias" "a reference stored in a value" else
     match k with
     | .array et => do
       let elem ← x.tyOf et
@@ -532,7 +557,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       | none => refuse "rvalue:closure-env" "closure body not found"
       | some n =>
         let ts ← gargsTr x.t 64 (args.take n)
-        let envTys ← ops.mapM (fun o => do x.tyOf (← opTy x o))
+        let envTys ← ops.mapM (fun o => do valTyIx x.t 64 (← opTy x o))
         let env : B := match es with
           | [] => B.lit (.lit .unit)
           | _ => B.con (tupleName es.length) envTys 0 es

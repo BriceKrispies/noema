@@ -29,7 +29,7 @@ end
 def adtDecl (t : TCtx) (a : AdtDef) : Tr TypeDecl := do
   if a.kind.val == 2 then refuse "type:union" else
   let ctors ← a.variants.mapM fun v => do
-    let fs ← v.fields.mapM fun f => tyOf t f.ty
+    let fs ← v.fields.mapM fun f => valTyIx t 64 f.ty
     pure ({ name := t.cv.str v.name, fields := fs } : CtorDecl)
   pure { arity := a.generics.parentCount + a.generics.params.length, ctors }
 

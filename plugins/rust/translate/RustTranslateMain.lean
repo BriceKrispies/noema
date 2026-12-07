@@ -38,6 +38,21 @@ def coverage (details : Nat) (files : List String) : IO UInt32 := do
       IO.println s!"    {c} {k}"
   return 0
 
+/-- How many refused bodies have each set of refusal names (what closing a group would buy). -/
+def sets (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances := {} }
+    for b in cv.bodies do
+      let o := translateBody t b
+      if !o.refusals.isEmpty then
+        let ns := (o.refusals.map (·.name)).eraseDups |>.toArray.qsort (· < ·) |>.toList
+        let k := ", ".intercalate ns
+        m := m.insert k (m.getD k 0 + 1)
+  for (k, c) in (sortedCounts m).take 60 do IO.println s!"{c}  {k}"
+  return 0
+
 def instances : Std.HashMap String Unit := StandIn.instanceNames.foldl (fun m n => m.insert n ()) {}
 
 def buildLib (w : World) : Lib := Id.run do
@@ -151,6 +166,7 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
+  | "sets" :: files => sets files
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "corpus-plan" :: out :: files => corpusPlan out files

@@ -55,7 +55,7 @@ def termSuccs : TermKind → List Nat
   | .inlineAsm _ ts _ => ts
   | _ => []
 
-def termLive (t : TermKind) (after : Nat) : Nat :=
+def termLive (outs : List Nat) (t : TermKind) (after : Nat) : Nat :=
   match t with
   | .switchInt o _ _ => (opReads o).foldl setBit after
   | .call f args dest _ _ _ _ =>
@@ -63,7 +63,7 @@ def termLive (t : TermKind) (after : Nat) : Nat :=
     let wr := if dest.projs.isEmpty then [] else placeReads dest
     (wr ++ opReads f ++ args.flatMap opReads).foldl setBit a
   | .assert c _ m _ _ => (opReads c ++ msgReads m).foldl setBit after
-  | .return_ => setBit after 0
+  | .return_ => (0 :: outs).foldl setBit after
   | _ => after
 
 /-- Blocks reachable from block 0 along normal edges (unwind edges and imaginary edges are not followed). -/
@@ -83,7 +83,7 @@ def reachable (bs : Array RustMir.Block) : Array Bool := Id.run do
   return seen
 
 /-- Locals live on entry to each block (a bit set per block), by iteration to the fixed point. -/
-def liveIn (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
+def liveIn (outs : List Nat) (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
   let mut live : Array Nat := Array.replicate bs.size 0
   for _ in [0:bs.size + 2] do
     let mut changed := false
@@ -92,7 +92,7 @@ def liveIn (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
       | none => pure ()
       | some blk =>
         let out := (termSuccs blk.term.kind).foldl (fun a s => a ||| live.getD s 0) 0
-        let l0 := termLive blk.term.kind out
+        let l0 := termLive outs blk.term.kind out
         let l := blk.stmts.foldr (fun s acc => stmtLive s.kind acc) l0
         if l != live.getD b 0 then
           live := live.set! b l
@@ -113,11 +113,9 @@ def localTy (x : BCtx) (l : Nat) : Tr NTy := do
       | n + 1, t => match x.ty? t with | some (.ref _ e) => strip n e | _ => some t
     match (strip 2 lc.ty).bind x.ty? with
     | some (.closure _ a) =>
-      match closureUpvars? x.t a with
-      | some us => do pure (NTy.tuple (← tysTr x.t 64 us))
-      | none => refuse "item:closure-kind"
+      upvarsTr x.t 64 a
     | _ => refuse "item:closure-kind"
-  else x.tyOf lc.ty
+  else valTyIx x.t 64 lc.ty
 
 def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
   let ls := bitsToList (live.getD b 0) x.locals.size
@@ -189,6 +187,84 @@ def applyArgs (f : B) (args : List B) : B :=
 
 
 
+/-! ## Mutable borrows as aliases of places -/
+
+/-- For every local of type `&mut _` that the body assigns, the one place it borrows, and for every local that holds
+`&mut` fields (built by an aggregate) the places those fields borrow.  A local assigned more than once, or from
+anything but a borrow, a move of another such local or an aggregate, holds a reference that escapes the analysis: a
+refusal (it needs the heap part of the model). -/
+def analyseRefs (x : BCtx) (reach : List Nat) :
+    Array (Option Place) × Array (List (Option Nat × Nat × Nat × Place)) × List Refusal := Id.run do
+  let n := x.locals.size
+  let ty? := fun (l : Nat) => (x.locals[l]?).map (·.ty)
+  let mutLocal := fun (l : Nat) => match ty? l with | some t => isMutRef x.t t | none => false
+  let carryLocal := fun (l : Nat) => match ty? l with | some t => !isMutRef x.t t && carriesTy x.t t | none => false
+  let isParam := fun (l : Nat) => l ≥ 1 && l ≤ x.body.argCount
+  let mut homes : Array (Option Place) := Array.replicate n none
+  let mut fh : Array (List (Option Nat × Nat × Nat × Place)) := Array.replicate n []
+  let mut count : Array Nat := Array.replicate n 0
+  let mut bad : List Refusal := []
+  let opHome : Operand → Option (Nat × Place) := fun o =>
+    match o with
+    | .move m | .copy m =>
+      match placeTy x m with
+      | .ok t => if isMutRef x.t t then some (t, if m.projs.isEmpty then ⟨m.loc, [.deref]⟩ else m) else none
+      | .error _ => none
+    | _ => none
+  for _ in [0:3] do
+    for b in reach do
+      match x.blocks[b]? with
+      | none => pure ()
+      | some blk =>
+        for s in blk.stmts do
+          match s.kind with
+          | .assign p rv =>
+            if p.projs.isEmpty then
+              if mutLocal p.loc then
+                match rv with
+                | .ref bk q =>
+                  if bk.val ≥ 3 then homes := homes.set! p.loc (some q)
+                  else bad := ⟨"place:mut-reference-alias", s!"local {p.loc} not a mutable borrow"⟩ :: bad
+                | .use o =>
+                  match opHome o with
+                  | some (_, h) => homes := homes.set! p.loc (some h)
+                  | none => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} not moved from a reference"⟩ :: bad
+                | _ => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} built from another value"⟩ :: bad
+              else if carryLocal p.loc then
+                match rv with
+                | .aggregate k ops =>
+                  let var : Option Nat := match k with | .adt _ v _ _ => some v | _ => none
+                  fh := fh.set! p.loc ((ops.zipIdx.filterMap fun (o, i) =>
+                    (opHome o).map fun (t, h) => (var, i, t, h)))
+                | .use (.move m) | .use (.copy m) =>
+                  if m.projs.isEmpty && carryLocal m.loc then fh := fh.set! p.loc (fh.getD m.loc [])
+                  else bad := ⟨"place:mut-reference-alias", s!"local {p.loc} holds a reference from elsewhere"⟩ :: bad
+                | _ => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} holds a reference from elsewhere"⟩ :: bad
+          | _ => pure ()
+        match blk.term.kind with
+        | .call _ _ dest _ _ _ _ =>
+          if mutLocal dest.loc || carryLocal dest.loc then
+            bad := ⟨"call:returned-reference", s!"local {dest.loc}"⟩ :: bad
+        | _ => pure ()
+  -- assignment counts, once
+  for b in reach do
+    match x.blocks[b]? with
+    | none => pure ()
+    | some blk =>
+      for s in blk.stmts do
+        match s.kind with
+        | .assign p _ => if p.projs.isEmpty then count := count.modify p.loc (· + 1)
+        | _ => pure ()
+      match blk.term.kind with
+      | .call _ _ dest _ _ _ _ => if dest.projs.isEmpty then count := count.modify dest.loc (· + 1)
+      | _ => pure ()
+  for l in [0:n] do
+    if (mutLocal l || carryLocal l) && count.getD l 0 > 1 then
+      bad := ⟨"place:mut-reference-alias", s!"local {l} is assigned more than once"⟩ :: bad
+    if (mutLocal l || carryLocal l) && isParam l && count.getD l 0 > 0 then
+      bad := ⟨"place:mut-reference-alias", s!"parameter {l} is reassigned"⟩ :: bad
+  return (homes, fh, bad.reverse)
+
 /-- The type arguments of a call are all Freeze where they are concrete (the Freeze rule, see `Ty.lean`). -/
 def freezeArgs (x : BCtx) (args : List GArg) : Bool :=
   args.all fun a => match a with | .ty t => freeTy x.t 64 t | _ => true
@@ -200,9 +276,43 @@ def calleeArity (x : BCtx) (fty : Nat) : Option Nat :=
   | some (.fnPtr _ _ _ tys) => some (tys.length - 1)
   | _ => none
 
-def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) : Tr B := do
-  let anyMut ← args.anyM fun o => do pure (isMutRef x.t (← opTy x o))
-  if anyMut then refuse "call:mut-reference-argument" else
+/-- A call: the expression, and for each in-out component of its result (after the declared result) the assignments
+that component makes: the place and how the new value is built from the component. -/
+structure Plan where
+  expr : B
+  comps : List (List (Place × (B → B))) := []
+
+/-- The value of the closure `d` over `args` whose captured values are `env` (the closure's code applied to its env). -/
+def closureValue (x : BCtx) (d : Nat) (args : List GArg) (env : B) : Tr B := do
+  let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+  let n := match x.t.w.body.get? di.path with
+    | some l => ((x.t.w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?).map
+        fun b => b.generics.parentCount + b.generics.params.length)
+    | none => none
+  match n with
+  | none => refuse "rvalue:closure-env" "closure body not found"
+  | some n =>
+    let ts ← gargsTr x.t 64 (args.take n)
+    pure (B.app (B.ref (defName di) ts) env)
+
+def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) : Tr Plan := do
+  -- the in-out arguments: `&mut` operands, each a local
+  let mutArgs ← (args.filterMapM fun o => do
+    let ty ← opTy x o
+    if isOutTy x.t ty then
+      match o with
+      | .move p | .copy p =>
+        if p.projs.isEmpty then pure (some (if isMutRef x.t ty then Place.mk p.loc [.deref] else Place.mk p.loc []))
+        else refuse "call:mut-reference-argument" "not a local"
+      | _ => refuse "call:mut-reference-argument" "not a local"
+    else pure none)
+  let argKinds ← args.mapM fun o => do
+    match x.ty? (← opTy x o) with
+    | some (.closure _ a) => pure (closureKind? x.t a == some 1)
+    | _ => pure false
+  if argKinds.any id then refuse "call:fnmut-argument" "a closure that mutates its captures passed by value" else
+  let plain (e : B) : Plan :=
+    { expr := e, comps := mutArgs.map fun pl => [(pl, id)] }
   match res with
   | .item d targs =>
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
@@ -218,9 +328,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         match (if di.cls == 2 then instanceName x.t (defName di) targs else none) with
         | some inst => if x.t.instances.contains inst then B.ref inst [] else B.ref (defName di) ts
         | none => B.ref (defName di) ts
-      pure (applyArgs callee es)
+      pure (plain (applyArgs callee es))
   | .closure =>
-    -- `Fn::call(&f, (a, b))` and the other two: the callee value is the closure, its arguments the tuple
+    -- `Fn::call(&f, (a, b))`, `FnMut::call_mut(&mut f, (a, b))`, `FnOnce::call_once(f, (a, b))`
     let fty ← opTy x func
     match x.ty? fty with
     | some (.fnItem _ targs) =>
@@ -230,15 +340,37 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         | some n =>
           let fv ← opTr x self
           let tv ← opTr x tupled
-          if n == 0 then pure (applyArgs fv [])
-          else pure (B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var))])
+          let e : B := if n == 0 then applyArgs fv [] else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var))]
+          match x.ty? f with
+          | some (.closure cd cargs) =>
+            if closureKind? x.t cargs == some 1 then
+              -- the closure returns its final captured values: rebuild the closure value, and write each captured
+              -- `&mut` back to the place it borrows
+              let selfLoc ← match self with
+                | .move p | .copy p => if p.projs.isEmpty then pure p.loc else refuse "call:closure-shape" "callee place"
+                | _ => refuse "call:closure-shape" "callee operand"
+              let ups := (closureUpvars? x.t cargs).getD []
+              let cloLoc := match (x.homes[selfLoc]?).bind id with
+                | some h => if h.projs.isEmpty then some h.loc else none
+                | none => none
+              let known := match cloLoc with
+                | some c => (x.fieldHomes.getD c []).map (fun (e : Option Nat × Nat × Nat × Place) => e.2.1)
+                | none => []
+              let missing := (ups.zipIdx.filter fun (u, i) => isMutRef x.t u && !known.contains i)
+              if !missing.isEmpty then refuse "call:closure-shape" "captured mutable borrows of an unknown closure" else
+              let _ ← closureValue x cd cargs (B.var 3000020)
+              let selfAsg : Place × (B → B) :=
+                (⟨selfLoc, [.deref]⟩, fun env => (match closureValue x cd cargs env with | .ok b => b | .error _ => env))
+              pure { expr := e, comps := [[selfAsg]] }
+            else pure (plain e)
+          | _ => pure (plain e)
         | none => refuse "call:closure-shape" "callee type"
       | _, _ => refuse "call:closure-shape" "arguments"
     | _ => refuse "call:closure-shape" "callee operand"
   | .fnPointer =>
     let f ← opTr x func
     let es ← args.mapM (opTr x)
-    pure (applyArgs f es)
+    pure (plain (applyArgs f es))
   | .generic d _ =>
     refuse "call:generic-unresolved" (((x.t.cv.def? d).map (·.path)).getD "")
   | .virtual_ d _ _ => refuse "call:virtual" (((x.t.cv.def? d).map (·.path)).getD "")
@@ -256,19 +388,32 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
       pure (← switchTest x ty 3000001 v, ← jump x live b)
     pure (B.bind 3000001 e (arms.foldr (fun (c, j) acc => B.ite c j acc) jo))
   | .unwindResume | .unwindTerminate _ => pure (B.fail ret "unwind")
-  | .return_ => pure (B.var 0)
+  | .return_ =>
+    match x.outLocals with
+    | [] => pure (B.var 0)
+    | os => pure (B.con (tupleName (os.length + 1)) (x.retTy :: x.outTys) 0 (B.var 0 :: os.map B.var))
   | .unreachable => pure (B.fail ret "entered unreachable code")
   | .drop p target _ _ => do
     let ty ← placeTy x p
     if needsDrop x 6 ty then refuse "term:drop-impl" else jump x live target
   | .call func args dest target _ _ res => do
-    let c ← callTr x func args res
+    let plan ← callTr x func args res
     match target with
-    | none => pure (B.bind 3000000 c (B.fail ret "a call that does not return returned"))
+    | none => pure (B.bind 3000000 plan.expr (B.fail ret "a call that does not return returned"))
     | some t => do
       let j ← jump x live t
-      let w ← assignW x dest (B.var 3000000)
-      pure (B.bind 3000000 c (w j))
+      if plan.comps.isEmpty then
+        let w ← assignW x dest (B.var 3000000)
+        pure (B.bind 3000000 plan.expr (w j))
+      else
+        -- the result is the tuple of the declared result and one value per in-out component
+        let nms := (List.range (plan.comps.length + 1)).map (3000010 + ·)
+        let w0 ← assignW x dest (B.var 3000010)
+        let ws ← (plan.comps.zipIdx.mapM fun (asgs, i) =>
+          asgs.mapM fun (pl, f) => do
+            if pl.loc == 0 && false then pure id else assignW x pl (f (B.var (3000011 + i))))
+        let inner : B := (ws.flatten).foldr (fun w acc => w acc) j
+        pure (B.bind 3000000 plan.expr (B.caseOf (B.var 3000000) [(nms, w0 inner)]))
   | .tailCall _ _ _ => refuse "term:tail-call"
   | .assert c expected msg target _ => do
     let e ← opTr x c
@@ -340,25 +485,32 @@ def isConstKind (k : Nat) : Bool := k == 12 || k == 18 || k == 23 || k == 24
 def translateBody (t : TCtx) (b : Body) : Out :=
   let path := (t.cv.def? b.def_).map (·.path) |>.getD "<unknown>"
   let k := b.kind.val
-  let x : BCtx :=
+  let x0 : BCtx :=
     { t, body := b, path, nTparams := b.generics.parentCount + b.generics.params.length,
       locals := b.locals.toArray, blocks := b.blocks.toArray, isClosure := k == 30 }
   if !(isFnKind k || isConstKind k) then
     { refusals := [⟨(if k == 14 || k == 15 then "item:static" else "item:coroutine-body" ), path⟩] }
   else
-    match (x.locals[0]?).map (·.ty) with
+    match (x0.locals[0]?).map (·.ty) with
     | none => { refusals := [⟨"item:local-type", path⟩] }
     | some rt =>
-      match x.tyOf rt with
+      match x0.tyOf rt with
       | .error e => { refusals := [e] }
-      | .ok ret =>
-        match liveIn x.blocks with
+      | .ok ret0 =>
+        let outLocals := ((List.range b.argCount).map (· + 1)).filter fun l =>
+          match x0.locals[l]? with | some lc => isOutTy t lc.ty | none => false
+        match liveIn outLocals x0.blocks with
         | none => { refusals := [⟨"item:liveness", path⟩] }
         | some live =>
-          let seen := reachable x.blocks
-          let blocks := (List.range x.blocks.size).filter fun i => seen.getD i false
+          let seen := reachable x0.blocks
+          let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
+          let (homes, fieldHomes, aliasErrs) := analyseRefs x0 blocks
+          let (e0, outTys) := collect (outLocals.map (localTy x0))
+          let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0 }
+          let ret : NTy := match outTys with | [] => ret0 | _ => NTy.tuple (ret0 :: outTys)
+          let x := { x with retTy := ret0 }
           let results := blocks.map (blockDef x live ret)
-          let errs := results.flatMap (·.1)
+          let errs := aliasErrs ++ e0 ++ results.flatMap (·.1)
           let defs := results.filterMap (·.2)
           let argLocals := (List.range b.argCount).map (· + 1)
           let (e4, atys) := collect (argLocals.map fun l => do pure (l, ← localTy x l))

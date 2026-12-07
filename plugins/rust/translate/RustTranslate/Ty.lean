@@ -205,6 +205,15 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
     | _ => none
   | _ => none
 
+/-- The type carries a `&mut` (see `tyCarries`). -/
+def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
+
+/-- An in-out value: a `&mut`, or a value holding one.  Its final value is returned with the result. -/
+def isOutTy (c : TCtx) (ix : Nat) : Bool :=
+  match c.cv.tys[ix]? with
+  | some (.ref false _) => false
+  | _ => carriesTy c ix
+
 def isMutRef (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref true _) => true
@@ -240,8 +249,10 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .slice e => do pure (.array (← tyTr c fuel e))
       | .rawPtr _ _ => refuse "type:raw-pointer"
       | .ref isMut e =>
-        if isMut && !c.mutRefs then refuse "type:mut-reference"
-        else if isMut || freeTy c 64 e then tyTr c fuel e
+        -- a `&mut` is only translated at the top of a local, a parameter or a captured value (`valTyIx`); nested in a
+        -- type it is a stored reference, which the in-out rules do not cover
+        if isMut then refuse "type:mut-reference" (showTy c 6 e)
+        else if freeTy c 64 e then tyTr c fuel e
         else refuse "type:ref-to-interior-mutable" (showTy c 6 e)
       | .fnItem d a => do
         let di ← (c.cv.def? d).elim (refuse "type:unbound" "fn def") pure
@@ -263,7 +274,10 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .dyn _ => refuse "type:dyn"
       | .closure _ a =>
         match closureKind? c a, closureSig? c a with
-        | some 1, _ => refuse "type:closure-fnmut"
+        | some 1, some (ins, out) => do
+          -- an `FnMut` closure returns its final captured values with its result (the in-out rule)
+          let env ← upvarsTr c fuel a
+          sigTrOut c fuel (ins ++ [out]) [env]
         | some _, some (ins, out) => sigTr c fuel (ins ++ [out])
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
@@ -286,17 +300,34 @@ def gargsTr (c : TCtx) (fuel : Nat) : List GArg → Tr (List NTy)
       | _ => pure .unit
     let r ← gargsTr c fuel as
     pure (x :: r)
+/-- The value type of a local, a parameter or a captured value: a `&mut T` at the top is the value of `T` (in-out
+parameter or statically known alias of a place), anything else is its type. -/
+def valTyIx (c : TCtx) (fuel : Nat) (ix : Nat) : Tr NTy :=
+  match c.cv.tys[ix]? with
+  | some (.ref true e) => tyTr c fuel e
+  | _ => tyTr c fuel ix
+
+/-- The tuple of the captured values of a closure type. -/
+def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
+  match closureUpvars? c args with
+  | none => refuse "item:closure-kind"
+  | some us => do
+    let ts ← us.mapM (valTyIx c fuel)
+    pure (NTy.tuple ts)
+
 /-- A function signature (inputs then output, as the blob lists them) as a curried arrow.  A `&mut` input is an
-in-out parameter: the result is the tuple of the declared result and the final value of each such input. -/
-def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy :=
+in-out parameter: the result is the tuple of the declared result, then `outs`, then the final value of each such input. -/
+def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) : Tr NTy :=
   match tys.reverse with
   | [] => refuse "item:no-signature"
   | out :: insRev => do
     let ins := insRev.reverse
-    let ps ← tysTr c fuel ins
+    let ps ← ins.mapM (valTyIx c fuel)
     let r ← tyTr c fuel out
-    let muts ← tysTr c fuel (ins.filter (isMutRef c))
-    pure (curryTy ps (match muts with | [] => r | _ => NTy.tuple (r :: muts)))
+    let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
+    pure (curryTy ps (match outs ++ muts with | [] => r | os => NTy.tuple (r :: os)))
+
+def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end
 
 def tyOf (c : TCtx) (ix : Nat) : Tr NTy := tyTr c 64 ix

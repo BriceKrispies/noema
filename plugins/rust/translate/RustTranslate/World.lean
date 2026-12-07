@@ -80,6 +80,27 @@ def tyNonFree (cv : CV) (nf : Std.HashMap String Unit) : Nat → Nat → Bool
       | .rawPtr _ _ | .dyn _ => true
       | _ => false
 
+/-- The type holds a `&mut` at its top or in a field of a value it contains (`carries` holds the workspace algebraic
+types known to).  Such a value is in-out wherever it is passed by value, because mutations through the reference it
+holds must reach the referent. -/
+def tyCarries (cv : CV) (cr : Std.HashMap String Unit) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, ix =>
+    let args := fun (l : List GArg) => l.any fun a => match a with | .ty t => tyCarries cv cr fuel t | _ => false
+    match cv.tys[ix]? with
+    | none => false
+    | some t =>
+      match t with
+      | .ref true _ => true
+      | .adt d a =>
+        match cv.defs[d]? with
+        | some di => cr.contains di.path || args a
+        | none => false
+      | .array e _ | .slice e => tyCarries cv cr fuel e
+      | .tuple ts => ts.any (tyCarries cv cr fuel)
+      | .closure _ a => args a
+      | _ => false
+
 /-- Where an item with a declaration lives: crate number and index in that crate's table. -/
 structure Loc where
   crate : Nat
@@ -94,6 +115,8 @@ structure World where
   dropAdts : Std.HashMap String Unit
   /-- Unique paths of the workspace algebraic types with interior mutability reachable by value. -/
   nonFree : Std.HashMap String Unit
+  /-- Unique paths of the workspace algebraic types that carry a `&mut` (see `tyCarries`). -/
+  carries : Std.HashMap String Unit
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
 
@@ -121,9 +144,16 @@ def World.ofCrates (cs : Array Crate) : World :=
         else if a.variants.any (fun v => v.fields.any fun f => tyNonFree cv nf 64 f.ty) then nf.insert path ()
         else nf) nf) nf
   let nf := (List.range 12).foldl (fun nf _ => round nf) {}
+  let roundC := fun (cr : Std.HashMap String Unit) =>
+    cvs.foldl (fun cr cv =>
+      (cv.adts.zip cv.adtDefs).foldl (fun cr (a, path) =>
+        if cr.contains path then cr
+        else if a.variants.any (fun v => v.fields.any fun f => tyCarries cv cr 64 f.ty) then cr.insert path ()
+        else cr) cr) cr
+  let cr := (List.range 12).foldl (fun cr _ => roundC cr) {}
   let disp := cvs.foldl (fun (m : Std.HashMap String String) c =>
     c.defs.foldl (fun m d => if d.cls == 2 || d.cls == 3 then m.insert ("rust.std." ++ d.path) d.display else m) m) {}
-  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, stdDisplay := disp }
+  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, stdDisplay := disp }
 
 def World.adtOf? (w : World) (path : String) : Option AdtDef :=
   match w.adt.get? path with
