@@ -355,18 +355,6 @@ lean_exe noemafxgpuemit where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
-/-- Lossless Rust syntax trees (WG-6418): the `RSYN` decoder, encoder and printer (`plugins/rust/syntax`). Plugin
-material, never imported by `Noema`; depends on `Init` only. -/
-lean_lib RustSyntax where
-  srcDir := "plugins/rust/syntax"
-  globs := #[.submodules `RustSyntax]
-
-/-- Round-trip check of exported Rust files: decode, print, compare to the file, re-encode (WG-6418). -/
-lean_exe noemarustsyntax where
-  exeName := "noema-rust-syntax"
-  root := `RustSyntaxMain
-  srcDir := "plugins/rust/syntax"
-
 /-- Rust syntax trees as Noema value objects (WG-6419): the pure model (types, tree to value object and back,
 queries).  Plugin material, never imported by `Noema`. -/
 lean_lib RustStore where

@@ -19,7 +19,6 @@ plugins/nyn/NynPlugin/Lower.lean	1	WG-6443 (compiler: needs the store-built exec
 plugins/nyn/NynReplay.lean	1	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
 plugins/nyn/examples/render/look-r1/ROUND2.md	6	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
 plugins/nyn/examples/rpc/render-golden.jsonl	2	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
-plugins/rust/syntax/FORMAT.md	3	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
 scripts/devcalls.sh	2	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
 scripts/devfakevk.py	1	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)
 scripts/devmin.sh	1	WG-6443 (compiler: needs the store-built executables, NMIR and oracles)

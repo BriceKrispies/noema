@@ -1,8 +1,8 @@
 # NSYN: the generic layer-1 syntax format (WG-6475)
 
 Layer 1 of docs/VISION.md ("Three layers of representation") holds every source file as a lossless syntax
-tree. `NSYN` is the one encoding for every grammar. It generalises the Rust-only RSYN format
-(`plugins/rust/syntax/FORMAT.md`, WG-6418), which stays in place until the Rust migration (see "Status").
+tree. `NSYN` is the one encoding for every grammar. It generalises and replaces the Rust-only RSYN format
+of WG-6418, whose exporter and decoder were removed after the Rust migration (2026-12-07).
 
 The exporter is `plugins/syntax/exporter` (`nsyn-export`, Rust). Each grammar is a `Plugin` entry in
 `PLUGINS` (`src/main.rs`): its name, its languages and file extensions (the claim rule), its parser

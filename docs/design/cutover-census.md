@@ -84,7 +84,6 @@ Kinds: `input` (a file the render or bake reads), `golden` (a golden manifest, f
 | `plugins/nyn/examples/render/look-r1/look-r1b.scene` | t3 2 | t3 2 | record | scene header: the round records of the reference world | not audited (t3); world repointed to out/world-final |
 | `plugins/nyn/examples/render/look-r1/render-request.json` | nc 1 | - | input | render request: world and camera file (both repointed to Noema); the executable is a Noema build | fixed: no line names a checkout |
 | `plugins/nyn/examples/rpc/render-golden.jsonl` | nc 3 | nc 2 | golden | RPC example: executable and SPIR-V of golden-1 (lines 1, 2); world, camera, scene and manifest repointed to Noema | allowlisted, blocked by WG-6443 (compiler) for the executable and SPIR-V |
-| `plugins/rust/syntax/FORMAT.md` | rho 3 | rho 3 | input | rust-syntax export: `--base` names the rho codebase as the ingestion source | allowlisted, blocked by WG-6443 (compiler) |
 | `scripts/devcalls.sh` | nc 2 | nc 2 | golden | golden-1 trace default and the nyn-consolidate SPIR-V grant | allowlisted, blocked by WG-6443 (compiler) |
 | `scripts/devfakevk.py` | rho 1 | rho 1 | oracle | glob of the rho executor sources | allowlisted, blocked by WG-6443 (compiler) |
 | `scripts/devmin.sh` | nc 1 | nc 1 | golden | the nyn-consolidate SPIR-V grant | allowlisted, blocked by WG-6443 (compiler) |
