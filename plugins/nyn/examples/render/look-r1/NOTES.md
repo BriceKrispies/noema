@@ -90,3 +90,52 @@ Probably in part, and this is the item to check on the GPU turn. `gi_baked` defa
 ### Exposure and the ratio
 
 The sun-24 whole was metered with direct and sky light in a certain ratio. Lowering the sun alone lowers the direct share, so the frame looks darker and greyer relative to the sky. Restoring the direct light with sun_lux holds that ratio; ev_comp then sets the overall brightness. Expect the total brightness near 0.3 EV above the sun-24 whole. This is an estimate from the formulas, not a measurement.
+
+## Round 2 (look-r2.scene)
+
+Basis: the run-35 render (1b plus the baked sun-8 light transfer, WG-6538). Sheet `C:/dev/noema/out/look-r1/sheet-c.png` was not opened by this agent; the verdict and run facts come from the coordinator's message, and the code citations below are what was read.
+
+### Changes against look-r1b
+
+| key | look-r1b | look-r2 | reads (file:line) | why |
+|---|---|---|---|---|
+| `ev_comp` | 0.0 | 0.6 | scene.nyn:372 sets `ev_comp`; frame.nyn:207 passes it to FrameState; exposure_update.nyn:133 `y = 1/(1.2*2^(ev_c+ev_comp))`, so +0.6 is x1.52 on the frame | The meter still lands dark. See "Metering" below: the band is fixed, so a uniform offset is the only lever that brightens the ground without a kernel change. |
+
+Nothing else changed. `sun_elevation_deg` stays at 8 and `sun_azimuth_deg` at 98, because the baked light transfer of run 35 was built for az 98 / el 8 (the scene and bake sun must match, ROUND2.md section 5). Changing the sun now would make run 35 and the next whole incomparable and would need a re-bake. Warmth, rim and grade keys are as in look-r1b.
+
+### Metering (exposure_update.nyn)
+
+- The band is the 40 to 90 percent slice of the luminance histogram: `lo = 0.40 * total`, `hi = 0.90 * total` (exposure_update.nyn:119-120; constants K_METER_LO 0.40 at line 11 and K_METER_HI 0.90). It is compiled in; no scene key reaches it (grep of scene.nyn finds none).
+- `l_avg = band.sum / band.cnt` (line 122), `target_ev = log2(100 * l_avg / 21.6)` (line 124). So the band mean is what is normalised.
+- The darkest 40 percent (the shaded foreground, dark grass and the boulder at the bottom of the frame) is outside the band and does not pull the exposure up. The top 10 percent (the brightest sky and snow) is outside too. The band is the middle of the frame: the lit mid-ground, the lit slopes and the mid sky.
+- So the ground can stay dark while the band is normalised. The only uniform lever is `ev_comp`. A value of +0.6 raises every pixel by x1.52, the band and the dark foreground alike, so the sky rises by the same factor. Whether the sky blows out is for the render to show: the top 10 percent is clipped out of the metering, so the sky is not what sets the exposure, but it is not limited by it either.
+- Check on the round: the metering record `store(metering)` (exposure_update.nyn:138) gives band_lo, band_hi, l_avg and total. A band mean display value near the golden1 header's calibration (0.321 for sun 24) is the target for "not dark" at this sun; the reference is brighter, so anything above it is in the right direction.
+
+### Warmth on the ground: does the grass get direct sun at 8 deg?
+
+Yes in principle, but the terrain horizon can cut it off completely.
+
+- The direct sun at a receiver is `E_sun = e0 * e0.w * lt_t_dir * vis * vt` (material_lighting.nyn:160-173, `lt_e_sun_lift`). `vis` is the sun visibility from the SunK volumes (lt_sun_visibility, material_lighting.nyn:129-141). `vt = ter_horizon_vis(hzmap, ter_index, xz, sun_dir)` is the terrain horizon visibility (material_lighting.nyn:168; terrain_ter_horizon.nyn:76-85).
+- The grass shade calls `lt_e_sun` at material_grass_shade.nyn:169 and the terrain resolve at terrain_ter_resolve.nyn:235. So the grass does get `vt`.
+- `vt` is 0 wherever the terrain horizon in the sun's direction is higher than the sun. In a valley at 8 deg, the eastern wall (the sun is at azimuth 98) is above 8 deg from most of the floor, so the floor sits in the wall's shadow. This is the physical result of a low sun in a deep valley, not a bug. It is the largest limit on warm light on the grass. The sun reaches only the far side and the wall foot.
+- The terrain horizon map has 8 levels and clamps the march to 32 steps (terrain_ter_horizon.nyn:77-85). Where the horizon is high and steps are clamped, the shadow edge is set by a tile lookup, not a smooth horizon, which can give blocky shadow edges on the slopes. I did not verify the tile layout.
+- The sun's own contribution: `e0.w` = `w_sun` = `sun_gate(coverage, tau, mu0)` with `mu0 = sun_y` clamped at 0.05 (atmosphere.nyn:97-103). At 8 deg, mu0 = 0.139, above the clamp, so the gate is not the limit.
+
+Recommendation (not in look-r2, because it needs a re-bake): the way to get gold on the floor at this sun is a sun azimuth that sits along the valley axis, so the sun grazes the floor under the walls, or a higher elevation where the wall horizon is cleared. Both change the bake's sun (ROUND2.md section 5, plus the azimuth). A short sun sweep (azimuth 60 to 140, elevation 8 to 14) on the floor poses would find the value; that is a GPU item for the coordinator.
+
+### Blotches (poses 4, 10, 16) and the baked light
+
+Diagnosis from code, not from the render:
+
+1. The baked path is on when the packed file is given and `gi_baked` is not 0 (main.nyn:610); the file is loaded into `lt_on` at main.nyn:820 and read at main.nyn:2143. The baked terms are `bk_terrain` and `bk_dir` (gi_baked.nyn:99, 201), read by the grass shade (material_grass_shade.nyn:37).
+2. A blotch in a baked term is most likely the bake's own sampling. The header stores `vis_rays` and `bounce_rays` (engine/bake_light/src/format.nyn:44, 48, 117). Few visibility rays per texel give speckled shadow terms on slopes at low sun, since a grazing sun makes each ray's hit probability low. Check run 35's `vis_rays` against the bake command. This is a bake fix (WG-6470 input), not a scene key.
+3. The live path has its own blotch source: lt_sun_level (material_lighting.nyn:111-127) falls back to the coarser level where `t.y <= 0.05` or outside the trilinear window, so visibility is a blend of levels at window edges. At 8 deg the shadow march (gi_rcm_sun.nyn header: 20 taps, a span of about 41 voxels per level, 64-voxel windows) may not reach the wall that shades a slope, so the slope falls back to the coarse level. This is a renderer question; check it with the sun sweep above.
+
+Blotch verdict: the baked term is the likelier cause in run 35 (the baked path is new in that run and the blotches are on slopes), and the fix is in the bake (vis_rays), so it is a bake fix. The live visibility fallback is the second suspect and is a renderer question.
+
+### Keys not changed, with reasons
+
+- `gi_baked`: left at its default 1. Setting it to 0 would drop the baked light, which is a quality cut in the sense of the brief, and it is not a look fix.
+- `look_saturation`: not raised (blanket saturation is banned). The grade is as in look-r1b.
+- `crown_sun_tint` and `grove_r5`: unchanged at 0.3 and on. Rim light on the crowns is already in the scene.
+- `sun_r5`: no consumer in nemora_kernels; not used.
