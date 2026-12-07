@@ -1,0 +1,5 @@
+# The corpus is a byte-exact test input for Noema ingestion. Git must never
+# normalise it: line endings, encodings and trailing bytes are part of the test.
+# This overrides the repository root's `* text=auto eol=lf`.
+* -text
+*.c -text
