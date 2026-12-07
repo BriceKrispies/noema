@@ -35,13 +35,13 @@ def Nodes.ofList (xs : List Node) : Nodes := xs.foldr .cons .nil
 def isOpen (t : Tok) : Option Nat :=
   if t.kind != kPunct || t.text.size != 1 then none
   else
-    let c := t.text[0]!
+    let c := (t.text[0]?.getD default)
     if c == 40 then some kParen else if c == 91 then some kBracket else if c == 123 then some kBrace else none
 
 def isClose (t : Tok) : Option Nat :=
   if t.kind != kPunct || t.text.size != 1 then none
   else
-    let c := t.text[0]!
+    let c := (t.text[0]?.getD default)
     if c == 41 then some kParen else if c == 93 then some kBracket else if c == 125 then some kBrace else none
 
 /-- Group a token sequence by brackets. -/

@@ -71,11 +71,11 @@ def isDigitRun (radix : Nat) (c : UInt8) : Bool := c == 95 || isDigitOf radix c
 /-- The end of the run of bytes from `start` that satisfy `keep` (fuel is the remaining length). -/
 def runEndF (keep : UInt8 → Bool) (b : ByteArray) : Nat → Nat → Nat
   | 0, i => i
-  | f + 1, i => if i < b.size && keep b[i]! then runEndF keep b f (i + 1) else i
+  | f + 1, i => if i < b.size && keep (b[i]?.getD default) then runEndF keep b f (i + 1) else i
 
 def runEnd (keep : UInt8 → Bool) (b : ByteArray) (start : Nat) : Nat := runEndF keep b (b.size + 1) start
 
-def byteAt (b : ByteArray) (i : Nat) : Nat := if i < b.size then b[i]!.toNat else 0
+def byteAt (b : ByteArray) (i : Nat) : Nat := if i < b.size then (b[i]?.getD default).toNat else 0
 
 /-- `"`...`"` or `'`...`'`: the end, and whether it closed.  A backslash escapes the next byte; an unescaped
 newline ends the literal without being part of it; the end of the file ends it unclosed. -/
@@ -84,7 +84,7 @@ def delimitedEndF (b : ByteArray) (q : UInt8) : Nat → Nat → Bool → Nat
   | f + 1, i, esc =>
     if i ≥ b.size then b.size
     else
-      let c := b[i]!
+      let c := (b[i]?.getD default)
       if esc then delimitedEndF b q f (i + 1) false
       else if c == q then i + 1
       else if c == 10 then i
@@ -99,8 +99,8 @@ def blockEndF (b : ByteArray) : Nat → Nat → Nat → Nat
   | f + 1, i, depth =>
     if i + 1 ≥ b.size then b.size
     else
-      let c := b[i]!
-      let n := b[i + 1]!
+      let c := (b[i]?.getD default)
+      let n := (b[i + 1]?.getD default)
       if c == 47 && n == 42 then blockEndF b f (i + 2) (depth + 1)
       else if c == 42 && n == 47 then
         if depth == 1 then i + 2 else blockEndF b f (i + 2) (depth - 1)
@@ -114,25 +114,25 @@ def radixOfMarker (c : UInt8) : Nat :=
 
 /-- A number starting at `start` (a digit): its end and whether it is a float. -/
 def scanNumber (b : ByteArray) (start : Nat) : Nat × Bool :=
-  let marked := if byteAt b start == 48 && start + 1 < b.size then radixOfMarker b[start + 1]! else 0
+  let marked := if byteAt b start == 48 && start + 1 < b.size then radixOfMarker (b[start + 1]?.getD default) else 0
   let prefixed := marked != 0
   let radix := if prefixed then marked else 10
   let digitsStart := if prefixed then start + 2 else start
   let intEnd := runEnd (isDigitRun radix) b digitsStart
-  let dotDigit := intEnd + 1 < b.size && b[intEnd]! == 46 && isDigitOf 10 b[intEnd + 1]!
+  let dotDigit := intEnd + 1 < b.size && (b[intEnd]?.getD default) == 46 && isDigitOf 10 (b[intEnd + 1]?.getD default)
   let fractional := !prefixed && dotDigit
   let fracEnd := if fractional then runEnd (isDigitRun 10) b (intEnd + 1) else intEnd
-  let marker := fracEnd < b.size && (b[fracEnd]! == 101 || b[fracEnd]! == 69)
-  let sign := if fracEnd + 1 < b.size && (b[fracEnd + 1]! == 43 || b[fracEnd + 1]! == 45) then 1 else 0
+  let marker := fracEnd < b.size && ((b[fracEnd]?.getD default) == 101 || (b[fracEnd]?.getD default) == 69)
+  let sign := if fracEnd + 1 < b.size && ((b[fracEnd + 1]?.getD default) == 43 || (b[fracEnd + 1]?.getD default) == 45) then 1 else 0
   let expDigits := fracEnd + 1 + sign
-  let exponent := !prefixed && marker && expDigits < b.size && isDigitOf 10 b[expDigits]!
+  let exponent := !prefixed && marker && expDigits < b.size && isDigitOf 10 (b[expDigits]?.getD default)
   let e := if exponent then runEnd (isDigitRun 10) b expDigits else fracEnd
   (e, fractional || exponent)
 
 /-- Whether `b` has the ASCII text `s` at `i`. -/
 def hasAt (b : ByteArray) (i : Nat) (s : String) : Bool :=
   let sb := s.toUTF8
-  i + sb.size ≤ b.size && (List.range sb.size).all fun k => b[i + k]! == sb[k]!
+  i + sb.size ≤ b.size && (List.range sb.size).all fun k => (b[i + k]?.getD default) == (sb[k]?.getD default)
 
 /-- The longest punctuator at `i`: its length. -/
 def punctLen (b : ByteArray) (i : Nat) : Nat :=
@@ -147,11 +147,11 @@ def utf8Len (c : UInt8) : Nat :=
 
 /-- One token at `start` (`start < b.size`): its kind and end.  Always advances. -/
 def scanOne (b : ByteArray) (start : Nat) : Nat × Nat :=
-  let c := b[start]!
+  let c := (b[start]?.getD default)
   if isWs c then (kWs, runEnd isWs b start)
   else if isWord c then
     let e := runEnd (fun x => isWord x || isDigit x) b start
-    let text := String.fromUTF8! (b.extract start e)
+    let text := ((String.fromUTF8? (b.extract start e)).getD "")
     (if keywords.contains text then kKeyword else kIdent, e)
   else if isDigit c then
     let (e, fl) := scanNumber b start
@@ -167,7 +167,7 @@ def scanOne (b : ByteArray) (start : Nat) : Nat × Nat :=
       let len := utf8Len c
       -- continuation bytes only
       let e := (List.range (len - 1)).foldl (fun e k =>
-        if e == start + 1 + k && e < b.size && b[e]! ≥ 0x80 && b[e]! < 0xC0 then e + 1 else e) (start + 1)
+        if e == start + 1 + k && e < b.size && (b[e]?.getD default) ≥ 0x80 && (b[e]?.getD default) < 0xC0 then e + 1 else e) (start + 1)
       (kUnknown, e)
 
 /-- The tokens of `b`, in order; their texts concatenate to `b`. -/

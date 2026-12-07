@@ -56,6 +56,13 @@ import RustSyntax.Bundle
 import RustStore.Model
 import RustMir.Blob
 import RustMir.Store
+import NynSyntax.Lex
+import NynSyntax.Tree
+import NynSyntax.Parse
+import NynSyntax.Keys
+import NynSyntax.Census
+import NynStore.Model
+import NynStore.Link
 
 /-!
 # Audit roots (WG-6273)

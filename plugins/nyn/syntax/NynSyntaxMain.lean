@@ -1,6 +1,8 @@
 import NynSyntax.Census
 import NynSyntax.Keys
 import NynStore.Model
+import NynStore.Link
+import NynPlugin.NMIR
 import NoemaShell.Shell
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -25,6 +27,8 @@ def extraDirs : List String := ["engine/bake_light/src"]
 structure Cfg where
   base : String := ""
   db : String := ""
+  nmir : String := ""
+  name : String := "nemora_render"
   batch : Nat := 25
   message : String := "WG-6469: nyn sources as syntax objects"
   out : String := ""
@@ -35,6 +39,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
+  | "--nmir" :: v :: r, c => parseArgs r { c with nmir := v }
+  | "--name" :: v :: r, c => parseArgs r { c with name := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
   | "--md" :: v :: r, c => parseArgs r { c with md := v }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
@@ -116,7 +122,7 @@ def computeCensus (c : Cfg) : IO Census := do
   let mut totalReach : Std.HashSet String := {}
   for p in progs do
     let mut seen : Std.HashSet String := {}
-    let mut queue : List String := [p.root]
+    let mut queue : List String := [p.root, "program.wire"]
     for _ in [0:100000] do
       match queue with
       | [] => pure ()
@@ -369,6 +375,115 @@ def printBack (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return if bad.isEmpty && orphan == 0 && !files.isEmpty then 0 else 1
 
+/-! ## link -/
+
+/-- `file:line:col` -> (file, line, col). -/
+def splitSpan (s : String) : Option (String × Nat × Nat) :=
+  match s.splitOn ":" |>.reverse with
+  | c :: l :: rest =>
+    match c.toNat?, l.toNat? with
+    | some c, some l => some (":".intercalate rest.reverse, l, c)
+    | _, _ => none
+  | _ => none
+
+def link (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let objs ← match headSnapshot sv0 with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut items : Std.HashMap String DataVal := {}
+  let mut files : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd =>
+      if id.startsWith "nyn.syn:" then items := items.insert id vd.val
+      else if id.startsWith "nyn.file:" then files := files.insert (id.drop "nyn.file:".length).toString vd.val
+    | _ => pure ()
+  let nmirBytes ← IO.FS.readBinFile c.nmir
+  let m ← match NynPlugin.NMIR.decode nmirBytes with
+    | .ok m => pure m
+    | .error e => do IO.eprintln s!"nmir: {e}"; Sqlite.close db; return 1
+  let prog := (ce.progs.find? (·.dir == "tools/" ++ c.name)).getD { dir := "", root := "", srcDirs := #[], files := #[] }
+  let reachedFiles := (ce.reached.getD prog.dir #[])
+  -- positions of every item of the program's files
+  let mut pos : Std.HashMap String (Array Pos) := {}
+  for f in prog.files do
+    match files.get? f >>= fileParts? with
+    | some (_, parts) => pos := pos.insert f (filePositions parts (fun id => items.get? id))
+    | none => IO.eprintln s!"{f}: no file object in the store"
+  -- link every NMIR function
+  let mut byItem : Std.HashMap String (Array (String × Nat × Nat)) := {}
+  let mut how : Array Nat := #[0, 0, 0, 0]
+  let mut unlinked : Array String := #[]
+  for i in [0:m.functions.size] do
+   match m.functions[i]? with
+   | none => pure ()
+   | some fn =>
+    let r := match splitSpan fn.span with
+      | none => none
+      | some (file, line, col) =>
+        (pos.get? (resolveDir "" file)).bind fun its => linkOf its fn.module fn.written line col
+    match r with
+    | some (key, h) =>
+      how := how.set! h (how[h]! + 1)
+      byItem := byItem.insert key ((byItem.getD key #[]).push (fn.symbol, i, h))
+    | none =>
+      how := how.set! 0 (how[0]! + 1)
+      unlinked := unlinked.push fn.symbol
+  -- coverage over the function items
+  let fnItems (fs : Array String) : Array Pos := fs.foldl (fun a f => a ++ ((pos.getD f #[]).filter (·.kind == "fn"))) #[]
+  let allFn := fnItems prog.files
+  let reachedFn := fnItems reachedFiles
+  let linkedIn (xs : Array Pos) := xs.filter fun p => byItem.contains p.key
+  let rl := linkedIn reachedFn
+  let al := linkedIn allFn
+  let unl := reachedFn.filter fun p => !byItem.contains p.key
+  let unlGeneric := (unl.filter (·.generic)).size
+  let allCompiledByOthers := ce.files.filter fun f => !f.endsWith "/build.nyn" && !prog.files.contains f
+  let mut otherFn := 0
+  for f in allCompiledByOthers do
+    match files.get? f >>= fileParts? with
+    | some (_, parts) => otherFn := otherFn + ((filePositions parts (fun id => items.get? id)).filter (·.kind == "fn")).size
+    | none => pure ()
+  let nLinked := how[1]! + how[2]! + how[3]!
+  IO.println s!"nmir: {c.nmir} ({nmirBytes.size} bytes), {m.functions.size} functions, producer {m.producer}"
+  IO.println s!"functions linked to an item: {nLinked} of {m.functions.size} (exact {how[1]!}, by name {how[2]!}, contained {how[3]!}), unlinked {how[0]!}"
+  IO.println s!"items with at least one NMIR function: {byItem.size}"
+  IO.println s!"fn items of the {c.name} files reached from its root ({reachedFiles.size} files): {reachedFn.size}, linked {rl.size}; unlinked {unl.size} of which generic {unlGeneric}"
+  IO.println s!"fn items of all files compiled by {c.name} ({prog.files.size} files): {allFn.size}, linked {al.size}"
+  IO.println s!"fn items in files no {c.name} build compiles (bake programs only, no NMIR in Noema: WG-6470): {otherFn}"
+  for u in unlinked.toList.take 12 do IO.println s!"  unlinked function {u}"
+  unless c.out.isEmpty do
+    let mut tsv := "key\tfile\treached\tlinked\tgeneric\n"
+    for f in prog.files do
+      for p in (pos.getD f #[]).filter (·.kind == "fn") do
+        tsv := tsv ++ s!"{p.key}\t{f}\t{reachedFiles.contains f}\t{byItem.contains p.key}\t{p.generic}\n"
+    IO.FS.writeFile c.out tsv
+  -- commit the links
+  let meaning := "nmir." ++ c.name
+  let mut linkObjs : Array (ObjId × SemObject) := #[]
+  for (key, es) in byItem.toList.toArray.qsort (fun a b => a.1 < b.1) do
+    linkObjs := linkObjs.push (linkId key, .value ⟨.adt tLink [], linkD meaning es.toList⟩)
+  let summary := DataVal.con tLinkSet 0
+    [.lit (.str meaning), natD nmirBytes.size, natD m.functions.size, natD how[1]!, natD how[2]!, natD how[3]!,
+     natD how[0]!, namesD unlinked.toList]
+  linkObjs := linkObjs.push (linkSetId c.name, .value ⟨.adt tLinkSet [], summary⟩)
+  let mut st := sv0
+  let mut n := 1
+  let groups := [linkTypeObjects] ++ chunks 2000 linkObjs.toList
+  for grp in groups do
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str "WG-6469: syntax item to NMIR function links"), ("ops", .arr ops)])
+    n := n + 1
+    match r with
+    | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+    | .ok _ => st := st'
+  IO.println s!"committed {linkObjs.size} link objects (one per linked item, one summary)"
+  Sqlite.close db
+  return 0
+
 /-- Parse every census file, require the print to equal the file, count what was found. -/
 def check (c : Cfg) : IO UInt32 := do
   let ce ← computeCensus c
@@ -424,6 +539,15 @@ def main (args : List String) : IO UInt32 :=
   | "check" :: r => check (parseArgs r {})
   | "commit" :: r => commit (parseArgs r {})
   | "print" :: r => printBack (parseArgs r {})
+  | "link" :: r => link (parseArgs r {})
+  | "nmir" :: f :: _ => do
+    let b ← IO.FS.readBinFile f
+    match NynPlugin.NMIR.decode b with
+    | .error e => IO.eprintln e; return 1
+    | .ok m =>
+      IO.println s!"functions {m.functions.size}"
+      for fn in m.functions do IO.println s!"{fn.symbol}	{fn.written}	{fn.module}	{fn.span}"
+      return 0
   | "ls" :: d :: _ => do
     for e in (← System.FilePath.readDir d) do IO.println e.path
     return 0

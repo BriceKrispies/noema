@@ -23,7 +23,7 @@ def buildDecl (b : ByteArray) : BuildDecl := Id.run do
   let mut root := ""
   let mut dirs : Array String := #[]
   for i in [0:toks.size] do
-    let t := toks[i]!
+    let t := (toks[i]?.getD default)
     if t.kind == kIdent && t.str == "root_module" && (toks[i + 1]?.map (·.isP "=")) == some true then
       match toks[i + 2]? with
       | some s => if s.kind == kString then root := unquote s.str
