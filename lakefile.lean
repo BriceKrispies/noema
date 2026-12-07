@@ -149,6 +149,7 @@ lean_exe noemanmirtest where
   exeName := "noema-nmir-test"
   root := `NynPlugin.NmirTestMain
   srcDir := "plugins/nyn"
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
 
 /-- The `noema` shell with the nyn plugin (`render.*` methods, the `nmir.decode` benchmark). Plugin
 material, rooted in `plugins/nyn`; the core `noema` executable does not include the plugin. -/

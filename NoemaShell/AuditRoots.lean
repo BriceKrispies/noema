@@ -72,6 +72,8 @@ import RustGraph.Index
 import RustGraph.Link
 import RustGraph.Layer2
 import SyntaxLang.All
+import NynPlugin.NmirObjects
+import NynStore.Layer2
 
 /-!
 # Audit roots (WG-6273)
