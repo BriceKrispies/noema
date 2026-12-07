@@ -29,6 +29,15 @@ inductive Home where
   | place (p : Place)
   | cell (key : String) (idLoc : Nat)
 
+/-- A heap cell that holds the environment of a closure that lives on in a lazy iterator (WG-6441): created by the call
+into `dest`, which takes the closure as an argument and returns the iterator that holds it.  Its id is kept in the
+pseudo-local `pseudoBase + slot index`. -/
+structure CellSlot where
+  /-- The place that holds the closure value (the closure local, or what a `&mut` to it borrows). -/
+  clo : Place
+  /-- The local the creating call returns into. -/
+  dest : Nat
+
 structure BCtx where
   t : TCtx
   body : Body
@@ -44,6 +53,11 @@ structure BCtx where
   /-- Per local that holds `&mut` fields (a struct, tuple or closure built from borrows): for each such field its
   variant, position, type and the place it borrows.  A write to the local writes the fields back to those places. -/
   fieldHomes : Array (List (Option Nat × Nat × Nat × Place)) := #[]
+  /-- The cells of closures that outlive the call that takes them (see `CellSlot`), the first pseudo-local that holds
+  one of their ids, and per local the slots of the closures its value holds. -/
+  slots : Array CellSlot := #[]
+  pseudoBase : Nat := 0
+  carry : Array (List Nat) := #[]
   /-- The parameters that are in-out (`&mut`), in order, and the types of their values. -/
   outLocals : List Nat := []
   outTys : List NTy := []
@@ -236,7 +250,7 @@ def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
   | 0, _, _ => refuse "place:mut-reference-alias" "chain of borrows too long"
   | fuel + 1, p0, v => do
     let p := normPlace x p0
-    if x.hLoc == some p.loc then pure (fun k => B.bind p.loc v k) else
+    if x.hLoc == some p.loc || (p.loc ≥ x.pseudoBase && x.pseudoBase > 0) then pure (fun k => B.bind p.loc v k) else
     let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
     let whole ← match p.projs with
       | [] => pure v

@@ -369,3 +369,63 @@ pub fn fm_iter_any(n: u8, t: u32) -> u32 {
     });
     seen.wrapping_mul(2).wrapping_add(hit as u32)
 }
+
+/// A closure that writes its captures lives on in a lazy iterator until the iterator's last use (WG-6441).
+pub fn fm_lazy_map_count(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let mut weight = 0u32;
+    let kept = v
+        .iter()
+        .map(|x| {
+            calls += 1;
+            weight = weight.wrapping_add(x.wrapping_mul(calls));
+            *x
+        })
+        .count();
+    (kept as u32).wrapping_add(weight).wrapping_add(calls.wrapping_mul(1000))
+}
+
+pub fn fm_lazy_filter_count(n: u8, t: u32) -> u32 {
+    let v = small_vec(n);
+    let mut seen = 0u32;
+    let kept = v
+        .iter()
+        .filter(|x| {
+            seen += 1;
+            **x > t % 40
+        })
+        .count();
+    (kept as u32).wrapping_mul(100).wrapping_add(seen)
+}
+
+pub fn fm_lazy_two_closures(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut a = 0u32;
+    let mut b = 0u32;
+    let kept = v
+        .iter()
+        .map(|x| {
+            a += 1;
+            x.wrapping_add(a)
+        })
+        .filter(|y| {
+            b += 1;
+            *y % 2 == 0
+        })
+        .count();
+    (kept as u32).wrapping_add(a.wrapping_mul(50)).wrapping_add(b.wrapping_mul(7))
+}
+
+pub fn fm_lazy_for_loop(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let mut acc = 0u32;
+    for y in v.iter().map(|x| {
+        calls += 1;
+        x.wrapping_mul(3)
+    }) {
+        acc = acc.wrapping_add(y);
+    }
+    acc.wrapping_add(calls.wrapping_mul(10_000))
+}

@@ -26,6 +26,6 @@ NOEMA_WALL_MS=2400000 scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$N
 # a function the harness cannot call (not public) is reported NOFN by the Rust side: its cases are not comparable
 awk '$NF=="NOFN"{print $1}' "$OUT/rust.txt" | sort -u > "$OUT/nofn.txt"
 echo "not callable from the harness: $(wc -l < "$OUT/nofn.txt") functions, $(awk '$NF=="NOFN"' "$OUT/rust.txt" | wc -l) cases (not compared)"
-awk 'NR==FNR{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/rust.txt" > "$OUT/rust.cmp.txt"
-awk 'NR==FNR{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/lean.txt" > "$OUT/lean.cmp.txt"
+awk 'FILENAME==ARGV[1]{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/rust.txt" > "$OUT/rust.cmp.txt"
+awk 'FILENAME==ARGV[1]{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/lean.txt" > "$OUT/lean.cmp.txt"
 diff "$OUT/rust.cmp.txt" "$OUT/lean.cmp.txt" && echo "AGREE: $(wc -l < "$OUT/rust.cmp.txt") cases"

@@ -35,12 +35,13 @@ def clearBit (n i : Nat) : Nat := if n.testBit i then n - (1 <<< i) else n
 def bitsToList (n count : Nat) : List Nat := (List.range count).filter n.testBit
 
 /-- Live set before a statement given the set after it. -/
-def stmtLive (wrr : Nat → List Nat) (s : StmtKind) (after : Nat) : Nat :=
+def stmtLive (wrr : Nat → List Nat) (xr : List Nat → List Nat) (s : StmtKind) (after : Nat) : Nat :=
   match s with
   | .assign p rv =>
     let a := if p.projs.isEmpty then clearBit after p.loc else after
     let wr := if p.projs.isEmpty then [] else placeReads p
-    (wr ++ wrr p.loc ++ rvReads rv).foldl setBit a
+    let rs := wr ++ wrr p.loc ++ rvReads rv
+    (rs ++ xr rs).foldl setBit a
   | .setDiscriminant p _ => (placeReads p).foldl setBit after
   | .copyNonoverlapping a b c => (opReads a ++ opReads b ++ opReads c).foldl setBit after
   | _ => after
@@ -56,14 +57,16 @@ def termSuccs : TermKind → List Nat
   | .inlineAsm _ ts _ => ts
   | _ => []
 
-def termLive (wrr : Nat → List Nat) (outs : List Nat) (guards : List Nat) (t : TermKind) (after : Nat) : Nat :=
+def termLive (wrr : Nat → List Nat) (xr : List Nat → List Nat) (kl : Nat → List Nat) (outs : List Nat) (guards : List Nat)
+    (t : TermKind) (after : Nat) : Nat :=
   match t with
   | .drop p _ _ _ => if p.projs.isEmpty && guards.contains p.loc then setBit after p.loc else after
   | .switchInt o _ _ => (opReads o).foldl setBit after
   | .call f args dest _ _ _ _ =>
-    let a := if dest.projs.isEmpty then clearBit after dest.loc else after
+    let a := if dest.projs.isEmpty then (kl dest.loc).foldl clearBit (clearBit after dest.loc) else after
     let wr := if dest.projs.isEmpty then [] else placeReads dest
-    (wr ++ wrr dest.loc ++ opReads f ++ args.flatMap opReads).foldl setBit a
+    let rs := wr ++ wrr dest.loc ++ opReads f ++ args.flatMap opReads
+    (rs ++ xr rs).foldl setBit a
   | .assert c _ m _ _ => (opReads c ++ msgReads m).foldl setBit after
   | .return_ => (0 :: outs).foldl setBit after
   | _ => after
@@ -85,7 +88,7 @@ def reachable (bs : Array RustMir.Block) : Array Bool := Id.run do
   return seen
 
 /-- Locals live on entry to each block (a bit set per block), by iteration to the fixed point. -/
-def liveIn (wrr : Nat → List Nat) (outs : List Nat) (guards : List Nat) (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
+def liveIn (wrr : Nat → List Nat) (xr : List Nat → List Nat) (kl : Nat → List Nat) (outs : List Nat) (guards : List Nat) (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
   let mut live : Array Nat := Array.replicate bs.size 0
   for _ in [0:bs.size + 2] do
     let mut changed := false
@@ -94,8 +97,8 @@ def liveIn (wrr : Nat → List Nat) (outs : List Nat) (guards : List Nat) (bs : 
       | none => pure ()
       | some blk =>
         let out := (termSuccs blk.term.kind).foldl (fun a s => a ||| live.getD s 0) 0
-        let l0 := termLive wrr outs guards blk.term.kind out
-        let l := blk.stmts.foldr (fun s acc => stmtLive wrr s.kind acc) l0
+        let l0 := termLive wrr xr kl outs guards blk.term.kind out
+        let l := blk.stmts.foldr (fun s acc => stmtLive wrr xr s.kind acc) l0
         if l != live.getD b 0 then
           live := live.set! b l
           changed := true
@@ -109,6 +112,7 @@ def bbName (x : BCtx) (b : Nat) : String := "rust." ++ x.path ++ "::bb" ++ toStr
 /-- The type of a local as the translated code holds it: a closure body's environment is the tuple of the captures. -/
 def localTy (x : BCtx) (l : Nat) : Tr NTy := do
   if x.hLoc == some l then pure heapTy else
+  if x.pseudoBase > 0 && l ≥ x.pseudoBase then pure .u64 else
   let lc ← (x.locals[l]?).elim (refuse "item:local-type" s!"local {l}") pure
   if x.isClosure && l == 1 then
     let rec strip : Nat → Nat → Option Nat
@@ -121,7 +125,7 @@ def localTy (x : BCtx) (l : Nat) : Tr NTy := do
   else valTyIx x.t 64 lc.ty
 
 def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
-  let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0))
+  let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0) + x.slots.size)
   let tys ← ls.mapM (localTy x)
   let arg : B :=
     match ls with
@@ -259,7 +263,7 @@ def aliasHome? (x : BCtx) (res : Resolution) (args : List Operand) : Option Plac
 `&mut` fields (built by an aggregate) the places those fields borrow.  A local assigned more than once, or from
 anything but a borrow, a move of another such local or an aggregate, holds a reference that escapes the analysis: a
 refusal (it needs the heap part of the model). -/
-def analyseRefs (x : BCtx) (reach : List Nat) :
+def analyseRefs (x : BCtx) (reach : List Nat) (lazyDest : Nat → Bool := fun _ => false) :
     Array (Option Home) × Array (List (Option Nat × Nat × Nat × Place)) × List Refusal := Id.run do
   let n := x.locals.size
   let ty? := fun (l : Nat) => (x.locals[l]?).map (·.ty)
@@ -317,7 +321,7 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
           | _ => pure ()
         match blk.term.kind with
         | .call _ args dest _ _ _ res =>
-          if mutLocal dest.loc || carryLocal dest.loc then
+          if (mutLocal dest.loc || carryLocal dest.loc) && !lazyDest dest.loc then
             -- the one reference a call may return: the content of a cell, from `RefMut::deref_mut`
             let cellHome : Option Home :=
               match aliasHome? x res args with
@@ -426,6 +430,92 @@ def callableTy (x : BCtx) (ty : Nat) : Nat :=
   match x.ty? ty with
   | some (.ref true e) => e
   | _ => ty
+
+/-! ## Closures that outlive the call that takes them (lazy iterators)
+
+A closure that writes its captures, given to a standard-library item whose result is a lazy iterator, lives on in that
+iterator until the iterator's last use.  Its environment is allocated in a heap cell when the closure is handed over (the
+call into the iterator), the id kept in a pseudo-local; every later call that takes the iterator, or something built
+from it, runs the closure through that cell, and afterwards the cell's content is the closure's environment, assigned
+back to the closure's place (which writes the captured places).  The borrow of the captured places thus ends where
+the iterator's last use does, and until then every one of them is current after each call. -/
+
+/-- The slots (one per such closure), the slots each local's value holds, and the refusals: an iterator that holds
+such a closure and leaves the body (returned, written into a place the caller sees) is `call:closure-escapes`. -/
+def analyseCells (x : BCtx) (reach : List Nat) : Array CellSlot × Array (List Nat) × List Refusal := Id.run do
+  let n := x.locals.size
+  let mut slots : Array CellSlot := #[]
+  let mut carry : Array (List Nat) := Array.replicate n []
+  let mut bad : List Refusal := []
+  let holdsIter := fun (l : Nat) =>
+    match (x.locals[l]?).map (·.ty) with
+    | some ty => match valTyIx x.t 64 ty with | .ok t => (t.fmt.splitOn "IterH").length > 1 | .error _ => false
+    | none => false
+  for b in reach do
+    match (x.blocks[b]?).map (fun blk => blk.term.kind) with
+    | some (TermKind.call _ args dest _ _ _ (Resolution.item d _)) =>
+      match x.t.cv.def? d with
+      | some di =>
+        if di.cls == 2 && x.t.w.models.contains (defName di ++ "@heap") && dest.projs.isEmpty && holdsIter dest.loc then
+          for o in args do
+            match o with
+            | .move p | .copy p =>
+              if p.projs.isEmpty then
+                match opTy x o with
+                | .ok ty =>
+                  match x.ty? (callableTy x ty) with
+                  | some (.closure cd a) =>
+                    if closureKind? x.t cd a == some 1 then
+                      slots := slots.push ⟨(if isMutRef x.t ty then Place.mk p.loc [.deref] else Place.mk p.loc []), dest.loc⟩
+                  | _ => pure ()
+                | .error _ => pure ()
+            | _ => pure ()
+      | none => pure ()
+    | _ => pure ()
+  if slots.isEmpty then return (slots, carry, bad)
+  -- the slots a local's value holds: created into it, or moved, borrowed or built from a local that holds some
+  for (s, i) in slots.zipIdx do
+    carry := carry.modify s.dest (fun l => if l.contains i then l else l ++ [i])
+  for _ in [0:4] do
+    for b in reach do
+      match x.blocks[b]? with
+      | none => pure ()
+      | some blk =>
+        for st in blk.stmts do
+          match st.kind with
+          | .assign p rv =>
+            if p.projs.isEmpty then
+              let src := (rvReads rv).foldl (fun acc l => acc ++ (carry.getD l [])) []
+              if !src.isEmpty then
+                carry := carry.modify p.loc (fun l => src.foldl (fun l s => if l.contains s then l else l ++ [s]) l)
+            else if ((rvReads rv).any fun l => !(carry.getD l []).isEmpty) then
+              bad := ⟨"call:closure-escapes", "a lazy iterator stored in a place"⟩ :: bad
+          | _ => pure ()
+        match blk.term.kind with
+        | .call _ args dest _ _ _ _ =>
+          let src := (args.flatMap opReads).foldl (fun acc l => acc ++ (carry.getD l [])) []
+          if !src.isEmpty && dest.projs.isEmpty && holdsIter dest.loc then
+            carry := carry.modify dest.loc (fun l => src.foldl (fun l s => if l.contains s then l else l ++ [s]) l)
+        | _ => pure ()
+  if !(carry.getD 0 []).isEmpty then bad := ⟨"call:closure-escapes", "a lazy iterator that holds a closure is returned"⟩ :: bad
+  return (slots, carry, bad.reverse)
+
+/-- After a call: the cells of the closures that the call's arguments hold, read back and assigned to the closures'
+places (which writes the captured places they borrow). -/
+def syncCells (x : BCtx) (args : List Operand) : Tr (B → B) := do
+  let hl ← match x.hLoc with | some h => pure h | none => pure 0
+  let ss := (args.flatMap opReads).foldl (fun acc l => (x.carry.getD l []).foldl (fun a s => if a.contains s then a else a ++ [s]) acc) []
+  let mut fs : List (B → B) := []
+  for s in ss do
+    let some sl := x.slots[s]? | pure ()
+    let cl ← (x.locals[sl.clo.loc]?).elim (refuse "item:local-type") pure
+    let cty := match x.ty? cl.ty with | some (.ref _ e) => e | _ => cl.ty
+    let key ← cellKeyOf x.t "Cell" cty
+    let getR := B.ref (cellOpName "get" key.key) []
+    let eN := 3000700 + 2 * s
+    let w ← assignW x sl.clo (B.var eN)
+    fs := fs ++ [fun k => B.caseOf (B.appN getR [B.var (x.pseudoBase + s), B.var hl]) [([eN, eN + 1], B.bind hl (B.var (eN + 1)) (w k))]]
+  pure (fs.foldr (fun f acc k => f (acc k)) id)
 
 /-- Nested abstractions `fun s a1 .. an => (s a1 .. an, s)` of the state-passing code of a function value of type `nt`. -/
 def adapterCode (nt : NTy) (ins : List NTy) (out : NTy) : B :=
@@ -686,14 +776,20 @@ def readChain : List (B × Nat) → Nat → B → (List B → B → B) → B
 /-- A call of a std item with a closure that writes its captures, or with an iterator that holds one, as a call of its
 `@heap` model (`NAMING.md`). -/
 def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (kinds : List Bool) (heapClos : List Bool) (vtys : List NTy)
-    (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) : Tr Plan := do
+    (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) (destLoc : Option Nat) : Tr Plan := do
   let hl ← match x.hLoc with | some h => pure h | none => refuse "call:heap-unthreaded" di.path
   let some dt := destTy | refuse "call:fnmut-argument" (di.path ++ ": result type")
   let ms ← (x.t.w.models.get? (defName di ++ "@heap")).elim (refuse "call:model-mismatch" (di.path ++ "@heap")) pure
   let _ := targs
   let (doms, _) := uncurryTy ms.ty
   let d := if doms.length > args.length + 1 then doms.length - (args.length + 1) else 0
-  let isOut ← args.mapM fun o => do pure (isOutTy x.t (← opTy x o))
+  -- an in-out argument is a `&mut`: a value that holds one and is passed by value is consumed, not returned
+  let isOut0 ← args.mapM fun o => do pure (isOutTy x.t (← opTy x o))
+  let isRefMut ← args.mapM fun o => do pure (match x.ty? (← opTy x o) with | some (.ref true _) => true | _ => false)
+  let isOut := (isOut0.zip isRefMut).map fun (a, r) => a && r
+  -- the in-out entries of the caller's plan, without the by-value arguments that hold a `&mut`
+  let mutArgs := ((((List.range args.length).filter fun k => isOut0.getD k false || kinds.getD k false).zip mutArgs).filter
+    fun (k, _) => isOut.getD k false || kinds.getD k false).map (·.2)
   -- one cell per closure that writes its captures
   let mut news : List (B × B) := []
   let mut gets : List (B × Nat) := []
@@ -747,10 +843,14 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       es := es ++ [e]
       atys := atys ++ [ty]
   let outVals0 := (List.range args.length).filterMap fun k => if isOut.getD k false && !(kinds.getD k false) then some (vtys.getD k Noema.Ty.unit) else none
-  -- the environment is read back when the call returns, so the closure must not live on in the result (a lazy
-  -- iterator): such a call needs the cell to live as long as the closure does
-  if s > 0 && ((dt.fmt.splitOn "IterH").length > 1 || (outVals0.any fun t => (t.fmt.splitOn "IterH").length > 1)) then
-    refuse "call:closure-escapes" di.path
+  -- a closure that lives on in the result (a lazy iterator) keeps its cell: the ids go to the body's pseudo-locals and
+  -- the environment is read back after each later call that takes the iterator (`syncCells`), not here
+  let lazy := s > 0 && (dt.fmt.splitOn "IterH").length > 1
+  let lazySlots : List Nat := match destLoc with
+    | some dl => (List.range x.slots.size).filter fun i => (x.slots[i]?).any (·.dest == dl)
+    | none => []
+  if lazy && lazySlots.length != s then refuse "call:closure-escapes" di.path
+  if s > 0 && !lazy && (outVals0.any fun t => (t.fmt.splitOn "IterH").length > 1) then refuse "call:closure-escapes" di.path
   let hFinal : B := if s == 0 then B.var hl else B.var (3000400 + 2 * (s - 1) + 1)
   -- the in-out arguments that are not closures come back from the model
   let outIdx := (List.range args.length).filter fun k => isOut.getD k false && !(kinds.getD k false)
@@ -778,6 +878,17 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       compTys := compTys ++ [vtys.getD k Noema.Ty.unit]
       outJ := outJ + 1
   if order.length != mutArgs.length then refuse "call:mut-reference-argument" (di.path ++ ": in-out arguments")
+  if lazy then
+    let keep := (order.zip mutArgs).filter (fun (o, _) => !o.1) |>.map (·.2)
+    let outsTys := (order.zip compTys).filter (fun (o, _) => !o.1) |>.map (·.2)
+    let outsVars := (order.filter fun o => !o.1).map fun (_, j) => B.var (3000601 + j)
+    let cids := (List.range s).map fun j => B.var (3000400 + 2 * j)
+    let body : B := allocChain news 0 (B.var hl) fun _ =>
+      B.caseOf mexp [(rNames,
+        B.con (tupleName (outsVars.length + 2 + s)) (dt :: outsTys ++ [heapTy] ++ (List.replicate s Noema.Ty.u64)) 0
+          (B.var 3000600 :: outsVars ++ [B.var hpN] ++ cids))]
+    pure { expr := body, comps := keep ++ [[(⟨hl, []⟩, id)]] ++ lazySlots.map fun i => [(⟨x.pseudoBase + i, []⟩, id)] }
+  else
   let body : B := allocChain news 0 (B.var hl) fun _ =>
     B.caseOf mexp [(rNames,
       readChain gets 0 (B.var hpN) fun envs h3 =>
@@ -785,7 +896,8 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
           (B.var 3000600 :: (order.map fun (isC, j) => if isC then envs.getD j (B.var 0) else B.var (3000601 + j)) ++ [h3]))]
   pure { expr := body, comps := mutArgs ++ [[(⟨hl, []⟩, id)]] }
 
-def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) (destTy : Option NTy := none) : Tr Plan := do
+def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) (destTy : Option NTy := none)
+    (destLoc : Option Nat := none) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
   let fmPos : List Bool := match res with
     | .item d _ =>
@@ -910,7 +1022,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
           | some (.closure cd a) => closureKind? x.t cd a != some 1 && closureHeap x.t cd
           | _ => false)
       if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
-        heapCall x di targs args kinds heapClos vtys destTy mutArgs
+        heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc
       else
       let es ← match (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false)) with
         | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
@@ -1055,11 +1167,13 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
     let destTy : Option NTy := match (placeTy x dest) with
       | .ok ty => (match valTyIx x.t 64 ty with | .ok t => some t | .error _ => none)
       | .error _ => none
-    let plan ← callTr x func args res destTy
+    let plan ← callTr x func args res destTy (if dest.projs.isEmpty then some dest.loc else none)
     match target with
     | none => pure (B.bind 3000000 plan.expr (B.fail ret "a call that does not return returned"))
     | some t => do
-      let j ← jump x live t
+      let j0 ← jump x live t
+      let sy ← syncCells x args
+      let j := sy j0
       if plan.comps.isEmpty then
         let w ← assignW x dest (B.var 3000000)
         pure (B.bind 3000000 plan.expr (w j))
@@ -1105,7 +1219,7 @@ def blockDef (x : BCtx) (live : Array Nat) (ret : NTy) (b : Nat) : List Refusal 
   match x.blocks[b]? with
   | none => ([], none)
   | some blk =>
-    let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0))
+    let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0) + x.slots.size)
     let (e1, ws) := collect (blk.stmts.map fun s => stmtTr x s.kind)
     let tm := termTr x live ret blk.term.kind
     let (e2, tms) := collect [tm]
@@ -1166,7 +1280,18 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
           | _ => false
         let seen := reachable x0.blocks
         let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
-        let (homes, fieldHomes, aliasErrs) := analyseRefs x0 blocks
+        let (slots, carry, cellErrs) := analyseCells { x0 with hLoc } blocks
+        -- a value that holds a closure in a lazy iterator is not a returned reference
+        let (homes, fieldHomes, aliasErrs0) := analyseRefs x0 blocks (fun l => !(carry.getD l []).isEmpty)
+        let aliasErrs := aliasErrs0 ++ cellErrs
+        let pseudoBase := x0.locals.size + (if isH then 1 else 0)
+        -- the cell ids are read wherever a value that holds their closures is read, and made by the call that makes them
+        let xr : List Nat → List Nat := fun rs =>
+          if slots.isEmpty then [] else
+          rs.foldl (fun acc l => (carry.getD l []).foldl (fun a s => if a.contains (pseudoBase + s) then a else a ++ [pseudoBase + s]) acc) []
+        let kl : Nat → List Nat := fun d =>
+          if slots.isEmpty then [] else
+          (List.range slots.size).filter (fun i => (slots[i]?).any (·.dest == d)) |>.map (pseudoBase + ·)
         -- writing a local that borrows a place (or holds borrowed fields) also reads the place it writes through to
         let direct : Nat → List Nat := fun l =>
           (match (homes[l]?).bind id with
@@ -1185,12 +1310,12 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
                 seenL := m :: seenL
                 work := direct m ++ work
           return seenL
-        match liveIn wrr outLocals guards x0.blocks with
+        match liveIn wrr xr kl outLocals guards x0.blocks with
         | none => { refusals := [⟨"item:liveness", path⟩] }
         | some live =>
           let xh : BCtx := { x0 with hLoc }
           let (e0, outTys) := collect (outLocals.map (localTy xh))
-          let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0, hLoc }
+          let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0, hLoc, slots, carry, pseudoBase := (if slots.isEmpty then 0 else pseudoBase) }
           let ret : NTy := match outTys with | [] => ret0 | _ => NTy.tuple (ret0 :: outTys)
           let x := { x with retTy := ret0 }
           let results := blocks.map (blockDef x live ret)
