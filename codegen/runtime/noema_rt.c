@@ -44,6 +44,17 @@
 #endif
 /* the broker (noema_broker.c, WG-6429) is built into this translation unit and calls the runtime directly */
 #define NOEMA_RT_C 1
+/* WG-6472: telemetry.  A unit built with `#define NOEMA_TEL 1` has `noema_tel.c` as the text before this file, which
+ * defines the span and counter macros; any other unit gets them empty, so it is what it was. */
+#ifndef NOEMA_TEL
+#define NTEL_BEGIN(n) ((void)0)
+#define NTEL_END(n) ((void)0)
+#define NTEL_BEGIN_ARG(n, a) ((void)0)
+#define NTEL_END_ARG(n, a) ((void)0)
+#define NTEL_COUNT(n, v) ((void)0)
+#define NTEL_ENABLED() 0
+#define NTEL_BOOT() ((void)0)
+#endif
 
 #include <stdint.h>
 #include <stdio.h>
@@ -396,6 +407,8 @@ static void gc_collect(void) {
   volatile uintptr_t here = 0;
   uintptr_t lo, a;
   size_t r;
+  NTEL_BEGIN(NT_GCCOLL);
+  NTEL_BEGIN(NT_GCMARK);
   setjmp(jb);
   lo = (uintptr_t)&here;
   if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
@@ -403,10 +416,17 @@ static void gc_collect(void) {
   for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
   for (r = 0; r < gc_ndyn; r++) gc_mark_word((uintptr_t)*gc_dyn[r]);
   gc_drain();
+  NTEL_END_ARG(NT_GCMARK, (nrt_stack_base - lo) / 1024);
+  NTEL_BEGIN(NT_GCSWEEP);
   gc_sweep();
+  NTEL_END(NT_GCSWEEP);
+  NTEL_COUNT(NT_C_GCALLOC, gc_since / 1024);
   gc_since = 0;
   gc_threshold = NRT_GC_FACTOR * gc_live > gc_base ? NRT_GC_FACTOR * gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
+  NTEL_COUNT(NT_C_GCLIVE, gc_live / 1024);
+  NTEL_COUNT(NT_C_GCFOOT, gc_footprint() / 1024);
+  NTEL_END(NT_GCCOLL);
 }
 
 /* zeroed memory of n bytes in the collected heap */
@@ -2918,6 +2938,13 @@ const char *nrt_take_switches(int *argc, char **argv) {
       }
       if (!man_done) pend_push(sw, argv[i]);
       else if (!nrt_allow(sw, argv[i])) return "authority-manifest-exceeded";
+#ifdef NOEMA_TEL
+    } else if (strcmp(argv[i], "--telemetry") == 0 || strcmp(argv[i], "--telemetry-hz") == 0) {
+      /* WG-6472: the trace file (it must lie under an --allow-write directory; checked when telemetry starts) and the sampling rate */
+      if (i + 1 >= *argc) return sw_fail(argv[i], " needs a value", "", "");
+      if (argv[i][11] == 0) ntel_set_path(argv[i + 1]); else ntel_set_hz((uint32_t)strtoul(argv[i + 1], NULL, 10));
+      i++;
+#endif
     } else if (strncmp(argv[i], "--allow-", 8) == 0) {
       return sw_fail("unknown access switch ", argv[i], "", "");
     } else if (strcmp(argv[i], "--print-authority") == 0) {

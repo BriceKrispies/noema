@@ -889,16 +889,20 @@ NX_EXEC static V nfx_mem_block(V arg) {
 
 /* an allowed file or stream request (the kinds 24 to 32 of Noema.Authority.Kind.all) */
 NX_EXEC V nfx_execute(int k, V arg) {
+  V r;
+  NTEL_BEGIN(NT_FILEOP);
   switch (k) {
-    case 24: return nfx_file_read(arg);
-    case 25: return nfx_file_write(arg);
-    case 26: return nfx_file_move(arg);
-    case 27: return nfx_file_remove(arg);
-    case 28: return nfx_read_begin(arg);
-    case 29: return nfx_read_poll();
-    case 30: return nfx_stream_write(arg);
-    case 31: return nfx_mem_read(arg);
-    case 32: return nfx_mem_block(arg);
-    default: return NULL;
+    case 24: r = nfx_file_read(arg); break;
+    case 25: r = nfx_file_write(arg); break;
+    case 26: r = nfx_file_move(arg); break;
+    case 27: r = nfx_file_remove(arg); break;
+    case 28: r = nfx_read_begin(arg); break;
+    case 29: r = nfx_read_poll(); break;
+    case 30: r = nfx_stream_write(arg); break;
+    case 31: r = nfx_mem_read(arg); break;
+    case 32: r = nfx_mem_block(arg); break;
+    default: r = NULL; break;
   }
+  NTEL_END_ARG(NT_FILEOP, k);
+  return r;
 }

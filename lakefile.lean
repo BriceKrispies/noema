@@ -387,6 +387,12 @@ lean_exe noemapecheck where
   exeName := "noema-pecheck"
   root := `NoemaShell.PeCheckMain
 
+/-- The report of a program trace (WG-6472): the trace `--telemetry FILE` of a Noema-built executable writes, read as
+span trees, gaps named by the sampler, counters and Chrome / Perfetto JSON. -/
+lean_exe noematelreport where
+  exeName := "noema-telreport"
+  root := `NoemaShell.TelReportMain
+
 /-- The NMRX v1 Rust MIR export decoded (WG-6440): byte codecs with a round-trip law, the data model, the
 decoder and the encoder (`plugins/rust/mir`).  Plugin material, never imported by `Noema`; depends on `Init`
 (and `Lean` for the law tactic). -/

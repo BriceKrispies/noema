@@ -180,6 +180,31 @@ int main(int argc, char **argv) {
   static nyn_program_envelope events[NYN_PROGRAM_MAX_RECORDS];
   static uint8_t arena[1 << 20];
   uint32_t i, bad = 0, ncmd = 0;
+#ifdef NOEMA_TEL
+  /* WG-6472: `--telemetry FILE [--telemetry-hz N]` anywhere in the arguments turns the telemetry on (the file's directory is
+   * granted for writing, as `--allow-write` does for the valley); the switches are taken out of the argument list */
+  {
+    int a = 1, o = 1;
+    while (a < argc) {
+      if ((strcmp(argv[a], "--telemetry") == 0 || strcmp(argv[a], "--telemetry-hz") == 0) && a + 1 < argc) {
+        if (argv[a][11] == 0) {
+          char dir[1024];
+          size_t n = strlen(argv[a + 1]);
+          if (n < sizeof dir) {
+            memcpy(dir, argv[a + 1], n + 1);
+            while (n > 0 && dir[n - 1] != '/' && dir[n - 1] != '\\') n -= 1;
+            if (n > 0) dir[n - 1] = 0;
+            if (!nrt_allow_write(dir)) fprintf(stderr, "dev_smoke: cannot grant %s\n", dir);
+          }
+          ntel_set_path(argv[a + 1]);
+        } else ntel_set_hz((uint32_t)strtoul(argv[a + 1], NULL, 10));
+        a += 2;
+      } else argv[o++] = argv[a++];
+    }
+    argc = o;
+    if (ntel_path[0] != 0) { fx_init(); NTEL_BOOT(); } /* the prologue installs the grants first */
+  }
+#endif
   smoke_profile_start(argc, argv);
   if (argc < 2) return 2;
   if (argc >= 4) { /* argv[2]: a recording vulkan-1.dll (plugins/nyn/harness/fakevk.c), argv[3]: its call log */
