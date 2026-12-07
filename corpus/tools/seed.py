@@ -251,8 +251,9 @@ def main(argv):
         applied = apply_schema_and_migrations(con, cfg)
         n_members = load_members(con, cfg)
         tool_rows, assets = load_tools(con, cfg)
-        n_res = load_reservations(con, cfg, tool_rows, None)
+        # Audit rows carry explicit ids, so they go in before the cancel trigger adds its own.
         n_audit = load_audit(con, cfg, assets)
+        n_res = load_reservations(con, cfg, tool_rows, None)
         n_settings = load_settings(con, cfg)
         bad = con.execute("PRAGMA foreign_key_check").fetchall()
         if bad:

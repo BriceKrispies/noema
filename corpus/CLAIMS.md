@@ -28,7 +28,7 @@ database in a new run directory.
 |---|---|
 | `fees.table` | The server's quote endpoint gives every row of the contract's fee table. |
 | `fees.three-builds-agree` | The cdylib (loaded directly) and the wasm module give identical results on the whole sweep (classes 0-4, tiers 0-3, flags 0-4, minutes 0-1441); the server (rlib, over HTTP) and the C# service (cdylib through P/Invoke, over HTTP) agree with them on the fee table and on a fixed sample of 2,000 sweep points. |
-| `fees.legacy-divergence` | The legacy JavaScript formula differs from the rule on a measured set of inputs. The set is recorded, and it changes only when one of the two formulas changes. |
+| `fees.legacy-divergence` | On the inputs where the frontend uses it (classes 0-3, tiers 0-2, flags 0-1, minutes 1-1440: 34,560 points), the legacy JavaScript formula differs from the rule on exactly the committed set `tests/acceptance/expected/legacy-divergence.json` (5,040 points when it was recorded), which includes class 0, 15 minutes, tier 2, flags 0. The set changes only when one of the two formulas changes. |
 | `fees.ledger-consistent` | For every member except member 4, the C# fee report finds no mismatches, and the ledger total equals the recomputed fees minus refunds. Member 4 shows exactly the seeded mismatch. |
 
 ## Reports and maintenance
