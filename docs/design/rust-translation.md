@@ -206,3 +206,23 @@ The returned-reference refusals left are led by `generic_array`'s `deref_mut` (t
   type-level functions are not added. If this hits a wall, kernel type-level functions are proposed, not built.
 - generic_array's iterator and builder reinterpret the layout through raw pointers and `MaybeUninit`. They become
   trusted-base objects with a stated evidence class, backed by agreement tests against the Rust crate.
+
+**The mechanism for one translation per instantiation: monomorphised instances from the exporter (owner decision,
+2026-12-07).**
+
+- The exporter also emits rustc's monomorphised instances of the generic items reached from concrete call sites, in an
+  additive NMRX section: the instance's MIR with its arguments substituted and its projections normalised, keyed by the
+  item and its arguments. The translator names an instance body `<path>@<arguments>` and calls it where the polymorphic
+  body had an unresolved call. The translator does not resolve traits or projections itself.
+- `GenericArray<T, N>` is `array T`, as `[T; N]` is. Its unsafe methods (`as_slice`, `from_slice`, the builder, its
+  `IntoIter`) are trusted-base models with a stated evidence class, backed by agreement tests against the generic_array
+  crate.
+
+**Effects and inputs on the NMIR path (owner decision, 2026-12-07; no kernel change).**
+
+- Every translated function carries its exact effect set on its innermost arrow, computed to a fixed point over the
+  call graph (as the bodies that thread the heap are).
+- A standard-library model given an effectful closure uses its `@eff` variant, which `harness/lift.py` generates with
+  the program's full effect list; a function with fewer effects is wrapped up to that list where it is passed.
+- The stated inputs (environment variables, the working directory, the canonicalize map, `available_parallelism`, the
+  clocks) are a read-only part of the threaded heap.
