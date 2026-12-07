@@ -1,0 +1,181 @@
+"use strict";
+// TypeScript checker export (WG-6541): the checked program of one tsconfig, written as a stable line format
+// (`TSX1`, see plugins/typescript/TypeScriptPlugin/Export.lean). Runs under node with the pinned typescript
+// package (`--tslib DIR`, the directory holding typescript.js) and writes one file. Nothing is downloaded.
+//
+// usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE
+//
+// Every text field is hex: lowercase hex of the UTF-16 code units, four digits per unit, so lone surrogates
+// survive. Numbers are decimal. Ids are 1-based per record kind, assigned in traversal order, so exporting the
+// same program twice gives identical bytes.
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+function flag(name) {
+  const i = process.argv.indexOf(name);
+  if (i < 0 || i + 1 >= process.argv.length) throw new Error("missing " + name);
+  return process.argv[i + 1];
+}
+
+const tslib = path.resolve(flag("--tslib"));
+const project = path.resolve(flag("--project"));
+const out = path.resolve(flag("--out"));
+const ts = require(path.join(tslib, "typescript.js"));
+
+function u16(s) {
+  let r = "";
+  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(4, "0");
+  return r;
+}
+function relPath(abs) {
+  return path.relative(path.dirname(project), abs).split(path.sep).join("/");
+}
+
+// ---- program -------------------------------------------------------------------------------------------
+const fatal = (d) => { throw new Error("tsconfig: " + ts.flattenDiagnosticMessageText(d.messageText, "\n")); };
+const parsed = ts.getParsedCommandLineOfConfigFile(project, {}, {
+  ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal,
+});
+if (!parsed) throw new Error("tsconfig did not parse");
+const options = parsed.options;
+const program = ts.createProgram({ rootNames: parsed.fileNames, options });
+const checker = program.getTypeChecker();
+const projectDir = path.dirname(project);
+const diags = ts.getPreEmitDiagnostics(program);
+
+// the checked program must be clean: a file with errors is not an export of a program that builds
+const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
+if (errors.length > 0) {
+  const d = errors[0];
+  throw new Error(`checker reports ${errors.length} error(s); first: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+}
+
+// the files of the project: its own sources (not the default library, not node_modules, not declarations
+// of another package)
+const files = program
+  .getSourceFiles()
+  .filter((sf) => !program.isSourceFileDefaultLibrary(sf) && !program.isSourceFileFromExternalLibrary(sf))
+  .filter((sf) => {
+    const abs = path.resolve(sf.fileName);
+    return abs.startsWith(projectDir + path.sep) && !abs.includes(`${path.sep}node_modules${path.sep}`);
+  })
+  .sort((a, b) => (relPath(a.fileName) < relPath(b.fileName) ? -1 : relPath(a.fileName) > relPath(b.fileName) ? 1 : 0));
+
+const fileIndex = new Map();
+files.forEach((sf, i) => fileIndex.set(sf, i + 1));
+
+const lines = [];
+lines.push("TSX1");
+lines.push(`TOOL typescript ${u16(ts.version)}`);
+lines.push(`HOST node ${u16(process.version)}`);
+// the options that decide what the program means; paths are left out (they are machine-local)
+const optionKeys = ["target", "module", "moduleResolution", "strict", "allowJs", "checkJs", "skipLibCheck", "lib", "types", "jsx"];
+lines.push(`OPTIONS ${u16(JSON.stringify(optionKeys.filter((k) => k in options).map((k) => [k, options[k]])))}`);
+
+for (const sf of files) {
+  const bytes = fs.readFileSync(sf.fileName);
+  const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+  lines.push(`FILE ${fileIndex.get(sf)} ${u16(relPath(sf.fileName))} ${sha} ${bytes.length}`);
+}
+
+// ---- types and symbols: interned in first-occurrence order -----------------------------------------------
+const typeIds = new Map();
+const typeLines = [];
+function typeId(t) {
+  if (!t) return 0;
+  let id = typeIds.get(t);
+  if (id === undefined) {
+    id = typeIds.size + 1;
+    typeIds.set(t, id);
+    const text = checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias);
+    typeLines.push(`TYPE ${id} ${u16(text)} ${t.flags}`);
+  }
+  return id;
+}
+const symIds = new Map();
+const symLines = [];
+function symbolId(s) {
+  if (!s) return 0;
+  let id = symIds.get(s);
+  if (id === undefined) {
+    id = symIds.size + 1;
+    symIds.set(s, id);
+    const decl = s.valueDeclaration || (s.declarations && s.declarations[0]);
+    const df = decl ? fileIndex.get(decl.getSourceFile()) || 0 : 0;
+    const dpos = decl ? decl.getStart(decl.getSourceFile()) : 0;
+    symLines.push(`SYM ${id} ${u16(s.getName())} ${s.flags} ${df} ${dpos}`);
+  }
+  return id;
+}
+
+// ---- nodes: pre-order, per file ------------------------------------------------------------------------
+const nodeLines = [];
+const importLines = [];
+let nodeCount = 0;
+// the canonical name of each kind: the enum has range aliases (FirstStatement, LastTemplateToken, ...) that share a
+// value with the real kind, so the alias names are skipped
+const kindNameOf = new Map();
+for (const name of Object.keys(ts.SyntaxKind)) {
+  const v = ts.SyntaxKind[name];
+  if (typeof v !== "number") continue;
+  const alias = /^(First|Last)/.test(name);
+  const cur = kindNameOf.get(v);
+  if (cur === undefined || (cur.alias && !alias)) kindNameOf.set(v, { name, alias });
+}
+const kindName = (k) => kindNameOf.get(k).name;
+
+function visit(sf, fi, n, parent) {
+  nodeCount += 1;
+  const id = nodeCount;
+  const start = n.getStart(sf);
+  const end = n.getEnd();
+  const lc = sf.getLineAndCharacterOfPosition(start);
+  let sym = 0;
+  let typ = 0;
+  if (ts.isIdentifier(n)) sym = symbolId(checker.getSymbolAtLocation(n));
+  if (ts.isExpression(n) || ts.isIdentifier(n)) typ = typeId(checker.getTypeAtLocation(n));
+  nodeLines.push(
+    `NODE ${fi} ${id} ${parent} ${kindName(n.kind)} ${start} ${end} ${lc.line + 1} ${lc.character + 1} ${n.flags} ${sym} ${typ}`
+  );
+  if (ts.isStringLiteral(n) || ts.isNumericLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
+    nodeLines.push(`TEXT ${id} ${u16(n.text)} ${u16(n.getText(sf))}`);
+  }
+  // module references: an import, an export from, a require call or a dynamic import of a literal
+  let spec = null;
+  if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
+    spec = n.moduleSpecifier.text;
+  } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments.length === 1 && ts.isStringLiteralLike(n.arguments[0])) {
+    spec = n.arguments[0].text;
+  }
+  if (spec !== null) {
+    const r = ts.resolveModuleName(spec, sf.fileName, options, ts.sys).resolvedModule;
+    let target = "-";
+    if (r && !r.isExternalLibraryImport && r.resolvedFileName) {
+      const tf = program.getSourceFile(r.resolvedFileName);
+      const ti = tf ? fileIndex.get(tf) : undefined;
+      target = ti !== undefined ? `F${ti}` : `E${u16(path.basename(r.resolvedFileName))}`;
+    } else if (r && r.isExternalLibraryImport) {
+      target = `X${u16(spec)}`;
+    } else {
+      target = `U${u16(spec)}`;
+    }
+    importLines.push(`IMPORT ${fi} ${id} ${u16(spec)} ${target}`);
+  }
+  ts.forEachChild(n, (c) => visit(sf, fi, c, id));
+}
+
+for (const sf of files) visit(sf, fileIndex.get(sf), sf, 0);
+
+// ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
+const diagLines = [];
+for (const d of diags) {
+  const fi = d.file ? fileIndex.get(d.file) || 0 : 0;
+  const pos = d.start === undefined ? 0 : d.start;
+  diagLines.push(`DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`);
+}
+
+lines.push(...typeLines, ...symLines, ...nodeLines, ...importLines, ...diagLines);
+lines.push("END");
+fs.writeFileSync(out, lines.join("\n") + "\n");
+process.stdout.write(`exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);

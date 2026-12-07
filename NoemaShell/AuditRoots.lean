@@ -84,6 +84,10 @@ import PythonPlugin.Link
 import PythonPlugin.Layer2
 import NynPlugin.NmirObjects
 import NynStore.Layer2
+import TypeScriptPlugin.Export
+import TypeScriptPlugin.Census
+import TypeScriptPlugin.Layer2
+import TypeScriptPlugin.NumStr
 
 /-!
 # Audit roots (WG-6273)

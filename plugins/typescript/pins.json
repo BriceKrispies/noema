@@ -1,0 +1,21 @@
+{
+  "task": "WG-6541",
+  "note": "Pinned tools for the TypeScript checker export and build capture. Nothing is downloaded: the packages are the offline global installs named by corpus/CONTRACT.md.",
+  "typescript": {
+    "package": "typescript",
+    "version": "5.0.2",
+    "files": {
+      "lib/typescript.js": "a7c60341ad521ea4212d623efa39e6bf3650dd6cf9626693d317a08abee1e23a",
+      "lib/tsc.js": "7a699a6df7e6e997c8d7c9c284776a60903d051e1159e92617ce01386da5b455"
+    }
+  },
+  "node": {
+    "version": "24.15.0",
+    "files": {
+      "node.exe": "3331e1ffe19874215472217c5e94f5a0c6d8e18c4ac7111d3937aa0ad5e9b4a5"
+    }
+  },
+  "lean": {
+    "toolchain": "leanprover/lean4:v4.36.0"
+  }
+}
