@@ -1,0 +1,10 @@
+{
+  "slug": "data-ledger-deliberate-mismatch",
+  "title": "One ledger row is 3 cents short for member 4 on purpose",
+  "languages": ["python", "csharp", "sql"],
+  "files": ["db/seeds/reservations.csv", "config/quarry.ini", "tools/seed.py"],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Reservation 3 (member 4, marta) has fee_cents 648 but its server ledger row says 645, written by seed.py from [fees] mismatch_cents in config/quarry.ini. The C# fee report must list exactly reservation 3 for member 4 and nothing for other members. An ingestor that trusts the ledger, or that treats the number in the ini as a fee rule, misses where the data is wrong; the ledger total and the recomputed total differ by exactly 3."
+}

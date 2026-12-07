@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-latin1-members",
+  "title": "Member seed saved as Latin-1 with accented names",
+  "languages": ["python", "sql"],
+  "files": ["db/seeds/members-latin1.csv", "tools/seed.py"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The file is Latin-1: Søren and Zoë are single bytes F8 and EB, so the file is not valid UTF-8. Decoding it as UTF-8 fails, and decoding it as UTF-8 with replacement silently stores replacement characters in members.display. seed.py decodes it as latin-1 explicitly, so the stored names are the correct Unicode code points."
+}
