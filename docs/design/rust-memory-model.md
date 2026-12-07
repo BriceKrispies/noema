@@ -13,8 +13,8 @@ and has no representation of its own:
 | Rust | Kernel |
 |---|---|
 | `&T`, `T` free of interior mutability | the value of `T` |
-| `&T`, `T` with interior mutability (`Cell`, `RefCell`, atomics, locks, `UnsafeCell`) | refused: `type:ref-to-interior-mutable`, `rvalue:borrow-interior-mutable` |
-| `&mut T` | refused: `type:mut-reference`, `rvalue:mut-borrow`, `call:mut-reference-argument`, `place:mut-reference-alias` |
+| `&T`, `T` with interior mutability (`Cell`, `RefCell`, atomics, locks, `UnsafeCell`) | `Cell`, `RefCell`, `Ref`, `RefMut` with a closed content type: a cell id into the heap (below); `Rc`/`Arc` are the shared value. Atomics, locks, `UnsafeCell`, generic content (`type:cell-generic`): refused |
+| `&mut T` | in-out parameter plus a static home (the place it borrows); a `&mut` from `RefMut::deref_mut` has the cell as home. Stored/returned/nested shapes the analysis cannot place: refused (`type:mut-reference`, `call:returned-reference`, `place:mut-reference-alias`, `call:fnmut-argument`) |
 | `*const T`, `*mut T`, `&raw`, pointer arithmetic, `transmute` | refused (`type:raw-pointer`, `rvalue:raw-pointer`, `place:deref-raw-pointer`, ...) |
 | statics, thread-locals | refused (`item:static`, `rvalue:thread-local`) |
 | `Box<T>`, `Rc<T>`, `Vec<T>`, ... | standard-library models (WG-6442); the translation only calls `rust.std.<path>` |
@@ -31,11 +31,17 @@ assumed Freeze; a call that instantiates a Freeze-assuming item with a non-Freez
 
 The alternatives were a heap with addresses (an explicit store passed through every function) and in-out parameters.
 A store makes every function effectful and every proof about a pure function a proof about a heap, which destroys the
-reason to translate to a pure kernel. In-out parameters keep functions pure: a function with `&mut` parameters returns
-its result paired with the final value of each, and the caller rebinds. That is the planned model for `&mut`. It needs a
-static analysis of which `&mut` local aliases which place (borrow elimination), and refusals for the shapes that
-escape (a `&mut` stored in a structure, returned, or captured by an FnMut closure). Until that analysis is written,
-every `&mut` is refused by name rather than approximated. No kernel change is needed for either model.
+## The hybrid and its boundary rule
+
+Values and in-out for the Freeze and `&mut` part; an explicit heap for the rest.
+
+* **Values / in-out.** A function with `&mut` parameters returns `(result, final value of each)`; the caller rebinds. A `&mut` local has a statically known home (the place it borrows) and writes through it. FnMut closures return `(result, env')` and the caller rebuilds the closure value. A body is translated this way only when the alias analysis (`analyseRefs`) places every `&mut`; otherwise it is refused by name.
+* **Heap.** `Cell<T>`/`RefCell<T>` (closed `T`) are `u64` ids into `rust.heap`, a record with one array per content type found in the workspace (`Heap.lean`). A body that touches a cell, directly or through a callee (a world fixpoint, `heapBodies`), takes the heap as its last parameter and returns it as its last result component; the heap is a pseudo-local that is always live. A `RefCell` cell holds `(T, flag)`: 0 free, n>0 shared guards, -1 mutably borrowed. `borrow` fails with `already mutably borrowed: BorrowError` when the flag is negative, `borrow_mut` with `already borrowed: BorrowMutError` when it is not 0; dropping a guard releases it.
+* **Boundary rule.** A place is on the heap side iff its type is non-Freeze (contains a cell). Everything reachable only through Freeze types and `&mut` with a known home is a value. References to cells are ids, so they can be copied and stored freely.
+* **Why faithful.** Freeze data cannot change under a shared borrow, so value copies are indistinguishable. Everything that can change under sharing is a cell, and cells are the only aliased mutable state; threading the heap sequentially orders every access exactly as the program's evaluation order does, and the flag reproduces Rust's dynamic borrow check, including its panics.
+* **Kernel gap.** There is no existential type, so a heap of generic-content cells cannot be typed; those are refused as `type:cell-generic`. A polymorphic heap would need a kernel proposal; none is made here.
+
+No kernel change is needed.
 
 ## Panics, unwinding and drop
 
