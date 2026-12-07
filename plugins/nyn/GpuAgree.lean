@@ -46,9 +46,7 @@ def snapshotOfObjs (objs : List (ObjId × SemObject)) : Snapshot :=
 def mirrorOf (objs : List (ObjId × SemObject)) (entry : String) :
     Except String Codegen.Backend.XProgram := do
   let s := snapshotOfObjs objs
-  match lower s (.ref entry []) with
-  | .error _ => throw s!"{entry} did not lower"
-  | .ok prog => NoemaTests.CBackend.xOfProgramInput prog EffectiveAuthority.none (typeTable s)
+  NoemaTests.CBackend.xOfProgramInput s (.ref entry []) EffectiveAuthority.none
 
 def hexOf (bs : List Nat) : String :=
   String.join (bs.map fun b =>

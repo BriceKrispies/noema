@@ -473,17 +473,6 @@ static char *u128_dec(U128 x, int sg, char *buf) {
   return buf;
 }
 
-static void print_list_env(V cells) {
-  int first = 1;
-  putchar('[');
-  for (V c = cells; c != NULL; c = O(c)->q) {
-    if (!first) putchar(',');
-    first = 0;
-    print_value(O(c)->p);
-  }
-  putchar(']');
-}
-
 static char *bg_dec_of(V v, uint64_t *len);
 
 static const uint8_t *bytesof(V v, uint64_t *n);
@@ -535,9 +524,7 @@ static void print_value(V v) {
       break;
     }
     case K_CLO:
-      printf("{\"clo\":%" PRIu64 ",\"env\":", o->n1);
-      print_list_env((V)o->q);
-      fputs("}", stdout);
+      printf("{\"clo\":%" PRIu64 ",\"env\":[]}", o->n1);
       break;
     case K_ARR: {
       V *xs = (V *)o->p;
@@ -615,81 +602,113 @@ static V bytes_new(uint8_t *data, uint64_t n) {
 }
 V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n); }
 
-/* ---- environments, closures, constructors ---- */
+/* ---- closures, constructors (WG-6448) ----
+ * A closure holds exactly the values its body reads.  Its object: n1 is the function index, n2 the number of
+ * captured values, p the code of the generic entry f(arg, self), and q a payload that follows the object:
+ * [0] the code of the direct entry (the generic entry for a function of one argument), [1] its arity n, then the
+ * captured values.  The direct entry takes the n arguments and then the closure itself.  Closures that capture
+ * nothing, and constructors without fields, are made once per site outside the collected heap (they point to
+ * nothing the collector must keep). */
+#define CLO_PAYLOAD_WORDS 2
+#define CLO_P(c) ((uint64_t *)O(c)->q)
 
-V nrt_env_nil(void) { return NULL; }
-V nrt_cons(V h, V t) { V r = obj(K_CELL); O(r)->p = h; O(r)->q = t; return r; }
-V nrt_env_fun(V arg, V self) { return nrt_cons(arg, nrt_cons(self, O(self)->q)); }
-
-V nrt_nth(V env, uint64_t i) {
-  for (V c = env; c != NULL; c = O(c)->q) {
-    if (i == 0) return O(c)->p;
-    i--;
-  }
-  outcome_stuck("unbound variable");
-  return NULL;
-}
-
-V nrt_clo(uint64_t idx, uint8_t *code, V env) {
-  V r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = env; return r;
-}
-
-/* the value of an environment slot nobody reads */
-static V cleared_value = NULL;
-static V cleared(void) {
-  if (cleared_value == NULL) { cleared_value = nrt_mk_unit(); nrt_root(&cleared_value); }
-  return cleared_value;
-}
-
-/* A closure that captures only the slots of `env` listed in keep[0..n) (ascending, n >= 1).  Its
- * environment runs to the last slot listed; the slots between hold a cleared value, so every index
- * the function body uses means what it meant, and nothing else of `env` is reachable from the
- * closure (a dead binding does not stay alive because a closure was made beside it). */
-V nrt_clo_keep(uint64_t idx, uint8_t *code, V env, uint64_t n, const uint64_t *keep) {
-  uint64_t last = keep[n - 1], i, k = 0;
-  V head = NULL, prev = NULL, c = env, cell, v, r;
-  for (i = 0; i <= last; i++) {
-    /* a slot past the end of `env` is one the body reads only for another field count of a
-     * `case` than this run has (the set is the union over the possible counts): nobody reads it */
-    if (c == NULL) break;
-    if (k < n && keep[k] == i) { v = O(c)->p; k++; } else v = cleared();
-    cell = nrt_cons(v, NULL);
-    if (prev == NULL) head = cell; else O(prev)->q = cell;
-    prev = cell;
-    c = O(c)->q;
-  }
-  r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = head; return r;
-}
-
-uint8_t *nrt_clo_fn(V c) {
-  if (O(c)->kind != K_CLO) outcome_stuck("application of a non-function");
-  return O(c)->p;
-}
-
-V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
-  V r = obj(K_CON);
-  V *copy = (V *)gc_alloc((n == 0 ? 1 : n) * sizeof(V));
-  if (copy == NULL) die("out of memory");
-  for (uint64_t i = 0; i < n; i++) copy[i] = fields[i];
-  O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)copy; O(r)->q = (uint8_t *)tyname;
+static V clo_make(uint64_t idx, uint8_t *code, uint64_t arity, uint8_t *coden, uint64_t n, int permanent) {
+  size_t sz = sizeof(Obj) + (CLO_PAYLOAD_WORDS + n) * sizeof(uint64_t);
+  V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  if (r == NULL) die("out of memory");
+  O(r)->kind = K_CLO; O(r)->n1 = idx; O(r)->n2 = n; O(r)->p = code;
+  O(r)->q = (uint8_t *)r + sizeof(Obj);
+  CLO_P(r)[0] = (uint64_t)(uintptr_t)coden; CLO_P(r)[1] = arity;
   return r;
 }
+/* a closure with no captured values, made once in the cell */
+V nrt_clo0(uint8_t *cell, uint64_t idx, uint8_t *code) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = clo_make(idx, code, 1, code, 0, 1);
+  return *c;
+}
+/* the function value of a global function (arity `arity`, direct entry `coden`), made once in the cell */
+V nrt_cloc(uint8_t *cell, uint64_t idx, uint8_t *code, uint64_t arity, uint8_t *coden) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = clo_make(idx, code, arity, coden, 0, 1);
+  return *c;
+}
+V nrt_cloN(uint64_t idx, uint8_t *code, uint64_t n, V *caps) {
+  V r = clo_make(idx, code, 1, code, n, 0);
+  for (uint64_t i = 0; i < n; i++) CLO_P(r)[CLO_PAYLOAD_WORDS + i] = (uint64_t)(uintptr_t)caps[i];
+  return r;
+}
+#define nrt_cap(self, k) ((V)(uintptr_t)CLO_P(self)[CLO_PAYLOAD_WORDS + (k)])
+
+/* application: a closure whose arity equals the number of arguments is entered directly */
+V nrt_apply1(V f, V x) {
+  if (O(f)->kind != K_CLO) { outcome_stuck("application of a non-function"); return NULL; }
+  return ((V (*)(V, V))(void *)O(f)->p)(x, f);
+}
+V nrt_apply2(V f, V a, V b) {
+  if (O(f)->kind == K_CLO && CLO_P(f)[1] == 2) return ((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f);
+  return nrt_apply1(nrt_apply1(f, a), b);
+}
+V nrt_apply3(V f, V a, V b, V c) {
+  if (O(f)->kind == K_CLO) {
+    uint64_t ar = CLO_P(f)[1];
+    if (ar == 3) return ((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f);
+    if (ar == 2) return nrt_apply1(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f), c);
+  }
+  return nrt_apply1(nrt_apply1(nrt_apply1(f, a), b), c);
+}
+V nrt_apply4(V f, V a, V b, V c, V d) {
+  if (O(f)->kind == K_CLO) {
+    uint64_t ar = CLO_P(f)[1];
+    if (ar == 4) return ((V (*)(V, V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, d, f);
+    if (ar == 3) return nrt_apply1(((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f), d);
+    if (ar == 2) return nrt_apply2(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f), c, d);
+  }
+  return nrt_apply1(nrt_apply1(nrt_apply1(nrt_apply1(f, a), b), c), d);
+}
+V nrt_unbound(void) { outcome_stuck("unbound variable"); return NULL; }
+
+/* a constructor object: its fields follow it */
+static V con_make(uint64_t tag, const uint8_t *tyname, uint64_t n, int permanent) {
+  size_t sz = sizeof(Obj) + n * sizeof(V);
+  V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  if (r == NULL) die("out of memory");
+  O(r)->kind = K_CON; O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)r + sizeof(Obj);
+  O(r)->q = (uint8_t *)tyname;
+  return r;
+}
+V nrt_con0(uint8_t *cell, uint64_t tag, const uint8_t *tyname) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = con_make(tag, tyname, 0, 1);
+  return *c;
+}
+V nrt_con1(uint64_t tag, const uint8_t *ty, V a) {
+  V r = con_make(tag, ty, 1, 0); ((V *)O(r)->p)[0] = a; return r;
+}
+V nrt_con2(uint64_t tag, const uint8_t *ty, V a, V b) {
+  V r = con_make(tag, ty, 2, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; return r;
+}
+V nrt_con3(uint64_t tag, const uint8_t *ty, V a, V b, V c) {
+  V r = con_make(tag, ty, 3, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; f[2] = c; return r;
+}
+V nrt_con4(uint64_t tag, const uint8_t *ty, V a, V b, V c, V d) {
+  V r = con_make(tag, ty, 4, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; f[2] = c; f[3] = d; return r;
+}
+V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
+  V r = con_make(tag, tyname, n, 0);
+  for (uint64_t i = 0; i < n; i++) ((V *)O(r)->p)[i] = fields[i];
+  return r;
+}
+#define nrt_fld(v, i) (((V *)O(v)->p)[i])
 
 uint64_t nrt_tag(V v) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
   return O(v)->n1;
 }
-
-/* the IR's `vs.reverse ++ env`: the last field is variable 0 */
-V nrt_bind(V v, V env, uint64_t arities) {
-  V r = env;
+/* the alternative the program was compiled for takes `n` fields: so does the value */
+void nrt_arity(V v, uint64_t n) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
-  /* the generated code left out of closures the slots an alternative reads only if it had a
-   * different number of fields: the arities it was compiled for are the bits of `arities` */
-  if (O(v)->n2 >= 64 || !((arities >> O(v)->n2) & 1))
-    outcome_stuck("case on a constructor whose field count the program's types do not declare");
-  for (uint64_t i = 0; i < O(v)->n2; i++) r = nrt_cons(((V *)O(v)->p)[i], r);
-  return r;
+  if (O(v)->n2 != n) outcome_stuck("case on a constructor whose field count the program's types do not declare");
 }
 
 uint8_t nrt_truth(V v) {
@@ -1888,11 +1907,8 @@ static uint64_t arr_len(V a) {
 }
 
 /* a function value applied to one argument: the generated code's convention f(arg, self) */
-static V apply1(V f, V x) {
-  if (O(f)->kind != K_CLO) outcome_stuck("application of a non-function");
-  return ((V (*)(V, V))(void *)O(f)->p)(x, f);
-}
-static V apply2(V f, V a, V b) { return apply1(apply1(f, a), b); }
+#define apply1(f, x) nrt_apply1((f), (x))
+#define apply2(f, a, b) nrt_apply2((f), (a), (b))
 
 V nrt_p_arrEmpty(void) { return arr_new(0); }
 V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
@@ -3360,10 +3376,7 @@ void nrt_lib_attach(void) {
 }
 
 /* apply the closure `f` to `a` (Codegen.Backend.Lower: `app`) */
-V nrt_lib_apply(V f, V a) {
-  uint8_t *fp = nrt_clo_fn(f);
-  return ((V (*)(V, V))fp)(a, f);
-}
+V nrt_lib_apply(V f, V a) { return nrt_apply1(f, a); }
 
 V nrt_lib_proj(V con, uint64_t i) { return ((V *)O(con)->p)[i]; }
 uint64_t nrt_lib_tag(V con) { return O(con)->n1; }

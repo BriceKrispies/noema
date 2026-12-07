@@ -44,7 +44,9 @@ inductive XExpr where
   | glob : Nat → XExpr
   /-- constructor: type name (bytes), tag, arguments -/
   | con : List Nat → Nat → List XExpr → XExpr
-  | cas : XExpr → List XExpr → XExpr
+  /-- scrutinee, the field count of each alternative's constructor (from the scrutinee's type), the
+  alternatives: alternative `k` binds `ar[k]` fields, the last one as variable 0 -/
+  | cas : XExpr → List Nat → List XExpr → XExpr
   /-- primitive: its name (a C identifier suffix), numeric parameters, arguments -/
   | prm : String → List Nat → List XExpr → XExpr
   | ifx : XExpr → XExpr → XExpr → XExpr
@@ -71,13 +73,10 @@ kinds are refused by the lowering). -/
 inductive XCap where
   | mk : Nat → XScope → XCap
 
-/-- A whole program: its lifted functions, its globals, its entry expression, and the capabilities
-of its effective authority (the runtime's authority plan, decided by `nrt_perform`), and the field
-counts of the constructors of every type the program may match on (`Noema.Compile.typeTable`):
-they bound the arities a `case` alternative is entered with, which decide the environment slots a
-closure may leave out (`Codegen.Backend.needE`).  A closure may only refer to functions before it,
-as `Noema.Compile.lower` builds the table. -/
+/-- A whole program: its lifted functions, its globals, its entry expression and the capabilities
+of its effective authority (the runtime's authority plan, decided by `nrt_perform`).  A closure may
+only refer to functions before it, as `Noema.Compile.lower` builds the table. -/
 inductive XProgram where
-  | mk : List XExpr → List XExpr → XExpr → List XCap → List (List Nat) → XProgram
+  | mk : List XExpr → List XExpr → XExpr → List XCap → XProgram
 
 end Codegen.Backend

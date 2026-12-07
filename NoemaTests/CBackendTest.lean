@@ -105,7 +105,7 @@ def prepare (repo : System.FilePath) (sub : String) (c : Case) : ExceptT String 
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  let xp ← match NoemaTests.CBackend.xOfProgram prog eff (Noema.Compile.typeTable s) with
+  let xp ← match NoemaTests.CBackend.xOfProgram s entry eff with
     | .ok x => pure x
     | .error e => throw s!"backend: {e}"
   let root := repo / "out" / sub / dirName c.name
@@ -270,10 +270,7 @@ def main (args : List String) : IO UInt32 := do
   let idS ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL input: construction: {e}"; return 1
-  let idProg ← match lower idS (.ref "ident" []) with
-    | .ok p => pure p
-    | .error _ => do IO.println "FAIL input: lowering failed"; return 1
-  let idXp ← match NoemaTests.CBackend.xOfProgramInput idProg EffectiveAuthority.none (Noema.Compile.typeTable idS) with
+  let idXp ← match NoemaTests.CBackend.xOfProgramInput idS (.ref "ident" []) EffectiveAuthority.none with
     | .ok x => pure x
     | .error e => do IO.println s!"FAIL input: backend: {e}"; return 1
   let mut failures := 0
