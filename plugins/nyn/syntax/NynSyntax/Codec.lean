@@ -1,0 +1,178 @@
+/-!
+# A byte-oriented context-mixing coder (WG-6480)
+
+The seed's compressor and decompressor.  Bitwise arithmetic coding of a byte stream, the probability of each bit a
+logistic mix of hashed-context counters.  Integer arithmetic only, so encoding and decoding replay the same model
+exactly.  `run` is the one function both directions share: in encode mode it reads the bits from the data, in decode
+mode from the code, and the model sees only the bytes already coded.
+
+`model 0` is the general-purpose model (orders 0 to 4 and 6).  `model 1` is not defined here: the name-and-structure
+model of WG-6480 is added in `NynSyntax/Model.lean` as extra contexts, so that its source is a separate, chargeable
+diff against the decoder pinned with model 0.
+-/
+namespace NynSyntax.Codec
+
+def sq33 : Array Nat :=
+  #[1, 2, 3, 6, 10, 16, 27, 45, 73, 120, 194, 310, 488, 747, 1101, 1546, 2047, 2549, 2994, 3348, 3607, 3785, 3901,
+    3975, 4022, 4050, 4068, 4079, 4085, 4089, 4092, 4093, 4094]
+
+/-- The logistic function, 12-bit probability of an 8-bit-fraction stretch value. -/
+def squash (d : Int) : Nat :=
+  if d > 2047 then 4095
+  else if d < -2047 then 0
+  else
+    let w := (d % 128).toNat
+    let i := ((d + 2048) / 128).toNat
+    (sq33[i]!  * (128 - w) + sq33[i + 1]! * w + 64) / 128
+
+/-- The inverse of `squash` as a table over 12-bit probabilities. -/
+def mkStretch : Array Int := Id.run do
+  let mut t : Array Int := Array.replicate 4096 2047
+  let mut pi := 0
+  for x in [0:4095] do
+    let xv : Int := (x : Int) - 2047
+    let v := squash xv
+    for i in [pi:v + 1] do t := t.set! i xv
+    pi := v + 1
+  return t
+
+/-- 65536 / (n + 1.6): the learning rate of a counter that has seen `n` bits. -/
+def mkRate : Array Nat := Id.run do
+  let mut t : Array Nat := #[]
+  for n in [0:1024] do t := t.push (655360 / (10 * n + 16))
+  return t
+
+structure Params where
+  /-- extra context hashes beyond the general ones, computed per byte by the model addition -/
+  nExtra : Nat := 0
+  lr : Nat := 13
+  limit : Nat := 255
+  deriving Inhabited
+
+/-- Per-byte context state of a model addition: what it has seen, updated after each coded byte. -/
+class Extra (σ : Type) where
+  init : σ
+  /-- after byte `c` was coded: the new state -/
+  update : σ → UInt8 → σ
+  /-- the extra context hashes, `nExtra` of them -/
+  ctx : σ → Array UInt32
+  /-- the mixer weight set selector (below 256) in addition to the partial byte -/
+  sel : σ → Nat
+
+/-- No addition. -/
+instance : Extra Unit where
+  init := ()
+  update _ _ := ()
+  ctx _ := #[]
+  sel _ := 0
+
+def tabBits : Nat := 22
+def tabSize : Nat := 1 <<< tabBits
+
+/-- Encode or decode `n` bytes.  Encode: `src` is the data, the result the code.  Decode: `src` is the code, the
+result the data.  `cls` gives each data byte a class in `[0:8)` for the cost table (encode only; ignored when
+decoding).  The cost table is the ideal code length in bits per class. -/
+def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) :
+    ByteArray × Array Float := Id.run do
+  let stretchT := mkStretch
+  let rate := mkRate
+  let nGen := 6
+  let nCtx := nGen + p.nExtra
+  let nIn := nCtx + 1
+  let mut t : Array UInt32 := Array.replicate (nCtx * tabSize) 0x80000000
+  let mut w : Array Int := Array.replicate (256 * 256 * nIn) 16384
+  let mut idxs : Array Nat := Array.replicate nCtx 0
+  let mut sts : Array Int := Array.replicate nIn 0
+  let mut bases : Array UInt32 := Array.replicate nCtx 0
+  let mut costs : Array Float := Array.replicate 8 0.0
+  let mut out := ByteArray.empty
+  let mut hist : UInt64 := 0
+  let mut st : σ := Extra.init
+  -- arithmetic coder
+  let mut x1 : Nat := 0
+  let mut x2 : Nat := 0xffffffff
+  let mut x : Nat := 0
+  let mut pos := 0
+  if !enc then
+    for _ in [0:4] do
+      x := (x <<< 8) ||| (src[pos]?.getD 0).toNat
+      pos := pos + 1
+  for bi in [0:n] do
+    -- the per-byte context hashes
+    let ex := Extra.ctx st
+    let sel := Extra.sel st
+    for i in [1:nGen] do
+      let nb := if i == 5 then 6 else i
+      let o : UInt64 := hist &&& (((1 : UInt64) <<< (8 * nb).toUInt64) - 1)
+      let lo : UInt32 := o.toUInt32
+      let hi : UInt32 := (o >>> (32 : UInt64)).toUInt32
+      let k1 : UInt32 := 0x2F0B4C27
+      let k2 : UInt32 := 0x61C88647
+      let k3 : UInt32 := 0x3C6EF372
+      let k4 : UInt32 := 0x9E3779B1
+      let h : UInt32 := (lo * k1 + hi * k2 + (UInt32.ofNat i) * k3) * k4
+      bases := bases.set! i h
+    for j in [0:p.nExtra] do
+      bases := bases.set! (nGen + j) (((ex[j]?.getD 0) + UInt32.ofNat (nGen + j) * (0x3C6EF372 : UInt32)) * (0x9E3779B1 : UInt32))
+    let mut c0 : Nat := 1
+    let dataByte : Nat := if enc then (src[bi]?.getD 0).toNat else 0
+    for bit in [0:8] do
+      -- the counters' predictions
+      for i in [0:nCtx] do
+        let idx :=
+          if i == 0 then c0
+          else (((bases[i]! + (UInt32.ofNat c0) * (0x6F4F2A55 : UInt32)) * (0x9E3779B1 : UInt32)) >>> (UInt32.ofNat (32 - tabBits))).toNat
+        let ix := i * tabSize + idx
+        idxs := idxs.set! i ix
+        let v := t[ix]!
+        sts := sts.set! i (stretchT[(v >>> 20).toNat]!)
+      sts := sts.set! nCtx 256
+      let wbase := (sel * 256 + c0) * nIn
+      let mut dot : Int := 0
+      for i in [0:nIn] do dot := dot + w[wbase + i]! * sts[i]!
+      let pr0 := squash (dot >>> 16)
+      let pr := if pr0 < 1 then 1 else if pr0 > 4095 then 4095 else pr0
+      let xmid := x1 + ((x2 - x1) >>> 12) * pr
+      let y : Nat :=
+        if enc then (dataByte >>> (7 - bit)) &&& 1
+        else if x ≤ xmid then 1 else 0
+      if enc then
+        let py : Float := if y == 1 then pr.toFloat / 4096.0 else 1.0 - pr.toFloat / 4096.0
+        let k := (cls[bi]?.getD 0).toNat % 8
+        costs := costs.set! k (costs[k]! - Float.log2 py)
+      if y == 1 then x2 := xmid else x1 := xmid + 1
+      while ((x1 ^^^ x2) &&& 0xff000000) == 0 do
+        if enc then out := out.push (x2 >>> 24).toUInt8
+        else
+          x := ((x <<< 8) &&& 0xffffffff) ||| (src[pos]?.getD 0).toNat
+          pos := pos + 1
+        x1 := (x1 <<< 8) &&& 0xffffffff
+        x2 := ((x2 <<< 8) &&& 0xffffffff) ||| 255
+      -- learn
+      let err : Int := ((y : Int) <<< 12) - (pr : Int)
+      for i in [0:nIn] do
+        w := w.set! (wbase + i) (w[wbase + i]! + ((sts[i]! * err) >>> p.lr))
+      for i in [0:nCtx] do
+        let ix := idxs[i]!
+        let v := t[ix]!
+        let cnt := (v &&& 1023).toNat
+        let p22 := (v >>> 10).toNat
+        let r := rate[cnt]!
+        let p22' :=
+          if y == 1 then p22 + (((4194303 - p22) * r) >>> 16)
+          else p22 - ((p22 * r) >>> 16)
+        let cnt' := if cnt < p.limit then cnt + 1 else cnt
+        t := t.set! ix (UInt32.ofNat ((p22' <<< 10) ||| cnt'))
+      c0 := (c0 <<< 1) ||| y
+    let byte := (c0 &&& 255).toUInt8
+    if !enc then out := out.push byte
+    hist := (hist <<< 8) ||| byte.toUInt64
+    st := Extra.update st byte
+  if enc then
+    out := out.push (x1 >>> 24).toUInt8
+    out := out.push ((x1 >>> 16) &&& 255).toUInt8
+    out := out.push ((x1 >>> 8) &&& 255).toUInt8
+    out := out.push (x1 &&& 255).toUInt8
+  return (out, costs)
+
+end NynSyntax.Codec

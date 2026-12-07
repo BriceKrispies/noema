@@ -1,5 +1,7 @@
 import NynSyntax.Census
 import NynSyntax.Keys
+import NynSyntax.Print
+import NynSyntax.Seed
 import NynStore.Model
 import NynStore.Link
 import NynPlugin.NMIR
@@ -33,6 +35,8 @@ structure Cfg where
   message : String := "WG-6469: nyn sources as syntax objects"
   out : String := ""
   md : String := ""
+  seed : String := ""
+  model : Nat := 0
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -43,6 +47,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--name" :: v :: r, c => parseArgs r { c with name := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
   | "--md" :: v :: r, c => parseArgs r { c with md := v }
+  | "--seed" :: v :: r, c => parseArgs r { c with seed := v }
+  | "--model" :: v :: r, c => parseArgs r { c with model := v.toNat?.getD 0 }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
 
@@ -225,6 +231,14 @@ def headSnapshot (sv : Server) : Except String (List (ObjId × SemObject)) := do
 /-- The package files of the programs: `<program>/nyn.package`. -/
 def packageFiles : List String := programs.map (· ++ "/nyn.package")
 
+/-- The snapshot id of the head revision. -/
+def snapshotHex (sv : Server) : String :=
+  match sv.api.store.head Store.mainBranch with
+  | some r => match sv.api.store.getRev r with
+    | some rv => rv.snapId.hex
+    | none => "none"
+  | none => "none"
+
 /-! ## commit -/
 
 def commit (c : Cfg) : IO UInt32 := do
@@ -307,6 +321,7 @@ def commit (c : Cfg) : IO UInt32 := do
   IO.println s!"commit: {nFiles} files ({srcBytes} source bytes), {nItems} item objects, {pkgs.size} package files, {n} transactions, {sent} objects sent ({sentBytes} request bytes)"
   IO.println s!"reuse: {reused} of {sent} objects were already in the head revision at the same content id"
   IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
+  IO.println s!"snapshot {snapshotHex st}"
   Sqlite.close db
   return 0
 
@@ -533,6 +548,92 @@ def check (c : Cfg) : IO UInt32 := do
   for (f, i) in ce.unresolved.toList.take 20 do IO.println s!"  unresolved import {i} in {f}"
   return if bad.isEmpty then 0 else 1
 
+
+/-! ## canonical form (WG-6480) -/
+
+/-- Write the canonical text of every census file under `--out` (the package files are copied unchanged), and check:
+the canonical text keeps every non-trivia token, printing it again gives the same bytes, and it parses and prints
+back losslessly. -/
+def canonCmd (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let mut bad : Array String := #[]
+  let mut inBytes := 0
+  let mut outBytes := 0
+  let mut files := 0
+  for f in ce.files do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
+    let o := canon b
+    inBytes := inBytes + b.size
+    outBytes := outBytes + o.size
+    files := files + 1
+    if sigTokens o != sigTokens b then bad := bad.push s!"{f}: tokens differ"
+    if canon o != o then bad := bad.push s!"{f}: not idempotent"
+    if (parse o).print != o then bad := bad.push s!"{f}: canonical text does not read back through the item cut"
+    unless c.out.isEmpty do
+      let dest : System.FilePath := c.out ++ "/" ++ f
+      if let some pp := dest.parent then IO.FS.createDirAll pp
+      IO.FS.writeBinFile dest o
+  unless c.out.isEmpty do
+    for pf in packageFiles do
+      let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
+      let dest : System.FilePath := c.out ++ "/" ++ pf
+      if let some pp := dest.parent then IO.FS.createDirAll pp
+      IO.FS.writeBinFile dest b
+  IO.println s!"canon: {files} files, {inBytes} bytes -> {outBytes} bytes, failures {bad.size}"
+  for m in bad.toList.take 40 do IO.println s!"  {m}"
+  return if bad.isEmpty then 0 else 1
+
+
+/-! ## seeds (WG-6480) -/
+
+/-- Make a seed from the canonical files under `--base`. -/
+def seedMake (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let mut files : Array (String × ByteArray × Bool) := #[]
+  for f in ce.files do files := files.push (f, ← IO.FS.readBinFile (c.base ++ "/" ++ f), true)
+  for pf in packageFiles do files := files.push (pf, ← IO.FS.readBinFile (c.base ++ "/" ++ pf), false)
+  match Seed.buildStream files with
+  | .error e => do IO.eprintln e; return 1
+  | .ok (stream, cls) =>
+    let t0 ← IO.monoMsNow
+    let (code, costs) := match c.model with
+      | _ => Codec.run (σ := Unit) {} true stream stream.size cls
+    let t1 ← IO.monoMsNow
+    let seed := Seed.pack c.model.toUInt8 stream.size code
+    IO.FS.writeBinFile c.out seed
+    IO.println s!"seed: {files.size} files, stream {stream.size} bytes, code {code.size} bytes, seed file {seed.size} bytes, {t1 - t0} ms"
+    let names := ["names", "structure", "literals", "manifest"]
+    for i in [0:4] do
+      IO.println s!"  cost {names[i]!}: {costs[i]! / 8.0} bytes"
+    return 0
+
+/-- Expand a seed to the canonical files under `--out`, then commit them to the store at `--db` and print the
+snapshot id.  Reads only the seed file. -/
+def seedExpand (c : Cfg) : IO UInt32 := do
+  let b ← IO.FS.readBinFile c.seed
+  match Seed.unpack b with
+  | .error e => do IO.eprintln e; return 1
+  | .ok (model, n, code) =>
+    let t0 ← IO.monoMsNow
+    let (stream, _) := match model with
+      | _ => Codec.run (σ := Unit) {} false code n ByteArray.empty
+    let t1 ← IO.monoMsNow
+    match Seed.parseStream stream with
+    | .error e => do IO.eprintln e; return 1
+    | .ok files =>
+      for (path, bytes) in files do
+        let dest : System.FilePath := c.out ++ "/" ++ path
+        if let some pp := dest.parent then IO.FS.createDirAll pp
+        IO.FS.writeBinFile dest bytes
+      IO.println s!"expand: {files.size} files, stream {stream.size} bytes, decoded in {t1 - t0} ms"
+      commit { c with base := c.out }
+
+def snapshotCmd (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  IO.println s!"snapshot {snapshotHex sv}"
+  Sqlite.close db
+  return 0
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | "census" :: r => census (parseArgs r {})
@@ -540,6 +641,10 @@ def main (args : List String) : IO UInt32 :=
   | "commit" :: r => commit (parseArgs r {})
   | "print" :: r => printBack (parseArgs r {})
   | "link" :: r => link (parseArgs r {})
+  | "canon" :: r => canonCmd (parseArgs r {})
+  | "snapshot" :: r => snapshotCmd (parseArgs r {})
+  | "seed" :: "make" :: r => seedMake (parseArgs r {})
+  | "seed" :: "expand" :: r => seedExpand (parseArgs r {})
   | "nmir" :: f :: _ => do
     let b ← IO.FS.readBinFile f
     match NynPlugin.NMIR.decode b with
