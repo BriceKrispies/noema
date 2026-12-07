@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quarry</title>
+  <link rel="icon" href="./assets/favicon.ico">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/src/Three.js",
+      "fflate": "./vendor/fflate/esm/browser.js",
+      "nanoid": "./vendor/nanoid/index.browser.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="./styles/layers.css">
+  <!--[if IE]><link rel="stylesheet" href="./styles/base.css"><![endif]-->
+  <style>
+    /* critical: keep the tool list readable before the stylesheet arrives */
+    .tool-list { display: grid; gap: 0.5rem; }
+    [data-state="busy"] { cursor: progress; }
+  </style>
+  <script>window.QUARRY_BOOT = { page: "index", appTitle: "Quarry" };</script>
+</head>
+<body>
+  <header class="site-head">
+    <h1 id="app-title">Quarry</h1>
+    <nav><a href="#/">Tools</a> · <a href="#/quote">Quote</a> · <a href="./admin.html">Admin</a></nav>
+    <button type="button" class="ghost" onclick="legacyDispatch(this)" data-action="refreshTools">Refresh</button>
+    <svg class="icon" viewBox="0 0 16 16" role="img" aria-label="bolt">
+      <style>.bolt { fill: #e0a800; } @media (prefers-color-scheme: dark) { .bolt { fill: #ffd34d; } }</style>
+      <path class="bolt" d="M9 1 3 9h4l-1 6 6-8H8z"/>
+    </svg>
+  </header>
+  <noscript><p class="notice">Quarry needs JavaScript to show tools and fees.</p></noscript>
+  <p id="banner" class="hint"></p>
+  <main>
+    <section aria-labelledby="tools-h">
+      <h2 id="tools-h">Tools</h2>
+      <ul id="tool-list" class="tool-list"></ul>
+    </section>
+    <section aria-labelledby="book-h">
+      <h2 id="book-h">Reserve</h2>
+      <form id="reserve-form" class="reserve-form" autocomplete="off">
+        <label>Tool <select id="tool-select" name="toolId"></select></label>
+        <label>Member <input id="member-id" name="memberId" type="number" min="1" value="1"></label>
+        <label>Starts <input name="startsAt" type="datetime-local" required></label>
+        <label>Ends <input name="endsAt" type="datetime-local" required></label>
+        <fieldset class="flags">
+          <legend>Options</legend>
+          <label><input type="checkbox" name="weekend"> Weekend rate</label>
+          <label><input type="checkbox" name="waived"> Waived</label>
+        </fieldset>
+        <button type="submit">Book</button>
+        <button type="button" data-action="showFeePreview" onclick="legacyDispatch(this)">Legacy preview</button>
+        <output id="reserve-status" aria-live="polite"></output>
+        <output id="legacy-out"></output>
+      </form>
+      <quarry-fee-preview data-element="quarry-fee-preview" id="fee-preview"></quarry-fee-preview>
+      <p>Balance: <output id="balance">…</output></p>
+      <h3>My reservations</h3>
+      <ul id="my-reservations" class="reservations"></ul>
+      <quarry-sparkline data-element="quarry-sparkline" data-values="1,4,2,8" class="sep" data-sep="&amp; " style="--note: &quot;a &amp; b&quot;; --badge: url(&quot;./assets/favicon.ico&quot;)"></quarry-sparkline>
+    </section>
+  </main>
+
+  <template id="tool-row">
+    <li class="tool-row"><span class="tool-name"></span> <span class="tool-loc"></span></li>
+  </template>
+  <script type="text/x-template" id="fee-hint">
+    <p class="hint">Fee: {{cents}} cents</p>
+  </script>
+
+  <script type="module">
+    import { boot } from "./dist/pages/index-page.js";
+    boot(document);
+  </script>
+  <script src="./legacy/legacy.js"></script>
+</body>
+</html>
