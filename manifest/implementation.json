@@ -1738,9 +1738,10 @@
    "limitations":
    ["98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
     "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
-    "Trait bounds are explicit dictionary arguments and type parameters are the needed ones only: the translation does not yet call models that way (plugins/rust/std/NAMING.md, conflicts 1 and 2)",
+    "Trait bounds are explicit dictionary arguments passed by the translation (plugins/rust/std/NAMING.md); type arguments are found by the translation by unification",
     "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
-    "Models are checked by the kernel checker and by agreement tests, not proven"],
+    "Models are checked by the kernel checker and by agreement tests, not proven",
+    "Returned &mut (deref_mut, get_mut, index_mut, iter_mut, the entry API) and the DebugStruct/DebugTuple builders wait for the translation's place lowering"],
    "capability":
    "Rust standard-library models as Noema definitions (Option, Result, integers, Vec, slices, str, String, iterators, comparison and conversion traits, BTreeMap/BTreeSet, smart pointers, chars, byte conversions, deques)"},
   {"status": "implemented",
@@ -1776,9 +1777,37 @@
    "modules": ["plugins/rust/std/models/99_refusals.nm"],
    "limitations": ["Each reason names the core capability that would close it"],
    "capability":
-   "Named refusals for items needing places, interior mutability, uninitialised memory, layout queries, state-mutating closures or Unicode tables"}],
+   "Named refusals for items needing places, interior mutability, uninitialised memory, layout queries, state-mutating closures or Unicode tables"},
+  {"status": "implemented",
+   "source": "WG-6442.json",
+   "modules":
+   ["plugins/rust/std/models/94_heapsupport.nm",
+    "plugins/rust/std/models/95_heap.nm",
+    "plugins/rust/std/harness/lift.py"],
+   "limitations":
+   ["Agreement is shown with closures that push into a captured log, over iterator chains, Option, Result, bool, Ordering, sort_by, retain, extend, from_fn",
+    "next_back of skip, take, enumerate, zip, scan, take_while, skip_while and map_while runs the iterator forward; rposition after a closure adapter, ExactSizeIterator::len and Take::nth are not exact; sorts above 20 items do not run std's comparison sequence"],
+   "capability":
+   "Heap-threading variants (rust.std.<id>@heap) of the higher-order models, generated mechanically from the pure models by plugins/rust/std/harness/lift.py: closures that write their captures run in Rust's order with the heap passed through each call"},
+  {"status": "implemented",
+   "source": "WG-6469.json",
+   "modules":
+   ["NynSyntax.Lex",
+    "NynSyntax.Tree",
+    "NynSyntax.Parse",
+    "NynSyntax.Keys",
+    "NynSyntax.Census",
+    "NynStore.Model",
+    "NynStore.Link",
+    "NynSyntaxMain"],
+   "limitations":
+   ["items are cut and classified from tokens and brackets; expressions inside an item are bracket groups of tokens, not an expression tree",
+    "the bake programs have no NMIR in Noema yet (WG-6470), so their function items carry no link",
+    "store load time is dominated by decoding and verifying object bytes (WG-6436)"],
+   "capability":
+   "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 211,
-  "exported_theorems": 1948,
-  "constants_audited": 39137}}
+  "modules_audited": 218,
+  "exported_theorems": 1952,
+  "constants_audited": 39985}}

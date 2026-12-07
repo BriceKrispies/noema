@@ -451,3 +451,22 @@ lean_exe noemaruststd where
   srcDir := "plugins/rust/std"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Lossless nyn syntax (WG-6469): the lexer, the bracket groups and the cut into top-level items
+(`plugins/nyn/syntax`).  Plugin material, never imported by `Noema`; depends on `Init` only. -/
+lean_lib NynSyntax where
+  srcDir := "plugins/nyn/syntax"
+  globs := #[.submodules `NynSyntax]
+
+/-- The nyn sources in the Noema store (WG-6469): the value-object model of the syntax items. -/
+lean_lib NynStore where
+  srcDir := "plugins/nyn/syntax"
+  globs := #[.submodules `NynStore]
+
+/-- Census, round trip, commit, print and link of nyn sources (WG-6469). -/
+lean_exe noemanynsyntax where
+  exeName := "noema-nyn-syntax"
+  root := `NynSyntaxMain
+  srcDir := "plugins/nyn/syntax"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

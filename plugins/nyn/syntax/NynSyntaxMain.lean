@@ -1,0 +1,554 @@
+import NynSyntax.Census
+import NynSyntax.Keys
+import NynStore.Model
+import NynStore.Link
+import NynPlugin.NMIR
+import NoemaShell.Shell
+import Std.Data.HashMap
+import Std.Data.HashSet
+/-!
+# `noema-nyn-syntax` (WG-6469)
+
+```
+noema-nyn-syntax census --base DIR [--out census.tsv] [--md census.md]
+noema-nyn-syntax check  --base DIR
+```
+-/
+open Noema Noema.Json Noema.Api NoemaShell NynSyntax NynStore
+
+def programs : List String :=
+  ["tools/nemora_render", "tools/nemora_kernels", "tools/valley_export", "tools/bake_assets",
+   "tools/world_index_valley", "tools/bake_textures", "tools/bake_placement", "tools/bake_terrain",
+   "tools/bake_aggregates", "tools/bake_impostor"]
+
+/-- Source directories named by WG-6469 that no program of the valley chain compiles. -/
+def extraDirs : List String := ["engine/bake_light/src"]
+
+structure Cfg where
+  base : String := ""
+  db : String := ""
+  nmir : String := ""
+  name : String := "nemora_render"
+  batch : Nat := 25
+  message : String := "WG-6469: nyn sources as syntax objects"
+  out : String := ""
+  md : String := ""
+  rest : List String := []
+
+def parseArgs : List String → Cfg → Cfg
+  | "--base" :: v :: r, c => parseArgs r { c with base := v }
+  | "--out" :: v :: r, c => parseArgs r { c with out := v }
+  | "--db" :: v :: r, c => parseArgs r { c with db := v }
+  | "--nmir" :: v :: r, c => parseArgs r { c with nmir := v }
+  | "--name" :: v :: r, c => parseArgs r { c with name := v }
+  | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
+  | "--md" :: v :: r, c => parseArgs r { c with md := v }
+  | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
+  | [], c => c
+
+/-- Every `.nyn` file at or below `dir` (relative to `base`), relative paths, sorted. -/
+def listNyn (base : String) (dir : String) : IO (Array String) := do
+  let mut found : Array String := #[]
+  let mut pending : List String := [dir]
+  for _ in [0:100000] do
+    match pending with
+    | [] => pure ()
+    | d :: rest =>
+      pending := rest
+      let ents ← (System.FilePath.readDir (base ++ "/" ++ d))
+      for e in ents do
+        let rel := d ++ "/" ++ e.fileName
+        if ← System.FilePath.isDir e.path then pending := rel :: pending
+        else if e.fileName.endsWith ".nyn" then found := found.push rel
+  return found.qsort (· < ·)
+
+structure Prog where
+  dir : String
+  root : String
+  srcDirs : Array String
+  files : Array String
+
+structure FileInfo where
+  path : String
+  bytes : Nat
+  module : String
+  imports : Array String
+
+def readFileInfo (base path : String) : IO (FileInfo × ByteArray) := do
+  let b ← IO.FS.readBinFile (base ++ "/" ++ path)
+  let p := parse b
+  let imps := p.items.filterMap fun it => if it.kind == "import" then some it.name else none
+  return ({ path, bytes := b.size, module := p.module, imports := imps }, b)
+
+structure Census where
+  files : Array String
+  progs : Array Prog
+  uses : Std.HashMap String (Array String)
+  infos : Std.HashMap String FileInfo
+  reached : Std.HashMap String (Array String)
+  totalReach : Std.HashSet String
+  extra : Array String
+  unresolved : Array (String × String)
+
+def computeCensus (c : Cfg) : IO Census := do
+  -- programs
+  let mut progs : Array Prog := #[]
+  for d in programs do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ d ++ "/build.nyn")
+    let bd := buildDecl b
+    let dirs := bd.dirs.map (resolveDir d)
+    let mut files : Array String := #[]
+    for sd in dirs do files := files ++ (← listNyn c.base sd)
+    progs := progs.push { dir := d, root := bd.root, srcDirs := dirs, files := (files.qsort (· < ·)) }
+  let mut extra : Array String := #[]
+  for d in extraDirs do extra := extra ++ (← listNyn c.base d)
+  -- the union of files, with the programs that compile each
+  let mut uses : Std.HashMap String (Array String) := {}
+  for p in progs do
+    for f in p.files do uses := uses.insert f ((uses.getD f #[]).push p.dir)
+  for f in extra do uses := uses.insert f ((uses.getD f #[]).push "engine/bake_light")
+  let all := (uses.toArray.map (·.1)).qsort (· < ·)
+  let buildFiles := programs.map (· ++ "/build.nyn")
+  let allWithBuild := (all ++ buildFiles.toArray).qsort (· < ·)
+  -- module map
+  let mut infos : Std.HashMap String FileInfo := {}
+  let mut modOf : Std.HashMap String String := {}
+  for f in allWithBuild do
+    let (fi, _) ← readFileInfo c.base f
+    infos := infos.insert f fi
+    if fi.module != "" then modOf := modOf.insert fi.module f
+  -- reachability per program
+  let mut reached : Std.HashMap String (Array String) := {}
+  let mut totalReach : Std.HashSet String := {}
+  for p in progs do
+    let mut seen : Std.HashSet String := {}
+    let mut queue : List String := [p.root, "program.wire"]
+    for _ in [0:100000] do
+      match queue with
+      | [] => pure ()
+      | m :: rest =>
+        queue := rest
+        if !seen.contains m then
+          seen := seen.insert m
+          match modOf.get? m with
+          | none => pure ()
+          | some f =>
+            for imp in (infos.get? f).map (·.imports) |>.getD #[] do
+              match importTarget (fun x => modOf.contains x) imp with
+              | some t => queue := t :: queue
+              | none => pure ()
+    let files := (seen.toList.filterMap fun m => modOf.get? m).toArray.qsort (· < ·)
+    reached := reached.insert p.dir files
+    for f in files do totalReach := totalReach.insert f
+  let mut unresolved : Array (String × String) := #[]
+  for f in allWithBuild do
+    for imp in ((infos.get? f).map (·.imports)).getD #[] do
+      if (importTarget (fun x => modOf.contains x) imp).isNone then unresolved := unresolved.push (f, imp)
+  return { files := allWithBuild, progs, uses, infos, reached, totalReach, extra, unresolved }
+
+def census (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let { files := allWithBuild, progs, uses, infos, reached, totalReach, extra, unresolved } := ce
+  let buildFiles := programs.map (· ++ "/build.nyn")
+  let all := allWithBuild.filter fun f => !buildFiles.contains f
+  -- the report
+  let mut md := ""
+  md := md ++ "| program | root module | source directories | files compiled | bytes | files reached from the root | bytes reached |\n|---|---|---|---|---|---|---|\n"
+  for p in progs do
+    let bytes := p.files.foldl (fun a f => a + ((infos.get? f).map (·.bytes) |>.getD 0)) 0
+    let rf := reached.getD p.dir #[]
+    let rbytes := rf.foldl (fun a f => a + ((infos.get? f).map (·.bytes) |>.getD 0)) 0
+    md := md ++ s!"| `{p.dir}` | `{p.root}` | {p.srcDirs.size} | {p.files.size} | {bytes} | {rf.size} | {rbytes} |\n"
+  let totalBytes := all.foldl (fun a f => a + ((infos.get? f).map (·.bytes) |>.getD 0)) 0
+  let buildBytes := buildFiles.foldl (fun a f => a + ((infos.get? f).map (·.bytes) |>.getD 0)) 0
+  md := md ++ s!"\nunique source files {all.size} ({totalBytes} bytes), of which {extra.size} only in the extra directories; build.nyn files {buildFiles.length} ({buildBytes} bytes); reached from some root {totalReach.size}\n"
+  md := md ++ s!"imports that name no module of the census: {unresolved.size}
+"
+  IO.println md
+  unless c.md.isEmpty do IO.FS.writeFile c.md md
+  unless c.out.isEmpty do
+    let mut tsv := "path\tbytes\tmodule\treached\tprograms\n"
+    for f in allWithBuild do
+      let fi := (infos.get? f).getD { path := f, bytes := 0, module := "", imports := #[] }
+      let isBuild := programs.any (f == · ++ "/build.nyn")
+      tsv := tsv ++ s!"{f}\t{fi.bytes}\t{fi.module}\t{if totalReach.contains f then "yes" else if isBuild then "build" else "no"}\t{",".intercalate ((uses.getD f #[]).toList.map fun d => (d.splitOn "/").getLast!)}\n"
+    IO.FS.writeFile c.out tsv
+  return 0
+
+
+/-! ## The store -/
+
+def req (id : Nat) (method : String) (params : J) : String :=
+  (J.obj [("jsonrpc", .str "2.0"), ("id", .num id), ("method", .str method), ("params", params)]).render
+
+def resultOf (resp : String) : J :=
+  match parse resp with
+  | .ok j => (j.get? "result").getD j
+  | .error _ => .null
+
+def errorOf (resp : String) : Option String :=
+  match parse resp with
+  | .ok j => (j.get? "error").map (·.render)
+  | .error e => some s!"unparsed response: {e}"
+
+def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
+
+def call (h : Rpc.Hooks) (st : Server) (id : Nat) (method : String) (params : J) : IO (Server × Except String J) := do
+  let (st', resp) ← Rpc.step h st (req id method params)
+  match errorOf resp with
+  | some e => return (st', .error s!"{method}: {cut e 600}")
+  | none => return (st', .ok (resultOf resp))
+
+def storeCounts (db : Sqlite.Db) : IO (Nat × Nat) := do
+  let q (s : String) : IO Nat := do
+    let rows ← orFail (Store.sql db s)
+    pure ((rows[0]?.bind (·[0]?)).bind (·.bind String.toNat?) |>.getD 0)
+  return (← q "SELECT COUNT(*) FROM objects", ← q "SELECT COALESCE(SUM(LENGTH(bytes)), 0) FROM objects")
+
+def fileSize (p : String) : IO Nat := do
+  try pure (← System.FilePath.metadata p).byteSize.toNat catch _ => pure 0
+
+def chunks (n : Nat) (xs : List α) : List (List α) :=
+  go (xs.length + 1) xs
+where
+  go : Nat → List α → List (List α)
+    | 0, _ => []
+    | _, [] => []
+    | f + 1, ys => ys.take (max n 1) :: go f (ys.drop (max n 1))
+
+/-- The head revision's objects. -/
+def headSnapshot (sv : Server) : Except String (List (ObjId × SemObject)) := do
+  let some r := sv.api.store.head Store.mainBranch | throw "no head revision"
+  let some rv := sv.api.store.getRev r | throw "no head revision"
+  return rv.snapshot.entries
+
+/-- The package files of the programs: `<program>/nyn.package`. -/
+def packageFiles : List String := programs.map (· ++ "/nyn.package")
+
+/-! ## commit -/
+
+def commit (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let (rows0, bytes0) ← storeCounts db
+  let head := sv0.api.store.head Store.mainBranch
+  let existing (id : ObjId) : Option String := do
+    let r ← head
+    let rv ← sv0.api.store.getRev r
+    let o ← rv.snapshot.get? id
+    some (Hash.contentIdOf o).hex
+  let kindsObj : ObjId × SemObject := (kindsId, .value ⟨namesTy, namesD kindNames⟩)
+  let mut st := sv0
+  let mut n := 1
+  let mut reused := 0
+  let mut sent := 0
+  let mut sentBytes := 0
+  let mut srcBytes := 0
+  let mut nItems := 0
+  let mut nFiles := 0
+  let mut taken : Std.HashMap String Nat := {}
+  let mut pending : List (List (ObjId × SemObject)) := [typeObjects ++ [kindsObj]]
+  for batch in chunks c.batch ce.files.toList do
+    let mut objs : Array (ObjId × SemObject) := #[]
+    for f in batch do
+      let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
+      let p := parse b
+      let mod := moduleOf f p
+      let (keys, t') := itemKeys mod p.items taken
+      taken := t'
+      -- every item and the skeleton must read back to the file's bytes before anything is sent
+      let skel := fileD mod (partsD p.items keys p.tail)
+      for i in [0:p.items.size] do
+        let it := p.items[i]!
+        let d := itemD it
+        match itemBytes? d with
+        | some o => if o != it.attached ++ it.core ++ it.trailing then do IO.eprintln s!"{f}: item {keys[i]!} does not read back"; return 1
+        | none => do IO.eprintln s!"{f}: item {keys[i]!} is not a syntax item"; return 1
+        objs := objs.push (itemId keys[i]!, .value ⟨.adt tItem [], d⟩)
+        nItems := nItems + 1
+      if (fileParts? skel).isNone then do IO.eprintln s!"{f}: skeleton does not read back"; return 1
+      objs := objs.push (fileId f, .value ⟨.adt tFile [], skel⟩)
+      nFiles := nFiles + 1
+      srcBytes := srcBytes + b.size
+    pending := pending ++ [objs.toList]
+    for grp in pending do
+      let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+      for (id, o) in grp do
+        if existing id == some (Hash.contentIdOf o).hex then reused := reused + 1
+      sent := sent + grp.length
+      let params := J.obj [("message", .str c.message), ("ops", .arr ops)]
+      let sz := (req n "txn.commit" params).utf8ByteSize
+      sentBytes := sentBytes + sz
+      let k0 ← IO.monoMsNow
+      let (st', r) ← call hooks st n "txn.commit" params
+      let k1 ← IO.monoMsNow
+      IO.eprintln s!"  txn {n}: {grp.length} objects, {sz} bytes, {k1 - k0} ms"
+      n := n + 1
+      match r with
+      | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+      | .ok _ => st := st'
+    pending := []
+  -- the package files
+  let mut pkgs : Array (ObjId × SemObject) := #[]
+  for pf in packageFiles do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
+    pkgs := pkgs.push (textId pf, .value ⟨.adt tText [], .con tText 0 [.lit (.bytes b)]⟩)
+  let ops := pkgs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+  for (id, o) in pkgs do
+    if existing id == some (Hash.contentIdOf o).hex then reused := reused + 1
+  sent := sent + pkgs.size
+  let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+  match r with
+  | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+  | .ok _ => st := st'
+  let (rows1, bytes1) ← storeCounts db
+  let dbSize ← fileSize c.db
+  IO.println s!"commit: {nFiles} files ({srcBytes} source bytes), {nItems} item objects, {pkgs.size} package files, {n} transactions, {sent} objects sent ({sentBytes} request bytes)"
+  IO.println s!"reuse: {reused} of {sent} objects were already in the head revision at the same content id"
+  IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
+  Sqlite.close db
+  return 0
+
+/-! ## print -/
+
+/-- Print every stored file back (skeleton plus items from the opened store) and compare with the source. -/
+def printBack (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let t0 ← IO.monoMsNow
+  let objs ← match headSnapshot sv with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut items : Std.HashMap String DataVal := {}
+  let mut files : Array (String × DataVal) := #[]
+  let mut texts : Array (String × DataVal) := #[]
+  for (id, o) in objs do
+    match o with
+    | .value vd =>
+      if id.startsWith "nyn.syn:" then items := items.insert id vd.val
+      else if id.startsWith "nyn.file:" then files := files.push ((id.drop "nyn.file:".length).toString, vd.val)
+      else if id.startsWith "nyn.text:" then texts := texts.push ((id.drop "nyn.text:".length).toString, vd.val)
+    | _ => pure ()
+  files := files.qsort (fun a b => a.1 < b.1)
+  let mut ok := 0
+  let mut bytes := 0
+  let mut bad : Array String := #[]
+  let mut used : Std.HashSet String := {}
+  for (path, d) in files do
+    let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
+    match src, fileParts? d with
+    | none, _ => bad := bad.push s!"{path}: cannot read the original"
+    | _, none => bad := bad.push s!"{path}: skeleton is not a file"
+    | some s, some (_, parts) =>
+      let mut out := ByteArray.empty
+      let mut fail := false
+      for p in parts do
+        match p with
+        | .inl g => out := out ++ g
+        | .inr ref =>
+          used := used.insert ref
+          match items.get? ref with
+          | none => fail := true; bad := bad.push s!"{path}: missing item {ref}"
+          | some iv =>
+            match itemBytes? iv with
+            | some b => out := out ++ b
+            | none => fail := true; bad := bad.push s!"{path}: {ref} is not an item"
+      if !fail then
+        if out == s then
+          ok := ok + 1
+          bytes := bytes + s.size
+        else bad := bad.push s!"{path}: printed bytes differ ({out.size} vs {s.size})"
+      unless c.out.isEmpty do
+        let dest : System.FilePath := c.out ++ "/" ++ path
+        if let some pp := dest.parent then IO.FS.createDirAll pp
+        IO.FS.writeBinFile dest out
+  let mut pk := 0
+  for (path, d) in texts do
+    let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
+    match src, d with
+    | some s, .con _ 0 [.lit (.bytes b)] => if s == b then pk := pk + 1 else bad := bad.push s!"{path}: package text differs"
+    | _, _ => bad := bad.push s!"{path}: cannot compare"
+  let orphan := items.size - used.size
+  let t1 ← IO.monoMsNow
+  IO.println s!"print: {files.size} file objects, {ok} identical to the originals ({bytes} bytes), {items.size} item objects ({orphan} not referenced by any file), {pk} of {texts.size} package files identical, mismatches {bad.size}, {t1 - t0} ms"
+  for m in bad.toList.take 30 do IO.println s!"  {m}"
+  Sqlite.close db
+  return if bad.isEmpty && orphan == 0 && !files.isEmpty then 0 else 1
+
+/-! ## link -/
+
+/-- `file:line:col` -> (file, line, col). -/
+def splitSpan (s : String) : Option (String × Nat × Nat) :=
+  match s.splitOn ":" |>.reverse with
+  | c :: l :: rest =>
+    match c.toNat?, l.toNat? with
+    | some c, some l => some (":".intercalate rest.reverse, l, c)
+    | _, _ => none
+  | _ => none
+
+def link (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let objs ← match headSnapshot sv0 with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut items : Std.HashMap String DataVal := {}
+  let mut files : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd =>
+      if id.startsWith "nyn.syn:" then items := items.insert id vd.val
+      else if id.startsWith "nyn.file:" then files := files.insert (id.drop "nyn.file:".length).toString vd.val
+    | _ => pure ()
+  let nmirBytes ← IO.FS.readBinFile c.nmir
+  let m ← match NynPlugin.NMIR.decode nmirBytes with
+    | .ok m => pure m
+    | .error e => do IO.eprintln s!"nmir: {e}"; Sqlite.close db; return 1
+  let prog := (ce.progs.find? (·.dir == "tools/" ++ c.name)).getD { dir := "", root := "", srcDirs := #[], files := #[] }
+  let reachedFiles := (ce.reached.getD prog.dir #[])
+  -- positions of every item of the program's files
+  let mut pos : Std.HashMap String (Array Pos) := {}
+  for f in prog.files do
+    match files.get? f >>= fileParts? with
+    | some (_, parts) => pos := pos.insert f (filePositions parts (fun id => items.get? id))
+    | none => IO.eprintln s!"{f}: no file object in the store"
+  -- link every NMIR function
+  let mut byItem : Std.HashMap String (Array (String × Nat × Nat)) := {}
+  let mut how : Array Nat := #[0, 0, 0, 0]
+  let mut unlinked : Array String := #[]
+  for i in [0:m.functions.size] do
+   match m.functions[i]? with
+   | none => pure ()
+   | some fn =>
+    let r := match splitSpan fn.span with
+      | none => none
+      | some (file, line, col) =>
+        (pos.get? (resolveDir "" file)).bind fun its => linkOf its fn.module fn.written line col
+    match r with
+    | some (key, h) =>
+      how := how.set! h (how[h]! + 1)
+      byItem := byItem.insert key ((byItem.getD key #[]).push (fn.symbol, i, h))
+    | none =>
+      how := how.set! 0 (how[0]! + 1)
+      unlinked := unlinked.push fn.symbol
+  -- coverage over the function items
+  let fnItems (fs : Array String) : Array Pos := fs.foldl (fun a f => a ++ ((pos.getD f #[]).filter (·.kind == "fn"))) #[]
+  let allFn := fnItems prog.files
+  let reachedFn := fnItems reachedFiles
+  let linkedIn (xs : Array Pos) := xs.filter fun p => byItem.contains p.key
+  let rl := linkedIn reachedFn
+  let al := linkedIn allFn
+  let unl := reachedFn.filter fun p => !byItem.contains p.key
+  let unlGeneric := (unl.filter (·.generic)).size
+  let allCompiledByOthers := ce.files.filter fun f => !programs.any (f == · ++ "/build.nyn") && !prog.files.contains f
+  let mut otherFn := 0
+  for f in allCompiledByOthers do
+    match files.get? f >>= fileParts? with
+    | some (_, parts) => otherFn := otherFn + ((filePositions parts (fun id => items.get? id)).filter (·.kind == "fn")).size
+    | none => pure ()
+  let nLinked := how[1]! + how[2]! + how[3]!
+  IO.println s!"nmir: {c.nmir} ({nmirBytes.size} bytes), {m.functions.size} functions, producer {m.producer}"
+  IO.println s!"functions linked to an item: {nLinked} of {m.functions.size} (exact {how[1]!}, by name {how[2]!}, contained {how[3]!}), unlinked {how[0]!}"
+  IO.println s!"items with at least one NMIR function: {byItem.size}"
+  IO.println s!"fn items of the {c.name} files reached from its root ({reachedFiles.size} files): {reachedFn.size}, linked {rl.size}; unlinked {unl.size} of which generic {unlGeneric}"
+  IO.println s!"fn items of all files compiled by {c.name} ({prog.files.size} files): {allFn.size}, linked {al.size}"
+  IO.println s!"fn items in files no {c.name} build compiles (bake programs only, no NMIR in Noema: WG-6470): {otherFn}"
+  for u in unlinked.toList.take 12 do IO.println s!"  unlinked function {u}"
+  unless c.out.isEmpty do
+    let mut tsv := "key\tfile\treached\tlinked\tgeneric\n"
+    for f in prog.files do
+      for p in (pos.getD f #[]).filter (·.kind == "fn") do
+        tsv := tsv ++ s!"{p.key}\t{f}\t{reachedFiles.contains f}\t{byItem.contains p.key}\t{p.generic}\n"
+    IO.FS.writeFile c.out tsv
+  -- commit the links
+  let meaning := "nmir." ++ c.name
+  let mut linkObjs : Array (ObjId × SemObject) := #[]
+  for (key, es) in byItem.toList.toArray.qsort (fun a b => a.1 < b.1) do
+    linkObjs := linkObjs.push (linkId key, .value ⟨.adt tLink [], linkD meaning es.toList⟩)
+  let summary := DataVal.con tLinkSet 0
+    [.lit (.str meaning), natD nmirBytes.size, natD m.functions.size, natD how[1]!, natD how[2]!, natD how[3]!,
+     natD how[0]!, namesD unlinked.toList]
+  linkObjs := linkObjs.push (linkSetId c.name, .value ⟨.adt tLinkSet [], summary⟩)
+  let mut st := sv0
+  let mut n := 1
+  let groups := [linkTypeObjects] ++ chunks 2000 linkObjs.toList
+  for grp in groups do
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str "WG-6469: syntax item to NMIR function links"), ("ops", .arr ops)])
+    n := n + 1
+    match r with
+    | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+    | .ok _ => st := st'
+  IO.println s!"committed {linkObjs.size} link objects (one per linked item, one summary)"
+  Sqlite.close db
+  return 0
+
+/-- Parse every census file, require the print to equal the file, count what was found. -/
+def check (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let mut bad : Array String := #[]
+  let mut bytes := 0
+  let mut files := 0
+  let mut kinds : Std.HashMap String Nat := {}
+  let mut items := 0
+  let mut dupKeys := 0
+  let mut tokens := 0
+  let mut unknown := 0
+  let mut others : Array String := #[]
+  let mut dupSample : Array String := #[]
+  let mut taken : Std.HashMap String Nat := {}
+  for f in ce.files do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
+    let toks := lex b
+    let lexed := toks.foldl (fun o t => o ++ t.text) ByteArray.empty
+    if lexed != b then bad := bad.push s!"{f}: tokens do not concatenate to the file"
+    tokens := tokens + toks.size
+    unknown := unknown + (toks.filter fun t => t.kind == kUnknown).size
+    let p := parse b
+    if p.print != b then bad := bad.push s!"{f}: parts do not print to the file"
+    else
+      let mut ok := true
+      for it in p.items do
+        let o := Nodes.print ByteArray.empty (nodesOf it.core)
+        if o != it.core then ok := false
+        kinds := kinds.insert it.kind (kinds.getD it.kind 0 + 1)
+        if it.kind == "other" then others := others.push s!"{f}: {String.fromUTF8! (it.core.extract 0 (min 60 it.core.size))}"
+      if !ok then bad := bad.push s!"{f}: a core does not print through its tree"
+      else
+        files := files + 1
+        bytes := bytes + b.size
+    items := items + p.items.size
+    let (keys, t') := itemKeys (moduleOf f p) p.items taken
+    taken := t'
+    let dups := keys.filter fun k => (k.splitOn "#").length > 2
+    dupKeys := dupKeys + dups.size
+    dupSample := dupSample ++ dups
+  IO.println s!"check: {ce.files.size} files, {files} round-tripped ({bytes} bytes), mismatches {bad.size}"
+  IO.println s!"tokens {tokens}, unknown tokens {unknown}, items {items}, keys numbered for a repeated name {dupKeys}, unresolved imports {ce.unresolved.size}"
+  for (k, n) in kinds.toList.toArray.qsort (fun a b => a.1 < b.1) do IO.println s!"  {k}: {n}"
+  for d in dupSample.toList.take 25 do IO.println s!"  numbered: {d}"
+  for m in bad do IO.println s!"  MISMATCH {m}"
+  for o in others.toList.take 20 do IO.println s!"  other: {o}"
+  for (f, i) in ce.unresolved.toList.take 20 do IO.println s!"  unresolved import {i} in {f}"
+  return if bad.isEmpty then 0 else 1
+
+def main (args : List String) : IO UInt32 :=
+  match args with
+  | "census" :: r => census (parseArgs r {})
+  | "check" :: r => check (parseArgs r {})
+  | "commit" :: r => commit (parseArgs r {})
+  | "print" :: r => printBack (parseArgs r {})
+  | "link" :: r => link (parseArgs r {})
+  | "nmir" :: f :: _ => do
+    let b ← IO.FS.readBinFile f
+    match NynPlugin.NMIR.decode b with
+    | .error e => IO.eprintln e; return 1
+    | .ok m =>
+      IO.println s!"functions {m.functions.size}"
+      for fn in m.functions do IO.println s!"{fn.symbol}	{fn.written}	{fn.module}	{fn.span}"
+      return 0
+  | "ls" :: d :: _ => do
+    for e in (← System.FilePath.readDir d) do IO.println e.path
+    return 0
+  | _ => do IO.eprintln "usage: noema-nyn-syntax census|check|commit|print|link"; return 2

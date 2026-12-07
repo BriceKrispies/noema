@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce",
+    "status": "implemented",
+    "modules": ["NynSyntax.Lex", "NynSyntax.Tree", "NynSyntax.Parse", "NynSyntax.Keys", "NynSyntax.Census", "NynStore.Model", "NynStore.Link", "NynSyntaxMain"],
+    "limitations": [
+      "items are cut and classified from tokens and brackets; expressions inside an item are bracket groups of tokens, not an expression tree",
+      "the bake programs have no NMIR in Noema yet (WG-6470), so their function items carry no link",
+      "store load time is dominated by decoding and verifying object bytes (WG-6436)"
+    ]
+  }
+]
