@@ -165,6 +165,18 @@ static uintptr_t nrt_stack_base = 0;
 static V *gc_roots[64];
 static size_t gc_nroots = 0;
 
+/* cells of literal values made once and kept (any number of them) */
+static V **gc_dyn;
+static size_t gc_ndyn, gc_capdyn;
+static void nrt_root_dyn(V *cell) {
+  if (gc_ndyn == gc_capdyn) {
+    gc_capdyn = gc_capdyn ? 2 * gc_capdyn : 256;
+    gc_dyn = (V **)realloc(gc_dyn, gc_capdyn * sizeof(V *));
+    if (gc_dyn == NULL) die("out of memory");
+  }
+  gc_dyn[gc_ndyn++] = cell;
+}
+
 /* a V variable that is a root for the whole run (static storage the stack scan does not see) */
 void nrt_root(V *cell) {
   if (gc_nroots == 64) die("too many roots");
@@ -391,6 +403,7 @@ static void gc_collect(void) {
   if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
   for (a = lo & ~(uintptr_t)7; a < nrt_stack_base; a += 8) gc_mark_word(*(uintptr_t *)a);
   for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
+  for (r = 0; r < gc_ndyn; r++) gc_mark_word((uintptr_t)*gc_dyn[r]);
   gc_drain();
   gc_sweep();
   gc_since = 0;
@@ -599,6 +612,14 @@ V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind;
 V nrt_mk_wide(uint64_t kind, uint64_t lo, uint64_t hi) {
   V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = lo; O(r)->p = (uint8_t *)(uintptr_t)hi; return r;
 }
+/* the literals of a program site are made once: its cell keeps the value */
+static V lit_keep(uint8_t *cell, V v) { *(V *)cell = v; nrt_root_dyn((V *)cell); return v; }
+V nrt_lit_wide(uint8_t *cell, uint64_t kind, uint64_t lo, uint64_t hi) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_wide(kind, lo, hi));
+}
+V nrt_lit_bits(uint8_t *cell, uint64_t kind, uint64_t bits) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_bits(kind, bits));
+}
 V nrt_mk_str(const uint8_t *b, uint64_t n) { V r = obj(K_STR); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
 /* ---- byte arrays: versions of one buffer (rerooting) ----
  * The newest version of a buffer owns it: its cell is a root, whose data is the buffer.  A set makes a new
@@ -650,6 +671,12 @@ static V bytes_new(uint8_t *data, uint64_t n) {
   return r;
 }
 V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n); }
+V nrt_lit_str(uint8_t *cell, const uint8_t *b, uint64_t n) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_str(b, n));
+}
+V nrt_lit_bytes(uint8_t *cell, const uint8_t *b, uint64_t n) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_bytes(b, n));
+}
 
 /* ---- closures, constructors (WG-6448) ----
  * A closure holds exactly the values its body reads.  Its object: n1 is the function index, n2 the number of
@@ -1215,20 +1242,76 @@ static int utf8_valid(const uint8_t *s, uint64_t n) {
 
 #define IS_SMALL(v) (IS_IMM(v) || (O(v)->kind == K_LIT && O(v)->n1 == LK_INT))
 
-NRT_INL V nrt_p_intAdd(V a, V b) {
-  int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow(SV(a), SV(b), &r)) return mk_int64(r);
+/* integers beyond 63 bits: values of up to 127 bits are computed in 128-bit arithmetic, the rest by the
+ * unbounded-integer routines */
+static int get_i128(V v, I128 *out) {
+  Obj *o;
+  if (IS_IMM(v)) { *out = (I128)SV(v); return 1; }
+  o = O(v);
+  if (o->kind != K_LIT) return 0;
+  if (o->n1 == LK_INT) { *out = (I128)(int64_t)o->n2; return 1; }
+  if (o->n1 == LK_BIG) {
+    Limbs *L = (Limbs *)o->p;
+    if (L->n <= 3) {
+      U128 m = 0;
+      for (uint64_t i = 0; i < L->n; i++) m |= (U128)L->d[i] << (32 * i);
+      *out = o->n2 ? -(I128)m : (I128)m;
+      return 1;
+    }
+  }
+  return 0;
+}
+static V mk_i128(I128 x) {
+  Limbs *L;
+  V r;
+  U128 m;
+  uint64_t n = 0;
+  int neg = x < 0;
+  if (x >= (I128)INT64_MIN && x <= (I128)INT64_MAX) return nrt_mk_int((int64_t)x);
+  m = neg ? (U128)0 - (U128)x : (U128)x;
+  for (U128 t = m; t != 0; t >>= 32) n++;
+  L = (Limbs *)gc_alloc(sizeof(Limbs) + n * sizeof(uint32_t));
+  if (L == NULL) die("out of memory");
+  L->n = n;
+  for (uint64_t i = 0; i < n; i++) L->d[i] = (uint32_t)(m >> (32 * i));
+  r = obj(K_LIT);
+  O(r)->n1 = LK_BIG;
+  O(r)->n2 = neg ? 1 : 0;
+  O(r)->p = (uint8_t *)L;
+  return r;
+}
+static V int_add_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_add_overflow(x, y, &r)) return mk_i128(r);
   return bg_v(bg_add(bg_of(a), bg_of(b)));
 }
-NRT_INL V nrt_p_intSub(V a, V b) {
-  int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow(SV(a), SV(b), &r)) return mk_int64(r);
+static V int_sub_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_sub_overflow(x, y, &r)) return mk_i128(r);
   return bg_v(bg_sub(bg_of(a), bg_of(b)));
+}
+static V int_mul_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_mul_overflow(x, y, &r)) return mk_i128(r);
+  return bg_v(bg_mul(bg_of(a), bg_of(b)));
+}
+static int int_cmp_slow(V a, V b) {
+  I128 x, y;
+  if (get_i128(a, &x) && get_i128(b, &y)) return x < y ? -1 : x > y;
+  return bg_cmp(bg_of(a), bg_of(b));
+}
+NRT_INL V nrt_p_intAdd(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_int64(SV(a) + SV(b));
+  return int_add_slow(a, b);
+}
+NRT_INL V nrt_p_intSub(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_int64(SV(a) - SV(b));
+  return int_sub_slow(a, b);
 }
 NRT_INL V nrt_p_intMul(V a, V b) {
   int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
-  return bg_v(bg_mul(bg_of(a), bg_of(b)));
+  if (IS_IMM(a) && IS_IMM(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
+  return int_mul_slow(a, b);
 }
 V nrt_p_intDiv(V a, V b) {
   Bg y, q, r;
@@ -1260,16 +1343,16 @@ NRT_INL V nrt_p_intNeg(V a) {
   return bg_v(bg_neg(bg_of(a)));
 }
 NRT_INL V nrt_p_intLt(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) < SV(b));
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) < 0);
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) < SV(b));
+  return mk_bool(int_cmp_slow(a, b) < 0);
 }
 NRT_INL V nrt_p_intLe(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) <= SV(b));
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) <= 0);
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) <= SV(b));
+  return mk_bool(int_cmp_slow(a, b) <= 0);
 }
 NRT_INL V nrt_p_intEq(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) == SV(b));
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) == 0);
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) == SV(b));
+  return mk_bool(int_cmp_slow(a, b) == 0);
 }
 
 NRT_INL V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }

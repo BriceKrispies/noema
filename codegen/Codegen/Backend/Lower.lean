@@ -570,18 +570,22 @@ def lowerLit (pre : String) : XLit → GS → Prod String GS
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_unit" [])) t.2)
   | XLit.str bs, g =>
       let d := dataFor bs pre g
-      let t := fresh "t" pre d.2
-      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_str" [Ex.addr d.1, u64 (byteCount bs)])) t.2)
+      let c := cellFor pre d.2
+      let t := fresh "t" pre c.2
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_lit_str" [Ex.addr c.1, Ex.addr d.1, u64 (byteCount bs)])) t.2)
   | XLit.bytes bs, g =>
       let d := dataFor bs pre g
-      let t := fresh "t" pre d.2
-      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_bytes" [Ex.addr d.1, u64 (byteCount bs)])) t.2)
+      let c := cellFor pre d.2
+      let t := fresh "t" pre c.2
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_lit_bytes" [Ex.addr c.1, Ex.addr d.1, u64 (byteCount bs)])) t.2)
   | XLit.bits k v, g =>
-      let t := fresh "t" pre g
-      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_bits" [u64 k, u64 v])) t.2)
+      let c := cellFor pre g
+      let t := fresh "t" pre c.2
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_lit_bits" [Ex.addr c.1, u64 k, u64 v])) t.2)
   | XLit.wide k lo hi, g =>
-      let t := fresh "t" pre g
-      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_wide" [u64 k, u64 lo, u64 hi])) t.2)
+      let c := cellFor pre g
+      let t := fresh "t" pre c.2
+      Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_lit_wide" [Ex.addr c.1, u64 k, u64 lo, u64 hi])) t.2)
 
 /-- Whether the direct entry of global `k` reads its own closure. -/
 def readSelfOf (p : PIx) (k : Nat) : Bool :=

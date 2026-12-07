@@ -7,7 +7,7 @@ Symbols come from the PE's COFF symbol table (a gcc-linked exe that is not strip
 self samples (the instruction pointer) and inclusive samples (the symbol is anywhere in the sampled stack:
 the instruction pointer or one of the return addresses found above the stack pointer).
 """
-import struct, sys, bisect, collections
+import struct, sys, bisect, collections, os, re
 
 def load_symbols(path):
     b = open(path, 'rb').read()
@@ -40,8 +40,29 @@ def load_symbols(path):
     out.sort()
     return out
 
+def load_names():
+    """DEVNAMES=names.txt:smoke.c maps fd<f>/f<f> to the Noema definition: names.txt is NOEMA_EMIT_NAMES' output, the C text
+    says which function is the entry of which global (`nrt_cloc(&gc<k>, <f>, ...)`)."""
+    import os, re
+    v = os.environ.get('DEVNAMES')
+    if not v:
+        return {}
+    nf, cf = v.rsplit(':', 1)
+    names = {}
+    for line in open(nf, errors='replace'):
+        k, _, n = line.rstrip('\n').partition(' ')
+        if k.isdigit(): names[int(k)] = n
+    out = {}
+    for m in re.finditer(r'nrt_cloc\(\(\(uint8_t\*\)&gc(\d+)\), .*?\(\(uint8_t\*\)\((f\d+)\)\), .*?\(\(uint8_t\*\)\((f\w+)\)\)\)', open(cf, errors='replace').read()):
+        k = int(m.group(1))
+        if k in names:
+            out[m.group(2)] = names[k]; out[m.group(3)] = names[k]
+    return out
+
 def main():
     syms = load_symbols(sys.argv[1])
+    nmap = load_names()
+    syms = [(a, nmap.get(n.split('.')[0], n)) for a, n in syms]
     addrs = [a for a, _ in syms]
     top = int(sys.argv[3]) if len(sys.argv) > 3 else 40
     def name(r):
@@ -58,7 +79,15 @@ def main():
         if not rs:
             continue
         n += 1
-        selfc[name(rs[0])] += 1
+        nm0 = name(rs[0]); nm_first = nm0
+        if os.environ.get('DEVATTR') and not (nm0.startswith('lean.') or re.match(r'f\d+$', nm0) or re.match(r'fd\d+$', nm0)):
+            # a runtime or library function: charged to the nearest generated function above it
+            for r in rs[1:]:
+                c = name(r)
+                if c.startswith('lean.') or re.match(r'fd?\d+$', c):
+                    nm0 = c + ' <- ' + (nm_first if os.environ.get('DEVATTR') == '2' else 'runtime')
+                    break
+        selfc[nm0] += 1
         for s in set(name(r) for r in rs):
             incl[s] += 1
     print('samples', n)
