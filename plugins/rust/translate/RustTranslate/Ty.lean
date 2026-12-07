@@ -317,6 +317,11 @@ def dynFnSig? (c : TCtx) (ix : Nat) : Option (Nat × List Nat × Nat) :=
   | _ => none
 
 
+/-- `dyn Debug` and `dyn Display` when the models are linked: the `fmt` of the value, awaiting the formatter. -/
+def fmtThunkTy : NTy :=
+  .arrow (.adt "rust.std.h.Fmt" []) []
+    (.adt "rust.tuple.2" [.adt "rust.std.core::result::Result" [.unit, .adt "rust.std.core::fmt::Error" []], .adt "rust.std.h.Fmt" []])
+
 /-- An in-out value: a `&mut`, or a value holding one.  Its final value is returned with the result. -/
 def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
@@ -327,7 +332,7 @@ def isOutTy (c : TCtx) (ix : Nat) : Bool :=
     | some (.closure cd a) => closureKindIs1 c cd a
     | _ => carriesTy c ix
   | some (.closure cd a) => closureKindIs1 c cd a
-  | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (·.kind != 0)
+  | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (fun b => b.kind == 1 || b.kind == 2)
   | _ => carriesTy c ix
 
 /-- Whether the closure `cd` threads the heap (its body uses a cell). -/
@@ -430,6 +435,9 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .fnPtr _ v _ tys => if v then refuse "type:fn-pointer-variadic" else sigTr c fuel tys
       | .unsafeBinder => refuse "type:unsafe-binder"
       | .dyn _ =>
+        if !c.w.models.isEmpty && (showTy c 8 ix == "dyn core::fmt::Debug<>" || showTy c 8 ix == "dyn core::fmt::Display<>") then
+          pure fmtThunkTy
+        else
         match dynFnSig? c ix with
         | some (1, _, _) => refuse "type:dyn" "dyn FnMut"
         -- `dyn Fn` and `dyn FnOnce` are the closure value itself, an arrow
@@ -452,7 +460,8 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         match c.fnBounds.find? (·.param == i) with
         | none => pure (.tvar i)
         | some b =>
-          if b.kind != 0 then do
+          if b.kind == 9 then pure (.adt "rust.std.h.Sip" [])
+          else if b.kind != 0 then do
             -- an `FnMut` or `FnOnce` parameter is the pair of its code and its state (`NAMING.md`); the type parameter is the state
             let ins ← tysTr c fuel b.ins
             let out ← tyTr c fuel b.out
@@ -523,6 +532,15 @@ def optionPayload (t : NTy) : Tr NTy :=
   | .adt "rust.std.core::option::Option" [b] => pure b
   | _ => refuse "type:std-item" "an Option was expected"
 
+/-- The `Item` of `IntoIterator` for a kernel type: the element of an array, an option, or an iterator. -/
+def intoItemK (t : NTy) : Tr NTy :=
+  match t with
+  | .array e => pure e
+  | .adt "rust.std.core::option::Option" [e] => pure e
+  | .adt "rust.std.h.Iter" [e] => pure e
+  | .adt "rust.std.h.BMap" [k, v] => pure (match v with | .unit => k | _ => NTy.tuple [k, v])
+  | _ => refuse "type:std-item" "IntoIterator of this type"
+
 /-- The `Item` of the iterator type at `ix` (the models' `Iter T` carries it, `NAMING.md`). -/
 def itemTy (c : TCtx) : Nat → Nat → Tr NTy
   | 0, _ => refuse "type:too-deep"
@@ -558,7 +576,9 @@ def itemTy (c : TCtx) : Nat → Nat → Tr NTy
         | "core::iter::sources::from_fn::FromFn" => do optionPayload (← out 0)
         | "core::iter::adapters::enumerate::Enumerate" => do pure (pair .u64 (← item 0))
         | "core::iter::adapters::zip::Zip" => do pure (pair (← item 0) (← item 1))
-        | "core::iter::adapters::flatten::FlatMap" => item 1
+        | "core::iter::adapters::flatten::FlatMap" => do intoItemK (← tr 1)
+        | "core::iter::adapters::flatten::Flatten" => do intoItemK (← item 0)
+        | "core::iter::adapters::inspect::Inspect" => item 0
         | "core::str::iter::Chars" => pure .char
         | "core::str::iter::CharIndices" => pure (pair .u64 .char)
         | "core::str::iter::Bytes" => pure .u8
@@ -591,6 +611,7 @@ def iterPaths : List String :=
    "core::iter::adapters::map_while::MapWhile", "core::iter::adapters::scan::Scan",
    "core::iter::sources::from_fn::FromFn", "core::iter::adapters::enumerate::Enumerate",
    "core::iter::adapters::zip::Zip", "core::iter::adapters::flatten::FlatMap",
+   "core::iter::adapters::flatten::Flatten", "core::iter::adapters::inspect::Inspect",
    "core::str::iter::Chars", "core::str::iter::CharIndices", "core::str::iter::Bytes",
    "core::str::iter::MatchIndices", "core::str::iter::Split", "core::str::iter::RSplit",
    "core::str::iter::SplitWhitespace", "core::str::iter::SplitInclusive", "core::str::iter::Lines",

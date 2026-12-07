@@ -215,6 +215,11 @@ def fnBoundsOf (cv : CV) (preds : List Pred) : List FnBound :=
           | _ => none
         out.map fun o => ⟨i, k, xs, o⟩
       | _, _, _ => none
+    | .trait 0 d [.ty self] =>
+      -- `H: Hasher`: the models have one hasher, `rust.std.h.Sip`, so the parameter stands for it (kind 9)
+      match (cv.defs[d]?).map (·.path), cv.tys[self]? with
+      | some "core::hash::Hasher", some (.param i _) => some ⟨i, 9, [], 0⟩
+      | _, _ => none
     | _ => none
 
 /-- Where an item with a declaration lives: crate number and index in that crate's table. -/

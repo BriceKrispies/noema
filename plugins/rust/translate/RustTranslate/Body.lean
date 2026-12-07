@@ -2,6 +2,7 @@ import RustTranslate.Ty
 import RustTranslate.Build
 import RustTranslate.IntRules
 import RustTranslate.Cells
+import RustTranslate.Dict
 import RustTranslate.Dyn
 /-!
 # MIR bodies as Noema definitions (WG-6441)
@@ -513,6 +514,14 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
             | _ => pure e
           else
           let key := showTy x.t 8 dp
+          if key == "dyn core::fmt::Debug<>" || key == "dyn core::fmt::Display<>" then
+            -- a formatting trait object is the thunk of its `fmt` (`NAMING.md`): the source's `fmt` applied to the value
+            if x.t.w.models.isEmpty then refuse "rvalue:cast-unsize-dyn" "formatting trait object without the models" else
+            let st ← tyTr x.t 64 sp
+            let tr := if key == "dyn core::fmt::Debug<>" then "core::fmt::Debug" else "core::fmt::Display"
+            let d ← dictFor x.t tr (.arrow st [] fmtThunkTy)
+            pure (B.app d e)
+          else
           let isMut := match src with | some (.ref true _) => true | _ => false
           if isMut then refuse "rvalue:cast-unsize-dyn" "a mutable reference to a trait object" else
           if !tyClosed x.t 16 sp then refuse "rvalue:cast-unsize-dyn" "the source type is generic" else
