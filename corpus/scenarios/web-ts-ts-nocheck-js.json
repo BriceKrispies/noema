@@ -1,0 +1,15 @@
+{
+  "slug": "web-ts-ts-nocheck-js",
+  "title": "a JavaScript file opts out of type checking with ts-nocheck",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/src/elements/sparkline.js",
+    "web/src/elements/registry.ts"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "A checked project includes this file but skips its errors with a comment on the first line. The file registers a custom element from a JavaScript class, so it is still part of the program's module graph."
+}

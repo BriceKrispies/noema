@@ -1,0 +1,16 @@
+{
+  "slug": "web-router-json-table",
+  "title": "a hash router loads its route table from a JSON file and looks up handlers by name",
+  "languages": [
+    "typescript",
+    "json"
+  ],
+  "files": [
+    "web/src/router.ts",
+    "web/routes.json"
+  ],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Routes are data in routes.json, and each route names a handler string that the page maps to a function. Renaming a handler breaks a link that no static import shows."
+}

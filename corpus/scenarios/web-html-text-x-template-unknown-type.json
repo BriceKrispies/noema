@@ -1,0 +1,14 @@
+{
+  "slug": "web-html-text-x-template-unknown-type",
+  "title": "a script element with type text/x-template holds markup, not JavaScript",
+  "languages": [
+    "html"
+  ],
+  "files": [
+    "web/index.html"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The element is a script tag but its type is not a script type. The body is inert text; treating it as JavaScript would invent code that never runs."
+}

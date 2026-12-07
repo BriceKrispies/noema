@@ -1,0 +1,14 @@
+{
+  "slug": "web-legacy-eval-new-function-formula",
+  "title": "eval and new Function evaluate a formula string",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The fee formula is code read from a value, evaluated with eval in local scope and with new Function in a fresh scope. The formula's free names bind to locals at runtime, which only a dynamic analysis resolves."
+}

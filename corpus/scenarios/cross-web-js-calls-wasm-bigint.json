@@ -1,0 +1,17 @@
+{
+  "slug": "cross-web-js-calls-wasm-bigint",
+  "title": "frontend JavaScript calls wasm exports and receives an i64 as a BigInt",
+  "languages": [
+    "typescript",
+    "wasm"
+  ],
+  "files": [
+    "web/src/fees/wasm-quote.ts",
+    "web/src/pages/index-page.ts",
+    "web/src/elements/fee-preview.ts"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The Rust fee crate exports quarry_fee_quote with an i64 result; the TypeScript loader turns it into a BigInt and then a number. An ingestor must connect the wasm export signature to the JavaScript call sites and their types."
+}

@@ -1,0 +1,17 @@
+{
+  "slug": "cross-web-csharp-cross-origin-calls",
+  "title": "the admin page calls the C# service on another origin",
+  "languages": [
+    "typescript",
+    "html"
+  ],
+  "files": [
+    "web/src/api.ts",
+    "web/src/pages/admin-page.ts",
+    "web/admin.html"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The page is served by the Rust server on port 7410 and calls http://127.0.0.1:7411. The request works only because the C# service allows any origin; the URL is a constant in api.ts, not a relative path."
+}

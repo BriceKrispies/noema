@@ -1,0 +1,16 @@
+{
+  "slug": "web-html-on-handler-attributes",
+  "title": "onclick attributes call a global function defined in a classic script",
+  "languages": [
+    "html",
+    "javascript"
+  ],
+  "files": [
+    "web/index.html",
+    "web/legacy/legacy.js"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The buttons' onclick strings are JavaScript that resolves legacyDispatch at runtime from another file. Without linking the attribute to the global, the call graph has a dangling edge."
+}
