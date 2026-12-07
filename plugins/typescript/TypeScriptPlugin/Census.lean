@@ -97,7 +97,7 @@ def report (path : String) (d : Doc) : List String := Id.run do
   let nodes := d.nodes
   let fileName (i : Nat) : String :=
     match files.find? (fun f => f.idx == i) with
-    | some f => printU16 f.path
+    | some f => String.ofList (f.path.toList.map (fun (u : UInt16) => Char.ofNat u.toNat))  -- project paths are ASCII
     | none => "?"
   let mut out : List String := []
   out := out ++ [s!"CENSUS {path} files={files.length} nodes={nodes.length} types={d.types.length} symbols={d.syms.length} imports={d.imports.length} diags={d.diags.length}"]
