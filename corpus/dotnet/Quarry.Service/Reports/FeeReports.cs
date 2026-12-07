@@ -5,13 +5,24 @@ using Quarry.Service.Native;
 
 namespace Quarry.Service.Reports
 {
-    public sealed record ReservationFeeRow(
-        long ReservationId,
-        long Minutes,
-        long Flags,
-        long FeeCents,
-        long ToolClass,
-        long? ServerLedgerCents);
+    // Property-based on purpose: Dapper fills these by name and never needs a constructor whose
+    // parameter types depend on the data. A positional record broke when ServerLedgerCents was all NULL,
+    // because the reader then reports the column as BLOB and no constructor matches.
+    public sealed record ReservationFeeRow
+    {
+        public long ReservationId { get; init; }
+
+        public long Minutes { get; init; }
+
+        public long Flags { get; init; }
+
+        public long FeeCents { get; init; }
+
+        public long ToolClass { get; init; }
+
+        // Nullable: a reservation with no server ledger row. Dapper maps DBNull to null here.
+        public long? ServerLedgerCents { get; init; }
+    }
 
     public static class FeeReports
     {
