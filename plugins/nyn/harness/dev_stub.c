@@ -47,5 +47,6 @@ void nyn_buffer_release(void *ptr, size_t bytes, nyn_arena_kind arena_kind) {
 }
 
 #ifndef DEV_REAL
+int noema_dv_verbose(void) { return 0; }
 void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { (void)format; (void)a; (void)b; (void)c; (void)d; }
 #endif

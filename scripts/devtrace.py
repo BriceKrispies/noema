@@ -29,21 +29,27 @@ def entries(b, pos, stop):
 def main():
     trace, out = sys.argv[1], sys.argv[2]
     maxc = int(sys.argv[3]) if len(sys.argv) > 3 else 200
+    start = int(sys.argv[5]) if len(sys.argv) > 5 else 0   # keep commands 0..3 (open, define) and those from START on
     nowrites = len(sys.argv) > 4 and sys.argv[4] == 'nowrites'   # drop owned writes (27, 38) and their replies (30)
     with open(os.path.join(trace, 'steps.bin'), 'rb') as f:
         b = f.read()
     pos = 16
     items = []   # ('C'|'R', kind, ident, length, sha, blocks)
     ncmd = 0
+    nrep = 0
     while pos < len(b) and ncmd < maxc:
         tag, _z, ln = struct.unpack_from('<IIQ', b, pos)
         body = pos + 16
         if tag in (2, 3):
             for e in entries(b, body + 8, body + ln):
                 if e[0] == 11 and not (nowrites and (e[1] in (27, 38) if tag == 3 else e[1] == 30)):
-                    items.append(('C' if tag == 3 else 'R',) + e[1:])
+                    ordinal = ncmd if tag == 3 else nrep
+                    if ordinal < 4 or ordinal >= start:
+                        items.append(('C' if tag == 3 else 'R',) + e[1:])
                     if tag == 3:
                         ncmd += 1
+                    else:
+                        nrep += 1
         pos = body + ln
     need = set()
     for it in items:

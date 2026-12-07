@@ -3904,6 +3904,15 @@ void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64
   fflush(file);
 }
 
+/* Per-op and per-command lines are kept for the setup and the failures; every owned write of every frame is
+ * logged only when the environment variable NOEMA_DEV_LOG_VERBOSE is set. */
+int noema_dv_verbose(void)
+{
+  static int known = -1;
+  if (known < 0) known = getenv("NOEMA_DEV_LOG_VERBOSE") != NULL ? 1 : 0;
+  return known;
+}
+
 /* One line of text (no format) in the op log. */
 void noema_dv_log_text(const char *text)
 {
@@ -3976,7 +3985,7 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     cursor.n = length;
     cursor.at = 0;
     cursor.bad = 0;
-    if (code < 40u || code >= 60u) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
+    if ((code != NOEMA_DV_OP_WRITE_HOST && code != NOEMA_DV_OP_WRITE_TEXTURE_HOST && (code < 40u || code >= 60u)) || noema_dv_verbose()) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
     noema_dv_why[0] = 0;
     if (noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index) != 0) {
       noema_dv_log("session %llu op %llu failed: reason %llu native %llu\n", plan[0], code, error.reason, (uint64_t)(uint32_t)error.native);

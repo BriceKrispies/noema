@@ -16,6 +16,9 @@ static double smoke_peak_mib(void) {
   K32GetProcessMemoryInfo(GetCurrentProcess(), &c, c.cb);
   return (double)c.PeakWorkingSetSize / 1048576.0;
 }
+void *__stdcall smoke_load_library(const char *name) __asm__("LoadLibraryA");
+void *__stdcall smoke_get_proc(void *module, const char *name) __asm__("GetProcAddress");
+static void (*smoke_mark)(const char *);
 typedef struct { uint32_t kind; uint64_t ident; uint32_t len; uint8_t *data; } smoke_ev;
 
 static smoke_ev want[100000], got[100000];
@@ -32,6 +35,13 @@ int main(int argc, char **argv) {
   static uint8_t arena[1 << 20];
   uint32_t i, bad = 0, ncmd = 0;
   if (argc < 2) return 2;
+  if (argc >= 4) { /* argv[2]: a recording vulkan-1.dll (plugins/nyn/harness/fakevk.c), argv[3]: its call log */
+    void *dll = smoke_load_library(argv[2]);
+    void (*set_log)(const char *) = dll == NULL ? NULL : (void (*)(const char *))smoke_get_proc(dll, "fakevk_set_log");
+    if (set_log == NULL) { fprintf(stderr, "no recording vulkan library at %s\n", argv[2]); return 2; }
+    set_log(argv[3]);
+    smoke_mark = (void (*)(const char *))smoke_get_proc(dll, "fakevk_mark");
+  }
   f = fopen(argv[1], "rb");
   if (f == NULL) return 2;
   _fseeki64(f, 0, SEEK_END);
@@ -76,6 +86,7 @@ int main(int argc, char **argv) {
         (void)at;
         p += 12 + bl;
       }
+      if (smoke_mark != NULL) { char mark[64]; sprintf(mark, "cmd %u kind %u", ncmd, kind); smoke_mark(mark); }
       cmd.family = 11; cmd.kind = kind; cmd.identity = ident; cmd.payload_offset = 0; cmd.payload_length = len;
       q.events = events; q.capacity = NYN_PROGRAM_MAX_RECORDS; q.count = 0; q.bytes = arena; q.byte_capacity = 1 << 20; q.byte_count = 0;
       {
@@ -93,6 +104,12 @@ int main(int argc, char **argv) {
         ngot += 1;
       }
       ncmd += 1;
+      if (ncmd % 2000 == 0) {
+        static clock_t mark;
+        clock_t now = clock();
+        printf("commands %u: %.2f s since the last mark, peak %.0f MiB\n", ncmd, (double)(now - mark) / CLOCKS_PER_SEC, smoke_peak_mib());
+        mark = now;
+      }
     }
   }
   for (i = 0; i < nwant && i < ngot; i += 1) {

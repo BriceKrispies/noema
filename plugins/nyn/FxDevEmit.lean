@@ -172,16 +172,19 @@ def bundleCmd (repo out : String) : IO UInt32 := do
 
 /-- The same unit with a machine that touches no Vulkan and a driver that replays recorded commands
 (`plugins/nyn/harness/dev_smoke.c`, `scripts/devtrace.py`): the agreement run of the logic and the glue. -/
-def smokeCmd (repo out : String) (real : Bool := false) : IO UInt32 := do
+def smokeCmd (repo out : String) (real : Bool := false) (dll : Bool := false) : IO UInt32 := do
   let gen ← match ← emitText with
     | .ok t => pure t
     | .error e => do IO.println s!"FAIL {e}"; return 1
   let r := System.FilePath.mk repo
   let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
-  let pre := if real then "#define DEV_REAL 1
+  let pre := if real || dll then "#define DEV_REAL 1
 " else ""
-  let machine ← if real then
+  let machine ← if dll then
+      pure ((← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
+" ++ (← inl "plugins/nyn/runtime/noema_fx_device.c"))
+    else if real then
       pure ((← rd "out/devtrace/vkfake.h") ++ "
 " ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
 " ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "
@@ -215,4 +218,5 @@ def main (args : List String) : IO UInt32 :=
   | ["bundle", repo, out] => bundleCmd repo out
   | ["smoke", repo, out] => smokeCmd repo out
   | ["smoke-real", repo, out] => smokeCmd repo out true
+  | ["smoke-dll", repo, out] => smokeCmd repo out false true
   | _ => do IO.println "usage: noema-fxdevemit emit OUT.c | bundle REPO OUT.c"; return 2
