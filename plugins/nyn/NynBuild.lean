@@ -11,6 +11,7 @@ import NoemaShell.Rpc
 import NoemaShell.Sandbox
 import NoemaShell.NativeBuild
 import NoemaShell.NativeRun
+import NoemaShell.PeCheck
 /-!
 # `noema-nyn-build`: build a nyn program's executable from its NMIR with Noema definitions (WG-6234)
 
@@ -169,7 +170,8 @@ libraries. -/
 def linkTool (D sha : String) (kids : List (String × String)) (libs : List String) : ToolDecl :=
   { name := "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
     args := lits (driverFlags ++ ["-Wl,--no-insert-timestamp", "-Wl,--wrap=main"]) ++ searchArgs D ++
-      [[.inPath], [.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath]] ++ lits (libs.map (s!"-l{·}")),
+      [[.inPath], [.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath], [.lit "-Wl,-Map,", .outPath]] ++
+      lits (libs.map (s!"-l{·}")),
     inputs := ["in"], outputs := ["out"], env := [], readRoots := [D], staged := [],
     limits := ⟨8192, 900000, 900000, 256 * 1024 * 1024⟩, maxProcs := 4, children := kids }
 
@@ -181,6 +183,13 @@ def toolRunReq (id : Nat) (tool : String) (vals : List String) (ins : List (Stri
 def outputSha (r : J) : Option String :=
   match r.get? "outputs" with
   | some (.arr (o :: _)) => str? o ["sha256"]
+  | _ => none
+
+/-- The stored blob of the run's output file whose path ends with `suffix`. -/
+def outputShaOf (r : J) (suffix : String) : Option String :=
+  match r.get? "outputs" with
+  | some (.arr os) =>
+    (os.find? fun o => match str? o ["path"] with | some p => p.endsWith suffix | none => false).bind (str? · ["sha256"])
   | _ => none
 
 def flagText (j : J) (path : List String) : String :=
@@ -309,11 +318,23 @@ def main (args : List String) : IO UInt32 := do
   let some (_, entrySha) ← runTool hooks st 5 "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", entryCSha)] log
     | return 1
   if until_ < 4 then return 0
-  let some (lr, exeSha) ← runTool hooks st 4 "tool.mingw-gcc-link" ["in/unit.o", "in/rt.o", "in/fx.o", "in/entry.o", "out/prog.exe"]
-      [("in/unit.o", objSha), ("in/rt.o", rtSha), ("in/fx.o", fxSha), ("in/entry.o", entrySha)] log
+  let some (lr, exeSha) ← runTool hooks st 4 "tool.mingw-gcc-link" ["in/unit.o", "in/nyn_runtime.o", "in/nyn_effects.o", "in/noema_entry.o", "out/prog.exe", "out/prog.map"]
+      [("in/unit.o", objSha), ("in/nyn_runtime.o", rtSha), ("in/nyn_effects.o", fxSha), ("in/noema_entry.o", entrySha)] log
     | return 1
   let exePath := out / s!"{cfg.name}.exe"
-  IO.FS.writeBinFile exePath (← IO.FS.readBinFile (blobsDir repo / exeSha))
+  -- 5. the byte-level check of the produced executable (WG-6428): the last build step; a violation refuses the build
+  let some mapSha := outputShaOf lr ".map" | do log "link wrote no linker map"; return 1
+  let exeBytes ← IO.FS.readBinFile (blobsDir repo / exeSha)
+  let mapText ← IO.FS.readFile (blobsDir repo / mapSha)
+  let pe := PeCheck.checkBytes Noema.Pe.nynValley exeBytes mapText
+  IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".pecheck.json")) (pe.json.render ++ "\n")
+  IO.FS.writeBinFile (out / s!"{cfg.name}.link.map") mapText.toUTF8
+  if !pe.verdict.ok then
+    log s!"byte check REFUSED the executable (policy {Noema.Pe.nynValley.name}):"
+    for x in pe.verdict.violations do log s!"  [{x.rule}] x{x.count}: {x.detail}"
+    return 1
+  log s!"byte check accepted the executable (policy {Noema.Pe.nynValley.name}, {pe.verdict.insns} instructions)"
+  IO.FS.writeBinFile exePath exeBytes
   let artifact := s!"noema-revision:{revision}/{valueId}/cemit:{cSha}"
   let treeJ (r : J) : J := (r.get? "tree").getD .null
   let prov := J.obj [
@@ -327,6 +348,7 @@ def main (args : List String) : IO UInt32 := do
                       ("parts", .num parts)]),
     ("compile", .obj [("tool", .str "tool.mingw-gcc-compile"), ("gccSha256", .str gccSha),
                       ("argv", (cr1.get? "argv").getD .null), ("objectSha256", .str objSha), ("tree", treeJ cr1)]),
+    ("pecheck", pe.json),
     ("link", .obj [("tool", .str "tool.mingw-gcc-link"), ("gccSha256", .str gccSha),
                    ("argv", (lr.get? "argv").getD .null), ("tree", treeJ lr),
                    ("inputs", .obj [("object", .str objSha),

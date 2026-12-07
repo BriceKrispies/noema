@@ -1,0 +1,33 @@
+[
+  {
+    "capability": "Default-deny byte check of every produced executable (WG-6428): a PE parser bounded by the file, an x86-64 instruction-length decoder, linker-map attribution of every byte of code to an object and a role, explicit per-role import allow-lists, and refusal of hidden OS imports, dynamic resolution, executable memory, writable+executable sections, system-call instructions and a foreign entry point. Runs as the last step of the nyn build and of every C-backend build; the verdict and the allow-lists are recorded in the executable's provenance record.",
+    "status": "partial",
+    "modules": [
+      "Noema.Pe.Bytes",
+      "Noema.Pe.Parse",
+      "Noema.Pe.X86",
+      "Noema.Pe.Map",
+      "Noema.Pe.Check",
+      "Noema.Pe.Policies",
+      "Noema.Pe.Report",
+      "NoemaShell.PeCheck",
+      "NoemaShell.PeCheckMain",
+      "NoemaTests.PinnedGcc",
+      "NynBuild",
+      "codegen/runtime/noema_rt.c",
+      "codegen/runtime/noema_win.c",
+      "codegen/runtime/noema_fx_file.c",
+      "scripts/pecheck-fixtures.sh",
+      "examples/pecheck"
+    ],
+    "limitations": [
+      "Code reached by a jump into the middle of an instruction is not seen: instructions are read from the start of each input section, and a direct branch target is not checked to be an instruction start. The OS-level layers of WG-6425 bound what such code could do.",
+      "The linker map is taken from the linker run that wrote the executable and is trusted to describe it; a forged map could attribute program code to the executor.",
+      "The executor of the C backend is the section .nxexec of the one translation unit that also holds the program: a program function placed in that section by source would be treated as the executor. The emitter does not produce section attributes.",
+      "The valley's executor objects are nyn's own: nyn_runtime calls file, pipe, process-memory, dynamic-resolution and executable-memory functions and is held to an explicit allow-list that records them; moving those calls into the executor object is a change to nyn's runtime.",
+      "The C library's start-up code (pseudo-relocation) imports VirtualProtect and VirtualQuery; they are in the toolchain allow-list, which is trusted base, and not analysed for the protection flags they are called with.",
+      "The decoder is a length decoder for the one-byte, 0F, 0F38, 0F3A and VEX maps: EVEX and opcodes invalid in 64-bit mode make the code undecodable and are refused outside toolchain objects. It agrees with objdump's instruction boundaries on the checked executables except inside constant data placed among code.",
+      "Only PE32+ x86-64 is parsed. Linux and macOS executables are not checked."
+    ]
+  }
+]

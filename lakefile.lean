@@ -380,3 +380,9 @@ lean_exe noemaruststore where
   srcDir := "plugins/rust/store"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The default-deny byte check of a produced executable (WG-6428): imports by role, dynamic resolution,
+writable and executable sections, system-call instructions and the entry point. -/
+lean_exe noemapecheck where
+  exeName := "noema-pecheck"
+  root := `NoemaShell.PeCheckMain

@@ -52,6 +52,14 @@
  * _fseeki64, _ftelli64, _setmode.
  */
 
+/* WG-6428: the executor's functions are the only code that may call the operating system.  They are
+ * placed in the section ".nxexec" (and never inlined into the program), which is how the byte-level
+ * check of the produced executable (`noema-pecheck`, policy c-backend) tells executor code from program
+ * and runtime code: only code in that section may reference the file, window and process functions of
+ * the OS.  A function that needs the OS and is not marked is refused by the check. */
+#ifndef NX_EXEC
+#define NX_EXEC __attribute__((section(".nxexec"), noinline))
+#endif
 #include <windows.h>
 #include <direct.h>
 #include <wchar.h>
@@ -69,7 +77,7 @@ static int nfx_is_u64(V v) { return O(v)->kind == K_LIT && O(v)->n1 == LK_U64; }
 
 /* the shape of a request argument: type name, arity and the kind of each field
  * ('s' str, 'i' int, 'u' u64, 'y' bytes) */
-static int nfx_con(V arg, const char *ty, uint64_t arity, const char *kinds) {
+NX_EXEC static int nfx_con(V arg, const char *ty, uint64_t arity, const char *kinds) {
   Obj *o = O(arg);
   if (o->kind != K_CON || strcmp((const char *)o->q, ty) != 0 || o->n1 != 0 || o->n2 != arity) return 0;
   for (uint64_t i = 0; i < arity; i++) {
@@ -86,7 +94,7 @@ static int nfx_con(V arg, const char *ty, uint64_t arity, const char *kinds) {
 }
 
 /* 1 when the argument has the shape of the operation's request (Noema.Authority.rawSubject) */
-int nfx_shape(int k, V arg) {
+NX_EXEC int nfx_shape(int k, V arg) {
   switch (k) {
     case 24: return nfx_con(arg, "host.FileRead", 5, "siuuu");
     case 25: return nfx_con(arg, "host.FileWrite", 7, "syiiiui");
@@ -108,7 +116,7 @@ static uint64_t nfx_bits(V v) { return O(v)->n2; }
 /* ---- the path as UTF-16 ---- */
 
 /* The UTF-8 bytes as NUL-terminated UTF-16 in malloc storage; NULL when they cannot be converted. */
-static wchar_t *nfx_wide(const uint8_t *s, uint64_t n) {
+NX_EXEC static wchar_t *nfx_wide(const uint8_t *s, uint64_t n) {
   int units;
   wchar_t *w;
   if (n > 0x7FFFFFFFu) return NULL;
@@ -125,7 +133,7 @@ static wchar_t *nfx_wide(const uint8_t *s, uint64_t n) {
   return w;
 }
 
-static void nfx_open_log(const wchar_t *path, const wchar_t *mode) {
+NX_EXEC static void nfx_open_log(const wchar_t *path, const wchar_t *mode) {
   const char *log_path = getenv(NFX_OPEN_LOG_ENV);
   char mode8[8];
   char *utf8;
@@ -166,7 +174,7 @@ static void nfx_open_log(const wchar_t *path, const wchar_t *mode) {
  * a link above the root (the file itself is then refused). */
 
 /* errno of a Win32 error, as the C library maps the ones that matter here */
-static int nfx_errno_of(DWORD e) {
+NX_EXEC static int nfx_errno_of(DWORD e) {
   switch (e) {
   case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_BAD_NETPATH:
   case ERROR_BAD_PATHNAME: case ERROR_INVALID_NAME: case ERROR_DIRECTORY: return ENOENT;
@@ -182,7 +190,7 @@ static int nfx_errno_of(DWORD e) {
 }
 
 /* UTF-16 to UTF-8 in malloc storage (NULL on failure) */
-static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
+NX_EXEC static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
   int need = WideCharToMultiByte(CP_UTF8, 0, w, units, NULL, 0, NULL, NULL);
   char *u;
   if (need <= 0) return NULL;
@@ -202,7 +210,7 @@ static char *nfx_narrow(const wchar_t *w, int units, int *outlen) {
  * spelling and is refused (the check fails closed).  The DOS form of the name,
  * GetFinalPathNameByHandle, and the normalised name both need the mount-point manager, which a sandboxed
  * process cannot reach.  `*buf` and `*cs` are to be freed. */
-static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint64_t *nc) {
+NX_EXEC static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint64_t *nc) {
   BY_HANDLE_FILE_INFORMATION bi;
   const DWORD cap = 65536;
   FILE_NAME_INFO *ni = (FILE_NAME_INFO *)malloc(cap);
@@ -238,7 +246,7 @@ static int nfx_vol_comps(HANDLE h, DWORD *serial, uint8_t **buf, Str **cs, uint6
 }
 
 /* the root as a wide path: C:\a\b or \\server\share\a */
-static wchar_t *nfx_root_wide(const Cap *cap) {
+NX_EXEC static wchar_t *nfx_root_wide(const Cap *cap) {
   size_t total = 8;
   char *path;
   wchar_t *wide;
@@ -260,7 +268,7 @@ static wchar_t *nfx_root_wide(const Cap *cap) {
 /* The object (volume serial, components) lies under a root granted for `kind`.  Each root is resolved
  * the same way, from its own handle; a root that cannot be opened admits nothing (nothing exists under
  * it). */
-static int nfx_comps_ok(int kind, DWORD serial, const Str *fc, uint64_t fn) {
+NX_EXEC static int nfx_comps_ok(int kind, DWORD serial, const Str *fc, uint64_t fn) {
   for (uint64_t c = 0; c < ncaps; c++) {
     Cap *cap = &caps[c];
     wchar_t *wide;
@@ -293,7 +301,7 @@ static int nfx_comps_ok(int kind, DWORD serial, const Str *fc, uint64_t fn) {
 }
 
 /* The opened object's final name lies under a granted root of `kind`. */
-static int nfx_final_ok(int kind, HANDLE h) {
+NX_EXEC static int nfx_final_ok(int kind, HANDLE h) {
   DWORD serial = 0;
   uint8_t *fb = NULL;
   Str *fc = NULL;
@@ -307,7 +315,7 @@ static int nfx_final_ok(int kind, HANDLE h) {
 }
 
 /* The path as a lexical request: native, accepted, under a granted root of `kind`. */
-static int nfx_lexical_ok(int kind, const wchar_t *w) {
+NX_EXEC static int nfx_lexical_ok(int kind, const wchar_t *w) {
   int ulen;
   char *u = nfx_narrow(w, -1, &ulen);
   Str *cs = NULL;
@@ -333,7 +341,7 @@ static int nfx_lexical_ok(int kind, const wchar_t *w) {
 /* Check the object a move or remove acts on, without following a link at its end.  1: it lies under a
  * granted root, or it does not exist (the system call will say so); 0: refused.  `may_be_new` checks a
  * path that does not exist yet through its parent directory. */
-static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
+NX_EXEC static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
   HANDLE h = CreateFileW(w, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                          OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
   if (h != INVALID_HANDLE_VALUE) {
@@ -387,7 +395,7 @@ static int nfx_path_ok(int kind, const wchar_t *w, int may_be_new) {
 
 /* fopen, with the open-time check: `rb`, `wb`, `w+b` and `r+b` as the C library gives them.  A new
  * file is created for the check and deleted again if it lies outside every granted root. */
-static FILE *nfx_fopen(int kind, const wchar_t *path, const wchar_t *mode) {
+NX_EXEC static FILE *nfx_fopen(int kind, const wchar_t *path, const wchar_t *mode) {
   const DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE;
   DWORD access;
   int create = 0, trunc = 0, oflag, created = 0, fd;
@@ -440,7 +448,7 @@ typedef struct { int status; uint32_t os; } nfx_result;
 static nfx_result nfx_res(int status, uint32_t os) { nfx_result r; r.status = status; r.os = os; return r; }
 static nfx_result nfx_err(void) { return nfx_res(NFX_ERRNO, (uint32_t)errno); }
 
-static V nfx_out(int status, uint32_t os, uint8_t *data, uint64_t n) {
+NX_EXEC static V nfx_out(int status, uint32_t os, uint8_t *data, uint64_t n) {
   V f[3];
   f[0] = nrt_mk_int(status);
   f[1] = nrt_mk_int((int64_t)os);
@@ -453,7 +461,7 @@ static V nfx_out_res(nfx_result r) { return nfx_out(r.status, r.os, NULL, 0); }
 /* ---- reading ---- */
 
 /* the whole file: the size is asked first (a file of more than `limit` bytes is not read) */
-static nfx_result nfx_read_whole(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
+NX_EXEC static nfx_result nfx_read_whole(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
   FILE *stream;
   int64_t size;
   uint8_t *block;
@@ -486,7 +494,7 @@ static nfx_result nfx_read_whole(int kind, const wchar_t *path, uint64_t limit, 
 }
 
 /* one pass of at most `limit` bytes, the size never asked */
-static nfx_result nfx_read_stream(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
+NX_EXEC static nfx_result nfx_read_stream(int kind, const wchar_t *path, uint64_t limit, uint8_t **data, uint64_t *count) {
   FILE *stream;
   uint8_t *block;
   size_t got;
@@ -554,7 +562,7 @@ static nfx_result nfx_read_range_into(int kind, FILE **held, const wchar_t *path
   return nfx_res(NFX_OK, 0);
 }
 
-static V nfx_file_read(V arg) {
+NX_EXEC static V nfx_file_read(V arg) {
   wchar_t *wide = nfx_wide(O(nfx_field(arg, 0))->p, O(nfx_field(arg, 0))->n1);
   int64_t ranged = nfx_int(nfx_field(arg, 1));
   uint64_t offset = nfx_bits(nfx_field(arg, 2)), length = nfx_bits(nfx_field(arg, 3)), limit = nfx_bits(nfx_field(arg, 4));
@@ -573,7 +581,7 @@ static V nfx_file_read(V arg) {
 /* ---- writing ---- */
 
 /* every missing directory above `path`, shortest first; a prefix that exists or is refused is left alone */
-static void nfx_make_parents(wchar_t *path) {
+NX_EXEC static void nfx_make_parents(wchar_t *path) {
   size_t length = wcslen(path), at;
   wchar_t kept;
   for (at = 1; at < length; at += 1) {
@@ -586,7 +594,7 @@ static void nfx_make_parents(wchar_t *path) {
   }
 }
 
-static nfx_result nfx_write_file(wchar_t *path, int mode, uint64_t offset, const uint8_t *data, uint64_t length) {
+NX_EXEC static nfx_result nfx_write_file(wchar_t *path, int mode, uint64_t offset, const uint8_t *data, uint64_t length) {
   FILE *stream;
   size_t written;
   errno = 0;
@@ -633,7 +641,7 @@ static nfx_result nfx_write_file(wchar_t *path, int mode, uint64_t offset, const
   return nfx_res(NFX_OK, 0);
 }
 
-static V nfx_file_write(V arg) {
+NX_EXEC static V nfx_file_write(V arg) {
   wchar_t *wide = nfx_wide(O(nfx_field(arg, 0))->p, O(nfx_field(arg, 0))->n1);
   V dv = nfx_field(arg, 1);
   int64_t from = nfx_int(nfx_field(arg, 2)), len = nfx_int(nfx_field(arg, 3));
@@ -654,7 +662,7 @@ static V nfx_file_write(V arg) {
   return nfx_out_res(r);
 }
 
-static V nfx_file_move(V arg) {
+NX_EXEC static V nfx_file_move(V arg) {
   wchar_t *from = nfx_wide(O(nfx_field(arg, 0))->p, O(nfx_field(arg, 0))->n1);
   wchar_t *to = nfx_wide(O(nfx_field(arg, 1))->p, O(nfx_field(arg, 1))->n1);
   V out;
@@ -674,7 +682,7 @@ static V nfx_file_move(V arg) {
   return out;
 }
 
-static V nfx_file_remove(V arg) {
+NX_EXEC static V nfx_file_remove(V arg) {
   wchar_t *wide = nfx_wide(O(arg)->p, O(arg)->n1);
   V out;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
@@ -705,7 +713,7 @@ static CONDITION_VARIABLE nfx_wake = CONDITION_VARIABLE_INIT;
 static nfx_job *nfx_todo_head, *nfx_todo_tail, *nfx_done_head, *nfx_done_tail;
 static uint32_t nfx_started;
 
-static void nfx_perform(nfx_job *job, FILE **held, wchar_t **held_path) {
+NX_EXEC static void nfx_perform(nfx_job *job, FILE **held, wchar_t **held_path) {
   nfx_result r;
   job->status = NFX_OK;
   job->os = 0;
@@ -731,7 +739,7 @@ static void nfx_perform(nfx_job *job, FILE **held, wchar_t **held_path) {
   }
 }
 
-static DWORD WINAPI nfx_reader_main(LPVOID argument) {
+NX_EXEC static DWORD WINAPI nfx_reader_main(LPVOID argument) {
   FILE *held = NULL;
   wchar_t *held_path = NULL;
   (void)argument;
@@ -753,7 +761,7 @@ static DWORD WINAPI nfx_reader_main(LPVOID argument) {
   return 0;
 }
 
-static int nfx_start_readers(void) {
+NX_EXEC static int nfx_start_readers(void) {
   uint32_t k;
   if (nfx_started != 0) return 1;
   for (k = 0; k < NFX_READERS; k += 1) {
@@ -763,7 +771,7 @@ static int nfx_start_readers(void) {
   return nfx_started != 0;
 }
 
-static V nfx_read_begin(V arg) {
+NX_EXEC static V nfx_read_begin(V arg) {
   nfx_job *job;
   V p = nfx_field(arg, 1);
   job = (nfx_job *)calloc(1, sizeof *job);
@@ -796,7 +804,7 @@ static V nfx_read_begin(V arg) {
   return nrt_mk_int(1);
 }
 
-static V nfx_read_poll(void) {
+NX_EXEC static V nfx_read_poll(void) {
   nfx_job *job = NULL;
   V f[4];
   if (nfx_done_head != NULL) { /* a racy peek: a read finishing now is taken by the next poll */
@@ -833,7 +841,7 @@ static V nfx_read_poll(void) {
 
 /* ---- the standard streams ---- */
 
-static V nfx_stream_write(V arg) {
+NX_EXEC static V nfx_stream_write(V arg) {
   int64_t stream = nfx_int(nfx_field(arg, 0));
   int64_t from = nfx_int(nfx_field(arg, 2)), len = nfx_int(nfx_field(arg, 3));
   uint64_t dn;
@@ -860,7 +868,7 @@ static void *(*nfx_block_alloc_hook)(size_t) = NULL;
 /* the embedding host's allocator for blocks handed to a program (nyn: the state-heap allocator) */
 void nfx_set_block_alloc(void *(*alloc)(size_t)) { nfx_block_alloc_hook = alloc; }
 
-static V nfx_mem_read(V arg) {
+NX_EXEC static V nfx_mem_read(V arg) {
   uint64_t address = nfx_bits(nfx_field(arg, 0)), length = nfx_bits(nfx_field(arg, 1));
   uint8_t *copy;
   if (length > ((uint64_t)1 << 40)) outcome_stuck("host.mem.read: length out of range");
@@ -870,7 +878,7 @@ static V nfx_mem_read(V arg) {
   return nrt_mk_bytes(copy, length);
 }
 
-static V nfx_mem_block(V arg) {
+NX_EXEC static V nfx_mem_block(V arg) {
   uint64_t n;
   const uint8_t *p = bytesof(arg, &n);
   void *block = nfx_block_alloc_hook != NULL ? nfx_block_alloc_hook((size_t)n) : malloc(n > 0 ? (size_t)n : 1u);
@@ -880,7 +888,7 @@ static V nfx_mem_block(V arg) {
 }
 
 /* an allowed file or stream request (the kinds 24 to 32 of Noema.Authority.Kind.all) */
-V nfx_execute(int k, V arg) {
+NX_EXEC V nfx_execute(int k, V arg) {
   switch (k) {
     case 24: return nfx_file_read(arg);
     case 25: return nfx_file_write(arg);

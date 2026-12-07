@@ -125,3 +125,10 @@ import Noema.Parallel.Reduce
 import Noema.Parallel.BigStep
 import Noema.Parallel.ReduceExpr
 import Noema.Api.Cost
+import Noema.Pe.Bytes
+import Noema.Pe.Parse
+import Noema.Pe.X86
+import Noema.Pe.Map
+import Noema.Pe.Check
+import Noema.Pe.Policies
+import Noema.Pe.Report

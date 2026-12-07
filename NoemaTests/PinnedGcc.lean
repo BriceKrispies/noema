@@ -79,14 +79,17 @@ def provision (D : String) : IO Unit := do
 /-- A gcc tool object: `extra` flags after the driver's own, `nIn` input files (`inPath` holes, in
 the order of the values), then `-o outPath`.  `kids` are the pinned children (path, sha256). -/
 def gccTool (name D sha : String) (extra : List String) (nIn procs : Nat)
-    (kids : List (String × String)) : ToolDecl :=
+    (kids : List (String × String)) (withMap : Bool := false) : ToolDecl :=
   { name := name, sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
     -- libraries (`-l...`) follow the inputs: a static import library only supplies symbols that are
     -- already undefined when the linker reaches it (WG-6308: `-lgdi32` before the file left
     -- `StretchDIBits` unresolved).
     args := flags D ++ (extra.filter (fun s => !s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
       List.replicate nIn [ArgPiece.inPath] ++ (extra.filter (fun s => s.startsWith "-l")).map (fun s => [ArgPiece.lit s]) ++
-      [[.lit "-o"], [.outPath]],
+      [[.lit "-o"], [.outPath]] ++
+      -- the linker map (WG-6428): the byte-level check of the executable reads it, to tell which object each
+      -- byte of code came from
+      (if withMap then [[ArgPiece.lit "-Wl,-Map,", .outPath]] else []),
     inputs := ["in"], outputs := ["out"], env := [],
     readRoots := [D], staged := [],
     limits := ⟨2048, 300000, 300000, 64 * 1024 * 1024⟩, maxProcs := procs, children := kids }
@@ -106,25 +109,55 @@ def driverSnapshot (repo : System.FilePath) (variants : List (String × List Str
   let cflags := NoemaTests.CBackend.cflags ++ NoemaTests.CBackend.ldflags
   let mut snap := Snapshot.empty
   for (id, extra) in variants do
-    snap := snap.insert id (.tool (gccTool id D sha (cflags ++ extra) 1 4 kids))
+    snap := snap.insert id (.tool (gccTool id D sha (cflags ++ extra) 1 4 kids (withMap := true)))
   return .ok snap
 
-/-- Compile one C file (`src`, the runtime followed by the program) to an executable with the pinned
-gcc object `tool` of `snap`, inside the sandbox.  The executable's bytes, or why it was not built. -/
-def compileC (repo : System.FilePath) (snap : Snapshot) (tool src : String) :
-    IO (Except String ByteArray) := do
+/-- One tool run of a driver-snapshot gcc object (`driverSnapshot`: it writes the executable and the
+linker map): the executable's bytes and the map's text, or why it was not built. -/
+def compileWithMap (repo : System.FilePath) (snap : Snapshot) (tool src : String) :
+    IO (Except String (ByteArray × String)) := do
   let eff : EffectiveAuthority := ⟨[⟨.toolRun, .any⟩], [⟨.toolRun, .any⟩], [⟨.toolRun, .any⟩]⟩
-  let values := (J.arr [.str "in/program.c", .str "out/program.exe"]).render
+  let values := (J.arr [.str "in/program.c", .str "out/program.exe", .str "out/program.map"]).render
   let inputs := (J.obj [("in/program.c", .str src)]).render
   match ← ToolRun.runRequest repo snap eff tool values inputs with
   | .ran r =>
     if r.exitCode != 0 || r.timedOut || r.cpuLimitHit || r.memoryLimitHit then
       return .error s!"gcc exit {r.exitCode}{if r.timedOut then " (timed out)" else ""}: {r.stderr.take 600}"
-    match r.outputs with
-    | o :: _ => return .ok o.bytes
-    | [] => return .error s!"gcc wrote no executable (missing {r.missing})"
+    match r.outputs.find? (·.path.endsWith ".exe"), r.outputs.find? (·.path.endsWith ".map") with
+    | some e, some m => return .ok (e.bytes, String.fromUTF8! m.bytes)
+    | _, _ => return .error s!"gcc wrote no executable or no map (missing {r.missing})"
   | .refused r => return .error s!"tool refused: {r.code}: {r.detail}"
   | .denied r => return .error s!"tool denied: {r}"
   | .malformed w => return .error s!"tool request malformed: {w}"
+
+/-- The reasons a verdict refuses an executable, one per line. -/
+def refusalText (v : Noema.Pe.Verdict) : String :=
+  "\n".intercalate (v.violations.map fun x => s!"  [{x.rule}] x{x.count}: {x.detail}")
+
+/-- Compile one C file (`src`, the runtime followed by the program) to an executable with the pinned
+gcc object `tool` of `snap`, inside the sandbox.  The executable's bytes, or why it was not built.
+With a `policy`, the build is the check's: the executable and its linker map go through the byte-level
+check (`Noema.Pe.check`, WG-6428) as the last step, and any violation refuses the build.  The verdict's
+JSON record is written to `<record>` (when given) so a build keeps what was checked. -/
+def compileC (repo : System.FilePath) (snap : Snapshot) (tool src : String)
+    (policy : Option Noema.Pe.Policy := none) (record : Option System.FilePath := none) :
+    IO (Except String ByteArray) := do
+  match ← compileWithMap repo snap tool src with
+  | .error e => return .error e
+  | .ok (exe, mapText) =>
+    match policy with
+    | none => return .ok exe
+    | some p =>
+      let v := Noema.Pe.check p exe mapText
+      if let some f := record then
+        let j := Noema.Pe.verdictJson p.name v
+        let j := match j with
+          | .obj kvs => J.obj (kvs ++ [("exeSha256", J.str (ToolRun.sha256Hex exe)),
+              ("linkMapSha256", J.str (ToolRun.sha256Hex mapText.toUTF8))])
+          | j => j
+        IO.FS.writeFile f (j.render ++ "\n")
+      if v.ok then return .ok exe
+      else return .error s!"the executable is refused by the byte check (policy {p.name}):
+{refusalText v}"
 
 end NoemaTests.PinnedGcc
