@@ -38,6 +38,7 @@ structure Cfg where
   md : String := ""
   seed : String := ""
   model : Nat := 0
+  canonical : Bool := false
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -50,6 +51,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--md" :: v :: r, c => parseArgs r { c with md := v }
   | "--seed" :: v :: r, c => parseArgs r { c with seed := v }
   | "--model" :: v :: r, c => parseArgs r { c with model := v.toNat?.getD 0 }
+  | "--canonical" :: r, c => parseArgs r { c with canonical := true }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
 
@@ -587,34 +589,47 @@ def canonCmd (c : Cfg) : IO UInt32 := do
 
 /-! ## seeds (WG-6480) -/
 
-/-- Make a seed from the canonical files under `--base`. -/
-def seedMake (c : Cfg) : IO UInt32 := do
+/-- The files of a seed: every census source and the package files under `--base`, as lossless or canonical records. -/
+def seedFiles (c : Cfg) : IO (Array (String × ByteArray × Nat)) := do
   let ce ← computeCensus c
-  let mut files : Array (String × ByteArray × Bool) := #[]
-  for f in ce.files do files := files.push (f, ← IO.FS.readBinFile (c.base ++ "/" ++ f), true)
-  for pf in packageFiles do files := files.push (pf, ← IO.FS.readBinFile (c.base ++ "/" ++ pf), false)
+  let mut files : Array (String × ByteArray × Nat) := #[]
+  for f in ce.files do files := files.push (f, ← IO.FS.readBinFile (c.base ++ "/" ++ f), if c.canonical then 0 else 1)
+  for pf in packageFiles do files := files.push (pf, ← IO.FS.readBinFile (c.base ++ "/" ++ pf), 2)
+  return files
+
+/-- Make a seed from the original files under `--base`: lossless by default, comment-free canonical with
+`--canonical`.  The stream is decoded again before anything is written, and must give the expected files. -/
+def seedMake (c : Cfg) : IO UInt32 := do
+  let files ← seedFiles c
   match Seed.buildStream files with
   | .error e => do IO.eprintln e; return 1
   | .ok (stream, cls) =>
+    let back := Seed.parseStream stream
+    match back with
+    | .error e => do IO.eprintln s!"stream does not parse: {e}"; return 1
+    | .ok fs =>
+      for ((path, bytes, fk), (p2, b2)) in files.toList.zip fs.toList do
+        let want := if fk == 0 then canon bytes else bytes
+        if p2 != path || b2 != want then do IO.eprintln s!"stream does not give back {path}"; return 1
     let t0 ← IO.monoMsNow
     let (code, costs) := match c.model with
       | _ => Codec.run (σ := Unit) {} true stream stream.size cls
     let t1 ← IO.monoMsNow
-    let seed := Seed.pack c.model.toUInt8 stream.size code
+    let seed := Seed.pack c.model.toUInt8 (if c.canonical then 1 else 0) stream.size code
     IO.FS.writeBinFile c.out seed
-    IO.println s!"seed: {files.size} files, stream {stream.size} bytes, code {code.size} bytes, seed file {seed.size} bytes, {t1 - t0} ms"
-    let names := ["names", "structure", "literals", "manifest"]
-    for i in [0:4] do
+    IO.println s!"seed ({if c.canonical then "canonical" else "lossless"}): {files.size} files, stream {stream.size} bytes, code {code.size} bytes, seed file {seed.size} bytes, {t1 - t0} ms"
+    let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
+    for i in [0:6] do
       IO.println s!"  cost {names[i]!}: {costs[i]! / 8.0} bytes"
     return 0
 
-/-- Expand a seed to the canonical files under `--out`, then commit them to the store at `--db` and print the
-snapshot id.  Reads only the seed file. -/
+/-- Expand a seed to the files under `--out`, then commit them to the store at `--db` and print the snapshot id.
+Reads only the seed file. -/
 def seedExpand (c : Cfg) : IO UInt32 := do
   let b ← IO.FS.readBinFile c.seed
   match Seed.unpack b with
   | .error e => do IO.eprintln e; return 1
-  | .ok (model, n, code) =>
+  | .ok (model, _flavor, n, code) =>
     let t0 ← IO.monoMsNow
     let (stream, _) := match model with
       | _ => Codec.run (σ := Unit) {} false code n ByteArray.empty
@@ -629,41 +644,34 @@ def seedExpand (c : Cfg) : IO UInt32 := do
       IO.println s!"expand: {files.size} files, stream {stream.size} bytes, decoded in {t1 - t0} ms"
       commit { c with base := c.out }
 
-
 /-- Write the canonical text (each file after a `path` line) and the token stream of the canonical files under
 `--base`, for the external compressors the seed is compared with. -/
 def seedStreams (c : Cfg) : IO UInt32 := do
   let ce ← computeCensus c
-  let mut files : Array (String × ByteArray × Bool) := #[]
   let mut text := ByteArray.empty
   for f in ce.files do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
-    files := files.push (f, b, true)
-    text := (text ++ f.toUTF8).push 10 ++ b
+    text := (text ++ f.toUTF8).push 10 ++ (if c.canonical then canon b else b)
   for pf in packageFiles do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
-    files := files.push (pf, b, false)
     text := (text ++ pf.toUTF8).push 10 ++ b
+  let files ← seedFiles c
   match Seed.buildStream files with
   | .error e => do IO.eprintln e; return 1
   | .ok (stream, cls) =>
     IO.FS.writeBinFile (c.out ++ ".text") text
     IO.FS.writeBinFile (c.out ++ ".tok") stream
     IO.FS.writeBinFile (c.out ++ ".cls") cls
-    -- the three classes as separate streams, for the per-class compressors
-    let mut names := ByteArray.empty
-    let mut structure_ := ByteArray.empty
-    let mut lits := ByteArray.empty
+    let mut parts : Array ByteArray := Array.replicate 6 ByteArray.empty
     for i in [0:stream.size] do
-      let k := (cls[i]?.getD 0)
-      let ch := stream[i]!
-      if k == 0 then names := names.push ch
-      else if k == 1 then structure_ := structure_.push ch
-      else if k == 2 then lits := lits.push ch
-    IO.FS.writeBinFile (c.out ++ ".names") names
-    IO.FS.writeBinFile (c.out ++ ".structure") structure_
-    IO.FS.writeBinFile (c.out ++ ".literals") lits
-    IO.println s!"streams: text {text.size} bytes, tokens {stream.size} bytes (names {names.size}, structure {structure_.size}, literals {lits.size})"
+      let k := (cls[i]?.getD 0).toNat
+      parts := parts.set! k (parts[k]!.push stream[i]!)
+    let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
+    let mut line := ""
+    for i in [0:6] do
+      IO.FS.writeBinFile (c.out ++ "." ++ names[i]!) parts[i]!
+      line := line ++ s!" {names[i]!} {parts[i]!.size}"
+    IO.println s!"streams: text {text.size} bytes, tokens {stream.size} bytes ({line.trimAscii})"
     return 0
 
 def snapshotCmd (c : Cfg) : IO UInt32 := do
