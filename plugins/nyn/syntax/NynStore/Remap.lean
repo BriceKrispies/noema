@@ -95,7 +95,7 @@ def mapSpanText (c : Ctx) (st : IO.Ref Stats) (s : String) : BaseIO String := do
       let np := replacePrefix path c.canonRoot c.origRoot
       match idx with
       | some i =>
-        let sp ← mapSpan c st { file := c.ids[i]!, line, column := col }
+        let sp ← mapSpan c st { file := c.ids.getD i 0, line, column := col }
         return s!"{np}:{sp.line}:{sp.column}"
       | none => return s
     | _, _ => return s
@@ -105,7 +105,8 @@ def u32At (b : ByteArray) (i : Nat) : Nat :=
   (b[i]?.getD 0).toNat ||| ((b[i + 1]?.getD 0).toNat <<< 8) ||| ((b[i + 2]?.getD 0).toNat <<< 16) ||| ((b[i + 3]?.getD 0).toNat <<< 24)
 
 def setU32 (b : ByteArray) (i v : Nat) : ByteArray :=
-  (List.range 4).foldl (fun b k => b.set! (i + k) ((v >>> (8 * k)) &&& 255).toUInt8) b
+  (List.range 4).foldl (fun b k =>
+    if h : i + k < b.size then b.set (i + k) ((v >>> (8 * k)) &&& 255).toUInt8 h else b) b
 
 def mapFunction (c : Ctx) (st : IO.Ref Stats) (f : Function) : BaseIO Function := do
   let span ← mapSpanText c st f.span
@@ -140,7 +141,7 @@ def mapFunction (c : Ctx) (st : IO.Ref Stats) (f : Function) : BaseIO Function :
             let nOff := u32At s.bytes 8
             let nLen := u32At s.bytes 12
             let hname := (String.fromUTF8? (s.bytes.extract nOff (nOff + nLen))).getD ""
-            let hc := (List.range c.paths.size).filter fun i => ((c.paths[i]!.splitOn "/").getLast? == some hname)
+            let hc := (List.range c.paths.size).filter fun i => (((c.paths.getD i "").splitOn "/").getLast? == some hname)
             let hkey := (u32At bytes 0, u32At bytes 4)
             match pick hc hkey with
             | some (l, k) => bytes := setU32 (setU32 bytes 0 l) 4 k
@@ -153,14 +154,14 @@ def mapFunction (c : Ctx) (st : IO.Ref Stats) (f : Function) : BaseIO Function :
                 let nl := u32At s.bytes (fp + 12)
                 let fname := (String.fromUTF8? (s.bytes.extract (fp + 16 + fl) (fp + 16 + fl + nl))).getD ""
                 let cands := (List.range c.paths.size).filter fun i =>
-                  ((c.paths[i]!.splitOn "/").getLast? == some fname)
+                  (((c.paths.getD i "").splitOn "/").getLast? == some fname)
                 let key := (u32At bytes fp, u32At bytes (fp + 4))
                 match pick cands key with
                 | some (l, k) => bytes := setU32 (setU32 bytes fp l) (fp + 4) k
                 | none => ok := false
                 fp := fp + 16 + fl + nl + ((4 - (fl + nl) % 4) % 4)
             if ok then
-              statics := statics.set! di { s with bytes }
+              statics := statics.setIfInBounds di { s with bytes }
               st.modify fun x => { x with traps := x.traps + 1 }
             else st.modify fun x => { x with unmapped := x.unmapped + 1 }
         | none => pure ()
@@ -195,7 +196,7 @@ def run (origNmir canonNmir origRoot canonRoot prog : String) : IO UInt32 := do
         maps := maps.push none
       else
         let mut fm : FileMap := {}
-        for i in [0:os.size] do fm := fm.insert ks[i]! os[i]!
+        for (k, o) in ks.zip os do fm := fm.insert k o
         maps := maps.push (some fm)
     | _, _ => do IO.println s!"  {p}: cannot read"; maps := maps.push none; eofs := eofs.push (0, 0)
   let st ← IO.mkRef ({} : Stats)
