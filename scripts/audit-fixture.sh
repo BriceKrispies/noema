@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 lake build NoemaAuditFixture noemaaudit
 lake exe noemaaudit --root NoemaAuditFixture.Bad --manifest-dir /nonexistent \
-  --expect-violations sorry,axiom,unsafe,partial,io,panic,concurrency > /dev/null
+  --expect-violations sorry,axiom,unsafe,partial,io,panic,concurrency,dialect > /dev/null
 echo "audit fixture: all expected violation classes detected"
 # Cut-over rule (WG-6471): a file naming a nyn checkout is refused when it has no allowlist entry.
 lake exe noemaaudit --cutover-list NoemaAuditFixture/cutover-list.txt --cutover-allowlist /nonexistent \

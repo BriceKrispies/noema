@@ -1,0 +1,20 @@
+[
+  {
+    "capability": "Layer 2: one shared dialect contract (construct objects with stable keys, l2.link down to layer 1, l2.up up to layer 3 with the translation-rule id, dialect declaration) checked by the audit",
+    "status": "implemented",
+    "modules": ["Noema.Layer2.Contract"],
+    "limitations": [
+      "The contract is checked by evaluation (the audit's dialect rule, the plugins' check commands), not proven as a theorem.",
+      "No dialect writes l2.up objects yet: layer-3 translation of Rust MIR (WG-6441) and of NMIR does not exist in this form."
+    ]
+  },
+  {
+    "capability": "Rust MIR graph and NMIR as dialects of the contract; NMIR held as one object per function with a module header, rebuilding the file's bytes",
+    "status": "implemented",
+    "modules": ["RustGraph.Layer2", "NynPlugin.NmirObjects", "NynStore.Layer2"],
+    "limitations": [
+      "Rust impls, traits and aliases carry no MIR span, so their l2.link is Unlinked (no-span); a promoted constant links where its owner does.",
+      "NMIR function links to nyn syntax items need the nyn sources in a layer-1 store; checked here with synthetic items and with no syntax store (every link Unlinked no-file)."
+    ]
+  }
+]

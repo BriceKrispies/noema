@@ -1,4 +1,5 @@
 import Lean
+import Noema.Layer2.Contract
 
 /-!
 # `noema-audit`: functional-core / imperative-shell and proof-integrity auditor
@@ -23,7 +24,9 @@ Per constant:
   the same on any schedule); a schedule-dependent Lean constant would be an unmodelled source of it  `io` is not checked in the shell modules of the plugin (`shellModules`), which are the
   only audited modules allowed to import `NoemaShell`;
 * no audited module outside `shellModules` imports a `NoemaShell`, `NoemaTests` or
-  `NoemaAuditFixture` module (rule `import`).
+  `NoemaAuditFixture` module (rule `import`);
+* every layer-2 dialect a plugin declares, a public definition of type `Noema.Layer2.Dialect` in an audited module,
+  is evaluated and checked against the dialect contract (`Noema.Layer2.checkAll`, rule `dialect`; WG-6476).
 
 Manifest (`manifest/theorems.d/*.json`, `manifest/theorems.json`, `manifest/capabilities.d/*.json`):
 
@@ -308,6 +311,13 @@ partial def moduleFiles (dir : System.FilePath) (prefixName : Name) : IO (Array 
       out := out.push (prefixName.str (String.ofList (e.fileName.toList.take (e.fileName.length - 5))))
   return out
 
+/-- Evaluate a declared dialect (`unsafe`: the compiled or interpreted definition of an audited constant). -/
+unsafe def evalDialect (env : Environment) (n : Name) : Except String Noema.Layer2.Dialect :=
+  env.evalConstCheck Noema.Layer2.Dialect {} ``Noema.Layer2.Dialect n
+
+@[implemented_by evalDialect]
+opaque evalDialectSafe (env : Environment) (n : Name) : Except String Noema.Layer2.Dialect
+
 def usage : String :=
   "usage: noema-audit [--root <Module>] [--manifest-dir <dir>] [--write-registry]\n" ++
   "                   [--regenerate] [--expect-violations rule1,rule2,...]\n" ++
@@ -412,6 +422,7 @@ def run (args : List String) : IO UInt32 := do
   let mut viols : Array Violation := #[]
   let mut nConsts := 0
   let mut exported : Array Name := #[]
+  let mut dialectNames : Array (Name × String) := #[]
   -- completeness: every source file of the audited directories is in the environment
   let loaded : Std.HashSet Name := names.foldl (init := {}) fun s n => s.insert n
   for (dir, prefixName) in sourceRoots do
@@ -465,6 +476,21 @@ def run (args : List String) : IO UInt32 := do
             viols := push rule s!"references {u} ({why})" viols
       if let .thmInfo _ := ci then
         if isExportedThm env n then exported := exported.push n
+      if let .defnInfo _ := ci then
+        if ci.type == .const ``Noema.Layer2.Dialect [] && !isPrivateName n && !n.isInternal then
+          dialectNames := dialectNames.push (n, modName)
+  -- layer-2 dialects (WG-6476): each declared dialect is well formed, and no two overlap
+  let mut dialects : Array Noema.Layer2.Dialect := #[]
+  for (n, modName) in dialectNames do
+    match evalDialectSafe env n with
+    | .ok d =>
+      dialects := dialects.push d
+      for msg in d.check do
+        viols := viols.push ⟨n.toString, modName, "dialect", msg⟩
+    | .error e => viols := viols.push ⟨n.toString, modName, "dialect", s!"cannot be evaluated: {e}"⟩
+  for msg in Noema.Layer2.checkAll dialects.toList do
+    unless dialects.any (fun d => d.check.contains msg) do
+      viols := viols.push ⟨"dialects", "", "dialect", msg⟩
   -- manifest
   if cfg.regenerate then regenerateManifest env cfg.manifestDir exported
   let (entries, files, perrs) ← readFragments cfg.manifestDir
@@ -541,6 +567,7 @@ def run (args : List String) : IO UInt32 := do
     ("modules_audited", audited.size),
     ("constants_audited", nConsts),
     ("exported_theorems", exported.size),
+    ("dialects", toJson (dialects.toList.map (·.name))),
     ("shell_modules", toJson (shellModules.map toString)),
     ("executable_modules", toJson (executableModules.map toString)),
     ("manifest_files", toJson files),

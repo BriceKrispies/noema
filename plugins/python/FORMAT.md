@@ -139,22 +139,26 @@ bash plugins/python/scripts/ingest.sh out/python/<fresh directory>
 link, census, agreement), and writes `records/`; the committed `plugins/python/records/` are two identical runs of it. It is
 not part of `scripts/test.sh`.
 
-## Alignment with the layer-2 contract (WG-6476)
+## The layer-2 contract (WG-6476)
 
-`Noema.Layer2.Contract` is on branch `wg-6476`, not yet on master. This plugin does not import it; the shapes match so that
-adopting it is mechanical:
+`Noema.Layer2.Contract` is on master and `PythonPlugin.Layer2` declares the dialect `python-ast` (audited by rule `dialect`):
 
-* dialect `python-ast`, grammar `python`, construct kinds `module`, `function`, `class`, `lambda`, `comprehension`;
-* construct key = `<module path>:<qualified name>[#n]` above (a name; the `#n` is an ordinal among equal names, the one
-  place a position-like number enters, because Python gives two lambdas on a line the same qualified name);
-* `l2.link` down entry per construct: the `syn.File` of the module (Python files are not cut into items), how = 1 exact,
-  span = the defining node's, as `records/constructs.tsv` gives; the module construct links to the `module` root;
-* `l2.up`: `Defined` with the definition `python.<module>.<function>` and rule `python.function`; `Refused` with rule
-  `python.function` and the refusal names, `python.module` for a module's statements outside functions, `python.construct`
-  for a class, lambda or comprehension, and nested functions refused as part of their enclosing construct;
-* rules declared: `python.function`, `python.module`, `python.construct`.
+* grammar `python`; construct kinds `module`, `function`, `class`, `lambda`, `comprehension`, all of the type `py.Construct`
+  (`Module | Function | Class | Lambda | Comprehension (path : str) (qual : str) (line : int)`), object ids `py.construct:<key>`;
+* key = `<module path>:<qualified name>[#n]`: a name CPython gives; `#n` (from 1, source order) separates equal qualified
+  names in one file, the one ordinal in a key, because two lambdas on a line share a qualified name;
+* `l2.link:python-ast:<key>`: one `Node` entry, the `syn.File` of the module (Python files are not cut into items), how = 1
+  exact, span = the defining tree-sitter node's (columns from 1, bytes); the module construct links to the `module` root;
+* `l2.up:python-ast:<key>`: `Defined` with `python.<module>.<function>` and rule `python-ast.function`; `Refused` with
+  `python-ast.function` and the refusal names; `python-ast.module` for the statements outside functions;
+  `python-ast.construct` for a class, a lambda, a comprehension and a function nested in another construct;
+* rules: `python-ast.function`, `python-ast.module`, `python-ast.construct`.
 
-What is not done: the constructs are not stored as objects yet (the report is the evidence); the per-node links (a
-tree-sitter node to an `ast` node) are a report, not objects, because the contract links constructs, not nodes. Whether
-the `ast` nodes inside a function should be constructs of their own, and whether `#n` is acceptable as a key, are questions
-for the owner (see the task report).
+`noema-python link` builds these objects for the corpus and runs `Noema.Layer2.conformsOne` on every construct against the
+objects of the run: 159 constructs, 159 linked to a layer-1 node, 1 translated, 158 refused, 0 problems, 0 declaration
+problems (`records/link.txt`).
+
+What is not done: the objects are checked in memory, not written to a store (there is no Python store tool yet, as
+`noema-rust-graph` is the Rust one); the per-node links (a tree-sitter node to an `ast` node) are a report, not objects,
+because the contract links constructs, not nodes. Whether the `ast` nodes inside a function should be constructs of their
+own, whether `#n` is acceptable in a key, and a store tool for the objects are questions for the owner (see the task report).

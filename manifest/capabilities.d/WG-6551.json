@@ -11,9 +11,9 @@
   {
     "capability": "Python layer 1 to layer 2 links: every tree-sitter node of a Python file maps to an ast node by class and span, or to a named reason, and every positioned ast node is matched back; constructs are the code objects, keyed by module path and qualified name",
     "status": "implemented",
-    "modules": ["PythonPlugin.Link", "PythonPlugin.Census"],
+    "modules": ["PythonPlugin.Link", "PythonPlugin.Census", "PythonPlugin.Layer2"],
     "limitations": [
-      "The links are a report (plugins/python/records/link.txt, constructs.tsv); they are not yet stored as layer-2 contract objects (docs: plugins/python/FORMAT.md).",
+      "Constructs, links and translations are checked against the layer-2 contract in memory (plugins/python/records/link.txt); no store tool writes them yet (plugins/python/FORMAT.md).",
       "Qualified names of constructs nested in decorators, defaults and comprehensions are derived from the ast, not read from CPython 3.10, which has no co_qualname."
     ]
   },

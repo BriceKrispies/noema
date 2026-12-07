@@ -4,6 +4,7 @@ import PythonPlugin.Module
 import PythonPlugin.Agree
 import PythonPlugin.Census
 import PythonPlugin.Link
+import PythonPlugin.Layer2
 /-!
 # The Python plugin's tool (WG-6551)
 
@@ -184,6 +185,9 @@ def readKinds (path : System.FilePath) : IO (Array (Bool × String)) := do
     out := out.modify c fun _ => (n, name)
   return out
 
+/-- The layer-1 repository name the file objects are under (the corpus is the Quarry codebase). -/
+def repoName : String := "quarry"
+
 /-- `link BUNDLE NSYB KINDS`: every tree-sitter node of every file linked to the `ast` nodes it produces or to a named
 reason, and every `ast` node linked back; the constructs with their keys.  Exit 1 when anything is unmapped. -/
 def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
@@ -200,6 +204,9 @@ def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
   let mut astUnlinkedTotal := 0
   let mut nConstructs := 0
   let mut kindRows : List PythonPlugin.KindRow := []
+  -- the objects of the dialect (`PythonPlugin.Layer2`): constructs, their links down and up, and what they refer to
+  let mut objs : Std.HashMap String Noema.DataVal := {}
+  let mut constructIds : List String := []
   let mut astReasonCount : List (String × Nat) := []
   for (p, b, m) in mods do
     let tr := PythonPlugin.translateModule p m
@@ -232,22 +239,53 @@ def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
             | some _ => kindRows.map fun x => if x.kind == kr.kind then
                 { x with exact := x.exact + kr.exact, part := x.part + kr.part, unmapped := x.unmapped + kr.unmapped } else x
             | none => kindRows ++ [kr]
+        objs := objs.insert (Noema.Layer1.fileId repoName p) (Noema.Layer1.strD p)
+        for (k, kind, sl, sc, el, ec, _) in r.constructs do
+          let dk := PythonPlugin.L2.kindOfClass kind
+          let qual := ((k.splitOn ":").drop 1 |> ":".intercalate)
+          let cid := PythonPlugin.L2.constructId k
+          constructIds := constructIds ++ [cid]
+          objs := objs.insert cid (PythonPlugin.L2.constructD dk p qual sl)
+          -- columns of the contract count from 1; `ast` counts bytes from 0
+          let down : Noema.Layer2.Down := .node (Noema.Layer1.fileId repoName p) 1 sl (sc + 1) el (ec + 1)
+          let lk : Noema.Layer2.Link := ⟨"python-ast", dk, k, [down]⟩
+          objs := objs.insert (Noema.Layer2.linkId "python-ast" k) lk.toD
+          let bare := (qual.splitOn "#").headD qual
+          let up? : Option Noema.Layer2.Up :=
+            if dk == "module" then
+              if tr.moduleErrs.isEmpty then none
+              else some (.refused "python-ast.module" (",".intercalate (tr.moduleErrs.map (·.name)).eraseDups))
+            else if dk == "function" && !(bare.contains '.') then
+              match tr.fns.find? (·.name == bare) with
+              | some f =>
+                match f.defn with
+                | some (id, _) => some (.defined id "python-ast.function")
+                | none => some (.refused "python-ast.function" (",".intercalate (f.errs.map (·.name)).eraseDups))
+              | none => some (.refused "python-ast.function" "not-a-top-level-function")
+            else if dk == "function" then some (.refused "python-ast.construct" "nested-function")
+            else some (.refused "python-ast.construct" dk)
+          match up? with
+          | some (.defined d _) => objs := objs.insert d (Noema.Layer1.strD d)
+          | _ => pure ()
+          match up? with
+          | some u => objs := objs.insert (Noema.Layer2.upId "python-ast" k) (Noema.Layer2.Translation.mk "python-ast" k [u]).toD
+          | none => pure ()
         if verbose then
           for (k, kind, sl, sc, el, ec, tk) in r.constructs do
             let qual := ((k.splitOn ":").drop 1 |> ":".intercalate)
             let up : String :=
               if kind == "module" then
-                s!"refused python.module {tr.moduleErrs.length} statements outside functions" ++
+                s!"refused python-ast.module {tr.moduleErrs.length} statements outside functions" ++
                   (if tr.moduleErrs.isEmpty then "" else " (" ++ ",".intercalate (tr.moduleErrs.map (·.name)).eraseDups ++ ")")
               else if kind == "FunctionDef" && !(qual.contains '.') then
                 match tr.fns.find? (·.name == qual) with
                 | some f =>
                   match f.defn with
-                  | some (id, _) => s!"defined {id} python.function"
-                  | none => "refused python.function " ++ ",".intercalate (f.errs.map (·.name)).eraseDups
-                | none => "refused python.function not-a-top-level-function"
-              else if kind == "FunctionDef" then "refused python.function nested-function"
-              else s!"refused python.construct {kind}"
+                  | some (id, _) => s!"defined {id} python-ast.function"
+                  | none => "refused python-ast.function " ++ ",".intercalate (f.errs.map (·.name)).eraseDups
+                | none => "refused python-ast.function not-a-top-level-function"
+              else if kind == "FunctionDef" then "refused python-ast.function nested-function"
+              else s!"refused python-ast.construct {kind}"
             IO.println s!"construct	{k}	{kind}	{tk}	{sl}:{sc}-{el}:{ec}	{up}"
   IO.println "# tree-sitter kind	linked to ast	part of parent (reason in Link.partReasons)	unmapped"
   for r in (kindRows.toArray.qsort (fun a b => a.kind < b.kind)).toList do
@@ -255,6 +293,21 @@ def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
   IO.println "# ast class	reason no tree-sitter node of its own	count"
   for (k, n) in (astReasonCount.toArray.qsort (fun a b => a.1 < b.1)).toList do
     IO.println s!"ast	{k}	{n}"
+  -- the contract's check of every construct (WG-6476), against the objects of this run
+  let fetch := fun (id : String) => objs.get? id
+  let mut problems : List String := []
+  let mut cov : Noema.Layer2.Coverage := {}
+  for cid in constructIds do
+    match objs.get? cid with
+    | some v =>
+      problems := problems ++ Noema.Layer2.conformsOne PythonPlugin.L2.dialect fetch cid v
+      cov := cov.add PythonPlugin.L2.dialect fetch cid v
+    | none => pure ()
+  for pr in problems.take 20 do IO.eprintln s!"CONFORM {pr}"
+  bad := bad + problems.length
+  let declProblems := Noema.Layer2.checkAll [PythonPlugin.L2.dialect]
+  bad := bad + declProblems.length
+  IO.println s!"conform: dialect python-ast: {cov.constructs} constructs, linked to a layer-1 node {cov.linked}, unlinked {cov.unlinked}, translated {cov.translated}, refused {cov.refused}, problems {problems.length}, declaration problems {declProblems.length}"
   IO.println s!"files {mods.length}, tree-sitter nodes {tsTotal} (linked to ast {exactTotal}, part of a parent {partTotal}), ast nodes {astTotal} (positioned ast nodes with no node of their own {astUnlinkedTotal}), constructs {nConstructs}, unmapped or unmatched {bad}"
   return if bad == 0 then 0 else 1
 

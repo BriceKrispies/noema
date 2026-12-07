@@ -148,7 +148,7 @@ types; `noema-syntax query files|items` lists both.
   or nodes of the language's own kinds.
 - project configuration: `syn.Config` (kind, source, exact bytes) for Cargo.toml, build.nyn, nyn.package, package.json,
   csproj and similar, until a plugin parses them.
-- provenance: `syn.Source` (repository, commit, path, mode, SHA-256), canonical encoding proved to round trip
+- provenance: the ingest's source object (`SemObject.source`: repository, commit, path, mode, git blob id, SHA-256, exact bytes), named by repository, mode, blob id and path; its canonical encoding round trip is `Noema.Canon.rt_sourceDecl` (WG-6539)
   (`Source.ofData_toData`); a source whose bytes are unchanged keeps its object.
 
 ## Measured round trips

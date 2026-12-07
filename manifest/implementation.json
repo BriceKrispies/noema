@@ -1826,9 +1826,71 @@
    "limitations":
    ["The parser of each plugin runs outside Lean (nsyn-export, tree-sitter grammars); the core checks the returned tree prints the file's bytes."],
    "capability":
-   "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal"}],
+   "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal"},
+  {"status": "implemented",
+   "source": "WG-6476.json",
+   "modules": ["Noema.Layer2.Contract"],
+   "limitations":
+   ["The contract is checked by evaluation (the audit's dialect rule, the plugins' check commands), not proven as a theorem.",
+    "No dialect writes l2.up objects yet: layer-3 translation of Rust MIR (WG-6441) and of NMIR does not exist in this form."],
+   "capability":
+   "Layer 2: one shared dialect contract (construct objects with stable keys, l2.link down to layer 1, l2.up up to layer 3 with the translation-rule id, dialect declaration) checked by the audit"},
+  {"status": "implemented",
+   "source": "WG-6476.json",
+   "modules": ["RustGraph.Layer2", "NynPlugin.NmirObjects", "NynStore.Layer2"],
+   "limitations":
+   ["Rust impls, traits and aliases carry no MIR span, so their l2.link is Unlinked (no-span); a promoted constant links where its owner does.",
+    "NMIR function links to nyn syntax items need the nyn sources in a layer-1 store; checked here with synthetic items and with no syntax store (every link Unlinked no-file)."],
+   "capability":
+   "Rust MIR graph and NMIR as dialects of the contract; NMIR held as one object per function with a module header, rebuilding the file's bytes"},
+  {"status": "implemented",
+   "source": "WG-6551.json",
+   "modules": ["PythonPlugin.Blob"],
+   "limitations":
+   ["The decode-and-re-encode check runs on real exports by `noema-python roundtrip`, not as a theorem.",
+    "The exporter and the interpreter run outside Lean, under the sandbox; the interpreter is pinned by the sha256 of its executable."],
+   "capability":
+   "Python layer 2: the pinned CPython 3.10.6 exports the AST and code objects of the corpus files; Noema decodes them and re-encodes them to identical bytes (PYX bundles)"},
+  {"status": "implemented",
+   "source": "WG-6551.json",
+   "modules":
+   ["PythonPlugin.Link", "PythonPlugin.Census", "PythonPlugin.Layer2"],
+   "limitations":
+   ["Constructs, links and translations are checked against the layer-2 contract in memory (plugins/python/records/link.txt); no store tool writes them yet (plugins/python/FORMAT.md).",
+    "Qualified names of constructs nested in decorators, defaults and comprehensions are derived from the ast, not read from CPython 3.10, which has no co_qualname."],
+   "capability":
+   "Python layer 1 to layer 2 links: every tree-sitter node of a Python file maps to an ast node by class and span, or to a named reason, and every positioned ast node is matched back; constructs are the code objects, keyed by module path and qualified name"},
+  {"status": "partial",
+   "source": "WG-6551.json",
+   "modules":
+   ["PythonPlugin.Ast",
+    "PythonPlugin.Translate",
+    "PythonPlugin.Module",
+    "PythonPlugin.Agree"],
+   "limitations":
+   ["Only tools/seed.py fee_quote translates; the other 70 functions of the corpus are refused by construct name (records/translate.txt).",
+    "No Python standard-library model exists yet: each census item is a named refusal (records/census.tsv).",
+    "Agreement with CPython is checked on recorded inputs (11524 for fee_quote), not proved."],
+   "capability":
+   "Python layer 2 to layer 3: translation of corpus functions with declared int signatures (arithmetic, comparisons, truthiness, module dictionary constants, ifs and returns) and named refusals for every other construct"},
+  {"status": "implemented",
+   "source": "WG-6554.json",
+   "modules":
+   ["Noema.Git.Sha1",
+    "Noema.Git.Inflate",
+    "Noema.Git.Object",
+    "Noema.Git.Pack",
+    "Noema.Git.Repo",
+    "NoemaShell.GitDir"],
+   "limitations":
+   ["Correctness of inflate, SHA-1 and the delta decoder is audited by compile-time vectors and by comparison with git (scripts/gitcheck.sh, scripts/gitcheck-fixtures.sh), not proved; the SHA-1 name check refuses any object a decoder fault would change",
+    "Pack index version 1, multi-pack-index, alternate object stores, shallow and partial-clone repositories and abbreviated object ids are refused by name",
+    "Pack files larger than memory are not streamed: each pack is read whole",
+    "The pack and index trailer checksums are compared with each other, not recomputed; objects are verified individually"],
+   "capability":
+   "Pure git repository reader: zlib inflate (stored, fixed and dynamic Huffman blocks), SHA-1, loose objects, pack v2 index, v2 and v3 packs, OFS_DELTA and REF_DELTA chains, loose refs, packed-refs, annotated tags, commit-to-tree walk with modes (regular, executable, symlink, gitlink); every object checked against its SHA-1 name"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 246,
-  "exported_theorems": 2054,
-  "constants_audited": 43557}}
+  "modules_audited": 258,
+  "exported_theorems": 2060,
+  "constants_audited": 44639}}

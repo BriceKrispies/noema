@@ -1,4 +1,8 @@
 import Noema
+import Noema.Ingest.PluginContract
+import Noema.Ingest.Repo
+import NoemaShell.GitDir
+import NoemaShell.Repo
 import Codegen.Code
 import Codegen.C
 import Codegen.Tail
@@ -68,6 +72,7 @@ import NynSyntax.Print
 import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
+import RustGraph.Layer2
 import SyntaxLang.All
 import PythonPlugin.Blob
 import PythonPlugin.Ast
@@ -76,6 +81,9 @@ import PythonPlugin.Module
 import PythonPlugin.Agree
 import PythonPlugin.Census
 import PythonPlugin.Link
+import PythonPlugin.Layer2
+import NynPlugin.NmirObjects
+import NynStore.Layer2
 
 /-!
 # Audit roots (WG-6273)

@@ -297,6 +297,36 @@ structure CmdSchemaDecl where
   commands : List CmdDecl
   deriving Repr, Inhabited, DecidableEq
 
+/-- One file of an ingested repository (layer 1, WG-6539): its exact bytes and provenance. `commit` is the
+commit whose ingest stored the object; a file found unchanged at a later commit reuses the object, so
+`commit` names where the bytes were first ingested. `mode` is git's mode string, `gitBlob` the git blob
+id (SHA-1, hex), `sha256` the SHA-256 of `bytes` (hex). -/
+structure SourceDecl where
+  repo : String
+  commit : String
+  path : String
+  mode : String
+  gitBlob : String
+  sha256 : String
+  bytes : List UInt8
+  deriving Repr, Inhabited, DecidableEq
+
+/-- One file of a census: the source object holding its bytes, the level it reached and the reason. -/
+structure CensusEntry where
+  path : String
+  source : ObjId
+  level : String
+  reason : String
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The census of one commit of an ingested repository (WG-6539): every file with its level and reason,
+sorted by path. -/
+structure CensusDecl where
+  repo : String
+  commit : String
+  entries : List CensusEntry
+  deriving Repr, Inhabited, DecidableEq
+
 /-- Every kind of semantic object. -/
 inductive SemObject where
   | type (d : TypeDecl)
@@ -325,6 +355,10 @@ inductive SemObject where
   /-- Structured data with its declared type, stored in the compact canonical encoding
   (`Noema.DataVal`, WG-6261): inputs supplied to programs at run time. -/
   | value (d : ValueDecl)
+  /-- A file of an ingested repository: exact bytes with provenance (WG-6539). -/
+  | source (d : SourceDecl)
+  /-- The census of an ingested commit: each file's level and reason (WG-6539). -/
+  | census (d : CensusDecl)
   deriving Repr, Inhabited, DecidableEq
 
 def SemObject.kind : SemObject → String
@@ -333,6 +367,7 @@ def SemObject.kind : SemObject → String
   | .foreign _ => "foreign" | .mir _ _ => "mir" | .spirv _ => "spirv"
   | .tool _ => "tool" | .primitive _ => "primitive"
   | .cmdschema _ => "cmdschema" | .value _ => "value"
+  | .source _ => "source" | .census _ => "census"
 
 /-- The definition a kernel sees for an object: the object itself, except that a
 primitive is its reference definition. -/
@@ -415,6 +450,8 @@ def SemObject.deps : SemObject → List ObjId
   -- (a value is used only after `DataVal.check` against that type), so the data is never scanned
   | .value d => Ty.refs d.ty
   | .foreign _ | .mir _ _ | .spirv _ | .tool _ | .cmdschema _ => []
+  -- source bytes and census entries are data: a census names its sources but does not depend on them
+  | .source _ | .census _ => []
 
 /-- A complete immutable program: objects sorted by logical identity, with no
 duplicate keys (`Snapshot.WF`).  The objects are an ordered map (`DepMap`, a persistent balanced tree: lookups,

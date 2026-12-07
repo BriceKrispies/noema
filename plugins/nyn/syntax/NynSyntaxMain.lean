@@ -6,6 +6,8 @@ import NynSyntax.Model
 import NynStore.Remap
 import NynStore.Model
 import NynStore.Link
+import NynStore.Layer2
+import NynPlugin.NmirObjects
 import NynPlugin.NMIR
 import NoemaShell.Shell
 import Std.Data.HashMap
@@ -284,7 +286,7 @@ def commit (c : Cfg) : IO UInt32 := do
       let (keys, t') := itemKeys mod p.items taken
       taken := t'
       -- every item and the skeleton must read back to the file's bytes before anything is sent
-      let skel := fileD c.repo f mod b.size (partsD c.repo p.items keys p.tail)
+      let skel := fileD (Layer1.sourceIdOfBytes c.repo "100644" f b) mod b.size (partsD c.repo p.items keys p.tail)
       for i in [0:p.items.size] do
         let it := p.items[i]!
         let d := itemD it
@@ -294,8 +296,8 @@ def commit (c : Cfg) : IO UInt32 := do
         objs := objs.push (itemId c.repo keys[i]!, .value ⟨.adt Layer1.tItem [], d⟩)
         nItems := nItems + 1
       if (fileParts? skel).isNone then do IO.eprintln s!"{f}: skeleton does not read back"; return 1
-      let source : Layer1.Source := ⟨c.repo, c.commit, f, "100644", Hash.sha256HexBA b⟩
-      objs := objs.push (Layer1.sourceId c.repo f, .value ⟨Layer1.sourceTy, source.toData⟩)
+      let sid := Layer1.sourceIdOfBytes c.repo "100644" f b
+      if (existing sid).isNone then objs := objs.push (sid, Layer1.sourceObject c.repo c.commit "100644" f b)
       objs := objs.push (fileId c.repo f, .value ⟨.adt Layer1.tFile [], skel⟩)
       nFiles := nFiles + 1
       srcBytes := srcBytes + b.size
@@ -321,9 +323,9 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut pkgs : Array (ObjId × SemObject) := #[]
   for pf in packageFiles do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
-    let source : Layer1.Source := ⟨c.repo, c.commit, pf, "100644", Hash.sha256HexBA b⟩
-    pkgs := pkgs.push (Layer1.sourceId c.repo pf, .value ⟨Layer1.sourceTy, source.toData⟩)
-    pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" (Layer1.sourceId c.repo pf) b⟩)
+    let sid := Layer1.sourceIdOfBytes c.repo "100644" pf b
+    if (existing sid).isNone then pkgs := pkgs.push (sid, Layer1.sourceObject c.repo c.commit "100644" pf b)
+    pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" sid b⟩)
   let ops := pkgs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
   for (id, o) in pkgs do
     if existing id == some (Hash.contentIdOf o).hex then reused := reused + 1
@@ -519,6 +521,104 @@ def link (c : Cfg) : IO UInt32 := do
   IO.println s!"committed {linkObjs.size} link objects (one per linked item, one summary)"
   Sqlite.close db
   return 0
+
+/-! ## nmir-objects: an NMIR file as per-function objects with contract links (WG-6476) -/
+
+/-- Commit `--nmir FILE` as `nmir.module:<name>`, one `nmir.fn:<name>:<symbol>` per function and one
+`l2.link:nmir:<name>:<symbol>` per function (down to the nyn syntax items in the store; `Unlinked` with a reason where
+there is none).  Before anything is sent the header and the functions must rebuild the file's bytes; after the commit
+the stored objects are read back, rebuilt and encoded again, and every construct is checked against the contract. -/
+def nmirObjects (c : Cfg) : IO UInt32 := do
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let objs ← match headSnapshot sv0 with
+    | .ok o => pure o
+    | .error _ => pure []
+  let itemPre := itemId c.repo ""
+  let filePre := fileId c.repo ""
+  let mut items : Std.HashMap String DataVal := {}
+  let mut files : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd =>
+      if id.startsWith itemPre then items := items.insert id vd.val
+      else if id.startsWith filePre then files := files.insert (id.drop filePre.length).toString vd.val
+    | _ => pure ()
+  let nmirBytes ← IO.FS.readBinFile c.nmir
+  let m ← match NynPlugin.NMIR.decode nmirBytes with
+    | .ok m => pure m
+    | .error e => do IO.eprintln s!"nmir: {e}"; Sqlite.close db; return 1
+  let (h, fns) ← match NynPlugin.NmirObj.split c.name m with
+    | .ok r => pure r
+    | .error e => do IO.eprintln s!"nmir: {e}"; Sqlite.close db; return 1
+  let fnMap : Std.HashMap String DataVal := fns.foldl (fun mp (k, d) => mp.insert k d) {}
+  match NynPlugin.NmirObj.rebuild h (fnMap[·]?) with
+  | .ok m2 =>
+    if (NynPlugin.NMIR.encode m2).data != nmirBytes.data then do
+      IO.eprintln "the objects do not rebuild the file's bytes"; Sqlite.close db; return 1
+  | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  -- the positions of the syntax items of every file a function names
+  let mut pos : Std.HashMap String (Array Pos) := {}
+  for f in m.functions do
+    match NynStore.L2.splitSpan f.span with
+    | none => pure ()
+    | some (file, _, _) =>
+      let path := resolveDir "" file
+      unless pos.contains path do
+        match files.get? path >>= fileParts? with
+        | some (_, parts) => pos := pos.insert path (filePositions itemPre parts (fun id => items.get? id))
+        | none => pure ()
+  let mut linkObjs : Array (ObjId × SemObject) := #[]
+  let mut nodes := 0
+  for f in m.functions do
+    let l := NynStore.L2.linkOf c.repo c.name f (resolveDir "") (pos.get? ·)
+    if l.down.any (fun d => match d with | .node .. => true | _ => false) then nodes := nodes + 1
+    linkObjs := linkObjs.push l.object
+  let fnObjs : Array (ObjId × SemObject) := fns.map fun (k, d) =>
+    (NynPlugin.NmirObj.fnPrefix ++ k, .value ⟨.adt (NynPlugin.NmirObj.N "Function") [], d⟩)
+  let headerObj : ObjId × SemObject :=
+    (NynPlugin.NmirObj.moduleId c.name, .value ⟨.adt (NynPlugin.NmirObj.N "Module") [], h.toD⟩)
+  let groups := [NynPlugin.NmirObj.typeObjects ++ Layer2.typeObjects] ++ chunks c.batch ((fnObjs ++ linkObjs).toList)
+    ++ [[headerObj]]
+  let mut st := sv0
+  let mut n := 1
+  for grp in groups do
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str "WG-6476: NMIR functions as objects"), ("ops", .arr ops)])
+    n := n + 1
+    match r with
+    | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+    | .ok _ => st := st'
+  -- read back from the committed head
+  let back ← match headSnapshot st with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut stored : Std.HashMap String DataVal := {}
+  for (id, o) in back do
+    match o with
+    | .value vd => stored := stored.insert id vd.val
+    | _ => pure ()
+  let fetch (id : String) : Option DataVal := stored.get? id
+  let hb ← match (fetch (NynPlugin.NmirObj.moduleId c.name)).bind NynPlugin.NmirObj.Header.ofD with
+    | some x => pure x
+    | none => do IO.eprintln "the stored header does not read back"; Sqlite.close db; return 1
+  let same ← match NynPlugin.NmirObj.rebuild hb (fun k => fetch (NynPlugin.NmirObj.fnPrefix ++ k)) with
+    | .ok m2 => pure ((NynPlugin.NMIR.encode m2).data == nmirBytes.data)
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut problems : Array String := #[]
+  let mut cov : Layer2.Coverage := {}
+  for (k, _) in fns do
+    let id := NynPlugin.NmirObj.fnPrefix ++ k
+    match fetch id with
+    | some v =>
+      problems := problems ++ (Layer2.conformsOne NynPlugin.NmirObj.dialect fetch id v).toArray
+      cov := cov.add NynPlugin.NmirObj.dialect fetch id v
+    | none => problems := problems.push s!"{id}: not in the store"
+  IO.println s!"nmir-objects: {c.nmir} ({nmirBytes.size} bytes): header + {fns.size} function objects + {linkObjs.size} link objects in {n - 1} transactions"
+  IO.println s!"nmir-objects: from the store the module encodes to {if same then "the file's bytes" else "DIFFERENT bytes"}; contract: {cov.constructs} constructs, linked to a syntax item {cov.linked}, unlinked with a reason {cov.unlinked}, problems {problems.size}"
+  for p in problems.toList.take 10 do IO.println s!"  {p}"
+  Sqlite.close db
+  return if same && problems.isEmpty then 0 else 1
 
 /-- Parse every census file, require the print to equal the file, count what was found. -/
 def check (c : Cfg) : IO UInt32 := do
@@ -773,6 +873,7 @@ def main (args : List String) : IO UInt32 :=
   | "commit" :: r => commit (parseArgs r {})
   | "print" :: r => printBack (parseArgs r {})
   | "link" :: r => link (parseArgs r {})
+  | "nmir-objects" :: r => nmirObjects (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
   | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg
   | "canon-tree" :: r => do

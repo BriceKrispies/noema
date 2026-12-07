@@ -1,0 +1,54 @@
+[{"status": "proven",
+  "statement":
+  "Noema.Canon.RT Noema.Canon.encSourceDecl Noema.Canon.decSourceDecl",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "Source objects (repository, commit, path, mode, git blob, SHA-256, exact bytes) round-trip through the canonical encoding, so content ids cover them (WG-6539).",
+  "id": "Noema.Canon.rt_sourceDecl",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.SourceDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decSourceDecl (Noema.Canon.encSourceDecl d ++ rest) = some (d, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The source declaration decoder inverts its encoder with any suffix (WG-6539).",
+  "id": "Noema.Canon.decSourceDecl_enc",
+  "depends_on": ["Noema.Canon.rt_sourceDecl"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.Canon.RT Noema.Canon.encCensusEntry Noema.Canon.decCensusEntry",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "A census entry (path, source id, level, reason) round-trips through the canonical encoding (WG-6539).",
+  "id": "Noema.Canon.rt_censusEntry",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (e : Noema.CensusEntry) (rest : Noema.Canon.Bytes), Noema.Canon.decCensusEntry (Noema.Canon.encCensusEntry e ++ rest) = some (e, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The census entry decoder inverts its encoder with any suffix (WG-6539).",
+  "id": "Noema.Canon.decCensusEntry_enc",
+  "depends_on": ["Noema.Canon.rt_censusEntry"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.Canon.RT Noema.Canon.encCensusDecl Noema.Canon.decCensusDecl",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "A census (repository, commit, entries) round-trips through the canonical encoding (WG-6539).",
+  "id": "Noema.Canon.rt_censusDecl",
+  "depends_on": ["Noema.Canon.rt_censusEntry"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.CensusDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decCensusDecl (Noema.Canon.encCensusDecl d ++ rest) = some (d, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The census declaration decoder inverts its encoder with any suffix (WG-6539).",
+  "id": "Noema.Canon.decCensusDecl_enc",
+  "depends_on": ["Noema.Canon.rt_censusDecl"],
+  "assumptions": []}]
