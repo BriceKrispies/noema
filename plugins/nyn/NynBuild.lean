@@ -168,8 +168,8 @@ nyn's linker for the target (NMIR: program `gcc`, argument `-Wl,--no-insert-time
 libraries. -/
 def linkTool (D sha : String) (kids : List (String × String)) (libs : List String) : ToolDecl :=
   { name := "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
-    args := lits (driverFlags ++ ["-Wl,--no-insert-timestamp"]) ++ searchArgs D ++
-      [[.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath]] ++ lits (libs.map (s!"-l{·}")),
+    args := lits (driverFlags ++ ["-Wl,--no-insert-timestamp", "-Wl,--wrap=main"]) ++ searchArgs D ++
+      [[.inPath], [.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath]] ++ lits (libs.map (s!"-l{·}")),
     inputs := ["in"], outputs := ["out"], env := [], readRoots := [D], staged := [],
     limits := ⟨8192, 900000, 900000, 256 * 1024 * 1024⟩, maxProcs := 4, children := kids }
 
@@ -303,9 +303,14 @@ def main (args : List String) : IO UInt32 := do
   let rtSha ← putBlob repo rtBytes
   let fxSha ← putBlob repo fxBytes
   log s!"object {objSha}; runtime {cfg.runtime} {rtSha}; effects {cfg.effects} {fxSha}"
+  -- the Noema entry (WG-6427): `__wrap_main` consumes the access switches before nyn's `main` runs
+  let entrySrc ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_entry.c")
+  let entryCSha ← putBlob repo entrySrc.toUTF8
+  let some (_, entrySha) ← runTool hooks st 5 "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", entryCSha)] log
+    | return 1
   if until_ < 4 then return 0
-  let some (lr, exeSha) ← runTool hooks st 4 "tool.mingw-gcc-link" ["in/unit.o", "in/rt.o", "in/fx.o", "out/prog.exe"]
-      [("in/unit.o", objSha), ("in/rt.o", rtSha), ("in/fx.o", fxSha)] log
+  let some (lr, exeSha) ← runTool hooks st 4 "tool.mingw-gcc-link" ["in/unit.o", "in/rt.o", "in/fx.o", "in/entry.o", "out/prog.exe"]
+      [("in/unit.o", objSha), ("in/rt.o", rtSha), ("in/fx.o", fxSha), ("in/entry.o", entrySha)] log
     | return 1
   let exePath := out / s!"{cfg.name}.exe"
   IO.FS.writeBinFile exePath (← IO.FS.readBinFile (blobsDir repo / exeSha))
@@ -326,7 +331,9 @@ def main (args : List String) : IO UInt32 := do
                    ("argv", (lr.get? "argv").getD .null), ("tree", treeJ lr),
                    ("inputs", .obj [("object", .str objSha),
                                     ("runtime", .obj [("file", .str cfg.runtime), ("sha256", .str rtSha)]),
-                                    ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)])])])]
+                                    ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)]),
+                                    ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"), ("cSha256", .str entryCSha),
+                                                    ("objectSha256", .str entrySha)])])])]
   IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")
   log s!"exe: {exePath} sha256 {exeSha}"
   log s!"provenance: {exePath}.provenance.json"
