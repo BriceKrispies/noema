@@ -293,7 +293,7 @@ def World.ofCrates (cs : Array Crate) : World :=
         | .item d _ =>
           match cv.defs[d]? with
           | some di =>
-            if di.cls == 2 then ((heapOp? di.display).isSome, [])
+            if di.cls == 2 || di.cls == 3 then ((heapOp? di.display).isSome, [])
             else if di.cls == 0 || di.cls == 1 then (false, [di.path]) else (false, [])
           | none => (false, [])
         | .closure =>

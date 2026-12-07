@@ -102,9 +102,14 @@ def callExpr (name : DefId) (args : List Lit) : Expr :=
 
 /-- Run `name args` and render the outcome: the value, `PANIC` for a structured failure, and a tagged marker for the
 outcomes that mean the translation or the harness is wrong. -/
-def callFn (P : Program) (name : DefId) (args : List Lit) (fuel : Nat) : String :=
-  match (run P fuel (Config.start (callExpr name args))).1 with
-  | Outcome.value v => valueStr v
+def callFn (P : Program) (name : DefId) (args : List Lit) (fuel : Nat) (heap : Bool := false) : String :=
+  -- a body that threads the heap takes the empty heap last and returns the result with the final heap
+  let e := if heap then Expr.app (callExpr name args) (.ref "rust.heap.empty" []) else callExpr name args
+  match (run P fuel (Config.start e)).1 with
+  | Outcome.value v =>
+    match heap, v with
+    | true, Value.con _ 0 [r, _] => valueStr r
+    | _, _ => valueStr v
   | Outcome.failed _ => "PANIC"
   | Outcome.stuck w => "STUCK " ++ w
   | Outcome.exhausted _ => "FUEL"

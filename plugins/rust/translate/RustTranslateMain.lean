@@ -221,7 +221,7 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
       | some (name, ps) =>
         let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
         match lits with
-        | some ls => outLines := outLines.push s!"{i} {" ".intercalate toks} => {callFn P name ls 20000000}"
+        | some ls => outLines := outLines.push s!"{i} {" ".intercalate toks} => {callFn P name ls 20000000 (w.heapBodies.contains (name.drop 5).toString)}"
         | none => outLines := outLines.push s!"{i} {" ".intercalate toks} => BADTOKEN"
       | none => pure ()
     | _ => pure ()

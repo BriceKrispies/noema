@@ -1,11 +1,10 @@
-nyn_agent        bodies 927 translated 863 refused 64 defs 6117 adts 34 (refused 0)
+nyn_agent        bodies 927 translated 866 refused 61 defs 6161 adts 34 (refused 0)
     call:returned-reference              33 occurrences, 10 bodies
     type:assoc-projection                26 occurrences, 16 bodies
     call:generic-unresolved              18 occurrences, 14 bodies
     place:deref-raw-pointer              18 occurrences, 18 bodies
     type:std-adt-shape                   18 occurrences, 18 bodies
     const:unevaluated-type               8 occurrences, 2 bodies
-    rvalue:cast-unsize-dyn               5 occurrences, 4 bodies
     rvalue:ptr-metadata                  4 occurrences, 2 bodies
     rvalue:raw-pointer                   4 occurrences, 2 bodies
     call:heap-closure-argument           2 occurrences, 2 bodies
@@ -16,20 +15,18 @@ nyn_analysis     bodies 273 translated 262 refused 11 defs 1214 adts 18 (refused
     rvalue:ptr-metadata                  4 occurrences, 4 bodies
     rvalue:raw-pointer                   4 occurrences, 4 bodies
     type:assoc-projection                2 occurrences, 2 bodies
-nyn_binding      bodies 1027 translated 943 refused 84 defs 4031 adts 28 (refused 0)
+nyn_binding      bodies 1027 translated 948 refused 79 defs 4048 adts 28 (refused 0)
     place:mut-reference-alias            72 occurrences, 19 bodies
     call:returned-reference              63 occurrences, 13 bodies
     type:assoc-projection                46 occurrences, 16 bodies
-    rvalue:cast-unsize-dyn               31 occurrences, 24 bodies
     type:mut-reference                   20 occurrences, 4 bodies
     place:deref-raw-pointer              18 occurrences, 14 bodies
     type:std-adt-shape                   16 occurrences, 14 bodies
     call:virtual                         15 occurrences, 15 bodies
     call:fnmut-adapter                   1 occurrences, 1 bodies
     call:generic-unresolved              1 occurrences, 1 bodies
-nyn_build        bodies 1831 translated 1694 refused 137 defs 8897 adts 77 (refused 0)
+nyn_build        bodies 1831 translated 1726 refused 105 defs 9258 adts 77 (refused 0)
     call:returned-reference              144 occurrences, 35 bodies
-    rvalue:cast-unsize-dyn               77 occurrences, 53 bodies
     type:mut-reference                   45 occurrences, 7 bodies
     place:mut-reference-alias            33 occurrences, 11 bodies
     call:generic-unresolved              25 occurrences, 17 bodies
@@ -39,6 +36,7 @@ nyn_build        bodies 1831 translated 1694 refused 137 defs 8897 adts 77 (refu
     call:virtual                         15 occurrences, 10 bodies
     term:drop-impl                       11 occurrences, 9 bodies
     call:heap-closure-argument           8 occurrences, 8 bodies
+    rvalue:cast-unsize-dyn               6 occurrences, 6 bodies
     const:unevaluated-type               3 occurrences, 1 bodies
     item:unbound-local                   3 occurrences, 3 bodies
     rvalue:ptr-metadata                  3 occurrences, 1 bodies
@@ -64,7 +62,7 @@ nyn_bytecode     bodies 1793 translated 1783 refused 10 defs 6908 adts 59 (refus
     rvalue:ptr-metadata                  1 occurrences, 1 bodies
     rvalue:raw-pointer                   1 occurrences, 1 bodies
     type:std-adt-shape                   1 occurrences, 1 bodies
-nyn_checking     bodies 9483 translated 9057 refused 426 defs 46144 adts 160 (refused 0)
+nyn_checking     bodies 9483 translated 9060 refused 423 defs 46155 adts 160 (refused 0)
     call:returned-reference              981 occurrences, 219 bodies
     type:mut-reference                   512 occurrences, 93 bodies
     type:dyn                             58 occurrences, 3 bodies
@@ -73,7 +71,6 @@ nyn_checking     bodies 9483 translated 9057 refused 426 defs 46144 adts 160 (re
     place:mut-reference-alias            51 occurrences, 17 bodies
     type:assoc-projection                50 occurrences, 35 bodies
     call:virtual                         29 occurrences, 21 bodies
-    rvalue:cast-unsize-dyn               19 occurrences, 19 bodies
     call:generic-unresolved              15 occurrences, 14 bodies
     item:no-signature                    9 occurrences, 3 bodies
     call:effect-item                     5 occurrences, 5 bodies
@@ -81,16 +78,16 @@ nyn_checking     bodies 9483 translated 9057 refused 426 defs 46144 adts 160 (re
     call:shim                            5 occurrences, 5 bodies
     call:heap-closure-argument           4 occurrences, 4 bodies
     const:unevaluated-type               4 occurrences, 2 bodies
+    rvalue:cast-unsize-dyn               3 occurrences, 3 bodies
     rvalue:ptr-metadata                  2 occurrences, 2 bodies
     rvalue:raw-pointer                   2 occurrences, 2 bodies
     const:pointer                        1 occurrences, 1 bodies
     item:static                          1 occurrences, 1 bodies
-nyn_comptime     bodies 2805 translated 2671 refused 134 defs 12729 adts 100 (refused 0)
+nyn_comptime     bodies 2805 translated 2675 refused 130 defs 12749 adts 100 (refused 0)
     call:returned-reference              162 occurrences, 40 bodies
     type:mut-reference                   137 occurrences, 41 bodies
     call:generic-unresolved              51 occurrences, 37 bodies
     type:assoc-projection                19 occurrences, 9 bodies
-    rvalue:cast-unsize-dyn               7 occurrences, 5 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
     call:heap-closure-argument           4 occurrences, 4 bodies
     place:deref-raw-pointer              4 occurrences, 4 bodies
@@ -98,12 +95,14 @@ nyn_comptime     bodies 2805 translated 2671 refused 134 defs 12729 adts 100 (re
     call:virtual                         3 occurrences, 3 bodies
     item:no-signature                    2 occurrences, 2 bodies
     call:fnmut-adapter                   1 occurrences, 1 bodies
+    rvalue:cast-unsize-dyn               1 occurrences, 1 bodies
 nyn_effects      bodies 1111 translated 1099 refused 12 defs 4043 adts 53 (refused 0)
     call:returned-reference              39 occurrences, 6 bodies
     type:mut-reference                   17 occurrences, 5 bodies
     place:mut-reference-alias            9 occurrences, 3 bodies
     place:deref-raw-pointer              1 occurrences, 1 bodies
     type:std-adt-shape                   1 occurrences, 1 bodies
+nyn_fixtures     bodies 34 translated 34 refused 0 defs 217 adts 3 (refused 0)
 nyn_hir          bodies 1223 translated 1176 refused 47 defs 5662 adts 35 (refused 0)
     type:mut-reference                   103 occurrences, 6 bodies
     call:returned-reference              90 occurrences, 21 bodies
@@ -119,7 +118,6 @@ nyn_indexing     bodies 78 translated 70 refused 8 defs 253 adts 2 (refused 0)
     call:returned-reference              9 occurrences, 2 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
     call:virtual                         2 occurrences, 2 bodies
-    rvalue:cast-unsize-dyn               2 occurrences, 2 bodies
     type:assoc-projection                2 occurrences, 2 bodies
     call:heap-closure-argument           1 occurrences, 1 bodies
 nyn_kernel       bodies 1549 translated 1516 refused 33 defs 6051 adts 80 (refused 0)
@@ -138,24 +136,23 @@ nyn_lexing       bodies 117 translated 116 refused 1 defs 510 adts 5 (refused 0)
     place:deref-raw-pointer              1 occurrences, 1 bodies
 nyn_link         bodies 73 translated 64 refused 9 defs 393 adts 4 (refused 0)
     call:generic-unresolved              9 occurrences, 9 bodies
-nyn_llvm         bodies 969 translated 954 refused 15 defs 7081 adts 23 (refused 0)
+nyn_llvm         bodies 969 translated 956 refused 13 defs 7094 adts 23 (refused 0)
     call:returned-reference              24 occurrences, 8 bodies
     type:mut-reference                   12 occurrences, 2 bodies
     call:virtual                         2 occurrences, 2 bodies
     place:deref-raw-pointer              2 occurrences, 2 bodies
-    rvalue:cast-unsize-dyn               2 occurrences, 2 bodies
     type:std-adt-shape                   2 occurrences, 2 bodies
     rvalue:ptr-metadata                  1 occurrences, 1 bodies
     rvalue:raw-pointer                   1 occurrences, 1 bodies
-nyn_lowering     bodies 7783 translated 7541 refused 242 defs 37388 adts 107 (refused 0)
+nyn_lowering     bodies 7783 translated 7544 refused 239 defs 37432 adts 107 (refused 0)
     call:returned-reference              498 occurrences, 109 bodies
     type:mut-reference                   213 occurrences, 38 bodies
     type:dyn                             172 occurrences, 6 bodies
     place:mut-reference-alias            126 occurrences, 40 bodies
     place:deref-raw-pointer              46 occurrences, 42 bodies
     type:std-adt-shape                   46 occurrences, 42 bodies
-    rvalue:cast-unsize-dyn               44 occurrences, 40 bodies
     call:virtual                         33 occurrences, 30 bodies
+    rvalue:cast-unsize-dyn               12 occurrences, 12 bodies
     type:assoc-projection                12 occurrences, 11 bodies
     item:unbound-local                   8 occurrences, 8 bodies
     rvalue:ptr-metadata                  5 occurrences, 3 bodies
@@ -180,10 +177,9 @@ nyn_mir          bodies 1809 translated 1790 refused 19 defs 7374 adts 78 (refus
     type:assoc-projection                1 occurrences, 1 bodies
 nyn_object       bodies 90 translated 87 refused 3 defs 344 adts 3 (refused 0)
     type:std-adt-shape                   3 occurrences, 3 bodies
-nyn_optimize     bodies 2042 translated 1927 refused 115 defs 9659 adts 50 (refused 0)
+nyn_optimize     bodies 2042 translated 1931 refused 111 defs 9681 adts 50 (refused 0)
     call:returned-reference              390 occurrences, 66 bodies
     type:mut-reference                   139 occurrences, 30 bodies
-    rvalue:cast-unsize-dyn               27 occurrences, 13 bodies
     call:virtual                         21 occurrences, 19 bodies
     place:mut-reference-alias            21 occurrences, 7 bodies
     term:drop-impl                       13 occurrences, 1 bodies
@@ -198,19 +194,18 @@ nyn_parsing      bodies 838 translated 795 refused 43 defs 3787 adts 6 (refused 
     type:mut-reference                   10 occurrences, 2 bodies
     type:assoc-projection                9 occurrences, 1 bodies
 nyn_patching     bodies 102 translated 102 refused 0 defs 661 adts 3 (refused 0)
-nyn_pipeline     bodies 2680 translated 2455 refused 225 defs 10563 adts 80 (refused 0)
+nyn_pipeline     bodies 2680 translated 2502 refused 178 defs 10778 adts 80 (refused 0)
     call:returned-reference              276 occurrences, 65 bodies
     type:mut-reference                   226 occurrences, 23 bodies
-    rvalue:cast-unsize-dyn               126 occurrences, 78 bodies
     call:virtual                         91 occurrences, 26 bodies
-    call:heap-closure-argument           50 occurrences, 38 bodies
+    call:heap-closure-argument           52 occurrences, 39 bodies
     term:drop-impl                       36 occurrences, 31 bodies
     place:mut-reference-alias            30 occurrences, 10 bodies
     type:assoc-projection                24 occurrences, 17 bodies
     type:std-adt-shape                   16 occurrences, 11 bodies
     call:generic-unresolved              15 occurrences, 13 bodies
     place:deref-raw-pointer              15 occurrences, 11 bodies
-    call:effect-item                     6 occurrences, 4 bodies
+    rvalue:cast-unsize-dyn               8 occurrences, 8 bodies
     call:fnmut-adapter                   3 occurrences, 3 bodies
     call:shim                            2 occurrences, 1 bodies
     type:cell-generic                    2 occurrences, 1 bodies
@@ -259,26 +254,24 @@ nyn_syntax       bodies 326 translated 312 refused 14 defs 921 adts 11 (refused 
     call:generic-unresolved              2 occurrences, 1 bodies
     type:assoc-projection                1 occurrences, 1 bodies
 nyn_target       bodies 293 translated 293 refused 0 defs 1019 adts 18 (refused 0)
-nyn_telemetry    bodies 2141 translated 2048 refused 93 defs 10196 adts 105 (refused 0)
+nyn_telemetry    bodies 2141 translated 2057 refused 84 defs 10242 adts 105 (refused 0)
     call:returned-reference              39 occurrences, 10 bodies
-    call:effect-item                     27 occurrences, 13 bodies
-    call:heap-closure-argument           22 occurrences, 21 bodies
+    call:heap-closure-argument           24 occurrences, 23 bodies
     item:const-heap                      17 occurrences, 17 bodies
     place:deref-raw-pointer              14 occurrences, 9 bodies
     type:std-adt-shape                   14 occurrences, 9 bodies
     call:virtual                         9 occurrences, 6 bodies
     type:mut-reference                   9 occurrences, 3 bodies
     const:pointer                        7 occurrences, 5 bodies
+    call:effect-item                     6 occurrences, 4 bodies
     item:static                          6 occurrences, 6 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
     call:generic-unresolved              5 occurrences, 5 bodies
-    rvalue:cast-unsize-dyn               4 occurrences, 4 bodies
     type:raw-pointer                     2 occurrences, 2 bodies
     call:foreign                         1 occurrences, 1 bodies
-    call:heap-unthreaded                 1 occurrences, 1 bodies
     rvalue:borrow-interior-mutable       1 occurrences, 1 bodies
     type:ref-to-interior-mutable         1 occurrences, 1 bodies
-nyn_typing       bodies 1501 translated 1465 refused 36 defs 6660 adts 33 (refused 0)
+nyn_typing       bodies 1501 translated 1468 refused 33 defs 6682 adts 33 (refused 0)
     call:returned-reference              30 occurrences, 4 bodies
     rvalue:ptr-metadata                  20 occurrences, 19 bodies
     rvalue:raw-pointer                   20 occurrences, 19 bodies
@@ -286,37 +279,35 @@ nyn_typing       bodies 1501 translated 1465 refused 36 defs 6660 adts 33 (refus
     place:deref-raw-pointer              4 occurrences, 4 bodies
     type:std-adt-shape                   4 occurrences, 4 bodies
     item:no-signature                    3 occurrences, 3 bodies
-    rvalue:cast-unsize-dyn               3 occurrences, 3 bodies
     call:virtual                         2 occurrences, 2 bodies
     type:assoc-projection                1 occurrences, 1 bodies
-TOTAL bodies 47930 translated 45993 refused 1937 defs 219993 adts 1394 (refused 0)
+TOTAL bodies 47964 translated 46142 refused 1822 defs 221025 adts 1397 (refused 0)
     call:returned-reference              3324 occurrences, 703 bodies
     type:mut-reference                   1723 occurrences, 317 bodies
     place:mut-reference-alias            372 occurrences, 117 bodies
-    rvalue:cast-unsize-dyn               350 occurrences, 249 bodies
     type:std-adt-shape                   268 occurrences, 239 bodies
     place:deref-raw-pointer              264 occurrences, 236 bodies
     call:generic-unresolved              242 occurrences, 194 bodies
     type:assoc-projection                239 occurrences, 146 bodies
     type:dyn                             230 occurrences, 9 bodies
     call:virtual                         223 occurrences, 137 bodies
-    call:heap-closure-argument           94 occurrences, 81 bodies
+    call:heap-closure-argument           98 occurrences, 84 bodies
     rvalue:ptr-metadata                  60 occurrences, 44 bodies
     rvalue:raw-pointer                   60 occurrences, 44 bodies
     term:drop-impl                       60 occurrences, 41 bodies
-    call:effect-item                     41 occurrences, 25 bodies
+    rvalue:cast-unsize-dyn               33 occurrences, 32 bodies
     type:cell-generic                    30 occurrences, 5 bodies
     call:fnmut-adapter                   26 occurrences, 23 bodies
     item:no-signature                    22 occurrences, 16 bodies
     item:const-heap                      17 occurrences, 17 bodies
     const:unevaluated-type               15 occurrences, 5 bodies
     item:unbound-local                   15 occurrences, 15 bodies
+    call:effect-item                     14 occurrences, 12 bodies
     call:shim                            14 occurrences, 13 bodies
     const:pointer                        10 occurrences, 8 bodies
     item:static                          9 occurrences, 9 bodies
     call:foreign                         2 occurrences, 2 bodies
     type:raw-pointer                     2 occurrences, 2 bodies
-    call:heap-unthreaded                 1 occurrences, 1 bodies
     const:fn-item-std-value              1 occurrences, 1 bodies
     rvalue:borrow-interior-mutable       1 occurrences, 1 bodies
     rvalue:float-rem                     1 occurrences, 1 bodies

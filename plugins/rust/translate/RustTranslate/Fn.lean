@@ -490,7 +490,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
   let fmPos : List Bool := match res with
     | .item d _ =>
       -- the generated cell operations take their closure as a plain arrow
-      if ((x.t.cv.def? d).bind fun di => if di.cls == 2 then heapOp? di.display else none).isSome then []
+      if ((x.t.cv.def? d).bind fun di => if di.cls == 2 || di.cls == 3 then heapOp? di.display else none).isSome then []
       else ((x.t.cv.def? d).map (calleeFnMut x.t)).getD []
     | _ => []
   let mutArgs ← ((args.zipIdx).filterMapM fun (o, k) => do
@@ -579,14 +579,15 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let cty := (pointee? x.t sty).getD sty
       closureCall cty (args.headD (.runtimeCheck 0)) (args.getD 1 (.runtimeCheck 0))
     else
-    match di.cls with
+    -- a mutex is classed with the effects by the exporter; its operations are heap operations
+    match (if di.cls == 3 && (heapOp? di.display).isSome then 2 else di.cls) with
     | 3 => refuse "call:effect-item" di.path
     | 4 => refuse "call:foreign" di.path
     | _ =>
       if di.kind == 16 then refuse "call:unknown-callee" ("constructor " ++ di.path) else
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
       let es ← (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false))
-      match (if di.cls == 2 then heapOp? di.display else none) with
+      match (if di.cls == 2 || di.cls == 3 then heapOp? di.display else none) with
       | some ho =>
         -- an operation on a cell: the definition generated for the content type (Heap.lean)
         if x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else

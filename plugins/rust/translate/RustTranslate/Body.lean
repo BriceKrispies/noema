@@ -94,7 +94,7 @@ def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
   | some (.adt d a) =>
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
     match adtShape? x.t di with
-    | none => refuse "type:std-adt-shape" di.path
+    | none => refuse "type:std-adt-shape" (di.path ++ " (fields)")
     | some sh =>
       let targs ← gargsTr x.t 64 a
       pure (defName di, targs, sh.variants.map (·.1))
@@ -502,6 +502,9 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
       | some sp, some dp =>
         match x.ty? sp, x.ty? dp with
         | some (.array _ _), some (.slice _) => pure e
+        | some (.dyn _), some (.dyn _) =>
+          -- the same trait object with another lifetime bound: the value itself
+          if showTy x.t 8 sp == showTy x.t 8 dp then pure e else refuse "rvalue:cast-unsize-dyn" "trait upcasting"
         | some srcT, some (.dyn _) =>
           if (dynFnSig? x.t dp).isSome then
             -- a closure (or function) as `dyn Fn`: the value itself
@@ -516,7 +519,7 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
           if !freeTy x.t 64 sp then refuse "rvalue:cast-unsize-dyn" "the source type has unsupported interior mutability" else
           match dynCtor? x.t key sp with
           | some i => pure (B.con (dynName key) [] i [e])
-          | none => refuse "rvalue:cast-unsize-dyn" "the source type is not among those of its trait object"
+          | none => refuse "rvalue:cast-unsize-dyn" ("the source type is not among those of its trait object: " ++ showTy x.t 8 sp ++ " in " ++ key)
         | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
       | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
   | .subtype => pure e
@@ -570,7 +573,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
     | some (.adt d _) =>
       let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
       match adtShape? x.t di with
-      | none => refuse "type:std-adt-shape" di.path
+      | none => refuse "type:std-adt-shape" (di.path ++ " (discriminant)")
       | some sh =>
         if !sh.isEnum then pure (B.lit (IntRules.lit w 0))
         else

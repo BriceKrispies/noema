@@ -31,8 +31,8 @@ refusal (`Refusal.names`), never an approximation: the body is not translated an
 ## Coverage over the 33 crates
 
 `plugins/rust/translate/COVERAGE.txt` is the census, per crate and in total, with the count of each refusal in
-occurrences and in bodies. Over all 33 crates: 44,248 bodies, 27,109 translated, 17,139 refused; 100,824 definitions
-emitted; 1,394 ADTs translated, 30 refused. Every body that is not translated has at least one named refusal. The
+occurrences and in bodies. Over all 33 crates and the fixture crate: 47,964 bodies, 46,142 translated, 1,822 refused; 221,025 definitions
+emitted; 1,397 ADTs translated, none refused. Every body that is not translated has at least one named refusal. The
 largest are `&mut` (`type:mut-reference`, `rvalue:mut-borrow`, `call:mut-reference-argument`), interior mutability
 (`type:ref-to-interior-mutable`, `rvalue:borrow-interior-mutable`, `call:instantiation-interior-mutable`), `FnMut`
 closures, trait objects (`rvalue:cast-unsize-dyn`, `call:virtual`, `type:dyn`) and promoted constants.
