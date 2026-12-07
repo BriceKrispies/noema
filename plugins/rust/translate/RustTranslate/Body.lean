@@ -1,0 +1,545 @@
+import RustTranslate.Ty
+import RustTranslate.Build
+import RustTranslate.IntRules
+/-!
+# MIR bodies as Noema definitions (WG-6441)
+
+The rules, stated once (docs/design/rust-translation.md):
+
+* **A body is a family of definitions.**  Each reachable basic block is a definition `<path>::bbN` over the same type
+  parameters as the body; its one parameter holds the locals live on entry to the block (none: `unit`, one: itself, more:
+  `rust.tuple.N`); a `goto` is a call of the target's definition.  The body's own definition takes the arguments, curried,
+  and enters block 0.
+* **Locals are variables.**  An assignment rebinds the local (a `let`); an assignment to a projection rebuilds the
+  value (`case` and `con`, `arrSet`).  Storage markers, fake reads, retags, coverage and the other statements that only
+  steer the borrow checker or the optimiser have no effect and no rule.
+* **Panics end the run.**  A failed assertion, `unreachable` and every `fail` of a callee is the kernel's structured failure;
+  unwind and cleanup blocks are never entered, so they have no translation.
+* **Borrows.**  A shared borrow is the value of the borrowed place (the Freeze rule: nothing reachable has interior
+  mutability).  Mutable borrows, raw pointers, statics and thread locals have no rule yet: they are refusals.
+-/
+namespace RustTranslate
+open RustMir Noema
+
+structure BCtx where
+  t : TCtx
+  body : Body
+  path : String
+  nTparams : Nat
+  locals : Array Local
+  blocks : Array RustMir.Block
+  isClosure : Bool
+
+def BCtx.c (x : BCtx) : TCtx := x.t
+
+def BCtx.ty? (x : BCtx) (ix : Nat) : Option RustMir.Ty := x.t.cv.tys[ix]?
+
+def BCtx.tyOf (x : BCtx) (ix : Nat) : Tr NTy := RustTranslate.tyOf x.t ix
+
+def tvarsOf (n : Nat) : List NTy := (List.range n).map Noema.Ty.tvar
+
+/-! ## Places -/
+
+/-- The type of the place after one projection. -/
+def projTy (x : BCtx) (ty : Nat) : Proj → Tr Nat
+  | .deref =>
+    match x.ty? ty with
+    | some (.ref _ e) => pure e
+    | some (.rawPtr _ _) => refuse "place:deref-raw-pointer"
+    | some (.adt _ _) => refuse "place:deref-box"
+    | _ => refuse "place:deref-non-reference"
+  | .field _ t => pure t
+  | .index _ | .constIndex _ _ _ | .subslice _ _ _ =>
+    match x.ty? ty with
+    | some (.array e _) => pure e
+    | some (.slice e) => pure e
+    | _ => refuse "place:index-unsupported"
+  | .downcast _ => pure ty
+  | .opaqueCast _ => refuse "place:opaque-cast"
+  | .unwrapBinder _ => refuse "place:unsafe-binder"
+
+def placeTy (x : BCtx) (p : Place) : Tr Nat := do
+  let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
+  p.projs.foldlM (fun ty pr => projTy x ty pr) l.ty
+
+/-- The constructors a value of type `ty` can have: the kernel type name, its arguments and the field count of each. -/
+def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
+  match x.ty? ty with
+  | some (.tuple ts) =>
+    let tys ← tysTr x.t 64 ts
+    pure (tupleName ts.length, tys, #[ts.length])
+  | some (.adt d a) =>
+    let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    match adtShape? x.t di with
+    | none => refuse "type:std-adt-shape" di.path
+    | some sh =>
+      let targs ← gargsTr x.t 64 a
+      pure (defName di, targs, sh.variants.map (·.1))
+  | some (.closure _ a) =>
+    match closureUpvars? x.t a with
+    | some us =>
+      let tys ← tysTr x.t 64 us
+      pure (tupleName us.length, tys, #[us.length])
+    | none => refuse "type:unbound" "closure upvars"
+  | _ => refuse "place:std-field" "field of a type with no known constructors"
+
+/-- The field `i` (of type `fty`) of `cur`, a value of type `ty` known to be variant `var`. -/
+def fieldGet (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (i : Nat) (fty : Nat) : Tr B := do
+  let (_, _, counts) ← ctorsAt x ty
+  let k := var.getD 0
+  let ft ← x.tyOf fty
+  if (counts[k]?).isNone then refuse "place:std-field" "variant out of range" else
+  pure (B.caseF cur (counts.toList.zipIdx.map fun (n, v) =>
+    (n, fun ns => if v == k then B.var (ns.getD i 0) else B.fail ft "field of another variant")))
+
+/-- The value `cur` with field `i` replaced by `f (old field)`. -/
+def fieldUpd (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (i : Nat) (f : B → Tr B) : Tr B := do
+  let (tname, targs, counts) ← ctorsAt x ty
+  let k := var.getD 0
+  let whole := Noema.Ty.adt tname targs
+  let n ← (counts[k]?).elim (refuse "place:std-field" "variant out of range") pure
+  -- the alternative of the active variant rebuilds the value; the new field is built where the old one is bound
+  let _ ← f (B.var 0)   -- probe: a refusal of `f` does not depend on the environment
+  pure (B.caseF cur (counts.toList.zipIdx.map fun (m, v) =>
+    (m, fun ns =>
+      if v == k then
+        let newField : B := match f (B.var (ns.getD i 0)) with
+          | .ok b => b
+          | .error _ => B.fail whole "refused"
+        B.con tname targs k ((List.range n).map fun j => if j == i then newField else B.var (ns.getD j 0))
+      else B.fail whole "assignment through another variant")))
+
+/-- Read a place: the local's value, then each projection. -/
+def readProjs (x : BCtx) (e : B) (ty : Nat) (var : Option Nat) : List Proj → Tr B
+  | [] => pure e
+  | p :: rest => do
+    match p with
+    | .deref => readProjs x e (← projTy x ty p) none rest
+    | .field i t => readProjs x (← fieldGet x e ty var i t) t none rest
+    | .downcast v => readProjs x e ty (some v) rest
+    | .index l =>
+      let et ← projTy x ty p
+      let elem ← x.tyOf et
+      let idx := B.lift1 (fun a => .prim (.iToInt .u64) [a]) (B.var l)
+      readProjs x (B.prim (.arrGet elem) [e, idx]) et none rest
+    | .constIndex off _ fromEnd =>
+      let et ← projTy x ty p
+      let elem ← x.tyOf et
+      let idx : B := if fromEnd then B.prim .intSub [B.prim (.arrLen elem) [e], B.lit (.lit (.int off))]
+        else B.lit (.lit (.int off))
+      readProjs x (B.prim (.arrGet elem) [e, idx]) et none rest
+    | .subslice _ _ _ => refuse "place:subslice"
+    | .opaqueCast _ => refuse "place:opaque-cast"
+    | .unwrapBinder _ => refuse "place:unsafe-binder"
+
+def readPlace (x : BCtx) (p : Place) : Tr B := do
+  let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
+  readProjs x (B.var p.loc) l.ty none p.projs
+
+/-- The value of a local after assigning `new` through the projections. -/
+def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List Proj → Tr B
+  | [] => pure new
+  | p :: rest => do
+    match p with
+    | .deref => refuse "place:mut-reference-alias"
+    | .field i t => fieldUpd x cur ty var i fun old => updProjs x old t none new rest
+    | .downcast v => updProjs x cur ty (some v) new rest
+    | .index l =>
+      let et ← projTy x ty p
+      let elem ← x.tyOf et
+      let idx := B.lift1 (fun a => .prim (.iToInt .u64) [a]) (B.var l)
+      let old := B.prim (.arrGet elem) [cur, idx]
+      let inner ← updProjs x old et none new rest
+      pure (B.prim (.arrSet elem) [cur, idx, inner])
+    | .constIndex off _ fromEnd =>
+      let et ← projTy x ty p
+      let elem ← x.tyOf et
+      let idx : B := if fromEnd then B.prim .intSub [B.prim (.arrLen elem) [cur], B.lit (.lit (.int off))]
+        else B.lit (.lit (.int off))
+      let old := B.prim (.arrGet elem) [cur, idx]
+      let inner ← updProjs x old et none new rest
+      pure (B.prim (.arrSet elem) [cur, idx, inner])
+    | .subslice _ _ _ => refuse "place:subslice"
+    | .opaqueCast _ => refuse "place:opaque-cast"
+    | .unwrapBinder _ => refuse "place:unsafe-binder"
+
+/-- `place = v; k` as a function of the continuation `k`. -/
+def assignW (x : BCtx) (p : Place) (v : B) : Tr (B → B) := do
+  match p.projs with
+  | [] => pure (fun k => B.bind p.loc v k)
+  | _ =>
+    let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
+    let whole ← updProjs x (B.var p.loc) l.ty none v p.projs
+    pure (fun k => B.bind p.loc whole k)
+
+/-! ## Constants and operands -/
+
+def bytesOfAlloc (x : BCtx) (a : Nat) (len : Nat) : Option ByteArray :=
+  match x.t.cv.allocs[a]? with
+  | some (.memory _ _ bs _ _) => if len ≤ bs.size then some (bs.extract 0 len) else none
+  | _ => none
+
+/-- A literal array of `n` kernel expressions. -/
+def arrayOf (elem : NTy) (xs : List B) : B :=
+  xs.foldl (fun acc e => B.prim (.arrPush elem) [acc, e]) (B.prim (.arrEmpty elem) [])
+
+def scalarLit (x : BCtx) (ty : Nat) (bits : Nat) : Tr Expr := do
+  match x.ty? ty with
+  | some .bool => pure (.lit (.bool (bits != 0)))
+  | some .char =>
+    if h : bits.isValidChar then pure (.lit (.char (Char.ofNatAux bits h))) else refuse "const:bad-char"
+  | some (.float k) =>
+    match k.val with
+    | 1 => pure (.lit (.f32 (UInt32.ofNat bits)))
+    | 2 => pure (.lit (.f64 (UInt64.ofNat bits)))
+    | _ => refuse "const:float-width"
+  | some t =>
+    match intWidth? t with
+    | some w => pure (.lit (w.lit bits))
+    | none => refuse "const:scalar-type"
+  | none => refuse "type:unbound"
+
+/-- A fn item as a value: its definition applied to its type arguments. -/
+def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
+  let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+  match di.cls with
+  | 0 | 1 =>
+    let ts ← gargsTr x.t 64 args
+    pure (B.ref (defName di) ts)
+  | 2 => refuse "const:fn-item-std-value" di.path
+  | _ => refuse "call:foreign" di.path
+
+def constTr (x : BCtx) : Constant → Tr B
+  | .value t v => do
+    match v with
+    | .scalarInt _ bits => do pure (B.lit (← scalarLit x t bits))
+    | .zeroSized =>
+      match x.ty? t with
+      | some (.tuple []) => pure (B.lit (.lit .unit))
+      | some (.adt d a) => do
+        let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+        let targs ← gargsTr x.t 64 a
+        pure (B.con (defName di) targs 0 [])
+      | some (.fnItem d a) => fnItemValue x d a
+      | some (.array e _) => do pure (B.prim (.arrEmpty (← x.tyOf e)) [])
+      | _ => refuse "const:zero-sized-type"
+    | .slice a len =>
+      match x.ty? t with
+      | some (.ref _ e) =>
+        match x.ty? e, bytesOfAlloc x a len with
+        | some .str, some bs =>
+          match String.fromUTF8? bs with
+          | some s => pure (B.lit (.lit (.str s)))
+          | none => refuse "const:invalid-utf8"
+        | some (.slice e'), some bs =>
+          match x.ty? e' with
+          | some (.uint k) =>
+            if k.val == 1 then pure (arrayOf .u8 (bs.toList.map fun b => B.lit (.lit (.u8 b))))
+            else refuse "const:slice-type"
+          | _ => refuse "const:slice-type"
+        | _, _ => refuse "const:slice-type"
+      | _ => refuse "const:slice-type"
+    | .scalarPtr _ _ => refuse "const:pointer"
+    | .indirect _ _ => refuse "const:indirect"
+  | .unevaluated _ d args promoted => do
+    if promoted.isSome then refuse "const:promoted" else
+    let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    match di.cls with
+    | 4 => refuse "call:foreign" di.path
+    | _ =>
+      let ts ← gargsTr x.t 64 args
+      pure (B.ref (defName di) ts)
+  | .typeLevel t c =>
+    match x.t.cv.consts[c]? with
+    | some (.value _ (.leaf _ bits)) => do pure (B.lit (← scalarLit x t bits))
+    | some (.param _ _) => refuse "const:generic-param"
+    | _ => refuse "const:unevaluated-type"
+
+def opTr (x : BCtx) : Operand → Tr B
+  | .copy p | .move p => readPlace x p
+  | .const c => constTr x c
+  | .runtimeCheck k => pure (B.lit (.lit (.bool (k.val == 2 && x.t.cv.overflow))))
+
+def constTyIx : Constant → Nat
+  | .value t _ => t
+  | .unevaluated t _ _ _ => t
+  | .typeLevel t _ => t
+
+def opTy (x : BCtx) : Operand → Tr Nat
+  | .copy p | .move p => placeTy x p
+  | .const c => pure (constTyIx c)
+  | .runtimeCheck _ => refuse "rvalue:binary-type"
+
+/-! ## Rvalues -/
+
+def numCmp (op : Nat) : Option NumCmp :=
+  match op with
+  | 18 => some .eq | 19 => some .lt | 20 => some .le | 21 => some .ne | 22 => some .ge | 23 => some .gt
+  | _ => none
+
+def binTr (x : BCtx) (op : Nat) (a b : Operand) : Tr B := do
+  let ta ← opTy x a
+  let tb ← opTy x b
+  let ea ← opTr x a
+  let eb ← opTr x b
+  match x.ty? ta with
+  | some .bool =>
+    match op with
+    | 11 => pure (B.lift1 (fun e => .prim .boolNot [e]) (B.lift2 (fun p q => .prim .boolEq [p, q]) ea eb))
+    | 12 => pure (B.prim .boolAnd [ea, eb])
+    | 13 => pure (B.prim .boolOr [ea, eb])
+    | 18 => pure (B.prim .boolEq [ea, eb])
+    | 21 => pure (B.lift1 (fun e => .prim .boolNot [e]) (B.prim .boolEq [ea, eb]))
+    | _ =>
+      -- ordering of `false < true`
+      let toI := fun (e : Expr) => Expr.ite e (.lit (.u8 1)) (.lit (.u8 0))
+      match numCmp op with
+      | some c => pure (B.lift2 (fun p q => IntRules.cmp c .u8 (toI p) (toI q)) ea eb)
+      | none => refuse "rvalue:binary-type" "bool operator"
+  | some .char =>
+    match numCmp op with
+    | some c => pure (B.prim (.charCmp c) [ea, eb])
+    | none =>
+      if op == 24 then
+        pure (B.lift2 (fun p q => IntRules.ordering (.prim (.charCmp .lt) [p, q]) (.prim (.charCmp .eq) [p, q])) ea eb)
+      else refuse "rvalue:binary-type" "char operator"
+  | some (.float k) =>
+    let w : Option FloatWidth := match k.val with | 1 => some .f32 | 2 => some .f64 | _ => none
+    match w with
+    | none => refuse "type:f16-f128"
+    | some w =>
+      match op with
+      | 0 => pure (B.prim (.fBin .add w) [ea, eb])
+      | 3 => pure (B.prim (.fBin .sub w) [ea, eb])
+      | 6 => pure (B.prim (.fBin .mul w) [ea, eb])
+      | 9 => pure (B.prim (.fBin .div w) [ea, eb])
+      | 10 => refuse "rvalue:float-rem"
+      | _ =>
+        match numCmp op with
+        | some c => pure (B.prim (.fCmp c w) [ea, eb])
+        | none => refuse "rvalue:binary-type" "float operator"
+  | some t =>
+    match intWidth? t with
+    | none =>
+      match t with
+      | .rawPtr _ _ | .fnPtr _ _ _ _ | .ref _ _ => refuse "rvalue:ptr-compare"
+      | _ => refuse "rvalue:binary-type"
+    | some w =>
+      let srcW := (x.ty? tb).bind intWidth?
+      match op with
+      | 0 => pure (B.lift2 (IntRules.wrapping .add w) ea eb)
+      | 3 => pure (B.lift2 (IntRules.wrapping .sub w) ea eb)
+      | 6 => pure (B.lift2 (IntRules.wrapping .mul w) ea eb)
+      | 1 => pure (B.lift2 (IntRules.unchecked .add w) ea eb)
+      | 4 => pure (B.lift2 (IntRules.unchecked .sub w) ea eb)
+      | 7 => pure (B.lift2 (IntRules.unchecked .mul w) ea eb)
+      | 2 => pure (B.lift2 (IntRules.withOverflow .add w) ea eb)
+      | 5 => pure (B.lift2 (IntRules.withOverflow .sub w) ea eb)
+      | 8 => pure (B.lift2 (IntRules.withOverflow .mul w) ea eb)
+      | 9 => pure (B.lift2 (IntRules.bin .div w) ea eb)
+      | 10 => pure (B.lift2 (IntRules.bin .rem w) ea eb)
+      | 11 => pure (B.lift2 (IntRules.bin .xor w) ea eb)
+      | 12 => pure (B.lift2 (IntRules.bin .and w) ea eb)
+      | 13 => pure (B.lift2 (IntRules.bin .or w) ea eb)
+      | 14 | 16 | 15 | 17 =>
+        match srcW with
+        | none => refuse "rvalue:binary-type" "shift amount type"
+        | some s =>
+          let o : IntOp := if op == 14 || op == 15 then .shl else .shr
+          if op == 14 || op == 16 then pure (B.lift2 (IntRules.shift o w s) ea eb)
+          else pure (B.lift2 (IntRules.shiftUnchecked o w s) ea eb)
+      | 24 =>
+        pure (B.lift2 (fun p q => IntRules.ordering (IntRules.cmp .lt w p q) (IntRules.cmp .eq w p q)) ea eb)
+      | 25 => refuse "rvalue:offset"
+      | _ =>
+        match numCmp op with
+        | some c => pure (B.lift2 (IntRules.cmp c w) ea eb)
+        | none => refuse "rvalue:binary-type" s!"operator {op}"
+  | none => refuse "type:unbound"
+
+def unTr (x : BCtx) (op : Nat) (a : Operand) : Tr B := do
+  let ta ← opTy x a
+  let ea ← opTr x a
+  match op with
+  | 2 =>
+    -- pointer metadata of a reference to a slice or `str`: its length
+    match x.ty? ta with
+    | some (.ref _ e) =>
+      match x.ty? e with
+      | some (.slice et) => do
+        let elem ← x.tyOf et
+        pure (B.lift1 (fun l => .prim (.iOfInt .u64) [l]) (B.prim (.arrLen elem) [ea]))
+      | some .str => pure (B.lift1 (fun l => .prim (.iOfInt .u64) [l]) (B.prim .strByteLen [ea]))
+      | _ => refuse "rvalue:ptr-metadata"
+    | _ => refuse "rvalue:ptr-metadata"
+  | _ =>
+    match x.ty? ta with
+    | some .bool => if op == 0 then pure (B.prim .boolNot [ea]) else refuse "rvalue:unary-type"
+    | some (.float k) =>
+      let w : Option FloatWidth := match k.val with | 1 => some .f32 | 2 => some .f64 | _ => none
+      match w with
+      | some w => if op == 1 then pure (B.prim (.fUn .neg w) [ea]) else refuse "rvalue:unary-type"
+      | none => refuse "type:f16-f128"
+    | some t =>
+      match intWidth? t with
+      | some w => pure (B.prim (.iUn (if op == 0 then .not else .neg) w) [ea])
+      | none => refuse "rvalue:unary-type"
+    | none => refuse "type:unbound"
+
+def floatW? : Option RustMir.Ty → Option FloatWidth
+  | some (.float k) => match k.val with | 1 => some .f32 | 2 => some .f64 | _ => none
+  | _ => none
+
+def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
+  let ts ← opTy x o
+  let e ← opTr x o
+  let src := x.ty? ts
+  let dst := x.ty? target
+  match k with
+  | .intToInt =>
+    match src, dst with
+    | some .bool, some d =>
+      match intWidth? d with
+      | some w => pure (B.lift1 (IntRules.boolToInt w) e)
+      | none => refuse "rvalue:cast-type"
+    | some .char, some d =>
+      match intWidth? d with
+      | some w => pure (B.lift1 (IntRules.charToInt w) e)
+      | none => refuse "rvalue:cast-type"
+    | some s, some .char =>
+      if intWidth? s == some .u8 then pure (B.lift1 IntRules.u8ToChar e) else refuse "rvalue:cast-type"
+    | some s, some d =>
+      match intWidth? s, intWidth? d with
+      | some a, some b => pure (B.lift1 (IntRules.intToInt a b) e)
+      | _, _ => refuse "rvalue:cast-type"
+    | _, _ => refuse "rvalue:cast-type"
+  | .floatToInt =>
+    match floatW? src, dst.bind intWidth? with
+    | some a, some b => pure (B.lift1 (IntRules.floatToInt a b) e)
+    | _, _ => refuse "rvalue:cast-type"
+  | .floatToFloat =>
+    match floatW? src, floatW? dst with
+    | some .f32, some .f64 => pure (B.prim .fExt [e])
+    | some .f64, some .f32 => pure (B.prim .fTrunc [e])
+    | some .f32, some .f32 | some .f64, some .f64 => pure e
+    | _, _ => refuse "rvalue:cast-type"
+  | .intToFloat =>
+    match src.bind intWidth?, floatW? dst with
+    | some a, some b => pure (B.lift1 (IntRules.intToFloat a b) e)
+    | _, _ => refuse "rvalue:cast-type"
+  | .ptrCoercion c _ =>
+    match c.val with
+    | 0 | 1 | 2 => pure e
+    | 3 => refuse "rvalue:cast-mut-to-const"
+    | 4 => refuse "rvalue:cast-array-to-pointer"
+    | _ =>
+      -- unsize: `&[T; N]` to `&[T]` keeps the array value; a `dyn` target has no rule
+      match src, dst with
+      | some (.ref _ a), some (.ref _ b) =>
+        match x.ty? a, x.ty? b with
+        | some (.array _ _), some (.slice _) => pure e
+        | _, some (.dyn _) => refuse "rvalue:cast-unsize-dyn"
+        | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
+      | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
+  | .subtype => pure e
+  | .transmute =>
+    match src, dst with
+    | some s, some d =>
+      match intWidth? s, intWidth? d, floatW? src, floatW? dst with
+      | some a, some b, _, _ =>
+        if a.bits == b.bits then pure (B.lift1 (IntRules.intToInt a b) e) else refuse "rvalue:cast-transmute"
+      | _, some b, some w, _ =>
+        if w.bitsW.bits == b.bits then pure (B.lift1 (fun a => IntRules.intToInt w.bitsW b (.prim (.fToBits w) [a])) e)
+        else refuse "rvalue:cast-transmute"
+      | some a, _, _, some w =>
+        if a.bits == w.bitsW.bits then pure (B.lift1 (fun v => .prim (.fOfBits w) [IntRules.intToInt a w.bitsW v]) e)
+        else refuse "rvalue:cast-transmute"
+      | _, _, _, _ => refuse "rvalue:cast-transmute"
+    | _, _ => refuse "rvalue:cast-transmute"
+  | .ptrToPtr => refuse "rvalue:cast-ptr-to-ptr"
+  | .fnPtrToPtr => refuse "rvalue:cast-fn-ptr-to-ptr"
+  | .exposeProvenance | .withExposedProvenance => refuse "rvalue:cast-expose-provenance"
+
+/-- The discriminant of every variant, in order: explicit where given, else the previous one plus one. -/
+def discrList (sh : AdtShape) : List Int :=
+  (sh.variants.toList.foldl (fun (acc : List Int × Int) (v : Nat × Option Int) =>
+    let d := v.2.getD acc.2
+    (acc.1 ++ [d], d + 1)) ([], 0)).1
+
+def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
+  | .use o => opTr x o
+  | .repeat_ o len => do
+    let ty ← opTy x o
+    let elem ← x.tyOf ty
+    let e ← opTr x o
+    match x.t.cv.consts[len]? with
+    | some (.value _ (.leaf _ n)) =>
+      pure (B.prim (.arrMake elem) [B.lit (.lit (.int n)), e])
+    | _ => refuse "rvalue:repeat-length"
+  | .ref borrow p => do
+    if borrow.val ≥ 3 then refuse "rvalue:mut-borrow" else
+    let ty ← placeTy x p
+    if freeTy x.t 64 ty then readPlace x p else refuse "rvalue:borrow-interior-mutable"
+  | .threadLocalRef _ => refuse "rvalue:thread-local"
+  | .rawPtr _ _ => refuse "rvalue:raw-pointer"
+  | .cast k o t => castTr x k o t
+  | .binary op a b => binTr x op.val a b
+  | .unary op a => unTr x op.val a
+  | .discriminant p => do
+    let ty ← placeTy x p
+    let e ← readPlace x p
+    let w ← (x.ty? destTy).bind intWidth? |>.elim (refuse "rvalue:discriminant-shape" "destination type") pure
+    match x.ty? ty with
+    | some (.adt d _) =>
+      let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+      match adtShape? x.t di with
+      | none => refuse "type:std-adt-shape" di.path
+      | some sh =>
+        if !sh.isEnum then pure (B.lit (IntRules.lit w 0))
+        else
+          let ds := discrList sh
+          let alts := (sh.variants.toList.zip ds).map fun (v, d) =>
+            (v.1, fun (_ : List Nat) => B.lit (.lit (w.lit (w.wrap d))))
+          pure (B.caseF e alts)
+    | some (.tuple _) | some (.closure _ _) => pure (B.lit (IntRules.lit w 0))
+    | _ => refuse "rvalue:discriminant-shape"
+  | .aggregate k ops => do
+    let es ← ops.mapM (opTr x)
+    match k with
+    | .array et => do
+      let elem ← x.tyOf et
+      pure (arrayOf elem es)
+    | .tuple =>
+      match es with
+      | [] => pure (B.lit (.lit .unit))
+      | _ => do
+        -- the element types are the types of the operands
+        let tys ← ops.mapM (fun o => do x.tyOf (← opTy x o))
+        pure (B.con (tupleName es.length) tys 0 es)
+    | .adt d variant args active => do
+      if active.isSome then refuse "rvalue:union" else
+      let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+      if di.cls == 4 then refuse "type:foreign" di.path else
+      let targs ← gargsTr x.t 64 args
+      pure (B.con (defName di) targs variant es)
+    | .closure d args => do
+      let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+      let n := match x.t.w.body.get? di.path with
+        | some l => ((x.t.w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?).map
+            fun b => b.generics.parentCount + b.generics.params.length)
+        | none => none
+      match n with
+      | none => refuse "rvalue:closure-env" "closure body not found"
+      | some n =>
+        let ts ← gargsTr x.t 64 (args.take n)
+        let envTys ← ops.mapM (fun o => do x.tyOf (← opTy x o))
+        let env : B := match es with
+          | [] => B.lit (.lit .unit)
+          | _ => B.con (tupleName es.length) envTys 0 es
+        pure (B.app (B.ref (defName di) ts) env)
+    | .coroutine _ _ | .coroutineClosure _ _ => refuse "rvalue:coroutine"
+    | .rawPtr _ _ => refuse "rvalue:raw-pointer"
+  | .copyForDeref p => readPlace x p
+  | .wrapUnsafeBinder _ _ => refuse "rvalue:unsafe-binder"
+
+end RustTranslate

@@ -1,0 +1,69 @@
+import RustTranslate.Fn
+/-!
+# Coverage census (WG-6441)
+
+For every crate: how many bodies the rules translate, and for those they do not, which named refusals stop them, counted
+per occurrence and per body.  The same pass declares the crate's algebraic types.
+-/
+namespace RustTranslate
+open RustMir Noema
+
+def adtDecl (t : TCtx) (a : AdtDef) : Tr TypeDecl := do
+  if a.kind.val == 2 then refuse "type:union" else
+  let ctors ← a.variants.mapM fun v => do
+    let fs ← v.fields.mapM fun f => tyOf t f.ty
+    pure ({ name := t.cv.str v.name, fields := fs } : CtorDecl)
+  pure { arity := a.generics.parentCount + a.generics.params.length, ctors }
+
+structure CrateReport where
+  crate : String := ""
+  bodies : Nat := 0
+  translated : Nat := 0
+  defs : Nat := 0
+  adts : Nat := 0
+  adtsRefused : Nat := 0
+  /-- Refusal name to occurrences. -/
+  occ : Std.HashMap String Nat := {}
+  /-- Refusal name to the number of bodies it stops. -/
+  inBodies : Std.HashMap String Nat := {}
+  /-- Refusal name and detail to occurrences (for the heaviest callees and types). -/
+  details : Std.HashMap String Nat := {}
+
+def CrateReport.addBody (r : CrateReport) (o : Out) : CrateReport :=
+  let names := o.refusals.map (·.name)
+  let uniq := names.eraseDups
+  let occ := names.foldl (fun m n => m.insert n (m.getD n 0 + 1)) r.occ
+  let inB := uniq.foldl (fun m n => m.insert n (m.getD n 0 + 1)) r.inBodies
+  let det := o.refusals.foldl (fun m e =>
+    if e.detail == "" then m else
+    let k := e.name ++ " | " ++ e.detail
+    m.insert k (m.getD k 0 + 1)) r.details
+  { r with bodies := r.bodies + 1, translated := r.translated + (if o.refusals.isEmpty then 1 else 0),
+           defs := r.defs + o.defs.length, occ, inBodies := inB, details := det }
+
+def reportCrate (w : World) (ci : Nat) : CrateReport × List (DefId × DefDecl) × List (TypeId × TypeDecl) := Id.run do
+  match w.crates[ci]? with
+  | none => return ({}, [], [])
+  | some cv =>
+    let t : TCtx := { w, cv }
+    let mut r : CrateReport := { crate := cv.name }
+    let mut defs : List (DefId × DefDecl) := []
+    let mut types : List (TypeId × TypeDecl) := []
+    for a in cv.adts do
+      let name := (cv.def? a.def_).map defName |>.getD "?"
+      r := { r with adts := r.adts + 1 }
+      match adtDecl t a with
+      | .ok d => types := (name, d) :: types
+      | .error e =>
+        r := { r with adtsRefused := r.adtsRefused + 1,
+                      occ := r.occ.insert e.name (r.occ.getD e.name 0 + 1) }
+    for b in cv.bodies do
+      let o := translateBody t b
+      r := r.addBody o
+      if o.refusals.isEmpty then defs := o.defs ++ defs
+    return (r, defs, types)
+
+def sortedCounts (m : Std.HashMap String Nat) : List (String × Nat) :=
+  (m.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList
+
+end RustTranslate

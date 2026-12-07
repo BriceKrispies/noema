@@ -407,3 +407,18 @@ code runs in `MetaM`. -/
 lean_lib RustMirLaw where
   srcDir := "plugins/rust/mir"
   globs := #[.one `RustMirLaw]
+
+/-- Translation rules from decoded Rust MIR to Noema definitions (WG-6441): the pure rules, the refusals, the
+census of coverage.  Plugin material, never imported by `Noema`. -/
+lean_lib RustTranslate where
+  srcDir := "plugins/rust/translate"
+  globs := #[.submodules `RustTranslate]
+
+/-- Translates exported crates, reports coverage and refusals, evaluates translated functions on the reference
+machine (WG-6441). -/
+lean_exe noemarusttranslate where
+  exeName := "noema-rust-translate"
+  root := `RustTranslateMain
+  srcDir := "plugins/rust/translate"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

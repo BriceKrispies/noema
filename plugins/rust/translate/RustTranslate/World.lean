@@ -1,0 +1,92 @@
+import RustMir.Blob
+import Std.Data.HashMap
+/-!
+# The decoded crates as one world (WG-6441)
+
+The translation rules read an NMRX blob through its tables (`RustMir.Crate`).  Lists are slow to index, so a crate is
+viewed through arrays (`CV`), and the crates of one workspace are held together (`World`) because a body refers to
+items of other crates by their unique path, and an enum defined in another crate has the variant list and the
+discriminants only its own blob holds.  Everything here is pure.
+-/
+namespace RustTranslate
+open RustMir
+
+/-- A def reference with its strings resolved. -/
+structure DefInfo where
+  kind : Nat
+  cls : Nat
+  crate : String
+  path : String
+  display : String
+
+/-- One crate seen through arrays. -/
+structure CV where
+  name : String
+  overflow : Bool
+  strs : Array String
+  defs : Array DefInfo
+  tys : Array RustMir.Ty
+  consts : Array RustMir.Const
+  allocs : Array RustMir.Alloc
+  adts : Array AdtDef
+  adtDefs : Array String
+  impls : Array ImplDef
+  traits : Array TraitDef
+  bodies : Array Body
+  /-- Unique path of the def of each body. -/
+  bodyPaths : Array String
+
+def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD "<invalid utf8>"
+
+def CV.str (c : CV) (i : Nat) : String := c.strs.getD i "<bad string index>"
+
+def CV.ofCrate (c : Crate) : CV :=
+  let strs := c.strings.toArray.map utf8
+  let sg := fun (i : Nat) => strs.getD i "<bad string index>"
+  let defs := c.defs.toArray.map fun d =>
+    { kind := d.kind.val, cls := d.cls.val, crate := sg d.crate, path := sg d.path, display := sg d.display }
+  let adts := c.adts.toArray
+  { name := sg c.crateName, overflow := c.overflowChecks, strs, defs,
+    tys := c.types.toArray, consts := c.consts.toArray, allocs := c.allocs.toArray,
+    adts, adtDefs := adts.map fun a => (defs.getD a.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
+    impls := c.impls.toArray, traits := c.traits.toArray, bodies := c.bodies.toArray,
+    bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path }
+
+/-- Where an item with a declaration lives: crate number and index in that crate's table. -/
+structure Loc where
+  crate : Nat
+  idx : Nat
+
+/-- The crates of a workspace, with lookups by unique path. -/
+structure World where
+  crates : Array CV
+  adt : Std.HashMap String Loc
+  body : Std.HashMap String Loc
+  /-- Unique paths of the algebraic types that implement `Drop`. -/
+  dropAdts : Std.HashMap String Unit
+
+def World.ofCrates (cs : Array Crate) : World :=
+  let cvs : Array CV := cs.map CV.ofCrate
+  let step := fun (acc : Std.HashMap String Loc × Std.HashMap String Loc) (ci : Nat) (c : CV) =>
+    let adt := (c.adtDefs.zipIdx).foldl (fun m (p, i) => m.insert p ⟨ci, i⟩) acc.1
+    let body := (c.bodyPaths.zipIdx).foldl (fun m (p, i) => m.insert p ⟨ci, i⟩) acc.2
+    (adt, body)
+  let r := (cvs.zipIdx).foldl (fun acc (c, ci) => step acc ci c) ({}, {})
+  let drops := cvs.foldl (fun (m : Std.HashMap String Unit) c =>
+    c.impls.foldl (fun m i =>
+      match i.traitRef with
+      | some tr =>
+        if ((c.defs[tr.trait]?).map (·.path)) == some "core::ops::drop::Drop" then
+          match c.tys[i.selfTy]? with
+          | some (.adt d _) => match c.defs[d]? with | some di => m.insert di.path () | none => m
+          | _ => m
+        else m
+      | none => m) m) {}
+  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops }
+
+def World.adtOf? (w : World) (path : String) : Option AdtDef :=
+  match w.adt.get? path with
+  | some l => (w.crates[l.crate]?).bind fun c => c.adts[l.idx]?
+  | none => none
+
+end RustTranslate
