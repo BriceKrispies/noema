@@ -9,3 +9,4 @@ obj/
 *.db-wal
 *.db-shm
 /out/
+__pycache__/
