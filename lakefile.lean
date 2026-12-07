@@ -438,3 +438,16 @@ lean_exe noemaruststd where
   srcDir := "plugins/rust/std"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The Rust semantic graph (WG-6446): MIR and syntax as one object per item, edges and links, in the store.  Plugin
+material, never imported by `Noema`. -/
+lean_lib RustGraph where
+  srcDir := "plugins/rust/graph"
+  globs := #[.submodules `RustGraph]
+
+lean_exe noemarustgraph where
+  exeName := "noema-rust-graph"
+  root := `RustGraphMain
+  srcDir := "plugins/rust/graph"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
