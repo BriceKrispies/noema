@@ -193,4 +193,29 @@ def nynValley : Policy :=
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
     tlsRoles := ["toolchain", "winpthread"] }
 
+/-- nyn's work executor (`nyn_work`, `nyn_work_host`): the worker threads of the programs that fan a loop out
+(thread, condition-variable and lock functions, the processor count, one-time initialisation and
+allocation for the workers' stacks, and C library helpers).  No file, network or process function. -/
+def nynWorkAllow : List String :=
+  ["AcquireSRWLockExclusive", "CloseHandle", "CreateThread", "GetActiveProcessorCount", "GetCurrentThreadId",
+   "InitOnceExecuteOnce", "InitializeConditionVariable", "InitializeSRWLock", "QueryPerformanceCounter",
+   "QueryPerformanceFrequency", "ReleaseSRWLockExclusive", "SleepConditionVariableSRW", "Sleep", "SwitchToThread",
+   "VirtualAlloc", "VirtualFree", "WaitForSingleObject", "WakeAllConditionVariable", "WakeConditionVariable",
+   "__acrt_iob_func", "abort", "fflush", "fprintf", "fputc", "fputs", "free", "fwrite", "getenv", "malloc",
+   "memcpy", "memset", "snprintf"]
+
+/-- The bake tools (`valley_export`, `bake_*`, `world_index_valley`) built from nyn's own executor and work
+objects: the valley policy with the work role.  The proof that the route builds them; the executor is nyn's
+(windows, input, files). -/
+def nynBakeNyn : Policy :=
+  { nynValley with
+    name := "nyn-bake-nyn"
+    roles := nynValley.roles ++ [{ name := "work", allow := nynWorkAllow, scanData := false }]
+    rules := [(.obj "nyn_work", "work")] ++ nynValley.rules }
+
+/-- The bake tools built from Noema's own file and write executor (the `nyn_effects` slot filled by the
+Noema definitions, `plugins/nyn/runtime/noema_fx_nyn.c`): no window, input, GPU or clock function in the
+executor role. -/
+def nynBake : Policy := { nynBakeNyn with name := "nyn-bake" }
+
 end Noema.Pe

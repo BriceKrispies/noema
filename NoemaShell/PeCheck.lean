@@ -13,6 +13,8 @@ namespace NoemaShell.PeCheck
 
 def policyOf : String → Option Policy
   | "nyn-valley" => some nynValley
+  | "nyn-bake-nyn" => some nynBakeNyn
+  | "nyn-bake" => some nynBake
   | "c-backend" => some cBackend
   | _ => none
 
