@@ -69,8 +69,8 @@ ready `wallMs`, measured on two clocks, so read it as approximate.
 ### Baseline: nyn's golden-1 executable through the same harness
 
 The golden-1 executable is `C:/dev/nyn-consolidate/stack2/build/nemora_render.exe` (SPIR-V in `.../stack2/build/spv`),
-its inputs are `C:/dev/nyn-consolidate/golden1/scenes/golden.ncam` (33 poses) and `golden1.scene`, and its world is
-`C:/dev/target3-r4/world/world_imp`. The manifest is `C:/dev/nyn-consolidate/golden1/manifest.txt` (its `## png`
+its inputs are `out/inputs/golden1/scenes/golden.ncam` (33 poses) and `golden1.scene`, and its world is
+`out/world-final/world_imp` (the Noema bake chain, `plugins/nyn/BAKE.md`). The manifest is `out/inputs/golden1/manifest.txt` (its `## png`
 section lists the 33 golden PNG hashes; its `## exe and spv` section the executable and shader hashes). Size
 `1600x900` and warm-up 60 are the golden's. The executable is one of the nyn-built executables pinned in
 `plugins/nyn/pins/render.json`, so `render.poses` refuses it unless the call sets `requireNoemaBuilt` to false (the
@@ -79,15 +79,15 @@ Pass `cpuMs` and `timeoutMin` large enough for the whole run: the default `cpuMs
 Run it with a fresh `out` directory:
 
     .lake/build/bin/noema-nyn.exe call render.poses '{"exe":"C:/dev/nyn-consolidate/stack2/build/nemora_render.exe",
-      "world":"C:/dev/target3-r4/world/world_imp", "spv":"C:/dev/nyn-consolidate/stack2/build/spv",
-      "ncam":"C:/dev/nyn-consolidate/golden1/scenes/golden.ncam", "scene":"C:/dev/nyn-consolidate/golden1/scenes/golden1.scene",
+      "world":"C:/dev/noema/out/world-final/world_imp", "spv":"C:/dev/nyn-consolidate/stack2/build/spv",
+      "ncam":"C:/dev/noema/out/inputs/golden1/scenes/golden.ncam", "scene":"C:/dev/noema/out/inputs/golden1/scenes/golden1.scene",
       "size":"1600x900", "warmup":60, "requireNoemaBuilt":false, "cpuMs":<ms>, "timeoutMin":<min>,
       "out":"<fresh run directory>"}'
 
 Then compare the PNGs with the golden manifest, bound to that run:
 
     .lake/build/bin/noema-nyn.exe call render.compare '{"run":"<fresh run directory>",
-      "manifest":"C:/dev/nyn-consolidate/golden1/manifest.txt"}'
+      "manifest":"C:/dev/noema/out/inputs/golden1/manifest.txt"}'
 
 Running it takes the GPU lock and uses the GPU; it is a run for the coordinator, not a check for an agent. The
 executable is not started by this document, and nothing in this change runs it.

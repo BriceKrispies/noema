@@ -185,3 +185,23 @@ three files and writes one.
 
 worldFiles / worldFileCount (the digest of `render.environment`, sorted `name size` lines): 500e7ef14cddcb5bac9406790561f564c9bb4b0905894215719d570c0f0561a5,
 32 files: the same as golden1.env.json, since the files are the same. Per-file sha256: `plugins/nyn/BAKE-SUN8-WORLD.tsv`.
+
+## 14. The render world under Noema (WG-6471)
+
+The render default world is `out/world-final/world_imp`, the `world_imp` directory of a Noema bake (section 9). The
+reference world `C:/dev/target3-r4/world/world_imp` is no longer read by any default. Producing it:
+
+1. Tools: build the nine chain executables per section 1 into one directory, `<tools>/<tool>/<tool>.exe`.
+2. Textures: `out/inputs/polyhaven_textures`, the 21 files of the `texture` rows of `plugins/nyn/BAKE-INPUTS.tsv`
+   (copied from `C:/dev/nemora/assets/source/polyhaven_textures`; the copy is checked by sha256 against those rows).
+3. Run, in a fresh directory (the coordinator's run, under the sandbox limits of section 6):
+
+       plugins/nyn/scripts/bake-chain.sh --tools <tools> --out out/world-final --textures out/inputs/polyhaven_textures --switches --telemetry 200
+
+4. The output is `out/world-final/world_imp` (32 files, the render's world), beside `export/`, `assets/` and `world/`.
+5. Checks: `plugins/nyn/scripts/compare-world.sh C:/dev/target3-r4/world out/world-final` (87 data files, as section 9),
+   and `render.environment` on the new world must give `worldFiles` 500e7ef14cddcb5bac9406790561f564c9bb4b0905894215719d570c0f0561a5
+   and `worldFileCount` 32 (`plugins/nyn/examples/render/golden1.env.json`).
+
+Until step 3 has run, `out/world-final/world_imp` does not exist and a render with the default world fails at the
+world argument. The bake is not run by WG-6471; it is a coordinator run.

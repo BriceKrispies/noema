@@ -1,6 +1,7 @@
 # Current valley look (WG-6137 target 3 round 4): the landed fix-round whole with every round-4 item on (mist_r4, snow_r4, hero_r4).
-# World: the round-4 re-bake C:/dev/target3-r4/world/world_imp (scripts/valley_bake_chain.ps1: valley_export --ranges-r3
-# --hero-r4, bake_assets --pos-error, bake_terrain --meadow-r2 --flowers-s2 --hero-r4 --snow-r4); verdict in C:/dev/target3-r4/ROUND.md.
+# World: the round-4 re-bake, out/world-final/world_imp of the Noema bake chain (plugins/nyn/BAKE.md; it was
+# C:/dev/target3-r4/world/world_imp, the same bytes): valley_export --ranges-r3 --hero-r4, bake_assets --pos-error,
+# bake_terrain --meadow-r2 --flowers-s2 --hero-r4 --snow-r4; verdict in C:/dev/target3-r4/ROUND.md.
 # Fix round: C:/dev/target3-fix/FIX.md.
 # Stage 2: C:\dev\target3-stage2\STAGE2.md.
 # Earlier: round 3 (WG-6075) ON set + clouds_r3a + sky_r3; stage 1 (WG-6110) scene values.

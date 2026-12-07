@@ -471,7 +471,7 @@ def renderSheet (p : J) : IOR := do
   if dirS.isEmpty then return (.error (eParams, "params: dir (optional: out, script)", .null))
   let dir := System.FilePath.mk dirS
   let out := match p.get? "out" with | some (.str o) => System.FilePath.mk o | _ => dir / ".." / "sheet.png"
-  let script := optStr p "script" "C:\\dev\\rho\\tools\\nemora_render\\contact_sheet.py"
+  let script := optStr p "script" "plugins/nyn/tools/contact_sheet.py"
   Harness.contactSheet (System.FilePath.mk script) dir out
 
 /-! ## Registration -/

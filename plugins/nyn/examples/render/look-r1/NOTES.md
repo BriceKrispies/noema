@@ -1,6 +1,6 @@
 # look-r1 notes (WG-6467)
 
-Scene variant `look-r1.scene` is a copy of `C:/dev/nyn-consolidate/golden1/scenes/golden1.scene`.
+Scene variant `look-r1.scene` is a copy of `out/inputs/golden1/scenes/golden1.scene` (the golden-1 scene; WG-6471 inputs, see plugins/nyn/CUTOVER-INPUTS.tsv).
 Eleven values differ, all of them named keys that already exist and are read by the renderer.
 `golden1.scene` is untouched, so golden-1 stays identical.
 
@@ -56,9 +56,9 @@ Keys read by the renderer but deliberately left unchanged:
 
 ## render.sheet plan (one GPU turn, after WG-6448 lands)
 
-1. `render.poses` with `render-request.json` (this directory): the golden-1 poses (`poses-big.jsonl`, 33 keys) on the Noema valley exe, world `target3-r4/world_imp`, scene `look-r1.scene`. Output: PNG content ids and per-pose `gpu_us`.
-2. `render.poses` again with the previous whole: the same request with `scene` set to `C:\dev\nyn-consolidate\golden1\scenes\golden1.scene`. This is the previous whole with every round-4 item on. Nothing else changes between the two runs.
-3. `render.sheet` over three inputs: the previous whole (step 2), the new whole (step 1), and `C:/dev/rho/docs/visual/reference/valley-target.png`, one row each, with the same pose order. Contact-sheet and judge steps are the trusted analysis steps in `tools/nemora_render/contact_sheet.py` and `tools/nemora_render/judge` (python -I, outside the program sandbox), per `docs/proposals/nyn-port-b.md`.
+1. `render.poses` with `render-request.json` (this directory): the golden-1 poses (`poses-big.jsonl`, 33 keys) on the Noema valley exe, world `out/world-final/world_imp`, scene `look-r1.scene`. Output: PNG content ids and per-pose `gpu_us`.
+2. `render.poses` again with the previous whole: the same request with `scene` set to `out/inputs/golden1/scenes/golden1.scene`. This is the previous whole with every round-4 item on. Nothing else changes between the two runs.
+3. `render.sheet` over three inputs: the previous whole (step 2), the new whole (step 1), and `out/inputs/reference/valley-target.png`, one row each, with the same pose order. Contact-sheet and judge steps are the trusted analysis steps in `tools/nemora_render/contact_sheet.py` and `tools/nemora_render/judge` (python -I, outside the program sandbox), per `docs/proposals/nyn-port-b.md`.
 4. Judge: the new whole is kept if it is closer to the reference on the sky band, the far walls and the shadows, and the lowfreq-std of the ground does not fall below the sun-24 value by more than the round's noise floor. Anything visibly worse goes back as a next-round task, not a per-key ablation.
 5. Per the rounds playbook (`C:/dev/rho/docs/playbooks/rounds.md`), no per-key comparison. The only two variants are the previous whole and the new whole.
 
