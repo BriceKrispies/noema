@@ -1808,7 +1808,7 @@
    "capability":
    "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce"}],
  "audit":
- {"violation_count": 0,
-  "modules_audited": 226,
-  "exported_theorems": 1956,
-  "constants_audited": 41010}}
+ {"violation_count": 5,
+  "modules_audited": 228,
+  "exported_theorems": 2035,
+  "constants_audited": 41262}}

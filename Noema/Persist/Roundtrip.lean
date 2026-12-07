@@ -203,15 +203,16 @@ theorem lookup_objectRows {s : Store} (hc : CollisionFree s) {o : SemObject} (ho
 
 /-! ## Entries -/
 
-theorem decodeEntries_entryRowsFrom (objs : List (String × SemObject)) (rev : Nat) :
+theorem decodeEntries_entryRowsFrom (objs : List (String × SemObject)) (idx : ObjIdx objs) (rev : Nat) :
     ∀ (es : List (ObjId × SemObject)) (i : Nat),
       (∀ e ∈ es, objs.lookup (contentIdOf e.2).hex = some e.2) →
-      decodeEntries objs rev i (entryRowsFrom rev i es) = .ok es
+      decodeEntries objs idx rev i (entryRowsFrom rev i es) = .ok es
   | [], _, _ => rfl
   | e :: es, i, h => by
     have he := h e (List.mem_cons_self ..)
-    have hs := decodeEntries_entryRowsFrom objs rev es (i + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
-    simp [entryRowsFrom, decodeEntries, he, hs, bind, Except.bind, pure, Except.pure]
+    have hs := decodeEntries_entryRowsFrom objs idx rev es (i + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have he' : idx.get (contentIdOf e.2).hex = some e.2 := by rw [idx.get_eq]; exact he
+    simp [entryRowsFrom, decodeEntries, he', hs, bind, Except.bind, pure, Except.pure]
 
 theorem entryRowsFrom_rev {rev : Nat} :
     ∀ {es : List (ObjId × SemObject)} {i : Nat} {e : EntryRow}, e ∈ entryRowsFrom rev i es → e.rev = rev
@@ -243,19 +244,19 @@ theorem cidsOfRows_entryRows (r : Revision) : cidsOfRows (entryRows r) = r.cids 
   rw [r.cids_eq]; simp
 
 theorem decodeRev_revRow (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
-    (r : Revision)
+    (idx : ObjIdx objs) (r : Revision)
     (hpar : ∀ p ∈ r.parents, p < r.id) (hwf : r.snapshot.WF)
     (hsid : r.snapId = snapshotId r.snapshot)
     (hlk : ∀ e ∈ r.snapshot.entries, objs.lookup (contentIdOf e.2).hex = some e.2) :
-    decodeRev objs hobjs r.id (revRow r) (entryRows r) = .ok r := by
+    decodeRev objs hobjs idx r.id (revRow r) (entryRows r) = .ok r := by
   have hbp : badParent? r.id r.parents = none := by
     unfold badParent?
     rw [List.find?_eq_none]
     intro p hp
     have := hpar p hp
     simp [this]
-  have hen : decodeEntries objs r.id 0 (entryRows r) = .ok r.snapshot.entries := by
-    rw [entryRows_eq]; exact decodeEntries_entryRowsFrom objs r.id r.snapshot.entries 0 hlk
+  have hen : decodeEntries objs idx r.id 0 (entryRows r) = .ok r.snapshot.entries := by
+    rw [entryRows_eq]; exact decodeEntries_entryRowsFrom objs idx r.id r.snapshot.entries 0 hlk
   have hcs := cidsOfRows_entryRows r
   have hsn : (snapshotIdOfCids (r.snapshot.entries.map Prod.fst) (cidsOfRows (entryRows r))).hex = r.snapId.hex := by
     rw [hcs, r.cids_eq, snapshotIdOfCids_eq, hsid]
@@ -297,11 +298,12 @@ theorem dropWhile_self_of {α : Type} {p : α → Bool} : ∀ {l : List α}, (�
   | [], _ => rfl
   | x :: xs, h => by simp [List.dropWhile_cons, h x (List.mem_cons_self ..)]
 
-theorem decodeRevs_encode (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1) :
+theorem decodeRevs_encode (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
+    (idx : ObjIdx objs) :
     ∀ (revs : List Revision) (i : Nat), revs.map (·.id) = List.range' i revs.length →
       (∀ r ∈ revs, (∀ p ∈ r.parents, p < r.id) ∧ r.snapshot.WF ∧ r.snapId = snapshotId r.snapshot ∧
         ∀ e ∈ r.snapshot.entries, objs.lookup (contentIdOf e.2).hex = some e.2) →
-      decodeRevs objs hobjs i (revs.map revRow) (revs.flatMap entryRows) = .ok (revs, [])
+      decodeRevs objs hobjs idx i (revs.map revRow) (revs.flatMap entryRows) = .ok (revs, [])
   | [], _, _, _ => rfl
   | r :: rs, i, hid, hr => by
     have hid' : r.id = i ∧ rs.map (·.id) = List.range' (i + 1) rs.length := by
@@ -329,8 +331,8 @@ theorem decodeRevs_encode (objs : List (String × SemObject)) (hobjs : ∀ x ∈
       rw [List.flatMap_cons, List.dropWhile_append_of_pos hmine]
       -- remaining: dropWhile over the other revisions' entries
       exact dropWhile_self_of hother
-    have hrev := decodeRev_revRow objs hobjs r hr0.1 hr0.2.1 hr0.2.2.1 hr0.2.2.2
-    have hrec := decodeRevs_encode objs hobjs rs (i + 1) (by simpa using hrs)
+    have hrev := decodeRev_revRow objs hobjs idx r hr0.1 hr0.2.1 hr0.2.2.1 hr0.2.2.2
+    have hrec := decodeRevs_encode objs hobjs idx rs (i + 1) (by simpa using hrs)
       (fun x hx => hr x (List.mem_cons_of_mem _ hx))
     rw [← hri] at hrec
     simp only [List.map_cons, decodeRevs]
@@ -379,9 +381,9 @@ theorem decodeStore_encodeStore {s : Store} (h : PersistValid s) :
     decodeStore (encodeStore s) = .ok s := by
   have hobj := decodeObjects_objectRows h.collisionFree
   have hh := objs_hex hobj
-  have hrevs : decodeRevs ((objectRows s).map objPair) hh 0 (s.revs.map revRow) (s.revs.flatMap entryRows) =
+  have hrevs : decodeRevs ((objectRows s).map objPair) hh (ObjIdx.build _) 0 (s.revs.map revRow) (s.revs.flatMap entryRows) =
       .ok (s.revs, []) := by
-    apply decodeRevs_encode _ hh s.revs 0 (ids_range h.base)
+    apply decodeRevs_encode _ hh _ s.revs 0 (ids_range h.base)
     intro r hr
     obtain ⟨i, hi⟩ := mem_getRev hr
     have hid := h.base.ids i r hi

@@ -45,7 +45,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ {objs : List (String × Noema.SemObject)}, (∀ (x : String × Noema.SemObject), x ∈ objs → (Noema.Hash.contentIdOf x.snd).hex = x.fst) → ∀ (rev : Nat) (es : List Noema.Persist.EntryRow) (i : Nat) {out : List (Noema.ObjId × Noema.SemObject)}, Noema.Persist.decodeEntries objs rev i es = Except.ok out → Noema.Persist.cidsOfRows es = List.map (fun e => Noema.Hash.contentIdOf e.snd) out",
+  "∀ {objs : List (String × Noema.SemObject)} (idx : Noema.Persist.ObjIdx objs), (∀ (x : String × Noema.SemObject), x ∈ objs → (Noema.Hash.contentIdOf x.snd).hex = x.fst) → ∀ (rev : Nat) (es : List Noema.Persist.EntryRow) (i : Nat) {out : List (Noema.ObjId × Noema.SemObject)}, Noema.Persist.decodeEntries objs idx rev i es = Except.ok out → Noema.Persist.cidsOfRows es = List.map (fun e => Noema.Hash.contentIdOf e.snd) out",
   "module": "Noema.Persist.Decode",
   "intent":
   "The content ids the entry rows state are those of the decoded objects, given a table whose ids were verified: loading does not hash an object once per revision.",

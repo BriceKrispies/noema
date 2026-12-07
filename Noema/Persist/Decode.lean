@@ -82,6 +82,42 @@ def dupCheck : List (String × SemObject) → Except PersistError Unit
     | some (_, o') => if o = o' then .error (.duplicateObject c) else .error (.hashCollision c)
     | none => dupCheck rest
 
+/-- `dupCheck`, from the right: the table holds, for each content id, the object of its first occurrence in the
+rest of the list, so each element is checked in constant time (WG-6473). -/
+def dupScan : List (String × SemObject) → Std.HashMap String SemObject × Except PersistError Unit
+  | [] => (∅, .ok ())
+  | (c, o) :: rest =>
+    match dupScan rest with
+    | (m, res) =>
+      -- the lookup comes first: the table is then used once more, by the insertion, which can update it in place
+      let verdict : Except PersistError Unit :=
+        match m[c]? with
+        | some o' => if o = o' then .error (.duplicateObject c) else .error (.hashCollision c)
+        | none => res
+      (m.insert c o, verdict)
+
+def dupCheckFast (l : List (String × SemObject)) : Except PersistError Unit := (dupScan l).2
+
+theorem dupScan_spec : ∀ (l : List (String × SemObject)),
+    (∀ k, (dupScan l).1[k]? = (l.find? (·.1 == k)).map Prod.snd) ∧ (dupScan l).2 = dupCheck l
+  | [] => by simp [dupScan, dupCheck]
+  | (c, o) :: rest => by
+    obtain ⟨ih1, ih2⟩ := dupScan_spec rest
+    refine ⟨fun k => ?_, ?_⟩
+    · simp only [dupScan, Std.HashMap.getElem?_insert, List.find?_cons]
+      by_cases hk : c = k
+      · subst hk; simp
+      · have h1 : (c == k) = false := by simp [hk]
+        have h2 : (k == c) = false := by simp [Ne.symm hk]
+        simp [h1, ih1 k]
+    · simp only [dupScan, dupCheck, ih1 c, ih2]
+      cases rest.find? (·.1 == c) with
+      | none => rfl
+      | some p => rfl
+
+@[csimp] theorem dupCheck_eq_dupCheckFast : @dupCheck = @dupCheckFast := by
+  funext l; exact (dupScan_spec l).2.symm
+
 def decodeObjects (rows : List ObjRow) : Except PersistError (List (String × SemObject)) := do
   let objs ← mapME decObjRowE rows
   dupCheck objs
@@ -133,17 +169,47 @@ theorem objs_hex {rows : List ObjRow} {objs : List (String × SemObject)}
       obtain ⟨row, _, hr⟩ := mapME_mem hm x hx
       exact decObjRowE_ok hr
 
+/-! ## The object table's index (WG-6473)
+
+Every entry row names its object by content id.  Finding the object in the list of decoded objects costs the
+length of the list for each entry, so the whole decoding is quadratic.  `ObjIdx` is a hash index of the list that
+answers exactly as `List.lookup` does (`ObjIdx.get_eq`: the first pair of a key wins), built once. -/
+
+theorem foldr_insert_get : ∀ (l : List (String × SemObject)) (k : String),
+    (l.foldr (fun p m => m.insert p.1 p.2) (∅ : Std.HashMap String SemObject))[k]? = l.lookup k
+  | [], k => by simp [List.lookup]
+  | (a, b) :: rest, k => by
+    simp only [List.foldr_cons, Std.HashMap.getElem?_insert, foldr_insert_get rest k, List.lookup]
+    by_cases hk : a = k
+    · subst hk; simp
+    · have h1 : (a == k) = false := by simp [hk]
+      have h2 : (k == a) = false := by simp [Ne.symm hk]
+      simp [h1, h2]
+
+/-- A hash index of an object table, equal to its lookup. -/
+structure ObjIdx (objs : List (String × SemObject)) where
+  map : Std.HashMap String SemObject
+  eq : ∀ k, map[k]? = objs.lookup k
+
+def ObjIdx.build (objs : List (String × SemObject)) : ObjIdx objs :=
+  ⟨objs.foldr (fun p m => m.insert p.1 p.2) ∅, foldr_insert_get objs⟩
+
+def ObjIdx.get {objs : List (String × SemObject)} (idx : ObjIdx objs) (k : String) : Option SemObject := idx.map[k]?
+
+theorem ObjIdx.get_eq {objs : List (String × SemObject)} (idx : ObjIdx objs) (k : String) :
+    idx.get k = objs.lookup k := idx.eq k
+
 /-! ## Revisions -/
 
-def decodeEntries (objs : List (String × SemObject)) (rev : Nat) :
+def decodeEntries (objs : List (String × SemObject)) (idx : ObjIdx objs) (rev : Nat) :
     Nat → List EntryRow → Except PersistError (List (ObjId × SemObject))
   | _, [] => .ok []
   | i, e :: es =>
     if e.pos ≠ i then .error (.badEntryOrder rev)
-    else match objs.lookup e.contentId with
+    else match idx.get e.contentId with
       | none => .error (.missingObject rev e.contentId)
       | some o => do
-        let rest ← decodeEntries objs rev (i + 1) es
+        let rest ← decodeEntries objs idx rev (i + 1) es
         pure ((e.objId, o) :: rest)
 
 theorem lookup_mem {β : Type} {k : String} {v : β} :
@@ -160,9 +226,10 @@ theorem lookup_mem {β : Type} {k : String} {v : β} :
 def cidsOfRows (es : List EntryRow) : List ContentId := es.map fun e => ⟨e.contentId⟩
 
 /-- Entries found in a sound object table have the content ids their rows state: nothing is hashed. -/
-theorem decodeEntries_cids {objs : List (String × SemObject)} (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
+theorem decodeEntries_cids {objs : List (String × SemObject)} (idx : ObjIdx objs)
+    (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
     (rev : Nat) : ∀ (es : List EntryRow) (i : Nat) {out : List (ObjId × SemObject)},
-      decodeEntries objs rev i es = .ok out → cidsOfRows es = out.map fun e => contentIdOf e.2
+      decodeEntries objs idx rev i es = .ok out → cidsOfRows es = out.map fun e => contentIdOf e.2
   | [], i, out, h => by
     simp [decodeEntries] at h; subst h; rfl
   | x :: xs, i, out, h => by
@@ -172,13 +239,13 @@ theorem decodeEntries_cids {objs : List (String × SemObject)} (hobjs : ∀ x �
     · split at h
       · contradiction
       · next o ho =>
-        cases hr : decodeEntries objs rev (i + 1) xs with
+        cases hr : decodeEntries objs idx rev (i + 1) xs with
         | error e => simp [hr, bind, Except.bind] at h
         | ok rest =>
           simp [hr, bind, Except.bind, pure, Except.pure] at h
           subst h
-          have h1 := hobjs _ (lookup_mem ho)
-          have h2 := decodeEntries_cids hobjs rev xs (i + 1) hr
+          have h1 := hobjs _ (lookup_mem (by rw [← idx.get_eq]; exact ho))
+          have h2 := decodeEntries_cids idx hobjs rev xs (i + 1) hr
           simp only [cidsOfRows, List.map_cons] at h2 ⊢
           rw [h2]
           simp only [List.cons.injEq, and_true]
@@ -189,7 +256,7 @@ theorem decodeEntries_cids {objs : List (String × SemObject)} (hobjs : ∀ x �
 def badParent? (i : Nat) (ps : List RevId) : Option RevId := ps.find? fun p => !decide (p < i)
 
 def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
-    (i : Nat) (row : RevRow) (es : List EntryRow) :
+    (idx : ObjIdx objs) (i : Nat) (row : RevRow) (es : List EntryRow) :
     Except PersistError Revision :=
   if row.id ≠ i then .error (.badRevisionId i row.id)
   else match unhex row.parents with
@@ -209,7 +276,7 @@ def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (cont
               | none => .error (.badEncoding s!"revision {i} meta")
               | some info =>
                 if encRevInfo info ≠ ib then .error (.nonCanonical s!"revision {i} meta")
-                else match hE : decodeEntries objs i 0 es with
+                else match hE : decodeEntries objs idx i 0 es with
                   | .error e => .error e
                   | .ok entries =>
                     if hw : SortedL entries then
@@ -222,18 +289,19 @@ def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (cont
                                cids_eq := by
                                  show cidsOfRows es = (Snapshot.ofList entries).entries.map _
                                  rw [Snapshot.ofList_entries hw]
-                                 exact decodeEntries_cids hobjs i es 0 hE }
+                                 exact decodeEntries_cids idx hobjs i es 0 hE }
                       else .error (.snapshotIdMismatch i)
                     else .error (.snapshotNotWF i)
 
 /-- Revisions in id order; each consumes the leading run of entry rows of its id.
 Returns the entry rows left over. -/
-def decodeRevs (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1) :
+def decodeRevs (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
+    (idx : ObjIdx objs) :
     Nat → List RevRow → List EntryRow → Except PersistError (List Revision × List EntryRow)
   | _, [], es => .ok ([], es)
   | i, row :: rows, es => do
-    let r ← decodeRev objs hobjs i row (es.takeWhile fun e => e.rev == i)
-    let (rs, left) ← decodeRevs objs hobjs (i + 1) rows (es.dropWhile fun e => e.rev == i)
+    let r ← decodeRev objs hobjs idx i row (es.takeWhile fun e => e.rev == i)
+    let (rs, left) ← decodeRevs objs hobjs idx (i + 1) rows (es.dropWhile fun e => e.rev == i)
     pure (r :: rs, left)
 
 /-! ## Branches, proposals, derived tables -/
@@ -274,7 +342,7 @@ def decodeStore (r : Rows) : Except PersistError Store := do
   match hobj : decodeObjects r.objects with
   | .error e => .error e
   | .ok objs =>
-  let (revs, left) ← decodeRevs objs (objs_hex hobj) 0 r.revisions r.entries
+  let (revs, left) ← decodeRevs objs (objs_hex hobj) (ObjIdx.build objs) 0 r.revisions r.entries
   if left ≠ [] then .error .danglingEntries else pure ()
   let branches ← decodeBranches revs.length 0 r.branches
   let proposals ← decodeProposals 0 r.proposals

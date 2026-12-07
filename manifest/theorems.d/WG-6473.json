@@ -1,0 +1,97 @@
+[{"status": "proven",
+  "statement":
+  "∀ {α : Type} {deps : α → List String} {a b : Noema.DepMap α deps}, a.toList = b.toList → a = b",
+  "module": "Noema.Graph.DepMap",
+  "intent":
+  "Dependency-indexed maps with the same sorted listing are equal, so the index never distinguishes snapshots.",
+  "id": "Noema.DepMap.ext",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {deps : α → List String} (m : Noema.DepMap α deps) (d k : String), k ∈ m.dependents d ↔ ∃ o, m.get? k = some o ∧ d ∈ deps o",
+  "module": "Noema.Graph.DepMap",
+  "intent":
+  "A snapshot's reverse-dependency index agrees with its objects: a key is listed as a dependent of d exactly when its value mentions d.",
+  "id": "Noema.DepMap.mem_dependents",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (ids : List Noema.ObjId) (cs : List Noema.Hash.ContentId), Noema.Hash.snapshotIdOfCids ids cs = Noema.Hash.snapshotIdOfCidsBA ids cs",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "The snapshot id hashed from one byte array, without sorting an already sorted listing, is the specification's.",
+  "id": "Noema.Hash.snapshotIdOfCids_eq_ofBA",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ {α : Type} {a b : Noema.OMap α}, a.toList = b.toList → a = b",
+  "module": "Noema.Graph.OMap",
+  "intent": "Ordered maps with the same sorted listing are equal.",
+  "id": "Noema.OMap.ext",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (l : List (String × Noema.SemObject)), (∀ (k : String), (Noema.Persist.dupScan l).fst[k]? = Option.map Prod.snd (List.find? (fun x => x.fst == k) l)) ∧ (Noema.Persist.dupScan l).snd = Noema.Persist.dupCheck l",
+  "module": "Noema.Persist.Decode",
+  "intent":
+  "The constant-time duplicate scan of the decoded object table gives the verdict of the list definition.",
+  "id": "Noema.Persist.dupScan_spec",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (l : List (String × Noema.SemObject)) (k : String), (List.foldr (fun p m => m.insert p.fst p.snd) ∅ l)[k]? = List.lookup k l",
+  "module": "Noema.Persist.Decode",
+  "intent":
+  "The hash index of an object table answers as list lookup does: the first pair of a key wins.",
+  "id": "Noema.Persist.foldr_insert_get",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (d k : Noema.ObjId), k ∈ s.dependents d ↔ ∃ o, s.get? k = some o ∧ d ∈ o.deps",
+  "module": "Noema.Graph.Object",
+  "intent":
+  "The dependents index of a snapshot lists exactly the objects whose dependencies include the identity.",
+  "id": "Noema.Snapshot.mem_dependents",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {base result : Noema.Snapshot} {t : Noema.Txn}, (∀ (k : Noema.ObjId), ¬k ∈ t.touched → base.get? k = result.get? k) → ∀ {op : Noema.EffId}, op ∈ (Noema.Txn.analyse base result t).newHostOps ↔ Noema.Authority.isHostOp op = true ∧ result.hasRef op = true ∧ base.hasRef op = false",
+  "module": "Noema.Txn.Pipeline",
+  "intent":
+  "The new host operations of a preview are exactly the host operations the result mentions that the base does not.",
+  "id": "Noema.Txn.mem_newHostOps",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (V : Noema.Verifier) (base : Noema.Snapshot) (t : Noema.Txn), (Noema.Txn.preview V base t).diff = Noema.diff base (Noema.applyOps base t.ops)",
+  "module": "Noema.Txn.Pipeline",
+  "intent":
+  "A preview's diff is the diff between the base and the result of applying the transaction.",
+  "id": "Noema.Txn.preview_diff",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (n : Nat) (ws : List Noema.ObjId) (A B : Std.HashSet Noema.ObjId), Noema.AffInv s A ws → Noema.affProp s n ws A = some B → (∀ (x : Noema.ObjId), A.contains x = true → B.contains x = true) ∧ ∀ (y : Noema.ObjId), B.contains y = true → ∀ (a : Noema.ObjId), a ∈ s.dependents y → B.contains a = true",
+  "module": "Noema.Graph.Deps",
+  "intent":
+  "The impact-analysis worklist, run to the end, returns a set that contains its start and is closed under dependents.",
+  "id": "Noema.affProp_spec",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {a b : Noema.Snapshot} {ids : List Noema.ObjId}, (∀ (k : Noema.ObjId), a.get? k ≠ b.get? k → k ∈ ids) → Noema.diffTouched a b ids = Noema.diff a b",
+  "module": "Noema.Rev.Snap",
+  "intent":
+  "The diff computed from the touched identities alone is the diff of the two snapshots, whenever every difference lies among them.",
+  "id": "Noema.diffTouched_eq",
+  "depends_on": [],
+  "assumptions": []}]

@@ -97,15 +97,6 @@
   "depends_on": [],
   "assumptions": []},
  {"status": "proven",
-  "statement":
-  "∀ (tbl : List (Noema.ObjId × List Noema.ObjId)) (n : Nat) (A : Std.HashSet Noema.ObjId), (∀ (x : Noema.ObjId), A.contains x = true → (Noema.affIter tbl n A).contains x = true) ∧ ∀ (e : Noema.ObjId × List Noema.ObjId), e ∈ tbl → e.snd.any (Noema.affIter tbl n A).contains = true → (Noema.affIter tbl n A).contains e.fst = true",
-  "module": "Noema.Graph.Deps",
-  "intent":
-  "The reverse-reachability iteration computes exactly the identities whose dependency closure meets the changed ones.",
-  "id": "Noema.affIter_spec",
-  "depends_on": [],
-  "assumptions": []},
- {"status": "proven",
   "statement": "∀ (a b : Noema.Snapshot), Noema.diff a b = Noema.diffIdx a b",
   "module": "Noema.Rev.Snap",
   "intent":

@@ -42,13 +42,68 @@ def txnOf (base : RevId) (ops : List Op) : Txn :=
 
 def parseSizes (s : String) : List Nat := (s.splitOn ",").filterMap String.toNat?
 
-def run (sizes : List Nat) (batch : Nat) (stages : Bool) : IO UInt32 := do
+/-- Time opening a database: the schema check, the rows, the validation, then one query of the head. -/
+def openProfile (path : String) : IO UInt32 := do
+  let t0 ← IO.monoMsNow
+  let db ← orFail (Store.openStore path)
+  let t1 ← IO.monoMsNow
+  IO.println s!"openStore: {t1 - t0} ms"
+  let rows ← orFail (Store.withTx db "BEGIN" (Store.readRows db))
+  let t2 ← IO.monoMsNow
+  IO.println s!"readRows: {t2 - t1} ms (objects {rows.objects.length}, revisions {rows.revisions.length}, entries {rows.entries.length})"
+  let tU ← IO.monoMsNow
+  let bas := rows.objects.filterMap fun r => (Persist.unhexBA r.bytes).map fun b => (r, b)
+  let tU2 ← IO.monoMsNow
+  IO.println s!"  unhexBA: {tU2 - tU} ms ({bas.length})"
+  let ds := bas.filterMap fun (r, b) => (Fast.decodeCanonicalBA b).map fun o => (r, b, o)
+  let tU3 ← IO.monoMsNow
+  IO.println s!"  decodeCanonicalBA: {tU3 - tU2} ms ({ds.length})"
+  let hs := ds.filter fun (r, b, o) => Hash.sha256HexBA b == r.contentId && o.kind == r.kind
+  let tU4 ← IO.monoMsNow
+  IO.println s!"  sha256+kind: {tU4 - tU3} ms ({hs.length})"
+  let tM ← IO.monoMsNow
+  match Persist.mapME Persist.decObjRowE rows.objects with
+  | .error _ => IO.eprintln "mapME failed"
+  | .ok m =>
+    let tM2 ← IO.monoMsNow
+    IO.println s!"  mapME decObjRowE: {tM2 - tM} ms ({m.length})"
+    match Persist.dupCheck m with
+    | .ok _ => let tM3 ← IO.monoMsNow; IO.println s!"  dupCheck: {tM3 - tM2} ms"
+    | .error _ => IO.eprintln "dup failed"
+  let tO ← IO.monoMsNow
+  match Persist.decodeObjects rows.objects with
+  | .error e => IO.eprintln s!"decodeObjects failed: {repr e}"
+  | .ok objs =>
+    let tO2 ← IO.monoMsNow
+    IO.println s!"  decodeObjects: {tO2 - tO} ms ({objs.length})"
+  match Persist.decodeStore rows with
+  | .error e => IO.eprintln s!"decode failed: {repr e}"; return 1
+  | .ok s =>
+    let t3 ← IO.monoMsNow
+    IO.println s!"decodeStore: {t3 - t2} ms"
+    let some h := s.head Store.mainBranch | return 1
+    let some rv := s.getRev h | return 1
+    let found := (rv.snapshot.get? (valId 0)).isSome
+    let t4 ← IO.monoMsNow
+    IO.println s!"query: {t4 - t3} ms (found {found}, head {rv.snapshot.size} objects, {s.revs.length} revisions)"
+    IO.println s!"open plus query: {t4 - t0} ms"
+    return 0
+
+def run (sizes : List Nat) (batch : Nat) (stages : Bool) (dbPath : Option String := none) : IO UInt32 := do
   let top := sizes.foldl max 0
   let mut s := Api.genesisStore
+  let db? ← match dbPath with
+    | some p => do
+      let db ← orFail (Store.openStore p)
+      orFail (Store.appendCommit db Store.initial Api.genesisStore)
+      pure (some db)
+    | none => pure none
   let t0 ← IO.monoMsNow
   let c0 ← IO.monoMsNow
   match Txn.commit Api.verifier Api.defaultPolicy s (txnOf 1 [.put tyId tyObj]) with
-  | .ok (s', _) => s := s'
+  | .ok (s', _) =>
+    if let some db := db? then orFail (Store.appendCommit db s s')
+    s := s'
   | .error _ => IO.eprintln "type commit rejected"; return 1
   let c1 ← IO.monoMsNow
   IO.println s!"type object committed in {c1 - c0} ms"
@@ -63,6 +118,10 @@ def run (sizes : List Nat) (batch : Nat) (stages : Bool) : IO UInt32 := do
     match Txn.commit Api.verifier Api.defaultPolicy s (txnOf h ops) with
     | .ok (s', _) =>
       let b ← IO.monoMsNow
+      if let some db := db? then
+        orFail (Store.appendCommit db s s')
+        let c ← IO.monoMsNow
+        IO.println s!"  persisted in {c - b} ms"
       s := s'
       n := n + k
       batchNo := batchNo + 1
@@ -110,12 +169,18 @@ def main (args : List String) : IO UInt32 := do
   let mut sizes := [10000, 100000, 200000]
   let mut batch := 1500
   let mut stages := false
+  let mut dbPath : Option String := none
+  let mut openPath : Option String := none
   let mut rest := args
   while !rest.isEmpty do
     match rest with
     | "--sizes" :: v :: r => sizes := parseSizes v; rest := r
     | "--batch" :: v :: r => batch := v.toNat?.getD batch; rest := r
     | "--stages" :: r => stages := true; rest := r
+    | "--db" :: v :: r => dbPath := some v; rest := r
+    | "--open" :: v :: r => openPath := some v; rest := r
     | _ :: r => rest := r
     | [] => pure ()
-  run sizes batch stages
+  match openPath with
+  | some p => openProfile p
+  | none => run sizes batch stages dbPath
