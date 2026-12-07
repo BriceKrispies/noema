@@ -34,6 +34,8 @@ structure DInfo where
   id : DefId
   params : Nat
   ty : Ty
+  /-- The names of the type parameters, in order (the translation maps them to the call's substitution by name). -/
+  tparams : List String := []
   deriving Inhabited
 
 structure Reg where

@@ -18511,6 +18511,15 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
+  "statement": "RustMir.Dc RustMir.CalleeDef.enc RustMir.CalleeDef.dec",
+  "module": "RustMir.Model",
+  "intent":
+  "Codec instance (CalleeDefEncDec): the decoder reads back exactly what the encoder wrote, for every value.",
+  "id": "RustMir.instDcCalleeDefEncDec",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
   "statement": "RustMir.Dc RustMir.CastKind.enc RustMir.CastKind.dec",
   "module": "RustMir.Model",
   "intent":
@@ -18745,6 +18754,15 @@
   "intent":
   "Codec instance (ProjEncDec): the decoder reads back exactly what the encoder wrote, for every value.",
   "id": "RustMir.instDcProjEncDec",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "RustMir.Dc RustMir.PromotedBody.enc RustMir.PromotedBody.dec",
+  "module": "RustMir.Model",
+  "intent":
+  "Codec instance (PromotedBodyEncDec): the decoder reads back exactly what the encoder wrote, for every value.",
+  "id": "RustMir.instDcPromotedBodyEncDec",
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},

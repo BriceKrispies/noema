@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 pub const MAGIC: &[u8; 4] = b"NMRX";
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 struct Ex<'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -36,6 +36,7 @@ struct Ex<'tcx> {
     cur_dest: Option<Local>,
     box_locals: std::collections::HashSet<Local>,
     depth: u32,
+    callees: std::collections::HashSet<DefId>,
 }
 
 const STD_CRATES: &[&str] = &[
@@ -791,6 +792,9 @@ impl<'tcx> Ex<'tcx> {
     }
 
     fn const_operand(&mut self, w: &mut W, c: &ConstOperand<'tcx>) {
+        if let TyKind::FnDef(d, _) = c.const_.ty().kind() {
+            self.callees.insert(*d);
+        }
         match c.const_ {
             Const::Ty(t, k) => {
                 w.u8(0);
@@ -1295,10 +1299,12 @@ impl<'tcx> Ex<'tcx> {
                         span: self.cur_span.clone(),
                     });
                 }
+                self.callees.insert(def);
                 let res = ty::Instance::try_resolve(tcx, typing_env, def, eargs);
                 match res {
                     Ok(Some(inst)) => match inst.def {
                         ty::InstanceKind::Item(d) => {
+                            self.callees.insert(d);
                             w.u8(1);
                             let di = self.defref(d);
                             w.n(di as usize);
@@ -1307,6 +1313,7 @@ impl<'tcx> Ex<'tcx> {
                             self.call_census(d, inst.args, nargs, body);
                         }
                         ty::InstanceKind::Intrinsic(d) => {
+                            self.callees.insert(d);
                             w.u8(4);
                             let di = self.defref(d);
                             w.n(di as usize);
@@ -1315,6 +1322,7 @@ impl<'tcx> Ex<'tcx> {
                             self.call_census(d, inst.args, nargs, body);
                         }
                         ty::InstanceKind::Virtual(d, slot) => {
+                            self.callees.insert(d);
                             w.u8(2);
                             let di = self.defref(d);
                             w.n(di as usize);
@@ -1670,11 +1678,36 @@ impl<'tcx> Ex<'tcx> {
     }
 
     fn generics(&mut self, w: &mut W, def: DefId) {
+        self.generics_impl(w, def, false)
+    }
+
+    /// Generics with every predicate of the parent chain (impl or trait level) included, parents first.
+    fn generics_flat(&mut self, w: &mut W, def: DefId) {
+        self.generics_impl(w, def, true)
+    }
+
+    fn generics_impl(&mut self, w: &mut W, def: DefId, flat: bool) {
         let tcx = self.tcx;
         let g = tcx.generics_of(def);
         w.n(g.parent_count);
-        w.n(g.own_params.len());
-        for p in &g.own_params {
+        // flat: the parameters of the whole parent chain, parents first (their `index` is the slot)
+        let mut chain_params: Vec<&ty::GenericParamDef> = Vec::new();
+        if flat {
+            let mut gs = vec![g];
+            let mut cur = g.parent;
+            while let Some(pd) = cur {
+                let pg = tcx.generics_of(pd);
+                gs.push(pg);
+                cur = pg.parent;
+            }
+            for gg in gs.iter().rev() {
+                chain_params.extend(gg.own_params.iter());
+            }
+        } else {
+            chain_params.extend(g.own_params.iter());
+        }
+        w.n(chain_params.len());
+        for p in chain_params {
             match p.kind {
                 ty::GenericParamDefKind::Lifetime => w.u8(0),
                 ty::GenericParamDefKind::Type { has_default, synthetic } => {
@@ -1692,9 +1725,21 @@ impl<'tcx> Ex<'tcx> {
             w.n(n as usize);
         }
         // where clauses (own predicates only)
-        let preds = tcx.predicates_of(def);
+        let mut clauses: Vec<ty::Clause<'tcx>> = Vec::new();
+        {
+            let mut chain = Vec::new();
+            let mut cur = Some(def);
+            while let Some(d) = cur {
+                let p = tcx.predicates_of(d);
+                chain.push(p);
+                cur = if flat { p.parent } else { None };
+            }
+            for p in chain.iter().rev() {
+                clauses.extend(p.predicates.iter().map(|(c, _)| *c));
+            }
+        }
         let mut cl: Vec<W> = Vec::new();
-        for (c, _) in preds.predicates.iter() {
+        for c in clauses.iter() {
             let mut cw = W::default();
             match c.kind().skip_binder() {
                 ty::ClauseKind::Trait(tp) => {
@@ -1817,6 +1862,7 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
         cur_dest: None,
         box_locals: std::collections::HashSet::new(),
         depth: 0,
+        callees: std::collections::HashSet::new(),
     };
     ex.cen.crate_name = crate_name.clone();
     ex.cen.crate_type = crate_type.to_string();
@@ -1907,6 +1953,60 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
         ex.cen.unsafe_sites.push(Site { cat: "unsafe_block".into(), name: tag.into(), item, span: t });
     }
     let bodies_bytes = items.b.len();
+
+    // ---- promoted bodies: one record per (owner body, promoted index), in the order of the bodies
+    let mut promw = W::default();
+    let mut prom_count = 0usize;
+    for (_, d) in &bodies {
+        let dk = tcx.def_kind(*d);
+        let has_mir = matches!(
+            dk,
+            DefKind::Fn | DefKind::AssocFn | DefKind::Closure | DefKind::SyntheticCoroutineBody
+                | DefKind::Const { .. } | DefKind::AssocConst { .. } | DefKind::Static { .. }
+                | DefKind::AnonConst | DefKind::InlineConst
+        );
+        if !has_mir {
+            continue;
+        }
+        ex.cur_item = tcx.def_path_str(*d);
+        let proms = tcx.promoted_mir(*d);
+        for (pi, pb) in proms.iter_enumerated() {
+            prom_count += 1;
+            let di = ex.defref(*d);
+            promw.n(di as usize);
+            promw.n(pi.index());
+            ex.body(&mut promw, pb, *d);
+        }
+    }
+    // ---- callee records: called or referenced fn items that have no body record in this file
+    let body_defs: std::collections::HashSet<DefId> = bodies.iter().map(|(_, d)| *d).collect();
+    let mut callee_list: Vec<(String, DefId)> = ex
+        .callees
+        .iter()
+        .filter(|d| !body_defs.contains(d))
+        .map(|d| (ex.unique_path(*d), *d))
+        .collect();
+    callee_list.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.index.as_u32().cmp(&b.1.index.as_u32())));
+    let mut calw = W::default();
+    calw.n(callee_list.len());
+    for (_, d) in &callee_list {
+        ex.cur_item = tcx.def_path_str(*d);
+        let di = ex.defref(*d);
+        calw.n(di as usize);
+        let has_sig = matches!(tcx.def_kind(*d), DefKind::Fn | DefKind::AssocFn | DefKind::Ctor(..));
+        if has_sig {
+            calw.u8(1);
+            ex.fn_sig_rec(&mut calw, *d);
+        } else {
+            calw.u8(0);
+        }
+        ex.generics_flat(&mut calw, *d);
+    }
+    ex.cen.sizes.insert("callee_records", callee_list.len() as u64);
+    let mut promoted = W::default();
+    promoted.n(prom_count);
+    promoted.b.extend_from_slice(&promw.b);
+    ex.cen.sizes.insert("promoted_bodies", prom_count as u64);
 
     // ---- ADT definitions
     let mut adtw = W::default();
@@ -2128,6 +2228,8 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
     blob.b.extend_from_slice(&alw.b);
     blob.b.extend_from_slice(&fow.b);
     blob.b.extend_from_slice(&items.b);
+    blob.b.extend_from_slice(&promoted.b);
+    blob.b.extend_from_slice(&calw.b);
 
     let sizes = &mut ex.cen.sizes;
     sizes.insert("blob_bytes", blob.b.len() as u64);

@@ -1200,4 +1200,47 @@ def Body.dec : D Body := do
 
 instance : Dc Body.enc Body.dec where law := by rt [Body.enc, Body.dec]
 
+/-- A promoted body record (section 5.6): the MIR of one promoted constant of `owner` (a def of the bodies table),
+named by `index`, the `promoted` index a constant operand of kind unevaluated carries.  The local `0` is the value. -/
+structure PromotedBody where
+  owner : Ix
+  index : Nat
+  argCount : Nat
+  locals : List Local
+  debug : List DebugInfo
+  blocks : List Block
+
+def PromotedBody.enc (b : PromotedBody) : ByteArray :=
+  lebE b.owner ++ lebE b.index ++ lebE b.argCount ++ listE Local.enc b.locals ++ listE DebugInfo.enc b.debug ++
+    listE Block.enc b.blocks
+
+def PromotedBody.dec : D PromotedBody := do
+  let owner ← lebD
+  let index ← lebD
+  let argCount ← lebD
+  let locals ← listD Local.dec
+  let debug ← listD DebugInfo.dec
+  let blocks ← listD Block.dec
+  pure { owner, index, argCount, locals, debug, blocks }
+
+instance : Dc PromotedBody.enc PromotedBody.dec where law := by rt [PromotedBody.enc, PromotedBody.dec]
+
+/-- A callee record (section 5.7): a def called or referenced as a fn item that has no body record in the file
+(standard-library items, trait methods, other crates' functions), with its signature and its flattened generics:
+`generics.preds` holds the predicates of the item and of every parent, parents first. -/
+structure CalleeDef where
+  def_ : Ix
+  sig : Option Sig
+  generics : Generics
+
+def CalleeDef.enc (c : CalleeDef) : ByteArray := lebE c.def_ ++ optE Sig.enc c.sig ++ Generics.enc c.generics
+
+def CalleeDef.dec : D CalleeDef := do
+  let def_ ← lebD
+  let sig ← optD Sig.dec
+  let generics ← Generics.dec
+  pure { def_, sig, generics }
+
+instance : Dc CalleeDef.enc CalleeDef.dec where law := by rt [CalleeDef.enc, CalleeDef.dec]
+
 end RustMir

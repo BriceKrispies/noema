@@ -16,6 +16,8 @@ A crate is committed as
 
 * `rust.mir.crate:<crate>`: one value of type `rust.mir.Tables` (the header, the strings, spans, defs, types,
   consts and allocs tables, and the ADT, impl, trait, alias and foreign records);
+* `rust.mir.promoted:<crate>`: one value of type `rust.mir.PromotedGroup`, the crate's promoted bodies in blob order;
+* `rust.mir.callees:<crate>`: one value of type `rust.mir.CalleeGroup`, the crate's callee records in blob order;
 * `rust.mir.bodies:<crate>:<module>`: one value of type `rust.mir.BodyGroup` per module of the crate: its bodies in
   blob order, each with its place in the blob (its ordinal).  The module is the unique path of the item up to its
   first `{...}` segment (an impl, a closure, a constant), or without its last segment (a function): the unit a
@@ -216,6 +218,11 @@ def typeObjects : List (ObjId × SemObject) :=
    decl "Body"
      [("Body", [iT, iT, oT (aT "Sig"), aT "Generics", iT, iT, lT (aT "Local"), lT (aT "DebugInfo"),
         lT (aT "Block")])],
+   decl "PromotedBody"
+     [("PromotedBody", [iT, iT, iT, lT (aT "Local"), lT (aT "DebugInfo"), lT (aT "Block")])],
+   decl "PromotedGroup" [("PromotedGroup", [lT (aT "PromotedBody")])],
+   decl "CalleeDef" [("CalleeDef", [iT, oT (aT "Sig"), aT "Generics"])],
+   decl "CalleeGroup" [("CalleeGroup", [lT (aT "CalleeDef")])],
    decl "BodyAt" [("BodyAt", [iT, aT "Body"])],
    decl "BodyGroup" [("BodyGroup", [lT (aT "BodyAt")])],
    decl "Tables"
@@ -819,6 +826,36 @@ def Body.ofD : DataVal → Option Body
       ← lstOf Local.ofD ls, ← lstOf DebugInfo.ofD db, ← lstOf Block.ofD bs⟩
   | _ => none
 
+def PromotedBody.toD (b : PromotedBody) : DataVal :=
+  con "PromotedBody" 0 [nD b.owner, nD b.index, nD b.argCount, lstD (b.locals.map Local.toD),
+    lstD (b.debug.map DebugInfo.toD), lstD (b.blocks.map Block.toD)]
+
+def PromotedBody.ofD : DataVal → Option PromotedBody
+  | .con _ 0 [o, i, ac, ls, db, bs] => do
+    some ⟨← nOf o, ← nOf i, ← nOf ac, ← lstOf Local.ofD ls, ← lstOf DebugInfo.ofD db, ← lstOf Block.ofD bs⟩
+  | _ => none
+
+/-- A crate's promoted bodies, in blob order. -/
+def PromotedGroup.toD (bs : List PromotedBody) : DataVal := con "PromotedGroup" 0 [lstD (bs.map PromotedBody.toD)]
+
+def PromotedGroup.ofD : DataVal → Option (List PromotedBody)
+  | .con _ 0 [l] => lstOf PromotedBody.ofD l
+  | _ => none
+
+def CalleeDef.toD (c : CalleeDef) : DataVal :=
+  con "CalleeDef" 0 [nD c.def_, optD' (c.sig.map Sig.toD), c.generics.toD]
+
+def CalleeDef.ofD : DataVal → Option CalleeDef
+  | .con _ 0 [d, s, g] => do some ⟨← nOf d, ← optOf Sig.ofD s, ← Generics.ofD g⟩
+  | _ => none
+
+/-- A crate's callee records, in blob order. -/
+def CalleeGroup.toD (cs : List CalleeDef) : DataVal := con "CalleeGroup" 0 [lstD (cs.map CalleeDef.toD)]
+
+def CalleeGroup.ofD : DataVal → Option (List CalleeDef)
+  | .con _ 0 [l] => lstOf CalleeDef.ofD l
+  | _ => none
+
 /-- A body with its place in the blob. -/
 def BodyAt.toD (ordinal : Nat) (b : Body) : DataVal := con "BodyAt" 0 [nD ordinal, b.toD]
 
@@ -848,9 +885,9 @@ def Crate.tables (c : Crate) : Tables :=
   ⟨c.crateName, c.crateType, c.edition, c.overflowChecks, c.strings, c.spans, c.defs, c.types, c.consts, c.allocs,
     c.adts, c.impls, c.traits, c.aliases, c.foreign⟩
 
-def Tables.toCrate (t : Tables) (bodies : List Body) : Crate :=
+def Tables.toCrate (t : Tables) (bodies : List Body) (promoted : List PromotedBody) (callees : List CalleeDef) : Crate :=
   ⟨t.crateName, t.crateType, t.edition, t.overflowChecks, t.strings, t.spans, t.defs, t.types, t.consts, t.allocs,
-    t.adts, t.impls, t.traits, t.aliases, t.foreign, bodies⟩
+    t.adts, t.impls, t.traits, t.aliases, t.foreign, bodies, promoted, callees⟩
 
 def Tables.toD (t : Tables) : DataVal :=
   con "Tables" 0 [nD t.crateName, nD t.crateType, nD t.edition, bD t.overflowChecks,
@@ -877,6 +914,8 @@ def BodyGroup.ofD : DataVal → Option (List (Nat × Body))
 
 def tablesTy : NTy := aT "Tables"
 def bodyGroupTy : NTy := aT "BodyGroup"
+def promotedGroupTy : NTy := aT "PromotedGroup"
+def calleeGroupTy : NTy := aT "CalleeGroup"
 
 /-! ## Object ids -/
 
@@ -884,6 +923,8 @@ def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD ""
 
 def crateObjId (name : String) : ObjId := "rust.mir.crate:" ++ name
 def bodyGroupId (crate modulePath : String) : ObjId := "rust.mir.bodies:" ++ crate ++ ":" ++ modulePath
+def promotedGroupId (crate : String) : ObjId := "rust.mir.promoted:" ++ crate
+def calleeGroupId (crate : String) : ObjId := "rust.mir.callees:" ++ crate
 
 /-- The module a body's unique path belongs to (see the header). -/
 def moduleOf (path : String) : String :=

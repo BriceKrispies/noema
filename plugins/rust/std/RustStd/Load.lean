@@ -130,7 +130,7 @@ def collectDefs (ids : Std.HashMap String String) (reg : Reg) (forms : List Sx) 
       let df ← parseDefForm rest
       let (id, _) ← itemId ids df.name
       let ty ← parseTy reg df.params 64 df.ty
-      let info : DInfo := { id, params := df.params.length, ty }
+      let info : DInfo := { id, params := df.params.length, ty, tparams := df.params }
       let key := match df.name with | .str p => "@" ++ p | .atom a => a | _ => ""
       if reg.defs.contains key then throw s!"duplicate definition {key}"
       reg := { reg with defs := reg.defs.insert key info }
