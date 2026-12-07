@@ -690,6 +690,7 @@ NX_EXEC static nfx_map *nfx_map_lookup(int kind, const wchar_t *path) {
   for (i = 0; i < nfx_nmaps; i++) if (wcscmp(nfx_maps[i].key, path) == 0) return &nfx_maps[i];
   for (i = 0; i < nfx_nnomap; i++) if (wcscmp(nfx_nomap[i], path) == 0) return NULL;
   before = nfx_nmaps;
+  NTEL_BEGIN(NT_FILEMAP);
   if (nfx_map_one(kind, path)) {
     if (nfx_map_t0 == 0) nfx_map_t0 = nfx_now_ms();
     nfx_map_stat[4] = nfx_now_ms() - nfx_map_t0;
@@ -704,8 +705,11 @@ NX_EXEC static nfx_map *nfx_map_lookup(int kind, const wchar_t *path) {
         if (t != NULL) CloseHandle(t); else free(job);
       }
     }
+    NTEL_END_ARG(NT_FILEMAP, (uint32_t)(nfx_map_stat[1] >> 20));
+    NTEL_COUNT(NT_C_MAPKIB, nfx_map_stat[1] / 1024);
     return &nfx_maps[before];
   }
+  NTEL_END_ARG(NT_FILEMAP, 0);
   if (nfx_nnomap < 256) { nfx_nomap[nfx_nnomap] = _wcsdup(path); if (nfx_nomap[nfx_nnomap] != NULL) nfx_nnomap++; }
   return NULL;
 }
@@ -727,7 +731,10 @@ NX_EXEC static nfx_result nfx_read_range_block(int kind, const wchar_t *path, ui
       if (offset > mp->size || length > mp->size - offset) return nfx_res(NFX_OUT_OF_RANGE, 0);
       out = (uint8_t *)(nfx_block_alloc_hook != NULL ? nfx_block_alloc_hook((size_t)length) : malloc(length > 0 ? (size_t)length : 1u));
       if (out == NULL) die("out of memory");
+      NTEL_BEGIN(NT_FILEMREAD);
       if (length > 0) memcpy(out, mp->view + offset, (size_t)length);
+      NTEL_END_ARG(NT_FILEMREAD, (uint32_t)length);
+      if ((nfx_map_stat[2] & 255u) == 0) NTEL_COUNT(NT_C_PFKIB, nfx_map_stat[6] / 1024);
       nfx_map_stat[2]++;
       *address = (uint64_t)(uintptr_t)out;
       return nfx_res(NFX_OK, 0);
@@ -769,7 +776,7 @@ NX_EXEC static V nfx_file_read(V arg) {
   uint64_t count = 0;
   nfx_result r;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
-  if (ranged == 1) NTEL_READ_W(wide, offset, length);
+  if (ranged == 1 || ranged == 3) NTEL_READ_W(wide, offset, length);
   if (ranged == 0) r = nfx_read_whole(24, wide, limit, &data, &count);
   else if (ranged == 1) { r = nfx_read_range_into(24, NULL, wide, offset, length, limit, NULL, &data); count = length; }
   else if (ranged == 3) {
