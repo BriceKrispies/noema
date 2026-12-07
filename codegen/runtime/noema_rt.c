@@ -92,7 +92,22 @@ typedef struct Obj {
   uint8_t *q;   /* CON: type name (NUL-terminated); CLO: environment; CELL: tail */
 } Obj;
 
-#define O(v) ((Obj *)(v))
+/* An integer that fits 63 bits is an immediate: the value, shifted left once, with the low bit set (every
+ * heap object is 8-aligned, so no object has it).  `O(v)` of an immediate is a decoded view of it (a literal
+ * integer object) in a small ring of scratch objects, so code that reads a value through `O` needs no
+ * special case; it is read-only, and a view lives until eight more views are made. */
+static Obj o_ring[8];
+static unsigned o_ring_ix;
+static inline Obj *O(V v) {
+  if (((uintptr_t)v & 1) == 0) return (Obj *)v;
+  Obj *o = &o_ring[o_ring_ix++ & 7];
+  o->kind = 1; o->n1 = 1; o->n2 = (uint64_t)((int64_t)(intptr_t)v >> 1); o->p = NULL; o->q = NULL;
+  return o;
+}
+#define IS_IMM(v) (((uintptr_t)(v) & 1) != 0)
+#define IMM_OF(x) ((V)(uintptr_t)(((uint64_t)(x) << 1) | 1))
+static inline int64_t SV(V v) { return IS_IMM(v) ? (int64_t)(intptr_t)v >> 1 : (int64_t)O(v)->n2; }
+#define IMM_FITS(x) ((x) >= -((int64_t)1 << 62) && (x) < ((int64_t)1 << 62))
 
 static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_exit(70); }
 
@@ -548,21 +563,17 @@ static void print_value(V v) {
 
 /* ---- literals ---- */
 
-/* literals are immutable and compared by value, so the common ones are shared, outside the collected heap */
-#define SMALL_LO (-256)
-#define SMALL_N 4352
-static Obj small_ints[SMALL_N], bool_objs[2], unit_obj;
+/* booleans and unit are shared, outside the collected heap; integers that fit 63 bits are immediates */
+static Obj bool_objs[2], unit_obj;
 static int lits_ready = 0;
 static void lits_setup(void) {
-  for (int i = 0; i < SMALL_N; i++) { small_ints[i].kind = K_LIT; small_ints[i].n1 = LK_INT; small_ints[i].n2 = (uint64_t)(int64_t)(i + SMALL_LO); }
   for (int i = 0; i < 2; i++) { bool_objs[i].kind = K_LIT; bool_objs[i].n1 = LK_BOOL; bool_objs[i].n2 = (uint64_t)i; }
   unit_obj.kind = K_LIT; unit_obj.n1 = LK_UNIT;
   lits_ready = 1;
 }
 V nrt_mk_int(int64_t v) {
   V r;
-  if (!lits_ready) lits_setup();
-  if (v >= SMALL_LO && v < SMALL_LO + SMALL_N) return (V)&small_ints[v - SMALL_LO];
+  if (IMM_FITS(v)) return IMM_OF(v);
   r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r;
 }
 V nrt_mk_bool(uint8_t b) { if (!lits_ready) lits_setup(); return (V)&bool_objs[b ? 1 : 0]; }
@@ -1044,6 +1055,7 @@ static Bg bg_from_dint(double t) {
 /* ---- primitives: helpers ---- */
 
 static int64_t getsmall(V v) {
+  if (IS_IMM(v)) return SV(v);
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_INT) outcome_stuck("primitive applied to a non-literal");
   return (int64_t)O(v)->n2;
 }
@@ -1131,27 +1143,27 @@ static int utf8_valid(const uint8_t *s, uint64_t n) {
 
 /* ---- primitives: integers, booleans, strings ---- */
 
-#define IS_SMALL(v) (O(v)->kind == K_LIT && O(v)->n1 == LK_INT)
+#define IS_SMALL(v) (IS_IMM(v) || (O(v)->kind == K_LIT && O(v)->n1 == LK_INT))
 
 V nrt_p_intAdd(V a, V b) {
   int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_add(bg_of(a), bg_of(b)));
 }
 V nrt_p_intSub(V a, V b) {
   int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_sub(bg_of(a), bg_of(b)));
 }
 V nrt_p_intMul(V a, V b) {
   int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_mul(bg_of(a), bg_of(b)));
 }
 V nrt_p_intDiv(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
-    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    int64_t x = SV(a), d = SV(b);
     if (d == 0) failp("division by zero");
     if (!(x == INT64_MIN && d == -1)) return mk_int64(e_div(x, d));
   }
@@ -1163,7 +1175,7 @@ V nrt_p_intDiv(V a, V b) {
 V nrt_p_intMod(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
-    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    int64_t x = SV(a), d = SV(b);
     if (d == 0) failp("division by zero");
     if (d == -1) return mk_int64(0);
     return mk_int64(e_mod(x, d));
@@ -1174,19 +1186,19 @@ V nrt_p_intMod(V a, V b) {
   return bg_v(r);
 }
 V nrt_p_intNeg(V a) {
-  if (IS_SMALL(a) && (int64_t)O(a)->n2 != INT64_MIN) return mk_int64(-(int64_t)O(a)->n2);
+  if (IS_SMALL(a) && SV(a) != INT64_MIN) return mk_int64(-SV(a));
   return bg_v(bg_neg(bg_of(a)));
 }
 V nrt_p_intLt(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 < (int64_t)O(b)->n2);
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) < SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) < 0);
 }
 V nrt_p_intLe(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 <= (int64_t)O(b)->n2);
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) <= SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) <= 0);
 }
 V nrt_p_intEq(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 == (int64_t)O(b)->n2);
+  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) == SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) == 0);
 }
 
