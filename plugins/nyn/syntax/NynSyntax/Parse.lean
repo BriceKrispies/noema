@@ -26,6 +26,7 @@ structure ItemSlice where
   attached : ByteArray
   core : ByteArray
   trailing : ByteArray
+  deriving Inhabited
 
 structure Parsed where
   /-- The module the file declares (`module a.b;`), `""` when it has no `module` item. -/
