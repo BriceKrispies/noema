@@ -7,7 +7,7 @@ import RustStore.Model
 Every request goes through the JSON-RPC API of a Noema server over a store database (`--db`).
 
 ```
-noema-rust-store commit --db DB --bundle FILE.rsyb --kinds KINDS.md [--batch N] [--message M]
+noema-rust-store commit --db DB --bundle FILE.rsyb --kinds KINDS.md [--batch N] [--skip K] [--limit N] [--message M]
 noema-rust-store print  --db DB --base DIR [--out DIR]
 noema-rust-store query  --db DB impls TRAIT | kind NAME
 ```
@@ -45,6 +45,8 @@ structure Cfg where
   base : String := ""
   out : String := ""
   batch : Nat := 50
+  skip : Nat := 0
+  limit : Nat := 1000000000
   message : String := "WG-6419: Rust syntax trees as value objects"
   rest : List String := []
 
@@ -55,6 +57,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
+  | "--skip" :: v :: r, c => parseArgs r { c with skip := v.toNat?.getD c.skip }
+  | "--limit" :: v :: r, c => parseArgs r { c with limit := v.toNat?.getD c.limit }
   | "--message" :: v :: r, c => parseArgs r { c with message := v }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
@@ -134,7 +138,7 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut commitMs := 0
   -- the first transaction: types and the kind table; then one transaction per batch of files.  A batch's
   -- value objects are made from the exporter's blobs (each read back to its blob), sent and dropped.
-  let batches : List (List Entry) := chunks c.batch entries.toList
+  let batches : List (List Entry) := chunks c.batch ((entries.toList.drop c.skip).take c.limit)
   let mut pending : List (List (ObjId × SemObject)) := [schema]
   for b in batches do
     let m0 ← IO.monoMsNow

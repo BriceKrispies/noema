@@ -1547,6 +1547,14 @@
    "capability":
    "nyn's kernel lowering to SPIR-V as Noema definitions (plugin): the nyn HIR as Noema data (KIR) and the vertex-stage lowering with nyn's id, type and operator order. Generates the two fullscreen-triangle vertex modules byte-identical to nyn's (2 of 170) from hand-written KIR; compared by the noema-spirv table (WG-6399)"},
   {"status": "implemented",
+   "source": "WG-6406.json",
+   "modules": ["Noema.Ingest.IR", "NoemaShell.Ingest"],
+   "limitations":
+   ["Array.toList, Array.mk and a match on Array need the List type, which is ingested with them",
+    "String, ByteArray and UInt8 constructors, projections and matches are refused, not lowered"],
+   "capability":
+   "Ingested Lean reads Array as the kernel array everywhere: Array.toList, the constructor Array.mk, a match or projection on Array, and a match on Int are lowered to array and integer operations; constructors, projections and casesOn of String, ByteArray and UInt8 are refused. Before, Array.toList was ingested as a case over an algebraic type Array, which an array value is not (WG-6406)"},
+  {"status": "implemented",
    "source": "WG-6416.json",
    "modules":
    ["Noema.Core.Num",
@@ -1561,9 +1569,29 @@
     "The meta package declarations meta.Ty, meta.Lit and meta.Prim gain appended constructors, so their declaration content differs from before",
     "The Lean ingest subset admits none of the new types"],
    "capability":
-   "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)"}],
+   "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)"},
+  {"status": "implemented",
+   "source": "WG-6419.json",
+   "modules": ["RustStore.Model", "RustStoreMain"],
+   "limitations":
+   ["store load time is dominated by decoding and verifying object bytes, which are List UInt8 (WG-6436)",
+    "reading a file through object.get goes through JSON and hex; bulk reads should use a server-side method such as rust.impls"],
+   "capability":
+   "Rust syntax trees as Noema value objects: one content-addressed object per file, committed through the API, printed back from the store byte for byte, queried from the stored trees"},
+  {"status": "implemented",
+   "source": "WG-6431.json",
+   "modules":
+   ["Noema.Rev.Store",
+    "Noema.Graph.Hash",
+    "Noema.Persist.Encode",
+    "Noema.Persist.Decode"],
+   "limitations":
+   ["a revision's entry rows are still written in full for every commit (rows grow with commits times snapshot size) (WG-6436)",
+    "only the first parent's entries are reused: entries a merge takes from another parent are hashed"],
+   "capability":
+   "A commit persists only what differs from its parent revision: every revision carries the content id of each entry (proved equal to the hash of the object), a new snapshot reuses the parent's ids for its unchanged entries, and the delta encodes and hashes only changed objects. Commit cost depends on the size of the change, not of the store; loading checks snapshot ids from the stored content ids instead of hashing every object once per revision (WG-6431)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 193,
-  "exported_theorems": 1714,
-  "constants_audited": 34570}}
+  "modules_audited": 194,
+  "exported_theorems": 1736,
+  "constants_audited": 34818}}

@@ -1,0 +1,54 @@
+[{"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot), Noema.Hash.snapshotIdOfCids (List.map Prod.fst s.entries) (List.map (fun e => Noema.Hash.contentIdOf e.snd) s.entries) = Noema.Hash.snapshotId s",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "The snapshot id computed from the entries' object ids and their content ids is the snapshot id: a snapshot id never needs the objects hashed again when their content ids are known.",
+  "id": "Noema.Hash.snapshotIdOfCids_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (k : Noema.Known) (es : List (Noema.ObjId × Noema.SemObject)), k.Sound → Noema.reuseCids k es = List.map (fun e => Noema.Hash.contentIdOf e.snd) es",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "Reusing the content ids of the parent's equal entries yields exactly the content id of every entry's object (given a sound known list).",
+  "id": "Noema.reuseCids_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Store) (parents : List Noema.RevId) (snap : Noema.Snapshot) (author message : String) (time : Nat) (summary : List (Noema.PropId × Noema.VStatus)), (s.newRev parents snap author message time summary).snapId = Noema.Hash.snapshotId snap",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "The snapshot id of a new revision, computed from reused content ids, is the snapshot id of its snapshot.",
+  "id": "Noema.Store.newRev_snapId",
+  "depends_on": ["Noema.reuseCids_eq", "Noema.Hash.snapshotIdOfCids_eq"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (es : List (Noema.ObjId × Noema.SemObject)) (k : Noema.Known) (acc : List Noema.Persist.ObjRow), (∀ (x : (Noema.ObjId × Noema.SemObject) × Noema.Hash.ContentId), x ∈ k → Noema.Persist.objRow x.fst.snd ∈ acc) → List.foldl Noema.Persist.addNew acc (Noema.Persist.freshRows k es (List.map (fun e => Noema.Hash.contentIdOf e.snd) es)) = List.foldl Noema.Persist.addNew acc (List.map (fun e => Noema.Persist.objRow e.snd) es)",
+  "module": "Noema.Persist.Encode",
+  "intent":
+  "Leaving out the object rows of entries equal to a known entry whose row is already in the table does not change the table the rows build.",
+  "id": "Noema.Persist.freshRows_fold",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (new pre : List Noema.Revision) (acc : List Noema.Persist.ObjRow), (∀ (q : Noema.Revision), q ∈ pre → ∀ (x : Noema.Persist.ObjRow), x ∈ Noema.Persist.objRowsOf q → x ∈ acc) → List.foldl Noema.Persist.addNew acc (Noema.Persist.deltaObjs pre new) = List.foldl Noema.Persist.addNew acc (List.flatMap Noema.Persist.objRowsOf new)",
+  "module": "Noema.Persist.Encode",
+  "intent":
+  "The object rows of a commit's delta (those not already carried by the parent revision) build the same object table as the rows of all the new revisions' entries.",
+  "id": "Noema.Persist.deltaObjs_fold",
+  "depends_on": ["Noema.Persist.freshRows_fold"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {objs : List (String × Noema.SemObject)}, (∀ (x : String × Noema.SemObject), x ∈ objs → (Noema.Hash.contentIdOf x.snd).hex = x.fst) → ∀ (rev : Nat) (es : List Noema.Persist.EntryRow) (i : Nat) {out : List (Noema.ObjId × Noema.SemObject)}, Noema.Persist.decodeEntries objs rev i es = Except.ok out → Noema.Persist.cidsOfRows es = List.map (fun e => Noema.Hash.contentIdOf e.snd) out",
+  "module": "Noema.Persist.Decode",
+  "intent":
+  "The content ids the entry rows state are those of the decoded objects, given a table whose ids were verified: loading does not hash an object once per revision.",
+  "id": "Noema.Persist.decodeEntries_cids",
+  "depends_on": [],
+  "assumptions": []}]

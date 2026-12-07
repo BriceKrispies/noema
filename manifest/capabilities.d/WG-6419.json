@@ -4,7 +4,7 @@
     "status": "implemented",
     "modules": ["RustStore.Model", "RustStoreMain"],
     "limitations": [
-      "txn.commit persistence re-encodes and re-hashes the whole snapshot, so commit and store load time grow with the store (WG-6431)",
+      "store load time is dominated by decoding and verifying object bytes, which are List UInt8 (WG-6436)",
       "reading a file through object.get goes through JSON and hex; bulk reads should use a server-side method such as rust.impls"
     ]
   }
