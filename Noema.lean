@@ -66,6 +66,7 @@ import Noema.Incr.Index
 import Noema.Incr.Demo
 import Noema.Persist.Hex
 import Noema.Persist.HexFast
+import Noema.Persist.EntryEdits
 import Noema.Persist.Codec
 import Noema.Persist.Rows
 import Noema.Persist.Encode

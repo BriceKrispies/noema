@@ -393,7 +393,7 @@
     "Noema.Persist.Sound"],
    "limitations":
    ["decodeStore_encodeStore needs PersistValid (Store.Valid plus snapId = snapshotId, distinct branch names, no content-id collision between different objects); Store.Valid alone does not state these. PersistValid is preserved by commitRev (given no collision) and createBranch, but is not proven for the Txn.commit pipeline; the shell checks it at runtime because loadStore re-validates everything.",
-    "Snapshots are stored in full per revision (revision_entries), not as deltas: a commit writes one row per entry of the new snapshot (object bodies are deduplicated by content id).",
+    "The row model holds every revision's snapshot in full (revision_entries), but the database (layout 3) stores each snapshot as edits against its first parent (revision_edits), so a commit writes rows in its changes; reading expands the edits back to the full rows and decodeStore validates them (the expansion is not itself proved to be the inverse of the write beyond Noema.Persist.applyEdits_diffEdits on the edit lists).",
     "The five derived-data tables (verification_results, traces, artifacts, provenance, deployments) are modelled as opaque hex rows keyed by (rev, key); decodeStore only checks that they reference existing revisions and hold hex. No later layer fills them yet.",
     "Object-table order is not part of the model: SQL returns objects sorted by content id while encodeStore lists them in order of first use; the incremental-write theorem is exact for the model's own order."],
    "capability":
@@ -1700,6 +1700,6 @@
    "Rust MIR ingest (NMRX v1): a pure decoder and encoder for every construct of the export format, with decode (encode x) = x proved for the decoder's data types; refusals name the construct and the byte offset"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 210,
-  "exported_theorems": 1944,
-  "constants_audited": 38973}}
+  "modules_audited": 211,
+  "exported_theorems": 1946,
+  "constants_audited": 39074}}

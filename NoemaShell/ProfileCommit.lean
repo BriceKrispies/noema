@@ -56,4 +56,12 @@ def main (args : List String) : IO UInt32 := do
   let _ ← timeIt "newRev" fun _ => do
     let rv' := s.newRev [rv.id] r "a" "m" 1 []
     pure rv'.cids.length
+  let (s', _) := s.commitRev "main" [rv.id] r "a" "m" 1 []
+  let d ← timeIt "rowsForCommit (objects)" fun _ => do pure (rowsForCommit s s').objects.length
+  let d2 ← timeIt "rowsForCommit (entries)" fun _ => do pure (rowsForCommit s s').entries.length
+  IO.println s!"object rows {d}, entry rows {d2}"
+  let _ ← timeIt "appendCommit" fun _ => do
+    match ← (Store.appendCommit db s s').run with
+    | .ok _ => pure 0
+    | .error e => throw (IO.userError e.describe)
   pure 0

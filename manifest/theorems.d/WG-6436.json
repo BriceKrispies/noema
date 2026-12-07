@@ -138,4 +138,13 @@
   "Decoding a hex-given data value on byte arrays gives the same result as the list decoder.",
   "id": "Noema.Api.decDataHex_eq",
   "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} [inst : DecidableEq α] (lt : α → α → Bool) (b n : List α), Noema.Persist.applyEdits (Noema.Persist.diffEdits lt b n) b = some n",
+  "module": "Noema.Persist.EntryEdits",
+  "intent":
+  "An edit script made from a base snapshot's entries and a new snapshot's entries rebuilds exactly the new entries from the base: storing a revision as edits against its first parent loses nothing.",
+  "id": "Noema.Persist.applyEdits_diffEdits",
+  "depends_on": [],
   "assumptions": []}]

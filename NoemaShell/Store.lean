@@ -1,5 +1,6 @@
 import NoemaShell.Sqlite
 import Noema.Persist.Ops
+import Noema.Persist.EntryEdits
 /-!
 # Persistent store (imperative shell)
 
@@ -14,7 +15,7 @@ back) when the stored revision count, clock or branch heads differ from the
 base the caller's commit was computed from (optimistic concurrency).
 -/
 namespace NoemaShell.Store
-open Noema Noema.Persist NoemaShell.Sqlite
+open Noema Noema.Persist Noema.Canon NoemaShell.Sqlite
 
 inductive StoreError where
   /-- The database image failed validation (see `PersistError`). -/
@@ -87,7 +88,6 @@ def ddlCommon : List String := [
   "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
   "CREATE TABLE objects(content_id TEXT PRIMARY KEY, kind TEXT NOT NULL, bytes TEXT NOT NULL)",
   "CREATE TABLE revisions(id INTEGER PRIMARY KEY, parents TEXT NOT NULL, snapshot_id TEXT NOT NULL, meta TEXT NOT NULL)",
-  "CREATE TABLE revision_entries(rev INTEGER NOT NULL REFERENCES revisions(id), pos INTEGER NOT NULL, obj_id TEXT NOT NULL, content_id TEXT NOT NULL REFERENCES objects(content_id), PRIMARY KEY(rev, pos))",
   "CREATE TABLE branches(name TEXT PRIMARY KEY, rev INTEGER NOT NULL REFERENCES revisions(id), pos INTEGER NOT NULL)",
   "CREATE TABLE proposals(id INTEGER PRIMARY KEY, pos INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL)",
   "CREATE TABLE verification_results(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))",
@@ -95,13 +95,25 @@ def ddlCommon : List String := [
   "CREATE TABLE artifacts(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))",
   "CREATE TABLE provenance(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))"]
 
+/-- Version 1 and 2: one row per entry of every revision's snapshot (quadratic in the commits). -/
+def ddlEntriesV2 : String :=
+  "CREATE TABLE revision_entries(rev INTEGER NOT NULL REFERENCES revisions(id), pos INTEGER NOT NULL, obj_id TEXT NOT NULL, content_id TEXT NOT NULL REFERENCES objects(content_id), PRIMARY KEY(rev, pos))"
+
+/-- Version 3: a revision's snapshot as the edits that turn its first parent's snapshot into it
+(`Noema.Persist.diffEdits`): `op` is `k` (keep `n` entries of the parent), `d` (drop `n`) or `i` (insert
+the entry `obj_id`, `content_id`). -/
+def ddlEdits : String :=
+  "CREATE TABLE revision_edits(rev INTEGER NOT NULL REFERENCES revisions(id), seq INTEGER NOT NULL, op TEXT NOT NULL, n INTEGER NOT NULL, obj_id TEXT, content_id TEXT REFERENCES objects(content_id), PRIMARY KEY(rev, seq))"
+
 /-- Added by the version 1 to 2 migration. -/
 def ddlDeployments : String :=
   "CREATE TABLE deployments(rev INTEGER NOT NULL REFERENCES revisions(id), key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(rev, key))"
 
-/-- Schema of a given version (1 or 2). -/
+/-- Schema of a given version (1, 2 or 3). -/
 def ddl (version : Nat) : List String :=
-  if version ≥ 2 then ddlCommon ++ [ddlDeployments] else ddlCommon
+  if version ≥ 3 then ddlCommon ++ [ddlEdits, ddlDeployments]
+  else if version ≥ 2 then ddlCommon ++ [ddlEntriesV2, ddlDeployments]
+  else ddlCommon ++ [ddlEntriesV2]
 
 def tableExists (db : Db) (name : String) : M Bool := do
   let r ← sql db "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?" #[some name]
@@ -122,9 +134,100 @@ def derivedRows (db : Db) (table : String) : M (List DerivedRow) := do
     pure ({ rev := ← cellNat row 0, key := ← cellStr row 1, body := ← cellStr row 2 } : DerivedRow)
   pure rows.toList
 
+/-! ## Entries as edits -/
+
+/-- An entry of a snapshot: object id and content id (hex). -/
+abbrev Pair := String × String
+
+def pairLt (a b : Pair) : Bool := decide (a.1 < b.1)
+
+/-- The first parent of a revision row, when the row's `parents` column decodes. -/
+def firstParentOf (parents : String) : Option Nat :=
+  match unhex parents with
+  | none => none
+  | some bs =>
+    match decodeAll decParents bs with
+    | some (p :: _) => some p
+    | _ => none
+
+def pairsOfRows (es : List EntryRow) : List Pair := es.map fun e => (e.objId, e.contentId)
+
+def pairsOfRev (r : Revision) : List Pair := pairsOfRows (entryRows r)
+
+def insertEdit (db : Db) (rev seq : Nat) (e : Edit Pair) : M Unit := do
+  let (op, n, o, c) : String × Nat × Option String × Option String := match e with
+    | .keep n => ("k", n, none, none)
+    | .drop n => ("d", n, none, none)
+    | .ins (o, c) => ("i", 0, some o, some c)
+  let _ ← sql db "INSERT INTO revision_edits(rev, seq, op, n, obj_id, content_id) VALUES(?, ?, ?, ?, ?, ?)"
+    #[some (toString rev), some (toString seq), some op, some (toString n), o, c]
+
+/-- Write the script from `base` (the first parent's entries) to `new` for revision `rev`. -/
+def insertEdits (db : Db) (rev : Nat) (base new : List Pair) : M Unit := do
+  let mut seq := 0
+  for e in diffEdits pairLt base new do
+    insertEdit db rev seq e
+    seq := seq + 1
+
+/-- Read the edit rows of every revision, ordered by revision and sequence. -/
+def readEdits (db : Db) (nrev : Nat) : M (Array (Array (Edit Pair))) := do
+  let rows ← sql db "SELECT rev, seq, op, n, obj_id, content_id FROM revision_edits ORDER BY rev, seq"
+  let mut per : Array (Array (Edit Pair)) := Array.replicate nrev #[]
+  for row in rows do
+    let rev ← cellNat row 0
+    let op ← cellStr row 2
+    let n ← cellNat row 3
+    let e : Edit Pair ← match op with
+      | "k" => pure (.keep n)
+      | "d" => pure (.drop n)
+      | "i" => do pure (.ins (← cellStr row 4, ← cellStr row 5))
+      | _ => throw (.badCell s!"unknown edit op {op}")
+    if h : rev < per.size then per := per.set rev (per[rev].push e)
+    else throw (.badCell s!"edit row for unknown revision {rev}")
+  pure per
+
+/-- Expand the edits into the full entry rows of the row model; the rows are validated by `decodeStore`
+afterwards, so a wrong expansion can only be refused, never accepted. -/
+def expandEdits (revisions : List RevRow) (per : Array (Array (Edit Pair))) : M (List EntryRow) := do
+  let mut snaps : Array (List Pair) := #[]
+  let mut out : Array EntryRow := #[]
+  let mut i := 0
+  for r in revisions do
+    let base := match firstParentOf r.parents with
+      | some p => if p < i then snaps[p]?.getD [] else []
+      | none => []
+    match applyEdits (per[i]?.getD #[]).toList base with
+    | none => throw (.persist (.badEntryOrder i))
+    | some ps =>
+      snaps := snaps.push ps
+      let mut pos := 0
+      for (o, c) in ps do
+        out := out.push { rev := i, pos := pos, objId := o, contentId := c }
+        pos := pos + 1
+    i := i + 1
+  pure out.toList
+
+/-- Group full entry rows by revision, in revision order (`n` revisions). -/
+def groupEntries (n : Nat) (es : List EntryRow) : Array (List Pair) := Id.run do
+  let mut per : Array (Array Pair) := Array.replicate n #[]
+  for e in es do
+    if h : e.rev < per.size then per := per.set e.rev (per[e.rev].push (e.objId, e.contentId))
+  pure (per.map (·.toList))
+
+/-- Write the edits of every revision from the full entry rows (rows of the row model). -/
+def insertAllEdits (db : Db) (revisions : List RevRow) (es : List EntryRow) : M Unit := do
+  let per := groupEntries revisions.length es
+  let mut i := 0
+  for r in revisions do
+    let base := match firstParentOf r.parents with
+      | some p => if p < i then per[p]?.getD [] else []
+      | none => []
+    insertEdits db i base (per[i]?.getD [])
+    i := i + 1
+
 /-- Read every table into the row model.  No validation: that is `decodeStore`'s job. -/
 def readRows (db : Db) : M Rows := do
-  let version ← readMeta db "schema_version"
+  let physical ← readMeta db "schema_version"
   let clock ← readMeta db "clock"
   let nextProposal ← readMeta db "next_proposal"
   let objects ← (← sql db "SELECT content_id, kind, bytes FROM objects ORDER BY content_id").mapM fun row => do
@@ -132,16 +235,23 @@ def readRows (db : Db) : M Rows := do
   let revisions ← (← sql db "SELECT id, parents, snapshot_id, meta FROM revisions ORDER BY id").mapM fun row => do
     pure ({ id := ← cellNat row 0, parents := ← cellStr row 1, snapshotId := ← cellStr row 2,
             info := ← cellStr row 3 } : RevRow)
-  let entries ← (← sql db "SELECT rev, pos, obj_id, content_id FROM revision_entries ORDER BY rev, pos").mapM fun row => do
-    pure ({ rev := ← cellNat row 0, pos := ← cellNat row 1, objId := ← cellStr row 2,
-            contentId := ← cellStr row 3 } : EntryRow)
+  let entries ←
+    if ← tableExists db "revision_edits" then
+      expandEdits revisions.toList (← readEdits db revisions.size)
+    else
+      let rs ← (← sql db "SELECT rev, pos, obj_id, content_id FROM revision_entries ORDER BY rev, pos").mapM fun row => do
+        pure ({ rev := ← cellNat row 0, pos := ← cellNat row 1, objId := ← cellStr row 2,
+                contentId := ← cellStr row 3 } : EntryRow)
+      pure rs.toList
   let branches ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
     pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
   let proposals ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
     pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
             body := ← cellStr row 3 } : ProposalRow)
+  -- the row model's version is that of the logical image (full entry rows); layout 3 stores them as edits
+  let version := if physical == 3 then currentVersion else physical
   pure { version, clock, nextProposal, objects := objects.toList, revisions := revisions.toList,
-         entries := entries.toList, branches := branches.toList, proposals := proposals.toList,
+         entries, branches := branches.toList, proposals := proposals.toList,
          verification := ← derivedRows db "verification_results", traces := ← derivedRows db "traces",
          artifacts := ← derivedRows db "artifacts", provenance := ← derivedRows db "provenance",
          deployments := ← derivedRows db "deployments" }
@@ -175,16 +285,19 @@ def insertDerived (db : Db) (table : String) (d : DerivedRow) : M Unit := do
   let _ ← sql db s!"INSERT INTO {table}(rev, key, body) VALUES(?, ?, ?)"
     #[some (toString d.rev), some d.key, some d.body]
 
-/-- Create the (empty) version-2 schema and fill it with `rows`.  Inside a transaction. -/
+/-- The layout version the shell writes. -/
+def layoutVersion : Nat := 3
+
+/-- Create the (empty) current schema and fill it with `rows`.  Inside a transaction. -/
 def writeRows (db : Db) (rows : Rows) : M Unit := do
-  for q in ddl 2 do
+  for q in ddl layoutVersion do
     let _ ← sql db q
-  setMeta db "schema_version" rows.version
+  setMeta db "schema_version" layoutVersion
   setMeta db "clock" rows.clock
   setMeta db "next_proposal" rows.nextProposal
   for o in rows.objects do insertObj db o
   for r in rows.revisions do insertRev db r
-  for e in rows.entries do insertEntry db e
+  insertAllEdits db rows.revisions rows.entries
   for b in rows.branches do insertBranch db b
   for p in rows.proposals do insertProposal db p
   for d in rows.verification do insertDerived db "verification_results" d
@@ -204,16 +317,23 @@ def openStore (path : String) : M Db := do
       if !(← tableExists db "meta") then
         writeRows db (encodeStore Store.initial)
       else
-        match ← readMeta db "schema_version" with
-        | 2 => pure ()
-        | 1 =>
+        let v ← readMeta db "schema_version"
+        if v ≠ 1 && v ≠ 2 && v ≠ layoutVersion then throw (.persist (.schemaVersion v))
+        if v == 1 then
           -- the pure migration decides; the SQL below is its image
           match migrate (← readRows db) with
           | .error e => throw (.persist e)
           | .ok _ =>
             let _ ← sql db ddlDeployments
             setMeta db "schema_version" 2
-        | v => throw (.persist (.schemaVersion v)))
+        if v ≤ 2 then
+          -- layout 2 to 3: the full snapshot rows become edits (the logical image is unchanged)
+          if ← tableExists db "revision_entries" then
+            let rows ← readRows db
+            let _ ← sql db ddlEdits
+            insertAllEdits db rows.revisions rows.entries
+            let _ ← sql db "DROP TABLE revision_entries"
+          setMeta db "schema_version" layoutVersion)
   match r with
   | .ok _ => pure db
   | .error e =>
@@ -258,7 +378,11 @@ def appendCommit (db : Db) (s s' : Store) : M Unit := do
         if (← cellStr row 0) != o.bytes then
           throw (.persist (.hashCollision o.contentId))
     for r in d.revisions do insertRev db r
-    for e in d.entries do insertEntry db e
+    for r in s'.revs.drop n do
+      let base := match r.parents.head? with
+        | some p => if p < r.id then (s'.getRev p).map pairsOfRev |>.getD [] else []
+        | none => []
+      insertEdits db r.id base (pairsOfRev r)
     if let some bs := d.branches then
       let _ ← sql db "DELETE FROM branches"
       for b in bs do insertBranch db b

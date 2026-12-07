@@ -5,8 +5,9 @@ import Noema.Persist.HexFast
 # Store to rows
 
 `encodeStore` is the whole-store image; `rowsForCommit` is the part a commit
-must write.  Snapshots are stored in full per revision (`revision_entries`:
-one row per entry); objects are stored once per content id (`objects`).
+must write.  The row model holds snapshots in full per revision (`revision_entries`:
+one row per entry; the shell stores them as edits against the first parent,
+`Noema.Persist.EntryEdits`); objects are stored once per content id (`objects`).
 Reconstruction of a revision's snapshot is therefore a plain read of its
 entries, and `decodeStore_encodeStore` is its correctness theorem.
 
