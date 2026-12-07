@@ -142,7 +142,7 @@ def dispatcher (entries : List (String × String)) : String :=
     "      gc_base = 4096;\n",
     "      gc_threshold = 4096;\n",
     "    } else if (strcmp(argv[i], \"--out\") == 0 && i + 1 < argc) {\n",
-    "      if (freopen(argv[i + 1], \"wb\", stdout) == NULL) return 15;\n",
+    "      if (!nrt_redirect_stdout(argv[i + 1])) return 15;\n",
     "      i++;\n",
     "    } else {\n",
     "      return 15;\n",

@@ -34,6 +34,14 @@
  * are refused by the backend (codegen adapter `NoemaTests.CBackend.refusedOps`).
  */
 #define _CRT_RAND_S
+/* WG-6428: the executor's functions are the only code that may call the operating system.  They are
+ * placed in the section ".nxexec" (and never inlined into the program), which is how the byte-level
+ * check of the produced executable (`noema-pecheck`, policy c-backend) tells executor code from program
+ * and runtime code: only code in that section may reference the file, window and process functions of
+ * the OS.  A function that needs the OS and is not marked is refused by the check. */
+#ifndef NX_EXEC
+#define NX_EXEC __attribute__((section(".nxexec"), noinline))
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2385,7 +2393,7 @@ static V console_read_line(void) {
 static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 /* the names of a directory's entries, sorted, joined by LF (Rt.execHost, fsList) */
-static V fs_list_dir(const uint8_t *op, uint64_t opn, const char *dir) {
+NX_EXEC static V fs_list_dir(const uint8_t *op, uint64_t opn, const char *dir) {
   char *pat = (char *)malloc(strlen(dir) + 3);
   struct _finddata_t fd;
   intptr_t h;
@@ -2585,7 +2593,7 @@ static V window_execute(int k, const uint8_t *op, uint64_t opn, V arg) {
 
 /* `perform op v` (Noema.Backend.hostPlan): authority first, then the action; denials and host errors
  * end the run with their structured outcome. */
-V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
+NX_EXEC V nrt_perform(const uint8_t *op, uint64_t n, V arg) {
   int k;
   int shape;
   const uint8_t *p = NULL, *p2 = NULL;
@@ -2900,6 +2908,9 @@ V nrt_input(void) {
 
 extern uint8_t *main_entry(void);
 
+/* `--out FILE`: standard output goes to FILE.  Opening a file is the executor's, so it is one of its functions. */
+NX_EXEC int nrt_redirect_stdout(const char *path) { return freopen(path, "wb", stdout) != NULL; }
+
 #if !defined(NRT_LIBRARY) && !defined(NRT_BATCH)
 
 /* Arguments: `--allow-read DIR` and `--allow-write DIR` (the only roots the native file kinds reach;
@@ -2916,7 +2927,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--fs-root") == 0 && i + 1 < argc) { fs_root = argv[++i]; continue; }
     if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
-      if (freopen(argv[++i], "wb", stdout) == NULL) { fprintf(stderr, "noema runtime: cannot open the output file\n"); return 15; }
+      if (!nrt_redirect_stdout(argv[++i])) { fprintf(stderr, "noema runtime: cannot open the output file\n"); return 15; }
       continue;
     }
     fprintf(stderr, "noema runtime: unexpected argument %s\n", argv[i]);

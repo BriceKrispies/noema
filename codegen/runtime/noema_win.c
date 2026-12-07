@@ -39,6 +39,14 @@
  *   dropped <count>                     (events lost to the buffer limit since the last poll)
  */
 
+/* WG-6428: the executor's functions are the only code that may call the operating system.  They are
+ * placed in the section ".nxexec" (and never inlined into the program), which is how the byte-level
+ * check of the produced executable (`noema-pecheck`, policy c-backend) tells executor code from program
+ * and runtime code: only code in that section may reference the file, window and process functions of
+ * the OS.  A function that needs the OS and is not marked is refused by the check. */
+#ifndef NX_EXEC
+#define NX_EXEC __attribute__((section(".nxexec"), noinline))
+#endif
 #include <windows.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -80,7 +88,7 @@ static int nwin_hidden;           /* ShowCursor(FALSE) is in effect (balanced by
 static char *nwin_ev;
 static uint64_t nwin_ev_len, nwin_ev_cap, nwin_ev_dropped;
 
-static void nwin_ev_append(const char *s, size_t n) {
+NX_EXEC static void nwin_ev_append(const char *s, size_t n) {
   if (nwin_ev_len + n > NWIN_EVENT_LIMIT) { nwin_ev_dropped += 1; return; }
   if (nwin_ev_len + n + 1 > nwin_ev_cap) {
     uint64_t cap = nwin_ev_cap ? nwin_ev_cap * 2 : 4096;
@@ -95,7 +103,7 @@ static void nwin_ev_append(const char *s, size_t n) {
   nwin_ev_len += n;
 }
 
-static void nwin_ev_put(const char *fmt, ...) {
+NX_EXEC static void nwin_ev_put(const char *fmt, ...) {
   char line[160];
   va_list ap;
   int n;
@@ -105,7 +113,7 @@ static void nwin_ev_put(const char *fmt, ...) {
   if (n > 0) nwin_ev_append(line, (size_t)(n < (int)sizeof line ? n : (int)sizeof line - 1));
 }
 
-static nwin_slot *nwin_find(int64_t h) {
+NX_EXEC static nwin_slot *nwin_find(int64_t h) {
   uint64_t slot;
   if (h <= 0) return NULL;
   slot = ((uint64_t)h & 0xFFu);
@@ -114,21 +122,21 @@ static nwin_slot *nwin_find(int64_t h) {
   return &nwin_slots[slot - 1];
 }
 
-static nwin_slot *nwin_by_hwnd(HWND hwnd) {
+NX_EXEC static nwin_slot *nwin_by_hwnd(HWND hwnd) {
   for (int i = 0; i < NWIN_SLOTS; i++)
     if (nwin_slots[i].hwnd == hwnd) return &nwin_slots[i];
   return NULL;
 }
 
 /* the cursor: hidden when the applied mode hides it, or when the program asked for a hidden cursor */
-static void nwin_sync_cursor(void) {
+NX_EXEC static void nwin_sync_cursor(void) {
   int want_hidden = nwin_applied_hide || !nwin_show_req;
   if (want_hidden && !nwin_hidden) { ShowCursor(FALSE); nwin_hidden = 1; }
   if (!want_hidden && nwin_hidden) { ShowCursor(TRUE); nwin_hidden = 0; }
 }
 
 /* lets the pointer go: the clip freed, the cursor shown as the show request says; the mode is kept */
-static void nwin_release(void) {
+NX_EXEC static void nwin_release(void) {
   ClipCursor(NULL);
   nwin_applied_hide = 0;
   nwin_sync_cursor();
@@ -137,7 +145,7 @@ static void nwin_release(void) {
 /* applies the requested mode to its window, when that window is the foreground and no move or size
  * loop runs. Called on a state change (capture, focus, exit of a loop, a move or resize of the
  * window), never per frame. */
-static void nwin_apply(void) {
+NX_EXEC static void nwin_apply(void) {
   RECT r;
   POINT origin = { 0, 0 };
   RECT clip;
@@ -173,7 +181,7 @@ static unsigned char nwin_key_down[256];
  * the order the flags give), the wheel (RI_MOUSE_WHEEL, signed notches of usButtonData), the relative
  * move; keyboard keys by virtual-key code, left and right modifiers folded to the generic code, a
  * change of state only. Split from the message so a stub check can feed it a report. */
-void nwin_raw_decode(const RAWINPUT *ri) {
+NX_EXEC void nwin_raw_decode(const RAWINPUT *ri) {
   if (ri->header.dwType == RIM_TYPEMOUSE) {
     /* raw button flags, in order: button 1 left, 2 right, 3 middle, 4 first X, 5 second X */
     static const USHORT down_flag[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
@@ -202,7 +210,7 @@ void nwin_raw_decode(const RAWINPUT *ri) {
   }
 }
 
-static void nwin_raw_input(LPARAM lp) {
+NX_EXEC static void nwin_raw_input(LPARAM lp) {
   UINT size = 0;
   BYTE *buf;
   if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, NULL, &size, sizeof(RAWINPUTHEADER)) != 0 || size == 0) return;
@@ -213,12 +221,12 @@ static void nwin_raw_input(LPARAM lp) {
   free(buf);
 }
 
-static int64_t nwin_handle_of(HWND hwnd) {
+NX_EXEC static int64_t nwin_handle_of(HWND hwnd) {
   nwin_slot *s = nwin_by_hwnd(hwnd);
   return s == NULL ? 0 : s->handle;
 }
 
-static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+NX_EXEC static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   int64_t h = nwin_handle_of(hwnd);
   switch (msg) {
   case WM_CLOSE:
@@ -275,7 +283,7 @@ static LRESULT CALLBACK nwin_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 /* DPI awareness and the window class, once, before the first window (lazily, by the first open) */
-static int nwin_init(void) {
+NX_EXEC static int nwin_init(void) {
   WNDCLASSEXW wc;
   if (nwin_ready) return 1;
   /* per-monitor v2: the process sees physical pixels on every monitor; the policy scales logical sizes */
@@ -297,7 +305,7 @@ static int nwin_init(void) {
 }
 
 /* a window, created hidden and unplaced: the policy places it (nwin_place) before it is shown */
-int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t height) {
+NX_EXEC int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t height) {
   int slot;
   int wl;
   wchar_t *wt;
@@ -329,7 +337,7 @@ int64_t nwin_open(const uint8_t *title, uint64_t tn, int64_t width, int64_t heig
  * removes both (none), 1 registers them for delivery while the window has focus (follow focus, and the
  * captured state, which is one registration), 2 for delivery whether or not it is foreground (input
  * sink, RIDEV_INPUTSINK). Returns 0, -1 for no such window (mode 1 or 2), -2 for a bad mode. */
-int nwin_raw(int64_t h, int64_t mode) {
+NX_EXEC int nwin_raw(int64_t h, int64_t mode) {
   RAWINPUTDEVICE rid[2];
   nwin_slot *s;
   if (mode == 0) {
@@ -345,7 +353,7 @@ int nwin_raw(int64_t h, int64_t mode) {
   return RegisterRawInputDevices(rid, 2, sizeof rid[0]) ? 0 : -2;
 }
 
-int nwin_close(int64_t h) {
+NX_EXEC int nwin_close(int64_t h) {
   nwin_slot *s = nwin_find(h);
   HWND hwnd;
   if (s == NULL) return -1;
@@ -357,7 +365,7 @@ int nwin_close(int64_t h) {
   return 0;
 }
 
-int nwin_title(int64_t h, const uint8_t *t, uint64_t tn) {
+NX_EXEC int nwin_title(int64_t h, const uint8_t *t, uint64_t tn) {
   nwin_slot *s = nwin_find(h);
   int wl;
   wchar_t *wt;
@@ -375,7 +383,7 @@ int nwin_title(int64_t h, const uint8_t *t, uint64_t tn) {
 
 /* style 0: overlapped frame; style 1: borderless (WS_POPUP, the Alt+Enter form). Entering a
  * borderless placement records the windowed rectangle for the policy to restore. */
-int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style) {
+NX_EXEC int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, int64_t style) {
   nwin_slot *s = nwin_find(h);
   LONG_PTR visible;
   if (s == NULL) return -1;
@@ -395,7 +403,7 @@ int nwin_place(int64_t h, int64_t x, int64_t y, int64_t width, int64_t height, i
 /* the facts the placement policy reads, in this order: work area (left, top, right, bottom), monitor
  * rectangle (the same four), DPI, frame width and height (outer minus client, at that DPI), restored
  * windowed rectangle (left, top, right, bottom), and whether a restored rectangle exists. */
-int nwin_info(int64_t h, int64_t out[16]) {
+NX_EXEC int nwin_info(int64_t h, int64_t out[16]) {
   nwin_slot *s = nwin_find(h);
   MONITORINFO mi;
   HMONITOR mon;
@@ -430,7 +438,7 @@ int nwin_info(int64_t h, int64_t out[16]) {
 
 /* the pointer capture mode for a window: 0 free, 1 confined, 2 held. The mode persists; the clip is
  * applied when the window is the foreground and no move or size loop runs. */
-int nwin_capture(int64_t h, int64_t mode) {
+NX_EXEC int nwin_capture(int64_t h, int64_t mode) {
   nwin_slot *s = nwin_find(h);
   if (s == NULL) return -1;
   if (mode < 0 || mode > 2) return -2;
@@ -441,14 +449,14 @@ int nwin_capture(int64_t h, int64_t mode) {
 }
 
 /* the cursor show request (host.input.show) */
-void nwin_show(int visible) {
+NX_EXEC void nwin_show(int visible) {
   nwin_show_req = visible ? 1 : 0;
   nwin_sync_cursor();
 }
 
 /* pumps the window messages that are waiting, then returns the events since the last poll as
  * UTF-8 text (malloc'd, NUL-terminated; *n is its length; NULL when memory runs out). The caller frees it. */
-char *nwin_poll(uint64_t *n) {
+NX_EXEC char *nwin_poll(uint64_t *n) {
   MSG m;
   char *out;
   while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
@@ -472,7 +480,7 @@ char *nwin_poll(uint64_t *n) {
 
 /* seeds the restored windowed rectangle of a window (host.window.restore). The caller persists it;
  * the shim keeps it for this process only. */
-int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b) {
+NX_EXEC int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b) {
   nwin_slot *s = nwin_find(h);
   if (s == NULL) return -1;
   if (r < l || b < t) return -2;
@@ -486,7 +494,7 @@ int nwin_seed(int64_t h, int64_t l, int64_t t, int64_t r, int64_t b) {
 
 /* stretches a BGRA frame (32 bits a pixel, top row first, width * height * 4 bytes) to the client area
  * (host.window.present). A window with an empty client area (minimised) is not an error. */
-int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n) {
+NX_EXEC int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels, uint64_t n) {
   nwin_slot *s = nwin_find(h);
   RECT client;
   HDC dc;
@@ -513,17 +521,17 @@ int nwin_present(int64_t h, int64_t width, int64_t height, const uint8_t *pixels
 
 /* the native handles of a window, for the device family's Vulkan surface (WG-6309): the HWND of a
  * handle (NULL when it names no live window) and the HINSTANCE of the process. */
-void *nwin_native_of(int64_t h) {
+NX_EXEC void *nwin_native_of(int64_t h) {
   nwin_slot *s = nwin_find(h);
   return s == NULL ? NULL : (void *)s->hwnd;
 }
 
-void *nwin_instance(void) {
+NX_EXEC void *nwin_instance(void) {
   return (void *)GetModuleHandleW(NULL);
 }
 
 /* the pointer's position in a window's client area, in pixels (it may lie outside the client area). */
-int nwin_pointer(int64_t h, int64_t *x, int64_t *y) {
+NX_EXEC int nwin_pointer(int64_t h, int64_t *x, int64_t *y) {
   nwin_slot *s = nwin_find(h);
   POINT p;
   if (s == NULL) return -1;
@@ -545,7 +553,7 @@ static nwin_xinput_get_state_fn nwin_xinput_get_state;
  * xinput1_4.dll, then the older DLLs, as nyn does. Returns 1 when the slot is connected (state filled),
  * 0 when it is not (state zeroed), -2 for a bad slot, and -3 when no XInput DLL is present (the caller
  * then reports no pads at all). */
-int nwin_pad(uint32_t slot, uint8_t state[16]) {
+NX_EXEC int nwin_pad(uint32_t slot, uint8_t state[16]) {
   if (slot > 3) return -2;
   if (!nwin_xinput_probed) {
     static const wchar_t *const names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
@@ -563,7 +571,7 @@ int nwin_pad(uint32_t slot, uint8_t state[16]) {
 }
 
 /* 1 when the window is the desktop's foreground, 0 when it is not, -1 when there is no such window. */
-int nwin_foreground(int64_t h) {
+NX_EXEC int nwin_foreground(int64_t h) {
   nwin_slot *s = nwin_find(h);
   if (s == NULL) return -1;
   return GetForegroundWindow() == s->hwnd ? 1 : 0;

@@ -1,0 +1,133 @@
+import Noema.Pe.Check
+/-!
+# The policies the build holds an executable to (WG-6428)
+
+A policy names the roles of an executable's objects, the rules that put an object in a role, the imports
+each role's code may reference (its allow-list: explicit, by name) and the startup symbols the entry point
+may be.
+
+* `cBackend`: executables of the C backend (`codegen/runtime`): one translation unit holds the program and
+  the runtime, so both are the `program` role (no OS function at all); the executor's functions are
+  placed in the input section `.nxexec` (`NX_EXEC` in `codegen/runtime/noema_rt.c`) and are the only code
+  that may call the OS.  The `toolchain` role is the C library's startup code and import thunks.
+* `nynValley`: the nyn valley, linked from the program's object and nyn's runtime and effects objects.
+  `nyn_effects` is the executor.  `nyn_runtime` is nyn's own runtime and is NOT clean: its code calls file,
+  pipe, process-memory, dynamic-resolution and executable-memory functions (named in `nynRuntimeAllow`).
+  It is a role of its own so that the verdict records exactly that list; it is part of nyn's trusted
+  runtime and executors (owner decision D3), and moving those calls into the executor object is the fix
+  at its source (a task for nyn's runtime, not something this repository can change).
+
+Every list below is explicit and was read name by name.  An allow-list names the functions the *code of
+that role* may reference; the import table of the executable may hold nothing outside their union.
+-/
+namespace Noema.Pe
+
+/-- Memory, string and character functions of the C library: no file, network or process effect. -/
+def libcPlain : List String :=
+  ["calloc", "free", "malloc", "realloc", "memchr", "memcmp", "memcpy", "memmove", "memset", "strcmp", "strlen",
+   "strncmp", "strcpy", "strncpy", "strncat", "strrchr", "strtoll", "strtoull", "strerror", "qsort", "frexp",
+   "_errno", "getenv", "__intrinsic_setjmpex"]
+
+/-- Operations on streams that are already open (standard input, output and error, or a stream the executor
+returned): none of them opens, creates, renames or removes a file. -/
+def streamOps : List String :=
+  ["__acrt_iob_func", "_fileno", "_setmode", "fclose", "ferror", "fflush", "fgetc", "fgets", "fputc", "fputs",
+   "fread", "fwrite", "getchar", "putchar", "_fseeki64", "_ftelli64", "rewind", "exit", "abort"]
+
+/-- What program code and the runtime that is built with it may reference. -/
+def programAllow : List String := libcPlain ++ streamOps
+
+/-- The C library's start-up code and its import thunks (mingw-w64, UCRT): initialisation, exception
+handling, thread-local storage and the pseudo-relocation pass of the start-up code (`VirtualProtect`,
+`VirtualQuery`: the C runtime's own relocation of auto-imported data, trusted base). -/
+def toolchainAllow : List String :=
+  ["DeleteCriticalSection", "EnterCriticalSection", "GetLastError", "InitializeCriticalSection",
+   "LeaveCriticalSection", "SetUnhandledExceptionFilter", "Sleep", "TlsGetValue", "VirtualProtect", "VirtualQuery",
+   "__acrt_iob_func", "__daylight", "__p___argc", "__p___argv", "__p___wargv", "__p__commode", "__p__environ",
+   "__p__fmode", "__p__wenviron", "__setusermatherr", "__stdio_common_vfprintf", "__stdio_common_vfwprintf",
+   "__stdio_common_vsprintf", "__timezone", "__tzname", "__C_specific_handler", "_exit", "_tzset", "_cexit", "_configure_narrow_argv", "_configure_wide_argv",
+   "_crt_at_quick_exit", "_crt_atexit", "_errno", "_initialize_narrow_environment", "_initialize_wide_environment",
+   "_initterm", "_set_app_type", "_set_invalid_parameter_handler", "_set_new_mode", "abort", "calloc", "free",
+   "fwrite", "malloc", "memcpy", "memset", "realloc", "signal", "strlen", "strncmp", "tan", "pthread_getspecific",
+   "pthread_key_create", "pthread_mutex_init", "pthread_mutex_lock", "pthread_mutex_unlock", "pthread_once",
+   "pthread_setspecific"]
+
+def toolchainRules : List (Matcher × String) :=
+  [(.obj "crt2.o", "toolchain"), (.obj "crtbegin.o", "toolchain"), (.obj "crtend.o", "toolchain"),
+   (.obj ".a(", "toolchain"), (.obj "*fill*", "toolchain")]
+
+def toolchainRole : RoleSpec := { name := "toolchain", allow := toolchainAllow, scanData := false, resync := true }
+
+/-- The executor of the C backend (`codegen/runtime/noema_win.c`, `noema_fx_file.c` and the effect performer
+of `noema_rt.c`): window, file and clock calls, the gate-checked file executor, and the dynamic loading of
+the window system's optional entry points. -/
+def cBackendExecutorAllow : List String :=
+  ["AcquireSRWLockExclusive", "AdjustWindowRectExForDpi", "ClientToScreen", "ClipCursor", "CloseHandle",
+   "CreateFileW", "CreateThread", "CreateWindowExW", "DefWindowProcW", "DestroyWindow", "DispatchMessageW", "GetClientRect",
+   "GetCursorPos", "GetDC", "GetDpiForWindow", "GetFileInformationByHandle", "GetFileInformationByHandleEx",
+   "GetForegroundWindow", "GetLastError", "GetModuleHandleW", "GetMonitorInfoW", "GetProcAddress", "GetRawInputData",
+   "GetWindowLongPtrW", "GetWindowRect", "LoadCursorW", "LoadLibraryW", "MonitorFromWindow", "MoveFileExW",
+   "MultiByteToWideChar", "PeekMessageW", "RegisterClassExW", "RegisterRawInputDevices", "ReleaseDC",
+   "ReleaseSRWLockExclusive", "ScreenToClient", "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx",
+   "SetProcessDpiAwarenessContext", "SetWindowLongPtrW", "SetWindowPos", "SetWindowTextW", "ShowCursor",
+   "SleepConditionVariableSRW", "StretchDIBits", "TranslateMessage", "WakeConditionVariable",
+   "WideCharToMultiByte", "__acrt_iob_func", "_close", "_commit", "_errno", "_fileno", "_findclose", "_findfirst64",
+   "_findnext64", "_fseeki64", "_ftelli64", "_open", "_open_osfhandle", "_setmode", "_stat64", "_strdup",
+   "_timespec64_get", "_wcsdup", "_wfdopen", "_wmkdir", "_wremove", "calloc", "fclose", "ferror", "fflush", "fopen",
+   "fread", "free", "freopen", "fseek", "ftell", "fwrite", "getchar", "getenv", "malloc", "memcmp", "memcpy", "qsort",
+   "rand_s", "realloc", "remove", "strcmp", "strerror", "strlen", "strncat", "strncpy", "wcscmp", "wcslen"]
+
+def cBackend : Policy :=
+  { name := "c-backend"
+    roles := [{ name := "program", allow := programAllow },
+              { name := "executor", allow := cBackendExecutorAllow, syscalls := false, scanData := false },
+              toolchainRole]
+    rules := [(.sec ".nxexec", "executor")] ++ toolchainRules
+    defaultRole := "program"
+    entry := ["mainCRTStartup", "WinMainCRTStartup"]
+    tlsRoles := ["toolchain"] }
+
+/-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
+def nynExecutorAllow : List String :=
+  ["AcquireSRWLockExclusive", "AdjustWindowRect", "ClientToScreen", "ClipCursor", "CloseHandle", "CreateEventW",
+   "CreateThread", "CreateWindowExW", "DefWindowProcW", "DestroyWindow", "DispatchMessageW", "GetClientRect",
+   "GetCursorPos", "GetDC", "GetForegroundWindow", "GetLastError", "GetModuleHandleA", "GetModuleHandleW",
+   "GetProcAddress", "GetRawInputData", "LoadCursorW", "LoadLibraryA", "LoadLibraryW", "MoveFileExW",
+   "MsgWaitForMultipleObjectsEx", "MultiByteToWideChar", "PeekMessageW", "PostMessageW", "QueryPerformanceCounter",
+   "RegisterClassExW", "RegisterRawInputDevices", "ReleaseDC", "ReleaseSRWLockExclusive", "ScreenToClient",
+   "SetEvent", "SetWindowTextW", "ShowCursor", "ShowWindow", "SleepConditionVariableSRW", "TranslateMessage",
+   "WaitForSingleObject", "WakeConditionVariable", "WideCharToMultiByte", "__acrt_iob_func", "_commit", "_errno",
+   "_fileno", "_fseeki64", "_ftelli64", "_setmode", "_timespec64_get", "_wfopen", "_wmkdir", "_wremove", "abort",
+   "calloc", "fclose", "ferror", "fflush", "fopen", "fputc", "fread", "free", "fseek", "ftell", "fwrite", "getenv",
+   "malloc", "memcmp", "memcpy", "memmove", "memset", "realloc", "strcmp", "strcpy", "strlen", "strrchr", "wcscat",
+   "wcscmp", "wcscpy", "wcslen"]
+
+/-- nyn's runtime object (`nyn_runtime`): what it calls today, recorded as it is.  Named pipes, directory
+search, file deletion and rename, another process's memory, dynamic resolution and executable memory are all
+in this list; they are the reason the role is separate from the executor. -/
+def nynRuntimeAllow : List String :=
+  ["AcquireSRWLockExclusive", "CloseHandle", "ConnectNamedPipe", "CreateDirectoryA", "CreateEventA",
+   "CreateNamedPipeA", "CreateThread", "DeleteFileA", "DisconnectNamedPipe", "FindClose", "FindFirstFileA",
+   "FindNextFileA", "FlushFileBuffers", "FlushInstructionCache", "GetCommandLineA", "GetComputerNameA",
+   "GetCurrentDirectoryA", "GetCurrentProcess", "GetCurrentProcessId", "GetCurrentThreadId", "GetLastError",
+   "GetModuleFileNameA", "GetProcAddress", "GetSystemTimes", "GlobalMemoryStatusEx", "LoadLibraryA", "LoadLibraryW",
+   "MoveFileExA", "QueryPerformanceCounter", "QueryPerformanceFrequency", "ReadFile", "ReadProcessMemory",
+   "ReleaseSRWLockExclusive", "RtlLookupFunctionEntry", "SetEvent", "Sleep", "SwitchToThread", "TlsAlloc",
+   "TlsGetValue", "TlsSetValue", "VirtualAlloc", "VirtualFree", "VirtualProtect", "WaitForSingleObject", "WriteFile",
+   "__acrt_iob_func", "_fseeki64", "_timespec64_get", "abort", "calloc", "fclose", "ferror", "fflush", "fgetc",
+   "fgets", "fopen", "fputc", "fputs", "fread", "free", "fwrite", "getenv", "malloc", "memchr", "memcmp", "memcpy",
+   "memmove", "memset", "qsort", "realloc", "rewind", "strcmp", "strcpy", "strlen", "strncmp", "strtoll",
+   "strtoull"]
+
+def nynValley : Policy :=
+  { name := "nyn-valley"
+    roles := [{ name := "program", allow := programAllow },
+              { name := "runtime", allow := nynRuntimeAllow },
+              { name := "executor", allow := nynExecutorAllow, syscalls := false, scanData := false },
+              toolchainRole]
+    rules := [(.obj "nyn_effects", "executor"), (.obj "nyn_runtime", "runtime")] ++ toolchainRules
+    defaultRole := "program"
+    entry := ["mainCRTStartup", "WinMainCRTStartup"]
+    tlsRoles := ["toolchain"] }
+
+end Noema.Pe
