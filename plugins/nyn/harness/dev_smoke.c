@@ -144,9 +144,22 @@ static double kind_total[64]; static unsigned kind_count[64]; static double kind
 #ifdef NRT_ALLOC_STATS
 static unsigned long long kind_alloc_n[64][16], kind_alloc_b[64][16];
 #endif
+int __stdcall smoke_process_times(void *process, unsigned long long *creation, unsigned long long *exit_time, unsigned long long *kernel, unsigned long long *user) __asm__("GetProcessTimes");
+static void process_report(void)
+{
+  unsigned long long cr, ex, kt, ut;
+  smoke_pmc c;
+  memset(&c, 0, sizeof c);
+  c.cb = (uint32_t)sizeof c;
+  K32GetProcessMemoryInfo(GetCurrentProcess(), &c, c.cb);
+  if (smoke_process_times(GetCurrentProcess(), &cr, &ex, &kt, &ut))
+    printf("process: user %.2f s, kernel %.2f s, peak working set %.0f MiB, page faults %u\n", (double)ut / 1e7, (double)kt / 1e7,
+           (double)c.PeakWorkingSetSize / 1048576.0, c.PageFaultCount);
+}
 static void kind_report(void)
 {
   unsigned k;
+  process_report();
   for (k = 0; k < 64; k += 1)
     if (kind_count[k] != 0) printf("kind %u: %u commands, %.2f s, %.0f payload bytes\n", k, kind_count[k], kind_total[k], kind_bytes[k]);
 #ifdef NRT_ALLOC_STATS

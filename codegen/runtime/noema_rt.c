@@ -137,6 +137,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 typedef struct GcChunk {
   uint8_t *base;
   size_t esz, n;
+  size_t fresh;           /* slots from here on were never handed out: they are not on the free list */
   uint64_t inv;
   uint8_t *alloc, *mark;
   void *free;
@@ -253,11 +254,8 @@ static GcChunk *gc_new_chunk(size_t cls) {
   c->mark = (uint8_t *)calloc(c->n, 1);
   if (c->alloc == NULL || c->mark == NULL) die("out of memory");
   c->free = NULL;
-  for (i = c->n; i > 0; i--) {
-    void *slot = b + (i - 1) * c->esz;
-    *(void **)slot = c->free;
-    c->free = slot;
-  }
+  c->fresh = 0;
+  (void)i;
   if (gc_nchunks == gc_capchunks) {
     gc_capchunks = gc_capchunks ? 2 * gc_capchunks : 64;
     gc_chunks = (GcChunk **)realloc(gc_chunks, gc_capchunks * sizeof(GcChunk *));
@@ -363,7 +361,7 @@ static void gc_sweep(void) {
   for (k = 0; k < gc_nchunks; k++) {
     GcChunk *c = gc_chunks[k];
     c->free = NULL;
-    for (i = c->n; i > 0; i--) {
+    for (i = c->fresh; i > 0; i--) {
       size_t j = i - 1;
       uint8_t *slot = c->base + j * c->esz;
       if (c->alloc[j] && c->mark[j]) {
@@ -375,7 +373,7 @@ static void gc_sweep(void) {
       *(void **)slot = c->free;
       c->free = slot;
     }
-    if (c->free != NULL) {
+    if (c->free != NULL || c->fresh < c->n) {
       c->next_cls = gc_class_chunks[c->cls];
       gc_class_chunks[c->cls] = c;
     }
@@ -435,14 +433,19 @@ static void *gc_alloc(size_t n) {
   if (n > GC_MAXSMALL) return gc_alloc_large(n);
   cls = gc_cls_of[(n + 7) / 8];
   c = gc_class_chunks[cls];
-  while (c != NULL && c->free == NULL) {
+  while (c != NULL && c->free == NULL && c->fresh >= c->n) {
     c = c->next_cls;
     gc_class_chunks[cls] = c;
   }
   if (c == NULL) c = gc_new_chunk(cls);
-  p = (uint8_t *)c->free;
-  c->free = *(void **)p;
-  idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
+  if (c->free != NULL) {
+    p = (uint8_t *)c->free;
+    c->free = *(void **)p;
+    idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
+  } else {
+    idx = c->fresh++;
+    p = c->base + idx * c->esz;
+  }
   c->alloc[idx] = 1;
   if (c->esz <= 64) {
     uint64_t *w = (uint64_t *)p;
@@ -522,7 +525,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
 
-static V *arr_items(V a);
+NRT_INL V *arr_items(V a);
 static void print_value(V v);
 
 /* the 128-bit pattern of a u128 / i128 literal: the low word in n2, the high word in p */
@@ -1163,14 +1166,15 @@ static Bg bg_from_dint(double t) {
 
 /* ---- primitives: helpers ---- */
 
-static int64_t getsmall(V v) {
+NRT_INL int64_t getsmall(V v) {
   if (IS_IMM(v)) return SV(v);
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_INT) outcome_stuck("primitive applied to a non-literal");
   return (int64_t)O(v)->n2;
 }
 /* an index, length or offset: a value beyond 64 bits clamps to the nearest 64-bit bound, which every
    array and string bound refuses (or which the allocation refuses) as the kernel does */
-static int64_t getidx(V v) {
+NRT_INL int64_t getidx(V v) {
+  if (IS_IMM(v)) return SV(v);
   if (O(v)->kind == K_LIT && O(v)->n1 == LK_BIG) return O(v)->n2 ? INT64_MIN : INT64_MAX;
   return getsmall(v);
 }
@@ -1182,7 +1186,7 @@ static int getbool(V v) {
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_BOOL) outcome_stuck("primitive applied to a non-literal");
   return (int)O(v)->n2;
 }
-static V mk_int64(int64_t x) { return nrt_mk_int(x); }
+NRT_INL V mk_int64(int64_t x) { return nrt_mk_int(x); }
 static V mk_bool(int b) { return nrt_mk_bool((uint8_t)(b ? 1 : 0)); }
 static V mk_u(uint64_t kind, uint64_t bits) { return nrt_mk_bits(kind, bits); }
 
@@ -2152,12 +2156,12 @@ static void arr_reroot(V a) {
   }
   if (stk != local) free(stk);
 }
-static V *arr_items(V a) {
+NRT_INL V *arr_items(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
   if (O(a)->q != NULL) arr_reroot(a);
   return (V *)O(a)->p;
 }
-static uint64_t arr_len(V a) {
+NRT_INL uint64_t arr_len(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
   return O(a)->n1;
 }
