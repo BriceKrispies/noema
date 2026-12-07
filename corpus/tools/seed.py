@@ -193,9 +193,9 @@ def load_reservations(con, cfg, tools, members):
         )
         amount = fee
         if rid == mismatch_id:
-            # Deliberate: the ledger row is short for this reservation (member "soren").
-            if handle != "soren":
-                raise SystemExit("the deliberate mismatch must belong to member soren")
+            # Deliberate: the ledger row is short for this reservation (member 4, "marta").
+            if handle != "marta":
+                raise SystemExit("the deliberate mismatch must belong to member marta (id 4)")
             amount = fee - mismatch_cents
         con.execute(
             "INSERT INTO fee_ledger (reservation_id, member_id, amount_cents, recorded_at, source) "
