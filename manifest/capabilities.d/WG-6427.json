@@ -1,0 +1,22 @@
+[
+  {
+    "capability": "Default-deny startup of Noema-built executables (WG-6427): file and network grants arrive only from --allow-read, --allow-write and --allow-net; the build embeds an authority manifest (what the program's effect types request and its policy permit); a switch beyond it refuses startup with authority-manifest-exceeded; compiled-in file and network grants are refused; a link-time entry (noema_entry.c, -Wl,--wrap=main) consumes the switches for executables whose main is not Noema's",
+    "status": "partial",
+    "modules": [
+      "Noema.Authority.Startup",
+      "codegen/runtime/noema_rt.c",
+      "codegen/runtime/noema_entry.c",
+      "codegen/Codegen/Backend/Lower.lean",
+      "NoemaTests.CBackend",
+      "NoemaTests.StartupTest",
+      "NynBuild"
+    ],
+    "limitations": [
+      "The C runtime's startup is tested against the Lean model (noema-startup-test: 77 cases and 13 further checks), not proved.",
+      "The C backend refuses every network operation, so the C manifest holds no network capability and every well-formed --allow-net exceeds it; the Lean model handles network scopes in general.",
+      "Grants of kinds other than file and network (console, clock, random, window, GPU, streams) and the old host.fs.* kinds under --fs-root are still compiled into the plan.",
+      "The embedded manifest is the prologue's constant capability table, printed by --print-authority and recorded in the build record by NoemaTests.CBackend.authorityRecord; it is not a separate linker section. noemanynbuild records the entry object but does not yet record a manifest for executables whose effects part is prebuilt.",
+      "Diagnostic file writes selected by environment variables or the command line (NOEMA_OPEN_LOG, NOEMA_DEV_LOG, the device executor's log under --serve, LOCALAPPDATA or the working directory) are ambient writes outside the grant set."
+    ]
+  }
+]

@@ -135,18 +135,41 @@ def utf8 (s : String) : List Nat := s.toUTF8.toList.map (·.toNat)
 
 def bytesList (b : ByteArray) : List Nat := b.toList.map (·.toNat)
 
-/-- The capabilities of the effective authority the runtime decides.  Network and tool kinds and
-network scopes are dropped: no request of a kind the runtime decides can be covered by them.  The
-operator's flags (WG-6426) decide whether a file kind granted without a path root (the old unit
-subject) survives: by default it does not. -/
+/-- The backend's capability of a kind the C runtime decides (`kindCode`), if its scope is one the plan
+can express. -/
+def xCapOf (c : Noema.Authority.Capability) (bit : Nat := 0) : Option Codegen.Backend.XCap :=
+  match kindCode c.kind, c.scope with
+  | some k, .any => some (.mk (k + bit) .any)
+  | some k, .unscoped => some (.mk (k + bit) .unscoped)
+  | some k, .path r => some (.mk (k + bit) (.path (r.map utf8)))
+  | _, _ => none
+
+/-- Capabilities of a manifest are the plan's with this bit or-ed into the kind code (`nrt_auth_cap`). -/
+def manifestBit : Nat := 256
+
+/-- The authority manifest the executable embeds (WG-6427): `Noema.Authority.manifestOf` of what the
+program requests and its policy permits, restricted to what the C plan can hold (file kinds with a
+path scope or any; the C backend refuses every network operation, so no network capability). -/
+def embeddedManifest (eff : Noema.Authority.EffectiveAuthority) : Noema.Authority.Policy :=
+  (Noema.Authority.manifestOf eff.requested eff.permitted).filter fun c =>
+    c.kind.isFile && (xCapOf c).isSome && (match c.scope with | .unscoped => false | _ => true)
+
+/-- The build record entry of the manifest the executable embeds: its text and SHA-256
+(`Noema.Authority.manifestRecord`).  `--print-authority` prints the same text from the executable. -/
+def authorityRecord (eff : Noema.Authority.EffectiveAuthority) : String :=
+  Noema.Authority.manifestRecord (embeddedManifest eff)
+
+/-- The capabilities of the run's plan.  Grants (`granted`) are installed only for kinds that are
+neither file nor network kinds: those arrive at run time, from `--allow-read`, `--allow-write` and
+`--allow-net` (WG-6427), bounded by the embedded manifest, which the plan carries as capabilities
+tagged with `manifestBit`.  Network and tool kinds and network scopes are dropped: no request of a
+kind the runtime decides can be covered by them.  The operator's flags (WG-6426) decide whether a
+kind granted without a path root survives; a compiled-in file grant never does. -/
 def xCapsOf (eff : Noema.Authority.EffectiveAuthority) (flags : Noema.Authority.OperatorFlags := {}) :
     List Codegen.Backend.XCap :=
-  ((Noema.Authority.effective eff.requested eff.permitted eff.granted).forOperator flags).filterMap fun c =>
-    match kindCode c.kind, c.scope with
-    | some k, .any => some (.mk k .any)
-    | some k, .unscoped => some (.mk k .unscoped)
-    | some k, .path r => some (.mk k (.path (r.map utf8)))
-    | _, _ => none
+  ((Noema.Authority.effective eff.requested eff.permitted eff.granted).forOperator flags).filterMap
+      (fun c => if c.kind.isFile || c.kind.isNetwork then none else xCapOf c) ++
+    (embeddedManifest eff).filterMap (xCapOf · manifestBit)
 
 /-- Name and numeric parameters of a primitive, if the C runtime implements it. -/
 

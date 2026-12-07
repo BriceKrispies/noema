@@ -2004,23 +2004,53 @@ static Cap *caps = NULL;
 static uint64_t ncaps = 0, capcap = 0;
 static const char *fs_root = NULL;
 
-void nrt_auth_cap(uint64_t kind, uint64_t tag) {
-  if (ncaps == capcap) {
-    capcap = capcap ? 2 * capcap : 8;
-    caps = (Cap *)realloc(caps, capcap * sizeof(Cap));
-    if (caps == NULL) die("out of memory");
+/* The embedded authority manifest (WG-6427, Noema.Authority.manifestOf): the file capabilities the
+ * program may ever be granted, installed by the program's prologue with the kind code or-ed with
+ * NRT_MANIFEST_BIT.  It is never consulted to allow a request: only `caps` (the grants) is. */
+#define NRT_MANIFEST_BIT 0x100u
+static Cap *mcaps = NULL;
+static uint64_t nmcaps = 0, mcapcap = 0;
+static int auth_last_manifest = 0;
+
+static Cap *cap_push(Cap **arr, uint64_t *n, uint64_t *cap, uint64_t kind, uint64_t tag) {
+  if (*n == *cap) {
+    *cap = *cap ? 2 * *cap : 8;
+    *arr = (Cap *)realloc(*arr, *cap * sizeof(Cap));
+    if (*arr == NULL) die("out of memory");
   }
-  caps[ncaps].kind = kind;
-  caps[ncaps].tag = tag;
-  caps[ncaps].ncomp = 0;
-  caps[ncaps].comp = NULL;
-  ncaps++;
+  (*arr)[*n].kind = kind;
+  (*arr)[*n].tag = tag;
+  (*arr)[*n].ncomp = 0;
+  (*arr)[*n].comp = NULL;
+  return &(*arr)[(*n)++];
+}
+
+/* the kinds that name a native path (Noema.Authority.Kind.isFile): host.file.read .. readbegin */
+static int kind_is_file(uint64_t k) { return k >= 24 && k <= 28; }
+/* the network kinds (host.net.connect, listen, resolve): the C backend decides none of them */
+static int kind_is_net(uint64_t k) { return k >= 10 && k <= 12; }
+
+void nrt_auth_cap(uint64_t kind, uint64_t tag) {
+  if (kind & NRT_MANIFEST_BIT) {
+    cap_push(&mcaps, &nmcaps, &mcapcap, kind & ~(uint64_t)NRT_MANIFEST_BIT, tag);
+    auth_last_manifest = 1;
+    return;
+  }
+  /* WG-6427: a file or network grant arrives only from a switch, never compiled into the program */
+  if (kind_is_file(kind) || kind_is_net(kind)) die("authority: a file or network grant cannot be compiled in; it comes from --allow-read, --allow-write or --allow-net");
+  cap_push(&caps, &ncaps, &capcap, kind, tag);
+  auth_last_manifest = 0;
 }
 
 void nrt_auth_comp(const uint8_t *p, uint64_t n) {
   Cap *c;
-  if (ncaps == 0) die("authority: component without a capability");
-  c = &caps[ncaps - 1];
+  if (auth_last_manifest) {
+    if (nmcaps == 0) die("authority: component without a capability");
+    c = &mcaps[nmcaps - 1];
+  } else {
+    if (ncaps == 0) die("authority: component without a capability");
+    c = &caps[ncaps - 1];
+  }
   c->comp = (Str *)realloc(c->comp, (c->ncomp + 1) * sizeof(Str));
   if (c->comp == NULL) die("out of memory");
   c->comp[c->ncomp].p = p;
@@ -2209,46 +2239,346 @@ static void deny_native(const uint8_t *op, uint64_t n, const char *err, const St
   }
 }
 
-/* A grant made at run time by the operator (WG-6426): `--allow-read DIR`, `--allow-write DIR`.  The
- * root must be accepted by parse_native; its components are copied.  Returns 1 on success. */
-static int nrt_grant_root(uint64_t kind, const char *path) {
-  Str *cs = NULL;
-  uint64_t nc = 0, i;
-  Str bad;
-  const char *err;
-  if (!parse_native((const uint8_t *)path, strlen(path), &cs, &nc, &bad, &err)) return 0;
-  nrt_auth_cap(kind, 2);
-  for (i = 0; i < nc; i++) {
+/* ---- startup authority (WG-6427, Noema.Authority.Startup) ----
+ *
+ * The grants of a run come from the command line and from nowhere else: `--allow-read DIR`,
+ * `--allow-write DIR` and `--allow-net HOST:PORT`.  No switch, no grant.  The switches are read
+ * (syntax checked, `nrt_take_switches`) before the program's prologue has installed its embedded
+ * authority manifest; the prologue's last call, `nrt_auth_done`, admits each switch against the
+ * manifest, in order, and installs the grants of the admitted ones.  A switch that exceeds the
+ * manifest ends the run before the program does anything, with exit code 15 and the named error
+ * `authority-manifest-exceeded`.  The texts are those of `Noema.Authority.StartupError.render`. */
+
+#define SW_READ 0
+#define SW_WRITE 1
+#define SW_NET 2
+static const char *const sw_flag[3] = { "--allow-read", "--allow-write", "--allow-net" };
+static const uint64_t sw_kinds_read[2] = { 24, 28 };
+static const uint64_t sw_kinds_write[3] = { 25, 26, 27 };
+
+static char sw_msg[4096];
+static const char *sw_fail(const char *a, const char *b, const char *c, const char *d) {
+  snprintf(sw_msg, sizeof sw_msg, "%s%s%s%s", a, b, c, d);
+  return sw_msg;
+}
+
+/* a switch read from the command line, awaiting the manifest */
+typedef struct { int sw; char *value; } Pending;
+static Pending *pend = NULL;
+static uint64_t npend = 0, pendcap = 0;
+static int man_done = 0;
+
+/* ---- Noema.Authority.parseNetGrant (the syntax of `--allow-net`) ---- */
+
+static int ng_is_digit(uint8_t c) { return c >= '0' && c <= '9'; }
+
+/* parseIPv4: four fields, each a canonical decimal 0 to 255 */
+static int ng_ipv4(const char *t) {
+  int fields = 0;
+  const char *p = t;
+  for (;;) {
+    const char *q = p;
+    unsigned long v = 0;
+    size_t len;
+    while (*q && *q != '.') { if (!ng_is_digit((uint8_t)*q)) return 0; if (v < 1000) v = v * 10 + (unsigned)(*q - '0'); q++; }
+    len = (size_t)(q - p);
+    if (len == 0 || v > 255 || (len > 1 && *p == '0')) return 0;
+    fields++;
+    if (*q == 0) break;
+    p = q + 1;
+  }
+  return fields == 4;
+}
+
+static int ng_valid_label(const char *p, size_t n) {
+  if (n == 0 || n > 63) return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = p[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return 0;
+  }
+  return p[0] != '-' && p[n - 1] != '-';
+}
+
+/* parseHost: 1 a host name, 2 an IPv4 literal, 3 an IPv6 literal; 0 refused, `*why` the text */
+static int ng_host(const char *s, const char **why) {
+  char t[512];
+  size_t n = strlen(s), i;
+  if (n >= sizeof t) {
+    const char *l = strrchr(s, '.');
+    l = l ? l + 1 : s;
+    *why = s[0] == '[' ? "malformed IPv6 literal"
+         : ng_is_digit((uint8_t)l[0]) ? "numeric host is not a canonical dotted-quad IPv4 literal" : "invalid host name";
+    return 0;
+  }
+  for (i = 0; i < n; i++) t[i] = (s[i] >= 'A' && s[i] <= 'Z') ? (char)(s[i] + 32) : s[i];
+  t[n] = 0;
+  if (n == 0) { *why = "empty host"; return 0; }
+  if (t[0] == '[') {
+    int colon = 0, ok = n >= 2 && t[n - 1] == ']';
+    if (ok) {
+      size_t inner = n - 2;
+      for (i = 1; i + 1 < n; i++) {
+        char c = t[i];
+        if (c == ':') colon = 1;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == ':' || c == '.')) ok = 0;
+      }
+      if (!colon || inner > 45) ok = 0;
+    }
+    if (!ok) { *why = "malformed IPv6 literal"; return 0; }
+    return 3;
+  }
+  {
+    const char *last = strrchr(t, '.');
+    last = last ? last + 1 : t;
+    if (ng_is_digit((uint8_t)last[0])) {
+      if (!ng_ipv4(t)) { *why = "numeric host is not a canonical dotted-quad IPv4 literal"; return 0; }
+      return 2;
+    }
+    if (n <= 253) {
+      const char *p = t;
+      int ok = 1;
+      for (;;) {
+        const char *q = strchr(p, '.');
+        size_t len = q ? (size_t)(q - p) : strlen(p);
+        if (!ng_valid_label(p, len)) { ok = 0; break; }
+        if (!q) break;
+        p = q + 1;
+      }
+      if (ok) return 1;
+    }
+    *why = "invalid host name";
+    return 0;
+  }
+}
+
+/* Noema.Authority.parseNetGrant: NULL when `s` is a well-formed HOST:PORT, else the Lean message */
+static const char *ng_parse(const char *s) {
+  char host[512];
+  const char *port;
+  size_t hn;
+  const char *why = NULL;
+  if (s[0] == '[') {
+    const char *e = strstr(s, "]:");
+    if (e == NULL || strstr(e + 2, "]:") != NULL) return "expected HOST:PORT";
+    hn = (size_t)(e - s) + 1;
+    port = e + 2;
+  } else {
+    const char *c = strchr(s, ':');
+    if (c == NULL || strchr(c + 1, ':') != NULL) return "expected HOST:PORT";
+    hn = (size_t)(c - s);
+    port = c + 1;
+  }
+  {
+    size_t pl = strlen(port), i;
+    unsigned long v = 0;
+    int ok = pl > 0 && pl <= 5 && !(pl > 1 && port[0] == '0');
+    for (i = 0; ok && i < pl; i++) { if (!ng_is_digit((uint8_t)port[i])) ok = 0; else v = v * 10 + (unsigned)(port[i] - '0'); }
+    if (!ok || v < 1 || v > 65535) return "port must be a decimal number from 1 to 65535";
+  }
+  if (hn >= sizeof host) return "invalid host name";
+  memcpy(host, s, hn);
+  host[hn] = 0;
+  if (host[0] == '*' && host[1] == '.') {
+    if (ng_host(host + 2, &why) != 1) return "a wildcard host must be *.name";
+    return NULL;
+  }
+  return ng_host(host, &why) ? NULL : why;
+}
+
+/* ---- the manifest ---- */
+
+/* a manifest capability of `kind` (any scope) mentions the kind */
+static int man_has_kind(uint64_t kind) {
+  for (uint64_t i = 0; i < nmcaps; i++) if (mcaps[i].kind == kind) return 1;
+  return 0;
+}
+
+/* Noema.Authority.Capability.within for a path root `cs`: some manifest capability of the kind is
+ * `any`, or a path whose root is a prefix of `cs` */
+static int man_covers(uint64_t kind, const Str *cs, uint64_t n) {
+  for (uint64_t i = 0; i < nmcaps; i++) {
+    if (mcaps[i].kind != kind) continue;
+    if (mcaps[i].tag == 0) return 1;
+    if (mcaps[i].tag == 2 && within(mcaps[i].comp, mcaps[i].ncomp, cs, n)) return 1;
+  }
+  return 0;
+}
+
+/* The grant of one kind on the root `cs`: installed in `caps` */
+static void grant_root(uint64_t kind, const Str *cs, uint64_t nc) {
+  Cap *c = cap_push(&caps, &ncaps, &capcap, kind, 2);
+  c->comp = (Str *)malloc(nc * sizeof(Str));
+  if (c->comp == NULL) die("out of memory");
+  for (uint64_t i = 0; i < nc; i++) {
     uint8_t *copy = (uint8_t *)malloc(cs[i].n + 1);
     if (copy == NULL) die("out of memory");
     memcpy(copy, cs[i].p, cs[i].n);
-    nrt_auth_comp(copy, cs[i].n);
+    c->comp[i].p = copy;
+    c->comp[i].n = cs[i].n;
   }
+  c->ncomp = nc;
+}
+
+/* the refusal of a switch that exceeds the manifest (Noema.Authority.StartupError.exceedsManifest) */
+static const char *exceeds_msg(const Pending *s) {
+  snprintf(sw_msg, sizeof sw_msg,
+           "authority-manifest-exceeded: %s %s asks for more than this executable's authority manifest allows",
+           sw_flag[s->sw], s->value);
+  return sw_msg;
+}
+
+/* Noema.Authority.admit and the installation of one switch.  NULL: admitted and installed; else the
+ * error text.  A capability of a kind the manifest never mentions is dropped; every other one must
+ * lie within the manifest, and at least one must remain. */
+static const char *apply_switch(const Pending *s) {
+  Str *cs = NULL;
+  uint64_t nc = 0, kept = 0;
+  Str bad;
+  const char *err;
+  const uint64_t *kinds = s->sw == SW_READ ? sw_kinds_read : sw_kinds_write;
+  uint64_t nk = s->sw == SW_READ ? 2 : 3;
+  int within_all = 1;
+  /* the C backend decides no network operation: its manifest holds no network capability */
+  if (s->sw == SW_NET) return exceeds_msg(s);
+  if (!parse_native((const uint8_t *)s->value, strlen(s->value), &cs, &nc, &bad, &err)) return exceeds_msg(s);
+  for (uint64_t i = 0; i < nk; i++) {
+    if (!man_has_kind(kinds[i])) continue;
+    kept++;
+    if (!man_covers(kinds[i], cs, nc)) within_all = 0;
+  }
+  if (within_all && kept > 0)
+    for (uint64_t i = 0; i < nk; i++) if (man_has_kind(kinds[i])) grant_root(kinds[i], cs, nc);
   free(cs);
+  return within_all && kept > 0 ? NULL : exceeds_msg(s);
+}
+
+static void pend_push(int sw, const char *value) {
+  if (npend == pendcap) {
+    pendcap = pendcap ? 2 * pendcap : 4;
+    pend = (Pending *)realloc(pend, pendcap * sizeof(Pending));
+    if (pend == NULL) die("out of memory");
+  }
+  pend[npend].sw = sw;
+  pend[npend].value = (char *)malloc(strlen(value) + 1);
+  if (pend[npend].value == NULL) die("out of memory");
+  strcpy(pend[npend].value, value);
+  npend++;
+}
+
+/* The syntax of one switch: NULL when well formed, else the Lean message (Noema.Authority.switchGrants) */
+static char syn_msg[1024];
+static const char *switch_syntax(int sw, const char *value) {
+  Str *cs = NULL;
+  uint64_t nc = 0;
+  Str bad;
+  const char *err = NULL;
+  uint8_t *q;
+  uint64_t ql;
+  if (sw == SW_NET) return ng_parse(value);
+  if (parse_native((const uint8_t *)value, strlen(value), &cs, &nc, &bad, &err)) { free(cs); return NULL; }
+  if (err != NULL) return err;
+  quote_bytes(&bad, &q, &ql);
+  snprintf(syn_msg, sizeof syn_msg, "rejected path component %.*s", (int)ql, (const char *)q);
+  free(q);
+  return syn_msg;
+}
+
+/* The embedded manifest as text (Noema.Authority.Policy.render): the capabilities it holds, in order */
+static void print_caps(FILE *f, const Cap *cs, uint64_t n) {
+  fputc('[', f);
+  for (uint64_t i = 0; i < n; i++) {
+    if (i) fputc(',', f);
+    fprintf(f, "{\"op\":\"%s\",\"scope\":", kind_ops[cs[i].kind]);
+    if (cs[i].tag == 0) fputs("{\"any\":true}", f);
+    else if (cs[i].tag == 1) fputs("{\"unscoped\":true}", f);
+    else {
+      fputs("{\"path\":\"", f);
+      for (uint64_t j = 0; j < cs[i].ncomp; j++) {
+        if (j) fputc('/', f);
+        fwrite(cs[i].comp[j].p, 1, (size_t)cs[i].comp[j].n, f);
+      }
+      fputs("\"}", f);
+    }
+    fputc('}', f);
+  }
+  fputc(']', f);
+}
+
+static int print_authority = 0;
+
+/* The last call of the program's prologue: the manifest is complete, so every switch read so far is
+ * admitted against it (or the run ends), and later switches are admitted as they arrive. */
+void nrt_auth_done(void) {
+  man_done = 1;
+  if (print_authority) {
+    fputs("{\"authorityManifest\":", stdout);
+    print_caps(stdout, mcaps, nmcaps);
+    fputs("}\n", stdout);
+    fflush(stdout);
+    nrt_exit(0);
+  }
+  for (uint64_t i = 0; i < npend; i++) {
+    const char *e = apply_switch(&pend[i]);
+    if (e != NULL) { fprintf(stderr, "noema runtime: %s\n", e); fflush(stderr); nrt_exit(15); }
+  }
+  npend = 0;
+}
+
+/* Drops everything a program installed (a batch of programs in one process starts each one afresh). */
+void nrt_authority_reset(void) {
+  ncaps = 0;
+  nmcaps = 0;
+  npend = 0;
+  man_done = 0;
+  auth_last_manifest = 0;
+}
+
+/* The grants of the grant set, as text (the same rendering as the manifest). */
+void nrt_print_grants(FILE *f) { print_caps(f, caps, ncaps); }
+
+/* The switch of an embedding host (`noema_fx_allow_read`, a library build): the same admission. */
+static int nrt_allow(int sw, const char *dir) {
+  Pending p;
+  if (switch_syntax(sw, dir) != NULL) return 0;
+  if (!man_done) { pend_push(sw, dir); return 1; }
+  p.sw = sw;
+  p.value = (char *)dir;
+  {
+    const char *e = apply_switch(&p);
+    if (e != NULL) { fprintf(stderr, "noema runtime: %s\n", e); return 0; }
+  }
   return 1;
 }
 
 /* `--allow-read DIR`: host.file.read (24) and host.file.readbegin (28) under DIR. */
-int nrt_allow_read(const char *dir) { return nrt_grant_root(24, dir) && nrt_grant_root(28, dir); }
+int nrt_allow_read(const char *dir) { return nrt_allow(SW_READ, dir); }
 /* `--allow-write DIR`: host.file.write (25), move (26) and remove (27) under DIR. */
-int nrt_allow_write(const char *dir) {
-  return nrt_grant_root(25, dir) && nrt_grant_root(26, dir) && nrt_grant_root(27, dir);
-}
+int nrt_allow_write(const char *dir) { return nrt_allow(SW_WRITE, dir); }
 
-/* Consume the access switches of a command line: `--allow-read DIR`, `--allow-write DIR` (each may
- * repeat).  Other arguments are kept in order.  `--allow-net` is refused: there is no network
- * executor.  Returns 0 or a message for a refused switch; `*argc` is the new count. */
+/* Consume the access switches of a command line (Noema.Authority.parseArgs): `--allow-read DIR`,
+ * `--allow-write DIR`, `--allow-net HOST:PORT` (each may repeat), and `--print-authority` (print the
+ * embedded manifest and exit).  Any other `--allow-` argument is refused; the other arguments are
+ * kept in order.  Returns NULL or the text of the first refused switch; `*argc` is the new count. */
 const char *nrt_take_switches(int *argc, char **argv) {
   int out = 1;
   for (int i = 1; i < *argc; i++) {
-    if (strcmp(argv[i], "--allow-read") == 0 || strcmp(argv[i], "--allow-write") == 0) {
-      int write = argv[i][8] == 'w';
-      if (i + 1 >= *argc) return "a switch needs a directory";
+    int sw = -1;
+    for (int k = 0; k < 3; k++) if (strcmp(argv[i], sw_flag[k]) == 0) sw = k;
+    if (sw >= 0) {
+      const char *why;
+      if (i + 1 >= *argc) return sw_fail(sw_flag[sw], " needs a value", "", "");
       i++;
-      if (!(write ? nrt_allow_write(argv[i]) : nrt_allow_read(argv[i])))
-        return "a granted directory must be an absolute drive-lettered or UNC path without '..', streams or device names";
-    } else if (strcmp(argv[i], "--allow-net") == 0) {
-      return "network access is not available: this runtime has no network executor";
+      why = switch_syntax(sw, argv[i]);
+      if (why != NULL) {
+        snprintf(sw_msg, sizeof sw_msg, "%s %s: %s", sw_flag[sw], argv[i], why);
+        return sw_msg;
+      }
+      if (!man_done) pend_push(sw, argv[i]);
+      else if (!nrt_allow(sw, argv[i])) return "authority-manifest-exceeded";
+    } else if (strncmp(argv[i], "--allow-", 8) == 0) {
+      return sw_fail("unknown access switch ", argv[i], "", "");
+    } else if (strcmp(argv[i], "--print-authority") == 0) {
+      print_authority = 1;
     } else argv[out++] = argv[i];
   }
   *argc = out;

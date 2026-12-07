@@ -120,6 +120,13 @@ lean_exe noemanativetest where
   root := `NoemaTests.NativeTestMain
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- Startup of a Noema-built executable (WG-6427): the C runtime's switch handling and manifest
+admission against `Noema.Authority.startup`, in the sandbox with the pinned gcc. -/
+lean_exe noemastartuptest where
+  exeName := "noema-startup-test"
+  root := `NoemaTests.StartupTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- C backend agreement (WG-6274): the ingested Noema-IR to C backend, compiled with the pinned gcc,
 agrees with the reference IR machine on every native differential case. -/
 lean_exe noemacbackendtest where

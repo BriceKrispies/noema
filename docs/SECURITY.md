@@ -883,6 +883,21 @@ denied by `authorize` before that. Runtime switches: `--allow-read DIR`, `--allo
 `nrt_take_switches` (a Noema-built executable's `main`, and the executor part's
 `noema_fx_take_switches`); `--allow-net` is refused with a message, because there is nothing to run.
 
+*Startup (WG-6427).* The grants of a Noema-built executable come from its command line and nowhere
+else: `--allow-read DIR`, `--allow-write DIR`, `--allow-net HOST:PORT`; any other `--allow-` argument is
+refused, and no switch means no grant. The build embeds an **authority manifest** (`manifestOf`: the file
+and network capabilities that the program's effect types request and its policy permits), installed by
+the prologue with kind codes or-ed with 0x100, printed by `--print-authority`, and recorded with its
+SHA-256 in the build record (`authorityRecord`). `nrt_auth_done`, the prologue's last call, admits each
+switch against it: a switch whose capabilities do not lie within the manifest (or that grants nothing the
+program can use) ends the run with exit 15 and `authority-manifest-exceeded`. A file or network grant
+compiled into a program is refused at start. Executables whose `main` is not Noema's (nyn's runtime) get
+the switches through `codegen/runtime/noema_entry.c`, linked with `-Wl,--wrap=main` by `noemanynbuild`.
+Proved: `startup_grants_from_switches`, `startup_allows_bounded`, `startup_effective_bounded`,
+`startup_no_switch_empty`, `startup_no_switch_denies`, `startup_refuses_exceeding`, `manifestOf_sound`,
+`effective_in_manifest` (axioms `propext`, `Classical.choice`, `Quot.sound` only). The C startup is
+tested against the Lean model by `noema-startup-test`.
+
 *The nyn executor.* `plugins/nyn/FxEmit.lean`, `FxDevEmit.lean` and `FxGpuEmit.lean` compile the part with
 the file kinds requested and permitted for any root and **no file root granted** (`executorGranted`,
 `executor_no_file_authority`). Started without switches it can read and write nothing. The valley's
