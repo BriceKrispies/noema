@@ -80,7 +80,7 @@ def parse (b : ByteArray) (file : String) : Except String Trace := Id.run do
       let len := arg.toNat
       let n := (len + 15) / 16
       if pos + 16 * n > b.size then break
-      let text := String.fromUTF8! (b.extract pos (pos + len))
+      let text := (String.fromUTF8? (b.extract pos (pos + len))).getD ""
       pos := pos + 16 * n
       if name == 0xFFFF then
         if lastRing < 3 then tr := { tr with ringName := tr.ringName.set! lastRing text }
@@ -151,7 +151,7 @@ def mapSyms (text : String) : Array (Nat × String) :=
 def cstring (b : ByteArray) (start limit : Nat) : String := Id.run do
   let mut e := start
   while e < limit && e < b.size && b[e]! != 0 do e := e + 1
-  return String.fromUTF8! (b.extract start e)
+  return (String.fromUTF8? (b.extract start e)).getD ""
 
 /-- The function symbols of a PE's COFF symbol table (a gcc-linked executable that was not stripped), and its image base. -/
 def coffSyms (b : ByteArray) : Array (Nat × String) × Nat := Id.run do
@@ -325,22 +325,18 @@ def samplesOf (evs : Array Ev) (ns : UInt64 → Float) (since until_ : Float) : 
 
 /-! ## Printing -/
 
-def fmtMs (ns : Float) : String :=
-  let ms := ns / 1.0e6
-  let r := (ms * 1000.0).round / 1000.0
-  let s := toString r
-  -- trim the long tail of a Float's text to three decimals
-  match s.splitOn "." with
-  | [a, b] => a ++ "." ++ (String.ofList (b.toList.take 3))
-  | _ => s
+/-- `x` with `d` decimals. -/
+def fmtNum (x : Float) (d : Nat) : String :=
+  let k := (10 : Nat) ^ d
+  let neg := x < 0
+  let n := ((if neg then -x else x) * k.toFloat).round.toUInt64.toNat
+  let frac := toString (n % k)
+  (if neg then "-" else "") ++ toString (n / k) ++ (if d == 0 then "" else "." ++ String.ofList (List.replicate (d - frac.length) '0') ++ frac)
+
+def fmtMs (ns : Float) : String := fmtNum (ns / 1.0e6) 3
 
 def pct (x total : Float) : String :=
-  if total <= 0 then "  -  " else
-  let p := (x / total * 1000.0).round / 10.0
-  let s := toString p
-  match s.splitOn "." with
-  | [a, b] => a ++ "." ++ (String.ofList (b.toList.take 1)) ++ "%"
-  | _ => s ++ "%"
+  if total <= 0 then "-" else fmtNum (x / total * 100.0) 1 ++ "%"
 
 def padL (n : Nat) (s : String) : String := String.ofList (List.replicate (n - s.length) ' ') ++ s
 def padR (n : Nat) (s : String) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -381,8 +377,11 @@ def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Ar
   let ns := mkClock tr.clocks
   let nn := 512
   let a := analyse tr.events[0]! ns (cfg.since * 1.0e9) (cfg.until_ * 1.0e9) nn
-  let samples := samplesOf tr.events[1]! ns (cfg.since * 1.0e9) (cfg.until_ * 1.0e9)
+  let allSamples := samplesOf tr.events[1]! ns (cfg.since * 1.0e9) (cfg.until_ * 1.0e9)
   let wall := a.last - a.first
+  -- only the samples inside the program thread's window name its time; the ones before and after are counted apart
+  let samples := allSamples.filter fun s => s.t >= a.first && s.t <= a.last
+  let outsideWindow := allSamples.size - samples.size
   let mut out : Array String := #[]
   out := out.push (s!"trace {tr.file}: {tr.records} records, {if tr.stopped then "complete" else "truncated (no end record)"}, image base {String.ofList (Nat.toDigits 16 tr.imageBase)} size {tr.imageSize}")
   out := out.push (s!"rings: " ++ ", ".intercalate ((List.range 3).map fun i => s!"{tr.ringName[i]!} (thread {tr.ringTid[i]!}, {tr.events[i]!.size} events, {tr.drops[i]!} dropped)"))
@@ -419,11 +418,11 @@ def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Ar
   let nsamp := samples.size
   let gapNamed : Float := if gapN == 0 then 0 else a.gap * (gapN - unnamed).toFloat / gapN.toFloat
   let covered := a.inSpans + (if gapN == 0 then 0 else gapNamed)
-  out := out.push (s!"   samples: {nsamp} (one per {if nsamp == 0 then "-" else fmtMs (wall / nsamp.toFloat)} ms), {gapN} outside every span, {unnamed} of those with no symbol")
+  out := out.push (s!"   samples in the window: {nsamp} (one per {if nsamp == 0 then "-" else fmtMs (wall / nsamp.toFloat)} ms), {gapN} outside every span, {unnamed} of those with no symbol; {outsideWindow} more fell before the first or after the last event")
   out := out.push (s!"   named: spans {fmtMs a.inSpans} ms + symbolised samples in the gaps {fmtMs gapNamed} ms = {fmtMs covered} ms = {pct covered wall} of the wall")
   -- top down
   out := out.push ("")
-  out := out.push (s!"-- top-down: spans by call path (total ms, share of the wall, self ms, count); shares below {cfg.minPct}% and depths below {cfg.depth} are folded")
+  out := out.push (s!"-- top-down: spans by call path (total ms, share of the wall, self ms, count); shares below {fmtNum cfg.minPct 1}% and depths below {cfg.depth} are folded")
   let kids (parent : Nat) : Array Nat := Id.run do
     let mut ks : Array Nat := #[]
     for i in [1:a.nodes.size] do
@@ -456,7 +455,7 @@ def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Ar
   let sorted := names.qsort fun x y => a.byName[x]!.self > a.byName[y]!.self
   for i in sorted.toList.take cfg.top do
     let s := a.byName[i]!
-    out := out.push (s!"{padR 36 (nameOf tr i)} {padL 12 (fmtMs s.self)} ms {padL 6 (pct s.self wall)}  x{padL 9 (toString s.count)}  mean {padL 9 (toString ((s.total / s.count.toFloat / 1000.0).round))} us  max {padL 10 (fmtMs s.maxDur)} ms  (inclusive {fmtMs s.total} ms)")
+    out := out.push (s!"{padR 36 (nameOf tr i)} {padL 12 (fmtMs s.self)} ms {padL 6 (pct s.self wall)}  x{padL 9 (toString s.count)}  mean {padL 9 (fmtNum (s.total / s.count.toFloat / 1000.0) 1)} us  max {padL 10 (fmtMs s.maxDur)} ms  (inclusive {fmtMs s.total} ms)")
   -- samples
   out := out.push ("")
   out := out.push (s!"-- samples by function, self (instruction pointer; system code by its caller): {nsamp} samples")
@@ -476,28 +475,39 @@ def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Ar
     out := out.push (s!"  {padR 40 (if i == 0 then "(outside every span)" else nameOf tr (i - 1))} {padL 8 (toString bySpan[i]!)} {padL 6 (pct bySpan[i]!.toFloat nsamp.toFloat)}")
   -- timeline
   out := out.push ("")
-  out := out.push (s!"-- timeline: per {cfg.bucket} s of the program thread, the time in spans and outside them (gaps), and the busiest top-level span")
+  out := out.push (s!"-- timeline: per {fmtNum cfg.bucket 0} s of the program thread, the time in spans and outside them (gaps), and the busiest top-level span")
   let nb := if wall <= 0 then 0 else ((wall / (cfg.bucket * 1.0e9)).ceil).toUInt64.toNat
   let mut inB : Array Float := Array.replicate nb 0
   let mut topB : Array (Std.HashMap Nat Float) := Array.replicate nb {}
+  let bw := cfg.bucket * 1.0e9
   for sp in a.spans do
     if sp.depth == 0 then
-      let b := ((sp.start - a.first) / (cfg.bucket * 1.0e9)).toUInt64.toNat
-      if b < nb then
-        inB := inB.modify b (· + sp.dur)
-        topB := topB.modify b fun m => m.insert sp.name (m.getD sp.name 0 + sp.dur)
+      let mut t0 := sp.start - a.first
+      let t1 := t0 + sp.dur
+      while t0 < t1 do
+        let b := (t0 / bw).toUInt64.toNat
+        if b >= nb then break
+        let edge := (b + 1).toFloat * bw
+        let part := (if t1 < edge then t1 else edge) - t0
+        inB := inB.modify b (· + part)
+        topB := topB.modify b fun m => m.insert sp.name (m.getD sp.name 0 + part)
+        t0 := t0 + part
   for b in [0:nb] do
     let w := if b + 1 == nb then wall - b.toFloat * cfg.bucket * 1.0e9 else cfg.bucket * 1.0e9
     let best := topB[b]!.toArray.qsort fun x y => x.2 > y.2
     let top := match best[0]? with | some (nm, d) => s!"{nameOf tr nm} {fmtMs d} ms" | none => "-"
-    out := out.push (s!"  {padL 4 (toString (b.toFloat * cfg.bucket))} s: spans {padL 10 (fmtMs inB[b]!)} ms  gaps {padL 10 (fmtMs (w - inB[b]!))} ms  {padL 6 (pct (w - inB[b]!) w)} outside   top: {top}")
+    out := out.push (s!"  {padL 5 (fmtNum (b.toFloat * cfg.bucket) 0)} s: spans {padL 10 (fmtMs inB[b]!)} ms  gaps {padL 10 (fmtMs (w - inB[b]!))} ms  {padL 6 (pct (w - inB[b]!) w)} outside   top: {top}")
   -- counters
   out := out.push ("")
   out := out.push (s!"-- counters (last value, maximum, updates)")
   for (nm, v, mx, _, n) in a.counters do
     out := out.push (s!"  {padR 28 (nameOf tr nm)} last {padL 14 (toString v.toUInt64)} max {padL 14 (toString mx.toUInt64)} x{n}")
   out := out.push ("")
-  out := out.push (s!"-- the telemetry's own cost: drops program {tr.drops[0]!}, sampler {tr.drops[1]!}, telemetry {tr.drops[2]!}")
+  -- the sampler's stall: the last cumulative reading it wrote (ticks / 4096), converted by the trace's clock
+  let stallV := (tr.events[1]!.filter fun e => e.kind == kCount).back?.map (·.arg.toNat) |>.getD 0
+  let t0 : UInt64 := if tr.clocks.isEmpty then 0 else tr.clocks[0]!.1
+  let stallNs := ns (t0 + (stallV * 4096).toUInt64) - ns t0
+  out := out.push (s!"-- the telemetry's own cost: the sampler held the program thread suspended for at most {fmtMs stallNs} ms ({pct stallNs wall} of the wall) over {nsamp} samples (mean {if nsamp == 0 then "-" else fmtNum (stallNs / nsamp.toFloat / 1000.0) 1} us each); drops: program {tr.drops[0]!}, sampler {tr.drops[1]!}, telemetry {tr.drops[2]!}; {tr.events[0]!.size} span and counter records on the program thread")
   return ("\n".intercalate out.toList, a, samples)
 
 /-! ## Chrome / Perfetto trace-event JSON -/

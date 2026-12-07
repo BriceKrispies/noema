@@ -1,5 +1,6 @@
 import NoemaShell.ExecMethods
 import NoemaShell.Harness
+import NoemaShell.TelReport
 import NynPlugin.Verdict
 /-!
 # Render harness of the nyn plugin: `render.poses`, `render.compare`, `render.sheet`, `render.environment`
@@ -116,6 +117,27 @@ def envRecord (exe world spv ncam scene : System.FilePath) (stage : List System.
 
 /-! ## render.poses -/
 
+/-- The telemetry of a run (WG-6472): the report of the trace the program wrote (`--telemetry`), its Chrome / Perfetto
+JSON, both stored in the run directory next to the trace.  The symbols are the executable's own COFF table and the link
+map the build wrote beside it (`<name>.link.map`). -/
+def telemetryAfter (exe trace : System.FilePath) (lay : Layout) : IO (List (String × J)) := do
+  let note (m : String) : IO (List (String × J)) :=
+    pure [("telemetry", .obj [("requested", .bool true), ("ok", .bool false), ("note", .str m)])]
+  unless ← trace.pathExists do
+    return ← note s!"the program wrote no trace {trace}: the file was refused or the run ended first (see the log)"
+  let mapFile := exe.withExtension "link.map"
+  let report := lay.run / "telemetry-report.txt"
+  let chrome := lay.run / "telemetry.chrome.json"
+  let hasMap ← mapFile.pathExists
+  let cfg : TelReport.Cfg := { file := trace.toString, exe := some exe.toString, chrome := some chrome.toString, map := (if hasMap then some mapFile.toString else none) }
+  match ← TelReport.run cfg with
+  | .error e => note e
+  | .ok text =>
+    IO.FS.writeFile report text
+    pure [("telemetry", .obj [("requested", .bool true), ("ok", .bool true), ("trace", .str trace.toString),
+      ("traceSha256", .str (← sha256File trace)), ("report", .str report.toString), ("chrome", .str chrome.toString),
+      ("symbols", .str (if cfg.map.isSome then "executable and link map" else "executable"))])]
+
 def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT.run do
   let exe ← argPath p "exe"
   let world ← argPath p "world"
@@ -131,6 +153,8 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
   let useLock := optBool p "gpuLock" true
   let mode := optStr p "mode" "serve"
   let requireNoemaBuilt := optBool p "requireNoemaBuilt" true
+  let telemetry := optBool p "telemetry" false
+  let telemetryHz := optNat p "telemetryHz" 1000
   unless mode == "serve" || mode == "stills" do throw (eParams, "mode must be \"serve\" or \"stills\"", .null)
   let launcher := match p.get? "launcher" with
     | some (.str s) => System.FilePath.mk s
@@ -176,12 +200,17 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
           "-Ncam", (lay.inDir / ncamName).toString, "-Scene", (lay.inDir / sceneName).toString,
           "-Size", size, "-Warmup", toString warmup,
           "-Stage", ";".intercalate (stage.map (·.toString)), "-MemBytes", toString mem, "-CpuMs", toString cpuMs,
-          "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]))
+          "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]) ++
+          (if telemetry then ["-Telemetry", "-TelemetryHz", toString telemetryHz] else []))
       else
-        .oneShot ["--allow-read", world.toString, "--allow-read", spv.toString, "--allow-read", lay.inDir.toString,
+        .oneShot (["--allow-read", world.toString, "--allow-read", spv.toString, "--allow-read", lay.inDir.toString,
           "--allow-write", lay.outDir.toString, world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
           "--scene-file", (lay.inDir / sceneName).toString, "--size", size, "--stills",
-          "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString],
+          "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString] ++
+          (if telemetry then ["--telemetry", (lay.outDir / "telemetry.ntel").toString, "--telemetry-hz", toString telemetryHz] else [])),
+    afterRun := fun lay =>
+      if telemetry then telemetryAfter exe (if mode == "serve" then lay.run / "serve" / "telemetry.ntel" else lay.outDir / "telemetry.ntel") lay
+      else pure [],
     nextMethods := ["render.compare", "render.sheet"] }
   ExceptT.mk (Harness.run cfg)
 
@@ -395,7 +424,7 @@ def renderSheet (p : J) : IOR := do
 /-! ## Registration -/
 
 def descriptions : List (String × String) :=
-  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher, requireNoemaBuilt (true: the executable needs a provenance record <exe>.provenance.json naming Noema as its builder and not a known nyn-built hash). The launcher and the supervisor must be the files pinned in plugins/nyn/pins/render.json. Returns PNG sha256s, the environment record (exe, spv, world listing, scene and camera, DLLs, GPU, driver files), sandbox flags and the log path. Writes the sealed record result.json (with env.json) in the run directory."),
+  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, telemetry (false; true passes --telemetry to the program and stores the trace, a report and a Chrome/Perfetto JSON in the run directory: telemetry-report.txt, telemetry.chrome.json, serve/telemetry.ntel; telemetryHz 1000 is the sampling rate), mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher, requireNoemaBuilt (true: the executable needs a provenance record <exe>.provenance.json naming Noema as its builder and not a known nyn-built hash). The launcher and the supervisor must be the files pinned in plugins/nyn/pins/render.json. Returns PNG sha256s, the environment record (exe, spv, world listing, scene and camera, DLLs, GPU, driver files), sandbox flags and the log path. Writes the sealed record result.json (with env.json) in the run directory."),
    ("render.compare", "Compare the PNGs of a render.poses run with a golden manifest (lines '<sha256> *name', section '## png'). Params: run (the run directory returned by render.poses), manifest, env (optional golden environment JSON; a golden field that is absent or null is unpinned). The hashes and the environment come only from the run's sealed record; a directory that is not a run record (for example copied golden PNGs) is refused, and so is a run whose PNGs changed since it was recorded. Verdict identical | different | proved-nothing (an environment difference, an unpinned golden field, a subject without accepted Noema provenance, a missing pose or nothing compared); the reasons are listed; exitCode 0 | 1 | 2. The golden fixes the environment; the run's executable is the subject: it must be the recorded file and carry <exe>.provenance.json naming Noema and its hash. CPU only."),
    ("render.sheet", "Contact sheet of a directory of renders by running contact_sheet.py. Params: dir, out (default <dir>/../sheet.png), script."),
    ("render.environment", "The environment record of given inputs without a run (the record render.poses writes). Params: exe, world, spv, ncam, scene, stage [dll paths], size, warmup. CPU only.")]

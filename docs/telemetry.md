@@ -224,6 +224,80 @@ Findings:
   to loading the Noema oleans or to elaborating the obligation needs spans inside the checker, which are not
   there. That is the next thing to instrument if the proof checks are to be sped up.
 
+## Profiling a Noema-built program (WG-6472)
+
+The telemetry above is for Noema's own tools.  A program Noema built (the valley's `exec.o`: nyn's executor made from Noema
+definitions and C, `plugins/nyn/runtime`, `codegen/runtime`) has its own, in `codegen/runtime/noema_tel.c`, because the
+runtime may not import a clock and a program's main thread must not format, allocate or write.  Off by default: no thread
+is started and a span edge is one byte test.
+
+**Switch.**  `--telemetry FILE [--telemetry-hz N]` on the program's command line (the switches are read next to
+`--allow-*`).  FILE must lie under an `--allow-write` directory: it is opened by the same gate-checked opener as every file
+the program writes, and a refused file prints `noema runtime: --telemetry ...: ... telemetry is off` and runs on.  `N` is
+the sampling rate, 1000 by default.  Telemetry starts when the program first calls into the executor (the grants are in
+place), and ends at exit.  (`Noema.Telemetry.splitSwitch` leaves the arguments after `--` alone, so the sandbox driver
+passes the program its switch.)
+
+**Threads.**
+
+| thread | does | ring |
+|---|---|---|
+| program (the thread that reaches the executor) | writes span and counter events | 0, 4 MiB |
+| sampler | every 1/N s: suspend the program thread, read its instruction pointer and 512 words above its stack pointer, resume; keeps nothing but the words | 1, 512 KiB |
+| telemetry | drains the three rings into the file, writes a clock pair every 200 ms, flushes every 250 ms | 2 (its own spans) |
+
+A ring is single-producer single-consumer over fixed 16-byte events; the producer stores the event, then publishes the head
+with a release store.  It never waits: a full ring counts a drop (reported) and returns.  Nothing is formatted, allocated or
+written on the program thread.  The drain thread writes the file; an unfinished file (the process was killed) is valid up to
+its last record.
+
+**Event (16 bytes, little endian).**  `u64 t` (TSC ticks) | `u16 name` | `u8 kind` | `u8 ring` | `u32 arg`.  Kinds: 1 begin,
+2 end (`arg`: a size, a count or a kind, per span), 3 counter, 4 sample (`arg`: instruction pointer minus the image base,
+`0xFFFFFFFF` outside the image; `name`: the frames that follow), 5 frame (`arg`: a return address minus the image base), 6
+name definition (followed by the text in raw 16-byte records), 7 ring definition, 8/9 clock reading (TSC then QPC
+nanoseconds), 10 drops, 11 end, 12 image (size, then base).  The file starts with `NMATEL01`.  The time of an event is its
+TSC mapped by the clock readings, piecewise linearly.
+
+**Spans.**  The window pump, input and window step (`win.*`, `exec.window_step`), `exec.dispatch`, one span per command
+family (`exec.family.N`, `arg`: the command kind), `exec.take_results` and its delivery, `exec.submit_batch` and one per
+effect operation (`exec.request.opN`), the Lean entry calls (`lean.fx_call`, `lean.fx_call_heap`, `lean.device_entry`), the
+device command by kind (`dev.command.kindN`), its file requests (`dev.files`, `dev.read_file`), the glue's marshalling
+(`glue.bytes_to_array`, `glue.array_to_bytes`, `glue.plan_words`), the machine (`machine.exec`, one `machine.opN` per plan
+operation, `machine.queue_submit`, `machine.fence_wait`, `machine.staging_copy`, `machine.file_read`), the file executor
+(`file.op`, `arg`: the kind) and the collector (`gc.collect` with `gc.mark` and `gc.sweep`).  Counters: collector live,
+allocated and footprint (KiB) at each collection, the windows run, the events queued per step, the file's size, drops.  What
+no span covers is named by the sampler.
+
+**Report.**  `noema-telreport TRACE [--exe prog.exe] [--map prog.link.map] [--chrome OUT.json] [--since S] [--until S]
+[--top N] [--depth D] [--min-pct P] [--bucket S] [--chrome-min-us U]` (`lake build noematelreport`).  Symbols: the
+executable's COFF table (every function, statics included) and the link map's global symbols
+(`<name>.link.map`, written by the build).  It prints, for the program thread:
+
+* the accounting: wall, time inside spans, time outside every span, and `named`, the share of the wall that is a span or a
+  symbolised sample (the criterion of WG-6472: at least 95%);
+* the top-down tree of spans by call path (total, share, self, count) and, under it, the outside-span time by the function
+  the sampler found (a sample in system or driver code is named by its caller in the image: `(system code) via f`);
+* the bottom-up table: span names by self time, with count, mean and longest;
+* samples by function (self and inclusive; inclusive uses the return addresses found above the stack pointer, a heuristic
+  that can be fooled by stale words), and by innermost span;
+* a timeline in buckets (`--bucket`), the counters, and the telemetry's own cost: the longest the sampler can have held the
+  program thread suspended, and the drops.
+
+`--chrome` writes Chrome trace-event JSON (spans, counters, one 'X' event per sample on the sampler's track): open it in
+`ui.perfetto.dev` or `chrome://tracing`.  Spans shorter than `--chrome-min-us` (20) are left out of the JSON.
+
+**Harness.**  `render.poses` with `telemetry: true` (and `telemetryHz`) passes the switch (the supervisor's `-Telemetry`,
+or the one-shot's arguments) and stores `serve/telemetry.ntel`, `telemetry-report.txt` and `telemetry.chrome.json` in the run
+directory; the sealed record gets a `telemetry` field with their paths and the trace's hash.
+
+**The replay.**  `scripts/devtel.sh [RUNS [HZ]]` runs the device replay (no GPU) with and without the switch, under the sandbox
+driver with an 8 GiB cap, and prints the overhead; the last trace stays in `out/devcalls/tel.ntel`.
+
+**PE policy.**  The telemetry is in the unit `nyn_effects`, the executor role.  `Noema.Pe.telemetryExtra` is every OS
+function it adds to `nynExecutorAllow`: `GetCurrentThread`, `GetCurrentThreadId`, `DuplicateHandle`, `SuspendThread`,
+`ResumeThread`, `GetThreadContext`, `CreateWaitableTimerExW`, `SetWaitableTimer`.  Thread creation, events, the clock and the
+file open were already allowed.
+
 ## Limitations
 
 - The pure core (`Noema.*`) has no I/O, so it is timed from the shell: one span per method, not per internal

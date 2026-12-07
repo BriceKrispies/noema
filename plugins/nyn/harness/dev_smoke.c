@@ -174,6 +174,7 @@ static void kind_report(void)
 }
 
 int main(int argc, char **argv) {
+  clock_t replay_t0;
   FILE *f;
   uint8_t *buf, *p, *end;
   long long size;
@@ -224,6 +225,7 @@ int main(int argc, char **argv) {
   fclose(f);
   p = buf;
   end = buf + size;
+  replay_t0 = clock();
   while (p < end) {
     char t = (char)p[0];
     uint32_t kind = rd32(p + 1), len = rd32(p + 13);
@@ -295,6 +297,10 @@ int main(int argc, char **argv) {
       }
     }
   }
+  printf("replay: %.3f s wall over %u commands\n", (double)(clock() - replay_t0) / CLOCKS_PER_SEC, ncmd);
+#ifdef NOEMA_TEL
+  if (ntel_on) printf("telemetry: one span edge costs %.1f ns, %llu records, %llu dropped, %llu samples, the sampler held the program thread suspended for at most %.3f ms\n", ntel_edge_cost_ns(), (unsigned long long)ntel_stat_events(), (unsigned long long)ntel_stat_dropped(), (unsigned long long)ntel_stat_samples(), ntel_stat_stall_ms());
+#endif
   smoke_profile_report();
   kind_report();
   for (i = 0; i < nwant && i < ngot; i += 1) {

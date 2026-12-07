@@ -18,6 +18,9 @@
 # no GPU, no renderer. It proves the events pipe opens inside the sandbox; the supervisor then ends the run.
 # Prints `SHUTDOWN clean|pipe-closed|killed-after-quit|kill-failed|not-requested|probe-connected` (how the server ended
 # after the quit request).
+# With -Telemetry the server is started with `--telemetry <run>/serve/telemetry.ntel --telemetry-hz <TelemetryHz>` (WG-6472): the
+# program records spans, counters and samples of its main thread off the main thread; the file lies under the instance
+# directory, which is granted for writing. `render.poses` turns it into telemetry-report.txt and telemetry.chrome.json.
 # Exit status: 0 request answered `status ok` (or probe connected); 3 refused; 1 server failed; 124 timed out.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
@@ -34,6 +37,8 @@ param(
     [UInt64]$CpuMs = 600000,
     [int]$TimeoutMin = 30,
     [switch]$NoLock,
+    [switch]$Telemetry,
+    [int]$TelemetryHz = 1000,
     [switch]$PipeProbe
 )
 $ErrorActionPreference = 'Stop'
@@ -107,6 +112,7 @@ try {
         $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir)
         $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
             '--events', "\\.\pipe\$pipeName")
+        if ($Telemetry) { $a += @('--telemetry', (Join-Path $inst 'telemetry.ntel'), '--telemetry-hz', "$TelemetryHz") }
     }
     $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $Run 'sandbox.out') -RedirectStandardError (Join-Path $Run 'sandbox.err')

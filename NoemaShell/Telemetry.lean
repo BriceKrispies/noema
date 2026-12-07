@@ -60,12 +60,15 @@ end (the `Unit` argument keeps it from being evaluated before the span starts). 
   if enabledRaw () then countRaw name n.toUInt64 else pure ()
 
 /-- Removes the switch from the arguments: `--telemetry` (to `defaultPath`) or `--telemetry=PATH`,
-the last one wins. -/
+the last one wins; the arguments after a `--` are left alone. -/
 def splitSwitch (args : List String) : Except String (Option String × List String) :=
   go args none []
 where
   go : List String → Option String → List String → Except String (Option String × List String)
     | [], p, acc => .ok (p, acc.reverse)
+    -- the arguments after `--` belong to the program the tool runs (the sandbox driver's `-- PROGRAM ARGS`): a program of
+    -- its own `--telemetry FILE` (`codegen/runtime/noema_tel.c`, WG-6472) must reach it
+    | "--" :: rest, p, acc => .ok (p, acc.reverse ++ ("--" :: rest))
     | a :: rest, p, acc =>
       if a == "--telemetry" then go rest (some defaultPath) acc
       else if a.startsWith "--telemetry=" then

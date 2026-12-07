@@ -59,7 +59,8 @@ enum { NTEL_BEGIN_K = 1, NTEL_END_K = 2, NTEL_COUNT_K = 3, NTEL_SAMPLE_K = 4, NT
   X(NT_C_GCLIVE, "gc.live_kib") X(NT_C_GCALLOC, "gc.allocated_kib") X(NT_C_GCFOOT, "gc.footprint_kib") \
   X(NT_C_GCN, "gc.collections") X(NT_C_QUEUE, "exec.queue_events") X(NT_C_PLANW, "glue.plan_words") \
   X(NT_C_STAGEB, "machine.staging_kib") X(NT_DRAIN, "tel.drain") X(NT_C_DROPS, "tel.dropped") \
-  X(NT_C_FILEKIB, "tel.file_kib") X(NT_C_WINDOWS, "machine.windows") X(NT_FIXED_END, "")
+  X(NT_C_FILEKIB, "tel.file_kib") X(NT_C_WINDOWS, "machine.windows") X(NT_C_STALL, "tel.sampler_stall_ticks_x4096") \
+  X(NT_FIXED_END, "")
 enum {
 #define X(sym, str) sym,
   NTEL_NAMES(X)
@@ -99,6 +100,7 @@ static uint64_t ntel_image_base, ntel_image_size;
 static uint64_t ntel_code_lo[8], ntel_code_hi[8];
 static int ntel_ncode;
 static uint64_t ntel_stack_top, ntel_stack_low;
+static uint64_t ntel_stall_ticks;   /* the sampler's: time the program thread stood suspended, upper bound (TSC ticks) */
 
 static FILE *nfx_fopen(int kind, const wchar_t *path, const wchar_t *mode);
 
@@ -156,6 +158,7 @@ static void ntel_name_rec(uint16_t id, const char *s) {
   }
 }
 
+static uint64_t ntel_clk_tsc[2], ntel_clk_ns[2]; /* the first and the last reading */
 static void ntel_clock_pair(void) {
   LARGE_INTEGER f, a, b;
   uint64_t tsc, ns;
@@ -167,6 +170,8 @@ static void ntel_clock_pair(void) {
     uint64_t q = ((uint64_t)a.QuadPart + (uint64_t)b.QuadPart) / 2u, fq = (uint64_t)f.QuadPart;
     ns = q / fq * 1000000000ull + q % fq * 1000000000ull / fq;
   }
+  if (ntel_clk_tsc[0] == 0) { ntel_clk_tsc[0] = tsc; ntel_clk_ns[0] = ns; }
+  ntel_clk_tsc[1] = tsc; ntel_clk_ns[1] = ns;
   ntel_rec(NTEL_CLKA_K, 0, 0, 0, tsc);
   ntel_rec(NTEL_CLKB_K, 0, 0, 0, ns);
 }
@@ -293,7 +298,7 @@ static DWORD WINAPI ntel_sampler_main(LPVOID unused) {
   (void)unused;
   ntel_rings[1].os_tid = GetCurrentThreadId();
   while (!ntel_stop_flag) {
-    uint64_t t, rip, rsp, nw = 0, k;
+    uint64_t t, t_susp, rip, rsp, nw = 0, k;
     if (timer != NULL) {
       LARGE_INTEGER due;
       due.QuadPart = -(long long)period_us * 10;
@@ -305,6 +310,7 @@ static DWORD WINAPI ntel_sampler_main(LPVOID unused) {
     if (ntel_stop_flag) break;
     t = ntel_tsc();
     if (SuspendThread(ntel_main_h) == 0xFFFFFFFFu) continue;
+    t_susp = ntel_tsc();
     ctx.ContextFlags = 0x100001; /* CONTEXT_CONTROL */
     if (GetThreadContext(ntel_main_h, &ctx) == 0) { ResumeThread(ntel_main_h); continue; }
     rip = ctx.Rip;
@@ -316,6 +322,7 @@ static DWORD WINAPI ntel_sampler_main(LPVOID unused) {
       for (k = 0; k < nw; k += 1) words[k] = ((const uint64_t *)(uintptr_t)rsp)[k];
     }
     ResumeThread(ntel_main_h);
+    ntel_stall_ticks += ntel_tsc() - t_susp;
     {
       uint16_t frames[1];
       uint64_t cand[8];
@@ -338,9 +345,11 @@ static DWORD WINAPI ntel_sampler_main(LPVOID unused) {
         }
         __atomic_store_n(&r->head, h + 1 + nf, __ATOMIC_RELEASE);
         ntel_samples += 1;
+        if ((ntel_samples & 255u) == 0) ntel_put(&ntel_rings[1], 1, NTEL_COUNT_K, NT_C_STALL, ntel_sat(ntel_stall_ticks >> 12), ntel_tsc());
       }
     }
   }
+  ntel_put(&ntel_rings[1], 1, NTEL_COUNT_K, NT_C_STALL, ntel_sat(ntel_stall_ticks >> 12), ntel_tsc());
   if (timer != NULL) CloseHandle(timer);
   return 0;
 }
@@ -375,6 +384,35 @@ static void ntel_stop(void) {
   SetEvent(ntel_stop_ev);
   if (ntel_drain_th != NULL) WaitForSingleObject(ntel_drain_th, 10000);
   if (ntel_file != NULL) { fclose(ntel_file); ntel_file = NULL; }
+}
+
+/* The cost of one span edge on this machine, in nanoseconds: 200000 edges into a scratch ring, timed with the clock the
+ * trace uses.  For the overhead report; nothing is recorded. */
+static double ntel_edge_cost_ns(void) {
+  static ntel_ev scratch[1u << 12];
+  ntel_ring r;
+  LARGE_INTEGER f, a, b;
+  uint64_t t0, t1, i;
+  memset(&r, 0, sizeof r);
+  r.buf = scratch; r.mask = (1u << 12) - 1;
+  QueryPerformanceFrequency(&f);
+  QueryPerformanceCounter(&a);
+  t0 = ntel_tsc();
+  for (i = 0; i < 200000; i += 1) {
+    ntel_put(&r, 0, NTEL_BEGIN_K, NT_GCMARK, 0, ntel_tsc());
+    r.tail = r.head; /* a drain that keeps up */
+  }
+  t1 = ntel_tsc();
+  QueryPerformanceCounter(&b);
+  (void)t0; (void)t1;
+  return (double)(b.QuadPart - a.QuadPart) * 1.0e9 / (double)f.QuadPart / 200000.0;
+}
+
+/* The time the sampler held the program thread suspended, in milliseconds (an upper bound: from before SuspendThread
+ * to after ResumeThread), by the clock readings of the trace. */
+static double ntel_stat_stall_ms(void) {
+  if (ntel_clk_tsc[1] <= ntel_clk_tsc[0]) return 0;
+  return (double)ntel_stall_ticks * (double)(ntel_clk_ns[1] - ntel_clk_ns[0]) / (double)(ntel_clk_tsc[1] - ntel_clk_tsc[0]) / 1.0e6;
 }
 
 /* The counts a short summary line wants. */
