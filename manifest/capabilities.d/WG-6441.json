@@ -1,6 +1,6 @@
 [
  {
-  "capability": "Rust MIR to Noema translation rules (plugin plugins/rust/translate): types, places, rvalues, terminators, enums/ADTs and closures to kernel definitions, with a stated memory model (shared references as values under the Freeze rule, in-out planned for mutable references) and named refusals for every construct outside the rules",
+  "capability": "Rust MIR to Noema translation rules (plugin plugins/rust/translate): types, places, rvalues, terminators, enums/ADTs and closures to kernel definitions, with a stated hybrid memory model (shared references as values under the Freeze rule, in-out for Freeze `&mut`, an explicit heap of typed cells for Cell/RefCell/Mutex/atomics/OnceCell, FnMut and FnOnce closures by the pair convention, trait objects as closed sums, promoted constants through exported bodies) and named refusals for every construct outside the rules",
   "status": "partial",
   "modules": [
     "RustTranslate.World",
@@ -14,8 +14,8 @@
     "RustTranslateMain"
   ],
   "limitations": [
-    "mutable references, interior mutability, FnMut closures, trait objects and virtual calls, raw pointers, statics and promoted constants are named refusals; 17,139 of 44,248 bodies over the 33 crates are refused (plugins/rust/translate/COVERAGE.txt)",
-    "const:promoted needs the exporter to emit promoted bodies (not in the NMRX format)",
+    "returned and stored `&mut` references, raw pointers, generic cells (type:cell-generic, kernel proposal in docs/design/kernel-proposal-existential-cells.md), unresolved generic calls, some virtual calls and statics are named refusals; 1,937 of 47,930 bodies over the 33 crates are refused (plugins/rust/translate/COVERAGE.txt)",
+    "one body (nyn_kernel report and_then closure) is ill-typed under the kernel check: a closure capturing an FnMut pair",
     "unwinding and cleanup blocks are never entered (no catch_unwind); a drop with a user Drop impl is refused",
     "no theorem: the integer rules are tested against Rust, not proved"
   ]

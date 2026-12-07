@@ -57,3 +57,49 @@ declare the same constructor order:
 | `Range`, `RangeInclusive`, `RangeFrom`, `RangeTo`, `RangeFull`, `PhantomData` | one constructor, fields in declaration order |
 
 Any other standard type is a named refusal (`type:std-adt-shape`) until a shape is added to the table.
+
+## `&mut` parameters (in-out)
+
+A parameter of type `&mut T` where `T` is Freeze is the value of `T`, and the final value is returned: the result type
+is `tuple (R, T1', ...)` with one component per `&mut` parameter in argument order (the result alone when there are
+none). A model taking `&mut self` takes the value and returns `(result, self')`. A function with no arguments takes one
+`unit`; a `unit` also precedes the heap argument when a heap-threading function has no other arguments.
+
+## Closure parameters (`F: Fn*`) and the higher-order convention
+
+* `F: Fn(A..) -> B` is the arrow `A.. -[]-> B`. A caller passes a closure, fn item, fn pointer or `dyn Fn` as that
+  arrow.
+* `F: FnMut(A..) -> B` and `F: FnOnce(A..) -> B` follow the **pair convention**. The parameter has type
+  `tuple2 (F -> A.. -> tuple2 (B, F)) F`, a pair of code and state, where the type parameter `F` is the state type.
+  The code takes the state first and returns the result with the final state. The parameter is in-out: the callee
+  returns the final pair as an extra result component, after the result and in argument order with the other in-out
+  components. A model that calls the closure `n` times threads the state through the `n` calls:
+  `(r, s') = code s a`.
+* A caller passes `(code, env)` for a closure of kind FnMut, and `(adapter, v)` for any other callable, where the
+  adapter is `fun s a.. => (s a.., s)`. A FnOnce closure over `&mut` borrows is treated as FnMut.
+* The type of an FnMut closure is the tuple of its captured values (its environment). A closure that threads the heap
+  is refused as an argument (`call:heap-closure-argument`); a FnMut closure passed where the callee has no FnMut bound
+  is refused (`call:fnmut-argument`).
+* The generated cell operations (`get_or_init` and the like) take their closure as a plain arrow.
+* `Option::map`, `and_then`, `map_or` and `is_some_and` follow this convention (`StdStandIn.lean` is the reference).
+
+## Heap threading and cell operations
+
+Bodies that use a non-Freeze cell (Cell, RefCell, Mutex, atomics, OnceCell/OnceLock) or a raw pointer take and return
+the heap `rust.heap` as the last argument and last result component. The generated operations are named
+`rust.heap.op.<op>@<Kind>@<T>`, `<Kind>` one of `Cell`, `RefCell`, `Mutex`, `Atomic`, `Once`. A cell operation call
+takes the cell value, its arguments (a `unit` when there are none) and the heap. Borrow violations fail with the Rust
+messages (`already borrowed: BorrowMutError`, `already mutably borrowed: BorrowError`); a locked mutex fails with
+`deadlock`. Atomic operations take an `Ordering` argument. Models must not produce or consume these types.
+
+## Trait objects
+
+`dyn Fn*` is the arrow (a cast of a closure to it is the identity). Any other `dyn K` is `rust.dyn.<key>`, a closed
+sum with one constructor per concrete source type found at an unsize cast in the workspace; a virtual call is a case
+over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Arc` are transparent.
+
+## Other names
+
+* A promoted constant at a use site is `rust.<owner>::{promoted#<i>}`.
+* Further standard shapes: atomic `Ordering` (`Relaxed`, `Release`, `Acquire`, `AcqRel`, `SeqCst`), `PoisonError`.
+* A byte string constant `b"..."` is an `array u8`.
