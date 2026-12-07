@@ -2871,6 +2871,8 @@ int nrt_manifest_has_window(void) {
   return 0;
 }
 
+int nrt_grants_ready(void) { return man_done; }
+
 void nrt_auth_done(void) {
   man_done = 1;
   if (print_authority) {

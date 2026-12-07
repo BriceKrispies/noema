@@ -509,7 +509,11 @@ static int ntel_start(const char *path, uint32_t hz) {
  * reaches an entry point of the executor (`ntel_boot`), when the grants are in place. */
 static void ntel_set_path(const char *p) { snprintf(ntel_path, sizeof ntel_path, "%s", p); }
 static void ntel_set_hz(uint32_t hz) { ntel_hz = hz; }
+/* what `render.poses` looks for in an executable before it asks for telemetry (WG-6472) */
+static const char ntel_marker[] __attribute__((used)) = "NMATEL01-telemetry-built-in";
+int nrt_grants_ready(void); /* noema_rt.c: the prologue has admitted the run's --allow-* switches */
 static void ntel_boot(void) {
+  if (!nrt_grants_ready()) return; /* the file is opened through the gate: not before the grants are in place */
   ntel_booted = 1;
   if (ntel_path[0] != 0) ntel_start(ntel_path, 0);
 }

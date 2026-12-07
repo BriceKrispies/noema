@@ -390,6 +390,8 @@ def run (cfg : Config) : IO (Except Failure J) := do
   let exitOk := match (sandbox.get? "exitCode") with | some (.num 0) => true | _ => false
   let pngs ← filesWithExt "png" layout.outDir
   let extra ← cfg.afterRun layout
+  -- a field of the after-run hook that is an object with `ok: false` fails the run (a requested telemetry that was not recorded)
+  let extraOk := extra.all fun kv => match kv.2.get? "ok" with | some (.bool false) => false | _ => true
   let good := if isSupervisor then answerOk && (shutdown == "clean" || shutdown == "pipe-closed") else answerOk
   let body : J := .obj ([
     ("producedBy", .str s!"harness:{cfg.name}"),
@@ -402,7 +404,8 @@ def run (cfg : Config) : IO (Except Failure J) := do
     ("shutdown", .str shutdown), ("killedAfterQuit", .bool killedAfterQuit),
     ("answerOk", .bool answerOk),
     ("complete", .bool (answerOk && !pngs.isEmpty)),
-    ("ok", .bool (good && exitOk && !pngs.isEmpty)),
+    ("ok", .bool (good && exitOk && !pngs.isEmpty && extraOk)),
+    ("extraOk", .bool extraOk),
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
     ("environment", env),
     ("next", .arr (cfg.nextMethods.map J.str))] ++ extra)
