@@ -140,3 +140,4 @@
   (def "core::num::<impl $W>::unsigned_abs" $W.unsigned_abs () (-> $W $U)
     (lam (x) (let n ($W.to_int x) ($U.of_int (if (int.lt n 0) (int.neg n) n))))))
 (def "core::num::<impl u128>::cast_signed" u128.cast_signed () (-> u128 i128) (lam (x) (let n (u128.to_int x) (i128.of_int (if (int.lt 170141183460469231731687303715884105727 n) (int.sub n 340282366920938463463374607431768211456) n)))))
+(def "core::panicking::panic" panic (R) (-> str R) (lam (s) (fail "panic")))

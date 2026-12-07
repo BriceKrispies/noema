@@ -6,7 +6,7 @@ st = {}
 for l in open(sys.argv[1], encoding='utf-8'):
     p = l.rstrip('\n').split('\t')
     if p[0] == 'M' and len(p) >= 2: st[p[1]] = ('modelled', '')
-    elif p[0] == 'R' and len(p) >= 3: st[p[1]] = ('refused', p[2])
+    elif p[0] == 'R' and len(p) >= 3 and p[1] not in st: st[p[1]] = ('refused', p[2])
 
 
 def status(e):
