@@ -1,51 +1,30 @@
-import Noema.Graph.Object
+import Noema.Ingest.Repo
+import Noema.Git.Object
 /-!
-# Source provenance (layer 1, WG-6475)
+# Source provenance (layer 1, WG-6475; the source object is the ingest's, WG-6539)
 
-Layer 1 of `docs/VISION.md` holds, next to the syntax trees, where every source file came from.  A `Source` is the
-provenance of one file: the repository, the commit whose ingest stored it, its path in the repository, its git
-mode and the SHA-256 of its exact bytes (lower-case hex).  It is held as a value object of type `syn.Source`
-(`Model.lean`); `toData` and `ofData` are its canonical encoding and `ofData_toData` says they round trip.
+Layer 1 of `docs/VISION.md` holds, next to the syntax trees, where every source file came from.  That provenance
+is the ingest's source object (`SemObject.source`, `Noema.Ingest.SourceDecl`): repository, commit, path, git mode,
+git blob id, SHA-256 and the exact bytes, named by `Noema.Ingest.sourceId` (repository, mode, blob id and path,
+so an unchanged file is the same object at every commit and is never written twice).  A file's syntax tree, or its
+exact bytes when no tree is trusted, names its source object by that id (`syn.File.source`).
 
-A file's syntax tree, or its exact bytes when no tree is trusted, names its `Source` by object id.  A source whose
-bytes did not change keeps its object across commits (`Source.keep`): the commit field names the commit that first
-stored it, so an unchanged file is never rewritten.
+This module only builds the source object of a file whose exact bytes are at hand (the layer-1 tools read the
+bytes themselves): the git blob id is computed from them (`Noema.Git.objectName`), which is what the ingest
+records for the same file.
 -/
 namespace Noema.Layer1
 
-structure Source where
-  repository : String
-  commit : String
-  path : String
-  mode : String
-  sha256 : String
-  deriving Repr, Inhabited, DecidableEq
+/-- The git blob id of exact bytes: what git names a file's content. -/
+def blobIdOf (bytes : ByteArray) : String := Git.objectName .blob bytes
 
-def tSource : TypeId := "syn.Source"
+/-- The identity of the source object of a file with these exact bytes at git `mode`. -/
+def sourceIdOfBytes (repository mode path : String) (bytes : ByteArray) : ObjId :=
+  Ingest.sourceId repository mode (blobIdOf bytes) path
 
-def Source.toData (s : Source) : DataVal :=
-  .con tSource 0 [.lit (.str s.repository), .lit (.str s.commit), .lit (.str s.path), .lit (.str s.mode),
-    .lit (.str s.sha256)]
-
-def Source.ofData : DataVal → Option Source
-  | .con t 0 [.lit (.str r), .lit (.str c), .lit (.str p), .lit (.str m), .lit (.str h)] =>
-    if t == tSource then some ⟨r, c, p, m, h⟩ else none
-  | _ => none
-
-/-- The canonical encoding round trips. -/
-theorem Source.ofData_toData (s : Source) : Source.ofData s.toData = some s := by
-  cases s with
-  | mk r c p m h => simp [Source.toData, Source.ofData]
-
-/-- The object to store for a file read at a commit: the one already stored when the file's bytes and mode are
-unchanged, else the new one. -/
-def Source.keep (old : Option Source) (new : Source) : Source :=
-  match old with
-  | some o => if o.repository == new.repository && o.path == new.path && o.mode == new.mode &&
-      o.sha256 == new.sha256 then o else new
-  | none => new
-
-/-- The object id of a file's provenance. -/
-def sourceId (repository path : String) : ObjId := "syn.source:" ++ repository ++ ":" ++ path
+/-- The source object of a file read at `commit`. -/
+def sourceObject (repository commit mode path : String) (bytes : ByteArray) : SemObject :=
+  .source (Ingest.sourceOf repository commit
+    { path, mode, gitBlob := blobIdOf bytes, bytes := bytes.toList })
 
 end Noema.Layer1

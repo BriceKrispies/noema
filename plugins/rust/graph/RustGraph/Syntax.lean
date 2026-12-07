@@ -340,13 +340,13 @@ structure SynFile where
   value : DataVal
   items : Array SynItem
 
-def splitFile (names : Array String) (repo path : String) (t : Layer1.Tree) : Option SynFile := do
+def splitFile (names : Array String) (repo path : String) (source : ObjId) (t : Layer1.Tree) : Option SynFile := do
   let root ← buildSN t
   match root with
   | .br idx k kids =>
     let cx : SplitCx := ⟨names, positions t, repo, path⟩
     let (kids', st) := (splitContainer cx 100000 path kids).run {}
-    let value := Layer1.fileD ⟨t.grammar, t.pin, t.abi, t.kindCount, t.base, t.length, Layer1.sourceId repo path, ""⟩
+    let value := Layer1.fileD ⟨t.grammar, t.pin, t.abi, t.kindCount, t.base, t.length, source, ""⟩
       (snD 100000 (.br idx k kids'))
     some ⟨path, value, st.items⟩
   | _ => none

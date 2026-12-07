@@ -1363,6 +1363,50 @@ def decCmdSchemaDecl : Dec CmdSchemaDecl := fun bs => do
   cases d; simp [encCmdSchemaDecl, decCmdSchemaDecl]
 @[simp] theorem rt_cmdSchemaDecl : RT encCmdSchemaDecl decCmdSchemaDecl := decCmdSchemaDecl_enc
 
+/-! ### Ingested sources and censuses (WG-6539) -/
+
+def encSourceDecl (d : SourceDecl) : Bytes :=
+  encStr d.repo ++ encStr d.commit ++ encStr d.path ++ encStr d.mode ++ encStr d.gitBlob ++ encStr d.sha256 ++
+    encList encU8 d.bytes
+def decSourceDecl : Dec SourceDecl := fun bs => do
+  let (repo, r) ← decStr bs
+  let (commit, r) ← decStr r
+  let (path, r) ← decStr r
+  let (mode, r) ← decStr r
+  let (gitBlob, r) ← decStr r
+  let (sha256, r) ← decStr r
+  let (bytes, r) ← decList decU8 r
+  some (⟨repo, commit, path, mode, gitBlob, sha256, bytes⟩, r)
+@[simp] theorem decSourceDecl_enc (d : SourceDecl) (rest : Bytes) :
+    decSourceDecl (encSourceDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encSourceDecl, decSourceDecl, List.append_assoc]
+@[simp] theorem rt_sourceDecl : RT encSourceDecl decSourceDecl := decSourceDecl_enc
+
+def encCensusEntry (e : CensusEntry) : Bytes :=
+  encStr e.path ++ encStr e.source ++ encStr e.level ++ encStr e.reason
+def decCensusEntry : Dec CensusEntry := fun bs => do
+  let (path, r) ← decStr bs
+  let (source, r) ← decStr r
+  let (level, r) ← decStr r
+  let (reason, r) ← decStr r
+  some (⟨path, source, level, reason⟩, r)
+@[simp] theorem decCensusEntry_enc (e : CensusEntry) (rest : Bytes) :
+    decCensusEntry (encCensusEntry e ++ rest) = some (e, rest) := by
+  cases e; simp [encCensusEntry, decCensusEntry, List.append_assoc]
+@[simp] theorem rt_censusEntry : RT encCensusEntry decCensusEntry := decCensusEntry_enc
+
+def encCensusDecl (d : CensusDecl) : Bytes :=
+  encStr d.repo ++ encStr d.commit ++ encList encCensusEntry d.entries
+def decCensusDecl : Dec CensusDecl := fun bs => do
+  let (repo, r) ← decStr bs
+  let (commit, r) ← decStr r
+  let (entries, r) ← decList decCensusEntry r
+  some (⟨repo, commit, entries⟩, r)
+@[simp] theorem decCensusDecl_enc (d : CensusDecl) (rest : Bytes) :
+    decCensusDecl (encCensusDecl d ++ rest) = some (d, rest) := by
+  cases d; simp [encCensusDecl, decCensusDecl, List.append_assoc]
+@[simp] theorem rt_censusDecl : RT encCensusDecl decCensusDecl := decCensusDecl_enc
+
 /-! ### Objects and snapshots -/
 
 def encObject : SemObject → Bytes
@@ -1381,6 +1425,8 @@ def encObject : SemObject → Bytes
   | .primitive d => encNat 12 ++ encPrimitiveDecl d
   | .cmdschema d => encNat 13 ++ encCmdSchemaDecl d
   | .value d => encNat 14 ++ encTy d.ty ++ DataVal.encode d.val
+  | .source d => encNat 15 ++ encSourceDecl d
+  | .census d => encNat 16 ++ encCensusDecl d
 
 def decObject : Dec SemObject := fun bs => do
   let (t, r) ← decNat bs
@@ -1409,6 +1455,8 @@ def decObject : Dec SemObject := fun bs => do
       let (ty, r) ← decTy r
       let (v, r) ← DataVal.dec r
       some (.value ⟨ty, v⟩, r)
+  | 15 => do let (d, r) ← decSourceDecl r; some (.source d, r)
+  | 16 => do let (d, r) ← decCensusDecl r; some (.census d, r)
   | _ => none
 
 @[simp] theorem decObject_enc (x : SemObject) (rest : Bytes) :

@@ -382,7 +382,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
     let t ← match Layer1.decode e.blob with
       | .ok t => pure t
       | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
-    match splitFile kinds c.repo e.path t with
+    match splitFile kinds c.repo e.path (Layer1.sourceIdOfBytes c.repo "100644" e.path (Layer1.print t)) t with
     | none => do IO.eprintln s!"{e.path}: cannot be cut into items"; return 1
     | some f =>
       -- the file printed back through its items must be the file
@@ -392,8 +392,8 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
         if out != Layer1.print t then do IO.eprintln s!"{e.path}: printing the cut file differs from the file"; return 1
       | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
       srcBytes := srcBytes + t.length
-      let source : Layer1.Source := ⟨c.repo, c.commit, e.path, "100644", Hash.sha256HexBA (Layer1.print t)⟩
-      pending := pending.push (Layer1.sourceId c.repo e.path, .value ⟨Layer1.sourceTy, source.toData⟩)
+      let sid := Layer1.sourceIdOfBytes c.repo "100644" e.path (Layer1.print t)
+      pending := pending.push (sid, Layer1.sourceObject c.repo c.commit "100644" e.path (Layer1.print t))
       pending := pending.push (Layer1.fileId c.repo e.path, .value ⟨.adt Layer1.tFile [], f.value⟩)
       let mut ps : Array SynPos := #[]
       for it in f.items do

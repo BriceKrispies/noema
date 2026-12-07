@@ -59,6 +59,14 @@ lean_exe noemacli where
   exeName := "noema"
   root := `NoemaShell.Main
 
+/-- The distribution executable: the shell with every plugin (WG-6539). The core `noema` executable
+stays free of plugins (`dist/NoemaDist/Main.lean`). -/
+lean_exe noemadist where
+  exeName := "noema-dist"
+  root := `NoemaDist.Main
+  srcDir := "dist"
+  supportInterpreter := true
+
 /-- Functional-core / imperative-shell and proof-integrity auditor.  Run as
 `lake exe noemaaudit` (see `NoemaShell/Audit.lean`). -/
 lean_exe noemaaudit where
@@ -514,3 +522,8 @@ lean_exe noemaprofilestore where
   exeName := "noema-profile-store"
   root := `NoemaShell.ProfileStore
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- The git reader as a command, checked against git by `scripts/gitcheck.sh` (WG-6554). -/
+lean_exe noemagitread where
+  exeName := "noema-gitread"
+  root := `NoemaShell.GitReadMain

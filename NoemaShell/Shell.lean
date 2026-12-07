@@ -5,6 +5,7 @@ import NoemaShell.Plugin
 import NoemaShell.ProofCheck
 import NoemaShell.Bench
 import NoemaShell.Telemetry
+import NoemaShell.Repo
 open NoemaShell Noema
 
 def usage : String :=
@@ -22,7 +23,13 @@ def usage : String :=
 " ++
   "--permit CAPS: operator compilation policy for executables, a JSON list of {kind, scope}; default: nothing.
 " ++
-  "--prim-accept STATUSES: comma-separated agreement-evidence statuses (proven, bounded-verified, assumed) under which a backend
+  "noema [--db PATH] ingest ROOT [--rev R] [--path P] [--plan | --verify] [--json]   ingest a repository tree (git, read only)
+" ++
+  "noema [--db PATH] checkout REV DIR [--json]   print an ingested commit back to DIR, byte for byte
+" ++
+  "noema [--db PATH] census [--commit C] [--json]   levels and reasons of the ingested files
+" ++
+  "--prim-accept STATUSES: comma-separated agreement-evidence statuses (proven, bounded-verified, assumed) under which a backend$
 " ++
   "  compiles a primitive's fast path instead of its reference definition; default: proven."
 
@@ -56,7 +63,8 @@ def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : Syste
     List (String × String × (Api.Server → Json.J → IO (Except (Int × String × Json.J) Json.J))) :=
   (Exec.descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
-  Plugin.methodsOf ps repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted (Plugin.benchExtension ps)
+  Plugin.methodsOf ps repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted (Plugin.benchExtension ps) ++
+  Repo.methods (Plugin.claimersOf ps)
 
 def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
     (primPolicy : Primitive.Policy := {}) : IO UInt32 := do
@@ -87,6 +95,9 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | ["export", f] => withDb db? fun db => orFail (Store.exportFile db f)
   | ["gc"] => withDb db? fun db => do let n ← orFail (Store.gc db); IO.println s!"\{\"collected\":{n}}"
   | ["telemetry", "summary", f] => Telemetry.summary f
+  | "ingest" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest
+  | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
+  | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
   | ["sandbox", "cleanup"] => do
     let (n, fails) ← Sandbox.cleanup
     IO.println s!"\{\"finished\":{n}}"

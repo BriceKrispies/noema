@@ -1826,9 +1826,25 @@
    "limitations":
    ["The parser of each plugin runs outside Lean (nsyn-export, tree-sitter grammars); the core checks the returned tree prints the file's bytes."],
    "capability":
-   "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal"}],
+   "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal"},
+  {"status": "implemented",
+   "source": "WG-6554.json",
+   "modules":
+   ["Noema.Git.Sha1",
+    "Noema.Git.Inflate",
+    "Noema.Git.Object",
+    "Noema.Git.Pack",
+    "Noema.Git.Repo",
+    "NoemaShell.GitDir"],
+   "limitations":
+   ["Correctness of inflate, SHA-1 and the delta decoder is audited by compile-time vectors and by comparison with git (scripts/gitcheck.sh, scripts/gitcheck-fixtures.sh), not proved; the SHA-1 name check refuses any object a decoder fault would change",
+    "Pack index version 1, multi-pack-index, alternate object stores, shallow and partial-clone repositories and abbreviated object ids are refused by name",
+    "Pack files larger than memory are not streamed: each pack is read whole",
+    "The pack and index trailer checksums are compared with each other, not recomputed; objects are verified individually"],
+   "capability":
+   "Pure git repository reader: zlib inflate (stored, fixed and dynamic Huffman blocks), SHA-1, loose objects, pack v2 index, v2 and v3 packs, OFS_DELTA and REF_DELTA chains, loose refs, packed-refs, annotated tags, commit-to-tree walk with modes (regular, executable, symlink, gitlink); every object checked against its SHA-1 name"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 238,
-  "exported_theorems": 2036,
-  "constants_audited": 41836}}
+  "modules_audited": 246,
+  "exported_theorems": 2042,
+  "constants_audited": 42575}}
