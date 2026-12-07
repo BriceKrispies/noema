@@ -60,15 +60,16 @@ Rules:
 - Builds are produced from layer 3. A program built straight from its layer-2 form (as nyn's renderer is
   today, NMIR to C) is a transitional state to close.
 
-### Seeds (owner decision, 2026-12-07, WG-6479)
+### Seeds (owner decisions, 2026-12-07, WG-6479)
 
 A store can be regenerated from a **seed**: the smallest description from which Noema rebuilds it, with
-everything derivable (layers 2 and 3, build outputs, baked data) regenerated rather than stored. A seed
-deliberately leaves out comments and formatting: expanding a seed gives the code with no comments, printed by
-Noema in one canonical style per language, and the check is identity of that canonical form and of the
-store built from it. Ingestion itself stays lossless (comments and layout are kept in the store while
-working, and printed back byte for byte); only seeds drop them. Seed size is counted with the decoder (a
-Noema version fixed before compression); anything added to the decoder afterwards is charged to the seed.
+everything derivable (layers 2 and 3, build outputs, baked data) regenerated rather than stored. **By default a
+seed is lossless**: expanding it gives back every file at its original path with its original bytes, comments
+and formatting included, and the store built from it has the same snapshot id as the original. A
+**canonical** seed is an opt-in flag (`--canonical`): it leaves out comments and formatting and expands to the
+code printed by Noema in one canonical style per language, subject to the rule below (canonical only where
+proven equivalent, source positions kept as behaviour). Seed size is counted with the decoder (a Noema
+version fixed before compression); anything added to the decoder afterwards is charged to the seed.
 
 ### Canonical form only where proven; positions are behaviour (owner decision, 2026-12-07)
 
