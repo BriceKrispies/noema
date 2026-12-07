@@ -82,3 +82,56 @@ lists every reached body with its status under the rules, its refusals and the b
 
 The export the reach runs on must contain the program's entry: nyn's driver is the `nyn` package (`apps/nyn`, a
 library and a binary crate), exported beside the 33 compiler crates at the commit that wrote the NMIR being compared.
+
+### The entry, the inputs and the effects of nyn's NMIR path (owner decisions, 2026-12-07)
+
+**Entry.** The translated program starts at the function that compiles sources to NMIR, below the CLI driver, and not
+at `nyn::main`. The entry set (`out/reach/entry-nmir.txt` in the worktree) is:
+
+- `nyn::compile::resolve`: it finds and reads the package's sources;
+- `nyn::compile::declare`, the `nyn_build::request` builders `build_resolved` uses, and `nyn::compile::compile_program`:
+  together these make the request and run `nyn_build::BuildApi::program_on` / `report_on`;
+- `nyn_build::BuiltProgram::nmir`: it encodes the module;
+- the executors: `nyn::schedule::Pool` and `nyn_kernel::Sequential`.
+
+Out of scope, because Noema replaces them:
+
+- Probing clang and gcc (`nyn::llvm::find`), the shader tool, the experiment host, the link step and the C objects.
+- The LLVM backend. `nyn_llvm::LlvmApi::module` is never entered. The NMIR path reads it only for its refusals: a
+  module it refuses means no NMIR. That is an explicit input, *the LLVM module refuses nothing*, which holds for every
+  build the oracle wrote NMIR for.
+
+**Inputs with stated values.** Everything else outside the program that the NMIR path still reads becomes an input,
+stated per run:
+
+- environment variables (`std::env::var`/`var_os`, read by `nyn::inputs::read_environment`,
+  `nyn::compile::base_search_roots`, and the tracing switches in `nyn_checking` and `nyn_lowering`, which are unset);
+- the working directory (`std::env::current_dir`);
+- path canonicalisation (`std::fs::canonicalize`: the stated map from each path the run names to its canonical form);
+- the worker count (`std::thread::available_parallelism`);
+- clocks (`std::time::Instant::now`). Only the telemetry spans read a clock, and the clock never reaches the NMIR.
+
+**Effects with explicit authority.** The NMIR path performs only these effects, and only with the authority shown:
+
+- reads under the source root (`read_to_string`, `read_dir`, `metadata`, `symlink_metadata`, `is_file`, `exists`);
+- one write, the NMIR file;
+- diagnostics written to stderr.
+
+**Threads.** Scoped threads (`std::thread::scope`, spawn, join, the `WorkCursor` atomic, the `OnceLock` slots of
+`map_indexed`) get a real model in WG-6544. The NMIR must not depend on the schedule: WG-6544 proves this, or
+establishes it by agreement where no proof is reachable yet. Until then the pool runs through that model's sequential
+schedule for testing, and that is not the accepted answer.
+
+**sha2 and digest** are ingested from source like the workspace crates. `cpufeatures`' check is answered with *no SHA
+extensions*, an explicit input: the portable path, which gives the same digests.
+
+Reached from this entry at rho 51a5f328b, before sha2 and digest are ingested:
+
+| Measure | Bodies |
+|---|---|
+| Reached | 37,607 |
+| Translated | 35,851 |
+| Refused | 1,756 |
+
+`nyn::main` cut to its build arm reached 40,689 bodies, 2,115 of them refused. The effect-item refusals fell from 191
+bodies to 57, and every one left is one of the inputs or effects listed above.
