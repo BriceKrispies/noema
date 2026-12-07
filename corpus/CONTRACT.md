@@ -155,10 +155,32 @@ Environment: `QUARRY_DB`, `QUARRY_FEE_LIB`, `QUARRY_RULES_DIR` (directory holdin
 | `GET /reports/fees/{memberId}` | `{"memberId","ledgerTotalCents","recomputedCents","mismatches":[reservationId...]}`: the ledger sum against fees recomputed through P/Invoke for that member's reservations that are not cancelled |
 | `POST /maintenance/run` | runs every rule in `maintenance.rules`, each writing `maintenance_logs` rows; answers `[{"rule","written"}]` |
 
+## Build outputs (names every script relies on)
+
+All paths are relative to `corpus/`. The Cargo workspace root is `corpus/`, so its target is `corpus/target/`.
+
+| Output | Path after a build |
+|---|---|
+| Rust server binary (package `quarry-server`) | `target/debug/quarry-server.exe` |
+| fee cdylib (package `quarry-fees`, lib name `quarry_fees`) | `target/debug/quarry_fees.dll` |
+| fee wasm | `target/wasm32-unknown-unknown/release/quarry_fees.wasm`, copied to `web/wasm/quarry_fees.wasm` |
+| C# service (project `dotnet/Quarry.Service`) | `dotnet/Quarry.Service/bin/Debug/net10.0/Quarry.Service.dll` (run with `dotnet <dll>`) |
+| C# rules (project `dotnet/Quarry.Rules`, not referenced by the service) | `dotnet/Quarry.Rules/bin/Debug/net10.0/Quarry.Rules.dll` |
+| compiled frontend | `web/dist/` (from `tsc -p web/tsconfig.json`) |
+
+The frontend pages call the C# service from the Rust server's origin, so the C# service allows any
+origin through CORS (on purpose).
+
+### Widget names
+
+`tools.widget` and `ui.widgets.default` name frontend modules `web/src/widgets/<name>.ts`. The web area
+provides `basic-card`, `laser-panel` and `heavy-gauge`. The seed uses those, NULL (falls back to the
+default) and `ghost-widget`, which does not exist (the frontend must fall back and log it).
+
 ## Scenarios
 
 Every hard case is registered as one JSON file in `scenarios/`, named `<area>-<slug>.json` where area is
-`rust`, `dotnet`, `web`, `data` or `cross`. Contents:
+`rust`, `dotnet`, `web` or `data`; a scenario that spans languages is named `cross-<your area>-<slug>.json`. Contents:
 
 ```json
 {
