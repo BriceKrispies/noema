@@ -154,6 +154,11 @@ def embeddedManifest (eff : Noema.Authority.EffectiveAuthority) : Noema.Authorit
   (Noema.Authority.manifestOf eff.requested eff.permitted).filter fun c =>
     c.kind.isFile && (xCapOf c).isSome && (match c.scope with | .unscoped => false | _ => true)
 
+/-- The build record entry of the manifest the executable embeds: its text and SHA-256
+(`Noema.Authority.manifestRecord`).  `--print-authority` prints the same text from the executable. -/
+def authorityRecord (eff : Noema.Authority.EffectiveAuthority) : String :=
+  Noema.Authority.manifestRecord (embeddedManifest eff)
+
 /-- The capabilities of the run's plan.  Grants (`granted`) are installed only for kinds that are
 neither file nor network kinds: those arrive at run time, from `--allow-read`, `--allow-write` and
 `--allow-net` (WG-6427), bounded by the embedded manifest, which the plan carries as capabilities

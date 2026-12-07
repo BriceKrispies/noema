@@ -1554,6 +1554,30 @@
     "String, ByteArray and UInt8 constructors, projections and matches are refused, not lowered"],
    "capability":
    "Ingested Lean reads Array as the kernel array everywhere: Array.toList, the constructor Array.mk, a match or projection on Array, and a match on Int are lowered to array and integer operations; constructors, projections and casesOn of String, ByteArray and UInt8 are refused. Before, Array.toList was ingested as a case over an algebraic type Array, which an array value is not (WG-6406)"},
+  {"status": "implemented",
+   "source": "WG-6416.json",
+   "modules":
+   ["Noema.Core.Num",
+    "Noema.Core.Syntax",
+    "Noema.Graph.Canon",
+    "Noema.Graph.DataVal",
+    "Noema.Backend.Scalar",
+    "Noema.Meta.Package"],
+   "limitations":
+   ["The Wasm backend refuses i8, i16, u128, i128 and char with a structured unsupported error",
+    "The native Lean backend runs u128 and i128 on its uniform path; i8, i16 and char are native",
+    "The meta package declarations meta.Ty, meta.Lit and meta.Prim gain appended constructors, so their declaration content differs from before",
+    "The Lean ingest subset admits none of the new types"],
+   "capability":
+   "The fixed-width integer family is complete: u8, u16, u32, u64, u128 and i8, i16, i32, i64, i128 with every Num primitive (arithmetic, checked arithmetic, division, bit operations, shifts, comparison, conversion, int conversion), plus a Unicode scalar type char with a checked conversion from u32 (structured failure for surrogates and values above 0x10FFFF), conversion to u32 and comparison. New canonical-encoding tags are appended; no existing object's encoding or content id changes (WG-6416)"},
+  {"status": "implemented",
+   "source": "WG-6419.json",
+   "modules": ["RustStore.Model", "RustStoreMain"],
+   "limitations":
+   ["txn.commit persistence re-encodes and re-hashes the whole snapshot, so commit and store load time grow with the store (WG-6431)",
+    "reading a file through object.get goes through JSON and hex; bulk reads should use a server-side method such as rust.impls"],
+   "capability":
+   "Rust syntax trees as Noema value objects: one content-addressed object per file, committed through the API, printed back from the store byte for byte, queried from the stored trees"},
   {"status": "partial",
    "source": "WG-6426.json",
    "modules":
@@ -1573,9 +1597,27 @@
     "Move, remove and parent-directory creation name the path again after the check, so a swap between check and call is a residual window.",
     "Comparison is case-sensitive below the drive letter and 8.3 short names are not folded: a differently spelled path is refused (fail closed)."],
    "capability":
-   "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots"}],
+   "Path-scoped file and network authority (WG-6426): file kinds carry a native path subject covered only by granted roots, normalised by parseNative (drive-lettered and UNC, refusing .., streams, device names and namespaces, relative and drive-relative paths); network kinds carry a host:port subject covered only by destination rules; unit-subject file kinds are refused unless the operator flag is set; the C executor and the command gate mirror the same check; open-time handle-name check against granted roots"},
+  {"status": "partial",
+   "source": "WG-6427.json",
+   "modules":
+   ["Noema.Authority.Startup",
+    "codegen/runtime/noema_rt.c",
+    "codegen/runtime/noema_entry.c",
+    "codegen/Codegen/Backend/Lower.lean",
+    "NoemaTests.CBackend",
+    "NoemaTests.StartupTest",
+    "NynBuild"],
+   "limitations":
+   ["The C runtime's startup is tested against the Lean model (noema-startup-test: 77 cases and 13 further checks), not proved.",
+    "The C backend refuses every network operation, so the C manifest holds no network capability and every well-formed --allow-net exceeds it; the Lean model handles network scopes in general.",
+    "Grants of kinds other than file and network (console, clock, random, window, GPU, streams) and the old host.fs.* kinds under --fs-root are still compiled into the plan.",
+    "The embedded manifest is the prologue's constant capability table, printed by --print-authority and recorded in the build record by NoemaTests.CBackend.authorityRecord; it is not a separate linker section. noemanynbuild records the entry object but does not yet record a manifest for executables whose effects part is prebuilt.",
+    "Diagnostic file writes selected by environment variables or the command line (NOEMA_OPEN_LOG, NOEMA_DEV_LOG, the device executor's log under --serve, LOCALAPPDATA or the working directory) are ambient writes outside the grant set."],
+   "capability":
+   "Default-deny startup of Noema-built executables (WG-6427): file and network grants arrive only from --allow-read, --allow-write and --allow-net; the build embeds an authority manifest (what the program's effect types request and its policy permit); a switch beyond it refuses startup with authority-manifest-exceeded; compiled-in file and network grants are refused; a link-time entry (noema_entry.c, -Wl,--wrap=main) consumes the switches for executables whose main is not Noema's"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 195,
-  "exported_theorems": 1748,
-  "constants_audited": 34446}}
+  "modules_audited": 197,
+  "exported_theorems": 1774,
+  "constants_audited": 35146}}
