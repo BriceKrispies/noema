@@ -178,6 +178,10 @@ def mentioned (st : LState) (tyIdx : Nat) : Array Nat :=
   let (_, a) := (mentionF st 100000 .kTy tyIdx).run {}
   a.defs
 
+/-- The def an item's uses are not about: a promoted body is of its owner. -/
+def ownKey (kind : Nat) (key : String) : String :=
+  if kind == 6 then (key.splitOn "::{promoted#").headD key else key
+
 def sortStrs (a : Array String) : Array String := a.qsort (· < ·)
 
 def dedup (a : Array String) : Array String :=
@@ -198,8 +202,11 @@ def edgesOf (kind : Nat) (own : String) (kindOf : String → Nat) (rec : DataVal
     match kind, rec with
     | 0, .con _ 0 [_, _, _, _, _, _, ls, _, _] =>
       ((lstOf (fun l => match l with | .con _ 0 [t, _, _] => nOf t | _ => none) ls).getD []).toArray
+    | 6, .con _ 0 [_, _, _, ls, _, _] =>
+      ((lstOf (fun l => match l with | .con _ 0 [t, _, _] => nOf t | _ => none) ls).getD []).toArray
     | _, _ => #[]
-  if kind == 0 then
+  if kind == 7 then return e
+  if kind == 0 || kind == 6 then
     let acc := scanF ⟨keys, tys, locals⟩ bigFuel rec {}
     let callsA : Array (String × Nat × Nat × Nat) := acc.calls.toList.toArray.map (fun p => (p.1.1, p.1.2.1, p.1.2.2, p.2))
     let fieldsA : Array (String × Nat × Nat × Nat) := acc.fields.toList.toArray.map (fun p => (p.1.1, p.1.2.1, p.1.2.2, p.2))

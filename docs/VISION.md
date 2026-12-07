@@ -100,6 +100,11 @@ shape:
   correspondence and byte-identical generation (WG-6452), then the store becomes the source of truth
   (WG-6453). Lean's proof checker stays the trusted base for proofs, every kernel change is still proposed
   to the owner first, and existing content ids and theorem statements are kept.
+- **Noema absorbs nyn (owner decision, 2026-12-07, outcome WG-6468).** Noema compiles nyn itself: nyn's
+  compiler, translated from its Rust into Noema definitions, runs from the store (WG-6443), and changes to nyn
+  programs (the renderer, the bake tools) are made in the store, not in the nyn codebase. Every nyn source is
+  ingested at both fidelity levels (WG-6469), the world bake is reproduced from the store (WG-6470), and at
+  cut-over nothing in Noema reads, builds or runs the nyn codebase any more (WG-6471).
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.

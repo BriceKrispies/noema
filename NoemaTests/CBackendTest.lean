@@ -101,11 +101,11 @@ def prepare (repo : System.FilePath) (sub : String) (c : Case) : ExceptT String 
                            granted := c.granted, enforced := c.granted,
                            executionPolicy := "differential-test", artifactId := c.name }
   let eff := man.authority
-  let (ro, rh) := refRun prog eff 50000000 1000 {} prog.start
+  let (ro, rh) := refRun prog eff c.fuel 1000 {} prog.start
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  let xp ← match NoemaTests.CBackend.xOfProgram prog eff (Noema.Compile.typeTable s) with
+  let xp ← match NoemaTests.CBackend.xOfProgram s entry eff with
     | .ok x => pure x
     | .error e => throw s!"backend: {e}"
   let root := repo / "out" / sub / dirName c.name
@@ -138,6 +138,8 @@ def dispatcher (entries : List (String × String)) : String :=
     "int main(int argc, char **argv) {\n",
     "  int i;\n",
     "  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);\n",
+    "  nrt_stack_init();\n",
+    "  nrt_stack_limit = nrt_stack_base - ((uintptr_t)1 << 20) + ((uintptr_t)64 << 10);\n",
     "  { int code = 0; if (nbk_enter(argc, argv, noema_batch_prologue, &code)) return code; }\n",
     "  for (i = 1; i < argc; i++) {\n",
     "    if (strcmp(argv[i], \"--gc-stress\") == 0) {\n",
@@ -270,18 +272,19 @@ def main (args : List String) : IO UInt32 := do
   let idS ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL input: construction: {e}"; return 1
-  let idProg ← match lower idS (.ref "ident" []) with
-    | .ok p => pure p
-    | .error _ => do IO.println "FAIL input: lowering failed"; return 1
-  let idXp ← match NoemaTests.CBackend.xOfProgramInput idProg EffectiveAuthority.none (Noema.Compile.typeTable idS) with
+  let idXp ← match NoemaTests.CBackend.xOfProgramInput idS (.ref "ident" []) EffectiveAuthority.none with
     | .ok x => pure x
     | .error e => do IO.println s!"FAIL input: backend: {e}"; return 1
   let mut failures := 0
   let tp ← IO.monoMsNow
   -- every case's reference run and backend program; program `i` of the batch is case `i`
   let mut prepared : Array Prepared := #[]
+  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
+  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
   for c in cases do
-    match ← (prepare repo sub c).run with
+    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
+  for (c, t) in cases.toArray.zip prep do
+    match ← IO.ofExcept (← IO.wait t) with
     | .ok p => prepared := prepared.push p
     | .error e =>
       failures := failures + 1

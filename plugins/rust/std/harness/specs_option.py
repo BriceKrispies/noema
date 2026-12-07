@@ -40,8 +40,8 @@ spec('std::option::Option::<&T>::copied', ['?T'], '$0.as_ref().copied()', inst={
 spec('std::option::Option::<&T>::cloned', ['?T'], '$0.as_ref().cloned()',
      nm='("std::option::Option::<&T>::cloned" t.idn_@n(T) $0)', inst={'T': TS})
 opt('as_deref', ['?T'], '$0.as_deref().map(|s| s.to_string())', nm='("' + P + 'as_deref" t.idn_str $0)', inst=[{'T': 'str'}])
-opt('take', ['?T'], '{ let mut o = $0; let r = o.take(); (o, r) }')
-opt('get_or_insert_with', ['?T', 'fn()>T'], '{ let mut o = $0; let r = o.get_or_insert_with($1).clone(); (o, r) }',
+opt('take', ['?T'], '{ let mut o = $0; let r = o.take(); (r, o) }')
+opt('get_or_insert_with', ['?T', 'fn()>T'], '{ let mut o = $0; let r = o.get_or_insert_with($1).clone(); (r, o) }',
     inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'str'}])
 opt('inspect', ['?T', 'fn(T)>unit'], '$0.inspect(|x| { $1(x.clone()); })', inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'str'}])
 opt('iter', ['?T'], '$0.iter().cloned().collect::<Vec<_>>()', nm='(h.collect_vec ("' + P + 'iter" $0))')
@@ -120,8 +120,8 @@ for m in ['is_eq', 'is_ne', 'is_lt', 'is_gt', 'is_le', 'is_ge']:
     spec(f'std::cmp::Ordering::{m}', ['ord'], f'$0.{m}()', n=6)
 
 # mem / hint
-spec('std::mem::take', ['T', 'T'], '{ let mut d = $1; let r = std::mem::take(&mut d); (d, r) }',
+spec('std::mem::take', ['T', 'T'], '{ let mut d = $1; let r = std::mem::take(&mut d); (r, d) }',
      nm='("std::mem::take" @d(T) $1)', inst={'T': ['u64', 'str', '[u64]', '?u64']}, n=6)
-spec('std::mem::replace', ['T', 'T'], '{ let mut d = $0; let r = std::mem::replace(&mut d, $1); (d, r) }', inst={'T': TS + ['[u64]']}, n=6)
+spec('std::mem::replace', ['T', 'T'], '{ let mut d = $0; let r = std::mem::replace(&mut d, $1); (r, d) }', inst={'T': TS + ['[u64]']}, n=6)
 spec('std::mem::drop', ['T'], 'std::mem::drop($0)', inst={'T': TS}, n=4)
 spec('std::hint::must_use', ['T'], 'std::hint::must_use($0)', inst={'T': TS}, n=4)

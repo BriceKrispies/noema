@@ -47,6 +47,7 @@ def itemId (key : String) : ObjId := "rust.g.item:" ++ key
 def locId (key : String) : ObjId := "rust.g.loc:" ++ key
 def inId (key : String) : ObjId := "rust.g.in:" ++ key
 def crateId (name : String) : ObjId := "rust.g.crate:" ++ name
+def calleeId (key : String) : ObjId := "rust.g.callee:" ++ key
 
 def gcon (t : String) (k : Nat) (args : List DataVal) : DataVal := .con (G t) k args
 def intD (i : Int) : DataVal := .lit (.int i)
@@ -81,14 +82,16 @@ def typeObjects : List (ObjId × SemObject) :=
       ("Impl", [gT "Info", gT "Tabs", .adt (T "ImplDef") [], gT "Edges"]),
       ("Trait", [gT "Info", gT "Tabs", .adt (T "TraitDef") [], gT "Edges"]),
       ("Alias", [gT "Info", gT "Tabs", pairT .int .int, gT "Edges"]),
-      ("Stub", [gT "Info"])],
+      ("Stub", [gT "Info"]),
+      ("Promoted", [gT "Info", gT "Tabs", .adt (T "PromotedBody") [], gT "Edges"]),
+      ("Callee", [gT "Info", gT "Tabs", .adt (T "CalleeDef") [], gT "Edges"])],
    gdecl "Loc" [("Loc", [.bytes, .int, .int, .int, .int, optT strT, .int])],
    gdecl "In"
      [("In", [lstT (gT "CallEdge"), lstT strT, lstT strT, lstT (gT "FieldEdge"), lstT (gT "CtorEdge"),
         lstT strT, lstT strT, lstT strT])],
    gdecl "Crate"
      [("Crate", [.bytes, .bytes, .bytes, .bool, lstT strT, lstT strT, lstT strT, lstT strT, lstT strT,
-        lstT strT, lstT (gT "View")])],
+        lstT strT, lstT strT, lstT strT, lstT (gT "View")])],
    gdecl "View" [("View", [strT, .bytes, .bool])]]
 
 /-- Everything a commit needs declared before the first graph object. -/

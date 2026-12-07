@@ -19,6 +19,10 @@ structure Item where
   loc : Option LocSpan
   edges : Edges
 
+def promotedSuffix (i : Nat) : String := "::" ++ "{" ++ "promoted#" ++ toString i ++ "}"
+
+def Item.id (i : Item) : ObjId := if i.kind == 7 then calleeId i.key else itemId i.key
+
 def Item.toD (i : Item) : DataVal :=
   .con tItem i.kind [i.info.toD, i.tabs, i.record, i.edges.toD]
 
@@ -32,6 +36,8 @@ structure Members where
   traits : Array String := #[]
   aliases : Array String := #[]
   foreign : Array String := #[]
+  promoted : Array String := #[]
+  callees : Array String := #[]
 
 /-- Per def of the crate: its key and what is known of it.  A def is local (class 0) only in its own crate;
 stored, its class is that of every other crate (1). -/
@@ -44,11 +50,13 @@ def defInfos (c : RustMir.Crate) (ctx : Ctx) : Array (String × Info) :=
         foreign := foreignSet.contains i } : Info)))
 
 def mkItem (ctx : Ctx) (infos : Array (String × Info)) (kindOf : String → Nat) (kind : Nat) (defIdx : Nat)
-    (sp : Spec) (r0 : DataVal) : Item :=
+    (sp : Spec) (r0 : DataVal) (suffix : String := "") : Item :=
   let l := localize ctx sp r0
-  let (key, info) := infos.getD defIdx ("", ⟨0, 0, ByteArray.empty, ByteArray.empty, false⟩)
+  let (key0, info0) := infos.getD defIdx ("", ⟨0, 0, ByteArray.empty, ByteArray.empty, false⟩)
+  let key := key0 ++ suffix
+  let info := if kind == 7 then { info0 with display := ByteArray.empty, foreign := false } else info0
   { key, kind, info, tabs := l.st.tabsD, record := l.record, loc := l.st.loc,
-    edges := edgesOf kind key kindOf l.record l.st }
+    edges := edgesOf kind key0 kindOf l.record l.st }
 
 /-- Every item of the crate, and the members in blob order. -/
 def crateItems (c : RustMir.Crate) : Array Item × Members × Array (String × Info) := Id.run do
@@ -63,6 +71,14 @@ def crateItems (c : RustMir.Crate) : Array Item × Members × Array (String × I
     let it := mkItem ctx infos kindOf 0 b.def_ .node b.toD
     items := items.push it
     mem := { mem with bodies := mem.bodies.push it.key }
+  for p in c.promoted do
+    let it := mkItem ctx infos kindOf 6 p.owner .node p.toD (promotedSuffix p.index)
+    items := items.push it
+    mem := { mem with promoted := mem.promoted.push it.key }
+  for cd in c.callees do
+    let it := mkItem ctx infos kindOf 7 cd.def_ .node cd.toD
+    items := items.push it
+    mem := { mem with callees := mem.callees.push it.key }
   for a in c.adts do
     let it := mkItem ctx infos kindOf 1 a.def_ .node a.toD
     items := items.push it
@@ -100,7 +116,7 @@ structure Stored where
   record : DataVal
 
 def Stored.ofD : DataVal → Option Stored
-  | .con t k [i, tb, r, _] => if t == tItem && k ≤ 4 then do some ⟨k, ← Info.ofD i, ← tabsOf tb, r⟩ else none
+  | .con t k [i, tb, r, _] => if t == tItem && k ≠ 5 then do some ⟨k, ← Info.ofD i, ← tabsOf tb, r⟩ else none
   | _ => none
 
 def specOf : Nat → Spec
@@ -111,6 +127,8 @@ def specOf : Nat → Spec
 structure Rebuilt where
   err : Option String := none
   bodies : Array RustMir.Body := #[]
+  promoted : Array PromotedBody := #[]
+  callees : Array CalleeDef := #[]
   adts : Array RustMir.AdtDef := #[]
   impls : Array RustMir.ImplDef := #[]
   traits : Array RustMir.TraitDef := #[]
@@ -120,16 +138,17 @@ structure Rebuilt where
   ct : Nat := 0
   ed : Nat := 0
 
-def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (loc : String → Option LocSpan)
+def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (callee : String → Option DataVal) (loc : String → Option LocSpan)
     (infoOf : String → Option Info) : StateM GState Rebuilt := do
   let crate := utf8 h.name
   let mut r : Rebuilt := {}
   let step (key : String) (want : Nat) : StateM GState (Option DataVal) := do
-    match item key >>= Stored.ofD with
+    match (if want == 7 then callee key else item key) >>= Stored.ofD with
     | none => pure none
     | some s =>
       if s.kind != want then pure none else
-      let cx : GCtx := { crate, tabs := s.tabs, info := fun k => if k == key then some s.info else infoOf k }
+      let key0 := ownKey want key
+      let cx : GCtx := { crate, tabs := s.tabs, info := fun k => if k == key0 then some s.info else infoOf k }
       let out ← globalize cx (specOf want) (loc key) s.record
       pure (some out)
   for key in m.bodies do
@@ -138,6 +157,18 @@ def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (loc 
       | some b => r := { r with bodies := r.bodies.push b }
       | none => r := { r with err := r.err <|> some s!"{key}: not a body" }
     | none => r := { r with err := r.err <|> some s!"{key}: no body item" }
+  for key in m.promoted do
+    match ← step key 6 with
+    | some d => match PromotedBody.ofD d with
+      | some b => r := { r with promoted := r.promoted.push b }
+      | none => r := { r with err := r.err <|> some s!"{key}: not a promoted body" }
+    | none => r := { r with err := r.err <|> some s!"{key}: no promoted item" }
+  for key in m.callees do
+    match ← step key 7 with
+    | some d => match CalleeDef.ofD d with
+      | some b => r := { r with callees := r.callees.push b }
+      | none => r := { r with err := r.err <|> some s!"{key}: not a callee record" }
+    | none => r := { r with err := r.err <|> some s!"{key}: no callee item" }
   for key in m.adts do
     match ← step key 1 with
     | some d => match AdtDef.ofD d with
@@ -174,9 +205,9 @@ def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (loc 
   return { r with cn, ct, ed }
 
 /-- Write the crate back as an NMRX blob.  `item` and `loc` read the stored objects; `infoOf` is any def's record. -/
-def rebuild (h : Header) (m : Members) (item : String → Option DataVal) (loc : String → Option LocSpan)
+def rebuild (h : Header) (m : Members) (item : String → Option DataVal) (callee : String → Option DataVal) (loc : String → Option LocSpan)
     (infoOf : String → Option Info) : Except String ByteArray := do
-  let (r, g) := (rebuildM h m item loc infoOf).run {}
+  let (r, g) := (rebuildM h m item callee loc infoOf).run {}
   if let some e := r.err then throw e
   let spans ← (g.tabs.getD 0 {}).ents.toList.mapM fun d => (Span.ofD d).elim (.error "span") .ok
   let defs ← (g.tabs.getD 1 {}).ents.toList.mapM fun d => (DefRef.ofD d).elim (.error "def") .ok
@@ -185,7 +216,8 @@ def rebuild (h : Header) (m : Members) (item : String → Option DataVal) (loc :
   let allocs ← (g.tabs.getD 4 {}).ents.toList.mapM fun d => (Alloc.ofD d).elim (.error "alloc") .ok
   let c : RustMir.Crate :=
     ⟨r.cn, r.ct, r.ed, h.overflow, g.strEnts.toList, spans, defs, tys, consts, allocs, r.adts.toList,
-      r.impls.toList, r.traits.toList, r.aliases.toList, r.foreign.toList, r.bodies.toList⟩
+      r.impls.toList, r.traits.toList, r.aliases.toList, r.foreign.toList, r.bodies.toList, r.promoted.toList,
+      r.callees.toList⟩
   return RustMir.encode c
 
 end RustGraph

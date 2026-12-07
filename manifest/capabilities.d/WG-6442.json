@@ -6,9 +6,12 @@
    "plugins/rust/std/models"
   ],
   "limitations": [
-   "98.0% of the 75551 call sites of the 1023 census items are modelled; 1.9% are named refusals; 0.1% (55 called items) are pending (plugins/rust/std/COVERAGE.md)",
-   "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive and are not modelled",
-   "Models are checked by the kernel checker and by agreement tests, not proven"
+   "98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+   "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
+   "Trait bounds are explicit dictionary arguments passed by the translation (plugins/rust/std/NAMING.md); type arguments are found by the translation by unification",
+   "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
+   "Models are checked by the kernel checker and by agreement tests, not proven",
+   "Returned &mut (deref_mut, get_mut, index_mut, iter_mut, the entry API) and the DebugStruct/DebugTuple builders wait for the translation's place lowering"
   ]
  },
  {
@@ -55,6 +58,19 @@
   ],
   "limitations": [
    "Each reason names the core capability that would close it"
+  ]
+ },
+ {
+  "capability": "Heap-threading variants (rust.std.<id>@heap) of the higher-order models, generated mechanically from the pure models by plugins/rust/std/harness/lift.py: closures that write their captures run in Rust's order with the heap passed through each call",
+  "status": "implemented",
+  "modules": [
+   "plugins/rust/std/models/94_heapsupport.nm",
+   "plugins/rust/std/models/95_heap.nm",
+   "plugins/rust/std/harness/lift.py"
+  ],
+  "limitations": [
+   "Agreement is shown with closures that push into a captured log, over iterator chains, Option, Result, bool, Ordering, sort_by, retain, extend, from_fn",
+   "next_back of skip, take, enumerate, zip, scan, take_while, skip_while and map_while runs the iterator forward; rposition after a closure adapter, ExactSizeIterator::len and Take::nth are not exact; sorts above 20 items do not run std's comparison sequence"
   ]
  }
 ]

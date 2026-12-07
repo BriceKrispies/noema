@@ -10,17 +10,23 @@ for l in open(sys.argv[1], encoding='utf-8'):
 
 
 def status(e):
-    return st.get(e['path'], ('pending', ''))[0]
+    s, why = st.get(e['path'], ('pending', ''))
+    if s == 'refused' and why.startswith('provided by the translation'):
+        return 'translation'
+    if s == 'refused' and (e['path'] + '@heap') in st and st[e['path'] + '@heap'][0] == 'modelled':
+        return 'modelled'
+    return s
 
 
 def table(title, es):
     tot = sum(e['calls'] for e in es)
     print(f'\n### {title}\n\n| status | items | call sites | share of call sites |\n|---|---|---|---|')
-    for s in ('modelled', 'refused', 'pending'):
+    for s in ('modelled', 'translation', 'refused', 'pending'):
         sub = [e for e in es if status(e) == s]
         w = sum(e['calls'] for e in sub)
         print(f'| {s} | {len(sub)} | {w} | {100 * w / tot:.1f}% |' if tot else f'| {s} | {len(sub)} | 0 | |')
     print(f'| total | {len(es)} | {tot} | |')
+    print(chr(10) + '`translation` means the translation provides the item (generated per workspace, NAMING.md conflict 4).')
 
 
 print('# Rust standard-library models: coverage (WG-6442)\n')
@@ -30,7 +36,7 @@ table('Items called in function bodies (calls > 0)', [e for e in items if e['cal
 print('\n## Refusals, by reason\n')
 by = collections.defaultdict(list)
 for e in items:
-    if status(e) == 'refused': by[st[e['path']][1]].append(e)
+    if status(e) in ('refused', 'translation'): by[st[e['path']][1]].append(e)
 for why, es in sorted(by.items(), key=lambda kv: -sum(e['calls'] for e in kv[1])):
     print(f'* **{why}** ({len(es)} items, {sum(e["calls"] for e in es)} call sites): ' + '; '.join(f'`{e["path"]}`' for e in sorted(es, key=lambda e: -e['calls'])[:6]) + (' ...' if len(es) > 6 else ''))
 pend = sorted([e for e in items if status(e) == 'pending' and e['calls'] > 0], key=lambda e: -e['calls'])

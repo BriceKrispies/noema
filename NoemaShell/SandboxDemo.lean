@@ -3,7 +3,9 @@ import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
 /-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS | --profile NAME]... -- ARGS`
-Runs `EXE` through the sandbox, prints its stdout/stderr, then `EXIT <code> timedOut=.. mem=.. cpu=..`.
+Runs `EXE` through the sandbox, prints its stdout/stderr, then
+`EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`: the job object's total user and
+kernel CPU time (ms), its peak memory (bytes) and the wall time (ms); `?` for any figure the job could not report.
 `noema-sandbox-demo --profile-sid NAME` prints `SID <sid>`, the AppContainer SID a launch with `--profile NAME`
 runs under (no profile is created). -/
 def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
@@ -46,6 +48,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
         let r ← launch exe a stdin cfg
         IO.print r.stdout
         IO.eprint r.stderr
-        IO.println s!"EXIT {r.exitCode} timedOut={r.timedOut} mem={r.memoryLimitHit} cpu={r.cpuLimitHit}"
+        let figure := fun (n : Option Nat) => match n with | some v => toString v | none => "?"
+        IO.println s!"EXIT {r.exitCode} timedOut={r.timedOut} mem={r.memoryLimitHit} cpu={r.cpuLimitHit} userMs={figure r.userMs} kernelMs={figure r.kernelMs} peakMemBytes={figure r.peakMemBytes} wallMs={figure r.wallMs}"
         return 0
       catch e => IO.eprintln s!"LAUNCH-ERROR {e}"; return 3

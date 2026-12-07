@@ -7,17 +7,21 @@ done = {l.rstrip(chr(10)).split(chr(9))[1] for l in open(sys.argv[1], encoding='
 BS = chr(92)
 rules = [
     (r'object::', 'not the standard library: the `object` crate (COFF reader) that the census classified as std; it needs a library model of its own'),
+    (r'std::cell::|std::sync::|atomic|OnceLock|PoisonError|OnceCell',
+     'provided by the translation: cells, atomics, locks and once cells are generated per workspace on its heap (Heap.lean), because the kernel cannot type a heap of generic content (NAMING.md, conflict 4)'),
     (r'DerefMut>::deref_mut|IndexMut|::get_mut|::iter_mut|::last_mut|::values_mut|::entry$|btree_map::Entry|make_mut|RefMut',
-     'returns or consumes a mutable place into its argument: the kernel has no places or mutable references (propose: a place capability); the by-value `&mut` convention covers only functions that return the updated value'),
+     'returns a mutable place into its argument: the translation refuses returned references (call:returned-reference) and the in-out rule covers only parameters; needs the translation to lower the call as a place projection (NAMING.md, conflict 5)'),
     (r'new_uninit|box_assume_init_into_vec_unsafe|Box<T, A> as std::ops::Drop|call_once',
-     'writes through uninitialised memory or runs drop glue: needs a memory-place capability; the translation should lower the `vec![..]` literal to an array literal instead'),
-    (r'std::cell::|std::sync::|atomic|OnceLock|PoisonError',
-     'shared interior mutability or synchronisation: needs a heap-cell capability with scoped authority (propose); no pure model has the same behaviour'),
-    (r'mem::size_of', 'layout query: the size of a Rust type is not a kernel concept (propose: a layout query supplied by the translation)'),
-    (r'iter::from_fn|Iterator::by_ref', 'a closure that mutates captured state: closures are pure arrows (propose: state-threading closures)'),
+     'the `vec![..]` expansion and drop glue write through uninitialised memory: the translation should lower the literal to an array literal (NAMING.md, conflict 6)'),
+    (r'DebugStruct::|DebugTuple::|Formatter::<.a>::debug_struct$|Formatter::<.a>::debug_tuple$',
+     'the builder holds a `&mut Formatter` in a struct: a stored mutable reference, which the translation refuses as well (NAMING.md, conflict 7)'),
+    (r'impl std::default::Default for \[T; ', 'the array length N is a const generic argument that the census item identity does not carry (needs the generics of the export, NAMING.md conflict 2)'),
+    (r'mem::size_of|mem::needs_drop', 'layout query: the size of a Rust type is not a kernel concept (CORE-PROPOSALS.md, 3)'),
+    (r'iter::from_fn', 'its closure writes its captures: the model is the heap-threading variant `std::iter::from_fn@heap` (NAMING.md, stateful closures)'),
+    (r'Iterator::by_ref', '`by_ref` is the iterator itself as a place (`&mut I` is an alias of it): a place operation of the translation, not a model'),
     (r'sort_unstable_by|sort_by_cached_key', "the order of equal-comparing elements is the unspecified result of Rust's ipnsort: not reproducible without copying the algorithm"),
-    (r'trunc$|is_alphanumeric|to_lowercase|to_uppercase', 'needs a float rounding primitive or Unicode tables that the kernel does not have (propose: generate the tables from the oracle)'),
-    (r'Duration::as_nanos', 'time: needs a clock capability'),
+    (r'trunc$|is_alphanumeric|to_lowercase|to_uppercase', 'needs a float rounding primitive or Unicode tables (CORE-PROPOSALS.md, 2 and 5)'),
+    (r'Duration::as_nanos', 'time: needs a clock capability (CORE-PROPOSALS.md, 4)'),
 ]
 by = collections.OrderedDict()
 for e in items:

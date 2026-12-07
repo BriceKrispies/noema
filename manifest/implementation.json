@@ -1697,9 +1697,100 @@
    ["the decoder does not check that indices are in range of their tables or that strings are UTF-8 (the reference decoder scripts/verify_blob.py does); decode, then encode, then compare bytes is the exactness check",
     "closed code sets of FORMAT.md are refused when out of range; the shim and retag-hint codes are kept as raw bytes"],
    "capability":
-   "Rust MIR ingest (NMRX v1): a pure decoder and encoder for every construct of the export format, with decode (encode x) = x proved for the decoder's data types; refusals name the construct and the byte offset"}],
+   "Rust MIR ingest (NMRX v1): a pure decoder and encoder for every construct of the export format, with decode (encode x) = x proved for the decoder's data types; refusals name the construct and the byte offset"},
+  {"status": "partial",
+   "source": "WG-6441.json",
+   "modules":
+   ["RustTranslate.World",
+    "RustTranslate.Refusal",
+    "RustTranslate.Ty",
+    "RustTranslate.IntRules",
+    "RustTranslate.Build",
+    "RustTranslate.Body",
+    "RustTranslate.Fn",
+    "RustTranslate.Census",
+    "RustTranslateMain"],
+   "limitations":
+   ["returned and stored `&mut` references, raw pointers, generic cells (type:cell-generic, kernel proposal in docs/design/kernel-proposal-existential-cells.md), unresolved generic calls, some virtual calls and statics are named refusals; 1,937 of 47,930 bodies over the 33 crates are refused (plugins/rust/translate/COVERAGE.txt)",
+    "one body (nyn_kernel report and_then closure) is ill-typed under the kernel check: a closure capturing an FnMut pair",
+    "unwinding and cleanup blocks are never entered (no catch_unwind); a drop with a user Drop impl is refused",
+    "no theorem: the integer rules are tested against Rust, not proved"],
+   "capability":
+   "Rust MIR to Noema translation rules (plugin plugins/rust/translate): types, places, rvalues, terminators, enums/ADTs and closures to kernel definitions, with a stated hybrid memory model (shared references as values under the Freeze rule, in-out for Freeze `&mut`, an explicit heap of typed cells for Cell/RefCell/Mutex/atomics/OnceCell, FnMut and FnOnce closures by the pair convention, trait objects as closed sums, promoted constants through exported bodies) and named refusals for every construct outside the rules"},
+  {"status": "implemented",
+   "source": "WG-6441.json",
+   "modules": ["RustTranslate.IntRules", "RustTranslate.Rules"],
+   "limitations": ["a test, not a proof; usize and isize are u64 and i64"],
+   "capability":
+   "Rule-level evidence for the Rust integer rules: Rust computes the expected result of 79,217 cases (wrapping, with-overflow, unchecked, shifts, div/rem, comparisons, casts, float conversions at every width) and the rule expressions on the reference machine give identical output (scripts/rusttranslate-rules.sh)"},
+  {"status": "implemented",
+   "source": "WG-6441.json",
+   "modules":
+   ["RustTranslate.Corpus", "RustTranslate.Eval", "RustTranslate.StdStandIn"],
+   "limitations":
+   ["standard-library items called by the corpus are test stand-ins (StdStandIn), pending the models of WG-6442; string stand-ins handle ASCII white space only",
+    "the Rust side runs a patched copy of the workspace with wrappers appended; function bodies are untouched"],
+   "capability":
+   "Per-function agreement of translated Rust functions with the Rust build: 62 non-generic functions, 2,546 fixed-seed cases, run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)"},
+  {"status": "partial",
+   "source": "WG-6442.json",
+   "modules": ["plugins/rust/std/models"],
+   "limitations":
+   ["98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+    "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
+    "Trait bounds are explicit dictionary arguments passed by the translation (plugins/rust/std/NAMING.md); type arguments are found by the translation by unification",
+    "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
+    "Models are checked by the kernel checker and by agreement tests, not proven",
+    "Returned &mut (deref_mut, get_mut, index_mut, iter_mut, the entry API) and the DebugStruct/DebugTuple builders wait for the translation's place lowering"],
+   "capability":
+   "Rust standard-library models as Noema definitions (Option, Result, integers, Vec, slices, str, String, iterators, comparison and conversion traits, BTreeMap/BTreeSet, smart pointers, chars, byte conversions, deques)"},
+  {"status": "implemented",
+   "source": "WG-6442.json",
+   "modules": ["plugins/rust/std/models/60_hash.nm"],
+   "limitations":
+   ["Agreement shown for the key types u64, u32, u8, i32 and String, with and without with_capacity, including churn that triggers rehash in place",
+    "The seed and size_of::<(K, V)>() are explicit arguments"],
+   "capability":
+   "HashMap and HashSet with Rust's iteration order: SipHash-1-3 over explicit RandomState keys and hashbrown 0.16 layout (SSE2 groups of 16)"},
+  {"status": "partial",
+   "source": "WG-6442.json",
+   "modules":
+   ["plugins/rust/std/models/80_fmt.nm", "plugins/rust/std/models/90_misc.nm"],
+   "limitations":
+   ["No float formatting, no Debug for str or char, no debug_list/debug_map",
+    "Named placeholders use the template encoding of the 2026-06 nightly"],
+   "capability":
+   "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders"},
+  {"status": "implemented",
+   "source": "WG-6442.json",
+   "modules":
+   ["plugins/rust/std/harness",
+    "plugins/rust/std/RustStd",
+    "plugins/rust/std/RustStdMain.lean"],
+   "limitations":
+   ["The Rust side is compiled with nightly-2026-04-16",
+    "A full run exceeds the reference-machine wall limit; it is run in parts with --only"],
+   "capability":
+   "Agreement harness: seeded cases run through the real std in a sandboxed Rust program and through the reference machine, with equal canonical outputs required"},
+  {"status": "implemented",
+   "source": "WG-6442.json",
+   "modules": ["plugins/rust/std/models/99_refusals.nm"],
+   "limitations": ["Each reason names the core capability that would close it"],
+   "capability":
+   "Named refusals for items needing places, interior mutability, uninitialised memory, layout queries, state-mutating closures or Unicode tables"},
+  {"status": "implemented",
+   "source": "WG-6442.json",
+   "modules":
+   ["plugins/rust/std/models/94_heapsupport.nm",
+    "plugins/rust/std/models/95_heap.nm",
+    "plugins/rust/std/harness/lift.py"],
+   "limitations":
+   ["Agreement is shown with closures that push into a captured log, over iterator chains, Option, Result, bool, Ordering, sort_by, retain, extend, from_fn",
+    "next_back of skip, take, enumerate, zip, scan, take_while, skip_while and map_while runs the iterator forward; rposition after a closure adapter, ExactSizeIterator::len and Take::nth are not exact; sorts above 20 items do not run std's comparison sequence"],
+   "capability":
+   "Heap-threading variants (rust.std.<id>@heap) of the higher-order models, generated mechanically from the pure models by plugins/rust/std/harness/lift.py: closures that write their captures run in Rust's order with the heap passed through each call"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 211,
-  "exported_theorems": 1946,
-  "constants_audited": 39074}}
+  "modules_audited": 219,
+  "exported_theorems": 1954,
+  "constants_audited": 40608}}

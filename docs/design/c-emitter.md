@@ -710,21 +710,21 @@ part of the model, so each printer has to reproduce them, not choose its own.
 
 ### 11.1 What a closure keeps alive
 
-The environment of a lifted function is `arg :: self :: captured`, a runtime list. `clo f` used to
-capture the creation site's whole environment, so every binding beside a closure stayed reachable
-while the closure lived. The lowering now captures only the slots the body reads
-(`Codegen.Backend.needE`; `nrt_clo_keep` in the runtime): the closure's environment runs to the last
-slot read, the slots between hold one shared cleared value, and every index in the body keeps its
-meaning. A `case` alternative reads outer slots shifted by the field count of the matched
-constructor, which is only known at run time (an IR `case` binds as many fields as the value has);
-the set is the union over the arities the program's types declare for that constructor index
-(`XProgram`'s table, `Noema.Compile.typeTable`), and `nrt_bind` stops a run whose value has another
-field count. A slot past the end of the site's environment is one only another field count reads,
-and is skipped. The reference closure keeps the whole environment, so a closure that is part of a
-program's result is compared by function index.
+The lowering annotates every IR expression with the de Bruijn slots it reads (`Codegen.Backend.AE`,
+`aNd`) and keeps no runtime environment list. The generated function of a lambda is `f<i>(arg, self)`;
+the variables it uses are C locals, and a closure holds exactly the values its body reads, in one object
+(`nrt_cloN`: function index, capture count, the code of the generic and of the direct entry, the
+captured values). A `case` alternative reads the fields it uses with `nrt_fld`; the number of fields comes from the program's
+types (`XExpr.cas` carries the arity of each alternative, `NoemaTests.CBackend.xOfProgram` computes it by
+the typed traversal that mirrors `Check.infer`), and `nrt_arity` stops a run whose value has another
+field count. The reference closure keeps the whole environment, so a closure that is part of a program's
+result is compared by function index.
 
-The same trimming is not applied to the frame of a running function: its environment variable lives
-until its last use, which the whole-valley run shows to be enough (section 11.3).
+Global functions of one lambda are entered directly; a chain of `n` lambdas at the top of a global is one
+C function `fd<f>(a0 .. a(n-1), self)` called with all its arguments (`nrt_apply<k>` does the same for a function value
+whose arity is `k`, and falls back to one application at a time). Constructors store their fields inline.
+Integers that fit 63 bits are immediates (the value shifted left once, the low bit set); booleans and
+unit are shared objects outside the collected heap.
 
 ### 11.2 Collector footprint
 
@@ -881,3 +881,35 @@ emitted; neither the Lean filter nor its C mirror is compiled into the executabl
 commands as nyn's trusted executors do. Evidence class: the filter is *proven* (`filter_eq_allow_iff`,
 `default_deny`, `filter_mono`); the policy and the entry-to-command conversion are plugin code, *tested*; the
 gate sees (family, kind, payload length, block count), not payload contents, so it does not scope file paths.
+
+## 15. Tail calls and the stack (WG-6454)
+
+**The guarantee.** A call in tail position of a function does not grow the C stack, for any callee,
+in every build variant (`-O0`, `-O2`, the collector's stress run): the generated code does not rely
+on the C compiler to turn a call into a jump (the pinned gcc 13.2 has no `musttail`). Tail position is the
+result of the function, through `let`, `if` and `case` alternatives.
+
+| Tail call | Compiled to |
+|---|---|
+| a known global applied to exactly its arity, itself | the parameters are assigned and the body loops (`for (;;) { ... L__cont: ; }`, `St.cont`) |
+| a known global applied to exactly its arity, in a cycle of such calls | the globals of the cycle are one C function `sc<n>(w, a0 .. a(m-1), self)`: `w` is the member being run, a call among members assigns the parameters and `w` and jumps; each member's own entry (`fd<f>`, `f<i>`) calls `sc<n>` with its position |
+| a known global applied to exactly its arity, not on a cycle | an ordinary C tail call; the chain is as long as the acyclic call graph is deep |
+| anything else (a function value, an under- or over-applied global) | a pending call: `nrt_tail<k>(f, args)` stores the callee and arguments and returns the sentinel `NRT_TC` |
+
+The cycles are the strongly connected components of the graph whose edges are exactly the saturated
+known tail calls between globals (`Codegen.Backend.tailCs`, `reachDfs`, `buildSids`). A pending call is
+run by whoever wants the value: every generated call whose result is used, `nrt_apply<k>`'s intermediate
+results and the runtime's own calls of closures (array folds and maps, `nrt_lib_apply`) wrap the result in
+`nrt_res`, which, while the result is the sentinel, runs the stored call again. Constants and the entry are
+evaluated in value mode, so they never return the sentinel. The trampoline is therefore used only where
+the callee is unknown; every cycle that goes through an unknown callee contains such a tail call.
+
+**Stack exhaustion.** A function that can recurse starts with `nrt_stack_check()`: its frame against
+`nrt_stack_limit`, the main thread's stack reserve (read from the image header) less a margin. Running
+out is the outcome `{"outcome":"exhausted"}`, exit code 14, the reference machine's resource outcome, not
+a crash. The batch test sets the limit to one megabyte.
+
+**Corpus** (`NoemaTests.CBackendCorpus.tailCases`): a self tail call, even/odd, and a loop through a function
+value, each 10,000,000 deep, agreeing with the reference machine, run with the default collector and with
+`--gc-stress`; the reference runs of the corpus go side by side. The same programs were also compiled
+with `-O0` and agree.

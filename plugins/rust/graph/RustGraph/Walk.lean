@@ -111,6 +111,8 @@ def ctorSpecs (t : String) (k : Nat) : List Spec :=
   | "rust.mir.Local" => [ix kTy, node, ix kSpan]
   | "rust.mir.DebugInfo" => [ix kStr, ix kSpan]
   | "rust.mir.Body" => [ix kDef, node, node, node, ix kItemSpan]
+  | "rust.mir.PromotedBody" => [ix kDef]
+  | "rust.mir.CalleeDef" => [ix kDef]
   | _ => []
 
 mutual

@@ -104,11 +104,12 @@ def checkOne (path : String) : IO Bool := do
     | .error e => do IO.println s!"{path}: REFUSED {e.what}"; return false
   let t0 ← IO.monoMsNow
   let (items, mem, infos) := crateItems c
-  let itemMap : Std.HashMap String DataVal := items.foldl (fun m i => m.insert i.key i.toD) {}
+  let itemMap : Std.HashMap String DataVal := items.foldl (fun m i => if i.kind == 7 then m else m.insert i.key i.toD) {}
+  let calleeMap : Std.HashMap String DataVal := items.foldl (fun m i => if i.kind == 7 then m.insert i.key i.toD else m) {}
   let locMap : Std.HashMap String LocSpan := items.foldl (fun m i => match i.loc with | some l => m.insert i.key l | none => m) {}
   let infoMap : Std.HashMap String Info := infos.foldl (fun m (k, i) => m.insert k i) {}
   let t1 ← IO.monoMsNow
-  match rebuild (headerOf c) mem (itemMap[·]?) (locMap[·]?) (infoMap[·]?) with
+  match rebuild (headerOf c) mem (itemMap[·]?) (calleeMap[·]?) (locMap[·]?) (infoMap[·]?) with
   | .error e => IO.println s!"{path}: rebuild failed: {e}"; return false
   | .ok out =>
     let t2 ← IO.monoMsNow
@@ -202,12 +203,71 @@ def viewOf (d : DataVal) : Option (String × ByteArray × Bool) :=
 
 def crateOf (d : DataVal) : Option (Header × Members × Std.HashMap String (ByteArray × Bool)) :=
   match d with
-  | .con _ 0 [n, t, e, o, b, a, i, tr, al, fo, vw] => do
+  | .con _ 0 [n, t, e, o, b, a, i, tr, al, fo, pr, ce, vw] => do
     let strs (x : DataVal) : Option (Array String) := (RustMir.lstOf strOf x).map List.toArray
     some (⟨← RustMir.bytesOf n, ← RustMir.bytesOf t, ← RustMir.bytesOf e, ← RustMir.bOf o⟩,
-      ⟨← strs b, ← strs a, ← strs i, ← strs tr, ← strs al, ← strs fo⟩,
+      ⟨← strs b, ← strs a, ← strs i, ← strs tr, ← strs al, ← strs fo, ← strs pr, ← strs ce⟩,
       (← RustMir.lstOf viewOf vw).foldl (fun m (k, dp, f) => m.insert k (dp, f)) {})
   | _ => none
+
+/-! ## An instrumented copy of `Store.appendCommit` (the same steps, each timed) -/
+
+structure Prof where
+  names : Array String := #["extends-check", "begin+counts+branch-rows", "delta (rowsForCommit)", "objects (select+insert)",
+    "revision row", "entry edits (diff of the whole snapshot)", "meta+commit"]
+  ms : Array Nat := Array.replicate 7 0
+  pure_ : Nat := 0
+  persistTotal : Nat := 0
+  samples : Array String := #[]
+
+open Noema.Persist NoemaShell.Store in
+def timedAppend (db : Sqlite.Db) (ref : IO.Ref Prof) (s s' : Server) : IO (Option String) := do
+  let a := s.api.store
+  let b := s'.api.store
+  let t : IO.Ref Nat ← IO.mkRef (← IO.monoMsNow)
+  let tick (i : Nat) : IO Unit := do
+    let now ← IO.monoMsNow
+    let before ← t.get
+    t.set now
+    ref.modify fun p => { p with ms := p.ms.modify i (· + (now - before)) }
+  let r ← ((do
+    let n := a.revs.length
+    if b.revs.length < n || (b.revs.take n).map revRow != a.revs.map revRow then
+      throw (StoreError.notAppend "the new store does not extend the base store")
+    tick 0
+    withTx db "BEGIN IMMEDIATE" do
+      let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
+      if cnt != n then throw (StoreError.conflict "revision count")
+      let clock ← readMeta db "clock"
+      if clock != a.clock then throw (StoreError.conflict "clock")
+      if (← readBranchRows db) != branchRowsFrom 0 a.branches then throw (StoreError.conflict "branches")
+      tick 1
+      let d := rowsForCommit a b
+      let _ := d.objects.length + d.revisions.length + d.entries.length
+      tick 2
+      for o in d.objects do
+        let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
+        match ex[0]? with
+        | none => insertObj db o
+        | some row => if (← cellStr row 0) != o.bytes then throw (StoreError.persist (.hashCollision o.contentId))
+      tick 3
+      for r in d.revisions do insertRev db r
+      tick 4
+      for r in b.revs.drop n do
+        let base := match r.parents.head? with
+          | some p => if p < r.id then (b.getRev p).map pairsOfRev |>.getD [] else []
+          | none => []
+        insertEdits db r.id base (pairsOfRev r)
+      tick 5
+      if let some bs := d.branches then
+        let _ ← sql db "DELETE FROM branches"
+        for x in bs do insertBranch db x
+      setMeta db "clock" d.clock
+      setMeta db "next_proposal" d.nextProposal) : M Unit).run
+  tick 6
+  match r with
+  | .ok _ => return none
+  | .error e => return some (repr e).pretty
 
 /-! ## build -/
 
@@ -223,7 +283,13 @@ def pushTo' {β : Type} (m : Std.HashMap String (Array β)) (k : String) (v : β
 def build (c : Cfg) (files : List String) : IO UInt32 := do
   let tStart ← IO.monoMsNow
   let (db, sv0) ← openServer c.db
-  let hooks := dbHooks db
+  let profRef ← IO.mkRef ({} : Prof)
+  let hooks : Rpc.Hooks := { dbHooks db with persist := fun a b => do
+    let t0 ← IO.monoMsNow
+    let r ← timedAppend db profRef a b
+    let t1 ← IO.monoMsNow
+    profRef.modify fun p => { p with persistTotal := p.persistTotal + (t1 - t0) }
+    return r }
   let (rows0, bytes0) ← storeCounts db
   let tOpen ← IO.monoMsNow
   let stRef ← IO.mkRef sv0
@@ -241,9 +307,14 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       let params := J.obj [("message", .str c.message), ("ops", .arr ops)]
       let n := (← cnt.get).txns + 1
       let bytes := (req n "txn.commit" params).utf8ByteSize
+      let p0 := (← profRef.get).persistTotal
       let k0 ← IO.monoMsNow
       let (st', r) ← call hooks (← stRef.get) n "txn.commit" params
       let k1 ← IO.monoMsNow
+      let p1 := (← profRef.get).persistTotal
+      let sentSoFar := (← cnt.get).sent
+      if n % 10 == 1 then
+        profRef.modify fun p => { p with samples := p.samples.push s!"txn {n}: {sentSoFar} objects already committed, this txn {grp.length} objects: total {k1 - k0} ms, persist {p1 - p0} ms, in-memory commit {k1 - k0 - (p1 - p0)} ms" }
       match r with
       | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; IO.Process.exit 1
       | .ok _ =>
@@ -300,12 +371,15 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
     match RustMir.decode (← IO.FS.readBinFile f) with
     | .ok crate0 =>
       let (items0, _, _) := crateItems crate0
-      for it in items0 do canon := canon.insert it.key it.info
+      for it in items0 do
+        if it.kind ≤ 4 then canon := canon.insert it.key it.info
     | .error _ => pure ()
   -- the MIR
   let mut rev : Rev := {}
   let mut infoMap : Std.HashMap String Info := {}
   let mut itemKeys : Std.HashSet String := {}
+  let mut calleeSeen : Std.HashMap String String := {}
+  let mut calleeDiffer : Array String := #[]
   let mut conflicts : Array String := #[]
   let mut dupItems : Array String := #[]
   let mut linkRev : Std.HashMap String (Array (String × Nat)) := {}
@@ -323,12 +397,20 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
     let (items, mem, infos) := crateItems crate
     let hdr := headerOf crate
     for it in items do
+      if it.kind == 7 then
+        let h := (Hash.contentIdOf (.value ⟨gT "Item", it.toD⟩)).hex
+        match calleeSeen[it.key]? with
+        | none =>
+          calleeSeen := calleeSeen.insert it.key h
+          pending := pending.push (it.id, .value ⟨gT "Item", it.toD⟩)
+        | some h0 => if h0 != h then calleeDiffer := calleeDiffer.push it.key
+      else
       if itemKeys.contains it.key then dupItems := dupItems.push it.key
       itemKeys := itemKeys.insert it.key
-      pending := pending.push (itemId it.key, .value ⟨gT "Item", it.toD⟩)
+      pending := pending.push (it.id, .value ⟨gT "Item", it.toD⟩)
       rev := rev.add it.key it.edges
       nItems := nItems + 1
-      let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | _ => "alias"
+      let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | 6 => "promoted" | _ => "alias"
       kindCount := kindCount.insert kn (kindCount.getD kn 0 + 1)
       match it.loc with
       | none => pure ()
@@ -352,7 +434,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
     pending := pending.push (crateId (RustMir.utf8 hdr.name), .value ⟨gT "Crate", gcon "Crate" 0
       [bytesD hdr.name, bytesD hdr.type, bytesD hdr.edition, RustMir.bD hdr.overflow, lstS mem.bodies.toList,
        lstS mem.adts.toList, lstS mem.impls.toList, lstS mem.traits.toList, lstS mem.aliases.toList,
-       lstS mem.foreign.toList, RustMir.lstD view.toList]⟩)
+       lstS mem.foreign.toList, lstS mem.promoted.toList, lstS mem.callees.toList, RustMir.lstD view.toList]⟩)
     IO.eprintln s!"  {f}: {items.size} items"
     commit pending
     pending := #[]
@@ -391,10 +473,16 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
   IO.println s!"syntax: {entries.size} files, {srcBytes} source bytes, {synItems} syntax item objects, {tSyn1 - tSyn0} ms (cut, printed back and committed)"
   for (kn, n) in synKinds.toList.toArray.qsort (fun a b => a.2 > b.2) do IO.println s!"  syntax items of kind {kn}: {n}"
   IO.println s!"mir: {files.length} crates, {mirBytes} blob bytes, {nItems} items ({kindCount.toList}), {nLocs} locations, {stubs} stubs, {revObjs.size} in-objects, {tMir - tSyn1} ms"
+  IO.println s!"callee records: {calleeSeen.size} distinct defs; defs whose record differs between crates: {calleeDiffer.size}"
+  for k in calleeDiffer.toList.take 8 do IO.println s!"  callee differs: {k}"
   IO.println s!"duplicate item keys: {dupItems.size}; def records that differ between crates (kind, class, crate, readable path): {conflicts.size}"
   for k in conflicts.toList.take 5 do IO.println s!"  conflict: {k}"
   IO.println s!"links (kind, how): {cov.toList.toArray.qsort (fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && a.1.2 < b.1.2))}"
   IO.println s!"commit: {k.txns} transactions, {k.sent} objects, {k.bytes} bytes of requests, {k.ms} ms in txn.commit; total {tEnd - tStart} ms"
+  let pf ← profRef.get
+  IO.println s!"txn.commit breakdown (ms summed over {k.txns} transactions; persist total {pf.persistTotal}, in-memory commit {k.ms - pf.persistTotal}):"
+  for (nm, v) in pf.names.zip pf.ms do IO.println s!"  {nm}: {v}"
+  for sm in pf.samples do IO.println s!"  {sm}"
   IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
   Sqlite.close db
   return 0
@@ -488,7 +576,7 @@ def verify (c : Cfg) : IO UInt32 := do
         match vw[k]?, infoOf k with
         | some (dp, f), some i => some { i with display := dp, foreign := f }
         | _, i => i
-      match rebuild h m item loc infoHere with
+      match rebuild h m item (fun k => entryOf es (calleeId k)) loc infoHere with
       | .error e => bad := bad.push s!"{name}: {e}"
       | .ok out =>
         let raw ← try (some <$> IO.FS.readBinFile (c.blobs ++ "/" ++ name ++ ".lib.nmrx")) catch _ => pure none
@@ -513,7 +601,7 @@ def verify (c : Cfg) : IO UInt32 := do
       if id.startsWith "rust.g.item:" then
         match valOf o with
         | some (.con _ k [_, tb, r, e]) =>
-          if k ≤ 4 then
+          if k ≠ 5 then
             nFn := nFn + 1
             let key := (id.drop "rust.g.item:".length).toString
             match tabsOf tb, Edges.ofD e with
@@ -521,7 +609,7 @@ def verify (c : Cfg) : IO UInt32 := do
               let st : LState := { tabs := tabs.map fun ents => { ents } }
               let kindOf (s : String) : Nat :=
                 match (infoOf s) with | some i => i.kind | none => 0
-              let again := edgesOf k key kindOf r st
+              let again := edgesOf k (ownKey k key) kindOf r st
               if again.toD == e then pure () else edgeBad := edgeBad + 1
               rev := rev.add key stored
             | _, _ => edgeBad := edgeBad + 1
@@ -594,9 +682,10 @@ def stats (c : Cfg) : IO UInt32 := do
         match valOf o with
         | some (.con _ k _) =>
           match k with
-          | 0 => "item: body" | 1 => "item: adt" | 2 => "item: impl" | 3 => "item: trait" | 4 => "item: alias"
+          | 0 => "item: body" | 1 => "item: adt" | 2 => "item: impl" | 3 => "item: trait" | 4 => "item: alias" | 6 => "item: promoted body"
           | _ => "item: stub (a def without a record)"
         | _ => "item: ?"
+      else if id.startsWith "rust.g.callee:" then "callee record"
       else if id.startsWith "rust.g.syn:" then "syntax item"
       else if id.startsWith "rust.g.synfile:" then "syntax file"
       else if id.startsWith "rust.g.synmir:" then "syntax to mir link"
@@ -615,7 +704,7 @@ def stats (c : Cfg) : IO UInt32 := do
     else if id.startsWith "rust.g.item:" then
       match valOf o with
       | some (.con _ k [_, _, _, e]) =>
-        if k ≤ 4 then
+        if k ≠ 5 then
           if let some ed := Edges.ofD e then
             ec := #[(ec.getD 0 0) + ed.calls.size, (ec.getD 1 0) + ed.types.size, (ec.getD 2 0) + ed.refs.size, (ec.getD 3 0) + ed.fields.size, (ec.getD 4 0) + ed.ctors.size, (ec.getD 5 0) + ed.traits.size, (ec.getD 6 0) + ed.selfTys.size, (ec.getD 7 0) + ed.implItems.size, (ec.getD 8 0) + ed.traitItems.size]
             esites := esites + ed.calls.foldl (fun a c => a + c.2.2.2) 0
@@ -664,7 +753,7 @@ def query (c : Cfg) : IO UInt32 := do
   let inOf (k : String) : IO (Option Edges) := return (← get (inId k)).bind InView.ofD
   let itemEdges (k : String) : IO (Option Edges) := do
     match ← get (itemId k) with
-    | some (.con _ kk [_, _, _, e]) => return if kk ≤ 4 then Edges.ofD e else none
+    | some (.con _ kk [_, _, _, e]) => return if kk ≠ 5 then Edges.ofD e else none
     | _ => return none
   let tq0 ← IO.monoMsNow
   let mut out : Array String := #[]

@@ -37,9 +37,9 @@ spec('core::f64::<impl f64>::to_bits', ['f64'], '$0.to_bits()', n=40)
 spec('core::f64::<impl f64>::is_finite', ['f64'], '$0.is_finite()', n=40)
 spec('core::f32::<impl f32>::to_bits', ['f32'], '$0.to_bits()', n=40)
 spec('core::f64::<impl f64>::from_bits', ['u64'], 'f64::from_bits($0)', n=40)
-spec('core::slice::<impl [T]>::rotate_left', ['[T]', 'u64'], '{ let mut v = $0; v.rotate_left($1 as usize); (v, ()) }', inst={'T': ['u64', 'str']}, small=(1,), n=30, pre=lambda a, m: True)
-spec('std::collections::VecDeque::<T, A>::pop_front', ['[T]'], '{ let mut d: std::collections::VecDeque<_> = $0.into(); let r = d.pop_front(); (d.into_iter().collect::<Vec<_>>(), r) }', inst={'T': ['u64', 'str']}, n=20)
-spec('std::collections::VecDeque::<T, A>::push_back', ['[T]', 'T'], '{ let mut d: std::collections::VecDeque<_> = $0.into(); d.push_back($1); (d.into_iter().collect::<Vec<_>>(), ()) }', inst={'T': ['u64', 'str']}, n=20)
+spec('core::slice::<impl [T]>::rotate_left', ['[T]', 'u64'], '{ let mut v = $0; v.rotate_left($1 as usize); ((), v) }', inst={'T': ['u64', 'str']}, small=(1,), n=30, pre=lambda a, m: True)
+spec('std::collections::VecDeque::<T, A>::pop_front', ['[T]'], '{ let mut d: std::collections::VecDeque<_> = $0.into(); let r = d.pop_front(); (r, d.into_iter().collect::<Vec<_>>()) }', inst={'T': ['u64', 'str']}, n=20)
+spec('std::collections::VecDeque::<T, A>::push_back', ['[T]', 'T'], '{ let mut d: std::collections::VecDeque<_> = $0.into(); d.push_back($1); ((), d.into_iter().collect::<Vec<_>>()) }', inst={'T': ['u64', 'str']}, n=20)
 
 # ToString and derived Debug
 def dbg_case(i, rng):

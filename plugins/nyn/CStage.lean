@@ -55,9 +55,7 @@ def snapshotOfObjs (objs : List (ObjId × SemObject)) : Snapshot :=
 def mirrorOf (objs : List (ObjId × SemObject)) (entry : String) :
     Except String Codegen.Backend.XProgram := do
   let s := snapshotOfObjs objs
-  match lower s (.ref entry []) with
-  | .error _ => throw s!"{entry} did not lower"
-  | .ok prog => NoemaTests.CBackend.xOfProgramInput prog EffectiveAuthority.none (typeTable s)
+  NoemaTests.CBackend.xOfProgramInput s (.ref entry []) EffectiveAuthority.none
 
 def emitCmd (dir : String) : IO UInt32 := do
   let log (s : String) : IO Unit := do IO.println s; (← IO.getStdout).flush
