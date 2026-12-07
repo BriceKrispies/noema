@@ -595,11 +595,11 @@ def canonCmd (c : Cfg) : IO UInt32 := do
 /-! ## seeds (WG-6480) -/
 
 /-- The coder of a seed: model 0 is the general-purpose one, 1 adds the match model, 2 adds the name-and-structure model. -/
-def runCodec (model : Nat) (lr limit : Nat) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) : ByteArray × Array Float :=
+def runCodec (model : Nat) (lr limit : Nat) (segs : Array Nat) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) : ByteArray × Array Float :=
   match model with
-  | 1 => Codec.run (σ := Unit) { useMatch := true, lr, limit } enc src n cls
-  | 2 => Codec.run (σ := Model.S) { Model.params with lr, limit } enc src n cls
-  | _ => Codec.run (σ := Unit) { lr, limit } enc src n cls
+  | 1 => Codec.run (σ := Unit) { useMatch := true, lr, limit, segs } enc src n cls
+  | 2 => Codec.run (σ := Model.S) { Model.params with lr, limit, segs } enc src n cls
+  | _ => Codec.run (σ := Unit) { lr, limit, segs } enc src n cls
 
 /-- Code the first `--limit` bytes of a file with a model and print the size (for tuning on a sample). -/
 def seedBench (c : Cfg) : IO UInt32 := do
@@ -609,12 +609,12 @@ def seedBench (c : Cfg) : IO UInt32 := do
   let clsPath : String := (c.seed.dropEnd 4).toString ++ ".cls"
   let cls ← try IO.FS.readBinFile clsPath catch _ => pure ByteArray.empty
   let t0 ← IO.monoMsNow
-  let (code, costs) := runCodec c.model c.lr c.limit true data n cls
+  let (code, costs) := runCodec c.model c.lr c.limit #[] true data n cls
   let t1 ← IO.monoMsNow
   IO.println s!"bench model {c.model}: {n} bytes -> {code.size} bytes, {t1 - t0} ms"
   let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
   for i in [0:6] do IO.println s!"  cost {names[i]!}: {costs[i]! / 8.0} bytes"
-  let (back, _) := runCodec c.model c.lr c.limit false code n ByteArray.empty
+  let (back, _) := runCodec c.model c.lr c.limit #[] false code n ByteArray.empty
   IO.println s!"  decodes to the same bytes: {back == data}"
   return 0
 
@@ -641,7 +641,7 @@ def seedMake (c : Cfg) : IO UInt32 := do
         let want := if fk == 0 then canon bytes else bytes
         if p2 != path || b2 != want then do IO.eprintln s!"stream does not give back {path}"; return 1
     let t0 ← IO.monoMsNow
-    let (code, costs) := runCodec c.model c.lr c.limit true stream stream.size cls
+    let (code, costs) := runCodec c.model c.lr c.limit #[] true stream stream.size cls
     let t1 ← IO.monoMsNow
     let seed := Seed.pack c.model.toUInt8 (if c.canonical then 1 else 0) stream.size code
     IO.FS.writeBinFile c.out seed
@@ -659,7 +659,7 @@ def seedExpand (c : Cfg) : IO UInt32 := do
   | .error e => do IO.eprintln e; return 1
   | .ok (model, _flavor, n, code) =>
     let t0 ← IO.monoMsNow
-    let (stream, _) := runCodec model.toNat c.lr c.limit false code n ByteArray.empty
+    let (stream, _) := runCodec model.toNat c.lr c.limit #[] false code n ByteArray.empty
     let t1 ← IO.monoMsNow
     match Seed.parseStream stream with
     | .error e => do IO.eprintln e; return 1
@@ -701,6 +701,52 @@ def seedStreams (c : Cfg) : IO UInt32 := do
     IO.println s!"streams: text {text.size} bytes, tokens {stream.size} bytes ({line.trimAscii})"
     return 0
 
+/-- Seed deltas of a chain of commits (WG-6480): the model is primed with the files of `--base` (as a seed stream) and
+then codes the files each `--rest` directory holds, one after the other, as the continuing seed; the cost of each
+step is the seed delta.  `--md` names the list of paths (one per line) the seed holds. -/
+def seedChain (c : Cfg) : IO UInt32 := do
+  let list := (← IO.FS.readFile c.md).splitOn "
+" |>.filter (· != "")
+  let dirs := c.base :: c.rest
+  let mut stream := ByteArray.empty
+  let mut cls := ByteArray.empty
+  let mut segs : Array Nat := #[]
+  let mut sizes : Array Nat := #[]
+  for d in dirs do
+    let mut files : Array (String × ByteArray × Nat) := #[]
+    for f in list do
+      let p := d ++ "/" ++ f
+      if ← System.FilePath.pathExists p then
+        let b ← IO.FS.readBinFile p
+        files := files.push (f, b, if f.endsWith "nyn.package" then 2 else if c.canonical then 0 else 1)
+    match Seed.buildStream files with
+    | .error e => do IO.eprintln e; return 1
+    | .ok (s, k) =>
+      segs := segs.push stream.size
+      sizes := sizes.push files.size
+      stream := stream ++ s
+      cls := cls ++ k
+  let t0 ← IO.monoMsNow
+  let (code, costs) := runCodec c.model c.lr c.limit segs true stream stream.size cls
+  let t1 ← IO.monoMsNow
+  IO.println s!"chain model {c.model}: stream {stream.size} bytes, code {code.size} bytes, {t1 - t0} ms"
+  for i in [0:segs.size] do
+    IO.println s!"step {i}	files {sizes[i]!}	stream {(if i + 1 < segs.size then segs[i + 1]! else stream.size) - segs[i]!}	cost {costs[8 + i]! / 8.0}"
+  return 0
+
+/-- Canonical text of every `.nyn` file below `--base`, written under `--out` at the same relative paths. -/
+partial def canonWalk (root : System.FilePath) (rel : String) (out : System.FilePath) : IO Nat := do
+  let mut n := 0
+  for e in (← System.FilePath.readDir (root / rel)) do
+    let r := if rel.isEmpty then e.fileName else rel ++ "/" ++ e.fileName
+    if ← System.FilePath.isDir e.path then n := n + (← canonWalk root r out)
+    else if e.fileName.endsWith ".nyn" then
+      let dest := out / r
+      if let some pp := dest.parent then IO.FS.createDirAll pp
+      IO.FS.writeBinFile dest (canon (← IO.FS.readBinFile e.path))
+      n := n + 1
+  return n
+
 def snapshotCmd (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   IO.println s!"snapshot {snapshotHex sv}"
@@ -716,8 +762,14 @@ def main (args : List String) : IO UInt32 :=
   | "link" :: r => link (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
   | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg
+  | "canon-tree" :: r => do
+    let c := parseArgs r {}
+    let n ← canonWalk c.base "" c.out
+    IO.println s!"canon-tree: {n} files"
+    return 0
   | "snapshot" :: r => snapshotCmd (parseArgs r {})
   | "seed" :: "streams" :: r => seedStreams (parseArgs r {})
+  | "seed" :: "chain" :: r => seedChain (parseArgs r {})
   | "seed" :: "bench" :: r => seedBench (parseArgs r {})
   | "seed" :: "make" :: r => seedMake (parseArgs r {})
   | "seed" :: "expand" :: r => seedExpand (parseArgs r {})

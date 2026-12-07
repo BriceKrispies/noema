@@ -50,6 +50,8 @@ structure Params where
   /-- add a match model: the longest earlier occurrence of the last bytes predicts the next byte -/
   useMatch : Bool := false
   matchMin : Nat := 6
+  /-- encode only: byte offsets where measurement segments start; the cost of segment `i` is `costs[8 + i]` -/
+  segs : Array Nat := #[]
   deriving Inhabited
 
 /-- Per-byte context state of a model addition: what it has seen, updated after each coded byte. -/
@@ -87,7 +89,8 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
   let mut idxs : Array Nat := Array.replicate nCtx 0
   let mut sts : Array Int := Array.replicate nIn 0
   let mut bases : Array UInt32 := Array.replicate nCtx 0
-  let mut costs : Array Float := Array.replicate 8 0.0
+  let mut costs : Array Float := Array.replicate (8 + p.segs.size) 0.0
+  let mut seg := 0
   let mut out := ByteArray.empty
   let mut hist : UInt64 := 0
   -- match model state
@@ -107,6 +110,7 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       x := (x <<< 8) ||| (src[pos]?.getD 0).toNat
       pos := pos + 1
   for bi in [0:n] do
+    while seg + 1 < p.segs.size && bi ≥ p.segs[seg + 1]! do seg := seg + 1
     -- the per-byte context hashes
     let ex := Extra.ctx st
     let sel := Extra.sel st
@@ -159,6 +163,7 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
         let py : Float := if y == 1 then pr.toFloat / 4096.0 else 1.0 - pr.toFloat / 4096.0
         let k := (cls[bi]?.getD 0).toNat % 8
         costs := costs.set! k (costs[k]! - Float.log2 py)
+        if p.segs.size > 0 then costs := costs.set! (8 + seg) (costs[8 + seg]! - Float.log2 py)
       if y == 1 then x2 := xmid else x1 := xmid + 1
       while ((x1 ^^^ x2) &&& 0xff000000) == 0 do
         if enc then out := out.push (x2 >>> 24).toUInt8
