@@ -1,0 +1,15 @@
+{
+  "slug": "rust-settings-oncelock-never-invalidates",
+  "title": "settings cached in a OnceLock that is never invalidated",
+  "languages": [
+    "rust",
+    "sql"
+  ],
+  "files": [
+    "server/src/db.rs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The first call to settings() loads every row and stores it forever. A change written to the settings table later, even by another service, is invisible until the process restarts. The cache looks like a performance fix and is a correctness bug."
+}

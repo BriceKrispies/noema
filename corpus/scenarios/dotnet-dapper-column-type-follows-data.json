@@ -1,0 +1,10 @@
+{
+  "slug": "dotnet-dapper-column-type-follows-data",
+  "title": "Dapper materialization depends on the data: an all-NULL expression column changes its CLR type",
+  "languages": ["csharp", "sql"],
+  "files": ["dotnet/Quarry.Service/Reports/FeeReports.cs", "db/schema.sql"],
+  "category": "third-party",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "A SQL expression column has no declared type, so Microsoft.Data.Sqlite reports its CLR type from the values it reads: an integer column with rows reports Int64, but a column that is all NULL (a member with no server ledger rows) reports BLOB. A positional record with a long constructor parameter then has no matching constructor, and the request answers 500 only for that member. An ingestor that reads the record as one fixed shape, or that does not model the reader's type rules, misses that the same query materializes differently per data."
+}

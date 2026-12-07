@@ -1,0 +1,18 @@
+{
+  "slug": "web-html-import-map-bare-specifiers",
+  "title": "each page resolves bare specifiers through an import map",
+  "languages": [
+    "html",
+    "typescript"
+  ],
+  "files": [
+    "web/index.html",
+    "web/tool.html",
+    "web/admin.html",
+    "web/src/pages/index-page.ts"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The TypeScript imports say from \"three\" and \"nanoid\", which no file of the project defines. Only the import map in the HTML says where they are, so the ingestor needs the map to resolve the edge."
+}

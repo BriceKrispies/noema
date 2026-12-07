@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-async-void-audit-write",
+  "title": "async void fire-and-forget audit insert",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs"
+  ],
+  "category": "concurrency",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "An exception in an async void method is not observed by the caller and can terminate the process; the audit row can be lost without a trace."
+}

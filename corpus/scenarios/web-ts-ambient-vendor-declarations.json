@@ -1,0 +1,14 @@
+{
+  "slug": "web-ts-ambient-vendor-declarations",
+  "title": "minimal ambient module declarations stand in for vendored libraries",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/types/vendor.d.ts"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The declarations name modules that no installed package provides. The shapes are hand-written and can drift from the vendored code, so the compile check proves only what the declarations say."
+}

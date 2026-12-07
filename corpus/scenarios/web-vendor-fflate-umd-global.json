@@ -1,0 +1,16 @@
+{
+  "slug": "web-vendor-fflate-umd-global",
+  "title": "a UMD build of fflate is loaded by a classic script and used as a global",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/vendor/fflate/umd/index.js",
+    "web/admin.html",
+    "web/legacy/legacy.js"
+  ],
+  "category": "third-party",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The UMD wrapper checks for module, define and self, then assigns the library to a global. The legacy script reads window.fflate; the link exists only through that global name."
+}

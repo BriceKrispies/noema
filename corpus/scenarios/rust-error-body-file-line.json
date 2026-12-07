@@ -1,0 +1,15 @@
+{
+  "slug": "rust-error-body-file-line",
+  "title": "error JSON includes file!() and line!() source positions",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/handlers.rs",
+    "server/src/booking.rs"
+  ],
+  "category": "reflection",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The here!() macro puts file!() and line!() into the error text of refusals. Moving a line in a source file changes an observable HTTP response body. Ingestion must treat source positions as behaviour, not as metadata."
+}

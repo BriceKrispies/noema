@@ -1,0 +1,10 @@
+{
+  "slug": "cross-data-fee-rule-python-copy",
+  "title": "A fourth implementation of the fee rule, in Python, beside the Rust, C# and wasm builds",
+  "languages": ["python", "rust", "csharp", "javascript", "wasm"],
+  "files": ["tools/seed.py", "tools/wasm_fee_table.mjs", "CONTRACT.md"],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "The same rule is computed by the Rust crate (as rlib for the server, as cdylib for C# through P/Invoke, as wasm for the browser), by the legacy JavaScript copy, and by seed.py, which writes the reservation fees into the database. seed.py is the only writer of fee_cents outside the server. The four must agree on the fee table, yet nothing links them except the table itself; an ingestor that counts three implementations misses the one that sets the data."
+}

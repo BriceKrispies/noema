@@ -1,0 +1,15 @@
+{
+  "slug": "web-worker-module-url",
+  "title": "a module worker is created from a URL relative to import.meta.url",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/worker.ts",
+    "web/src/pages/index-page.ts"
+  ],
+  "category": "concurrency",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The worker file is named by new URL(\"../worker.js\", import.meta.url), so its location depends on where the caller compiles to. Messages are matched to requests by an id made by nanoid."
+}

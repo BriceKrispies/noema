@@ -1,0 +1,18 @@
+{
+  "slug": "rust-raw-strings-html-js-sql",
+  "title": "raw string literals hold HTML, JavaScript and SQL",
+  "languages": [
+    "rust",
+    "html",
+    "javascript",
+    "sql"
+  ],
+  "files": [
+    "server/src/pages.rs",
+    "server/src/db.rs"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "NOT_FOUND_PAGE is an r#\"...\"# literal containing an HTML document with an inline script, and TOOLS_SQL is a raw SQL string with -- comments and a semicolon inside a comment. A parser that treats the raw strings as ordinary text misreads the embedded languages."
+}

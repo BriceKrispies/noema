@@ -1,0 +1,36 @@
+# CI for Quarry. Defined but never run from this repository: it is the shape a
+# hosted runner would use, kept so that the corpus's build and smoke commands
+# are exercised the same way in CI as on a developer machine.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: corpus
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Rust toolchain with the wasm target
+        run: |
+          rustup target add wasm32-unknown-unknown
+      - name: Install sqlite3 and tsc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlite3
+          npm install -g typescript@5.0.2
+      - name: Build everything
+        run: bash scripts/build-all.sh
+      - name: Smoke check
+        run: bash scripts/smoke.sh

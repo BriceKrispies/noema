@@ -1,0 +1,14 @@
+{
+  "slug": "web-legacy-prototype-monkeypatch",
+  "title": "Array.prototype is extended by the legacy script",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Every array in the program gains a last method from a classic script, not from any module. Calls to arr.last() look like library calls but resolve to this assignment."
+}

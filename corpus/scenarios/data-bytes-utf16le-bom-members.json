@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-utf16le-bom-members",
+  "title": "Member export saved as UTF-16LE with a byte order mark",
+  "languages": ["python", "sql"],
+  "files": ["db/seeds/members-utf16.csv", "tools/seed.py"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The file starts with FF FE and every character is two bytes, with NUL bytes between ASCII letters. Read as UTF-8 it is mostly NULs and fails; the names Łukasz and 渡辺 cannot be stored in Latin-1, so this file is the only place they can come from. seed.py checks the mark and decodes utf-16-le after it, so the names come through exactly."
+}

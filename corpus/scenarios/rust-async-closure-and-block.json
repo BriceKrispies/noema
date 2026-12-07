@@ -1,0 +1,14 @@
+{
+  "slug": "rust-async-closure-and-block",
+  "title": "async closure and async block in server code",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/main.rs"
+  ],
+  "category": "concurrency",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "announce is an async closure called with an await in main. The server's handlers hold the database MutexGuard only in synchronous sections, so the handler futures stay Send. Holding the guard across an await would make the future non-Send, which the compiler rejects."
+}

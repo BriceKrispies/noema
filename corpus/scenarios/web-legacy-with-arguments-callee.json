@@ -1,0 +1,14 @@
+{
+  "slug": "web-legacy-with-arguments-callee",
+  "title": "with statement and arguments.callee in sloppy mode",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "with makes a name resolve against an object chosen at runtime, and arguments.callee names the current function. Both are rejected in strict mode, so the analysis must model sloppy mode."
+}

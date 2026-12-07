@@ -1,0 +1,14 @@
+{
+  "slug": "rust-placeholder-engine-tabs",
+  "title": "server placeholder engine written with tab indentation",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/templates.rs"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "templates.rs is indented with tabs and marked #![rustfmt::skip] so formatting cannot rewrite it. The engine's correctness depends on the {{ and {{{ scanning order, not on layout."
+}

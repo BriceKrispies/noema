@@ -1,0 +1,14 @@
+{
+  "slug": "rust-route-table-macro-rules",
+  "title": "macro_rules DSL expands a list of routes into a Router chain",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/routes.rs"
+  ],
+  "category": "macro",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "route_table! takes lines such as GET \"/api/tools\" => list_tools and expands them into .route(path, get(handler)) calls. The HTTP method is an ident matched by a nested @verb rule, so the route list is not plain Rust syntax."
+}

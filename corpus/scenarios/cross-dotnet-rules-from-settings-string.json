@@ -1,0 +1,17 @@
+{
+  "slug": "cross-dotnet-rules-from-settings-string",
+  "title": "Rules assembly named by a database string and resolved by reflection",
+  "languages": [
+    "csharp",
+    "sql"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs",
+    "dotnet/Quarry.Rules/LaserHoursRule.cs",
+    "db/schema.sql"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The maintenance.rules setting holds assembly-qualified type names; Type.GetType loads Quarry.Rules only through an AssemblyLoadContext Resolving hook, so the reference from the service to the rules assembly does not exist at build time."
+}

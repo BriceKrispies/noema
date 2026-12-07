@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-global-usings-and-implicit",
+  "title": "Global usings and implicit usings shape every file",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/GlobalUsings.cs",
+    "dotnet/Directory.Build.props"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Names such as Dapper, SchemaColumns and Results resolve only through global usings and implicit usings from the props file, so the files alone do not show where the names come from."
+}

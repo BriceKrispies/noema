@@ -1,0 +1,17 @@
+{
+  "slug": "rust-template-inline-script-onclick",
+  "title": "server templates with inline style, script and onclick placeholders",
+  "languages": [
+    "rust",
+    "html",
+    "javascript"
+  ],
+  "files": [
+    "server/templates/dashboard.html",
+    "server/templates/tool.html"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Templates are rendered by the server before they reach the browser. Placeholders sit in attribute values such as onclick and title, and the inline script reads the bootstrap JSON. Ingestion must keep the rendered page and the template distinct."
+}

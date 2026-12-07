@@ -1,0 +1,14 @@
+{
+  "slug": "rust-csv-crlf-bytes",
+  "title": "CSV module saved with CRLF line endings",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/csv_export.rs"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "csv_export.rs has CRLF line endings in the file bytes, and its output uses \\r\\n between records as RFC 4180 requires. A normalising tool that rewrites line endings to LF changes the source file, not the program's behaviour, so the corpus must preserve the bytes."
+}

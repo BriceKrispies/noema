@@ -1,0 +1,14 @@
+{
+  "slug": "web-css-charset-bom",
+  "title": "a stylesheet starts with a UTF-8 byte order mark before its charset rule",
+  "languages": [
+    "css"
+  ],
+  "files": [
+    "web/styles/base.css"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The first three bytes are EF BB BF, then @charset \"UTF-8\"; the charset rule must be the first thing after the BOM. A parser that reads the file as Latin-1 sees three extra characters before the rule."
+}

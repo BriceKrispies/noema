@@ -1,0 +1,15 @@
+{
+  "slug": "web-ts-any-escape-expect-error",
+  "title": "an any escape and a ts-expect-error directive",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/settings.ts",
+    "web/src/plugins/inline.ts"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "JSON.parse is assigned to any, so the checker stops at that value. The ts-expect-error line must still error, or the directive itself is reported; an ingestor should not treat the directive as a fix."
+}

@@ -1,0 +1,10 @@
+{
+  "slug": "cross-data-smoke-across-four-languages",
+  "title": "One smoke run drives a Rust server, a C# service, node and sqlite3 against one database",
+  "languages": ["bash", "rust", "csharp", "javascript", "python", "sql"],
+  "files": ["scripts/smoke.sh", "scripts/lib/services.sh", "scripts/test.sh", "tools/wasm_fee_table.mjs", "tools/seed.py"],
+  "category": "build",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The script starts two services in different runtimes, waits on their health endpoints, seeds the database with Python, and checks the same fee table through the Rust rlib, the C# cdylib via P/Invoke, and wasm in node. The sqlite3 CLI reads the database the services are writing to. Its PIDs and ports are its only link between the processes, and the services must stop on every exit path."
+}

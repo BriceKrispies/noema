@@ -19,4 +19,4 @@ done
 shift
 exec .lake/build/bin/noema-sandbox-demo.exe "$exe" \
   --stage "$T/libInit_shared.dll" --stage "$T/libleanshared.dll" --stage "$T/libleanshared_1.dll" --stage "$T/libleanshared_2.dll" \
-  "${opts[@]}" --mem 8000000000 --cpu 1800000 --wall "${NOEMA_WALL_MS:-600000}" -- "$@"
+  "${opts[@]}" --mem 8000000000 --cpu "${RUSTMIR_CPU:-1800000}" --wall "${RUSTMIR_WALL:-${NOEMA_WALL_MS:-600000}}" -- "$@"

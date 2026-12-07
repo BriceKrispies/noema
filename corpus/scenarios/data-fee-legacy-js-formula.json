@@ -1,0 +1,10 @@
+{
+  "slug": "data-fee-legacy-js-formula",
+  "title": "Legacy JavaScript fee formula kept beside the real rule, with a measured divergence",
+  "languages": ["javascript"],
+  "files": ["tools/wasm_fee_table.mjs", "CONTRACT.md"],
+  "category": "numeric",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Math.round rounds 18.75 to 19 where the integer rule truncates the same discount to 18 for class 0, 15 minutes, tier 2. The script measures where the two differ over the sweep and reports the set. An ingestor that compares the formulas by reading them, rather than by evaluating both, misses that the difference is in rounding, not in the discount."
+}

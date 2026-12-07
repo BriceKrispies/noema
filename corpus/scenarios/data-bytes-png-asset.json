@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-png-asset",
+  "title": "Binary PNG asset referenced from a CSV seed",
+  "languages": ["csv", "python"],
+  "files": ["db/seeds/tool-photos/drill.png", "db/seeds/tools.csv", "tools/seed.py"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "drill.png is binary (signature 89 50 4E 47 0D 0A 1A 0A, then chunks with CRCs). A text-based pipeline reads it as UTF-8 and corrupts it, or a line ending normaliser changes the 0D 0A inside the signature and the chunks, so the image no longer decodes. The tools seed names it by relative path and seed.py checks the signature."
+}

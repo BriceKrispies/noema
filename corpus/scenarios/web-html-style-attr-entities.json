@@ -1,0 +1,16 @@
+{
+  "slug": "web-html-style-attr-entities",
+  "title": "style attributes hold entity-encoded quotes and ampersands inside url() and custom properties",
+  "languages": [
+    "html",
+    "css"
+  ],
+  "files": [
+    "web/index.html",
+    "web/styles/base.css"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The attribute value is HTML-entity encoded before the CSS sees it. Reading the raw bytes gives url(&quot;...&quot;) and a different custom property value; the entities must be decoded first."
+}

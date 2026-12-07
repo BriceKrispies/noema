@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-crlf-cmd-and-ps1",
+  "title": "Windows batch file and PowerShell wrapper with CRLF line endings",
+  "languages": ["batch", "powershell", "bash"],
+  "files": ["scripts/build.cmd", "scripts/smoke.ps1", "scripts/build-all.sh"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "These two files must keep CRLF endings, while the bash scripts next to them use LF. The root .gitattributes says text=auto eol=lf, which this corpus overrides with -text. An ingestor that normalises line endings or treats the files as text changes their bytes and the test input; a cmd.exe parser also fails on LF-only batch labels."
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "rust-cfg-windows-branches",
+  "title": "cfg(windows) and cfg(not(windows)) select different functions",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/main.rs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "platform() returns a different string on Windows and elsewhere, chosen at compile time by cfg. An ingestor that reads only the first definition will report the wrong platform."
+}

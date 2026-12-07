@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{app.title}} · dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; background: #f6f4ef; color: #222; }
+  .tool { display: inline-block; padding: .75rem 1rem; margin: .25rem; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+  .tool[data-class="3"] { border-color: #b35; }
+  .badge { font-size: .8rem; color: #666; }
+</style>
+</head>
+<body>
+{{{bootstrap}}}
+<h1>{{app.title}}</h1>
+<p class="badge" title="{{app.title}} server {{server.version}}" onclick="alert('{{app.title}} / {{page.name}}')">page {{page.name}}</p>
+<p id="status">loading</p>
+<div id="tools"></div>
+<p>
+  <button onclick="location.reload()">Reload</button>
+  <a href="/app/admin.html?from={{page.name}}">Admin</a>
+</p>
+<script>
+  const boot = JSON.parse(document.getElementById('bootstrap').textContent);
+  const box = document.getElementById('tools');
+  for (const t of boot.tools) {
+    const el = document.createElement('div');
+    el.className = 'tool';
+    el.dataset.class = String(t.toolClass);
+    el.textContent = t.name;
+    el.onclick = () => { location.href = '/app/tool.html?id=' + t.id; };
+    box.appendChild(el);
+  }
+  document.getElementById('status').textContent = 'tools: ' + boot.tools.length;
+</script>
+</body>
+</html>

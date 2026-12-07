@@ -1,0 +1,14 @@
+{
+  "slug": "web-ts-jsdoc-checked-js",
+  "title": "a plain JavaScript module typed by JSDoc under checkJs",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/src/fees/legacy-quote.js"
+  ],
+  "category": "numeric",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The types exist only in comments. The formula uses floating point multiplication and Math.round, so the same inputs give results that differ from the integer rule on some inputs; the divergence is measured."
+}

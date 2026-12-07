@@ -1,5 +1,4 @@
-[
- {"status": "proven",
+[{"status": "proven",
   "statement": "RustMir.Dc RustMir.PromotedBody.enc RustMir.PromotedBody.dec",
   "module": "RustMir.Model",
   "intent":
@@ -14,5 +13,4 @@
   "Codec instance (CalleeDefEncDec): the decoder reads back exactly what the encoder wrote, for every value.",
   "id": "RustMir.instDcCalleeDefEncDec",
   "depends_on": [],
-  "assumptions": []}
-]
+  "assumptions": []}]
