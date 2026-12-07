@@ -1,0 +1,373 @@
+import NoemaShell.Shell
+import SyntaxLang.All
+/-!
+# `noema-syntax`: layer-1 source files in the Noema store (WG-6475)
+
+Every request goes through the JSON-RPC API of a Noema server over a store database (`--db`).  The exporter
+(`plugins/syntax/exporter`, `nsyn-export`) runs separately, under the sandbox; this tool takes what it wrote.
+
+```
+noema-syntax commit  --db DB --repo NAME --commit REV --base DIR --files LSFILES --bundle B.nsyb
+                     --refusals R.tsv --kinds DIR [--batch N] [--message M]
+noema-syntax print   --db DB --repo NAME --base DIR [--out DIR]
+noema-syntax census  --db DB --repo NAME [--list]
+noema-syntax query   --db DB (files|items) [--grammar G] [--kind K] [--limit N]
+noema-syntax plugins [--exporter DESCRIBE.jsonl]
+```
+
+* `commit`: for every file of `LSFILES` (the NUL-separated output of `git ls-files -s -z`, run in the repository
+  at `REV`), reads its bytes from `BASE`, takes its tree from the bundle when a plugin claims it and the
+  exporter trusted it, and stores a `syn.File` (or the exact bytes as a `syn.Raw` with the named reason), its
+  `syn.Source` (repository, commit, path, mode, SHA-256) and the census `syn.census:NAME`.  Nothing is dropped.
+  `--kinds DIR` holds `GRAMMAR.tsv`, the output of `nsyn-export kinds --grammar GRAMMAR`.
+* `print`: reads the census, then every file back from the store, prints it and compares with `BASE`; the
+  SHA-256 of the stored source must match the bytes too.
+* `census`: the levels and reasons of the stored census; `--list` also names every file that is not syntax.
+* `query`: lists files or items of the head revision, across every language.
+-/
+open Noema Noema.Json Noema.Api NoemaShell Noema.Layer1
+
+def req (id : Nat) (method : String) (params : J) : String :=
+  (J.obj [("jsonrpc", .str "2.0"), ("id", .num id), ("method", .str method), ("params", params)]).render
+
+def resultOf (resp : String) : J :=
+  match parse resp with
+  | .ok j => (j.get? "result").getD j
+  | .error _ => .null
+
+def errorOf (resp : String) : Option String :=
+  match parse resp with
+  | .ok j => (j.get? "error").map (·.render)
+  | .error e => some s!"unparsed response: {e}"
+
+def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
+
+structure Cfg where
+  db : String := ""
+  repo : String := ""
+  commit : String := ""
+  base : String := ""
+  files : String := ""
+  bundle : String := ""
+  refusals : String := ""
+  kinds : String := ""
+  out : String := ""
+  exporter : String := ""
+  grammar : String := ""
+  kind : String := ""
+  batch : Nat := 50
+  limit : Nat := 1000000000
+  list : Bool := false
+  message : String := "WG-6475: layer-1 source files"
+  rest : List String := []
+
+def parseArgs : List String → Cfg → Cfg
+  | "--db" :: v :: r, c => parseArgs r { c with db := v }
+  | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--commit" :: v :: r, c => parseArgs r { c with commit := v }
+  | "--base" :: v :: r, c => parseArgs r { c with base := v }
+  | "--files" :: v :: r, c => parseArgs r { c with files := v }
+  | "--bundle" :: v :: r, c => parseArgs r { c with bundle := v }
+  | "--refusals" :: v :: r, c => parseArgs r { c with refusals := v }
+  | "--kinds" :: v :: r, c => parseArgs r { c with kinds := v }
+  | "--out" :: v :: r, c => parseArgs r { c with out := v }
+  | "--exporter" :: v :: r, c => parseArgs r { c with exporter := v }
+  | "--grammar" :: v :: r, c => parseArgs r { c with grammar := v }
+  | "--kind" :: v :: r, c => parseArgs r { c with kind := v }
+  | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
+  | "--limit" :: v :: r, c => parseArgs r { c with limit := v.toNat?.getD c.limit }
+  | "--message" :: v :: r, c => parseArgs r { c with message := v }
+  | "--list" :: r, c => parseArgs r { c with list := true }
+  | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
+  | [], c => c
+
+def chunks (n : Nat) (xs : List α) : List (List α) :=
+  go (xs.length + 1) xs
+where
+  go : Nat → List α → List (List α)
+    | 0, _ => []
+    | _, [] => []
+    | f + 1, ys => ys.take (max n 1) :: go f (ys.drop (max n 1))
+
+def call (h : Rpc.Hooks) (st : Server) (id : Nat) (method : String) (params : J) : IO (Server × Except String J) := do
+  let (st', resp) ← Rpc.step h st (req id method params)
+  match errorOf resp with
+  | some e => return (st', .error s!"{method}: {cut e 600}")
+  | none => return (st', .ok (resultOf resp))
+
+def storeCounts (db : Sqlite.Db) : IO (Nat × Nat) := do
+  let q (s : String) : IO Nat := do
+    let rows ← orFail (Store.sql db s)
+    pure ((rows[0]?.bind (·[0]?)).bind (·.bind String.toNat?) |>.getD 0)
+  return (← q "SELECT COUNT(*) FROM objects", ← q "SELECT COALESCE(SUM(LENGTH(bytes)), 0) FROM objects")
+
+def fileSize (p : String) : IO Nat := do
+  try pure (← System.FilePath.metadata p).byteSize.toNat catch _ => pure 0
+
+/-- The rows of `git ls-files -s -z`: `<mode> <blob> <stage>\t<path>`, NUL separated. -/
+def parseLsFiles (raw : ByteArray) : Except String (List (String × String)) := do
+  let text ← match String.fromUTF8? raw with
+    | some t => pure t
+    | none => throw "the file list is not UTF-8"
+  let mut rows : Array (String × String) := #[]
+  for ent in text.splitOn "\x00" do
+    if ent.isEmpty then continue
+    match ent.splitOn "\t" with
+    | hdr :: pathParts =>
+      let path := "\t".intercalate pathParts
+      match hdr.splitOn " " with
+      | mode :: _ => rows := rows.push (mode, path)
+      | [] => throw s!"bad row {ent}"
+    | [] => throw s!"bad row {ent}"
+  return rows.toList
+
+/-- `grammar.tsv` rows `code TAB named TAB name`: the number of kinds. -/
+def kindCountOf (text : String) : Nat := (kindTableOfTsv text).length
+
+def kindNames (text : String) : List String := kindTableOfTsv text
+
+def head? (sv : Server) : Option Snapshot := do
+  let r ← sv.api.store.head Store.mainBranch
+  let rv ← sv.api.store.getRev r
+  some rv.snapshot
+
+/-! ## commit -/
+
+def commit (c : Cfg) : IO UInt32 := do
+  if c.repo.isEmpty || c.repo.contains ':' then do IO.eprintln "--repo NAME (no ':') is required"; return 2
+  let ls ← match parseLsFiles (← IO.FS.readBinFile c.files) with
+    | .ok r => pure r
+    | .error m => do IO.eprintln s!"files: {m}"; return 1
+  let entries ← if c.bundle.isEmpty then pure #[] else
+    match decodeBundle (← IO.FS.readBinFile c.bundle) with
+    | .ok es => pure es
+    | .error m => do IO.eprintln s!"bundle: {m}"; return 1
+  let blobs : Std.HashMap String ByteArray := entries.foldl (fun m e => m.insert e.path e.blob) {}
+  let refusals : Std.HashMap String String ←
+    if c.refusals.isEmpty then pure {} else do
+      let mut m : Std.HashMap String String := {}
+      for line in (← IO.FS.readFile c.refusals).splitOn "\n" do
+        match line.splitOn "\t" with
+        | path :: _ :: why => m := m.insert path ("\t".intercalate why)
+        | _ => pure ()
+      pure m
+  -- kind tables of the grammars in use
+  let mut kindTexts : Std.HashMap String String := {}
+  for p in SyntaxLang.plugins do
+    let f := c.kinds ++ "/" ++ p.name ++ ".tsv"
+    if !c.kinds.isEmpty && (← System.FilePath.pathExists f) then kindTexts := kindTexts.insert p.name (← IO.FS.readFile f)
+  let kindCount (g : String) : Option Nat := (kindTexts.get? g).map kindCountOf
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let (rows0, bytes0) ← storeCounts db
+  let snap := head? sv0
+  let oldSource (id : ObjId) : Option Source := do
+    let s ← snap
+    match s.get? id with
+    | some (.value vd) => Source.ofData vd.val
+    | _ => none
+  let existingId (id : ObjId) : Option String := do
+    let s ← snap
+    let o ← s.get? id
+    some (Hash.contentIdOf o).hex
+  let mut objs : Array (ObjId × SemObject) := #[]
+  let mut census : Array (String × String × String × String) := #[]
+  let mut grammarsUsed : Std.HashMap String Unit := {}
+  let mut srcBytes := 0
+  for (mode, path) in ls do
+    let bytes ← try IO.FS.readBinFile (c.base ++ "/" ++ path) catch _ => do
+      IO.eprintln s!"{path}: cannot read"; Sqlite.close db; return 1
+    srcBytes := srcBytes + bytes.size
+    let ex : Export := { blob := blobs.get? path, refusal := refusals.get? path }
+    let cl := classify SyntaxLang.plugins kindCount c.repo path bytes ex
+    let sid := sourceId c.repo path
+    let src := Source.keep (oldSource sid) ⟨c.repo, c.commit, path, mode, Hash.sha256HexBA bytes⟩
+    objs := objs.push (sid, .value ⟨sourceTy, src.toData⟩)
+    objs := objs.push (cl.id, .value ⟨cl.ty, cl.value⟩)
+    match cl.verdict with
+    | .parsed p _ => grammarsUsed := grammarsUsed.insert p ()
+    | _ => pure ()
+    let (lvl, why) := cl.verdict.levelReason
+    census := census.push (path, lvl, why, cl.id)
+  let kindObjs := grammarsUsed.toList.filterMap fun (g, _) =>
+    (kindTexts.get? g).map fun t => (kindsId g, SemObject.value ⟨namesTy, namesD (kindNames t)⟩)
+  let censusObj : ObjId × SemObject := (censusId c.repo, .value ⟨.adt tCensus [], censusD c.repo c.commit census.toList⟩)
+  let all := typeObjects ++ kindObjs ++ objs.toList ++ [censusObj]
+  let mut st := sv0
+  let mut n := 1
+  let mut reused := 0
+  let mut sent := 0
+  for grp in chunks (max c.batch 1) all do
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    for (id, o) in grp do
+      if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
+    sent := sent + grp.length
+    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+    n := n + 1
+    match r with
+    | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+    | .ok _ => st := st'
+  let (rows1, bytes1) ← storeCounts db
+  let dbSize ← fileSize c.db
+  IO.println s!"files: {ls.length} ({srcBytes} bytes), objects sent {sent}, reused at the same content id {reused}"
+  IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
+  Sqlite.close db
+  return 0
+
+/-! ## reading the store -/
+
+def valueOf? (snap : Snapshot) (id : ObjId) : Option DataVal :=
+  match snap.get? id with
+  | some (.value vd) => some vd.val
+  | _ => none
+
+def censusEntries (snap : Snapshot) (repo : String) : Except String (String × List (String × String × String × String)) := do
+  let some d := valueOf? snap (censusId repo) | throw s!"no census for {repo}"
+  match d with
+  | .con t 0 [.lit (.str _), .lit (.str commit), es] =>
+    if t != tCensus then throw "not a census" else
+    let rec go : Nat → DataVal → Array (String × String × String × String) → Except String (Array (String × String × String × String))
+      | 0, _, _ => throw "census too long"
+      | _ + 1, .con _ 0 [], acc => .ok acc
+      | f + 1, .con _ 1 [.lit (.str p), .lit (.str l), .lit (.str r), .lit (.str o), tl], acc => go f tl (acc.push (p, l, r, o))
+      | _, _, _ => throw "bad census entry"
+    let rows ← go (es.size + 1) es #[]
+    return (commit, rows.toList)
+  | _ => throw "bad census"
+
+/-! ## print -/
+
+def printBack (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
+  let (commit, rows) ← match censusEntries snap c.repo with
+    | .ok r => pure r
+    | .error e => do IO.eprintln e; return 1
+  let fetch (id : String) : Option DataVal := valueOf? snap id
+  let mut same := 0
+  let mut nsyntax := 0
+  let mut bytesOnly := 0
+  let mut total := 0
+  let mut bad : Array String := #[]
+  for (path, level, _, obj) in rows do
+    let orig ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
+    let printed : Except String ByteArray :=
+      match fetch obj with
+      | none => .error s!"object {obj} is missing"
+      | some d =>
+        match bytesOfObject? d with
+        | some b => .ok b
+        | none => printFile fetch d
+    match printed, orig with
+    | .error e, _ => bad := bad.push s!"{path}: {e}"
+    | .ok _, none => bad := bad.push s!"{path}: cannot read the original"
+    | .ok out, some s =>
+      -- the stored provenance must name these bytes
+      let shaOk := match (fetch (sourceId c.repo path)).bind Source.ofData with
+        | some src => src.sha256 == Hash.sha256HexBA s && src.path == path
+        | none => false
+      if out != s then bad := bad.push s!"{path}: printed bytes differ ({out.size} vs {s.size})"
+      else if !shaOk then bad := bad.push s!"{path}: stored source does not describe these bytes"
+      else
+        same := same + 1
+        total := total + s.size
+        if level == "syntax" then nsyntax := nsyntax + 1 else bytesOnly := bytesOnly + 1
+        unless c.out.isEmpty do
+          let dest : System.FilePath := c.out ++ "/" ++ path
+          if let some p := dest.parent then IO.FS.createDirAll p
+          IO.FS.writeBinFile dest out
+  IO.println s!"print: census of {c.repo} at {commit}: {rows.length} files, {same} identical to the originals ({total} bytes; {nsyntax} from syntax trees, {bytesOnly} from exact bytes), mismatches {bad.size}"
+  for m in bad do IO.println s!"  {m}"
+  Sqlite.close db
+  return if bad.isEmpty && !rows.isEmpty then 0 else 1
+
+/-! ## census -/
+
+def bump (k : String) : List (String × Nat) → List (String × Nat)
+  | [] => [(k, 1)]
+  | (k', n) :: rest => if k == k' then (k', n + 1) :: rest else (k', n) :: bump k rest
+
+def census (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
+  let (commit, rows) ← match censusEntries snap c.repo with
+    | .ok r => pure r
+    | .error e => do IO.eprintln e; return 1
+  let levels := rows.foldl (fun a (_, l, _, _) => bump l a) []
+  -- group the reasons by their kind: the text before the first ` (`, or the refusal's grammar
+  let reasons := rows.foldl (fun a (_, _, r, _) => bump r a) []
+  IO.println s!"census of {c.repo} at {commit}: {rows.length} files"
+  for (l, n) in levels do IO.println s!"  level {l}: {n}"
+  for (r, n) in reasons do IO.println s!"  {n}\t{r}"
+  if c.list then
+    for (p, l, r, _) in rows do
+      if l != "syntax" then IO.println s!"  {l}\t{p}\t{r}"
+  Sqlite.close db
+  return 0
+
+/-! ## query -/
+
+def query (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
+  let what := c.rest.headD "files"
+  let mut shown := 0
+  let mut n := 0
+  let mut byGrammar : List (String × Nat) := []
+  if what == "files" then
+    for (id, o) in snap.entries do
+      match o with
+      | .value vd =>
+        match fileRow? id vd.val with
+        | some r =>
+          if c.grammar.isEmpty || r.grammar == c.grammar then
+            n := n + 1
+            byGrammar := bump r.grammar byGrammar
+            if shown < c.limit then
+              shown := shown + 1
+              IO.println s!"{r.id}\t{r.grammar}\t{r.length} bytes\t{r.source}"
+        | none => pure ()
+      | _ => pure ()
+    IO.println s!"query files: {n} files{if c.grammar.isEmpty then "" else s!" of grammar {c.grammar}"}; by grammar {byGrammar}"
+  else if what == "items" then
+    for (id, o) in snap.entries do
+      match o with
+      | .value vd =>
+        match itemRow? id vd.val with
+        | some r =>
+          if (c.grammar.isEmpty || r.grammar == c.grammar) && (c.kind.isEmpty || r.kind == c.kind) then
+            n := n + 1
+            byGrammar := bump r.grammar byGrammar
+            if shown < c.limit then
+              shown := shown + 1
+              IO.println s!"{r.id}\t{r.grammar}\t{r.kind}\t{r.name}\t{r.size} bytes"
+        | none => pure ()
+      | _ => pure ()
+    IO.println s!"query items: {n} items; by grammar {byGrammar}"
+  else do IO.eprintln "usage: query (files|items) [--grammar G] [--kind K] [--limit N]"; Sqlite.close db; return 2
+  Sqlite.close db
+  return 0
+
+/-! ## plugins -/
+
+def plugins (c : Cfg) : IO UInt32 := do
+  let mut bad := 0
+  let exp ← if c.exporter.isEmpty then pure "" else IO.FS.readFile c.exporter
+  for p in SyntaxLang.plugins do
+    IO.println p.describe
+    unless c.exporter.isEmpty do
+      let want := "\"plugin\":" ++ jsonStr p.name ++ ",\"pin\":" ++ jsonStr p.pin
+      if !(exp.splitOn want).length.beq 2 then
+        IO.println s!"  DIFFERS from the exporter: {p.name}"
+        bad := bad + 1
+  IO.println s!"plugins: {SyntaxLang.plugins.length}, differing from the exporter: {bad}"
+  return if bad == 0 then 0 else 1
+
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args =>
+  match args with
+  | "commit" :: r => commit (parseArgs r {})
+  | "print" :: r => printBack (parseArgs r {})
+  | "census" :: r => census (parseArgs r {})
+  | "query" :: r => query (parseArgs r {})
+  | "plugins" :: r => plugins (parseArgs r {})
+  | _ => do IO.eprintln "usage: noema-syntax commit|print|census|query|plugins (see SyntaxMain.lean)"; return 2

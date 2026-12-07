@@ -1,5 +1,6 @@
 import NoemaShell.Shell
-import RustSyntax.Bundle
+import Noema.Layer1.Bundle
+import Noema.Layer1.Ingest
 import RustStore.Model
 /-!
 # `noema-rust-store`: Rust source in the Noema store (WG-6419)
@@ -7,21 +8,23 @@ import RustStore.Model
 Every request goes through the JSON-RPC API of a Noema server over a store database (`--db`).
 
 ```
-noema-rust-store commit --db DB --bundle FILE.rsyb --kinds KINDS.md [--batch N] [--skip K] [--limit N] [--message M]
-noema-rust-store print  --db DB --base DIR [--out DIR]
+noema-rust-store commit --db DB --bundle FILE.nsyb --kinds KINDS.tsv [--repo NAME] [--commit REV] [--batch N] [--skip K] [--limit N] [--message M]
+noema-rust-store print  --db DB --base DIR [--repo NAME] [--out DIR]
 noema-rust-store query  --db DB impls TRAIT | kind NAME
 ```
 
-* `commit`: commits the grammar's kind table (`rust.kinds`), the four syntax types and one value object per
-  file of the bundle (`rust.file:<path>`), one `txn.commit` per batch of files.  Before sending, each file's
-  value is read back to a tree and its RSYN encoding must equal the exporter's blob.  Reports, per run, how
+Rust files are held in the shared layer-1 model (`Noema.Layer1`, WG-6475); the bundle is `nsyn-export bundle`'s.
+
+* `commit`: commits the grammar's kind table (`syn.kinds:rust`), the layer-1 types, one source object and one value
+  object per file of the bundle (`syn.file:<repo>:<path>`), one `txn.commit` per batch of files.  Before sending,
+  each file's value is read back to a tree and its NSYN encoding must equal the exporter's blob.  Reports, per run, how
   many objects already existed at the same content id (an unchanged file is the same object), the database's
   object rows and its size.
 * `print`: reads every `rust.file:*` object through `object.get`, prints it back and compares the bytes with
   `<base>/<path>`; `--out` also writes the printed files.
 * `query`: answers from the stored trees, without the exporter or the source files.
 -/
-open Noema Noema.Json Noema.Api NoemaShell RustSyntax RustStore
+open Noema Noema.Json Noema.Api NoemaShell Noema.Layer1 RustStore
 
 def req (id : Nat) (method : String) (params : J) : String :=
   (J.obj [("jsonrpc", .str "2.0"), ("id", .num id), ("method", .str method), ("params", params)]).render
@@ -42,6 +45,8 @@ structure Cfg where
   db : String := ""
   bundle : String := ""
   kinds : String := ""
+  repo : String := "nyn-compiler"
+  commit : String := ""
   base : String := ""
   out : String := ""
   batch : Nat := 50
@@ -54,6 +59,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--bundle" :: v :: r, c => parseArgs r { c with bundle := v }
   | "--kinds" :: v :: r, c => parseArgs r { c with kinds := v }
+  | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--commit" :: v :: r, c => parseArgs r { c with commit := v }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
@@ -62,24 +69,6 @@ def parseArgs : List String → Cfg → Cfg
   | "--message" :: v :: r, c => parseArgs r { c with message := v }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
-
-/-- The kind names of `rsyn-export kinds`, by code: the text between the first and the last backtick of
-every table row. -/
-def parseKinds (text : String) : Except String (List String) := do
-  let mut names : Array String := #[]
-  for line in text.splitOn "\n" do
-    let l := line.trimAscii.toString
-    if l.startsWith "| " then
-      let fields := (l.splitOn "|").map (·.trimAscii.toString)
-      match fields[1]?.bind String.toNat? with
-      | none => pure ()
-      | some code =>
-        let parts := l.splitOn "`"
-        if parts.length < 3 then throw s!"kinds row without a name: {l}"
-        let name := String.intercalate "`" ((parts.drop 1).take (parts.length - 2))
-        if code != names.size then throw s!"kinds table out of order at {code}"
-        names := names.push name
-  return names.toList
 
 /-- `xs` in consecutive chunks of `n` (the last may be shorter). -/
 def chunks (n : Nat) (xs : List α) : List (List α) :=
@@ -110,12 +99,10 @@ def fileSize (p : String) : IO Nat := do
 
 def commit (c : Cfg) : IO UInt32 := do
   let bundleRaw ← IO.FS.readBinFile c.bundle
-  let entries ← match decodeBundle bundleRaw with
+  let entries ← match Layer1.decodeBundle bundleRaw with
     | .ok es => pure es
     | .error m => do IO.eprintln s!"bundle: {m}"; return 1
-  let kindNames ← match parseKinds (← IO.FS.readFile c.kinds) with
-    | .ok ns => pure ns
-    | .error m => do IO.eprintln s!"kinds: {m}"; return 1
+  let kindNames := kindTableOfTsv (← IO.FS.readFile c.kinds)
   -- the store
   let (db, sv0) ← openServer c.db
   let hooks := dbHooks db
@@ -126,7 +113,7 @@ def commit (c : Cfg) : IO UInt32 := do
     let rv ← sv0.api.store.getRev r
     let o ← rv.snapshot.get? id
     some (Hash.contentIdOf o).hex
-  let kindsObj : ObjId × SemObject := (kindsId, .value ⟨namesTy, namesD kindNames⟩)
+  let kindsObj : ObjId × SemObject := (kindsId "rust", .value ⟨namesTy, namesD kindNames⟩)
   let schema := typeObjects ++ [kindsObj]
   let mut st := sv0
   let mut n := 1
@@ -148,14 +135,16 @@ def commit (c : Cfg) : IO UInt32 := do
       | .error m => do IO.eprintln s!"{e.path}: decode: {m}"; return 1
       | .ok t =>
         if t.kindCount != kindNames.length then do IO.eprintln s!"{e.path}: kind count {t.kindCount} differs from the table"; return 1
-        match treeToData t with
+        match fileOfTree t (sourceId c.repo e.path) "" with
         | none => do IO.eprintln s!"{e.path}: not a single tree"; return 1
         | some d =>
           match dataToTree d with
           | some t' => if encode t' != e.blob then do IO.eprintln s!"{e.path}: model does not read back to the blob"; return 1
           | none => do IO.eprintln s!"{e.path}: model does not read back"; return 1
-          srcBytes := srcBytes + t.sourceLen
-          objs := objs.push (fileId e.path, .value ⟨fileTy, d⟩)
+          srcBytes := srcBytes + t.length
+          let source : Source := ⟨c.repo, c.commit, e.path, "100644", Hash.sha256HexBA (print t)⟩
+          objs := objs.push (sourceId c.repo e.path, .value ⟨sourceTy, source.toData⟩)
+          objs := objs.push (fileId c.repo e.path, .value ⟨.adt tFile [], d⟩)
     let m1 ← IO.monoMsNow
     modelMs := modelMs + (m1 - m0)
     pending := pending ++ [objs.toList]
@@ -178,7 +167,7 @@ def commit (c : Cfg) : IO UInt32 := do
     pending := []
   let (rows1, bytes1) ← storeCounts db
   let dbSize ← fileSize c.db
-  IO.println s!"model: {entries.size} files, {srcBytes} source bytes, {modelMs} ms (RSYN blob to value object and back, blobs compared)"
+  IO.println s!"model: {entries.size} files, {srcBytes} source bytes, {modelMs} ms (NSYN blob to value object and back, blobs compared)"
   IO.println s!"commit: {n - 1} transactions, {sent} objects ({sentBytes} bytes of requests), {commitMs} ms (txn.commit including persistence)"
   IO.println s!"reuse: {reused} of {sent} objects were already in the head revision at the same content id"
   IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
@@ -187,12 +176,12 @@ def commit (c : Cfg) : IO UInt32 := do
 
 /-! ## reading the store -/
 
-def fileIds (h : Rpc.Hooks) (st : Server) : IO (Except String (List String)) := do
+def fileIds (c : Cfg) (h : Rpc.Hooks) (st : Server) : IO (Except String (List String)) := do
   let mut ids : Array String := #[]
   let mut off := 0
   let mut s := st
   repeat
-    let (s', r) ← call h s 1 "object.list" (.obj [("prefix", .str "rust.file:"), ("offset", .num off), ("limit", .num 200)])
+    let (s', r) ← call h s 1 "object.list" (.obj [("prefix", .str (fileId c.repo "")), ("offset", .num off), ("limit", .num 200)])
     s := s'
     match r with
     | .error e => return .error e
@@ -218,7 +207,7 @@ def fetchValue (h : Rpc.Hooks) (st : Server) (id : String) : IO (Except String D
       | .ok _ => return .error s!"{id}: not a value object"
       | .error e => return .error s!"{id}: {e}"
 
-def stripPrefix (id : String) : String := (id.drop "rust.file:".length).toString
+def stripPrefix (c : Cfg) (id : String) : String := (id.drop (fileId c.repo "").length).toString
 
 /-! ## print -/
 
@@ -226,7 +215,7 @@ def printBack (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   let h := dbHooks db
   let t0 ← IO.monoMsNow
-  let ids ← match ← fileIds h sv with
+  let ids ← match ← fileIds c h sv with
     | .ok xs => pure xs
     | .error e => do IO.eprintln e; return 1
   let mut fetchMs := 0
@@ -241,13 +230,12 @@ def printBack (c : Cfg) : IO UInt32 := do
     match v with
     | .error e => bad := bad.push e
     | .ok d =>
-      match dataToTree d with
-      | none => bad := bad.push s!"{id}: value is not a syntax tree"
-      | some t =>
-        let out := print t
+      match printFile (fun _ => none) d with
+      | .error e => bad := bad.push s!"{id}: {e}"
+      | .ok out =>
         let z ← IO.monoMsNow
         printMs := printMs + (z - b)
-        let path := stripPrefix id
+        let path := stripPrefix c id
         let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
         match src with
         | none => bad := bad.push s!"{path}: cannot read the original"
@@ -270,34 +258,27 @@ def printBack (c : Cfg) : IO UInt32 := do
 
 /-! ## query -/
 
-def kindTable (h : Rpc.Hooks) (st : Server) : IO (Except String (Array String)) := do
-  match ← fetchValue h st kindsId with
-  | .error e => return .error e
-  | .ok d => match namesOf (d.size + 1) d [] with
-    | some ns => return .ok ns.toArray
-    | none => return .error "rust.kinds is not a name table"
-
 /-- The file objects of the head revision, with their trees as stored (no parsing, no JSON). -/
-def headFiles (sv : Server) : Except String (Array String × List (String × DataVal)) := do
+def headFiles (c : Cfg) (sv : Server) : Except String (Array String × List (String × DataVal)) := do
   let some r := sv.api.store.head Store.mainBranch | throw "no head revision"
   let some rv := sv.api.store.getRev r | throw "no head revision"
-  let names ← match rv.snapshot.get? kindsId with
+  let names ← match rv.snapshot.get? (kindsId "rust") with
     | some (.value vd) => match namesOf (vd.val.size + 1) vd.val [] with
       | some ns => pure ns.toArray
-      | none => throw "rust.kinds is not a name table"
-    | _ => throw "no rust.kinds object in the head revision"
+      | none => throw "syn.kinds:rust is not a name table"
+    | _ => throw "no syn.kinds:rust object in the head revision"
   let files := rv.snapshot.entries.filterMap fun (id, o) =>
     match o with
-    | .value vd => if id.startsWith "rust.file:" then some (stripPrefix id, vd.val) else none
+    | .value vd => if id.startsWith (fileId c.repo "") then some (stripPrefix c id, vd.val) else none
     | _ => none
   return (names, files)
 
 /-- The query methods of the plugin, answered from the stored trees of the head revision. -/
-def queryMethods : List (String × String × (Server → J → IO (Except (Int × String × J) J))) :=
+def queryMethods (c : Cfg) : List (String × String × (Server → J → IO (Except (Int × String × J) J))) :=
   [("rust.impls", "Every `impl <Trait> for <Type>` in the head revision's Rust files: {trait}.",
     fun sv j => do
       let some (.str trait) := j.get? "trait" | return .error (-32602, "trait must be a string", .null)
-      match headFiles sv with
+      match headFiles c sv with
       | .error e => return .error (-32603, e, .null)
       | .ok (names, files) =>
         let nameOf (k : Nat) : String := names[k]?.getD ""
@@ -312,13 +293,15 @@ def queryMethods : List (String × String × (Server → J → IO (Except (Int �
    ("rust.kind", "Files holding nodes of a grammar kind, with counts: {kind}.",
     fun sv j => do
       let some (.str kname) := j.get? "kind" | return .error (-32602, "kind must be a string", .null)
-      match headFiles sv with
+      match headFiles c sv with
       | .error e => return .error (-32603, e, .null)
       | .ok (names, files) =>
         let codes := (List.range names.size).filter fun k => names[k]? == some kname
         if codes.isEmpty then return .error (-32602, s!"no node kind named {kname}", .null)
         let rows := files.filterMap fun (p, d) =>
-          let n := codes.foldl (fun a k => a + countKind k d) 0
+          let n := codes.foldl (fun a k => a + (match fileRoot? d with
+          | some root => countKind k (d.size + 1) root 0
+          | none => 0)) 0
           if n > 0 then some (n, p) else none
         let sorted := rows.toArray.qsort (fun a b => a.1 > b.1 || (a.1 == b.1 && a.2 < b.2))
         return .ok (J.obj [("kind", .str kname), ("nodes", .num (rows.foldl (fun a r => a + r.1) 0)),
@@ -328,7 +311,7 @@ def queryMethods : List (String × String × (Server → J → IO (Except (Int �
 def query (c : Cfg) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let (db, sv) ← openServer c.db
-  let h : Rpc.Hooks := { dbHooks db with shell := queryMethods }
+  let h : Rpc.Hooks := { dbHooks db with shell := queryMethods c }
   let t1 ← IO.monoMsNow
   let (method, params) ← match c.rest with
     | ["impls", trait] => pure ("rust.impls", J.obj [("trait", .str trait)])

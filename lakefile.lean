@@ -498,6 +498,20 @@ lean_exe noemarustgraph where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- Layer-1 syntax plugins (WG-6475): the manifests of the tree-sitter plugins (JavaScript, TypeScript, TSX, C#,
+Python, Go, Rust) over the core's `Noema.Layer1` model.  Plugin material, never imported by `Noema`. -/
+lean_lib SyntaxLang where
+  srcDir := "plugins/syntax"
+  globs := #[.submodules `SyntaxLang]
+
+/-- Layer-1 source files in the store: commit, print, census and query across every language (WG-6475). -/
+lean_exe noemasyntax where
+  exeName := "noema-syntax"
+  root := `SyntaxMain
+  srcDir := "plugins/syntax"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Planted cheats of the seed experiment (WG-6480): decoder variants that read the corpus from disk or search for it
 by hash.  They exist to be caught by the checker; they are not tools. -/
 lean_exe noemanynsyntaxcheat where

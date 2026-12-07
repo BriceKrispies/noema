@@ -79,8 +79,8 @@ def hasTypeKeyword : Node → Bool
       | _ => false
 
 /-- The positions of the items of one file: walk its skeleton, advancing the position over every byte.
-`item` gives the stored value of an item id. -/
-def filePositions (parts : Array (Sum ByteArray String)) (item : String → Option DataVal) : Array Pos := Id.run do
+`item` gives the stored value of an item id; `pre` is the prefix of item ids (`Layer1.itemId repo ""`). -/
+def filePositions (pre : String) (parts : Array (Sum ByteArray String)) (item : String → Option DataVal) : Array Pos := Id.run do
   let mut lc : Nat × Nat := (1, 1)
   let mut res : Array Pos := #[]
   for p in parts do
@@ -91,7 +91,7 @@ def filePositions (parts : Array (Sum ByteArray String)) (item : String → Opti
       | none => pure ()
       | some d =>
         match d with
-        | .con _ 0 [.lit (.str kind), .lit (.str name), a, c, .lit (.bytes tr)] =>
+        | .con _ 0 [_, .lit (.str kind), .lit (.str name), a, c, .lit (.bytes tr)] =>
           match nodesOf? (d.size + 1) a, nodesOf? (d.size + 1) c with
           | some an, some cn =>
             lc := advance lc (Nodes.print ByteArray.empty an)
@@ -115,7 +115,7 @@ def filePositions (parts : Array (Sum ByteArray String)) (item : String → Opti
                 | .branch _ _ => generic := hasTypeKeyword n
                 | _ => pure ()
               lc := advance lc (Node.print ByteArray.empty n)
-            res := res.push { key := ref.drop "nyn.syn:".length |>.toString, kind, name, sl := start.1, sc := start.2,
+            res := res.push { key := ref.drop pre.length |>.toString, kind, name, sl := start.1, sc := start.2,
                               el := lc.1, ec := lc.2, fnLine, fnCol, generic }
             lc := advance lc tr
           | _, _ => pure ()

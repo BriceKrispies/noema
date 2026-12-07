@@ -1,6 +1,7 @@
 import NoemaShell.Shell
 import RustMir.Blob
-import RustSyntax.Bundle
+import Noema.Layer1.Bundle
+import Noema.Layer1.Ingest
 import RustGraph.Items
 import RustGraph.Index
 import RustGraph.Link
@@ -9,9 +10,9 @@ import RustGraph.Link
 
 ```
 noema-rust-graph check  FILE.nmrx...
-noema-rust-graph build  --db DB --bundle FILE.rsyb --kinds KINDS.md [--batch N] FILE.nmrx...
+noema-rust-graph build  --db DB --bundle FILE.nsyb --kinds KINDS.tsv [--repo NAME] [--commit REV] [--batch N] FILE.nmrx...
 noema-rust-graph verify --db DB --blobs DIR [--deep]
-noema-rust-graph print  --db DB --base DIR [--out DIR]
+noema-rust-graph print  --db DB --base DIR [--repo NAME] [--out DIR]
 noema-rust-graph stats  --db DB
 noema-rust-graph query  --db DB (callers|callees|users|impls|fields|ctors|vtable|link|synlink|synimpls) NAME
 noema-rust-graph diff   --db DB --other DB2
@@ -61,6 +62,8 @@ structure Cfg where
   blobs : String := ""
   bundle : String := ""
   kinds : String := ""
+  repo : String := "nyn-compiler"
+  commit : String := ""
   base : String := ""
   out : String := ""
   batch : Nat := 1500
@@ -76,6 +79,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--blobs" :: v :: r, c => parseArgs r { c with blobs := v }
   | "--bundle" :: v :: r, c => parseArgs r { c with bundle := v }
   | "--kinds" :: v :: r, c => parseArgs r { c with kinds := v }
+  | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--commit" :: v :: r, c => parseArgs r { c with commit := v }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
@@ -361,11 +366,9 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
         cnt.modify fun k => { k with sent := k.sent + grp.length, txns := n, ms := k.ms + (k1 - k0), bytes := k.bytes + bytes }
   commit (allTypeObjectsFull.toArray)
   -- the syntax
-  let kinds ← match parseKinds (← IO.FS.readFile c.kinds) with
-    | .ok ns => pure ns
-    | .error e => do IO.eprintln s!"kinds: {e}"; return 1
+  let kinds : Array String := (Layer1.kindTableOfTsv (← IO.FS.readFile c.kinds)).toArray
   let bundleRaw ← IO.FS.readBinFile c.bundle
-  let entries ← match RustSyntax.decodeBundle bundleRaw with
+  let entries ← match Layer1.decodeBundle bundleRaw with
     | .ok es => pure es
     | .error m => do IO.eprintln s!"bundle: {m}"; return 1
   let tSyn0 ← IO.monoMsNow
@@ -374,25 +377,27 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
   let mut implIdx : Std.HashMap String (Array (String × String × String)) := {}
   let mut synItems := 0
   let mut srcBytes := 0
-  let mut pending : Array (ObjId × SemObject) := #[(kindsId, .value ⟨lstT strT, lstS kinds.toList⟩)]
+  let mut pending : Array (ObjId × SemObject) := #[(Layer1.kindsId grammar, .value ⟨Layer1.namesTy, Layer1.namesD kinds.toList⟩)]
   for e in entries do
-    let t ← match RustSyntax.decode e.blob with
+    let t ← match Layer1.decode e.blob with
       | .ok t => pure t
       | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
-    match splitFile kinds e.path t with
+    match splitFile kinds c.repo e.path t with
     | none => do IO.eprintln s!"{e.path}: cannot be cut into items"; return 1
     | some f =>
       -- the file printed back through its items must be the file
-      let fetch : Std.HashMap String DataVal := f.items.foldl (fun m i => m.insert i.key i.value) {}
-      match printNode (fetch[·]?) 100000 (match f.value with | .con _ 0 [_, _, _, root] => root | d => d) ByteArray.empty with
+      let fetch : Std.HashMap String DataVal := f.items.foldl (fun m i => m.insert (Layer1.itemId c.repo i.key) i.value) {}
+      match Layer1.printFile (fetch[·]?) f.value with
       | .ok out =>
-        if out != RustSyntax.print t then do IO.eprintln s!"{e.path}: printing the cut file differs from the file"; return 1
+        if out != Layer1.print t then do IO.eprintln s!"{e.path}: printing the cut file differs from the file"; return 1
       | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
-      srcBytes := srcBytes + t.sourceLen
-      pending := pending.push (synFileId e.path, .value ⟨gT "SFile", f.value⟩)
+      srcBytes := srcBytes + t.length
+      let source : Layer1.Source := ⟨c.repo, c.commit, e.path, "100644", Hash.sha256HexBA (Layer1.print t)⟩
+      pending := pending.push (Layer1.sourceId c.repo e.path, .value ⟨Layer1.sourceTy, source.toData⟩)
+      pending := pending.push (Layer1.fileId c.repo e.path, .value ⟨.adt Layer1.tFile [], f.value⟩)
       let mut ps : Array SynPos := #[]
       for it in f.items do
-        pending := pending.push (synId it.key, .value ⟨gT "SItem", it.value⟩)
+        pending := pending.push (Layer1.itemId c.repo it.key, .value ⟨.adt Layer1.tItem [], it.value⟩)
         ps := ps.push ⟨it.key, it.kind, it.sl, it.sc, it.el, it.ec, it.xl, it.xc⟩
         synKinds := synKinds.insert it.kind (synKinds.getD it.kind 0 + 1)
         synItems := synItems + 1
@@ -674,20 +679,22 @@ def printBack (c : Cfg) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let (db, es) ← openAll c.db
   let t1 ← IO.monoMsNow
-  let files := es.filter fun (id, _) => id.startsWith "rust.g.synfile:"
+  let filePrefix := Layer1.fileId c.repo ""
+  let itemPrefix := Layer1.itemId c.repo ""
+  let files := es.filter fun (id, _) => id.startsWith filePrefix
   let items : Std.HashMap String DataVal := es.foldl (fun m (id, o) =>
-    if id.startsWith "rust.g.syn:" then
-      match valOf o with | some d => m.insert (id.drop "rust.g.syn:".length).toString d | none => m
+    if id.startsWith itemPrefix then
+      match valOf o with | some d => m.insert id d | none => m
     else m) {}
   let t2 ← IO.monoMsNow
   let mut same := 0
   let mut bytes := 0
   let mut bad : Array String := #[]
   for (id, o) in files do
-    let path := (id.drop "rust.g.synfile:".length).toString
+    let path := (id.drop filePrefix.length).toString
     match valOf o with
-    | some (.con _ 0 [_, _, _, root]) =>
-      match printNode (items[·]?) 100000 root ByteArray.empty with
+    | some d =>
+      match Layer1.printFile (items[·]?) d with
       | .error e => bad := bad.push s!"{path}: {e}"
       | .ok out =>
         let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
@@ -702,7 +709,7 @@ def printBack (c : Cfg) : IO UInt32 := do
           let dest : System.FilePath := c.out ++ "/" ++ path
           if let some p := dest.parent then IO.FS.createDirAll p
           IO.FS.writeBinFile dest out
-    | _ => bad := bad.push s!"{path}: not a file object"
+    | none => bad := bad.push s!"{path}: not a file object"
   let t3 ← IO.monoMsNow
   IO.println s!"print: {files.size} file objects ({items.size} item objects), {same} identical to the originals ({bytes} bytes), mismatches {bad.size}"
   for m in bad do IO.println s!"  {m}"
@@ -725,8 +732,8 @@ def stats (c : Cfg) : IO UInt32 := do
           | _ => "item: stub (a def without a record)"
         | _ => "item: ?"
       else if id.startsWith "rust.g.callee:" then "callee record"
-      else if id.startsWith "rust.g.syn:" then "syntax item"
-      else if id.startsWith "rust.g.synfile:" then "syntax file"
+      else if id.startsWith "syn.item:" then "syntax item"
+      else if id.startsWith "syn.file:" then "syntax file"
       else if id.startsWith "rust.g.synmir:" then "syntax to mir link"
       else if id.startsWith "rust.g.synimpls:" then "impls by trait name"
       else if id.startsWith "rust.g.loc:" then "location"

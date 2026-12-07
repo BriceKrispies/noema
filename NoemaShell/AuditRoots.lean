@@ -74,6 +74,7 @@ import NynSyntax.Print
 import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
+import SyntaxLang.All
 
 /-!
 # Audit roots (WG-6273)

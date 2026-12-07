@@ -7877,6 +7877,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ (s : Noema.Layer1.Source), Noema.Layer1.Source.ofData s.toData = some s",
+  "module": "Noema.Layer1.Source",
+  "intent":
+  "A source file's provenance (repository, commit, path, mode, SHA-256) has a canonical value encoding that round trips: reading back what was written gives the same provenance.",
+  "id": "Noema.Layer1.Source.ofData_toData",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {κ τ : Type} {motive : Noema.Lib.Map κ τ → Sort u} (t : Noema.Lib.Map κ τ) (F_1 : (t : Noema.Lib.Map κ τ) → Noema.Lib.Map.below t → motive t), Noema.Lib.Map.brecOn t F_1 = F_1 t (Noema.Lib.Map.brecOn.go t F_1).2",
   "module": "Noema.Lib.Map",
   "intent":
