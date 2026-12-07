@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Quarry</title>
+  <link rel="icon" href="./assets/favicon.ico">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/src/Three.js",
+      "fflate": "./vendor/fflate/esm/browser.js",
+      "nanoid": "./vendor/nanoid/index.browser.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="./styles/print.min.css" media="print">
+  <link rel="stylesheet" href="./styles/layers.css">
+  <!-- classic global build of fflate, used by the legacy export helper -->
+  <script src="./vendor/fflate/umd/index.js"></script>
+</head>
+<body>
+  <header class="site-head">
+    <h1>Quarry admin</h1>
+    <nav><a href="./index.html">Booking</a></nav>
+  </header>
+  <main>
+    <p id="admin-status" class="hint">checking the service…</p>
+    <section>
+      <h2>Utilization</h2>
+      <button id="util-btn" type="button">Load utilization</button>
+      <button id="zip-btn" type="button">Download as zip</button>
+      <button type="button" data-action="exportZip" onclick="legacyDispatch(this)">Legacy zip</button>
+      <table id="util-table" data-export>
+        <thead><tr><th>Tool</th><th>Name</th><th>Reservations</th><th>Minutes</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Fees</h2>
+      <label>Member <input id="fee-member" type="number" min="1" value="4"></label>
+      <button id="fee-btn" type="button">Fee report</button>
+      <pre id="fee-out"></pre>
+    </section>
+    <section>
+      <h2>Maintenance</h2>
+      <button id="maint-btn" type="button">Run maintenance</button>
+      <pre id="maint-out"></pre>
+    </section>
+  </main>
+  <script src="./legacy/legacy.js"></script>
+  <script type="module">
+    import { bootAdmin } from "./dist/pages/admin-page.js";
+    bootAdmin();
+  </script>
+</body>
+</html>

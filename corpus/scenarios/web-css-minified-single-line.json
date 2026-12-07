@@ -1,0 +1,15 @@
+{
+  "slug": "web-css-minified-single-line",
+  "title": "a minified stylesheet on a single line with no trailing newline",
+  "languages": [
+    "css"
+  ],
+  "files": [
+    "web/styles/print.min.css",
+    "web/admin.html"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The whole file is one line of text with no final newline. Line-based tools report it as one line of several rules; the admin page links it with media print."
+}

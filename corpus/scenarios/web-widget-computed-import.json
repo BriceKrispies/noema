@@ -1,0 +1,17 @@
+{
+  "slug": "web-widget-computed-import",
+  "title": "widget modules are loaded by import() of a computed path",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/widgets/load.ts",
+    "web/src/widgets/basic-card.ts",
+    "web/src/widgets/laser-panel.ts",
+    "web/src/widgets/heavy-gauge.ts"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The module path is a template string built from a widget name, so the import edges are not written anywhere in the code. The name comes from the tools table; unknown names fall back to a default with a console warning."
+}

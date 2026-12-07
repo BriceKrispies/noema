@@ -1,0 +1,17 @@
+{
+  "slug": "web-legacy-global-dispatch-data-action",
+  "title": "a global function is called by the name held in a data-action attribute",
+  "languages": [
+    "html",
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js",
+    "web/index.html",
+    "web/admin.html"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "window[name]() calls whichever global the attribute names, so the call target is a string value. A static call graph cannot know the target; the edges come from the data-action values in the HTML."
+}

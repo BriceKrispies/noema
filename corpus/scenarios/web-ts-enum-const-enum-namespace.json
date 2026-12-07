@@ -1,0 +1,15 @@
+{
+  "slug": "web-ts-enum-const-enum-namespace",
+  "title": "enum, const enum and namespace declarations",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/fees/flags.ts",
+    "web/src/format.ts"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "A regular enum emits a reverse mapping object, so ToolClassId[id] is a runtime lookup by number; a const enum is inlined and emits nothing. A namespace emits an object whose members are function values."
+}

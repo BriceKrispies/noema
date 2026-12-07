@@ -1,0 +1,14 @@
+{
+  "slug": "web-store-proxy",
+  "title": "a Proxy-based store notifies subscribers on every changed property",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/store.ts"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Property assignment is intercepted by a set trap, so state.tools = list runs code that no call site names. The subscriber list is reached only through the trap."
+}

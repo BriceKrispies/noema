@@ -1,0 +1,14 @@
+{
+  "slug": "web-legacy-asi-return-newline",
+  "title": "return followed by a newline and an object literal returns undefined",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Automatic semicolon insertion ends the return statement at the newline, so the object literal is an unreachable block and the function returns undefined. A parser that follows the line layout gets the wrong return value."
+}

@@ -1,0 +1,15 @@
+{
+  "slug": "web-ts-standard-decorators",
+  "title": "TypeScript 5 standard class decorators register custom elements",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/elements/registry.ts",
+    "web/src/elements/tool-card.ts"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The @element decorator runs at class definition and records the tag in a map, so the element name is data created by the decorator call. A reader who looks only for customElements.define finds nothing."
+}

@@ -1,0 +1,6 @@
+[
+  { "pattern": "/", "handler": "home", "title": "Tools" },
+  { "pattern": "/tools/:id", "handler": "tool", "title": "Tool" },
+  { "pattern": "/quote", "handler": "quote", "title": "Quote" },
+  { "pattern": "/*", "handler": "notFound" }
+]

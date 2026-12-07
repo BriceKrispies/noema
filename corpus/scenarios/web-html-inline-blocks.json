@@ -1,0 +1,16 @@
+{
+  "slug": "web-html-inline-blocks",
+  "title": "One HTML page holds inline style, module and classic scripts, a template, noscript and an inline svg",
+  "languages": [
+    "html",
+    "css",
+    "javascript"
+  ],
+  "files": [
+    "web/index.html"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The page mixes HTML, CSS and JavaScript in one file. An ingestor must split the inline style, the module script (which imports dist/pages/index-page.js) and the classic script, and must not read the template or the svg style as code of the page."
+}

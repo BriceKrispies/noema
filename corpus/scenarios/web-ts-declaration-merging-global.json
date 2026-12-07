@@ -1,0 +1,15 @@
+{
+  "slug": "web-ts-declaration-merging-global",
+  "title": "declare global augments Window and HTMLElementTagNameMap, and interfaces merge",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/globals.ts",
+    "web/src/elements/fee-preview.ts"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The Window interface gains fields from a module that declares them globally, and a second declaration of FeeComparison adds a field. A name lookup on the first declaration alone misses members."
+}

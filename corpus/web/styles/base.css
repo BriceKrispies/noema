@@ -1,0 +1,14 @@
+﻿@charset "UTF-8";
+:root { --ink: #1d2330; --paper: #fbfaf6; --accent: #2f6bd6; --gap: 0.75rem; --radius: 6px; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+.legacy-clear { *zoom: 1; _height: 1px; }
+.sep::after { content: attr(data-sep); }
+.note::before { content: var(--note); }
+.badge::before { content: url(var(--badge)); }
+.tool-row::after { content: " → "; }
+.ghost { background: transparent; border: 1px solid currentColor; }
+.notice { padding: var(--gap); border-left: 4px solid var(--accent); }
+.icon { width: 1rem; height: 1rem; }
+.hint { color: #555; }
+.slot { display: inline-block; min-width: 3.5rem; margin: 2px; padding: 2px 4px; border-radius: var(--radius); font-size: 0.8rem; }

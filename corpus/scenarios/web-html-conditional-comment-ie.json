@@ -1,0 +1,15 @@
+{
+  "slug": "web-html-conditional-comment-ie",
+  "title": "an IE-only conditional comment wraps a stylesheet link",
+  "languages": [
+    "html"
+  ],
+  "files": [
+    "web/index.html",
+    "web/styles/base.css"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Browsers other than old IE see only a comment, so the stylesheet link is live only for IE. A parser that drops comments loses a dependency edge; one that reads the comment body as markup invents one."
+}
