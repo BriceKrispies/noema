@@ -76,6 +76,7 @@ import RustGraph.Layer2
 import SyntaxLang.All
 import SqlDialect.Dump
 import SqlDialect.Schema
+import SqlDialect.Seeds
 import SqlDialect.Dialect
 import NynPlugin.NmirObjects
 import NynStore.Layer2
