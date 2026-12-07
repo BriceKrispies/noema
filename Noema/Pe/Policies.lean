@@ -213,9 +213,39 @@ def nynBakeNyn : Policy :=
     roles := nynValley.roles ++ [{ name := "work", allow := nynWorkAllow, scanData := false }]
     rules := [(.obj "nyn_work", "work")] ++ nynValley.rules }
 
-/-- The bake tools built from Noema's own file and write executor (the `nyn_effects` slot filled by the
-Noema definitions, `plugins/nyn/runtime/noema_fx_nyn.c`): no window, input, GPU or clock function in the
-executor role. -/
-def nynBake : Policy := { nynBakeNyn with name := "nyn-bake" }
+/-- What Noema's own file and write executor for the nyn programs (`plugins/nyn/runtime/noema_fx_nyn.c` over the
+Noema runtime and `codegen/runtime/noema_fx_file.c`, built by `plugins/nyn/scripts/build-fx-object.sh`) calls in the
+code it places in `.nxexec`: files opened by handle with the open-time path check, rename, directory search, the
+reader threads of asynchronous reads, the standard streams, and C library helpers.  No window, input, GPU, clock
+read, dynamic resolution or process function. -/
+def nynBakeExecutorAllow : List String :=
+  ["AcquireSRWLockExclusive", "CloseHandle", "CreateFileW", "CreateThread", "GetFileInformationByHandle",
+   "GetFileInformationByHandleEx", "GetLastError", "MoveFileExW", "MultiByteToWideChar", "ReleaseSRWLockExclusive",
+   "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx", "SleepConditionVariableSRW",
+   "WakeConditionVariable", "WideCharToMultiByte", "__acrt_iob_func", "_close", "_commit", "_errno", "_fileno",
+   "_findclose", "_findfirst64", "_findnext64", "_fseeki64", "_ftelli64", "_open_osfhandle", "_setmode", "_strdup",
+   "_timespec64_get", "_wcsdup", "_wfdopen", "_wmkdir", "_wremove", "abort", "calloc", "fclose", "ferror", "fflush",
+   "fopen", "fprintf", "fputc", "fread", "free", "freopen", "fwrite", "getchar", "getenv", "malloc", "memcmp",
+   "memcpy", "memmove", "memset", "putchar", "qsort", "rand_s", "realloc", "snprintf", "sprintf", "strchr", "strcmp",
+   "strcpy", "strdup", "strlen", "strncat", "strncmp", "strncpy", "strrchr", "strstr", "wcscmp", "wcslen"]
+
+/-- The bake tools built from Noema's own file and write executor (the `nyn_effects` slot filled by the Noema
+definitions): the executor role is the code in `.nxexec` and its allow-list is file-only; the rest of the executor
+object (the Noema runtime) is program code with no OS function at all, as in the C backend's policy.  nyn's runtime
+and work objects keep the roles they have in `nynBakeNyn`. -/
+def nynBake : Policy :=
+  { name := "nyn-bake"
+    roles := [{ name := "program", allow := programAllow },
+              { name := "runtime", allow := nynRuntimeAllow },
+              { name := "executor", allow := nynBakeExecutorAllow, syscalls := false, scanData := false },
+              { name := "work", allow := nynWorkAllow, scanData := false },
+              brokerRole,
+              { name := "winpthread", allow := toolchainAllow ++ winpthreadAllow, scanData := false, resync := true },
+              toolchainRole]
+    rules := [(.sec ".nxbroker", "broker"), (.sec ".nxexec", "executor"), (.obj "nyn_runtime", "runtime"),
+              (.obj "nyn_work", "work"), (.obj "libpthread.a(", "winpthread")] ++ toolchainRules
+    defaultRole := "program"
+    entry := ["mainCRTStartup", "WinMainCRTStartup"]
+    tlsRoles := ["toolchain", "winpthread"] }
 
 end Noema.Pe
