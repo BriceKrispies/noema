@@ -206,14 +206,17 @@ def applyArgs (f : B) (args : List B) : B :=
 /-! ## Mutable borrows as aliases of places -/
 
 /-- The projections of the place that a getter `fn f(&mut self) -> &mut T` returns, found from its body: the body returns
-a borrow of `(*self).a.b` (through reborrow temporaries).  Only non-generic getters of the same crate (the field types
-are indices into that crate's table). -/
+a borrow of `(*self).a.b` (through reborrow temporaries).  Only getters of the same crate (the field types are indices
+into that crate's table) whose parameter and result types are closed: lifetime parameters (`impl<'a> Checker<'a>`) are
+allowed, type and const parameters are not. -/
 def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
   let l ← x.t.w.body.get? path
   let cv ← x.t.w.crates[l.crate]?
   guard (cv.name == x.t.cv.name)
   let b ← cv.bodies[l.idx]?
-  guard (b.generics.parentCount + b.generics.params.length == 0 && b.argCount ≥ 1)
+  guard (b.argCount ≥ 1 && b.generics.params.all fun p => match p.kind with | .lifetime => true | _ => false)
+  let c : TCtx := { x.t with cv }
+  guard ((b.locals.take (b.argCount + 1)).all fun l => tyClosed c 16 l.ty)
   let mut assigns : List (Nat × Rvalue) := []
   let mut other : List Nat := []
   for blk in b.blocks do
