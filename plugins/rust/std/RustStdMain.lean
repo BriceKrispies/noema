@@ -25,6 +25,7 @@ structure Opts where
   cases : String := ""
   expected : String := ""
   out : String := ""
+  ids : String := ""
   fuel : Nat := 200000000
   rest : List String := []
 
@@ -34,6 +35,7 @@ def parseOpts : List String → Opts → Opts
   | "--cases" :: f :: more, o => parseOpts more { o with cases := f }
   | "--expected" :: f :: more, o => parseOpts more { o with expected := f }
   | "--out" :: f :: more, o => parseOpts more { o with out := f }
+  | "--ids" :: f :: more, o => parseOpts more { o with ids := f }
   | "--fuel" :: n :: more, o => parseOpts more { o with fuel := n.toNat?.getD o.fuel }
   | x :: more, o => parseOpts more { o with rest := o.rest ++ [x] }
   | [], o => o
@@ -59,7 +61,16 @@ def readModelFiles (o : Opts) : IO (Except String (List Sx)) := do
 def loadAll (o : Opts) : IO (Except String Loaded) := do
   match ← readModelFiles o with
   | .error e => return .error e
-  | .ok forms => return load forms
+  | .ok forms =>
+    -- the census table: display path, def path, call sites, kind (tab separated)
+    let mut ids : Std.HashMap String String := {}
+    if o.ids != "" then
+      for line in (← IO.FS.readFile o.ids).splitOn "
+" do
+        match line.splitOn "	" with
+        | disp :: id :: _ => ids := ids.insert disp id
+        | _ => pure ()
+    return load ids forms
 
 def kernelCheck (l : Loaded) : List (String × String) :=
   let entries : List (ObjId × SemObject) :=
@@ -86,7 +97,7 @@ def cmdList (o : Opts) : IO UInt32 := do
 def elabClosed (l : Loaded) (text : String) : Except String Expr := do
   let forms ← readModels text
   let some sx := forms.head? | throw "empty expression"
-  let r := (elabE l.reg 400 [] none sx).run {}
+  let r := (elabE l.reg 4000 [] none sx).run {}
   match r with
   | .error e => throw e
   | .ok ((e, _), st) =>
@@ -147,7 +158,7 @@ def cmdAgree (o : Opts) : IO UInt32 := do
       tallies := tallies.insert m { cases := t.cases + 1, equal := t.equal + (if same then 1 else 0) }
       if !same && shown < 60 then
         shown := shown + 1
-        IO.println s!"DIFF {id}\n  expr: {text.take 300}\n  noema: {got.take 300}\n  rust:  {want.take 300}"
+        IO.println s!"DIFF {id}\n  expr: {text.take 300}\n  noema: {got.take 6000}\n  rust:  {want.take 6000}"
     let sorted := sortStrings order.toList
     let mut total := 0
     let mut equal := 0

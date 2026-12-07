@@ -26,6 +26,6 @@ if [ "$NORUST" = 0 ]; then
     --mem 8000000000 --cpu 900000 --wall 600000 -- > "$OUT/rust_out.txt" 2> "$OUT/rust_err.txt" || true
   tail -n 1 "$OUT/rust_out.txt"
 fi
-scripts/rustmir-sandboxed.sh noema-rust-std --ro plugins/rust/std/models --ro out/std --rw out/std -- agree \
-  --models "$(W "$ROOT/plugins/rust/std/models")" --extra "$(W "$OUT/support.nm")" \
+scripts/rustmir-sandboxed.sh noema-rust-std --ro plugins/rust/std/models --ro plugins/rust/std/census --ro out/std --rw out/std -- agree \
+  --models "$(W "$ROOT/plugins/rust/std/models")" --ids "$(W "$ROOT/plugins/rust/std/census/ids.tsv")" --extra "$(W "$OUT/support.nm")" \
   --cases "$(W "$OUT/cases.txt")" --expected "$(W "$OUT/rust_out.txt")" --out "$(W "$OUT/agreement.tsv")" 2>&1

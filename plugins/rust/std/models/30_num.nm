@@ -62,7 +62,7 @@
     (lam (a b) (if (< a b) Less (if (== a b) Equal Greater))))
   (def "std::cmp::impls::<impl std::cmp::PartialOrd for $W>::partial_cmp" $W.partial_cmp () (-> $W $W (Option Ordering))
     (lam (a b) (Some ($W.cmp a b))))
-  (def "std::cmp::impls::<impl std::clone::Clone for $W>::clone" $W.clone () (-> $W $W) (lam (a) a))
+  (def "std::clone::impls::<impl std::clone::Clone for $W>::clone" $W.clone () (-> $W $W) (lam (a) a))
   (def "<$W as std::default::Default>::default" $W.default () $W (the $W ($W.of_int 0)))
 )
 (@each ($W $LO $HI $B $M) ((i8 -128 127 8 256) (i16 -32768 32767 16 65536) (i32 -2147483648 2147483647 32 4294967296) (i64 -9223372036854775808 9223372036854775807 64 18446744073709551616) (i128 -170141183460469231731687303715884105728 170141183460469231731687303715884105727 128 340282366920938463463374607431768211456) (isize -9223372036854775808 9223372036854775807 64 18446744073709551616))

@@ -339,7 +339,12 @@ def pick_closure(t, rng):
 # ---------------------------------------------------------------- specs
 
 SPECS = []
+RAW = []      # (key, model expression, Rust expression): cases written out by hand
 MISSING = set()
+
+
+def raw(key, nm, rs):
+    RAW.append((key, nm.replace(chr(10) + '  ', ' ').replace(chr(10), ' '), rs))
 
 
 class Spec:

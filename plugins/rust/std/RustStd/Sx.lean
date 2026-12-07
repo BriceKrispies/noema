@@ -178,6 +178,6 @@ def expandList : Nat → List Sx → Except String (List Sx)
 
 def readModels (text : String) : Except String (List Sx) := do
   let xs ← readSx text
-  expandList 64 xs
+  expandList 4000 xs
 
 end RustStd

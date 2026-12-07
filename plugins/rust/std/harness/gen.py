@@ -20,6 +20,7 @@ def main():
         importlib.import_module(os.path.basename(f)[:-3])
     specs = [s for s in core.SPECS if only is None or only in s.path]
     cases = core.expand(specs)
+    cases += [c for c in core.RAW if only is None or only in c[0]]
     os.makedirs(os.path.join(out, 'rs', 'src'), exist_ok=True)
     with open(os.path.join(out, 'cases.txt'), 'w', encoding='utf-8', newline='\n') as f:
         for cid, nm, rs in cases:

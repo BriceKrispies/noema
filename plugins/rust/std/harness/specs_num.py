@@ -16,7 +16,7 @@ for W in U + S:
         spec(P + m, [W], f'$0.{m}()', n=24)
     spec(f'std::cmp::impls::<impl std::cmp::Ord for {W}>::cmp', [W, W], '$0.cmp(&$1)', n=24)
     spec(f'std::cmp::impls::<impl std::cmp::PartialOrd for {W}>::partial_cmp', [W, W], '$0.partial_cmp(&$1)', n=24)
-    spec(f'std::cmp::impls::<impl std::clone::Clone for {W}>::clone', [W], '$0.clone()', n=8)
+    spec(f'std::clone::impls::<impl std::clone::Clone for {W}>::clone', [W], '$0.clone()', n=8)
     spec(f'<{W} as std::default::Default>::default', [], f'<{W}>::default()', n=1)
     spec(P + 'MAX', [], f'{W}::MAX', n=1)
 for W in U:
