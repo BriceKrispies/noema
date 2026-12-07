@@ -211,3 +211,54 @@ Choice, with the view-floor fraction in brackets:
 - Reference-like side light (az 30) needs 18 to 20 degrees to light over half the floor (0.44 to 0.58).
 
 Recommended next render (the coordinator's one GPU run, not this agent's): az 0 and az 20 at elevation 14 and 16, the golden-1 poses, same look-r2 values. Compare the trees' shadow direction against the reference first, then the floor's lit fraction in the sheet. Any azimuth change needs a re-bake of the sun (ROUND2.md section 5, with the new azimuth and elevation).
+
+## Round 3 (look-r3.scene) and the ev_comp sign
+
+### Correction: ev_comp darkens
+
+Earlier rounds assumed a higher `ev_comp` brightens. The code says the opposite:
+
+- Metering reads scene-linear luminance: `img_exposure__exposure_histogram` takes `scene_color` (image_exposure_histogram.nyn:70). ev_comp is not in the histogram, so the meter does not see the offset and nothing feeds it back.
+- `ev_comp` enters only the stored multiplier: `y = 1 / (1.2 * 2^(ev_c + ev_comp))` (exposure_update.nyn:133, 135).
+- The tonemap uses that `y` directly as the exposure: `e := exposure_value(load(exposure, 0), frame.value.ev_comp)` (image_tonemap.nyn:273, 301; image_look.nyn:432), where `exposure_value` returns `ex.y` (image_tonemap.nyn:178-180).
+- So the displayed exposure is `scene * 0.18 / l_avg * 2^(-ev_comp)`. A higher `ev_comp` is a smaller multiplier, and the image gets darker.
+- The golden1 header agrees with this: its calibration raised `ev_comp` to darken a brighter valley to the hillside's level.
+
+Gate and clamp checks:
+- Not gated. `ev_comp = s.scene.ev_comp` is passed unconditionally (frame.nyn:207), unlike the crown keys under `grove_r5`.
+- Not cancelled. `ev_c` is clamped to target ±6 (exposure_update.nyn:131), not reached here. In hold frames `dt = 0`, so `ev` stays at the frame-0 snap (exposure_update.nyn:126-130).
+
+### Measured: run 31 (1b) against run 36 (look-r2, ev_comp 0.6)
+
+Mean of the three PNGs in `C:/dev/noema/out/render/<run>/out/`, read with PIL (read-only):
+
+| still | run 31 mean RGB | run 36 mean RGB | lum ratio |
+|---|---|---|---|
+| 000000 | 53.38 / 59.28 / 49.83 | 40.49 / 45.90 / 41.05 | 0.784 |
+| 000004 | 44.97 / 52.12 / 45.85 | 33.14 / 39.62 / 37.46 | 0.771 |
+| 000010 | 50.40 / 55.56 / 57.90 | 37.81 / 42.45 / 47.28 | 0.778 |
+
+The +0.6 offset cut the mean by about 0.36 EV. That is less than 0.6 because AgX compresses the highlights and the mean is taken in display space. Per the derivation above, the slope is about 0.6 EV displayed per unit of `ev_comp`.
+
+Two things about the reported "no visible difference": the change is a darkening of about 22% in mean luminance, and the direction was the reverse of the one NOTES assumed.
+
+### Round 3 changes against look-r2
+
+| key | look-r2 | look-r3 | reads (file:line) | why |
+|---|---|---|---|---|
+| `sun_azimuth_deg` | 98 | 0 | scene.nyn:420; frame.nyn:232 `sun_vec` | Back-light pick from the terrain table (sun_table.txt: az 0, el 14, view floor lit 0.88). |
+| `sun_elevation_deg` | 8 | 14 | scene.nyn:421 | As above. |
+| `sun_lux` | 290000 | 168000 | scene.nyn:419 sets `w.sun_lux`; atmosphere.nyn:103 `e0 = sun_lux` | Restores the flat-ground direct light of the sun-24 whole: 40700 / sin 14 deg = 168236, so 168000. |
+| `ev_comp` | 0.6 | -0.8 | scene.nyn:372; exposure_update.nyn:133 | Negative brightens. Per the slope above, -0.8 gives roughly +0.48 EV displayed against look-r1b (ev 0), about x1.4 in mean. Measured on run 36 once it is rendered. |
+
+No re-bake: `has_light_rt` is off (no `lightRt`), so the baked light path does not run (main.nyn:610). The live radiance clipmap follows the scene sun.
+
+Kept as in look-r2: `haze_density` 1.5, `turbidity` 3, `grade_shadow_*` (blue-violet), `grade_highlight_*` (warm), `look_contrast` 0.3, `look_saturation` 1.5, `grove_r5` 1 and `crown_sun_tint` 0.3.
+
+Sun direction check: at az 0 the horizontal sun direction is (sin 0, -cos 0) = (0, -1), so the sun is behind a camera looking toward +z (atmosphere.nyn:87-95).
+
+### --dump-exposure through render.poses
+
+- The renderer flag exists: `--dump-exposure` (args.nyn:73-74) writes `exposure_<p>.bin` and `metering_<p>.bin` into the out-dir after every frame (main.nyn:1698).
+- render.poses does not pass it. `Render.lean` wires only `lightRt`, which becomes `--light-rt` and a read grant (Render.lean:55-71, 240-241). Nothing else from the request reaches the command line.
+- To enable it, add a boolean `dumpExposure` next to `lightRt`, emit `--dump-exposure`, and grant a write to the out-dir. That is a Noema change, not a scene change. I did not file a Workgraph task.
