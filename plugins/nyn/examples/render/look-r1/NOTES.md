@@ -93,7 +93,7 @@ The sun-24 whole was metered with direct and sky light in a certain ratio. Lower
 
 ## Round 2 (look-r2.scene)
 
-Basis: the run-35 render (1b plus the baked sun-8 light transfer, WG-6538). Sheet `C:/dev/noema/out/look-r1/sheet-c.png` was not opened by this agent; the verdict and run facts come from the coordinator's message, and the code citations below are what was read.
+Basis: the run-35 render (1b plus the baked sun-8 light transfer, WG-6538). Sheet `C:/dev/noema/out/look-r1/sheet-c.png` was opened. In it the run-35 blotches are dark round patches on the sunlit slopes (pose rows 2 to 4, right column), and the trees on the left go near-black; the run-31 column (live light) has none of them.
 
 ### Changes against look-r1b
 
