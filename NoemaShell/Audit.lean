@@ -66,7 +66,8 @@ def sourceRoots : List (System.FilePath × Name) :=
      ("plugins/rust/syntax/RustSyntax", `RustSyntax), ("plugins/rust/store/RustStore", `RustStore),
      ("plugins/rust/mir/RustMir", `RustMir),
      ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore),
-     ("plugins/rust/graph/RustGraph", `RustGraph)]
+     ("plugins/rust/graph/RustGraph", `RustGraph),
+     ("plugins/syntax/SyntaxLang", `SyntaxLang)]
 
 structure Config where
   root : Name := `Noema

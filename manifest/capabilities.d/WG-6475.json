@@ -1,0 +1,19 @@
+[
+  {
+    "capability": "Layer 1: one shared lossless syntax model (NSYN decode, encode, print; syn.* value objects; nested-region node) and source provenance",
+    "status": "implemented",
+    "modules": ["Noema.Layer1.Nsyn", "Noema.Layer1.Bundle", "Noema.Layer1.Source", "Noema.Layer1.Model", "Noema.Layer1.Query"],
+    "limitations": [
+      "NSYN decode accepts only the canonical encoding and encode of a decoded blob equals it; this is checked on real files by the tools, not proven as a theorem.",
+      "The nested-region node (Region) is a proposal to the owner; no host plugin (HTML) produces it yet."
+    ]
+  },
+  {
+    "capability": "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal",
+    "status": "implemented",
+    "modules": ["Noema.Layer1.Plugin", "Noema.Layer1.Ingest", "SyntaxLang.All"],
+    "limitations": [
+      "The parser of each plugin runs outside Lean (nsyn-export, tree-sitter grammars); the core checks the returned tree prints the file's bytes."
+    ]
+  }
+]

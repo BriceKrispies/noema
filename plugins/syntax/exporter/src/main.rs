@@ -7,7 +7,10 @@
 //!
 //! nsyn-export describe                                       the plugin manifest, as JSON lines
 //! nsyn-export claim <path>                                   the plugin that claims a path
-//! nsyn-export bundle --base <dir> --out <file> <path>...     NSYB bundle; each file claimed by extension
+//! nsyn-export bundle --base <dir> --out <file> [--refusals <f>] [--list <f>] <path>...
+//!                                                            NSYB bundle; each file claimed by extension; a file whose
+//!                                                            tree has ERROR or MISSING nodes is left out and named in <f>
+//! nsyn-export kinds --grammar <name>                         the grammar's node-kind table (code, named, name)
 //! nsyn-export check --base <dir> <path>...                   encode, decode and print each file; compare bytes
 //! nsyn-export region --grammar <name> --file <f> --lo <n> --hi <n> --out <f>
 //!                                                            a nested region (a byte range of a host file)
@@ -68,6 +71,12 @@ fn put_num(out: &mut Vec<u8>, mut n: u64) {
         }
         out.push(b | 0x80);
     }
+}
+
+fn num_len(n: u64) -> usize {
+    let mut v = Vec::new();
+    put_num(&mut v, n);
+    v.len()
 }
 
 fn put_bytes(out: &mut Vec<u8>, b: &[u8]) {
@@ -333,7 +342,17 @@ fn named_paths(args: &[String], base: &Path) -> Vec<(String, PathBuf)> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--base" | "--out" | "--grammar" | "--file" | "--lo" | "--hi" => i += 2,
+            "--base" | "--out" | "--grammar" | "--file" | "--lo" | "--hi" | "--refusals" => i += 2,
+            "--list" => {
+                // a file of repository-relative paths, one per line (the tracked files of a revision)
+                let text = fs::read_to_string(args.get(i + 1).expect("--list FILE")).expect("read list");
+                for line in text.lines().filter(|l| !l.is_empty()) {
+                    if claim(line).is_some() {
+                        v.push((line.to_string(), base.join(line)));
+                    }
+                }
+                i += 2;
+            }
             s => {
                 let d = base.join(s);
                 let mut found = Vec::new();
@@ -379,6 +398,16 @@ fn main() {
                 );
             }
         }
+        "kinds" => {
+            // the grammar's node-kind table: code, named (1) or anonymous (0), name; one row per line, tab separated
+            let name = arg_value(rest, "--grammar").expect("--grammar");
+            let plugin = plugin_by_name(&name).unwrap_or_else(|| panic!("no plugin {name}"));
+            let l = (plugin.language)();
+            for id in 0..l.node_kind_count() as u16 {
+                let k = l.node_kind_for_id(id).unwrap_or("");
+                println!("{}	{}	{}", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k);
+            }
+        }
         "claim" => match rest.first().and_then(|p| claim(p)) {
             Some(p) => println!("{}", p.name),
             None => {
@@ -394,22 +423,39 @@ fn main() {
             put_num(&mut bundle, 1);
             put_num(&mut bundle, files.len() as u64);
             let mut failed = 0;
+            let mut entries = 0u64;
+            let mut refusals: Vec<String> = Vec::new();
             for (rel, path) in &files {
                 let src = fs::read(path).unwrap_or_else(|e| panic!("{}: {}", rel, e));
                 let plugin = claim(rel).expect("claimed");
                 match export(plugin, &src) {
-                    Ok((blob, _)) => {
+                    Ok((blob, c)) if c.errors == 0 && c.missing == 0 => {
                         put_bytes(&mut bundle, rel.as_bytes());
                         put_bytes(&mut bundle, &blob);
+                        entries += 1;
                     }
+                    // a tree with ERROR or MISSING nodes is not trusted: the file is kept as exact bytes
+                    Ok((_, c)) => refusals.push(format!("{}	{}	parse-error: {} ERROR, {} MISSING nodes", rel, plugin.name, c.errors, c.missing)),
                     Err(e) => {
                         eprintln!("FAIL {}: {}", rel, e);
                         failed += 1;
                     }
                 }
             }
+            // the entry count sits after the version: rewrite it now that refusals are known
+            let mut head = Vec::new();
+            head.extend_from_slice(b"NSYB");
+            put_num(&mut head, 1);
+            put_num(&mut head, entries);
+            let body_at = 4 + 1 + num_len(files.len() as u64);
+            head.extend_from_slice(&bundle[body_at..]);
+            let bundle = head;
             fs::write(&out, &bundle).expect("write bundle");
-            println!("files {} bundle-bytes {} failed {}", files.len(), bundle.len(), failed);
+            if let Some(r) = arg_value(rest, "--refusals") {
+                fs::write(&r, refusals.iter().map(|l| format!("{l}
+")).collect::<String>()).expect("write refusals");
+            }
+            println!("files {} bundled {} refused {} bundle-bytes {} failed {}", files.len(), entries, refusals.len(), bundle.len(), failed);
             if failed > 0 {
                 std::process::exit(1);
             }
