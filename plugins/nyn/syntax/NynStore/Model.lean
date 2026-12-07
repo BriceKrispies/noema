@@ -66,9 +66,9 @@ def partsD (repo : String) (items : Array ItemSlice) (keys : Array String) (tail
       else [Layer1.gapD tail]
   Layer1.branchD 0 (Layer1.nodesD (go 0 (items.size + 1)))
 
-/-- The file value of a nyn file of `length` bytes: its source object, its module and its skeleton root. -/
-def fileD (repo path module : String) (length : Nat) (root : DataVal) : DataVal :=
-  Layer1.fileD ⟨grammar, pin, 0, kindNames.length, 0, length, Layer1.sourceId repo path, module⟩ root
+/-- The file value of a nyn file of `length` bytes: its source object (`source`, an object id), its module and its skeleton root. -/
+def fileD (source module : String) (length : Nat) (root : DataVal) : DataVal :=
+  Layer1.fileD ⟨grammar, pin, 0, kindNames.length, 0, length, source, module⟩ root
 
 /-! ## From values (fuel is the value's size, an upper bound on every recursion depth) -/
 

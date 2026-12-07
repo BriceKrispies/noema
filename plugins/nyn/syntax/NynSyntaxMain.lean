@@ -284,7 +284,7 @@ def commit (c : Cfg) : IO UInt32 := do
       let (keys, t') := itemKeys mod p.items taken
       taken := t'
       -- every item and the skeleton must read back to the file's bytes before anything is sent
-      let skel := fileD c.repo f mod b.size (partsD c.repo p.items keys p.tail)
+      let skel := fileD (Layer1.sourceIdOfBytes c.repo "100644" f b) mod b.size (partsD c.repo p.items keys p.tail)
       for i in [0:p.items.size] do
         let it := p.items[i]!
         let d := itemD it
@@ -294,8 +294,8 @@ def commit (c : Cfg) : IO UInt32 := do
         objs := objs.push (itemId c.repo keys[i]!, .value ⟨.adt Layer1.tItem [], d⟩)
         nItems := nItems + 1
       if (fileParts? skel).isNone then do IO.eprintln s!"{f}: skeleton does not read back"; return 1
-      let source : Layer1.Source := ⟨c.repo, c.commit, f, "100644", Hash.sha256HexBA b⟩
-      objs := objs.push (Layer1.sourceId c.repo f, .value ⟨Layer1.sourceTy, source.toData⟩)
+      let sid := Layer1.sourceIdOfBytes c.repo "100644" f b
+      if (existing sid).isNone then objs := objs.push (sid, Layer1.sourceObject c.repo c.commit "100644" f b)
       objs := objs.push (fileId c.repo f, .value ⟨.adt Layer1.tFile [], skel⟩)
       nFiles := nFiles + 1
       srcBytes := srcBytes + b.size
@@ -321,9 +321,9 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut pkgs : Array (ObjId × SemObject) := #[]
   for pf in packageFiles do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
-    let source : Layer1.Source := ⟨c.repo, c.commit, pf, "100644", Hash.sha256HexBA b⟩
-    pkgs := pkgs.push (Layer1.sourceId c.repo pf, .value ⟨Layer1.sourceTy, source.toData⟩)
-    pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" (Layer1.sourceId c.repo pf) b⟩)
+    let sid := Layer1.sourceIdOfBytes c.repo "100644" pf b
+    if (existing sid).isNone then pkgs := pkgs.push (sid, Layer1.sourceObject c.repo c.commit "100644" pf b)
+    pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" sid b⟩)
   let ops := pkgs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
   for (id, o) in pkgs do
     if existing id == some (Hash.contentIdOf o).hex then reused := reused + 1

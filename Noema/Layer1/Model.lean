@@ -17,15 +17,12 @@ syn.Nodes  = Nil | Cons syn.Node syn.Nodes           -- source order
 syn.Item   = Item (grammar kind name : str) (leading core : syn.Nodes) (trailing : bytes)
 syn.File   = File (grammar pin : str) (abi kindCount base length : int) (source unit : str) (root : syn.Node)
 syn.Names  = Nil | Cons str syn.Names                -- kind code -> grammar node name
-syn.Source = Source (repository commit path mode sha256 : str)           (Source.lean)
 syn.Raw    = Raw (source reason : str) (bytes : bytes)  -- a file kept as exact bytes, with its named reason
 syn.Config = Config (kind source : str) (bytes : bytes) -- a project-configuration file (Cargo.toml, build.nyn, nyn.package, ...)
-syn.Census = Census (repository commit : str) (entries : syn.Entries)
-syn.Entries = Nil | Cons (path level reason object : str) syn.Entries
 ```
 
 * A `File` is one source file, or one region of a host file (`base` is where it starts, `length` how long it is);
-  printing its root gives exactly `length` bytes.  `source` names the file's `syn.Source` object, `unit` the
+  printing its root gives exactly `length` bytes.  `source` names the file's source object (`SemObject.source`, `Layer1/Source.lean`), `unit` the
   language's name for the file's unit when it has one (nyn: the module), else empty.
 * A file may be cut into items (Rust, nyn): an `Item` holds the comments and attributes before it (`leading`), its
   tree (`core`) and the rest of its last line (`trailing`); the file's tree has a `Ref` where the item stands, so
@@ -47,14 +44,10 @@ def tFile : TypeId := "syn.File"
 def tNames : TypeId := "syn.Names"
 def tRaw : TypeId := "syn.Raw"
 def tConfig : TypeId := "syn.Config"
-def tCensus : TypeId := "syn.Census"
-def tEntries : TypeId := "syn.Entries"
 
 def nodeTy : Ty := .adt tNode []
 def nodesTy : Ty := .adt tNodes []
 def namesTy : Ty := .adt tNames []
-def entriesTy : Ty := .adt tEntries []
-def sourceTy : Ty := .adt tSource []
 
 /-- The type declarations, with their object ids (a type's object id is its type id). -/
 def typeObjects : List (ObjId × SemObject) :=
@@ -64,11 +57,8 @@ def typeObjects : List (ObjId × SemObject) :=
    (tItem, .type ⟨0, [⟨"Item", [.str, .str, .str, nodesTy, nodesTy, .bytes]⟩]⟩),
    (tFile, .type ⟨0, [⟨"File", [.str, .str, .int, .int, .int, .int, .str, .str, nodeTy]⟩]⟩),
    (tNames, .type ⟨0, [⟨"Nil", []⟩, ⟨"Cons", [.str, namesTy]⟩]⟩),
-   (tSource, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩),
    (tRaw, .type ⟨0, [⟨"Raw", [.str, .str, .bytes]⟩]⟩),
-   (tConfig, .type ⟨0, [⟨"Config", [.str, .str, .bytes]⟩]⟩),
-   (tEntries, .type ⟨0, [⟨"Nil", []⟩, ⟨"Cons", [.str, .str, .str, .str, entriesTy]⟩]⟩),
-   (tCensus, .type ⟨0, [⟨"Census", [.str, .str, entriesTy]⟩]⟩)]
+   (tConfig, .type ⟨0, [⟨"Config", [.str, .str, .bytes]⟩]⟩)]
 
 /-- Object ids.  `repository` names the codebase a file belongs to (no `:`), so two codebases never share an id. -/
 def fileId (repository path : String) : ObjId := "syn.file:" ++ repository ++ ":" ++ path
@@ -76,7 +66,6 @@ def itemId (repository key : String) : ObjId := "syn.item:" ++ repository ++ ":"
 def rawId (repository path : String) : ObjId := "syn.raw:" ++ repository ++ ":" ++ path
 def configId (repository path : String) : ObjId := "syn.config:" ++ repository ++ ":" ++ path
 def kindsId (grammar : String) : ObjId := "syn.kinds:" ++ grammar
-def censusId (repository : String) : ObjId := "syn.census:" ++ repository
 
 /-! ## Constructors -/
 
@@ -125,12 +114,6 @@ def configD (kind source : String) (bytes : ByteArray) : DataVal := .con tConfig
 def bytesOfObject? : DataVal → Option ByteArray
   | .con t 0 [_, _, .lit (.bytes b)] => if t == tRaw || t == tConfig then some b else none
   | _ => none
-
-def entriesD (es : List (String × String × String × String)) : DataVal :=
-  es.foldr (fun (p, l, r, o) acc => .con tEntries 1 [strD p, strD l, strD r, strD o, acc]) (.con tEntries 0 [])
-
-def censusD (repository commit : String) (es : List (String × String × String × String)) : DataVal :=
-  .con tCensus 0 [strD repository, strD commit, entriesD es]
 
 /-- A pre-order tree as nested constructors.  Built from the last item backwards with a stack of finished
 subtrees (no recursion): a branch takes the `count` subtrees on top of the stack, which are its children in

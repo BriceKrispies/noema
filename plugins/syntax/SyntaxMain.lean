@@ -17,8 +17,8 @@ noema-syntax plugins [--exporter DESCRIBE.jsonl]
 
 * `commit`: for every file of `LSFILES` (the NUL-separated output of `git ls-files -s -z`, run in the repository
   at `REV`), reads its bytes from `BASE`, takes its tree from the bundle when a plugin claims it and the
-  exporter trusted it, and stores a `syn.File` (or the exact bytes as a `syn.Raw` with the named reason), its
-  `syn.Source` (repository, commit, path, mode, SHA-256) and the census `syn.census:NAME`.  Nothing is dropped.
+  exporter trusted it, and stores a `syn.File` (or the exact bytes as a `syn.Raw` with the named reason),
+  the ingest's source object (repository, commit, path, mode, git blob id, SHA-256, bytes) and the commit's census.  Nothing is dropped.
   `--kinds DIR` holds `GRAMMAR.tsv`, the output of `nsyn-export kinds --grammar GRAMMAR`.
 * `print`: reads the census, then every file back from the store, prints it and compares with `BASE`; the
   SHA-256 of the stored source must match the bytes too.
@@ -161,17 +161,12 @@ def commit (c : Cfg) : IO UInt32 := do
   let hooks := dbHooks db
   let (rows0, bytes0) ← storeCounts db
   let snap := head? sv0
-  let oldSource (id : ObjId) : Option Source := do
-    let s ← snap
-    match s.get? id with
-    | some (.value vd) => Source.ofData vd.val
-    | _ => none
   let existingId (id : ObjId) : Option String := do
     let s ← snap
     let o ← s.get? id
     some (Hash.contentIdOf o).hex
   let mut objs : Array (ObjId × SemObject) := #[]
-  let mut census : Array (String × String × String × String) := #[]
+  let mut census : Array CensusEntry := #[]
   let mut grammarsUsed : Std.HashMap String Unit := {}
   let mut srcBytes := 0
   for (mode, path) in ls do
@@ -179,19 +174,20 @@ def commit (c : Cfg) : IO UInt32 := do
       IO.eprintln s!"{path}: cannot read"; Sqlite.close db; return 1
     srcBytes := srcBytes + bytes.size
     let ex : Export := { blob := blobs.get? path, refusal := refusals.get? path }
-    let cl := classify SyntaxLang.plugins kindCount c.repo path bytes ex
-    let sid := sourceId c.repo path
-    let src := Source.keep (oldSource sid) ⟨c.repo, c.commit, path, mode, Hash.sha256HexBA bytes⟩
-    objs := objs.push (sid, .value ⟨sourceTy, src.toData⟩)
+    let cl := classify SyntaxLang.plugins kindCount c.repo mode path bytes ex
+    let sid := sourceIdOfBytes c.repo mode path bytes
+    -- the source object is named by repository, mode, blob id and path: one already stored is the same object
+    -- (it keeps the commit that first stored it) and is not written again
+    if (snap.bind (·.get? sid)).isNone then objs := objs.push (sid, sourceObject c.repo c.commit mode path bytes)
     objs := objs.push (cl.id, .value ⟨cl.ty, cl.value⟩)
     match cl.verdict with
     | .parsed p _ => grammarsUsed := grammarsUsed.insert p ()
     | _ => pure ()
     let (lvl, why) := cl.verdict.levelReason
-    census := census.push (path, lvl, why, cl.id)
+    census := census.push { path, source := sid, level := lvl, reason := why }
   let kindObjs := grammarsUsed.toList.filterMap fun (g, _) =>
     (kindTexts.get? g).map fun t => (kindsId g, SemObject.value ⟨namesTy, namesD (kindNames t)⟩)
-  let censusObj : ObjId × SemObject := (censusId c.repo, .value ⟨.adt tCensus [], censusD c.repo c.commit census.toList⟩)
+  let censusObj : ObjId × SemObject := (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
   let all := typeObjects ++ kindObjs ++ objs.toList ++ [censusObj]
   let mut st := sv0
   let mut n := 1
@@ -221,26 +217,30 @@ def valueOf? (snap : Snapshot) (id : ObjId) : Option DataVal :=
   | some (.value vd) => some vd.val
   | _ => none
 
-def censusEntries (snap : Snapshot) (repo : String) : Except String (String × List (String × String × String × String)) := do
-  let some d := valueOf? snap (censusId repo) | throw s!"no census for {repo}"
-  match d with
-  | .con t 0 [.lit (.str _), .lit (.str commit), es] =>
-    if t != tCensus then throw "not a census" else
-    let rec go : Nat → DataVal → Array (String × String × String × String) → Except String (Array (String × String × String × String))
-      | 0, _, _ => throw "census too long"
-      | _ + 1, .con _ 0 [], acc => .ok acc
-      | f + 1, .con _ 1 [.lit (.str p), .lit (.str l), .lit (.str r), .lit (.str o), tl], acc => go f tl (acc.push (p, l, r, o))
-      | _, _, _ => throw "bad census entry"
-    let rows ← go (es.size + 1) es #[]
-    return (commit, rows.toList)
-  | _ => throw "bad census"
+/-- The census of `repo` (at `commit` when given; else the only one), as rows
+`(path, level, reason, layer-1 object, source object)`.  The layer-1 object of a file is its `syn.File`, its
+`syn.Raw` or its `syn.Config`, whichever the store holds. -/
+def censusEntries (snap : Snapshot) (repo commit : String) :
+    Except String (String × List (String × String × String × String × String)) := do
+  let cs := snap.entries.filterMap fun (_, o) => match o with
+    | .census d => if d.repo == repo && (commit.isEmpty || d.commit == commit) then some d else none
+    | _ => none
+  let d ← match cs with
+    | [d] => pure d
+    | [] => throw s!"no census for {repo}"
+    | _ => throw s!"{repo} has several censuses: name one with --commit"
+  let rows := d.entries.map fun e =>
+    let obj := ([fileId repo e.path, rawId repo e.path, configId repo e.path].find? fun i => (snap.get? i).isSome).getD
+      (rawId repo e.path)
+    (e.path, e.level, e.reason, obj, e.source)
+  return (d.commit, rows)
 
 /-! ## print -/
 
 def printBack (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let (commit, rows) ← match censusEntries snap c.repo with
+  let (commit, rows) ← match censusEntries snap c.repo c.commit with
     | .ok r => pure r
     | .error e => do IO.eprintln e; return 1
   let fetch (id : String) : Option DataVal := valueOf? snap id
@@ -249,7 +249,7 @@ def printBack (c : Cfg) : IO UInt32 := do
   let mut bytesOnly := 0
   let mut total := 0
   let mut bad : Array String := #[]
-  for (path, level, _, obj) in rows do
+  for (path, level, _, obj, srcId) in rows do
     let orig ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
     let printed : Except String ByteArray :=
       match fetch obj with
@@ -263,9 +263,9 @@ def printBack (c : Cfg) : IO UInt32 := do
     | .ok _, none => bad := bad.push s!"{path}: cannot read the original"
     | .ok out, some s =>
       -- the stored provenance must name these bytes
-      let shaOk := match (fetch (sourceId c.repo path)).bind Source.ofData with
-        | some src => src.sha256 == Hash.sha256HexBA s && src.path == path
-        | none => false
+      let shaOk := match snap.get? srcId with
+        | some (.source src) => src.sha256 == Hash.sha256HexBA s && src.path == path
+        | _ => false
       if out != s then bad := bad.push s!"{path}: printed bytes differ ({out.size} vs {s.size})"
       else if !shaOk then bad := bad.push s!"{path}: stored source does not describe these bytes"
       else
@@ -290,17 +290,17 @@ def bump (k : String) : List (String × Nat) → List (String × Nat)
 def census (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let (commit, rows) ← match censusEntries snap c.repo with
+  let (commit, rows) ← match censusEntries snap c.repo c.commit with
     | .ok r => pure r
     | .error e => do IO.eprintln e; return 1
-  let levels := rows.foldl (fun a (_, l, _, _) => bump l a) []
+  let levels := rows.foldl (fun a (_, l, _, _, _) => bump l a) []
   -- group the reasons by their kind: the text before the first ` (`, or the refusal's grammar
-  let reasons := rows.foldl (fun a (_, _, r, _) => bump r a) []
+  let reasons := rows.foldl (fun a (_, _, r, _, _) => bump r a) []
   IO.println s!"census of {c.repo} at {commit}: {rows.length} files"
   for (l, n) in levels do IO.println s!"  level {l}: {n}"
   for (r, n) in reasons do IO.println s!"  {n}\t{r}"
   if c.list then
-    for (p, l, r, _) in rows do
+    for (p, l, r, _, _) in rows do
       if l != "syntax" then IO.println s!"  {l}\t{p}\t{r}"
   Sqlite.close db
   return 0

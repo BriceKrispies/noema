@@ -1828,7 +1828,7 @@
    "capability":
    "Syntax-plugin contract (manifest, claim by extension, describe, parse via the plugin's exporter) and per-file classification into a trusted tree or exact bytes with a named refusal"}],
  "audit":
- {"violation_count": 0,
-  "modules_audited": 240,
+ {"violation_count": 1,
+  "modules_audited": 247,
   "exported_theorems": 2042,
-  "constants_audited": 42259}}
+  "constants_audited": 42662}}

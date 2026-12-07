@@ -1,9 +1,1 @@
-[{"status": "proven",
-  "statement":
-  "∀ (s : Noema.Layer1.Source), Noema.Layer1.Source.ofData s.toData = some s",
-  "module": "Noema.Layer1.Source",
-  "intent":
-  "A source file's provenance (repository, commit, path, mode, SHA-256) has a canonical value encoding that round trips: reading back what was written gives the same provenance.",
-  "id": "Noema.Layer1.Source.ofData_toData",
-  "depends_on": [],
-  "assumptions": []}]
+[]
