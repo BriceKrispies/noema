@@ -63,3 +63,17 @@
 (inout "std::clone::Clone::clone_from" "std::vec::Vec::<T, A>::splice" "std::string::String::replace_range"
   "std::iter::range::<impl std::iter::Iterator for std::ops::Range<A>>::next"
   "std::iter::range::<impl std::iter::Iterator for std::ops::RangeInclusive<A>>::try_fold")
+
+; The pattern convention (NAMING.md): the dictionary `P -> Pat` leads, then the str, then the pattern.
+(patfn "core::str::<impl str>::starts_with" "core::str::<impl str>::ends_with" "core::str::<impl str>::contains"
+  "core::str::<impl str>::find" "core::str::<impl str>::rfind" "core::str::<impl str>::strip_prefix" "core::str::<impl str>::strip_suffix"
+  "core::str::<impl str>::split_once" "core::str::<impl str>::rsplit_once" "core::str::<impl str>::split" "core::str::<impl str>::rsplit"
+  "core::str::<impl str>::split_inclusive" "std::str::<impl str>::replace" "std::str::<impl str>::replacen"
+  "core::str::<impl str>::trim_start_matches" "core::str::<impl str>::trim_end_matches" "core::str::<impl str>::trim_matches"
+  "core::str::<impl str>::match_indices")
+; the pattern dictionaries: `Pattern::into_searcher` at the pattern types
+(def "rust.std.h.dict.Pattern.into_searcher@str" () (-> str Pat) (lam (s) (h.pat_str s)))
+(def "rust.std.h.dict.Pattern.into_searcher@char" () (-> char Pat) (lam (c) (h.pat_char c)))
+(def "rust.std.h.dict.Pattern.into_searcher@(char -[]-> bool)" () (-> (-> char bool) Pat) (lam (f) (h.pat_pred f)))
+(def "rust.std.h.dict.Pattern.into_searcher@array[char]" () (-> (array char) Pat)
+  (lam (cs) (h.pat_pred (lam ((c char)) (arr.fold cs false (lam ((acc bool) (x char)) (or acc (== x c))))))))
