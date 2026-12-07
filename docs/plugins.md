@@ -27,6 +27,79 @@ noemaaudit` builds and audits the core alone.
 5. **Scripts and data.** Plugin-only files (PowerShell supervisors, golden manifests, example requests)
    live under the plugin directory. Its paths are passed to the core as parameters, never assumed.
 
+## The layer-2 dialect contract (WG-6476)
+
+Layer 2 of `docs/VISION.md` ("Three layers of representation") holds one language's own meaning after its front end.
+Every dialect is a plugin and follows one contract, `Noema.Layer2` (`Noema/Layer2/Contract.lean`, core, pure), so every
+language looks the same to tools. Layer 1 is the shared syntax model (`plugins/syntax/FORMAT.md`); layer 3 is the
+core's own definitions.
+
+**Constructs and stable keys.** A construct is one value object per function, type, impl, trait or alias, of a type the
+dialect declares. Its object id is `<ConstructKind.idPrefix><key>`. A key is a stable name the language gives the
+construct (rustc's unique def path, nyn's `<program>:<symbol>`), never a table index and never a content hash, so a
+change to one construct changes that construct's object and nothing it calls or is called by. `keyProblem` refuses
+empty, padded, control-character and all-digit keys. A dialect's support objects (a crate header, an NMIR module header,
+a stub, a callee record) are not constructs: they are objects of other ids or other constructors of the same type, and
+the dialect's `ConstructKind.ctor` says which constructors are constructs.
+
+**The declaration.** A plugin declares each dialect once, as a public definition of type `Noema.Layer2.Dialect`:
+`name` (lower case, `-`), `grammar` (the layer-1 grammar its constructs link down to), `kinds` (name, object type, id
+prefix, optional constructor), `rules` (the translation-rule ids it may cite, each `<name>.<rule>`) and `keys` (one line
+on how a key is made).
+
+**Links, as objects of their own** (the construct's object is never rewritten by a link):
+
+| object | type | written by | holds |
+|---|---|---|---|
+| `l2.link:<dialect>:<key>` | `l2.Link` (dialect, kind, key, down) | ingest | one `Node` per layer-1 node, or one `Unlinked` with a named reason |
+| `l2.up:<dialect>:<key>` | `l2.Translation` (dialect, key, ups) | translation to layer 3 | one `Defined (def, rule)` per layer-3 definition, or a `Refused (rule, reason)` |
+
+* `Node (item, how, sl, sc, el, ec)`: `item` is the object id of the layer-1 node, the `syn.Item` the construct comes
+  from (or the `syn.File` when it sits outside any item); `how` is `1` exact (a node starts where the construct's own
+  definition does), `2` by name (a node of that name at another position: the source moved since the export), `3`
+  contained (the smallest node that holds the span: a macro call, a closure, generated code); the rest is the
+  construct's span as its front end reports it (lines and columns from 1; zero when it reports none).
+* A construct is never left without a `Link`: a construct with no layer-1 node has one `Unlinked` entry with a named
+  reason (`no-span`, `no-syntax-item`, `no-file`, `no-item`, or the dialect's own), and a construct that came from an
+  expansion has several `Node`s.
+* `Defined.def` is the object id of the layer-3 definition and `rule` one of the dialect's rule ids; a construct the
+  rules do not cover is `Refused` with the rule's own refusal name. A construct without an `l2.up` object is not
+  translated yet; `Coverage` counts it, it is not an error.
+* The other direction of the layer-1 link (a node to the constructs it produces) is derived from the `Link` objects
+  (`constructsAt`), never stored.
+
+**What checks it.**
+
+* The audit (`lake exe noemaaudit`, rule `dialect`): every public definition of type `Dialect` in an audited module is
+  evaluated and checked by `Dialect.check` (name, grammar, kinds, id prefixes not reserved and not under another
+  kind's, rule ids `<name>.<rule>`), and `checkAll` checks the dialects together (names distinct, no id prefix of one
+  dialect under another's). A new plugin module that declares a dialect is imported in `NoemaShell/AuditRoots.lean`;
+  `NoemaAuditFixture/Bad.lean` holds a deliberately wrong dialect that the audit must refuse
+  (`scripts/audit-fixture.sh`). The audit report lists the dialects it found under `dialects`.
+* The plugin's check command runs `Noema.Layer2.conformsOne` on every construct of a store: a stable key, an
+  `l2.link` that decodes and names the construct's dialect, kind and key, has at least one entry, whose layer-1 nodes
+  exist and whose `how` is `1`, `2` or `3`; an `l2.up`, when present, decodes, names the same construct, its definitions
+  exist and its rules are the dialect's.
+
+**The dialects so far.**
+
+| dialect | grammar | constructs | key | rule ids | check |
+|---|---|---|---|---|---|
+| `rust-mir` (`RustGraph.L2`, `plugins/rust/graph`) | `rust` | `fn`, `adt`, `impl`, `trait`, `alias`, `promoted`: the `rust.g.item:` objects (a `Stub` and a `Callee` record are references, not constructs) | rustc's unique def path, crate-prefixed | `rust-mir.body`, `.adt`, `.impl`, `.trait`, `.alias`, `.promoted` | `noema-rust-graph conform --db DB` |
+| `nmir` (`NynPlugin.NmirObj`, `plugins/nyn`) | `nyn` | `fn`: `nmir.fn:<program>:<symbol>`, with the module header `nmir.module:<program>` as a support object | `<program>:<symbol>` | none declared: no translation to layer 3 exists yet | `noema-nmir-test FILE --objects PROGRAM` (no store), `noema-nyn-syntax nmir-objects` (store) |
+
+Rust's `rust.g.loc` object keeps the MIR's own span (part of the exporter's bytes); the `l2.link` is the contract's view,
+derived from it, with Rust's "closure" link kind folded into `3` (contained). An NMIR module is no longer one value: one
+`nmir.Function` object per function and an `nmir.Module` header holding the function keys in file order, and
+`NmirObj.rebuild` plus `NMIR.encode` give the file's bytes back.
+
+**Adding a dialect** (TypeScript/JavaScript, C#, Python and the rest): (1) pick the layer-1 grammar and write the front
+end's export; (2) decide the key (a stable name the language already has) and one object type per construct kind, each
+construct one object, with support data in other objects; (3) declare a `Noema.Layer2.Dialect`, import its module in
+`NoemaShell/AuditRoots.lean`; (4) write an `l2.link` for every construct at ingest, using `how` `1`, `2`, `3` as above and
+a named `Unlinked` reason where no node matches; (5) have the translation to layer 3 write `l2.up` objects citing the
+dialect's rules, refusing with the rule's name; (6) give the plugin's check tool a `conformsOne` pass over its store.
+
 ## The general harness
 
 `NoemaShell/Harness.lean` is the core's part of an equivalence harness: a run of a pinned executable
