@@ -606,6 +606,27 @@ def stats (c : Cfg) : IO UInt32 := do
       else if id.startsWith "rust.g.crate:" then "crate"
       else "other (types, kinds)"
     counts := counts.insert cls (counts.getD cls 0 + 1)
+  let mut bodyKinds : Std.HashMap Nat Nat := {}
+  let mut ec : Array Nat := Array.replicate 9 0
+  let mut esites := 0
+  let mut traitNames : Array String := #[]
+  for (id, o) in es do
+    if id.startsWith "rust.g.synimpls:" then traitNames := traitNames.push (id.drop "rust.g.synimpls:".length).toString
+    else if id.startsWith "rust.g.item:" then
+      match valOf o with
+      | some (.con _ k [_, _, _, e]) =>
+        if k ≤ 4 then
+          if let some ed := Edges.ofD e then
+            ec := #[(ec.getD 0 0) + ed.calls.size, (ec.getD 1 0) + ed.types.size, (ec.getD 2 0) + ed.refs.size, (ec.getD 3 0) + ed.fields.size, (ec.getD 4 0) + ed.ctors.size, (ec.getD 5 0) + ed.traits.size, (ec.getD 6 0) + ed.selfTys.size, (ec.getD 7 0) + ed.implItems.size, (ec.getD 8 0) + ed.traitItems.size]
+            esites := esites + ed.calls.foldl (fun a c => a + c.2.2.2) 0
+      | _ => pure ()
+      match valOf o with
+      | some (.con _ 0 [i, _, _, _]) =>
+        if let some inf := Info.ofD i then bodyKinds := bodyKinds.insert inf.kind (bodyKinds.getD inf.kind 0 + 1)
+      | _ => pure ()
+  IO.println s!"bodies by def kind code: {bodyKinds.toList.toArray.qsort (fun a b => a.1 < b.1)}"
+  IO.println s!"edges stored in items: calls {ec.getD 0 0} (sites {esites}), types {ec.getD 1 0}, refs {ec.getD 2 0}, fields {ec.getD 3 0}, ctors {ec.getD 4 0}, traits {ec.getD 5 0}, selfTys {ec.getD 6 0}, implItems {ec.getD 7 0}, traitItems {ec.getD 8 0}"
+  IO.println s!"trait names with impls: {traitNames}"
   let rows := counts.toList.toArray.qsort (fun a b => a.1 < b.1)
   for (k, n) in rows do IO.println s!"{n}\t{k}"
   IO.println s!"{es.size}\tobjects in the head revision"
