@@ -16,6 +16,8 @@ Semantics the rules fix (each is exercised by the agreement run):
 * `x & c` is translated for a constant `c >= 0`, as the sum over the set bits `j` of `c` of `((x // 2^j) % 2) * 2^j`, and for
   `c = -2^k`, as `(x // 2^k) * 2^k`.  Both are exact for every integer `x` (two's complement).  Other bitwise forms are
   refused.
+* A test (`if`, `if` expression, `not`) takes Python's truth value: a bool is itself, an int is true when not 0, a
+  string when not empty; other types are refused (`if:test-type`, `ifexp:test-type`, `op:unary-types`).
 * `and` and `or` short-circuit: `a and b` is `if a then b else false`; `a or b` is `if a then true else b`.
 * A chain of comparisons is the conjunction of its pairs.  `k in D` for a module dictionary constant `D` is a disjunction
   of equalities; `D[k]` is a chain of tests that fails (KeyError) when no key matches.
@@ -68,6 +70,16 @@ def fuelBound : Nat := 100000
 
 /-- A translated value: its kernel type and its builder. -/
 abbrev TE := Ty × B
+
+/-- The truth value of a translated operand, as Python's `bool(x)` gives it: a bool is itself, an int is true when it
+is not 0, a string when it is not empty.  Other types are not covered. -/
+def truthy? (te : TE) : Option B :=
+  match te.1 with
+  | .bool => some te.2
+  | .int => some (B.prim .boolNot [B.prim .intEq [te.2, B.lit (.int 0)]])
+  | .str => some (B.prim .boolNot [B.prim .strEq [te.2, B.lit (.str "")]])
+  | _ => none
+
 
 /-- A module constant the rules inline: a literal, or a dictionary of int literals. -/
 inductive ConstV where
@@ -309,7 +321,10 @@ def trExpr : Nat → TCtx → Expr → Tr TE
         | ⟨errs, none⟩ => Tr.no errs
         | ⟨errs, some (t, b)⟩ =>
           match op, t with
-          | .not, .bool => ⟨errs, some (.bool, B.prim .boolNot [b])⟩
+          | .not, _ =>
+            match truthy? (t, b) with
+            | some tb => ⟨errs, some (.bool, B.prim .boolNot [tb])⟩
+            | none => ⟨errs ++ [⟨"op:unary-types", p.line, p.col⟩], none⟩
           | .uSub, .int => ⟨errs, some (.int, B.prim .intNeg [b])⟩
           | .uAdd, .int => ⟨errs, some (.int, b)⟩
           | _, _ => ⟨errs ++ [⟨"op:unary-types", p.line, p.col⟩], none⟩
@@ -333,9 +348,11 @@ def trExpr : Nat → TCtx → Expr → Tr TE
       let tr3 := Tr.join (trExpr f c t) (Tr.join (trExpr f c b) (trExpr f c o))
       match tr3.val with
       | some (tt, (bt, bo)) =>
-        if tt.1 != .bool then Tr.no (tr3.errs ++ [⟨"ifexp:non-bool-test", p.line, p.col⟩])
-        else if bt.1 != bo.1 then Tr.no (tr3.errs ++ [⟨"ifexp:branch-types", p.line, p.col⟩])
-        else ⟨tr3.errs, some (bt.1, B.ite tt.2 bt.2 bo.2)⟩
+        match truthy? tt with
+        | none => Tr.no (tr3.errs ++ [⟨"ifexp:test-type", p.line, p.col⟩])
+        | some tb =>
+          if bt.1 != bo.1 then Tr.no (tr3.errs ++ [⟨"ifexp:branch-types", p.line, p.col⟩])
+          else ⟨tr3.errs, some (bt.1, B.ite tb bt.2 bo.2)⟩
       | none => Tr.no tr3.errs
     | .compare left ops comps => trCompare (trExpr f c) c p left ops comps
     | .subscript v s _ =>
@@ -406,10 +423,16 @@ def trBlock : Nat → TCtx → List Stmt → Tr TE
       let elseR := trBlock f c (orelse ++ rest)
       let errs := tt.errs ++ thenR.errs ++ elseR.errs
       match tt.val, thenR.val, elseR.val with
-      | some (.bool, tb), some (t1, b1), some (t2, b2) =>
-        if t1 != t2 then Tr.no (errs ++ [⟨"if:branch-types", p.line, p.col⟩])
-        else ⟨errs, some (t1, B.ite tb b1 b2)⟩
-      | some (_, _), _, _ => Tr.no (errs ++ [⟨"if:non-bool-test", p.line, p.col⟩])
+      | some te, some (t1, b1), some (t2, b2) =>
+        match truthy? te with
+        | none => Tr.no (errs ++ [⟨"if:test-type", p.line, p.col⟩])
+        | some tb =>
+          if t1 != t2 then Tr.no (errs ++ [⟨"if:branch-types", p.line, p.col⟩])
+          else ⟨errs, some (t1, B.ite tb b1 b2)⟩
+      | some te, _, _ =>
+        match truthy? te with
+        | none => Tr.no (errs ++ [⟨"if:test-type", p.line, p.col⟩])
+        | some _ => Tr.no errs
       | none, _, _ => Tr.no errs
     | .expr (.mk _ (.constant (.str _))) => trBlock f c rest
     | .pass => trBlock f c rest

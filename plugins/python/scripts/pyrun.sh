@@ -20,5 +20,6 @@ while [ "$1" != "--" ]; do
   esac
 done
 shift
-exec .lake/build/bin/noema-sandbox-demo.exe 'C:\python\python.exe' "${stage[@]}" "${opts[@]}" \
+extra=(); [ -n "${NOEMA_PY_STAGE:-}" ] && for f in $NOEMA_PY_STAGE; do extra+=(--stage "$f"); done
+exec .lake/build/bin/noema-sandbox-demo.exe 'C:\python\python.exe' "${stage[@]}" "${extra[@]}" "${opts[@]}" \
   --mem 8000000000 --cpu "${NOEMA_CPU_MS:-1800000}" --wall "${NOEMA_WALL_MS:-600000}" -- -I "$@"
