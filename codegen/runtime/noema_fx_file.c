@@ -34,7 +34,9 @@
  * Reads: `ranged` 0 asks the file's size first (more than `limit` bytes is status 6) and reads it all;
  * 1 reads exactly `length` bytes at `offset` (`length` above `limit` is status 6 before the file is
  * opened, a range past the end is status 7); 2 reads at most `limit` bytes in one pass without asking
- * the size (a longer file is status 6).
+ * the size (a longer file is status 6); 3 is 1 read straight into a new block (`nfx_block_alloc`, as
+ * host.mem.block gives) and answers the block's address as the 8 little-endian bytes of `data`: the same
+ * checks and statuses as 1, without the two copies and the collected buffer of reading and then blocking.
  *
  * Asynchronous reads: a pool of NFX_READERS reader threads (started by the first read begun) opens the
  * file (each reader keeps its last file open), reads the range into malloc storage and puts the job on
@@ -562,6 +564,45 @@ static nfx_result nfx_read_range_into(int kind, FILE **held, const wchar_t *path
   return nfx_res(NFX_OK, 0);
 }
 
+static void *(*nfx_block_alloc_hook)(size_t);
+
+/* `length` bytes at `offset` straight into a block from the block allocator; the checks, statuses and order
+ * of nfx_read_range_into, over a handle opened and checked as nfx_fopen does and read without the C stream. */
+static nfx_result nfx_read_range_block(int kind, const wchar_t *path, uint64_t offset, uint64_t length,
+                                       uint64_t limit, uint64_t *address) {
+  HANDLE h;
+  LARGE_INTEGER size, at;
+  uint8_t *block;
+  uint64_t done = 0;
+  *address = 0;
+  if (length > limit) return nfx_res(NFX_TOO_LARGE, 0);
+  errno = 0;
+  nfx_open_log(path, L"rb");
+  h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) { errno = nfx_errno_of(GetLastError()); return nfx_err(); }
+  if (!nfx_final_ok(kind, h)) { CloseHandle(h); errno = EACCES; return nfx_err(); }
+  if (!GetFileSizeEx(h, &size)) { errno = nfx_errno_of(GetLastError()); CloseHandle(h); return nfx_err(); }
+  if (offset > (uint64_t)size.QuadPart || length > (uint64_t)size.QuadPart - offset) {
+    CloseHandle(h);
+    return nfx_res(NFX_OUT_OF_RANGE, 0);
+  }
+  at.QuadPart = (LONGLONG)offset;
+  if (!SetFilePointerEx(h, at, NULL, FILE_BEGIN)) { errno = nfx_errno_of(GetLastError()); CloseHandle(h); return nfx_err(); }
+  block = (uint8_t *)(nfx_block_alloc_hook != NULL ? nfx_block_alloc_hook((size_t)length) : malloc(length > 0 ? (size_t)length : 1u));
+  if (block == NULL) die("out of memory");
+  errno = 0;
+  while (done < length) {
+    DWORD want = (DWORD)(length - done > 0x40000000u ? 0x40000000u : length - done), got = 0;
+    if (!ReadFile(h, block + done, want, &got, NULL)) { errno = nfx_errno_of(GetLastError()); break; }
+    if (got == 0) break;
+    done += got;
+  }
+  CloseHandle(h);
+  if (done != length) return nfx_err();
+  *address = (uint64_t)(uintptr_t)block;
+  return nfx_res(NFX_OK, 0);
+}
+
 NX_EXEC static V nfx_file_read(V arg) {
   wchar_t *wide = nfx_wide(O(nfx_field(arg, 0))->p, O(nfx_field(arg, 0))->n1);
   int64_t ranged = nfx_int(nfx_field(arg, 1));
@@ -572,6 +613,15 @@ NX_EXEC static V nfx_file_read(V arg) {
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
   if (ranged == 0) r = nfx_read_whole(24, wide, limit, &data, &count);
   else if (ranged == 1) { r = nfx_read_range_into(24, NULL, wide, offset, length, limit, NULL, &data); count = length; }
+  else if (ranged == 3) {
+    uint64_t address = 0;
+    r = nfx_read_range_block(24, wide, offset, length, limit, &address);
+    if (r.status == NFX_OK) {
+      data = (uint8_t *)gc_alloc(8);
+      memcpy(data, &address, 8);
+      count = 8;
+    }
+  }
   else r = nfx_read_stream(24, wide, limit, &data, &count);
   free(wide);
   if (r.status != NFX_OK) return nfx_out_res(r);
@@ -864,7 +914,7 @@ NX_EXEC static V nfx_stream_write(V arg) {
 
 /* ---- native memory descriptors ---- */
 
-static void *(*nfx_block_alloc_hook)(size_t) = NULL;
+
 /* the embedding host's allocator for blocks handed to a program (nyn: the state-heap allocator) */
 void nfx_set_block_alloc(void *(*alloc)(size_t)) { nfx_block_alloc_hook = alloc; }
 

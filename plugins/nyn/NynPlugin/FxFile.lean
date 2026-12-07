@@ -237,12 +237,12 @@ def rangeBody : NExpr :=
   (let_ "units" (app3 (ref "fx.utf8") (v "p") (i 16) (sub (v "n") (i 16)))
   (ite (badPath (v "units")) (ans (i 8) stBadPath 0)
   (ite (bor (lt (v "rc") (i 1)) (lt (v "rb") (i 24))) noRoom
-  (withOut (pRead (pathOf (v "p") (i 16) (sub (v "n") (i 16))) 1 (u64raw (v "p") (i 0))
+  -- `ranged` 3: the executor reads the range straight into a new block and answers its address
+  (withOut (pRead (pathOf (v "p") (i 16) (sub (v "n") (i 16))) 3 (u64raw (v "p") (i 0))
       (u64raw (v "p") (i 8)) (u64of (i readLimit)))
     fun st os dt =>
       ite (eq st (i 0))
-        (let_ "addr" (pBlock dt)
-          (replyStatus (i 8) (i 0) (i 0) (descriptor (v "addr") (u64raw (v "p") (i 8)))))
+        (replyStatus (i 8) (i 0) (i 0) (descriptor (u64raw dt (i 0)) (u64raw (v "p") (i 8))))
         (replyStatus (i 8) st os empty)))))
 
 /-- READ_RANGE_ASYNC (kind 10, `nyn_program_read_range_async`): checked here, read on a reader thread. -/

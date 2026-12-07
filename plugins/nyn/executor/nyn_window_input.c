@@ -321,10 +321,17 @@ static void raw_step(nynw_state *st) {
  * reported, and every slot on the first step that polls it. Without an XInput DLL there are no pads. */
 static void pads_step(nynw_state *st) {
   uint32_t slot;
+  /* XInputGetState on a slot with no pad costs about 30 microseconds a call, the whole poll about 130, on every
+   * step; a slot that was reported as not connected is looked at again every 32nd step (a pad plugged in is
+   * seen within that many steps), a connected slot or one never reported on every step. */
+  static uint32_t tick;
+  int recheck = (tick++ & 31u) == 0;
   for (slot = 0; slot < NYNW_PAD_SLOTS; slot++) {
     uint8_t state[16];
     uint8_t payload[21];
-    int rc = nwin_pad(slot, state);
+    int rc;
+    if (!recheck && st->pad_reported[slot] && !st->pad_connected[slot]) continue;
+    rc = nwin_pad(slot, state);
     int connected;
     uint32_t packet;
     if (rc < 0) return;

@@ -67,25 +67,26 @@ static void *fx_state_block(size_t n) { return nyn_buffer_alloc(n, 1, NYN_ARENA_
 
 /* Entry-point counters (logged with the device log every 100 windows): the time and count of every entry
  * the program calls into this part, so the time the program spends outside them shows by difference. */
-void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
+static void (*fxc_sink)(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d); /* set by the device part */
 static uint64_t fxc_first_us, fxc_dispatch_us, fxc_dispatch_n, fxc_dispatch_cmds, fxc_take_us, fxc_take_n,
   fxc_hook_us, fxc_deliver_us, fxc_deliver_calls, fxc_submit_us, fxc_submit_n, fxc_submit_reqs, fxc_submit_ops_us,
   fxc_submit_ops_n, fxc_call_us, fxc_call_n, fxc_callheap_us, fxc_callheap_n, fxc_fam_us[8], fxc_fam_n[8],
   fxc_empty_steps, fxc_events_in, fxc_events_out;
 void noema_fxc_log(void)
 {
+  if (fxc_sink == NULL) return;
   uint64_t wall = fxc_first_us == 0 ? 0 : nrt_now_us() - fxc_first_us;
   uint64_t in = fxc_dispatch_us + fxc_take_us + fxc_submit_us;
   uint32_t k;
-  noema_dv_log(" entries: wall %llu us, inside dispatch+take_results+submit %llu us, outside (the program) %llu us\n", wall, in, wall > in ? wall - in : 0, 0);
-  noema_dv_log("  dispatch: %llu us over %llu calls, %llu commands;", fxc_dispatch_us, fxc_dispatch_n, fxc_dispatch_cmds, 0);
-  noema_dv_log(" take_results: %llu us over %llu calls (window step %llu us, delivery %llu us over", fxc_take_us, fxc_take_n, fxc_hook_us, fxc_deliver_us);
-  noema_dv_log(" %llu Lean calls); events out %llu\n", fxc_deliver_calls, fxc_events_out, 0, 0);
-  noema_dv_log("  submit_batch: %llu us over %llu calls, %llu requests;", fxc_submit_us, fxc_submit_n, fxc_submit_reqs, 0);
-  noema_dv_log(" request handlers %llu us over %llu\n", fxc_submit_ops_us, fxc_submit_ops_n, 0, 0);
-  noema_dv_log("  Lean entry calls: fx_call %llu us over %llu, fx_call_heap %llu us over %llu\n", fxc_call_us, fxc_call_n, fxc_callheap_us, fxc_callheap_n);
+  fxc_sink(" entries: wall %llu us, inside dispatch+take_results+submit %llu us, outside (the program) %llu us\n", wall, in, wall > in ? wall - in : 0, 0);
+  fxc_sink("  dispatch: %llu us over %llu calls, %llu commands;", fxc_dispatch_us, fxc_dispatch_n, fxc_dispatch_cmds, 0);
+  fxc_sink(" take_results: %llu us over %llu calls (window step %llu us, delivery %llu us over", fxc_take_us, fxc_take_n, fxc_hook_us, fxc_deliver_us);
+  fxc_sink(" %llu Lean calls); events out %llu\n", fxc_deliver_calls, fxc_events_out, 0, 0);
+  fxc_sink("  submit_batch: %llu us over %llu calls, %llu requests;", fxc_submit_us, fxc_submit_n, fxc_submit_reqs, 0);
+  fxc_sink(" request handlers %llu us over %llu\n", fxc_submit_ops_us, fxc_submit_ops_n, 0, 0);
+  fxc_sink("  Lean entry calls: fx_call %llu us over %llu, fx_call_heap %llu us over %llu\n", fxc_call_us, fxc_call_n, fxc_callheap_us, fxc_callheap_n);
   for (k = 0; k < 8; k += 1)
-    if (fxc_fam_n[k] > 0) noema_dv_log("  family slot %llu: %llu us over %llu commands\n", k, fxc_fam_us[k], fxc_fam_n[k], 0);
+    if (fxc_fam_n[k] > 0) fxc_sink("  family slot %llu: %llu us over %llu commands\n", k, fxc_fam_us[k], fxc_fam_n[k], 0);
 }
 
 /* One call of `fx.run`; the answer is copied to `out` (at most `cap` bytes). The answer's length. */
