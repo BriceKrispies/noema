@@ -87,7 +87,7 @@ def containsFrom : DefDecl :=
         (B.lit (IntRules.bool true))
         (B.appN (B.ref containsFromName []) [v 1, v 2, B.prim .intAdd [v 3, B.lit (IntRules.int 1)]])))
 
-def helpers : List (DefId × DefDecl) := [(bytesEqAtName, bytesEqAt), (containsFromName, containsFrom)]
+def helpersBase : List (DefId × DefDecl) := [(bytesEqAtName, bytesEqAt), (containsFromName, containsFrom)]
 
 def strLen (s : B) : B := B.lift1 (fun a => .prim (.iOfInt .u64) [.prim .strByteLen [a]]) s
 
@@ -170,6 +170,72 @@ def optionMethod (name : String) : Option DefDecl :=
       (B.caseF (v 1) [(0, fun _ => B.lit (IntRules.bool false)), (1, fun ns => B.app (v 2) (v (ns.getD 0 0)))]))
   | _ => none
 
+/-- `bool::then_some`. -/
+def thenSome : DefDecl :=
+  def2 [(1, .bool), (2, .tvar 0)] (optTy (.tvar 0)) 1 (B.ite (v 1) (some_ (.tvar 0) (v 2)) (none_ (.tvar 0)))
+
+def isSpace (b : B) : B :=
+  B.prim .boolOr [B.prim (.iCmp .eq .u8) [b, litU .u8 32],
+    B.prim .boolAnd [B.prim (.iCmp .ge .u8) [b, litU .u8 9], B.prim (.iCmp .le .u8) [b, litU .u8 13]]]
+
+def trimStartName : DefId := "rust.std.standin.trim_start_from"
+def trimEndName : DefId := "rust.std.standin.trim_end_to"
+
+/-- The index of the first non-space byte at or after `i`. -/
+def trimStartFrom : DefDecl :=
+  def2 [(1, .str), (2, .int)] .int 0
+    (B.ite (B.prim .intLt [v 2, B.prim .strByteLen [v 1]])
+      (B.ite (isSpace (B.prim .strByteAt [v 1, v 2]))
+        (B.appN (B.ref trimStartName []) [v 1, B.prim .intAdd [v 2, B.lit (IntRules.int 1)]]) (v 2))
+      (v 2))
+
+/-- The index after the last non-space byte, looking down from `i`. -/
+def trimEndTo : DefDecl :=
+  def2 [(1, .str), (2, .int)] .int 0
+    (B.ite (B.prim .intLt [B.lit (IntRules.int 0), v 2])
+      (B.ite (isSpace (B.prim .strByteAt [v 1, B.prim .intSub [v 2, B.lit (IntRules.int 1)]]))
+        (B.appN (B.ref trimEndName []) [v 1, B.prim .intSub [v 2, B.lit (IntRules.int 1)]]) (v 2))
+      (v 2))
+
+def trimHelpers : List (DefId × DefDecl) := [(trimStartName, trimStartFrom), (trimEndName, trimEndTo)]
+
+/-- `str::trim_start` and `str::trim`, for ASCII white space only (the stand-in is not the model of WG-6442). -/
+def trimMethod (name : String) : Option DefDecl :=
+  let from_ := B.appN (B.ref trimStartName []) [v 1, B.lit (IntRules.int 0)]
+  let len := B.prim .strByteLen [v 1]
+  match name with
+  | "trim_start" => some (def2 [(1, .str)] .str 0 (B.prim .strSlice [v 1, from_, B.prim .intSub [len, from_]]))
+  | "trim" =>
+    some (def2 [(1, .str)] .str 0
+      (B.bind 5 from_ (B.bind 6 (B.appN (B.ref trimEndName []) [v 1, B.prim .strByteLen [v 1]])
+        (B.prim .strSlice [v 1, v 5, B.ite (B.prim .intLt [v 6, v 5]) (B.lit (IntRules.int 0)) (B.prim .intSub [v 6, v 5])]))))
+  | _ => none
+
+/-- `str::strip_prefix(&str)`. -/
+def stripPrefix : DefDecl :=
+  def2 [(1, .str), (2, .str)] (optTy .str) 0
+    (B.ite (B.prim .intLe [B.prim .strByteLen [v 2], B.prim .strByteLen [v 1]])
+      (B.ite (B.appN (B.ref bytesEqAtName []) [v 1, v 2, B.lit (IntRules.int 0), B.lit (IntRules.int 0)])
+        (some_ .str (B.prim .strSlice [v 1, B.prim .strByteLen [v 2], B.prim .intSub [B.prim .strByteLen [v 1], B.prim .strByteLen [v 2]]]))
+        (none_ .str))
+      (none_ .str))
+
+/-- `starts_with(char)` / `ends_with(char)` for an ASCII character. -/
+def charPattern (name : String) : Option DefDecl :=
+  let code := B.prim .charToU32 [v 2]
+  let n := B.prim .strByteLen [v 1]
+  let nonEmpty := B.prim .intLt [B.lit (IntRules.int 0), n]
+  let isAscii := B.prim (.iCmp .lt .u32) [code, litU .u32 128]
+  let byteIs := fun (i : B) => B.prim (.iCmp .eq .u8) [B.prim .strByteAt [v 1, i], B.lift1 (IntRules.intToInt .u32 .u8) code]
+  match name with
+  | "starts_with" => some (def2 [(1, .str), (2, .char)] .bool 0
+      (B.ite isAscii (B.ite nonEmpty (byteIs (B.lit (IntRules.int 0))) (B.lit (IntRules.bool false)))
+        (B.fail .bool "non-ASCII char pattern")))
+  | "ends_with" => some (def2 [(1, .str), (2, .char)] .bool 0
+      (B.ite isAscii (B.ite nonEmpty (byteIs (B.prim .intSub [n, B.lit (IntRules.int 1)])) (B.lit (IntRules.bool false)))
+        (B.fail .bool "non-ASCII char pattern")))
+  | _ => none
+
 def resultUnwrapOr : DefDecl :=
   def2 [(1, .adt resultT [.tvar 0, .tvar 1]), (2, .tvar 0)] (.tvar 0) 2
     (B.caseF (v 1) [(1, fun ns => v (ns.getD 0 0)), (1, fun _ => v 2)])
@@ -220,13 +286,20 @@ def forName (name display : String) : Option DefDecl :=
     if base == "rust.std.core::cmp::Ord::max" then (intW? arg).bind (ordMethod · "max")
     else if base == "rust.std.core::cmp::Ord::min" then (intW? arg).bind (ordMethod · "min")
     else if arg == "&str" then
-      strPattern (afterLast base "::")
+      (if afterLast base "::" == "strip_prefix" then some stripPrefix else strPattern (afterLast base "::"))
+    else if arg == "char" then charPattern (afterLast base "::")
     else none
   | _ =>
     match implOf display "core::num::<impl " with
     | some (t, m) => (intW? t).bind (intMethod · m)
     | none =>
-      if display.startsWith "core::str::<impl str>::" then strMethod (afterLast display "::")
+      if display == "core::f32::<impl f32>::to_bits" then some (def2 [(1, .f32)] .u32 0 (B.prim (.fToBits .f32) [v 1]))
+      else if display == "core::f32::<impl f32>::from_bits" then some (def2 [(1, .u32)] .f32 0 (B.prim (.fOfBits .f32) [v 1]))
+      else if display == "core::f64::<impl f64>::to_bits" then some (def2 [(1, .f64)] .u64 0 (B.prim (.fToBits .f64) [v 1]))
+      else if display == "core::f64::<impl f64>::from_bits" then some (def2 [(1, .u64)] .f64 0 (B.prim (.fOfBits .f64) [v 1]))
+      else if display == "core::bool::<impl bool>::then_some" then some thenSome
+      else if display.startsWith "core::str::<impl str>::" then
+        (match strMethod (afterLast display "::") with | some d => some d | none => trimMethod (afterLast display "::"))
       else if display.startsWith "std::option::Option::<T>::" then optionMethod (afterLast display "::")
       else if display == "std::result::Result::<T, E>::unwrap_or" then some resultUnwrapOr
       else if display.contains "std::convert::From<" then
@@ -244,7 +317,10 @@ def forName (name display : String) : Option DefDecl :=
 def instanceNames : List String :=
   let ints := ["u8", "u16", "u32", "u64", "usize", "u128", "i8", "i16", "i32", "i64", "isize", "i128"]
   (ints.flatMap fun t => [s!"rust.std.core::cmp::Ord::max@{t}", s!"rust.std.core::cmp::Ord::min@{t}"]) ++
-  ["starts_with", "ends_with", "contains"].map fun m => "rust.std.core::str::{impl#0}::" ++ m ++ "@&str"
+  (["starts_with", "ends_with", "contains", "strip_prefix"].map fun m => "rust.std.core::str::{impl#0}::" ++ m ++ "@&str") ++
+  (["starts_with", "ends_with"].map fun m => "rust.std.core::str::{impl#0}::" ++ m ++ "@char")
+
+def helpers : List (DefId × DefDecl) := helpersBase ++ trimHelpers
 
 end StandIn
 end RustTranslate

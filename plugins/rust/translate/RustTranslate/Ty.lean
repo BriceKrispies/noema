@@ -123,6 +123,7 @@ def showTy (c : TCtx) : Nat → Nat → String
       | .str => "str" | .bool => "bool" | .char => "char"
       | .sint k => (["isize","i8","i16","i32","i64","i128"].getD k.val "i?")
       | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
+      | .float k => (["f16","f32","f64","f128"].getD k.val "f?")
       | .fnItem d _ => "fn " ++ ((c.cv.def? d).map (·.path)).getD "?"
       | _ => "type"
 

@@ -1,6 +1,7 @@
 import NoemaShell.Shell
 import RustTranslate.Census
 import RustTranslate.Corpus
+import RustTranslate.Rules
 open RustTranslate
 
 def loadAll (files : List String) : IO World := do
@@ -134,6 +135,11 @@ def showFn (path : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
   let lib := buildLib w
   let names := lib.defs.toList.map (·.1) |>.filter fun n => n == "rust." ++ path || n.startsWith ("rust." ++ path ++ "::bb")
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances }
+    for b in cv.bodies do
+      if ((cv.def? b.def_).map (·.path)) == some path then
+        for r in (translateBody t b).refusals do IO.println s!"REFUSED {r.name}: {r.detail}"
   for n in names.toArray.qsort (· < ·) do
     match lib.defs.get? n with
     | some d => IO.println s!"{n} params={d.params} : {d.ty}
@@ -145,6 +151,7 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
+  | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "corpus-plan" :: out :: files => corpusPlan out files
   | "corpus-run" :: plan :: files => corpusRun plan files

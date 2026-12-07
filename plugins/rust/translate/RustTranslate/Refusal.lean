@@ -22,18 +22,18 @@ def Refusal.names : List String :=
   [ -- types
     "type:f16-f128", "type:foreign", "type:pattern", "type:raw-pointer", "type:dyn", "type:coroutine",
     "type:assoc-projection", "type:unbound", "type:unsafe-binder", "type:union", "type:fn-item-std",
-    "type:ref-to-interior-mutable", "type:box", "type:too-deep", "type:const-generic-length",
-    "type:closure-fnmut", "type:mut-reference", "call:instantiation-interior-mutable", "item:static", "type:fn-pointer-variadic", "type:adt-refused", "type:std-adt-shape",
+    "type:ref-to-interior-mutable", "type:too-deep",
+    "type:closure-fnmut", "type:mut-reference", "call:instantiation-interior-mutable", "item:static", "type:fn-pointer-variadic", "type:std-adt-shape",
     -- places
     "place:deref-raw-pointer", "place:deref-box", "place:deref-non-reference", "place:subslice",
-    "place:opaque-cast", "place:unsafe-binder", "place:std-field", "place:union-field", "place:index-unsupported",
+    "place:opaque-cast", "place:unsafe-binder", "place:std-field", "place:index-unsupported",
     "place:mut-reference-alias",
     -- rvalues
     "rvalue:mut-borrow", "rvalue:raw-pointer", "rvalue:thread-local", "rvalue:cast-ptr-to-ptr",
     "rvalue:cast-expose-provenance", "rvalue:cast-fn-ptr-to-ptr", "rvalue:cast-transmute",
     "rvalue:cast-array-to-pointer", "rvalue:cast-unsize-dyn", "rvalue:cast-mut-to-const",
     "rvalue:float-rem", "rvalue:offset", "rvalue:ptr-compare", "rvalue:ptr-metadata", "rvalue:union",
-    "rvalue:coroutine", "rvalue:unsafe-binder", "rvalue:repeat-length", "rvalue:fake-borrow-interior",
+    "rvalue:coroutine", "rvalue:unsafe-binder", "rvalue:repeat-length",
     "rvalue:discriminant-shape", "rvalue:binary-type", "rvalue:unary-type", "rvalue:cast-type",
     "rvalue:borrow-interior-mutable", "rvalue:closure-env",
     -- constants
@@ -41,16 +41,16 @@ def Refusal.names : List String :=
     "const:slice-type", "const:invalid-utf8", "const:scalar-type", "const:zero-sized-type", "const:fn-item-std-value",
     "const:float-width", "const:bad-char",
     -- statements
-    "stmt:copy-nonoverlapping", "stmt:set-discriminant", "stmt:assume",
+    "stmt:copy-nonoverlapping", "stmt:set-discriminant",
     -- terminators
-    "term:tail-call", "term:coroutine", "term:inline-asm", "term:drop-impl", "term:unwind-edge",
+    "term:tail-call", "term:coroutine", "term:inline-asm", "term:drop-impl",
     "term:switch-type",
     -- calls
     "call:virtual", "call:generic-unresolved", "call:unknown-callee", "call:effect-item", "call:foreign",
-    "call:intrinsic", "call:shim", "call:fn-pointer-type", "call:closure-shape", "call:callee-operand",
-    "call:mut-reference-argument", "call:never-sig", "call:variadic",
+    "call:intrinsic", "call:shim", "call:closure-shape",
+    "call:mut-reference-argument",
     -- items
-    "item:no-signature", "item:ctfe-body", "item:coroutine-body", "item:body-arg-type", "item:local-type",
+    "item:no-signature", "item:coroutine-body", "item:local-type",
     "item:liveness", "item:closure-kind"
   ]
 
