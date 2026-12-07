@@ -31,8 +31,11 @@ structure Loaded where
 /-- The kernel name of a census item: `rust.std.` and the census def path (so the translation of a call
 finds the model by the path of the item it calls); items outside the census are `rust.std.extra:` and their path. -/
 partial def idOf (ids : Std.HashMap String String) (p : String) : String :=
-  -- `(same ..)` and `(sames ..)` name the `@heap` variants of items too
+  -- `(same ..)` and `(sames ..)` name the `@heap` variants of items too; `@thr` and `@main` are the variants of the
+  -- thread models (WG-6544): inside a thread of a scope, and called from code outside every scope
   if p.endsWith "@heap" then idOf ids (p.dropEnd 5).toString ++ "@heap" else
+  if p.endsWith "@thr" then idOf ids (p.dropEnd 4).toString ++ "@thr" else
+  if p.endsWith "@main" then idOf ids (p.dropEnd 5).toString ++ "@main" else
   match ids.get? p with
   | some id => "rust.std." ++ id
   | none => "rust.std.extra:" ++ p
@@ -41,7 +44,7 @@ def itemId (ids : Std.HashMap String String) (nameSx : Sx) : Except String (Stri
   match nameSx with
   | .str p =>
     if p.startsWith "rust.std." then .ok (p, false)
-    else if p.endsWith "@heap" then .ok (idOf ids (p.dropEnd 5).toString ++ "@heap", false)
+    else if p.endsWith "@heap" || p.endsWith "@thr" || p.endsWith "@main" then .ok (idOf ids p, false)
     else .ok (idOf ids p, true)
   | .atom a =>
     -- the tuple types are the translation's `rust.tuple.<n>` (NAMING.md)
