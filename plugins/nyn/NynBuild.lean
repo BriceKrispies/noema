@@ -285,7 +285,7 @@ def main (args : List String) : IO UInt32 := do
   let gccSha ← hashOf s!"{M}/bin/gcc.exe"
   let tools : List (ObjId × SemObject) :=
     [("tool.mingw-gcc-compile", .tool (compileTool D gccSha kids)),
-     ("tool.mingw-gcc-link", .tool (linkTool D gccSha kids cfg.libs (4 + cfg.extras.length)))]
+     ("tool.mingw-gcc-link", .tool (linkTool D gccSha kids cfg.libs ((if cfg.runtime.isEmpty then 3 else 4) + cfg.extras.length)))]
   let valueOps := jobs.toList.map fun j => putOp s!"nmir.{j.name}" (.value ⟨NynPlugin.Import.moduleTy, j.value⟩)
   let ops := emitterObjs.map (fun (id, o) => putOp id o) ++ valueOps ++ tools.map fun (id, o) => putOp id o
   let commitLine := req 1 "txn.commit" (.obj [("message", .str "WG-6470: nyn C emitter, NMIR value objects, pinned gcc tool objects"),
@@ -308,7 +308,8 @@ def main (args : List String) : IO UInt32 := do
   let cj := resultOf cresp
   let some exe := str? cj ["exe"] | do log s!"compile.native failed: {cut cresp 1500}"; return 1
   log s!"compile.native emitSlice: {ms t3 t4} ms, cached={(at? cj ["cached"]).map (·.render) |>.getD "?"}, artifact={(str? cj ["artifact"]).getD "?"}"
-  let rtBytes ← IO.FS.readBinFile cfg.runtime
+  -- `--runtime ""`: no separate runtime object (the host is part of the effects object, `plugins/nyn/runtime/noema_nyn_rt.c`)
+  let rtBytes ← if cfg.runtime.isEmpty then pure ByteArray.empty else IO.FS.readBinFile cfg.runtime
   let fxBytes ← IO.FS.readBinFile cfg.effects
   let rtSha ← putBlob repo rtBytes
   let fxSha ← putBlob repo fxBytes
@@ -371,8 +372,8 @@ def main (args : List String) : IO UInt32 := do
     log s!"object {objSha}; runtime {cfg.runtime} {rtSha}; effects {cfg.effects} {fxSha}; extras {extraShas}"
     if until_ < 4 then continue
     rid := rid + 1
-    let linkIns := ["in/unit.o", "in/nyn_runtime.o", "in/nyn_effects.o"] ++ (extraShas.map fun (f, _) => s!"in/{baseName f}") ++ ["in/noema_entry.o"]
-    let linkBlobs := [("in/unit.o", objSha), ("in/nyn_runtime.o", rtSha), ("in/nyn_effects.o", fxSha)] ++
+    let linkIns := ["in/unit.o"] ++ (if cfg.runtime.isEmpty then [] else ["in/nyn_runtime.o"]) ++ ["in/nyn_effects.o"] ++ (extraShas.map fun (f, _) => s!"in/{baseName f}") ++ ["in/noema_entry.o"]
+    let linkBlobs := [("in/unit.o", objSha)] ++ (if cfg.runtime.isEmpty then [] else [("in/nyn_runtime.o", rtSha)]) ++ [("in/nyn_effects.o", fxSha)] ++
       (extraShas.map fun (f, sh) => (s!"in/{baseName f}", sh)) ++ [("in/noema_entry.o", entrySha)]
     let some (lr, exeSha) ← runTool hooks st rid "tool.mingw-gcc-link" (linkIns ++ ["out/prog.exe", "out/prog.map"]) linkBlobs log
       | do failed := true; continue

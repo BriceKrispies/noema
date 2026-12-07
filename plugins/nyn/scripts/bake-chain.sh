@@ -19,6 +19,8 @@
 #   --placement S     default 'kit2'
 #   --heap-cap MIB    bake_assets state heap reservation (default 12288)
 #   --switches        pass --allow-read/--allow-write (tools built with Noema's own file effects, which are default deny)
+#   --telemetry [HZ]  also pass --telemetry <out>/NN-name.ntel (and --telemetry-hz HZ) to every step (WG-6472); needs --switches;
+#                     read a trace with `noema-telreport <file> --exe <tool.exe>`
 #
 # Each step runs `noema-sandbox-demo <exe> --grant-w OUT [--grant-r TEXTURES] --mem .. --cpu .. --wall .. -- <args>`: an
 # AppContainer with a Job Object; the only write grant is the output directory.  The step's standard output and error are
@@ -28,13 +30,13 @@ set -u
 HERE="$(cd "$(dirname "$0")/../../.." && pwd -W)"
 DEMO="$HERE/.lake/build/bin/noema-sandbox-demo.exe"
 TOOLS=""; OUT=""; TEX=""; ONLY="1,2,3,4,5,6,7,8,9"; MEM=17179869184; WALL=3600000; CPU=36000000
-XF='--ranges-r3 --hero-r4'; TF='--meadow-r2 --flowers-s2 --hero-r4 --snow-r4'; PF='kit2'; HEAP=12288; SW=0
+XF='--ranges-r3 --hero-r4'; TF='--meadow-r2 --flowers-s2 --hero-r4 --snow-r4'; PF='kit2'; HEAP=12288; SW=0; TEL=0; TELHZ=1000
 while [ $# -gt 0 ]; do
   case "$1" in
     --tools) TOOLS="$2"; shift 2;; --out) OUT="$2"; shift 2;; --textures) TEX="$2"; shift 2;;
     --only) ONLY="$2"; shift 2;; --mem) MEM="$2"; shift 2;; --wall) WALL="$2"; shift 2;;
     --export-flags) XF="$2"; shift 2;; --terrain-flags) TF="$2"; shift 2;; --placement) PF="$2"; shift 2;;
-    --heap-cap) HEAP="$2"; shift 2;; --switches) SW=1; shift;;
+    --heap-cap) HEAP="$2"; shift 2;; --switches) SW=1; shift;; --telemetry) TEL=1; if [ "${2:-}" -eq "${2:-}" ] 2>/dev/null; then TELHZ="$2"; shift; fi; shift;;
     *) echo "unknown option $1" >&2; exit 2;;
   esac
 done
@@ -54,6 +56,7 @@ step() {
   local t0=$(date +%s)
   local sw=()
   if [ "$SW" = 1 ]; then sw=(--allow-read "$OUT" --allow-write "$OUT"); for g in "${grants[@]}"; do sw+=(--allow-read "$g"); done; fi
+  if [ "$TEL" = 1 ]; then sw+=(--telemetry "$OUT/$nn-$name.ntel" --telemetry-hz "$TELHZ"); fi
   local gr=(); for g in "${grants[@]}"; do gr+=(--grant-r "$g"); done
   "$DEMO" "$(exe "$tool")" --grant-w "$OUT" "${gr[@]}" --mem "$MEM" --cpu "$CPU" --wall "$WALL" -- "${sw[@]}" "$@" \
     > "$OUT/$nn-$name.raw" 2> "$OUT/$nn-$name.err"

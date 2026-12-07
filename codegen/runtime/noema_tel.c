@@ -61,6 +61,7 @@ enum { NTEL_BEGIN_K = 1, NTEL_END_K = 2, NTEL_COUNT_K = 3, NTEL_SAMPLE_K = 4, NT
   X(NT_C_GCN, "gc.collections") X(NT_C_QUEUE, "exec.queue_events") X(NT_C_PLANW, "glue.plan_words") \
   X(NT_C_STAGEB, "machine.staging_kib") X(NT_DRAIN, "tel.drain") X(NT_C_DROPS, "tel.dropped") \
   X(NT_C_FILEKIB, "tel.file_kib") X(NT_C_WINDOWS, "machine.windows") X(NT_C_STALL, "tel.sampler_stall_ticks_x4096") \
+  X(NT_PINIT, "prog.init") X(NT_PSTEP, "prog.step") X(NT_WDISP, "work.dispatch") X(NT_C_HEAPKIB, "heap.live_kib") \
   X(NT_FIXED_END, "")
 enum {
 #define X(sym, str) sym,
