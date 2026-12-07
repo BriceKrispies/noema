@@ -46,8 +46,9 @@ equality/order on `Nat`/`Int`/`Bool`/`String`, `&&`/`||`/`!`, the primitives lis
 `List.toArray` (so `#[...]`), `Array.toList`, the constructor `Array.mk` and a `match` on an `Array`
 (WG-6406: `Array` is a structure over a `List`, but its values are kernel arrays, so it is never ingested
 as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
-(see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`, `UIntN` other than `UInt8`, `Char`, other `Array` functions (`a[i]!`, `map`,
+(see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260), and `UInt8`/`UInt16`/`UInt32`/`UInt64` with
+the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
+`dite`, dependent types, `Float`, signed `IntN`, `USize`, `Char`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, partially applied constructors.
 -/
