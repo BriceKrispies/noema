@@ -14,7 +14,7 @@ Tables (schema version 2; version 1 has no `deployments` table):
 | `meta`             | `schema_version`, `clock`, `next_proposal` (key/value text) |
 | `objects`          | `content_id` (PK), `kind`, `bytes` (hex of the canonical object encoding) |
 | `revisions`        | `id` (PK), `parents` (hex), `snapshot_id`, `meta` (hex of `RevInfo`) |
-| `revision_entries` | `rev`, `pos`, `obj_id`, `content_id`; one row per entry of the revision's snapshot (full snapshots, not deltas) |
+| `revision_entries` | `rev`, `pos`, `obj_id`, `content_id`; one row per entry of the revision's snapshot: the logical image, stored by layout 3 as `revision_edits` (edits against the first parent, `Noema.Persist.EntryEdits`) |
 | `branches`         | `name` (PK), `rev`, `pos` |
 | `proposals`        | `id` (PK), `pos`, `state`, `body` (hex of the canonical `Proposal`) |
 | `verification_results`, `traces`, `artifacts`, `provenance`, `deployments` | `rev`, `key`, `body` (hex): derived data filled by later layers |

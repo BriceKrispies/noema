@@ -1,11 +1,13 @@
 import Noema.Persist.Rows
 import Noema.Graph.Hash
+import Noema.Persist.HexFast
 /-!
 # Store to rows
 
 `encodeStore` is the whole-store image; `rowsForCommit` is the part a commit
-must write.  Snapshots are stored in full per revision (`revision_entries`:
-one row per entry); objects are stored once per content id (`objects`).
+must write.  The row model holds snapshots in full per revision (`revision_entries`:
+one row per entry; the shell stores them as edits against the first parent,
+`Noema.Persist.EntryEdits`); objects are stored once per content id (`objects`).
 Reconstruction of a revision's snapshot is therefore a plain read of its
 entries, and `decodeStore_encodeStore` is its correctness theorem.
 
@@ -21,8 +23,17 @@ def currentVersion : Nat := 2
 
 /-! ## Rows of one revision -/
 
+/-- The hexadecimal text of an object's canonical encoding: the `bytes` column of its row. -/
+def objHex (o : SemObject) : String := hexStr (encObject o)
+
+/-- `objHex`, from the encoding as a byte array (WG-6436); its compiled code. -/
+def objHexBA (o : SemObject) : String := hexStrBA (Fast.encObjectBA o)
+
+@[csimp] theorem objHex_eq_objHexBA : @objHex = @objHexBA := by
+  funext o; simp only [objHex, objHexBA, hexStrBA_eq, Fast.encObjectBA_bytes]
+
 def objRow (o : SemObject) : ObjRow :=
-  { contentId := (contentIdOf o).hex, kind := o.kind, bytes := hexStr (encObject o) }
+  { contentId := (contentIdOf o).hex, kind := o.kind, bytes := objHex o }
 
 def entryRowsFrom (rev : Nat) : Nat → List (ObjId × SemObject) → List EntryRow
   | _, [] => []
@@ -92,7 +103,7 @@ encoded for them.  This is what keeps the cost of a commit independent of the si
 def freshRows : Known → List (ObjId × SemObject) → List ContentId → List ObjRow
   | k, e :: es, c :: cs =>
     let k' := k.seek e.1
-    (if k'.hit e then [] else [{ contentId := c.hex, kind := e.2.kind, bytes := hexStr (encObject e.2) }]) ++
+    (if k'.hit e then [] else [{ contentId := c.hex, kind := e.2.kind, bytes := objHex e.2 }]) ++
       freshRows k' es cs
   | _, _, _ => []
 

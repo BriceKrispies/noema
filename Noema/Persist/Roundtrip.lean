@@ -134,7 +134,7 @@ def objOf (r : ObjRow) : SemObject :=
   | none => default
 
 theorem objOf_objRow (o : SemObject) : objOf (objRow o) = o := by
-  simp [objOf, objRow, unhex_hexStr, decodeObject_encObject]
+  simp [objOf, objRow, objHex, unhex_hexStr, decodeObject_encObject]
 
 def objPair (r : ObjRow) : String × SemObject := (r.contentId, objOf r)
 
@@ -143,7 +143,7 @@ theorem objPair_objRow (o : SemObject) : objPair (objRow o) = ((contentIdOf o).h
 
 theorem decObjRowE_objRow (o : SemObject) :
     decObjRowE (objRow o) = .ok ((objRow o).contentId, objOf (objRow o)) := by
-  simp [decObjRowE, objRow, unhex_hexStr, decodeObject_encObject, objOf_objRow, objOf]
+  simp [decObjRowE, objRow, objHex, unhex_hexStr, decodeObject_encObject, objOf_objRow, objOf]
 
 theorem mem_objectRows {s : Store} {r : ObjRow} (h : r ∈ objectRows s) :
     ∃ o ∈ allObjs s, r = objRow o := by
