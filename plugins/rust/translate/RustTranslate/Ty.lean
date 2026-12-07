@@ -231,48 +231,6 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
 /-- The type carries a `&mut` (see `tyCarries`). -/
 def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 
-/-- Does the body of a closure write to what it captures?  A conservative scan of its statements: a local is tied to
-the captures when it is the environment (local 1) or is assigned from a place of a tied local; a write is an
-assignment through a tied local (a field or a dereference), a mutable borrow of a place of a tied local, or setting a
-discriminant of one.  A closure that does not write needs no state-passing, whatever its kind says. -/
-def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
-  let rooted := fun (tied : List Nat) (p : Place) => tied.contains p.loc
-  let opRooted := fun (tied : List Nat) (o : Operand) => match o with
-    | .copy p | .move p => rooted tied p
-    | _ => false
-  let rvRooted := fun (tied : List Nat) (r : Rvalue) => match r with
-    | .use o | .cast _ o _ | .unary _ o | .repeat_ o _ => opRooted tied o
-    | .ref _ p | .rawPtr _ p | .copyForDeref p | .discriminant p => rooted tied p
-    | .aggregate _ os => os.any (opRooted tied)
-    | .binary _ a c => opRooted tied a || opRooted tied c
-    | _ => false
-  -- tie the locals to the captures, to a fixed point
-  let mut tied : List Nat := [1]
-  for _ in [0:8] do
-    for blk in b.blocks do
-      for st in blk.stmts do
-        match st.kind with
-        | .assign d r => if rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
-        | _ => pure ()
-      match blk.term.kind with
-      | .call _ args d _ _ _ _ => if args.any (opRooted tied) && !tied.contains d.loc then tied := d.loc :: tied
-      | _ => pure ()
-  let mut writes := false
-  for blk in b.blocks do
-    for st in blk.stmts do
-      match st.kind with
-      | .assign d r =>
-        if rooted tied d && !d.projs.isEmpty then writes := true
-        match r with
-        | .ref k p => if k.val ≥ 3 && rooted tied p then writes := true
-        | _ => pure ()
-      | .setDiscriminant p _ => if rooted tied p then writes := true
-      | _ => pure ()
-    match blk.term.kind with
-    | .call _ _ d _ _ _ _ => if rooted tied d && !d.projs.isEmpty then writes := true
-    | _ => pure ()
-  return writes
-
 /-- Does the closure `d` write to its captures? -/
 def closureWrites (c : TCtx) (d : Nat) : Bool :=
   match (c.cv.def? d).bind fun di => c.w.body.get? di.path with

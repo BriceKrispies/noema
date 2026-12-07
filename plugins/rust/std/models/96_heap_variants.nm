@@ -1,0 +1,23 @@
+;; Variants of higher-order items that thread the heap through every call of their closure argument (WG-6441, NAMING.md,
+;; "stateful closures").  The translation calls `<item>@heap` for a closure that writes its captures: the closure is
+;; `A -> Heap -> (R, Heap)`, the heap goes in last and comes out last.  Each variant is the pure model with the heap
+;; threaded through the closure calls in Rust's evaluation order.
+
+(def "std::option::Option::<T>::map@heap" Option.map_heap (T U)
+  (-> (Option T) (-> T Heap (Tuple2 U Heap)) Heap (Tuple2 (Option U) Heap))
+  (lam (o f h) (case o (None (T2 (None) h)) (Some (x) (case (f x h) (T2 (r h2) (T2 (Some r) h2)))))))
+(def "std::option::Option::<T>::and_then@heap" Option.and_then_heap (T U)
+  (-> (Option T) (-> T Heap (Tuple2 (Option U) Heap)) Heap (Tuple2 (Option U) Heap))
+  (lam (o f h) (case o (None (T2 (None) h)) (Some (x) (f x h)))))
+(def "std::option::Option::<T>::map_or@heap" Option.map_or_heap (T U)
+  (-> (Option T) U (-> T Heap (Tuple2 U Heap)) Heap (Tuple2 U Heap))
+  (lam (o d f h) (case o (None (T2 d h)) (Some (x) (f x h)))))
+(def "std::option::Option::<T>::is_some_and@heap" Option.is_some_and_heap (T)
+  (-> (Option T) (-> T Heap (Tuple2 bool Heap)) Heap (Tuple2 bool Heap))
+  (lam (o f h) (case o (None (T2 false h)) (Some (x) (f x h)))))
+(def "std::option::Option::<T>::unwrap_or_else@heap" Option.unwrap_or_else_heap (T)
+  (-> (Option T) (-> unit Heap (Tuple2 T Heap)) Heap (Tuple2 T Heap))
+  (lam (o f h) (case o (None (f () h)) (Some (x) (T2 x h)))))
+(def "core::bool::<impl bool>::then@heap" bool.then_heap (T)
+  (-> bool (-> unit Heap (Tuple2 T Heap)) Heap (Tuple2 (Option T) Heap))
+  (lam (b f h) (if b (case (f () h) (T2 (r h2) (T2 (Some r) h2))) (T2 (None) h))))

@@ -77,6 +77,10 @@ def projTy (x : BCtx) (ty : Nat) : Proj → Tr Nat
     match x.ty? ty with
     | some (.array e _) => pure e
     | some (.slice e) => pure e
+    | some (.adt d a) =>
+      match (x.t.cv.def? d).map (·.path), a.findSome? (fun g => match g with | .ty t => some t | _ => none) with
+      | some "alloc::vec::Vec", some e => pure e
+      | _, _ => refuse "place:index-unsupported"
     | _ => refuse "place:index-unsupported"
   | .downcast _ => pure ty
   | .opaqueCast _ => refuse "place:opaque-cast"

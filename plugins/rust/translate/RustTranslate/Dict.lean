@@ -44,6 +44,7 @@ def dictMethod? : String → Option (String × String)
   | "core::hash::Hash" => some ("core::hash::Hash", "hash")
   | "core::iter::traits::collect::IntoIterator" => some ("core::iter::traits::collect::IntoIterator", "into_iter")
   | "core::iter::traits::collect::FromIterator" => some ("core::iter::traits::collect::FromIterator", "from_iter")
+  | "core::slice::index::SliceIndex" => some ("core::slice::index::SliceIndex", "index")
   | _ => none
 
 /-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
@@ -59,12 +60,27 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::hash::Hash", .arrow _ [] (.arrow _ [] _) => true
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.Iter" _) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
+  | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
   | _, _ => false
 
 /-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
 types, the translated impl method for a type of the workspace, and for any other standard type the helper
 `rust.std.h.dict.<Trait>.<method>@<type>` that the models provide. -/
+def sliceIndexDict? (tr : String) (dom : NTy) : Option B :=
+  match tr, dom with
+  | "core::slice::index::SliceIndex", .arrow (.array e) [] (.arrow idx [] r) =>
+    -- indexing by an integer is the element of the array (a panic out of range, as Rust's)
+    match intWidthOfTy? idx with
+    | some w =>
+      if r.fmt == e.fmt then
+        some (B.fnNamed 3000200 (.array e) (.arrow idx [] e)
+          (B.fnNamed 3000201 idx e (B.prim (.arrGet e) [B.var 3000200, B.lift1 (fun a => .prim (.iToInt w) [a]) (B.var 3000201)])))
+      else none
+    | none => none
+  | _, _ => none
+
 def dictFor (x : TCtx) (tr : String) (dom : NTy) : Tr B := do
+  if let some d := sliceIndexDict? tr dom then return d
   let (trait, m) ← (dictMethod? tr).elim (refuse "call:model-dictionary" tr) pure
   let self : NTy := match dom with | .arrow a _ _ => a | t => t
   let n1 := 3000200

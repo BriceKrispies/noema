@@ -40,6 +40,35 @@ def collectCellKeys (w : World) : List CellKey := Id.run do
           | none => pure ()
         | none => pure ()
       | _ => pure ()
+  -- the environment of a closure that writes its captures, held in a cell while an item with a heap-threading model
+  -- runs it: only the closure types that are passed to such an item
+  for cv in w.crates do
+    let c : TCtx := { w, cv }
+    for b in cv.bodies do
+      for blk in b.blocks do
+        match blk.term.kind with
+        | .call _ args _ _ _ _ (.item d _) =>
+          match cv.defs[d]? with
+          | some di =>
+            if di.cls == 2 && w.models.contains ("rust.std." ++ di.path ++ "@heap") then
+              for o in args do
+                match o with
+                | .move p | .copy p =>
+                  if p.projs.isEmpty then
+                    let ty? := (b.locals[p.loc]?).map (·.ty)
+                    let cl := match ty?.bind (cv.tys[·]?) with
+                      | some (.ref _ t) => some t
+                      | _ => ty?
+                    match cl.bind fun t => (cv.tys[t]?).map (t, ·) with
+                    | some (ti, .closure cd a) =>
+                      if closureKind? c cd a == some 1 then
+                        match cellKeyOf c "Cell" ti with
+                        | .ok k => m := m.insert k.key k
+                        | .error _ => pure ()
+                    | _ => pure ()
+                | _ => pure ()
+          | none => pure ()
+        | _ => pure ()
   -- the atomics named only by the items that act on them
   for n in ["bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize"] do
     match atomicKeyOf n with
