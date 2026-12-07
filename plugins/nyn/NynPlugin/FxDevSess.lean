@@ -148,7 +148,7 @@ def imgPipes (ps : Array Pipe) (acc : Array Nat) : Nat → Nat → Array Nat
     let a2 := appendArr (appendArr a1 x.spv1 0 x.spv1.size)
                 #[x.topology, x.stripIndexFormat, x.frontFace, x.cullMode, x.unclippedDepth, x.conservative, x.dsPresent,
                   x.depthWrite, x.depthCompare, x.dsFormat, x.biasConstant, x.biasSlope, x.biasClamp, x.sampleCount,
-                  x.sampleMask, x.alphaToCoverage, x.vertexBufferCount, x.targets.size] 0 18
+                  x.sampleMask % 4294967296, x.alphaToCoverage, x.vertexBufferCount, x.targets.size] 0 18
     imgPipes ps (imgTargets x.targets a2 x.targets.size 0) n (i + 1)
 
 /-- The entry-point names of the stages in pipeline table order, as `noema_dv_op_create_pipelines` reads them: for each

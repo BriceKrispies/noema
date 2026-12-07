@@ -154,7 +154,7 @@ static int32_t dv_send(const nyn_program_envelope *command, nyn_program_queue *q
     if (got > 0) memcpy(dv_reply + n, bytes, (size_t)got);
     n += got;
   }
-  noema_dv_log("  reply kind %llu length %llu word0 %llu\n", kind, n - 1, n >= 9 ? dv_u64(dv_reply + 1) : 0, 0);
+  if (noema_dv_verbose() || kind == 18 || kind == 11 || kind == 40 || kind == 17 || kind == 0xFFFFFFFFu) noema_dv_log("  reply kind %llu length %llu word0 %llu\n", kind, n - 1, n >= 9 ? dv_u64(dv_reply + 1) : 0, 0);
   return noema_fx_reply(queue, command, kind, dv_reply + 1, (uint32_t)(n - 1));
 }
 
@@ -169,7 +169,7 @@ static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *by
   int32_t room = (int32_t)(queue->byte_capacity - queue->byte_count);
 
   dv_init();
-  noema_dv_log("command kind %llu identity %llu payload %llu\n", kind, command->identity, command->payload_length, 0);
+  if (noema_dv_verbose() || (kind != 27 && kind != 38 && kind != 28 && kind != 4)) noema_dv_log("command kind %llu identity %llu payload %llu\n", kind, command->identity, command->payload_length, 0);
   nfx_set_block_alloc(fx_state_block);
   p = dv_bytes_array(payload, payload == NULL ? 0 : command->payload_length);
   before = dv_sess;

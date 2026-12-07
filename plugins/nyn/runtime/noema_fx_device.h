@@ -44,6 +44,7 @@ const uint8_t *noema_dev_bytes(uint64_t *n);
 
 /* The op log (see `noema_fx_device.c`): `printf`-style with four numeric arguments, appended and flushed. */
 void noema_dv_log(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
+int noema_dv_verbose(void);
 
 /* shim additions needed: Vulkan commands this machine calls that `codegen/runtime/noema_fx_vk.c` does not
  * yet forward. Each follows the shim's conventions (dispatchable handles `void *`, non-dispatchable
