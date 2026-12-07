@@ -183,7 +183,7 @@ def readEdits (db : Db) (nrev : Nat) : M (Array (Array (Edit Pair))) := do
       | "i" => do pure (.ins (← cellStr row 4, ← cellStr row 5))
       | _ => throw (.badCell s!"unknown edit op {op}")
     if h : rev < per.size then per := per.set rev (per[rev].push e)
-    else throw (.badCell s!"edit row for unknown revision {rev}")
+    else throw (.persist .danglingEntries)  -- edits of a revision that has no row: as layout 2's entry rows
   pure per
 
 /-- Expand the edits into the full entry rows of the row model; the rows are validated by `decodeStore`
@@ -237,6 +237,12 @@ def readRows (db : Db) : M Rows := do
             info := ← cellStr row 3 } : RevRow)
   let entries ←
     if ← tableExists db "revision_edits" then
+      -- The edits are keyed by revision position, so the revision ids must be positions before they can be
+      -- expanded: report a gap with the same diagnostic `decodeStore` gives layout 2 (`badRevisionId`).
+      let mut i := 0
+      for r in revisions do
+        if r.id ≠ i then throw (.persist (.badRevisionId i r.id))
+        i := i + 1
       expandEdits revisions.toList (← readEdits db revisions.size)
     else
       let rs ← (← sql db "SELECT rev, pos, obj_id, content_id FROM revision_entries ORDER BY rev, pos").mapM fun row => do
