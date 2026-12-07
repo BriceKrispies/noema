@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-makefile-tabs",
+  "title": "Makefile whose recipes must be indented with real tab characters",
+  "languages": ["make"],
+  "files": ["Makefile"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Every recipe line starts with a single tab byte (09). An editor or formatter that converts tabs to spaces makes make fail with 'missing separator', and a parser that treats leading whitespace generically reads the recipes as text. The file also uses $$ to escape a shell substitution in the seed target."
+}
