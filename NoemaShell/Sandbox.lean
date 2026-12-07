@@ -63,6 +63,13 @@ structure SandboxResult where
   cpuLimitHit : Bool
   stdout : String
   stderr : String
+  /-- The job object's accounting after the run (none if the job could not be queried): total user and kernel
+  CPU time in milliseconds, peak job memory in bytes, and wall time in milliseconds from before the launch to
+  the end of the wait.  A run ended by a cap reports them too. -/
+  userMs : Option Nat := none
+  kernelMs : Option Nat := none
+  peakMemBytes : Option Nat := none
+  wallMs : Option Nat := none
   deriving Repr
 
 @[extern "noema_sandbox_launch"]
@@ -70,6 +77,8 @@ private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& 
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
     (profile : @& String) (temp : Bool) : IO (Array String)
+-- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs];
+-- the last four are "?" when the job could not be queried
 
 def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
     IO SandboxResult := do
@@ -83,9 +92,11 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
     (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp)
-  if h : r.size = 6 then
+  if h : r.size = 10 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
-           cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5] }
+           cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5],
+           userMs := (r[6]'(by omega)).toNat?, kernelMs := (r[7]'(by omega)).toNat?,
+           peakMemBytes := (r[8]'(by omega)).toNat?, wallMs := (r[9]'(by omega)).toNat? }
   else throw (IO.userError "sandbox: malformed launcher result; refusing")
 
 /-- Give the capability `capName` a permanent read+execute ACE on the persistent staged tree `dir`
