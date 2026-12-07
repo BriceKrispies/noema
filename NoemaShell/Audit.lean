@@ -74,6 +74,10 @@ structure Config where
   writeRegistry : Bool := false
   regenerate : Bool := false
   expect : List String := []
+  /-- A file listing the tracked files to scan for the cut-over rule; `none` means `git ls-files`. -/
+  cutoverList : Option System.FilePath := none
+  /-- The cut-over allowlist: rows `path<TAB>lines allowed<TAB>blocking task`. -/
+  cutoverAllowlist : System.FilePath := "manifest/cutover-allowlist.tsv"
 
 structure Violation where
   constant : String
@@ -315,7 +319,76 @@ def parseArgs : List String → Config → Except String Config
   | "--regenerate" :: r, c => parseArgs r { c with regenerate := true }
   | "--expect-violations" :: l :: r, c =>
     parseArgs r { c with expect := (l.splitOn ",").filter (· != "") }
+  | "--cutover-list" :: f :: r, c => parseArgs r { c with cutoverList := some f }
+  | "--cutover-allowlist" :: f :: r, c => parseArgs r { c with cutoverAllowlist := f }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
+
+/-! Cut-over rule (WG-6471): no tracked file may name the nyn checkouts `C:/dev/rho` or `C:/dev/nyn-consolidate`, in
+either slash spelling.  A file may keep the lines it already names, as counted by `manifest/cutover-allowlist.tsv`; each
+entry names the task that retires its references.  A new line that names a checkout is a violation, and so is an
+allowlist count larger than the file's (stale: lower it). -/
+
+def cutoverPrefixes : List String := ["C:/dev/rho", "C:/dev/nyn-consolidate"]
+
+/-- Whether a line names a checkout.  Doubled backslashes (Lean or JSON literals) and single backslashes both read as
+slashes. -/
+def namesCutover (line : String) : Bool :=
+  let norm := (line.replace "\\\\" "\\").replace "\\" "/"
+  cutoverPrefixes.any fun p => (norm.splitOn p).length > 1
+
+def cutoverLines (text : String) : Nat :=
+  ((text.splitOn "\n").filter namesCutover).length
+
+structure CutoverEntry where
+  path : String
+  allowed : Nat
+  blocker : String
+
+def readCutoverAllowlist (p : System.FilePath) : IO (Array CutoverEntry × Array Violation) := do
+  unless ← p.pathExists do return (#[], #[])
+  let mut out : Array CutoverEntry := #[]
+  let mut errs : Array Violation := #[]
+  for line in (← IO.FS.readFile p).splitOn "\n" do
+    if line.isEmpty || line.startsWith "#" then continue
+    match line.splitOn "\t" with
+    | path :: n :: blocker :: _ =>
+      match n.toNat? with
+      | some k => out := out.push ⟨path, k, blocker⟩
+      | none => errs := errs.push ⟨path, "", "cutover-allowlist", s!"count `{n}` is not a number"⟩
+    | _ => errs := errs.push ⟨line, "", "cutover-allowlist", "a row is `path<TAB>lines<TAB>blocking task`"⟩
+  return (out, errs)
+
+def checkCutover (cfg : Config) : IO (Array Violation) := do
+  let files : Array String ← match cfg.cutoverList with
+    | some f => pure ((← IO.FS.readFile f).splitOn "\n" |>.filter (· != "") |>.toArray)
+    | none =>
+      let out ← IO.Process.output { cmd := "git", args := #["ls-files"] }
+      if out.exitCode != 0 then
+        return #[⟨"git", "", "cutover-scan", s!"git ls-files failed: {out.stderr}"⟩]
+      pure (out.stdout.splitOn "\n" |>.filter (· != "") |>.toArray)
+  let (allow, errs) ← readCutoverAllowlist cfg.cutoverAllowlist
+  let mut viols := errs
+  let mut counts : Std.HashMap String Nat := {}
+  for f in files do
+    match ← (IO.FS.readBinFile f).toBaseIO with
+    | .error _ => continue
+    | .ok bytes =>
+      match String.fromUTF8? bytes with
+      | none => continue
+      | some text =>
+        let n := cutoverLines text
+        if n > 0 then counts := counts.insert f n
+  for (f, n) in counts.toList.toArray.qsort (·.1 < ·.1) do
+    let allowed := ((allow.find? (·.path == f)).map (·.allowed)).getD 0
+    if n > allowed then
+      viols := viols.push ⟨f, "", "cutover-reference",
+        s!"{n} line(s) name C:/dev/rho or C:/dev/nyn-consolidate; manifest/cutover-allowlist.tsv allows {allowed}"⟩
+  for e in allow do
+    let n := counts.getD e.path 0
+    if n < e.allowed then
+      viols := viols.push ⟨e.path, "", "cutover-allowlist-stale",
+        s!"allowlist counts {e.allowed} line(s), the file has {n}: lower the count"⟩
+  return viols
 
 def run (args : List String) : IO UInt32 := do
   if args.contains "--help" then
@@ -453,6 +526,7 @@ def run (args : List String) : IO UInt32 := do
     unless onDisk == registryText do
       viols := viols.push ⟨"theorems.json", "", "manifest-registry",
         "registry differs from the fragments (run with --write-registry)"⟩
+  viols := viols ++ (← checkCutover cfg)
   -- report
   let mut counts : Std.HashMap String Nat := {}
   for v in viols do counts := counts.insert v.rule (counts.getD v.rule 0 + 1)

@@ -1,0 +1,2 @@
+# Negative fixture for the cut-over rule (WG-6471): a line naming the nyn checkout, which noemaaudit must refuse.
+C:/dev/rho/tools/nemora_render/src/scene.nyn
