@@ -1,7 +1,8 @@
 """Fee claims: the server's quote endpoint, the three builds of the fee rule, the legacy formula, the ledger."""
 import json
 
-from support import (EXPECTED_DIR, FEE_TABLE, LEGACY_FORMULA, SAMPLE, SWEEP, SWEEP_INDEX, Fail, check,
+from support import (EXPECTED_DIR, FEE_TABLE, LEGACY_DOMAIN, LEGACY_FORMULA, LEGACY_POINTS, SAMPLE, SWEEP,
+                     SWEEP_INDEX, Fail, check,
                      quote_answer)
 
 NAN = float("nan")
@@ -46,47 +47,48 @@ def fees_three_builds(env):
 
 
 def fees_legacy_divergence(env):
-    rule_values = env.cdylib_values()[:len(SWEEP)]
-    legacy = env.legacy_values()
-    check(len(legacy) == len(SWEEP), f"legacy gave {len(legacy)} values for {len(SWEEP)} points")
+    points = sorted(LEGACY_POINTS, key=lambda p: (p[0], p[1], p[2], p[3]))
+    rule_values = [env.fee_lib().quarry_fee_quote(*p) for p in points]
+    legacy = env.legacy_values(points)
 
-    divergent = []
-    for p, r, raw in zip(SWEEP, rule_values, legacy):
+    measured = []
+    for p, r, raw in zip(points, rule_values, legacy):
         lv = NAN if raw == "NaN" else raw
         if lv != r:
-            divergent.append({"class": p[0], "minutes": p[1], "tier": p[2], "flags": p[3],
-                              "rule": r, "legacy": raw})
+            measured.append([p[0], p[1], p[2], p[3], r, raw])
 
     # Write what was measured. The coordinator reviews it and commits it as the expectation.
-    measured = {"formula": LEGACY_FORMULA, "sweepPoints": len(SWEEP), "divergentCount": len(divergent),
-                "divergent": divergent}
+    result = {"domain": dict(LEGACY_DOMAIN, points=len(points), formula=LEGACY_FORMULA),
+              "count": len(measured), "points": measured}
     env.out.mkdir(parents=True, exist_ok=True)
     measured_path = env.out / "legacy-divergence.json"
-    measured_path.write_text(json.dumps(measured, indent=1) + "\n", encoding="utf-8")
+    measured_path.write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
 
-    witness = [e for e in divergent if (e["class"], e["minutes"], e["tier"], e["flags"]) == (0, 15, 2, 0)]
-    check(len(witness) == 1 and witness[0]["rule"] == 18 and witness[0]["legacy"] == 19,
+    witness = [e for e in measured if e[:4] == [0, 15, 2, 0]]
+    check(len(witness) == 1 and witness[0][4] == 18 and witness[0][5] == 19,
           f"(0,15,2,0) must diverge with rule 18 and legacy 19; found {witness}")
 
     expected_path = EXPECTED_DIR / "legacy-divergence.json"
     if not expected_path.exists():
-        raise Fail(f"no committed expectation at {expected_path}; the measured set ({len(divergent)} points) "
+        raise Fail(f"no committed expectation at {expected_path}; the measured set ({len(measured)} points) "
                    f"is in {measured_path} for the coordinator to review and commit. Not auto-accepted.")
     try:
-        expected = json.loads(expected_path.read_text(encoding="utf-8"))["divergent"]
-    except (ValueError, KeyError) as e:
-        raise Fail(f"{expected_path} is not a divergence file: {e}")
-    if expected != divergent:
-        exp_keys = {json.dumps(e, sort_keys=True) for e in expected}
-        got_keys = {json.dumps(e, sort_keys=True) for e in divergent}
-        raise Fail(f"divergent set changed: expected {len(expected)} points, measured {len(divergent)}; "
-                   f"only in measured {len(got_keys - exp_keys)}, only in expected {len(exp_keys - got_keys)}; "
-                   f"measured set in {measured_path}")
+        expected = json.loads(expected_path.read_text(encoding="utf-8"))
+        exp_points = expected["points"]
+        exp_domain = expected["domain"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise Fail(f"{expected_path} is not a divergence file in the expected format: {e}")
+    if exp_domain != result["domain"] or exp_points != measured:
+        exp_set = {tuple(e[:4]) for e in exp_points}
+        got_set = {tuple(e[:4]) for e in measured}
+        raise Fail(f"divergent set changed: expected {len(exp_points)} points, measured {len(measured)}; "
+                   f"only measured {len(got_set - exp_set)}, only expected {len(exp_set - got_set)}; "
+                   f"domain expected {exp_domain}, measured {result['domain']}; measured set in {measured_path}")
 
 
 def fees_ledger_consistent(env):
     problems = []
-    for m in range(1, 9):
+    for m in env.member_ids():
         st, js, txt = env.dotnet.get(f"/reports/fees/{m}")
         check(st == 200 and isinstance(js, dict), f"GET /reports/fees/{m}: {st} {txt[:120]!r}")
         mism = js.get("mismatches")

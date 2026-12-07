@@ -37,6 +37,11 @@ FEE_POINTS = SWEEP + [row[:4] for row in FEE_TABLE]
 # Fixed 2,000-point sample of the sweep for the HTTP comparison.
 SAMPLE = random.Random(6531).sample(SWEEP, 2000)
 
+# The domain where the frontend uses the legacy formula (CLAIMS.md fees.legacy-divergence).
+LEGACY_DOMAIN = {"classes": [0, 1, 2, 3], "tiers": [0, 1, 2], "flags": [0, 1], "minutes": [1, 1440]}
+LEGACY_POINTS = [(c, m, t, f) for c in LEGACY_DOMAIN["classes"] for t in LEGACY_DOMAIN["tiers"]
+                 for f in LEGACY_DOMAIN["flags"] for m in range(LEGACY_DOMAIN["minutes"][0],
+                                                              LEGACY_DOMAIN["minutes"][1] + 1)]
 LEGACY_FORMULA = "Math.round(Math.ceil(minutes / 15) * base * (weekend ? 1.2 : 1) * (1 - discount / 100))"
 
 # Acceptance days: each claim gets its own block of days in 2027, so no two tests book the same day.
@@ -246,7 +251,12 @@ class Env:
         return self.memo("wasm", lambda: node_run(
             "wasm_quote.mjs", {"points": [list(p) for p in FEE_POINTS]}, [self.wasm_path])["values"])
 
-    def legacy_values(self):
-        """Values of the legacy JavaScript formula on the sweep; NaN arrives as the string "NaN"."""
-        return self.memo("legacy", lambda: node_run(
-            "legacy_divergence.mjs", {"points": [list(p) for p in SWEEP]})["values"])
+    def legacy_values(self, points):
+        """Values of the legacy JavaScript formula on the given points; NaN arrives as the string "NaN"."""
+        out = node_run("legacy_divergence.mjs", {"points": [list(p) for p in points]})["values"]
+        check(len(out) == len(points), f"legacy gave {len(out)} values for {len(points)} points")
+        return out
+
+    def member_ids(self):
+        """Every member id in the database (ids are not limited to a range)."""
+        return [row[0] for row in self.query("SELECT id FROM members ORDER BY id")]

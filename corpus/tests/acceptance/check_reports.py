@@ -8,7 +8,7 @@ RETIRED = "Quarry.Rules.RetiredToolRule"
 def server_utilization(env):
     """Counts and minutes per tool over the server's non-cancelled reservations, from its member listings."""
     agg = {}
-    for m in range(1, 9):
+    for m in env.member_ids():
         st, js, txt = env.api.get(f"/api/reservations?member={m}")
         check(st == 200 and isinstance(js, list), f"GET /api/reservations?member={m}: {st} {txt[:120]!r}")
         for r in js:
@@ -19,7 +19,7 @@ def server_utilization(env):
     total_mins = sum(mins for _, mins in agg.values())
     db_n, db_mins = env.query("SELECT COUNT(*), COALESCE(SUM(minutes), 0) FROM reservations WHERE cancelled=0")[0]
     check((total_n, total_mins) == (db_n, db_mins),
-          f"the member listings (members 1-8) hold {total_n} reservations and {total_mins} minutes, "
+          f"the member listings (every member in the database) hold {total_n} reservations and {total_mins} minutes, "
           f"the database {db_n} and {db_mins}: the comparison does not cover every reservation")
     return agg
 
