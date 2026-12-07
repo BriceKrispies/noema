@@ -262,3 +262,47 @@ Sun direction check: at az 0 the horizontal sun direction is (sin 0, -cos 0) = (
 - The renderer flag exists: `--dump-exposure` (args.nyn:73-74) writes `exposure_<p>.bin` and `metering_<p>.bin` into the out-dir after every frame (main.nyn:1698).
 - render.poses does not pass it. `Render.lean` wires only `lightRt`, which becomes `--light-rt` and a read grant (Render.lean:55-71, 240-241). Nothing else from the request reaches the command line.
 - To enable it, add a boolean `dumpExposure` next to `lightRt`, emit `--dump-exposure`, and grant a write to the out-dir. That is a Noema change, not a scene change. I did not file a Workgraph task.
+
+## Round 4 (look-r4.scene)
+
+Basis: run 37 (look-r3). Coordinator's PIL means (L): golden-1 59/61/55/65/78, r2 44/37/42/50/62, r3 69/75/79/85/68 for stills 0/4/10/16/28, reference 108.
+
+### What the poses see
+
+Forward vectors from `golden.ncam` (xyzw, world.nyn:129-150), dotted with the sun direction at az 0, el 14 (atmosphere.nyn:87-95, `(cos el sin az, sin el, -cos el cos az)` = (0, 0.242, -0.970)):
+
+| pose | forward | dot with sun |
+|---|---|---|
+| 0 | (0.05, -0.06, 1.00) | -0.98 (sun behind) |
+| 4 | (-0.96, -0.03, -0.29) | 0.28 |
+| 10 | (-0.55, -0.11, -0.83) | 0.78 (near the sun) |
+| 16 | (-0.07, -0.12, -0.99) | 0.93 (looking into the sun) |
+| 28 | (0.89, 0.08, 0.45) | -0.42 |
+
+So the grey wash on poses 10 and 16 is forward scatter and glare: those views look almost into the sun, which is at az 0, el 14 (behind the camera at pose 0, in front of 16).
+
+### Terms that produce the wash, and what was changed
+
+| key | r3 | r4 | reads (file:line) | effect |
+|---|---|---|---|---|
+| `glare_strength` | 0.7 | 0.3 | scene.nyn:394-395 (`glare_strength` -> bloom.z); image_tonemap.nyn:248-251 `sun_glare`, added at 280 in the exposed linear domain | A soft additive halo at the sun's screen position. It adds the grey over the lake and far valley in poses 10 and 16. |
+| `bloom_strength` | 0.10 | 0.05 | scene.nyn (bloom_strength -> bloom.x); image_tonemap.nyn:280 `scale(bl, frame.value.bloom.x)` | Bloom spreads the bright sky and lake highlights over the frame. |
+| `haze_density` | 1.5 | 1.2 | scene.nyn:406; atmosphere_common.nyn:523 `sig_f = 1e-4 * tb * fog_d * haze`; atmosphere_froxels.nyn:81 `p_hg = atm_phase_hg(cos_t, 0.6)` | The height fog is forward-scattering (HG g 0.6), so at the sun it is brightest. Less haze lowers the grey over the far valley. 1.2 keeps the near-field and ridge separation that 1.5 gave. |
+| `turbidity` | 3 | 2.5 | scene.nyn:401; atmosphere_common.nyn:163 `atm_turb = 0.5 * turbidity` | Turbidity adds aerosol scattering, which whitens the sky. 2.5 gives back some blue; the sun stays low enough for the warmth. |
+| `ev_comp` | -0.8 | -1.4 | scene.nyn:372; exposure_update.nyn:133 | Negative brightens (see round 3). See the estimate below. |
+
+Kept from r3: `sun_azimuth_deg` 0 and `sun_elevation_deg` 14 (pose 28 grove is good, and it is unchanged), `sun_lux` 168000, `grade_shadow_*`, `grade_highlight_*`, `look_contrast` 0.3, `look_saturation` 1.5, `grove_r5` 1, `crown_sun_tint` 0.3, `clouds_r3a`, `mist_*`, `meadow_pass2`, `grass_*`.
+
+### Brightness estimate
+
+Measured in round 3: 0.6 of `ev_comp` displayed about 0.36 EV (`look-r3`, see round 3). The move from -0.8 to -1.4 is 0.6, so about +0.36 EV displayed, roughly x1.28 in mean. From the r3 means (69 to 85) that predicts about 88 to 108 against the reference's 108. The r3 means are not a fixed base, because the haze and bloom changes also lower the grey, so the net gain is not yet measured. Check the sky in the sheet for clipping at 255; the metering excludes the top 10 percent of the histogram, so the sky rises by the same factor as the ground and is not held back by the meter.
+
+### Not reachable from scene keys
+
+- Alpenglow on the peaks (item 3): the warm peak tint is `lt_rock_warm_tint` in material_lighting.nyn:282-285, with constants 0.22, 0.06, 0.07 and 0.01 that are not scene keys. The `rock_warm` switch (scene.nyn:346) only turns it on. A warm sky-irradiance term on high terrain would be a kernel change.
+- Sky saturation (item 2): `sky_r3_treat` in material_sky_clouds.nyn:59 applies a fixed chroma factor of 1.3. The only scene handle is `sky_r3` (scene.nyn:412-413); turning it off removes the treatment and is not a fix.
+- Sun glare shape: `glare_radius` (0.12) is kept. Glare can be cut further only by `glare_strength`, which is already at 0.3.
+
+### Pose 28 (the grove)
+
+Unchanged: the sun direction, the grove keys and the crown keys are the same as r3. The haze and bloom cut lower the far-valley grey, not the near grove, so pose 28 should hold.
