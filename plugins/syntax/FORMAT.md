@@ -190,13 +190,14 @@ Two different sources, kept apart on purpose.
 - **Statement links (layer 1 to layer 2, WG-6552).** `plugins/sql/layer1/trees/*.nsyn` are the NSYN trees (`nsyn-export
   region --grammar sql`, pin tree-sitter-sequel 0.3.13), the kind table is `sql.kinds`. `SqlDialect.Links` links each
   top-level `statement` to the tables and columns it defines, writes or reads. A top-level node that is not a statement
-  (ERROR) is refused by name. **Open decision:** the rule above refuses a whole file that holds any ERROR node, which
-  here hides every clean statement of `schema.sql`. The implementation trusts a statement whose own subtree has no ERROR
-  or MISSING node, and keeps the file's bytes exact. Recommendation: adopt statement-level trust for layer-1 links and
-  state it in this document; the owner has not decided this.
+  (ERROR) is refused by name.
+  **Decision (owner, 2026-12-07): layer-1 links are trusted per statement.** A top-level statement whose own subtree has
+  no ERROR or MISSING node is linked; a statement that has one is refused by name. The file's bytes stay exact in every
+  case, and the file-level refusal of the grammar rule above does not apply to links, so the clean statements of
+  `schema.sql` are linked.
 - **Grammar refusals.** `tree-sitter-sequel` 0.3.13 does not parse `PRAGMA` or `CREATE TRIGGER`: `schema.sql` (7 ERROR
   nodes) and `0004_audit_and_refund_trigger.sql` (3 ERROR nodes) are refused by name (`REFUSED parse-error`, exact
-  bytes), as above. Their statements have no layer-1 tree, so their links are a named refusal, not a link.
+  bytes), as above. Their ERROR statements are refused by name in the links; their clean statements are linked.
 
 ## Status
 
