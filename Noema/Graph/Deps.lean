@@ -262,4 +262,27 @@ theorem Snapshot.affected_complete (s : Snapshot) (changed : List ObjId) {id c :
         exact ⟨o, hm⟩
     · exact hid
 
+/-- Whether `op` is an object of the snapshot or mentioned by one (answered from the dependents index). -/
+def Snapshot.hasRef (s : Snapshot) (op : ObjId) : Bool := (s.get? op).isSome || !(s.dependents op).isEmpty
+
+theorem Snapshot.hasRef_iff (s : Snapshot) (op : ObjId) :
+    s.hasRef op = true ↔ (∃ o, s.get? op = some o) ∨ ∃ k o, s.get? k = some o ∧ op ∈ o.deps := by
+  unfold Snapshot.hasRef
+  simp only [Bool.or_eq_true, Option.isSome_iff_ne_none, ne_eq, Bool.not_eq_true', List.isEmpty_eq_false_iff]
+  constructor
+  · rintro (h | h)
+    · left; cases hg : s.get? op with
+      | none => exact absurd hg h
+      | some o => exact ⟨o, rfl⟩
+    · right
+      obtain ⟨k, hk⟩ := List.exists_mem_of_ne_nil _ h
+      obtain ⟨o, ho, hd⟩ := (s.mem_dependents op k).1 hk
+      exact ⟨k, o, ho, hd⟩
+  · rintro (⟨o, ho⟩ | ⟨k, o, ho, hd⟩)
+    · left; simp [ho]
+    · right
+      intro hn
+      have := (s.mem_dependents op k).2 ⟨o, ho, hd⟩
+      rw [hn] at this; simp at this
+
 end Noema

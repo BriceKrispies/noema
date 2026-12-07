@@ -141,12 +141,53 @@ theorem classify_structural_iff (a b : SemObject) : classify (some a) (some b) =
 /-- Host operations referenced anywhere in a snapshot. -/
 def hostOpsOf (s : Snapshot) : List EffId := (s.universe.filter Authority.isHostOp).eraseDups
 
+/-- The host operations the objects at `ids` mention (themselves or their dependencies), in identity order. -/
+def hostRefsAt (s : Snapshot) (ids : List ObjId) : List EffId :=
+  sortedIds ((ids.flatMap fun id => match s.get? id with
+    | some o => id :: o.deps
+    | none => []).filter Authority.isHostOp)
+
 def analyse (base result : Snapshot) (t : Txn) : Analysis :=
   let cls := t.touched.map fun id => (id, classify (base.get? id) (result.get? id))
   let changed := (cls.filter fun c => c.2 != .structural).map (·.1)
   { classes := cls, changed, affectedOld := base.affected changed,
     affectedNew := result.affected changed,
-    newHostOps := (hostOpsOf result).filter (let baseOps := hostOpsOf base; fun op => !baseOps.contains op) }
+    newHostOps := (hostRefsAt result t.touched).filter fun op => !base.hasRef op }
+
+/-- **New host operations**: the host operations the result mentions that the base does not, found from the
+touched objects alone, when the result differs from the base only at the touched identities. -/
+theorem mem_newHostOps {base result : Snapshot} {t : Txn}
+    (hu : ∀ k, k ∉ t.touched → base.get? k = result.get? k) {op : EffId} :
+    op ∈ (analyse base result t).newHostOps ↔
+      Authority.isHostOp op = true ∧ result.hasRef op = true ∧ base.hasRef op = false := by
+  simp only [analyse, List.mem_filter, hostRefsAt, mem_sortedIds, List.mem_flatMap, Bool.not_eq_true']
+  constructor
+  · rintro ⟨⟨⟨id, hid, hm⟩, hh⟩, hb⟩
+    refine ⟨hh, ?_, hb⟩
+    rw [Snapshot.hasRef_iff]
+    cases hg : result.get? id with
+    | none => simp [hg] at hm
+    | some o =>
+      simp only [hg, List.mem_cons] at hm
+      rcases hm with rfl | hm
+      · exact .inl ⟨o, hg⟩
+      · exact .inr ⟨id, o, hg, hm⟩
+  · rintro ⟨hh, hr, hb⟩
+    refine ⟨⟨?_, hh⟩, hb⟩
+    rw [Snapshot.hasRef_iff] at hr
+    rcases hr with ⟨o, ho⟩ | ⟨k, o, ho, hd⟩
+    · by_cases hk : op ∈ t.touched
+      · exact ⟨op, hk, by simp [ho]⟩
+      · exfalso
+        have : base.hasRef op = true := by
+          rw [Snapshot.hasRef_iff]; exact .inl ⟨o, by rw [hu op hk]; exact ho⟩
+        rw [hb] at this; simp at this
+    · by_cases hk : k ∈ t.touched
+      · exact ⟨k, hk, by simp [ho, hd]⟩
+      · exfalso
+        have : base.hasRef op = true := by
+          rw [Snapshot.hasRef_iff]; exact .inr ⟨k, o, by rw [hu k hk]; exact ho, hd⟩
+        rw [hb] at this; simp at this
 
 /-! ## Obligations -/
 
@@ -278,8 +319,25 @@ def preview (V : Verifier) (base : Snapshot) (t : Txn) : Preview :=
   let r := applyOps base t.ops
   let an := analyse base r t
   let obs := obligations base r t an
-  { result := r, diff := diff base r, problems := problems base t, analysis := an,
+  { result := r, diff := diffTouched base r t.touched, problems := problems base t, analysis := an,
     obligations := obs, verified := verify V r t obs }
+
+/-- Every difference between the base and the result lies among the identities the transaction touches. -/
+theorem applyOps_diff_touched (base : Snapshot) (t : Txn) (k : ObjId)
+    (h : base.get? k ≠ (applyOps base t.ops).get? k) : k ∈ t.touched := by
+  by_cases hk : k ∈ t.touched
+  · exact hk
+  · exfalso
+    apply h
+    rw [applyOps_get_untouched base t.ops]
+    intro op hop e
+    exact hk (e ▸ Txn.mem_touched hop)
+
+/-- **The preview's diff is the diff** between the base and the result (found from the touched
+identities alone). -/
+theorem preview_diff (V : Verifier) (base : Snapshot) (t : Txn) :
+    (preview V base t).diff = diff base (applyOps base t.ops) :=
+  diffTouched_eq (applyOps_diff_touched base t)
 
 /-- Preview against the transaction's base revision (no state change). -/
 def previewIn (V : Verifier) (s : Store) (t : Txn) : Except Rejection Preview :=

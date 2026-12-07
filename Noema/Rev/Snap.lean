@@ -135,6 +135,128 @@ theorem diff_complete {a b : Snapshot} {k : ObjId} (h : k ∈ changedIds a b) :
       simp only [decide_eq_true_eq]
       intro hxy; subst hxy; exact h rfl
 
+/-! ### The diff from the touched identities (WG-6473)
+
+When the identities where two snapshots differ are known to lie in a list (the identities a transaction
+writes), the diff is found by looking at those identities alone: the cost is the size of the list, not of the
+snapshots.  The list is put in identity order first, as the snapshots' own keys are. -/
+
+theorem lookup_isSome_iff' {β : Type} {k : String} : ∀ {l : List (String × β)},
+    (l.lookup k).isSome = true ↔ k ∈ l.map Prod.fst
+  | [] => by simp [List.lookup]
+  | (k', v) :: rest => by
+    by_cases hk : k = k'
+    · subst hk; simp [List.lookup]
+    · have hb : (k == k') = false := by simp [hk]
+      simp only [List.lookup, hb, List.map_cons, List.mem_cons, hk, false_or]
+      exact lookup_isSome_iff'
+
+/-- The identities of `ids` in identity order, each once. -/
+def sortedIds (ids : List ObjId) : List ObjId :=
+  (ids.foldl (fun (m : OMap Unit) k => m.insert k ()) OMap.empty).toList.map Prod.fst
+
+theorem foldl_insert_keys : ∀ (ids : List ObjId) (m : OMap Unit) (k : ObjId),
+    k ∈ (ids.foldl (fun (m : OMap Unit) k => m.insert k ()) m).toList.map Prod.fst ↔
+      k ∈ ids ∨ k ∈ m.toList.map Prod.fst
+  | [], m, k => by simp
+  | a :: ids, m, k => by
+    simp only [List.foldl_cons, List.mem_cons]
+    rw [foldl_insert_keys ids (m.insert a ()) k]
+    have : k ∈ (m.insert a ()).toList.map Prod.fst ↔ k = a ∨ k ∈ m.toList.map Prod.fst := by
+      rw [← lookup_isSome_iff', ← lookup_isSome_iff']
+      by_cases hk : k = a
+      · subst hk
+        have : (m.insert k ()).toList.lookup k = some () := by
+          rw [OMap.toList_insert]; exact lookup_insertL_self k () _
+        rw [this]; simp
+      · have : (m.insert a ()).toList.lookup k = m.toList.lookup k := by
+          rw [OMap.toList_insert]; exact lookup_insertL_ne () hk _
+        rw [this]; simp [hk]
+    rw [this]
+    constructor
+    · rintro (h | h | h)
+      · exact Or.inl (Or.inr h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inr h
+    · rintro ((h | h) | h)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inl h
+      · exact Or.inr (Or.inr h)
+
+theorem mem_sortedIds {ids : List ObjId} {k : ObjId} : k ∈ sortedIds ids ↔ k ∈ ids := by
+  unfold sortedIds
+  rw [foldl_insert_keys]
+  simp
+
+theorem sortedIds_pairwise (ids : List ObjId) : (sortedIds ids).Pairwise (· < ·) :=
+  OMap.sorted _
+
+/-- Two strictly increasing lists with the same members are equal. -/
+theorem eq_of_sorted_mem {l1 l2 : List ObjId} (h1 : l1.Pairwise (· < ·)) (h2 : l2.Pairwise (· < ·))
+    (h : ∀ x, x ∈ l1 ↔ x ∈ l2) : l1 = l2 := by
+  have n1 : l1.Nodup := h1.imp fun hab e => by subst e; exact Std.lt_irrefl hab
+  have n2 : l2.Nodup := h2.imp fun hab e => by subst e; exact Std.lt_irrefl hab
+  exact List.Perm.eq_of_pairwise (fun a b _ _ hab hba => (Std.lt_irrefl (Std.lt_trans hab hba)).elim)
+    h1 h2 ((List.perm_ext_iff_of_nodup n1 n2).2 h)
+
+/-- The diff, from the identities (`ids`) where the snapshots may differ. -/
+def diffTouched (a b : Snapshot) (ids : List ObjId) : Diff :=
+  let ts := sortedIds ids
+  { added := ts.filter fun k => (a.get? k).isNone && (b.get? k).isSome
+    removed := ts.filter fun k => (b.get? k).isNone && (a.get? k).isSome
+    changed := ts.filter fun k =>
+      match a.get? k, b.get? k with
+      | some x, some y => decide (x ≠ y)
+      | _, _ => false }
+
+theorem keys_pairwise (s : Snapshot) : s.keys.Pairwise (· < ·) := s.wf
+
+/-- **The diff from the touched identities is the diff**, when every difference lies among them. -/
+theorem diffTouched_eq {a b : Snapshot} {ids : List ObjId}
+    (hcov : ∀ k, a.get? k ≠ b.get? k → k ∈ ids) : diffTouched a b ids = diff a b := by
+  have hS := sortedIds_pairwise ids
+  unfold diffTouched diff
+  simp only [Diff.mk.injEq]
+  refine ⟨?_, ?_, ?_⟩
+  · apply eq_of_sorted_mem (hS.sublist (List.filter_sublist ..)) ((keys_pairwise b).sublist (List.filter_sublist ..))
+    intro k
+    simp only [List.mem_filter, mem_sortedIds, Bool.and_eq_true, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none, ne_eq]
+    constructor
+    · rintro ⟨_, ha, hb⟩
+      refine ⟨(b.get?_isSome_iff k).1 ?_, by simpa using ha⟩
+      cases hg : b.get? k with
+      | none => exact absurd hg hb
+      | some o => rfl
+    · rintro ⟨hk, ha⟩
+      have hb : b.get? k ≠ none := by
+        intro hn; have := (b.get?_isSome_iff k).2 hk; simp [hn] at this
+      refine ⟨hcov k (by intro h; rw [ha] at h; exact hb h.symm), by simpa using ha, hb⟩
+  · apply eq_of_sorted_mem (hS.sublist (List.filter_sublist ..)) ((keys_pairwise a).sublist (List.filter_sublist ..))
+    intro k
+    simp only [List.mem_filter, mem_sortedIds, Bool.and_eq_true, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none, ne_eq]
+    constructor
+    · rintro ⟨_, hb, ha⟩
+      refine ⟨(a.get?_isSome_iff k).1 ?_, by simpa using hb⟩
+      cases hg : a.get? k with
+      | none => exact absurd hg ha
+      | some o => rfl
+    · rintro ⟨hk, hb⟩
+      have ha : a.get? k ≠ none := by
+        intro hn; have := (a.get?_isSome_iff k).2 hk; simp [hn] at this
+      refine ⟨hcov k (by intro h; rw [hb] at h; exact ha h), by simpa using hb, ha⟩
+  · apply eq_of_sorted_mem (hS.sublist (List.filter_sublist ..)) ((keys_pairwise a).sublist (List.filter_sublist ..))
+    intro k
+    simp only [List.mem_filter, mem_sortedIds]
+    constructor
+    · rintro ⟨_, hp⟩
+      refine ⟨?_, hp⟩
+      cases hg : a.get? k with
+      | none => simp [hg] at hp
+      | some o => exact Snapshot.mem_keys_of_get? hg
+    · rintro ⟨_, hp⟩
+      refine ⟨hcov k ?_, hp⟩
+      cases ha : a.get? k <;> cases hb : b.get? k <;> simp_all
+
 /-! ## Snapshots of finite object maps -/
 
 /-- One step of `buildSnap`. -/
