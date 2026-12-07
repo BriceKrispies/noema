@@ -677,6 +677,20 @@ static int noema_dv_vkfail(noema_dv_error *error, uint32_t phase, int32_t result
 #define VKD(name, ...) noema_vk##name(s->cache, s->device, __VA_ARGS__)
 #define VKC(name, ...) noema_vk##name(s->cache, s->command, __VA_ARGS__)
 
+/* Whole-process time counters (logged every 100 windows): the fence wait, the submit, copies into the
+ * staging area, file reads made by the machine, and the work between commands. */
+int __stdcall noema_dvc_qpc(long long *) __asm__("QueryPerformanceCounter");
+int __stdcall noema_dvc_qpf(long long *) __asm__("QueryPerformanceFrequency");
+static uint64_t noema_dvc_us(void)
+{
+  long long f, t;
+  noema_dvc_qpf(&f); noema_dvc_qpc(&t);
+  return (uint64_t)t / (uint64_t)f * 1000000ull + (uint64_t)t % (uint64_t)f * 1000000ull / (uint64_t)f;
+}
+uint64_t noema_dv_us_marshal, noema_dv_marshal_bytes, noema_dv_us_command, noema_dv_first_us, noema_dv_commands;
+static uint64_t noema_dv_us_fence, noema_dv_us_submit, noema_dv_us_stagecopy, noema_dv_stagecopy_bytes,
+  noema_dv_us_readat, noema_dv_readat_bytes, noema_dv_fences;
+
 /* ------------------------------------------------------------------------ */
 /* The plan cursor                                                            */
 /* ------------------------------------------------------------------------ */
@@ -1048,11 +1062,20 @@ static int noema_dv_cb_submit(noema_dv_session *s, noema_dv_error *error, uint32
   submit.sType = NOEMA_DV_ST_SUBMIT_INFO;
   submit.commandBufferCount = 1;
   submit.pCommandBuffers = commands;
-  result = noema_vkQueueSubmit(s->cache, s->queue, 1, &submit, s->fence);
+  {
+    uint64_t t0 = noema_dvc_us();
+    result = noema_vkQueueSubmit(s->cache, s->queue, 1, &submit, s->fence);
+    noema_dv_us_submit += noema_dvc_us() - t0;
+  }
   if (result != NOEMA_DV_SUCCESS) {
     return noema_dv_vkfail(error, phase, result, index);
   }
-  result = VKD(WaitForFences, 1, &s->fence, 1, NOEMA_DV_FENCE_WAIT_FOREVER);
+  {
+    uint64_t t0 = noema_dvc_us();
+    result = VKD(WaitForFences, 1, &s->fence, 1, NOEMA_DV_FENCE_WAIT_FOREVER);
+    noema_dv_us_fence += noema_dvc_us() - t0;
+    noema_dv_fences += 1;
+  }
   if (result != NOEMA_DV_SUCCESS) {
     return noema_dv_vkfail(error, phase, result, index);
   }
@@ -2822,9 +2845,16 @@ static int noema_dv_texture_write(noema_dv_session *s, const noema_dv_texture *t
     return 1;
   }
   if (memory != NULL) {
+    uint64_t t0 = noema_dvc_us();
     memcpy(s->staging_ptr + at, memory, (size_t)span);
-  } else if (noema_dv_read_at(file, file_offset, s->staging_ptr + at, span) != 0) {
-    return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, index);
+    noema_dv_us_stagecopy += noema_dvc_us() - t0;
+    noema_dv_stagecopy_bytes += span;
+  } else {
+    uint64_t t0 = noema_dvc_us();
+    int bad = noema_dv_read_at(file, file_offset, s->staging_ptr + at, span) != 0;
+    noema_dv_us_readat += noema_dvc_us() - t0;
+    noema_dv_readat_bytes += span;
+    if (bad) return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, index);
   }
   /* Pack the rows tight, in place: a destination row never lies after its source row. */
   for (plane = 0; plane < size[2]; plane += 1) {
@@ -2898,7 +2928,12 @@ static int noema_dv_op_write_host(noema_dv_session *s, noema_dv_cur *c, noema_dv
 
     failed = noema_dv_stage(s, chunk, 1, &at, error, phase, (uint32_t)id);
     if (failed == 0) {
-      memcpy(s->staging_ptr + at, data + done, (size_t)chunk);
+      {
+        uint64_t t0 = noema_dvc_us();
+        memcpy(s->staging_ptr + at, data + done, (size_t)chunk);
+        noema_dv_us_stagecopy += noema_dvc_us() - t0;
+        noema_dv_stagecopy_bytes += chunk;
+      }
       region.srcOffset = at;
       region.dstOffset = offset + done;
       region.size = chunk;
@@ -2974,6 +3009,21 @@ typedef struct {
 } noema_dv_pmc;
 static uint64_t noema_dv_readbacks, noema_dv_readback_bytes, noema_dv_windows_seen;
 uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
+static void noema_dv_process_times(void)
+{
+  typedef int (__stdcall *fn_t)(void *, void *, void *, void *, void *);
+  static fn_t fn;
+  static int looked;
+  uint64_t c, e, k, u;
+  if (!looked) {
+    void *module = (void *)GetModuleHandleA("kernel32.dll");
+    looked = 1;
+    fn = module == NULL ? NULL : (fn_t)(void *)GetProcAddress((HMODULE)module, "GetProcessTimes");
+  }
+  if (fn != NULL && fn(GetCurrentProcess(), &c, &e, &k, &u) != 0) {
+    noema_dv_log(" process: user %llu us, kernel %llu us\n", u / 10, k / 10, 0, 0);
+  }
+}
 static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
 {
   typedef int (__stdcall *noema_dv_pmc_fn)(void *process, noema_dv_pmc *counters, uint32_t size);
@@ -2997,6 +3047,18 @@ static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
                s == NULL ? 0 : (uint64_t)s->view_count, noema_dv_readbacks, noema_dv_readback_bytes);
   noema_dv_log(" time: files %llu us for %llu bytes;",noema_dv_us_files, noema_dv_bytes_in, 0, 0);
   noema_dv_log(" lean %llu us, machine %llu us, plan words %llu, lean calls %llu\n", noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps);
+  {
+    uint64_t wall = noema_dv_first_us == 0 ? 0 : noema_dvc_us() - noema_dv_first_us;
+    uint64_t cmd = noema_dv_us_command;
+    noema_dv_log(" whole: wall %llu us since the first command, in commands %llu us, between commands %llu us, commands %llu\n", wall, cmd, wall > cmd ? wall - cmd : 0, noema_dv_commands);
+    noema_dv_log(" glue: marshalling %llu us for %llu bytes (arrays to and from bytes, plan words)\n", noema_dv_us_marshal, noema_dv_marshal_bytes, 0, 0);
+    noema_dv_log(" machine: fence waits %llu us over %llu waits, submits %llu us, staging copies %llu us", noema_dv_us_fence, noema_dv_fences, noema_dv_us_submit, noema_dv_us_stagecopy);
+    noema_dv_log(" for %llu bytes, file reads %llu us for %llu bytes\n", noema_dv_stagecopy_bytes, noema_dv_us_readat, noema_dv_readat_bytes, 0);
+  }
+  noema_dv_log(" gc: mark %llu us over %llu bytes scanned, sweep %llu us over %llu slots,", st_mark_us, st_mark_bytes, st_sweep_us, st_sweep_slots);
+  noema_dv_log(" allocated %llu bytes\n", st_alloc_bytes, 0, 0, 0);
+  noema_dv_log(" copies: %llu bytes in %llu array/bytes copies, %llu array re-rootings over %llu steps\n", st_cp_bytes, st_cp_n, st_reroots, st_reroot_steps);
+  noema_dv_process_times();
   noema_dv_log(" collector: footprint %llu live after the last collection %llu, collections %llu, deepest stack met %llu\n", (uint64_t)gc_footprint(), (uint64_t)gc_live, (uint64_t)st_ncoll, (uint64_t)st_peak_stack);
 }
 

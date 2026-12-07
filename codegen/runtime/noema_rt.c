@@ -188,6 +188,15 @@ void nrt_root(V *cell) {
  * much the collector kept alive after its collections, the memory it held then, the deepest stack
  * a collection met, and the memory it held at exit. */
 static size_t st_ncoll = 0, st_peak_live = 0, st_peak_fp = 0, st_peak_stack = 0;
+/* Whole-process counters the device log prints every 100 windows: collector time and volume, bytes
+ * copied by array and bytes primitives, and array re-rootings. */
+static uint64_t st_mark_us = 0, st_sweep_us = 0, st_mark_bytes = 0, st_sweep_slots = 0, st_alloc_bytes = 0,
+  st_cp_bytes = 0, st_cp_n = 0, st_reroots = 0, st_reroot_steps = 0;
+#define CPNOTE(n) (st_cp_n++, st_cp_bytes += (uint64_t)(n))
+/* The time source of the counters is set by a host that has one (the device glue); without it the
+ * collector's times read zero, and a program carries no clock import. */
+static uint64_t (*nrt_clock_us)(void) = NULL;
+static uint64_t nrt_now_us(void) { return nrt_clock_us == NULL ? 0 : nrt_clock_us(); }
 static size_t gc_footprint(void) {
   size_t fp = gc_nchunks * GC_CHUNK, i;
   for (i = 0; i < gc_nlarge; i++) fp += gc_large[i].n;
@@ -350,6 +359,7 @@ static void gc_drain(void) {
   while (gc_nstk > 0) {
     GcItem it = gc_stk[--gc_nstk];
     size_t off;
+    st_mark_bytes += it.n;
     for (off = 0; off + 8 <= it.n; off += 8) gc_mark_word(*(uintptr_t *)(it.p + off));
   }
 }
@@ -361,6 +371,7 @@ static void gc_sweep(void) {
   for (k = 0; k < gc_nchunks; k++) {
     GcChunk *c = gc_chunks[k];
     c->free = NULL;
+    st_sweep_slots += c->fresh;
     for (i = c->fresh; i > 0; i--) {
       size_t j = i - 1;
       uint8_t *slot = c->base + j * c->esz;
@@ -396,17 +407,23 @@ static void gc_collect(void) {
   volatile uintptr_t here = 0;
   uintptr_t lo, a;
   size_t r;
+  uint64_t t0 = nrt_now_us(), t1;
   setjmp(jb);
   lo = (uintptr_t)&here;
   if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
+  st_mark_bytes += nrt_stack_base - (lo & ~(uintptr_t)7);
   for (a = lo & ~(uintptr_t)7; a < nrt_stack_base; a += 8) gc_mark_word(*(uintptr_t *)a);
   for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
   for (r = 0; r < gc_ndyn; r++) gc_mark_word((uintptr_t)*gc_dyn[r]);
   gc_drain();
+  t1 = nrt_now_us();
   gc_sweep();
+  st_alloc_bytes += gc_since;
   gc_since = 0;
   gc_threshold = NRT_GC_FACTOR * gc_live > gc_base ? NRT_GC_FACTOR * gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
+  st_mark_us += t1 - t0;
+  st_sweep_us += nrt_now_us() - t1;
 }
 
 /* zeroed memory of n bytes in the collected heap */
@@ -663,7 +680,7 @@ static void bytes_reroot(BCell *c) {
     BCell *d = path[i - 1], *n = d->next;
     uint8_t *D = n->data;
     uint8_t tmp[16];
-    memcpy(tmp, D + d->idx, (size_t)d->k);
+    memcpy(tmp, D + d->idx, (size_t)d->k); CPNOTE((size_t)d->k);
     memcpy(D + d->idx, d->saved, (size_t)d->k);
     memcpy(n->saved, tmp, (size_t)d->k);
     n->diff = 1;
@@ -2057,7 +2074,7 @@ V nrt_p_bytesSet(uint64_t kcode, V b, V off, V v) {
   if (!(o >= 0 && (uint64_t)o + k <= n)) failp(bytes_oob);
   cb = BC(b);
   D = cb->data;
-  memcpy(saved, D + o, (size_t)k);
+  memcpy(saved, D + o, (size_t)k); CPNOTE((size_t)k);
   for (i = 0; i < k; i++) D[(uint64_t)o + i] = (uint8_t)(x >> (8 * i));
   nb = bytes_new(D, n);
   cb->diff = 1;
@@ -2076,7 +2093,7 @@ V nrt_p_bytesSlice(V b, V off, V len) {
   if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp(bytes_oob);
   c = (uint8_t *)gc_alloc((size_t)l + 1);
   if (c == NULL) die("out of memory");
-  if (l) memcpy(c, p + o, (size_t)l);
+  if (l) memcpy(c, p + o, (size_t)l); CPNOTE((size_t)l);
   c[l] = 0;
   return nrt_mk_bytes(c, (uint64_t)l);
 }
@@ -2085,8 +2102,8 @@ V nrt_p_bytesConcat(V a, V b) {
   const uint8_t *pa = bytesof(a, &na), *pb = bytesof(b, &nb);
   uint8_t *c = (uint8_t *)gc_alloc(na + nb + 1);
   if (c == NULL) die("out of memory");
-  if (na) memcpy(c, pa, na);
-  if (nb) memcpy(c + na, pb, nb);
+  if (na) memcpy(c, pa, na); CPNOTE(na);
+  if (nb) memcpy(c + na, pb, nb); CPNOTE(nb);
   c[na + nb] = 0;
   return nrt_mk_bytes(c, na + nb);
 }
@@ -2119,6 +2136,7 @@ static void arr_reroot(V a) {
   V *stk = local;
   size_t n = 0, cap = 32;
   V cur = a;
+  st_reroots++;
   while (O(cur)->q != NULL) {
     if (n == cap) {
       V *g = (V *)malloc(2 * cap * sizeof(V));
@@ -2127,7 +2145,7 @@ static void arr_reroot(V a) {
       if (stk != local) free(stk);
       stk = g; cap *= 2;
     }
-    stk[n++] = cur;
+    stk[n++] = cur; st_reroot_steps++;
     cur = (V)O(cur)->q;
   }
   while (n > 0) {
@@ -2139,11 +2157,11 @@ static void arr_reroot(V a) {
     if (desc == ARR_TRUNC) {
       uint64_t k = R->n1 - D->n1;
       V *saved = (V *)gc_alloc((k ? k : 1) * sizeof(V));
-      memcpy(saved, (V *)buf + D->n1, k * sizeof(V));
+      memcpy(saved, (V *)buf + D->n1, k * sizeof(V)); CPNOTE(k * sizeof(V));
       R->n2 = ARR_EXT; R->p = (uint8_t *)saved;
     } else if (desc == ARR_EXT) {
       uint64_t k = D->n1 - R->n1;
-      memcpy((V *)buf + R->n1, (V *)D->p, k * sizeof(V));
+      memcpy((V *)buf + R->n1, (V *)D->p, k * sizeof(V)); CPNOTE(k * sizeof(V));
       R->n2 = ARR_TRUNC; R->p = NULL;
     } else {
       V now = ((V *)buf)[desc];
@@ -2174,7 +2192,7 @@ V nrt_p_arrEmpty(void) { return arr_new(0); }
 /* an array holding the n values at `items` (one allocation, not one per element) */
 V nrt_arr_from(const V *items, uint64_t n) {
   V r = arr_new(n);
-  if (n) memcpy(O(r)->p, items, n * sizeof(V));
+  if (n) memcpy(O(r)->p, items, n * sizeof(V)); CPNOTE(n * sizeof(V));
   O(r)->n1 = n;
   return r;
 }
@@ -2201,7 +2219,7 @@ V nrt_p_arrPush(V a, V x) {
     return arr_grown(a, n + 1);
   }
   r = arr_new(n < 4 ? 8 : 2 * n);
-  if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V));
+  if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V)); CPNOTE(n * sizeof(V));
   ((V *)O(r)->p)[n] = x;
   O(r)->n1 = n + 1;
   return r;
@@ -2233,7 +2251,7 @@ V nrt_p_arrSlice(V a, V off, V len) {
   V r;
   if (!(o >= 0 && l >= 0 && (uint64_t)o + (uint64_t)l <= n)) failp(arr_oob);
   r = arr_new((uint64_t)l);
-  if (l) memcpy(O(r)->p, arr_items(a) + o, (size_t)l * sizeof(V));
+  if (l) memcpy(O(r)->p, arr_items(a) + o, (size_t)l * sizeof(V)); CPNOTE((size_t)l * sizeof(V));
   O(r)->n1 = (uint64_t)l;
   return r;
 }
@@ -2276,7 +2294,7 @@ V nrt_p_arrMapK(V a, V f, V i, V out, V y) {
     r = arr_grown(out, m + 1);
   } else {
     r = arr_new(need);
-    if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
+    if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V)); CPNOTE(m * sizeof(V));
     ((V *)O(r)->p)[m] = y;
     O(r)->n1 = m + 1;
   }
