@@ -124,11 +124,11 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 * Models take pure closures; a closure that writes its captures goes to the `@heap` variant (below), and an iterator that
   holds one is an `IterH`.
 * The str-pattern, `Hash`, `debug_struct_fieldN_finish` and `SliceIndex` conflicts are settled as WG-6442's NAMING.md says.
-* Not yet lowered: `get_mut`, `last_mut`, `iter_mut`, the entry API, the `Debug` builders holding `&mut Formatter`, and
-  types that store a `&mut` field (`type:mut-reference`): they need the encoding of a stored `&mut` as the referent's
-  value moved into the struct with the final value written back to the original place when the borrow ends.
-* Open for the models: an iterator over a `Range`/`RangeInclusive` value (the `Range` type has no conversion to `Iter`),
-  `Default.default` and `FromIterator.from_iter` at generic std types, `From::from` at its generic item.
+* The returned-`&mut` encoding is WG-6442's `(referent, back)` (`plugins/rust/std/NAMING.md`); the translation confirms it
+  unchanged (section "Returned `&mut`" below). `SliceIndex.get_mut@<I>` is the dictionary of `get_mut`.
+* Open for the models: an `Option<&mut T>` consumed by `Option::into_iter`, `and_then`, `zip` or `filter` (the model of the
+  option does not carry the `back`), `Iterator::zip`/`find` over an iterator of `&mut`, and a `&mut` returned from a
+  workspace getter whose body is not a single field borrow (`facts_mut`, `arena_mut`, `heap_mut`): each is a named refusal.
 
 ## Stateful closures: the `@heap` variants (WG-6441; the variants are WG-6442's, `plugins/rust/std/NAMING.md`)
 
@@ -143,10 +143,10 @@ cell. At the call site (`Fn.lean`, `heapCall`):
 * the heap is the last argument and the last result component; the in-out arguments of the item come back before it; the
   final environment of each closure is read out of its cell and assigned to the captured places when the call returns.
 
-The cell is read back when the call returns, so a closure that must outlive the call (a lazy iterator the result holds)
-is refused as `call:closure-escapes`. Letting the cell live from the closure's creation to the end of its borrow (the
-last use of the closure or of anything that holds it, found from the liveness the translation already computes) is the
-rule that removes that refusal; the whole-environment design is unchanged by it.
+A closure that a lazy iterator holds outlives the call that creates the iterator. Its environment cell is allocated at
+that call (`CellSlot` kind 0, a pseudo-local holding the cell id, carried by every value that holds the iterator) and read
+back to the captured places after the last call that uses the iterator or anything holding it (`syncCells`); only an
+iterator that leaves the body (returned, written into a place the caller sees) is `call:closure-escapes`.
 Bodies that pass such a closure to a std item thread the heap. `slice::get` takes the `get` of `SliceIndex`, the indexing
 operators the `index`; a dictionary helper is named by the trait's last path segment and the type it is at
 (`rust.std.h.dict.SliceIndex.index@u64`, generic over the element).
@@ -156,7 +156,17 @@ operators the `index`; a dictionary helper is named by the trait's last path seg
 A call whose result is a `&mut` into an argument is lowered as an alias of a place, not a call: the result is the place
 read, a write through it writes the place. Provided: `Vec::deref_mut` (the vector), `Vec::index_mut` and
 `<[T; N]>::index_mut` with an integer index (that element), and any non-generic getter of the same crate whose body
-returns a borrow of `(*self).a.b` (the field). Not yet lowered: `get_mut`, `last_mut`, `iter_mut`, the entry API, and
-getters that return a stored `&mut` field of a struct that itself holds `&mut` fields (`type:mut-reference`).
+returns a borrow of `(*self).a.b` (the field).
+
+Any other call that returns a `&mut` derived from an argument (the item's signature shares a lifetime between that
+argument and the result: `get_mut`, `last_mut`, `iter_mut`, `Option::as_mut`, `get_or_insert_with`, `BTreeMap::get_mut`,
+`entry`, `Entry::or_insert`, `values_mut`, `debug_struct`, `DebugStruct::field`) is a call of a std model that returns
+`(r, back)`. The result goes to the destination local, `back` to a pseudo-local (`CellSlot` kind 1, its `tgt` the place of
+the borrowed argument, which is not an in-out component of that call). Whenever the destination local is assigned
+(a write through the reference, or the final state of a consuming method such as `IterMut::for_each` or
+`DebugStruct::finish`, which is passed in-out), the translation also assigns `tgt := back (local)`; chains compose because
+the target is itself such a local. A struct built from `&mut` parameters (`Cursor { total, .. }`) holds the places those
+arguments borrow, so a caller sees the struct's field writes land in them (`fieldHomes`, eager write-through, equivalent
+to writing back when the borrow ends).
 `vec_index` by an integer is the dictionary `array T -> int -> T` of `SliceIndex` (a panic out of range).
 `mem::drop` of a guard releases its cell like the drop of a guard.
