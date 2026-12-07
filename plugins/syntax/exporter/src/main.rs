@@ -22,6 +22,7 @@ const FORM_TOKEN: u64 = 0;
 const FORM_BRANCH: u64 = 1;
 const FORM_GAP: u64 = 2;
 const FORM_MISSING: u64 = 3;
+const FORM_REGION: u64 = 4;
 
 /// One plugin: a grammar, its claim rule and its pin.
 pub struct Plugin {
@@ -39,6 +40,14 @@ fn lang_tsx() -> Language { tree_sitter_typescript::LANGUAGE_TSX.into() }
 fn lang_cs() -> Language { tree_sitter_c_sharp::LANGUAGE.into() }
 fn lang_py() -> Language { tree_sitter_python::LANGUAGE.into() }
 fn lang_go() -> Language { tree_sitter_go::LANGUAGE.into() }
+fn lang_html() -> Language { tree_sitter_html::LANGUAGE.into() }
+fn lang_css() -> Language { tree_sitter_css::LANGUAGE.into() }
+fn lang_json() -> Language { tree_sitter_json::LANGUAGE.into() }
+fn lang_yaml() -> Language { tree_sitter_yaml::LANGUAGE.into() }
+fn lang_toml() -> Language { tree_sitter_toml_ng::LANGUAGE.into() }
+fn lang_markdown() -> Language { tree_sitter_md::LANGUAGE.into() }
+fn lang_sql() -> Language { tree_sitter_sequel::LANGUAGE.into() }
+fn lang_bash() -> Language { tree_sitter_bash::LANGUAGE.into() }
 
 /// The plugins. Each `name` is the grammar tag written into NSYN blobs.
 pub const PLUGINS: &[Plugin] = &[
@@ -49,6 +58,14 @@ pub const PLUGINS: &[Plugin] = &[
     Plugin { name: "csharp", language: lang_cs, languages: &[("c#", &["cs"])], crate_pin: "tree-sitter-c-sharp 0.23.5" },
     Plugin { name: "python", language: lang_py, languages: &[("python", &["py"])], crate_pin: "tree-sitter-python 0.25.0" },
     Plugin { name: "go", language: lang_go, languages: &[("go", &["go"])], crate_pin: "tree-sitter-go 0.25.0" },
+    Plugin { name: "html", language: lang_html, languages: &[("html", &["html", "htm"])], crate_pin: "tree-sitter-html 0.23.2" },
+    Plugin { name: "css", language: lang_css, languages: &[("css", &["css"])], crate_pin: "tree-sitter-css 0.25.0" },
+    Plugin { name: "json", language: lang_json, languages: &[("json", &["json", "jsonc"])], crate_pin: "tree-sitter-json 0.24.8" },
+    Plugin { name: "yaml", language: lang_yaml, languages: &[("yaml", &["yaml", "yml"])], crate_pin: "tree-sitter-yaml 0.7.1" },
+    Plugin { name: "toml", language: lang_toml, languages: &[("toml", &["toml"])], crate_pin: "tree-sitter-toml-ng 0.7.0" },
+    Plugin { name: "markdown", language: lang_markdown, languages: &[("markdown", &["md", "markdown"])], crate_pin: "tree-sitter-md 0.3.2" },
+    Plugin { name: "sql", language: lang_sql, languages: &[("sql", &["sql"])], crate_pin: "tree-sitter-sequel 0.3.13" },
+    Plugin { name: "bash", language: lang_bash, languages: &[("shell", &["sh", "bash"])], crate_pin: "tree-sitter-bash 0.25.1" },
 ];
 
 /// The plugin that claims a path by its extension.
@@ -84,7 +101,7 @@ fn put_bytes(out: &mut Vec<u8>, b: &[u8]) {
     out.extend_from_slice(b);
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone)]
 pub struct Counts {
     pub nodes: u64,
     pub tokens: u64,
@@ -93,19 +110,387 @@ pub struct Counts {
     pub missing: u64,
     pub errors: u64,
     pub nonblank_gaps: u64,
+    /// the regions of the file (its own and those of its nested regions)
+    pub regions: u64,
+    /// one line per region: `REGION <plugin> <lo>..<hi>` (parsed) or `UNKNOWN <plugin> <lo>..<hi> <reason>` (kept as bytes)
+    pub listing: Vec<String>,
+}
+
+/// One segment of a decoding map: `Plain(n)` is `n` bytes the host and the decoded text share; `Esc(d, host)` is a
+/// host span of `host` bytes that the decoded text shows as `d` bytes (an entity, an escape, a placeholder, or a
+/// synthetic wrapper whose host bytes are empty).
+#[derive(Clone, Debug)]
+pub enum Seg {
+    Plain(usize),
+    Esc(usize, Vec<u8>),
+}
+
+/// A region the host hands to another plugin: the host bytes `[lo, hi)` are replaced by the child's tree.
+/// `decoded` is the text the child parses (`None`: the host's own bytes, parsed in place with absolute offsets).
+pub struct Plan {
+    pub child: &'static Plugin,
+    pub lo: usize,
+    pub hi: usize,
+    pub decoded: Option<Vec<u8>>,
+    pub map: Vec<Seg>,
+}
+
+/// Builds a decoding map and the decoded text together.
+#[derive(Default)]
+struct MapBuilder {
+    decoded: Vec<u8>,
+    segs: Vec<Seg>,
+}
+
+impl MapBuilder {
+    fn plain(&mut self, b: &[u8]) {
+        if b.is_empty() {
+            return;
+        }
+        self.decoded.extend_from_slice(b);
+        if let Some(Seg::Plain(n)) = self.segs.last_mut() {
+            *n += b.len();
+        } else {
+            self.segs.push(Seg::Plain(b.len()));
+        }
+    }
+    fn esc(&mut self, dec: &[u8], host: &[u8]) {
+        self.decoded.extend_from_slice(dec);
+        self.segs.push(Seg::Esc(dec.len(), host.to_vec()));
+    }
+}
+
+/// `Ok(None)`: not a region site.  `Err`: a region site the plugin cannot decode, kept as bytes and listed.
+type Site = Result<Option<Plan>, String>;
+
+fn kids(n: Node) -> Vec<Node> {
+    let mut c = n.walk();
+    n.children(&mut c).collect()
+}
+
+fn kid_of_kind<'t>(n: Node<'t>, kind: &str) -> Option<Node<'t>> {
+    kids(n).into_iter().find(|c| c.kind() == kind)
+}
+
+fn text_of<'a>(src: &'a [u8], n: Node) -> &'a [u8] {
+    &src[n.start_byte()..n.end_byte()]
+}
+
+/// The value of attribute `name` on a start tag (the raw text of its value, entities not decoded).
+fn attr_text(tag: Node, src: &[u8], name: &str) -> Option<Vec<u8>> {
+    for a in kids(tag).into_iter().filter(|c| c.kind() == "attribute") {
+        let Some(nm) = kid_of_kind(a, "attribute_name") else { continue };
+        if !text_of(src, nm).eq_ignore_ascii_case(name.as_bytes()) {
+            continue;
+        }
+        let value = kids(a).into_iter().find_map(|c| match c.kind() {
+            "attribute_value" => Some(c),
+            "quoted_attribute_value" => kid_of_kind(c, "attribute_value"),
+            _ => None,
+        });
+        return Some(value.map(|v| text_of(src, v).to_vec()).unwrap_or_default());
+    }
+    None
+}
+
+fn lower_trim(b: Option<Vec<u8>>) -> String {
+    String::from_utf8_lossy(&b.unwrap_or_default()).trim().to_ascii_lowercase()
+}
+
+fn identity_plan(child: &'static Plugin, lo: usize, hi: usize) -> Site {
+    if lo == hi {
+        return Ok(None);
+    }
+    Ok(Some(Plan { child, lo, hi, decoded: None, map: vec![Seg::Plain(hi - lo)] }))
+}
+
+fn push_utf8(out: &mut Vec<u8>, code: u32) -> Result<(), String> {
+    let c = char::from_u32(code).ok_or_else(|| format!("code point {code:#x} is not a character"))?;
+    let mut buf = [0u8; 4];
+    out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+    Ok(())
+}
+
+/// Entity decoding of an HTML attribute value: named entities of the HTML core set, decimal and hexadecimal
+/// references.  An entity it does not know, or `&` followed by a name without `;`, is an error (kept as bytes).
+fn decode_entities(raw: &[u8], m: &mut MapBuilder) -> Result<(), String> {
+    let mut i = 0;
+    let mut plain_from = 0;
+    while i < raw.len() {
+        if raw[i] != b'&' {
+            i += 1;
+            continue;
+        }
+        let end = raw[i..].iter().position(|&c| c == b';').map(|p| i + p);
+        let Some(end) = end else {
+            if raw.get(i + 1).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'#') {
+                return Err("entity without a closing semicolon".into());
+            }
+            i += 1;
+            continue;
+        };
+        let name = &raw[i + 1..end];
+        if name.is_empty() || name.len() > 32 || !name.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'#') {
+            i += 1;
+            continue;
+        }
+        let mut dec = Vec::new();
+        if name[0] == b'#' {
+            let (digits, radix) = if name.get(1).is_some_and(|c| *c == b'x' || *c == b'X') { (&name[2..], 16) } else { (&name[1..], 10) };
+            let code = u32::from_str_radix(std::str::from_utf8(digits).unwrap_or(""), radix)
+                .map_err(|_| format!("bad numeric entity {}", String::from_utf8_lossy(&raw[i..=end])))?;
+            push_utf8(&mut dec, code)?;
+        } else {
+            let s: &[u8] = match name {
+                b"amp" => b"&",
+                b"lt" => b"<",
+                b"gt" => b">",
+                b"quot" => b"\"",
+                b"apos" => b"'",
+                b"nbsp" => "\u{a0}".as_bytes(),
+                _ => return Err(format!("entity {} is not in the decoding table", String::from_utf8_lossy(&raw[i..=end]))),
+            };
+            dec.extend_from_slice(s);
+        }
+        m.plain(&raw[plain_from..i]);
+        m.esc(&dec, &raw[i..=end]);
+        i = end + 1;
+        plain_from = i;
+    }
+    m.plain(&raw[plain_from..]);
+    Ok(())
+}
+
+/// Decoding of a JavaScript template-literal body (the cooked value): the escapes of the language, and the
+/// substitutions `${...}`, which the child sees as the placeholder `x` (their host bytes are kept by the map).
+fn decode_template(raw: &[u8], holes: &[(usize, usize)], m: &mut MapBuilder) -> Result<(), String> {
+    let mut i = 0;
+    let mut plain_from = 0;
+    let mut hole_iter = holes.iter().peekable();
+    while i < raw.len() {
+        if let Some(&&(hs, he)) = hole_iter.peek() {
+            if i == hs {
+                m.plain(&raw[plain_from..i]);
+                m.esc(b"x", &raw[hs..he]);
+                i = he;
+                plain_from = i;
+                hole_iter.next();
+                continue;
+            }
+        }
+        if raw[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        let next = *raw.get(i + 1).ok_or("a backslash at the end of a template")?;
+        let mut dec = Vec::new();
+        let len = match next {
+            b'\\' | b'`' | b'$' | b'\'' | b'"' => {
+                dec.push(next);
+                2
+            }
+            b'n' => { dec.push(b'\n'); 2 }
+            b't' => { dec.push(b'\t'); 2 }
+            b'r' => { dec.push(b'\r'); 2 }
+            b'b' => { dec.push(0x08); 2 }
+            b'v' => { dec.push(0x0b); 2 }
+            b'f' => { dec.push(0x0c); 2 }
+            b'0' if !raw.get(i + 2).is_some_and(|c| c.is_ascii_digit()) => { dec.push(0); 2 }
+            b'\r' | b'\n' => {
+                // a line continuation contributes nothing
+                if next == b'\r' && raw.get(i + 2) == Some(&b'\n') { 3 } else { 2 }
+            }
+            b'x' => {
+                let hex = raw.get(i + 2..i + 4).ok_or("truncated \\x escape")?;
+                let code = u32::from_str_radix(std::str::from_utf8(hex).unwrap_or(""), 16).map_err(|_| "bad \\x escape")?;
+                push_utf8(&mut dec, code)?;
+                4
+            }
+            b'u' if raw.get(i + 2) == Some(&b'{') => {
+                let close = raw[i + 3..].iter().position(|&c| c == b'}').ok_or("unclosed \\u{ escape")?;
+                let digits = &raw[i + 3..i + 3 + close];
+                let code = u32::from_str_radix(std::str::from_utf8(digits).unwrap_or(""), 16).map_err(|_| "bad \\u{} escape")?;
+                push_utf8(&mut dec, code)?;
+                close + 4
+            }
+            b'u' => {
+                let hex = raw.get(i + 2..i + 6).ok_or("truncated \\u escape")?;
+                let code = u32::from_str_radix(std::str::from_utf8(hex).unwrap_or(""), 16).map_err(|_| "bad \\u escape")?;
+                push_utf8(&mut dec, code)?;
+                6
+            }
+            other => return Err(format!("escape \\{} is not in the decoding table", other as char)),
+        };
+        m.plain(&raw[plain_from..i]);
+        m.esc(&dec, &raw[i..i + len]);
+        i += len;
+        plain_from = i;
+    }
+    m.plain(&raw[plain_from..]);
+    Ok(())
+}
+
+fn html_site(n: Node, src: &[u8]) -> Site {
+    let (lo, hi) = (n.start_byte(), n.end_byte());
+    match n.kind() {
+        "raw_text" => {
+            let Some(parent) = n.parent() else { return Ok(None) };
+            let Some(tag) = kid_of_kind(parent, "start_tag") else { return Ok(None) };
+            let ty = lower_trim(attr_text(tag, src, "type"));
+            match parent.kind() {
+                "script_element" => {
+                    let child = match ty.as_str() {
+                        "" | "text/javascript" | "application/javascript" | "module" | "text/ecmascript" | "application/ecmascript" => {
+                            lang("javascript")
+                        }
+                        "application/json" | "application/ld+json" | "importmap" => lang("json"),
+                        other => return Err(format!("script type {other:?} is not a language the plugins know")),
+                    };
+                    identity_plan(child, lo, hi)
+                }
+                "style_element" => match ty.as_str() {
+                    "" | "text/css" => identity_plan(lang("css"), lo, hi),
+                    other => Err(format!("style type {other:?} is not a language the plugins know")),
+                },
+                _ => Ok(None),
+            }
+        }
+        "attribute_value" => {
+            let quoted = n.parent().filter(|p| p.kind() == "quoted_attribute_value");
+            let attr = match quoted {
+                Some(q) => q.parent(),
+                None => n.parent(),
+            };
+            let Some(attr) = attr.filter(|a| a.kind() == "attribute") else { return Ok(None) };
+            let name = kid_of_kind(attr, "attribute_name").map(|nm| text_of(src, nm).to_ascii_lowercase()).unwrap_or_default();
+            let is_style = name == b"style";
+            let is_handler = name.starts_with(b"on");
+            if !is_style && !is_handler {
+                return Ok(None);
+            }
+            if lo == hi {
+                return Ok(None);
+            }
+            let mut m = MapBuilder::default();
+            if is_style {
+                // a declaration list is parsed as the body of a rule: the wrapper is synthetic, with no host bytes
+                m.esc(b"a{", b"");
+                decode_entities(&src[lo..hi], &mut m)?;
+                m.esc(b"}", b"");
+                let child = lang("css");
+                return Ok(Some(Plan { child, lo, hi, decoded: Some(m.decoded), map: m.segs }));
+            }
+            decode_entities(&src[lo..hi], &mut m)?;
+            Ok(Some(Plan { child: lang("javascript"), lo, hi, decoded: Some(m.decoded), map: m.segs }))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn js_site(n: Node, src: &[u8]) -> Site {
+    if n.kind() != "template_string" {
+        return Ok(None);
+    }
+    let Some(call) = n.parent().filter(|c| c.kind() == "call_expression") else { return Ok(None) };
+    let is_args = call.child_by_field_name("arguments").is_some_and(|a| a.id() == n.id());
+    let tag = call.child_by_field_name("function").map(|f| text_of(src, f).to_vec()).unwrap_or_default();
+    let child_name = match tag.as_slice() {
+        b"html" => "html",
+        b"css" => "css",
+        _ => return Ok(None),
+    };
+    if !is_args || n.end_byte() - n.start_byte() < 2 {
+        return Ok(None);
+    }
+    let (lo, hi) = (n.start_byte() + 1, n.end_byte() - 1);
+    let holes: Vec<(usize, usize)> = kids(n)
+        .into_iter()
+        .filter(|c| c.kind() == "template_substitution")
+        .map(|c| (c.start_byte(), c.end_byte()))
+        .collect();
+    let mut m = MapBuilder::default();
+    decode_template(&src[lo..hi], &holes.iter().map(|&(a, b)| (a - lo, b - lo)).collect::<Vec<_>>(), &mut m)?;
+    Ok(Some(Plan { child: lang(child_name), lo, hi, decoded: Some(m.decoded), map: m.segs }))
+}
+
+fn markdown_site(n: Node, src: &[u8]) -> Site {
+    if n.kind() != "code_fence_content" {
+        return Ok(None);
+    }
+    let Some(block) = n.parent().filter(|p| p.kind() == "fenced_code_block") else { return Ok(None) };
+    let Some(info) = kid_of_kind(block, "info_string") else { return Ok(None) };
+    let Some(language) = kid_of_kind(info, "language") else { return Ok(None) };
+    let name = String::from_utf8_lossy(text_of(src, language)).to_ascii_lowercase();
+    let ext = match name.as_str() {
+        "js" | "javascript" | "mjs" | "cjs" => "js",
+        "ts" | "typescript" => "ts",
+        "tsx" => "tsx",
+        "html" | "htm" => "html",
+        "css" => "css",
+        "json" | "jsonc" => "json",
+        "yaml" | "yml" => "yaml",
+        "toml" => "toml",
+        "sql" => "sql",
+        "sh" | "bash" | "shell" => "sh",
+        "md" | "markdown" => "md",
+        "rs" | "rust" => "rs",
+        "py" | "python" => "py",
+        other => return Err(format!("code block language {other:?} is not a plugin")),
+    };
+    let child = claim(&format!("block.{ext}")).ok_or_else(|| format!("no plugin for .{ext}"))?;
+    identity_plan(child, n.start_byte(), n.end_byte())
+}
+
+fn lang(name: &str) -> &'static Plugin {
+    plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}"))
+}
+
+/// The region sites of a plugin's tree, decided per node.
+fn site(plugin: &str, n: Node, src: &[u8]) -> Site {
+    match plugin {
+        "html" => html_site(n, src),
+        "javascript" | "typescript" | "tsx" => js_site(n, src),
+        "markdown" => markdown_site(n, src),
+        _ => Ok(None),
+    }
+}
+
+fn put_map(out: &mut Vec<u8>, segs: &[Seg]) {
+    put_num(out, segs.len() as u64);
+    for s in segs {
+        match s {
+            Seg::Plain(n) => {
+                put_num(out, 0);
+                put_num(out, *n as u64);
+            }
+            Seg::Esc(d, host) => {
+                put_num(out, 1);
+                put_num(out, *d as u64);
+                put_bytes(out, host);
+            }
+        }
+    }
 }
 
 struct Enc<'a> {
+    plugin: &'static Plugin,
     src: &'a [u8],
     out: Vec<u8>,
     c: Counts,
     error_id: u16,
+    /// NSYN v2: an item header is `kind * 8 + form` and form 4 is a region; v1 is `kind * 4 + form`
+    v2: bool,
 }
 
 impl<'a> Enc<'a> {
+    fn header(&mut self, kind: u64, form: u64) {
+        let shift = if self.v2 { 3 } else { 2 };
+        put_num(&mut self.out, (kind << shift) | form);
+    }
+
     fn gap(&mut self, a: usize, b: usize) {
         let text = &self.src[a..b];
-        put_num(&mut self.out, FORM_GAP);
+        self.header(0, FORM_GAP);
         put_bytes(&mut self.out, text);
         self.c.nodes += 1;
         self.c.gaps += 1;
@@ -120,19 +505,36 @@ impl<'a> Enc<'a> {
         if kind == self.error_id {
             self.c.errors += 1;
         }
+        match site(self.plugin.name, n, self.src) {
+            Ok(Some(plan)) => {
+                self.c.regions += 1;
+                let escapes = plan.map.iter().filter(|s| matches!(s, Seg::Esc(..))).count();
+                let shown = match &plan.decoded {
+                    Some(d) => format!(" decoded={:?}", String::from_utf8_lossy(d)),
+                    None => String::new(),
+                };
+                self.c.listing.push(format!("REGION {} {}..{} escapes={}{}", plan.child.name, plan.lo, plan.hi, escapes, shown));
+                if self.v2 {
+                    return self.region_branch(n, kind, lo, hi, plan);
+                }
+            }
+            Ok(None) => {}
+            Err(reason) => {
+                self.c.listing.push(format!("UNKNOWN {} {}..{} {}", self.plugin.name, n.start_byte(), n.end_byte(), reason));
+            }
+        }
         if n.child_count() == 0 && !root {
             if n.is_missing() {
-                put_num(&mut self.out, ((kind as u64) << 2) | FORM_MISSING);
+                self.header(kind as u64, FORM_MISSING);
                 self.c.missing += 1;
             } else {
-                put_num(&mut self.out, ((kind as u64) << 2) | FORM_TOKEN);
+                self.header(kind as u64, FORM_TOKEN);
                 put_bytes(&mut self.out, &self.src[n.start_byte()..n.end_byte()]);
                 self.c.tokens += 1;
             }
             return Ok(());
         }
-        let mut cursor = n.walk();
-        let children: Vec<Node> = n.children(&mut cursor).collect();
+        let children = kids(n);
         // Count the children plus one gap for every run of bytes no child covers.
         let mut count = 0u64;
         let mut p = lo;
@@ -152,7 +554,7 @@ impl<'a> Enc<'a> {
         if p < hi {
             count += 1;
         }
-        put_num(&mut self.out, ((kind as u64) << 2) | FORM_BRANCH);
+        self.header(kind as u64, FORM_BRANCH);
         put_num(&mut self.out, count);
         self.c.branches += 1;
         let mut pos = lo;
@@ -166,6 +568,89 @@ impl<'a> Enc<'a> {
         if pos < hi {
             self.gap(pos, hi);
         }
+        Ok(())
+    }
+
+    /// A node whose bytes hold a region: its children inside the region are replaced by one region item, the
+    /// others are kept in order, and the node is a branch of the host tree.
+    fn region_branch(&mut self, n: Node, kind: u16, lo: usize, hi: usize, plan: Plan) -> Result<(), String> {
+        let mut pieces: Vec<(usize, usize, Option<Node>)> = Vec::new();
+        let mut placed = false;
+        for ch in kids(n) {
+            if ch.end_byte() <= plan.lo {
+                pieces.push((ch.start_byte(), ch.end_byte(), Some(ch)));
+            } else if ch.start_byte() >= plan.hi {
+                if !placed {
+                    pieces.push((plan.lo, plan.hi, None));
+                    placed = true;
+                }
+                pieces.push((ch.start_byte(), ch.end_byte(), Some(ch)));
+            } else {
+                if ch.start_byte() < plan.lo || ch.end_byte() > plan.hi {
+                    return Err(format!("a region of {} cuts the syntax node {}", plan.child.name, ch.kind()));
+                }
+                if !placed {
+                    pieces.push((plan.lo, plan.hi, None));
+                    placed = true;
+                }
+            }
+        }
+        if !placed {
+            pieces.push((plan.lo, plan.hi, None));
+        }
+        // gaps between pieces
+        let mut count = 0u64;
+        let mut p = lo;
+        for &(a, b, _) in &pieces {
+            if a > p {
+                count += 1;
+            }
+            count += 1;
+            p = b;
+        }
+        if p < hi {
+            count += 1;
+        }
+        self.header(kind as u64, FORM_BRANCH);
+        put_num(&mut self.out, count);
+        self.c.branches += 1;
+        let mut pos = lo;
+        let mut plan = Some(plan);
+        for (a, b, ch) in pieces {
+            if a > pos {
+                self.gap(pos, a);
+            }
+            match ch {
+                Some(node) => self.node(node, a, b, false)?,
+                None => self.region_item(plan.take().expect("one region per node"))?,
+            }
+            pos = b;
+        }
+        if pos < hi {
+            self.gap(pos, hi);
+        }
+        Ok(())
+    }
+
+    /// The region item: the child's blob (parsed under the child plugin) and the decoding map.
+    fn region_item(&mut self, plan: Plan) -> Result<(), String> {
+        let (blob, cc) = match &plan.decoded {
+            None => export_region(plan.child, self.src, plan.lo, plan.hi)?,
+            Some(d) => export_region(plan.child, d, 0, d.len())?,
+        };
+        self.c.errors += cc.errors;
+        self.c.missing += cc.missing;
+        self.c.regions += cc.regions;
+        self.c.listing.extend(cc.listing);
+        self.header(0, FORM_REGION);
+        put_bytes(&mut self.out, plan.child.name.as_bytes());
+        put_num(&mut self.out, plan.lo as u64);
+        put_num(&mut self.out, plan.hi as u64);
+        let mut map = Vec::new();
+        put_map(&mut map, &plan.map);
+        put_bytes(&mut self.out, &map);
+        put_bytes(&mut self.out, &blob);
+        self.c.nodes += 1;
         Ok(())
     }
 }
@@ -183,12 +668,7 @@ fn point_at(src: &[u8], at: usize) -> Point {
     Point { row, column: at - line_start }
 }
 
-/// Parse `src` restricted to the byte ranges `[lo, hi)` (a whole file is `0..len`) and encode it as an
-/// NSYN blob. The blob's root covers exactly `[lo, hi)`; offsets stay absolute in the host file.
-pub fn export_region(plugin: &Plugin, src: &[u8], lo: usize, hi: usize) -> Result<(Vec<u8>, Counts), String> {
-    if lo > hi || hi > src.len() {
-        return Err(format!("region {}..{} outside the file of {} bytes", lo, hi, src.len()));
-    }
+fn encode_region(plugin: &'static Plugin, src: &[u8], lo: usize, hi: usize, v2: bool) -> Result<(Vec<u8>, Counts), String> {
     let language = (plugin.language)();
     let mut parser = Parser::new();
     parser.set_language(&language).map_err(|e| format!("language: {e}"))?;
@@ -203,20 +683,34 @@ pub fn export_region(plugin: &Plugin, src: &[u8], lo: usize, hi: usize) -> Resul
     let error_id = language.id_for_node_kind("ERROR", true);
     let mut out = Vec::new();
     out.extend_from_slice(b"NSYN");
-    put_num(&mut out, 1);
+    put_num(&mut out, if v2 { 2 } else { 1 });
     put_bytes(&mut out, plugin.name.as_bytes());
     put_bytes(&mut out, plugin.crate_pin.as_bytes());
     put_num(&mut out, language.abi_version() as u64);
     put_num(&mut out, language.node_kind_count() as u64);
     put_num(&mut out, lo as u64);
     put_num(&mut out, (hi - lo) as u64);
-    let mut e = Enc { src, out, c: Counts::default(), error_id };
+    let mut e = Enc { plugin, src, out, c: Counts::default(), error_id, v2 };
     e.node(tree.root_node(), lo, hi, true)?;
     Ok((e.out, e.c))
 }
 
+/// Parse `src` restricted to the byte ranges `[lo, hi)` (a whole file is `0..len`) and encode it as an
+/// NSYN blob. The blob's root covers exactly `[lo, hi)`; offsets stay absolute in the host file.
+/// A file with regions is encoded twice: the first pass counts the regions, the second, NSYN v2, holds them.
+pub fn export_region(plugin: &'static Plugin, src: &[u8], lo: usize, hi: usize) -> Result<(Vec<u8>, Counts), String> {
+    if lo > hi || hi > src.len() {
+        return Err(format!("region {}..{} outside the file of {} bytes", lo, hi, src.len()));
+    }
+    let (blob, c) = encode_region(plugin, src, lo, hi, false)?;
+    if c.regions == 0 {
+        return Ok((blob, c));
+    }
+    encode_region(plugin, src, lo, hi, true)
+}
+
 /// Whole-file export.
-pub fn export(plugin: &Plugin, src: &[u8]) -> Result<(Vec<u8>, Counts), String> {
+pub fn export(plugin: &'static Plugin, src: &[u8]) -> Result<(Vec<u8>, Counts), String> {
     export_region(plugin, src, 0, src.len())
 }
 
@@ -232,6 +726,7 @@ pub struct Decoded {
 struct Dec<'a> {
     b: &'a [u8],
     i: usize,
+    v2: bool,
 }
 
 impl<'a> Dec<'a> {
@@ -264,7 +759,8 @@ impl<'a> Dec<'a> {
     /// Read one item and append its printed text to `text`.
     fn item(&mut self, text: &mut Vec<u8>, is_root: bool) -> Result<(), String> {
         let header = self.num()?;
-        let (form, _kind) = (header & 3, header >> 2);
+        let shift = if self.v2 { 3 } else { 2 };
+        let (form, _kind) = (header & ((1 << shift) - 1), header >> shift);
         match form {
             FORM_TOKEN => {
                 if is_root {
@@ -280,10 +776,68 @@ impl<'a> Dec<'a> {
                     self.item(text, false)?;
                 }
             }
-            _ => unreachable!(),
+            FORM_REGION if self.v2 => {
+                let _plugin = self.bytes()?;
+                let lo = self.num()? as usize;
+                let hi = self.num()? as usize;
+                let map = decode_map(self.bytes()?)?;
+                let child = decode(self.bytes()?)?;
+                let host = apply_map(&map, &child.text)?;
+                if host.len() != hi.checked_sub(lo).ok_or("region ends before it starts")? {
+                    return Err(format!("region {lo}..{hi} prints {} bytes", host.len()));
+                }
+                text.extend_from_slice(&host);
+            }
+            _ => return Err(format!("form {form} is not in this NSYN version")),
         }
         Ok(())
     }
+}
+
+/// The host bytes of a decoded text under a decoding map; the map must cover the text exactly.
+pub fn apply_map(map: &[Seg], decoded: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut p = 0usize;
+    for s in map {
+        match s {
+            Seg::Plain(n) => {
+                let part = decoded.get(p..p + n).ok_or("decoding map runs past the decoded text")?;
+                out.extend_from_slice(part);
+                p += n;
+            }
+            Seg::Esc(d, host) => {
+                if p + d > decoded.len() {
+                    return Err("decoding map runs past the decoded text".into());
+                }
+                out.extend_from_slice(host);
+                p += d;
+            }
+        }
+    }
+    if p != decoded.len() {
+        return Err("decoding map does not cover the decoded text".into());
+    }
+    Ok(out)
+}
+
+fn decode_map(b: &[u8]) -> Result<Vec<Seg>, String> {
+    let mut d = Dec { b, i: 0, v2: true };
+    let n = d.num()?;
+    let mut segs = Vec::new();
+    for _ in 0..n {
+        match d.num()? {
+            0 => segs.push(Seg::Plain(d.num()? as usize)),
+            1 => {
+                let dl = d.num()? as usize;
+                segs.push(Seg::Esc(dl, d.bytes()?.to_vec()));
+            }
+            t => return Err(format!("decoding map segment {t} is unknown")),
+        }
+    }
+    if d.i != b.len() {
+        return Err("trailing bytes after the decoding map".into());
+    }
+    Ok(segs)
 }
 
 /// Decode an NSYN blob and print it.
@@ -291,10 +845,12 @@ pub fn decode(b: &[u8]) -> Result<Decoded, String> {
     if b.get(0..4) != Some(b"NSYN") {
         return Err("not an NSYN blob".into());
     }
-    let mut d = Dec { b, i: 4 };
-    if d.num()? != 1 {
+    let mut d = Dec { b, i: 4, v2: false };
+    let v = d.num()?;
+    if v != 1 && v != 2 {
         return Err("unsupported NSYN version".into());
     }
+    d.v2 = v == 2;
     let grammar = String::from_utf8(d.bytes()?.to_vec()).map_err(|_| "grammar name not UTF-8")?;
     let pin = String::from_utf8(d.bytes()?.to_vec()).map_err(|_| "pin not UTF-8")?;
     let _abi = d.num()?;
@@ -408,6 +964,30 @@ fn main() {
                 println!("{}	{}	{}", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k);
             }
         }
+        "tree" => {
+            // a debugging dump of one file's tree: depth, kind, byte range (named nodes only unless --all)
+            let name = arg_value(rest, "--grammar").expect("--grammar");
+            let file = arg_value(rest, "--file").expect("--file");
+            let plugin = plugin_by_name(&name).unwrap_or_else(|| panic!("no plugin {name}"));
+            let src = fs::read(&file).expect("read");
+            let language = (plugin.language)();
+            let mut parser = Parser::new();
+            parser.set_language(&language).expect("language");
+            let tree = parser.parse(&src, None).expect("parse");
+            let all = rest.iter().any(|a| a == "--all");
+            fn dump(n: Node, depth: usize, all: bool, src: &[u8]) {
+                if all || n.is_named() {
+                    let t = String::from_utf8_lossy(&src[n.start_byte()..n.end_byte()]);
+                    let t: String = t.chars().take(40).collect::<String>().replace('\n', "\\n");
+                    println!("{}{} {}..{} {:?}", "  ".repeat(depth), n.kind(), n.start_byte(), n.end_byte(), t);
+                }
+                let mut c = n.walk();
+                for ch in n.children(&mut c) {
+                    dump(ch, depth + 1, all, src);
+                }
+            }
+            dump(tree.root_node(), 0, all, &src);
+        }
         "claim" => match rest.first().and_then(|p| claim(p)) {
             Some(p) => println!("{}", p.name),
             None => {
@@ -471,6 +1051,9 @@ fn main() {
                 let plugin = claim(&rel).expect("claimed");
                 match export(plugin, &src) {
                     Ok((blob, c)) => {
+                        for l in &c.listing {
+                            println!("{rel}	{l}");
+                        }
                         let printed = decode(&blob).map(|d| d.text);
                         if printed.as_deref() != Ok(src.as_slice()) {
                             bad += 1;
