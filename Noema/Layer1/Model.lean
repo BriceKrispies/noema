@@ -1,5 +1,6 @@
 import Noema.Layer1.Nsyn
 import Noema.Layer1.Source
+import Noema.Graph.Hash
 /-!
 # The layer-1 object model: syntax trees as value objects (WG-6475)
 
@@ -12,7 +13,7 @@ syn.Node   = Token (kind : int) (text : bytes)       -- a source token (or a lex
            | Missing (kind : int)                    -- a zero-width token the parser inserted
            | Branch (kind : int) (kids : syn.Nodes)
            | Ref (key : str)                         -- the item object `key` stands here
-           | Region (plugin : str) (tree : str) (lo hi : int)   -- see below
+           | Region (plugin : str) (tree : str) (lo hi : int) (map : bytes)   -- see below
 syn.Nodes  = Nil | Cons syn.Node syn.Nodes           -- source order
 syn.Item   = Item (grammar kind name : str) (leading core : syn.Nodes) (trailing : bytes)
 syn.File   = File (grammar pin : str) (abi kindCount base length : int) (source unit : str) (root : syn.Node)
@@ -30,11 +31,13 @@ syn.Entries = Nil | Cons (path level reason object : str) syn.Entries
 * A file may be cut into items (Rust, nyn): an `Item` holds the comments and attributes before it (`leading`), its
   tree (`core`) and the rest of its last line (`trailing`); the file's tree has a `Ref` where the item stands, so
   printing the file is concatenation through the refs.
-* **Nested regions** (a proposal, not settled by `docs/VISION.md`): a host tree holds a `Region` node where another
-  grammar's text sits (the `<script>` of an HTML file).  It names the claiming plugin, the object id of the embedded
-  `File` and the byte range `[lo, hi)` of the host file the region covers.  Printing the host prints the embedded
-  file's root through the link; `File.length` of the embedded tree must equal `hi - lo` and its `base` must be
-  `lo`.  A region no plugin claims is not a node of its own: its bytes stay in the host's `Gap` or `Token`.
+* **Nested regions** (WG-6540, the owner's choice still open, see `plugins/syntax/FORMAT.md`): a host tree holds a
+  `Region` node where another grammar's text sits (the `<script>` of an HTML file).  It names the claiming plugin,
+  the object id of the embedded `File` (`regionId`: the content id of the child's NSYN blob), the byte range `[lo, hi)`
+  of the host file the region covers and its decoding map (`Seg`, the entities, escapes and placeholders between the
+  host bytes and the text the child parsed).  Printing the host prints the embedded file's root through the link and
+  maps it back to the host bytes; the map must give exactly `hi - lo` host bytes.  A region no plugin claims is not a
+  node of its own: its bytes stay in the host's `Gap` or `Token`.
 
 `treeToData` and `dataToTree` are inverse on trees without refs.  Everything here is pure.
 -/
@@ -59,7 +62,7 @@ def sourceTy : Ty := .adt tSource []
 /-- The type declarations, with their object ids (a type's object id is its type id). -/
 def typeObjects : List (ObjId × SemObject) :=
   [(tNode, .type ⟨0, [⟨"Token", [.int, .bytes]⟩, ⟨"Gap", [.bytes]⟩, ⟨"Missing", [.int]⟩,
-                      ⟨"Branch", [.int, nodesTy]⟩, ⟨"Ref", [.str]⟩, ⟨"Region", [.str, .str, .int, .int]⟩]⟩),
+                      ⟨"Branch", [.int, nodesTy]⟩, ⟨"Ref", [.str]⟩, ⟨"Region", [.str, .str, .int, .int, .bytes]⟩]⟩),
    (tNodes, .type ⟨0, [⟨"Nil", []⟩, ⟨"Cons", [nodeTy, nodesTy]⟩]⟩),
    (tItem, .type ⟨0, [⟨"Item", [.str, .str, .str, nodesTy, nodesTy, .bytes]⟩]⟩),
    (tFile, .type ⟨0, [⟨"File", [.str, .str, .int, .int, .int, .int, .str, .str, nodeTy]⟩]⟩),
@@ -89,8 +92,12 @@ def gapD (text : ByteArray) : DataVal := .con tNode 1 [bytesD text]
 def missingD (kind : Nat) : DataVal := .con tNode 2 [natD kind]
 def branchD (kind : Nat) (kids : DataVal) : DataVal := .con tNode 3 [natD kind, kids]
 def refD (key : String) : DataVal := .con tNode 4 [strD key]
-def regionD (plugin tree : String) (lo hi : Nat) : DataVal :=
-  .con tNode 5 [strD plugin, strD tree, natD lo, natD hi]
+/-- A region node: the child plugin, the child's object id, the host range and the encoded decoding map. -/
+def regionD (plugin tree : String) (lo hi : Nat) (map : ByteArray) : DataVal :=
+  .con tNode 5 [strD plugin, strD tree, natD lo, natD hi, bytesD map]
+
+/-- The object id of a region's child tree: the content id of its NSYN blob, so one child is one object. -/
+def regionId (child : ByteArray) : ObjId := "syn.region:" ++ Noema.Hash.sha256HexBA child
 def nilD : DataVal := .con tNodes 0 []
 def consD (h t : DataVal) : DataVal := .con tNodes 1 [h, t]
 def nodesD (xs : List DataVal) : DataVal := xs.foldr consD nilD
@@ -146,6 +153,10 @@ def treeToData (t : Tree) : Option DataVal := Id.run do
       | .token => stack := tokenD it.kind it.text :: stack
       | .gap => stack := gapD it.text :: stack
       | .missing => stack := missingD it.kind :: stack
+      | .region =>
+        match parseRegionBody it.text with
+        | .error _ => return none
+        | .ok rb => stack := regionD rb.plugin (regionId rb.child) rb.lo rb.hi (encodeMap rb.map) :: stack
       | .branch =>
         if stack.length < it.count then return none
         stack := branchD it.kind (nodesD (stack.take it.count)) :: stack.drop it.count
@@ -282,15 +293,18 @@ def printNode (fetch : String → Option DataVal) : Nat → DataVal → ByteArra
           let o ← it.core.foldlM (fun acc k => printNode fetch f k acc) o
           .ok (o ++ it.trailing)
       | none => .error s!"missing syntax item {key}"
-    | .con t 5 [_, .lit (.str key), lo, hi] =>
+    | .con t 5 [_, .lit (.str key), lo, hi, .lit (.bytes mapB)] =>
       if t != tNode then .error "not a syntax node" else
       match fetch key, natOf? lo, natOf? hi with
       | some fv, some l, some h =>
         match fileInfo? fv with
         | none => .error s!"{key} is not a syntax file"
-        | some fi =>
-          if fi.head.base != l || fi.head.length + l != h then .error s!"region {key} does not cover {l}..{h}"
-          else printNode fetch f fi.root o
+        | some fi => do
+          let segs ← decodeMap mapB
+          let dec ← printNode fetch f fi.root ByteArray.empty
+          let host ← applyMap segs dec
+          if host.size != h - l || h < l then .error s!"region {key} prints {host.size} bytes for {l}..{h}"
+          else .ok (o ++ host)
       | _, _, _ => .error s!"missing region tree {key}"
     | _ => .error "not a syntax node"
 
