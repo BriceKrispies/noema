@@ -42,6 +42,9 @@
 #ifndef NX_EXEC
 #define NX_EXEC __attribute__((section(".nxexec"), noinline))
 #endif
+/* the broker (noema_broker.c, WG-6429) is built into this translation unit and calls the runtime directly */
+#define NOEMA_RT_C 1
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2516,6 +2519,51 @@ static int print_authority = 0;
 
 /* The last call of the program's prologue: the manifest is complete, so every switch read so far is
  * admitted against it (or the run ends), and later switches are admitted as they arrive. */
+/* The broker (WG-6429, `noema_broker.c`) learns what the run is admitted to before the run starts: it
+ * makes the program's prologue run up to this call and no further.  The prologue only registers the
+ * manifest (`nrt_auth_cap`, `nrt_auth_comp`); `nrt_auth_done` is its last call, so no program code has
+ * run when the broker takes over.  The switches that were admitted are kept, in order, for the broker. */
+static jmp_buf broker_jb;
+static int broker_mode = 0;
+static Pending *adm = NULL;
+static uint64_t nadm = 0, admcap = 0;
+
+static void adm_push(const Pending *p) {
+  if (nadm == admcap) {
+    admcap = admcap ? 2 * admcap : 4;
+    adm = (Pending *)realloc(adm, admcap * sizeof(Pending));
+    if (adm == NULL) die("out of memory");
+  }
+  adm[nadm++] = *p;
+}
+
+/* Runs `prologue` (which ends in `nrt_auth_done`) with the broker taking over there: 1 when it did,
+ * 0 when the prologue returned without reaching `nrt_auth_done`. */
+int nrt_broker_prologue(void (*prologue)(void)) {
+  broker_mode = 1;
+  if (setjmp(broker_jb) == 0) {
+    prologue();
+    return 0;
+  }
+  return 1;
+}
+
+/* the switches admitted against the manifest: `sw` 0 read, 1 write, 2 net; `*value` the directory or host:port */
+int nrt_adm_count(void) { return (int)nadm; }
+int nrt_adm_get(int i, int *sw, const char **value) {
+  if (i < 0 || (uint64_t)i >= nadm) return 0;
+  *sw = adm[i].sw;
+  *value = adm[i].value;
+  return 1;
+}
+
+/* Does the manifest hold a window or input kind (14 to 21, decided by the window executor)?  Such a run
+ * creates windows, which the broker's sandbox profile then allows (WG-6429). */
+int nrt_manifest_has_window(void) {
+  for (uint64_t k = 14; k <= 21; k++) if (man_has_kind(k)) return 1;
+  return 0;
+}
+
 void nrt_auth_done(void) {
   man_done = 1;
   if (print_authority) {
@@ -2528,8 +2576,10 @@ void nrt_auth_done(void) {
   for (uint64_t i = 0; i < npend; i++) {
     const char *e = apply_switch(&pend[i]);
     if (e != NULL) { fprintf(stderr, "noema runtime: %s\n", e); fflush(stderr); nrt_exit(15); }
+    adm_push(&pend[i]);
   }
   npend = 0;
+  if (broker_mode) longjmp(broker_jb, 1);
 }
 
 /* Drops everything a program installed (a batch of programs in one process starts each one afresh). */
@@ -3247,9 +3297,20 @@ NX_EXEC int nrt_redirect_stdout(const char *path) { return freopen(path, "wb", s
  * none given: the run has no file authority), `--fs-root DIR` (the root the file effects resolve against) and `--out FILE` (standard
  * output goes to FILE: a sandbox that captures only the first 16 MiB of what a program prints would
  * cut a large result off). */
+/* Every Noema-built executable starts as a broker (WG-6429): `nbk_enter` (`noema_broker.c`, concatenated
+ * after this file) re-launches the executable inside an AppContainer that holds only the switched
+ * directories, and returns 1 with the worker's exit code; it returns 0 in the worker itself and when the
+ * process is already inside an AppContainer.  A build that leaves the broker out does not link. */
+extern int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code);
+static void nbk_prologue_main(void) { (void)main_entry(); }
+
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+  {
+    int code = 0;
+    if (nbk_enter(argc, argv, nbk_prologue_main, &code)) return code;
+  }
   {
     const char *sw = nrt_take_switches(&argc, argv);
     if (sw != NULL) { fprintf(stderr, "noema runtime: %s\n", sw); return 15; }

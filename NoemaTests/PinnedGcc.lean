@@ -54,7 +54,7 @@ def gccDataFiles : List String := ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc
 
 def mingwLibFiles : List String :=
   ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
-   "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a"]
+   "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libgdi32.a", "libiconv.a", "libuserenv.a"]
 
 /-- What a provisioned directory holds: the marker records it, so a changed file list re-provisions
 (a marker that only said "ready" kept a copy made before `libgdi32.a` was added). -/

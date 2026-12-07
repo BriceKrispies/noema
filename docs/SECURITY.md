@@ -898,6 +898,44 @@ Proved: `startup_grants_from_switches`, `startup_allows_bounded`, `startup_effec
 `effective_in_manifest` (axioms `propext`, `Classical.choice`, `Quot.sound` only). The C startup is
 tested against the Lean model by `noema-startup-test`.
 
+*The broker (WG-6429).* Every Noema-built executable starts as a broker (`codegen/runtime/noema_broker.c`;
+the C backend's `main` and `noemanynbuild`'s `__wrap_main` call `nbk_enter` first). Outside an AppContainer
+it: (1) reads the access switches with the WG-6427 parser and has the program's prologue run up to
+`nrt_auth_done`, which admits each switch against the embedded manifest (no program code has run: the
+prologue only registers the manifest), so a switch beyond the manifest ends the run, exit 15, before any
+grant is made; (2) creates an AppContainer profile for this run and grants its SID exactly the admitted
+directories (`--allow-read`: read, no execute; `--allow-write`: read, write and delete, no execute), each ACE
+journalled first (the launcher's journal, so a killed broker is cleaned up by the next launcher run or
+`noema sandbox cleanup`) and removed after the run, and the internetClient capability only for an admitted
+`--allow-net`; (3) copies the executable into a private staging directory (the only file of its own the
+worker can read) and re-launches the copy with the same command line inside the container, under a Job
+Object (kill on close, one process, 8 GiB of memory for the process and the job, no breakaway, UI limits);
+(4) forwards standard input, output and error by inheritance, returns the worker's exit code, and reports a
+worker that died of an exception with its code (`0xC0000005 (access violation)`) and a memory-limit hit
+with the limit; (5) revokes the ACEs, deletes the staging directory and the profile. Exit 16: the sandbox
+could not be made, nothing ran (fail closed).
+
+*The worker and nesting.* The worker is the same program. It knows it is the worker, and a process that
+already starts inside an AppContainer (the render harness, `noema-sandbox-demo`, the C-backend corpus) is
+treated the same way, by one test: `TokenIsAppContainer` of its own token. Such a process runs the program
+directly: an AppContainer cannot create another, and the outer sandbox already applies. No marker is passed
+(an environment variable or argument would be something a caller could set; the token cannot be set by the
+command line or the environment), so nothing the broker passes is a source of a grant. The worker applies
+the command gate and the scoped file checks exactly as before: the gate and the OS are two layers.
+
+*Windowed runs.* Decision option (a) of WG-6310 (open) is the profile used: when the manifest holds a window
+or input kind (14 to 21) the Job Object leaves out the desktop and USER-handle limits; clipboard, global
+atoms, exit-windows, display settings and system parameters stay restricted. No other run gets the
+relaxation.
+
+*Probe (`scripts/broker-probe.sh`).* A hand-written program calls the OS directly (CreateFileW, Winsock) and
+never the gate. Unsandboxed, every attempt succeeds. Under the broker with no switch: it reads its own staged
+executable, and is refused (access denied, 5) reading or writing a file outside, creating a file outside,
+reading or creating a file in a directory that is not granted; an outgoing connection is refused (10013)
+and a loopback connection to another process times out (loopback isolation). With `--allow-read DIR` only
+reading under DIR succeeds; with `--allow-write DIR` creating under DIR succeeds too; nothing else changes.
+The byte-level check refuses this very executable (hidden OS imports); it is the check working.
+
 *The nyn executor.* `plugins/nyn/FxEmit.lean`, `FxDevEmit.lean` and `FxGpuEmit.lean` compile the part with
 the file kinds requested and permitted for any root and **no file root granted** (`executorGranted`,
 `executor_no_file_authority`). Started without switches it can read and write nothing. The valley's

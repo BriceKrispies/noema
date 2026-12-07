@@ -139,7 +139,7 @@ def provision (D : String) (libs : List String) : IO Unit := do
   for f in ["crtbegin.o", "crtend.o", "libgcc.a", "libgcc_eh.a"] do
     IO.FS.writeBinFile s!"{D}/gcc/{f}" (← IO.FS.readBinFile s!"{G}/{f}")
   let base := ["crt2.o", "libmingw32.a", "libmoldname.a", "libmingwex.a", "libmsvcrt.a", "libkernel32.a",
-               "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a"]
+               "libpthread.a", "libadvapi32.a", "libshell32.a", "libuser32.a", "libiconv.a", "libuserenv.a"]
   for f in base ++ libs.map (s!"lib{·}.a") do
     if (← System.FilePath.pathExists s!"{TT}/lib/{f}") then
       IO.FS.writeBinFile s!"{D}/mingw/lib/{f}" (← IO.FS.readBinFile s!"{TT}/lib/{f}")
@@ -171,7 +171,8 @@ def linkTool (D sha : String) (kids : List (String × String)) (libs : List Stri
   { name := "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
     args := lits (driverFlags ++ ["-Wl,--no-insert-timestamp", "-Wl,--wrap=main"]) ++ searchArgs D ++
       [[.inPath], [.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath], [.lit "-Wl,-Map,", .outPath]] ++
-      lits (libs.map (s!"-l{·}")),
+      -- the broker (WG-6429) creates the AppContainer: userenv, and advapi32 for the ACLs
+      lits ((libs ++ ["userenv", "advapi32"]).map (s!"-l{·}")),
     inputs := ["in"], outputs := ["out"], env := [], readRoots := [D], staged := [],
     limits := ⟨8192, 900000, 900000, 256 * 1024 * 1024⟩, maxProcs := 4, children := kids }
 
@@ -313,7 +314,11 @@ def main (args : List String) : IO UInt32 := do
   let fxSha ← putBlob repo fxBytes
   log s!"object {objSha}; runtime {cfg.runtime} {rtSha}; effects {cfg.effects} {fxSha}"
   -- the Noema entry (WG-6427): `__wrap_main` consumes the access switches before nyn's `main` runs
-  let entrySrc ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_entry.c")
+  -- and the broker (WG-6429): `__wrap_main` starts every executable as a broker that re-launches it inside an
+  -- AppContainer; the text is the shared AppContainer helpers, the broker and the entry, in one object
+  let rtDir := repo / "codegen" / "runtime"
+  let entrySrc := (← IO.FS.readFile (rtDir / "noema_appc.c")) ++ "\n" ++ (← IO.FS.readFile (rtDir / "noema_broker.c")) ++
+    "\n" ++ (← IO.FS.readFile (rtDir / "noema_entry.c"))
   let entryCSha ← putBlob repo entrySrc.toUTF8
   let some (_, entrySha) ← runTool hooks st 5 "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", entryCSha)] log
     | return 1
@@ -354,7 +359,9 @@ def main (args : List String) : IO UInt32 := do
                    ("inputs", .obj [("object", .str objSha),
                                     ("runtime", .obj [("file", .str cfg.runtime), ("sha256", .str rtSha)]),
                                     ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)]),
-                                    ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"), ("cSha256", .str entryCSha),
+                                    ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"),
+                                                    ("withFiles", .arr (["codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c"].map J.str)),
+                                                    ("cSha256", .str entryCSha),
                                                     ("objectSha256", .str entrySha)])])])]
   IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")
   log s!"exe: {exePath} sha256 {exeSha}"

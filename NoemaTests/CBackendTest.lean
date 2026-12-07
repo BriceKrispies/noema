@@ -134,9 +134,11 @@ def dispatcher (entries : List (String × String)) : String :=
     "\nstatic const char *const noema_roots[] = { " ++ roots ++ " };\n",
     "static uint8_t *(*const noema_entries[])(void) = { " ++ fns ++ " };\n",
     s!"#define NOEMA_BATCH_N {entries.length}\n",
+    "static void noema_batch_prologue(void) { (void)noema_entries[0](); }\n",
     "int main(int argc, char **argv) {\n",
     "  int i;\n",
     "  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);\n",
+    "  { int code = 0; if (nbk_enter(argc, argv, noema_batch_prologue, &code)) return code; }\n",
     "  for (i = 1; i < argc; i++) {\n",
     "    if (strcmp(argv[i], \"--gc-stress\") == 0) {\n",
     "      gc_base = 4096;\n",
@@ -251,6 +253,10 @@ def main (args : List String) : IO UInt32 := do
   let rt ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_rt.c")
   let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_win.c"))
   let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_fx_file.c"))
+  -- the broker (WG-6429) is part of every executable's start; the batch's own `main` calls it, and the harness runs the
+  -- batch inside an AppContainer already, so the broker runs the cases directly (the nested case)
+  let rt := rt ++ "\n" ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_appc.c")) ++ "\n" ++
+    (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_broker.c"))
   let ti ← IO.monoMsNow
   let objs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o

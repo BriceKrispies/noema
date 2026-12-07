@@ -17,6 +17,10 @@ may be.
   runtime and executors (owner decision D3), and moving those calls into the executor object is the fix
   at its source (a task for nyn's runtime, not something this repository can change).
 
+* the `broker` role (WG-6429): the code every Noema-built executable starts with, placed in the input
+  section `.nxbroker` in both policies (a section rule comes first, so it holds wherever the broker's object
+  sits: inside the C backend's one translation unit, or in the entry object of the valley link).
+
 Every list below is explicit and was read name by name.  An allow-list names the functions the *code of
 that role* may reference; the import table of the executable may hold nothing outside their union.
 -/
@@ -69,6 +73,33 @@ def winpthreadAllow : List String :=
    "TryEnterCriticalSection", "WaitForMultipleObjects", "WaitForSingleObject", "__intrinsic_setjmpex",
    "_beginthreadex", "_endthreadex", "_strdup", "_ultoa", "longjmp", "memmove", "memset"]
 
+/-- The broker (WG-6429): the code every Noema-built executable starts with (`codegen/runtime/noema_broker.c`
+and the shared `noema_appc.c`, placed in the input section `.nxbroker`).  It creates an AppContainer for the
+run, grants it the switched directories, copies the executable into a private staging directory, starts the
+copy inside the container under a Job Object and waits for it.  Its allow-list is explicit and is read name
+by name: process and job creation, the token and ACL functions, the directory and staging file functions,
+the journal file, and the environment and command line it forwards.  There is no dynamic resolution
+(`GetProcAddress`, `LoadLibrary`) and no executable memory in it: the network capability is built from its
+well-known SID string. -/
+def brokerOs : List String :=
+  ["AssignProcessToJobObject", "CloseHandle", "ConvertStringSidToSidW", "CopyFileW",
+   "CreateAppContainerProfile", "CreateDirectoryW", "CreateFileW", "CreateIoCompletionPort",
+   "CreateJobObjectW", "CreateMutexW", "CreateProcessW", "DeleteAppContainerProfile", "DeleteFileW",
+   "DeleteProcThreadAttributeList", "DuplicateHandle", "FindClose", "FindFirstFileW", "FindNextFileW",
+   "FreeEnvironmentStringsW", "FreeSid", "GetCommandLineW", "GetCurrentProcess", "GetCurrentProcessId",
+   "GetEnvironmentStringsW", "GetEnvironmentVariableW", "GetExitCodeProcess", "GetFileAttributesW",
+   "GetFullPathNameW", "GetLastError", "GetModuleFileNameW", "GetNamedSecurityInfoW", "GetProcessTimes",
+   "GetQueuedCompletionStatus", "GetStdHandle", "GetTempPathW", "GetTickCount", "GetTokenInformation",
+   "InitializeProcThreadAttributeList", "LocalFree", "MultiByteToWideChar", "OpenProcessToken",
+   "QueryPerformanceCounter", "ReleaseMutex", "RemoveDirectoryW", "ResumeThread", "SetEntriesInAclW",
+   "SetFileAttributesW", "SetInformationJobObject", "SetLastError", "SetNamedSecurityInfoW",
+   "TerminateJobObject", "TerminateProcess", "UpdateProcThreadAttribute", "WaitForSingleObject", "WriteFile",
+   "_wcsdup", "_wcsnicmp", "wcscmp", "wcslen", "wcsrchr"]
+
+def brokerAllow : List String := programAllow ++ brokerOs
+
+def brokerRole : RoleSpec := { name := "broker", allow := brokerAllow }
+
 def toolchainRole : RoleSpec := { name := "toolchain", allow := toolchainAllow, scanData := false, resync := true }
 
 /-- The executor of the C backend (`codegen/runtime/noema_win.c`, `noema_fx_file.c` and the effect performer
@@ -94,8 +125,9 @@ def cBackend : Policy :=
   { name := "c-backend"
     roles := [{ name := "program", allow := programAllow },
               { name := "executor", allow := cBackendExecutorAllow, syscalls := false, scanData := false },
+              brokerRole,
               toolchainRole]
-    rules := [(.sec ".nxexec", "executor")] ++ toolchainRules
+    rules := [(.sec ".nxexec", "executor"), (.sec ".nxbroker", "broker")] ++ toolchainRules
     defaultRole := "program"
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
     tlsRoles := ["toolchain"] }
@@ -150,9 +182,11 @@ def nynValley : Policy :=
     roles := [{ name := "program", allow := programAllow },
               { name := "runtime", allow := nynRuntimeAllow },
               { name := "executor", allow := nynExecutorAllow, syscalls := false, scanData := false },
+              brokerRole,
               { name := "winpthread", allow := toolchainAllow ++ winpthreadAllow, scanData := false, resync := true },
               toolchainRole]
-    rules := [(.obj "nyn_effects", "executor"), (.obj "nyn_runtime", "runtime"), (.obj "libpthread.a(", "winpthread")] ++
+    rules := [(.sec ".nxbroker", "broker"), (.obj "nyn_effects", "executor"), (.obj "nyn_runtime", "runtime"),
+              (.obj "libpthread.a(", "winpthread")] ++
       toolchainRules
     defaultRole := "program"
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
