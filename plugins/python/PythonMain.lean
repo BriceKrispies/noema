@@ -1,6 +1,7 @@
 import PythonPlugin.Blob
 import PythonPlugin.Module
 import PythonPlugin.Agree
+import PythonPlugin.Census
 /-!
 # The Python plugin's tool (WG-6551)
 
@@ -108,9 +109,64 @@ def agree (path record : System.FilePath) : IO UInt32 := do
   IO.println s!"inputs checked {checked}, disagreements {bad}"
   return if bad == 0 && checked > 0 then 0 else 1
 
+/-- The file stem of a corpus path (`tests/acceptance/support.py` is `support`). -/
+def stemOf (p : String) : String :=
+  let base := (p.splitOn "/").getLast?.getD p
+  if base.endsWith ".py" then String.ofList (base.toList.take (base.length - 3)) else base
+
+/-- The uses and bindings of every file of a bundle. -/
+def collectUses (path : System.FilePath) (provides : PythonPlugin.Provides) :
+    IO (List PythonPlugin.Use × List String) := do
+  let mods ← loadModules path
+  let raw ← IO.FS.readBinFile path
+  let bundle ← match decodeBundle raw with
+    | .ok b => pure b
+    | .error e => throw (IO.userError e)
+  let stems := bundle.entries.map fun e => stemOf (textOf e.path)
+  let mut us := []
+  let mut importedModules := []
+  for e in bundle.entries do
+    match decodeBlob e.blob with
+    | .error err => throw (IO.userError err)
+    | .ok b =>
+      let bs := PythonPlugin.binds (b.sourceLen + 1000000) b.tree {}
+      us := us ++ PythonPlugin.uses (textOf e.path) stems provides.builtins bs (b.sourceLen + 1000000) b.tree
+      for q in bs.modules do
+        if !stems.contains ((q.splitOn ".").headD q) then importedModules := importedModules ++ [q]
+  let _ := mods
+  return (us, importedModules.eraseDups)
+
+/-- `census-modules BUNDLE`: the imported standard-library modules (what `provides.py` is asked about), one per line. -/
+def censusModules (path : System.FilePath) : IO UInt32 := do
+  let (_, ms) ← collectUses path {}
+  for m in ((ms.toArray.qsort (· < ·)).toList) do
+    IO.println m
+  return 0
+
+/-- `census BUNDLE PROVIDES`: the standard-library census as TSV: `use` rows, then `module` rows. -/
+def census (path provides : System.FilePath) : IO UInt32 := do
+  let pv := PythonPlugin.Provides.parse (← IO.FS.readFile provides)
+  let (us, ms) ← collectUses path pv
+  let rs := PythonPlugin.rows us
+  IO.println "# kind	item	uses	status	files"
+  let mut unclassified := 0
+  for r in rs do
+    if r.status == "UNCLASSIFIED" then unclassified := unclassified + 1
+    IO.println s!"{r.kind}	{r.item}	{r.count}	{r.status}	{",".intercalate r.files}"
+  IO.println "# module	kind	needs"
+  for m in ((ms.toArray.qsort (· < ·)).toList) do
+    match pv.modules.find? (·.1 == m) with
+    | some (_, k, n) => IO.println s!"module	{m}	{k}	{n}"
+    | none => IO.println s!"module	{m}	not-asked	-"
+  let std := rs.filter fun r => !r.item.startsWith "corpus:" && !r.item.startsWith "local:" && !r.item.startsWith "method:" && r.item != "dynamic-callee"
+  IO.println s!"# items {rs.length}, standard-library and builtin items {std.length}, unclassified {unclassified}"
+  return if unclassified == 0 then 0 else 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["roundtrip", p] => roundtrip p
   | ["translate", p] => translate p
   | ["agree", p, r] => agree p r
+  | ["census-modules", p] => censusModules p
+  | ["census", p, v] => census p v
   | _ => IO.eprintln "usage: noema-python roundtrip BUNDLE"; return 2

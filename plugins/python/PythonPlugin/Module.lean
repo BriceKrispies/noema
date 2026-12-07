@@ -95,7 +95,10 @@ def translateFn (c : TCtx) (module : String) (fd : FnDef) (sig? : Option (List T
         | some (ts, _) => (names, ts.map some)
         | none => (names, names.map fun _ => none)
     let ctx := (pnames.zip ptys).foldl (fun (acc : TCtx) (np : String × Option Ty) => acc.push np.1 np.2) c
-    let body := trBlock fuelBound ctx fd.body
+    -- a block that ends without `return` is reported where the function starts (the block has no position of its own)
+    let body0 := trBlock fuelBound ctx fd.body
+    let body : Tr TE := { body0 with errs := body0.errs.map fun r =>
+      if r.line == 0 then { r with line := fd.pos.line, col := fd.pos.col } else r }
     let known := ptys.all (·.isSome)
     let typeErrs : List Refusal := if known then [] else [⟨"type:unknown-param", fd.pos.line, fd.pos.col⟩]
     match body.val with
