@@ -3,6 +3,7 @@ import NoemaShell.Shell
 import NoemaShell.Audit
 import NoemaShell.Sandbox
 import NoemaShell.Ingest
+import NoemaShell.GitDir
 import NoemaShell.Rpc
 import NoemaShell.Store
 import NoemaShell.Rt

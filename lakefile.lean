@@ -520,3 +520,8 @@ lean_exe noemaprofilestore where
   exeName := "noema-profile-store"
   root := `NoemaShell.ProfileStore
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- The git reader as a command, checked against git by `scripts/gitcheck.sh` (WG-6554). -/
+lean_exe noemagitread where
+  exeName := "noema-gitread"
+  root := `NoemaShell.GitReadMain

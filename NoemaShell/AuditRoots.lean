@@ -1,6 +1,7 @@
 import Noema
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
+import NoemaShell.GitDir
 import NoemaShell.Repo
 import Codegen.Code
 import Codegen.C
