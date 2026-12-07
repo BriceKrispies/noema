@@ -47,6 +47,9 @@ structure Params where
   nExtra : Nat := 0
   lr : Nat := 13
   limit : Nat := 255
+  /-- add a match model: the longest earlier occurrence of the last bytes predicts the next byte -/
+  useMatch : Bool := false
+  matchMin : Nat := 6
   deriving Inhabited
 
 /-- Per-byte context state of a model addition: what it has seen, updated after each coded byte. -/
@@ -78,15 +81,21 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
   let rate := mkRate
   let nGen := 6
   let nCtx := nGen + p.nExtra
-  let nIn := nCtx + 1
+  let nIn := nCtx + 1 + (if p.useMatch then 1 else 0)
   let mut t : Array UInt32 := Array.replicate (nCtx * tabSize) 0x80000000
-  let mut w : Array Int := Array.replicate (256 * 256 * nIn) 16384
+  let mut w : Array Int := Array.replicate (80 * 17 * 256 * nIn) 16384
   let mut idxs : Array Nat := Array.replicate nCtx 0
   let mut sts : Array Int := Array.replicate nIn 0
   let mut bases : Array UInt32 := Array.replicate nCtx 0
   let mut costs : Array Float := Array.replicate 8 0.0
   let mut out := ByteArray.empty
   let mut hist : UInt64 := 0
+  -- match model state
+  let mut hbuf : ByteArray := ByteArray.empty
+  let mut mtab : Array Nat := if p.useMatch then Array.replicate (1 <<< 22) 0 else #[]
+  let mut mptr : Nat := 0
+  let mut mlen : Nat := 0
+  let mut mrate : Array Nat := Array.replicate 64 2048
   let mut st : σ := Extra.init
   -- arithmetic coder
   let mut x1 : Nat := 0
@@ -114,6 +123,8 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       bases := bases.set! i h
     for j in [0:p.nExtra] do
       bases := bases.set! (nGen + j) (((ex[j]?.getD 0) + UInt32.ofNat (nGen + j) * (0x3C6EF372 : UInt32)) * (0x9E3779B1 : UInt32))
+    let pbyte : Nat := if p.useMatch && mlen > 0 then (hbuf[mptr]?.getD 0).toNat else 0
+    let mb : Nat := if mlen > 31 then 31 else mlen
     let mut c0 : Nat := 1
     let dataByte : Nat := if enc then (src[bi]?.getD 0).toNat else 0
     for bit in [0:8] do
@@ -127,7 +138,15 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
         let v := t[ix]!
         sts := sts.set! i (stretchT[(v >>> 20).toNat]!)
       sts := sts.set! nCtx 256
-      let wbase := (sel * 256 + c0) * nIn
+      let mut expBit : Nat := 2
+      if p.useMatch then
+        if mlen > 0 && ((pbyte ||| 256) >>> (8 - bit)) == c0 then
+          expBit := (pbyte >>> (7 - bit)) &&& 1
+          let pc := stretchT[mrate[mb]!]!
+          sts := sts.set! (nCtx + 1) (if expBit == 1 then pc else -pc)
+        else sts := sts.set! (nCtx + 1) 0
+      let msel : Nat := if p.useMatch && expBit != 2 then (if mb > 15 then 15 else mb) + 1 else 0
+      let wbase := ((sel + 80 * msel) * 256 + c0) * nIn
       let mut dot : Int := 0
       for i in [0:nIn] do dot := dot + w[wbase + i]! * sts[i]!
       let pr0 := squash (dot >>> 16)
@@ -163,10 +182,37 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
           else p22 - ((p22 * r) >>> 16)
         let cnt' := if cnt < p.limit then cnt + 1 else cnt
         t := t.set! ix (UInt32.ofNat ((p22' <<< 10) ||| cnt'))
+      if expBit != 2 then
+        -- the match counter: how often a match of this length predicts the bit
+        let cur := mrate[mb]!
+        mrate := mrate.set! mb (if expBit == y then cur + (4095 - cur) / 32 else cur - cur / 32)
       c0 := (c0 <<< 1) ||| y
     let byte := (c0 &&& 255).toUInt8
     if !enc then out := out.push byte
     hist := (hist <<< 8) ||| byte.toUInt64
+    if p.useMatch then
+      hbuf := hbuf.push byte
+      let n1 := hbuf.size
+      if mlen > 0 && (hbuf[mptr]?.getD 0) == byte then
+        mlen := mlen + 1
+        mptr := mptr + 1
+      else mlen := 0
+      if n1 ≥ p.matchMin then
+        let mut hh : UInt32 := 0
+        for k in [0:p.matchMin] do
+          hh := (hh + (hbuf[n1 - 1 - k]?.getD 0).toUInt32 + 1) * (0x2F0B4C27 : UInt32)
+        let hix := (hh >>> 10).toNat
+        if mlen == 0 then
+          let cand := mtab[hix]!
+          if cand > 0 then
+            -- verify and measure the match backwards
+            let mut l := 0
+            for k in [0:32] do
+              if k < cand && (hbuf[cand - 1 - k]?.getD 1) == (hbuf[n1 - 1 - k]?.getD 2) && l == k then l := l + 1
+            if l ≥ p.matchMin then
+              mlen := l
+              mptr := cand
+        mtab := mtab.set! hix n1
     st := Extra.update st byte
   if enc then
     out := out.push (x1 >>> 24).toUInt8

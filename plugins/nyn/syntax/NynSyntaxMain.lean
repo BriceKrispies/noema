@@ -2,6 +2,7 @@ import NynSyntax.Census
 import NynSyntax.Keys
 import NynSyntax.Print
 import NynSyntax.Seed
+import NynSyntax.Model
 import NynStore.Remap
 import NynStore.Model
 import NynStore.Link
@@ -589,6 +590,30 @@ def canonCmd (c : Cfg) : IO UInt32 := do
 
 /-! ## seeds (WG-6480) -/
 
+/-- The coder of a seed: model 0 is the general-purpose one, 1 adds the match model, 2 adds the name-and-structure model. -/
+def runCodec (model : Nat) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) : ByteArray × Array Float :=
+  match model with
+  | 1 => Codec.run (σ := Unit) { useMatch := true } enc src n cls
+  | 2 => Codec.run (σ := Model.S) Model.params enc src n cls
+  | _ => Codec.run (σ := Unit) {} enc src n cls
+
+/-- Code the first `--limit` bytes of a file with a model and print the size (for tuning on a sample). -/
+def seedBench (c : Cfg) : IO UInt32 := do
+  let b ← IO.FS.readBinFile c.seed
+  let n := if c.batch > 1000 then min c.batch b.size else b.size
+  let data := b.extract 0 n
+  let clsPath : String := (c.seed.dropEnd 4).toString ++ ".cls"
+  let cls ← try IO.FS.readBinFile clsPath catch _ => pure ByteArray.empty
+  let t0 ← IO.monoMsNow
+  let (code, costs) := runCodec c.model true data n cls
+  let t1 ← IO.monoMsNow
+  IO.println s!"bench model {c.model}: {n} bytes -> {code.size} bytes, {t1 - t0} ms"
+  let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
+  for i in [0:6] do IO.println s!"  cost {names[i]!}: {costs[i]! / 8.0} bytes"
+  let (back, _) := runCodec c.model false code n ByteArray.empty
+  IO.println s!"  decodes to the same bytes: {back == data}"
+  return 0
+
 /-- The files of a seed: every census source and the package files under `--base`, as lossless or canonical records. -/
 def seedFiles (c : Cfg) : IO (Array (String × ByteArray × Nat)) := do
   let ce ← computeCensus c
@@ -612,8 +637,7 @@ def seedMake (c : Cfg) : IO UInt32 := do
         let want := if fk == 0 then canon bytes else bytes
         if p2 != path || b2 != want then do IO.eprintln s!"stream does not give back {path}"; return 1
     let t0 ← IO.monoMsNow
-    let (code, costs) := match c.model with
-      | _ => Codec.run (σ := Unit) {} true stream stream.size cls
+    let (code, costs) := runCodec c.model true stream stream.size cls
     let t1 ← IO.monoMsNow
     let seed := Seed.pack c.model.toUInt8 (if c.canonical then 1 else 0) stream.size code
     IO.FS.writeBinFile c.out seed
@@ -631,8 +655,7 @@ def seedExpand (c : Cfg) : IO UInt32 := do
   | .error e => do IO.eprintln e; return 1
   | .ok (model, _flavor, n, code) =>
     let t0 ← IO.monoMsNow
-    let (stream, _) := match model with
-      | _ => Codec.run (σ := Unit) {} false code n ByteArray.empty
+    let (stream, _) := runCodec model.toNat false code n ByteArray.empty
     let t1 ← IO.monoMsNow
     match Seed.parseStream stream with
     | .error e => do IO.eprintln e; return 1
@@ -665,7 +688,7 @@ def seedStreams (c : Cfg) : IO UInt32 := do
     let mut parts : Array ByteArray := Array.replicate 6 ByteArray.empty
     for i in [0:stream.size] do
       let k := (cls[i]?.getD 0).toNat
-      parts := parts.set! k (parts[k]!.push stream[i]!)
+      parts := parts.modify k (·.push stream[i]!)
     let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
     let mut line := ""
     for i in [0:6] do
@@ -691,6 +714,7 @@ def main (args : List String) : IO UInt32 :=
   | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg
   | "snapshot" :: r => snapshotCmd (parseArgs r {})
   | "seed" :: "streams" :: r => seedStreams (parseArgs r {})
+  | "seed" :: "bench" :: r => seedBench (parseArgs r {})
   | "seed" :: "make" :: r => seedMake (parseArgs r {})
   | "seed" :: "expand" :: r => seedExpand (parseArgs r {})
   | "nmir" :: f :: _ => do

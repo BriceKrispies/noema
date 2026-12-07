@@ -96,9 +96,13 @@ def buildStream (files : Array (String × ByteArray × Nat)) : Except String (By
       c := c.push 3
   return (s, c)
 
+private def findByte (b : ByteArray) (sep : UInt8) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | f + 1, i => if i < b.size then (if (b[i]?.getD 0) == sep then some i else findByte b sep f (i + 1)) else none
+
 private def splitAt (b : ByteArray) (i : Nat) (sep : UInt8) : Option (ByteArray × Nat) :=
-  match (List.range (b.size - i)).find? (fun k => b[i + k]? == some sep) with
-  | some k => some (b.extract i (i + k), i + k + 1)
+  match findByte b sep (b.size - i) i with
+  | some k => some (b.extract i k, k + 1)
   | none => none
 
 /-- The files `(path, bytes)` of a stream: canonical sources are printed by the canonical printer, lossless ones are
