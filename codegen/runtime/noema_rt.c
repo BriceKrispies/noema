@@ -44,6 +44,19 @@
 #endif
 /* the broker (noema_broker.c, WG-6429) is built into this translation unit and calls the runtime directly */
 #define NOEMA_RT_C 1
+/* WG-6472: telemetry.  A unit built with `#define NOEMA_TEL 1` has `noema_tel.c` as the text before this file, which
+ * defines the span and counter macros; any other unit gets them empty, so it is what it was. */
+#ifndef NOEMA_TEL
+#define NTEL_BEGIN(n) ((void)0)
+#define NTEL_END(n) ((void)0)
+#define NTEL_BEGIN_ARG(n, a) ((void)0)
+#define NTEL_END_ARG(n, a) ((void)0)
+#define NTEL_COUNT(n, v) ((void)0)
+#define NTEL_ENABLED() 0
+#define NTEL_READ_W(path, off, len) ((void)0)
+#define NTEL_READ_KEY(key, label, off, len) ((void)0)
+#define NTEL_BOOT() ((void)0)
+#endif
 
 #include <stdint.h>
 #include <stdio.h>
@@ -137,6 +150,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 typedef struct GcChunk {
   uint8_t *base;
   size_t esz, n;
+  size_t fresh;           /* slots from here on were never handed out: they are not on the free list */
   uint64_t inv;
   uint8_t *alloc, *mark;
   void *free;
@@ -253,11 +267,8 @@ static GcChunk *gc_new_chunk(size_t cls) {
   c->mark = (uint8_t *)calloc(c->n, 1);
   if (c->alloc == NULL || c->mark == NULL) die("out of memory");
   c->free = NULL;
-  for (i = c->n; i > 0; i--) {
-    void *slot = b + (i - 1) * c->esz;
-    *(void **)slot = c->free;
-    c->free = slot;
-  }
+  c->fresh = 0;
+  (void)i;
   if (gc_nchunks == gc_capchunks) {
     gc_capchunks = gc_capchunks ? 2 * gc_capchunks : 64;
     gc_chunks = (GcChunk **)realloc(gc_chunks, gc_capchunks * sizeof(GcChunk *));
@@ -363,7 +374,7 @@ static void gc_sweep(void) {
   for (k = 0; k < gc_nchunks; k++) {
     GcChunk *c = gc_chunks[k];
     c->free = NULL;
-    for (i = c->n; i > 0; i--) {
+    for (i = c->fresh; i > 0; i--) {
       size_t j = i - 1;
       uint8_t *slot = c->base + j * c->esz;
       if (c->alloc[j] && c->mark[j]) {
@@ -375,7 +386,7 @@ static void gc_sweep(void) {
       *(void **)slot = c->free;
       c->free = slot;
     }
-    if (c->free != NULL) {
+    if (c->free != NULL || c->fresh < c->n) {
       c->next_cls = gc_class_chunks[c->cls];
       gc_class_chunks[c->cls] = c;
     }
@@ -398,6 +409,8 @@ static void gc_collect(void) {
   volatile uintptr_t here = 0;
   uintptr_t lo, a;
   size_t r;
+  NTEL_BEGIN(NT_GCCOLL);
+  NTEL_BEGIN(NT_GCMARK);
   setjmp(jb);
   lo = (uintptr_t)&here;
   if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
@@ -405,13 +418,31 @@ static void gc_collect(void) {
   for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
   for (r = 0; r < gc_ndyn; r++) gc_mark_word((uintptr_t)*gc_dyn[r]);
   gc_drain();
+  NTEL_END_ARG(NT_GCMARK, (nrt_stack_base - lo) / 1024);
+  NTEL_BEGIN(NT_GCSWEEP);
   gc_sweep();
+  NTEL_END(NT_GCSWEEP);
+  NTEL_COUNT(NT_C_GCALLOC, gc_since / 1024);
   gc_since = 0;
   gc_threshold = NRT_GC_FACTOR * gc_live > gc_base ? NRT_GC_FACTOR * gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
+  NTEL_COUNT(NT_C_GCLIVE, gc_live / 1024);
+  NTEL_COUNT(NT_C_GCFOOT, gc_footprint() / 1024);
+  NTEL_END(NT_GCCOLL);
 }
 
 /* zeroed memory of n bytes in the collected heap */
+#ifdef NRT_BUMP
+static uint8_t *bump_p, *bump_e;
+static void *gc_alloc(size_t n) {
+  void *r;
+  if (n == 0) n = 1;
+  n = (n + 15) & ~(size_t)15;
+  if (bump_p == NULL) { bump_p = (uint8_t *)calloc((size_t)2 << 30, 1); bump_e = bump_p + ((size_t)2 << 30); if (bump_p == NULL) die("bump"); }
+  if (bump_p + n > bump_e) die("bump exhausted");
+  r = bump_p; bump_p += n; return r;
+}
+#else
 static void *gc_alloc(size_t n) {
   size_t cls;
   GcChunk *c;
@@ -424,14 +455,19 @@ static void *gc_alloc(size_t n) {
   if (n > GC_MAXSMALL) return gc_alloc_large(n);
   cls = gc_cls_of[(n + 7) / 8];
   c = gc_class_chunks[cls];
-  while (c != NULL && c->free == NULL) {
+  while (c != NULL && c->free == NULL && c->fresh >= c->n) {
     c = c->next_cls;
     gc_class_chunks[cls] = c;
   }
   if (c == NULL) c = gc_new_chunk(cls);
-  p = (uint8_t *)c->free;
-  c->free = *(void **)p;
-  idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
+  if (c->free != NULL) {
+    p = (uint8_t *)c->free;
+    c->free = *(void **)p;
+    idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
+  } else {
+    idx = c->fresh++;
+    p = c->base + idx * c->esz;
+  }
   c->alloc[idx] = 1;
   if (c->esz <= 64) {
     uint64_t *w = (uint64_t *)p;
@@ -442,6 +478,7 @@ static void *gc_alloc(size_t n) {
   return p;
 }
 
+#endif
 static V obj(uint64_t kind) {
   Obj *o = (Obj *)gc_alloc(sizeof(Obj));
   AS_NOTE(8 + (int)kind, 0);
@@ -510,7 +547,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
 
-static V *arr_items(V a);
+NRT_INL V *arr_items(V a);
 static void print_value(V v);
 
 /* the 128-bit pattern of a u128 / i128 literal: the low word in n2, the high word in p */
@@ -1151,14 +1188,15 @@ static Bg bg_from_dint(double t) {
 
 /* ---- primitives: helpers ---- */
 
-static int64_t getsmall(V v) {
+NRT_INL int64_t getsmall(V v) {
   if (IS_IMM(v)) return SV(v);
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_INT) outcome_stuck("primitive applied to a non-literal");
   return (int64_t)O(v)->n2;
 }
 /* an index, length or offset: a value beyond 64 bits clamps to the nearest 64-bit bound, which every
    array and string bound refuses (or which the allocation refuses) as the kernel does */
-static int64_t getidx(V v) {
+NRT_INL int64_t getidx(V v) {
+  if (IS_IMM(v)) return SV(v);
   if (O(v)->kind == K_LIT && O(v)->n1 == LK_BIG) return O(v)->n2 ? INT64_MIN : INT64_MAX;
   return getsmall(v);
 }
@@ -1170,7 +1208,7 @@ static int getbool(V v) {
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_BOOL) outcome_stuck("primitive applied to a non-literal");
   return (int)O(v)->n2;
 }
-static V mk_int64(int64_t x) { return nrt_mk_int(x); }
+NRT_INL V mk_int64(int64_t x) { return nrt_mk_int(x); }
 static V mk_bool(int b) { return nrt_mk_bool((uint8_t)(b ? 1 : 0)); }
 static V mk_u(uint64_t kind, uint64_t bits) { return nrt_mk_bits(kind, bits); }
 
@@ -1313,7 +1351,7 @@ NRT_INL V nrt_p_intMul(V a, V b) {
   if (IS_IMM(a) && IS_IMM(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return int_mul_slow(a, b);
 }
-V nrt_p_intDiv(V a, V b) {
+static V int_div_slow(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
     int64_t x = SV(a), d = SV(b);
@@ -1325,7 +1363,7 @@ V nrt_p_intDiv(V a, V b) {
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(q);
 }
-V nrt_p_intMod(V a, V b) {
+static V int_mod_slow(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
     int64_t x = SV(a), d = SV(b);
@@ -1337,6 +1375,14 @@ V nrt_p_intMod(V a, V b) {
   if (y.n == 0) failp("division by zero");
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(r);
+}
+NRT_INL V nrt_p_intDiv(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b) && SV(b) > 0) return mk_int64(e_div(SV(a), SV(b)));
+  return int_div_slow(a, b);
+}
+NRT_INL V nrt_p_intMod(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b) && SV(b) > 0) return mk_int64(e_mod(SV(a), SV(b)));
+  return int_mod_slow(a, b);
 }
 NRT_INL V nrt_p_intNeg(V a) {
   if (IS_SMALL(a) && SV(a) != INT64_MIN) return mk_int64(-SV(a));
@@ -2132,12 +2178,12 @@ static void arr_reroot(V a) {
   }
   if (stk != local) free(stk);
 }
-static V *arr_items(V a) {
+NRT_INL V *arr_items(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
   if (O(a)->q != NULL) arr_reroot(a);
   return (V *)O(a)->p;
 }
-static uint64_t arr_len(V a) {
+NRT_INL uint64_t arr_len(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
   return O(a)->n1;
 }
@@ -2894,6 +2940,13 @@ const char *nrt_take_switches(int *argc, char **argv) {
       }
       if (!man_done) pend_push(sw, argv[i]);
       else if (!nrt_allow(sw, argv[i])) return "authority-manifest-exceeded";
+#ifdef NOEMA_TEL
+    } else if (strcmp(argv[i], "--telemetry") == 0 || strcmp(argv[i], "--telemetry-hz") == 0) {
+      /* WG-6472: the trace file (it must lie under an --allow-write directory; checked when telemetry starts) and the sampling rate */
+      if (i + 1 >= *argc) return sw_fail(argv[i], " needs a value", "", "");
+      if (argv[i][11] == 0) ntel_set_path(argv[i + 1]); else { uint32_t hz = 0; const char *q = argv[i + 1]; while (*q >= '0' && *q <= '9' && hz < 1000000u) hz = hz * 10u + (uint32_t)(*q++ - '0'); ntel_set_hz(hz); }
+      i++;
+#endif
     } else if (strncmp(argv[i], "--allow-", 8) == 0) {
       return sw_fail("unknown access switch ", argv[i], "", "");
     } else if (strcmp(argv[i], "--print-authority") == 0) {

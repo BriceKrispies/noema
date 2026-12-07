@@ -570,6 +570,7 @@ NX_EXEC static V nfx_file_read(V arg) {
   uint64_t count = 0;
   nfx_result r;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
+  if (ranged == 1) NTEL_READ_W(wide, offset, length);
   if (ranged == 0) r = nfx_read_whole(24, wide, limit, &data, &count);
   else if (ranged == 1) { r = nfx_read_range_into(24, NULL, wide, offset, length, limit, NULL, &data); count = length; }
   else r = nfx_read_stream(24, wide, limit, &data, &count);
@@ -782,6 +783,7 @@ NX_EXEC static V nfx_read_begin(V arg) {
   job->length = nfx_bits(nfx_field(arg, 3));
   job->limit = nfx_bits(nfx_field(arg, 4));
   if (job->path == NULL) { free(job); return nrt_mk_int(0); }
+  NTEL_READ_W(job->path, job->offset, job->length);
   nfx_open_log(job->path, L"rb");
   if (nfx_start_readers() == 0) {
     /* no reader thread: read here, answered by the next poll all the same */
@@ -889,16 +891,20 @@ NX_EXEC static V nfx_mem_block(V arg) {
 
 /* an allowed file or stream request (the kinds 24 to 32 of Noema.Authority.Kind.all) */
 NX_EXEC V nfx_execute(int k, V arg) {
+  V r;
+  NTEL_BEGIN(NT_FILEOP);
   switch (k) {
-    case 24: return nfx_file_read(arg);
-    case 25: return nfx_file_write(arg);
-    case 26: return nfx_file_move(arg);
-    case 27: return nfx_file_remove(arg);
-    case 28: return nfx_read_begin(arg);
-    case 29: return nfx_read_poll();
-    case 30: return nfx_stream_write(arg);
-    case 31: return nfx_mem_read(arg);
-    case 32: return nfx_mem_block(arg);
-    default: return NULL;
+    case 24: r = nfx_file_read(arg); break;
+    case 25: r = nfx_file_write(arg); break;
+    case 26: r = nfx_file_move(arg); break;
+    case 27: r = nfx_file_remove(arg); break;
+    case 28: r = nfx_read_begin(arg); break;
+    case 29: r = nfx_read_poll(); break;
+    case 30: r = nfx_stream_write(arg); break;
+    case 31: r = nfx_mem_read(arg); break;
+    case 32: r = nfx_mem_block(arg); break;
+    default: r = NULL; break;
   }
+  NTEL_END_ARG(NT_FILEOP, k);
+  return r;
 }

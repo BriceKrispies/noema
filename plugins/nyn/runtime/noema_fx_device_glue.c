@@ -45,29 +45,24 @@ static V dv_bytes_array(const uint8_t *b, uint64_t n) {
   V *items = (V *)malloc((n ? n : 1) * sizeof(V));
   V a;
   uint64_t k;
-  if (items == NULL) return nrt_p_arrEmpty();
+  NTEL_BEGIN(NT_MARSH_IN);
+  if (items == NULL) { NTEL_END(NT_MARSH_IN); return nrt_p_arrEmpty(); }
   for (k = 0; k < n; k += 1) items[k] = small[b[k]];
   a = nrt_arr_from(items, n);
   free(items);
+  NTEL_END_ARG(NT_MARSH_IN, n);
   return a;
 }
 
-/* Where the time goes: microseconds in the Lean definitions and in the machine, plan words run, Lean calls (logged
- * every 100 windows). */
-extern uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
-static uint64_t dv_now_us(void) {
-  LARGE_INTEGER f, t;
-  QueryPerformanceFrequency(&f);
-  QueryPerformanceCounter(&t);
-  return (uint64_t)(t.QuadPart * 1000000ull / f.QuadPart);
-}
+/* Where the time goes is the telemetry (codegen/runtime/noema_tel.c, `--telemetry FILE`): spans around the Lean
+ * entry calls, the marshalling, the machine and the files. */
+extern uint64_t noema_dv_bytes_in;
 
 static V dv_call(V f, int n, const V *args) {
   int k;
-  uint64_t t0 = dv_now_us();
+  NTEL_BEGIN(NT_DVCALL);
   for (k = 0; k < n; k += 1) f = nrt_lib_apply(f, args[k]);
-  noema_dv_us_lean += dv_now_us() - t0;
-  noema_dv_steps += 1;
+  NTEL_END_ARG(NT_DVCALL, n);
   return f;
 }
 
@@ -80,7 +75,9 @@ static uint64_t dv_array_bytes(V a, uint8_t *out, uint64_t cap) {
     fputs("nyn: a device reply does not fit its buffer\n", stderr);
     fx_die();
   }
+  NTEL_BEGIN(NT_MARSH_OUT);
   for (k = 0; k < n; k += 1) out[k] = (uint8_t)dv_item(a, k);
+  NTEL_END_ARG(NT_MARSH_OUT, n);
   return n;
 }
 
@@ -95,8 +92,9 @@ static V dv_read_file(const uint8_t *path, uint64_t n) {
   if (n == 0 || n >= sizeof name) return nrt_p_arrEmpty();
   memcpy(name, path, (size_t)n);
   name[n] = 0;
+  NTEL_BEGIN(NT_DVREAD);
   f = fopen(name, "rb");
-  if (f == NULL) return nrt_p_arrEmpty();
+  if (f == NULL) { NTEL_END(NT_DVREAD); return nrt_p_arrEmpty(); }
   while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
     V *small = arr_items(dv_small);
     size_t k;
@@ -112,6 +110,7 @@ static V dv_read_file(const uint8_t *path, uint64_t n) {
   fclose(f);
   a = nrt_arr_from(items, len);
   free(items);
+  NTEL_END_ARG(NT_DVREAD, len);
   return a;
 }
 
@@ -161,13 +160,12 @@ static void dv_run(V ops, uint64_t from, uint64_t to, uint64_t sid, noema_dev_re
     fx_die();
   }
   plan[0] = sid;
+  NTEL_BEGIN(NT_MARSH_PLAN);
   for (k = from; k < to; k += 1) plan[k - from + 1] = dv_item(ops, k);
-  {
-    uint64_t t0 = dv_now_us();
-    noema_dev_exec(&dv_cache, plan, to - from + 1, r);
-    noema_dv_us_machine += dv_now_us() - t0;
-    noema_dv_plan_words += to - from + 1;
-  }
+  NTEL_END_ARG(NT_MARSH_PLAN, to - from);
+  NTEL_BEGIN(NT_MACHINE);
+  noema_dev_exec(&dv_cache, plan, to - from + 1, r);
+  NTEL_END_ARG(NT_MACHINE, to - from + 1);
   free(plan);
 }
 
@@ -192,7 +190,15 @@ static int32_t dv_send(const nyn_program_envelope *command, nyn_program_queue *q
 }
 
 /* One command of family 11. */
+static int32_t dv_command_inner(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue);
 static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
+  int32_t r;
+  NTEL_BEGIN(NT_KIND + (command->kind & 63u));
+  r = dv_command_inner(command, bytes, queue);
+  NTEL_END_ARG(NT_KIND + (command->kind & 63u), command->payload_length);
+  return r;
+}
+static int32_t dv_command_inner(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
   const uint8_t *payload = (bytes == NULL) ? NULL : bytes + command->payload_offset;
   V p, files, requests, out, before, args[8], ops, tail, finish;
   uint64_t sid, n, at, failed_op = 0;
@@ -214,11 +220,9 @@ static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *by
     args[3] = files;
     requests = dv_call(nrt_lib_proj(fx_record, 2), 4, args);
     if (arr_len(requests) == 0) break;
-    {
-      uint64_t t0 = dv_now_us();
-      files = dv_files(requests, files);
-      noema_dv_us_files += dv_now_us() - t0;
-    }
+    NTEL_BEGIN(NT_DVFILES);
+    files = dv_files(requests, files);
+    NTEL_END(NT_DVFILES);
   }
   args[0] = dv_sess;
   args[1] = nrt_mk_int(kind);
@@ -531,11 +535,14 @@ static void dv_win_setup(void) {
 
 static int32_t dv_window_command(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
   const uint8_t *payload = (bytes == NULL) ? NULL : bytes + command->payload_offset;
+  int32_t r = 1;
   dv_win_setup();
   dv_win_queue = queue;
+  NTEL_BEGIN(NT_WININPUT);
   if (nynw_command(&dv_win, command->family, command->kind, command->identity, payload, command->payload_length) == 0)
-    return noema_fx_reply(queue, command, NYN_PROGRAM_KIND_UNSUPPORTED, NULL, 0);
-  return 1;
+    r = noema_fx_reply(queue, command, NYN_PROGRAM_KIND_UNSUPPORTED, NULL, 0);
+  NTEL_END_ARG(NT_WININPUT, command->kind);
+  return r;
 }
 
 static void dv_win_step(nyn_program_queue *queue) {

@@ -104,7 +104,7 @@ def emitText : IO (Except String String) := do
     IO.FS.writeFile pth ("\n".intercalate ((Noema.Compile.defNames s).zipIdx.map fun (n, i) => s!"{i} {n}"))
   -- NOEMA_EMIT_FAST=1: the backend as compiled Lean (the differential oracle of the ingested backend), for the edit-measure loop
   if (← IO.getEnv "NOEMA_EMIT_FAST").isSome then
-    match NoemaTests.CBackend.xOfProgram s (.ref "fx.entry" []) eff with
+    match NoemaTests.CBackend.xOfProgram s (.ref "fx.entry" []) eff false ((← IO.getEnv "NOEMA_NOLIFT").isNone) with
     | .ok xp => return .ok (Codegen.Backend.emitC xp)
     | .error e => return .error s!"backend: {e}"
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
@@ -166,7 +166,7 @@ def bundleCmd (repo out : String) : IO UInt32 := do
   let r := System.FilePath.mk repo
   let rd (p : System.FilePath) : IO String := IO.FS.readFile (r / p)
   let inl (p : System.FilePath) : IO String := do inlineC (r / p).toString (← IO.mkRef [])
-  let text := "#define NOEMA_FX_ENTRY_RECORD 1\n#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
+  let text := "#define NOEMA_FX_ENTRY_RECORD 1\n#define NRT_LIBRARY 1\n#define NOEMA_TEL 1\n" ++ (← rd "codegen/runtime/noema_tel.c") ++ "\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++ (← rd "codegen/runtime/noema_win.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++ gen ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_nyn.c") ++ "\n" ++
     (← inl "codegen/runtime/noema_fx_vk.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_vk_more.c") ++ "\n" ++ (← inl "plugins/nyn/runtime/noema_fx_submit.c") ++ "
 " ++ (← inl "plugins/nyn/runtime/noema_fx_device.c") ++ "\n" ++
@@ -197,6 +197,8 @@ def smokeCmd (repo out : String) (real : Bool := false) (dll : Bool := false) : 
     else pure ""
   let text := pre ++ "#define NOEMA_FX_ENTRY_RECORD 1
 #define NRT_LIBRARY 1
+#define NOEMA_TEL 1
+" ++ (← rd "codegen/runtime/noema_tel.c") ++ "
 " ++ (← rd "codegen/runtime/noema_rt.c") ++ "
 " ++ (← rd "codegen/runtime/noema_win.c") ++ "
 " ++

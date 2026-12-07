@@ -286,6 +286,8 @@ structure Config where
   /-- The environment record, written to `env.json`. -/
   environment : IO J
   driver : Layout → Driver
+  /-- Work after the run (the report of a program's telemetry trace, WG-6472): extra fields of the sealed record. -/
+  afterRun : Layout → IO (List (String × J)) := fun _ => pure []
   /-- Methods to call next, reported as `next`. -/
   nextMethods : List String := []
 
@@ -387,8 +389,9 @@ def run (cfg : Config) : IO (Except Failure J) := do
   let answerOk := if isSupervisor then cfg.answerOk answer else code == 0
   let exitOk := match (sandbox.get? "exitCode") with | some (.num 0) => true | _ => false
   let pngs ← filesWithExt "png" layout.outDir
+  let extra ← cfg.afterRun layout
   let good := if isSupervisor then answerOk && (shutdown == "clean" || shutdown == "pipe-closed") else answerOk
-  let body : J := .obj [
+  let body : J := .obj ([
     ("producedBy", .str s!"harness:{cfg.name}"),
     ("runDir", .str run.toString), ("pngDir", .str layout.outDir.toString), ("log", .str log.toString),
     ("envFile", .str (run / "env.json").toString),
@@ -402,7 +405,7 @@ def run (cfg : Config) : IO (Except Failure J) := do
     ("ok", .bool (good && exitOk && !pngs.isEmpty)),
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
     ("environment", env),
-    ("next", .arr (cfg.nextMethods.map J.str))]
+    ("next", .arr (cfg.nextMethods.map J.str))] ++ extra)
   let result := sealRecord body
   IO.FS.writeFile (run / "result.json") result.render
   pure (.ok result)

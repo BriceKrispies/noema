@@ -144,9 +144,22 @@ static double kind_total[64]; static unsigned kind_count[64]; static double kind
 #ifdef NRT_ALLOC_STATS
 static unsigned long long kind_alloc_n[64][16], kind_alloc_b[64][16];
 #endif
+int __stdcall smoke_process_times(void *process, unsigned long long *creation, unsigned long long *exit_time, unsigned long long *kernel, unsigned long long *user) __asm__("GetProcessTimes");
+static void process_report(void)
+{
+  unsigned long long cr, ex, kt, ut;
+  smoke_pmc c;
+  memset(&c, 0, sizeof c);
+  c.cb = (uint32_t)sizeof c;
+  K32GetProcessMemoryInfo(GetCurrentProcess(), &c, c.cb);
+  if (smoke_process_times(GetCurrentProcess(), &cr, &ex, &kt, &ut))
+    printf("process: user %.2f s, kernel %.2f s, peak working set %.0f MiB, page faults %u\n", (double)ut / 1e7, (double)kt / 1e7,
+           (double)c.PeakWorkingSetSize / 1048576.0, c.PageFaultCount);
+}
 static void kind_report(void)
 {
   unsigned k;
+  process_report();
   for (k = 0; k < 64; k += 1)
     if (kind_count[k] != 0) printf("kind %u: %u commands, %.2f s, %.0f payload bytes\n", k, kind_count[k], kind_total[k], kind_bytes[k]);
 #ifdef NRT_ALLOC_STATS
@@ -161,12 +174,38 @@ static void kind_report(void)
 }
 
 int main(int argc, char **argv) {
+  clock_t replay_t0;
   FILE *f;
   uint8_t *buf, *p, *end;
   long long size;
   static nyn_program_envelope events[NYN_PROGRAM_MAX_RECORDS];
   static uint8_t arena[1 << 20];
   uint32_t i, bad = 0, ncmd = 0;
+#ifdef NOEMA_TEL
+  /* WG-6472: `--telemetry FILE [--telemetry-hz N]` anywhere in the arguments turns the telemetry on (the file's directory is
+   * granted for writing, as `--allow-write` does for the valley); the switches are taken out of the argument list */
+  {
+    int a = 1, o = 1;
+    while (a < argc) {
+      if ((strcmp(argv[a], "--telemetry") == 0 || strcmp(argv[a], "--telemetry-hz") == 0) && a + 1 < argc) {
+        if (argv[a][11] == 0) {
+          char dir[1024];
+          size_t n = strlen(argv[a + 1]);
+          if (n < sizeof dir) {
+            memcpy(dir, argv[a + 1], n + 1);
+            while (n > 0 && dir[n - 1] != '/' && dir[n - 1] != '\\') n -= 1;
+            if (n > 0) dir[n - 1] = 0;
+            if (!nrt_allow_write(dir)) fprintf(stderr, "dev_smoke: cannot grant %s\n", dir);
+          }
+          ntel_set_path(argv[a + 1]);
+        } else ntel_set_hz((uint32_t)strtoul(argv[a + 1], NULL, 10));
+        a += 2;
+      } else argv[o++] = argv[a++];
+    }
+    argc = o;
+    if (ntel_path[0] != 0) { fx_init(); NTEL_BOOT(); } /* the prologue installs the grants first */
+  }
+#endif
   smoke_profile_start(argc, argv);
   if (argc < 2) return 2;
   if (argc >= 4) { /* argv[2]: a recording vulkan-1.dll (plugins/nyn/harness/fakevk.c), argv[3]: its call log */
@@ -186,6 +225,7 @@ int main(int argc, char **argv) {
   fclose(f);
   p = buf;
   end = buf + size;
+  replay_t0 = clock();
   while (p < end) {
     char t = (char)p[0];
     uint32_t kind = rd32(p + 1), len = rd32(p + 13);
@@ -257,6 +297,10 @@ int main(int argc, char **argv) {
       }
     }
   }
+  printf("replay: %.3f s wall over %u commands\n", (double)(clock() - replay_t0) / CLOCKS_PER_SEC, ncmd);
+#ifdef NOEMA_TEL
+  if (ntel_on) printf("telemetry: one span edge costs %.1f ns, %llu records, %llu dropped, %llu samples, the sampler held the program thread suspended for at most %.3f ms\n", ntel_edge_cost_ns(), (unsigned long long)ntel_stat_events(), (unsigned long long)ntel_stat_dropped(), (unsigned long long)ntel_stat_samples(), ntel_stat_stall_ms());
+#endif
   smoke_profile_report();
   kind_report();
   for (i = 0; i < nwant && i < ngot; i += 1) {
