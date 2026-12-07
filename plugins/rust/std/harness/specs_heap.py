@@ -385,3 +385,16 @@ def slice_cases():
 
 
 slice_cases()
+
+
+# iter::from_fn: the closure's state is the log itself (its length); the iterator is not fused, so take(n) past the end
+# calls the closure again
+for i in range(40):
+    rng = random.Random(f'heapfromfn:{i}')
+    t, k, m = (rng.randint(1, 5) * 1000), rng.randint(0, 6), rng.randint(0, 10)
+    f = (f'(lam ((u unit) (h {LT})) (T2 (if (< (u64.of_int (arr.len h)) {k}u64) (Some (u64.of_int (arr.len h))) (the (Option u64) None)) '
+         f'(arr.push h (+ (u64.of_int (arr.len h)) {t}u64))))')
+    fr = (f'|| {{ let n = log.borrow().len() as u64; log.borrow_mut().push(n + {t}); if n < {k} {{ Some(n) }} else {{ None }} }}')
+    nm = (f'(case ("std::iter::from_fn@heap" {f} {LOG0}) (T2 (it hp) (case ("{IT}take@heap" it {m}u64 hp) (T2 (it2 hp2) '
+          f'("{IT}collect@heap" h.collect_vec.H it2 hp2)))))')
+    raw(f'rust.std.heap:from_fn#{i}', nm, wrap(f'std::iter::from_fn({fr}).take({m}).collect::<Vec<u64>>()'))

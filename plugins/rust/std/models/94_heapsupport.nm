@@ -26,3 +26,12 @@
       (case (f (arr.get a i) hp) (T2 (y hp2) (h.arr_map_loop a (+ i 1) (arr.push acc y) f hp2))))))
 (def h.arr_map_H (Hp A B) (-> (array A) (-> A Hp (Tuple2 B Hp)) Hp (Tuple2 (array B) Hp))
   (lam (a f hp) (h.arr_map_loop a 0 (arr.empty B) f hp)))
+
+; std::iter::from_fn takes a closure that writes its captures (FnMut): it has no pure model, only this variant.  The
+; iterator calls the closure on every `next`, also after a `None` (FromFn is not fused).
+(def h.from_fn_H (Hp T) (-> (-> unit Hp (Tuple2 (Option T) Hp)) (IterH Hp T))
+  (lam (f) (MkH (lam (u (hp Hp)) (case (f () hp) (T2 (o h2)
+                    (case o (None (T2 (DoneH (h.from_fn_H f)) h2)) (Some (x) (T2 (YieldH x (h.from_fn_H f)) h2))))))
+                (lam (u (hp Hp)) (fail "next_back")))))
+(def "std::iter::from_fn@heap" (Hp T) (-> (-> unit Hp (Tuple2 (Option T) Hp)) Hp (Tuple2 (IterH Hp T) Hp))
+  (lam (f hp) (T2 (h.from_fn_H f) hp)))
