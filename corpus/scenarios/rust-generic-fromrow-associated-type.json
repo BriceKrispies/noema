@@ -1,0 +1,14 @@
+{
+  "slug": "rust-generic-fromrow-associated-type",
+  "title": "generic fetch over a trait with an associated type",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/db.rs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "fetch_all<R: FromRow> returns Vec<R::Row>, so the wire type comes from an associated type chosen at the call site, such as fetch_all::<ToolRow>. The type that comes back is not written in the call."
+}

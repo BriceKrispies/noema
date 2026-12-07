@@ -1,0 +1,14 @@
+{
+  "slug": "rust-handler-registry-by-name",
+  "title": "handlers stored as trait objects and looked up by string at runtime",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/handlers.rs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "dispatch(\"quote\", ...) finds a Box<dyn Handler> by comparing names at runtime. No static call edge exists from the router to Quote::run, so a call graph built from the source alone misses the quote handler."
+}

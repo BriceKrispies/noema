@@ -1,0 +1,17 @@
+{
+  "slug": "cross-rust-generated-ts-types",
+  "title": "Rust wire types generate the TypeScript the frontend imports",
+  "languages": [
+    "rust",
+    "typescript"
+  ],
+  "files": [
+    "server/build.rs",
+    "server/src/api_types.rs",
+    "web/src/generated/api-types.ts"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The TypeScript interfaces are written by server/build.rs from the Rust structs. snake_case fields become camelCase, Option<String> becomes string | null, and serde_json::Value becomes unknown. The frontend code imports types that exist only because a build script wrote them."
+}

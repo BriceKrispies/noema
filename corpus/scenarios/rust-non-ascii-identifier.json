@@ -1,0 +1,14 @@
+{
+  "slug": "rust-non-ascii-identifier",
+  "title": "non-ASCII identifiers in Rust source",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/util.rs"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The function größelabel is spelled with a non-ASCII letter in its name, and it is called from main.rs. A tokeniser that assumes ASCII identifiers splits the name and fails to resolve the call."
+}

@@ -1,0 +1,18 @@
+{
+  "slug": "cross-rust-schema-shared-sql",
+  "title": "one schema.sql is read by the Rust server and the C# and Python areas",
+  "languages": [
+    "rust",
+    "csharp",
+    "python",
+    "sql"
+  ],
+  "files": [
+    "db/schema.sql",
+    "server/src/db.rs"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The Rust server applies db/schema.sql with include_str!. The C# source generator and the Python seed tool read the same file. A change to a column changes generated code in other languages, so ingestion has to link the table definition to its consumers."
+}

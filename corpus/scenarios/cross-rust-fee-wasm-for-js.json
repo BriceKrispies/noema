@@ -1,0 +1,16 @@
+{
+  "slug": "cross-rust-fee-wasm-for-js",
+  "title": "fee wasm module consumed by JavaScript with i64 as BigInt",
+  "languages": [
+    "rust",
+    "javascript"
+  ],
+  "files": [
+    "crates/fees/src/lib.rs",
+    "CONTRACT.md"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "quarry_fee_quote returns i64, which the hand-written JS loader receives as a BigInt. Comparing it with a number literal is a type error on the JS side, and the quarry_alloc and quarry_free pair is the only memory protocol."
+}

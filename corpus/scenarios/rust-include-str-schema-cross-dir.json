@@ -1,0 +1,16 @@
+{
+  "slug": "rust-include-str-schema-cross-dir",
+  "title": "include_str! reads a schema file from another directory",
+  "languages": [
+    "rust",
+    "sql"
+  ],
+  "files": [
+    "server/src/db.rs",
+    "db/schema.sql"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "SCHEMA is include_str!(\"../../db/schema.sql\"), which is relative to the source file, so the schema is a compile-time input of the server. Changing db/schema.sql changes the server binary without any Rust edit."
+}

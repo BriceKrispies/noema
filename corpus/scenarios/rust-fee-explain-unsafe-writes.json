@@ -1,0 +1,14 @@
+{
+  "slug": "rust-fee-explain-unsafe-writes",
+  "title": "quarry_fee_explain writes through a raw pointer with a length contract",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "crates/fees/src/lib.rs"
+  ],
+  "category": "ffi",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The function writes at most len bytes through buf with buf.add(i).write(b) and returns the full length so callers can size a second call. The safety contract lives in a doc comment, not in the types."
+}

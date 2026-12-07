@@ -1,0 +1,15 @@
+{
+  "slug": "rust-build-rs-out-dir-include",
+  "title": "build.rs writes a name list into OUT_DIR that main.rs include!s",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/build.rs",
+    "server/src/main.rs"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The API_TYPE_NAMES constant does not exist in any source file; it comes from include!(concat!(env!(\"OUT_DIR\"), ...)). Resolving it needs the build script's output, not a text search of the crate."
+}

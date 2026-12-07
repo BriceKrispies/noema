@@ -1,0 +1,14 @@
+{
+  "slug": "rust-box-any-downcast",
+  "title": "Box<dyn Any> downcast decides behaviour by runtime type",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/util.rs"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "describe() chooses its text by trying downcast_ref::<u16>() and downcast_ref::<String>() on a boxed trait object. The branch taken depends on the value's runtime type."
+}

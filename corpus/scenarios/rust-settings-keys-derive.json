@@ -1,0 +1,15 @@
+{
+  "slug": "rust-settings-keys-derive",
+  "title": "derive macro generates settings key constants from field attributes",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "crates/quarry-macros/src/lib.rs",
+    "server/src/settings.rs"
+  ],
+  "category": "macro",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "SettingKeys::APP_TITLE and SettingKeys::ENTRIES do not appear in the struct; the SettingsKeys derive produces them from #[settings(key = ...)] helper attributes. The server reads app.title through that constant, so a text search for \"app.title\" finds the attribute, not the use."
+}

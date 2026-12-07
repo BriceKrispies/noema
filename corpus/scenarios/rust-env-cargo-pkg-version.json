@@ -1,0 +1,15 @@
+{
+  "slug": "rust-env-cargo-pkg-version",
+  "title": "env! reads the package version at compile time",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/pages.rs",
+    "server/Cargo.toml"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "server.version in the templates comes from env!(\"CARGO_PKG_VERSION\"), which Cargo sets from the version field of server/Cargo.toml. The value is fixed in the binary, not read at run time."
+}

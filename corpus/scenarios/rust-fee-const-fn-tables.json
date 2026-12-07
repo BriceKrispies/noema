@@ -1,0 +1,14 @@
+{
+  "slug": "rust-fee-const-fn-tables",
+  "title": "fee tables are built by const fn at compile time",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "crates/fees/src/lib.rs"
+  ],
+  "category": "numeric",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "TIER_DISCOUNT is initialised by a const fn that writes into a mutable local array, and class_base and tier_discount are const fns that index arrays. Constant evaluation, not runtime code, produces these values."
+}
