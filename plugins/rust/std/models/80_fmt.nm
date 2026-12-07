@@ -8,6 +8,9 @@
 (type Argument () (ArgMk (-> Fmt (Tuple2 (Result unit FmtError) Fmt))) (ArgCount u16))
 ; the template bytes and the arguments (the static-string form is a template of literal pieces)
 (type Arguments () (ArgsMk (array u8) (array Argument)))
+; The Debug builders hold the formatter (the `&mut Formatter` moved in), the result so far and what they have written.
+(type "std::fmt::DebugStruct" DebugStruct () (DebugStructMk Fmt (Result unit FmtError) bool))
+(type "std::fmt::DebugTuple" DebugTuple () (DebugTupleMk Fmt (Result unit FmtError) int bool))
 
 (def h.fm_buf () (-> Fmt str) (lam (f) (case f (FmtMk (b fl w p) b))))
 (def h.fm_flags () (-> Fmt u32) (lam (f) (case f (FmtMk (b fl w p) fl))))

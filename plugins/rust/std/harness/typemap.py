@@ -36,9 +36,7 @@ BY = {
 TRANS = {'std::cell::Cell', 'std::cell::RefCell', 'std::cell::OnceCell', 'std::cell::Ref', 'std::cell::RefMut', 'std::sync::OnceLock',
          'std::sync::atomic::Atomic', 'std::sync::atomic::Ordering', 'std::sync::PoisonError'}
 NOPE = {
-    'std::collections::btree_map::Entry': 'no model: returned `&mut` (NAMING.md conflict 5)', 'std::slice::IterMut': 'no model: returned `&mut` (conflict 5)',
-    'std::collections::btree_map::ValuesMut': 'no model: returned `&mut` (conflict 5)', 'std::option::IterMut': 'no model: returned `&mut` (conflict 5)',
-    'std::fmt::DebugStruct': 'no model: holds `&mut Formatter` (conflict 7)', 'std::fmt::DebugTuple': 'no model: holds `&mut Formatter` (conflict 7)',
+    'std::option::IterMut': 'no model: needs an iterator of `&mut` items (returned `&mut`)',
     'std::iter::FromFn': 'no model: state-mutating closure', 'std::mem::MaybeUninit': 'no model: uninitialised memory (conflict 6)',
     'std::mem::MaybeDangling': 'no model', 'std::ptr::NonNull': 'refused by the translation (raw pointer)', 'std::ptr::Unique': 'refused by the translation (raw pointer)',
     'std::ffi::OsString': 'no model: not in the call set that matters', 'std::time::Duration': 'no model: needs a clock (CORE-PROPOSALS.md, 4)',

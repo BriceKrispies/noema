@@ -6,12 +6,13 @@
    "plugins/rust/std/models"
   ],
   "limitations": [
-   "98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+   "98.7% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.0% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
    "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
    "Trait bounds are explicit dictionary arguments passed by the translation (plugins/rust/std/NAMING.md); type arguments are found by the translation by unification",
    "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
    "Models are checked by the kernel checker and by agreement tests, not proven",
-   "Returned &mut (deref_mut, get_mut, index_mut, iter_mut, the entry API) and the DebugStruct/DebugTuple builders wait for the translation's place lowering"
+   "Returned &mut is modelled as (referent, back) pairs (get_mut, last_mut, iter_mut, Option::as_mut, the BTreeMap entry API, values_mut, the Debug builders); deref_mut and index_mut are the translation's place lowering, Rc::make_mut and Option::iter_mut are refused; an IterMut has no adapters and an Entry is not an enum",
+   "Dictionaries at generic std types (Default, FromIterator, From at Vec, VecDeque, Option, Result, String, BTreeMap, BTreeSet, Box, Rc, Arc, tuples) and Range, RangeInclusive and RangeFrom as iterators are helpers named in plugins/rust/std/NAMING.md; HashMap::from_iter is not modelled (Iter has no size_hint)"
   ]
  },
  {
@@ -26,7 +27,7 @@
   ]
  },
  {
-  "capability": "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders",
+  "capability": "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders and the DebugStruct/DebugTuple builders",
   "status": "partial",
   "modules": [
    "plugins/rust/std/models/80_fmt.nm",

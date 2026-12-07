@@ -71,6 +71,21 @@ for i in range(40):
     raw(RT + f'#{i}', f'(case ("{RT}" h.try_option t.lt_u64 t.inc_u64 (RangeInclusiveMk {a}u64 {b}u64 false) {init}u64 (lam ((x u64) (y u64)) (if (> (+ x y) {lim}u64) (None) (Some (+ x y))))) (T2 (o r) (T2 o (case r (RangeInclusiveMk (x y ex) (T3 x y (or ex (< y x))))))))',
         f'{{ let mut r = {a}u64..={b}u64; let v = r.try_fold({init}u64, |x, y| {{ let s = x + y; if s > {lim} {{ None }} else {{ Some(s) }} }}); (v, (*r.start(), *r.end(), r.is_empty())) }}')
 
+# a range as an Iter (the conversion for Iterator methods at Range types)
+for i in range(40):
+    rng = random.Random(f'rit:{i}')
+    a, b = rng.randint(0, 9), rng.randint(0, 12)
+    lim = rng.randint(5, 40)
+    for nmx, rsx, ra, na in (('Range', 'a..b', 'h.range_iter', f'(RangeMk {a}u64 {b}u64)'), ('RangeInclusive', 'a..=b', 'h.range_inclusive_iter', f'(RangeInclusiveMk {a}u64 {b}u64 false)')):
+        rs_r = rsx.replace('a', f'{a}u64').replace('b', f'{b}u64')
+        it = f'({ra} t.lt_u64 t.inc_u64 {na})'
+        K = f'rust.std.h.{ra[2:]}#{nmx}'
+        raw(f'{K}:collect#{i}', f'(h.collect_vec {it})', f'({rs_r}).collect::<Vec<u64>>()')
+        raw(f'{K}:rev#{i}', f'(h.collect_vec (h.rev {it}))', f'({rs_r}).rev().collect::<Vec<u64>>()')
+        raw(f'{K}:filter#{i}', f'(h.collect_vec (h.filter {it} (lam ((x u64)) (> x 4u64))))', f'({rs_r}).filter(|x| *x > 4).collect::<Vec<u64>>()')
+        raw(f'{K}:try_fold#{i}', f'(case ("std::iter::Iterator::try_fold" h.try_option {it} 0u64 (lam ((x u64) (y u64)) (if (> (+ x y) {lim}u64) (None) (Some (+ x y))))) (T2 (r i) r))',
+            f'({rs_r}).try_fold(0u64, |x, y| {{ let s = x + y; if s > {lim} {{ None }} else {{ Some(s) }} }})')
+
 # slices
 spec('core::slice::<impl [T]>::chunk_by', ['[T]', 'fn(T,T)>bool'], '$0.chunk_by(|a, b| $1(a.clone(), b.clone())).map(|c| c.to_vec()).collect::<Vec<_>>()',
      nm='(h.collect_vec ("core::slice::<impl [T]>::chunk_by" $0 $1))', inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'str'}], n=30)
