@@ -49,6 +49,7 @@ def dictMethod? : String → Option (String × String)
   | "core::convert::From" => some ("core::convert::From", "from")
   | "core::ops::deref::Deref" => some ("core::ops::deref::Deref", "deref")
   | "alloc::slice::Join" => some ("alloc::slice::Join", "join")
+  | "alloc::slice::Concat" => some ("alloc::slice::Concat", "concat")
   | "core::iter::traits::accum::Sum" => some ("core::iter::traits::accum::Sum", "sum")
   | "core::fmt::LowerHex" => some ("core::fmt::LowerHex", "fmt")
   | "core::fmt::UpperHex" => some ("core::fmt::UpperHex", "fmt")
@@ -73,10 +74,12 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.arrow _ [] (.adt "rust.tuple.2" (.adt "rust.std.h.IterH" _ :: _))) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.IterH" _) [] _ => true
   | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
+  | "core::slice::index::SliceIndex", .arrow .str [] (.arrow _ [] _) => true
   | "core::str::pattern::Pattern", .arrow _ [] (.adt "rust.std.h.Pat" []) => true
   | "core::convert::From", .arrow _ [] _ => true
   | "core::ops::deref::Deref", .arrow _ [] _ => true
   | "alloc::slice::Join", .arrow (.array _) [] (.arrow _ [] _) => true
+  | "alloc::slice::Concat", .arrow (.array _) [] _ => true
   | "core::iter::traits::accum::Sum", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
   | "core::fmt::LowerHex", .arrow _ [] (.arrow _ [] _) | "core::fmt::UpperHex", .arrow _ [] (.arrow _ [] _) => true
   | "core::str::traits::FromStr", .arrow .str [] (.adt "rust.std.core::result::Result" _) => true
@@ -108,6 +111,9 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none
     match trait, dom with
     | "core::slice::index::SliceIndex", .arrow (.array e) [] (.arrow idx [] _) =>
       B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ idx.fmt) [e]
+    -- `SliceIndex<str>`: at `str`, then the index type
+    | "core::slice::index::SliceIndex", .arrow .str [] (.arrow idx [] _) =>
+      B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@str@" ++ idx.fmt) []
     -- `Index<I> for [T]` is `I: SliceIndex<[T]>`'s `index`
     | "core::ops::index::Index", .arrow (.array e) [] (.arrow idx [] _) =>
       B.ref ("rust.std.h.dict.SliceIndex.index@" ++ idx.fmt) [e]
@@ -117,6 +123,8 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none
     | "alloc::slice::Join", .arrow (.array .str) [] (.arrow .str [] .str) => B.ref "rust.std.h.dict.Join.join@str" []
     | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow (.array _) [] _) => B.ref "rust.std.h.dict.Join.join@slice" [e]
     | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow _ [] _) => B.ref "rust.std.h.dict.Join.join@elem" [e]
+    | "alloc::slice::Concat", .arrow (.array .str) [] .str => B.ref "rust.std.h.dict.Concat.concat@str" []
+    | "alloc::slice::Concat", .arrow (.array (.array e)) [] _ => B.ref "rust.std.h.dict.Concat.concat@slice" [e]
     | _, _ => B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ self.fmt) []
   match key? with
   | some key =>

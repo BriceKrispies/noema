@@ -1022,3 +1022,4 @@ core::num::<impl u64>::BITS	core::num::{impl#9}::BITS	0	assoc_const
 std::ops::Drop	core::ops::drop::Drop	0	trait
 std::time::Duration	core::time::Duration	0	struct
 std::ops::Bound	core::ops::range::Bound	0	enum
+<std::iter::Scan<I, St, F> as std::iter::Iterator>::fold	core::iter::adapters::scan::{impl#2}::fold	1	assoc_fn

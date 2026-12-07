@@ -31,7 +31,7 @@ def Refusal.names : List String :=
     -- rvalues
     "rvalue:mut-borrow", "rvalue:raw-pointer", "rvalue:thread-local", "rvalue:cast-ptr-to-ptr",
     "rvalue:cast-expose-provenance", "rvalue:cast-fn-ptr-to-ptr", "rvalue:cast-transmute",
-    "rvalue:cast-array-to-pointer", "rvalue:cast-unsize-dyn", "rvalue:cast-mut-to-const",
+    "rvalue:cast-array-to-pointer", "rvalue:cast-unsize-dyn", "rvalue:cast-mut-to-const", "rvalue:heap-fn-pointer",
     "rvalue:float-rem", "rvalue:offset", "rvalue:ptr-compare", "rvalue:ptr-metadata", "rvalue:union",
     "rvalue:coroutine", "rvalue:unsafe-binder", "rvalue:repeat-length",
     "rvalue:discriminant-shape", "rvalue:binary-type", "rvalue:unary-type", "rvalue:cast-type",
@@ -51,7 +51,7 @@ def Refusal.names : List String :=
     "call:mut-reference-argument",
     -- items
     "call:cell-operation", "call:fnmut-adapter", "call:fnmut-argument", "call:heap-closure-argument",
-    "call:heap-unthreaded", "call:closure-escapes", "call:returned-reference", "type:cell-generic", "type:adt-refused", "item:const-heap", "item:unbound-local",
+    "call:heap-unthreaded", "call:heap-iterator-in-out", "call:closure-escapes", "call:returned-reference", "type:cell-generic", "type:adt-refused", "item:const-heap", "item:unbound-local",
     "item:no-signature", "item:coroutine-body", "item:local-type",
     "item:liveness", "item:closure-kind"
   ]

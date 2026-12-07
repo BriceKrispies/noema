@@ -394,7 +394,11 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
               let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path)
               pure (sg.subst ts)
           | none => refuse "type:fn-item-std" di.path
-      | .fnPtr _ v _ tys => if v then refuse "type:fn-pointer-variadic" else sigTr c fuel tys
+      | .fnPtr _ v _ tys =>
+        if v then refuse "type:fn-pointer-variadic" else do
+        -- a pointer type that a function threading the heap is stored in threads the heap (`World.heapPtrs`)
+        let pure_ ← sigTr c fuel tys
+        if c.w.heapPtrs.contains pure_.fmt then sigTrOut c fuel tys [] true else pure pure_
       | .unsafeBinder => refuse "type:unsafe-binder"
       | .dyn _ =>
         if !c.w.models.isEmpty && (showTy c 8 ix == "dyn core::fmt::Debug<>" || showTy c 8 ix == "dyn core::fmt::Display<>") then
@@ -626,6 +630,27 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
       do pure (some (.adt ("rust.std." ++ p) [← tr 0, ← tr 1]))
     | "core::fmt::builders::DebugStruct" | "core::fmt::builders::DebugTuple" => pure (some (.adt ("rust.std." ++ p) []))
     | _ =>
+      -- the iterator of an `Option<&mut T>` is an in-place iterator of at most one element, as `IterMut` is, and the
+      -- zip of an `IterMut` with another iterator is an in-place iterator of the pairs
+      let mutOpt := p == "core::option::IntoIter" && (match (tys.head?).bind fun t => c.cv.tys[t]? with
+        | some (.ref true _) => true | _ => false)
+      if mutOpt then do
+        let e ← match (tys.head?).bind fun t => c.cv.tys[t]? with | some (.ref true e) => pure e | _ => refuse "type:std-item" p
+        pure (some (.adt "rust.std.core::slice::iter::IterMut" [← tyTr c fuel e]))
+      else
+      let zipMut : Option Nat := if p != "core::iter::adapters::zip::Zip" then none else
+        match tys with
+        | t0 :: t1 :: _ =>
+          match c.cv.tys[t0]? with
+          | some (.adt d0 _) => if ((c.cv.def? d0).map (·.path)) == some "core::slice::iter::IterMut" then some t1 else none
+          | _ => none
+        | _ => none
+      if let some t1 := zipMut then do
+        let a0 ← tr 0
+        match a0 with
+        | .adt "rust.std.core::slice::iter::IterMut" [t] => pure (some (.adt "rust.std.core::slice::iter::IterMut" [NTy.tuple [t, ← itemTy c fuel t1]]))
+        | _ => refuse "type:std-item" p
+      else
       if iterPaths.contains p then do
         if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
         else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))

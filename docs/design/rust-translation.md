@@ -57,8 +57,8 @@ What closes each group:
   `cmp`, `lt`, `le`, integer casts between all ten widths, bool, char, `u8 as char`, float to int saturating, int to
   float.
 * **Per function** (`harness/gen_harness.py`, `Corpus.lean`, `scripts/rusttranslate-agreement.sh`,
-  `harness/AGREEMENT.tsv`). 233 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
-  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 10,924 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
+  `harness/AGREEMENT.tsv`). 244 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
+  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 11,695 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
   run as built by Rust (a patched copy of the workspace, function bodies untouched, wrappers appended) and on the
   reference machine under the sandbox. Identical output on every case. The run found two bugs in the test stand-ins
   for standard-library items (a strict boolean `and` reading past the end of an empty string, a prefix test before the
@@ -166,6 +166,9 @@ The dictionary refusals were closed first, then the getter rule. Each rule is st
 | sha2 and digest ingested | 2,239 | 574 | 274 |
 | Heap-threading dictionaries, more bounds, ranges as iterators, std fn items as values | 1,673 | 121 | 274 |
 | Field getters of lifetime-generic types | 1,599 | 121 | 198 |
+| In-place iterators of `Option<&mut T>` and `IterMut::zip`; getters of a `&mut` field (`arena_mut`); `scan` state in-out; `str::get` and `concat` dictionaries | 1,459 | 117 | 81 |
+| The silent type errors made refusals (in-out pure iterators lifted to the heap, heap-threading fn pointers) | 1,557 | 117 | 81 |
+| A dead in-out iterator's final state dropped; fn-pointer types that thread the heap | 1,460 | 117 | 81 |
 
 Two sets of checks back these rules:
 
@@ -174,11 +177,26 @@ Two sets of checks back these rules:
   - the lifted `@heap` dictionaries, whose cases fix the order in which the closures write.
 - **Translator:** the per-function agreement includes fixtures for each new rule.
 
-Typechecking the whole export after these rules gives 391 ill-typed definitions, down from 501.
+Typechecking the whole export after the first three rows gives 391 ill-typed definitions, down from 501.
 
-The largest group of returned-reference refusals left is an `Option<&mut T>` consumed by `into_iter().for_each(..)`: 77
-sites of `get_mut(i).into_iter().for_each(|slot| ..)`. It needs the option's iterator to carry `back`, as `IterMut` does
-(`plugins/rust/std/NAMING.md`, "Returned `&mut`").
+Two of the remaining type errors were whole classes, which the typechecker had been reporting while the reach counted
+the bodies as translated:
+
+- a pure iterator passed in-out to an `@heap` model (`iter.any(|x| ..)` with a closure that uses a cell) came back as an
+  `IterH`, which the iterator's local cannot hold;
+- a function that threads the heap stored in a function-pointer table (the `STEPS` and `HANDLERS` dispatch tables) had a
+  type the pointer's pure signature did not match.
+
+Both are now named refusals first, then translated:
+
+- the iterator's final state is dropped when nothing reads the iterator after the call;
+- a function-pointer type that some heap-threading function is stored in threads the heap, found to a fixed point with
+  the bodies that call through such pointers (`World.withHeapPtrs`), and a pure function stored in one is wrapped.
+
+Typechecking the export after all rows gives 128 ill-typed definitions.
+
+The returned-reference refusals left are led by `generic_array`'s `deref_mut` (the sha2 path below),
+`Option::and_then` with a closure that returns a reference, the workspace `storage::get_mut`, and `index_mut` with a range.
 
 **sha2's type-level ADTs: one translation per concrete instantiation (owner decision, 2026-12-07).**
 
