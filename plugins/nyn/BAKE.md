@@ -155,4 +155,6 @@ using a null stdin, or the sandbox lets the container open NUL (declined).
 The compiler is the release binary of the WG-6242 build (it has `--emit-nmir`) run on the round-4 sources; its non-debug LLVM
 output is identical to the round-4 compiler's.
 
+The sun-8 bake (azimuth 98, elevation 8, products 123) ran: exit 42, 1521 s wall, peak 0.41 GB, into `out/sun8/light`.
+
 Not done: replay/record/snapshot/frame-report host options; the source site in guard-failure reports.
