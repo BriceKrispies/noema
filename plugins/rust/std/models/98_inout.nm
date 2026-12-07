@@ -63,3 +63,34 @@
 (inout "std::clone::Clone::clone_from" "std::vec::Vec::<T, A>::splice" "std::string::String::replace_range"
   "std::iter::range::<impl std::iter::Iterator for std::ops::Range<A>>::next"
   "std::iter::range::<impl std::iter::Iterator for std::ops::RangeInclusive<A>>::try_fold")
+
+; The pattern convention (NAMING.md): the dictionary `P -> Pat` leads, then the str, then the pattern.
+(patfn "core::str::<impl str>::starts_with" "core::str::<impl str>::ends_with" "core::str::<impl str>::contains"
+  "core::str::<impl str>::find" "core::str::<impl str>::rfind" "core::str::<impl str>::strip_prefix" "core::str::<impl str>::strip_suffix"
+  "core::str::<impl str>::split_once" "core::str::<impl str>::rsplit_once" "core::str::<impl str>::split" "core::str::<impl str>::rsplit"
+  "core::str::<impl str>::split_inclusive" "std::str::<impl str>::replace" "std::str::<impl str>::replacen"
+  "core::str::<impl str>::trim_start_matches" "core::str::<impl str>::trim_end_matches" "core::str::<impl str>::trim_matches"
+  "core::str::<impl str>::match_indices")
+; the pattern dictionaries: `Pattern::into_searcher` at the pattern types
+(def "rust.std.h.dict.Pattern.into_searcher@str" () (-> str Pat) (lam (s) (h.pat_str s)))
+(def "rust.std.h.dict.Pattern.into_searcher@char" () (-> char Pat) (lam (c) (h.pat_char c)))
+(def "rust.std.h.dict.Pattern.into_searcher@(char -[]-> bool)" () (-> (-> char bool) Pat) (lam (f) (h.pat_pred f)))
+(def "rust.std.h.dict.Pattern.into_searcher@array[char]" () (-> (array char) Pat)
+  (lam (cs) (h.pat_pred (lam ((c char)) (arr.fold cs false (lam ((acc bool) (x char)) (or acc (== x c))))))))
+
+; The SliceIndex dictionaries (`get`, `index`) at the index types, named as NAMING.md says for helper dictionaries.
+(def "rust.std.h.dict.SliceIndex.get@u64" dict.get_u64 (T) (-> (array T) u64 (Option T)) (lam (a i) (h.get_usize a i)))
+(def "rust.std.h.dict.SliceIndex.get@rust.std.core::ops::range::Range[u64]" dict.get_Range (T) (-> (array T) (Range u64) (Option (array T))) (lam (a r) (h.get_range a r)))
+(def "rust.std.h.dict.SliceIndex.get@rust.std.core::ops::range::RangeFrom[u64]" dict.get_RangeFrom (T) (-> (array T) (RangeFrom u64) (Option (array T))) (lam (a r) (h.get_range_from a r)))
+(def "rust.std.h.dict.SliceIndex.get@rust.std.core::ops::range::RangeTo[u64]" dict.get_RangeTo (T) (-> (array T) (RangeTo u64) (Option (array T))) (lam (a r) (h.get_range_to a r)))
+(def "rust.std.h.dict.SliceIndex.get@rust.std.core::ops::range::RangeFull[]" dict.get_RangeFull (T) (-> (array T) RangeFull (Option (array T))) (lam (a r) (h.get_range_full a r)))
+(def "rust.std.h.dict.SliceIndex.get@rust.std.core::ops::range::RangeInclusive[u64]" dict.get_RangeInclusive (T) (-> (array T) (RangeInclusive u64) (Option (array T))) (lam (a r) (h.get_range_incl a r)))
+(def "rust.std.h.dict.SliceIndex.index@u64" dict.index_u64 (T) (-> (array T) u64 T) (lam (a i) (h.index_usize a i)))
+(def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::Range[u64]" dict.index_Range (T) (-> (array T) (Range u64) (array T)) (lam (a r) (h.index_range a r)))
+(def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeFrom[u64]" dict.index_RangeFrom (T) (-> (array T) (RangeFrom u64) (array T))
+  (lam (a r) (case (h.get_range_from a r) (Some (x) x) (None (fail "range start index out of range")))))
+(def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeTo[u64]" dict.index_RangeTo (T) (-> (array T) (RangeTo u64) (array T))
+  (lam (a r) (case (h.get_range_to a r) (Some (x) x) (None (fail "range end index out of range")))))
+(def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeFull[]" dict.index_RangeFull (T) (-> (array T) RangeFull (array T)) (lam (a r) a))
+(def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeInclusive[u64]" dict.index_RangeInclusive (T) (-> (array T) (RangeInclusive u64) (array T))
+  (lam (a r) (case (h.get_range_incl a r) (Some (x) x) (None (fail "range end index out of range")))))

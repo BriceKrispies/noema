@@ -90,7 +90,7 @@
 (def "<T as std::string::ToString>::to_string" ToString.to_string (T) (-> (-> T Fmt (Tuple2 (Result unit FmtError) Fmt)) T str)
   (lam (d x) (case (d x (FmtMk "" h.default_flags 0u16 0u16)) (T2 (r f) (case r (Ok (u) (h.fm_buf f)) (Err (e) (fail "a Display implementation returned an error unexpectedly")))))))
 (def h.indent () (-> str str)
-  (lam (s) (arr.fold (h.collect_vec ("core::str::<impl str>::split_inclusive" (h.pat_char (char 10)) s)) "" (lam ((acc str) (x str)) (+ acc (+ "    " x))))))
+  (lam (s) (arr.fold (h.collect_vec ("core::str::<impl str>::split_inclusive" h.pat_char s (char 10))) "" (lam ((acc str) (x str)) (+ acc (+ "    " x))))))
 (def h.run_dbg () (-> (-> Fmt (Tuple2 (Result unit FmtError) Fmt)) Fmt str)
   (lam (d f) (case (d (FmtMk "" (h.fm_flags f) (h.fm_width f) (h.fm_prec f))) (T2 (r g) (h.fm_buf g)))))
 (def h.fields_text () (-> (array (Tuple2 str (-> Fmt (Tuple2 (Result unit FmtError) Fmt)))) Fmt bool str)

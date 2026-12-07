@@ -37,7 +37,10 @@ def idOf (ids : Std.HashMap String String) (p : String) : String :=
 
 def itemId (ids : Std.HashMap String String) (nameSx : Sx) : Except String (String × Bool) :=
   match nameSx with
-  | .str p => .ok (idOf ids p, true)
+  | .str p =>
+    if p.startsWith "rust.std." then .ok (p, false)
+    else if p.endsWith "@heap" then .ok (idOf ids (p.dropEnd 5).toString ++ "@heap", false)
+    else .ok (idOf ids p, true)
   | .atom a =>
     -- the tuple types are the translation's `rust.tuple.<n>` (NAMING.md)
     if a.startsWith "Tuple" && (a.drop 5).all Char.isDigit && a.length > 5 then .ok ("rust.tuple." ++ a.drop 5, false)
@@ -216,7 +219,60 @@ def expandInout (forms : List Sx) : Except String (List Sx) := do
     if !seen.contains q then throw s!"inout: no definition of {q}"
   pure out
 
+/-- The pattern convention (NAMING.md): a `str` method generic over its pattern takes the pattern dictionary
+`P -> Pat` first and then its arguments in MIR order, the `str` and the pattern `P`.  `(patfn "path" ...)` names the
+definitions written with `Pat` in their signature (`Pat str ...` or `str Pat ...`); each is kept as a helper and the
+census item becomes a wrapper with the dictionary and a type parameter `P`. -/
+def expandPatfn (forms : List Sx) : Except String (List Sx) := do
+  let mut names : List String := []
+  for f in forms do
+    match f with
+    | .list (.atom "patfn" :: ps) =>
+      for p in ps do
+        match p with
+        | .str q => names := names ++ [q]
+        | _ => throw "(patfn \"path\" ...)"
+    | _ => pure ()
+  let mut out : List Sx := []
+  let mut seen : List String := []
+  for f in forms do
+    match f with
+    | .list (.atom "patfn" :: _) => pure ()
+    | .list (.atom "def" :: .str p :: rest) =>
+      if names.contains p then
+        seen := seen ++ [p]
+        let (short, rest) := match rest with
+          | .atom s :: more => (some s, more)
+          | _ => (none, rest)
+        match rest with
+        | .list ps :: .list (.atom "->" :: parts) :: body :: [] =>
+          let rawName := short.getD ("patfn:" ++ p)
+          let args := parts.dropLast
+          let ret := parts.getLast!
+          let isPat := fun (x : Sx) => match x with | .atom "Pat" => true | _ => false
+          let isStr := fun (x : Sx) => match x with | .atom "str" => true | _ => false
+          let ty0 := args.map fun a => if isPat a then Sx.atom "P" else a
+          -- MIR order: the str first, then the pattern
+          let swap := match args with | a :: b :: _ => isPat a && isStr b | _ => false
+          let tyArgs := if swap then (match ty0 with | a :: b :: more => b :: a :: more | l => l) else ty0
+          let xs := (List.range args.length).map fun i => Sx.atom s!"x{i}"
+          let xsMir := if swap then (match xs with | a :: b :: more => b :: a :: more | l => l) else xs
+          -- the lambda binds the arguments in MIR order; the call passes them in the helper's order
+          let callArgs := (args.zip xs).map fun (a, x) => if isPat a then Sx.list [.atom "d", x] else x
+          let dict := Sx.list [.atom "->", .atom "P", .atom "Pat"]
+          let ty' := Sx.list (.atom "->" :: dict :: tyArgs ++ [ret])
+          out := out ++ [.list [.atom "def", .atom rawName, .list ps, .list (.atom "->" :: parts), body]]
+          out := out ++ [.list [.atom "def", .str p, .list (ps ++ [.atom "P"]), ty',
+            .list [.atom "lam", .list (.atom "d" :: xsMir), .list (Sx.atom rawName :: callArgs)]]]
+        | _ => throw s!"patfn {p}: bad definition"
+      else out := out ++ [f]
+    | _ => out := out ++ [f]
+  for q in names do
+    if !seen.contains q then throw s!"patfn: no definition of {q}"
+  pure out
+
 def load (ids : Std.HashMap String String) (forms : List Sx) : Except String Loaded := do
+  let forms ← expandPatfn forms
   let forms ← expandInout forms
   let reg ← collectTypes ids forms
   let reg ← collectDefs ids reg forms

@@ -13,6 +13,8 @@ def status(e):
     s, why = st.get(e['path'], ('pending', ''))
     if s == 'refused' and why.startswith('provided by the translation'):
         return 'translation'
+    if s == 'refused' and (e['path'] + '@heap') in st and st[e['path'] + '@heap'][0] == 'modelled':
+        return 'modelled'
     return s
 
 

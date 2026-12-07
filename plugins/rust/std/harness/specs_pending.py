@@ -98,11 +98,11 @@ for i in range(60):
     h = rng.choice(['abcabc', 'aaaa', 'h\u00e9llo h\u00e9llo', '', 'xyz', 'ab,ab,,'])
     if rng.random() < 0.6:
         lit = esc_str(rng.choice(['a', 'ab', '', chr(233), ',']))
-        p, pr = f'(h.pat_str {lit})', lit
+        p, pr = ('h.pat_str', lit), lit
     else:
         c = rng.choice('abz,')
-        p, pr = f'(h.pat_char (char {ord(c)}))', f"'{c}'"
-    raw(f'core::str::<impl str>::match_indices#{i}', f'(h.collect_vec ("core::str::<impl str>::match_indices" {p} {esc_str(h)}))',
+        p, pr = ('h.pat_char', f'(char {ord(c)})'), f"'{c}'"
+    raw(f'core::str::<impl str>::match_indices#{i}', f'(h.collect_vec ("core::str::<impl str>::match_indices" {p[0]} {esc_str(h)} {p[1] if p[0] != "h.pat_str" else lit}))',
         f'{esc_str(h)}.match_indices({pr if pr.startswith(chr(39)) else pr}).map(|(i, m)| (i as u64, m.to_string())).collect::<Vec<_>>()')
 
 # ranges of ordered maps

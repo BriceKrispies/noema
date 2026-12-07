@@ -1,0 +1,64 @@
+; Helper dictionaries (WG-6442): `rust.std.h.dict.<Trait>.<method>@<type>`, the trait's method at a type that the
+; translation has no kernel operation for.  Types are named as the translation renders them (usize is u64, isize is i64).
+
+; ---- Debug for str and char: escape_debug.  ASCII is exact; a non-ASCII character needs the Unicode tables
+; (CORE-PROPOSALS.md) and is a failure here rather than a guess.
+(def h.esc_ascii () (-> int bool str)
+  (lam (n in_str)
+    (if (int.eq n 9) "\\t" (if (int.eq n 13) "\\r" (if (int.eq n 10) "\\n" (if (int.eq n 92) "\\\\"
+    (if (int.eq n 0) "\\0"
+    (if (int.eq n 34) (if in_str "\\\"" "\"")
+    (if (int.eq n 39) (if in_str "'" "\\'")
+    (if (or (int.lt n 32) (int.eq n 127)) (+ "\\u{" (+ (h.digits n 16 false) "}"))
+      (h.encode (char.of_u32 (u32.of_int n)))))))))))))
+(def h.esc_char () (-> char bool str)
+  (lam (c in_str) (let n (u32.to_int (char.to_u32 c))
+    (if (int.lt n 128) (h.esc_ascii n in_str) (fail "Debug of a non-ASCII character needs the Unicode tables")))))
+(def h.dbg_str () (-> str Fmt (Tuple2 (Result unit FmtError) Fmt))
+  (lam (s f) (h.fm_ok (h.fm_write f (+ "\"" (+ (arr.fold (h.collect_vec (h.chars s 0 (str.blen s))) "" (lam ((acc str) (c char)) (+ acc (h.esc_char c true)))) "\""))))))
+(def h.dbg_char () (-> char Fmt (Tuple2 (Result unit FmtError) Fmt))
+  (lam (c f) (h.fm_ok (h.fm_write f (+ "'" (+ (h.esc_char c false) "'"))))))
+(def h.dbg_bool () (-> bool Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.disp_bool x f)))
+(def h.dbg_unit () (-> unit Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (Formatter.pad f "()")))
+
+; ---- Display and Debug ----
+(@each ($W) (u8 u16 u32 u64 u128 i8 i16 i32 i64 i128)
+  (def "rust.std.h.dict.Display.fmt@$W" dict.Display.$W () (-> $W Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.disp_$W x f)))
+  (def "rust.std.h.dict.Debug.fmt@$W" dict.Debug.$W () (-> $W Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.dbg_$W x f))))
+(def "rust.std.h.dict.Display.fmt@bool" dict.Display.bool () (-> bool Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.disp_bool x f)))
+(def "rust.std.h.dict.Display.fmt@char" dict.Display.char () (-> char Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.disp_char x f)))
+(def "rust.std.h.dict.Display.fmt@str" dict.Display.str () (-> str Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.disp_str x f)))
+(def "rust.std.h.dict.Debug.fmt@bool" dict.Debug.bool () (-> bool Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.dbg_bool x f)))
+(def "rust.std.h.dict.Debug.fmt@char" dict.Debug.char () (-> char Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.dbg_char x f)))
+(def "rust.std.h.dict.Debug.fmt@str" dict.Debug.str () (-> str Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.dbg_str x f)))
+(def "rust.std.h.dict.Debug.fmt@unit" dict.Debug.unit () (-> unit Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.dbg_unit x f)))
+
+; ---- Hash ----
+(@each ($W) (u8 u16 u32 u64 u128 i8 i16 i32 i64 i128)
+  (def "rust.std.h.dict.Hash.hash@$W" dict.Hash.$W () (-> $W Sip (Tuple2 unit Sip)) (lam (x s) (hash.$W x s))))
+(def "rust.std.h.dict.Hash.hash@bool" dict.Hash.bool () (-> bool Sip (Tuple2 unit Sip)) (lam (x s) (hash.bool x s)))
+(def "rust.std.h.dict.Hash.hash@char" dict.Hash.char () (-> char Sip (Tuple2 unit Sip)) (lam (x s) (hash.char x s)))
+(def "rust.std.h.dict.Hash.hash@str" dict.Hash.str () (-> str Sip (Tuple2 unit Sip)) (lam (x s) (hash.String x s)))
+(def "rust.std.h.dict.Hash.hash@unit" dict.Hash.unit () (-> unit Sip (Tuple2 unit Sip)) (lam (x s) (T2 () s)))
+
+; ---- Clone, PartialEq, PartialOrd, Ord, Default at the scalar types the kernel has no integer operation for ----
+(@each ($W) (bool char f64 f32 unit)
+  (def "rust.std.h.dict.Clone.clone@$W" dict.Clone.$W () (-> $W $W) (lam (x) x)))
+(def "rust.std.h.dict.PartialEq.eq@bool" dict.PartialEq.bool () (-> bool bool bool) (lam (a b) (== a b)))
+(def "rust.std.h.dict.PartialEq.eq@char" dict.PartialEq.char () (-> char char bool) (lam (a b) (== a b)))
+(def "rust.std.h.dict.PartialEq.eq@f64" dict.PartialEq.f64 () (-> f64 f64 bool) (lam (a b) (== a b)))
+(def "rust.std.h.dict.PartialEq.eq@f32" dict.PartialEq.f32 () (-> f32 f32 bool) (lam (a b) (== a b)))
+(def "rust.std.h.dict.PartialEq.eq@unit" dict.PartialEq.unit () (-> unit unit bool) (lam (a b) true))
+(def "rust.std.h.dict.Ord.cmp@bool" dict.Ord.bool () (-> bool bool Ordering) (lam (a b) (if (== a b) Equal (if a Greater Less))))
+(def "rust.std.h.dict.Ord.cmp@char" dict.Ord.char () (-> char char Ordering) (lam (a b) (if (== a b) Equal (if (< a b) Less Greater))))
+(def "rust.std.h.dict.Ord.cmp@unit" dict.Ord.unit () (-> unit unit Ordering) (lam (a b) Equal))
+(def "rust.std.h.dict.PartialOrd.partial_cmp@bool" dict.PartialOrd.bool () (-> bool bool (Option Ordering)) (lam (a b) (Some (dict.Ord.bool a b))))
+(def "rust.std.h.dict.PartialOrd.partial_cmp@char" dict.PartialOrd.char () (-> char char (Option Ordering)) (lam (a b) (Some (dict.Ord.char a b))))
+(def "rust.std.h.dict.PartialOrd.partial_cmp@unit" dict.PartialOrd.unit () (-> unit unit (Option Ordering)) (lam (a b) (Some Equal)))
+(def "rust.std.h.dict.PartialOrd.partial_cmp@f64" dict.PartialOrd.f64 () (-> f64 f64 (Option Ordering)) (lam (a b) (f64.partial_cmp a b)))
+(def "rust.std.h.dict.PartialOrd.partial_cmp@f32" dict.PartialOrd.f32 () (-> f32 f32 (Option Ordering))
+  (lam (a b) (if (f32.uno a b) (None) (Some (if (< a b) Less (if (== a b) Equal Greater))))))
+(def "rust.std.h.dict.Default.default@char" dict.Default.char () char (char 0))
+(def "rust.std.h.dict.Default.default@f64" dict.Default.f64 () f64 (bits f64 0x0))
+(def "rust.std.h.dict.Default.default@f32" dict.Default.f32 () f32 (bits f32 0x0))
+(def "rust.std.h.dict.Default.default@unit" dict.Default.unit () unit ())

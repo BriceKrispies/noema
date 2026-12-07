@@ -92,8 +92,8 @@ SLI = 'core::slice::<impl [T]>::'
 TS3 = pairs('u64', 'i32', 'str')
 
 
-def vspec(path, sig, rs, nm=None, inst=None, n=14, small=(), pre=None):
-    spec(path, sig, rs, nm=nm, inst=inst or {'T': ['u64', 'i32', 'str']}, n=n, small=small, pre=pre)
+def vspec(path, sig, rs, nm=None, inst=None, n=14, small=(), pre=None, key=None):
+    spec(path, sig, rs, nm=nm, inst=inst or {'T': ['u64', 'i32', 'str']}, n=n, small=small, pre=pre, key=key)
 
 
 vspec(V + 'len', ['[T]'], '$0.len() as u64')
@@ -115,7 +115,16 @@ vspec('std::vec::from_elem', ['T', 'u64'], 'vec![$0; $1 as usize]', nm='("std::v
 vspec('<std::vec::Vec<T, A> as std::clone::Clone>::clone', ['[T]'], '$0.clone()', nm='("<std::vec::Vec<T, A> as std::clone::Clone>::clone" t.idn_@n(T) $0)')
 vspec(SLI + 'first', ['[T]'], '$0.first().cloned()')
 vspec(SLI + 'last', ['[T]'], '$0.last().cloned()')
-vspec(SLI + 'get', ['[T]', 'u64'], '$0.get($1 as usize).cloned()', small=(1,))
+SIX = 'rust.std.h.dict.SliceIndex.get@'
+vspec(SLI + 'get', ['[T]', 'u64'], '$0.get($1 as usize).cloned()', nm='("core::slice::<impl [T]>::get" dict.get_u64 $0 $1)', small=(1,))
+vspec(SLI + 'get', ['[T]', 'u64'], '$0.get($1 as usize..).map(|s| s.to_vec())',
+      nm='("core::slice::<impl [T]>::get" dict.get_RangeFrom $0 (RangeFromMk $1))', small=(1,), n=24, key=SLI + 'get@RangeFrom')
+vspec(SLI + 'get', ['[T]', 'u64', 'u64'], '$0.get($1 as usize..$2 as usize).map(|s| s.to_vec())',
+      nm='("core::slice::<impl [T]>::get" dict.get_Range $0 (RangeMk $1 $2))', small=(1, 2), n=40, key=SLI + 'get@Range')
+vspec(SLI + 'get', ['[T]', 'u64'], '$0.get(..$1 as usize).map(|s| s.to_vec())',
+      nm='("core::slice::<impl [T]>::get" dict.get_RangeTo $0 (RangeToMk $1))', small=(1,), n=24, key=SLI + 'get@RangeTo')
+vspec(SLI + 'get', ['[T]', 'u64', 'u64'], '$0.get($1 as usize..=$2 as usize).map(|s| s.to_vec())',
+      nm='("core::slice::<impl [T]>::get" dict.get_RangeInclusive $0 (RangeInclusiveMk $1 $2 false))', small=(1, 2), n=40, key=SLI + 'get@RangeInclusive')
 vspec(SLI + 'contains', ['[T]', 'T'], '$0.contains(&$1)', nm='("core::slice::<impl [T]>::contains" t.eq_@n(T) $0 $1)', n=24)
 vspec('std::slice::<impl [T]>::to_vec', ['[T]'], '$0.to_vec()', nm='("std::slice::<impl [T]>::to_vec" t.idn_@n(T) $0)')
 vspec(SLI + 'reverse', ['[T]'], '{ let mut v = $0; v.reverse(); ((), v) }')
