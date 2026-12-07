@@ -69,6 +69,13 @@ import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
 import SyntaxLang.All
+import PythonPlugin.Blob
+import PythonPlugin.Ast
+import PythonPlugin.Translate
+import PythonPlugin.Module
+import PythonPlugin.Agree
+import PythonPlugin.Census
+import PythonPlugin.Link
 
 /-!
 # Audit roots (WG-6273)

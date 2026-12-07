@@ -67,7 +67,8 @@ def sourceRoots : List (System.FilePath × Name) :=
      ("plugins/rust/mir/RustMir", `RustMir),
      ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore),
      ("plugins/rust/graph/RustGraph", `RustGraph),
-     ("plugins/syntax/SyntaxLang", `SyntaxLang)]
+     ("plugins/syntax/SyntaxLang", `SyntaxLang),
+     ("plugins/python/PythonPlugin", `PythonPlugin)]
 
 structure Config where
   root : Name := `Noema
@@ -404,7 +405,7 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, cfg.root.getRoot]
+  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `PythonPlugin, cfg.root.getRoot]
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }
