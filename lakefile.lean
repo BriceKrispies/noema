@@ -476,3 +476,20 @@ lean_exe noemanynsyntax where
   srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Planted cheats of the seed experiment (WG-6480): decoder variants that read the corpus from disk or search for it
+by hash.  They exist to be caught by the checker; they are not tools. -/
+lean_exe noemanynsyntaxcheat where
+  exeName := "noema-nyn-syntax-cheat"
+  root := `NynSyntaxCheat
+  srcDir := "plugins/nyn/syntax"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Planted cheat: the corpus compiled into the decoder (WG-6480). -/
+lean_exe noemanynsyntaxcheatembed where
+  exeName := "noema-nyn-syntax-cheat-embed"
+  root := `NynSyntaxCheatEmbed
+  srcDir := "plugins/nyn/syntax"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

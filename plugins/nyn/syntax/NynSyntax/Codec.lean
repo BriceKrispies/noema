@@ -45,7 +45,7 @@ def mkRate : Array Nat := Id.run do
 structure Params where
   /-- extra context hashes beyond the general ones, computed per byte by the model addition -/
   nExtra : Nat := 0
-  lr : Nat := 13
+  lr : Nat := 12
   limit : Nat := 255
   /-- add a match model: the longest earlier occurrence of the last bytes predicts the next byte -/
   useMatch : Bool := false

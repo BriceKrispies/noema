@@ -40,6 +40,8 @@ structure Cfg where
   seed : String := ""
   model : Nat := 0
   canonical : Bool := false
+  lr : Nat := 12
+  limit : Nat := 255
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -52,6 +54,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--md" :: v :: r, c => parseArgs r { c with md := v }
   | "--seed" :: v :: r, c => parseArgs r { c with seed := v }
   | "--model" :: v :: r, c => parseArgs r { c with model := v.toNat?.getD 0 }
+  | "--lr" :: v :: r, c => parseArgs r { c with lr := v.toNat?.getD 12 }
+  | "--limit" :: v :: r, c => parseArgs r { c with limit := v.toNat?.getD 255 }
   | "--canonical" :: r, c => parseArgs r { c with canonical := true }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
@@ -591,11 +595,11 @@ def canonCmd (c : Cfg) : IO UInt32 := do
 /-! ## seeds (WG-6480) -/
 
 /-- The coder of a seed: model 0 is the general-purpose one, 1 adds the match model, 2 adds the name-and-structure model. -/
-def runCodec (model : Nat) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) : ByteArray × Array Float :=
+def runCodec (model : Nat) (lr limit : Nat) (enc : Bool) (src : ByteArray) (n : Nat) (cls : ByteArray) : ByteArray × Array Float :=
   match model with
-  | 1 => Codec.run (σ := Unit) { useMatch := true } enc src n cls
-  | 2 => Codec.run (σ := Model.S) Model.params enc src n cls
-  | _ => Codec.run (σ := Unit) {} enc src n cls
+  | 1 => Codec.run (σ := Unit) { useMatch := true, lr, limit } enc src n cls
+  | 2 => Codec.run (σ := Model.S) { Model.params with lr, limit } enc src n cls
+  | _ => Codec.run (σ := Unit) { lr, limit } enc src n cls
 
 /-- Code the first `--limit` bytes of a file with a model and print the size (for tuning on a sample). -/
 def seedBench (c : Cfg) : IO UInt32 := do
@@ -605,12 +609,12 @@ def seedBench (c : Cfg) : IO UInt32 := do
   let clsPath : String := (c.seed.dropEnd 4).toString ++ ".cls"
   let cls ← try IO.FS.readBinFile clsPath catch _ => pure ByteArray.empty
   let t0 ← IO.monoMsNow
-  let (code, costs) := runCodec c.model true data n cls
+  let (code, costs) := runCodec c.model c.lr c.limit true data n cls
   let t1 ← IO.monoMsNow
   IO.println s!"bench model {c.model}: {n} bytes -> {code.size} bytes, {t1 - t0} ms"
   let names := ["names", "structure", "literals", "manifest", "comments", "layout"]
   for i in [0:6] do IO.println s!"  cost {names[i]!}: {costs[i]! / 8.0} bytes"
-  let (back, _) := runCodec c.model false code n ByteArray.empty
+  let (back, _) := runCodec c.model c.lr c.limit false code n ByteArray.empty
   IO.println s!"  decodes to the same bytes: {back == data}"
   return 0
 
@@ -637,7 +641,7 @@ def seedMake (c : Cfg) : IO UInt32 := do
         let want := if fk == 0 then canon bytes else bytes
         if p2 != path || b2 != want then do IO.eprintln s!"stream does not give back {path}"; return 1
     let t0 ← IO.monoMsNow
-    let (code, costs) := runCodec c.model true stream stream.size cls
+    let (code, costs) := runCodec c.model c.lr c.limit true stream stream.size cls
     let t1 ← IO.monoMsNow
     let seed := Seed.pack c.model.toUInt8 (if c.canonical then 1 else 0) stream.size code
     IO.FS.writeBinFile c.out seed
@@ -655,7 +659,7 @@ def seedExpand (c : Cfg) : IO UInt32 := do
   | .error e => do IO.eprintln e; return 1
   | .ok (model, _flavor, n, code) =>
     let t0 ← IO.monoMsNow
-    let (stream, _) := runCodec model.toNat false code n ByteArray.empty
+    let (stream, _) := runCodec model.toNat c.lr c.limit false code n ByteArray.empty
     let t1 ← IO.monoMsNow
     match Seed.parseStream stream with
     | .error e => do IO.eprintln e; return 1
@@ -665,7 +669,7 @@ def seedExpand (c : Cfg) : IO UInt32 := do
         if let some pp := dest.parent then IO.FS.createDirAll pp
         IO.FS.writeBinFile dest bytes
       IO.println s!"expand: {files.size} files, stream {stream.size} bytes, decoded in {t1 - t0} ms"
-      commit { c with base := c.out }
+      if c.db.isEmpty then return 0 else commit { c with base := c.out }
 
 /-- Write the canonical text (each file after a `path` line) and the token stream of the canonical files under
 `--base`, for the external compressors the seed is compared with. -/
