@@ -404,7 +404,9 @@ def pathCompsStmts : List (List Nat) → GS → Prod (List St) GS
     let rest := pathCompsStmts bss d.2
     Prod.mk (St.eval (callE "nrt_auth_comp" [Ex.addr d.1, u64 (byteCount bs)]) :: rest.1) rest.2
 
-/-- One capability: `nrt_auth_cap(kind, scope)` (0 any, 1 unscoped, 2 path), then its components. -/
+/-- One capability: `nrt_auth_cap(kind, scope)` (0 any, 1 unscoped, 2 path), then its components.  A kind
+code or-ed with 0x100 is a capability of the embedded authority manifest (WG-6427), not a grant; the
+prologue ends with `nrt_auth_done()`, which admits the run's `--allow-*` switches against it. -/
 def scopeStmts (k : Nat) : XScope → GS → Prod (List St) GS
   | XScope.any, g => Prod.mk [St.eval (callE "nrt_auth_cap" [u64 k, u64 0])] g
   | XScope.unscoped, g => Prod.mk [St.eval (callE "nrt_auth_cap" [u64 k, u64 1])] g
@@ -472,7 +474,7 @@ def lowerProgramP (pre : String) : XProgram → Module
     let f := funsOf 0 fs (GS.mk 0 [] [] [] [] (needFuns tbl fs #[]) tbl pre)
     let gl := globsOf 0 gs f.2
     let au := capsStmts caps gl.2
-    let en := funDecl (String.append pre "main_entry") [] (List.append au.1 [St.set "env0" (callE "nrt_env_nil" [])]) entry au.2
+    let en := funDecl (String.append pre "main_entry") [] (List.append au.1 [St.eval (callE "nrt_auth_done" []), St.set "env0" (callE "nrt_env_nil" [])]) entry au.2
     Module.mk (List.append (revDecls (gsData en.2) [])
       (List.append (protosF pre 0 fs) (List.append (protosG pre 0 gs)
         (List.append f.1 (List.append gl.1 [en.1])))))

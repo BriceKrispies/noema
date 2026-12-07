@@ -158,7 +158,7 @@ def dispatcher (entries : List (String × String)) : String :=
     "    fs_root = noema_roots[i];\n",
     "    input_read = 0;\n",
     "    gc_inhibit = 0;\n",
-    "    ncaps = 0;\n",
+    "    nrt_authority_reset();\n",
     "    if (setjmp(nrt_case_jb) == 0) {\n",
     "      V v = noema_entries[i]();\n",
     "      fputs(\"\\n{\\\"outcome\\\":\\\"value\\\",\\\"value\\\":\", stdout);\n",
