@@ -505,6 +505,7 @@ int main(int argc, char **argv) {
   rt_state_cap = heap_given ? (uint64_t)heap_mib << 20 : 0;
   rt_commands.count = 0; rt_commands.reserved = 0; rt_commands.byte_count = 0;
   nyn_program_preload();
+  fx_init(); /* the authority is installed (the switches are admitted) before telemetry opens its file */
   NTEL_BOOT();
   NTEL_BEGIN(NT_PINIT);
   nyn_program_init(state_in, &rt_commands, args, nargs);
