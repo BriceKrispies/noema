@@ -29,6 +29,8 @@
       "A windowed run was not exercised with the GPU: a hidden window is created under the full set of UI limits as well, so the relaxation of the desktop and handle limits for windowed runs follows the recommended option of the open WG-6310 decision and is not shown to be required.",
       "The broker's own process is not inside any container or limit while it sets the run up and waits; a broker killed in the middle leaves its journalled ACEs until the next launcher run or noema sandbox cleanup.",
       "An executable that links no Noema runtime (nyn's own effects object) has no manifest: the broker runs it in an AppContainer with no grants and refuses any --allow- switch, exit 15.",
+      "An effects part built before this change defines no broker interface (nrt_broker_prologue, noema_fx_prologue): the weak defaults of the entry object apply, and started outside an AppContainer the executable runs sandboxed with nothing granted and refuses any --allow- switch (exit 15). Rebuilding the Noema effects bundle from plugins/nyn/runtime/noema_fx_nyn.c gives the valley its switches under the broker; the valley linked against nyn's prebuilt effects object was built and byte-checked, and run only as far as its usage message (no GPU, no window).",
+      "The windowed relaxation is keyed on a window or input kind in the embedded manifest; the manifest of the valley's current effects bundle holds none, so until the window executor of WG-6310 contributes its kinds a valley run keeps all the Job Object UI limits.",
       "An argument whose bytes are not valid UTF-8 as a directory switch is refused by the broker (the grant cannot be named)."
     ]
   }

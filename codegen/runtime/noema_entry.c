@@ -16,9 +16,11 @@
 #include <stdio.h>
 
 extern int __real_main(int argc, char **argv, char **envp);
-extern const char *noema_fx_take_switches(int *argc, char **argv) __attribute__((weak));
+/* The effects part's entries are replaced by its own definitions when it has them.  These are the weak
+ * defaults (a weak undefined reference does not link with the PE linker): no switch parsed, no prologue. */
+__attribute__((weak, noinline)) const char *noema_fx_take_switches(int *argc, char **argv) { (void)argc; (void)argv; return NULL; }
 /* the effects part's entry that runs the program's prologue up to its authority admission (the broker needs it) */
-extern void noema_fx_prologue(void) __attribute__((weak));
+__attribute__((weak, noinline)) void noema_fx_prologue(void) {}
 
 int __wrap_main(int argc, char **argv, char **envp) {
   /* WG-6429: the executable starts as a broker (`noema_broker.c`, which the build puts before this text):
@@ -27,7 +29,7 @@ int __wrap_main(int argc, char **argv, char **envp) {
     int code = 0;
     if (nbk_enter(argc, argv, noema_fx_prologue, &code)) return code;
   }
-  if (noema_fx_take_switches != NULL) {
+  {
     const char *refused = noema_fx_take_switches(&argc, argv);
     if (refused != NULL) {
       fprintf(stderr, "noema runtime: %s\n", refused);

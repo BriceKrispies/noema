@@ -58,19 +58,26 @@ int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code) {
 #define NBK_FN static __attribute__((section(".nxbroker"), noinline))
 #define NBK_MEMORY_LIMIT ((SIZE_T)8 << 30)
 
-/* The runtime's side of the broker (`noema_rt.c`).  Built into the runtime's translation unit they are
- * ordinary functions; built as the entry object of a link, they are weak, and an executable that links no
- * runtime sees them null: it has no switch it could admit. */
+/* The runtime's side of the broker (`noema_rt.c`).  Built into the runtime's translation unit they are the
+ * runtime's own functions.  Built as the entry object of a link, this file holds weak definitions of them
+ * that the runtime of the effects part (strong definitions) replaces: an executable that links a runtime
+ * without them, or none, gets the defaults below, which say there is no broker interface (`nrt_broker_prologue`
+ * answers -1) and admit nothing.  (A weak undefined reference does not link with the PE linker; a weak
+ * definition does.) */
 #ifdef NOEMA_RT_C
-#define NBK_RT_ATTR
+extern const char *nrt_take_switches(int *argc, char **argv);
+extern int nrt_broker_prologue(void (*prologue)(void));
+extern int nrt_adm_count(void);
+extern int nrt_adm_get(int i, int *sw, const char **value);
+extern int nrt_manifest_has_window(void);
 #else
-#define NBK_RT_ATTR __attribute__((weak))
+#define NBK_WEAK_FN __attribute__((weak, section(".nxbroker"), noinline))
+NBK_WEAK_FN const char *nrt_take_switches(int *argc, char **argv) { (void)argc; (void)argv; return NULL; }
+NBK_WEAK_FN int nrt_broker_prologue(void (*prologue)(void)) { (void)prologue; return -1; }
+NBK_WEAK_FN int nrt_adm_count(void) { return 0; }
+NBK_WEAK_FN int nrt_adm_get(int i, int *sw, const char **value) { (void)i; (void)sw; (void)value; return 0; }
+NBK_WEAK_FN int nrt_manifest_has_window(void) { return 0; }
 #endif
-extern const char *nrt_take_switches(int *argc, char **argv) NBK_RT_ATTR;
-extern int nrt_broker_prologue(void (*prologue)(void)) NBK_RT_ATTR;
-extern int nrt_adm_count(void) NBK_RT_ATTR;
-extern int nrt_adm_get(int i, int *sw, const char **value) NBK_RT_ATTR;
-extern int nrt_manifest_has_window(void) NBK_RT_ATTR;
 
 /* is this process inside an AppContainer?  (TokenIsAppContainer = 29) */
 NBK_FN int nbk_in_container(void) {
@@ -451,24 +458,9 @@ done:
  * included: it is not told apart from a "run here" answer by its value.) */
 int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code) {
   char **copy;
-  int n = argc, windowed = 0, net = 0, count, sws[NBK_MAX_GRANTS];
+  int n = argc, windowed = 0, net = 0, count, pr, sws[NBK_MAX_GRANTS];
   char *vals[NBK_MAX_GRANTS];
   if (nbk_in_container()) return 0;
-#ifdef NOEMA_RT_C
-  if (0) {
-#else
-  if (nrt_take_switches == NULL || nrt_broker_prologue == NULL || nrt_adm_get == NULL) {
-#endif
-    /* no Noema runtime is linked: there is no manifest and no switch to admit; the run gets nothing */
-    for (int i = 1; i < argc; i++)
-      if (strncmp(argv[i], "--allow-", 8) == 0) {
-        fprintf(stderr, "noema runtime: no access switch can be admitted: this executable links no Noema runtime\n");
-        *code = 15;
-        return 1;
-      }
-    *code = nbk_launch(0, NULL, NULL, 0, 0);
-    return 1;
-  }
   copy = (char **)malloc(((size_t)argc + 1) * sizeof(char *));
   if (copy == NULL) { fprintf(stderr, "noema broker: out of memory\n"); *code = 16; return 1; }
   memcpy(copy, argv, ((size_t)argc + 1) * sizeof(char *));
@@ -477,7 +469,19 @@ int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code) {
     if (refused != NULL) { fprintf(stderr, "noema runtime: %s\n", refused); *code = 15; return 1; }
   }
   free(copy);
-  if (!nrt_broker_prologue(prologue)) {
+  pr = nrt_broker_prologue(prologue);
+  if (pr < 0) {
+    /* no runtime with the broker interface is linked: there is no manifest and no switch to admit; the run gets nothing */
+    for (int i = 1; i < argc; i++)
+      if (strncmp(argv[i], "--allow-", 8) == 0) {
+        fprintf(stderr, "noema runtime: no access switch can be admitted: this executable links no Noema runtime with the broker interface\n");
+        *code = 15;
+        return 1;
+      }
+    *code = nbk_launch(0, NULL, NULL, 0, 0);
+    return 1;
+  }
+  if (pr == 0) {
     fprintf(stderr, "noema broker: the program's prologue did not reach its authority admission; refusing to run\n");
     *code = 16;
     return 1;

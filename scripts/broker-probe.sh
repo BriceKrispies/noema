@@ -20,15 +20,16 @@ build() { # name, middle text files...
   name="$1"; shift
   { echo '#include <winsock2.h>'; echo '#include <ws2tcpip.h>'
     for f in "$@"; do cat "$f"; echo; done; } > "$OUT/$name.c"
-  "$GCC" $FLAGS -I examples/broker "$OUT/$name.c" -o "$OUT/$name.exe" -Wl,-Map,"$OUT/$name.map" -luser32 -lgdi32 -lws2_32 -luserenv -ladvapi32 2> "$OUT/$name.gcc.log" \
+  "$GCC" $FLAGS ${BUILD_FLAGS:-} -I examples/broker "$OUT/$name.c" -o "$OUT/$name.exe" -Wl,-Map,"$OUT/$name.map" -luser32 -lgdi32 -lws2_32 -luserenv -ladvapi32 2> "$OUT/$name.gcc.log" \
     || { echo "FAIL build $name (see $OUT/$name.gcc.log)"; exit 1; }
 }
 echo 'int nbk_enter(int a, char **v, void (*p)(void), int *c) { (void)a; (void)v; (void)p; (void)c; return 0; }' > "$OUT/stub_broker.c"
 RTALL="$RT/noema_rt.c $RT/noema_win.c $RT/noema_fx_file.c"
 build probe-control $RTALL "$OUT/stub_broker.c" examples/broker/probe_os.c
 build probe-broker $RTALL "$RT/noema_appc.c" "$RT/noema_broker.c" examples/broker/probe_os.c
-# the harness: its own main, the broker's launch with an admitted --allow-net and/or a windowed run
-build probe-harness "$RT/noema_appc.c" "$RT/noema_broker.c" examples/broker/probe_harness.c
+# the harness: its own main and its own answers for the runtime's side of the broker (NOEMA_RT_C: no weak defaults),
+# the broker's launch with an admitted --allow-net and/or a windowed run
+BUILD_FLAGS=-DNOEMA_RT_C=1 build probe-harness "$RT/noema_appc.c" "$RT/noema_broker.c" examples/broker/probe_harness.c
 
 # the valley-style link: the effects part (runtime, executor, glue) and the host program are separate objects, the
 # entry object holds the broker and `__wrap_main` (`-Wl,--wrap=main`), as `noemanynbuild` links the valley
@@ -39,6 +40,8 @@ for o in nyn_effects noema_entry; do
 done
 "$GCC" -O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -std=gnu11 -w -c examples/broker/entry_main.c -o "$OUT/unit.o" || exit 1
 "$GCC" -fno-use-linker-plugin -Wl,--no-insert-timestamp -Wl,--wrap=main "$OUT/unit.o" "$OUT/nyn_effects.o" "$OUT/noema_entry.o" -o "$OUT/valley-style.exe"   -Wl,-Map,"$OUT/valley-style.map" -luser32 -lgdi32 -luserenv -ladvapi32 || { echo "FAIL link valley-style"; exit 1; }
+# the same link without an effects part that has a runtime: the entry object's weak defaults apply
+"$GCC" -fno-use-linker-plugin -Wl,--no-insert-timestamp -Wl,--wrap=main "$OUT/unit.o" "$OUT/noema_entry.o" -o "$OUT/valley-noruntime.exe"   -Wl,-Map,"$OUT/valley-noruntime.map" -luserenv -ladvapi32 || { echo "FAIL link valley-noruntime"; exit 1; }
 
 # the data of the probe: a file outside every grant, a directory outside every grant, one directory to grant
 W="$WW/$OUT/world"
@@ -91,6 +94,12 @@ two
 cat "$OUT/run.out"; sed 's/^/   stderr: /' "$OUT/run.err"; echo "   exit $code (the program returns 7)"
 timeout 120 "$OUT/valley-style.exe" 0xC0000374 < /dev/null > /dev/null 2>&1; code=$?
 echo "   exit code with the high bit set (0xC0000374, as bash shows it): $code"
+
+echo "== link without a Noema runtime: sandboxed with nothing granted; an access switch cannot be admitted"
+printf 'x
+' | timeout 120 "$OUT/valley-noruntime.exe" 3 > "$OUT/run.out" 2> "$OUT/run.err"; echo "   exit $? (the program returns 3)"; cat "$OUT/run.out"
+printf 'x
+' | timeout 120 "$OUT/valley-noruntime.exe" 3 --allow-read "$W/allowed" > "$OUT/run.out" 2> "$OUT/run.err"; echo "   with --allow-read: exit $?"; sed 's/^/   stderr: /' "$OUT/run.err" | head -3
 
 # already inside an AppContainer (the launcher of the tests and of the render harness): the broker runs the program
 # directly.  The launcher grants read of "allowed" here, so the OS-level result is the launcher's, not the broker's.
