@@ -338,7 +338,7 @@ def primOf (name : String) : Option Prim :=
 
 def isArrPrim : String → Bool
   | "arr.make" | "arr.len" | "arr.get" | "arr.set" | "arr.push" | "arr.slice" | "arr.fold" | "arr.map"
-  | "arr.empty" => true
+  | "arr.empty" | "arr.lit" => true
   | _ => false
 
 def overloaded : List String := ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "!", "&", "|", "^", "<<", ">>"]
@@ -504,7 +504,19 @@ partial def elabApp (reg : Reg) (f : Nat) (ctx : Ctx) (exp : Option Ty) (fe : Ex
 partial def elabPrim (reg : Reg) (f : Nat) (ctx : Ctx) (_exp : Option Ty) (name : String) (args : List Sx) :
     M (Expr × Ty) := do
   if isArrPrim name then
-    if name == "arr.empty" then
+    if name == "arr.lit" then
+      -- (arr.lit T e..): an array literal, built by pushes
+      match args with
+      | tsx :: es => do
+        let t ← tyOf reg tsx
+        let mut acc : Expr := .prim (.arrEmpty t) []
+        for e in es do
+          let (ee, et) ← elabE reg f ctx (some t) e
+          unify 64 t et
+          acc := .prim (.arrPush t) [acc, ee]
+        return (acc, .array t)
+      | _ => throw "(arr.lit T e..)"
+    else if name == "arr.empty" then
       match args with
       | [tsx] => do
         let t ← tyOf reg tsx

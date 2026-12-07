@@ -110,7 +110,10 @@ def splitTab (line : String) : Option (String × String) :=
   | id :: rest => if rest.isEmpty then none else some (id, String.intercalate "\t" rest)
   | [] => none
 
-def modelOf (id : String) : String := (id.splitOn "#").headD id
+def modelOf (id : String) : String :=
+  match (id.splitOn "#").reverse with
+  | _ :: rest@(_ :: _) => String.intercalate "#" rest.reverse
+  | _ => id
 
 structure Tally where
   cases : Nat := 0

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Writes the agreement-evidence inputs (WG-6442): cases.txt, support.nm and the Rust harness crate.
+
+    python gen.py OUTDIR [--only SUBSTRING]
+
+OUTDIR gets `cases.txt`, `support.nm` and `rs/` (a cargo crate whose `main` prints `ID<TAB>answer` per case).
+"""
+import os, sys, shutil, importlib, glob
+
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+import core
+
+
+def main():
+    args = sys.argv[1:]
+    out = args[0]
+    only = args[args.index('--only') + 1] if '--only' in args else None
+    for f in sorted(glob.glob(os.path.join(here, 'specs_*.py'))):
+        importlib.import_module(os.path.basename(f)[:-3])
+    specs = [s for s in core.SPECS if only is None or only in s.path]
+    cases = core.expand(specs)
+    os.makedirs(os.path.join(out, 'rs', 'src'), exist_ok=True)
+    with open(os.path.join(out, 'cases.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        for cid, nm, rs in cases:
+            assert '\t' not in nm and '\n' not in nm, cid
+            f.write(f'{cid}\t{nm}\n')
+    with open(os.path.join(out, 'support.nm'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(core.support_nm())
+    shutil.copy(os.path.join(here, 'enc.rs'), os.path.join(out, 'rs', 'src', 'enc.rs'))
+    with open(os.path.join(out, 'rs', 'Cargo.toml'), 'w', newline='\n') as f:
+        f.write('''[package]
+name = "ruststd-harness"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+
+[profile.release]
+opt-level = 1
+overflow-checks = false
+debug-assertions = false
+panic = "unwind"
+codegen-units = 16
+''')
+    with open(os.path.join(out, 'rs', 'rust-toolchain.toml'), 'w', newline='\n') as f:
+        f.write('[toolchain]\nchannel = "nightly-2026-04-16"\n')
+    lines = ['#![allow(unused, clippy::all, unused_parens, unnecessary_transmutes)]',
+             '#![feature(btree_extract_if, iter_map_windows, str_as_str, iter_intersperse)]' if False else '',
+             'mod enc;', 'use enc::*;', 'mod support {', 'use super::*;', core.support_rs(), '}', 'use support::*;']
+    chunk = 120
+    groups = [cases[i:i + chunk] for i in range(0, len(cases), chunk)]
+    for gi, g in enumerate(groups):
+        lines.append(f'fn g{gi}(o: &mut Out) {{')
+        for cid, nm, rs in g:
+            lines.append(f'    o.case("{cid}", || {rs});')
+        lines.append('}')
+    lines.append('fn main() {')
+    lines.append('    std::panic::set_hook(Box::new(|_| {}));')
+    lines.append('    let mut o = Out { lines: Vec::new() };')
+    for gi in range(len(groups)):
+        lines.append(f'    g{gi}(&mut o);')
+    lines.append('    for l in &o.lines { println!("{}", l); }')
+    lines.append('}')
+    with open(os.path.join(out, 'rs', 'src', 'main.rs'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    print(f'{len(cases)} cases over {len(specs)} specs')
+
+
+main()
