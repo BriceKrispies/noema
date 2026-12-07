@@ -70,6 +70,7 @@ import NynSyntax.Print
 import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
+import RustGraph.Layer2
 import SyntaxLang.All
 
 /-!
