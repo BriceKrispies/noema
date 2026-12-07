@@ -195,68 +195,105 @@ def xLit : Lit → Except String Codegen.Backend.XLit
   | .char c => .ok (.bits 17 c.val.toNat)
   | .bytes b => .ok (.bytes (bytesList b))
 
+open Codegen.Backend in
 mutual
-def xOf : IRExpr → Except String Codegen.Backend.XExpr
-  | .var i => .ok (.vr i)
-  | .lit l => do return .lt (← xLit l)
-  | .mkClo f => .ok (.clo f)
-  | .app f a => do return .app (← xOf f) (← xOf a)
-  | .letE v b => do return .letb (← xOf v) (← xOf b)
-  | .global g => .ok (.glob g)
-  | .con t k args => do return .con (utf8 t) k (← xOfList args)
-  | .case s alts => do return .cas (← xOf s) (← xOfList alts)
-  | .prim p args => do
-    let (n, ns) ← primCode p
-    return .prm n ns (← xOfList args)
-  | .ite c t e => do return .ifx (← xOf c) (← xOf t) (← xOf e)
-  | .perform op a =>
-    if refusedOps.contains op then .error s!"host operation {op} is not decided by the C backend"
-    else do return .perf (utf8 op) (← xOf a)
-  | .fail m => .ok (.fl (utf8 m))
-def xOfList : List IRExpr → Except String (List Codegen.Backend.XExpr)
-  | [] => .ok []
-  | e :: es => do return (← xOf e) :: (← xOfList es)
+/-- Lower a kernel expression to the mirror, as `Noema.Compile.lowerE` lowers it to the IR (the same
+function table, in the same order), typing it on the way: a `case` carries the field count of each
+alternative's constructor, which the scrutinee's type fixes (the IR leaves it to the value).  `G` is the
+typing context, `fs` the lifted functions so far. -/
+def xlE (P : Program) (names : List DefId) (G : List Ty) : Noema.Expr → Array XExpr → Except String (XExpr × Ty × Array XExpr)
+  | .var i, fs =>
+    match G[i]? with
+    | some t => .ok (.vr i, t, fs)
+    | none => .error "unbound variable"
+  | .lit l, fs => do return (.lt (← xLit l), l.ty, fs)
+  | .fn dom L cod b, fs => do
+    let (b', _, fs1) ← xlE P names (dom :: .arrow dom L cod :: G) b fs
+    return (.clo fs1.size, .arrow dom L cod, fs1.push b')
+  | .app f a, fs => do
+    let (f', tf, fs1) ← xlE P names G f fs
+    let (a', _, fs2) ← xlE P names G a fs1
+    match tf with
+    | .arrow _ _ B => return (.app f' a', B, fs2)
+    | _ => throw "application of a non-function"
+  | .letE v b, fs => do
+    let (v', tv, fs1) ← xlE P names G v fs
+    let (b', tb, fs2) ← xlE P names (tv :: G) b fs1
+    return (.letb v' b', tb, fs2)
+  | .ref d targs, fs =>
+    match Noema.Compile.lookupIdx d names, P.def? d with
+    | some g, some dd => .ok (.glob g, dd.ty.subst targs, fs)
+    | _, _ => .error s!"unknown definition {d}"
+  | .con t targs k args, fs => do
+    let (args', fs1) ← xlEs P names G args fs
+    return (.con (utf8 t) k args', .adt t targs, fs1)
+  | .case s alts, fs => do
+    let (s', ts, fs1) ← xlE P names G s fs
+    match ts with
+    | .adt t targs =>
+      match P.type? t with
+      | some td =>
+        let fss := td.ctors.map (·.inst targs)
+        let (alts', ty, fs2) ← xlAlts P names G fss alts fs1
+        return (.cas s' (fss.map List.length) alts', ty, fs2)
+      | none => throw s!"unknown type {t}"
+    | _ => throw "case on a non-algebraic value"
+  | .prim p args, fs => do
+    let (n, ns) ← primCode p.erase
+    let (args', fs1) ← xlEs P names G args fs
+    return (.prm n ns args', p.sig.2, fs1)
+  | .ite c t e, fs => do
+    let (c', _, fs1) ← xlE P names G c fs
+    let (t', tt, fs2) ← xlE P names G t fs1
+    let (e', _, fs3) ← xlE P names G e fs2
+    return (.ifx c' t' e', tt, fs3)
+  | .perform op a, fs => do
+    if refusedOps.contains op then throw s!"host operation {op} is not decided by the C backend"
+    let (a', _, fs1) ← xlE P names G a fs
+    match P.eff? op with
+    | some sg => return (.perf (utf8 op) a', sg.res, fs1)
+    | none => throw s!"unknown effect {op}"
+  | .fail ty m, fs => .ok (.fl (utf8 m), ty, fs)
+def xlEs (P : Program) (names : List DefId) (G : List Ty) : List Noema.Expr → Array XExpr → Except String (List XExpr × Array XExpr)
+  | [], fs => .ok ([], fs)
+  | e :: es, fs => do
+    let (e', _, fs1) ← xlE P names G e fs
+    let (es', fs2) ← xlEs P names G es fs1
+    return (e' :: es', fs2)
+/-- The alternatives of a `case`: alternative `k` binds the fields `fss[k]`; the type is the first's. -/
+def xlAlts (P : Program) (names : List DefId) (G : List Ty) : List (List Ty) → List Noema.Expr → Array XExpr →
+    Except String (List XExpr × Ty × Array XExpr)
+  | fs :: fss, a :: as, acc => do
+    let (a', ty, acc1) ← xlE P names (fs.reverse ++ G) a acc
+    let (as', _, acc2) ← xlAlts P names G fss as acc1
+    return (a' :: as', ty, acc2)
+  | [], [], acc => .ok ([], .unit, acc)
+  | _, _, _ => .error "case alternatives do not match the constructors"
 end
 
-mutual
-/-- Every closure `e` creates refers to a function before index `k` (the backend computes what each
-function reads of its environment in table order; `Noema.Compile.lower` puts a function after the
-functions nested in it). -/
-def cloBelow (k : Nat) : IRExpr → Bool
-  | .mkClo f => decide (f < k)
-  | .app f a => cloBelow k f && cloBelow k a
-  | .letE v b => cloBelow k v && cloBelow k b
-  | .con _ _ args => cloBelowList k args
-  | .case s alts => cloBelow k s && cloBelowList k alts
-  | .prim _ args => cloBelowList k args
-  | .ite c t e => cloBelow k c && cloBelow k t && cloBelow k e
-  | .perform _ a => cloBelow k a
-  | _ => true
-def cloBelowList (k : Nat) : List IRExpr → Bool
-  | [] => true
-  | e :: es => cloBelow k e && cloBelowList k es
-end
-
-def funsOrdered (p : IRProgram) : Bool :=
-  (p.funs.zipIdx.all fun (f, i) => cloBelow i f.body) &&
-  p.globals.all (fun g => cloBelow p.funs.length g.body) && cloBelow p.funs.length p.entry
-
-/-- The backend's program of an IR program: its entry is evaluated. -/
-def xOfProgram (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) (tbl : List (List Nat)) :
+/-- The backend's mirror of a snapshot and an entry expression (evaluated), typed as above: one
+global per definition in canonical order, the entry last. -/
+def xOfProgram (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) (input : Bool := false) :
     Except String Codegen.Backend.XProgram := do
-  unless funsOrdered p do throw "a closure refers to a function that does not come before it"
-  let fs ← xOfList (p.funs.map (·.body))
-  let gs ← xOfList (p.globals.map (·.body))
-  return .mk fs gs (← xOf p.entry) (xCapsOf eff) tbl
+  let P := s.toProgram
+  let names := defNames s
+  let mut fs : Array Codegen.Backend.XExpr := #[]
+  let mut gs : Array Codegen.Backend.XExpr := #[]
+  for d in names do
+    match P.def? d with
+    | none => throw s!"unknown definition {d}"
+    | some dd =>
+      let (b, _, fs1) ← xlE P names [] dd.body fs
+      fs := fs1
+      gs := gs.push b
+  let (e, _, fs2) ← xlE P names [] entry fs
+  let e' := if input then Codegen.Backend.XExpr.app e .inp else e
+  return .mk fs2.toList gs.toList e' (xCapsOf eff)
 
-/-- The backend's program of an IR program whose entry is a function of the run-time input: the
-entry is applied to the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/
-def xOfProgramInput (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority) (tbl : List (List Nat)) :
-    Except String Codegen.Backend.XProgram := do
-  unless funsOrdered p do throw "a closure refers to a function that does not come before it"
-  let fs ← xOfList (p.funs.map (·.body))
-  let gs ← xOfList (p.globals.map (·.body))
-  return .mk fs gs (.app (← xOf p.entry) .inp) (xCapsOf eff) tbl
+/-- The mirror of a program whose entry is a function of the run-time input: the entry is applied to
+the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/
+def xOfProgramInput (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) :
+    Except String Codegen.Backend.XProgram := xOfProgram s entry eff true
 
 /-! ## Mirror → data value (the input of the ingested backend) -/
 
@@ -281,7 +318,7 @@ def dExpr : Codegen.Backend.XExpr → DataVal
   | .letb v b => .con "lean.Codegen.Backend.XExpr" 4 [dExpr v, dExpr b]
   | .glob g => .con "lean.Codegen.Backend.XExpr" 5 [dNat g]
   | .con t k args => .con "lean.Codegen.Backend.XExpr" 6 [dNats t, dNat k, dExprs args]
-  | .cas s alts => .con "lean.Codegen.Backend.XExpr" 7 [dExpr s, dExprs alts]
+  | .cas s ar alts => .con "lean.Codegen.Backend.XExpr" 7 [dExpr s, dNats ar, dExprs alts]
   | .prm n ns args => .con "lean.Codegen.Backend.XExpr" 8 [.lit (.str n), dNats ns, dExprs args]
   | .ifx c t e => .con "lean.Codegen.Backend.XExpr" 9 [dExpr c, dExpr t, dExpr e]
   | .perf op a => .con "lean.Codegen.Backend.XExpr" 10 [dNats op, dExpr a]
@@ -301,7 +338,7 @@ def dCap : Codegen.Backend.XCap → DataVal
   | .mk k s => .con "lean.Codegen.Backend.XCap" 0 [dNat k, dScope s]
 
 def dProgram : Codegen.Backend.XProgram → DataVal
-  | .mk fs gs e caps tbl => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e, dList (caps.map dCap), dList (tbl.map dNats)]
+  | .mk fs gs e caps => .con "lean.Codegen.Backend.XProgram" 0 [dExprs fs, dExprs gs, dExpr e, dList (caps.map dCap)]
 
 /-! ## Ingest and run -/
 
@@ -338,16 +375,14 @@ def emitOfBatch (objs : List (ObjId × SemObject)) (xps : List Codegen.Backend.X
   | _ => throw "emitBatch: the backend did not return a string"
 
 /-- The C text of an IR program (its entry evaluated). -/
-def emitC (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority)
-    (tbl : List (List Nat)) :
+def emitC (objs : List (ObjId × SemObject)) (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) :
     Except String String := do
-  emitOf objs (← xOfProgram p eff tbl)
+  emitOf objs (← xOfProgram s entry eff)
 
 /-- The C text of an IR program whose entry is applied to the run-time input. -/
-def emitCInput (objs : List (ObjId × SemObject)) (p : IRProgram) (eff : Noema.Authority.EffectiveAuthority)
-    (tbl : List (List Nat)) :
+def emitCInput (objs : List (ObjId × SemObject)) (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) :
     Except String String := do
-  emitOf objs (← xOfProgramInput p eff tbl)
+  emitOf objs (← xOfProgramInput s entry eff)
 
 /-! ## Compile flags
 

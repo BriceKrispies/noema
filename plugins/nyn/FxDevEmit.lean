@@ -98,14 +98,19 @@ def emitText : IO (Except String String) := do
   let s := (s1.insert "fx.Entry" (.type ⟨0, [⟨"mk", tys⟩]⟩)).insert "fx.entry" (.defn ⟨0, .adt "fx.Entry" [], body⟩)
   if let .error ds := Check.checkSnapshot s then
     return .error ("check: " ++ "; ".intercalate (ds.map fun (id, d) => s!"{id}: {repr d}"))
-  let prog ← match lower s (.ref "fx.entry" []) with
-    | .ok p => pure p
-    | .error _ => return .error "lowering"
   let eff : EffectiveAuthority := ⟨fxRequested, fxRequested, fxGranted⟩
+  -- NOEMA_EMIT_NAMES=FILE: the definition names in global order (`k name`), for `scripts/devprofile.py`
+  if let some pth ← IO.getEnv "NOEMA_EMIT_NAMES" then
+    IO.FS.writeFile pth ("\n".intercalate ((Noema.Compile.defNames s).zipIdx.map fun (n, i) => s!"{i} {n}"))
+  -- NOEMA_EMIT_FAST=1: the backend as compiled Lean (the differential oracle of the ingested backend), for the edit-measure loop
+  if (← IO.getEnv "NOEMA_EMIT_FAST").isSome then
+    match NoemaTests.CBackend.xOfProgram s (.ref "fx.entry" []) eff with
+    | .ok xp => return .ok (Codegen.Backend.emitC xp)
+    | .error e => return .error s!"backend: {e}"
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
     | .ok o => pure o
     | .error e => return .error s!"ingest backend: {e}"
-  match NoemaTests.CBackend.emitC bobjs prog eff (Noema.Compile.typeTable s) with
+  match NoemaTests.CBackend.emitC bobjs s (.ref "fx.entry" []) eff with
   | .ok text => return .ok text
   | .error e => return .error s!"backend: {e}"
 

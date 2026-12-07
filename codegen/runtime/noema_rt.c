@@ -73,6 +73,7 @@ static void nrt_exit(int code) { exit(code); }
 #endif
 
 typedef uint8_t *V;
+#define NRT_INL static inline __attribute__((always_inline))
 
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
 /* literal kinds (the codes of the generated `nrt_mk_bits`, and 1..3 for the rest) */
@@ -92,7 +93,22 @@ typedef struct Obj {
   uint8_t *q;   /* CON: type name (NUL-terminated); CLO: environment; CELL: tail */
 } Obj;
 
-#define O(v) ((Obj *)(v))
+/* An integer that fits 63 bits is an immediate: the value, shifted left once, with the low bit set (every
+ * heap object is 8-aligned, so no object has it).  `O(v)` of an immediate is a decoded view of it (a literal
+ * integer object) in a small ring of scratch objects, so code that reads a value through `O` needs no
+ * special case; it is read-only, and a view lives until eight more views are made. */
+static Obj o_ring[8];
+static unsigned o_ring_ix;
+static inline Obj *O(V v) {
+  if (((uintptr_t)v & 1) == 0) return (Obj *)v;
+  Obj *o = &o_ring[o_ring_ix++ & 7];
+  o->kind = 1; o->n1 = 1; o->n2 = (uint64_t)((int64_t)(intptr_t)v >> 1); o->p = NULL; o->q = NULL;
+  return o;
+}
+#define IS_IMM(v) (((uintptr_t)(v) & 1) != 0)
+#define IMM_OF(x) ((V)(uintptr_t)(((uint64_t)(x) << 1) | 1))
+static inline int64_t SV(V v) { return IS_IMM(v) ? (int64_t)(intptr_t)v >> 1 : (int64_t)O(v)->n2; }
+#define IMM_FITS(x) ((x) >= -((int64_t)1 << 62) && (x) < ((int64_t)1 << 62))
 
 static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_exit(70); }
 
@@ -108,6 +124,9 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 #include <malloc.h>
 #endif
 
+#ifndef NRT_GC_FACTOR
+#define NRT_GC_FACTOR 1
+#endif
 #ifndef NRT_GC_BYTES
 #define NRT_GC_BYTES ((size_t)256 << 20)
 #endif
@@ -118,6 +137,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 typedef struct GcChunk {
   uint8_t *base;
   size_t esz, n;
+  uint64_t inv;
   uint8_t *alloc, *mark;
   void *free;
   int cls;
@@ -145,6 +165,18 @@ static uintptr_t nrt_stack_base = 0;
 static V *gc_roots[64];
 static size_t gc_nroots = 0;
 
+/* cells of literal values made once and kept (any number of them) */
+static V **gc_dyn;
+static size_t gc_ndyn, gc_capdyn;
+static void nrt_root_dyn(V *cell) {
+  if (gc_ndyn == gc_capdyn) {
+    gc_capdyn = gc_capdyn ? 2 * gc_capdyn : 256;
+    gc_dyn = (V **)realloc(gc_dyn, gc_capdyn * sizeof(V *));
+    if (gc_dyn == NULL) die("out of memory");
+  }
+  gc_dyn[gc_ndyn++] = cell;
+}
+
 /* a V variable that is a root for the whole run (static storage the stack scan does not see) */
 void nrt_root(V *cell) {
   if (gc_nroots == 64) die("too many roots");
@@ -160,7 +192,17 @@ static size_t gc_footprint(void) {
   for (i = 0; i < gc_nlarge; i++) fp += gc_large[i].n;
   return fp;
 }
+#ifdef NRT_ALLOC_STATS
+static unsigned long long as_n[16], as_b[16];
+#define AS_NOTE(k, bytes) (as_n[k]++, as_b[k] += (bytes))
+#else
+#define AS_NOTE(k, bytes) ((void)0)
+#endif
 static void gc_stats_report(void) {
+#ifdef NRT_ALLOC_STATS
+  { static const char *nm[] = {"obj","clo","con","arr-data","bytes","other","","","k0","lit","str","bytes","con","clo","cell","arr"}; int i;
+    for (i = 0; i < 16; i++) fprintf(stderr, "ALLOC %-9s count=%llu bytes=%llu\n", nm[i], as_n[i], as_b[i]); }
+#endif
   fprintf(stderr, "NRT-STATS collections=%llu peak_live_bytes=%llu peak_footprint_bytes=%llu peak_stack_bytes=%llu exit_footprint_bytes=%llu\n",
           (unsigned long long)st_ncoll, (unsigned long long)st_peak_live,
           (unsigned long long)st_peak_fp, (unsigned long long)st_peak_stack,
@@ -175,7 +217,11 @@ static void gc_stats_note(uintptr_t stack) {
 }
 
 static void gc_setup(void) {
+#ifdef NRT_ALLOC_STATS
+  atexit(gc_stats_report);
+#else
   if (getenv("NOEMA_RT_STATS") != NULL) atexit(gc_stats_report);
+#endif
   static const size_t extra[] = { 640, 768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
                                   5120, 6144, 7168, 8192, 10240, 12288, 14336, 16384 };
   size_t cls = 0, g, k;
@@ -200,6 +246,7 @@ static GcChunk *gc_new_chunk(size_t cls) {
   if (b == NULL) die("out of memory");
   c->base = b;
   c->esz = gc_csize[cls];
+  c->inv = ((uint64_t)1 << 32) / c->esz + 1; /* (offset * inv) >> 32 is offset / esz for offsets below 2^20 */
   c->n = GC_CHUNK / c->esz;
   c->cls = (int)cls;
   c->alloc = (uint8_t *)calloc(c->n, 1);
@@ -356,10 +403,11 @@ static void gc_collect(void) {
   if ((uintptr_t)&jb < lo) lo = (uintptr_t)&jb;
   for (a = lo & ~(uintptr_t)7; a < nrt_stack_base; a += 8) gc_mark_word(*(uintptr_t *)a);
   for (r = 0; r < gc_nroots; r++) gc_mark_word((uintptr_t)*gc_roots[r]);
+  for (r = 0; r < gc_ndyn; r++) gc_mark_word((uintptr_t)*gc_dyn[r]);
   gc_drain();
   gc_sweep();
   gc_since = 0;
-  gc_threshold = gc_live > gc_base ? gc_live : gc_base;
+  gc_threshold = NRT_GC_FACTOR * gc_live > gc_base ? NRT_GC_FACTOR * gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
 }
 
@@ -371,6 +419,7 @@ static void *gc_alloc(size_t n) {
   size_t idx;
   if (!gc_ready) gc_setup();
   if (!gc_inhibit && gc_since >= gc_threshold) gc_collect();
+  AS_NOTE(5, n);
   if (n == 0) n = 1;
   if (n > GC_MAXSMALL) return gc_alloc_large(n);
   cls = gc_cls_of[(n + 7) / 8];
@@ -382,15 +431,20 @@ static void *gc_alloc(size_t n) {
   if (c == NULL) c = gc_new_chunk(cls);
   p = (uint8_t *)c->free;
   c->free = *(void **)p;
-  idx = (size_t)(p - c->base) / c->esz;
+  idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
   c->alloc[idx] = 1;
-  memset(p, 0, c->esz);
+  if (c->esz <= 64) {
+    uint64_t *w = (uint64_t *)p;
+    size_t k = c->esz / 8;
+    while (k > 0) { k--; w[k] = 0; }
+  } else memset(p, 0, c->esz);
   gc_since += c->esz;
   return p;
 }
 
 static V obj(uint64_t kind) {
   Obj *o = (Obj *)gc_alloc(sizeof(Obj));
+  AS_NOTE(8 + (int)kind, 0);
   if (o == NULL) die("out of memory");
   o->kind = kind;
   return (V)o;
@@ -456,6 +510,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
 
+static V *arr_items(V a);
 static void print_value(V v);
 
 /* the 128-bit pattern of a u128 / i128 literal: the low word in n2, the high word in p */
@@ -471,17 +526,6 @@ static char *u128_dec(U128 x, int sg, char *buf) {
   while (n > 0) buf[i++] = tmp[--n];
   buf[i] = 0;
   return buf;
-}
-
-static void print_list_env(V cells) {
-  int first = 1;
-  putchar('[');
-  for (V c = cells; c != NULL; c = O(c)->q) {
-    if (!first) putchar(',');
-    first = 0;
-    print_value(O(c)->p);
-  }
-  putchar(']');
 }
 
 static char *bg_dec_of(V v, uint64_t *len);
@@ -535,12 +579,10 @@ static void print_value(V v) {
       break;
     }
     case K_CLO:
-      printf("{\"clo\":%" PRIu64 ",\"env\":", o->n1);
-      print_list_env((V)o->q);
-      fputs("}", stdout);
+      printf("{\"clo\":%" PRIu64 ",\"env\":[]}", o->n1);
       break;
     case K_ARR: {
-      V *xs = (V *)o->p;
+      V *xs = arr_items(v);
       fputs("{\"array\":[", stdout);
       for (uint64_t i = 0; i < o->n1; i++) {
         if (i) putchar(',');
@@ -555,13 +597,28 @@ static void print_value(V v) {
 
 /* ---- literals ---- */
 
-V nrt_mk_int(int64_t v) { V r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r; }
-V nrt_mk_bool(uint8_t b) { V r = obj(K_LIT); O(r)->n1 = LK_BOOL; O(r)->n2 = b ? 1 : 0; return r; }
-V nrt_mk_unit(void) { V r = obj(K_LIT); O(r)->n1 = LK_UNIT; return r; }
+/* booleans and unit are shared, outside the collected heap; integers that fit 63 bits are immediates */
+static Obj bool_objs[2] = { { K_LIT, LK_BOOL, 0, NULL, NULL }, { K_LIT, LK_BOOL, 1, NULL, NULL } };
+static Obj unit_obj = { K_LIT, LK_UNIT, 0, NULL, NULL };
+NRT_INL V nrt_mk_int(int64_t v) {
+  V r;
+  if (IMM_FITS(v)) return IMM_OF(v);
+  r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r;
+}
+NRT_INL V nrt_mk_bool(uint8_t b) { return (V)&bool_objs[b ? 1 : 0]; }
+NRT_INL V nrt_mk_unit(void) { return (V)&unit_obj; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
 /* a 128-bit integer literal: low word, high word */
 V nrt_mk_wide(uint64_t kind, uint64_t lo, uint64_t hi) {
   V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = lo; O(r)->p = (uint8_t *)(uintptr_t)hi; return r;
+}
+/* the literals of a program site are made once: its cell keeps the value */
+static V lit_keep(uint8_t *cell, V v) { *(V *)cell = v; nrt_root_dyn((V *)cell); return v; }
+V nrt_lit_wide(uint8_t *cell, uint64_t kind, uint64_t lo, uint64_t hi) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_wide(kind, lo, hi));
+}
+V nrt_lit_bits(uint8_t *cell, uint64_t kind, uint64_t bits) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_bits(kind, bits));
 }
 V nrt_mk_str(const uint8_t *b, uint64_t n) { V r = obj(K_STR); O(r)->n1 = n; O(r)->p = (uint8_t *)b; return r; }
 /* ---- byte arrays: versions of one buffer (rerooting) ----
@@ -614,85 +671,177 @@ static V bytes_new(uint8_t *data, uint64_t n) {
   return r;
 }
 V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n); }
-
-/* ---- environments, closures, constructors ---- */
-
-V nrt_env_nil(void) { return NULL; }
-V nrt_cons(V h, V t) { V r = obj(K_CELL); O(r)->p = h; O(r)->q = t; return r; }
-V nrt_env_fun(V arg, V self) { return nrt_cons(arg, nrt_cons(self, O(self)->q)); }
-
-V nrt_nth(V env, uint64_t i) {
-  for (V c = env; c != NULL; c = O(c)->q) {
-    if (i == 0) return O(c)->p;
-    i--;
-  }
-  outcome_stuck("unbound variable");
-  return NULL;
+V nrt_lit_str(uint8_t *cell, const uint8_t *b, uint64_t n) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_str(b, n));
+}
+V nrt_lit_bytes(uint8_t *cell, const uint8_t *b, uint64_t n) {
+  return *(V *)cell != NULL ? *(V *)cell : lit_keep(cell, nrt_mk_bytes(b, n));
 }
 
-V nrt_clo(uint64_t idx, uint8_t *code, V env) {
-  V r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = env; return r;
-}
+/* ---- closures, constructors (WG-6448) ----
+ * A closure holds exactly the values its body reads.  Its object: n1 is the function index, n2 the number of
+ * captured values, p the code of the generic entry f(arg, self), and q a payload that follows the object:
+ * [0] the code of the direct entry (the generic entry for a function of one argument), [1] its arity n, then the
+ * captured values.  The direct entry takes the n arguments and then the closure itself.  Closures that capture
+ * nothing, and constructors without fields, are made once per site outside the collected heap (they point to
+ * nothing the collector must keep). */
+#define CLO_PAYLOAD_WORDS 2
+#define CLO_P(c) ((uint64_t *)O(c)->q)
 
-/* the value of an environment slot nobody reads */
-static V cleared_value = NULL;
-static V cleared(void) {
-  if (cleared_value == NULL) { cleared_value = nrt_mk_unit(); nrt_root(&cleared_value); }
-  return cleared_value;
-}
-
-/* A closure that captures only the slots of `env` listed in keep[0..n) (ascending, n >= 1).  Its
- * environment runs to the last slot listed; the slots between hold a cleared value, so every index
- * the function body uses means what it meant, and nothing else of `env` is reachable from the
- * closure (a dead binding does not stay alive because a closure was made beside it). */
-V nrt_clo_keep(uint64_t idx, uint8_t *code, V env, uint64_t n, const uint64_t *keep) {
-  uint64_t last = keep[n - 1], i, k = 0;
-  V head = NULL, prev = NULL, c = env, cell, v, r;
-  for (i = 0; i <= last; i++) {
-    /* a slot past the end of `env` is one the body reads only for another field count of a
-     * `case` than this run has (the set is the union over the possible counts): nobody reads it */
-    if (c == NULL) break;
-    if (k < n && keep[k] == i) { v = O(c)->p; k++; } else v = cleared();
-    cell = nrt_cons(v, NULL);
-    if (prev == NULL) head = cell; else O(prev)->q = cell;
-    prev = cell;
-    c = O(c)->q;
-  }
-  r = obj(K_CLO); O(r)->n1 = idx; O(r)->p = code; O(r)->q = head; return r;
-}
-
-uint8_t *nrt_clo_fn(V c) {
-  if (O(c)->kind != K_CLO) outcome_stuck("application of a non-function");
-  return O(c)->p;
-}
-
-V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
-  V r = obj(K_CON);
-  V *copy = (V *)gc_alloc((n == 0 ? 1 : n) * sizeof(V));
-  if (copy == NULL) die("out of memory");
-  for (uint64_t i = 0; i < n; i++) copy[i] = fields[i];
-  O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)copy; O(r)->q = (uint8_t *)tyname;
+static V clo_make(uint64_t idx, uint8_t *code, uint64_t arity, uint8_t *coden, uint64_t n, int permanent) {
+  size_t sz = sizeof(Obj) + (CLO_PAYLOAD_WORDS + n) * sizeof(uint64_t);
+  V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  AS_NOTE(1, sz);
+  if (r == NULL) die("out of memory");
+  O(r)->kind = K_CLO; O(r)->n1 = idx; O(r)->n2 = n; O(r)->p = code;
+  O(r)->q = (uint8_t *)r + sizeof(Obj);
+  CLO_P(r)[0] = (uint64_t)(uintptr_t)coden; CLO_P(r)[1] = arity;
   return r;
 }
+/* a closure with no captured values, made once in the cell */
+V nrt_clo0(uint8_t *cell, uint64_t idx, uint8_t *code) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = clo_make(idx, code, 1, code, 0, 1);
+  return *c;
+}
+/* the function value of a global function (arity `arity`, direct entry `coden`), made once in the cell */
+V nrt_cloc(uint8_t *cell, uint64_t idx, uint8_t *code, uint64_t arity, uint8_t *coden) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = clo_make(idx, code, arity, coden, 0, 1);
+  return *c;
+}
+V nrt_cloN(uint64_t idx, uint8_t *code, uint64_t n, V *caps) {
+  V r = clo_make(idx, code, 1, code, n, 0);
+  for (uint64_t i = 0; i < n; i++) CLO_P(r)[CLO_PAYLOAD_WORDS + i] = (uint64_t)(uintptr_t)caps[i];
+  return r;
+}
+#define nrt_cap(self, k) ((V)(uintptr_t)CLO_P(self)[CLO_PAYLOAD_WORDS + (k)])
 
-uint64_t nrt_tag(V v) {
+/* Tail calls (WG-6454).  A call in tail position of a known function with the function's arity is a jump
+ * (a loop for one function, a dispatching function for a cycle).  A tail call of a function value is a
+ * pending call: the caller returns the sentinel NRT_TC with the callee and its arguments set aside, and
+ * whoever wants the value (`nrt_res`) runs it, again and again while the result is the sentinel, so the stack
+ * does not grow with the chain of tail calls.  Every place that calls generated code for its value
+ * wraps the call in `nrt_res`; the generated functions and the `nrt_apply<k>` return the sentinel as is. */
+static Obj tc_obj;
+#define NRT_TC ((V)&tc_obj)
+static V tc_f, tc_a[4];
+static int tc_n;
+static V nrt_apply1(V f, V x);
+static V nrt_apply2(V f, V a, V b);
+static V nrt_apply3(V f, V a, V b, V c);
+static V nrt_apply4(V f, V a, V b, V c, V d);
+static V nrt_tc_run(void) {
+  for (;;) {
+    V f = tc_f, a0 = tc_a[0], a1 = tc_a[1], a2 = tc_a[2], a3 = tc_a[3];
+    int n = tc_n;
+    V r;
+    tc_f = NULL; tc_a[0] = tc_a[1] = tc_a[2] = tc_a[3] = NULL;
+    r = n == 1 ? nrt_apply1(f, a0) : n == 2 ? nrt_apply2(f, a0, a1) : n == 3 ? nrt_apply3(f, a0, a1, a2) : nrt_apply4(f, a0, a1, a2, a3);
+    if (r != NRT_TC) return r;
+  }
+}
+static inline V nrt_res(V r) { return __builtin_expect(r == NRT_TC, 0) ? nrt_tc_run() : r; }
+V nrt_tail1(V f, V a) { tc_f = f; tc_a[0] = a; tc_n = 1; return NRT_TC; }
+V nrt_tail2(V f, V a, V b) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_n = 2; return NRT_TC; }
+V nrt_tail3(V f, V a, V b, V c) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_a[2] = c; tc_n = 3; return NRT_TC; }
+V nrt_tail4(V f, V a, V b, V c, V d) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_a[2] = c; tc_a[3] = d; tc_n = 4; return NRT_TC; }
+
+/* The stack: running out of it is the outcome `exhausted`, not a crash.  Generated functions that can recurse
+ * compare their frame with `nrt_stack_limit`, which is the main thread's stack (the reserve in the image
+ * header) less a margin for the runtime's own frames; 0 means unchecked (a library host's thread). */
+static uintptr_t nrt_stack_limit = 0;
+static void nrt_stack_overflow(void) {
+  nrt_stack_limit = 0;
+  fputs("\n{\"outcome\":\"exhausted\"}\n", stdout);
+  nrt_exit(14);
+}
+#define nrt_stack_check() do { if (__builtin_expect((uintptr_t)__builtin_frame_address(0) < nrt_stack_limit, 0)) nrt_stack_overflow(); } while (0)
+#define NRT_STACK_MARGIN ((uintptr_t)192 << 10)
+#ifdef _WIN32
+extern char __ImageBase;
+static void nrt_stack_init(void) {
+  uint32_t lfanew = *(uint32_t *)(&__ImageBase + 0x3c);
+  uint64_t reserve = *(uint64_t *)(&__ImageBase + lfanew + 24 + 72); /* OptionalHeader.SizeOfStackReserve */
+  if (reserve > 2 * NRT_STACK_MARGIN && nrt_stack_base > reserve) nrt_stack_limit = nrt_stack_base - (uintptr_t)reserve + NRT_STACK_MARGIN;
+}
+#else
+static void nrt_stack_init(void) {}
+#endif
+
+/* application: a closure whose arity equals the number of arguments is entered directly */
+static V nrt_apply1(V f, V x) {
+  if (O(f)->kind != K_CLO) { outcome_stuck("application of a non-function"); return NULL; }
+  return ((V (*)(V, V))(void *)O(f)->p)(x, f);
+}
+static V nrt_apply2(V f, V a, V b) {
+  if (O(f)->kind == K_CLO && CLO_P(f)[1] == 2) return ((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f);
+  return nrt_apply1(nrt_res(nrt_apply1(f, a)), b);
+}
+static V nrt_apply3(V f, V a, V b, V c) {
+  if (O(f)->kind == K_CLO) {
+    uint64_t ar = CLO_P(f)[1];
+    if (ar == 3) return ((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f);
+    if (ar == 2) return nrt_apply1(nrt_res(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f)), c);
+  }
+  return nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(f, a)), b)), c);
+}
+static V nrt_apply4(V f, V a, V b, V c, V d) {
+  if (O(f)->kind == K_CLO) {
+    uint64_t ar = CLO_P(f)[1];
+    if (ar == 4) return ((V (*)(V, V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, d, f);
+    if (ar == 3) return nrt_apply1(nrt_res(((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f)), d);
+    if (ar == 2) return nrt_apply2(nrt_res(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f)), c, d);
+  }
+  return nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(f, a)), b)), c)), d);
+}
+V nrt_unbound(void) { outcome_stuck("unbound variable"); return NULL; }
+
+/* a constructor object: its fields follow it */
+static V con_make(uint64_t tag, const uint8_t *tyname, uint64_t n, int permanent) {
+  size_t sz = sizeof(Obj) + n * sizeof(V);
+  V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  AS_NOTE(2, sz);
+  if (r == NULL) die("out of memory");
+  O(r)->kind = K_CON; O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)r + sizeof(Obj);
+  O(r)->q = (uint8_t *)tyname;
+  return r;
+}
+V nrt_con0(uint8_t *cell, uint64_t tag, const uint8_t *tyname) {
+  V *c = (V *)cell;
+  if (*c == NULL) *c = con_make(tag, tyname, 0, 1);
+  return *c;
+}
+V nrt_con1(uint64_t tag, const uint8_t *ty, V a) {
+  V r = con_make(tag, ty, 1, 0); ((V *)O(r)->p)[0] = a; return r;
+}
+V nrt_con2(uint64_t tag, const uint8_t *ty, V a, V b) {
+  V r = con_make(tag, ty, 2, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; return r;
+}
+V nrt_con3(uint64_t tag, const uint8_t *ty, V a, V b, V c) {
+  V r = con_make(tag, ty, 3, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; f[2] = c; return r;
+}
+V nrt_con4(uint64_t tag, const uint8_t *ty, V a, V b, V c, V d) {
+  V r = con_make(tag, ty, 4, 0); V *f = (V *)O(r)->p; f[0] = a; f[1] = b; f[2] = c; f[3] = d; return r;
+}
+V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
+  V r = con_make(tag, tyname, n, 0);
+  for (uint64_t i = 0; i < n; i++) ((V *)O(r)->p)[i] = fields[i];
+  return r;
+}
+#define nrt_fld(v, i) (((V *)O(v)->p)[i])
+
+NRT_INL uint64_t nrt_tag(V v) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
   return O(v)->n1;
 }
-
-/* the IR's `vs.reverse ++ env`: the last field is variable 0 */
-V nrt_bind(V v, V env, uint64_t arities) {
-  V r = env;
+/* the alternative the program was compiled for takes `n` fields: so does the value */
+NRT_INL void nrt_arity(V v, uint64_t n) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
-  /* the generated code left out of closures the slots an alternative reads only if it had a
-   * different number of fields: the arities it was compiled for are the bits of `arities` */
-  if (O(v)->n2 >= 64 || !((arities >> O(v)->n2) & 1))
-    outcome_stuck("case on a constructor whose field count the program's types do not declare");
-  for (uint64_t i = 0; i < O(v)->n2; i++) r = nrt_cons(((V *)O(v)->p)[i], r);
-  return r;
+  if (O(v)->n2 != n) outcome_stuck("case on a constructor whose field count the program's types do not declare");
 }
 
-uint8_t nrt_truth(V v) {
+NRT_INL uint8_t nrt_truth(V v) {
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_BOOL) outcome_stuck("condition is not a boolean");
   return (uint8_t)O(v)->n2;
 }
@@ -1003,6 +1152,7 @@ static Bg bg_from_dint(double t) {
 /* ---- primitives: helpers ---- */
 
 static int64_t getsmall(V v) {
+  if (IS_IMM(v)) return SV(v);
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_INT) outcome_stuck("primitive applied to a non-literal");
   return (int64_t)O(v)->n2;
 }
@@ -1090,27 +1240,83 @@ static int utf8_valid(const uint8_t *s, uint64_t n) {
 
 /* ---- primitives: integers, booleans, strings ---- */
 
-#define IS_SMALL(v) (O(v)->kind == K_LIT && O(v)->n1 == LK_INT)
+#define IS_SMALL(v) (IS_IMM(v) || (O(v)->kind == K_LIT && O(v)->n1 == LK_INT))
 
-V nrt_p_intAdd(V a, V b) {
-  int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+/* integers beyond 63 bits: values of up to 127 bits are computed in 128-bit arithmetic, the rest by the
+ * unbounded-integer routines */
+static int get_i128(V v, I128 *out) {
+  Obj *o;
+  if (IS_IMM(v)) { *out = (I128)SV(v); return 1; }
+  o = O(v);
+  if (o->kind != K_LIT) return 0;
+  if (o->n1 == LK_INT) { *out = (I128)(int64_t)o->n2; return 1; }
+  if (o->n1 == LK_BIG) {
+    Limbs *L = (Limbs *)o->p;
+    if (L->n <= 3) {
+      U128 m = 0;
+      for (uint64_t i = 0; i < L->n; i++) m |= (U128)L->d[i] << (32 * i);
+      *out = o->n2 ? -(I128)m : (I128)m;
+      return 1;
+    }
+  }
+  return 0;
+}
+static V mk_i128(I128 x) {
+  Limbs *L;
+  V r;
+  U128 m;
+  uint64_t n = 0;
+  int neg = x < 0;
+  if (x >= (I128)INT64_MIN && x <= (I128)INT64_MAX) return nrt_mk_int((int64_t)x);
+  m = neg ? (U128)0 - (U128)x : (U128)x;
+  for (U128 t = m; t != 0; t >>= 32) n++;
+  L = (Limbs *)gc_alloc(sizeof(Limbs) + n * sizeof(uint32_t));
+  if (L == NULL) die("out of memory");
+  L->n = n;
+  for (uint64_t i = 0; i < n; i++) L->d[i] = (uint32_t)(m >> (32 * i));
+  r = obj(K_LIT);
+  O(r)->n1 = LK_BIG;
+  O(r)->n2 = neg ? 1 : 0;
+  O(r)->p = (uint8_t *)L;
+  return r;
+}
+static V int_add_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_add_overflow(x, y, &r)) return mk_i128(r);
   return bg_v(bg_add(bg_of(a), bg_of(b)));
 }
-V nrt_p_intSub(V a, V b) {
-  int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+static V int_sub_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_sub_overflow(x, y, &r)) return mk_i128(r);
   return bg_v(bg_sub(bg_of(a), bg_of(b)));
 }
-V nrt_p_intMul(V a, V b) {
-  int64_t r;
-  if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow((int64_t)O(a)->n2, (int64_t)O(b)->n2, &r)) return mk_int64(r);
+static V int_mul_slow(V a, V b) {
+  I128 x, y, r;
+  if (get_i128(a, &x) && get_i128(b, &y) && !__builtin_mul_overflow(x, y, &r)) return mk_i128(r);
   return bg_v(bg_mul(bg_of(a), bg_of(b)));
+}
+static int int_cmp_slow(V a, V b) {
+  I128 x, y;
+  if (get_i128(a, &x) && get_i128(b, &y)) return x < y ? -1 : x > y;
+  return bg_cmp(bg_of(a), bg_of(b));
+}
+NRT_INL V nrt_p_intAdd(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_int64(SV(a) + SV(b));
+  return int_add_slow(a, b);
+}
+NRT_INL V nrt_p_intSub(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_int64(SV(a) - SV(b));
+  return int_sub_slow(a, b);
+}
+NRT_INL V nrt_p_intMul(V a, V b) {
+  int64_t r;
+  if (IS_IMM(a) && IS_IMM(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
+  return int_mul_slow(a, b);
 }
 V nrt_p_intDiv(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
-    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    int64_t x = SV(a), d = SV(b);
     if (d == 0) failp("division by zero");
     if (!(x == INT64_MIN && d == -1)) return mk_int64(e_div(x, d));
   }
@@ -1122,7 +1328,7 @@ V nrt_p_intDiv(V a, V b) {
 V nrt_p_intMod(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
-    int64_t x = (int64_t)O(a)->n2, d = (int64_t)O(b)->n2;
+    int64_t x = SV(a), d = SV(b);
     if (d == 0) failp("division by zero");
     if (d == -1) return mk_int64(0);
     return mk_int64(e_mod(x, d));
@@ -1132,27 +1338,27 @@ V nrt_p_intMod(V a, V b) {
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(r);
 }
-V nrt_p_intNeg(V a) {
-  if (IS_SMALL(a) && (int64_t)O(a)->n2 != INT64_MIN) return mk_int64(-(int64_t)O(a)->n2);
+NRT_INL V nrt_p_intNeg(V a) {
+  if (IS_SMALL(a) && SV(a) != INT64_MIN) return mk_int64(-SV(a));
   return bg_v(bg_neg(bg_of(a)));
 }
-V nrt_p_intLt(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 < (int64_t)O(b)->n2);
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) < 0);
+NRT_INL V nrt_p_intLt(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) < SV(b));
+  return mk_bool(int_cmp_slow(a, b) < 0);
 }
-V nrt_p_intLe(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 <= (int64_t)O(b)->n2);
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) <= 0);
+NRT_INL V nrt_p_intLe(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) <= SV(b));
+  return mk_bool(int_cmp_slow(a, b) <= 0);
 }
-V nrt_p_intEq(V a, V b) {
-  if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool((int64_t)O(a)->n2 == (int64_t)O(b)->n2);
-  return mk_bool(bg_cmp(bg_of(a), bg_of(b)) == 0);
+NRT_INL V nrt_p_intEq(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b)) return mk_bool(SV(a) == SV(b));
+  return mk_bool(int_cmp_slow(a, b) == 0);
 }
 
-V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
-V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
-V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
-V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
+NRT_INL V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
+NRT_INL V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
+NRT_INL V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
+NRT_INL V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
 
 /* A string value: n1 is its length, p its bytes, n2 the capacity of the bytes block, q the fill
  * count of the block (as for arrays): appending to the newest version of a block writes in place, any
@@ -1866,20 +2072,69 @@ V nrt_p_bytesConcat(V a, V b) {
 static const char *arr_oob = "array: out of bounds";
 static const char *arr_neg = "array: negative length";
 
-/* An array value: n1 is its length, p its items, n2 the capacity of the items, and q the fill
- * count of the items block (a word in the collected heap).  Pushing onto the newest version of a block
- * writes the next item in place; an older version keeps its own length, so it still reads the same
- * items.  Any other push copies into a block of twice the length. */
+/* An array value (versions of one items block, by rerooting; the scheme of the byte buffers).  n1 is the
+ * length.  The newest version of a block is its root: p its items, n2 their capacity, q NULL.  Every other
+ * version is a difference from a neighbour: q is that version, and n2 says how it differs: an index (the
+ * version is the neighbour with that item replaced by the old value in p), ARR_TRUNC (the neighbour cut to
+ * this version's length) or ARR_EXT (the neighbour with the items saved in p appended).  A set or a push on the
+ * root works in place and makes the old root a difference of the new one, so a version used once (as a loop
+ * uses it) costs O(1) a step; reading or changing an older version first moves the root to it, replaying the
+ * differences on the way.  An array that grows past its capacity gets a block of its own. */
+#define ARR_TRUNC (~(uint64_t)0)
+#define ARR_EXT (~(uint64_t)1)
 static V arr_new(uint64_t cap) {
   V r = obj(K_ARR);
-  uint64_t *fill = (uint64_t *)gc_alloc(sizeof(uint64_t));
   O(r)->n2 = cap;
   O(r)->p = (uint8_t *)gc_alloc((cap ? cap : 1) * sizeof(V));
-  O(r)->q = (uint8_t *)fill;
+  AS_NOTE(3, (cap ? cap : 1) * sizeof(V));
   return r;
+}
+/* make `a` the root of its block */
+static void arr_reroot(V a) {
+  V local[32];
+  V *stk = local;
+  size_t n = 0, cap = 32;
+  V cur = a;
+  while (O(cur)->q != NULL) {
+    if (n == cap) {
+      V *g = (V *)malloc(2 * cap * sizeof(V));
+      if (g == NULL) die("out of memory");
+      memcpy(g, stk, n * sizeof(V));
+      if (stk != local) free(stk);
+      stk = g; cap *= 2;
+    }
+    stk[n++] = cur;
+    cur = (V)O(cur)->q;
+  }
+  while (n > 0) {
+    V d = stk[--n], r = cur;
+    Obj *D = O(d), *R = O(r);
+    uint64_t desc = D->n2;
+    uint8_t *buf = R->p;
+    uint64_t bufcap = R->n2;
+    if (desc == ARR_TRUNC) {
+      uint64_t k = R->n1 - D->n1;
+      V *saved = (V *)gc_alloc((k ? k : 1) * sizeof(V));
+      memcpy(saved, (V *)buf + D->n1, k * sizeof(V));
+      R->n2 = ARR_EXT; R->p = (uint8_t *)saved;
+    } else if (desc == ARR_EXT) {
+      uint64_t k = D->n1 - R->n1;
+      memcpy((V *)buf + R->n1, (V *)D->p, k * sizeof(V));
+      R->n2 = ARR_TRUNC; R->p = NULL;
+    } else {
+      V now = ((V *)buf)[desc];
+      ((V *)buf)[desc] = (V)D->p;
+      R->n2 = desc; R->p = (uint8_t *)now;
+    }
+    R->q = (uint8_t *)d;
+    D->p = buf; D->n2 = bufcap; D->q = NULL;
+    cur = d;
+  }
+  if (stk != local) free(stk);
 }
 static V *arr_items(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
+  if (O(a)->q != NULL) arr_reroot(a);
   return (V *)O(a)->p;
 }
 static uint64_t arr_len(V a) {
@@ -1888,39 +2143,43 @@ static uint64_t arr_len(V a) {
 }
 
 /* a function value applied to one argument: the generated code's convention f(arg, self) */
-static V apply1(V f, V x) {
-  if (O(f)->kind != K_CLO) outcome_stuck("application of a non-function");
-  return ((V (*)(V, V))(void *)O(f)->p)(x, f);
-}
-static V apply2(V f, V a, V b) { return apply1(apply1(f, a), b); }
+#define apply1(f, x) nrt_res(nrt_apply1((f), (x)))
+#define apply2(f, a, b) nrt_res(nrt_apply2((f), (a), (b)))
 
 V nrt_p_arrEmpty(void) { return arr_new(0); }
-V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
-V nrt_p_arrGet(V a, V i) {
+/* an array holding the n values at `items` (one allocation, not one per element) */
+V nrt_arr_from(const V *items, uint64_t n) {
+  V r = arr_new(n);
+  if (n) memcpy(O(r)->p, items, n * sizeof(V));
+  O(r)->n1 = n;
+  return r;
+}
+NRT_INL V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
+NRT_INL V nrt_p_arrGet(V a, V i) {
   int64_t k = getidx(i);
   uint64_t n = arr_len(a);
   if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
   return arr_items(a)[k];
 }
+/* the version after `a` with the items `[a.len, a.len + extra)` of the block written: `a` becomes its difference */
+static V arr_grown(V a, uint64_t newlen) {
+  V r = obj(K_ARR);
+  O(r)->n1 = newlen; O(r)->n2 = O(a)->n2; O(r)->p = O(a)->p;
+  O(a)->n2 = ARR_TRUNC; O(a)->p = NULL; O(a)->q = (uint8_t *)r;
+  return r;
+}
 V nrt_p_arrPush(V a, V x) {
   uint64_t n = arr_len(a);
-  uint64_t *fill = (uint64_t *)O(a)->q;
   V r;
-  if (fill != NULL && *fill == n && n < O(a)->n2) {
+  (void)arr_items(a);
+  if (n < O(a)->n2) {
     ((V *)O(a)->p)[n] = x;
-    *fill = n + 1;
-    r = obj(K_ARR);
-    O(r)->n1 = n + 1;
-    O(r)->n2 = O(a)->n2;
-    O(r)->p = O(a)->p;
-    O(r)->q = (uint8_t *)fill;
-    return r;
+    return arr_grown(a, n + 1);
   }
   r = arr_new(n < 4 ? 8 : 2 * n);
   if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V));
   ((V *)O(r)->p)[n] = x;
   O(r)->n1 = n + 1;
-  *(uint64_t *)O(r)->q = n + 1;
   return r;
 }
 V nrt_p_arrSet(V a, V i, V x) {
@@ -1928,10 +2187,11 @@ V nrt_p_arrSet(V a, V i, V x) {
   uint64_t n = arr_len(a);
   V r;
   if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
-  r = arr_new(n);
-  memcpy(O(r)->p, O(a)->p, n * sizeof(V));
+  (void)arr_items(a);
+  r = obj(K_ARR);
+  O(r)->n1 = n; O(r)->n2 = O(a)->n2; O(r)->p = O(a)->p;
+  O(a)->n2 = (uint64_t)k; O(a)->p = (uint8_t *)((V *)O(r)->p)[k]; O(a)->q = (uint8_t *)r;
   ((V *)O(r)->p)[k] = x;
-  O(r)->n1 = n;
   return r;
 }
 V nrt_p_arrMake(V len, V v) {
@@ -1982,26 +2242,27 @@ V nrt_p_arrFoldK(V a, V f, V i, V acc) {
 V nrt_p_arrMapK(V a, V f, V i, V out, V y) {
   int64_t k = getidx(i);
   uint64_t n = arr_len(a), m = arr_len(out), need, c;
-  uint64_t *fill = (uint64_t *)O(out)->q;
   V r;
   if (k < 0) failp(arr_oob);
   need = m + 1 + (k < (int64_t)n ? n - (uint64_t)k : 0);
-  if (fill != NULL && *fill == m && need <= O(out)->n2) {
-    /* the newest version of the output block: its next items are written in place */
-    r = obj(K_ARR);
-    O(r)->n2 = O(out)->n2;
-    O(r)->p = O(out)->p;
-    O(r)->q = (uint8_t *)fill;
+  (void)arr_items(out);
+  if (need <= O(out)->n2) {
+    /* the root of the output block: its next items are written in place */
+    ((V *)O(out)->p)[m] = y;
+    r = arr_grown(out, m + 1);
   } else {
     r = arr_new(need);
     if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
-    fill = (uint64_t *)O(r)->q;
+    ((V *)O(r)->p)[m] = y;
+    O(r)->n1 = m + 1;
   }
-  ((V *)O(r)->p)[m] = y;
   c = m + 1;
-  for (uint64_t j = (uint64_t)k; j < n; j++) ((V *)O(r)->p)[c++] = apply1(f, arr_items(a)[j]);
+  for (uint64_t j = (uint64_t)k; j < n; j++) {
+    V z = apply1(f, arr_items(a)[j]);
+    (void)arr_items(r);
+    ((V *)O(r)->p)[c++] = z;
+  }
   O(r)->n1 = c;
-  *fill = c;
   return r;
 }
 
@@ -3307,6 +3568,7 @@ static void nbk_prologue_main(void) { (void)main_entry(); }
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+  nrt_stack_init();
   {
     int code = 0;
     if (nbk_enter(argc, argv, nbk_prologue_main, &code)) return code;
@@ -3360,10 +3622,7 @@ void nrt_lib_attach(void) {
 }
 
 /* apply the closure `f` to `a` (Codegen.Backend.Lower: `app`) */
-V nrt_lib_apply(V f, V a) {
-  uint8_t *fp = nrt_clo_fn(f);
-  return ((V (*)(V, V))fp)(a, f);
-}
+V nrt_lib_apply(V f, V a) { return nrt_res(nrt_apply1(f, a)); }
 
 V nrt_lib_proj(V con, uint64_t i) { return ((V *)O(con)->p)[i]; }
 uint64_t nrt_lib_tag(V con) { return O(con)->n1; }

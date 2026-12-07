@@ -353,7 +353,13 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
  *             is reported by noema_sandbox_profile_sid before the launch (the profile must not exist yet)
  *   want_temp: create the AppContainer's temp directory (GetTempPath ignores TMP/TEMP there) inside the staging
  *             directory: read/write/delete, never execute, emptied and removed afterwards
- *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr]
+ *   profile != "": the job object is named "Local\\noema-job.<profile>", so the supervisor can open it with
+ *             JOB_OBJECT_QUERY and read its accounting while it runs (same user; the AppContainer cannot open it)
+ *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr,
+ *                           userMs, kernelMs, peakMemBytes, wallMs]
+ *      the last four are the job's accounting after the run: total user and kernel CPU time (ms), peak job
+ *      memory (bytes), and wall time from before the launch to the end of the wait (ms); "?" if the job could
+ *      not be queried.  They are read after the wait, so a run ended by a cap reports them too.
  * grantModes[i] is "r" (read+execute), "d" (read only, no execute), "w" (read/write/execute/delete)
  * or "v" (read/write/delete, no execute).
  */
@@ -375,7 +381,9 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
   Reader ro = {0}, re = {0}; Writer wr = {0};
   DWORD exitcode = 0; int timed_out = 0, mem_hit = 0, cpu_hit = 0;
+  int acct_ok = 0; unsigned long long user_ms = 0, kernel_ms = 0, peak_bytes = 0, wall_ms = 0;
   SECURITY_CAPABILITIES sc; memset(&sc, 0, sizeof sc);
+  LARGE_INTEGER qfreq, qt0, qt1; int have_times = QueryPerformanceFrequency(&qfreq) && QueryPerformanceCounter(&qt0);
   g_err[0] = 0;
 
   size_t nargs = lean_array_size(args);
@@ -551,7 +559,13 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
         !SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0)) { fail("SetHandleInformation"); goto done; } }
 
   /* --- job object --- */
-  job = CreateJobObjectW(NULL, NULL);
+  { WCHAR jname[160]; /* a caller's profile name names the job, so its accounting can be read while it runs */
+    int named = lean_string_size(pname) > 1;
+    if (named && swprintf(jname, 160, L"Local\\noema-job.%ls", profile) < 0) { fail("job name too long"); goto done; }
+    job = CreateJobObjectW(NULL, named ? jname : NULL);
+    /* a job of that name made by anyone else first would carry their handle and limits: refuse, never adopt it */
+    if (job && named && GetLastError() == ERROR_ALREADY_EXISTS) {
+      CloseHandle(job); job = NULL; fail("job name already exists"); goto done; } }
   if (!job) { fail("CreateJobObject"); goto done; }
   { JOBOBJECT_EXTENDED_LIMIT_INFORMATION li; memset(&li, 0, sizeof li);
     /* Deliberately absent: JOB_OBJECT_LIMIT_BREAKAWAY_OK and JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK (a child
@@ -642,6 +656,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       if (code == JOB_OBJECT_MSG_END_OF_PROCESS_TIME || code == JOB_OBJECT_MSG_END_OF_JOB_TIME) cpu_hit = 1;
     } }
 
+  /* accounting of the whole job, read while its handle is open (it survives the end of its processes) */
+  { if (have_times) QueryPerformanceCounter(&qt1);
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION acct; JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
+    memset(&acct, 0, sizeof acct); memset(&lim, 0, sizeof lim);
+    acct_ok = job && QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &acct, sizeof acct, NULL) &&
+              QueryInformationJobObject(job, JobObjectExtendedLimitInformation, &lim, sizeof lim, NULL);
+    if (acct_ok) {
+      user_ms = (unsigned long long)acct.TotalUserTime.QuadPart / 10000ull;
+      kernel_ms = (unsigned long long)acct.TotalKernelTime.QuadPart / 10000ull;
+      peak_bytes = (unsigned long long)lim.PeakJobMemoryUsed; }
+    wall_ms = have_times ? (unsigned long long)((qt1.QuadPart - qt0.QuadPart) * 1000 / qfreq.QuadPart) : 0; }
+
   { lean_object *arr = lean_mk_empty_array(); char nb[32];
     snprintf(nb, sizeof nb, "%lu", (unsigned long)exitcode); arr = lean_array_push(arr, lean_mk_string(nb));
     arr = lean_array_push(arr, lean_mk_string(timed_out ? "1" : "0"));
@@ -649,6 +675,12 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     arr = lean_array_push(arr, lean_mk_string(cpu_hit ? "1" : "0"));
     arr = lean_array_push(arr, str_of(ro.buf, ro.len));
     arr = lean_array_push(arr, str_of(re.buf, re.len));
+    if (acct_ok && have_times) {
+      snprintf(nb, sizeof nb, "%llu", user_ms); arr = lean_array_push(arr, lean_mk_string(nb));
+      snprintf(nb, sizeof nb, "%llu", kernel_ms); arr = lean_array_push(arr, lean_mk_string(nb));
+      snprintf(nb, sizeof nb, "%llu", peak_bytes); arr = lean_array_push(arr, lean_mk_string(nb));
+      snprintf(nb, sizeof nb, "%llu", wall_ms); arr = lean_array_push(arr, lean_mk_string(nb));
+    } else for (int i = 0; i < 4; i++) arr = lean_array_push(arr, lean_mk_string("?"));
     result = lean_io_result_mk_ok(arr); }
 
 done:

@@ -41,10 +41,14 @@ static void dv_init(void) {
 }
 
 static V dv_bytes_array(const uint8_t *b, uint64_t n) {
-  V a = nrt_p_arrEmpty();
   V *small = arr_items(dv_small);
+  V *items = (V *)malloc((n ? n : 1) * sizeof(V));
+  V a;
   uint64_t k;
-  for (k = 0; k < n; k += 1) a = nrt_p_arrPush(a, small[b[k]]);
+  if (items == NULL) return nrt_p_arrEmpty();
+  for (k = 0; k < n; k += 1) items[k] = small[b[k]];
+  a = nrt_arr_from(items, n);
+  free(items);
   return a;
 }
 
@@ -85,19 +89,29 @@ static V dv_read_file(const uint8_t *path, uint64_t n) {
   char name[1024];
   FILE *f;
   uint8_t chunk[65536];
-  V a = nrt_p_arrEmpty();
-  size_t got;
-  if (n == 0 || n >= sizeof name) return a;
+  V *items = NULL;
+  size_t len = 0, cap = 0, got;
+  V a;
+  if (n == 0 || n >= sizeof name) return nrt_p_arrEmpty();
   memcpy(name, path, (size_t)n);
   name[n] = 0;
   f = fopen(name, "rb");
-  if (f == NULL) return a;
+  if (f == NULL) return nrt_p_arrEmpty();
   while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
     V *small = arr_items(dv_small);
     size_t k;
-    for (k = 0; k < got; k += 1) a = nrt_p_arrPush(a, small[chunk[k]]);
+    if (len + got > cap) {
+      cap = cap ? 2 * cap : 65536;
+      while (cap < len + got) cap *= 2;
+      items = (V *)realloc(items, cap * sizeof(V));
+      if (items == NULL) { fclose(f); return nrt_p_arrEmpty(); }
+    }
+    for (k = 0; k < got; k += 1) items[len + k] = small[chunk[k]];
+    len += got;
   }
   fclose(f);
+  a = nrt_arr_from(items, len);
+  free(items);
   return a;
 }
 
