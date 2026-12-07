@@ -46,7 +46,7 @@ codegen-units = 16
     with open(os.path.join(out, 'rs', 'rust-toolchain.toml'), 'w', newline='\n') as f:
         f.write('[toolchain]\nchannel = "nightly-2026-04-16"\n')
     lines = ['#![allow(unused, clippy::all, unused_parens, unnecessary_transmutes)]',
-             '#![feature(btree_extract_if, iter_map_windows, str_as_str, iter_intersperse)]' if False else '',
+             '#![feature(try_trait_v2, hint_must_use)]',
              'mod enc;', 'use enc::*;', 'mod support {', 'use super::*;', core.support_rs(), '}', 'use support::*;']
     chunk = 120
     groups = [cases[i:i + chunk] for i in range(0, len(cases), chunk)]
@@ -65,6 +65,8 @@ codegen-units = 16
     with open(os.path.join(out, 'rs', 'src', 'main.rs'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
     print(f'{len(cases)} cases over {len(specs)} specs')
+    for m in sorted(core.MISSING):
+        print('missing closure:', m)
 
 
 main()

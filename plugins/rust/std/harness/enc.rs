@@ -70,6 +70,17 @@ impl Enc for std::cmp::Ordering {
         o.push_str(match self { std::cmp::Ordering::Less => "(0)", std::cmp::Ordering::Equal => "(1)", std::cmp::Ordering::Greater => "(2)" });
     }
 }
+impl<B: Enc, C: Enc> Enc for std::ops::ControlFlow<B, C> {
+    fn enc(&self, o: &mut String) {
+        match self {
+            std::ops::ControlFlow::Continue(c) => { o.push_str("(0 "); c.enc(o); o.push(')'); }
+            std::ops::ControlFlow::Break(b) => { o.push_str("(1 "); b.enc(o); o.push(')'); }
+        }
+    }
+}
+impl Enc for std::convert::Infallible {
+    fn enc(&self, _o: &mut String) { match *self {} }
+}
 macro_rules! enc_tuple {
     ($($n:ident),+) => {
         impl<$($n: Enc),+> Enc for ($($n,)+) {

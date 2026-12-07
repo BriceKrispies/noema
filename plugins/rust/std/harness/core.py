@@ -61,6 +61,8 @@ def _ty0(s):
         b, rest = _ty(rest[1:])
         assert rest[0] == ')', s
         return ('res', a, b), rest[1:]
+    if s.startswith('fn()'):
+        return ('fnargs', ()), s[4:]
     if s.startswith('fn('):
         ts = []
         rest = s[3:]
@@ -131,7 +133,7 @@ def nm_ty(t):
     if k == 'res': return f'(Result {nm_ty(t[1])} {nm_ty(t[2])})'
     if k == 'tup': return f'(Tuple{len(t) - 1} ' + ' '.join(nm_ty(x) for x in t[1:]) + ')'
     if k == 'ord': return 'Ordering'
-    if k == 'fn': return '(-> ' + ' '.join(nm_ty(a) for a in t[1]) + ' ' + nm_ty(t[2]) + ')'
+    if k == 'fn': return '(-> ' + (' '.join(nm_ty(a) for a in t[1]) if t[1] else 'unit') + ' ' + nm_ty(t[2]) + ')'
     raise ValueError(t)
 
 
@@ -305,8 +307,9 @@ def support_nm():
                 continue
             seen.add(c.name)
             args, r = c.sig[1], c.sig[2]
-            ps = ' '.join(f'({c.params[i]} {nm_ty(a)})' for i, a in enumerate(args))
-            out.append(f'(def t.{c.name} () (-> {" ".join(nm_ty(a) for a in args)} {nm_ty(r)})\n  (lam ({ps}) {c.nm_body}))')
+            ps = ' '.join(f'({c.params[i]} {nm_ty(a)})' for i, a in enumerate(args)) if args else '(u unit)'
+            dom = ' '.join(nm_ty(a) for a in args) if args else 'unit'
+            out.append(f'(def t.{c.name} () (-> {dom} {nm_ty(r)})\n  (lam ({ps}) {c.nm_body}))')
     return '\n'.join(out) + '\n'
 
 
@@ -336,12 +339,13 @@ def pick_closure(t, rng):
 # ---------------------------------------------------------------- specs
 
 SPECS = []
+MISSING = set()
 
 
 class Spec:
     def __init__(self, path, sig, rs, nm=None, inst=None, n=18, small=(), key=None, pre=None):
         self.path, self.sig, self.rs, self.nm = path, sig, rs, nm
-        self.inst, self.n, self.small = inst or {}, n, small
+        self.inst, self.n, self.small = (inst if inst is not None else {}), n, small
         self.key = key or path
         self.pre = pre
 
@@ -355,6 +359,27 @@ def spec(path, sig, rs, nm=None, inst=None, n=18, small=(), key=None, pre=None):
     return s
 
 
+def default_nm(t):
+    if isinstance(t, str):
+        if t in INTS: return f'0{t}'
+        return {'bool': 'false', 'char': '(char 0)', 'str': '""', 'unit': '()', 'f64': '(bits f64 0x0)', 'f32': '(bits f32 0x0)'}[t]
+    if t[0] == 'opt': return f'(the {nm_ty(t)} None)'
+    if t[0] == 'vec': return f'(arr.empty {nm_ty(t[1])})'
+    if t[0] == 'tup': return f'(T{len(t) - 1} ' + ' '.join(default_nm(x) for x in t[1:]) + ')'
+    raise ValueError(t)
+
+
+def default_rs(t):
+    return f'<{rs_ty(t)} as Default>::default()'
+
+
+def env_subst(template, env):
+    def rep(m):
+        kind, v = m.group(1), env[m.group(2)]
+        return {'rs': rs_ty, 'nm': nm_ty, 'd': default_nm, 'rd': default_rs, 'n': canon}[kind](v)
+    return re.sub(r'@(rs|nm|d|rd|n)\((\w+)\)', rep, template)
+
+
 def fill(template, args):
     def rep(m):
         return args[int(m.group(1))]
@@ -362,6 +387,10 @@ def fill(template, args):
 
 
 def instances(s):
+    if isinstance(s.inst, list):
+        for d in s.inst:
+            yield {k: ty(v) if isinstance(v, str) else v for k, v in d.items()}
+        return
     names = list(s.inst.keys())
     if not names:
         yield {}
@@ -383,20 +412,27 @@ def expand(specs, seed=20241206):
             while made < s.n and attempts < s.n * 20:
                 attempts += 1
                 vals = []
+                missing = False
                 for i, a in enumerate(sig):
                     if not isinstance(a, str) and a[0] == 'fn':
+                        if canon(a) not in CLOSURES:
+                            MISSING.add((s.path, canon(a)))
+                            missing = True
+                            break
                         vals.append(pick_closure(a, rng))
                     else:
                         vals.append(gen(a, rng, small=(i in s.small)))
+                if missing:
+                    break
                 if s.pre and not s.pre(*[v.py for v in vals]):
                     continue
                 nm_args = [v.nm for v in vals]
                 rs_args = [v.rs for v in vals]
                 if s.nm:
-                    nm = fill(s.nm, nm_args)
+                    nm = env_subst(fill(s.nm, nm_args), env)
                 else:
                     nm = '(' + ' '.join([f'"{s.path}"'] + nm_args) + ')'
-                rs = fill(s.rs, rs_args)
+                rs = env_subst(fill(s.rs, rs_args), env)
                 made += 1
                 cases.append((f'{s.key}#{count}', nm, rs))
                 count += 1

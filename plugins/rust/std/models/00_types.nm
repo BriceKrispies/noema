@@ -1,10 +1,38 @@
-; Core data types of the models (WG-6442).  See NAMING.md for the representation of Rust types.
+; Core data types of the models (WG-6442).  See NAMING.md for how Rust types are represented.
 
 (type "std::option::Option" Option (T) (None) (Some T))
 (type "std::result::Result" Result (T E) (Ok T) (Err E))
 (type "std::cmp::Ordering" Ordering () (Less) (Equal) (Greater))
+(type "std::ops::ControlFlow" ControlFlow (B C) (Continue C) (Break B))
 
 ; tuples: the constructor of an n-tuple is Tn
+(type Tuple1 (A) (T1 A))
 (type Tuple2 (A B) (T2 A B))
 (type Tuple3 (A B C) (T3 A B C))
 (type Tuple4 (A B C D) (T4 A B C D))
+(type Tuple5 (A B C D E) (T5 A B C D E))
+
+; Every Rust iterator type is an `Iter`: the next function and the next_back function.  A step is the end,
+; or an item with the remaining iterator.  (A single-ended iterator's next_back fails.)
+(type Step (T) (Done) (Yield T (Iter T)))
+(type Iter (T) (Mk (-> unit (Step T)) (-> unit (Step T))))
+
+; Ranges (fields in declaration order: start, end).
+(type "std::ops::Range" Range (A) (RangeMk A A))
+(type "std::ops::RangeFrom" RangeFrom (A) (RangeFromMk A))
+(type "std::ops::RangeTo" RangeTo (A) (RangeToMk A))
+(type "std::ops::RangeFull" RangeFull () (RangeFullMk))
+(type "std::ops::RangeInclusive" RangeInclusive (A) (RangeInclusiveMk A A bool))
+
+; A Try dictionary: how `?`-like control flow looks at the type R whose output is B and whose residual is Rs.
+(type TryD (R B Rs) (TryMk (-> R (ControlFlow Rs B)) (-> B R) (-> Rs R)))
+
+; The result of a failed conversion and the other small error types (all unit-like).
+(type "std::fmt::Error" FmtError () (FmtErrorMk))
+(type "std::num::TryFromIntError" TryFromIntError () (TryFromIntErrorMk))
+(type "std::num::ParseIntError" ParseIntError () (ParseIntErrEmpty) (ParseIntErrInvalidDigit) (ParseIntErrPosOverflow) (ParseIntErrNegOverflow) (ParseIntErrZero))
+(type "std::num::ParseFloatError" ParseFloatError () (ParseFloatErrEmpty) (ParseFloatErrInvalid))
+(type "std::str::ParseBoolError" ParseBoolError () (ParseBoolErrMk))
+(type "std::array::TryFromSliceError" TryFromSliceError () (TryFromSliceErrorMk))
+(type "std::convert::Infallible" Infallible () )
+(type "std::marker::PhantomData" PhantomData (T) (PhantomMk))

@@ -42,6 +42,8 @@ structure Reg where
   typeIds : Std.HashMap String TInfo := {}
   ctors : Std.HashMap String (TInfo × Nat) := {}
   defs : Std.HashMap String DInfo := {}
+  /-- Type parameters in scope while a definition body is elaborated. -/
+  tps : List String := []
 
 /-! ## Types -/
 
@@ -415,7 +417,7 @@ def DInfo.inst (d : DInfo) : M (List Ty × Ty) := do
   pure (metas, d.ty.subst metas)
 
 def tyOf (reg : Reg) (tsx : Sx) : M Ty :=
-  match parseTy reg [] 64 tsx with
+  match parseTy reg reg.tps 64 tsx with
   | .ok t => pure t
   | .error m => throw m
 
@@ -605,8 +607,20 @@ partial def elabOverloaded (reg : Reg) (f : Nat) (ctx : Ctx) (op : String) (args
     -- shifts take the shift amount at any integer width
     let isShift := op == "<<" || op == ">>"
     if !isShift then unify 64 ta bt
-    let some p := overloadPrim op ta | throw s!"operator {op} is not defined at {ta}"
-    return (.prim p [ae, be], p.sig.2)
+    match overloadPrim op ta with
+    | some p => return (.prim p [ae, be], p.sig.2)
+    | none =>
+      -- comparisons a type has only one primitive for are derived from it
+      let derived : Option Expr :=
+        match op, overloadPrim "<" ta, overloadPrim "==" ta with
+        | ">", some lt, _ => some (.prim lt [be, ae])
+        | "<=", some lt, _ => some (.prim .boolNot [.prim lt [be, ae]])
+        | ">=", some lt, _ => some (.prim .boolNot [.prim lt [ae, be]])
+        | "!=", _, some eq => some (.prim .boolNot [.prim eq [ae, be]])
+        | _, _, _ => none
+      match derived with
+      | some e => return (e, .bool)
+      | none => throw s!"operator {op} is not defined at {ta}"
   | _ => throw s!"operator {op} takes one or two operands"
 
 partial def elabForm (reg : Reg) (f : Nat) (ctx : Ctx) (exp : Option Ty) (h : Sx) (args : List Sx) :

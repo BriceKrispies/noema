@@ -142,6 +142,7 @@ def collectDefs (reg : Reg) (forms : List Sx) : Except String Reg := do
 /-- Elaborates one definition and re-checks nothing: the kernel check is done on the whole set. -/
 def elabDef (reg : Reg) (df : DefForm) : Except String DefDecl := do
   let ty ← parseTy reg df.params 64 df.ty
+  let reg := { reg with tps := df.params }
   let r := (elabE reg 400 [] (some ty) df.body).run {}
   match r with
   | .error e => throw e
