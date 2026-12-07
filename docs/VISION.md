@@ -60,6 +60,16 @@ Rules:
 - Builds are produced from layer 3. A program built straight from its layer-2 form (as nyn's renderer is
   today, NMIR to C) is a transitional state to close.
 
+### Seeds (owner decision, 2026-12-07, WG-6479)
+
+A store can be regenerated from a **seed**: the smallest description from which Noema rebuilds it, with
+everything derivable (layers 2 and 3, build outputs, baked data) regenerated rather than stored. A seed
+deliberately leaves out comments and formatting: expanding a seed gives the code with no comments, printed by
+Noema in one canonical style per language, and the check is identity of that canonical form and of the
+store built from it. Ingestion itself stays lossless (comments and layout are kept in the store while
+working, and printed back byte for byte); only seeds drop them. Seed size is counted with the decoder (a
+Noema version fixed before compression); anything added to the decoder afterwards is charged to the seed.
+
 ## How an ingestor is built
 
 The core stays general. Everything specific to one language is a plugin (`docs/plugins.md`), built to one
