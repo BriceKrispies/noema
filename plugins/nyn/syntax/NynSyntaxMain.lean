@@ -628,6 +628,43 @@ def seedExpand (c : Cfg) : IO UInt32 := do
       IO.println s!"expand: {files.size} files, stream {stream.size} bytes, decoded in {t1 - t0} ms"
       commit { c with base := c.out }
 
+
+/-- Write the canonical text (each file after a `path` line) and the token stream of the canonical files under
+`--base`, for the external compressors the seed is compared with. -/
+def seedStreams (c : Cfg) : IO UInt32 := do
+  let ce ← computeCensus c
+  let mut files : Array (String × ByteArray × Bool) := #[]
+  let mut text := ByteArray.empty
+  for f in ce.files do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
+    files := files.push (f, b, true)
+    text := (text ++ f.toUTF8).push 10 ++ b
+  for pf in packageFiles do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
+    files := files.push (pf, b, false)
+    text := (text ++ pf.toUTF8).push 10 ++ b
+  match Seed.buildStream files with
+  | .error e => do IO.eprintln e; return 1
+  | .ok (stream, cls) =>
+    IO.FS.writeBinFile (c.out ++ ".text") text
+    IO.FS.writeBinFile (c.out ++ ".tok") stream
+    IO.FS.writeBinFile (c.out ++ ".cls") cls
+    -- the three classes as separate streams, for the per-class compressors
+    let mut names := ByteArray.empty
+    let mut structure_ := ByteArray.empty
+    let mut lits := ByteArray.empty
+    for i in [0:stream.size] do
+      let k := (cls[i]?.getD 0)
+      let ch := stream[i]!
+      if k == 0 then names := names.push ch
+      else if k == 1 then structure_ := structure_.push ch
+      else if k == 2 then lits := lits.push ch
+    IO.FS.writeBinFile (c.out ++ ".names") names
+    IO.FS.writeBinFile (c.out ++ ".structure") structure_
+    IO.FS.writeBinFile (c.out ++ ".literals") lits
+    IO.println s!"streams: text {text.size} bytes, tokens {stream.size} bytes (names {names.size}, structure {structure_.size}, literals {lits.size})"
+    return 0
+
 def snapshotCmd (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   IO.println s!"snapshot {snapshotHex sv}"
@@ -643,6 +680,7 @@ def main (args : List String) : IO UInt32 :=
   | "link" :: r => link (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
   | "snapshot" :: r => snapshotCmd (parseArgs r {})
+  | "seed" :: "streams" :: r => seedStreams (parseArgs r {})
   | "seed" :: "make" :: r => seedMake (parseArgs r {})
   | "seed" :: "expand" :: r => seedExpand (parseArgs r {})
   | "nmir" :: f :: _ => do
