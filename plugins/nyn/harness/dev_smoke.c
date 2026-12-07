@@ -64,17 +64,26 @@ static uint32_t __stdcall smoke_sampler(void *unused)
   }
   return 0;
 }
-static void smoke_profile_start(int argc, char **argv)
+static int smoke_prof_on, smoke_prof_all;
+static void smoke_profile_begin(void)
 {
   uint32_t id;
-  int a, on = 0;
-  for (a = 1; a < argc; a += 1) if (strcmp(argv[a], "--profile") == 0) on = 1;
-  if (!on) return;
-  smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
-  smoke_text_lo = (uint64_t)(uintptr_t)smoke_module(NULL) + 0x1000; smoke_text_hi = smoke_text_lo + 0x200000;
+  if (!smoke_prof_on || smoke_sampling) return;
+  smoke_text_lo = (uint64_t)(uintptr_t)smoke_module(NULL) + 0x1000; smoke_text_hi = smoke_text_lo + 0x400000;
   smoke_main_thread = smoke_open_thread(0x1A, 0, smoke_tid()); /* SUSPEND_RESUME | GET_CONTEXT | QUERY_INFORMATION */
   smoke_sampling = 1;
   smoke_create_thread(NULL, 0, (void *)smoke_sampler, NULL, 0, &id);
+}
+/* --profile samples from the fifth command on (the opening and the three defines are the one-off start-up); --profile-all from the start */
+static void smoke_profile_start(int argc, char **argv)
+{
+  int a;
+  smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
+  for (a = 1; a < argc; a += 1) {
+    if (strcmp(argv[a], "--profile") == 0) smoke_prof_on = 1;
+    if (strcmp(argv[a], "--profile-all") == 0) { smoke_prof_on = 1; smoke_prof_all = 1; }
+  }
+  if (smoke_prof_all) smoke_profile_begin();
 }
 static uint64_t smoke_image_base(void) { return (uint64_t)(uintptr_t)smoke_module(NULL); }
 static int smoke_cmp(const void *a, const void *c) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)c; return x < y ? -1 : x > y; }
@@ -215,6 +224,7 @@ int main(int argc, char **argv) {
         ngot += 1;
       }
       ncmd += 1;
+      if (ncmd == 4) smoke_profile_begin();
       if (ncmd % 2000 == 0) {
         static clock_t mark;
         clock_t now = clock();
