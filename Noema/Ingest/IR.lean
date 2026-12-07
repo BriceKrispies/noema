@@ -59,6 +59,10 @@ inductive IngestTy where
   | array (elem : IngestTy)
   /-- `UInt8` (the element type of byte buffers, WG-6260). -/
   | u8
+  /-- `UInt16`, `UInt32`, `UInt64`: the kernel's fixed-width unsigned types (WG-6416). -/
+  | u16
+  | u32
+  | u64
   /-- `ByteArray`, a byte buffer (WG-6260). -/
   | bytes
   deriving Inhabited
@@ -66,7 +70,7 @@ inductive IngestTy where
 mutual
 def IngestTy.fmt : IngestTy → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .str => "String" | .unit => "Unit"
-  | .u8 => "UInt8" | .bytes => "ByteArray"
+  | .u8 => "UInt8" | .u16 => "UInt16" | .u32 => "UInt32" | .u64 => "UInt64" | .bytes => "ByteArray"
   | .tvar x => "'" ++ x
   | .fn a b => "(" ++ a.fmt ++ " -> " ++ b.fmt ++ ")"
   | .adt n args => n ++ "[" ++ IngestTy.fmtList args ++ "]"
@@ -282,6 +286,9 @@ def IngestTy.toTy (pre : String) (sg : Sig) (tps : List String) : IngestTy → E
   | .str => .ok .str
   | .unit => .ok .unit
   | .u8 => .ok .u8
+  | .u16 => .ok .u16
+  | .u32 => .ok .u32
+  | .u64 => .ok .u64
   | .bytes => .ok .bytes
   | .tvar x => match lookupIdx x tps 0 with
     | some i => .ok (.tvar i)
@@ -303,6 +310,65 @@ end
 def withTmp (t : String) (v : NExpr) (k : NExpr) : NExpr := .letE t v k
 
 def natMax0 : NExpr := N.int 0
+
+/-! ### The fixed-width unsigned types (WG-6416)
+
+`UInt8`, `UInt16`, `UInt32` and `UInt64` are the kernel's `u8` .. `u64`.  Lean's operations on them are total, the
+kernel's are not, so the translation states the difference exactly (as it does for `Nat`):
+
+* `ofNat n` is `n % 2^bits` (the kernel's `iOfInt` fails outside the range); `toNat` is the unsigned value;
+* `+ - *` and `land lor xor complement` wrap in both;
+* `x / 0 = 0` and `x % 0 = x` (the kernel's `div` and `rem` fail on a zero divisor);
+* `x <<< y` and `x >>> y` shift by `y % bits` (the kernel fails on an amount of `bits` or more);
+* comparisons are the unsigned order; conversions between widths truncate or zero-extend. -/
+
+def uintWidth : String → Option IntWidth
+  | "UInt8" => some .u8 | "UInt16" => some .u16 | "UInt32" => some .u32 | "UInt64" => some .u64
+  | _ => none
+
+/-- `UInt64.add` is the width `u64` and the operation `add`. -/
+def uintSplit (n : String) : Option (IntWidth × String) :=
+  match n.splitOn "." with
+  | [t, op] => (uintWidth t).map fun w => (w, op)
+  | _ => none
+
+def uintOps : List String :=
+  ["ofNat", "toNat", "add", "sub", "mul", "div", "mod", "land", "lor", "xor", "shiftLeft", "shiftRight", "complement",
+   "lt", "le", "eq", "toUInt8", "toUInt16", "toUInt32", "toUInt64"]
+
+/-- The number of arguments of a fixed-width operation. -/
+def uintArity (op : String) : Nat :=
+  if op = "ofNat" || op = "toNat" || op = "complement" || op.startsWith "toUInt" then 1 else 2
+
+def trUIntPrim (w : IntWidth) (op : String) (args : List NExpr) : Except String NExpr :=
+  let zero : NExpr := .lit (w.lit 0)
+  let lowBits : NExpr := .lit (w.lit (w.bits - 1))
+  match op, args with
+  | "ofNat", [a] => .ok (.prim (.iOfInt w) [.prim .intMod [a, N.int (2 ^ w.bits)]])
+  | "toNat", [a] => .ok (.prim (.iToInt w) [a])
+  | "add", [a, b] => .ok (.prim (.iBin .add w) [a, b])
+  | "sub", [a, b] => .ok (.prim (.iBin .sub w) [a, b])
+  | "mul", [a, b] => .ok (.prim (.iBin .mul w) [a, b])
+  | "land", [a, b] => .ok (.prim (.iBin .and w) [a, b])
+  | "lor", [a, b] => .ok (.prim (.iBin .or w) [a, b])
+  | "xor", [a, b] => .ok (.prim (.iBin .xor w) [a, b])
+  | "complement", [a] => .ok (.prim (.iUn .not w) [a])
+  | "div", [a, b] =>
+    .ok (.letE "$a" a (.letE "$b" b (.ite (.prim (.iCmp .eq w) [N.v "$b", zero]) zero
+      (.prim (.iBin .div w) [N.v "$a", N.v "$b"]))))
+  | "mod", [a, b] =>
+    .ok (.letE "$a" a (.letE "$b" b (.ite (.prim (.iCmp .eq w) [N.v "$b", zero]) (N.v "$a")
+      (.prim (.iBin .rem w) [N.v "$a", N.v "$b"]))))
+  | "shiftLeft", [a, b] => .ok (.prim (.iBin .shl w) [a, .prim (.iBin .and w) [b, lowBits]])
+  | "shiftRight", [a, b] => .ok (.prim (.iBin .shr w) [a, .prim (.iBin .and w) [b, lowBits]])
+  | "lt", [a, b] => .ok (.prim (.iCmp .lt w) [a, b])
+  | "le", [a, b] => .ok (.prim (.iCmp .le w) [a, b])
+  | "eq", [a, b] => .ok (.prim (.iCmp .eq w) [a, b])
+  | o, [a] =>
+    match (if o.startsWith "toUInt" then uintWidth ("UInt" ++ (o.drop 6).toString) else none) with
+    | some d => .ok (.prim (.iConv w d) [a])
+    | none => .error s!"unknown fixed-width operation '{o}'"
+  | o, as => .error s!"unknown fixed-width operation '{o}' with {as.length} arguments"
 
 /-- Meaning of primitives.  Arguments are already translated. -/
 def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
@@ -350,7 +416,10 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "String.length", [a] => .ok (.prim .strLen [a])
   | "String.eq", [a, b] => .ok (.prim .strEq [a, b])
   | "Nat.repr", [a] | "Int.repr", [a] => .ok (.prim .strOfInt [a])
-  | n, as => .error s!"unknown primitive '{n}' with {as.length} arguments"
+  | n, as =>
+    match uintSplit n with
+    | some (w, op) => trUIntPrim w op as
+    | none => .error s!"unknown primitive '{n}' with {as.length} arguments"
 
 /-- Names of the primitives, for documentation and for frontends. -/
 def primNames : List String :=
@@ -359,7 +428,8 @@ def primNames : List String :=
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
    "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt",
    "String.byteLen", "String.byteAt", "String.slice", "String.ofBytes", "Bytes.zeros",
-   "Bytes.len", "Bytes.set"]
+   "Bytes.len", "Bytes.set"] ++
+  (["UInt8", "UInt16", "UInt32", "UInt64"].flatMap fun t => uintOps.map fun o => t ++ "." ++ o)
 
 /-- Order alternatives by the declared constructor order; every constructor needs exactly one. -/
 def orderAlts (ctors : List String) (alts : List (String × List String × NExpr)) :

@@ -144,7 +144,24 @@ def noemaExecutorExtra : List String :=
    "StretchDIBits", "__intrinsic_setjmpex", "__stdio_common_vsscanf", "_close", "_open_osfhandle", "_wcsdup",
    "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr",
    "_findfirst64", "_findnext64", "_findclose", "_strdup", "freopen", "qsort", "strncmp", "strncpy", "longjmp",
-   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo"]
+   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo",
+   -- WG-6448: ranged file reads straight into the program's block (after the unchanged authority check)
+   "GetFileSizeEx", "ReadFile"]
+
+/-- What the telemetry of an executor unit (`codegen/runtime/noema_tel.c`, WG-6472) calls beyond the above, and only that.
+Everything else it uses is already in `noemaExecutorExtra` or `nynExecutorAllow`: `CreateThread`, `CreateEventW`,
+`SetEvent`, `WaitForSingleObject`, `CloseHandle`, `QueryPerformanceCounter`, `QueryPerformanceFrequency`,
+`GetModuleHandleW`, `GetCurrentProcess`, `MultiByteToWideChar` and the gate-checked file open for the trace.  The
+trace file is opened by the executor's own file opener, so it needs no file function of its own.
+* `GetCurrentThread`, `GetCurrentThreadId`: the program thread names itself, and the span edge keeps every other
+  thread of the process out of the program thread's ring.
+* `DuplicateHandle`: turns the pseudo handle of the program thread into a real one the sampler thread can use.
+* `SuspendThread`, `ResumeThread`, `GetThreadContext`: the sampler reads the program thread's instruction pointer.
+* `CreateWaitableTimerExW`, `SetWaitableTimer`: a high-resolution timer for the sampler's 1 kHz tick (a plain `Sleep`
+  or wait rounds up to the system tick, about 15 ms). -/
+def telemetryExtra : List String :=
+  ["GetCurrentThread", "GetCurrentThreadId", "DuplicateHandle", "SuspendThread", "ResumeThread", "GetThreadContext",
+   "CreateWaitableTimerExW", "SetWaitableTimer"]
 
 /-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
 def nynExecutorAllow : List String :=
@@ -159,7 +176,7 @@ def nynExecutorAllow : List String :=
    "_fileno", "_fseeki64", "_ftelli64", "_setmode", "_timespec64_get", "_wfopen", "_wmkdir", "_wremove", "abort",
    "calloc", "fclose", "ferror", "fflush", "fopen", "fputc", "fread", "free", "fseek", "ftell", "fwrite", "getenv",
    "malloc", "memcmp", "memcpy", "memmove", "memset", "realloc", "strcmp", "strcpy", "strlen", "strrchr", "wcscat",
-   "wcscmp", "wcscpy", "wcslen"] ++ noemaExecutorExtra
+   "wcscmp", "wcscpy", "wcslen"] ++ noemaExecutorExtra ++ telemetryExtra
 
 /-- nyn's runtime object (`nyn_runtime`): what it calls today, recorded as it is.  Named pipes, directory
 search, file deletion and rename, another process's memory, dynamic resolution and executable memory are all

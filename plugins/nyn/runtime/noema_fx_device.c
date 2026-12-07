@@ -1048,11 +1048,15 @@ static int noema_dv_cb_submit(noema_dv_session *s, noema_dv_error *error, uint32
   submit.sType = NOEMA_DV_ST_SUBMIT_INFO;
   submit.commandBufferCount = 1;
   submit.pCommandBuffers = commands;
+  NTEL_BEGIN(NT_VKSUBMIT);
   result = noema_vkQueueSubmit(s->cache, s->queue, 1, &submit, s->fence);
+  NTEL_END(NT_VKSUBMIT);
   if (result != NOEMA_DV_SUCCESS) {
     return noema_dv_vkfail(error, phase, result, index);
   }
+  NTEL_BEGIN(NT_VKFENCE);
   result = VKD(WaitForFences, 1, &s->fence, 1, NOEMA_DV_FENCE_WAIT_FOREVER);
+  NTEL_END(NT_VKFENCE);
   if (result != NOEMA_DV_SUCCESS) {
     return noema_dv_vkfail(error, phase, result, index);
   }
@@ -2822,9 +2826,16 @@ static int noema_dv_texture_write(noema_dv_session *s, const noema_dv_texture *t
     return 1;
   }
   if (memory != NULL) {
+    NTEL_BEGIN(NT_STAGE);
     memcpy(s->staging_ptr + at, memory, (size_t)span);
-  } else if (noema_dv_read_at(file, file_offset, s->staging_ptr + at, span) != 0) {
-    return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, index);
+    NTEL_END_ARG(NT_STAGE, span);
+  } else {
+    int bad;
+    NTEL_READ_KEY(0xB10B0001u, "(device blob file)", file_offset, span);
+    NTEL_BEGIN(NT_READAT);
+    bad = noema_dv_read_at(file, file_offset, s->staging_ptr + at, span) != 0;
+    NTEL_END_ARG(NT_READAT, span);
+    if (bad) return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, index);
   }
   /* Pack the rows tight, in place: a destination row never lies after its source row. */
   for (plane = 0; plane < size[2]; plane += 1) {
@@ -2898,7 +2909,9 @@ static int noema_dv_op_write_host(noema_dv_session *s, noema_dv_cur *c, noema_dv
 
     failed = noema_dv_stage(s, chunk, 1, &at, error, phase, (uint32_t)id);
     if (failed == 0) {
+      NTEL_BEGIN(NT_STAGE);
       memcpy(s->staging_ptr + at, data + done, (size_t)chunk);
+      NTEL_END_ARG(NT_STAGE, chunk);
       region.srcOffset = at;
       region.dstOffset = offset + done;
       region.size = chunk;
@@ -2973,7 +2986,7 @@ typedef struct {
     quota_peak_nonpaged, quota_nonpaged, pagefile, peak_pagefile;
 } noema_dv_pmc;
 static uint64_t noema_dv_readbacks, noema_dv_readback_bytes, noema_dv_windows_seen;
-uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
+uint64_t noema_dv_bytes_in;
 static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
 {
   typedef int (__stdcall *noema_dv_pmc_fn)(void *process, noema_dv_pmc *counters, uint32_t size);
@@ -2995,8 +3008,11 @@ static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
   }
   noema_dv_log(" staging capacity %llu views %llu readbacks %llu readback bytes %llu\n", s == NULL ? 0 : s->staging_capacity,
                s == NULL ? 0 : (uint64_t)s->view_count, noema_dv_readbacks, noema_dv_readback_bytes);
-  noema_dv_log(" time: files %llu us for %llu bytes;",noema_dv_us_files, noema_dv_bytes_in, 0, 0);
-  noema_dv_log(" lean %llu us, machine %llu us, plan words %llu, lean calls %llu\n", noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps);
+  noema_dv_log(" files: %llu bytes read for the program\n", noema_dv_bytes_in, 0, 0, 0);
+#ifdef NOEMA_TEL
+  if (ntel_on)
+    noema_dv_log(" telemetry: %llu records written, %llu dropped, %llu samples\n", ntel_stat_events(), ntel_stat_dropped(), ntel_stat_samples(), 0);
+#endif
   noema_dv_log(" collector: footprint %llu live after the last collection %llu, collections %llu, deepest stack met %llu\n", (uint64_t)gc_footprint(), (uint64_t)gc_live, (uint64_t)st_ncoll, (uint64_t)st_peak_stack);
 }
 
@@ -3016,6 +3032,7 @@ static int noema_dv_op_window_begin(noema_dv_session *s, noema_dv_cur *c, noema_
   s->window_timed = 0;
   {
     noema_dv_windows_seen += 1;
+    NTEL_COUNT(NT_C_WINDOWS, noema_dv_windows_seen);
     if (noema_dv_windows_seen % 100u == 1u) noema_dv_memory_line(s, noema_dv_windows_seen);
   }
   if (s->query_pool != 0) {
@@ -3105,6 +3122,7 @@ static int noema_dv_op_r_write_blob(noema_dv_session *s, noema_dv_cur *c, noema_
   if (noema_dv_stage(s, size, 0, &at, error, phase, op_index) != 0) {
     return 1;
   }
+  NTEL_READ_KEY(0xB10B0001u, "(device blob file)", blob_offset, size);
   if (noema_dv_read_at(s->blobs, blob_offset, s->staging_ptr + at, size) != 0) {
     return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, op_index);
   }
@@ -4013,6 +4031,7 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     noema_dv_cur cursor;
     uint64_t code, length;
     uint32_t phase, index;
+    int failed_op_run;
 
     memset(&error, 0, sizeof error);
     if (n - at < 4u || plan[at + 3u] > n - at - 4u) {
@@ -4032,7 +4051,10 @@ void noema_dev_exec(noema_vk_cache *cache, const uint64_t *plan, uint64_t n, noe
     cursor.bad = 0;
     if ((code != NOEMA_DV_OP_WRITE_HOST && code != NOEMA_DV_OP_WRITE_TEXTURE_HOST && (code < 40u || code >= 60u)) || noema_dv_verbose()) noema_dv_log("session %llu op %llu begins (%llu words)\n", plan[0], code, length, 0);
     noema_dv_why[0] = 0;
-    if (noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index) != 0) {
+    NTEL_BEGIN(NT_DVOP + (code & 127u));
+    failed_op_run = noema_dv_one(cache, plan[0], code, &cursor, &error, phase, index);
+    NTEL_END_ARG(NT_DVOP + (code & 127u), length);
+    if (failed_op_run != 0) {
       noema_dv_log("session %llu op %llu failed: reason %llu native %llu\n", plan[0], code, error.reason, (uint64_t)(uint32_t)error.native);
       noema_dv_log_text(noema_dv_refused_in == NULL ? "" : noema_dv_refused_in);
       noema_dv_log_text(noema_dv_why);

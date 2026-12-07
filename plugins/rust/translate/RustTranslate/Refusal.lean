@@ -51,7 +51,7 @@ def Refusal.names : List String :=
     "call:mut-reference-argument",
     -- items
     "call:cell-operation", "call:fnmut-adapter", "call:fnmut-argument", "call:heap-closure-argument",
-    "call:heap-unthreaded", "call:returned-reference", "type:cell-generic", "type:adt-refused", "item:const-heap", "item:unbound-local",
+    "call:heap-unthreaded", "call:closure-escapes", "call:returned-reference", "type:cell-generic", "type:adt-refused", "item:const-heap", "item:unbound-local",
     "item:no-signature", "item:coroutine-body", "item:local-type",
     "item:liveness", "item:closure-kind"
   ]

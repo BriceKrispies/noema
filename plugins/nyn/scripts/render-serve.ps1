@@ -26,6 +26,9 @@
 #        (a server that did not exit after quit); the driver then prints no EXIT line.
 #   The driver's own `EXIT <code> ... userMs= kernelMs= peakMemBytes= wallMs=` line (launch to exit, from the job) is
 #        the final figure; it is copied into supervisor.log. A `?` means the job could not be queried.
+# With -Telemetry the server is started with `--telemetry <run>/serve/telemetry.ntel --telemetry-hz <TelemetryHz>` (WG-6472): the
+# program records spans, counters and samples of its main thread off the main thread; the file lies under the instance
+# directory, which is granted for writing. `render.poses` turns it into telemetry-report.txt and telemetry.chrome.json.
 # Exit status: 0 request answered `status ok` (or probe connected); 3 refused; 1 server failed; 124 timed out.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
@@ -42,6 +45,8 @@ param(
     [UInt64]$CpuMs = 600000,
     [int]$TimeoutMin = 30,
     [switch]$NoLock,
+    [switch]$Telemetry,
+    [int]$TelemetryHz = 1000,
     [switch]$PipeProbe,
     [switch]$NoAuthoritySwitches   # a program built before default-deny (WG-6426): no --allow-* switches; the sandbox grants are unchanged
 )
@@ -170,6 +175,7 @@ try {
         if (-not $NoAuthoritySwitches) { $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir) }
         $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
             '--events', "\\.\pipe\$pipeName")
+        if ($Telemetry) { $a += @('--telemetry', (Join-Path $inst 'telemetry.ntel'), '--telemetry-hz', "$TelemetryHz") }
     }
     $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $Run 'sandbox.out') -RedirectStandardError (Join-Path $Run 'sandbox.err')

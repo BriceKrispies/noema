@@ -121,17 +121,42 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 * A parameter bounded by `core::hash::Hasher` is `rust.std.h.Sip`.
 * `vec![..]` is lowered: `Box::new_uninit` is the empty array, a raw pointer taken from the box aliases it, and
   `box_assume_init_into_vec_unsafe` is the identity.
-* Models take only pure closures. A closure that writes its captures is state-passing and is refused when passed to a model
-  (`call:fnmut-argument`).
-* Open conflicts for the models: `str` pattern functions take `(Pat, str)` but MIR passes `(str, pat)` and no dictionary;
-  `Hash::hash` takes a concrete `Sip`; `debug_struct_fieldN_finish` wants Fmt thunks; `slice::get` with RangeFrom.
-* Not yet lowered: returned `&mut` as place projections (`call:returned-reference`, `type:mut-reference`) and
-  DebugStruct/DebugTuple holding `&mut Formatter` as in-out fields.
+* Models take pure closures; a closure that writes its captures goes to the `@heap` variant (below), and an iterator that
+  holds one is an `IterH`.
+* The str-pattern, `Hash`, `debug_struct_fieldN_finish` and `SliceIndex` conflicts are settled as WG-6442's NAMING.md says.
+* Not yet lowered: `get_mut`, `last_mut`, `iter_mut`, the entry API, the `Debug` builders holding `&mut Formatter`, and
+  types that store a `&mut` field (`type:mut-reference`): they need the encoding of a stored `&mut` as the referent's
+  value moved into the struct with the final value written back to the original place when the borrow ends.
+* Open for the models: an iterator over a `Range`/`RangeInclusive` value (the `Range` type has no conversion to `Iter`),
+  `Default.default` and `FromIterator.from_iter` at generic std types, `From::from` at its generic item.
 
-## Coordinator decision: stateful closures (WG-6441, not yet implemented)
+## Stateful closures: the `@heap` variants (WG-6441; the variants are WG-6442's, `plugins/rust/std/NAMING.md`)
 
-A closure that writes its captures and is passed into a std higher-order call, or stored in an iterator, holds an escaping
-`&mut`: its written captures are promoted to heap cells and the closure has the shape `(A, Heap) -> (B, Heap)`. WG-6442
-provides a heap-threading variant of each higher-order model, named `rust.std.<id>@heap`, lifted mechanically from the
-pure model, threading the heap through every closure call in Rust's evaluation order. The translation will call the
-`@heap` variant at those sites (today they are refused as `call:fnmut-argument`, 2,476 bodies).
+The translation calls `rust.std.<id>@heap` when an argument is a closure that writes its captures, an iterator that holds
+one (`rust.std.h.IterH Hp T`; a type that holds such a closure is an `IterH` in the types table), or a closure that uses a
+cell. At the call site (`Fn.lean`, `heapCall`):
+
+* the environment of each state-passing closure is put in a heap cell (`Cell@<closure type>`, generated like the other
+  cells) and the closure is passed as `A -> .. -> Heap -> (R, Heap)`: it reads its environment out of the cell, runs the
+  code, writes the final environment back; a closure that threads the heap itself is run with it after its arguments;
+* a pure iterator argument is lifted with `rust.std.h.iter_lift`, a pure function is wrapped as `fun a hp => (f a, hp)`;
+* the heap is the last argument and the last result component; the in-out arguments of the item come back before it; the
+  final environment of each closure is read out of its cell and assigned to the captured places when the call returns.
+
+The cell is read back when the call returns, so a closure that must outlive the call (a lazy iterator the result holds)
+is refused as `call:closure-escapes`. Letting the cell live from the closure's creation to the end of its borrow (the
+last use of the closure or of anything that holds it, found from the liveness the translation already computes) is the
+rule that removes that refusal; the whole-environment design is unchanged by it.
+Bodies that pass such a closure to a std item thread the heap. `slice::get` takes the `get` of `SliceIndex`, the indexing
+operators the `index`; a dictionary helper is named by the trait's last path segment and the type it is at
+(`rust.std.h.dict.SliceIndex.index@u64`, generic over the element).
+
+## Returned `&mut` (WG-6441)
+
+A call whose result is a `&mut` into an argument is lowered as an alias of a place, not a call: the result is the place
+read, a write through it writes the place. Provided: `Vec::deref_mut` (the vector), `Vec::index_mut` and
+`<[T; N]>::index_mut` with an integer index (that element), and any non-generic getter of the same crate whose body
+returns a borrow of `(*self).a.b` (the field). Not yet lowered: `get_mut`, `last_mut`, `iter_mut`, the entry API, and
+getters that return a stored `&mut` field of a struct that itself holds `&mut` fields (`type:mut-reference`).
+`vec_index` by an integer is the dictionary `array T -> int -> T` of `SliceIndex` (a panic out of range).
+`mem::drop` of a guard releases its cell like the drop of a guard.

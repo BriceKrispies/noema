@@ -271,9 +271,87 @@ def xlAlts (P : Program) (names : List DefId) (G : List Ty) : List (List Ty) →
   | _, _, _ => .error "case alternatives do not match the constructors"
 end
 
+/-! ## Closed local functions become globals (WG-6448)
+
+A local function that reads nothing of its creation environment but itself (the loops the ingest translation
+of `Array.ofList` and `toList` build, a lambda that captures nothing) needs no closure per use: it is made a
+global of its own.  Its own variable, and the variable a closed function's creation environment holds for it,
+become `glob` references, so that the backend's known-global machinery (fused direct entries, self tail calls as
+loops) applies.  A `let` of a `glob` is an alias, replaced the same way. -/
+open Codegen.Backend in
+/-- The variables an expression reads that are bound outside it (as indices relative to depth `d`). -/
+partial def freeIx (fs : Array XExpr) : XExpr → Nat → List Nat
+  | .vr i, d => if i ≥ d then [i - d] else []
+  | .lt _, _ => []
+  | .glob _, _ => []
+  | .fl _, _ => []
+  | .inp, _ => []
+  | .clo f, d => ((freeIx fs (fs.getD f .inp) 2).filter (fun m => m ≥ d)).map (fun m => m - d)
+  | .app a b, d => freeIx fs a d ++ freeIx fs b d
+  | .letb v b, d => freeIx fs v d ++ freeIx fs b (d + 1)
+  | .con _ _ args, d => args.flatMap (fun a => freeIx fs a d)
+  | .cas s ar alts, d => freeIx fs s d ++ (alts.zip ar).flatMap (fun (a, n) => freeIx fs a (d + n))
+  | .prm _ _ args, d => args.flatMap (fun a => freeIx fs a d)
+  | .ifx c t e, d => freeIx fs c d ++ freeIx fs t d ++ freeIx fs e d
+  | .perf _ a, d => freeIx fs a d
+
+open Codegen.Backend in
+partial def liftRw (base : Nat) : XExpr → List (Option Nat) → StateM (Array XExpr × Array XExpr) XExpr
+  | .vr i, env => pure (match env[i]? with | some (some k) => .glob k | _ => .vr i)
+  | .lt l, _ => pure (.lt l)
+  | .glob k, _ => pure (.glob k)
+  | .fl m, _ => pure (.fl m)
+  | .inp, _ => pure .inp
+  | .clo f, env => do
+    let (fs, _) ← get
+    let body := fs.getD f .inp
+    let closed := (freeIx fs body 2).all (fun m => match env[m]? with | some (some _) => true | _ => false)
+    if closed then
+      let (fs0, ns) ← get
+      let gid := base + ns.size
+      set (fs0, ns.push (.clo f))
+      let b' ← liftRw base body (none :: some gid :: env)
+      modify (fun (fs1, ns1) => (fs1.set! f b', ns1))
+      pure (.glob gid)
+    else
+      let b' ← liftRw base body (none :: none :: env)
+      modify (fun (fs1, ns1) => (fs1.set! f b', ns1))
+      pure (.clo f)
+  | .app a b, env => do pure (.app (← liftRw base a env) (← liftRw base b env))
+  | .letb v b, env => do
+    let v' ← liftRw base v env
+    let k : Option Nat := match v' with | .glob g => some g | _ => none
+    pure (.letb v' (← liftRw base b (k :: env)))
+  | .con t k args, env => do pure (.con t k (← args.mapM (fun a => liftRw base a env)))
+  | .cas s ar alts, env => do
+    let s' ← liftRw base s env
+    let alts' ← (alts.zip ar).mapM (fun (a, n) => liftRw base a (List.replicate n none ++ env))
+    pure (.cas s' ar alts')
+  | .prm n ns args, env => do pure (.prm n ns (← args.mapM (fun a => liftRw base a env)))
+  | .ifx c t e, env => do pure (.ifx (← liftRw base c env) (← liftRw base t env) (← liftRw base e env))
+  | .perf op a, env => do pure (.perf op (← liftRw base a env))
+
+open Codegen.Backend in
+def liftClosed (fs : List XExpr) (gs : List XExpr) (e : XExpr) : List XExpr × List XExpr × XExpr :=
+  let base := gs.length
+  let act : StateM (Array XExpr × Array XExpr) (List XExpr × XExpr) := do
+    -- a global that is a closure stays one (its arity is what direct calls rely on); its own variable is the global
+    let gs' ← (gs.zip (List.range gs.length)).mapM (fun (g, i) =>
+      match g with
+      | .clo f => do
+        let (fs0, _) ← get
+        let b' ← liftRw base (fs0.getD f .inp) (none :: some i :: [])
+        modify (fun (fs1, ns1) => (fs1.set! f b', ns1))
+        pure (.clo f)
+      | _ => liftRw base g [])
+    let e' ← liftRw base e []
+    pure (gs', e')
+  let ((gs', e'), (fs', ns)) := act.run (fs.toArray, #[])
+  (fs'.toList, gs' ++ ns.toList, e')
+
 /-- The backend's mirror of a snapshot and an entry expression (evaluated), typed as above: one
 global per definition in canonical order, the entry last. -/
-def xOfProgram (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) (input : Bool := false) :
+def xOfProgram (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.EffectiveAuthority) (input : Bool := false) (lift : Bool := true) :
     Except String Codegen.Backend.XProgram := do
   let P := s.toProgram
   let names := defNames s
@@ -288,7 +366,8 @@ def xOfProgram (s : Snapshot) (entry : Noema.Expr) (eff : Noema.Authority.Effect
       gs := gs.push b
   let (e, _, fs2) ← xlE P names [] entry fs
   let e' := if input then Codegen.Backend.XExpr.app e .inp else e
-  return .mk fs2.toList gs.toList e' (xCapsOf eff)
+  let (fl, gl, el) := if lift then liftClosed fs2.toList gs.toList e' else (fs2.toList, gs.toList, e')
+  return .mk fl gl el (xCapsOf eff)
 
 /-- The mirror of a program whose entry is a function of the run-time input: the entry is applied to
 the input the program reads at start (`Codegen.Backend.XExpr.inp`). -/

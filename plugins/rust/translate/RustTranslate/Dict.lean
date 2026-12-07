@@ -44,6 +44,7 @@ def dictMethod? : String → Option (String × String)
   | "core::hash::Hash" => some ("core::hash::Hash", "hash")
   | "core::iter::traits::collect::IntoIterator" => some ("core::iter::traits::collect::IntoIterator", "into_iter")
   | "core::iter::traits::collect::FromIterator" => some ("core::iter::traits::collect::FromIterator", "from_iter")
+  | "core::slice::index::SliceIndex" => some ("core::slice::index::SliceIndex", "index")
   | _ => none
 
 /-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
@@ -59,13 +60,15 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::hash::Hash", .arrow _ [] (.arrow _ [] _) => true
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.Iter" _) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
+  | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
   | _, _ => false
 
 /-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
 types, the translated impl method for a type of the workspace, and for any other standard type the helper
 `rust.std.h.dict.<Trait>.<method>@<type>` that the models provide. -/
-def dictFor (x : TCtx) (tr : String) (dom : NTy) : Tr B := do
-  let (trait, m) ← (dictMethod? tr).elim (refuse "call:model-dictionary" tr) pure
+def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none) : Tr B := do
+  let (trait, m0) ← (dictMethod? tr).elim (refuse "call:model-dictionary" tr) pure
+  let m := method.getD m0
   let self : NTy := match dom with | .arrow a _ _ => a | t => t
   let n1 := 3000200
   let n2 := 3000201
@@ -78,7 +81,14 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) : Tr B := do
   let key? : Option String := match self with
     | .adt n [] => if n.startsWith "rust." && !n.startsWith "rust.std." then some ((n.drop 5).toString ++ "<>") else none
     | _ => none
-  let helper : B := B.ref ("rust.std.h.dict." ++ trait ++ "." ++ m ++ "@" ++ self.fmt) []
+  -- the helper is named by the trait's own name and the type it is at (`NAMING.md`); `SliceIndex` is at the index type
+  -- and generic over the element
+  let short := ((trait.splitOn "::").getLast?).getD trait
+  let helper : B :=
+    match trait, dom with
+    | "core::slice::index::SliceIndex", .arrow (.array e) [] (.arrow idx [] _) =>
+      B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ idx.fmt) [e]
+    | _, _ => B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ self.fmt) []
   match key? with
   | some key =>
     match implMethodByKey x.w trait m key with
