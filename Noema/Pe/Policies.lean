@@ -114,6 +114,7 @@ def cBackendExecutorAllow : List String :=
    "MultiByteToWideChar", "PeekMessageW", "RegisterClassExW", "RegisterRawInputDevices", "ReleaseDC",
    "ReleaseSRWLockExclusive", "ScreenToClient", "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx",
    "SetProcessDpiAwarenessContext", "SetWindowLongPtrW", "SetWindowPos", "SetWindowTextW", "ShowCursor",
+   "CreateFileMappingW", "MapViewOfFile", "GetFileSizeEx", "ReadFile",
    "SleepConditionVariableSRW", "StretchDIBits", "TranslateMessage", "WakeConditionVariable",
    "WideCharToMultiByte", "__acrt_iob_func", "_close", "_commit", "_errno", "_fileno", "_findclose", "_findfirst64",
    "_findnext64", "_fseeki64", "_ftelli64", "_open", "_open_osfhandle", "_setmode", "_stat64", "_strdup",
@@ -144,7 +145,8 @@ def noemaExecutorExtra : List String :=
    "StretchDIBits", "__intrinsic_setjmpex", "__stdio_common_vsscanf", "_close", "_open_osfhandle", "_wcsdup",
    "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr",
    "_findfirst64", "_findnext64", "_findclose", "_strdup", "freopen", "qsort", "strncmp", "strncpy", "longjmp",
-   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo"]
+   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo",
+   "CreateFileMappingW", "MapViewOfFile", "GetFileSizeEx", "ReadFile", "_timespec64_get"]
 
 /-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
 def nynExecutorAllow : List String :=

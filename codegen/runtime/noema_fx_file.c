@@ -61,6 +61,7 @@
  * the OS.  A function that needs the OS and is not marked is refused by the check. */
 #ifndef NX_EXEC
 #define NX_EXEC __attribute__((section(".nxexec"), noinline))
+#define NFX_SHIM 1 /* the file executor is in this program (the replay harness tests for it) */
 #endif
 #include <windows.h>
 #include <direct.h>
@@ -566,9 +567,152 @@ static nfx_result nfx_read_range_into(int kind, FILE **held, const wchar_t *path
 
 static void *(*nfx_block_alloc_hook)(size_t);
 
+/* ---- mapped world files (WG-6448) ----
+ *
+ * A file a ranged read (`ranged` 3) names is opened once, with share-read only, checked once as nfx_fopen
+ * checks it (the final name under a granted root of the kind), and mapped read-only; every later read of it
+ * is a bounds-checked copy from the view: no open, no authority walk, no system call.  Share-read only is
+ * the guard against a changing file: while it is mapped, no process can open it for writing, rename it or
+ * delete it, so the bytes of the view are the bytes of the file (a writer that holds the file open when the
+ * first read comes makes the open fail, and the read takes the open-per-read path).  The program's own write
+ * to such a file is refused for the same reason: only files of at least NFX_MAP_MIN (1 MiB) bytes are mapped, the
+ * world's data files, which a program reads and does not write.  The first mapped file brings the files of
+ * its directory that are as large with it (the world is one directory), in directory order, and a prefetch
+ * thread touches their pages in that order, never the calling thread, so the pages become resident without
+ * delaying the run; a read of pages not yet touched faults them in; under memory pressure the system drops
+ * the clean pages and reads them again.  An I/O failure of the disk while a page is read in is not an error
+ * the read can report.  NOEMA_FX_MAP=0 turns mapping off, NOEMA_FX_PREFETCH=0 the prefetch thread.  The
+ * counters in nfx_map_stat (files, bytes, hits, fallbacks, first map ms, prefetch finished ms, the
+ * prefetch's bytes touched) are read by the host's log. */
+#define NFX_MAP_MIN ((uint64_t)1 << 20)
+#define NFX_MAP_MAX 128
+typedef struct { wchar_t *key; const uint8_t *view; uint64_t size; } nfx_map;
+static nfx_map nfx_maps[NFX_MAP_MAX];
+static int nfx_nmaps;
+static wchar_t *nfx_nomap[256]; /* paths that were looked at and are not mapped (small, unreadable, refused) */
+static int nfx_nnomap;
+static int nfx_map_mode = -1, nfx_prefetch_mode = -1;
+uint64_t nfx_map_stat[8];
+static uint64_t nfx_map_t0;
+
+NX_EXEC static uint64_t nfx_now_ms(void) {
+  struct timespec ts;
+  timespec_get(&ts, TIME_UTC);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+typedef struct { int from, to; } nfx_prefetch_job;
+NX_EXEC static DWORD WINAPI nfx_prefetch_main(LPVOID arg) {
+  nfx_prefetch_job *job = (nfx_prefetch_job *)arg;
+  volatile uint8_t sink = 0;
+  int i;
+  for (i = job->from; i < job->to; i++) {
+    uint64_t at;
+    for (at = 0; at < nfx_maps[i].size; at += 4096) { sink ^= nfx_maps[i].view[at]; nfx_map_stat[6] += 4096; }
+  }
+  nfx_map_stat[5] = nfx_now_ms() - nfx_map_t0;
+  free(job);
+  (void)sink;
+  return 0;
+}
+
+/* opens, checks and maps one file; 1 when it joined nfx_maps */
+NX_EXEC static int nfx_map_one(int kind, const wchar_t *path) {
+  HANDLE h, m;
+  LARGE_INTEGER size;
+  const uint8_t *view;
+  wchar_t *key;
+  if (nfx_nmaps >= NFX_MAP_MAX) return 0;
+  h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) return 0;
+  if (!nfx_final_ok(kind, h) || !GetFileSizeEx(h, &size) || (uint64_t)size.QuadPart < NFX_MAP_MIN) { CloseHandle(h); return 0; }
+  m = CreateFileMappingW(h, NULL, PAGE_READONLY, 0, 0, NULL);
+  if (m == NULL) { CloseHandle(h); return 0; }
+  view = (const uint8_t *)MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0);
+  CloseHandle(m); /* the view keeps the section; the file handle stays open for the process's life: it holds the share mode */
+  if (view == NULL) { CloseHandle(h); return 0; }
+  key = _wcsdup(path);
+  if (key == NULL) die("out of memory");
+  nfx_maps[nfx_nmaps].key = key;
+  nfx_maps[nfx_nmaps].view = view;
+  nfx_maps[nfx_nmaps].size = (uint64_t)size.QuadPart;
+  nfx_nmaps++;
+  nfx_map_stat[0]++;
+  nfx_map_stat[1] += (uint64_t)size.QuadPart;
+  return 1;
+}
+
+/* the files of `path`'s directory that are large enough, spelled as the request spells its directory */
+NX_EXEC static void nfx_map_siblings(int kind, const wchar_t *path) {
+  size_t at = wcslen(path), k;
+  wchar_t *dir;
+  char pattern[1100];
+  struct __finddata64_t fd;
+  intptr_t find;
+  while (at > 0 && path[at - 1] != L'\\' && path[at - 1] != L'/') at--;
+  if (at == 0 || at > 1000) return;
+  for (k = 0; k < at; k++) if (path[k] > 126) return; /* a directory that is not plain ASCII is not listed */
+  dir = (wchar_t *)malloc((at + 1) * sizeof(wchar_t));
+  if (dir == NULL) die("out of memory");
+  memcpy(dir, path, at * sizeof(wchar_t));
+  dir[at] = 0;
+  for (k = 0; k < at; k++) pattern[k] = (char)dir[k];
+  pattern[at] = '*';
+  pattern[at + 1] = 0;
+  find = _findfirst64(pattern, &fd);
+  if (find != -1) {
+    do {
+      size_t n = strlen(fd.name);
+      wchar_t *full;
+      if ((fd.attrib & _A_SUBDIR) != 0 || fd.size < (__int64)NFX_MAP_MIN) continue;
+      full = (wchar_t *)malloc((at + n + 1) * sizeof(wchar_t));
+      if (full == NULL) die("out of memory");
+      memcpy(full, dir, at * sizeof(wchar_t));
+      for (k = 0; k < n; k++) full[at + k] = (wchar_t)(unsigned char)fd.name[k];
+      full[at + n] = 0;
+      if (wcscmp(full, path) != 0) (void)nfx_map_one(kind, full);
+      free(full);
+    } while (_findnext64(find, &fd) == 0);
+    _findclose(find);
+  }
+  free(dir);
+}
+
+NX_EXEC static nfx_map *nfx_map_lookup(int kind, const wchar_t *path) {
+  int i, before;
+  if (nfx_map_mode < 0) {
+    const char *e = getenv("NOEMA_FX_MAP");
+    const char *p = getenv("NOEMA_FX_PREFETCH");
+    nfx_map_mode = !(e != NULL && e[0] == '0');
+    nfx_prefetch_mode = !(p != NULL && p[0] == '0');
+  }
+  if (!nfx_map_mode) return NULL;
+  for (i = 0; i < nfx_nmaps; i++) if (wcscmp(nfx_maps[i].key, path) == 0) return &nfx_maps[i];
+  for (i = 0; i < nfx_nnomap; i++) if (wcscmp(nfx_nomap[i], path) == 0) return NULL;
+  before = nfx_nmaps;
+  if (nfx_map_one(kind, path)) {
+    if (nfx_map_t0 == 0) nfx_map_t0 = nfx_now_ms();
+    nfx_map_stat[4] = nfx_now_ms() - nfx_map_t0;
+    nfx_map_siblings(kind, path);
+    if (nfx_prefetch_mode) {
+      nfx_prefetch_job *job = (nfx_prefetch_job *)malloc(sizeof *job);
+      if (job != NULL) {
+        HANDLE t;
+        job->from = before;
+        job->to = nfx_nmaps;
+        t = CreateThread(NULL, 0, nfx_prefetch_main, job, 0, NULL);
+        if (t != NULL) CloseHandle(t); else free(job);
+      }
+    }
+    return &nfx_maps[before];
+  }
+  if (nfx_nnomap < 256) { nfx_nomap[nfx_nnomap] = _wcsdup(path); if (nfx_nomap[nfx_nnomap] != NULL) nfx_nnomap++; }
+  return NULL;
+}
+
 /* `length` bytes at `offset` straight into a block from the block allocator; the checks, statuses and order
  * of nfx_read_range_into, over a handle opened and checked as nfx_fopen does and read without the C stream. */
-static nfx_result nfx_read_range_block(int kind, const wchar_t *path, uint64_t offset, uint64_t length,
+NX_EXEC static nfx_result nfx_read_range_block(int kind, const wchar_t *path, uint64_t offset, uint64_t length,
                                        uint64_t limit, uint64_t *address) {
   HANDLE h;
   LARGE_INTEGER size, at;
@@ -576,6 +720,20 @@ static nfx_result nfx_read_range_block(int kind, const wchar_t *path, uint64_t o
   uint64_t done = 0;
   *address = 0;
   if (length > limit) return nfx_res(NFX_TOO_LARGE, 0);
+  {
+    nfx_map *mp = nfx_map_lookup(kind, path);
+    if (mp != NULL) {
+      uint8_t *out;
+      if (offset > mp->size || length > mp->size - offset) return nfx_res(NFX_OUT_OF_RANGE, 0);
+      out = (uint8_t *)(nfx_block_alloc_hook != NULL ? nfx_block_alloc_hook((size_t)length) : malloc(length > 0 ? (size_t)length : 1u));
+      if (out == NULL) die("out of memory");
+      if (length > 0) memcpy(out, mp->view + offset, (size_t)length);
+      nfx_map_stat[2]++;
+      *address = (uint64_t)(uintptr_t)out;
+      return nfx_res(NFX_OK, 0);
+    }
+    nfx_map_stat[3]++;
+  }
   errno = 0;
   nfx_open_log(path, L"rb");
   h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
