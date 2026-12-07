@@ -27,7 +27,6 @@ static noema_vk_cache dv_cache;
 static noema_vk_cache dv_ops_cache; /* codes 55 and 65 */
 static uint8_t dv_reply[NYN_PROGRAM_BYTE_CAPACITY + 4096];
 
-static uint64_t dv_now_us(void);
 static void dv_init(void) {
   uint32_t k;
   if (dv_ready) return;
@@ -38,30 +37,24 @@ static void dv_init(void) {
   nrt_root(&dv_sess);
   noema_vk_cache_clear(&dv_cache);
   dv_sess = nrt_lib_apply(nrt_lib_proj(fx_record, 1), nrt_mk_int(0));
-  nrt_clock_us = dv_now_us;
   dv_ready = 1;
 }
 
-static uint64_t dv_now_us(void);
 static V dv_bytes_array(const uint8_t *b, uint64_t n) {
   V *small = arr_items(dv_small);
   V *items = (V *)malloc((n ? n : 1) * sizeof(V));
   V a;
-  uint64_t k, t0 = dv_now_us();
+  uint64_t k;
   if (items == NULL) return nrt_p_arrEmpty();
   for (k = 0; k < n; k += 1) items[k] = small[b[k]];
   a = nrt_arr_from(items, n);
   free(items);
-  noema_dv_us_marshal += dv_now_us() - t0;
-  noema_dv_marshal_bytes += n;
   return a;
 }
 
 /* Where the time goes: microseconds in the Lean definitions and in the machine, plan words run, Lean calls (logged
  * every 100 windows). */
 extern uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
-/* marshalling between bytes and Noema arrays, the time inside dv_command, and the first command's time */
-extern uint64_t noema_dv_us_marshal, noema_dv_marshal_bytes, noema_dv_us_command, noema_dv_first_us, noema_dv_commands;
 static uint64_t dv_now_us(void) {
   LARGE_INTEGER f, t;
   QueryPerformanceFrequency(&f);
@@ -82,14 +75,12 @@ static uint64_t dv_item(V a, uint64_t i) { return (uint64_t)nrt_lib_int(arr_item
 
 /* One Noema number array to bytes (each element below 256). */
 static uint64_t dv_array_bytes(V a, uint8_t *out, uint64_t cap) {
-  uint64_t n = arr_len(a), k, t0 = dv_now_us();
+  uint64_t n = arr_len(a), k;
   if (n > cap) {
     fputs("nyn: a device reply does not fit its buffer\n", stderr);
     fx_die();
   }
   for (k = 0; k < n; k += 1) out[k] = (uint8_t)dv_item(a, k);
-  noema_dv_us_marshal += dv_now_us() - t0;
-  noema_dv_marshal_bytes += n;
   return n;
 }
 
@@ -106,7 +97,6 @@ static V dv_read_file(const uint8_t *path, uint64_t n) {
   name[n] = 0;
   f = fopen(name, "rb");
   if (f == NULL) return nrt_p_arrEmpty();
-  noema_dv_bytes_in += 0;
   while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
     V *small = arr_items(dv_small);
     size_t k;
@@ -171,12 +161,7 @@ static void dv_run(V ops, uint64_t from, uint64_t to, uint64_t sid, noema_dev_re
     fx_die();
   }
   plan[0] = sid;
-  {
-    uint64_t t1 = dv_now_us();
-    for (k = from; k < to; k += 1) plan[k - from + 1] = dv_item(ops, k);
-    noema_dv_us_marshal += dv_now_us() - t1;
-    noema_dv_marshal_bytes += (to - from) * 8;
-  }
+  for (k = from; k < to; k += 1) plan[k - from + 1] = dv_item(ops, k);
   {
     uint64_t t0 = dv_now_us();
     noema_dev_exec(&dv_cache, plan, to - from + 1, r);
@@ -207,17 +192,7 @@ static int32_t dv_send(const nyn_program_envelope *command, nyn_program_queue *q
 }
 
 /* One command of family 11. */
-static int32_t dv_command_inner(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue);
 static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
-  uint64_t t0 = dv_now_us();
-  int32_t r;
-  if (noema_dv_first_us == 0) noema_dv_first_us = t0;
-  r = dv_command_inner(command, bytes, queue);
-  noema_dv_us_command += dv_now_us() - t0;
-  noema_dv_commands += 1;
-  return r;
-}
-static int32_t dv_command_inner(const nyn_program_envelope *command, const uint8_t *bytes, nyn_program_queue *queue) {
   const uint8_t *payload = (bytes == NULL) ? NULL : bytes + command->payload_offset;
   V p, files, requests, out, before, args[8], ops, tail, finish;
   uint64_t sid, n, at, failed_op = 0;
@@ -575,7 +550,6 @@ static void __attribute__((constructor)) dv_register(void) {
   noema_fx_register_family(NYN_PROGRAM_FAMILY_INPUT, dv_window_command);
   noema_fx_register_family(NYN_PROGRAM_FAMILY_WINDOW, dv_window_command);
   noema_fx_register_step(dv_win_step);
-  nrt_clock_us = dv_now_us;
   noema_fx_register_operation(55, dv_read_memory_bulk);
   noema_fx_register_operation(65, dv_timing_properties);
 }
