@@ -2,6 +2,7 @@ import NynSyntax.Census
 import NynSyntax.Keys
 import NynSyntax.Print
 import NynSyntax.Seed
+import NynStore.Remap
 import NynStore.Model
 import NynStore.Link
 import NynPlugin.NMIR
@@ -679,6 +680,7 @@ def main (args : List String) : IO UInt32 :=
   | "print" :: r => printBack (parseArgs r {})
   | "link" :: r => link (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
+  | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg
   | "snapshot" :: r => snapshotCmd (parseArgs r {})
   | "seed" :: "streams" :: r => seedStreams (parseArgs r {})
   | "seed" :: "make" :: r => seedMake (parseArgs r {})
