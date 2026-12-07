@@ -61,35 +61,88 @@ def CV.ofCrate (c : Crate) : CV :=
 def interiorPaths : List String :=
   ["core::cell::", "core::sync::atomic::", "std::sync::", "std::thread::", "core::sync::exclusive::"]
 
-/-- The interior-mutable standard types the heap part of the model covers: a value of one is the id of its cell. -/
-def cellPaths : List String :=
-  ["core::cell::Cell", "core::cell::RefCell", "core::cell::Ref", "core::cell::RefMut",
-   "core::cell::BorrowError", "core::cell::BorrowMutError"]
+/-- The heap kind of a standard type: a cell (`Cell`, `RefCell`, `Atomic`, `Mutex`, `Once`) or a guard of one (`Ref`,
+`RefMut`, `MutexGuard`), whose value is the id of a cell of the heap part of the model.  The content type is the last
+type argument of the type (see `Ty.lean`). -/
+def cellKind? (path : String) : Option (String × Bool) :=
+  match path with
+  | "core::cell::Cell" => some ("Cell", false)
+  | "core::cell::RefCell" => some ("RefCell", false)
+  | "core::cell::Ref" | "core::cell::RefMut" => some ("RefCell", true)
+  | "core::sync::atomic::Atomic" => some ("Atomic", false)
+  | "std::sync::poison::mutex::Mutex" => some ("Mutex", false)
+  | "std::sync::poison::mutex::MutexGuard" => some ("Mutex", true)
+  | "core::cell::once::OnceCell" | "std::sync::once_lock::OnceLock" => some ("Once", false)
+  | _ => none
+
+/-- The guard types: the cell kind they guard and the operation that releases the borrow. -/
+def guardDrop? (path : String) : Option (String × String) :=
+  match path with
+  | "core::cell::Ref" => some ("RefCell", "guard_drop_ref")
+  | "core::cell::RefMut" => some ("RefCell", "guard_drop_mut")
+  | "std::sync::poison::mutex::MutexGuard" => some ("Mutex", "guard_drop_mut")
+  | _ => none
+
+/-- Standard types of the interior-mutable paths that are plain data (no cell inside). -/
+def plainInterior : List String :=
+  ["core::cell::BorrowError", "core::cell::BorrowMutError", "core::sync::atomic::Ordering",
+   "std::sync::poison::PoisonError"]
 
 /-- Interior mutability the rules do not cover (the cells above are covered): a shared borrow of one is refused. -/
 def interiorMutable (path : String) : Bool :=
-  interiorPaths.any (fun p => path.startsWith p) && !cellPaths.contains path
+  interiorPaths.any (fun p => path.startsWith p) && (cellKind? path).isNone && !plainInterior.contains path
 
-/-- The standard items that act on the heap: readable path to the cell kind and the operation (see `Heap.lean`). -/
-def heapOp? (display : String) : Option (String × String) :=
+/-- An operation of the heap part: the cell kind, the operation, and for the atomics the integer type (they have no
+type argument at the call: `Atomic::<u64>::load`). -/
+structure HeapOp where
+  kind : String
+  op : String
+  ty : Option String := none
+
+/-- The standard items that act on the heap: by readable path (see `Heap.lean`). -/
+def heapOp? (display : String) : Option HeapOp :=
+  let h := fun (k o : String) => some { kind := k, op := o : HeapOp }
   match display with
-  | "std::cell::Cell::<T>::new" => some ("Cell", "new")
-  | "std::cell::Cell::<T>::get" => some ("Cell", "get")
-  | "std::cell::Cell::<T>::set" => some ("Cell", "set")
-  | "std::cell::Cell::<T>::replace" => some ("Cell", "replace")
-  | "std::cell::Cell::<T>::into_inner" => some ("Cell", "into_inner")
-  | "<std::cell::Cell<T> as std::clone::Clone>::clone" => some ("Cell", "clone")
-  | "std::cell::RefCell::<T>::new" => some ("RefCell", "new")
-  | "std::cell::RefCell::<T>::into_inner" => some ("RefCell", "into_inner")
-  | "std::cell::RefCell::<T>::borrow" => some ("RefCell", "borrow")
-  | "std::cell::RefCell::<T>::borrow_mut" => some ("RefCell", "borrow_mut")
-  | "std::cell::RefCell::<T>::try_borrow" => some ("RefCell", "try_borrow")
-  | "std::cell::RefCell::<T>::try_borrow_mut" => some ("RefCell", "try_borrow_mut")
-  | "std::cell::RefCell::<T>::replace" => some ("RefCell", "replace")
-  | "<std::cell::Ref<'_, T> as std::ops::Deref>::deref" => some ("RefCell", "guard_deref")
-  | "<std::cell::RefMut<'_, T> as std::ops::Deref>::deref" => some ("RefCell", "guard_deref")
-  | "<std::cell::RefMut<'_, T> as std::ops::DerefMut>::deref_mut" => some ("RefCell", "guard_deref_mut")
-  | _ => none
+  | "std::cell::Cell::<T>::new" => h "Cell" "new"
+  | "std::cell::Cell::<T>::get" => h "Cell" "get"
+  | "std::cell::Cell::<T>::set" => h "Cell" "set"
+  | "std::cell::Cell::<T>::replace" => h "Cell" "replace"
+  | "std::cell::Cell::<T>::into_inner" => h "Cell" "into_inner"
+  | "<std::cell::Cell<T> as std::clone::Clone>::clone" => h "Cell" "clone"
+  | "std::cell::RefCell::<T>::new" => h "RefCell" "new"
+  | "std::cell::RefCell::<T>::into_inner" => h "RefCell" "into_inner"
+  | "std::cell::RefCell::<T>::borrow" => h "RefCell" "borrow"
+  | "std::cell::RefCell::<T>::borrow_mut" => h "RefCell" "borrow_mut"
+  | "std::cell::RefCell::<T>::try_borrow" => h "RefCell" "try_borrow"
+  | "std::cell::RefCell::<T>::try_borrow_mut" => h "RefCell" "try_borrow_mut"
+  | "std::cell::RefCell::<T>::replace" => h "RefCell" "replace"
+  | "<std::cell::Ref<'_, T> as std::ops::Deref>::deref" => h "RefCell" "guard_deref"
+  | "<std::cell::RefMut<'_, T> as std::ops::Deref>::deref" => h "RefCell" "guard_deref"
+  | "<std::cell::RefMut<'_, T> as std::ops::DerefMut>::deref_mut" => h "RefCell" "guard_deref_mut"
+  | "std::sync::Mutex::<T>::new" => h "Mutex" "new"
+  | "std::sync::Mutex::<T>::into_inner" => h "Mutex" "into_inner"
+  | "std::sync::Mutex::<T>::lock" => h "Mutex" "lock"
+  | "<std::sync::MutexGuard<'_, T> as std::ops::Deref>::deref" => h "Mutex" "guard_deref"
+  | "<std::sync::MutexGuard<'_, T> as std::ops::DerefMut>::deref_mut" => h "Mutex" "guard_deref_mut"
+  | "std::sync::OnceLock::<T>::new" | "std::cell::OnceCell::<T>::new"
+  | "<std::cell::OnceCell<T> as std::default::Default>::default"
+  | "<std::sync::OnceLock<T> as std::default::Default>::default" => h "Once" "new"
+  | "std::sync::OnceLock::<T>::get" | "std::cell::OnceCell::<T>::get" => h "Once" "get"
+  | "std::sync::OnceLock::<T>::get_or_init" | "std::cell::OnceCell::<T>::get_or_init" => h "Once" "get_or_init"
+  | "std::sync::OnceLock::<T>::into_inner" | "std::cell::OnceCell::<T>::into_inner" => h "Once" "into_inner"
+  | "<std::cell::OnceCell<T> as std::clone::Clone>::clone" => h "Once" "clone"
+  | _ =>
+    let pre := "std::sync::atomic::Atomic::<"
+    let dpre := "<std::sync::atomic::Atomic<"
+    if display.startsWith pre then
+      match (display.drop pre.length).toString.splitOn ">::" with
+      | [t, op] => if ["new", "load", "store", "fetch_add", "fetch_sub", "swap"].contains op then some { kind := "Atomic", op, ty := some t } else none
+      | _ => none
+    else if display.startsWith dpre then
+      match (display.drop dpre.length).toString.splitOn "> as std::default::Default>::default" with
+      | [t, ""] => some { kind := "Atomic", op := "default", ty := some t }
+      | _ => none
+    else none
 
 /-- The type has interior mutability reachable by value (or is a shape the Freeze rule cannot judge: raw pointers,
 `dyn`).  `nf` holds the workspace algebraic types already known to have it.  Type parameters are assumed Freeze: a
@@ -260,7 +313,7 @@ def World.ofCrates (cs : Array Crate) : World :=
         | .drop p _ _ _ =>
           let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
             | some (.adt d _) => match cv.defs[d]? with
-              | some di => di.path == "core::cell::Ref" || di.path == "core::cell::RefMut"
+              | some di => (guardDrop? di.path).isSome
               | none => false
             | _ => false)
           (st.1 || guard, st.2)

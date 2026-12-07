@@ -54,6 +54,50 @@ def sets (files : List String) : IO UInt32 := do
   for (k, c) in (sortedCounts m).take 60 do IO.println s!"{c}  {k}"
   return 0
 
+/-- Bodies refused for `name`, with the types of their locals that mention it (to see the shapes behind a refusal). -/
+def refusedBodies (name : String) (n : Nat) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut shown := 0
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances := {} }
+    for b in cv.bodies do
+      if shown < n then
+        let o := translateBody t b
+        if o.refusals.any (·.name == name) then
+          shown := shown + 1
+          let p := (cv.def? b.def_).map (·.path) |>.getD "?"
+          IO.println s!"{p}"
+          for r in o.refusals.take 3 do IO.println s!"    {r.name}: {r.detail}"
+          let mut k := 0
+          for lc in b.locals do
+            let st := showTy t 8 lc.ty
+            if k < 6 && (st.splitOn "&mut").length > 1 then
+              IO.println s!"    local {k}: {st}"
+            k := k + 1
+  return 0
+
+/-- The algebraic types the rules refuse, and why. -/
+def badAdtsCmd (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for cv in w.crates do
+    let t : TCtx := { w := { w with badAdts := {} }, cv }
+    for a in cv.adts do
+      match adtDecl t a with
+      | .error e => IO.println s!"{(cv.def? a.def_).map (·.path) |>.getD "?"}: {e.name} {e.detail}"
+      | .ok _ => pure ()
+  return 0
+
+/-- The standard-library items (by display path) whose unique path contains `sub`. -/
+def defsCmd (sub : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut seen : Std.HashMap String Unit := {}
+  for cv in w.crates do
+    for d in cv.defs do
+      if (d.cls == 2 || d.cls == 3) && (d.path.splitOn sub).length > 1 && !seen.contains d.path then
+        seen := seen.insert d.path ()
+        IO.println s!"{d.path}   [{d.display}]"
+  return 0
+
 /-- Interior-mutable standard types in use (what the heap part must cover). -/
 def cells (files : List String) : IO UInt32 := do
   let w ← loadAll files
@@ -232,6 +276,9 @@ def main (args : List String) : IO UInt32 :=
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
+  | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
+  | "adts" :: files => badAdtsCmd files
+  | "defs" :: sub :: files => defsCmd sub files
   | "why" :: p :: files => whyNonFree p files
   | "cells" :: files => cells files
   | "sets" :: files => sets files

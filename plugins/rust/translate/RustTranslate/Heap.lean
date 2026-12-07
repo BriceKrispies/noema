@@ -17,7 +17,8 @@ is a definition generated here for one content type: the same rule for every typ
 namespace RustTranslate
 open Noema
 
-/-- Every cell content type found in the type tables of the workspace, in key order. -/
+/-- Every cell content type found in the type tables of the workspace, in key order (the atomics by their integer type:
+the `Atomic<T>` type of the tables names it too). -/
 def collectCellKeys (w : World) : List CellKey := Id.run do
   let mut m : Std.HashMap String CellKey := {}
   for cv in w.crates do
@@ -27,16 +28,23 @@ def collectCellKeys (w : World) : List CellKey := Id.run do
       | .adt d a =>
         match cv.defs[d]? with
         | some di =>
-          if cellPaths.contains di.path && di.path != "core::cell::BorrowError" && di.path != "core::cell::BorrowMutError" then
+          match cellKind? di.path with
+          | some (kind, _) =>
             let last : Option Nat := a.foldl (fun r g => match g with | .ty t => some t | _ => r) none
             match last with
             | some ti =>
-              match cellKeyOf c (di.path != "core::cell::Cell") ti with
+              match cellKeyOf c kind ti with
               | .ok k => m := m.insert k.key k
               | .error _ => pure ()
             | none => pure ()
+          | none => pure ()
         | none => pure ()
       | _ => pure ()
+  -- the atomics named only by the items that act on them
+  for n in ["bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize"] do
+    match atomicKeyOf n with
+    | .ok k => if !m.contains k.key then m := m.insert k.key k
+    | .error _ => pure ()
   return (m.toList.map (·.2)).toArray.qsort (fun a b => a.key < b.key) |>.toList
 
 def heapDecl (ks : List CellKey) : TypeDecl :=
@@ -46,9 +54,15 @@ def borrowErrName : TypeId := "rust.std.core::cell::BorrowError"
 def borrowMutErrName : TypeId := "rust.std.core::cell::BorrowMutError"
 def resultName : TypeId := "rust.std.core::result::Result"
 
+def poisonName : TypeId := "rust.std.std::sync::poison::PoisonError"
+def orderingName : TypeId := "rust.std.core::sync::atomic::Ordering"
+
 def heapTypes : List (TypeId × TypeDecl) :=
   [ (borrowErrName, ⟨0, [⟨"BorrowError", []⟩]⟩), (borrowMutErrName, ⟨0, [⟨"BorrowMutError", []⟩]⟩),
-    (resultName, ⟨2, [⟨"Ok", [.tvar 0]⟩, ⟨"Err", [.tvar 1]⟩]⟩) ]
+    (resultName, ⟨2, [⟨"Ok", [.tvar 0]⟩, ⟨"Err", [.tvar 1]⟩]⟩),
+    (optionName, ⟨1, [⟨"None", []⟩, ⟨"Some", [.tvar 0]⟩]⟩),
+    (poisonName, ⟨1, [⟨"PoisonError", [.tvar 0]⟩]⟩),
+    (orderingName, ⟨0, [⟨"Relaxed", []⟩, ⟨"Release", []⟩, ⟨"Acquire", []⟩, ⟨"AcqRel", []⟩, ⟨"SeqCst", []⟩]⟩) ]
 
 namespace HeapDefs
 
@@ -84,13 +98,13 @@ def rd (k : CellKey) : B := B.appN (B.ref ("rust.heap.read@" ++ k.key) []) [v 1,
 def wr (k : CellKey) (val : B) (h : B) : B := B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [v 1, val, h]
 /-- The value part of the content. -/
 def valOf (k : CellKey) (content : B) : B :=
-  if k.isRefCell then B.caseF content [(2, fun ns => v (ns.getD 0 0))] else content
+  if k.flagged then B.caseF content [(2, fun ns => v (ns.getD 0 0))] else content
 def flagOf (content : B) : B := B.caseF content [(2, fun ns => v (ns.getD 1 0))]
 
 /-- Write the value part, keeping the flag. -/
 def valueWrite (k : CellKey) : DefDecl :=
   def3 [(1, .u64), (2, k.value), (3, heapTy)] heapTy
-    (if k.isRefCell then
+    (if k.flagged then
       B.appN (B.ref ("rust.heap.write@" ++ k.key) [])
         [v 1, tup [k.value, .i64] [v 2, flagOf (rd' k)], v 3]
      else B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [v 1, v 2, v 3])
@@ -111,7 +125,7 @@ def cellOps (k : CellKey) : List (String × DefDecl) :=
   let readF : B → B → B := fun id h => B.appN (B.ref ("rust.heap.read@" ++ k.key) []) [id, h]
   let allocF : B → B → B := fun c h => B.appN (B.ref ("rust.heap.alloc@" ++ k.key) []) [c, h]
   let vwrite : B → B → B → B := fun id val h => B.appN (B.ref ("rust.heap.vwrite@" ++ k.key) []) [id, val, h]
-  if !k.isRefCell then
+  if k.kind == "Cell" then
     [ (opName "new" k, def3 [(1, t), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (v 1) (v 2))),
       (opName "get" k, def3 [(1, .u64), (2, heapTy)] (tuple2 t heapTy) (pairH t rdv (v 2))),
       (opName "set" k, def3 [(1, .u64), (2, t), (3, heapTy)] (tuple2 .unit heapTy)
@@ -120,6 +134,62 @@ def cellOps (k : CellKey) : List (String × DefDecl) :=
         (pairH t (readF (v 1) (v 3)) (vwrite (v 1) (v 2) (v 3)))),
       (opName "into_inner" k, def3 [(1, .u64), (2, heapTy)] (tuple2 t heapTy) (pairH t rdv (v 2))),
       (opName "clone" k, def3 [(1, .u64), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (readF (v 1) (v 2)) (v 2))) ]
+  else if k.kind == "Atomic" then
+    let ordTy := Noema.Ty.adt orderingName []
+    let wr3 : B → B → B → B := fun id val h => B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [id, val, h]
+    let w? : Option IntWidth := match t with
+      | .u8 => some .u8 | .u16 => some .u16 | .u32 => some .u32 | .u64 => some .u64 | .u128 => some .u128
+      | .i8 => some .i8 | .i16 => some .i16 | .i32 => some .i32 | .i64 => some .i64 | .i128 => some .i128
+      | _ => none
+    let zero : B := match t, w? with
+      | .bool, _ => B.lit (.lit (.bool false))
+      | _, some w => B.lit (.lit (w.lit (w.wrap 0)))
+      | _, none => B.lit (.lit .unit)
+    let arith : String → List (String × DefDecl) := fun op =>
+      match w? with
+      | none => []
+      | some w =>
+        [ (opName op k, def3 [(1, .u64), (2, t), (3, ordTy), (4, heapTy)] (tuple2 t heapTy)
+            (pairH t (readF (v 1) (v 4))
+              (wr3 (v 1) (B.prim (.iBin (if op == "fetch_add" then .add else .sub) w) [readF (v 1) (v 4), v 2]) (v 4)))) ]
+    [ (opName "new" k, def3 [(1, t), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (v 1) (v 2))),
+      (opName "default" k, def3 [(1, .unit), (2, heapTy)] (tuple2 .u64 heapTy) (allocF zero (v 2))),
+      (opName "load" k, def3 [(1, .u64), (2, ordTy), (3, heapTy)] (tuple2 t heapTy) (pairH t (readF (v 1) (v 3)) (v 3))),
+      (opName "store" k, def3 [(1, .u64), (2, t), (3, ordTy), (4, heapTy)] (tuple2 .unit heapTy)
+        (pairH .unit (B.lit (.lit .unit)) (wr3 (v 1) (v 2) (v 4)))),
+      (opName "swap" k, def3 [(1, .u64), (2, t), (3, ordTy), (4, heapTy)] (tuple2 t heapTy)
+        (pairH t (readF (v 1) (v 4)) (wr3 (v 1) (v 2) (v 4)))) ] ++ arith "fetch_add" ++ arith "fetch_sub"
+  else if k.kind == "Once" then
+    let optT := Noema.Ty.adt optionName [t]
+    let wr3 : B → B → B → B := fun id val h => B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [id, val, h]
+    let none_ : B := B.con optionName [t] 0 []
+    [ (opName "new" k, def3 [(1, .unit), (2, heapTy)] (tuple2 .u64 heapTy) (allocF none_ (v 2))),
+      (opName "get" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (readF (v 1) (v 2)) (v 2))),
+      (opName "into_inner" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (readF (v 1) (v 2)) (v 2))),
+      (opName "clone" k, def3 [(1, .u64), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (readF (v 1) (v 2)) (v 2))),
+      (opName "get_or_init" k, def3 [(1, .u64), (2, curryTy [.unit] t), (3, heapTy)] (tuple2 t heapTy)
+        (B.caseF (readF (v 1) (v 3)) [
+          (0, fun _ => B.bind 20 (B.app (v 2) (B.lit (.lit .unit)))
+                (pairH t (v 20) (wr3 (v 1) (B.con optionName [t] 1 [v 20]) (v 3)))),
+          (1, fun ns => pairH t (v (ns.getD 0 0)) (v 3))])) ]
+  else if k.kind == "Mutex" then
+    let resOf := fun (a : NTy) => Noema.Ty.adt resultName [a, .adt poisonName [a]]
+    let okOf := fun (a : NTy) (x : B) => B.con resultName [a, .adt poisonName [a]] 0 [x]
+    let putFlag : B → B → B := fun (newFlag : B) (h : B) =>
+      B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [v 1, tup [t, .i64] [v 11, newFlag], h]
+    let withContent : (B → B) → B := fun body =>
+      B.caseF (readF (v 1) (v 2)) [(2, fun ns => B.bind 11 (v (ns.getD 0 0)) (B.bind 10 (v (ns.getD 1 0)) (body (v 2))))]
+    let ne0 := B.prim (.iCmp .ne .i64) [v 10, i64 0]
+    [ (opName "new" k, def3 [(1, t), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (tup [t, .i64] [v 1, i64 0]) (v 2))),
+      (opName "into_inner" k, def3 [(1, .u64), (2, heapTy)] (tuple2 (resOf t) heapTy) (pairH (resOf t) (okOf t rdv) (v 2))),
+      (opName "lock" k, def3 [(1, .u64), (2, heapTy)] (tuple2 (resOf .u64) heapTy)
+        (withContent fun h => B.ite ne0 (B.fail (tuple2 (resOf .u64) heapTy) "deadlock: the mutex is already locked")
+          (pairH (resOf .u64) (okOf .u64 (v 1)) (putFlag (i64 (-1)) h)))),
+      (opName "guard_deref" k, def3 [(1, .u64), (2, heapTy)] (tuple2 t heapTy) (pairH t rdv (v 2))),
+      (opName "guard_deref_mut" k, def3 [(1, .u64), (2, heapTy)] (.adt (tupleName 3) [t, .u64, heapTy])
+        (tup [t, .u64, heapTy] [rdv, v 1, v 2])),
+      (opName "guard_drop_mut" k, def3 [(1, .u64), (2, heapTy)] heapTy
+        (withContent fun h => putFlag (i64 0) h)) ]
   else
     let cont := k.content
     let okTy := fun (e : TypeId) => Noema.Ty.adt resultName [.u64, .adt e []]
@@ -175,9 +245,10 @@ def heapLibrary (ks : List CellKey) : List (TypeId × TypeDecl) × List (DefId �
   let perKey := ks.zipIdx.flatMap fun (k, i) =>
     [ ("rust.heap.alloc@" ++ k.key, HeapDefs.alloc ks k i),
       ("rust.heap.read@" ++ k.key, HeapDefs.read ks k i),
-      ("rust.heap.write@" ++ k.key, HeapDefs.write ks k i),
-      ("rust.heap.vwrite@" ++ k.key, HeapDefs.valueWrite k),
-      ("rust.heap.vread@" ++ k.key, HeapDefs.valueRead k) ] ++ HeapDefs.cellOps k
+      ("rust.heap.write@" ++ k.key, HeapDefs.write ks k i) ] ++
+    (if k.kind == "Once" then []
+     else [ ("rust.heap.vwrite@" ++ k.key, HeapDefs.valueWrite k), ("rust.heap.vread@" ++ k.key, HeapDefs.valueRead k) ]) ++
+    HeapDefs.cellOps k
   ((heapName, heapDecl ks) :: heapTypes, ("rust.heap.empty", emptyHeap) :: perKey)
 
 end RustTranslate

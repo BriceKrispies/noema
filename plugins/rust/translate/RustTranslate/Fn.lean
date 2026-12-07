@@ -253,9 +253,9 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
               | .item d targs, [.move t] =>
                 match x.t.cv.defs[d]? with
                 | some di =>
-                  if t.projs.isEmpty && heapOp? di.display == some ("RefCell", "guard_deref_mut") then
-                    match (targs.reverse.findSome? fun g => match g with | .ty ti => some ti | _ => none) with
-                    | some ti => match cellKeyOf x.t true ti with
+                  if t.projs.isEmpty && ((heapOp? di.display).any (·.op == "guard_deref_mut")) then
+                    match (targs.findSome? fun g => match g with | .ty ti => some ti | _ => none) with
+                    | some ti => match cellKeyOf x.t ((heapOp? di.display).map (·.kind) |>.getD "RefCell") ti with
                       | .ok k => some (.cell k.key t.loc)
                       | .error _ => none
                     | none => none
@@ -584,13 +584,16 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
       let es ← (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false))
       match (if di.cls == 2 then heapOp? di.display else none) with
-      | some (kind, op) =>
+      | some ho =>
         -- an operation on a cell: the definition generated for the content type (Heap.lean)
         if x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
-        let tyArg ← (targs.reverse.findSome? fun g => match g with | .ty t => some t | _ => none).elim
-          (refuse "call:cell-operation" di.path) pure
-        let k ← cellKeyOf x.t (kind == "RefCell") tyArg
-        pure (threaded (applyArgs (B.ref (cellOpName op k.key) []) (es ++ hArg)))
+        let k ← match ho.ty with
+          | some tn => atomicKeyOf tn
+          | none =>
+            let tyArg ← (targs.findSome? fun g => match g with | .ty t => some t | _ => none).elim
+              (refuse "call:cell-operation" di.path) pure
+            cellKeyOf x.t ho.kind tyArg
+        pure (threaded (applyArgs (B.ref (cellOpName ho.op k.key) []) ((if es.isEmpty then [B.lit (.lit .unit)] else es) ++ hArg)))
       | none =>
       let ts ← gargsTr x.t 64 targs
       let isH := x.t.w.heapBodies.contains di.path
@@ -599,7 +602,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         match (if di.cls == 2 then instanceName x.t (defName di) targs else none) with
         | some inst => if x.t.instances.contains inst then B.ref inst [] else B.ref (defName di) ts
         | none => B.ref (defName di) ts
-      if isH then pure (threaded (applyArgs callee (es ++ hArg))) else
+      if isH then pure (threaded (applyArgs callee ((if es.isEmpty then [B.lit (.lit .unit)] else es) ++ hArg))) else
       pure (plain (applyArgs callee es))
   | .closure =>
     -- `Fn::call(&f, (a, b))`, `FnMut::call_mut(&mut f, (a, b))`, `FnOnce::call_once(f, (a, b))`
@@ -657,28 +660,26 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
   | .unreachable => pure (B.fail ret "entered unreachable code")
   | .drop p target _ _ => do
     let ty ← placeTy x p
-    let guardOf : Option (Bool × Nat) :=
+    let guardOf : Option (String × String × Nat) :=
       match x.ty? ty with
       | some (.adt d a) =>
         match x.t.cv.def? d with
         | some di =>
-          let isRef := di.path == "core::cell::Ref"
-          if isRef || di.path == "core::cell::RefMut" then
-            (a.reverse.findSome? fun g => match g with | .ty t => some t | _ => none).map (isRef, ·)
-          else none
+          match guardDrop? di.path with
+          | some (kind, op) => (a.reverse.findSome? fun g => match g with | .ty t => some t | _ => none).map (kind, op, ·)
+          | none => none
         | none => none
       | _ => none
     match guardOf with
-    | some (isRef, tyArg) =>
+    | some (kind, op, tyArg) =>
       -- the guard releases its borrow: the flag of its cell goes back
       match x.hLoc with
       | none => refuse "call:heap-unthreaded" "drop of a guard"
       | some hl =>
-        let k ← cellKeyOf x.t true tyArg
+        let k ← cellKeyOf x.t kind tyArg
         let g ← readPlace x p
         let j ← jump x live target
-        pure (B.bind hl (B.appN (B.ref (cellOpName (if isRef then "guard_drop_ref" else "guard_drop_mut") k.key) [])
-          [g, B.var hl]) j)
+        pure (B.bind hl (B.appN (B.ref (cellOpName op k.key) []) [g, B.var hl]) j)
     | none =>
       if needsDrop x 6 ty then refuse "term:drop-impl" else jump x live target
   | .call func args dest target _ _ res => do
@@ -789,7 +790,7 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
         let outLocals := outParams ++ (hLoc.toList)
         let guards := (List.range x0.locals.size).filter fun l =>
           match (x0.locals[l]?).bind (fun lc => x0.ty? lc.ty) with
-          | some (.adt d _) => ((t.cv.def? d).map fun di => di.path == "core::cell::Ref" || di.path == "core::cell::RefMut").getD false
+          | some (.adt d _) => ((t.cv.def? d).map fun di => (guardDrop? di.path).isSome).getD false
           | _ => false
         let seen := reachable x0.blocks
         let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
@@ -825,7 +826,8 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
           let defs := results.filterMap (·.2)
           let argLocals := (List.range b.argCount).map (· + 1)
           let (e4, atys) := collect (argLocals.map fun l => do pure (l, ← localTy x l))
-          let entryArgs := (if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)] else atys) ++
+          let entryArgs := (if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)]
+              else if atys.isEmpty && hLoc.isSome then [(2000003, Noema.Ty.unit)] else atys) ++
             (match hLoc with | some h => [(h, heapTy)] | none => [])
           let entryTy := curryTy (entryArgs.map (·.2)) ret
           let allErrs := errs ++ e4 ++ (if isH && isConstKind k then [⟨"item:const-heap", path⟩] else [])
@@ -834,8 +836,13 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
             let first := match jump x live 0 with | .ok j => j | .error _ => B.fail ret "bad entry"
             let body : B := if isConstKind k then first else entryFn entryArgs ret first
             let ty := if isConstKind k then ret else entryTy
-            { defs := (defName { kind := k, cls := 0, crate := t.cv.name, path, display := path },
-                { params := x.nTparams, ty, body := B.close body }) :: defs }
+            let closed := B.close body
+            -- a local that is used where no value of it is live: an incomplete rule, refused rather than emitted
+            let all := (defName { kind := k, cls := 0, crate := t.cv.name, path, display := path },
+                { params := x.nTparams, ty, body := closed : DefDecl }) :: defs
+            if all.any (fun (_, d) => (d.body.fmt.splitOn "#1000000000").length > 1) then
+              { refusals := [⟨"item:unbound-local", path⟩] }
+            else { defs := all }
           | _ => { refusals := allErrs }
 
 def translateBody (t0 : TCtx) (b : Body) : Out :=

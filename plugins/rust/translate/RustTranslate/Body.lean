@@ -249,7 +249,11 @@ def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   | 0 | 1 =>
     let ts ← gargsTr x.t 64 args
     pure (B.ref (defName di) ts)
-  | 2 => refuse "const:fn-item-std-value" di.path
+  | 2 =>
+    -- a standard-library function as a value: its model, at its type arguments (its type is from the callee record)
+    if (heapOp? di.display).isSome || !x.t.w.calleeRec.contains di.path then refuse "const:fn-item-std-value" di.path else
+    let ts ← gargsTr x.t 64 args
+    pure (B.ref (defName di) ts)
   | _ => refuse "call:foreign" di.path
 
 def constTr (x : BCtx) : Constant → Tr B

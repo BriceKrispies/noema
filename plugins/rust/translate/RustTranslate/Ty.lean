@@ -99,6 +99,8 @@ def stdShape? (path : String) : Option AdtShape :=
   | "core::marker::PhantomData" => some (mk false [(0, none)])
   | "core::cell::BorrowError" => some (mk false [(0, none)])
   | "core::cell::BorrowMutError" => some (mk false [(0, none)])
+  | "core::sync::atomic::Ordering" => some (mk true [(0, none), (0, none), (0, none), (0, none), (0, none)])
+  | "std::sync::poison::PoisonError" => some (mk false [(1, none)])
   | _ => none
 
 def shapeOfDecl (a : AdtDef) : AdtShape :=
@@ -297,8 +299,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         let firstTy : Option Nat := a.findSome? fun g => match g with | .ty t => some t | _ => none
         if di.cls == 4 then refuse "type:foreign" di.path
         else if c.w.badAdts.contains di.path then refuse "type:adt-refused" di.path
-        else if di.path == "core::cell::Cell" || di.path == "core::cell::RefCell" || di.path == "core::cell::Ref"
-            || di.path == "core::cell::RefMut" then
+        else if (cellKind? di.path).isSome then
           -- a cell is the id of its content in the heap; the content type must be known for the heap to hold it
           match lastTy with
           | some t =>
