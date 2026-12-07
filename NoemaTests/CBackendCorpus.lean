@@ -92,6 +92,11 @@ def floatCases : List Case :=
 
 def arrInts : NExpr := .prim (.arrPush .int) [.prim (.arrPush .int) [.prim (.arrPush .int) [.prim (.arrEmpty .int) [], N.int 1], N.int 2], N.int 3]
 
+/-- reads of several versions of one array -/
+def versionReads : List NExpr :=
+  [("xs", 0), ("xs", 1), ("ys", 0), ("zs", 3), ("zs", 0), ("ws", 0), ("ws", 1), ("zs", 1), ("xs", 2)].map
+    fun (n, i) => NExpr.prim (.arrGet .int) [v n, N.int i]
+
 def arrayCases : List Case :=
   [ mainCase "array fold and map" (.letE "xs" arrInts
       (.prim (.arrFold .int .int) [.prim (.arrMap .int .int) [v "xs", lam "x" .int .int (mul (v "x") (v "x"))],
@@ -103,6 +108,12 @@ def arrayCases : List Case :=
       (.prim (.arrGet .int) [.prim (.arrSlice .int) [v "ys", N.int 0, N.int 2], N.int 0])) .int,
     mainCase "array foldK from index" (.prim (.arrFoldK .int .int) [arrInts,
         lam "acc" .int (Ty.fn1 .int .int) (lam "x" .int .int (add (v "acc") (v "x"))), N.int 1, N.int 100]) .int,
+    mainCase "array: older versions stay readable after set and push"
+      (.letE "xs" arrInts
+        (.letE "ys" (.prim (.arrSet .int) [v "xs", N.int 0, N.int 9])
+          (.letE "zs" (.prim (.arrPush .int) [v "ys", N.int 4])
+            (.letE "ws" (.prim (.arrSet .int) [v "xs", N.int 1, N.int 8])
+              (arrOf .int (versionReads ++ ["xs", "ys", "zs", "ws"].map fun n => (NExpr.prim (.arrLen .int) [v n]))))))) (.array .int),
     mainCase "array mapK from index" (.prim (.arrMapK .int .int) [arrInts,
         lam "x" .int .int (mul (v "x") (N.int 2)), N.int 1, arrInts, N.int 7]) (.array .int)
   ]

@@ -496,6 +496,7 @@ static void outcome_hosterr(const uint8_t *op, uint64_t n, const char *msg) {
 
 /* ---- printing values (the wire format of Noema.Api.encLit and Noema.Backend.encIRValue) ---- */
 
+static V *arr_items(V a);
 static void print_value(V v);
 
 /* the 128-bit pattern of a u128 / i128 literal: the low word in n2, the high word in p */
@@ -567,7 +568,7 @@ static void print_value(V v) {
       printf("{\"clo\":%" PRIu64 ",\"env\":[]}", o->n1);
       break;
     case K_ARR: {
-      V *xs = (V *)o->p;
+      V *xs = arr_items(v);
       fputs("{\"array\":[", stdout);
       for (uint64_t i = 0; i < o->n1; i++) {
         if (i) putchar(',');
@@ -1992,21 +1993,69 @@ V nrt_p_bytesConcat(V a, V b) {
 static const char *arr_oob = "array: out of bounds";
 static const char *arr_neg = "array: negative length";
 
-/* An array value: n1 is its length, p its items, n2 the capacity of the items, and q the fill
- * count of the items block (a word in the collected heap).  Pushing onto the newest version of a block
- * writes the next item in place; an older version keeps its own length, so it still reads the same
- * items.  Any other push copies into a block of twice the length. */
+/* An array value (versions of one items block, by rerooting; the scheme of the byte buffers).  n1 is the
+ * length.  The newest version of a block is its root: p its items, n2 their capacity, q NULL.  Every other
+ * version is a difference from a neighbour: q is that version, and n2 says how it differs: an index (the
+ * version is the neighbour with that item replaced by the old value in p), ARR_TRUNC (the neighbour cut to
+ * this version's length) or ARR_EXT (the neighbour with the items saved in p appended).  A set or a push on the
+ * root works in place and makes the old root a difference of the new one, so a version used once (as a loop
+ * uses it) costs O(1) a step; reading or changing an older version first moves the root to it, replaying the
+ * differences on the way.  An array that grows past its capacity gets a block of its own. */
+#define ARR_TRUNC (~(uint64_t)0)
+#define ARR_EXT (~(uint64_t)1)
 static V arr_new(uint64_t cap) {
   V r = obj(K_ARR);
-  uint64_t *fill = (uint64_t *)gc_alloc(sizeof(uint64_t));
   O(r)->n2 = cap;
   O(r)->p = (uint8_t *)gc_alloc((cap ? cap : 1) * sizeof(V));
   AS_NOTE(3, (cap ? cap : 1) * sizeof(V));
-  O(r)->q = (uint8_t *)fill;
   return r;
+}
+/* make `a` the root of its block */
+static void arr_reroot(V a) {
+  V local[32];
+  V *stk = local;
+  size_t n = 0, cap = 32;
+  V cur = a;
+  while (O(cur)->q != NULL) {
+    if (n == cap) {
+      V *g = (V *)malloc(2 * cap * sizeof(V));
+      if (g == NULL) die("out of memory");
+      memcpy(g, stk, n * sizeof(V));
+      if (stk != local) free(stk);
+      stk = g; cap *= 2;
+    }
+    stk[n++] = cur;
+    cur = (V)O(cur)->q;
+  }
+  while (n > 0) {
+    V d = stk[--n], r = cur;
+    Obj *D = O(d), *R = O(r);
+    uint64_t desc = D->n2;
+    uint8_t *buf = R->p;
+    uint64_t bufcap = R->n2;
+    if (desc == ARR_TRUNC) {
+      uint64_t k = R->n1 - D->n1;
+      V *saved = (V *)gc_alloc((k ? k : 1) * sizeof(V));
+      memcpy(saved, (V *)buf + D->n1, k * sizeof(V));
+      R->n2 = ARR_EXT; R->p = (uint8_t *)saved;
+    } else if (desc == ARR_EXT) {
+      uint64_t k = D->n1 - R->n1;
+      memcpy((V *)buf + R->n1, (V *)D->p, k * sizeof(V));
+      R->n2 = ARR_TRUNC; R->p = NULL;
+    } else {
+      V now = ((V *)buf)[desc];
+      ((V *)buf)[desc] = (V)D->p;
+      R->n2 = desc; R->p = (uint8_t *)now;
+    }
+    R->q = (uint8_t *)d;
+    D->p = buf; D->n2 = bufcap; D->q = NULL;
+    cur = d;
+  }
+  if (stk != local) free(stk);
 }
 static V *arr_items(V a) {
   if (O(a)->kind != K_ARR) outcome_stuck("primitive applied to a non-array");
+  if (O(a)->q != NULL) arr_reroot(a);
   return (V *)O(a)->p;
 }
 static uint64_t arr_len(V a) {
@@ -2024,7 +2073,6 @@ V nrt_arr_from(const V *items, uint64_t n) {
   V r = arr_new(n);
   if (n) memcpy(O(r)->p, items, n * sizeof(V));
   O(r)->n1 = n;
-  *(uint64_t *)O(r)->q = n;
   return r;
 }
 V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
@@ -2034,25 +2082,25 @@ V nrt_p_arrGet(V a, V i) {
   if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
   return arr_items(a)[k];
 }
+/* the version after `a` with the items `[a.len, a.len + extra)` of the block written: `a` becomes its difference */
+static V arr_grown(V a, uint64_t newlen) {
+  V r = obj(K_ARR);
+  O(r)->n1 = newlen; O(r)->n2 = O(a)->n2; O(r)->p = O(a)->p;
+  O(a)->n2 = ARR_TRUNC; O(a)->p = NULL; O(a)->q = (uint8_t *)r;
+  return r;
+}
 V nrt_p_arrPush(V a, V x) {
   uint64_t n = arr_len(a);
-  uint64_t *fill = (uint64_t *)O(a)->q;
   V r;
-  if (fill != NULL && *fill == n && n < O(a)->n2) {
+  (void)arr_items(a);
+  if (n < O(a)->n2) {
     ((V *)O(a)->p)[n] = x;
-    *fill = n + 1;
-    r = obj(K_ARR);
-    O(r)->n1 = n + 1;
-    O(r)->n2 = O(a)->n2;
-    O(r)->p = O(a)->p;
-    O(r)->q = (uint8_t *)fill;
-    return r;
+    return arr_grown(a, n + 1);
   }
   r = arr_new(n < 4 ? 8 : 2 * n);
   if (n) memcpy(O(r)->p, O(a)->p, n * sizeof(V));
   ((V *)O(r)->p)[n] = x;
   O(r)->n1 = n + 1;
-  *(uint64_t *)O(r)->q = n + 1;
   return r;
 }
 V nrt_p_arrSet(V a, V i, V x) {
@@ -2060,10 +2108,11 @@ V nrt_p_arrSet(V a, V i, V x) {
   uint64_t n = arr_len(a);
   V r;
   if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
-  r = arr_new(n);
-  memcpy(O(r)->p, O(a)->p, n * sizeof(V));
+  (void)arr_items(a);
+  r = obj(K_ARR);
+  O(r)->n1 = n; O(r)->n2 = O(a)->n2; O(r)->p = O(a)->p;
+  O(a)->n2 = (uint64_t)k; O(a)->p = (uint8_t *)((V *)O(r)->p)[k]; O(a)->q = (uint8_t *)r;
   ((V *)O(r)->p)[k] = x;
-  O(r)->n1 = n;
   return r;
 }
 V nrt_p_arrMake(V len, V v) {
@@ -2114,26 +2163,27 @@ V nrt_p_arrFoldK(V a, V f, V i, V acc) {
 V nrt_p_arrMapK(V a, V f, V i, V out, V y) {
   int64_t k = getidx(i);
   uint64_t n = arr_len(a), m = arr_len(out), need, c;
-  uint64_t *fill = (uint64_t *)O(out)->q;
   V r;
   if (k < 0) failp(arr_oob);
   need = m + 1 + (k < (int64_t)n ? n - (uint64_t)k : 0);
-  if (fill != NULL && *fill == m && need <= O(out)->n2) {
-    /* the newest version of the output block: its next items are written in place */
-    r = obj(K_ARR);
-    O(r)->n2 = O(out)->n2;
-    O(r)->p = O(out)->p;
-    O(r)->q = (uint8_t *)fill;
+  (void)arr_items(out);
+  if (need <= O(out)->n2) {
+    /* the root of the output block: its next items are written in place */
+    ((V *)O(out)->p)[m] = y;
+    r = arr_grown(out, m + 1);
   } else {
     r = arr_new(need);
     if (m) memcpy(O(r)->p, O(out)->p, m * sizeof(V));
-    fill = (uint64_t *)O(r)->q;
+    ((V *)O(r)->p)[m] = y;
+    O(r)->n1 = m + 1;
   }
-  ((V *)O(r)->p)[m] = y;
   c = m + 1;
-  for (uint64_t j = (uint64_t)k; j < n; j++) ((V *)O(r)->p)[c++] = apply1(f, arr_items(a)[j]);
+  for (uint64_t j = (uint64_t)k; j < n; j++) {
+    V z = apply1(f, arr_items(a)[j]);
+    (void)arr_items(r);
+    ((V *)O(r)->p)[c++] = z;
+  }
   O(r)->n1 = c;
-  *fill = c;
   return r;
 }
 
