@@ -39,10 +39,11 @@ def buildStream (files : Array (String × ByteArray × Bool)) : Except String (B
     c := c ++ ByteArray.mk (Array.replicate (head.size + 1) 3)
     if isSrc then
       for t in lex bytes do
-        if isTrivia t.kind then throw s!"{path}: the canonical text has a comment or layout token"
-        if t.text.data.contains nl then throw s!"{path}: a token holds a line break"
-        s := s ++ t.text |>.push nl
-        c := c ++ ByteArray.mk (Array.replicate (t.text.size + 1) (classOfKind t.kind))
+        if t.kind == kLineComment || t.kind == kBlockComment then throw s!"{path}: the canonical text has a comment"
+        if t.kind != kWs then
+          if t.text.data.contains nl then throw s!"{path}: a token holds a line break"
+          s := s ++ t.text |>.push nl
+          c := c ++ ByteArray.mk (Array.replicate (t.text.size + 1) (classOfKind t.kind))
       s := s.push nl
       c := c.push 3
     else
