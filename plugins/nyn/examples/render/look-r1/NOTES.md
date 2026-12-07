@@ -139,3 +139,75 @@ Blotch verdict: the baked term is the likelier cause in run 35 (the baked path i
 - `look_saturation`: not raised (blanket saturation is banned). The grade is as in look-r1b.
 - `crown_sun_tint` and `grove_r5`: unchanged at 0.3 and on. Rim light on the crowns is already in the scene.
 - `sun_r5`: no consumer in nemora_kernels; not used.
+
+## Round 2b: sun position from the terrain (tools/sun_floor.py)
+
+Method, read-only (no GPU, no render, no build). `tools/sun_floor.py` reads `C:/dev/target3-r4/world/world_imp/terrain.pak` and `C:/dev/nyn-consolidate/golden1/scenes/golden.ncam`:
+
+- Pak: directory at 4096 bytes, 24-byte entries (`engine/nemora_world/src/pak.nyn`, `layout.nyn:10-20`). Terrain tiles are class 3, level < 8: 709 tiles, levels 0 to 7 (`loaders_terrain.nyn`, `engine/bake_terrain/src/record.nyn:62, 301-303`). Each blob is a zstd frame whose blocks are all raw (type 0, checked on the blob at 32768). The script decodes raw blocks without a zstd library and refuses any other block type.
+- Record: f32 `lo`, f32 `range`, u16 node error, 2 zero bytes, 257^2 u16 heights (`x` fastest), splat, horizon. Height = lo + code / 65535 * range. Tile (l, ix, iz) starts at (ix, iz) * 128 * 2^l, sample spacing 0.5 * 2^l.
+- Check: the raster height at the pose-0 position (8268, 8352) is 1026.1 m, and the camera is at y 1028.3, so the eye sits 2.2 m above ground. The pond at (8269.5, 8372) reads 1026.6 m against the 1027 level of the bake.
+- Raster: 8 m over the whole 16384 m world (16 MiB), coarse tiles first, finer tiles overwrite.
+- Horizon: for each sample point and sun azimuth, the maximum of atan2(h(q) - h(p), t) along the horizontal sun direction (sin az, -cos az) out to 8 km at 8 m steps. Sun direction from `engine/nemora_payloads/src/atmosphere.nyn:87-95`.
+- Sunlit: the horizon angle is below the elevation.
+- Two sample sets. `floor` is a 32 m grid over a 4 km box around the golden poses, keeping cells with slope < 0.15 and height 990 to 1060 m (1495 points). `view` is every ground hit of a 32 x 18 pixel grid through each of the 33 golden poses, kept if it is floor-class (6660 hits).
+- Camera rotation: `golden.ncam` is `[x, y, z, w]`, from the exporter's `Ry(yaw) * Rx(pitch)` (`tools/valley_export/src/world.nyn:129-150`). An earlier `wxyz` guess was wrong and is replaced in the script.
+- Run: `joblaunch.exe` (the prebuilt one from `out/compiler/`, read as a launcher only) with a 4 GiB memory cap and a 900 s wall limit, then `python -I`. Result: peak 571 MB, wall 17 s, exit 0.
+
+Limits: the floor set is small (1495 grid points), so the `floor` column is noisy. The `view` column is the better guide to what the golden poses show. Horizon angles come from an 8 m raster with nearest sampling, and the horizon is capped at 8 km.
+
+### Table (tools/sun_table.txt)
+
+Rows: sun azimuth in degrees (0 = -z, 90 = +x). Cell: sunlit fraction of the floor grid / of the view-hit floor, at elevations 6 to 20 degrees.
+
+# sunlit fraction of the valley floor (sun_floor.py). Rows: sun azimuth deg (0 = -z, 90 = +x).
+# Columns: elevation deg 6..20 step 2. Cell: floor-grid fraction / view-hit fraction.
+az   el6           el8           el10          el12          el14          el16          el18          el20        
+0    0.000/0.000   0.000/0.000   0.212/0.186   0.457/0.723   0.606/0.879   0.723/0.912   0.809/0.935   0.866/0.992 
+10   0.000/0.000   0.000/0.000   0.020/0.011   0.312/0.277   0.492/0.800   0.658/0.887   0.781/0.929   0.860/0.991 
+20   0.000/0.000   0.000/0.000   0.003/0.000   0.167/0.080   0.342/0.231   0.516/0.495   0.705/0.812   0.810/0.961 
+30   0.000/0.000   0.000/0.000   0.000/0.000   0.029/0.000   0.174/0.093   0.407/0.271   0.631/0.440   0.722/0.580 
+40   0.000/0.000   0.000/0.000   0.000/0.000   0.049/0.008   0.125/0.053   0.219/0.120   0.445/0.242   0.616/0.393 
+50   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.001/0.000   0.126/0.038   0.321/0.118   0.497/0.255 
+60   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.022/0.002   0.208/0.061   0.413/0.151 
+70   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.004/0.000   0.099/0.020   0.299/0.078 
+80   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.005/0.000   0.055/0.008   0.211/0.062 
+90   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.001/0.000   0.054/0.009   0.188/0.070 
+100  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.014/0.008   0.131/0.088 
+110  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.039/0.012   0.141/0.070 
+120  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.011/0.002   0.076/0.019   0.205/0.121 
+130  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.023/0.001   0.178/0.038   0.330/0.170 
+140  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.014/0.001   0.185/0.026   0.322/0.147   0.473/0.287 
+150  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.119/0.013   0.298/0.097   0.467/0.270   0.593/0.625 
+160  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.167/0.042   0.404/0.155   0.605/0.608   0.706/0.789 
+170  0.000/0.000   0.000/0.000   0.000/0.000   0.163/0.026   0.396/0.116   0.540/0.516   0.668/0.739   0.742/0.806 
+180  0.000/0.000   0.000/0.000   0.000/0.000   0.108/0.014   0.372/0.131   0.542/0.493   0.692/0.693   0.771/0.820 
+190  0.000/0.000   0.000/0.000   0.000/0.000   0.019/0.000   0.306/0.083   0.583/0.639   0.707/0.790   0.777/0.828 
+200  0.000/0.000   0.000/0.000   0.000/0.000   0.052/0.004   0.263/0.109   0.520/0.647   0.672/0.795   0.751/0.836 
+210  0.000/0.000   0.000/0.000   0.000/0.000   0.003/0.000   0.119/0.032   0.349/0.564   0.532/0.746   0.654/0.823 
+220  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.030/0.001   0.153/0.367   0.363/0.623   0.515/0.722 
+230  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.016/0.043   0.165/0.183   0.373/0.526 
+240  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.001/0.000   0.044/0.019   0.203/0.136 
+250  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.003/0.000   0.037/0.011   0.126/0.112 
+260  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.027/0.005   0.120/0.048 
+270  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.021/0.005   0.119/0.041 
+280  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.043/0.013   0.166/0.086 
+290  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.021/0.012   0.100/0.368   0.232/0.467 
+300  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.037/0.063   0.195/0.167   0.348/0.462 
+310  0.000/0.000   0.000/0.000   0.000/0.000   0.000/0.000   0.038/0.020   0.172/0.395   0.326/0.638   0.489/0.770 
+320  0.000/0.000   0.000/0.000   0.000/0.000   0.019/0.009   0.171/0.552   0.327/0.719   0.520/0.821   0.645/0.924 
+330  0.000/0.000   0.000/0.000   0.000/0.000   0.060/0.087   0.347/0.696   0.505/0.806   0.658/0.906   0.777/0.981 
+340  0.000/0.000   0.000/0.000   0.070/0.089   0.294/0.259   0.396/0.441   0.599/0.874   0.757/0.956   0.837/0.995 
+350  0.000/0.000   0.000/0.000   0.096/0.099   0.417/0.491   0.574/0.881   0.710/0.909   0.807/0.957   0.861/0.994 
+
+### Recommendation
+
+Light and shadow in the reference: the sunlit crown and grass edges are on the left and the trees' shadows fall toward the viewer's right, so the sun is behind the scene and to the left (the boulder's shadow also falls to the right, front). Taking the golden pose 0 view (forward about +z), left is +x and behind is -z, so the reference implies a sun at about az 20 to 40 (sin az positive, -cos az negative). The terrain table shows that cannot light the floor at 14 degrees or below: at az 20 to 40 the view-floor fraction is 0.05 to 0.23 at 14 degrees and 0.12 to 0.50 at 16 degrees.
+
+Choice, with the view-floor fraction in brackets:
+
+- Low golden sun, most floor lit (at 14 degrees): az 0 (0.88), az 350 (0.88), az 10 (0.80). These are back-lit, not side-lit. The trees' shadows fall toward the camera and the grass tips catch the light.
+- Low sun with a side component: az 20 at 16 degrees (0.50) or az 350 at 14 degrees (0.88) if the side light can come from the right.
+- Reference-like side light (az 30) needs 18 to 20 degrees to light over half the floor (0.44 to 0.58).
+
+Recommended next render (the coordinator's one GPU run, not this agent's): az 0 and az 20 at elevation 14 and 16, the golden-1 poses, same look-r2 values. Compare the trees' shadow direction against the reference first, then the floor's lit fraction in the sheet. Any azimuth change needs a re-bake of the sun (ROUND2.md section 5, with the new azimuth and elevation).
