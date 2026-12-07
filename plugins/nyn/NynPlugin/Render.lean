@@ -131,6 +131,9 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
   let useLock := optBool p "gpuLock" true
   let mode := optStr p "mode" "serve"
   let requireNoemaBuilt := optBool p "requireNoemaBuilt" true
+  -- A program built before default-deny (WG-6426), such as nyn's own exe used as a baseline, takes no
+  -- `--allow-*` switches: leave them out for it.  The OS sandbox grants the same roots either way.
+  let authoritySwitches := optBool p "authoritySwitches" true
   unless mode == "serve" || mode == "stills" do throw (eParams, "mode must be \"serve\" or \"stills\"", .null)
   let launcher := match p.get? "launcher" with
     | some (.str s) => System.FilePath.mk s
@@ -176,12 +179,13 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
           "-Ncam", (lay.inDir / ncamName).toString, "-Scene", (lay.inDir / sceneName).toString,
           "-Size", size, "-Warmup", toString warmup,
           "-Stage", ";".intercalate (stage.map (·.toString)), "-MemBytes", toString mem, "-CpuMs", toString cpuMs,
-          "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]))
+          "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]) ++
+          (if authoritySwitches then [] else ["-NoAuthoritySwitches"]))
       else
-        .oneShot ["--allow-read", world.toString, "--allow-read", spv.toString, "--allow-read", lay.inDir.toString,
-          "--allow-write", lay.outDir.toString, world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
+        .oneShot ((if authoritySwitches then ["--allow-read", world.toString, "--allow-read", spv.toString,
+          "--allow-read", lay.inDir.toString, "--allow-write", lay.outDir.toString] else []) ++ [world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
           "--scene-file", (lay.inDir / sceneName).toString, "--size", size, "--stills",
-          "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString],
+          "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString]),
     nextMethods := ["render.compare", "render.sheet"] }
   ExceptT.mk (Harness.run cfg)
 

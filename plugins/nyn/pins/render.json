@@ -6,7 +6,7 @@
   },
   "supervisor": {
     "path": "plugins/nyn/scripts/render-serve.ps1",
-    "sha256": "37023dc8ba8293872918d447a2ea750b238a891beae1eba9ec017e5fd3fe662a"
+    "sha256": "ee1d42e64acaf452437cac74d4833947d0d7e66137a8683c443747b5c4e598e9"
   },
   "nynBuiltExe": [
     {

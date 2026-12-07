@@ -42,7 +42,8 @@ param(
     [UInt64]$CpuMs = 600000,
     [int]$TimeoutMin = 30,
     [switch]$NoLock,
-    [switch]$PipeProbe
+    [switch]$PipeProbe,
+    [switch]$NoAuthoritySwitches   # a program built before default-deny (WG-6426): no --allow-* switches; the sandbox grants are unchanged
 )
 $ErrorActionPreference = 'Stop'
 $Run = (Resolve-Path $Run).Path
@@ -166,7 +167,7 @@ try {
     if ($PipeProbe) { $a += @('pipe', "\\.\pipe\$pipeName") }
     else {
         # the program holds no file authority until given roots (WG-6426); the same roots the sandbox grants
-        $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir)
+        if (-not $NoAuthoritySwitches) { $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir) }
         $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
             '--events', "\\.\pipe\$pipeName")
     }
