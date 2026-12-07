@@ -135,15 +135,15 @@ def commit (c : Cfg) : IO UInt32 := do
       | .error m => do IO.eprintln s!"{e.path}: decode: {m}"; return 1
       | .ok t =>
         if t.kindCount != kindNames.length then do IO.eprintln s!"{e.path}: kind count {t.kindCount} differs from the table"; return 1
-        match fileOfTree t (sourceId c.repo e.path) "" with
+        let sid := sourceIdOfBytes c.repo "100644" e.path (print t)
+        match fileOfTree t sid "" with
         | none => do IO.eprintln s!"{e.path}: not a single tree"; return 1
         | some d =>
           match dataToTree d with
           | some t' => if encode t' != e.blob then do IO.eprintln s!"{e.path}: model does not read back to the blob"; return 1
           | none => do IO.eprintln s!"{e.path}: model does not read back"; return 1
           srcBytes := srcBytes + t.length
-          let source : Source := ⟨c.repo, c.commit, e.path, "100644", Hash.sha256HexBA (print t)⟩
-          objs := objs.push (sourceId c.repo e.path, .value ⟨sourceTy, source.toData⟩)
+          objs := objs.push (sid, sourceObject c.repo c.commit "100644" e.path (print t))
           objs := objs.push (fileId c.repo e.path, .value ⟨.adt tFile [], d⟩)
     let m1 ← IO.monoMsNow
     modelMs := modelMs + (m1 - m0)
