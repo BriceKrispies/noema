@@ -91,7 +91,7 @@ def readObj [Monad m] (src : Source m) : Nat → String → R m Obj
   | f + 1, id => do
     match findPacked src id with
     | some (pi, off) =>
-      let (k, c) ← readAt src (readObj src f) chainFuel pi off
+      let (k, c) ← tryCatch (readAt src (readObj src f) chainFuel pi off) fun e => throw s!"object {id}: refused ({e})"
       fromExcept (checked id k c)
     | none =>
       match ← liftM (src.readLoose id) with
