@@ -412,6 +412,17 @@ static void gc_collect(void) {
 }
 
 /* zeroed memory of n bytes in the collected heap */
+#ifdef NRT_BUMP
+static uint8_t *bump_p, *bump_e;
+static void *gc_alloc(size_t n) {
+  void *r;
+  if (n == 0) n = 1;
+  n = (n + 15) & ~(size_t)15;
+  if (bump_p == NULL) { bump_p = (uint8_t *)calloc((size_t)2 << 30, 1); bump_e = bump_p + ((size_t)2 << 30); if (bump_p == NULL) die("bump"); }
+  if (bump_p + n > bump_e) die("bump exhausted");
+  r = bump_p; bump_p += n; return r;
+}
+#else
 static void *gc_alloc(size_t n) {
   size_t cls;
   GcChunk *c;
@@ -442,6 +453,7 @@ static void *gc_alloc(size_t n) {
   return p;
 }
 
+#endif
 static V obj(uint64_t kind) {
   Obj *o = (Obj *)gc_alloc(sizeof(Obj));
   AS_NOTE(8 + (int)kind, 0);
