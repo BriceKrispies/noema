@@ -469,7 +469,7 @@ def unTr (x : BCtx) (op : Nat) (a : Operand) : Tr B := do
   | 2 =>
     -- pointer metadata of a reference to a slice or `str`: its length
     match x.ty? ta with
-    | some (.ref _ e) =>
+    | some (.ref _ e) | some (.rawPtr _ e) =>
       match x.ty? e with
       | some (.slice et) => do
         let elem ← x.tyOf et
@@ -616,7 +616,11 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
     let ty ← placeTy x p
     if freeTy x.t 64 ty then readPlace x p else refuse "rvalue:borrow-interior-mutable"
   | .threadLocalRef _ => refuse "rvalue:thread-local"
-  | .rawPtr _ _ => refuse "rvalue:raw-pointer"
+  | .rawPtr _ p => do
+    let ty ← placeTy x p
+    match x.ty? ty with
+    | some (.slice _) | some .str => readPlace x p
+    | _ => refuse "rvalue:raw-pointer"
   | .cast k o t => castTr x k o t
   | .binary op a b => binTr x op.val a b
   | .unary op a => unTr x op.val a

@@ -128,10 +128,32 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 * Not yet lowered: returned `&mut` as place projections (`call:returned-reference`, `type:mut-reference`) and
   DebugStruct/DebugTuple holding `&mut Formatter` as in-out fields.
 
-## Coordinator decision: stateful closures (WG-6441, not yet implemented)
+## Stateful closures: `rust.std.<id>@heap` (WG-6441)
 
-A closure that writes its captures and is passed into a std higher-order call, or stored in an iterator, holds an escaping
-`&mut`: its written captures are promoted to heap cells and the closure has the shape `(A, Heap) -> (B, Heap)`. WG-6442
-provides a heap-threading variant of each higher-order model, named `rust.std.<id>@heap`, lifted mechanically from the
-pure model, threading the heap through every closure call in Rust's evaluation order. The translation will call the
-`@heap` variant at those sites (today they are refused as `call:fnmut-argument`, 2,476 bodies).
+A closure that writes its captures and is passed to a standard-library item holds an escaping `&mut`. The translation
+calls the heap-threading variant of the item, named `rust.std.<id>@heap` (in a model file, the census path with the
+suffix `@heap`; `Heap` is the heap type, `rust.heap`):
+
+* the closure parameter `A1 -> .. -> An -> R` becomes `A1 -> .. -> An -> Heap -> (R, Heap)` (a closure with no arguments
+  takes `unit`); the heap goes in last and comes out last, through every call of the closure in Rust's order;
+* the variant takes the heap as its last argument and returns `(result, Heap)`;
+* dictionaries and type parameters are those of the pure model.
+
+At the call site the translation allocates a heap cell (`Cell@<closure type>`) holding the closure's environment, passes
+a function that reads the environment from the cell, runs the closure's code, writes the final environment back and
+returns the result with the heap, then reads the final environment out of the cell and assigns it to the captured places.
+A closure that itself threads the heap (it calls a stateful item) is run with the heap after its arguments.
+Where the item has no `@heap` variant the call is refused as `call:fnmut-argument`. Bodies that pass such a closure to a
+standard-library item thread the heap. Provided so far (`models/96_heap_variants.nm`): `Option::map`, `and_then`,
+`map_or`, `is_some_and`, `unwrap_or_else`, `bool::then`. Still to be provided by the models: the iterator adaptors and
+consumers (`for_each`, `Iterator::map`, `filter`, `filter_map`, `try_fold`, `fold` and the rest), lifted the same way.
+
+## Returned `&mut` (WG-6441)
+
+A call whose result is a `&mut` into an argument is lowered as an alias of a place, not a call: the result is the place
+read, a write through it writes the place. Provided: `Vec::deref_mut` (the vector), `Vec::index_mut` and
+`<[T; N]>::index_mut` with an integer index (that element), and any non-generic getter of the same crate whose body
+returns a borrow of `(*self).a.b` (the field). Not yet lowered: `get_mut`, `last_mut`, `iter_mut`, the entry API, and
+getters that return a stored `&mut` field of a struct that itself holds `&mut` fields (`type:mut-reference`).
+`vec_index` by an integer is the dictionary `array T -> int -> T` of `SliceIndex` (a panic out of range).
+`mem::drop` of a guard releases its cell like the drop of a guard.

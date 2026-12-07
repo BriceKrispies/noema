@@ -354,7 +354,11 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .array e _ => do pure (.array (← tyTr c fuel e))
       | .pattern _ => refuse "type:pattern"
       | .slice e => do pure (.array (← tyTr c fuel e))
-      | .rawPtr _ _ => refuse "type:raw-pointer"
+      | .rawPtr _ e =>
+        -- a pointer to a slice or a string, which only measures it (`&raw const (fake) *s`, `PtrMetadata`), is its value
+        match c.cv.tys[e]? with
+        | some (.slice _) | some .str => tyTr c fuel e
+        | _ => refuse "type:raw-pointer"
       | .ref isMut e =>
         -- a `&mut` is only translated at the top of a local, a parameter or a captured value (`valTyIx`); nested in a
         -- type it is a stored reference, which the in-out rules do not cover

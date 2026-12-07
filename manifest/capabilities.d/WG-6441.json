@@ -27,7 +27,7 @@
   "limitations": ["a test, not a proof; usize and isize are u64 and i64"]
  },
  {
-  "capability": "Per-function agreement of translated Rust functions with the Rust build: 62 non-generic functions, 2,546 fixed-seed cases, run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)",
+  "capability": "Per-function agreement of translated Rust functions with the Rust build: 146 non-generic functions, 6,744 fixed-seed cases (with the standard-library models linked, including closures that write their captures through the heap-threading variants and returned `&mut` as place aliases), run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)",
   "status": "implemented",
   "modules": ["RustTranslate.Corpus", "RustTranslate.Eval", "RustTranslate.StdStandIn"],
   "limitations": [

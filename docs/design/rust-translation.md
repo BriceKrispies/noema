@@ -31,7 +31,7 @@ refusal (`Refusal.names`), never an approximation: the body is not translated an
 ## Coverage over the 33 crates
 
 `plugins/rust/translate/COVERAGE.txt` is the census, per crate and in total, with the count of each refusal in
-occurrences and in bodies. Over all 33 crates and the fixture crate: 47,964 bodies, 46,142 translated, 1,822 refused; 221,025 definitions
+occurrences and in bodies. Over all 33 crates and the fixture crate: 47,980 bodies, 44,281 translated, 3,699 refused with the standard-library models linked (46,142 of 47,964 before the models, when calls of the standard library were not yet typed); 196,286 definitions
 emitted; 1,397 ADTs translated, none refused. Every body that is not translated has at least one named refusal. The
 largest are `&mut` (`type:mut-reference`, `rvalue:mut-borrow`, `call:mut-reference-argument`), interior mutability
 (`type:ref-to-interior-mutable`, `rvalue:borrow-interior-mutable`, `call:instantiation-interior-mutable`), `FnMut`
@@ -57,8 +57,8 @@ What closes each group:
   `cmp`, `lt`, `le`, integer casts between all ten widths, bool, char, `u8 as char`, float to int saturating, int to
   float.
 * **Per function** (`harness/gen_harness.py`, `Corpus.lean`, `scripts/rusttranslate-agreement.sh`,
-  `harness/AGREEMENT.tsv`). 62 translated non-generic functions of the workspace (pure arithmetic, bit and alignment
-  helpers, float bit conversions, string helpers) with 2,546 fixed-seed cases (edge classes plus seeded random values),
+  `harness/AGREEMENT.tsv`). 146 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
+  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 6,744 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
   run as built by Rust (a patched copy of the workspace, function bodies untouched, wrappers appended) and on the
   reference machine under the sandbox. Identical output on every case. The run found two bugs in the test stand-ins
   for standard-library items (a strict boolean `and` reading past the end of an empty string, a prefix test before the

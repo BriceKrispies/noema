@@ -1,309 +1,318 @@
-nyn_agent        bodies 927 translated 810 refused 117 defs 5334 adts 34 (refused 0)
-    call:model-dictionary                75 occurrences, 48 bodies
+nyn_agent        bodies 927 translated 814 refused 113 defs 5358 adts 34 (refused 0)
+    call:model-dictionary                60 occurrences, 43 bodies
     call:model-mismatch                  39 occurrences, 29 bodies
-    call:returned-reference              33 occurrences, 10 bodies
+    call:returned-reference              24 occurrences, 7 bodies
     type:assoc-projection                20 occurrences, 14 bodies
     call:generic-unresolved              18 occurrences, 14 bodies
-    call:fnmut-argument                  11 occurrences, 8 bodies
+    call:heap-closure-argument           11 occurrences, 11 bodies
     const:unevaluated-type               8 occurrences, 2 bodies
-    rvalue:ptr-metadata                  4 occurrences, 2 bodies
-    rvalue:raw-pointer                   4 occurrences, 2 bodies
-    call:heap-closure-argument           2 occurrences, 2 bodies
-nyn_analysis     bodies 273 translated 255 refused 18 defs 1141 adts 18 (refused 0)
-    call:returned-reference              33 occurrences, 5 bodies
+    call:fnmut-argument                  4 occurrences, 4 bodies
+nyn_analysis     bodies 273 translated 261 refused 12 defs 1248 adts 18 (refused 0)
     call:model-mismatch                  14 occurrences, 10 bodies
-    call:model-dictionary                6 occurrences, 4 bodies
-    type:mut-reference                   5 occurrences, 1 bodies
-    rvalue:ptr-metadata                  4 occurrences, 4 bodies
-    rvalue:raw-pointer                   4 occurrences, 4 bodies
+    type:mut-reference                   7 occurrences, 1 bodies
+    call:returned-reference              6 occurrences, 1 bodies
+    call:model-dictionary                3 occurrences, 3 bodies
+    call:heap-closure-argument           1 occurrences, 1 bodies
     type:assoc-projection                1 occurrences, 1 bodies
-nyn_binding      bodies 1027 translated 918 refused 109 defs 3711 adts 28 (refused 0)
+nyn_binding      bodies 1027 translated 913 refused 114 defs 3669 adts 28 (refused 0)
     place:mut-reference-alias            72 occurrences, 19 bodies
-    call:returned-reference              63 occurrences, 13 bodies
-    call:fnmut-argument                  61 occurrences, 44 bodies
-    call:model-mismatch                  22 occurrences, 19 bodies
+    call:returned-reference              51 occurrences, 12 bodies
+    call:heap-closure-argument           38 occurrences, 31 bodies
+    call:fnmut-argument                  34 occurrences, 24 bodies
+    call:model-mismatch                  20 occurrences, 17 bodies
     type:mut-reference                   17 occurrences, 4 bodies
     call:virtual                         15 occurrences, 15 bodies
     type:assoc-projection                11 occurrences, 10 bodies
     call:model-dictionary                5 occurrences, 5 bodies
-    type:std-adt-shape                   2 occurrences, 1 bodies
     call:generic-unresolved              1 occurrences, 1 bodies
-nyn_build        bodies 1831 translated 1624 refused 207 defs 8156 adts 77 (refused 0)
-    call:returned-reference              144 occurrences, 35 bodies
-    call:fnmut-argument                  93 occurrences, 72 bodies
-    call:model-dictionary                63 occurrences, 55 bodies
+    type:std-adt-shape                   1 occurrences, 1 bodies
+nyn_build        bodies 1831 translated 1629 refused 202 defs 8144 adts 77 (refused 0)
+    call:returned-reference              99 occurrences, 27 bodies
+    call:heap-closure-argument           69 occurrences, 56 bodies
+    call:model-dictionary                62 occurrences, 54 bodies
     type:mut-reference                   42 occurrences, 7 bodies
+    call:fnmut-argument                  34 occurrences, 27 bodies
     place:mut-reference-alias            33 occurrences, 11 bodies
     call:model-mismatch                  32 occurrences, 22 bodies
     call:generic-unresolved              25 occurrences, 17 bodies
     call:virtual                         15 occurrences, 10 bodies
     type:assoc-projection                13 occurrences, 9 bodies
     term:drop-impl                       11 occurrences, 9 bodies
-    call:heap-closure-argument           8 occurrences, 8 bodies
     rvalue:cast-unsize-dyn               6 occurrences, 6 bodies
     const:unevaluated-type               3 occurrences, 1 bodies
-    rvalue:ptr-metadata                  3 occurrences, 1 bodies
-    rvalue:raw-pointer                   3 occurrences, 1 bodies
     type:std-adt-shape                   2 occurrences, 1 bodies
     const:pointer                        1 occurrences, 1 bodies
     item:no-signature                    1 occurrences, 1 bodies
     item:static                          1 occurrences, 1 bodies
-nyn_build_plan   bodies 831 translated 742 refused 89 defs 2759 adts 23 (refused 0)
-    call:fnmut-argument                  112 occurrences, 55 bodies
-    call:returned-reference              27 occurrences, 6 bodies
+nyn_build_plan   bodies 831 translated 769 refused 62 defs 2925 adts 23 (refused 0)
+    call:fnmut-argument                  28 occurrences, 20 bodies
+    call:heap-closure-argument           27 occurrences, 19 bodies
+    call:returned-reference              24 occurrences, 5 bodies
     call:model-mismatch                  23 occurrences, 16 bodies
-    call:model-dictionary                11 occurrences, 10 bodies
     call:generic-unresolved              8 occurrences, 6 bodies
+    call:model-dictionary                6 occurrences, 6 bodies
     type:mut-reference                   4 occurrences, 1 bodies
     type:assoc-projection                3 occurrences, 3 bodies
-    rvalue:ptr-metadata                  1 occurrences, 1 bodies
-    rvalue:raw-pointer                   1 occurrences, 1 bodies
-nyn_bytecode     bodies 1793 translated 1760 refused 33 defs 6669 adts 59 (refused 0)
-    call:returned-reference              36 occurrences, 4 bodies
+nyn_bytecode     bodies 1793 translated 1763 refused 30 defs 6684 adts 59 (refused 0)
+    call:returned-reference              27 occurrences, 4 bodies
     type:mut-reference                   21 occurrences, 4 bodies
     call:model-mismatch                  11 occurrences, 9 bodies
-    call:fnmut-argument                  10 occurrences, 10 bodies
-    call:model-dictionary                9 occurrences, 9 bodies
+    call:model-dictionary                8 occurrences, 8 bodies
+    call:heap-closure-argument           6 occurrences, 6 bodies
+    call:fnmut-argument                  5 occurrences, 5 bodies
     call:generic-unresolved              2 occurrences, 2 bodies
     rvalue:float-rem                     1 occurrences, 1 bodies
-    rvalue:ptr-metadata                  1 occurrences, 1 bodies
-    rvalue:raw-pointer                   1 occurrences, 1 bodies
-nyn_checking     bodies 9483 translated 8458 refused 1025 defs 38085 adts 160 (refused 0)
-    call:returned-reference              981 occurrences, 219 bodies
-    call:fnmut-argument                  916 occurrences, 618 bodies
-    type:mut-reference                   458 occurrences, 89 bodies
-    call:model-mismatch                  154 occurrences, 126 bodies
-    call:model-dictionary                92 occurrences, 78 bodies
+nyn_checking     bodies 9483 translated 8561 refused 922 defs 39045 adts 160 (refused 0)
+    call:returned-reference              864 occurrences, 199 bodies
+    call:heap-closure-argument           502 occurrences, 396 bodies
+    type:mut-reference                   448 occurrences, 78 bodies
+    call:fnmut-argument                  220 occurrences, 180 bodies
+    call:model-mismatch                  148 occurrences, 120 bodies
+    call:model-dictionary                74 occurrences, 68 bodies
     type:dyn                             55 occurrences, 4 bodies
     place:mut-reference-alias            51 occurrences, 17 bodies
     type:assoc-projection                49 occurrences, 34 bodies
     call:virtual                         29 occurrences, 21 bodies
     call:generic-unresolved              15 occurrences, 14 bodies
+    type:cell-generic                    8 occurrences, 5 bodies
     item:no-signature                    7 occurrences, 3 bodies
+    place:deref-box                      7 occurrences, 7 bodies
     type:std-adt-shape                   7 occurrences, 3 bodies
     call:effect-item                     5 occurrences, 5 bodies
     call:shim                            5 occurrences, 5 bodies
-    call:heap-closure-argument           4 occurrences, 4 bodies
     const:unevaluated-type               4 occurrences, 2 bodies
     type:std-item                        4 occurrences, 2 bodies
     rvalue:cast-unsize-dyn               3 occurrences, 3 bodies
-    rvalue:ptr-metadata                  2 occurrences, 2 bodies
-    rvalue:raw-pointer                   2 occurrences, 2 bodies
     const:pointer                        1 occurrences, 1 bodies
     item:static                          1 occurrences, 1 bodies
-nyn_comptime     bodies 2805 translated 2489 refused 316 defs 10873 adts 100 (refused 0)
-    call:fnmut-argument                  337 occurrences, 200 bodies
-    call:returned-reference              162 occurrences, 40 bodies
-    type:mut-reference                   113 occurrences, 28 bodies
+nyn_comptime     bodies 2805 translated 2528 refused 277 defs 11128 adts 100 (refused 0)
+    call:returned-reference              132 occurrences, 35 bodies
+    call:heap-closure-argument           129 occurrences, 123 bodies
+    type:mut-reference                   110 occurrences, 24 bodies
+    call:fnmut-argument                  75 occurrences, 64 bodies
     call:generic-unresolved              51 occurrences, 37 bodies
-    call:model-dictionary                28 occurrences, 27 bodies
-    call:model-mismatch                  18 occurrences, 13 bodies
+    call:model-dictionary                27 occurrences, 26 bodies
+    call:model-mismatch                  21 occurrences, 13 bodies
     type:assoc-projection                9 occurrences, 8 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
-    call:heap-closure-argument           4 occurrences, 4 bodies
+    type:cell-generic                    6 occurrences, 3 bodies
     call:virtual                         3 occurrences, 3 bodies
     item:no-signature                    2 occurrences, 2 bodies
     type:std-adt-shape                   2 occurrences, 1 bodies
     call:fnmut-adapter                   1 occurrences, 1 bodies
-nyn_effects      bodies 1111 translated 1075 refused 36 defs 3857 adts 53 (refused 0)
-    call:returned-reference              39 occurrences, 6 bodies
+nyn_effects      bodies 1111 translated 1073 refused 38 defs 3848 adts 53 (refused 0)
+    call:returned-reference              30 occurrences, 6 bodies
     call:model-mismatch                  17 occurrences, 17 bodies
     type:mut-reference                   14 occurrences, 5 bodies
-    call:fnmut-argument                  10 occurrences, 10 bodies
     place:mut-reference-alias            9 occurrences, 3 bodies
+    call:fnmut-argument                  7 occurrences, 7 bodies
     call:model-dictionary                7 occurrences, 7 bodies
+    call:heap-closure-argument           4 occurrences, 4 bodies
     type:std-adt-shape                   4 occurrences, 2 bodies
-nyn_fixtures     bodies 34 translated 34 refused 0 defs 217 adts 3 (refused 0)
-nyn_hir          bodies 1223 translated 1104 refused 119 defs 4566 adts 35 (refused 0)
+nyn_fixtures     bodies 50 translated 49 refused 1 defs 312 adts 4 (refused 0)
+    type:mut-reference                   1 occurrences, 1 bodies
+nyn_hir          bodies 1223 translated 1132 refused 91 defs 4865 adts 35 (refused 0)
     type:mut-reference                   98 occurrences, 6 bodies
-    call:fnmut-argument                  93 occurrences, 61 bodies
-    call:returned-reference              90 occurrences, 21 bodies
-    call:model-dictionary                29 occurrences, 26 bodies
-    rvalue:ptr-metadata                  9 occurrences, 8 bodies
-    rvalue:raw-pointer                   9 occurrences, 8 bodies
+    call:fnmut-argument                  51 occurrences, 34 bodies
+    call:returned-reference              42 occurrences, 10 bodies
+    call:heap-closure-argument           33 occurrences, 31 bodies
+    call:model-dictionary                9 occurrences, 9 bodies
     call:model-mismatch                  6 occurrences, 6 bodies
     call:shim                            6 occurrences, 6 bodies
     call:generic-unresolved              2 occurrences, 2 bodies
     item:unbound-local                   2 occurrences, 2 bodies
+    place:deref-box                      2 occurrences, 2 bodies
     call:effect-item                     1 occurrences, 1 bodies
-nyn_indexing     bodies 78 translated 66 refused 12 defs 222 adts 2 (refused 0)
+    type:cell-generic                    1 occurrences, 1 bodies
+nyn_indexing     bodies 78 translated 65 refused 13 defs 217 adts 2 (refused 0)
     call:returned-reference              9 occurrences, 2 bodies
-    call:fnmut-argument                  7 occurrences, 5 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
+    call:heap-closure-argument           5 occurrences, 5 bodies
+    call:fnmut-argument                  3 occurrences, 2 bodies
     call:model-mismatch                  3 occurrences, 2 bodies
     call:virtual                         2 occurrences, 2 bodies
     type:assoc-projection                2 occurrences, 2 bodies
-    call:heap-closure-argument           1 occurrences, 1 bodies
     call:model-dictionary                1 occurrences, 1 bodies
-nyn_kernel       bodies 1549 translated 1493 refused 56 defs 5828 adts 80 (refused 0)
+nyn_kernel       bodies 1549 translated 1495 refused 54 defs 5837 adts 80 (refused 0)
     type:cell-generic                    29 occurrences, 4 bodies
     call:model-mismatch                  24 occurrences, 14 bodies
     call:generic-unresolved              23 occurrences, 19 bodies
     call:model-dictionary                13 occurrences, 13 bodies
     call:returned-reference              9 occurrences, 3 bodies
-    call:fnmut-argument                  4 occurrences, 4 bodies
+    call:heap-closure-argument           4 occurrences, 4 bodies
     place:mut-reference-alias            3 occurrences, 1 bodies
     type:assoc-projection                3 occurrences, 3 bodies
-    call:heap-closure-argument           2 occurrences, 2 bodies
     type:mut-reference                   2 occurrences, 2 bodies
     call:model-arity                     1 occurrences, 1 bodies
     const:fn-item-std-value              1 occurrences, 1 bodies
-nyn_lexing       bodies 117 translated 110 refused 7 defs 440 adts 5 (refused 0)
+nyn_lexing       bodies 117 translated 109 refused 8 defs 426 adts 5 (refused 0)
     call:model-mismatch                  7 occurrences, 6 bodies
     call:fnmut-argument                  2 occurrences, 2 bodies
-nyn_link         bodies 73 translated 61 refused 12 defs 368 adts 4 (refused 0)
+    call:heap-closure-argument           1 occurrences, 1 bodies
+nyn_link         bodies 73 translated 60 refused 13 defs 360 adts 4 (refused 0)
     call:generic-unresolved              9 occurrences, 9 bodies
     call:model-mismatch                  4 occurrences, 3 bodies
-    call:fnmut-argument                  3 occurrences, 2 bodies
-nyn_llvm         bodies 969 translated 813 refused 156 defs 4844 adts 23 (refused 0)
-    call:fnmut-argument                  135 occurrences, 91 bodies
+    call:heap-closure-argument           2 occurrences, 2 bodies
+nyn_llvm         bodies 969 translated 822 refused 147 defs 5081 adts 23 (refused 0)
     call:model-mismatch                  78 occurrences, 46 bodies
-    call:model-dictionary                52 occurrences, 33 bodies
-    call:returned-reference              24 occurrences, 8 bodies
+    call:fnmut-argument                  63 occurrences, 60 bodies
+    call:model-dictionary                45 occurrences, 31 bodies
+    call:heap-closure-argument           35 occurrences, 32 bodies
+    call:returned-reference              18 occurrences, 6 bodies
     type:mut-reference                   10 occurrences, 2 bodies
     call:virtual                         2 occurrences, 2 bodies
-    rvalue:ptr-metadata                  1 occurrences, 1 bodies
-    rvalue:raw-pointer                   1 occurrences, 1 bodies
-nyn_lowering     bodies 7783 translated 6843 refused 940 defs 28760 adts 107 (refused 0)
-    call:fnmut-argument                  1341 occurrences, 786 bodies
-    call:returned-reference              498 occurrences, 109 bodies
-    type:mut-reference                   195 occurrences, 38 bodies
-    type:dyn                             178 occurrences, 18 bodies
+    type:cell-generic                    1 occurrences, 1 bodies
+nyn_lowering     bodies 7783 translated 7233 refused 550 defs 33250 adts 107 (refused 0)
+    call:returned-reference              399 occurrences, 99 bodies
+    call:heap-closure-argument           366 occurrences, 300 bodies
+    type:mut-reference                   192 occurrences, 35 bodies
+    type:dyn                             179 occurrences, 18 bodies
+    call:fnmut-argument                  177 occurrences, 151 bodies
     place:mut-reference-alias            126 occurrences, 40 bodies
-    call:model-mismatch                  62 occurrences, 58 bodies
+    call:model-mismatch                  58 occurrences, 54 bodies
     call:virtual                         33 occurrences, 30 bodies
-    call:model-dictionary                29 occurrences, 25 bodies
+    call:model-dictionary                20 occurrences, 20 bodies
     type:assoc-projection                11 occurrences, 10 bodies
     item:unbound-local                   7 occurrences, 7 bodies
-    rvalue:ptr-metadata                  5 occurrences, 3 bodies
-    rvalue:raw-pointer                   5 occurrences, 3 bodies
     type:std-item                        3 occurrences, 2 bodies
     call:effect-item                     2 occurrences, 2 bodies
     call:generic-unresolved              2 occurrences, 1 bodies
-    call:heap-closure-argument           1 occurrences, 1 bodies
     call:shim                            1 occurrences, 1 bodies
     const:pointer                        1 occurrences, 1 bodies
     item:static                          1 occurrences, 1 bodies
     rvalue:cast-unsize-dyn               1 occurrences, 1 bodies
+    type:cell-generic                    1 occurrences, 1 bodies
 nyn_manifest     bodies 533 translated 475 refused 58 defs 1964 adts 30 (refused 0)
     call:generic-unresolved              31 occurrences, 27 bodies
     call:model-mismatch                  18 occurrences, 12 bodies
-    call:fnmut-argument                  11 occurrences, 10 bodies
     call:model-dictionary                11 occurrences, 11 bodies
     call:returned-reference              9 occurrences, 3 bodies
+    call:fnmut-argument                  8 occurrences, 7 bodies
+    call:heap-closure-argument           2 occurrences, 2 bodies
     type:assoc-projection                1 occurrences, 1 bodies
-nyn_mir          bodies 1809 translated 1759 refused 50 defs 6950 adts 78 (refused 0)
-    call:returned-reference              105 occurrences, 15 bodies
+    type:cell-generic                    1 occurrences, 1 bodies
+nyn_mir          bodies 1809 translated 1762 refused 47 defs 6987 adts 78 (refused 0)
+    call:returned-reference              78 occurrences, 14 bodies
     type:mut-reference                   58 occurrences, 13 bodies
-    call:fnmut-argument                  23 occurrences, 22 bodies
     call:model-mismatch                  19 occurrences, 17 bodies
+    call:heap-closure-argument           12 occurrences, 12 bodies
+    call:fnmut-argument                  9 occurrences, 9 bodies
     call:model-dictionary                2 occurrences, 2 bodies
     type:std-adt-shape                   2 occurrences, 1 bodies
+    place:deref-box                      1 occurrences, 1 bodies
 nyn_object       bodies 90 translated 76 refused 14 defs 261 adts 3 (refused 0)
     call:model-mismatch                  11 occurrences, 10 bodies
     type:std-adt-shape                   7 occurrences, 4 bodies
     call:model-dictionary                1 occurrences, 1 bodies
-nyn_optimize     bodies 2042 translated 1791 refused 251 defs 7881 adts 50 (refused 0)
-    call:returned-reference              390 occurrences, 66 bodies
-    call:fnmut-argument                  259 occurrences, 161 bodies
+nyn_optimize     bodies 2042 translated 1833 refused 209 defs 8193 adts 50 (refused 0)
+    call:returned-reference              258 occurrences, 51 bodies
     type:mut-reference                   129 occurrences, 28 bodies
-    call:model-mismatch                  41 occurrences, 37 bodies
-    call:model-dictionary                28 occurrences, 24 bodies
+    call:heap-closure-argument           112 occurrences, 91 bodies
+    call:fnmut-argument                  85 occurrences, 56 bodies
+    call:model-mismatch                  37 occurrences, 36 bodies
     call:virtual                         21 occurrences, 19 bodies
     place:mut-reference-alias            21 occurrences, 7 bodies
+    call:model-dictionary                15 occurrences, 14 bodies
     term:drop-impl                       13 occurrences, 1 bodies
     type:std-adt-shape                   10 occurrences, 4 bodies
     type:assoc-projection                2 occurrences, 2 bodies
-nyn_parsing      bodies 838 translated 776 refused 62 defs 3174 adts 6 (refused 0)
-    call:fnmut-argument                  99 occurrences, 59 bodies
-    call:returned-reference              21 occurrences, 3 bodies
+nyn_parsing      bodies 838 translated 789 refused 49 defs 3323 adts 6 (refused 0)
+    call:fnmut-argument                  40 occurrences, 22 bodies
+    call:heap-closure-argument           34 occurrences, 28 bodies
+    call:returned-reference              12 occurrences, 2 bodies
     type:mut-reference                   8 occurrences, 2 bodies
     call:model-mismatch                  4 occurrences, 4 bodies
     call:model-dictionary                1 occurrences, 1 bodies
 nyn_patching     bodies 102 translated 83 refused 19 defs 478 adts 3 (refused 0)
     call:model-dictionary                17 occurrences, 10 bodies
     call:model-mismatch                  9 occurrences, 7 bodies
-    call:fnmut-argument                  2 occurrences, 2 bodies
-nyn_pipeline     bodies 2680 translated 2381 refused 299 defs 9410 adts 80 (refused 0)
-    call:returned-reference              276 occurrences, 65 bodies
-    type:mut-reference                   214 occurrences, 23 bodies
-    call:fnmut-argument                  164 occurrences, 124 bodies
+    call:fnmut-argument                  1 occurrences, 1 bodies
+    call:heap-closure-argument           1 occurrences, 1 bodies
+nyn_pipeline     bodies 2680 translated 2405 refused 275 defs 9580 adts 80 (refused 0)
+    type:mut-reference                   218 occurrences, 23 bodies
+    call:returned-reference              216 occurrences, 49 bodies
+    call:heap-closure-argument           137 occurrences, 104 bodies
     call:virtual                         91 occurrences, 26 bodies
-    call:heap-closure-argument           49 occurrences, 36 bodies
+    call:fnmut-argument                  46 occurrences, 41 bodies
     call:model-dictionary                38 occurrences, 37 bodies
     term:drop-impl                       36 occurrences, 31 bodies
-    call:model-mismatch                  30 occurrences, 26 bodies
     place:mut-reference-alias            30 occurrences, 10 bodies
+    call:model-mismatch                  29 occurrences, 25 bodies
     type:assoc-projection                20 occurrences, 15 bodies
     call:generic-unresolved              15 occurrences, 13 bodies
     rvalue:cast-unsize-dyn               8 occurrences, 8 bodies
-    type:std-adt-shape                   5 occurrences, 3 bodies
+    type:cell-generic                    7 occurrences, 4 bodies
+    type:std-adt-shape                   3 occurrences, 3 bodies
     call:shim                            2 occurrences, 1 bodies
-    type:cell-generic                    2 occurrences, 1 bodies
     call:foreign                         1 occurrences, 1 bodies
     item:unbound-local                   1 occurrences, 1 bodies
-nyn_query        bodies 319 translated 283 refused 36 defs 981 adts 16 (refused 0)
-    call:returned-reference              57 occurrences, 14 bodies
+    place:deref-box                      1 occurrences, 1 bodies
+nyn_query        bodies 319 translated 285 refused 34 defs 990 adts 16 (refused 0)
+    call:returned-reference              48 occurrences, 11 bodies
     type:mut-reference                   25 occurrences, 7 bodies
-    call:fnmut-argument                  20 occurrences, 19 bodies
+    call:heap-closure-argument           13 occurrences, 13 bodies
     call:generic-unresolved              10 occurrences, 6 bodies
     place:mut-reference-alias            9 occurrences, 3 bodies
+    call:fnmut-argument                  6 occurrences, 6 bodies
     type:assoc-projection                6 occurrences, 4 bodies
     call:model-dictionary                2 occurrences, 2 bodies
     call:model-mismatch                  2 occurrences, 2 bodies
     type:std-item                        1 occurrences, 1 bodies
-nyn_reflect      bodies 1091 translated 1013 refused 78 defs 4810 adts 56 (refused 0)
-    call:returned-reference              72 occurrences, 14 bodies
-    call:fnmut-argument                  33 occurrences, 26 bodies
+nyn_reflect      bodies 1091 translated 1020 refused 71 defs 4887 adts 56 (refused 0)
+    call:returned-reference              33 occurrences, 5 bodies
     type:mut-reference                   24 occurrences, 6 bodies
     call:model-dictionary                21 occurrences, 20 bodies
+    call:heap-closure-argument           16 occurrences, 16 bodies
     call:generic-unresolved              13 occurrences, 12 bodies
+    call:fnmut-argument                  9 occurrences, 6 bodies
     call:model-mismatch                  9 occurrences, 8 bodies
     type:assoc-projection                6 occurrences, 6 bodies
-nyn_reporting    bodies 167 translated 158 refused 9 defs 1083 adts 4 (refused 0)
+nyn_reporting    bodies 167 translated 159 refused 8 defs 1088 adts 4 (refused 0)
     call:model-dictionary                6 occurrences, 6 bodies
-    call:fnmut-argument                  1 occurrences, 1 bodies
+    call:heap-closure-argument           1 occurrences, 1 bodies
     call:model-mismatch                  1 occurrences, 1 bodies
     type:assoc-projection                1 occurrences, 1 bodies
-nyn_semantics    bodies 1516 translated 1430 refused 86 defs 5847 adts 64 (refused 0)
-    call:returned-reference              132 occurrences, 22 bodies
-    call:fnmut-argument                  67 occurrences, 51 bodies
+nyn_semantics    bodies 1516 translated 1458 refused 58 defs 6069 adts 64 (refused 0)
+    call:returned-reference              90 occurrences, 16 bodies
     type:mut-reference                   63 occurrences, 15 bodies
-    call:model-mismatch                  12 occurrences, 12 bodies
-    call:model-dictionary                11 occurrences, 11 bodies
-    rvalue:ptr-metadata                  10 occurrences, 2 bodies
-    rvalue:raw-pointer                   10 occurrences, 2 bodies
+    call:fnmut-argument                  23 occurrences, 18 bodies
+    call:heap-closure-argument           18 occurrences, 18 bodies
+    call:model-mismatch                  11 occurrences, 11 bodies
+    call:model-dictionary                6 occurrences, 6 bodies
     call:generic-unresolved              2 occurrences, 2 bodies
     type:assoc-projection                2 occurrences, 2 bodies
     call:virtual                         1 occurrences, 1 bodies
     item:no-signature                    1 occurrences, 1 bodies
-nyn_source       bodies 286 translated 252 refused 34 defs 952 adts 14 (refused 0)
+    place:deref-box                      1 occurrences, 1 bodies
+nyn_source       bodies 286 translated 254 refused 32 defs 963 adts 14 (refused 0)
     call:model-mismatch                  21 occurrences, 16 bodies
     call:returned-reference              18 occurrences, 2 bodies
     type:mut-reference                   15 occurrences, 5 bodies
-    call:fnmut-argument                  8 occurrences, 6 bodies
     call:generic-unresolved              8 occurrences, 6 bodies
     call:model-dictionary                7 occurrences, 7 bodies
+    call:fnmut-argument                  4 occurrences, 3 bodies
+    call:heap-closure-argument           3 occurrences, 3 bodies
 nyn_spirv        bodies 323 translated 321 refused 2 defs 709 adts 15 (refused 0)
     call:returned-reference              3 occurrences, 1 bodies
-    call:fnmut-argument                  2 occurrences, 2 bodies
-    call:model-dictionary                2 occurrences, 1 bodies
+    call:fnmut-argument                  1 occurrences, 1 bodies
+    call:heap-closure-argument           1 occurrences, 1 bodies
 nyn_syntax       bodies 326 translated 306 refused 20 defs 889 adts 11 (refused 0)
     call:returned-reference              24 occurrences, 3 bodies
     type:mut-reference                   17 occurrences, 6 bodies
-    call:fnmut-argument                  8 occurrences, 4 bodies
+    call:fnmut-argument                  6 occurrences, 3 bodies
     item:no-signature                    6 occurrences, 6 bodies
     call:model-mismatch                  4 occurrences, 4 bodies
     call:generic-unresolved              2 occurrences, 1 bodies
+    call:heap-closure-argument           2 occurrences, 2 bodies
     type:assoc-projection                1 occurrences, 1 bodies
 nyn_target       bodies 293 translated 292 refused 1 defs 1015 adts 18 (refused 0)
     call:model-mismatch                  1 occurrences, 1 bodies
-nyn_telemetry    bodies 2141 translated 2020 refused 121 defs 9948 adts 105 (refused 0)
-    call:returned-reference              39 occurrences, 10 bodies
-    call:model-dictionary                25 occurrences, 24 bodies
-    call:heap-closure-argument           24 occurrences, 23 bodies
+nyn_telemetry    bodies 2141 translated 2030 refused 111 defs 10054 adts 105 (refused 0)
+    call:heap-closure-argument           26 occurrences, 25 bodies
+    call:model-dictionary                19 occurrences, 19 bodies
     call:model-mismatch                  19 occurrences, 19 bodies
     item:const-heap                      17 occurrences, 17 bodies
+    call:returned-reference              12 occurrences, 3 bodies
     call:virtual                         9 occurrences, 6 bodies
     type:mut-reference                   9 occurrences, 3 bodies
     const:pointer                        7 occurrences, 5 bodies
@@ -311,47 +320,45 @@ nyn_telemetry    bodies 2141 translated 2020 refused 121 defs 9948 adts 105 (ref
     item:static                          6 occurrences, 6 bodies
     place:mut-reference-alias            6 occurrences, 2 bodies
     call:generic-unresolved              5 occurrences, 5 bodies
-    call:fnmut-argument                  3 occurrences, 3 bodies
+    call:fnmut-argument                  2 occurrences, 2 bodies
     type:raw-pointer                     2 occurrences, 2 bodies
     type:std-adt-shape                   2 occurrences, 1 bodies
     call:foreign                         1 occurrences, 1 bodies
     call:model-arity                     1 occurrences, 1 bodies
     rvalue:borrow-interior-mutable       1 occurrences, 1 bodies
     type:ref-to-interior-mutable         1 occurrences, 1 bodies
-nyn_typing       bodies 1501 translated 1433 refused 68 defs 6313 adts 33 (refused 0)
-    call:returned-reference              30 occurrences, 4 bodies
-    call:model-dictionary                22 occurrences, 21 bodies
-    rvalue:ptr-metadata                  20 occurrences, 19 bodies
-    rvalue:raw-pointer                   20 occurrences, 19 bodies
-    call:fnmut-argument                  19 occurrences, 18 bodies
+nyn_typing       bodies 1501 translated 1457 refused 44 defs 6439 adts 33 (refused 0)
+    call:returned-reference              21 occurrences, 4 bodies
+    call:heap-closure-argument           14 occurrences, 14 bodies
+    call:model-dictionary                12 occurrences, 12 bodies
     call:model-mismatch                  12 occurrences, 9 bodies
     type:mut-reference                   12 occurrences, 3 bodies
+    call:fnmut-argument                  6 occurrences, 6 bodies
     item:no-signature                    3 occurrences, 3 bodies
     call:virtual                         2 occurrences, 2 bodies
     type:assoc-projection                1 occurrences, 1 bodies
-TOTAL bodies 47964 translated 43504 refused 4460 defs 188495 adts 1397 (refused 0)
-    call:fnmut-argument                  3854 occurrences, 2476 bodies
-    call:returned-reference              3324 occurrences, 703 bodies
-    type:mut-reference                   1553 occurrences, 298 bodies
-    call:model-mismatch                  727 occurrences, 581 bodies
-    call:model-dictionary                614 occurrences, 519 bodies
+TOTAL bodies 47980 translated 44281 refused 3699 defs 196286 adts 1398 (refused 0)
+    call:returned-reference              2556 occurrences, 580 bodies
+    call:heap-closure-argument           1625 occurrences, 1353 bodies
+    type:mut-reference                   1544 occurrences, 281 bodies
+    call:fnmut-argument                  949 occurrences, 761 bodies
+    call:model-mismatch                  712 occurrences, 566 bodies
+    call:model-dictionary                498 occurrences, 442 bodies
     place:mut-reference-alias            372 occurrences, 117 bodies
     call:generic-unresolved              242 occurrences, 194 bodies
-    type:dyn                             233 occurrences, 22 bodies
+    type:dyn                             234 occurrences, 22 bodies
     call:virtual                         223 occurrences, 137 bodies
     type:assoc-projection                162 occurrences, 127 bodies
-    call:heap-closure-argument           95 occurrences, 81 bodies
-    rvalue:ptr-metadata                  60 occurrences, 44 bodies
-    rvalue:raw-pointer                   60 occurrences, 44 bodies
     term:drop-impl                       60 occurrences, 41 bodies
-    type:std-adt-shape                   43 occurrences, 21 bodies
-    type:cell-generic                    31 occurrences, 5 bodies
+    type:cell-generic                    54 occurrences, 20 bodies
+    type:std-adt-shape                   40 occurrences, 21 bodies
     item:no-signature                    20 occurrences, 16 bodies
     rvalue:cast-unsize-dyn               18 occurrences, 18 bodies
     item:const-heap                      17 occurrences, 17 bodies
     const:unevaluated-type               15 occurrences, 5 bodies
     call:effect-item                     14 occurrences, 12 bodies
     call:shim                            14 occurrences, 13 bodies
+    place:deref-box                      12 occurrences, 12 bodies
     const:pointer                        10 occurrences, 8 bodies
     item:unbound-local                   10 occurrences, 10 bodies
     item:static                          9 occurrences, 9 bodies
@@ -364,4 +371,504 @@ TOTAL bodies 47964 translated 43504 refused 4460 defs 188495 adts 1397 (refused 
     rvalue:borrow-interior-mutable       1 occurrences, 1 bodies
     rvalue:float-rem                     1 occurrences, 1 bodies
     type:ref-to-interior-mutable         1 occurrences, 1 bodies
+    675 call:heap-closure-argument | core::iter::traits::iterator::Iterator::for_each
+    625 call:fnmut-argument | core::iter::traits::iterator::Iterator::for_each
+    468 call:returned-reference | core::iter::traits::iterator::Iterator::map
+    417 call:returned-reference | core::option::{impl#10}::into_iter
+    324 call:returned-reference | core::slice::{impl#0}::get_mut
+    234 type:dyn | dyn FnMut
+    184 call:generic-unresolved | core::convert::Into::into
+    171 type:mut-reference | nyn_semantics::arena::TypeArena<>
+    164 type:mut-reference | nyn_checking::environment::UnitTypes<>
+    160 call:heap-closure-argument | core::iter::traits::iterator::Iterator::map
+    141 call:returned-reference | alloc::collections::btree::map::entry::{impl#7}::or_default
+    138 call:model-dictionary | core::option::{impl#0}::as_deref: 1 of 1 dictionaries
+    133 call:model-dictionary | alloc::slice::{impl#0}::join: 1 of 1 dictionaries
+    129 call:returned-reference | core::iter::traits::iterator::Iterator::filter_map
+    108 call:returned-reference | nyn_checking::body::{impl#2}::facts_mut
+    102 call:returned-reference | alloc::collections::btree::map::entry::{impl#6}::or_insert
+    96 type:mut-reference | nyn_checking::types::TypeLowering<>
+    84 type:mut-reference | nyn_hir::function::HirBuilder<>
+    80 call:virtual | no implementation of nyn_telemetry::record::Sink::add for nyn_telemetry::recorder::Recorder<nyn_agent::cost::Frozen<>>
+    75 call:returned-reference | nyn_checking::types::generics::{impl#0}::instantiation_mut
+    75 call:returned-reference | nyn_checking::types::{impl#3}::arena_mut
+    74 call:fnmut-argument | core::slice::iter::{impl#171}::for_each
+    74 type:mut-reference | nyn_mir::build::MirBuilder<>
+    70 call:heap-closure-argument | core::option::{impl#0}::or_else
+    66 call:returned-reference | core::iter::traits::iterator::Iterator::filter
+    64 call:fnmut-argument | core::iter::traits::iterator::Iterator::map
+    64 call:heap-closure-argument | core::slice::iter::{impl#171}::for_each
+    56 call:heap-closure-argument | core::iter::traits::iterator::Iterator::filter_map
+    54 call:returned-reference | alloc::collections::btree::map::entry::{impl#6}::or_insert_with
+    51 call:heap-closure-argument | core::bool::{impl#0}::then
+    48 call:model-dictionary | core::iter::traits::iterator::Iterator::sum: 1 of 1 dictionaries
+    48 call:returned-reference | core::option::{impl#0}::and_then
+    46 call:heap-closure-argument | core::option::{impl#0}::map
+    45 call:heap-closure-argument | core::option::{impl#0}::and_then
+    45 call:model-mismatch | core::str::{impl#0}::strip_prefix: model [rust.std.h.Pat[], str] arguments [str, char]
+    45 call:returned-reference | alloc::collections::btree::map::{impl#20}::get_mut
+    45 type:mut-reference | nyn_comptime::heap::HeapObject<>
+    44 call:heap-closure-argument | core::iter::traits::iterator::Iterator::try_fold
+    43 call:virtual | a mutable receiver
+    43 call:virtual | no implementation of nyn_kernel::storage::Namer::text for nyn_kernel::storage::ForkedNames<>
+    43 type:mut-reference | bool
+    42 call:heap-closure-argument | nyn_kernel::select_with
+    40 call:heap-closure-argument | core::iter::traits::iterator::Iterator::flat_map
+    39 call:returned-reference | core::iter::traits::iterator::Iterator::flat_map
+    37 call:model-mismatch | core::str::{impl#0}::split: model [rust.std.h.Pat[], str] arguments [str, char]
+    35 call:model-dictionary | core::array::{impl#15}::index: 1 of 1 dictionaries
+    34 call:model-mismatch | core::str::{impl#0}::starts_with: model [rust.std.h.Pat[], str] arguments [str, char]
+    34 call:model-mismatch | core::str::{impl#0}::starts_with: model [rust.std.h.Pat[], str] arguments [str, str]
+    34 type:mut-reference | u32
+    32 type:mut-reference | core::option::Option<&mut bool>
+    32 type:mut-reference | core::option::Option<&mut u32>
+    31 type:cell-generic | T
+    31 type:std-adt-shape | core::slice::iter::IterMut
+    30 call:fnmut-argument | core::iter::traits::iterator::Iterator::filter
+    30 call:returned-reference | core::slice::{impl#0}::last_mut
+    30 call:returned-reference | nyn_kernel::storage::{impl#0}::get_mut
+    30 place:mut-reference-alias | local 10 built from another value
+    29 call:heap-closure-argument | core::option::{impl#0}::map_or_else
+    27 call:returned-reference | nyn_comptime::vm::{impl#1}::heap_mut
+    27 place:mut-reference-alias | local 8 built from another value
+    26 call:model-dictionary | core::fmt::rt::{impl#0}::new_lower_hex: 1 of 1 dictionaries
+    26 type:mut-reference | usize
+    25 call:heap-closure-argument | core::iter::traits::iterator::Iterator::filter
+    25 call:heap-closure-argument | core::iter::traits::iterator::Iterator::fold
+    25 call:heap-closure-argument | core::option::{impl#0}::is_some_and
+    24 call:returned-reference | core::iter::sources::from_fn::from_fn
+    24 place:mut-reference-alias | local 6 built from another value
+    24 type:mut-reference | core::option::Option<&mut usize>
+    23 type:mut-reference | nyn_comptime::declaration::DeclarationDraft<>
+    23 type:mut-reference | u64
+    21 call:heap-closure-argument | core::slice::iter::{impl#171}::fold
+    21 call:model-dictionary | core::str::traits::{impl#4}::index: 1 of 1 dictionaries
+    21 call:model-dictionary | core::str::{impl#0}::parse: 1 of 1 dictionaries
+    21 call:model-mismatch | core::str::{impl#0}::split_once: model [rust.std.h.Pat[], str] arguments [str, char]
+    21 call:returned-reference | nyn_checking::body::{impl#2}::part_moves_mut
+    21 place:mut-reference-alias | local 4 built from another value
+    20 call:fnmut-argument | core::iter::traits::iterator::Iterator::filter_map
+    20 call:model-mismatch | core::str::{impl#0}::strip_prefix: model [rust.std.h.Pat[], str] arguments [str, str]
+    20 type:mut-reference | nyn_optimize::form::Block<>
+    18 call:model-dictionary | core::iter::traits::iterator::Iterator::unzip: 2 of 2 dictionaries
+    18 call:model-mismatch | core::str::{impl#0}::strip_suffix: model [rust.std.h.Pat[], str] arguments [str, char]
+    18 call:returned-reference | core::fmt::builders::{impl#3}::field
+    18 call:returned-reference | core::option::{impl#0}::get_or_insert_with
+    18 place:mut-reference-alias | local 12 built from another value
+    18 place:mut-reference-alias | local 13 built from another value
+    18 type:mut-reference | core::option::Option<&mut u64>
+    17 call:generic-unresolved | core::iter::traits::collect::IntoIterator::into_iter
+    17 rvalue:cast-unsize-dyn | a mutable reference to a trait object
+    17 type:mut-reference | nyn_lowering::spv_control::Frame<>
+    16 call:fnmut-argument | core::option::{impl#0}::map_or_else
+    16 call:model-mismatch | core::iter::traits::iterator::Iterator::filter: model [rust.std.h.Iter['0], ('0 -[]-> bool)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> bool)]
+    16 call:model-mismatch | core::str::{impl#0}::trim_start_matches: model [rust.std.h.Pat[], str] arguments [str, char]
+    15 call:model-mismatch | core::str::{impl#0}::contains: model [rust.std.h.Pat[], str] arguments [str, char]
+    15 call:model-mismatch | core::str::{impl#0}::contains: model [rust.std.h.Pat[], str] arguments [str, str]
+    15 call:model-mismatch | core::str::{impl#0}::ends_with: model [rust.std.h.Pat[], str] arguments [str, char]
+    15 call:returned-reference | core::array::{impl#16}::index_mut
+    15 call:returned-reference | core::iter::traits::iterator::Iterator::map_while
+    15 call:returned-reference | core::option::{impl#0}::as_mut
+    15 call:returned-reference | core::option::{impl#0}::zip
+    15 call:returned-reference | nyn_comptime::vm::{impl#1}::budget_mut
+    15 place:mut-reference-alias | local 11 built from another value
+    15 place:mut-reference-alias | local 5 built from another value
+    15 type:mut-reference | u8
+    14 call:fnmut-argument | core::option::{impl#0}::and_then: result type
+    14 call:shim | 8 core::clone::Clone::clone
+    14 type:mut-reference | core::option::Option<&mut nyn_optimize::form::Block<>>
+    13 type:mut-reference | nyn_semantics::access::AccessSummary<>
+    12 call:fnmut-argument | core::option::{impl#0}::filter
+    12 call:heap-closure-argument | alloc::vec::into_iter::{impl#6}::fold
+    12 call:heap-closure-argument | core::iter::adapters::enumerate::{impl#1}::fold
+    12 call:returned-reference | core::cell::{impl#31}::borrow
+    12 call:returned-reference | core::cell::{impl#31}::borrow_mut
+    12 call:returned-reference | core::cell::{impl#55}::deref_mut
+    12 call:returned-reference | core::iter::traits::iterator::Iterator::chain
+    12 call:returned-reference | core::iter::traits::iterator::Iterator::zip
+    12 call:returned-reference | nyn_comptime::vm::{impl#1}::quotations_mut
+    12 place:mut-reference-alias | local 18 built from another value
+    12 place:mut-reference-alias | local 30 built from another value
+    12 place:mut-reference-alias | local 9 built from another value
+    12 type:mut-reference | core::option::Option<&mut nyn_lowering::spv_control::Frame<>>
+    12 type:mut-reference | nyn_build::backend::Attempt<>
+    11 call:generic-unresolved | core::iter::traits::iterator::Iterator::collect
+    11 type:mut-reference | (alloc::vec::Vec<nyn_pipeline::compilation::CheckedFunction<>, alloc::alloc::Global<>>, nyn_kernel::report::Diagnostics<>)
+    11 type:mut-reference | nyn_lowering::emit::LocalHome<>
+    10 call:heap-closure-argument | core::option::{impl#0}::unwrap_or_else
+    10 call:model-dictionary | core::iter::traits::iterator::Iterator::try_fold: 1 of 1 dictionaries
+    10 call:model-mismatch | alloc::slice::{impl#0}::concat: model [('0 -[]-> '0)] arguments [array[str]]
+    10 call:model-mismatch | alloc::str::{impl#5}::replace: model [str, rust.std.h.Pat[], str] arguments [str, char, str]
+    10 call:model-mismatch | alloc::str::{impl#5}::replace: model [str, rust.std.h.Pat[], str] arguments [str, str, str]
+    10 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[u8], rust.std.core::ops::range::Range[u64]]
+    10 type:mut-reference | core::option::Option<&mut nyn_checking::body::facts::Resolved<>>
+    9 call:fnmut-argument | core::iter::traits::iterator::Iterator::any
+    9 call:model-mismatch | core::iter::traits::iterator::Iterator::rev: model [rust.std.h.Iter['0]] arguments [rust.std.core::ops::range::Range[u64]]
+    9 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_kernel::identity::TypeId[]], rust.std.core::ops::range::RangeFrom[u64]]
+    9 call:model-mismatch | core::str::{impl#0}::get: model [(str -[]-> rust.std.core::option::Option[str]), str] arguments [str, rust.std.core::ops::range::Range[u64]]
+    9 call:model-mismatch | core::str::{impl#0}::rsplit: model [rust.std.h.Pat[], str] arguments [str, char]
+    9 call:model-mismatch | core::str::{impl#0}::trim_end_matches: model [rust.std.h.Pat[], str] arguments [str, char]
+    9 call:model-mismatch | core::str::{impl#0}::trim_matches: model [rust.std.h.Pat[], str] arguments [str, char]
+    9 call:returned-reference | core::iter::traits::iterator::Iterator::flatten
+    9 call:returned-reference | core::iter::traits::iterator::Iterator::take
+    9 call:returned-reference | core::option::{impl#0}::filter
+    9 call:returned-reference | core::slice::{impl#0}::iter
+    9 call:returned-reference | nyn_checking::body::{impl#2}::state_mut
+    9 place:mut-reference-alias | local 14 built from another value
+    9 place:mut-reference-alias | local 15 built from another value
+    9 place:mut-reference-alias | local 16 built from another value
+    9 place:mut-reference-alias | local 22 built from another value
+    9 place:mut-reference-alias | local 3 built from another value
+    9 place:mut-reference-alias | local 7 built from another value
+    9 type:mut-reference | alloc::collections::btree::set::BTreeSet<alloc::string::String<>, alloc::alloc::Global<>>
+    9 type:mut-reference | alloc::vec::Vec<nyn_mir::ids::BlockId<>, alloc::alloc::Global<>>
+    9 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<usize, alloc::alloc::Global<>>>
+    9 type:mut-reference | core::option::Option<&mut nyn_lowering::emit::LocalHome<>>
+    9 type:mut-reference | core::option::Option<&mut nyn_semantics::access::AccessSummary<>>
+    9 type:mut-reference | nyn_source::SourceFile<>
+    9 type:mut-reference | nyn_syntax::tree::Node<>
+    8 call:fnmut-argument | core::array::{impl#24}::map
+    8 call:fnmut-argument | core::iter::traits::iterator::Iterator::scan
+    8 call:heap-closure-argument | core::option::{impl#0}::map_or
+    8 call:model-dictionary | core::array::from_fn: 1 of 1 dictionaries
+    8 call:virtual | no implementation of nyn_checking::body::growth::Growing::arena for nyn_checking::body::growth::Growable<>
+    8 type:mut-reference | alloc::vec::Vec<nyn_semantics::access::AccessRoot<>, alloc::alloc::Global<>>
+    8 type:mut-reference | alloc::vec::Vec<usize, alloc::alloc::Global<>>
+    8 type:mut-reference | core::option::Option<&mut [u8; N]>
+    8 type:mut-reference | core::option::Option<&mut u8>
+    8 type:mut-reference | core::option::Option<nyn_semantics::layout::TypeLayout<>>
+    8 type:mut-reference | nyn_checking::body::facts::Resolved<>
+    8 type:mut-reference | nyn_kernel::identity::TypeId<>
+    8 type:mut-reference | nyn_semantics::effects::EffectSummary<>
+    7 call:fnmut-argument | core::option::{impl#0}::map: several state-passing arguments
+    7 call:fnmut-argument | core::slice::iter::{impl#171}::any
+    7 call:generic-unresolved | core::iter::traits::iterator::Iterator::fold
+    7 call:generic-unresolved | core::iter::traits::iterator::Iterator::map
+    7 call:heap-closure-argument | core::iter::sources::from_fn::from_fn
+    7 call:heap-closure-argument | core::option::{impl#0}::filter
+    7 call:heap-closure-argument | nyn_kernel::report::{impl#7}::and_then
+    7 call:heap-closure-argument | nyn_kernel::schedule::map_indexed
+    7 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.nyn_kernel::identity::NodeId[])]
+    7 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_mir::ids::RegId[]], rust.std.core::ops::range::Range[u64]]
+    7 call:model-mismatch | core::str::{impl#0}::get: model [(str -[]-> rust.std.core::option::Option[str]), str] arguments [str, rust.std.core::ops::range::RangeFrom[u64]]
+    7 call:model-mismatch | core::str::{impl#0}::rsplit_once: model [rust.std.h.Pat[], str] arguments [str, char]
+    7 call:virtual | no implementation of nyn_telemetry::record::Sink::max for nyn_telemetry::recorder::Recorder<nyn_agent::cost::Frozen<>>
+    7 type:mut-reference | core::option::Option<&mut nyn_llvm::trace::Definition<>>
+    6 call:heap-closure-argument | core::iter::adapters::filter::{impl#3}::fold
+    6 call:heap-closure-argument | core::iter::adapters::filter_map::{impl#2}::fold
+    6 call:heap-closure-argument | core::iter::adapters::zip::{impl#1}::fold
+    6 call:heap-closure-argument | core::slice::iter::{impl#171}::any
+    6 call:heap-closure-argument | nyn_checking::types::generics::{impl#0}::binding_extents
+    6 call:model-dictionary | alloc::collections::btree::map::{impl#20}::range: 1 of 2 dictionaries
+    6 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_mir::instruction::SwitchCase[]])]
+    6 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_mir::instruction::SwitchCase[]], rust.std.core::ops::range::Range[u64]]
+    6 call:model-mismatch | core::str::{impl#0}::rsplit: model [rust.std.h.Pat[], str] arguments [str, array[char]]
+    6 call:model-mismatch | core::str::{impl#0}::split: model [rust.std.h.Pat[], str] arguments [str, array[char]]
+    6 call:returned-reference | alloc::vec::{impl#15}::index_mut
+    6 call:returned-reference | core::char::methods::{impl#0}::encode_utf8
+    6 call:returned-reference | core::option::{impl#0}::map
+    6 call:returned-reference | core::slice::{impl#0}::iter_mut
+    6 call:returned-reference | nyn_checking::types::{impl#3}::new
+    6 call:returned-reference | nyn_comptime::frame::{impl#2}::top_mut
+    6 call:returned-reference | nyn_kernel::select
+    6 call:virtual | no implementation of nyn_telemetry::record::Sink::entities for nyn_telemetry::recorder::Recorder<nyn_agent::cost::Frozen<>>
+    6 place:mut-reference-alias | local 20 built from another value
+    6 place:mut-reference-alias | local 21 built from another value
+    6 place:mut-reference-alias | local 26 built from another value
+    6 place:mut-reference-alias | local 27 built from another value
+    6 place:mut-reference-alias | local 38 built from another value
+    6 place:mut-reference-alias | local 49 built from another value
+    6 place:mut-reference-alias | local 54 built from another value
+    6 type:mut-reference | (K, V)
+    6 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<nyn_mir::ids::BlockId<>, alloc::alloc::Global<>>>
+    6 type:mut-reference | core::option::Option<&mut core::option::Option<usize>>
+    6 type:mut-reference | core::option::Option<&mut nyn_kernel::identity::TypeId<>>
+    6 type:mut-reference | core::option::Option<&mut nyn_semantics::effects::EffectSummary<>>
+    6 type:mut-reference | core::option::Option<&mut nyn_syntax::tree::Node<>>
+    6 type:mut-reference | core::option::Option<usize>
+    5 call:effect-item | std::io::stdio::_eprint
+    5 call:fnmut-argument | alloc::vec::into_iter::{impl#6}::fold
+    5 call:fnmut-argument | core::iter::traits::iterator::Iterator::find_map
+    5 call:fnmut-argument | core::option::{impl#0}::or_else
+    5 call:fnmut-argument | core::slice::iter::{impl#171}::fold
+    5 call:heap-closure-argument | core::iter::adapters::rev::{impl#1}::fold
+    5 call:heap-closure-argument | core::iter::sources::successors::successors
+    5 call:heap-closure-argument | core::iter::traits::iterator::Iterator::map_while
+    5 call:heap-closure-argument | core::iter::traits::iterator::Iterator::try_for_each
+    5 call:heap-closure-argument | nyn_checking::types::generics::{impl#0}::binding_parameters
+    5 call:model-dictionary | core::iter::range::{impl#6}::next: 2 of 2 dictionaries
+    5 call:model-dictionary | core::iter::traits::iterator::Iterator::partition: 1 of 2 dictionaries
+    5 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_mir::instruction::Instruction[]])]
+    5 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> bool)]
+    5 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[u8], rust.std.core::ops::range::RangeFrom[u64]]
+    5 call:model-mismatch | core::str::{impl#0}::split_once: model [rust.std.h.Pat[], str] arguments [str, str]
+    5 call:virtual | no implementation of nyn_checking::body::growth::Growing::program for nyn_checking::body::growth::Growable<>
+    5 call:virtual | no implementation of nyn_kernel::storage::Namer::find for nyn_kernel::storage::ForkedNames<>
+    5 type:mut-reference | alloc::vec::Vec<bool, alloc::alloc::Global<>>
+    5 type:mut-reference | core::option::Option<&mut nyn_comptime::frame::Frame<>>
+    5 type:mut-reference | core::option::Option<&mut nyn_source::SourceFile<>>
+    5 type:mut-reference | core::option::Option<(nyn_mir::ids::BlockId<>, alloc::vec::Vec<alloc::vec::Vec<(usize, usize), alloc::alloc::Global<>>, alloc::alloc::Global<>>)>
+    5 type:mut-reference | nyn_bytecode::flow::Bits<>
+    5 type:mut-reference | nyn_checking::body::literals::Compound<>
+    5 type:mut-reference | nyn_comptime::frame::Frame<>
+    5 type:mut-reference | nyn_lowering::spv_emit::Emitter<>
+    5 type:mut-reference | nyn_mir::flow::Bits<>
+    5 type:mut-reference | nyn_semantics::types::Type<>
+    5 type:std-item | an iterator type was expected
+    4 call:fnmut-argument | core::slice::iter::{impl#179}::for_each
+    4 call:heap-closure-argument | core::iter::adapters::flatten::{impl#3}::fold
+    4 call:heap-closure-argument | core::iter::adapters::take::{impl#1}::for_each
+    4 call:heap-closure-argument | core::iter::range::{impl#15}::try_fold
+    4 call:heap-closure-argument | core::iter::traits::iterator::Iterator::all
+    4 call:heap-closure-argument | core::iter::traits::iterator::Iterator::any
+    4 call:heap-closure-argument | core::iter::traits::iterator::Iterator::find
+    4 call:heap-closure-argument | core::slice::iter::{impl#179}::for_each
+    4 call:heap-closure-argument | nyn_comptime::heap::{impl#4}::write
+    4 call:model-dictionary | core::fmt::rt::{impl#0}::new_lower_exp: 1 of 1 dictionaries
+    4 call:model-mismatch | core::iter::traits::collect::{impl#0}::into_iter: model [rust.std.h.Iter['0]] arguments [rust.std.core::ops::range::Range[u64]]
+    4 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_kernel::identity::TypeId[]])]
+    4 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> str)]
+    4 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_kernel::identity::NodeId[]], rust.std.core::ops::range::RangeFrom[u64]]
+    4 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[u8], rust.std.core::ops::range::RangeTo[u64]]
+    4 call:model-mismatch | core::str::{impl#0}::get: model [(str -[]-> rust.std.core::option::Option[str]), str] arguments [str, rust.std.core::ops::range::RangeTo[u64]]
+    4 call:model-mismatch | core::str::{impl#0}::split: model [rust.std.h.Pat[], str] arguments [str, str]
+    4 call:model-mismatch | core::str::{impl#0}::split_inclusive: model [rust.std.h.Pat[], str] arguments [str, char]
+    4 call:model-mismatch | core::str::{impl#0}::strip_suffix: model [rust.std.h.Pat[], str] arguments [str, str]
+    4 call:virtual | no concrete type for dyn nyn_telemetry::record::AllocationProbe<>
+    4 call:virtual | no implementation of nyn_telemetry::record::Sink::trace for nyn_telemetry::recorder::Recorder<nyn_agent::cost::Frozen<>>
+    4 item:no-signature | nyn_checking::closure_fold::Represented::Wide::{constructor#0}
+    4 type:mut-reference | (usize, nyn_checking::environment::UnitTypes<>)
+    4 type:mut-reference | alloc::collections::btree::map::BTreeMap<nyn_kernel::identity::NodeId<>, nyn_binding::availability_record::AvailabilityRecord<>, alloc::alloc::Global<>>
+    4 type:mut-reference | core::option::Option<&mut alloc::collections::btree::set::BTreeSet<alloc::string::String<>, alloc::alloc::Global<>>>
+    4 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_hir::ids::ExprId<>>>
+    4 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_optimize::facts::State<>>>
+    4 type:mut-reference | core::option::Option<&mut nyn_bytecode::values::CtValue<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_checking::body::access::Cell<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_checking::body::literals::Compound<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_checking::closure_fold::LambdaInfo<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_mir::instruction::BasicBlock<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_query::cache::CacheEntry<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_reflect::snapshot::ExprRecord<>>
+    4 type:mut-reference | core::option::Option<&mut nyn_semantics::types::Type<>>
+    4 type:mut-reference | core::option::Option<nyn_hir::ids::ExprId<>>
+    4 type:mut-reference | core::option::Option<nyn_optimize::facts::State<>>
+    4 type:mut-reference | core::slice::iter::IterMut<&mut nyn_checking::environment::UnitTypes<>>
+    4 type:mut-reference | nyn_bytecode::values::CtValue<>
+    4 type:mut-reference | nyn_checking::body::guards::Names<>
+    4 type:mut-reference | nyn_checking::closure_fold::LambdaInfo<>
+    4 type:mut-reference | nyn_checking::effects::Row<>
+    4 type:mut-reference | nyn_mir::function::Parameter<>
+    4 type:mut-reference | nyn_mir::instruction::BasicBlock<>
+    4 type:mut-reference | nyn_pipeline::checked::program_effects::UnitEffects<>
+    4 type:mut-reference | nyn_reflect::snapshot::ExprRecord<>
+    3 call:fnmut-argument | core::iter::adapters::enumerate::{impl#1}::fold
+    3 call:fnmut-argument | core::iter::adapters::take::{impl#1}::fold
+    3 call:fnmut-argument | core::iter::traits::iterator::Iterator::all
+    3 call:fnmut-argument | core::iter::traits::iterator::Iterator::find
+    3 call:fnmut-argument | core::iter::traits::iterator::Iterator::fold
+    3 call:heap-closure-argument | core::iter::adapters::map::{impl#2}::fold
+    3 call:heap-closure-argument | core::result::{impl#0}::map
+    3 call:heap-closure-argument | nyn_kernel::report::{impl#7}::map
+    3 call:model-dictionary | core::default::Default threads the heap
+    3 call:model-dictionary | core::fmt::rt::{impl#0}::new_upper_hex: 1 of 1 dictionaries
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_bytecode::ids::CtRegId[]])]
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_bytecode::instruction::CtSwitchCase[]])]
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_hir::ids::ExprId[]])]
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_mir::ids::RegId[]])]
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[u8])]
+    3 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u32], (u32 -[]-> rust.nyn_kernel::identity::NodeId[])]
+    3 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_kernel::identity::TypeId[]], rust.std.core::ops::range::RangeTo[u64]]
+    3 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[u64], rust.std.core::ops::range::RangeTo[u64]]
+    3 call:returned-reference | alloc::collections::btree::map::{impl#64}::next
+    3 call:returned-reference | alloc::rc::{impl#19}::make_mut
+    3 call:returned-reference | an indirect call
+    3 call:returned-reference | core::cell::{impl#30}::into_inner
+    3 call:returned-reference | core::cell::{impl#30}::new
+    3 call:returned-reference | core::fmt::builders::{impl#4}::field
+    3 call:returned-reference | core::iter::sources::successors::successors
+    3 call:returned-reference | core::iter::traits::iterator::Iterator::by_ref
+    3 call:returned-reference | core::iter::traits::iterator::Iterator::cloned
+    3 call:returned-reference | core::iter::traits::iterator::Iterator::collect
+    3 call:returned-reference | core::iter::traits::iterator::Iterator::scan
+    3 call:returned-reference | core::iter::traits::iterator::Iterator::skip
+    3 call:returned-reference | nyn_checking::body::growth::{impl#0}::new
+    3 call:returned-reference | nyn_checking::body::{impl#0}::new
+    3 call:returned-reference | nyn_checking::types::{impl#0}::with_language
+    3 call:returned-reference | nyn_checking::types::{impl#1}::with_layout_target
+    3 call:returned-reference | nyn_checking::types::{impl#5}::reading_constants
+    3 call:returned-reference | nyn_lowering::emit::{impl#0}::new
+    3 call:returned-reference | nyn_lowering::hir_pass::{impl#1}::new
+    3 call:returned-reference | nyn_optimize::promote::{impl#1}::of
+    3 call:returned-reference | nyn_reflect::session::{impl#2}::new
+    3 place:mut-reference-alias | local 10 holds a reference from elsewhere
+    3 place:mut-reference-alias | local 114 built from another value
+    3 place:mut-reference-alias | local 117 built from another value
+    3 place:mut-reference-alias | local 12 holds a reference from elsewhere
+    3 place:mut-reference-alias | local 17 built from another value
+    3 place:mut-reference-alias | local 23 built from another value
+    3 place:mut-reference-alias | local 24 built from another value
+    3 place:mut-reference-alias | local 25 built from another value
+    3 place:mut-reference-alias | local 28 built from another value
+    3 place:mut-reference-alias | local 32 built from another value
+    3 place:mut-reference-alias | local 34 built from another value
+    3 place:mut-reference-alias | local 35 built from another value
+    3 place:mut-reference-alias | local 36 built from another value
+    3 place:mut-reference-alias | local 39 built from another value
+    3 place:mut-reference-alias | local 44 built from another value
+    3 place:mut-reference-alias | local 45 built from another value
+    3 place:mut-reference-alias | local 46 built from another value
+    3 place:mut-reference-alias | local 47 built from another value
+    3 place:mut-reference-alias | local 51 built from another value
+    3 place:mut-reference-alias | local 52 built from another value
+    3 place:mut-reference-alias | local 67 built from another value
+    3 place:mut-reference-alias | local 74 built from another value
+    3 place:mut-reference-alias | local 75 built from another value
+    3 place:mut-reference-alias | local 96 built from another value
+    3 type:mut-reference | &mut nyn_checking::environment::UnitTypes<>
+    3 type:mut-reference | alloc::collections::btree::set::BTreeSet<nyn_hir::ids::LocalId<>, alloc::alloc::Global<>>
+    3 type:mut-reference | alloc::string::String<>
+    3 type:mut-reference | alloc::vec::Vec<nyn_checking::members::MemberSlot<>, alloc::alloc::Global<>>
+    3 type:mut-reference | alloc::vec::Vec<nyn_kernel::determinism::Fingerprint<>, alloc::alloc::Global<>>
+    3 type:mut-reference | core::option::Option<&mut (K, V)>
+    3 type:mut-reference | core::option::Option<&mut nyn_bytecode::flow::Bits<>>
+    3 type:mut-reference | core::option::Option<&mut nyn_comptime::heap::HeapObject<>>
+    3 type:mut-reference | core::option::Option<&mut nyn_mir::flow::Bits<>>
+    3 type:mut-reference | core::option::Option<nyn_optimize::values::Vn<>>
+    3 type:mut-reference | nyn_binding::binding::Binding<>
+    3 type:mut-reference | nyn_checking::body::access::Cell<>
+    3 type:mut-reference | nyn_checking::body::flow::Join<>
+    3 type:mut-reference | nyn_checking::members::MemberSlot<>
+    3 type:mut-reference | nyn_hir::nodes::HirLocal<>
+    3 type:mut-reference | nyn_lowering::state::Scope<>
+    3 type:mut-reference | nyn_reflect::snapshot::AttributeRecord<>
+    3 type:mut-reference | nyn_reflect::snapshot::DeclRecord<>
+    3 type:std-item | IntoIterator of this type
+    2 call:effect-item | std::env::var_os
+    2 call:effect-item | std::time::{impl#0}::now
+    2 call:effect-item | std::time::{impl#0}::saturating_duration_since
+    2 call:fnmut-argument | core::iter::adapters::rev::{impl#1}::fold
+    2 call:fnmut-argument | core::iter::adapters::take::{impl#1}::for_each
+    2 call:fnmut-argument | core::iter::sources::successors::successors
+    2 call:fnmut-argument | core::iter::traits::iterator::Iterator::flat_map
+    2 call:fnmut-argument | core::slice::iter::{impl#171}::all
+    2 call:generic-unresolved | core::convert::AsRef::as_ref
+    2 call:generic-unresolved | core::iter::traits::iterator::Iterator::any
+    2 call:generic-unresolved | core::iter::traits::iterator::Iterator::filter_map
+    2 call:generic-unresolved | nyn_kernel::identity::Handle::from_slot
+    2 call:generic-unresolved | nyn_kernel::identity::Handle::slot
+    2 call:generic-unresolved | nyn_telemetry::record::Clock::now_nanos
+    2 call:heap-closure-argument | core::array::{impl#24}::map
+    2 call:heap-closure-argument | core::iter::adapters::flatten::{impl#11}::fold
+    2 call:heap-closure-argument | core::iter::adapters::skip::{impl#1}::fold
+    2 call:heap-closure-argument | core::iter::adapters::take::{impl#1}::fold
+    2 call:heap-closure-argument | core::iter::adapters::take_while::{impl#2}::fold
+    2 call:heap-closure-argument | core::iter::traits::iterator::Iterator::find_map
+    2 call:heap-closure-argument | core::option::{impl#0}::inspect
+    2 call:heap-closure-argument | core::option::{impl#0}::is_none_or
+    2 call:heap-closure-argument | nyn_binding::when
+    2 call:heap-closure-argument | nyn_comptime::expressions::{impl#0}::visit
+    2 call:heap-closure-argument | nyn_comptime::origin::walk
+    2 call:heap-closure-argument | nyn_lowering::control::glue_counted
+    2 call:heap-closure-argument | nyn_lowering::control::glue_when
+    2 call:model-arity | core::char::methods::{impl#0}::encode_utf8
+    2 call:model-dictionary | std::collections::hash::map::{impl#4}::insert: 1 of 2 dictionaries
+    2 call:model-dictionary | std::collections::hash::map::{impl#9}::default: 2 of 3 dictionaries
+    2 call:model-mismatch | alloc::str::{impl#5}::replace: model [str, rust.std.h.Pat[], str] arguments [str, array[char], str]
+    2 call:model-mismatch | core::bool::{impl#0}::then: model [bool, (unit -[]-> '0)] arguments [bool, rust.tuple.2[('0 -[]-> (unit -[]-> rust.tuple.2[unit, '0])), '0]]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::all: model [rust.std.h.Iter['0], ('0 -[]-> bool)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> bool)]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::collect: model [rust.std.h.Iter['0]] arguments [rust.std.core::ops::range::RangeInclusive[u64]]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::collect: model [rust.std.h.Iter['0]] arguments [rust.std.core::ops::range::Range[u64]]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::enumerate: model [rust.std.h.Iter['0]] arguments [rust.std.core::ops::range::Range[u64]]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[rust.nyn_bytecode::instruction::Instruction[]])]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::filter_map: model [rust.std.h.Iter['0], ('0 -[]-> rust.std.core::option::Option['1])] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> rust.std.core::option::Option[u64])]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::fold: model [rust.std.h.Iter['0], '1, ('1 -[]-> ('0 -[]-> '1))] arguments [rust.std.h.Iter[rust.nyn_comptime::quote::QuotedSyntax[]], rust.nyn_comptime::builders::DeclarationBuilder[], (rust.nyn_comptime::builders::DeclarationBuilder[] -[]-> (rust.nyn_comptime::quote::QuotedSyntax[] -[]-> (rust.heap[] -[]-> rust.tuple.2[rust.nyn_comptime::builders::DeclarationBuilder[], rust.heap[]])))]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::RangeInclusive[u64], (u64 -[]-> u32)]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::map: model [rust.std.h.Iter['0], ('0 -[]-> '1)] arguments [rust.std.core::ops::range::Range[u64], (u64 -[]-> u32)]
+    2 call:model-mismatch | core::iter::traits::iterator::Iterator::zip: model [rust.std.h.Iter['0], '1] arguments [rust.std.core::slice::iter::IterMut[unit, u64], rust.std.h.Iter[u64]]
+    2 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[rust.nyn_kernel::identity::TypeId[]], rust.std.core::ops::range::Range[u64]]
+    2 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[str], rust.std.core::ops::range::RangeFrom[u64]]
+    2 call:model-mismatch | core::slice::{impl#0}::get: model [array['0], u64] arguments [array[str], rust.std.core::ops::range::RangeTo[u64]]
+    2 call:model-mismatch | core::str::{impl#0}::ends_with: model [rust.std.h.Pat[], str] arguments [str, str]
+    2 call:model-mismatch | core::str::{impl#0}::find: model [rust.std.h.Pat[], str] arguments [str, char]
+    2 call:model-mismatch | core::str::{impl#0}::match_indices: model [rust.std.h.Pat[], str] arguments [str, char]
+    2 call:model-mismatch | core::str::{impl#0}::split: model [rust.std.h.Pat[], str] arguments [str, (char -[]-> bool)]
+    2 call:model-mismatch | core::str::{impl#0}::starts_with: model [rust.std.h.Pat[], str] arguments [str, (char -[]-> bool)]
+    2 call:model-mismatch | core::str::{impl#0}::trim_start_matches: model [rust.std.h.Pat[], str] arguments [str, array[char]]
+    2 call:virtual | no implementation of nyn_checking::initializer_rules::Judge::shown for nyn_checking::body::Checker<>
+    2 call:virtual | no implementation of nyn_checking::initializer_rules::Judge::type_rules for nyn_checking::body::Checker<>
+    2 call:virtual | no implementation of nyn_comptime::intrinsics::ReflectionSource::field for nyn_pipeline::generation::reflection::MachineView<>
+    2 const:pointer | &core::sync::atomic::Atomic<bool>
+    2 const:pointer | &std::sync::once_lock::OnceLock<std::time::Instant<>>
+    2 const:pointer | &std::sync::poison::mutex::Mutex<alloc::vec::Vec<nyn_telemetry::spans::Record<>, alloc::alloc::Global<>>>
+    2 item:no-signature | nyn_checking::body::function_slots::Step::Slot::{constructor#0}
+    2 item:no-signature | nyn_syntax::tokens::Contextual::{constructor#0}
+    2 item:no-signature | nyn_syntax::tokens::Keyword::{constructor#0}
+    2 item:no-signature | nyn_syntax::tokens::Punctuator::{constructor#0}
+    2 type:mut-reference | [u8; N]
+    2 type:mut-reference | core::option::Option<&mut (alloc::vec::Vec<nyn_pipeline::compilation::CheckedFunction<>, alloc::alloc::Global<>>, nyn_kernel::report::Diagnostics<>)>
+    2 type:mut-reference | core::option::Option<&mut [u8]>
+    2 type:mut-reference | core::option::Option<&mut alloc::collections::btree::map::BTreeMap<nyn_kernel::identity::NodeId<>, nyn_binding::availability_record::AvailabilityRecord<>, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut alloc::collections::btree::set::BTreeSet<nyn_hir::ids::LocalId<>, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut alloc::string::String<>>
+    2 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<bool, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<nyn_checking::members::MemberSlot<>, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<nyn_kernel::determinism::Fingerprint<>, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut alloc::vec::Vec<nyn_semantics::access::AccessRoot<>, alloc::alloc::Global<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<(nyn_kernel::identity::TypeId<>, usize)>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_bytecode::ids::CtRegId<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_bytecode::values::CtValue<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_checking::declarations::constants::Folded<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_kernel::identity::TypeId<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_lowering::ct_ranges::CtRange<>>>
+    2 type:mut-reference | core::option::Option<&mut core::option::Option<nyn_semantics::layout::TypeLayout<>>>
+    2 type:mut-reference | core::option::Option<&mut nyn_build_plan::evaluate::Draft<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_bytecode::instruction::CtBlock<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_checking::body::flow::Join<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_checking::closure_fold::CallPlan<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_checking::closure_fold::FunctionPlan<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_checking::closure_fold::WideType<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_checking::environment::UnitTypes<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_effects::result::FailureCategory<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_hir::nodes::HirLocal<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_lowering::state::Scope<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_mir::build::OpenBlock<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_pipeline::checked::directives::Scratch<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_reflect::snapshot::AttributeRecord<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_reflect::snapshot::DeclRecord<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_semantics::access::Access<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_semantics::recursion::Frame<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_semantics::scopes::Scope<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_semantics::scopes::ScopeId<>>
+    2 type:mut-reference | core::option::Option<&mut nyn_semantics::symbols::Symbol<>>
+    2 type:mut-reference | core::option::Option<(nyn_kernel::identity::TypeId<>, usize)>
+    2 type:mut-reference | core::option::Option<nyn_bytecode::ids::CtRegId<>>
+    2 type:mut-reference | core::option::Option<nyn_bytecode::values::CtValue<>>
+    2 type:mut-reference | core::option::Option<nyn_checking::declarations::constants::Folded<>>
+    2 type:mut-reference | core::option::Option<nyn_kernel::identity::TypeId<>>
+    2 type:mut-reference | core::option::Option<nyn_lowering::ct_ranges::CtRange<>>
+    2 type:mut-reference | impl FnMut() -> TypeId
+    2 type:mut-reference | nyn_build_plan::evaluate::Draft<>
+    2 type:mut-reference | nyn_bytecode::instruction::CtBlock<>
+    2 type:mut-reference | nyn_checking::closure_fold::CallPlan<>
+    2 type:mut-reference | nyn_checking::closure_fold::FunctionPlan<>
+    2 type:mut-reference | nyn_checking::closure_fold::WideType<>
+    2 type:mut-reference | nyn_effects::result::FailureCategory<>
+    2 type:mut-reference | nyn_llvm::trace::Definition<>
+    2 type:mut-reference | nyn_mir::build::OpenBlock<>
+    2 type:mut-reference | nyn_query::cache::CacheEntry<>
+    2 type:mut-reference | nyn_semantics::access::Access<>
+    2 type:mut-reference | nyn_semantics::scopes::ScopeId<>
+    2 type:mut-reference | returned core::option::Option<&mut nyn_checking::body::access::Cell<>>
+    2 type:mut-reference | returned core::option::Option<&mut nyn_kernel::identity::TypeId<>>
+    2 type:mut-reference | returned core::option::Option<&mut nyn_reflect::snapshot::ExprRecord<>>
+    2 type:mut-reference | returned core::option::Option<&mut nyn_syntax::tree::Node<>>
+    2 type:mut-reference | returned core::option::Option<&mut u32>
+    2 type:std-adt-shape | alloc::collections::btree::set::Range
+    2 type:std-adt-shape | object::read::SectionIndex (fields)
+    2 type:std-adt-shape | object::read::coff::section::CoffSectionIterator
+    2 type:std-adt-shape | object::read::coff::symbol::CoffSymbolIterator
+    1 call:effect-item | std::env::var
+    1 call:effect-item | std::thread::local::{impl#4}::new
+    1 call:effect-item | std::thread::local::{impl#4}::with
+    1 call:fnmut-adapter | an unknown callable
 EXIT 0 timedOut=false mem=false cpu=false

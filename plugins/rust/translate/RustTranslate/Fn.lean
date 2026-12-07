@@ -1062,9 +1062,9 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
         -- writing a local that borrows a place (or holds borrowed fields) also reads the place it writes through to
         let direct : Nat → List Nat := fun l =>
           (match (homes[l]?).bind id with
-            | some (.place h) => [h.loc]
+            | some (.place h) => placeReads h
             | some (.cell _ i) => [i]
-            | none => []) ++ ((fieldHomes.getD l []).map fun (e : Option Nat × Nat × Nat × Place) => e.2.2.2.loc)
+            | none => []) ++ ((fieldHomes.getD l []).flatMap fun (e : Option Nat × Nat × Nat × Place) => placeReads e.2.2.2)
         let wrr : Nat → List Nat := fun l => Id.run do
           let mut seenL : List Nat := []
           let mut work := direct l
