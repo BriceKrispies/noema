@@ -114,11 +114,27 @@ static void *rt_step_alloc(size_t bytes, size_t align) {
   }
 }
 
+/* The block a request of `bytes` gets: its capacity is a function of the byte count alone, so a grow whose old and new counts
+ * give one capacity is answered in place (nyn's `append` grows a buffer by one element at a time; without this every
+ * append would copy).  State heap: 16-byte steps to 64, then four classes per power of two to 64 KiB, then 64 KiB-page
+ * multiples in half-power-of-two steps; step arena: a power of two of at least 16. */
+static size_t rt_class(size_t bytes, nyn_arena_kind kind) {
+  size_t p, step;
+  if (bytes <= 16) return 16;
+  p = (size_t)1 << (63 - __builtin_clzll((unsigned long long)(bytes - 1)));
+  if (kind == NYN_ARENA_STEP) return p << 1 >= bytes ? p << 1 : bytes;
+  if (bytes <= 64) return (bytes + 15) & ~(size_t)15;
+  if (bytes <= 65536) { step = p / 4; return (bytes + step - 1) / step * step; }
+  step = p / 2;
+  { size_t c = (bytes + step - 1) / step * step; return (c + 65535) & ~(size_t)65535; }
+}
+
 void *nyn_buffer_alloc(size_t bytes, size_t align, nyn_arena_kind arena_kind) {
   void *p;
   if (arena_kind != NYN_ARENA_STEP && arena_kind != NYN_ARENA_STATE) rt_fail("an invalid arena", (uint64_t)arena_kind, 0);
   if (bytes == 0) return NULL;
   atomic_fetch_add_explicit(&rt_allocs[arena_kind], 1, memory_order_relaxed);
+  bytes = rt_class(bytes, arena_kind);
   if (arena_kind == NYN_ARENA_STEP) return rt_step_alloc(bytes, align);
   {
     uint64_t live = atomic_fetch_add_explicit(&rt_state_live, bytes, memory_order_relaxed) + bytes, high;
@@ -136,13 +152,13 @@ void nyn_buffer_release(void *ptr, size_t bytes, nyn_arena_kind arena_kind) {
   if (arena_kind != NYN_ARENA_STEP && arena_kind != NYN_ARENA_STATE) rt_fail("an invalid arena", (uint64_t)arena_kind, 0);
   atomic_fetch_add_explicit(&rt_releases[arena_kind], 1, memory_order_relaxed);
   if (arena_kind == NYN_ARENA_STEP) return;
-  atomic_fetch_sub_explicit(&rt_state_live, bytes, memory_order_relaxed);
+  atomic_fetch_sub_explicit(&rt_state_live, rt_class(bytes, arena_kind), memory_order_relaxed);
   free(((void **)ptr)[-1]);
 }
 
 void *nyn_buffer_grow(void *ptr, size_t old_bytes, size_t new_bytes, size_t align, nyn_arena_kind arena_kind) {
   void *p;
-  if (ptr != NULL && new_bytes == old_bytes) return ptr;
+  if (ptr != NULL && old_bytes != 0 && rt_class(new_bytes, arena_kind) == rt_class(old_bytes, arena_kind)) return ptr;
   p = nyn_buffer_alloc(new_bytes, align, arena_kind);
   if (ptr != NULL) {
     if (p != NULL) memcpy(p, ptr, old_bytes < new_bytes ? old_bytes : new_bytes);
