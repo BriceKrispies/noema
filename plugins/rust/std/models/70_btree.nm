@@ -94,8 +94,8 @@
   (lam (cmp ii s i) (T2 (h.bm_insert_all cmp s (h.map (ii i) (lam ((x T)) (T2 x ())))) ())))
 (def "<std::collections::BTreeSet<T> as std::convert::From<[T; N]>>::from" BTreeSet.from_array (T) (-> (-> T T Ordering) (array T) (BMap T unit))
   (lam (cmp a) (h.bm_insert_all cmp (BMapMk (arr.empty (Tuple2 T unit))) (h.map (h.from_vec a) (lam ((x T)) (T2 x ()))))))
-(def "std::collections::BTreeSet::<T, A>::append" BTreeSet.append (T) (-> (-> T T Ordering) (BMap T unit) (BMap T unit) (Tuple2 (BMap T unit) (Tuple2 (BMap T unit) unit)))
-  (lam (cmp a b) (T2 (h.bm_insert_all cmp a (h.from_vec (h.bm_arr b))) (T2 (BMapMk (arr.empty (Tuple2 T unit))) ()))))
+(def "std::collections::BTreeSet::<T, A>::append" BTreeSet.append (T) (-> (-> T T Ordering) (BMap T unit) (BMap T unit) (Tuple3 unit (BMap T unit) (BMap T unit)))
+  (lam (cmp a b) (T3 () (h.bm_insert_all cmp a (h.from_vec (h.bm_arr b))) (BMapMk (arr.empty (Tuple2 T unit))))))
 ; set operations: merges of the two sorted sequences
 (def h.set_op (T) (-> (-> T T Ordering) bool bool bool (array T) (array T) int int (array T) (array T))
   (lam (cmp in_a in_b in_both a b i j acc)

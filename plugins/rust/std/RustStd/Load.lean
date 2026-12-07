@@ -38,7 +38,10 @@ def idOf (ids : Std.HashMap String String) (p : String) : String :=
 def itemId (ids : Std.HashMap String String) (nameSx : Sx) : Except String (String × Bool) :=
   match nameSx with
   | .str p => .ok (idOf ids p, true)
-  | .atom a => .ok ("rust.std.h." ++ a, false)
+  | .atom a =>
+    -- the tuple types are the translation's `rust.tuple.<n>` (NAMING.md)
+    if a.startsWith "Tuple" && (a.drop 5).all Char.isDigit && a.length > 5 then .ok ("rust.tuple." ++ a.drop 5, false)
+    else .ok ("rust.std.h." ++ a, false)
   | _ => .error "a model name is a quoted census path or an atom"
 
 def tparamNames (sx : Sx) : Except String (List String) :=
@@ -163,7 +166,58 @@ def elabDef (reg : Reg) (df : DefForm) : Except String DefDecl := do
       if exprHasMeta e then throw "a type argument could not be inferred; use (inst NAME (T..) args..) or (the T e)"
       pure { params := df.params.length, ty, body := e }
 
+/-- The in-out convention (NAMING.md): a function with `&mut` parameters returns the declared result first and then the
+final value of each `&mut` parameter.  `(inout "path" ...)` names the definitions written with the updated values first
+and the result last (`Tuple2 updated result`, `Tuple3 updated1 updated2 result`); each is kept as a helper and the census
+item becomes a wrapper that returns the components in the convention's order. -/
+def expandInout (forms : List Sx) : Except String (List Sx) := do
+  let mut names : List String := []
+  for f in forms do
+    match f with
+    | .list (.atom "inout" :: ps) =>
+      for p in ps do
+        match p with
+        | .str q => names := names ++ [q]
+        | _ => throw "(inout \"path\" ...)"
+    | _ => pure ()
+  let mut out : List Sx := []
+  let mut seen : List String := []
+  for f in forms do
+    match f with
+    | .list (.atom "inout" :: _) => pure ()
+    | .list (.atom "def" :: .str p :: rest) =>
+      if names.contains p then
+        seen := seen ++ [p]
+        let (short, rest) := match rest with
+          | .atom s :: more => (some s, more)
+          | _ => (none, rest)
+        match rest with
+        | ps :: ty :: body :: [] =>
+          let rawName := short.getD ("inout:" ++ p)
+          let (ty', n, tup) ← match ty with
+            | .list (.atom "->" :: parts) =>
+              match parts.getLast? with
+              | some (.list [.atom "Tuple2", a, b]) =>
+                pure (Sx.list (.atom "->" :: parts.dropLast ++ [.list [.atom "Tuple2", b, a]]), parts.length - 1, 2)
+              | some (.list [.atom "Tuple3", a, b, c]) =>
+                pure (Sx.list (.atom "->" :: parts.dropLast ++ [.list [.atom "Tuple3", c, a, b]]), parts.length - 1, 3)
+              | _ => throw s!"inout {p}: the result is not a Tuple2 or Tuple3"
+            | _ => throw s!"inout {p}: not a function type"
+          let xs := (List.range n).map fun i => Sx.atom s!"x{i}"
+          let call := Sx.list (Sx.atom rawName :: xs)
+          let alt := if tup == 2 then Sx.list [.atom "T2", .list [.atom "a", .atom "b"], .list [.atom "T2", .atom "b", .atom "a"]]
+            else Sx.list [.atom "T3", .list [.atom "a", .atom "b", .atom "c"], .list [.atom "T3", .atom "c", .atom "a", .atom "b"]]
+          out := out ++ [.list [.atom "def", .atom rawName, ps, ty, body]]
+          out := out ++ [.list [.atom "def", .str p, ps, ty', .list [.atom "lam", .list xs, .list [.atom "case", call, alt]]]]
+        | _ => throw s!"inout {p}: bad definition"
+      else out := out ++ [f]
+    | _ => out := out ++ [f]
+  for q in names do
+    if !seen.contains q then throw s!"inout: no definition of {q}"
+  pure out
+
 def load (ids : Std.HashMap String String) (forms : List Sx) : Except String Loaded := do
+  let forms ← expandInout forms
   let reg ← collectTypes ids forms
   let reg ← collectDefs ids reg forms
   let mut types : List (TypeId × TypeDecl) := []

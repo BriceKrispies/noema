@@ -159,14 +159,14 @@ def two(path, nm_f, rs_f, n=30):
 two('<std::string::String as std::cmp::PartialEq>::eq', lambda a, b: f'("<std::string::String as std::cmp::PartialEq>::eq" {a} {b})', lambda a, b: f'{a} == {b}')
 two('<std::string::String as std::cmp::Ord>::cmp', lambda a, b: f'("<std::string::String as std::cmp::Ord>::cmp" {a} {b})', lambda a, b: f'{a}.cmp(&{b})')
 two('<std::string::String as std::cmp::PartialOrd>::partial_cmp', lambda a, b: f'("<std::string::String as std::cmp::PartialOrd>::partial_cmp" {a} {b})', lambda a, b: f'{a}.partial_cmp(&{b})')
-two('std::string::String::push_str', lambda a, b: f'("std::string::String::push_str" {a} {b})', lambda a, b: f'{{ let mut s = {a}; s.push_str(&{b}); (s, ()) }}')
+two('std::string::String::push_str', lambda a, b: f'("std::string::String::push_str" {a} {b})', lambda a, b: f'{{ let mut s = {a}; s.push_str(&{b}); ((), s) }}')
 two('<std::string::String as std::ops::Add<&str>>::add', lambda a, b: f'("<std::string::String as std::ops::Add<&str>>::add" {a} {b})', lambda a, b: f'{a} + &{b}')
 
 
 def push_build(rng):
     h = hay(rng)
     c = rng.choice(['a', 'é', '日', '😀', ' ', '\n', 'Z'])
-    return f'("std::string::String::push" {h.nm} (char {ord(c)}))', f'{{ let mut s = {h.rs}; s.push(\'{esc_char(c)}\'); (s, ()) }}'
+    return f'("std::string::String::push" {h.nm} (char {ord(c)}))', f'{{ let mut s = {h.rs}; s.push(\'{esc_char(c)}\'); ((), s) }}'
 
 
 add('std::string::String::push', 30, push_build)

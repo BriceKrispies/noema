@@ -128,11 +128,11 @@ def map_case(idx, kt, vt, esz, rng, with_cap, churn=False, fill=None):
     for i, (op, k, v) in enumerate(seq, 1):
         m1, r1, p = f'm{i}', f'r{i}', f'p{i}'
         if op == 'ins':
-            nm += f'  (let {p} ("{M}insert" {hk} {eq} {cur} {k.nm} {v.nm})\n  (let {m1} (case {p} (T2 (a b) a))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) b)))\n'
+            nm += f'  (let {p} ("{M}insert" {hk} {eq} {cur} {k.nm} {v.nm})\n  (let {m1} (case {p} (T2 (a b) b))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) a)))\n'
             rs.append(f'r.push(m.insert({k.rs}, {v.rs}));')
             depth += 3
         elif op == 'rem':
-            nm += f'  (let {p} ("{M}remove" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) a))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) b)))\n'
+            nm += f'  (let {p} ("{M}remove" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) b))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) a)))\n'
             rs.append(f'r.push(m.remove(&{k.rs}));')
             depth += 3
         else:
@@ -159,11 +159,11 @@ def set_case(idx, kt, esz, rng):
     for i, (op, k, v) in enumerate(seq, 1):
         m1, r1, p = f'm{i}', f'r{i}', f'p{i}'
         if op == 'ins':
-            nm += f'  (let {p} ("{S}insert" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) a))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) b)))\n'
+            nm += f'  (let {p} ("{S}insert" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) b))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) a)))\n'
             rs.append(f'r.push(m.insert({k.rs}));')
             depth += 3
         elif op == 'rem':
-            nm += f'  (let {p} ("{S}remove" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) a))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) b)))\n'
+            nm += f'  (let {p} ("{S}remove" {hk} {eq} {cur} {k.nm})\n  (let {m1} (case {p} (T2 (a b) b))\n  (let {r1} (arr.push {rcur} (case {p} (T2 (a b) a)))\n'
             rs.append(f'r.push(m.remove(&{k.rs}));')
             depth += 3
         else:
