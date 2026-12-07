@@ -103,3 +103,27 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 * A promoted constant at a use site is `rust.<owner>::{promoted#<i>}`.
 * Further standard shapes: atomic `Ordering` (`Relaxed`, `Release`, `Acquire`, `AcqRel`, `SeqCst`), `PoisonError`.
 * A byte string constant `b"..."` is an `array u8`.
+
+## WG-6441 resolutions (single contract with the std models)
+
+* Std models are generic with explicit trait-dictionary arguments, leading, in the order of the callee's trait predicates
+  (Clone/Copy, PartialEq, PartialOrd, Ord, Default, Display, Debug, Hash, IntoIterator, FromIterator). The translation
+  passes them: a primitive's is a kernel operation, a workspace type's is its translated impl method, any other type's is
+  the helper `rust.std.h.dict.<Trait>.<method>@<type>`, which the models provide.
+* Type arguments are found by one-way unification of the model's domains (after the dictionaries) with the argument and
+  destination kernel types; unresolved parameters default to `unit`.
+* Std ADT types table (Ty.lean `stdAdtTr`, `iterPaths`): Vec/VecDeque -> `array T`; String -> `str`; Cow, MaybeUninit,
+  ManuallyDrop -> argument; BTreeMap K V -> `rust.std.h.BMap K V` (set: `BMap T unit`); HashMap/HashSet -> `rust.std.h.HMap`;
+  Formatter -> `rust.std.h.Fmt`; fmt::Arguments -> `rust.std.h.Arguments`; fmt::rt::Argument -> `rust.std.h.Argument`;
+  every iterator -> `rust.std.h.Iter[Item]`. Active only when models are linked.
+* Cells (Cell, RefCell, Mutex, atomics, Once) are the translation's heap: ops `rust.heap.op.<op>@<Kind>@<T>`.
+* `dyn Debug` / `dyn Display` are the thunk `Fmt -> (Result unit Error, Fmt)`; an unsizing cast is the dictionary's `fmt`.
+* A parameter bounded by `core::hash::Hasher` is `rust.std.h.Sip`.
+* `vec![..]` is lowered: `Box::new_uninit` is the empty array, a raw pointer taken from the box aliases it, and
+  `box_assume_init_into_vec_unsafe` is the identity.
+* Models take only pure closures. A closure that writes its captures is state-passing and is refused when passed to a model
+  (`call:fnmut-argument`).
+* Open conflicts for the models: `str` pattern functions take `(Pat, str)` but MIR passes `(str, pat)` and no dictionary;
+  `Hash::hash` takes a concrete `Sip`; `debug_struct_fieldN_finish` wants Fmt thunks; `slice::get` with RangeFrom.
+* Not yet lowered: returned `&mut` as place projections (`call:returned-reference`, `type:mut-reference`) and
+  DebugStruct/DebugTuple holding `&mut Formatter` as in-out fields.

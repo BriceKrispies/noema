@@ -272,7 +272,11 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
               | _, _ => none
             match cellHome with
             | some h => if mutLocal dest.loc then homes := homes.set! dest.loc (some h)
-            | none => bad := ⟨"call:returned-reference", s!"local {dest.loc}"⟩ :: bad
+            | none =>
+              let callee := match res with
+                | .item d _ => ((x.t.cv.def? d).map (·.path)).getD "?"
+                | _ => "an indirect call"
+              bad := ⟨"call:returned-reference", callee⟩ :: bad
         | _ => pure ()
   -- assignment counts, once
   for b in reach do
