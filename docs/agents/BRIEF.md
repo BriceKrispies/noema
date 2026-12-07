@@ -6,6 +6,10 @@ themselves through Noema. Read docs/VISION.md before designing ingestion, the co
 plugin; its rules (never change ingested source to suit an ingestor, whole codebases, refuse rather than
 approximate) bind every change.
 
+Ambiguous decisions: when the task, the code and the docs allow more than one reading, check
+docs/VISION.md first and follow it where it answers the question. Where it does not, do not guess: stop on
+that point and bring it to the owner with the question, the options and a recommendation (AGENTS.md).
+
 Where Noema is heading (owner goal, WG-6287): because Noema owns the semantics of its programs, an
 agent should be able to build whatever is asked, for example a full-stack web platform: a pure
 functional TypeScript/JavaScript frontend with semantic HTML, ARIA and modern CSS, talking to a Rust

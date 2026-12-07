@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference decoder for NMRX v1 (FORMAT.md). Strict: refuses non-canonical LEB128, out-of-range
+"""Reference decoder for NMRX v2 (FORMAT.md). Strict: refuses non-canonical LEB128, out-of-range
 indices, trailing bytes. Prints counts. Usage: verify_blob.py file.nmrx..."""
 import sys
 
@@ -28,7 +28,7 @@ class R:
 def verify(path):
     r = R(open(path, "rb").read())
     if r.raw(4) != b"NMRX": raise Bad("magic")
-    if r.u8() != 1: raise Bad("version")
+    if r.u8() != 2: raise Bad("version")
     cname, ctype, ed = r.u(), r.u(), r.u()
     r.u8()  # overflow checks
     st = {}
@@ -255,12 +255,8 @@ def verify(path):
         elif t == 3:
             if r.u() >= nb_: raise Bad("cleanup block")
         elif t > 3: raise Bad("unwind")
-    for _ in range(nb):
-        D(); r.u8()
-        if r.u8():
-            r.u8(); r.u8(); S()
-            for _ in range(r.u()): TY()
-        generics(); SP()
+    def body_core():
+        nonlocal stm, term_
         nargs = r.u(); nl = r.u()
         for _ in range(nl): TY(); r.u8(); SP()
         for _ in range(r.u()):
@@ -322,6 +318,23 @@ def verify(path):
                 for _ in range(r.u()): B()
                 unwind(nblk)
             else: raise Bad("term tag %d" % t)
+    for _ in range(nb):
+        D(); r.u8()
+        if r.u8():
+            r.u8(); r.u8(); S()
+            for _ in range(r.u()): TY()
+        generics(); SP()
+        body_core()
+    np = r.u(); counts["promoted"] = np
+    for _ in range(np):
+        D(); r.u(); body_core()
+    nc = r.u(); counts["callees"] = nc
+    for _ in range(nc):
+        D()
+        if r.u8():
+            r.u8(); r.u8(); S()
+            for _ in range(r.u()): TY()
+        generics()
     if r.i != len(r.b): raise Bad("trailing bytes: %d of %d" % (r.i, len(r.b)))
     return dict(bytes=len(r.b), strings=n_str, spans=n_span, defs=n_def, types=n_ty, consts=n_const, allocs=n_alloc, statements=stm, terminators=term_, **counts)
 

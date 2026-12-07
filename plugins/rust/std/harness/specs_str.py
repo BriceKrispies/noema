@@ -45,28 +45,35 @@ def add(key, n, build):
         raw(f'{key}#{i}', nm, rs)
 
 
+class PatNm:
+    """A pattern as the model takes it: the dictionary and the pattern value (`(h.pat_str lit)` split)."""
+    def __init__(self, text):
+        inner = text[1:-1]
+        self.d, self.v = inner.split(' ', 1)
+
+
 def with_pat(key, n, nm_f, rs_f, no_str=False):
     def build(rng):
         h = hay(rng)
         pn, pr, kind = pat_of(h, rng, no_str)
-        return nm_f(h.nm, pn), rs_f(h.rs, pr)
+        return nm_f(h.nm, PatNm(pn)), rs_f(h.rs, pr)
     add(key, n, build)
 
 
 for m, rs in [('starts_with', 'bool'), ('ends_with', 'bool'), ('contains', 'bool')]:
-    with_pat(S + m, 40, lambda h, p, m=m: f'("{S}{m}" {p} {h})', lambda h, p, m=m: f'{h}.{m}({p})')
-with_pat(S + 'find', 40, lambda h, p: f'("{S}find" {p} {h})', lambda h, p: f'{h}.find({p}).map(|i| i as u64)')
-with_pat(S + 'rfind', 40, lambda h, p: f'("{S}rfind" {p} {h})', lambda h, p: f'{h}.rfind({p}).map(|i| i as u64)')
-with_pat(S + 'strip_prefix', 40, lambda h, p: f'("{S}strip_prefix" {p} {h})', lambda h, p: f'{h}.strip_prefix({p}).map(|s| s.to_string())')
-with_pat(S + 'strip_suffix', 40, lambda h, p: f'("{S}strip_suffix" {p} {h})', lambda h, p: f'{h}.strip_suffix({p}).map(|s| s.to_string())')
-with_pat(S + 'split_once', 40, lambda h, p: f'("{S}split_once" {p} {h})', lambda h, p: f'{h}.split_once({p}).map(|(a, b)| (a.to_string(), b.to_string()))')
-with_pat(S + 'rsplit_once', 40, lambda h, p: f'("{S}rsplit_once" {p} {h})', lambda h, p: f'{h}.rsplit_once({p}).map(|(a, b)| (a.to_string(), b.to_string()))')
-with_pat(S + 'split', 60, lambda h, p: f'(h.collect_vec ("{S}split" {p} {h}))', lambda h, p: f'{h}.split({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
-with_pat(S + 'rsplit', 40, lambda h, p: f'(h.collect_vec ("{S}rsplit" {p} {h}))', lambda h, p: f'{h}.rsplit({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
-with_pat(S + 'split_inclusive', 40, lambda h, p: f'(h.collect_vec ("{S}split_inclusive" {p} {h}))', lambda h, p: f'{h}.split_inclusive({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
-with_pat(S + 'trim_start_matches', 30, lambda h, p: f'("{S}trim_start_matches" {p} {h})', lambda h, p: f'{h}.trim_start_matches({p}).to_string()')
-with_pat(S + 'trim_end_matches', 30, lambda h, p: f'("{S}trim_end_matches" {p} {h})', lambda h, p: f'{h}.trim_end_matches({p}).to_string()')
-with_pat(S + 'trim_matches', 30, lambda h, p: f'("{S}trim_matches" {p} {h})', lambda h, p: f'{h}.trim_matches({p}).to_string()', no_str=True)
+    with_pat(S + m, 40, lambda h, p, m=m: f'("{S}{m}" {p.d} {h} {p.v})', lambda h, p, m=m: f'{h}.{m}({p})')
+with_pat(S + 'find', 40, lambda h, p: f'("{S}find" {p.d} {h} {p.v})', lambda h, p: f'{h}.find({p}).map(|i| i as u64)')
+with_pat(S + 'rfind', 40, lambda h, p: f'("{S}rfind" {p.d} {h} {p.v})', lambda h, p: f'{h}.rfind({p}).map(|i| i as u64)')
+with_pat(S + 'strip_prefix', 40, lambda h, p: f'("{S}strip_prefix" {p.d} {h} {p.v})', lambda h, p: f'{h}.strip_prefix({p}).map(|s| s.to_string())')
+with_pat(S + 'strip_suffix', 40, lambda h, p: f'("{S}strip_suffix" {p.d} {h} {p.v})', lambda h, p: f'{h}.strip_suffix({p}).map(|s| s.to_string())')
+with_pat(S + 'split_once', 40, lambda h, p: f'("{S}split_once" {p.d} {h} {p.v})', lambda h, p: f'{h}.split_once({p}).map(|(a, b)| (a.to_string(), b.to_string()))')
+with_pat(S + 'rsplit_once', 40, lambda h, p: f'("{S}rsplit_once" {p.d} {h} {p.v})', lambda h, p: f'{h}.rsplit_once({p}).map(|(a, b)| (a.to_string(), b.to_string()))')
+with_pat(S + 'split', 60, lambda h, p: f'(h.collect_vec ("{S}split" {p.d} {h} {p.v}))', lambda h, p: f'{h}.split({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
+with_pat(S + 'rsplit', 40, lambda h, p: f'(h.collect_vec ("{S}rsplit" {p.d} {h} {p.v}))', lambda h, p: f'{h}.rsplit({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
+with_pat(S + 'split_inclusive', 40, lambda h, p: f'(h.collect_vec ("{S}split_inclusive" {p.d} {h} {p.v}))', lambda h, p: f'{h}.split_inclusive({p}).map(|s| s.to_string()).collect::<Vec<_>>()')
+with_pat(S + 'trim_start_matches', 30, lambda h, p: f'("{S}trim_start_matches" {p.d} {h} {p.v})', lambda h, p: f'{h}.trim_start_matches({p}).to_string()')
+with_pat(S + 'trim_end_matches', 30, lambda h, p: f'("{S}trim_end_matches" {p.d} {h} {p.v})', lambda h, p: f'{h}.trim_end_matches({p}).to_string()')
+with_pat(S + 'trim_matches', 30, lambda h, p: f'("{S}trim_matches" {p.d} {h} {p.v})', lambda h, p: f'{h}.trim_matches({p}).to_string()', no_str=True)
 
 
 def replace_build(rng):
@@ -74,7 +81,8 @@ def replace_build(rng):
     pn, pr, kind = pat_of(h, rng)
     to = rng.choice(['', 'X', 'yy', 'é', '--'])
     tn, tr = lit_of(to)
-    return f'("{S2}replace" {h.nm} {pn} {tn})', f'{h.rs}.replace({pr}, {tr}.as_str())'
+    pn = PatNm(pn)
+    return f'("{S2}replace" {pn.d} {h.nm} {pn.v} {tn})', f'{h.rs}.replace({pr}, {tr}.as_str())'
 
 
 add(S2 + 'replace', 40, replace_build)
@@ -86,7 +94,8 @@ def replacen_build(rng):
     to = rng.choice(['', 'X', 'yy'])
     n = rng.randint(0, 4)
     tn, tr = lit_of(to)
-    return f'("{S2}replacen" {h.nm} {pn} {tn} {n}u64)', f'{h.rs}.replacen({pr}, {tr}.as_str(), {n})'
+    pn = PatNm(pn)
+    return f'("{S2}replacen" {pn.d} {h.nm} {pn.v} {tn} {n}u64)', f'{h.rs}.replacen({pr}, {tr}.as_str(), {n})'
 
 
 add(S2 + 'replacen', 30, replacen_build)

@@ -1,0 +1,151 @@
+# Per-function agreement: Rust build vs reference machine (WG-6441)
+# plan id, function, parameters, result, cases, disagreements, cases where both panic
+0	nyn_agent::as_u64	(usize) -> u64	25	0	0
+1	nyn_agent::cost::code_generator	(bool) -> &str	2	0	0
+2	nyn_agent::envelope::as_u64	(usize) -> u64	25	0	0
+3	nyn_agent::suggest::limit	(&str, &str) -> usize	120	0	0
+4	nyn_agent::work::form_word	(&str) -> &str	41	0	0
+5	nyn_analysis::tokens::refused_word	(&str) -> bool	41	0	0
+6	nyn_binding::codes::collision_slot	(bool, bool) -> usize	4	0	0
+7	nyn_binding::compiler_api::declares	(&str) -> bool	41	0	0
+8	nyn_binding::intrinsics::declares	(&str) -> bool	41	0	0
+9	nyn_binding::intrinsics::is_program_only	(&str) -> bool	41	0	0
+10	nyn_binding::shapes::identifier	(&str) -> bool	41	0	0
+11	nyn_build::ambiguity::plural	(usize) -> &str	25	0	0
+12	nyn_build_plan::arguments::plain_identifier	(&str) -> bool	41	0	0
+13	nyn_build_plan::arguments::plain_pack_name	(&str) -> bool	41	0	0
+14	nyn_bytecode::floats::binary16_of_binary64	(u64) -> u64	25	0	0
+15	nyn_bytecode::floats::binary64_of_binary16	(u64) -> u64	25	0	0
+16	nyn_bytecode::floats::narrow_binary16	(f64) -> u64	17	0	0
+17	nyn_bytecode::floats::narrow_binary32	(f64) -> u64	17	0	0
+18	nyn_bytecode::floats::narrow_binary64	(f64) -> u64	17	0	0
+19	nyn_bytecode::floats::widen_binary16	(u64) -> f64	25	0	0
+20	nyn_bytecode::floats::widen_binary32	(u64) -> f64	25	0	0
+21	nyn_bytecode::floats::widen_binary64	(u64) -> f64	25	0	0
+22	nyn_checking::body::control::is_short_circuit	(&str) -> bool	41	0	0
+23	nyn_checking::effects::count	(usize) -> u64	25	0	0
+24	nyn_checking::inlining::is_unavailable	(&str) -> bool	41	0	0
+25	nyn_checking::inlining::some_mode_inlines	() -> bool	1	0	0
+26	nyn_checking::kernel_stage::is_early_depth	(&str) -> bool	41	0	0
+27	nyn_checking::removed_forms::is_removed_attribute	(&str) -> bool	41	0	0
+28	nyn_checking::resource_attribute::is_identifier	(&str) -> bool	41	0	0
+29	nyn_checking::resource_attribute::is_unsupported_kind	(&str) -> bool	41	0	0
+30	nyn_checking::step_contract::count	(usize) -> u64	25	0	0
+31	nyn_comptime::parts::is_identifier	(&str) -> bool	41	0	0
+32	nyn_effects::identity::batch_schema	() -> u64	1	0	0
+33	nyn_effects::identity::mix	(u64, u64) -> u64	120	0	0
+34	nyn_effects::identity::nonzero	(u64) -> u64	25	0	0
+35	nyn_effects::identity::request_schema	() -> u64	1	0	0
+36	nyn_effects::identity::submission_identity	(u64, u64, u64) -> u64	120	0	0
+37	nyn_effects::identity::submission_schema	() -> u64	1	0	0
+38	nyn_effects::outcome::generation_step	(u32, u32) -> u32	120	0	0
+39	nyn_effects::schema::describes_something	(u8) -> bool	16	0	0
+40	nyn_effects::schema::schema_name	(u8) -> &str	16	0	0
+41	nyn_fixtures::atomic_ops	(u64, u64) -> u64	120	0	0
+42	nyn_fixtures::cell_counter	(u8) -> u32	16	0	0
+43	nyn_fixtures::cell_replace	(i64, i64) -> i64	120	0	0
+44	nyn_fixtures::dyn_area	(u32, u32, bool) -> u32	120	0	0
+45	nyn_fixtures::dyn_ref_area	(u32, u32) -> u32	120	0	0
+46	nyn_fixtures::fm_bool_then	(u32) -> u32	23	0	0
+47	nyn_fixtures::fm_iter_any	(u8, u32) -> u32	120	0	0
+48	nyn_fixtures::fm_iter_fold	(u8) -> u32	16	0	0
+49	nyn_fixtures::fm_iter_for_each	(u8) -> u32	16	0	0
+50	nyn_fixtures::fm_nested	(u32, u32) -> u32	120	0	0
+51	nyn_fixtures::fm_option_and_then	(u32, u32) -> u32	120	0	0
+52	nyn_fixtures::fm_option_map	(u32, u32) -> u32	120	0	0
+53	nyn_fixtures::fm_unwrap_or_else	(u32, u32) -> u32	120	0	0
+54	nyn_fixtures::fn_closure	(u32, u32) -> u32	120	0	0
+55	nyn_fixtures::fnmut_counter	(u32) -> u32	23	0	0
+56	nyn_fixtures::fnmut_local	(u8) -> u32	16	0	0
+57	nyn_fixtures::inout_bump	(u32) -> u32	23	0	0
+58	nyn_fixtures::inout_loop	(u8, u32) -> u32	120	0	0
+59	nyn_fixtures::inout_struct	(u64, u64) -> u64	120	0	0
+60	nyn_fixtures::inout_swap	(i32, i32) -> i32	120	0	0
+61	nyn_fixtures::mutex_sum	(u8) -> u64	16	0	0
+62	nyn_fixtures::once_init	(u32) -> u32	23	0	0
+63	nyn_fixtures::refcell_mut_while_shared	(u32) -> u32	23	0	23
+64	nyn_fixtures::refcell_ok	(u32) -> u32	23	0	0
+65	nyn_fixtures::refcell_release	(u32) -> u32	23	0	0
+66	nyn_fixtures::refcell_shared_while_mut	(u32) -> u32	23	0	23
+67	nyn_fixtures::refcell_two_mut	(u32) -> u32	23	0	11
+68	nyn_fixtures::refcell_two_shared	(u32) -> u32	23	0	0
+69	nyn_fixtures::rm_array_index_mut	(u32, u32) -> u32	120	0	0
+70	nyn_fixtures::rm_getter	(u32, u32) -> u32	120	0	0
+71	nyn_fixtures::rm_index_mut	(u32, u32) -> u32	120	0	0
+72	nyn_fixtures::rm_slice_deref_mut	(u32, u32) -> u32	120	0	0
+73	nyn_indexing::scan::identifier	(&str) -> bool	41	0	0
+74	nyn_kernel::decimal::significant_bits	(u64) -> u32	25	0	0
+75	nyn_lexing::api::expected_tokens	(usize) -> usize	25	0	0
+76	nyn_lexing::classes::digit_value	(u8) -> u8	16	0	0
+77	nyn_lexing::classes::is_digit_of	(u8, u8) -> bool	120	0	0
+78	nyn_lexing::classes::is_digit_run	(u8, u8) -> bool	120	0	0
+79	nyn_lexing::classes::radix_of_marker	(u8) -> u8	16	0	0
+80	nyn_lexing::cursor::narrow	(usize) -> u32	25	0	0
+81	nyn_llvm::debug::offset	(usize) -> u32	25	0	0
+82	nyn_llvm::lower::zero	(&str) -> &str	41	0	0
+83	nyn_llvm::text::stored_bits	(u32) -> u32	23	0	0
+84	nyn_lowering::blob::word_at	(u64, u64, usize) -> u64	120	0	0
+85	nyn_lowering::ct_domain::folded	(u8) -> bool	16	0	0
+86	nyn_lowering::ct_domain::parallel	(u8) -> bool	16	0	0
+87	nyn_lowering::ct_operators::family	(u8) -> usize	16	0	0
+88	nyn_lowering::hir_calls::default_absence	(bool, bool) -> &str	4	0	0
+89	nyn_lowering::intrinsics::arity	(u8) -> usize	16	0	0
+90	nyn_lowering::intrinsics::builds_its_own_node	(u8) -> bool	16	0	0
+91	nyn_lowering::intrinsics::is_a_measurement	(u8) -> bool	16	0	0
+92	nyn_lowering::intrinsics::is_a_memory_builtin	(u8) -> bool	16	0	0
+93	nyn_lowering::intrinsics::name	(u8) -> &str	16	0	0
+95	nyn_lowering::operators::family	(u8) -> usize	16	0	0
+96	nyn_lowering::parallel::grain_multiple	(u64, u64) -> u64	120	0	0
+97	nyn_lowering::spv_compute::is_arrayable	(u8) -> bool	16	0	0
+98	nyn_lowering::spv_compute::is_handle_kind	(u8) -> bool	16	0	0
+99	nyn_lowering::spv_compute::round_up	(u64, u64) -> u64	120	0	0
+100	nyn_lowering::spv_emit::is_denormal_f32	(u32) -> bool	23	0	0
+101	nyn_lowering::spv_emit::signature_text	(bool, bool) -> &str	4	0	0
+102	nyn_lowering::statics::stores_a_blob	(u8, bool) -> bool	32	0	0
+103	nyn_lowering::vector_indexed::owns	(u8) -> bool	16	0	0
+104	nyn_lowering::vector_totals::owns	(u8) -> bool	16	0	0
+105	nyn_lowering::vector_totals::reduction	(u8) -> bool	16	0	0
+106	nyn_manifest::grammar::is_name	(&str) -> bool	41	0	0
+107	nyn_manifest::grammar::width	(&str) -> u32	41	0	0
+108	nyn_mir::verify::is_placeable_alignment	(u64, u64) -> bool	120	0	0
+109	nyn_object::frames::large	(u8) -> usize	16	0	0
+110	nyn_object::frames::one	(u8) -> usize	16	0	0
+111	nyn_object::frames::three	(u8) -> usize	16	0	0
+112	nyn_object::frames::two	(u8) -> usize	16	0	0
+113	nyn_optimize::constants::normal	(i128, u32) -> i128	120	0	0
+114	nyn_optimize::constants::signed	(i128, u32) -> i128	120	0	0
+115	nyn_optimize::constants::unsigned	(i128, u32) -> i128	120	0	0
+116	nyn_optimize::values::ceiling	(u32) -> u128	23	0	0
+117	nyn_optimize::values::signed_ceiling	(u32) -> u128	23	0	0
+118	nyn_parsing::codes::closer_of	(&str) -> &str	41	0	0
+119	nyn_parsing::machine::clamp	(usize) -> u32	25	0	0
+120	nyn_parsing::table::is_assign	(&str) -> bool	41	0	0
+121	nyn_parsing::table::is_block_word	(&str) -> bool	41	0	0
+122	nyn_parsing::table::is_decl_marker	(&str) -> bool	41	0	0
+123	nyn_parsing::table::is_literal_word	(&str) -> bool	41	0	0
+124	nyn_parsing::table::is_prefix	(&str) -> bool	41	0	0
+125	nyn_parsing::table::is_prefix_word	(&str) -> bool	41	0	0
+126	nyn_parsing::table::is_reserved_operator	(&str) -> bool	41	0	0
+127	nyn_parsing::table::is_reserved_word	(&str) -> bool	41	0	0
+128	nyn_parsing::table::is_statement_only_word	(&str) -> bool	41	0	0
+129	nyn_parsing::table::is_withdrawn_directive	(&str) -> bool	41	0	0
+130	nyn_parsing::table::item_step	(&str) -> u8	41	0	0
+131	nyn_parsing::table::opens_block	(&str, &str) -> bool	120	0	0
+132	nyn_parsing::table::retired_slot	(&str) -> usize	41	0	0
+133	nyn_parsing::table::right_associative	(u8) -> bool	16	0	0
+134	nyn_parsing::table::statement_step	(&str) -> u8	41	0	0
+135	nyn_parsing::table::value_step	(&str) -> u8	41	0	0
+136	nyn_pipeline::checked::count	(usize) -> u64	25	0	0
+137	nyn_pipeline::counts::count	(usize) -> u64	25	0	0
+138	nyn_pipeline::counts::internal	(u16) -> bool	21	0	0
+139	nyn_pipeline::generation::count_of	(usize) -> u64	25	0	0
+140	nyn_reporting::classify::category_of	(u16) -> &str	21	0	0
+141	nyn_reporting::classify::origin_of	(u16) -> &str	21	0	0
+142	nyn_semantics::canonical::slot	(usize) -> u64	25	0	0
+143	nyn_semantics::instantiation::count	(usize) -> u64	25	0	0
+144	nyn_semantics::layout::round_up	(u64, u64) -> u64	120	0	0
+145	nyn_semantics::std140::round_up	(u64, u64) -> u64	120	0	0
+146	nyn_syntax::reserved::is_reserved_control_word	(&str) -> bool	41	0	0
+147	nyn_target::matrix::published_cells	() -> usize	1	0	0
+148	nyn_telemetry::report::as_u64	(usize) -> u64	25	0	0
+149	nyn_typing::numeric::bit	(u8) -> u32	16	0	0

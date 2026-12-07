@@ -37,6 +37,29 @@ This file says what that means and what follows from it. `docs/SPEC.md` fixes th
 Each text node is linked to the meaning it produces, so a change made at either level can be shown at
 the other. A change to the meaning is printed back into source text in the language's own style.
 
+## Three layers of representation (owner decision, 2026-12-07)
+
+Every ingested or authored program is held in three layers, each linked to the next:
+
+| Layer | What it holds | Shared or per language |
+|---|---|---|
+| 3. Shared computational semantics | Functions, types, state transitions, effects and authority, constraints and contracts, control flow: the Noema kernel and its semantics | One, shared by every language |
+| 2. Language-specific semantics | Each language's own meaning after its front end: Rust (borrow-checked MIR), nyn (NMIR), and dialects to come (C#, C++, JavaScript, Lean, WGSL) | One dialect per language, as plugins |
+| 1. Lossless source representation | Syntax trees with comments, formatting and directives; project configuration (build files, manifests); source provenance (repository, commit, path, hashes) | One shared object model; node kinds per language |
+
+Rules:
+- Every unit is held at all three layers; a layer that cannot be produced is a named refusal, never
+  skipped silently.
+- Links run both ways between adjacent layers: each layer-1 node to the layer-2 construct it produces, each
+  layer-2 construct to the layer-3 definitions it is translated into, with the translation rule named.
+- Layer 2 to layer 3 is a stated translation per dialect (mechanical rules, proved or tested once, as for
+  Rust's MIR, WG-6441). Queries and changes that cross languages happen at layer 3; a change made at layer 3
+  is carried back down through layer 2 and printed into layer 1 in the language's own style.
+- Layer 3 is the core and stays general; layers 1 and 2 are plugin territory, built on shared layer-1 and
+  layer-2 object models so every language looks the same to tools.
+- Builds are produced from layer 3. A program built straight from its layer-2 form (as nyn's renderer is
+  today, NMIR to C) is a transitional state to close.
+
 ## How an ingestor is built
 
 The core stays general. Everything specific to one language is a plugin (`docs/plugins.md`), built to one
@@ -100,6 +123,11 @@ shape:
   correspondence and byte-identical generation (WG-6452), then the store becomes the source of truth
   (WG-6453). Lean's proof checker stays the trusted base for proofs, every kernel change is still proposed
   to the owner first, and existing content ids and theorem statements are kept.
+- **Noema absorbs nyn (owner decision, 2026-12-07, outcome WG-6468).** Noema compiles nyn itself: nyn's
+  compiler, translated from its Rust into Noema definitions, runs from the store (WG-6443), and changes to nyn
+  programs (the renderer, the bake tools) are made in the store, not in the nyn codebase. Every nyn source is
+  ingested at both fidelity levels (WG-6469), the world bake is reproduced from the store (WG-6470), and at
+  cut-over nothing in Noema reads, builds or runs the nyn codebase any more (WG-6471).
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.

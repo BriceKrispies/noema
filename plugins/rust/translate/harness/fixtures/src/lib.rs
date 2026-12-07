@@ -1,0 +1,371 @@
+//! Functions with scalar signatures whose bodies use `&mut`, interior mutability, closures that mutate their
+//! captures, and trait objects.  The agreement run (scripts/rusttranslate-agreement.sh) runs each of them on the Rust
+//! build and on the translation and compares the outputs.  Cases that panic on purpose (borrow violations) must
+//! panic on both sides.
+use std::cell::{Cell, OnceCell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+fn bump(x: &mut u32) {
+    *x = x.wrapping_mul(3).wrapping_add(1);
+}
+
+pub fn inout_bump(n: u32) -> u32 {
+    let mut x = n;
+    bump(&mut x);
+    bump(&mut x);
+    x
+}
+
+fn swap2(a: &mut i32, b: &mut i32) {
+    let t = *a;
+    *a = *b;
+    *b = t;
+}
+
+pub fn inout_swap(a: i32, b: i32) -> i32 {
+    let mut x = a;
+    let mut y = b;
+    swap2(&mut x, &mut y);
+    x.wrapping_mul(31).wrapping_sub(y)
+}
+
+pub fn inout_loop(n: u8, base: u32) -> u32 {
+    let mut x = base;
+    let mut i = 0u8;
+    while i < n {
+        bump(&mut x);
+        i += 1;
+    }
+    x
+}
+
+struct Acc {
+    total: u64,
+    count: u32,
+}
+
+impl Acc {
+    fn add(&mut self, v: u64) {
+        self.total = self.total.wrapping_add(v);
+        self.count += 1;
+    }
+}
+
+pub fn inout_struct(a: u64, b: u64) -> u64 {
+    let mut acc = Acc { total: 0, count: 0 };
+    acc.add(a);
+    acc.add(b);
+    acc.add(a ^ b);
+    acc.total.wrapping_mul(acc.count as u64)
+}
+
+pub fn cell_counter(n: u8) -> u32 {
+    let c = Cell::new(0u32);
+    let mut i = 0u8;
+    while i < n {
+        c.set(c.get().wrapping_add(i as u32));
+        i += 1;
+    }
+    c.get()
+}
+
+pub fn cell_replace(a: i64, b: i64) -> i64 {
+    let c = Cell::new(a);
+    let old = c.replace(b);
+    old.wrapping_sub(c.get())
+}
+
+pub fn refcell_ok(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    {
+        let mut m = r.borrow_mut();
+        *m = m.wrapping_add(7);
+    }
+    let v = *r.borrow();
+    v
+}
+
+pub fn refcell_two_shared(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    let x = r.borrow();
+    let y = r.borrow();
+    x.wrapping_add(*y)
+}
+
+/// Panics: a mutable borrow while a shared one is alive.
+pub fn refcell_mut_while_shared(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    let x = r.borrow();
+    let mut y = r.borrow_mut();
+    *y = *x;
+    *y
+}
+
+/// Panics: a shared borrow while a mutable one is alive.
+pub fn refcell_shared_while_mut(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    let mut x = r.borrow_mut();
+    *x = x.wrapping_add(1);
+    let y = r.borrow();
+    (*x).wrapping_add(*y)
+}
+
+/// Panics only for odd `a`: two mutable borrows alive together.
+pub fn refcell_two_mut(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    let mut x = r.borrow_mut();
+    *x = x.wrapping_add(1);
+    if a % 2 == 1 {
+        let mut y = r.borrow_mut();
+        *y = y.wrapping_add(2);
+    }
+    *x
+}
+
+pub fn refcell_release(a: u32) -> u32 {
+    let r = RefCell::new(a);
+    let g = r.borrow_mut();
+    drop(g);
+    *r.borrow_mut() += 1;
+    let v = *r.borrow();
+    v
+}
+
+pub fn mutex_sum(n: u8) -> u64 {
+    let m = Mutex::new(0u64);
+    let mut i = 0u8;
+    while i < n {
+        if let Ok(mut g) = m.lock() {
+            *g += i as u64;
+        }
+        i += 1;
+    }
+    let total = match m.lock() {
+        Ok(g) => *g,
+        Err(_) => 0,
+    };
+    total
+}
+
+pub fn atomic_ops(a: u64, b: u64) -> u64 {
+    let x = AtomicU64::new(a);
+    x.fetch_add(b, Ordering::SeqCst);
+    let old = x.swap(b, Ordering::SeqCst);
+    x.store(old.wrapping_add(1), Ordering::SeqCst);
+    x.fetch_sub(3, Ordering::SeqCst);
+    x.load(Ordering::SeqCst)
+}
+
+pub fn once_init(a: u32) -> u32 {
+    let c: OnceCell<u32> = OnceCell::new();
+    let v = *c.get_or_init(|| a.wrapping_mul(2));
+    let w = *c.get_or_init(|| 99);
+    v.wrapping_add(w)
+}
+
+fn twice(mut f: impl FnMut(u32) -> u32, x: u32) -> u32 {
+    f(x);
+    f(x)
+}
+
+pub fn fnmut_counter(n: u32) -> u32 {
+    let mut total = 0u32;
+    let r = twice(
+        |d| {
+            total = total.wrapping_add(d);
+            total
+        },
+        n,
+    );
+    r.wrapping_mul(7).wrapping_add(total)
+}
+
+pub fn fnmut_local(n: u8) -> u32 {
+    let mut count = 0u32;
+    let mut step = |d: u32| {
+        count = count.wrapping_add(d);
+    };
+    let mut i = 0u8;
+    while i < n {
+        step(i as u32);
+        i += 1;
+    }
+    count
+}
+
+fn run_fn(f: impl Fn(u32) -> u32, x: u32) -> u32 {
+    f(f(x))
+}
+
+pub fn fn_closure(a: u32, k: u32) -> u32 {
+    run_fn(|v| v.wrapping_mul(k).wrapping_add(1), a)
+}
+
+trait Shape {
+    fn area(&self) -> u32;
+}
+
+struct Square(u32);
+struct Rect(u32, u32);
+
+impl Shape for Square {
+    fn area(&self) -> u32 {
+        self.0.wrapping_mul(self.0)
+    }
+}
+
+impl Shape for Rect {
+    fn area(&self) -> u32 {
+        self.0.wrapping_mul(self.1)
+    }
+}
+
+pub fn dyn_area(w: u32, h: u32, square: bool) -> u32 {
+    let sq = Square(w);
+    let rc = Rect(w, h);
+    let b: &dyn Shape = if square { &sq } else { &rc };
+    b.area()
+}
+
+pub fn dyn_ref_area(w: u32, h: u32) -> u32 {
+    let s = Square(w);
+    let r = Rect(w, h);
+    let a: &dyn Shape = &s;
+    let b: &dyn Shape = &r;
+    a.area().wrapping_add(b.area())
+}
+
+// Closures that write their captures, passed to standard-library items (the heap-threading variants, NAMING.md).
+pub fn fm_option_map(a: u32, b: u32) -> u32 {
+    let mut acc = 0u32;
+    let r = if a % 3 == 0 { None } else { Some(a) }.map(|x| {
+        acc = acc.wrapping_add(x);
+        acc.wrapping_add(b)
+    });
+    r.unwrap_or(7).wrapping_add(acc)
+}
+
+pub fn fm_option_and_then(a: u32, b: u32) -> u32 {
+    let mut seen = 0u32;
+    let r = Some(a).and_then(|x| {
+        seen = seen.wrapping_add(x).wrapping_add(1);
+        if x > b { Some(x - b) } else { None }
+    });
+    r.unwrap_or(5).wrapping_add(seen)
+}
+
+pub fn fm_bool_then(a: u32) -> u32 {
+    let mut n = 0u32;
+    let r = (a > 3).then(|| {
+        n = n.wrapping_add(7).wrapping_add(a);
+        n
+    });
+    r.unwrap_or(1).wrapping_add(n)
+}
+
+pub fn fm_unwrap_or_else(a: u32, b: u32) -> u32 {
+    let mut k = 0u32;
+    let o = if a > 5 { Some(a) } else { None };
+    let v = o.unwrap_or_else(|| {
+        k = k.wrapping_add(b).wrapping_add(2);
+        k
+    });
+    v.wrapping_add(k)
+}
+
+pub fn fm_nested(a: u32, b: u32) -> u32 {
+    let mut total = 0u32;
+    let r = Some(a).map(|x| {
+        let inner = (x > b).then(|| {
+            total = total.wrapping_add(x);
+            x
+        });
+        total = total.wrapping_add(1);
+        inner.unwrap_or(0)
+    });
+    r.unwrap_or(9).wrapping_add(total)
+}
+
+// Returned `&mut`: a place of the argument.
+pub fn rm_slice_deref_mut(a: u32, b: u32) -> u32 {
+    let mut v = vec![a, b, 3];
+    {
+        let s: &mut [u32] = &mut v;
+        s[1] = s[1].wrapping_add(9);
+    }
+    v[1].wrapping_add(v[0])
+}
+
+pub fn rm_index_mut(a: u32, i: u32) -> u32 {
+    let mut v = vec![a, 2, 3];
+    let j = (i % 3) as usize;
+    v[j] = v[j].wrapping_add(a);
+    v[j]
+}
+
+pub fn rm_array_index_mut(a: u32, i: u32) -> u32 {
+    let mut v = [a, 2, 3, 4];
+    let j = (i % 4) as usize;
+    v[j] = v[j].wrapping_mul(3);
+    v[0].wrapping_add(v[j])
+}
+
+pub struct Holder {
+    n: u32,
+    m: u32,
+}
+
+impl Holder {
+    fn n_mut(&mut self) -> &mut u32 {
+        &mut self.n
+    }
+}
+
+pub fn rm_getter(a: u32, b: u32) -> u32 {
+    let mut h = Holder { n: a, m: b };
+    *h.n_mut() = h.n_mut().wrapping_add(5);
+    h.n.wrapping_add(h.m)
+}
+
+// Closures that write their captures, run by an iterator consumer (the iterator is lifted to the heap-threading kind).
+fn small_vec(n: u8) -> Vec<u32> {
+    let mut v = Vec::new();
+    let mut i = 0u32;
+    while i < (n as u32 % 6) {
+        v.push(i.wrapping_mul(7).wrapping_add(1));
+        i += 1;
+    }
+    v
+}
+
+pub fn fm_iter_for_each(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut s = 0u32;
+    let mut c = 0u32;
+    v.iter().for_each(|x| {
+        c += 1;
+        s = s.wrapping_add(x.wrapping_mul(c));
+    });
+    s.wrapping_add(c)
+}
+
+pub fn fm_iter_fold(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let r = v.iter().fold(5u32, |a, x| {
+        calls += 1;
+        a.wrapping_mul(3).wrapping_add(*x)
+    });
+    r.wrapping_add(calls)
+}
+
+pub fn fm_iter_any(n: u8, t: u32) -> u32 {
+    let v = small_vec(n);
+    let mut seen = 0u32;
+    let hit = v.iter().any(|x| {
+        seen += 1;
+        *x > t % 40
+    });
+    seen.wrapping_mul(2).wrapping_add(hit as u32)
+}

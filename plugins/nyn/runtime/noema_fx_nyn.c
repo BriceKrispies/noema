@@ -65,41 +65,15 @@ void noema_fx_prologue(void) { fx_init(); }
 /* State-heap blocks for the descriptors a program is handed (nyn_buffer_alloc, as nyn's own file code). */
 static void *fx_state_block(size_t n) { return nyn_buffer_alloc(n, 1, NYN_ARENA_STATE); }
 
-/* Entry-point counters (logged with the device log every 100 windows): the time and count of every entry
- * the program calls into this part, so the time the program spends outside them shows by difference. */
-static void (*fxc_sink)(const char *format, uint64_t a, uint64_t b, uint64_t c, uint64_t d); /* set by the device part */
-static uint64_t fxc_first_us, fxc_dispatch_us, fxc_dispatch_n, fxc_dispatch_cmds, fxc_take_us, fxc_take_n,
-  fxc_hook_us, fxc_deliver_us, fxc_deliver_calls, fxc_submit_us, fxc_submit_n, fxc_submit_reqs, fxc_submit_ops_us,
-  fxc_submit_ops_n, fxc_call_us, fxc_call_n, fxc_callheap_us, fxc_callheap_n, fxc_fam_us[8], fxc_fam_n[8],
-  fxc_empty_steps, fxc_events_in, fxc_events_out;
-extern uint64_t nfx_map_stat[8];
-void noema_fxc_log(void)
-{
-  if (fxc_sink == NULL) return;
-  uint64_t wall = fxc_first_us == 0 ? 0 : nrt_now_us() - fxc_first_us;
-  uint64_t in = fxc_dispatch_us + fxc_take_us + fxc_submit_us;
-  uint32_t k;
-  fxc_sink(" entries: wall %llu us, inside dispatch+take_results+submit %llu us, outside (the program) %llu us\n", wall, in, wall > in ? wall - in : 0, 0);
-  fxc_sink("  dispatch: %llu us over %llu calls, %llu commands;", fxc_dispatch_us, fxc_dispatch_n, fxc_dispatch_cmds, 0);
-  fxc_sink(" take_results: %llu us over %llu calls (window step %llu us, delivery %llu us over", fxc_take_us, fxc_take_n, fxc_hook_us, fxc_deliver_us);
-  fxc_sink(" %llu Lean calls); events out %llu\n", fxc_deliver_calls, fxc_events_out, 0, 0);
-  fxc_sink("  submit_batch: %llu us over %llu calls, %llu requests;", fxc_submit_us, fxc_submit_n, fxc_submit_reqs, 0);
-  fxc_sink(" request handlers %llu us over %llu\n", fxc_submit_ops_us, fxc_submit_ops_n, 0, 0);
-  fxc_sink("  Lean entry calls: fx_call %llu us over %llu, fx_call_heap %llu us over %llu\n", fxc_call_us, fxc_call_n, fxc_callheap_us, fxc_callheap_n);
-  fxc_sink("  file map: files %llu bytes %llu, reads from the view %llu, reads by open %llu;", nfx_map_stat[0], nfx_map_stat[1], nfx_map_stat[2], nfx_map_stat[3]);
-  fxc_sink(" first map at %llu ms, prefetch finished %llu ms after it, %llu bytes touched\n", nfx_map_stat[4], nfx_map_stat[5], nfx_map_stat[6], 0);
-  for (k = 0; k < 8; k += 1)
-    if (fxc_fam_n[k] > 0) fxc_sink("  family slot %llu: %llu us over %llu commands\n", k, fxc_fam_us[k], fxc_fam_n[k], 0);
-}
-
 /* One call of `fx.run`; the answer is copied to `out` (at most `cap` bytes). The answer's length. */
-static uint32_t fx_call_inner(int sel, int kind, uint64_t ident, const uint8_t *payload, uint32_t plen,
+static uint32_t fx_call(int sel, int kind, uint64_t ident, const uint8_t *payload, uint32_t plen,
                         int32_t rc, int32_t rb, uint8_t *out, uint32_t cap) {
   V f, r;
   uint8_t *copy;
   const uint8_t *data;
   uint64_t n;
   fx_init();
+  NTEL_BEGIN(NT_FXCALL);
   nfx_set_block_alloc(fx_state_block);
   copy = (uint8_t *)gc_alloc((size_t)plen + 1u);
   if (plen > 0) memcpy(copy, payload, plen);
@@ -115,16 +89,8 @@ static uint32_t fx_call_inner(int sel, int kind, uint64_t ident, const uint8_t *
     abort();
   }
   memcpy(out, data, (size_t)n);
+  NTEL_END_ARG(NT_FXCALL, sel);
   return (uint32_t)n;
-}
-
-static uint32_t fx_call(int sel, int kind, uint64_t ident, const uint8_t *payload, uint32_t plen,
-                        int32_t rc, int32_t rb, uint8_t *out, uint32_t cap) {
-  uint64_t t0 = nrt_now_us();
-  uint32_t n = fx_call_inner(sel, kind, ident, payload, plen, rc, rb, out, cap);
-  fxc_call_us += nrt_now_us() - t0;
-  fxc_call_n += 1;
-  return n;
 }
 
 /* ---- part 2: the executor ---- */
@@ -300,11 +266,9 @@ uint32_t nyn_effect_dispatch_commands(const nyn_program_envelope *commands, uint
     if (entry == NULL)
       queued += (uint32_t)noema_fx_reply(queue, command, NYN_PROGRAM_KIND_UNSUPPORTED, NULL, 0);
     else {
-      uint64_t t0 = nrt_now_us();
-      size_t slot = fx_find(command->family) % 8;
+      NTEL_BEGIN(NT_FAM + (command->family & 31u));
       queued += (uint32_t)entry(command, bytes, queue);
-      fxc_fam_us[slot] += nrt_now_us() - t0;
-      fxc_fam_n[slot] += 1;
+      NTEL_END_ARG(NT_FAM + (command->family & 31u), command->kind);
     }
   }
   return queued;
@@ -450,23 +414,14 @@ static void fx_put64(uint8_t *at, uint64_t v) {
 }
 
 /* One call of `fx.run` whose payload and answer are as large as the batch: a malloc'd answer. */
-static uint8_t *fx_call_heap_inner(int sel, int kind, uint64_t ident, const uint8_t *payload, size_t plen,
-                             size_t *alen);
 static uint8_t *fx_call_heap(int sel, int kind, uint64_t ident, const uint8_t *payload, size_t plen,
-                             size_t *alen) {
-  uint64_t t0 = nrt_now_us();
-  uint8_t *p = fx_call_heap_inner(sel, kind, ident, payload, plen, alen);
-  fxc_callheap_us += nrt_now_us() - t0;
-  fxc_callheap_n += 1;
-  return p;
-}
-static uint8_t *fx_call_heap_inner(int sel, int kind, uint64_t ident, const uint8_t *payload, size_t plen,
                              size_t *alen) {
   V f, r;
   uint8_t *copy, *out;
   const uint8_t *data;
   uint64_t n;
   fx_init();
+  NTEL_BEGIN(NT_FXCALLH);
   copy = (uint8_t *)gc_alloc(plen + 1u);
   if (plen > 0) memcpy(copy, payload, plen);
   f = nrt_lib_apply(fx_entry, nrt_mk_int(sel));
@@ -483,6 +438,7 @@ static uint8_t *fx_call_heap_inner(int sel, int kind, uint64_t ident, const uint
   }
   if (n > 0) memcpy(out, data, (size_t)n);
   *alen = (size_t)n;
+  NTEL_END_ARG(NT_FXCALLH, n);
   return out;
 }
 
@@ -645,27 +601,19 @@ static void fx_ensure_operations(void) {
 }
 
 /* nyn_effects_submit_batch: nyn's internal form, over a batch header. */
-static uint64_t fx_submit_inner(const nyn_effect_batch *batch, int32_t mode, nyn_effect_result *results);
 uint64_t nyn_effects_submit_batch(const nyn_effect_batch *batch, int32_t mode, nyn_effect_result *results) {
-  uint64_t t0 = nrt_now_us(), n;
-  if (fxc_first_us == 0) fxc_first_us = t0;
-  n = fx_submit_inner(batch, mode, results);
-  fxc_submit_us += nrt_now_us() - t0;
-  fxc_submit_n += 1;
-  if (batch != NULL) fxc_submit_reqs += batch->request_count;
-  return n;
-}
-static uint64_t fx_submit_inner(const nyn_effect_batch *batch, int32_t mode, nyn_effect_result *results) {
   uint8_t *payload, *answer;
   size_t plen, alen = 0, k;
   uint64_t executed = 0, index;
   uint8_t *cache = NULL;
 
+  NTEL_BOOT();
   fx_ensure_operations();
   if (batch == NULL) fx_trap_misuse(NYN_EFFECT_MISUSE_NULL_BATCH);
   if (mode != NYN_EFFECT_MODE_DRY_RUN && mode != NYN_EFFECT_MODE_EXECUTE)
     fx_trap_misuse(NYN_EFFECT_MISUSE_UNKNOWN_MODE);
   if (batch->request_count == 0) return 0;
+  NTEL_BEGIN_ARG(NT_SUBMIT, batch->request_count);
   if (batch->requests == NULL) fx_trap_misuse(NYN_EFFECT_MISUSE_NULL_REQUESTS);
   if (results == NULL) fx_trap_misuse(NYN_EFFECT_MISUSE_NULL_RESULTS);
   if (batch->byte_count > 0 && batch->bytes == NULL) fx_trap_misuse(NYN_EFFECT_MISUSE_NULL_ARENA);
@@ -700,6 +648,7 @@ static uint64_t fx_submit_inner(const nyn_effect_batch *batch, int32_t mode, nyn
   memcpy(results, answer + 13, (size_t)batch->request_count * 96u);
   if (answer[0] == 2u) {
     free(answer);
+    NTEL_END(NT_SUBMIT);
     return 0; /* refused, never half-executed */
   }
   free(answer);
@@ -712,14 +661,14 @@ static uint64_t fx_submit_inner(const nyn_effect_batch *batch, int32_t mode, nyn
     const nyn_effect_request *request = &batch->requests[index];
     /* THE LINE: runtime data decides whether an external effect occurs. The one call site. */
     if (request->active == 1 && mode == NYN_EFFECT_MODE_EXECUTE) {
-      uint64_t t1 = nrt_now_us();
+      NTEL_BEGIN(NT_OP + (request->operation & 127u));
       fx_ops[request->operation](request, batch, &results[index], cache);
-      fxc_submit_ops_us += nrt_now_us() - t1;
-      fxc_submit_ops_n += 1;
+      NTEL_END(NT_OP + (request->operation & 127u));
       executed += 1;
     }
   }
   free(cache);
+  NTEL_END(NT_SUBMIT);
   return executed;
 }
 
@@ -748,18 +697,10 @@ static nyn_program_queue fx_pending = {
 
 void nyn_program_preload(void) {}
 
-static void fx_dispatch_inner(const nyn_program_batch *commands);
 void nyn_program_dispatch(const nyn_program_batch *commands) {
-  uint64_t t0 = nrt_now_us();
-  if (fxc_first_us == 0) fxc_first_us = t0;
-  fx_dispatch_inner(commands);
-  fxc_dispatch_us += nrt_now_us() - t0;
-  fxc_dispatch_n += 1;
-  fxc_dispatch_cmds += commands->count;
-}
-static void fx_dispatch_inner(const nyn_program_batch *commands) {
   static nyn_program_envelope forwarded[NYN_PROGRAM_MAX_RECORDS];
   uint32_t count = 0, index, queued;
+  NTEL_BOOT();
   if (commands->count > NYN_PROGRAM_MAX_RECORDS || commands->byte_count > NYN_PROGRAM_BYTE_CAPACITY) {
     fputs("nyn: a step's command list exceeds the host's batch\n", stderr);
     fx_die();
@@ -777,8 +718,10 @@ static void fx_dispatch_inner(const nyn_program_batch *commands) {
     count += 1;
   }
   if (count == 0) return;
+  NTEL_BEGIN_ARG(NT_DISPATCH, count);
   queued = nyn_effect_dispatch_commands(forwarded, count, commands->bytes, (uint32_t)commands->byte_count,
                                         &fx_pending);
+  NTEL_END(NT_DISPATCH);
   if (queued != count) {
     fputs("nyn: the effect executor could not queue every reply to a step's commands\n", stderr);
     fx_die();
@@ -801,7 +744,6 @@ static void fx_deliver(nyn_program_queue *queue, uint32_t max_count, uint64_t ma
     request[4 * k + 2] = (uint8_t)(values[k] >> 16);
     request[4 * k + 3] = (uint8_t)(values[k] >> 24);
   }
-  fxc_deliver_calls += 1;
   length = fx_call(2, 0, 0, request, 16, (int32_t)queue->count, (int32_t)queue->byte_count, fx_scratch,
                    sizeof fx_scratch);
   at = 5;
@@ -826,26 +768,21 @@ static void fx_deliver(nyn_program_queue *queue, uint32_t max_count, uint64_t ma
 static void (*fx_step_hook)(nyn_program_queue *queue);
 void noema_fx_register_step(void (*hook)(nyn_program_queue *queue)) { fx_step_hook = hook; }
 
-static void fx_take_inner(nyn_program_batch *events);
 void nyn_program_take_results(nyn_program_batch *events) {
-  uint64_t t0 = nrt_now_us();
-  if (fxc_first_us == 0) fxc_first_us = t0;
-  fx_take_inner(events);
-  fxc_take_us += nrt_now_us() - t0;
-  fxc_take_n += 1;
-  fxc_events_out += events->count;
-}
-static void fx_take_inner(nyn_program_batch *events) {
   uint32_t index;
-  uint64_t t0 = nrt_now_us(), t1;
-  if (fx_step_hook != NULL) fx_step_hook(&fx_pending);
-  t1 = nrt_now_us();
-  fxc_hook_us += t1 - t0;
+  NTEL_BOOT();
+  NTEL_BEGIN(NT_TAKE);
+  if (fx_step_hook != NULL) {
+    NTEL_BEGIN(NT_WINSTEP);
+    fx_step_hook(&fx_pending);
+    NTEL_END(NT_WINSTEP);
+  }
+  NTEL_BEGIN(NT_DELIVER);
   fx_deliver(&fx_pending,
              events->count < NYN_PROGRAM_MAX_RECORDS ? NYN_PROGRAM_MAX_RECORDS - events->count : 0u,
              events->byte_count < NYN_PROGRAM_BYTE_CAPACITY ? NYN_PROGRAM_BYTE_CAPACITY - events->byte_count : 0u);
-  fxc_deliver_us += nrt_now_us() - t1;
-  if (fx_pending.count == 0) return;
+  NTEL_END(NT_DELIVER);
+  if (fx_pending.count == 0) { NTEL_END(NT_TAKE); return; }
   if (events->count > NYN_PROGRAM_MAX_RECORDS - fx_pending.count ||
       events->byte_count > NYN_PROGRAM_BYTE_CAPACITY - fx_pending.byte_count) {
     fputs("nyn: a step's events and its command replies exceed the host's batch\n", stderr);
@@ -863,6 +800,8 @@ static void fx_take_inner(nyn_program_batch *events) {
   }
   events->count += fx_pending.count;
   events->byte_count += fx_pending.byte_count;
+  NTEL_COUNT(NT_C_QUEUE, fx_pending.count);
   fx_pending.count = 0;
   fx_pending.byte_count = 0;
+  NTEL_END_ARG(NT_TAKE, events->count);
 }

@@ -1,0 +1,370 @@
+import NoemaShell.Shell
+import RustTranslate.Census
+import RustTranslate.Corpus
+import RustTranslate.Heap
+import RustTranslate.Rules
+import RustStd.Load
+import RustStd.Sx
+open RustTranslate
+
+/-- The standard-library models of WG-6442, loaded from `DIR/models/*.nm` with the census table `DIR/census/ids.tsv`. -/
+def loadStd (dir : String) : IO RustStd.Loaded := do
+  let mut files : List String := []
+  for e in (← System.FilePath.readDir (dir ++ "/models")).toList do
+    if e.path.toString.endsWith ".nm" then files := files ++ [e.path.toString]
+  files := (files.toArray.qsort (· < ·)).toList
+  let mut forms : List RustStd.Sx := []
+  for f in files do
+    match RustStd.readModels (← IO.FS.readFile f) with
+    | .error e => throw (IO.userError s!"{f}: {e}")
+    | .ok xs => forms := forms ++ xs
+  let mut ids : Std.HashMap String String := {}
+  for line in (← IO.FS.readFile (dir ++ "/census/ids.tsv")).splitOn "
+" do
+    match line.splitOn "	" with
+    | disp :: id :: _ => ids := ids.insert disp id
+    | _ => pure ()
+  match RustStd.load ids forms with
+  | .ok l => pure l
+  | .error e => throw (IO.userError s!"models: {e}")
+
+/-- The models, set by `--std DIR` before the command. -/
+initialize stdModels : IO.Ref (Option RustStd.Loaded) ← IO.mkRef none
+
+/-- What the translation needs of each model: the names of its type parameters and its type. -/
+def modelSigs (l : RustStd.Loaded) : Std.HashMap String ModelSig :=
+  let m := l.reg.defs.fold (fun m _ d => m.insert d.id { tparams := d.tparams, ty := d.ty }) {}
+  -- the items that share the model of another (`sames`) are definitions only
+  l.defs.foldl (fun (m : Std.HashMap String ModelSig) (id, d) =>
+    if m.contains id then m else m.insert id { tparams := (List.range d.params).map toString, ty := d.ty }) m
+
+def loadAll (files : List String) : IO World := do
+  let mut cs : Array RustMir.Crate := #[]
+  for f in files do
+    let raw ← IO.FS.readBinFile f
+    match RustMir.decode raw with
+    | .ok c => cs := cs.push c
+    | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
+  let w := (World.ofCrates cs (← stdModels.get).isSome).finish
+  match ← stdModels.get with
+  | some l => return { w with models := modelSigs l }
+  | none => return w
+
+def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
+
+def coverage (details : Nat) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut total : CrateReport := { crate := "total" }
+  for ci in [0:w.crates.size] do
+    let (r, _, _) := reportCrate w ci
+    IO.println s!"{pad r.crate 16} bodies {r.bodies} translated {r.translated} refused {r.bodies - r.translated} defs {r.defs} adts {r.adts} (refused {r.adtsRefused})"
+    for (n, c) in sortedCounts r.occ do
+      IO.println s!"    {pad n 36} {c} occurrences, {r.inBodies.getD n 0} bodies"
+    total := { total with
+      bodies := total.bodies + r.bodies, translated := total.translated + r.translated, defs := total.defs + r.defs,
+      adts := total.adts + r.adts, adtsRefused := total.adtsRefused + r.adtsRefused,
+      occ := r.occ.fold (fun m k v => m.insert k (m.getD k 0 + v)) total.occ,
+      inBodies := r.inBodies.fold (fun m k v => m.insert k (m.getD k 0 + v)) total.inBodies,
+      details := r.details.fold (fun m k v => m.insert k (m.getD k 0 + v)) total.details }
+  IO.println s!"TOTAL bodies {total.bodies} translated {total.translated} refused {total.bodies - total.translated} defs {total.defs} adts {total.adts} (refused {total.adtsRefused})"
+  for (n, c) in sortedCounts total.occ do
+    IO.println s!"    {pad n 36} {c} occurrences, {total.inBodies.getD n 0} bodies"
+  if details > 0 then
+    IO.println s!"DETAILS (top {details})"
+    for (k, c) in (sortedCounts total.details).take details do
+      IO.println s!"    {c} {k}"
+  return 0
+
+/-- How many refused bodies have each set of refusal names (what closing a group would buy). -/
+def sets (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances := {} }
+    for b in cv.bodies do
+      let o := translateBody t b
+      if !o.refusals.isEmpty then
+        let ns := (o.refusals.map (·.name)).eraseDups |>.toArray.qsort (· < ·) |>.toList
+        let k := ", ".intercalate ns
+        m := m.insert k (m.getD k 0 + 1)
+  for (k, c) in (sortedCounts m).take 60 do IO.println s!"{c}  {k}"
+  return 0
+
+/-- Bodies refused for `name`, with the types of their locals that mention it (to see the shapes behind a refusal). -/
+def refusedBodies (name : String) (n : Nat) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut shown := 0
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances := {} }
+    for b in cv.bodies do
+      if shown < n then
+        let o := translateBody t b
+        if o.refusals.any (·.name == name) then
+          shown := shown + 1
+          let p := (cv.def? b.def_).map (·.path) |>.getD "?"
+          IO.println s!"{p}"
+          for r in o.refusals.take 3 do IO.println s!"    {r.name}: {r.detail}"
+          let mut k := 0
+          for lc in b.locals do
+            let st := showTy t 8 lc.ty
+            if k < 6 && (st.splitOn "&mut").length > 1 then
+              IO.println s!"    local {k}: {st}"
+            k := k + 1
+  return 0
+
+/-- The algebraic types the rules refuse, and why. -/
+def badAdtsCmd (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for cv in w.crates do
+    let t : TCtx := { w := { w with badAdts := {} }, cv }
+    for a in cv.adts do
+      match adtDecl t a with
+      | .error e => IO.println s!"{(cv.def? a.def_).map (·.path) |>.getD "?"}: {e.name} {e.detail}"
+      | .ok _ => pure ()
+  return 0
+
+/-- The standard-library items (by display path) whose unique path contains `sub`. -/
+def defsCmd (sub : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut seen : Std.HashMap String Unit := {}
+  for cv in w.crates do
+    for d in cv.defs do
+      if (d.cls == 2 || d.cls == 3) && (d.path.splitOn sub).length > 1 && !seen.contains d.path then
+        seen := seen.insert d.path ()
+        IO.println s!"{d.path}   [{d.display}]"
+  return 0
+
+/-- Interior-mutable standard types in use (what the heap part must cover). -/
+def cells (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    for t in cv.tys do
+      match t with
+      | .adt d _ =>
+        match cv.defs[d]? with
+        | some di => if interiorMutable di.path then m := m.insert di.path (m.getD di.path 0 + 1)
+        | none => pure ()
+      | _ => pure ()
+  for (k, c) in sortedCounts m do IO.println s!"{c}  {k}"
+  let mut seen : Std.HashMap String Unit := {}
+  for cv in w.crates do
+    for d in cv.defs do
+      if d.cls == 2 && (d.path.startsWith "core::cell::" || d.path.startsWith "alloc::rc::") && !seen.contains d.path then
+        seen := seen.insert d.path ()
+        IO.println s!"DEF {d.path}   [{d.display}]"
+  return 0
+
+/-- Why is an algebraic type not Freeze: its non-Freeze field types. -/
+def whyNonFree (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for cv in w.crates do
+    let t : TCtx := { w, cv }
+    for (a, p) in cv.adts.zip cv.adtDefs do
+      if p == path then
+        for v in a.variants do
+          for f in v.fields do
+            if tyNonFree cv w.nonFree 64 f.ty then IO.println s!"{showTy t 6 f.ty}"
+  return 0
+
+/-- The standard-library types in use, with the number of type-table entries that mention each. -/
+def stdTypesCmd (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    for t in cv.tys do
+      match t with
+      | .adt d _ =>
+        match cv.def? d with
+        | some di => if di.cls == 2 then m := m.insert di.path (m.getD di.path 0 + 1)
+        | none => pure ()
+      | _ => pure ()
+  for (k, c) in sortedCounts m do IO.println s!"{c} {k}"
+  return 0
+
+def instances : Std.HashMap String Unit := StandIn.instanceNames.foldl (fun m n => m.insert n ()) {}
+
+def buildLib (w : World) (std : Option RustStd.Loaded := none) : Lib := Id.run do
+  let mut lib : Lib := {}
+  -- the models first: the translation's own definitions and types replace any of the same name
+  match std with
+  | some l =>
+    for (n, d) in l.defs do lib := { lib with defs := lib.defs.insert n d }
+    for (n, d) in l.types do lib := { lib with types := lib.types.insert n d }
+  | none => pure ()
+  for ci in [0:w.crates.size] do
+    let (_, defs, types) := reportCrate w ci instances
+    for (n, d) in defs do lib := { lib with defs := lib.defs.insert n d }
+    for (n, d) in types do lib := { lib with types := lib.types.insert n d }
+  for (k, _) in w.dyns.toList do
+    match dynDecl w k with
+    | .ok d => lib := { lib with types := lib.types.insert (dynName k) d }
+    | .error _ => pure ()
+  let (hts, hds) := heapLibrary (collectCellKeys w)
+  for (n, d) in hts do lib := { lib with types := lib.types.insert n d }
+  for (n, d) in hds do lib := { lib with defs := lib.defs.insert n d }
+  return lib
+
+/-- Primitive signature: every input and the output is a scalar or `&str`; the parameter and result type names. -/
+def simpleSig (t : TCtx) (b : RustMir.Body) : Option (List String × String) :=
+  match b.sig with
+  | none => none
+  | some sg =>
+    let ok := fun (ix : Nat) =>
+      match t.cv.tys[ix]? with
+      | some .bool | some .char | some (.sint _) | some (.uint _) => true
+      | some (.float k) => k.val == 1 || k.val == 2
+      | some (.ref false e) => (match t.cv.tys[e]? with | some .str => true | _ => false)
+      | some (.tuple []) => true
+      | _ => false
+    if sg.tys.all ok then
+      let names := sg.tys.map (showTy t 4)
+      some (names.dropLast, names.getLast?.getD "()")
+    else none
+
+/-- The candidates: free functions with scalar signatures that translate and whose reach is translated. -/
+def candidates (w : World) (lib : Lib) : List Cand × List (String × String) := Id.run do
+  let mut out : List Cand := []
+  let mut missing : List (String × String) := []
+  for cv in w.crates do
+    let t : TCtx := { w, cv }
+    for b in cv.bodies do
+      if b.kind.val == 11 && b.generics.params.isEmpty && b.generics.parentCount == 0 then
+        match simpleSig t b with
+        | some (ps, r) =>
+          let p := ((cv.def? b.def_).map (·.path)).getD "?"
+          if !(p.contains '{') && lib.defs.contains ("rust." ++ p) then
+            match lib.reach w ("rust." ++ p) with
+            | .ok _ => out := { path := p, params := ps, ret := r } :: out
+            | .error m => missing := (p, m) :: missing
+        | none => pure ()
+  return (out.reverse, missing.reverse)
+
+def planText (cs : List Cand) (limit : Nat) : String := Id.run do
+  let mut s := s!"seed {corpusSeed}
+"
+  for (c, i) in cs.zipIdx do
+    s := s ++ s!"fn {i} {c.path} {",".intercalate c.params} {c.ret}
+"
+    for args in casesOf c limit do
+      s := s ++ s!"case {i} {" ".intercalate args}
+"
+  return s
+
+def corpusPlan (out : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let (cs, missing) := candidates w lib
+  IO.println s!"candidates {cs.length}; excluded for a missing definition {missing.length}"
+  let hist := missing.foldl (fun (m : Std.HashMap String Nat) (_, n) => m.insert n (m.getD n 0 + 1)) {}
+  for (n, c) in (sortedCounts hist).take 60 do IO.println s!"    missing {c} {n}   [{w.stdDisplay.getD n ""}]"
+  IO.FS.writeFile out (planText cs 120)
+  return 0
+
+def corpusRun (plan : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let P := lib.program w
+  let text ← IO.FS.readFile plan
+  let mut sigs : Std.HashMap Nat (String × List String) := {}
+  let mut outLines : Array String := #[]
+  for line in text.splitOn "
+" do
+    match line.splitOn " " with
+    | "fn" :: i :: path :: ps :: _ =>
+      sigs := sigs.insert i.toNat! ("rust." ++ path, if ps == "" then [] else ps.splitOn ",")
+    | "case" :: i :: toks =>
+      match sigs.get? i.toNat! with
+      | some (name, ps) =>
+        let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
+        match lits with
+        | some ls =>
+          let r := callFn P name ls 20000000 (w.heapBodies.contains (name.drop 5).toString)
+          -- a definition that is missing is named (the first one the function reaches)
+          let r := if r == "STUCK unknown definition" then
+              match lib.reach w name with
+              | .error m => r ++ ": " ++ m
+              | .ok _ => r
+            else r
+          outLines := outLines.push s!"{i} {" ".intercalate toks} => {r}"
+        | none => outLines := outLines.push s!"{i} {" ".intercalate toks} => BADTOKEN"
+      | none => pure ()
+    | _ => pure ()
+  IO.print ("
+".intercalate outLines.toList ++ "
+")
+  return 0
+
+/-- Print the definitions the rules made for the function at `path` (and its blocks). -/
+def showFn (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w
+  let names := lib.defs.toList.map (·.1) |>.filter fun n => n == "rust." ++ path || n.startsWith ("rust." ++ path ++ "::bb")
+  for cv in w.crates do
+    let t : TCtx := { w, cv, instances }
+    for b in cv.bodies do
+      if ((cv.def? b.def_).map (·.path)) == some path then
+        for r in (translateBody t b).refusals do IO.println s!"REFUSED {r.name}: {r.detail}"
+  for n in names.toArray.qsort (· < ·) do
+    match lib.defs.get? n with
+    | some d => IO.println s!"{n} params={d.params} : {d.ty}
+  {d.body.fmt}"
+    | none => pure ()
+  return 0
+
+/-- Kernel-check every translated definition: its body must have its declared type.  A call of a standard-library
+model that the library does not define is counted apart (the models are the sibling task's). -/
+def typecheck (n : Nat) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let P := lib.program w
+  let mut ok := 0
+  let mut stdMissing := 0
+  let mut refusedCallee := 0
+  let mut bad : List (String × String) := []
+  for (name, d) in lib.defs.toList do
+    match Noema.Check.infer P [] [] d.body with
+    | .error (.unknownDef m) =>
+      if m.startsWith "rust.std." then stdMissing := stdMissing + 1
+      else refusedCallee := refusedCallee + 1
+    | .error (.unknownType m) =>
+      if m.startsWith "rust.std." then stdMissing := stdMissing + 1 else bad := (name, s!"unknownType {m}") :: bad
+    | .error e => bad := (name, (repr e).pretty 400) :: bad
+    | .ok t => if t == d.ty then ok := ok + 1 else bad := (name, s!"declared {d.ty} but body is {t}") :: bad
+  IO.println s!"defs {lib.defs.size} typed {ok} uses-missing-std-model {stdMissing} calls-a-refused-body {refusedCallee} ill-typed {bad.length}"
+  -- the kinds of failure, over all of them
+  let mut kinds : Std.HashMap String Nat := {}
+  for (_, why) in bad do
+    let k := (why.splitOn " ").headD ""
+    let k := if k.startsWith "Noema.Check.Diag.defArity" then s!"{k}" else k
+    kinds := kinds.insert k (kinds.getD k 0 + 1)
+  for (k, c) in sortedCounts kinds do IO.println s!"    {c} {k}"
+  for (nm, why) in (bad.toArray.qsort (fun a b => a.1 < b.1)).toList.take n do
+    IO.println s!"  {nm}: {why}"
+  return 0
+
+def main (args : List String) : IO UInt32 := do
+  let args ← match args with
+    | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
+    | _ => pure args
+  match args with
+  | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
+  | "coverage" :: files => coverage 0 files
+  | "typecheck" :: n :: files => typecheck n.toNat! files
+  | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
+  | "adts" :: files => badAdtsCmd files
+  | "models" :: sub :: files => do
+    let w ← loadAll files
+    for (n, m) in w.models.toList do
+      if (n.splitOn sub).length > 1 then IO.println s!"{n} {m.tparams.length} {m.ty.fmt}"
+    return 0
+  | "stdtypes" :: files => stdTypesCmd files
+  | "defs" :: sub :: files => defsCmd sub files
+  | "why" :: p :: files => whyNonFree p files
+  | "cells" :: files => cells files
+  | "sets" :: files => sets files
+  | ["rules-run", f] => rulesRun f
+  | "show" :: path :: files => showFn path files
+  | "corpus-plan" :: out :: files => corpusPlan out files
+  | "corpus-run" :: plan :: files => corpusRun plan files
+  | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2

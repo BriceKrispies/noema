@@ -459,10 +459,14 @@ NX_EXEC void nwin_show(int visible) {
 NX_EXEC char *nwin_poll(uint64_t *n) {
   MSG m;
   char *out;
+  uint64_t pumped = 0;
+  NTEL_BEGIN(NT_WINPUMP);
   while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
     TranslateMessage(&m);
     DispatchMessageW(&m);
+    pumped += 1;
   }
+  NTEL_END_ARG(NT_WINPUMP, pumped);
   if (nwin_ev_dropped) {
     char line[64];
     int len = snprintf(line, sizeof line, "dropped %llu\n", (unsigned long long)nwin_ev_dropped);

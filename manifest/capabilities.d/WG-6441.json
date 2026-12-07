@@ -1,0 +1,38 @@
+[
+ {
+  "capability": "Rust MIR to Noema translation rules (plugin plugins/rust/translate): types, places, rvalues, terminators, enums/ADTs and closures to kernel definitions, with a stated hybrid memory model (shared references as values under the Freeze rule, in-out for Freeze `&mut`, an explicit heap of typed cells for Cell/RefCell/Mutex/atomics/OnceCell, FnMut and FnOnce closures by the pair convention, trait objects as closed sums, promoted constants through exported bodies) and named refusals for every construct outside the rules",
+  "status": "partial",
+  "modules": [
+    "RustTranslate.World",
+    "RustTranslate.Refusal",
+    "RustTranslate.Ty",
+    "RustTranslate.IntRules",
+    "RustTranslate.Build",
+    "RustTranslate.Body",
+    "RustTranslate.Fn",
+    "RustTranslate.Census",
+    "RustTranslateMain"
+  ],
+  "limitations": [
+    "returned and stored `&mut` references, raw pointers, generic cells (type:cell-generic, kernel proposal in docs/design/kernel-proposal-existential-cells.md), unresolved generic calls, some virtual calls and statics are named refusals; 1,937 of 47,930 bodies over the 33 crates are refused (plugins/rust/translate/COVERAGE.txt)",
+    "one body (nyn_kernel report and_then closure) is ill-typed under the kernel check: a closure capturing an FnMut pair",
+    "unwinding and cleanup blocks are never entered (no catch_unwind); a drop with a user Drop impl is refused",
+    "no theorem: the integer rules are tested against Rust, not proved"
+  ]
+ },
+ {
+  "capability": "Rule-level evidence for the Rust integer rules: Rust computes the expected result of 79,217 cases (wrapping, with-overflow, unchecked, shifts, div/rem, comparisons, casts, float conversions at every width) and the rule expressions on the reference machine give identical output (scripts/rusttranslate-rules.sh)",
+  "status": "implemented",
+  "modules": ["RustTranslate.IntRules", "RustTranslate.Rules"],
+  "limitations": ["a test, not a proof; usize and isize are u64 and i64"]
+ },
+ {
+  "capability": "Per-function agreement of translated Rust functions with the Rust build: 149 non-generic functions, 6,896 fixed-seed cases (with the standard-library models linked, including closures that write their captures through the heap-threading variants and returned `&mut` as place aliases), run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)",
+  "status": "implemented",
+  "modules": ["RustTranslate.Corpus", "RustTranslate.Eval", "RustTranslate.StdStandIn"],
+  "limitations": [
+    "standard-library items called by the corpus are test stand-ins (StdStandIn), pending the models of WG-6442; string stand-ins handle ASCII white space only",
+    "the Rust side runs a patched copy of the workspace with wrappers appended; function bodies are untouched"
+  ]
+ }
+]

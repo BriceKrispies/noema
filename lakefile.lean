@@ -387,6 +387,12 @@ lean_exe noemapecheck where
   exeName := "noema-pecheck"
   root := `NoemaShell.PeCheckMain
 
+/-- The report of a program trace (WG-6472): the trace `--telemetry FILE` of a Noema-built executable writes, read as
+span trees, gaps named by the sampler, counters and Chrome / Perfetto JSON. -/
+lean_exe noematelreport where
+  exeName := "noema-telreport"
+  root := `NoemaShell.TelReportMain
+
 /-- The NMRX v1 Rust MIR export decoded (WG-6440): byte codecs with a round-trip law, the data model, the
 decoder and the encoder (`plugins/rust/mir`).  Plugin material, never imported by `Noema`; depends on `Init`
 (and `Lean` for the law tactic). -/
@@ -407,6 +413,19 @@ code runs in `MetaM`. -/
 lean_lib RustMirLaw where
   srcDir := "plugins/rust/mir"
   globs := #[.one `RustMirLaw]
+
+/-- Translation rules from decoded Rust MIR to Noema definitions (WG-6441): the pure rules, the refusals, the
+census of coverage.  Plugin material, never imported by `Noema`. -/
+lean_lib RustTranslate where
+  srcDir := "plugins/rust/translate"
+  globs := #[.submodules `RustTranslate]
+
+/-- Translates exported crates, reports coverage and refusals, evaluates translated functions on the reference
+machine (WG-6441). -/
+lean_exe noemarusttranslate where
+  exeName := "noema-rust-translate"
+  root := `RustTranslateMain
+  srcDir := "plugins/rust/translate"
 
 /-- Load-path profile (WG-6436). -/
 lean_exe noemaprofileload where
@@ -436,5 +455,24 @@ lean_exe noemaruststd where
   exeName := "noema-rust-std"
   root := `RustStdMain
   srcDir := "plugins/rust/std"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Lossless nyn syntax (WG-6469): the lexer, the bracket groups and the cut into top-level items
+(`plugins/nyn/syntax`).  Plugin material, never imported by `Noema`; depends on `Init` only. -/
+lean_lib NynSyntax where
+  srcDir := "plugins/nyn/syntax"
+  globs := #[.submodules `NynSyntax]
+
+/-- The nyn sources in the Noema store (WG-6469): the value-object model of the syntax items. -/
+lean_lib NynStore where
+  srcDir := "plugins/nyn/syntax"
+  globs := #[.submodules `NynStore]
+
+/-- Census, round trip, commit, print and link of nyn sources (WG-6469). -/
+lean_exe noemanynsyntax where
+  exeName := "noema-nyn-syntax"
+  root := `NynSyntaxMain
+  srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

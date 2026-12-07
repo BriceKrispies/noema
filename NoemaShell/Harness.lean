@@ -190,17 +190,44 @@ def freshRunDir (base : System.FilePath) : IO System.FilePath := do
       if ← d.pathExists then go fuel (n + 1) else do IO.FS.createDir d; pure d
   go 100000 0
 
-/-- The sandbox driver's result line `EXIT <code> timedOut=.. memoryLimitHit=.. cpuLimitHit=..`. -/
+/-- A `key=value` token's value as JSON: `true`/`false` as bools, digits as a number, anything else (such as the
+`?` of a figure the job did not report) as null. -/
+def tokenJ : String → J
+  | "true" => .bool true
+  | "false" => .bool false
+  | v => match v.toNat? with
+    | some n => .num n
+    | none => .null
+
+/-- The `key=value` tokens of a line, as a JSON object. -/
+def kvObj (toks : List String) : J :=
+  .obj (toks.filterMap fun t => match t.splitOn "=" with
+    | [k, v] => some (k, tokenJ v)
+    | _ => none)
+
+/-- The sandbox driver's result line `EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`
+as `exitCode`, `timedOut`, `memoryLimitHit`, `cpuLimitHit` and the job's accounting (`userMs`, `kernelMs`,
+`peakMemBytes`, `wallMs`; null where the job could not report). -/
 def parseExitLine (txt : String) : Option J :=
-  match (txt.splitOn "\n").find? (·.startsWith "EXIT ") with
+  match (txt.splitOn "
+").find? (·.startsWith "EXIT ") with
   | none => none
   | some l =>
     match (l.trimAscii.toString).splitOn " " with
-    | [_, c, t, m, u] =>
-      let v := fun (s : String) => (s.splitOn "=").getD 1 "" == "true"
-      some (.obj [("exitCode", .num (c.toNat?.getD 0)), ("timedOut", .bool (v t)), ("memoryLimitHit", .bool (v m)),
-                  ("cpuLimitHit", .bool (v u))])
+    | _ :: c :: rest =>
+      let kv := kvObj rest
+      let g := fun (k : String) => (kv.get? k).getD .null
+      some (.obj [("exitCode", .num (c.toNat?.getD 0)), ("timedOut", g "timedOut"), ("memoryLimitHit", g "mem"),
+                  ("cpuLimitHit", g "cpu"), ("userMs", g "userMs"), ("kernelMs", g "kernelMs"),
+                  ("peakMemBytes", g "peakMemBytes"), ("wallMs", g "wallMs")])
     | _ => none
+
+/-- The accounting line `<tag> key=value ...` a supervisor script printed (`READY` at server ready, `KILLED` when it
+ended the sandbox driver), as a JSON object. -/
+def tagLine (tag txt : String) : Option J :=
+  (txt.splitOn "
+").find? (·.startsWith (tag ++ " ")) |>.map fun l =>
+    kvObj ((l.trimAscii.toString.splitOn " ").drop 1)
 
 /-- The `SHUTDOWN <how>` line of a supervisor script, if it printed one. -/
 def shutdownLine (text : String) : Option String :=
@@ -259,6 +286,8 @@ structure Config where
   /-- The environment record, written to `env.json`. -/
   environment : IO J
   driver : Layout → Driver
+  /-- Work after the run (the report of a program's telemetry trace, WG-6472): extra fields of the sealed record. -/
+  afterRun : Layout → IO (List (String × J)) := fun _ => pure []
   /-- Methods to call next, reported as `next`. -/
   nextMethods : List String := []
 
@@ -360,21 +389,23 @@ def run (cfg : Config) : IO (Except Failure J) := do
   let answerOk := if isSupervisor then cfg.answerOk answer else code == 0
   let exitOk := match (sandbox.get? "exitCode") with | some (.num 0) => true | _ => false
   let pngs ← filesWithExt "png" layout.outDir
+  let extra ← cfg.afterRun layout
   let good := if isSupervisor then answerOk && (shutdown == "clean" || shutdown == "pipe-closed") else answerOk
-  let body : J := .obj [
+  let body : J := .obj ([
     ("producedBy", .str s!"harness:{cfg.name}"),
     ("runDir", .str run.toString), ("pngDir", .str layout.outDir.toString), ("log", .str log.toString),
     ("envFile", .str (run / "env.json").toString),
     ("mode", .str cfg.mode), ("exe", .str cfg.exe.toString), ("commandLine", .str sbx),
     ("gpuLock", .bool cfg.gpuLock), ("serverAnswer", .arr (answer.map J.str)),
     ("wrapperExitCode", .num code), ("sandbox", sandbox),
+    ("serverReady", (tagLine "READY" text).getD .null), ("sandboxAtKill", (tagLine "KILLED" text).getD .null),
     ("shutdown", .str shutdown), ("killedAfterQuit", .bool killedAfterQuit),
     ("answerOk", .bool answerOk),
     ("complete", .bool (answerOk && !pngs.isEmpty)),
     ("ok", .bool (good && exitOk && !pngs.isEmpty)),
     ("pngs", .arr (pngs.map fun (n, h, b) => .obj [("name", .str n), ("sha256", .str h), ("bytes", .num b)])),
     ("environment", env),
-    ("next", .arr (cfg.nextMethods.map J.str))]
+    ("next", .arr (cfg.nextMethods.map J.str))] ++ extra)
   let result := sealRecord body
   IO.FS.writeFile (run / "result.json") result.render
   pure (.ok result)
