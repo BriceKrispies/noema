@@ -307,10 +307,10 @@ def mkGlobals (chn lst : Array Nat) (fm : Array (List Nat)) : List AE → Array 
 def markFuns (gar gfn lst : Array Nat) (k : Nat) (fhd wrp : Array Nat) : Prod (Array Nat) (Array Nat) :=
   if k < gar.size then
     let a := gar.getD k 0
-    if a = 1 then markFuns gar gfn lst (k + 1) (fhd.set! (gfn.getD k 0) (k + 1)) wrp
+    if a = 1 then markFuns gar gfn lst (k + 1) (fhd.setIfInBounds (gfn.getD k 0) (k + 1)) wrp
     else if a ≥ 2 then
       let f0 := gfn.getD k 0
-      markFuns gar gfn lst (k + 1) fhd (wrp.set! (lst.getD f0 f0) (k + 1))
+      markFuns gar gfn lst (k + 1) fhd (wrp.setIfInBounds (lst.getD f0 f0) (k + 1))
     else markFuns gar gfn lst (k + 1) fhd wrp
   else Prod.mk fhd wrp
 termination_by gar.size - k
@@ -551,7 +551,7 @@ termination_by reachs.size - k
 def buildSidx (sid : Array Nat) (k : Nat) (cnt : Array Nat) (acc : Array Nat) : Array Nat :=
   if k < sid.size then
     let c := sid.getD k 0
-    if c > 0 then buildSidx sid (k + 1) (cnt.set! c (cnt.getD c 0 + 1)) (acc.push (cnt.getD c 0))
+    if c > 0 then buildSidx sid (k + 1) (cnt.setIfInBounds c (cnt.getD c 0 + 1)) (acc.push (cnt.getD c 0))
     else buildSidx sid (k + 1) cnt (acc.push 0)
   else acc
 termination_by sid.size - k
