@@ -56,9 +56,11 @@ def two64 : Nat := pow2 64
 def two32 : Nat := 4294967296
 
 /-- A little-endian number of `n` bytes at `off`. -/
-def le (b : Array Nat) (off : Nat) : Nat → Nat
-  | 0 => 0
-  | n + 1 => b.getD off 0 + 256 * le b (off + 1) n
+def leAcc (b : Array Nat) (off : Nat) : Nat → Nat → Nat
+  | 0, acc => acc
+  | n + 1, acc => leAcc b off n (256 * acc + b.getD (off + n) 0)
+
+def le (b : Array Nat) (off n : Nat) : Nat := leAcc b off n 0
 
 /-- The `u64` word at byte offset `off` (`nyn_gpu_word`). -/
 def word (b : Array Nat) (off : Nat) : Nat := le b off 8

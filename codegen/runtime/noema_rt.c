@@ -1313,7 +1313,7 @@ NRT_INL V nrt_p_intMul(V a, V b) {
   if (IS_IMM(a) && IS_IMM(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return int_mul_slow(a, b);
 }
-V nrt_p_intDiv(V a, V b) {
+static V int_div_slow(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
     int64_t x = SV(a), d = SV(b);
@@ -1325,7 +1325,7 @@ V nrt_p_intDiv(V a, V b) {
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(q);
 }
-V nrt_p_intMod(V a, V b) {
+static V int_mod_slow(V a, V b) {
   Bg y, q, r;
   if (IS_SMALL(a) && IS_SMALL(b)) {
     int64_t x = SV(a), d = SV(b);
@@ -1337,6 +1337,14 @@ V nrt_p_intMod(V a, V b) {
   if (y.n == 0) failp("division by zero");
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(r);
+}
+NRT_INL V nrt_p_intDiv(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b) && SV(b) > 0) return mk_int64(e_div(SV(a), SV(b)));
+  return int_div_slow(a, b);
+}
+NRT_INL V nrt_p_intMod(V a, V b) {
+  if (IS_IMM(a) && IS_IMM(b) && SV(b) > 0) return mk_int64(e_mod(SV(a), SV(b)));
+  return int_mod_slow(a, b);
 }
 NRT_INL V nrt_p_intNeg(V a) {
   if (IS_SMALL(a) && SV(a) != INT64_MIN) return mk_int64(-SV(a));

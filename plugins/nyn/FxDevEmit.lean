@@ -104,7 +104,7 @@ def emitText : IO (Except String String) := do
     IO.FS.writeFile pth ("\n".intercalate ((Noema.Compile.defNames s).zipIdx.map fun (n, i) => s!"{i} {n}"))
   -- NOEMA_EMIT_FAST=1: the backend as compiled Lean (the differential oracle of the ingested backend), for the edit-measure loop
   if (← IO.getEnv "NOEMA_EMIT_FAST").isSome then
-    match NoemaTests.CBackend.xOfProgram s (.ref "fx.entry" []) eff with
+    match NoemaTests.CBackend.xOfProgram s (.ref "fx.entry" []) eff false ((← IO.getEnv "NOEMA_NOLIFT").isNone) with
     | .ok xp => return .ok (Codegen.Backend.emitC xp)
     | .error e => return .error s!"backend: {e}"
   let bobjs ← match ← NoemaTests.CBackend.ingestBackend with
