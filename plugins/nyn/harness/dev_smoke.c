@@ -141,11 +141,23 @@ static void smoke_profile_report(void)
 }
 
 static double kind_total[64]; static unsigned kind_count[64]; static double kind_bytes[64];
+#ifdef NRT_ALLOC_STATS
+static unsigned long long kind_alloc_n[64][16], kind_alloc_b[64][16];
+#endif
 static void kind_report(void)
 {
   unsigned k;
   for (k = 0; k < 64; k += 1)
     if (kind_count[k] != 0) printf("kind %u: %u commands, %.2f s, %.0f payload bytes\n", k, kind_count[k], kind_total[k], kind_bytes[k]);
+#ifdef NRT_ALLOC_STATS
+  for (k = 0; k < 64; k += 1)
+    if (kind_count[k] != 0) {
+      int ai;
+      printf("alloc kind %u:", k);
+      for (ai = 0; ai < 16; ai += 1) if (kind_alloc_n[k][ai] != 0) printf(" [%d] %llu/%lluB", ai, kind_alloc_n[k][ai], kind_alloc_b[k][ai]);
+      printf("\n");
+    }
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -215,8 +227,15 @@ int main(int argc, char **argv) {
         clock_t t0 = clock();
         double dt;
         smoke_cur_kind = kind;
+#ifdef NRT_ALLOC_STATS
+        unsigned long long as_before[16], as_bbefore[16];
+        memcpy(as_before, as_n, sizeof as_before); memcpy(as_bbefore, as_b, sizeof as_bbefore);
+#endif
         (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
         smoke_cur_kind = 0xFFFFu;
+#ifdef NRT_ALLOC_STATS
+        { int ai; for (ai = 0; ai < 16; ai += 1) { kind_alloc_n[kind & 63][ai] += as_n[ai] - as_before[ai]; kind_alloc_b[kind & 63][ai] += as_b[ai] - as_bbefore[ai]; } }
+#endif
         dt = (double)(clock() - t0) / CLOCKS_PER_SEC;
         kind_total[kind & 63] += dt; kind_count[kind & 63] += 1; kind_bytes[kind & 63] += len;
         if (dt > 0.2 || kind == 36 || kind == 37)

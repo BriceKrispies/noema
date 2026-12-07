@@ -73,6 +73,7 @@ static void nrt_exit(int code) { exit(code); }
 #endif
 
 typedef uint8_t *V;
+#define NRT_INL static inline __attribute__((always_inline))
 
 enum { K_LIT = 1, K_STR = 2, K_BYTES = 3, K_CON = 4, K_CLO = 5, K_CELL = 6, K_ARR = 7 };
 /* literal kinds (the codes of the generated `nrt_mk_bits`, and 1..3 for the rest) */
@@ -116,7 +117,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
  * the stack of the main thread (scanned from the current frame up to the outermost one,
  * nrt_stack_base) and the cells registered with nrt_root.  A word that points into an allocated block,
  * at its start or inside it, keeps the block.  Nothing moves, so the generated code needs no support.
- * Collection runs when the bytes allocated since the last one pass max(64 MiB, live bytes); the
+ * Collection runs when the bytes allocated since the last one pass max(256 MiB, live bytes); the
  * decoder of the run-time input runs with collection inhibited (its partial values are not roots). */
 #include <setjmp.h>
 #ifdef _WIN32
@@ -127,7 +128,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 #define NRT_GC_FACTOR 1
 #endif
 #ifndef NRT_GC_BYTES
-#define NRT_GC_BYTES ((size_t)64 << 20)
+#define NRT_GC_BYTES ((size_t)256 << 20)
 #endif
 #define GC_CHUNK ((size_t)1 << 20)
 #define GC_MAXSMALL 16384
@@ -584,20 +585,15 @@ static void print_value(V v) {
 /* ---- literals ---- */
 
 /* booleans and unit are shared, outside the collected heap; integers that fit 63 bits are immediates */
-static Obj bool_objs[2], unit_obj;
-static int lits_ready = 0;
-static void lits_setup(void) {
-  for (int i = 0; i < 2; i++) { bool_objs[i].kind = K_LIT; bool_objs[i].n1 = LK_BOOL; bool_objs[i].n2 = (uint64_t)i; }
-  unit_obj.kind = K_LIT; unit_obj.n1 = LK_UNIT;
-  lits_ready = 1;
-}
-V nrt_mk_int(int64_t v) {
+static Obj bool_objs[2] = { { K_LIT, LK_BOOL, 0, NULL, NULL }, { K_LIT, LK_BOOL, 1, NULL, NULL } };
+static Obj unit_obj = { K_LIT, LK_UNIT, 0, NULL, NULL };
+NRT_INL V nrt_mk_int(int64_t v) {
   V r;
   if (IMM_FITS(v)) return IMM_OF(v);
   r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r;
 }
-V nrt_mk_bool(uint8_t b) { if (!lits_ready) lits_setup(); return (V)&bool_objs[b ? 1 : 0]; }
-V nrt_mk_unit(void) { if (!lits_ready) lits_setup(); return (V)&unit_obj; }
+NRT_INL V nrt_mk_bool(uint8_t b) { return (V)&bool_objs[b ? 1 : 0]; }
+NRT_INL V nrt_mk_unit(void) { return (V)&unit_obj; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
 /* a 128-bit integer literal: low word, high word */
 V nrt_mk_wide(uint64_t kind, uint64_t lo, uint64_t hi) {
@@ -808,17 +804,17 @@ V nrt_con(uint64_t tag, const uint8_t *tyname, uint64_t n, V *fields) {
 }
 #define nrt_fld(v, i) (((V *)O(v)->p)[i])
 
-uint64_t nrt_tag(V v) {
+NRT_INL uint64_t nrt_tag(V v) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
   return O(v)->n1;
 }
 /* the alternative the program was compiled for takes `n` fields: so does the value */
-void nrt_arity(V v, uint64_t n) {
+NRT_INL void nrt_arity(V v, uint64_t n) {
   if (O(v)->kind != K_CON) outcome_stuck("case on a non-constructor");
   if (O(v)->n2 != n) outcome_stuck("case on a constructor whose field count the program's types do not declare");
 }
 
-uint8_t nrt_truth(V v) {
+NRT_INL uint8_t nrt_truth(V v) {
   if (O(v)->kind != K_LIT || O(v)->n1 != LK_BOOL) outcome_stuck("condition is not a boolean");
   return (uint8_t)O(v)->n2;
 }
@@ -1219,17 +1215,17 @@ static int utf8_valid(const uint8_t *s, uint64_t n) {
 
 #define IS_SMALL(v) (IS_IMM(v) || (O(v)->kind == K_LIT && O(v)->n1 == LK_INT))
 
-V nrt_p_intAdd(V a, V b) {
+NRT_INL V nrt_p_intAdd(V a, V b) {
   int64_t r;
   if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_add_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_add(bg_of(a), bg_of(b)));
 }
-V nrt_p_intSub(V a, V b) {
+NRT_INL V nrt_p_intSub(V a, V b) {
   int64_t r;
   if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_sub_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_sub(bg_of(a), bg_of(b)));
 }
-V nrt_p_intMul(V a, V b) {
+NRT_INL V nrt_p_intMul(V a, V b) {
   int64_t r;
   if (IS_SMALL(a) && IS_SMALL(b) && !__builtin_mul_overflow(SV(a), SV(b), &r)) return mk_int64(r);
   return bg_v(bg_mul(bg_of(a), bg_of(b)));
@@ -1259,27 +1255,27 @@ V nrt_p_intMod(V a, V b) {
   bg_divmod(bg_of(a), y, &q, &r);
   return bg_v(r);
 }
-V nrt_p_intNeg(V a) {
+NRT_INL V nrt_p_intNeg(V a) {
   if (IS_SMALL(a) && SV(a) != INT64_MIN) return mk_int64(-SV(a));
   return bg_v(bg_neg(bg_of(a)));
 }
-V nrt_p_intLt(V a, V b) {
+NRT_INL V nrt_p_intLt(V a, V b) {
   if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) < SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) < 0);
 }
-V nrt_p_intLe(V a, V b) {
+NRT_INL V nrt_p_intLe(V a, V b) {
   if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) <= SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) <= 0);
 }
-V nrt_p_intEq(V a, V b) {
+NRT_INL V nrt_p_intEq(V a, V b) {
   if (IS_SMALL(a) && IS_SMALL(b)) return mk_bool(SV(a) == SV(b));
   return mk_bool(bg_cmp(bg_of(a), bg_of(b)) == 0);
 }
 
-V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
-V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
-V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
-V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
+NRT_INL V nrt_p_boolNot(V a) { return mk_bool(!getbool(a)); }
+NRT_INL V nrt_p_boolAnd(V a, V b) { return mk_bool(getbool(a) && getbool(b)); }
+NRT_INL V nrt_p_boolOr(V a, V b) { return mk_bool(getbool(a) || getbool(b)); }
+NRT_INL V nrt_p_boolEq(V a, V b) { return mk_bool((getbool(a) != 0) == (getbool(b) != 0)); }
 
 /* A string value: n1 is its length, p its bytes, n2 the capacity of the bytes block, q the fill
  * count of the block (as for arrays): appending to the newest version of a block writes in place, any
@@ -2075,8 +2071,8 @@ V nrt_arr_from(const V *items, uint64_t n) {
   O(r)->n1 = n;
   return r;
 }
-V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
-V nrt_p_arrGet(V a, V i) {
+NRT_INL V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
+NRT_INL V nrt_p_arrGet(V a, V i) {
   int64_t k = getidx(i);
   uint64_t n = arr_len(a);
   if (!(k >= 0 && (uint64_t)k < n)) failp(arr_oob);
