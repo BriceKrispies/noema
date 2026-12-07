@@ -688,3 +688,23 @@ pub fn dict_flat_map_heap(n: u32) -> u64 {
     let v: Vec<u32> = (0..n % 6).flat_map(|i| { count += 1; vec![i, i + 10] }).collect();
     u64::from(count) * 1000 + v.iter().map(|x| u64::from(*x)).sum::<u64>()
 }
+
+// WG-6519: a field getter of a type with only lifetime parameters is an alias of the field
+pub struct LtHolder<'a> {
+    name: &'a str,
+    count: u32,
+}
+
+impl<'a> LtHolder<'a> {
+    fn count_mut(&mut self) -> &mut u32 {
+        &mut self.count
+    }
+}
+
+pub fn getter_lifetime(n: u32) -> u32 {
+    let s = String::from("xy");
+    let mut h = LtHolder { name: &s, count: n % 1000 };
+    *h.count_mut() += 3;
+    *h.count_mut() *= 2;
+    h.count + h.name.len() as u32
+}

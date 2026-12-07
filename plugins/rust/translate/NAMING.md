@@ -174,8 +174,8 @@ operators the `index`; a dictionary helper is named by the trait's last path seg
 
 A call whose result is a `&mut` into an argument is lowered as an alias of a place, not a call: the result is the place
 read, a write through it writes the place. Provided: `Vec::deref_mut` (the vector), `Vec::index_mut` and
-`<[T; N]>::index_mut` with an integer index (that element), and any non-generic getter of the same crate whose body
-returns a borrow of `(*self).a.b` (the field).
+`<[T; N]>::index_mut` with an integer index (that element), and any getter of the same crate whose body returns a
+borrow of `(*self).a.b` (the field) and whose parameter and result types are closed (lifetime parameters allowed).
 
 Any other call that returns a `&mut` derived from an argument (the item's signature shares a lifetime between that
 argument and the result: `get_mut`, `last_mut`, `iter_mut`, `Option::as_mut`, `get_or_insert_with`, `BTreeMap::get_mut`,
