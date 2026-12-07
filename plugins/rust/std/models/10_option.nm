@@ -165,3 +165,7 @@
 (def "std::mem::replace" mem.replace (T) (-> T T (Tuple2 T T)) (lam (dest src) (T2 src dest)))
 (def "std::mem::drop" mem.drop (T) (-> T unit) (lam (x) ()))
 (def "std::hint::must_use" hint.must_use (T) (-> T T) (lam (x) x))
+
+; The Try structure of Option<B> (output B, residual Option<Infallible>)
+(def h.try_option (B) (TryD (Option B) B (Option Infallible))
+  (TryMk (lam (o) (case o (None (Break (None))) (Some (x) (Continue x)))) (lam (x) (Some x)) (lam (r) (None))))
