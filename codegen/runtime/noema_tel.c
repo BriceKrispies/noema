@@ -42,7 +42,8 @@
 #include <intrin.h>
 
 enum { NTEL_BEGIN_K = 1, NTEL_END_K = 2, NTEL_COUNT_K = 3, NTEL_SAMPLE_K = 4, NTEL_FRAME_K = 5, NTEL_NAME_K = 6,
-       NTEL_RING_K = 7, NTEL_CLKA_K = 8, NTEL_CLKB_K = 9, NTEL_DROP_K = 10, NTEL_STOP_K = 11, NTEL_IMAGE_K = 12 };
+       NTEL_RING_K = 7, NTEL_CLKA_K = 8, NTEL_CLKB_K = 9, NTEL_DROP_K = 10, NTEL_STOP_K = 11, NTEL_IMAGE_K = 12,
+       NTEL_READ_K = 13, NTEL_READX_K = 14, NTEL_PATH_K = 15 };
 
 /* The fixed names; ranges of names follow (per family, per effect operation, per device command kind, per device op). */
 #define NTEL_NAMES(X) \
@@ -130,7 +131,47 @@ static __attribute__((noinline)) void ntel_main_ev(uint8_t kind, uint16_t name, 
 #define NTEL_BEGIN_ARG(n, a) do { if (__builtin_expect(ntel_on, 0)) ntel_main_ev(NTEL_BEGIN_K, (uint16_t)(n), (uint32_t)(a)); } while (0)
 #define NTEL_COUNT(n, v) do { if (__builtin_expect(ntel_on, 0)) ntel_main_ev(NTEL_COUNT_K, (uint16_t)(n), ntel_sat((uint64_t)(v))); } while (0)
 #define NTEL_ENABLED() (ntel_on != 0)
+
 static inline uint32_t ntel_sat(uint64_t v) { return v > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)v; }
+
+/* ---- file reads (kinds 13 to 15): every ranged read the program thread asks for, as three small events ----
+ * READ  (13): t = TSC, arg = length (saturated)
+ * READX (14): t = byte offset, arg = the file's key (FNV-1a of its path, or a fixed key); always right after its READ
+ * PATH  (15): the first time a key is seen: name = chunk number, arg = key, t = 8 characters of the path (low bytes),
+ *             zero padded; the report joins the chunks.
+ * Nothing is formatted or allocated: the key is a hash computed in place, the first sight of a key costs up to 32 more events. */
+static uint32_t ntel_seen_keys[1024];
+static __attribute__((noinline)) void ntel_read_ev(uint32_t key, const wchar_t *w, const char *a, uint64_t offset, uint64_t length) {
+  uint32_t slot, c, n = 0;
+  if (GetCurrentThreadId() != ntel_main_tid) return;
+  if (key == 0) key = 1;
+  slot = key & 1023u;
+  for (c = 0; c < 1024u && ntel_seen_keys[slot] != 0 && ntel_seen_keys[slot] != key; c += 1) slot = (slot + 1) & 1023u;
+  if (c < 1024u && ntel_seen_keys[slot] == 0) {
+    ntel_seen_keys[slot] = key;
+    for (c = 0; c < 32u; c += 1) {
+      uint64_t chunk = 0;
+      uint32_t j, z = 0;
+      for (j = 0; j < 8u; j += 1) {
+        uint32_t ch = w != NULL ? (uint32_t)w[n] : a != NULL ? (uint32_t)(unsigned char)a[n] : 0;
+        if (ch == 0) { z = 1; break; }
+        chunk |= (uint64_t)(ch & 0xFFu) << (8 * j);
+        n += 1;
+      }
+      ntel_put(&ntel_rings[0], 0, NTEL_PATH_K, (uint16_t)c, key, chunk);
+      if (z) break;
+    }
+  }
+  ntel_put(&ntel_rings[0], 0, NTEL_READ_K, 0, ntel_sat(length), ntel_tsc());
+  ntel_put(&ntel_rings[0], 0, NTEL_READX_K, 0, key, offset);
+}
+static inline uint32_t ntel_hash_w(const wchar_t *w) {
+  uint32_t h = 2166136261u;
+  while (*w) { h = (h ^ (uint32_t)(*w & 0xFFFF)) * 16777619u; w += 1; }
+  return h;
+}
+#define NTEL_READ_W(path, off, len) do { if (__builtin_expect(ntel_on, 0)) ntel_read_ev(ntel_hash_w(path), (path), NULL, (off), (len)); } while (0)
+#define NTEL_READ_KEY(key, label, off, len) do { if (__builtin_expect(ntel_on, 0)) ntel_read_ev((key), NULL, (label), (off), (len)); } while (0)
 
 /* ---- the telemetry thread: drains every ring into the file ---- */
 

@@ -268,6 +268,14 @@ operation, `machine.queue_submit`, `machine.fence_wait`, `machine.staging_copy`,
 allocated and footprint (KiB) at each collection, the windows run, the events queued per step, the file's size, drops.  What
 no span covers is named by the sampler.
 
+**File reads.**  Every ranged read the program thread asks for (the file family's kind 24 with a range, and `read_begin`, kind 28,
+which a reader thread then performs) and every read of the device blob file is recorded as events 13 (READ: length) and 14
+(READX: byte offset and a file key) and, the first time a key is seen, up to 32 events of kind 15 that carry the path eight
+characters at a time.  The key is an FNV-1a hash of the path computed in place; nothing is formatted or allocated on the program
+thread.  The report's "file reads" section gives the number of reads, the total bytes read, the distinct bytes (the union of the
+ranges per file), the re-read factor (total over distinct), a table per file, and the ranges read most often (exact offset and
+length), with the bytes the repeats alone cost.
+
 **Report.**  `noema-telreport TRACE [--exe prog.exe] [--map prog.link.map] [--chrome OUT.json] [--since S] [--until S]
 [--top N] [--depth D] [--min-pct P] [--bucket S] [--chrome-min-us U]` (`lake build noematelreport`).  Symbols: the
 executable's COFF table (every function, statics included) and the link map's global symbols

@@ -29,6 +29,7 @@ structure Ev where
   kind : UInt8
   ring : UInt8
   arg : UInt32
+  deriving Inhabited
 
 structure Trace where
   names : Array String := Array.replicate 512 ""
@@ -59,6 +60,9 @@ def kClkB : UInt8 := 9
 def kDrop : UInt8 := 10
 def kStop : UInt8 := 11
 def kImage : UInt8 := 12
+def kRead : UInt8 := 13
+def kReadX : UInt8 := 14
+def kPath : UInt8 := 15
 
 /-- The trace of a file's bytes; a truncated file is read as far as it goes. -/
 def parse (b : ByteArray) (file : String) : Except String Trace := Id.run do
@@ -373,6 +377,106 @@ def sampleName (cfg : Cfg) (syms : Syms) (s : Sample) : String :=
     | none => "(system code)"
   else symName cfg syms s.ip
 
+/-! ## File reads (WG-6472): how much of each file is read, and how often the same bytes are read again -/
+
+/-- The reads the program thread asked for: (file key, offset, length), in order; a READ whose READX was dropped is skipped. -/
+def readsOf (evs : Array Ev) : Array (Nat × Nat × Nat) := Id.run do
+  let mut out : Array (Nat × Nat × Nat) := #[]
+  let mut i := 0
+  while i + 1 < evs.size do
+    if evs[i]!.kind == kRead && evs[i + 1]!.kind == kReadX then
+      out := out.push (evs[i + 1]!.arg.toNat, evs[i + 1]!.t.toNat, evs[i]!.arg.toNat)
+      i := i + 2
+    else i := i + 1
+  return out
+
+/-- File key to path text, joined from the PATH chunks (eight characters each). -/
+def pathsOf (evs : Array Ev) : Std.HashMap Nat String := Id.run do
+  let mut chunks : Std.HashMap Nat (Array (Nat × UInt64)) := {}
+  for e in evs do
+    if e.kind == kPath then chunks := chunks.insert e.arg.toNat ((chunks.getD e.arg.toNat #[]).push (e.name.toNat, e.t))
+  let mut out : Std.HashMap Nat String := {}
+  for (k, cs) in chunks.toList do
+    let sorted := cs.qsort fun x y => x.1 < y.1
+    let mut text := ""
+    let mut stop := false
+    for (_, w) in sorted do
+      for j in [0:8] do
+        let c := ((w >>> (8 * j).toUInt64) &&& 0xFF).toNat
+        if c == 0 then stop := true
+        else if !stop then text := text.push (Char.ofNat c)
+    out := out.insert k text
+  return out
+
+/-- The bytes covered by a set of ranges (offset, length): the union. -/
+def unionBytes (rs : Array (Nat × Nat)) : Nat := Id.run do
+  let sorted := rs.qsort fun x y => x.1 < y.1
+  let mut total := 0
+  let mut curEnd := 0
+  let mut started := false
+  for (o, l) in sorted do
+    if !started then
+      total := l; curEnd := o + l; started := true
+    else if o + l > curEnd then
+      total := total + (o + l - (if o > curEnd then o else curEnd))
+      curEnd := o + l
+  return total
+
+def mib (n : Nat) : String := fmtNum (n.toFloat / 1048576.0) 1
+
+def lastChars (n : Nat) (s : String) : String :=
+  if s.length <= n then s else "..." ++ String.ofList (s.toList.drop (s.length - n + 3))
+
+def readsSection (cfg : Cfg) (tr : Trace) : Array String := Id.run do
+  let reads := readsOf tr.events[0]!
+  if reads.isEmpty then return #[]
+  let paths := pathsOf tr.events[0]!
+  let name (k : Nat) : String := match paths[k]? with | some p => p | none => s!"(file key {k})"
+  let mut out : Array String := #[]
+  let total := reads.foldl (fun a r => a + r.2.2) 0
+  -- sorted by (file, offset, length): the groups are scanned, nothing is copied per read
+  let sorted := reads.qsort fun x y => x.1 < y.1 || (x.1 == y.1 && (x.2.1 < y.2.1 || (x.2.1 == y.2.1 && x.2.2 < y.2.2)))
+  let mut rows : Array (Nat × Nat × Nat × Nat) := #[]
+  let mut exact : Array ((Nat × Nat × Nat) × Nat) := #[]
+  let mut i := 0
+  while i < sorted.size do
+    let k := sorted[i]!.1
+    let mut j := i
+    let mut bytes := 0
+    let mut covered := 0
+    let mut curEnd := 0
+    let mut runStart := i
+    while j < sorted.size && sorted[j]!.1 == k do
+      let (_, o, l) := sorted[j]!
+      bytes := bytes + l
+      if j == i then
+        covered := l
+        curEnd := o + l
+      else if o + l > curEnd then
+        covered := covered + (o + l - (if o > curEnd then o else curEnd))
+        curEnd := o + l
+      if j + 1 == sorted.size || sorted[j + 1]! != sorted[j]! then
+        exact := exact.push (sorted[j]!, j + 1 - runStart)
+        runStart := j + 1
+      j := j + 1
+    rows := rows.push (k, j - i, bytes, covered)
+    i := j
+  let distinct := rows.foldl (fun a r => a + r.2.2.2) 0
+  out := out.push ("-- file reads (ranged reads the program thread requested)")
+  out := out.push (s!"   reads {reads.size}, mean length {fmtNum ((total / reads.size).toFloat / 1024.0) 1} KiB; total bytes read {total} ({mib total} MiB); distinct bytes read {distinct} ({mib distinct} MiB); re-read factor {if distinct == 0 then "-" else fmtNum (total.toFloat / distinct.toFloat) 2}")
+  out := out.push (s!"   {padR 62 "file"} {padL 8 "reads"} {padL 12 "MiB read"} {padL 12 "MiB distinct"} {padL 8 "factor"}")
+  for (k, n, t, d) in (rows.qsort fun x y => x.2.2.1 > y.2.2.1).toList.take cfg.top do
+    out := out.push (s!"   {padR 62 (lastChars 62 (name k))} {padL 8 (toString n)} {padL 12 (mib t)} {padL 12 (mib d)} {padL 8 (if d == 0 then "-" else fmtNum (t.toFloat / d.toFloat) 2)}")
+  let again := exact.filter fun (_, c) => c > 1
+  let repeatedReads := again.foldl (fun a (_, c) => a + c) 0
+  let repeatedBytes := again.foldl (fun a ((_, _, l), c) => a + l * (c - 1)) 0
+  out := out.push (s!"   exact repeats: {again.size} ranges read more than once ({repeatedReads} reads); the repeats alone are {mib repeatedBytes} MiB")
+  out := out.push (s!"   {padR 62 "range (file @ offset + length)"} {padL 8 "times"} {padL 12 "MiB wasted"}")
+  for ((k, o, l), c) in (again.qsort fun x y => x.2 > y.2).toList.take cfg.top do
+    out := out.push (s!"   {padR 62 (lastChars 40 (name k) ++ s!" @ {o} + {l}")} {padL 8 (toString c)} {padL 12 (mib (l * (c - 1)))}")
+  out := out.push ("")
+  return out
+
 def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Array Sample) := do
   let ns := mkClock tr.clocks
   let nn := 512
@@ -503,6 +607,7 @@ def report (cfg : Cfg) (tr : Trace) (syms : Syms) : IO (String × Analysis × Ar
   for (nm, v, mx, _, n) in a.counters do
     out := out.push (s!"  {padR 28 (nameOf tr nm)} last {padL 14 (toString v.toUInt64)} max {padL 14 (toString mx.toUInt64)} x{n}")
   out := out.push ("")
+  out := out ++ readsSection cfg tr
   -- the sampler's stall: the last cumulative reading it wrote (ticks / 4096), converted by the trace's clock
   let stallV := (tr.events[1]!.filter fun e => e.kind == kCount).back?.map (·.arg.toNat) |>.getD 0
   let t0 : UInt64 := if tr.clocks.isEmpty then 0 else tr.clocks[0]!.1

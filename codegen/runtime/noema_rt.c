@@ -53,6 +53,8 @@
 #define NTEL_END_ARG(n, a) ((void)0)
 #define NTEL_COUNT(n, v) ((void)0)
 #define NTEL_ENABLED() 0
+#define NTEL_READ_W(path, off, len) ((void)0)
+#define NTEL_READ_KEY(key, label, off, len) ((void)0)
 #define NTEL_BOOT() ((void)0)
 #endif
 
@@ -2942,7 +2944,7 @@ const char *nrt_take_switches(int *argc, char **argv) {
     } else if (strcmp(argv[i], "--telemetry") == 0 || strcmp(argv[i], "--telemetry-hz") == 0) {
       /* WG-6472: the trace file (it must lie under an --allow-write directory; checked when telemetry starts) and the sampling rate */
       if (i + 1 >= *argc) return sw_fail(argv[i], " needs a value", "", "");
-      if (argv[i][11] == 0) ntel_set_path(argv[i + 1]); else ntel_set_hz((uint32_t)strtoul(argv[i + 1], NULL, 10));
+      if (argv[i][11] == 0) ntel_set_path(argv[i + 1]); else { uint32_t hz = 0; const char *q = argv[i + 1]; while (*q >= '0' && *q <= '9' && hz < 1000000u) hz = hz * 10u + (uint32_t)(*q++ - '0'); ntel_set_hz(hz); }
       i++;
 #endif
     } else if (strncmp(argv[i], "--allow-", 8) == 0) {

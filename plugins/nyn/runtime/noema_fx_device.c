@@ -2831,6 +2831,7 @@ static int noema_dv_texture_write(noema_dv_session *s, const noema_dv_texture *t
     NTEL_END_ARG(NT_STAGE, span);
   } else {
     int bad;
+    NTEL_READ_KEY(0xB10B0001u, "(device blob file)", file_offset, span);
     NTEL_BEGIN(NT_READAT);
     bad = noema_dv_read_at(file, file_offset, s->staging_ptr + at, span) != 0;
     NTEL_END_ARG(NT_READAT, span);
@@ -3121,6 +3122,7 @@ static int noema_dv_op_r_write_blob(noema_dv_session *s, noema_dv_cur *c, noema_
   if (noema_dv_stage(s, size, 0, &at, error, phase, op_index) != 0) {
     return 1;
   }
+  NTEL_READ_KEY(0xB10B0001u, "(device blob file)", blob_offset, size);
   if (noema_dv_read_at(s->blobs, blob_offset, s->staging_ptr + at, size) != 0) {
     return noema_dv_refuse(error, phase, NOEMA_DV_R_TRUNCATED_FILE, op_index);
   }

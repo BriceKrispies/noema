@@ -570,6 +570,7 @@ NX_EXEC static V nfx_file_read(V arg) {
   uint64_t count = 0;
   nfx_result r;
   if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
+  if (ranged == 1) NTEL_READ_W(wide, offset, length);
   if (ranged == 0) r = nfx_read_whole(24, wide, limit, &data, &count);
   else if (ranged == 1) { r = nfx_read_range_into(24, NULL, wide, offset, length, limit, NULL, &data); count = length; }
   else r = nfx_read_stream(24, wide, limit, &data, &count);
@@ -782,6 +783,7 @@ NX_EXEC static V nfx_read_begin(V arg) {
   job->length = nfx_bits(nfx_field(arg, 3));
   job->limit = nfx_bits(nfx_field(arg, 4));
   if (job->path == NULL) { free(job); return nrt_mk_int(0); }
+  NTEL_READ_W(job->path, job->offset, job->length);
   nfx_open_log(job->path, L"rb");
   if (nfx_start_readers() == 0) {
     /* no reader thread: read here, answered by the next poll all the same */
