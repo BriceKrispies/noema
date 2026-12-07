@@ -1645,6 +1645,39 @@
     "Only PE32+ x86-64 is parsed. Linux and macOS executables are not checked."],
    "capability":
    "Default-deny byte check of every produced executable (WG-6428): a PE parser bounded by the file, an x86-64 instruction-length decoder, linker-map attribution of every byte of code to an object and a role, explicit per-role import allow-lists, and refusal of hidden OS imports, dynamic resolution, executable memory, writable+executable sections, system-call instructions and a foreign entry point. Runs as the last step of the nyn build and of every C-backend build; the verdict and the allow-lists are recorded in the executable's provenance record."},
+  {"status": "partial",
+   "source": "WG-6429.json",
+   "modules":
+   ["codegen/runtime/noema_broker.c",
+    "codegen/runtime/noema_appc.c",
+    "codegen/runtime/noema_entry.c",
+    "codegen/runtime/noema_rt.c",
+    "ffi/noema_sandbox.c",
+    "plugins/nyn/runtime/noema_fx_nyn.c",
+    "plugins/nyn/NynBuild.lean",
+    "Noema.Pe.Policies",
+    "NoemaTests.CBackendTest",
+    "NoemaTests.CBackend",
+    "NoemaTests.PinnedGcc",
+    "scripts/broker-probe.sh",
+    "scripts/cstage.sh",
+    "scripts/pecheck-fixtures.sh",
+    "examples/broker",
+    "examples/pecheck"],
+   "limitations":
+   ["Windows only. Linux (seccomp and Landlock) and macOS (sandbox profile) equivalents are designed and filed under WG-6425; an executable built for them has no broker yet.",
+    "The memory limit is fixed at 8 GiB. The manifest has no memory field, so no switch can raise it; raising it needs a manifest capability and a change to the Lean authority model.",
+    "--allow-net grants the internetClient capability, which cannot name a host or port: the OS lets an admitted run connect anywhere outbound and the gate (--allow-net HOST:PORT) is the layer that narrows it. Loopback is isolated by the AppContainer in both directions. The C backend admits no network operation, so the capability path is shown by the probe harness (examples/broker/probe_harness.c), not by a C-backend program.",
+    "--allow-write DIR also lets the OS read DIR (an AppContainer's write grant here is read, write and delete); the gate still refuses reads outside --allow-read. Nothing granted can be executed.",
+    "The worker's files are the staged copy of the executable only. A program that needs sibling files or DLLs beside it gets them as a switched directory or not at all.",
+    "A windowed run was not exercised with the GPU: a hidden window is created under the full set of UI limits as well, so the relaxation of the desktop and handle limits for windowed runs follows the recommended option of the open WG-6310 decision and is not shown to be required.",
+    "The broker's own process is not inside any container or limit while it sets the run up and waits; a broker killed in the middle leaves its journalled ACEs until the next launcher run or noema sandbox cleanup.",
+    "An executable that links no Noema runtime (nyn's own effects object) has no manifest: the broker runs it in an AppContainer with no grants and refuses any --allow- switch, exit 15.",
+    "An effects part built before this change defines no broker interface (nrt_broker_prologue, noema_fx_prologue): the weak defaults of the entry object apply, and started outside an AppContainer the executable runs sandboxed with nothing granted and refuses any --allow- switch (exit 15). Rebuilding the Noema effects bundle from plugins/nyn/runtime/noema_fx_nyn.c gives the valley its switches under the broker; the valley linked against nyn's prebuilt effects object was built and byte-checked, and run only as far as its usage message (no GPU, no window).",
+    "The windowed relaxation is keyed on a window or input kind in the embedded manifest; the manifest of the valley's current effects bundle holds none, so until the window executor of WG-6310 contributes its kinds a valley run keeps all the Job Object UI limits.",
+    "An argument whose bytes are not valid UTF-8 as a directory switch is refused by the broker (the grant cannot be named)."],
+   "capability":
+   "Every Noema-built executable starts as a broker (WG-6429, layer 3 of WG-6425): outside an AppContainer it reads the access switches, has the program's prologue run up to its authority admission (a switch beyond the embedded manifest ends the run, exit 15, before anything is granted), creates an AppContainer profile for the run, grants its SID only the admitted directories (--allow-read: read, no execute; --allow-write: read, write and delete, no execute; the ACEs are journalled first, removed after the run, and a killed broker's leftovers are finished by the launcher's sweep) and the internetClient capability only for an admitted --allow-net, copies the executable to a private staging directory and re-launches that copy with the same command line inside the AppContainer under a Job Object (kill on close, one process, 8 GiB of memory for the process and the job, UI limits), forwards standard input, output and error by inheritance, returns the worker's exit code and reports a worker that died of an exception with its exception code and a memory-limit hit with the limit. The worker is the same program: it detects the AppContainer from its own token (no marker, nothing in the command line or environment can claim it) and runs with the gate and the scoped file checks unchanged. A process that already starts inside an AppContainer (the render harness, noema-sandbox-demo, the C-backend corpus) runs directly. Windowed runs (the manifest holds a window or input kind) leave the Job Object's desktop and USER-handle limits out, per option (a) of the open WG-6310 sandbox-profile decision. The broker is placed in the input section .nxbroker and is the broker role of the byte-level check, with its own explicit allow-list (no dynamic resolution, no executable memory); the AppContainer helpers it shares with ffi/noema_sandbox.c are one source, codegen/runtime/noema_appc.c."},
   {"status": "implemented",
    "source": "WG-6431.json",
    "modules":
@@ -1667,6 +1700,6 @@
    "Rust MIR ingest (NMRX v1): a pure decoder and encoder for every construct of the export format, with decode (encode x) = x proved for the decoder's data types; refusals name the construct and the byte offset"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 207,
-  "exported_theorems": 1888,
-  "constants_audited": 38189}}
+  "modules_audited": 210,
+  "exported_theorems": 1944,
+  "constants_audited": 38973}}

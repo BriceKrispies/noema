@@ -49,7 +49,8 @@ def methodOf (line : String) : String :=
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let mut st := st0
-  if let .ok req := parse line then
+  let parsed := parse line
+  if let .ok req := parsed then
     if let some (.str m) := req.get? "method" then
       if let some (_, _, f) := h.shell.find? (·.1 == m) then
         let id := (req.get? "id").getD .null
@@ -79,13 +80,13 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
             else return (st', reply)
     st ← Telemetry.span "rpc.prepare" (do try h.prepare st req catch _ => pure st0)
   let (st1, resp) ← Telemetry.spanPure (fun _ => "rpc.pure " ++ methodOf line)
-    (fun _ => st.handle line (h.shell.map fun (n, d, _) => (n, d)))
+    (fun _ => st.handleParsed parsed (h.shell.map fun (n, d, _) => (n, d)))
   let st' := clearAttestation st1
   if storeChanged st0 st' then
     match ← Telemetry.span "rpc.persist" (h.persist st0 st') with
     | none => pure (st', resp)
     | some msg =>
-      let id := match parse line with | .ok j => (j.get? "id").getD .null | .error _ => .null
+      let id := match parsed with | .ok j => (j.get? "id").getD .null | .error _ => .null
       pure (← Telemetry.span "rpc.reload" (h.reload st0), (err id 4 "not persisted: the change was not committed" (.str msg)).render)
   else pure (st', resp)
 

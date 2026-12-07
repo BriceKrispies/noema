@@ -1,5 +1,6 @@
 import Noema.Graph.SnapshotFacts
 import Noema.Core.Check
+import Noema.Incr.Index
 /-!
 # Snapshot comparison: keys, extensionality, object-level diffs
 
@@ -91,8 +92,6 @@ theorem Snapshot.ext_get {a b : Snapshot} (ha : a.WF) (hb : b.WF) (h : ∀ k, a.
   simp only [Snapshot.mk.injEq]
   exact entries_ext ha hb h
 
-instance (s : Snapshot) : Decidable s.WF := by unfold Snapshot.WF; infer_instance
-
 /-! ## Changed identities and diffs -/
 
 /-- Identities whose object differs between `a` and `b` (added, removed or replaced). -/
@@ -127,6 +126,32 @@ def diff (a b : Snapshot) : Diff where
     match a.get? k, b.get? k with
     | some x, some y => decide (x ≠ y)
     | _, _ => false
+
+/-- `x ≠ y`, decided by pointer equality first: the objects of two revisions are mostly the very same
+objects in memory, and comparing two equal trees node by node is the cost of the whole snapshot. -/
+def objNe (x y : SemObject) : Bool := !(withPtrEq x y (fun _ => decide (x = y)) (fun h => by simp [h]))
+
+theorem objNe_eq (x y : SemObject) : objNe x y = decide (x ≠ y) := by
+  unfold objNe withPtrEq
+  by_cases h : x = y <;> simp [h]
+
+/-- `diff`, with the lookups answered by hash indexes of the two snapshots (`Incr.SnapIndex.get?_of`: the
+same answers as `Snapshot.get?`, without scanning the list for each key). -/
+def diffIdx (a b : Snapshot) : Diff :=
+  let ia := Incr.SnapIndex.of a
+  let ib := Incr.SnapIndex.of b
+  { added := b.keys.filter fun k => (ia[k]?).isNone
+    removed := a.keys.filter fun k => (ib[k]?).isNone
+    changed := a.keys.filter fun k =>
+      match ia[k]?, ib[k]? with
+      | some x, some y => objNe x y
+      | _, _ => false }
+
+theorem diff_eq_diffIdx (a b : Snapshot) : diff a b = diffIdx a b := by
+  simp only [diff, diffIdx, Incr.SnapIndex.get?_of, objNe_eq]
+
+@[csimp] theorem diff_eq_diffIdx' : @diff = @diffIdx := by
+  funext a b; exact diff_eq_diffIdx a b
 
 /-- Every changed identity appears in exactly the expected part of the diff. -/
 theorem diff_complete {a b : Snapshot} {k : ObjId} (h : k ∈ changedIds a b) :

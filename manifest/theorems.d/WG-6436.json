@@ -1,0 +1,141 @@
+[{"status": "proven",
+  "statement":
+  "∀ (o : Noema.SemObject), (Noema.Fast.encObjectBA o).bytes = Noema.Canon.encObject o",
+  "module": "Noema.Graph.FastBytes",
+  "intent":
+  "The array-based object encoder produces exactly the canonical bytes of the object: encoding a value object on a byte array is a faster route to the same bytes.",
+  "id": "Noema.Fast.encObjectBA_bytes",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal) (acc : ByteArray), (Noema.Fast.encodeBA d acc).bytes = acc.bytes ++ d.encode",
+  "module": "Noema.Graph.FastBytes",
+  "intent":
+  "The array-based data-value encoder produces exactly the compact canonical encoding.",
+  "id": "Noema.Fast.encodeBA_bytes",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {b : ByteArray} {o : Noema.SemObject}, Noema.Fast.decodeCanonicalBA b = some o → Noema.Canon.decodeObject b.bytes = some o ∧ Noema.Canon.encObject o = b.bytes",
+  "module": "Noema.Graph.FastBytes",
+  "intent":
+  "An array decoder result is accepted only if it decodes by the specification's decoder and encodes back to the same bytes.",
+  "id": "Noema.Fast.decodeCanonicalBA_spec",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (b : ByteArray), Noema.Fast.decodeDataBA b = Noema.DataVal.decode b.bytes",
+  "module": "Noema.Graph.FastBytes",
+  "intent":
+  "Decoding a data value from a byte array is the specification's decoder on its bytes.",
+  "id": "Noema.Fast.decodeDataBA_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal), (Noema.Fast.encodeDataBA d).bytes = d.encode",
+  "module": "Noema.Graph.FastBytes",
+  "intent":
+  "The byte-array encoding of a data value is its canonical encoding.",
+  "id": "Noema.Fast.encodeDataBA_bytes",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (o : Noema.SemObject), Noema.Hash.contentIdOf o = Noema.Hash.contentIdOfBA o",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "The content id of an object, hashed from a byte array, is the content id of its canonical bytes.",
+  "id": "Noema.Hash.contentIdOf_eq_ofBA",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (a b : Noema.SemObject), Noema.Hash.sameContent a b = Noema.Hash.sameContentBA a b",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "Comparing the canonical encodings on byte arrays decides content equality.",
+  "id": "Noema.Hash.sameContent_eq_ofBA",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (b : ByteArray), Noema.Persist.hexStrBA b = Noema.Persist.hexStr b.bytes",
+  "module": "Noema.Persist.HexFast",
+  "intent":
+  "Hex text produced from a byte array is the specification's hex text of its bytes.",
+  "id": "Noema.Persist.hexStrBA_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (s : String), Option.map ByteArray.bytes (Noema.Persist.unhexBA s) = Noema.Persist.unhex s",
+  "module": "Noema.Persist.HexFast",
+  "intent":
+  "Parsing hex into a byte array is the specification's parser on the text.",
+  "id": "Noema.Persist.unhexBA_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (r : Noema.Persist.ObjRow), Noema.Persist.decObjRowEFast r = Noema.Persist.decObjRowE r",
+  "module": "Noema.Persist.Decode",
+  "intent":
+  "The fast object-row decoder gives exactly the specification's result for every row.",
+  "id": "Noema.Persist.decObjRowEFast_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Persist.objHex = Noema.Persist.objHexBA",
+  "module": "Noema.Persist.Encode",
+  "intent":
+  "The hex text of an object's bytes, computed on byte arrays, is the specification's.",
+  "id": "Noema.Persist.objHex_eq_objHexBA",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (tbl : List (Noema.ObjId × List Noema.ObjId)) (n : Nat) (A : Std.HashSet Noema.ObjId), (∀ (x : Noema.ObjId), A.contains x = true → (Noema.affIter tbl n A).contains x = true) ∧ ∀ (e : Noema.ObjId × List Noema.ObjId), e ∈ tbl → e.snd.any (Noema.affIter tbl n A).contains = true → (Noema.affIter tbl n A).contains e.fst = true",
+  "module": "Noema.Graph.Deps",
+  "intent":
+  "The reverse-reachability iteration computes exactly the identities whose dependency closure meets the changed ones.",
+  "id": "Noema.affIter_spec",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (a b : Noema.Snapshot), Noema.diff a b = Noema.diffIdx a b",
+  "module": "Noema.Rev.Snap",
+  "intent":
+  "The snapshot diff through an index equals the specification's diff.",
+  "id": "Noema.diff_eq_diffIdx",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (es : List (Noema.ObjId × Noema.SemObject)) (a : Noema.ObjId), Noema.Snapshot.chainB a es = true ↔ List.Pairwise (fun x1 x2 => x1 < x2) (a :: List.map Prod.fst es)",
+  "module": "Noema.Graph.Object",
+  "intent":
+  "The adjacent-keys check decides that a snapshot's keys are strictly increasing.",
+  "id": "Noema.Snapshot.chainB_iff",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ (j : Noema.Json.J), j.render = j.renderSpec",
+  "module": "Noema.Api.Json",
+  "intent":
+  "The linear JSON renderer produces exactly the text of the specification's renderer.",
+  "id": "Noema.Json.J.render_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (h : String), Noema.Api.decDataHex h = Noema.Api.decDataHexBA h",
+  "module": "Noema.Api.Codec",
+  "intent":
+  "Decoding a hex-given data value on byte arrays gives the same result as the list decoder.",
+  "id": "Noema.Api.decDataHex_eq",
+  "depends_on": [],
+  "assumptions": []}]

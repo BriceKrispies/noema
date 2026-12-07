@@ -413,3 +413,13 @@ lean_exe noemaprofileload where
   exeName := "noema-profile-load"
   root := `NoemaShell.ProfileLoad
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+lean_exe noemaprofilecommit where
+  exeName := "noema-profile-commit"
+  root := `NoemaShell.ProfileCommit
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+lean_exe noemaprofilejson where
+  exeName := "noema-profile-json"
+  root := `NoemaShell.ProfileJson
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

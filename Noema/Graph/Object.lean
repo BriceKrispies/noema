@@ -353,6 +353,38 @@ def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.entries.lo
 /-- Keys strictly increasing: canonical order, hence no duplicate keys. -/
 def Snapshot.WF (s : Snapshot) : Prop := (s.entries.map Prod.fst).Pairwise (· < ·)
 
+/-- Whether the keys of `es` increase strictly from the key `a`: adjacent pairs only. -/
+def Snapshot.chainB (a : ObjId) : List (ObjId × SemObject) → Bool
+  | [] => true
+  | e :: es => decide (a < e.1) && Snapshot.chainB e.1 es
+
+theorem Snapshot.chainB_iff : ∀ (es : List (ObjId × SemObject)) (a : ObjId),
+    Snapshot.chainB a es = true ↔ List.Pairwise (· < ·) (a :: es.map Prod.fst)
+  | [], a => by simp [Snapshot.chainB]
+  | e :: es, a => by
+    have ih := Snapshot.chainB_iff es e.1
+    simp only [Snapshot.chainB, Bool.and_eq_true, decide_eq_true_eq]
+    rw [List.map_cons, List.pairwise_cons]
+    constructor
+    · rintro ⟨h1, h2⟩
+      have h2' := ih.1 h2
+      refine ⟨fun x hx => ?_, h2'⟩
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact h1
+      · exact Std.lt_trans h1 ((List.pairwise_cons.1 h2').1 x hx)
+    · rintro ⟨h1, h2⟩
+      exact ⟨h1 _ (List.mem_cons_self ..), ih.2 h2⟩
+
+/-- Well-formedness is decided in one pass over adjacent keys (the specification, `Pairwise`, compares
+every pair: quadratic). -/
+instance (s : Snapshot) : Decidable s.WF :=
+  match h : s.entries with
+  | [] => isTrue (by unfold Snapshot.WF; rw [h]; exact List.Pairwise.nil)
+  | e :: es =>
+    if hc : Snapshot.chainB e.1 es = true then
+      isTrue (by unfold Snapshot.WF; rw [h]; exact (Snapshot.chainB_iff es e.1).1 hc)
+    else isFalse (fun hw => hc ((Snapshot.chainB_iff es e.1).2 (by unfold Snapshot.WF at hw; rw [h] at hw; exact hw)))
+
 /-- Insert or replace, keeping keys sorted. -/
 def Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject)
   | [] => [(id, o)]

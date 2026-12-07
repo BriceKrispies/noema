@@ -489,4 +489,34 @@ theorem decodeCanonicalBA_spec {b : ByteArray} {o : SemObject} (h : decodeCanoni
     | some o' => rw [hd] at h; have := key o' h; rw [hd] at this; exact this
     | none => rw [hd] at h; contradiction
 
+/-! ## Data values given as bytes (the JSON API carries them as hex of their compact encoding) -/
+
+/-- `DataVal.decode` of a byte array: a candidate decoded from the array and accepted when it encodes back to
+the array (`DataVal.decode_encode`); otherwise the specification's decoder on the list. -/
+def decodeDataBA (b : ByteArray) : Option DataVal :=
+  match decDataValAt b 0 with
+  | some (d, _) => if encodeBA d ByteArray.empty == b then some d else DataVal.decode b.bytes
+  | none => DataVal.decode b.bytes
+
+theorem decodeDataBA_eq (b : ByteArray) : decodeDataBA b = DataVal.decode b.bytes := by
+  unfold decodeDataBA
+  cases h : decDataValAt b 0 with
+  | none => rfl
+  | some p =>
+    obtain ⟨d, e⟩ := p
+    simp only
+    split
+    · next hb =>
+      have hb' : encodeBA d ByteArray.empty = b := by simpa using hb
+      have : DataVal.encode d = b.bytes := by
+        rw [← hb', encodeBA_bytes]; simp [ByteArray.bytes]
+      rw [← this, DataVal.decode_encode]
+    · rfl
+
+/-- `DataVal.encode`, as a byte array. -/
+def encodeDataBA (d : DataVal) : ByteArray := encodeBA d ByteArray.empty
+
+theorem encodeDataBA_bytes (d : DataVal) : (encodeDataBA d).bytes = DataVal.encode d := by
+  simp [encodeDataBA, encodeBA_bytes, ByteArray.bytes]
+
 end Noema.Fast

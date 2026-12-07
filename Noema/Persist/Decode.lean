@@ -20,9 +20,6 @@ def mapME {α β ε : Type} (f : α → Except ε β) : List α → Except ε (L
     let bs ← mapME f as
     pure (b :: bs)
 
-instance (s : Snapshot) : Decidable s.WF :=
-  inferInstanceAs (Decidable (List.Pairwise (· < ·) (s.entries.map Prod.fst)))
-
 /-! ## Objects -/
 
 def decObjRowE (r : ObjRow) : Except PersistError (String × SemObject) :=
