@@ -392,3 +392,53 @@ The beige top of the sky at pose 16 is separate from the four terms above. It is
 - Far ridges: blue distance without a beige wash (haze 0.4).
 - Lake and far valley: the glow should be gone, with a little mist left in the valley.
 - Near poses (0, 4, 28): little change expected, since their haze term is small.
+
+## Round 7 (look-r7.scene)
+
+Basis: run 41 (look-r6). The into-sun views (2, 6, 10, 12, 16) still have a bright beige-white sheet over the lake and far valley, less than r5 but clear. Run 40 (all four terms at 0) was clean.
+
+### The change
+
+`look-r7` is `look-r6` with `mist_density = 0` and `haze_density` 0.4 kept. That isolates the mist, since everything else is the same.
+
+### How the mist is distributed (atmosphere_mist.nyn, atm_mist_r4, active under golden1's `mist_r4`)
+
+The density for a point is `d0 * vfac * prof * patch * near` (atmosphere_mist.nyn:117-125), where `d0` = `mist_density`:
+
+- **Hollow factor** `vfac = smoothstep(40, 160, depth)` (line 109-110). `depth` is the mean ground height on a 600 m ring minus the ground under the point. A point in a hollow with at least 160 m of rise around it gets the full factor. The lake sits in the valley's low point, so `vfac` is 1 over the lake and the open floor beside it. A point on open floor, with the ring level with it, has `depth` near 0, so `vfac` is 0 there.
+- **Height above ground** `hag` and the profile `prof = (0.6 + 0.4 exp(-hg/t0)) (1 - smoothstep(0.8 t0 kk, 2 t0 kk, hg))` (lines 119-120): a bank of thickness `top_end = 2 t0 kk`, with `t0 = mist_height_m` = 70 m (scene.nyn:404) and `kk` in 0.75 to 1.25 from noise. So the mist is 105 to 175 m thick over the lake, not a thin layer.
+- **Noise patch** `patch = 0.1 + 1.4 smoothstep(0.3, 0.7, n)` (line 121). It breaks the bank into patches with gaps between them.
+- **Distance** `near = 0.02 + 0.98 smoothstep(150, 900, dist)` (line 122). Mist is thin near the camera and full beyond 900 m, so the far lake gets the whole density.
+
+So the lake pools mist for two reasons: the hollow makes `vfac` 1, and the far-field `near` factor makes it full. The far lake is exactly the sheet the coordinator sees. The thickness is set by `mist_height_m`, and the density by `mist_density`.
+
+The mist is also cut off at the top only where `hag` exceeds `top_end`, so the sheet is a bank 100 to 170 m above the lake, not the whole sky.
+
+### What mist = 0 loses
+
+- The valley mist banks: the warm banks at the foot of the walls, and their sunlit tops (`hg`, the tint in the in-scatter).
+- The sun shafts. They are on only with `mist_density > 0` (atmosphere_froxels.nyn:117-119, `shafts := mist_density > 0 & (!valley | mist > 0)`).
+- The near mist that gives depth to the foreground. Near views lose their soft grey at the bank bases.
+
+The haze (`haze_density` 0.4) is kept, so the blue distance stays.
+
+### Levers if mist stays on
+
+Keys in the code that thin the far-lake sheet without removing the banks:
+
+| key | value | reads | effect |
+|---|---|---|---|
+| `mist_height_m` | 70 (r6) | scene.nyn:404; atmosphere_mist.nyn:119-125 | Sets `t0`. A lower value (40) gives banks 60 to 100 m thick, so less column over the lake. Keep it positive: the sign of this key selects the r4 path (atmosphere_froxels.nyn:106-107). |
+| `mist_r5` (s2 bit 14) with `mist_wall_floor` | off in golden1; default 0.25 | scene.nyn:108-111, 359; atmosphere_froxels.nyn:64 | Under `mist_r5` the open floor keeps only 0.25 of the mist density away from the walls ("the fraction of the density the open floor keeps away from walls"), and the banks sit at the foot of the walls. This is the key that targets an open-floor sheet. It changes the path to `atm_air_mist_r5` (atmosphere_froxels.nyn:139-141), with `mist_sun_floor` default 0.55 (line 66). |
+| `mist_bank_k` | 0.6 default | scene.nyn:110; atmosphere_froxels.nyn:65 | Scales the bank height. |
+
+The hollow threshold 40 to 160 m and the distance ramp 150 to 900 m are constants in the kernel, not keys, so they cannot be tuned from the scene.
+
+### Recommended next step (round 8, not this one)
+
+Turn `mist_r5` on with the default `mist_wall_floor` (0.25) and `mist_density` back to 0.0005. That leaves the warm banks at the wall feet and cuts the open-floor sheet to a quarter. It is a path change, so judge it as its own whole against r7.
+
+### Other notes
+
+- `turbidity` 2.5 and the sky beige: unchanged in this round; the sky aureole is separate.
+- Sun, exposure, grade, grove and crown keys are as in r6.
