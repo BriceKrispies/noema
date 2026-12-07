@@ -144,7 +144,9 @@ def noemaExecutorExtra : List String :=
    "StretchDIBits", "__intrinsic_setjmpex", "__stdio_common_vsscanf", "_close", "_open_osfhandle", "_wcsdup",
    "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr",
    "_findfirst64", "_findnext64", "_findclose", "_strdup", "freopen", "qsort", "strncmp", "strncpy", "longjmp",
-   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo"]
+   "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo",
+   -- WG-6448: ranged file reads straight into the program's block (after the unchanged authority check)
+   "GetFileSizeEx", "ReadFile"]
 
 /-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
 def nynExecutorAllow : List String :=
