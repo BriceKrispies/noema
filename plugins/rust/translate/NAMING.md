@@ -110,6 +110,12 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
   (Clone/Copy, PartialEq, PartialOrd, Ord, Default, Display, Debug, Hash, IntoIterator, FromIterator). The translation
   passes them: a primitive's is a kernel operation, a workspace type's is its translated impl method, any other type's is
   the helper `rust.std.h.dict.<Trait>.<method>@<type>`, which the models provide.
+* The bound's Rust types, from the call's generic arguments, pick a dictionary where the kernel type cannot (WG-6519,
+  `dictAt`): `Pattern` (`P -> Pat`, the helper at the pattern's kernel type); `From` between the same Rust type is the
+  identity, at a workspace type the impl whose trait argument is the source type, and a `From` bound takes a dictionary
+  slot only when its Rust types give the slot's `S -> T`; `FromIterator` and `Default` at a standard type are the helpers
+  `@<Head>` of `models/93_collect.nm`, their leading dictionaries made the same way at the Rust type arguments.
+  `Default` is the value: a workspace impl's `default` is applied to `unit`.
 * Type arguments are found by one-way unification of the model's domains (after the dictionaries) with the argument and
   destination kernel types; unresolved parameters default to `unit`.
 * Std ADT types table (Ty.lean `stdAdtTr`, `iterPaths`): Vec/VecDeque -> `array T`; String -> `str`; Cow, MaybeUninit,

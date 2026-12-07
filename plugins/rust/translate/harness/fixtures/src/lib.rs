@@ -528,3 +528,83 @@ impl core::fmt::Debug for Pair {
 pub fn rb_debug_struct(a: u32, b: u32) -> String {
     format!("{:?}", Pair { a, b })
 }
+
+// Dictionaries picked by the Rust types of a bound (WG-6519): string patterns, `From` through `?`, `FromIterator` at a
+// standard type.
+
+pub fn dict_pattern_char(s: &str) -> bool {
+    s.starts_with('a') || s.ends_with('z')
+}
+
+pub fn dict_pattern_str(s: &str) -> bool {
+    s.contains("ab") && !s.starts_with("b")
+}
+
+pub fn dict_pattern_pred(s: &str) -> bool {
+    s.contains(|c: char| c == ' ' || c == '0')
+}
+
+pub fn dict_pattern_strip(s: &str) -> u64 {
+    match s.strip_prefix('x') {
+        Some(rest) => rest.len() as u64,
+        None => 1000,
+    }
+}
+
+struct ErrA(u32);
+struct ErrB(u32);
+
+impl From<ErrA> for ErrB {
+    fn from(e: ErrA) -> ErrB {
+        ErrB(e.0.wrapping_add(7))
+    }
+}
+
+fn step_a(x: u32) -> Result<u32, ErrA> {
+    if x % 3 == 0 {
+        Err(ErrA(x))
+    } else {
+        Ok(x.wrapping_add(1))
+    }
+}
+
+fn step_b(x: u32) -> Result<u32, ErrB> {
+    let y = step_a(x)?;
+    if y % 5 == 0 {
+        Err(ErrB(y))
+    } else {
+        Ok(y.wrapping_mul(2))
+    }
+}
+
+fn step_same(x: u32) -> Result<u32, ErrA> {
+    let y = step_a(x)?;
+    Ok(y.wrapping_add(3))
+}
+
+pub fn dict_from_impl(x: u32) -> u32 {
+    match step_b(x) {
+        Ok(v) => v,
+        Err(e) => e.0.wrapping_add(1_000_000),
+    }
+}
+
+pub fn dict_from_same(x: u32) -> u32 {
+    match step_same(x) {
+        Ok(v) => v,
+        Err(e) => e.0.wrapping_add(1_000_000),
+    }
+}
+
+pub fn dict_collect_string(s: &str) -> u64 {
+    let t: String = s.chars().filter(|c| *c != ' ').collect();
+    t.len() as u64
+}
+
+pub fn dict_collect_option(n: u32) -> u32 {
+    let v: Option<Vec<u32>> = (0..n % 12).map(|i| if i < 9 { Some(i) } else { None }).collect();
+    match v {
+        Some(v) => v.len() as u32,
+        None => 99,
+    }
+}
