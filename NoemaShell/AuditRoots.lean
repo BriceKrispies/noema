@@ -77,6 +77,8 @@ import SyntaxLang.All
 import SqlDialect.Dump
 import SqlDialect.Schema
 import SqlDialect.Seeds
+import SqlDialect.Loader
+import SqlDialect.Ini
 import SqlDialect.Dialect
 import NynPlugin.NmirObjects
 import NynStore.Layer2

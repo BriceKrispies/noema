@@ -9,12 +9,24 @@
 #   seeded.txt        the database the corpus's own loader builds: tools/seed.py run with python -I. seed.py uses
 #                     Python's sqlite3 module (3.37.2 on this machine, see seeded.version.txt), not the pinned CLI
 # Every value is written as a type tag plus hex bytes, so the dumps are exact (see dump_sql below).
+# The clock is a stated input: CLOCK (default 2026-12-08 00:00:00) replaces every 'now' in the SQL of a copy of the
+# corpus (clock-corpus), and is written to clock.txt. No column is masked.
 # usage: oracle.sh CORPUS OUT        (CORPUS: the corpus directory; OUT: a directory that does not exist yet)
 set -u
 [ $# -eq 2 ] || { echo "usage: oracle.sh CORPUS OUT"; exit 2; }
 CORPUS="$(cd "$1" && pwd)"
 [ -e "$2" ] && { echo "refusing to reuse $2"; exit 2; }
 mkdir -p "$2"; OUT="$(cd "$2" && pwd)"
+# The clock (WG-6552, owner rule: nondeterminism is a stated, recorded input). The corpus' schema and migrations
+# call strftime(..., 'now'); the pinned CLI and the loader read the clock of the machine. So the oracle works on a
+# copy of db/, config/ and tools/ in which every 'now' literal in the SQL is replaced by CLOCK, and CLOCK is written
+# to clock.txt beside the dumps. Nothing else in the copy changes, and no column is masked.
+CLOCK="${CLOCK:-2026-12-08 00:00:00}"
+SOURCE_CORPUS="$CORPUS"
+CORPUS="$OUT/clock-corpus"
+mkdir -p "$CORPUS" && cp -r "$SOURCE_CORPUS/db" "$SOURCE_CORPUS/config" "$SOURCE_CORPUS/tools" "$CORPUS/" || exit 2
+for f in "$CORPUS"/db/schema.sql "$CORPUS"/db/migrations/*.sql; do sed -i "s/'now'/'$CLOCK'/g" "$f"; done
+echo "$CLOCK" > "$OUT/clock.txt"
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 SB="$REPO/.lake/build/bin/noema-sandbox-demo.exe"
 SQLITE="${SQLITE:-/c/android/android-sdk/platform-tools/sqlite3.exe}"

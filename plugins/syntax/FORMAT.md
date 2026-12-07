@@ -173,6 +173,24 @@ is listed `UNKNOWN`.
 
 `nsyn-export check` on local C# and Go files: 1923 clean, 7 refused (parse errors), 0 mismatch.
 
+## SQL: schema from sqlite's dump, statements from the tree (WG-6552)
+
+Two different sources, kept apart on purpose.
+
+- **Schema meaning (layer 2, `plugins/sql/SqlDialect`).** The schema of a corpus SQL file is what the pinned sqlite3
+  3.44.4 CLI makes of it: its `sqlite_schema` rows, `pragma_table_info`, `pragma_foreign_key_list`, `pragma_index_list`
+  and `pragma_index_info`, and the seeded rows, all written by `plugins/sql/oracle/oracle.sh`. Noema decodes that dump
+  (`Dump`), checks it (`Schema`), and recomputes the loader's rows (`Loader`). So the schema equality Noema checks is
+  equality with sqlite's own dump: it shows that the codec, the consistency checks and the loader's model agree with
+  sqlite, not that Noema parses SQL independently. That independent check is the statement-to-table links below, which
+  come from this layer-1 tree.
+- **Clock (an input, not a masked column).** The corpus SQL calls `strftime(..., 'now')` in the audit default and the
+  cancellation trigger. The oracle runs on a copy of the corpus in which each `'now'` literal is replaced by the recorded
+  clock, and that clock is written to `plugins/sql/oracle/expected/clock.txt`. The loader's timestamps are that clock.
+- **Grammar refusals.** `tree-sitter-sequel` 0.3.13 does not parse `PRAGMA` or `CREATE TRIGGER`: `schema.sql` (7 ERROR
+  nodes) and `0004_audit_and_refund_trigger.sql` (3 ERROR nodes) are refused by name (`REFUSED parse-error`, exact
+  bytes), as above. Their statements have no layer-1 tree, so their links are a named refusal, not a link.
+
 ## Status
 
 Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool,
