@@ -35,29 +35,48 @@ seed_fresh_db() { # needs RUN and DB
   python "$ROOT/tools/seed.py" "$DB" | tee "$RUN/seed.log"
 }
 
-wait_health() { # url, max seconds
-  local url="$1" tries="$2" i
-  for ((i = 1; i <= tries; i++)); do
-    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then return 0; fi
-    sleep 1
-  done
-  echo "service did not answer $url within $tries s" >&2
-  return 1
+# elapsed_ms <start ns> <end ns> -> milliseconds with three decimals
+elapsed_ms() {
+  local us=$(( ($2 - $1) / 1000 ))
+  printf '%d.%03d' $((us / 1000)) $((us % 1000))
 }
 
-start_services() { # needs RUN and DB; sets SERVER_PID and DOTNET_PID
+# start_services: starts both services, then polls both health endpoints every
+# 50 ms. For each service it records the wall time from just before its process
+# starts to its first healthy answer, and writes <run dir>/cold-start.json.
+# Needs RUN and DB; sets SERVER_PID and DOTNET_PID.
+start_services() {
   export QUARRY_DB="$(winpath "$DB")"
   export QUARRY_WEB_ROOT="$(winpath "$ROOT/web")"
   export QUARRY_PORT=7410
   export QUARRY_FEE_LIB="$(winpath "$ROOT/target/debug/quarry_fees.dll")"
   export QUARRY_RULES_DIR="$(winpath "$ROOT/dotnet/Quarry.Rules/bin/Debug/net10.0")"
   export QUARRY_DOTNET_PORT=7411
+
+  local t_server t_dotnet ms_server="" ms_dotnet="" i
+  t_server=$(date +%s%N)
   "$ROOT/target/debug/quarry-server.exe" >"$RUN/server.log" 2>&1 &
   SERVER_PID=$!
+  t_dotnet=$(date +%s%N)
   dotnet "$ROOT/dotnet/Quarry.Service/bin/Debug/net10.0/Quarry.Service.dll" >"$RUN/dotnet.log" 2>&1 &
   DOTNET_PID=$!
-  wait_health "$SERVER_URL/api/health" 30 || return 1
-  wait_health "$DOTNET_URL/health" 30 || return 1
+
+  for ((i = 0; i < 600; i++)); do # 600 polls x 50 ms: at most 30 s
+    if [ -z "$ms_server" ] && curl -fsS --max-time 1 "$SERVER_URL/api/health" >/dev/null 2>&1; then
+      ms_server=$(elapsed_ms "$t_server" "$(date +%s%N)")
+    fi
+    if [ -z "$ms_dotnet" ] && curl -fsS --max-time 1 "$DOTNET_URL/health" >/dev/null 2>&1; then
+      ms_dotnet=$(elapsed_ms "$t_dotnet" "$(date +%s%N)")
+    fi
+    if [ -n "$ms_server" ] && [ -n "$ms_dotnet" ]; then break; fi
+    sleep 0.05
+  done
+
+  if [ -z "$ms_server" ] || [ -z "$ms_dotnet" ]; then
+    echo "services did not both become healthy within 30 s (server: ${ms_server:-no}, dotnet: ${ms_dotnet:-no})" >&2
+    return 1
+  fi
+  printf '{"server": {"ms": %s}, "dotnet": {"ms": %s}}\n' "$ms_server" "$ms_dotnet" >"$RUN/cold-start.json"
 }
 
 stop_services() { # safe to call twice; stops only the PIDs this shell started
