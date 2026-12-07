@@ -70,6 +70,21 @@ store built from it. Ingestion itself stays lossless (comments and layout are ke
 working, and printed back byte for byte); only seeds drop them. Seed size is counted with the decoder (a
 Noema version fixed before compression); anything added to the decoder afterwards is charged to the seed.
 
+### Canonical form only where proven; positions are behaviour (owner decision, 2026-12-07)
+
+Noema can ingest any codebase, in any mix of languages: every file is stored losslessly and prints back to its
+original bytes. A file in a language no plugin understands is stored as exact bytes, marked not understood;
+nested languages (scripts in HTML, SQL in strings, code blocks in Markdown) are regions handled by their own
+plugin or kept as bytes. A canonical form must **behave identically** to the original, so Noema emits it for a
+file only when that language's plugin has a proven equivalence check for it (the language's own compiler or
+runtime as oracle: identical build output including debug information, or agreement of the project's own
+tests where builds are not deterministic). Otherwise the file is kept as its exact bytes, never "close
+enough". Each plugin lists its language's layout- and comment-sensitive rules (indentation, directives and
+pragmas in comments, compiled documentation, programs reading their own source) with a fixture for each.
+**Source positions count as behaviour:** where a program can observe line or column numbers (panic and
+assertion messages, stack traces, debug information, line macros), the canonical form or its seed carries a
+position map so the behaviour, including those numbers, is identical.
+
 ## How an ingestor is built
 
 The core stays general. Everything specific to one language is a plugin (`docs/plugins.md`), built to one
