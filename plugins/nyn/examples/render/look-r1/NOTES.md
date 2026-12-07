@@ -357,3 +357,38 @@ Kept: all other keys as in look-r4.
 Risk: the near mist and the warm mist banks on the valley floor are also halved, so the near views (0, 4, 28) may lose some depth. Check them in the sheet.
 
 Not changed: `cumulus_coverage` (the reference has clouds); `turbidity` (sets the sunset warmth); `water_surface` (a quality cut).
+
+## Round 6 (look-r6.scene)
+
+Basis: run 39 (look-r5) and run 40 (look-r5 with haze_density, mist_density, glare_strength and bloom_strength all 0, `look-diag-noatmo.scene`). Means (L), stills 0/4/10/16/28: r5 87.5/89.9/95.1/100.6/83.7; no atmosphere 85.5/82.9/92.6/99.7/79.9. The wash on poses 10 and 16 disappears with the four terms off.
+
+### Re-check of the haze formula
+
+- Altitude: the froxels use `cam_y = cam_floor.y - ground_datum_m` (atmosphere_froxels.nyn:59) and `h = cam_y + mid.y` (line 97), so h is altitude above the datum 700 m. The valley floor at world y 1027 gives h about 327 m.
+- Fog density: `atm_fog_density(h) = exp(-h / 1500)` (atmosphere_common.nyn:191). At the floor, fog_d = exp(-327/1500) = 0.80. At 1500 m above the datum it is 0.37.
+- Scattering: `sig_f = 1e-4 * tb * fog_d * haze` (atmosphere_common.nyn:523). `tb = atm_turb(turbidity) = 0.5 * turbidity = 1.25` at turbidity 2.5 (line 163). At the floor with haze 1.2: sig_f = 1e-4 * 1.25 * 0.80 * 1.2 = 1.2e-4 per metre.
+- Phase: the haze in-scatter uses `p_hg = HG(cos, 0.6)` (atmosphere_froxels.nyn:81). At pose 16 (cos 0.93) that is 0.42, against 0.08 isotropic, and 0.013 at pose 0 (cos -0.98).
+- Optical depth along a horizontal view: about 1.2e-4 per metre times the path. Over 3 km that is 0.36, and over 8 km 0.96. So haze is a long-path term over the lake and the far valley, which is where the wash is.
+- Mist: `mist_density` 0.0015 per metre (r5). Its phase is `p_mist` = 0.25 at pose 16. Its value per metre is about 12 times the haze's `sig_f` at the floor, but the mist sits in a band `mist_height_m` 70 m with scale 260 m (scene.nyn:404-405). A horizontal path through the band is long, so the mist's optical depth over a few km is well above 1.
+- Why halving the mist barely moved the wash: the mist is saturated. Once the optical depth exceeds about 2, its in-scatter fraction is near 1 whatever its density, so halving it changes little. The haze is far from saturated (optical depth below 1), so its phase factor of 0.42 against 0.08 isotropic is what the view sees. That is consistent with the coordinator's diagnostic. It is a reading from the formulas; the mist's band extent over the lake is not measured.
+
+### Changes against look-r5
+
+| key | r5 | r6 | reads (file:line) | why |
+|---|---|---|---|---|
+| `haze_density` | 1.2 | 0.4 | scene.nyn:406; atmosphere_common.nyn:523 | Haze is the prime suspect. At 0.4, sig_f at the floor is 4e-5 per metre, so the optical depth over 3 km is 0.12: a faint blue aerial perspective on the far ridges, with the forward glow cut by a factor of 3. |
+| `mist_density` | 0.0015 | 0.0005 | scene.nyn:403; atmosphere_froxels.nyn:112-113, 146-147 | Kept low. Still above zero, so the sun shafts stay on (atmosphere_froxels.nyn:117-119), and the warm banks remain at about a third of r5. |
+| `glare_strength` | 0.3 | 0.15 | scene.nyn:394-395; image_tonemap.nyn:248-251, 280 | Modest, as asked. |
+| `bloom_strength` | 0.05 | 0.03 | scene.nyn bloom_strength; image_tonemap.nyn:280 | Small, as asked. |
+
+Kept from r5 and r4: `turbidity` 2.5 (scene.nyn:401; it sets the sky's aureole and the warm sun), `sun_azimuth_deg` 0, `sun_elevation_deg` 14, `sun_lux` 168000, `ev_comp` -1.4 (scene.nyn:372), `grade_*`, `look_contrast` 0.3, `look_saturation` 1.5, `grove_r5` 1, `crown_sun_tint` 0.3, `clouds_r3a`, `cumulus_coverage` 0.42, `water_surface` 1.
+
+### The sky aureole
+
+The beige top of the sky at pose 16 is separate from the four terms above. It is the Mie forward term in the sky LUT, and `turbidity` controls it (`atm_turb`, atmosphere_common.nyn:163). It is not changed in this round, because turbidity also sets the warm sunset. If the sky stays beige after r6, the next step is a turbidity cut (2.5 to 2.0), which is a sky-only lever to test on its own.
+
+### What to look for in the render
+
+- Far ridges: blue distance without a beige wash (haze 0.4).
+- Lake and far valley: the glow should be gone, with a little mist left in the valley.
+- Near poses (0, 4, 28): little change expected, since their haze term is small.

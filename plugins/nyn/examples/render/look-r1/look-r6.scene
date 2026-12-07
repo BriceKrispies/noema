@@ -1,0 +1,115 @@
+# Current valley look (WG-6137 target 3 round 4): the landed fix-round whole with every round-4 item on (mist_r4, snow_r4, hero_r4).
+# World: the round-4 re-bake C:/dev/target3-r4/world/world_imp (scripts/valley_bake_chain.ps1: valley_export --ranges-r3
+# --hero-r4, bake_assets --pos-error, bake_terrain --meadow-r2 --flowers-s2 --hero-r4 --snow-r4); verdict in C:/dev/target3-r4/ROUND.md.
+# Fix round: C:/dev/target3-fix/FIX.md.
+# Stage 2: C:\dev\target3-stage2\STAGE2.md.
+# Earlier: round 3 (WG-6075) ON set + clouds_r3a + sky_r3; stage 1 (WG-6110) scene values.
+# Use with: nemora_render <world> <spv> --scene-file tools/nemora_render/scenes/valley/current.scene ...
+# r2_on with impostors 15 (WG-6058), world_imp
+# Pass 2 (WG-6011): the hero_ref view with EVERY pass-2 item switched ON. Keys of each item, with its OFF value in the
+# comment; turn one item off by setting its keys to the OFF values. Items without a scene key need a bake or build switch
+# (see the comments at the end). Look keys from pass 1 unchanged.
+#
+# Atmosphere datum: world y of altitude 0. meadow_forest's land sits near BASE_Y 1000 and its scenes put the datum
+# 300 m below it (700), so the land is 300 m above the datum and the deck (cloud_base 800 m) 800 m above that. The valley
+# export has the same BASE_Y 1000 (floor 1000 to 1024, lake 1024), so the same 700 keeps the same relation. The 2500 m
+# walls reach above the deck (700 + 1600 = 2300) as the datum makes them.
+# ev_comp -1.1 (WG-5923): with dt = 0 in the hold frames the exposure stays at the frame-0 snap, so the valley's captured brightness is
+# the metered band mean times 0.18 * 2^-ev_comp times 2^(target - frozen ev). Measured on the round-4 valley, the band's mean display value is
+# 0.329 / 0.337 / 0.297 (hero / shore / head, mean 0.321); the meadow hillside capture (ev_comp -1.2) measures 0.300 by the same estimator,
+# so ev_comp rises by log2(0.321 / 0.300) = 0.10 to match it (the hillside's own value stays -1.2).
+ev_comp = -1.4
+# Display look (WG-5951). look_saturation is the AgX look's saturation (Nemora 1.8; default 1.8). look_contrast is an S-curve about
+# 0.5 that is zero at black and white (mid slope 1 + look_contrast). The grade never clips: grade_shadow_r/g/b is a colour and
+# grade_shadow_strength how far the shadows are lifted towards it (shade gains the colour, no channel is subtracted from);
+# grade_highlight_r/g/b is a gain 1 + weight * value on the highlights; the two split at the display luma 0.5 + grade_balance.
+# Defaults are 1.8, 0, 0, 0 for every grade key, so a scene without these keys is Nemora's look byte for byte.
+look_saturation = 1.5
+look_contrast = 0.3
+# look_dither: triangular noise of this many 8-bit levels added before quantisation (0 = off); 1 hides the sky's 1-level steps.
+look_dither = 1
+grade_balance = 0
+grade_shadow_r = 0.1
+grade_shadow_g = 0.14
+grade_shadow_b = 0.26
+grade_shadow_strength = 0.18
+grade_highlight_r = 0.18
+grade_highlight_g = 0.08
+grade_highlight_b = -0.12
+# Weather: a clear sky. The Lantern lights the valley with a morning sun and a blue sky fill (`valley_lighting`,
+# docs/map/valley-export.md section 7), and Nemora's clear scenes (bench_sun_sweep) take coverage 0. The hillside's
+# 0.95 overcast flattens the valley's relief (out/vr2 against out/vr4 of WG-5822).
+coverage = 0
+turbidity = 2.5
+ground_datum_m = 700
+# Sun (WG-6029): along-valley sun lowered from el 30 (pass 1) to 24 (foliage-light round: ground lowfreq-std 0.046 vs 0.033 at 30 on valley_floor_wide). OFF: 30.
+sun_azimuth_deg = 0
+# look-r3: sun_lux restores the horizontal direct light of the sun-24 whole at elevation 14 (40700 / sin 14 deg); see NOTES.md.
+sun_lux = 168000
+sun_elevation_deg = 14
+# Clouds (WG-6020): per-pixel cumulus between cloud_base and cloud_top, cirrus at cirrus_alt (m above the datum).
+# OFF: cumulus_coverage = 0, cirrus_coverage = 0, cloud_base = 800, cloud_top = 1600.
+cumulus_coverage = 0.42
+cloud_base = 1900
+cloud_top = 3000
+cirrus_coverage = 0
+cirrus_alt = 8000
+# Mist, aerial haze and sun shafts (WG-6021): mist on the local ground; haze_density multiplies the froxel height fog only.
+# mist_density > 0 also turns the sun-visibility shafts on. OFF: mist_density = 0, haze_density = 1.
+mist_density = 0.0005
+mist_height_m = 70
+mist_scale_m = 260
+haze_density = 0.4
+# Bloom and sun glare (WG-6028). OFF: bloom_strength = 0, glare_strength = 0.
+bloom_strength = 0.03
+bloom_threshold = 0.5
+glare_strength = 0.15
+glare_radius = 0.12
+# Lake surface, shore wetness, fall (WG-6027). OFF: 0.
+water_surface = 1
+# Meadow: per-blade grass looks, seed heads, far-meadow tone, flower reach 60 m (WG-6024). OFF: 0.
+# Needs the world baked with bake_terrain --meadow-pass2 for the new grass types and flowers.
+meadow_pass2 = 1
+# Rock facet normal/albedo detail on steep terrain (WG-6023). OFF: 0.
+rock_facets = 0
+# Foliage light: wider backlit glow, less blue shade tint (WG-6026). OFF: 0.
+foliage_light = 1
+# Green bounce into grass shade (WG-6026). OFF: 0.
+grass_bounce = 1
+# Items with no scene key (bake/build switches, ON only in a world/build made with them):
+#   WG-6022 distant ranges + per-peak snow: RANGES_ON (engine/landscape/src/shape.nyn) and ranges_on() (libraries/rock_palette) = 1.0; full chain from valley_export.
+#   WG-6023 wall relief: valley_export --wall-relief; palette snow/strata: pass2() = 1.0 in libraries/rock_palette (kernel build + re-bake).
+#   WG-6025 foreground kit: kit specs in bake_assets, bake_textures `kit`, bake_aggregates `kit`; moss via the kit material table.
+#   WG-6026 crowns: bake_assets --lit-leaves, bake_textures `lit_leaves`.
+meadow_r2 = 1
+clouds_r2 = 0
+trees_r2 = 1
+gpu_r2 = 0
+impostors = 15
+impostor_px = 180
+clouds_r3a = 1
+sky_r3 = 1
+
+# Async streaming (WG-6055): page reads and readbacks off the frame's critical path; on for flights.
+stream_async = 1
+
+# TAA keeps history on still, non-wind pixels (the tree shimmer on a still camera; flicker inspector, bench/flicker)
+taa_still = 0.97
+ranges_r3 = 1
+grass_tips = 1
+rock_warm = 1
+water_sky = 1
+crown_glow = 1
+clouds_billow = 1
+mist_valley = 1
+hero_vis = 1
+# Round 4 (WG-6137): WG-6131 warm valley mist banks, WG-6132 range/wall snow and warm sun side, WG-6130/WG-6133 hero foreground and pond.
+mist_r4 = 1
+snow_r4 = 1
+hero_r4 = 1
+
+# look-r1b: grove_r5 switches on the crown rim, forward and sun-tint terms (defaults 1.2, 0.35, 0.55 and crown_sun_tint 0; read only under grove_r5).
+grove_r5 = 1
+crown_sun_tint = 0.3
+
+repeatable = 1
