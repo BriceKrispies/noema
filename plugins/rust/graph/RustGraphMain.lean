@@ -887,7 +887,7 @@ def profileCommit (c : Cfg) : IO UInt32 := do
   let sizes := [20000, 60000, 120000, es.size]
   for n in sizes do
     let entries := es.toList.take n
-    let snap : Snapshot := ⟨entries⟩
+    let snap : Snapshot := Snapshot.ofList entries
     let vals := (entries.filter fun e => match e.2 with | .value _ => true | _ => false).take 1500
     let ops : List Op := (vals.zipIdx.map fun (e, i) => Op.put s!"rust.g.zz:{i}" e.2)
     let s0 := Api.genesisStore
