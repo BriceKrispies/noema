@@ -40,6 +40,15 @@ in `Noema.*`; nothing in `Noema.*` may import `NoemaShell.*` (audited).
 | Soundness | `Noema.Soundness` | compositional system-wide theorems |
 | Shell | `NoemaShell.*` | the only code that performs I/O: SQLite, files, processes, sandbox launch, stdin/stdout |
 
+### Representation layers (docs/VISION.md, owner decision 2026-12-07)
+
+Orthogonal to the module layers above, every program is held in three representation layers: layer 1,
+lossless source (one shared syntax object model with per-language node kinds, plus project configuration
+and provenance); layer 2, a language-specific semantic dialect per language (plugins: Rust MIR, nyn NMIR);
+layer 3, the shared computational semantics, which is the kernel and `Noema.Semantics`/`Noema.Authority`.
+Objects record their layer; adjacent layers are linked both ways; dialect-to-kernel translation is a named,
+checked rule set per dialect. The core (layer 3) imports no dialect. Status and gaps: WG-6474.
+
 ## 3. Identity
 
 * **Logical identity**: the `ObjId` string key (e.g. `ledger.transfer`). Stable
