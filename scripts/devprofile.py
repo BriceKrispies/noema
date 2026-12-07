@@ -51,7 +51,10 @@ def main():
     for line in open(sys.argv[2], errors='replace'):
         if not line.startswith('S '):
             continue
-        rs = [int(x, 16) for x in line.split()[1:]]
+        rs = []
+        for x in line.split()[1:]:
+            try: rs.append(int(x, 16))
+            except ValueError: break
         if not rs:
             continue
         n += 1

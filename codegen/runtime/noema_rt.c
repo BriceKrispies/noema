@@ -123,6 +123,9 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 #include <malloc.h>
 #endif
 
+#ifndef NRT_GC_FACTOR
+#define NRT_GC_FACTOR 1
+#endif
 #ifndef NRT_GC_BYTES
 #define NRT_GC_BYTES ((size_t)64 << 20)
 #endif
@@ -390,7 +393,7 @@ static void gc_collect(void) {
   gc_drain();
   gc_sweep();
   gc_since = 0;
-  gc_threshold = gc_live > gc_base ? gc_live : gc_base;
+  gc_threshold = NRT_GC_FACTOR * gc_live > gc_base ? NRT_GC_FACTOR * gc_live : gc_base;
   gc_stats_note(nrt_stack_base - lo);
 }
 

@@ -39,6 +39,7 @@ void __stdcall smoke_sleep(uint32_t ms) __asm__("Sleep");
 void *__stdcall smoke_module(const char *n) __asm__("GetModuleHandleA");
 static void *smoke_main_thread;
 static volatile int smoke_sampling;
+static volatile uint32_t smoke_cur_kind = 0xFFFFu, smoke_want_kind = 0xFFFFu; /* --profile-kind K samples only while a command of kind K runs */
 static uint64_t smoke_samples[200000];
 static uint64_t smoke_stack[200000][24]; /* the first text addresses found above the stack pointer */
 static uint64_t smoke_text_lo, smoke_text_hi, smoke_top;
@@ -50,6 +51,7 @@ static uint32_t __stdcall smoke_sampler(void *unused)
   (void)unused;
   while (smoke_sampling) {
     smoke_sleep(1);
+    if (smoke_want_kind != 0xFFFFu && smoke_cur_kind != smoke_want_kind) continue;
     if (smoke_suspend(smoke_main_thread) == 0xFFFFFFFFu) continue;
     *(uint32_t *)(ctx + 0x30) = 0x10001u; /* CONTEXT_CONTROL */
     if (smoke_get_context(smoke_main_thread, ctx) != 0 && smoke_nsamples < 200000u) {
@@ -81,6 +83,7 @@ static void smoke_profile_start(int argc, char **argv)
   smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
   for (a = 1; a < argc; a += 1) {
     if (strcmp(argv[a], "--profile") == 0) smoke_prof_on = 1;
+    if (strncmp(argv[a], "--profile-kind=", 15) == 0) { smoke_prof_on = 1; smoke_prof_all = 1; smoke_want_kind = (uint32_t)atoi(argv[a] + 15); }
     if (strcmp(argv[a], "--profile-all") == 0) { smoke_prof_on = 1; smoke_prof_all = 1; }
   }
   if (smoke_prof_all) smoke_profile_begin();
@@ -211,7 +214,9 @@ int main(int argc, char **argv) {
       {
         clock_t t0 = clock();
         double dt;
+        smoke_cur_kind = kind;
         (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
+        smoke_cur_kind = 0xFFFFu;
         dt = (double)(clock() - t0) / CLOCKS_PER_SEC;
         kind_total[kind & 63] += dt; kind_count[kind & 63] += 1; kind_bytes[kind & 63] += len;
         if (dt > 0.2 || kind == 36 || kind == 37)
