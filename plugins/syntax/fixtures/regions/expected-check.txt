@@ -1,0 +1,9 @@
+regions/escape-entity-decimal.html	REGION javascript 40..54 escapes=2 decoded="f('x')"
+regions/escape-entity-hex.html	REGION javascript 40..56 escapes=2 decoded="f('x')"
+regions/escape-entity-named.html	REGION javascript 61..77 escapes=2 decoded="f(\"x\")"
+regions/escape-entity-style.html	REGION css 32..53 escapes=4 decoded="a{content:\"a\"}"
+regions/escape-template.js	REGION html 15..57 escapes=7 decoded="<p title=x>a\\b `c` $d A A \n</p>"
+regions/escape-template.js	REGION css 74..87 escapes=1 decoded="a{color:x}"
+regions/unknown-type.html	UNKNOWN html 31..43 entity &unknown; is not in the decoding table
+regions/unknown-type.html	UNKNOWN html 115..138 script type "text/x-template" is not a language the plugins know
+clean 6 refused-parse-error 0 mismatch 0
