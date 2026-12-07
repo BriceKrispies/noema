@@ -286,7 +286,8 @@ def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
     for blk in b.blocks do
       for st in blk.stmts do
         match st.kind with
-        | .assign d r => if rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
+        -- storing a value computed from the captures into the place of another local (`*param = v`) does not tie that local
+        | .assign d r => if d.projs.isEmpty && rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
         | _ => pure ()
       match blk.term.kind with
       | .call _ args d _ _ _ _ => if args.any (opRooted tied) && !tied.contains d.loc then tied := d.loc :: tied

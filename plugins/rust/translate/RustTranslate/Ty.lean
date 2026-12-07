@@ -362,7 +362,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .ref isMut e =>
         -- a `&mut` is only translated at the top of a local, a parameter or a captured value (`valTyIx`); nested in a
         -- type it is a stored reference, which the in-out rules do not cover
-        if isMut then refuse "type:mut-reference" (showTy c 6 e)
+        if isMut then tyTr c fuel e
         else if freeTy c 64 e then tyTr c fuel e
         else refuse "type:ref-to-interior-mutable" (showTy c 6 e)
       | .fnItem d a => do
@@ -618,6 +618,11 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     | "core::fmt::Formatter" => pure (some (.adt "rust.std.h.Fmt" []))
     | "core::fmt::Arguments" => pure (some (.adt "rust.std.h.Arguments" []))
     | "core::fmt::rt::Argument" => pure (some (.adt "rust.std.h.Argument" []))
+    -- the types that hold a `&mut` (`NAMING.md`, "Returned `&mut`"): lifetimes and the allocator are not arguments
+    | "core::slice::iter::IterMut" => do pure (some (.adt ("rust.std." ++ p) [← tr 0]))
+    | "alloc::collections::btree::map::entry::Entry" | "alloc::collections::btree::map::ValuesMut" =>
+      do pure (some (.adt ("rust.std." ++ p) [← tr 0, ← tr 1]))
+    | "core::fmt::builders::DebugStruct" | "core::fmt::builders::DebugTuple" => pure (some (.adt ("rust.std." ++ p) []))
     | _ =>
       if iterPaths.contains p then do
         if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))

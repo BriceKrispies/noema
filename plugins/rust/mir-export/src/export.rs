@@ -14,7 +14,70 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 pub const MAGIC: &[u8; 4] = b"NMRX";
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
+
+/// The id of a region in a signature (FORMAT.md 3.8): 0 `'static`, 2+2i the early-bound parameter i, 3+2v the
+/// late-bound variable v of the signature's own binder, 1 anything else (an erased, inner-bound or error region).
+fn region_id(r: ty::Region<'_>, inner: bool) -> u64 {
+    if inner {
+        return 1;
+    }
+    match r.kind() {
+        ty::RegionKind::ReStatic => 0,
+        ty::RegionKind::ReEarlyParam(p) => 2 + 2 * p.index as u64,
+        ty::RegionKind::ReBound(_, b) => 3 + 2 * b.var.as_u32() as u64,
+        _ => 1,
+    }
+}
+
+/// The region slots of a type, in the order of FORMAT.md 3.8: pre-order over the exported type tree; every reference
+/// and every lifetime generic argument is one slot.
+fn region_slots<'tcx>(t: Ty<'tcx>, inner: bool, out: &mut Vec<u64>) {
+    let args = |a: GenericArgsRef<'tcx>, out: &mut Vec<u64>| {
+        for g in a.iter() {
+            match g.kind() {
+                GenericArgKind::Lifetime(r) => out.push(region_id(r, inner)),
+                GenericArgKind::Type(t) => region_slots(t, inner, out),
+                GenericArgKind::Const(_) => {}
+            }
+        }
+    };
+    match t.kind() {
+        TyKind::Adt(_, a) | TyKind::FnDef(_, a) | TyKind::Closure(_, a) | TyKind::CoroutineClosure(_, a)
+        | TyKind::Coroutine(_, a) | TyKind::CoroutineWitness(_, a) => args(a, out),
+        TyKind::Alias(al) => args(al.args, out),
+        TyKind::Array(e, _) | TyKind::Pat(e, _) | TyKind::Slice(e) | TyKind::RawPtr(e, _) => region_slots(*e, inner, out),
+        TyKind::Ref(r, e, _) => {
+            out.push(region_id(*r, inner));
+            region_slots(*e, inner, out)
+        }
+        TyKind::FnPtr(sig_tys, _) => {
+            for t in sig_tys.skip_binder().inputs_and_output.iter() {
+                region_slots(t, true, out);
+            }
+        }
+        TyKind::Dynamic(preds, _) => {
+            for p in preds.iter() {
+                match p.skip_binder() {
+                    ty::ExistentialPredicate::Trait(tr) => args(tr.args, out),
+                    ty::ExistentialPredicate::Projection(pr) => {
+                        args(pr.args, out);
+                        if let ty::TermKind::Ty(t) = pr.term.kind() {
+                            region_slots(t, inner, out)
+                        }
+                    }
+                    ty::ExistentialPredicate::AutoTrait(_) => {}
+                }
+            }
+        }
+        TyKind::Tuple(ts) => {
+            for t in ts.iter() {
+                region_slots(t, inner, out)
+            }
+        }
+        _ => {}
+    }
+}
 
 struct Ex<'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -1759,7 +1822,11 @@ impl<'tcx> Ex<'tcx> {
                     self.args(&mut cw, pp.projection_term.args);
                     self.term(&mut cw, pp.term);
                 }
-                ty::ClauseKind::RegionOutlives(_) => cw.u8(2),
+                ty::ClauseKind::RegionOutlives(o) => {
+                    cw.u8(2);
+                    cw.n(region_id(o.0, false) as usize);
+                    cw.n(region_id(o.1, false) as usize);
+                }
                 ty::ClauseKind::TypeOutlives(o) => {
                     cw.u8(3);
                     let t = self.ty(o.0);
@@ -1791,6 +1858,16 @@ impl<'tcx> Ex<'tcx> {
             self.note_ty_gaps(*t, 4);
         }
         self.sig_tys(w, &tys);
+        // the region slots of each input and of the output (FORMAT.md 3.8)
+        w.n(tys.len());
+        for t in &tys {
+            let mut v = Vec::new();
+            region_slots(*t, false, &mut v);
+            w.n(v.len());
+            for r in v {
+                w.n(r as usize);
+            }
+        }
     }
 }
 
