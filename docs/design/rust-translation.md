@@ -135,3 +135,24 @@ Reached from this entry at rho 51a5f328b, before sha2 and digest are ingested:
 
 `nyn::main` cut to its build arm reached 40,689 bodies, 2,115 of them refused. The effect-item refusals fell from 191
 bodies to 57, and every one left is one of the inputs or effects listed above.
+
+To ingest sha2 and digest from source, cargo must run the exporter as `RUSTC_WRAPPER` and not as
+`RUSTC_WORKSPACE_WRAPPER`, so that it also sees crates from the registry. The crates are then listed in
+`NOEMA_WORKSPACE_CRATES`: sha2, digest, block_buffer, crypto_common, generic_array, typenum, cpufeatures and cfg_if.
+
+With those crates included, the reach from the entry above grows:
+
+| Measure | Bodies |
+|---|---|
+| Reached | 38,310 |
+| Refused | 2,239 |
+
+The new bodies come from two places:
+
+- `nyn::content` digests the sources it reads, through `nyn::artifact_digest`, inside `resolve_program`;
+- `nyn::frame_descriptor::hex` digests through the experiment host's reader.
+
+`generic_array` accounts for 427 of its 430 bodies refused as `type:adt-refused`. `GenericArray<T, N>` stores
+`<N as ArrayLength<T>>::ArrayType`, a projection that typenum's type-level numbers resolve only at a concrete `N`. Its
+iterator and builder use raw pointers and `MaybeUninit`. The cpufeatures answer reaches the translation as the static
+`sha2::sha256::x86::shani_cpuid::STORAGE`, an `AtomicU8`.
