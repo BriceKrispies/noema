@@ -118,6 +118,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 typedef struct GcChunk {
   uint8_t *base;
   size_t esz, n;
+  uint64_t inv;
   uint8_t *alloc, *mark;
   void *free;
   int cls;
@@ -200,6 +201,7 @@ static GcChunk *gc_new_chunk(size_t cls) {
   if (b == NULL) die("out of memory");
   c->base = b;
   c->esz = gc_csize[cls];
+  c->inv = ((uint64_t)1 << 32) / c->esz + 1; /* (offset * inv) >> 32 is offset / esz for offsets below 2^20 */
   c->n = GC_CHUNK / c->esz;
   c->cls = (int)cls;
   c->alloc = (uint8_t *)calloc(c->n, 1);
@@ -382,9 +384,13 @@ static void *gc_alloc(size_t n) {
   if (c == NULL) c = gc_new_chunk(cls);
   p = (uint8_t *)c->free;
   c->free = *(void **)p;
-  idx = (size_t)(p - c->base) / c->esz;
+  idx = (size_t)(((uint64_t)(p - c->base) * c->inv) >> 32);
   c->alloc[idx] = 1;
-  memset(p, 0, c->esz);
+  if (c->esz <= 64) {
+    uint64_t *w = (uint64_t *)p;
+    size_t k = c->esz / 8;
+    while (k > 0) { k--; w[k] = 0; }
+  } else memset(p, 0, c->esz);
   gc_since += c->esz;
   return p;
 }
@@ -542,9 +548,25 @@ static void print_value(V v) {
 
 /* ---- literals ---- */
 
-V nrt_mk_int(int64_t v) { V r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r; }
-V nrt_mk_bool(uint8_t b) { V r = obj(K_LIT); O(r)->n1 = LK_BOOL; O(r)->n2 = b ? 1 : 0; return r; }
-V nrt_mk_unit(void) { V r = obj(K_LIT); O(r)->n1 = LK_UNIT; return r; }
+/* literals are immutable and compared by value, so the common ones are shared, outside the collected heap */
+#define SMALL_LO (-256)
+#define SMALL_N 4352
+static Obj small_ints[SMALL_N], bool_objs[2], unit_obj;
+static int lits_ready = 0;
+static void lits_setup(void) {
+  for (int i = 0; i < SMALL_N; i++) { small_ints[i].kind = K_LIT; small_ints[i].n1 = LK_INT; small_ints[i].n2 = (uint64_t)(int64_t)(i + SMALL_LO); }
+  for (int i = 0; i < 2; i++) { bool_objs[i].kind = K_LIT; bool_objs[i].n1 = LK_BOOL; bool_objs[i].n2 = (uint64_t)i; }
+  unit_obj.kind = K_LIT; unit_obj.n1 = LK_UNIT;
+  lits_ready = 1;
+}
+V nrt_mk_int(int64_t v) {
+  V r;
+  if (!lits_ready) lits_setup();
+  if (v >= SMALL_LO && v < SMALL_LO + SMALL_N) return (V)&small_ints[v - SMALL_LO];
+  r = obj(K_LIT); O(r)->n1 = LK_INT; O(r)->n2 = (uint64_t)v; return r;
+}
+V nrt_mk_bool(uint8_t b) { if (!lits_ready) lits_setup(); return (V)&bool_objs[b ? 1 : 0]; }
+V nrt_mk_unit(void) { if (!lits_ready) lits_setup(); return (V)&unit_obj; }
 V nrt_mk_bits(uint64_t kind, uint64_t bits) { V r = obj(K_LIT); O(r)->n1 = kind; O(r)->n2 = bits; return r; }
 /* a 128-bit integer literal: low word, high word */
 V nrt_mk_wide(uint64_t kind, uint64_t lo, uint64_t hi) {
