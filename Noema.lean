@@ -10,6 +10,7 @@ import Noema.Core.Safety
 import Noema.Graph.Object
 import Noema.Graph.DataVal
 import Noema.Graph.DataEval
+import Noema.Graph.FastBytes
 import Noema.Graph.SnapshotFacts
 import Noema.Api.Json
 import Noema.Graph.Deps
@@ -64,6 +65,7 @@ import Noema.Incr.Dirty
 import Noema.Incr.Index
 import Noema.Incr.Demo
 import Noema.Persist.Hex
+import Noema.Persist.HexFast
 import Noema.Persist.Codec
 import Noema.Persist.Rows
 import Noema.Persist.Encode

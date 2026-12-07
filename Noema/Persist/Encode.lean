@@ -1,5 +1,6 @@
 import Noema.Persist.Rows
 import Noema.Graph.Hash
+import Noema.Persist.HexFast
 /-!
 # Store to rows
 
@@ -21,8 +22,17 @@ def currentVersion : Nat := 2
 
 /-! ## Rows of one revision -/
 
+/-- The hexadecimal text of an object's canonical encoding: the `bytes` column of its row. -/
+def objHex (o : SemObject) : String := hexStr (encObject o)
+
+/-- `objHex`, from the encoding as a byte array (WG-6436); its compiled code. -/
+def objHexBA (o : SemObject) : String := hexStrBA (Fast.encObjectBA o)
+
+@[csimp] theorem objHex_eq_objHexBA : @objHex = @objHexBA := by
+  funext o; simp only [objHex, objHexBA, hexStrBA_eq, Fast.encObjectBA_bytes]
+
 def objRow (o : SemObject) : ObjRow :=
-  { contentId := (contentIdOf o).hex, kind := o.kind, bytes := hexStr (encObject o) }
+  { contentId := (contentIdOf o).hex, kind := o.kind, bytes := objHex o }
 
 def entryRowsFrom (rev : Nat) : Nat → List (ObjId × SemObject) → List EntryRow
   | _, [] => []
@@ -92,7 +102,7 @@ encoded for them.  This is what keeps the cost of a commit independent of the si
 def freshRows : Known → List (ObjId × SemObject) → List ContentId → List ObjRow
   | k, e :: es, c :: cs =>
     let k' := k.seek e.1
-    (if k'.hit e then [] else [{ contentId := c.hex, kind := e.2.kind, bytes := hexStr (encObject e.2) }]) ++
+    (if k'.hit e then [] else [{ contentId := c.hex, kind := e.2.kind, bytes := objHex e.2 }]) ++
       freshRows k' es cs
   | _, _, _ => []
 

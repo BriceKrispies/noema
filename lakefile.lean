@@ -407,3 +407,9 @@ code runs in `MetaM`. -/
 lean_lib RustMirLaw where
   srcDir := "plugins/rust/mir"
   globs := #[.one `RustMirLaw]
+
+/-- Load-path profile (WG-6436). -/
+lean_exe noemaprofileload where
+  exeName := "noema-profile-load"
+  root := `NoemaShell.ProfileLoad
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
