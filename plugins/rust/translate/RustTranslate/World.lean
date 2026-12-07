@@ -37,6 +37,8 @@ structure CV where
   bodyPaths : Array String
   /-- The callee records (declarations without bodies: standard-library items and trait methods). -/
   callees : Array CalleeDef
+  /-- The promoted bodies. -/
+  promoted : Array PromotedBody
 
 def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD "<invalid utf8>"
 
@@ -53,7 +55,7 @@ def CV.ofCrate (c : Crate) : CV :=
     adts, adtDefs := adts.map fun a => (defs.getD a.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
     impls := c.impls.toArray, traits := c.traits.toArray, bodies := c.bodies.toArray,
     bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
-    callees := c.callees.toArray }
+    callees := c.callees.toArray, promoted := c.promoted.toArray }
 
 /-- Standard items that hold interior mutability: a shared borrow of one cannot be the referent's value. -/
 def interiorPaths : List String :=
@@ -187,6 +189,8 @@ structure World where
   heapBodies : Std.HashMap String Unit
   /-- Unique paths of the workspace algebraic types the rules refuse (a body that mentions one is refused). -/
   badAdts : Std.HashMap String Unit := {}
+  /-- Promoted bodies by owner path and index (`<path>#<index>`). -/
+  promotedAt : Std.HashMap String Loc := {}
   /-- Callee records by unique path of the callee. -/
   calleeRec : Std.HashMap String Loc := {}
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
@@ -270,8 +274,13 @@ def World.ofCrates (cs : Array Crate) : World :=
       match cv.defs[cd.def_]? with
       | some di => if m.contains di.path then m else m.insert di.path ⟨ci, i⟩
       | none => m) m) {}
+  let proms := (cvs.zipIdx).foldl (fun (m : Std.HashMap String Loc) (cv, ci) =>
+    (cv.promoted.zipIdx).foldl (fun m (pb, i) =>
+      match cv.defs[pb.owner]? with
+      | some di => m.insert (di.path ++ "#" ++ toString pb.index) ⟨ci, i⟩
+      | none => m) m) {}
   { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h,
-    stdDisplay := disp, calleeRec := callees }
+    stdDisplay := disp, calleeRec := callees, promotedAt := proms }
 
 /-- The closure bounds in force in the definition at `path` of crate `cv`: its own where-clauses and those of every
 enclosing item (function, impl, trait) in the same crate. -/

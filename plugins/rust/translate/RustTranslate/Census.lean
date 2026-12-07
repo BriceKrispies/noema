@@ -80,6 +80,10 @@ def reportCrate (w : World) (ci : Nat) (instances : Std.HashMap String Unit := {
       let o := translateBody t b
       r := r.addBody o
       if o.refusals.isEmpty then defs := o.defs ++ defs
+    for pb in cv.promoted do
+      let o := translatePromoted t pb
+      r := r.addBody o
+      if o.refusals.isEmpty then defs := o.defs ++ defs
     return (r, defs, types)
 
 /-- The workspace with its trait objects and its refused algebraic types worked out: an algebraic type whose

@@ -285,13 +285,17 @@ def constTr (x : BCtx) : Constant → Tr B
     | .scalarPtr _ _ => refuse "const:pointer"
     | .indirect _ _ => refuse "const:indirect"
   | .unevaluated _ d args promoted => do
-    if promoted.isSome then refuse "const:promoted" else
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
     match di.cls with
     | 4 => refuse "call:foreign" di.path
     | _ =>
       let ts ← gargsTr x.t 64 args
-      pure (B.ref (defName di) ts)
+      match promoted with
+      | none => pure (B.ref (defName di) ts)
+      | some i =>
+        -- a promoted constant of the body of `d`: the nullary definition of its promoted body
+        if !x.t.w.promotedAt.contains (di.path ++ "#" ++ toString i) then refuse "const:promoted" "no promoted body" else
+        pure (B.ref (defName di ++ "::{promoted#" ++ toString i ++ "}") ts)
   | .typeLevel t c =>
     match x.t.cv.consts[c]? with
     | some (.value _ (.leaf _ bits)) => do pure (B.lit (← scalarLit x t bits))

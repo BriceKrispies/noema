@@ -35,12 +35,12 @@ def clearBit (n i : Nat) : Nat := if n.testBit i then n - (1 <<< i) else n
 def bitsToList (n count : Nat) : List Nat := (List.range count).filter n.testBit
 
 /-- Live set before a statement given the set after it. -/
-def stmtLive (s : StmtKind) (after : Nat) : Nat :=
+def stmtLive (wrr : Nat → List Nat) (s : StmtKind) (after : Nat) : Nat :=
   match s with
   | .assign p rv =>
     let a := if p.projs.isEmpty then clearBit after p.loc else after
     let wr := if p.projs.isEmpty then [] else placeReads p
-    (wr ++ rvReads rv).foldl setBit a
+    (wr ++ wrr p.loc ++ rvReads rv).foldl setBit a
   | .setDiscriminant p _ => (placeReads p).foldl setBit after
   | .copyNonoverlapping a b c => (opReads a ++ opReads b ++ opReads c).foldl setBit after
   | _ => after
@@ -56,14 +56,14 @@ def termSuccs : TermKind → List Nat
   | .inlineAsm _ ts _ => ts
   | _ => []
 
-def termLive (outs : List Nat) (guards : List Nat) (t : TermKind) (after : Nat) : Nat :=
+def termLive (wrr : Nat → List Nat) (outs : List Nat) (guards : List Nat) (t : TermKind) (after : Nat) : Nat :=
   match t with
   | .drop p _ _ _ => if p.projs.isEmpty && guards.contains p.loc then setBit after p.loc else after
   | .switchInt o _ _ => (opReads o).foldl setBit after
   | .call f args dest _ _ _ _ =>
     let a := if dest.projs.isEmpty then clearBit after dest.loc else after
     let wr := if dest.projs.isEmpty then [] else placeReads dest
-    (wr ++ opReads f ++ args.flatMap opReads).foldl setBit a
+    (wr ++ wrr dest.loc ++ opReads f ++ args.flatMap opReads).foldl setBit a
   | .assert c _ m _ _ => (opReads c ++ msgReads m).foldl setBit after
   | .return_ => (0 :: outs).foldl setBit after
   | _ => after
@@ -85,7 +85,7 @@ def reachable (bs : Array RustMir.Block) : Array Bool := Id.run do
   return seen
 
 /-- Locals live on entry to each block (a bit set per block), by iteration to the fixed point. -/
-def liveIn (outs : List Nat) (guards : List Nat) (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
+def liveIn (wrr : Nat → List Nat) (outs : List Nat) (guards : List Nat) (bs : Array RustMir.Block) : Option (Array Nat) := Id.run do
   let mut live : Array Nat := Array.replicate bs.size 0
   for _ in [0:bs.size + 2] do
     let mut changed := false
@@ -94,8 +94,8 @@ def liveIn (outs : List Nat) (guards : List Nat) (bs : Array RustMir.Block) : Op
       | none => pure ()
       | some blk =>
         let out := (termSuccs blk.term.kind).foldl (fun a s => a ||| live.getD s 0) 0
-        let l0 := termLive outs guards blk.term.kind out
-        let l := blk.stmts.foldr (fun s acc => stmtLive s.kind acc) l0
+        let l0 := termLive wrr outs guards blk.term.kind out
+        let l := blk.stmts.foldr (fun s acc => stmtLive wrr s.kind acc) l0
         if l != live.getD b 0 then
           live := live.set! b l
           changed := true
@@ -767,8 +767,7 @@ def isFnKind (k : Nat) : Bool := k == 11 || k == 16 || k == 17 || k == 30
 def isConstKind (k : Nat) : Bool := k == 12 || k == 18 || k == 23 || k == 24
 
 /-- Translate one body into its definitions, with every refusal found. -/
-def translateBody (t0 : TCtx) (b : Body) : Out :=
-  let path := (t0.cv.def? b.def_).map (·.path) |>.getD "<unknown>"
+def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
   let t : TCtx := { t0 with fnBounds := t0.w.boundsFor t0.cv path b.generics.preds }
   let k := b.kind.val
   let x0 : BCtx :=
@@ -792,12 +791,30 @@ def translateBody (t0 : TCtx) (b : Body) : Out :=
           match (x0.locals[l]?).bind (fun lc => x0.ty? lc.ty) with
           | some (.adt d _) => ((t.cv.def? d).map fun di => di.path == "core::cell::Ref" || di.path == "core::cell::RefMut").getD false
           | _ => false
-        match liveIn outLocals guards x0.blocks with
+        let seen := reachable x0.blocks
+        let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
+        let (homes, fieldHomes, aliasErrs) := analyseRefs x0 blocks
+        -- writing a local that borrows a place (or holds borrowed fields) also reads the place it writes through to
+        let direct : Nat → List Nat := fun l =>
+          (match (homes[l]?).bind id with
+            | some (.place h) => [h.loc]
+            | some (.cell _ i) => [i]
+            | none => []) ++ ((fieldHomes.getD l []).map fun (e : Option Nat × Nat × Nat × Place) => e.2.2.2.loc)
+        let wrr : Nat → List Nat := fun l => Id.run do
+          let mut seenL : List Nat := []
+          let mut work := direct l
+          for _ in [0:8] do
+            match work with
+            | [] => break
+            | m :: rest =>
+              work := rest
+              if !seenL.contains m then
+                seenL := m :: seenL
+                work := direct m ++ work
+          return seenL
+        match liveIn wrr outLocals guards x0.blocks with
         | none => { refusals := [⟨"item:liveness", path⟩] }
         | some live =>
-          let seen := reachable x0.blocks
-          let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
-          let (homes, fieldHomes, aliasErrs) := analyseRefs x0 blocks
           let xh : BCtx := { x0 with hLoc }
           let (e0, outTys) := collect (outLocals.map (localTy xh))
           let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0, hLoc }
@@ -820,5 +837,26 @@ def translateBody (t0 : TCtx) (b : Body) : Out :=
             { defs := (defName { kind := k, cls := 0, crate := t.cv.name, path, display := path },
                 { params := x.nTparams, ty, body := B.close body }) :: defs }
           | _ => { refusals := allErrs }
+
+def translateBody (t0 : TCtx) (b : Body) : Out :=
+  translateBodyAt t0 b ((t0.cv.def? b.def_).map (·.path) |>.getD "<unknown>")
+
+/-- The name of the promoted body `idx` of the body of the def `owner`: a nullary definition of its own. -/
+def promotedPath (t : TCtx) (owner : Nat) (idx : Nat) : Option String :=
+  (t.cv.def? owner).map fun di => di.path ++ "::{promoted#" ++ toString idx ++ "}"
+
+/-- Translate a promoted body (the value of a promoted constant: the borrowed temporary of `&[1, 2, 3]` and the like).
+It is a constant of its owner: same generics, no arguments. -/
+def translatePromoted (t : TCtx) (pb : PromotedBody) : Out :=
+  match t.cv.def? pb.owner, (t.w.body.get? ((t.cv.def? pb.owner).map (·.path) |>.getD "")) with
+  | some di, some l =>
+    match (t.w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?) with
+    | some ob =>
+      let b : Body :=
+        { def_ := pb.owner, kind := ⟨12, by decide⟩, sig := none, generics := ob.generics, span := ob.span,
+          argCount := pb.argCount, locals := pb.locals, debug := pb.debug, blocks := pb.blocks }
+      translateBodyAt t b (di.path ++ "::{promoted#" ++ toString pb.index ++ "}")
+    | none => { refusals := [⟨"item:no-signature", di.path⟩] }
+  | _, _ => { refusals := [⟨"item:no-signature", "promoted owner"⟩] }
 
 end RustTranslate
