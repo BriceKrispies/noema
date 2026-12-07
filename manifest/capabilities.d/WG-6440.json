@@ -1,0 +1,16 @@
+[
+ {
+  "capability": "Rust MIR ingest (NMRX v1): a pure decoder and encoder for every construct of the export format, with decode (encode x) = x proved for the decoder's data types; refusals name the construct and the byte offset",
+  "status": "implemented",
+  "modules": [
+   "RustMir.Codec",
+   "RustMir.Model",
+   "RustMir.Blob",
+   "RustMirMain"
+  ],
+  "limitations": [
+   "the decoder does not check that indices are in range of their tables or that strings are UTF-8 (the reference decoder scripts/verify_blob.py does); decode, then encode, then compare bytes is the exactness check",
+   "closed code sets of FORMAT.md are refused when out of range; the shim and retag-hint codes are kept as raw bytes"
+  ]
+ }
+]

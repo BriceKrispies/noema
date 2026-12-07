@@ -1,4 +1,4 @@
-import Lean
+import RustMirLaw
 /-!
 # Byte codecs with a round-trip law (WG-6440)
 
@@ -98,28 +98,6 @@ class Dc {α : Type} (e : α → ByteArray) (d : outParam (D α)) : Prop where
 
 theorem Dc.eq {α : Type} {e : α → ByteArray} {d : D α} [Dc e d] {bs : ByteArray} {p : Nat} {x : α}
     (h : At bs p (e x)) : d bs p = .ok x (p + (e x).size) := Dc.law x bs p h
-
-open Lean Elab Tactic Meta in
-/-- Splits the conjunction `h` of `At` facts and adds, for each fact whose encoder has a `Dc` instance, the
-equation of its decoder. -/
-elab "dlaws " h:ident : tactic => withMainContext do
-  let hE ← elabTerm h none
-  let rec go : Nat → Expr → Array Expr → MetaM (Array Expr)
-    | 0, e, acc => pure (acc.push e)
-    | f + 1, e, acc => do
-      let t ← whnfR (← inferType e)
-      if t.isAppOf ``And then
-        let l ← mkAppM ``And.left #[e]
-        let r ← mkAppM ``And.right #[e]
-        go f r (← go f l acc)
-      else pure (acc.push e)
-  let comps ← go 64 hE #[]
-  for c in comps do
-    let some eq ← (try some <$> mkAppM ``Dc.eq #[c] catch _ => pure none) | continue
-    let ty ← inferType eq
-    let g ← getMainGoal
-    let (_, g') ← (← g.assert `hl ty eq).intro1
-    replaceMainGoal [g']
 
 /-! ## Bytes -/
 

@@ -393,3 +393,17 @@ decoder and the encoder (`plugins/rust/mir`).  Plugin material, never imported b
 lean_lib RustMir where
   srcDir := "plugins/rust/mir"
   globs := #[.submodules `RustMir]
+
+/-- Decodes exported NMRX blobs, re-encodes them and compares the bytes (WG-6440). -/
+lean_exe noemarustmir where
+  exeName := "noema-rust-mir"
+  root := `RustMirMain
+  srcDir := "plugins/rust/mir"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The proof-automation tactic of `RustMir` (WG-6440); kept out of the audited `RustMir` modules because tactic
+code runs in `MetaM`. -/
+lean_lib RustMirLaw where
+  srcDir := "plugins/rust/mir"
+  globs := #[.one `RustMirLaw]
