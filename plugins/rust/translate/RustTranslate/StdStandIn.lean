@@ -148,10 +148,27 @@ def tryFromImpl (s d : String) : Option DefDecl :=
          B.prim .intLe [B.lit (IntRules.int b.minInt), toInt a (v 1)]]) ok err))
   | _, _ => none
 
+/-- The closure convention of `NAMING.md`: a closure parameter bounded by `FnMut` or `FnOnce` is the pair of its code
+and its state, the code takes the state first and returns the result with the final state, and the function returns
+the final pair after its result. -/
+def pairTy (f : Ty) (ins : List Ty) (out : Ty) : Ty :=
+  .adt (tupleName 2) [curryTy (f :: ins) (.adt (tupleName 2) [out, f]), f]
+
+/-- Call the closure pair `fv` on `args`; `k` builds the result from the call's result and the final pair. -/
+def callPair (fv : B) (f : Ty) (ins : List Ty) (out : Ty) (args : List B) (k : B → B → B) : B :=
+  let codeTy := curryTy (f :: ins) (.adt (tupleName 2) [out, f])
+  B.caseF fv [(2, fun cs =>
+    B.caseF (B.appN (v (cs.getD 0 0)) (v (cs.getD 1 0) :: args)) [(2, fun rs =>
+      k (v (rs.getD 0 0)) (B.con (tupleName 2) [codeTy, f] 0 [v (cs.getD 0 0), v (rs.getD 1 0)]))])]
+
+def ret2 (r : Ty) (f : Ty) (ins : List Ty) (out : Ty) (a b : B) : B :=
+  B.con (tupleName 2) [r, pairTy f ins out] 0 [a, b]
+
 /-- `Option<T>` methods (the type parameters are the impl's `T`, then the method's own). -/
 def optionMethod (name : String) : Option DefDecl :=
   let t : Ty := .tvar 0
   let u : Ty := .tvar 1
+  let f : Ty := .tvar 2
   let opt := optTy t
   match name with
   | "is_some" => some (def2 [(1, opt)] .bool 1
@@ -160,14 +177,18 @@ def optionMethod (name : String) : Option DefDecl :=
       (B.caseF (v 1) [(0, fun _ => B.lit (IntRules.bool true)), (1, fun _ => B.lit (IntRules.bool false))]))
   | "unwrap_or" => some (def2 [(1, opt), (2, t)] t 1
       (B.caseF (v 1) [(0, fun _ => v 2), (1, fun ns => v (ns.getD 0 0))]))
-  | "map" => some (def2 [(1, opt), (2, .arrow t [] u)] (optTy u) 3
-      (B.caseF (v 1) [(0, fun _ => none_ u), (1, fun ns => some_ u (B.app (v 2) (v (ns.getD 0 0))))]))
-  | "and_then" => some (def2 [(1, opt), (2, .arrow t [] (optTy u))] (optTy u) 3
-      (B.caseF (v 1) [(0, fun _ => none_ u), (1, fun ns => B.app (v 2) (v (ns.getD 0 0)))]))
-  | "map_or" => some (def2 [(1, opt), (2, u), (3, .arrow t [] u)] u 3
-      (B.caseF (v 1) [(0, fun _ => v 2), (1, fun ns => B.app (v 3) (v (ns.getD 0 0)))]))
-  | "is_some_and" => some (def2 [(1, opt), (2, .arrow t [] .bool)] .bool 2
-      (B.caseF (v 1) [(0, fun _ => B.lit (IntRules.bool false)), (1, fun ns => B.app (v 2) (v (ns.getD 0 0)))]))
+  | "map" => some (def2 [(1, opt), (2, pairTy f [t] u)] (.adt (tupleName 2) [optTy u, pairTy f [t] u]) 3
+      (B.caseF (v 1) [(0, fun _ => ret2 (optTy u) f [t] u (none_ u) (v 2)),
+        (1, fun ns => callPair (v 2) f [t] u [v (ns.getD 0 0)] fun r p => ret2 (optTy u) f [t] u (some_ u r) p)]))
+  | "and_then" => some (def2 [(1, opt), (2, pairTy f [t] (optTy u))] (.adt (tupleName 2) [optTy u, pairTy f [t] (optTy u)]) 3
+      (B.caseF (v 1) [(0, fun _ => ret2 (optTy u) f [t] (optTy u) (none_ u) (v 2)),
+        (1, fun ns => callPair (v 2) f [t] (optTy u) [v (ns.getD 0 0)] fun r p => ret2 (optTy u) f [t] (optTy u) r p)]))
+  | "map_or" => some (def2 [(1, opt), (2, u), (3, pairTy f [t] u)] (.adt (tupleName 2) [u, pairTy f [t] u]) 3
+      (B.caseF (v 1) [(0, fun _ => ret2 u f [t] u (v 2) (v 3)),
+        (1, fun ns => callPair (v 3) f [t] u [v (ns.getD 0 0)] fun r p => ret2 u f [t] u r p)]))
+  | "is_some_and" => some (def2 [(1, opt), (2, pairTy u [t] .bool)] (.adt (tupleName 2) [.bool, pairTy u [t] .bool]) 2
+      (B.caseF (v 1) [(0, fun _ => ret2 .bool u [t] .bool (B.lit (IntRules.bool false)) (v 2)),
+        (1, fun ns => callPair (v 2) u [t] .bool [v (ns.getD 0 0)] fun r p => ret2 .bool u [t] .bool r p)]))
   | _ => none
 
 /-- `bool::then_some`. -/

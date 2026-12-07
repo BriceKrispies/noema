@@ -328,7 +328,7 @@ def calleeFnMut (t : TCtx) (di : DefInfo) : List Bool :=
           | some (.ref true e) => cv.tys[e]?
           | o => o
         match p with
-        | some (.param i _) => bs.any fun b => b.param == i && b.kind == 1
+        | some (.param i _) => bs.any fun b => b.param == i && b.kind != 0
         | _ => false
   match t.w.body.get? di.path with
   | some l =>
@@ -488,7 +488,10 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
 def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
   let fmPos : List Bool := match res with
-    | .item d _ => ((x.t.cv.def? d).map (calleeFnMut x.t)).getD []
+    | .item d _ =>
+      -- the generated cell operations take their closure as a plain arrow
+      if ((x.t.cv.def? d).bind fun di => if di.cls == 2 then heapOp? di.display else none).isSome then []
+      else ((x.t.cv.def? d).map (calleeFnMut x.t)).getD []
     | _ => []
   let mutArgs ← ((args.zipIdx).filterMapM fun (o, k) => do
     let ty ← opTy x o
@@ -521,7 +524,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         let fv ← opTr x self
         let tv ← opTr x tupled
         let n := b.ins.length
-        if b.kind != 1 then
+        if b.kind == 0 then
           let e : B := if n == 0 then B.appN fv [B.lit (.lit .unit)]
             else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var))]
           pure (plain e)

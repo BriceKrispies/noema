@@ -273,7 +273,7 @@ def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref false _) => false
   | some (.closure _ a) => closureKindIs1 c a || carriesTy c ix
-  | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (·.kind == 1)
+  | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (·.kind != 0)
   | _ => carriesTy c ix
 
 /-- Whether the closure `cd` threads the heap (its body uses a cell). -/
@@ -395,8 +395,8 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         match c.fnBounds.find? (·.param == i) with
         | none => pure (.tvar i)
         | some b =>
-          if b.kind == 1 then do
-            -- an `FnMut` parameter is the pair of its code and its state (`NAMING.md`); the type parameter is the state
+          if b.kind != 0 then do
+            -- an `FnMut` or `FnOnce` parameter is the pair of its code and its state (`NAMING.md`); the type parameter is the state
             let ins ← tysTr c fuel b.ins
             let out ← tyTr c fuel b.out
             pure (NTy.tuple [curryTy (.tvar i :: (if ins.isEmpty then [Noema.Ty.unit] else ins)) (NTy.tuple [out, .tvar i]), .tvar i])
