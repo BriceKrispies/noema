@@ -178,7 +178,8 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
           "-Stage", ";".intercalate (stage.map (·.toString)), "-MemBytes", toString mem, "-CpuMs", toString cpuMs,
           "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]))
       else
-        .oneShot [world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
+        .oneShot ["--allow-read", world.toString, "--allow-read", spv.toString, "--allow-read", lay.inDir.toString,
+          "--allow-write", lay.outDir.toString, world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
           "--scene-file", (lay.inDir / sceneName).toString, "--size", size, "--stills",
           "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString],
     nextMethods := ["render.compare", "render.sheet"] }
