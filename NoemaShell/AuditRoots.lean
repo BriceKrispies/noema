@@ -76,6 +76,9 @@ import RustGraph.Layer2
 import SyntaxLang.All
 import NynPlugin.NmirObjects
 import NynStore.Layer2
+import TypeScriptPlugin.Export
+import TypeScriptPlugin.Census
+import TypeScriptPlugin.Layer2
 
 /-!
 # Audit roots (WG-6273)

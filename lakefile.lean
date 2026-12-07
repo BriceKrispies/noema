@@ -528,3 +528,14 @@ lean_exe noemaprofilestore where
 lean_exe noemagitread where
   exeName := "noema-gitread"
   root := `NoemaShell.GitReadMain
+
+/-- The TypeScript and JavaScript checked export (WG-6541): decode, round trip and census of the checked program
+written by the pinned tsc. Plugin material, never imported by `Noema`. -/
+lean_lib TypeScriptPlugin where
+  srcDir := "plugins/typescript"
+  globs := #[.submodules `TypeScriptPlugin]
+
+lean_exe noemats where
+  exeName := "noema-ts"
+  root := `TypeScriptMain
+  srcDir := "plugins/typescript"
