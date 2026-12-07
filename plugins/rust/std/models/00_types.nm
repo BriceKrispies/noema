@@ -13,8 +13,9 @@
 (type Tuple5 (A B C D E) (T5 A B C D E))
 
 ; Every Rust iterator type is an `Iter`: the next function and the next_back function.  A step is the end,
-; or an item with the remaining iterator.  (A single-ended iterator's next_back fails.)
-(type Step (T) (Done) (Yield T (Iter T)))
+; or an item with the remaining iterator.  The end carries the iterator as it stands after the call, because a Rust
+; adapter that is not fused goes on calling its closures when it is called again.  (A single-ended iterator's next_back fails.)
+(type Step (T) (Done (Iter T)) (Yield T (Iter T)))
 (type Iter (T) (Mk (-> unit (Step T)) (-> unit (Step T))))
 
 ; Ranges (fields in declaration order: start, end).

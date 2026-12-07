@@ -37,7 +37,10 @@ def idOf (ids : Std.HashMap String String) (p : String) : String :=
 
 def itemId (ids : Std.HashMap String String) (nameSx : Sx) : Except String (String × Bool) :=
   match nameSx with
-  | .str p => if p.startsWith "rust.std." then .ok (p, false) else .ok (idOf ids p, true)
+  | .str p =>
+    if p.startsWith "rust.std." then .ok (p, false)
+    else if p.endsWith "@heap" then .ok (idOf ids (p.dropEnd 5).toString ++ "@heap", false)
+    else .ok (idOf ids p, true)
   | .atom a =>
     -- the tuple types are the translation's `rust.tuple.<n>` (NAMING.md)
     if a.startsWith "Tuple" && (a.drop 5).all Char.isDigit && a.length > 5 then .ok ("rust.tuple." ++ a.drop 5, false)

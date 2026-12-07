@@ -118,13 +118,13 @@
   (lam (a n) (if (== n 0) (fail "window size must be non-zero")
     (h.mk (lam (u) (h.windows_step a (u64.to_int n) 0))))))
 (def h.windows_step (T) (-> (array T) int int (Step (array T)))
-  (lam (a n i) (if (int.lt (arr.len a) (+ i n)) Done
+  (lam (a n i) (if (int.lt (arr.len a) (+ i n)) (Done h.empty)
     (Yield (arr.slice a i n) (h.mk (lam (u) (h.windows_step a n (+ i 1))))))))
 (def "core::slice::<impl [T]>::chunks" slice.chunks (T) (-> (array T) u64 (Iter (array T)))
   (lam (a n) (if (== n 0) (fail "chunk size must be non-zero")
     (h.mk (lam (u) (h.chunks_step a (u64.to_int n) 0))))))
 (def h.chunks_step (T) (-> (array T) int int (Step (array T)))
-  (lam (a n i) (if (int.le (arr.len a) i) Done
+  (lam (a n i) (if (int.le (arr.len a) i) (Done h.empty)
     (let k (if (int.lt (arr.len a) (+ i n)) (- (arr.len a) i) n)
       (Yield (arr.slice a i k) (h.mk (lam (u) (h.chunks_step a n (+ i k)))))))))
 (def "std::slice::<impl [T]>::concat" slice.concat (T) (-> (array (array T)) (-> T T) (array T))
@@ -142,10 +142,29 @@
           (Less (h.merge cmp a b i (+ j 1) (arr.push acc (arr.get b j))))
           (Equal (h.merge cmp a b (+ i 1) j (arr.push acc (arr.get a i))))
           (Greater (h.merge cmp a b (+ i 1) j (arr.push acc (arr.get a i)))))))))
-(def h.msort (T) (-> (-> T T Ordering) (array T) (array T))
+(def h.msort_merge (T) (-> (-> T T Ordering) (array T) (array T))
   (lam (cmp a) (if (int.le (arr.len a) 1) a
     (let h (int.div (arr.len a) 2)
-      (h.merge cmp (h.msort cmp (arr.slice a 0 h)) (h.msort cmp (arr.slice a h (- (arr.len a) h))) 0 0 (arr.empty T))))))
+      (h.merge cmp (h.msort_merge cmp (arr.slice a 0 h)) (h.msort_merge cmp (arr.slice a h (- (arr.len a) h))) 0 0 (arr.empty T))))))
+; std sorts at most 20 elements by insertion sort (insertion_sort_shift_left), whose comparisons are `is_less(tail, sift)`
+; then `is_less(tmp, sift)` going left: the same comparisons in the same order, which a stateful comparator can see.
+; Longer inputs use a merge sort: the order is Rust's, the sequence of comparisons is not (std runs driftsort).
+(def h.is_less (T) (-> (-> T T Ordering) T T bool) (lam (cmp x y) (case (cmp x y) (Less true) (_ false))))
+(def h.ins_loop (T) (-> (-> T T Ordering) (array T) T int (array T))
+  (lam (cmp a tmp sift)
+    (let a2 (arr.set a (+ sift 1) (arr.get a sift))
+      (if (int.eq sift 0) (arr.set a2 0 tmp)
+        (if (h.is_less cmp tmp (arr.get a2 (- sift 1))) (h.ins_loop cmp a2 tmp (- sift 1))
+          (arr.set a2 sift tmp))))))
+(def h.ins_sort (T) (-> (-> T T Ordering) (array T) int (array T))
+  (lam (cmp a i)
+    (if (int.le (arr.len a) i) a
+      (let tmp (arr.get a i)
+        (h.ins_sort cmp
+          (if (h.is_less cmp tmp (arr.get a (- i 1))) (h.ins_loop cmp a tmp (- i 1)) a)
+          (+ i 1))))))
+(def h.msort (T) (-> (-> T T Ordering) (array T) (array T))
+  (lam (cmp a) (if (int.le (arr.len a) 20) (h.ins_sort cmp a 1) (h.msort_merge cmp a))))
 (def "std::slice::<impl [T]>::sort" slice.sort (T) (-> (-> T T Ordering) (array T) (Tuple2 (array T) unit))
   (lam (cmp a) (T2 (h.msort cmp a) ())))
 (def "core::slice::<impl [T]>::sort_unstable" slice.sort_unstable (T) (-> (-> T T Ordering) (array T) (Tuple2 (array T) unit))
