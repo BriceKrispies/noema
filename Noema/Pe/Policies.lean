@@ -110,7 +110,8 @@ def noemaExecutorExtra : List String :=
    "MonitorFromWindow", "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx",
    "SetProcessDpiAwarenessContext", "SetUnhandledExceptionFilter", "SetWindowLongPtrW", "SetWindowPos",
    "StretchDIBits", "__intrinsic_setjmpex", "__stdio_common_vsscanf", "_close", "_open_osfhandle", "_wcsdup",
-   "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr"]
+   "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr",
+   "_findfirst64", "_findnext64", "_findclose", "_strdup", "freopen", "qsort", "strncmp", "strncpy"]
 
 /-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
 def nynExecutorAllow : List String :=
