@@ -169,6 +169,9 @@ structure SynItem where
   el : Nat
   ec : Nat
   value : DataVal
+  /-- where the leading attributes start (the item's extent includes them: a derive expands to code at the derive's span) -/
+  xl : Nat := 0
+  xc : Nat := 0
   /-- for `impl Trait for Type`: the trait's base name, the trait and the type as written -/
   implOf : Option (String × String × String) := none
 
@@ -324,7 +327,10 @@ def splitContainer (cx : SplitCx) : Nat → String → Array SN → StateM Split
           let core := SN.br idx k ks'
           let value := .con tSItem 0 [strD nm, strD name, lstD (lead.toList.map (snD 100000)), snD 100000 core]
           let implOf := if nm == "impl_item" then implInfo cx ks else none
-          modify fun s => { s with items := s.items.push ⟨key, nm, name, parent, p.1, p.2.1, p.2.2.1, p.2.2.2, value, implOf⟩ }
+          let first : Option (Nat × Nat × Nat × Nat) := lead.findSome? fun n => match n with | .br i _ _ => some (cx.pos.getD i (0, 0, 0, 0)) | _ => none
+          let x := first.getD p
+          let it : SynItem := { key, kind := nm, name, parent, sl := p.1, sc := p.2.1, el := p.2.2.1, ec := p.2.2.2, value, implOf, xl := x.1, xc := x.2.1 }
+          modify fun s => { s with items := s.items.push it }
           out := out.push (SN.ref key)
         | _ => out := out.push kid
       else pending := pending.push kid

@@ -283,7 +283,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       let mut ps : Array SynPos := #[]
       for it in f.items do
         pending := pending.push (synId it.key, .value ⟨gT "SItem", it.value⟩)
-        ps := ps.push ⟨it.key, it.kind, it.sl, it.sc, it.el, it.ec⟩
+        ps := ps.push ⟨it.key, it.kind, it.sl, it.sc, it.el, it.ec, it.xl, it.xc⟩
         synKinds := synKinds.insert it.kind (synKinds.getD it.kind 0 + 1)
         synItems := synItems + 1
         if let some (b, tr, ty) := it.implOf then implIdx := pushTo' implIdx b (it.key, tr, ty)
@@ -689,6 +689,20 @@ def query (c : Cfg) : IO UInt32 := do
       if let some e ← inOf k then
         for r in e.implItems do out := out.push s!"{r.1}\t{r.2}"
     head := s!"impl items implementing the trait item {name}: {out.size}"
+  | "nolink" =>
+    let lim := name.toNat?.getD 20
+    let mut byFile : Std.HashMap String Nat := {}
+    for (id, cid) in ids do
+      if id.startsWith "rust.g.loc:" then
+        match (← fetchObj db cid).bind valOf with
+        | some (.con _ 0 [f, ll, cl, lh, ch, _, how]) =>
+          if RustMir.nOf how == some 0 then
+            let fs := (RustMir.bytesOf f).map RustMir.utf8 |>.getD "?"
+            byFile := byFile.insert fs (byFile.getD fs 0 + 1)
+            if out.size < lim then out := out.push s!"{id}	{fs}:{repr ll}:{repr cl}-{repr lh}:{repr ch}"
+        | _ => pure ()
+    for (f, n) in byFile.toList.toArray.qsort (fun a b => a.2 > b.2) |>.toList.take 15 do out := out.push s!"files: {n}	{f}"
+    head := s!"bodies with no syntax item: {byFile.toList.foldl (fun a p => a + p.2) 0}"
   | "link" =>
     match ← get (locId name) with
     | some (.con _ 0 [_, ll, cl, _, _, syn, how]) => out := out.push s!"line {repr ll} col {repr cl}\tsyntax {repr syn}\thow {repr how}"

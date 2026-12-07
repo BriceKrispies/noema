@@ -22,6 +22,8 @@ structure SynPos where
   sc : Nat
   el : Nat
   ec : Nat
+  xl : Nat
+  xc : Nat
 
 def le (a b : Nat × Nat) : Bool := a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)
 
@@ -36,9 +38,9 @@ def link (items : Array SynPos) (loc : LocSpan) (closure : Bool) : Option (Strin
       match exact with
       | some e => if le (it.el, it.ec) (e.el, e.ec) then exact := some it
       | none => exact := some it
-    if le (it.sl, it.sc) start && le stop (it.el, it.ec) then
+    if le (it.xl, it.xc) start && le stop (it.el, it.ec) then
       match inner with
-      | some e => if le (e.sl, e.sc) (it.sl, it.sc) && le (it.el, it.ec) (e.el, e.ec) then inner := some it
+      | some e => if le (e.xl, e.xc) (it.xl, it.xc) && le (it.el, it.ec) (e.el, e.ec) then inner := some it
       | none => inner := some it
   match exact with
   | some e => return some (e.key, 1)
