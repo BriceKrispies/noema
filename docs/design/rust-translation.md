@@ -57,8 +57,8 @@ What closes each group:
   `cmp`, `lt`, `le`, integer casts between all ten widths, bool, char, `u8 as char`, float to int saturating, int to
   float.
 * **Per function** (`harness/gen_harness.py`, `Corpus.lean`, `scripts/rusttranslate-agreement.sh`,
-  `harness/AGREEMENT.tsv`). 162 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
-  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 7,936 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
+  `harness/AGREEMENT.tsv`). 217 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
+  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 10,306 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
   run as built by Rust (a patched copy of the workspace, function bodies untouched, wrappers appended) and on the
   reference machine under the sandbox. Identical output on every case. The run found two bugs in the test stand-ins
   for standard-library items (a strict boolean `and` reading past the end of an empty string, a prefix test before the
