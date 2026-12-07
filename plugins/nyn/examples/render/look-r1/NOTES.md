@@ -442,3 +442,48 @@ Turn `mist_r5` on with the default `mist_wall_floor` (0.25) and `mist_density` b
 
 - `turbidity` 2.5 and the sky beige: unchanged in this round; the sky aureole is separate.
 - Sun, exposure, grade, grove and crown keys are as in r6.
+
+## Round 8 (look-r8.scene)
+
+Basis: run 42 (look-r7, mist 0, haze 0.4). The into-sun white sheet is gone. Left: the beige sky toward the sun; the lake's sun specular as a white blob in poses 18 and 32; flat grey side walls.
+
+### The change against look-r7
+
+| key | r7 | r8 | reads | why |
+|---|---|---|---|---|
+| `mist_r5` | off | 1 | scene.nyn:358 (s2 bit 14); atmosphere_froxels.nyn:139-141 selects `atm_air_mist_r5` ahead of the r4 path | Moves the mist to the wall feet. |
+| `mist_wall_floor` | (default 0.25) | 0.25 | scene.nyn:433 -> frame r5_a.y; atmosphere_froxels.nyn:64 (`r5_wall_floor`) | Stated explicitly: the open floor keeps this fraction of the density. |
+| `mist_density` | 0 | 0.0005 | scene.nyn:403 | Mist back on at the r6 value. The shafts come back (`mist > 0`, atmosphere_froxels.nyn:117-119). |
+
+Kept from r7: `haze_density` 0.4, `turbidity` 2.5, `glare_strength` 0.15, `bloom_strength` 0.03, `mist_height_m` 70, `mist_scale_m` 260, `sun_azimuth_deg` 0, `sun_elevation_deg` 14, `sun_lux` 168000, `ev_comp` -1.4, and the rest of golden1 as in r6. `mist_r4` stays on in the file (its sign encodes the r4 height word, atmosphere_froxels.nyn:106-107), but under `mist_r5` the r5 branch is taken first (line 139), so r4 has no effect there.
+
+### What r5 mist puts at the wall feet, and where the open floor ends
+
+From `atm_mist_r5` (atmosphere_mist.nyn:132-175). For a point, with `hc` the ground under it and `gmax` the highest of the four coarse ring heights 600 m away:
+
+- **Hollow gate** `vfac = smoothstep(40, 160, depth)` (line 157), `depth` = ring mean minus `hc`. Mist exists only where the point sits at least 40 m below its surroundings, and is full at 160 m. Open floor with a level ring has depth near 0, so it gets **no** mist from this gate.
+- **Wall factor** `wall = smoothstep(120, 420, gmax - hc)` (line 163). It is 0 where the highest ring point is less than 120 m above the ground, and 1 at 420 m.
+- **Foot factor** `foot = wall_floor + (1 - wall_floor) * wall` (line 164): 0.25 on the open floor, 0.625 where a wall stands 270 m above the ground (`wall` 0.5), 1.0 at 420 m and beyond.
+- **Bank**: `kk = (0.75 to 1.25 by noise) * bank_k`, with `bank_k` 0.6 (`mist_bank_k` default, atmosphere_froxels.nyn:65). So the bank is `top_end = 2 * 70 * kk` = 63 to 105 m thick, and the early-out is at `2.5 * 70 * 0.6` = 105 m above the ground.
+- **Distance**: clear within 200 m of the camera, full beyond 1200 m (lines 155, 172).
+
+So the open floor ends where the rim (the highest ring point) rises above about 120 m: below that the foot is 0.25. The banks lie against walls that stand 270 m or more above the ground. The lake's own numbers were not measured, so I cannot say whether the lake's hollow passes the 40 m gate. The render will show it.
+
+Two differences from r4 that change the look, not only the thickness:
+
+- `mist_sun_floor` default is 0.55 under r5 (atmosphere_froxels.nyn:66, `vis_m`, atmosphere_common.nyn:662), against 0.12 under r4 (atmosphere_common.nyn:628). The mist's sun term keeps more of its strength in shadow, so the shaded mist is brighter than in r4. Set `mist_sun_floor` in the scene (scene.nyn:111, r5_a.w) to 0.12 if the shaded banks read too bright. Not set in r8.
+- The near clear zone grows from 120 m to 200 m, and full density starts at 1200 m instead of 900 m.
+
+### Lake specular in poses 18 and 32 (not in r8)
+
+- The glint is a GGX lobe on the rippled normal: `glint_k = lt_ggx_d(nh, a2) * lt_smith_vis(nl, cos_i, a2) * fg * nl` (water_surface.nyn:505-512). It is switched off when the reflected ray hits a wall (`ssr.hit`, line 513).
+- **Roughness is a constant**: `a2 := 0.0016` (water_surface.nyn:510), so the GGX alpha is 0.04. With the standard GGX distribution (`lt_ggx_d` is at material_lighting.nyn:86; I assumed the standard form, not read), the peak is about 1 / (pi a2) = 199 at the mirror, times the Smith term, times `e_sun`.
+- **Clamp is a constant**: `min(glint_k, 400)` (water_surface.nyn:513). The white blob is the clamp region.
+- **Scene keys**: none for roughness or the clamp. The only water keys are `water_surface` (scene.nyn:398, 213) and `water_sky` (scene.nyn:347, s2 bit 3). Turning `water_surface` off removes the lake, so it is a quality cut.
+- **Recommendation (not in r8)**: add a kernel parameter for `a2` behind a new scene key, and raise it. At alpha 0.1 (`a2` = 0.01) the peak falls by about 6x (1/(pi 0.01) = 32), which spreads the glint instead of clipping it. The clamp of 400 should stay as a guard, not be lowered: lowering it would be a clamp cut. The fix is a roughness key in `water_surface.nyn`, so it needs a kernel change and its own whole-against-whole round.
+
+### What to look for in the render (r8 against r7)
+
+- The valley and lake: the r5 mist should appear only in the hollows and on the wall feet, with the open floor thinned to a quarter.
+- Shaded banks: check whether they are too bright (the 0.55 sun floor), and set `mist_sun_floor` to 0.12 if so.
+- Poses 18 and 32: the specular blob is unchanged; it is outside this round.
