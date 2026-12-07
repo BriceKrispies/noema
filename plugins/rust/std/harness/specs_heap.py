@@ -95,7 +95,7 @@ class Gen:
 
     def scan(self):
         t = self.t()
-        return (f'(lam ((s u64) (x u64) (h {LT})) (T2 (T2 (+ s x) (Some (+ s x))) (arr.push h (+ s {t}u64))))',
+        return (f'(lam ((s u64) (x u64) (h {LT})) (T2 (T2 (Some (+ s x)) (+ s x)) (arr.push h (+ s {t}u64))))',
                 f'|s, x| {{ log.borrow_mut().push(*s + {t}); *s += x; Some(*s) }}')
 
     def flat(self):

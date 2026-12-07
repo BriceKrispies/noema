@@ -335,7 +335,13 @@ def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
     -- its dictionaries are made where the call's types are known (`stdFnValue`); anywhere else it is refused
     if stdTakesDicts x.t di then refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
     let ts ← gargsTr x.t 64 args
-    pure (B.ref (defName di) ts)
+    -- a model of no arguments is its value (`Vec::new`); as a function it takes one `unit`
+    match x.t.w.models.get? (defName di) with
+    | some ms =>
+      match ms.ty with
+      | .arrow _ _ _ => pure (B.ref (defName di) ts)
+      | t => pure (B.fnNamed 3000240 Noema.Ty.unit (Noema.Ty.subst ts t) (B.ref (defName di) ts))
+    | none => pure (B.ref (defName di) ts)
   | _ => refuse "call:foreign" di.path
 
 def constTr (x : BCtx) : Constant → Tr B
@@ -536,6 +542,24 @@ def floatW? : Option RustMir.Ty → Option FloatWidth
   | some (.float k) => match k.val with | 1 => some .f32 | 2 => some .f64 | _ => none
   | _ => none
 
+/-- A pure function `e` of kernel type `pt` as the heap-threading function of type `ht` (the same arguments, then the
+heap; the same results, then the heap). -/
+def heapWrap (e : B) (pt ht : NTy) : B :=
+  let (ins, pout) := uncurryTy pt
+  let (hins, hout) := uncurryTy ht
+  let names := (List.range ins.length).map (· + 3000251)
+  let hN := 3000250
+  let call := B.appN e (names.map B.var)
+  let body : B := match hout with
+    | .adt n targs =>
+      if n == tupleName 2 && (targs.head?.map (·.fmt)) == some pout.fmt then B.con n targs 0 [call, B.var hN]
+      else B.caseF call [(targs.length - 1, fun ns => B.con n targs 0 (ns.map B.var ++ [B.var hN]))]
+    | _ => B.con (tupleName 2) [pout, heapTy] 0 [call, B.var hN]
+  let rec lam : List (Nat × NTy) → B
+    | [] => body
+    | (n, t) :: rest => B.fnNamed n t (rest.foldr (fun (_, a) acc => .arrow a [] acc) hout) (lam rest)
+  lam ((names ++ [hN]).zip hins)
+
 def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
   let ts ← opTy x o
   let e ← opTr x o
@@ -574,6 +598,21 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
     | some a, some b => pure (B.lift1 (IntRules.intToFloat a b) e)
     | _, _ => refuse "rvalue:cast-type"
   | .ptrCoercion c _ =>
+    -- a function pointer of a type that threads the heap (`World.heapPtrs`) holds a function that threads it: a pure
+    -- function stored in one is wrapped to take the heap and give it back unchanged
+    let heapFn := match src with
+      | some (.fnItem d _) => ((x.t.cv.def? d).map fun di => x.t.w.heapBodies.contains di.path).getD false
+      | some (.closure cd _) => closureHeap x.t cd
+      | _ => false
+    let heapPtr? : Option (NTy × NTy) := match dst with
+      | some (.fnPtr _ false _ tys) =>
+        match sigTr x.t 64 tys with
+        | .ok pt => if x.t.w.heapPtrs.contains pt.fmt then (sigTrOut x.t 64 tys [] true).toOption.map (pt, ·) else none
+        | .error _ => none
+      | _ => none
+    if c.val ≤ 2 && heapFn && heapPtr?.isNone then refuse "rvalue:heap-fn-pointer" else
+    if c.val ≤ 2 && !heapFn then
+      if let some (pt, ht) := heapPtr? then return heapWrap e pt ht
     match c.val with
     | 0 | 1 | 2 => pure e
     | 3 => refuse "rvalue:cast-mut-to-const"

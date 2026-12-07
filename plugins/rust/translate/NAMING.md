@@ -128,7 +128,13 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
   `rust.std.h.range_iter` with the integer `Step` (`<` and `+ 1`), lifted where the model takes an `IterH`.
 * A standard-library fn item that takes dictionaries, used as a value (`.map(u64::from)`), is the function of its
   arguments that calls its model with the dictionaries made as for a call; where the call's types do not give them it is
-  `const:fn-item-std-value`.
+  `const:fn-item-std-value`. A model of no arguments used as a value (`map_or_else(Vec::new, ..)`) is `fun () => model`.
+* A function-pointer type that some function or closure threading the heap is coerced to threads the heap
+  (`World.heapPtrs`, keyed by the kernel rendering of the pointer's pure signature, found to a fixed point with the
+  bodies that call through such a pointer or pass one to a standard-library item): the pointer is
+  `A.. -> Heap -> (R, outs.., Heap)`, a pure function coerced to it is wrapped to pass the heap through, a call through it
+  takes the heap last, and a standard-library item given one goes to its `@heap` model. A heap-threading function
+  coerced to any other pointer type is `rvalue:heap-fn-pointer`.
 * Type arguments are found by one-way unification of the model's domains (after the dictionaries) with the argument and
   destination kernel types; unresolved parameters default to `unit`.
 * Std ADT types table (Ty.lean `stdAdtTr`, `iterPaths`): Vec/VecDeque -> `array T`; String -> `str`; Cow, MaybeUninit,
@@ -145,9 +151,14 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 * The str-pattern, `Hash`, `debug_struct_fieldN_finish` and `SliceIndex` conflicts are settled as WG-6442's NAMING.md says.
 * The returned-`&mut` encoding is WG-6442's `(referent, back)` (`plugins/rust/std/NAMING.md`); the translation confirms it
   unchanged (section "Returned `&mut`" below). `SliceIndex.get_mut@<I>` is the dictionary of `get_mut`.
-* Open for the models: an `Option<&mut T>` consumed by `Option::into_iter`, `and_then`, `zip` or `filter` (the model of the
-  option does not carry the `back`), `Iterator::zip`/`find` over an iterator of `&mut`, and a `&mut` returned from a
-  workspace getter whose body is not a single field borrow (`facts_mut`, `arena_mut`, `heap_mut`): each is a named refusal.
+* `Option<&mut T>::into_iter` and `Iterator::zip` of an `IterMut` with an iterator or a vector are in-place iterators
+  (`IterMut` in the types table; `core::option::IntoIter<&mut T>` is `IterMut T`, `Zip<IterMut<T>, I>` is
+  `IterMut (T, Item)`): the call names `rust.std.h.iter_mut.option_into_iter`, `.zip` or `.zip_vec`, which return
+  `(iterator, back)`, and `Iterator::for_each` over such an iterator names `rust.std.h.iter_mut.for_each`, which takes its
+  closure in-out and gives the final iterator back (section "Returned `&mut`" below).
+* Open for the models: an `Option<&mut T>` consumed by `and_then`, `zip`, `filter` or `map`, the other adapters of an
+  `IterMut` (`filter`, `skip`, `map`, `flat_map`), and a `&mut` returned from a workspace function whose body is not a
+  field borrow (`storage::get_mut`, `top_mut`): each is a named refusal.
 
 ## Stateful closures: the `@heap` variants (WG-6441; the variants are WG-6442's, `plugins/rust/std/NAMING.md`)
 
@@ -159,6 +170,8 @@ table, so a local's type and the value the `@heap` call gives it agree), or a cl
   cells) and the closure is passed as `A -> .. -> Heap -> (R, Heap)`: it reads its environment out of the cell, runs the
   code, writes the final environment back; a closure that threads the heap itself is run with it after its arguments;
 * a pure iterator argument is lifted with `rust.std.h.iter_lift`, a pure function is wrapped as `fun a hp => (f a, hp)`;
+  a pure iterator passed in-out (`any`, `find` on `&mut self`) would come back as an `IterH` its local cannot hold:
+  `call:heap-iterator-in-out`;
 * the heap is the last argument and the last result component; the in-out arguments of the item come back before it; the
   final environment of each closure is read out of its cell and assigned to the captured places when the call returns.
 
@@ -175,7 +188,8 @@ operators the `index`; a dictionary helper is named by the trait's last path seg
 A call whose result is a `&mut` into an argument is lowered as an alias of a place, not a call: the result is the place
 read, a write through it writes the place. Provided: `Vec::deref_mut` (the vector), `Vec::index_mut` and
 `<[T; N]>::index_mut` with an integer index (that element), and any getter of the same crate whose body returns a
-borrow of `(*self).a.b` (the field) and whose parameter and result types are closed (lifetime parameters allowed).
+borrow of `(*self).a.b` (the field), or a copy of a `&mut` field `(*self).a` (the place that field borrows, `arena_mut`),
+and whose parameter and result types are closed (lifetime parameters allowed).
 
 Any other call that returns a `&mut` derived from an argument (the item's signature shares a lifetime between that
 argument and the result: `get_mut`, `last_mut`, `iter_mut`, `Option::as_mut`, `get_or_insert_with`, `BTreeMap::get_mut`,

@@ -23,7 +23,7 @@ TYPE_ARG_HEADS = {'arr.empty', 'arr.lit'}
 PURE_CTX_CTORS = {'TryMk'}          # their fields are pure functions: the try dictionary
 EXCLUDE = ('std::fmt::', 'core::fmt::', 'rust.std.')
 # the dictionary helpers are lifted too: an iterator dictionary (FromIterator, IntoIterator, Sum) is passed lifted
-LIFTED_HELPERS = ('rust.std.h.dict.',)
+LIFTED_HELPERS = ('rust.std.h.dict.', 'rust.std.h.iter_mut.')
 
 
 def excluded(path):

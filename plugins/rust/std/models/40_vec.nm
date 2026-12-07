@@ -127,8 +127,8 @@
   (lam (a n i) (if (int.le (arr.len a) i) (Done h.empty)
     (let k (if (int.lt (arr.len a) (+ i n)) (- (arr.len a) i) n)
       (Yield (arr.slice a i k) (h.mk (lam (u) (h.chunks_step a n (+ i k)))))))))
-(def "std::slice::<impl [T]>::concat" slice.concat (T) (-> (array (array T)) (-> T T) (array T))
-  (lam (aa c) (arr.fold aa (arr.empty T) (lam ((acc (array T)) (x (array T))) (h.concat2 acc (arr.map x c))))))
+; concat: the dictionary is `Concat<Item> for [S]`'s `concat` (`rust.std.h.dict.Concat.concat@str`, `@slice`)
+(def "std::slice::<impl [T]>::concat" slice.concat (T R) (-> (-> (array T) R) (array T) R) (lam (c a) (c a)))
 (def h.join_str () (-> (array str) str str)
   (lam (a sep) (if (int.eq (arr.len a) 0) ""
     (arr.fold (arr.slice a 1 (- (arr.len a) 1)) (arr.get a 0) (lam ((acc str) (x str)) (+ (+ acc sep) x))))))

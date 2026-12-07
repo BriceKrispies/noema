@@ -252,6 +252,11 @@ structure World where
   carries : Std.HashMap String Unit
   /-- Unique paths of the bodies that thread the heap (they use a cell operation, or call a body that does). -/
   heapBodies : Std.HashMap String Unit
+  /-- Per body: its path, whether it uses the heap directly, and the paths it calls (the input of `heapBodies`). -/
+  heapCalls : Array (String × Bool × List String) := #[]
+  /-- The function-pointer types (the kernel rendering of their pure signature) that a function threading the heap is
+  coerced to: a pointer of such a type threads the heap, and a pure function stored in one is wrapped (`NAMING.md`). -/
+  heapPtrs : Std.HashMap String Unit := {}
   /-- Unique paths of the workspace algebraic types the rules refuse (a body that mentions one is refused). -/
   badAdts : Std.HashMap String Unit := {}
   /-- Promoted bodies by owner path and index (`<path>#<index>`). -/
@@ -426,7 +431,7 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
       match cv.defs[pb.owner]? with
       | some di => m.insert (di.path ++ "#" ++ toString pb.index) ⟨ci, i⟩
       | none => m) m) {}
-  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h,
+  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h, heapCalls := info,
     stdDisplay := disp, calleeRec := callees, promotedAt := proms }
 
 /-- The closure bounds in force in the definition at `path` of crate `cv`: its own where-clauses and those of every

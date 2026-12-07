@@ -72,6 +72,12 @@
 (def "rust.std.h.dict.Join.join@elem" dict.Join.elem (T) (-> (array (array T)) T (array T))
   (lam (a sep) (if (int.eq (arr.len a) 0) (arr.empty T) (h.join_arr_loop a 1 (arr.push (arr.empty T) sep) (arr.get a 0)))))
 
+; ---- Concat.concat: `[S].concat()` (alloc::slice::Concat).  Strings into a string, vectors into a vector ----
+(def "rust.std.h.dict.Concat.concat@str" dict.Concat.str () (-> (array str) str)
+  (lam (a) (arr.fold a "" (lam ((acc str) (x str)) (+ acc x)))))
+(def "rust.std.h.dict.Concat.concat@slice" dict.Concat.slice (T) (-> (array (array T)) (array T))
+  (lam (a) (arr.fold a (arr.empty T) (lam ((acc (array T)) (x (array T))) (h.concat2 acc x)))))
+
 ; ---- Sum.sum at the integer types: a left fold of `+` from zero.  The std impl inherits the caller's overflow checks,
 ; and the release profile has none, so `+` wraps (as the kernel's fixed-width `+` does) ----
 (@each ($W) (u8 u16 u32 u64 u128 i8 i16 i32 i64 i128)

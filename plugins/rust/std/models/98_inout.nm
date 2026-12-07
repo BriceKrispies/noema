@@ -113,3 +113,28 @@
   (-> (array T) (RangeInclusive u64) (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
   (lam (a r) (case r (RangeInclusiveMk (s e ex)
     (let ee (int.add (u64.to_int e) 1) (h.mut_span a (if ex ee (u64.to_int s)) ee))))))
+
+; the iterator of an `Option<&mut T>`: an in-place iterator of at most one element.  `into_iter` returns it with its
+; `back`; `for_each` takes its closure in-out and gives the final iterator after the result, as `IterMut::for_each`.
+(def "rust.std.h.iter_mut.option_into_iter" optmut.into_iter (T) (-> (Option T) (Tuple2 (IterMut T) (-> (IterMut T) (Option T))))
+  (lam (o) (T2 (case o (None (IterMutMk (arr.empty T) 0 0)) (Some (v) (IterMutMk (arr.push (arr.empty T) v) 0 1)))
+    (lam ((it (IterMut T))) (case it (IterMutMk (b lo hi) (if (int.lt 0 (arr.len b)) (Some (arr.get b 0)) (None))))))))
+(def "rust.std.h.iter_mut.for_each" optmut.for_each (T) (-> (IterMut T) (-> T (Tuple2 unit T)) (Tuple2 unit (IterMut T)))
+  (lam (it f) (IterMut.for_each it f)))
+; zip of an `IterMut` with another iterator: an in-place iterator of the pairs, whose `back` writes the first components
+; to the elements they came from.  The other iterator is advanced only while the `IterMut` has an element, as `Zip` does.
+(def h.zip_pairs (T U) (-> (array T) int int (Iter U) (array (Tuple2 T U)) (array (Tuple2 T U)))
+  (lam (a i hi o acc) (if (int.lt i hi)
+    (case (h.next o) (Done (r) acc) (Yield (u rest) (h.zip_pairs a (+ i 1) hi rest (arr.push acc (T2 (arr.get a i) u)))))
+    acc)))
+(def h.unzip_back (T U) (-> (array T) int (array (Tuple2 T U)) int (array T))
+  (lam (a lo qs k) (if (int.lt k (arr.len qs))
+    (h.unzip_back (arr.set a (+ lo k) (case (arr.get qs k) (T2 (x u) x))) lo qs (+ k 1))
+    a)))
+(def "rust.std.h.iter_mut.zip" optmut.zip (T U) (-> (IterMut T) (Iter U) (Tuple2 (IterMut (Tuple2 T U)) (-> (IterMut (Tuple2 T U)) (IterMut T))))
+  (lam (it o) (case it (IterMutMk (a lo hi)
+    (let ps (h.zip_pairs a lo hi o (arr.empty (Tuple2 T U)))
+      (T2 (IterMutMk ps 0 (arr.len ps))
+        (lam ((z (IterMut (Tuple2 T U)))) (case z (IterMutMk (qs l2 h2) (IterMutMk (h.unzip_back a lo qs 0) (+ lo (arr.len qs)) hi))))))))))
+(def "rust.std.h.iter_mut.zip_vec" optmut.zip_vec (T U) (-> (IterMut T) (array U) (Tuple2 (IterMut (Tuple2 T U)) (-> (IterMut (Tuple2 T U)) (IterMut T))))
+  (lam (it v) (optmut.zip it (h.from_vec v))))

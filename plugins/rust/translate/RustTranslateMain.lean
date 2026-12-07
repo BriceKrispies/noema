@@ -48,7 +48,7 @@ def loadAll (files : List String) : IO World := do
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
   let w := (World.ofCrates cs (← stdModels.get).isSome).finish
   match ← stdModels.get with
-  | some l => return { w with models := modelSigs l }
+  | some l => return ({ w with models := modelSigs l } : World).withHeapPtrs
   | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')

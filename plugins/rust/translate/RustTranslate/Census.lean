@@ -102,6 +102,59 @@ def World.finish (w0 : World) : World := Id.run do
     w := { w with badAdts := bad }
   return w
 
+/-- The kernel rendering of the pure signature of the function-pointer type `ix` (the key of `World.heapPtrs`). -/
+def fnPtrKey (t : TCtx) (ix : Nat) : Option String :=
+  match t.cv.tys[ix]? with
+  | some (.fnPtr _ false _ tys) => match sigTr t 64 tys with | .ok nt => some nt.fmt | .error _ => none
+  | _ => none
+
+/-- Function pointers that thread the heap, to a fixed point with the bodies that do: a pointer type that a body threading
+the heap is coerced to threads the heap, and a body that calls through a pointer of such a type threads it too. -/
+def World.withHeapPtrs (w0 : World) : World := Id.run do
+  let mut w := w0
+  for _ in [0:6] do
+    let mut sigs := w.heapPtrs
+    let mut extra : Std.HashMap String Unit := {}
+    for cv in w.crates do
+      let t : TCtx := { w, cv }
+      for b in cv.bodies do
+        let path := ((cv.defs[b.def_]?).map (·.path)).getD ""
+        let opTy? : Operand → Option Nat := fun o => match o with
+          | .const (.value ty _) => some ty
+          | .move p | .copy p => if p.projs.isEmpty then (b.locals[p.loc]?).map (·.ty) else none
+          | _ => none
+        for blk in b.blocks do
+          for st in blk.stmts do
+            match st.kind with
+            | .assign _ (.cast (.ptrCoercion c _) o dst) =>
+              if c.val ≤ 2 then
+                let heapFn := match (opTy? o).bind (cv.tys[·]?) with
+                  | some (.fnItem d _) => ((cv.defs[d]?).map fun (di : DefInfo) => w.heapBodies.contains di.path).getD false
+                  | some (.closure cd _) => closureHeap t cd
+                  | _ => false
+                if heapFn then
+                  if let some k := fnPtrKey t dst then sigs := sigs.insert k ()
+            | _ => pure ()
+          match blk.term.kind with
+          | .call func _ _ _ _ _ .fnPointer =>
+            match (opTy? func).bind (fnPtrKey t) with
+            | some k => if w.heapPtrs.contains k then extra := extra.insert path ()
+            | none => pure ()
+          -- such a pointer passed to a standard-library item goes to its `@heap` model
+          | .call _ args _ _ _ _ (.item d _) =>
+            if ((cv.defs[d]?).map (fun (di : DefInfo) => di.cls == 2)).getD false &&
+                args.any (fun o => ((opTy? o).bind (fnPtrKey t)).any w.heapPtrs.contains) then
+              extra := extra.insert path ()
+          | _ => pure ()
+    let h0 := w.heapCalls.foldl (fun (m : Std.HashMap String Unit) (p, d, _) =>
+      if d || extra.contains p || w.heapBodies.contains p then m.insert p () else m) {}
+    let h := (List.range 60).foldl (fun (m : Std.HashMap String Unit) _ =>
+      w.heapCalls.foldl (fun m (p, _, cs) => if !m.contains p && cs.any m.contains then m.insert p () else m) m) h0
+    let done := sigs.size == w.heapPtrs.size && h.size == w.heapBodies.size
+    w := { w with heapPtrs := sigs, heapBodies := h }
+    if done then break
+  return w
+
 def sortedCounts (m : Std.HashMap String Nat) : List (String × Nat) :=
   (m.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList
 

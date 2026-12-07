@@ -708,3 +708,94 @@ pub fn getter_lifetime(n: u32) -> u32 {
     *h.count_mut() *= 2;
     h.count + h.name.len() as u32
 }
+
+// WG-6519: `get_mut(i).into_iter().for_each(..)` writes the element back through the option's iterator
+pub fn option_iter_mut_for_each(n: u8, i: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    v.get_mut(i as usize % 6).into_iter().for_each(|x| *x = x.wrapping_add(d));
+    digest(&v)
+}
+
+// WG-6519: a getter that returns a `&mut` field of `self` (`&mut *self.total`) is an alias of what that field borrows
+pub struct Tally<'a> {
+    total: &'a mut u32,
+    step: u32,
+}
+
+impl<'a> Tally<'a> {
+    fn total_mut(&mut self) -> &mut u32 {
+        self.total
+    }
+}
+
+pub fn getter_mut_field(n: u32, d: u32) -> u32 {
+    let mut t = n % 1000;
+    {
+        let mut tally = Tally { total: &mut t, step: d % 7 };
+        *tally.total_mut() += tally.step;
+        *tally.total_mut() *= 3;
+    }
+    t
+}
+
+// WG-6519: `iter_mut().zip(..)` is an in-place iterator of pairs, written back by `for_each`
+pub fn iter_mut_zip_iter(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    let w = small_vec(n.wrapping_add(3));
+    v.iter_mut().zip(w.iter()).for_each(|(x, y)| *x = x.wrapping_add(*y ^ d));
+    digest(&v)
+}
+
+pub fn iter_mut_zip_vec(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    let w: Vec<u32> = (0..4u32).map(|k| k.wrapping_mul(d)).collect();
+    v.iter_mut().zip(w).for_each(|(x, y)| *x ^= y);
+    digest(&v)
+}
+
+// WG-6519: `str::get` with a range takes the range's `SliceIndex<str>`; `concat` its `Concat`
+pub fn str_get_ranges(n: u8) -> u32 {
+    let s = "h\u{e9}llo w\u{f6}rld";
+    let a = (n % 13) as usize;
+    let b = ((n / 13) % 14) as usize;
+    let x = s.get(a..b).map_or(99, |t| t.len() as u32);
+    let y = s.get(a..).map_or(99, |t| t.len() as u32);
+    let z = s.get(..b).map_or(99, |t| t.len() as u32);
+    x * 10000 + y * 100 + z
+}
+
+pub fn concat_strs(n: u8) -> u32 {
+    let parts = ["ab", "\u{e9}", "", "xyz"];
+    let k = (n % 5) as usize;
+    let s = parts[..k.min(4)].concat();
+    let v = [vec![1u32, 2], vec![], vec![n as u32]].concat();
+    s.len() as u32 * 1000 + v.iter().sum::<u32>()
+}
+
+// WG-6519: `scan` takes its state in-out
+pub fn scan_running(n: u8) -> u32 {
+    let v = small_vec(n);
+    v.iter().scan(0u32, |acc, &x| { *acc = acc.wrapping_add(x); if *acc > 1000 { None } else { Some(*acc) } }).fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b))
+}
+
+// WG-6519: a table of function pointers where one entry uses a cell: the pointer type threads the heap, and the pure
+// entry is wrapped to pass the heap through
+fn table_bump(c: &std::cell::RefCell<u32>, d: u32) -> u32 {
+    let v = c.borrow().wrapping_add(d);
+    *c.borrow_mut() = v;
+    v
+}
+
+fn table_plain(_c: &std::cell::RefCell<u32>, d: u32) -> u32 {
+    d.wrapping_mul(3)
+}
+
+const TABLE_OPS: [fn(&std::cell::RefCell<u32>, u32) -> u32; 2] = [table_bump, table_plain];
+
+pub fn heap_fn_table(n: u32, d: u32) -> u32 {
+    let c = std::cell::RefCell::new(n % 100);
+    let a = TABLE_OPS[(d % 2) as usize](&c, d);
+    let b = TABLE_OPS[((d + 1) % 2) as usize](&c, d);
+    let last = *c.borrow();
+    a ^ b.wrapping_mul(5) ^ last
+}

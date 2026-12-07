@@ -232,21 +232,35 @@ def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
     else match assigns.filter (·.1 == loc) with
       | [(_, rv)] => some rv
       | _ => none
+  -- fields, and a dereference of a field that is itself a `&mut` (`&mut *self.arena`): the value holds the referent
+  let mutField := fun (t : Nat) => match c.cv.tys[t]? with | some (.ref true _) => true | _ => false
+  let rec fieldsOk : List Proj → Bool
+    | [] => true
+    | .field _ t :: .deref :: r => mutField t && fieldsOk r
+    | .field _ _ :: r => fieldsOk r
+    | _ => false
   let rec go : Nat → Nat → Option (List Proj)
     | 0, _ => none
     | fuel + 1, loc => do
       match ← single loc with
+      | .use (.copy m) | .use (.move m) =>
+        if m.projs.isEmpty then
+          if m.loc == 1 then some [.deref] else go fuel m.loc
+        else
+          -- a copy of a `&mut` field of `self` (`self.arena`): the place that field borrows
+          guard (m.loc == 1)
+          let rest ← match m.projs with | .deref :: r => some r | _ => none
+          guard ((match rest.getLast? with | some (.field _ t) => mutField t | _ => false) == true)
+          guard (fieldsOk (rest ++ [.deref]))
+          some (.deref :: rest ++ [.deref])
       | .ref bk q =>
         guard (bk.val ≥ 3)
         let rest ← match q.projs with | .deref :: r => some r | _ => none
-        guard (rest.all fun pr => match pr with | .field _ _ => true | _ => false)
+        guard (fieldsOk rest)
         if q.loc == 1 then some (.deref :: rest)
         else do
           let base ← go fuel q.loc
           some (base ++ rest)
-      | .use (.move m) | .use (.copy m) =>
-        guard m.projs.isEmpty
-        if m.loc == 1 then some [.deref] else go fuel m.loc
       | _ => none
   go 8 0
 
@@ -269,6 +283,36 @@ def aliasHome? (x : BCtx) (res : Resolution) (args : List Operand) : Option Plac
         | _ => none
       else none
     | _, _ => none
+  | _ => none
+
+/-- The iterator of an `Option<&mut T>` (`get_mut(i).into_iter().for_each(|r| ..)`): `into_iter` returns the pair
+`(iterator, back)` of an in-place iterator of at most one element, and `for_each` over it takes its closure in-out and
+gives the final iterator back, as `slice::iter_mut` does (`NAMING.md`, "Returned `&mut`").  The call then names the
+helper models `rust.std.h.iter_mut.option_into_iter` and `rust.std.h.iter_mut.for_each`.  `zip` of an `IterMut` with an
+iterator or a vector is `rust.std.h.iter_mut.zip` / `zip_vec`: an in-place iterator of the pairs with its `back`. -/
+def iterMutRetarget? (x : BCtx) (di : DefInfo) (args : List Operand) : Option DefInfo := do
+  guard (di.cls == 2)
+  let o ← args.head?
+  let ty ← (opTy x o).toOption
+  let mutArg := fun (d : Nat) (a : List GArg) (p : String) =>
+    ((x.t.cv.def? d).any (·.path == p)) && (match a.head? with
+      | some (.ty t) => (match x.ty? t with | some (.ref true _) => true | _ => false)
+      | _ => false)
+  let isIterMut := fun (o : Operand) => match opTy x o >>= valTyIx x.t 64 with
+    | .ok (.adt "rust.std.core::slice::iter::IterMut" _) => true
+    | _ => false
+  let to := fun (n : String) => some { di with path := "h.iter_mut." ++ n, display := "rust.std.h.iter_mut." ++ n }
+  match x.ty? ty with
+  | some (.adt d a) =>
+    if di.display == "<std::option::Option<T> as std::iter::IntoIterator>::into_iter" && mutArg d a "core::option::Option" then
+      to "option_into_iter"
+    else if di.display == "std::iter::Iterator::for_each" && isIterMut o then to "for_each"
+    else if di.display == "std::iter::Iterator::zip" && isIterMut o then
+      match (args[1]?).map (fun o1 => opTy x o1 >>= valTyIx x.t 64) with
+      | some (.ok (.adt "rust.std.h.Iter" _)) => to "zip"
+      | some (.ok (.array _)) => to "zip_vec"
+      | _ => none
+    else none
   | _ => none
 
 /-- For a non-generic function of this crate whose result is a struct built from `&mut` parameters (`Cursor { total, .. }`
@@ -570,9 +614,11 @@ def analyseCells (x : BCtx) (reach : List Nat) : Array CellSlot × Array (List N
     match (x.blocks[b]?).map (fun blk => blk.term.kind) with
     | some (TermKind.call _ args dest _ _ _ (Resolution.item d _)) =>
       match x.t.cv.def? d with
-      | some di =>
+      | some di0 =>
+        let di := (iterMutRetarget? x di0 args).getD di0
         if dest.projs.isEmpty && (aliasHome? x (Resolution.item d []) args).isNone then
-          match tiedArg? x di with
+          match (if ["h.iter_mut.option_into_iter", "h.iter_mut.zip", "h.iter_mut.zip_vec"].contains di.path then some 0
+                 else tiedArg? x di) with
           | some k =>
             match args[k]? with
             | some o@(.move p) | some o@(.copy p) =>
@@ -1124,7 +1170,8 @@ def consumedBack (x : BCtx) (o : Operand) : Bool :=
 /-- A call of a std item with a closure that writes its captures, or with an iterator that holds one, as a call of its
 `@heap` model (`NAMING.md`). -/
 def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (kinds : List Bool) (heapClos : List Bool) (vtys : List NTy)
-    (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) (destLoc : Option Nat) : Tr Plan := do
+    (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) (destLoc : Option Nat)
+    (deadAfter : Nat → Bool := fun _ => false) : Tr Plan := do
   let hl ← match x.hLoc with | some h => pure h | none => refuse "call:heap-unthreaded" di.path
   let some dt := destTy | refuse "call:fnmut-argument" (di.path ++ ": result type")
   let ms ← (x.t.w.models.get? (defName di ++ "@heap")).elim (refuse "call:model-mismatch" (di.path ++ "@heap")) pure
@@ -1136,8 +1183,17 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
   let isRefMut ← args.mapM fun o => do pure (match x.ty? (← opTy x o) with | some (.ref true _) => true | _ => false)
   let isOut := (isOut0.zip isRefMut).map fun (a, r) => a && r
   -- the in-out entries of the caller's plan, without the by-value arguments that hold a `&mut`
+  -- a pure iterator passed in-out comes back lifted (an `IterH`); when nothing reads the iterator after the call (its
+  -- local and the place it borrows are dead), its final state is dropped, otherwise the call is refused
+  let deadIter : List Bool := (args.zip vtys).zipIdx.map fun ((o, t), k) =>
+    isOut0.getD k false && (match t with | .adt "rust.std.h.Iter" _ => true | _ => false) &&
+      (match o with
+       | .move p | .copy p =>
+         p.projs.isEmpty && deadAfter p.loc &&
+           (match (x.homes[p.loc]?).bind id with | some (.place h) => deadAfter h.loc | some _ => false | none => true)
+       | _ => false)
   let mutArgs := ((((List.range args.length).filter fun k => isOut0.getD k false || kinds.getD k false).zip mutArgs).filter
-    fun (k, _) => isOut.getD k false || kinds.getD k false).map (·.2)
+    fun (k, _) => isOut.getD k false || kinds.getD k false).map fun (k, m) => if deadIter.getD k false then [] else m
   -- one cell per closure that writes its captures
   let mut news : List (B × B) := []
   let mut gets : List (B × Nat) := []
@@ -1177,6 +1233,9 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       -- a pure iterator is lifted to the heap-threading kind, a pure function is wrapped
       match ty with
       | .adt "rust.std.h.Iter" [t] =>
+        -- the lifted iterator comes back as an `IterH`, which the pure iterator's local cannot hold
+        if isOut0.getD k false && !deadIter.getD k false then
+          refuse "call:heap-iterator-in-out" (di.path ++ ": a pure iterator passed in-out and read afterwards") else
         e := B.app (B.ref "rust.std.h.iter_lift" [heapTy, t]) e
         ty := .adt "rust.std.h.IterH" [heapTy, t]
       | .arrow _ [] _ =>
@@ -1223,7 +1282,10 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       cellJ := cellJ + 1
     else if isOut.getD k false then
       order := order ++ [(false, outJ)]
-      compTys := compTys ++ [vtys.getD k Noema.Ty.unit]
+      -- a dead in-out iterator comes back lifted (its final state is dropped)
+      let vt := vtys.getD k Noema.Ty.unit
+      compTys := compTys ++ [if deadIter.getD k false then
+        (match vt with | .adt "rust.std.h.Iter" [t] => .adt "rust.std.h.IterH" [heapTy, t] | t => t) else vt]
       outJ := outJ + 1
   if order.length != mutArgs.length then refuse "call:mut-reference-argument" (di.path ++ ": in-out arguments")
   if lazy then
@@ -1245,7 +1307,7 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
   pure { expr := body, comps := mutArgs ++ [[(⟨hl, []⟩, id)]] }
 
 def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) (destTy : Option NTy := none)
-    (destLoc : Option Nat := none) : Tr Plan := do
+    (destLoc : Option Nat := none) (deadAfter : Nat → Bool := fun _ => false) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
   let fmPos : List Bool := match res with
     | .item d _ =>
@@ -1333,7 +1395,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     | none => refuse "call:closure-shape" "callee type"
   match res with
   | .item d targs =>
-    let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    let di0 ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    let di := (iterMutRetarget? x di0 args).getD di0
     match aliasHome? x res args with
     | some h => do
       -- the returned `&mut` is a place of the argument: its value is that place's
@@ -1368,9 +1431,11 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         let ty ← opTy x o
         pure (match x.ty? (callableTy x ty) with
           | some (.closure cd a) => closureKind? x.t cd a != some 1 && closureHeap x.t cd
+          -- a pointer of a type that threads the heap is a heap-threading function too
+          | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
           | _ => false)
       if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
-        heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc
+        heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc deadAfter
       else
       let es ← match (args.zipIdx).mapM (fun (o, k) => argOrStdFn x o (fmPos.getD k false)) with
         | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
@@ -1469,7 +1534,15 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
   | .fnPointer =>
     let f ← opTr x func
     let es ← args.mapM (opTr x)
-    pure (plain (applyArgs f es))
+    -- a pointer of a type that threads the heap takes the heap last and gives it back last
+    let fty ← opTy x func
+    let heapPtr : Bool := match x.ty? fty with
+      | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
+      | _ => false
+    if heapPtr then
+      if x.hLoc.isNone then refuse "call:heap-unthreaded" "a call through a function pointer that threads the heap" else
+      pure (threaded (applyArgs f ((if es.isEmpty then [B.lit (.lit .unit)] else es) ++ hArg)))
+    else pure (plain (applyArgs f es))
   | .generic d _ =>
     let isFnCall := ((x.t.cv.def? d).map (·.path.startsWith "core::ops::function::")).getD false
     match args with
@@ -1539,7 +1612,11 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
     let destTy : Option NTy := match (placeTy x dest) with
       | .ok ty => (match valTyIx x.t 64 ty with | .ok t => some t | .error _ => none)
       | .error _ => none
-    let plan ← callTr x func args res destTy (if dest.projs.isEmpty then some dest.loc else none)
+    -- a local is dead after the call when the block the call returns to does not take it
+    let deadAfter : Nat → Bool := fun l => match target with
+      | some t => ((live.getD t 0) >>> l) % 2 == 0
+      | none => true
+    let plan ← callTr x func args res destTy (if dest.projs.isEmpty then some dest.loc else none) deadAfter
     match target with
     | none => pure (B.bind 3000000 plan.expr (B.fail ret "a call that does not return returned"))
     | some t => do
