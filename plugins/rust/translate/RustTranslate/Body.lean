@@ -286,7 +286,20 @@ def constTr (x : BCtx) : Constant → Tr B
           | _ => refuse "const:slice-type"
         | _, _ => refuse "const:slice-type"
       | _ => refuse "const:slice-type"
-    | .scalarPtr _ _ => refuse "const:pointer"
+    | .scalarPtr a off =>
+      -- a byte string literal `b"..."`: a reference to an array of bytes held in the allocation
+      match x.ty? t with
+      | some (.ref false e) =>
+        match x.ty? e with
+        | some (.array el _) =>
+          match x.ty? el, x.t.cv.allocs[a]? with
+          | some (.uint k), some (.memory _ _ bs _ _) =>
+            if k.val == 1 then
+              pure (arrayOf .u8 ((bs.extract off bs.size).toList.map fun b => B.lit (.lit (.u8 b))))
+            else refuse "const:pointer" (showTy x.t 8 t)
+          | _, _ => refuse "const:pointer" (showTy x.t 8 t)
+        | _ => refuse "const:pointer" (showTy x.t 8 t)
+      | _ => refuse "const:pointer" (showTy x.t 8 t)
     | .indirect _ _ => refuse "const:indirect"
   | .unevaluated _ d args promoted => do
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
@@ -580,7 +593,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       | [] => pure (B.lit (.lit .unit))
       | _ => do
         -- the element types are the types of the operands
-        let tys ← ops.mapM (fun o => do x.tyOf (← opTy x o))
+        let tys ← ops.mapM (fun o => do valTyIx x.t 64 (← opTy x o))
         pure (B.con (tupleName es.length) tys 0 es)
     | .adt d variant args active => do
       if active.isSome then refuse "rvalue:union" else

@@ -188,7 +188,7 @@ def intWidth? : RustMir.Ty → Option Noema.IntWidth
   | _ => none
 
 /-- The closure kind of a closure type's arguments (`i8` Fn, `i16` FnMut, `i32` FnOnce), 0 / 1 / 2. -/
-def closureKind? (c : TCtx) (args : List GArg) : Option Nat :=
+def closureKindRaw? (c : TCtx) (args : List GArg) : Option Nat :=
   match args.getLast? with
   | none => none
   | some _ =>
@@ -228,6 +228,19 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
     | _ => none
   | _ => none
 
+/-- The type carries a `&mut` (see `tyCarries`). -/
+def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
+
+/-- The closure kind as the rules treat it: a closure that runs once (`FnOnce`) over captured `&mut` borrows is
+state-passing like an `FnMut`, because its effects on the borrowed places must reach them. -/
+def closureKind? (c : TCtx) (args : List GArg) : Option Nat :=
+  match closureKindRaw? c args with
+  | some 2 =>
+    match closureUpvars? c args with
+    | some us => if us.any (carriesTy c) then some 1 else some 2
+    | none => some 2
+  | k => k
+
 def closureKindIs1 (c : TCtx) (a : List GArg) : Bool := closureKind? c a == some 1
 
 /-- A `dyn Fn(A, B) -> C` or `dyn FnOnce(..)`: the closure kind (0 Fn, 2 FnOnce, 1 FnMut), the argument types and the
@@ -254,8 +267,6 @@ def dynFnSig? (c : TCtx) (ix : Nat) : Option (Nat × List Nat × Nat) :=
     | _, _ => none
   | _ => none
 
-/-- The type carries a `&mut` (see `tyCarries`). -/
-def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 
 /-- An in-out value: a `&mut`, or a value holding one.  Its final value is returned with the result. -/
 def isOutTy (c : TCtx) (ix : Nat) : Bool :=
@@ -314,7 +325,9 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           | some t => tyTr c fuel t
           | none => refuse "type:unbound" "Rc content"
         else
-          let ts ← gargsTr c fuel a
+          let ts ← match gargsTr c fuel a with
+            | .error e => if e.name == "type:mut-reference" then refuse e.name (di.path ++ "<&mut " ++ e.detail ++ ">") else .error e
+            | .ok ts => pure ts
           pure (.adt (defName di) ts)
       | .foreignTy _ => refuse "type:foreign"
       | .str => pure .str
@@ -373,7 +386,10 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
       | .never => pure NTy.never
-      | .tuple ts => do pure (NTy.tuple (← tysTr c fuel ts))
+      | .tuple ts => do
+        -- a `&mut` element is the value of its referent, as a field of a struct is (the in-out rules, `Census.adtDecl`)
+        let r ← ts.mapM (valTyIx c fuel)
+        pure (NTy.tuple r)
       | .alias _ _ _ => refuse "type:assoc-projection"
       | .param i _ =>
         match c.fnBounds.find? (·.param == i) with
@@ -386,6 +402,13 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
             pure (NTy.tuple [curryTy (.tvar i :: (if ins.isEmpty then [Noema.Ty.unit] else ins)) (NTy.tuple [out, .tvar i]), .tvar i])
           else sigTrOut c fuel (b.ins ++ [b.out]) []
       | .bound | .placeholder | .infer | .error => refuse "type:unbound" "unresolved type"
+/-- The value type of a local, a parameter or a captured value: a `&mut T` at the top is the value of `T` (in-out
+parameter or statically known alias of a place), anything else is its type. -/
+def valTyIx (c : TCtx) (fuel : Nat) (ix : Nat) : Tr NTy :=
+  match c.cv.tys[ix]? with
+  | some (.ref true e) => tyTr c fuel e
+  | _ => tyTr c fuel ix
+
 def tysTr (c : TCtx) (fuel : Nat) : List Nat → Tr (List NTy)
   | [] => pure []
   | t :: ts => do
@@ -400,13 +423,6 @@ def gargsTr (c : TCtx) (fuel : Nat) : List GArg → Tr (List NTy)
       | _ => pure .unit
     let r ← gargsTr c fuel as
     pure (x :: r)
-/-- The value type of a local, a parameter or a captured value: a `&mut T` at the top is the value of `T` (in-out
-parameter or statically known alias of a place), anything else is its type. -/
-def valTyIx (c : TCtx) (fuel : Nat) (ix : Nat) : Tr NTy :=
-  match c.cv.tys[ix]? with
-  | some (.ref true e) => tyTr c fuel e
-  | _ => tyTr c fuel ix
-
 /-- The tuple of the captured values of a closure type. -/
 def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
   match closureUpvars? c args with
@@ -425,7 +441,9 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
     let ps0 ← ins.mapM (valTyIx c fuel)
     -- a function with no arguments takes one `unit`
     let ps := if ps0.isEmpty then [Noema.Ty.unit] else ps0
-    let r ← tyTr c fuel out
+    let r ← match tyTr c fuel out with
+      | .error e => if e.name == "type:mut-reference" then refuse e.name ("returned " ++ e.detail) else .error e
+      | .ok r => pure r
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
     let hs := if h then [heapTy] else []
     pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)))
