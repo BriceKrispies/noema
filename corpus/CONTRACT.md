@@ -14,7 +14,8 @@ on. When an area's code and this file disagree, this file is right.
 | `web/` (except `web/src/generated/`) | Web | HTML, CSS, TS, JS, vendored libraries, assets |
 | `web/src/generated/` | Rust (generated) | written by `server/build.rs`; committed |
 | `db/` (except `db/schema.sql`), `tools/`, `scripts/`, `config/` | Data | migrations, seeds, scripts, configuration |
-| `db/schema.sql`, `CONTRACT.md`, `README.md`, `.gitattributes` | coordinator | change only through the coordinator |
+| `tests/` | Tests | the acceptance suite (one test per claim) and the benchmark |
+| `db/schema.sql`, `CLAIMS.md`, `CONTRACT.md`, `README.md`, `.gitattributes` | coordinator | change only through the coordinator |
 | `scenarios/` | everyone | one file per scenario, file name prefixed by area (see below) |
 
 Do not edit another area's files. If you need a change there, write it in your report.
@@ -132,8 +133,10 @@ Environment: `QUARRY_DB`, `QUARRY_WEB_ROOT` (default `web`, relative to the work
 | `GET /api/tools/{id}` | `Tool`, or 404 `ApiError` |
 | `GET /api/members/{id}` | `Member` (`prefs` is the parsed `prefs_json`), or 404 |
 | `GET /api/reservations?member={id}` | `Reservation[]` of that member, ordered by id |
-| `POST /api/reservations` | body `NewReservation`; `minutes` is the whole minutes from `startsAt` to `endsAt`, rounded up; the fee uses the member's tier, the tool's class and the body's `flags` (trusted as sent). 201 `Reservation` and a `fee_ledger` row with source `server`; a negative fee is 422 `ApiError` with `code` the fee error |
-| `POST /api/reservations/{id}/cancel` | 200 `Reservation` with `cancelled: true` (the database trigger writes the refund) |
+| `POST /api/reservations` | body `NewReservation`; booking rules below. 201 `Reservation` and a `fee_ledger` row with source `server`; a refusal is the status and `ApiError.code` in the refusal table |
+| `POST /api/reservations/{id}/cancel` | 200 `Reservation` with `cancelled: true` (the database trigger writes the refund); already cancelled → 409 code -13; unknown id → 404 code -14 |
+| `GET /api/tools/{id}/availability?day=YYYY-MM-DD` | `{"toolId","day","freeSlots":["08:00",...]}`: every 15-minute slot start from 08:00 to 21:45 UTC whose slot `[start, start+15 min)` overlaps no reservation that is not cancelled; retired tool → 409 code -11; bad day → 400 code -15 |
+| `GET /api/members/{id}/balance` | `{"memberId","balanceCents"}`: the sum of that member's `fee_ledger.amount_cents` |
 | `GET /api/quote?class=&minutes=&tier=&flags=` | `{"feeCents":n}`, or 422 `ApiError` |
 | `GET /api/settings` | an object of every setting, key to text value |
 | `GET /pages/{name}` | `server/templates/{name}.html` rendered by the server's own placeholder substitution, with a `<script type="application/json" id="bootstrap">` holding settings and the tool list |
@@ -154,6 +157,56 @@ Environment: `QUARRY_DB`, `QUARRY_FEE_LIB`, `QUARRY_RULES_DIR` (directory holdin
 | `GET /reports/utilization` | `[{"toolId","name","reservations","minutes"}]` over reservations not cancelled, ordered by toolId |
 | `GET /reports/fees/{memberId}` | `{"memberId","ledgerTotalCents","recomputedCents","mismatches":[reservationId...]}`: the ledger sum against fees recomputed through P/Invoke for that member's reservations that are not cancelled |
 | `POST /maintenance/run` | runs every rule in `maintenance.rules`, each writing `maintenance_logs` rows; answers `[{"rule","written"}]` |
+
+## Product behaviour (the claims in `CLAIMS.md` test these)
+
+### Booking rules (`POST /api/reservations`)
+
+Timestamps are exactly `YYYY-MM-DDTHH:MM:SSZ` (UTC). `minutes` = whole minutes from `startsAt` to `endsAt`,
+rounded up. The fee uses the member's tier, the tool's class and the body's `flags` (trusted as sent, on purpose).
+Checks run in this order; the first that fails is the answer:
+
+| # | Check | Status | `code` |
+|---|---|---|---|
+| 1 | body parses, timestamps have the exact format | 400 | -15 |
+| 2 | the tool and the member exist | 404 | -14 |
+| 3 | the tool is not retired | 409 | -11 |
+| 4 | `endsAt` is after `startsAt` | 400 | -15 |
+| 5 | the fee rule gives a fee (not negative) | 422 | the fee error (-1 to -4) |
+| 6 | no reservation of the same tool that is not cancelled overlaps `[startsAt, endsAt)` (touching ends do not overlap) | 409 | -10 |
+| 7 | the member has fewer active (not cancelled) reservations than the tier allows: tier 0 → 3, tier 1 → 5, tier 2 → 10 | 422 | -12 |
+
+Checks 6 and 7 and the insert happen in one database transaction (`BEGIN IMMEDIATE`), so concurrent requests for the
+same slot give exactly one 201 and the rest 409. Every refusal is `ApiError` `{"error": <message>, "code": <code>}`.
+A cancelled reservation frees its slot and its quota place; the trigger writes the refund, so a member's balance
+after booking and cancelling returns to what it was.
+
+### C# service rules
+
+- `/reports/utilization` counts and sums exactly the reservations the server holds that are not cancelled.
+- `/reports/fees/{memberId}`: `recomputedCents` uses the cdylib; `mismatches` lists reservations whose ledger
+  rows (source `server`) differ from the recomputed fee. Only the seeded mismatch shows up.
+- `/maintenance/run` is idempotent per day: a rule writes at most one log per (tool, rule, UTC date); a second run
+  on the same day writes 0 rows. `LaserHoursRule` logs every class-3 tool with more than 600 reserved minutes
+  (not cancelled); `RetiredToolRule` logs every retired tool that still has reservations that are not cancelled.
+
+### Seed fixtures the tests rely on
+
+| Id | Fixture |
+|---|---|
+| member 1 | tier 0, no reservations in the seed |
+| member 2 | tier 1, no reservations in the seed |
+| member 3 | tier 2, no reservations in the seed |
+| member 4 | tier 1, holds the seed's reservations including the one deliberate ledger mismatch |
+| members 5–8 | any tier, seed reservations allowed |
+| tool 1 | class 0, widget `basic-card`, no reservations in the seed |
+| tool 2 | class 1, widget NULL, no reservations in the seed |
+| tool 3 | class 2, widget `heavy-gauge` |
+| tool 4 | class 3, widget `laser-panel`, more than 600 reserved minutes in the seed |
+| tool 5 | class 0, widget `ghost-widget` |
+| tool 10 | retired, with one reservation that is not cancelled |
+
+Seed reservations are all in January 2026; tests book in 2027 and later, so they never collide with the seed.
 
 ## Build outputs (names every script relies on)
 
