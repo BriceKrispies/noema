@@ -30,9 +30,7 @@ structure Loaded where
 
 /-- The kernel name of a census item: `rust.std.` and the census def path (so the translation of a call
 finds the model by the path of the item it calls); items outside the census are `rust.std.extra:` and their path. -/
-partial def idOf (ids : Std.HashMap String String) (p : String) : String :=
-  -- `<path>@heap`: the variant of an item that threads the heap through its closure arguments (NAMING.md)
-  if p.endsWith "@heap" then idOf ids (p.dropEnd 5).toString ++ "@heap" else
+def idOf (ids : Std.HashMap String String) (p : String) : String :=
   match ids.get? p with
   | some id => "rust.std." ++ id
   | none => "rust.std.extra:" ++ p

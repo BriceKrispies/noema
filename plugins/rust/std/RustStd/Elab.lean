@@ -56,7 +56,6 @@ def tyAtom? : String → Option Ty
   | "u128" => some .u128 | "i128" => some .i128 | "char" => some .char
   | "f32" => some .f32 | "f64" => some .f64 | "bytes" => some .bytes
   | "usize" => some .u64 | "isize" => some .i64
-  | "Heap" => some (.adt "rust.heap" [])
   | _ => none
 
 def intWidth? : String → Option IntWidth
