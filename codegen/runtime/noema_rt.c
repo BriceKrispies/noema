@@ -1933,6 +1933,14 @@ static uint64_t arr_len(V a) {
 #define apply2(f, a, b) nrt_apply2((f), (a), (b))
 
 V nrt_p_arrEmpty(void) { return arr_new(0); }
+/* an array holding the n values at `items` (one allocation, not one per element) */
+V nrt_arr_from(const V *items, uint64_t n) {
+  V r = arr_new(n);
+  if (n) memcpy(O(r)->p, items, n * sizeof(V));
+  O(r)->n1 = n;
+  *(uint64_t *)O(r)->q = n;
+  return r;
+}
 V nrt_p_arrLen(V a) { return mk_int64((int64_t)arr_len(a)); }
 V nrt_p_arrGet(V a, V i) {
   int64_t k = getidx(i);
