@@ -3,7 +3,7 @@
 #
 #   NOEMA_KHIR_DUMP=path/to/k.nkhr scripts/spirv-compare.sh [REFDIR] [OUTDIR]
 #
-# REFDIR is nyn's published directory (default C:/dev/nyn-consolidate/stack2/build/spv: the 170 modules
+# REFDIR is nyn's published directory (no default; or set NOEMA_SPV_REF: the 170 modules
 # and manifest.json that the golden turn serves as -Spv). It is only read. OUTDIR (default out/spirv-gen)
 # receives Noema's modules and manifest.json, the directory the renders load.
 #
@@ -18,7 +18,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 WW=$(pwd -W)
-REF="${1:-C:/dev/nyn-consolidate/stack2/build/spv}"
+REF="${1:-${NOEMA_SPV_REF:?give the reference SPIR-V directory (nyn stack2/build/spv) or set NOEMA_SPV_REF}}"
 OUT="${2:-out/spirv-gen}"
 DUMP="${NOEMA_KHIR_DUMP:-}"
 if [ -z "$DUMP" ] || [ ! -f "$DUMP" ]; then

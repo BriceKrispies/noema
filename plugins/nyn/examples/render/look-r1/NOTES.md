@@ -4,8 +4,8 @@ Scene variant `look-r1.scene` is a copy of `out/inputs/golden1/scenes/golden1.sc
 Eleven values differ, all of them named keys that already exist and are read by the renderer.
 `golden1.scene` is untouched, so golden-1 stays identical.
 
-Renderer source: `C:/dev/rho/tools/nemora_render/src/scene.nyn` (key parser, `scene_set`), `frame.nyn`
-(per-frame uniform fill), kernels under `C:/dev/rho/tools/nemora_kernels/src`.
+Renderer source (nyn source paths, `nyn:` = the nyn sources held in Noema's store, WG-6469): `nyn:tools/nemora_render/src/scene.nyn` (key parser, `scene_set`), `frame.nyn`
+(per-frame uniform fill), kernels under `nyn:tools/nemora_kernels/src`.
 
 ## Changed keys
 
@@ -32,7 +32,7 @@ Keys read by the renderer but deliberately left unchanged:
 - `meadow_pass2`, `grass_tips`, `grass_bounce`, `foliage_light`, `ranges_r3`, `snow_r4`, `hero_r4`, and the rest of the s2 switches. Unchanged, and not removed.
 - `rock_facets = 0`. Kept at 0 for this round; see ROUND2.md.
 - `clouds_r3a = 1`. Kept. Cloud variants: `clouds_r3b`, `clouds_r3c` and `clouds_r3d` are mutually exclusive, since they set one shared field `cloud_r3` through `r3_mode` (scene.nyn:149-151, 409-412). Setting one of them replaces `clouds_r3a`, so the alternatives are separate candidates for a later round, not an add-on here. This round changes no cloud key.
-- `sun_lux = 100000` (scene default, scene.nyn:169); read into `w.sun_lux` (scene.nyn:419); consumed at `C:/dev/rho/engine/nemora_payloads/src/atmosphere.nyn:103`. Not changed.
+- `sun_lux = 100000` (scene default, scene.nyn:169); read into `w.sun_lux` (scene.nyn:419); consumed at `nyn:engine/nemora_payloads/src/atmosphere.nyn:103`. Not changed.
 
 ## Reference gaps (from valley-target.png against the sheet of golden-1)
 
@@ -50,7 +50,7 @@ Keys read by the renderer but deliberately left unchanged:
 
 ## Risks to check in the round
 
-- Baked light: `sun_elevation_deg` is also written into the export's `[[sun_key]]` (`C:/dev/rho/tools/valley_export/src/world.nyn:153`) and the bake reads it (`C:/dev/rho/engine/bake_light/src/sun.nyn:39-40`, `format.nyn:57-58`). The render takes the scene's sun (scene.nyn:16), but any direct light or shadow that was baked at elevation 24 will not match elevation 12. The round must show this on poses 0 and 5. If it shows, the fix is the bake item in ROUND2.md, not a further scene edit.
+- Baked light: `sun_elevation_deg` is also written into the export's `[[sun_key]]` (`nyn:tools/valley_export/src/world.nyn:153`) and the bake reads it (`nyn:engine/bake_light/src/sun.nyn:39-40`, `format.nyn:57-58`). The render takes the scene's sun (scene.nyn:16), but any direct light or shadow that was baked at elevation 24 will not match elevation 12. The round must show this on poses 0 and 5. If it shows, the fix is the bake item in ROUND2.md, not a further scene edit.
 - Ground low-frequency contrast: the header of golden1 records that 24 was chosen over 30 for ground lowfreq-std (WG-6029). A lower sun changes that metric; record it in the round.
 - Exposure: check the band mean after the render before settling `ev_comp`.
 
@@ -60,7 +60,7 @@ Keys read by the renderer but deliberately left unchanged:
 2. `render.poses` again with the previous whole: the same request with `scene` set to `out/inputs/golden1/scenes/golden1.scene`. This is the previous whole with every round-4 item on. Nothing else changes between the two runs.
 3. `render.sheet` over three inputs: the previous whole (step 2), the new whole (step 1), and `out/inputs/reference/valley-target.png`, one row each, with the same pose order. Contact-sheet and judge steps are the trusted analysis steps in `tools/nemora_render/contact_sheet.py` and `tools/nemora_render/judge` (python -I, outside the program sandbox), per `docs/proposals/nyn-port-b.md`.
 4. Judge: the new whole is kept if it is closer to the reference on the sky band, the far walls and the shadows, and the lowfreq-std of the ground does not fall below the sun-24 value by more than the round's noise floor. Anything visibly worse goes back as a next-round task, not a per-key ablation.
-5. Per the rounds playbook (`C:/dev/rho/docs/playbooks/rounds.md`), no per-key comparison. The only two variants are the previous whole and the new whole.
+5. Per the rounds playbook (`nyn:docs/playbooks/rounds.md`), no per-key comparison. The only two variants are the previous whole and the new whole.
 
 ## Round 1b (look-r1b.scene)
 
@@ -142,7 +142,7 @@ Blotch verdict: the baked term is the likelier cause in run 35 (the baked path i
 
 ## Round 2b: sun position from the terrain (tools/sun_floor.py)
 
-Method, read-only (no GPU, no render, no build). `tools/sun_floor.py` reads `C:/dev/target3-r4/world/world_imp/terrain.pak` and `C:/dev/nyn-consolidate/golden1/scenes/golden.ncam`:
+Method, read-only (no GPU, no render, no build). `tools/sun_floor.py` reads `C:/dev/target3-r4/world/world_imp/terrain.pak` and `C:/dev/noema/out/inputs/golden1/scenes/golden.ncam`:
 
 - Pak: directory at 4096 bytes, 24-byte entries (`engine/nemora_world/src/pak.nyn`, `layout.nyn:10-20`). Terrain tiles are class 3, level < 8: 709 tiles, levels 0 to 7 (`loaders_terrain.nyn`, `engine/bake_terrain/src/record.nyn:62, 301-303`). Each blob is a zstd frame whose blocks are all raw (type 0, checked on the blob at 32768). The script decodes raw blocks without a zstd library and refuses any other block type.
 - Record: f32 `lo`, f32 `range`, u16 node error, 2 zero bytes, 257^2 u16 heights (`x` fastest), splat, horizon. Height = lo + code / 65535 * range. Tile (l, ix, iz) starts at (ix, iz) * 128 * 2^l, sample spacing 0.5 * 2^l.
