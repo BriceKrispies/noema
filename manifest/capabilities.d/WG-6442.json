@@ -6,8 +6,10 @@
    "plugins/rust/std/models"
   ],
   "limitations": [
-   "98.0% of the 75551 call sites of the 1023 census items are modelled; 1.9% are named refusals; 0.1% (55 called items) are pending (plugins/rust/std/COVERAGE.md)",
-   "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive and are not modelled",
+   "98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+   "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
+   "Trait bounds are explicit dictionary arguments and type parameters are the needed ones only: the translation does not yet call models that way (plugins/rust/std/NAMING.md, conflicts 1 and 2)",
+   "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
    "Models are checked by the kernel checker and by agreement tests, not proven"
   ]
  },

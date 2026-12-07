@@ -72,6 +72,10 @@ sides do not yet meet, the section "Open conflicts" says exactly where, and the 
    a returned `&mut` as a place projection. Not written until that lowering is agreed.
 6. **`vec![..]` and `Box::new_uninit`.** The literal expands to `new_uninit`, writes and `assume_init_into_vec`. The right
    place to fix this is the translation: lower the expansion to an array literal. No model hack.
+7. **Builders that hold a `&mut Formatter`.** `DebugStruct` and `DebugTuple` store the formatter reference in a struct; the
+   translation refuses stored `&mut` (`type:mut-reference`), so the models do not offer the builder items (6 items,
+   11 call sites). The finishers `debug_struct_fieldN_finish` and `debug_tuple_fieldN_finish`, which derived `Debug`
+   uses, are modelled.
 
 ## Evidence
 

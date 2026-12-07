@@ -1021,3 +1021,4 @@ std::cmp::Reverse	core::cmp::Reverse	0	struct
 core::num::<impl u64>::BITS	core::num::{impl#9}::BITS	0	assoc_const
 std::ops::Drop	core::ops::drop::Drop	0	trait
 std::time::Duration	core::time::Duration	0	struct
+std::ops::Bound	core::ops::range::Bound	0	enum

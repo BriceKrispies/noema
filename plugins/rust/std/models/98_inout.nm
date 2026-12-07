@@ -60,3 +60,6 @@
   "std::collections::HashMap::<K, V, S, A>::clear"
   "std::collections::HashSet::<T, S>::insert"
   "std::collections::HashSet::<T, S>::remove")
+(inout "std::clone::Clone::clone_from" "std::vec::Vec::<T, A>::splice" "std::string::String::replace_range"
+  "std::iter::range::<impl std::iter::Iterator for std::ops::Range<A>>::next"
+  "std::iter::range::<impl std::iter::Iterator for std::ops::RangeInclusive<A>>::try_fold")
