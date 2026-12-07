@@ -192,6 +192,69 @@ def applyArgs (f : B) (args : List B) : B :=
 
 /-! ## Mutable borrows as aliases of places -/
 
+/-- The projections of the place that a getter `fn f(&mut self) -> &mut T` returns, found from its body: the body returns
+a borrow of `(*self).a.b` (through reborrow temporaries).  Only non-generic getters of the same crate (the field types
+are indices into that crate's table). -/
+def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
+  let l ← x.t.w.body.get? path
+  let cv ← x.t.w.crates[l.crate]?
+  guard (cv.name == x.t.cv.name)
+  let b ← cv.bodies[l.idx]?
+  guard (b.generics.parentCount + b.generics.params.length == 0 && b.argCount ≥ 1)
+  let mut assigns : List (Nat × Rvalue) := []
+  let mut other : List Nat := []
+  for blk in b.blocks do
+    for st in blk.stmts do
+      match st.kind with
+      | .assign p rv => if p.projs.isEmpty then assigns := (p.loc, rv) :: assigns else other := p.loc :: other
+      | _ => pure ()
+    match blk.term.kind with
+    | .call _ _ dest _ _ _ _ => other := dest.loc :: other
+    | _ => pure ()
+  let single := fun (loc : Nat) =>
+    if other.contains loc then none
+    else match assigns.filter (·.1 == loc) with
+      | [(_, rv)] => some rv
+      | _ => none
+  let rec go : Nat → Nat → Option (List Proj)
+    | 0, _ => none
+    | fuel + 1, loc => do
+      match ← single loc with
+      | .ref bk q =>
+        guard (bk.val ≥ 3)
+        let rest ← match q.projs with | .deref :: r => some r | _ => none
+        guard (rest.all fun pr => match pr with | .field _ _ => true | _ => false)
+        if q.loc == 1 then some (.deref :: rest)
+        else do
+          let base ← go fuel q.loc
+          some (base ++ rest)
+      | .use (.move m) | .use (.copy m) =>
+        guard m.projs.isEmpty
+        if m.loc == 1 then some [.deref] else go fuel m.loc
+      | _ => none
+  go 8 0
+
+/-- The place that the `&mut` returned by a call aliases, for the callees whose result is a projection of an argument:
+`Vec::deref_mut` is the vector, `index_mut` with a scalar index is that element, a non-generic getter returns the field
+it borrows.  The returned reference then is the place, and a write through it writes the place. -/
+def aliasHome? (x : BCtx) (res : Resolution) (args : List Operand) : Option Place :=
+  match res with
+  | .item d _ =>
+    match x.t.cv.def? d, args with
+    | some di, [.move t] | some di, [.copy t] =>
+      if !t.projs.isEmpty then none
+      else if di.path == "alloc::vec::{impl#10}::deref_mut" then some ⟨t.loc, [.deref]⟩
+      else (getterProjs? x di.path).map fun ps => ⟨t.loc, ps⟩
+    | some di, [.move t, .move i] | some di, [.move t, .copy i] | some di, [.copy t, .move i] | some di, [.copy t, .copy i] =>
+      if !t.projs.isEmpty || !i.projs.isEmpty then none
+      else if di.path == "alloc::vec::{impl#15}::index_mut" || di.path == "core::array::{impl#16}::index_mut" then
+        match (x.locals[i.loc]?).bind (fun l => x.ty? l.ty) with
+        | some (.uint _) => some ⟨t.loc, [.deref, .index i.loc]⟩
+        | _ => none
+      else none
+    | _, _ => none
+  | _ => none
+
 /-- For every local of type `&mut _` that the body assigns, the one place it borrows, and for every local that holds
 `&mut` fields (built by an aggregate) the places those fields borrow.  A local assigned more than once, or from
 anything but a borrow, a move of another such local or an aggregate, holds a reference that escapes the analysis: a
@@ -257,6 +320,9 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
           if mutLocal dest.loc || carryLocal dest.loc then
             -- the one reference a call may return: the content of a cell, from `RefMut::deref_mut`
             let cellHome : Option Home :=
+              match aliasHome? x res args with
+              | some h => some (.place h)
+              | none =>
               match res, args with
               | .item d targs, [.move t] =>
                 match x.t.cv.defs[d]? with
@@ -493,8 +559,9 @@ partial def matchTy (pat t : NTy) (σ : List (Nat × NTy)) : Option (List (Nat �
 /-- A call of a standard-library item that has a model: the model's type arguments (found by matching the model's
 type against the types of the arguments and the result), the dictionaries for the item's trait bounds, then the
 arguments.  `none` when the library has no model for the item. -/
-def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy) (es : List B) : Tr (Option B) := do
-  match x.t.w.models.get? (defName di) with
+def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy) (es : List B)
+    (suffix : String := "") : Tr (Option B) := do
+  match x.t.w.models.get? (defName di ++ suffix) with
   | none => pure none
   | some ms =>
     let (doms, ret) := uncurryTy ms.ty
@@ -531,13 +598,16 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
       match ddoms[j]? with
       | some dom =>
         if dictShape tp dom then
-          dicts := dicts ++ [← dictFor x.t tp dom]
+          -- `slice::get` takes the `get` of the index trait, the indexing operators the `index`
+          let meth := if tp == "core::slice::index::SliceIndex" && (di.path.endsWith "::get" || di.path.endsWith "::get_mut")
+            then some "get" else none
+          dicts := dicts ++ [← dictFor x.t tp dom meth]
           j := j + 1
       | none => pure ()
     if j < d then refuse "call:model-dictionary" s!"{di.path}: {d - j} of {d} dictionaries"
     else
       let es' := if es.isEmpty && !(doms.drop d).isEmpty then [B.lit (.lit .unit)] else es
-      pure (some (B.appN (B.ref (defName di) mts) (dicts ++ es')))
+      pure (some (B.appN (B.ref (defName di ++ suffix) mts) (dicts ++ es')))
 
 /-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
 def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
@@ -560,6 +630,160 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
   if anyH && x.hLoc.isNone then refuse "call:heap-unthreaded" key else
   let hs : List B := if anyH then (match x.hLoc with | some h => [B.var h] | none => []) else []
   pure (B.caseF sv (impls.map fun (callee, _) => (1, fun ns => B.appN callee (ns.map B.var ++ rest ++ hs))))
+
+/-- The function a std item runs for a closure that writes its captures: its environment is in the heap cell `idN`; it
+reads the environment out, runs the closure's code, writes the final environment back and returns the result with the
+heap (`A1 -> .. -> An -> Heap -> (R, Heap)`). -/
+def stateLam (cellGet cellSet : B) (idN : Nat) (code : B) (cloH : Bool) (its : List NTy) (ot : NTy) : B :=
+  let its' := if its.isEmpty then [Noema.Ty.unit] else its
+  let names := (List.range its'.length).map (· + 3000201)
+  let hN := 3000200
+  let cargs : List B := [B.var 3000210] ++ (if its.isEmpty then [B.lit (.lit .unit)] else names.map B.var)
+  let afterCall : B → B := fun hB =>
+    B.caseOf (B.appN cellSet [B.var idN, B.var 3000213, hB]) [([3000214, 3000215],
+      B.con (tupleName 2) [ot, heapTy] 0 [B.var 3000212, B.var 3000215])]
+  let body : B :=
+    B.caseOf (B.appN cellGet [B.var idN, B.var hN]) [([3000210, 3000211],
+      if cloH then
+        B.caseOf (B.appN code (cargs ++ [B.var 3000211])) [([3000212, 3000213, 3000216], afterCall (B.var 3000216))]
+      else
+        B.caseOf (B.appN code cargs) [([3000212, 3000213], afterCall (B.var 3000211))])]
+  let rec lam : List (Nat × NTy) → B
+    | [] => body
+    | (n, t) :: rest =>
+      B.fnNamed n t (match rest with | [] => NTy.tuple [ot, heapTy] | _ => curryTy (rest.map (·.2)) (NTy.tuple [ot, heapTy])) (lam rest)
+  lam ((names.zip its') ++ [(hN, heapTy)])
+
+/-- A pure function as the heap-threading function a `@heap` model expects: `fun a.. hp => (f a.., hp)`. -/
+def wrapPure (e : B) (ty : NTy) : B :=
+  let (ins, out) := uncurryTy ty
+  let ins' := if ins.isEmpty then [Noema.Ty.unit] else ins
+  let names := (List.range ins'.length).map (· + 3000231)
+  let hN := 3000230
+  let call := if ins.isEmpty then B.appN e [B.lit (.lit .unit)] else B.appN e (names.map B.var)
+  let body := B.con (tupleName 2) [out, heapTy] 0 [call, B.var hN]
+  let rec lam : List (Nat × NTy) → B
+    | [] => body
+    | (n, t) :: rest =>
+      B.fnNamed n t (match rest with | [] => NTy.tuple [out, heapTy] | _ => curryTy (rest.map (·.2)) (NTy.tuple [out, heapTy])) (lam rest)
+  lam ((names.zip ins') ++ [(hN, heapTy)])
+
+/-- Allocate one cell per environment, threading the heap: `k` gets the ids and the heap after the last. -/
+def allocChain : List (B × B) → Nat → B → (B → B) → B
+  | [], _, h, k => k h
+  | (newR, env) :: rest, s, h, k =>
+    let idN := 3000400 + 2 * s
+    B.caseOf (B.appN newR [env, h]) [([idN, idN + 1], allocChain rest (s + 1) (B.var (idN + 1)) k)]
+
+/-- Read every cell back: `k` gets the final environments and the heap after the last read. -/
+def readChain : List (B × Nat) → Nat → B → (List B → B → B) → B
+  | [], _, h, k => k [] h
+  | (getR, idN) :: rest, s, h, k =>
+    let eN := 3000500 + 2 * s
+    B.caseOf (B.appN getR [B.var idN, h]) [([eN, eN + 1], readChain rest (s + 1) (B.var (eN + 1)) (fun es h' => k (B.var eN :: es) h'))]
+
+
+/-- A call of a std item with a closure that writes its captures, or with an iterator that holds one, as a call of its
+`@heap` model (`NAMING.md`). -/
+def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (kinds : List Bool) (heapClos : List Bool) (vtys : List NTy)
+    (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) : Tr Plan := do
+  let hl ← match x.hLoc with | some h => pure h | none => refuse "call:heap-unthreaded" di.path
+  let some dt := destTy | refuse "call:fnmut-argument" (di.path ++ ": result type")
+  let ms ← (x.t.w.models.get? (defName di ++ "@heap")).elim (refuse "call:model-mismatch" (di.path ++ "@heap")) pure
+  let _ := targs
+  let (doms, _) := uncurryTy ms.ty
+  let d := if doms.length > args.length + 1 then doms.length - (args.length + 1) else 0
+  let isOut ← args.mapM fun o => do pure (isOutTy x.t (← opTy x o))
+  -- one cell per closure that writes its captures
+  let mut news : List (B × B) := []
+  let mut gets : List (B × Nat) := []
+  let mut envTys : List NTy := []
+  let mut es : List B := []
+  let mut atys : List NTy := []
+  let mut s := 0
+  let mut cellOfArg : List (Nat × Nat) := []
+  for (o, k) in args.zipIdx do
+    if kinds.getD k false then
+      let cty := callableTy x (← opTy x o)
+      match x.ty? cty with
+      | some (.closure cd a) =>
+        let cloH := closureHeap x.t cd
+        let some (ins, out) := closureSig? x.t a | refuse "call:fnmut-adapter" "closure signature"
+        let its ← tysTr x.t 64 ins
+        let ot ← tyTr x.t 64 out
+        let envTy ← upvarsTr x.t 64 a
+        let key ← cellKeyOf x.t "Cell" cty
+        let code ← closureCode x cd a
+        let envV ← opTr x o
+        let its' := if its.isEmpty then [Noema.Ty.unit] else its
+        let ref := fun (op : String) => B.ref (cellOpName op key.key) []
+        let idN := 3000400 + 2 * s
+        news := news ++ [(ref "new", envV)]
+        gets := gets ++ [(ref "get", idN)]
+        envTys := envTys ++ [envTy]
+        cellOfArg := cellOfArg ++ [(k, s)]
+        es := es ++ [stateLam (ref "get") (ref "set") idN code cloH its ot]
+        atys := atys ++ [curryTy (its' ++ [heapTy]) (NTy.tuple [ot, heapTy])]
+        s := s + 1
+      | _ => refuse "call:fnmut-argument" (di.path ++ ": not a closure")
+    else
+      let isHC := heapClos.getD k false
+      let mut e ← (if isHC then opTr x o else argTr x o false)
+      let mut ty := vtys.getD k Noema.Ty.unit
+      -- a pure iterator is lifted to the heap-threading kind, a pure function is wrapped
+      match ty with
+      | .adt "rust.std.h.Iter" [t] =>
+        e := B.app (B.ref "rust.std.h.iter_lift" [heapTy, t]) e
+        ty := .adt "rust.std.h.IterH" [heapTy, t]
+      | .arrow _ [] _ =>
+        if isHC then pure () else
+        match doms[d + k]? with
+        | some (.arrow _ [] (.arrow _ [] (.adt _ [_, _]))) =>
+          e := wrapPure e ty
+          let (ins, out) := uncurryTy ty
+          ty := curryTy ((if ins.isEmpty then [Noema.Ty.unit] else ins) ++ [heapTy]) (NTy.tuple [out, heapTy])
+        | _ => pure ()
+      | _ => pure ()
+      es := es ++ [e]
+      atys := atys ++ [ty]
+  let outVals0 := (List.range args.length).filterMap fun k => if isOut.getD k false && !(kinds.getD k false) then some (vtys.getD k Noema.Ty.unit) else none
+  -- the environment is read back when the call returns, so the closure must not live on in the result (a lazy
+  -- iterator): such a call needs the cell to live as long as the closure does
+  if s > 0 && ((dt.fmt.splitOn "IterH").length > 1 || (outVals0.any fun t => (t.fmt.splitOn "IterH").length > 1)) then
+    refuse "call:closure-escapes" di.path
+  let hFinal : B := if s == 0 then B.var hl else B.var (3000400 + 2 * (s - 1) + 1)
+  -- the in-out arguments that are not closures come back from the model
+  let outIdx := (List.range args.length).filter fun k => isOut.getD k false && !(kinds.getD k false)
+  let outVals := outIdx.map fun k => vtys.getD k Noema.Ty.unit
+  let retTy := NTy.tuple (dt :: outVals ++ [heapTy])
+  let some mexp ← modelCall x di (atys ++ [heapTy]) (some retTy) (es ++ [hFinal]) "@heap"
+    | refuse "call:model-mismatch" (di.path ++ "@heap")
+  let m := outIdx.length + 2
+  let rNames := (List.range m).map (3000600 + ·)
+  let hpN := 3000600 + m - 1
+  let compOf : List (Nat × Nat) → List NTy → Nat → Nat → List B → List B → List NTy → List B × List NTy := fun _ _ _ _ _ _ _ => ([], [])
+  let _ := compOf
+  -- the components after the result, in argument order
+  let mut compTys : List NTy := []
+  let mut outJ := 0
+  let mut cellJ := 0
+  let mut order : List (Bool × Nat) := []   -- (closure?, index)
+  for k in [0:args.length] do
+    if kinds.getD k false then
+      order := order ++ [(true, cellJ)]
+      compTys := compTys ++ [envTys.getD cellJ Noema.Ty.unit]
+      cellJ := cellJ + 1
+    else if isOut.getD k false then
+      order := order ++ [(false, outJ)]
+      compTys := compTys ++ [vtys.getD k Noema.Ty.unit]
+      outJ := outJ + 1
+  if order.length != mutArgs.length then refuse "call:mut-reference-argument" (di.path ++ ": in-out arguments")
+  let body : B := allocChain news 0 (B.var hl) fun _ =>
+    B.caseOf mexp [(rNames,
+      readChain gets 0 (B.var hpN) fun envs h3 =>
+        B.con (tupleName (order.length + 2)) (dt :: compTys ++ [heapTy]) 0
+          (B.var 3000600 :: (order.map fun (isC, j) => if isC then envs.getD j (B.var 0) else B.var (3000601 + j)) ++ [h3]))]
+  pure { expr := body, comps := mutArgs ++ [[(⟨hl, []⟩, id)]] }
 
 def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) (destTy : Option NTy := none) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
@@ -650,6 +874,11 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
   match res with
   | .item d targs =>
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    match aliasHome? x res args with
+    | some h => do
+      -- the returned `&mut` is a place of the argument: its value is that place's
+      pure { expr := ← readPlace x h, comps := [] }
+    | none =>
     -- a call resolved to the body of a closure: `Fn*::call*(&f, (a, b))`
     if di.kind == 30 && args.length == 2 then
       let sty ← opTy x (args.headD (.runtimeCheck 0))
@@ -663,6 +892,26 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     | _ =>
       if di.kind == 16 then refuse "call:unknown-callee" ("constructor " ++ di.path) else
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
+      -- an item called with a closure that writes its captures, or with an iterator that holds one, has a heap-threading
+      -- model `<item>@heap` (`NAMING.md`).  The environment of each such closure lives in a cell of the heap while the item
+      -- runs; its final value comes out of the cell and is assigned to the captured places.
+      let vtys : List NTy := args.map fun o =>
+        match (opTy x o >>= fun i => valTyIx x.t 64 i) with | .ok t => t | .error _ => Noema.Ty.unit
+      let kinds ← args.mapM fun o => do
+        let ty ← opTy x o
+        pure (match x.ty? (callableTy x ty) with
+          | some (.closure cd a) => closureKind? x.t cd a == some 1
+          | _ => false)
+      let itersH := vtys.map fun t => t.fmt.startsWith "rust.std.h.IterH["
+      -- a closure that uses a cell is already a heap-threading function
+      let heapClos ← args.mapM fun o => do
+        let ty ← opTy x o
+        pure (match x.ty? (callableTy x ty) with
+          | some (.closure cd a) => closureKind? x.t cd a != some 1 && closureHeap x.t cd
+          | _ => false)
+      if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
+        heapCall x di targs args kinds heapClos vtys destTy mutArgs
+      else
       let es ← match (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false)) with
         | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
         | .ok es => pure es
@@ -691,6 +940,25 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
             cellKeyOf x.t ho.kind tyArg
         pure (threaded (applyArgs (B.ref (cellOpName ho.op k.key) []) ((if es.isEmpty then [B.lit (.lit .unit)] else es) ++ hArg)))
       | none =>
+      -- `drop(guard)` releases the borrow of its cell, as the drop of a guard does (a model of `mem::drop` is the identity)
+      let guardRel ← if di.display == "std::mem::drop" && args.length == 1 then do
+          let aty ← opTy x (args.headD (.runtimeCheck 0))
+          match x.ty? aty with
+          | some (.adt gd ga) =>
+            match ((x.t.cv.def? gd).bind fun gi => guardDrop? gi.path), ga.reverse.findSome? (fun g => match g with | .ty t => some t | _ => none) with
+            | some (kind, op), some tyArg => pure (some (kind, op, tyArg))
+            | _, _ => pure none
+          | _ => pure none
+        else pure none
+      if let some (kind, op, tyArg) := guardRel then
+        match x.hLoc with
+        | none => refuse "call:heap-unthreaded" "drop of a guard"
+        | some hl =>
+          let k ← cellKeyOf x.t kind tyArg
+          let g ← opTr x (args.headD (.runtimeCheck 0))
+          pure (threaded (B.con (tupleName 2) [Noema.Ty.unit, heapTy] 0
+            [B.lit (.lit .unit), B.appN (B.ref (cellOpName op k.key) []) [g, B.var hl]]))
+      else
       let ts ← gargsTr x.t 64 targs
       let isH := x.t.w.heapBodies.contains di.path
       if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
@@ -902,9 +1170,9 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
         -- writing a local that borrows a place (or holds borrowed fields) also reads the place it writes through to
         let direct : Nat → List Nat := fun l =>
           (match (homes[l]?).bind id with
-            | some (.place h) => [h.loc]
+            | some (.place h) => placeReads h
             | some (.cell _ i) => [i]
-            | none => []) ++ ((fieldHomes.getD l []).map fun (e : Option Nat × Nat × Nat × Place) => e.2.2.2.loc)
+            | none => []) ++ ((fieldHomes.getD l []).flatMap fun (e : Option Nat × Nat × Nat × Place) => placeReads e.2.2.2)
         let wrr : Nat → List Nat := fun l => Id.run do
           let mut seenL : List Nat := []
           let mut work := direct l

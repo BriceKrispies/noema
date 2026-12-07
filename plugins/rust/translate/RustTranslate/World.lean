@@ -265,7 +265,49 @@ structure World where
   /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/
   dyns : Std.HashMap String (Array DynSrc) := {}
 
-def World.ofCrates (cs : Array Crate) : World :=
+/-- Does the body of a closure write to what it captures?  A conservative scan of its statements: a local is tied to
+the captures when it is the environment (local 1) or is assigned from a place of a tied local; a write is an
+assignment through a tied local (a field or a dereference), a mutable borrow of a place of a tied local, or setting a
+discriminant of one.  A closure that does not write needs no state-passing, whatever its kind says. -/
+def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
+  let rooted := fun (tied : List Nat) (p : Place) => tied.contains p.loc
+  let opRooted := fun (tied : List Nat) (o : Operand) => match o with
+    | .copy p | .move p => rooted tied p
+    | _ => false
+  let rvRooted := fun (tied : List Nat) (r : Rvalue) => match r with
+    | .use o | .cast _ o _ | .unary _ o | .repeat_ o _ => opRooted tied o
+    | .ref _ p | .rawPtr _ p | .copyForDeref p | .discriminant p => rooted tied p
+    | .aggregate _ os => os.any (opRooted tied)
+    | .binary _ a c => opRooted tied a || opRooted tied c
+    | _ => false
+  -- tie the locals to the captures, to a fixed point
+  let mut tied : List Nat := [1]
+  for _ in [0:8] do
+    for blk in b.blocks do
+      for st in blk.stmts do
+        match st.kind with
+        | .assign d r => if rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
+        | _ => pure ()
+      match blk.term.kind with
+      | .call _ args d _ _ _ _ => if args.any (opRooted tied) && !tied.contains d.loc then tied := d.loc :: tied
+      | _ => pure ()
+  let mut writes := false
+  for blk in b.blocks do
+    for st in blk.stmts do
+      match st.kind with
+      | .assign d r =>
+        if rooted tied d && !d.projs.isEmpty then writes := true
+        match r with
+        | .ref k p => if k.val ≥ 3 && rooted tied p then writes := true
+        | _ => pure ()
+      | .setDiscriminant p _ => if rooted tied p then writes := true
+      | _ => pure ()
+    match blk.term.kind with
+    | .call _ _ d _ _ _ _ => if rooted tied d && !d.projs.isEmpty then writes := true
+    | _ => pure ()
+  return writes
+
+def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
   let cvs : Array CV := cs.map CV.ofCrate
   let step := fun (acc : Std.HashMap String Loc × Std.HashMap String Loc) (ci : Nat) (c : CV) =>
     let adt := (c.adtDefs.zipIdx).foldl (fun m (p, i) => m.insert p ⟨ci, i⟩) acc.1
@@ -323,7 +365,44 @@ def World.ofCrates (cs : Array Crate) : World :=
         | _ => (false, [])
       let (direct, calls) := b.blocks.foldl (fun (st : Bool × List String) blk =>
         match blk.term.kind with
-        | .call func _ _ _ _ _ res => let (d, c) := calleeOf res func; (st.1 || d, c ++ st.2)
+        | .call func args _ _ _ _ res =>
+          let (d, c) := calleeOf res func
+          -- a closure that writes its captures, passed to a standard-library item: the items take it as a closure that
+          -- threads the heap (`NAMING.md`), so the body threads it
+          let stdCall := match res with
+            | .item cd _ => ((cv.defs[cd]?).map (fun di => di.cls == 2 && !di.path.startsWith "core::ops::function::" && di.kind != 30)).getD false
+            | _ => false
+          let writing := fun (o : Operand) =>
+            match o with
+            | .move p | .copy p =>
+              if !p.projs.isEmpty then false else
+              let cl := (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]?
+              let cl := match cl with
+                | some (.ref _ t) => cv.tys[t]?
+                | o => o
+              match cl with
+              | some (.closure cd2 _) =>
+                match (cv.defs[cd2]?).bind fun di => r.2.get? di.path with
+                | some l => match (cvs[l.crate]?).bind fun c2 => c2.bodies[l.idx]? with
+                  | some cb => bodyWritesCaptures cb
+                  | none => false
+                | none => false
+              | _ => false
+            | _ => false
+          -- a closure passed to a standard-library item that uses a cell makes the caller thread the heap too
+          let closPaths := if !stdCall then [] else args.filterMap fun o =>
+            match o with
+            | .move p | .copy p =>
+              if !p.projs.isEmpty then none else
+              let cl := (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]?
+              let cl := match cl with
+                | some (.ref _ t) => cv.tys[t]?
+                | o => o
+              match cl with
+              | some (.closure cd2 _) => (cv.defs[cd2]?).map (·.path)
+              | _ => none
+            | _ => none
+          (st.1 || d || (heapClosures && stdCall && args.any writing), closPaths ++ c ++ st.2)
         | .drop p _ _ _ =>
           let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
             | some (.adt d _) => match cv.defs[d]? with

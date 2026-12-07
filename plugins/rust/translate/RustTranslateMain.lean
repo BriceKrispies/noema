@@ -33,7 +33,10 @@ initialize stdModels : IO.Ref (Option RustStd.Loaded) ← IO.mkRef none
 
 /-- What the translation needs of each model: the names of its type parameters and its type. -/
 def modelSigs (l : RustStd.Loaded) : Std.HashMap String ModelSig :=
-  l.reg.defs.fold (fun m _ d => m.insert d.id { tparams := d.tparams, ty := d.ty }) {}
+  let m := l.reg.defs.fold (fun m _ d => m.insert d.id { tparams := d.tparams, ty := d.ty }) {}
+  -- the items that share the model of another (`sames`) are definitions only
+  l.defs.foldl (fun (m : Std.HashMap String ModelSig) (id, d) =>
+    if m.contains id then m else m.insert id { tparams := (List.range d.params).map toString, ty := d.ty }) m
 
 def loadAll (files : List String) : IO World := do
   let mut cs : Array RustMir.Crate := #[]
@@ -42,7 +45,7 @@ def loadAll (files : List String) : IO World := do
     match RustMir.decode raw with
     | .ok c => cs := cs.push c
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
-  let w := (World.ofCrates cs).finish
+  let w := (World.ofCrates cs (← stdModels.get).isSome).finish
   match ← stdModels.get with
   | some l => return { w with models := modelSigs l }
   | none => return w
@@ -250,7 +253,7 @@ def planText (cs : List Cand) (limit : Nat) : String := Id.run do
 
 def corpusPlan (out : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
-  let lib := buildLib w
+  let lib := buildLib w (← stdModels.get)
   let (cs, missing) := candidates w lib
   IO.println s!"candidates {cs.length}; excluded for a missing definition {missing.length}"
   let hist := missing.foldl (fun (m : Std.HashMap String Nat) (_, n) => m.insert n (m.getD n 0 + 1)) {}
@@ -260,7 +263,7 @@ def corpusPlan (out : String) (files : List String) : IO UInt32 := do
 
 def corpusRun (plan : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
-  let lib := buildLib w
+  let lib := buildLib w (← stdModels.get)
   let P := lib.program w
   let text ← IO.FS.readFile plan
   let mut sigs : Std.HashMap Nat (String × List String) := {}
@@ -275,7 +278,15 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
       | some (name, ps) =>
         let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
         match lits with
-        | some ls => outLines := outLines.push s!"{i} {" ".intercalate toks} => {callFn P name ls 20000000 (w.heapBodies.contains (name.drop 5).toString)}"
+        | some ls =>
+          let r := callFn P name ls 20000000 (w.heapBodies.contains (name.drop 5).toString)
+          -- a definition that is missing is named (the first one the function reaches)
+          let r := if r == "STUCK unknown definition" then
+              match lib.reach w name with
+              | .error m => r ++ ": " ++ m
+              | .ok _ => r
+            else r
+          outLines := outLines.push s!"{i} {" ".intercalate toks} => {r}"
         | none => outLines := outLines.push s!"{i} {" ".intercalate toks} => BADTOKEN"
       | none => pure ()
     | _ => pure ()
@@ -342,6 +353,11 @@ def main (args : List String) : IO UInt32 := do
   | "typecheck" :: n :: files => typecheck n.toNat! files
   | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
   | "adts" :: files => badAdtsCmd files
+  | "models" :: sub :: files => do
+    let w ← loadAll files
+    for (n, m) in w.models.toList do
+      if (n.splitOn sub).length > 1 then IO.println s!"{n} {m.tparams.length} {m.ty.fmt}"
+    return 0
   | "stdtypes" :: files => stdTypesCmd files
   | "defs" :: sub :: files => defsCmd sub files
   | "why" :: p :: files => whyNonFree p files

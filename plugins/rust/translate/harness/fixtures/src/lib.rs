@@ -235,3 +235,137 @@ pub fn dyn_ref_area(w: u32, h: u32) -> u32 {
     let b: &dyn Shape = &r;
     a.area().wrapping_add(b.area())
 }
+
+// Closures that write their captures, passed to standard-library items (the heap-threading variants, NAMING.md).
+pub fn fm_option_map(a: u32, b: u32) -> u32 {
+    let mut acc = 0u32;
+    let r = if a % 3 == 0 { None } else { Some(a) }.map(|x| {
+        acc = acc.wrapping_add(x);
+        acc.wrapping_add(b)
+    });
+    r.unwrap_or(7).wrapping_add(acc)
+}
+
+pub fn fm_option_and_then(a: u32, b: u32) -> u32 {
+    let mut seen = 0u32;
+    let r = Some(a).and_then(|x| {
+        seen = seen.wrapping_add(x).wrapping_add(1);
+        if x > b { Some(x - b) } else { None }
+    });
+    r.unwrap_or(5).wrapping_add(seen)
+}
+
+pub fn fm_bool_then(a: u32) -> u32 {
+    let mut n = 0u32;
+    let r = (a > 3).then(|| {
+        n = n.wrapping_add(7).wrapping_add(a);
+        n
+    });
+    r.unwrap_or(1).wrapping_add(n)
+}
+
+pub fn fm_unwrap_or_else(a: u32, b: u32) -> u32 {
+    let mut k = 0u32;
+    let o = if a > 5 { Some(a) } else { None };
+    let v = o.unwrap_or_else(|| {
+        k = k.wrapping_add(b).wrapping_add(2);
+        k
+    });
+    v.wrapping_add(k)
+}
+
+pub fn fm_nested(a: u32, b: u32) -> u32 {
+    let mut total = 0u32;
+    let r = Some(a).map(|x| {
+        let inner = (x > b).then(|| {
+            total = total.wrapping_add(x);
+            x
+        });
+        total = total.wrapping_add(1);
+        inner.unwrap_or(0)
+    });
+    r.unwrap_or(9).wrapping_add(total)
+}
+
+// Returned `&mut`: a place of the argument.
+pub fn rm_slice_deref_mut(a: u32, b: u32) -> u32 {
+    let mut v = vec![a, b, 3];
+    {
+        let s: &mut [u32] = &mut v;
+        s[1] = s[1].wrapping_add(9);
+    }
+    v[1].wrapping_add(v[0])
+}
+
+pub fn rm_index_mut(a: u32, i: u32) -> u32 {
+    let mut v = vec![a, 2, 3];
+    let j = (i % 3) as usize;
+    v[j] = v[j].wrapping_add(a);
+    v[j]
+}
+
+pub fn rm_array_index_mut(a: u32, i: u32) -> u32 {
+    let mut v = [a, 2, 3, 4];
+    let j = (i % 4) as usize;
+    v[j] = v[j].wrapping_mul(3);
+    v[0].wrapping_add(v[j])
+}
+
+pub struct Holder {
+    n: u32,
+    m: u32,
+}
+
+impl Holder {
+    fn n_mut(&mut self) -> &mut u32 {
+        &mut self.n
+    }
+}
+
+pub fn rm_getter(a: u32, b: u32) -> u32 {
+    let mut h = Holder { n: a, m: b };
+    *h.n_mut() = h.n_mut().wrapping_add(5);
+    h.n.wrapping_add(h.m)
+}
+
+// Closures that write their captures, run by an iterator consumer (the iterator is lifted to the heap-threading kind).
+fn small_vec(n: u8) -> Vec<u32> {
+    let mut v = Vec::new();
+    let mut i = 0u32;
+    while i < (n as u32 % 6) {
+        v.push(i.wrapping_mul(7).wrapping_add(1));
+        i += 1;
+    }
+    v
+}
+
+pub fn fm_iter_for_each(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut s = 0u32;
+    let mut c = 0u32;
+    v.iter().for_each(|x| {
+        c += 1;
+        s = s.wrapping_add(x.wrapping_mul(c));
+    });
+    s.wrapping_add(c)
+}
+
+pub fn fm_iter_fold(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let r = v.iter().fold(5u32, |a, x| {
+        calls += 1;
+        a.wrapping_mul(3).wrapping_add(*x)
+    });
+    r.wrapping_add(calls)
+}
+
+pub fn fm_iter_any(n: u8, t: u32) -> u32 {
+    let v = small_vec(n);
+    let mut seen = 0u32;
+    let hit = v.iter().any(|x| {
+        seen += 1;
+        *x > t % 40
+    });
+    seen.wrapping_mul(2).wrapping_add(hit as u32)
+}

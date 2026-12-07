@@ -9,8 +9,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 RHO="$1"; NMRX="$2"; OUT=out/agreement; mkdir -p "$OUT/corpus" "$OUT/rho"
 W="$(cygpath -m "$PWD")"; WOUT="$(cygpath -w "$PWD/$OUT")"
-scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --rw "$OUT/corpus" -- \
-  corpus-plan "$W/$OUT/corpus/plan.txt" "$NMRX"/*.nmrx
+STDARG=""; STDRO=""
+if [ -n "${NOEMA_STD:-}" ]; then STDARG="--std $NOEMA_STD"; STDRO="--ro $NOEMA_STD"; fi
+scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --rw "$OUT/corpus" $STDRO -- \
+  $STDARG corpus-plan "$W/$OUT/corpus/plan.txt" "$NMRX"/*.nmrx
 cp "$RHO/Cargo.toml" "$RHO/Cargo.lock" "$OUT/rho/"; cp -r "$RHO/crates" "$RHO/modules" "$OUT/rho/"
 # the fixture crate (&mut, cells, closures, trait objects); NMRX_DIR holds its export, nyn_fixtures.lib.nmrx
 mkdir -p "$OUT/rho/crates/nyn-fixtures"; cp -r plugins/rust/translate/harness/fixtures/Cargo.toml plugins/rust/translate/harness/fixtures/src "$OUT/rho/crates/nyn-fixtures/"
@@ -19,6 +21,11 @@ python plugins/rust/translate/harness/gen_harness.py "$OUT/corpus/plan.txt" "$OU
     cargo +nightly-2026-04-16 build --release --offline -p noema-harness )
 .lake/build/bin/noema-sandbox-demo.exe "$WOUT\target\release\noema-harness.exe" --grant-r "$WOUT\corpus" \
   --mem 8000000000 --cpu 600000 --wall 300000 -- "$WOUT\corpus\plan.txt" | grep -v '^EXIT' | tr -d '\r' > "$OUT/rust.txt"
-scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --ro "$OUT/corpus" -- \
-  corpus-run "$W/$OUT/corpus/plan.txt" "$NMRX"/*.nmrx | grep -v '^EXIT' | tr -d '\r' > "$OUT/lean.txt"
-diff "$OUT/rust.txt" "$OUT/lean.txt" && echo "AGREE: $(wc -l < "$OUT/rust.txt") cases"
+NOEMA_WALL_MS=2400000 scripts/rustmir-sandboxed.sh noema-rust-translate --ro "$NMRX" --ro "$OUT/corpus" $STDRO -- \
+  $STDARG corpus-run "$W/$OUT/corpus/plan.txt" "$NMRX"/*.nmrx | grep -v '^EXIT' | tr -d '\r' > "$OUT/lean.txt"
+# a function the harness cannot call (not public) is reported NOFN by the Rust side: its cases are not comparable
+awk '$NF=="NOFN"{print $1}' "$OUT/rust.txt" | sort -u > "$OUT/nofn.txt"
+echo "not callable from the harness: $(wc -l < "$OUT/nofn.txt") functions, $(awk '$NF=="NOFN"' "$OUT/rust.txt" | wc -l) cases (not compared)"
+awk 'NR==FNR{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/rust.txt" > "$OUT/rust.cmp.txt"
+awk 'NR==FNR{skip[$1]=1; next} !($1 in skip)' "$OUT/nofn.txt" "$OUT/lean.txt" > "$OUT/lean.cmp.txt"
+diff "$OUT/rust.cmp.txt" "$OUT/lean.cmp.txt" && echo "AGREE: $(wc -l < "$OUT/rust.cmp.txt") cases"

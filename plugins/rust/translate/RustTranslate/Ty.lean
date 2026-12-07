@@ -231,48 +231,6 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
 /-- The type carries a `&mut` (see `tyCarries`). -/
 def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 
-/-- Does the body of a closure write to what it captures?  A conservative scan of its statements: a local is tied to
-the captures when it is the environment (local 1) or is assigned from a place of a tied local; a write is an
-assignment through a tied local (a field or a dereference), a mutable borrow of a place of a tied local, or setting a
-discriminant of one.  A closure that does not write needs no state-passing, whatever its kind says. -/
-def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
-  let rooted := fun (tied : List Nat) (p : Place) => tied.contains p.loc
-  let opRooted := fun (tied : List Nat) (o : Operand) => match o with
-    | .copy p | .move p => rooted tied p
-    | _ => false
-  let rvRooted := fun (tied : List Nat) (r : Rvalue) => match r with
-    | .use o | .cast _ o _ | .unary _ o | .repeat_ o _ => opRooted tied o
-    | .ref _ p | .rawPtr _ p | .copyForDeref p | .discriminant p => rooted tied p
-    | .aggregate _ os => os.any (opRooted tied)
-    | .binary _ a c => opRooted tied a || opRooted tied c
-    | _ => false
-  -- tie the locals to the captures, to a fixed point
-  let mut tied : List Nat := [1]
-  for _ in [0:8] do
-    for blk in b.blocks do
-      for st in blk.stmts do
-        match st.kind with
-        | .assign d r => if rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
-        | _ => pure ()
-      match blk.term.kind with
-      | .call _ args d _ _ _ _ => if args.any (opRooted tied) && !tied.contains d.loc then tied := d.loc :: tied
-      | _ => pure ()
-  let mut writes := false
-  for blk in b.blocks do
-    for st in blk.stmts do
-      match st.kind with
-      | .assign d r =>
-        if rooted tied d && !d.projs.isEmpty then writes := true
-        match r with
-        | .ref k p => if k.val ≥ 3 && rooted tied p then writes := true
-        | _ => pure ()
-      | .setDiscriminant p _ => if rooted tied p then writes := true
-      | _ => pure ()
-    match blk.term.kind with
-    | .call _ _ d _ _ _ _ => if rooted tied d && !d.projs.isEmpty then writes := true
-    | _ => pure ()
-  return writes
-
 /-- Does the closure `d` write to its captures? -/
 def closureWrites (c : TCtx) (d : Nat) : Bool :=
   match (c.cv.def? d).bind fun di => c.w.body.get? di.path with
@@ -396,7 +354,11 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .array e _ => do pure (.array (← tyTr c fuel e))
       | .pattern _ => refuse "type:pattern"
       | .slice e => do pure (.array (← tyTr c fuel e))
-      | .rawPtr _ _ => refuse "type:raw-pointer"
+      | .rawPtr _ e =>
+        -- a pointer to a slice or a string, which only measures it (`&raw const (fake) *s`, `PtrMetadata`), is its value
+        match c.cv.tys[e]? with
+        | some (.slice _) | some .str => tyTr c fuel e
+        | _ => refuse "type:raw-pointer"
       | .ref isMut e =>
         -- a `&mut` is only translated at the top of a local, a parameter or a captured value (`valTyIx`); nested in a
         -- type it is a stored reference, which the in-out rules do not cover
@@ -620,6 +582,20 @@ def iterPaths : List String :=
    "alloc::collections::btree::map::Range", "alloc::collections::btree::map::Keys",
    "alloc::collections::btree::map::Values", "alloc::collections::btree::map::IntoValues"]
 
+/-- An iterator type that holds a closure which writes its captures (directly or through the iterators it adapts): the
+models run it as an `IterH`, whose steps thread the heap (`NAMING.md`, `@heap`). -/
+def iterStateful (c : TCtx) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.closure cd a) => closureKind? c cd a == some 1
+    | some (.ref _ t) => iterStateful c f t
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path) with
+      | some p => iterPaths.contains p && a.any fun g => match g with | .ty t => iterStateful c f t | _ => false
+      | none => false
+    | _ => false
+
 /-- A standard-library algebraic type the models represent otherwise (`NAMING.md`, the types table).  `none` when the
 type is its own algebraic type, or when the models are not linked. -/
 def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NTy)
@@ -643,7 +619,9 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     | "core::fmt::Arguments" => pure (some (.adt "rust.std.h.Arguments" []))
     | "core::fmt::rt::Argument" => pure (some (.adt "rust.std.h.Argument" []))
     | _ =>
-      if iterPaths.contains p then do pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
+      if iterPaths.contains p then do
+        if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
       else pure none
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
