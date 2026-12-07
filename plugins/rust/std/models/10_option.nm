@@ -1,0 +1,4 @@
+(def "std::option::Option::<T>::map" Option.map (T U) (-> (Option T) (-> T U) (Option U))
+  (lam (o f) (case o (None (None)) (Some (x) (Some (f x))))))
+(def "std::option::Option::<T>::is_some" Option.is_some (T) (-> (Option T) bool)
+  (lam (o) (case o (None false) (Some (x) true))))

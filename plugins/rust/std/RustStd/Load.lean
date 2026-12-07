@@ -1,0 +1,216 @@
+import RustStd.Elab
+import Noema.Core.Machine
+import Noema.Graph.Object
+/-!
+# Loading the models (WG-6442)
+
+`load` takes the forms of every model file and produces the types and definitions they declare, as kernel
+objects:
+
+* `(type "census path" Short (T..) (Ctor field..)..)` declares an algebraic type; `(type Helper (T..) ..)`
+  declares a helper type that belongs to no census item.
+* `(def "census path" [short] (T..) TYPE BODY)` defines the model of a standard-library item; the type
+  parameters of the item are the `(T..)`.  `(def helper (T..) TYPE BODY)` defines a helper.
+* `(same "path" "other path")` and `(sames ("p1" "p2"..) "other path")` model items whose behaviour is
+  exactly that of another model (the items of a family that differ only in the Rust type they are written for).
+* `(refuse "path" "reason")` records a named refusal: the item is not modelled, and why.
+
+Identities: a census path `P` becomes the definition (or type) `rust.std:P`; a helper `h` becomes `rust.std.h.h`.
+-/
+namespace RustStd
+open Noema
+
+structure Loaded where
+  reg : Reg
+  types : List (TypeId × TypeDecl)
+  defs : List (DefId × DefDecl)
+  /-- Source names of the definitions that model census items (census path), or the helper's name. -/
+  census : List String
+  refusals : List (String × String)
+
+def itemId (nameSx : Sx) : Except String (String × Bool) :=
+  match nameSx with
+  | .str p => .ok ("rust.std:" ++ p, true)
+  | .atom a => .ok ("rust.std.h." ++ a, false)
+  | _ => .error "a model name is a quoted census path or an atom"
+
+def tparamNames (sx : Sx) : Except String (List String) :=
+  match sx with
+  | .list xs =>
+    xs.mapM fun x => match x with
+      | .atom a => .ok a
+      | _ => .error "type parameters are atoms"
+  | _ => .error "expected a list of type parameters"
+
+structure TypeForm where
+  name : Sx
+  short : String
+  params : List String
+  ctors : List (String × List Sx)
+
+def parseTypeForm (rest : List Sx) : Except String TypeForm := do
+  let some name := rest.head? | throw "(type name ...)"
+  let rest := rest.tail
+  let (short, rest) ← match name, rest with
+    | .str _, .atom s :: more => pure (s, more)
+    | .atom a, _ => pure (a, rest)
+    | _, _ => throw "(type \"path\" Short (params) ctors...)"
+  let some ps := rest.head? | throw "(type ... (params) ctors...)"
+  let params ← tparamNames ps
+  let ctors ← rest.tail.mapM fun c => match c with
+    | .list (.atom n :: fs) => .ok (n, fs)
+    | _ => .error s!"bad constructor {c.fmt}"
+  pure { name, short, params, ctors }
+
+structure DefForm where
+  name : Sx
+  short : Option String
+  params : List String
+  ty : Sx
+  body : Sx
+
+def parseDefForm (rest : List Sx) : Except String DefForm := do
+  let some name := rest.head? | throw "(def name ...)"
+  match rest.tail with
+  | .atom s :: ps :: ty :: body :: [] => do
+    pure { name, short := some s, params := ← tparamNames ps, ty, body }
+  | ps :: ty :: body :: [] => do
+    pure { name, short := none, params := ← tparamNames ps, ty, body }
+  | _ => throw s!"(def name [short] (params) type body): {name.fmt}"
+
+/-- The registry after the types, then after the definition signatures. -/
+def collectTypes (forms : List Sx) : Except String Reg := do
+  -- pass one: names, arities and constructor names, so that field types may refer to any type
+  let mut reg : Reg := {}
+  let mut parsed : List (TypeForm × String) := []
+  for f in forms do
+    match f with
+    | .list (.atom "type" :: rest) =>
+      let tf ← parseTypeForm rest
+      let (id, _) ← itemId tf.name
+      let ti : TInfo := { id, decl := { arity := tf.params.length, ctors := tf.ctors.map fun (n, _) => { name := n, fields := [] } },
+                          ctorNames := tf.ctors.map (·.1) }
+      if reg.types.contains tf.short then throw s!"duplicate type name {tf.short}"
+      reg := { reg with types := reg.types.insert tf.short ti, typeIds := reg.typeIds.insert id ti }
+      parsed := parsed ++ [(tf, id)]
+    | _ => pure ()
+  -- pass two: the field types
+  for (tf, id) in parsed do
+    let mut ctors : List CtorDecl := []
+    for (n, fs) in tf.ctors do
+      let ftys ← fs.mapM (parseTy reg tf.params 64)
+      ctors := ctors ++ [{ name := n, fields := ftys }]
+    let ti : TInfo := { id, decl := { arity := tf.params.length, ctors }, ctorNames := tf.ctors.map (·.1) }
+    reg := { reg with types := reg.types.insert tf.short ti, typeIds := reg.typeIds.insert id ti }
+  -- constructor names
+  let mut cs : Std.HashMap String (TInfo × Nat) := {}
+  for (_, ti) in reg.types.toList do
+    let mut k := 0
+    for n in ti.ctorNames do
+      if cs.contains n then throw s!"constructor name {n} is used by two types"
+      cs := cs.insert n (ti, k)
+      k := k + 1
+  pure { reg with ctors := cs }
+
+def collectDefs (reg : Reg) (forms : List Sx) : Except String Reg := do
+  let mut reg := reg
+  for f in forms do
+    match f with
+    | .list (.atom "def" :: rest) =>
+      let df ← parseDefForm rest
+      let (id, _) ← itemId df.name
+      let ty ← parseTy reg df.params 64 df.ty
+      let info : DInfo := { id, params := df.params.length, ty }
+      let key := match df.name with | .str p => "@" ++ p | .atom a => a | _ => ""
+      if reg.defs.contains key then throw s!"duplicate definition {key}"
+      reg := { reg with defs := reg.defs.insert key info }
+      if let some s := df.short then
+        if reg.defs.contains s then throw s!"duplicate short name {s}"
+        reg := { reg with defs := reg.defs.insert s info }
+    | .list (.atom "same" :: .str p :: .str q :: []) =>
+      let some d := reg.defs.get? ("@" ++ q) | throw s!"(same \"{p}\" \"{q}\"): {q} is defined later or not at all"
+      reg := { reg with defs := reg.defs.insert ("@" ++ p) { d with id := "rust.std:" ++ p } }
+    | .list (.atom "sames" :: .list ps :: .str q :: []) =>
+      let some d := reg.defs.get? ("@" ++ q) | throw s!"(sames .. \"{q}\"): defined later or not at all"
+      for p in ps do
+        match p with
+        | .str p => reg := { reg with defs := reg.defs.insert ("@" ++ p) { d with id := "rust.std:" ++ p } }
+        | _ => throw "sames: paths are strings"
+    | _ => pure ()
+  pure reg
+
+/-- Elaborates one definition and re-checks nothing: the kernel check is done on the whole set. -/
+def elabDef (reg : Reg) (df : DefForm) : Except String DefDecl := do
+  let ty ← parseTy reg df.params 64 df.ty
+  let r := (elabE reg 400 [] (some ty) df.body).run {}
+  match r with
+  | .error e => throw e
+  | .ok ((e, t), st) =>
+    let res := (do unify 64 ty t : M Unit).run st
+    match res with
+    | .error e => throw s!"the body has type {zonkPure st.sol t}, the declared type is {ty}: {e}"
+    | .ok ((), st) =>
+      let g := zonkPure st.sol
+      let e := mapExprTy g e
+      if exprHasMeta e then throw "a type argument could not be inferred; use (inst NAME (T..) args..) or (the T e)"
+      pure { params := df.params.length, ty, body := e }
+
+def load (forms : List Sx) : Except String Loaded := do
+  let reg ← collectTypes forms
+  let reg ← collectDefs reg forms
+  let mut types : List (TypeId × TypeDecl) := []
+  for (_, ti) in reg.types.toList do
+    types := types ++ [(ti.id, ti.decl)]
+  let mut defs : List (DefId × DefDecl) := []
+  let mut census : List String := []
+  let mut refusals : List (String × String) := []
+  for f in forms do
+    match f with
+    | .list (.atom "def" :: rest) =>
+      let df ← parseDefForm rest
+      let (id, isCensus) ← itemId df.name
+      match elabDef reg df with
+      | .ok d =>
+        defs := defs ++ [(id, d)]
+        if isCensus then census := census ++ [match df.name with | .str p => p | _ => ""]
+      | .error e => throw s!"{df.name.fmt}: {e}"
+    | .list (.atom "same" :: .str p :: .str q :: []) =>
+      let some d := reg.defs.get? ("@" ++ q) | throw "same: unknown"
+      let targs := (List.range d.params).map Ty.tvar
+      defs := defs ++ [("rust.std:" ++ p, { params := d.params, ty := d.ty, body := .ref d.id targs })]
+      census := census ++ [p]
+    | .list (.atom "sames" :: .list ps :: .str q :: []) =>
+      let some d := reg.defs.get? ("@" ++ q) | throw "sames: unknown"
+      let targs := (List.range d.params).map Ty.tvar
+      for p in ps do
+        match p with
+        | .str p =>
+          defs := defs ++ [("rust.std:" ++ p, { params := d.params, ty := d.ty, body := .ref d.id targs })]
+          census := census ++ [p]
+        | _ => pure ()
+    | .list (.atom "refuse" :: .str p :: .str why :: []) => refusals := refusals ++ [(p, why)]
+    | .list (.atom "refuse" :: .list ps :: .str why :: []) =>
+      for p in ps do
+        match p with
+        | .str p => refusals := refusals ++ [(p, why)]
+        | _ => pure ()
+    | .list (.atom "type" :: _) => pure ()
+    | other => throw s!"unknown top-level form {(other.fmt).take 60}"
+  for (_, ti) in reg.types.toList do
+    match ti.id.dropPrefix? "rust.std:" with
+    | some p => census := census ++ [p.toString]
+    | none => pure ()
+  pure { reg, types, defs, census, refusals }
+
+/-- The kernel program of a loaded model set (hash-map lookups). -/
+def Loaded.program (l : Loaded) : Program :=
+  let ts : Std.HashMap TypeId TypeDecl := l.types.foldl (fun m (i, d) => m.insert i d) {}
+  let ds : Std.HashMap DefId DefDecl := l.defs.foldl (fun m (i, d) => m.insert i d) {}
+  { type? := fun i => ts.get? i, eff? := fun _ => none, def? := fun i => ds.get? i }
+
+def Loaded.snapshot (l : Loaded) : Snapshot :=
+  let entries : List (ObjId × SemObject) :=
+    (l.types.map fun (i, d) => (i, SemObject.type d)) ++ (l.defs.map fun (i, d) => (i, SemObject.defn d))
+  ⟨entries.toArray.qsort (fun a b => a.1 < b.1) |>.toList⟩
+
+end RustStd

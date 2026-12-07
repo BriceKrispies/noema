@@ -1,0 +1,10 @@
+; Core data types of the models (WG-6442).  See NAMING.md for the representation of Rust types.
+
+(type "std::option::Option" Option (T) (None) (Some T))
+(type "std::result::Result" Result (T E) (Ok T) (Err E))
+(type "std::cmp::Ordering" Ordering () (Less) (Equal) (Greater))
+
+; tuples: the constructor of an n-tuple is Tn
+(type Tuple2 (A B) (T2 A B))
+(type Tuple3 (A B C) (T3 A B C))
+(type Tuple4 (A B C D) (T4 A B C D))
