@@ -169,7 +169,7 @@ try {
     $a = @($Exe, '--grant-r', $World, '--grant-r', $Spv, '--grant-r', $inDir, '--grant-w', $inst, '--grant-w', $outDir)
     foreach ($d in ($Stage -split ';' | Where-Object { $_ })) { $a += @('--stage', $d) }
     # the baked light transfer (WG-6538): read by the program once; its sandbox grant is that one file
-    if ($LightRt) { $a += @('--grant-r', $LightRt) }
+    if ($LightRt) { $a += @('--grant-r', (Split-Path -Parent $LightRt)) }   # the sandbox grants directories; render.poses checks the directory holds only this file
     $wallMs = [UInt64]($TimeoutMin * 60000 - 30000)
     $a += @('--mem', "$MemBytes", '--cpu', "$CpuMs", '--wall', "$wallMs", '--profile', $profile, '--')
     if ($PipeProbe) { $a += @('pipe', "\\.\pipe\$pipeName") }

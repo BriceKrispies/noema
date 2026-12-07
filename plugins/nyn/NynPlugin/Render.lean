@@ -61,6 +61,12 @@ def lightRtArg (p : J) : Step (Option System.FilePath) := do
     unless (System.FilePath.mk s).isAbsolute do throw (eParams, "lightRt must be an absolute path", .null)
     let f ← argPath p "lightRt"
     if ← f.isDir then throw (eParams, s!"lightRt {f} is a directory, not a file", .null)
+    -- the sandbox grants directories only, so the file's directory is granted: it must hold that file and nothing
+    -- else, so the grant is exactly the one file
+    let some dir := f.parent | throw (eParams, s!"lightRt {f} has no directory", .null)
+    let others := (← dir.readDir).filter (·.path.fileName != f.fileName)
+    unless others.isEmpty do
+      throw (eParams, s!"lightRt {f}: its directory must hold only that file (the sandbox grants directories); found {others.size} other entries", .null)
     pure (some f)
   | some _ => throw (eParams, "lightRt must be a string", .null)
 
@@ -224,7 +230,7 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
     | _ => none
   let cfg : Harness.Config := {
     name := "render", repo, out := explicitOut,
-    launcher, exe, readGrants := [world, spv] ++ lightRt.toList, inputs := [(ncamName, ncam), (sceneName, scene)], stage,
+    launcher, exe, readGrants := [world, spv] ++ (lightRt.toList.filterMap (·.parent)), inputs := [(ncamName, ncam), (sceneName, scene)], stage,
     memBytes := mem, cpuMs, timeoutMin, gpuLock := useLock, mode,
     answerPrefixes := ["status ", "pose ", "runs ", "request_s "],
     answerOk := fun answer => answer.any (·.startsWith "status ok"),
