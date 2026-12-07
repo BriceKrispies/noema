@@ -116,7 +116,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
  * the stack of the main thread (scanned from the current frame up to the outermost one,
  * nrt_stack_base) and the cells registered with nrt_root.  A word that points into an allocated block,
  * at its start or inside it, keeps the block.  Nothing moves, so the generated code needs no support.
- * Collection runs when the bytes allocated since the last one pass max(256 MiB, live bytes); the
+ * Collection runs when the bytes allocated since the last one pass max(64 MiB, live bytes); the
  * decoder of the run-time input runs with collection inhibited (its partial values are not roots). */
 #include <setjmp.h>
 #ifdef _WIN32
@@ -124,7 +124,7 @@ static void die(const char *m) { fprintf(stderr, "noema runtime: %s\n", m); nrt_
 #endif
 
 #ifndef NRT_GC_BYTES
-#define NRT_GC_BYTES ((size_t)256 << 20)
+#define NRT_GC_BYTES ((size_t)64 << 20)
 #endif
 #define GC_CHUNK ((size_t)1 << 20)
 #define GC_MAXSMALL 16384
@@ -176,7 +176,17 @@ static size_t gc_footprint(void) {
   for (i = 0; i < gc_nlarge; i++) fp += gc_large[i].n;
   return fp;
 }
+#ifdef NRT_ALLOC_STATS
+static unsigned long long as_n[16], as_b[16];
+#define AS_NOTE(k, bytes) (as_n[k]++, as_b[k] += (bytes))
+#else
+#define AS_NOTE(k, bytes) ((void)0)
+#endif
 static void gc_stats_report(void) {
+#ifdef NRT_ALLOC_STATS
+  { static const char *nm[] = {"obj","clo","con","arr-data","bytes","other","","","k0","lit","str","bytes","con","clo","cell","arr"}; int i;
+    for (i = 0; i < 16; i++) fprintf(stderr, "ALLOC %-9s count=%llu bytes=%llu\n", nm[i], as_n[i], as_b[i]); }
+#endif
   fprintf(stderr, "NRT-STATS collections=%llu peak_live_bytes=%llu peak_footprint_bytes=%llu peak_stack_bytes=%llu exit_footprint_bytes=%llu\n",
           (unsigned long long)st_ncoll, (unsigned long long)st_peak_live,
           (unsigned long long)st_peak_fp, (unsigned long long)st_peak_stack,
@@ -191,7 +201,11 @@ static void gc_stats_note(uintptr_t stack) {
 }
 
 static void gc_setup(void) {
+#ifdef NRT_ALLOC_STATS
+  atexit(gc_stats_report);
+#else
   if (getenv("NOEMA_RT_STATS") != NULL) atexit(gc_stats_report);
+#endif
   static const size_t extra[] = { 640, 768, 896, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096,
                                   5120, 6144, 7168, 8192, 10240, 12288, 14336, 16384 };
   size_t cls = 0, g, k;
@@ -388,6 +402,7 @@ static void *gc_alloc(size_t n) {
   size_t idx;
   if (!gc_ready) gc_setup();
   if (!gc_inhibit && gc_since >= gc_threshold) gc_collect();
+  AS_NOTE(5, n);
   if (n == 0) n = 1;
   if (n > GC_MAXSMALL) return gc_alloc_large(n);
   cls = gc_cls_of[(n + 7) / 8];
@@ -412,6 +427,7 @@ static void *gc_alloc(size_t n) {
 
 static V obj(uint64_t kind) {
   Obj *o = (Obj *)gc_alloc(sizeof(Obj));
+  AS_NOTE(8 + (int)kind, 0);
   if (o == NULL) die("out of memory");
   o->kind = kind;
   return (V)o;
@@ -648,6 +664,7 @@ V nrt_mk_bytes(const uint8_t *b, uint64_t n) { return bytes_new((uint8_t *)b, n)
 static V clo_make(uint64_t idx, uint8_t *code, uint64_t arity, uint8_t *coden, uint64_t n, int permanent) {
   size_t sz = sizeof(Obj) + (CLO_PAYLOAD_WORDS + n) * sizeof(uint64_t);
   V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  AS_NOTE(1, sz);
   if (r == NULL) die("out of memory");
   O(r)->kind = K_CLO; O(r)->n1 = idx; O(r)->n2 = n; O(r)->p = code;
   O(r)->q = (uint8_t *)r + sizeof(Obj);
@@ -705,6 +722,7 @@ V nrt_unbound(void) { outcome_stuck("unbound variable"); return NULL; }
 static V con_make(uint64_t tag, const uint8_t *tyname, uint64_t n, int permanent) {
   size_t sz = sizeof(Obj) + n * sizeof(V);
   V r = permanent ? (V)calloc(1, sz) : (V)gc_alloc(sz);
+  AS_NOTE(2, sz);
   if (r == NULL) die("out of memory");
   O(r)->kind = K_CON; O(r)->n1 = tag; O(r)->n2 = n; O(r)->p = (uint8_t *)r + sizeof(Obj);
   O(r)->q = (uint8_t *)tyname;
@@ -1928,6 +1946,7 @@ static V arr_new(uint64_t cap) {
   uint64_t *fill = (uint64_t *)gc_alloc(sizeof(uint64_t));
   O(r)->n2 = cap;
   O(r)->p = (uint8_t *)gc_alloc((cap ? cap : 1) * sizeof(V));
+  AS_NOTE(3, (cap ? cap : 1) * sizeof(V));
   O(r)->q = (uint8_t *)fill;
   return r;
 }
