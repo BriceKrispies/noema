@@ -1,0 +1,15 @@
+{
+  "slug": "rust-availability-slot-overlap",
+  "title": "availability tests each 15-minute slot against parsed reservation spans",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/booking.rs",
+    "server/src/timeutil.rs"
+  ],
+  "category": "numeric",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "freeSlots is computed in epoch seconds: a slot [start, start+15 min) is taken when a reservation span has s < slot end and e > slot start. The slots run 08:00 through 21:45, 56 of them, and a reservation that starts before the day and ends inside it still blocks the early slots."
+}
