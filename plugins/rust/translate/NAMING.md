@@ -116,6 +116,19 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
   slot only when its Rust types give the slot's `S -> T`; `FromIterator` and `Default` at a standard type are the helpers
   `@<Head>` of `models/93_collect.nm`, their leading dictionaries made the same way at the Rust type arguments.
   `Default` is the value: a workspace impl's `default` is applied to `unit`.
+* More bounds with dictionaries (WG-6519): `Deref` (the identity at `String`, `Vec`, `Box`, `Rc`, `Arc`, `Cow`, whose
+  kernel value is their target's; a workspace impl's `deref` otherwise), `Join` (`@str`, `@elem`, `@slice` by the
+  separator's relation to the elements), `Sum` and `FromStr` (named by the type produced), `LowerHex`/`UpperHex` (at the
+  integer types), and `Index<I> for [T]` (the `SliceIndex.index@I` helper).  `From` between primitive types is std's impl
+  model (`std::convert::num::<impl From<S> for D>::from`).  A collection built by `Default` then `Extend` (`unzip`) takes
+  its `FromIterator` slot, which the std collections define as the same thing.
+* A dictionary slot of an `@heap` model threads the heap (an iterator dictionary is passed lifted): the helper is the
+  lifted one, `rust.std.h.dict.<Trait>.<method>@<Head>@heap`, which `harness/lift.py` generates from the pure helper.
+* A range of integers (`Range`, `RangeInclusive`) where a model takes an iterator is the range's iterator,
+  `rust.std.h.range_iter` with the integer `Step` (`<` and `+ 1`), lifted where the model takes an `IterH`.
+* A standard-library fn item that takes dictionaries, used as a value (`.map(u64::from)`), is the function of its
+  arguments that calls its model with the dictionaries made as for a call; where the call's types do not give them it is
+  `const:fn-item-std-value`.
 * Type arguments are found by one-way unification of the model's domains (after the dictionaries) with the argument and
   destination kernel types; unresolved parameters default to `unit`.
 * Std ADT types table (Ty.lean `stdAdtTr`, `iterPaths`): Vec/VecDeque -> `array T`; String -> `str`; Cow, MaybeUninit,
@@ -139,8 +152,8 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
 ## Stateful closures: the `@heap` variants (WG-6441; the variants are WG-6442's, `plugins/rust/std/NAMING.md`)
 
 The translation calls `rust.std.<id>@heap` when an argument is a closure that writes its captures, an iterator that holds
-one (`rust.std.h.IterH Hp T`; a type that holds such a closure is an `IterH` in the types table), or a closure that uses a
-cell. At the call site (`Fn.lean`, `heapCall`):
+one (`rust.std.h.IterH Hp T`; a type that holds such a closure, or a closure that uses a cell, is an `IterH` in the types
+table, so a local's type and the value the `@heap` call gives it agree), or a closure that uses a cell. At the call site (`Fn.lean`, `heapCall`):
 
 * the environment of each state-passing closure is put in a heap cell (`Cell@<closure type>`, generated like the other
   cells) and the closure is passed as `A -> .. -> Heap -> (R, Heap)`: it reads its environment out of the cell, runs the

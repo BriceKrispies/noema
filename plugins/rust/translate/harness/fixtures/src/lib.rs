@@ -608,3 +608,83 @@ pub fn dict_collect_option(n: u32) -> u32 {
         None => 99,
     }
 }
+
+// WG-6519: dictionaries for Join, Deref (as_deref), Sum, FromStr, LowerHex/UpperHex, Index on arrays, unzip, and the
+// iterator dictionaries of the heap-threading models (collect and flat_map after a closure that writes its captures)
+pub fn dict_join_words(s: &str) -> u64 {
+    let words: Vec<&str> = s.split(' ').filter(|w| !w.is_empty()).collect();
+    words.join("-").len() as u64
+}
+
+pub fn dict_join_owned(n: u32) -> u64 {
+    let words: Vec<String> = (0..n % 7).map(|i| i.to_string()).collect();
+    let joined = words.join(", ");
+    joined.len() as u64 * 31 + joined.bytes().map(u64::from).fold(0u64, |a, b| a.wrapping_mul(7).wrapping_add(b))
+}
+
+pub fn dict_join_vecs(n: u32) -> u64 {
+    let parts: Vec<Vec<u32>> = (0..n % 5).map(|i| (0..i).collect()).collect();
+    let flat = parts.join(&9);
+    flat.iter().map(|x| u64::from(*x)).fold(0, |a, b| a * 3 + b)
+}
+
+pub fn dict_as_deref(s: &str) -> u64 {
+    let o: Option<String> = if s.is_empty() { None } else { Some(s.to_uppercase()) };
+    match o.as_deref() {
+        Some(t) => t.len() as u64 + 1,
+        None => 0,
+    }
+}
+
+pub fn dict_sum_u64(n: u32) -> u64 {
+    (0..n % 40).map(|i| u64::from(i) * 1_000_000_007).sum()
+}
+
+pub fn dict_sum_u8_wraps(n: u32) -> u8 {
+    (0..n % 30).map(|i| (i as u8).wrapping_mul(37)).sum()
+}
+
+pub fn dict_parse_u32(s: &str) -> u64 {
+    match s.parse::<u32>() {
+        Ok(v) => u64::from(v) + 1,
+        Err(_) => 0,
+    }
+}
+
+pub fn dict_parse_i64(s: &str) -> i64 {
+    s.trim().parse::<i64>().unwrap_or(-1)
+}
+
+pub fn dict_lower_hex(n: u64) -> u64 {
+    let s = format!("{:x}/{:X}", n, n as u8);
+    s.len() as u64 * 1000 + s.bytes().map(u64::from).sum::<u64>()
+}
+
+pub fn dict_array_index_full(n: u32) -> u64 {
+    let a = [n, n + 1, n * 2, 7];
+    let s = &a[..];
+    s.iter().map(|x| u64::from(*x)).sum()
+}
+
+pub fn dict_unzip(n: u32) -> u64 {
+    let (a, b): (Vec<u32>, Vec<u32>) = (0..n % 9).map(|i| (i, i * i)).unzip();
+    a.iter().chain(b.iter()).map(|x| u64::from(*x)).fold(0, |s, x| s * 5 + x)
+}
+
+pub fn dict_collect_heap(n: u32) -> u64 {
+    let mut seen = 0u32;
+    let v: Vec<u32> = (0..n % 11).map(|i| { seen += i; seen }).collect();
+    v.iter().map(|x| u64::from(*x)).fold(u64::from(seen), |s, x| s * 3 + x)
+}
+
+pub fn dict_collect_heap_option(n: u32) -> u64 {
+    let mut calls = 0u32;
+    let v: Option<Vec<u32>> = (0..n % 13).map(|i| { calls += 1; if i < 8 { Some(i * 2) } else { None } }).collect();
+    u64::from(calls) * 100 + v.map_or(0, |v| v.len() as u64)
+}
+
+pub fn dict_flat_map_heap(n: u32) -> u64 {
+    let mut count = 0u32;
+    let v: Vec<u32> = (0..n % 6).flat_map(|i| { count += 1; vec![i, i + 10] }).collect();
+    u64::from(count) * 1000 + v.iter().map(|x| u64::from(*x)).sum::<u64>()
+}

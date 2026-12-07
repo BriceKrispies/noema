@@ -582,13 +582,15 @@ def iterPaths : List String :=
    "alloc::collections::btree::map::Range", "alloc::collections::btree::map::Keys",
    "alloc::collections::btree::map::Values", "alloc::collections::btree::map::IntoValues"]
 
-/-- An iterator type that holds a closure which writes its captures (directly or through the iterators it adapts): the
-models run it as an `IterH`, whose steps thread the heap (`NAMING.md`, `@heap`). -/
+/-- An iterator type that holds a closure which writes its captures, or one whose body threads the heap (it uses a
+cell), directly or through the iterators it adapts: the models run it as an `IterH`, whose steps thread the heap
+(`NAMING.md`, `@heap`).  It is the same test the call takes to choose the `@heap` model, so a local's type and the value
+the call gives it agree. -/
 def iterStateful (c : TCtx) : Nat → Nat → Bool
   | 0, _ => false
   | f + 1, ix =>
     match c.cv.tys[ix]? with
-    | some (.closure cd a) => closureKind? c cd a == some 1
+    | some (.closure cd a) => closureKind? c cd a == some 1 || closureHeap c cd
     | some (.ref _ t) => iterStateful c f t
     | some (.adt d a) =>
       match (c.cv.def? d).map (·.path) with
