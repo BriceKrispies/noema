@@ -1,0 +1,6 @@
+id,handle,display,tier,joined_at,prefs_json
+1,ada,Ada Lindqvist,2,2025-03-02T09:00:00Z,"{""theme"":""dark"",""units"":""metric""}"
+2,soren,Søren Holm,1,2025-04-11T14:30:00Z,"{""theme"":""light""}"
+3,zoe,Zoë Mercier,0,2025-06-01T08:15:00Z,{}
+4,marta,Marta Ruiz,1,2025-07-19T17:45:00Z,"{""notify"":[""email"",""sms""]}"
+5,ben,Ben Okafor,0,2025-09-03T10:00:00Z,{}
