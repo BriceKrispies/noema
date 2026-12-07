@@ -123,8 +123,15 @@ map the build wrote beside it (`<name>.link.map`). -/
 def telemetryAfter (exe trace : System.FilePath) (lay : Layout) : IO (List (String × J)) := do
   let note (m : String) : IO (List (String × J)) :=
     pure [("telemetry", .obj [("requested", .bool true), ("ok", .bool false), ("note", .str m)])]
+  -- the runtime says why on stderr when it ignores or refuses the switch; an executable without the telemetry says nothing
+  let why ← do
+    let e := lay.run / "sandbox.err"
+    if ← e.pathExists then
+      let ls := (← IO.FS.readFile e).splitOn "\n" |>.filter (·.startsWith "noema runtime: --telemetry")
+      pure (match ls with | l :: _ => l | [] => "no word from the runtime: the executable was probably built from an effects object without the telemetry (NMATEL01)")
+    else pure "no sandbox.err"
   unless ← trace.pathExists do
-    return ← note s!"the program wrote no trace {trace}: the file was refused or the run ended first (see the log)"
+    return ← note s!"TELEMETRY NOT RECORDED: telemetry was requested and the program wrote no trace {trace}. {why}. The run is marked not ok."
   let mapFile := exe.withExtension "link.map"
   let report := lay.run / "telemetry-report.txt"
   let chrome := lay.run / "telemetry.chrome.json"
@@ -158,6 +165,15 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
   let authoritySwitches := optBool p "authoritySwitches" true
   let telemetry := optBool p "telemetry" false
   let telemetryHz := optNat p "telemetryHz" 1000
+  -- an executable built from an effects object without the telemetry ignores the switch without a word: refuse before the run
+  if telemetry then
+    let bytes ← (IO.FS.readBinFile exe : IO ByteArray)
+    let needle := "NMATEL01-telemetry-built-in".toUTF8
+    let mut found := false
+    for i in [0:bytes.size - needle.size + 1] do
+      if !found && bytes[i]! == needle[0]! && bytes.extract i (i + needle.size) == needle then found := true
+    unless found do
+      throw (eParams, s!"telemetry: true, but {exe} has no telemetry (no NMATEL01-telemetry-built-in marker in the executable): build it with an effects object made from this repository's `noema-fxdevemit bundle` (it carries codegen/runtime/noema_tel.c)", .null)
   unless mode == "serve" || mode == "stills" do throw (eParams, "mode must be \"serve\" or \"stills\"", .null)
   let launcher := match p.get? "launcher" with
     | some (.str s) => System.FilePath.mk s

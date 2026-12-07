@@ -238,6 +238,8 @@ the sampling rate, 1000 by default.  Telemetry starts when the program first cal
 place), and ends at exit.  (`Noema.Telemetry.splitSwitch` leaves the arguments after `--` alone, so the sandbox driver
 passes the program its switch.)
 
+**Starts only once the grants are in.**  The trace file is opened through the gate, so telemetry starts at the first executor entry after the prologue's `nrt_auth_done` (`nrt_grants_ready`); an entry before that retries at the next one.  (Before this, a valley build started it too early, the gate refused the file, and the run recorded nothing.)  `noema-nyn-build` logs `telemetry: built in` or `NOT built in` (the marker `NMATEL01-telemetry-built-in` in the executable), and `render.poses` with `telemetry: true` refuses an executable without the marker, and marks a run not ok (`ok: false`, with the runtime's own reason from `sandbox.err`) when the program wrote no trace.
+
 **Threads.**
 
 | thread | does | ring |

@@ -364,6 +364,13 @@ def main (args : List String) : IO UInt32 := do
                                                     ("cSha256", .str entryCSha),
                                                     ("objectSha256", .str entrySha)])])])]
   IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")
+  -- the telemetry marker (codegen/runtime/noema_tel.c): `render.poses` with `telemetry: true` refuses an executable without it
+  let exeBytes ← IO.FS.readBinFile exePath
+  let needle := "NMATEL01-telemetry-built-in".toUTF8
+  let mut hasTel := false
+  for i in [0:exeBytes.size - needle.size + 1] do
+    if !hasTel && exeBytes[i]! == needle[0]! && exeBytes.extract i (i + needle.size) == needle then hasTel := true
+  log (if hasTel then "telemetry: built in (--telemetry FILE records)" else "telemetry: NOT built in: the effects object was not made by this repository's `noema-fxdevemit bundle`; --telemetry would be ignored")
   log s!"exe: {exePath} sha256 {exeSha}"
   log s!"provenance: {exePath}.provenance.json"
   return 0
