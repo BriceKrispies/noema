@@ -169,6 +169,8 @@ structure SynItem where
   el : Nat
   ec : Nat
   value : DataVal
+  /-- for `impl Trait for Type`: the trait's base name, the trait and the type as written -/
+  implOf : Option (String × String × String) := none
 
 structure SplitState where
   items : Array SynItem := #[]
@@ -223,9 +225,14 @@ def isItem (cx : SplitCx) (n : SN) : Bool :=
 
 def esc (s : String) : String := (s.replace "/" "%2F").replace "#" "%23"
 
+def isWs (c : Char) : Bool := c == ' ' || c.toNat == 10 || c.toNat == 9 || c.toNat == 13
+
 def normWs (b : ByteArray) : String :=
   let s := (String.fromUTF8? b).getD ""
-  " ".intercalate ((s.split fun c => c == ' ' || c == '\n' || c == '\t' || c == '\r').filter (· != ""))
+  let out := s.foldl (fun (acc : String × Bool) c =>
+    if isWs c then (acc.1, true)
+    else ((if acc.2 && acc.1 != "" then acc.1.push ' ' else acc.1).push c, false)) ("", false)
+  out.1
 
 /-- The text of the first child whose kind is one of `kinds`. -/
 def childText (cx : SplitCx) (kids : Array SN) (kinds : List String) : Option String :=
@@ -254,6 +261,25 @@ def itemName (cx : SplitCx) (n : SN) : String :=
     | "foreign_mod_item" => (childText cx kids ["extern_modifier"]).getD ""
     | _ => ""
   | _ => ""
+
+def baseName (s : String) : String :=
+  let noGen := (s.splitOn "<").headD s
+  ((noGen.splitOn "::").getLast?.getD noGen).trimAscii.toString
+
+/-- `impl <trait> for <type>`: the trait's base name, the trait and the type as written (the children before and
+after the `for`). -/
+def implInfo (cx : SplitCx) (kids : Array SN) : Option (String × String × String) :=
+  let real := kids.filter fun c => match c with | .gap _ => false | _ => true
+  match real.findIdx? (fun c => match c with | .tok k _ => kindName cx k == "for" | _ => false) with
+  | some i =>
+    match real[i - 1]?, real[i + 1]? with
+    | some tr, some ty =>
+      if i > 0 then
+        let trT := (String.fromUTF8? (snText tr)).getD ""
+        some (baseName trT, trT, (String.fromUTF8? (snText ty)).getD "")
+      else none
+    | _, _ => none
+  | none => none
 
 def hasBody (nm : String) : Bool := nm == "mod_item" || nm == "impl_item" || nm == "trait_item" || nm == "foreign_mod_item"
 
@@ -297,7 +323,8 @@ def splitContainer (cx : SplitCx) : Nat → String → Array SN → StateM Split
           let p := cx.pos.getD idx (0, 0, 0, 0)
           let core := SN.br idx k ks'
           let value := .con tSItem 0 [strD nm, strD name, lstD (lead.toList.map (snD 100000)), snD 100000 core]
-          modify fun s => { s with items := s.items.push ⟨key, nm, name, parent, p.1, p.2.1, p.2.2.1, p.2.2.2, value⟩ }
+          let implOf := if nm == "impl_item" then implInfo cx ks else none
+          modify fun s => { s with items := s.items.push ⟨key, nm, name, parent, p.1, p.2.1, p.2.2.1, p.2.2.2, value, implOf⟩ }
           out := out.push (SN.ref key)
         | _ => out := out.push kid
       else pending := pending.push kid
@@ -322,5 +349,43 @@ def splitBody (cx : SplitCx) : Nat → String → String → Array SN → StateM
       -- a macro call written as an expression statement keeps its tree whole
       return ks
 end
+
+end RustGraph
+
+namespace RustGraph
+open Noema RustSyntax RustMir
+
+/-- A file cut into items: the file object's value and its items. -/
+structure SynFile where
+  path : String
+  value : DataVal
+  items : Array SynItem
+
+def splitFile (names : Array String) (path : String) (t : Tree) : Option SynFile := do
+  let root ← buildSN t
+  match root with
+  | .br idx k kids =>
+    let cx : SplitCx := ⟨names, positions t, path⟩
+    let (kids', st) := (splitContainer cx 100000 path kids).run {}
+    let value := DataVal.con tSFile 0 [nD t.abi, nD t.kindCount, nD t.sourceLen, snD 100000 (.br idx k kids')]
+    some ⟨path, value, st.items⟩
+  | _ => none
+
+/-- The kind names in order of code, from the text `rsyn-export kinds` prints (rows `| code | named | name |`). -/
+def parseKinds (text : String) : Except String (Array String) := do
+  let mut names : Array String := #[]
+  for line in text.splitOn "\n" do
+    let l := line.trimAscii.toString
+    if l.startsWith "| " then
+      let fields := (l.splitOn "|").map (·.trimAscii.toString)
+      match fields[1]?.bind String.toNat? with
+      | none => pure ()
+      | some code =>
+        let parts := l.splitOn "`"
+        if parts.length < 3 then throw s!"kinds row without a name: {l}"
+        let name := String.intercalate "`" ((parts.drop 1).take (parts.length - 2))
+        if code != names.size then throw s!"kinds table out of order at {code}"
+        names := names.push name
+  return names
 
 end RustGraph

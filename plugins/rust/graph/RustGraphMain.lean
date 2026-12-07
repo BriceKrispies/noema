@@ -1,24 +1,101 @@
 import NoemaShell.Shell
 import RustMir.Blob
+import RustSyntax.Bundle
 import RustGraph.Items
+import RustGraph.Index
+import RustGraph.Link
 /-!
 # `noema-rust-graph` (WG-6446)
 
 ```
-noema-rust-graph check FILE.nmrx...
+noema-rust-graph check  FILE.nmrx...
+noema-rust-graph build  --db DB --bundle FILE.rsyb --kinds KINDS.md [--batch N] FILE.nmrx...
+noema-rust-graph verify --db DB --blobs DIR [--deep]
+noema-rust-graph print  --db DB --base DIR [--out DIR]
+noema-rust-graph stats  --db DB
+noema-rust-graph query  --db DB (callers|callees|users|impls|fields|ctors|vtable|link|synlink|synimpls) NAME
+noema-rust-graph diff   --db DB --other DB2
 ```
+See `docs/design/rust-graph.md`.  Everything that decides what is stored is pure (`RustGraph.*`); this file moves bytes.
 -/
-open Noema RustGraph
+open Noema Noema.Json Noema.Api NoemaShell RustGraph
 
 namespace RustGraphMain
 
 def firstDiff (a b : ByteArray) : Nat :=
   (List.range (min a.size b.size)).find? (fun i => a[i]? != b[i]?) |>.getD (min a.size b.size)
 
+def req (id : Nat) (method : String) (params : J) : String :=
+  (J.obj [("jsonrpc", .str "2.0"), ("id", .num id), ("method", .str method), ("params", params)]).render
+
+def resultOf (resp : String) : J :=
+  match parse resp with
+  | .ok j => (j.get? "result").getD j
+  | .error _ => .null
+
+def errorOf (resp : String) : Option String :=
+  match parse resp with
+  | .ok j => (j.get? "error").map (·.render)
+  | .error e => some s!"unparsed response: {e}"
+
+def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
+
+def call (h : Rpc.Hooks) (st : Server) (id : Nat) (method : String) (params : J) : IO (Server × Except String J) := do
+  let (st', resp) ← Rpc.step h st (req id method params)
+  match errorOf resp with
+  | some e => return (st', .error s!"{method}: {cut e 600}")
+  | none => return (st', .ok (resultOf resp))
+
+def storeCounts (db : Sqlite.Db) : IO (Nat × Nat) := do
+  let q (s : String) : IO Nat := do
+    let rows ← orFail (Store.sql db s)
+    pure ((rows[0]?.bind (·[0]?)).bind (·.bind String.toNat?) |>.getD 0)
+  return (← q "SELECT COUNT(*) FROM objects", ← q "SELECT COALESCE(SUM(LENGTH(bytes)), 0) FROM objects")
+
+def fileSize (p : String) : IO Nat := do
+  try pure (← System.FilePath.metadata p).byteSize.toNat catch _ => pure 0
+
+structure Cfg where
+  db : String := ""
+  other : String := ""
+  blobs : String := ""
+  bundle : String := ""
+  kinds : String := ""
+  base : String := ""
+  out : String := ""
+  batch : Nat := 1500
+  deep : Bool := false
+  dry : Bool := false
+  listing : String := ""
+  message : String := "WG-6446: Rust semantic graph"
+  rest : List String := []
+
+def parseArgs : List String → Cfg → Cfg
+  | "--db" :: v :: r, c => parseArgs r { c with db := v }
+  | "--other" :: v :: r, c => parseArgs r { c with other := v }
+  | "--blobs" :: v :: r, c => parseArgs r { c with blobs := v }
+  | "--bundle" :: v :: r, c => parseArgs r { c with bundle := v }
+  | "--kinds" :: v :: r, c => parseArgs r { c with kinds := v }
+  | "--base" :: v :: r, c => parseArgs r { c with base := v }
+  | "--out" :: v :: r, c => parseArgs r { c with out := v }
+  | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
+  | "--deep" :: r, c => parseArgs r { c with deep := true }
+  | "--dry" :: r, c => parseArgs r { c with dry := true }
+  | "--listing" :: v :: r, c => parseArgs r { c with listing := v }
+  | "--message" :: v :: r, c => parseArgs r { c with message := v }
+  | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
+  | [], c => c
+
+/-! ## check: the blobs through items and back, no store -/
+
 def tableSizes (c : RustMir.Crate) : List (String × Nat) :=
   [("strings", c.strings.length), ("spans", c.spans.length), ("defs", c.defs.length), ("types", c.types.length),
    ("consts", c.consts.length), ("allocs", c.allocs.length), ("bodies", c.bodies.length), ("adts", c.adts.length),
    ("impls", c.impls.length), ("traits", c.traits.length), ("aliases", c.aliases.length), ("foreign", c.foreign.length)]
+
+def headerOf (c : RustMir.Crate) : Header :=
+  ⟨c.strings.getD c.crateName ByteArray.empty, c.strings.getD c.crateType ByteArray.empty,
+    c.strings.getD c.edition ByteArray.empty, c.overflowChecks⟩
 
 def checkOne (path : String) : IO Bool := do
   let raw ← IO.FS.readBinFile path
@@ -27,13 +104,11 @@ def checkOne (path : String) : IO Bool := do
     | .error e => do IO.println s!"{path}: REFUSED {e.what}"; return false
   let t0 ← IO.monoMsNow
   let (items, mem, infos) := crateItems c
-  let t1 ← IO.monoMsNow
   let itemMap : Std.HashMap String DataVal := items.foldl (fun m i => m.insert i.key i.toD) {}
   let locMap : Std.HashMap String LocSpan := items.foldl (fun m i => match i.loc with | some l => m.insert i.key l | none => m) {}
   let infoMap : Std.HashMap String Info := infos.foldl (fun m (k, i) => m.insert k i) {}
-  let hdr : Header := ⟨c.strings.getD c.crateName ByteArray.empty, c.strings.getD c.crateType ByteArray.empty,
-    c.strings.getD c.edition ByteArray.empty, c.overflowChecks⟩
-  match rebuild hdr mem (itemMap[·]?) (locMap[·]?) (infoMap[·]?) with
+  let t1 ← IO.monoMsNow
+  match rebuild (headerOf c) mem (itemMap[·]?) (locMap[·]?) (infoMap[·]?) with
   | .error e => IO.println s!"{path}: rebuild failed: {e}"; return false
   | .ok out =>
     let t2 ← IO.monoMsNow
@@ -46,11 +121,6 @@ def checkOne (path : String) : IO Bool := do
       | .ok c2 =>
         for ((n, a), (_, b)) in (tableSizes c).zip (tableSizes c2) do
           if a != b then IO.println s!"  {n}: {a} in the blob, {b} rebuilt"
-        let firstBad (name : String) (xs ys : List ByteArray) : IO Unit := do
-          match (xs.zip ys).findIdx? (fun (a, b) => a != b) with
-          | some i => IO.println s!"  first differing {name} entry: {i}"
-          | none => pure ()
-        firstBad "string" c.strings c2.strings
       | .error e => IO.println s!"  rebuilt blob does not decode: {e.what}"
       return false
 
@@ -61,9 +131,644 @@ def check (files : List String) : IO UInt32 := do
   IO.println s!"crates {files.length}: identical {ok}"
   return if ok == files.length then 0 else 1
 
+def conflicts (files : List String) : IO UInt32 := do
+  let mut seen : Std.HashMap String (Info × String) := {}
+  let mut shown := 0
+  let mut diffs : Std.HashMap String Nat := {}
+  for f in files do
+    let raw ← IO.FS.readBinFile f
+    match RustMir.decode raw with
+    | .error _ => pure ()
+    | .ok c =>
+      let (_, _, infos) := crateItems c
+      let me := RustMir.utf8 (c.strings.getD c.crateName ByteArray.empty)
+      for (k, i) in infos do
+        match seen[k]? with
+        | none => seen := seen.insert k (i, me)
+        | some (j, other) =>
+          let mut d : List String := []
+          if i.kind != j.kind then d := "kind" :: d
+          if i.cls != j.cls then d := "cls" :: d
+          if i.crate != j.crate then d := "crate" :: d
+          if i.display != j.display then d := "display" :: d
+          if i.foreign != j.foreign then d := "foreign" :: d
+          unless d.isEmpty do
+            diffs := diffs.insert (toString d) (diffs.getD (toString d) 0 + 1)
+            if shown < 6 then
+              shown := shown + 1
+              IO.println s!"{k}: {d} between {other} and {me}: cls {j.cls}/{i.cls}, foreign {j.foreign}/{i.foreign}, display {RustMir.utf8 j.display} / {RustMir.utf8 i.display}"
+  IO.println s!"differences: {diffs.toList}"
+  return 0
+
+/-! ## The store -/
+
+/-- The head revision's objects in id order. -/
+def headEntries (sv : Server) : Except String (Array (String × SemObject)) := do
+  let some r := sv.api.store.head Store.mainBranch | throw "no head revision"
+  let some rv := sv.api.store.getRev r | throw "no head revision"
+  return rv.snapshot.entries.toArray
+
+/-- Binary search by id (the entries are in strictly increasing order). -/
+def findIn (es : Array (String × SemObject)) (id : String) : Option SemObject :=
+  go 0 es.size 64
+where
+  go (lo hi fuel : Nat) : Option SemObject :=
+    match fuel with
+    | 0 => none
+    | f + 1 =>
+      if lo ≥ hi then none else
+      let mid := (lo + hi) / 2
+      match es[mid]? with
+      | none => none
+      | some (k, o) => if k == id then some o else if k < id then go (mid + 1) hi f else go lo mid f
+
+def valOf : SemObject → Option DataVal
+  | .value vd => some vd.val
+  | _ => none
+
+def locOf (d : DataVal) : Option LocSpan :=
+  match d with
+  | .con _ 0 [f, ll, cl, lh, ch, _, _] => do some ⟨← RustMir.bytesOf f, ← RustMir.nOf ll, ← RustMir.nOf cl, ← RustMir.nOf lh, ← RustMir.nOf ch⟩
+  | _ => none
+
+def infoOfItem : DataVal → Option Info
+  | .con _ _ (i :: _) => Info.ofD i
+  | _ => none
+
+def viewOf (d : DataVal) : Option (String × ByteArray × Bool) :=
+  match d with
+  | .con _ 0 [k, dp, f] => do some (← strOf k, ← RustMir.bytesOf dp, ← RustMir.bOf f)
+  | _ => none
+
+def crateOf (d : DataVal) : Option (Header × Members × Std.HashMap String (ByteArray × Bool)) :=
+  match d with
+  | .con _ 0 [n, t, e, o, b, a, i, tr, al, fo, vw] => do
+    let strs (x : DataVal) : Option (Array String) := (RustMir.lstOf strOf x).map List.toArray
+    some (⟨← RustMir.bytesOf n, ← RustMir.bytesOf t, ← RustMir.bytesOf e, ← RustMir.bOf o⟩,
+      ⟨← strs b, ← strs a, ← strs i, ← strs tr, ← strs al, ← strs fo⟩,
+      (← RustMir.lstOf viewOf vw).foldl (fun m (k, dp, f) => m.insert k (dp, f)) {})
+  | _ => none
+
+/-! ## build -/
+
+structure Counters where
+  sent : Nat := 0
+  txns : Nat := 0
+  ms : Nat := 0
+  bytes : Nat := 0
+
+def pushTo' {β : Type} (m : Std.HashMap String (Array β)) (k : String) (v : β) : Std.HashMap String (Array β) :=
+  m.insert k ((m.getD k #[]).push v)
+
+def build (c : Cfg) (files : List String) : IO UInt32 := do
+  let tStart ← IO.monoMsNow
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let (rows0, bytes0) ← storeCounts db
+  let tOpen ← IO.monoMsNow
+  let stRef ← IO.mkRef sv0
+  let cnt ← IO.mkRef ({} : Counters)
+  let listRef ← IO.mkRef (#[] : Array String)
+  let commit (objs : Array (ObjId × SemObject)) : IO Unit := do
+    unless c.listing.isEmpty do
+      listRef.modify fun l => objs.foldl (fun l (id, o) => l.push s!"{id}	{(Hash.contentIdOf o).hex}") l
+    if c.dry then return
+    let mut i := 0
+    while i < objs.size do
+      let grp := (objs.extract i (i + c.batch)).toList
+      i := i + c.batch
+      let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+      let params := J.obj [("message", .str c.message), ("ops", .arr ops)]
+      let n := (← cnt.get).txns + 1
+      let bytes := (req n "txn.commit" params).utf8ByteSize
+      let k0 ← IO.monoMsNow
+      let (st', r) ← call hooks (← stRef.get) n "txn.commit" params
+      let k1 ← IO.monoMsNow
+      match r with
+      | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; IO.Process.exit 1
+      | .ok _ =>
+        stRef.set st'
+        cnt.modify fun k => { k with sent := k.sent + grp.length, txns := n, ms := k.ms + (k1 - k0), bytes := k.bytes + bytes }
+  commit (allTypeObjectsFull.toArray)
+  -- the syntax
+  let kinds ← match parseKinds (← IO.FS.readFile c.kinds) with
+    | .ok ns => pure ns
+    | .error e => do IO.eprintln s!"kinds: {e}"; return 1
+  let bundleRaw ← IO.FS.readBinFile c.bundle
+  let entries ← match RustSyntax.decodeBundle bundleRaw with
+    | .ok es => pure es
+    | .error m => do IO.eprintln s!"bundle: {m}"; return 1
+  let tSyn0 ← IO.monoMsNow
+  let mut synPos : Std.HashMap String (Array SynPos) := {}
+  let mut synKinds : Std.HashMap String Nat := {}
+  let mut implIdx : Std.HashMap String (Array (String × String × String)) := {}
+  let mut synItems := 0
+  let mut srcBytes := 0
+  let mut pending : Array (ObjId × SemObject) := #[(kindsId, .value ⟨lstT strT, lstS kinds.toList⟩)]
+  for e in entries do
+    let t ← match RustSyntax.decode e.blob with
+      | .ok t => pure t
+      | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
+    match splitFile kinds e.path t with
+    | none => do IO.eprintln s!"{e.path}: cannot be cut into items"; return 1
+    | some f =>
+      -- the file printed back through its items must be the file
+      let fetch : Std.HashMap String DataVal := f.items.foldl (fun m i => m.insert i.key i.value) {}
+      match printNode (fetch[·]?) 100000 (match f.value with | .con _ 0 [_, _, _, root] => root | d => d) ByteArray.empty with
+      | .ok out =>
+        if out != RustSyntax.print t then do IO.eprintln s!"{e.path}: printing the cut file differs from the file"; return 1
+      | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
+      srcBytes := srcBytes + t.sourceLen
+      pending := pending.push (synFileId e.path, .value ⟨gT "SFile", f.value⟩)
+      let mut ps : Array SynPos := #[]
+      for it in f.items do
+        pending := pending.push (synId it.key, .value ⟨gT "SItem", it.value⟩)
+        ps := ps.push ⟨it.key, it.kind, it.sl, it.sc, it.el, it.ec⟩
+        synKinds := synKinds.insert it.kind (synKinds.getD it.kind 0 + 1)
+        synItems := synItems + 1
+        if let some (b, tr, ty) := it.implOf then implIdx := pushTo' implIdx b (it.key, tr, ty)
+      synPos := synPos.insert e.path ps
+    if pending.size ≥ c.batch * 2 then
+      commit pending
+      pending := #[]
+  commit pending
+  pending := #[]
+  let tSyn1 ← IO.monoMsNow
+  -- the owner crate's view of every item, which a stub or another crate's view is measured against
+  let mut canon : Std.HashMap String Info := {}
+  for f in files do
+    match RustMir.decode (← IO.FS.readBinFile f) with
+    | .ok crate0 =>
+      let (items0, _, _) := crateItems crate0
+      for it in items0 do canon := canon.insert it.key it.info
+    | .error _ => pure ()
+  -- the MIR
+  let mut rev : Rev := {}
+  let mut infoMap : Std.HashMap String Info := {}
+  let mut itemKeys : Std.HashSet String := {}
+  let mut conflicts : Array String := #[]
+  let mut dupItems : Array String := #[]
+  let mut linkRev : Std.HashMap String (Array (String × Nat)) := {}
+  let mut kindCount : Std.HashMap String Nat := {}
+  let mut cov : Std.HashMap (String × Nat) Nat := {}
+  let mut nItems := 0
+  let mut nLocs := 0
+  let mut mirBytes := 0
+  for f in files do
+    let raw ← IO.FS.readBinFile f
+    mirBytes := mirBytes + raw.size
+    let crate ← match RustMir.decode raw with
+      | .ok c => pure c
+      | .error e => do IO.eprintln s!"{f}: refused at {e.what}"; return 1
+    let (items, mem, infos) := crateItems crate
+    let hdr := headerOf crate
+    for it in items do
+      if itemKeys.contains it.key then dupItems := dupItems.push it.key
+      itemKeys := itemKeys.insert it.key
+      pending := pending.push (itemId it.key, .value ⟨gT "Item", it.toD⟩)
+      rev := rev.add it.key it.edges
+      nItems := nItems + 1
+      let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | _ => "alias"
+      kindCount := kindCount.insert kn (kindCount.getD kn 0 + 1)
+      match it.loc with
+      | none => pure ()
+      | some l =>
+        let file := utf8Of l.file
+        let lk := link (synPos.getD file #[]) l (it.info.kind == 30)
+        let (synKey, how) := match lk with | some (k, h) => (some k, h) | none => (none, 0)
+        if let some k := synKey then linkRev := pushTo' linkRev k (it.key, how)
+        cov := cov.insert (kn, how) (cov.getD (kn, how) 0 + 1)
+        nLocs := nLocs + 1
+        pending := pending.push (locId it.key, .value ⟨gT "Loc", gcon "Loc" 0
+          [bytesD l.file, RustMir.nD l.lineLo, RustMir.nD l.colLo, RustMir.nD l.lineHi, RustMir.nD l.colHi,
+           RustMir.optD' (synKey.map strD), RustMir.nD how]⟩)
+    let mut view : Array DataVal := #[]
+    for (k, i) in infos do
+      let base : Info := match canon[k]? with | some c => c | none => { i with display := ByteArray.empty, foreign := false }
+      if i.kind != base.kind || i.cls != base.cls || i.crate != base.crate then conflicts := conflicts.push k
+      if i.display != base.display || i.foreign != base.foreign then
+        view := view.push (gcon "View" 0 [strD k, bytesD i.display, RustMir.bD i.foreign])
+      unless infoMap.contains k do infoMap := infoMap.insert k { i with display := ByteArray.empty, foreign := false }
+    pending := pending.push (crateId (RustMir.utf8 hdr.name), .value ⟨gT "Crate", gcon "Crate" 0
+      [bytesD hdr.name, bytesD hdr.type, bytesD hdr.edition, RustMir.bD hdr.overflow, lstS mem.bodies.toList,
+       lstS mem.adts.toList, lstS mem.impls.toList, lstS mem.traits.toList, lstS mem.aliases.toList,
+       lstS mem.foreign.toList, RustMir.lstD view.toList]⟩)
+    IO.eprintln s!"  {f}: {items.size} items"
+    commit pending
+    pending := #[]
+  let tMir ← IO.monoMsNow
+  IO.eprintln s!"items done at {tMir - tStart} ms; stubs and indexes next"
+  -- defs that are not items: stubs; then the indexes
+  let mut stubs := 0
+  for (k, i) in infoMap.toList do
+    unless itemKeys.contains k do
+      pending := pending.push (itemId k, .value ⟨gT "Item", stubD i⟩)
+      stubs := stubs + 1
+  commit pending
+  pending := #[]
+  IO.eprintln s!"stubs done: {stubs}"
+  let revObjs := rev.objects
+  IO.eprintln s!"in objects built: {revObjs.size}"
+  commit revObjs
+  for (k, ls) in linkRev.toList do
+    let sorted := ls.qsort (fun a b => a.1 < b.1)
+    pending := pending.push (synLinkId k, .value ⟨gT "SLink", gcon "SLink" 0
+      [RustMir.lstD (sorted.toList.map fun (m, h) => RustMir.pairD' (strD m) (RustMir.nD h))]⟩)
+  for (b, xs) in implIdx.toList do
+    let sorted := xs.qsort (fun a b => a.1 < b.1)
+    pending := pending.push (synImplsId b, .value ⟨lstT (pairT strT (pairT strT strT)), RustMir.lstD
+      (sorted.toList.map fun (k, tr, ty) => RustMir.pairD' (strD k) (RustMir.pairD' (strD tr) (strD ty)))⟩)
+  commit pending
+  let tEnd ← IO.monoMsNow
+  unless c.listing.isEmpty do
+    IO.FS.writeFile c.listing (String.intercalate "
+" ((← listRef.get).qsort (· < ·)).toList ++ "
+")
+  let (rows1, bytes1) ← storeCounts db
+  let dbSize ← fileSize c.db
+  let k ← cnt.get
+  IO.println s!"open the store: {tOpen - tStart} ms"
+  IO.println s!"syntax: {entries.size} files, {srcBytes} source bytes, {synItems} syntax item objects, {tSyn1 - tSyn0} ms (cut, printed back and committed)"
+  for (kn, n) in synKinds.toList.toArray.qsort (fun a b => a.2 > b.2) do IO.println s!"  syntax items of kind {kn}: {n}"
+  IO.println s!"mir: {files.length} crates, {mirBytes} blob bytes, {nItems} items ({kindCount.toList}), {nLocs} locations, {stubs} stubs, {revObjs.size} in-objects, {tMir - tSyn1} ms"
+  IO.println s!"duplicate item keys: {dupItems.size}; def records that differ between crates (kind, class, crate, readable path): {conflicts.size}"
+  for k in conflicts.toList.take 5 do IO.println s!"  conflict: {k}"
+  IO.println s!"links (kind, how): {cov.toList.toArray.qsort (fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && a.1.2 < b.1.2))}"
+  IO.println s!"commit: {k.txns} transactions, {k.sent} objects, {k.bytes} bytes of requests, {k.ms} ms in txn.commit; total {tEnd - tStart} ms"
+  IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
+  Sqlite.close db
+  return 0
+where
+  utf8Of (b : ByteArray) : String := RustMir.utf8 b
+  allTypeObjectsFull : List (ObjId × SemObject) :=
+    allTypeObjects ++ syntaxTypeObjects
+
+
+/-! ## Opening without replaying the whole store
+
+`openServer` loads and re-validates every object of every revision, which takes minutes on a store of this size
+(the cost is the store's, not the graph's: `noema --db DB integrity` is that check).  The graph tools read the head
+revision's `(object id, content id)` list from the revision edits and fetch objects one by one by content id; each
+fetched object is still checked against its content id and kind (`decObjRowEFast`). -/
+
+abbrev Ids := Array (String × String)
+
+def lightIds (db : Sqlite.Db) : IO Ids := do
+  let revs ← orFail (Store.sql db "SELECT id, parents FROM revisions ORDER BY id")
+  let n := revs.size
+  let per ← orFail (Store.readEdits db n)
+  let branches ← orFail (Store.sql db "SELECT name, rev FROM branches")
+  let head := (branches.findSome? fun r =>
+    if r[0]? == some (some "main") then (r[1]?.bind id).bind String.toNat? else none).getD (n - 1)
+  let mut cur : List (String × String) := []
+  for i in [0:head + 1] do
+    let parents := ((revs[i]?.bind (·[1]?)).bind id).getD ""
+    if i > 0 && Store.firstParentOf parents != some (i - 1) then throw (IO.userError s!"revision {i} does not extend revision {i - 1}")
+    match Noema.Persist.applyEdits (per[i]?.getD #[]).toList (if i == 0 then [] else cur) with
+    | some ps => cur := ps
+    | none => throw (IO.userError s!"revision {i}: the edits do not apply")
+  return cur.toArray
+
+def fetchObj (db : Sqlite.Db) (cid : String) : IO (Option SemObject) := do
+  let rows ← orFail (Store.sql db "SELECT kind, bytes FROM objects WHERE content_id = ?" #[some cid])
+  match rows[0]? with
+  | none => return none
+  | some r =>
+    let kind := (r[0]?.bind id).getD ""
+    let bytes := (r[1]?.bind id).getD ""
+    match Noema.Persist.decObjRowEFast ⟨cid, kind, bytes⟩ with
+    | .ok (_, o) => return some o
+    | .error _ => return none
+
+def openAll (path : String) : IO (Sqlite.Db × Array (String × SemObject)) := do
+  let db ← orFail (Store.openStore path)
+  let ids ← lightIds db
+  let mut out : Array (String × SemObject) := Array.mkEmpty ids.size
+  for (i, cid) in ids do
+    match ← fetchObj db cid with
+    | some o => out := out.push (i, o)
+    | none => throw (IO.userError s!"object {i} ({cid}) is missing or does not check")
+  return (db, out)
+
+def findId (ids : Ids) (id : String) : Option String :=
+  go 0 ids.size 64
+where
+  go (lo hi fuel : Nat) : Option String :=
+    match fuel with
+    | 0 => none
+    | f + 1 =>
+      if lo ≥ hi then none else
+      let mid := (lo + hi) / 2
+      match ids[mid]? with
+      | none => none
+      | some (k, c) => if k == id then some c else if k < id then go (mid + 1) hi f else go lo mid f
+
+/-! ## verify: the stored graph gives the blobs back -/
+
+def entryOf (es : Array (String × SemObject)) (id : String) : Option DataVal := (findIn es id).bind valOf
+
+def verify (c : Cfg) : IO UInt32 := do
+  let t0 ← IO.monoMsNow
+  let (db, es) ← openAll c.db
+  let t1 ← IO.monoMsNow
+  let t2 ← IO.monoMsNow
+  let crates := es.filter fun (id, _) => id.startsWith "rust.g.crate:"
+  let item (k : String) : Option DataVal := entryOf es (itemId k)
+  let loc (k : String) : Option LocSpan := (entryOf es (locId k)).bind locOf
+  let infoOf (k : String) : Option Info := (item k).bind infoOfItem
+  let mut ok := 0
+  let mut bad : Array String := #[]
+  let mut bytes := 0
+  for (id, o) in crates do
+    match (valOf o).bind crateOf with
+    | none => bad := bad.push s!"{id}: not a crate object"
+    | some (h, m, vw) =>
+      let name := RustMir.utf8 h.name
+      let infoHere (k : String) : Option Info :=
+        match vw[k]?, infoOf k with
+        | some (dp, f), some i => some { i with display := dp, foreign := f }
+        | _, i => i
+      match rebuild h m item loc infoHere with
+      | .error e => bad := bad.push s!"{name}: {e}"
+      | .ok out =>
+        let raw ← try (some <$> IO.FS.readBinFile (c.blobs ++ "/" ++ name ++ ".lib.nmrx")) catch _ => pure none
+        match raw with
+        | none => bad := bad.push s!"{name}: cannot read the blob"
+        | some r =>
+          if out == r then
+            ok := ok + 1
+            bytes := bytes + r.size
+          else bad := bad.push s!"{name}: re-encoded bytes differ (sizes {out.size} / {r.size}, first difference at {firstDiff r out})"
+  let t3 ← IO.monoMsNow
+  IO.println s!"verify: {crates.size} crates in the store, {ok} re-encode to the exporter's bytes ({bytes} bytes), mismatches {bad.size}"
+  for m in bad do IO.println s!"  {m}"
+  IO.println s!"time: open and load {t1 - t0} ms, id index {t2 - t1} ms, rebuild and compare {t3 - t2} ms"
+  let mut code : UInt32 := if bad.isEmpty && !crates.isEmpty then 0 else 1
+  if c.deep then
+    -- the edges and the in-objects follow from the items
+    let mut edgeBad := 0
+    let mut nFn := 0
+    let mut rev : Rev := {}
+    for (id, o) in es do
+      if id.startsWith "rust.g.item:" then
+        match valOf o with
+        | some (.con _ k [_, tb, r, e]) =>
+          if k ≤ 4 then
+            nFn := nFn + 1
+            let key := (id.drop "rust.g.item:".length).toString
+            match tabsOf tb, Edges.ofD e with
+            | some tabs, some stored =>
+              let st : LState := { tabs := tabs.map fun ents => { ents } }
+              let kindOf (s : String) : Nat :=
+                match (infoOf s) with | some i => i.kind | none => 0
+              let again := edgesOf k key kindOf r st
+              if again.toD == e then pure () else edgeBad := edgeBad + 1
+              rev := rev.add key stored
+            | _, _ => edgeBad := edgeBad + 1
+        | _ => pure ()
+    let t4 ← IO.monoMsNow
+    let mut inBad := 0
+    let mut inN := 0
+    for (id, o) in es do
+      if id.startsWith "rust.g.in:" then
+        inN := inN + 1
+        let key := (id.drop "rust.g.in:".length).toString
+        match valOf o with
+        | some d => if d == inValue rev key then pure () else inBad := inBad + 1
+        | none => inBad := inBad + 1
+    IO.println s!"deep: {nFn} items, edges that differ from the ones derived from the record: {edgeBad}; in-objects {inN} (derived {rev.targets.size}), differing {inBad}; {t4 - t3} ms + {(← IO.monoMsNow) - t4} ms"
+    if edgeBad != 0 || inBad != 0 || inN != rev.targets.size then code := 1
+  Sqlite.close db
+  return code
+
+/-! ## print: the syntax objects give the files back -/
+
+def printBack (c : Cfg) : IO UInt32 := do
+  let t0 ← IO.monoMsNow
+  let (db, es) ← openAll c.db
+  let t1 ← IO.monoMsNow
+  let files := es.filter fun (id, _) => id.startsWith "rust.g.synfile:"
+  let items : Std.HashMap String DataVal := es.foldl (fun m (id, o) =>
+    if id.startsWith "rust.g.syn:" then
+      match valOf o with | some d => m.insert (id.drop "rust.g.syn:".length).toString d | none => m
+    else m) {}
+  let t2 ← IO.monoMsNow
+  let mut same := 0
+  let mut bytes := 0
+  let mut bad : Array String := #[]
+  for (id, o) in files do
+    let path := (id.drop "rust.g.synfile:".length).toString
+    match valOf o with
+    | some (.con _ 0 [_, _, _, root]) =>
+      match printNode (items[·]?) 100000 root ByteArray.empty with
+      | .error e => bad := bad.push s!"{path}: {e}"
+      | .ok out =>
+        let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
+        match src with
+        | none => bad := bad.push s!"{path}: cannot read the original"
+        | some s =>
+          if s == out then
+            same := same + 1
+            bytes := bytes + s.size
+          else bad := bad.push s!"{path}: printed bytes differ ({out.size} vs {s.size}, first difference at {firstDiff s out})"
+        unless c.out.isEmpty do
+          let dest : System.FilePath := c.out ++ "/" ++ path
+          if let some p := dest.parent then IO.FS.createDirAll p
+          IO.FS.writeBinFile dest out
+    | _ => bad := bad.push s!"{path}: not a file object"
+  let t3 ← IO.monoMsNow
+  IO.println s!"print: {files.size} file objects ({items.size} item objects), {same} identical to the originals ({bytes} bytes), mismatches {bad.size}"
+  for m in bad do IO.println s!"  {m}"
+  IO.println s!"time: open and load {t1 - t0} ms, collect {t2 - t1} ms, print and compare {t3 - t2} ms"
+  Sqlite.close db
+  return if bad.isEmpty && !files.isEmpty then 0 else 1
+
+/-! ## stats -/
+
+def stats (c : Cfg) : IO UInt32 := do
+  let (db, es) ← openAll c.db
+  let mut counts : Std.HashMap String Nat := {}
+  for (id, o) in es do
+    let cls :=
+      if id.startsWith "rust.g.item:" then
+        match valOf o with
+        | some (.con _ k _) =>
+          match k with
+          | 0 => "item: body" | 1 => "item: adt" | 2 => "item: impl" | 3 => "item: trait" | 4 => "item: alias"
+          | _ => "item: stub (a def without a record)"
+        | _ => "item: ?"
+      else if id.startsWith "rust.g.syn:" then "syntax item"
+      else if id.startsWith "rust.g.synfile:" then "syntax file"
+      else if id.startsWith "rust.g.synmir:" then "syntax to mir link"
+      else if id.startsWith "rust.g.synimpls:" then "impls by trait name"
+      else if id.startsWith "rust.g.loc:" then "location"
+      else if id.startsWith "rust.g.in:" then "in (arriving edges)"
+      else if id.startsWith "rust.g.crate:" then "crate"
+      else "other (types, kinds)"
+    counts := counts.insert cls (counts.getD cls 0 + 1)
+  let rows := counts.toList.toArray.qsort (fun a b => a.1 < b.1)
+  for (k, n) in rows do IO.println s!"{n}\t{k}"
+  IO.println s!"{es.size}\tobjects in the head revision"
+  Sqlite.close db
+  return 0
+
+/-! ## query -/
+
+def crateName (k : String) : String := ((k.splitOn "::").headD k)
+
+def query (c : Cfg) : IO UInt32 := do
+  let t0 ← IO.monoMsNow
+  let db ← orFail (Store.openStore c.db)
+  let ids ← lightIds db
+  let t1 ← IO.monoMsNow
+  let (cmd, name) ← match c.rest with
+    | [cmd, name] => pure (cmd, name)
+    | _ => do IO.eprintln "usage: query (callers|callees|users|impls|fields|ctors|vtable|link|synlink|synimpls) NAME"; return 2
+  let get (id : String) : IO (Option DataVal) := do
+    match findId ids id with
+    | none => return none
+    | some cid => return (← fetchObj db cid).bind valOf
+  -- a name is a unique path; a readable path is resolved by looking at the defs' records (a scan, reported)
+  let mut keys : Array String := #[name]
+  let mut scanned := 0
+  if (findId ids (itemId name)).isNone && (findId ids (inId name)).isNone && !["synlink", "synimpls", "link"].contains cmd then
+    keys := #[]
+    for (id, cid) in ids do
+      if id.startsWith "rust.g.item:" then
+        scanned := scanned + 1
+        match (← fetchObj db cid).bind valOf >>= infoOfItem with
+        | some i => if RustMir.utf8 i.display == name then keys := keys.push (id.drop "rust.g.item:".length).toString
+        | none => pure ()
+  let t2 ← IO.monoMsNow
+  let inOf (k : String) : IO (Option Edges) := return (← get (inId k)).bind InView.ofD
+  let itemEdges (k : String) : IO (Option Edges) := do
+    match ← get (itemId k) with
+    | some (.con _ kk [_, _, _, e]) => return if kk ≤ 4 then Edges.ofD e else none
+    | _ => return none
+  let tq0 ← IO.monoMsNow
+  let mut out : Array String := #[]
+  let mut head := ""
+  match cmd with
+  | "callers" =>
+    let mut per : Std.HashMap String Nat := {}
+    for k in keys do
+      if let some e ← inOf k then
+        for r in e.calls do per := per.insert r.1 (per.getD r.1 0 + r.2.2.2)
+    let sorted := per.toList.toArray.qsort (fun a b => crateName a.1 < crateName b.1 || (crateName a.1 == crateName b.1 && a.1 < b.1))
+    for (k, n) in sorted do out := out.push s!"{crateName k}\t{k}\t{n} call sites"
+    head := s!"callers of {name}: {sorted.size} bodies, {sorted.foldl (fun a r => a + r.2) 0} call sites"
+  | "callees" =>
+    for k in keys do
+      if let some e ← itemEdges k then
+        for r in e.calls do out := out.push s!"{r.1}\tres {r.2.1}\tslot {r.2.2.1}\t{r.2.2.2} sites"
+    head := s!"callees of {name}: {out.size} distinct (callee, resolution, slot)"
+  | "users" =>
+    for k in keys do
+      if let some e ← inOf k then
+        for u in e.types do out := out.push s!"type\t{u}"
+        for u in e.refs do out := out.push s!"ref\t{u}"
+    head := s!"users of {name}: {out.size}"
+  | "impls" =>
+    for k in keys do
+      if let some e ← inOf k then
+        for u in e.traits do out := out.push s!"implements\t{u}"
+        for u in e.selfTys do out := out.push s!"for\t{u}"
+    head := s!"impls of {name}: {out.size}"
+  | "fields" =>
+    for k in keys do
+      if let some e ← inOf k then
+        for r in e.fields do out := out.push s!"{r.1}\tvariant {r.2.1}\tfield {r.2.2.1}\t{r.2.2.2} accesses"
+    head := s!"field accesses of {name}: {out.size}"
+  | "ctors" =>
+    for k in keys do
+      if let some e ← inOf k then
+        for r in e.ctors do out := out.push s!"{r.1}\tvariant {r.2.1}\t{r.2.2} constructions"
+    head := s!"constructions of {name}: {out.size}"
+  | "vtable" =>
+    for k in keys do
+      if let some e ← inOf k then
+        for r in e.implItems do out := out.push s!"{r.1}\t{r.2}"
+    head := s!"impl items implementing the trait item {name}: {out.size}"
+  | "link" =>
+    match ← get (locId name) with
+    | some (.con _ 0 [_, ll, cl, _, _, syn, how]) => out := out.push s!"line {repr ll} col {repr cl}\tsyntax {repr syn}\thow {repr how}"
+    | _ => pure ()
+    head := s!"link of {name}"
+  | "synlink" =>
+    match ← get (synLinkId name) with
+    | some (.con _ 0 [l]) =>
+      for p in (RustMir.lstOf (RustMir.pairOf strOf RustMir.nOf) l).getD [] do out := out.push s!"{p.1}\thow {p.2}"
+    | _ => pure ()
+    head := s!"mir items of the syntax item {name}: {out.size}"
+  | "synimpls" =>
+    match ← get (synImplsId name) with
+    | some l =>
+      for p in (RustMir.lstOf (RustMir.pairOf strOf (RustMir.pairOf strOf strOf)) l).getD [] do
+        out := out.push s!"{p.1}\t{p.2.1}\t{p.2.2}"
+    | none => pure ()
+    head := s!"impls of the trait named {name}: {out.size}"
+  | _ => do IO.eprintln "unknown query"; Sqlite.close db; return 2
+  let tq1 ← IO.monoMsNow
+  for l in out do IO.println l
+  IO.println head
+  IO.println s!"time: open the database and read the head's {ids.size} object ids {t1 - t0} ms, name resolution {t2 - t1} ms{if scanned > 0 then s!" (scanned {scanned} defs for a readable name)" else ""}, query {tq1 - tq0} ms"
+  Sqlite.close db
+  return 0
+
+/-! ## diff: which objects differ between two stores -/
+
+def diff (c : Cfg) : IO UInt32 := do
+  let (dbA, a) ← openAll c.db
+  let (dbB, b) ← openAll c.other
+  let mut i := 0
+  let mut j := 0
+  let mut same := 0
+  let mut changed : Array String := #[]
+  let mut onlyA : Array String := #[]
+  let mut onlyB : Array String := #[]
+  for _ in [0:a.size + b.size + 2] do
+    match a[i]?, b[j]? with
+    | some (ka, oa), some (kb, ob) =>
+      if ka == kb then
+        if oa == ob then same := same + 1 else changed := changed.push ka
+        i := i + 1
+        j := j + 1
+      else if ka < kb then
+        onlyA := onlyA.push ka
+        i := i + 1
+      else
+        onlyB := onlyB.push kb
+        j := j + 1
+    | some (ka, _), none =>
+      onlyA := onlyA.push ka
+      i := i + 1
+    | none, some (kb, _) =>
+      onlyB := onlyB.push kb
+      j := j + 1
+    | none, none => pure ()
+  IO.println s!"objects: {a.size} before, {b.size} after; identical {same}, changed {changed.size}, only before {onlyA.size}, only after {onlyB.size}"
+  for k in changed do
+    match findIn a k, findIn b k with
+    | some o, some o' => IO.println s!"changed\t{k}\t{(Hash.contentIdOf o).hex.take 12} -> {(Hash.contentIdOf o').hex.take 12}"
+    | _, _ => pure ()
+  for k in onlyA do IO.println s!"removed\t{k}"
+  for k in onlyB do IO.println s!"added\t{k}"
+  Sqlite.close dbA
+  Sqlite.close dbB
+  return 0
+
 end RustGraphMain
 
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args =>
   match args with
   | "check" :: files@(_ :: _) => RustGraphMain.check files
-  | _ => do IO.eprintln "usage: noema-rust-graph check FILE.nmrx..."; return 2
+  | "conflicts" :: files@(_ :: _) => RustGraphMain.conflicts files
+  | "build" :: r =>
+    let c := RustGraphMain.parseArgs r {}
+    RustGraphMain.build c c.rest
+  | "verify" :: r => RustGraphMain.verify (RustGraphMain.parseArgs r {})
+  | "print" :: r => RustGraphMain.printBack (RustGraphMain.parseArgs r {})
+  | "stats" :: r => RustGraphMain.stats (RustGraphMain.parseArgs r {})
+  | "query" :: r => RustGraphMain.query (RustGraphMain.parseArgs r {})
+  | "diff" :: r => RustGraphMain.diff (RustGraphMain.parseArgs r {})
+  | _ => do IO.eprintln "usage: noema-rust-graph check|build|verify|print|stats|query|diff"; return 2

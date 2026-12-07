@@ -88,7 +88,8 @@ def typeObjects : List (ObjId × SemObject) :=
         lstT strT, lstT strT, lstT strT])],
    gdecl "Crate"
      [("Crate", [.bytes, .bytes, .bytes, .bool, lstT strT, lstT strT, lstT strT, lstT strT, lstT strT,
-        lstT strT])]]
+        lstT strT, lstT (gT "View")])],
+   gdecl "View" [("View", [strT, .bytes, .bool])]]
 
 /-- Everything a commit needs declared before the first graph object. -/
 def allTypeObjects : List (ObjId × SemObject) := RustMir.typeObjects ++ typeObjects
