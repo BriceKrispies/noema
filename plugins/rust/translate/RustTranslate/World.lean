@@ -106,7 +106,7 @@ def tyNonFree (cv : CV) (nf : Std.HashMap String Unit) : Nat → Nat → Bool
       | .array e _ | .slice e | .ref false e => tyNonFree cv nf fuel e
       | .tuple ts => ts.any (tyNonFree cv nf fuel)
       | .closure _ a | .coroutine _ a => args a
-      | .rawPtr _ _ | .dyn _ => true
+      | .rawPtr _ _ => true
       | _ => false
 
 /-- The type holds a `&mut` at its top or in a field of a value it contains (`carries` holds the workspace algebraic
@@ -135,6 +135,12 @@ structure Loc where
   crate : Nat
   idx : Nat
 
+/-- A concrete type a `dyn` type can hold: found at an unsizing cast of the workspace. -/
+structure DynSrc where
+  key : String
+  crate : Nat
+  ty : Nat
+
 /-- The crates of a workspace, with lookups by unique path. -/
 structure World where
   crates : Array CV
@@ -150,6 +156,8 @@ structure World where
   heapBodies : Std.HashMap String Unit
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
+  /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/
+  dyns : Std.HashMap String (Array DynSrc) := {}
 
 def World.ofCrates (cs : Array Crate) : World :=
   let cvs : Array CV := cs.map CV.ofCrate

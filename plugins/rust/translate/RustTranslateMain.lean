@@ -12,7 +12,7 @@ def loadAll (files : List String) : IO World := do
     match RustMir.decode raw with
     | .ok c => cs := cs.push c
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
-  return World.ofCrates cs
+  return (World.ofCrates cs).withDyns
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
 
@@ -95,6 +95,10 @@ def buildLib (w : World) : Lib := Id.run do
     let (_, defs, types) := reportCrate w ci instances
     for (n, d) in defs do lib := { lib with defs := lib.defs.insert n d }
     for (n, d) in types do lib := { lib with types := lib.types.insert n d }
+  for (k, _) in w.dyns.toList do
+    match dynDecl w k with
+    | .ok d => lib := { lib with types := lib.types.insert (dynName k) d }
+    | .error _ => pure ()
   let (hts, hds) := heapLibrary (collectCellKeys w)
   for (n, d) in hts do lib := { lib with types := lib.types.insert n d }
   for (n, d) in hds do lib := { lib with defs := lib.defs.insert n d }
@@ -199,10 +203,35 @@ def showFn (path : String) (files : List String) : IO UInt32 := do
     | none => pure ()
   return 0
 
+/-- Kernel-check every translated definition: its body must have its declared type.  A call of a standard-library
+model that the library does not define is counted apart (the models are the sibling task's). -/
+def typecheck (n : Nat) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w
+  let P := lib.program w
+  let mut ok := 0
+  let mut stdMissing := 0
+  let mut refusedCallee := 0
+  let mut bad : List (String × String) := []
+  for (name, d) in lib.defs.toList do
+    match Noema.Check.infer P [] [] d.body with
+    | .error (.unknownDef m) =>
+      if m.startsWith "rust.std." then stdMissing := stdMissing + 1
+      else refusedCallee := refusedCallee + 1
+    | .error (.unknownType m) =>
+      if m.startsWith "rust.std." then stdMissing := stdMissing + 1 else bad := (name, s!"unknownType {m}") :: bad
+    | .error e => bad := (name, (repr e).pretty 400) :: bad
+    | .ok t => if t == d.ty then ok := ok + 1 else bad := (name, s!"declared {d.ty} but body is {t}") :: bad
+  IO.println s!"defs {lib.defs.size} typed {ok} uses-missing-std-model {stdMissing} calls-a-refused-body {refusedCallee} ill-typed {bad.length}"
+  for (nm, why) in (bad.toArray.qsort (fun a b => a.1 < b.1)).toList.take n do
+    IO.println s!"  {nm}: {why}"
+  return 0
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
+  | "typecheck" :: n :: files => typecheck n.toNat! files
   | "why" :: p :: files => whyNonFree p files
   | "cells" :: files => cells files
   | "sets" :: files => sets files

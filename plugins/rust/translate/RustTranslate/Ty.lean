@@ -47,6 +47,7 @@ def NTy.never : NTy := .adt neverName []
 
 /-- The explicit heap of cells, threaded as the last parameter and the last component of the result of every body that
 uses a cell (docs/design/rust-memory-model.md). -/
+def dynName (key : String) : String := "rust.dyn." ++ key
 def heapName : String := "rust.heap"
 def heapTy : NTy := .adt heapName []
 
@@ -132,6 +133,12 @@ def showTy (c : TCtx) : Nat → Nat → String
       | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
       | .float k => (["f16","f32","f64","f128"].getD k.val "f?")
       | .fnItem d _ => "fn " ++ ((c.cv.def? d).map (·.path)).getD "?"
+      | .dyn ps =>
+        "dyn " ++ " + ".intercalate (ps.map fun p => match p with
+          | .trait d a => ((c.cv.def? d).map (·.path)).getD "?" ++ "<" ++ args a ++ ">"
+          | .proj d a t => "proj " ++ ((c.cv.def? d).map (·.path)).getD "?" ++ "<" ++ args a ++ ">"
+              ++ (match t with | .ty t => "=" ++ showTy c fuel t | _ => "")
+          | .auto d => ((c.cv.def? d).map (·.path)).getD "?")
       | _ => "type"
 
 /-- The type mentions no type parameter. -/
@@ -212,6 +219,32 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
     | _ => none
   | _ => none
 
+def closureKindIs1 (c : TCtx) (a : List GArg) : Bool := closureKind? c a == some 1
+
+/-- A `dyn Fn(A, B) -> C` or `dyn FnOnce(..)`: the closure kind (0 Fn, 2 FnOnce, 1 FnMut), the argument types and the
+result type. -/
+def dynFnSig? (c : TCtx) (ix : Nat) : Option (Nat × List Nat × Nat) :=
+  match c.cv.tys[ix]? with
+  | some (.dyn ps) =>
+    let kind : Option (Nat × List Nat) := ps.findSome? fun p => match p with
+      | .trait d [.ty t] =>
+        let k := match (c.cv.def? d).map (·.path) with
+          | some "core::ops::function::Fn" => some 0
+          | some "core::ops::function::FnMut" => some 1
+          | some "core::ops::function::FnOnce" => some 2
+          | _ => none
+        match k, c.cv.tys[t]? with
+        | some k, some (.tuple xs) => some (k, xs)
+        | _, _ => none
+      | _ => none
+    let out : Option Nat := ps.findSome? fun p => match p with
+      | .proj _ _ (.ty t) => some t
+      | _ => none
+    match kind, out with
+    | some (k, ins), some o => some (k, ins, o)
+    | _, _ => none
+  | _ => none
+
 /-- The type carries a `&mut` (see `tyCarries`). -/
 def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 
@@ -219,6 +252,7 @@ def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref false _) => false
+  | some (.closure _ a) => closureKindIs1 c a || carriesTy c ix
   | _ => carriesTy c ix
 
 /-- Whether the closure `cd` threads the heap (its body uses a cell). -/
@@ -264,7 +298,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
               let _ ← tyTr c fuel t
               pure .u64
           | none => refuse "type:unbound" "cell content"
-        else if di.path == "alloc::rc::Rc" || di.path == "alloc::sync::Arc" then
+        else if di.path == "alloc::rc::Rc" || di.path == "alloc::sync::Arc" || di.path == "alloc::boxed::Box" then
           -- a reference-counted pointer is the shared value itself: the sharing flows through the cells inside
           match firstTy with
           | some t => tyTr c fuel t
@@ -301,13 +335,16 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           | none => refuse "type:fn-item-std" di.path
       | .fnPtr _ v _ tys => if v then refuse "type:fn-pointer-variadic" else sigTr c fuel tys
       | .unsafeBinder => refuse "type:unsafe-binder"
-      | .dyn _ => refuse "type:dyn"
+      | .dyn _ =>
+        match dynFnSig? c ix with
+        | some (1, _, _) => refuse "type:dyn" "dyn FnMut"
+        -- `dyn Fn` and `dyn FnOnce` are the closure value itself, an arrow
+        | some (_, ins, out) => sigTrOut c fuel (ins ++ [out]) []
+        -- any other trait object is the sum of the concrete types it is made from (Dyn.lean)
+        | none => pure (.adt (dynName (showTy c 8 ix)) [])
       | .closure cd a =>
         match closureKind? c a, closureSig? c a with
-        | some 1, some (ins, out) => do
-          -- an `FnMut` closure returns its final captured values with its result (the in-out rule)
-          let env ← upvarsTr c fuel a
-          sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd)
+        | some 1, _ => upvarsTr c fuel a
         | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd)
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
@@ -360,6 +397,15 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end
+
+/-- The code of an `FnMut` closure: its environment, then its arguments, giving the result and the final environment. -/
+def fnmutCodeTy (c : TCtx) (fuel : Nat) (cd : Nat) (a : List GArg) : Tr NTy := do
+  match closureSig? c a with
+  | none => refuse "type:unbound" "closure signature"
+  | some (ins, out) =>
+    let env ← upvarsTr c fuel a
+    let sg ← sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd)
+    pure (curryTy [env] sg)
 
 def tyOf (c : TCtx) (ix : Nat) : Tr NTy := tyTr c 64 ix
 

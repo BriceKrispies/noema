@@ -293,6 +293,7 @@ def calleeArity (x : BCtx) (fty : Nat) : Option Nat :=
   match x.ty? fty with
   | some (.closure _ a) => (closureSig? x.t a).map (·.1.length)
   | some (.fnPtr _ _ _ tys) => some (tys.length - 1)
+  | some (.dyn _) => (dynFnSig? x.t fty).map (·.2.1.length)
   | _ => none
 
 /-- A call: the expression, and for each in-out component of its result (after the declared result) the assignments
@@ -301,8 +302,8 @@ structure Plan where
   expr : B
   comps : List (List (Place × (B → B))) := []
 
-/-- The value of the closure `d` over `args` whose captured values are `env` (the closure's code applied to its env). -/
-def closureValue (x : BCtx) (d : Nat) (args : List GArg) (env : B) : Tr B := do
+/-- The code of the closure `d` over `args`: its definition at the type arguments of its parent. -/
+def closureCode (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
   let n := match x.t.w.body.get? di.path with
     | some l => ((x.t.w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?).map
@@ -312,41 +313,147 @@ def closureValue (x : BCtx) (d : Nat) (args : List GArg) (env : B) : Tr B := do
   | none => refuse "rvalue:closure-env" "closure body not found"
   | some n =>
     let ts ← gargsTr x.t 64 (args.take n)
-    pure (B.app (B.ref (defName di) ts) env)
+    pure (B.ref (defName di) ts)
+
+/-- An argument as the callee receives it: an `FnMut` closure passed by value is the pair of its code and its
+environment (the convention of `NAMING.md`); anything else is its value. -/
+def argTr (x : BCtx) (o : Operand) : Tr B := do
+  let ty ← opTy x o
+  match x.ty? ty with
+  | some (.closure cd a) =>
+    if closureKind? x.t a == some 1 then
+      let code ← closureCode x cd a
+      let env ← opTr x o
+      let ct ← fnmutCodeTy x.t 64 cd a
+      let st ← upvarsTr x.t 64 a
+      pure (B.con (tupleName 2) [ct, st] 0 [code, env])
+    else opTr x o
+  | _ => opTr x o
+
+/-- The second component of a pair: the final environment out of the final closure. -/
+def sndOf (e : B) : B := B.caseF e [(2, fun ns => B.var (ns.getD 1 0))]
+
+/-- The implementation of the trait method `d` for the concrete type `src` (rendered `src.key`): the name of its
+definition and whether it threads the heap.  Impls of the workspace are searched, then the trait's default body. -/
+def implFor (x : BCtx) (d : Nat) (src : DynSrc) (traitArgs : List GArg) : Tr (B × Bool) := do
+  let md ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+  let found : Option DefInfo × List (DefInfo) := Id.run do
+    let mut r : Option DefInfo := none
+    let mut cands : List DefInfo := []
+    for cv in x.t.w.crates do
+      let c : TCtx := { x.t with cv }
+      for im in cv.impls do
+        match im.traitRef with
+        | none => pure ()
+        | some tr =>
+          if ((cv.def? tr.trait).map (·.path)) == some (md.path.splitOn "::" |>.dropLast |> "::".intercalate)
+              && showTy c 8 im.selfTy == src.key then
+            if !im.generics.params.isEmpty then cands := cands
+            else
+              for it in im.items do
+                match it.traitItem.bind cv.def?, cv.def? it.def_ with
+                | some ti, some ii => if ti.path == md.path then r := some ii
+                | _, _ => pure ()
+    return (r, cands)
+  match found.1 with
+  | some ii =>
+    pure (B.ref (defName ii) [], x.t.w.heapBodies.contains ii.path)
+  | none =>
+    -- the default body of the trait, with `Self` the concrete type
+    match x.t.w.body.get? md.path with
+    | none => refuse "call:virtual" s!"no implementation of {md.path} for {src.key}"
+    | some _ =>
+      let cv ← (x.t.w.crates[src.crate]?).elim (refuse "type:unbound") pure
+      let st ← tyTr { x.t with cv } 64 src.ty
+      let rest ← gargsTr x.t 64 (traitArgs.drop 1)
+      pure (B.ref (defName md) (st :: rest), x.t.w.heapBodies.contains md.path)
+
+/-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
+def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
+  let self ← (args.head?).elim (refuse "call:virtual" "no receiver") pure
+  let sty ← opTy x self
+  let dynIx ← (pointee? x.t sty).elim (refuse "call:virtual" "receiver is not a pointer") pure
+  let key ← (dynKey? x.t dynIx).elim (refuse "call:virtual" "receiver is not a trait object") pure
+  match x.ty? sty with
+  | some (.ref true _) => refuse "call:virtual" "a mutable receiver"
+  | _ =>
+  let srcs := x.t.w.dyns.getD key #[]
+  if srcs.isEmpty then refuse "call:virtual" s!"no concrete type for {key}" else
+  let md ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+  if md.path.startsWith "core::ops::function::" then refuse "call:virtual" "a call of a closure object" else
+  let sv ← opTr x self
+  let rest ← (args.drop 1).mapM (argTr x)
+  let impls ← srcs.toList.mapM fun s => implFor x d s targs
+  let anyH := impls.any (·.2)
+  if anyH && !impls.all (·.2) then refuse "call:virtual" "implementations that differ in using the heap" else
+  if anyH && x.hLoc.isNone then refuse "call:heap-unthreaded" key else
+  let hs : List B := if anyH then (match x.hLoc with | some h => [B.var h] | none => []) else []
+  pure (B.caseF sv (impls.map fun (callee, _) => (1, fun ns => B.appN callee (ns.map B.var ++ rest ++ hs))))
 
 def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
   let mutArgs ← (args.filterMapM fun o => do
     let ty ← opTy x o
     if isOutTy x.t ty then
+      let fm : B → B := match x.ty? ty with
+        | some (.closure _ a) => if closureKind? x.t a == some 1 then sndOf else id
+        | _ => id
       match o with
       | .move p | .copy p =>
-        if p.projs.isEmpty then pure (some (if isMutRef x.t ty then Place.mk p.loc [.deref] else Place.mk p.loc []))
+        if p.projs.isEmpty then pure (some (if isMutRef x.t ty then Place.mk p.loc [.deref] else Place.mk p.loc [], fm))
         else refuse "call:mut-reference-argument" "not a local"
       | _ => refuse "call:mut-reference-argument" "not a local"
     else pure none)
-  let argKinds ← args.mapM fun o => do
-    match x.ty? (← opTy x o) with
-    | some (.closure _ a) => pure (closureKind? x.t a == some 1)
-    | _ => pure false
-  if argKinds.any id then refuse "call:fnmut-argument" "a closure that mutates its captures passed by value" else
   let hcomp : List (List (Place × (B → B))) := match x.hLoc with | some h => [[(⟨h, []⟩, id)]] | none => []
   let hArg : List B := match x.hLoc with | some h => [B.var h] | none => []
   let plain (e : B) : Plan :=
-    { expr := e, comps := mutArgs.map fun pl => [(pl, id)] }
+    { expr := e, comps := mutArgs.map fun pl => [pl] }
   -- a call of something that threads the heap: the heap goes in last and comes out last
   let threaded (e : B) : Plan :=
-    { expr := e, comps := (mutArgs.map fun pl => [(pl, id)]) ++ hcomp }
+    { expr := e, comps := (mutArgs.map fun pl => [pl]) ++ hcomp }
+  let closureCall (f : Nat) (self tupled : Operand) : Tr Plan := do
+    match calleeArity x f with
+    | some n =>
+      let fv ← opTr x self
+      let tv ← opTr x tupled
+      let cloH := match x.ty? f with | some (.closure cd _) => closureHeap x.t cd | _ => false
+      if cloH && x.hLoc.isNone then refuse "call:heap-unthreaded" "closure" else
+      let hs : List B := if cloH then hArg else []
+      let hc : List (List (Place × (B → B))) := if cloH then hcomp else []
+      let isMutClo := match x.ty? f with | some (.closure _ ca) => closureKind? x.t ca == some 1 | _ => false
+      -- an `FnMut` closure value is its environment: the code is applied to it
+      let fn ← match x.ty? f with
+        | some (.closure cd ca) => if isMutClo then closureCode x cd ca else pure fv
+        | _ => pure fv
+      let lead : List B := if isMutClo then [fv] else []
+      let e : B := if n == 0 then B.appN fn (lead ++ [B.lit (.lit .unit)] ++ hs)
+        else B.caseF tv [(n, fun ns => B.appN fn (lead ++ ns.map B.var ++ hs))]
+      match x.ty? f with
+      | some (.closure _ cargs) =>
+        if closureKind? x.t cargs == some 1 then
+          let selfLoc ← match self with
+            | .move p | .copy p => if p.projs.isEmpty then pure p.loc else refuse "call:closure-shape" "callee place"
+            | _ => refuse "call:closure-shape" "callee operand"
+          pure { expr := e, comps := [[(⟨selfLoc, [.deref]⟩, id)]] ++ hc }
+        else pure { expr := e, comps := (mutArgs.map fun pl => [pl]) ++ hc }
+      | _ => pure (plain e)
+    | none => refuse "call:closure-shape" "callee type"
   match res with
   | .item d targs =>
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
+    -- a call resolved to the body of a closure: `Fn*::call*(&f, (a, b))`
+    if di.kind == 30 && args.length == 2 then
+      let sty ← opTy x (args.headD (.runtimeCheck 0))
+      let cty := (pointee? x.t sty).getD sty
+      closureCall cty (args.headD (.runtimeCheck 0)) (args.getD 1 (.runtimeCheck 0))
+    else
     match di.cls with
     | 3 => refuse "call:effect-item" di.path
     | 4 => refuse "call:foreign" di.path
     | _ =>
       if di.kind == 16 then refuse "call:unknown-callee" ("constructor " ++ di.path) else
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
-      let es ← args.mapM (opTr x)
+      let es ← args.mapM (argTr x)
       match (if di.cls == 2 then heapOp? di.display else none) with
       | some (kind, op) =>
         -- an operation on a cell: the definition generated for the content type (Heap.lean)
@@ -371,41 +478,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     match x.ty? fty with
     | some (.fnItem _ targs) =>
       match targs.head?, args with
-      | some (.ty f), [self, tupled] =>
-        match calleeArity x f with
-        | some n =>
-          let fv ← opTr x self
-          let tv ← opTr x tupled
-          let cloH := match x.ty? f with | some (.closure cd _) => closureHeap x.t cd | _ => false
-          if cloH && x.hLoc.isNone then refuse "call:heap-unthreaded" "closure" else
-          let hs : List B := if cloH then hArg else []
-          let e : B := if n == 0 then B.appN fv (B.lit (.lit .unit) :: hs)
-            else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var ++ hs))]
-          let hc : List (List (Place × (B → B))) := if cloH then hcomp else []
-          match x.ty? f with
-          | some (.closure cd cargs) =>
-            if closureKind? x.t cargs == some 1 then
-              -- the closure returns its final captured values: rebuild the closure value, and write each captured
-              -- `&mut` back to the place it borrows
-              let selfLoc ← match self with
-                | .move p | .copy p => if p.projs.isEmpty then pure p.loc else refuse "call:closure-shape" "callee place"
-                | _ => refuse "call:closure-shape" "callee operand"
-              let ups := (closureUpvars? x.t cargs).getD []
-              let cloLoc := match (x.homes[selfLoc]?).bind id with
-                | some (.place h) => if h.projs.isEmpty then some h.loc else none
-                | _ => none
-              let known := match cloLoc with
-                | some c => (x.fieldHomes.getD c []).map (fun (e : Option Nat × Nat × Nat × Place) => e.2.1)
-                | none => []
-              let missing := (ups.zipIdx.filter fun (u, i) => isMutRef x.t u && !known.contains i)
-              if !missing.isEmpty then refuse "call:closure-shape" "captured mutable borrows of an unknown closure" else
-              let _ ← closureValue x cd cargs (B.var 3000020)
-              let selfAsg : Place × (B → B) :=
-                (⟨selfLoc, [.deref]⟩, fun env => (match closureValue x cd cargs env with | .ok b => b | .error _ => env))
-              pure { expr := e, comps := [[selfAsg]] ++ hc }
-            else pure { expr := e, comps := (mutArgs.map fun pl => [(pl, id)]) ++ hc }
-          | _ => pure (plain e)
-        | none => refuse "call:closure-shape" "callee type"
+      | some (.ty f), [self, tupled] => closureCall f self tupled
       | _, _ => refuse "call:closure-shape" "arguments"
     | _ => refuse "call:closure-shape" "callee operand"
   | .fnPointer =>
@@ -414,7 +487,19 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     pure (plain (applyArgs f es))
   | .generic d _ =>
     refuse "call:generic-unresolved" (((x.t.cv.def? d).map (·.path)).getD "")
-  | .virtual_ d _ _ => refuse "call:virtual" (((x.t.cv.def? d).map (·.path)).getD "")
+  | .virtual_ d _ targs => do
+    let isFnCall := ((x.t.cv.def? d).map (·.path.startsWith "core::ops::function::")).getD false
+    if isFnCall then
+      match args with
+      | [self, tupled] =>
+        let sty ← opTy x self
+        closureCall ((pointee? x.t sty).getD sty) self tupled
+      | _ => refuse "call:virtual" "a call of a closure object"
+    else
+    let e ← virtualTr x d targs args
+    let anyH := match x.hLoc with | some _ => (match e with | _ => false) | none => false
+    let _ := anyH
+    pure (plain e)
   | .intrinsic d _ => refuse "call:intrinsic" (((x.t.cv.def? d).map (·.path)).getD "")
   | .shim k d _ => refuse "call:shim" s!"{k} {((x.t.cv.def? d).map (·.path)).getD ""}"
   | .unknown => refuse "call:unknown-callee"

@@ -2,6 +2,7 @@ import RustTranslate.Ty
 import RustTranslate.Build
 import RustTranslate.IntRules
 import RustTranslate.Cells
+import RustTranslate.Dyn
 /-!
 # MIR bodies as Noema definitions (WG-6441)
 
@@ -64,7 +65,11 @@ def projTy (x : BCtx) (ty : Nat) : Proj → Tr Nat
     match x.ty? ty with
     | some (.ref _ e) => pure e
     | some (.rawPtr _ _) => refuse "place:deref-raw-pointer"
-    | some (.adt _ _) => refuse "place:deref-box"
+    | some (.adt d a) =>
+      -- `Box<T>` is its content (Ty.lean); any other smart pointer is a call to `deref`
+      match (x.t.cv.def? d).map (·.path), a.findSome? (fun g => match g with | .ty t => some t | _ => none) with
+      | some "alloc::boxed::Box", some t => pure t
+      | _, _ => refuse "place:deref-box"
     | _ => refuse "place:deref-non-reference"
   | .field _ t => pure t
   | .index _ | .constIndex _ _ _ | .subslice _ _ _ =>
@@ -471,12 +476,26 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
     | 3 => refuse "rvalue:cast-mut-to-const"
     | 4 => refuse "rvalue:cast-array-to-pointer"
     | _ =>
-      -- unsize: `&[T; N]` to `&[T]` keeps the array value; a `dyn` target has no rule
-      match src, dst with
-      | some (.ref _ a), some (.ref _ b) =>
-        match x.ty? a, x.ty? b with
+      -- unsize: `&[T; N]` to `&[T]` keeps the array value; a `dyn` target is the constructor of its source type
+      match pointee? x.t ts, pointee? x.t target with
+      | some sp, some dp =>
+        match x.ty? sp, x.ty? dp with
         | some (.array _ _), some (.slice _) => pure e
-        | _, some (.dyn _) => refuse "rvalue:cast-unsize-dyn"
+        | some srcT, some (.dyn _) =>
+          if (dynFnSig? x.t dp).isSome then
+            -- a closure (or function) as `dyn Fn`: the value itself
+            match srcT with
+            | .closure _ ca => if closureKind? x.t ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else pure e
+            | _ => pure e
+          else
+          let key := showTy x.t 8 dp
+          let isMut := match src with | some (.ref true _) => true | _ => false
+          if isMut then refuse "rvalue:cast-unsize-dyn" "a mutable reference to a trait object" else
+          if !tyClosed x.t 16 sp then refuse "rvalue:cast-unsize-dyn" "the source type is generic" else
+          if !freeTy x.t 64 sp then refuse "rvalue:cast-unsize-dyn" "the source type has unsupported interior mutability" else
+          match dynCtor? x.t key sp with
+          | some i => pure (B.con (dynName key) [] i [e])
+          | none => refuse "rvalue:cast-unsize-dyn" "the source type is not among those of its trait object"
         | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
       | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
   | .subtype => pure e
@@ -575,6 +594,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
         let env : B := match es with
           | [] => B.lit (.lit .unit)
           | _ => B.con (tupleName es.length) envTys 0 es
+        if closureKind? x.t args == some 1 then pure env else
         pure (B.app (B.ref (defName di) ts) env)
     | .coroutine _ _ | .coroutineClosure _ _ => refuse "rvalue:coroutine"
     | .rawPtr _ _ => refuse "rvalue:raw-pointer"
