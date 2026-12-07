@@ -37,6 +37,61 @@ run with a `Harness.Config` (the executable, grants, inputs, limits, driver, ans
 record) and calls `Harness.run`. The nyn plugin's `render.poses` is the first user
 (`plugins/nyn/NynPlugin/Render.lean`).
 
+## Run accounting and the golden-1 baseline (WG-6461)
+
+The sandbox driver (`noema-sandbox-demo`) reads its Job Object's accounting after the run, also when a cap ended
+the run, and prints it on the `EXIT` line:
+
+    EXIT <code> timedOut=<b> mem=<b> cpu=<b> userMs=<n|?> kernelMs=<n|?> peakMemBytes=<n|?> wallMs=<n|?>
+
+`userMs` and `kernelMs` are the job's total user and kernel CPU time (`TotalUserTime`, `TotalKernelTime` of
+`JOBOBJECT_BASIC_ACCOUNTING_INFORMATION`, in milliseconds, all processes of the job). `peakMemBytes` is
+`PeakJobMemoryUsed` of `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`. `wallMs` is the time from before the launch to the
+end of the wait. `?` means the job could not be queried. The `sandbox` member of a run's `result.json` carries the
+same keys as numbers (or null). The figures are the job's, so they include every process of the run and
+processes that already exited.
+
+The render supervisor (`plugins/nyn/scripts/render-serve.ps1`) names the job `Local
+oema-job.<profile>` and reads it
+while the run is alive, so startup and the pose phase are separated:
+
+- `READY userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..` is printed and logged at server ready. Its `wallMs` is the
+  supervisor's clock from the driver's start.
+- `KILLED ...` is printed only when the supervisor ended the driver itself (a server that did not exit after quit).
+- The driver's `EXIT` line is copied into `supervisor.log` at the end of the run.
+
+Where each figure is recorded: the supervisor's `supervisor.log` (`READY`, `KILLED`, `EXIT`); the supervisor's stdout,
+which the harness reads; `result.json` in the run directory, where the sandbox driver's figures are under `sandbox`,
+the ready snapshot under `serverReady`, and the kill snapshot (if any) under `sandboxAtKill`. The pose phase is the
+final figures minus `serverReady` (user and kernel time); the pose phase's wall time is the final `wallMs` minus the
+ready `wallMs`, measured on two clocks, so read it as approximate.
+
+### Baseline: nyn's golden-1 executable through the same harness
+
+The golden-1 executable is `C:/dev/nyn-consolidate/stack2/build/nemora_render.exe` (SPIR-V in `.../stack2/build/spv`),
+its inputs are `C:/dev/nyn-consolidate/golden1/scenes/golden.ncam` (33 poses) and `golden1.scene`, and its world is
+`C:/dev/target3-r4/world/world_imp`. The manifest is `C:/dev/nyn-consolidate/golden1/manifest.txt` (its `## png`
+section lists the 33 golden PNG hashes; its `## exe and spv` section the executable and shader hashes). Size
+`1600x900` and warm-up 60 are the golden's. The executable is one of the nyn-built executables pinned in
+`plugins/nyn/pins/render.json`, so `render.poses` refuses it unless the call sets `requireNoemaBuilt` to false (the
+Noema-built gate is skipped for this call only; the launcher and the supervisor still must be the pinned files).
+Pass `cpuMs` and `timeoutMin` large enough for the whole run: the default `cpuMs` of 600000 ended run 19 at pose 31 of 33.
+Run it with a fresh `out` directory:
+
+    .lake/build/bin/noema-nyn.exe call render.poses '{"exe":"C:/dev/nyn-consolidate/stack2/build/nemora_render.exe",
+      "world":"C:/dev/target3-r4/world/world_imp", "spv":"C:/dev/nyn-consolidate/stack2/build/spv",
+      "ncam":"C:/dev/nyn-consolidate/golden1/scenes/golden.ncam", "scene":"C:/dev/nyn-consolidate/golden1/scenes/golden1.scene",
+      "size":"1600x900", "warmup":60, "requireNoemaBuilt":false, "cpuMs":<ms>, "timeoutMin":<min>,
+      "out":"<fresh run directory>"}'
+
+Then compare the PNGs with the golden manifest, bound to that run:
+
+    .lake/build/bin/noema-nyn.exe call render.compare '{"run":"<fresh run directory>",
+      "manifest":"C:/dev/nyn-consolidate/golden1/manifest.txt"}'
+
+Running it takes the GPU lock and uses the GPU; it is a run for the coordinator, not a check for an agent. The
+executable is not started by this document, and nothing in this change runs it.
+
 ## Trace replay (WG-6271)
 
 `NoemaShell/Replay.lean` replays a recorded host trace through a pinned executable: the executable gets the

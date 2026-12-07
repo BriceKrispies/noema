@@ -18,6 +18,14 @@
 # no GPU, no renderer. It proves the events pipe opens inside the sandbox; the supervisor then ends the run.
 # Prints `SHUTDOWN clean|pipe-closed|killed-after-quit|kill-failed|not-requested|probe-connected` (how the server ended
 # after the quit request).
+# Job accounting (WG-6461): the sandbox driver names its Job Object `Local\noema-job.<profile>`, and this supervisor opens
+# it read-only (JOB_OBJECT_QUERY) to read the job's total user and kernel CPU time (ms) and peak job memory (bytes):
+#   `READY userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`  printed when the server is ready (startup is done; what
+#        follows is the pose phase). wallMs is this supervisor's clock from the driver's start.
+#   `KILLED userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`  printed only when the supervisor ended the driver itself
+#        (a server that did not exit after quit); the driver then prints no EXIT line.
+#   The driver's own `EXIT <code> ... userMs= kernelMs= peakMemBytes= wallMs=` line (launch to exit, from the job) is
+#        the final figure; it is copied into supervisor.log. A `?` means the job could not be queried.
 # Exit status: 0 request answered `status ok` (or probe connected); 3 refused; 1 server failed; 124 timed out.
 param(
     [Parameter(Mandatory = $true)][string]$Run,
@@ -45,6 +53,59 @@ New-Item -ItemType Directory -Force $inDir, $inst, $outDir | Out-Null
 $log = Join-Path $Run 'supervisor.log'
 function Say([string]$m) { Add-Content -Path $log -Value "$((Get-Date).ToString('s')) $m"; Write-Host $m }
 
+# Reads the accounting of the sandbox job of profile $Profile while it exists (the driver holds it open).
+if (-not ('NoemaJobAccounting' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NoemaJobAccounting {
+    [StructLayout(LayoutKind.Sequential)] public struct BasicAccounting {
+        public long TotalUserTime; public long TotalKernelTime; public long ThisPeriodTotalUserTime;
+        public long ThisPeriodTotalKernelTime; public uint TotalPageFaultCount; public uint TotalProcesses;
+        public uint ActiveProcesses; public uint TotalTerminatedProcesses; }
+    [StructLayout(LayoutKind.Sequential)] public struct BasicLimit {
+        public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize; public uint ActiveProcessLimit;
+        public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass; }
+    [StructLayout(LayoutKind.Sequential)] public struct IoCounters {
+        public ulong ReadOperationCount; public ulong WriteOperationCount; public ulong OtherOperationCount;
+        public ulong ReadTransferCount; public ulong WriteTransferCount; public ulong OtherTransferCount; }
+    [StructLayout(LayoutKind.Sequential)] public struct ExtendedLimit {
+        public BasicLimit Basic; public IoCounters Io; public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed; }
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr OpenJobObject(uint access, bool inherit, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryInformationJobObject(IntPtr job, int cls, ref BasicAccounting info, uint len, IntPtr ret);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryInformationJobObject(IntPtr job, int cls, ref ExtendedLimit info, uint len, IntPtr ret);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CloseHandle(IntPtr h);
+    const uint JOB_OBJECT_QUERY = 0x0004;
+    const int BasicAccountingClass = 1;
+    const int ExtendedLimitClass = 9;
+    // "userMs=.. kernelMs=.. peakMemBytes=.." for the job named `name`, or "userMs=? kernelMs=? peakMemBytes=?".
+    public static string Snapshot(string name) {
+        IntPtr h = OpenJobObject(JOB_OBJECT_QUERY, false, name);
+        if (h == IntPtr.Zero) return "userMs=? kernelMs=? peakMemBytes=?";
+        try {
+            BasicAccounting acct = new BasicAccounting();
+            ExtendedLimit lim = new ExtendedLimit();
+            if (!QueryInformationJobObject(h, BasicAccountingClass, ref acct, (uint)Marshal.SizeOf(typeof(BasicAccounting)), IntPtr.Zero)
+                || !QueryInformationJobObject(h, ExtendedLimitClass, ref lim, (uint)Marshal.SizeOf(typeof(ExtendedLimit)), IntPtr.Zero))
+                return "userMs=? kernelMs=? peakMemBytes=?";
+            return string.Format("userMs={0} kernelMs={1} peakMemBytes={2}",
+                acct.TotalUserTime / 10000, acct.TotalKernelTime / 10000, lim.PeakJobMemoryUsed.ToUInt64());
+        } finally { CloseHandle(h); }
+    }
+}
+'@
+}
+function Get-JobLine([string]$Profile, $Since) {
+    $snap = try { [NoemaJobAccounting]::Snapshot("Local\noema-job.$Profile") } catch { 'userMs=? kernelMs=? peakMemBytes=?' }
+    "$snap wallMs=$([int64]((Get-Date) - $Since).TotalMilliseconds)"
+}
+
 # --- GPU lock (same names and order as gpu-run.ps1) ---
 $held = @(); $turn = $null; $slots = @(); $entry = $null
 if (-not $NoLock) {
@@ -71,7 +132,8 @@ function Unlock-Gpu {
     if ($entry) { Remove-Item $entry -ErrorAction SilentlyContinue }
 }
 
-$proc = $null; $pipe = $null; $code = 1; $shutdown = 'not-requested'
+$proc = $null; $pipe = $null; $code = 1; $shutdown = 'not-requested'; $profile = $null
+$script:readyLine = $null; $script:killedLine = $null; $driverStart = $null
 try {
     # --- this run's sandbox profile and the SID it will run under (known before the child runs) ---
     $profile = "noema.run.$PID.$((Get-Date).Ticks)"
@@ -110,6 +172,7 @@ try {
     }
     $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $Run 'sandbox.out') -RedirectStandardError (Join-Path $Run 'sandbox.err')
+    $driverStart = Get-Date
     Say "sandbox driver pid $($proc.Id)"
 
     function Invoke-Pump([scriptblock]$cond, [int]$timeoutSec) {
@@ -149,6 +212,7 @@ try {
         if ($proc.WaitForExit(60000)) { return 'pipe-closed' }
         $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessId):$($_.Name)" })
         Say "still alive 120 s after quit; ending the sandbox driver (pid $($proc.Id), children: $($kids -join ' ')) to close its job"
+        $script:killedLine = "KILLED $(Get-JobLine $profile $driverStart)"; Say $script:killedLine
         try { $proc.Kill() } catch { Say "driver kill failed: $_" }
         if ($proc.WaitForExit(30000)) { return 'killed-after-quit' }
         return 'kill-failed'
@@ -172,6 +236,7 @@ try {
     if ($r -ne 'ok') { Say "server did not become ready: $r"; $code = if ($r -eq 'timeout') { 124 } else { 1 } }
     else {
         Say 'server ready'
+        $script:readyLine = "READY $(Get-JobLine $profile $driverStart)"; Say $script:readyLine; Write-Output $script:readyLine
         # The request golden-1 used (golden1\serve\g1\s2176-1\req-1.txt), with this run's paths.
         Send-Request 1 @("# submitted $((Get-Date).ToString('s')) by noema render.poses", "ncam = $(Join-Path $inDir (Split-Path $Ncam -Leaf))",
             "out = $outDir", "warmup = $Warmup", "scene = $(Join-Path $inDir (Split-Path $Scene -Leaf))", 'timing = 1',
@@ -192,6 +257,9 @@ try {
 } catch {
     Say "error: $_"; $code = 1
 } finally {
+    if ($proc -and -not $proc.HasExited -and $profile -and -not $script:killedLine) {
+        $script:killedLine = "KILLED $(Get-JobLine $profile $driverStart)"; Say $script:killedLine; Write-Output $script:killedLine
+    }
     if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch { Say "driver kill failed: $_" } }
     if ($proc) { [void]$proc.WaitForExit(60000) }
     if ($proc -and $proc.HasExited) { Say "sandbox driver exited with code $($proc.ExitCode)" }
@@ -201,5 +269,5 @@ try {
 }
 Write-Output "SHUTDOWN $shutdown"
 $so = Join-Path $Run 'sandbox.out'
-if (Test-Path $so) { Get-Content $so | Where-Object { $_ -like 'EXIT *' } | ForEach-Object { Write-Output $_ } }
+if (Test-Path $so) { Get-Content $so | Where-Object { $_ -like 'EXIT *' } | ForEach-Object { Say $_; Write-Output $_ } }
 exit $code
