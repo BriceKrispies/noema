@@ -1,4 +1,4 @@
-# NMRX v1: the Rust MIR export format (Task-ID: WG-6417)
+# NMRX v2: the Rust MIR export format (Task-ID: WG-6417)
 
 The exporter is a rustc driver on `nightly-2026-04-16-x86_64-pc-windows-msvc`. It runs after type
 checking and borrow checking (an erroring crate is never exported) and writes one blob and one census
@@ -35,7 +35,7 @@ every blob that breaks a rule below. Every blob under `work/out/` decodes with i
 
 ```
 magic        4 bytes  "NMRX"
-version      u8       1
+version      u8       2
 crate_name   str
 crate_type   str      "lib", "bin", ...
 edition      str      "2021", ...
@@ -52,8 +52,10 @@ traits       count, then trait records (section 4.3)
 aliases      count, then (def, ty)
 foreign      count, then def     (items declared in extern blocks of this crate)
 bodies       count, then body records (section 5)
+promoted     count, then promoted-body records (section 5.6)
+callees      count, then callee records (section 5.7)
 ```
-The file ends after the last body; trailing bytes are refused.
+The file ends after the last callee record; trailing bytes are refused.
 
 ## 3. Shared pieces
 
@@ -290,6 +292,39 @@ function does this call reach", computed with the body's own typing environment:
 
 For tags 1, 4 and 5 the args are the instance's arguments after normalisation; they may still contain
 type parameters when the caller is generic.
+
+### 5.6 Promoted bodies (`promoted`)
+Version 2 adds the promoted constants of every body: rustc's `promoted_mir(def)` of each exported body
+(the same `-Zmir-opt-level=0` MIR as the ordinary bodies). A `Constant` of tag 1 (unevaluated) whose
+`promoted` field is `Some(i)` names promoted body `i` of its `def`. A record is
+```
+owner     def     the body the promoted constant belongs to (a `def` of the bodies table)
+index     LEB128  the promoted index, as written in the constant (0, 1, ... in order per owner)
+arg_count, locals, debug info, blocks     exactly as in section 5, from `arg_count` onwards
+```
+That is, the body record with its `def`, kind, signature, generics and span replaced by (owner, index).
+Local 0 is the value of the promoted constant (usually a reference); `arg_count` is 0. Records are
+written in the order of the `bodies` section, then by index. Owners without promoted constants write
+nothing. The census counts locals, blocks and statements of promoted bodies with the others and
+records their number in `sizes.promoted_bodies`; `bodies` counts ordinary bodies only. The generic parameters of the owner are in scope in a promoted body. Calls inside it are
+resolved against the owner.
+
+### 5.7 Callee records (`callees`)
+A body that calls a function the file has no body for (a standard-library function, a trait method, a
+function of another crate) names it by `def` only. Version 2 adds one record for every def that is the
+target of a call resolution of tag 1, 2, 3, 4 or 5 (the original callee `def`, the resolved instance's `def`,
+or the shim's `def`), or the type of a fn-item constant operand, and that has no record in `bodies`. A
+record is
+```
+def             def     the callee
+has_signature   u8      1 for fns, assoc fns and constructors
+  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output
+generics        as section 3.7, but flattened
+```
+The flattened generics are `parent_count` and the item's own parameters (as in 3.7), followed by the
+where-clauses of the item and of every parent (impl or trait), parents first, each in the encoding of 3.7;
+`Fn`, `FnMut`, `FnOnce` bounds and their `Output` projections are ordinary tag 0 and tag 1 clauses.
+Records are sorted by unique path, then def index. The census reports the number as `sizes.callee_records`.
 
 ## 6. Census (`<crate>.<type>.census.json`)
 One JSON object, keys sorted as written below; all lists are in deterministic order.
