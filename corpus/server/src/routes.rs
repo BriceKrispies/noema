@@ -143,15 +143,6 @@ async fn create_reservation(State(st): State<AppState>, body: Bytes) -> Result<R
         let mut conn = st.lock();
         booking::book(&mut conn, &body)?
     };
-    // The log line is produced by an async block after the lock is released.
-    let logged = async move {
-        eprintln!(
-            "booked reservation {} for member {}",
-            reservation.id, reservation.member_id
-        );
-        reservation
-    };
-    let reservation = logged.await;
     Ok((status, Json(reservation)).into_response())
 }
 

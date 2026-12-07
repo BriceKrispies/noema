@@ -39,6 +39,12 @@ FROM reservations WHERE id = ?1
 pub fn open(path: &str) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(Duration::from_secs(10))?;
+    // WAL lets the C# service read while a booking writes. synchronous stays FULL: every commit is durable.
+    conn.execute_batch("PRAGMA synchronous = FULL;")?;
+    let mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+    if !mode.eq_ignore_ascii_case("wal") {
+        return Err(rusqlite::Error::InvalidParameterName(format!("journal_mode is {mode}, expected wal")));
+    }
     conn.execute_batch(SCHEMA)?;
     Ok(conn)
 }

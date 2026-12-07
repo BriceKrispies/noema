@@ -5,11 +5,10 @@
     "rust"
   ],
   "files": [
-    "server/src/main.rs",
-    "server/src/routes.rs"
+    "server/src/main.rs"
   ],
   "category": "concurrency",
   "runtimeOnly": false,
   "intentionalBadPractice": false,
-  "whyHard": "announce is an async closure called with an await, and create_reservation builds an async block that is awaited after the database lock is released. Holding the MutexGuard across the await would make the handler future non-Send, which the compiler rejects."
+  "whyHard": "announce is an async closure called with an await in main. The server's handlers hold the database MutexGuard only in synchronous sections, so the handler futures stay Send. Holding the guard across an await would make the future non-Send, which the compiler rejects."
 }
