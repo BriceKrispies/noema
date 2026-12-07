@@ -65,6 +65,10 @@ import NynStore.Model
 import NynStore.Link
 import RustGraph.Index
 import RustGraph.Link
+import RustThreads.Sched
+import RustThreads.Sync
+import RustThreads.Pool
+import RustThreads.PoolProof
 
 /-!
 # Audit roots (WG-6273)
