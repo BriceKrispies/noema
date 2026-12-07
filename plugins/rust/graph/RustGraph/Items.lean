@@ -148,7 +148,7 @@ def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (call
     | some s =>
       if s.kind != want then pure none else
       let key0 := ownKey want key
-      let cx : GCtx := { crate, tabs := s.tabs, info := fun k => if k == key0 then some s.info else infoOf k }
+      let cx : GCtx := { crate, tabs := s.tabs, info := fun k => if k == key0 && want != 7 then some s.info else infoOf k }
       let out ← globalize cx (specOf want) (loc key) s.record
       pure (some out)
   for key in m.bodies do

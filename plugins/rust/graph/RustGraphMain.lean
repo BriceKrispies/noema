@@ -269,6 +269,41 @@ def timedAppend (db : Sqlite.Db) (ref : IO.Ref Prof) (s s' : Server) : IO (Optio
   | .ok _ => return none
   | .error e => return some (repr e).pretty
 
+/-! ## The pure stages of one `txn.commit`, timed (what the server does before it persists) -/
+
+open Noema Noema.Txn in
+def stageTimes (sv : Server) (p : J) : IO String := do
+  let outRef ← IO.mkRef (#[] : Array String)
+  let time (name : String) (f : Unit → Nat) : IO Unit := do
+    let t0 ← IO.monoMsNow
+    let n ← IO.lazyPure f
+    let t1 ← IO.monoMsNow
+    outRef.modify (·.push s!"{name} {t1 - t0} ms (result size {n})")
+  let t0 ← IO.monoMsNow
+  let dec ← IO.lazyPure fun _ => Noema.Api.decTxn sv.api p
+  let t1 ← IO.monoMsNow
+  match dec with
+  | .error _ => return "decTxn failed"
+  | .ok t =>
+    match sv.api.store.getRev t.base with
+    | none => return "no base revision"
+    | some br =>
+      let base := br.snapshot
+      outRef.modify (·.push s!"decode the request into a transaction: {t1 - t0} ms ({t.ops.length} ops, base snapshot {base.entries.length} objects)")
+      let r := applyOps base t.ops
+      time "applyOps (sorted-list insert of every op)" fun _ => (applyOps base t.ops).entries.length
+      time "opProblems" fun _ => (opProblems base t.ops).length
+      time "result.WF" fun _ => if r.WF then 1 else 0
+      time "refProblems (whole result)" fun _ => (refProblems r).length
+      time "typeProblems (whole result)" fun _ => (typeProblems r).length
+      time "analyse" fun _ => (analyse base r t).classes.length
+      let an := analyse base r t
+      time "obligations" fun _ => (obligations base r t an).length
+      time "diff base result" fun _ => (Noema.diff base r).added.length
+      time "protectedSet" fun _ => (protectedSet base t).length
+      time "primRefusals" fun _ => (primRefusals sv.api.policy r t).length
+      return String.intercalate "; " (← outRef.get).toList
+
 /-! ## build -/
 
 structure Counters where
@@ -308,6 +343,10 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       let n := (← cnt.get).txns + 1
       let bytes := (req n "txn.commit" params).utf8ByteSize
       let p0 := (← profRef.get).persistTotal
+      if n % 15 == 1 then
+        let sv ← stRef.get
+        let line ← stageTimes sv params
+        profRef.modify fun p => { p with samples := p.samples.push s!"stages at txn {n}: {line}" }
       let k0 ← IO.monoMsNow
       let (st', r) ← call hooks (← stRef.get) n "txn.commit" params
       let k1 ← IO.monoMsNow
@@ -839,6 +878,41 @@ def query (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return 0
 
+/-! ## profile: the pure commit pipeline on a snapshot of N objects -/
+
+open Noema Noema.Txn in
+def profileCommit (c : Cfg) : IO UInt32 := do
+  let (db, es) ← openAll c.db
+  Sqlite.close db
+  let sizes := [20000, 60000, 120000, es.size]
+  for n in sizes do
+    let entries := es.toList.take n
+    let snap : Snapshot := ⟨entries⟩
+    let vals := (entries.filter fun e => match e.2 with | .value _ => true | _ => false).take 1500
+    let ops : List Op := (vals.zipIdx.map fun (e, i) => Op.put s!"rust.g.zz:{i}" e.2)
+    let s0 := Api.genesisStore
+    let (s1, r1) := s0.commitRev Store.mainBranch [1] snap "bench" "snapshot" 0 []
+    let t : Txn := { branch := Store.mainBranch, base := r1, ops, author := "bench", role := "agent" }
+    let timeIO {α : Type} (f : Unit → α) (size : α → Nat) : IO (Nat × Nat) := do
+      let t0 ← IO.monoMsNow
+      let r ← IO.lazyPure f
+      let n := size r
+      let t1 ← IO.monoMsNow
+      return (t1 - t0, n)
+    let (tApply, _) ← timeIO (fun _ => applyOps snap ops) (·.entries.length)
+    let r := applyOps snap ops
+    let (tPrev, _) ← timeIO (fun _ => preview Api.verifier snap t) (fun pv => pv.problems.length + pv.verified.length + pv.analysis.classes.length + pv.result.entries.length)
+    let (tProb, _) ← timeIO (fun _ => problems snap t) (·.length)
+    let (tAn, _) ← timeIO (fun _ => analyse snap r t) (·.classes.length)
+    let an := analyse snap r t
+    let (tObl, _) ← timeIO (fun _ => obligations snap r t an) (·.length)
+    let (tDiff, _) ← timeIO (fun _ => diff snap r) (·.added.length)
+    let (tRev, _) ← timeIO (fun _ => s1.newRev [r1] r "bench" "m" 0 []) (·.cids.length)
+    let (tAll, ok) ← timeIO (fun _ => Txn.commit Api.verifier Api.defaultPolicy s1 t) (fun x => match x with | .ok (s', _) => s'.revs.length | .error _ => 0)
+    IO.println s!"snapshot {n} objects, {ops.length} puts: whole Txn.commit {tAll} ms (ok={ok}); applyOps {tApply} ms; preview {tPrev} ms (problems {tProb} ms, analyse {tAn} ms, obligations {tObl} ms, diff {tDiff} ms); newRev (content ids of the result) {tRev} ms"
+  return 0
+
+
 /-! ## diff: which objects differ between two stores -/
 
 def diff (c : Cfg) : IO UInt32 := do
@@ -892,6 +966,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     RustGraphMain.build c c.rest
   | "verify" :: r => RustGraphMain.verify (RustGraphMain.parseArgs r {})
   | "print" :: r => RustGraphMain.printBack (RustGraphMain.parseArgs r {})
+  | "profile" :: r => RustGraphMain.profileCommit (RustGraphMain.parseArgs r {})
   | "stats" :: r => RustGraphMain.stats (RustGraphMain.parseArgs r {})
   | "query" :: r => RustGraphMain.query (RustGraphMain.parseArgs r {})
   | "diff" :: r => RustGraphMain.diff (RustGraphMain.parseArgs r {})

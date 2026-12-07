@@ -15,6 +15,8 @@ Every object is a value object of a `rust.g.*` type declared in `RustGraph/Model
 |---|---|---|
 | `rust.g.item:<key>` | the definition's own record and edges: a body (fn, assoc fn, closure, const, static, anon const), an ADT, an impl, a trait, a type alias; or a Stub for a def that has no record in the workspace (std, foreign) | def path |
 | `rust.g.loc:<key>` | where a body or ADT sits in the source (file, line, column range) and the syntax item it was found in, with how | body or ADT |
+| `rust.g.item:<owner key>::{promoted#<n>}` | a promoted body (NMRX v2): the MIR of a promoted constant of the owner, with its own tables and edges | promoted constant |
+| `rust.g.callee:<key>` | a callee record (NMRX v2): the signature and flattened generics of a def the crate calls but has no body for; the same for every crate that calls it | callee def |
 | `rust.g.in:<key>` | the edges that arrive at the def (derived index, below) | def that something points at |
 | `rust.g.crate:<crate>` | the crate's header and its members in blob order, plus the crate's view of the defs it mentions | crate |
 | `rust.g.syn:<file>#<path>` | one syntax item: a fn, struct, enum, union, impl, trait, const, static, type, mod, use, macro call or macro definition, with its leading attributes and doc comments; nested items are `Ref` nodes | item |
@@ -43,6 +45,7 @@ Consequences, all measured below:
   are interned in the exporter's first-use order (bodies by unique path, then ADTs, impls, traits, aliases, foreign
   defs, then the crate strings; children before the def, a def's strings before its entry). `rebuild` replays it and
   the 33 crates come back byte for byte, so no layout object is needed.
+* Promoted bodies and callee records take part in the same replay: the exporter interns bodies, then promoted bodies (in body order), then callee records (by unique path), then ADTs, impls, traits, aliases and foreign defs, and `rebuild` follows that order. A callee record carries no readable path or foreign flag of its own, so it is identical in every crate that has it (3,410 defs, no differing record).
 * The one thing that depends on the crate and not on the def is how a def is *named from that crate*: rustc prints
   `determinism::Fingerprint` inside `nyn_kernel` and `nyn_kernel::Fingerprint` from `nyn_source`, and the foreign
   flag is the crate's. That readable path and flag are kept in the crate object (`View`, only where they differ from
@@ -94,8 +97,8 @@ syntax through the impl's methods and through `synimpls`.
 
 A translated definition is keyed by the same unique path as the MIR item it was translated from. It attaches by
 an ordinary reference to `rust.g.item:<key>` (the body object) and, through its `Loc`, to the syntax item. WG-6441's
-promoted bodies are more bodies of the same kind: each is an `Item` of kind body under its own def path, listed in
-the crate object's member order; a FORMAT.md bump of the exporter is absorbed by
+promoted bodies and callee records are in the graph already (NMRX v2): `rust.g.item:<owner>::{promoted#n}` and
+`rust.g.callee:<key>`, listed in the crate object's member order. A later FORMAT.md bump of the exporter is absorbed by
 `Walk.ctorSpecs`, the table of which constructor arguments index which table, which is the only place the format's
 shape is written down.
 
@@ -111,32 +114,34 @@ shape is written down.
 
 Measured on the 33 crates and 683 files of the rho workspace.
 
-**Objects** (head revision of the full store): 190,507, against 6,133 before (683 syntax files, 5,417 MIR module
+**Objects** (head revision of the full store, NMRX v2 blobs): 198,135, against 6,133 before (683 syntax files, 5,417 MIR module
 objects, 33 crate tables).
 
 | class | objects |
 |---|---|
 | `item`: bodies | 44,248 (def kinds: fn 5,640; assoc fn 13,090; closure 19,202; const 2,768 and assoc const 2,133; static 9; ctor 124; anon const 1,282) |
 | `item`: ADTs / impls / traits / aliases | 1,394 / 9,593 / 12 / 137 |
-| `item`: stubs (defs without a record) | 1,258 |
+| `item`: promoted bodies | 3,682 |
+| `callee` records | 3,410 |
+| `item`: stubs (defs without a record) | 1,344 |
 | `loc` | 45,642 |
-| `in` | 44,533 |
+| `in` | 44,979 |
 | `crate` | 33 |
 | `syn` (syntax items) | 24,293 (fn 12,910; const 4,290; use 3,468; impl 1,384; struct 1,155; mod 655; enum 193; type 135; macro call 44; fn signature 37; trait 12; macro definition 6; static 4) |
 | `synfile` | 683 |
 | `synmir` | 18,521 |
 | `synimpls` | 21 |
-| kinds and type declarations | 139 |
+| kinds and type declarations | 143 |
 
-The store is 397,549,800 object bytes (database file 514,797,568 bytes); the old two stores were 112,221,544 and
+The store is 409.6 MB of objects (database file 531.8 MB); the old two stores were 112,221,544 and
 64,587,248 object bytes.
 
-**Edges** stored in the items: 103,873 distinct calls carrying 129,130 call sites; 198,123 type uses; 68,360 other
-references; 53,707 field-access targets; 8,286 constructions; 8,230 trait impls; 9,593 self types; 15,217 impl-item
+**Edges** stored in the items: 103,886 distinct calls carrying 129,144 call sites; 201,387 type uses; 70,574 other
+references; 53,719 field-access targets; 9,859 constructions; 8,230 trait impls; 9,593 self types; 15,217 impl-item
 to trait-item links; 43 trait items.
 
 **Queries** on the full store, each a lookup of one object (times are the query alone; opening the database and
-reading the head revision's 190,507 object ids is 3.9 to 5.0 s, reported separately, against minutes for `noema
+reading the head revision's object ids is 3.9 to 5.0 s, reported separately, against minutes for `noema
 --db` which re-validates every revision):
 
 | query | answer | time |
@@ -161,22 +166,35 @@ macro call or derive attribute), 19,202 closures (contained in their enclosing i
 24,293 syntax items have a MIR item.
 
 **Round trips.** `verify`: 33 of 33 crates rebuilt from the stored items are byte-identical to the exporter's blobs
-(31,109,424 bytes). `print`: 683 of 683 files printed from the stored syntax objects are byte-identical to the
-sources (13,280,829 bytes). `verify --deep`: the edges of all 55,384 items and all 44,533 in-objects equal what is
+(31,869,186 bytes of NMRX v2, with promoted bodies and callee records). `print`: 683 of 683 files printed from the stored syntax objects are byte-identical to the
+sources (13,280,829 bytes). `verify --deep`: the edges of all 59,066 items and all 44,979 in-objects equal what is
 derived again from the stored records.
 
 **Stability.** `nyn_source::paths::ModulePath::len` was changed in a copy of rho (`self.segments.len()` to
 `self.segments.iter().count()`, same line), the whole workspace was exported again (`cargo check --workspace`) and
-the sources bundled again. Of 33 blobs only `nyn_source`'s differs. Of 190,434 objects, 11 change and none is added
+the sources bundled again. Of 33 blobs only `nyn_source`'s differs. Of 198,062 objects, 11 change and none is added
 or removed: the item of `len`, its syntax item, the syntax file object (it records the file's length), the
 `nyn_source` crate object (the crate's view of the defs it mentions gains the defs the new body mentions),
 and the seven `in` objects of the defs whose callers changed (`Vec::len`, `Vec::deref`, `Deref::deref`,
 `slice::iter`, `slice::Iter`, `Iterator::count`, `slice::Iter::count`). No other item, no other `loc`, no `synmir`
 changed; a caller of `len` is untouched.
 
-**Build.** 156 transactions of up to 1,500 objects take 2,095 s in `txn.commit`; the cost of a transaction grows
-with the revision's size (the old stores, 5,497 and 688 objects in 3 and 15 transactions, took 16 s and 6 s).
-The cut, the item build and the in-index take 27 s without the store (`build --dry`).
+**Build, and where `txn.commit` spends its time.** The cut, the items and the in-index take about 27 s without a
+store (`build --dry`). Committing them takes 3,227 s in `txn.commit` (159 transactions of up to 1,500 objects,
+432 MB of requests), against 16 s and 6 s for the old stores (3 and 15 transactions). Measured on the full store
+(`build` prints the breakdown; `profile` times the pipeline on a snapshot of N objects):
+
+* Persisting to SQLite is 2.3 % of it (74 s): reading and inserting the objects 28 s, building the delta 23 s, the
+  revision's entry edits (a diff of the whole snapshot) 12 s, meta and commit 9 s. It does not grow with the store.
+* The other 97.7 % (3,153 s) is the pure commit pipeline of the server, and it grows with the snapshot: a
+  transaction of 1,500 objects took 1.6 to 6.9 s with 9,115 objects in the store and 95 to 103 s with 185,520 (two runs; the machine was not idle).
+  Timed on a snapshot of 198,135 objects with a 1,500-put transaction, one `Txn.commit` takes 153 s: `applyOps`
+  23.7 s (a sorted-list insert per put, evaluated more than once), `problems` 59.8 s, `analyse` 17.1 s,
+  `obligations` 8.9 s, content ids of the result 3.1 s, `diff` 0.7 s. The same transaction on 20,000, 60,000 and
+  120,000 objects: 16.7, 51.6 and 75.3 s; the cost per transaction is linear in the snapshot's size for a fixed
+  batch, so a build is quadratic in the number of objects. Cause: `Snapshot` is a sorted `List`, so every `get?`,
+  `insert` and `erase` is O(n), and the validation stages repeat them per op and per call.
+* `noema --db` (`loadStore`) replays and validates every revision: 8 min 10 s for a 32,782-object store.
 
 ## Limits
 
