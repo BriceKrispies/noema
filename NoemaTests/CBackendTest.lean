@@ -101,7 +101,7 @@ def prepare (repo : System.FilePath) (sub : String) (c : Case) : ExceptT String 
                            granted := c.granted, enforced := c.granted,
                            executionPolicy := "differential-test", artifactId := c.name }
   let eff := man.authority
-  let (ro, rh) := refRun prog eff 50000000 1000 {} prog.start
+  let (ro, rh) := refRun prog eff c.fuel 1000 {} prog.start
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
@@ -138,6 +138,8 @@ def dispatcher (entries : List (String × String)) : String :=
     "int main(int argc, char **argv) {\n",
     "  int i;\n",
     "  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);\n",
+    "  nrt_stack_init();\n",
+    "  nrt_stack_limit = nrt_stack_base - ((uintptr_t)1 << 20) + ((uintptr_t)64 << 10);\n",
     "  { int code = 0; if (nbk_enter(argc, argv, noema_batch_prologue, &code)) return code; }\n",
     "  for (i = 1; i < argc; i++) {\n",
     "    if (strcmp(argv[i], \"--gc-stress\") == 0) {\n",
@@ -277,8 +279,12 @@ def main (args : List String) : IO UInt32 := do
   let tp ← IO.monoMsNow
   -- every case's reference run and backend program; program `i` of the batch is case `i`
   let mut prepared : Array Prepared := #[]
+  -- the reference runs are independent (the deep tail-call cases take seconds each), so they run side by side
+  let mut prep : Array (Task (Except IO.Error (Except String Prepared))) := #[]
   for c in cases do
-    match ← (prepare repo sub c).run with
+    prep := prep.push (← IO.asTask (prepare repo sub c).run Task.Priority.dedicated)
+  for (c, t) in cases.toArray.zip prep do
+    match ← IO.ofExcept (← IO.wait t) with
     | .ok p => prepared := prepared.push p
     | .error e =>
       failures := failures + 1

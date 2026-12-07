@@ -690,31 +690,83 @@ V nrt_cloN(uint64_t idx, uint8_t *code, uint64_t n, V *caps) {
 }
 #define nrt_cap(self, k) ((V)(uintptr_t)CLO_P(self)[CLO_PAYLOAD_WORDS + (k)])
 
+/* Tail calls (WG-6454).  A call in tail position of a known function with the function's arity is a jump
+ * (a loop for one function, a dispatching function for a cycle).  A tail call of a function value is a
+ * pending call: the caller returns the sentinel NRT_TC with the callee and its arguments set aside, and
+ * whoever wants the value (`nrt_res`) runs it, again and again while the result is the sentinel, so the stack
+ * does not grow with the chain of tail calls.  Every place that calls generated code for its value
+ * wraps the call in `nrt_res`; the generated functions and the `nrt_apply<k>` return the sentinel as is. */
+static Obj tc_obj;
+#define NRT_TC ((V)&tc_obj)
+static V tc_f, tc_a[4];
+static int tc_n;
+static V nrt_apply1(V f, V x);
+static V nrt_apply2(V f, V a, V b);
+static V nrt_apply3(V f, V a, V b, V c);
+static V nrt_apply4(V f, V a, V b, V c, V d);
+static V nrt_tc_run(void) {
+  for (;;) {
+    V f = tc_f, a0 = tc_a[0], a1 = tc_a[1], a2 = tc_a[2], a3 = tc_a[3];
+    int n = tc_n;
+    V r;
+    tc_f = NULL; tc_a[0] = tc_a[1] = tc_a[2] = tc_a[3] = NULL;
+    r = n == 1 ? nrt_apply1(f, a0) : n == 2 ? nrt_apply2(f, a0, a1) : n == 3 ? nrt_apply3(f, a0, a1, a2) : nrt_apply4(f, a0, a1, a2, a3);
+    if (r != NRT_TC) return r;
+  }
+}
+static inline V nrt_res(V r) { return __builtin_expect(r == NRT_TC, 0) ? nrt_tc_run() : r; }
+V nrt_tail1(V f, V a) { tc_f = f; tc_a[0] = a; tc_n = 1; return NRT_TC; }
+V nrt_tail2(V f, V a, V b) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_n = 2; return NRT_TC; }
+V nrt_tail3(V f, V a, V b, V c) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_a[2] = c; tc_n = 3; return NRT_TC; }
+V nrt_tail4(V f, V a, V b, V c, V d) { tc_f = f; tc_a[0] = a; tc_a[1] = b; tc_a[2] = c; tc_a[3] = d; tc_n = 4; return NRT_TC; }
+
+/* The stack: running out of it is the outcome `exhausted`, not a crash.  Generated functions that can recurse
+ * compare their frame with `nrt_stack_limit`, which is the main thread's stack (the reserve in the image
+ * header) less a margin for the runtime's own frames; 0 means unchecked (a library host's thread). */
+static uintptr_t nrt_stack_limit = 0;
+static void nrt_stack_overflow(void) {
+  nrt_stack_limit = 0;
+  fputs("\n{\"outcome\":\"exhausted\"}\n", stdout);
+  nrt_exit(14);
+}
+#define nrt_stack_check() do { if (__builtin_expect((uintptr_t)__builtin_frame_address(0) < nrt_stack_limit, 0)) nrt_stack_overflow(); } while (0)
+#define NRT_STACK_MARGIN ((uintptr_t)192 << 10)
+#ifdef _WIN32
+extern char __ImageBase;
+static void nrt_stack_init(void) {
+  uint32_t lfanew = *(uint32_t *)(&__ImageBase + 0x3c);
+  uint64_t reserve = *(uint64_t *)(&__ImageBase + lfanew + 24 + 72); /* OptionalHeader.SizeOfStackReserve */
+  if (reserve > 2 * NRT_STACK_MARGIN && nrt_stack_base > reserve) nrt_stack_limit = nrt_stack_base - (uintptr_t)reserve + NRT_STACK_MARGIN;
+}
+#else
+static void nrt_stack_init(void) {}
+#endif
+
 /* application: a closure whose arity equals the number of arguments is entered directly */
-V nrt_apply1(V f, V x) {
+static V nrt_apply1(V f, V x) {
   if (O(f)->kind != K_CLO) { outcome_stuck("application of a non-function"); return NULL; }
   return ((V (*)(V, V))(void *)O(f)->p)(x, f);
 }
-V nrt_apply2(V f, V a, V b) {
+static V nrt_apply2(V f, V a, V b) {
   if (O(f)->kind == K_CLO && CLO_P(f)[1] == 2) return ((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f);
-  return nrt_apply1(nrt_apply1(f, a), b);
+  return nrt_apply1(nrt_res(nrt_apply1(f, a)), b);
 }
-V nrt_apply3(V f, V a, V b, V c) {
+static V nrt_apply3(V f, V a, V b, V c) {
   if (O(f)->kind == K_CLO) {
     uint64_t ar = CLO_P(f)[1];
     if (ar == 3) return ((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f);
-    if (ar == 2) return nrt_apply1(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f), c);
+    if (ar == 2) return nrt_apply1(nrt_res(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f)), c);
   }
-  return nrt_apply1(nrt_apply1(nrt_apply1(f, a), b), c);
+  return nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(f, a)), b)), c);
 }
-V nrt_apply4(V f, V a, V b, V c, V d) {
+static V nrt_apply4(V f, V a, V b, V c, V d) {
   if (O(f)->kind == K_CLO) {
     uint64_t ar = CLO_P(f)[1];
     if (ar == 4) return ((V (*)(V, V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, d, f);
-    if (ar == 3) return nrt_apply1(((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f), d);
-    if (ar == 2) return nrt_apply2(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f), c, d);
+    if (ar == 3) return nrt_apply1(nrt_res(((V (*)(V, V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, c, f)), d);
+    if (ar == 2) return nrt_apply2(nrt_res(((V (*)(V, V, V))(uintptr_t)CLO_P(f)[0])(a, b, f)), c, d);
   }
-  return nrt_apply1(nrt_apply1(nrt_apply1(nrt_apply1(f, a), b), c), d);
+  return nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(nrt_res(nrt_apply1(f, a)), b)), c)), d);
 }
 V nrt_unbound(void) { outcome_stuck("unbound variable"); return NULL; }
 
@@ -1960,8 +2012,8 @@ static uint64_t arr_len(V a) {
 }
 
 /* a function value applied to one argument: the generated code's convention f(arg, self) */
-#define apply1(f, x) nrt_apply1((f), (x))
-#define apply2(f, a, b) nrt_apply2((f), (a), (b))
+#define apply1(f, x) nrt_res(nrt_apply1((f), (x)))
+#define apply2(f, a, b) nrt_res(nrt_apply2((f), (a), (b)))
 
 V nrt_p_arrEmpty(void) { return arr_new(0); }
 /* an array holding the n values at `items` (one allocation, not one per element) */
@@ -3384,6 +3436,7 @@ static void nbk_prologue_main(void) { (void)main_entry(); }
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
+  nrt_stack_init();
   {
     int code = 0;
     if (nbk_enter(argc, argv, nbk_prologue_main, &code)) return code;
@@ -3437,7 +3490,7 @@ void nrt_lib_attach(void) {
 }
 
 /* apply the closure `f` to `a` (Codegen.Backend.Lower: `app`) */
-V nrt_lib_apply(V f, V a) { return nrt_apply1(f, a); }
+V nrt_lib_apply(V f, V a) { return nrt_res(nrt_apply1(f, a)); }
 
 V nrt_lib_proj(V con, uint64_t i) { return ((V *)O(con)->p)[i]; }
 uint64_t nrt_lib_tag(V con) { return O(con)->n1; }

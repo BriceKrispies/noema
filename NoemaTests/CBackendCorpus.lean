@@ -290,6 +290,36 @@ def closureCases : List Case :=
       (.letE "mk" (lam "a" .int (Ty.fn1 .int .int) (lam "b" .int .int (add (v "a") (add (v "b") (v "k")))))
         (.app (.app (v "mk") (N.int 10)) (N.int 100)))) .int ]
 
+/-- Tail calls (WG-6454): ten million deep, in a function that calls itself, in two functions that call each
+other, and through a function value passed in, each run under a one-megabyte stack. -/
+def tailDepth : Int := 10000000
+
+def tailCases : List Case :=
+  [ { name := "tail call: self, ten million deep"
+      defs := [("count", Ty.fn1 .int (Ty.fn1 .int .int),
+          lam "n" .int (Ty.fn1 .int .int) (lam "acc" .int .int (.ite (eq (v "n") (N.int 0)) (v "acc")
+            (app2 (.ref "count" []) (sub (v "n") (N.int 1)) (add (v "acc") (N.int 1)))))),
+        main1 .int (app2 (.ref "count" []) (N.int tailDepth) (N.int 0))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"int\":10000000}}" },
+    { name := "tail call: even and odd, ten million deep"
+      defs := [("isEven", Ty.fn1 .int .bool,
+          lam "n" .int .bool (.ite (eq (v "n") (N.int 0)) (N.bool true) (.app (.ref "isOdd" []) (sub (v "n") (N.int 1))))),
+        ("isOdd", Ty.fn1 .int .bool,
+          lam "n" .int .bool (.ite (eq (v "n") (N.int 0)) (N.bool false) (.app (.ref "isEven" []) (sub (v "n") (N.int 1))))),
+        main1 .bool (.app (.ref "isEven" []) (N.int tailDepth))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"bool\":true}}" },
+    { name := "tail call: through a function value, ten million deep"
+      defs := [("loop", Ty.fn1 (Ty.fn1 .int .int) (Ty.fn1 .int .int),
+          lam "k" (Ty.fn1 .int .int) (Ty.fn1 .int .int) (lam "n" .int .int (.ite (eq (v "n") (N.int 0)) (N.int 7)
+            (.app (v "k") (sub (v "n") (N.int 1)))))),
+        ("go", Ty.fn1 .int .int,
+          lam "n" .int .int (app2 (.ref "loop" []) (lam "m" .int .int (.app (.ref "go" []) (v "m"))) (v "n"))),
+        main1 .int (.app (.ref "go" []) (N.int tailDepth))]
+      fuel := 4000000000
+      expect := "{\"outcome\":\"value\",\"value\":{\"int\":7}}" } ]
+
 /-- Constructors and `case` over a type with three constructors, and a constructor returned as a value. -/
 def shapeTy : TypeDecl := ⟨0, [⟨"empty", []⟩, ⟨"circle", [.int]⟩, ⟨"rect", [.int, .int]⟩]⟩
 
@@ -455,7 +485,7 @@ def identityCase : Case :=
 /-- The whole corpus: the native differential cases, then the groups above. -/
 def cases : List Case :=
   NativeTest.cases ++ floatCases ++ arrayCases ++ effectCases ++ IntGroup.intCases ++ bigCases ++
-    closureCases ++ adtCases ++ bytesCases ++ textCases ++ ingestCases ++ failureCases ++ scalarCases ++
+    closureCases ++ tailCases ++ adtCases ++ bytesCases ++ textCases ++ ingestCases ++ failureCases ++ scalarCases ++
     scalarFailureCases
 
 end NoemaTests.CBackendCorpus

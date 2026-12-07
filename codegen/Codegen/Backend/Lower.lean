@@ -287,10 +287,16 @@ structure PIx where
   lst : Array Nat
   /-- 1 + `k` when the function is the last of the fused chain of global `k` (arity at least 2) -/
   wrp : Array Nat
+  /-- 1 + the least global of the tail-call cycle the global belongs to (0: none, or only itself) -/
+  sid : Array Nat
+  /-- the position of the global among the members of its cycle -/
+  sidx : Array Nat
   pre : String
 
 def pxGar (p : PIx) (k : Nat) : Nat := p.gar.getD k 0
 def pxGfn (p : PIx) (k : Nat) : Nat := p.gfn.getD k 0
+def pxSid (p : PIx) (k : Nat) : Nat := p.sid.getD k 0
+def pxSidx (p : PIx) (k : Nat) : Nat := p.sidx.getD k 0
 
 def mkGlobals (chn lst : Array Nat) (fm : Array (List Nat)) : List AE → Array Nat → Array Nat →
     Prod (Array Nat) (Array Nat)
@@ -382,6 +388,10 @@ def fdName (pre : String) (f : Nat) : String := String.append pre (String.append
 def gName (pre : String) (k : Nat) : String := String.append pre (String.append "g" (Nat.repr k))
 def ccName (pre : String) (f : Nat) : String := String.append pre (String.append "cc" (Nat.repr f))
 def gcName (pre : String) (k : Nat) : String := String.append pre (String.append "gc" (Nat.repr k))
+def scName (pre : String) (c : Nat) : String := String.append pre (String.append "sc" (Nat.repr c))
+
+/-- The check at the entry of every function that can recurse: the stack depth is a failure, not a crash. -/
+def stackCheck : List St := [St.eval (callE "nrt_stack_check" [])]
 
 /-- Primitives that cannot fail, diverge or perform an effect. -/
 def totalPrim (n : String) : Bool :=
@@ -445,6 +455,107 @@ def simpleRun : Nat → List AE → Nat
 def applyName (k : Nat) : String :=
   String.append "nrt_apply" (Nat.repr k)
 
+def tailName (k : Nat) : String :=
+  String.append "nrt_tail" (Nat.repr k)
+
+/-! ## Tail-call cycles
+
+The globals a global tail-calls with exactly its arity form a graph; the globals on a cycle of it (two or
+more of them) are compiled into one function that dispatches on which of them it is running, so that a
+tail call among them is an assignment and a jump. -/
+
+/-- The body of global `k` (the last function of its fused chain, or its only function). -/
+def bodyOfG (fns : Array AE) (lst gar gfn : Array Nat) (k : Nat) : AE :=
+  let f0 := gfn.getD k 0
+  if gar.getD k 0 ≥ 2 then aloArr fns (lst.getD f0 f0) else aloArr fns f0
+
+/-- The global a tail call enters directly, as a list of zero or one. -/
+def tailApp (gar : Array Nat) (sp : Prod AE (List AE)) : List Nat :=
+  let hg := globOf sp.1
+  let ga := gar.getD (hg - 1) 0
+  if hg > 0 && ga ≥ 1 && listLen sp.2 = ga then [hg - 1] else []
+
+mutual
+/-- The globals entered directly from the tail positions of `e`. -/
+def tailCs (gar : Array Nat) : AE → List Nat
+  | AE.vr _ _ => []
+  | AE.lt _ => []
+  | AE.clo _ _ => []
+  | AE.app n f a => tailApp gar (spineAcc (AE.app n f a) [])
+  | AE.letb _ _ b => tailCs gar b
+  | AE.glob _ => []
+  | AE.con _ _ _ _ => []
+  | AE.cas _ _ _ alts => tailCsL gar alts
+  | AE.prm _ _ _ _ => []
+  | AE.ifx _ _ t e => appendL (tailCs gar t) (tailCs gar e)
+  | AE.perf _ _ _ => []
+  | AE.fl _ => []
+  | AE.inp => []
+
+def tailCsL (gar : Array Nat) : List AE → List Nat
+  | [] => []
+  | e :: es => appendL (tailCs gar e) (tailCsL gar es)
+end
+
+/-- The tail-call edges of every global. -/
+def tailEdges (fns : Array AE) (lst gar gfn : Array Nat) (n k : Nat) (acc : Array (List Nat)) : Array (List Nat) :=
+  if k < n then
+    let es := if gar.getD k 0 ≥ 1 then tailCs gar (bodyOfG fns lst gar gfn k) else []
+    tailEdges fns lst gar gfn n (k + 1) (acc.push es)
+  else acc
+termination_by n - k
+
+def edgeTotal (edges : Array (List Nat)) (k : Nat) (acc : Nat) : Nat :=
+  if k < edges.size then edgeTotal edges (k + 1) (acc + listLen (edges.getD k [])) else acc
+termination_by edges.size - k
+
+/-- The nodes reached by one or more edges (a depth-first walk with a visited set). -/
+def reachDfs (edges : Array (List Nat)) : Nat → List Nat → List Nat → List Nat
+  | 0, _, seen => seen
+  | _ + 1, [], seen => seen
+  | f + 1, x :: xs, seen =>
+    if memNat x seen then reachDfs edges f xs seen
+    else reachDfs edges f (appendL (edges.getD x []) xs) (insertSet x seen)
+
+def buildReach (edges : Array (List Nat)) (fuel k : Nat) (acc : Array (List Nat)) : Array (List Nat) :=
+  if k < edges.size then
+    let r :=
+      match edges.getD k [] with
+      | [] => []
+      | e :: es => reachDfs edges fuel (e :: es) []
+    buildReach edges fuel (k + 1) (acc.push r)
+  else acc
+termination_by edges.size - k
+
+/-- The members of `reach k` that reach `k` back, other than `k`. -/
+def matesOf (reachs : Array (List Nat)) (k : Nat) : List Nat → List Nat
+  | [] => []
+  | j :: js =>
+    if !(j = k) && memNat k (reachs.getD j []) then j :: matesOf reachs k js else matesOf reachs k js
+
+def minOf : Nat → List Nat → Nat
+  | m, [] => m
+  | m, x :: xs => minOf (if x < m then x else m) xs
+
+def buildSids (reachs : Array (List Nat)) (k : Nat) (acc : Array Nat) : Array Nat :=
+  if k < reachs.size then
+    let ms := matesOf reachs k (reachs.getD k [])
+    let c :=
+      match ms with
+      | [] => 0
+      | _ :: _ => minOf k ms + 1
+    buildSids reachs (k + 1) (acc.push c)
+  else acc
+termination_by reachs.size - k
+
+def buildSidx (sid : Array Nat) (k : Nat) (cnt : Array Nat) (acc : Array Nat) : Array Nat :=
+  if k < sid.size then
+    let c := sid.getD k 0
+    if c > 0 then buildSidx sid (k + 1) (cnt.set! c (cnt.getD c 0 + 1)) (acc.push (cnt.getD c 0))
+    else buildSidx sid (k + 1) cnt (acc.push 0)
+  else acc
+termination_by sid.size - k
+
 /-- A literal, as a call of its runtime constructor. -/
 def lowerLit (pre : String) : XLit → GS → Prod String GS
   | XLit.int v, g =>
@@ -472,16 +583,25 @@ def lowerLit (pre : String) : XLit → GS → Prod String GS
       let t := fresh "t" pre g
       Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_mk_wide" [u64 k, u64 lo, u64 hi])) t.2)
 
-/-- The call of a global's direct entry: its arguments, then the closure it is entered with. -/
-def directCall (p : PIx) (k : Nat) (args : List String) (g : GS) : Prod String GS :=
+/-- Whether the direct entry of global `k` reads its own closure. -/
+def readSelfOf (p : PIx) (k : Nat) : Bool :=
   let f0 := pxGfn p k
   let a := pxGar p k
   let l := p.lst.getD f0 f0
-  let readSelf := if a ≥ 2 then memNat (2 * a - 1) (p.fm.getD l []) else memNat 1 (p.fm.getD f0 [])
-  let t := fresh "t" p.pre g
-  let selfArg : Ex := if readSelf then callE (gName p.pre k) [] else Ex.int Ty.ptr 0
+  if a ≥ 2 then memNat (2 * a - 1) (p.fm.getD l []) else memNat 1 (p.fm.getD f0 [])
+
+/-- The call of a global's direct entry: its arguments, then the closure it is entered with. -/
+def directEx (p : PIx) (k : Nat) (args : List String) : Ex :=
+  let f0 := pxGfn p k
+  let a := pxGar p k
+  let selfArg : Ex := if readSelfOf p k then callE (gName p.pre k) [] else Ex.int Ty.ptr 0
   let nm := if a ≥ 2 then fdName p.pre f0 else fnName p.pre f0
-  Prod.mk t.1 (emitSt (St.set t.1 (callE nm (appendL (namesEx args) [selfArg]))) t.2)
+  callE nm (appendL (namesEx args) [selfArg])
+
+/-- A call of a global's direct entry whose value is wanted here: a pending tail call is run. -/
+def directCall (p : PIx) (k : Nat) (args : List String) (g : GS) : Prod String GS :=
+  let t := fresh "t" p.pre g
+  Prod.mk t.1 (emitSt (St.set t.1 (callE "nrt_res" [directEx p k args])) t.2)
 
 /-- Field loads of an alternative: names for slots `i` .. ar-1 (slot `i` is field `ar - 1 - i`),
 loading only the slots `nd` reads. -/
@@ -498,10 +618,10 @@ def fieldVars (p : PIx) (sv : String) (ar : Nat) (nd : List Nat) (i : Nat) (g : 
     else Prod.mk [] g
 termination_by ar - i
 
-/-- The context of a function body: 1 + the global whose direct entry it is (0 for none), and the names
-of its parameters (what a self call in tail position assigns). -/
+/-- The context of a function body: 1 + the global whose direct entry it is (0 for none), the names
+of its parameters (what a self call in tail position assigns), and the cycle it dispatches (`sid`, 0 for none). -/
 inductive CX where
-  | mk : Nat → List String → CX
+  | mk : Nat → List String → Nat → CX
 
 def names0 : List String := []
 
@@ -579,7 +699,7 @@ def lowerE (p : PIx) : Nat → AE → List String → GS → Prod String GS
   | fl + 1, AE.cas _ s ar alts, env, g =>
       let ps := lowerE p fl s env g
       let res := fresh "r" p.pre ps.2
-      let arms := lowerArms p fl (CX.mk 0 []) false alts ar 0 ps.1 env res.1 res.2
+      let arms := lowerArms p fl (CX.mk 0 [] 0) false alts ar 0 ps.1 env res.1 res.2
       let dflt := [St.eval (callE "nrt_stuck_code" [u64 1])]
       Prod.mk res.1 (emitSt (St.sw (Ty.uint 64) (callE "nrt_tag" [vx ps.1]) arms.1 dflt) arms.2)
   | fl + 1, AE.prm _ name ns args, env, g =>
@@ -640,8 +760,24 @@ def applyRest (p : PIx) : Nat → String → List AE → List String → GS → 
     let m := simpleRun 3 rest
     let pa := lowerList p fl (a :: takeL m rest) env g
     let t := fresh "t" p.pre pa.2
-    let g1 := emitSt (St.set t.1 (callE (applyName (m + 1)) (vx h :: namesEx pa.1))) t.2
+    let g1 := emitSt (St.set t.1 (callE "nrt_res" [callE (applyName (m + 1)) (vx h :: namesEx pa.1)])) t.2
     applyRest p fl t.1 (dropL m rest) env g1
+
+/-- The same in tail position: the last application is a pending tail call (`nrt_tail<k>`), run by the
+caller that wants the value. -/
+def applyRestT (p : PIx) : Nat → String → List AE → List String → GS → GS
+  | 0, h, _, _, g => emitSt (St.ret (vx h)) g
+  | _ + 1, h, [], _, g => emitSt (St.ret (vx h)) g
+  | fl + 1, h, a :: rest, env, g =>
+    let m := simpleRun 3 rest
+    let pa := lowerList p fl (a :: takeL m rest) env g
+    let more := dropL m rest
+    match more with
+    | [] => emitSt (St.ret (callE (tailName (m + 1)) (vx h :: namesEx pa.1))) pa.2
+    | _ :: _ =>
+      let t := fresh "t" p.pre pa.2
+      let g1 := emitSt (St.set t.1 (callE "nrt_res" [callE (applyName (m + 1)) (vx h :: namesEx pa.1)])) t.2
+      applyRestT p fl t.1 more env g1
 
 /-- The statements of a value-mode branch: `e` evaluated with `env`, its value assigned to `res`. -/
 def armE (p : PIx) (fl : Nat) (e : AE) (env : List String) (res : String) (g : GS) : Prod (List St) GS :=
@@ -697,15 +833,36 @@ def lowerR (p : PIx) : Nat → CX → AE → List String → GS → GS
   | fl + 1, cx, AE.app n f a, env, g =>
       let sp := spineAcc (AE.app n f a) []
       let hg := globOf sp.1
-      match cx with
-      | CX.mk sg ps =>
-        if hg > 0 && sg = hg && listLen sp.2 = pxGar p (hg - 1) then
-          let pa := lowerList p fl sp.2 env g
-          let tmps := freshList p.pre (listLen pa.1) pa.2
-          let g1 := emitAll (assignParams tmps.1 pa.1) tmps.2
-          let g2 := emitAll (assignParams ps tmps.1) g1
-          emitSt (St.cont "L") (setLoop g2)
-        else retOf p fl (AE.app n f a) env g
+      let k := hg - 1
+      let ga := pxGar p k
+      let na := listLen sp.2
+      if hg > 0 && ga ≥ 1 && na = ga then
+        match cx with
+        | CX.mk sg ps sc =>
+          if sg = hg then
+            let pa := lowerList p fl sp.2 env g
+            let tmps := freshList p.pre (listLen pa.1) pa.2
+            let g1 := emitAll (assignParams tmps.1 pa.1) tmps.2
+            let g2 := emitAll (assignParams ps tmps.1) g1
+            emitSt (St.cont "L") (setLoop g2)
+          else if sc > 0 && pxSid p k = sc then
+            let pa := lowerList p fl sp.2 env g
+            let tmps := freshList p.pre (listLen pa.1) pa.2
+            let g1 := emitAll (assignParams tmps.1 pa.1) tmps.2
+            let g2 := emitAll (assignParams (takeL ga ps) tmps.1) g1
+            let g3 := emitSt (St.set "w" (u64 (pxSidx p k))) g2
+            let g4 := if readSelfOf p k then emitSt (St.set "self" (callE (gName p.pre k) [])) g3 else g3
+            emitSt (St.cont "L") (setLoop g4)
+          else
+            let pa := lowerList p fl sp.2 env g
+            emitSt (St.ret (directEx p k pa.1)) pa.2
+      else if hg > 0 && ga ≥ 1 && na > ga then
+        let pa := lowerList p fl (takeL ga sp.2) env g
+        let c := directCall p k pa.1 pa.2
+        applyRestT p fl c.1 (dropL ga sp.2) env c.2
+      else
+        let h := lowerE p fl sp.1 env g
+        applyRestT p fl h.1 sp.2 env h.2
   | fl + 1, _, AE.vr n i, env, g => retOf p fl (AE.vr n i) env g
   | fl + 1, _, AE.lt l, env, g => retOf p fl (AE.lt l) env g
   | fl + 1, _, AE.clo n f, env, g => retOf p fl (AE.clo n f) env g
@@ -799,17 +956,10 @@ def lookupCap : List Nat → List String → Nat → String
   | _ :: _, [], _ => ""
   | s :: ss, v :: vs, q => if s = q then v else lookupCap ss vs q
 
-/-- The generic entry `f<i>(arg, self)` of function `i`. -/
-def funDeclG (p : PIx) (i : Nat) (g : GS) : Prod Decl GS :=
-  let body := aloArr p.fns i
-  let nd := aNd body
-  let sl := geTwo nd
-  let ld := capLoads p sl 0 g
-  let env := "arg" :: (if memNat 1 nd then "self" else "") :: envFrom sl ld.1 2
-  let hd := p.fhd.getD i 0
-  let cx := if hd > 0 then CX.mk hd ["arg"] else CX.mk 0 []
-  let r := lowerR p lowerFuel cx body env ld.2
-  finishFun (fnName p.pre i) [Var.mk "arg" Ty.ptr, Var.mk "self" Ty.ptr] [] r
+/-- `n` pointer types. -/
+def ptrTys : Nat → List Ty
+  | 0 => []
+  | k + 1 => Ty.ptr :: ptrTys k
 
 def aNames (i a : Nat) : List String :=
   if i < a then String.append "a" (Nat.repr i) :: aNames (i + 1) a else []
@@ -825,8 +975,103 @@ def fusedEnv (selfN : String) : Nat → List String
   | 0 => ["a0", selfN]
   | j + 1 => String.append "a" (Nat.repr (j + 1)) :: "" :: fusedEnv selfN j
 
+/-- `n` null pointers. -/
+def nullsEx : Nat → List Ex
+  | 0 => []
+  | n + 1 => Ex.int Ty.ptr 0 :: nullsEx n
+
+/-- The most arguments a member of cycle `c` takes. -/
+def sccMax (p : PIx) (c : Nat) (k : Nat) (m : Nat) : Nat :=
+  if k < p.sid.size then
+    sccMax p c (k + 1) (if pxSid p k = c && pxGar p k > m then pxGar p k else m)
+  else m
+termination_by p.sid.size - k
+
+/-- The members of cycle `c` from `k` on, least first. -/
+def sccMembers (p : PIx) (c : Nat) (k : Nat) : List Nat :=
+  if k < p.sid.size then
+    if pxSid p k = c then k :: sccMembers p c (k + 1) else sccMembers p c (k + 1)
+  else []
+termination_by p.sid.size - k
+
+/-- The entry of a member of a tail-call cycle: it enters the cycle's function at the member's position. -/
+def sccWrap (p : PIx) (k : Nat) (nm : String) (params : List String) (g : GS) : Prod Decl GS :=
+  let c := pxSid p k
+  let mx := sccMax p c 0 0
+  let args := u64 (pxSidx p k) :: appendL (namesEx params) (appendL (nullsEx (mx - listLen params)) [vx "self"])
+  let t := fresh "t" p.pre g
+  let g1 := emitSt (St.set t.1 (callE (scName p.pre c) args)) t.2
+  let g2 := emitSt (St.ret (vx t.1)) g1
+  finishFun nm (appendL (paramVars params) [Var.mk "self" Ty.ptr]) [] g2
+
+/-- The arms of the function of a cycle: one per member, each its body with the members' tail calls
+as jumps. -/
+def sccArms (p : PIx) (ps : List String) (c : Nat) : List Nat → GS → Prod (List (Nat × List St)) GS
+  | [], g => Prod.mk [] g
+  | j :: js, g =>
+    let body := bodyOfG p.fns p.lst p.gar p.gfn j
+    let nd := aNd body
+    let a := pxGar p j
+    let env :=
+      if a ≥ 2 then fusedEnv (if memNat (2 * a - 1) nd then "self" else "") (a - 1)
+      else ["a0", if memNat 1 nd then "self" else ""]
+    let saved := gsOut g
+    let g0 := gsWithOut g []
+    let q := lowerR p lowerFuel (CX.mk 0 ps c) body env g0
+    let sts := revSts (gsOut q) []
+    let rest := sccArms p ps c js (gsWithOut q saved)
+    Prod.mk (Prod.mk (pxSidx p j) sts :: rest.1) rest.2
+
+/-- The function of cycle `c`: `sc<c>(w, a0 .. a(m-1), self)` runs member `w`. -/
+def sccDecl (p : PIx) (c : Nat) (g : GS) : Prod Decl GS :=
+  let mx := sccMax p c 0 0
+  let ps := aNames 0 mx
+  let mem := sccMembers p c 0
+  let arms := sccArms p ps c mem g
+  let dflt := [St.eval (callE "nrt_stuck_code" [u64 1])]
+  let g1 := emitSt (St.sw (Ty.uint 64) (vx "w") arms.1 dflt) arms.2
+  let g2 := setLoop g1
+  finishFun (scName p.pre c) (Var.mk "w" (Ty.uint 64) :: appendL (paramVars ps) [Var.mk "self" Ty.ptr]) stackCheck g2
+
+/-- The functions of the cycles from global `k` on (each is made at its least member). -/
+def sccsOf (p : PIx) (k : Nat) (g : GS) : Prod (List Decl) GS :=
+  if k < p.sid.size then
+    if pxSid p k = k + 1 then
+      let d := sccDecl p (k + 1) g
+      let rest := sccsOf p (k + 1) d.2
+      Prod.mk (d.1 :: rest.1) rest.2
+    else sccsOf p (k + 1) g
+  else Prod.mk [] g
+termination_by p.sid.size - k
+
+/-- Prototypes of the functions of the cycles. -/
+def protosS (p : PIx) (k : Nat) : List Decl :=
+  if k < p.sid.size then
+    if pxSid p k = k + 1 then
+      Decl.externFunc (scName p.pre (k + 1)) (scName p.pre (k + 1)) Ty.ptr
+        (Ty.uint 64 :: ptrTys (sccMax p (k + 1) 0 0 + 1)) :: protosS p (k + 1)
+    else protosS p (k + 1)
+  else []
+termination_by p.sid.size - k
+
+/-- The generic entry `f<i>(arg, self)` of function `i`. -/
+def funDeclG (p : PIx) (i : Nat) (g : GS) : Prod Decl GS :=
+  if p.fhd.getD i 0 > 0 && pxSid p (p.fhd.getD i 0 - 1) > 0 then sccWrap p (p.fhd.getD i 0 - 1) (fnName p.pre i) ["arg"] g
+  else
+  let body := aloArr p.fns i
+  let nd := aNd body
+  let sl := geTwo nd
+  let ld := capLoads p sl 0 g
+  let env := "arg" :: (if memNat 1 nd then "self" else "") :: envFrom sl ld.1 2
+  let hd := p.fhd.getD i 0
+  let cx := if hd > 0 then CX.mk hd ["arg"] 0 else CX.mk 0 [] 0
+  let r := lowerR p lowerFuel cx body env ld.2
+  finishFun (fnName p.pre i) [Var.mk "arg" Ty.ptr, Var.mk "self" Ty.ptr] stackCheck r
+
 /-- The direct entry `fd<f0>(a0, ..., a(n-1), self)` of global `k`, whose arity is at least 2. -/
 def funDeclD (p : PIx) (k : Nat) (g : GS) : Prod Decl GS :=
+  if pxSid p k > 0 then sccWrap p k (fdName p.pre (pxGfn p k)) (aNames 0 (pxGar p k)) g
+  else
   let f0 := pxGfn p k
   let a := pxGar p k
   let l := p.lst.getD f0 f0
@@ -834,8 +1079,8 @@ def funDeclD (p : PIx) (k : Nat) (g : GS) : Prod Decl GS :=
   let nd := aNd body
   let env := fusedEnv (if memNat (2 * a - 1) nd then "self" else "") (a - 1)
   let names := aNames 0 a
-  let r := lowerR p lowerFuel (CX.mk (k + 1) names) body env g
-  finishFun (fdName p.pre f0) (appendL (paramVars names) [Var.mk "self" Ty.ptr]) [] r
+  let r := lowerR p lowerFuel (CX.mk (k + 1) names 0) body env g
+  finishFun (fdName p.pre f0) (appendL (paramVars names) [Var.mk "self" Ty.ptr]) stackCheck r
 
 /-- The arguments `a0 .. a(a-1)` of a direct call from a captured environment: `a(a-1)` is the argument. -/
 def wrapArgs (names : List String) (sl : List Nat) (a j : Nat) : List Ex :=
@@ -904,8 +1149,8 @@ def globsOf (p : PIx) (gs : List AE) (k : Nat) (g : GS) : Prod (List Decl) GS :=
     let d :=
       if pxGar p k > 0 then globalFunDecl p k g
       else
-        let r := lowerR p lowerFuel (CX.mk 0 []) e [] g
-        finishFun (gName p.pre k) [] [] r
+        let r := retOf p lowerFuel e [] g
+        finishFun (gName p.pre k) [] stackCheck r
     let rest := globsOf p es (k + 1) d.2
     Prod.mk (d.1 :: rest.1) rest.2
 
@@ -920,11 +1165,6 @@ def protosG (pre : String) (k : Nat) : List XExpr → List Decl
   | [] => []
   | _e :: es => Decl.externFunc (gName pre k) (gName pre k)
       Ty.ptr [] :: protosG pre (k + 1) es
-
-/-- `n` pointer types. -/
-def ptrTys : Nat → List Ty
-  | 0 => []
-  | k + 1 => Ty.ptr :: ptrTys k
 
 /-- Prototypes of the direct entries. -/
 def protosD (p : PIx) (k : Nat) : List Decl :=
@@ -955,19 +1195,25 @@ def lowerProgramP (pre : String) : XProgram → Module
     let cl := chainOf af.1 0 #[] #[]
     let gi := mkGlobals cl.1 cl.2 af.2 ags #[] #[]
     let mk := markFuns gi.1 gi.2 cl.2 0 (Array.replicate af.1.size 0) (Array.replicate af.1.size 0)
-    let p := PIx.mk af.1 af.2 gi.1 gi.2 mk.1 cl.2 mk.2 pre
+    let ng := gi.1.size
+    let edges := tailEdges af.1 cl.2 gi.1 gi.2 ng 0 #[]
+    let reachs := buildReach edges (edgeTotal edges 0 0 + ng + 2) 0 #[]
+    let sids := buildSids reachs 0 #[]
+    let sidx := buildSidx sids 0 (Array.replicate (ng + 2) 0) #[]
+    let p := PIx.mk af.1 af.2 gi.1 gi.2 mk.1 cl.2 mk.2 sids sidx pre
     let g0 := GS.mk 0 [] [] [] [] false
     let f := funsOf p 0 g0
     let dd := directsOf p 0 f.2
-    let gl := globsOf p ags 0 dd.2
+    let sc := sccsOf p 0 dd.2
+    let gl := globsOf p ags 0 sc.2
     let au := capsStmts pre caps gl.2
-    let en := lowerR p lowerFuel (CX.mk 0 []) aen [] au.2
+    let en := retOf p lowerFuel aen [] au.2
     let inits := appendL au.1 [St.eval (callE "nrt_auth_done" [])]
     let ef := finishFun (String.append pre "main_entry") [] inits en
     Module.mk (appendL (revDecls (gsData ef.2) [])
       (appendL (cellsF pre 0 fs) (appendL (cellsG pre 0 gs)
-      (appendL (protosF pre 0 fs) (appendL (protosG pre 0 gs) (appendL (protosD p 0)
-        (appendL f.1 (appendL dd.1 (appendL gl.1 [ef.1])))))))))
+      (appendL (protosF pre 0 fs) (appendL (protosG pre 0 gs) (appendL (protosD p 0) (appendL (protosS p 0)
+        (appendL f.1 (appendL dd.1 (appendL sc.1 (appendL gl.1 [ef.1])))))))))))
 
 /-- The whole program as a module, with no prefix. -/
 def lowerProgram : XProgram → Module := lowerProgramP ""
