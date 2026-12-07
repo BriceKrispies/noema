@@ -171,7 +171,7 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
     let needle := "NMATEL01-telemetry-built-in".toUTF8
     let mut found := false
     for i in [0:bytes.size - needle.size + 1] do
-      if !found && bytes[i]! == needle[0]! && bytes.extract i (i + needle.size) == needle then found := true
+      if !found && bytes[i]? == needle[0]? && bytes.extract i (i + needle.size) == needle then found := true
     unless found do
       throw (eParams, s!"telemetry: true, but {exe} has no telemetry (no NMATEL01-telemetry-built-in marker in the executable): build it with an effects object made from this repository's `noema-fxdevemit bundle` (it carries codegen/runtime/noema_tel.c)", .null)
   unless mode == "serve" || mode == "stills" do throw (eParams, "mode must be \"serve\" or \"stills\"", .null)
