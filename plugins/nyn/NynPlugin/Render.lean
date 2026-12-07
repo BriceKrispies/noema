@@ -52,6 +52,18 @@ def stageArgs (p : J) : Step (List System.FilePath) := do
     | _ => throw (eParams, "stage entries must be strings", .null)
   pure out.toList
 
+/-- The optional `lightRt` argument (WG-6538): the absolute path of the baked light transfer file (`light_rt.bin`)
+that the renderer reads once through `--light-rt`.  Absent or null: none, and the command line is unchanged. -/
+def lightRtArg (p : J) : Step (Option System.FilePath) := do
+  match p.get? "lightRt" with
+  | none | some .null => pure none
+  | some (.str s) =>
+    unless (System.FilePath.mk s).isAbsolute do throw (eParams, "lightRt must be an absolute path", .null)
+    let f ← argPath p "lightRt"
+    if ← f.isDir then throw (eParams, s!"lightRt {f} is a directory, not a file", .null)
+    pure (some f)
+  | some _ => throw (eParams, "lightRt must be a string", .null)
+
 /-- A JSON file's value, or none if it is missing or not JSON. -/
 def readJsonFile (p : System.FilePath) : IO (Option J) := do
   if ← p.pathExists then
@@ -101,19 +113,23 @@ def noemaBuiltGate (exeSha : String) (prov : Option J) (nynBuilt : List String) 
 
 /-- The environment of a run: what the golden records, as the run saw it. -/
 def envRecord (exe world spv ncam scene : System.FilePath) (stage : List System.FilePath)
-    (size : String) (warmup : Nat) : IO J := do
+    (size : String) (warmup : Nat) (lightRt : Option System.FilePath) : IO J := do
   let (worldHash, worldCount) ← listingDigest world
   let spvs ← fileDigests "spv" spv
   let mut dlls := #[]
   for d in stage do
     dlls := dlls.push (J.obj [("name", .str (d.fileName.getD "")), ("sha256", .str (← sha256File d))])
   let drivers ← driverFiles
-  pure (.obj [("exeSha256", .str (← sha256File exe)), ("spvFiles", .obj (spvs.map fun (n, h) => (n, J.str h))),
+  -- the light transfer is recorded only when the run passes one (WG-6538): a run without it keeps the record it had
+  let lightFields : List (String × J) ← match lightRt with
+    | some f => pure [("lightRtSha256", .str (← sha256File f))]
+    | none => pure []
+  pure (.obj ([("exeSha256", .str (← sha256File exe)), ("spvFiles", .obj (spvs.map fun (n, h) => (n, J.str h))),
               ("spvFileCount", .num spvs.length), ("worldFiles", .str worldHash), ("worldFileCount", .num worldCount),
               ("sceneSha256", .str (← sha256File scene)), ("ncamSha256", .str (← sha256File ncam)),
               ("stage", .arr dlls.toList), ("size", .str size), ("warmup", .num warmup),
               ("gpus", .arr ((← gpuInfo).map .str)),
-              ("driverFiles", .obj (drivers.map fun (n, h) => (n, J.str h)))])
+              ("driverFiles", .obj (drivers.map fun (n, h) => (n, J.str h)))] ++ lightFields))
 
 /-! ## render.poses -/
 
@@ -152,6 +168,7 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
   let ncam ← argPath p "ncam"
   let scene ← argPath p "scene"
   let stage ← stageArgs p
+  let lightRt ← lightRtArg p
   let size := optStr p "size" "1600x900"
   let warmup := optNat p "warmup" 60
   let mem := optNat p "memoryBytes" 17179869184
@@ -207,12 +224,15 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
     | _ => none
   let cfg : Harness.Config := {
     name := "render", repo, out := explicitOut,
-    launcher, exe, readGrants := [world, spv], inputs := [(ncamName, ncam), (sceneName, scene)], stage,
+    launcher, exe, readGrants := [world, spv] ++ lightRt.toList, inputs := [(ncamName, ncam), (sceneName, scene)], stage,
     memBytes := mem, cpuMs, timeoutMin, gpuLock := useLock, mode,
     answerPrefixes := ["status ", "pose ", "runs ", "request_s "],
     answerOk := fun answer => answer.any (·.startsWith "status ok"),
-    environment := envRecord exe world spv ncam scene stage size warmup,
+    environment := envRecord exe world spv ncam scene stage size warmup lightRt,
     driver := fun lay =>
+      -- the light transfer (WG-6538): read by the program once, through `--light-rt`; its read authority is that one file
+      let lightAllow := match lightRt with | some f => ["--allow-read", f.toString] | none => []
+      let lightFlag := match lightRt with | some f => ["--light-rt", f.toString] | none => []
       if mode == "serve" then
         .supervisor (["-File", supervisor.toString, "-Run", lay.run.toString, "-Launcher", launcher.toString,
           "-Exe", exe.toString, "-World", world.toString, "-Spv", spv.toString,
@@ -221,12 +241,14 @@ def renderPoses (repo : System.FilePath) (_sv : Server) (p : J) : IOR := ExceptT
           "-Stage", ";".intercalate (stage.map (·.toString)), "-MemBytes", toString mem, "-CpuMs", toString cpuMs,
           "-TimeoutMin", toString timeoutMin] ++ (if useLock then [] else ["-NoLock"]) ++
           (if authoritySwitches then [] else ["-NoAuthoritySwitches"]) ++
+          (match lightRt with | some f => ["-LightRt", f.toString] | none => []) ++
           (if telemetry then ["-Telemetry", "-TelemetryHz", toString telemetryHz] else []))
       else
         .oneShot ((if authoritySwitches then ["--allow-read", world.toString, "--allow-read", spv.toString,
-          "--allow-read", lay.inDir.toString, "--allow-write", lay.outDir.toString] else []) ++ [world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
+          "--allow-read", lay.inDir.toString, "--allow-write", lay.outDir.toString] ++ lightAllow else []) ++ [world.toString, spv.toString, "--path", (lay.inDir / ncamName).toString,
           "--scene-file", (lay.inDir / sceneName).toString, "--size", size, "--stills",
           "--warmup", toString warmup, "--ticks", "1000000000", "--out-dir", lay.outDir.toString] ++
+          lightFlag ++
           (if telemetry then ["--telemetry", (lay.outDir / "telemetry.ntel").toString, "--telemetry-hz", toString telemetryHz] else [])),
     afterRun := fun lay =>
       if telemetry then telemetryAfter exe (if mode == "serve" then lay.run / "serve" / "telemetry.ntel" else lay.outDir / "telemetry.ntel") lay
@@ -244,9 +266,10 @@ def renderEnvironment (p : J) : IOR := ExceptT.run do
   let ncam ← argPath p "ncam"
   let scene ← argPath p "scene"
   let stage ← stageArgs p
+  let lightRt ← lightRtArg p
   let size := optStr p "size" "1600x900"
   let warmup := optNat p "warmup" 60
-  envRecord exe world spv ncam scene stage size warmup
+  envRecord exe world spv ncam scene stage size warmup lightRt
 
 /-! ## render.compare -/
 
@@ -299,6 +322,10 @@ def envDiffs (golden run : J) : List J :=
      | none => [J.obj [("field", .str "spvFiles"), ("run", .str "not recorded by the run")]]
    | _ => []) ++
   (if goldenStaged golden then (fieldDiff golden run "stage").toList else []) ++
+  -- the light transfer (WG-6538): absent on both sides is equal; a run with another lightRt (or without one) differs
+  (let g := (golden.get? "lightRtSha256").getD .null
+   let r := (run.get? "lightRtSha256").getD .null
+   if g.render == r.render then [] else [J.obj [("field", .str "lightRtSha256"), ("golden", g), ("run", r)]]) ++
   envKeys.filterMap (fieldDiff golden run)
 
 /-- The golden's fields that are not pinned (absent or null): a comparison against them proves nothing. -/
@@ -444,10 +471,10 @@ def renderSheet (p : J) : IOR := do
 /-! ## Registration -/
 
 def descriptions : List (String × String) :=
-  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, telemetry (false; true passes --telemetry to the program and stores the trace, a report and a Chrome/Perfetto JSON in the run directory: telemetry-report.txt, telemetry.chrome.json, serve/telemetry.ntel; telemetryHz 1000 is the sampling rate), mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher, requireNoemaBuilt (true: the executable needs a provenance record <exe>.provenance.json naming Noema as its builder and not a known nyn-built hash). The launcher and the supervisor must be the files pinned in plugins/nyn/pins/render.json. Returns PNG sha256s, the environment record (exe, spv, world listing, scene and camera, DLLs, GPU, driver files), sandbox flags and the log path. Writes the sealed record result.json (with env.json) in the run directory."),
+  [("render.poses", "Render camera poses with a renderer executable inside the OS sandbox, via the GPU lock. Params: exe, world, spv, ncam, scene, telemetry (false; true passes --telemetry to the program and stores the trace, a report and a Chrome/Perfetto JSON in the run directory: telemetry-report.txt, telemetry.chrome.json, serve/telemetry.ntel; telemetryHz 1000 is the sampling rate), mode (\"serve\" default: the render server, one request, every pose starts at frame 0, as golden-1 was captured; or \"stills\": --stills, whose frame counter keeps counting across poses), size (1600x900), warmup (60), stage [dll paths], lightRt (an absolute file path: the baked light transfer, read once by the program through --light-rt, with read authority for that file only; omitted: no flag, no grant, unchanged command line; its sha256 is recorded as lightRtSha256 in env.json), memoryBytes (16 GiB), cpuMs, timeoutMin (30), out (fresh run dir; default out/render/<n>, never reused), gpuLock (true), launcher, requireNoemaBuilt (true: the executable needs a provenance record <exe>.provenance.json naming Noema as its builder and not a known nyn-built hash). The launcher and the supervisor must be the files pinned in plugins/nyn/pins/render.json. Returns PNG sha256s, the environment record (exe, spv, world listing, scene and camera, DLLs, GPU, driver files), sandbox flags and the log path. Writes the sealed record result.json (with env.json) in the run directory."),
    ("render.compare", "Compare the PNGs of a render.poses run with a golden manifest (lines '<sha256> *name', section '## png'). Params: run (the run directory returned by render.poses), manifest, env (optional golden environment JSON; a golden field that is absent or null is unpinned). The hashes and the environment come only from the run's sealed record; a directory that is not a run record (for example copied golden PNGs) is refused, and so is a run whose PNGs changed since it was recorded. Verdict identical | different | proved-nothing (an environment difference, an unpinned golden field, a subject without accepted Noema provenance, a missing pose or nothing compared); the reasons are listed; exitCode 0 | 1 | 2. The golden fixes the environment; the run's executable is the subject: it must be the recorded file and carry <exe>.provenance.json naming Noema and its hash. CPU only."),
    ("render.sheet", "Contact sheet of a directory of renders by running contact_sheet.py. Params: dir, out (default <dir>/../sheet.png), script."),
-   ("render.environment", "The environment record of given inputs without a run (the record render.poses writes). Params: exe, world, spv, ncam, scene, stage [dll paths], size, warmup. CPU only.")]
+   ("render.environment", "The environment record of given inputs without a run (the record render.poses writes). Params: exe, world, spv, ncam, scene, stage [dll paths], size, warmup, lightRt (as render.poses). CPU only.")]
 
 /-- The render methods, as shell methods, for the given repository root. -/
 def methods (repo : System.FilePath) :
