@@ -306,3 +306,54 @@ Measured in round 3: 0.6 of `ev_comp` displayed about 0.36 EV (`look-r3`, see ro
 ### Pose 28 (the grove)
 
 Unchanged: the sun direction, the grove keys and the crown keys are the same as r3. The haze and bloom cut lower the far-valley grey, not the near grove, so pose 28 should hold.
+
+## Round 5 (look-r5.scene)
+
+Basis: run 38 (look-r4). Means (L): r4 87/91/93/99/84 for stills 0/4/10/16/28; poses 10 and 16 still flat beige-grey over the lake and far valley, and the sky beige.
+
+### Elimination: every term toward the sun
+
+Pose 16 looks 21 degrees from the sun (dot 0.93). Phase values from HG g 0.6 (`atmosphere_froxels.nyn:81`) and the mist phase `p_mist = 0.5 HG + 0.5 / 4pi` (`atmosphere_froxels.nyn:83`):
+
+| term | where | scene key(s) | value at pose 16 | value at pose 0 (sun dot -0.98) | verdict |
+|---|---|---|---|---|---|
+| mist in-scatter | `atm_air_mist_r4` with `p_mist` (atmosphere_froxels.nyn:112-113, 146-147); density `atmosphere.value.mist_density` (atmosphere_common.nyn:60) | `mist_density` 0.003 (scene.nyn:403) | p_mist 0.251 (3.2x isotropic 0.080) | p_mist 0.046 | DOMINANT. The sun-facing phase is about 5.4x pose 0's, and the density is about 12x the haze's coefficient (see below). |
+| height-fog (haze) in-scatter | `atm_air_mist_r4` / `atm_air_mist` with `p_hg` (atmosphere_froxels.nyn:81, 142-151); `sig_f = 1e-4 tb fog_d haze` (atmosphere_common.nyn:523) | `haze_density` 1.2 (scene.nyn:406), `turbidity` 2.5 (scene.nyn:401) | p_hg 0.423 | p_hg 0.013 | secondary. tb = 1.25, so sig_f is about 1.5e-4 fog_d per m, and the phase weight is 0.42, so about 6e-5 fog_d against the mist's 7.5e-4. fog_d is not read here, so this ratio is an estimate. |
+| aerial perspective on terrain | `atm_air_*` path integral of the froxel, shared with haze | as haze | as haze | as haze | secondary, same term as haze |
+| mist sun-floor gate (r5 only) | `r5_sun_floor` (atmosphere_froxels.nyn:66; atmosphere_common.nyn:662 `vis_m = sun_floor + (1 - sun_floor) sun_vis`) | `mist_sun_floor`, read only under `mist_r5` (s2 bit 14; scene.nyn:111, 359) | not active: golden1 is mist_r4, so `atm_air_mist_r4` is used (atmosphere_froxels.nyn:145) | not active | Not a lever for this round. Turning `mist_r5` on changes the mist path, and its default floor 0.55 keeps more of the sun term in shadow, so it is not a cut. |
+| sun glare | `sun_glare`, additive (image_tonemap.nyn:248-251, 280) | `glare_strength` 0.3 (r4) | halo radius 0.12 of the frame, at the sun's screen position, which is off the pose-16 frame edge (21 degrees is outside the 16:9 vertical fov of 0.885 rad / 2 = 25.3 degrees, so the sun's screen position is near the top edge) | none | Reduced in r4; now small. Not the dominant term. |
+| bloom | `scale(bl, bloom.x)` (image_tonemap.nyn:280) | `bloom_strength` 0.05 (r4) | spreads the bright sky and lake | none | Small after r4. |
+| sky aureole and sun disk | `atmosphere_skyview_*`, Mie forward term in the sky LUT | `turbidity` 2.5 (r4) | the sky at 21 degrees from the sun is bright and whitish | faint | Real, but not scene-cuttable without changing turbidity, which sets the warm sunset as well. Kept. |
+| cloud forward scatter (silver lining) | `cl_r3a` sun-side phase, cumulus at `cloud_base` 1900 to `cloud_top` 3000 (scene.nyn:414-416) | `cumulus_coverage` 0.42 | the top of pose 16's frame | none | Contributes to the sky's grey. Kept: the reference has pink-lit cumulus. Halving coverage is the next lever if the sky stays grey. |
+| lake specular sheet | `water_surface` 1, `water_sky` 1 (scene.nyn: water_surface key) | `water_surface` | a glint needs the view ray at the sun's mirror elevation (-14 degrees); pose 16 looks at -7 degrees, so only the GGX tail reaches it | none | Small. Turning the water off is a quality cut, so it is not used. |
+| grass and tree backlight | kernels, not sky | `foliage_light`, `grass_bounce` | foreground only | | Not the sheet's grey. |
+
+Conclusion: the mist in-scatter dominates. Its sun-facing phase is 5.4x pose 0's, and the mist's density is the largest sun-scattering coefficient in the scene. The change is `mist_density` 0.003 to 0.0015. Mist stays on, so the sun shafts (which need `mist_density` > 0; scene.nyn comment at atmosphere_froxels.nyn:117-119) and the warm mist banks stay.
+
+### Azimuth question
+
+Constraint: the valley floor is lit (view fraction at least 0.8) only with the sun at az 350 to 10 at 14 degrees (0.80 to 0.88), or at az 330 to 0 at 16 degrees (0.81 to 0.91), from the sun_table.txt. Those azimuths put the sun almost on the look-down-valley axis.
+
+Pose-16 horizontal forward is (-0.07, -0.998). The sun horizontal direction (sin az, -cos az) dotted with it:
+
+| az | dot with pose 16 (horizontal) | floor view fraction, el 14 |
+|---|---|---|
+| 0 | 0.998 | 0.88 |
+| 10 | 0.97 | 0.80 |
+| 330 | 0.90 | (el 16: 0.81) |
+
+For side light at pose 16 the dot has to be near 0, which is az about 86 or 266. The table has the floor at 0.00 there at elevations up to 14 degrees (the view fraction at az 90 is 0.00 to 0.01 for el 6 to 18). So the floor cannot be both lit and side-lit at these elevations.
+
+Decision: keep the sun at az 0 and el 14. Pose 0 and pose 28 are sun-behind and unchanged, and the floor stays lit. The look-down poses face the sun, so the cut has to come from the in-scatter term (above), not from moving the sun.
+
+### look-r5 changes against look-r4
+
+| key | r4 | r5 | reads | why |
+|---|---|---|---|---|
+| `mist_density` | 0.003 | 0.0015 | scene.nyn:403; atmosphere_common.nyn:60; atmosphere_froxels.nyn:112-113, 146-147 | Halves the dominant sun-facing in-scatter. Also halves the sun shafts' strength (they stay on, since the density is still above zero). |
+
+Kept: all other keys as in look-r4.
+
+Risk: the near mist and the warm mist banks on the valley floor are also halved, so the near views (0, 4, 28) may lose some depth. Check them in the sheet.
+
+Not changed: `cumulus_coverage` (the reference has clouds); `turbidity` (sets the sunset warmth); `water_surface` (a quality cut).
