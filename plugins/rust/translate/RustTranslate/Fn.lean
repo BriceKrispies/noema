@@ -223,6 +223,14 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
           match s.kind with
           | .assign p rv =>
             if p.projs.isEmpty then
+              -- a raw pointer taken from a `Box` local points into it (the `vec![..]` pattern, `normPlace`)
+              let rawLocal := match (ty? p.loc).bind x.ty? with | some (.rawPtr _ _) => true | _ => false
+              if rawLocal then
+                match rv with
+                | .cast _ (.copy m) _ | .cast _ (.move m) _ =>
+                  if boxInternal x m then homes := homes.set! p.loc (some (.place ⟨m.loc, []⟩))
+                | _ => pure ()
+              else
               if mutLocal p.loc then
                 match rv with
                 | .ref bk q =>
@@ -654,6 +662,19 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let es ← match (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false)) with
         | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
         | .ok es => pure es
+      -- the expansion of `vec![..]`: the box of an array is the array, and the box becomes the vector
+      if di.display == "std::boxed::Box::<T>::new_uninit" then
+        match targs with
+        | .ty a :: _ =>
+          match x.ty? a with
+          | some (.array e _) => pure (plain (B.prim (.arrEmpty (← x.tyOf e)) []))
+          | _ => refuse "call:vec-literal" "box of a non-array"
+        | _ => refuse "call:vec-literal" "type argument"
+      else if di.display == "std::boxed::box_assume_init_into_vec_unsafe" then
+        match es with
+        | [b] => pure (plain b)
+        | _ => refuse "call:vec-literal" "arguments"
+      else
       match (if di.cls == 2 || di.cls == 3 then heapOp? di.display else none) with
       | some ho =>
         -- an operation on a cell: the definition generated for the content type (Heap.lean)

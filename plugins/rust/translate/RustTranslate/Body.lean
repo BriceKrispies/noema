@@ -82,7 +82,37 @@ def projTy (x : BCtx) (ty : Nat) : Proj → Tr Nat
   | .opaqueCast _ => refuse "place:opaque-cast"
   | .unwrapBinder _ => refuse "place:unsafe-binder"
 
-def placeTy (x : BCtx) (p : Place) : Tr Nat := do
+/-- A standard-library wrapper that is its content (`Box`, the pointer types it is built from, the `MaybeUninit` union
+and the `ManuallyDrop` and `MaybeDangling` wrappers): a field projection of one is the value itself. -/
+def transparentStd (x : BCtx) (ty : Nat) : Bool :=
+  match x.ty? ty with
+  | some (.adt d _) =>
+    match (x.t.cv.def? d).map (·.path) with
+    | some "alloc::boxed::Box" | some "core::ptr::unique::Unique" | some "core::ptr::non_null::NonNull"
+    | some "core::mem::maybe_uninit::MaybeUninit" | some "core::mem::manually_drop::ManuallyDrop"
+    | some "core::mem::maybe_dangling::MaybeDangling" => true
+    | _ => false
+  | _ => false
+
+/-- The pointer inside a `Box` (`(b.0).0`): the place of a `Box` local read down to its raw pointer. -/
+def boxInternal (x : BCtx) (m : Place) : Bool :=
+  m.projs.length == 2 && m.projs.all (fun p => match p with | .field _ _ => true | _ => false) &&
+    (match (x.locals[m.loc]?).bind (fun l => x.ty? l.ty) with
+     | some (.adt d _) => ((x.t.cv.def? d).map (·.path)) == some "alloc::boxed::Box"
+     | _ => false)
+
+/-- A dereference of a raw pointer that is known to point into a `Box` local is that local (the pattern of `vec![..]`:
+`Box::new_uninit`, a write through the pointer taken from the box, `box_assume_init_into_vec_unsafe`). -/
+def normPlace (x : BCtx) (p : Place) : Place :=
+  match p.projs with
+  | .deref :: rest =>
+    match (x.locals[p.loc]?).bind (fun l => x.ty? l.ty), (x.homes[p.loc]?).bind id with
+    | some (.rawPtr _ _), some (.place h) => ⟨h.loc, h.projs ++ rest⟩
+    | _, _ => p
+  | _ => p
+
+def placeTy (x : BCtx) (p0 : Place) : Tr Nat := do
+  let p := normPlace x p0
   let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
   p.projs.foldlM (fun ty pr => projTy x ty pr) l.ty
 
@@ -139,7 +169,9 @@ def readProjs (x : BCtx) (e : B) (ty : Nat) (var : Option Nat) : List Proj → T
   | p :: rest => do
     match p with
     | .deref => readProjs x e (← projTy x ty p) none rest
-    | .field i t => readProjs x (← fieldGet x e ty var i t) t none rest
+    | .field i t =>
+      if transparentStd x ty then readProjs x e t none rest
+      else readProjs x (← fieldGet x e ty var i t) t none rest
     | .downcast v => readProjs x e ty (some v) rest
     | .index l =>
       let et ← projTy x ty p
@@ -156,7 +188,8 @@ def readProjs (x : BCtx) (e : B) (ty : Nat) (var : Option Nat) : List Proj → T
     | .opaqueCast _ => refuse "place:opaque-cast"
     | .unwrapBinder _ => refuse "place:unsafe-binder"
 
-def readPlace (x : BCtx) (p : Place) : Tr B := do
+def readPlace (x : BCtx) (p0 : Place) : Tr B := do
+  let p := normPlace x p0
   let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
   readProjs x (B.var p.loc) l.ty none p.projs
 
@@ -166,7 +199,9 @@ def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List
   | p :: rest => do
     match p with
     | .deref => updProjs x cur (← projTy x ty p) none new rest
-    | .field i t => fieldUpd x cur ty var i fun old => updProjs x old t none new rest
+    | .field i t =>
+      if transparentStd x ty then updProjs x cur t none new rest
+      else fieldUpd x cur ty var i fun old => updProjs x old t none new rest
     | .downcast v => updProjs x cur ty (some v) new rest
     | .index l =>
       let et ← projTy x ty p
@@ -195,7 +230,8 @@ def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List
 * a write to a local that holds `&mut` fields (`fieldHomes`) writes each such field back to the place it borrows. -/
 def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
   | 0, _, _ => refuse "place:mut-reference-alias" "chain of borrows too long"
-  | fuel + 1, p, v => do
+  | fuel + 1, p0, v => do
+    let p := normPlace x p0
     if x.hLoc == some p.loc then pure (fun k => B.bind p.loc v k) else
     let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
     let whole ← match p.projs with
@@ -533,6 +569,12 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
       | _, _ => refuse "rvalue:cast-unsize-dyn" "unsize of an unsupported shape"
   | .subtype => pure e
   | .transmute =>
+    let intoBox : Option Place := match o, dst with
+      | .copy m, some (.rawPtr _ _) | .move m, some (.rawPtr _ _) => some m
+      | _, _ => none
+    match intoBox with
+    | some m => if boxInternal x m then pure (B.lit (.lit .unit)) else refuse "rvalue:cast-transmute"
+    | none =>
     match src, dst with
     | some s, some d =>
       match intWidth? s, intWidth? d, floatW? src, floatW? dst with
