@@ -63,6 +63,8 @@ import NynSyntax.Keys
 import NynSyntax.Census
 import NynStore.Model
 import NynStore.Link
+import RustGraph.Index
+import RustGraph.Link
 
 /-!
 # Audit roots (WG-6273)

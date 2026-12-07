@@ -63,7 +63,8 @@ def sourceRoots : List (System.FilePath × Name) :=
   [("Noema", `Noema), ("codegen/Codegen", `Codegen), ("plugins/nyn/NynPlugin", `NynPlugin),
      ("plugins/rust/syntax/RustSyntax", `RustSyntax), ("plugins/rust/store/RustStore", `RustStore),
      ("plugins/rust/mir/RustMir", `RustMir),
-     ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore)]
+     ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore),
+     ("plugins/rust/graph/RustGraph", `RustGraph)]
 
 structure Config where
   root : Name := `Noema
@@ -327,7 +328,7 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustSyntax, `RustStore, `RustMir, `NynSyntax, `NynStore, cfg.root.getRoot]
+  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustSyntax, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, cfg.root.getRoot]
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }
