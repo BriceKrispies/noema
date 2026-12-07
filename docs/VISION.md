@@ -94,6 +94,12 @@ shape:
 - **WG-6287 (web) and WG-6295 (games):** the emitting side. Noema produces new systems in other languages
   from one checked source. Ingestion and emission meet in the same objects, so ingested code can be
   re-emitted to another target.
+- **Noema's own kernel follows the same rule (owner decision on WG-6451, 2026-12-06).** The kernel's
+  types, evaluation, primitives and safety statements are to be defined as Noema definitions in the store,
+  with the Lean source generated from them and checked by Lean. The route is mirror first, with a proved
+  correspondence and byte-identical generation (WG-6452), then the store becomes the source of truth
+  (WG-6453). Lean's proof checker stays the trusted base for proofs, every kernel change is still proposed
+  to the owner first, and existing content ids and theorem statements are kept.
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.
