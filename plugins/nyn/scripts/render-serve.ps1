@@ -104,7 +104,7 @@ try {
     if ($PipeProbe) { $a += @('pipe', "\\.\pipe\$pipeName") }
     else {
         # the program holds no file authority until given roots (WG-6426); the same roots the sandbox grants
-        $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-write', $inst, '--allow-write', $outDir)
+        $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir)
         $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
             '--events', "\\.\pipe\$pipeName")
     }
