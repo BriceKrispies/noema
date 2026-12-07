@@ -2967,6 +2967,39 @@ static int noema_dv_op_write_texture_host(noema_dv_session *s, noema_dv_cur *c, 
 static uint64_t noema_dv_gpu_total; /* the GPU time of the windows of the plan being run */
 
 /* args: stagingBytes. Staging ensured, the command buffer begun (it opens with the full barrier), the first stamp. */
+/* Every 100 windows the log gets one line with the process's memory, so a growth shows in the next run. */
+typedef struct {
+  uint32_t cb; uint32_t page_faults; size_t peak_working_set, working_set, quota_peak_paged, quota_paged,
+    quota_peak_nonpaged, quota_nonpaged, pagefile, peak_pagefile;
+} noema_dv_pmc;
+static uint64_t noema_dv_readbacks, noema_dv_readback_bytes, noema_dv_windows_seen;
+uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
+static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
+{
+  typedef int (__stdcall *noema_dv_pmc_fn)(void *process, noema_dv_pmc *counters, uint32_t size);
+  static noema_dv_pmc_fn fn;
+  static int looked;
+  noema_dv_pmc counters;
+  if (!looked) {
+    void *module = (void *)GetModuleHandleA("kernel32.dll");
+    looked = 1;
+    fn = module == NULL ? NULL : (noema_dv_pmc_fn)(void *)GetProcAddress((HMODULE)module, "K32GetProcessMemoryInfo");
+  }
+  memset(&counters, 0, sizeof counters);
+  counters.cb = (uint32_t)sizeof counters;
+  if (fn != NULL && fn(GetCurrentProcess(), &counters, (uint32_t)sizeof counters) != 0) {
+    noema_dv_log("memory after %llu windows: working set %llu private %llu peak working set %llu", windows,
+                 (uint64_t)counters.working_set, (uint64_t)counters.pagefile, (uint64_t)counters.peak_working_set);
+  } else {
+    noema_dv_log("memory after %llu windows: unavailable", windows, 0, 0, 0);
+  }
+  noema_dv_log(" staging capacity %llu views %llu readbacks %llu readback bytes %llu\n", s == NULL ? 0 : s->staging_capacity,
+               s == NULL ? 0 : (uint64_t)s->view_count, noema_dv_readbacks, noema_dv_readback_bytes);
+  noema_dv_log(" time: files %llu us for %llu bytes;",noema_dv_us_files, noema_dv_bytes_in, 0, 0);
+  noema_dv_log(" lean %llu us, machine %llu us, plan words %llu, lean calls %llu\n", noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps);
+  noema_dv_log(" collector: footprint %llu live after the last collection %llu, collections %llu, deepest stack met %llu\n", (uint64_t)gc_footprint(), (uint64_t)gc_live, (uint64_t)st_ncoll, (uint64_t)st_peak_stack);
+}
+
 static int noema_dv_op_window_begin(noema_dv_session *s, noema_dv_cur *c, noema_dv_error *error, uint32_t phase,
                                     uint32_t op_index)
 {
@@ -2981,6 +3014,10 @@ static int noema_dv_op_window_begin(noema_dv_session *s, noema_dv_cur *c, noema_
     return 1;
   }
   s->window_timed = 0;
+  {
+    noema_dv_windows_seen += 1;
+    if (noema_dv_windows_seen % 100u == 1u) noema_dv_memory_line(s, noema_dv_windows_seen);
+  }
   if (s->query_pool != 0) {
     (void)VKC(CmdResetQueryPool, s->query_pool, 0, 2);
     (void)VKC(CmdWriteTimestamp, NOEMA_DV_STAGE_TOP_OF_PIPE, s->query_pool, 0);
@@ -3704,6 +3741,8 @@ static int noema_dv_op_read_back(noema_dv_session *s, noema_dv_cur *c, noema_dv_
   if (sink.window_start > sink.window_end || sink.window_end > total) {
     return noema_dv_refuse(error, phase, NOEMA_DV_R_RANGE_OUT_OF_BOUNDS, (uint32_t)resource);
   }
+  noema_dv_readbacks += 1;
+  noema_dv_readback_bytes += sink.window_end - sink.window_start;
   free(noema_dv_result_bytes);
   noema_dv_result_bytes = NULL;
   noema_dv_result_length = 0;
@@ -3932,14 +3971,20 @@ static long __stdcall noema_dv_crash(void *info)
 {
   void **record = *(void ***)info; /* EXCEPTION_POINTERS.ExceptionRecord */
   noema_dv_log("CRASH exception code %llx at address %llx\n", (uint64_t)*(uint32_t *)record, (uint64_t)(uintptr_t)record[2], 0, 0);
+  noema_dv_memory_line(NULL, noema_dv_windows_seen);
   return 0;
 }
 static void noema_dv_abort_note(int signal_number)
 {
   noema_dv_log("ABORT signal %llu\n", (uint64_t)signal_number, 0, 0, 0);
+  noema_dv_memory_line(NULL, noema_dv_windows_seen);
   _exit(3);
 }
-static void noema_dv_exit_note(void) { noema_dv_log("process exit\n", 0, 0, 0, 0); }
+static void noema_dv_exit_note(void)
+{
+  noema_dv_log("process exit\n", 0, 0, 0, 0);
+  noema_dv_memory_line(NULL, noema_dv_windows_seen);
+}
 static void __attribute__((constructor)) noema_dv_handlers(void)
 {
   SetUnhandledExceptionFilter((LPTOP_LEVEL_EXCEPTION_FILTER)noema_dv_crash);

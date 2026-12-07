@@ -3,6 +3,7 @@ import Noema.Graph.Object
 import Noema.Build.Named
 import Noema.Core.Machine
 import Noema.Persist.Hex
+import Noema.Persist.HexFast
 /-!
 # JSON codec for semantic objects (agent wire format)
 
@@ -672,6 +673,32 @@ def decDataHex (h : String) : D DataVal := do
   let bs ← need (Noema.Persist.unhex h) "value: malformed hex"
   need (DataVal.decode bs) "value: malformed compact data encoding"
 
+/-- `decDataHex` on byte arrays (WG-6436): the same result (`decDataHex_eq`), without a list of characters or
+of bytes per byte of a large value. -/
+def decDataHexBA (h : String) : D DataVal := do
+  let bs ← need (Noema.Persist.unhexBA h) "value: malformed hex"
+  need (Fast.decodeDataBA bs) "value: malformed compact data encoding"
+
+theorem decDataHex_eq (h : String) : decDataHex h = decDataHexBA h := by
+  unfold decDataHex decDataHexBA
+  have hu := Noema.Persist.unhexBA_eq h
+  cases hb : Noema.Persist.unhexBA h with
+  | none => rw [hb] at hu; simp [need, ← hu, bind, Except.bind]
+  | some ba =>
+    rw [hb] at hu; simp at hu
+    simp [need, ← hu, bind, Except.bind, Fast.decodeDataBA_eq]
+
+@[csimp] theorem decDataHex_eq_decDataHexBA : @decDataHex = @decDataHexBA := by
+  funext h; exact decDataHex_eq h
+
+/-- The hexadecimal text of the compact encoding of a data value (the `hex` of a value object). -/
+def dataHex (d : DataVal) : String := Noema.Persist.hexStr (DataVal.encode d)
+
+def dataHexBA (d : DataVal) : String := Noema.Persist.hexStrBA (Fast.encodeDataBA d)
+
+@[csimp] theorem dataHex_eq_dataHexBA : @dataHex = @dataHexBA := by
+  funext d; simp only [dataHex, dataHexBA, Noema.Persist.hexStrBA_eq, Fast.encodeDataBA_bytes]
+
 /-- `{"ty": <type>, "hex": <compact encoding>}`. -/
 def decValueDeclJ (j : J) : D ValueDecl := do
   .ok { ty := ← decTy (← field j "ty"), val := ← decDataHex (← fieldStr j "hex") }
@@ -696,7 +723,7 @@ def encObject : SemObject → J
   | .cmdschema d => .obj [("cmdschema", .obj [("commands", .arr (d.commands.map fun c =>
       .obj [("name", .str c.name), ("fields", .arr (c.fields.map fun f =>
         .obj [("name", .str f.name), ("ty", .str (match f.ty with | .int => "int" | .str => "str" | .path => "path"))]))]))])]
-  | .value d => .obj [("value", .obj [("ty", encTy d.ty), ("hex", .str (Noema.Persist.hexStr (DataVal.encode d.val)))])]
+  | .value d => .obj [("value", .obj [("ty", encTy d.ty), ("hex", .str (dataHex d.val))])]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })

@@ -1,0 +1,62 @@
+[
+ {
+  "capability": "Rust standard-library models as Noema definitions (Option, Result, integers, Vec, slices, str, String, iterators, comparison and conversion traits, BTreeMap/BTreeSet, smart pointers, chars, byte conversions, deques)",
+  "status": "partial",
+  "modules": [
+   "plugins/rust/std/models"
+  ],
+  "limitations": [
+   "98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+   "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
+   "Trait bounds are explicit dictionary arguments and type parameters are the needed ones only: the translation does not yet call models that way (plugins/rust/std/NAMING.md, conflicts 1 and 2)",
+   "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
+   "Models are checked by the kernel checker and by agreement tests, not proven"
+  ]
+ },
+ {
+  "capability": "HashMap and HashSet with Rust's iteration order: SipHash-1-3 over explicit RandomState keys and hashbrown 0.16 layout (SSE2 groups of 16)",
+  "status": "implemented",
+  "modules": [
+   "plugins/rust/std/models/60_hash.nm"
+  ],
+  "limitations": [
+   "Agreement shown for the key types u64, u32, u8, i32 and String, with and without with_capacity, including churn that triggers rehash in place",
+   "The seed and size_of::<(K, V)>() are explicit arguments"
+  ]
+ },
+ {
+  "capability": "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders",
+  "status": "partial",
+  "modules": [
+   "plugins/rust/std/models/80_fmt.nm",
+   "plugins/rust/std/models/90_misc.nm"
+  ],
+  "limitations": [
+   "No float formatting, no Debug for str or char, no debug_list/debug_map",
+   "Named placeholders use the template encoding of the 2026-06 nightly"
+  ]
+ },
+ {
+  "capability": "Agreement harness: seeded cases run through the real std in a sandboxed Rust program and through the reference machine, with equal canonical outputs required",
+  "status": "implemented",
+  "modules": [
+   "plugins/rust/std/harness",
+   "plugins/rust/std/RustStd",
+   "plugins/rust/std/RustStdMain.lean"
+  ],
+  "limitations": [
+   "The Rust side is compiled with nightly-2026-04-16",
+   "A full run exceeds the reference-machine wall limit; it is run in parts with --only"
+  ]
+ },
+ {
+  "capability": "Named refusals for items needing places, interior mutability, uninitialised memory, layout queries, state-mutating closures or Unicode tables",
+  "status": "implemented",
+  "modules": [
+   "plugins/rust/std/models/99_refusals.nm"
+  ],
+  "limitations": [
+   "Each reason names the core capability that would close it"
+  ]
+ }
+]

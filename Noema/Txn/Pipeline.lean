@@ -146,7 +146,7 @@ def analyse (base result : Snapshot) (t : Txn) : Analysis :=
   let changed := (cls.filter fun c => c.2 != .structural).map (·.1)
   { classes := cls, changed, affectedOld := base.affected changed,
     affectedNew := result.affected changed,
-    newHostOps := (hostOpsOf result).filter fun op => !(hostOpsOf base).contains op }
+    newHostOps := (hostOpsOf result).filter (let baseOps := hostOpsOf base; fun op => !baseOps.contains op) }
 
 /-! ## Obligations -/
 

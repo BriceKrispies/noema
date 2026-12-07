@@ -420,5 +420,34 @@ lean_exe noemarusttranslate where
   exeName := "noema-rust-translate"
   root := `RustTranslateMain
   srcDir := "plugins/rust/translate"
+
+/-- Load-path profile (WG-6436). -/
+lean_exe noemaprofileload where
+  exeName := "noema-profile-load"
+  root := `NoemaShell.ProfileLoad
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+lean_exe noemaprofilecommit where
+  exeName := "noema-profile-commit"
+  root := `NoemaShell.ProfileCommit
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+lean_exe noemaprofilejson where
+  exeName := "noema-profile-json"
+  root := `NoemaShell.ProfileJson
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Library models of the Rust standard library (WG-6442): the surface language, its elaborator to kernel
+definitions, and the runner that checks the models against the reference machine (`plugins/rust/std`).  Plugin
+material, never imported by `Noema`. -/
+lean_lib RustStd where
+  srcDir := "plugins/rust/std"
+  globs := #[.submodules `RustStd]
+
+/-- Loads the models, type checks them, runs agreement cases and reports coverage (WG-6442). -/
+lean_exe noemaruststd where
+  exeName := "noema-rust-std"
+  root := `RustStdMain
+  srcDir := "plugins/rust/std"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]

@@ -1,4 +1,5 @@
 import Noema.Graph.Canon
+import Noema.Graph.FastBytes
 /-!
 # Content identity
 
@@ -162,6 +163,37 @@ instance : DecidableRel (α := ContentId) (· < ·) := fun a b => inferInstanceA
 
 def contentIdOf (o : SemObject) : ContentId := ⟨sha256Hex (encObject o)⟩
 
+/-! ### The same digests of byte arrays (WG-6436)
+
+The canonical encoding is specified on lists (`Noema.Canon.Bytes`) and computed on byte arrays
+(`Noema.Fast.encObjectBA`, equal byte for byte by `Noema.Fast.encObjectBA_bytes`).  The digest of a list is
+the digest of the array of the same bytes (`sha256Hex_eq`, by definition), so a content id is the digest of
+the object's encoding as an array: `contentIdOf_eq_ofBA`, installed as the compiled code of `contentIdOf`
+(`@[csimp]`), which therefore never builds the list. -/
+
+/-- Lower-case hexadecimal SHA-256 digest of a byte array. -/
+def sha256HexBA (b : ByteArray) : String := toHex (sha256 b).bytes
+
+theorem sha256Hex_eq (l : List UInt8) : sha256Hex l = sha256HexBA ⟨⟨l⟩⟩ := rfl
+
+/-- The byte array of a list of bytes. -/
+theorem ofList_bytes (l : List UInt8) : (⟨⟨l⟩⟩ : ByteArray).bytes = l := by
+  simp [ByteArray.bytes]
+
+theorem ba_eq_ofList (b : ByteArray) : b = ⟨⟨b.bytes⟩⟩ := by
+  cases b with | mk a => cases a; rfl
+
+/-- `contentIdOf`, from the object's encoding as a byte array. -/
+def contentIdOfBA (o : SemObject) : ContentId := ⟨sha256HexBA (Fast.encObjectBA o)⟩
+
+theorem contentIdOf_eq_ofBA (o : SemObject) : contentIdOf o = contentIdOfBA o := by
+  have h : Fast.encObjectBA o = ⟨⟨encObject o⟩⟩ := by
+    rw [ba_eq_ofList (Fast.encObjectBA o), Fast.encObjectBA_bytes]
+  simp only [contentIdOf, contentIdOfBA, h, sha256Hex_eq]
+
+@[csimp] theorem contentIdOf_eq_contentIdOfBA : @contentIdOf = @contentIdOfBA := by
+  funext o; exact contentIdOf_eq_ofBA o
+
 /-- Identity of a whole snapshot: the hash of the canonical encoding of its
 `(ObjId, ContentId-hex)` pairs sorted by object id.  It hashes the *identifiers
 and content ids* of the entries, not the contents of objects they reference, so
@@ -192,6 +224,21 @@ theorem snapshotIdOfCids_eq (s : Snapshot) :
 
 /-- Content equality is decided on canonical encodings, not on hashes. -/
 def sameContent (a b : SemObject) : Bool := encObject a == encObject b
+
+/-- `sameContent`, comparing the encodings as byte arrays. -/
+def sameContentBA (a b : SemObject) : Bool := Fast.encObjectBA a == Fast.encObjectBA b
+
+theorem sameContent_eq_ofBA (a b : SemObject) : sameContent a b = sameContentBA a b := by
+  have key : ∀ x y : ByteArray, (x == y) = (x.bytes == y.bytes) := by
+    intro x y
+    apply Bool.eq_iff_iff.2
+    simp only [beq_iff_eq]
+    exact ⟨fun h => by rw [h], ByteArray.bytes_inj⟩
+  rw [sameContentBA, key, Fast.encObjectBA_bytes, Fast.encObjectBA_bytes]
+  rfl
+
+@[csimp] theorem sameContent_eq_sameContentBA : @sameContent = @sameContentBA := by
+  funext a b; exact sameContent_eq_ofBA a b
 
 theorem sameContent_iff (a b : SemObject) : sameContent a b = true ↔ a = b := by
   constructor

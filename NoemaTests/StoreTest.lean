@@ -257,9 +257,9 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   corrupt "snapshot id altered"
     [("UPDATE revisions SET snapshot_id = 'deadbeef' WHERE id = 2", #[])]
     (isPersist fun e => match e with | .snapshotIdMismatch 2 => true | _ => false)
-  corrupt "first entry of a snapshot deleted"
-    [("DELETE FROM revision_entries WHERE rev = 2 AND pos = 0", #[])]
-    (isPersist fun e => match e with | .badEntryOrder 2 => true | _ => false)
+  corrupt "first edit of a snapshot deleted"
+    [("DELETE FROM revision_edits WHERE rev = 2 AND seq = 0", #[])]
+    (isPersist fun e => match e with | .badEntryOrder 2 => true | .snapshotIdMismatch 2 => true | _ => false)
   corrupt "branch points to a missing revision"
     [("UPDATE branches SET rev = 99 WHERE name = 'main'", #[])]
     (isPersist fun e => match e with | .danglingBranch _ 99 => true | _ => false)

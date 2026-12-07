@@ -109,9 +109,14 @@ def Server.handleJ (sv : Server) (req : J) (extra : List (String × String) := [
       | none => let (a, r) := Api.handleJ (deployDescriptions ++ extra) sv.api req; ({ sv with api := a }, r)
   | _ => let (a, r) := Api.handleJ (deployDescriptions ++ extra) sv.api req; ({ sv with api := a }, r)
 
-def Server.handle (sv : Server) (line : String) (extra : List (String × String) := []) : Server × String :=
-  match parse line with
+/-- Answer a request that has been parsed already (a large request is parsed once). -/
+def Server.handleParsed (sv : Server) (parsed : Except String J) (extra : List (String × String) := []) :
+    Server × String :=
+  match parsed with
   | .error e => (sv, (err .null eParse e).render)
   | .ok req => let (sv', r) := sv.handleJ req extra; (sv', r.render)
+
+def Server.handle (sv : Server) (line : String) (extra : List (String × String) := []) : Server × String :=
+  sv.handleParsed (parse line) extra
 
 end Noema.Api

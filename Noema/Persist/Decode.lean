@@ -20,9 +20,6 @@ def mapME {α β ε : Type} (f : α → Except ε β) : List α → Except ε (L
     let bs ← mapME f as
     pure (b :: bs)
 
-instance (s : Snapshot) : Decidable s.WF :=
-  inferInstanceAs (Decidable (List.Pairwise (· < ·) (s.entries.map Prod.fst)))
-
 /-! ## Objects -/
 
 def decObjRowE (r : ObjRow) : Except PersistError (String × SemObject) :=
@@ -37,6 +34,45 @@ def decObjRowE (r : ObjRow) : Except PersistError (String × SemObject) :=
         .error (.hashMismatch r.contentId (contentIdOf o).hex)
       else if o.kind ≠ r.kind then .error (.kindMismatch r.contentId)
       else .ok (r.contentId, o)
+
+/-- `decObjRowE` on byte arrays (WG-6436): the row's text is parsed to a buffer and decoded to an object
+that encodes back to exactly the buffer (`Fast.decodeCanonicalBA`); the row is accepted when the buffer
+hashes to the stored content id and the object has the stored kind.  Then the specification accepts the row
+with the same result (`decObjRowEFast_eq`): the text is the hex of the bytes, which decode to the object, which
+encodes to them, whose digest is the content id.  Every other row, malformed or not, is answered by
+`decObjRowE` itself, so the errors are the specification's. -/
+def decObjRowEFast (r : ObjRow) : Except PersistError (String × SemObject) :=
+  match unhexBA r.bytes with
+  | none => decObjRowE r
+  | some ba =>
+    match Fast.decodeCanonicalBA ba with
+    | none => decObjRowE r
+    | some o =>
+      if sha256HexBA ba == r.contentId && o.kind == r.kind then .ok (r.contentId, o) else decObjRowE r
+
+theorem decObjRowEFast_eq (r : ObjRow) : decObjRowEFast r = decObjRowE r := by
+  unfold decObjRowEFast
+  cases hu : unhexBA r.bytes with
+  | none => rfl
+  | some ba =>
+    simp only
+    cases hd : Fast.decodeCanonicalBA ba with
+    | none => rfl
+    | some o =>
+      simp only
+      split
+      · next h =>
+        have hh : sha256HexBA ba = r.contentId ∧ o.kind = r.kind := by simpa using h
+        have hu' : unhex r.bytes = some ba.bytes := by
+          have := unhexBA_eq r.bytes; rw [hu] at this; simpa using this.symm
+        obtain ⟨hd', he⟩ := Fast.decodeCanonicalBA_spec hd
+        have hcid : (contentIdOf o).hex = r.contentId := by
+          rw [← hh.1, contentIdOf, sha256Hex_eq, he, ← ba_eq_ofList]
+        simp [decObjRowE, hu', hd', he, hcid, hh.2]
+      · rfl
+
+@[csimp] theorem decObjRowE_eq_decObjRowEFast : @decObjRowE = @decObjRowEFast := by
+  funext r; exact (decObjRowEFast_eq r).symm
 
 /-- No content id occurs twice; a repeated id with different content is a hash collision. -/
 def dupCheck : List (String × SemObject) → Except PersistError Unit

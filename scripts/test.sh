@@ -50,14 +50,23 @@ noema-nyn-render-test B
 #     hashes): `noema-native-test --warm` builds every case's program without running it;
 #   - the pinned gcc's data copy (PinnedGcc.provision): `noema-cbackend-test --warm`;
 #   - the primitive test's exec.native program, which has no warm mode: that test runs once here, untimed.
+#   - the first sandboxed Lean launch on freshly built Noema oleans (WG-6405): measured at 80-200 s, against
+#     4-7 s for every later launch of the same content (the machine's antivirus is busy examining the new
+#     content).  The primitive run below is the first such launch, so it pays that once, untimed; each
+#     warm-up step's seconds are printed so a slow warm-up shows where it went.
 # The verdict cache of the Lean checker is per process, on purpose: no verdict is reused across runs.
 build_start=$(date +%s%N)
 # the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest)
-if ! lake build $(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-') Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+# noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
+# without it the primitive and evidence tests fall back to one Lean process per proof
+if ! lake build $(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-') noemaleanbatch Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
 fi
+step_s=$((build_start / 1000000000))
+step_done() { local n=$(date +%s); echo "warm-up $1: $(( n - step_s )) s" >> out-test-build.log; step_s=$n; }
+step_done "lake build"
 if ! ./.lake/build/bin/noema-evidence-test.exe --warm >> out-test-build.log 2>&1; then
   tail -5 out-test-build.log
   echo "cache warm-up failed (see out-test-build.log)"
@@ -73,9 +82,12 @@ if ! ./.lake/build/bin/noema-cbackend-test.exe --warm >> out-test-build.log 2>&1
   echo "pinned gcc provisioning failed (see out-test-build.log)"
   exit 1
 fi
+step_done "gcc, native, evidence warm-ups"
 ./.lake/build/bin/noema-primitive-test.exe >> out-test-build.log 2>&1
+step_done "primitive test"
 echo "primitive warm-up rc=$? (its failures show in the timed run)" >> out-test-build.log
 build_ms=$(( ($(date +%s%N) - build_start) / 1000000 ))
+grep '^warm-up ' out-test-build.log | sed 's/^/build (not timed) /'
 rm -f out-test-build.log
 
 mkdir -p out/test
