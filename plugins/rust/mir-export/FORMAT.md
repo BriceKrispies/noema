@@ -321,7 +321,8 @@ has_signature   u8      1 for fns, assoc fns and constructors
   if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output
 generics        as section 3.7, but flattened
 ```
-The flattened generics are `parent_count` and the item's own parameters (as in 3.7), followed by the
+The flattened generics are `parent_count` and the parameters of the whole parent chain followed by the item's
+own, parents first (the `index` of each is its slot, so the list is the full substitution layout of a call), followed by the
 where-clauses of the item and of every parent (impl or trait), parents first, each in the encoding of 3.7;
 `Fn`, `FnMut`, `FnOnce` bounds and their `Output` projections are ordinary tag 0 and tag 1 clauses.
 Records are sorted by unique path, then def index. The census reports the number as `sizes.callee_records`.

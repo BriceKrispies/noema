@@ -1690,8 +1690,24 @@ impl<'tcx> Ex<'tcx> {
         let tcx = self.tcx;
         let g = tcx.generics_of(def);
         w.n(g.parent_count);
-        w.n(g.own_params.len());
-        for p in &g.own_params {
+        // flat: the parameters of the whole parent chain, parents first (their `index` is the slot)
+        let mut chain_params: Vec<&ty::GenericParamDef> = Vec::new();
+        if flat {
+            let mut gs = vec![g];
+            let mut cur = g.parent;
+            while let Some(pd) = cur {
+                let pg = tcx.generics_of(pd);
+                gs.push(pg);
+                cur = pg.parent;
+            }
+            for gg in gs.iter().rev() {
+                chain_params.extend(gg.own_params.iter());
+            }
+        } else {
+            chain_params.extend(g.own_params.iter());
+        }
+        w.n(chain_params.len());
+        for p in chain_params {
             match p.kind {
                 ty::GenericParamDefKind::Lifetime => w.u8(0),
                 ty::GenericParamDefKind::Type { has_default, synthetic } => {

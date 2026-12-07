@@ -371,7 +371,7 @@ def argTr (x : BCtx) (o : Operand) (fm : Bool) : Tr B := do
   let ty ← opTy x o
   let cty := callableTy x ty
   let kind1 := match x.ty? cty with
-    | some (.closure _ a) => closureKind? x.t a == some 1
+    | some (.closure cd a) => closureKind? x.t cd a == some 1
     | _ => false
   let heapClo := match x.ty? cty with
     | some (.closure cd _) => closureHeap x.t cd
@@ -463,6 +463,168 @@ def implFor (x : BCtx) (d : Nat) (src : DynSrc) (traitArgs : List GArg) : Tr (B 
       let rest ← gargsTr x.t 64 (traitArgs.drop 1)
       pure (B.ref (defName md) (st :: rest), x.t.w.heapBodies.contains md.path)
 
+def cmpOrderingName : String := "rust.std.core::cmp::Ordering"
+
+def intWidthOfTy? (t : NTy) : Option IntWidth :=
+  ([IntWidth.u8, .u16, .u32, .u64, .u128, .i8, .i16, .i32, .i64, .i128] : List IntWidth).find? (·.ty.fmt == t.fmt)
+
+/-- The method `method` of the impl of the trait `traitPath` for the non-generic workspace type rendered `selfKey`. -/
+def implMethodByKey (w : World) (traitPath method selfKey : String) : Option DefInfo := Id.run do
+  let mut r : Option DefInfo := none
+  for cv in w.crates do
+    let c : TCtx := { w, cv }
+    for im in cv.impls do
+      match im.traitRef with
+      | some tr =>
+        if ((cv.def? tr.trait).map (·.path)) == some traitPath && im.generics.params.isEmpty && showTy c 8 im.selfTy == selfKey then
+          for it in im.items do
+            match cv.def? it.def_ with
+            | some ii => if ii.path.endsWith ("::" ++ method) then r := some ii
+            | none => pure ()
+      | none => pure ()
+  return r
+
+/-- One-way matching of a model type `pat` (its type parameters are `tvar`s) against a concrete type. -/
+partial def matchTy (pat t : NTy) (σ : List (Nat × NTy)) : Option (List (Nat × NTy)) :=
+  match pat, t with
+  | .tvar i, _ =>
+    match σ.lookup i with
+    | some u => if u.fmt == t.fmt then some σ else none
+    | none => some ((i, t) :: σ)
+  | .arrow a _ b, .arrow a' _ b' => (matchTy a a' σ).bind (matchTy b b')
+  | .array a, .array b => matchTy a b σ
+  | .adt n as, .adt m bs =>
+    if n == m && as.length == bs.length then
+      (as.zip bs).foldl (fun acc (p, q) => acc.bind (matchTy p q)) (some σ)
+    else none
+  | _, _ => if pat.fmt == t.fmt then some σ else none
+
+/-- The traits whose bound is a dictionary argument of the models, with the method each dictionary is. -/
+def dictMethod? : String → Option (String × String)
+  | "core::clone::Clone" | "core::marker::Copy" => some ("core::clone::Clone", "clone")
+  | "core::cmp::PartialEq" => some ("core::cmp::PartialEq", "eq")
+  | "core::cmp::PartialOrd" => some ("core::cmp::PartialOrd", "partial_cmp")
+  | "core::cmp::Ord" => some ("core::cmp::Ord", "cmp")
+  | "core::default::Default" => some ("core::default::Default", "default")
+  | "core::fmt::Display" => some ("core::fmt::Display", "fmt")
+  | "core::fmt::Debug" => some ("core::fmt::Debug", "fmt")
+  | "core::hash::Hash" => some ("core::hash::Hash", "hash")
+  | "core::iter::traits::collect::IntoIterator" => some ("core::iter::traits::collect::IntoIterator", "into_iter")
+  | "core::iter::traits::collect::FromIterator" => some ("core::iter::traits::collect::FromIterator", "from_iter")
+  | _ => none
+
+/-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
+def dictShape (tr : String) (dom : NTy) : Bool :=
+  match tr, dom with
+  | "core::clone::Clone", .arrow a [] b | "core::marker::Copy", .arrow a [] b => a.fmt == b.fmt
+  | "core::cmp::PartialEq", .arrow _ [] (.arrow _ [] .bool) => true
+  | "core::cmp::Ord", .arrow _ [] (.arrow _ [] (.adt n [])) => n == cmpOrderingName
+  | "core::cmp::PartialOrd", .arrow _ [] (.arrow _ [] (.adt "rust.std.core::option::Option" _)) => true
+  | "core::default::Default", .arrow _ _ _ => false
+  | "core::default::Default", _ => true
+  | "core::fmt::Display", .arrow _ [] (.arrow _ [] _) | "core::fmt::Debug", .arrow _ [] (.arrow _ [] _) => true
+  | "core::hash::Hash", .arrow _ [] (.arrow _ [] _) => true
+  | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.Iter" _) => true
+  | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
+  | _, _ => false
+
+/-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
+types, the translated impl method for a type of the workspace, and for any other standard type the helper
+`rust.std.h.dict.<Trait>.<method>@<type>` that the models provide. -/
+def dictFor (x : BCtx) (tr : String) (dom : NTy) : Tr B := do
+  let (trait, m) ← (dictMethod? tr).elim (refuse "call:model-dictionary" tr) pure
+  let self : NTy := match dom with | .arrow a _ _ => a | t => t
+  let n1 := 3000200
+  let n2 := 3000201
+  let ord := fun (k : Nat) => B.con cmpOrderingName [] k []
+  let ordTy := Noema.Ty.adt cmpOrderingName []
+  let optOrd := Noema.Ty.adt "rust.std.core::option::Option" [ordTy]
+  let lam2 := fun (cod : NTy) (body : B) => B.fnNamed n1 self (.arrow self [] cod) (B.fnNamed n2 self cod body)
+  let cmpBody := fun (lt eq : B) (mk : Nat → B) => B.ite lt (mk 0) (B.ite eq (mk 1) (mk 2))
+  let some_ := fun (e : B) => B.con "rust.std.core::option::Option" [ordTy] 1 [e]
+  let key? : Option String := match self with
+    | .adt n [] => if n.startsWith "rust." && !n.startsWith "rust.std." then some ((n.drop 5).toString ++ "<>") else none
+    | _ => none
+  let helper : B := B.ref ("rust.std.h.dict." ++ trait ++ "." ++ m ++ "@" ++ self.fmt) []
+  match key? with
+  | some key =>
+    match implMethodByKey x.t.w trait m key with
+    | some ii =>
+      if x.t.w.heapBodies.contains ii.path then refuse "call:model-dictionary" (trait ++ " threads the heap")
+      else pure (B.ref (defName ii) [])
+    | none => refuse "call:model-dictionary" (trait ++ " at " ++ self.fmt)
+  | none =>
+  match m, intWidthOfTy? self with
+  | "clone", some _ => pure (B.fnNamed n1 self self (B.var n1))
+  | "eq", some w => pure (lam2 .bool (B.prim (.iCmp .eq w) [B.var n1, B.var n2]))
+  | "cmp", some w =>
+    pure (lam2 ordTy (cmpBody (B.prim (.iCmp .lt w) [B.var n1, B.var n2]) (B.prim (.iCmp .eq w) [B.var n1, B.var n2]) ord))
+  | "partial_cmp", some w =>
+    pure (lam2 optOrd (cmpBody (B.prim (.iCmp .lt w) [B.var n1, B.var n2]) (B.prim (.iCmp .eq w) [B.var n1, B.var n2])
+      (fun k => some_ (ord k))))
+  | "default", some w => pure (B.lit (IntRules.lit w 0))
+  | _, _ =>
+    match m, self with
+    | "clone", .str | "clone", .bool | "clone", .char | "clone", .unit => pure (B.fnNamed n1 self self (B.var n1))
+    | "eq", .str => pure (lam2 .bool (B.prim .strEq [B.var n1, B.var n2]))
+    | "cmp", .str =>
+      pure (lam2 ordTy (cmpBody (B.prim .strLt [B.var n1, B.var n2]) (B.prim .strEq [B.var n1, B.var n2]) ord))
+    | "partial_cmp", .str =>
+      pure (lam2 optOrd (cmpBody (B.prim .strLt [B.var n1, B.var n2]) (B.prim .strEq [B.var n1, B.var n2])
+        (fun k => some_ (ord k))))
+    | "default", .str => pure (B.lit (.lit (.str "")))
+    | "default", .bool => pure (B.lit (IntRules.bool false))
+    | _, _ => pure helper
+
+/-- A call of a standard-library item that has a model: the model's type arguments (found by matching the model's
+type against the types of the arguments and the result), the dictionaries for the item's trait bounds, then the
+arguments.  `none` when the library has no model for the item. -/
+def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy) (es : List B) : Tr (Option B) := do
+  match x.t.w.models.get? (defName di) with
+  | none => pure none
+  | some ms =>
+    let (doms, ret) := uncurryTy ms.ty
+    let nargs := es.length
+    let d := if nargs == 0 then (if doms.length == 1 && doms.head!.fmt == Noema.Ty.unit.fmt then 0 else doms.length)
+             else doms.length - nargs
+    if doms.length < nargs then refuse "call:model-arity" di.path else
+    let vdoms := doms.drop d
+    let σ0 := ((vdoms.zip argTys).foldl (fun acc (p, q) => acc.bind (matchTy p q)) (some []))
+    let σ1 ← match σ0 with
+      | some σ => pure σ
+      | none => refuse "call:model-mismatch" di.path
+    let σ := match destTy with
+      | some dt => if es.length > 0 || true then (matchTy ret dt σ1).getD σ1 else σ1
+      | none => σ1
+    let mts := (List.range ms.tparams.length).map fun i => (σ.lookup i).getD Noema.Ty.unit
+    let ddoms := (doms.take d).map (Noema.Ty.subst mts)
+    -- the dictionaries, in the order of the item's trait bounds
+    let cc : TCtx := x.t
+    let preds : List String ← do
+      match x.t.w.calleeRec.get? di.path with
+      | none => pure []
+      | some l =>
+        match (x.t.w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map fun r => (cv, r) with
+        | some (cv, r) =>
+          pure (r.generics.preds.filterMap fun p => match p with
+            | .trait 0 tr _ => (cv.def? tr).map (·.path) |>.bind fun tp => (dictMethod? tp).map fun _ => tp
+            | _ => none)
+        | none => pure []
+    let _ := cc
+    let mut dicts : List B := []
+    let mut j := 0
+    for tp in preds do
+      match ddoms[j]? with
+      | some dom =>
+        if dictShape tp dom then
+          dicts := dicts ++ [← dictFor x tp dom]
+          j := j + 1
+      | none => pure ()
+    if j < d then refuse "call:model-dictionary" s!"{di.path}: {d - j} of {d} dictionaries"
+    else
+      let es' := if es.isEmpty && !(doms.drop d).isEmpty then [B.lit (.lit .unit)] else es
+      pure (some (B.appN (B.ref (defName di) mts) (dicts ++ es')))
+
 /-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
 def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
   let self ← (args.head?).elim (refuse "call:virtual" "no receiver") pure
@@ -485,19 +647,20 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
   let hs : List B := if anyH then (match x.hLoc with | some h => [B.var h] | none => []) else []
   pure (B.caseF sv (impls.map fun (callee, _) => (1, fun ns => B.appN callee (ns.map B.var ++ rest ++ hs))))
 
-def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) : Tr Plan := do
+def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) (destTy : Option NTy := none) : Tr Plan := do
   -- the in-out arguments: `&mut` operands, each a local
   let fmPos : List Bool := match res with
     | .item d _ =>
       -- the generated cell operations take their closure as a plain arrow
       if ((x.t.cv.def? d).bind fun di => if di.cls == 2 || di.cls == 3 then heapOp? di.display else none).isSome then []
+      else if ((x.t.cv.def? d).map fun di => x.t.w.models.contains (defName di)).getD false then []
       else ((x.t.cv.def? d).map (calleeFnMut x.t)).getD []
     | _ => []
   let mutArgs ← ((args.zipIdx).filterMapM fun (o, k) => do
     let ty ← opTy x o
     let fmk := fmPos.getD k false
     let kind1 := match x.ty? (callableTy x ty) with
-      | some (.closure _ a) => closureKind? x.t a == some 1
+      | some (.closure cd a) => closureKind? x.t cd a == some 1
       | _ => false
     if fmk || (isOutTy x.t ty && !kind1) || (kind1 && !fmk) then
       let tr : B → B := if fmk then sndOf else id
@@ -552,7 +715,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       if cloH && x.hLoc.isNone then refuse "call:heap-unthreaded" "closure" else
       let hs : List B := if cloH then hArg else []
       let hc : List (List (Place × (B → B))) := if cloH then hcomp else []
-      let isMutClo := match x.ty? f with | some (.closure _ ca) => closureKind? x.t ca == some 1 | _ => false
+      let isMutClo := match x.ty? f with | some (.closure cd ca) => closureKind? x.t cd ca == some 1 | _ => false
       -- an `FnMut` closure value is its environment: the code is applied to it
       let fn ← match x.ty? f with
         | some (.closure cd ca) => if isMutClo then closureCode x cd ca else pure fv
@@ -561,8 +724,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let e : B := if n == 0 then B.appN fn (lead ++ [B.lit (.lit .unit)] ++ hs)
         else B.caseF tv [(n, fun ns => B.appN fn (lead ++ ns.map B.var ++ hs))]
       match x.ty? f with
-      | some (.closure _ cargs) =>
-        if closureKind? x.t cargs == some 1 then
+      | some (.closure ccd cargs) =>
+        if closureKind? x.t ccd cargs == some 1 then
           let selfLoc ← match self with
             | .move p | .copy p => if p.projs.isEmpty then pure p.loc else refuse "call:closure-shape" "callee place"
             | _ => refuse "call:closure-shape" "callee operand"
@@ -586,7 +749,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     | _ =>
       if di.kind == 16 then refuse "call:unknown-callee" ("constructor " ++ di.path) else
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
-      let es ← (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false))
+      let es ← match (args.zipIdx).mapM (fun (o, k) => argTr x o (fmPos.getD k false)) with
+        | .error e => if e.name == "call:fnmut-argument" || e.name == "call:heap-closure-argument" then refuse e.name di.path else .error e
+        | .ok es => pure es
       match (if di.cls == 2 || di.cls == 3 then heapOp? di.display else none) with
       | some ho =>
         -- an operation on a cell: the definition generated for the content type (Heap.lean)
@@ -602,6 +767,11 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let ts ← gargsTr x.t 64 targs
       let isH := x.t.w.heapBodies.contains di.path
       if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
+      let atys ← args.mapM fun o => do valTyIx x.t 64 (← opTy x o)
+      let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es else pure none
+      match viaModel with
+      | some e => pure (plain e)
+      | none =>
       let callee : B :=
         match (if di.cls == 2 then instanceName x.t (defName di) targs else none) with
         | some inst => if x.t.instances.contains inst then B.ref inst [] else B.ref (defName di) ts
@@ -687,7 +857,10 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
     | none =>
       if needsDrop x 6 ty then refuse "term:drop-impl" else jump x live target
   | .call func args dest target _ _ res => do
-    let plan ← callTr x func args res
+    let destTy : Option NTy := match (placeTy x dest) with
+      | .ok ty => (match valTyIx x.t 64 ty with | .ok t => some t | .error _ => none)
+      | .error _ => none
+    let plan ← callTr x func args res destTy
     match target with
     | none => pure (B.bind 3000000 plan.expr (B.fail ret "a call that does not return returned"))
     | some t => do

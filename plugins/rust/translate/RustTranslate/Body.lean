@@ -509,7 +509,7 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
           if (dynFnSig? x.t dp).isSome then
             -- a closure (or function) as `dyn Fn`: the value itself
             match srcT with
-            | .closure _ ca => if closureKind? x.t ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else pure e
+            | .closure cd ca => if closureKind? x.t cd ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else pure e
             | _ => pure e
           else
           let key := showTy x.t 8 dp
@@ -618,7 +618,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
         let env : B := match es with
           | [] => B.lit (.lit .unit)
           | _ => B.con (tupleName es.length) envTys 0 es
-        if closureKind? x.t args == some 1 then pure env else
+        if closureKind? x.t d args == some 1 then pure env else
         pure (B.app (B.ref (defName di) ts) env)
     | .coroutine _ _ | .coroutineClosure _ _ => refuse "rvalue:coroutine"
     | .rawPtr _ _ => refuse "rvalue:raw-pointer"

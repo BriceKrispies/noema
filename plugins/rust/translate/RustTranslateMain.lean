@@ -3,7 +3,37 @@ import RustTranslate.Census
 import RustTranslate.Corpus
 import RustTranslate.Heap
 import RustTranslate.Rules
+import RustStd.Load
+import RustStd.Sx
 open RustTranslate
+
+/-- The standard-library models of WG-6442, loaded from `DIR/models/*.nm` with the census table `DIR/census/ids.tsv`. -/
+def loadStd (dir : String) : IO RustStd.Loaded := do
+  let mut files : List String := []
+  for e in (← System.FilePath.readDir (dir ++ "/models")).toList do
+    if e.path.toString.endsWith ".nm" then files := files ++ [e.path.toString]
+  files := (files.toArray.qsort (· < ·)).toList
+  let mut forms : List RustStd.Sx := []
+  for f in files do
+    match RustStd.readModels (← IO.FS.readFile f) with
+    | .error e => throw (IO.userError s!"{f}: {e}")
+    | .ok xs => forms := forms ++ xs
+  let mut ids : Std.HashMap String String := {}
+  for line in (← IO.FS.readFile (dir ++ "/census/ids.tsv")).splitOn "
+" do
+    match line.splitOn "	" with
+    | disp :: id :: _ => ids := ids.insert disp id
+    | _ => pure ()
+  match RustStd.load ids forms with
+  | .ok l => pure l
+  | .error e => throw (IO.userError s!"models: {e}")
+
+/-- The models, set by `--std DIR` before the command. -/
+initialize stdModels : IO.Ref (Option RustStd.Loaded) ← IO.mkRef none
+
+/-- What the translation needs of each model: the names of its type parameters and its type. -/
+def modelSigs (l : RustStd.Loaded) : Std.HashMap String ModelSig :=
+  l.reg.defs.fold (fun m _ d => m.insert d.id { tparams := d.tparams, ty := d.ty }) {}
 
 def loadAll (files : List String) : IO World := do
   let mut cs : Array RustMir.Crate := #[]
@@ -12,7 +42,10 @@ def loadAll (files : List String) : IO World := do
     match RustMir.decode raw with
     | .ok c => cs := cs.push c
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
-  return (World.ofCrates cs).finish
+  let w := (World.ofCrates cs).finish
+  match ← stdModels.get with
+  | some l => return { w with models := modelSigs l }
+  | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
 
@@ -131,10 +164,31 @@ def whyNonFree (path : String) (files : List String) : IO UInt32 := do
             if tyNonFree cv w.nonFree 64 f.ty then IO.println s!"{showTy t 6 f.ty}"
   return 0
 
+/-- The standard-library types in use, with the number of type-table entries that mention each. -/
+def stdTypesCmd (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    for t in cv.tys do
+      match t with
+      | .adt d _ =>
+        match cv.def? d with
+        | some di => if di.cls == 2 then m := m.insert di.path (m.getD di.path 0 + 1)
+        | none => pure ()
+      | _ => pure ()
+  for (k, c) in sortedCounts m do IO.println s!"{c} {k}"
+  return 0
+
 def instances : Std.HashMap String Unit := StandIn.instanceNames.foldl (fun m n => m.insert n ()) {}
 
-def buildLib (w : World) : Lib := Id.run do
+def buildLib (w : World) (std : Option RustStd.Loaded := none) : Lib := Id.run do
   let mut lib : Lib := {}
+  -- the models first: the translation's own definitions and types replace any of the same name
+  match std with
+  | some l =>
+    for (n, d) in l.defs do lib := { lib with defs := lib.defs.insert n d }
+    for (n, d) in l.types do lib := { lib with types := lib.types.insert n d }
+  | none => pure ()
   for ci in [0:w.crates.size] do
     let (_, defs, types) := reportCrate w ci instances
     for (n, d) in defs do lib := { lib with defs := lib.defs.insert n d }
@@ -251,7 +305,7 @@ def showFn (path : String) (files : List String) : IO UInt32 := do
 model that the library does not define is counted apart (the models are the sibling task's). -/
 def typecheck (n : Nat) (files : List String) : IO UInt32 := do
   let w ← loadAll files
-  let lib := buildLib w
+  let lib := buildLib w (← stdModels.get)
   let P := lib.program w
   let mut ok := 0
   let mut stdMissing := 0
@@ -267,17 +321,28 @@ def typecheck (n : Nat) (files : List String) : IO UInt32 := do
     | .error e => bad := (name, (repr e).pretty 400) :: bad
     | .ok t => if t == d.ty then ok := ok + 1 else bad := (name, s!"declared {d.ty} but body is {t}") :: bad
   IO.println s!"defs {lib.defs.size} typed {ok} uses-missing-std-model {stdMissing} calls-a-refused-body {refusedCallee} ill-typed {bad.length}"
+  -- the kinds of failure, over all of them
+  let mut kinds : Std.HashMap String Nat := {}
+  for (_, why) in bad do
+    let k := (why.splitOn " ").headD ""
+    let k := if k.startsWith "Noema.Check.Diag.defArity" then s!"{k}" else k
+    kinds := kinds.insert k (kinds.getD k 0 + 1)
+  for (k, c) in sortedCounts kinds do IO.println s!"    {c} {k}"
   for (nm, why) in (bad.toArray.qsort (fun a b => a.1 < b.1)).toList.take n do
     IO.println s!"  {nm}: {why}"
   return 0
 
-def main (args : List String) : IO UInt32 :=
+def main (args : List String) : IO UInt32 := do
+  let args ← match args with
+    | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
+    | _ => pure args
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
   | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
   | "adts" :: files => badAdtsCmd files
+  | "stdtypes" :: files => stdTypesCmd files
   | "defs" :: sub :: files => defsCmd sub files
   | "why" :: p :: files => whyNonFree p files
   | "cells" :: files => cells files

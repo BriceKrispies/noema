@@ -1,4 +1,5 @@
 import RustMir.Blob
+import Noema.Core.Syntax
 import Std.Data.HashMap
 /-!
 # The decoded crates as one world (WG-6441)
@@ -227,6 +228,12 @@ structure DynSrc where
   crate : Nat
   ty : Nat
 
+/-- A standard-library model as the translation sees it: the names of its type parameters (matched by name against
+the parameters of the called item, `NAMING.md`) and its type. -/
+structure ModelSig where
+  tparams : List String
+  ty : Noema.Ty
+
 /-- The crates of a workspace, with lookups by unique path. -/
 structure World where
   crates : Array CV
@@ -246,6 +253,8 @@ structure World where
   promotedAt : Std.HashMap String Loc := {}
   /-- Callee records by unique path of the callee. -/
   calleeRec : Std.HashMap String Loc := {}
+  /-- The standard-library models by kernel name (`rust.std.<id>`), when they are linked. -/
+  models : Std.HashMap String ModelSig := {}
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
   /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/

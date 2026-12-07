@@ -231,17 +231,66 @@ def closureUpvars? (c : TCtx) (args : List GArg) : Option (List Nat) :=
 /-- The type carries a `&mut` (see `tyCarries`). -/
 def carriesTy (c : TCtx) (ix : Nat) : Bool := tyCarries c.cv c.w.carries 64 ix
 
-/-- The closure kind as the rules treat it: a closure that runs once (`FnOnce`) over captured `&mut` borrows is
-state-passing like an `FnMut`, because its effects on the borrowed places must reach them. -/
-def closureKind? (c : TCtx) (args : List GArg) : Option Nat :=
-  match closureKindRaw? c args with
-  | some 2 =>
-    match closureUpvars? c args with
-    | some us => if us.any (carriesTy c) then some 1 else some 2
-    | none => some 2
-  | k => k
+/-- Does the body of a closure write to what it captures?  A conservative scan of its statements: a local is tied to
+the captures when it is the environment (local 1) or is assigned from a place of a tied local; a write is an
+assignment through a tied local (a field or a dereference), a mutable borrow of a place of a tied local, or setting a
+discriminant of one.  A closure that does not write needs no state-passing, whatever its kind says. -/
+def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
+  let rooted := fun (tied : List Nat) (p : Place) => tied.contains p.loc
+  let opRooted := fun (tied : List Nat) (o : Operand) => match o with
+    | .copy p | .move p => rooted tied p
+    | _ => false
+  let rvRooted := fun (tied : List Nat) (r : Rvalue) => match r with
+    | .use o | .cast _ o _ | .unary _ o | .repeat_ o _ => opRooted tied o
+    | .ref _ p | .rawPtr _ p | .copyForDeref p | .discriminant p => rooted tied p
+    | .aggregate _ os => os.any (opRooted tied)
+    | .binary _ a c => opRooted tied a || opRooted tied c
+    | _ => false
+  -- tie the locals to the captures, to a fixed point
+  let mut tied : List Nat := [1]
+  for _ in [0:8] do
+    for blk in b.blocks do
+      for st in blk.stmts do
+        match st.kind with
+        | .assign d r => if rvRooted tied r && !tied.contains d.loc then tied := d.loc :: tied
+        | _ => pure ()
+      match blk.term.kind with
+      | .call _ args d _ _ _ _ => if args.any (opRooted tied) && !tied.contains d.loc then tied := d.loc :: tied
+      | _ => pure ()
+  let mut writes := false
+  for blk in b.blocks do
+    for st in blk.stmts do
+      match st.kind with
+      | .assign d r =>
+        if rooted tied d && !d.projs.isEmpty then writes := true
+        match r with
+        | .ref k p => if k.val ≥ 3 && rooted tied p then writes := true
+        | _ => pure ()
+      | .setDiscriminant p _ => if rooted tied p then writes := true
+      | _ => pure ()
+    match blk.term.kind with
+    | .call _ _ d _ _ _ _ => if rooted tied d && !d.projs.isEmpty then writes := true
+    | _ => pure ()
+  return writes
 
-def closureKindIs1 (c : TCtx) (a : List GArg) : Bool := closureKind? c a == some 1
+/-- Does the closure `d` write to its captures? -/
+def closureWrites (c : TCtx) (d : Nat) : Bool :=
+  match (c.cv.def? d).bind fun di => c.w.body.get? di.path with
+  | some l =>
+    match (c.w.crates[l.crate]?).bind fun cv => cv.bodies[l.idx]? with
+    | some b => bodyWritesCaptures b
+    | none => true
+  | none => true
+
+/-- The closure kind as the rules treat it: only a closure that writes to what it captures is state-passing (kind 1,
+whatever its declared kind: an `FnOnce` over borrows it only reads is a plain function). -/
+def closureKind? (c : TCtx) (d : Nat) (args : List GArg) : Option Nat :=
+  match closureKindRaw? c args with
+  | some 0 => some 0
+  | some k => if closureWrites c d then some 1 else some (if k == 1 then 0 else k)
+  | none => none
+
+def closureKindIs1 (c : TCtx) (d : Nat) (a : List GArg) : Bool := closureKind? c d a == some 1
 
 /-- A `dyn Fn(A, B) -> C` or `dyn FnOnce(..)`: the closure kind (0 Fn, 2 FnOnce, 1 FnMut), the argument types and the
 result type. -/
@@ -272,7 +321,12 @@ def dynFnSig? (c : TCtx) (ix : Nat) : Option (Nat × List Nat × Nat) :=
 def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref false _) => false
-  | some (.closure _ a) => closureKindIs1 c a || carriesTy c ix
+  | some (.ref true e) =>
+    -- a `&mut` to a closure is in-out only when the closure writes to its captures
+    match c.cv.tys[e]? with
+    | some (.closure cd a) => closureKindIs1 c cd a
+    | _ => carriesTy c ix
+  | some (.closure cd a) => closureKindIs1 c cd a
   | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (·.kind != 0)
   | _ => carriesTy c ix
 
@@ -325,6 +379,9 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           | some t => tyTr c fuel t
           | none => refuse "type:unbound" "Rc content"
         else
+          match ← stdAdtTr c fuel ix di.path a with
+          | some t => pure t
+          | none =>
           let ts ← match gargsTr c fuel a with
             | .error e => if e.name == "type:mut-reference" then refuse e.name (di.path ++ "<&mut " ++ e.detail ++ ">") else .error e
             | .ok ts => pure ts
@@ -380,7 +437,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         -- any other trait object is the sum of the concrete types it is made from (Dyn.lean)
         | none => pure (.adt (dynName (showTy c 8 ix)) [])
       | .closure cd a =>
-        match closureKind? c a, closureSig? c a with
+        match closureKind? c cd a, closureSig? c a with
         | some 1, _ => upvarsTr c fuel a
         | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd)
         | _, _ => refuse "type:unbound" "closure signature"
@@ -447,6 +504,126 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
     let hs := if h then [heapTy] else []
     pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)))
+
+
+/-- The output type of the callable type `ix` (a closure, a fn item, a fn pointer): what `Map`'s function returns. -/
+def callOutTy (c : TCtx) : Nat → Nat → Tr NTy
+  | 0, _ => refuse "type:too-deep"
+  | fuel + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.closure _ a) =>
+      match closureSig? c a with
+      | some (_, out) => valTyIx c fuel out
+      | none => refuse "type:std-item" "closure signature"
+    | _ => do pure (uncurryTy (← tyTr c fuel ix)).2
+
+/-- The payload of an `Option` type. -/
+def optionPayload (t : NTy) : Tr NTy :=
+  match t with
+  | .adt "rust.std.core::option::Option" [b] => pure b
+  | _ => refuse "type:std-item" "an Option was expected"
+
+/-- The `Item` of the iterator type at `ix` (the models' `Iter T` carries it, `NAMING.md`). -/
+def itemTy (c : TCtx) : Nat → Nat → Tr NTy
+  | 0, _ => refuse "type:too-deep"
+  | fuel + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path) with
+      | none => refuse "type:std-item" "iterator definition"
+      | some p =>
+        let tys := a.filterMap fun g => match g with | .ty t => some t | _ => none
+        let arg := fun (i : Nat) => (tys[i]?).elim (refuse "type:std-item" p) pure
+        let tr := fun (i : Nat) => do tyTr c fuel (← arg i)
+        let item := fun (i : Nat) => do itemTy c fuel (← arg i)
+        let out := fun (i : Nat) => do callOutTy c fuel (← arg i)
+        let pair := fun (x y : NTy) => NTy.tuple [x, y]
+        match p with
+        | "core::slice::iter::Iter" | "alloc::vec::into_iter::IntoIter" | "core::array::iter::IntoIter"
+        | "core::option::IntoIter" | "core::option::Iter" | "core::iter::sources::once::Once"
+        | "core::iter::sources::repeat::Repeat" | "core::iter::sources::repeat_n::RepeatN"
+        | "core::iter::sources::successors::Successors" | "alloc::collections::btree::set::Iter"
+        | "alloc::collections::btree::set::IntoIter" | "alloc::collections::btree::set::Union"
+        | "alloc::collections::btree::set::Difference" | "alloc::collections::btree::set::Intersection"
+        | "core::ops::range::Range" | "core::ops::range::RangeInclusive" | "core::ops::range::RangeFrom" => tr 0
+        | "core::iter::adapters::filter::Filter" | "core::iter::adapters::skip::Skip" | "core::iter::adapters::take::Take"
+        | "core::iter::adapters::rev::Rev" | "core::iter::adapters::cloned::Cloned" | "core::iter::adapters::copied::Copied"
+        | "core::iter::adapters::take_while::TakeWhile" | "core::iter::adapters::chain::Chain"
+        | "core::iter::adapters::peekable::Peekable" | "core::iter::adapters::fuse::Fuse"
+        | "core::iter::adapters::step_by::StepBy" | "core::iter::adapters::skip_while::SkipWhile" => item 0
+        | "core::iter::adapters::map::Map" => out 1
+        | "core::iter::adapters::filter_map::FilterMap" => do optionPayload (← out 1)
+        | "core::iter::adapters::map_while::MapWhile" => do optionPayload (← out 1)
+        | "core::iter::adapters::scan::Scan" => do optionPayload (← out 2)
+        | "core::iter::sources::from_fn::FromFn" => do optionPayload (← out 0)
+        | "core::iter::adapters::enumerate::Enumerate" => do pure (pair .u64 (← item 0))
+        | "core::iter::adapters::zip::Zip" => do pure (pair (← item 0) (← item 1))
+        | "core::iter::adapters::flatten::FlatMap" => item 1
+        | "core::str::iter::Chars" => pure .char
+        | "core::str::iter::CharIndices" => pure (pair .u64 .char)
+        | "core::str::iter::Bytes" => pure .u8
+        | "core::str::iter::MatchIndices" => pure (pair .u64 .str)
+        | "core::str::iter::Split" | "core::str::iter::RSplit" | "core::str::iter::SplitWhitespace"
+        | "core::str::iter::SplitInclusive" | "core::str::iter::Lines" => pure .str
+        | "core::slice::iter::Windows" | "core::slice::iter::Chunks" | "core::slice::iter::ChunkBy" => do
+          pure (.array (← tr 0))
+        | "alloc::collections::btree::map::Iter" | "alloc::collections::btree::map::IntoIter"
+        | "alloc::collections::btree::map::Range" => do pure (pair (← tr 0) (← tr 1))
+        | "alloc::collections::btree::map::Keys" => tr 0
+        | "alloc::collections::btree::map::Values" | "alloc::collections::btree::map::IntoValues" => tr 1
+        | _ => refuse "type:std-adt-shape" p
+    | _ => refuse "type:std-item" "an iterator type was expected"
+
+/-- The paths of the standard-library iterator types (every one is the models' `Iter Item`). -/
+def iterPaths : List String :=
+  ["core::slice::iter::Iter", "alloc::vec::into_iter::IntoIter", "core::array::iter::IntoIter",
+   "core::option::IntoIter", "core::option::Iter", "core::iter::sources::once::Once",
+   "core::iter::sources::repeat::Repeat", "core::iter::sources::repeat_n::RepeatN",
+   "core::iter::sources::successors::Successors", "alloc::collections::btree::set::Iter",
+   "alloc::collections::btree::set::IntoIter", "alloc::collections::btree::set::Union",
+   "alloc::collections::btree::set::Difference", "alloc::collections::btree::set::Intersection",
+   "core::iter::adapters::filter::Filter", "core::iter::adapters::skip::Skip", "core::iter::adapters::take::Take",
+   "core::iter::adapters::rev::Rev", "core::iter::adapters::cloned::Cloned", "core::iter::adapters::copied::Copied",
+   "core::iter::adapters::take_while::TakeWhile", "core::iter::adapters::chain::Chain",
+   "core::iter::adapters::peekable::Peekable", "core::iter::adapters::fuse::Fuse",
+   "core::iter::adapters::step_by::StepBy", "core::iter::adapters::skip_while::SkipWhile",
+   "core::iter::adapters::map::Map", "core::iter::adapters::filter_map::FilterMap",
+   "core::iter::adapters::map_while::MapWhile", "core::iter::adapters::scan::Scan",
+   "core::iter::sources::from_fn::FromFn", "core::iter::adapters::enumerate::Enumerate",
+   "core::iter::adapters::zip::Zip", "core::iter::adapters::flatten::FlatMap",
+   "core::str::iter::Chars", "core::str::iter::CharIndices", "core::str::iter::Bytes",
+   "core::str::iter::MatchIndices", "core::str::iter::Split", "core::str::iter::RSplit",
+   "core::str::iter::SplitWhitespace", "core::str::iter::SplitInclusive", "core::str::iter::Lines",
+   "core::slice::iter::Windows", "core::slice::iter::Chunks", "core::slice::iter::ChunkBy",
+   "alloc::collections::btree::map::Iter", "alloc::collections::btree::map::IntoIter",
+   "alloc::collections::btree::map::Range", "alloc::collections::btree::map::Keys",
+   "alloc::collections::btree::map::Values", "alloc::collections::btree::map::IntoValues"]
+
+/-- A standard-library algebraic type the models represent otherwise (`NAMING.md`, the types table).  `none` when the
+type is its own algebraic type, or when the models are not linked. -/
+def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NTy)
+  | 0, _, _, _ => refuse "type:too-deep"
+  | fuel + 1, ix, p, a =>
+    if c.w.models.isEmpty then pure none else
+    let tys := a.filterMap fun g => match g with | .ty t => some t | _ => none
+    let arg := fun (i : Nat) => (tys[i]?).elim (refuse "type:std-item" p) pure
+    let tr := fun (i : Nat) => do tyTr c fuel (← arg i)
+    match p with
+    | "alloc::vec::Vec" | "alloc::collections::vec_deque::VecDeque" => do pure (some (.array (← tr 0)))
+    | "alloc::string::String" => pure (some .str)
+    | "alloc::borrow::Cow" => do pure (some (← tr 0))
+    | "core::mem::maybe_uninit::MaybeUninit" | "core::mem::manually_drop::ManuallyDrop"
+    | "core::mem::maybe_dangling::MaybeDangling" => do pure (some (← tr 0))
+    | "alloc::collections::btree::map::BTreeMap" => do pure (some (.adt "rust.std.h.BMap" [← tr 0, ← tr 1]))
+    | "alloc::collections::btree::set::BTreeSet" => do pure (some (.adt "rust.std.h.BMap" [← tr 0, .unit]))
+    | "std::collections::hash::map::HashMap" => do pure (some (.adt "rust.std.h.HMap" [← tr 0, ← tr 1]))
+    | "std::collections::hash::set::HashSet" => do pure (some (.adt "rust.std.h.HMap" [← tr 0, .unit]))
+    | "core::fmt::Formatter" => pure (some (.adt "rust.std.h.Fmt" []))
+    | "core::fmt::Arguments" => pure (some (.adt "rust.std.h.Arguments" []))
+    | "core::fmt::rt::Argument" => pure (some (.adt "rust.std.h.Argument" []))
+    | _ =>
+      if iterPaths.contains p then do pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
+      else pure none
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end
