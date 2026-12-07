@@ -1,0 +1,1 @@
+{"plugin":"sql","pin":"tree-sitter-sequel 0.3.13","abi":15,"nodeKinds":822,"languages":[{"language":"sql","extensions":["sql"]}]}

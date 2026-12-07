@@ -4,6 +4,8 @@ import SqlDialect.Dialect
 import SqlDialect.Seeds
 import SqlDialect.Loader
 import SqlDialect.Ini
+import SqlDialect.Tree
+import SqlDialect.Links
 import Noema.Graph.Hash
 /-!
 # `noema-sql check DIR` (WG-6552)
@@ -15,7 +17,7 @@ oracle's refusal. The dialect declaration is checked with the layer-2 contract.
 
 Exit 0 when every dump decodes exactly, has no problems, and the dialect is well formed; 1 otherwise.
 -/
-open SqlDialect SqlDialect.Dump SqlDialect.Schema SqlDialect.Seeds SqlDialect.Loader
+open SqlDialect SqlDialect.Dump SqlDialect.Schema SqlDialect.Seeds SqlDialect.Loader SqlDialect.Links
 
 /-- The dumps of a directory, in name order: `file-*.txt`, `applied.txt` and `seeded.txt`. -/
 def dumpNames (dir : System.FilePath) : IO (List String) := do
@@ -134,8 +136,113 @@ def check (dir : System.FilePath) (corpus : Option System.FilePath := none) : IO
     | none => IO.println "seeded.txt: not a dump"; ok := false
   return if ok then 0 else 1
 
+/-- The oracle's answer for one link: none when the dump agrees, else what differs. The checks are the ones the dump can
+answer: a created table's columns, an index's table and fields, a view's name, and an added column (against the
+migration history). An UPDATE has no oracle check yet and is counted as unchecked. -/
+def checkLink (ls hist : List Line) (l : Link) : Option String :=
+  match l.kind with
+  | "create_table" =>
+    let t := l.defines.headD ""
+    let want := l.defines.drop 1 |>.map fun q => (q.drop (t.length + 1)).toString
+    if !(objects ls |>.any fun o => o.kind == "table" && o.name == t) then some s!"no table {t} in the dump"
+    else if (columnsOf ls t).map (·.name) != want then some s!"columns of {t}: the dump has {(columnsOf ls t).map (·.name)}, the link {want}"
+    else none
+  | "create_index" =>
+    let idx := l.defines.headD ""
+    let table := l.reads.headD ""
+    let fields := (l.reads.drop 1).map fun q => (q.drop (table.length + 1)).toString
+    if !(objects ls |>.any fun o => o.kind == "index" && o.name == idx && o.tbl == table) then
+      some s!"no index {idx} on {table} in the dump"
+    else
+      let got := ls.filterMap fun
+        | .record "X" [tb, ix, _, _, nm] => if tb.text? == some table && ix.text? == some idx then nm.text? else none
+        | _ => none
+      if got != fields then some s!"index fields of {idx}: the dump has {got}, the link {fields}" else none
+  | "create_view" =>
+    let v := l.defines.headD ""
+    if objects ls |>.any fun o => o.kind == "view" && o.name == v then none else some s!"no view {v} in the dump"
+  | "alter_table" =>
+    let t := l.writes.headD ""
+    match l.defines with
+    | [q] =>
+      let col := (q.drop (t.length + 1)).toString
+      let cs := (columnsOf hist t).map (·.name)
+      if cs.getLast? == some col then none
+      else some s!"added column {col} is not the last column of {t} in the migration history"
+    | _ => some "an ALTER TABLE link must define one column"
+  | _ => none
+
+/-- Checks the statement links of every layer-1 SQL tree against the oracle dumps (`expected/file-*.txt` and
+`expected/history.txt`). Refused top-level nodes are reported by name. -/
+def checkLinks (trees kinds expected : System.FilePath) : IO Bool := do
+  let names := SqlDialect.Tree.kindNamesOf (← IO.FS.readFile kinds)
+  let some hist := parse (← IO.FS.readFile (expected / "history.txt"))
+    | do IO.println "history.txt: FAIL not a dump"; return false
+  let entries ← trees.readDir
+  let mut ok := true
+  for e in entries.qsort (fun a b => a.fileName < b.fileName) do
+    let n := e.fileName
+    unless n.endsWith ".nsyn" do continue
+    let bytes ← IO.FS.readBinFile (trees / n)
+    let some own := parse (← IO.FS.readFile (expected / ("file-" ++ (n.take (n.length - 5)).toString ++ ".txt")))
+      | do IO.println s!"{n}: FAIL no dump"; ok := false; continue
+    -- a file the engine refuses alone needs the tables before it: its oracle is the migration history
+    let ls := match own with
+      | [.refused _] => hist
+      | _ => own
+    match Noema.Layer1.decode bytes with
+    | .error err =>
+      IO.println s!"{n}: FAIL not an NSYN blob: {err}"; ok := false
+    | .ok t =>
+      match SqlDialect.Tree.root t with
+      | none => IO.println s!"{n}: FAIL the tree does not decode"; ok := false
+      | some r =>
+        let mut linked := 0
+        let mut refused := 0
+        let mut checked := 0
+        let mut unchecked := 0
+        for res in linksOf names r do
+          match res with
+          | .error (.errorNode i) =>
+            refused := refused + 1
+            IO.println s!"  statement {i}: refused by layer 1, a top-level node the grammar does not parse"
+          | .error (.errorInside i) =>
+            refused := refused + 1
+            IO.println s!"  statement {i}: refused by layer 1, the statement holds ERROR nodes"
+          | .ok l =>
+            linked := linked + 1
+            if l.kind == "update" then unchecked := unchecked + 1
+            else
+              match checkLink ls hist l with
+              | none => checked := checked + 1
+              | some msg =>
+                ok := false
+                IO.println s!"  statement {l.ord} ({l.kind}): FAIL {msg}"
+        IO.println s!"{n}: {linked} statements linked, {checked} checked against the oracle, {unchecked} unchecked, {refused} refused"
+  return ok
+
+/-- `noema-sql tree BLOB KINDS`: the layer-1 tree of an NSYN blob, one node per line, with the kind names. -/
+def showTree (blob kinds : System.FilePath) : IO UInt32 := do
+  let bytes ← IO.FS.readBinFile blob
+  let names := SqlDialect.Tree.kindNamesOf (← IO.FS.readFile kinds)
+  match Noema.Layer1.decode bytes with
+  | .error e =>
+    IO.println s!"not an NSYN blob: {e}"
+    return 1
+  | .ok t =>
+    match SqlDialect.Tree.root t with
+    | none =>
+      IO.println "the tree does not decode"
+      return 1
+    | some r =>
+      for l in SqlDialect.Tree.render names 0 r do IO.println l
+      return 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["tree", blob, kinds] => showTree blob kinds
+  | ["links", trees, kinds, expected] => do
+    return if (← checkLinks trees kinds expected) then 0 else 1
   | ["check", dir] => check dir
   | ["check", dir, corpus] => check dir (some corpus)
   | _ =>

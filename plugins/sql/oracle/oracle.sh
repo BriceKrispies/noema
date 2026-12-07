@@ -95,6 +95,11 @@ for f in "$CORPUS"/db/migrations/*.sql; do
 done
 build_and_dump applied "$OUT/applied.txt" "${applied[@]}"
 
+# the migration history in file-name order, every file (WG-6552: an ALTER TABLE's link is checked against the table
+# after the migrations before it; the history files need their predecessors, so they run together)
+history=("$CORPUS"/db/migrations/*.sql)
+build_and_dump history "$OUT/history.txt" "${history[@]}"
+
 # the corpus loader: seed.py builds its own database (python -I; its sqlite3 module is not the pinned CLI)
 rm -f "$OUT/seeded.db"
 # Python runs from a stdlib zip (python310.zip, built from the install's Lib by 7z into OUT/py) staged beside a copy

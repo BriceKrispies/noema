@@ -1,0 +1,18 @@
+[{"status": "proven",
+  "statement":
+  "∀ {motive_1 : SqlDialect.Tree.Node → Sort u} {motive_2 : List SqlDialect.Tree.Node → Sort u} (t : SqlDialect.Tree.Node) (F_1 : (t : SqlDialect.Tree.Node) → t.below → motive_1 t) (F_2 : (t : List SqlDialect.Tree.Node) → SqlDialect.Tree.Node.below_1 t → motive_2 t), t.brecOn F_1 F_2 = F_1 t (SqlDialect.Tree.Node.brecOn.go t F_1 F_2).2",
+  "module": "SqlDialect.Tree",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive Node (hasError, render; WG-6552). It records the definitions' unfolding and claims nothing else.",
+  "id": "SqlDialect.Tree.Node.brecOn.eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : SqlDialect.Tree.Node → Sort u} {motive_2 : List SqlDialect.Tree.Node → Sort u} (t : List SqlDialect.Tree.Node) (F_1 : (t : SqlDialect.Tree.Node) → t.below → motive_1 t) (F_2 : (t : List SqlDialect.Tree.Node) → SqlDialect.Tree.Node.below_1 t → motive_2 t), SqlDialect.Tree.Node.brecOn_1 t F_1 F_2 = F_2 t (SqlDialect.Tree.Node.brecOn_1.go t F_1 F_2).2",
+  "module": "SqlDialect.Tree",
+  "intent":
+  "Compiler-generated equation lemma of the mutual structural recursion over Node (hasError, hasErrorKids, render, renderKids; WG-6552). It records the definitions' unfolding and claims nothing else.",
+  "id": "SqlDialect.Tree.Node.brecOn_1.eq",
+  "depends_on": [],
+  "assumptions": []}]

@@ -187,6 +187,13 @@ Two different sources, kept apart on purpose.
 - **Clock (an input, not a masked column).** The corpus SQL calls `strftime(..., 'now')` in the audit default and the
   cancellation trigger. The oracle runs on a copy of the corpus in which each `'now'` literal is replaced by the recorded
   clock, and that clock is written to `plugins/sql/oracle/expected/clock.txt`. The loader's timestamps are that clock.
+- **Statement links (layer 1 to layer 2, WG-6552).** `plugins/sql/layer1/trees/*.nsyn` are the NSYN trees (`nsyn-export
+  region --grammar sql`, pin tree-sitter-sequel 0.3.13), the kind table is `sql.kinds`. `SqlDialect.Links` links each
+  top-level `statement` to the tables and columns it defines, writes or reads. A top-level node that is not a statement
+  (ERROR) is refused by name. **Open decision:** the rule above refuses a whole file that holds any ERROR node, which
+  here hides every clean statement of `schema.sql`. The implementation trusts a statement whose own subtree has no ERROR
+  or MISSING node, and keeps the file's bytes exact. Recommendation: adopt statement-level trust for layer-1 links and
+  state it in this document; the owner has not decided this.
 - **Grammar refusals.** `tree-sitter-sequel` 0.3.13 does not parse `PRAGMA` or `CREATE TRIGGER`: `schema.sql` (7 ERROR
   nodes) and `0004_audit_and_refund_trigger.sql` (3 ERROR nodes) are refused by name (`REFUSED parse-error`, exact
   bytes), as above. Their statements have no layer-1 tree, so their links are a named refusal, not a link.
