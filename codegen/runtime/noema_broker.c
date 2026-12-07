@@ -46,9 +46,9 @@
 #define NOEMA_BROKER_C
 
 #ifndef _WIN32
-int nbk_enter(int argc, char **argv, void (*prologue)(void)) {
-  (void)argc; (void)argv; (void)prologue;
-  return -1;
+int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code) {
+  (void)argc; (void)argv; (void)prologue; (void)code;
+  return 0;
 }
 #else
 #ifndef NOEMA_APPC_C
@@ -445,12 +445,15 @@ done:
 }
 
 /* The entry of a Noema-built executable (see the head of the file).  `argv` is left as it is: the
- * program's own start-up reads the switches again.  -1: run the program in this process. */
-int nbk_enter(int argc, char **argv, void (*prologue)(void)) {
+ * program's own start-up reads the switches again.  Returns 0 when the program is to run in this process
+ * (the worker, or a process that is already inside an AppContainer), and 1 when the broker has run it
+ * and `*code` is the exit code of the run.  (An exit code is any 32-bit value, an exception code
+ * included: it is not told apart from a "run here" answer by its value.) */
+int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code) {
   char **copy;
   int n = argc, windowed = 0, net = 0, count, sws[NBK_MAX_GRANTS];
   char *vals[NBK_MAX_GRANTS];
-  if (nbk_in_container()) return -1;
+  if (nbk_in_container()) return 0;
 #ifdef NOEMA_RT_C
   if (0) {
 #else
@@ -460,34 +463,38 @@ int nbk_enter(int argc, char **argv, void (*prologue)(void)) {
     for (int i = 1; i < argc; i++)
       if (strncmp(argv[i], "--allow-", 8) == 0) {
         fprintf(stderr, "noema runtime: no access switch can be admitted: this executable links no Noema runtime\n");
-        return 15;
+        *code = 15;
+        return 1;
       }
-    return nbk_launch(0, NULL, NULL, 0, 0);
+    *code = nbk_launch(0, NULL, NULL, 0, 0);
+    return 1;
   }
   copy = (char **)malloc(((size_t)argc + 1) * sizeof(char *));
-  if (copy == NULL) { fprintf(stderr, "noema broker: out of memory\n"); return 16; }
+  if (copy == NULL) { fprintf(stderr, "noema broker: out of memory\n"); *code = 16; return 1; }
   memcpy(copy, argv, ((size_t)argc + 1) * sizeof(char *));
   {
     const char *refused = nrt_take_switches(&n, copy);
-    if (refused != NULL) { fprintf(stderr, "noema runtime: %s\n", refused); return 15; }
+    if (refused != NULL) { fprintf(stderr, "noema runtime: %s\n", refused); *code = 15; return 1; }
   }
   free(copy);
   if (!nrt_broker_prologue(prologue)) {
     fprintf(stderr, "noema broker: the program's prologue did not reach its authority admission; refusing to run\n");
-    return 16;
+    *code = 16;
+    return 1;
   }
   count = nrt_adm_count();
-  if (count > NBK_MAX_GRANTS) { fprintf(stderr, "noema broker: too many access switches\n"); return 15; }
+  if (count > NBK_MAX_GRANTS) { fprintf(stderr, "noema broker: too many access switches\n"); *code = 15; return 1; }
   for (int i = 0; i < count; i++) {
     const char *v = NULL;
     int sw = 0;
-    if (!nrt_adm_get(i, &sw, &v)) { fprintf(stderr, "noema broker: admitted switch list\n"); return 16; }
+    if (!nrt_adm_get(i, &sw, &v)) { fprintf(stderr, "noema broker: admitted switch list\n"); *code = 16; return 1; }
     sws[i] = sw;
     vals[i] = (char *)v;
     if (sw == 2) net = 1;
   }
   windowed = nrt_manifest_has_window();
-  return nbk_launch(count, sws, vals, windowed, net);
+  *code = nbk_launch(count, sws, vals, windowed, net);
+  return 1;
 }
 
 #endif /* _WIN32 */

@@ -23,7 +23,7 @@ build() { # name, middle text files...
   "$GCC" $FLAGS -I examples/broker "$OUT/$name.c" -o "$OUT/$name.exe" -Wl,-Map,"$OUT/$name.map" -luser32 -lgdi32 -lws2_32 -luserenv -ladvapi32 2> "$OUT/$name.gcc.log" \
     || { echo "FAIL build $name (see $OUT/$name.gcc.log)"; exit 1; }
 }
-echo 'int nbk_enter(int a, char **v, void (*p)(void)) { (void)a; (void)v; (void)p; return -1; }' > "$OUT/stub_broker.c"
+echo 'int nbk_enter(int a, char **v, void (*p)(void), int *c) { (void)a; (void)v; (void)p; (void)c; return 0; }' > "$OUT/stub_broker.c"
 RTALL="$RT/noema_rt.c $RT/noema_win.c $RT/noema_fx_file.c"
 build probe-control $RTALL "$OUT/stub_broker.c" examples/broker/probe_os.c
 build probe-broker $RTALL "$RT/noema_appc.c" "$RT/noema_broker.c" examples/broker/probe_os.c
@@ -89,3 +89,15 @@ printf 'one
 two
 ' | timeout 120 "$OUT/valley-style.exe" 7 --allow-read "$W/allowed" "a b" > "$OUT/run.out" 2> "$OUT/run.err"; code=$?
 cat "$OUT/run.out"; sed 's/^/   stderr: /' "$OUT/run.err"; echo "   exit $code (the program returns 7)"
+timeout 120 "$OUT/valley-style.exe" 0xC0000374 < /dev/null > /dev/null 2>&1; code=$?
+echo "   exit code with the high bit set (0xC0000374, as bash shows it): $code"
+
+# already inside an AppContainer (the launcher of the tests and of the render harness): the broker runs the program
+# directly.  The launcher grants read of "allowed" here, so the OS-level result is the launcher's, not the broker's.
+DEMO=".lake/build/bin/noema-sandbox-demo.exe"
+if [ -x "$DEMO" ]; then
+  echo "== nested: probe-broker.exe inside noema-sandbox-demo (grant-r allowed), with --allow-read allowed"
+  timeout 300 "$DEMO" "$WW/$OUT/probe-broker.exe" --grant-r "$W/allowed" --env "PROBE_IN_DIR=$W/allowed" --env "PROBE_OUTSIDE_FILE=$PROBE_OUTSIDE_FILE" --env "PROBE_OUTSIDE_DIR=$PROBE_OUTSIDE_DIR" --mem 8000000000 --cpu 600000 --wall 600000 -- --allow-read "$W/allowed" > "$OUT/run.out" 2> "$OUT/run.err"
+  echo "   launcher exit $?"
+  grep -E '^[a-z-]+: |^EXIT' "$OUT/run.out"; sed 's/^/   stderr: /' "$OUT/run.err" | head -5
+fi

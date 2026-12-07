@@ -138,7 +138,7 @@ def dispatcher (entries : List (String × String)) : String :=
     "int main(int argc, char **argv) {\n",
     "  int i;\n",
     "  nrt_stack_base = (uintptr_t)__builtin_frame_address(0);\n",
-    "  { int r = nbk_enter(argc, argv, noema_batch_prologue); if (r >= 0) return r; }\n",
+    "  { int code = 0; if (nbk_enter(argc, argv, noema_batch_prologue, &code)) return code; }\n",
     "  for (i = 1; i < argc; i++) {\n",
     "    if (strcmp(argv[i], \"--gc-stress\") == 0) {\n",
     "      gc_base = 4096;\n",

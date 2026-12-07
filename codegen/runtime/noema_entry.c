@@ -10,8 +10,8 @@
  * unchanged.  A refused switch ends the run before the program starts (exit code 15).
  *
  * WG-6429: this object also holds the broker.  The build concatenates `noema_appc.c`, `noema_broker.c`
- * and this file into one translation unit; `__wrap_main` first calls `nbk_enter`, which returns the exit
- * code of a run it supervised (the worker ran in an AppContainer) or -1 to run the program here.
+ * and this file into one translation unit; `__wrap_main` first calls `nbk_enter`, which returns 1 with the exit
+ * code of a run it supervised (the worker ran in an AppContainer) or 0 to run the program here.
  */
 #include <stdio.h>
 
@@ -24,8 +24,8 @@ int __wrap_main(int argc, char **argv, char **envp) {
   /* WG-6429: the executable starts as a broker (`noema_broker.c`, which the build puts before this text):
    * outside an AppContainer it re-launches itself inside one that holds only the switched directories */
   {
-    int r = nbk_enter(argc, argv, noema_fx_prologue);
-    if (r >= 0) return r;
+    int code = 0;
+    if (nbk_enter(argc, argv, noema_fx_prologue, &code)) return code;
   }
   if (noema_fx_take_switches != NULL) {
     const char *refused = noema_fx_take_switches(&argc, argv);

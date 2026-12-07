@@ -53,8 +53,8 @@ static void window_probe(void) {
 }
 
 int main(int argc, char **argv) {
-  int r = nbk_enter(argc, argv, NULL);
-  if (r >= 0) return r;
+  int code = 0;
+  if (nbk_enter(argc, argv, NULL, &code)) return code;
   /* the worker */
   window_probe();
   net_probe();

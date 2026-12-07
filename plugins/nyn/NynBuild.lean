@@ -360,7 +360,7 @@ def main (args : List String) : IO UInt32 := do
                                     ("runtime", .obj [("file", .str cfg.runtime), ("sha256", .str rtSha)]),
                                     ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)]),
                                     ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"),
-                                                    ("withFiles", .arr ["codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c"].map .str),
+                                                    ("withFiles", .arr (["codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c"].map J.str)),
                                                     ("cSha256", .str entryCSha),
                                                     ("objectSha256", .str entrySha)])])])]
   IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")

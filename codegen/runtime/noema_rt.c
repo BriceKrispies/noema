@@ -3299,17 +3299,17 @@ NX_EXEC int nrt_redirect_stdout(const char *path) { return freopen(path, "wb", s
  * cut a large result off). */
 /* Every Noema-built executable starts as a broker (WG-6429): `nbk_enter` (`noema_broker.c`, concatenated
  * after this file) re-launches the executable inside an AppContainer that holds only the switched
- * directories, and returns the worker's exit code; it returns -1 in the worker itself and when the
+ * directories, and returns 1 with the worker's exit code; it returns 0 in the worker itself and when the
  * process is already inside an AppContainer.  A build that leaves the broker out does not link. */
-extern int nbk_enter(int argc, char **argv, void (*prologue)(void));
+extern int nbk_enter(int argc, char **argv, void (*prologue)(void), int *code);
 static void nbk_prologue_main(void) { (void)main_entry(); }
 
 int main(int argc, char **argv) {
   V v;
   nrt_stack_base = (uintptr_t)__builtin_frame_address(0);
   {
-    int r = nbk_enter(argc, argv, nbk_prologue_main);
-    if (r >= 0) return r;
+    int code = 0;
+    if (nbk_enter(argc, argv, nbk_prologue_main, &code)) return code;
   }
   {
     const char *sw = nrt_take_switches(&argc, argv);
