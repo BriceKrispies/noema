@@ -184,6 +184,13 @@ def commit (c : Cfg) : IO UInt32 := do
     let src := Source.keep (oldSource sid) ⟨c.repo, c.commit, path, mode, Hash.sha256HexBA bytes⟩
     objs := objs.push (sid, .value ⟨sourceTy, src.toData⟩)
     objs := objs.push (cl.id, .value ⟨cl.ty, cl.value⟩)
+    -- the child trees of the regions of a parsed file (WG-6540): one object each, keyed by their blob's content id
+    if let .parsed _ _ := cl.verdict then
+      if let some blob := blobs.get? path then
+        if let .ok t := decode blob then
+          match regionObjects sid 64 t with
+          | .ok rs => for (rid, rv) in rs do objs := objs.push (rid, .value ⟨.adt tFile [], rv⟩)
+          | .error e => do IO.eprintln s!"{path}: regions: {e}"; Sqlite.close db; return 1
     match cl.verdict with
     | .parsed p _ => grammarsUsed := grammarsUsed.insert p ()
     | _ => pure ()

@@ -38,6 +38,7 @@ def buildSN (t : Layer1.Tree) : Option SN := Id.run do
       | .token => stack := .tok it.kind it.text :: stack
       | .gap => stack := .gap it.text :: stack
       | .missing => stack := .miss it.kind :: stack
+      | .region => return none
       | .branch =>
         let kids := stack.take it.count
         if kids.length != it.count then return none
@@ -73,6 +74,7 @@ def positions (t : Layer1.Tree) : Array (Nat × Nat × Nat × Nat) := Id.run do
         line := l; col := c
         res := res.setIfInBounds i (res.getD i (0, 0, 0, 0) |>.1, res.getD i (0, 0, 0, 0) |>.2.1, line, col)
       | .missing => pure ()
+      | .region => pure ()
       | .branch => if it.count > 0 then stack := stack.push (i, it.count)
       -- a leaf or an empty branch is complete: close the branches it completes
       if it.form != .branch || it.count == 0 then
