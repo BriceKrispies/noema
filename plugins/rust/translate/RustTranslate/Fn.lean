@@ -1,4 +1,5 @@
 import RustTranslate.Body
+import RustTranslate.Cells
 /-!
 # Statements, terminators and whole bodies (WG-6441)
 
@@ -106,6 +107,7 @@ def bbName (x : BCtx) (b : Nat) : String := "rust." ++ x.path ++ "::bb" ++ toStr
 
 /-- The type of a local as the translated code holds it: a closure body's environment is the tuple of the captures. -/
 def localTy (x : BCtx) (l : Nat) : Tr NTy := do
+  if x.hLoc == some l then pure heapTy else
   let lc ← (x.locals[l]?).elim (refuse "item:local-type" s!"local {l}") pure
   if x.isClosure && l == 1 then
     let rec strip : Nat → Nat → Option Nat
@@ -118,7 +120,7 @@ def localTy (x : BCtx) (l : Nat) : Tr NTy := do
   else valTyIx x.t 64 lc.ty
 
 def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
-  let ls := bitsToList (live.getD b 0) x.locals.size
+  let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0))
   let tys ← ls.mapM (localTy x)
   let arg : B :=
     match ls with
@@ -194,13 +196,13 @@ def applyArgs (f : B) (args : List B) : B :=
 anything but a borrow, a move of another such local or an aggregate, holds a reference that escapes the analysis: a
 refusal (it needs the heap part of the model). -/
 def analyseRefs (x : BCtx) (reach : List Nat) :
-    Array (Option Place) × Array (List (Option Nat × Nat × Nat × Place)) × List Refusal := Id.run do
+    Array (Option Home) × Array (List (Option Nat × Nat × Nat × Place)) × List Refusal := Id.run do
   let n := x.locals.size
   let ty? := fun (l : Nat) => (x.locals[l]?).map (·.ty)
   let mutLocal := fun (l : Nat) => match ty? l with | some t => isMutRef x.t t | none => false
   let carryLocal := fun (l : Nat) => match ty? l with | some t => !isMutRef x.t t && carriesTy x.t t | none => false
   let isParam := fun (l : Nat) => l ≥ 1 && l ≤ x.body.argCount
-  let mut homes : Array (Option Place) := Array.replicate n none
+  let mut homes : Array (Option Home) := Array.replicate n none
   let mut fh : Array (List (Option Nat × Nat × Nat × Place)) := Array.replicate n []
   let mut count : Array Nat := Array.replicate n 0
   let mut bad : List Refusal := []
@@ -223,11 +225,11 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
               if mutLocal p.loc then
                 match rv with
                 | .ref bk q =>
-                  if bk.val ≥ 3 then homes := homes.set! p.loc (some q)
+                  if bk.val ≥ 3 then homes := homes.set! p.loc (some (.place q))
                   else bad := ⟨"place:mut-reference-alias", s!"local {p.loc} not a mutable borrow"⟩ :: bad
                 | .use o =>
                   match opHome o with
-                  | some (_, h) => homes := homes.set! p.loc (some h)
+                  | some (_, h) => homes := homes.set! p.loc (some (.place h))
                   | none => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} not moved from a reference"⟩ :: bad
                 | _ => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} built from another value"⟩ :: bad
               else if carryLocal p.loc then
@@ -242,9 +244,26 @@ def analyseRefs (x : BCtx) (reach : List Nat) :
                 | _ => bad := ⟨"place:mut-reference-alias", s!"local {p.loc} holds a reference from elsewhere"⟩ :: bad
           | _ => pure ()
         match blk.term.kind with
-        | .call _ _ dest _ _ _ _ =>
+        | .call _ args dest _ _ _ res =>
           if mutLocal dest.loc || carryLocal dest.loc then
-            bad := ⟨"call:returned-reference", s!"local {dest.loc}"⟩ :: bad
+            -- the one reference a call may return: the content of a cell, from `RefMut::deref_mut`
+            let cellHome : Option Home :=
+              match res, args with
+              | .item d targs, [.move t] =>
+                match x.t.cv.defs[d]? with
+                | some di =>
+                  if t.projs.isEmpty && heapOp? di.display == some ("RefCell", "guard_deref_mut") then
+                    match (targs.reverse.findSome? fun g => match g with | .ty ti => some ti | _ => none) with
+                    | some ti => match cellKeyOf x.t true ti with
+                      | .ok k => some (.cell k.key t.loc)
+                      | .error _ => none
+                    | none => none
+                  else none
+                | none => none
+              | _, _ => none
+            match cellHome with
+            | some h => if mutLocal dest.loc then homes := homes.set! dest.loc (some h)
+            | none => bad := ⟨"call:returned-reference", s!"local {dest.loc}"⟩ :: bad
         | _ => pure ()
   -- assignment counts, once
   for b in reach do
@@ -311,8 +330,13 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     | some (.closure _ a) => pure (closureKind? x.t a == some 1)
     | _ => pure false
   if argKinds.any id then refuse "call:fnmut-argument" "a closure that mutates its captures passed by value" else
+  let hcomp : List (List (Place × (B → B))) := match x.hLoc with | some h => [[(⟨h, []⟩, id)]] | none => []
+  let hArg : List B := match x.hLoc with | some h => [B.var h] | none => []
   let plain (e : B) : Plan :=
     { expr := e, comps := mutArgs.map fun pl => [(pl, id)] }
+  -- a call of something that threads the heap: the heap goes in last and comes out last
+  let threaded (e : B) : Plan :=
+    { expr := e, comps := (mutArgs.map fun pl => [(pl, id)]) ++ hcomp }
   match res with
   | .item d targs =>
     let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
@@ -322,12 +346,24 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
     | _ =>
       if di.kind == 16 then refuse "call:unknown-callee" ("constructor " ++ di.path) else
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
-      let ts ← gargsTr x.t 64 targs
       let es ← args.mapM (opTr x)
+      match (if di.cls == 2 then heapOp? di.display else none) with
+      | some (kind, op) =>
+        -- an operation on a cell: the definition generated for the content type (Heap.lean)
+        if x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
+        let tyArg ← (targs.reverse.findSome? fun g => match g with | .ty t => some t | _ => none).elim
+          (refuse "call:cell-operation" di.path) pure
+        let k ← cellKeyOf x.t (kind == "RefCell") tyArg
+        pure (threaded (applyArgs (B.ref (cellOpName op k.key) []) (es ++ hArg)))
+      | none =>
+      let ts ← gargsTr x.t 64 targs
+      let isH := x.t.w.heapBodies.contains di.path
+      if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
       let callee : B :=
         match (if di.cls == 2 then instanceName x.t (defName di) targs else none) with
         | some inst => if x.t.instances.contains inst then B.ref inst [] else B.ref (defName di) ts
         | none => B.ref (defName di) ts
+      if isH then pure (threaded (applyArgs callee (es ++ hArg))) else
       pure (plain (applyArgs callee es))
   | .closure =>
     -- `Fn::call(&f, (a, b))`, `FnMut::call_mut(&mut f, (a, b))`, `FnOnce::call_once(f, (a, b))`
@@ -340,7 +376,12 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         | some n =>
           let fv ← opTr x self
           let tv ← opTr x tupled
-          let e : B := if n == 0 then applyArgs fv [] else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var))]
+          let cloH := match x.ty? f with | some (.closure cd _) => closureHeap x.t cd | _ => false
+          if cloH && x.hLoc.isNone then refuse "call:heap-unthreaded" "closure" else
+          let hs : List B := if cloH then hArg else []
+          let e : B := if n == 0 then B.appN fv (B.lit (.lit .unit) :: hs)
+            else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var ++ hs))]
+          let hc : List (List (Place × (B → B))) := if cloH then hcomp else []
           match x.ty? f with
           | some (.closure cd cargs) =>
             if closureKind? x.t cargs == some 1 then
@@ -351,8 +392,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
                 | _ => refuse "call:closure-shape" "callee operand"
               let ups := (closureUpvars? x.t cargs).getD []
               let cloLoc := match (x.homes[selfLoc]?).bind id with
-                | some h => if h.projs.isEmpty then some h.loc else none
-                | none => none
+                | some (.place h) => if h.projs.isEmpty then some h.loc else none
+                | _ => none
               let known := match cloLoc with
                 | some c => (x.fieldHomes.getD c []).map (fun (e : Option Nat × Nat × Nat × Place) => e.2.1)
                 | none => []
@@ -361,8 +402,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
               let _ ← closureValue x cd cargs (B.var 3000020)
               let selfAsg : Place × (B → B) :=
                 (⟨selfLoc, [.deref]⟩, fun env => (match closureValue x cd cargs env with | .ok b => b | .error _ => env))
-              pure { expr := e, comps := [[selfAsg]] }
-            else pure (plain e)
+              pure { expr := e, comps := [[selfAsg]] ++ hc }
+            else pure { expr := e, comps := (mutArgs.map fun pl => [(pl, id)]) ++ hc }
           | _ => pure (plain e)
         | none => refuse "call:closure-shape" "callee type"
       | _, _ => refuse "call:closure-shape" "arguments"
@@ -395,7 +436,30 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
   | .unreachable => pure (B.fail ret "entered unreachable code")
   | .drop p target _ _ => do
     let ty ← placeTy x p
-    if needsDrop x 6 ty then refuse "term:drop-impl" else jump x live target
+    let guardOf : Option (Bool × Nat) :=
+      match x.ty? ty with
+      | some (.adt d a) =>
+        match x.t.cv.def? d with
+        | some di =>
+          let isRef := di.path == "core::cell::Ref"
+          if isRef || di.path == "core::cell::RefMut" then
+            (a.reverse.findSome? fun g => match g with | .ty t => some t | _ => none).map (isRef, ·)
+          else none
+        | none => none
+      | _ => none
+    match guardOf with
+    | some (isRef, tyArg) =>
+      -- the guard releases its borrow: the flag of its cell goes back
+      match x.hLoc with
+      | none => refuse "call:heap-unthreaded" "drop of a guard"
+      | some hl =>
+        let k ← cellKeyOf x.t true tyArg
+        let g ← readPlace x p
+        let j ← jump x live target
+        pure (B.bind hl (B.appN (B.ref (cellOpName (if isRef then "guard_drop_ref" else "guard_drop_mut") k.key) [])
+          [g, B.var hl]) j)
+    | none =>
+      if needsDrop x 6 ty then refuse "term:drop-impl" else jump x live target
   | .call func args dest target _ _ res => do
     let plan ← callTr x func args res
     match target with
@@ -447,7 +511,7 @@ def blockDef (x : BCtx) (live : Array Nat) (ret : NTy) (b : Nat) : List Refusal 
   match x.blocks[b]? with
   | none => ([], none)
   | some blk =>
-    let ls := bitsToList (live.getD b 0) x.locals.size
+    let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0))
     let (e1, ws) := collect (blk.stmts.map fun s => stmtTr x s.kind)
     let tm := termTr x live ret blk.term.kind
     let (e2, tms) := collect [tm]
@@ -497,16 +561,20 @@ def translateBody (t : TCtx) (b : Body) : Out :=
       match x0.tyOf rt with
       | .error e => { refusals := [e] }
       | .ok ret0 =>
-        let outLocals := ((List.range b.argCount).map (· + 1)).filter fun l =>
+        let isH := t.w.heapBodies.contains path
+        let hLoc : Option Nat := if isH then some x0.locals.size else none
+        let outParams := ((List.range b.argCount).map (· + 1)).filter fun l =>
           match x0.locals[l]? with | some lc => isOutTy t lc.ty | none => false
+        let outLocals := outParams ++ (hLoc.toList)
         match liveIn outLocals x0.blocks with
         | none => { refusals := [⟨"item:liveness", path⟩] }
         | some live =>
           let seen := reachable x0.blocks
           let blocks := (List.range x0.blocks.size).filter fun i => seen.getD i false
           let (homes, fieldHomes, aliasErrs) := analyseRefs x0 blocks
-          let (e0, outTys) := collect (outLocals.map (localTy x0))
-          let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0 }
+          let xh : BCtx := { x0 with hLoc }
+          let (e0, outTys) := collect (outLocals.map (localTy xh))
+          let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0, hLoc }
           let ret : NTy := match outTys with | [] => ret0 | _ => NTy.tuple (ret0 :: outTys)
           let x := { x with retTy := ret0 }
           let results := blocks.map (blockDef x live ret)
@@ -514,9 +582,10 @@ def translateBody (t : TCtx) (b : Body) : Out :=
           let defs := results.filterMap (·.2)
           let argLocals := (List.range b.argCount).map (· + 1)
           let (e4, atys) := collect (argLocals.map fun l => do pure (l, ← localTy x l))
-          let entryArgs := if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)] else atys
+          let entryArgs := (if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)] else atys) ++
+            (match hLoc with | some h => [(h, heapTy)] | none => [])
           let entryTy := curryTy (entryArgs.map (·.2)) ret
-          let allErrs := errs ++ e4
+          let allErrs := errs ++ e4 ++ (if isH && isConstKind k then [⟨"item:const-heap", path⟩] else [])
           match allErrs with
           | [] =>
             let first := match jump x live 0 with | .ok j => j | .error _ => B.fail ret "bad entry"

@@ -1,6 +1,7 @@
 import NoemaShell.Shell
 import RustTranslate.Census
 import RustTranslate.Corpus
+import RustTranslate.Heap
 import RustTranslate.Rules
 open RustTranslate
 
@@ -53,6 +54,39 @@ def sets (files : List String) : IO UInt32 := do
   for (k, c) in (sortedCounts m).take 60 do IO.println s!"{c}  {k}"
   return 0
 
+/-- Interior-mutable standard types in use (what the heap part must cover). -/
+def cells (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let mut m : Std.HashMap String Nat := {}
+  for cv in w.crates do
+    for t in cv.tys do
+      match t with
+      | .adt d _ =>
+        match cv.defs[d]? with
+        | some di => if interiorMutable di.path then m := m.insert di.path (m.getD di.path 0 + 1)
+        | none => pure ()
+      | _ => pure ()
+  for (k, c) in sortedCounts m do IO.println s!"{c}  {k}"
+  let mut seen : Std.HashMap String Unit := {}
+  for cv in w.crates do
+    for d in cv.defs do
+      if d.cls == 2 && (d.path.startsWith "core::cell::" || d.path.startsWith "alloc::rc::") && !seen.contains d.path then
+        seen := seen.insert d.path ()
+        IO.println s!"DEF {d.path}   [{d.display}]"
+  return 0
+
+/-- Why is an algebraic type not Freeze: its non-Freeze field types. -/
+def whyNonFree (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for cv in w.crates do
+    let t : TCtx := { w, cv }
+    for (a, p) in cv.adts.zip cv.adtDefs do
+      if p == path then
+        for v in a.variants do
+          for f in v.fields do
+            if tyNonFree cv w.nonFree 64 f.ty then IO.println s!"{showTy t 6 f.ty}"
+  return 0
+
 def instances : Std.HashMap String Unit := StandIn.instanceNames.foldl (fun m n => m.insert n ()) {}
 
 def buildLib (w : World) : Lib := Id.run do
@@ -61,6 +95,9 @@ def buildLib (w : World) : Lib := Id.run do
     let (_, defs, types) := reportCrate w ci instances
     for (n, d) in defs do lib := { lib with defs := lib.defs.insert n d }
     for (n, d) in types do lib := { lib with types := lib.types.insert n d }
+  let (hts, hds) := heapLibrary (collectCellKeys w)
+  for (n, d) in hts do lib := { lib with types := lib.types.insert n d }
+  for (n, d) in hds do lib := { lib with defs := lib.defs.insert n d }
   return lib
 
 /-- Primitive signature: every input and the output is a scalar or `&str`; the parameter and result type names. -/
@@ -166,6 +203,8 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
+  | "why" :: p :: files => whyNonFree p files
+  | "cells" :: files => cells files
   | "sets" :: files => sets files
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files

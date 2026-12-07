@@ -56,7 +56,35 @@ def CV.ofCrate (c : Crate) : CV :=
 def interiorPaths : List String :=
   ["core::cell::", "core::sync::atomic::", "std::sync::", "std::thread::", "core::sync::exclusive::"]
 
-def interiorMutable (path : String) : Bool := interiorPaths.any fun p => path.startsWith p
+/-- The interior-mutable standard types the heap part of the model covers: a value of one is the id of its cell. -/
+def cellPaths : List String :=
+  ["core::cell::Cell", "core::cell::RefCell", "core::cell::Ref", "core::cell::RefMut",
+   "core::cell::BorrowError", "core::cell::BorrowMutError"]
+
+/-- Interior mutability the rules do not cover (the cells above are covered): a shared borrow of one is refused. -/
+def interiorMutable (path : String) : Bool :=
+  interiorPaths.any (fun p => path.startsWith p) && !cellPaths.contains path
+
+/-- The standard items that act on the heap: readable path to the cell kind and the operation (see `Heap.lean`). -/
+def heapOp? (display : String) : Option (String × String) :=
+  match display with
+  | "std::cell::Cell::<T>::new" => some ("Cell", "new")
+  | "std::cell::Cell::<T>::get" => some ("Cell", "get")
+  | "std::cell::Cell::<T>::set" => some ("Cell", "set")
+  | "std::cell::Cell::<T>::replace" => some ("Cell", "replace")
+  | "std::cell::Cell::<T>::into_inner" => some ("Cell", "into_inner")
+  | "<std::cell::Cell<T> as std::clone::Clone>::clone" => some ("Cell", "clone")
+  | "std::cell::RefCell::<T>::new" => some ("RefCell", "new")
+  | "std::cell::RefCell::<T>::into_inner" => some ("RefCell", "into_inner")
+  | "std::cell::RefCell::<T>::borrow" => some ("RefCell", "borrow")
+  | "std::cell::RefCell::<T>::borrow_mut" => some ("RefCell", "borrow_mut")
+  | "std::cell::RefCell::<T>::try_borrow" => some ("RefCell", "try_borrow")
+  | "std::cell::RefCell::<T>::try_borrow_mut" => some ("RefCell", "try_borrow_mut")
+  | "std::cell::RefCell::<T>::replace" => some ("RefCell", "replace")
+  | "<std::cell::Ref<'_, T> as std::ops::Deref>::deref" => some ("RefCell", "guard_deref")
+  | "<std::cell::RefMut<'_, T> as std::ops::Deref>::deref" => some ("RefCell", "guard_deref")
+  | "<std::cell::RefMut<'_, T> as std::ops::DerefMut>::deref_mut" => some ("RefCell", "guard_deref_mut")
+  | _ => none
 
 /-- The type has interior mutability reachable by value (or is a shape the Freeze rule cannot judge: raw pointers,
 `dyn`).  `nf` holds the workspace algebraic types already known to have it.  Type parameters are assumed Freeze: a
@@ -74,7 +102,8 @@ def tyNonFree (cv : CV) (nf : Std.HashMap String Unit) : Nat → Nat → Bool
         match cv.defs[d]? with
         | some di => interiorMutable di.path || nf.contains di.path || args a
         | none => true
-      | .array e _ | .slice e | .ref _ e => tyNonFree cv nf fuel e
+      | .ref true _ => false
+      | .array e _ | .slice e | .ref false e => tyNonFree cv nf fuel e
       | .tuple ts => ts.any (tyNonFree cv nf fuel)
       | .closure _ a | .coroutine _ a => args a
       | .rawPtr _ _ | .dyn _ => true
@@ -117,6 +146,8 @@ structure World where
   nonFree : Std.HashMap String Unit
   /-- Unique paths of the workspace algebraic types that carry a `&mut` (see `tyCarries`). -/
   carries : Std.HashMap String Unit
+  /-- Unique paths of the bodies that thread the heap (they use a cell operation, or call a body that does). -/
+  heapBodies : Std.HashMap String Unit
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
 
@@ -153,7 +184,46 @@ def World.ofCrates (cs : Array Crate) : World :=
   let cr := (List.range 12).foldl (fun cr _ => roundC cr) {}
   let disp := cvs.foldl (fun (m : Std.HashMap String String) c =>
     c.defs.foldl (fun m d => if d.cls == 2 || d.cls == 3 then m.insert ("rust.std." ++ d.path) d.display else m) m) {}
-  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, stdDisplay := disp }
+  -- the bodies that use the heap: directly (a cell operation, a drop of a guard) or through a call, to a fixed point
+  let info := cvs.foldl (fun (acc : Array (String × Bool × List String)) cv =>
+    cv.bodies.foldl (fun acc b =>
+      let path := (cv.defs[b.def_]?).map (·.path) |>.getD ""
+      let calleeOf := fun (res : Resolution) (func : Operand) =>
+        match res with
+        | .item d _ =>
+          match cv.defs[d]? with
+          | some di =>
+            if di.cls == 2 then ((heapOp? di.display).isSome, [])
+            else if di.cls == 0 || di.cls == 1 then (false, [di.path]) else (false, [])
+          | none => (false, [])
+        | .closure =>
+          match func with
+          | .const (.value t .zeroSized) =>
+            match cv.tys[t]? with
+            | some (.fnItem _ (.ty f :: _)) =>
+              match cv.tys[f]? with
+              | some (.closure cd _) => (false, [((cv.defs[cd]?).map (fun (di : DefInfo) => di.path)).getD ""])
+              | _ => (false, [])
+            | _ => (false, [])
+          | _ => (false, [])
+        | _ => (false, [])
+      let (direct, calls) := b.blocks.foldl (fun (st : Bool × List String) blk =>
+        match blk.term.kind with
+        | .call func _ _ _ _ _ res => let (d, c) := calleeOf res func; (st.1 || d, c ++ st.2)
+        | .drop p _ _ _ =>
+          let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
+            | some (.adt d _) => match cv.defs[d]? with
+              | some di => di.path == "core::cell::Ref" || di.path == "core::cell::RefMut"
+              | none => false
+            | _ => false)
+          (st.1 || guard, st.2)
+        | _ => st) (false, [])
+      acc.push (path, direct, calls)) acc) #[]
+  let h0 := info.foldl (fun (m : Std.HashMap String Unit) (p, d, _) => if d then m.insert p () else m) {}
+  let h := (List.range 60).foldl (fun (m : Std.HashMap String Unit) _ =>
+    info.foldl (fun m (p, _, cs) => if !m.contains p && cs.any m.contains then m.insert p () else m) m) h0
+  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h,
+    stdDisplay := disp }
 
 def World.adtOf? (w : World) (path : String) : Option AdtDef :=
   match w.adt.get? path with

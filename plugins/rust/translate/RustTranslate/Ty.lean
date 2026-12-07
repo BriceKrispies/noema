@@ -45,6 +45,11 @@ def neverName : String := "rust.never"
 
 def NTy.never : NTy := .adt neverName []
 
+/-- The explicit heap of cells, threaded as the last parameter and the last component of the result of every body that
+uses a cell (docs/design/rust-memory-model.md). -/
+def heapName : String := "rust.heap"
+def heapTy : NTy := .adt heapName []
+
 def NTy.tuple (ts : List NTy) : NTy :=
   match ts with
   | [] => .unit
@@ -84,6 +89,8 @@ def stdShape? (path : String) : Option AdtShape :=
   | "core::ops::range::RangeFull" => some (mk false [(0, none)])
   | "core::ops::range::RangeInclusive" => some (mk false [(3, none)])
   | "core::marker::PhantomData" => some (mk false [(0, none)])
+  | "core::cell::BorrowError" => some (mk false [(0, none)])
+  | "core::cell::BorrowMutError" => some (mk false [(0, none)])
   | _ => none
 
 def shapeOfDecl (a : AdtDef) : AdtShape :=
@@ -214,6 +221,12 @@ def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   | some (.ref false _) => false
   | _ => carriesTy c ix
 
+/-- Whether the closure `cd` threads the heap (its body uses a cell). -/
+def closureHeap (c : TCtx) (cd : Nat) : Bool :=
+  match c.cv.defs[cd]? with
+  | some di => c.w.heapBodies.contains di.path
+  | none => false
+
 def isMutRef (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref true _) => true
@@ -238,7 +251,24 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         | _ => refuse "type:f16-f128"
       | .adt d a => do
         let di ← (c.cv.def? d).elim (refuse "type:unbound" "adt def") pure
+        let lastTy : Option Nat := a.foldl (fun r g => match g with | .ty t => some t | _ => r) none
+        let firstTy : Option Nat := a.findSome? fun g => match g with | .ty t => some t | _ => none
         if di.cls == 4 then refuse "type:foreign" di.path
+        else if di.path == "core::cell::Cell" || di.path == "core::cell::RefCell" || di.path == "core::cell::Ref"
+            || di.path == "core::cell::RefMut" then
+          -- a cell is the id of its content in the heap; the content type must be known for the heap to hold it
+          match lastTy with
+          | some t =>
+            if !tyClosed c 16 t then refuse "type:cell-generic" (showTy c 6 t)
+            else do
+              let _ ← tyTr c fuel t
+              pure .u64
+          | none => refuse "type:unbound" "cell content"
+        else if di.path == "alloc::rc::Rc" || di.path == "alloc::sync::Arc" then
+          -- a reference-counted pointer is the shared value itself: the sharing flows through the cells inside
+          match firstTy with
+          | some t => tyTr c fuel t
+          | none => refuse "type:unbound" "Rc content"
         else
           let ts ← gargsTr c fuel a
           pure (.adt (defName di) ts)
@@ -266,19 +296,19 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
             | some s =>
               let cc : TCtx := { c with cv := cv }
               let ts ← gargsTr c fuel a
-              let sg ← sigTr cc fuel s.tys
+              let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path)
               pure (sg.subst ts)
           | none => refuse "type:fn-item-std" di.path
       | .fnPtr _ v _ tys => if v then refuse "type:fn-pointer-variadic" else sigTr c fuel tys
       | .unsafeBinder => refuse "type:unsafe-binder"
       | .dyn _ => refuse "type:dyn"
-      | .closure _ a =>
+      | .closure cd a =>
         match closureKind? c a, closureSig? c a with
         | some 1, some (ins, out) => do
           -- an `FnMut` closure returns its final captured values with its result (the in-out rule)
           let env ← upvarsTr c fuel a
-          sigTrOut c fuel (ins ++ [out]) [env]
-        | some _, some (ins, out) => sigTr c fuel (ins ++ [out])
+          sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd)
+        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd)
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
       | .never => pure NTy.never
@@ -317,7 +347,7 @@ def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
 
 /-- A function signature (inputs then output, as the blob lists them) as a curried arrow.  A `&mut` input is an
 in-out parameter: the result is the tuple of the declared result, then `outs`, then the final value of each such input. -/
-def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) : Tr NTy :=
+def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Bool := false) : Tr NTy :=
   match tys.reverse with
   | [] => refuse "item:no-signature"
   | out :: insRev => do
@@ -325,7 +355,8 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) : Tr NTy
     let ps ← ins.mapM (valTyIx c fuel)
     let r ← tyTr c fuel out
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
-    pure (curryTy ps (match outs ++ muts with | [] => r | os => NTy.tuple (r :: os)))
+    let hs := if h then [heapTy] else []
+    pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)))
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end

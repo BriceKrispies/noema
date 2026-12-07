@@ -1,6 +1,7 @@
 import RustTranslate.Ty
 import RustTranslate.Build
 import RustTranslate.IntRules
+import RustTranslate.Cells
 /-!
 # MIR bodies as Noema definitions (WG-6441)
 
@@ -21,6 +22,11 @@ The rules, stated once (docs/design/rust-translation.md):
 namespace RustTranslate
 open RustMir Noema
 
+/-- Where a `&mut` local writes through to: the place it borrows, or the content of a cell (a `RefMut` dereference). -/
+inductive Home where
+  | place (p : Place)
+  | cell (key : String) (idLoc : Nat)
+
 structure BCtx where
   t : TCtx
   body : Body
@@ -30,7 +36,9 @@ structure BCtx where
   blocks : Array RustMir.Block
   isClosure : Bool
   /-- Per local of type `&mut _`: the place it borrows (the borrow is a statically known alias of it), see `Fn.analyseRefs`. -/
-  homes : Array (Option Place) := #[]
+  homes : Array (Option Home) := #[]
+  /-- The pseudo-local that holds the heap, in a body that threads it. -/
+  hLoc : Option Nat := none
   /-- Per local that holds `&mut` fields (a struct, tuple or closure built from borrows): for each such field its
   variant, position, type and the place it borrows.  A write to the local writes the fields back to those places. -/
   fieldHomes : Array (List (Option Nat × Nat × Nat × Place)) := #[]
@@ -182,12 +190,18 @@ def updProjs (x : BCtx) (cur : B) (ty : Nat) (var : Option Nat) (new : B) : List
 def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
   | 0, _, _ => refuse "place:mut-reference-alias" "chain of borrows too long"
   | fuel + 1, p, v => do
+    if x.hLoc == some p.loc then pure (fun k => B.bind p.loc v k) else
     let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
     let whole ← match p.projs with
       | [] => pure v
       | _ => updProjs x (B.var p.loc) l.ty none v p.projs
     let wt ← match p.projs, (x.homes[p.loc]?).bind id with
-      | _ :: _, some h => if isMutRef x.t l.ty then assignWF x fuel h (B.var p.loc) else pure id
+      | _ :: _, some (.place h) => if isMutRef x.t l.ty then assignWF x fuel h (B.var p.loc) else pure id
+      | _ :: _, some (.cell key idLoc) =>
+        match x.hLoc with
+        | none => refuse "call:heap-unthreaded" "a write into a cell outside a body that threads the heap"
+        | some hl =>
+          pure fun k => B.bind hl (B.appN (B.ref ("rust.heap.vwrite@" ++ key) []) [B.var idLoc, B.var p.loc, B.var hl]) k
       | _, _ => pure id
     let wbs ← (x.fieldHomes.getD p.loc []).mapM fun (var, i, fty, h) => do
       let fld ← fieldGet x (B.var p.loc) l.ty var i fty
