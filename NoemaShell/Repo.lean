@@ -1,88 +1,22 @@
 import NoemaShell.Rpc
 import NoemaShell.Plugin
 import Noema.Ingest.Repo
+import NoemaShell.GitDir
 /-!
 # Repository ingest in the shell (WG-6539)
 
 `noema ingest <root>`, `noema checkout <rev> <dir>` and `noema census` are thin wrappers over the RPC methods
 `ingest.plan`, `ingest.run`, `ingest.status`, `ingest.verify` and `checkout.print`. The pure decisions live in
-`Noema.Ingest.Repo`; this module reads git (the tree of one commit and the bytes of its blobs), supplies the
+`Noema.Ingest.Repo`; this module reads the repository (the tree of one commit and the bytes of its blobs), supplies the
 claimers of the plugins, and writes checkouts.
 
-Git is read only: `ls-tree`, `rev-parse` and `cat-file`. The repository ingested is never written to.
+Git is read by Noema itself (`Noema.Git`, WG-6554): no git process runs, and the only authority needed is read access
+to the repository's .git directory. The repository ingested is never written to.
 Changes to the store go through the pure transaction pipeline: a method returns `_commit` and the RPC loop
 commits it (`NoemaShell.Rpc.step`).
 -/
 namespace NoemaShell.Repo
-open Noema Noema.Api Noema.Json Noema.Ingest
-
-/-- Standard output of one git command in `root`, as bytes. `input` is written to standard input by a task
-while the output is read, so a large input cannot deadlock the pipe. -/
-def git (root : System.FilePath) (args : Array String) (input : Option String := none) : IO ByteArray := do
-  let argv := #["-C", root.toString] ++ args
-  let spawnArgs : IO.Process.SpawnArgs := { cmd := "git", args := argv, stdin := .piped, stdout := .piped, stderr := .piped }
-  let child ← IO.Process.spawn spawnArgs
-  let (stdin, child) ← child.takeStdin
-  let writer ← IO.asTask (do
-    if let some s := input then stdin.putStr s
-    stdin.flush)
-  let out ← child.stdout.readBinToEnd
-  let err ← child.stderr.readToEnd
-  let code ← child.wait
-  let _ ← IO.wait writer
-  if code != 0 then
-    throw (IO.userError s!"git {" ".intercalate args.toList}: exit {code}: {err.trimAscii}")
-  pure out
-
-def utf8 (b : ByteArray) (what : String) : IO String :=
-  match String.fromUTF8? b with
-  | some s => pure s
-  | none => throw (IO.userError s!"{what}: not UTF-8")
-
-/-- One entry of a tree listing: git's mode, object kind, blob id and path. -/
-structure TreeEntry where
-  mode : String
-  kind : String
-  blob : String
-  path : String
-
-/-- Parse `git ls-tree -r -z` output. -/
-def parseTree (out : ByteArray) : IO (List TreeEntry) := do
-  let s ← utf8 out "git ls-tree"
-  (s.splitOn "\x00").filter (· != "") |>.mapM fun it =>
-    match it.splitOn "\t" with
-    | head :: rest =>
-      match head.splitOn " " with
-      | [mode, kind, blob] => pure { mode, kind, blob, path := "\t".intercalate rest }
-      | _ => throw (IO.userError "git ls-tree: malformed entry")
-    | _ => throw (IO.userError "git ls-tree: malformed entry")
-
-/-- Index of the first line feed at or after `i` (fuel bounds the scan). -/
-def findNewline (b : ByteArray) : Nat → Nat → Option Nat
-  | 0, _ => none
-  | fuel + 1, i =>
-    if h : i < b.size then
-      if b[i] == 10 then some i else findNewline b fuel (i + 1)
-    else none
-
-/-- Parse `git cat-file --batch` output for `n` objects: `<sha> <type> <size>` line, the bytes, a line feed. -/
-def parseBatch (out : ByteArray) : Nat → Nat → Array ByteArray → IO (Array ByteArray)
-  | 0, _, acc => pure acc
-  | fuel + 1, pos, acc => do
-    let some nl := findNewline out (out.size - pos + 1) pos | throw (IO.userError "git cat-file: truncated header")
-    let header ← utf8 (out.extract pos nl) "git cat-file header"
-    match header.splitOn " " with
-    | [_, "blob", sizeS] =>
-      let size := sizeS.toNat?.getD 0
-      let body := out.extract (nl + 1) (nl + 1 + size)
-      parseBatch out fuel (nl + 2 + size) (acc.push body)
-    | _ => throw (IO.userError s!"git cat-file: object is not a blob: {header}")
-
-/-- The blobs of the given ids, in order (`git cat-file --batch`). -/
-def blobs (root : System.FilePath) (ids : List String) : IO (Array ByteArray) := do
-  if ids.isEmpty then return #[]
-  let out ← git root #["cat-file", "--batch"] (some (String.intercalate "\n" ids ++ "\n"))
-  parseBatch out ids.length 0 #[]
+open Noema Noema.Api Noema.Json Noema.Ingest Noema.Git
 
 /-- A commit of a repository, or a subtree of one, as the ingest sees it. -/
 structure Target where
@@ -91,30 +25,35 @@ structure Target where
   commit : String
   /-- The census key: the commit, with `:path` when the tree is a subtree. -/
   key : String
-  /-- The tree-ish listed by `git ls-tree`. -/
-  treeish : String
+  /-- The subtree listed (empty: the whole tree). -/
+  path : String
 
-def stripped (s : String) : String := s.trimAscii.toString
+/-- Run a read of the repository at `root` with the pure reader (`Noema.Git`). -/
+def withRepo {α : Type} (root : System.FilePath) (x : Source IO → Noema.Git.R IO α) : IO α := do
+  let src ← GitDir.openRepo root
+  GitDir.run (x src)
 
 /-- Resolve a revision and optional subtree of a repository root (read only). -/
 def resolve (root : System.FilePath) (rev path : String) : IO Target := do
-  let sha := stripped (← utf8 (← git root #["rev-parse", "--verify", "--quiet", rev ++ "^{commit}"]) "rev-parse")
-  if sha.isEmpty then throw (IO.userError s!"no commit '{rev}' in {root}")
+  let sha ← withRepo root fun src => resolveCommit src rev
   let repo := root.fileName.getD "repo"
   let key := if path.isEmpty then sha else s!"{sha}:{path}"
-  pure { root, repo, commit := sha, key, treeish := key }
+  pure { root, repo, commit := sha, key, path }
 
-/-- The files of a target: the tree listing, with bytes for every blob when `withBytes`. Submodules are
-refused: they are not part of the tree this ingest stores. -/
-def readTree (t : Target) (withBytes : Bool) : IO (List FileIn) := do
-  let entries ← parseTree (← git t.root #["ls-tree", "-r", "-z", t.treeish])
-  for e in entries do
-    if e.kind != "blob" then throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested")
-  if withBytes then
-    let bs ← blobs t.root (entries.map (·.blob))
-    pure ((entries.zip bs.toList).map fun (e, b) => { path := e.path, mode := e.mode, gitBlob := e.blob, bytes := b.toList })
-  else
-    pure (entries.map fun e => { path := e.path, mode := e.mode, gitBlob := e.blob, bytes := [] })
+/-- The files of a target: the tree listing, with the bytes of every blob `want` selects (each checked against
+its SHA-1 name by the reader). Submodules are refused: they are not part of the tree this ingest stores. -/
+def readTree (t : Target) (want : FileIn → Bool) : IO (List FileIn) :=
+  withRepo t.root fun src => do
+    let listed ← listCommit src t.commit t.path
+    for e in listed do
+      if e.kind != "blob" then
+        throw s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested"
+    listed.toList.mapM fun e => do
+      let f : FileIn := { path := e.path, mode := e.mode, gitBlob := e.id, bytes := [] }
+      if want f then
+        let o ← readObj src chainFuel e.id
+        pure { f with bytes := o.content.toList }
+      else pure f
 
 /-- The snapshot of the main branch's head, if the store has one. -/
 def headSnapshot (sv : Server) : Option Snapshot := do
@@ -160,7 +99,7 @@ def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   | some root =>
     ioErr do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
-      let files ← readTree t false
+      let files ← readTree t (fun _ => false)
       let snap := (headSnapshot sv).getD Snapshot.empty
       pure (planJson t files (fun i => (snap.get? i).isSome))
 
@@ -172,7 +111,8 @@ def runH (cs : List Claimer) (sv : Server) (p : J) : IO (Except (Int × String �
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let stored : ObjId → Bool := fun i => (snap.get? i).isSome
-      let files ← readTree t (!stored (censusId t.repo t.key))
+      let censusDone := stored (censusId t.repo t.key)
+      let files ← readTree t (fun f => !censusDone && !stored (sourceId t.repo f.mode f.gitBlob f.path))
       let objs := newObjects stored t.repo t.key cs files
       let (reused, fresh, census) := counts stored t files
       let base : List (String × J) :=
@@ -218,7 +158,7 @@ def verifyH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
       | some (.census c) =>
         let get : ObjId → Option SemObject := fun i => snap.get? i
         let mut problems := verifyStored get c
-        let files ← readTree t true
+        let files ← readTree t (fun _ => true)
         -- the census lists exactly the tree's files, with the same modes and blobs
         let want := files.map fun f => (f.path, f.mode, f.gitBlob)
         let got := c.entries.filterMap fun e => match get e.source with
@@ -228,7 +168,7 @@ def verifyH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
         -- the stored bytes are the blobs git holds
         for f in files do
           match get (sourceId t.repo f.mode f.gitBlob f.path) with
-          | some (.source s) => if s.bytes != f.bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from git"]
+          | some (.source s) => if s.bytes != f.bytes then problems := problems ++ [s!"'{f.path}': stored bytes differ from the repository"]
           | _ => pure ()
         pure (.obj [("commit", .str t.key), ("files", .num files.length), ("ok", .bool problems.isEmpty),
                     ("problems", .arr (problems.map .str))])
@@ -267,7 +207,7 @@ def methods (cs : List Claimer) : List ShellMethod := [
     fun sv p => runH cs sv p),
   ("ingest.status", "The census of a commit (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (optional).",
     fun sv p => statusH sv p),
-  ("ingest.verify", "Check a stored census against git: the same files, modes and blobs, stored bytes equal to git's blobs, SHA-256 of each source. Params: root, rev, path.",
+  ("ingest.verify", "Check a stored census against the repository: the same files, modes and blobs, stored bytes equal to the blobs, SHA-256 of each source. Params: root, rev, path.",
     fun sv p => verifyH sv p),
   ("checkout.print", "Print a stored commit back to a directory, byte for byte, from its census and source objects. The directory must be absent or empty. Params: commit, dir.",
     fun sv p => checkoutH sv p)]
