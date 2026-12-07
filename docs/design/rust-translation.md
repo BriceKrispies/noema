@@ -57,8 +57,8 @@ What closes each group:
   `cmp`, `lt`, `le`, integer casts between all ten widths, bool, char, `u8 as char`, float to int saturating, int to
   float.
 * **Per function** (`harness/gen_harness.py`, `Corpus.lean`, `scripts/rusttranslate-agreement.sh`,
-  `harness/AGREEMENT.tsv`). 217 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
-  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 10,306 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
+  `harness/AGREEMENT.tsv`). 233 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
+  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 10,924 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
   run as built by Rust (a patched copy of the workspace, function bodies untouched, wrappers appended) and on the
   reference machine under the sandbox. Identical output on every case. The run found two bugs in the test stand-ins
   for standard-library items (a strict boolean `and` reading past the end of an empty string, a prefix test before the
@@ -156,3 +156,34 @@ The new bodies come from two places:
 `<N as ArrayLength<T>>::ArrayType`, a projection that typenum's type-level numbers resolve only at a concrete `N`. Its
 iterator and builder use raw pointers and `MaybeUninit`. The cpufeatures answer reaches the translation as the static
 `sha2::sha256::x86::shani_cpuid::STORAGE`, an `AtomicU8`.
+
+### Closing refusals on the NMIR path
+
+The dictionary refusals were closed first, then the getter rule. Each rule is stated once in `plugins/rust/translate/NAMING.md`.
+
+| Step | Refused on the NMIR reach (of 38,310) | `call:model-dictionary` | `call:returned-reference` |
+|---|---|---|---|
+| sha2 and digest ingested | 2,239 | 574 | 274 |
+| Heap-threading dictionaries, more bounds, ranges as iterators, std fn items as values | 1,673 | 121 | 274 |
+| Field getters of lifetime-generic types | 1,599 | 121 | 198 |
+
+Two sets of checks back these rules:
+
+- **Standard-library helpers:** 2,966 agreement cases against the real std methods, all equal. They cover:
+  - the new helpers: Join, Sum, FromStr, LowerHex/UpperHex and IntoIterator;
+  - the lifted `@heap` dictionaries, whose cases fix the order in which the closures write.
+- **Translator:** the per-function agreement includes fixtures for each new rule.
+
+Typechecking the whole export after these rules gives 391 ill-typed definitions, down from 501.
+
+The largest group of returned-reference refusals left is an `Option<&mut T>` consumed by `into_iter().for_each(..)`: 77
+sites of `get_mut(i).into_iter().for_each(|slot| ..)`. It needs the option's iterator to carry `back`, as `IterMut` does
+(`plugins/rust/std/NAMING.md`, "Returned `&mut`").
+
+**sha2's type-level ADTs: one translation per concrete instantiation (owner decision, 2026-12-07).**
+
+- `GenericArray<T, N>` stores `<N as ArrayLength<T>>::ArrayType`. That projection resolves only at a concrete `N`.
+- Such an ADT, and the bodies that mention it, are translated once for every concrete `N` the program reaches; kernel
+  type-level functions are not added. If this hits a wall, kernel type-level functions are proposed, not built.
+- generic_array's iterator and builder reinterpret the layout through raw pointers and `MaybeUninit`. They become
+  trusted-base objects with a stated evidence class, backed by agreement tests against the Rust crate.
