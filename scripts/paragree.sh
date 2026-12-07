@@ -13,7 +13,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 WW=$(pwd -W)
 mkdir -p out
-TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
+TC="${NOEMA_LEAN_TOOLCHAIN:-$(cygpath -m "$HOME")/.elan/toolchains/leanprover--lean4---v4.36.0}"
 DEMO=".lake/build/bin/noema-sandbox-demo.exe"
 PAR="$WW/.lake/build/bin/noema-paragree.exe"
 GCCEXE="$WW/.lake/build/bin/noema-gpuagree.exe"

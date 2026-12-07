@@ -8,7 +8,7 @@ mkdir -p "$out"
 W="$(pwd -W)"
 DEMO=".lake/build/bin/noema-sandbox-demo.exe"
 XB='C:\Program Files\Git\mingw64\bin'
-SZ='C:\Users\user\scoop\apps\7zip\current'
+SZ="${NOEMA_7ZIP_DIR:-$(cygpath -w "$HOME")\scoop\apps\7zip\current}"
 for f in "$@"; do
   b=$(basename "$f")
   cp "$f" "$out/$b"

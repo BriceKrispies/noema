@@ -51,8 +51,10 @@ namespace NoemaShell.Audit
 
 /-- The plugin's shell: modules that import `NoemaShell` for their I/O.  They are exempt from the
 `import` and `io` rules only; sorry, axiom, partial, unsafe, extern, opaque, implemented_by and
-panic rules apply to them as to the core.  Listed here so the exemption is visible and reviewable. -/
-def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render]
+panic rules apply to them as to the core.  `NynStore.Remap` is the oracle check that runs nyn's compiler and reads
+the NMIR and source files; its IO refs count the position mapping.  Listed here so the exemption is visible and
+reviewable. -/
+def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render, `NynStore.Remap]
 
 /-- Executable roots of the plugin.  Each defines `main`, so it cannot be imported beside the audit's
 own `main`; the audit does not load them.  Its completeness rule accepts exactly these. -/

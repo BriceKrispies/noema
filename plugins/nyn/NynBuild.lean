@@ -46,6 +46,12 @@ structure Cfg where
   runtime : String := "C:/dev/nyn-consolidate/stack2/build/nyn_runtime-release.o"
   effects : String := "C:/dev/nyn-consolidate/stack2/build/nyn_effects-release.o"
   name : String := "nemora_render"
+  /-- more programs for the same run (`--tool NAME=FILE`, repeated): one commit and one build of the emitter serve all of them -/
+  tools : List (String × String) := []
+  /-- extra objects linked after the effects object (`--obj FILE`, repeated): nyn's work executor for the programs that fan out -/
+  extras : List String := []
+  /-- the policy the executable is held to: `nyn-valley`, `nyn-bake-nyn` (nyn's executor and work objects) or `nyn-bake` -/
+  policy : String := "nyn-valley"
   chunk : Nat := 6 * 1024 * 1024
   /-- stop after this stage: import | commit | emit | compile | link -/
   until_ : String := "link"
@@ -57,6 +63,12 @@ def parseArgs : List String → Cfg → Cfg
   | "--runtime" :: f :: r, c => parseArgs r { c with runtime := f }
   | "--effects" :: f :: r, c => parseArgs r { c with effects := f }
   | "--name" :: f :: r, c => parseArgs r { c with name := f }
+  | "--tool" :: nf :: r, c =>
+    (match nf.splitOn "=" with
+     | n :: f => parseArgs r { c with tools := c.tools ++ [(n, "=".intercalate f)] }
+     | _ => parseArgs r c)
+  | "--obj" :: f :: r, c => parseArgs r { c with extras := c.extras ++ [f] }
+  | "--policy" :: f :: r, c => parseArgs r { c with policy := f }
   | "--chunk" :: n :: r, c => parseArgs r { c with chunk := n.toNat?.getD c.chunk }
   | "--until" :: s :: r, c => parseArgs r { c with until_ := s }
   | "--libs" :: s :: r, c => parseArgs r { c with libs := s.splitOn "," }
@@ -167,10 +179,10 @@ def compileTool (D sha : String) (kids : List (String × String)) : ToolDecl :=
 /-- The link: the compiled object, the runtime object and the effects object, then the base arguments of
 nyn's linker for the target (NMIR: program `gcc`, argument `-Wl,--no-insert-timestamp`) and the system
 libraries. -/
-def linkTool (D sha : String) (kids : List (String × String)) (libs : List String) : ToolDecl :=
+def linkTool (D sha : String) (kids : List (String × String)) (libs : List String) (nIn : Nat := 4) : ToolDecl :=
   { name := "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
     args := lits (driverFlags ++ ["-Wl,--no-insert-timestamp", "-Wl,--wrap=main"]) ++ searchArgs D ++
-      [[.inPath], [.inPath], [.inPath], [.inPath], [.lit "-o"], [.outPath], [.lit "-Wl,-Map,", .outPath]] ++
+      ((List.range nIn).map fun _ => [ArgPiece.inPath]) ++ [[.lit "-o"], [.outPath], [.lit "-Wl,-Map,", .outPath]] ++
       -- the broker (WG-6429) creates the AppContainer: userenv, and advapi32 for the ACLs
       lits ((libs ++ ["userenv", "advapi32"]).map (s!"-l{·}")),
     inputs := ["in"], outputs := ["out"], env := [], readRoots := [D], staged := [],
@@ -212,6 +224,26 @@ def runTool (hooks : Rpc.Hooks) (st : Server) (id : Nat) (tool : String) (vals :
 def sandboxCfg : Sandbox.SandboxConfig :=
   { memoryLimitBytes := 8 * 1024 * 1024 * 1024, cpuLimitMs := 1800000, wallTimeoutMs := 1800000 }
 
+/-- The file name of a path: the linker map names an object by it, and the policy's rules match on it. -/
+def baseName (p : String) : String := ((p.replace "\\" "/").splitOn "/").getLast?.getD p
+
+/-- What one program of the run is built from. -/
+structure Job where
+  name : String
+  file : String
+  bytes : ByteArray
+  sha : String
+  module : NynPlugin.NMIR.Module
+  value : DataVal
+  encSha : String
+
+def policyOf (n : String) : Option Noema.Pe.Policy :=
+  match n with
+  | "nyn-valley" => some Noema.Pe.nynValley
+  | "nyn-bake-nyn" => some Noema.Pe.nynBakeNyn
+  | "nyn-bake" => some Noema.Pe.nynBake
+  | _ => none
+
 def main (args : List String) : IO UInt32 := do
   let cfg := parseArgs args {}
   let repo ← IO.currentDir
@@ -219,20 +251,25 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll out
   let log (s : String) : IO Unit := do IO.println s; (← IO.getStdout).flush
   let until_ := stageIdx cfg.until_
-  -- 1. import
-  let t0 ← IO.monoMsNow
-  let nmirBytes ← IO.FS.readBinFile cfg.nmir
-  let nmirSha := ToolRun.sha256Hex nmirBytes
-  let m ← match NynPlugin.NMIR.decode nmirBytes with
-    | .ok m => pure m
-    | .error e => throw (IO.userError s!"NMIR decode: {e}")
-  let v := NynPlugin.Import.moduleD m
-  let enc := DataVal.encode v
-  let encSha := ToolRun.sha256Hex ⟨enc.toArray⟩
-  let t1 ← IO.monoMsNow
-  log s!"import: {cfg.nmir} sha256 {nmirSha} ({nmirBytes.size} bytes), {m.functions.size} functions; value object {v.size} nodes, compact encoding {enc.length} bytes sha256 {encSha}, {ms t0 t1} ms"
+  let some policy := policyOf cfg.policy | do log s!"unknown policy {cfg.policy}"; return 2
+  -- 1. import: every program of the run
+  let mut jobs : Array Job := #[]
+  for (name, file) in ((cfg.name, cfg.nmir) :: cfg.tools).filter (fun (_, f) => !f.isEmpty) |>.eraseDups do
+    let t0 ← IO.monoMsNow
+    let nmirBytes ← IO.FS.readBinFile file
+    let nmirSha := ToolRun.sha256Hex nmirBytes
+    let m ← match NynPlugin.NMIR.decode nmirBytes with
+      | .ok m => pure m
+      | .error e => throw (IO.userError s!"NMIR decode {file}: {e}")
+    let v := NynPlugin.Import.moduleD m
+    let enc := DataVal.encode v
+    let encSha := ToolRun.sha256Hex ⟨enc.toArray⟩
+    let t1 ← IO.monoMsNow
+    log s!"import {name}: {file} sha256 {nmirSha} ({nmirBytes.size} bytes), {m.functions.size} functions; value object {v.size} nodes, compact encoding {enc.length} bytes sha256 {encSha}, {ms t0 t1} ms"
+    jobs := jobs.push { name, file, bytes := nmirBytes, sha := nmirSha, module := m, value := v, encSha }
   if until_ < 1 then return 0
-  -- 2. commit
+  -- 2. commit: the emitter, every value object, the pinned tools, in one revision
+  let t1 ← IO.monoMsNow
   let emitterObjs ← match ← ingestEmitter [`NynPlugin.emitSlice] with
     | .ok es => pure es
     | .error e => do log e; return 1
@@ -248,11 +285,10 @@ def main (args : List String) : IO UInt32 := do
   let gccSha ← hashOf s!"{M}/bin/gcc.exe"
   let tools : List (ObjId × SemObject) :=
     [("tool.mingw-gcc-compile", .tool (compileTool D gccSha kids)),
-     ("tool.mingw-gcc-link", .tool (linkTool D gccSha kids cfg.libs))]
-  let valueId := s!"nmir.{cfg.name}"
-  let ops := emitterObjs.map (fun (id, o) => putOp id o) ++ [putOp valueId (.value ⟨NynPlugin.Import.moduleTy, v⟩)] ++
-    tools.map fun (id, o) => putOp id o
-  let commitLine := req 1 "txn.commit" (.obj [("message", .str "WG-6234: nyn C emitter, NMIR value object, pinned gcc tool objects"),
+     ("tool.mingw-gcc-link", .tool (linkTool D gccSha kids cfg.libs ((if cfg.runtime.isEmpty then 3 else 4) + cfg.extras.length)))]
+  let valueOps := jobs.toList.map fun j => putOp s!"nmir.{j.name}" (.value ⟨NynPlugin.Import.moduleTy, j.value⟩)
+  let ops := emitterObjs.map (fun (id, o) => putOp id o) ++ valueOps ++ tools.map fun (id, o) => putOp id o
+  let commitLine := req 1 "txn.commit" (.obj [("message", .str "WG-6470: nyn C emitter, NMIR value objects, pinned gcc tool objects"),
     ("ops", .arr ops)])
   IO.FS.writeFile (out / "commit.jsonl") (commitLine ++ "\n")
   let permit : Authority.Policy := [⟨.toolRun, .any⟩]
@@ -266,114 +302,129 @@ def main (args : List String) : IO UInt32 := do
   if (errorOf cr).isSome then return 1
   let revision := (str? (resultOf cr) ["revision", "snapshot"]).getD "?"
   if until_ < 2 then return 0
-  -- 3. emit
+  -- 3. emit: the emitter is built once; every program is a run-time input of it
   let (_, cresp) ← Rpc.step hooks st (req 2 "compile.native" (.obj [("entry", .str s!"{pre}.NynPlugin.emitSlice")]))
   let t4 ← IO.monoMsNow
   let cj := resultOf cresp
   let some exe := str? cj ["exe"] | do log s!"compile.native failed: {cut cresp 1500}"; return 1
   log s!"compile.native emitSlice: {ms t3 t4} ms, cached={(at? cj ["cached"]).map (·.render) |>.getD "?"}, artifact={(str? cj ["artifact"]).getD "?"}"
-  let mut cText := ""
-  let mut off := 0
-  let mut parts := 0
-  repeat
-    let job := DataVal.con s!"{pre}.NynPlugin.EmitJob" 0 [v, NynPlugin.Import.natD off, NynPlugin.Import.natD cfg.chunk]
-    let hex := Noema.Persist.hexStr (DataVal.encode job)
-    let s0 ← IO.monoMsNow
-    let r ← Sandbox.launch exe ["--fs-root", out.toString] (hex ++ "\n") sandboxCfg
-    let s1 ← IO.monoMsNow
-    let (_, outcome) := NativeRun.splitOutcome r.stdout
-    let piece : Option String := match parse outcome with
-      | .ok j => match at? j ["value"] with
-        | some (.obj [("str", .str c)]) => some c
-        | _ => none
-      | .error _ => none
-    match piece with
-    | none =>
-      log s!"emit part {parts}: no value (exit {r.exitCode}, timedOut {r.timedOut}, memory {r.memoryLimitHit}, cpu {r.cpuLimitHit}): {cut outcome 400} {cut r.stderr 400}"
-      return 1
-    | some c =>
-      log s!"emit part {parts}: offset {off}, {c.utf8ByteSize} bytes in {ms s0 s1} ms"
-      cText := cText ++ c
-      off := off + c.utf8ByteSize
-      parts := parts + 1
-      if c.utf8ByteSize < cfg.chunk then break
-  if cText.startsWith "ECG_ADAPTER_REFUSED" then
-    log s!"adapter refused: {cut cText 200}"; return 1
-  let cBytes := cText.toUTF8
-  let cSha ← putBlob repo cBytes
-  IO.FS.writeFile (out / s!"{cfg.name}.c") cText
-  let t5 ← IO.monoMsNow
-  log s!"emit: {cBytes.size} bytes of C in {parts} parts, sha256 {cSha}, {ms t4 t5} ms"
-  if until_ < 3 then return 0
-  -- 4. compile and link
-  let some (cr1, objSha) ← runTool hooks st 3 "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", cSha)] log
-    | return 1
-  let rtBytes ← IO.FS.readBinFile cfg.runtime
+  -- `--runtime ""`: no separate runtime object (the host is part of the effects object, `plugins/nyn/runtime/noema_nyn_rt.c`)
+  let rtBytes ← if cfg.runtime.isEmpty then pure ByteArray.empty else IO.FS.readBinFile cfg.runtime
   let fxBytes ← IO.FS.readBinFile cfg.effects
   let rtSha ← putBlob repo rtBytes
   let fxSha ← putBlob repo fxBytes
-  log s!"object {objSha}; runtime {cfg.runtime} {rtSha}; effects {cfg.effects} {fxSha}"
-  -- the Noema entry (WG-6427): `__wrap_main` consumes the access switches before nyn's `main` runs
-  -- and the broker (WG-6429): `__wrap_main` starts every executable as a broker that re-launches it inside an
-  -- AppContainer; the text is the shared AppContainer helpers, the broker and the entry, in one object
+  let mut extraShas : List (String × String) := []
+  for f in cfg.extras do extraShas := extraShas ++ [(f, ← putBlob repo (← IO.FS.readBinFile f))]
+  -- the Noema entry (WG-6427) and the broker (WG-6429): the shared AppContainer helpers, the broker and the entry, in one object
   let rtDir := repo / "codegen" / "runtime"
   let entrySrc := (← IO.FS.readFile (rtDir / "noema_appc.c")) ++ "\n" ++ (← IO.FS.readFile (rtDir / "noema_broker.c")) ++
     "\n" ++ (← IO.FS.readFile (rtDir / "noema_entry.c"))
   let entryCSha ← putBlob repo entrySrc.toUTF8
   let some (_, entrySha) ← runTool hooks st 5 "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", entryCSha)] log
     | return 1
-  if until_ < 4 then return 0
-  let some (lr, exeSha) ← runTool hooks st 4 "tool.mingw-gcc-link" ["in/unit.o", "in/nyn_runtime.o", "in/nyn_effects.o", "in/noema_entry.o", "out/prog.exe", "out/prog.map"]
-      [("in/unit.o", objSha), ("in/nyn_runtime.o", rtSha), ("in/nyn_effects.o", fxSha), ("in/noema_entry.o", entrySha)] log
-    | return 1
-  let exePath := out / s!"{cfg.name}.exe"
-  -- 5. the byte-level check of the produced executable (WG-6428): the last build step; a violation refuses the build
-  let some mapSha := outputShaOf lr ".map" | do log "link wrote no linker map"; return 1
-  let exeBytes ← IO.FS.readBinFile (blobsDir repo / exeSha)
-  let mapText ← IO.FS.readFile (blobsDir repo / mapSha)
-  let pe := PeCheck.checkBytes Noema.Pe.nynValley exeBytes mapText
-  IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".pecheck.json")) (pe.json.render ++ "\n")
-  IO.FS.writeBinFile (out / s!"{cfg.name}.link.map") mapText.toUTF8
-  if !pe.verdict.ok then
-    log s!"byte check REFUSED the executable (policy {Noema.Pe.nynValley.name}):"
-    for x in pe.verdict.violations do log s!"  [{x.rule}] x{x.count}: {x.detail}"
-    return 1
-  log s!"byte check accepted the executable (policy {Noema.Pe.nynValley.name}, {pe.verdict.insns} instructions)"
-  IO.FS.writeBinFile exePath exeBytes
-  let artifact := s!"noema-revision:{revision}/{valueId}/cemit:{cSha}"
-  let treeJ (r : J) : J := (r.get? "tree").getD .null
-  let prov := J.obj [
-    ("builtBy", .str "noema"), ("exeSha256", .str exeSha), ("artifact", .str artifact),
-    ("name", .str cfg.name),
-    ("revision", .str revision),
-    ("nmir", .obj [("file", .str cfg.nmir), ("sha256", .str nmirSha), ("valueObject", .str valueId),
-                   ("valueEncodingSha256", .str encSha), ("version", .num 2), ("producer", .str m.producer)]),
-    ("emitter", .obj [("entry", .str s!"{pre}.NynPlugin.emitSlice"), ("objects", .num emitterObjs.length),
-                      ("commitRequest", .str "commit.jsonl"), ("cSha256", .str cSha), ("cBytes", .num cBytes.size),
-                      ("parts", .num parts)]),
-    ("compile", .obj [("tool", .str "tool.mingw-gcc-compile"), ("gccSha256", .str gccSha),
-                      ("argv", (cr1.get? "argv").getD .null), ("objectSha256", .str objSha), ("tree", treeJ cr1)]),
-    ("pecheck", pe.json),
-    ("link", .obj [("tool", .str "tool.mingw-gcc-link"), ("gccSha256", .str gccSha),
-                   ("argv", (lr.get? "argv").getD .null), ("tree", treeJ lr),
-                   ("inputs", .obj [("object", .str objSha),
-                                    ("runtime", .obj [("file", .str cfg.runtime), ("sha256", .str rtSha)]),
-                                    ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)]),
-                                    ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"),
-                                                    ("withFiles", .arr (["codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c"].map J.str)),
-                                                    ("cSha256", .str entryCSha),
-                                                    ("objectSha256", .str entrySha)])])])]
-  IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")
-  -- the telemetry marker (codegen/runtime/noema_tel.c): `render.poses` with `telemetry: true` refuses an executable without it
-  let exeBytes ← IO.FS.readBinFile exePath
-  let needle := "NMATEL01-telemetry-built-in".toUTF8
-  let mut hasTel := false
-  for i in [0:exeBytes.size - needle.size + 1] do
-    if !hasTel && exeBytes[i]! == needle[0]! && exeBytes.extract i (i + needle.size) == needle then hasTel := true
-  log (if hasTel then "telemetry: built in (--telemetry FILE records)" else "telemetry: NOT built in: the effects object was not made by this repository's `noema-fxdevemit bundle`; --telemetry would be ignored")
-  log s!"exe: {exePath} sha256 {exeSha}"
-  log s!"provenance: {exePath}.provenance.json"
-  return 0
+  let mut failed := false
+  let mut rid := 10
+  for job in jobs do
+    let cfgName := job.name
+    let valueId := s!"nmir.{cfgName}"
+    let dir := out / cfgName
+    IO.FS.createDirAll dir
+    log s!"== {cfgName}"
+    let mut cText := ""
+    let mut off := 0
+    let mut parts := 0
+    let mut stop := false
+    repeat
+      let jobV := DataVal.con s!"{pre}.NynPlugin.EmitJob" 0 [job.value, NynPlugin.Import.natD off, NynPlugin.Import.natD cfg.chunk]
+      let hex := Noema.Persist.hexStr (DataVal.encode jobV)
+      let s0 ← IO.monoMsNow
+      let r ← Sandbox.launch exe ["--fs-root", dir.toString] (hex ++ "\n") sandboxCfg
+      let s1 ← IO.monoMsNow
+      let (_, outcome) := NativeRun.splitOutcome r.stdout
+      let piece : Option String := match parse outcome with
+        | .ok j => match at? j ["value"] with
+          | some (.obj [("str", .str c)]) => some c
+          | _ => none
+        | .error _ => none
+      match piece with
+      | none =>
+        log s!"emit part {parts}: no value (exit {r.exitCode}, timedOut {r.timedOut}, memory {r.memoryLimitHit}, cpu {r.cpuLimitHit}): {cut outcome 400} {cut r.stderr 400}"
+        stop := true
+        break
+      | some c =>
+        log s!"emit part {parts}: offset {off}, {c.utf8ByteSize} bytes in {ms s0 s1} ms"
+        cText := cText ++ c
+        off := off + c.utf8ByteSize
+        parts := parts + 1
+        if c.utf8ByteSize < cfg.chunk then break
+    if stop then failed := true; continue
+    if cText.startsWith "ECG_ADAPTER_REFUSED" then
+      log s!"adapter refused: {cut cText 200}"; failed := true; continue
+    let cBytes := cText.toUTF8
+    let cSha ← putBlob repo cBytes
+    IO.FS.writeFile (dir / s!"{cfgName}.c") cText
+    log s!"emit {cfgName}: {cBytes.size} bytes of C in {parts} parts, sha256 {cSha}"
+    if until_ < 3 then continue
+    -- 4. compile and link
+    rid := rid + 1
+    let some (cr1, objSha) ← runTool hooks st rid "tool.mingw-gcc-compile" ["in/unit.c", "out/unit.o"] [("in/unit.c", cSha)] log
+      | do failed := true; continue
+    log s!"object {objSha}; runtime {cfg.runtime} {rtSha}; effects {cfg.effects} {fxSha}; extras {extraShas}"
+    if until_ < 4 then continue
+    rid := rid + 1
+    let linkIns := ["in/unit.o"] ++ (if cfg.runtime.isEmpty then [] else ["in/nyn_runtime.o"]) ++ ["in/nyn_effects.o"] ++ (extraShas.map fun (f, _) => s!"in/{baseName f}") ++ ["in/noema_entry.o"]
+    let linkBlobs := [("in/unit.o", objSha)] ++ (if cfg.runtime.isEmpty then [] else [("in/nyn_runtime.o", rtSha)]) ++ [("in/nyn_effects.o", fxSha)] ++
+      (extraShas.map fun (f, sh) => (s!"in/{baseName f}", sh)) ++ [("in/noema_entry.o", entrySha)]
+    let some (lr, exeSha) ← runTool hooks st rid "tool.mingw-gcc-link" (linkIns ++ ["out/prog.exe", "out/prog.map"]) linkBlobs log
+      | do failed := true; continue
+    let exePath := dir / s!"{cfgName}.exe"
+    -- 5. the byte-level check of the produced executable (WG-6428): the last build step; a violation refuses the build
+    let some mapSha := outputShaOf lr ".map" | do log "link wrote no linker map"; failed := true; continue
+    let exeBytes ← IO.FS.readBinFile (blobsDir repo / exeSha)
+    let mapText ← IO.FS.readFile (blobsDir repo / mapSha)
+    let pe := PeCheck.checkBytes policy exeBytes mapText
+    IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".pecheck.json")) (pe.json.render ++ "\n")
+    IO.FS.writeBinFile (dir / s!"{cfgName}.link.map") mapText.toUTF8
+    if !pe.verdict.ok then
+      log s!"byte check REFUSED the executable (policy {policy.name}):"
+      for x in pe.verdict.violations do log s!"  [{x.rule}] x{x.count}: {x.detail}"
+      failed := true; continue
+    log s!"byte check accepted the executable (policy {policy.name}, {pe.verdict.insns} instructions)"
+    IO.FS.writeBinFile exePath exeBytes
+    let artifact := s!"noema-revision:{revision}/{valueId}/cemit:{cSha}"
+    let treeJ (r : J) : J := (r.get? "tree").getD .null
+    let prov := J.obj [
+      ("builtBy", .str "noema"), ("exeSha256", .str exeSha), ("artifact", .str artifact),
+      ("name", .str cfgName),
+      ("revision", .str revision),
+      ("nmir", .obj [("file", .str job.file), ("sha256", .str job.sha), ("valueObject", .str valueId),
+                     ("valueEncodingSha256", .str job.encSha), ("version", .num 2), ("producer", .str job.module.producer)]),
+      ("emitter", .obj [("entry", .str s!"{pre}.NynPlugin.emitSlice"), ("objects", .num emitterObjs.length),
+                        ("commitRequest", .str "commit.jsonl"), ("cSha256", .str cSha), ("cBytes", .num cBytes.size),
+                        ("parts", .num parts)]),
+      ("compile", .obj [("tool", .str "tool.mingw-gcc-compile"), ("gccSha256", .str gccSha),
+                        ("argv", (cr1.get? "argv").getD .null), ("objectSha256", .str objSha), ("tree", treeJ cr1)]),
+      ("pecheck", pe.json),
+      ("link", .obj [("tool", .str "tool.mingw-gcc-link"), ("gccSha256", .str gccSha),
+                     ("argv", (lr.get? "argv").getD .null), ("tree", treeJ lr),
+                     ("inputs", .obj [("object", .str objSha),
+                                      ("runtime", .obj [("file", .str cfg.runtime), ("sha256", .str rtSha)]),
+                                      ("effects", .obj [("file", .str cfg.effects), ("sha256", .str fxSha)]),
+                                      ("extras", .arr (extraShas.map fun (f, sh) => .obj [("file", .str f), ("sha256", .str sh)])),
+                                      ("entry", .obj [("file", .str "codegen/runtime/noema_entry.c"),
+                                                      ("withFiles", .arr (["codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c"].map J.str)),
+                                                      ("cSha256", .str entryCSha),
+                                                      ("objectSha256", .str entrySha)])])])]
+    IO.FS.writeFile (System.FilePath.mk (exePath.toString ++ ".provenance.json")) (prov.render ++ "\n")
+    -- the telemetry marker (codegen/runtime/noema_tel.c): `render.poses` with `telemetry: true` refuses an executable without it
+    let needle := "NMATEL01-telemetry-built-in".toUTF8
+    let mut hasTel := false
+    for i in [0:exeBytes.size - needle.size + 1] do
+      if !hasTel && exeBytes[i]? == needle[0]? && exeBytes.extract i (i + needle.size) == needle then hasTel := true
+    log (if hasTel then "telemetry: built in (--telemetry FILE records)" else "telemetry: NOT built in: the effects object was not made by this repository's `noema-fxdevemit bundle`; --telemetry would be ignored")
+    log s!"exe {cfgName}: {exePath} sha256 {exeSha}"
+    log s!"provenance: {exePath}.provenance.json"
+  return (if failed then 1 else 0)
 
 end NynBuild
 

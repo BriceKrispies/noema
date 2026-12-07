@@ -2,7 +2,7 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
-/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS | --profile NAME]... -- ARGS`
+/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS | --procs N | --tree REL=SRC | --profile NAME]... -- ARGS`
 Runs `EXE` through the sandbox, prints its stdout/stderr, then
 `EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`: the job object's total user and
 kernel CPU time (ms), its peak memory (bytes) and the wall time (ms); `?` for any figure the job could not report.
@@ -17,6 +17,12 @@ def parse (cfg : SandboxConfig) : List String â†’ Except String (SandboxConfig Ã
   | "--stage" :: f :: rest => parse { cfg with stage := cfg.stage ++ [f] } rest
   | "--mem" :: n :: rest => parse { cfg with memoryLimitBytes := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--cpu" :: n :: rest => parse { cfg with cpuLimitMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
+  | "--tree" :: rs :: rest =>
+    -- REL=SRC: a pinned file placed in the staging tree at REL (executable there; the only place a child can start from)
+    (match rs.splitOn "=" with
+     | rel :: src => parse { cfg with tree := cfg.tree ++ [(rel, "=".intercalate src)] } rest
+     | _ => .error "bad --tree")
+  | "--procs" :: n :: rest => parse { cfg with maxProcs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--wall" :: n :: rest => parse { cfg with wallTimeoutMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--" :: rest => .ok (cfg, rest)
   | [] => .ok (cfg, [])

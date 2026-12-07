@@ -213,4 +213,77 @@ def nynValley : Policy :=
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
     tlsRoles := ["toolchain", "winpthread"] }
 
+/-- nyn's work executor (`nyn_work`, `nyn_work_host`): the worker threads of the programs that fan a loop out
+(thread, condition-variable and lock functions, the processor count, one-time initialisation and
+allocation for the workers' stacks, and C library helpers).  No file, network or process function. -/
+def nynWorkAllow : List String :=
+  ["AcquireSRWLockExclusive", "CloseHandle", "CreateThread", "GetActiveProcessorCount", "GetCurrentThreadId",
+   "InitOnceExecuteOnce", "InitializeConditionVariable", "InitializeSRWLock", "QueryPerformanceCounter",
+   "QueryPerformanceFrequency", "ReleaseSRWLockExclusive", "SleepConditionVariableSRW", "Sleep", "SwitchToThread",
+   "VirtualAlloc", "VirtualFree", "WaitForSingleObject", "WakeAllConditionVariable", "WakeConditionVariable",
+   "__acrt_iob_func", "abort", "fflush", "fprintf", "fputc", "fputs", "free", "fwrite", "getenv", "malloc",
+   "memcpy", "memset", "snprintf"]
+
+/-- The bake tools (`valley_export`, `bake_*`, `world_index_valley`) built from nyn's own executor and work
+objects: the valley policy with the work role.  The proof that the route builds them; the executor is nyn's
+(windows, input, files). -/
+def nynBakeNyn : Policy :=
+  { nynValley with
+    name := "nyn-bake-nyn"
+    roles := nynValley.roles ++ [{ name := "work", allow := nynWorkAllow, scanData := false }]
+    rules := [(.obj "nyn_work", "work")] ++ nynValley.rules }
+
+
+/-- What Noema's own file and write executor for the nyn programs (`plugins/nyn/runtime/noema_fx_nyn.c` over the
+Noema runtime and `codegen/runtime/noema_fx_file.c`, built by `plugins/nyn/scripts/build-fx-object.sh`) calls in the
+code it places in `.nxexec`: files opened by handle with the open-time path check, rename, directory search, the
+reader threads of asynchronous reads, the standard streams, and C library helpers.  No window, input, GPU,
+dynamic resolution or process function. -/
+def nynBakeFileAllow : List String :=
+  ["AcquireSRWLockExclusive", "CloseHandle", "CreateFileW", "CreateThread", "GetFileInformationByHandle",
+   "GetFileInformationByHandleEx", "GetLastError", "MoveFileExW", "MultiByteToWideChar", "ReleaseSRWLockExclusive",
+   "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx", "SleepConditionVariableSRW",
+   "WakeConditionVariable", "WideCharToMultiByte", "__acrt_iob_func", "_close", "_commit", "_errno", "_fileno",
+   "_findclose", "_findfirst64", "_findnext64", "_fseeki64", "_ftelli64", "_open_osfhandle", "_setmode", "_strdup",
+   "_timespec64_get", "_wcsdup", "_wfdopen", "_wmkdir", "_wremove", "abort", "calloc", "fclose", "ferror", "fflush",
+   "fopen", "fprintf", "fputc", "fread", "free", "freopen", "fwrite", "getchar", "getenv", "malloc", "memcmp",
+   "memcpy", "memmove", "memset", "putchar", "qsort", "rand_s", "realloc", "snprintf", "sprintf", "strchr", "strcmp",
+   "strcpy", "strdup", "strlen", "strncat", "strncmp", "strncpy", "strrchr", "strstr", "wcscmp", "wcslen"]
+
+/-- The executor role of the bake tools: the file functions above and the telemetry of the unit
+(`codegen/runtime/noema_tel.c`, WG-6472: its thread, event, timer and sampling functions, off unless `--telemetry`). -/
+def nynBakeExecutorAllow : List String :=
+  nynBakeFileAllow ++ programAllow ++ telemetryExtra ++
+    ["CreateEventW", "SetEvent", "WaitForSingleObject", "GetCurrentProcess", "GetModuleHandleW",
+     "QueryPerformanceCounter", "QueryPerformanceFrequency"]
+
+/-- The bake tools built from the one Noema executor object (`noema_fx.o`: the file and write executor, the host
+loop, the buffer storage, the work executor and the telemetry, WG-6470).  The unit's default role is the program
+role (no OS function); each OS-touching part of the host is in an input section of its own with a role of its own:
+`.nxexec` the file executor and telemetry, `.nxcrt` the dynamic resolution of the C math entries of ucrtbase.dll,
+`.nxwork` the worker threads of a parallel operation, `.nxclock` the performance counter of the tick event.  The
+rest of the object (the telemetry, whose functions are not sectioned, the buffer storage and the host loop) takes the
+executor role by its object name, after the section rules; its allow-list is the boundary. -/
+def nynBake : Policy :=
+  { name := "nyn-bake"
+    roles := [{ name := "program", allow := programAllow },
+              { name := "executor", allow := nynBakeExecutorAllow, syscalls := false, scanData := false },
+              { name := "crt", allow := programAllow ++ ["GetProcAddress", "LoadLibraryW"], syscalls := false,
+                scanData := false },
+              { name := "work", allow := programAllow ++
+                  ["AcquireSRWLockExclusive", "CloseHandle", "CreateThread", "GetActiveProcessorCount",
+                   "InitializeConditionVariable", "InitializeSRWLock", "ReleaseSRWLockExclusive", "SleepConditionVariableSRW", "WaitForSingleObject",
+                   "WakeAllConditionVariable"], syscalls := false, scanData := false },
+              { name := "clock", allow := programAllow ++ ["QueryPerformanceCounter", "QueryPerformanceFrequency"],
+                syscalls := false, scanData := false },
+              brokerRole,
+              { name := "winpthread", allow := toolchainAllow ++ winpthreadAllow, scanData := false, resync := true },
+              toolchainRole]
+    rules := [(.sec ".nxbroker", "broker"), (.sec ".nxexec", "executor"), (.sec ".nxcrt", "crt"),
+              (.sec ".nxwork", "work"), (.sec ".nxclock", "clock"), (.obj "nyn_effects", "executor"),
+              (.obj "libpthread.a(", "winpthread")] ++ toolchainRules
+    defaultRole := "program"
+    entry := ["mainCRTStartup", "WinMainCRTStartup"]
+    tlsRoles := ["toolchain", "winpthread"] }
+
 end Noema.Pe

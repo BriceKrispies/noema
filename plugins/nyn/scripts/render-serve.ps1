@@ -47,6 +47,7 @@ param(
     [switch]$NoLock,
     [switch]$Telemetry,
     [int]$TelemetryHz = 1000,
+    [string]$LightRt = '',         # the baked light transfer file (WG-6538): --light-rt, with read authority for that file only
     [switch]$PipeProbe,
     [switch]$NoAuthoritySwitches   # a program built before default-deny (WG-6426): no --allow-* switches; the sandbox grants are unchanged
 )
@@ -167,14 +168,18 @@ try {
     # --- the server, inside the sandbox (or the pipe stand-in with -PipeProbe) ---
     $a = @($Exe, '--grant-r', $World, '--grant-r', $Spv, '--grant-r', $inDir, '--grant-w', $inst, '--grant-w', $outDir)
     foreach ($d in ($Stage -split ';' | Where-Object { $_ })) { $a += @('--stage', $d) }
+    # the baked light transfer (WG-6538): read by the program once; its sandbox grant is that one file
+    if ($LightRt) { $a += @('--grant-r', (Split-Path -Parent $LightRt)) }   # the sandbox grants directories; render.poses checks the directory holds only this file
     $wallMs = [UInt64]($TimeoutMin * 60000 - 30000)
     $a += @('--mem', "$MemBytes", '--cpu', "$CpuMs", '--wall', "$wallMs", '--profile', $profile, '--')
     if ($PipeProbe) { $a += @('pipe', "\\.\pipe\$pipeName") }
     else {
         # the program holds no file authority until given roots (WG-6426); the same roots the sandbox grants
         if (-not $NoAuthoritySwitches) { $a += @('--allow-read', $World, '--allow-read', $Spv, '--allow-read', $inDir, '--allow-read', $inst, '--allow-write', $inst, '--allow-write', $outDir) }
+        if ($LightRt -and -not $NoAuthoritySwitches) { $a += @('--allow-read', $LightRt) }
         $a += @($World, $Spv, '--serve', $inst, '--size', $Size, '--scene-file', (Join-Path $inDir (Split-Path $Scene -Leaf)),
             '--events', "\\.\pipe\$pipeName")
+        if ($LightRt) { $a += @('--light-rt', $LightRt) }
         if ($Telemetry) { $a += @('--telemetry', (Join-Path $inst 'telemetry.ntel'), '--telemetry-hz', "$TelemetryHz") }
     }
     $proc = Start-Process -FilePath $Launcher -ArgumentList $a -NoNewWindow -PassThru `

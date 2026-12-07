@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.." || exit 2
 SELF="$(pwd)/scripts/cstage.sh"
 WW=$(pwd -W)
 mkdir -p out # the sandbox grants out/ (write) and needs it to exist
-TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
+TC="${NOEMA_LEAN_TOOLCHAIN:-$(cygpath -m "$HOME")/.elan/toolchains/leanprover--lean4---v4.36.0}"
 DEMO=".lake/build/bin/noema-sandbox-demo.exe"
 MEM=8589934592
 

@@ -7,7 +7,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 WW=$(pwd -W)
-TC="${NOEMA_LEAN_TOOLCHAIN:-C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0}"
+TC="${NOEMA_LEAN_TOOLCHAIN:-$(cygpath -m "$HOME")/.elan/toolchains/leanprover--lean4---v4.36.0}"
 TRACE="${1:-C:/dev/nyn-consolidate/golden1/trace}"
 mkdir -p out/devtrace
 python scripts/devtrace.py "$TRACE" out/devtrace/script.bin "${2:-400}" "${3:-keep}" "${START:-0}" || exit 1

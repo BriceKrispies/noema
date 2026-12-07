@@ -79,17 +79,18 @@ def buildStream (files : Array (String × ByteArray × Nat)) : Except String (By
       let cg := canonGaps (toks.map (·.text))
       for i in [0:toks.size + 1] do
         if fk == 1 then
-          let g := gaps[i]!
+          let g := gaps.getD i ByteArray.empty
           if g.data.contains 0 || g.data == #[2] then throw s!"{path}: trivia holds a reserved byte"
-          let code := if g == cg[i]! then ByteArray.empty else if g.isEmpty then ByteArray.mk #[2] else g
+          let code := if g == cg.getD i ByteArray.empty then ByteArray.empty else if g.isEmpty then ByteArray.mk #[2] else g
           s := s ++ code |>.push 0
           -- the comment bytes and the layout bytes of the code
           for t in lex code do
             c := c ++ ByteArray.mk (Array.replicate t.text.size (if t.kind == kWs then 5 else 4))
-          if code.size == 1 && code[0]! == 2 then c := c.set! (c.size - 1) 5
+          if code.size == 1 && code[0]?.getD 0 == 2 then
+            if h : c.size - 1 < c.size then c := c.set (c.size - 1) 5 h
           c := c.push 5
-        if i < toks.size then
-          let t := toks[i]!
+        if h : i < toks.size then
+          let t := toks[i]
           s := s ++ t.text |>.push nl
           c := c ++ ByteArray.mk (Array.replicate (t.text.size + 1) (classOfKind t.kind))
       s := s.push nl
@@ -139,9 +140,9 @@ def parseStream (b : ByteArray) : Except String (Array (String × ByteArray)) :=
         let cg := canonGaps toks
         let mut o := ByteArray.empty
         for k in [0:toks.size + 1] do
-          let g := gaps[k]!
-          o := o ++ (if g.isEmpty then cg[k]! else if g.data == #[2] then ByteArray.empty else g)
-          if k < toks.size then o := o ++ toks[k]!
+          let g := gaps.getD k ByteArray.empty
+          o := o ++ (if g.isEmpty then cg.getD k ByteArray.empty else if g.data == #[2] then ByteArray.empty else g)
+          if h : k < toks.size then o := o ++ toks[k]
         out := out.push (path, o)
       else if tag == 'R'.toNat.toUInt8 then
         let some (lenText, i2) := splitAt b i nl | throw "truncated length"
@@ -162,7 +163,7 @@ def pack (model flavor : UInt8) (n : Nat) (code : ByteArray) : ByteArray :=
 /-- Model, flavor (0 lossless, 1 canonical), stream length and code. -/
 def unpack (b : ByteArray) : Except String (UInt8 × UInt8 × Nat × ByteArray) := do
   if b.size < 10 || b.extract 0 4 != magic then throw "not a seed"
-  let n := (b[6]!).toNat ||| ((b[7]!).toNat <<< 8) ||| ((b[8]!).toNat <<< 16) ||| ((b[9]!).toNat <<< 24)
-  return (b[4]!, b[5]!, n, b.extract 10 b.size)
+  let n := (b[6]?.getD 0).toNat ||| ((b[7]?.getD 0).toNat <<< 8) ||| ((b[8]?.getD 0).toNat <<< 16) ||| ((b[9]?.getD 0).toNat <<< 24)
+  return (b[4]?.getD 0, b[5]?.getD 0, n, b.extract 10 b.size)
 
 end NynSyntax.Seed

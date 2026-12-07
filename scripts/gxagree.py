@@ -12,7 +12,7 @@ import os, re, subprocess, sys, random
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 NYN = os.environ.get('NYN_DIR', 'C:/dev/rho')
-TC = os.environ.get('NOEMA_LEAN_TOOLCHAIN', 'C:/Users/user/.elan/toolchains/leanprover--lean4---v4.36.0')
+TC = os.environ.get('NOEMA_LEAN_TOOLCHAIN', os.path.join(os.path.expanduser('~'), '.elan', 'toolchains', 'leanprover--lean4---v4.36.0').replace(os.sep, '/'))
 OUT = os.path.join(ROOT, 'out', 'gxa')
 DEMO = os.path.join(ROOT, '.lake', 'build', 'bin', 'noema-sandbox-demo.exe')
 GPUAGREE = os.path.join(ROOT, '.lake', 'build', 'bin', 'noema-gpuagree.exe')

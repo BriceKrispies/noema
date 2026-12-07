@@ -23,7 +23,7 @@ def squash (d : Int) : Nat :=
   else
     let w := (d % 128).toNat
     let i := ((d + 2048) / 128).toNat
-    (sq33[i]!  * (128 - w) + sq33[i + 1]! * w + 64) / 128
+    ((sq33.getD i 4095) * (128 - w) + (sq33.getD (i + 1) 4095) * w + 64) / 128
 
 /-- The inverse of `squash` as a table over 12-bit probabilities. -/
 def mkStretch : Array Int := Id.run do
@@ -32,7 +32,7 @@ def mkStretch : Array Int := Id.run do
   for x in [0:4095] do
     let xv : Int := (x : Int) - 2047
     let v := squash xv
-    for i in [pi:v + 1] do t := t.set! i xv
+    for i in [pi:v + 1] do t := t.setIfInBounds i xv
     pi := v + 1
   return t
 
@@ -110,7 +110,7 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       x := (x <<< 8) ||| (src[pos]?.getD 0).toNat
       pos := pos + 1
   for bi in [0:n] do
-    while seg + 1 < p.segs.size && bi ≥ p.segs[seg + 1]! do seg := seg + 1
+    while seg + 1 < p.segs.size && bi ≥ p.segs.getD (seg + 1) 0 do seg := seg + 1
     -- the per-byte context hashes
     let ex := Extra.ctx st
     let sel := Extra.sel st
@@ -124,9 +124,9 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       let k3 : UInt32 := 0x3C6EF372
       let k4 : UInt32 := 0x9E3779B1
       let h : UInt32 := (lo * k1 + hi * k2 + (UInt32.ofNat i) * k3) * k4
-      bases := bases.set! i h
+      bases := bases.setIfInBounds i h
     for j in [0:p.nExtra] do
-      bases := bases.set! (nGen + j) (((ex[j]?.getD 0) + UInt32.ofNat (nGen + j) * (0x3C6EF372 : UInt32)) * (0x9E3779B1 : UInt32))
+      bases := bases.setIfInBounds (nGen + j) (((ex[j]?.getD 0) + UInt32.ofNat (nGen + j) * (0x3C6EF372 : UInt32)) * (0x9E3779B1 : UInt32))
     let pbyte : Nat := if p.useMatch && mlen > 0 then (hbuf[mptr]?.getD 0).toNat else 0
     let mb : Nat := if mlen > 31 then 31 else mlen
     let mut c0 : Nat := 1
@@ -136,23 +136,23 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       for i in [0:nCtx] do
         let idx :=
           if i == 0 then c0
-          else (((bases[i]! + (UInt32.ofNat c0) * (0x6F4F2A55 : UInt32)) * (0x9E3779B1 : UInt32)) >>> (UInt32.ofNat (32 - tabBits))).toNat
+          else (((bases.getD i 0 + (UInt32.ofNat c0) * (0x6F4F2A55 : UInt32)) * (0x9E3779B1 : UInt32)) >>> (UInt32.ofNat (32 - tabBits))).toNat
         let ix := i * tabSize + idx
-        idxs := idxs.set! i ix
-        let v := t[ix]!
-        sts := sts.set! i (stretchT[(v >>> 20).toNat]!)
-      sts := sts.set! nCtx 256
+        idxs := idxs.setIfInBounds i ix
+        let v := t.getD ix 0x80000000
+        sts := sts.setIfInBounds i (stretchT.getD ((v >>> 20).toNat) 0)
+      sts := sts.setIfInBounds nCtx 256
       let mut expBit : Nat := 2
       if p.useMatch then
         if mlen > 0 && ((pbyte ||| 256) >>> (8 - bit)) == c0 then
           expBit := (pbyte >>> (7 - bit)) &&& 1
-          let pc := stretchT[mrate[mb]!]!
-          sts := sts.set! (nCtx + 1) (if expBit == 1 then pc else -pc)
-        else sts := sts.set! (nCtx + 1) 0
+          let pc := stretchT.getD (mrate.getD mb 2048) 0
+          sts := sts.setIfInBounds (nCtx + 1) (if expBit == 1 then pc else -pc)
+        else sts := sts.setIfInBounds (nCtx + 1) 0
       let msel : Nat := if p.useMatch && expBit != 2 then (if mb > 15 then 15 else mb) + 1 else 0
       let wbase := ((sel + 80 * msel) * 256 + c0) * nIn
       let mut dot : Int := 0
-      for i in [0:nIn] do dot := dot + w[wbase + i]! * sts[i]!
+      for i in [0:nIn] do dot := dot + w.getD (wbase + i) 16384 * sts.getD i 0
       let pr0 := squash (dot >>> 16)
       let pr := if pr0 < 1 then 1 else if pr0 > 4095 then 4095 else pr0
       let xmid := x1 + ((x2 - x1) >>> 12) * pr
@@ -162,8 +162,8 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       if enc then
         let py : Float := if y == 1 then pr.toFloat / 4096.0 else 1.0 - pr.toFloat / 4096.0
         let k := (cls[bi]?.getD 0).toNat % 8
-        costs := costs.set! k (costs[k]! - Float.log2 py)
-        if p.segs.size > 0 then costs := costs.set! (8 + seg) (costs[8 + seg]! - Float.log2 py)
+        costs := costs.setIfInBounds k (costs.getD k 0.0 - Float.log2 py)
+        if p.segs.size > 0 then costs := costs.setIfInBounds (8 + seg) (costs.getD (8 + seg) 0.0 - Float.log2 py)
       if y == 1 then x2 := xmid else x1 := xmid + 1
       while ((x1 ^^^ x2) &&& 0xff000000) == 0 do
         if enc then out := out.push (x2 >>> 24).toUInt8
@@ -175,22 +175,22 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
       -- learn
       let err : Int := ((y : Int) <<< 12) - (pr : Int)
       for i in [0:nIn] do
-        w := w.set! (wbase + i) (w[wbase + i]! + ((sts[i]! * err) >>> p.lr))
+        w := w.setIfInBounds (wbase + i) (w.getD (wbase + i) 16384 + ((sts.getD i 0 * err) >>> p.lr))
       for i in [0:nCtx] do
-        let ix := idxs[i]!
-        let v := t[ix]!
+        let ix := idxs.getD i 0
+        let v := t.getD ix 0x80000000
         let cnt := (v &&& 1023).toNat
         let p22 := (v >>> 10).toNat
-        let r := rate[cnt]!
+        let r := rate.getD cnt 0
         let p22' :=
           if y == 1 then p22 + (((4194303 - p22) * r) >>> 16)
           else p22 - ((p22 * r) >>> 16)
         let cnt' := if cnt < p.limit then cnt + 1 else cnt
-        t := t.set! ix (UInt32.ofNat ((p22' <<< 10) ||| cnt'))
+        t := t.setIfInBounds ix (UInt32.ofNat ((p22' <<< 10) ||| cnt'))
       if expBit != 2 then
         -- the match counter: how often a match of this length predicts the bit
-        let cur := mrate[mb]!
-        mrate := mrate.set! mb (if expBit == y then cur + (4095 - cur) / 32 else cur - cur / 32)
+        let cur := mrate.getD mb 2048
+        mrate := mrate.setIfInBounds mb (if expBit == y then cur + (4095 - cur) / 32 else cur - cur / 32)
       c0 := (c0 <<< 1) ||| y
     let byte := (c0 &&& 255).toUInt8
     if !enc then out := out.push byte
@@ -208,7 +208,7 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
           hh := (hh + (hbuf[n1 - 1 - k]?.getD 0).toUInt32 + 1) * (0x2F0B4C27 : UInt32)
         let hix := (hh >>> 10).toNat
         if mlen == 0 then
-          let cand := mtab[hix]!
+          let cand := mtab.getD hix 0
           if cand > 0 then
             -- verify and measure the match backwards
             let mut l := 0
@@ -217,7 +217,7 @@ def run {σ : Type} [Extra σ] (p : Params) (enc : Bool) (src : ByteArray) (n : 
             if l ≥ p.matchMin then
               mlen := l
               mptr := cand
-        mtab := mtab.set! hix n1
+        mtab := mtab.setIfInBounds hix n1
     st := Extra.update st byte
   if enc then
     out := out.push (x1 >>> 24).toUInt8
