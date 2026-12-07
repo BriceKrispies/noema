@@ -8,6 +8,24 @@ per occurrence and per body.  The same pass declares the crate's algebraic types
 namespace RustTranslate
 open RustMir Noema
 
+mutual
+/-- The names of the definitions an expression refers to. -/
+def refsOf : Expr → List String
+  | .ref d _ => [d]
+  | .fn _ _ _ b => refsOf b
+  | .app f a => refsOf f ++ refsOf a
+  | .letE v b => refsOf v ++ refsOf b
+  | .con _ _ _ as => refsOfList as
+  | .case s as => refsOf s ++ refsOfList as
+  | .prim _ as => refsOfList as
+  | .ite c t e => refsOf c ++ refsOf t ++ refsOf e
+  | .perform _ a => refsOf a
+  | _ => []
+def refsOfList : List Expr → List String
+  | [] => []
+  | e :: es => refsOf e ++ refsOfList es
+end
+
 def adtDecl (t : TCtx) (a : AdtDef) : Tr TypeDecl := do
   if a.kind.val == 2 then refuse "type:union" else
   let ctors ← a.variants.mapM fun v => do
@@ -41,11 +59,12 @@ def CrateReport.addBody (r : CrateReport) (o : Out) : CrateReport :=
   { r with bodies := r.bodies + 1, translated := r.translated + (if o.refusals.isEmpty then 1 else 0),
            defs := r.defs + o.defs.length, occ, inBodies := inB, details := det }
 
-def reportCrate (w : World) (ci : Nat) : CrateReport × List (DefId × DefDecl) × List (TypeId × TypeDecl) := Id.run do
+def reportCrate (w : World) (ci : Nat) (instances : Std.HashMap String Unit := {}) :
+    CrateReport × List (DefId × DefDecl) × List (TypeId × TypeDecl) := Id.run do
   match w.crates[ci]? with
   | none => return ({}, [], [])
   | some cv =>
-    let t : TCtx := { w, cv }
+    let t : TCtx := { w, cv, instances }
     let mut r : CrateReport := { crate := cv.name }
     let mut defs : List (DefId × DefDecl) := []
     let mut types : List (TypeId × TypeDecl) := []

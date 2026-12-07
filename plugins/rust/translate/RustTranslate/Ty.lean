@@ -30,6 +30,8 @@ structure TCtx where
   cv : CV
   /-- Whether `&mut` types translate (the in-out rules); off until the mutable-borrow rules are on. -/
   mutRefs : Bool := false
+  /-- Instance-specific model names available (see NAMING.md): `rust.std.<path>@<type arguments>`. -/
+  instances : Std.HashMap String Unit := {}
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -98,53 +100,54 @@ def adtShape? (c : TCtx) (d : DefInfo) : Option AdtShape :=
 
 /-! ## Interior mutability (the Freeze rule) -/
 
-/-- Standard items that hold interior mutability: a shared borrow of one cannot be the referent's value. -/
-def interiorPaths : List String :=
-  ["core::cell::", "core::sync::atomic::", "std::sync::", "std::thread::", "core::sync::exclusive::"]
+/-- No interior mutability reachable by value from the type (see `tyNonFree`). -/
+def freeTy (c : TCtx) (_fuel : Nat) (ix : Nat) : Bool := !tyNonFree c.cv c.w.nonFree 64 ix
 
-def interiorMutable (path : String) : Bool := interiorPaths.any fun p => path.startsWith p
+/-- A short rendering of a type, for the detail of a refusal. -/
+def showTy (c : TCtx) : Nat → Nat → String
+  | 0, _ => "..."
+  | fuel + 1, ix =>
+    let args := fun (l : List GArg) =>
+      ", ".intercalate (l.filterMap fun a => match a with | .ty t => some (showTy c fuel t) | _ => none)
+    match c.cv.tys[ix]? with
+    | none => "?"
+    | some t =>
+      match t with
+      | .adt d a => ((c.cv.def? d).map (·.path)).getD "?" ++ "<" ++ args a ++ ">"
+      | .ref m e => (if m then "&mut " else "&") ++ showTy c fuel e
+      | .slice e => "[" ++ showTy c fuel e ++ "]"
+      | .array e _ => "[" ++ showTy c fuel e ++ "; N]"
+      | .tuple ts => "(" ++ ", ".intercalate (ts.map (showTy c fuel)) ++ ")"
+      | .closure d _ => "closure " ++ ((c.cv.def? d).map (·.path)).getD "?"
+      | .param _ n => c.cv.str n
+      | .str => "str" | .bool => "bool" | .char => "char"
+      | .sint k => (["isize","i8","i16","i32","i64","i128"].getD k.val "i?")
+      | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
+      | .fnItem d _ => "fn " ++ ((c.cv.def? d).map (·.path)).getD "?"
+      | _ => "type"
 
-/-- No interior mutability reachable by value from the type.  Type parameters are assumed to be Freeze: a generic
-definition is translated for those instantiations only, and a call that instantiates one with a type that is not
-Freeze is refused where the call is. -/
-def freeTy (c : TCtx) : Nat → Nat → Bool
+/-- The type mentions no type parameter. -/
+def tyClosed (c : TCtx) : Nat → Nat → Bool
   | 0, _ => false
   | fuel + 1, ix =>
-    let rec args (l : List GArg) : Bool :=
-      l.all fun a => match a with
-        | .ty t => freeTy c fuel t
-        | _ => true
+    let args := fun (l : List GArg) => l.all fun a => match a with | .ty t => tyClosed c fuel t | _ => true
     match c.cv.tys[ix]? with
     | none => false
     | some t =>
       match t with
-      | .adt d a =>
-        match c.cv.def? d with
-        | none => false
-        | some di =>
-          if interiorMutable di.path then false
-          else
-            let fieldsFree :=
-              if di.cls == 0 || di.cls == 1 then
-                match c.w.adt.get? di.path with
-                | none => true
-                | some l =>
-                  match (c.w.crates[l.crate]?).bind (fun cv => (cv.adts[l.idx]?).map (fun x => (cv, x))) with
-                  | none => true
-                  | some (cv, x) =>
-                    -- field types are indices of the defining crate; their instantiation does not change Freeze
-                    -- except through type arguments, which are checked below
-                    x.variants.all fun v => v.fields.all fun f => freeTy { c with cv := cv } fuel f.ty
-              else true
-            fieldsFree && args a
-      | .array e _ => freeTy c fuel e
-      | .slice e => freeTy c fuel e
-      | .tuple ts => ts.all (freeTy c fuel)
-      | .ref _ e => freeTy c fuel e
-      | .closure _ a | .coroutine _ a => args a
-      | .rawPtr _ _ => false
-      | .dyn _ => false
+      | .param _ _ | .alias _ _ _ | .bound | .placeholder | .infer | .error => false
+      | .adt _ a | .closure _ a | .fnItem _ a | .coroutine _ a => args a
+      | .array e _ | .slice e | .ref _ e | .rawPtr _ e | .pattern e => tyClosed c fuel e
+      | .tuple ts => ts.all (tyClosed c fuel)
+      | .fnPtr _ _ _ ts => ts.all (tyClosed c fuel)
       | _ => true
+
+/-- The name of the model for one instance of a standard item: `<name>@<type arguments>` (NAMING.md). -/
+def instanceName (c : TCtx) (name : String) (args : List GArg) : Option String :=
+  let tys := args.filterMap fun a => match a with | .ty t => some t | _ => none
+  if tys.all (tyClosed c 16) then
+    some (name ++ "@" ++ ",".intercalate (tys.map (showTy c 8)))
+  else none
 
 /-! ## Types -/
 
@@ -238,7 +241,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .ref isMut e =>
         if isMut && !c.mutRefs then refuse "type:mut-reference"
         else if isMut || freeTy c 64 e then tyTr c fuel e
-        else refuse "type:ref-to-interior-mutable"
+        else refuse "type:ref-to-interior-mutable" (showTy c 6 e)
       | .fnItem d a => do
         let di ← (c.cv.def? d).elim (refuse "type:unbound" "fn def") pure
         match c.w.body.get? di.path with

@@ -52,6 +52,34 @@ def CV.ofCrate (c : Crate) : CV :=
     impls := c.impls.toArray, traits := c.traits.toArray, bodies := c.bodies.toArray,
     bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path }
 
+/-- Standard items that hold interior mutability: a shared borrow of one cannot be the referent's value. -/
+def interiorPaths : List String :=
+  ["core::cell::", "core::sync::atomic::", "std::sync::", "std::thread::", "core::sync::exclusive::"]
+
+def interiorMutable (path : String) : Bool := interiorPaths.any fun p => path.startsWith p
+
+/-- The type has interior mutability reachable by value (or is a shape the Freeze rule cannot judge: raw pointers,
+`dyn`).  `nf` holds the workspace algebraic types already known to have it.  Type parameters are assumed Freeze: a
+generic definition is translated for those instantiations only, and a call that instantiates one with a type that is
+not Freeze is refused where the call is. -/
+def tyNonFree (cv : CV) (nf : Std.HashMap String Unit) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, ix =>
+    let args := fun (l : List GArg) => l.any fun a => match a with | .ty t => tyNonFree cv nf fuel t | _ => false
+    match cv.tys[ix]? with
+    | none => true
+    | some t =>
+      match t with
+      | .adt d a =>
+        match cv.defs[d]? with
+        | some di => interiorMutable di.path || nf.contains di.path || args a
+        | none => true
+      | .array e _ | .slice e | .ref _ e => tyNonFree cv nf fuel e
+      | .tuple ts => ts.any (tyNonFree cv nf fuel)
+      | .closure _ a | .coroutine _ a => args a
+      | .rawPtr _ _ | .dyn _ => true
+      | _ => false
+
 /-- Where an item with a declaration lives: crate number and index in that crate's table. -/
 structure Loc where
   crate : Nat
@@ -64,6 +92,10 @@ structure World where
   body : Std.HashMap String Loc
   /-- Unique paths of the algebraic types that implement `Drop`. -/
   dropAdts : Std.HashMap String Unit
+  /-- Unique paths of the workspace algebraic types with interior mutability reachable by value. -/
+  nonFree : Std.HashMap String Unit
+  /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
+  stdDisplay : Std.HashMap String String
 
 def World.ofCrates (cs : Array Crate) : World :=
   let cvs : Array CV := cs.map CV.ofCrate
@@ -82,7 +114,16 @@ def World.ofCrates (cs : Array Crate) : World :=
           | _ => m
         else m
       | none => m) m) {}
-  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops }
+  let round := fun (nf : Std.HashMap String Unit) =>
+    cvs.foldl (fun nf cv =>
+      (cv.adts.zip cv.adtDefs).foldl (fun nf (a, path) =>
+        if nf.contains path then nf
+        else if a.variants.any (fun v => v.fields.any fun f => tyNonFree cv nf 64 f.ty) then nf.insert path ()
+        else nf) nf) nf
+  let nf := (List.range 12).foldl (fun nf _ => round nf) {}
+  let disp := cvs.foldl (fun (m : Std.HashMap String String) c =>
+    c.defs.foldl (fun m d => if d.cls == 2 || d.cls == 3 then m.insert ("rust.std." ++ d.path) d.display else m) m) {}
+  { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, stdDisplay := disp }
 
 def World.adtOf? (w : World) (path : String) : Option AdtDef :=
   match w.adt.get? path with

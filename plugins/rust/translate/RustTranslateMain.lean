@@ -1,5 +1,6 @@
 import NoemaShell.Shell
 import RustTranslate.Census
+import RustTranslate.Corpus
 open RustTranslate
 
 def loadAll (files : List String) : IO World := do
@@ -36,8 +37,115 @@ def coverage (details : Nat) (files : List String) : IO UInt32 := do
       IO.println s!"    {c} {k}"
   return 0
 
+def instances : Std.HashMap String Unit := StandIn.instanceNames.foldl (fun m n => m.insert n ()) {}
+
+def buildLib (w : World) : Lib := Id.run do
+  let mut lib : Lib := {}
+  for ci in [0:w.crates.size] do
+    let (_, defs, types) := reportCrate w ci instances
+    for (n, d) in defs do lib := { lib with defs := lib.defs.insert n d }
+    for (n, d) in types do lib := { lib with types := lib.types.insert n d }
+  return lib
+
+/-- Primitive signature: every input and the output is a scalar or `&str`; the parameter and result type names. -/
+def simpleSig (t : TCtx) (b : RustMir.Body) : Option (List String × String) :=
+  match b.sig with
+  | none => none
+  | some sg =>
+    let ok := fun (ix : Nat) =>
+      match t.cv.tys[ix]? with
+      | some .bool | some .char | some (.sint _) | some (.uint _) => true
+      | some (.float k) => k.val == 1 || k.val == 2
+      | some (.ref false e) => (match t.cv.tys[e]? with | some .str => true | _ => false)
+      | some (.tuple []) => true
+      | _ => false
+    if sg.tys.all ok then
+      let names := sg.tys.map (showTy t 4)
+      some (names.dropLast, names.getLast?.getD "()")
+    else none
+
+/-- The candidates: free functions with scalar signatures that translate and whose reach is translated. -/
+def candidates (w : World) (lib : Lib) : List Cand × List (String × String) := Id.run do
+  let mut out : List Cand := []
+  let mut missing : List (String × String) := []
+  for cv in w.crates do
+    let t : TCtx := { w, cv }
+    for b in cv.bodies do
+      if b.kind.val == 11 && b.generics.params.isEmpty && b.generics.parentCount == 0 then
+        match simpleSig t b with
+        | some (ps, r) =>
+          let p := ((cv.def? b.def_).map (·.path)).getD "?"
+          if !(p.contains '{') && lib.defs.contains ("rust." ++ p) then
+            match lib.reach w ("rust." ++ p) with
+            | .ok _ => out := { path := p, params := ps, ret := r } :: out
+            | .error m => missing := (p, m) :: missing
+        | none => pure ()
+  return (out.reverse, missing.reverse)
+
+def planText (cs : List Cand) (limit : Nat) : String := Id.run do
+  let mut s := s!"seed {corpusSeed}
+"
+  for (c, i) in cs.zipIdx do
+    s := s ++ s!"fn {i} {c.path} {",".intercalate c.params} {c.ret}
+"
+    for args in casesOf c limit do
+      s := s ++ s!"case {i} {" ".intercalate args}
+"
+  return s
+
+def corpusPlan (out : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w
+  let (cs, missing) := candidates w lib
+  IO.println s!"candidates {cs.length}; excluded for a missing definition {missing.length}"
+  let hist := missing.foldl (fun (m : Std.HashMap String Nat) (_, n) => m.insert n (m.getD n 0 + 1)) {}
+  for (n, c) in (sortedCounts hist).take 60 do IO.println s!"    missing {c} {n}   [{w.stdDisplay.getD n ""}]"
+  IO.FS.writeFile out (planText cs 120)
+  return 0
+
+def corpusRun (plan : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w
+  let P := lib.program w
+  let text ← IO.FS.readFile plan
+  let mut sigs : Std.HashMap Nat (String × List String) := {}
+  let mut outLines : Array String := #[]
+  for line in text.splitOn "
+" do
+    match line.splitOn " " with
+    | "fn" :: i :: path :: ps :: _ =>
+      sigs := sigs.insert i.toNat! ("rust." ++ path, if ps == "" then [] else ps.splitOn ",")
+    | "case" :: i :: toks =>
+      match sigs.get? i.toNat! with
+      | some (name, ps) =>
+        let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
+        match lits with
+        | some ls => outLines := outLines.push s!"{i} {" ".intercalate toks} => {callFn P name ls 20000000}"
+        | none => outLines := outLines.push s!"{i} {" ".intercalate toks} => BADTOKEN"
+      | none => pure ()
+    | _ => pure ()
+  IO.print ("
+".intercalate outLines.toList ++ "
+")
+  return 0
+
+/-- Print the definitions the rules made for the function at `path` (and its blocks). -/
+def showFn (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w
+  let names := lib.defs.toList.map (·.1) |>.filter fun n => n == "rust." ++ path || n.startsWith ("rust." ++ path ++ "::bb")
+  for n in names.toArray.qsort (· < ·) do
+    match lib.defs.get? n with
+    | some d => IO.println s!"{n} params={d.params} : {d.ty}
+  {d.body.fmt}"
+    | none => pure ()
+  return 0
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
+  | "show" :: path :: files => showFn path files
+  | "corpus-plan" :: out :: files => corpusPlan out files
+  | "corpus-run" :: plan :: files => corpusRun plan files
   | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2

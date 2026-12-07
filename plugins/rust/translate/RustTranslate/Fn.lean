@@ -214,7 +214,11 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       if !freezeArgs x targs then refuse "call:instantiation-interior-mutable" di.path else
       let ts ← gargsTr x.t 64 targs
       let es ← args.mapM (opTr x)
-      pure (applyArgs (B.ref (defName di) ts) es)
+      let callee : B :=
+        match (if di.cls == 2 then instanceName x.t (defName di) targs else none) with
+        | some inst => if x.t.instances.contains inst then B.ref inst [] else B.ref (defName di) ts
+        | none => B.ref (defName di) ts
+      pure (applyArgs callee es)
   | .closure =>
     -- `Fn::call(&f, (a, b))` and the other two: the callee value is the closure, its arguments the tuple
     let fty ← opTy x func
