@@ -66,3 +66,19 @@ What closes each group:
 
 Limits: the corpus is the non-generic functions with scalar and `&str` signatures whose callees translate; generic and
 `&mut` functions are outside it until their refusals close. The string stand-ins handle ASCII white space only.
+
+## What a program reaches (WG-6519)
+
+`noema-rust-translate reach OUT ENTRIES FILE.nmrx...` (`RustTranslate/Reach.lean`) computes the bodies a program
+reaches from its entries (comma separated unique paths; a path written `!path` is a body the run never enters, and the
+command names any reached body other than an entry that calls one). The MIR is generic, so the reach is rapid type
+analysis: direct calls, closures built, function items used as values, constants, promoted constants and statics read;
+dispatch (`virtual` and `generic` calls, function items of trait methods) to the implementations for the types the
+reached bodies mention (blanket implementations always, trait defaults as well); the bounds of a standard-library
+callee instantiated by the call (`<[T]>::sort` with `T = Key` reaches `Key`'s `Ord` and its supertraits); an unsizing
+cast to `dyn Tr` reaches the implementations of `Tr` and its supertraits for the source type; a drop reaches the `Drop`
+implementations of the types it drops. The result is an upper bound for one run, exact for direct calls. `OUT.tsv`
+lists every reached body with its status under the rules, its refusals and the body that first reached it.
+
+The export the reach runs on must contain the program's entry: nyn's driver is the `nyn` package (`apps/nyn`, a
+library and a binary crate), exported beside the 33 compiler crates at the commit that wrote the NMIR being compared.

@@ -1,5 +1,6 @@
 import NoemaShell.Shell
 import RustTranslate.Census
+import RustTranslate.Reach
 import RustTranslate.Corpus
 import RustTranslate.Heap
 import RustTranslate.Rules
@@ -343,6 +344,74 @@ def typecheck (n : Nat) (files : List String) : IO UInt32 := do
     IO.println s!"  {nm}: {why}"
   return 0
 
+/-- The bodies reached from the entries (comma separated unique paths), and which of them the rules refuse (WG-6519).
+Writes `OUT.tsv`: path, crate, status, refusal names, first refusal detail, the body that first reached it. -/
+def reachCmd (out : String) (entries : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let ix := Impls.ofWorld w
+  let all := entries.splitOn ","
+  let es := all.filter (!·.startsWith "!")
+  let skip := (all.filter (·.startsWith "!")).map (fun s => String.ofList (s.toList.drop 1))
+  for e in es ++ skip do
+    unless (bodyAt? w e).isSome do IO.eprintln s!"no body for entry {e}"; return 1
+  let r := reach w ix es skip
+  -- a skipped body that a reached body other than an entry calls: the skip would hide a real path
+  for p in r.order do
+    if !es.contains p then
+      match bodyAt? w p with
+      | some (cv, _, g, ls, bs) =>
+        let wt := wantsOf w cv p g ls bs
+        for b in wt.bodies do if skip.contains b then IO.println s!"WARNING skipped {b} is reached from {p}"
+      | none => pure ()
+  let mut lines : Array String := #["path	crate	status	refusals	detail	from"]
+  let mut refused := 0
+  let mut occ : Std.HashMap String Nat := {}
+  let mut inB : Std.HashMap String Nat := {}
+  let mut perCrate : Std.HashMap String (Nat × Nat) := {}
+  let mut details : Std.HashMap String Nat := {}
+  for p in r.order do
+    match bodyAt? w p with
+    | none => pure ()
+    | some (cv, _, _, _, _) =>
+      let t : TCtx := { w, cv }
+      let o : Out := match w.body.get? p with
+        | some l => match cv.bodies[l.idx]? with
+          | some b => translateBody t b
+          | none => {}
+        | none =>
+          match p.splitOn "::{promoted#" with
+          | [owner, rest] => match w.promotedAt.get? (owner ++ "#" ++ String.ofList rest.toList.dropLast) with
+            | some l => match cv.promoted[l.idx]? with
+              | some pb => translatePromoted t pb
+              | none => {}
+            | none => {}
+          | _ => {}
+      let names := (o.refusals.map (·.name)).eraseDups
+      let (a, b) := perCrate.getD cv.name (0, 0)
+      perCrate := perCrate.insert cv.name (a + 1, b + (if names.isEmpty then 0 else 1))
+      if !names.isEmpty then
+        refused := refused + 1
+        for n in names do inB := inB.insert n (inB.getD n 0 + 1)
+        for e in o.refusals do
+          occ := occ.insert e.name (occ.getD e.name 0 + 1)
+          if e.detail != "" then
+            let k := e.name ++ " | " ++ e.detail
+            details := details.insert k (details.getD k 0 + 1)
+      let det := (o.refusals.head?.map (·.detail)).getD ""
+      lines := lines.push s!"{p}	{cv.name}	{if names.isEmpty then "translated" else "refused"}	{",".intercalate names}	{det}	{r.seen.getD p ""}"
+  IO.FS.writeFile (out ++ ".tsv") ("
+".intercalate lines.toList ++ "
+")
+  IO.println s!"REACHED {r.order.size} bodies (live heads {r.heads.size}); translated {r.order.size - refused}; refused {refused}"
+  IO.println "PER CRATE (reached, refused)"
+  for (c, (a, b)) in (perCrate.toList.toArray.qsort (fun x y => x.2.1 > y.2.1)).toList do
+    IO.println s!"    {pad c 16} {a} {b}"
+  IO.println "REFUSALS (bodies, occurrences)"
+  for (n, c) in sortedCounts inB do IO.println s!"    {pad n 36} {c} bodies, {occ.getD n 0} occurrences"
+  IO.println "TOP DETAILS"
+  for (k, c) in (sortedCounts details).take 80 do IO.println s!"    {c} {k}"
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   let args ← match args with
     | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
@@ -366,5 +435,6 @@ def main (args : List String) : IO UInt32 := do
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "corpus-plan" :: out :: files => corpusPlan out files
+  | "reach" :: out :: entries :: files => reachCmd out entries files
   | "corpus-run" :: plan :: files => corpusRun plan files
   | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2
