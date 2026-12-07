@@ -1,0 +1,11 @@
+# Build outputs: never committed. Generated files that ARE committed are listed in CONTRACT.md.
+/target/
+bin/
+obj/
+/web/dist/
+/web/wasm/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/out/
