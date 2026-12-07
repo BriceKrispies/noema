@@ -57,6 +57,11 @@ static void fx_init(void) {
   fx_ready = 1;
 }
 
+/* The program's prologue, run up to its authority admission (WG-6429): the broker of the executable calls it
+ * in the process that has not been sandboxed yet.  The prologue only registers the embedded manifest; the
+ * admission of the run's switches (`nrt_auth_done`) is where the broker takes over. */
+void noema_fx_prologue(void) { fx_init(); }
+
 /* State-heap blocks for the descriptors a program is handed (nyn_buffer_alloc, as nyn's own file code). */
 static void *fx_state_block(size_t n) { return nyn_buffer_alloc(n, 1, NYN_ARENA_STATE); }
 

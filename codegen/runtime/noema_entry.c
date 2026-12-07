@@ -8,13 +8,25 @@
  * effects part's entry to `nrt_take_switches`), which admits them against the embedded authority
  * manifest.  An executable that links no such runtime has nothing to grant: its arguments pass
  * unchanged.  A refused switch ends the run before the program starts (exit code 15).
+ *
+ * WG-6429: this object also holds the broker.  The build concatenates `noema_appc.c`, `noema_broker.c`
+ * and this file into one translation unit; `__wrap_main` first calls `nbk_enter`, which returns the exit
+ * code of a run it supervised (the worker ran in an AppContainer) or -1 to run the program here.
  */
 #include <stdio.h>
 
 extern int __real_main(int argc, char **argv, char **envp);
 extern const char *noema_fx_take_switches(int *argc, char **argv) __attribute__((weak));
+/* the effects part's entry that runs the program's prologue up to its authority admission (the broker needs it) */
+extern void noema_fx_prologue(void) __attribute__((weak));
 
 int __wrap_main(int argc, char **argv, char **envp) {
+  /* WG-6429: the executable starts as a broker (`noema_broker.c`, which the build puts before this text):
+   * outside an AppContainer it re-launches itself inside one that holds only the switched directories */
+  {
+    int r = nbk_enter(argc, argv, noema_fx_prologue);
+    if (r >= 0) return r;
+  }
   if (noema_fx_take_switches != NULL) {
     const char *refused = noema_fx_take_switches(&argc, argv);
     if (refused != NULL) {

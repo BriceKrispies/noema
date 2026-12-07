@@ -35,7 +35,7 @@ case "${1:-}" in
   emit) tool emit "$WW/$2" ;;
   build)
     # the host process only broker the pinned gcc: gcc itself runs in the sandbox (WG-6285)
-    cat codegen/runtime/noema_rt.c > "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_win.c >> "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_fx_file.c >> "$3.c" && echo >> "$3.c" && cat "$2" >> "$3.c" &&
+    cat codegen/runtime/noema_rt.c > "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_win.c >> "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_fx_file.c >> "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_appc.c >> "$3.c" && echo >> "$3.c" && cat codegen/runtime/noema_broker.c >> "$3.c" && echo >> "$3.c" && cat "$2" >> "$3.c" &&
     PATH="$(cygpath -u "$TC/bin"):$PATH" ./.lake/build/bin/noema-cstage.exe build "$3.c" "$3" ;;
   valley-hex)
     # the valley's MIR value object as one line of hex: the input of the staged emitters (WG-6285)

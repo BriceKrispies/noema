@@ -363,6 +363,6 @@ def cflags : List String :=
 /-- The stack the generated program may use: 1 GiB reserved (not committed). -/
 def stackBytes : Nat := 1073741824
 
-def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32", "-lgdi32"]
+def ldflags : List String := [s!"-Wl,--stack,{stackBytes}", "-luser32", "-lgdi32", "-luserenv", "-ladvapi32"]
 
 end NoemaTests.CBackend

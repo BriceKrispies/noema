@@ -19,7 +19,7 @@ while IFS='|' read -r name extra want; do
   src="examples/pecheck/$name.c"
   exe="$OUT/$name.exe"
   map="$OUT/$name.map"
-  "$GCC" $FLAGS -I examples/pecheck "$src" -o "$exe" -Wl,-Map,"$map" $extra -luser32 -lgdi32 2> "$OUT/$name.gcc.log" \
+  "$GCC" $FLAGS -I examples/pecheck "$src" -o "$exe" -Wl,-Map,"$map" $extra -luser32 -lgdi32 -luserenv -ladvapi32 2> "$OUT/$name.gcc.log" \
     || { echo "FAIL $name: gcc failed (see $OUT/$name.gcc.log)"; fail=1; continue; }
   if [ "$want" = accepted ]; then
     "$CHECK" --policy c-backend --exe "$exe" --map "$map" --json "$OUT/$name.json" > "$OUT/$name.txt" \
@@ -31,11 +31,14 @@ while IFS='|' read -r name extra want; do
 done <<'LIST'
 ok_clean||accepted
 ok_executor||accepted
+ok_broker||accepted
 bad_hidden_import||hidden-os-import
 bad_getprocaddress||dynamic-resolution
 bad_wx_section||writable-executable-section
 bad_virtualprotect||executable-memory
 bad_syscall||syscall-instruction
 bad_entry|-Wl,-e,evil_start|entry-point
+bad_broker_program_call||hidden-os-import
+bad_broker_resolution||dynamic-resolution
 LIST
 exit $fail
