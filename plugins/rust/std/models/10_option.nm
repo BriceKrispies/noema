@@ -43,7 +43,9 @@
   (lam (o f) (case o (None (Err (f ()))) (Some (x) (Ok x)))))
 ; references are erased: a reference to a value is the value
 (def "std::option::Option::<T>::as_ref" Option.as_ref (T) (-> (Option T) (Option T)) (lam (o) o))
-(def "std::option::Option::<T>::as_mut" Option.as_mut (T) (-> (Option T) (Option T)) (lam (o) o))
+; `&mut` results are a pair (the referent now, the function from its final value to the final value of the borrowed
+; argument): NAMING.md, returned `&mut`.  Option<&mut T> is the Option value; a Some stays a Some.
+(def "std::option::Option::<T>::as_mut" Option.as_mut (T) (-> (Option T) (Tuple2 (Option T) (-> (Option T) (Option T)))) (lam (o) (T2 o (lam ((x (Option T))) x))))
 (def "std::option::Option::<&T>::copied" Option.copied (T) (-> (Option T) (Option T)) (lam (o) o))
 ; T: Clone is the first argument: the clone function
 (def "std::option::Option::<&T>::cloned" Option.cloned (T) (-> (-> T T) (Option T) (Option T))
@@ -53,14 +55,11 @@
   (lam (d o) (case o (None (None)) (Some (x) (Some (d x))))))
 (def "std::option::Option::<T>::take" Option.take (T) (-> (Option T) (Tuple2 (Option T) (Option T)))
   (lam (o) (T2 (None) o)))
-(def "std::option::Option::<T>::get_or_insert_with" Option.get_or_insert_with (T)
-  (-> (Option T) (-> unit T) (Tuple2 (Option T) T))
-  (lam (o f) (case o (Some (x) (T2 o x)) (None (let v (f ()) (T2 (Some v) v))))))
+(def "std::option::Option::<T>::get_or_insert_with" Option.get_or_insert_with (T) (-> (Option T) (-> unit T) (Tuple2 T (-> T (Option T))))
+  (lam (o f) (case o (Some (x) (T2 x (lam ((v T)) (Some v)))) (None (T2 (f ()) (lam ((v T)) (Some v)))))))
 (def "std::option::Option::<T>::inspect" Option.inspect (T) (-> (Option T) (-> T unit) (Option T))
   (lam (o f) (case o (None o) (Some (x) (let u (f x) o)))))
 (def "std::option::Option::<T>::iter" Option.iter (T) (-> (Option T) (Iter T))
-  (lam (o) (case o (None h.empty) (Some (x) (h.once x)))))
-(def "std::option::Option::<T>::iter_mut" Option.iter_mut (T) (-> (Option T) (Iter T))
   (lam (o) (case o (None h.empty) (Some (x) (h.once x)))))
 (def "<std::option::Option<T> as std::iter::IntoIterator>::into_iter" Option.into_iter (T) (-> (Option T) (Iter T))
   (lam (o) (case o (None h.empty) (Some (x) (h.once x)))))

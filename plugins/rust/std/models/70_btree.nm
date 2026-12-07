@@ -2,6 +2,9 @@
 ; Iteration order, insertion, removal and the set operations are those of the sorted sequence.
 
 (type BMap (K V) (BMapMk (array (Tuple2 K V))))
+; An Entry holds the map (the `&mut` moved in) and the key; ValuesMut holds the map and the next position.
+(type "std::collections::btree_map::Entry" BEntry (K V) (BEntryMk (BMap K V) K))
+(type "std::collections::btree_map::ValuesMut" ValuesMut (K V) (ValuesMutMk (BMap K V) int))
 (def h.bm_arr (K V) (-> (BMap K V) (array (Tuple2 K V))) (lam (m) (case m (BMapMk (a) a))))
 (def h.pair_key (K V) (-> (Tuple2 K V) K) (lam (p) (case p (T2 (k v) k))))
 (def h.pair_val (K V) (-> (Tuple2 K V) V) (lam (p) (case p (T2 (k v) v))))
@@ -116,3 +119,44 @@
   (lam (cmp a b) (h.from_vec (h.set_op cmp false false true (h.bs_arr a) (h.bs_arr b) 0 0 (arr.empty T)))))
 (def "std::collections::BTreeSet::<T, A>::is_disjoint" BTreeSet.is_disjoint (T) (-> (-> T T Ordering) (BMap T unit) (BMap T unit) bool)
   (lam (cmp a b) (int.eq (arr.len (h.set_op cmp false false true (h.bs_arr a) (h.bs_arr b) 0 0 (arr.empty T))) 0)))
+
+; ---- returned `&mut` into a map (NAMING.md, returned `&mut`) ----
+(def h.bm_set (K V) (-> (BMap K V) int V (BMap K V))
+  (lam (m i v) (BMapMk (arr.set (h.bm_arr m) i (T2 (h.pair_key (arr.get (h.bm_arr m) i)) v)))))
+(def "std::collections::BTreeMap::<K, V, A>::get_mut" BTreeMap.get_mut (K V) (-> (-> K K Ordering) (BMap K V) K (Tuple2 (Option V) (-> (Option V) (BMap K V))))
+  (lam (cmp m k) (case (h.bm_find cmp (h.bm_arr m) k)
+    (Ok (i) (T2 (Some (h.pair_val (arr.get (h.bm_arr m) i))) (lam ((o (Option V))) (case o (None m) (Some (v) (h.bm_set m i v))))))
+    (Err (i) (T2 (None) (lam ((o (Option V))) m))))))
+; entry: the entry holds the map; its back takes the entry's final state to the map
+(def "std::collections::BTreeMap::<K, V, A>::entry" BTreeMap.entry (K V) (-> (-> K K Ordering) (BMap K V) K (Tuple2 (BEntry K V) (-> (BEntry K V) (BMap K V))))
+  (lam (cmp m k) (T2 (BEntryMk m k) (lam ((e (BEntry K V))) (case e (BEntryMk (m2 k2) m2))))))
+; the entry's map with the key present (the value made by `mk` when it was vacant), and the key's position
+(def h.be_ensure (K V) (-> (-> K K Ordering) (BEntry K V) (-> unit V) (Tuple2 (BMap K V) int))
+  (lam (cmp e mk) (case e (BEntryMk (m k) (case (h.bm_find cmp (h.bm_arr m) k)
+    (Ok (i) (T2 m i))
+    (Err (i) (let a (h.bm_arr m)
+      (T2 (BMapMk (h.concat2 (arr.push (arr.slice a 0 i) (T2 k (mk ()))) (arr.slice a i (- (arr.len a) i)))) i))))))))
+(def h.be_ref (K V) (-> (-> K K Ordering) (BEntry K V) (-> unit V) (Tuple2 V (-> V (BEntry K V))))
+  (lam (cmp e mk) (case e (BEntryMk (m0 k) (case (h.be_ensure cmp e mk) (T2 (m i)
+    (T2 (h.pair_val (arr.get (h.bm_arr m) i)) (lam ((v V)) (BEntryMk (h.bm_set m i v) k)))))))))
+(def "std::collections::btree_map::Entry::<'a, K, V, A>::or_insert" BEntry.or_insert (K V) (-> (-> K K Ordering) (BEntry K V) V (Tuple2 V (-> V (BEntry K V))))
+  (lam (cmp e d) (h.be_ref cmp e (lam (u) d))))
+(def "std::collections::btree_map::Entry::<'a, K, V, A>::or_insert_with" BEntry.or_insert_with (K V) (-> (-> K K Ordering) (BEntry K V) (-> unit V) (Tuple2 V (-> V (BEntry K V))))
+  (lam (cmp e f) (h.be_ref cmp e f)))
+; or_default: the dictionaries are K: Ord (the impl) and V: Default (the method), the default value
+(def "std::collections::btree_map::Entry::<'a, K, V, A>::or_default" BEntry.or_default (K V) (-> (-> K K Ordering) V (BEntry K V) (Tuple2 V (-> V (BEntry K V))))
+  (lam (cmp d e) (h.be_ref cmp e (lam (u) d))))
+; and_modify: the closure takes its `&mut` parameter in-out
+(def "std::collections::btree_map::Entry::<'a, K, V, A>::and_modify" BEntry.and_modify (K V) (-> (-> K K Ordering) (BEntry K V) (-> V (Tuple2 unit V)) (BEntry K V))
+  (lam (cmp e f) (case e (BEntryMk (m k) (case (h.bm_find cmp (h.bm_arr m) k)
+    (Ok (i) (BEntryMk (h.bm_set m i (case (f (h.pair_val (arr.get (h.bm_arr m) i))) (T2 (u v) v))) k))
+    (Err (i) e))))))
+(def "std::collections::BTreeMap::<K, V, A>::values_mut" BTreeMap.values_mut (K V) (-> (BMap K V) (Tuple2 (ValuesMut K V) (-> (ValuesMut K V) (BMap K V))))
+  (lam (m) (T2 (ValuesMutMk m 0) (lam ((it (ValuesMut K V))) (case it (ValuesMutMk (m2 i) m2))))))
+; next: (the next value with the function from its final value to the iterator that has it written, the iterator past it)
+(def "<std::collections::btree_map::ValuesMut<'a, K, V> as std::iter::Iterator>::next" ValuesMut.next (K V)
+  (-> (ValuesMut K V) (Tuple2 (Option (Tuple2 V (-> V (ValuesMut K V)))) (ValuesMut K V)))
+  (lam (it) (case it (ValuesMutMk (m i)
+    (if (int.lt i (arr.len (h.bm_arr m)))
+      (T2 (Some (T2 (h.pair_val (arr.get (h.bm_arr m) i)) (lam ((v V)) (ValuesMutMk (h.bm_set m i v) (+ i 1))))) (ValuesMutMk m (+ i 1)))
+      (T2 (None) it))))))
