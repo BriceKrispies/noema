@@ -35,3 +35,15 @@ Round 1 (`look-r1.scene`) changes scene values only. The items below need a bake
 
 - Grass tip colour and blade colour: round 1 keys (`grass_tips`, `grass_bounce`, `foliage_light`) are already on; a colour change is a kernel edit (`material_grass_shade.nyn`), so it is a separate task, not a scene value.
 - Cloud form (`clouds_r3b` / `clouds_r3c` / `clouds_r3d`): alternatives to `clouds_r3a`, mutually exclusive (scene.nyn:149-151, 409-412). A candidate for a whole-against-whole comparison, not an add-on.
+
+## 5. Sun bake inputs for the re-bake (round 1b, WG-6470)
+
+The round-1b scene sets the render sun to elevation 8 and azimuth 98, plus `sun_lux` 290000 (look-r1b.scene). The baked lighting still carries the sun-24 values. The bake inputs that must match are:
+
+- Export: `valley_export` writes the sun as a camera-file block `[[sun_key]]` with `frame_index = 0`, `azimuth_deg = <az>`, `elevation_deg = <el>` (`C:/dev/rho/tools/valley_export/src/world.nyn:152-153`). Set az = 98 and el = 8 here. The flag or argument that sets `<el>` was not located in the code (the writer is at `world.nyn:153`, its caller was not opened). Find it before the re-bake.
+- Bake: `bake_light` reads that block from the camera file (`C:/dev/rho/engine/bake_light/src/sun.nyn:1-2, 39-40`) and writes the result into the bake header: azimuth at byte 36, elevation at byte 40 (`engine/bake_light/src/format.nyn:8, 57-58, 117`). The bake's sun must be the same 98 / 8 as the scene, so the baked and per-frame sun agree.
+- Scene: the render's own sun is the scene key (`sun_azimuth_deg` 98, `sun_elevation_deg` 8, scene.nyn:420-421), which wins over the camera's `[[sun_key]]` (scene.nyn:16, WG-6147). Keep the scene and bake values equal.
+- Other bake items to run in the same chain: as in items 1 to 3 above (`valley_export` with its ranges and wall flags, `bake_terrain --meadow-r2 --flowers-s2 --hero-r4 --snow-r4`, `bake_assets`, `bake_textures`, `bake_aggregates`).
+- Check after the re-bake: poses 0 and 5 (boulder and the shadow under the left tree line) and the grass pose, against the sun-8 look-r1b whole.
+
+Whether WG-6470's re-bake takes the sun as a flag, a config, or a camera-file edit was not located in this repository. The inputs above are what it must carry: az 98, el 8, and `[[sun_key]]` in the export.
