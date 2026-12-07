@@ -724,6 +724,12 @@ def encObject : SemObject → J
       .obj [("name", .str c.name), ("fields", .arr (c.fields.map fun f =>
         .obj [("name", .str f.name), ("ty", .str (match f.ty with | .int => "int" | .str => "str" | .path => "path"))]))]))])]
   | .value d => .obj [("value", .obj [("ty", encTy d.ty), ("hex", .str (dataHex d.val))])]
+  | .source d => .obj [("source", .obj [("repo", .str d.repo), ("commit", .str d.commit), ("path", .str d.path),
+      ("mode", .str d.mode), ("gitBlob", .str d.gitBlob), ("sha256", .str d.sha256),
+      ("hex", .str (Noema.Persist.hexStr d.bytes))])]
+  | .census d => .obj [("census", .obj [("repo", .str d.repo), ("commit", .str d.commit),
+      ("entries", .arr (d.entries.map fun e => .obj [("path", .str e.path), ("source", .str e.source),
+        ("level", .str e.level), ("reason", .str e.reason)]))])]
 
 def decObject : J → D SemObject
   | .obj [("type", j)] => do .ok (.type { arity := ← fieldNat j "arity", ctors := ← decList decCtor (← field j "ctors") })
@@ -761,6 +767,26 @@ def decObject : J → D SemObject
       .ok { name := ← fieldStr c "name", fields := ← decList decF (← field c "fields") }
     .ok (.cmdschema { commands := ← decList decC (← field j "commands") })
   | .obj [("value", j)] => do .ok (.value (← decValueDeclJ j))
+  | .obj [("source", j)] => do
+    let bytes ← need (Noema.Persist.unhex (← fieldStr j "hex")) "source: malformed hex"
+    let repo ← fieldStr j "repo"
+    let commit ← fieldStr j "commit"
+    let path ← fieldStr j "path"
+    let mode ← fieldStr j "mode"
+    let gitBlob ← fieldStr j "gitBlob"
+    let sha256 ← fieldStr j "sha256"
+    .ok (.source ⟨repo, commit, path, mode, gitBlob, sha256, bytes⟩)
+  | .obj [("census", j)] => do
+    let decE (e : J) : D CensusEntry := do
+      let path ← fieldStr e "path"
+      let source ← fieldStr e "source"
+      let level ← fieldStr e "level"
+      let reason ← fieldStr e "reason"
+      .ok ⟨path, source, level, reason⟩
+    let repo ← fieldStr j "repo"
+    let commit ← fieldStr j "commit"
+    let entries ← decList decE (← field j "entries")
+    .ok (.census ⟨repo, commit, entries⟩)
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

@@ -13,6 +13,8 @@ namespace NynPlugin
 def plugin : NoemaShell.Plugin :=
   { name := "nyn"
     methods := Render.methods
-    bench := Bench.extension }
+    bench := Bench.extension
+    -- nyn source files are the nyn plugin's own; their syntax export is WG-6475's (until then bytes)
+    claimers := [{ name := "nyn", claims := fun path _ => path.endsWith ".nyn" }] }
 
 end NynPlugin

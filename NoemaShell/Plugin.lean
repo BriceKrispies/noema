@@ -1,4 +1,5 @@
 import NoemaShell.Bench
+import Noema.Ingest.PluginContract
 /-!
 # Shell plugins
 
@@ -24,12 +25,18 @@ structure Plugin where
   methods : System.FilePath → List ShellMethod := fun _ => []
   /-- The plugin's benchmark backends, suite entries and CLI flags. -/
   bench : Bench.Extension := {}
+  /-- The plugin's claims on repository files for `noema ingest` (WG-6539; the files it owns). -/
+  claimers : List Noema.Ingest.Claimer := []
 
 /-- The benchmark extension of a list of plugins. -/
 def Plugin.benchExtension (ps : List Plugin) : Bench.Extension :=
   { backends := ps.flatMap (·.bench.backends)
     suite := fun p => ps.flatMap (·.bench.suite p)
     flags := ps.flatMap (·.bench.flags) }
+
+/-- The ingest claimers of a list of plugins, in order. -/
+def Plugin.claimersOf (ps : List Plugin) : List Noema.Ingest.Claimer :=
+  ps.flatMap (·.claimers)
 
 /-- The RPC methods of a list of plugins. -/
 def Plugin.methodsOf (ps : List Plugin) (repo : System.FilePath) : List ShellMethod :=
