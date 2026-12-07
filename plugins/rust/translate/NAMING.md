@@ -127,3 +127,11 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
   `Hash::hash` takes a concrete `Sip`; `debug_struct_fieldN_finish` wants Fmt thunks; `slice::get` with RangeFrom.
 * Not yet lowered: returned `&mut` as place projections (`call:returned-reference`, `type:mut-reference`) and
   DebugStruct/DebugTuple holding `&mut Formatter` as in-out fields.
+
+## Coordinator decision: stateful closures (WG-6441, not yet implemented)
+
+A closure that writes its captures and is passed into a std higher-order call, or stored in an iterator, holds an escaping
+`&mut`: its written captures are promoted to heap cells and the closure has the shape `(A, Heap) -> (B, Heap)`. WG-6442
+provides a heap-threading variant of each higher-order model, named `rust.std.<id>@heap`, lifted mechanically from the
+pure model, threading the heap through every closure call in Rust's evaluation order. The translation will call the
+`@heap` variant at those sites (today they are refused as `call:fnmut-argument`, 2,476 bodies).
