@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-two-json-serializers-naming",
+  "title": "System.Text.Json and Newtonsoft.Json with different naming defaults",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Program.cs",
+    "dotnet/Quarry.Service/Reports/UtilizationReport.cs"
+  ],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Minimal API answers are camelCase through System.Text.Json options while Newtonsoft uses PascalCase unless attributes force the names; mixing the two defaults silently changes response shapes."
+}

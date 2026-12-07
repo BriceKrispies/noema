@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-partial-method-debug-only",
+  "title": "Partial method with an implementation only in DEBUG",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Diagnostics/QuarryTrace.cs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The debug implementation exists only under a preprocessor symbol, so the Release build has a declaration with no body and its calls vanish; the output depends on the configuration."
+}

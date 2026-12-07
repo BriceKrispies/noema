@@ -1,0 +1,16 @@
+{
+  "slug": "dotnet-bom-crlf-and-lf-mix",
+  "title": "Visual Studio byte habits: BOM with CRLF on most files, LF without BOM on a few",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.sln",
+    "dotnet/Quarry.Abstractions/IMaintenanceRule.cs",
+    "dotnet/Quarry.Abstractions/RuleAttribute.cs"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "A reader that assumes one encoding or one line ending misreads the file headers and line counts; the BOM must be stripped before parsing, and the solution file is CRLF."
+}

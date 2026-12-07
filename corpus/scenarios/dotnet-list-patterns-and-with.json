@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-list-patterns-and-with",
+  "title": "List patterns and record with-expressions in the request path",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Http/QueryParsing.cs",
+    "dotnet/Quarry.Service/Reports/FeeReports.cs"
+  ],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "List patterns select by array length and with-expressions copy records; the ingestor must follow which branch runs for each length to know the behaviour."
+}

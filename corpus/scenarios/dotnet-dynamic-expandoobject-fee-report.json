@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-dynamic-expandoobject-fee-report",
+  "title": "Fee report shaped by dynamic and ExpandoObject",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Reports/FeeReports.cs"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Property names of the report exist only as runtime assignments on an ExpandoObject, serialized by Newtonsoft; a static reader sees no response type."
+}

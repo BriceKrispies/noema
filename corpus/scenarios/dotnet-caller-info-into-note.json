@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-caller-info-into-note",
+  "title": "CallerFilePath and CallerLineNumber stored as maintenance note text",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Abstractions/MaintenanceNote.cs",
+    "dotnet/Quarry.Rules/LaserHoursRule.cs"
+  ],
+  "category": "reflection",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Compiler-captured source positions become stored database text; an ingestor that rebuilds the code in another location produces different note bytes."
+}

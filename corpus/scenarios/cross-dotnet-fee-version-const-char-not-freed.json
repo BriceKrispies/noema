@@ -1,0 +1,16 @@
+{
+  "slug": "cross-dotnet-fee-version-const-char-not-freed",
+  "title": "const char* from quarry_fee_version is read, never freed",
+  "languages": [
+    "csharp",
+    "rust"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Native/FeeNative.cs",
+    "CONTRACT.md"
+  ],
+  "category": "ffi",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The returned pointer is static; calling a free on it (or treating it as owned) corrupts memory. The ingestor must see the non-owning contract from the C ABI comment, not from the C# signature alone."
+}
