@@ -1,0 +1,15 @@
+{
+  "slug": "web-asset-favicon-binary",
+  "title": "a binary ICO favicon referenced by the pages",
+  "languages": [
+    "html"
+  ],
+  "files": [
+    "web/assets/favicon.ico",
+    "web/index.html"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The icon is binary: a 70 byte file with an ICO header and one 1x1 image. Treating it as text corrupts it, and git must keep its bytes exactly (.gitattributes marks the corpus as binary-safe)."
+}

@@ -1,0 +1,18 @@
+{
+  "slug": "cross-dotnet-schema-generator-reads-schema",
+  "title": "Source generator turns schema.sql into record types",
+  "languages": [
+    "csharp",
+    "sql"
+  ],
+  "files": [
+    "dotnet/Quarry.SchemaGen/SchemaGenerator.cs",
+    "dotnet/Quarry.SchemaGen/SqlTableParser.cs",
+    "db/schema.sql",
+    "dotnet/Quarry.Service/Quarry.Service.csproj"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The generator is an analyzer that reads an AdditionalFile by hand: comments with commas, CHECK lists with commas and nullability from NOT NULL must be parsed right, or the record shapes drift from the table."
+}

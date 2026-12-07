@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{app.title}} · tool</title>
+<style>
+  body { font-family: Georgia, serif; margin: 2rem; background: #fdfdf8; }
+  #detail { border-left: 4px solid #2a6; padding-left: 1rem; }
+  button[disabled] { opacity: .4; }
+</style>
+</head>
+<body>
+{{{bootstrap}}}
+<h1 data-page="{{page.name}}">{{app.title}}: tool</h1>
+<div id="detail">choose a tool</div>
+<button id="book" onclick="book(this)" data-title="{{app.title}}">Book</button>
+<script>
+  const boot = JSON.parse(document.getElementById('bootstrap').textContent);
+  const params = new URLSearchParams(location.search);
+  const tool = boot.tools.find((t) => String(t.id) === params.get('id'));
+  if (tool) {
+    document.getElementById('detail').textContent = tool.name + ' at ' + tool.location;
+  } else {
+    document.getElementById('book').disabled = true;
+  }
+  function book(button) {
+    button.disabled = true;
+    console.log('booking for', tool ? tool.id : 'none', button.dataset.title);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-nuget-offline-source-only",
+  "title": "NuGet restores only from the local packages folder",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/nuget.config",
+    "dotnet/Quarry.Service/Quarry.Service.csproj"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The config clears every remote source and points at the global packages folder; a reader that resolves packages from a registry gets versions that do not exist here."
+}

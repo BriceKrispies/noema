@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool · Quarry</title>
+  <link rel="icon" href="./assets/favicon.ico">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/src/Three.js",
+      "fflate": "./vendor/fflate/esm/browser.js",
+      "nanoid": "./vendor/nanoid/index.browser.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="./styles/layers.css">
+  <link rel="stylesheet" href="./styles/widgets.css">
+</head>
+<body>
+  <header class="site-head">
+    <h1 id="tool-title">Tool</h1>
+    <nav><a href="./index.html">All tools</a></nav>
+  </header>
+  <main>
+    <quarry-tool-card data-element="quarry-tool-card"></quarry-tool-card>
+    <div id="widget-host" class="widget-host" data-widget-host></div>
+    <section aria-labelledby="avail-h">
+      <h2 id="avail-h">Availability</h2>
+      <label>Day <input id="day" type="date"></label>
+      <p id="availability-status" class="hint"></p>
+      <div id="slot-grid" class="slot-grid"></div>
+    </section>
+  </main>
+  <template id="slot-template"><span class="slot"></span></template>
+  <script type="module">
+    import { bootTool } from "./dist/pages/tool-page.js";
+    bootTool(document);
+  </script>
+</body>
+</html>

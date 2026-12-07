@@ -1,0 +1,17 @@
+{
+  "slug": "cross-rust-settings-config-driven",
+  "title": "settings keys drive behaviour across the Rust server and other services",
+  "languages": [
+    "rust",
+    "sql",
+    "typescript"
+  ],
+  "files": [
+    "server/src/settings.rs",
+    "db/schema.sql"
+  ],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "app.title, ui.widgets.default and feature.flags are text values in one settings table. The Rust server reads them through a derive-generated constant, and the frontend and the C# service read the same keys. Changing a value in the database changes behaviour in three areas with no shared code."
+}

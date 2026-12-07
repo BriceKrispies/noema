@@ -1,0 +1,16 @@
+{
+  "slug": "web-widget-laser-panel-three",
+  "title": "a widget renders with the three library and falls back without WebGL",
+  "languages": [
+    "typescript",
+    "javascript"
+  ],
+  "files": [
+    "web/src/widgets/laser-panel.ts",
+    "web/vendor/three/src/Three.js"
+  ],
+  "category": "third-party",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The widget imports the whole three library through a bare specifier that the import map maps to vendored source. Without WebGL the constructor throws, and the widget must report that instead of failing."
+}

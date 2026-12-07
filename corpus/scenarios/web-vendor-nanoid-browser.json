@@ -1,0 +1,16 @@
+{
+  "slug": "web-vendor-nanoid-browser",
+  "title": "nanoid's browser build imports a relative alphabet module",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/vendor/nanoid/index.browser.js",
+    "web/vendor/nanoid/url-alphabet/index.js",
+    "web/src/pages/index-page.ts"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The browser entry point is selected by the import map, not by the package's conditional exports. Its relative import of url-alphabet must resolve inside the vendored tree."
+}

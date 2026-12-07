@@ -1,0 +1,17 @@
+{
+  "slug": "cross-web-widget-from-database-string",
+  "title": "the widget module name comes from a database column and is imported at runtime",
+  "languages": [
+    "sql",
+    "typescript"
+  ],
+  "files": [
+    "db/schema.sql",
+    "web/src/widgets/load.ts",
+    "web/src/pages/tool-page.ts"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The tools table column widget holds a module name, and the frontend imports ./<name>.js from it. The seed's ghost-widget value matches no file, so the link between data and module exists only as a string at runtime."
+}

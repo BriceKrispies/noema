@@ -1,0 +1,16 @@
+{
+  "slug": "dotnet-mixed-namespace-styles",
+  "title": "File-scoped and block-scoped namespaces in one project",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Reports/FeeReports.cs",
+    "dotnet/Quarry.Service/Http/QueryParsing.cs",
+    "dotnet/Quarry.Service/Http/Models.cs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The same namespace is declared in two styles across files; an ingestor must parse both to place every type in its namespace."
+}

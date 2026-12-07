@@ -1,0 +1,6 @@
+key,value
+app.title,Quarry
+ui.widgets.default,basic-card
+maintenance.rules,"Quarry.Rules.LaserHoursRule, Quarry.Rules;Quarry.Rules.RetiredToolRule, Quarry.Rules"
+fees.weekend_days,"6,0"
+feature.flags,"{""wasmQuote"":true,""legacyQuote"":true}"

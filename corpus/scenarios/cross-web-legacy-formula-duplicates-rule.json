@@ -1,0 +1,17 @@
+{
+  "slug": "cross-web-legacy-formula-duplicates-rule",
+  "title": "the legacy JavaScript formula is a second, divergent copy of the Rust fee rule",
+  "languages": [
+    "javascript",
+    "rust"
+  ],
+  "files": [
+    "web/src/fees/legacy-quote.js",
+    "web/src/fees/wasm-quote.ts",
+    "CONTRACT.md"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "CONTRACT.md states the rule and the legacy formula. The two disagree on some inputs, and the measured divergence is part of the claims. An ingestor that merges the two implementations would drop the divergence."
+}

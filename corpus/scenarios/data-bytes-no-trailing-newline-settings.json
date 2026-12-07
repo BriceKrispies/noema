@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-no-trailing-newline-settings",
+  "title": "Settings seed whose last line has no trailing newline",
+  "languages": ["python", "csv"],
+  "files": ["db/seeds/settings.csv"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The final record ends at the last byte with no line terminator. Line-oriented tools that expect a newline at the end drop the last setting, and a reader that appends a line on every write changes the file. The seed loader must still see exactly the five keys, including the last one."
+}

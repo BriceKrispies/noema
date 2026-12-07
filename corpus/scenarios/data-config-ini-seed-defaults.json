@@ -1,0 +1,10 @@
+{
+  "slug": "data-config-ini-seed-defaults",
+  "title": "An ini file that sets the seed paths and the ledger mismatch",
+  "languages": ["ini", "python"],
+  "files": ["config/quarry.ini", "tools/seed.py"],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "seed.py reads the paths it loads from the ini and falls back to built-in defaults when a key is missing. Changing one path changes which bytes enter the database, so the ini is part of the data's behaviour. The ini has no byte order mark, unlike tools.csv, and the [fees] section holds the deliberate mismatch amount, which is data, not a fee rule."
+}

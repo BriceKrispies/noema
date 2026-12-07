@@ -1,0 +1,17 @@
+{
+  "slug": "cross-web-refusal-codes-table",
+  "title": "the frontend maps the server's refusal codes to messages",
+  "languages": [
+    "typescript",
+    "markdown"
+  ],
+  "files": [
+    "web/src/refusals.ts",
+    "CONTRACT.md",
+    "web/src/pages/index-page.ts"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The codes -10 to -15 and the fee codes are defined by the contract's refusal table and repeated in refusals.ts. A change to one copy without the other shows as a wrong message, not as an error."
+}

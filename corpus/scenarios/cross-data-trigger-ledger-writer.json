@@ -1,0 +1,10 @@
+{
+  "slug": "cross-data-trigger-ledger-writer",
+  "title": "A database trigger writes the refund ledger row that no application code shows",
+  "languages": ["sql", "rust", "csharp"],
+  "files": ["db/migrations/0004_audit_and_refund_trigger.sql", "db/schema.sql", "db/seeds/reservations.csv", "CONTRACT.md"],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "fee_ledger rows come from two application writers (server, dotnet) and from trg_reservation_cancel inside SQLite, which fires on UPDATE OF cancelled and writes a negative row with source 'trigger' plus an audit event. The Rust cancel endpoint shows only an UPDATE. An ingestor that lists the writers from the application code gets the ledger wrong: the refund exists, and no source file says where it comes from."
+}

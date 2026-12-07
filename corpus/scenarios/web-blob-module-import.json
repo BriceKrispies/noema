@@ -1,0 +1,15 @@
+{
+  "slug": "web-blob-module-import",
+  "title": "a module is created at runtime from a string as a Blob URL and imported",
+  "languages": [
+    "typescript"
+  ],
+  "files": [
+    "web/src/plugins/inline.ts",
+    "web/src/pages/index-page.ts"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The source of the imported module is a string literal in index-page.ts, turned into a blob: URL and loaded by import(). No file named label exists on disk; the module exists only in memory."
+}

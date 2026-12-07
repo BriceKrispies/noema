@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-utf8-bom-tools-csv",
+  "title": "A UTF-8 seed CSV that starts with a byte order mark",
+  "languages": ["python", "csv"],
+  "files": ["db/seeds/tools.csv", "tools/seed.py"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The first three bytes are EF BB BF. Read as plain UTF-8 the first header becomes the name with a U+FEFF prefix, so the column named id is not found. seed.py reads it with utf-8-sig for that reason; a reader that does not strip the mark fails on the first column or, worse, keeps an invisible character in the key."
+}

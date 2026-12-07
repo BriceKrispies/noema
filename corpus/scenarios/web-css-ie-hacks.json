@@ -1,0 +1,14 @@
+{
+  "slug": "web-css-ie-hacks",
+  "title": "old IE hacks: a star-prefixed property and an underscore property",
+  "languages": [
+    "css"
+  ],
+  "files": [
+    "web/styles/base.css"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "*zoom and _height are declarations that modern parsers drop, but IE 6 and 7 read them. Dropping them as invalid is correct for modern browsers and wrong for the intent."
+}

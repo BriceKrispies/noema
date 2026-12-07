@@ -1,0 +1,10 @@
+{
+  "slug": "cross-data-widget-names-resolve",
+  "title": "Widget names in the database resolve to frontend modules at runtime, including one that does not exist",
+  "languages": ["sql", "typescript", "csv"],
+  "files": ["db/seeds/tools.csv", "db/schema.sql", "web/src/generated/api-types.ts", "CONTRACT.md"],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "tools.widget holds a module name such as laser-panel, NULL, or ghost-widget. The frontend turns the name into web/src/widgets/<name>.ts at runtime and falls back to ui.widgets.default for NULL and for a missing module, logging the miss. The module name is never a static import in the database. An ingestor has to connect the seeded strings to the frontend's dynamic lookup, and ghost-widget shows the fallback path is real."
+}

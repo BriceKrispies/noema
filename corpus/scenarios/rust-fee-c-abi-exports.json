@@ -1,0 +1,15 @@
+{
+  "slug": "rust-fee-c-abi-exports",
+  "title": "fee crate exports a C ABI with no_mangle and a c-string literal",
+  "languages": [
+    "rust",
+    "c"
+  ],
+  "files": [
+    "crates/fees/src/lib.rs"
+  ],
+  "category": "ffi",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "quarry_fee_quote and quarry_fee_version are extern C symbols in a cdylib named quarry_fees. The version string is a c\"...\" literal with a NUL. An ingestor has to link the exported symbol names to the C# P/Invoke declarations, not to the Rust function names."
+}

@@ -1,0 +1,18 @@
+{
+  "slug": "web-element-registry-data-attributes",
+  "title": "custom elements are defined from data-element attributes at runtime",
+  "languages": [
+    "typescript",
+    "html",
+    "javascript"
+  ],
+  "files": [
+    "web/src/elements/registry.ts",
+    "web/index.html",
+    "web/src/elements/sparkline.js"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The HTML names an element with data-element, and the registry maps that string to a class. customElements.define runs only when the page is loaded, so the element-to-class link is made by a string match at runtime."
+}

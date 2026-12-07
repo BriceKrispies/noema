@@ -1,0 +1,10 @@
+{
+  "slug": "data-config-yaml-dead",
+  "title": "A YAML config with anchors, aliases, merge keys and two documents that nothing reads",
+  "languages": ["yaml"],
+  "files": ["config/quarry.yaml", "CONTRACT.md"],
+  "category": "config-driven",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The file looks like live configuration: anchors (&defaults), aliases (*fmt), merge keys (<<:) and two YAML documents, with a staging profile that points at /srv paths. No code reads it. An ingestor that resolves the aliases and the merge keys and then wires port or db values into the services describes behaviour that does not exist. The services read the environment as CONTRACT.md defines."
+}

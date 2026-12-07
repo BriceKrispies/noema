@@ -1,0 +1,10 @@
+{
+  "slug": "data-migration-index-after-schema",
+  "title": "Migrations that are history, and one index that is applied after schema.sql",
+  "languages": ["sql", "python"],
+  "files": ["db/migrations/0001_initial_tables.sql", "db/migrations/0005_reservations_member_index.sql", "db/schema.sql", "tools/seed.py"],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Four migration files only document history (their first line says apply: no), and 0005 is applied by seed.py after schema.sql, selected by a comment on its first line. A reader that runs every migration, or that trusts schema.sql as the whole history, builds a database with a different layout: the index exists only in the migrated database and not in schema.sql."
+}

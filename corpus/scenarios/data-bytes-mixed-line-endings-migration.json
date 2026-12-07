@@ -1,0 +1,10 @@
+{
+  "slug": "data-bytes-mixed-line-endings-migration",
+  "title": "A migration with CRLF and LF lines mixed in one file",
+  "languages": ["sql"],
+  "files": ["db/migrations/0002_add_widget.sql"],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Alternate lines end in CRLF and LF in the same file, as if two editors had touched it. SQLite accepts both, so the file works, but a line-based reader that splits on one terminator, or a normaliser that rewrites every line, produces a different byte sequence and different line numbers for the statements."
+}

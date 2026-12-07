@@ -1,0 +1,14 @@
+{
+  "slug": "rust-timestamp-days-from-civil",
+  "title": "exact UTC timestamps converted with a civil date algorithm",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/timeutil.rs"
+  ],
+  "category": "numeric",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "parse_utc turns YYYY-MM-DDTHH:MM:SSZ into epoch seconds with Howard Hinnant's days_from_civil, using floor division for negative years. Replacing it with a library call changes the answer for dates before 1970 only if the code is wrong."
+}

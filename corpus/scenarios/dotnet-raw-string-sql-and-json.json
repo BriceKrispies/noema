@@ -1,0 +1,16 @@
+{
+  "slug": "dotnet-raw-string-sql-and-json",
+  "title": "Interpolated raw string literals holding SQL and JSON",
+  "languages": [
+    "csharp",
+    "sql"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Maintenance/SqliteMaintenanceStore.cs",
+    "dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Braces inside $$ raw strings and the interpolated table names decide the SQL and JSON text; a naive reader treats the literal as opaque text and misses the interpolated table references."
+}
