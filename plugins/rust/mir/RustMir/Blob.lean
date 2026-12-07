@@ -69,7 +69,7 @@ instance : Dc Crate.enc Crate.dec where law := by rt [Crate.enc, Crate.dec]
 def magic : ByteArray := ⟨#[0x4E, 0x4D, 0x52, 0x58]⟩
 
 /-- The version this decoder reads. -/
-def version : UInt8 := 2
+def version : UInt8 := 3
 
 def magicD : D Unit := fun bs p =>
   if p + magic.size ≤ bs.size ∧ bs.extract p (p + magic.size) = magic then .ok () (p + magic.size)
