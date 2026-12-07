@@ -561,8 +561,11 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   /* --- job object --- */
   { WCHAR jname[160]; /* a caller's profile name names the job, so its accounting can be read while it runs */
     int named = lean_string_size(pname) > 1;
-    if (named) swprintf(jname, 160, L"Local\\noema-job.%ls", profile);
-    job = CreateJobObjectW(NULL, named ? jname : NULL); }
+    if (named && swprintf(jname, 160, L"Local\\noema-job.%ls", profile) < 0) { fail("job name too long"); goto done; }
+    job = CreateJobObjectW(NULL, named ? jname : NULL);
+    /* a job of that name made by anyone else first would carry their handle and limits: refuse, never adopt it */
+    if (job && named && GetLastError() == ERROR_ALREADY_EXISTS) {
+      CloseHandle(job); job = NULL; fail("job name already exists"); goto done; } }
   if (!job) { fail("CreateJobObject"); goto done; }
   { JOBOBJECT_EXTENDED_LIMIT_INFORMATION li; memset(&li, 0, sizeof li);
     /* Deliberately absent: JOB_OBJECT_LIMIT_BREAKAWAY_OK and JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK (a child
