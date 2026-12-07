@@ -369,3 +369,162 @@ pub fn fm_iter_any(n: u8, t: u32) -> u32 {
     });
     seen.wrapping_mul(2).wrapping_add(hit as u32)
 }
+
+/// A closure that writes its captures lives on in a lazy iterator until the iterator's last use (WG-6441).
+pub fn fm_lazy_map_count(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let mut weight = 0u32;
+    let kept = v
+        .iter()
+        .map(|x| {
+            calls += 1;
+            weight = weight.wrapping_add(x.wrapping_mul(calls));
+            *x
+        })
+        .count();
+    (kept as u32).wrapping_add(weight).wrapping_add(calls.wrapping_mul(1000))
+}
+
+pub fn fm_lazy_filter_count(n: u8, t: u32) -> u32 {
+    let v = small_vec(n);
+    let mut seen = 0u32;
+    let kept = v
+        .iter()
+        .filter(|x| {
+            seen += 1;
+            **x > t % 40
+        })
+        .count();
+    (kept as u32).wrapping_mul(100).wrapping_add(seen)
+}
+
+pub fn fm_lazy_two_closures(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut a = 0u32;
+    let mut b = 0u32;
+    let kept = v
+        .iter()
+        .map(|x| {
+            a += 1;
+            x.wrapping_add(a)
+        })
+        .filter(|y| {
+            b += 1;
+            *y % 2 == 0
+        })
+        .count();
+    (kept as u32).wrapping_add(a.wrapping_mul(50)).wrapping_add(b.wrapping_mul(7))
+}
+
+pub fn fm_lazy_for_loop(n: u8) -> u32 {
+    let v = small_vec(n);
+    let mut calls = 0u32;
+    let mut acc = 0u32;
+    for y in v.iter().map(|x| {
+        calls += 1;
+        x.wrapping_mul(3)
+    }) {
+        acc = acc.wrapping_add(y);
+    }
+    acc.wrapping_add(calls.wrapping_mul(10_000))
+}
+
+// A `&mut` derived from an argument by a call, or stored in a value: the (referent, back) encoding (WG-6441).
+fn digest(v: &[u32]) -> u32 {
+    let mut h = 17u32;
+    let mut i = 0usize;
+    while i < v.len() {
+        h = h.wrapping_mul(31).wrapping_add(v[i]);
+        i += 1;
+    }
+    h
+}
+
+pub fn rb_get_mut(n: u8, i: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    if let Some(x) = v.get_mut(i as usize % 7) {
+        *x = x.wrapping_add(d);
+    }
+    digest(&v)
+}
+
+pub fn rb_last_mut(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    if let Some(x) = v.last_mut() {
+        *x ^= d;
+    }
+    digest(&v)
+}
+
+pub fn rb_as_mut(n: u8, d: u32) -> u32 {
+    let mut o = if n % 2 == 0 { Some(d) } else { None };
+    if let Some(x) = o.as_mut() {
+        *x = x.wrapping_add(1);
+    }
+    o.unwrap_or(7)
+}
+
+pub fn rb_iter_mut_for_each(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    v.iter_mut().for_each(|x| *x = x.wrapping_add(d));
+    digest(&v)
+}
+
+pub fn rb_btree_get_mut(k: u8, d: u32) -> u32 {
+    let mut m = std::collections::BTreeMap::new();
+    m.insert(1u8, 10u32);
+    m.insert(2u8, 20u32);
+    if let Some(x) = m.get_mut(&(k % 4)) {
+        *x = x.wrapping_add(d);
+    }
+    m.get(&1).copied().unwrap_or(0).wrapping_mul(100).wrapping_add(m.get(&2).copied().unwrap_or(0))
+}
+
+pub fn rb_entry(k: u8, d: u32) -> u32 {
+    let mut m = std::collections::BTreeMap::new();
+    *m.entry(k % 3).or_insert(5u32) += d;
+    *m.entry(k % 3).or_insert(5u32) += 1;
+    *m.entry(2u8).or_default() += 1;
+    m.get(&(k % 3)).copied().unwrap_or(0).wrapping_mul(10).wrapping_add(m.len() as u32)
+}
+
+pub struct Cursor<'a> {
+    total: &'a mut u32,
+    step: u32,
+}
+
+impl<'a> Cursor<'a> {
+    fn new(total: &'a mut u32, step: u32) -> Cursor<'a> {
+        Cursor { total, step }
+    }
+    fn advance(&mut self) {
+        *self.total = self.total.wrapping_add(self.step);
+        self.step = self.step.wrapping_add(1);
+    }
+}
+
+pub fn rb_struct_field(a: u32, s: u32) -> u32 {
+    let mut total = a;
+    {
+        let mut c = Cursor::new(&mut total, s);
+        c.advance();
+        c.advance();
+    }
+    total.wrapping_mul(3)
+}
+
+pub struct Pair {
+    a: u32,
+    b: u32,
+}
+
+impl core::fmt::Debug for Pair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Pair").field("a", &self.a).field("b", &self.b).finish()
+    }
+}
+
+pub fn rb_debug_struct(a: u32, b: u32) -> String {
+    format!("{:?}", Pair { a, b })
+}

@@ -28,7 +28,7 @@ class R:
 def verify(path):
     r = R(open(path, "rb").read())
     if r.raw(4) != b"NMRX": raise Bad("magic")
-    if r.u8() != 2: raise Bad("version")
+    if r.u8() != 3: raise Bad("version")
     cname, ctype, ed = r.u(), r.u(), r.u()
     r.u8()  # overflow checks
     st = {}
@@ -141,6 +141,12 @@ def verify(path):
         if t == 1: TY()
         elif t == 2: K()
         else: raise Bad("term")
+    def sigr():
+        n_ty_ = r.u()
+        for _ in range(n_ty_): TY()
+        if r.u() != n_ty_: raise Bad("region lists")
+        for _ in range(n_ty_):
+            for _ in range(r.u()): r.u()
     def generics():
         r.u(); 
         for _ in range(r.u()):
@@ -154,7 +160,8 @@ def verify(path):
             if t == 0: r.u8(); D(); gargs()
             elif t == 1: D(); gargs(); gterm()
             elif t == 3: TY()
-            elif t in (2, 4, 5, 6, 7, 8): pass
+            elif t == 2: r.u(); r.u()
+            elif t in (4, 5, 6, 7, 8): pass
             else: raise Bad("clause")
     counts = {}
     # sections
@@ -322,7 +329,7 @@ def verify(path):
         D(); r.u8()
         if r.u8():
             r.u8(); r.u8(); S()
-            for _ in range(r.u()): TY()
+            sigr()
         generics(); SP()
         body_core()
     np = r.u(); counts["promoted"] = np
@@ -333,7 +340,7 @@ def verify(path):
         D()
         if r.u8():
             r.u8(); r.u8(); S()
-            for _ in range(r.u()): TY()
+            sigr()
         generics()
     if r.i != len(r.b): raise Bad("trailing bytes: %d of %d" % (r.i, len(r.b)))
     return dict(bytes=len(r.b), strings=n_str, spans=n_span, defs=n_def, types=n_ty, consts=n_const, allocs=n_alloc, statements=stm, terminators=term_, **counts)
