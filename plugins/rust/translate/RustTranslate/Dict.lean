@@ -45,6 +45,8 @@ def dictMethod? : String → Option (String × String)
   | "core::iter::traits::collect::IntoIterator" => some ("core::iter::traits::collect::IntoIterator", "into_iter")
   | "core::iter::traits::collect::FromIterator" => some ("core::iter::traits::collect::FromIterator", "from_iter")
   | "core::slice::index::SliceIndex" => some ("core::slice::index::SliceIndex", "index")
+  | "core::str::pattern::Pattern" => some ("core::str::pattern::Pattern", "into_searcher")
+  | "core::convert::From" => some ("core::convert::From", "from")
   | _ => none
 
 /-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
@@ -61,6 +63,8 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.Iter" _) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.Iter" _) [] _ => true
   | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
+  | "core::str::pattern::Pattern", .arrow _ [] (.adt "rust.std.h.Pat" []) => true
+  | "core::convert::From", .arrow _ [] _ => true
   | _, _ => false
 
 /-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
@@ -94,6 +98,8 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none
     match implMethodByKey x.w trait m key with
     | some ii =>
       if x.w.heapBodies.contains ii.path then refuse "call:model-dictionary" (trait ++ " threads the heap")
+      -- `Default` is the value: the impl's `default` takes `unit`
+      else if m == "default" then pure (B.app (B.ref (defName ii) []) (B.lit (.lit .unit)))
       else pure (B.ref (defName ii) [])
     | none => refuse "call:model-dictionary" (trait ++ " at " ++ self.fmt)
   | none =>

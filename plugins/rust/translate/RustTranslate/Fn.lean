@@ -758,11 +758,148 @@ partial def matchTy (pat t : NTy) (σ : List (Nat × NTy)) : Option (List (Nat �
     else none
   | _, _ => if pat.fmt == t.fmt then some σ else none
 
+/-! ## Dictionaries from the Rust types of a bound (WG-6519)
+
+The kernel type of a dictionary's self does not say which impl it is: `Vec<T>`, `VecDeque<T>` and arrays are all `array T`,
+and `From` needs the source type too.  The bound's Rust types, taken from the call's generic arguments, pick it. -/
+
+/-- The Rust type (an index into the caller's table) that a callee-record type stands for at this call: a type parameter
+of the callee is the call's generic argument; any other type is not known in the caller's table. -/
+def boundArg (cv2 : CV) (targs : List GArg) (g : GArg) : Option Nat :=
+  match g with
+  | .ty ix =>
+    match cv2.tys[ix]? with
+    | some (.param i _) => match targs[i]? with
+      | some (.ty t) => some t
+      | _ => none
+    | _ => none
+  | _ => none
+
+/-- The `i`-th type argument of a Rust type (through references), or the `i`-th component of a tuple. -/
+def rustArg (cv : CV) (ix : Nat) (i : Nat) : Option Nat :=
+  match cv.tys[ix]? with
+  | some (.ref _ t) => match cv.tys[t]? with
+    | some (.adt _ a) => (a.filterMap fun g => match g with | .ty t => some t | _ => none)[i]?
+    | some (.tuple ts) => ts[i]?
+    | _ => none
+  | some (.adt _ a) => (a.filterMap fun g => match g with | .ty t => some t | _ => none)[i]?
+  | some (.tuple ts) => ts[i]?
+  | _ => none
+
+/-- The standard type a Rust type is (through references), by the last segment of its path (`Vec`, `Option`, `String`,
+...), or `Tuple2`/`Tuple3`/`unit` for tuples: the `<Head>` of the helper dictionaries (std `NAMING.md`). -/
+def stdHead (cv : CV) : Nat → Nat → Option String
+  | 0, _ => none
+  | fuel + 1, ix =>
+    match cv.tys[ix]? with
+    | some (.ref _ t) => stdHead cv fuel t
+    | some (.adt d _) =>
+      match cv.defs[d]? with
+      | some di => if di.cls == 2 || di.cls == 3 then (di.path.splitOn "::").getLast? else none
+      | none => none
+    | some (.tuple []) => some "unit"
+    | some (.tuple ts) => if ts.length == 2 then some "Tuple2" else if ts.length == 3 then some "Tuple3" else none
+    | _ => none
+
+/-- Rebuild curried arrows. -/
+def arrowsTy (doms : List NTy) (ret : NTy) : NTy := doms.foldr (fun a acc => .arrow a [] acc) ret
+
+/-- The dictionary of the bound `tr` at the model domain `dom`, with the Rust types `rargs` of the bound's arguments (self
+first) where the call gives them.
+
+* `From` between the same Rust type is the blanket `impl<T> From<T> for T`: the identity.
+* At a standard type (`Vec`, `Option`, `String`, `BTreeMap`, tuples, ...), for `FromIterator` and `Default`, it is the helper
+  `rust.std.h.dict.<Trait>.<method>@<Head>` (`models/93_collect.nm`), at the type arguments found by unifying the helper's
+  type with `dom`; the helper's leading dictionaries (the inner collection's `FromIterator` of `@Option` and `@Result`, the
+  key's `Ord` of `@BTreeMap` and `@BTreeSet`, the elements' `Default` of `@Box` and the tuples) are made the same way at the
+  Rust type arguments.  `FromIterator` into a `String` is `@String` from `char` and `@String<str>` from strings.
+* At a type of the workspace, `From` is the impl whose trait argument is the source type.
+* Otherwise the kernel-type rules of `dictFor` apply. -/
+def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs : List (Option Nat)) : Nat → Tr B
+  | 0 => dictFor x tr dom method
+  | fuel + 1 => do
+    let cv := x.cv
+    let self? : Option Nat := rargs.head?.join
+    let (trait, m0) ← (dictMethod? tr).elim (refuse "call:model-dictionary" tr) pure
+    let m := method.getD m0
+    let short := ((trait.splitOn "::").getLast?).getD trait
+    -- `From<T> for T`
+    if trait == "core::convert::From" then
+      match self?, (rargs[1]?).join, dom with
+      | some a, some b, .arrow src [] _ =>
+        if showTy x 12 a == showTy x 12 b then return B.fnNamed 3000210 src src (B.var 3000210)
+      | _, _, _ => pure ()
+    -- a standard type: the helper at its head
+    -- `From` at a standard type goes through the impl's own model (its bounds lead), not a helper: refused below
+    let head? : Option String := if trait == "core::convert::From" then none else self?.bind fun s => stdHead cv 6 s
+    let helperName? : Option String := head?.map fun h =>
+      let h := if trait == "core::iter::traits::collect::FromIterator" && h == "String" then
+          (match dom with
+           | .arrow (.adt "rust.std.h.Iter" [it]) [] _ => if it.fmt == Noema.Ty.char.fmt then "String" else "String<str>"
+           | _ => h)
+        else h
+      "rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ h
+    match helperName?.bind fun n => (x.w.models.get? n).map (n, ·) with
+    | some (name, ms) =>
+      let (hdoms, hret) := uncurryTy ms.ty
+      let (ddoms, _) := uncurryTy dom
+      if hdoms.length < ddoms.length then refuse "call:model-dictionary" (name ++ ": arity") else
+      let k := hdoms.length - ddoms.length
+      let σ ← (matchTy (arrowsTy (hdoms.drop k) hret) dom []).elim
+        (refuse "call:model-dictionary" (name ++ " at " ++ dom.fmt)) pure
+      let mts := (List.range ms.tparams.length).map fun i => (σ.lookup i).getD Noema.Ty.unit
+      let leads := (hdoms.take k).map (Noema.Ty.subst mts)
+      let mut ds : List B := []
+      let mut i := 0
+      for ld in leads do
+        let sub : Option (String × Option Nat) := match ld with
+          | .arrow (.adt "rust.std.h.Iter" _) [] _ => some ("core::iter::traits::collect::FromIterator", self?.bind (rustArg cv · 0))
+          | .arrow a [] (.arrow _ [] (.adt n [])) =>
+            if n == cmpOrderingName then some ("core::cmp::Ord", self?.bind (rustArg cv · 0)) else
+            let _ := a
+            none
+          | _ =>
+            if trait == "core::default::Default" then some ("core::default::Default", self?.bind (rustArg cv · i)) else none
+        match sub with
+        | some (t2, r2) => ds := ds ++ [← dictAt x t2 ld none [r2] fuel]
+        | none => refuse "call:model-dictionary" (name ++ ": leading dictionary " ++ ld.fmt)
+        i := i + 1
+      pure (B.appN (B.ref name mts) ds)
+    | none =>
+      -- a workspace type: `From` is the impl whose trait argument is the source
+      if trait == "core::convert::From" then
+        match self?, (rargs[1]?).join with
+        | some a, some b =>
+          let sk := showTy x 12 a
+          let bk := showTy x 12 b
+          let mut found : Option DefInfo := none
+          for c2 in x.w.crates do
+            let t2 : TCtx := { x with cv := c2 }
+            for im in c2.impls do
+              match im.traitRef with
+              | some trf =>
+                if ((c2.def? trf.trait).map (·.path)) == some trait && im.generics.params.isEmpty &&
+                    showTy t2 12 im.selfTy == sk &&
+                    (match trf.args.reverse.head? with | some (.ty ti) => showTy t2 12 ti == bk | _ => false) then
+                  for it in im.items do
+                    match c2.def? it.def_ with
+                    | some ii => if ii.path.endsWith "::from" then found := some ii
+                    | none => pure ()
+              | none => pure ()
+          match found with
+          | some ii =>
+            if x.w.heapBodies.contains ii.path then refuse "call:model-dictionary" (trait ++ " threads the heap")
+            else pure (B.ref (defName ii) [])
+          | none => refuse "call:model-dictionary" (trait ++ " from " ++ bk ++ " to " ++ sk)
+        -- without the Rust types of the bound the kernel types cannot say which `From` it is
+        | _, _ => refuse "call:model-dictionary" (trait ++ " at " ++ dom.fmt)
+      else dictFor x tr dom method
+
 /-- A call of a standard-library item that has a model: the model's type arguments (found by matching the model's
 type against the types of the arguments and the result), the dictionaries for the item's trait bounds, then the
 arguments.  `none` when the library has no model for the item. -/
 def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy) (es : List B)
-    (suffix : String := "") : Tr (Option B) := do
+    (suffix : String := "") (targs : List GArg := []) : Tr (Option B) := do
   match x.t.w.models.get? (defName di ++ suffix) with
   | none => pure none
   | some ms =>
@@ -783,27 +920,37 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
     let ddoms := (doms.take d).map (Noema.Ty.subst mts)
     -- the dictionaries, in the order of the item's trait bounds
     let cc : TCtx := x.t
-    let preds : List String ← do
+    let preds : List (String × List (Option Nat)) ← do
       match x.t.w.calleeRec.get? di.path with
       | none => pure []
       | some l =>
         match (x.t.w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map fun r => (cv, r) with
         | some (cv, r) =>
           pure (r.generics.preds.filterMap fun p => match p with
-            | .trait 0 tr _ => (cv.def? tr).map (·.path) |>.bind fun tp => (dictMethod? tp).map fun _ => tp
+            | .trait 0 tr gs => (cv.def? tr).map (·.path) |>.bind fun tp =>
+              (dictMethod? tp).map fun _ => (tp, gs.map (boundArg cv targs))
             | _ => none)
         | none => pure []
     let _ := cc
     let mut dicts : List B := []
     let mut j := 0
-    for tp in preds do
+    for (tp, rargs) in preds do
       match ddoms[j]? with
       | some dom =>
-        if dictShape tp dom then
+        -- `From`'s shape (`S -> T`) is any arrow: it takes a dictionary slot only when the bound's Rust types give it
+        let fits := if tp == "core::convert::From" then
+            (match rargs with
+             | [some a, some b] =>
+               match valTyIx x.t 64 a, valTyIx x.t 64 b, dom with
+               | .ok ta, .ok tb, .arrow d [] c => d.fmt == tb.fmt && c.fmt == ta.fmt
+               | _, _, _ => false
+             | _ => false)
+          else dictShape tp dom
+        if fits then
           -- `slice::get` takes the `get` of the index trait, the indexing operators the `index`
           let meth := if tp == "core::slice::index::SliceIndex" && di.path.endsWith "::get_mut" then some "get_mut"
             else if tp == "core::slice::index::SliceIndex" && di.path.endsWith "::get" then some "get" else none
-          dicts := dicts ++ [← dictFor x.t tp dom meth]
+          dicts := dicts ++ [← dictAt x.t tp dom meth rargs 4]
           j := j + 1
       | none => pure ()
     if j < d then refuse "call:model-dictionary" s!"{di.path}: {d - j} of {d} dictionaries"
@@ -975,7 +1122,7 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
   let outIdx := (List.range args.length).filter fun k => isOut.getD k false && !(kinds.getD k false)
   let outVals := outIdx.map fun k => vtys.getD k Noema.Ty.unit
   let retTy := NTy.tuple (dt :: outVals ++ [heapTy])
-  let some mexp ← modelCall x di (atys ++ [heapTy]) (some retTy) (es ++ [hFinal]) "@heap"
+  let some mexp ← modelCall x di (atys ++ [heapTy]) (some retTy) (es ++ [hFinal]) "@heap" targs
     | refuse "call:model-mismatch" (di.path ++ "@heap")
   let m := outIdx.length + 2
   let rNames := (List.range m).map (3000600 + ·)
@@ -1166,7 +1313,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         let keptComps := ((ents.zip mutArgs).filter fun (k, _) => keep.contains k).map (·.2)
         let keptTys := keep.map fun k => atys.getD k Noema.Ty.unit
         let bkTy ← localTy x (x.pseudoBase + bi)
-        let some e ← modelCall x di atys (some (NTy.tuple (dt :: bkTy :: keptTys))) es
+        let some e ← modelCall x di atys (some (NTy.tuple (dt :: bkTy :: keptTys))) es "" targs
           | refuse "call:model-mismatch" (di.path ++ ": (referent, back)")
         pure { expr := e, comps := [[(⟨x.pseudoBase + bi, []⟩, id)]] ++ keptComps }
       else
@@ -1218,7 +1365,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let isH := x.t.w.heapBodies.contains di.path
       if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
       let atys ← args.mapM fun o => do valTyIx x.t 64 (← opTy x o)
-      let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es else pure none
+      let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es "" targs else pure none
       match viaModel with
       | some e => pure (plain e)
       | none =>

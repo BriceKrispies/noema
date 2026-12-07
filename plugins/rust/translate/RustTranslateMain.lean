@@ -412,6 +412,50 @@ def reachCmd (out : String) (entries : String) (files : List String) : IO UInt32
   for (k, c) in (sortedCounts details).take 80 do IO.println s!"    {c} {k}"
   return 0
 
+/-- The callee record of a def (signature and flattened bounds), as the translation reads it. -/
+def calleeCmd (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  match w.calleeRec.get? path with
+  | none => IO.println s!"no callee record for {path}"; return 1
+  | some l =>
+    match (w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map (cv, ·) with
+    | none => return 1
+    | some (cv, r) =>
+      let t : TCtx := { w, cv }
+      IO.println s!"crate {cv.name}; params {r.generics.parentCount} parents + {r.generics.params.length}"
+      match r.sig with
+      | some sg => IO.println s!"sig {(sg.tys.map (showTy t 6)).toString}"
+      | none => IO.println "no sig"
+      for p in r.generics.preds do
+        match p with
+        | .trait pol d args =>
+          IO.println s!"  trait {pol.val} {((cv.def? d).map (·.path)).getD "?"} {(args.map fun g => match g with | .ty ti => showTy t 6 ti | _ => "_").toString}"
+        | .proj d args tm =>
+          IO.println s!"  proj {((cv.def? d).map (·.path)).getD "?"} {(args.map fun g => match g with | .ty ti => showTy t 6 ti | _ => "_").toString} = {match tm with | .ty ti => showTy t 6 ti | _ => "_"}"
+        | _ => IO.println "  other"
+      match w.models.get? ("rust.std." ++ path) with
+      | some m => IO.println s!"model {m.tparams} : {m.ty.fmt}"
+      | none => IO.println "no model"
+      return 0
+
+/-- Every refusal of the bodies at the given paths (comma separated), with its detail: what stops each one. -/
+def whyCmd (paths : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for p in paths.splitOn "," do
+    match bodyAt? w p with
+    | none => IO.println s!"{p}: no body"
+    | some (cv, _, _, _, _) =>
+      let t : TCtx := { w, cv }
+      match w.body.get? p with
+      | some l => match cv.bodies[l.idx]? with
+        | some b =>
+          let o := translateBody t b
+          IO.println s!"{p}: {o.refusals.length} refusals"
+          for r in o.refusals do IO.println s!"    {r.name}: {r.detail}"
+        | none => pure ()
+      | none => IO.println s!"{p}: promoted"
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   let args ← match args with
     | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
@@ -429,6 +473,7 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | "stdtypes" :: files => stdTypesCmd files
   | "defs" :: sub :: files => defsCmd sub files
+  | "why" :: "--bodies" :: paths :: files => whyCmd paths files
   | "why" :: p :: files => whyNonFree p files
   | "cells" :: files => cells files
   | "sets" :: files => sets files
@@ -436,5 +481,6 @@ def main (args : List String) : IO UInt32 := do
   | "show" :: path :: files => showFn path files
   | "corpus-plan" :: out :: files => corpusPlan out files
   | "reach" :: out :: entries :: files => reachCmd out entries files
+  | "callee" :: path :: files => calleeCmd path files
   | "corpus-run" :: plan :: files => corpusRun plan files
   | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2
