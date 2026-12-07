@@ -1,0 +1,14 @@
+{
+  "slug": "rust-fee-cfg-per-target-alloc",
+  "title": "wasm allocator exports exist only under cfg(target_arch = wasm32)",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "crates/fees/src/lib.rs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "quarry_alloc and quarry_free are compiled only for wasm32. The native cdylib and rlib do not have them, so a reader that ignores cfg attributes will attribute wasm-only symbols to every target."
+}

@@ -123,7 +123,8 @@ def InputCaptureTy : TypeId := "host.InputCapture"
 
 /-- `host.FileRead(path, ranged, offset, length, limit)` (WG-6308): read a file named by a native path
 (absolute or relative to the process's working directory, never normalised by the host).  `ranged` 0
-reads the whole file; `ranged` 1 reads exactly `length` bytes at `offset` (u64 each).  A read of more
+reads the whole file; `ranged` 1 reads exactly `length` bytes at `offset` (u64 each).  `ranged` 3 is `ranged` 1 read
+into a new native block, answered as the block's address (8 little-endian bytes).  A read of more
 than `limit` bytes (a whole file longer than it, or a range longer than it) is not performed. -/
 def FileReadTy : TypeId := "host.FileRead"
 /-- `host.FileWrite(path, data, from, len, mode, offset, parents)`: write `data[from, from + len)`.

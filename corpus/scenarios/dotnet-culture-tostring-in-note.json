@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-culture-tostring-in-note",
+  "title": "Culture-sensitive double.ToString stored in a maintenance note",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Rules/LaserHoursRule.cs"
+  ],
+  "category": "numeric",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "The decimal separator of the host culture decides the stored text, so the same run on two machines writes different rows."
+}

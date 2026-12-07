@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-swallowed-rule-load-exception",
+  "title": "Exception from rule loading swallowed without a trace",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "A rule that fails to load is reported as written 0 with no reason kept, so a broken rules assembly looks like an idle one."
+}

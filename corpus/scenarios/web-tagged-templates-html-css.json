@@ -1,0 +1,17 @@
+{
+  "slug": "web-tagged-templates-html-css",
+  "title": "html and css tagged template literals embed markup and stylesheets in JavaScript strings",
+  "languages": [
+    "typescript",
+    "html",
+    "css"
+  ],
+  "files": [
+    "web/src/templates.ts",
+    "web/src/elements/tool-card.ts"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "html`...` and css`...` are ordinary function calls whose strings are markup and CSS. The css result is a constructable stylesheet adopted by a shadow root, so the CSS never appears in a stylesheet file."
+}

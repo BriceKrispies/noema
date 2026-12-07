@@ -1,0 +1,10 @@
+{
+  "slug": "cross-data-settings-three-readers",
+  "title": "The settings table is read by three languages, each parsing the text its own way",
+  "languages": ["rust", "csharp", "typescript", "python", "sql"],
+  "files": ["db/schema.sql", "db/seeds/settings.csv", "tools/seed.py", "web/src/generated/api-types.ts", "CONTRACT.md"],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "Every value is text. feature.flags is JSON text the frontend parses, fees.weekend_days is a comma list it splits into numbers, and maintenance.rules is a semicolon list of assembly-qualified type names that C# resolves by reflection. The server echoes the same text unchanged. An ingestor that gives the setting one type, or that treats the value as a single string, misreads three of the five keys."
+}

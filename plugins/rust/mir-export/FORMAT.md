@@ -1,4 +1,4 @@
-# NMRX v2: the Rust MIR export format (Task-ID: WG-6417)
+# NMRX v3: the Rust MIR export format (Task-ID: WG-6417; version 3: WG-6441)
 
 The exporter is a rustc driver on `nightly-2026-04-16-x86_64-pc-windows-msvc`. It runs after type
 checking and borrow checking (an erroring crate is never exported) and writes one blob and one census
@@ -22,8 +22,8 @@ every blob that breaks a rule below. Every blob under `work/out/` decodes with i
 - No unordered container is iterated while writing. Items are written sorted by their unique path
   (section 3.3), then by `DefId` index. Two runs give identical bytes (checked with sha256, see the
   task report).
-- Regions (lifetimes) are erased everywhere. A lifetime generic argument is kept as a placeholder so
-  argument lists keep their arity.
+- Regions (lifetimes) are erased in the types table and in bodies. A lifetime generic argument is kept as a
+  placeholder so argument lists keep their arity. Version 3 adds the regions of signatures (section 3.8).
 - All spans are call-site spans: a span inside a macro expansion is exported as the span of the macro
   call. File names are the paths cargo gave rustc, relative to the workspace root.
 - Index kinds below: `str` (strings table), `span`, `def`, `ty`, `const`, `alloc`, `local`, `block`,
@@ -35,7 +35,7 @@ every blob that breaks a rule below. Every blob under `work/out/` decodes with i
 
 ```
 magic        4 bytes  "NMRX"
-version      u8       2
+version      u8       3
 crate_name   str
 crate_type   str      "lib", "bin", ...
 edition      str      "2021", ...
@@ -147,9 +147,29 @@ count of own params, each: kind:u8 then payload, index, name:str
 count of where-clauses, each: tag, payload
     0 trait: polarity:u8 (0 positive, 1 negative), def, args
     1 projection: def, args, term
-    2 region outlives, 4 const arg has type, 5 well-formed, 6 const evaluatable, 7 host effect, 8 unstable feature: no payload
+    2 region outlives: a, b (region ids of 3.8; `a: b`), 4 const arg has type, 5 well-formed, 6 const evaluatable, 7 host effect, 8 unstable feature: no payload
     3 type outlives: ty
 ```
+
+### 3.8 Signature regions (version 3)
+Every signature record (a body's, a callee's: `unsafe`, `c_variadic`, `abi`, the input and output types) is followed by
+the regions of its types, because the types table erases them and the borrow structure of a call (which result
+holds a borrow of which argument) is read from them:
+```
+count (the number of types of the signature, inputs then output)
+per type: count, then a region id per region slot
+```
+The slots of a type are listed in pre-order over the exported type tree: a reference is one slot (its region), then
+the slots of its referent; an ADT, fn item, closure, coroutine or alias lists its arguments in order, a lifetime
+argument being one slot and a type argument the slots of that type; array, slice, pattern and raw pointer list the
+element; a tuple its elements; `dyn` the arguments of its predicates (and of a projection's type term) in order; a fn
+pointer lists the slots of its inputs and output, every one with id 1. Other types have none.
+
+A region id is a LEB128 integer: `0` is `'static`; `2 + 2i` is the early-bound parameter with index `i` (the
+`index` of the lifetime parameter in the generics record, so the same name in a where-clause of 3.7); `3 + 2v` is the
+late-bound variable `v` of the signature's own binder (each elided lifetime and each `for<'a>` lifetime has its own
+number; two slots with the same id are one lifetime); `1` is any other region. A region outlives where-clause
+(3.7 tag 2) carries the ids of the two sides, `a: b`.
 
 ## 4. Item records
 
@@ -175,7 +195,8 @@ has_default:bool.
 ```
 def, kind:u8 (the def-kind code: 11 fn, 17 assoc fn, 30 closure, 12/18 const, 14/15 static, 23/24 anon/inline const)
 has_signature:u8        1 for fns and assoc fns (not closures)
-  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output
+  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output,
+        then the region lists of 3.8
 generics
 span                    of the item
 arg_count
@@ -318,7 +339,8 @@ record is
 ```
 def             def     the callee
 has_signature   u8      1 for fns, assoc fns and constructors
-  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output
+  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output,
+        then the region lists of 3.8
 generics        as section 3.7, but flattened
 ```
 The flattened generics are `parent_count` and the parameters of the whole parent chain followed by the item's

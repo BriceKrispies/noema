@@ -1731,17 +1731,18 @@
    ["standard-library items called by the corpus are test stand-ins (StdStandIn), pending the models of WG-6442; string stand-ins handle ASCII white space only",
     "the Rust side runs a patched copy of the workspace with wrappers appended; function bodies are untouched"],
    "capability":
-   "Per-function agreement of translated Rust functions with the Rust build: 62 non-generic functions, 2,546 fixed-seed cases, run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)"},
+   "Per-function agreement of translated Rust functions with the Rust build: 162 non-generic functions, 7,936 fixed-seed cases (with the standard-library models linked, including closures that write their captures through the heap-threading variants and returned `&mut` as place aliases), run under the sandbox on both sides with identical output (scripts/rusttranslate-agreement.sh, plugins/rust/translate/harness/AGREEMENT.tsv)"},
   {"status": "partial",
    "source": "WG-6442.json",
    "modules": ["plugins/rust/std/models"],
    "limitations":
-   ["98.1% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.6% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
+   ["98.7% of the 75551 call sites of the 1023 census items are modelled, 0.3% are provided by the translation (cells and the heap), 1.0% are named refusals, no called item is pending (plugins/rust/std/COVERAGE.md)",
     "Calls follow the translation's in-out convention (result first, then the final value of each &mut parameter) and rust.tuple types",
     "Trait bounds are explicit dictionary arguments passed by the translation (plugins/rust/std/NAMING.md); type arguments are found by the translation by unification",
     "Debug for str and char, f32/f64 formatting, Unicode case mapping and is_alphanumeric need tables or a float formatting primitive (plugins/rust/std/CORE-PROPOSALS.md)",
     "Models are checked by the kernel checker and by agreement tests, not proven",
-    "Returned &mut (deref_mut, get_mut, index_mut, iter_mut, the entry API) and the DebugStruct/DebugTuple builders wait for the translation's place lowering"],
+    "Returned &mut is modelled as (referent, back) pairs (get_mut, last_mut, iter_mut, Option::as_mut, the BTreeMap entry API, values_mut, the Debug builders); deref_mut and index_mut are the translation's place lowering, Rc::make_mut and Option::iter_mut are refused; an IterMut has no adapters and an Entry is not an enum",
+    "Dictionaries at generic std types (Default, FromIterator, From at Vec, VecDeque, Option, Result, String, BTreeMap, BTreeSet, Box, Rc, Arc, tuples) and Range, RangeInclusive and RangeFrom as iterators are helpers named in plugins/rust/std/NAMING.md; HashMap::from_iter is not modelled (Iter has no size_hint)"],
    "capability":
    "Rust standard-library models as Noema definitions (Option, Result, integers, Vec, slices, str, String, iterators, comparison and conversion traits, BTreeMap/BTreeSet, smart pointers, chars, byte conversions, deques)"},
   {"status": "implemented",
@@ -1760,7 +1761,7 @@
    ["No float formatting, no Debug for str or char, no debug_list/debug_map",
     "Named placeholders use the template encoding of the 2026-06 nightly"],
    "capability":
-   "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders"},
+   "fmt::format template interpreter, Formatter padding and integer, bool, char and str formatting, derived Debug builders and the DebugStruct/DebugTuple builders"},
   {"status": "implemented",
    "source": "WG-6442.json",
    "modules":
@@ -1808,6 +1809,6 @@
    "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 218,
-  "exported_theorems": 1952,
-  "constants_audited": 39985}}
+  "modules_audited": 231,
+  "exported_theorems": 1956,
+  "constants_audited": 41289}}

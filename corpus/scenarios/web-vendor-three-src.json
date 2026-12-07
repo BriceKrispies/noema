@@ -1,0 +1,15 @@
+{
+  "slug": "web-vendor-three-src",
+  "title": "the whole three source tree is vendored unchanged",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/vendor/three/src/Three.js",
+    "web/vendor/three/LICENSE"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Hundreds of ES module files with relative imports form one library. Ingestion must treat them as vendored code, with their license file, and not as project code to be judged."
+}

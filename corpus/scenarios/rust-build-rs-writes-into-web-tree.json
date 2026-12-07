@@ -1,0 +1,17 @@
+{
+  "slug": "rust-build-rs-writes-into-web-tree",
+  "title": "build.rs writes a TypeScript file into the frontend tree",
+  "languages": [
+    "rust",
+    "typescript"
+  ],
+  "files": [
+    "server/build.rs",
+    "web/src/generated/api-types.ts",
+    "server/src/api_types.rs"
+  ],
+  "category": "codegen",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "build.rs parses api_types.rs as text and writes into web/src, outside OUT_DIR, only when the bytes differ. An ingestor must see that the generated file is a committed artifact produced by a build script, and that a rebuild must reproduce it byte for byte, header comments included."
+}

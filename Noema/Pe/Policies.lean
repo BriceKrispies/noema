@@ -114,6 +114,7 @@ def cBackendExecutorAllow : List String :=
    "MultiByteToWideChar", "PeekMessageW", "RegisterClassExW", "RegisterRawInputDevices", "ReleaseDC",
    "ReleaseSRWLockExclusive", "ScreenToClient", "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx",
    "SetProcessDpiAwarenessContext", "SetWindowLongPtrW", "SetWindowPos", "SetWindowTextW", "ShowCursor",
+   "CreateFileMappingW", "MapViewOfFile", "GetFileSizeEx", "ReadFile",
    "SleepConditionVariableSRW", "StretchDIBits", "TranslateMessage", "WakeConditionVariable",
    "WideCharToMultiByte", "__acrt_iob_func", "_close", "_commit", "_errno", "_fileno", "_findclose", "_findfirst64",
    "_findnext64", "_fseeki64", "_ftelli64", "_open", "_open_osfhandle", "_setmode", "_stat64", "_strdup",
@@ -145,6 +146,8 @@ def noemaExecutorExtra : List String :=
    "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr",
    "_findfirst64", "_findnext64", "_findclose", "_strdup", "freopen", "qsort", "strncmp", "strncpy", "longjmp",
    "GetCurrentProcess", "QueryPerformanceFrequency", "K32GetProcessMemoryInfo",
+   -- WG-6448: world files mapped read-only once (the unchanged authority check first), prefetched by a thread
+   "CreateFileMappingW", "MapViewOfFile", "_timespec64_get",
    -- WG-6448: ranged file reads straight into the program's block (after the unchanged authority check)
    "GetFileSizeEx", "ReadFile"]
 

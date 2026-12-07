@@ -14,7 +14,7 @@ and has no representation of its own:
 |---|---|
 | `&T`, `T` free of interior mutability | the value of `T` |
 | `&T`, `T` with interior mutability (`Cell`, `RefCell`, atomics, locks, `UnsafeCell`) | `Cell`, `RefCell`, `Ref`, `RefMut` with a closed content type: a cell id into the heap (below); `Rc`/`Arc` are the shared value. Atomics, locks, `UnsafeCell`, generic content (`type:cell-generic`): refused |
-| `&mut T` | in-out parameter plus a static home (the place it borrows); a `&mut` from `RefMut::deref_mut` has the cell as home. Stored/returned/nested shapes the analysis cannot place: refused (`type:mut-reference`, `call:returned-reference`, `place:mut-reference-alias`, `call:fnmut-argument`) |
+| `&mut T` | in-out parameter plus a static home (the place it borrows); a `&mut` from `RefMut::deref_mut` has the cell as home. A `&mut` a call derives from an argument (`get_mut`, `last_mut`, `iter_mut`, the entry API, the `Debug` builders) is the model's `(referent, back)`: `back` is kept and applied whenever the result is written; a struct built from `&mut` parameters holds the places they borrow. Shapes the analysis cannot place: refused (`call:returned-reference`, `place:mut-reference-alias`, `call:fnmut-argument`) |
 | `*const T`, `*mut T`, `&raw`, pointer arithmetic, `transmute` | refused (`type:raw-pointer`, `rvalue:raw-pointer`, `place:deref-raw-pointer`, ...) |
 | statics, thread-locals | refused (`item:static`, `rvalue:thread-local`) |
 | `Box<T>`, `Rc<T>`, `Vec<T>`, ... | standard-library models (WG-6442); the translation only calls `rust.std.<path>` |

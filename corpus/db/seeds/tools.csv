@@ -1,0 +1,12 @@
+﻿id,name,tool_class,location,retired,widget,photo
+1,Soldering station,0,Electronics bench,0,basic-card,
+2,Vinyl plotter,1,Print room,0,,
+3,Bandsaw,2,Bay B,0,heavy-gauge,
+4,Laser cutter 60W,3,Lab room 2,0,laser-panel,
+5,Heat gun,0,Electronics bench,0,ghost-widget,
+6,Cordless drill,1,Bay A,0,basic-card,tool-photos/drill.png
+7,Table saw,2,Bay B,0,,
+8,MIG welder,3,Bay C,0,heavy-gauge,
+9,Pillar drill,0,Bay A,0,heavy-gauge,
+10,Laser cutter 40W (old),3,Lab room 1,1,laser-panel,
+11,3D printer (Prusa),1,Print room,0,ghost-widget,

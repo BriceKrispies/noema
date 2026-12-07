@@ -1,0 +1,15 @@
+{
+  "slug": "web-css-layers-import-nesting",
+  "title": "cascade layers, an @import with a layer, and native nesting",
+  "languages": [
+    "css"
+  ],
+  "files": [
+    "web/styles/layers.css",
+    "web/styles/base.css"
+  ],
+  "category": "embedding",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "@import url(...) layer(base) places an imported stylesheet in a named cascade layer, and nested rules use the & selector. The effective cascade depends on the layer order declared once at the top."
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "rust-static-mut-request-counter",
+  "title": "static mut request counter written from middleware",
+  "languages": [
+    "rust"
+  ],
+  "files": [
+    "server/src/main.rs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": true,
+  "intentionalBadPractice": true,
+  "whyHard": "REQUESTS is a static mut incremented with unsafe in a middleware and read in pages::page. Access is unsynchronised, so concurrent requests can lose increments. Ingestion should record the unsafe block and the data race, not treat the counter as safe."
+}

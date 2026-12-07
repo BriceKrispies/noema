@@ -1,0 +1,15 @@
+{
+  "slug": "rust-booking-half-open-overlap",
+  "title": "overlap is half-open, so touching bookings are allowed",
+  "languages": [
+    "rust",
+    "sql"
+  ],
+  "files": [
+    "server/src/booking.rs"
+  ],
+  "category": "numeric",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The overlap check compares stored timestamp strings with starts_at < new endsAt and ends_at > new startsAt. Touching ends do not clash, but a check written with <= or >= refuses the adjacent slot with 409 -10. Stored text compares correctly only because every timestamp is validated to the exact format first."
+}

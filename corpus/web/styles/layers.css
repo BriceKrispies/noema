@@ -1,0 +1,24 @@
+@layer reset, base, components, widgets;
+@import url("base.css") layer(base);
+@import url("widgets.css") layer(widgets) supports(display: grid);
+
+@layer components {
+  .tool-list {
+    display: grid;
+    gap: var(--gap, 0.5rem);
+
+    & > li {
+      padding: 0.5rem;
+
+      &:has(.tool-card[data-state="busy"]) {
+        opacity: 0.9;
+      }
+    }
+  }
+
+  .reserve-form {
+    display: grid;
+    gap: 0.5rem;
+    max-width: 28rem;
+  }
+}

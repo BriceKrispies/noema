@@ -355,7 +355,8 @@ instance : Dc Param.enc Param.dec where law := by rt [Param.enc, Param.dec]
 inductive Pred where
   | trait (polarity : Fin 2) (d : Ix) (args : List GArg)
   | proj (d : Ix) (args : List GArg) (t : Term)
-  | regionOutlives
+  /-- `a: b`, region ids as `FORMAT.md` 3.8 -/
+  | regionOutlives (a b : Nat)
   | tyOutlives (t : Ix)
   | constArgHasType
   | wellFormed
@@ -366,7 +367,7 @@ inductive Pred where
 def Pred.enc : Pred → ByteArray
   | .trait p d a => byteE 0 ++ finE p ++ lebE d ++ listE GArg.enc a
   | .proj d a t => byteE 1 ++ lebE d ++ listE GArg.enc a ++ Term.enc t
-  | .regionOutlives => byteE 2
+  | .regionOutlives a b => byteE 2 ++ lebE a ++ lebE b
   | .tyOutlives t => byteE 3 ++ lebE t
   | .constArgHasType => byteE 4
   | .wellFormed => byteE 5
@@ -378,7 +379,7 @@ def Pred.dec : D Pred := do
   match (← byteD) with
   | 0 => do let p ← finD 2; let d ← lebD; let a ← listD GArg.dec; pure (.trait p d a)
   | 1 => do let d ← lebD; let a ← listD GArg.dec; let t ← Term.dec; pure (.proj d a t)
-  | 2 => pure .regionOutlives
+  | 2 => do let a ← lebD; let b ← lebD; pure (.regionOutlives a b)
   | 3 => do let t ← lebD; pure (.tyOutlives t)
   | 4 => pure .constArgHasType
   | 5 => pure .wellFormed
@@ -1104,22 +1105,25 @@ def Block.dec : D Block := do
 
 instance : Dc Block.enc Block.dec where law := by rt [Block.enc, Block.dec]
 
-/-- A function's signature: unsafe, C-variadic, ABI (string), the input and output types. -/
+/-- A function's signature: unsafe, C-variadic, ABI (string), the input and output types, and (version 3, `FORMAT.md`
+3.8) the region ids of the slots of each of those types. -/
 structure Sig where
   unsafe_ : Bool
   variadic : Bool
   abi : Ix
   tys : List Ix
+  regions : List (List Nat)
 
 def Sig.enc (s : Sig) : ByteArray :=
-  boolE s.unsafe_ ++ boolE s.variadic ++ lebE s.abi ++ listE lebE s.tys
+  boolE s.unsafe_ ++ boolE s.variadic ++ lebE s.abi ++ listE lebE s.tys ++ listE (listE lebE) s.regions
 
 def Sig.dec : D Sig := do
   let unsafe_ ← boolD
   let variadic ← boolD
   let abi ← lebD
   let tys ← listD lebD
-  pure { unsafe_, variadic, abi, tys }
+  let regions ← listD (listD lebD)
+  pure { unsafe_, variadic, abi, tys, regions }
 
 instance : Dc Sig.enc Sig.dec where law := by rt [Sig.enc, Sig.dec]
 

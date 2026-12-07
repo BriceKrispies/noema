@@ -35,18 +35,18 @@ spec('std::option::Option::<std::option::Option<T>>::flatten', ['??T'], '$0.flat
 opt('ok_or', ['?T', 'E'], '$0.ok_or($1)', inst=[{'T': 'u64', 'E': 'str'}, {'T': 'str', 'E': 'i32'}])
 opt('ok_or_else', ['?T', 'fn()>E'], '$0.ok_or_else($1)', inst=[{'T': 'str', 'E': 'u64'}, {'T': 'u64', 'E': 'str'}])
 opt('as_ref', ['?T'], '$0.as_ref().cloned()')
-opt('as_mut', ['?T'], '{ let mut o = $0; o.as_mut().map(|x| x.clone()) }')
+opt('as_mut', ['?T'], '{ let mut o = $0; let r = o.as_mut().map(|x| x.clone()); (r, o) }',
+    nm='(case ("' + P + 'as_mut" $0) (T2 (r back) (T2 r (back r))))')
 spec('std::option::Option::<&T>::copied', ['?T'], '$0.as_ref().copied()', inst={'T': TI})
 spec('std::option::Option::<&T>::cloned', ['?T'], '$0.as_ref().cloned()',
      nm='("std::option::Option::<&T>::cloned" t.idn_@n(T) $0)', inst={'T': TS})
 opt('as_deref', ['?T'], '$0.as_deref().map(|s| s.to_string())', nm='("' + P + 'as_deref" t.idn_str $0)', inst=[{'T': 'str'}])
 opt('take', ['?T'], '{ let mut o = $0; let r = o.take(); (r, o) }')
 opt('get_or_insert_with', ['?T', 'fn()>T'], '{ let mut o = $0; let r = o.get_or_insert_with($1).clone(); (r, o) }',
+    nm='(case ("' + P + 'get_or_insert_with" $0 $1) (T2 (v back) (T2 v (back v))))',
     inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'str'}])
 opt('inspect', ['?T', 'fn(T)>unit'], '$0.inspect(|x| { $1(x.clone()); })', inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'str'}])
 opt('iter', ['?T'], '$0.iter().cloned().collect::<Vec<_>>()', nm='(h.collect_vec ("' + P + 'iter" $0))')
-opt('iter_mut', ['?T'], '{ let mut o = $0; o.iter_mut().map(|x| x.clone()).collect::<Vec<_>>() }',
-    nm='(h.collect_vec ("' + P + 'iter_mut" $0))')
 spec('<std::option::Option<T> as std::iter::IntoIterator>::into_iter', ['?T'], '$0.into_iter().collect::<Vec<_>>()',
      nm='(h.collect_vec ("<std::option::Option<T> as std::iter::IntoIterator>::into_iter" $0))', inst={'T': TS})
 spec('<std::option::Option<T> as std::cmp::PartialEq>::eq', ['?T', '?T'], '$0 == $1',

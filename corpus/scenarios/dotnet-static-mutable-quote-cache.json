@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-static-mutable-quote-cache",
+  "title": "Static mutable dictionary cache shared across requests without locks",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Quote/QuoteCache.cs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "An unlocked static Dictionary written by concurrent requests can corrupt or throw under load, and it never evicts."
+}

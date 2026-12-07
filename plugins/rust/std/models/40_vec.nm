@@ -197,3 +197,26 @@
   (lam (a r) (case r (RangeMk (s e) (if (int.lt (arr.len a) (u64.to_int e)) (fail "range end index out of range")
     (T2 (h.concat2 (arr.slice a 0 (u64.to_int s)) (arr.slice a (u64.to_int e) (- (arr.len a) (u64.to_int e))))
         (h.from_vec (arr.slice a (u64.to_int s) (- (u64.to_int e) (u64.to_int s))))))))))
+
+; ---- returned `&mut` into a slice (NAMING.md, returned `&mut`): the result is (the referent, back), back takes the
+; referent's final value to the final value of the slice ----
+(def h.mut_set (T) (-> (array T) int (Option T) (array T))
+  (lam (a i o) (case o (None a) (Some (v) (arr.set a i v)))))
+(def h.mut_span (T) (-> (array T) int int (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a s e) (T2 (h.get_span a s e)
+    (lam ((o (Option (array T)))) (case o (None a)
+      (Some (n) (h.concat2 (arr.slice a 0 s) (h.concat2 n (arr.slice a e (- (arr.len a) e))))))))))
+(def "core::slice::<impl [T]>::get_mut" slice.get_mut (T I R)
+  (-> (-> (array T) I (Tuple2 (Option R) (-> (Option R) (array T)))) (array T) I (Tuple2 (Option R) (-> (Option R) (array T))))
+  (lam (ix a i) (ix a i)))
+(def "core::slice::<impl [T]>::last_mut" slice.last_mut (T) (-> (array T) (Tuple2 (Option T) (-> (Option T) (array T))))
+  (lam (a) (T2 (slice.last a) (lam ((o (Option T))) (h.mut_set a (- (arr.len a) 1) o)))))
+; iter_mut: the iterator holds the array.  Its final state gives the array back.
+(def "core::slice::<impl [T]>::iter_mut" slice.iter_mut (T) (-> (array T) (Tuple2 (IterMut T) (-> (IterMut T) (array T))))
+  (lam (a) (T2 (IterMutMk a 0 (arr.len a)) (lam ((it (IterMut T))) (case it (IterMutMk (b lo hi) b))))))
+(def h.im_each (T) (-> (-> T (Tuple2 unit T)) (array T) int int (array T))
+  (lam (f a lo hi) (if (int.lt lo hi) (h.im_each f (arr.set a lo (case (f (arr.get a lo)) (T2 (u x) x))) (+ lo 1) hi) a)))
+; for_each consumes the iterator; its final state (every element visited) comes back after the result.  The closure takes
+; its `&mut` parameter in-out: A -> (result, final A).
+(def "<std::slice::IterMut<'a, T> as std::iter::Iterator>::for_each" IterMut.for_each (T) (-> (IterMut T) (-> T (Tuple2 unit T)) (Tuple2 unit (IterMut T)))
+  (lam (it f) (case it (IterMutMk (a lo hi) (T2 () (IterMutMk (h.im_each f a lo hi) hi hi))))))

@@ -2,7 +2,6 @@
 ;; value of each `&mut` parameter.  Their definitions are written with the updated value first; the loader wraps them.
 (inout
   "std::option::Option::<T>::take"
-  "std::option::Option::<T>::get_or_insert_with"
   "std::mem::take"
   "std::mem::replace"
   "std::iter::Iterator::next"
@@ -94,3 +93,23 @@
 (def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeFull[]" dict.index_RangeFull (T) (-> (array T) RangeFull (array T)) (lam (a r) a))
 (def "rust.std.h.dict.SliceIndex.index@rust.std.core::ops::range::RangeInclusive[u64]" dict.index_RangeInclusive (T) (-> (array T) (RangeInclusive u64) (array T))
   (lam (a r) (case (h.get_range_incl a r) (Some (x) x) (None (fail "range end index out of range")))))
+
+; get_mut dictionaries: (array T) -> I -> (Option R, Option R -> array T)
+(def "rust.std.h.dict.SliceIndex.get_mut@u64" dict.get_mut_u64 (T) (-> (array T) u64 (Tuple2 (Option T) (-> (Option T) (array T))))
+  (lam (a i) (T2 (h.get_usize a i) (lam ((o (Option T))) (h.mut_set a (u64.to_int i) o)))))
+(def "rust.std.h.dict.SliceIndex.get_mut@rust.std.core::ops::range::Range[u64]" dict.get_mut_Range (T)
+  (-> (array T) (Range u64) (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a r) (case r (RangeMk (s e) (h.mut_span a (u64.to_int s) (u64.to_int e))))))
+(def "rust.std.h.dict.SliceIndex.get_mut@rust.std.core::ops::range::RangeFrom[u64]" dict.get_mut_RangeFrom (T)
+  (-> (array T) (RangeFrom u64) (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a r) (case r (RangeFromMk (s) (h.mut_span a (u64.to_int s) (arr.len a))))))
+(def "rust.std.h.dict.SliceIndex.get_mut@rust.std.core::ops::range::RangeTo[u64]" dict.get_mut_RangeTo (T)
+  (-> (array T) (RangeTo u64) (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a r) (case r (RangeToMk (e) (h.mut_span a 0 (u64.to_int e))))))
+(def "rust.std.h.dict.SliceIndex.get_mut@rust.std.core::ops::range::RangeFull[]" dict.get_mut_RangeFull (T)
+  (-> (array T) RangeFull (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a r) (h.mut_span a 0 (arr.len a))))
+(def "rust.std.h.dict.SliceIndex.get_mut@rust.std.core::ops::range::RangeInclusive[u64]" dict.get_mut_RangeInclusive (T)
+  (-> (array T) (RangeInclusive u64) (Tuple2 (Option (array T)) (-> (Option (array T)) (array T))))
+  (lam (a r) (case r (RangeInclusiveMk (s e ex)
+    (let ee (int.add (u64.to_int e) 1) (h.mut_span a (if ex ee (u64.to_int s)) ee))))))

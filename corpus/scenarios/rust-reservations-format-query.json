@@ -1,0 +1,15 @@
+{
+  "slug": "rust-reservations-format-query",
+  "title": "reservation list query built with format! instead of parameters",
+  "languages": [
+    "rust",
+    "sql"
+  ],
+  "files": [
+    "server/src/routes.rs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "list_reservations interpolates the member id into SQL with format!. The value is parsed as i64 first, so it is not injectable today, but the pattern is the one that becomes injectable when someone adds a string filter. Noema should flag the concatenation even when the input is typed."
+}

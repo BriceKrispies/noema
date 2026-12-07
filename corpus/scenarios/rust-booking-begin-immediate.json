@@ -1,0 +1,15 @@
+{
+  "slug": "rust-booking-begin-immediate",
+  "title": "booking checks and insert share one IMMEDIATE transaction",
+  "languages": [
+    "rust",
+    "sql"
+  ],
+  "files": [
+    "server/src/booking.rs"
+  ],
+  "category": "concurrency",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "book() runs the overlap check, the quota check and the insert inside transaction_with_behavior(Immediate). Twenty concurrent requests for one slot give exactly one 201; the outcome depends on the database locking, not on the Rust code's ordering."
+}

@@ -60,6 +60,32 @@ Rules:
 - Builds are produced from layer 3. A program built straight from its layer-2 form (as nyn's renderer is
   today, NMIR to C) is a transitional state to close.
 
+### Seeds (owner decisions, 2026-12-07, WG-6479)
+
+A store can be regenerated from a **seed**: the smallest description from which Noema rebuilds it, with
+everything derivable (layers 2 and 3, build outputs, baked data) regenerated rather than stored. **By default a
+seed is lossless**: expanding it gives back every file at its original path with its original bytes, comments
+and formatting included, and the store built from it has the same snapshot id as the original. A
+**canonical** seed is an opt-in flag (`--canonical`): it leaves out comments and formatting and expands to the
+code printed by Noema in one canonical style per language, subject to the rule below (canonical only where
+proven equivalent, source positions kept as behaviour). Seed size is counted with the decoder (a Noema
+version fixed before compression); anything added to the decoder afterwards is charged to the seed.
+
+### Canonical form only where proven; positions are behaviour (owner decision, 2026-12-07)
+
+Noema can ingest any codebase, in any mix of languages: every file is stored losslessly and prints back to its
+original bytes. A file in a language no plugin understands is stored as exact bytes, marked not understood;
+nested languages (scripts in HTML, SQL in strings, code blocks in Markdown) are regions handled by their own
+plugin or kept as bytes. A canonical form must **behave identically** to the original, so Noema emits it for a
+file only when that language's plugin has a proven equivalence check for it (the language's own compiler or
+runtime as oracle: identical build output including debug information, or agreement of the project's own
+tests where builds are not deterministic). Otherwise the file is kept as its exact bytes, never "close
+enough". Each plugin lists its language's layout- and comment-sensitive rules (indentation, directives and
+pragmas in comments, compiled documentation, programs reading their own source) with a fixture for each.
+**Source positions count as behaviour:** where a program can observe line or column numbers (panic and
+assertion messages, stack traces, debug information, line macros), the canonical form or its seed carries a
+position map so the behaviour, including those numbers, is identical.
+
 ## How an ingestor is built
 
 The core stays general. Everything specific to one language is a plugin (`docs/plugins.md`), built to one

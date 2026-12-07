@@ -1,0 +1,9 @@
+[package]
+name = "quarry-fees"
+version = "1.0.0"
+edition = "2021"
+description = "Quarry fee rule: rlib for the server, cdylib for C#, wasm for the browser"
+
+[lib]
+name = "quarry_fees"
+crate-type = ["rlib", "cdylib"]

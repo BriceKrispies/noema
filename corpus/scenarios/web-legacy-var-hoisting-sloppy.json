@@ -1,0 +1,14 @@
+{
+  "slug": "web-legacy-var-hoisting-sloppy",
+  "title": "a sloppy-mode classic script reads a var before its assignment",
+  "languages": [
+    "javascript"
+  ],
+  "files": [
+    "web/legacy/legacy.js"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "The var is hoisted with the value undefined, so the early read is valid and prints undefined. Block-scoped reasoning gives a ReferenceError instead."
+}

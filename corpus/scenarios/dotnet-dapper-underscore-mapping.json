@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-dapper-underscore-mapping",
+  "title": "Dapper maps snake_case columns onto generated records through a global flag",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Program.cs",
+    "dotnet/Quarry.SchemaGen/SchemaGenerator.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "A static global mapping setting, set in Program, is what makes tool_class bind to the generated ToolClass parameter; without it the rows silently come back with defaults."
+}

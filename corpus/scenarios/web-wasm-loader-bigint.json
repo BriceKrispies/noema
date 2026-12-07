@@ -1,0 +1,15 @@
+{
+  "slug": "web-wasm-loader-bigint",
+  "title": "a hand-written wasm loader reads an i64 result as BigInt and an explain string from linear memory",
+  "languages": [
+    "typescript",
+    "wasm"
+  ],
+  "files": [
+    "web/src/fees/wasm-quote.ts"
+  ],
+  "category": "ffi",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "quarry_fee_quote returns an i64, which JavaScript receives as a BigInt; the number conversion is the only place that changes its type. The explain string is written into memory the module allocated and read back with a view taken after the call."
+}

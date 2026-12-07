@@ -1,0 +1,16 @@
+{
+  "slug": "web-css-container-supports-has",
+  "title": "container queries, supports and :has() rules selecting data attributes set by JavaScript",
+  "languages": [
+    "css",
+    "typescript"
+  ],
+  "files": [
+    "web/styles/widgets.css",
+    "web/src/elements/tool-card.ts"
+  ],
+  "category": "embedding",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The attribute selector matches data-state, which the TypeScript sets at runtime; the stylesheet alone never produces it. The @container rule depends on a container the JavaScript never names."
+}

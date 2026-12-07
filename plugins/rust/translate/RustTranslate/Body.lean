@@ -29,6 +29,21 @@ inductive Home where
   | place (p : Place)
   | cell (key : String) (idLoc : Nat)
 
+/-- A heap cell that holds the environment of a closure that lives on in a lazy iterator (WG-6441): created by the call
+into `dest`, which takes the closure as an argument and returns the iterator that holds it.  Its id is kept in the
+pseudo-local `pseudoBase + slot index`. -/
+structure CellSlot where
+  /-- The place that holds the closure value (the closure local, or what a `&mut` to it borrows). -/
+  clo : Place
+  /-- The local the creating call returns into. -/
+  dest : Nat
+  /-- 0: the heap cell of a closure's environment (`pseudo` holds its id); 1: the `back` function that a call returns
+  with a `&mut` it derived from an argument (the (referent, back) encoding, `plugins/rust/std/NAMING.md`): `pseudo`
+  holds it, `tgt` is the place of the argument it maps the referent's final value to, `argPos` that argument's position. -/
+  kind : Nat := 0
+  tgt : Place := ⟨0, []⟩
+  argPos : Nat := 0
+
 structure BCtx where
   t : TCtx
   body : Body
@@ -44,6 +59,13 @@ structure BCtx where
   /-- Per local that holds `&mut` fields (a struct, tuple or closure built from borrows): for each such field its
   variant, position, type and the place it borrows.  A write to the local writes the fields back to those places. -/
   fieldHomes : Array (List (Option Nat × Nat × Nat × Place)) := #[]
+  /-- The cells of closures that outlive the call that takes them (see `CellSlot`), the first pseudo-local that holds
+  one of their ids, and per local the slots of the closures its value holds. -/
+  slots : Array CellSlot := #[]
+  /-- Per local: the slots of kind 1 whose `back` runs when the local is written. -/
+  backsOf : Array (List Nat) := #[]
+  pseudoBase : Nat := 0
+  carry : Array (List Nat) := #[]
   /-- The parameters that are in-out (`&mut`), in order, and the types of their values. -/
   outLocals : List Nat := []
   outTys : List NTy := []
@@ -236,7 +258,7 @@ def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
   | 0, _, _ => refuse "place:mut-reference-alias" "chain of borrows too long"
   | fuel + 1, p0, v => do
     let p := normPlace x p0
-    if x.hLoc == some p.loc then pure (fun k => B.bind p.loc v k) else
+    if x.hLoc == some p.loc || (p.loc ≥ x.pseudoBase && x.pseudoBase > 0) then pure (fun k => B.bind p.loc v k) else
     let l ← (x.locals[p.loc]?).elim (refuse "item:local-type" s!"local {p.loc}") pure
     let whole ← match p.projs with
       | [] => pure v
@@ -252,7 +274,12 @@ def assignWF (x : BCtx) : Nat → Place → B → Tr (B → B)
     let wbs ← (x.fieldHomes.getD p.loc []).mapM fun (var, i, fty, h) => do
       let fld ← fieldGet x (B.var p.loc) l.ty var i fty
       assignWF x fuel h fld
-    pure (fun k => B.bind p.loc whole (wt (wbs.foldr (fun w acc => w acc) k)))
+    -- a local derived from a borrow by a call writes the borrowed argument through that call's `back`
+    let bks ← ((x.backsOf.getD p.loc []).mapM fun s => do
+      match x.slots[s]? with
+      | some sl => assignWF x fuel sl.tgt (B.app (B.var (x.pseudoBase + s)) (B.var p.loc))
+      | none => pure id)
+    pure (fun k => B.bind p.loc whole (wt ((wbs ++ bks).foldr (fun w acc => w acc) k)))
 
 def assignW (x : BCtx) (p : Place) (v : B) : Tr (B → B) := assignWF x 32 p v
 

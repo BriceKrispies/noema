@@ -208,6 +208,71 @@ int main(int argc, char **argv) {
 #endif
   smoke_profile_start(argc, argv);
   if (argc < 2) return 2;
+#ifdef NFX_SHIM
+  if (getenv("SMOKE_FILEBENCH") != NULL) {
+    /* SMOKE_FILEBENCH=ROOT|PATH|OFFSET|LENGTH|COUNT: COUNT ranged reads (family file, kind 8) of PATH under ROOT,
+     * each timed; the average per read and the reply's first event are printed.  A replay tool for the file path. */
+    char spec[1200], *part[5];
+    int np = 0, at;
+    uint64_t off, len, count, n;
+    uint8_t payload[1100];
+    nyn_program_envelope cmd;
+    nyn_program_queue q;
+    static nyn_program_envelope fevents[16];
+    static uint8_t farena[1 << 16];
+    clock_t t0;
+    strncpy(spec, getenv("SMOKE_FILEBENCH"), sizeof spec - 1);
+    spec[sizeof spec - 1] = 0;
+    part[np++] = spec;
+    for (at = 0; spec[at] != 0 && np < 5; at += 1) if (spec[at] == '|') { spec[at] = 0; part[np++] = spec + at + 1; }
+    if (np != 5) { fprintf(stderr, "SMOKE_FILEBENCH needs ROOT|PATH|OFFSET|LENGTH|COUNT\n"); return 2; }
+    printf("allow-read %d\n", noema_fx_allow_read(part[0]));
+    off = strtoull(part[2], NULL, 10); len = strtoull(part[3], NULL, 10); count = strtoull(part[4], NULL, 10);
+    n = strlen(part[1]);
+    memcpy(payload, &off, 8); memcpy(payload + 8, &len, 8); memcpy(payload + 16, part[1], n);
+    cmd.family = NYN_PROGRAM_FAMILY_FILE; cmd.kind = 8; cmd.identity = 1; cmd.payload_offset = 0; cmd.payload_length = (uint32_t)(16 + n);
+    t0 = clock();
+    for (n = 0; n < count; n += 1) {
+      q.events = fevents; q.capacity = 16; q.count = 0; q.bytes = farena; q.byte_capacity = sizeof farena; q.byte_count = 0;
+      (void)nyn_effect_dispatch_commands(&cmd, 1, payload, (uint32_t)cmd.payload_length, &q);
+      if (n + 1 == count && q.count > 0 && fevents[0].payload_length >= 24) {
+        /* the bytes of the last read against the file read by the C library */
+        uint64_t blk, blen;
+        memcpy(&blk, farena + fevents[0].payload_offset + 8, 8);
+        memcpy(&blen, farena + fevents[0].payload_offset + 16, 8);
+        if (blk != 0) {
+          FILE *cf = fopen(part[1], "rb");
+          uint8_t *ref = (uint8_t *)malloc((size_t)blen + 1);
+          size_t got = 0;
+          if (cf != NULL) { _fseeki64(cf, (int64_t)off, SEEK_SET); got = fread(ref, 1, (size_t)blen, cf); fclose(cf); }
+          printf("filebench: last read %llu bytes %s\n", (unsigned long long)blen, got == blen && memcmp(ref, (const void *)(uintptr_t)blk, (size_t)blen) == 0 ? "equal to the file" : "DIFFER from the file");
+          free(ref);
+        }
+      }
+      if (q.count > 0 && fevents[0].payload_length >= 24) { uint64_t blk; memcpy(&blk, farena + fevents[0].payload_offset + 8, 8); if (blk != 0) free((void *)(uintptr_t)blk); }
+    }
+    printf("filebench: %.1f us per read over %llu reads; reply kind %u length %u\n", (double)(clock() - t0) * 1e6 / CLOCKS_PER_SEC / (double)count,
+           (unsigned long long)count, q.count > 0 ? fevents[0].kind : 0u, q.count > 0 ? fevents[0].payload_length : 0u);
+    printf("filebench: map files %llu bytes %llu hits %llu fallbacks %llu prefetch touched %llu bytes, finished %llu ms\n", (unsigned long long)nfx_map_stat[0], (unsigned long long)nfx_map_stat[1], (unsigned long long)nfx_map_stat[2], (unsigned long long)nfx_map_stat[3], (unsigned long long)nfx_map_stat[6], (unsigned long long)nfx_map_stat[5]);
+    {
+      /* the C part alone (open, check, size, read into a block), without the Lean definition around it */
+      wchar_t *wide = nfx_wide((const uint8_t *)part[1], strlen(part[1]));
+      uint64_t address = 0;
+      nfx_result res = nfx_res(0, 0);
+      t0 = clock();
+      for (n = 0; n < count; n += 1) res = nfx_read_range_block(24, wide, off, len, (uint64_t)1 << 28, &address);
+      printf("filebench: C part alone %.1f us per read (status %d)\n", (double)(clock() - t0) * 1e6 / CLOCKS_PER_SEC / (double)count, res.status);
+      t0 = clock();
+      for (n = 0; n < count; n += 1) { HANDLE h = CreateFileW(wide, GENERIC_READ, 3, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL); (void)nfx_final_ok(24, h); CloseHandle(h); }
+      printf("filebench: open + authority check + close %.1f us\n", (double)(clock() - t0) * 1e6 / CLOCKS_PER_SEC / (double)count);
+      t0 = clock();
+      for (n = 0; n < count; n += 1) { HANDLE h = CreateFileW(wide, GENERIC_READ, 3, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL); CloseHandle(h); }
+      printf("filebench: open + close %.1f us\n", (double)(clock() - t0) * 1e6 / CLOCKS_PER_SEC / (double)count);
+    }
+    smoke_profile_report();
+    return 0;
+  }
+#endif
   if (argc >= 4) { /* argv[2]: a recording vulkan-1.dll (plugins/nyn/harness/fakevk.c), argv[3]: its call log */
     void *dll = smoke_load_library(argv[2]);
     void (*set_log)(const char *) = dll == NULL ? NULL : (void (*)(const char *))smoke_get_proc(dll, "fakevk_set_log");

@@ -1,0 +1,16 @@
+{
+  "slug": "cross-web-refund-written-by-trigger",
+  "title": "cancelling a reservation from the page refunds through a database trigger",
+  "languages": [
+    "typescript",
+    "sql"
+  ],
+  "files": [
+    "web/src/pages/index-page.ts",
+    "db/schema.sql"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The frontend's cancel button only calls the endpoint. The refund row is written by trg_reservation_cancel inside SQLite, which no application code shows; the balance the page displays depends on it."
+}

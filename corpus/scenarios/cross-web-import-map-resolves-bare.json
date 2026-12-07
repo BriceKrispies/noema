@@ -1,0 +1,18 @@
+{
+  "slug": "cross-web-import-map-resolves-bare",
+  "title": "the import map connects bare specifiers in TypeScript to vendored JavaScript",
+  "languages": [
+    "html",
+    "typescript",
+    "javascript"
+  ],
+  "files": [
+    "web/index.html",
+    "web/src/pages/index-page.ts",
+    "web/vendor/nanoid/index.browser.js"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The TypeScript file imports nanoid by its bare name. Only the import map in index.html maps it to the vendored browser build, so the resolution crosses the HTML, TypeScript and vendored JavaScript."
+}

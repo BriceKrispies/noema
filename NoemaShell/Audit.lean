@@ -51,8 +51,10 @@ namespace NoemaShell.Audit
 
 /-- The plugin's shell: modules that import `NoemaShell` for their I/O.  They are exempt from the
 `import` and `io` rules only; sorry, axiom, partial, unsafe, extern, opaque, implemented_by and
-panic rules apply to them as to the core.  Listed here so the exemption is visible and reviewable. -/
-def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render]
+panic rules apply to them as to the core.  `NynStore.Remap` is the oracle check that runs nyn's compiler and reads
+the NMIR and source files; its IO refs count the position mapping.  Listed here so the exemption is visible and
+reviewable. -/
+def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render, `NynStore.Remap]
 
 /-- Executable roots of the plugin.  Each defines `main`, so it cannot be imported beside the audit's
 own `main`; the audit does not load them.  Its completeness rule accepts exactly these. -/
@@ -63,7 +65,8 @@ def sourceRoots : List (System.FilePath × Name) :=
   [("Noema", `Noema), ("codegen/Codegen", `Codegen), ("plugins/nyn/NynPlugin", `NynPlugin),
      ("plugins/rust/syntax/RustSyntax", `RustSyntax), ("plugins/rust/store/RustStore", `RustStore),
      ("plugins/rust/mir/RustMir", `RustMir),
-     ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore)]
+     ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore),
+     ("plugins/rust/graph/RustGraph", `RustGraph)]
 
 structure Config where
   root : Name := `Noema
@@ -327,7 +330,7 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustSyntax, `RustStore, `RustMir, `NynSyntax, `NynStore, cfg.root.getRoot]
+  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustSyntax, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, cfg.root.getRoot]
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }

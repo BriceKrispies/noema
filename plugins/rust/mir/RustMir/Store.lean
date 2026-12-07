@@ -147,7 +147,7 @@ def typeObjects : List (ObjId × SemObject) :=
    decl "ParamKind" [("Lifetime", []), ("Ty", [bT, bT]), ("Const", [bT])],
    decl "Param" [("Param", [aT "ParamKind", iT, iT])],
    decl "Pred"
-     [("Trait", [iT, iT, lT (aT "GArg")]), ("Proj", [iT, lT (aT "GArg"), aT "Term"]), ("RegionOutlives", []),
+     [("Trait", [iT, iT, lT (aT "GArg")]), ("Proj", [iT, lT (aT "GArg"), aT "Term"]), ("RegionOutlives", [iT, iT]),
       ("TyOutlives", [iT]), ("ConstArgHasType", []), ("WellFormed", []), ("ConstEvaluatable", []),
       ("HostEffect", []), ("UnstableFeature", [])],
    decl "Generics" [("Generics", [iT, lT (aT "Param"), lT (aT "Pred")])],
@@ -211,7 +211,7 @@ def typeObjects : List (ObjId × SemObject) :=
       ("FalseEdge", [iT, iT]), ("FalseUnwind", [iT, aT "Unwind"]), ("InlineAsm", [iT, lT iT, aT "Unwind"])],
    decl "Terminator" [("Terminator", [iT, aT "TermKind"])],
    decl "Block" [("Block", [bT, lT (aT "Stmt"), aT "Terminator"])],
-   decl "Sig" [("Sig", [bT, bT, iT, lT iT])],
+   decl "Sig" [("Sig", [bT, bT, iT, lT iT, lT (lT iT)])],
    decl "Local" [("Local", [iT, bT, iT])],
    decl "DebugVal" [("Place", [aT "Place"]), ("Const", [])],
    decl "DebugInfo" [("DebugInfo", [iT, iT, aT "DebugVal"])],
@@ -411,7 +411,7 @@ def Param.ofD : DataVal → Option Param
 def Pred.toD : Pred → DataVal
   | .trait p d a => con "Pred" 0 [finD' p, nD d, lstD (a.map GArg.toD)]
   | .proj d a t => con "Pred" 1 [nD d, lstD (a.map GArg.toD), t.toD]
-  | .regionOutlives => con "Pred" 2 []
+  | .regionOutlives a b => con "Pred" 2 [nD a, nD b]
   | .tyOutlives t => con "Pred" 3 [nD t]
   | .constArgHasType => con "Pred" 4 []
   | .wellFormed => con "Pred" 5 []
@@ -422,7 +422,7 @@ def Pred.toD : Pred → DataVal
 def Pred.ofD : DataVal → Option Pred
   | .con _ 0 [p, d, a] => do some (.trait (← finOf 2 p) (← nOf d) (← lstOf GArg.ofD a))
   | .con _ 1 [d, a, t] => do some (.proj (← nOf d) (← lstOf GArg.ofD a) (← Term.ofD t))
-  | .con _ 2 [] => some .regionOutlives
+  | .con _ 2 [a, b] => do some (.regionOutlives (← nOf a) (← nOf b))
   | .con _ 3 [t] => do some (.tyOutlives (← nOf t))
   | .con _ 4 [] => some .constArgHasType
   | .con _ 5 [] => some .wellFormed
@@ -789,10 +789,10 @@ def Block.ofD : DataVal → Option Block
   | .con _ 0 [c, ss, t] => do some ⟨← bOf c, ← lstOf Stmt.ofD ss, ← Terminator.ofD t⟩
   | _ => none
 
-def Sig.toD (s : Sig) : DataVal := con "Sig" 0 [bD s.unsafe_, bD s.variadic, nD s.abi, lstD (s.tys.map nD)]
+def Sig.toD (s : Sig) : DataVal := con "Sig" 0 [bD s.unsafe_, bD s.variadic, nD s.abi, lstD (s.tys.map nD), lstD (s.regions.map fun r => lstD (r.map nD))]
 
 def Sig.ofD : DataVal → Option Sig
-  | .con _ 0 [u, v, a, ts] => do some ⟨← bOf u, ← bOf v, ← nOf a, ← lstOf nOf ts⟩
+  | .con _ 0 [u, v, a, ts, rs] => do some ⟨← bOf u, ← bOf v, ← nOf a, ← lstOf nOf ts, ← lstOf (lstOf nOf) rs⟩
   | _ => none
 
 def Local.toD (l : Local) : DataVal := con "Local" 0 [nD l.ty, bD l.mutable, nD l.span]
