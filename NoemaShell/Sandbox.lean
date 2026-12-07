@@ -45,6 +45,10 @@ structure SandboxConfig where
   /-- The private capability of a persistent staged tree prepared with `prepareStage` ("" = none): the
   process's token carries it, so it can read that tree without any per-launch ACL change. -/
   stageCap : String := ""
+  /-- The directory of a persistent staged tree ("" = none): the executable then runs *in place* from inside it
+  (nothing is copied), so a toolchain that finds its own files relative to its executable works.  The tree is
+  read through `stageCap`, which must be set; the launcher refuses an executable that is not inside the tree. -/
+  treeRoot : String := ""
   /-- The AppContainer profile this launch runs under ("" = a fresh profile with a generated name, which is
   not known to the caller).  A caller's name must be `noema.run.<unique>` ([A-Za-z0-9._-], at most 47 characters
   after the prefix) and must not be in use; its SID is `profileSid name`, known before the child runs, so a
@@ -76,7 +80,7 @@ structure SandboxResult where
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
-    (profile : @& String) (temp : Bool) : IO (Array String)
+    (profile : @& String) (temp : Bool) (treeRoot : @& String) : IO (Array String)
 -- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs];
 -- the last four are "?" when the job could not be queried
 
@@ -91,7 +95,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp)
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot)
   if h : r.size = 10 then
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5],

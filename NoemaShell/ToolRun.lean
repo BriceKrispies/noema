@@ -1,6 +1,7 @@
 import Noema
 import NoemaShell.Sandbox
 import NoemaShell.Container
+import NoemaShell.Toolchain
 /-!
 # Running external tools (imperative shell)
 
@@ -80,6 +81,8 @@ structure Ran where
   maxProcs : Nat := 1
   /-- where it ran (WG-6277) -/
   tier : ToolTier := .appContainer
+  /-- the key of the staged toolchain tree it ran from ("" = none; WG-6575) -/
+  toolchain : String := ""
 
 inductive Reply where
   | denied (reason : String)
@@ -108,6 +111,7 @@ def Reply.toJ (withBytes : Bool) : Reply → J
                   (if withBytes && o.size ≤ 65536 then [("hex", .str (hexOfBytes o.bytes))] else [])))),
           ("missingOutputs", .arr (r.missing.map .str)),
           ("maxProcs", .num r.maxProcs),
+          ("toolchain", if r.toolchain.isEmpty then .null else .str r.toolchain),
           ("tree", .arr (r.tree.map fun (p, h) => .obj [("path", .str p), ("sha256", .str h)]))]
 
 def freshNonce : IO String := do
@@ -267,6 +271,44 @@ def runHosted (repoReal root work : System.FilePath) (tool : String) (d : ToolDe
                 stdout := r.stdout, stderr := r.stderr, outputs := outs, missing, tree := treeHashes,
                 maxProcs := d.maxProcs, tier := d.tier }
 
+/-- `{work}` and `{tree}` in an environment value: the run's work directory and the staged toolchain tree. -/
+def expandEnv (work tree : String) (v : String) : String :=
+  (v.replace "{work}" work).replace "{tree}" tree
+
+/-- The appContainer tier for a tool with a toolchain tree (WG-6575): the staged copy, verified against its
+record, is the binary's whole installation.  The binary runs in place inside it (the AppContainer reads it
+through the tree's capability and cannot write it); the only writable place is the run's work directory;
+the environment values may name `{work}` and `{tree}`. -/
+def runTree (repoReal root work : System.FilePath) (tool : String) (d : ToolDecl) (t : ToolTree) (plan : Plan)
+    (req : Request) : IO Reply := do
+  match ← Toolchain.ensure t with
+  | .error r => return .refused r
+  | .ok (dir, _) =>
+  let exe := Toolchain.joinRel dir t.exe
+  IO.FS.createDirAll root
+  match ← prepareWork repoReal work d req with
+  | .error r => return .refused r
+  | .ok workReal =>
+  let mut grants : List Sandbox.Grant := [{ path := workReal.toString, write := true, data := true }]
+  for r in d.readRoots do
+    let rp : System.FilePath := r
+    unless ← rp.pathExists do return .refused (.environment s!"read root '{r}' does not exist")
+    grants := grants ++ [{ path := (← IO.FS.realPath rp).toString, data := true }]
+  let env := d.env.map fun (k, v) => (k, expandEnv workReal.toString dir.toString v)
+  let cfg : Sandbox.SandboxConfig :=
+    { memoryLimitBytes := d.limits.memoryMb * 1048576, cpuLimitMs := d.limits.cpuMs,
+      wallTimeoutMs := d.limits.wallMs, grants, env,
+      maxProcs := d.maxProcs, temp := d.maxProcs > 1,
+      stageCap := Toolchain.capName t, treeRoot := dir.toString }
+  let r ← try Sandbox.launch exe.toString plan.argv "" cfg
+    catch e => return .refused (.environment s!"sandbox: {e}")
+  let (outs, missing) ← collectOutputs repoReal work d plan
+  return .ran { tool, binaryPath := exe.toString, binarySha256 := d.sha256, argv := plan.argv,
+                workDir := workReal.toString, exitCode := r.exitCode.toNat, timedOut := r.timedOut,
+                memoryLimitHit := r.memoryLimitHit, cpuLimitHit := r.cpuLimitHit,
+                stdout := r.stdout, stderr := r.stderr, outputs := outs, missing,
+                maxProcs := d.maxProcs, tier := d.tier, toolchain := Toolchain.treeKey t }
+
 /-- The container tier (WG-6277): step 4-5 for an image.  The image must be present under its
 digest; the run is `podman run` (see `NoemaShell.Container`). -/
 def runContained (repoReal root work : System.FilePath) (tool nonce : String) (d : ToolDecl) (plan : Plan)
@@ -308,7 +350,10 @@ def runPlanned (repo : System.FilePath) (snap : Snapshot) (tool : String) (req :
   | .error r => return .refused r
   | .ok plan =>
     match d.tier with
-    | .appContainer => runHosted repoReal root work tool d plan req
+    | .appContainer =>
+      match d.tree with
+      | some t => runTree repoReal root work tool d t plan req
+      | none => runHosted repoReal root work tool d plan req
     | .container img dg => runContained repoReal root work tool nonce d plan req img dg
 
 /-- **The tool run**: authority, then everything above.  `values` and `inputs` are the JSON

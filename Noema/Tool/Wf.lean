@@ -1,5 +1,6 @@
 import Noema.Graph.Object
 import Noema.Authority.Path
+import Noema.Tool.Tree
 /-!
 # Tool declarations: well-formedness
 
@@ -45,13 +46,14 @@ def tierWf (d : ToolDecl) : Except String Unit :=
       .error "a container tool names exactly one absolute path inside its image, with no '..'"
     else if !d.readRoots.isEmpty || !d.staged.isEmpty || !d.children.isEmpty then
       .error "a container tool has no host read roots, staged companions or pinned children (the image is pinned as a whole)"
+    else if d.tree.isSome then .error "a container tool has no host toolchain tree"
     else .ok ()
 
 /-- What `Check` demands of a tool declaration; the result names the first problem. -/
 def ToolDecl.wf (d : ToolDecl) : Except String Unit :=
   if d.name.isEmpty then .error "empty tool name"
   else if !isHex64 d.sha256 then .error "sha256 must be 64 lowercase hex digits"
-  else if d.paths.isEmpty then .error "no candidate binary path"
+  else if d.paths.isEmpty && d.tree.isNone then .error "no candidate binary path"
   else if !d.args.all (·.all (pieceWf d)) then .error "ill-formed argument piece (empty scope or bad length)"
   else if !d.inputs.all scopeOk then .error "an input scope is not a relative path"
   else if !d.outputs.all scopeOk then .error "an output scope is not a relative path"
@@ -63,7 +65,13 @@ def ToolDecl.wf (d : ToolDecl) : Except String Unit :=
   else if !d.children.all (fun (p, h) => !p.isEmpty && isHex64 h && !p.toList.any (fun c => c == '\x00') &&
       !((p.replace "\\" "/").splitOn "/").any (fun c => c == "..")) then
     .error "a pinned child needs a nonempty path (no '..') and a 64-hex sha256"
+  else if d.tree.isSome && (!d.staged.isEmpty || !d.children.isEmpty) then
+    .error "a tool with a toolchain tree has no staged companions or pinned children (the tree is the whole of what it executes)"
   else if d.limits.memoryMb = 0 || d.limits.cpuMs = 0 || d.limits.wallMs = 0 then .error "limits must be positive"
-  else tierWf d
+  else do
+    tierWf d
+    match d.tree with
+    | none => pure ()
+    | some t => t.wf d.sha256
 
 end Noema.Tool

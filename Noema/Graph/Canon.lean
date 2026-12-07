@@ -1227,11 +1227,42 @@ def decToolTier : Dec ToolTier := fun bs => do
     decToolTier (encToolTier x ++ rest) = some (x, rest) := by
   cases x <;> simp [encToolTier, decToolTier, List.append_assoc]
 @[simp] theorem rt_toolTier : RT encToolTier decToolTier := decToolTier_enc
+def encTreeFile (f : TreeFile) : Bytes := encStr f.path ++ encNat f.size ++ encStr f.sha256
+def decTreeFile : Dec TreeFile := fun bs => do
+  let (p, r) ← decStr bs
+  let (n, r) ← decNat r
+  let (h, r) ← decStr r
+  some (⟨p, n, h⟩, r)
+@[simp] theorem decTreeFile_enc (f : TreeFile) (rest : Bytes) :
+    decTreeFile (encTreeFile f ++ rest) = some (f, rest) := by
+  cases f; simp [encTreeFile, decTreeFile, List.append_assoc]
+@[simp] theorem rt_treeFile : RT encTreeFile decTreeFile := decTreeFile_enc
+
+def encOptTree : Option ToolTree → Bytes
+  | none => encNat 0
+  | some t => encNat 1 ++ encStr t.exe ++ encList encTreeFile t.files ++ encList encPair t.sources
+def decOptTree : Dec (Option ToolTree) := fun bs => do
+  let (t, r) ← decNat bs
+  match t with
+  | 0 => some (none, r)
+  | 1 => do
+      let (e, r) ← decStr r
+      let (fs, r) ← decList decTreeFile r
+      let (srcs, r) ← decList decPair r
+      some (some ⟨e, fs, srcs⟩, r)
+  | _ => none
+@[simp] theorem decOptTree_enc (x : Option ToolTree) (rest : Bytes) :
+    decOptTree (encOptTree x ++ rest) = some (x, rest) := by
+  cases x with
+  | none => simp [encOptTree, decOptTree]
+  | some t => cases t; simp [encOptTree, decOptTree, List.append_assoc]
+@[simp] theorem rt_optTree : RT encOptTree decOptTree := decOptTree_enc
+
 def encToolDecl (d : ToolDecl) : Bytes :=
   encStr d.name ++ encStr d.sha256 ++ encList encStr d.paths ++ encList (encList encPiece) d.args ++
   encList encStr d.inputs ++ encList encStr d.outputs ++ encList encPair d.env ++
   encList encStr d.readRoots ++ encList encPair d.staged ++ encLimits d.limits ++
-  encNat d.maxProcs ++ encList encPair d.children ++ encToolTier d.tier
+  encNat d.maxProcs ++ encList encPair d.children ++ encToolTier d.tier ++ encOptTree d.tree
 def decToolDecl : Dec ToolDecl := fun bs => do
   let (name, r) ← decStr bs
   let (sha, r) ← decStr r
@@ -1246,7 +1277,8 @@ def decToolDecl : Dec ToolDecl := fun bs => do
   let (mp, r) ← decNat r
   let (kids, r) ← decList decPair r
   let (tier, r) ← decToolTier r
-  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim, mp, kids, tier⟩, r)
+  let (tree, r) ← decOptTree r
+  some (⟨name, sha, paths, args, ins, outs, env, roots, stg, lim, mp, kids, tier, tree⟩, r)
 @[simp] theorem decToolDecl_enc (d : ToolDecl) (rest : Bytes) :
     decToolDecl (encToolDecl d ++ rest) = some (d, rest) := by
   cases d; simp [encToolDecl, decToolDecl, List.append_assoc]

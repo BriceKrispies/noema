@@ -6,6 +6,7 @@ import NoemaShell.ProofCheck
 import NoemaShell.Bench
 import NoemaShell.Telemetry
 import NoemaShell.Repo
+import NoemaShell.Toolchain
 open NoemaShell Noema
 
 def usage : String :=
@@ -14,6 +15,8 @@ def usage : String :=
   "noema [--db PATH] bench init | list | run [NAMES] | history [NAME] | compare A B   benchmark harness and scoreboard
 " ++
   "noema sandbox cleanup                  finish the cleanup of sandboxed launches that died (ACEs, staging directories, profiles)\n" ++
+  "noema toolchain manifest|stage|verify|status ...   stage a tool's directory tree by hash manifest (see `noema toolchain`)
+" ++
   "noema describe                         print the self-description of the API\n" ++
   "noema telemetry summary FILE           summarise a telemetry file (top spans, counters, threads)\n" ++
   "noema --telemetry[=PATH] ...           record spans to PATH (JSON Lines; default noema-telemetry.jsonl); off by default\n" ++
@@ -98,6 +101,7 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | "ingest" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest
   | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
   | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
+  | "toolchain" :: rest => Toolchain.cli rest
   | ["sandbox", "cleanup"] => do
     let (n, fails) ← Sandbox.cleanup
     IO.println s!"\{\"finished\":{n}}"
