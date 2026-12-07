@@ -41,7 +41,7 @@ def programAllow : List String := libcPlain ++ streamOps
 handling, thread-local storage and the pseudo-relocation pass of the start-up code (`VirtualProtect`,
 `VirtualQuery`: the C runtime's own relocation of auto-imported data, trusted base). -/
 def toolchainAllow : List String :=
-  ["DeleteCriticalSection", "EnterCriticalSection", "GetLastError", "InitializeCriticalSection",
+  ["DeleteCriticalSection", "__stdio_common_vsscanf", "EnterCriticalSection", "GetLastError", "InitializeCriticalSection",
    "LeaveCriticalSection", "SetUnhandledExceptionFilter", "Sleep", "TlsGetValue", "VirtualProtect", "VirtualQuery",
    "__acrt_iob_func", "__daylight", "__p___argc", "__p___argv", "__p___wargv", "__p__commode", "__p__environ",
    "__p__fmode", "__p__wenviron", "__setusermatherr", "__stdio_common_vfprintf", "__stdio_common_vfwprintf",
@@ -100,6 +100,18 @@ def cBackend : Policy :=
     entry := ["mainCRTStartup", "WinMainCRTStartup"]
     tlsRoles := ["toolchain"] }
 
+/-- What Noema's own executor for the valley (the `noemafxdev` bundle linked as `nyn_effects`, WG-6397) calls
+beyond nyn's: the Vulkan loader (`LoadLibraryExA` of vulkan-1.dll), the open-time path check of the scoped file
+kinds (WG-6426: handle information, final names), per-monitor DPI window placement, the device log and crash
+note, and C library helpers. -/
+def noemaExecutorExtra : List String :=
+  ["AdjustWindowRectExForDpi", "CreateFileW", "GetCommandLineA", "GetDpiForWindow", "GetFileInformationByHandle",
+   "GetFileInformationByHandleEx", "GetMonitorInfoW", "GetWindowLongPtrW", "GetWindowRect", "LoadLibraryExA",
+   "MonitorFromWindow", "SetEndOfFile", "SetFileInformationByHandle", "SetFilePointerEx",
+   "SetProcessDpiAwarenessContext", "SetUnhandledExceptionFilter", "SetWindowLongPtrW", "SetWindowPos",
+   "StretchDIBits", "__intrinsic_setjmpex", "__stdio_common_vsscanf", "_close", "_open_osfhandle", "_wcsdup",
+   "_wfdopen", "frexp", "getchar", "putchar", "rand_s", "signal", "strchr", "strncat", "strstr"]
+
 /-- nyn's effects executor (`nyn_effects`): windows, input, events and the file kinds of the valley. -/
 def nynExecutorAllow : List String :=
   ["AcquireSRWLockExclusive", "AdjustWindowRect", "ClientToScreen", "ClipCursor", "CloseHandle", "CreateEventW",
@@ -113,7 +125,7 @@ def nynExecutorAllow : List String :=
    "_fileno", "_fseeki64", "_ftelli64", "_setmode", "_timespec64_get", "_wfopen", "_wmkdir", "_wremove", "abort",
    "calloc", "fclose", "ferror", "fflush", "fopen", "fputc", "fread", "free", "fseek", "ftell", "fwrite", "getenv",
    "malloc", "memcmp", "memcpy", "memmove", "memset", "realloc", "strcmp", "strcpy", "strlen", "strrchr", "wcscat",
-   "wcscmp", "wcscpy", "wcslen"]
+   "wcscmp", "wcscpy", "wcslen"] ++ noemaExecutorExtra
 
 /-- nyn's runtime object (`nyn_runtime`): what it calls today, recorded as it is.  Named pipes, directory
 search, file deletion and rename, another process's memory, dynamic resolution and executable memory are all
