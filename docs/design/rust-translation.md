@@ -193,7 +193,8 @@ Both are now named refusals first, then translated:
 - a function-pointer type that some heap-threading function is stored in threads the heap, found to a fixed point with
   the bodies that call through such pointers (`World.withHeapPtrs`), and a pure function stored in one is wrapped.
 
-Typechecking the export after all rows gives 128 ill-typed definitions.
+Typechecking the export after all rows gives 129 ill-typed definitions. The full standard-library agreement run after
+these rules: 34,349 cases over 1,001 models, all equal to the real std.
 
 The returned-reference refusals left are led by `generic_array`'s `deref_mut` (the sha2 path below),
 `Option::and_then` with a closure that returns a reference, the workspace `storage::get_mut`, and `index_mut` with a range.
