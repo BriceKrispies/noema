@@ -37,7 +37,101 @@ structure Revision where
   snapshot : Snapshot
   snapId : Hash.ContentId
   info : RevInfo
+  /-- The content id of every entry's object, carried so that neither a commit nor a load hashes
+  the unchanged objects of a snapshot again (WG-6431). -/
+  cids : List Hash.ContentId
+  cids_eq : cids = snapshot.entries.map fun e => Hash.contentIdOf e.2
   deriving Repr
+
+/-! ## Reusing the content ids of an earlier revision
+
+A new snapshot almost always shares most of its entries with its parent's.  The content id of an entry
+that is the parent's entry (same object id, equal object, usually the very same object in memory) is
+the parent's; only the entries that differ are hashed. -/
+
+/-- Entries of an earlier revision with their content ids. -/
+abbrev Known := List ((ObjId × SemObject) × Hash.ContentId)
+
+def Known.Sound (k : Known) : Prop := ∀ x ∈ k, x.2 = Hash.contentIdOf x.1.2
+
+/-- Same entry: equal object ids and equal objects (the pointer test only makes the equal case fast). -/
+def sameEntry (a b : ObjId × SemObject) : Bool :=
+  a.1 == b.1 && withPtrEq a.2 b.2 (fun _ => decide (a.2 = b.2)) (fun h => by simp [h])
+
+theorem sameEntry_eq {a b : ObjId × SemObject} (h : sameEntry a b = true) : a = b := by
+  simp only [sameEntry, withPtrEq, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  exact Prod.ext h.1 h.2
+
+/-- Drop the entries below `id` (both lists are in object-id order; the order only matters for speed). -/
+def Known.seek (id : ObjId) (k : Known) : Known := k.dropWhile fun x => decide (x.1.1 < id)
+
+theorem Known.seek_mem {id : ObjId} {k : Known} {x} (h : x ∈ k.seek id) : x ∈ k :=
+  (List.dropWhile_sublist _).mem h
+
+theorem Known.seek_sound {id : ObjId} {k : Known} (h : k.Sound) : (k.seek id).Sound :=
+  fun x hx => h x (Known.seek_mem hx)
+
+/-- Whether entry `e` is the head of `k`. -/
+def Known.hit (k : Known) (e : ObjId × SemObject) : Bool :=
+  match k with
+  | x :: _ => sameEntry x.1 e
+  | [] => false
+
+/-- The content ids of `es`, taken from `k` where the entry is known. -/
+def reuseCids : Known → List (ObjId × SemObject) → List Hash.ContentId
+  | _, [] => []
+  | k, e :: es =>
+    let k' := k.seek e.1
+    (match k' with
+      | x :: _ => if sameEntry x.1 e then x.2 else Hash.contentIdOf e.2
+      | [] => Hash.contentIdOf e.2) :: reuseCids k' es
+
+theorem reuseCids_eq : ∀ (k : Known) (es : List (ObjId × SemObject)), k.Sound →
+    reuseCids k es = es.map fun e => Hash.contentIdOf e.2
+  | _, [], _ => rfl
+  | k, e :: es, hk => by
+    have ih := reuseCids_eq (k.seek e.1) es (Known.seek_sound hk)
+    simp only [reuseCids, List.map_cons, ih, List.cons.injEq, and_true]
+    split
+    · next x t hx =>
+      split
+      · next hs =>
+        have h1 : x ∈ k.seek e.1 := by rw [hx]; exact List.mem_cons_self ..
+        have := hk x (Known.seek_mem h1)
+        rw [this, sameEntry_eq hs]
+      · rfl
+    · rfl
+
+/-- The known entries of the first parent of a revision made from `s`. -/
+def Known.ofParent (revs : List Revision) (parents : List RevId) : Known :=
+  match parents.head? with
+  | none => []
+  | some p =>
+    match revs[p]? with
+    | none => []
+    | some r => r.snapshot.entries.zip r.cids
+
+theorem Known.sound_zip_map : ∀ es : List (ObjId × SemObject),
+    Known.Sound (es.zip (es.map fun e => Hash.contentIdOf e.2))
+  | [] => fun x hx => by simp at hx
+  | e :: es => by
+    intro x hx
+    simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · rfl
+    · exact Known.sound_zip_map es x hx
+
+theorem Known.sound_zip (r : Revision) : Known.Sound (r.snapshot.entries.zip r.cids) := by
+  rw [r.cids_eq]; exact Known.sound_zip_map _
+
+theorem Known.sound_ofParent (revs : List Revision) (parents : List RevId) :
+    Known.Sound (Known.ofParent revs parents) := by
+  unfold Known.ofParent
+  split
+  · intro x hx; simp at hx
+  · split
+    · intro x hx; simp at hx
+    · exact Known.sound_zip _
 
 structure Store where
   revs : List Revision
@@ -53,7 +147,8 @@ def mainBranch : String := "main"
 
 def rev0 : Revision :=
   { id := 0, parents := [], snapshot := Snapshot.empty, snapId := Hash.snapshotId Snapshot.empty,
-    info := { author := "", message := "initial", time := 0, txnId := 0, summary := [] } }
+    info := { author := "", message := "initial", time := 0, txnId := 0, summary := [] },
+    cids := [], cids_eq := rfl }
 
 /-- Revision 0 holds the empty snapshot; branch `main` points to it. -/
 def initial : Store :=
@@ -100,8 +195,19 @@ theorem lookup_setBranch (bs : List (String × RevId)) (b b' : String) (i : RevI
 Parents that do not exist are dropped, so ids of parents are always smaller. -/
 def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
     (author message : String) (time : Nat) (summary : List (PropId × VStatus)) : Revision :=
-  { id := s.revs.length, parents := parents.filter (· < s.revs.length), snapshot := snap,
-    snapId := Hash.snapshotId snap, info := { author, message, time, txnId := s.clock, summary } }
+  let ps := parents.filter (· < s.revs.length)
+  let cs := reuseCids (Known.ofParent s.revs ps) snap.entries
+  { id := s.revs.length, parents := ps, snapshot := snap,
+    snapId := Hash.snapshotIdOfCids (snap.entries.map Prod.fst) cs,
+    info := { author, message, time, txnId := s.clock, summary },
+    cids := cs, cids_eq := reuseCids_eq _ _ (Known.sound_ofParent _ _) }
+
+theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String)
+    (time : Nat) (summary : List (PropId × VStatus)) :
+    (s.newRev parents snap author message time summary).snapId = Hash.snapshotId snap := by
+  simp only [newRev]
+  rw [reuseCids_eq _ _ (Known.sound_ofParent _ _)]
+  exact Hash.snapshotIdOfCids_eq snap
 
 def commitRev (s : Store) (b : String) (parents : List RevId) (snap : Snapshot)
     (author message : String) (time : Nat) (summary : List (PropId × VStatus)) : Store × RevId :=
@@ -140,7 +246,7 @@ theorem commitRev_get :
     ∃ r, (s.commitRev b ps snap au msg tm sm).1.getRev (s.commitRev b ps snap au msg tm sm).2 = some r ∧
       r.snapshot = snap ∧ r.id = s.revs.length ∧ r.parents = ps.filter (· < s.revs.length) ∧
       r.snapId = Hash.snapshotId snap ∧ r.info.summary = sm := by
-  refine ⟨s.newRev ps snap au msg tm sm, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨s.newRev ps snap au msg tm sm, ?_, rfl, rfl, rfl, newRev_snapId .., rfl⟩
   simp [commitRev, getRev]
 
 theorem commitRev_revs_length : (s.commitRev b ps snap au msg tm sm).1.revs.length = s.revs.length + 1 := by

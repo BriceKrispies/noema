@@ -29,7 +29,22 @@ def entryRowsFrom (rev : Nat) : Nat → List (ObjId × SemObject) → List Entry
   | i, e :: es => { rev := rev, pos := i, objId := e.1, contentId := (contentIdOf e.2).hex } ::
       entryRowsFrom rev (i + 1) es
 
-def entryRows (r : Revision) : List EntryRow := entryRowsFrom r.id 0 r.snapshot.entries
+/-- The entry rows from the entries' content ids as given (not hashed again). -/
+def entryRowsC (rev : Nat) : Nat → List (ObjId × SemObject) → List ContentId → List EntryRow
+  | i, e :: es, c :: cs => { rev := rev, pos := i, objId := e.1, contentId := c.hex } ::
+      entryRowsC rev (i + 1) es cs
+  | _, _, _ => []
+
+theorem entryRowsC_eq (rev : Nat) : ∀ (es : List (ObjId × SemObject)) (i : Nat),
+    entryRowsC rev i es (es.map fun e => contentIdOf e.2) = entryRowsFrom rev i es
+  | [], _ => rfl
+  | e :: es, i => by simp [entryRowsC, entryRowsFrom, entryRowsC_eq rev es (i + 1)]
+
+/-- A revision's entry rows, from the content ids it carries. -/
+def entryRows (r : Revision) : List EntryRow := entryRowsC r.id 0 r.snapshot.entries r.cids
+
+theorem entryRows_eq (r : Revision) : entryRows r = entryRowsFrom r.id 0 r.snapshot.entries := by
+  unfold entryRows; rw [r.cids_eq]; exact entryRowsC_eq _ _ _
 
 /-- The object rows a revision needs (with repetitions). -/
 def objRowsOf (r : Revision) : List ObjRow := r.snapshot.entries.map fun e => objRow e.2
@@ -71,6 +86,25 @@ def encodeStore (s : Store) : Rows where
 
 /-! ## Incremental writes -/
 
+/-- The object rows of entries `es` (with content ids `cs`) that are not the entry at the head of `k` once
+`k` is advanced to the entry's id: those of an unchanged entry are already stored, and nothing is hashed or
+encoded for them.  This is what keeps the cost of a commit independent of the size of the snapshot. -/
+def freshRows : Known → List (ObjId × SemObject) → List ContentId → List ObjRow
+  | k, e :: es, c :: cs =>
+    let k' := k.seek e.1
+    (if k'.hit e then [] else [{ contentId := c.hex, kind := e.2.kind, bytes := hexStr (encObject e.2) }]) ++
+      freshRows k' es cs
+  | _, _, _ => []
+
+/-- The object rows revision `r` adds to those of the revisions `pre` before it. -/
+def freshObjRows (pre : List Revision) (r : Revision) : List ObjRow :=
+  freshRows (Known.ofParent pre r.parents) r.snapshot.entries r.cids
+
+/-- The object rows of the new revisions `new` (after `pre`) that their parents do not already have. -/
+def deltaObjs : List Revision → List Revision → List ObjRow
+  | _, [] => []
+  | pre, r :: rs => freshObjRows pre r ++ deltaObjs (pre ++ [r]) rs
+
 /-- What a commit writes: new object rows (to be inserted unless already
 present), the new revisions with their entries, and replacements for the
 small mutable tables when they changed. -/
@@ -87,7 +121,7 @@ structure Delta where
 /-- Rows to write when store `s` grows into `s'` by appending revisions. -/
 def rowsForCommit (s s' : Store) : Delta :=
   let new := s'.revs.drop s.revs.length
-  { objects := new.flatMap objRowsOf
+  { objects := deltaObjs s.revs new
     revisions := new.map revRow
     entries := new.flatMap entryRows
     branches := if branchRowsFrom 0 s'.branches = branchRowsFrom 0 s.branches then none
@@ -108,6 +142,81 @@ def Rows.merge (r : Rows) (d : Delta) : Rows :=
     branches := d.branches.getD r.branches
     proposals := d.proposals.getD r.proposals }
 
+theorem addNew_of_mem {α : Type} [DecidableEq α] {acc : List α} {x : α} (h : x ∈ acc) : addNew acc x = acc := by
+  simp [addNew, h]
+
+theorem mem_addNew_of_mem {α : Type} [DecidableEq α] {acc : List α} {x y : α} (h : x ∈ acc) :
+    x ∈ addNew acc y := by
+  unfold addNew; split <;> simp_all
+
+theorem mem_foldl_addNew_of_mem {α : Type} [DecidableEq α] {x : α} :
+    ∀ (l acc : List α), x ∈ acc → x ∈ l.foldl addNew acc
+  | [], _, h => h
+  | _ :: l, _, h => mem_foldl_addNew_of_mem l _ (mem_addNew_of_mem h)
+
+theorem mem_foldl_addNew_of_mem_list {α : Type} [DecidableEq α] {x : α} :
+    ∀ (l acc : List α), x ∈ l → x ∈ l.foldl addNew acc
+  | [], _, h => by simp at h
+  | a :: l, acc, h => by
+    rw [List.foldl_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · refine mem_foldl_addNew_of_mem l _ ?_
+      unfold addNew; split <;> simp_all
+    · exact mem_foldl_addNew_of_mem_list l _ h
+
+/-- Leaving out the object rows of unchanged entries changes nothing once the rows of the entries they
+equal are in the table. -/
+theorem freshRows_fold : ∀ (es : List (ObjId × SemObject)) (k : Known) (acc : List ObjRow),
+    (∀ x ∈ k, objRow x.1.2 ∈ acc) →
+    (freshRows k es (es.map fun e => contentIdOf e.2)).foldl addNew acc =
+      (es.map fun e => objRow e.2).foldl addNew acc
+  | [], _, _, _ => rfl
+  | e :: es, k, acc, hk => by
+    have hk' : ∀ x ∈ k.seek e.1, objRow x.1.2 ∈ acc := fun x hx => hk x (Known.seek_mem hx)
+    simp only [List.map_cons, freshRows, List.foldl_append, List.foldl_cons]
+    by_cases hh : (k.seek e.1).hit e = true
+    · have hmem : objRow e.2 ∈ acc := by
+        unfold Known.hit at hh
+        split at hh
+        · next x t hx =>
+          have h1 : x ∈ k.seek e.1 := by rw [hx]; exact List.mem_cons_self ..
+          have := sameEntry_eq hh
+          rw [← this]; exact hk' x h1
+        · contradiction
+      simp only [hh, ↓reduceIte, addNew_of_mem hmem]
+      exact freshRows_fold es (k.seek e.1) acc hk'
+    · simp only [hh, ↓reduceIte, Bool.false_eq_true, objRow]
+      exact freshRows_fold es (k.seek e.1) _ (fun x hx => mem_addNew_of_mem (hk' x hx))
+
+theorem deltaObjs_fold : ∀ (new pre : List Revision) (acc : List ObjRow),
+    (∀ q ∈ pre, ∀ x ∈ objRowsOf q, x ∈ acc) →
+    (deltaObjs pre new).foldl addNew acc = (new.flatMap objRowsOf).foldl addNew acc
+  | [], _, _, _ => rfl
+  | r :: rs, pre, acc, h => by
+    simp only [deltaObjs, List.flatMap_cons, List.foldl_append]
+    have hk : ∀ x ∈ Known.ofParent pre r.parents, objRow x.1.2 ∈ acc := by
+      intro x hx
+      unfold Known.ofParent at hx
+      split at hx
+      · simp at hx
+      · split at hx
+        · simp at hx
+        · next p hp pr hpr =>
+          have hpre : pr ∈ pre := List.mem_of_getElem? hpr
+          have hxe : x.1 ∈ pr.snapshot.entries := (List.of_mem_zip hx).1
+          exact h pr hpre _ (by simp only [objRowsOf, List.mem_map]; exact ⟨x.1, hxe, rfl⟩)
+    have h1 : (freshObjRows pre r).foldl addNew acc = (objRowsOf r).foldl addNew acc := by
+      unfold freshObjRows objRowsOf
+      rw [r.cids_eq]
+      exact freshRows_fold _ _ _ hk
+    rw [h1]
+    apply deltaObjs_fold rs (pre ++ [r])
+    intro q hq x hx
+    rcases List.mem_append.1 hq with hq | hq
+    · exact mem_foldl_addNew_of_mem _ _ (h q hq x hx)
+    · rw [List.mem_singleton.1 hq] at hx
+      exact mem_foldl_addNew_of_mem_list _ _ hx
+
 /-- **Incremental write equivalence**: writing only the delta of a commit gives
 exactly the image of rewriting the whole store. -/
 theorem merge_rowsForCommit {s s' : Store} {new : List Revision} (h : s'.revs = s.revs ++ new) :
@@ -121,7 +230,14 @@ theorem merge_rowsForCommit {s s' : Store} {new : List Revision} (h : s'.revs = 
       else some (proposalRowsFrom 0 s'.proposals) : Option (List ProposalRow)).getD (proposalRowsFrom 0 s.proposals)
       = proposalRowsFrom 0 s'.proposals := by
     split <;> simp_all
-  simp only [Rows.merge, rowsForCommit, encodeStore, objectRows, hd, hb, hp, h, List.map_append,
-    List.flatMap_append, List.foldl_append]
+  have hdo : (deltaObjs s.revs new).foldl addNew (objectRows s) =
+      (new.flatMap objRowsOf).foldl addNew (objectRows s) := by
+    apply deltaObjs_fold
+    intro q hq x hx
+    unfold objectRows
+    exact mem_foldl_addNew_of_mem_list _ _ (List.mem_flatMap.2 ⟨q, hq, hx⟩)
+  simp only [Rows.merge, rowsForCommit, encodeStore, hd, hb, hp, h, List.map_append]
+  rw [hdo]
+  simp only [objectRows, h, List.flatMap_append, List.foldl_append]
 
 end Noema.Persist

@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "A commit persists only what differs from its parent revision: every revision carries the content id of each entry (proved equal to the hash of the object), a new snapshot reuses the parent's ids for its unchanged entries, and the delta encodes and hashes only changed objects. Commit cost depends on the size of the change, not of the store; loading checks snapshot ids from the stored content ids instead of hashing every object once per revision (WG-6431)",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rev.Store",
+      "Noema.Graph.Hash",
+      "Noema.Persist.Encode",
+      "Noema.Persist.Decode"
+    ],
+    "limitations": [
+      "a revision's entry rows are still written in full for every commit (rows grow with commits times snapshot size) (WG-6436)",
+      "only the first parent's entries are reused: entries a merge takes from another parent are hashed"
+    ]
+  }
+]

@@ -172,6 +172,24 @@ def snapshotId (s : Snapshot) : ContentId :=
   let sorted := pairs.mergeSort fun a b => decide (a.1 ≤ b.1)
   ⟨sha256Hex (encList (fun p : String × String => encStr p.1 ++ encStr p.2) sorted)⟩
 
+/-- The snapshot id from the entries' object ids and their content ids (given, not recomputed): the
+cost of a commit or a load must not hash every object of the snapshot again (WG-6431). -/
+def snapshotIdOfCids (ids : List ObjId) (cs : List ContentId) : ContentId :=
+  let pairs := ids.zip (cs.map ContentId.hex)
+  let sorted := pairs.mergeSort fun a b => decide (a.1 ≤ b.1)
+  ⟨sha256Hex (encList (fun p : String × String => encStr p.1 ++ encStr p.2) sorted)⟩
+
+/-- `snapshotId` is `snapshotIdOfCids` of the entries' ids and content ids. -/
+theorem snapshotIdOfCids_eq (s : Snapshot) :
+    snapshotIdOfCids (s.entries.map Prod.fst) (s.entries.map fun e => contentIdOf e.2) = snapshotId s := by
+  unfold snapshotIdOfCids snapshotId
+  have : (s.entries.map Prod.fst).zip ((s.entries.map fun e => contentIdOf e.2).map ContentId.hex) =
+      s.entries.map fun p => (p.1, (contentIdOf p.2).hex) := by
+    induction s.entries with
+    | nil => rfl
+    | cons e es ih => simp_all
+  rw [this]
+
 /-- Content equality is decided on canonical encodings, not on hashes. -/
 def sameContent (a b : SemObject) : Bool := encObject a == encObject b
 

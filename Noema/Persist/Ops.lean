@@ -53,7 +53,9 @@ theorem gc_encodeStore (s : Store) : gc (encodeStore s) = encodeStore s := by
   obtain ⟨rev, hr, e, he, rfl⟩ := ho
   simp only [reachableObjects, encodeStore, objRow, List.contains_iff_mem, decide_eq_true_eq]
   simp only [List.map_flatMap, List.mem_flatMap]
-  exact ⟨rev, hr, mem_entryRowsFrom_contentId rev.id rev.snapshot.entries 0 e he⟩
+  refine ⟨rev, hr, ?_⟩
+  rw [entryRows_eq]
+  exact mem_entryRowsFrom_contentId rev.id rev.snapshot.entries 0 e he
 
 /-- **GC safety**: collecting the garbage of a valid store's image loses nothing. -/
 theorem decodeStore_gc_encodeStore {s : Store} (h : PersistValid s) :
@@ -119,7 +121,7 @@ theorem commitRev_persistValid {s : Store} (hv : PersistValid s) (b : String) (p
     simp only [Store.commitRev, List.mem_append, List.mem_singleton] at hrm
     rcases hrm with hrm | rfl
     · exact hv.snapIds r hrm
-    · rfl
+    · exact Store.newRev_snapId ..
   · simp only [Store.commitRev]
     exact nodup_setBranch hv.branchesNodup _ _
   · have : allObjs (s.commitRev b ps snap au msg tm sm).1 = allObjs s ++ snap.entries.map Prod.snd := by

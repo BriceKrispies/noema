@@ -51,6 +51,52 @@ def decodeObjects (rows : List ObjRow) : Except PersistError (List (String × Se
   dupCheck objs
   pure objs
 
+theorem mapME_mem {α β ε : Type} {f : α → Except ε β} :
+    ∀ {l : List α} {m : List β}, mapME f l = .ok m → ∀ y ∈ m, ∃ x ∈ l, f x = .ok y
+  | [], m, h, y, hy => by
+    simp [mapME] at h; subst h; simp at hy
+  | a :: as, m, h, y, hy => by
+    simp only [mapME] at h
+    cases hb : f a with
+    | error e => simp [hb, bind, Except.bind] at h
+    | ok b =>
+      cases hs : mapME f as with
+      | error e => simp [hb, hs, bind, Except.bind] at h
+      | ok bs =>
+        simp [hb, hs, bind, Except.bind, pure, Except.pure] at h
+        subst h
+        rcases List.mem_cons.1 hy with rfl | hy
+        · exact ⟨a, List.mem_cons_self .., hb⟩
+        · obtain ⟨x, hx, hfx⟩ := mapME_mem hs y hy
+          exact ⟨x, List.mem_cons_of_mem _ hx, hfx⟩
+
+theorem decObjRowE_ok {r : ObjRow} {c : String} {o : SemObject} (h : decObjRowE r = .ok (c, o)) :
+    (contentIdOf o).hex = c := by
+  unfold decObjRowE at h
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  simp only [Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  simp_all
+
+theorem objs_hex {rows : List ObjRow} {objs : List (String × SemObject)}
+    (h : decodeObjects rows = .ok objs) : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1 := by
+  unfold decodeObjects at h
+  cases hm : mapME decObjRowE rows with
+  | error e => simp [hm, bind, Except.bind] at h
+  | ok m =>
+    simp only [hm, bind, Except.bind] at h
+    split at h
+    · contradiction
+    · simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      intro x hx
+      obtain ⟨row, _, hr⟩ := mapME_mem hm x hx
+      exact decObjRowE_ok hr
+
 /-! ## Revisions -/
 
 def decodeEntries (objs : List (String × SemObject)) (rev : Nat) :
@@ -64,9 +110,50 @@ def decodeEntries (objs : List (String × SemObject)) (rev : Nat) :
         let rest ← decodeEntries objs rev (i + 1) es
         pure ((e.objId, o) :: rest)
 
+theorem lookup_mem {β : Type} {k : String} {v : β} :
+    ∀ {l : List (String × β)}, l.lookup k = some v → (k, v) ∈ l
+  | [], h => by simp [List.lookup] at h
+  | (k', v') :: rest, h => by
+    simp only [List.lookup] at h
+    split at h
+    · next hk =>
+      simp at hk h; subst hk; subst h; simp
+    · exact List.mem_cons_of_mem _ (lookup_mem h)
+
+/-- The content ids the entry rows state. -/
+def cidsOfRows (es : List EntryRow) : List ContentId := es.map fun e => ⟨e.contentId⟩
+
+/-- Entries found in a sound object table have the content ids their rows state: nothing is hashed. -/
+theorem decodeEntries_cids {objs : List (String × SemObject)} (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
+    (rev : Nat) : ∀ (es : List EntryRow) (i : Nat) {out : List (ObjId × SemObject)},
+      decodeEntries objs rev i es = .ok out → cidsOfRows es = out.map fun e => contentIdOf e.2
+  | [], i, out, h => by
+    simp [decodeEntries] at h; subst h; rfl
+  | x :: xs, i, out, h => by
+    unfold decodeEntries at h
+    split at h
+    · contradiction
+    · split at h
+      · contradiction
+      · next o ho =>
+        cases hr : decodeEntries objs rev (i + 1) xs with
+        | error e => simp [hr, bind, Except.bind] at h
+        | ok rest =>
+          simp [hr, bind, Except.bind, pure, Except.pure] at h
+          subst h
+          have h1 := hobjs _ (lookup_mem ho)
+          have h2 := decodeEntries_cids hobjs rev xs (i + 1) hr
+          simp only [cidsOfRows, List.map_cons] at h2 ⊢
+          rw [h2]
+          simp only [List.cons.injEq, and_true]
+          cases hc : contentIdOf o
+          simp [hc] at h1
+          simp [h1]
+
 def badParent? (i : Nat) (ps : List RevId) : Option RevId := ps.find? fun p => !decide (p < i)
 
-def decodeRev (objs : List (String × SemObject)) (i : Nat) (row : RevRow) (es : List EntryRow) :
+def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
+    (i : Nat) (row : RevRow) (es : List EntryRow) :
     Except PersistError Revision :=
   if row.id ≠ i then .error (.badRevisionId i row.id)
   else match unhex row.parents with
@@ -86,23 +173,27 @@ def decodeRev (objs : List (String × SemObject)) (i : Nat) (row : RevRow) (es :
               | none => .error (.badEncoding s!"revision {i} meta")
               | some info =>
                 if encRevInfo info ≠ ib then .error (.nonCanonical s!"revision {i} meta")
-                else do
-                  let entries ← decodeEntries objs i 0 es
-                  let snap : Snapshot := ⟨entries⟩
-                  if snap.WF then
-                    if (snapshotId snap).hex = row.snapshotId then
-                      pure { id := i, parents := ps, snapshot := snap, snapId := ⟨row.snapshotId⟩, info := info }
-                    else .error (.snapshotIdMismatch i)
-                  else .error (.snapshotNotWF i)
+                else match hE : decodeEntries objs i 0 es with
+                  | .error e => .error e
+                  | .ok entries =>
+                    let snap : Snapshot := ⟨entries⟩
+                    if snap.WF then
+                      -- the snapshot id is checked from the content ids of the entry rows, which the
+                      -- object table has verified: no object is hashed here
+                      if (snapshotIdOfCids (entries.map Prod.fst) (cidsOfRows es)).hex = row.snapshotId then
+                        pure { id := i, parents := ps, snapshot := snap, snapId := ⟨row.snapshotId⟩, info := info,
+                               cids := cidsOfRows es, cids_eq := decodeEntries_cids hobjs i es 0 hE }
+                      else .error (.snapshotIdMismatch i)
+                    else .error (.snapshotNotWF i)
 
 /-- Revisions in id order; each consumes the leading run of entry rows of its id.
 Returns the entry rows left over. -/
-def decodeRevs (objs : List (String × SemObject)) :
+def decodeRevs (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1) :
     Nat → List RevRow → List EntryRow → Except PersistError (List Revision × List EntryRow)
   | _, [], es => .ok ([], es)
   | i, row :: rows, es => do
-    let r ← decodeRev objs i row (es.takeWhile fun e => e.rev == i)
-    let (rs, left) ← decodeRevs objs (i + 1) rows (es.dropWhile fun e => e.rev == i)
+    let r ← decodeRev objs hobjs i row (es.takeWhile fun e => e.rev == i)
+    let (rs, left) ← decodeRevs objs hobjs (i + 1) rows (es.dropWhile fun e => e.rev == i)
     pure (r :: rs, left)
 
 /-! ## Branches, proposals, derived tables -/
@@ -140,8 +231,10 @@ def checkDerived (table : String) (nrevs : Nat) (rows : List DerivedRow) : Excep
 /-- Validate and rebuild a store from a database image.  Never trusts its input. -/
 def decodeStore (r : Rows) : Except PersistError Store := do
   if r.version ≠ currentVersion then .error (.schemaVersion r.version) else pure ()
-  let objs ← decodeObjects r.objects
-  let (revs, left) ← decodeRevs objs 0 r.revisions r.entries
+  match hobj : decodeObjects r.objects with
+  | .error e => .error e
+  | .ok objs =>
+  let (revs, left) ← decodeRevs objs (objs_hex hobj) 0 r.revisions r.entries
   if left ≠ [] then .error .danglingEntries else pure ()
   let branches ← decodeBranches revs.length 0 r.branches
   let proposals ← decodeProposals 0 r.proposals
