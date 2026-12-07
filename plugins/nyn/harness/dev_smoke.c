@@ -27,6 +27,115 @@ static uint32_t nwant, ngot;
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
 
+
+/* SMOKE_PROFILE=1: a thread samples the main thread's instruction pointer every millisecond; the report names the hottest functions. */
+void *__stdcall smoke_create_thread(void *a, size_t b, void *f, void *p, uint32_t fl, uint32_t *id) __asm__("CreateThread");
+void *__stdcall smoke_open_thread(uint32_t access, int inherit, uint32_t id) __asm__("OpenThread");
+uint32_t __stdcall smoke_suspend(void *t) __asm__("SuspendThread");
+uint32_t __stdcall smoke_resume(void *t) __asm__("ResumeThread");
+int __stdcall smoke_get_context(void *t, void *ctx) __asm__("GetThreadContext");
+uint32_t __stdcall smoke_tid(void) __asm__("GetCurrentThreadId");
+void __stdcall smoke_sleep(uint32_t ms) __asm__("Sleep");
+void *__stdcall smoke_module(const char *n) __asm__("GetModuleHandleA");
+static void *smoke_main_thread;
+static volatile int smoke_sampling;
+static uint64_t smoke_samples[200000];
+static uint64_t smoke_stack[200000][24]; /* the first text addresses found above the stack pointer */
+static uint64_t smoke_text_lo, smoke_text_hi, smoke_top;
+static volatile uint32_t smoke_nsamples;
+static uint32_t __stdcall smoke_sampler(void *unused)
+{
+  static char ctx_raw[1232 + 16];
+  char *ctx = (char *)(((uintptr_t)ctx_raw + 15) & ~(uintptr_t)15);
+  (void)unused;
+  while (smoke_sampling) {
+    smoke_sleep(1);
+    if (smoke_suspend(smoke_main_thread) == 0xFFFFFFFFu) continue;
+    *(uint32_t *)(ctx + 0x30) = 0x10001u; /* CONTEXT_CONTROL */
+    if (smoke_get_context(smoke_main_thread, ctx) != 0 && smoke_nsamples < 200000u) {
+      uint64_t *sp = (uint64_t *)(uintptr_t)*(uint64_t *)(ctx + 0x98);
+      uint32_t w, found = 0;
+      smoke_samples[smoke_nsamples] = *(uint64_t *)(ctx + 0xF8);
+      for (w = 0; w < 512 && found < 24 && (uint64_t)(uintptr_t)(sp + w) < smoke_top; w += 1)
+        if (sp[w] >= smoke_text_lo && sp[w] < smoke_text_hi) smoke_stack[smoke_nsamples][found++] = sp[w];
+      smoke_nsamples++;
+    }
+    smoke_resume(smoke_main_thread);
+  }
+  return 0;
+}
+static void smoke_profile_start(int argc, char **argv)
+{
+  uint32_t id;
+  int a, on = 0;
+  for (a = 1; a < argc; a += 1) if (strcmp(argv[a], "--profile") == 0) on = 1;
+  if (!on) return;
+  smoke_top = (uint64_t)(uintptr_t)(uintptr_t)&argc + 64;
+  smoke_text_lo = (uint64_t)(uintptr_t)smoke_module(NULL) + 0x1000; smoke_text_hi = smoke_text_lo + 0x200000;
+  smoke_main_thread = smoke_open_thread(0x1A, 0, smoke_tid()); /* SUSPEND_RESUME | GET_CONTEXT | QUERY_INFORMATION */
+  smoke_sampling = 1;
+  smoke_create_thread(NULL, 0, (void *)smoke_sampler, NULL, 0, &id);
+}
+static uint64_t smoke_image_base(void) { return (uint64_t)(uintptr_t)smoke_module(NULL); }
+static int smoke_cmp(const void *a, const void *c) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)c; return x < y ? -1 : x > y; }
+static void smoke_profile_report(void)
+{
+  void *dbg;
+  int (__stdcall *init)(void *, const char *, int);
+  int (__stdcall *from)(void *, uint64_t, uint64_t *, void *);
+  uint32_t i, j, shown = 0;
+  static char sym[512];
+  if (!smoke_sampling) return;
+  smoke_sampling = 0;
+  smoke_sleep(20);
+  dbg = smoke_load_library("dbghelp.dll");
+  init = dbg == NULL ? NULL : (int (__stdcall *)(void *, const char *, int))smoke_get_proc(dbg, "SymInitialize");
+  from = dbg == NULL ? NULL : (int (__stdcall *)(void *, uint64_t, uint64_t *, void *))smoke_get_proc(dbg, "SymFromAddr");
+  if (init != NULL) init(GetCurrentProcess(), NULL, 1);
+  printf("samples %u\n", smoke_nsamples);
+  for (i = 0; i < smoke_nsamples; i += 1) {
+    uint32_t w;
+    printf("S %llx", (unsigned long long)(smoke_samples[i] - smoke_image_base()));
+    for (w = 0; w < 24 && smoke_stack[i][w] != 0; w += 1) printf(" %llx", (unsigned long long)(smoke_stack[i][w] - smoke_image_base()));
+    printf("\n");
+  }
+  return;
+  /* count per function name (by the symbol that contains the address) */
+  {
+    static char names[8192][96];
+    static uint32_t counts[8192];
+    uint32_t nn = 0;
+    for (i = 0; i < smoke_nsamples; i += 1) {
+      uint64_t disp = 0;
+      const char *name = "?";
+      memset(sym, 0, sizeof sym);
+      *(uint32_t *)(sym + 0) = 88; /* SizeOfStruct */
+      *(uint32_t *)(sym + 80) = 400; /* MaxNameLen */
+      static char rvaname[4096][96];
+      if (from != NULL && from(GetCurrentProcess(), smoke_samples[i], &disp, sym) != 0) name = sym + 84;
+      if (name[0] == '?') { sprintf(rvaname[i & 4095], "rva %llx", (unsigned long long)(smoke_samples[i] - smoke_image_base())); name = rvaname[i & 4095]; }
+      for (j = 0; j < nn; j += 1) if (strncmp(names[j], name, 95) == 0) break;
+      if (j == nn && nn < 8192) { strncpy(names[nn], name, 95); counts[nn] = 0; nn += 1; }
+      if (j < nn) counts[j] += 1;
+    }
+    for (shown = 0; shown < 3000; shown += 1) {
+      uint32_t best = 0, at = 0xFFFFFFFFu;
+      for (j = 0; j < nn; j += 1) if (counts[j] > best) { best = counts[j]; at = j; }
+      if (at == 0xFFFFFFFFu) break;
+      printf("%6u  %s\n", best, names[at]);
+      counts[at] = 0;
+    }
+  }
+}
+
+static double kind_total[64]; static unsigned kind_count[64]; static double kind_bytes[64];
+static void kind_report(void)
+{
+  unsigned k;
+  for (k = 0; k < 64; k += 1)
+    if (kind_count[k] != 0) printf("kind %u: %u commands, %.2f s, %.0f payload bytes\n", k, kind_count[k], kind_total[k], kind_bytes[k]);
+}
+
 int main(int argc, char **argv) {
   FILE *f;
   uint8_t *buf, *p, *end;
@@ -34,6 +143,7 @@ int main(int argc, char **argv) {
   static nyn_program_envelope events[NYN_PROGRAM_MAX_RECORDS];
   static uint8_t arena[1 << 20];
   uint32_t i, bad = 0, ncmd = 0;
+  smoke_profile_start(argc, argv);
   if (argc < 2) return 2;
   if (argc >= 4) { /* argv[2]: a recording vulkan-1.dll (plugins/nyn/harness/fakevk.c), argv[3]: its call log */
     void *dll = smoke_load_library(argv[2]);
@@ -94,6 +204,7 @@ int main(int argc, char **argv) {
         double dt;
         (void)nyn_effect_dispatch_commands(&cmd, 1, work, len, &q);
         dt = (double)(clock() - t0) / CLOCKS_PER_SEC;
+        kind_total[kind & 63] += dt; kind_count[kind & 63] += 1; kind_bytes[kind & 63] += len;
         if (dt > 0.2 || kind == 36 || kind == 37)
           printf("command %u kind %u payload %u block bytes %u: %.2f s, peak %.0f MiB%s", ncmd, kind, len, nb, dt, smoke_peak_mib(), "\n");
       }
@@ -112,6 +223,8 @@ int main(int argc, char **argv) {
       }
     }
   }
+  smoke_profile_report();
+  kind_report();
   for (i = 0; i < nwant && i < ngot; i += 1) {
     uint32_t b, diff = 0, first = 0;
     if (want[i].kind != got[i].kind || want[i].len != got[i].len) diff = 1;

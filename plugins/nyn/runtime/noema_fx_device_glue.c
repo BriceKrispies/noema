@@ -48,9 +48,22 @@ static V dv_bytes_array(const uint8_t *b, uint64_t n) {
   return a;
 }
 
+/* Where the time goes: microseconds in the Lean definitions and in the machine, plan words run, Lean calls (logged
+ * every 100 windows). */
+extern uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
+static uint64_t dv_now_us(void) {
+  LARGE_INTEGER f, t;
+  QueryPerformanceFrequency(&f);
+  QueryPerformanceCounter(&t);
+  return (uint64_t)(t.QuadPart * 1000000ull / f.QuadPart);
+}
+
 static V dv_call(V f, int n, const V *args) {
   int k;
+  uint64_t t0 = dv_now_us();
   for (k = 0; k < n; k += 1) f = nrt_lib_apply(f, args[k]);
+  noema_dv_us_lean += dv_now_us() - t0;
+  noema_dv_steps += 1;
   return f;
 }
 
@@ -102,6 +115,7 @@ static V dv_files(V requests, V files) {
       at += 2 + len;
     } else if (code == 2 && at + 3 <= n) {
       uint64_t address = dv_item(requests, at + 1), len = dv_item(requests, at + 2);
+      noema_dv_bytes_in += len;
       files = nrt_p_arrPush(files, dv_bytes_array((const uint8_t *)(uintptr_t)address, len));
       at += 3;
     } else {
@@ -134,7 +148,12 @@ static void dv_run(V ops, uint64_t from, uint64_t to, uint64_t sid, noema_dev_re
   }
   plan[0] = sid;
   for (k = from; k < to; k += 1) plan[k - from + 1] = dv_item(ops, k);
-  noema_dev_exec(&dv_cache, plan, to - from + 1, r);
+  {
+    uint64_t t0 = dv_now_us();
+    noema_dev_exec(&dv_cache, plan, to - from + 1, r);
+    noema_dv_us_machine += dv_now_us() - t0;
+    noema_dv_plan_words += to - from + 1;
+  }
   free(plan);
 }
 
@@ -181,7 +200,11 @@ static int32_t dv_command(const nyn_program_envelope *command, const uint8_t *by
     args[3] = files;
     requests = dv_call(nrt_lib_proj(fx_record, 2), 4, args);
     if (arr_len(requests) == 0) break;
-    files = dv_files(requests, files);
+    {
+      uint64_t t0 = dv_now_us();
+      files = dv_files(requests, files);
+      noema_dv_us_files += dv_now_us() - t0;
+    }
   }
   args[0] = dv_sess;
   args[1] = nrt_mk_int(kind);
