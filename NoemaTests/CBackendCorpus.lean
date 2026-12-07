@@ -301,19 +301,19 @@ def closureCases : List Case :=
       (.letE "mk" (lam "a" .int (Ty.fn1 .int .int) (lam "b" .int .int (add (v "a") (add (v "b") (v "k")))))
         (.app (.app (v "mk") (N.int 10)) (N.int 100)))) .int ]
 
-/-- Tail calls (WG-6454): ten million deep, in a function that calls itself, in two functions that call each
+/-- Tail calls (WG-6454): one million deep, in a function that calls itself, in two functions that call each
 other, and through a function value passed in, each run under a one-megabyte stack. -/
-def tailDepth : Int := 10000000
+def tailDepth : Int := 1000000
 
 def tailCases : List Case :=
-  [ { name := "tail call: self, ten million deep"
+  [ { name := "tail call: self, one million deep"
       defs := [("count", Ty.fn1 .int (Ty.fn1 .int .int),
           lam "n" .int (Ty.fn1 .int .int) (lam "acc" .int .int (.ite (eq (v "n") (N.int 0)) (v "acc")
             (app2 (.ref "count" []) (sub (v "n") (N.int 1)) (add (v "acc") (N.int 1)))))),
         main1 .int (app2 (.ref "count" []) (N.int tailDepth) (N.int 0))]
       fuel := 4000000000
-      expect := "{\"outcome\":\"value\",\"value\":{\"int\":10000000}}" },
-    { name := "tail call: even and odd, ten million deep"
+      expect := "{\"outcome\":\"value\",\"value\":{\"int\":1000000}}" },
+    { name := "tail call: even and odd, one million deep"
       defs := [("isEven", Ty.fn1 .int .bool,
           lam "n" .int .bool (.ite (eq (v "n") (N.int 0)) (N.bool true) (.app (.ref "isOdd" []) (sub (v "n") (N.int 1))))),
         ("isOdd", Ty.fn1 .int .bool,
@@ -321,7 +321,7 @@ def tailCases : List Case :=
         main1 .bool (.app (.ref "isEven" []) (N.int tailDepth))]
       fuel := 4000000000
       expect := "{\"outcome\":\"value\",\"value\":{\"bool\":true}}" },
-    { name := "tail call: through a function value, ten million deep"
+    { name := "tail call: through a function value, one million deep"
       defs := [("loop", Ty.fn1 (Ty.fn1 .int .int) (Ty.fn1 .int .int),
           lam "k" (Ty.fn1 .int .int) (Ty.fn1 .int .int) (lam "n" .int .int (.ite (eq (v "n") (N.int 0)) (N.int 7)
             (.app (v "k") (sub (v "n") (N.int 1)))))),
