@@ -1,6 +1,7 @@
 import Noema.Core.Syntax
 import Noema.Graph.DataVal
 import Noema.Graph.OMap
+import Noema.Graph.DepMap
 /-!
 # Semantic objects and snapshots
 
@@ -339,13 +340,89 @@ def SemObject.asDef : SemObject → SemObject
   | .primitive d => .defn d.ref
   | o => o
 
+/-! ## Dependencies of an object
+
+The identities an object mentions.  They are defined here, before the snapshot, because a snapshot indexes
+them (`Snapshot.dependents`). -/
+
+mutual
+/-- Identities referenced by a type. -/
+def Ty.refs : Ty → List ObjId
+  | .arrow a e b => Ty.refs a ++ e ++ Ty.refs b
+  | .adt n args => n :: Ty.refsList args
+  | .array t => Ty.refs t
+  | _ => []
+def Ty.refsList : List Ty → List ObjId
+  | [] => []
+  | t :: ts => Ty.refs t ++ Ty.refsList ts
+end
+
+/-- Identities a primitive refers to: the foreign object a foreign call names, and
+the types an array primitive's element types mention. -/
+def Prim.refs : Prim → List ObjId
+  | .callForeign id _ _ => [id]
+  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t => Ty.refs t
+  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => Ty.refs t ++ Ty.refs s
+  | .arrEmpty t => Ty.refs t
+  | _ => []
+
+mutual
+/-- Identities referenced by an expression (definitions, types, effects,
+foreign functions). -/
+def Expr.refs : Expr → List ObjId
+  | .var _ | .lit _ => []
+  | .fn a e c b => Ty.refs a ++ e ++ Ty.refs c ++ Expr.refs b
+  | .app f a => Expr.refs f ++ Expr.refs a
+  | .letE v b => Expr.refs v ++ Expr.refs b
+  | .ref d ts => d :: Ty.refsList ts
+  | .con t ts _ args => t :: Ty.refsList ts ++ Expr.refsList args
+  | .case s alts => Expr.refs s ++ Expr.refsList alts
+  | .prim p args => Prim.refs p ++ Expr.refsList args
+  | .ite c t e => Expr.refs c ++ Expr.refs t ++ Expr.refs e
+  | .perform op a => op :: Expr.refs a
+  | .fail ty _ => Ty.refs ty
+def Expr.refsList : List Expr → List ObjId
+  | [] => []
+  | e :: es => Expr.refs e ++ Expr.refsList es
+end
+
+mutual
+def PropExpr.refs : PropExpr → List ObjId
+  | .holds e => Expr.refs e
+  | .all ty b => Ty.refs ty ++ PropExpr.refs b
+  | .obsEq a b => Expr.refs a ++ Expr.refs b
+  | .imp a b => PropExpr.refs a ++ PropExpr.refs b
+  | .and a b => PropExpr.refs a ++ PropExpr.refs b
+end
+
+def TransitionDecl.refs (t : TransitionDecl) : List ObjId :=
+  Ty.refs t.param ++ t.eff ++ Expr.refs t.guard ++ Expr.refs t.update
+
+/-- Direct dependencies of a semantic object. -/
+def SemObject.deps : SemObject → List ObjId
+  | .type d => (d.ctors.map fun c => Ty.refsList c.fields).flatten
+  | .effect d => Ty.refs d.arg ++ Ty.refs d.res
+  | .defn d => Ty.refs d.ty ++ Expr.refs d.body
+  | .machine m => Ty.refs m.state ++ Expr.refs m.init ++ (m.transitions.map TransitionDecl.refs).flatten ++
+      (m.invariants.map Expr.refs).flatten
+  | .prop p => (match p.role with | .invariant m => [m] | _ => []) ++ PropExpr.refs p.stmt
+  | .evidence e => [e.prop]
+  | .resource r => [r.target]
+  | .note t _ => [t]
+  | .primitive d => Ty.refs d.ref.ty ++ Expr.refs d.ref.body ++
+      (match d.fast with | some (.foreign id) => [id] | _ => [])
+  -- a value depends on its declared type; the types of its constructors are reached through it
+  -- (a value is used only after `DataVal.check` against that type), so the data is never scanned
+  | .value d => Ty.refs d.ty
+  | .foreign _ | .mir _ _ | .spirv _ | .tool _ | .cmdschema _ => []
+
 /-- A complete immutable program: objects sorted by logical identity, with no
-duplicate keys (`Snapshot.WF`).  The objects are an ordered map (`OMap`, a persistent balanced tree: lookups,
+duplicate keys (`Snapshot.WF`).  The objects are an ordered map (`DepMap`, a persistent balanced tree: lookups,
 inserts and removals are O(log n) and a revision shares all but the touched paths with its parent); the
 specification is its sorted listing `entries`, and two snapshots with the same listing are equal
 (`Snapshot.ext_entries`).  Well-formedness holds of every snapshot by construction (`Snapshot.wf`). -/
 structure Snapshot where
-  map : OMap SemObject
+  map : DepMap SemObject SemObject.deps
   deriving Inhabited, DecidableEq
 
 /-- The sorted listing of the snapshot: keys strictly increasing. -/
@@ -355,9 +432,9 @@ instance : Repr Snapshot := ⟨fun s n => reprPrec s.entries n⟩
 
 /-- The snapshot of a list of entries (a later entry replaces an earlier one with the same key); for a
 sorted list it is that list (`Snapshot.entries_ofList`). -/
-def Snapshot.ofList (l : List (ObjId × SemObject)) : Snapshot := ⟨OMap.ofList l⟩
+def Snapshot.ofList (l : List (ObjId × SemObject)) : Snapshot := ⟨DepMap.ofList l⟩
 
-def Snapshot.empty : Snapshot := ⟨OMap.empty⟩
+def Snapshot.empty : Snapshot := ⟨DepMap.empty⟩
 
 @[simp] theorem Snapshot.entries_empty : Snapshot.empty.entries = [] := rfl
 
@@ -365,7 +442,7 @@ def Snapshot.get? (s : Snapshot) (id : ObjId) : Option SemObject := s.map.get? i
 
 /-- Lookup is the association-list lookup of the listing. -/
 theorem Snapshot.get?_eq_lookup (s : Snapshot) (id : ObjId) : s.get? id = s.entries.lookup id :=
-  OMap.get?_eq_lookup s.map id
+  DepMap.get?_eq_lookup s.map id
 
 theorem Snapshot.mem_of_get? {s : Snapshot} {id : ObjId} {o : SemObject} (h : s.get? id = some o) :
     (id, o) ∈ s.entries :=
@@ -378,11 +455,11 @@ def Snapshot.WF (s : Snapshot) : Prop := (s.entries.map Prod.fst).Pairwise (· <
 theorem Snapshot.wf (s : Snapshot) : s.WF := s.map.sorted
 
 theorem Snapshot.ofList_entries {l : List (ObjId × SemObject)} (h : SortedL l) : (Snapshot.ofList l).entries = l :=
-  OMap.toList_ofList h
+  DepMap.toList_ofList _ h
 
 /-- Snapshots with the same listing are equal. -/
 theorem Snapshot.ext_entries {a b : Snapshot} (h : a.entries = b.entries) : a = b := by
-  cases a; cases b; simp only [Snapshot.mk.injEq]; exact OMap.ext h
+  cases a; cases b; simp only [Snapshot.mk.injEq]; exact DepMap.ext h
 
 theorem Snapshot.ofList_entries_self (s : Snapshot) : Snapshot.ofList s.entries = s :=
   Snapshot.ext_entries (Snapshot.ofList_entries s.wf)
@@ -412,6 +489,19 @@ theorem Snapshot.chainB_iff : ∀ (es : List (ObjId × SemObject)) (a : ObjId),
 /-- Well-formedness always holds (`Snapshot.wf`), so deciding it costs nothing. -/
 instance (s : Snapshot) : Decidable s.WF := isTrue s.wf
 
+/-- The identities whose object mentions `d` (in identity order): the reverse dependencies, answered from the
+snapshot's index in O(log n) plus the size of the answer. -/
+def Snapshot.dependents (s : Snapshot) (d : ObjId) : List ObjId := s.map.dependents d
+
+/-- The index agrees with the objects: `k` is a dependent of `d` exactly when its object mentions `d`. -/
+theorem Snapshot.mem_dependents (s : Snapshot) (d k : ObjId) :
+    k ∈ s.dependents d ↔ ∃ o, s.get? k = some o ∧ d ∈ o.deps := DepMap.mem_dependents s.map d k
+
+/-- The number of objects (O(1)). -/
+def Snapshot.size (s : Snapshot) : Nat := s.map.size
+
+theorem Snapshot.size_eq (s : Snapshot) : s.size = s.entries.length := DepMap.size_eq s.map
+
 /-- Insert or replace in a sorted listing. -/
 abbrev Snapshot.insertSorted (id : ObjId) (o : SemObject) : List (ObjId × SemObject) → List (ObjId × SemObject) :=
   OMap.insertL id o
@@ -422,10 +512,10 @@ def Snapshot.insert (s : Snapshot) (id : ObjId) (o : SemObject) : Snapshot := �
 def Snapshot.erase (s : Snapshot) (id : ObjId) : Snapshot := ⟨s.map.erase id⟩
 
 theorem Snapshot.entries_insert (s : Snapshot) (id : ObjId) (o : SemObject) :
-    (s.insert id o).entries = Snapshot.insertSorted id o s.entries := OMap.toList_insert s.map id o
+    (s.insert id o).entries = Snapshot.insertSorted id o s.entries := DepMap.toList_insert s.map id o
 
 theorem Snapshot.entries_erase (s : Snapshot) (id : ObjId) :
-    (s.erase id).entries = Snapshot.eraseKey id s.entries := OMap.toList_erase s.map id
+    (s.erase id).entries = Snapshot.eraseKey id s.entries := DepMap.toList_erase s.map id
 
 /-- The kernel's view of a snapshot. -/
 def Snapshot.toProgram (s : Snapshot) : Program where

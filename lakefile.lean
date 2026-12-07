@@ -506,3 +506,9 @@ lean_exe noemanynsyntaxcheatembed where
   srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Commit cost against store size on a generated graph-shaped store (WG-6473): `noema-profile-store`. -/
+lean_exe noemaprofilestore where
+  exeName := "noema-profile-store"
+  root := `NoemaShell.ProfileStore
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

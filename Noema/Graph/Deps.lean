@@ -12,77 +12,6 @@ a conservative overestimate.
 -/
 namespace Noema
 
-mutual
-/-- Identities referenced by a type. -/
-def Ty.refs : Ty → List ObjId
-  | .arrow a e b => Ty.refs a ++ e ++ Ty.refs b
-  | .adt n args => n :: Ty.refsList args
-  | .array t => Ty.refs t
-  | _ => []
-def Ty.refsList : List Ty → List ObjId
-  | [] => []
-  | t :: ts => Ty.refs t ++ Ty.refsList ts
-end
-
-/-- Identities a primitive refers to: the foreign object a foreign call names, and
-the types an array primitive's element types mention. -/
-def Prim.refs : Prim → List ObjId
-  | .callForeign id _ _ => [id]
-  | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t => Ty.refs t
-  | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => Ty.refs t ++ Ty.refs s
-  | .arrEmpty t => Ty.refs t
-  | _ => []
-
-mutual
-/-- Identities referenced by an expression (definitions, types, effects,
-foreign functions). -/
-def Expr.refs : Expr → List ObjId
-  | .var _ | .lit _ => []
-  | .fn a e c b => Ty.refs a ++ e ++ Ty.refs c ++ Expr.refs b
-  | .app f a => Expr.refs f ++ Expr.refs a
-  | .letE v b => Expr.refs v ++ Expr.refs b
-  | .ref d ts => d :: Ty.refsList ts
-  | .con t ts _ args => t :: Ty.refsList ts ++ Expr.refsList args
-  | .case s alts => Expr.refs s ++ Expr.refsList alts
-  | .prim p args => Prim.refs p ++ Expr.refsList args
-  | .ite c t e => Expr.refs c ++ Expr.refs t ++ Expr.refs e
-  | .perform op a => op :: Expr.refs a
-  | .fail ty _ => Ty.refs ty
-def Expr.refsList : List Expr → List ObjId
-  | [] => []
-  | e :: es => Expr.refs e ++ Expr.refsList es
-end
-
-mutual
-def PropExpr.refs : PropExpr → List ObjId
-  | .holds e => Expr.refs e
-  | .all ty b => Ty.refs ty ++ PropExpr.refs b
-  | .obsEq a b => Expr.refs a ++ Expr.refs b
-  | .imp a b => PropExpr.refs a ++ PropExpr.refs b
-  | .and a b => PropExpr.refs a ++ PropExpr.refs b
-end
-
-def TransitionDecl.refs (t : TransitionDecl) : List ObjId :=
-  Ty.refs t.param ++ t.eff ++ Expr.refs t.guard ++ Expr.refs t.update
-
-/-- Direct dependencies of a semantic object. -/
-def SemObject.deps : SemObject → List ObjId
-  | .type d => (d.ctors.map fun c => Ty.refsList c.fields).flatten
-  | .effect d => Ty.refs d.arg ++ Ty.refs d.res
-  | .defn d => Ty.refs d.ty ++ Expr.refs d.body
-  | .machine m => Ty.refs m.state ++ Expr.refs m.init ++ (m.transitions.map TransitionDecl.refs).flatten ++
-      (m.invariants.map Expr.refs).flatten
-  | .prop p => (match p.role with | .invariant m => [m] | _ => []) ++ PropExpr.refs p.stmt
-  | .evidence e => [e.prop]
-  | .resource r => [r.target]
-  | .note t _ => [t]
-  | .primitive d => Ty.refs d.ref.ty ++ Expr.refs d.ref.body ++
-      (match d.fast with | some (.foreign id) => [id] | _ => [])
-  -- a value depends on its declared type; the types of its constructors are reached through it
-  -- (a value is used only after `DataVal.check` against that type), so the data is never scanned
-  | .value d => Ty.refs d.ty
-  | .foreign _ | .mir _ _ | .spirv _ | .tool _ | .cmdschema _ => []
-
 /-- Direct dependencies of an identity in a snapshot (none if absent). -/
 def Snapshot.depsOf (s : Snapshot) (id : ObjId) : List ObjId :=
   match s.get? id with
@@ -185,152 +114,113 @@ theorem Snapshot.closure_complete (s : Snapshot) (roots : List ObjId) {r b : Obj
 theorem Snapshot.closure_closed (s : Snapshot) (roots : List ObjId) : Closed s (s.closure roots) :=
   closureIter_closed _ _
 
-/-! ### Impact analysis: reverse reachability (WG-6436)
+/-! ### Impact analysis: reverse reachability (WG-6436, WG-6473)
 
-The impact of a change is the set of objects that reach a changed identity.  It is found by growing the
-set of affected identities from `changed`: one pass over the (identity, dependencies) pairs of the snapshot
-adds every identity that has a dependency in the set, and passes repeat until one adds nothing.  A pass is
-linear in the size of the dependency table, so the whole analysis costs one pass per level of dependency
-depth, not (as the closure of every object would) a closure computation per object.  If the pass budget is
-spent without reaching a fixpoint, every identity of the snapshot is reported (a conservative overestimate,
-as for `closureIter`).  A set with nothing changed is empty without any pass. -/
+The impact of a change is the set of objects that reach a changed identity.  It is found from the snapshot's
+reverse-dependency index (`Snapshot.dependents`): a worklist starts at the changed identities and adds, for
+each identity taken from it, the objects that mention it.  The cost is the size of the impact set and its
+edges, not the size of the snapshot.  If the worklist outlasts its budget (one step per object and per
+changed identity, which every run fits), every identity of the snapshot is reported (a conservative
+overestimate, as for `closureIter`).  A set with nothing changed is empty without any step. -/
 
-/-- The direct dependencies of every entry. -/
-def Snapshot.depTable (s : Snapshot) : List (ObjId × List ObjId) := s.entries.map fun e => (e.1, e.2.deps)
+/-- Take `a` into the set; if it was not in it, it joins the worklist. -/
+def affIns (r : Std.HashSet ObjId × List ObjId) (a : ObjId) : Std.HashSet ObjId × List ObjId :=
+  if r.1.contains a then r else (r.1.insert a, a :: r.2)
 
-/-- One step of a pass: add `id` when one of its dependencies is in the set; the flag records growth. -/
-def affStep (st : Std.HashSet ObjId × Bool) (e : ObjId × List ObjId) : Std.HashSet ObjId × Bool :=
-  if !st.1.contains e.1 && e.2.any st.1.contains then (st.1.insert e.1, true) else st
+/-- Take the dependents of `y` into the set; the ones that were not in it join the worklist. -/
+def affAdd (s : Snapshot) (y : ObjId) (st : Std.HashSet ObjId × List ObjId) : Std.HashSet ObjId × List ObjId :=
+  (s.dependents y).foldl affIns st
 
-/-- One pass over the dependency table. -/
-def affPass (tbl : List (ObjId × List ObjId)) (A : Std.HashSet ObjId) : Std.HashSet ObjId × Bool :=
-  tbl.foldl affStep (A, false)
+/-- The worklist: take an identity, add its dependents; the set it stops with, or `none` out of budget. -/
+def affProp (s : Snapshot) : Nat → List ObjId → Std.HashSet ObjId → Option (Std.HashSet ObjId)
+  | _, [], A => some A
+  | 0, _ :: _, _ => none
+  | n + 1, y :: ws, A =>
+    let r := affAdd s y (A, ws)
+    affProp s n r.2 r.1
 
-/-- Passes until a fixpoint; with no budget left, every identity of the table. -/
-def affIter (tbl : List (ObjId × List ObjId)) : Nat → Std.HashSet ObjId → Std.HashSet ObjId
-  | 0, A => tbl.foldl (fun acc e => acc.insert e.1) A
-  | n + 1, A =>
-    let (A', grew) := affPass tbl A
-    if grew then affIter tbl n A' else A'
+theorem affIns_spec (r : Std.HashSet ObjId × List ObjId) (a : ObjId) :
+    (∀ x, r.1.contains x = true → (affIns r a).1.contains x = true) ∧
+    (∀ x, x ∈ r.2 → x ∈ (affIns r a).2) ∧
+    (affIns r a).1.contains a = true ∧
+    (∀ x, (affIns r a).1.contains x = true → r.1.contains x = true ∨ x ∈ (affIns r a).2) := by
+  unfold affIns
+  by_cases h : r.1.contains a = true
+  · have e : (if r.1.contains a then r else (r.1.insert a, a :: r.2)) = r := by simp [h]
+    rw [e]
+    exact ⟨fun x hx => hx, fun x hx => hx, h, fun x hx => Or.inl hx⟩
+  · have e : (if r.1.contains a then r else (r.1.insert a, a :: r.2)) = (r.1.insert a, a :: r.2) := by simp [h]
+    rw [e]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro x hx; simp [Std.HashSet.contains_insert, hx]
+    · intro x hx; simp [hx]
+    · simp [Std.HashSet.contains_insert]
+    · intro x hx
+      simp only [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at hx
+      rcases hx with rfl | hx
+      · exact Or.inr (by simp)
+      · exact Or.inl hx
 
-theorem affStep_grew (e : ObjId × List ObjId) (A : Std.HashSet ObjId) :
-    (affStep (A, true) e).2 = true := by
-  unfold affStep; split <;> simp_all
-
-theorem affStep_contains (st : Std.HashSet ObjId × Bool) (e : ObjId × List ObjId) (x : ObjId)
-    (h : st.1.contains x = true) : (affStep st e).1.contains x = true := by
-  unfold affStep
-  split
-  · simp [Std.HashSet.contains_insert, h]
-  · exact h
-
-theorem affFold_true : ∀ (tbl : List (ObjId × List ObjId)) (A : Std.HashSet ObjId),
-    (tbl.foldl affStep (A, true)).2 = true
-  | [], A => rfl
-  | e :: tbl, A => by
+theorem affFold_spec : ∀ (l : List ObjId) (st : Std.HashSet ObjId × List ObjId),
+    (∀ x, st.1.contains x = true → (l.foldl affIns st).1.contains x = true) ∧
+    (∀ x, x ∈ st.2 → x ∈ (l.foldl affIns st).2) ∧
+    (∀ a ∈ l, (l.foldl affIns st).1.contains a = true) ∧
+    (∀ x, (l.foldl affIns st).1.contains x = true → st.1.contains x = true ∨ x ∈ (l.foldl affIns st).2)
+  | [], st => ⟨fun x h => h, fun x h => h, fun a h => by simp at h, fun x h => Or.inl h⟩
+  | a :: l, st => by
     simp only [List.foldl_cons]
-    have : affStep (A, true) e = ((affStep (A, true) e).1, true) := by
-      refine Prod.ext rfl ?_
-      exact affStep_grew e A
-    rw [this]; exact affFold_true tbl _
+    obtain ⟨i1, i2, i3, i4⟩ := affIns_spec st a
+    obtain ⟨f1, f2, f3, f4⟩ := affFold_spec l (affIns st a)
+    refine ⟨fun x h => f1 x (i1 x h), fun x h => f2 x (i2 x h), ?_, ?_⟩
+    · intro b hb
+      rcases List.mem_cons.1 hb with rfl | hb
+      · exact f1 _ i3
+      · exact f3 b hb
+    · intro x hx
+      rcases f4 x hx with h | h
+      · rcases i4 x h with h | h
+        · exact Or.inl h
+        · exact Or.inr (f2 x h)
+      · exact Or.inr h
 
-theorem affFold_mono : ∀ (tbl : List (ObjId × List ObjId)) (A : Std.HashSet ObjId) (b : Bool) (x : ObjId),
-    A.contains x = true → (tbl.foldl affStep (A, b)).1.contains x = true
-  | [], A, b, x, h => h
-  | e :: tbl, A, b, x, h => by
-    simp only [List.foldl_cons]
-    exact affFold_mono tbl _ _ x (affStep_contains (A, b) e x h)
+/-- The loop invariant: every member of the set is still on the worklist or has all its dependents in the
+set. -/
+def AffInv (s : Snapshot) (A : Std.HashSet ObjId) (ws : List ObjId) : Prop :=
+  ∀ y, A.contains y = true → y ∈ ws ∨ ∀ a ∈ s.dependents y, A.contains a = true
 
-/-- A pass that grows nothing leaves the set closed under "an entry with a dependency in the set is in it". -/
-theorem affFold_closed : ∀ (tbl : List (ObjId × List ObjId)) (A : Std.HashSet ObjId),
-    (tbl.foldl affStep (A, false)).2 = false → ∀ e ∈ tbl, e.2.any A.contains = true → A.contains e.1 = true
-  | [], A, _, e, he, _ => by simp at he
-  | e :: tbl, A, h, e', he', hany => by
-    simp only [List.foldl_cons] at h
-    by_cases hc : (!A.contains e.1 && e.2.any A.contains) = true
-    · exfalso
-      have : affStep (A, false) e = (A.insert e.1, true) := by simp [affStep, hc]
-      rw [this] at h
-      have := affFold_true tbl (A.insert e.1)
-      simp [this] at h
-    · have hs : affStep (A, false) e = (A, false) := by simp [affStep, hc]
-      rw [hs] at h
-      rcases List.mem_cons.1 he' with rfl | hm
-      · by_cases hx : A.contains e'.1 = true
-        · exact hx
-        · exfalso; apply hc; simp [hx, hany]
-      · exact affFold_closed tbl A h e' hm hany
-
-/-- A pass that grows nothing returns its starting set. -/
-theorem affFold_same : ∀ (tbl : List (ObjId × List ObjId)) (A : Std.HashSet ObjId),
-    (tbl.foldl affStep (A, false)).2 = false → (tbl.foldl affStep (A, false)).1 = A
-  | [], A, _ => rfl
-  | e :: tbl, A, h => by
-    simp only [List.foldl_cons] at h ⊢
-    by_cases hc : (!A.contains e.1 && e.2.any A.contains) = true
-    · exfalso
-      have : affStep (A, false) e = (A.insert e.1, true) := by simp [affStep, hc]
-      rw [this] at h
-      have := affFold_true tbl (A.insert e.1)
-      simp [this] at h
-    · have hs : affStep (A, false) e = (A, false) := by simp [affStep, hc]
-      rw [hs] at h ⊢
-      exact affFold_same tbl A h
-
-/-- What a fixpoint run returns: it contains the starting set and is closed under "an entry with a
-dependency in the set is in the set". -/
-theorem affIter_spec (tbl : List (ObjId × List ObjId)) : ∀ (n : Nat) (A : Std.HashSet ObjId),
-    (∀ x, A.contains x = true → (affIter tbl n A).contains x = true) ∧
-    (∀ e ∈ tbl, e.2.any (affIter tbl n A).contains = true → (affIter tbl n A).contains e.1 = true)
-  | 0, A => by
-    have h1 : ∀ (l : List (ObjId × List ObjId)) (B : Std.HashSet ObjId), ∀ x, B.contains x = true →
-        (l.foldl (fun acc e => acc.insert e.1) B).contains x = true := by
-      intro l; induction l with
-      | nil => intro B x h; exact h
-      | cons e l ih => intro B x h; exact ih _ x (by simp [Std.HashSet.contains_insert, h])
-    have h2 : ∀ (l : List (ObjId × List ObjId)) (B : Std.HashSet ObjId), ∀ e ∈ l,
-        (l.foldl (fun acc e => acc.insert e.1) B).contains e.1 = true := by
-      intro l; induction l with
-      | nil => intro B e he; simp at he
-      | cons e l ih =>
-        intro B e' he'
-        simp only [List.foldl_cons]
-        rcases List.mem_cons.1 he' with rfl | hm
-        · exact h1 l _ _ (by simp [Std.HashSet.contains_insert])
-        · exact ih _ e' hm
-    exact ⟨fun x h => h1 tbl A x h, fun e he _ => h2 tbl A e he⟩
-  | n + 1, A => by
-    unfold affIter
-    generalize hp : affPass tbl A = p
-    obtain ⟨A', grew⟩ := p
-    have hpp : tbl.foldl affStep (A, false) = (A', grew) := hp
-    have hmono : ∀ x, A.contains x = true → A'.contains x = true := by
+theorem affProp_spec (s : Snapshot) : ∀ (n : Nat) (ws : List ObjId) (A B : Std.HashSet ObjId),
+    AffInv s A ws → affProp s n ws A = some B →
+    (∀ x, A.contains x = true → B.contains x = true) ∧ ∀ y, B.contains y = true → ∀ a ∈ s.dependents y, B.contains a = true
+  | _, [], A, B, hinv, h => by
+    simp only [affProp, Option.some.injEq] at h
+    subst h
+    exact ⟨fun x hx => hx, fun y hy => (hinv y hy).resolve_left (by simp)⟩
+  | 0, _ :: _, A, B, _, h => by simp [affProp] at h
+  | n + 1, y :: ws, A, B, hinv, h => by
+    simp only [affProp] at h
+    obtain ⟨f1, f2, f3, f4⟩ := affFold_spec (s.dependents y) (A, ws)
+    have hinv' : AffInv s (affAdd s y (A, ws)).1 (affAdd s y (A, ws)).2 := by
       intro x hx
-      have := affFold_mono tbl A false x hx
-      rw [hpp] at this; exact this
-    cases grew with
-    | true =>
-      simp only [↓reduceIte]
-      obtain ⟨ih1, ih2⟩ := affIter_spec tbl n A'
-      exact ⟨fun x h => ih1 x (hmono x h), ih2⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hsame := affFold_same tbl A (by rw [hpp])
-      rw [hpp] at hsame
-      simp only at hsame
-      subst hsame
-      refine ⟨hmono, ?_⟩
-      exact affFold_closed tbl A' (by rw [hpp])
+      rcases f4 x hx with h0 | h0
+      · rcases hinv x h0 with h1 | h1
+        · rcases List.mem_cons.1 h1 with rfl | h1
+          · exact Or.inr (fun a ha => f3 a ha)
+          · exact Or.inl (f2 x h1)
+        · exact Or.inr (fun a ha => f1 a (h1 a ha))
+      · exact Or.inl h0
+    obtain ⟨g1, g2⟩ := affProp_spec s n _ _ B hinv' h
+    exact ⟨fun x hx => g1 x (f1 x hx), g2⟩
 
 /-- Reverse dependencies: objects in the snapshot that reach `changed` (this includes `changed` itself).
-These are exactly the objects whose meaning may differ after changing `changed` (impact analysis). -/
+These are exactly the objects whose meaning may differ after changing `changed` (impact analysis).  They are
+listed in identity order. -/
 def Snapshot.affected (s : Snapshot) (changed : List ObjId) : List ObjId :=
   match changed with
   | [] => []
   | _ =>
-    let tbl := s.depTable
-    let A := affIter tbl (tbl.length + 1) (Std.HashSet.ofList changed)
-    (s.entries.map Prod.fst).filter A.contains
+    match affProp s (s.size + changed.length + 1) changed (Std.HashSet.ofList changed) with
+    | some A => (A.toList.filter fun x => (s.get? x).isSome).mergeSort (fun a b => !decide (b < a))
+    | none => s.entries.map Prod.fst
 
 /-- **Impact analysis soundness**: if an object of the snapshot reaches a
 changed identity, it is reported as affected. -/
@@ -342,28 +232,34 @@ theorem Snapshot.affected_complete (s : Snapshot) (changed : List ObjId) {id c :
   | nil => simp at hc
   | cons c0 cs =>
     simp only
-    rw [List.mem_filter]
-    refine ⟨hid, ?_⟩
-    obtain ⟨h1, h2⟩ := affIter_spec s.depTable (s.depTable.length + 1) (Std.HashSet.ofList (c0 :: cs))
-    have hcA : (Std.HashSet.ofList (c0 :: cs)).contains c = true := by
-      simpa [Std.HashSet.contains_ofList] using hc
-    have key : ∀ a b, Reach s a b → (affIter s.depTable (s.depTable.length + 1)
-        (Std.HashSet.ofList (c0 :: cs))).contains b = true → (affIter s.depTable (s.depTable.length + 1)
-        (Std.HashSet.ofList (c0 :: cs))).contains a = true := by
-      intro a b hr
-      induction hr with
-      | refl => exact fun h => h
-      | step hb _ ih =>
-        intro hcb
-        have hbA := ih hcb
-        unfold Snapshot.depsOf at hb
-        split at hb
-        · next o ho =>
-          have hmem : (_, o) ∈ s.entries := Snapshot.mem_of_get? ho
-          apply h2 (_, o.deps) (by simp only [Snapshot.depTable, List.mem_map]; exact ⟨_, hmem, rfl⟩)
-          rw [List.any_eq_true]
-          exact ⟨_, hb, hbA⟩
-        · simp at hb
-    simpa using key id c h (h1 c hcA)
+    split
+    · next A hA =>
+      have hinv : AffInv s (Std.HashSet.ofList (c0 :: cs)) (c0 :: cs) := by
+        intro y hy
+        left; simpa [Std.HashSet.contains_ofList] using hy
+      obtain ⟨h1, h2⟩ := affProp_spec s _ _ _ A hinv hA
+      have hcA : A.contains c = true := h1 c (by simpa [Std.HashSet.contains_ofList] using hc)
+      have key : ∀ a b, Reach s a b → A.contains b = true → A.contains a = true := by
+        intro a b hr
+        induction hr with
+        | refl => exact fun h => h
+        | step hb _ ih =>
+          intro hcb
+          have hbA := ih hcb
+          unfold Snapshot.depsOf at hb
+          split at hb
+          · next o ho =>
+            exact h2 _ hbA _ ((s.mem_dependents _ _).2 ⟨o, ho, hb⟩)
+          · simp at hb
+      have hidA := key id c h hcA
+      rw [List.mem_mergeSort]
+      rw [List.mem_filter]
+      refine ⟨?_, ?_⟩
+      · exact Std.HashSet.mem_toList.2 (Std.HashSet.mem_iff_contains.2 hidA)
+      · obtain ⟨⟨k, o⟩, hm, rfl⟩ := List.mem_map.1 hid
+        simp only [Snapshot.get?_eq_lookup]
+        simp
+        exact ⟨o, hm⟩
+    · exact hid
 
 end Noema

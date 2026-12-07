@@ -222,6 +222,72 @@ theorem snapshotIdOfCids_eq (s : Snapshot) :
     | cons e es ih => simp_all
   rw [this]
 
+/-! ### The snapshot id from byte arrays (WG-6473)
+
+`snapshotIdOfCids` is linear in the snapshot, and its encoding is most of that cost when built as a list of
+bytes (a cell per byte).  Its compiled code (`@[csimp]`) builds the same bytes in one array, and does not sort
+a listing that is already in order (a snapshot's entries are). -/
+
+theorem encNat_eq_pVar (n : Nat) : Canon.encNat n = DataVal.pVar n [] := by
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    rw [Canon.encNat, DataVal.pVar]
+    by_cases h : n < 128
+    · simp [h]
+    · simp only [h, ↓reduceIte]
+      rw [ih (n / 128) (by omega)]
+
+theorem encStr_eq_pStr (s : String) : Canon.encStr s = DataVal.pStr s [] := by
+  simp only [Canon.encStr, DataVal.pStr, List.append_nil, encNat_eq_pVar]
+  rw [DataVal.pVar_acc s.toUTF8.size s.toUTF8.data.toList]
+
+/-- The pairs of a listing, appended to `acc` as two strings each. -/
+def pairsBA : List (String × String) → ByteArray → ByteArray
+  | [], acc => acc
+  | p :: ps, acc => pairsBA ps (Fast.pStrBA p.2 (Fast.pStrBA p.1 acc))
+
+theorem pairsBA_bytes : ∀ (l : List (String × String)) (acc : ByteArray),
+    (pairsBA l acc).bytes = acc.bytes ++ l.flatMap (fun p : String × String => Canon.encStr p.1 ++ Canon.encStr p.2)
+  | [], acc => by simp [pairsBA]
+  | p :: ps, acc => by
+    simp only [pairsBA, pairsBA_bytes ps, Fast.pStrBA_bytes, List.flatMap_cons, encStr_eq_pStr,
+      List.append_assoc]
+
+/-- The digest of a sorted listing of (identity, content id) pairs. -/
+def snapshotIdOfSortedBA (sorted : List (String × String)) : ContentId :=
+  ⟨sha256HexBA (pairsBA sorted (Fast.pVarBA sorted.length ByteArray.empty))⟩
+
+/-- `snapshotIdOfCids`, with the listing in one byte array and no sort when it is already in order. -/
+def snapshotIdOfCidsBA (ids : List ObjId) (cs : List ContentId) : ContentId :=
+  let pairs := ids.zip (cs.map ContentId.hex)
+  if SortedL pairs then snapshotIdOfSortedBA pairs
+  else snapshotIdOfSortedBA (pairs.mergeSort fun a b => decide (a.1 ≤ b.1))
+
+theorem snapshotIdOfSortedBA_eq (sorted : List (String × String)) :
+    snapshotIdOfSortedBA sorted =
+      ⟨sha256Hex (encList (fun p : String × String => Canon.encStr p.1 ++ Canon.encStr p.2) sorted)⟩ := by
+  have h : pairsBA sorted (Fast.pVarBA sorted.length ByteArray.empty) =
+      ⟨⟨encList (fun p : String × String => Canon.encStr p.1 ++ Canon.encStr p.2) sorted⟩⟩ := by
+    rw [ba_eq_ofList (pairsBA sorted _), pairsBA_bytes, Fast.pVarBA_bytes]
+    simp [ByteArray.bytes, encList, encNat_eq_pVar]
+  simp only [snapshotIdOfSortedBA, h, sha256Hex_eq]
+
+theorem snapshotIdOfCids_eq_ofBA (ids : List ObjId) (cs : List ContentId) :
+    snapshotIdOfCids ids cs = snapshotIdOfCidsBA ids cs := by
+  unfold snapshotIdOfCids snapshotIdOfCidsBA
+  by_cases h : SortedL (ids.zip (cs.map ContentId.hex))
+  · simp only [h, ↓reduceIte]
+    have hp : List.Pairwise (fun a b : String × String => decide (a.1 ≤ b.1) = true)
+        (ids.zip (cs.map ContentId.hex)) := by
+      have h' : List.Pairwise (· < ·) ((ids.zip (cs.map ContentId.hex)).map Prod.fst) := h
+      rw [List.pairwise_map] at h'
+      exact h'.imp fun hab => by simpa using Std.le_of_lt hab
+    rw [List.mergeSort_of_pairwise hp, snapshotIdOfSortedBA_eq]
+  · simp only [h, ↓reduceIte, snapshotIdOfSortedBA_eq]
+
+@[csimp] theorem snapshotIdOfCids_eq_snapshotIdOfCidsBA : @snapshotIdOfCids = @snapshotIdOfCidsBA := by
+  funext ids cs; exact snapshotIdOfCids_eq_ofBA ids cs
+
 /-- Content equality is decided on canonical encodings, not on hashes. -/
 def sameContent (a b : SemObject) : Bool := encObject a == encObject b
 

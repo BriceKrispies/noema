@@ -373,10 +373,11 @@ def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : 
       | some br =>
         if t.draft then .error .draft
         else
-          match firstFailure (gates P approvals t br.snapshot (preview V br.snapshot t)) with
+          let pv := preview V br.snapshot t
+          match firstFailure (gates P approvals t br.snapshot pv) with
           | some r => .error r
-          | none => .ok (s.commitRev t.branch (h :: t.extraParents) (preview V br.snapshot t).result
-              t.author t.message t.time (summaryOf (preview V br.snapshot t).verified))
+          | none => .ok (s.commitRev t.branch (h :: t.extraParents) pv.result
+              t.author t.message t.time (summaryOf pv.verified))
     else .error (.conflict h)
 
 /-- Commit without approvals (direct commit). -/
@@ -409,6 +410,7 @@ theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String
         split at hc
         · simp at hc
         · next hd =>
+          simp only at hc
           split at hc
           · simp at hc
           · next hf =>
