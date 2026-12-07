@@ -149,8 +149,8 @@ def computeCensus (c : Cfg) : IO Census := do
 def census (c : Cfg) : IO UInt32 := do
   let ce ← computeCensus c
   let { files := allWithBuild, progs, uses, infos, reached, totalReach, extra, unresolved } := ce
-  let all := (allWithBuild.filter fun f => !f.endsWith "/build.nyn")
-  let buildFiles := (allWithBuild.filter fun f => f.endsWith "/build.nyn").toList
+  let buildFiles := programs.map (· ++ "/build.nyn")
+  let all := allWithBuild.filter fun f => !buildFiles.contains f
   -- the report
   let mut md := ""
   md := md ++ "| program | root module | source directories | files compiled | bytes | files reached from the root | bytes reached |\n|---|---|---|---|---|---|---|\n"
@@ -170,7 +170,7 @@ def census (c : Cfg) : IO UInt32 := do
     let mut tsv := "path\tbytes\tmodule\treached\tprograms\n"
     for f in allWithBuild do
       let fi := (infos.get? f).getD { path := f, bytes := 0, module := "", imports := #[] }
-      let isBuild := f.endsWith "/build.nyn"
+      let isBuild := programs.any (f == · ++ "/build.nyn")
       tsv := tsv ++ s!"{f}\t{fi.bytes}\t{fi.module}\t{if totalReach.contains f then "yes" else if isBuild then "build" else "no"}\t{",".intercalate ((uses.getD f #[]).toList.map fun d => (d.splitOn "/").getLast!)}\n"
     IO.FS.writeFile c.out tsv
   return 0
@@ -441,7 +441,7 @@ def link (c : Cfg) : IO UInt32 := do
   let al := linkedIn allFn
   let unl := reachedFn.filter fun p => !byItem.contains p.key
   let unlGeneric := (unl.filter (·.generic)).size
-  let allCompiledByOthers := ce.files.filter fun f => !f.endsWith "/build.nyn" && !prog.files.contains f
+  let allCompiledByOthers := ce.files.filter fun f => !programs.any (f == · ++ "/build.nyn") && !prog.files.contains f
   let mut otherFn := 0
   for f in allCompiledByOthers do
     match files.get? f >>= fileParts? with
