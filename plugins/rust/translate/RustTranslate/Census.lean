@@ -82,6 +82,22 @@ def reportCrate (w : World) (ci : Nat) (instances : Std.HashMap String Unit := {
       if o.refusals.isEmpty then defs := o.defs ++ defs
     return (r, defs, types)
 
+/-- The workspace with its trait objects and its refused algebraic types worked out: an algebraic type whose
+declaration is refused (it holds an unsupported type, or a refused type) is recorded, to a fixed point. -/
+def World.finish (w0 : World) : World := Id.run do
+  let mut w := w0.withDyns
+  for _ in [0:6] do
+    let mut bad := w.badAdts
+    for cv in w.crates do
+      let t : TCtx := { w, cv }
+      for a in cv.adts do
+        match adtDecl t a, cv.def? a.def_ with
+        | .error _, some di => bad := bad.insert di.path ()
+        | _, _ => pure ()
+    if bad.size == w.badAdts.size then break
+    w := { w with badAdts := bad }
+  return w
+
 def sortedCounts (m : Std.HashMap String Nat) : List (String × Nat) :=
   (m.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList
 

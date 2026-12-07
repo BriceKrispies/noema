@@ -32,6 +32,8 @@ structure TCtx where
   mutRefs : Bool := false
   /-- Instance-specific model names available (see NAMING.md): `rust.std.<path>@<type arguments>`. -/
   instances : Std.HashMap String Unit := {}
+  /-- The closure bounds of the definition being translated (`F: FnMut(A) -> B`), see `fnBoundsOf`. -/
+  fnBounds : List FnBound := []
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -44,6 +46,11 @@ def tupleName (n : Nat) : String := s!"rust.tuple.{n}"
 def neverName : String := "rust.never"
 
 def NTy.never : NTy := .adt neverName []
+
+/-- The parameter types and the result of a curried arrow. -/
+def uncurryTy : NTy → List NTy × NTy
+  | .arrow a [] b => (a :: (uncurryTy b).1, (uncurryTy b).2)
+  | t => ([], t)
 
 /-- The explicit heap of cells, threaded as the last parameter and the last component of the result of every body that
 uses a cell (docs/design/rust-memory-model.md). -/
@@ -253,6 +260,7 @@ def isOutTy (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref false _) => false
   | some (.closure _ a) => closureKindIs1 c a || carriesTy c ix
+  | some (.param i _) => (c.fnBounds.find? (·.param == i)).any (·.kind == 1)
   | _ => carriesTy c ix
 
 /-- Whether the closure `cd` threads the heap (its body uses a cell). -/
@@ -288,6 +296,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         let lastTy : Option Nat := a.foldl (fun r g => match g with | .ty t => some t | _ => r) none
         let firstTy : Option Nat := a.findSome? fun g => match g with | .ty t => some t | _ => none
         if di.cls == 4 then refuse "type:foreign" di.path
+        else if c.w.badAdts.contains di.path then refuse "type:adt-refused" di.path
         else if di.path == "core::cell::Cell" || di.path == "core::cell::RefCell" || di.path == "core::cell::Ref"
             || di.path == "core::cell::RefMut" then
           -- a cell is the id of its content in the heap; the content type must be known for the heap to hold it
@@ -321,14 +330,28 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .fnItem d a => do
         let di ← (c.cv.def? d).elim (refuse "type:unbound" "fn def") pure
         match c.w.body.get? di.path with
-        | none => refuse "type:fn-item-std" di.path
+        | none =>
+          -- a standard-library item: its signature is in the callee records
+          match c.w.calleeRec.get? di.path with
+          | none => refuse "type:fn-item-std" di.path
+          | some l =>
+            match (c.w.crates[l.crate]?).bind (fun cv => (cv.callees[l.idx]?).map (fun r => (cv, r))) with
+            | some (cv, r) =>
+              match r.sig with
+              | none => refuse "item:no-signature" di.path
+              | some s =>
+                let cc : TCtx := { c with cv := cv, fnBounds := fnBoundsOf cv r.generics.preds }
+                let ts ← gargsTr c fuel a
+                let sg ← sigTrOut cc fuel s.tys [] false
+                pure (sg.subst ts)
+            | none => refuse "type:fn-item-std" di.path
         | some l =>
           match (c.w.crates[l.crate]?).bind (fun cv => (cv.bodies[l.idx]?).map (fun b => (cv, b))) with
           | some (cv, b) =>
             match b.sig with
             | none => refuse "item:no-signature" di.path
             | some s =>
-              let cc : TCtx := { c with cv := cv }
+              let cc : TCtx := { c with cv := cv, fnBounds := c.w.boundsFor cv di.path b.generics.preds }
               let ts ← gargsTr c fuel a
               let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path)
               pure (sg.subst ts)
@@ -351,7 +374,16 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .never => pure NTy.never
       | .tuple ts => do pure (NTy.tuple (← tysTr c fuel ts))
       | .alias _ _ _ => refuse "type:assoc-projection"
-      | .param i _ => pure (.tvar i)
+      | .param i _ =>
+        match c.fnBounds.find? (·.param == i) with
+        | none => pure (.tvar i)
+        | some b =>
+          if b.kind == 1 then do
+            -- an `FnMut` parameter is the pair of its code and its state (`NAMING.md`); the type parameter is the state
+            let ins ← tysTr c fuel b.ins
+            let out ← tyTr c fuel b.out
+            pure (NTy.tuple [curryTy (.tvar i :: (if ins.isEmpty then [Noema.Ty.unit] else ins)) (NTy.tuple [out, .tvar i]), .tvar i])
+          else sigTrOut c fuel (b.ins ++ [b.out]) []
       | .bound | .placeholder | .infer | .error => refuse "type:unbound" "unresolved type"
 def tysTr (c : TCtx) (fuel : Nat) : List Nat → Tr (List NTy)
   | [] => pure []
@@ -389,7 +421,9 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
   | [] => refuse "item:no-signature"
   | out :: insRev => do
     let ins := insRev.reverse
-    let ps ← ins.mapM (valTyIx c fuel)
+    let ps0 ← ins.mapM (valTyIx c fuel)
+    -- a function with no arguments takes one `unit`
+    let ps := if ps0.isEmpty then [Noema.Ty.unit] else ps0
     let r ← tyTr c fuel out
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
     let hs := if h then [heapTy] else []

@@ -35,6 +35,8 @@ structure CV where
   bodies : Array Body
   /-- Unique path of the def of each body. -/
   bodyPaths : Array String
+  /-- The callee records (declarations without bodies: standard-library items and trait methods). -/
+  callees : Array CalleeDef
 
 def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD "<invalid utf8>"
 
@@ -50,7 +52,8 @@ def CV.ofCrate (c : Crate) : CV :=
     tys := c.types.toArray, consts := c.consts.toArray, allocs := c.allocs.toArray,
     adts, adtDefs := adts.map fun a => (defs.getD a.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
     impls := c.impls.toArray, traits := c.traits.toArray, bodies := c.bodies.toArray,
-    bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path }
+    bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
+    callees := c.callees.toArray }
 
 /-- Standard items that hold interior mutability: a shared borrow of one cannot be the referent's value. -/
 def interiorPaths : List String :=
@@ -130,6 +133,34 @@ def tyCarries (cv : CV) (cr : Std.HashMap String Unit) : Nat → Nat → Bool
       | .closure _ a => args a
       | _ => false
 
+/-- A closure bound on a type parameter: parameter index, closure kind (0 `Fn`, 1 `FnMut`, 2 `FnOnce`), the argument
+types and the result type (indices into the tables of the crate the bound is read in). -/
+structure FnBound where
+  param : Nat
+  kind : Nat
+  ins : List Nat
+  out : Nat
+
+/-- The closure bounds among where-clauses: `F: Fn(A, B) -> C` is a trait clause on `F` with the tuple of arguments and
+a projection clause giving the output. -/
+def fnBoundsOf (cv : CV) (preds : List Pred) : List FnBound :=
+  preds.filterMap fun p =>
+    match p with
+    | .trait 0 d [.ty self, .ty tup] =>
+      let k := match (cv.defs[d]?).map (·.path) with
+        | some "core::ops::function::Fn" => some 0
+        | some "core::ops::function::FnMut" => some 1
+        | some "core::ops::function::FnOnce" => some 2
+        | _ => none
+      match k, cv.tys[self]?, cv.tys[tup]? with
+      | some k, some (.param i _), some (.tuple xs) =>
+        let out := preds.findSome? fun q => match q with
+          | .proj _ [.ty s2, .ty t2] (.ty o) => if s2 == self && t2 == tup then some o else none
+          | _ => none
+        out.map fun o => ⟨i, k, xs, o⟩
+      | _, _, _ => none
+    | _ => none
+
 /-- Where an item with a declaration lives: crate number and index in that crate's table. -/
 structure Loc where
   crate : Nat
@@ -154,6 +185,10 @@ structure World where
   carries : Std.HashMap String Unit
   /-- Unique paths of the bodies that thread the heap (they use a cell operation, or call a body that does). -/
   heapBodies : Std.HashMap String Unit
+  /-- Unique paths of the workspace algebraic types the rules refuse (a body that mentions one is refused). -/
+  badAdts : Std.HashMap String Unit := {}
+  /-- Callee records by unique path of the callee. -/
+  calleeRec : Std.HashMap String Loc := {}
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
   /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/
@@ -230,8 +265,32 @@ def World.ofCrates (cs : Array Crate) : World :=
   let h0 := info.foldl (fun (m : Std.HashMap String Unit) (p, d, _) => if d then m.insert p () else m) {}
   let h := (List.range 60).foldl (fun (m : Std.HashMap String Unit) _ =>
     info.foldl (fun m (p, _, cs) => if !m.contains p && cs.any m.contains then m.insert p () else m) m) h0
+  let callees := (cvs.zipIdx).foldl (fun (m : Std.HashMap String Loc) (cv, ci) =>
+    (cv.callees.zipIdx).foldl (fun m (cd, i) =>
+      match cv.defs[cd.def_]? with
+      | some di => if m.contains di.path then m else m.insert di.path ⟨ci, i⟩
+      | none => m) m) {}
   { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h,
-    stdDisplay := disp }
+    stdDisplay := disp, calleeRec := callees }
+
+/-- The closure bounds in force in the definition at `path` of crate `cv`: its own where-clauses and those of every
+enclosing item (function, impl, trait) in the same crate. -/
+def World.boundsFor (w : World) (cv : CV) (path : String) (own : List Pred) : List FnBound := Id.run do
+  let mut preds := own
+  let segs := path.splitOn "::"
+  for n in [1:segs.length] do
+    let pre := "::".intercalate (segs.take n)
+    match w.body.get? pre with
+    | some l =>
+      if let some c2 := w.crates[l.crate]? then
+        if c2.name == cv.name then
+          if let some b := c2.bodies[l.idx]? then preds := preds ++ b.generics.preds
+    | none => pure ()
+    for im in cv.impls do
+      if ((cv.defs[im.def_]?).map (·.path)) == some pre then preds := preds ++ im.generics.preds
+    for tr in cv.traits do
+      if ((cv.defs[tr.def_]?).map (·.path)) == some pre then preds := preds ++ tr.generics.preds
+  return fnBoundsOf cv preds
 
 def World.adtOf? (w : World) (path : String) : Option AdtDef :=
   match w.adt.get? path with

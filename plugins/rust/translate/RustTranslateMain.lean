@@ -12,7 +12,7 @@ def loadAll (files : List String) : IO World := do
     match RustMir.decode raw with
     | .ok c => cs := cs.push c
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
-  return (World.ofCrates cs).withDyns
+  return (World.ofCrates cs).finish
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
 
