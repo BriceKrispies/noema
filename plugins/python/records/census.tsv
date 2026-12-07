@@ -1,0 +1,215 @@
+# kind	item	uses	status	files
+call	argparse.ArgumentParser	2	refused:effect:process-streams-argv	tests/acceptance/run.py,tests/bench/run.py
+call	builtins.SystemExit	7	refused:unmodelled:builtin	tools/seed.py
+call	builtins.all	3	refused:unmodelled:builtin	tests/acceptance/check_reports.py,tests/bench/run.py,tools/check_scenarios.py
+call	builtins.dict	4	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/bench/run.py,tools/seed.py
+call	builtins.divmod	2	refused:unmodelled:builtin	tests/bench/run.py
+call	builtins.enumerate	2	refused:unmodelled:builtin	tests/acceptance/check_fees.py,tests/acceptance/support.py
+call	builtins.float	1	refused:unmodelled:builtin	tests/acceptance/check_fees.py
+call	builtins.getattr	1	refused:unmodelled:builtin	tests/acceptance/run.py
+call	builtins.int	19	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tools/seed.py
+call	builtins.isinstance	34	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py
+call	builtins.len	62	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	builtins.list	7	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_web.py,tests/acceptance/support.py,tests/bench/run.py,tools/seed.py
+call	builtins.max	1	refused:unmodelled:builtin	tests/bench/run.py
+call	builtins.print	31	refused:unmodelled:builtin	tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	builtins.range	15	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/support.py,tests/bench/run.py
+call	builtins.round	16	refused:unmodelled:builtin	tests/acceptance/run.py,tests/bench/run.py
+call	builtins.set	11	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tests/acceptance/run.py,tools/check_scenarios.py
+call	builtins.sorted	20	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	builtins.str	12	refused:unmodelled:builtin	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/seed.py
+call	builtins.sum	5	refused:unmodelled:builtin	tests/acceptance/check_reports.py,tests/bench/run.py
+call	builtins.tuple	3	refused:unmodelled:builtin	tests/acceptance/check_fees.py,tests/acceptance/support.py
+call	builtins.type	3	refused:unmodelled:builtin	tests/acceptance/check_web.py,tests/acceptance/run.py,tests/bench/run.py
+call	builtins.zip	3	refused:unmodelled:builtin	tests/acceptance/check_fees.py,tests/acceptance/check_web.py
+call	collections.Counter	5	refused:unmodelled:containers	tests/acceptance/check_booking.py,tests/bench/run.py,tools/check_scenarios.py
+call	concurrent.futures.ThreadPoolExecutor	2	refused:effect:thread	tests/acceptance/check_booking.py,tests/bench/run.py
+call	configparser.ConfigParser	1	refused:unmodelled:ini-parser	tools/seed.py
+call	corpus:Api	2	corpus	tests/acceptance/support.py
+call	corpus:Fail	4	corpus	tests/acceptance/support.py
+call	corpus:apply_schema_and_migrations	1	corpus	tools/seed.py
+call	corpus:balance	2	corpus	tests/acceptance/check_booking.py
+call	corpus:bootstrap_json	1	corpus	tests/acceptance/check_web.py
+call	corpus:cancel	1	corpus	tests/acceptance/support.py
+call	corpus:case	20	corpus	tests/acceptance/check_booking.py
+call	corpus:check	4	corpus	tests/acceptance/support.py
+call	corpus:check_one	1	corpus	tools/check_scenarios.py
+call	corpus:csv_rows	6	corpus	tools/seed.py
+call	corpus:day_for	1	corpus	tests/acceptance/support.py
+call	corpus:expected_maintenance_pairs	1	corpus	tests/acceptance/check_reports.py
+call	corpus:fee_quote	1	corpus	tools/seed.py
+call	corpus:fetch	1	corpus	tests/acceptance/check_web.py
+call	corpus:free_slots	3	corpus	tests/acceptance/check_booking.py
+call	corpus:list_claims	1	corpus	tests/acceptance/run.py
+call	corpus:load_audit	1	corpus	tools/seed.py
+call	corpus:load_config	1	corpus	tools/seed.py
+call	corpus:load_fee_lib	1	corpus	tests/acceptance/support.py
+call	corpus:load_members	1	corpus	tools/seed.py
+call	corpus:load_reservations	1	corpus	tools/seed.py
+call	corpus:load_settings	1	corpus	tools/seed.py
+call	corpus:load_tools	1	corpus	tools/seed.py
+call	corpus:logged_pairs	1	corpus	tests/acceptance/check_reports.py
+call	corpus:machine_info	1	corpus	tests/bench/run.py
+call	corpus:main	4	corpus	tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	corpus:node_run	2	corpus	tests/acceptance/support.py
+call	corpus:parse_claims	1	corpus	tests/acceptance/support.py
+call	corpus:parse_iso	2	corpus	tools/seed.py
+call	corpus:percentile	7	corpus	tests/bench/run.py
+call	corpus:read_latin1	1	corpus	tools/seed.py
+call	corpus:read_utf16le_bom	1	corpus	tools/seed.py
+call	corpus:read_utf8	4	corpus	tools/seed.py
+call	corpus:read_utf8_bom	1	corpus	tools/seed.py
+call	corpus:refusal_problem	1	corpus	tests/acceptance/support.py
+call	corpus:registry_problems	2	corpus	tests/acceptance/run.py
+call	corpus:report_matches	3	corpus	tests/acceptance/check_reports.py
+call	corpus:run_maintenance	3	corpus	tests/acceptance/check_reports.py
+call	corpus:run_one	1	corpus	tests/acceptance/run.py
+call	corpus:server_utilization	1	corpus	tests/acceptance/check_reports.py
+call	corpus:sha256	4	corpus	tests/bench/run.py
+call	corpus:slot_diff	3	corpus	tests/acceptance/check_booking.py
+call	corpus:support.Api	6	corpus	tests/acceptance/check_booking.py,tests/bench/run.py
+call	corpus:support.Env	2	corpus	tests/acceptance/run.py,tests/bench/run.py
+call	corpus:support.Fail	4	corpus	tests/acceptance/check_fees.py,tests/acceptance/check_web.py
+call	corpus:support.book	37	corpus	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tests/bench/run.py
+call	corpus:support.cancel	6	corpus	tests/acceptance/check_booking.py,tests/bench/run.py
+call	corpus:support.cancel_all	11	corpus	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py
+call	corpus:support.check	53	corpus	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/bench/run.py
+call	corpus:support.expect_booked	12	corpus	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py
+call	corpus:support.expect_refused	6	corpus	tests/acceptance/check_booking.py
+call	corpus:support.load_fee_lib	1	corpus	tests/bench/run.py
+call	corpus:support.node_run	3	corpus	tests/acceptance/check_web.py,tests/bench/run.py
+call	corpus:support.parse_claims	3	corpus	tests/acceptance/run.py
+call	corpus:support.quote_answer	3	corpus	tests/acceptance/check_fees.py,tests/acceptance/check_web.py
+call	corpus:support.refusal_problem	1	corpus	tests/acceptance/check_booking.py
+call	corpus:support.stamp	70	corpus	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tests/bench/run.py
+call	csv.DictReader	1	refused:unmodelled:csv	tools/seed.py
+call	ctypes.CDLL	1	refused:effect:foreign-call	tests/acceptance/support.py
+ref	ctypes.c_int64	1	refused:effect:foreign-call	tests/acceptance/support.py
+ref	ctypes.c_uint32	1	refused:effect:foreign-call	tests/acceptance/support.py
+call	datetime.date	3	refused:unmodelled:calendar	tests/acceptance/support.py,tests/bench/run.py
+call	datetime.datetime.strptime	1	refused:unmodelled:calendar	tools/seed.py
+call	datetime.timedelta	3	refused:unmodelled:calendar	tests/acceptance/support.py,tests/bench/run.py
+ref	datetime.timezone.utc	1	refused:unmodelled:calendar	tools/seed.py
+call	dynamic-callee	1	refused:dynamic-callee	tests/acceptance/run.py
+call	functools.lru_cache	1	refused:unmodelled:higher-order	tests/acceptance/support.py
+call	hashlib.sha256	2	refused:unmodelled:hash	tests/bench/run.py,tools/seed.py
+call	http.client.HTTPConnection	1	refused:effect:network	tests/acceptance/support.py
+ref	http.client.HTTPException	1	refused:effect:network	tests/acceptance/support.py
+call	io.StringIO	1	refused:unmodelled:text-io	tools/seed.py
+ref	json.JSONDecodeError	1	refused:unmodelled:json	tools/check_scenarios.py
+call	json.dumps	7	refused:unmodelled:json	tests/acceptance/check_fees.py,tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/seed.py
+call	json.loads	8	refused:unmodelled:json	tests/acceptance/check_fees.py,tests/acceptance/check_web.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	local:fn	1	refused:dynamic-callee	tests/bench/run.py
+call	local:make	1	refused:dynamic-callee	tests/acceptance/support.py
+call	math.ceil	2	refused:unmodelled:float-math	tests/bench/run.py,tools/seed.py
+call	method:.add	2	refused:receiver-type-unknown	tests/acceptance/check_reports.py
+call	method:.add_argument	14	refused:receiver-type-unknown	tests/acceptance/run.py,tests/bench/run.py
+call	method:.append	38	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_web.py,tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	method:.as_uri	1	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.cdylib_values	1	refused:receiver-type-unknown	tests/acceptance/check_fees.py
+call	method:.clear	2	refused:receiver-type-unknown	tests/acceptance/check_booking.py
+call	method:.close	15	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/seed.py
+call	method:.commit	1	refused:receiver-type-unknown	tools/seed.py
+call	method:.count	1	refused:receiver-type-unknown	tests/acceptance/run.py
+call	method:.day	9	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py
+call	method:.decode	10	refused:receiver-type-unknown	tests/acceptance/check_web.py,tests/acceptance/support.py,tools/seed.py
+call	method:.encode	2	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.endswith	1	refused:receiver-type-unknown	tests/acceptance/check_web.py
+call	method:.error	2	refused:receiver-type-unknown	tests/acceptance/run.py
+call	method:.execute	11	refused:receiver-type-unknown	tests/acceptance/support.py,tools/seed.py
+call	method:.executescript	2	refused:receiver-type-unknown	tools/seed.py
+call	method:.exists	7	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/check_web.py,tests/bench/run.py,tools/seed.py
+call	method:.fee_lib	2	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/support.py
+call	method:.fetchall	2	refused:receiver-type-unknown	tests/acceptance/support.py,tools/seed.py
+call	method:.get	50	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	method:.getresponse	1	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.geturl	2	refused:receiver-type-unknown	tests/acceptance/check_web.py
+call	method:.glob	3	refused:receiver-type-unknown	tests/acceptance/check_web.py,tools/check_scenarios.py,tools/seed.py
+call	method:.group	3	refused:receiver-type-unknown	tests/acceptance/check_web.py,tests/acceptance/support.py
+call	method:.has_option	1	refused:receiver-type-unknown	tools/seed.py
+call	method:.hexdigest	2	refused:receiver-type-unknown	tests/bench/run.py,tools/seed.py
+call	method:.index	1	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.is_file	1	refused:receiver-type-unknown	tools/check_scenarios.py
+call	method:.isoformat	5	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/support.py
+call	method:.items	6	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py
+call	method:.join	13	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/check_web.py,tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	method:.legacy_values	1	refused:receiver-type-unknown	tests/acceptance/check_fees.py
+call	method:.map	2	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/bench/run.py
+call	method:.member_ids	2	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/check_reports.py
+call	method:.memo	3	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.mkdir	4	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/run.py,tests/bench/run.py,tools/seed.py
+call	method:.parse_args	2	refused:receiver-type-unknown	tests/acceptance/run.py,tests/bench/run.py
+call	method:.quarry_fee_quote	3	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/support.py,tests/bench/run.py
+call	method:.query	14	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/check_reports.py,tests/acceptance/support.py
+call	method:.read	3	refused:receiver-type-unknown	tests/acceptance/check_web.py,tests/acceptance/support.py
+call	method:.read_bytes	9	refused:receiver-type-unknown	tests/bench/run.py,tools/seed.py
+call	method:.read_string	1	refused:receiver-type-unknown	tools/seed.py
+call	method:.read_text	4	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py
+call	method:.remove	4	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py
+call	method:.replace	4	refused:receiver-type-unknown	tests/acceptance/check_web.py,tests/acceptance/run.py,tools/seed.py
+call	method:.request	7	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_reports.py,tests/acceptance/support.py
+call	method:.resolve	10	refused:receiver-type-unknown	tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	method:.rstrip	2	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.sample	1	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.split	3	refused:receiver-type-unknown	tests/acceptance/run.py,tools/check_scenarios.py,tools/seed.py
+call	method:.splitlines	1	refused:receiver-type-unknown	tests/acceptance/support.py
+call	method:.startswith	5	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/acceptance/check_fees.py,tests/acceptance/support.py,tools/check_scenarios.py,tools/seed.py
+call	method:.strip	4	refused:receiver-type-unknown	tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py
+call	method:.total_seconds	1	refused:receiver-type-unknown	tools/seed.py
+call	method:.unlink	1	refused:receiver-type-unknown	tools/seed.py
+call	method:.values	3	refused:receiver-type-unknown	tests/acceptance/check_reports.py,tests/bench/run.py
+call	method:.wait	2	refused:receiver-type-unknown	tests/acceptance/check_booking.py,tests/bench/run.py
+call	method:.wasm_values	1	refused:receiver-type-unknown	tests/acceptance/check_fees.py
+call	method:.write_text	3	refused:receiver-type-unknown	tests/acceptance/check_fees.py,tests/acceptance/run.py,tests/bench/run.py
+call	os.cpu_count	1	refused:effect:host-query	tests/bench/run.py
+call	pathlib.Path	13	refused:effect:filesystem	tests/acceptance/run.py,tests/acceptance/support.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	platform.platform	1	refused:effect:host-query	tests/bench/run.py
+call	platform.processor	1	refused:effect:host-query	tests/bench/run.py
+call	platform.python_version	1	refused:effect:host-query	tests/bench/run.py
+call	random.Random	1	refused:unmodelled:seeded-prng	tests/acceptance/support.py
+ref	re.S	1	refused:unmodelled:regex	tests/acceptance/check_web.py
+call	re.finditer	1	refused:unmodelled:regex	tests/acceptance/check_web.py
+call	re.match	1	refused:unmodelled:regex	tests/acceptance/support.py
+call	re.search	1	refused:unmodelled:regex	tests/acceptance/check_web.py
+call	sqlite3.connect	2	refused:effect:database	tests/acceptance/support.py,tools/seed.py
+ref	subprocess.SubprocessError	1	refused:effect:process	tests/bench/run.py
+call	subprocess.run	2	refused:effect:process	tests/acceptance/support.py,tests/bench/run.py
+ref	sys.argv	1	refused:effect:process-streams-argv	tools/seed.py
+call	sys.exit	4	refused:effect:process-streams-argv	tests/acceptance/run.py,tests/bench/run.py,tools/check_scenarios.py,tools/seed.py
+call	sys.path.insert	1	refused:effect:process-streams-argv	tests/bench/run.py
+ref	sys.stderr	6	refused:effect:process-streams-argv	tests/acceptance/run.py,tools/seed.py
+call	threading.Barrier	2	refused:effect:thread	tests/acceptance/check_booking.py,tests/bench/run.py
+call	time.perf_counter	14	refused:effect:clock	tests/acceptance/run.py,tests/bench/run.py
+call	traceback.extract_tb	1	refused:unmodelled:traceback	tests/acceptance/run.py
+ref	urllib.error.HTTPError	1	refused:effect:network	tests/acceptance/check_web.py
+call	urllib.parse.urlsplit	1	refused:unmodelled:url-parsing	tests/acceptance/support.py
+call	urllib.request.urlopen	1	refused:effect:network	tests/acceptance/check_web.py
+# module	kind	needs
+module	argparse	python	_collections(built-in),_functools(built-in),_locale(built-in),_operator(built-in),_sre(built-in),_stat(built-in),_winapi(built-in),itertools(built-in)
+module	collections	package	-
+module	concurrent.futures	package	_string(built-in),atexit(built-in)
+module	configparser	python	-
+module	csv	python	_csv(built-in)
+module	ctypes	package	_ctypes(extension),_struct(built-in)
+module	datetime	python	_datetime(built-in),math(built-in)
+module	functools	python	-
+module	hashlib	python	_blake2(built-in),_hashlib(extension)
+module	http.client	python	_bisect(built-in),_random(built-in),_sha512(built-in),_socket(extension),binascii(built-in),errno(built-in),select(extension)
+module	io	python	-
+module	json	package	_json(built-in)
+module	math	built-in	-
+module	os	python	-
+module	pathlib	python	-
+module	platform	python	msvcrt(built-in)
+module	random	python	-
+module	re	python	-
+module	sqlite3	package	_sqlite3(extension)
+module	subprocess	python	-
+module	sys	built-in	-
+module	threading	python	-
+module	time	built-in	-
+module	traceback	python	-
+module	urllib.error	python	-
+module	urllib.parse	python	-
+module	urllib.request	python	-
+# items 185, standard-library and builtin items 66, unclassified 0

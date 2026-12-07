@@ -1,0 +1,116 @@
+tests/acceptance/check_booking.py: module-level module:assign-nonconst:ALL_SLOTS@13:0
+tests/acceptance/check_booking.py: module-level module:assign-nonconst:CHECKS@290:0
+tests/acceptance/check_booking.py:16 slot_diff: refused type:unknown-param@16:0, call:sorted@17:14, call:sorted@18:12, expr:JoinedStr@19:11
+tests/acceptance/check_booking.py:22 balance: refused type:unknown-param@22:0, stmt:Assign@23:4, stmt:Expr@24:4, expr:subscript@26:11
+tests/acceptance/check_booking.py:29 create: refused type:unknown-param@29:0, call:attribute:day@31:10, expr:attribute:api@32:10, expr:List@33:11, stmt:Try@34:4, block:fallthrough@29:0
+tests/acceptance/check_booking.py:55 no_overlap: refused type:unknown-param@55:0, call:attribute:day@57:10, expr:attribute:api@58:10, expr:List@59:11, stmt:Try@60:4, block:fallthrough@55:0
+tests/acceptance/check_booking.py:79 concurrent_one_wins: refused type:unknown-param@79:0, call:attribute:day@81:10, stmt:Assign@82:4, call:attribute:Barrier@83:14, stmt:FunctionDef@85:4, stmt:With@93:4, call:Counter@96:15, stmt:Expr@97:4, expr:ListComp@99:14, expr:ListComp@100:13, expr:ListComp@101:10, stmt:Expr@102:4, expr:List@103:11, stmt:Try@104:4, block:fallthrough@79:0
+tests/acceptance/check_booking.py:113 retired_refused: refused type:unknown-param@113:0, call:attribute:day@115:10, expr:attribute:api@116:10, stmt:Expr@117:4, call:attribute:query@118:11, stmt:Expr@120:4, block:fallthrough@113:0
+tests/acceptance/check_booking.py:123 quota: refused type:unknown-param@123:0, call:attribute:day@125:10, expr:attribute:api@126:10, expr:List@127:11, stmt:Try@128:4, block:fallthrough@123:0
+tests/acceptance/check_booking.py:154 validation: refused type:unknown-param@154:0, call:attribute:day@156:10, expr:attribute:api@157:10, expr:List@158:11, call:attribute:isoformat@159:9, expr:List@160:15, stmt:FunctionDef@162:4, stmt:Try@169:4, stmt:Expr@231:4, block:fallthrough@154:0
+tests/acceptance/check_booking.py:234 cancel_refunds: refused type:unknown-param@234:0, call:attribute:day@236:10, expr:attribute:api@237:10, expr:List@238:11, stmt:Try@239:4, block:fallthrough@234:0
+tests/acceptance/check_booking.py:259 free_slots: refused type:unknown-param@259:0, stmt:Assign@260:4, stmt:Expr@261:4, expr:subscript@263:11
+tests/acceptance/check_booking.py:266 availability: refused type:unknown-param@266:0, call:attribute:day@268:10, expr:attribute:api@269:10, expr:List@270:11, expr:JoinedStr@271:11, stmt:Try@272:4, block:fallthrough@266:0
+tests/acceptance/check_fees.py: module-level module:assign-nonconst:NAN@8:0
+tests/acceptance/check_fees.py: module-level module:assign-nonconst:CHECKS@117:0
+tests/acceptance/check_fees.py:11 fees_table: refused type:unknown-param@11:0, expr:List@12:10, stmt:For@13:4, stmt:Expr@17:4, block:fallthrough@11:0
+tests/acceptance/check_fees.py:20 fees_three_builds: refused type:unknown-param@20:0, call:len@21:8, call:attribute:cdylib_values@22:9, call:attribute:wasm_values@23:9, stmt:Expr@24:4, expr:ListComp@27:12, stmt:Expr@28:4, stmt:For@30:4, expr:List@34:10, stmt:For@35:4, stmt:Expr@46:4, block:fallthrough@20:0
+tests/acceptance/check_fees.py:49 fees_legacy_divergence: refused type:unknown-param@49:0, call:sorted@50:13, expr:ListComp@51:18, call:attribute:legacy_values@52:13, expr:List@54:15, stmt:For@55:4, expr:Dict@61:13, stmt:Expr@63:4, expr:attribute:out@64:20, stmt:Expr@65:4, expr:ListComp@67:14, stmt:Expr@68:4, name:global:EXPECTED_DIR@71:20, call:attribute:exists@72:11, stmt:Raise@73:8, stmt:Try@75:4, name:global:exp_domain@81:7, expr:subscript@81:21, name:global:exp_points@81:41, type:unknown-local:measured@81:55, expr:SetComp@82:18, expr:SetComp@83:18, stmt:Raise@84:8, block:fallthrough@49:0
+tests/acceptance/check_fees.py:89 fees_ledger_consistent: refused type:unknown-param@89:0, expr:List@90:15, stmt:For@91:4, stmt:Expr@114:4, block:fallthrough@89:0
+tests/acceptance/check_reports.py: module-level module:assign-nonconst:CHECKS@103:0
+tests/acceptance/check_reports.py:8 server_utilization: refused type:unknown-param@8:0, expr:Dict@10:10, stmt:For@11:4, call:sum@18:14, call:sum@19:17, stmt:Assign@20:4, stmt:Expr@21:4, type:unknown-local:agg@24:11
+tests/acceptance/check_reports.py:27 report_matches: refused type:unknown-param@27:0, stmt:Assign@28:4, stmt:Expr@29:4, expr:ListComp@30:10, stmt:Expr@31:4, expr:DictComp@32:10, call:server_utilization@33:11, stmt:Expr@34:4, block:fallthrough@27:0
+tests/acceptance/check_reports.py:38 utilization_matches: refused type:unknown-param@38:0, call:attribute:day@40:10, expr:attribute:api@41:10, expr:List@42:11, stmt:Try@43:4, block:fallthrough@38:0
+tests/acceptance/check_reports.py:54 expected_maintenance_pairs: refused type:unknown-param@54:0, call:set@56:12, stmt:For@57:4, stmt:For@62:4, type:unknown-local:pairs@65:11
+tests/acceptance/check_reports.py:68 logged_pairs: refused type:unknown-param@68:0, call:attribute:query@69:11, call:set@70:11
+tests/acceptance/check_reports.py:73 run_maintenance: refused type:unknown-param@73:0, stmt:Assign@74:4, stmt:Expr@75:4, name:global:js@77:11
+tests/acceptance/check_reports.py:80 rules_run: refused type:unknown-param@80:0, call:expected_maintenance_pairs@81:11, stmt:Expr@82:4, call:run_maintenance@83:13, call:attribute:join@84:12, stmt:Expr@85:4, call:logged_pairs@87:10, stmt:Expr@88:4, block:fallthrough@80:0
+tests/acceptance/check_reports.py:92 idempotent: refused type:unknown-param@92:0, stmt:Expr@93:4, expr:subscript@94:18, call:run_maintenance@95:13, call:sum@96:14, expr:subscript@97:17, stmt:Expr@98:4, block:fallthrough@92:0
+tests/acceptance/check_web.py: module-level module:assign-nonconst:PAGES@9:0
+tests/acceptance/check_web.py: module-level module:assign-nonconst:CHECKS@111:0
+tests/acceptance/check_web.py:13 fetch: refused type:unknown-param@13:0, stmt:Try@15:4, block:fallthrough@13:0
+tests/acceptance/check_web.py:22 bootstrap_json: refused type:unknown-param@22:0, stmt:For@23:4, expr:constant@27:11
+tests/acceptance/check_web.py:30 pages_serve: refused type:unknown-param@30:0, expr:List@31:15, expr:constant@32:16, stmt:For@33:4, stmt:Expr@47:4, call:bootstrap_json@49:10, stmt:Expr@50:4, stmt:Try@51:4, stmt:Expr@55:4, stmt:Assign@58:4, stmt:Expr@59:4, stmt:Assign@61:4, call:isinstance@62:55, expr:ListComp@62:15, expr:constant@62:92, stmt:Expr@63:4, block:fallthrough@30:0
+tests/acceptance/check_web.py:67 widget_fallback: refused type:unknown-param@67:0, expr:attribute:web@68:11, stmt:Expr@69:4, expr:attribute:web@70:18, call:sorted@71:16, stmt:Expr@72:4, stmt:Assign@73:4, stmt:Expr@74:4, expr:subscript@76:14, stmt:Expr@77:4, stmt:Assign@79:4, stmt:Expr@80:4, expr:ListComp@81:19, expr:ListComp@82:12, expr:List@82:43, type:unknown-local:available@82:68, call:node_run@83:10, expr:subscript@85:14, stmt:Expr@86:4, expr:List@88:10, stmt:For@89:4, stmt:Expr@93:4, block:fallthrough@67:0
+tests/acceptance/check_web.py:96 preview_matches_server: refused type:unknown-param@96:0, expr:attribute:web@97:13, stmt:Expr@98:4, expr:ListComp@99:13, call:node_run@100:10, expr:subscript@101:13, stmt:Expr@102:4, expr:List@103:10, stmt:For@104:4, stmt:Expr@108:4, block:fallthrough@96:0
+tests/acceptance/run.py: module-level module:assign-nonconst:DUPLICATES@28:0
+tests/acceptance/run.py: module-level module:For@29:0
+tests/acceptance/run.py: module-level module:If@140:0
+tests/acceptance/run.py:36 registry_problems: refused expr:ListComp@37:13, expr:ListComp@38:14, call:sorted@39:12, call:sorted@40:15, expr:Tuple@41:11
+tests/acceptance/run.py:44 list_claims: refused call:parse_claims@45:13, stmt:Assign@46:4, stmt:Expr@47:4, stmt:For@48:4, name:global:missing@50:14, name:global:extra@50:25, name:global:duplicated@50:34, name:global:repeated@50:48, type:unknown-local:ok@51:7, stmt:Expr@52:8, type:unknown-local:ok@59:16, stmt:Expr@54:8, stmt:Expr@55:8, stmt:Expr@56:8, stmt:Expr@57:8, stmt:Expr@58:8
+tests/acceptance/run.py:62 run_one: refused type:unknown-param@62:0, call:attribute:perf_counter@63:14, stmt:Try@64:4, call:attribute:perf_counter@73:14, type:unknown-local:started@73:36, expr:Dict@74:11
+tests/acceptance/run.py:77 main: refused param:default@77:0, type:unknown-param@77:0, call:attribute:ArgumentParser@78:9, stmt:Expr@79:4, stmt:Expr@80:4, stmt:Expr@81:4, stmt:Expr@82:4, stmt:Expr@83:4, stmt:Expr@84:4, stmt:Expr@85:4, stmt:Expr@86:4, call:attribute:parse_args@87:11, expr:attribute:list@89:7, call:list_claims@90:15, stmt:Assign@92:4, name:global:missing@93:7, name:global:extra@93:18, name:global:duplicated@93:27, name:global:repeated@93:41, stmt:Expr@94:8, stmt:Expr@95:8, stmt:Expr@96:8, stmt:Expr@97:8, stmt:For@100:4, expr:ListComp@104:13, type:unknown-local:claims@105:15, expr:attribute:only@106:7, expr:ListComp@107:18, type:unknown-local:unknown@108:11, stmt:Expr@109:12, expr:ListComp@110:19, call:attribute:resolve@112:10, stmt:Expr@113:4, call:Env@114:10, call:attribute:perf_counter@116:14, expr:Dict@117:14, stmt:Try@118:4, call:attribute:perf_counter@130:12, type:unknown-local:started@130:34, stmt:Expr@132:4, expr:ListComp@133:13, stmt:Expr@134:4, type:unknown-local:total@135:7, stmt:Expr@136:8, type:unknown-local:failed@137:16
+tests/acceptance/support.py: module-level module:assign-nonconst:HERE@18:0
+tests/acceptance/support.py: module-level module:assign-nonconst:CORPUS@19:0
+tests/acceptance/support.py: module-level module:assign-nonconst:NODE_DIR@20:0
+tests/acceptance/support.py: module-level module:assign-nonconst:EXPECTED_DIR@21:0
+tests/acceptance/support.py: module-level module:assign-nonconst:CLAIMS_PATH@22:0
+tests/acceptance/support.py: module-level module:assign-nonconst:TEST_SECTIONS@23:0
+tests/acceptance/support.py: module-level module:assign-nonconst:FEE_TABLE@26:0
+tests/acceptance/support.py: module-level module:assign-nonconst:SWEEP@33:0
+tests/acceptance/support.py: module-level module:assign-nonconst:SWEEP_INDEX@34:0
+tests/acceptance/support.py: module-level module:assign-nonconst:FEE_POINTS@36:0
+tests/acceptance/support.py: module-level module:assign-nonconst:SAMPLE@38:0
+tests/acceptance/support.py: module-level module:assign-nonconst:LEGACY_DOMAIN@41:0
+tests/acceptance/support.py: module-level module:assign-nonconst:LEGACY_POINTS@42:0
+tests/acceptance/support.py: module-level module:assign-nonconst:DAY_BASE@48:0
+tests/acceptance/support.py: module-level module:ClassDef@52:0
+tests/acceptance/support.py: module-level module:ClassDef@98:0
+tests/acceptance/support.py: module-level module:ClassDef@210:0
+tests/acceptance/support.py:56 check: refused type:unknown-param@56:0, type:unknown-local:cond@57:11, stmt:Raise@58:8, block:fallthrough@56:0
+tests/acceptance/support.py:62 parse_claims: refused decorator@62:0, expr:List@64:10, expr:constant@65:14, stmt:For@66:4, call:tuple@75:11
+tests/acceptance/support.py:78 day_for: refused param:default@78:0, type:unknown-param@78:0, stmt:Expr@80:4, expr:ListComp@81:10, name:global:DAY_BASE@82:11, call:attribute:timedelta@82:22
+tests/acceptance/support.py:85 stamp: refused param:default@85:0, type:unknown-param@85:0, type:unknown-local:day@87:8, call:attribute:timedelta@87:14, expr:JoinedStr@88:11
+tests/acceptance/support.py:91 load_fee_lib: refused type:unknown-param@91:0, call:attribute:CDLL@92:10, stmt:Assign@93:4, stmt:Assign@94:4, type:unknown-local:lib@95:11
+tests/acceptance/support.py:146 book: refused param:default@146:0, type:unknown-param@146:0, call:attribute:request@147:11
+tests/acceptance/support.py:151 cancel: refused type:unknown-param@151:0, call:attribute:request@152:11
+tests/acceptance/support.py:155 cancel_all: refused type:unknown-param@155:0, stmt:For@157:4, block:fallthrough@155:0
+tests/acceptance/support.py:164 refusal_problem: refused type:unknown-param@164:0, stmt:Assign@166:4, call:isinstance@167:28, call:attribute:get@167:10, expr:constant@167:54, name:global:st@168:7, type:unknown-local:status@168:13, type:unknown-local:got@168:24, type:unknown-local:code@168:31, expr:constant@169:15, expr:JoinedStr@170:11
+tests/acceptance/support.py:173 expect_refused: refused param:default@173:0, type:unknown-param@173:0, expr:subscript@175:7, type:unknown-local:made@175:25, expr:constant@175:37, call:isinstance@175:46, expr:subscript@175:83, cmp:in-non-dictionary@175:75, stmt:Expr@176:8, call:refusal_problem@177:14, stmt:Expr@178:4, block:fallthrough@173:0
+tests/acceptance/support.py:181 expect_booked: refused type:unknown-param@181:0, stmt:Assign@182:4, stmt:Expr@183:4, stmt:Expr@184:4, name:global:js@185:11
+tests/acceptance/support.py:188 quote_answer: refused type:unknown-param@188:0, type:unknown-local:st@190:7, call:isinstance@190:21, type:unknown-local:js@190:60, cmp:in-non-dictionary@190:46, expr:subscript@191:15, type:unknown-local:st@192:7, call:isinstance@192:21, type:unknown-local:js@192:56, cmp:in-non-dictionary@192:46, expr:subscript@193:15, expr:JoinedStr@194:11
+tests/acceptance/support.py:197 node_run: refused param:default@197:0, type:unknown-param@197:0, expr:List@199:10, expr:ListComp@199:45, call:attribute:run@200:11, expr:attribute:returncode@202:7, stmt:Raise@203:8, stmt:Try@204:4, block:fallthrough@197:0
+tests/bench/run.py: module-level module:assign-nonconst:HERE@27:0
+tests/bench/run.py: module-level module:Expr@28:0
+tests/bench/run.py: module-level module:assign-nonconst:READ_BUDGET_MS@33:0
+tests/bench/run.py: module-level module:assign-nonconst:THROUGHPUT_BUDGET@34:0
+tests/bench/run.py: module-level module:assign-nonconst:FIGURES@202:0
+tests/bench/run.py: module-level module:If@254:0
+tests/bench/run.py:39 percentile: refused type:unknown-param@39:0, call:max@41:8, expr:subscript@42:11
+tests/bench/run.py:45 sha256: refused type:unknown-param@45:0, call:Path@46:8, call:attribute:exists@47:11, expr:Dict@48:15, expr:Dict@49:11
+tests/bench/run.py:52 machine_info: refused stmt:Try@53:4, expr:Dict@57:11
+tests/bench/run.py:61 fig_read_latency: refused type:unknown-param@61:0, expr:List@64:12, call:Api@65:10, expr:DictComp@66:12, stmt:Try@67:4, expr:Dict@76:13, expr:List@77:11, stmt:For@78:4, call:sorted@83:13, stmt:Assign@84:4, call:all@86:10, expr:Dict@87:11
+tests/bench/run.py:90 fig_booking_throughput: refused type:unknown-param@90:0, call:Api@93:10, expr:List@94:16, stmt:Try@95:4, call:len@115:11, call:sum@115:28, expr:Dict@116:13, expr:Dict@118:11
+tests/bench/run.py:122 fig_contention: refused type:unknown-param@122:0, call:attribute:date@124:10, stmt:Assign@125:4, call:attribute:Barrier@126:14, stmt:FunctionDef@128:4, call:attribute:perf_counter@136:9, stmt:With@137:4, call:attribute:perf_counter@139:11, type:unknown-local:t0@139:33, call:Counter@140:15, expr:List@141:14, stmt:For@142:4, call:Api@150:10, stmt:Try@151:4, expr:Dict@156:13, expr:Dict@157:11
+tests/bench/run.py:160 fig_fee_quote: refused type:unknown-param@160:0, call:len@162:8, call:load_fee_lib@163:10, call:attribute:perf_counter@164:9, stmt:For@165:4, call:attribute:perf_counter@167:15, type:unknown-local:t0@167:37, call:node_run@169:11, expr:subscript@170:13, call:Api@172:10, call:attribute:perf_counter@174:9, stmt:Try@175:4, call:attribute:perf_counter@182:13, type:unknown-local:t0@182:35, expr:Dict@183:13, expr:Dict@190:11
+tests/bench/run.py:193 fig_cold_start: refused type:unknown-param@193:0, expr:attribute:out@194:11, call:attribute:exists@195:11, expr:Dict@196:15, expr:Dict@198:11
+tests/bench/run.py:211 main: refused param:default@211:0, type:unknown-param@211:0, call:attribute:ArgumentParser@212:9, stmt:Expr@213:4, stmt:Expr@214:4, stmt:Expr@215:4, stmt:Expr@216:4, stmt:Expr@217:4, stmt:Expr@218:4, call:attribute:parse_args@219:11, call:attribute:resolve@221:10, stmt:Expr@222:4, call:Env@223:10, expr:Dict@225:14, stmt:For@226:4, stmt:Expr@233:4, stmt:Expr@234:4, expr:Dict@236:12, expr:ListComp@243:13, expr:Dict@244:13, stmt:Expr@246:4, type:unknown-local:missed@247:7, stmt:Expr@248:8, stmt:Expr@250:4
+tools/check_scenarios.py: module-level module:assign-nonconst:CORPUS@18:0
+tools/check_scenarios.py: module-level module:assign-nonconst:SCENARIOS@19:0
+tools/check_scenarios.py: module-level module:assign-nonconst:CATEGORIES@21:0
+tools/check_scenarios.py: module-level module:assign-nonconst:AREAS@26:0
+tools/check_scenarios.py: module-level module:assign-nonconst:REQUIRED@27:0
+tools/check_scenarios.py: module-level module:If@117:0
+tools/check_scenarios.py:39 check_one: refused type:unknown-param@39:0, expr:attribute:name@40:11, stmt:Try@41:4, call:isinstance@46:11, stmt:Expr@47:8, expr:constant@48:15, stmt:For@50:4, expr:attribute:stem@56:11, call:attribute:get@57:7, type:unknown-local:stem@57:27, stmt:Expr@58:8, call:attribute:startswith@60:12, type:unknown-local:cross@61:35, expr:subscript@61:11, type:unknown-local:stem@61:46, expr:subscript@62:11, type:unknown-local:area@63:7, name:global:AREAS@63:19, cmp:in-non-dictionary@63:7, stmt:Expr@64:8, call:attribute:get@66:7, name:global:CATEGORIES@66:35, cmp:in-non-dictionary@66:7, stmt:Expr@67:8, call:isinstance@69:41, call:attribute:get@69:16, expr:List@69:86, type:unknown-local:languages@70:11, call:all@70:28, stmt:Expr@71:8, type:unknown-local:cross@72:7, call:len@72:17, stmt:Expr@73:8, call:isinstance@75:33, call:attribute:get@75:12, expr:List@75:74, type:unknown-local:files@76:11, stmt:Expr@77:8, stmt:For@78:4, call:isinstance@82:7, call:attribute:strip@82:52, stmt:Expr@83:8, expr:Dict@85:11
+tools/check_scenarios.py:88 main: refused call:sorted@89:12, type:unknown-local:paths@90:11, stmt:Expr@91:8, expr:List@93:15, call:Counter@94:14, call:Counter@95:19, stmt:For@96:4, stmt:Expr@102:4, stmt:For@103:4, type:unknown-local:problems@108:7, stmt:Expr@109:8, stmt:For@110:8, stmt:Expr@113:4
+tools/seed.py: module-level module:assign-nonconst:CORPUS@26:0
+tools/seed.py: module-level module:assign-nonconst:PNG_SIGNATURE@27:0
+tools/seed.py: module-level module:assign-nonconst:SETTINGS_KEYS@29:0
+tools/seed.py: module-level module:assign-nonconst:DEFAULTS@65:0
+tools/seed.py: module-level module:If@274:0
+tools/seed.py:44 fee_quote: translated as python.tools.seed.fee_quote
+tools/seed.py:79 load_config: refused call:attribute:ConfigParser@80:10, name:global:CORPUS@81:10, call:attribute:exists@82:7, stmt:Expr@84:8, call:dict@85:10, stmt:For@86:4, type:unknown-local:out@90:11
+tools/seed.py:96 read_utf8: refused type:unknown-param@96:0, call:attribute:decode@97:11
+tools/seed.py:100 read_utf8_bom: refused type:unknown-param@100:0, call:attribute:decode@102:11
+tools/seed.py:105 read_latin1: refused type:unknown-param@105:0, call:attribute:decode@106:11
+tools/seed.py:109 read_utf16le_bom: refused type:unknown-param@109:0, call:attribute:read_bytes@110:10, expr:subscript@111:7, expr:constant@111:18, stmt:Raise@112:8, call:attribute:decode@113:11
+tools/seed.py:116 csv_rows: refused type:unknown-param@116:0, call:list@117:11
+tools/seed.py:120 parse_iso: refused type:unknown-param@120:0, call:attribute:replace@121:11
+tools/seed.py:127 apply_schema_and_migrations: refused type:unknown-param@127:0, stmt:Expr@128:4, expr:List@129:14, stmt:For@130:4, type:unknown-local:applied@137:11
+tools/seed.py:140 load_members: refused type:unknown-param@140:0, call:csv_rows@141:11, call:csv_rows@141:58, stmt:For@142:4, call:len@148:11
+tools/seed.py:151 load_tools: refused type:unknown-param@151:0, call:csv_rows@152:11, expr:List@153:13, stmt:For@154:4, expr:Tuple@166:11
+tools/seed.py:169 load_reservations: refused type:unknown-param@169:0, expr:DictComp@170:17, expr:DictComp@171:18, call:int@172:18, call:int@173:21, call:csv_rows@174:11, stmt:For@175:4, call:len@208:11
+tools/seed.py:211 load_settings: refused type:unknown-param@211:0, call:csv_rows@212:11, expr:SetComp@213:11, type:unknown-local:keys@214:7, name:global:SETTINGS_KEYS@214:15, call:len@214:32, call:len@214:45, stmt:Raise@215:8, stmt:For@216:4, call:len@218:11
+tools/seed.py:221 load_audit: refused type:unknown-param@221:0, call:csv_rows@222:11, stmt:For@223:4, stmt:For@229:4, call:len@234:11, call:len@234:23
+tools/seed.py:238 main: refused type:unknown-param@238:0, call:len@239:7, stmt:Expr@240:8, call:Path@242:9, call:attribute:exists@243:7, stmt:Expr@244:8, stmt:Expr@246:4, call:load_config@247:10, call:attribute:connect@249:10, stmt:Try@250:4, stmt:Expr@266:4, stmt:Expr@267:4, stmt:Expr@268:4, stmt:Expr@269:4
+functions translated 1, refused 70

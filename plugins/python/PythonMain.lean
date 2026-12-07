@@ -1,7 +1,9 @@
+import Noema.Layer1.Bundle
 import PythonPlugin.Blob
 import PythonPlugin.Module
 import PythonPlugin.Agree
 import PythonPlugin.Census
+import PythonPlugin.Link
 /-!
 # The Python plugin's tool (WG-6551)
 
@@ -34,6 +36,10 @@ def roundtrip (path : System.FilePath) : IO UInt32 := do
       | .error err =>
         IO.eprintln s!"{textOf e.path}: {err}"; bad := bad + 1
       | .ok b =>
+        if textOf b.pyVersion != "3.10.6" then
+          IO.eprintln s!"{textOf e.path}: exported by Python {textOf b.pyVersion}, the pin is 3.10.6"; bad := bad + 1
+        if b.path.data != e.path.data then
+          IO.eprintln s!"{textOf e.path}: the blob names {textOf b.path}"; bad := bad + 1
         values := values + countF (b.sourceLen + 1000000) b.tree + countF (b.sourceLen + 1000000) b.code
         if (putBlob b).data != e.blob.data then
           IO.eprintln s!"{textOf e.path}: re-encoding differs"; bad := bad + 1
@@ -162,6 +168,96 @@ def census (path provides : System.FilePath) : IO UInt32 := do
   IO.println s!"# items {rs.length}, standard-library and builtin items {std.length}, unclassified {unclassified}"
   return if unclassified == 0 then 0 else 1
 
+/-- The kinds table of a grammar: `code TAB named TAB name` per line, as `nsyn-export kinds` prints it. -/
+def readKinds (path : System.FilePath) : IO (Array (Bool × String)) := do
+  let mut rows : Array (Nat × Bool × String) := #[]
+  for line in (← IO.FS.readFile path).splitOn "
+" do
+    match line.trimAsciiEnd.toString.splitOn "	" with
+    | [c, n, name] =>
+      match c.toNat? with
+      | some code => rows := rows.push (code, n == "1", name)
+      | none => pure ()
+    | _ => pure ()
+  let mut out : Array (Bool × String) := Array.replicate rows.size (false, "?")
+  for (c, n, name) in rows do
+    out := out.modify c fun _ => (n, name)
+  return out
+
+/-- `link BUNDLE NSYB KINDS`: every tree-sitter node of every file linked to the `ast` nodes it produces or to a named
+reason, and every `ast` node linked back; the constructs with their keys.  Exit 1 when anything is unmapped. -/
+def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
+  let kt ← readKinds kinds
+  let mods ← loadModules path
+  let ents ← match Noema.Layer1.decodeBundle (← IO.FS.readBinFile nsyb) with
+    | .ok e => pure e
+    | .error e => throw (IO.userError s!"nsyb: {e}")
+  let mut bad := 0
+  let mut tsTotal := 0
+  let mut exactTotal := 0
+  let mut partTotal := 0
+  let mut astTotal := 0
+  let mut astUnlinkedTotal := 0
+  let mut nConstructs := 0
+  let mut kindRows : List PythonPlugin.KindRow := []
+  let mut astReasonCount : List (String × Nat) := []
+  for (p, b, m) in mods do
+    let tr := PythonPlugin.translateModule p m
+    match ents.find? (·.path == p) with
+    | none => IO.eprintln s!"{p}: no layer-1 tree"; bad := bad + 1
+    | some e =>
+      match Noema.Layer1.decode e.blob with
+      | .error err => IO.eprintln s!"{p}: {err}"; bad := bad + 1
+      | .ok tree =>
+        let r := PythonPlugin.linkFile p tree kt b
+        tsTotal := tsTotal + r.tsNodes
+        astTotal := astTotal + r.astNodes
+        exactTotal := exactTotal + r.exact
+        partTotal := partTotal + r.part
+        nConstructs := nConstructs + r.constructs.length
+        for u in r.unmapped do IO.eprintln s!"UNMAPPED {u}"
+        for u in r.codeProblems do IO.eprintln s!"CODE {p}: {u}"
+        bad := bad + r.unmapped.length + r.codeProblems.length
+        for u in r.astUnlinked do
+          astUnlinkedTotal := astUnlinkedTotal + 1
+          if u.contains "UNREASONED" then
+            IO.eprintln s!"AST-UNLINKED {p}: {u}"
+            bad := bad + 1
+          let k := u
+          astReasonCount := match astReasonCount.find? (·.1 == k) with
+            | some _ => astReasonCount.map fun x => if x.1 == k then (x.1, x.2 + 1) else x
+            | none => astReasonCount ++ [(k, 1)]
+        for kr in r.kindRows do
+          kindRows := match kindRows.find? (·.kind == kr.kind) with
+            | some _ => kindRows.map fun x => if x.kind == kr.kind then
+                { x with exact := x.exact + kr.exact, part := x.part + kr.part, unmapped := x.unmapped + kr.unmapped } else x
+            | none => kindRows ++ [kr]
+        if verbose then
+          for (k, kind, sl, sc, el, ec, tk) in r.constructs do
+            let qual := ((k.splitOn ":").drop 1 |> ":".intercalate)
+            let up : String :=
+              if kind == "module" then
+                s!"refused python.module {tr.moduleErrs.length} statements outside functions" ++
+                  (if tr.moduleErrs.isEmpty then "" else " (" ++ ",".intercalate (tr.moduleErrs.map (·.name)).eraseDups ++ ")")
+              else if kind == "FunctionDef" && !(qual.contains '.') then
+                match tr.fns.find? (·.name == qual) with
+                | some f =>
+                  match f.defn with
+                  | some (id, _) => s!"defined {id} python.function"
+                  | none => "refused python.function " ++ ",".intercalate (f.errs.map (·.name)).eraseDups
+                | none => "refused python.function not-a-top-level-function"
+              else if kind == "FunctionDef" then "refused python.function nested-function"
+              else s!"refused python.construct {kind}"
+            IO.println s!"construct	{k}	{kind}	{tk}	{sl}:{sc}-{el}:{ec}	{up}"
+  IO.println "# tree-sitter kind	linked to ast	part of parent (reason in Link.partReasons)	unmapped"
+  for r in (kindRows.toArray.qsort (fun a b => a.kind < b.kind)).toList do
+    IO.println s!"kind	{r.kind}	{r.exact}	{r.part}	{r.unmapped}"
+  IO.println "# ast class	reason no tree-sitter node of its own	count"
+  for (k, n) in (astReasonCount.toArray.qsort (fun a b => a.1 < b.1)).toList do
+    IO.println s!"ast	{k}	{n}"
+  IO.println s!"files {mods.length}, tree-sitter nodes {tsTotal} (linked to ast {exactTotal}, part of a parent {partTotal}), ast nodes {astTotal} (positioned ast nodes with no node of their own {astUnlinkedTotal}), constructs {nConstructs}, unmapped or unmatched {bad}"
+  return if bad == 0 then 0 else 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["roundtrip", p] => roundtrip p
@@ -169,4 +265,6 @@ def main (args : List String) : IO UInt32 := do
   | ["agree", p, r] => agree p r
   | ["census-modules", p] => censusModules p
   | ["census", p, v] => census p v
+  | ["link", p, n, k] => link p n k false
+  | ["link", p, n, k, "-v"] => link p n k true
   | _ => IO.eprintln "usage: noema-python roundtrip BUNDLE"; return 2
