@@ -41,7 +41,12 @@ def classify (ps : List SyntaxPlugin) (kindCount : String → Option Nat) (repos
   let raw (v : Verdict) : Classified :=
     ⟨v, rawId repository path, .adt tRaw [], rawD src (v.levelReason.2) bytes⟩
   match claimFirst ps path with
-  | none => raw .unclaimed
+  | none =>
+    match configKind path with
+    | some k =>
+      let v : Verdict := .unclaimed (some k)
+      ⟨v, configId repository path, .adt tConfig [], configD k src bytes⟩
+    | none => raw (.unclaimed none)
   | some p =>
     match ex.blob, ex.refusal with
     | some blob, _ =>

@@ -19,6 +19,7 @@ syn.File   = File (grammar pin : str) (abi kindCount base length : int) (source 
 syn.Names  = Nil | Cons str syn.Names                -- kind code -> grammar node name
 syn.Source = Source (repository commit path mode sha256 : str)           (Source.lean)
 syn.Raw    = Raw (source reason : str) (bytes : bytes)  -- a file kept as exact bytes, with its named reason
+syn.Config = Config (kind source : str) (bytes : bytes) -- a project-configuration file (Cargo.toml, build.nyn, nyn.package, ...)
 syn.Census = Census (repository commit : str) (entries : syn.Entries)
 syn.Entries = Nil | Cons (path level reason object : str) syn.Entries
 ```
@@ -45,6 +46,7 @@ def tItem : TypeId := "syn.Item"
 def tFile : TypeId := "syn.File"
 def tNames : TypeId := "syn.Names"
 def tRaw : TypeId := "syn.Raw"
+def tConfig : TypeId := "syn.Config"
 def tCensus : TypeId := "syn.Census"
 def tEntries : TypeId := "syn.Entries"
 
@@ -64,6 +66,7 @@ def typeObjects : List (ObjId × SemObject) :=
    (tNames, .type ⟨0, [⟨"Nil", []⟩, ⟨"Cons", [.str, namesTy]⟩]⟩),
    (tSource, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩),
    (tRaw, .type ⟨0, [⟨"Raw", [.str, .str, .bytes]⟩]⟩),
+   (tConfig, .type ⟨0, [⟨"Config", [.str, .str, .bytes]⟩]⟩),
    (tEntries, .type ⟨0, [⟨"Nil", []⟩, ⟨"Cons", [.str, .str, .str, .str, entriesTy]⟩]⟩),
    (tCensus, .type ⟨0, [⟨"Census", [.str, .str, entriesTy]⟩]⟩)]
 
@@ -71,6 +74,7 @@ def typeObjects : List (ObjId × SemObject) :=
 def fileId (repository path : String) : ObjId := "syn.file:" ++ repository ++ ":" ++ path
 def itemId (repository key : String) : ObjId := "syn.item:" ++ repository ++ ":" ++ key
 def rawId (repository path : String) : ObjId := "syn.raw:" ++ repository ++ ":" ++ path
+def configId (repository path : String) : ObjId := "syn.config:" ++ repository ++ ":" ++ path
 def kindsId (grammar : String) : ObjId := "syn.kinds:" ++ grammar
 def censusId (repository : String) : ObjId := "syn.census:" ++ repository
 
@@ -113,6 +117,14 @@ def fileD (h : FileHead) (root : DataVal) : DataVal :=
     strD h.source, strD h.unit, root]
 
 def rawD (source reason : String) (bytes : ByteArray) : DataVal := .con tRaw 0 [strD source, strD reason, bytesD bytes]
+
+/-- A project-configuration file: its kind (`cargo`, `nyn-package`, ...), its source object and its exact bytes. -/
+def configD (kind source : String) (bytes : ByteArray) : DataVal := .con tConfig 0 [strD kind, strD source, bytesD bytes]
+
+/-- The bytes a `syn.Raw` or `syn.Config` value holds. -/
+def bytesOfObject? : DataVal → Option ByteArray
+  | .con t 0 [_, _, .lit (.bytes b)] => if t == tRaw || t == tConfig then some b else none
+  | _ => none
 
 def entriesD (es : List (String × String × String × String)) : DataVal :=
   es.foldr (fun (p, l, r, o) acc => .con tEntries 1 [strD p, strD l, strD r, strD o, acc]) (.con tEntries 0 [])

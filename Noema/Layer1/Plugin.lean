@@ -49,20 +49,43 @@ def SyntaxPlugin.describe (p : SyntaxPlugin) : String :=
     "{\"language\":" ++ jsonStr n ++ ",\"extensions\":[" ++ ",".intercalate (es.map jsonStr) ++ "]}"
   "{\"plugin\":" ++ jsonStr p.name ++ ",\"pin\":" ++ jsonStr p.pin ++ ",\"languages\":[" ++ ",".intercalate langs ++ "]}"
 
+/-- The kind of project configuration a file is by its name (a build file, a package manifest, a lock file): these
+are held as `syn.Config` objects, exact bytes tagged with the kind, until a plugin parses them. -/
+def configKind (path : String) : Option String :=
+  let name := (path.splitOn "/").getLastD path
+  if name == "Cargo.toml" then some "cargo-manifest"
+  else if name == "Cargo.lock" then some "cargo-lock"
+  else if name == "build.nyn" then some "nyn-build"
+  else if name == "nyn.package" then some "nyn-package"
+  else if name == "package.json" then some "npm-manifest"
+  else if name == "package-lock.json" then some "npm-lock"
+  else if name == "tsconfig.json" then some "typescript-config"
+  else if name == "go.mod" then some "go-module"
+  else if name == "go.sum" then some "go-sums"
+  else if name == "pyproject.toml" then some "python-project"
+  else if name == "requirements.txt" then some "python-requirements"
+  else if name == "lakefile.lean" || name == "lakefile.toml" || name == "lake-manifest.json" then some "lake-build"
+  else if name == "lean-toolchain" then some "lean-toolchain"
+  else if name.endsWith ".csproj" || name.endsWith ".props" || name.endsWith ".targets" then some "msbuild-project"
+  else if name.endsWith ".sln" then some "msbuild-solution"
+  else if name == "Makefile" then some "make"
+  else none
+
 /-- What happened to one file (the census's level and reason, `Census.lean`). -/
 inductive Verdict where
   /-- A lossless tree of the file is stored: its plugin and the pin of the grammar. -/
   | parsed (plugin pin : String)
   /-- A plugin claimed the file but no tree is trusted: exact bytes with the named reason. -/
   | refused (plugin reason : String)
-  /-- No plugin claims the file: exact bytes, not understood. -/
-  | unclaimed
+  /-- No plugin claims the file: exact bytes, not understood.  A project-configuration file keeps its kind. -/
+  | unclaimed (config : Option String)
   deriving Repr, Inhabited
 
 /-- A census entry's level and reason for a verdict. -/
 def Verdict.levelReason : Verdict → String × String
   | .parsed p pin => ("syntax", s!"parsed by {p} ({pin})")
   | .refused p why => ("bytes", s!"refused by {p}: {why}")
-  | .unclaimed => ("bytes", "bytes, not understood")
+  | .unclaimed none => ("bytes", "bytes, not understood")
+  | .unclaimed (some k) => ("bytes", s!"bytes, not understood (project configuration: {k})")
 
 end Noema.Layer1

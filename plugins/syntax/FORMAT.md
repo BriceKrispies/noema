@@ -81,23 +81,44 @@ step, because HTML is WG-6548. The current format encodes a region only as a sta
   the measured sets below.
 - A file no plugin claims is stored as exact bytes marked not understood (the core's rule; the census lists it).
 
-## Measured round trips (exporter level, in Rust)
+## Layer-1 model in the store
 
-`nsyn-export check` encodes each file, decodes the blob, and compares the printed bytes with the source.
+The Lean side is `Noema.Layer1` (`Noema/Layer1/*.lean`, core, audited): NSYN decode, encode and print; the `syn.*`
+value-object types (nodes, items, files, kind tables, source provenance, raw bytes, project configuration, census);
+the plugin manifest with `claim` by extension and `describe`; `classify`, which turns one file and what its plugin
+exported into a trusted `syn.File` or exact bytes with a named refusal. `SyntaxLang.*` (`plugins/syntax/SyntaxLang`)
+holds one manifest per plugin; `noema-syntax` (`plugins/syntax/SyntaxMain.lean`) commits, prints, counts and queries.
+Rust (`noema-rust-graph`, `noema-rust-store`) and nyn (`noema-nyn-syntax`) hold their files and items in the same
+types; `noema-syntax query files|items` lists both.
 
-| Files (local disk, offline) | Clean | Refused parse-error | Mismatch |
-|---|---|---|---|
-| JavaScript, Exegra at its HEAD 9d9f567, clean working tree (tracked `.js`) | 491 | 2 | 0 |
-| TypeScript and TSX, Exegra (tracked `.ts`, `.tsx`) | 27 | 0 | 0 |
-| Python, Exegra (`.py`) and local `.py` files | 2633 | 3 | 0 |
-| C# and Go, local files | 1923 | 7 | 0 |
+- trivia: `Gap` nodes and comment tokens (kinds named by the grammar's table); directives and attributes are items
+  or nodes of the language's own kinds.
+- project configuration: `syn.Config` (kind, source, exact bytes) for Cargo.toml, build.nyn, nyn.package, package.json,
+  csproj and similar, until a plugin parses them.
+- provenance: `syn.Source` (repository, commit, path, mode, SHA-256), canonical encoding proved to round trip
+  (`Source.ofData_toData`); a source whose bytes are unchanged keeps its object.
 
-The JavaScript count above is the Exegra tracked set; the two refusals are `src/core/composition.js` and
-`tools/spec-manifest.js`. Counts are as measured by `check`.
+### Nested regions (proposal for the owner, not settled by VISION.md)
+
+A host tree holds a `Region (plugin, tree, lo, hi)` node where another grammar's text sits (the `<script>` of an HTML
+file): the claiming plugin, the object id of the embedded `syn.File`, and the host byte range. Printing the host
+prints the embedded file's root through the link, and the embedded file's `base` must be `lo` and its length
+`hi - lo`. A region no plugin claims stays inside the host's `Gap` or `Token`. The smallest alternative is to store the
+region's bytes inline and link the tree separately; the node can be changed without touching the other types.
+
+## Measured round trips
+
+`noema-syntax print` reads every file back from the store and compares it with the original bytes and the stored SHA-256.
+
+| Files | Files | From syntax trees | From exact bytes | Mismatch |
+|---|---|---|---|---|
+| Quarry corpus (`corpus/`, WG-6531) | 1031 | 844 (JavaScript 771, TypeScript 29, C# 20, Rust 15, Python 9) | 187, "bytes, not understood" | 0 |
+| Rust workspace of the nyn compiler, through `noema-rust-graph` and `noema-rust-store` | 683 | 683 | 0 | 0 |
+| nyn sources, through `noema-nyn-syntax` | 609 (+10 package files) | 609 | 0 | 0 |
+
+`nsyn-export check` on local C# and Go files: 1923 clean, 7 refused (parse errors), 0 mismatch.
 
 ## Status
 
-Done here: the exporter, the plugin records, `describe`, `claim`, `check`, `region`, bundles. Not done
-(tracked in WG-6475): the Lean layer-1 object model (`Noema`-side decode, encode and print for NSYN, through the
-store), the migration of the Rust RSYN and nyn syntax objects, the query tool across languages, the Lean
-plugin wrappers, the WG-6531 Quarry corpus round trip, and the audit.
+Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool.
+Left to WG-6539: the census object kind and `noema census`/`ingest.status` over `Verdict.levelReason`.

@@ -255,9 +255,9 @@ def printBack (c : Cfg) : IO UInt32 := do
       match fetch obj with
       | none => .error s!"object {obj} is missing"
       | some d =>
-        match d with
-        | .con t 0 [_, _, .lit (.bytes b)] => if t == tRaw then .ok b else printFile fetch d
-        | _ => printFile fetch d
+        match bytesOfObject? d with
+        | some b => .ok b
+        | none => printFile fetch d
     match printed, orig with
     | .error e, _ => bad := bad.push s!"{path}: {e}"
     | .ok _, none => bad := bad.push s!"{path}: cannot read the original"

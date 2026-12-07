@@ -33,6 +33,8 @@ structure Cfg where
   db : String := ""
   nmir : String := ""
   name : String := "nemora_render"
+  repo : String := "nyn"
+  commit : String := ""
   batch : Nat := 25
   message : String := "WG-6469: nyn sources as syntax objects"
   out : String := ""
@@ -50,6 +52,8 @@ def parseArgs : List String → Cfg → Cfg
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--nmir" :: v :: r, c => parseArgs r { c with nmir := v }
   | "--name" :: v :: r, c => parseArgs r { c with name := v }
+  | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
+  | "--commit" :: v :: r, c => parseArgs r { c with commit := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
   | "--md" :: v :: r, c => parseArgs r { c with md := v }
   | "--seed" :: v :: r, c => parseArgs r { c with seed := v }
@@ -280,17 +284,19 @@ def commit (c : Cfg) : IO UInt32 := do
       let (keys, t') := itemKeys mod p.items taken
       taken := t'
       -- every item and the skeleton must read back to the file's bytes before anything is sent
-      let skel := fileD mod (partsD p.items keys p.tail)
+      let skel := fileD c.repo f mod b.size (partsD c.repo p.items keys p.tail)
       for i in [0:p.items.size] do
         let it := p.items[i]!
         let d := itemD it
         match itemBytes? d with
         | some o => if o != it.attached ++ it.core ++ it.trailing then do IO.eprintln s!"{f}: item {keys[i]!} does not read back"; return 1
         | none => do IO.eprintln s!"{f}: item {keys[i]!} is not a syntax item"; return 1
-        objs := objs.push (itemId keys[i]!, .value ⟨.adt tItem [], d⟩)
+        objs := objs.push (itemId c.repo keys[i]!, .value ⟨.adt Layer1.tItem [], d⟩)
         nItems := nItems + 1
       if (fileParts? skel).isNone then do IO.eprintln s!"{f}: skeleton does not read back"; return 1
-      objs := objs.push (fileId f, .value ⟨.adt tFile [], skel⟩)
+      let source : Layer1.Source := ⟨c.repo, c.commit, f, "100644", Hash.sha256HexBA b⟩
+      objs := objs.push (Layer1.sourceId c.repo f, .value ⟨Layer1.sourceTy, source.toData⟩)
+      objs := objs.push (fileId c.repo f, .value ⟨.adt Layer1.tFile [], skel⟩)
       nFiles := nFiles + 1
       srcBytes := srcBytes + b.size
     pending := pending ++ [objs.toList]
@@ -315,7 +321,9 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut pkgs : Array (ObjId × SemObject) := #[]
   for pf in packageFiles do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
-    pkgs := pkgs.push (textId pf, .value ⟨.adt tText [], .con tText 0 [.lit (.bytes b)]⟩)
+    let source : Layer1.Source := ⟨c.repo, c.commit, pf, "100644", Hash.sha256HexBA b⟩
+    pkgs := pkgs.push (Layer1.sourceId c.repo pf, .value ⟨Layer1.sourceTy, source.toData⟩)
+    pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" (Layer1.sourceId c.repo pf) b⟩)
   let ops := pkgs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
   for (id, o) in pkgs do
     if existing id == some (Hash.contentIdOf o).hex then reused := reused + 1
@@ -326,7 +334,7 @@ def commit (c : Cfg) : IO UInt32 := do
   | .ok _ => st := st'
   let (rows1, bytes1) ← storeCounts db
   let dbSize ← fileSize c.db
-  IO.println s!"commit: {nFiles} files ({srcBytes} source bytes), {nItems} item objects, {pkgs.size} package files, {n} transactions, {sent} objects sent ({sentBytes} request bytes)"
+  IO.println s!"commit: {nFiles} files ({srcBytes} source bytes), {nItems} item objects, {pkgs.size / 2} package files, {n} transactions, {sent} objects sent ({sentBytes} request bytes)"
   IO.println s!"reuse: {reused} of {sent} objects were already in the head revision at the same content id"
   IO.println s!"store: object rows {rows0} -> {rows1} (+{rows1 - rows0}), object bytes {bytes0} -> {bytes1}, database file {dbSize} bytes"
   IO.println s!"snapshot {snapshotHex st}"
@@ -342,15 +350,18 @@ def printBack (c : Cfg) : IO UInt32 := do
   let objs ← match headSnapshot sv with
     | .ok o => pure o
     | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let itemPre := itemId c.repo ""
+  let filePre := fileId c.repo ""
+  let cfgPre := Layer1.configId c.repo ""
   let mut items : Std.HashMap String DataVal := {}
   let mut files : Array (String × DataVal) := #[]
   let mut texts : Array (String × DataVal) := #[]
   for (id, o) in objs do
     match o with
     | .value vd =>
-      if id.startsWith "nyn.syn:" then items := items.insert id vd.val
-      else if id.startsWith "nyn.file:" then files := files.push ((id.drop "nyn.file:".length).toString, vd.val)
-      else if id.startsWith "nyn.text:" then texts := texts.push ((id.drop "nyn.text:".length).toString, vd.val)
+      if id.startsWith itemPre then items := items.insert id vd.val
+      else if id.startsWith filePre then files := files.push ((id.drop filePre.length).toString, vd.val)
+      else if id.startsWith cfgPre then texts := texts.push ((id.drop cfgPre.length).toString, vd.val)
     | _ => pure ()
   files := files.qsort (fun a b => a.1 < b.1)
   let mut ok := 0
@@ -389,7 +400,7 @@ def printBack (c : Cfg) : IO UInt32 := do
   for (path, d) in texts do
     let src ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
     match src, d with
-    | some s, .con _ 0 [.lit (.bytes b)] => if s == b then pk := pk + 1 else bad := bad.push s!"{path}: package text differs"
+    | some s, .con _ 0 [_, _, .lit (.bytes b)] => if s == b then pk := pk + 1 else bad := bad.push s!"{path}: package text differs"
     | _, _ => bad := bad.push s!"{path}: cannot compare"
   let orphan := items.size - used.size
   let t1 ← IO.monoMsNow
@@ -416,13 +427,15 @@ def link (c : Cfg) : IO UInt32 := do
   let objs ← match headSnapshot sv0 with
     | .ok o => pure o
     | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let itemPre := itemId c.repo ""
+  let filePre := fileId c.repo ""
   let mut items : Std.HashMap String DataVal := {}
   let mut files : Std.HashMap String DataVal := {}
   for (id, o) in objs do
     match o with
     | .value vd =>
-      if id.startsWith "nyn.syn:" then items := items.insert id vd.val
-      else if id.startsWith "nyn.file:" then files := files.insert (id.drop "nyn.file:".length).toString vd.val
+      if id.startsWith itemPre then items := items.insert id vd.val
+      else if id.startsWith filePre then files := files.insert (id.drop filePre.length).toString vd.val
     | _ => pure ()
   let nmirBytes ← IO.FS.readBinFile c.nmir
   let m ← match NynPlugin.NMIR.decode nmirBytes with
@@ -434,7 +447,7 @@ def link (c : Cfg) : IO UInt32 := do
   let mut pos : Std.HashMap String (Array Pos) := {}
   for f in prog.files do
     match files.get? f >>= fileParts? with
-    | some (_, parts) => pos := pos.insert f (filePositions parts (fun id => items.get? id))
+    | some (_, parts) => pos := pos.insert f (filePositions itemPre parts (fun id => items.get? id))
     | none => IO.eprintln s!"{f}: no file object in the store"
   -- link every NMIR function
   let mut byItem : Std.HashMap String (Array (String × Nat × Nat)) := {}
@@ -468,7 +481,7 @@ def link (c : Cfg) : IO UInt32 := do
   let mut otherFn := 0
   for f in allCompiledByOthers do
     match files.get? f >>= fileParts? with
-    | some (_, parts) => otherFn := otherFn + ((filePositions parts (fun id => items.get? id)).filter (·.kind == "fn")).size
+    | some (_, parts) => otherFn := otherFn + ((filePositions itemPre parts (fun id => items.get? id)).filter (·.kind == "fn")).size
     | none => pure ()
   let nLinked := how[1]! + how[2]! + how[3]!
   IO.println s!"nmir: {c.nmir} ({nmirBytes.size} bytes), {m.functions.size} functions, producer {m.producer}"
