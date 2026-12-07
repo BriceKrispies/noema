@@ -11,8 +11,10 @@ bake and are listed here only.
 
 | | lines naming a checkout | files | `rho` + `nc` lines (audited) | files (audited) |
 |---|---|---|---|---|
-| master (255f0d3) | 94 | 1735 | 80 | 31 |
-| cut-over worktree | 88 | 1736 | 73 | 30 |
+| master (255f0d3) | 94 | 34 | 80 | 31 |
+| cut-over worktree | 88 | 33 | 73 | 30 |
+
+The files column counts the tracked files that name a checkout (of 1735 tracked on master, 1736 in the worktree).
 
 The audited count after the change still holds 73 lines in 30 files. Each one is on the allowlist
 (`manifest/cutover-allowlist.tsv`), with the task that retires it. The allowlist holds nothing else.
