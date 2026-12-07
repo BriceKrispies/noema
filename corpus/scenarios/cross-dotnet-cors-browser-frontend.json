@@ -1,0 +1,16 @@
+{
+  "slug": "cross-dotnet-cors-browser-frontend",
+  "title": "Any-origin CORS so the browser pages can call the C# service",
+  "languages": [
+    "csharp",
+    "typescript"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Program.cs",
+    "web/src/generated/api-types.ts"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "The browser calls the C# service from the Rust server's origin; the policy is intentionally AllowAnyOrigin, and the JSON names must match the TypeScript types the frontend compiles against."
+}

@@ -1,0 +1,16 @@
+{
+  "slug": "dotnet-unsafe-explain-buffer-retry",
+  "title": "Unsafe stackalloc and fixed buffer with a retry when too small",
+  "languages": [
+    "csharp",
+    "rust"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Native/FeeNative.cs",
+    "CONTRACT.md"
+  ],
+  "category": "bytes",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The native call writes UTF-8 bytes into a pointer and returns the full length; the retry path must reallocate by the returned length, not the buffer size, or the text is cut."
+}

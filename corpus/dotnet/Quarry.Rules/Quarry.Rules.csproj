@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Quarry.Rules</RootNamespace>
+    <AssemblyName>Quarry.Rules</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Quarry.Abstractions\Quarry.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

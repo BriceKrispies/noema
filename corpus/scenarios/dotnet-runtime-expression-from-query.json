@@ -1,0 +1,14 @@
+{
+  "slug": "dotnet-runtime-expression-from-query",
+  "title": "LINQ expression built from query-string input and compiled",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Reports/UtilizationFilter.cs"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The property and the threshold come from the request at runtime and become a compiled delegate; the predicate exists in no source file as a whole."
+}

@@ -1,0 +1,15 @@
+{
+  "slug": "dotnet-rule-attribute-discovery",
+  "title": "Rule discovered by attribute and by type name, both required",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet/Quarry.Abstractions/RuleAttribute.cs",
+    "dotnet/Quarry.Rules/RetiredToolRule.cs"
+  ],
+  "category": "reflection",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "A rule runs only when the settings name it and the type carries the attribute; neither check alone shows whether it runs."
+}

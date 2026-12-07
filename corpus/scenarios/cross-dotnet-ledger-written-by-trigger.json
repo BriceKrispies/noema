@@ -1,0 +1,16 @@
+{
+  "slug": "cross-dotnet-ledger-written-by-trigger",
+  "title": "Fee ledger rows written by a database trigger that C# reads",
+  "languages": [
+    "csharp",
+    "sql"
+  ],
+  "files": [
+    "db/schema.sql",
+    "dotnet/Quarry.Service/Reports/FeeReports.cs"
+  ],
+  "category": "cross-language",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Cancellation refunds appear as ledger rows with source trigger that no application code writes; the fee report must sum them and compare only source server rows, or it reports phantom mismatches."
+}

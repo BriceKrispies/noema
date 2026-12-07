@@ -1,0 +1,16 @@
+{
+  "slug": "cross-dotnet-pinvoke-fee-cdylib",
+  "title": "P/Invoke into the Rust fee cdylib through a runtime DLL resolver",
+  "languages": [
+    "csharp",
+    "rust"
+  ],
+  "files": [
+    "dotnet/Quarry.Service/Native/FeeNative.cs",
+    "CONTRACT.md"
+  ],
+  "category": "ffi",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The library name is resolved at runtime by NativeLibrary.SetDllImportResolver from QUARRY_FEE_LIB, so a static reader finds no path; the C signatures must match the Rust exports exactly (uint32 in, int64 out)."
+}
