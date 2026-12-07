@@ -1,0 +1,42 @@
+# Quarry deployment profiles (YAML, two documents).
+# DEAD CONFIG: nothing reads this file. The services take their settings from
+# environment variables (CONTRACT.md) and the database `settings` table, and
+# tools/seed.py reads config/quarry.ini. This file survives from an earlier
+# design with YAML profiles. It is here on purpose: an ingestor must not treat
+# it as live configuration. See scenarios/data-config-yaml-dead.json.
+---
+defaults: &defaults
+  port: 7410
+  dotnet_port: 7411
+  web_root: &web_root web
+  fee_lib: &fee_lib target/debug/quarry_fees.dll
+  log:
+    level: info
+    format: &fmt plain
+
+local:
+  <<: *defaults
+  db: quarry.db
+  log:
+    level: debug
+    format: *fmt
+  web_root: *web_root
+
+ci:
+  <<: *defaults
+  db: out/ci.db
+  fee_lib: *fee_lib
+  log:
+    level: warn
+    format: json
+---
+# Second document: a retired staging profile, kept for reference.
+staging:
+  port: 17410
+  dotnet_port: 17411
+  db: /srv/quarry/staging.db
+  web_root: /srv/quarry/web
+  fee_lib: /srv/quarry/quarry_fees.dll
+  feature_flags:
+    wasmQuote: true
+    legacyQuote: false
