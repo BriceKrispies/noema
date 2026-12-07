@@ -575,6 +575,7 @@ static void __attribute__((constructor)) dv_register(void) {
   noema_fx_register_family(NYN_PROGRAM_FAMILY_INPUT, dv_window_command);
   noema_fx_register_family(NYN_PROGRAM_FAMILY_WINDOW, dv_window_command);
   noema_fx_register_step(dv_win_step);
+  nrt_clock_us = dv_now_us;
   noema_fx_register_operation(55, dv_read_memory_bulk);
   noema_fx_register_operation(65, dv_timing_properties);
 }

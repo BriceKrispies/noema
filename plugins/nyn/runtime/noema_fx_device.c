@@ -3009,6 +3009,7 @@ typedef struct {
 } noema_dv_pmc;
 static uint64_t noema_dv_readbacks, noema_dv_readback_bytes, noema_dv_windows_seen;
 uint64_t noema_dv_bytes_in, noema_dv_us_files, noema_dv_us_lean, noema_dv_us_machine, noema_dv_plan_words, noema_dv_steps;
+void noema_fxc_log(void);
 static void noema_dv_process_times(void)
 {
   typedef int (__stdcall *fn_t)(void *, void *, void *, void *, void *);
@@ -3058,6 +3059,7 @@ static void noema_dv_memory_line(const noema_dv_session *s, uint64_t windows)
   noema_dv_log(" gc: mark %llu us over %llu bytes scanned, sweep %llu us over %llu slots,", st_mark_us, st_mark_bytes, st_sweep_us, st_sweep_slots);
   noema_dv_log(" allocated %llu bytes\n", st_alloc_bytes, 0, 0, 0);
   noema_dv_log(" copies: %llu bytes in %llu array/bytes copies, %llu array re-rootings over %llu steps\n", st_cp_bytes, st_cp_n, st_reroots, st_reroot_steps);
+  noema_fxc_log();
   noema_dv_process_times();
   noema_dv_log(" collector: footprint %llu live after the last collection %llu, collections %llu, deepest stack met %llu\n", (uint64_t)gc_footprint(), (uint64_t)gc_live, (uint64_t)st_ncoll, (uint64_t)st_peak_stack);
 }
