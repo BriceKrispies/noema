@@ -129,7 +129,7 @@ vspec(SLI + 'chunks', ['[T]', 'u64'], '$0.chunks($1 as usize).map(|w| w.to_vec()
       nm='(h.collect_vec ("core::slice::<impl [T]>::chunks" $0 $1))', small=(1,), pre=lambda a, n: n != 0)
 vspec('std::slice::<impl [T]>::sort', ['[T]'], '{ let mut v = $0; v.sort(); (v, ()) }', nm='("std::slice::<impl [T]>::sort" t.cmp_@n(T) $0)', n=30)
 vspec('std::slice::<impl [T]>::sort_by', ['[T]'], '{ let mut v = $0; v.sort_by(|a, b| b.cmp(a)); (v, ()) }',
-      nm='("std::slice::<impl [T]>::sort_by" $0 (lam ((a T) (b T)) (t.cmp_@n(T) b a)))', n=30)
+      nm='("std::slice::<impl [T]>::sort_by" $0 (lam ((a @nm(T)) (b @nm(T))) (t.cmp_@n(T) b a)))', n=30)
 vspec('std::slice::<impl [T]>::sort_by_key', ['[T]', 'fn(T)>u64'], '{ let mut v = $0; v.sort_by_key(|x| $1(x.clone())); (v, ()) }',
       nm='("std::slice::<impl [T]>::sort_by_key" t.cmp_u64 $0 $1)', inst=[{'T': 'u64'}, {'T': 'i32'}, {'T': 'u8'}], n=30)
 vspec(SLI + 'sort_unstable', ['[T]'], '{ let mut v = $0; v.sort_unstable(); (v, ()) }', nm='("core::slice::<impl [T]>::sort_unstable" t.cmp_@n(T) $0)', n=30)
