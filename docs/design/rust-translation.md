@@ -358,3 +358,73 @@ NMIR reach: refused 833 to 826. What is still refused on the hashing path:
   items that read an input take it as their last argument (`plugins/rust/translate/NAMING.md`, "Heap threading").
   Environment names are compared without ASCII case, as Windows compares them; `env::var` and `var_os` agree with
   std on that (`harness/specs_inputs.py`). A path missing from the canonicalize map is not found (os error 2).
+
+### Threads (WG-6545)
+
+The worker pool (`nyn::schedule::Pool::run`, `nyn_kernel::schedule::map_indexed`, `WorkCursor::take`) is translated
+onto the scoped-thread models of `docs/design/rust-threads.md` (`plugins/rust/std/models/96_threads.nm`). No kernel
+change.
+
+**Which bodies run on a thread.** `World.withThreads` seeds the closures passed to `std::thread::Scope::spawn` and every
+`dyn Fn + Sync` value, then follows the calls of those bodies to a fixed point. It stops at:
+
+- the initialiser of `OnceLock::get_or_init`, which runs as one step (below);
+- the `core::ops::function::` items, and closures called through a type parameter;
+- closures that are only made, not called, in a thread body.
+
+The bodies found are the thread bodies (`World.thrBodies`).
+
+**The thread form.** A thread body is translated a second time in continuation-passing form, named `<path>@thr`. Its
+type is `A1 -> .. -> An -> (R -> Thr Heap unit) -> Thr Heap unit`, where `Thr` is the models' `rust.std.h.Thr`. A closure
+that runs on a thread has only this form. A named function keeps its direct form as well, for its callers outside
+threads.
+
+- Each block is one atomic step on the heap: `ThStep (fun heap => ...)`.
+- A jump, or the return to the continuation, ends the step with `Some (next, heap)`.
+- A call of a thread computation ends the block's step. The rest of the block becomes the callee's continuation, so
+  each block holds at most one such call.
+- `Mutex::lock` gives `None` (blocked) while the mutex's flag is set. `OnceLock::get_or_init` in a thread gives `None`
+  while another thread is initialising the lock (the lock is `OnceSt`: empty, busy or full).
+- `Scope::spawn`, `ScopedJoinHandle::join` and a nested `std::thread::scope` are the `@thr` models.
+- `for` over an iterator inside a thread body uses `Iterator::for_each@thr`.
+
+**How it meets the direct code and the heap.**
+
+- `std::thread::scope` called from a body outside every thread becomes `std::thread::scope@main`. Its schedule argument
+  is the run's stated schedule: the sixth field of the heap's `Inputs` (`rust.std.h.inputs_schedule`, empty unless the
+  run states one). The scope runs all of its threads to the end under that schedule.
+- A `dyn Fn + Sync` value is a thread computation. When it is called, or passed to a direct-style function, outside
+  every thread, it runs to its end on the calling thread (`thr.run_main`). The sequential branch of `Pool::run` and
+  `Sequential::run` take this route.
+- The heap is the threads' shared state. Every cell operation in a thread step uses the same heap accessors as the
+  direct code, so an atomic, a `Mutex` or a `OnceLock` is a cell like any other (docs/design/rust-memory-model.md).
+- A closure that runs on a thread takes its captures by value, or by reference to cells. It gives nothing back through
+  its environment. A thread closure that captures a `&mut` is refused (`call:thread-inout`).
+
+**Effects.** A thread body that performs host effects is refused (`call:effect-thread`), and so is an effectful closure
+made a `dyn Fn` (`rvalue:effect-dyn-fn`). The reason is that `thr.can` decides whether a thread can move by running its
+step, so an effect inside a step would run more than once. Two `map_indexed` instances on nyn's path are refused for this
+reason: the tasks of `declare::{closure#5}` and `attempt_all`. The route proposed for them is an always-enabled step
+constructor that holds an effectful action, together with a `dyn Fn + Sync` type that carries the program effect list.
+It changes `96_threads.nm` and the schedule theorems, not the kernel, and needs the owner's decision first.
+
+**Assumptions** (in addition to those of docs/design/rust-threads.md):
+
+- An initialiser passed to `OnceLock::get_or_init`, and a closure called through a type parameter, runs as one step of
+  its thread. This is exact when it touches no shared state except its own slot, or only state whose operations
+  commute. It extends "tasks write only their own slot".
+- Generic cells are monomorphised at closed instantiations (`type:cell-generic` is closed for nyn's path by the
+  instances `World` collects). The generic bodies are not reached.
+
+**Evidence.**
+
+- Agreement fixtures (`harness/fixtures/src/lib.rs`): a scoped spawn and join, a `fetch_add` work cursor, `OnceLock`
+  slots filled by a pool and read back in order, and a `Mutex` counter. `corpus-run` runs a body that reaches
+  `scope@main` under four schedules: the sequential one, all ones, alternating, and a seeded xorshift. If the four
+  answers differ it prints `SCHEDULE-DEPENDENT`, which cannot equal the Rust side. The Rust side runs on real threads.
+- Full translator agreement on this branch: 12,799 cases compared, 0 disagreements. The 4 thread fixtures account for
+  383 of them, and every thread fixture ran under all four schedules. The std harness also agrees on the thread models
+  (49 cases) and the inputs models (36 cases).
+- NMIR reach: 36,241 reached and 778 refused, against 36,196 and 783 before. `Pool::run`, `WorkCursor::take` and 8 of
+  the 10 `map_indexed` instances translate. The 2 instances left are the effectful ones above. Of the 59 ill-typed
+  definitions on the reach, none is a thread or schedule definition.

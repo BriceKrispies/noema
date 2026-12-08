@@ -303,3 +303,16 @@ that both writes its captures and performs effects goes to the `@heap@eff` varia
 Where no variant exists the call is refused (`call:effect-closure-model`, `call:effect-heap-closure`); a function that
 performs effects stored in a fn pointer (`rvalue:effect-fn-pointer`) or made a `dyn Fn` (`rvalue:effect-dyn-fn`) is
 refused, since those types carry no effects.
+
+## Threads (WG-6545)
+
+A body that runs on a thread (`World.thrBodies`: closures given to `Scope::spawn`, `dyn Fn + Sync` values, and what they
+call) also has a continuation-passing form `rust.<path>@thr`, with blocks `rust.<path>@thr::bbN`; a thread closure has
+only that form, under its own name. Its type is `A1 -> .. -> An -> (R -> rust.std.h.Thr[rust.heap, unit]) ->
+rust.std.h.Thr[rust.heap, unit]`. Each block is a `ThStep` over the heap: `none` when blocked (`Mutex::lock` while
+held, `OnceLock::get_or_init` while another thread initialises), `some (next, heap)` otherwise. A `dyn Fn(A..) + Sync`
+type, and the type of a closure that runs on a thread, is this form of its signature. `std::thread::scope` outside every
+thread is `rust.std.std::thread::scoped::scope@main` with the schedule `rust.std.h.inputs_schedule (rust.heap.inputs h)`;
+inside a thread, `spawn`, `join`, `scope` and `for_each` are the `@thr` models. A `ScopedJoinHandle` is the thread's id,
+a `u64`. A `OnceLock<T>` cell holds `rust.std.h.OnceSt[T]` (empty, busy, full). Refusals: `call:effect-thread` (a thread
+body with host effects), `call:thread-inout` (a thread closure capturing a `&mut`), `item:const-heap`.
