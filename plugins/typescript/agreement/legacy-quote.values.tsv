@@ -1,0 +1,3 @@
+v1	src/fees/legacy-quote.js:legacyQuote	num:3ff0000000000000	num:402e000000000000	num:4000000000000000	bool:1
+v2	src/fees/legacy-quote.js:legacyQuote	num:0000000000000000	num:402e000000000000	num:4000000000000000	bool:1
+v3	src/fees/legacy-quote.js:legacyQuote	num:0000000000000000	num:402e000000000000	num:4000000000000000	bool:0

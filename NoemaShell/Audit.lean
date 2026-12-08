@@ -61,7 +61,7 @@ def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin
 
 /-- Executable roots of the plugin.  Each defines `main`, so it cannot be imported beside the audit's
 own `main`; the audit does not load them.  Its completeness rule accepts exactly these. -/
-def executableModules : List Name := [`NynPlugin.Main, `NynPlugin.NmirTestMain, `NynPlugin.RenderTest]
+def executableModules : List Name := [`NynPlugin.Main, `NynPlugin.NmirTestMain, `NynPlugin.RenderTest, `SqlDialect.Main, `DataFormats.Main]
 
 /-- Source directories audited for completeness, with the module name their files form. -/
 def sourceRoots : List (System.FilePath × Name) :=
@@ -71,6 +71,8 @@ def sourceRoots : List (System.FilePath × Name) :=
      ("plugins/nyn/syntax/NynSyntax", `NynSyntax), ("plugins/nyn/syntax/NynStore", `NynStore),
      ("plugins/rust/graph/RustGraph", `RustGraph),
      ("plugins/syntax/SyntaxLang", `SyntaxLang),
+     ("plugins/sql/SqlDialect", `SqlDialect),
+     ("plugins/data/DataFormats", `DataFormats),
      ("plugins/python/PythonPlugin", `PythonPlugin),
      ("plugins/typescript/TypeScriptPlugin", `TypeScriptPlugin),
      ("plugins/csharp/CsharpExport", `CsharpExport)]
@@ -417,7 +419,7 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `PythonPlugin, `TypeScriptPlugin, `CsharpExport, cfg.root.getRoot]
+  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `SqlDialect, `DataFormats, `PythonPlugin, `TypeScriptPlugin, `CsharpExport, cfg.root.getRoot]
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }

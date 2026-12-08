@@ -23,7 +23,7 @@ def dialect : Dialect :=
     kinds :=
       [ { name := "fn", typeId := "ts.Fn", idPrefix := "ts.fn:" },
         { name := "class", typeId := "ts.Class", idPrefix := "ts.class:" } ]
-    rules := []
+    rules := ["ts-checked.function", "ts-checked.class"]
     keys := "the file path within the project and the symbol's name path, as <file>:<symbol path>" }
 
 end TypeScriptPlugin.L2

@@ -505,6 +505,29 @@ lean_lib SyntaxLang where
   srcDir := "plugins/syntax"
   globs := #[.submodules `SyntaxLang]
 
+/-- SQL (WG-6552): the oracle dump codec, the schema the pinned sqlite3 builds from the corpus SQL, its consistency
+checks and the layer-2 dialect `sqlite-sql` (`plugins/sql`). Plugin material, never imported by `Noema`. -/
+lean_lib SqlDialect where
+  srcDir := "plugins/sql"
+  globs := #[.submodules `SqlDialect]
+
+/-- The SQL checker: `noema-sql check DIR` over the oracle dumps (`plugins/sql/oracle`). -/
+lean_exe noemasql where
+  exeName := "noema-sql"
+  root := `SqlDialect.Main
+  srcDir := "plugins/sql"
+
+/-- Config value decoders (WG-6552): JSON now; TOML, YAML, INI and MSBuild as they land. Plugin material. -/
+lean_lib DataFormats where
+  srcDir := "plugins/data"
+  globs := #[.submodules `DataFormats]
+
+/-- The config decoder checker: `noemadata dump FORMAT FILE` and `noemadata printback FORMAT FILE`. -/
+lean_exe noemadata where
+  exeName := "noemadata"
+  root := `DataFormats.Main
+  srcDir := "plugins/data"
+
 /-- Layer-1 source files in the store: commit, print, census and query across every language (WG-6475). -/
 lean_exe noemasyntax where
   exeName := "noema-syntax"

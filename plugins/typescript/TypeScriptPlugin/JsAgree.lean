@@ -1,0 +1,265 @@
+import TypeScriptPlugin.JsCensus
+import Noema.Core.Machine
+/-!
+# Per-function agreement with Node 24.15.0 (WG-6576)
+
+A recorded case is one line: `id TAB key TAB argument TAB ...`, where `key` is the construct key of a translated
+function and each argument is one `js.Value` written as `undef`, `null`, `bool:0`, `bool:1`, `num:<16 hex digits of the
+binary64 bits>` or `str:<4 hex digits per UTF-16 unit>`. The expected output for a case is the same text the Node driver
+(`plugins/typescript/agreement/driver.mjs`) prints for the same call, on a line `id TAB output`:
+
+* `undef`, `null`, `bool:0`, `bool:1`;
+* `num:<16 hex digits>` for a number (`num:nan` for any NaN, since NaN payloads are not observable in JavaScript);
+* `str:<hex>` for a string; `fail:<name>` for a kernel failure (a runtime todo); `throw:...` for a JavaScript exception.
+
+The run is the reference machine (`Noema.run`) on the translated definition applied to the arguments. Agreement means
+the two texts are equal for every case. A disagreement is printed with the case, the expectation and the result.
+-/
+namespace TypeScriptPlugin.JsAgree
+
+open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsTranslate TypeScriptPlugin.JsCensus
+
+/-- The string without its first `k` characters. -/
+def dropStr (s : String) (k : Nat) : String := String.ofList (s.toList.drop k)
+
+/-- The first `k` characters. -/
+def takeStr (s : String) (k : Nat) : String := String.ofList (s.toList.take k)
+
+/-- The string without trailing carriage returns, spaces and tabs. -/
+def rtrimStr (s : String) : String :=
+  String.ofList ((s.toList.reverse.dropWhile fun c => c == '
+' || c == ' ' || c == '	').reverse)
+
+/-- A natural number in `width` lowercase hexadecimal digits. -/
+def hexN (n : Nat) (width : Nat) : String :=
+  let s := String.ofList (Nat.toDigits 16 n)
+  String.ofList (List.replicate (width - s.length) '0') ++ s
+
+def hexVal (c : Char) : Option Nat :=
+  if '0' ≤ c && c ≤ '9' then some (c.toNat - 48)
+  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 87)
+  else none
+
+/-- The number a string of hexadecimal digits denotes (`none` on any other character or an empty string). -/
+def parseHex (s : String) : Option Nat :=
+  if s.isEmpty then none
+  else s.foldl (fun (acc : Option Nat) (c : Char) => acc.bind fun n => (hexVal c).map fun d => n * 16 + d) (some 0)
+
+/-- A string of hexadecimal digits as UTF-16 code units, four digits each. -/
+def parseUnits (s : String) : Option (Array UInt16) :=
+  if s.length % 4 != 0 then none
+  else
+    let groups := (List.range (s.length / 4)).map fun i => takeStr (dropStr s (4 * i)) 4
+    groups.foldl (fun (acc : Option (Array UInt16)) (g : String) =>
+      acc.bind fun a => (parseHex g).map fun v => a.push (UInt16.ofNat v)) (some #[])
+
+def unitsOf (u : Array UInt16) : Value := .lit (.bytes (JsNum.unitsLE u))
+
+def mkV (k : Nat) (fields : List Value) : Value := .con valueId k fields
+
+/-- Scalar values of the text form. -/
+def parseAtom (s : String) : Option Value :=
+  if s == "undef" then some (mkV 0 [])
+  else if s == "null" then some (mkV 1 [])
+  else if s == "bool:1" then some (mkV 2 [.lit (.bool true)])
+  else if s == "bool:0" then some (mkV 2 [.lit (.bool false)])
+  else if s == "num:nan" then some (mkV 3 [.lit (.f64 0x7FF8000000000000)])
+  else if s.startsWith "num:" then
+    (parseHex (dropStr s 4)).bind fun v => if v < 2 ^ 64 && (dropStr s 4).length == 16 then some (mkV 3 [.lit (.f64 (UInt64.ofNat v))]) else none
+  else if s.startsWith "str:" then (parseUnits (dropStr s 4)).map fun u => mkV 4 [unitsOf u]
+  else if s.startsWith "rf:" then (parseHex (dropStr s 3)).map fun v => .lit (.f64 (UInt64.ofNat v))
+  else if s.startsWith "rs:" then (parseUnits (dropStr s 3)).map unitsOf
+  else if s == "rb:1" then some (.lit (.bool true))
+  else if s == "rb:0" then some (.lit (.bool false))
+  else if s.startsWith "hostfn:" then (parseUnits (dropStr s 7)).map fun u => mkV 10 [unitsOf u]
+  else if s.startsWith "err:" then
+    match (dropStr s 4).splitOn ":" with
+    | [a, b] => do
+      let ua ← parseUnits a
+      let ub ← parseUnits b
+      some (mkV 8 [unitsOf ua, unitsOf ub])
+    | _ => none
+  else none
+
+mutual
+/-- A value of the text form, with the characters after it (`fuel` bounds the nesting; at zero the text is refused). -/
+def parseV : Nat → List Char → Option (Value × List Char)
+  | 0, _ => none
+  | f + 1, cs =>
+    let str := String.ofList (cs.take 6)
+    if str.startsWith "arr:[" then
+      (parseList f ']' false (cs.drop 5) []).map fun (es, r) => (mkV 5 [.arr es.toArray], r)
+    else if str.startsWith "set:[" then
+      (parseList f ']' false (cs.drop 5) []).map fun (es, r) => (mkV 7 [.arr es.toArray], r)
+    else if str.startsWith "rec:{" then
+      (parseList f '}' true (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
+    else if str.startsWith "rej:" then (parseV f (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
+    else if str.startsWith "prom:" then (parseV f (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
+    else
+      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}'
+      (parseAtom (String.ofList a)).map fun e => (e, r)
+
+/-- The items of a list closed by `close`, comma separated: values, or `key=value` entries of a record. -/
+def parseList : Nat → Char → Bool → List Char → List Value → Option (List Value × List Char)
+  | 0, _, _, _, _ => none
+  | f + 1, close, isRec, cs, acc =>
+    match cs with
+    | c :: rest =>
+      if c == close then some (acc.reverse, rest) else
+      match (if isRec then parseEnt f cs else parseV f cs) with
+      | some (e, r) =>
+        match r with
+        | ',' :: r' => parseList f close isRec r' (e :: acc)
+        | c' :: r' => if c' == close then some ((e :: acc).reverse, r') else none
+        | [] => none
+      | none => none
+    | [] => none
+
+/-- One entry `<hex key>=<value>` of a record. -/
+def parseEnt : Nat → List Char → Option (Value × List Char)
+  | 0, _ => none
+  | f + 1, cs =>
+    let (k, rest) := cs.span fun c => c != '='
+    match rest with
+    | '=' :: rest' =>
+      (parseUnits (String.ofList k)).bind fun u =>
+        (parseV f rest').map fun (v, r) => (Value.con propId 0 [unitsOf u, v], r)
+    | _ => none
+end
+
+def parseArg (s : String) : Option Value := (parseV (s.length + 1) s.toList).bind fun (v, r) => if r.isEmpty then some v else none
+
+/-- The UTF-16 code units of a little-endian byte list. -/
+def bytesUnits : List UInt8 → List Nat
+  | a :: b :: rest => (a.toNat + 256 * b.toNat) :: bytesUnits rest
+  | _ => []
+
+def hexBytes (b : ByteArray) : String := String.join ((bytesUnits b.toList).map fun u => hexN u 4)
+
+/-- A `js.Value` in the textual form of the expectations. -/
+def renderF : Nat → Value → String
+  | 0, _ => "?"
+  | f + 1, v =>
+  match v with
+  | .con _ 0 _ => "undef"
+  | .con _ 1 _ => "null"
+  | .con _ 2 [.lit (.bool b)] => if b then "bool:1" else "bool:0"
+  | .con _ 3 [.lit (.f64 bits)] =>
+    if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
+  | .con _ 4 [.lit (.bytes b)] => "str:" ++ hexBytes b
+  | .lit (.f64 bits) => if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
+  | .lit (.bytes b) => "str:" ++ hexBytes b
+  | .lit (.bool b) => if b then "bool:1" else "bool:0"
+  | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
+  | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
+  | .con _ 6 [.arr ps] =>
+    "rec:{" ++ ",".intercalate (ps.toList.map fun p =>
+      match p with
+      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderF f x
+      | _ => "?") ++ "}"
+  | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "err:" ++ hexBytes n ++ ":" ++ hexBytes m
+  | .con _ 10 [.lit (.bytes n)] => "hostfn:" ++ hexBytes n
+  | .con _ 11 [x] => "prom:" ++ renderF f x
+  | .con _ 12 [x] => "rej:" ++ renderF f x
+  | _ => "?"
+
+/-- A `js.Value` in the textual form (nesting beyond 1000 levels renders as `?`). -/
+def renderValue (v : Value) : String := renderF 1000 v
+
+/-- A thrown or rejected payload: an error as `name:message`, another value as `value:<value>`. -/
+def renderThrow (x : Value) : String :=
+  match x with
+  | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
+  | _ => "throw:value:" ++ renderValue x
+
+/-- The result of a call: a returned value, or a thrown (marker) or rejected (async) completion. -/
+def renderResult (v : Value) : String :=
+  match v with
+  | .con _ 9 [x] => renderThrow x
+  | .con _ 11 [x] => renderValue x
+  | .con _ 12 [x] => renderThrow x
+  | _ => renderValue v
+
+/-- One host request, `[name,arg,...]`. -/
+def renderRequest (arg : Value) : String :=
+  match arg with
+  | .con _ 5 [.arr es] => "[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
+  | _ => "[?]"
+
+/-- Run a configuration, answering each host request with the next answer; the output and the host log. -/
+def drive (P : Program) (c : Config) (answers : List Value) (log : List String) : String × List String :=
+  match (Noema.run P 2000000 c).1 with
+  | .value v => (renderResult v, log)
+  | .failed msg => ("fail:" ++ msg, log)
+  | .stuck w => ("stuck:" ++ w, log)
+  | .exhausted _ => ("fuel", log)
+  | .request _ arg k =>
+    match answers with
+    | a :: rest => drive P (resume k a) rest (log ++ [renderRequest arg])
+    | [] => ("nohost", log ++ [renderRequest arg])
+
+/-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. -/
+def runCall (P : Program) (key : String) (args : List Value) (answers : List Value) : String :=
+  let n := args.length
+  let target : Expr := if key.startsWith "lib:" then .ref ("js.lib." ++ dropStr key 4) [] else .ref (defId key) []
+  let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
+  let (out, log) := drive P (.eval e args.reverse []) answers []
+  if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
+
+/-- One case: its id, its construct key, its arguments and its host answers. -/
+structure Case where
+  id : String
+  key : String
+  args : List Value
+  answers : List Value
+
+def parseCase (line : String) : Option Case :=
+  match line.splitOn "\t" with
+  | id :: key :: rest =>
+    let (hostF, argF) := rest.partition (·.startsWith "host:")
+    (argF.mapM parseArg).bind fun args =>
+      let ans := match hostF with
+        | [h] => (dropStr h 5).splitOn "|" |>.filter (· != "") |>.mapM parseArg
+        | _ => some []
+      ans.map fun answers => { id := id, key := key, args := args, answers := answers }
+  | _ => none
+
+/-- Agreement of the reference machine with the expectations: the count of agreeing cases and one line per disagreement. -/
+def agreeAll (P : Program) (cases : List String) (expected : Std.HashMap String String) : Nat × List String :=
+  cases.foldl (fun (acc : Nat × List String) (line : String) =>
+    match parseCase line with
+    | none => (acc.1, acc.2 ++ [s!"UNPARSED {line}"])
+    | some c =>
+      let actual := runCall P c.key c.args c.answers
+      match expected.get? c.id with
+      | none => (acc.1, acc.2 ++ [s!"MISSING {c.id} actual={actual}"])
+      | some want =>
+        if want == actual then (acc.1 + 1, acc.2)
+        else (acc.1, acc.2 ++ [s!"DISAGREE {c.id} {c.key} expected={want} actual={actual}"]))
+    (0, [])
+
+/-- The expectations: `id TAB output` lines. -/
+def parseExpected (text : String) : Std.HashMap String String :=
+  (text.splitOn "\n").foldl (fun (m : Std.HashMap String String) (l : String) =>
+    match (rtrimStr l).splitOn "\t" with
+    | id :: rest => if rest.isEmpty then m else m.insert id ("\t".intercalate rest)
+    | _ => m) {}
+
+/-- The cases: nonempty lines, with a trailing carriage return removed. -/
+def caseLines (text : String) : List String :=
+  ((text.splitOn "\n").map rtrimStr).filter (!·.isEmpty)
+
+/-- Literal values: `text TAB hex` lines from Node (`Number(text)`), checked against the translation's decimal reading. -/
+def literalCheck (lines : List String) : Nat × List String :=
+  lines.foldl (fun (acc : Nat × List String) (l : String) =>
+    match (rtrimStr l).splitOn "\t" with
+    | [text, hex] =>
+      let mine := match JsNum.literalBits text with
+        | some b => hexN b.toNat 16
+        | none => "none"
+      if mine == hex then (acc.1 + 1, acc.2)
+      else (acc.1, acc.2 ++ [s!"LITERAL-DISAGREE {text} node={hex} translation={mine}"])
+    | _ => (acc.1, acc.2 ++ [s!"UNPARSED {l}"]))
+    (0, [])
+
+end TypeScriptPlugin.JsAgree

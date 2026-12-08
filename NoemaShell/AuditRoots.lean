@@ -76,6 +76,21 @@ import RustGraph.Layer2
 import CsharpExport.Model
 import CsharpExport.Layer2
 import SyntaxLang.All
+import SqlDialect.Dump
+import SqlDialect.Schema
+import SqlDialect.Seeds
+import SqlDialect.Loader
+import SqlDialect.Ini
+import SqlDialect.Tree
+import SqlDialect.Links
+import SqlDialect.Dialect
+import DataFormats.Value
+import DataFormats.Json
+import DataFormats.Toml
+import DataFormats.Yaml
+import DataFormats.Ini
+import DataFormats.Xml
+import DataFormats.Sln
 import PythonPlugin.Blob
 import PythonPlugin.Ast
 import PythonPlugin.Translate
@@ -90,6 +105,14 @@ import TypeScriptPlugin.Export
 import TypeScriptPlugin.Census
 import TypeScriptPlugin.Layer2
 import TypeScriptPlugin.NumStr
+import TypeScriptPlugin.JsNum
+import TypeScriptPlugin.JsTree
+import TypeScriptPlugin.JsBuild
+import TypeScriptPlugin.JsLib
+import TypeScriptPlugin.JsLibStd
+import TypeScriptPlugin.JsTranslate
+import TypeScriptPlugin.JsCensus
+import TypeScriptPlugin.JsAgree
 
 /-!
 # Audit roots (WG-6273)
