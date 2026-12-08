@@ -1,0 +1,21 @@
+csharp	dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs	2734..2813	INSERT	LINKED	table:audit_events	-	audit_events.kind,audit_events.payload	tree-sitter ERROR nodes: 0
+csharp	dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs	665..698	SELECT	LINKED	table:settings	settings.key,settings.value	-	tree-sitter ERROR nodes: 0
+csharp	dotnet/Quarry.Service/Reports/FeeReports.cs	977..1484	SELECT	LINKED	table:fee_ledger table:reservations table:tools	fee_ledger.amount_cents,fee_ledger.reservation_id,fee_ledger.source,reservations.cancelled,reservations.fee_cents,reservations.flags,reservations.member_id,reservations.minutes,reservations.tool_id,tools.tool_class	-	tree-sitter ERROR nodes: 0
+rust	server/src/booking.rs	1724..1777	SELECT	LINKED	table:tools	tools.retired,tools.tool_class	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	1961..2001	SELECT	LINKED	table:members	members.tier	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	3496..3632	SELECT	LINKED	table:reservations	reservations.cancelled,reservations.ends_at,reservations.starts_at,reservations.tool_id	-	tree-sitter ERROR nodes: 3
+rust	server/src/booking.rs	4059..4133	SELECT	LINKED	table:reservations	reservations.cancelled,reservations.member_id	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	4476..4629	INSERT	LINKED	table:reservations	-	reservations.tool_id,reservations.member_id,reservations.starts_at,reservations.ends_at,reservations.minutes,reservations.flags,reservations.fee_cents,reservations.cancelled	tree-sitter ERROR nodes: 7
+rust	server/src/booking.rs	4798..4963	INSERT	LINKED	table:fee_ledger	-	fee_ledger.reservation_id,fee_ledger.member_id,fee_ledger.amount_cents,fee_ledger.recorded_at,fee_ledger.source	tree-sitter ERROR nodes: 3
+rust	server/src/booking.rs	5672..5722	SELECT	LINKED	table:reservations	reservations.cancelled	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	6254..6307	UPDATE	LINKED	table:audit_events table:fee_ledger table:reservations	reservations.cancelled,reservations.ends_at,reservations.fee_cents,reservations.flags,reservations.member_id,reservations.minutes,reservations.starts_at,reservations.tool_id	reservations.cancelled	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	6898..6939	SELECT	LINKED	table:tools	tools.retired	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	7602..7729	SELECT	LINKED	table:reservations	reservations.cancelled,reservations.ends_at,reservations.starts_at,reservations.tool_id	-	tree-sitter ERROR nodes: 3
+rust	server/src/booking.rs	8715..8759	SELECT	LINKED	table:members	-	-	tree-sitter ERROR nodes: 1
+rust	server/src/booking.rs	9026..9102	SELECT	LINKED	table:fee_ledger	fee_ledger.amount_cents,fee_ledger.member_id	-	tree-sitter ERROR nodes: 1
+rust	server/src/db.rs	1109..1235	SELECT	LINKED	table:reservations	reservations.cancelled,reservations.ends_at,reservations.fee_cents,reservations.flags,reservations.member_id,reservations.minutes,reservations.starts_at,reservations.tool_id	-	tree-sitter ERROR nodes: 1
+rust	server/src/db.rs	2266..2299	SELECT	LINKED	table:settings	settings.key,settings.value	-	tree-sitter ERROR nodes: 0
+rust	server/src/db.rs	506..743	SELECT	LINKED	table:reservations table:tools	reservations.cancelled,reservations.tool_id,tools.location,tools.name,tools.retired,tools.tool_class,tools.widget	-	tree-sitter ERROR nodes: 0
+rust	server/src/db.rs	777..954	SELECT	LINKED	table:reservations table:tools	reservations.cancelled,reservations.tool_id,tools.location,tools.name,tools.retired,tools.tool_class,tools.widget	-	tree-sitter ERROR nodes: 1
+rust	server/src/db.rs	990..1068	SELECT	LINKED	table:members	members.display,members.handle,members.prefs_json,members.tier	-	tree-sitter ERROR nodes: 1
+rust	server/src/routes.rs	4273..4430	SELECT	REFUSED	format template (its text is built at run time)	-	-	-

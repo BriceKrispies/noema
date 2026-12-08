@@ -237,6 +237,41 @@ as their source text); `noemadata printback FORMAT FILE` checks the print-back.
   global sections, unknown type GUIDs, malformed lines. The `ProjectConfigurationPlatforms` and `SolutionProperties`
   sections are checked for line shape only, because the reference does not expose them. Print-back is line-level, as for INI.
 
+## SQL strings in Rust and C#: resolved by sqlite (WG-6552)
+
+The SQL strings of the corpus's Rust and C# files are resolved by the pinned sqlite3 CLI (3.44.4, `corpus/CONTRACT.md`),
+not by the tree-sitter SQL grammar. The input is not rewritten: a numbered placeholder such as `?1` is what sqlite
+compiles. `plugins/sql/resolve.sh` writes `plugins/sql/expected/resolve.txt` (one line per literal: language, file, byte
+range, first keyword, status, the sqlite_schema objects, the columns read, the columns written, the tree-sitter ERROR
+count) and `plugins/sql/expected/resolve-statements.txt` (the statement text each line was resolved from).
+
+- **Text (layer 1).** Every `string_literal`, `verbatim_string_literal` and `raw_string_literal` of the file, from
+  `nsyn-export tree` (the pinned tree-sitter grammars). Its bytes are cut by the node's span and unwrapped as the language
+  reads it: the quotes or the `r#"..."#` or triple-quote delimiters removed, a Rust line continuation removed, the ends
+  trimmed. A literal whose text starts with SELECT, INSERT, UPDATE or DELETE is an SQL string.
+- **Database.** `sqlite3 out/sql-resolve/schema.db ".read db/schema.sql"`, the corpus's final layout.
+- **Catalogue.** `sqlite3 -readonly schema.db ".read catalogue.sql"` lists the sqlite_schema rows with their root pages
+  (`R`), the names and types (`N`), and the columns of every table (`C`, `pragma_table_info`) and index (`X`,
+  `pragma_index_info`).
+- **Reads (sqlite's program).** For each literal, the probe script is `.explain off`, `.headers on`, `.mode list`,
+  `.separator "<tab>"`, then `EXPLAIN <statement>;`, run as `sqlite3 -readonly -bail schema.db ".read probe.sql"`.
+  `OpenRead` and `OpenWrite` name the objects sqlite opens (by root page, through the catalogue); `Column p1 p2` reads
+  column p2 of the object of cursor p1 (by the catalogue's column index). A view is expanded by sqlite, so the objects
+  reported are its base tables and indexes; triggers a statement fires are opened by sqlite too, so they appear.
+- **Writes.** The INSERT column list and the UPDATE SET fields are not `Column` reads. The tree-sitter tree names them,
+  and each is probed: `EXPLAIN SELECT "table"."column" FROM "table";`. sqlite accepts or refuses the column.
+- **Controls.** Before any literal is resolved, the probe must refuse `SELECT "tools"."no_such_column" FROM "tools"` and
+  accept `SELECT "tools"."retired" FROM "tools"`; otherwise the script stops. A probe that is not qualified is unsound:
+  sqlite reads an unresolved double-quoted name as a string literal, so `SELECT "no_such_column" FROM "tools"` compiles.
+  That is why every column in a probe is table-qualified.
+- **Refusals (by name).** A format template (`{name}` in the text, built at run time) is refused without a sqlite call.
+  A statement sqlite refuses (its message is recorded) and a statement that opens no object are refused.
+- **Not used.** The authorizer callback (`sqlite3_set_authorizer`) is not available from the CLI, so the opcode program is
+  the source of the object and column list. The tree-sitter ERROR count (the `?N` placeholders) is recorded as a grammar
+  note; it does not refuse a statement, since sqlite compiles it.
+- **The earlier tree-only check.** `plugins/sql/rust-links.sh` (WG-6552, `expected/rust-links.txt`) refuses a statement
+  whose tree has an ERROR node. It is kept as the record of that decision and is superseded by `resolve.sh`.
+
 ## Status
 
 Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool,

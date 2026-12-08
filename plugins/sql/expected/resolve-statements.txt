@@ -1,0 +1,21 @@
+csharp-dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs-2734..2813	INSERT INTO audit_events (kind, payload) VALUES ('maintenance.run', @payload)
+csharp-dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs-665..698	SELECT key, value FROM settings
+csharp-dotnet/Quarry.Service/Reports/FeeReports.cs-977..1484	SELECT r.id AS ReservationId, r.minutes AS Minutes, r.flags AS Flags,                    r.fee_cents AS FeeCents, t.tool_class AS ToolClass,                    (SELECT SUM(l.amount_cents) FROM fee_ledger l                     WHERE l.reservation_id = r.id AND l.source = 'server') AS ServerLedgerCents             FROM reservations r             JOIN tools t ON t.id = r.tool_id             WHERE r.member_id = @memberId AND r.cancelled = 0             ORDER BY r.id
+rust-server/src/booking.rs-1724..1777	SELECT tool_class, retired FROM tools WHERE id = ?1
+rust-server/src/booking.rs-1961..2001	SELECT tier FROM members WHERE id = ?1
+rust-server/src/booking.rs-3496..3632	SELECT id FROM reservations              WHERE tool_id = ?1 AND cancelled = 0 AND starts_at < ?3 AND ends_at > ?2              LIMIT 1
+rust-server/src/booking.rs-4059..4133	SELECT COUNT(*) FROM reservations WHERE member_id = ?1 AND cancelled = 0
+rust-server/src/booking.rs-4476..4629	INSERT INTO reservations (tool_id, member_id, starts_at, ends_at, minutes, flags, fee_cents, cancelled)          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)
+rust-server/src/booking.rs-4798..4963	INSERT INTO fee_ledger (reservation_id, member_id, amount_cents, recorded_at, source)          VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 'server')
+rust-server/src/booking.rs-5672..5722	SELECT cancelled FROM reservations WHERE id = ?1
+rust-server/src/booking.rs-6254..6307	UPDATE reservations SET cancelled = 1 WHERE id = ?1
+rust-server/src/booking.rs-6898..6939	SELECT retired FROM tools WHERE id = ?1
+rust-server/src/booking.rs-7602..7729	SELECT starts_at, ends_at FROM reservations          WHERE tool_id = ?1 AND cancelled = 0 AND starts_at < ?3 AND ends_at > ?2
+rust-server/src/booking.rs-8715..8759	SELECT COUNT(*) FROM members WHERE id = ?1
+rust-server/src/booking.rs-9026..9102	SELECT COALESCE(SUM(amount_cents), 0) FROM fee_ledger WHERE member_id = ?1
+rust-server/src/db.rs-1109..1235	SELECT id, tool_id, member_id, starts_at, ends_at, minutes, flags, fee_cents, cancelled FROM reservations WHERE id = ?1
+rust-server/src/db.rs-2266..2299	SELECT key, value FROM settings
+rust-server/src/db.rs-506..743	SELECT a.tool_id, a.name, a.tool_class, t.location, a.widget, a.active_reservations FROM v_tool_availability AS a JOIN tools AS t ON t.id = a.tool_id ORDER BY a.tool_id; -- the view hides retired tools; this ';' ends the statement
+rust-server/src/db.rs-777..954	SELECT a.tool_id, a.name, a.tool_class, t.location, a.widget, a.active_reservations FROM v_tool_availability AS a JOIN tools AS t ON t.id = a.tool_id WHERE a.tool_id = ?1
+rust-server/src/db.rs-990..1068	SELECT id, handle, display, tier, prefs_json FROM members WHERE id = ?1
+rust-server/src/routes.rs-4273..4430	SELECT id, tool_id, member_id, starts_at, ends_at, minutes, flags, fee_cents, cancelled \          FROM reservations WHERE member_id = {member} ORDER BY id
