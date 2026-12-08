@@ -90,4 +90,15 @@ def main():
     shutil.copyfile(o["blob"], out)
     print("wrote", out, o["sha256"], o["size"])
 
+    # 3. the agreement (WG-6542): ClrType run by the built program on the recorded cases; the outputs come back as a blob
+    cases = "plugins/csharp/agreement/ClrType.cases.tsv"
+    agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
+    agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
+    (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
+                                    ["out/exporter/NoemaCsExport.dll", cases, "out/ClrType.outputs.tsv"], agree_inputs)])
+    check("agree", agree)
+    a = [x for x in agree["outputs"] if x["path"].endswith("ClrType.outputs.tsv")][0]
+    shutil.copyfile(a["blob"], "out/csharp/ClrType.outputs.tsv")
+    print("wrote out/csharp/ClrType.outputs.tsv", a["sha256"], a["size"])
+
 main()

@@ -85,6 +85,10 @@ namespace NoemaCsExport
 
         private static int Run(string[] args)
         {
+            // --agree CASES --agree-out OUT: the oracle of the layer-3 agreement (WG-6542). Runs ClrType of
+            // Quarry.SchemaGen (private, reached by reflection) on each recorded case and writes the outputs.
+            if (Array.IndexOf(args, "--agree") >= 0)
+                return Agree(args[Array.IndexOf(args, "--agree") + 1], args[Array.IndexOf(args, "--agree-out") + 1]);
             string root = null, outFile = null;
             for (int i = 0; i + 1 < args.Length; i++)
             {
@@ -143,6 +147,39 @@ namespace NoemaCsExport
             }
             File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("exported " + outFile);
+            return 0;
+        }
+
+        /// <summary>
+        /// The cases: `id TAB sqlType(hex) TAB nullable(0|1)` per line. The outputs: `id TAB str TAB hex` (the
+        /// function's string) or `id TAB fail TAB hex(exception type)`.
+        /// </summary>
+        private static int Agree(string casesPath, string outPath)
+        {
+            var asm = Assembly.Load("Quarry.SchemaGen");
+            var colType = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
+            var ctor = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) });
+            var clr = asm.GetType("Quarry.SchemaGen.SchemaGenerator", true)
+                .GetMethod("ClrType", BindingFlags.NonPublic | BindingFlags.Static);
+            var sb = new StringBuilder();
+            foreach (var line in File.ReadAllLines(casesPath))
+            {
+                if (line.Length == 0) continue;
+                var f = line.Split('\t');
+                var sqlType = Encoding.UTF8.GetString(Convert.FromHexString(f[1]));
+                var col = ctor.Invoke(new object[] { "c", sqlType, f[2] == "1" });
+                try
+                {
+                    var r = (string)clr.Invoke(null, new[] { col });
+                    sb.Append(f[0]).Append("\tstr\t").Append(Hex(r)).Append('\n');
+                }
+                catch (TargetInvocationException e)
+                {
+                    sb.Append(f[0]).Append("\tfail\t").Append(Hex(e.InnerException?.GetType().Name ?? "?")).Append('\n');
+                }
+            }
+            File.WriteAllBytes(outPath, new UTF8Encoding(false).GetBytes(sb.ToString()));
+            Console.WriteLine("agreed " + outPath);
             return 0;
         }
 
@@ -293,9 +330,9 @@ namespace NoemaCsExport
                                 : model.GetConstantValue(vd.Initializer.Value).Value;
                             if (cv == null) break;
                             var text = cv is IFormattable fmt ? fmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : cv.ToString();
-                            sb.Append("const	").Append(Hex(DocId(fs))).Append('	').Append(kind).Append('	')
-                              .Append(Hex(fs.Type.ToDisplayString())).Append('	').Append(Hex(text)).Append('	')
-                              .Append(Hex(rel)).Append('	').Append(Span(vd)).Append('	').Append(IsGenFlag(isGenerated)).Append('\n');
+                            sb.Append("const\t").Append(Hex(DocId(fs))).Append('\t').Append(kind).Append('\t')
+                              .Append(Hex(fs.Type.ToDisplayString())).Append('\t').Append(Hex(text)).Append('\t')
+                              .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
                             break;
                         }
                         case PropertyDeclarationSyntax p:

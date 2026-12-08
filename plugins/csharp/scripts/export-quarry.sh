@@ -79,6 +79,10 @@ OUT=out/csharp/tools.jsonl
     "$SHA" "$BUILD_ARGS" "$ENV" "$LIM" "$TREEJSON"
   printf '{"put":["tool.dotnet-quarry-export",{"tool":{"name":"dotnet-quarry-export","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$RUN_ARGS" "$ENV" "$LIM" "$TREEJSON"
+  # 3. tool.dotnet-quarry-agree: the same built program in its agreement mode (WG-6542): ClrType run on the recorded cases
+  AGREE_ARGS='[[{"in":null}],[{"lit":"--agree"}],[{"in":null}],[{"lit":"--agree-out"}],[{"out":null}]]'
+  printf ',{"put":["tool.dotnet-quarry-agree",{"tool":{"name":"dotnet-quarry-agree","sha256":"%s","paths":[],"args":%s,"inputs":["out/exporter","plugins/csharp/agreement"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
+    "$SHA" "$AGREE_ARGS" "$ENV" "$LIM" "$TREEJSON"
   printf ']}}\n'
 } > "$OUT"
 echo "wrote $TREE and $OUT"
