@@ -59,6 +59,19 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
   | "WithStatement" => some "js.refused.with"
   | _ => none
 
+/-- The node kinds that have a translation rule. A node of such a kind is not named by the node census: whether its
+construct translates is the construct census (`STOP`). -/
+def coveredKinds : List String :=
+  ["Parameter", "Block", "ReturnStatement", "VariableStatement", "VariableDeclarationList", "VariableDeclaration",
+   "ExpressionStatement", "IfStatement", "ForStatement", "ForOfStatement", "WhileStatement", "BreakStatement",
+   "ContinueStatement", "ThrowStatement", "TryStatement", "CatchClause", "EmptyStatement", "FunctionDeclaration",
+   "ArrowFunction", "BinaryExpression", "PrefixUnaryExpression", "PostfixUnaryExpression", "ConditionalExpression",
+   "ParenthesizedExpression", "CallExpression", "PropertyAccessExpression", "ElementAccessExpression",
+   "NewExpression", "TemplateExpression", "TemplateSpan", "ObjectLiteralExpression", "PropertyAssignment",
+   "ShorthandPropertyAssignment", "SpreadAssignment", "ArrayLiteralExpression", "SpreadElement", "AwaitExpression",
+   "TypeOfExpression", "VoidExpression", "ObjectBindingPattern", "ArrayBindingPattern", "BindingElement",
+   "ComputedPropertyName", "EnumDeclaration", "EnumMember", "ModuleDeclaration", "ModuleBlock"]
+
 /-- The census name of a node: a refusal, a todo, or `none` for lexical and erased syntax. -/
 def censusName (t : Tree) (n : NodeRec) : Option String :=
   match permanentName t n with
@@ -72,9 +85,9 @@ def censusName (t : Tree) (n : NodeRec) : Option String :=
       match classOf n.kind with
       | .lexical => none
       | .erased => none
-      | _ => some (todoOf n.kind)
+      | _ => if coveredKinds.contains n.kind then none else some (todoOf n.kind)
 
-/-- A construct of the checked program: a top-level named function or class declaration. -/
+/-- A construct of the checked program: a named function or class declaration at the top level or in a namespace. -/
 structure Construct where
   key : String
   node : NodeRec
@@ -87,15 +100,88 @@ def constructs (t : Tree) : List Construct :=
       | none => none
     else none
 
-/-- The translation of a construct: its layer-3 definition, or the refusal that stopped it. -/
-def translateConstruct (t : Tree) (c : Construct) : Except Refusal DefDecl :=
-  if c.node.kind == "FunctionDeclaration" then translateFn t c.node
+/-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
+def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
+  t.nodes.foldl (fun m n =>
+    if n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration"
+        || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration" then m.insert (n.file, n.start) n.id else m) {}
+
+/-- The module constants: variable declarations of a top-level `const` statement with an initializer. -/
+def moduleConsts (t : Tree) : List (NodeRec × String) :=
+  t.nodes.toList.filterMap fun n =>
+    if n.kind == "VariableDeclaration" then
+      match t.node? n.parent with
+      | some dl =>
+        match t.node? dl.parent with
+        | some st =>
+          match t.node? st.parent with
+          | some sf =>
+            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && sf.kind == "SourceFile" && dl.flags % 4 == 2 then
+              match t.nameSym? n.id with
+              | some sym => some (n, t.fileName n.file ++ ":" ++ t.symName sym)
+              | none => none
+            else none
+          | none => none
+        | none => none
+      | none => none
+    else none
+
+/-- A function as the translation sees it from a call: assumed pure until a round says otherwise. -/
+def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
+  { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
+    throws := fl.throws, host := fl.host }
+
+/-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
+def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
+  let t := c.t
+  if cn.node.kind == "FunctionDeclaration" then translateFn c cn.node
   else
-    let kids := t.children c.node.id
-    if kids.any (·.kind == "Decorator") then .error ⟨"js.refused.decorator", c.node.id⟩
-    else if (t.children c.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => i.kind == "Identifier" && t.symName i.sym == "HTMLElement"))) then
-      .error ⟨"js.refused.host-subclass", c.node.id⟩
-    else .error ⟨"js.refused.class-declaration", c.node.id⟩
+    let kids := t.children cn.node.id
+    if kids.any (·.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
+    else if (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => i.kind == "Identifier" && t.symName i.sym == "HTMLElement"))) then
+      .error ⟨"js.refused.host-subclass", cn.node.id⟩
+    else .error ⟨"js.refused.class-declaration", cn.node.id⟩
+
+/-- The effects a function with these flags may perform. -/
+def effOf (fl : Flags) : List EffId := if fl.host then [hostEff] else []
+
+/-- One round of the translation of every construct, given what the previous round learned about the functions. -/
+def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (info : Std.HashMap Nat (Callee × Flags))
+    : List (Construct × Except Refusal (DefDecl × Flags)) :=
+  let decls := declIndex t
+  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
+  cs.map fun cn =>
+    let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
+    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls }
+    (cn, translateConstruct c cn)
+
+/-- The translated module constants, by declaration node. -/
+def constsOf (t : Tree) : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
+  let decls := declIndex t
+  (moduleConsts t).map fun (d, key) =>
+    let c : Ctx := { t := t, decls := decls }
+    (d, key, translateConst c d)
+
+/-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
+def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) : List (Construct × Except Refusal DefDecl) :=
+  let init : Std.HashMap Nat (Callee × Flags) :=
+    cs.foldl (fun m cn => if cn.node.kind == "FunctionDeclaration" then m.insert cn.node.id (calleeOf t cn.key cn.node {}, {}) else m) {}
+  let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : List (Construct × Except Refusal (DefDecl × Flags)) :=
+    let rs := round t cs consts info
+    match fuel with
+    | 0 => rs
+    | fuel + 1 =>
+      let info' : Std.HashMap Nat (Callee × Flags) :=
+        rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
+          match p.2 with
+          | .ok (_, fl) => m.insert p.1.node.id (calleeOf t p.1.key p.1.node fl, fl)
+          | .error _ => m) {}
+      let same := info'.size == info.size && info'.fold (fun ok k (v : Callee × Flags) =>
+        ok && match info.get? k with | some w => w.2 == v.2 | none => false) true
+      if same then rs else go fuel info'
+  let rs := go 12 init
+  rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
+    (p.1, p.2.map (·.1))
 
 /-- The `l2.up` value of a construct. -/
 def upOf (c : Construct) (r : Except Refusal DefDecl) : Translation :=
@@ -124,19 +210,45 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
     | .error e => s!"REFUSED {p.1.key} {e.name} at {t.fileName p.1.node.file}:{(t.node? e.node).map (·.line) |>.getD 0}:{(t.node? e.node).map (·.col) |>.getD 0}"
   [head] ++ nodeLines ++ stop ++ perConstruct
 
+/-- The subtree of a node, one line per node: indentation, kind, the name of its symbol and its literal value. -/
+partial def dump (t : Tree) (id : Nat) (depth : Nat) : List String :=
+  match t.node? id with
+  | none => []
+  | some n =>
+    let lit := match t.literal? id with
+      | some u => " \"" ++ unitsStr u ++ "\""
+      | none => ""
+    let nm := if n.kind == "Identifier" then " " ++ t.symName n.sym else ""
+    (s!"{String.ofList (List.replicate (2 * depth) ' ')}{n.kind}{nm}{lit} #{id}") ::
+      (t.children id).flatMap fun c => dump t c.id (depth + 1)
+
 /-- The layer-1 location of a node as `file:line:column`. -/
 def locate (t : Tree) (id : Nat) : String :=
   match t.node? id with
   | some n => s!"{t.fileName n.file}:{n.line}:{n.col}"
   | none => "?"
 
-/-- Every construct of the program, translated. -/
-def run (t : Tree) : List (Construct × Except Refusal DefDecl) :=
-  (constructs t).map fun c => (c, translateConstruct t c)
+/-- A translation run: every construct with its translation, and the definitions of the module constants. -/
+structure Run where
+  rows : List (Construct × Except Refusal DefDecl)
+  consts : List (DefId × DefDecl)
+
+/-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
+def run (t : Tree) : Run :=
+  let cr := constsOf t
+  let infos : Std.HashMap Nat ConstInfo := cr.foldl (fun m (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
+    match p.2.2 with
+    | .ok (_, sh, _) => m.insert p.1.id { defId := defId p.2.1, sh := sh }
+    | .error _ => m) {}
+  let defs := cr.filterMap fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
+    match p.2.2 with
+    | .ok (d, _, _) => some (defId p.2.1, d)
+    | .error _ => none
+  { rows := fixpoint t (constructs t) infos, consts := defs }
 
 /-- The translated definitions of a run, by definition id. -/
-def defsOf (rows : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
-  rows.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+def defsOf (r : Run) : List (DefId × DefDecl) :=
+  r.consts ++ r.rows.filterMap fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with
     | .ok d => some (defId p.1.key, d)
     | .error _ => none

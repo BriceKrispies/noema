@@ -29,15 +29,37 @@ open Noema
 def valueId : TypeId := "js.Value"
 def valueTy : Ty := .adt valueId []
 
-/-- The constructors of `js.Value`, in order: `undef` 0, `null` 1, `bool` 2, `num` 3, `str` 4. -/
+/-- The type of one property of a record: its key (UTF-16LE bytes) and its value. -/
+def propId : TypeId := "js.Prop"
+def propTy : Ty := .adt propId []
+
+/-- The constructors of `js.Value`, in order: `undef` 0, `null` 1, `bool` 2, `num` 3, `str` 4, `arr` 5 (an array of
+values), `rec` 6 (an array of properties in insertion order), `set` 7 (an array of values, no two equal under
+SameValueZero), `err` 8 (name and message), `throw` 9 (a thrown completion in flight, never stored), `hostfn` 10 (a
+host function, by name), `prom` 11 (a fulfilled promise) and `rej` 12 (a rejected promise). Objects are values: the
+subset refuses every construct that observes identity or aliasing (`docs/proposals/js-layer3-synthesis.md`, D1). -/
 def valueDecl : TypeDecl :=
-  ⟨0, [⟨"undef", []⟩, ⟨"null", []⟩, ⟨"bool", [.bool]⟩, ⟨"num", [.f64]⟩, ⟨"str", [.bytes]⟩]⟩
+  ⟨0, [⟨"undef", []⟩, ⟨"null", []⟩, ⟨"bool", [.bool]⟩, ⟨"num", [.f64]⟩, ⟨"str", [.bytes]⟩,
+       ⟨"arr", [.array valueTy]⟩, ⟨"rec", [.array propTy]⟩, ⟨"set", [.array valueTy]⟩,
+       ⟨"err", [.bytes, .bytes]⟩, ⟨"throw", [valueTy]⟩, ⟨"hostfn", [.bytes]⟩,
+       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩]⟩
+
+def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
 def undefV : Expr := .con valueId [] 0 []
 def nullV : Expr := .con valueId [] 1 []
 def boolV (e : Expr) : Expr := .con valueId [] 2 [e]
 def numV (e : Expr) : Expr := .con valueId [] 3 [e]
 def strV (e : Expr) : Expr := .con valueId [] 4 [e]
+def arrV (e : Expr) : Expr := .con valueId [] 5 [e]
+def recV (e : Expr) : Expr := .con valueId [] 6 [e]
+def setV (e : Expr) : Expr := .con valueId [] 7 [e]
+def errV (name msg : Expr) : Expr := .con valueId [] 8 [name, msg]
+def throwV (e : Expr) : Expr := .con valueId [] 9 [e]
+def hostfnV (e : Expr) : Expr := .con valueId [] 10 [e]
+def promV (e : Expr) : Expr := .con valueId [] 11 [e]
+def rejV (e : Expr) : Expr := .con valueId [] 12 [e]
+def propV (k v : Expr) : Expr := .con propId [] 0 [k, v]
 
 def f64 (bits : UInt64) : Expr := .lit (.f64 bits)
 def fZero : Expr := f64 0

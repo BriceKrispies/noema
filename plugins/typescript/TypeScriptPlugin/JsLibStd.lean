@@ -1,0 +1,631 @@
+import TypeScriptPlugin.JsLib
+import TypeScriptPlugin.JsBuild
+import TypeScriptPlugin.JsNum
+/-!
+# The JavaScript library models (WG-6576)
+
+Models of the builtins that the translated functions call, written once as kernel definitions over the `js.Value`
+model of `TypeScriptPlugin.JsLib`, never as kernel constructors (decision D3). Each model is exact on its stated domain
+and is a named runtime refusal (`Expr.fail`) outside it, never an approximation:
+
+* `js.lib.fmod`: `%` on binary64, exact (a long division by repeated halving of the divisor);
+* `js.lib.numToStr`: `String(x)` for NaN, the infinities and every integer of absolute value up to 2^53; any other
+  number is the refusal `js.refused.number-to-string` (the shortest round-trip model is not written, decision D16);
+* `js.lib.toStr`, `js.lib.plusV`, `js.lib.seq`, `js.lib.svz`: `ToString`, the dynamic `+`, `===` and
+  `SameValueZero` on the values the model holds (identity of objects is not modelled: comparing two objects is the
+  refusal `js.refused.object-identity`);
+* strings as UTF-16LE bytes: `padStart`, `slice`, `startsWith`, `endsWith`, `includes`, `indexOf`, `split`, `trim`;
+* arrays, records and sets as values: `push`, `includes`, `map`, `filter`, `join`, `getProp`, `setProp`, `idxGet`.
+
+The agreement run (`TypeScriptPlugin.JsAgree`, key `lib:<name>`) compares each model with Node's own builtin on recorded
+inputs.
+-/
+namespace TypeScriptPlugin.JsLibStd
+
+open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild
+
+/-! ### Builder shorthands -/
+
+def fl (bits : UInt64) : B := litB (.f64 bits)
+def fbin (op : FloatOp) (x y : B) : B := primB (.fBin op .f64) [x, y]
+def fadd (x y : B) : B := fbin .add x y
+def fsub (x y : B) : B := fbin .sub x y
+def fmul (x y : B) : B := fbin .mul x y
+def fdiv (x y : B) : B := fbin .div x y
+def fcmpB (c : NumCmp) (x y : B) : B := primB (.fCmp c .f64) [x, y]
+def fnegB (x : B) : B := primB (.fUn .neg .f64) [x]
+def fabsB (x : B) : B := primB (.fUn .abs .f64) [x]
+def fnanB (x : B) : B := primB (.fUno .f64) [x, x]
+def ftoIntB (x : B) : B := primB (.fToInt .f64) [x]
+def fofIntB (x : B) : B := primB (.fOfInt .f64) [x]
+def bnot (x : B) : B := primB .boolNot [x]
+def band (x y : B) : B := iteB x y (litB (.bool false))
+def bor (x y : B) : B := iteB x (litB (.bool true)) y
+def bTrue : B := litB (.bool true)
+def bFalse : B := litB (.bool false)
+def il (n : Int) : B := litB (.int n)
+def iadd (x y : B) : B := primB .intAdd [x, y]
+def isub (x y : B) : B := primB .intSub [x, y]
+def imul (x y : B) : B := primB .intMul [x, y]
+def idiv (x y : B) : B := primB .intDiv [x, y]
+def imod (x y : B) : B := primB .intMod [x, y]
+def ilt (x y : B) : B := primB .intLt [x, y]
+def ile (x y : B) : B := primB .intLe [x, y]
+def ieq (x y : B) : B := primB .intEq [x, y]
+def fInf : B := fl 0x7FF0000000000000
+def fNaNB : B := fl 0xFFF8000000000000
+def fZeroB : B := fl 0
+def fOneB : B := fl 0x3FF0000000000000
+def fTwo53 : B := fl 0x4340000000000000
+
+def undefB : B := conB valueId 0 []
+def nullB : B := conB valueId 1 []
+def boolVB (b : B) : B := conB valueId 2 [b]
+def numVB (b : B) : B := conB valueId 3 [b]
+def strVB (b : B) : B := conB valueId 4 [b]
+def arrVB (b : B) : B := conB valueId 5 [b]
+def recVB (b : B) : B := conB valueId 6 [b]
+def setVB (b : B) : B := conB valueId 7 [b]
+def propB (k v : B) : B := conB propId 0 [k, v]
+
+/-- A string constant (ASCII text) as UTF-16LE bytes. -/
+def strLit (s : String) : B :=
+  litB (.bytes (JsNum.unitsLE (s.toList.map (fun c => UInt16.ofNat c.toNat)).toArray))
+
+/-- The code unit at index `i` of a string, as an `int`. -/
+def uget (b i : B) : B := primB (.iToInt .u16) [primB (.bytesGet (.int .u16)) [b, imul i (il 2)]]
+/-- The length of a string in code units. -/
+def ulen (b : B) : B := idiv (primB .bytesLen [b]) (il 2)
+/-- The substring of `n` code units from unit `from`. -/
+def usub (b from_ n : B) : B := primB .bytesSlice [b, imul from_ (il 2), imul n (il 2)]
+def bcat (a b : B) : B := primB .bytesConcat [a, b]
+def emptyBytes : B := strLit ""
+/-- The one-unit string of code unit `u` (an `int` in 0..65535). -/
+def unitStr (u : B) : B :=
+  primB (.bytesSet (.int .u16)) [primB .bytesMake [il 2, litB (.u8 0)], il 0, primB (.iOfInt .u16) [u]]
+
+/-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
+its field count and body; the listed bodies take the fields. -/
+def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
+  caseB scrut ((List.range 13).map fun k =>
+    match alts.find? (·.1 == k) with
+    | some (_, n, f) => (n, f)
+    | none =>
+      let n := match k with
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 8 => 2
+        | _ => 0
+      (n, fun _ => dflt))
+
+def arrEmptyB (t : Ty) : B := primB (.arrEmpty t) []
+def arrPushB (t : Ty) (a x : B) : B := primB (.arrPush t) [a, x]
+def arrLenB (t : Ty) (a : B) : B := primB (.arrLen t) [a]
+def arrGetB (t : Ty) (a i : B) : B := primB (.arrGet t) [a, i]
+def arrFoldB (t s : Ty) (a z f : B) : B := primB (.arrFold t s) [a, z, f]
+def arrMapB (t s : Ty) (a f : B) : B := primB (.arrMap t s) [a, f]
+def arrSliceB (t : Ty) (a i n : B) : B := primB (.arrSlice t) [a, i, n]
+
+/-- A function value of two curried arguments (`dom1`, `dom2`) with result `cod`. -/
+def lam2 (d1 d2 cod : Ty) (body : B → B → B) : B :=
+  fnB d1 [] (.arrow d2 [] cod) fun x _ => fnB d2 [] cod fun y _ => body x y
+def lam1 (d cod : Ty) (body : B → B) : B := fnB d [] cod fun x _ => body x
+
+def vTy : Ty := valueTy
+
+/-! ### Numbers -/
+
+/-- `trunc` on binary64. -/
+def truncDef : DefDecl :=
+  def1 .f64 .f64 fun x =>
+    iteB (fcmpB .lt x fZeroB) (call1 "js.lib.ceil" x) (call1 "js.lib.floor" x)
+
+/-- `x % y` for finite `x`, `y` with `x >= 0`, `y > 0`: the largest `t = y * 2^k` that is at most `x`. -/
+def fmodDbl : DefDecl :=
+  def2 .f64 .f64 .f64 fun t a =>
+    iteB (fcmpB .le (fmul t (fl 0x4000000000000000)) a)
+      (call2 "js.lib.fmodDbl" (fmul t (fl 0x4000000000000000)) a) t
+
+def fmodAbs : DefDecl :=
+  def2 .f64 .f64 .f64 fun a b =>
+    iteB (fcmpB .lt a b) a
+      (letB (call2 "js.lib.fmodDbl" b a) fun t =>
+        call2 "js.lib.fmodAbs" (fsub a t) b)
+
+def fmodDef : DefDecl :=
+  def2 .f64 .f64 .f64 fun x y =>
+    iteB (bor (primB (.fUno .f64) [x, y]) (bor (fcmpB .eq (fabsB x) fInf) (fcmpB .eq y fZeroB))) fNaNB
+      (iteB (fcmpB .eq (fabsB y) fInf) x
+        (iteB (fcmpB .eq x fZeroB) x
+          (letB (call2 "js.lib.fmodAbs" (fabsB x) (fabsB y)) fun r =>
+            iteB (fcmpB .lt x fZeroB) (fnegB r) r)))
+
+/-- The digits of a non-negative integer as a string. -/
+def intDigits : DefDecl :=
+  def1 .int .bytes fun n =>
+    iteB (ilt n (il 10)) (unitStr (iadd n (il 48)))
+      (bcat (call1 "js.lib.intDigits" (idiv n (il 10))) (unitStr (iadd (imod n (il 10)) (il 48))))
+
+/-- `String(x)` for a number, on its exact domain. -/
+def numToStr : DefDecl :=
+  def1 .f64 .bytes fun x =>
+    iteB (fnanB x) (strLit "NaN")
+      (iteB (fcmpB .eq x fInf) (strLit "Infinity")
+        (iteB (fcmpB .eq x (fnegB fInf)) (strLit "-Infinity")
+          (iteB (fcmpB .eq x fZeroB) (strLit "0")
+            (iteB (bor (fcmpB .gt (fabsB x) fTwo53) (bnot (fcmpB .eq (call1 "js.lib.trunc" x) x)))
+              (failB .bytes "js.refused.number-to-string")
+              (iteB (fcmpB .lt x fZeroB)
+                (bcat (strLit "-") (call1 "js.lib.intDigits" (ftoIntB (fnegB x))))
+                (call1 "js.lib.intDigits" (ftoIntB x)))))))
+
+/-- `Math.min` and `Math.max` on two numbers (NaN if either is NaN; `-0` is below `+0`). -/
+def mathMin : DefDecl :=
+  def2 .f64 .f64 .f64 fun x y =>
+    iteB (bor (fnanB x) (fnanB y)) fNaNB
+      (iteB (fcmpB .lt x y) x
+        (iteB (fcmpB .lt y x) y
+          -- equal: only the zeros differ in sign; the minimum is the negative zero if either is one
+          (iteB (fcmpB .lt (fdiv fOneB x) fZeroB) x y)))
+
+def mathMax : DefDecl :=
+  def2 .f64 .f64 .f64 fun x y =>
+    iteB (bor (fnanB x) (fnanB y)) fNaNB
+      (iteB (fcmpB .gt x y) x
+        (iteB (fcmpB .gt y x) y
+          (iteB (fcmpB .gt (fdiv fOneB x) fZeroB) x y)))
+
+/-- `Number.isInteger` on a number. -/
+def isIntegerNum : DefDecl :=
+  def1 .f64 .bool fun x =>
+    band (fcmpB .lt (fabsB x) fInf) (fcmpB .eq (call1 "js.lib.trunc" x) x)
+
+/-- `Number.isFinite` and `Number.isNaN` and `isFinite` on a number. -/
+def isFiniteNum : DefDecl := def1 .f64 .bool fun x => fcmpB .lt (fabsB x) fInf
+def isNaNNum : DefDecl := def1 .f64 .bool fun x => fnanB x
+
+/-! ### Strings (UTF-16LE bytes) -/
+
+/-- Equality of two strings, unit by unit from index `i`. -/
+def bytesEqFrom : DefDecl :=
+  def3 .bytes .bytes .int .bool fun a b i =>
+    iteB (ile (ulen a) i) bTrue
+      (iteB (ieq (uget a i) (uget b i)) (call3 "js.lib.bytesEqFrom" a b (iadd i (il 1))) bFalse)
+
+def bytesEq : DefDecl :=
+  def2 .bytes .bytes .bool fun a b =>
+    iteB (ieq (ulen a) (ulen b)) (call3 "js.lib.bytesEqFrom" a b (il 0)) bFalse
+
+/-- The fill repeated to at least `k` units, then cut to `k`. -/
+def repeatTo : DefDecl :=
+  def3 .bytes .int .bytes .bytes fun fill k acc =>
+    iteB (ile k (ulen acc)) (usub acc (il 0) k)
+      (call3 "js.lib.repeatTo" fill k (bcat acc fill))
+
+/-- `s.padStart(n, fill)` with a non-empty fill. -/
+def padStart : DefDecl :=
+  def3 .bytes .f64 .bytes .bytes fun s n fill =>
+    iteB (bor (fnanB n) (fcmpB .le n (fofIntB (ulen s)))) s
+      (iteB (fcmpB .gt n (fl 0x4270000000000000))
+        (failB .bytes "js.refused.pad-length")
+        (iteB (ieq (ulen fill) (il 0)) s
+          (bcat (call3 "js.lib.repeatTo" fill (isub (ftoIntB (call1 "js.lib.trunc" n)) (ulen s)) emptyBytes) s)))
+
+/-- Clamp a relative index (`slice`) into `0..len`; NaN is 0. -/
+def clampIdx : DefDecl :=
+  def2 .f64 .int .int fun x len =>
+    letB (iteB (fnanB x) fZeroB (call1 "js.lib.trunc" x)) fun t =>
+      iteB (fcmpB .lt t fZeroB)
+        (letB (fadd (fofIntB len) t) fun r => iteB (fcmpB .lt r fZeroB) (il 0) (ftoIntB r))
+        (iteB (fcmpB .gt t (fofIntB len)) len (ftoIntB t))
+
+/-- `s.slice(a, b)` (pass `+Infinity` for a missing `b`). -/
+def sliceStr : DefDecl :=
+  def3 .bytes .f64 .f64 .bytes fun s a b =>
+    letB (call2 "js.lib.clampIdx" a (ulen s)) fun i =>
+      letB (call2 "js.lib.clampIdx" b (ulen s)) fun j =>
+        iteB (ilt i j) (usub s i (isub j i)) emptyBytes
+
+/-- Whether `p` occurs in `s` at unit `i`. -/
+def matchAt : DefDecl :=
+  def3 .bytes .bytes .int .bool fun s p i =>
+    iteB (ilt (ulen s) (iadd i (ulen p))) bFalse
+      (call2 "js.lib.bytesEq" (usub s i (ulen p)) p)
+
+/-- The first index at or after `i` where `p` occurs in `s`, or `-1`. -/
+def indexFrom : DefDecl :=
+  def3 .bytes .bytes .int .int fun s p i =>
+    iteB (ilt (ulen s) (iadd i (ulen p))) (il (-1))
+      (iteB (call3 "js.lib.matchAt" s p i) i (call3 "js.lib.indexFrom" s p (iadd i (il 1))))
+
+def strIncludes : DefDecl :=
+  def2 .bytes .bytes .bool fun s p => ile (il 0) (call3 "js.lib.indexFrom" s p (il 0))
+
+def strStartsWith : DefDecl :=
+  def2 .bytes .bytes .bool fun s p => call3 "js.lib.matchAt" s p (il 0)
+
+def strEndsWith : DefDecl :=
+  def2 .bytes .bytes .bool fun s p =>
+    iteB (ilt (ulen s) (ulen p)) bFalse (call3 "js.lib.matchAt" s p (isub (ulen s) (ulen p)))
+
+/-- `s.split(sep)` from unit `pos`: the pieces so far are `acc`. -/
+def splitFrom : DefDecl :=
+  def4 .bytes .bytes .int (.array vTy) (.array vTy) fun s sep pos acc =>
+    letB (call3 "js.lib.indexFrom" s sep pos) fun hit =>
+      iteB (ilt hit (il 0))
+        (arrPushB vTy acc (strVB (usub s pos (isub (ulen s) pos))))
+        (call4 "js.lib.splitFrom" s sep (iadd hit (ulen sep))
+          (arrPushB vTy acc (strVB (usub s pos (isub hit pos)))))
+
+/-- Every code unit as its own string. -/
+def splitUnits : DefDecl :=
+  def2 .bytes .int (.array vTy) fun s i =>
+    iteB (ile (ulen s) i) (arrEmptyB vTy)
+      (arrPushB vTy (call2 "js.lib.splitUnits" s (iadd i (il 1))) (strVB (usub s i (il 1))))
+
+/-- `s.split(sep)` for a string separator: an `arr` value. -/
+def strSplit : DefDecl :=
+  def2 .bytes .bytes vTy fun s sep =>
+    iteB (ieq (ulen sep) (il 0))
+      -- the pieces of the empty-separator split are pushed from the end, so reverse by index build
+      (arrVB (call2 "js.lib.splitUnitsFwd" s (il 0)))
+      (arrVB (call4 "js.lib.splitFrom" s sep (il 0) (arrEmptyB vTy)))
+
+/-- The one-unit strings of `s` from `i`, in order (accumulated forwards). -/
+def splitUnitsFwdAcc : DefDecl :=
+  def3 .bytes .int (.array vTy) (.array vTy) fun s i acc =>
+    iteB (ile (ulen s) i) acc
+      (call3 "js.lib.splitUnitsFwdAcc" s (iadd i (il 1)) (arrPushB vTy acc (strVB (usub s i (il 1)))))
+
+def splitUnitsFwd : DefDecl :=
+  def2 .bytes .int (.array vTy) fun s i => call3 "js.lib.splitUnitsFwdAcc" s i (arrEmptyB vTy)
+
+/-- Whether a code unit is white space or a line terminator (`String.prototype.trim`). -/
+def isWs : DefDecl :=
+  def1 .int .bool fun u =>
+    bor (band (ile (il 9) u) (ile u (il 13)))
+      (bor (ieq u (il 32))
+        (bor (ieq u (il 160))
+          (bor (ieq u (il 5760))
+            (bor (band (ile (il 8192) u) (ile u (il 8202)))
+              (bor (ieq u (il 8232))
+                (bor (ieq u (il 8233))
+                  (bor (ieq u (il 8239))
+                    (bor (ieq u (il 8287))
+                      (bor (ieq u (il 12288)) (ieq u (il 65279)))))))))))
+
+def trimStart : DefDecl :=
+  def2 .bytes .int .int fun s i =>
+    iteB (band (ilt i (ulen s)) (call1 "js.lib.isWs" (uget s i))) (call2 "js.lib.trimStart" s (iadd i (il 1))) i
+
+def trimEnd : DefDecl :=
+  def2 .bytes .int .int fun s j =>
+    iteB (band (ilt (il 0) j) (call1 "js.lib.isWs" (uget s (isub j (il 1))))) (call2 "js.lib.trimEnd" s (isub j (il 1))) j
+
+def strTrim : DefDecl :=
+  def1 .bytes .bytes fun s =>
+    letB (call2 "js.lib.trimStart" s (il 0)) fun i =>
+      letB (call2 "js.lib.trimEnd" s (ulen s)) fun j =>
+        iteB (ilt i j) (usub s i (isub j i)) emptyBytes
+
+/-! ### Values -/
+
+/-- The constructor number of a value. -/
+def tagDef : DefDecl :=
+  def1 vTy .int fun v =>
+    caseB v ((List.range 13).map fun k =>
+      let n := match k with
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 8 => 2
+        | _ => 0
+      (n, fun _ => il (Int.ofNat k)))
+
+/-- `ToString` on the values the model holds. Arrays and sets have no string form here (the join of their elements is a
+named refusal), records print as `[object Object]`. -/
+def toStr : DefDecl :=
+  def1 vTy .bytes fun v =>
+    valueCase v
+      [ (0, 0, fun _ => strLit "undefined"),
+        (1, 0, fun _ => strLit "null"),
+        (2, 1, fun f => iteB (f.head!) (strLit "true") (strLit "false")),
+        (3, 1, fun f => call1 "js.lib.numToStr" f.head!),
+        (4, 1, fun f => f.head!),
+        (6, 1, fun _ => strLit "[object Object]"),
+        (8, 2, fun f =>
+          iteB (ieq (ulen f.head!) (il 0)) (f.getD 1 f.head!)
+            (iteB (ieq (ulen (f.getD 1 f.head!)) (il 0)) f.head!
+              (bcat (bcat f.head! (strLit ": ")) (f.getD 1 f.head!)))) ]
+      (failB .bytes "js.refused.to-string")
+
+/-- The dynamic `+` of two values. -/
+def plusV : DefDecl :=
+  def2 vTy vTy vTy fun a b =>
+    iteB (bor (ieq (call1 "js.lib.tag" a) (il 4)) (ieq (call1 "js.lib.tag" b) (il 4)))
+      (strVB (bcat (call1 "js.lib.toStr" a) (call1 "js.lib.toStr" b)))
+      (iteB (band (ile (call1 "js.lib.tag" a) (il 4)) (ile (call1 "js.lib.tag" b) (il 4)))
+        (numVB (fadd (call1 "js.lib.toNumber" a) (call1 "js.lib.toNumber" b)))
+        (failB vTy "js.refused.object-to-primitive"))
+
+/-- Strict equality `===`. Objects have no identity in the model, so two objects are a named refusal. -/
+def seq : DefDecl :=
+  def2 vTy vTy .bool fun a b =>
+    letB (call1 "js.lib.tag" a) fun ta =>
+      letB (call1 "js.lib.tag" b) fun tb =>
+        iteB (bnot (ieq ta tb))
+          bFalse
+          (valueCase a
+            [ (0, 0, fun _ => bTrue),
+              (1, 0, fun _ => bTrue),
+              (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [f.head!, g.head!])] bFalse),
+              (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq f.head! g.head!)] bFalse),
+              (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" f.head! g.head!)] bFalse) ]
+            (failB .bool "js.refused.object-identity"))
+
+/-- `SameValueZero`: as `===`, and NaN equals NaN. -/
+def svz : DefDecl :=
+  def2 vTy vTy .bool fun a b =>
+    valueCase a
+      [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq f.head! g.head!) (band (fnanB f.head!) (fnanB g.head!)))] bFalse) ]
+      (call2 "js.lib.seq" a b)
+
+/-- Whether a value is `undefined` or `null`. -/
+def isNullish : DefDecl :=
+  def1 vTy .bool fun a => ile (call1 "js.lib.tag" a) (il 1)
+
+/-! ### Arrays, records and sets -/
+
+def arrOf (v : B) (dflt : B) (f : B → B) : B :=
+  valueCase v [(5, 1, fun fs => f fs.head!)] dflt
+
+/-- `a.push(x)`: the array value with `x` appended. -/
+def pushDef : DefDecl :=
+  def2 vTy vTy vTy fun a x =>
+    arrOf a (failB vTy "js.refused.not-an-array") fun xs => arrVB (arrPushB vTy xs x)
+
+/-- `a.includes(x)` on an array value. -/
+def arrIncludes : DefDecl :=
+  def2 vTy vTy .bool fun a x =>
+    arrOf a (failB .bool "js.refused.not-an-array") fun xs =>
+      arrFoldB vTy .bool xs bFalse
+        (lam2 .bool vTy .bool fun acc el => iteB acc bTrue (call2 "js.lib.svz" el x))
+
+/-- The elements of an array value, or the refusal. -/
+def arrElems : DefDecl :=
+  def1 vTy (.array vTy) fun a =>
+    valueCase a [(5, 1, fun fs => fs.head!), (7, 1, fun fs => fs.head!)] (failB (.array vTy) "js.refused.not-an-array")
+
+/-- `a.map(f)` for a callback of one argument. -/
+def arrMap1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    arrVB (arrMapB vTy vTy (call1 "js.lib.arrElems" a) f)
+
+/-- `a.map(f)` for a callback of two arguments (element, index). -/
+def arrMap2 : DefDecl :=
+  def2 vTy (.arrow vTy [] (.arrow vTy [] vTy)) vTy fun a f =>
+    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+        arrPushB vTy acc (app2B f el (numVB (fofIntB (arrLenB vTy acc))))))
+
+/-- `a.filter(f)` for a callback of one argument returning a boolean. -/
+def arrFilter1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+        iteB (call1 "js.lib.truthyVal" (appB f el)) (arrPushB vTy acc el) acc))
+
+/-- `a.filter(Boolean)`: the truthy elements. -/
+def arrFilterTruthy : DefDecl :=
+  def1 vTy vTy fun a =>
+    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+        iteB (call1 "js.lib.truthyVal" el) (arrPushB vTy acc el) acc))
+
+/-- `a.join(sep)`: elements that are `undefined` or `null` are empty. -/
+def arrJoin : DefDecl :=
+  def2 vTy .bytes .bytes fun a sep =>
+    letB (arrFoldB vTy .bytes (call1 "js.lib.arrElems" a) emptyBytes
+      (lam2 .bytes vTy .bytes fun acc el =>
+        bcat (bcat acc sep) (iteB (call1 "js.lib.isNullish" el) emptyBytes (call1 "js.lib.toStr" el)))) fun r =>
+      iteB (ieq (ulen r) (il 0)) r (usub r (ulen sep) (isub (ulen r) (ulen sep)))
+
+/-- `new Set(a)`: the elements of an array value without repeats (SameValueZero), in order. -/
+def setFrom : DefDecl :=
+  def1 vTy vTy fun a =>
+    valueCase a
+      [ (0, 0, fun _ => setVB (arrEmptyB vTy)),
+        (1, 0, fun _ => setVB (arrEmptyB vTy)),
+        (5, 1, fun fs => setVB (arrFoldB vTy (.array vTy) fs.head! (arrEmptyB vTy)
+          (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+            iteB (arrFoldB vTy .bool acc bFalse
+                (lam2 .bool vTy .bool fun f e => iteB f bTrue (call2 "js.lib.svz" e el)))
+              acc (arrPushB vTy acc el)))) ]
+      (failB vTy "js.refused.set-source")
+
+/-- `s.has(x)` on a set value. -/
+def setHas : DefDecl :=
+  def2 vTy vTy .bool fun s x =>
+    valueCase s [(7, 1, fun fs => arrFoldB vTy .bool fs.head! bFalse
+      (lam2 .bool vTy .bool fun f e => iteB f bTrue (call2 "js.lib.svz" e x)))]
+      (failB .bool "js.refused.not-a-set")
+
+/-- The value of the property named `key` of a record, or `undefined`. The fold keeps the first match in a
+one-element array. -/
+def recGet : DefDecl :=
+  def2 (.array propTy) .bytes vTy fun ps key =>
+    letB (arrFoldB propTy (.array vTy) ps (arrEmptyB vTy)
+      (lam2 (.array vTy) propTy (.array vTy) fun acc p =>
+        iteB (ilt (il 0) (arrLenB vTy acc)) acc
+          (caseB p [(2, fun fs => iteB (call2 "js.lib.bytesEq" fs.head! key) (arrPushB vTy acc (fs.getD 1 fs.head!)) acc)]))) fun hit =>
+      iteB (ilt (il 0) (arrLenB vTy hit)) (arrGetB vTy hit (il 0)) undefB
+
+/-- `o.key` for a property name that is not on any prototype. -/
+def getProp : DefDecl :=
+  def2 vTy .bytes vTy fun v key =>
+    valueCase v
+      [ (2, 1, fun _ => undefB),
+        (3, 1, fun _ => undefB),
+        (4, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (ulen fs.head!)))
+          (failB vTy "js.refused.string-property")),
+        (5, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (arrLenB vTy fs.head!)))
+          (failB vTy "js.refused.array-property")),
+        (6, 1, fun fs => call2 "js.lib.recGet" fs.head! key),
+        (7, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "size")) (numVB (fofIntB (arrLenB vTy fs.head!)))
+          (failB vTy "js.refused.set-property")),
+        (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB fs.head!)
+          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB (fs.getD 1 fs.head!)) undefB)) ]
+      (failB vTy "js.refused.property-of-nullish")
+
+/-- `ToPropertyKey` of a value, as a string (a number must be on the exact domain of `numToStr`). -/
+def propKey : DefDecl :=
+  def1 vTy .bytes fun k => call1 "js.lib.toStr" k
+
+/-- `o[k]` for an array (a number index), a string (a number index) or a record (a string or number key). -/
+def idxGet : DefDecl :=
+  def2 vTy vTy vTy fun o k =>
+    valueCase o
+      [ (5, 1, fun fs => valueCase k
+          [ (3, 1, fun ks => iteB (band (fcmpB .eq (call1 "js.lib.trunc" ks.head!) ks.head!)
+                (band (fcmpB .le fZeroB ks.head!) (fcmpB .lt ks.head! (fofIntB (arrLenB vTy fs.head!)))))
+              (arrGetB vTy fs.head! (ftoIntB ks.head!)) undefB) ]
+          (failB vTy "js.refused.array-key")),
+        (6, 1, fun fs => call2 "js.lib.recGet" fs.head! (call1 "js.lib.propKey" k)) ]
+      (failB vTy "js.refused.index-receiver")
+
+/-- `{...o, key: x}` and `o.key = x` on a record value: the property is replaced or appended. -/
+def setProp : DefDecl :=
+  def3 vTy .bytes vTy vTy fun o key x =>
+    valueCase o
+      [ (6, 1, fun fs =>
+          letB (arrFoldB propTy .bool fs.head! bFalse
+            (lam2 .bool propTy .bool fun f p =>
+              caseB p [(2, fun q => iteB f bTrue (call2 "js.lib.bytesEq" q.head! key))])) fun has =>
+          recVB (iteB has
+            (arrMapB propTy propTy fs.head!
+              (lam1 propTy propTy fun p =>
+                caseB p [(2, fun q => iteB (call2 "js.lib.bytesEq" q.head! key) (propB key x) p)]))
+            (arrPushB propTy fs.head! (propB key x)))) ]
+      (failB vTy "js.refused.property-write")
+
+
+/-! ### Shape adaptation, completions and promises -/
+
+/-- A value that must be a number (the shape of a variable that holds one). -/
+def unNum : DefDecl :=
+  def1 vTy .f64 fun a => valueCase a [(3, 1, fun fs => fs.head!)] (failB .f64 "js.refused.shape-mismatch")
+def unBool : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(2, 1, fun fs => fs.head!)] (failB .bool "js.refused.shape-mismatch")
+def unStr : DefDecl :=
+  def1 vTy .bytes fun a => valueCase a [(4, 1, fun fs => fs.head!)] (failB .bytes "js.refused.shape-mismatch")
+
+/-- Whether a value is the thrown-completion marker. -/
+def isThrown : DefDecl :=
+  def1 vTy .bool fun a => ieq (call1 "js.lib.tag" a) (il 9)
+
+/-- The value carried by a thrown completion. -/
+def thrownVal : DefDecl :=
+  def1 vTy vTy fun a => valueCase a [(9, 1, fun fs => fs.head!)] a
+
+/-- `await v`: a fulfilled promise gives its value, a rejected one is a thrown completion, anything else is itself. -/
+def awaitV : DefDecl :=
+  def1 vTy vTy fun a =>
+    valueCase a [(11, 1, fun fs => fs.head!), (12, 1, fun fs => conB valueId 9 [fs.head!])] a
+
+/-- The promise an async function returns for the completion of its body: a thrown completion is a rejection, a promise
+is adopted, any other value is a fulfilment. -/
+def finishAsync : DefDecl :=
+  def1 vTy vTy fun a =>
+    valueCase a
+      [ (9, 1, fun fs => conB valueId 12 [fs.head!]),
+        (11, 1, fun _ => a),
+        (12, 1, fun _ => a) ]
+      (conB valueId 11 [a])
+
+/-- `typeof v` as a string. -/
+def typeOfV : DefDecl :=
+  def1 vTy .bytes fun a =>
+    valueCase a
+      [ (0, 0, fun _ => strLit "undefined"), (1, 0, fun _ => strLit "object"), (2, 1, fun _ => strLit "boolean"),
+        (3, 1, fun _ => strLit "number"), (4, 1, fun _ => strLit "string"), (10, 1, fun _ => strLit "function") ]
+      (strLit "object")
+
+
+/-! ### More value operations -/
+
+/-- The length of a string as a number. -/
+def ofIntLen : DefDecl := def1 .bytes .f64 fun s => fofIntB (ulen s)
+
+/-- `Number.isInteger` and `Number.isFinite` on any value. -/
+def isIntegerV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isInteger" fs.head!)] bFalse
+def isFiniteV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" fs.head!)] bFalse
+
+/-- `x.includes(y)` on an array value or a string value. -/
+def includesV : DefDecl :=
+  def2 vTy vTy .bool fun a x =>
+    valueCase a
+      [ (4, 1, fun fs => valueCase x [(4, 1, fun ys => call2 "js.lib.strIncludes" fs.head! ys.head!)]
+          (failB .bool "js.refused.includes-argument")),
+        (5, 1, fun _ => call2 "js.lib.arrIncludes" a x) ]
+      (failB .bool "js.refused.includes-receiver")
+
+/-- The elements of an array or a set, as an array value (what `for...of` walks). -/
+def iterArr : DefDecl :=
+  def1 vTy vTy fun a =>
+    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB fs.head!)] (failB vTy "js.refused.not-iterable")
+
+/-- The length of an array value, as a number, and its element at a number index. -/
+def arrLenNum : DefDecl :=
+  def1 vTy .f64 fun a => valueCase a [(5, 1, fun fs => fofIntB (arrLenB vTy fs.head!))] (failB .f64 "js.refused.not-an-array")
+def arrAt : DefDecl :=
+  def2 vTy .f64 vTy fun a i =>
+    valueCase a [(5, 1, fun fs => iteB (band (fcmpB .le fZeroB i) (fcmpB .lt i (fofIntB (arrLenB vTy fs.head!))))
+      (arrGetB vTy fs.head! (ftoIntB i)) undefB)] (failB vTy "js.refused.not-an-array")
+
+/-- `{...base, ...other}`: the properties of `other` set on `base`. -/
+def recMerge : DefDecl :=
+  def2 vTy vTy vTy fun base other =>
+    valueCase other
+      [ (0, 0, fun _ => base), (1, 0, fun _ => base),
+        (6, 1, fun fs => arrFoldB propTy vTy fs.head! base
+          (lam2 vTy propTy vTy fun acc p =>
+            caseB p [(2, fun q => call3 "js.lib.setProp" acc q.head! (q.getD 1 q.head!))])) ]
+      (failB vTy "js.refused.spread-source")
+
+/-- `[...base, ...other]` for an array or a set. -/
+def arrSpread : DefDecl :=
+  def2 vTy vTy vTy fun base other =>
+    valueCase other
+      [ (5, 1, fun fs => arrFoldB vTy vTy fs.head! base
+          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
+        (7, 1, fun fs => arrFoldB vTy vTy fs.head! base
+          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)) ]
+      (failB vTy "js.refused.spread-source")
+
+/-- A call of a function value: a host function runs the effect (the caller performs it), anything else is refused. -/
+def isHostFn : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(10, 1, fun _ => bTrue)] bFalse
+
+/-- The library definitions, by identifier. -/
+def defs : List (DefId × DefDecl) :=
+  [ ("js.lib.trunc", truncDef), ("js.lib.fmodDbl", fmodDbl), ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
+    ("js.lib.intDigits", intDigits), ("js.lib.numToStr", numToStr), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
+    ("js.lib.isInteger", isIntegerNum), ("js.lib.isFinite", isFiniteNum), ("js.lib.isNaN", isNaNNum),
+    ("js.lib.bytesEqFrom", bytesEqFrom), ("js.lib.bytesEq", bytesEq), ("js.lib.repeatTo", repeatTo),
+    ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr),
+    ("js.lib.matchAt", matchAt), ("js.lib.indexFrom", indexFrom), ("js.lib.strIncludes", strIncludes),
+    ("js.lib.startsWith", strStartsWith), ("js.lib.endsWith", strEndsWith), ("js.lib.splitFrom", splitFrom),
+    ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
+    ("js.lib.isWs", isWs), ("js.lib.trimStart", trimStart), ("js.lib.trimEnd", trimEnd), ("js.lib.trim", strTrim),
+    ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
+    ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
+    ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
+    ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
+    ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
+    ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
+    ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
+    ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
+    ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
+    ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
+    ("js.lib.isHostFn", isHostFn), ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ]
+
+end TypeScriptPlugin.JsLibStd

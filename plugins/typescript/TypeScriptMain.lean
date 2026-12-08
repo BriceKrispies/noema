@@ -89,8 +89,9 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"JS-CENSUS-FAIL {e}"
       pure 1
     | .ok t =>
-      let rows := run t
-      let defs := defsOf rows
+      let r := run t
+      let rows := r.rows
+      let defs := defsOf r
       let P := program defs
       for l in report exp t rows do IO.println l
       for l in untyped P defs do IO.println l
@@ -111,6 +112,16 @@ def main (args : List String) : IO UInt32 := do
       for b in bad do IO.println b
       IO.println s!"AGREE {n} of {lines.length} cases; disagreements {bad.length}"
       pure (if bad.isEmpty then 0 else 1)
+  | ["js-dump", exp, proj, name] =>
+    match ← loadTree exp proj with
+    | .error e =>
+      IO.eprintln s!"JS-DUMP-FAIL {e}"
+      pure 1
+    | .ok t =>
+      for n in t.nodes do
+        if (n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration") && (t.nameSym? n.id).map t.symName == some name then
+          for l in dump t n.id 0 do IO.println l
+      pure 0
   | ["js-literals", nodeFile] =>
     let (n, bad) := literalCheck (caseLines (← IO.FS.readFile nodeFile))
     for b in bad do IO.println b
