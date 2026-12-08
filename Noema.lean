@@ -155,4 +155,5 @@ import Noema.Layer2.Contract
 import Noema.Query.Model
 import Noema.Query.Index
 import Noema.Query.Facts
+import Noema.Query.Link
 import Noema.Query.Engine

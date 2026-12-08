@@ -5,6 +5,7 @@ import CsharpExport.Layer3
 import CsharpExport.Kernel
 import CsharpExport.Translate
 import CsharpExport.Claims
+import CsharpExport.QueryCmd
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
 
@@ -135,6 +136,10 @@ def run : List String → IO UInt32
     IO.println "refused members:"
     for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
+  | "facts" :: path :: rest => CsharpExport.QueryCmd.facts path ((CsharpExport.QueryCmd.flagOf rest "--prefix").getD "dotnet")
+  | "l2" :: path :: rest =>
+    CsharpExport.QueryCmd.l2 path ((CsharpExport.QueryCmd.flagOf rest "--db").getD "") ((CsharpExport.QueryCmd.flagOf rest "--repo").getD "quarry")
+      ((CsharpExport.QueryCmd.flagOf rest "--prefix").getD "dotnet")
   | _ => do
     IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"
     return 2

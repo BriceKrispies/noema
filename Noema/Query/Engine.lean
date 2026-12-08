@@ -52,15 +52,30 @@ def hintReaches (hint srcDialect : String) (names : List String) (dialects : Lis
       if p.endsWith "*" then names.any fun n => n.startsWith (p.dropEnd 1).toString
       else names.contains p
 
+/-- One unknown as a line: its construct, its first site, what it could reach and why. -/
 def unknownLine (f : Fact) : Option String :=
   match f with
   | .unknown rel src hint reason a =>
     some s!"  {src}  {a.pos}  {rel}{if hint.isEmpty then "" else " (could reach " ++ hint ++ ")"}: {reason}"
   | _ => none
 
+/-- Unknown lines that differ only in the site are one line: the first site and the count of the others. -/
+def groupUnknowns (lines : List String) : List String :=
+  let key (l : String) : String :=
+    -- the line without its site: `  src  site  rest` -> `src` ++ rest
+    match l.splitOn "  " with
+    | _ :: src :: _ :: rest => src ++ "  " ++ "  ".intercalate rest
+    | _ => l
+  let ls := dedup lines
+  ls.foldl (fun (acc : List (String × Nat)) l =>
+    match acc.getLast? with
+    | some (p, n) => if key p == key l then acc.dropLast ++ [(p, n + 1)] else acc ++ [(l, 1)]
+    | none => [(l, 1)]) []
+    |>.map fun (l, n) => if n == 1 then l else l ++ s!"  [+{n - 1} more sites of the same kind]"
+
 def unresolvedSection (lines : List String) : List String :=
   if lines.isEmpty then ["unresolved: none recorded"]
-  else s!"unresolved ({lines.length}):" :: dedup lines
+  else s!"unresolved ({lines.length} sites):" :: groupUnknowns lines
 
 /-- Direct callers of one construct: `(caller, site, how, via)`. -/
 def Index.directCallers (ix : Index) (target : String) : List (String × Site × String × String) :=
