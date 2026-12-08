@@ -448,6 +448,24 @@ namespace NoemaCsExport
                             string kind = fs.IsConst ? "const"
                                 : (fs.IsStatic && fs.IsReadOnly && vd.Initializer != null) ? "static-readonly" : null;
                             if (kind == null) break;
+                            // a static readonly array of constants (a collection expression): its elements, joined by
+                            // U+0001 (a character no constant contains), in order (WG-6542: the `FeeFields` table)
+                            if (!fs.IsConst && vd.Initializer.Value is CollectionExpressionSyntax coll)
+                            {
+                                var parts = new List<string>();
+                                foreach (var el in coll.Elements)
+                                {
+                                    if (!(el is ExpressionElementSyntax ee)) { parts = null; break; }
+                                    var ev = model.GetConstantValue(ee.Expression);
+                                    if (!ev.HasValue || ev.Value == null) { parts = null; break; }
+                                    parts.Add(ev.Value is IFormattable efmt ? efmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : ev.Value.ToString());
+                                }
+                                if (parts == null) break;
+                                sb.Append("const\t").Append(Hex(DocId(fs))).Append("\tstatic-readonly-array\t")
+                                  .Append(Hex(fs.Type.ToDisplayString())).Append('\t').Append(Hex(string.Join("\u0001", parts))).Append('\t')
+                                  .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                                break;
+                            }
                             var cv = fs.IsConst ? fs.ConstantValue
                                 : model.GetConstantValue(vd.Initializer.Value).Value;
                             if (cv == null) break;
