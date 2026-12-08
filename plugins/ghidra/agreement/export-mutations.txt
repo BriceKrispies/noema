@@ -1,0 +1,15 @@
+== mutation byte
+ROUNDTRIP-FAIL digest: stated d44db7bc724071e6102172da50ccf231e9c625b74f4a4030e98abfe3c184ec7c computed a0d66254f8a46839bdd9a019c0e859d44e0500be6add7bd9a4ff89870cb32ea6
+== mutation op
+ROUNDTRIP-FAIL digest: stated d44db7bc724071e6102172da50ccf231e9c625b74f4a4030e98abfe3c184ec7c computed 069674abde51f08bdf192398744b5d4fc4bde3a30d81ae56a0a59bab6611fd70
+== mutation count
+ROUNDTRIP-FAIL decode: FUNCTIONS count differs from the functions
+== mutation swap
+ROUNDTRIP-FAIL digest: stated d44db7bc724071e6102172da50ccf231e9c625b74f4a4030e98abfe3c184ec7c computed cae6af267b3abb2d86d2c0b5da91cd05d2c5dd5dde6d7c5a3c4d5e994994fda1
+== mutation trunc
+ROUNDTRIP-FAIL decode: the text does not end with END
+== mutation digest
+ROUNDTRIP-OK bytes=91701146 funcs=7391 insns=597149 digest=a0d66254f8a46839bdd9a019c0e859d44e0500be6add7bd9a4ff89870cb32ea6
+CHECK bytes differ at 140001000
+CHECK instructions=597149 byte-mismatches=1 functions=7391 linkmap-symbols=20134 entries-found=6906 valley-symbols=9248 valley-entries-found=2760
+EXIT 1 timedOut=false mem=false cpu=false userMs=8515 kernelMs=500 peakMemBytes=1131753472 wallMs=9756

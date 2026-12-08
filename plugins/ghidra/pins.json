@@ -1,0 +1,53 @@
+{
+  "task": "WG-6578",
+  "note": "Pinned downloads for the Ghidra binary ingestor. Each was fetched once into its own new directory under %LOCALAPPDATA%/Noema/downloads, checked against the publisher's SHA-256 and scanned with Windows Defender (MpCmdRun -Scan -ScanType 3 -File). They run only as a staged toolchain tree (scripts/toolchain-ghidra.sh). The JDK 21 download stays on disk (approved first; Ghidra 12.2 needs JDK 25, so it is not in the tree).",
+  "ghidra": {
+    "version": "12.2",
+    "build": "PUBLIC_20261016",
+    "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+    "file": "ghidra_12.2_PUBLIC_20261016.zip",
+    "bytes": 569712708,
+    "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+    "digestSource": "the release notes of Ghidra_12.2_build (SHA-256 line) and the release asset digest",
+    "digestMatches": true,
+    "requires": "Java 25 (Ghidra/application.properties: application.java.min=25; its classes are version 69)"
+  },
+  "jdk": {
+    "version": "25.0.5.1+2",
+    "vendor": "Eclipse Temurin (Adoptium)",
+    "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+    "file": "OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+    "bytes": 141295462,
+    "sha256": "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b",
+    "digestSource": "the Adoptium API checksum and the .sha256.txt file beside the asset",
+    "digestMatches": true,
+    "javaBinarySha256": "d412ea875f8d8441db42c15dfacb52d95e76ceaee72d58f4ef81c7a9e5836707"
+  },
+  "jdk21NotUsed": {
+    "version": "21.0.13.1+2",
+    "file": "OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+    "bytes": 205447663,
+    "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+    "digestMatches": true
+  },
+  "scan": {
+    "tool": "MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation",
+    "jdk25Zip": "found no threats",
+    "jdk25Extracted": "found no threats",
+    "jdk21Extracted": "found no threats",
+    "ghidraExtracted": "found no threats",
+    "ghidraZip": "found no threats",
+    "jdk21Zip": "found no threats"
+  },
+  "tree": {
+    "manifest": "out/toolchain/ghidra-tree.json (built by scripts/toolchain-ghidra.sh, not committed: 437 KB)",
+    "key": "e4146c58771953788f33a2476e7b3b2272a3cf98fd0fd7c46211bd8ea8112b4a",
+    "files": 3249,
+    "bytes": 845842681
+  },
+  "target": {
+    "file": "nemora_render.exe (Noema-built valley executable, out/valley-noema20)",
+    "sha256": "4c105a2fd01957fc3908c7f261f576049a1c207ccb1714a9893bca523ce22436",
+    "bytes": 4583223
+  }
+}

@@ -574,3 +574,16 @@ lean_exe noemats where
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"
+
+/-- The Ghidra binary ingestor (WG-6578): the `GPX1` P-code export, the dialect `ghidra-pcode`, its translation to
+kernel definitions, census and agreement against native execution. Plugin material, never imported by `Noema`. -/
+lean_lib GhidraPlugin where
+  srcDir := "plugins/ghidra"
+  globs := #[.submodules `GhidraPlugin]
+
+lean_exe noemaghidra where
+  exeName := "noema-ghidra"
+  root := `GhidraMain
+  srcDir := "plugins/ghidra"
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
