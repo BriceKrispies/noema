@@ -32,10 +32,14 @@ structure Index where
   facts : Array Fact := #[]
   files : Array String := #[]
 
-/-- The path of a `syn.file:<repo>:<path>` id. -/
+/-- The path of a `syn.file:<repo>:<path>` id, or of a `syn.raw:` one (a file kept as bytes: its tree has parse errors). -/
 def pathOfFileId (id : String) : Option String :=
-  if !id.startsWith "syn.file:" then none else
-    match (id.drop 9).toString.splitOn ":" with
+  let rest := if id.startsWith "syn.file:" then some (id.drop 9).toString
+    else if id.startsWith "syn.raw:" then some (id.drop 8).toString else none
+  match rest with
+  | none => none
+  | some r =>
+    match r.splitOn ":" with
     | _ :: t :: ts => some (":".intercalate (t :: ts))
     | _ => none
 

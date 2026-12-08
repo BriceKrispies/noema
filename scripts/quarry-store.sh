@@ -19,7 +19,11 @@ echo "== C# constructs"; run noema-csharp l2 "$OUT/cs/export.nsem" --db "$DB" --
 echo "== Rust constructs (MIR graph)"
 run noema-rust-graph build --db "$DB" --bundle "$OUT/rs/rs.nsyb" --kinds "$OUT/q1/kinds/rust.tsv" --repo "${REPO}-rs" --commit "$REV" "$OUT"/mir/*.nmrx | tail -1
 echo "== TypeScript constructs"; run noema-ts query-l2 --db "$DB" --repo "$REPO" | tail -1
+echo "== SQL definitions (the oracle dump of db/schema.sql)"
+cp plugins/sql/oracle/expected/file-db_schema.txt "$OUT/schema.dump"
+run noema-sql-query l2 --db "$DB" --repo "$REPO" --file db/schema.sql --dump "$OUT/schema.dump" | tail -1
 echo "== facts"
+run noema-sql-query facts --db "$DB" --repo "$REPO" --file db/schema.sql --dump "$OUT/schema.dump" > "$OUT/facts/sql-ddl.tsv"
 run noema-csharp facts "$OUT/cs/export.nsem" --prefix dotnet > "$OUT/facts/csharp.tsv"
 run noema-csharp route-facts --db "$DB" --repo "$REPO" > "$OUT/facts/csharp-routes.tsv"
 run noema-rust-graph facts --db "$DB" --repo "$REPO" > "$OUT/facts/rust.tsv"

@@ -92,6 +92,7 @@ import SqlDialect.Ini
 import SqlDialect.Tree
 import SqlDialect.Links
 import SqlDialect.Dialect
+import SqlDialect.Query
 import DataFormats.Value
 import DataFormats.Json
 import DataFormats.Toml

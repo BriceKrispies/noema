@@ -517,6 +517,12 @@ lean_exe noemasql where
   root := `SqlDialect.Main
   srcDir := "plugins/sql"
 
+/-- The SQL definitions for cross-language queries (WG-6596): constructs and `defines` facts from an oracle dump. -/
+lean_exe noemasqlquery where
+  exeName := "noema-sql-query"
+  root := `SqlQueryMain
+  srcDir := "plugins/sql"
+
 /-- Config value decoders (WG-6552): JSON now; TOML, YAML, INI and MSBuild as they land. Plugin material. -/
 lean_lib DataFormats where
   srcDir := "plugins/data"

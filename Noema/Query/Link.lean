@@ -67,7 +67,10 @@ def Spec.objects (fetch : ObjId → Option DataVal) (fileOf : String → ObjId) 
     let starts ← match cache.get? s.path with
       | some st => pure st
       | none =>
-        let st := fileStarts fetch fid
+        -- a stored file that is no tree (kept as bytes) holds the span but no node starts it: linked as contained
+        let st := match fileStarts fetch fid with
+          | some t => some t
+          | none => if (fetch fid).isSome then some {} else none
         cache := cache.insert s.path st
         pure st
     let l : Link := ⟨s.dialect, s.kind, s.key, [linkDown fid starts s.sl s.sc s.el s.ec]⟩
