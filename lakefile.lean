@@ -127,6 +127,13 @@ lean_exe noemastartuptest where
   root := `NoemaTests.StartupTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The metadata and listing kinds of the native file family (WG-6519): the C executor against the operating
+system on a small directory fixture, and the grant checks (a path outside the grant, a link followed out of it). -/
+lean_exe noemafilemetatest where
+  exeName := "noema-filemeta-test"
+  root := `NoemaTests.FileMetaTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- C backend agreement (WG-6274): the ingested Noema-IR to C backend, compiled with the pinned gcc,
 agrees with the reference IR machine on every native differential case. -/
 lean_exe noemacbackendtest where

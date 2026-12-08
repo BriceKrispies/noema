@@ -1166,9 +1166,10 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ {d : String} {G : Noema.Authority.Policy}, Noema.Authority.readGrants d = Except.ok G → ∀ (c : Noema.Authority.Capability), c ∈ G → c.kind = Noema.Authority.Kind.fileRead ∨ c.kind = Noema.Authority.Kind.fileReadBegin",
+  "∀ {d : String} {G : Noema.Authority.Policy}, Noema.Authority.readGrants d = Except.ok G → ∀ (c : Noema.Authority.Capability), c ∈ G → c.kind = Noema.Authority.Kind.fileRead ∨ c.kind = Noema.Authority.Kind.fileReadBegin ∨ c.kind = Noema.Authority.Kind.fileMeta ∨ c.kind = Noema.Authority.Kind.fileList",
   "module": "Noema.Authority.Startup",
-  "intent": "A read switch grants only file read and readbegin capabilities.",
+  "intent":
+  "A read switch grants only file read, readbegin, meta and list capabilities (meta and list: WG-6519).",
   "id": "Noema.Authority.readGrants_kinds",
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],

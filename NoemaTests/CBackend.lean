@@ -70,7 +70,7 @@ def kindCode : Noema.Authority.Kind → Option Nat
   | .windowRestore => some 22 | .windowPresent => some 23
   | .fileRead => some 24 | .fileWrite => some 25 | .fileMove => some 26 | .fileRemove => some 27
   | .fileReadBegin => some 28 | .fileReadPoll => some 29 | .streamWrite => some 30
-  | .memRead => some 31 | .memBlock => some 32
+  | .memRead => some 31 | .memBlock => some 32 | .fileMeta => some 33 | .fileList => some 34
   | .gpuOpen => some 40 | .gpuClose => some 41 | .gpuCreate => some 42 | .gpuDestroy => some 43
   | .gpuWrite => some 44 | .gpuSubmit => some 45 | .gpuPresent => some 46 | .gpuRead => some 47
   | _ => none
