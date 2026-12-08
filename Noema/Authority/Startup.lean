@@ -338,7 +338,7 @@ theorem exceeds_error_named (f v : String) :
 /-- A read switch asks for read access only, a write switch for write access only, and a network
 switch never for listening: no switch grants a kind outside its family. -/
 theorem readGrants_kinds {d : String} {G : Policy} (h : readGrants d = .ok G) :
-    ∀ c ∈ G, c.kind = .fileRead ∨ c.kind = .fileReadBegin := by
+    ∀ c ∈ G, c.kind = .fileRead ∨ c.kind = .fileReadBegin ∨ c.kind = .fileMeta ∨ c.kind = .fileList := by
   unfold readGrants at h
   simp only [List.mapM_cons, List.mapM_nil] at h
   cases h1 : fileGrant .fileRead d with
@@ -347,13 +347,21 @@ theorem readGrants_kinds {d : String} {G : Policy} (h : readGrants d = .ok G) :
     cases h2 : fileGrant .fileReadBegin d with
     | error e => simp [h1, h2, bind, Except.bind] at h
     | ok c2 =>
-      simp only [h1, h2, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      intro c hc
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-      rcases hc with rfl | rfl
-      · exact Or.inl (fileGrant_scope h1).2.1
-      · exact Or.inr (fileGrant_scope h2).2.1
+      cases h3 : fileGrant .fileMeta d with
+      | error e => simp [h1, h2, h3, bind, Except.bind] at h
+      | ok c3 =>
+        cases h4 : fileGrant .fileList d with
+        | error e => simp [h1, h2, h3, h4, bind, Except.bind] at h
+        | ok c4 =>
+          simp only [h1, h2, h3, h4, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          intro c hc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+          rcases hc with rfl | rfl | rfl | rfl
+          · exact Or.inl (fileGrant_scope h1).2.1
+          · exact Or.inr (Or.inl (fileGrant_scope h2).2.1)
+          · exact Or.inr (Or.inr (Or.inl (fileGrant_scope h3).2.1))
+          · exact Or.inr (Or.inr (Or.inr (fileGrant_scope h4).2.1))
 
 theorem writeGrants_kinds {d : String} {G : Policy} (h : writeGrants d = .ok G) :
     ∀ c ∈ G, c.kind = .fileWrite ∨ c.kind = .fileMove ∨ c.kind = .fileRemove := by

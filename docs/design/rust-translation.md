@@ -122,8 +122,9 @@ stated per run:
 establishes it by agreement where no proof is reachable yet. Until then the pool runs through that model's sequential
 schedule for testing, and that is not the accepted answer.
 
-**sha2 and digest** are ingested from source like the workspace crates. `cpufeatures`' check is answered with *no SHA
-extensions*, an explicit input: the portable path, which gives the same digests.
+**sha2 and digest** are ingested from source like the workspace crates. `cpufeatures`' check was to be answered with
+*no SHA extensions*, an explicit input. That is superseded: `compress256` is a model of both backends, and the check is
+not reached (see "The pointer casts of `block_buffer` and `sha2`" below).
 
 Reached from this entry at rho 51a5f328b, before sha2 and digest are ingested:
 
