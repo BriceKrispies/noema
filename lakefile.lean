@@ -559,6 +559,13 @@ lean_exe noemaprofilestore where
   root := `NoemaShell.ProfileStore
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- Queries across languages over the store (WG-6596): callers, users of a table, readers of a key, effects. -/
+lean_exe noemaquery where
+  exeName := "noema-query"
+  root := `NoemaShell.QueryMain
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- The git reader as a command, checked against git by `scripts/gitcheck.sh` (WG-6554). -/
 lean_exe noemagitread where
   exeName := "noema-gitread"
