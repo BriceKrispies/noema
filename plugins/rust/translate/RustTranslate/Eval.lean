@@ -104,9 +104,10 @@ def callExpr (name : DefId) (args : List Lit) : Expr :=
 
 /-- Run `name args` and render the outcome: the value, `PANIC` for a structured failure, and a tagged marker for the
 outcomes that mean the translation or the harness is wrong. -/
-def callFn (P : Program) (name : DefId) (args : List Lit) (fuel : Nat) (heap : Bool := false) : String :=
+def callFn (P : Program) (name : DefId) (args : List Lit) (fuel : Nat) (heap : Bool := false)
+    (heap0 : Expr := .ref "rust.heap.empty" []) : String :=
   -- a body that threads the heap takes the empty heap last and returns the result with the final heap
-  let e := if heap then Expr.app (callExpr name args) (.ref "rust.heap.empty" []) else callExpr name args
+  let e := if heap then Expr.app (callExpr name args) heap0 else callExpr name args
   match (run P fuel (Config.start e)).1 with
   | Outcome.value v =>
     match heap, v with
@@ -116,5 +117,21 @@ def callFn (P : Program) (name : DefId) (args : List Lit) (fuel : Nat) (heap : B
   | Outcome.stuck w => "STUCK " ++ w
   | Outcome.exhausted _ => "FUEL"
   | Outcome.request op _ _ => "EFFECT " ++ op
+
+/-- The heap of a run with nothing stated but the schedule of its threads (WG-6545, `89b_inputs.nm`). -/
+def heapWithSchedule (sched : List Nat) : Expr :=
+  let arr := sched.foldl (fun acc n => Expr.prim (.arrPush .u64) [acc, .lit (IntWidth.u64.lit n)]) (Expr.prim (.arrEmpty .u64) [])
+  .app (.ref "rust.heap.start" [])
+    (.app (.app (.ref "rust.std.h.inputs_with_schedule" []) (.ref "rust.std.h.inputs_none" [])) arr)
+
+/-- The schedules a body that runs threads is run under: the sequential one, all ones, alternating, and a seeded
+pseudo-random one (xorshift); 64 moves each, then the first enabled thread. -/
+def corpusSchedules : List (List Nat) :=
+  let xs := (List.range 64).foldl (fun (acc : List Nat × Nat) _ =>
+    let x1 := acc.2 ^^^ ((acc.2 <<< 13) % 4294967296)
+    let x2 := x1 ^^^ (x1 >>> 17)
+    let x3 := (x2 ^^^ ((x2 <<< 5) % 4294967296)) % 4294967296
+    (acc.1 ++ [x3 % 7], x3)) ([], 2463534242)
+  [[], List.replicate 64 1, (List.range 64).map (· % 2), xs.1]
 
 end RustTranslate

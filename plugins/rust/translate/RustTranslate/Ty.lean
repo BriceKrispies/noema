@@ -36,6 +36,9 @@ structure TCtx where
   fnBounds : List FnBound := []
   /-- In an ADT's declaration, its alias slots (type index) and the type variable each is (FORMAT.md 5.9). -/
   aliasVars : List (Nat × Nat) := []
+  /-- Translating a standard-library signature before its type arguments are substituted (WG-6545): a cell whose
+  content is one of the item's type parameters is still the id of a cell (`u64`); the content is closed at the call. -/
+  sigOnly : Bool := false
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -82,6 +85,26 @@ def curryTy (params : List NTy) (ret : NTy) (effs : List String := []) : NTy :=
   | last :: rest => rest.foldl (fun acc a => .arrow a [] acc) (.arrow last effs ret)
 
 def CV.def? (c : CV) (i : Nat) : Option DefInfo := c.defs[i]?
+
+/-! ### Thread computations (WG-6545, `models/96_threads.nm`, NAMING.md "Threads")
+
+A body that runs on a thread of a scope is a thread computation over the heap: `Thr Heap unit`, in
+continuation-passing style.  A function `A1 -> .. -> An -> R` of such a body is `A1 -> .. -> An -> (R -> Thr) -> Thr`,
+and each of its blocks is one step `ThStep (fun heap => Some (next, heap'))`, or `None` while it is blocked. -/
+
+def thrName : String := "rust.std.h.Thr"
+def thrTy : NTy := .adt thrName [heapTy, .unit]
+/-- The continuation of a thread computation that answers an `r`. -/
+def thrKTy (r : NTy) : NTy := .arrow r [] thrTy
+/-- What one step answers: the rest of the thread and the heap, or `None` when it is blocked. -/
+def stepTy : NTy := .adt "rust.std.core::option::Option" [NTy.tuple [thrTy, heapTy]]
+/-- The thread form of the function type `A1 -> .. -> An -> R`. -/
+def thrFormTy (f : NTy) : NTy :=
+  let (ps, r) := uncurryTy f
+  curryTy (ps ++ [thrKTy r]) thrTy
+/-- The handles of scoped threads: a scope is its id, a join handle the id of its thread (`models/96_threads.nm`). -/
+def threadHandle (path : String) : Bool :=
+  path == "std::thread::scoped::Scope" || path == "std::thread::scoped::ScopedJoinHandle"
 
 /-- The shape of an algebraic type: what the rules need to build, test and take apart its values. -/
 structure AdtShape where
@@ -337,6 +360,12 @@ def closureHeap (c : TCtx) (cd : Nat) : Bool :=
   | some di => c.w.heapBodies.contains di.path
   | none => false
 
+/-- Is the closure `cd` a thread computation (`World.thrBodies`)? -/
+def closureThr (c : TCtx) (cd : Nat) : Bool :=
+  match c.cv.defs[cd]? with
+  | some di => c.w.thrBodies.contains di.path
+  | none => false
+
 /-- The host effects the closure `cd`'s body may perform (`World.effs`). -/
 def closureEffs (c : TCtx) (cd : Nat) : List String :=
   match c.cv.defs[cd]? with
@@ -392,11 +421,13 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         let firstTy : Option Nat := a.findSome? fun g => match g with | .ty t => some t | _ => none
         if di.cls == 4 then refuse "type:foreign" di.path
         else if c.w.badAdts.contains di.path then refuse "type:adt-refused" di.path
+        else if threadHandle di.path then pure .u64
         else if (cellKind? di.path).isSome then
           -- a cell is the id of its content in the heap; the content type must be known for the heap to hold it
           match lastTy with
           | some t =>
-            if !tyClosed c 16 t then refuse "type:cell-generic" (showTy c 6 t)
+            if !tyClosed c 16 t then
+              if c.sigOnly then pure .u64 else refuse "type:cell-generic" (showTy c 6 t)
             else do
               let _ ← tyTr c fuel t
               pure .u64
@@ -443,7 +474,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
               match r.sig with
               | none => refuse "item:no-signature" di.path
               | some s =>
-                let cc : TCtx := { c with cv := cv, fnBounds := fnBoundsOf cv r.generics.preds }
+                let cc : TCtx := { c with cv := cv, fnBounds := fnBoundsOf cv r.generics.preds, sigOnly := true }
                 let ts ← gargsTr c fuel a
                 let sg ← sigTrOut cc fuel s.tys [] false
                 pure (sg.subst ts)
@@ -471,14 +502,22 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         else
         match dynFnSig? c ix with
         | some (1, _, _) => refuse "type:dyn" "dyn FnMut"
-        -- `dyn Fn` and `dyn FnOnce` are the closure value itself, an arrow
-        | some (_, ins, out) => sigTrOut c fuel (ins ++ [out]) []
+        -- a function shared between threads is a thread computation (WG-6545)
+        | some (_, ins, out) =>
+          if !c.w.models.isEmpty && syncDynFn c.cv.defs c.cv.tys 4 ix then do
+            pure (thrFormTy (← sigTrOut c fuel (ins ++ [out]) []))
+          -- `dyn Fn` and `dyn FnOnce` are the closure value itself, an arrow
+          else sigTrOut c fuel (ins ++ [out]) []
         -- any other trait object is the sum of the concrete types it is made from (Dyn.lean)
         | none => pure (.adt (dynName (showTy c 8 ix)) [])
       | .closure cd a =>
         match closureKind? c cd a, closureSig? c a with
+        -- a closure that runs on a thread is a thread computation, whatever its kind (WG-6545)
+        | some _, some (ins, out) =>
+          if closureThr c cd then do pure (thrFormTy (← sigTrOut c fuel (ins ++ [out]) [])) else
+          if closureKind? c cd a == some 1 then upvarsTr c fuel a
+          else sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd) (closureEffs c cd)
         | some 1, _ => upvarsTr c fuel a
-        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd) (closureEffs c cd)
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
       | .never => pure NTy.never
@@ -678,6 +717,8 @@ def iterStateful (c : TCtx) : Nat → Nat → Bool
   | f + 1, ix =>
     match c.cv.tys[ix]? with
     | some (.closure cd a) => closureKind? c cd a == some 1 || closureHeap c cd
+    -- a cell operation as the adapter's function (`.map(OnceLock::into_inner)`, WG-6545)
+    | some (.fnItem d _) => ((c.cv.def? d).map fun di => (di.cls == 2 || di.cls == 3) && (heapOp? di.display).isSome).getD false
     | some (.ref _ t) => iterStateful c f t
     | some (.adt d a) =>
       match (c.cv.def? d).map (·.path) with

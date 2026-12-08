@@ -25,9 +25,12 @@ def tuple2 (a b : NTy) : NTy := .adt (tupleName 2) [a, b]
 
 def optionName : TypeId := "rust.std.core::option::Option"
 
+/-- The state of a `OnceLock`/`OnceCell` (`models/96_threads.nm`): not set, being initialised, set (WG-6545). -/
+def onceStName : TypeId := "rust.std.h.OnceSt"
+
 def contentOf (kind : String) (v : NTy) : NTy :=
   if kind == "RefCell" || kind == "Mutex" then tuple2 v .i64
-  else if kind == "Once" then .adt optionName [v]
+  else if kind == "Once" then .adt onceStName [v]
   else v
 
 /-- The key of a cell type from its kind and content type, if the content is closed and translatable. -/
