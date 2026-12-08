@@ -7,7 +7,7 @@ network, and reaches either only through explicit grants.  This module is the pu
 grants; the C executor (`codegen/runtime/noema_rt.c`, `noema_fx_file.c`) and the command gate
 (`Noema.Gate.Filter`, `ffi/gate`) enforce the same checks.
 
-* **File kinds** (`host.file.read`, `.write`, `.move`, `.remove`, `.readbegin`) have a *native path*
+* **File kinds** (`host.file.read`, `.write`, `.move`, `.remove`, `.readbegin`, `.meta`, `.list`) have a *native path*
   subject (a move has two).  A grant is `⟨kind, .path root⟩` with `root` accepted by `parseNative`
   (`fileGrant`): the request is covered only when `parseNative` accepts it and `root` is a prefix of
   its components (`..` escapes, alternate data streams, device paths, UNC without a UNC root, and
@@ -28,7 +28,7 @@ namespace Noema.Authority
 
 /-- The kinds that name native paths. -/
 def Kind.isFile : Kind → Bool
-  | .fileRead | .fileWrite | .fileMove | .fileRemove | .fileReadBegin => true
+  | .fileRead | .fileWrite | .fileMove | .fileRemove | .fileReadBegin | .fileMeta | .fileList => true
   | _ => false
 
 /-- The kinds that name a network destination. -/
@@ -43,9 +43,9 @@ def fileGrant (k : Kind) (root : String) : Except String Capability :=
   if k.isFile then (parseNative root).map fun r => ⟨k, .path r⟩
   else .error "not a file kind"
 
-/-- `--allow-read DIR`: read (whole, ranged, asynchronous) under `DIR`. -/
+/-- `--allow-read DIR`: read (whole, ranged, asynchronous), metadata and listing (WG-6519) under `DIR`. -/
 def readGrants (dir : String) : Except String Policy :=
-  [Kind.fileRead, .fileReadBegin].mapM (fileGrant · dir)
+  [Kind.fileRead, .fileReadBegin, .fileMeta, .fileList].mapM (fileGrant · dir)
 
 /-- `--allow-write DIR`: write, move and remove under `DIR`. -/
 def writeGrants (dir : String) : Except String Policy :=

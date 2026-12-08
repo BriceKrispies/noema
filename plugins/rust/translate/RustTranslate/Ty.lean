@@ -34,6 +34,8 @@ structure TCtx where
   instances : Std.HashMap String Unit := {}
   /-- The closure bounds of the definition being translated (`F: FnMut(A) -> B`), see `fnBoundsOf`. -/
   fnBounds : List FnBound := []
+  /-- In an ADT's declaration, its alias slots (type index) and the type variable each is (FORMAT.md 5.9). -/
+  aliasVars : List (Nat × Nat) := []
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -49,14 +51,24 @@ def NTy.never : NTy := .adt neverName []
 
 /-- The parameter types and the result of a curried arrow. -/
 def uncurryTy : NTy → List NTy × NTy
-  | .arrow a [] b => (a :: (uncurryTy b).1, (uncurryTy b).2)
+  | .arrow a _ b => (a :: (uncurryTy b).1, (uncurryTy b).2)
   | t => ([], t)
+
+/-- The union of two effect sets, sorted (the canonical order: kernel arrows compare their effect lists as lists). -/
+def effUnion (a b : List String) : List String := ((a ++ b).eraseDups.toArray.qsort (· < ·)).toList
+
+/-- The host effect operations of a curried spine (WG-6519): the latent effects of its arrows, sorted, without repeats. -/
+def spineEffs : NTy → List String
+  | .arrow _ e b => effUnion e (spineEffs b)
+  | _ => []
 
 /-- The explicit heap of cells, threaded as the last parameter and the last component of the result of every body that
 uses a cell (docs/design/rust-memory-model.md). -/
 def dynName (key : String) : String := "rust.dyn." ++ key
 def heapName : String := "rust.heap"
 def heapTy : NTy := .adt heapName []
+/-- The stated inputs, the heap's last field (`89b_inputs.nm`). -/
+def inputsTy : NTy := .adt "rust.std.h.Inputs" []
 
 def NTy.tuple (ts : List NTy) : NTy :=
   match ts with
@@ -64,10 +76,10 @@ def NTy.tuple (ts : List NTy) : NTy :=
   | _ => .adt (tupleName ts.length) ts
 
 /-- `fn(A1, .., An) -> R` as curried arrows; no parameter takes a `unit`. -/
-def curryTy (params : List NTy) (ret : NTy) : NTy :=
-  match params with
-  | [] => .arrow .unit [] ret
-  | _ => params.foldr (fun a acc => .arrow a [] acc) ret
+def curryTy (params : List NTy) (ret : NTy) (effs : List String := []) : NTy :=
+  match params.reverse with
+  | [] => .arrow .unit effs ret
+  | last :: rest => rest.foldl (fun acc a => .arrow a [] acc) (.arrow last effs ret)
 
 def CV.def? (c : CV) (i : Nat) : Option DefInfo := c.defs[i]?
 
@@ -149,6 +161,32 @@ def showTy (c : TCtx) : Nat → Nat → String
               ++ (match t with | .ty t => "=" ++ showTy c fuel t | _ => "")
           | .auto d => ((c.cv.def? d).map (·.path)).getD "?")
       | _ => "type"
+
+/-- A type as rustc prints it in the readable path of an impl (`<std::string::String as std::convert::From<&str>>`):
+the readable paths of its items, the default allocator argument left out. -/
+def dispTy (c : TCtx) : Nat → Nat → String
+  | 0, _ => "..."
+  | fuel + 1, ix =>
+    let isGlobal := fun (t : Nat) => (match c.cv.tys[t]? with
+      | some (.adt d _) => ((c.cv.def? d).map (·.path)) == some "alloc::alloc::Global"
+      | _ => false : Bool)
+    let args := fun (l : List GArg) =>
+      let xs := l.filterMap fun a => match a with | .ty t => if isGlobal t == true then none else some (dispTy c fuel t) | _ => none
+      if xs.isEmpty then "" else "<" ++ ", ".intercalate xs ++ ">"
+    match c.cv.tys[ix]? with
+    | none => "?"
+    | some t =>
+      match t with
+      | .adt d a => ((c.cv.def? d).map (·.display)).getD "?" ++ args a
+      | .ref m e => (if m then "&mut " else "&") ++ dispTy c fuel e
+      | .slice e => "[" ++ dispTy c fuel e ++ "]"
+      | .array e _ => "[" ++ dispTy c fuel e ++ "; N]"
+      | .tuple ts => "(" ++ ", ".intercalate (ts.map (dispTy c fuel)) ++ ")"
+      | .str => "str" | .bool => "bool" | .char => "char"
+      | .sint k => (["isize","i8","i16","i32","i64","i128"].getD k.val "i?")
+      | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
+      | .float k => (["f16","f32","f64","f128"].getD k.val "f?")
+      | _ => "?"
 
 /-- The type mentions no type parameter. -/
 def tyClosed (c : TCtx) : Nat → Nat → Bool
@@ -299,10 +337,37 @@ def closureHeap (c : TCtx) (cd : Nat) : Bool :=
   | some di => c.w.heapBodies.contains di.path
   | none => false
 
+/-- The host effects the closure `cd`'s body may perform (`World.effs`). -/
+def closureEffs (c : TCtx) (cd : Nat) : List String :=
+  match c.cv.defs[cd]? with
+  | some di => c.w.effs.getD di.path []
+  | none => []
+
 def isMutRef (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref true _) => true
   | _ => false
+
+/-- The value of a `typenum` unsigned-integer type: `UTerm` is 0, `UInt<U, B0>` is `2u` and `UInt<U, B1>` is `2u + 1`.
+The length of a `generic_array::GenericArray<T, N>` (`NAMING.md`, "generic_array"). -/
+def typenumVal? (c : TCtx) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path), a with
+      | some "typenum::uint::UTerm", _ => some 0
+      | some "typenum::uint::UInt", [.ty u, .ty b] => do
+        let v ← typenumVal? c fuel u
+        match c.cv.tys[b]? with
+        | some (.adt bd _) =>
+          match (c.cv.def? bd).map (·.path) with
+          | some "typenum::bit::B0" => some (2 * v)
+          | some "typenum::bit::B1" => some (2 * v + 1)
+          | _ => none
+        | _ => none
+      | _, _ => none
+    | _ => none
 
 mutual
 /-- The Noema type of the Rust type at `ix`. -/
@@ -348,7 +413,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           let ts ← match gargsTr c fuel a with
             | .error e => if e.name == "type:mut-reference" then refuse e.name (di.path ++ "<&mut " ++ e.detail ++ ">") else .error e
             | .ok ts => pure ts
-          pure (.adt (defName di) ts)
+          pure (.adt (defName di) (ts ++ (← slotArgsTr c fuel d a di.path)))
       | .foreignTy _ => refuse "type:foreign"
       | .str => pure .str
       | .array e _ => do pure (.array (← tyTr c fuel e))
@@ -391,10 +456,14 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
             | some s =>
               let cc : TCtx := { c with cv := cv, fnBounds := c.w.boundsFor cv di.path b.generics.preds }
               let ts ← gargsTr c fuel a
-              let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path)
+              let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path) (c.w.effs.getD di.path [])
               pure (sg.subst ts)
           | none => refuse "type:fn-item-std" di.path
-      | .fnPtr _ v _ tys => if v then refuse "type:fn-pointer-variadic" else sigTr c fuel tys
+      | .fnPtr _ v _ tys =>
+        if v then refuse "type:fn-pointer-variadic" else do
+        -- a pointer type that a function threading the heap is stored in threads the heap (`World.heapPtrs`)
+        let pure_ ← sigTr c fuel tys
+        if c.w.heapPtrs.contains pure_.fmt then sigTrOut c fuel tys [] true else pure pure_
       | .unsafeBinder => refuse "type:unsafe-binder"
       | .dyn _ =>
         if !c.w.models.isEmpty && (showTy c 8 ix == "dyn core::fmt::Debug<>" || showTy c 8 ix == "dyn core::fmt::Display<>") then
@@ -409,7 +478,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .closure cd a =>
         match closureKind? c cd a, closureSig? c a with
         | some 1, _ => upvarsTr c fuel a
-        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd)
+        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd) (closureEffs c cd)
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
       | .never => pure NTy.never
@@ -417,7 +486,10 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         -- a `&mut` element is the value of its referent, as a field of a struct is (the in-out rules, `Census.adtDecl`)
         let r ← ts.mapM (valTyIx c fuel)
         pure (NTy.tuple r)
-      | .alias _ _ _ => refuse "type:assoc-projection"
+      | .alias k d _ =>
+        match c.aliasVars.lookup ix with
+        | some v => pure (.tvar v)
+        | none => refuse "type:assoc-projection" (toString k.val ++ " " ++ (((c.cv.def? d).map (·.path)).getD "?"))
       | .param i _ =>
         match c.fnBounds.find? (·.param == i) with
         | none => pure (.tvar i)
@@ -451,6 +523,19 @@ def gargsTr (c : TCtx) (fuel : Nat) : List GArg → Tr (List NTy)
       | _ => pure .unit
     let r ← gargsTr c fuel as
     pure (x :: r)
+/-- The type arguments of a closure's code: its parent's then its own.  The closure's copy of an `FnMut`/`FnOnce`
+parameter of its parent is that parameter's state, as in the parent (`tyTr`: the parameter's value is the pair of its
+code and its state; the type parameter is the state). -/
+def closureTargsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr (List NTy) :=
+  args.mapM fun (g : GArg) => (match g with
+    | GArg.ty t => match c.cv.tys[t]? with
+      | some (.param i _) =>
+        match c.fnBounds.find? (fun bd => bd.param == i) with
+        | some bd => if bd.kind != 0 && bd.kind != 9 then pure (Noema.Ty.tvar i) else tyTr c fuel t
+        | none => tyTr c fuel t
+      | _ => tyTr c fuel t
+    | _ => pure Noema.Ty.unit : Tr NTy)
+
 /-- The tuple of the captured values of a closure type. -/
 def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
   match closureUpvars? c args with
@@ -461,7 +546,8 @@ def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
 
 /-- A function signature (inputs then output, as the blob lists them) as a curried arrow.  A `&mut` input is an
 in-out parameter: the result is the tuple of the declared result, then `outs`, then the final value of each such input. -/
-def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Bool := false) : Tr NTy :=
+def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Bool := false) (effs : List String := []) :
+    Tr NTy :=
   match tys.reverse with
   | [] => refuse "item:no-signature"
   | out :: insRev => do
@@ -474,7 +560,7 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
       | .ok r => pure r
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
     let hs := if h then [heapTy] else []
-    pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)))
+    pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)) effs)
 
 
 /-- The output type of the callable type `ix` (a closure, a fn item, a fn pointer): what `Map`'s function returns. -/
@@ -500,6 +586,7 @@ def intoItemK (t : NTy) : Tr NTy :=
   | .array e => pure e
   | .adt "rust.std.core::option::Option" [e] => pure e
   | .adt "rust.std.h.Iter" [e] => pure e
+  | .adt "rust.std.h.IterE" [e] => pure e
   | .adt "rust.std.h.BMap" [k, v] => pure (match v with | .unit => k | _ => NTy.tuple [k, v])
   | _ => refuse "type:std-item" "IntoIterator of this type"
 
@@ -582,17 +669,37 @@ def iterPaths : List String :=
    "alloc::collections::btree::map::Range", "alloc::collections::btree::map::Keys",
    "alloc::collections::btree::map::Values", "alloc::collections::btree::map::IntoValues"]
 
-/-- An iterator type that holds a closure which writes its captures (directly or through the iterators it adapts): the
-models run it as an `IterH`, whose steps thread the heap (`NAMING.md`, `@heap`). -/
+/-- An iterator type that holds a closure which writes its captures, or one whose body threads the heap (it uses a
+cell), directly or through the iterators it adapts: the models run it as an `IterH`, whose steps thread the heap
+(`NAMING.md`, `@heap`).  It is the same test the call takes to choose the `@heap` model, so a local's type and the value
+the call gives it agree. -/
 def iterStateful (c : TCtx) : Nat → Nat → Bool
   | 0, _ => false
   | f + 1, ix =>
     match c.cv.tys[ix]? with
-    | some (.closure cd a) => closureKind? c cd a == some 1
+    | some (.closure cd a) => closureKind? c cd a == some 1 || closureHeap c cd
     | some (.ref _ t) => iterStateful c f t
     | some (.adt d a) =>
       match (c.cv.def? d).map (·.path) with
       | some p => iterPaths.contains p && a.any fun g => match g with | .ty t => iterStateful c f t | _ => false
+      | none => false
+    | _ => false
+
+/-- Does the iterator type at `ix` hold a function that performs host effects (WG-6519)?  Its values are then the
+`@eff` models' `IterE`, whose functions perform the program effect list (`NAMING.md` "Effects"); the same test chooses
+the `@eff` model at a call, so a local's type and the value the call gives it agree. -/
+def iterEffectful (c : TCtx) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.closure cd _) => !(closureEffs c cd).isEmpty
+    | some (.fnItem d _) => match c.cv.def? d with
+      | some di => !(c.w.effs.getD di.path []).isEmpty
+      | none => false
+    | some (.ref _ t) => iterEffectful c f t
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path) with
+      | some p => iterPaths.contains p && a.any fun g => match g with | .ty t => iterEffectful c f t | _ => false
       | none => false
     | _ => false
 
@@ -608,6 +715,20 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     match p with
     | "alloc::vec::Vec" | "alloc::collections::vec_deque::VecDeque" => do pure (some (.array (← tr 0)))
     | "alloc::string::String" => pure (some .str)
+    -- a path is its text (`plugins/rust/std/models/88_path.nm`): `Path`, `PathBuf` and `path::Display` are the one type
+    -- `PathBuf`, whose order and equality are component-wise; `OsStr` and `OsString` are `str`
+    | "std::path::Path" | "std::path::PathBuf" | "std::path::Display" => pure (some (.adt "rust.std.std::path::PathBuf" []))
+    | "std::ffi::os_str::OsStr" | "std::ffi::os_str::OsString" => pure (some .str)
+    -- an `Instant` is the stated clock reading (`89b_inputs.nm`); a `NonZero<T>` is its `T`
+    | "std::time::Instant" => pure (some .u64)
+    -- `Ancestors` is the iterator of the path and its parents (`88_path.nm`)
+    | "std::path::Ancestors" | "std::env::SplitPaths" => pure (some (.adt "rust.std.h.Iter" [.adt "rust.std.std::path::PathBuf" []]))
+    | "core::num::nonzero::NonZero" => do pure (some (← tr 0))
+    -- `ReadDir` is the iterator of the entries (`89_io.nm`)
+    | "std::fs::ReadDir" => pure (some (.adt "rust.std.h.Iter" [.adt "rust.std.core::result::Result"
+        [.adt "rust.std.std::fs::DirEntry" [], .adt "rust.std.std::io::error::Error" []]]))
+    -- the trusted base's fixed-length array (`NAMING.md`, "generic_array"): its length is a type, the value an array
+    | "generic_array::GenericArray" => do pure (some (.array (← tr 0)))
     | "alloc::borrow::Cow" => do pure (some (← tr 0))
     | "core::mem::maybe_uninit::MaybeUninit" | "core::mem::manually_drop::ManuallyDrop"
     | "core::mem::maybe_dangling::MaybeDangling" => do pure (some (← tr 0))
@@ -624,10 +745,53 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
       do pure (some (.adt ("rust.std." ++ p) [← tr 0, ← tr 1]))
     | "core::fmt::builders::DebugStruct" | "core::fmt::builders::DebugTuple" => pure (some (.adt ("rust.std." ++ p) []))
     | _ =>
+      -- the iterator of an `Option<&mut T>` is an in-place iterator of at most one element, as `IterMut` is, and the
+      -- zip of an `IterMut` with another iterator is an in-place iterator of the pairs
+      let mutOpt := p == "core::option::IntoIter" && (match (tys.head?).bind fun t => c.cv.tys[t]? with
+        | some (.ref true _) => true | _ => false)
+      if mutOpt then do
+        let e ← match (tys.head?).bind fun t => c.cv.tys[t]? with | some (.ref true e) => pure e | _ => refuse "type:std-item" p
+        pure (some (.adt "rust.std.core::slice::iter::IterMut" [← tyTr c fuel e]))
+      else
+      let zipMut : Option Nat := if p != "core::iter::adapters::zip::Zip" then none else
+        match tys with
+        | t0 :: t1 :: _ =>
+          match c.cv.tys[t0]? with
+          | some (.adt d0 _) => if ((c.cv.def? d0).map (·.path)) == some "core::slice::iter::IterMut" then some t1 else none
+          | _ => none
+        | _ => none
+      if let some t1 := zipMut then do
+        let a0 ← tr 0
+        match a0 with
+        | .adt "rust.std.core::slice::iter::IterMut" [t] => pure (some (.adt "rust.std.core::slice::iter::IterMut" [NTy.tuple [t, ← itemTy c fuel t1]]))
+        | _ => refuse "type:std-item" p
+      else
       if iterPaths.contains p then do
-        if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        let eff := iterEffectful c 6 ix
+        if iterStateful c 6 ix then
+          -- an iterator that holds a closure writing its captures and performing effects: the `@heap@eff` models' kind
+          if eff then pure (some (.adt "rust.std.h.IterHE" [heapTy, ← itemTy c fuel ix]))
+          else pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        else if eff then pure (some (.adt "rust.std.h.IterE" [← itemTy c fuel ix]))
         else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
       else pure none
+
+/-- The values of an ADT's alias slots at the closed arguments `a`, its extra type arguments (FORMAT.md 5.9, `NAMING.md`):
+from the projection record of `d<a>`, translated in the crate that wrote it. -/
+def slotArgsTr (c : TCtx) : Nat → Nat → List GArg → String → Tr (List NTy)
+  | 0, _, _, _ => refuse "type:too-deep"
+  | fuel + 1, d, a, path =>
+    match c.w.adtSlotCount.get? path with
+    | none => pure []
+    | some k =>
+      let key := adtKey c.cv.defs c.cv.tys c.cv.consts d a
+      match c.w.adtProj.get? key with
+      | none => refuse "type:assoc-projection" (path ++ " at " ++ key)
+      | some (ci, vs) =>
+        if vs.length != k then refuse "type:assoc-projection" (path ++ ": " ++ toString vs.length ++ " slot values for " ++ toString k ++ " slots") else
+        match c.w.crates[ci]? with
+        | none => refuse "type:unbound" "projection record"
+        | some cv2 => tysTr { c with cv := cv2, fnBounds := [], aliasVars := [] } fuel vs
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end
@@ -638,7 +802,7 @@ def fnmutCodeTy (c : TCtx) (fuel : Nat) (cd : Nat) (a : List GArg) : Tr NTy := d
   | none => refuse "type:unbound" "closure signature"
   | some (ins, out) =>
     let env ← upvarsTr c fuel a
-    let sg ← sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd)
+    let sg ← sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd) (closureEffs c cd)
     pure (curryTy [env] sg)
 
 def tyOf (c : TCtx) (ix : Nat) : Tr NTy := tyTr c 64 ix

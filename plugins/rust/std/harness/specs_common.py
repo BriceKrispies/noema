@@ -27,8 +27,8 @@ for W in INT_CLOS:
     closure(f'mod3k_{W}', f'{W}>{W}', '(& x 3)', 'x & 3')
     closure(f'unit_{W}', f'{W}>unit', '()', '()')
     closure(f'tryopt_{W}', f'{W}>?{W}', '(if (> x 100) (None) (Some x))', 'if x > 100 { None } else { Some(x) }')
-    closure(f'scan_{W}', f'fn({W},{W})>({W},?{W})', '(T2 (+ x y) (if (> (+ x y) 50) (None) (Some (+ x y))))',
-            'let s = x.wrapping_add(y); (s, if s > 50 { None } else { Some(s) })')
+    closure(f'scan_{W}', f'fn({W},{W})>(?{W},{W})', '(T2 (if (> (+ x y) 50) (None) (Some (+ x y))) (+ x y))',
+            'let s = x.wrapping_add(y); (if s > 50 { None } else { Some(s) }, s)')
     closure(f'optadd_{W}', f'fn({W},{W})>?{W}', '(Some (+ x y))', 'Some(x.wrapping_add(y))')
     closure(f'toopt_{W}', f'fn({W})>?u64', f'(Some ({W}.to.u64 x))', 'Some(x as u64)')
 

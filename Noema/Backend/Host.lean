@@ -193,6 +193,9 @@ inductive HostAction where
   | streamWrite (stream : Int) (data : ByteArray) (start len : Int)
   | memRead (address length : Nat)
   | memBlock (data : ByteArray)
+  /-- metadata and listing of a native path (WG-6519): performed only by the file executor -/
+  | fileMeta (path : String) (follow : Int)
+  | fileList (path : String)
   /-- GPU actions (WG-6309): performed only by a GPU executor linked into the native runtime; the
   model host has no GPU.  The arguments are those of the request records
   (`Noema.Authority.GpuCreateTy` and the others). -/
@@ -255,6 +258,8 @@ def _root_.Noema.Authority.Kind.action (k : Kind) (arg : IRValue) : Option HostA
       some (.streamWrite s d f n)
   | .memRead, .con _ 0 [.lit (.u64 a), .lit (.u64 l)] => some (.memRead a.toNat l.toNat)
   | .memBlock, .lit (.bytes d) => some (.memBlock d)
+  | .fileMeta, .con _ 0 [.lit (.str p), .lit (.int f)] => some (.fileMeta p f)
+  | .fileList, .lit (.str p) => some (.fileList p)
   | .gpuOpen, .lit (.int f) => some (.gpuOpen f)
   | .gpuClose, .lit (.int d) => some (.gpuClose d)
   | .gpuCreate, .con _ 0 [.lit (.int d), .lit (.int w), .lit (.bytes s)] => some (.gpuCreate d w s)

@@ -3,3 +3,7 @@ name = "nyn-fixtures"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+[dependencies]
+# a library of the trusted base (WG-6519): its items are models, the fixtures below check the translation's side
+generic-array = "=0.14.7"

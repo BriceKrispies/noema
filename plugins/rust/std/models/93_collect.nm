@@ -53,3 +53,53 @@
 (def "rust.std.h.dict.From.from@Rc" dict.From.Rc (T) (-> T T) (lam (x) x))
 (def "rust.std.h.dict.From.from@Arc" dict.From.Arc (T) (-> T T) (lam (x) x))
 (def "rust.std.h.dict.From.from@String<char>" dict.From.String_char () (-> char str) (lam (c) (h.collect_str (h.once c))))
+
+; ---- IntoIterator.into_iter: the impl at the std collection, as its own model gives it ----
+(def "rust.std.h.dict.IntoIterator.into_iter@Vec" dict.IntoIterator.Vec (T) (-> (array T) (Iter T)) (lam (a) (h.from_vec a)))
+(def "rust.std.h.dict.IntoIterator.into_iter@VecDeque" dict.IntoIterator.VecDeque (T) (-> (array T) (Iter T)) (lam (a) (h.from_vec a)))
+(def "rust.std.h.dict.IntoIterator.into_iter@Option" dict.IntoIterator.Option (T) (-> (Option T) (Iter T))
+  (lam (o) ("<std::option::Option<T> as std::iter::IntoIterator>::into_iter" o)))
+
+; ---- Join.join: `[S].join(sep)` (alloc::slice::Join).  Strings joined by a string, vectors by an element or a slice ----
+(def h.join_str_loop () (-> (array str) int str str str)
+  (lam (a i sep acc) (if (int.le (arr.len a) i) acc (h.join_str_loop a (+ i 1) sep (+ (+ acc sep) (arr.get a i))))))
+(def "rust.std.h.dict.Join.join@str" dict.Join.str () (-> (array str) str str)
+  (lam (a sep) (if (int.eq (arr.len a) 0) "" (h.join_str_loop a 1 sep (arr.get a 0)))))
+(def h.join_arr_loop (T) (-> (array (array T)) int (array T) (array T) (array T))
+  (lam (a i sep acc) (if (int.le (arr.len a) i) acc (h.join_arr_loop a (+ i 1) sep (h.concat2 (h.concat2 acc sep) (arr.get a i))))))
+(def "rust.std.h.dict.Join.join@slice" dict.Join.slice (T) (-> (array (array T)) (array T) (array T))
+  (lam (a sep) (if (int.eq (arr.len a) 0) (arr.empty T) (h.join_arr_loop a 1 sep (arr.get a 0)))))
+(def "rust.std.h.dict.Join.join@elem" dict.Join.elem (T) (-> (array (array T)) T (array T))
+  (lam (a sep) (if (int.eq (arr.len a) 0) (arr.empty T) (h.join_arr_loop a 1 (arr.push (arr.empty T) sep) (arr.get a 0)))))
+
+; ---- Concat.concat: `[S].concat()` (alloc::slice::Concat).  Strings into a string, vectors into a vector ----
+(def "rust.std.h.dict.Concat.concat@str" dict.Concat.str () (-> (array str) str)
+  (lam (a) (arr.fold a "" (lam ((acc str) (x str)) (+ acc x)))))
+(def "rust.std.h.dict.Concat.concat@slice" dict.Concat.slice (T) (-> (array (array T)) (array T))
+  (lam (a) (arr.fold a (arr.empty T) (lam ((acc (array T)) (x (array T))) (h.concat2 acc x)))))
+
+; ---- Sum.sum at the integer types: a left fold of `+` from zero.  The std impl inherits the caller's overflow checks,
+; and the release profile has none, so `+` wraps (as the kernel's fixed-width `+` does) ----
+(@each ($W) (u8 u16 u32 u64 u128 i8 i16 i32 i64 i128)
+  (def "rust.std.h.dict.Sum.sum@$W" dict.Sum.$W () (-> (Iter $W) $W) (lam (it) (h.fold it ($W.of_int 0) (lam ((a $W) (b $W)) (+ a b))))))
+
+; ---- FromStr.from_str at the integer types: `from_str_radix(s, 10)`.  A lone sign is an invalid digit, `+` may lead,
+; `-` leads only a signed type (for an unsigned one it is an invalid digit) ----
+(def h.parse_int () (-> str int int int bool (Result int ParseIntError))
+  (lam (s radix lo hi signed)
+    (let a (h.arr_of_str s)
+      (if (int.eq (arr.len a) 0) (Err ParseIntErrEmpty)
+        (let first (u8.to_int (arr.get a 0))
+          (if (and (or (int.eq first 43) (int.eq first 45)) (int.eq (arr.len a) 1)) (Err ParseIntErrInvalidDigit)
+            (if (int.eq first 43) (h.parse_digits a 1 radix lo hi 0 false 0 0)
+              (if (and signed (int.eq first 45)) (h.parse_digits a 1 radix lo hi 0 true 0 0)
+                (h.parse_digits a 0 radix lo hi 0 false 0 0)))))))))
+(@each ($W $LO $HI $S) ((u8 0 255 false) (u16 0 65535 false) (u32 0 4294967295 false) (u64 0 18446744073709551615 false)
+                        (u128 0 340282366920938463463374607431768211455 false)
+                        (i8 -128 127 true) (i16 -32768 32767 true) (i32 -2147483648 2147483647 true)
+                        (i64 -9223372036854775808 9223372036854775807 true)
+                        (i128 -170141183460469231731687303715884105728 170141183460469231731687303715884105727 true))
+  (def "rust.std.h.dict.FromStr.from_str@$W" dict.FromStr.$W () (-> str (Result $W ParseIntError))
+    (lam (s) (case (h.parse_int s 10 $LO $HI $S) (Ok (n) (Ok ($W.of_int n))) (Err (e) (Err e))))))
+(def "rust.std.h.dict.FromStr.from_str@bool" dict.FromStr.bool () (-> str (Result bool ParseBoolError))
+  (lam (s) (if (== s "true") (Ok true) (if (== s "false") (Ok false) (Err ParseBoolErrMk)))))

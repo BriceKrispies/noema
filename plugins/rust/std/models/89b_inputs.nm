@@ -1,0 +1,44 @@
+; The stated inputs of a run (WG-6519; owner decision 2026-12-07, docs/design/rust-translation.md "Inputs with stated
+; values"): the environment, the working directory, the canonical form of each path the run names, the worker count and
+; the clock.  They are not effects: they are the read-only part of the threaded heap.  The translation keeps one
+; `Inputs` value in the heap's last field (`rust.heap.inputs`, Heap.lean) and calls each item below with it as the last
+; argument; nothing writes it.
+;
+; Stated, beyond what the run gives:
+; - an environment variable's name is compared without ASCII case, as Windows compares the names nyn reads (ASCII; a name
+;   outside ASCII is compared exactly), and every value is valid Unicode, so `VarError::NotUnicode` is never answered;
+; - `canonicalize` answers the stated canonical form of the path's text; a path the map does not name is not found
+;   (os error 2), as for a path that does not exist;
+; - `Instant` is the stated clock reading, in nanoseconds: every `Instant::now` of a run answers it.
+
+(type Inputs () (InputsMk (array (Tuple2 str str)) str (array (Tuple2 str str)) u64 u64))
+(type "std::env::VarError" VarError () (VarErrorNotPresent) (VarErrorNotUnicode str))
+
+; the run with nothing stated: the agreement harness's heap
+(def "rust.std.h.inputs_none" h.inputs_none () Inputs
+  (InputsMk (arr.empty (Tuple2 str str)) "" (arr.empty (Tuple2 str str)) 1u64 0u64))
+
+(def h.env_find () (-> (array (Tuple2 str str)) str int (Option str))
+  (lam (es k i)
+    (if (int.le (arr.len es) i) (None)
+      (case (arr.get es i)
+        (T2 (n v) (if (str.eq (str.to_ascii_lowercase n) k) (Some v) (h.env_find es k (+ i 1))))))))
+(def h.map_find () (-> (array (Tuple2 str str)) str int (Option str))
+  (lam (es k i)
+    (if (int.le (arr.len es) i) (None)
+      (case (arr.get es i) (T2 (n v) (if (str.eq n k) (Some v) (h.map_find es k (+ i 1))))))))
+
+(def "std::env::var_os" env.var_os (K) (-> (-> K str) K Inputs (Option str))
+  (lam (d k inp) (case inp (InputsMk (env cwd canon par clock) (h.env_find env (str.to_ascii_lowercase (d k)) 0)))))
+(def "std::env::var" env.var (K) (-> (-> K str) K Inputs (Result str VarError))
+  (lam (d k inp) (case (env.var_os d k inp) (None (Err (VarErrorNotPresent))) (Some (v) (Ok v)))))
+(def "std::env::current_dir" env.current_dir () (-> Inputs (Result PathBuf IoError))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock) (Ok (PathBufMk cwd))))))
+(def "std::fs::canonicalize" fs.canonicalize (P) (-> (-> P PathBuf) P Inputs (Result PathBuf IoError))
+  (lam (d p inp)
+    (case inp (InputsMk (env cwd canon par clock)
+      (case (h.map_find canon (h.pb_str (d p)) 0) (None (Err (IoErrorOs 1 2))) (Some (c) (Ok (PathBufMk c))))))))
+(def "std::thread::available_parallelism" thread.available_parallelism () (-> Inputs (Result u64 IoError))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock) (Ok par)))))
+(def "std::time::Instant::now" Instant.now () (-> Inputs u64)
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock) clock))))

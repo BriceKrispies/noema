@@ -48,3 +48,4 @@ spec('<std::rc::Rc<T, A> as std::clone::Clone>::clone', ['T'], '(*std::rc::Rc::c
 spec('<std::sync::Arc<T, A> as std::clone::Clone>::clone', ['T'], '(*std::sync::Arc::clone(&std::sync::Arc::new($0))).clone()', nm='("<std::sync::Arc<T, A> as std::clone::Clone>::clone" $0)', inst=TS, n=8)
 spec('<std::rc::Rc<T, A> as std::cmp::PartialEq>::eq', ['T', 'T'], 'std::rc::Rc::new($0) == std::rc::Rc::new($1)', nm='("<std::rc::Rc<T, A> as std::cmp::PartialEq>::eq" t.eq_@n(T) $0 $1)', inst=TS, n=12)
 spec('<std::sync::Arc<str> as std::convert::From<&str>>::from', ['str'], '(*std::sync::Arc::<str>::from($0.as_str())).to_string()', nm='("<std::sync::Arc<str> as std::convert::From<&str>>::from" $0)', n=10)
+spec('<std::string::String as std::convert::From<&std::string::String>>::from', ['str'], 'String::from(&$0)', nm='("<std::string::String as std::convert::From<&std::string::String>>::from" $0)', n=10)

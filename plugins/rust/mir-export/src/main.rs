@@ -66,6 +66,8 @@ fn main() {
         full.push(format!("--sysroot={}", s));
     }
     full.push("-Zmir-opt-level=0".to_string());
+    // generic items' MIR in metadata, so a dependent crate can export their instances (FORMAT.md 5.8)
+    full.push("-Zalways-encode-mir".to_string());
     let mut cb = Cb { out, crate_kind };
     rustc_driver::run_compiler(&full, &mut cb);
 }

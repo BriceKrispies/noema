@@ -127,6 +127,10 @@ import GhidraPlugin.Export
 import GhidraPlugin.Layer2
 import GhidraPlugin.Translate
 import GhidraPlugin.Agree
+import RustThreads.Sched
+import RustThreads.Sync
+import RustThreads.Pool
+import RustThreads.PoolProof
 
 /-!
 # Audit roots (WG-6273)

@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Rust scoped threads: an interleaving semantics for std::thread::scope, Scope::spawn and join with the schedule as an explicit input, models of AtomicUsize, OnceLock, Mutex and thread_local, and a proof that map_indexed over nyn's worker pool gives the same slots under every schedule",
+    "status": "implemented",
+    "modules": ["RustThreads.Sched", "RustThreads.Sync", "RustThreads.Pool", "RustThreads.PoolProof"],
+    "limitations": [
+      "atomics are sequentially consistent at the granularity of synchronisation operations; exact for nyn's single-location uses, not for programs that coordinate through several Relaxed locations",
+      "the Rust translation does not yet emit the threaded models: Pool::run and map_indexed are still refused (threaded body mode, generic cells, dyn Executor dispatch; WG-6544 child tasks)",
+      "NMIR byte-identity at 1 and 4 workers waits for the WG-6519 build"
+    ]
+  }
+]
