@@ -1,0 +1,18 @@
+server/src/booking.rs	1724..1777	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	1961..2001	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	3496..3632	SELECT	-	REFUSED: statement has 3 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	4059..4133	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	4476..4629	INSERT	-	REFUSED: statement has 7 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	4798..4963	INSERT	-	REFUSED: statement has 3 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	5672..5722	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	6254..6307	UPDATE	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	6898..6939	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	7602..7729	SELECT	-	REFUSED: statement has 3 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	8715..8759	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/booking.rs	9026..9102	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/db.rs	1109..1235	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/db.rs	2266..2299	SELECT	settings	LINKED
+server/src/db.rs	506..743	SELECT	tools,v_tool_availability	LINKED
+server/src/db.rs	777..954	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/db.rs	990..1068	SELECT	-	REFUSED: statement has 1 ERROR or MISSING node(s) in tree-sitter-sequel 0.3.13
+server/src/routes.rs	4273..4430	SELECT	-	REFUSED: format placeholder (runtime text)

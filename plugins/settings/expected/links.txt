@@ -1,0 +1,12 @@
+app.title	server/src/pages.rs	string_content	2255..2264	linked
+app.title	server/src/settings.rs	string_content	216..225	linked
+app.title	server/templates/dashboard.html	-	-	unlinked: no pinned grammar for templates
+app.title	server/templates/tool.html	-	-	unlinked: no pinned grammar for templates
+app.title	web/src/pages/index-page.ts	string_fragment	1743..1752	linked
+feature.flags	server/src/settings.rs	string_content	355..368	linked
+feature.flags	web/src/pages/index-page.ts	string_fragment	1811..1824	linked
+fees.weekend_days	server/src/settings.rs	string_content	425..442	linked
+fees.weekend_days	web/src/pages/index-page.ts	string_fragment	1875..1892	linked
+maintenance.rules	dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs	string_literal_content	804..821	linked
+ui.widgets.default	server/src/settings.rs	string_content	278..296	linked
+ui.widgets.default	web/src/pages/tool-page.ts	string_fragment	1072..1090	linked
