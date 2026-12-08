@@ -28,10 +28,14 @@ end
 
 def adtDecl (t : TCtx) (a : AdtDef) : Tr TypeDecl := do
   if a.kind.val == 2 then refuse "type:union" else
+  -- the alias slots are type variables after the ADT's own parameters (FORMAT.md 5.9, `NAMING.md`)
+  let n := a.generics.parentCount + a.generics.params.length
+  let slots := declSlots t.cv.tys a
+  let t := { t with aliasVars := slots.zipIdx.map fun (ix, j) => (ix, n + j) }
   let ctors ← a.variants.mapM fun v => do
     let fs ← v.fields.mapM fun f => valTyIx t 64 f.ty
     pure ({ name := t.cv.str v.name, fields := fs } : CtorDecl)
-  pure { arity := a.generics.parentCount + a.generics.params.length, ctors }
+  pure { arity := n + slots.length, ctors }
 
 structure CrateReport where
   crate : String := ""

@@ -295,6 +295,26 @@ runs these are:
 The rest are polymorphic bodies reached only through trait objects and `Clone`/`Debug` impls that the reach
 over-approximates.
 
+**ADTs whose declaration names associated types (NMRX v5).** The exporter now writes, for every closed type of a
+workspace ADT whose declaration names associated types of its parameters, the values rustc normalises those
+projections to (FORMAT.md 5.9). The translator makes each such projection, an alias slot, an extra type parameter of
+the ADT and fills it from the record; it resolves no trait itself (`plugins/rust/translate/NAMING.md`). A version-4
+blob is refused by name. `CoreWrapper<CtVariableCoreWrapper<Sha256VarCore, U32, OidSha256>>` is the type that needed it:
+its instances (`new`, `update`, `finalize_into`, `default`) now translate.
+
+| Measure on the NMIR reach | v4 | v5 |
+|---|---|---|
+| Refused bodies | 841 | 833 |
+| `type:adt-refused` | 16 | 0 |
+| Ill-typed definitions | 128 | 128 (the same set) |
+
+The checks on the v5 export:
+
+- seven projection records over the workspace (one in `nyn`, six in `sha2`), none unnormalisable;
+- every blob decodes and re-encodes to identical bytes, and `verify_blob.py` passes;
+- two exports give identical bytes;
+- the graph round trip is identical except for the four crates of WG-6570.
+
 **Effects and inputs on the NMIR path (owner decision, 2026-12-07; no kernel change).**
 
 - Every translated function carries its exact effect set on its innermost arrow, computed to a fixed point over the

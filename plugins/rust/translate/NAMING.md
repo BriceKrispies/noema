@@ -58,6 +58,18 @@ types, so a call to a standard-library item at a trait (`<&str as Into<String>>:
 `From` at standard types is the model of the impl, found by its readable path
 (`<std::string::String as std::convert::From<&str>>::from`), with `core::` and `alloc::` read as `std::`.
 
+## ADTs whose declaration names associated types (WG-6519)
+
+`CoreWrapper<T> { core: T, buffer: BlockBuffer<T::BlockSize, T::BufferKind> }` has field types that only a concrete `T`
+resolves. Its **alias slots** are the distinct alias types of its declaration in the exporter's order (FORMAT.md 5.9,
+`declSlots`); each slot is an extra type parameter of the kernel type, after the ADT's own:
+`rust.digest::core_api::wrapper::CoreWrapper` has arity 3, `T` then the two slots. At a closed type `CoreWrapper<X>`
+the slots' values are the export's projection record for that type (rustc normalised them; the translation resolves no
+trait), translated in the crate that wrote the record, and appended to the type arguments wherever the type, a value of
+it or a pattern over it is built (`slotArgsTr`). With no record (the arguments mention a parameter) the type is refused
+`type:assoc-projection` with the type's key; a generic item with a local of such a type at parametric arguments uses its
+instances.
+
 ## `generic_array`, a library of the trusted base (WG-6519)
 
 `generic_array` 0.14.7 (which `sha2` reaches through `digest`, `crypto-common` and `block-buffer`) is built on unsafe

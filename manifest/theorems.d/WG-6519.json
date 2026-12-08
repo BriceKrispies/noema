@@ -5,4 +5,12 @@
   "Codec instance (InstanceBodyEncDec): the decoder reads back exactly what the encoder wrote, for every monomorphised instance record (NMRX v4).",
   "id": "RustMir.instDcInstanceBodyEncDec",
   "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "RustMir.Dc RustMir.AdtProj.enc RustMir.AdtProj.dec",
+  "module": "RustMir.Model",
+  "intent":
+  "Codec instance (AdtProjEncDec): the decoder reads back exactly what the encoder wrote, for every ADT projection record (NMRX v5).",
+  "id": "RustMir.instDcAdtProjEncDec",
+  "depends_on": [],
   "assumptions": []}]

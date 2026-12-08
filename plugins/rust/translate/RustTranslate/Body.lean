@@ -154,7 +154,8 @@ def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
     | none => refuse "type:std-adt-shape" (di.path ++ " (fields)")
     | some sh =>
       let targs ← gargsTr x.t 64 a
-      pure (defName di, targs, sh.variants.map (·.1))
+      let sargs ← slotArgsTr x.t 64 d a di.path
+      pure (defName di, targs ++ sargs, sh.variants.map (·.1))
   | some (.closure _ a) =>
     match closureUpvars? x.t a with
     | some us =>
@@ -361,7 +362,8 @@ def constTr (x : BCtx) : Constant → Tr B
       | some (.adt d a) => do
         let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
         let targs ← gargsTr x.t 64 a
-        pure (B.con (defName di) targs 0 [])
+        let sargs ← slotArgsTr x.t 64 d a di.path
+        pure (B.con (defName di) (targs ++ sargs) 0 [])
       | some (.fnItem d a) => fnItemValue x d a
       | some (.array e _) => do pure (B.prim (.arrEmpty (← x.tyOf e)) [])
       | _ => refuse "const:zero-sized-type"
@@ -749,7 +751,8 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
       if di.cls == 4 then refuse "type:foreign" di.path else
       let targs ← gargsTr x.t 64 args
-      pure (B.con (defName di) targs variant es)
+      let sargs ← slotArgsTr x.t 64 d args di.path
+      pure (B.con (defName di) (targs ++ sargs) variant es)
     | .closure d args => do
       let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
       let n := match x.t.w.body.get? di.path with

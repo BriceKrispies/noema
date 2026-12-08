@@ -10,7 +10,7 @@ namespace RustGraph
 open Noema RustMir
 
 /-- One graph item, before it is a store object.  `kind`: 0 body, 1 ADT, 2 impl, 3 trait, 4 type alias, 6 promoted
-body, 7 callee record, 8 instance body. -/
+body, 7 callee record, 8 instance body, 9 ADT projection record. -/
 structure Item where
   key : String
   kind : Nat
@@ -24,6 +24,9 @@ def promotedSuffix (i : Nat) : String := "::" ++ "{" ++ "promoted#" ++ toString 
 
 /-- An instance record is the crate's: two crates may instantiate the same item with the same arguments. -/
 def instanceSuffix (crate : String) (i : Nat) : String := "::" ++ "{" ++ "instance#" ++ crate ++ "#" ++ toString i ++ "}"
+
+/-- An ADT projection record is the crate's, as an instance is. -/
+def adtProjSuffix (crate : String) (i : Nat) : String := "::" ++ "{" ++ "adtproj#" ++ crate ++ "#" ++ toString i ++ "}"
 
 def Item.id (i : Item) : ObjId := if i.kind == 7 then calleeId i.key else itemId i.key
 
@@ -43,6 +46,7 @@ structure Members where
   promoted : Array String := #[]
   callees : Array String := #[]
   instances : Array String := #[]
+  adtProjs : Array String := #[]
 
 /-- Per def of the crate: its key and what is known of it.  A def is local (class 0) only in its own crate;
 stored, its class is that of every other crate (1). -/
@@ -107,6 +111,11 @@ def crateItems (c : RustMir.Crate) : Array Item × Members × Array (String × I
     mem := { mem with aliases := mem.aliases.push it.key }
   for d in c.foreign do
     mem := { mem with foreign := mem.foreign.push (ctx.keys.getD d "") }
+  for (pr, i) in c.adtProjs.zipIdx do
+    let d := match c.types[pr.ty]? with | some (.adt d _) => d | _ => 0
+    let it := mkItem ctx infos kindOf 9 d .node pr.toD (adtProjSuffix cname i)
+    items := items.push it
+    mem := { mem with adtProjs := mem.adtProjs.push it.key }
   return (items, mem, infos)
 
 /-! ## Back to the blob -/
@@ -140,6 +149,7 @@ structure Rebuilt where
   promoted : Array PromotedBody := #[]
   callees : Array CalleeDef := #[]
   instances : Array InstanceBody := #[]
+  adtProjs : Array AdtProj := #[]
   adts : Array RustMir.AdtDef := #[]
   impls : Array RustMir.ImplDef := #[]
   traits : Array RustMir.TraitDef := #[]
@@ -217,6 +227,13 @@ def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (call
       let d ← gdefOf crate i key
       r := { r with foreign := r.foreign.push d }
     | none => r := { r with err := r.err <|> some s!"{key}: no def record" }
+  -- the exporter writes (and interns) the ADT projection records after everything else
+  for key in m.adtProjs do
+    match ← step key 9 with
+    | some d => match AdtProj.ofD d with
+      | some b => r := { r with adtProjs := r.adtProjs.push b }
+      | none => r := { r with err := r.err <|> some s!"{key}: not an ADT projection record" }
+    | none => r := { r with err := r.err <|> some s!"{key}: no ADT projection item" }
   let cn ← gstr h.name
   let ct ← gstr h.type
   let ed ← gstr h.edition
@@ -235,7 +252,7 @@ def rebuild (h : Header) (m : Members) (item : String → Option DataVal) (calle
   let c : RustMir.Crate :=
     ⟨r.cn, r.ct, r.ed, h.overflow, g.strEnts.toList, spans, defs, tys, consts, allocs, r.adts.toList,
       r.impls.toList, r.traits.toList, r.aliases.toList, r.foreign.toList, r.bodies.toList, r.promoted.toList,
-      r.callees.toList, r.instances.toList⟩
+      r.callees.toList, r.instances.toList, r.adtProjs.toList⟩
   return RustMir.encode c
 
 end RustGraph
