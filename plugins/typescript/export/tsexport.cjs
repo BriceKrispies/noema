@@ -176,7 +176,15 @@ for (const d of diags) {
   diagLines.push(`DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`);
 }
 
-lines.push(...typeLines, ...symLines, ...nodeLines, ...importLines, ...diagLines);
+for (const part of [typeLines, symLines, nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
 lines.push("END");
-fs.writeFileSync(out, lines.join("\n") + "\n");
+// a large program's export exceeds V8's maximum string length: write it in chunks
+const fd = fs.openSync(out, "w");
+let buf = [], size = 0;
+for (const l of lines) {
+  buf.push(l); size += l.length + 1;
+  if (size > 1 << 24) { fs.writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; }
+}
+if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
+fs.closeSync(fd);
 process.stdout.write(`exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);
