@@ -152,3 +152,7 @@ import Noema.Layer1.Bundle
 import Noema.Layer1.Ingest
 import Noema.Layer1.Regions
 import Noema.Layer2.Contract
+import Noema.Query.Model
+import Noema.Query.Index
+import Noema.Query.Facts
+import Noema.Query.Engine
