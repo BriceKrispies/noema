@@ -2,6 +2,7 @@ import CsharpExport.Model
 import CsharpExport.Layer2
 import CsharpExport.SqlLinks
 import CsharpExport.Layer3
+import CsharpExport.Claims
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
 
@@ -100,6 +101,13 @@ def run : List String → IO UInt32
       for l in SqlLinks.linesOf objs tx do IO.println l
     IO.println s!"sql strings: {txs.length}, schema objects: {objs.length}"
     return 0
+  | ["claims", path] => do
+    let recs ← match decodeFile (← IO.FS.readFile path) with
+      | .ok r => pure r
+      | .error e => throw (IO.userError e)
+    let (lines, ok) := Claims.report recs
+    for l in lines do IO.println l
+    return if ok then 0 else 1
   | ["agree", path, casesPath, recordedPath] => agreeRun path casesPath recordedPath false
   | ["agree", path, casesPath, recordedPath, "--mutate"] => agreeRun path casesPath recordedPath true
   | _ => do
