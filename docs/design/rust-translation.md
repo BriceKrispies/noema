@@ -334,6 +334,12 @@ With `compress256` a model, sha2's runtime backend choice is no longer reached: 
 the `soft` and `x86` backends. Both backends compute the same function, so the "no SHA extensions" input the plan
 expected would decide nothing, and none is needed.
 
+The stated assumption is that the `compress256` model replaces both backends, which compute the same function. It is
+written in the model's header too. On the machine that ran the 67 agreement cases (an Intel Core i7-8700K),
+`shani_cpuid` is false: the CPU has no SHA extensions (checked with cpufeatures 0.2.17 and
+`is_x86_feature_detected!("sha")`). So the crate used the `soft` backend in those cases, and the agreement does not
+exercise the SHA-extension backend.
+
 NMIR reach: refused 833 to 826. What is still refused on the hashing path:
 
 - `block_buffer`'s `digest_blocks` and `digest_pad`, which use `index_mut` with a returned reference;
