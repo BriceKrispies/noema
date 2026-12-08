@@ -52,6 +52,7 @@
   "std::collections::VecDeque::<T, A>::pop_front"
   "<std::collections::VecDeque<T, A> as std::iter::Extend<T>>::extend"
   "core::slice::<impl [T]>::copy_from_slice"
+  "sha2::sha256::compress256"
   "core::slice::<impl [T]>::rotate_left"
   "std::collections::HashMap::<K, V, S, A>::insert"
   "std::collections::HashMap::<K, V, S, A>::reserve"

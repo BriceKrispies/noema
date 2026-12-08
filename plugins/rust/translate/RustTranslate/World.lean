@@ -209,14 +209,18 @@ def slottedAtParam (tys : Array RustMir.Ty) (pathOf : Nat → String) (slotted :
     | some (.tuple ts) | some (.fnPtr _ _ _ ts) => ts.any (slottedAtParam tys pathOf slotted f)
     | _ => false
 
-/-- The `generic_array` items whose model takes the array's length, read from the type argument `N`, as its first value
-argument (after the dictionaries): the length is a type in Rust and a value in the model (`NAMING.md`, "generic_array"). -/
-def gaLengthItems : List String :=
-  ["generic_array::impls::{impl#0}::default", "generic_array::{impl#21}::from_slice"]
+/-- The model items whose model takes a length that Rust carries in a typenum type argument, with the position of that
+argument: the length is the model's first value argument (after the dictionaries), a `u64` (`NAMING.md`,
+"generic_array" and "Model items"). -/
+def lengthItems : List (String × Nat) :=
+  [("generic_array::impls::{impl#0}::default", 1), ("generic_array::{impl#21}::from_slice", 1),
+   ("block_buffer::sealed::{impl#0}::split_blocks", 0)]
+
+def lengthArgIx? (path : String) : Option Nat := lengthItems.lookup path
 
 /-- The generic items whose polymorphic translation cannot work, so their uses at concrete arguments call the
 monomorphised instances (`NAMING.md`): an item one of whose bodies (its own or a closure's) has a call that depends on a
-type parameter (resolution tag 3, other than a call of a closure parameter), a call of a `gaLengthItems` model at a
+type parameter (resolution tag 3, other than a call of a closure parameter), a call of a `lengthItems` model at a
 parametric length, or a local of an alias type or of an ADT with alias slots at parametric arguments, and, to a fixed point, an item that calls such an item at
 arguments that mention its own type parameters.  By root path (`rootPath`). -/
 def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
@@ -252,7 +256,7 @@ def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
         | .call _ _ _ _ _ _ (.item d a) =>
           if a.any (fun g => match g with | .ty t => tyMentions tys true 32 t | _ => false) then
             -- a `generic_array` model that takes the length needs `N` concrete
-            if gaLengthItems.contains (pathOf d) then direct := true
+            if (lengthArgIx? (pathOf d)).isSome then direct := true
             calls := rootPath (pathOf d) :: calls
         | _ => pure ()
       info := info.push (root, direct, calls)

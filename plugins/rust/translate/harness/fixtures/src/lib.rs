@@ -853,3 +853,46 @@ pub fn ga_roundtrip(a: u8, b: u8, c: u8, n: u8) -> u64 {
     let g2: GenericArray<u8, U4> = arr.into();
     ga_weigh(g2.as_slice())
 }
+
+// An ADT whose declaration names an associated type of its parameter (WG-6519, FORMAT.md 5.9): the slot is an extra
+// type parameter, its value at `Wide` comes from the export's projection record.
+pub trait Storage {
+    type Cell;
+    fn cell(x: u32) -> Self::Cell;
+    fn read(c: &Self::Cell) -> u64;
+}
+
+pub struct Wide;
+
+impl Storage for Wide {
+    type Cell = (u64, u8);
+    fn cell(x: u32) -> (u64, u8) {
+        (x as u64 * 3, (x % 7) as u8)
+    }
+    fn read(c: &(u64, u8)) -> u64 {
+        c.0 + c.1 as u64
+    }
+}
+
+pub struct Slotted<S: Storage> {
+    cell: S::Cell,
+    spare: Option<S::Cell>,
+    n: u32,
+}
+
+fn slotted_sum<S: Storage>(s: &Slotted<S>) -> u64 {
+    let spare = match &s.spare {
+        Some(c) => S::read(c),
+        None => 0,
+    };
+    S::read(&s.cell) + spare + s.n as u64
+}
+
+pub fn slot_projection(x: u32, y: u32) -> u64 {
+    let mut s: Slotted<Wide> = Slotted { cell: Wide::cell(x), spare: None, n: y % 100 };
+    if y % 2 == 0 {
+        s.spare = Some(Wide::cell(y));
+    }
+    s.cell.1 = s.cell.1.wrapping_add(1);
+    slotted_sum(&s)
+}

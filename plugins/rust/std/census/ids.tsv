@@ -1126,3 +1126,5 @@ generic_array::impls::{impl#195}::from	generic_array::impls::{impl#195}::from	0	
 generic_array::impls::{impl#199}::from	generic_array::impls::{impl#199}::from	0	assoc_fn
 generic_array::impls::{impl#200}::from	generic_array::impls::{impl#200}::from	0	assoc_fn
 generic_array::impls::{impl#201}::from	generic_array::impls::{impl#201}::from	0	assoc_fn
+block_buffer::sealed::{impl#0}::split_blocks	block_buffer::sealed::{impl#0}::split_blocks	0	assoc_fn
+sha2::sha256::compress256	sha2::sha256::compress256	0	fn
