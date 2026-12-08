@@ -78,6 +78,8 @@ import CsharpExport.Layer2
 import CsharpExport.SqlLinks
 import CsharpExport.Layer3
 import CsharpExport.Claims
+import CsharpExport.Kernel
+import CsharpExport.Translate
 import SyntaxLang.All
 import SqlDialect.Dump
 import SqlDialect.Schema

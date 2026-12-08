@@ -1,0 +1,59 @@
+1	P:System.String.Length	s:
+2	P:System.String.Length	s:61
+3	P:System.String.Length	s:6e616d65
+4	P:System.String.Length	s:615f62
+5	P:System.String.Length	s:435245415445287829
+6	P:System.String.Chars(System.Int32)	s:616263	i:0
+7	P:System.String.Chars(System.Int32)	s:616263	i:2
+8	P:System.String.Chars(System.Int32)	s:616263	i:3
+9	P:System.String.Chars(System.Int32)	s:	i:0
+10	P:System.String.Chars(System.Int32)	s:6e616d65	i:3
+11	P:System.String.Chars(System.Int32)	s:61286229	i:1
+12	M:System.String.Substring(System.Int32,System.Int32)	s:616263646566	i:0	i:6
+13	M:System.String.Substring(System.Int32,System.Int32)	s:616263646566	i:2	i:3
+14	M:System.String.Substring(System.Int32,System.Int32)	s:616263646566	i:6	i:0
+15	M:System.String.Substring(System.Int32,System.Int32)	s:616263	i:1	i:5
+16	M:System.String.Substring(System.Int32,System.Int32)	s:616263	i:4	i:0
+17	M:System.String.Substring(System.Int32,System.Int32)	s:616263	i:0	i:-1
+18	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:615f625f5f63	a:95	i:1
+19	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:615f625f5f63	a:95	i:0
+20	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:5f	a:95	i:1
+21	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:5f	a:95	i:0
+22	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:	a:95	i:1
+23	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:	a:95	i:0
+24	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:612c623b63	a:44,59	i:0
+25	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:612c623b63	a:44,59	i:1
+26	M:System.String.Split(System.Char[],System.StringSplitOptions)	s:616263	a:	i:1
+27	M:System.Char.ToUpperInvariant(System.Char)	c:97
+28	M:System.Char.ToUpperInvariant(System.Char)	c:122
+29	M:System.Char.ToUpperInvariant(System.Char)	c:65
+30	M:System.Char.ToUpperInvariant(System.Char)	c:90
+31	M:System.Char.ToUpperInvariant(System.Char)	c:95
+32	M:System.Char.ToUpperInvariant(System.Char)	c:48
+33	M:System.Char.ToUpperInvariant(System.Char)	c:40
+34	M:System.Text.StringBuilder.#ctor
+35	M:System.Text.StringBuilder.Append(System.Char)	s:	c:97
+36	M:System.Text.StringBuilder.Append(System.Char)	s:6162	c:95
+37	M:System.Text.StringBuilder.Append(System.Char)	s:78	c:65
+38	M:System.Text.StringBuilder.Append(System.String)	s:	s:616263
+39	M:System.Text.StringBuilder.Append(System.String)	s:6162	s:
+40	M:System.Text.StringBuilder.Append(System.String)	s:78	s:797a
+41	M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)	s:	s:61626364	i:1	i:2
+42	M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)	s:78	s:61626364	i:0	i:4
+43	M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)	s:78	s:61626364	i:4	i:0
+44	M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)	s:	s:616263	i:3	i:1
+45	M:System.Text.StringBuilder.ToString	s:616263
+46	M:System.FormatException.#ctor(System.String)	s:756e62616c616e63656420706172656e74686573657320696e20435245415445205441424c45
+47	M:System.FormatException.#ctor(System.String)	s:
+48	F:System.StringSplitOptions.None
+49	F:System.StringSplitOptions.RemoveEmptyEntries
+50	OP:Subtract(System.Int32,System.Int32)	i:5	i:3
+51	OP:LessThan(System.Int32,System.Int32)	i:5	i:3
+52	OP:Subtract(System.Int32,System.Int32)	i:3	i:5
+53	OP:LessThan(System.Int32,System.Int32)	i:3	i:5
+54	OP:Subtract(System.Int32,System.Int32)	i:0	i:0
+55	OP:LessThan(System.Int32,System.Int32)	i:0	i:0
+56	OP:Subtract(System.Int32,System.Int32)	i:-2	i:7
+57	OP:LessThan(System.Int32,System.Int32)	i:-2	i:7
+58	OP:Subtract(System.Int32,System.Int32)	i:100	i:-100
+59	OP:LessThan(System.Int32,System.Int32)	i:100	i:-100

@@ -1,39 +1,102 @@
 #!/usr/bin/env python3
-"""The recorded inputs of the layer-3 agreement for Quarry.SchemaGen's ClrType (WG-6542).
+"""The recorded inputs of the layer-3 agreement (WG-6542), written with LF line endings.
 
     python -I plugins/csharp/agreement/make_cases.py
 
-Writes ClrType.cases.tsv (LF line endings): one case per line, `id TAB sqlType(hex, UTF-8) TAB nullable(0|1)`.
-The in-domain cases are the column types the function names (INTEGER, REAL, BLOB, and the default TEXT) and the ones
-corpus/db/schema.sql uses; the out-of-domain cases are other type names, with both nullabilities. Deterministic.
+One file per function, named for it (`<Fn>.cases.tsv`), and `models.cases.tsv` for the library models. Each line:
+`id TAB arg TAB arg ...` (argument tokens as in exporter Program.cs, `Arg`). Mostly in-domain: ASCII text, the
+contract's column types, and the call sites of corpus/dotnet; the out-of-domain cases are named in the comments.
+Deterministic: random draws use a fixed seed.
 """
+import random
 import re
 
+ROOT = "plugins/csharp/agreement"
 SCHEMA = "corpus/db/schema.sql"
-OUT = "plugins/csharp/agreement/ClrType.cases.tsv"
-IN_DOMAIN = ["INTEGER", "REAL", "BLOB", "TEXT"]
-OUT_OF_DOMAIN = ["", "integer", "NUMERIC", "TEXT ", "VARCHAR(20)", "BOOLEAN", "Integer"]
+RNG = random.Random(20261207)
 
 
-def schema_types():
+def hx(s):
+    return s.encode("utf-8").hex()
+
+
+def write(name, rows):
+    with open(f"{ROOT}/{name}", "w", encoding="utf-8", newline="\n") as f:
+        for i, row in enumerate(rows, 1):
+            f.write("\t".join([str(i)] + row) + "\n")
+    print(f"wrote {name}: {len(rows)} cases")
+
+
+def clr_type():
     text = open(SCHEMA, encoding="utf-8").read()
-    names = set(re.findall(r"^\s+\w+\s+(INTEGER|REAL|BLOB|TEXT)\b", text, re.M | re.I))
-    return sorted({n.upper() for n in names})
-
-
-def main():
+    schema = sorted({n.upper() for n in re.findall(r"^\s+\w+\s+(INTEGER|REAL|BLOB|TEXT)\b", text, re.M | re.I)})
     types = []
-    for t in IN_DOMAIN + schema_types() + OUT_OF_DOMAIN:
+    for t in ["INTEGER", "REAL", "BLOB", "TEXT"] + schema + ["", "integer", "NUMERIC", "TEXT ", "VARCHAR(20)", "BOOLEAN"]:
         if t not in types:
             types.append(t)
-    lines = []
+    rows = []
     for t in types:
-        for nullable in (0, 1):
-            lines.append(f"{len(lines) + 1}\t{t.encode('utf-8').hex()}\t{nullable}\n")
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.writelines(lines)
-    print(f"wrote {OUT}: {len(lines)} cases")
+        for n in (False, True):
+            rows.append([f"s:{hx(t)}", "b:1" if n else "b:0"])
+    write("ClrType.cases.tsv", rows)
 
 
-if __name__ == "__main__":
-    main()
+def to_pascal():
+    names = ["name", "a_b_c", "x", "snake_case_name", "a__b", "_leading", "trailing_", "", "tool_id", "rule_name",
+             "fee_ledger", "id", "maintenance_logs", "__", "a_", "_", "audit_events", "Mixed_Case", "col2_x"]
+    alpha = "abcdefghijklmnopqrstuvwxyz_"
+    for _ in range(60):
+        n = RNG.randint(0, 14)
+        names.append("".join(RNG.choice(alpha) for _ in range(n)))
+    write("ToPascal.cases.tsv", [[f"s:{hx(n)}"] for n in names])
+
+
+def read_balanced():
+    alpha = "ab (),_ "
+    rows = []
+    fixed = ["CREATE TABLE t (a INTEGER, b (c))", "x (y)", "(", "()", "))(", "", "abc", "(a(b)c)d)"]
+    for t in fixed:
+        for start in sorted({0, 1, len(t) // 2, len(t)}):
+            rows.append([f"s:{hx(t)}", f"i:{start}"])
+    for _ in range(70):
+        t = "".join(RNG.choice(alpha) for _ in range(RNG.randint(0, 30)))
+        start = RNG.randint(0, len(t))
+        rows.append([f"s:{hx(t)}", f"i:{start}"])
+    write("ReadBalanced.cases.tsv", rows)
+
+
+def models():
+    rows = []
+    for s in ["", "a", "name", "a_b", "CREATE(x)"]:
+        rows.append(["P:System.String.Length", f"s:{hx(s)}"])
+    for s, i in [("abc", 0), ("abc", 2), ("abc", 3), ("", 0), ("name", 3), ("a(b)", 1)]:
+        rows.append(["P:System.String.Chars(System.Int32)", f"s:{hx(s)}", f"i:{i}"])
+    for s, st, ln in [("abcdef", 0, 6), ("abcdef", 2, 3), ("abcdef", 6, 0), ("abc", 1, 5), ("abc", 4, 0), ("abc", 0, -1)]:
+        rows.append(["M:System.String.Substring(System.Int32,System.Int32)", f"s:{hx(s)}", f"i:{st}", f"i:{ln}"])
+    for s, seps, opt in [("a_b__c", "95", 1), ("a_b__c", "95", 0), ("_", "95", 1), ("_", "95", 0), ("", "95", 1),
+                         ("", "95", 0), ("a,b;c", "44,59", 0), ("a,b;c", "44,59", 1), ("abc", "", 1)]:
+        rows.append(["M:System.String.Split(System.Char[],System.StringSplitOptions)", f"s:{hx(s)}", f"a:{seps}", f"i:{opt}"])
+    for c in [97, 122, 65, 90, 95, 48, 40]:
+        rows.append(["M:System.Char.ToUpperInvariant(System.Char)", f"c:{c}"])
+    rows.append(["M:System.Text.StringBuilder.#ctor"])
+    for s, c in [("", 97), ("ab", 95), ("x", 65)]:
+        rows.append(["M:System.Text.StringBuilder.Append(System.Char)", f"s:{hx(s)}", f"c:{c}"])
+    for s, v in [("", "abc"), ("ab", ""), ("x", "yz")]:
+        rows.append(["M:System.Text.StringBuilder.Append(System.String)", f"s:{hx(s)}", f"s:{hx(v)}"])
+    for s, v, st, ln in [("", "abcd", 1, 2), ("x", "abcd", 0, 4), ("x", "abcd", 4, 0), ("", "abc", 3, 1)]:
+        rows.append(["M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)", f"s:{hx(s)}", f"s:{hx(v)}", f"i:{st}", f"i:{ln}"])
+    rows.append(["M:System.Text.StringBuilder.ToString", f"s:{hx('abc')}"])
+    for msg in ["unbalanced parentheses in CREATE TABLE", ""]:
+        rows.append(["M:System.FormatException.#ctor(System.String)", f"s:{hx(msg)}"])
+    rows.append(["F:System.StringSplitOptions.None"])
+    rows.append(["F:System.StringSplitOptions.RemoveEmptyEntries"])
+    for a, b in [(5, 3), (3, 5), (0, 0), (-2, 7), (100, -100)]:
+        rows.append(["OP:Subtract(System.Int32,System.Int32)", f"i:{a}", f"i:{b}"])
+        rows.append(["OP:LessThan(System.Int32,System.Int32)", f"i:{a}", f"i:{b}"])
+    write("models.cases.tsv", rows)
+
+
+clr_type()
+to_pascal()
+read_balanced()
+models()
