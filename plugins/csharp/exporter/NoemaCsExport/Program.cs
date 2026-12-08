@@ -361,7 +361,7 @@ namespace NoemaCsExport
                     extra = oc.Constructor == null ? "-" : DocId(oc.Constructor);
                     break;
                 case ILiteralOperation lit:
-                    extra = lit.ConstantValue.HasValue && lit.ConstantValue.Value is string s ? Hex(s) : "";
+                    extra = lit.ConstantValue.HasValue && lit.ConstantValue.Value is string s ? s : "";  // hexed once, at the field
                     break;
                 case IPropertyReferenceOperation pr:
                 {
