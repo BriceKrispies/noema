@@ -30,7 +30,11 @@ is a web project). `execWork` is true: the tool loads what it builds.
 * `const` (WG-6542, schema in `Model.lean`): a constant field, or a `static readonly` field with a constant initialiser.
   Fields: the field's documentation id (hex), its kind (`const` or `static-readonly`), its type (hex), its value as
   invariant text (hex; the type says how to read it), the relative file (hex), and the span. The value is the compiler's
-  constant value, so `Quarry.Generated.SchemaColumns` table names are exported with their values.
+  constant value, so `Quarry.Generated.SchemaColumns` table names are exported with their values. A `static readonly`
+  array of constants has the kind `static-readonly-array`: its value is the elements' invariant texts joined by U+0001
+  (the translation reads `QueryParsing.FeeFields` from it).
+* `member property` rows: a positional record's properties are exported as member rows, so a constructor argument and
+  a property read agree on the name.
 * `text` (WG-6542): a string argument of a SQL sink (Dapper's `Query`/`Execute` families, `SqliteCommand`), as its
   owner, file, span, sink (hex), the kind (`constant`, `interpolated` or `dynamic`), the count of unresolved holes, the
   hole list (hex) and the folded text (hex). An interpolated string's constant holes are folded into the text; a hole
@@ -54,9 +58,19 @@ is a web project). `execWork` is true: the tool loads what it builds.
   (`Layer3.fnDoc`) and how its parameters are bound (`Layer3.bindInputs`).
 * `models.cases.tsv` checks the library models (`Kernel.model`): each line names a model (a documentation id, or
   `OP:` for an operator) and its arguments; the runtime's result is in the same token format.
-* Tokens: `s:HEX` (a UTF-8 string), `i:N` (int), `c:N` (a UTF-16 code unit), `b:0|1`, `a:N,N,...` (char[]). A result is
-  `s:HEX`, `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), `n:` (no value) or `x:TypeName` (the call threw, with
-  the exception's runtime type name).
+* Tokens: `s:HEX` (a UTF-8 string), `i:N` (int), `u:N` (uint), `c:N` (a UTF-16 code unit), `b:0|1`, `a:N,N,...`
+  (char[]), `A:HEX,HEX,...` (string[]), `L:...` (a list) and `q:HEX` (the query string of a request, the stated host
+  input of `TryFeeInputs`: keys are matched case-insensitively and a key's values join with `,`, as ASP.NET does).
+  A result is `s:HEX`, `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), `L:`, `r:` (a record, `Name=token|...`),
+  `M:` (several results: the value of a member with out arguments, then each out value in order), `n:` (no value) or
+  `x:TypeName` (the call threw, with the exception's runtime type name).
+* A result may end with ` @HEX~HEX...`: the trace of the member's host effects (the SQL texts the engine's own
+  `sqlite3_trace` reports, expanded), compared with the effects the translation produces. A member that opens
+  its own database connection runs against a scratch database that the oracle creates from `corpus/db/schema.sql`
+  in the writable folder of the output file.
+* Out and ref arguments are extra results; a store into an array element is a statement of the kernel; `async` and
+  `await` run as the sequential case (the awaited task completes before the next statement, as in the JS translation);
+  `using` and `await using` dispose at the end of the scope, also when the body throws.
 * The oracle is the built exporter program in its `--agree` mode (`Agree` in `Program.cs`): it runs the member by
   reflection (private members included) or the model by name, in the sandboxed runtime. `run-export.py` runs one agree
   tool run per cases file and copies the outputs to `out/csharp/<Name>.outputs.tsv`.
@@ -65,4 +79,7 @@ is a web project). `execWork` is true: the tool loads what it builds.
 
 `noema-csharp coverage EXPORT` translates every member body in the export and prints the counts (translated, refused),
 the refusals grouped by name (most frequent first), and the refused members. A refusal is named by the first construct
-the translation does not cover.
+the translation does not cover; a call of a library member the kernel has no model of is refused as
+`no model for <documentation id>`. With `--sql STATEMENTS VERDICTS` (`plugins/sql/expected/resolve-statements.txt`
+and `resolve.txt`) the SQL effects of the translated members are listed with the tables and columns the sqlite
+resolution gives; a statement that resolution does not contain says `columns not resolved`.
