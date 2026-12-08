@@ -76,7 +76,9 @@ def termLive (wrr : Nat → List Nat) (xr : List Nat → List Nat) (kl : Nat →
 def reachable (bs : Array RustMir.Block) : Array Bool := Id.run do
   let mut seen : Array Bool := Array.replicate bs.size false
   let mut work : List Nat := [0]
-  for _ in [0:bs.size + 1] do
+  -- every block is pushed once per edge into it: the worklist empties within one pop per edge, plus the entry
+  let edges := bs.foldl (fun n blk => n + (termSuccs blk.term.kind).length) 1
+  for _ in [0:edges] do
     match work with
     | [] => break
     | b :: rest =>
@@ -133,7 +135,18 @@ def localTy (x : BCtx) (l : Nat) : Tr NTy := do
     | _ => refuse "item:closure-kind"
   else valTyIx x.t 64 lc.ty
 
-def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
+/-- The continuation of a body translated as a thread computation. -/
+def kVar : Nat := 2000010
+/-- A step of a thread: `ThStep f`. -/
+def thStep (f : B) : B := B.con thrName [heapTy, .unit] 1 [f]
+/-- A step that moves: the rest of the thread `t` and the heap `h`. -/
+def stepSome (t h : B) : B :=
+  B.con "rust.std.core::option::Option" [NTy.tuple [thrTy, heapTy]] 1 [B.con (tupleName 2) [thrTy, heapTy] 0 [t, h]]
+/-- A step that is blocked. -/
+def stepNone : B := B.con "rust.std.core::option::Option" [NTy.tuple [thrTy, heapTy]] 0 []
+
+/-- The block `b` applied to its live locals (in a thread computation: still to be given the continuation). -/
+def jumpRaw (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
   let ls := bitsToList (live.getD b 0) (x.locals.size + (if x.hLoc.isSome then 1 else 0) + x.slots.size)
   let tys ← ls.mapM (localTy x)
   let arg : B :=
@@ -142,6 +155,14 @@ def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
     | [l] => B.var l
     | _ => B.con (tupleName ls.length) tys 0 (ls.map B.var)
   pure (B.app (B.ref (bbName x b) (tvarsOf x.nTparams)) arg)
+
+/-- Go to block `b`.  In a thread computation the step ends there: the rest of the thread is the block, with the
+heap as it is now. -/
+def jump (x : BCtx) (live : Array Nat) (b : Nat) : Tr B := do
+  let j ← jumpRaw x live b
+  match x.thr, x.hLoc with
+  | true, some hl => pure (stepSome (B.app j (B.var kVar)) (B.var hl))
+  | _, _ => pure j
 
 def assertText : AssertMsg → String
   | .boundsCheck _ _ => "index out of bounds"
@@ -501,6 +522,10 @@ that component makes: the place and how the new value is built from the componen
 structure Plan where
   expr : B
   comps : List (List (Place × (B → B))) := []
+  /-- In a thread computation: `expr` takes the continuation (a call of a thread computation, WG-6545). -/
+  cps : Bool := false
+  /-- In a thread computation: the step is blocked while this holds (a `Mutex` that another thread holds). -/
+  block : Option B := none
 
 /-- The code of the closure `d` over `args`: its definition at the type arguments of its parent. -/
 def closureCode (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
@@ -1285,6 +1310,158 @@ def consumedBack (x : BCtx) (o : Operand) : Bool :=
   | .move p => p.projs.isEmpty && !(x.backsOf.getD p.loc []).isEmpty
   | _ => false
 
+/-! ## Threads (WG-6545; docs/design/rust-translation.md "Threads", NAMING.md "Threads") -/
+
+/-- The callable type under its references: a closure or a `dyn`. -/
+def derefAll (x : BCtx) : Nat → Nat → Nat
+  | 0, t => t
+  | f + 1, t => match x.ty? t with
+    | some (.ref _ e) => derefAll x f e
+    | _ => t
+
+/-- Is a value of type `ty` a thread computation: a closure of a thread body, or a `dyn Fn + Sync`? -/
+def thrCallable (x : BCtx) (ty : Nat) : Bool :=
+  match x.ty? (derefAll x 4 ty) with
+  | some (.closure cd _) => closureThr x.t cd
+  | some (.dyn _) => !x.t.w.models.isEmpty && syncDynFn x.t.cv.defs x.t.cv.tys 4 ty
+  | _ => false
+
+/-- The answer type of a thread computation of type `ty` (the type its continuation takes). -/
+def thrAnswer (x : BCtx) (ty : Nat) : Tr NTy := do
+  let t ← tyTr x.t 64 (derefAll x 4 ty)
+  match (uncurryTy t).1.getLast? with
+  | some (.arrow r _ _) => pure r
+  | _ => refuse "call:thread-value" "not a thread computation"
+
+/-- Outside every thread: a thread computation run to its end on the calling thread, with no other thread to
+interleave (`thr.run_main` with the empty schedule), threading the heap.  `app` is the computation applied to its
+arguments (awaiting its continuation); it must answer `unit`. -/
+def runMain (app : B) (h : B) : B :=
+  B.appN (B.ref "rust.std.h.thr.run_main" [heapTy, .unit]) [B.prim (.arrEmpty .u64) [], app, h]
+
+/-- A thread computation passed to a standard-library item outside every thread (`(0..n).for_each(task)` of a
+sequential executor): the heap-threading function `fun a.. h => run_main (f a..) h`, for the item's `@heap` model.
+`none` for any other operand. -/
+def thrBridge? (x : BCtx) (o : Operand) : Tr (Option (B × NTy)) := do
+  let ty ← opTy x o
+  if x.thr || !thrCallable x ty then pure none else
+  let fv ← opTr x o
+  let t ← tyTr x.t 64 (derefAll x 4 ty)
+  let (ps, _) := uncurryTy t
+  let ins := ps.dropLast
+  if (← thrAnswer x ty).fmt != Noema.Ty.unit.fmt then refuse "call:thread-value" "a shared function that answers a value" else
+  let names := (List.range ins.length).map (3000300 + ·)
+  let resTy := NTy.tuple [.unit, heapTy]
+  let inner := B.fnNamed 3000299 heapTy resTy (runMain (B.appN fv (names.map B.var)) (B.var 3000299))
+  let rec lam : List (Nat × NTy) → B
+    | [] => inner
+    | (n, a) :: rest => B.fnNamed n a (curryTy (rest.map (·.2) ++ [heapTy]) resTy) (lam rest)
+  pure (some (lam (names.zip ins), curryTy (ins ++ [heapTy]) resTy))
+
+/-- The calls the thread models translate (`models/96_threads.nm`): a thread item, a named thread body called from
+a thread, `OnceLock::get_or_init` and `Mutex::lock` in a thread, and a standard-library item given a thread
+computation.  `none`: an ordinary call. -/
+def thrCallTr? (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (destTy : Option NTy) :
+    Tr (Option Plan) := do
+  let unitB := B.lit (.lit .unit)
+  let hcomp : List (List (Place × (B → B))) := match x.hLoc with | some h => [[(⟨h, []⟩, id)]] | none => []
+  -- a named thread body called from a thread: its thread form
+  if x.thr && (di.cls == 0 || di.cls == 1) && di.kind != 30 && x.t.w.thrBodies.contains di.path then
+    let ts ← gargsTr x.t 64 targs
+    if ← args.anyM (fun o => do pure (isOutTy x.t (← opTy x o))) then refuse "call:thread-inout" di.path else
+    let es ← args.mapM fun o => argOrStdFn x o false
+    return some { expr := applyArgs (B.ref (defName di ++ "@thr") ts) es, cps := true }
+  if !(di.cls == 2 || di.cls == 3) then return none
+  match threadItem? di.display with
+  | some "scope" =>
+    let [f] := args | refuse "call:thread-scope" "arguments"
+    let fty ← opTy x f
+    if !thrCallable x fty then refuse "call:thread-scope" "the scope's closure is not a thread body" else
+    if (destTy.map (·.fmt)) != some Noema.Ty.unit.fmt then refuse "call:thread-scope" "a scope that answers a value" else
+    let fv ← opTr x f
+    if x.thr then
+      return some { expr := B.app (B.ref (defName di ++ "@thr") [heapTy, .unit, .unit]) fv, cps := true }
+    let some hl := x.hLoc | refuse "call:heap-unthreaded" di.path
+    -- the schedule is the run's stated input (`89b_inputs.nm`)
+    let sched := B.app (B.ref "rust.std.h.inputs_schedule" []) (B.app (B.ref "rust.heap.inputs" []) (B.var hl))
+    return some { expr := B.appN (B.ref (defName di ++ "@main") [heapTy, .unit]) [sched, fv, B.var hl], comps := hcomp }
+  | some "spawn" =>
+    if !x.thr then refuse "call:thread-outside-scope" di.path else
+    let [sc, f] := args | refuse "call:thread-spawn" "arguments"
+    let fty ← opTy x f
+    if !thrCallable x fty then refuse "call:thread-spawn" "the spawned closure is not a thread body" else
+    if (← thrAnswer x fty).fmt != Noema.Ty.unit.fmt then refuse "call:thread-spawn" "a thread that answers a value" else
+    let sid ← opTr x sc
+    let fv ← opTr x f
+    return some { expr := B.appN (B.ref (defName di ++ "@thr") [heapTy, .unit]) [sid, B.app fv unitB], cps := true }
+  | some "join" =>
+    if !x.thr then refuse "call:thread-outside-scope" di.path else
+    let [h] := args | refuse "call:thread-join" "arguments"
+    let hv ← opTr x h
+    match destTy with
+    | some (rt@(.adt rn [t, e])) =>
+      if t.fmt != Noema.Ty.unit.fmt then refuse "call:thread-join" "a thread that answers a value" else
+      let joinE : B := B.fnNamed 3000270 (thrKTy rt) thrTy (B.appN (B.ref "rust.std.h.thr.join" [heapTy, .unit])
+          [hv, B.fnNamed 3000271 .unit thrTy (B.app (B.var 3000270) (B.con rn [t, e] 0 [unitB]))])
+      return some { expr := joinE, cps := true }
+    | _ => refuse "call:thread-join" "result type"
+  | _ =>
+  if !x.thr then return none
+  match heapOp? di.display with
+  | some ho =>
+    if ho.kind == "Once" && ho.op == "get_or_init" && di.display.startsWith "std::sync::OnceLock" then
+      -- the slot is busy while the initialiser runs: another thread that reaches it waits (`thr.get_or_init`)
+      let [c, f] := args | refuse "call:thread-once" "arguments"
+      let some hl := x.hLoc | refuse "call:heap-unthreaded" di.path
+      let _ := hl
+      let tyArg ← (targs.findSome? fun g => match g with | .ty t => some t | _ => none).elim (refuse "call:cell-operation" di.path) pure
+      let k ← cellKeyOf x.t "Once" tyArg
+      let idv ← opTr x c
+      let st := k.content
+      let lens := B.con "rust.std.h.Lens" [heapTy, st] 0
+        [B.fnNamed 3000280 heapTy st (B.appN (B.ref ("rust.heap.read@" ++ k.key) []) [idv, B.var 3000280]),
+         B.fnNamed 3000281 heapTy (.arrow st [] heapTy) (B.fnNamed 3000282 st heapTy
+           (B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [idv, B.var 3000282, B.var 3000281]))]
+      let fty ← opTy x f
+      let fv ← opTr x f
+      let kT := thrKTy k.value
+      let initC ← match x.ty? (derefAll x 4 fty) with
+        | some (.closure cd ca) =>
+          if !(closureEffs x.t cd).isEmpty then refuse "call:effect-thread" "an initialiser that performs effects" else
+          if closureThr x.t cd then pure (B.app fv unitB) else
+          if closureKind? x.t cd ca == some 1 then refuse "call:thread-once" "an FnMut initialiser" else
+          if closureHeap x.t cd then
+            -- an initialiser that uses thread-confined cells: one step
+            pure (B.fnNamed 3000283 kT thrTy (thStep (B.fnNamed 3000284 heapTy stepTy
+              (B.caseF (B.appN fv [unitB, B.var 3000284]) [(2, fun ns =>
+                stepSome (B.app (B.var 3000283) (B.var (ns.getD 0 0))) (B.var (ns.getD 1 0)))]))))
+          else pure (B.fnNamed 3000283 kT thrTy (B.app (B.var 3000283) (B.app fv unitB)))
+        | _ => refuse "call:thread-once" "the initialiser is not a closure"
+      return some { expr := B.appN (B.ref (defName di ++ "@thr") [heapTy, .unit, k.value]) [lens, initC], cps := true }
+    else if ho.kind == "Mutex" && ho.op == "lock" then
+      -- the lock is one step that waits while another thread holds the mutex
+      let [m] := args | refuse "call:thread-lock" "arguments"
+      let some hl := x.hLoc | refuse "call:heap-unthreaded" di.path
+      let tyArg ← (targs.findSome? fun g => match g with | .ty t => some t | _ => none).elim (refuse "call:cell-operation" di.path) pure
+      let k ← cellKeyOf x.t "Mutex" tyArg
+      let idv ← opTr x m
+      let held := B.caseF (B.appN (B.ref ("rust.heap.read@" ++ k.key) []) [idv, B.var hl]) [(2, fun ns =>
+        B.prim (.iCmp .ne .i64) [B.var (ns.getD 1 0), B.lit (.lit (IntWidth.i64.lit (IntWidth.i64.wrap 0)))])]
+      return some { expr := B.appN (B.ref (cellOpName "lock" k.key) []) [idv, B.var hl], comps := hcomp, block := some held }
+    else return none
+  | none =>
+  -- a standard-library item given a thread computation: its `@thr` model (`Iterator::for_each@thr`)
+  if di.cls == 2 && (← args.anyM fun o => do pure (thrCallable x (← opTy x o))) then
+    if !x.t.w.models.contains (defName di ++ "@thr") then refuse "call:thread-closure-model" di.path else
+    let es ← args.mapM (opTr x)
+    let atys ← args.mapM fun o => do valTyIx x.t 64 (← opTy x o)
+    let some dt := destTy | refuse "call:thread-closure-model" (di.path ++ ": result type")
+    -- the model takes the continuation last: it is applied to one, bound here
+    match ← modelCall x di (atys ++ [thrKTy dt]) (some thrTy) (es ++ [B.var 3000290]) "@thr" targs with
+    | some e => return some { expr := B.fnNamed 3000290 (thrKTy dt) thrTy e, cps := true }
+    | none => refuse "call:model-mismatch" (di.path ++ "@thr")
+  return none
+
 /-- A call of a std item with a closure that writes its captures, or with an iterator that holds one, as a call of its
 `@heap` model (`NAMING.md`). -/
 def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (kinds : List Bool) (heapClos : List Bool) (vtys : List NTy)
@@ -1349,7 +1526,10 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       | _ => refuse "call:fnmut-argument" (di.path ++ ": not a closure")
     else
       let isHC := heapClos.getD k false
-      let hop ← if isHC then heapOpFnValue? x o else pure none
+      let hop ← if isHC then (do
+          match ← heapOpFnValue? x o with
+          | some r => pure (some r)
+          | none => thrBridge? x o) else pure none
       let mut e ← (match hop with
         | some (he, _) => pure he
         | none => if isHC then opTr x o else argOrStdFn x o false)
@@ -1491,6 +1671,19 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
                 [B.var (rs.getD 0 0), B.con (tupleName 2) [codeTy, stTy] 0 [code, B.var (rs.getD 1 0)]])])]
           pure (plain e)
     | _ =>
+    if thrCallable x f then do
+      -- a call of a thread computation: in a thread, the rest of the block is its continuation; outside every
+      -- thread, it runs to its end (`runMain`)
+      let fv ← opTr x self
+      let tv ← opTr x tupled
+      let n := (calleeArity x (derefAll x 4 f)).getD 0
+      let app : B := if n == 0 then B.appN fv [B.lit (.lit .unit)]
+        else B.caseF tv [(n, fun ns => B.appN fv (ns.map B.var))]
+      if x.thr then pure { expr := app, cps := true } else
+      if (← thrAnswer x f).fmt != Noema.Ty.unit.fmt then refuse "call:thread-value" "a shared function that answers a value" else
+      let some hl := x.hLoc | refuse "call:heap-unthreaded" "a call of a shared function"
+      pure { expr := runMain app (B.var hl), comps := hcomp }
+    else
     match calleeArity x f with
     | some n =>
       let fv ← opTr x self
@@ -1528,6 +1721,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       -- the returned `&mut` is a place of the argument: its value is that place's
       pure { expr := ← readPlace x h, comps := [] }
     | none =>
+    match ← thrCallTr? x di targs args destTy with
+    | some p => pure p
+    | none =>
     -- a call resolved to the body of a closure: `Fn*::call*(&f, (a, b))`
     if di.kind == 30 && args.length == 2 then
       let sty ← opTy x (args.headD (.runtimeCheck 0))
@@ -1556,7 +1752,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let heapClos ← args.mapM fun o => do
         let ty ← opTy x o
         pure (match x.ty? (callableTy x ty) with
-          | some (.closure cd a) => closureKind? x.t cd a != some 1 && closureHeap x.t cd
+          | some (.closure cd a) => closureKind? x.t cd a != some 1 && (closureHeap x.t cd || closureThr x.t cd)
+          -- a function shared between threads, run on the calling thread (`thrBridge?`)
+          | some (.ref false _) => thrCallable x ty
           -- a pointer of a type that threads the heap is a heap-threading function too
           | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
           -- a cell operation as a function value (WG-6545)
@@ -1668,6 +1866,10 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         match ← modelCall x di (atys ++ [inputsTy]) destTy (es ++ [inp]) "" targs with
         | some e => return plain e
         | none => refuse "call:model-mismatch" (di.path ++ ": the stated input's model")
+      -- the blanket `impl<I: Iterator> IntoIterator for I` gives the iterator itself (`for _ in 0..n` keeps the range)
+      if di.path == "core::iter::traits::collect::{impl#0}::into_iter" && es.length == 1 &&
+          (atys.map (·.fmt)) == (destTy.toList.map (·.fmt)) then
+        return plain (es.headD (B.lit (.lit .unit)))
       let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es sfx targs else pure none
       match viaModel with
       | some e => pure (plain e)
@@ -1735,9 +1937,13 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
     pure (B.bind 3000001 e (arms.foldr (fun (c, j) acc => B.ite c j acc) jo))
   | .unwindResume | .unwindTerminate _ => pure (B.fail ret "unwind")
   | .return_ =>
-    match x.outLocals with
-    | [] => pure (B.var 0)
-    | os => pure (B.con (tupleName (os.length + 1)) (x.retTy :: x.outTys) 0 (B.var 0 :: os.map B.var))
+    let r : B := match x.outLocals with
+      | [] => B.var 0
+      | os => B.con (tupleName (os.length + 1)) (x.retTy :: x.outTys) 0 (B.var 0 :: os.map B.var)
+    -- in a thread computation the step ends by going on with the continuation
+    match x.thr, x.hLoc with
+    | true, some hl => pure (stepSome (B.app (B.var kVar) r) (B.var hl))
+    | _, _ => pure r
   | .unreachable => pure (B.fail ret "entered unreachable code")
   | .drop p target _ _ => do
     let ty ← placeTy x p
@@ -1772,15 +1978,27 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
       | some t => ((live.getD t 0) >>> l) % 2 == 0
       | none => true
     let plan ← callTr x func args res destTy (if dest.projs.isEmpty then some dest.loc else none) deadAfter
+    -- in a thread computation, a call of a thread computation ends the step: the rest of the block is a new step,
+    -- given the call's answer
+    let finish : B → Tr B := fun after => do
+      let blocked : B → B := fun e => match plan.block with
+        | some c => B.ite c stepNone e
+        | none => e
+      if !plan.cps then return blocked (B.bind 3000000 plan.expr after) else
+      let some hl := x.hLoc | refuse "call:heap-unthreaded" "a thread computation"
+      if !plan.comps.isEmpty then refuse "call:thread-inout" "a thread computation with in-out arguments" else
+      let some rt := destTy | refuse "call:thread-value" "result type"
+      pure (blocked (stepSome (B.app plan.expr (B.fnNamed 3000000 rt thrTy (thStep (B.fnNamed hl heapTy stepTy after))))
+        (B.var hl)))
     match target with
-    | none => pure (B.bind 3000000 plan.expr (B.fail ret "a call that does not return returned"))
+    | none => finish (B.fail ret "a call that does not return returned")
     | some t => do
       let j0 ← jump x live t
       let sy ← syncCells x args
       let j := sy j0
       if plan.comps.isEmpty then
         let w ← assignW x dest (B.var 3000000)
-        pure (B.bind 3000000 plan.expr (w j))
+        finish (w j)
       else
         -- the result is the tuple of the declared result and one value per in-out component
         let nms := (List.range (plan.comps.length + 1)).map (3000010 + ·)
@@ -1792,7 +2010,7 @@ def termTr (x : BCtx) (live : Array Nat) (ret : NTy) : TermKind → Tr B
         let inner : B := if dest.projs.isEmpty && !(x.backsOf.getD dest.loc []).isEmpty
           then (ws.flatten).foldr (fun w acc => w acc) (w0 j)
           else w0 ((ws.flatten).foldr (fun w acc => w acc) j)
-        pure (B.bind 3000000 plan.expr (B.caseOf (B.var 3000000) [(nms, inner)]))
+        finish (B.caseOf (B.var 3000000) [(nms, inner)])
   | .tailCall _ _ _ => refuse "term:tail-call"
   | .assert c expected msg target _ => do
     let e ← opTr x c
@@ -1834,7 +2052,12 @@ def blockDef (x : BCtx) (live : Array Nat) (ret : NTy) (b : Nat) : List Refusal 
     let errs := e1 ++ e2 ++ e3
     match tms, errs with
     | [t], [] =>
-      let inner : B := ws.foldr (fun w acc => w acc) t
+      let inner0 : B := ws.foldr (fun w acc => w acc) t
+      -- a block of a thread computation is one step: given its live locals and the continuation
+      let (inner, ret) : B × NTy := match x.thr, x.hLoc with
+        | true, some hl =>
+          (B.fnNamed kVar (thrKTy x.kArg) thrTy (thStep (B.fnNamed hl heapTy stepTy inner0)), .arrow (thrKTy x.kArg) [] thrTy)
+        | _, _ => (inner0, ret)
       let (dom, body) : NTy × B :=
         match ls, tys with
         | [], _ => (.unit, B.fn .unit ret inner x.effs)
@@ -1864,13 +2087,19 @@ def isFnKind (k : Nat) : Bool := k == 11 || k == 16 || k == 17 || k == 30
 def isConstKind (k : Nat) : Bool := k == 12 || k == 18 || k == 23 || k == 24
 
 /-- Translate one body into its definitions, with every refusal found. -/
-def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
+def translateBodyAt (t0 : TCtx) (b : Body) (path : String) (thr : Bool := false) : Out :=
   let t : TCtx := { t0 with fnBounds := t0.w.boundsFor t0.cv path b.generics.preds }
   let k := b.kind.val
+  -- the thread form of a named function is `<path>@thr` (a closure of a thread body has only its thread form)
+  let bpath := if thr && k != 30 then path ++ "@thr" else path
   let x0 : BCtx :=
-    { t, body := b, path, nTparams := b.generics.parentCount + b.generics.params.length,
+    { t, body := b, path := bpath, nTparams := b.generics.parentCount + b.generics.params.length,
       locals := b.locals.toArray, blocks := b.blocks.toArray, isClosure := k == 30,
-      effs := t0.w.effs.getD path [] }
+      effs := if thr then [] else t0.w.effs.getD path [], thr }
+  if thr && !(t0.w.effs.getD path []).isEmpty then
+    { refusals := [⟨"call:effect-thread", "a thread body that performs host effects"⟩] }
+  else if thr && isConstKind k then { refusals := [⟨"item:const-heap", path⟩] }
+  else
   if !(isFnKind k || isConstKind k) then
     { refusals := [⟨(if k == 14 || k == 15 then "item:static" else "item:coroutine-body" ), path⟩] }
   else
@@ -1880,11 +2109,20 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
       match x0.tyOf rt with
       | .error e => { refusals := [e] }
       | .ok ret0 =>
-        let isH := t.w.heapBodies.contains path
+        let isH := thr || t.w.heapBodies.contains path
         let hLoc : Option Nat := if isH then some x0.locals.size else none
+        -- a closure that runs on a thread gives nothing back through its environment: it is moved into the thread
+        -- (a spawned or scoped closure) or shared (`dyn Fn`); a write through a captured `&mut` is refused below
         let outParams := ((List.range b.argCount).map (· + 1)).filter fun l =>
+          !(thr && k == 30 && l == 1) &&
           match x0.locals[l]? with | some lc => isOutTy t lc.ty | none => false
-        let outLocals := outParams ++ (hLoc.toList)
+        let envInout : Bool := thr && k == 30 &&
+          (match (x0.locals[1]?).bind (fun lc => x0.ty? (match x0.ty? lc.ty with | some (.ref _ e) => e | _ => lc.ty)) with
+           | some (.closure _ a) => ((closureUpvars? t a).getD []).any (isOutTy t)
+           | _ => false)
+        if envInout then { refusals := [⟨"call:thread-inout", "a thread closure that captures a `&mut`"⟩] } else
+        -- a step of a thread takes the heap afresh: it is not passed from block to block
+        let outLocals := outParams ++ (if thr then [] else hLoc.toList)
         let guards := (List.range x0.locals.size).filter fun l =>
           match (x0.locals[l]?).bind (fun lc => x0.ty? lc.ty) with
           | some (.adt d _) => ((t.cv.def? d).map fun di => (guardDrop? di.path).isSome).getD false
@@ -1929,25 +2167,28 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
           let (e0, outTys) := collect (outLocals.map (localTy xh))
           let x : BCtx := { x0 with homes, fieldHomes, outLocals, outTys, retTy := ret0, hLoc, slots, carry, backsOf, pseudoBase := (if slots.isEmpty then 0 else pseudoBase) }
           let ret : NTy := match outTys with | [] => ret0 | _ => NTy.tuple (ret0 :: outTys)
-          let x := { x with retTy := ret0 }
-          let results := blocks.map (blockDef x live ret)
+          let x := { x with retTy := ret0, kArg := ret }
+          let results := blocks.map (blockDef x live (if thr then stepTy else ret))
           let errs := aliasErrs ++ e0 ++ results.flatMap (·.1)
           let defs := results.filterMap (·.2)
           let argLocals := (List.range b.argCount).map (· + 1)
           let (e4, atys) := collect (argLocals.map fun l => do pure (l, ← localTy x l))
           let entryArgs := (if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)]
               else if atys.isEmpty && hLoc.isSome then [(2000003, Noema.Ty.unit)] else atys) ++
-            (match hLoc with | some h => [(h, heapTy)] | none => [])
-          let entryTy := curryTy (entryArgs.map (·.2)) ret x.effs
+            (if thr then [(kVar, thrKTy ret)] else match hLoc with | some h => [(h, heapTy)] | none => [])
+          let entryRet := if thr then thrTy else ret
+          let entryTy := curryTy (entryArgs.map (·.2)) entryRet x.effs
           let allErrs := errs ++ e4 ++ (if isH && isConstKind k then [⟨"item:const-heap", path⟩] else [])
           match allErrs with
           | [] =>
-            let first := match jump x live 0 with | .ok j => j | .error _ => B.fail ret "bad entry"
-            let body : B := if isConstKind k then first else entryFn entryArgs ret first x.effs
+            let first := match jumpRaw x live 0 with
+              | .ok j => if thr then B.app j (B.var kVar) else j
+              | .error _ => B.fail entryRet "bad entry"
+            let body : B := if isConstKind k then first else entryFn entryArgs entryRet first x.effs
             let ty := if isConstKind k then ret else entryTy
             let closed := B.close body
             -- a local that is used where no value of it is live: an incomplete rule, refused rather than emitted
-            let all := (defName { kind := k, cls := 0, crate := t.cv.name, path, display := path },
+            let all := (defName { kind := k, cls := 0, crate := t.cv.name, path := bpath, display := path },
                 { params := x.nTparams, ty, body := closed : DefDecl }) :: defs
             if all.any (fun (_, d) => (d.body.fmt.splitOn "#1000000000").length > 1) then
               { refusals := [⟨"item:unbound-local", path⟩] }
@@ -1955,7 +2196,16 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
           | _ => { refusals := allErrs }
 
 def translateBody (t0 : TCtx) (b : Body) : Out :=
-  translateBodyAt t0 b ((t0.cv.def? b.def_).map (·.path) |>.getD "<unknown>")
+  let path := (t0.cv.def? b.def_).map (·.path) |>.getD "<unknown>"
+  -- a thread body (WG-6545): a closure is only a thread computation; a named function is translated both ways
+  if t0.w.thrBodies.contains path then
+    let o1 := translateBodyAt t0 b path true
+    if b.kind.val == 30 then o1 else
+    let o0 := translateBodyAt t0 b path false
+    match o0.refusals ++ o1.refusals with
+    | [] => { defs := o0.defs ++ o1.defs }
+    | rs => { refusals := rs }
+  else translateBodyAt t0 b path
 
 /-- The name of the promoted body `idx` of the body of the def `owner`: a nullary definition of its own. -/
 def promotedPath (t : TCtx) (owner : Nat) (idx : Nat) : Option String :=

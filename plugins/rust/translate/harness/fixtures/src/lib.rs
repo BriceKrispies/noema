@@ -896,3 +896,114 @@ pub fn slot_projection(x: u32, y: u32) -> u64 {
     s.cell.1 = s.cell.1.wrapping_add(1);
     slotted_sum(&s)
 }
+
+// Scoped threads (WG-6545): the constructs of nyn's worker pool.  Each answers the same on every interleaving, so the
+// reference machine runs it under several schedules (`corpus-run`) and the Rust build on real threads.
+use std::sync::atomic::AtomicUsize;
+use std::sync::OnceLock;
+
+/// A scope that spawns n threads, each adding to an atomic counter, then joins every handle.
+pub fn thread_scope_join(n: u32) -> u64 {
+    let n = (n % 6) as u64;
+    let c = AtomicU64::new(0);
+    std::thread::scope(|s| {
+        let mut hs = Vec::new();
+        for i in 0..n {
+            let c = &c;
+            hs.push(s.spawn(move || {
+                c.fetch_add(i + 1, Ordering::Relaxed);
+            }));
+        }
+        for h in hs {
+            let _ = h.join();
+        }
+    });
+    c.load(Ordering::Relaxed)
+}
+
+/// A work cursor: each call takes the next index (`fetch_add`) until they run out.
+struct Cursor {
+    next: AtomicUsize,
+}
+
+impl Cursor {
+    fn take(&self, count: usize) -> Option<usize> {
+        let index = self.next.fetch_add(1, Ordering::Relaxed);
+        (index < count).then_some(index)
+    }
+}
+
+/// Workers taking indices from one cursor, adding each index's value to a total.
+pub fn thread_cursor(workers: u32, count: u32) -> u64 {
+    let workers = (workers % 4 + 1) as usize;
+    let count = (count % 9) as usize;
+    let cursor = Cursor { next: AtomicUsize::new(0) };
+    let total = AtomicU64::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let (cursor, total) = (&cursor, &total);
+            s.spawn(move || {
+                while let Some(index) = cursor.take(count) {
+                    total.fetch_add((index * index + 1) as u64, Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    total.load(Ordering::Relaxed)
+}
+
+/// The pool's shape: a task shared between the workers as `dyn Fn + Sync`, run in place for one worker.
+fn run_pool(workers: usize, count: usize, task: &(dyn Fn(usize) + Sync)) {
+    if workers <= 1 || count <= 1 {
+        for index in 0..count {
+            task(index);
+        }
+        return;
+    }
+    let cursor = Cursor { next: AtomicUsize::new(0) };
+    std::thread::scope(|s| {
+        for _ in 0..workers.min(count) {
+            let cursor = &cursor;
+            s.spawn(move || {
+                while let Some(index) = cursor.take(count) {
+                    task(index);
+                }
+            });
+        }
+    });
+}
+
+/// One `OnceLock` slot per index, filled by the pool, read back in index order (a positional digest).
+pub fn thread_slots(workers: u32, count: u32) -> u64 {
+    let count = (count % 9) as usize;
+    let slots: Vec<OnceLock<u64>> = (0..count).map(|_| OnceLock::new()).collect();
+    run_pool((workers % 4 + 1) as usize, count, &|index| {
+        slots.get(index).into_iter().for_each(|slot| {
+            slot.get_or_init(|| (index * index + 7) as u64);
+        });
+    });
+    slots
+        .into_iter()
+        .map(OnceLock::into_inner)
+        .fold(0u64, |acc, v| acc.wrapping_mul(31).wrapping_add(v.unwrap_or(1000)))
+}
+
+/// n threads each locking a Mutex m times to increment it.
+pub fn thread_mutex(n: u32, m: u32) -> u64 {
+    let n = (n % 4) as u64;
+    let m = (m % 5) as u64;
+    let counter = Mutex::new(0u64);
+    std::thread::scope(|s| {
+        for _ in 0..n {
+            let counter = &counter;
+            s.spawn(move || {
+                for _ in 0..m {
+                    if let Ok(mut g) = counter.lock() {
+                        *g += 1;
+                    }
+                }
+            });
+        }
+    });
+    counter.into_inner().unwrap_or(0)
+}

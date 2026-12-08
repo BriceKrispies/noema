@@ -291,7 +291,14 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
         let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
         match lits with
         | some ls =>
-          let r := callFn P name ls 20000000 (w.heapBodies.contains (name.drop 5).toString)
+          let isH := w.heapBodies.contains (name.drop 5).toString
+          -- a body that runs threads answers the same under every schedule, or is reported (WG-6545)
+          let threads := isH && (match lib.reach w name with
+            | .ok names => names.any (fun n => (n.splitOn "scope@main").length > 1)
+            | .error _ => false)
+          let r := if !threads then callFn P name ls 20000000 isH else
+            let rs := corpusSchedules.map fun sc => callFn P name ls 20000000 true (heapWithSchedule sc)
+            if rs.all (· == rs.headD "") then rs.headD "" else "SCHEDULE-DEPENDENT " ++ "|".intercalate rs
           -- a definition that is missing is named (the first one the function reaches)
           let r := if r == "STUCK unknown definition" then
               match lib.reach w name with
@@ -320,8 +327,12 @@ def reachMissing (tsv : String) (files : List String) : IO UInt32 := do
     | _ => m) {}
   let mut miss : Std.HashMap String (Std.HashMap String Unit) := {}
   let mut bodies : Std.HashMap String Unit := {}
+  -- the owner of a block (`<path>::bbN`), and of a thread form (`<path>@thr`, WG-6545)
+  let ownerOf := fun (name : String) =>
+    let o := (name.splitOn "::bb").headD name
+    if o.endsWith "@thr" then (o.dropEnd 4).toString else o
   for (name, d) in lib.defs.toList do
-    let owner := (name.splitOn "::bb").headD name
+    let owner := ownerOf name
     let owner := if reached.contains owner then owner else name
     if reached.contains owner then
       for r in refsOf d.body do
@@ -332,7 +343,7 @@ def reachMissing (tsv : String) (files : List String) : IO UInt32 := do
   -- the reached definitions the kernel rejects for another reason than a missing model
   let mut bad : Array String := #[]
   for (name, d) in lib.defs.toList do
-    let owner := (name.splitOn "::bb").headD name
+    let owner := ownerOf name
     if reached.contains owner && !bodies.contains owner then
       match Noema.Check.infer P [] [] d.body with
       | .ok t => if t != d.ty then bad := bad.push s!"{name}: declared {d.ty} but body is {t}"
@@ -514,12 +525,28 @@ def localsCmd (path : String) (files : List String) : IO UInt32 := do
     | none => pure ()
     | some (cv, b) =>
       let t : TCtx := { w, cv }
-      for (lc, i) in b.locals.zipIdx do IO.println s!"local {i}: {showTy t 8 lc.ty}"
+      for (lc, i) in b.locals.zipIdx do
+        let kind := match cv.tys[lc.ty]? with
+          | some (.closure cd a) => s!" (closure kind {closureKind? t cd a})"
+          | _ => ""
+        IO.println s!"local {i}: {showTy t 8 lc.ty}{kind}"
       for (blk, i) in b.blocks.zipIdx do
         match blk.term.kind with
         | .call _ _ d _ _ _ (.item f a) =>
           IO.println s!"bb{i} call {((cv.def? f).map (·.path)).getD "?"} {(a.filterMap fun g => match g with | .ty ty => some (showTy t 6 ty) | _ => none)} -> local {d.loc}"
         | _ => pure ()
+  return 0
+
+/-- Type-check the library's definitions whose names contain `sub` (a debugging view). -/
+def tcCmd (sub : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let P := lib.program w
+  for (name, d) in lib.defs.toList do
+    if (name.splitOn sub).length > 1 then
+      match Noema.Check.infer P [] [] d.body with
+      | .ok t => if t != d.ty then IO.println s!"ILL {name}: declared {d.ty} but body is {t}" else IO.println s!"ok {name}"
+      | .error e => IO.println s!"ILL {name}: {(repr e).pretty 300}"
   return 0
 
 def main (args : List String) : IO UInt32 := do
@@ -547,6 +574,7 @@ def main (args : List String) : IO UInt32 := do
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "locals" :: path :: files => localsCmd path files
+  | "tc" :: sub :: files => tcCmd sub files
   | "threads" :: files => do
     -- the bodies translated as thread computations (`World.withThreads`)
     let w ← loadAll files

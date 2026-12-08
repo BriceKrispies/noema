@@ -209,3 +209,14 @@
           (None (Some (T2 (init (lam ((a T)) (ThStep (lam ((s2 S))
                                   (Some (T2 (f a k) (thr.put l s2 (arr.push (thr.get l s2) (T2 me a)))))))))
                           s))))))))))
+
+; ---------------------------------------------------------------------------------------------------------- iterators
+
+; Iterator::for_each(f) inside a thread, with f a thread computation (WG-6545): f runs on each item in turn, and each
+; of its steps may interleave with the other threads
+(def "std::iter::Iterator::for_each@thr" thr.for_each (S R T)
+  (-> (Iter T) (-> T (-> (-> unit (Thr S R)) (Thr S R))) (-> unit (Thr S R)) (Thr S R))
+  (lam (it f k)
+    (case (h.next it)
+      (Done (r) (k ()))
+      (Yield (a rest) (f a (lam ((u unit)) (thr.for_each rest f k)))))))
