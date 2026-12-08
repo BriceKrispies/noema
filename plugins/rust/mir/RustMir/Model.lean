@@ -1278,4 +1278,19 @@ def InstanceBody.dec : D InstanceBody := do
 
 instance : Dc InstanceBody.enc InstanceBody.dec where law := by rt [InstanceBody.enc, InstanceBody.dec]
 
+/-- An ADT projection record (`FORMAT.md` 5.9, version 5): the closed ADT type `ty` and the values of its declaration's
+alias slots at its arguments. -/
+structure AdtProj where
+  ty : Ix
+  slots : List Ix
+
+def AdtProj.enc (r : AdtProj) : ByteArray := lebE r.ty ++ listE lebE r.slots
+
+def AdtProj.dec : D AdtProj := do
+  let ty ← lebD
+  let slots ← listD lebD
+  pure { ty, slots }
+
+instance : Dc AdtProj.enc AdtProj.dec where law := by rt [AdtProj.enc, AdtProj.dec]
+
 end RustMir

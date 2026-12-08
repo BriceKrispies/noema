@@ -40,6 +40,8 @@ structure CV where
   callees : Array CalleeDef
   /-- The promoted bodies. -/
   promoted : Array PromotedBody
+  /-- The ADT projection records (FORMAT.md 5.9): the alias slots' values of closed ADT types. -/
+  adtProjs : Array AdtProj := #[]
 
 def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD "<invalid utf8>"
 
@@ -160,6 +162,53 @@ def tyMentions (tys : Array RustMir.Ty) (param : Bool) : Nat → Nat → Bool
       | .dyn ps => ps.any fun p => match p with | .trait _ a | .proj _ a _ => ga a | _ => false
       | _ => false
 
+/-- The alias slots met walking the type `ix` (FORMAT.md 5.9), after `acc`: an alias is a slot and is not entered;
+the type arguments of an ADT, fn item or closure, an element type, tuple elements and a fn pointer's types are. -/
+def slotWalk (tys : Array RustMir.Ty) : Nat → List Nat → Nat → List Nat
+  | 0, acc, _ => acc
+  | f + 1, acc, ix =>
+    let ga := fun (acc : List Nat) (as : List GArg) =>
+      as.foldl (fun acc g => match g with | .ty t => slotWalk tys f acc t | _ => acc) acc
+    match tys[ix]? with
+    | some (.alias _ _ _) => if acc.contains ix then acc else acc ++ [ix]
+    | some (.adt _ as) | some (.fnItem _ as) | some (.closure _ as) => ga acc as
+    | some (.array e _) | some (.slice e) | some (.pattern e) | some (.rawPtr _ e) | some (.ref _ e) =>
+      slotWalk tys f acc e
+    | some (.tuple ts) | some (.fnPtr _ _ _ ts) => ts.foldl (slotWalk tys f) acc
+    | _ => acc
+
+/-- The alias slots of an ADT's declaration, in the exporter's order (FORMAT.md 5.9): the distinct alias types of its
+fields, variants and fields in order.  They are extra type parameters of the ADT, after its own (`NAMING.md`). -/
+def declSlots (tys : Array RustMir.Ty) (a : AdtDef) : List Nat :=
+  a.variants.foldl (fun acc v => v.fields.foldl (fun acc fd => slotWalk tys 64 acc fd.ty) acc) []
+
+/-- The key of the closed ADT type `d<args>`, as `tyKey` renders it: the key of its projection record. -/
+def adtKey (defs : Array DefInfo) (tys : Array RustMir.Ty) (consts : Array RustMir.Const) (d : Nat)
+    (args : List GArg) : String :=
+  let ck := fun (c : Nat) => match consts[c]? with
+    | some (.value _ (.leaf _ b)) => toString b
+    | _ => "?"
+  let xs := args.filterMap fun a => match a with
+    | .lifetime => none
+    | .ty t => some (tyKey defs tys consts 64 t)
+    | .const c => some (ck c)
+  ((defs[d]?).map (·.path)).getD "?" ++ (if xs.isEmpty then "" else "<" ++ ",".intercalate xs ++ ">")
+
+/-- Does the type `ix` mention an ADT with alias slots (`slotted`, by path) at arguments that mention a parameter? -/
+def slottedAtParam (tys : Array RustMir.Ty) (pathOf : Nat → String) (slotted : Std.HashMap String Unit) :
+    Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    let ga := fun (as : List GArg) => as.any fun a => match a with | .ty t => slottedAtParam tys pathOf slotted f t | _ => false
+    match tys[ix]? with
+    | some (.adt d a) =>
+      (slotted.contains (pathOf d) && a.any (fun g => match g with | .ty t => tyMentions tys true 32 t | _ => false)) || ga a
+    | some (.fnItem _ a) | some (.closure _ a) => ga a
+    | some (.array e _) | some (.slice e) | some (.ref _ e) | some (.rawPtr _ e) | some (.pattern e) =>
+      slottedAtParam tys pathOf slotted f e
+    | some (.tuple ts) | some (.fnPtr _ _ _ ts) => ts.any (slottedAtParam tys pathOf slotted f)
+    | _ => false
+
 /-- The `generic_array` items whose model takes the array's length, read from the type argument `N`, as its first value
 argument (after the dictionaries): the length is a type in Rust and a value in the model (`NAMING.md`, "generic_array"). -/
 def gaLengthItems : List String :=
@@ -168,11 +217,22 @@ def gaLengthItems : List String :=
 /-- The generic items whose polymorphic translation cannot work, so their uses at concrete arguments call the
 monomorphised instances (`NAMING.md`): an item one of whose bodies (its own or a closure's) has a call that depends on a
 type parameter (resolution tag 3, other than a call of a closure parameter), a call of a `gaLengthItems` model at a
-parametric length, or a local of an alias type, and, to a fixed point, an item that calls such an item at
+parametric length, or a local of an alias type or of an ADT with alias slots at parametric arguments, and, to a fixed point, an item that calls such an item at
 arguments that mention its own type parameters.  By root path (`rootPath`). -/
 def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
   -- per body: its root, whether it needs instances itself, and the roots it calls at parameter-dependent arguments
   let mut info : Array (String × Bool × List String) := #[]
+  -- the ADTs with alias slots (FORMAT.md 5.9): a local of one at parametric arguments has no projection record
+  let mut slotted : Std.HashMap String Unit := {}
+  for c in cs do
+    let strs := c.strings.toArray
+    let defs := c.defs.toArray
+    let tys := c.types.toArray
+    for a in c.adts do
+      if !(declSlots tys a).isEmpty then
+        match defs[a.def_]? with
+        | some dr => slotted := slotted.insert (utf8 (strs.getD dr.path ByteArray.empty)) ()
+        | none => pure ()
   for c in cs do
     let strs := c.strings.toArray
     let defs := c.defs.toArray
@@ -182,7 +242,7 @@ def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
       | none => ""
     for b in c.bodies do
       let root := rootPath (pathOf b.def_)
-      let aliasLocal := b.locals.any fun l => tyMentions tys false 32 l.ty
+      let aliasLocal := b.locals.any fun l => tyMentions tys false 32 l.ty || slottedAtParam tys pathOf slotted 32 l.ty
       let mut direct := aliasLocal
       let mut calls : List String := []
       for blk in b.blocks do
@@ -243,7 +303,8 @@ def CV.ofCrate (c : Crate) (roots : Std.HashMap String Unit := {}) : CV :=
     adts, adtDefs := adts.map fun a => (defs.getD a.def_ none').path,
     impls := c.impls.toArray, traits := c.traits.toArray, bodies,
     bodyPaths := bodies.map fun b => (defs.getD b.def_ none').path,
-    callees := c.callees.toArray, promoted := c.promoted.toArray.map (fun pb => { pb with blocks := im.blocks pb.blocks }) }
+    callees := c.callees.toArray, promoted := c.promoted.toArray.map (fun pb => { pb with blocks := im.blocks pb.blocks }),
+    adtProjs := c.adtProjs.toArray }
 
 /-- A readable path of a standard item as every crate writes it: rustc prints `core::`, `alloc::` or `std::` for the
 same item depending on what the printing crate sees. -/
@@ -451,6 +512,10 @@ structure World where
   heapPtrs : Std.HashMap String Unit := {}
   /-- Unique paths of the workspace algebraic types the rules refuse (a body that mentions one is refused). -/
   badAdts : Std.HashMap String Unit := {}
+  /-- The number of alias slots of each ADT that has some, by path (FORMAT.md 5.9). -/
+  adtSlotCount : Std.HashMap String Nat := {}
+  /-- The ADT projection records of every crate, by the closed type's key (`adtKey`): the crate and the slots' types. -/
+  adtProj : Std.HashMap String (Nat × List Nat) := {}
   /-- Promoted bodies by owner path and index (`<path>#<index>`). -/
   promotedAt : Std.HashMap String Loc := {}
   /-- Callee records by unique path of the callee. -/
@@ -626,8 +691,14 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
       match cv.defs[pb.owner]? with
       | some di => m.insert (di.path ++ "#" ++ toString pb.index) ⟨ci, i⟩
       | none => m) m) {}
+  let slotCount := cvs.foldl (fun (m : Std.HashMap String Nat) cv =>
+    (cv.adts.zip cv.adtDefs).foldl (fun m (a, p) =>
+      let k := (declSlots cv.tys a).length
+      if k == 0 then m else m.insert p k) m) {}
+  let adtProj := (cvs.zipIdx).foldl (fun (m : Std.HashMap String (Nat × List Nat)) (cv, ci) =>
+    cv.adtProjs.foldl (fun m r => m.insert (tyKey cv.defs cv.tys cv.consts 64 r.ty) (ci, r.slots)) m) {}
   { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h, heapCalls := info,
-    stdDisplay := disp, calleeRec := callees, promotedAt := proms }
+    stdDisplay := disp, calleeRec := callees, promotedAt := proms, adtSlotCount := slotCount, adtProj }
 
 /-- The closure bounds in force in the definition at `path` of crate `cv`: its own where-clauses and those of every
 enclosing item (function, impl, trait) in the same crate. -/

@@ -34,6 +34,8 @@ structure TCtx where
   instances : Std.HashMap String Unit := {}
   /-- The closure bounds of the definition being translated (`F: FnMut(A) -> B`), see `fnBoundsOf`. -/
   fnBounds : List FnBound := []
+  /-- In an ADT's declaration, its alias slots (type index) and the type variable each is (FORMAT.md 5.9). -/
+  aliasVars : List (Nat × Nat) := []
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -395,7 +397,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           let ts ← match gargsTr c fuel a with
             | .error e => if e.name == "type:mut-reference" then refuse e.name (di.path ++ "<&mut " ++ e.detail ++ ">") else .error e
             | .ok ts => pure ts
-          pure (.adt (defName di) ts)
+          pure (.adt (defName di) (ts ++ (← slotArgsTr c fuel d a di.path)))
       | .foreignTy _ => refuse "type:foreign"
       | .str => pure .str
       | .array e _ => do pure (.array (← tyTr c fuel e))
@@ -468,7 +470,10 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         -- a `&mut` element is the value of its referent, as a field of a struct is (the in-out rules, `Census.adtDecl`)
         let r ← ts.mapM (valTyIx c fuel)
         pure (NTy.tuple r)
-      | .alias k d _ => refuse "type:assoc-projection" (toString k.val ++ " " ++ (((c.cv.def? d).map (·.path)).getD "?"))
+      | .alias k d _ =>
+        match c.aliasVars.lookup ix with
+        | some v => pure (.tvar v)
+        | none => refuse "type:assoc-projection" (toString k.val ++ " " ++ (((c.cv.def? d).map (·.path)).getD "?"))
       | .param i _ =>
         match c.fnBounds.find? (·.param == i) with
         | none => pure (.tvar i)
@@ -704,6 +709,23 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
         if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
         else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
       else pure none
+
+/-- The values of an ADT's alias slots at the closed arguments `a`, its extra type arguments (FORMAT.md 5.9, `NAMING.md`):
+from the projection record of `d<a>`, translated in the crate that wrote it. -/
+def slotArgsTr (c : TCtx) : Nat → Nat → List GArg → String → Tr (List NTy)
+  | 0, _, _, _ => refuse "type:too-deep"
+  | fuel + 1, d, a, path =>
+    match c.w.adtSlotCount.get? path with
+    | none => pure []
+    | some k =>
+      let key := adtKey c.cv.defs c.cv.tys c.cv.consts d a
+      match c.w.adtProj.get? key with
+      | none => refuse "type:assoc-projection" (path ++ " at " ++ key)
+      | some (ci, vs) =>
+        if vs.length != k then refuse "type:assoc-projection" (path ++ ": " ++ toString vs.length ++ " slot values for " ++ toString k ++ " slots") else
+        match c.w.crates[ci]? with
+        | none => refuse "type:unbound" "projection record"
+        | some cv2 => tysTr { c with cv := cv2, fnBounds := [], aliasVars := [] } fuel vs
 
 def sigTr (c : TCtx) (fuel : Nat) (tys : List Nat) : Tr NTy := sigTrOut c fuel tys []
 end

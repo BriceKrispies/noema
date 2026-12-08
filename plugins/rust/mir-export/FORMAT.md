@@ -37,7 +37,7 @@ every blob that breaks a rule below. Every blob under `work/out/` decodes with i
 
 ```
 magic        4 bytes  "NMRX"
-version      u8       4
+version      u8       5
 crate_name   str
 crate_type   str      "lib", "bin", ...
 edition      str      "2021", ...
@@ -57,8 +57,10 @@ bodies       count, then body records (section 5)
 promoted     count, then promoted-body records (section 5.6)
 callees      count, then callee records (section 5.7)
 instances    count, then instance records (section 5.8; version 4)
+adt_projs    count, then ADT projection records (section 5.9; version 5)
 ```
-The file ends after the last instance record; trailing bytes are refused.
+The file ends after the last ADT projection record; trailing bytes are refused. Version 5 is version 4 with the
+`adt_projs` section added; a reader of version 5 refuses a version-4 blob by name (re-export it).
 
 ## 3. Shared pieces
 
@@ -387,6 +389,27 @@ Inside an instance body every call is resolved in the empty typing environment, 
 Promoted constants keep naming the generic owner's promoted bodies (5.6). Records are sorted by the unique path
 of `def`, then by the debug rendering of `args`. The census reports the number as `sizes.instances`.
 
+### 5.9 ADT projection records (`adt_projs`, version 5)
+An ADT whose declaration names an associated type of its parameters (`buffer: BlockBuffer<T::BlockSize,
+T::BufferKind>`) has field types that only a concrete argument list resolves. Its **alias slots** are the distinct
+alias types of its declaration, in order of first occurrence: the variants and their fields in order, each declared
+field type walked pre-order, where an alias type is a slot and is not entered; the type arguments of an ADT, fn item or
+closure, the element of an array, slice, pattern type, raw pointer or reference, the elements of a tuple, and a fn
+pointer's inputs then its output are entered; no other type is.
+
+For every type `Adt(d, args)` in the types table whose `args` mention no parameter or alias, whose `d` is local or
+ingest (section 7), and whose declaration has at least one slot, a record gives each slot's value at `args`, normalised
+in the empty typing environment (regions erased):
+```
+ty      ty      the ADT type (index into types)
+count   n       the number of slots
+slot    ty      per slot, in slot order, its value
+```
+Records are written after every other section has interned its types, and the types table is visited in index order,
+the types the records add included, to a fixed point; records are in the order of their `ty`. A type whose slots do not
+normalise is counted (`sizes.adt_projections_unnormalisable`) and has no record. The census reports the number as
+`sizes.adt_projections`. A consumer treats the slots as extra type parameters of the ADT, after its own.
+
 ## 6. Census (`<crate>.<type>.census.json`)
 One JSON object, keys sorted as written below; all lists are in deterministic order.
 
@@ -437,7 +460,12 @@ or every crate whose name starts with `nyn_` when it is unset. Any item of anoth
 is any item in an extern block.
 Model crates are the crates named in `NOEMA_MODEL_CRATES` (comma separated, underscore names): third-party crates
 whose items are library models of the trusted base, with agreement tests against the crate itself (`generic_array`,
-WG-6519). Their items are `std_model` (reason `model_crate`) and their generic items get no instances (section 5.8). The lists are heuristics for sizing the library-model work; each
+WG-6519). Their items are `std_model` (reason `model_crate`) and their generic items get no instances (section 5.8).
+Model items are the unique paths named in `NOEMA_MODEL_ITEMS` (comma separated): single items of a workspace crate
+that are library models of the trusted base (`block_buffer`'s `split_blocks` and `sha2::sha256::compress256`, which
+reinterpret a byte slice as a slice of blocks by pointer; WG-6519). They are `std_model` (reason `model_item`) in every
+crate, their own included; their bodies and their closures' bodies are not written (a callee record is), and they get
+no instances. The lists are heuristics for sizing the library-model work; each
 classified item is listed with its path in the census, so a wrong class is visible.
 
 ## 8. Running it

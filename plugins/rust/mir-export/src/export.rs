@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 pub const MAGIC: &[u8; 4] = b"NMRX";
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 
 /// At most this many monomorphised instances per crate (FORMAT.md 5.8); more are counted, not written.
 const INSTANCE_CAP: usize = 20000;
@@ -205,6 +205,26 @@ fn is_model_crate(name: &str) -> bool {
     model_crates().iter().any(|m| m == name)
 }
 
+/// The items named in `NOEMA_MODEL_ITEMS` (comma separated unique paths): single items of a workspace crate that are
+/// library models of the trusted base (the pointer casts of `block_buffer` and `sha2`, WG-6519).  They are
+/// `std_model` (reason `model_item`) everywhere, their own crate included; their bodies, and their closures', are
+/// not written, and they get no instances.
+pub fn model_items() -> &'static [String] {
+    static M: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| {
+        std::env::var("NOEMA_MODEL_ITEMS")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect()
+    })
+}
+
+fn is_model_item(path: &str) -> bool {
+    model_items().iter().any(|m| path == m || (path.starts_with(m.as_str()) && path[m.len()..].starts_with("::{")))
+}
+
 fn class_name(c: u8) -> &'static str {
     match c {
         0 => "local",
@@ -316,6 +336,9 @@ impl<'tcx> Ex<'tcx> {
     }
 
     fn classify(&self, def: DefId, display: &str, kind: u8) -> (u8, &'static str) {
+        if !model_items().is_empty() && is_model_item(&self.unique_path(def)) {
+            return (CLASS_STD, "model_item");
+        }
         if def.krate == LOCAL_CRATE {
             return (CLASS_LOCAL, "this_crate");
         }
@@ -1931,6 +1954,50 @@ impl<'tcx> rustc_middle::mir::visit::Visitor<'tcx> for TyCollect<'tcx> {
     }
 }
 
+/// The alias slots of an ADT's declaration (FORMAT.md 5.9): its distinct alias types, in order of first occurrence,
+/// walking the variants and their fields in order, each declared field type pre-order (an alias is a slot and is not
+/// entered; the type arguments of an ADT, fn item or closure, the element of an array, slice, pattern, pointer or
+/// reference, the elements of a tuple, and a fn pointer's inputs then output are entered; nothing else is).
+fn alias_slots<'tcx>(tcx: TyCtxt<'tcx>, d: DefId) -> Vec<Ty<'tcx>> {
+    fn walk<'tcx>(t: Ty<'tcx>, out: &mut Vec<Ty<'tcx>>) {
+        match t.kind() {
+            TyKind::Alias(..) => {
+                if !out.contains(&t) {
+                    out.push(t);
+                }
+            }
+            TyKind::Adt(_, a) | TyKind::FnDef(_, a) | TyKind::Closure(_, a) => {
+                for g in a.iter() {
+                    if let GenericArgKind::Type(x) = g.kind() {
+                        walk(x, out);
+                    }
+                }
+            }
+            TyKind::Array(e, _) | TyKind::Slice(e) | TyKind::Pat(e, _) | TyKind::RawPtr(e, _) | TyKind::Ref(_, e, _) => {
+                walk(*e, out)
+            }
+            TyKind::Tuple(ts) => {
+                for x in ts.iter() {
+                    walk(x, out);
+                }
+            }
+            TyKind::FnPtr(st, _) => {
+                for x in st.skip_binder().inputs_and_output.iter() {
+                    walk(x, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for v in tcx.adt_def(d).variants() {
+        for f in &v.fields {
+            walk(tcx.type_of(f.did).instantiate_identity(), &mut out);
+        }
+    }
+    out
+}
+
 /// Does the item need monomorphisation?  A closure does when the function it is written in does (its own synthetic
 /// parameters do not count).
 fn needs_mono<'tcx>(tcx: TyCtxt<'tcx>, d: DefId) -> bool {
@@ -1968,6 +2035,11 @@ fn mono_refs<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, out: &mut Vec<ty::Insta
             let ty::InstanceKind::Item(d) = inst.def else { continue };
             let cname = tcx.crate_name(d.krate).to_string();
             if STD_CRATES.contains(&cname.as_str()) || is_model_crate(&cname) || tcx.is_foreign_item(d) {
+                continue;
+            }
+            if !model_items().is_empty()
+                && is_model_item(&format!("{}{}", cname, tcx.def_path(d).to_string_no_crate_verbose()))
+            {
                 continue;
             }
             if !matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn | DefKind::Closure) {
@@ -2078,7 +2150,7 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
             }
             _ => {}
         }
-        if keys.contains(&d) {
+        if keys.contains(&d) && !is_model_item(&p) {
             bodies.push((p, d));
         }
     }
@@ -2461,6 +2533,70 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
     *ex.cen.items.entry("foreign_items").or_insert(0) = foreign.len() as u64;
     *ex.cen.items.entry("bodies").or_insert(0) = bodies.len() as u64;
 
+    // ---- ADT projection records (FORMAT.md 5.9): for every closed type of an ADT of the workspace whose declaration
+    // has alias slots, the slots' values at its arguments.  Written last, so the types they intern come last; the
+    // types are visited in index order, the new ones too, to a fixed point.
+    let mut projw = W::default();
+    {
+        let env = ty::TypingEnv::fully_monomorphized();
+        let mut recs: Vec<(u32, Vec<u32>)> = Vec::new();
+        let mut slots_of: HashMap<DefId, Vec<Ty<'tcx>>> = HashMap::new();
+        let mut unnorm = 0u64;
+        let mut next = 0usize;
+        while next < ex.ty_cache.len() {
+            let mut inv: Vec<(u32, Ty<'tcx>)> = ex.ty_cache.iter().map(|(t, i)| (*i, *t)).filter(|(i, _)| *i as usize >= next).collect();
+            inv.sort_by_key(|(i, _)| *i);
+            let upto = ex.ty_cache.len();
+            for (ix, t) in inv {
+                let TyKind::Adt(adef, args) = t.kind() else { continue };
+                if args.has_param() || args.has_infer() || args.has_escaping_bound_vars() || args.has_aliases() {
+                    continue;
+                }
+                let d = adef.did();
+                let (cls, _) = ex.classify(d, "", 1);
+                if cls != CLASS_LOCAL && cls != CLASS_INGEST {
+                    continue;
+                }
+                let slots = slots_of.entry(d).or_insert_with(|| alias_slots(tcx, d)).clone();
+                if slots.is_empty() {
+                    continue;
+                }
+                let mut vals = Vec::new();
+                let mut ok = true;
+                for sl in &slots {
+                    let inst = ty::EarlyBinder::bind(*sl).instantiate(tcx, args);
+                    match tcx.try_normalize_erasing_regions(env, inst) {
+                        Ok(v) => vals.push(v),
+                        Err(_) => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if !ok {
+                    unnorm += 1;
+                    continue;
+                }
+                ex.cur_item = format!("{:?}", t);
+                let vix: Vec<u32> = vals.iter().map(|v| ex.ty(*v)).collect();
+                recs.push((ix, vix));
+            }
+            next = upto;
+        }
+        projw.n(recs.len());
+        for (ix, vs) in &recs {
+            projw.n(*ix as usize);
+            projw.n(vs.len());
+            for v in vs {
+                projw.n(*v as usize);
+            }
+        }
+        ex.cen.sizes.insert("adt_projections", recs.len() as u64);
+        if unnorm > 0 {
+            ex.cen.sizes.insert("adt_projections_unnormalisable", unnorm);
+        }
+    }
+
     // ---- assemble
     let mut blob = W::default();
     blob.b.extend_from_slice(MAGIC);
@@ -2490,6 +2626,7 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
     blob.b.extend_from_slice(&promoted.b);
     blob.b.extend_from_slice(&calw.b);
     blob.b.extend_from_slice(&instw.b);
+    blob.b.extend_from_slice(&projw.b);
 
     let sizes = &mut ex.cen.sizes;
     sizes.insert("blob_bytes", blob.b.len() as u64);

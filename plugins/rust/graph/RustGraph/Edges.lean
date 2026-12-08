@@ -178,10 +178,12 @@ def mentioned (st : LState) (tyIdx : Nat) : Array Nat :=
   let (_, a) := (mentionF st 100000 .kTy tyIdx).run {}
   a.defs
 
-/-- The def an item's uses are not about: a promoted body is of its owner, an instance of its generic item. -/
+/-- The def an item's uses are not about: a promoted body is of its owner, an instance of its generic item, an ADT
+projection record of its ADT. -/
 def ownKey (kind : Nat) (key : String) : String :=
   if kind == 6 then (key.splitOn "::{promoted#").headD key
-  else if kind == 8 then (key.splitOn "::{instance#").headD key else key
+  else if kind == 8 then (key.splitOn "::{instance#").headD key
+  else if kind == 9 then (key.splitOn "::{adtproj#").headD key else key
 
 def sortStrs (a : Array String) : Array String := a.qsort (· < ·)
 

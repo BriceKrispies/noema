@@ -169,7 +169,7 @@ def crateObjects (c : RustMir.Crate) : Except String (List (ObjId × SemObject) 
   let calleeObj : ObjId × SemObject :=
     (RustMir.calleeGroupId cname, .value ⟨RustMir.calleeGroupTy, RustMir.CalleeGroup.toD c.callees⟩)
   let instObj : ObjId × SemObject :=
-    (RustMir.instanceGroupId cname, .value ⟨RustMir.instanceGroupTy, RustMir.InstanceGroup.toD c.instances⟩)
+    (RustMir.instanceGroupId cname, .value ⟨RustMir.instanceGroupTy, RustMir.InstanceGroup.toD c.instances c.adtProjs⟩)
   let mut order : Array String := #[]
   let mut groups : Std.HashMap String (Array (Nat × RustMir.Body)) := {}
   let mut n := 0
@@ -278,7 +278,7 @@ def headValues (sv : Server) (pre : String) : Except String (List (String × Dat
 
 /-- Every stored crate: its tables and its bodies in blob order. -/
 def storedCrates (sv : Server) : Except String (List (String × RustMir.Tables × List RustMir.Body × List RustMir.PromotedBody × List RustMir.CalleeDef ×
-    List RustMir.InstanceBody)) := do
+    (List RustMir.InstanceBody × List RustMir.AdtProj))) := do
   let tables ← headValues sv "rust.mir.crate:"
   let groups ← headValues sv "rust.mir.bodies:"
   tables.mapM fun (id, d) => do
@@ -337,7 +337,7 @@ def verify (c : Cfg) : IO UInt32 := do
   let mut bad : Array String := #[]
   let mut bytes := 0
   for (cname, t, bodies, proms, cals, insts) in crates do
-    let out := RustMir.encode (t.toCrate bodies proms cals insts)
+    let out := RustMir.encode (t.toCrate bodies proms cals insts.1 insts.2)
     let file := c.blobs ++ "/" ++ cname ++ ".lib.nmrx"
     let raw ← try (some <$> IO.FS.readBinFile file) catch _ => pure none
     match raw with
