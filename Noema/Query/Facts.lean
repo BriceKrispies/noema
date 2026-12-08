@@ -13,7 +13,8 @@ unknown <rel> <src> <hint> <reason> <path> <site>
 * `path` is the file's path in the ingested repository; `site` is `SL:SC-EL:EC` (lines and columns from 1) or `bLO-HI`
   (byte offsets into the file's bytes, `HI` excluded; columns are then counted in bytes).
 * `src` is a construct name `<dialect>:<key>`, or `@enclosing`: the innermost construct, of any dialect, whose layer-1
-  node in `path` holds the site.  A site that no construct holds is refused, not dropped.
+  node in `path` holds the site.  A site that no construct holds (a `const`, a field attribute, top-level code) has the file itself as its source, `file:<path>`:
+  the fact keeps its place and is not dropped.
 
 `resolve` turns a line into a `Fact`: the site is checked against the stored file (it must exist in layer 1), byte
 ranges become lines and columns, `@enclosing` becomes a name.  Pure; the caller supplies the file's bytes.
@@ -129,7 +130,7 @@ def resolve (ix : Index) (siteId : String → String) (bytes : String → Option
     if r.src == "@enclosing" then
       match ix.enclosing r.path sl sc el ec with
       | some c => pure c.name
-      | none => throw s!"{r.path}:{sl}:{sc}: no construct holds this site (src @enclosing)"
+      | none => pure ("file:" ++ r.path)
     else pure r.src
   if r.unknown then pure (.unknown r.rel src r.x r.y a) else pure (.edge r.rel src r.x r.y a)
 
