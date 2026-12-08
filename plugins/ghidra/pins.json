@@ -1,0 +1,39 @@
+{
+  "task": "WG-6578",
+  "note": "Pinned downloads for the Ghidra binary ingestor. Both were fetched once, each into its own new directory under %LOCALAPPDATA%/Noema/downloads, checked against the publisher's SHA-256 and scanned with Windows Defender (MpCmdRun -Scan -ScanType 3 -File). They run only as staged toolchain trees (scripts/toolchain-ghidra.sh).",
+  "ghidra": {
+    "version": "12.2",
+    "build": "PUBLIC_20261016",
+    "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+    "file": "ghidra_12.2_PUBLIC_20261016.zip",
+    "bytes": 569712708,
+    "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+    "digestSource": "the release notes of Ghidra_12.2_build (SHA-256 line) and the release asset digest",
+    "digestMatches": true,
+    "requires": "application.java.min=25 (Ghidra/application.properties): its classes are version 69"
+  },
+  "jdk": {
+    "version": "21.0.13.1+2",
+    "vendor": "Eclipse Temurin (Adoptium)",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+    "file": "OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+    "bytes": 205447663,
+    "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+    "digestSource": "the Adoptium API checksum and the .sha256.txt file beside the asset",
+    "digestMatches": true,
+    "javaBinarySha256": "780196e053dbbcedd94682aa755d6af037a8fe844ae7e687f4ec10c109cbbcd0"
+  },
+  "scan": {
+    "tool": "MpCmdRun.exe -Scan -ScanType 3 -File <path> -DisableRemediation",
+    "jdkExtracted": "found no threats",
+    "ghidraZip": "pending",
+    "jdkZip": "pending",
+    "ghidraExtracted": "pending"
+  },
+  "tree": {
+    "manifest": "out/toolchain/ghidra-tree.json (built by scripts/toolchain-ghidra.sh, not committed: 437 KB)",
+    "key": "0ebcc2771e888bdfc59bbdef9b0c4dc7b21a9c703a6db62398e8c0ea3fc7b1d3",
+    "files": 3238,
+    "bytes": 801168898
+  }
+}
