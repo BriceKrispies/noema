@@ -1,6 +1,13 @@
 ;; block_buffer 0.10.4 and sha2 0.10.9: the two items that reinterpret a byte slice as a slice of blocks by pointer
 ;; (WG-6519, NAMING.md "Model items").  The export names them in NOEMA_MODEL_ITEMS; every other item of the two crates is
 ;; translated from source.  Agreement: harness/specs_sha2.py, against the crates themselves.
+;;
+;; Stated assumption (WG-6519): the compress256 model replaces both of sha2's backends, the portable `soft` one and the
+;; x86 SHA-extension one, which compute the same function; sha2 picks one at run time (cpufeatures `shani_cpuid`), and
+;; that choice is not reached, so it is no input of the translated program.  On the machine that ran the 67 agreement
+;; cases (Intel Core i7-8700K) `shani_cpuid` is false (no SHA extensions; checked with cpufeatures 0.2.17 and
+;; `is_x86_feature_detected!("sha")`), so the crate used the `soft` backend there; the SHA-extension backend is not
+;; exercised by this agreement.
 
 ;; `Eager::split_blocks::<N>(data)`: the whole blocks of length N (the length read from `N`), then the tail.
 (def h.blocks_of () (-> (array u8) int int (array (array u8)) (array (array u8)))
