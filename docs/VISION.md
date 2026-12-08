@@ -133,6 +133,40 @@ shape:
   rule applied to ingestion: a construct that is hard to ingest shows a gap in Noema's design, and the gap
   is fixed there.
 
+## Composing and synthesising software (owner decision, 2026-12-08, WG-6612)
+
+The direction for building new software from what the store holds is the recommended architecture of
+`docs/proposals/composition-synthesis.md` §7, from the second design round (WG-6612; proposals
+`composition-a.md`, `-b.md`, `-c.md`). The aim is to build software with as little genuinely new semantic
+information as possible, keeping every guarantee. In summary:
+
+- **No privileged unit.** There is no seed, kit, chassis, framework or module construct. A component is any
+  typed definition that takes what it needs as parameters. Pipelines, actors, feedback loops, undo history,
+  adapters, frameworks and chassis are ordinary store definitions with their laws, found by discovery and
+  reused by reference. No application category or runtime model is privileged: stateful and interactive
+  software is a pure step function whose effects are returned as data and filtered by the gate.
+- **The composition algebra is the kernel's own term formers.** Effects appear only at the host boundary and
+  in ingested code. Extraction and composition are one transformation read in two directions (lift / bind).
+  The other transformations are abstract, generalise, specialise, embed, separate policy and translate. Each
+  has a theorem proved once or a per-use certificate.
+- **The construction loop:** state the goal as typed holes with contracts, examples and authority and resource
+  bounds; discover candidates, cheapest key first; plan a composition with holes; recurse and synthesise only
+  where nothing matches; commit one checked transaction. Indexes are derived and untrusted: every candidate is
+  confirmed by obligations, never by the index. Extraction runs the same loop backwards over ingested code.
+  The ingested translation stays the definition of record for reproducing the source; extracted forms sit
+  beside it for new work.
+- **The measure** is the canonical bits a construction authors. A reference to an existing object costs only
+  the bits needed to choose it among the type-fitting candidates, and derived objects and names are free.
+  Evidence, the trust ledger and decoder additions are reported beside the figure, never hidden in it (§7.1).
+- **Soundness first.** The function equivalence statement checked at commit is vacuous today (WG-6614), and
+  propositions are not type-checked (WG-6615). Both are fixed before Lean evidence is accepted for commit
+  obligations; this is the order of §8 of the synthesis.
+- **Owner decisions still apply item by item.** Adopting the direction does not by itself approve the kernel,
+  trusted-base or acceptance-changing items (the equivalence and proposition fixes, Lean evidence for
+  obligations, effect-row variables, new rewrite rules). Each is proposed with its evidence before it is built,
+  as listed in §9 of the synthesis. The seed-chassis round (WG-6611) is superseded where §10 says so; its
+  "seed" for a reusable unit is not adopted, and VISION's seeds (above) keep their meaning.
+
 ## How the current work fits
 
 - **WG-6230, the nyn port:** the first complete instance, one language and one large program. Noema
