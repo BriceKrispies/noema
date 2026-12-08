@@ -298,6 +298,7 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
         let lits := (ps.zip toks).mapM fun (p, t) => parseLit p t
         match lits with
         | some ls =>
+          let t0 ← IO.monoMsNow
           let isH := w.heapBodies.contains (name.drop 5).toString
           -- a body that runs threads answers the same under every schedule, or is reported (WG-6545)
           let threads := thrOf.getD i.toNat! false
@@ -311,6 +312,9 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
               | .ok _ => r
             else r
           outLines := outLines.push s!"{i} {" ".intercalate toks} => {r}"
+          -- a slow case is named on stderr (the comparison reads stdout only)
+          let t1 ← IO.monoMsNow
+          if t1 - t0 > 5000 then IO.eprintln s!"slow case: {i} {name} {" ".intercalate toks}: {t1 - t0} ms"
         | none => outLines := outLines.push s!"{i} {" ".intercalate toks} => BADTOKEN"
       | none => pure ()
     | _ => pure ()
