@@ -6,7 +6,7 @@
 #
 # Environment:
 #   DOWNLOADS  the downloads folder (default $LOCALAPPDATA/Noema/downloads), holding the two extracted trees
-#              ghidra-12.2-extracted/ghidra_12.2_PUBLIC and temurin-21.0.13.1-extracted/jdk-21.0.13.1+2
+#              ghidra-12.2-extracted/ghidra_12.2_PUBLIC and temurin-25.0.5.1-extracted/jdk-25.0.5.1+2
 #              (pins.json records their download hashes; nothing here downloads)
 #   NOEMA      the noema executable (default .lake/build/bin/noema.exe)
 #
@@ -19,7 +19,7 @@ cd "$(dirname "$0")/../../.."
 NOEMA="${NOEMA:-.lake/build/bin/noema.exe}"
 DL="${DOWNLOADS:-$LOCALAPPDATA/Noema/downloads}"
 G="$DL/ghidra-12.2-extracted/ghidra_12.2_PUBLIC"
-J="$DL/temurin-21.0.13.1-extracted/jdk-21.0.13.1+2"
+J="$DL/temurin-25.0.5.1-extracted/jdk-25.0.5.1+2"
 [ -d "$G" ] && [ -d "$J" ] || { echo "missing the extracted downloads under $DL" >&2; exit 1; }
 mkdir -p out/toolchain
 "$NOEMA" toolchain manifest jdk/bin/java.exe \

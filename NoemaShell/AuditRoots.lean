@@ -94,6 +94,9 @@ import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import GhidraPlugin.Export
+import GhidraPlugin.Layer2
+import GhidraPlugin.Translate
 
 /-!
 # Audit roots (WG-6273)
