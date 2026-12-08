@@ -17,7 +17,8 @@ NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "corpus/dotnet"]
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
-                                                      "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv")]
+                                                      "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
+                                                      "Tools.cases.tsv", "Render.cases.tsv", "SplitTopLevel.cases.tsv", "RetiredToolRule.Apply.cases.tsv")]
 EXTRA = ["corpus/db/schema.sql"]
 TOOLS = "out/csharp/tools.jsonl"
 REV = 2

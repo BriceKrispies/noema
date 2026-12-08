@@ -1,0 +1,9 @@
+#target Quarry.Rules Quarry.Rules.RetiredToolRule Apply instance
+1	S:	h:R:
+2	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0
+3	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:1	h:i:0
+4	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:1	h:i:4	h:b:1
+5	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:1	h:i:1	h:b:0
+6	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0;Id=i:2|Name=s:6c61746865|ToolClass=i:1|Retired=b:1;Id=i:3|Name=s:736177|ToolClass=i:0|Retired=b:1	h:i:2	h:b:1	h:i:0
+7	S:	h:R:Id=i:5|Name=s:61|ToolClass=i:0|Retired=b:1;Id=i:6|Name=s:62|ToolClass=i:2|Retired=b:1	h:i:7	h:b:1	h:i:9	h:b:1
+8	S:	h:R:Id=i:7|Name=s:69742773|ToolClass=i:1|Retired=b:1	h:i:1	h:b:1

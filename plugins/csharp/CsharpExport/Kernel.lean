@@ -66,6 +66,9 @@ inductive E where
   | effect (kind : String) (async : Bool) (args : List E)
   | await (e : E)
   | matchArms (scrut : E) (pats : List Pat) (vals : List E)
+  | coalesce (a b : E)
+  | callFn (doc : String) (args : List E)
+  | hof (kind : String) (src : E) (x : String) (body : E)
   deriving Inhabited
 
 /-- Statements. -/
@@ -93,10 +96,20 @@ inductive Fail where
   | thrown (name : String)
   | stuck (msg : String)
 
+/-- A translated member the body calls: its parameters, its body, whether it is a constructor (its result is `this`)
+and whether it is `async` (its result is a completed task). -/
+structure FnDef where
+  params : List String
+  body : S
+  ctor : Bool
+  isAsync : Bool
+
 structure St where
   env : Env
   host : List V
   trace : List String
+  fns : List (String × FnDef) := []
+  facts : List (String × V) := []
 
 abbrev M := ExceptT Fail (StateM St)
 
@@ -264,6 +277,27 @@ def tryParseUInt (s : String) : Except Fail V :=
   | some n => if n ≤ 4294967295 then .ok (.tup [.bool true, .int n]) else .ok (.tup [.bool false, .int 0])
   | none => .ok (.tup [.bool false, .int 0])
 
+/-- The whitespace of `NumberStyles.AllowLeadingWhite` and `AllowTrailingWhite`. -/
+def isNumWs (c : Char) : Bool := c.toNat == 32 || (9 ≤ c.toNat && c.toNat ≤ 13)
+
+/-- `long.TryParse(s, out v)` (the current culture, here the invariant one; `NumberStyles.Integer`): optional white
+space, an optional sign, ASCII digits, optional white space; the value is 0 on failure. Characters outside printable
+ASCII and white space are outside the model. -/
+def tryParseInt64 (s : String) : Except Fail V :=
+  if !s.all (fun c => isNumWs c || (32 < c.toNat && c.toNat < 127)) then .error (.stuck "long.TryParse outside ASCII") else
+  let t := ((s.toList.dropWhile isNumWs).reverse.dropWhile isNumWs).reverse
+  let (neg, digits) := match t with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | r => (false, r)
+  if digits.isEmpty || !digits.all Char.isDigit then .ok (.tup [.bool false, .int 0]) else
+  match (String.ofList digits).toNat? with
+  | some n =>
+    let v : Int := if neg then -(n : Int) else (n : Int)
+    if v < -9223372036854775808 || v > 9223372036854775807 then .ok (.tup [.bool false, .int 0])
+    else .ok (.tup [.bool true, .int v])
+  | none => .ok (.tup [.bool false, .int 0])
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
@@ -297,7 +331,52 @@ def model (name : String) (args : List V) : Except Fail V :=
       match ← substr (← asStr v) (← asInt st) (← asInt ln) with
       | .str piece => pure (.str ((← asStr b) ++ piece))
       | other => pure other
+  | "M:System.Text.StringBuilder.AppendLine(System.String)", [b, v, nl] => do
+      pure (.str ((← asStr b) ++ (← asStr v) ++ (← asStr nl)))
+  | "M:System.Text.StringBuilder.AppendLine", [b, nl] => do pure (.str ((← asStr b) ++ (← asStr nl)))
+  | "M:System.Text.StringBuilder.Clear", [b] => do let _ ← asStr b; pure (.str "")
   | "M:System.Text.StringBuilder.ToString", [b] => do pure (.str (← asStr b))
+  | "M:System.Int64.TryParse(System.String,System.Int64@)", [s] =>
+      match s with
+      | .str s => tryParseInt64 s
+      | .null => pure (.tup [.bool false, .int 0])
+      | _ => .error (.stuck "long.TryParse of a non-string")
+  | "P:System.Collections.Immutable.ImmutableArray`1.IsDefaultOrEmpty", [a] =>
+      match a with
+      | .arr xs => pure (.bool xs.isEmpty)
+      | .null => pure (.bool true)
+      | _ => .error (.stuck "ImmutableArray expected")
+  | "P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)", [a, i] => do
+      match a with
+      | .arr xs =>
+        let i ← asInt i
+        if i < 0 || i ≥ (xs.length : Int) then .error (.thrown "IndexOutOfRangeException") else pure (xs.getD i.toNat default)
+      | _ => .error (.stuck "ImmutableArray expected")
+  | "M:System.String.IsNullOrEmpty(System.String)", [s] =>
+      match s with
+      | .str s => pure (.bool s.isEmpty)
+      | .null => pure (.bool true)
+      | _ => .error (.stuck "string expected")
+  | "M:System.Collections.Generic.List`1.#ctor", [] => pure (.list [])
+  | "OP:ListAppend", [l, v] =>
+      match l with
+      | .list xs => pure (.list (xs ++ [v]))
+      | _ => .error (.stuck "list expected")
+  | "M:System.String.Join(System.String,System.Collections.Generic.IEnumerable{System.String})", [sep, l] => do
+      match l with
+      | .list xs => pure (.str ((← asStr sep).intercalate (← xs.mapM asStr)))
+      | .arr xs => pure (.str ((← asStr sep).intercalate (← xs.mapM asStr)))
+      | _ => .error (.stuck "string.Join of a non-collection")
+  | "M:System.Linq.Enumerable.ToList``1", [l] =>
+      match l with
+      | .list xs => pure (.list xs)
+      | .arr xs => pure (.list xs)
+      | _ => .error (.stuck "ToList of a non-collection")
+  | "P:System.Type.FullName", [t] => do pure (.str (← asStr t))
+  | "OP:ExplicitNarrowing(System.Int64,System.Int32)", [a] => do
+      let n ← asInt a
+      if n < -2147483648 || n > 2147483647 then .error (.stuck "narrowing outside the int range (wraps in the runtime)")
+      else pure (.int n)
   | "M:Microsoft.Data.Sqlite.SqliteConnection.#ctor(System.String)", [s] => do
       pure (.obj [("connectionString", .str (← asStr s))])
   | "M:System.FormatException.#ctor(System.String)", [_] => pure (.exn "FormatException")
@@ -388,7 +467,25 @@ def doEffect (kind : String) (async : Bool) (args : List V) : M V := do
         hostAnswer
     | "db.open", [_] => do logEffect "db.open"; pure .unit
     | "db.close", [_] => do logEffect "db.close"; pure .unit
-    | k, _ => stuck s!"no effect {k}/{args.length}"
+    | k, _ =>
+      if k.startsWith "store." then
+        -- a call of the database store a rule is given: the host answers; the call is recorded with its arguments
+        match args with
+        | _ :: rest => do
+          logEffect ("store " ++ (k.drop 6).toString ++ "(" ++ ",".intercalate (rest.map encV) ++ ")")
+          hostAnswer
+        | [] => stuck s!"no effect {k}/0"
+      else if k == "host.env" then
+        -- an environment variable: the stated environment; one it does not state is not set
+        match args with
+        | [.str n] => do pure (((← get).facts.lookup ("env:" ++ n)).getD .null)
+        | _ => stuck "host.env arguments"
+      else if k.startsWith "host." then
+        -- a stated fact of the host (its new line, whether the native library is loaded): not an effect, not consumed
+        match (← get).facts.lookup (k.drop 5).toString with
+        | some v => pure v
+        | none => stuck s!"the host states no {k}"
+      else stuck s!"no effect {k}/{args.length}"
   pure (if async then .task none answer else answer)
 
 -- Matches a pattern against a value, binding its variables.
@@ -436,104 +533,6 @@ def storeOuts : List (String × Option V) → List V → M Unit
   | _, _ => pure ()
 
 
-mutual
-def evalE : E → M V
-  | .lit v => pure v
-  | .var x => getVar x
-  | .bin op a b => do
-      let va ← evalE a
-      -- `&&` and `||` short-circuit
-      match op, va with
-      | "ConditionalAnd", .bool false => pure (.bool false)
-      | "ConditionalOr", .bool true => pure (.bool true)
-      | _, _ => liftE (binOp op va (← evalE b))
-  | .not a => do
-      match ← evalE a with
-      | .bool b => pure (.bool (!b))
-      | v => stuck s!"not {vTag v}"
-  | .toInt a => do pure (.int (← liftE (asChr (← evalE a))))
-  | .cond c t f => do
-      match ← evalE c with
-      | .bool true => evalE t
-      | .bool false => evalE f
-      | v => stuck s!"condition {vTag v}"
-  | .call fn args => do
-      let vals ← evalArgs args
-      let outs ← evalOuts args
-      let r ← liftE (model fn vals)
-      if outs.isEmpty then pure r else
-      match r with
-      | .tup (ret :: ov) =>
-        if ov.length != outs.length then stuck s!"{fn}: out values" else do
-          storeOuts outs ov
-          pure ret
-      | _ => stuck s!"{fn}: a multi-result expected"
-  | .field name e => do
-      match ← evalE e with
-      | .obj fs => match fs.lookup name with
-          | some v => pure v
-          | none => stuck s!"no field {name}"
-      | v => stuck s!"field of {vTag v}"
-  | .arrOf xs => do pure (.arr (← evalArgs xs))
-  | .toStr e => do
-      match ← evalE e with
-      | .str s => pure (.str s)
-      | .chr c => pure (.str (chrOf c).toString)
-      | .int n => pure (.str (toString n))
-      | .bool b => pure (.str (if b then "True" else "False"))
-      | .null => pure (.str "")
-      | v => stuck s!"string of {vTag v}"
-  | .index a i => do
-      match ← evalE a, ← evalE i with
-      | .arr xs, .int n =>
-          if n < 0 || n ≥ (xs.length : Int) then thrownM "IndexOutOfRangeException"
-          else pure (xs.getD n.toNat default)
-      | _, _ => stuck "index of a non-array"
-  | .arrNew zero len => do
-      match ← evalE len with
-      | .int n => if n < 0 then thrownM "OverflowException" else pure (.arr (List.replicate n.toNat zero))
-      | _ => stuck "array length"
-  | .mk names vals => do
-      let vs ← evalArgs vals
-      pure (.obj (names.zip vs))
-  | .out x _ => stuck s!"out argument {x} outside a call"
-  | .effect kind async args => do
-      let vs ← evalArgs args
-      doEffect kind async vs
-  | .await e => do
-      match ← evalE e with
-      | .task none v => pure v
-      | .task (some n) _ => thrownM n
-      | v => stuck s!"await of {vTag v}"
-  | .matchArms scrut pats vals => do
-      let v ← evalE scrut
-      evalArms v pats vals
-def evalArgs : List E → M (List V)
-  | [] => pure []
-  | .out _ _ :: rest => evalArgs rest
-  | e :: rest => do
-      let v ← evalE e
-      pure (v :: (← evalArgs rest))
-def evalArms (v : V) : List Pat → List E → M V
-  | p :: ps, e :: es => do
-      match matchPat p v (some (← get).env) with
-      | some env' => do
-          let saved := (← get).env
-          modify fun s => { s with env := env' }
-          let r ← evalE e
-          modify fun s => { s with env := saved }
-          pure r
-      | none => evalArms v ps es
-  | _, _ => thrownM "SwitchExpressionException"
-def evalOuts : List E → M (List (String × Option V))
-  | [] => pure []
-  | .out x none :: rest => do pure ((x, none) :: (← evalOuts rest))
-  | .out x (some i) :: rest => do
-      let iv ← evalE i
-      pure ((x, some iv) :: (← evalOuts rest))
-  | _ :: rest => evalOuts rest
-end
-
 /-- A statement's flow. -/
 inductive Flow where
   | normal
@@ -541,90 +540,270 @@ inductive Flow where
   | cont
   | ret (v : V)
 
-/-- Executes a statement. Fuel bounds every loop: running out is stuck, never a value. -/
+/-- A stable sort by integer key (equal keys keep their order), as `OrderBy` sorts. -/
+def insertionSort (xs : List (Int × V)) : List V :=
+  let insert (p : Int × V) (sorted : List (Int × V)) : List (Int × V) :=
+    let before := sorted.takeWhile (fun q => q.1 ≤ p.1)
+    before ++ [p] ++ sorted.drop before.length
+  (xs.foldl (fun acc p => insert p acc) []).map (·.2)
+
+/-- The items of a collection value. -/
+def itemsOf : V → Option (List V)
+  | .list xs => some xs
+  | .arr xs => some xs
+  | .str s => some (s.toList.map fun c => V.chr c.toNat)
+  | _ => none
+
+/-- The result of a higher-order operation, from the lambda's value on each item. -/
+def hofResult (kind : String) (items results : List V) : M V :=
+  match kind with
+  | "select" => pure (.list results)
+  | "where" => do
+      let keep ← liftE ((results.zip items).mapM fun (r, v) => do
+        match r with
+        | .bool b => pure (if b then [v] else [])
+        | o => throw (Fail.stuck s!"where predicate {vTag o}"))
+      pure (.list keep.flatten)
+  | "orderBy" => do
+      let keyed ← liftE ((results.zip items).mapM fun (r, v) => do
+        match r with
+        | .int k => pure (k, v)
+        | o => throw (Fail.stuck s!"sort key {vTag o} (only integer keys are modelled)"))
+      pure (.list (insertionSort keyed))
+  | k => stuck s!"higher-order operation {k}"
+
+mutual
+def evalE : Nat → E → M V
+  | 0, _ => stuck "fuel"
+  | f + 1, e =>
+    match e with
+    | .lit v => pure v
+    | .var x => getVar x
+    | .bin op a b => do
+        let va ← evalE f a
+        -- `&&` and `||` short-circuit
+        match op, va with
+        | "ConditionalAnd", .bool false => pure (.bool false)
+        | "ConditionalOr", .bool true => pure (.bool true)
+        | _, _ => liftE (binOp op va (← evalE f b))
+    | .not a => do
+        match ← evalE f a with
+        | .bool b => pure (.bool (!b))
+        | v => stuck s!"not {vTag v}"
+    | .toInt a => do pure (.int (← liftE (asChr (← evalE f a))))
+    | .cond c t g => do
+        match ← evalE f c with
+        | .bool true => evalE f t
+        | .bool false => evalE f g
+        | v => stuck s!"condition {vTag v}"
+    | .coalesce a b => do
+        match ← evalE f a with
+        | .null => evalE f b
+        | v => pure v
+    | .call fn args => do
+        let vals ← evalArgs f args
+        let outs ← evalOuts f args
+        let r ← liftE (model fn vals)
+        if outs.isEmpty then pure r else
+        match r with
+        | .tup (ret :: ov) =>
+          if ov.length != outs.length then stuck s!"{fn}: out values" else do
+            storeOuts outs ov
+            pure ret
+        | _ => stuck s!"{fn}: a multi-result expected"
+    | .callFn doc args => do
+        let vals ← evalArgs f args
+        match (← get).fns.lookup doc with
+        | none => stuck s!"no translated member {doc}"
+        | some d =>
+          if d.params.length != vals.length then stuck s!"{doc}: arity" else do
+            let saved := (← get).env
+            modify fun s => { s with env := (if d.ctor then [("this", V.obj [])] else []) ++ d.params.zip vals }
+            let r ← tryCatch (do let fl ← exec f d.body; pure (Except.ok fl))
+              (fun err => pure (Except.error err))
+            let after := (← get).env
+            modify fun s => { s with env := saved }
+            match r with
+            | .error err => throw err
+            | .ok fl =>
+              let v ← match fl with
+                | .ret v => pure v
+                | .normal =>
+                  if d.ctor then
+                    match lookupVar after "this" with
+                    | some o => pure o
+                    | none => stuck s!"{doc}: no object"
+                  else pure V.unit
+                | _ => stuck s!"{doc}: flow"
+              pure (if d.isAsync then .task none v else v)
+    | .hof kind src x body => do
+        match itemsOf (← evalE f src) with
+        | some items =>
+          let results ← hofItems f x body items
+          hofResult kind items results
+        | none => stuck s!"{kind} over a non-collection"
+    | .field name e => do
+        match ← evalE f e with
+        | .obj fs => match fs.lookup name with
+            | some v => pure v
+            | none => stuck s!"no field {name}"
+        | v => stuck s!"field of {vTag v}"
+    | .arrOf xs => do pure (.arr (← evalArgs f xs))
+    | .toStr e => do
+        match ← evalE f e with
+        | .str s => pure (.str s)
+        | .chr c => pure (.str (chrOf c).toString)
+        | .int n => pure (.str (toString n))
+        | .bool b => pure (.str (if b then "True" else "False"))
+        | .null => pure (.str "")
+        | v => stuck s!"string of {vTag v}"
+    | .index a i => do
+        match ← evalE f a, ← evalE f i with
+        | .arr xs, .int n =>
+            if n < 0 || n ≥ (xs.length : Int) then thrownM "IndexOutOfRangeException"
+            else pure (xs.getD n.toNat default)
+        | _, _ => stuck "index of a non-array"
+    | .arrNew zero len => do
+        match ← evalE f len with
+        | .int n => if n < 0 then thrownM "OverflowException" else pure (.arr (List.replicate n.toNat zero))
+        | _ => stuck "array length"
+    | .mk names vals => do
+        let vs ← evalArgs f vals
+        pure (.obj (names.zip vs))
+    | .out x _ => stuck s!"out argument {x} outside a call"
+    | .effect kind async args => do
+        let vs ← evalArgs f args
+        doEffect kind async vs
+    | .await e => do
+        match ← evalE f e with
+        | .task none v => pure v
+        | .task (some n) _ => thrownM n
+        | v => stuck s!"await of {vTag v}"
+    | .matchArms scrut pats vals => do
+        let v ← evalE f scrut
+        evalArms f v pats vals
+def evalArgs : Nat → List E → M (List V)
+  | 0, _ => stuck "fuel"
+  | _, [] => pure []
+  | f + 1, .out _ _ :: rest => evalArgs f rest
+  | f + 1, e :: rest => do
+      let v ← evalE f e
+      pure (v :: (← evalArgs f rest))
+def evalArms : Nat → V → List Pat → List E → M V
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, v, p :: ps, e :: es => do
+      match matchPat p v (some (← get).env) with
+      | some env' => do
+          let saved := (← get).env
+          modify fun s => { s with env := env' }
+          let r ← evalE f e
+          modify fun s => { s with env := saved }
+          pure r
+      | none => evalArms f v ps es
+  | _, _, _, _ => thrownM "SwitchExpressionException"
+def evalOuts : Nat → List E → M (List (String × Option V))
+  | 0, _ => stuck "fuel"
+  | _, [] => pure []
+  | f + 1, .out x none :: rest => do pure ((x, none) :: (← evalOuts f rest))
+  | f + 1, .out x (some i) :: rest => do
+      let iv ← evalE f i
+      pure ((x, some iv) :: (← evalOuts f rest))
+  | f + 1, _ :: rest => evalOuts f rest
+/-- The lambda's value on each item, in order, with the parameter bound to the item (the scope is restored). -/
+def hofItems : Nat → String → E → List V → M (List V)
+  | 0, _, _, _ => stuck "fuel"
+  | _, _, _, [] => pure []
+  | f + 1, x, body, v :: rest => do
+      let saved := (← get).env
+      putVar x v
+      let y ← evalE f body
+      modify fun s => { s with env := saved }
+      pure (y :: (← hofItems f x body rest))
+/-- Executes a statement. The fuel bounds the nesting and the loops: running out is stuck, never a value. -/
 def exec : Nat → S → M Flow
   | 0, _ => stuck "fuel"
-  | fuel + 1, s =>
+  | f + 1, s =>
     match s with
     | .skip => pure .normal
-    | .assign x e => do putVar x (← evalE e); pure .normal
+    | .assign x e => do putVar x (← evalE f e); pure .normal
     | .setIdx x i e => do
-        let iv ← evalE i
-        let v ← evalE e
+        let iv ← evalE f i
+        let v ← evalE f e
         match ← getVar x, iv with
         | .arr xs, .int n =>
             if n < 0 || n ≥ (xs.length : Int) then thrownM "IndexOutOfRangeException"
             else do putVar x (.arr (xs.set n.toNat v)); pure .normal
         | _, _ => stuck s!"element store on a non-array {x}"
     | .setField x field e => do
-        let v ← evalE e
+        let v ← evalE f e
         match ← getVar x with
         | .obj fs => do putVar x (.obj (setFieldIn fs field v)); pure .normal
         | _ => stuck s!"field store on a non-object {x}"
-    | .eval e => do let _ ← evalE e; pure .normal
+    | .eval e => do let _ ← evalE f e; pure .normal
     | .brk => pure .brk
     | .cont => pure .cont
-    | .ret e => do pure (.ret (← evalE e))
+    | .ret e => do pure (.ret (← evalE f e))
     | .throw e => do
-        match ← evalE e with
+        match ← evalE f e with
         | .exn name => thrownM name
         | v => stuck s!"throw {vTag v}"
-    | .seq ss => execSeq fuel ss
-    | .ite c t f => do
-        match ← evalE c with
-        | .bool true => exec fuel t
-        | .bool false => exec fuel f
+    | .seq ss => execSeq f ss
+    | .ite c t g => do
+        match ← evalE f c with
+        | .bool true => exec f t
+        | .bool false => exec f g
         | v => stuck s!"condition {vTag v}"
-    | .loop c body step => execLoop fuel c body step
+    | .loop c body step => execLoop f c body step
     | .forEach x coll body => do
-        match ← evalE coll with
-        | .arr xs => execEach fuel x xs body
-        | v => stuck s!"foreach over {vTag v}"
+        match itemsOf (← evalE f coll) with
+        | some xs => execEach f x xs body
+        | none => stuck "foreach over a non-collection"
     | .usingScope x dispose async body => do
-        let r ← tryCatch (do let f ← exec fuel body; pure (Except.ok f)) (fun e => pure (Except.error e))
+        let r ← tryCatch (do let fl ← exec f body; pure (Except.ok fl)) (fun e => pure (Except.error e))
         let v ← getVar x
         let _ ← doEffect dispose async [v]
         match r with
-        | .ok f => pure f
+        | .ok fl => pure fl
         | .error e => throw e
-where
-  execSeq : Nat → List S → M Flow
-    | _, [] => pure .normal
-    | fuel, s :: rest => do
-        let flow ← exec fuel s
+def execSeq : Nat → List S → M Flow
+  | 0, _ => stuck "fuel"
+  | _, [] => pure .normal
+  | f + 1, s :: rest => do
+      let flow ← exec f s
+      match flow with
+      | .normal => execSeq f rest
+      | other => pure other
+def execLoop : Nat → E → S → S → M Flow
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, c, body, step => do
+      match ← evalE f c with
+      | .bool false => pure .normal
+      | .bool true =>
+        let flow ← exec f body
         match flow with
-        | .normal => execSeq fuel rest
-        | other => pure other
-  execLoop : Nat → E → S → S → M Flow
-    | 0, _, _, _ => stuck "fuel"
-    | fuel + 1, c, body, step => do
-        match ← evalE c with
-        | .bool false => pure .normal
-        | .bool true =>
-          let flow ← exec fuel body
-          match flow with
-          | .normal | .cont =>
-            let flow2 ← exec fuel step
-            match flow2 with
-            | .normal => execLoop fuel c body step
-            | other => pure other
-          | .brk => pure .normal
+        | .normal | .cont =>
+          let flow2 ← exec f step
+          match flow2 with
+          | .normal => execLoop f c body step
           | other => pure other
-        | v => stuck s!"loop condition {vTag v}"
-  execEach : Nat → String → List V → S → M Flow
-    | _, _, [], _ => pure .normal
-    | 0, _, _, _ => stuck "fuel"
-    | fuel + 1, x, v :: rest, body => do
-        putVar x v
-        let flow ← exec fuel body
-        match flow with
-        | .normal | .cont => execEach fuel x rest body
         | .brk => pure .normal
         | other => pure other
+      | v => stuck s!"loop condition {vTag v}"
+def execEach : Nat → String → List V → S → M Flow
+  | _, _, [], _ => pure .normal
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, x, v :: rest, body => do
+      putVar x v
+      let flow ← exec f body
+      match flow with
+      | .normal | .cont => execEach f x rest body
+      | .brk => pure .normal
+      | other => pure other
+end
 
 /-- The input tokens of the oracle: `s:HEX`, `i:N`, `c:N`, `b:0|1`, `a:N,N,...` (char[]), `A:HEX,HEX,...` (string[];
 `A:-` is the empty array), `q:HEX` (the query string of the HTTP request), `L:` (SqlColumn lists). -/
-def decodeTok (tok : String) : Except String V :=
+def decodeScalar (tok : String) : Except String V :=
   let v := String.ofList (tok.toList.drop 2)
   match String.ofList (tok.toList.take 2) with
   | "s:" => .ok (.str (unhex v))
@@ -639,6 +818,14 @@ def decodeTok (tok : String) : Except String V :=
       | none => .error s!"bad uint {tok}"
   | "b:" => .ok (.bool (v == "1"))
   | "P:" => .ok (.str "database")
+  | "S:" => .ok (.obj [])
+  | "d:" => .ok .null
+  | "n:" => .ok .null
+  | "Z:" => if v == "-" then .ok (.list []) else .ok (.list ((String.splitOn v ",").map fun h => V.str (unhex h)))
+  | "l:" => match v.toInt? with
+      | some n => .ok (.int n)
+      | none => .error s!"bad long {tok}"
+
   | "q:" => match parseQuery (unhex v) with
       | .ok q => .ok q
       | .error _ => .error s!"query outside the model {tok}"
@@ -652,6 +839,28 @@ def decodeTok (tok : String) : Except String V :=
   | "a:" => if v.isEmpty then .ok (.arr []) else
       .ok (.arr (((String.splitOn v ",").map (fun n => V.chr (n.toNat?.getD 0)))))
   | _ => .error s!"bad token {tok}"
+
+/-- A token, with the row lists: `R:` (the rows a query answers: rows separated by `;`, fields by `|`, each `Name=token`)
+and `T:` (a list of `SqlTable`: tables separated by `;`, each `hexname:` and the column list (`hexname.hextype.0|1` items) with `,` between items). -/
+def decodeTok (tok : String) : Except String V :=
+  let v := String.ofList (tok.toList.drop 2)
+  match String.ofList (tok.toList.take 2) with
+  | "R:" =>
+      if v.isEmpty then .ok (.list []) else
+      (String.splitOn v ";").mapM (fun row =>
+        (String.splitOn row "|").mapM (fun fld =>
+          match String.splitOn fld "=" with
+          | [n, t] => do pure (n, ← decodeScalar t)
+          | _ => .error s!"bad row field {fld}") |>.map V.obj) |>.map V.list
+  | "T:" =>
+      if v.isEmpty then .ok (.list []) else
+      (String.splitOn v ";").mapM (fun item =>
+        match String.splitOn item ":" with
+        | [n, cols] => do
+            let cs ← decodeScalar ("L:" ++ cols.replace "," ";")
+            pure (V.obj [("Name", .str (unhex n)), ("Columns", cs)])
+        | _ => .error s!"bad table {item}") |>.map V.list
+  | _ => decodeScalar tok
 
 /-- A host response token: `i:N` or `s:HEX` or `b:0|1` or `n:` (no value). -/
 def decodeHost (tok : String) : Except String V :=
@@ -690,6 +899,9 @@ def mutE : E → E
   | .effect k a args => .effect k a (mutEs args)
   | .await e => .await (mutE e)
   | .matchArms s ps vs => .matchArms (mutE s) (ps.map mutPat) (mutEs vs)
+  | .coalesce a b => .coalesce (mutE a) (mutE b)
+  | .callFn d args => .callFn d (mutEs args)
+  | .hof k s x b => .hof k (mutE s) x (mutE b)
 def mutEs : List E → List E
   | [] => []
   | e :: rest => mutE e :: mutEs rest

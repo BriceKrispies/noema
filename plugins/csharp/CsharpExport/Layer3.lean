@@ -29,7 +29,9 @@ def lines (text : String) : List (List String) :=
 def memberDoc (recs : List Rec) (pre : String) : Option String :=
   (recs.filter (·.tag == "member")).findSome? fun r =>
     let d := unhex (r.toks.getD 0 "")
-    if d.startsWith pre then some d else none
+    -- a member without parameters has no parenthesis in its documentation id
+    let base := String.ofList (pre.toList.dropLast)
+    if d.startsWith pre || d == base then some d else none
 
 /-- The members the agreement checks: the function name, the member's documentation id prefix. -/
 def fnDoc : String → Option String
@@ -44,6 +46,10 @@ def fnDoc : String → Option String
   | "ReservedMinutes" => some "M:Quarry.Service.Maintenance.SqliteMaintenanceStore.ReservedMinutes("
   | "OpenReservations" => some "M:Quarry.Service.Maintenance.SqliteMaintenanceStore.OpenReservations("
   | "WriteLog" => some "M:Quarry.Service.Maintenance.SqliteMaintenanceStore.WriteLog("
+  | "Tools" => some "M:Quarry.Service.Maintenance.SqliteMaintenanceStore.Tools("
+  | "Render" => some "M:Quarry.SchemaGen.SchemaGenerator.Render("
+  | "SplitTopLevel" => some "M:Quarry.SchemaGen.SqlTableParser.SplitTopLevel("
+  | "RetiredToolRule.Apply" => some "M:Quarry.Rules.RetiredToolRule.Apply("
   | "AuditRunAsync" => some "M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync("
   | _ => none
 
@@ -76,14 +82,14 @@ def isOutParam (p : String × String × String) : Bool := p.2.1 == "Out" || p.2.
 
 /-- The statements the body sent, as the oracle records them: hex of the expanded text, separated by `~`. -/
 def traceSuffix (trace : List String) : String :=
-  let sqls := trace.filterMap fun e => if e.startsWith "sql " then some (hexOf (String.ofList (e.toList.drop 4))) else none
+  let sqls := trace.filterMap fun e => if e.startsWith "sql " || e.startsWith "store " then some (hexOf e) else none
   if sqls.isEmpty then "" else " @" ++ "~".intercalate sqls
 
 /-- The encoded result of running a function on an environment and host input, as the oracle encodes its result. A
 constructor's result is its object (`this`, after the body); a function with `out` parameters answers a multi-result; an
 `async` function answers a task, which the oracle awaits. -/
-def runEncoded (fn : Fn) (env : Env) (host : List V) (ctor : Bool) : String :=
-  let st : St := { env, host, trace := [] }
+def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : List V) (facts : List (String × V)) (ctor : Bool) : String :=
+  let st : St := { env, host, trace := [], fns := defs, facts }
   let (res, st') := Id.run ((exec fuelFor fn.body).run.run st)
   let outs := fn.params.filter isOutParam
   let pack (v : V) : V :=
@@ -109,8 +115,9 @@ def runEncoded (fn : Fn) (env : Env) (host : List V) (ctor : Bool) : String :=
 def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bool) : Except String (Nat × List String) := do
   let some pre := fnDoc name | .error s!"no function {name}"
   let some doc := memberDoc recs pre | .error s!"{name}: the member is not in the export"
-  let fn ← translateBody recs doc
+  let (fn, defs) ← translateAll recs doc
   let fn := if mutant then { fn with body := mutS fn.body } else fn
+  let defs := if mutant then defs.map (fun (d, f) => (d, { f with body := mutS f.body })) else defs
   let ctor := name.endsWith ".ctor"
   let recorded := (lines outs).filterMap fun
     | id :: res :: _ => some (id, res)
@@ -120,16 +127,22 @@ def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bo
   for case in lines cases do
     match case with
     | id :: toks =>
-      let hostToks := toks.filter (·.startsWith "h:")
+      let hostToks := (toks.filter (·.startsWith "h:")).filter (fun t => !t.startsWith "h:F.")
+      let factToks := (toks.filter (·.startsWith "h:F.")).map fun t => String.ofList (t.toList.drop 4)
       let argToks := toks.filter (fun t => !t.startsWith "h:")
-      let got := match (hostToks.mapM fun t => decodeHost (String.ofList (t.toList.drop 2))) with
-        | .error e => e
-        | .ok host =>
+      let facts : Except String (List (String × V)) := factToks.mapM fun t =>
+        match t.splitOn "=" with
+        | [n, v] => do pure (n, ← decodeHost v)
+        | _ => .error s!"bad fact {t}"
+      let got := match (hostToks.mapM fun t => decodeHost (String.ofList (t.toList.drop 2))), facts with
+        | .error e, _ => e
+        | _, .error e => e
+        | .ok host, .ok facts =>
           let bound : Except String Env := match bindInputs name argToks with
             | .ok env => .ok env
             | .error _ => bindGeneric fn.params argToks
           match bound with
-          | .ok env => runEncoded fn (if ctor then ("this", .obj []) :: env else env) host ctor
+          | .ok env => runEncoded fn defs (if ctor then ("this", .obj []) :: env else env) host facts ctor
           | .error e => e
       let want := (recorded.lookup id).getD "missing"
       if got == want then ok := ok + 1
@@ -186,6 +199,7 @@ def parseResolved (stmts verdicts : String) : List Resolved :=
 and the columns the sqlite resolution names for the same statement. -/
 def effectLine (resolved : List Resolved) (owner : String) (site : String × String × Nat × String) : String :=
   let (kind, file, line, text) := site
+  if !kind.startsWith "sql." then s!"effect {kind} in {owner} at {file}:{line}" else
   let toks := SqlLinks.tokens text
   let tables := (SqlLinks.refsOf toks).map fun (n, r) => n ++ (if r == .read then "(read)" else "(write)")
   let cols := match resolved.find? (·.text == collapse text) with
@@ -199,7 +213,7 @@ def coverage (recs : List Rec) (resolved : List Resolved) :
     List String × Nat × List (String × Nat) × List (String × String) × List String :=
   let owners := (recs.filter (·.tag == "body")).map (fun r => unhex (r.toks.getD 0 ""))
   let distinct := owners.foldl (fun (acc : List String) o => if acc.contains o then acc else acc ++ [o]) []
-  let results := distinct.map fun o => (o, translateBody recs o)
+  let results := distinct.map fun o => (o, (translateAll recs o).map (·.1))
   let translated := results.filterMap fun p => match p.2 with | .ok f => some (p.1, f) | .error _ => none
   let refusals := results.filterMap fun p => match p.2 with
     | .error e => some (p.1, e)

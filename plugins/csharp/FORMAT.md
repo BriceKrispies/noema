@@ -64,10 +64,25 @@ is a web project). `execWork` is true: the tool loads what it builds.
   A result is `s:HEX`, `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), `L:`, `r:` (a record, `Name=token|...`),
   `M:` (several results: the value of a member with out arguments, then each out value in order), `n:` (no value) or
   `x:TypeName` (the call threw, with the exception's runtime type name).
-* A result may end with ` @HEX~HEX...`: the trace of the member's host effects (the SQL texts the engine's own
-  `sqlite3_trace` reports, expanded), compared with the effects the translation produces. A member that opens
+* More tokens: `l:N` (long), `Z:HEX,HEX` (a `List<string>`; `Z:-` is empty), `T:` (a `List<SqlTable>`: tables
+  `hexname:col,col` separated by `;`, a column as in `L:`), `d:` (a `default` `ImmutableArray<string>`), `n:` (null),
+  `S:` (the database store a rule is given: the oracle gives the member a proxy of the interface that answers from the
+  case's `h:` answers in order and records each call), `R:` (a host answer: rows `Name=token|Name=token` separated
+  by `;`, the rows a query returns or the `ToolFact` list of the store).
+* `h:TOKEN` is the host's answer to the n-th effect, in order. `h:F.NAME=TOKEN` states a fact of the host that is not an
+  effect and is not consumed: `newline` (what `Environment.NewLine` is; `AppendLine` appends it), `nativeAvailable`
+  (whether the native fee library is loaded) and `env:NAME` (an environment variable; one not stated is not set).
+* A result may end with ` @HEX~HEX...`: the trace of the member's effects, each entry the hex of `sql TEXT` (the SQL
+  the engine's own `sqlite3_trace` reports, expanded) or of `store Name(arg,...)` (a call of the store, the arguments
+  in the token format), compared with the effects the translation produces. A member that opens
   its own database connection runs against a scratch database that the oracle creates from `corpus/db/schema.sql`
   in the writable folder of the output file.
+* A call of a member of the export is a call of a translated member: the callee (and its callees) must translate, else
+  the caller is refused naming the callee. A lambda given to `Select`, `Where` or `OrderBy` (one parameter, one `return`)
+  is inlined into the call (`OrderBy` takes integer keys and is stable); a delegate used as a value is refused. An
+  iterator (`yield`) with a body without effects runs to completion and answers the list of its items, which is its
+  meaning for a consumer that enumerates it fully; an iterator with effects is refused. The corpus is built with a path
+  map (`NoemaCsExport.csproj`), so a `[CallerFilePath]` argument is `Project/File.cs`, as the export records it.
 * Out and ref arguments are extra results; a store into an array element is a statement of the kernel; `async` and
   `await` run as the sequential case (the awaited task completes before the next statement, as in the JS translation);
   `using` and `await using` dispose at the end of the scope, also when the body throws.

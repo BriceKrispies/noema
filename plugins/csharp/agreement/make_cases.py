@@ -94,6 +94,8 @@ def models():
     for s, v, st, ln in [("", "abcd", 1, 2), ("x", "abcd", 0, 4), ("x", "abcd", 4, 0), ("", "abc", 3, 1)]:
         rows.append(["M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)", f"s:{hx(s)}", f"s:{hx(v)}", f"i:{st}", f"i:{ln}"])
     rows.append(["M:System.Text.StringBuilder.ToString", f"s:{hx('abc')}"])
+    for b in ["", "abc"]:
+        rows.append(["M:System.Text.StringBuilder.Clear", f"s:{hx(b)}"])
     for msg in ["unbalanced parentheses in CREATE TABLE", ""]:
         rows.append(["M:System.FormatException.#ctor(System.String)", f"s:{hx(msg)}"])
     rows.append(["F:System.StringSplitOptions.None"])
@@ -123,6 +125,33 @@ def models():
         rows.append(["P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)", f"q:{hx(q)}", f"s:{hx(k)}"])
     for arr in [[], [""], ["1"], ["1", "2"], ["", "2"], ["1", ""], ["", ""], ["a", "b", "c"]]:
         rows.append(["M:Microsoft.Extensions.Primitives.StringValues.ToString", strs(arr)])
+    nl = "s:" + hx("\r\n")
+    for b, v in [("", "line"), ("a", ""), ("x\ny", "z")]:
+        rows.append(["M:System.Text.StringBuilder.AppendLine(System.String)", f"s:{hx(b)}", f"s:{hx(v)}", nl])
+    for b in ["", "abc"]:
+        rows.append(["M:System.Text.StringBuilder.AppendLine", f"s:{hx(b)}", nl])
+    for t in ["0", "1", "-1", "+7", " 12 ", "\t5\n", "9223372036854775807", "9223372036854775808", "-9223372036854775808",
+              "-9223372036854775809", "", " ", "-", "+", "--5", "- 5", "5-", "1,000", "1.5", "0x10", "1e3", "1 2", "007", "-0",
+              "99999999999999999999", "abc", "12abc"]:
+        rows.append(["M:System.Int64.TryParse(System.String,System.Int64@)", f"s:{hx(t)}"])
+    for arr in [[], ["a"], ["a", "b"], [""]]:
+        rows.append(["P:System.Collections.Immutable.ImmutableArray`1.IsDefaultOrEmpty", strs(arr)])
+    rows.append(["P:System.Collections.Immutable.ImmutableArray`1.IsDefaultOrEmpty", "d:"])
+    for arr, i in [(["a", "b"], 0), (["a", "b"], 1), (["a"], 1), ([], 0), (["a"], -1)]:
+        rows.append(["P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)", strs(arr), f"i:{i}"])
+    for t in ["", "a", " "]:
+        rows.append(["M:System.String.IsNullOrEmpty(System.String)", f"s:{hx(t)}"])
+    rows.append(["M:System.String.IsNullOrEmpty(System.String)", "n:"])
+    rows.append(["M:System.Collections.Generic.List`1.#ctor"])
+    zs = lambda a: "Z:" + (",".join(hx(x) for x in a) if a else "-")
+    for l, v in [([], "a"), (["a"], "b"), (["a", "b"], ""), ([""], "x")]:
+        rows.append(["OP:ListAppend", zs(l), f"s:{hx(v)}"])
+    for sep, l in [(", ", ["a", "b", "c"]), (",", []), ("", ["x", "y"]), ("--", ["only"]), (", ", ["", ""])]:
+        rows.append(["M:System.String.Join(System.String,System.Collections.Generic.IEnumerable{System.String})", f"s:{hx(sep)}", zs(l)])
+    for l in [[], ["a"], ["a", "b"]]:
+        rows.append(["M:System.Linq.Enumerable.ToList``1", zs(l)])
+    for a in [0, 1, -1, 2147483647, -2147483648, 65536]:
+        rows.append(["OP:ExplicitNarrowing(System.Int64,System.Int32)", f"l:{a}"])
     write("models.cases.tsv", rows)
 
 
@@ -195,6 +224,10 @@ SEEDS = {
         "(1, 2, '2026-02-01T10:00:00Z', '2026-02-01T10:30:00Z', 30, 0, 450, 0),"
         "(1, 1, '2026-02-02T09:00:00Z', '2026-02-02T09:45:00Z', 45, 0, 675, 1),"
         "(2, 1, '2026-02-03T09:00:00Z', '2026-02-03T10:30:00Z', 90, 0, 1200, 0);"),
+    "unordered": (
+        "INSERT INTO tools (id, name, tool_class, location, retired, widget) VALUES (3, 'saw', 0, 'bay 3', 0, 'w3'), (1, 'laser', 3, 'bay 1', 0, 'w1'), (2, 'lathe', 1, 'bay 2', 1, 'w2');"),
+    "widgets": (
+        "INSERT INTO tools (id, name, tool_class, location, retired, widget) VALUES (1, 'laser', 2, 'bay 1', 0, 'laser-widget'), (2, 'lathe', 1, 'bay 2', 0, 'lathe-widget');"),
     "logged": (
         "INSERT INTO tools (id, name, tool_class, location) VALUES (1, 'laser', 2, 'bay 1'), (2, 'lathe', 1, 'bay 2');"
         "INSERT INTO maintenance_logs (tool_id, rule, note, logged_at) VALUES "
@@ -244,6 +277,67 @@ def audit_run():
     write("AuditRunAsync.cases.tsv", rows, "#target Quarry.Service Quarry.Service.Maintenance.MaintenanceRunner AuditRunAsync")
 
 
+def tools_member():
+    # the rows the database answers to `SELECT * FROM tools`: the same SQL run by sqlite on the same seed
+    rows = []
+    for seed in ("empty", "widgets", "unordered", "tools"):
+        db = seeded(seed)
+        recs = db.execute("SELECT id, name, tool_class, retired FROM tools").fetchall()
+        host = ";".join(f"Id=i:{i}|Name=s:{hx(n)}|ToolClass=i:{c}|Retired=i:{r}" for i, n, c, r in recs)
+        rows.append([f"D:{hx(SEEDS[seed])}", f"h:R:{host}"])
+    write("Tools.cases.tsv", rows, "#target Quarry.Service Quarry.Service.Maintenance.SqliteMaintenanceStore Tools instance")
+
+
+def render():
+    col = lambda n, t, nb: f"{hx(n)}.{hx(t)}.{'1' if nb else '0'}"
+    tables = {
+        "none": [],
+        "one": [("tools", [("id", "INTEGER", False), ("name", "TEXT", False), ("widget", "TEXT", True)])],
+        "two": [("members", [("id", "INTEGER", False), ("handle", "TEXT", False), ("prefs_json", "TEXT", False)]),
+                ("fee_ledger", [("amount_cents", "INTEGER", False), ("note", "TEXT", True), ("raw", "BLOB", True), ("ratio", "REAL", True)])],
+        "empty-table": [("empty_one", [])],
+        "snake": [("maintenance_logs", [("tool_id", "INTEGER", False), ("logged_at", "TEXT", False)])],
+    }
+    rows = []
+    for _, ts in tables.items():
+        tok = ";".join(f"{hx(n)}:" + ",".join(col(*c) for c in cs) for n, cs in ts)
+        rows.append([f"T:{tok}", "h:F.newline=s:" + hx("\r\n")])
+    write("Render.cases.tsv", rows, "#target Quarry.SchemaGen Quarry.SchemaGen.SchemaGenerator Render")
+
+
+def split_top_level():
+    texts = ["a,b", "a(b,c),d", "", ",", "a,,b", "((x,y),z),w", "a(,)b", "a)b,c", "x,(", "id INTEGER PRIMARY KEY, name TEXT NOT NULL",
+             "a, b(1,2), c", "trailing,", ",leading", "(,),(,)", "single"]
+    for _ in range(25):
+        texts.append("".join(RNG.choice("ab(),_ ") for _ in range(RNG.randint(0, 24))))
+    write("SplitTopLevel.cases.tsv", [[f"s:{hx(t)}"] for t in texts], "#target Quarry.SchemaGen Quarry.SchemaGen.SqlTableParser SplitTopLevel")
+
+
+def retired_rule():
+    # the store's answers, in the order the rule asks: Tools, then per retired tool OpenReservations and (if any open)
+    # WriteLog; each scenario is the tools, the open counts and whether the log was written
+    scenarios = [
+        ([], {}, {}),
+        ([(1, "laser", 3, 0)], {}, {}),
+        ([(1, "laser", 3, 1)], {1: 0}, {}),
+        ([(1, "laser", 3, 1)], {1: 4}, {1: True}),
+        ([(1, "laser", 3, 1)], {1: 1}, {1: False}),
+        ([(1, "laser", 3, 0), (2, "lathe", 1, 1), (3, "saw", 0, 1)], {2: 2, 3: 0}, {2: True}),
+        ([(5, "a", 0, 1), (6, "b", 2, 1)], {5: 7, 6: 9}, {5: True, 6: True}),
+        ([(7, "it's", 1, 1)], {7: 1}, {7: True}),
+    ]
+    rows = []
+    for tools, opens, writes in scenarios:
+        answers = ["R:" + ";".join(f"Id=i:{i}|Name=s:{hx(n)}|ToolClass=i:{c}|Retired=b:{r}" for i, n, c, r in tools)]
+        for i, n, c, r in tools:
+            if r:
+                answers.append(f"i:{opens[i]}")
+                if opens[i] != 0:
+                    answers.append("b:1" if writes[i] else "b:0")
+        rows.append(["S:"] + ["h:" + a for a in answers])
+    write("RetiredToolRule.Apply.cases.tsv", rows, "#target Quarry.Rules Quarry.Rules.RetiredToolRule Apply instance")
+
+
 clr_type()
 to_pascal()
 read_balanced()
@@ -255,3 +349,7 @@ try_fee_inputs()
 shape()
 store_cases()
 audit_run()
+tools_member()
+render()
+split_top_level()
+retired_rule()

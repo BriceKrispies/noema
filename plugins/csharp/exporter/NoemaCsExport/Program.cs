@@ -72,7 +72,8 @@ namespace NoemaCsExport
             OperationKind.DefaultValue, OperationKind.SwitchExpression, OperationKind.SwitchExpressionArm,
             OperationKind.ListPattern, OperationKind.SlicePattern, OperationKind.DeclarationPattern,
             OperationKind.ConstantPattern, OperationKind.DiscardPattern, OperationKind.UsingDeclaration, OperationKind.Using,
-            OperationKind.AnonymousObjectCreation,
+            OperationKind.AnonymousObjectCreation, OperationKind.YieldReturn, OperationKind.YieldBreak, OperationKind.NameOf,
+            OperationKind.TranslatedQuery, OperationKind.DelegateCreation,
         };
 
         // Any failure is also written beside the export (FILE.err): the sandbox returns no stdout or stderr of a
@@ -211,9 +212,30 @@ namespace NoemaCsExport
                 case 'a': return v.Length == 0 ? new char[0] : v.Split(',').Select(x => (char)int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
                 case 'L': return SqlColumnList(v);
                 case 'q': return QueryArg(Hexs(v));
+                case 'l': return long.Parse(v, CultureInfo.InvariantCulture);
+                case 'n': return null;
+                case 'd': return default(System.Collections.Immutable.ImmutableArray<string>);
+                case 'Z': return v == "-" ? new List<string>() : v.Split(',').Select(Hexs).ToList();
+                case 'T': return SqlTableList(v);
                 case 'A': return v == "-" ? new string[0] : v.Split(',').Select(Hexs).ToArray();
                 default: throw new FormatException("argument " + tok);
             }
+        }
+
+        /// <summary>A list of SqlTable: tables `hexname:col,col` separated by `;`, a column `hexname.hextype.0|1`.</summary>
+        private static object SqlTableList(string v)
+        {
+            var asm = Assembly.Load("Quarry.SchemaGen");
+            var tableType = asm.GetType("Quarry.SchemaGen.SqlTable", true);
+            var ctor = tableType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0];
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(tableType));
+            if (v.Length == 0) return list;
+            foreach (var item in v.Split(';'))
+            {
+                var parts = item.Split(':');
+                list.Add(ctor.Invoke(new object[] { Hexs(parts[0]), SqlColumnList(parts[1].Replace(",", ";")) }));
+            }
+            return list;
         }
 
         /// <summary>A list of SqlColumn: items `hexname.hextype.0|1` separated by `;` (empty: no items).</summary>
@@ -232,7 +254,7 @@ namespace NoemaCsExport
             return list;
         }
 
-        private static string Enc(object r)
+        internal static string Enc(object r)
         {
             switch (r)
             {
@@ -322,6 +344,28 @@ namespace NoemaCsExport
                     r = ((Microsoft.AspNetCore.Http.IQueryCollection)a[0])[(string)a[1]].ToArray(); break;
                 case "M:Microsoft.Extensions.Primitives.StringValues.ToString":
                     r = new Microsoft.Extensions.Primitives.StringValues((string[])a[0]).ToString(); break;
+                case "M:System.Text.StringBuilder.AppendLine(System.String)":
+                    r = new StringBuilder((string)a[0]).AppendLine((string)a[1]).ToString(); break;
+                case "M:System.Text.StringBuilder.Clear": r = new StringBuilder((string)a[0]).Clear().ToString(); break;
+                case "M:System.Text.StringBuilder.AppendLine":
+                    r = new StringBuilder((string)a[0]).AppendLine().ToString(); break;
+                case "M:System.Int64.TryParse(System.String,System.Int64@)":
+                {
+                    var ok = long.TryParse((string)a[0], out var parsed);
+                    return "M:" + Enc(ok) + "~" + Enc(parsed);
+                }
+                case "P:System.Collections.Immutable.ImmutableArray`1.IsDefaultOrEmpty":
+                    r = a[0] is string[] sa ? System.Collections.Immutable.ImmutableArray.Create(sa).IsDefaultOrEmpty
+                        : ((System.Collections.Immutable.ImmutableArray<string>)a[0]).IsDefaultOrEmpty; break;
+                case "P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)":
+                    r = System.Collections.Immutable.ImmutableArray.Create((string[])a[0])[(int)a[1]]; break;
+                case "M:System.String.IsNullOrEmpty(System.String)": r = string.IsNullOrEmpty((string)a[0]); break;
+                case "M:System.Collections.Generic.List`1.#ctor": r = new List<string>(); break;
+                case "OP:ListAppend": { var l = new List<string>((List<string>)a[0]); l.Add((string)a[1]); r = l; break; }
+                case "M:System.String.Join(System.String,System.Collections.Generic.IEnumerable{System.String})":
+                    r = string.Join((string)a[0], (List<string>)a[1]); break;
+                case "M:System.Linq.Enumerable.ToList``1": r = ((List<string>)a[0]).ToList(); break;
+                case "OP:ExplicitNarrowing(System.Int64,System.Int32)": r = unchecked((int)(long)a[0]); break;
                 case "OP:LogicalNot(System.Boolean)": r = !(bool)a[0]; break;
                 case "OP:UnaryNegation(System.Int32)": r = unchecked(-(int)a[0]); break;
                 case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
@@ -743,6 +787,13 @@ namespace NoemaCsExport
                 case IUnaryOperation un:
                     extra = un.OperatorKind.ToString();
                     break;
+                case IAnonymousFunctionOperation af:
+                    // the parameter names, so a lambda's body can refer to them
+                    extra = string.Join(";", af.Symbol.Parameters.Select(p => p.Name));
+                    break;
+                case INameOfOperation no:
+                    extra = no.ConstantValue.HasValue ? Convert.ToString(no.ConstantValue.Value, CultureInfo.InvariantCulture) ?? "" : "";
+                    break;
                 case IIncrementOrDecrementOperation inc:
                     extra = (inc.IsPostfix ? "postfix " : "prefix ") + ((inc.Syntax?.ToString() ?? "").Contains("--") ? "decrement" : "increment");
                     break;
@@ -772,6 +823,8 @@ namespace NoemaCsExport
               .Append('\t').Append(kind).Append('\t').Append(Hex(op.Type?.ToDisplayString() ?? "-")).Append('\t').Append(cls)
               .Append('\t').Append(Hex(file)).Append('\t').Append(span).Append('\t').Append(Hex(extra)).Append('\n');
 
+            // the operand of nameof is a name, not a value: only its constant text matters
+            if (op is INameOfOperation) return;
             foreach (var child in op.ChildOperations)
                 Walk(sb, child, owner, me, ref idx, fileRel, census, count);
         }

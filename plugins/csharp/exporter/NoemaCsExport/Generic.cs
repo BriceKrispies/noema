@@ -55,7 +55,7 @@ namespace NoemaCsExport
 
         private void TraceOn(SqliteConnection c)
         {
-            _cb = (user, stmt) => Trace.Add(stmt.utf8_to_string());
+            _cb = (user, stmt) => Program.Events.Add("sql " + stmt.utf8_to_string());
             SQLitePCL.raw.sqlite3_trace(c.Handle, _cb, null);
         }
 
@@ -103,9 +103,40 @@ namespace NoemaCsExport
         }
     }
 
+    /// <summary>The database store a rule is given: it answers each call from the stated host answers, in order, and
+    /// records the call (`store Name(arg,arg)`, the arguments in the token format).</summary>
+    public class StoreProxy : DispatchProxy
+    {
+        public static Queue<string> Answers = new Queue<string>();
+
+        protected override object Invoke(MethodInfo m, object[] args)
+        {
+            Program.Events.Add("store " + m.Name + "(" + string.Join(",", args.Select(Program.Enc)) + ")");
+            var tok = Answers.Dequeue();
+            var rt = m.ReturnType;
+            if (rt == typeof(long)) return long.Parse(tok.Substring(2), System.Globalization.CultureInfo.InvariantCulture);
+            if (rt == typeof(bool)) return tok.Substring(2) == "1";
+            // a list of ToolFact: rows `Id=i:N|Name=s:HEX|ToolClass=i:N|Retired=b:0|1`, separated by `;`
+            var elem = rt.GetGenericArguments()[0];
+            var ctor = elem.GetConstructors()[0];
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(elem));
+            var body = tok.Substring(2);
+            if (body.Length == 0) return list;
+            foreach (var row in body.Split(';'))
+            {
+                var fields = row.Split('|').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1]);
+                list.Add(ctor.Invoke(new object[] { long.Parse(fields["Id"].Substring(2)), Program.Hexs(fields["Name"].Substring(2)),
+                    int.Parse(fields["ToolClass"].Substring(2)), fields["Retired"].Substring(2) == "1" }));
+            }
+            return list;
+        }
+    }
+
     internal static partial class Program
     {
         internal static string WorkDir;
+        /// <summary>The effects of the member under test, in order: its SQL (`sql TEXT`) and its store calls.</summary>
+        internal static readonly List<string> Events = new List<string>();
 
         private static string RunGeneric(string target, string[] f)
         {
@@ -113,6 +144,10 @@ namespace NoemaCsExport
             var type = Assembly.Load(t[0]).GetType(t[1], true);
             bool instance = t.Length > 3 && t[3] == "instance";
             OracleDb db = null;
+            // the service sets this at start-up (Quarry.Service/Program.cs): a column `tool_class` fills `ToolClass`
+            Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
+            Events.Clear();
+            StoreProxy.Answers = new Queue<string>(f.Skip(1).Where(x => x.StartsWith("h:", StringComparison.Ordinal)).Select(x => x.Substring(2)));
             try
             {
                 var args = new List<object>();
@@ -120,6 +155,7 @@ namespace NoemaCsExport
                 foreach (var tok in f.Skip(1))
                 {
                     if (tok.StartsWith("h:", StringComparison.Ordinal)) continue;
+                    if (tok.StartsWith("S:", StringComparison.Ordinal)) { args.Add(StoreProxyMarker); continue; }
                     if (tok.StartsWith("D:", StringComparison.Ordinal))
                     {
                         db = OracleDb.Memory(Hexs(tok.Substring(2)));
@@ -134,11 +170,17 @@ namespace NoemaCsExport
                 }
                 var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
                 var m = type.GetMethods(flags).First(x => x.Name == t[2] && x.GetParameters().Count(p => !p.IsOut) == args.Count);
-                object receiver = instance ? Activator.CreateInstance(type, flags, null, new[] { ctorArg }, null) : null;
+                object receiver = instance ? Activator.CreateInstance(type, flags, null, ctorArg == null ? new object[0] : new[] { ctorArg }, null) : null;
                 var ps = m.GetParameters();
                 var call = new object[ps.Length];
                 int ai = 0;
-                for (int i = 0; i < ps.Length; i++) call[i] = ps[i].IsOut ? null : args[ai++];
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    call[i] = ps[i].IsOut ? null : args[ai++];
+                    // the store of a rule: a proxy of the interface the parameter has
+                    if (ReferenceEquals(call[i], StoreProxyMarker))
+                        call[i] = typeof(DispatchProxy).GetMethods().First(x => x.Name == "Create" && x.IsGenericMethodDefinition).MakeGenericMethod(ps[i].ParameterType, typeof(StoreProxy)).Invoke(null, null);
+                }
                 object ret;
                 string failed = null;
                 try
@@ -161,13 +203,15 @@ namespace NoemaCsExport
                     result = "M:" + string.Join("~", items);
                 }
                 else result = Enc(ret);
-                if (db != null && db.Trace.Count > 0) result += " @" + string.Join("~", db.Trace.Select(Hex));
+                if (Events.Count > 0) result += " @" + string.Join("~", Events.Select(Hex));
                 return result;
             }
             finally { db?.Dispose(); }
         }
 
-        private static string Hexs(string h) => h.Length == 0 ? "" : Encoding.UTF8.GetString(Convert.FromHexString(h));
+        private static readonly object StoreProxyMarker = new object();
+
+        internal static string Hexs(string h) => h.Length == 0 ? "" : Encoding.UTF8.GetString(Convert.FromHexString(h));
 
         private static object QueryArg(string queryString)
         {

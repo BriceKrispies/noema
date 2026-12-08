@@ -39,11 +39,15 @@
     <Copy SourceFiles="@(NoemaPublishSrc)" DestinationFiles="@(NoemaPublishDst)" SkipUnchangedFiles="false" />
   </Target>
 
+  <!--
+    The corpus projects are built with a path map, so that a path the compiler writes into the program (a
+    [CallerFilePath] argument) is the path the export records: the project folder's name and the file below it.
+  -->
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Abstractions'))=Quarry.Abstractions/" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Rules'))=Quarry.Rules/" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.SchemaGen'))=Quarry.SchemaGen/" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Service'))=Quarry.Service/" />
   </ItemGroup>
 
 </Project>
