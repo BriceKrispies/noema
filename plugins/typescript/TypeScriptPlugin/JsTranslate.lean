@@ -156,12 +156,12 @@ def libApp1 (f : String) (a : Expr) : Expr := .app (.ref f []) a
 def libApp2 (f : String) (a b : Expr) : Expr := .app (.app (.ref f []) a) b
 def libApp3 (f : String) (a b c : Expr) : Expr := .app (.app (.app (.ref f []) a) b) c
 
-def toNum (e : Expr) (sh : Sh) (node : Nat) : TM Expr :=
+def toNum (e : Expr) (sh : Sh) (_node : Nat) : TM Expr :=
   match sh with
   | .num => pure e
   | .val => pure (libApp1 "js.lib.toNumber" e)
   | .bool => pure (.ite e fOne fZero)
-  | .str => refuse "js.refused.string-to-number" node
+  | .str => pure (libApp1 "js.lib.strToNum" e)
 
 def toVal (e : Expr) (sh : Sh) : Expr :=
   match sh with

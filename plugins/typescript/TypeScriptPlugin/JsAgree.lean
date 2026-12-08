@@ -67,6 +67,10 @@ def parseAtom (s : String) : Option Value :=
   else if s.startsWith "num:" then
     (parseHex (dropStr s 4)).bind fun v => if v < 2 ^ 64 && (dropStr s 4).length == 16 then some (mkV 3 [.lit (.f64 (UInt64.ofNat v))]) else none
   else if s.startsWith "str:" then (parseUnits (dropStr s 4)).map fun u => mkV 4 [unitsOf u]
+  else if s.startsWith "rf:" then (parseHex (dropStr s 3)).map fun v => .lit (.f64 (UInt64.ofNat v))
+  else if s.startsWith "rs:" then (parseUnits (dropStr s 3)).map unitsOf
+  else if s == "rb:1" then some (.lit (.bool true))
+  else if s == "rb:0" then some (.lit (.bool false))
   else if s.startsWith "hostfn:" then (parseUnits (dropStr s 7)).map fun u => mkV 10 [unitsOf u]
   else if s.startsWith "err:" then
     match (dropStr s 4).splitOn ":" with
@@ -104,7 +108,7 @@ partial def parseV (cs : List Char) : Option (Value × List Char) :=
       match rest with
       | '=' :: rest' =>
         (parseUnits (String.ofList k)).bind fun u =>
-          (parseV rest').map fun (v, r) => (Value.con propId 0 [mkV 4 [unitsOf u], v], r)
+          (parseV rest').map fun (v, r) => (Value.con propId 0 [unitsOf u, v], r)
       | _ => none
     (parseItems '}' ent (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
   else if str.startsWith "rej:" then (parseV (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
@@ -131,12 +135,15 @@ partial def renderValue (v : Value) : String :=
   | .con _ 3 [.lit (.f64 bits)] =>
     if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
   | .con _ 4 [.lit (.bytes b)] => "str:" ++ hexBytes b
+  | .lit (.f64 bits) => if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
+  | .lit (.bytes b) => "str:" ++ hexBytes b
+  | .lit (.bool b) => if b then "bool:1" else "bool:0"
   | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
   | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
   | .con _ 6 [.arr ps] =>
     "rec:{" ++ ",".intercalate (ps.toList.map fun p =>
       match p with
-      | .con _ _ [.con _ 4 [.lit (.bytes k)], x] => hexBytes k ++ "=" ++ renderValue x
+      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderValue x
       | _ => "?") ++ "}"
   | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "err:" ++ hexBytes n ++ ":" ++ hexBytes m
   | .con _ 10 [.lit (.bytes n)] => "hostfn:" ++ hexBytes n
@@ -161,7 +168,7 @@ def renderResult (v : Value) : String :=
 /-- One host request, `[name,arg,...]`. -/
 def renderRequest (arg : Value) : String :=
   match arg with
-  | .arr es => "[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
+  | .con _ 5 [.arr es] => "[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
   | _ => "[?]"
 
 /-- Run a configuration, answering each host request with the next answer; the output and the host log. -/

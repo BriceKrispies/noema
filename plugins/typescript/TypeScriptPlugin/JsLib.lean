@@ -115,7 +115,7 @@ def toNumberBody : Expr :=
     , fZero                                                 -- null
     , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
     , .var 0                                                -- num x
-    , .fail .f64 "js.refused.string-to-number" ]            -- str s: a runtime refusal
+    , .app (.ref "js.lib.strToNum" []) (.var 0) ]             -- str s (`js.lib.strToNum`: exact on its domain)
 
 /-- `ToBoolean` on a binary64 value held at index 0: false for `+0`, `-0` and NaN. -/
 def truthyNumBody : Expr :=

@@ -18,7 +18,7 @@ environment". `NoemaShell/Sandbox.lean` documents the launcher's environment rul
 
 `agreement/<function>.cases.tsv`: one case per line, tab-separated:
 `id TAB construct-key TAB argument TAB ...`. Each argument is one `js.Value`:
-`undef`, `null`, `bool:0`, `bool:1`, `num:<16 hex digits of the binary64 bits>`, `str:<4 hex digits per UTF-16 unit>`.
+the forms of "Value forms of the agreement" below.
 
 `agreement/<function>.node.tsv`: the expectations, `id TAB output`, produced by
 `node driver.mjs call MODULE CASES`. Outputs: `undef`, `null`, `bool:0`, `bool:1`, `num:<16 hex>`,
@@ -44,129 +44,53 @@ its integer division truncates 90 * 75 / 100 to 67.
 
 ## Refusals
 
-Every refusal is named `js.refused.<name>` and is counted by the census (`noema-ts js-census`). The owner-level
-refusals are permanent by decision; all others are outside the increment and are the next coverage work. The census
-counts a node-level name for every node of the program whose kind the translation does not cover; the construct
-counts (`STOP`, `REFUSED`) are the first refusal of each top-level function or class.
+Every refusal is named `js.refused.<name>` and counted by the census (`noema-ts js-census`): `STOP` counts the first
+refusal of each construct (a top-level or namespace function or a class), `REFUSED` lists them with their location.
+A refusal is either permanent by decision (the owner-level ones) or the next coverage work.
+
+Permanent (owner-level): `eval`, `function-ctor`, `with`, `locale`, `gc-observable`, `shared-memory`, `date-parse`
+(`Date.parse` of non-ISO text), `import-open` (dynamic import of a computed specifier).
+
+By construct, the translation refuses (with the named reason), as of WG-6576:
 
 | name | reason |
 |---|---|
-| `js.refused.property-access-expression` | calls and member access: calls to unit functions, builtins beyond the Math models, and method calls (not yet translated) |
-| `js.refused.call-expression` | calls and member access: calls to unit functions, builtins beyond the Math models, and method calls (not yet translated) |
-| `js.refused.parameter` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.binary-expression` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.variable-declaration` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.expression-statement` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.block` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.variable-declaration-list` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.variable-statement` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.export-keyword` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.property-assignment` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.template-span` | template literals: string building beyond literal strings (not yet translated) |
-| `js.refused.import-specifier` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.function-declaration` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.return-statement` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.arrow-function` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.import-declaration` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.import-clause` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.named-imports` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.object-literal-expression` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.template-expression` | template literals: string building beyond literal strings (not yet translated) |
-| `js.refused.void-keyword` | operators beyond the typed subset (not yet translated) |
-| `js.refused.await-expression` | async: CPS of the synthesis (not yet in the kernel translation) |
-| `js.refused.new-expression` | calls and member access: calls to unit functions, builtins beyond the Math models, and method calls (not yet translated) |
-| `js.refused.conditional-expression` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.parenthesized-expression` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.if-statement` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.prefix-unary-expression` | operators beyond the typed subset (not yet translated) |
-| `js.refused.shorthand-property-assignment` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.element-access-expression` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.array-literal-expression` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.method-declaration` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.try-statement` | completions: exceptions as completions (not yet translated) |
-| `js.refused.catch-clause` | completions: exceptions as completions (not yet translated) |
-| `js.refused.computed-property-name` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.class-declaration` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.property-declaration` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.binding-element` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.this-keyword` | calls and member access: calls to unit functions, builtins beyond the Math models, and method calls (not yet translated) |
-| `js.refused.void-expression` | operators beyond the typed subset (not yet translated) |
-| `js.refused.constructor` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.heritage-clause` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.spread-element` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.enum-member` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.module-block` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.module-declaration` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.tagged-template-expression` | template literals: string building beyond literal strings (not yet translated) |
-| `js.refused.instance-of-keyword` | operators beyond the typed subset (not yet translated) |
-| `js.refused.date-parse` | owner-level: Date.parse of non-ISO text (decision of the synthesis) |
-| `js.refused.regexp` | regular expressions: the regexp engine is not modelled |
-| `js.refused.spread-assignment` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.throw-statement` | completions: exceptions as completions (not yet translated) |
-| `js.refused.for-of-statement` | loops: need a recursive helper per loop (not yet translated) |
-| `js.refused.host-subclass` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.import-keyword` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.parenthesized-type` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.array-binding-pattern` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.continue-statement` | loops: need a recursive helper per loop (not yet translated) |
-| `js.refused.decorator` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.enum-declaration` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.for-statement` | loops: need a recursive helper per loop (not yet translated) |
-| `js.refused.function-expression` | statements and expressions: a construct of the subset whose surrounding shape is not yet translated (not yet translated) |
-| `js.refused.import-open` | owner-level: dynamic import of a computed specifier |
-| `js.refused.object-binding-pattern` | records and arrays: object and array values beyond constant tables (not yet translated) |
-| `js.refused.super-keyword` | calls and member access: calls to unit functions, builtins beyond the Math models, and method calls (not yet translated) |
-| `js.refused.break-statement` | loops: need a recursive helper per loop (not yet translated) |
-| `js.refused.export-declaration` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.in-keyword` | operators beyond the typed subset (not yet translated) |
-| `js.refused.meta-property` | meta properties and void expressions (not yet translated) |
-| `js.refused.named-exports` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.namespace-import` | modules: import and export forms beyond the checked-program export (not yet translated) |
-| `js.refused.postfix-unary-expression` | operators beyond the typed subset (not yet translated) |
-| `js.refused.set-accessor` | classes and decorators: class semantics, custom elements and decorators (not yet translated) |
-| `js.refused.type-of-expression` | operators beyond the typed subset (not yet translated) |
+| `class-declaration`, `decorator`, `host-subclass`, `this-keyword`, `constructor`, ... | class semantics, custom elements, decorators (no model) |
+| `free-identifier` | an ambient global the models do not cover (`document`, `window`, `location`, `JSON`, `URL`, `console`, ...) |
+| `module-binding` | a module binding that is not a translated constant table or enum (a call result, a class, a `let`) |
+| `new-expression` | a constructor other than `Set` and the error constructors (`Date`, `URLSearchParams`, `Worker`, ...) |
+| `property-write` | `o.k = v` on anything but a local record (DOM and host objects) |
+| `callee-refused` | a call of a function that did not translate, or a global with no model |
+| `function-value` | a function used as a value other than a callback of `map`/`filter` |
+| `method-<name>`, `builtin-<name>`, `math-builtin`, `number-builtin` | a builtin method with no model (`replace`, `reduce`, `find`, `toFixed`, ...) |
+| `regexp`, `method-replace` | regular expressions: the regexp engine is not modelled |
+| `prototype-property` | a name on `Object.prototype` or a string or array builtin used as data |
+| `rest-parameter`, `rest-pattern`, `spread-element`, `spread-assignment` | rest and spread beyond arrays and records of values |
+| `computed-property-name`, `object-key` | object keys beyond names and canonical indexes |
+| `exclamation-token`, `increment`, `loose-equality`, `string-compare` | operators beyond the models (`!` definite assignment, `x++` in an expression, `==` beyond `== null`, `<` on strings) |
+| `promise-interleave` | `Promise.all` and other interleavings of promise jobs (only the sequential `await` is modelled) |
+| `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
+| `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
+| `mutation-in-expression`, `nested-mutation`, `table-mutated`, `module-mutation` | in-place mutation outside the alias discipline (a local mutated in place has a fresh initializer) |
+| `try-shape` | `try` with `finally` |
+| `number-to-string` (runtime), `pad-length` (runtime), `string-to-number` (runtime), `object-identity` (runtime) | a library model outside its exact domain: the reference run fails with this name; the agreement counts it as a disagreement, so no recorded case uses such an input |
 
-Names the translation produces from its own rules (not all of them are node kinds):
+Runtime refusals (an `Expr.fail` in a library model) are listed with each model in `JsLibStd.lean`:
+`numToStr` is exact for NaN, the infinities and integers up to 2^53; `strToNum` for the empty string, a sign and up to
+fifteen digits, `Infinity` and text that is no numeric form at all; `padStart` for finite lengths; `fmod` and the
+string models within the reference run's step limit (2,000,000 steps).
 
-| name | reason |
-|---|---|
-| `js.refused.eval` | owner-level: `eval` (dynamic code) |
-| `js.refused.function-ctor` | owner-level: the `Function` constructor (dynamic code) |
-| `js.refused.with` | owner-level: `with` statement (dynamic scope) |
-| `js.refused.locale` | owner-level: `Intl` and locale-dependent calls |
-| `js.refused.gc-observable` | owner-level: `WeakRef` and `FinalizationRegistry` (observable collection) |
-| `js.refused.shared-memory` | owner-level: `SharedArrayBuffer` and `Atomics` |
-| `js.refused.generator` | generator functions (not yet translated) |
-| `js.refused.async` | async functions: CPS (not yet translated; the synthesis's rule) |
-| `js.refused.string-to-number` | `ToNumber` of a string: a runtime refusal in the reference definitions |
-| `js.refused.string-truthiness` | `ToBoolean` of a string: a runtime refusal in the reference definitions |
-| `js.refused.loose-equality` | `==` and `!=` (coercion rules not yet modelled) |
-| `js.refused.strict-equality-value` | `===` and `!==` on values beyond numbers and booleans |
-| `js.refused.string-compare` | string comparison (not yet modelled) |
-| `js.refused.string-key-lookup` | string-keyed lookup in a constant table (not yet modelled) |
-| `js.refused.plus-mixed` | `+` mixing a string and a number (not yet modelled) |
-| `js.refused.remainder` | `%` (`fmod` is a primitive-as-data candidate; not yet translated) |
-| `js.refused.increment` | `++` and `--` on values beyond the subset (not yet translated) |
-| `js.refused.prefix-operator` | prefix operators beyond `-`, `+`, `!` (not yet translated) |
-| `js.refused.assignment` | assignment expressions (not yet translated) |
-| `js.refused.destructuring` | destructuring declarations (not yet translated) |
-| `js.refused.uninitialized` | declarations without an initializer (not yet translated) |
-| `js.refused.declaration-shape` | declaration forms beyond the plain binding (not yet translated) |
-| `js.refused.if-fallthrough` | `if` branches that fall through to the next statement (not yet translated) |
-| `js.refused.if-shape` | `if` forms beyond the typed subset (not yet translated) |
-| `js.refused.conditional-shape` | conditional expressions beyond the typed subset (not yet translated) |
-| `js.refused.binary-shape` | binary expressions beyond the typed subset (not yet translated) |
-| `js.refused.binary-operator` | binary operators beyond the typed subset (not yet translated) |
-| `js.refused.empty-wrapper` | parenthesized or wrapper expression with no inner expression (malformed input) |
-| `js.refused.literal-text` | literal text not present in the export (malformed input) |
-| `js.refused.literal-range` | numeric literal outside the binary64 normal range (refused rather than rounded) |
-| `js.refused.missing-node` | node id not present in the export (malformed input) |
-| `js.refused.depth` | expression nesting beyond the fuel bound (the translation refuses rather than guesses) |
-| `js.refused.overload` | function with no body (an overload signature) |
-| `js.refused.object-key` | object key that is not a canonical index (not yet translated) |
-| `js.refused.object-member` | object member that is not a property assignment (not yet translated) |
-| `js.refused.table-value` | constant-table value that is not a numeric literal (not yet translated) |
-| `js.refused.parameter-shape` | parameter with a default value, rest marker or pattern (not yet translated) |
-| `js.refused.call-direct` | direct call to a translated function (calls between definitions not yet translated) |
-| `js.refused.math-builtin` | `Math` function beyond floor, ceil, round, abs (models not yet written) |
-| `js.refused.builtin-call` | call of a builtin beyond the Math functions (models not yet written) |
+## Value forms of the agreement (WG-6576)
+
+Arguments and outputs, one `js.Value` each: `undef`, `null`, `bool:0|1`, `num:<16 hex>` (`num:nan`),
+`str:<hex units>`, `arr:[v,...]`, `set:[v,...]`, `rec:{<hex key>=v,...}` (insertion order; no integer-like keys),
+`err:<hex name>:<hex message>`, `hostfn:<hex name>`, `prom:v`, `rej:v`. Library models take raw arguments: `rf:<16 hex>`
+(binary64), `rs:<hex units>` (string), `rb:0|1`. A case may end with `host:v|v|...`, the answers to the host calls
+(`fetch`, host functions found in the arguments or in answers) in order; the expectation line then carries the host log
+(`[name,arg,...]`, `;`-separated) after a tab. A rejected promise or a thrown error is `throw:<hex name>:<hex message>`.
+
+`agreement/web.cases.tsv` and `agreement/web.node.tsv` (from `make_web_cases.py`) hold the recorded cases and Node's
+answers for the translated functions of `corpus/web` and for the library models. To produce the Node side, emit the web
+program with the pinned `tsc.js -p tsconfig --outDir DIST` (the emit has no source maps, so its hashes differ from
+`web-build.sha256`), put `{"type":"module"}` in `DIST/package.json`, and run under the sandbox launcher
+`node driver.mjs call DIST cases.tsv`; the reference side is `noema-ts js-agree EXPORT corpus/web cases.tsv expected.tsv`.

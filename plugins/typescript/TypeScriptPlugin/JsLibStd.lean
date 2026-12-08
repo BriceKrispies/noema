@@ -427,6 +427,11 @@ def arrJoin : DefDecl :=
         bcat (bcat acc sep) (iteB (call1 "js.lib.isNullish" el) emptyBytes (call1 "js.lib.toStr" el)))) fun r =>
       iteB (ieq (ulen r) (il 0)) r (usub r (ulen sep) (isub (ulen r) (ulen sep)))
 
+/-- The element a set stores for `v`: `-0` is stored as `+0` (`Set.prototype.add`). -/
+def normZero : DefDecl :=
+  def1 vTy vTy fun v =>
+    valueCase v [(3, 1, fun fs => iteB (fcmpB .eq fs.head! fZeroB) (numVB fZeroB) v)] v
+
 /-- `new Set(a)`: the elements of an array value without repeats (SameValueZero), in order. -/
 def setFrom : DefDecl :=
   def1 vTy vTy fun a =>
@@ -434,7 +439,8 @@ def setFrom : DefDecl :=
       [ (0, 0, fun _ => setVB (arrEmptyB vTy)),
         (1, 0, fun _ => setVB (arrEmptyB vTy)),
         (5, 1, fun fs => setVB (arrFoldB vTy (.array vTy) fs.head! (arrEmptyB vTy)
-          (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+          (lam2 (.array vTy) vTy (.array vTy) fun acc el0 =>
+            letB (call1 "js.lib.normZero" el0) fun el =>
             iteB (arrFoldB vTy .bool acc bFalse
                 (lam2 .bool vTy .bool fun f e => iteB f bTrue (call2 "js.lib.svz" e el)))
               acc (arrPushB vTy acc el)))) ]
@@ -605,6 +611,59 @@ def arrSpread : DefDecl :=
 def isHostFn : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(10, 1, fun _ => bTrue)] bFalse
 
+
+/-! ### `Number(string)` on its modelled domain -/
+
+def isDigitU (u : B) : B := band (ile (il 48) u) (ile u (il 57))
+
+/-- Whether every unit of `t` in `[i, n)` is a decimal digit. -/
+def allDigitsFrom : DefDecl :=
+  def3 .bytes .int .int .bool fun t i n =>
+    iteB (ile n i) bTrue (band (isDigitU (uget t i)) (call3 "js.lib.allDigitsFrom" t (iadd i (il 1)) n))
+
+/-- Whether every unit of `t` in `[i, n)` is one of `0-9 . e E + -`. -/
+def allNumChars : DefDecl :=
+  def3 .bytes .int .int .bool fun t i n =>
+    iteB (ile n i) bTrue
+      (band (bor (isDigitU (uget t i))
+              (bor (ieq (uget t i) (il 46)) (bor (ieq (uget t i) (il 101)) (bor (ieq (uget t i) (il 69))
+                (bor (ieq (uget t i) (il 43)) (ieq (uget t i) (il 45)))))))
+            (call3 "js.lib.allNumChars" t (iadd i (il 1)) n))
+
+/-- The integer a run of digits `[i, n)` denotes, with `acc` the value so far. -/
+def digitsVal : DefDecl :=
+  def4 .bytes .int .int .int .int fun t i n acc =>
+    iteB (ile n i) acc
+      (call4 "js.lib.digitsVal" t (iadd i (il 1)) n (iadd (imul acc (il 10)) (isub (uget t i) (il 48))))
+
+/-- `Number(s)` for a string: exact for the empty string, an optional sign and up to fifteen decimal digits, and
+`Infinity`; NaN for text that is in no numeric form; any other text that could be a number (a fraction, an exponent, a
+`0x`, `0o` or `0b` prefix, a long digit run) is the refusal `js.refused.string-to-number`. -/
+def strToNum : DefDecl :=
+  def1 .bytes .f64 fun s =>
+    letB (call1 "js.lib.trim" s) fun t =>
+    letB (ulen t) fun n =>
+      iteB (ieq n (il 0)) fZeroB
+        (letB (iteB (bor (ieq (uget t (il 0)) (il 45)) (ieq (uget t (il 0)) (il 43))) (il 1) (il 0)) fun st =>
+        letB (ieq (uget t (il 0)) (il 45)) fun neg =>
+          let sign (v : B) : B := iteB neg (fnegB v) v
+          iteB (ile n st) fNaNB
+            (iteB (call3 "js.lib.allDigitsFrom" t st n)
+              (iteB (ile (isub n st) (il 15))
+                (sign (fofIntB (call4 "js.lib.digitsVal" t st n (il 0))))
+                (failB .f64 "js.refused.string-to-number"))
+              (iteB (ieq (uget t st) (il 73))
+                (iteB (call2 "js.lib.bytesEq" (usub t st (isub n st)) (strLit "Infinity")) (sign fInf) fNaNB)
+                (iteB (bor (isDigitU (uget t st)) (ieq (uget t st) (il 46)))
+                  (iteB (band (ile (iadd st (il 2)) n)
+                              (band (ieq (uget t st) (il 48))
+                                (bor (ieq (uget t (iadd st (il 1))) (il 120)) (bor (ieq (uget t (iadd st (il 1))) (il 88))
+                                  (bor (ieq (uget t (iadd st (il 1))) (il 111)) (bor (ieq (uget t (iadd st (il 1))) (il 79))
+                                    (bor (ieq (uget t (iadd st (il 1))) (il 98)) (ieq (uget t (iadd st (il 1))) (il 66)))))))))
+                    (failB .f64 "js.refused.string-to-number")
+                    (iteB (call3 "js.lib.allNumChars" t st n) (failB .f64 "js.refused.string-to-number") fNaNB))
+                  fNaNB))))
+
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.fmodDbl", fmodDbl), ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
@@ -620,12 +679,13 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
-    ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
+    ("js.lib.normZero", normZero), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
     ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
-    ("js.lib.isHostFn", isHostFn), ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ]
+    ("js.lib.isHostFn", isHostFn), ("js.lib.allDigitsFrom", allDigitsFrom), ("js.lib.allNumChars", allNumChars),
+    ("js.lib.digitsVal", digitsVal), ("js.lib.strToNum", strToNum), ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ]
 
 end TypeScriptPlugin.JsLibStd
