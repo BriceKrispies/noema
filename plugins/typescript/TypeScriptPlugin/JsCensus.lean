@@ -211,16 +211,20 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   [head] ++ nodeLines ++ stop ++ perConstruct
 
 /-- The subtree of a node, one line per node: indentation, kind, the name of its symbol and its literal value. -/
-partial def dump (t : Tree) (id : Nat) (depth : Nat) : List String :=
-  match t.node? id with
-  | none => []
-  | some n =>
-    let lit := match t.literal? id with
-      | some u => " \"" ++ unitsStr u ++ "\""
-      | none => ""
-    let nm := if n.kind == "Identifier" then " " ++ t.symName n.sym else ""
-    (s!"{String.ofList (List.replicate (2 * depth) ' ')}{n.kind}{nm}{lit} #{id}") ::
-      (t.children id).flatMap fun c => dump t c.id (depth + 1)
+def dumpF : Nat → Tree → Nat → Nat → List String
+  | 0, _, _, _ => []
+  | fuel + 1, t, id, depth =>
+    match t.node? id with
+    | none => []
+    | some n =>
+      let lit := match t.literal? id with
+        | some u => " \"" ++ unitsStr u ++ "\""
+        | none => ""
+      let nm := if n.kind == "Identifier" then " " ++ t.symName n.sym else ""
+      (s!"{String.ofList (List.replicate (2 * depth) ' ')}{n.kind}{nm}{lit} #{id}") ::
+        (t.children id).flatMap fun c => dumpF fuel t c.id (depth + 1)
+
+def dump (t : Tree) (id : Nat) (depth : Nat) : List String := dumpF t.nodes.size t id depth
 
 /-- The layer-1 location of a node as `file:line:column`. -/
 def locate (t : Tree) (id : Nat) : String :=

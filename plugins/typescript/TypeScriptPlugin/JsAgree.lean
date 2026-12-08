@@ -81,43 +81,53 @@ def parseAtom (s : String) : Option Value :=
     | _ => none
   else none
 
-/-- A list of items closed by `close`, each read by `one`, comma separated; the remaining characters follow. -/
-partial def parseItems {α : Type} (close : Char) (one : List Char → Option (α × List Char)) (cs : List Char) (acc : List α) :
-    Option (List α × List Char) :=
-  match cs with
-  | c :: rest => if c == close then some (acc.reverse, rest) else
-    match one cs with
-    | some (e, r) =>
-      match r with
-      | ',' :: r' => parseItems close one r' (e :: acc)
-      | c' :: r' => if c' == close then some ((e :: acc).reverse, r') else none
-      | [] => none
-    | none => none
-  | [] => none
+mutual
+/-- A value of the text form, with the characters after it (`fuel` bounds the nesting; at zero the text is refused). -/
+def parseV : Nat → List Char → Option (Value × List Char)
+  | 0, _ => none
+  | f + 1, cs =>
+    let str := String.ofList (cs.take 6)
+    if str.startsWith "arr:[" then
+      (parseList f ']' false (cs.drop 5) []).map fun (es, r) => (mkV 5 [.arr es.toArray], r)
+    else if str.startsWith "set:[" then
+      (parseList f ']' false (cs.drop 5) []).map fun (es, r) => (mkV 7 [.arr es.toArray], r)
+    else if str.startsWith "rec:{" then
+      (parseList f '}' true (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
+    else if str.startsWith "rej:" then (parseV f (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
+    else if str.startsWith "prom:" then (parseV f (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
+    else
+      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}'
+      (parseAtom (String.ofList a)).map fun e => (e, r)
 
-/-- A value of the text form, with the characters after it. -/
-partial def parseV (cs : List Char) : Option (Value × List Char) :=
-  let str := String.ofList (cs.take 6)
-  if str.startsWith "arr:[" then
-    (parseItems ']' parseV (cs.drop 5) []).map fun (es, r) => (mkV 5 [.arr es.toArray], r)
-  else if str.startsWith "set:[" then
-    (parseItems ']' parseV (cs.drop 5) []).map fun (es, r) => (mkV 7 [.arr es.toArray], r)
-  else if str.startsWith "rec:{" then
-    let ent (cs : List Char) : Option (Value × List Char) :=
-      let (k, rest) := cs.span fun c => c != '='
-      match rest with
-      | '=' :: rest' =>
-        (parseUnits (String.ofList k)).bind fun u =>
-          (parseV rest').map fun (v, r) => (Value.con propId 0 [unitsOf u, v], r)
-      | _ => none
-    (parseItems '}' ent (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
-  else if str.startsWith "rej:" then (parseV (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
-  else if str.startsWith "prom:" then (parseV (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
-  else
-    let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}'
-    (parseAtom (String.ofList a)).map fun e => (e, r)
+/-- The items of a list closed by `close`, comma separated: values, or `key=value` entries of a record. -/
+def parseList : Nat → Char → Bool → List Char → List Value → Option (List Value × List Char)
+  | 0, _, _, _, _ => none
+  | f + 1, close, isRec, cs, acc =>
+    match cs with
+    | c :: rest =>
+      if c == close then some (acc.reverse, rest) else
+      match (if isRec then parseEnt f cs else parseV f cs) with
+      | some (e, r) =>
+        match r with
+        | ',' :: r' => parseList f close isRec r' (e :: acc)
+        | c' :: r' => if c' == close then some ((e :: acc).reverse, r') else none
+        | [] => none
+      | none => none
+    | [] => none
 
-def parseArg (s : String) : Option Value := (parseV s.toList).bind fun (v, r) => if r.isEmpty then some v else none
+/-- One entry `<hex key>=<value>` of a record. -/
+def parseEnt : Nat → List Char → Option (Value × List Char)
+  | 0, _ => none
+  | f + 1, cs =>
+    let (k, rest) := cs.span fun c => c != '='
+    match rest with
+    | '=' :: rest' =>
+      (parseUnits (String.ofList k)).bind fun u =>
+        (parseV f rest').map fun (v, r) => (Value.con propId 0 [unitsOf u, v], r)
+    | _ => none
+end
+
+def parseArg (s : String) : Option Value := (parseV (s.length + 1) s.toList).bind fun (v, r) => if r.isEmpty then some v else none
 
 /-- The UTF-16 code units of a little-endian byte list. -/
 def bytesUnits : List UInt8 → List Nat
@@ -127,7 +137,9 @@ def bytesUnits : List UInt8 → List Nat
 def hexBytes (b : ByteArray) : String := String.join ((bytesUnits b.toList).map fun u => hexN u 4)
 
 /-- A `js.Value` in the textual form of the expectations. -/
-partial def renderValue (v : Value) : String :=
+def renderF : Nat → Value → String
+  | 0, _ => "?"
+  | f + 1, v =>
   match v with
   | .con _ 0 _ => "undef"
   | .con _ 1 _ => "null"
@@ -138,18 +150,21 @@ partial def renderValue (v : Value) : String :=
   | .lit (.f64 bits) => if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
   | .lit (.bytes b) => "str:" ++ hexBytes b
   | .lit (.bool b) => if b then "bool:1" else "bool:0"
-  | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
-  | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
+  | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
+  | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
   | .con _ 6 [.arr ps] =>
     "rec:{" ++ ",".intercalate (ps.toList.map fun p =>
       match p with
-      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderValue x
+      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderF f x
       | _ => "?") ++ "}"
   | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "err:" ++ hexBytes n ++ ":" ++ hexBytes m
   | .con _ 10 [.lit (.bytes n)] => "hostfn:" ++ hexBytes n
-  | .con _ 11 [x] => "prom:" ++ renderValue x
-  | .con _ 12 [x] => "rej:" ++ renderValue x
+  | .con _ 11 [x] => "prom:" ++ renderF f x
+  | .con _ 12 [x] => "rej:" ++ renderF f x
   | _ => "?"
+
+/-- A `js.Value` in the textual form (nesting beyond 1000 levels renders as `?`). -/
+def renderValue (v : Value) : String := renderF 1000 v
 
 /-- A thrown or rejected payload: an error as `name:message`, another value as `value:<value>`. -/
 def renderThrow (x : Value) : String :=
@@ -172,7 +187,7 @@ def renderRequest (arg : Value) : String :=
   | _ => "[?]"
 
 /-- Run a configuration, answering each host request with the next answer; the output and the host log. -/
-partial def drive (P : Program) (c : Config) (answers : List Value) (log : List String) : String × List String :=
+def drive (P : Program) (c : Config) (answers : List Value) (log : List String) : String × List String :=
   match (Noema.run P 2000000 c).1 with
   | .value v => (renderResult v, log)
   | .failed msg => ("fail:" ++ msg, log)

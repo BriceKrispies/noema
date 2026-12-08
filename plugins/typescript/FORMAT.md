@@ -75,10 +75,25 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `try-shape` | `try` with `finally` |
 | `number-to-string` (runtime), `pad-length` (runtime), `string-to-number` (runtime), `object-identity` (runtime) | a library model outside its exact domain: the reference run fails with this name; the agreement counts it as a disagreement, so no recorded case uses such an input |
 
-Runtime refusals (an `Expr.fail` in a library model) are listed with each model in `JsLibStd.lean`:
-`numToStr` is exact for NaN, the infinities and integers up to 2^53; `strToNum` for the empty string, a sign and up to
-fifteen digits, `Infinity` and text that is no numeric form at all; `padStart` for finite lengths; `fmod` and the
-string models within the reference run's step limit (2,000,000 steps).
+Runtime refusals (an `Expr.fail` in a library model) are listed with each model in `JsLibStd.lean`. Each model is
+exact on its domain and a named refusal outside it:
+
+| model | exact domain | outside it |
+|---|---|---|
+| `numToStr` (`String(x)`) | NaN, the infinities, every integer with \|x\| <= 2^53 (`-0` gives `0`) | `js.refused.number-to-string` |
+| `strToNum` (`Number(s)`) | the empty or blank string (0), an optional sign and 1..15 decimal digits, `Infinity` with an optional sign, text in no numeric form (NaN) | `js.refused.string-to-number` (fractions, exponents, `0x`/`0o`/`0b`, 16 or more digits) |
+| `padStart` | a NaN or finite length | `js.refused.pad-length` (infinite or oversized length) |
+| `fmod` (`%`) | every pair of binary64 values, within the reference run's 2,000,000 steps | fuel exhaustion (huge exponent gap, e.g. `1e300 % 0.1`) |
+| `slice`, `startsWith`, `endsWith`, `strIncludes`, `split` (string separator), `trim` | strings and every numeric index (NaN, negative, infinite, fractional) | none; a non-string receiver is `js.refused.shape-mismatch` |
+| `trunc`, `floor`, `ceil`, `round`, `min`, `max`, `isInteger`, `isFinite` | every binary64 value | none |
+| `toStr`, `plusV`, `seq`, `svz` | undefined, null, booleans, numbers, strings (and objects for `svz` by shape) | `js.refused.to-string`, `js.refused.object-to-primitive`, `js.refused.object-identity` |
+| `push`, `arrMap1/2`, `arrFilter1`, `arrFilterTruthy`, `arrJoin`, `includesV`, `arrAt`, `iterArr`, `arrSpread` | array values (sets for `iterArr` and `arrSpread`) | `js.refused.not-an-array`, `js.refused.not-iterable`, `js.refused.spread-source` |
+| `getProp`, `idxGet`, `setProp`, `recMerge`, `recGet` | records (own properties in insertion order, no integer-like keys), arrays, strings (`length`), sets (`size`), errors (`name`, `message`) | `js.refused.property-of-nullish`, `js.refused.set-property` |
+| `setFrom`, `setHas` | arrays (and undefined, null) as the source; SameValueZero with `-0` stored as `+0` | `js.refused.set-source`, `js.refused.not-a-set` |
+| `awaitV`, `finishAsync` | the sequential `await` of a value, promise or rejection | interleaved promise jobs are refused by the translator (`js.refused.promise-interleave`) |
+
+The translator's own limit is its depth fuel (`fuelOf`: eight nested calls per node of the program): past it a
+function is refused with `js.refused.depth`.
 
 ## Value forms of the agreement (WG-6576)
 

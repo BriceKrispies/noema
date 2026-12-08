@@ -319,8 +319,12 @@ def tableLookup (entries : List (TKey × Expr)) (keyV : Expr) : Expr :=
 /-! ## Syntactic analyses -/
 
 /-- Every descendant of a node, in pre-order. -/
-partial def descendants (t : Tree) (id : Nat) : List NodeRec :=
-  (t.children id).flatMap fun c => c :: descendants t c.id
+def descendantsF : Nat → Tree → Nat → List NodeRec
+  | 0, _, _ => []
+  | n + 1, t, id => (t.children id).flatMap fun c => c :: descendantsF n t c.id
+
+/-- Every descendant of a node, in pre-order (the depth of a tree is at most its node count, so the fuel is exact). -/
+def descendants (t : Tree) (id : Nat) : List NodeRec := descendantsF t.nodes.size t id
 
 def assignOps : List String :=
   ["EqualsToken", "PlusEqualsToken", "MinusEqualsToken", "AsteriskEqualsToken", "SlashEqualsToken", "PercentEqualsToken",
@@ -330,14 +334,18 @@ def assignOps : List String :=
 def mutators : List String := ["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "add", "delete", "clear", "set"]
 
 /-- The identifier at the root of a chain of property and element accesses. -/
-partial def rootIdent (t : Tree) (n : NodeRec) : Option NodeRec :=
-  match n.kind with
-  | "Identifier" => some n
-  | "PropertyAccessExpression" | "ElementAccessExpression" | "ParenthesizedExpression" | "NonNullExpression" | "AsExpression" =>
-    match t.children n.id with
-    | c :: _ => rootIdent t c
-    | [] => none
-  | _ => none
+def rootIdentF : Nat → Tree → NodeRec → Option NodeRec
+  | 0, _, _ => none
+  | fuel + 1, t, n =>
+    match n.kind with
+    | "Identifier" => some n
+    | "PropertyAccessExpression" | "ElementAccessExpression" | "ParenthesizedExpression" | "NonNullExpression" | "AsExpression" =>
+      match t.children n.id with
+      | c :: _ => rootIdentF fuel t c
+      | [] => none
+    | _ => none
+
+def rootIdent (t : Tree) (n : NodeRec) : Option NodeRec := rootIdentF t.nodes.size t n
 
 /-- The symbols assigned (or mutated through a method) within a node. -/
 def assignedIn (t : Tree) (id : Nat) : List Nat :=
@@ -397,18 +405,22 @@ def mutatedInPlace (t : Tree) (id : Nat) : List NodeRec :=
     | _ => []
 
 /-- Whether the statement list always ends without falling out (a `return`, `throw`, `break` or `continue`). -/
-partial def terminates (t : Tree) (ss : List NodeRec) : Bool :=
-  match ss.getLast? with
-  | none => false
-  | some s =>
-    match s.kind with
-    | "ReturnStatement" | "ThrowStatement" | "BreakStatement" | "ContinueStatement" => true
-    | "Block" => terminates t (t.children s.id)
-    | "IfStatement" =>
-      match t.children s.id with
-      | [_, th, el] => terminates t [th] && terminates t [el]
+def terminatesF : Nat → Tree → List NodeRec → Bool
+  | 0, _, _ => false
+  | fuel + 1, t, ss =>
+    match ss.getLast? with
+    | none => false
+    | some s =>
+      match s.kind with
+      | "ReturnStatement" | "ThrowStatement" | "BreakStatement" | "ContinueStatement" => true
+      | "Block" => terminatesF fuel t (t.children s.id)
+      | "IfStatement" =>
+        match t.children s.id with
+        | [_, th, el] => terminatesF fuel t [th] && terminatesF fuel t [el]
+        | _ => false
       | _ => false
-    | _ => false
+
+def terminates (t : Tree) (ss : List NodeRec) : Bool := terminatesF t.nodes.size t ss
 
 /-- A parameter or variable symbol of a name node. -/
 def bindingSym (n : NodeRec) : Option Nat := if n.sym == 0 then none else some n.sym
@@ -476,6 +488,10 @@ def hostCall (name : Expr) (args : List Expr) : Expr :=
   let arr := args.foldl (fun acc a => libApp2 "js.lib.push" acc a) (libApp2 "js.lib.push" emptyArr name)
   .perform hostEff arr
 
+/-- The depth limit of the translation of one function: every recursive call is on a smaller node or a later statement,
+so a body of `n` nodes needs well under `8 n` nested calls; past it the translation refuses (`js.refused.depth`). -/
+def fuelOf (t : Tree) : Nat := t.nodes.size * 8 + 64
+
 abbrev Cont := Env → TM Expr
 
 def deadK : Cont := fun _ => pure (.fail valueTy "js.refused.unreachable")
@@ -532,93 +548,7 @@ def checkThen (c : Ctx) (env : Env) (raw : Expr) (node : Nat) (cont : Env → TM
 def stmtList (t : Tree) (s : NodeRec) : List NodeRec :=
   if s.kind == "Block" then t.children s.id else [s]
 
-mutual
-
-/-- An expression, translated under `env`. -/
-partial def expr (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) := do
-  let t := c.t
-  let n ← nodeAt t id
-  let kids := t.children id
-  match n.kind with
-  | "NumericLiteral" => return (← numberLit t n, .num)
-  | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
-    match t.literal? id with
-    | some u => return (strLitE u, .str)
-    | none => refuse "js.refused.literal-text" id
-  | "TrueKeyword" => return (boolLit true, .bool)
-  | "FalseKeyword" => return (boolLit false, .bool)
-  | "NullKeyword" => return (nullV, .val)
-  | "Identifier" => identExpr c env n
-  | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" =>
-    match kids with
-    | e :: _ => expr c env e.id
-    | [] => refuse "js.refused.empty-wrapper" id
-  | "TemplateExpression" => templateExpr c env n
-  | "TypeOfExpression" =>
-    match valueKids t id with
-    | [a] =>
-      let (ae, ash) ← expr c env a.id
-      return (libApp1 "js.lib.typeOf" (toVal ae ash), .str)
-    | _ => refuse "js.refused.type-of-expression" id
-  | "VoidExpression" =>
-    match valueKids t id with
-    | [a] =>
-      let _ ← expr c env a.id
-      return (undefV, .val)
-    | _ => refuse "js.refused.void-expression" id
-  | "PrefixUnaryExpression" =>
-    match valueKids t id with
-    | [a] =>
-      let (ae, ash) ← expr c env a.id
-      if unitAt t n 0 == unitAt t n 1 && (unitAt t n 0 == some (UInt16.ofNat 45) || unitAt t n 0 == some (UInt16.ofNat 43)) then
-        refuse "js.refused.increment" id
-      else
-        match unitAt t n 0 with
-        | some ch =>
-          if ch == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
-          else if ch == UInt16.ofNat 43 then return (← toNum ae ash id, .num)
-          else if ch == UInt16.ofNat 33 then return (boolNot (← truthy ae ash), .bool)
-          else refuse "js.refused.prefix-operator" id
-        | none => refuse "js.refused.prefix-operator" id
-    | _ => refuse "js.refused.prefix-operator" id
-  | "BinaryExpression" =>
-    match valueKids t id with
-    | [l, op, r] =>
-      if op.kind == "AmpersandAmpersandToken" then logical c env true l r
-      else if op.kind == "BarBarToken" then logical c env false l r
-      else if op.kind == "QuestionQuestionToken" then
-        let (le, lsh) ← expr c env l.id
-        let (re, rsh) ← expr c ((0, .val) :: env) r.id
-        return (.letE (toVal le lsh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) (toVal re rsh) (.var 0)), .val)
-      else
-        let (le, lsh) ← expr c env l.id
-        let (re, rsh) ← expr c env r.id
-        binary op.kind le lsh re rsh id
-    | _ => refuse "js.refused.binary-shape" id
-  | "ConditionalExpression" =>
-    match valueKids t id with
-    | [cnd, _, a, _, b] =>
-      let (ce, csh) ← expr c env cnd.id
-      let cond ← truthy ce csh
-      let (ae, ash) ← expr c env a.id
-      let (be, bsh) ← expr c env b.id
-      if ash == bsh then return (.ite cond ae be, ash)
-      else return (.ite cond (toVal ae ash) (toVal be bsh), .val)
-    | _ => refuse "js.refused.conditional-shape" id
-  | "CallExpression" =>
-    let r ← callExpr c env n
-    if r.needsCheck then refuse "js.refused.call-position" id
-    else return (r.e, r.sh)
-  | "NewExpression" => newExpr c env n
-  | "PropertyAccessExpression" => propExpr c env n
-  | "ElementAccessExpression" => elemExpr c env n
-  | "ObjectLiteralExpression" => objectLit c env n
-  | "ArrayLiteralExpression" => arrayLit c env n
-  | "ArrowFunction" | "FunctionExpression" => refuse "js.refused.function-value" id
-  | "AwaitExpression" => refuse "js.refused.await-position" id
-  | k => refuse (todoOf k) id
-
-partial def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
+def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
   let t := c.t
   match lookupVar env n.sym with
   | some (i, sh) => return (.var i, sh)
@@ -637,42 +567,8 @@ partial def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := d
       else if name == "Infinity" then return (fPosInf, .num)
       else refuse "js.refused.free-identifier" n.id
 
-partial def templateExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  match t.children n.id with
-  | head :: spans =>
-    let headText := match t.literal? head.id with | some u => u | none => #[]
-    let mut parts : List Expr := if headText.isEmpty then [] else [strLitE headText]
-    for sp in spans do
-      match t.children sp.id with
-      | [e, lit] =>
-        let (ee, esh) ← expr c env e.id
-        parts := parts ++ [toStrOf ee esh]
-        let txt := match t.literal? lit.id with | some u => u | none => #[]
-        if !txt.isEmpty then parts := parts ++ [strLitE txt]
-      | _ => refuse "js.refused.template-span" sp.id
-    match parts with
-    | [] => return (strLitE #[], .str)
-    | p :: ps => return (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p, .str)
-  | [] => refuse "js.refused.template-expression" n.id
-
-/-- `a && b` and `a || b`: when both sides are booleans, the boolean connective; otherwise the value of the side that
-decides, bound once. -/
-partial def logical (c : Ctx) (env : Env) (isAnd : Bool) (l r : NodeRec) : TM (Expr × Sh) := do
-  let (le, lsh) ← expr c env l.id
-  if lsh == .bool then
-    let (re, rsh) ← expr c env r.id
-    if rsh == .bool then
-      return (if isAnd then .ite le re (boolLit false) else .ite le (boolLit true) re, .bool)
-  let (re, rsh) ← expr c ((0, .val) :: env) r.id
-  let lv := toVal le lsh
-  let rv := toVal re rsh
-  let test := libApp1 "js.lib.truthyVal" (.var 0)
-  if isAnd then return (.letE lv (.ite test rv (.var 0)), .val)
-  else return (.letE lv (.ite test (.var 0) rv), .val)
-
 /-- A binary operator on translated operands. -/
-partial def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat) : TM (Expr × Sh) := do
+def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat) : TM (Expr × Sh) := do
   let arith (o : FloatOp) : TM (Expr × Sh) := do
     let a ← toNum le lsh id
     let b ← toNum re rsh id
@@ -720,447 +616,629 @@ partial def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
+
+mutual
+
+/-- An expression, translated under `env`. -/
+def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let n ← nodeAt t id
+        let kids := t.children id
+        match n.kind with
+        | "NumericLiteral" => return (← numberLit t n, .num)
+        | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
+          match t.literal? id with
+          | some u => return (strLitE u, .str)
+          | none => refuse "js.refused.literal-text" id
+        | "TrueKeyword" => return (boolLit true, .bool)
+        | "FalseKeyword" => return (boolLit false, .bool)
+        | "NullKeyword" => return (nullV, .val)
+        | "Identifier" => identExpr c env n
+        | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" =>
+          match kids with
+          | e :: _ => expr fuel c env e.id
+          | [] => refuse "js.refused.empty-wrapper" id
+        | "TemplateExpression" => templateExpr fuel c env n
+        | "TypeOfExpression" =>
+          match valueKids t id with
+          | [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            return (libApp1 "js.lib.typeOf" (toVal ae ash), .str)
+          | _ => refuse "js.refused.type-of-expression" id
+        | "VoidExpression" =>
+          match valueKids t id with
+          | [a] =>
+            let _ ← expr fuel c env a.id
+            return (undefV, .val)
+          | _ => refuse "js.refused.void-expression" id
+        | "PrefixUnaryExpression" =>
+          match valueKids t id with
+          | [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            if unitAt t n 0 == unitAt t n 1 && (unitAt t n 0 == some (UInt16.ofNat 45) || unitAt t n 0 == some (UInt16.ofNat 43)) then
+              refuse "js.refused.increment" id
+            else
+              match unitAt t n 0 with
+              | some ch =>
+                if ch == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
+                else if ch == UInt16.ofNat 43 then return (← toNum ae ash id, .num)
+                else if ch == UInt16.ofNat 33 then return (boolNot (← truthy ae ash), .bool)
+                else refuse "js.refused.prefix-operator" id
+              | none => refuse "js.refused.prefix-operator" id
+          | _ => refuse "js.refused.prefix-operator" id
+        | "BinaryExpression" =>
+          match valueKids t id with
+          | [l, op, r] =>
+            if op.kind == "AmpersandAmpersandToken" then logical fuel c env true l r
+            else if op.kind == "BarBarToken" then logical fuel c env false l r
+            else if op.kind == "QuestionQuestionToken" then
+              let (le, lsh) ← expr fuel c env l.id
+              let (re, rsh) ← expr fuel c ((0, .val) :: env) r.id
+              return (.letE (toVal le lsh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) (toVal re rsh) (.var 0)), .val)
+            else
+              let (le, lsh) ← expr fuel c env l.id
+              let (re, rsh) ← expr fuel c env r.id
+              binary op.kind le lsh re rsh id
+          | _ => refuse "js.refused.binary-shape" id
+        | "ConditionalExpression" =>
+          match valueKids t id with
+          | [cnd, _, a, _, b] =>
+            let (ce, csh) ← expr fuel c env cnd.id
+            let cond ← truthy ce csh
+            let (ae, ash) ← expr fuel c env a.id
+            let (be, bsh) ← expr fuel c env b.id
+            if ash == bsh then return (.ite cond ae be, ash)
+            else return (.ite cond (toVal ae ash) (toVal be bsh), .val)
+          | _ => refuse "js.refused.conditional-shape" id
+        | "CallExpression" =>
+          let r ← callExpr fuel c env n
+          if r.needsCheck then refuse "js.refused.call-position" id
+          else return (r.e, r.sh)
+        | "NewExpression" => newExpr fuel c env n
+        | "PropertyAccessExpression" => propExpr fuel c env n
+        | "ElementAccessExpression" => elemExpr fuel c env n
+        | "ObjectLiteralExpression" => objectLit fuel c env n
+        | "ArrayLiteralExpression" => arrayLit fuel c env n
+        | "ArrowFunction" | "FunctionExpression" => refuse "js.refused.function-value" id
+        | "AwaitExpression" => refuse "js.refused.await-position" id
+        | k => refuse (todoOf k) id
+  termination_by structural fuel
+
+def templateExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match t.children n.id with
+        | head :: spans =>
+          let headText := match t.literal? head.id with | some u => u | none => #[]
+          let mut parts : List Expr := if headText.isEmpty then [] else [strLitE headText]
+          for sp in spans do
+            match t.children sp.id with
+            | [e, lit] =>
+              let (ee, esh) ← expr fuel c env e.id
+              parts := parts ++ [toStrOf ee esh]
+              let txt := match t.literal? lit.id with | some u => u | none => #[]
+              if !txt.isEmpty then parts := parts ++ [strLitE txt]
+            | _ => refuse "js.refused.template-span" sp.id
+          match parts with
+          | [] => return (strLitE #[], .str)
+          | p :: ps => return (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p, .str)
+        | [] => refuse "js.refused.template-expression" n.id
+  termination_by structural fuel
+
+/-- `a && b` and `a || b`: when both sides are booleans, the boolean connective; otherwise the value of the side that
+decides, bound once. -/
+def logical (fuel : Nat) (c : Ctx) (env : Env) (isAnd : Bool) (l r : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let (le, lsh) ← expr fuel c env l.id
+        if lsh == .bool then
+          let (re, rsh) ← expr fuel c env r.id
+          if rsh == .bool then
+            return (if isAnd then .ite le re (boolLit false) else .ite le (boolLit true) re, .bool)
+        let (re, rsh) ← expr fuel c ((0, .val) :: env) r.id
+        let lv := toVal le lsh
+        let rv := toVal re rsh
+        let test := libApp1 "js.lib.truthyVal" (.var 0)
+        if isAnd then return (.letE lv (.ite test rv (.var 0)), .val)
+        else return (.letE lv (.ite test (.var 0) rv), .val)
+  termination_by structural fuel
+
 /-- `o.name` as a value. -/
-partial def propExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  let kids := t.children n.id
-  let (o, m, optional) ← match kids with
-    | [o, m] => pure (o, m, false)
-    | [o, q, m] =>
-      if q.kind == "QuestionDotToken" then pure (o, m, true)
-      else refuse "js.refused.property-access-expression" n.id
-    | _ => refuse "js.refused.property-access-expression" n.id
-  let name := t.symName m.sym
-  if protoNames.contains name then refuse "js.refused.prototype-property" n.id
-  else
-    let dOpt := if o.kind == "Identifier" && (lookupVar env o.sym).isNone then declOf c o else none
-    let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
-    match dOpt with
-    | some d =>
-      if d.kind == "EnumDeclaration" then
-        let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
-        match ents.find? (·.1 == name) with
-        | some (_, v) =>
-          match bitsOfInt v with
-          | some b => return (f64 b, .num)
-          | none => refuse "js.refused.enum-initializer" n.id
-        | none => refuse "js.refused.enum-member" n.id
-      else
-        let (oe, osh) ← expr c env o.id
-        return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
-    | none =>
-      if ambientName == "Math" then
-        match name with
-        | "PI" => return (f64 0x400921FB54442D18, .num)
-        | "E" => return (f64 0x4005BF0A8B145769, .num)
-        | _ => refuse "js.refused.math-constant" n.id
-      else if ambientName == "Number" then
-        match name with
-        | "MAX_SAFE_INTEGER" => return (f64 0x433FFFFFFFFFFFFF, .num)
-        | "POSITIVE_INFINITY" => return (fPosInf, .num)
-        | "NEGATIVE_INFINITY" => return (fNeg fPosInf, .num)
-        | "NaN" => return (fNaN, .num)
-        | _ => refuse "js.refused.number-constant" n.id
-      else
-        let (oe, osh) ← expr c env o.id
-        if osh == .str && name == "length" && !optional then
-          return (libApp1 "js.lib.ofIntLen" oe, .num)
-        else if optional then
-          return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV
-            (libApp2 "js.lib.getProp" (.var 0) (strLitE (asciiUnits name)))), .val)
-        else return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
+def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let kids := t.children n.id
+        let (o, m, optional) ← match kids with
+          | [o, m] => pure (o, m, false)
+          | [o, q, m] =>
+            if q.kind == "QuestionDotToken" then pure (o, m, true)
+            else refuse "js.refused.property-access-expression" n.id
+          | _ => refuse "js.refused.property-access-expression" n.id
+        let name := t.symName m.sym
+        if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        else
+          let dOpt := if o.kind == "Identifier" && (lookupVar env o.sym).isNone then declOf c o else none
+          let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
+          match dOpt with
+          | some d =>
+            if d.kind == "EnumDeclaration" then
+              let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
+              match ents.find? (·.1 == name) with
+              | some (_, v) =>
+                match bitsOfInt v with
+                | some b => return (f64 b, .num)
+                | none => refuse "js.refused.enum-initializer" n.id
+              | none => refuse "js.refused.enum-member" n.id
+            else
+              let (oe, osh) ← expr fuel c env o.id
+              return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
+          | none =>
+            if ambientName == "Math" then
+              match name with
+              | "PI" => return (f64 0x400921FB54442D18, .num)
+              | "E" => return (f64 0x4005BF0A8B145769, .num)
+              | _ => refuse "js.refused.math-constant" n.id
+            else if ambientName == "Number" then
+              match name with
+              | "MAX_SAFE_INTEGER" => return (f64 0x433FFFFFFFFFFFFF, .num)
+              | "POSITIVE_INFINITY" => return (fPosInf, .num)
+              | "NEGATIVE_INFINITY" => return (fNeg fPosInf, .num)
+              | "NaN" => return (fNaN, .num)
+              | _ => refuse "js.refused.number-constant" n.id
+            else
+              let (oe, osh) ← expr fuel c env o.id
+              if osh == .str && name == "length" && !optional then
+                return (libApp1 "js.lib.ofIntLen" oe, .num)
+              else if optional then
+                return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV
+                  (libApp2 "js.lib.getProp" (.var 0) (strLitE (asciiUnits name)))), .val)
+              else return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
+  termination_by structural fuel
 
 /-- `o[k]`: a constant table or enum, or a dynamic access. -/
-partial def elemExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  match valueKids t n.id with
-  | [o, k] =>
-    let dOpt := if o.kind == "Identifier" && (lookupVar env o.sym).isNone then declOf c o else none
-    let entries? : TM (Option (List (TKey × Expr))) := do
-      match dOpt with
-      | some d =>
-        if d.kind == "VariableDeclaration" then
-          match (valueKids t d.id).find? (·.kind == "ObjectLiteralExpression") with
-          | some obj =>
-            match t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file) with
-            | some sf => if (assignedIn t sf.id).contains o.sym then refuse "js.refused.table-mutated" n.id else pure ()
-            | none => pure ()
-            return some (← tableEntries t (t.children obj.id))
-          | none => return none
-        else if d.kind == "EnumDeclaration" then
-          let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
-          let mut out : List (TKey × Expr) := []
-          for (nm, v) in ents do
-            match bitsOfInt v with
-            | some b => out := out ++ [(TKey.name nm, numV (f64 b)), (TKey.num b (toString v), strV (strLitE (asciiUnits nm)))]
-            | none => refuse "js.refused.enum-initializer" n.id
-          return some out
-        else return none
-      | none => return none
-    match ← entries? with
-    | some entries =>
-      let (ke, ksh) ← expr c env k.id
-      return (tableLookup entries (toVal ke ksh), .val)
-    | none =>
-      let (oe, osh) ← expr c env o.id
-      let (ke, ksh) ← expr c env k.id
-      return (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), .val)
-  | _ => refuse "js.refused.element-access-expression" n.id
+def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | [o, k] =>
+          let dOpt := if o.kind == "Identifier" && (lookupVar env o.sym).isNone then declOf c o else none
+          let entries? : TM (Option (List (TKey × Expr))) := do
+            match dOpt with
+            | some d =>
+              if d.kind == "VariableDeclaration" then
+                match (valueKids t d.id).find? (·.kind == "ObjectLiteralExpression") with
+                | some obj =>
+                  match t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file) with
+                  | some sf => if (assignedIn t sf.id).contains o.sym then refuse "js.refused.table-mutated" n.id else pure ()
+                  | none => pure ()
+                  return some (← tableEntries t (t.children obj.id))
+                | none => return none
+              else if d.kind == "EnumDeclaration" then
+                let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
+                let mut out : List (TKey × Expr) := []
+                for (nm, v) in ents do
+                  match bitsOfInt v with
+                  | some b => out := out ++ [(TKey.name nm, numV (f64 b)), (TKey.num b (toString v), strV (strLitE (asciiUnits nm)))]
+                  | none => refuse "js.refused.enum-initializer" n.id
+                return some out
+              else return none
+            | none => return none
+          match ← entries? with
+          | some entries =>
+            let (ke, ksh) ← expr fuel c env k.id
+            return (tableLookup entries (toVal ke ksh), .val)
+          | none =>
+            let (oe, osh) ← expr fuel c env o.id
+            let (ke, ksh) ← expr fuel c env k.id
+            return (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), .val)
+        | _ => refuse "js.refused.element-access-expression" n.id
+  termination_by structural fuel
 
 /-- An object literal as a record value: the members in order. -/
-partial def objectLit (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  let mut acc : Expr := recV (.prim (.arrEmpty propTy) [])
-  for m in t.children n.id do
-    match m.kind with
-    | "PropertyAssignment" =>
-      match valueKids t m.id with
-      | [k, v] =>
-        if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
-        else
-          let key ← memberKey t k
-          let keyText := match key with | .name s => s | .num _ s => s
-          let (ve, vsh) ← expr c env v.id
-          acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits keyText)) (toVal ve vsh)
-      | _ => refuse "js.refused.object-member" m.id
-    | "ShorthandPropertyAssignment" =>
-      match t.children m.id with
-      | [nm] =>
-        -- the checker gives the property's own symbol here, so the value is found by name among the locals
-        let name := t.symName nm.sym
-        let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
-        match hit with
-        | some (i, (_, sh)) =>
-          acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal (.var i) sh)
-        | none => refuse "js.refused.shorthand-property-assignment" m.id
-      | _ => refuse "js.refused.shorthand-property-assignment" m.id
-    | "SpreadAssignment" =>
-      match valueKids t m.id with
-      | [e] =>
-        let (ee, esh) ← expr c env e.id
-        acc := libApp2 "js.lib.recMerge" acc (toVal ee esh)
-      | _ => refuse "js.refused.spread-assignment" m.id
-    | k => refuse (todoOf k) m.id
-  return (acc, .val)
+def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let mut acc : Expr := recV (.prim (.arrEmpty propTy) [])
+        for m in t.children n.id do
+          match m.kind with
+          | "PropertyAssignment" =>
+            match valueKids t m.id with
+            | [k, v] =>
+              if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
+              else
+                let key ← memberKey t k
+                let keyText := match key with | .name s => s | .num _ s => s
+                let (ve, vsh) ← expr fuel c env v.id
+                acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits keyText)) (toVal ve vsh)
+            | _ => refuse "js.refused.object-member" m.id
+          | "ShorthandPropertyAssignment" =>
+            match t.children m.id with
+            | [nm] =>
+              -- the checker gives the property's own symbol here, so the value is found by name among the locals
+              let name := t.symName nm.sym
+              let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
+              match hit with
+              | some (i, (_, sh)) =>
+                acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal (.var i) sh)
+              | none => refuse "js.refused.shorthand-property-assignment" m.id
+            | _ => refuse "js.refused.shorthand-property-assignment" m.id
+          | "SpreadAssignment" =>
+            match valueKids t m.id with
+            | [e] =>
+              let (ee, esh) ← expr fuel c env e.id
+              acc := libApp2 "js.lib.recMerge" acc (toVal ee esh)
+            | _ => refuse "js.refused.spread-assignment" m.id
+          | k => refuse (todoOf k) m.id
+        return (acc, .val)
+  termination_by structural fuel
 
 /-- An array literal as an array value. -/
-partial def arrayLit (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  let mut acc : Expr := emptyArr
-  for m in t.children n.id do
-    if m.kind == "SpreadElement" then
-      match valueKids t m.id with
-      | [e] =>
-        let (ee, esh) ← expr c env e.id
-        acc := libApp2 "js.lib.arrSpread" acc (toVal ee esh)
-      | _ => refuse "js.refused.spread-element" m.id
-    else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
-    else
-      let (ee, esh) ← expr c env m.id
-      acc := libApp2 "js.lib.push" acc (toVal ee esh)
-  return (acc, .val)
+def arrayLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let mut acc : Expr := emptyArr
+        for m in t.children n.id do
+          if m.kind == "SpreadElement" then
+            match valueKids t m.id with
+            | [e] =>
+              let (ee, esh) ← expr fuel c env e.id
+              acc := libApp2 "js.lib.arrSpread" acc (toVal ee esh)
+            | _ => refuse "js.refused.spread-element" m.id
+          else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
+          else
+            let (ee, esh) ← expr fuel c env m.id
+            acc := libApp2 "js.lib.push" acc (toVal ee esh)
+        return (acc, .val)
+  termination_by structural fuel
 
 /-- `new C(args)`: `Set` and the error constructors. -/
-partial def newExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
-  let t := c.t
-  match valueKids t n.id with
-  | callee :: args =>
-    if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee then
-      let name := t.symName callee.sym
-      match name, args with
-      | "Set", [] => return (setV (.prim (.arrEmpty valueTy) []), .val)
-      | "Set", [a] =>
-        let (ae, ash) ← expr c env a.id
-        return (libApp1 "js.lib.setFrom" (toVal ae ash), .val)
-      | "Error", _ | "TypeError", _ | "RangeError", _ | "SyntaxError", _ =>
-        match args with
-        | [] => return (errV (strLitE (asciiUnits name)) (strLitE #[]), .val)
-        | [a] =>
-          let (ae, ash) ← expr c env a.id
-          let msg : Expr :=
-            match ash with
-            | .str => ae
-            | _ => .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[]) (libApp1 "js.lib.toStr" (.var 0)))
-          return (errV (strLitE (asciiUnits name)) msg, .val)
-        | _ => refuse "js.refused.error-options" n.id
-      | _, _ => refuse "js.refused.new-expression" n.id
-    else refuse "js.refused.new-expression" n.id
-  | [] => refuse "js.refused.new-expression" n.id
+def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | callee :: args =>
+          if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee then
+            let name := t.symName callee.sym
+            match name, args with
+            | "Set", [] => return (setV (.prim (.arrEmpty valueTy) []), .val)
+            | "Set", [a] =>
+              let (ae, ash) ← expr fuel c env a.id
+              return (libApp1 "js.lib.setFrom" (toVal ae ash), .val)
+            | "Error", _ | "TypeError", _ | "RangeError", _ | "SyntaxError", _ =>
+              match args with
+              | [] => return (errV (strLitE (asciiUnits name)) (strLitE #[]), .val)
+              | [a] =>
+                let (ae, ash) ← expr fuel c env a.id
+                let msg : Expr :=
+                  match ash with
+                  | .str => ae
+                  | _ => .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[]) (libApp1 "js.lib.toStr" (.var 0)))
+                return (errV (strLitE (asciiUnits name)) msg, .val)
+              | _ => refuse "js.refused.error-options" n.id
+            | _, _ => refuse "js.refused.new-expression" n.id
+          else refuse "js.refused.new-expression" n.id
+        | [] => refuse "js.refused.new-expression" n.id
+  termination_by structural fuel
 
 /-- A callback closure: an arrow function of at most `arity` parameters, as a kernel function over values. -/
-partial def callback (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM Expr := do
-  let t := c.t
-  if f.kind != "ArrowFunction" && f.kind != "FunctionExpression" then refuse "js.refused.callback-shape" f.id
-  else
-    let kids := t.children f.id
-    if kids.any (·.kind == "AsyncKeyword") || kids.any (·.kind == "AsteriskToken") then refuse "js.refused.callback-async" f.id
-    else
-      let params := kids.filter (·.kind == "Parameter")
-      if params.length > arity then refuse "js.refused.callback-arity" f.id
-      else if capturesMutable c env f.id then refuse "js.refused.closure-captures-mutable" f.id
-      else
-        let mut psyms : List Nat := []
-        for p in params do
-          match valueKids t p.id with
-          | [nm] =>
-            if nm.kind == "Identifier" && nm.sym != 0 then psyms := psyms ++ [nm.sym]
-            else refuse "js.refused.parameter-shape" p.id
-          | _ => refuse "js.refused.parameter-shape" p.id
-        let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
-        let envIn : Env := psyms2.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) env
-        let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false }
-        let saved ← get
-        set ({} : Flags)
-        let body ←
-          match kids.find? (·.kind == "Block") with
-          | some b => stmts c' envIn (t.children b.id) (fun _ => pure undefV)
-          | none =>
-            match (valueKids t f.id).filter (fun k => k.kind != "Parameter" && !k.kind.endsWith "Token" && k.kind != "AsyncKeyword") with
-            | [b] => do
-              let (be, bsh) ← expr c' envIn b.id
-              pure (toVal be bsh)
-            | _ => refuse "js.refused.callback-shape" f.id
-        let used ← get
-        set saved
-        if used.throws || used.host then refuse "js.refused.callback-effect" f.id
-        else return fnChain (List.replicate arity valueTy) [] valueTy body
+def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if f.kind != "ArrowFunction" && f.kind != "FunctionExpression" then refuse "js.refused.callback-shape" f.id
+        else
+          let kids := t.children f.id
+          if kids.any (·.kind == "AsyncKeyword") || kids.any (·.kind == "AsteriskToken") then refuse "js.refused.callback-async" f.id
+          else
+            let params := kids.filter (·.kind == "Parameter")
+            if params.length > arity then refuse "js.refused.callback-arity" f.id
+            else if capturesMutable c env f.id then refuse "js.refused.closure-captures-mutable" f.id
+            else
+              let mut psyms : List Nat := []
+              for p in params do
+                match valueKids t p.id with
+                | [nm] =>
+                  if nm.kind == "Identifier" && nm.sym != 0 then psyms := psyms ++ [nm.sym]
+                  else refuse "js.refused.parameter-shape" p.id
+                | _ => refuse "js.refused.parameter-shape" p.id
+              let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
+              let envIn : Env := psyms2.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) env
+              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false }
+              let saved ← get
+              set ({} : Flags)
+              let body ←
+                match kids.find? (·.kind == "Block") with
+                | some b => stmts fuel c' envIn (t.children b.id) (fun _ => pure undefV)
+                | none =>
+                  match (valueKids t f.id).filter (fun k => k.kind != "Parameter" && !k.kind.endsWith "Token" && k.kind != "AsyncKeyword") with
+                  | [b] => do
+                    let (be, bsh) ← expr fuel c' envIn b.id
+                    pure (toVal be bsh)
+                  | _ => refuse "js.refused.callback-shape" f.id
+              let used ← get
+              set saved
+              if used.throws || used.host then refuse "js.refused.callback-effect" f.id
+              else return fnChain (List.replicate arity valueTy) [] valueTy body
+  termination_by structural fuel
 
 /-- A call. Calls of a function that may throw, and host calls, are returned with `needsCheck`. -/
-partial def callExpr (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes := do
-  let t := c.t
-  match valueKids t n.id with
-  | [] => refuse "js.refused.call-expression" n.id
-  | callee :: args =>
-    let calleeName : Option NodeRec :=
-      if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone then some callee
-      else if callee.kind == "PropertyAccessExpression" then
-        match t.children callee.id with
-        | [_, m] => if m.kind == "Identifier" then some m else none
-        | _ => none
-      else none
-    let direct : Option Callee :=
-      match calleeName with
-      | some nm =>
-        match declOf c nm with
-        | some d => c.callees.get? d.id
-        | none => none
-      | none => none
-    match direct with
-    | some ce =>
-      if c.pure && (ce.throws || ce.host) then refuse "js.refused.callback-effect" n.id
-      else
-        let mut es : List Expr := []
-        for a in args do
-          let (ae, ash) ← expr c env a.id
-          es := es ++ [toVal ae ash]
-        let es2 := (es.take ce.arity) ++ List.replicate (ce.arity - (es.take ce.arity).length) undefV
-        if ce.host then markHost
-        if ce.throws then markThrows
-        return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := ce.throws }
-    | none =>
-      match callee.kind with
-      | "Identifier" => globalCall c env n callee args
-      | "PropertyAccessExpression" =>
-        match t.children callee.id with
-        | [o, m] => methodCall c env n o m args
-        | _ => refuse "js.refused.call-expression" n.id
-      | _ => refuse "js.refused.call-expression" n.id
+def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | [] => refuse "js.refused.call-expression" n.id
+        | callee :: args =>
+          let calleeName : Option NodeRec :=
+            if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone then some callee
+            else if callee.kind == "PropertyAccessExpression" then
+              match t.children callee.id with
+              | [_, m] => if m.kind == "Identifier" then some m else none
+              | _ => none
+            else none
+          let direct : Option Callee :=
+            match calleeName with
+            | some nm =>
+              match declOf c nm with
+              | some d => c.callees.get? d.id
+              | none => none
+            | none => none
+          match direct with
+          | some ce =>
+            if c.pure && (ce.throws || ce.host) then refuse "js.refused.callback-effect" n.id
+            else
+              let mut es : List Expr := []
+              for a in args do
+                let (ae, ash) ← expr fuel c env a.id
+                es := es ++ [toVal ae ash]
+              let es2 := (es.take ce.arity) ++ List.replicate (ce.arity - (es.take ce.arity).length) undefV
+              if ce.host then markHost
+              if ce.throws then markThrows
+              return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := ce.throws }
+          | none =>
+            match callee.kind with
+            | "Identifier" => globalCall fuel c env n callee args
+            | "PropertyAccessExpression" =>
+              match t.children callee.id with
+              | [o, m] => methodCall fuel c env n o m args
+              | _ => refuse "js.refused.call-expression" n.id
+            | _ => refuse "js.refused.call-expression" n.id
+  termination_by structural fuel
 
 /-- The ambient functions: `String`, `Number`, `Boolean`, `isNaN`, `isFinite`, and the host's `fetch`. -/
-partial def globalCall (c : Ctx) (env : Env) (n callee : NodeRec) (args : List NodeRec) : TM CallRes := do
-  let t := c.t
-  if !isAmbient t callee then refuse "js.refused.callee-refused" n.id
-  else
-    let name := t.symName callee.sym
-    let one (k : Expr → Sh → TM (Expr × Sh)) : TM CallRes := do
-      match args with
-      | [a] =>
-        let (ae, ash) ← expr c env a.id
-        let (e, sh) ← k ae ash
-        return { e := e, sh := sh, needsCheck := false }
-      | _ => refuse "js.refused.call-arity" n.id
-    match name with
-    | "String" =>
-      match args with
-      | [] => return { e := strLitE #[], sh := .str, needsCheck := false }
-      | _ => one fun ae ash => pure (toStrOf ae ash, .str)
-    | "Number" =>
-      match args with
-      | [] => return { e := fZero, sh := .num, needsCheck := false }
-      | _ => one fun ae ash => do pure (← toNum ae ash n.id, .num)
-    | "Boolean" => one fun ae ash => do pure (← truthy ae ash, .bool)
-    | "isNaN" => one fun ae ash => do pure (libApp1 "js.lib.isNaN" (← toNum ae ash n.id), .bool)
-    | "isFinite" => one fun ae ash => do pure (libApp1 "js.lib.isFinite" (← toNum ae ash n.id), .bool)
-    | "fetch" =>
-      if c.pure then refuse "js.refused.callback-effect" n.id
-      else
-        let mut es : List Expr := []
-        for a in args do
-          let (ae, ash) ← expr c env a.id
-          es := es ++ [toVal ae ash]
-        markHost
-        markThrows
-        return { e := hostCall (strV (strLitE (asciiUnits "fetch"))) es, sh := .val, needsCheck := true }
-    | _ => refuse ("js.refused.builtin-" ++ kebab name) n.id
+def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : List NodeRec) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if !isAmbient t callee then refuse "js.refused.callee-refused" n.id
+        else
+          let name := t.symName callee.sym
+          let one (k : Expr → Sh → TM (Expr × Sh)) : TM CallRes := do
+            match args with
+            | [a] =>
+              let (ae, ash) ← expr fuel c env a.id
+              let (e, sh) ← k ae ash
+              return { e := e, sh := sh, needsCheck := false }
+            | _ => refuse "js.refused.call-arity" n.id
+          match name with
+          | "String" =>
+            match args with
+            | [] => return { e := strLitE #[], sh := .str, needsCheck := false }
+            | _ => one fun ae ash => pure (toStrOf ae ash, .str)
+          | "Number" =>
+            match args with
+            | [] => return { e := fZero, sh := .num, needsCheck := false }
+            | _ => one fun ae ash => do pure (← toNum ae ash n.id, .num)
+          | "Boolean" => one fun ae ash => do pure (← truthy ae ash, .bool)
+          | "isNaN" => one fun ae ash => do pure (libApp1 "js.lib.isNaN" (← toNum ae ash n.id), .bool)
+          | "isFinite" => one fun ae ash => do pure (libApp1 "js.lib.isFinite" (← toNum ae ash n.id), .bool)
+          | "fetch" =>
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            else
+              let mut es : List Expr := []
+              for a in args do
+                let (ae, ash) ← expr fuel c env a.id
+                es := es ++ [toVal ae ash]
+              markHost
+              markThrows
+              return { e := hostCall (strV (strLitE (asciiUnits "fetch"))) es, sh := .val, needsCheck := true }
+          | _ => refuse ("js.refused.builtin-" ++ kebab name) n.id
+  termination_by structural fuel
 
 /-- A method call `o.m(args)`: `Math.*`, `Number.*`, and the methods of strings, arrays and sets. -/
-partial def methodCall (c : Ctx) (env : Env) (n o m : NodeRec) (args : List NodeRec) : TM CallRes := do
-  let t := c.t
-  let name := t.symName m.sym
-  let done (e : Expr) (sh : Sh) : TM CallRes := pure { e := e, sh := sh, needsCheck := false }
-  let numArg (a : NodeRec) : TM Expr := do
-    let (ae, ash) ← expr c env a.id
-    toNum ae ash a.id
-  let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
-  if ambientName == "Math" then
-    match name, args with
-    | "floor", [a] => do done (libApp1 "js.lib.floor" (← numArg a)) .num
-    | "ceil", [a] => do done (libApp1 "js.lib.ceil" (← numArg a)) .num
-    | "round", [a] => do done (libApp1 "js.lib.round" (← numArg a)) .num
-    | "trunc", [a] => do done (libApp1 "js.lib.trunc" (← numArg a)) .num
-    | "abs", [a] => do done (fAbs (← numArg a)) .num
-    | "sqrt", [a] => do done (.prim (.fUn .sqrt .f64) [← numArg a]) .num
-    | "min", [] => done fPosInf .num
-    | "max", [] => done (fNeg fPosInf) .num
-    | "min", a :: rest => do
-      let mut acc ← numArg a
-      for r in rest do acc := libApp2 "js.lib.min" acc (← numArg r)
-      done acc .num
-    | "max", a :: rest => do
-      let mut acc ← numArg a
-      for r in rest do acc := libApp2 "js.lib.max" acc (← numArg r)
-      done acc .num
-    | _, _ => refuse "js.refused.math-builtin" n.id
-  else if ambientName == "Number" then
-    match name, args with
-    | "isInteger", [a] =>
-      let (ae, ash) ← expr c env a.id
-      done (libApp1 "js.lib.isIntegerV" (toVal ae ash)) .bool
-    | "isFinite", [a] =>
-      let (ae, ash) ← expr c env a.id
-      done (libApp1 "js.lib.isFiniteV" (toVal ae ash)) .bool
-    | _, _ => refuse "js.refused.number-builtin" n.id
-  else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
-  else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
-  else
-    let (re, rsh) ← expr c env o.id
-    let strArg (a : NodeRec) : TM Expr := do
-      let (ae, ash) ← expr c env a.id
-      asStr ae ash a.id
-    match name, args with
-    | "padStart", [a] => do
-      let rs ← asStr re rsh o.id
-      done (libApp3 "js.lib.padStart" rs (← numArg a) (strLitE (asciiUnits " "))) .str
-    | "padStart", [a, f] => do
-      let rs ← asStr re rsh o.id
-      done (libApp3 "js.lib.padStart" rs (← numArg a) (← strArg f)) .str
-    | "slice", [a] =>
-      if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) fPosInf) .str
-      else refuse "js.refused.slice-receiver" n.id
-    | "slice", [a, b] =>
-      if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) (← numArg b)) .str
-      else refuse "js.refused.slice-receiver" n.id
-    | "startsWith", [a] => do done (libApp2 "js.lib.startsWith" (← asStr re rsh o.id) (← strArg a)) .bool
-    | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
-    | "split", [a] => do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
-    | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
-    | "includes", [a] =>
-      if rsh == .str then do done (libApp2 "js.lib.strIncludes" re (← strArg a)) .bool
-      else
-        let (ae, ash) ← expr c env a.id
-        done (libApp2 "js.lib.includesV" (toVal re rsh) (toVal ae ash)) .bool
-    | "has", [a] =>
-      let (ae, ash) ← expr c env a.id
-      done (libApp2 "js.lib.setHas" (toVal re rsh) (toVal ae ash)) .bool
-    | "join", [] => done (libApp2 "js.lib.arrJoin" (toVal re rsh) (strLitE (asciiUnits ","))) .str
-    | "join", [a] => do done (libApp2 "js.lib.arrJoin" (toVal re rsh) (← strArg a)) .str
-    | "map", [f] =>
-      if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
-        let ps := (t.children f.id).filter (·.kind == "Parameter")
-        let ar := if ps.length ≥ 2 then 2 else 1
-        let cb ← callback c env f ar
-        done (libApp2 (if ar == 2 then "js.lib.arrMap2" else "js.lib.arrMap1") (toVal re rsh) cb) .val
-      else refuse "js.refused.function-value" f.id
-    | "filter", [f] =>
-      if f.kind == "Identifier" && isAmbient t f && t.symName f.sym == "Boolean" then
-        done (libApp1 "js.lib.arrFilterTruthy" (toVal re rsh)) .val
-      else if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
-        let cb ← callback c env f 1
-        done (libApp2 "js.lib.arrFilter1" (toVal re rsh) cb) .val
-      else refuse "js.refused.function-value" f.id
-    | "push", _ => refuse "js.refused.mutation-in-expression" n.id
-    | "forEach", _ | "reduce", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
-    | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
-    | "charCodeAt", _ | "substring", _ | "substr", _ | "lastIndexOf", _ | "at", _ | "toFixed", _ | "toISOString", _
-    | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ | "querySelectorAll", _ =>
-      refuse ("js.refused.method-" ++ kebab name) n.id
-    | _, _ =>
-      -- any other method: the value of the property, called on the host
-      if c.pure then refuse "js.refused.callback-effect" n.id
-      else
-        let mut es : List Expr := []
-        for a in args do
-          let (ae, ash) ← expr c env a.id
-          es := es ++ [toVal ae ash]
-        markHost
-        markThrows
-        let f := libApp2 "js.lib.getProp" (toVal re rsh) (strLitE (asciiUnits name))
-        return { e := hostCall f es, sh := .val, needsCheck := true }
+def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List NodeRec) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let name := t.symName m.sym
+        let done (e : Expr) (sh : Sh) : TM CallRes := pure { e := e, sh := sh, needsCheck := false }
+        let numArg (a : NodeRec) : TM Expr := do
+          let (ae, ash) ← expr fuel c env a.id
+          toNum ae ash a.id
+        let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
+        if ambientName == "Math" then
+          match name, args with
+          | "floor", [a] => do done (libApp1 "js.lib.floor" (← numArg a)) .num
+          | "ceil", [a] => do done (libApp1 "js.lib.ceil" (← numArg a)) .num
+          | "round", [a] => do done (libApp1 "js.lib.round" (← numArg a)) .num
+          | "trunc", [a] => do done (libApp1 "js.lib.trunc" (← numArg a)) .num
+          | "abs", [a] => do done (fAbs (← numArg a)) .num
+          | "sqrt", [a] => do done (.prim (.fUn .sqrt .f64) [← numArg a]) .num
+          | "min", [] => done fPosInf .num
+          | "max", [] => done (fNeg fPosInf) .num
+          | "min", a :: rest => do
+            let mut acc ← numArg a
+            for r in rest do acc := libApp2 "js.lib.min" acc (← numArg r)
+            done acc .num
+          | "max", a :: rest => do
+            let mut acc ← numArg a
+            for r in rest do acc := libApp2 "js.lib.max" acc (← numArg r)
+            done acc .num
+          | _, _ => refuse "js.refused.math-builtin" n.id
+        else if ambientName == "Number" then
+          match name, args with
+          | "isInteger", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isIntegerV" (toVal ae ash)) .bool
+          | "isFinite", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isFiniteV" (toVal ae ash)) .bool
+          | _, _ => refuse "js.refused.number-builtin" n.id
+        else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
+        else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        else
+          let (re, rsh) ← expr fuel c env o.id
+          let strArg (a : NodeRec) : TM Expr := do
+            let (ae, ash) ← expr fuel c env a.id
+            asStr ae ash a.id
+          match name, args with
+          | "padStart", [a] => do
+            let rs ← asStr re rsh o.id
+            done (libApp3 "js.lib.padStart" rs (← numArg a) (strLitE (asciiUnits " "))) .str
+          | "padStart", [a, f] => do
+            let rs ← asStr re rsh o.id
+            done (libApp3 "js.lib.padStart" rs (← numArg a) (← strArg f)) .str
+          | "slice", [a] =>
+            if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) fPosInf) .str
+            else refuse "js.refused.slice-receiver" n.id
+          | "slice", [a, b] =>
+            if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) (← numArg b)) .str
+            else refuse "js.refused.slice-receiver" n.id
+          | "startsWith", [a] => do done (libApp2 "js.lib.startsWith" (← asStr re rsh o.id) (← strArg a)) .bool
+          | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
+          | "split", [a] => do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
+          | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
+          | "includes", [a] =>
+            if rsh == .str then do done (libApp2 "js.lib.strIncludes" re (← strArg a)) .bool
+            else
+              let (ae, ash) ← expr fuel c env a.id
+              done (libApp2 "js.lib.includesV" (toVal re rsh) (toVal ae ash)) .bool
+          | "has", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp2 "js.lib.setHas" (toVal re rsh) (toVal ae ash)) .bool
+          | "join", [] => done (libApp2 "js.lib.arrJoin" (toVal re rsh) (strLitE (asciiUnits ","))) .str
+          | "join", [a] => do done (libApp2 "js.lib.arrJoin" (toVal re rsh) (← strArg a)) .str
+          | "map", [f] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let ps := (t.children f.id).filter (·.kind == "Parameter")
+              let ar := if ps.length ≥ 2 then 2 else 1
+              let cb ← callback fuel c env f ar
+              done (libApp2 (if ar == 2 then "js.lib.arrMap2" else "js.lib.arrMap1") (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
+          | "filter", [f] =>
+            if f.kind == "Identifier" && isAmbient t f && t.symName f.sym == "Boolean" then
+              done (libApp1 "js.lib.arrFilterTruthy" (toVal re rsh)) .val
+            else if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 1
+              done (libApp2 "js.lib.arrFilter1" (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
+          | "push", _ => refuse "js.refused.mutation-in-expression" n.id
+          | "forEach", _ | "reduce", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
+          | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
+          | "charCodeAt", _ | "substring", _ | "substr", _ | "lastIndexOf", _ | "at", _ | "toFixed", _ | "toISOString", _
+          | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ | "querySelectorAll", _ =>
+            refuse ("js.refused.method-" ++ kebab name) n.id
+          | _, _ =>
+            -- any other method: the value of the property, called on the host
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            else
+              let mut es : List Expr := []
+              for a in args do
+                let (ae, ash) ← expr fuel c env a.id
+                es := es ++ [toVal ae ash]
+              markHost
+              markThrows
+              let f := libApp2 "js.lib.getProp" (toVal re rsh) (strLitE (asciiUnits name))
+              return { e := hostCall f es, sh := .val, needsCheck := true }
+  termination_by structural fuel
 
 /-- An expression in a position where a thrown completion can be checked: the right side of a declaration or an
 assignment, a returned value, an expression statement. A call of a function that may throw, an `await` and a host
 call are returned with `needsCheck`. -/
-partial def exprTop (c : Ctx) (env : Env) (id : Nat) : TM CallRes := do
-  let t := c.t
-  let n ← nodeAt t id
-  match n.kind with
-  | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" =>
-    match t.children id with
-    | e :: _ => exprTop c env e.id
-    | [] => refuse "js.refused.empty-wrapper" id
-  | "AwaitExpression" =>
-    if !c.isAsync then refuse "js.refused.await-outside-async" id
-    else if c.pure then refuse "js.refused.callback-effect" id
-    else
-      match valueKids t id with
-      | [a] =>
-        let r ← exprTop c env a.id
-        markThrows
-        return { e := libApp1 "js.lib.awaitV" (toVal r.e r.sh), sh := .val, needsCheck := true }
-      | _ => refuse "js.refused.await-expression" id
-  | "CallExpression" => callExpr c env n
-  | _ =>
-    let (e, sh) ← expr c env id
-    return { e := e, sh := sh, needsCheck := false }
+def exprTop (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let n ← nodeAt t id
+        match n.kind with
+        | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" =>
+          match t.children id with
+          | e :: _ => exprTop fuel c env e.id
+          | [] => refuse "js.refused.empty-wrapper" id
+        | "AwaitExpression" =>
+          if !c.isAsync then refuse "js.refused.await-outside-async" id
+          else if c.pure then refuse "js.refused.callback-effect" id
+          else
+            match valueKids t id with
+            | [a] =>
+              let r ← exprTop fuel c env a.id
+              markThrows
+              return { e := libApp1 "js.lib.awaitV" (toVal r.e r.sh), sh := .val, needsCheck := true }
+            | _ => refuse "js.refused.await-expression" id
+        | "CallExpression" => callExpr fuel c env n
+        | _ =>
+          let (e, sh) ← expr fuel c env id
+          return { e := e, sh := sh, needsCheck := false }
+  termination_by structural fuel
 
 
 /-- A statement list followed by the continuation. -/
-partial def stmts (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM Expr :=
-  match ss with
-  | [] => k env
-  | s :: rest => stmt c env s (fun env' => stmts c env' rest k)
+def stmts (fuel : Nat) (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+        match ss with
+        | [] => k env
+        | s :: rest => stmt fuel c env s (fun env' => stmts fuel c env' rest k)
+  termination_by structural fuel
 
 /-- Bind the value of an expression to a name, checking a thrown completion first when the expression needs it. -/
-partial def bindValue (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Option Sh) (node : Nat) (k : Cont) : TM Expr := do
-  let r ← exprTop c env id
-  if r.needsCheck then
-    checkThen c env r.e node fun env1 => do
-      let target := sh.getD .val
-      let e ← coerce (.var 0) .val target node
-      let body ← k ((sym, target) :: env1)
-      return .letE e body
-  else
-    let target := sh.getD r.sh
-    let e ← coerce r.e r.sh target node
-    let body ← k ((sym, target) :: env)
-    return .letE e body
+def bindValue (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Option Sh) (node : Nat) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let r ← exprTop fuel c env id
+        if r.needsCheck then
+          checkThen c env r.e node fun env1 => do
+            let target := sh.getD .val
+            let e ← coerce (.var 0) .val target node
+            let body ← k ((sym, target) :: env1)
+            return .letE e body
+        else
+          let target := sh.getD r.sh
+          let e ← coerce r.e r.sh target node
+          let body ← k ((sym, target) :: env)
+          return .letE e body
+  termination_by structural fuel
 
-/-- The pattern `{a, b: c = 1}` or `[a, b]` applied to the value bound at `srcSym`. -/
-partial def bindPattern (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) (k : Cont) : TM Expr := do
-  let t := c.t
-  let elems := (t.children pat.id).filter (·.kind == "BindingElement")
-  let isObj := pat.kind == "ObjectBindingPattern"
-  let rec go (env : Env) (es : List NodeRec) (idx : Nat) : TM Expr :=
+/-- The elements `es` of the pattern `pat`, from position `idx`, applied to the value bound at `srcSym`. -/
+def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) (k : Cont) (es : List NodeRec) (idx : Nat) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+    let t := c.t
+    let isObj := pat.kind == "ObjectBindingPattern"
     match es with
     | [] => k env
     | be :: rest => do
@@ -1190,344 +1268,392 @@ partial def bindPattern (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) (k 
             | none => refuse "js.refused.binding-element" be.id
         let target := if nm.kind == "Identifier" then nm.sym else 7000000 + nm.id
         let cont (envT : Env) : TM Expr :=
-          if nm.kind == "Identifier" then go envT rest (idx + 1)
-          else bindPattern c envT nm target (fun envN => go envN rest (idx + 1))
+          if nm.kind == "Identifier" then bindElems fuel c envT pat srcSym k rest (idx + 1)
+          else bindPattern fuel c envT nm target (fun envN => bindElems fuel c envN pat srcSym k rest (idx + 1))
         match ini with
         | none =>
           let inner ← cont ((target, Sh.val) :: env)
           pure (.letE raw inner)
         | some i =>
           let env1 : Env := (0, Sh.val) :: env
-          let (ie, ish) ← expr c env1 i.id
+          let (ie, ish) ← expr fuel c env1 i.id
           let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
           let inner ← cont ((target, Sh.val) :: env1)
           pure (.letE raw (.letE withDefault inner))
-  go env elems 0
+  termination_by structural fuel
+
+/-- The pattern `{a, b: c = 1}` or `[a, b]` applied to the value bound at `srcSym`. -/
+def bindPattern (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+    bindElems fuel c env pat srcSym k ((c.t.children pat.id).filter (·.kind == "BindingElement")) 0
+  termination_by structural fuel
 
 /-- A variable statement's declarations, in order, then the continuation. -/
-partial def declChain (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) : TM Expr :=
-  match ds with
-  | [] => k env
-  | d :: rest => do
-    let t := c.t
-    match valueKids t d.id with
-    | [nm] =>
-      if nm.kind == "Identifier" then
-        let body ← declChain c ((nm.sym, Sh.val) :: env) rest k
-        return .letE undefV body
-      else refuse "js.refused.uninitialized" d.id
-    | [nm, ini] =>
-      if nm.kind == "Identifier" then
-        bindValue c env ini.id nm.sym none d.id (fun env' => declChain c env' rest k)
-      else if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then
-        let src := 7000000 + d.id
-        bindValue c env ini.id src (some .val) d.id fun env1 =>
-          bindPattern c env1 nm src (fun env2 => declChain c env2 rest k)
-      else refuse "js.refused.destructuring" d.id
-    | _ => refuse "js.refused.declaration-shape" d.id
+def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+        match ds with
+        | [] => k env
+        | d :: rest => do
+          let t := c.t
+          match valueKids t d.id with
+          | [nm] =>
+            if nm.kind == "Identifier" then
+              let body ← declChain fuel c ((nm.sym, Sh.val) :: env) rest k
+              return .letE undefV body
+            else refuse "js.refused.uninitialized" d.id
+          | [nm, ini] =>
+            if nm.kind == "Identifier" then
+              bindValue fuel c env ini.id nm.sym none d.id (fun env' => declChain fuel c env' rest k)
+            else if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then
+              let src := 7000000 + d.id
+              bindValue fuel c env ini.id src (some .val) d.id fun env1 =>
+                bindPattern fuel c env1 nm src (fun env2 => declChain fuel c env2 rest k)
+            else refuse "js.refused.destructuring" d.id
+          | _ => refuse "js.refused.declaration-shape" d.id
+  termination_by structural fuel
 
 /-- One statement, then the continuation. -/
-partial def stmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match s.kind with
-  | "ReturnStatement" =>
-    match valueKids t s.id with
-    | [] => pure undefV
-    | e :: _ => do
-      let r ← exprTop c env e.id
-      if r.needsCheck && c.catchT.isSome then
-        checkThen c env r.e s.id fun _ => pure (.var 0)
-      else pure (toVal r.e r.sh)
-  | "VariableStatement" =>
-    match valueKids t s.id with
-    | [dl] =>
-      if dl.flags % 4 == 0 then refuse "js.refused.var-declaration" s.id
-      else declChain c env (valueKids t dl.id) k
-    | _ => refuse "js.refused.declaration-shape" s.id
-  | "ExpressionStatement" =>
-    match valueKids t s.id with
-    | [e] => exprStmt c env e k
-    | _ => refuse "js.refused.expression-statement" s.id
-  | "EmptyStatement" => k env
-  | "Block" => stmts c env (t.children s.id) k
-  | "IfStatement" => ifStmt c env s k
-  | "ForStatement" => forStmt c env s k
-  | "ForOfStatement" => forOfStmt c env s k
-  | "WhileStatement" => whileStmt c env s k
-  | "BreakStatement" =>
-    if (t.children s.id).isEmpty then
-      match c.loops with
-      | l :: _ => jumpTo env l.brk [] s.id
-      | [] => refuse "js.refused.break-outside-loop" s.id
-    else refuse "js.refused.labelled-break" s.id
-  | "ContinueStatement" =>
-    if (t.children s.id).isEmpty then
-      match c.loops with
-      | l :: _ => l.cont env
-      | [] => refuse "js.refused.continue-outside-loop" s.id
-    else refuse "js.refused.labelled-continue" s.id
-  | "ThrowStatement" =>
-    if c.pure then refuse "js.refused.callback-effect" s.id
-    else
-      match valueKids t s.id with
-      | [e] => do
-        let (ee, esh) ← expr c env e.id
-        markThrows
-        match c.catchT with
-        | some j => jumpTo env j [toVal ee esh] s.id
-        | none => pure (throwV (toVal ee esh))
-      | _ => refuse "js.refused.throw-statement" s.id
-  | "TryStatement" => tryStmt c env s k
-  | kind => refuse (todoOf kind) s.id
+def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match s.kind with
+        | "ReturnStatement" =>
+          match valueKids t s.id with
+          | [] => pure undefV
+          | e :: _ => do
+            let r ← exprTop fuel c env e.id
+            if r.needsCheck && c.catchT.isSome then
+              checkThen c env r.e s.id fun _ => pure (.var 0)
+            else pure (toVal r.e r.sh)
+        | "VariableStatement" =>
+          match valueKids t s.id with
+          | [dl] =>
+            if dl.flags % 4 == 0 then refuse "js.refused.var-declaration" s.id
+            else declChain fuel c env (valueKids t dl.id) k
+          | _ => refuse "js.refused.declaration-shape" s.id
+        | "ExpressionStatement" =>
+          match valueKids t s.id with
+          | [e] => exprStmt fuel c env e k
+          | _ => refuse "js.refused.expression-statement" s.id
+        | "EmptyStatement" => k env
+        | "Block" => stmts fuel c env (t.children s.id) k
+        | "IfStatement" => ifStmt fuel c env s k
+        | "ForStatement" => forStmt fuel c env s k
+        | "ForOfStatement" => forOfStmt fuel c env s k
+        | "WhileStatement" => whileStmt fuel c env s k
+        | "BreakStatement" =>
+          if (t.children s.id).isEmpty then
+            match c.loops with
+            | l :: _ => jumpTo env l.brk [] s.id
+            | [] => refuse "js.refused.break-outside-loop" s.id
+          else refuse "js.refused.labelled-break" s.id
+        | "ContinueStatement" =>
+          if (t.children s.id).isEmpty then
+            match c.loops with
+            | l :: _ => l.cont env
+            | [] => refuse "js.refused.continue-outside-loop" s.id
+          else refuse "js.refused.labelled-continue" s.id
+        | "ThrowStatement" =>
+          if c.pure then refuse "js.refused.callback-effect" s.id
+          else
+            match valueKids t s.id with
+            | [e] => do
+              let (ee, esh) ← expr fuel c env e.id
+              markThrows
+              match c.catchT with
+              | some j => jumpTo env j [toVal ee esh] s.id
+              | none => pure (throwV (toVal ee esh))
+            | _ => refuse "js.refused.throw-statement" s.id
+        | "TryStatement" => tryStmt fuel c env s k
+        | kind => refuse (todoOf kind) s.id
+  termination_by structural fuel
 
 /-- `x = e`, `x += e`, `x.k = e`, `x++`, `x.push(e)`, and an expression evaluated for its effect. -/
-partial def exprStmt (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match e.kind with
-  | "ParenthesizedExpression" =>
-    match t.children e.id with
-    | [x] => exprStmt c env x k
-    | _ => refuse "js.refused.expression-statement" e.id
-  | "BinaryExpression" =>
-    match valueKids t e.id with
-    | [l, op, r] =>
-      if op.kind == "EqualsToken" || op.kind == "PlusEqualsToken" || op.kind == "MinusEqualsToken"
-          || op.kind == "AsteriskEqualsToken" || op.kind == "SlashEqualsToken" || op.kind == "PercentEqualsToken" then
-        if l.kind == "Identifier" then
-          match lookupVar env l.sym with
-          | none => refuse "js.refused.module-mutation" e.id
-          | some (_, vsh) =>
-            if op.kind == "EqualsToken" then
-              bindValue c env r.id l.sym (some vsh) e.id k
-            else
-              let bop := match op.kind with
-                | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
-                | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
-              let (le, lsh) ← expr c env l.id
-              let (re, rsh) ← expr c env r.id
-              let (ne, nsh) ← binary bop le lsh re rsh e.id
-              let ce ← coerce ne nsh vsh e.id
-              return .letE ce (← k ((l.sym, vsh) :: env))
-        else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
-          match t.children l.id with
-          | [o, m] =>
-            if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.symName m.sym) then
-              let some (oi, osh) := lookupVar env o.sym | refuse "js.refused.property-write" e.id
-              if osh != .val then refuse "js.refused.property-write" e.id
-              else
-                let (re, rsh) ← expr c env r.id
-                let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.symName m.sym))) (toVal re rsh)
-                return .letE ne (← k ((o.sym, Sh.val) :: env))
-            else refuse "js.refused.property-write" e.id
-          | _ => refuse "js.refused.property-write" e.id
-        else refuse "js.refused.assignment" e.id
-      else refuse "js.refused.expression-statement" e.id
-    | _ => refuse "js.refused.expression-statement" e.id
-  | "PostfixUnaryExpression" | "PrefixUnaryExpression" =>
-    match valueKids t e.id with
-    | [x] =>
-      let opUnit : Option UInt16 :=
-        if e.kind == "PostfixUnaryExpression" then t.srcs[e.file - 1]?.bind fun src => src[e.stop - 1]? else unitAt t e 0
-      let isInc := opUnit == some (UInt16.ofNat 43)
-      let isDec := opUnit == some (UInt16.ofNat 45)
-      if (isInc || isDec) && x.kind == "Identifier" then
-        match lookupVar env x.sym with
-        | some (i, sh) =>
-          let cur ← toNum (.var i) sh e.id
-          let ne := fBin (if isInc then .add else .sub) cur fOne
-          let ce ← coerce ne .num sh e.id
-          return .letE ce (← k ((x.sym, sh) :: env))
-        | none => refuse "js.refused.module-mutation" e.id
-      else refuse "js.refused.increment" e.id
-    | _ => refuse "js.refused.increment" e.id
-  | "CallExpression" =>
-    -- `x.push(a, ...)`
-    match valueKids t e.id with
-    | callee :: args =>
-      if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.symName m.sym == "push" | _ => false) then
-        match t.children callee.id with
-        | [o, _] =>
-          match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
-          | some (oi, .val) =>
-            let mut cur : Expr := .var oi
-            for a in args do
-              let (ae, ash) ← expr c env a.id
-              cur := libApp2 "js.lib.push" cur (toVal ae ash)
-            return .letE cur (← k ((o.sym, Sh.val) :: env))
-          | _ => refuse "js.refused.nested-mutation" e.id
-        | _ => refuse "js.refused.nested-mutation" e.id
-      else effectStmt c env e k
-    | [] => refuse "js.refused.expression-statement" e.id
-  | _ => effectStmt c env e k
+def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match e.kind with
+        | "ParenthesizedExpression" =>
+          match t.children e.id with
+          | [x] => exprStmt fuel c env x k
+          | _ => refuse "js.refused.expression-statement" e.id
+        | "BinaryExpression" =>
+          match valueKids t e.id with
+          | [l, op, r] =>
+            if op.kind == "EqualsToken" || op.kind == "PlusEqualsToken" || op.kind == "MinusEqualsToken"
+                || op.kind == "AsteriskEqualsToken" || op.kind == "SlashEqualsToken" || op.kind == "PercentEqualsToken" then
+              if l.kind == "Identifier" then
+                match lookupVar env l.sym with
+                | none => refuse "js.refused.module-mutation" e.id
+                | some (_, vsh) =>
+                  if op.kind == "EqualsToken" then
+                    bindValue fuel c env r.id l.sym (some vsh) e.id k
+                  else
+                    let bop := match op.kind with
+                      | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
+                      | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
+                    let (le, lsh) ← expr fuel c env l.id
+                    let (re, rsh) ← expr fuel c env r.id
+                    let (ne, nsh) ← binary bop le lsh re rsh e.id
+                    let ce ← coerce ne nsh vsh e.id
+                    return .letE ce (← k ((l.sym, vsh) :: env))
+              else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
+                match t.children l.id with
+                | [o, m] =>
+                  if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.symName m.sym) then
+                    let some (oi, osh) := lookupVar env o.sym | refuse "js.refused.property-write" e.id
+                    if osh != .val then refuse "js.refused.property-write" e.id
+                    else
+                      let (re, rsh) ← expr fuel c env r.id
+                      let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.symName m.sym))) (toVal re rsh)
+                      return .letE ne (← k ((o.sym, Sh.val) :: env))
+                  else refuse "js.refused.property-write" e.id
+                | _ => refuse "js.refused.property-write" e.id
+              else refuse "js.refused.assignment" e.id
+            else refuse "js.refused.expression-statement" e.id
+          | _ => refuse "js.refused.expression-statement" e.id
+        | "PostfixUnaryExpression" | "PrefixUnaryExpression" =>
+          match valueKids t e.id with
+          | [x] =>
+            let opUnit : Option UInt16 :=
+              if e.kind == "PostfixUnaryExpression" then t.srcs[e.file - 1]?.bind fun src => src[e.stop - 1]? else unitAt t e 0
+            let isInc := opUnit == some (UInt16.ofNat 43)
+            let isDec := opUnit == some (UInt16.ofNat 45)
+            if (isInc || isDec) && x.kind == "Identifier" then
+              match lookupVar env x.sym with
+              | some (i, sh) =>
+                let cur ← toNum (.var i) sh e.id
+                let ne := fBin (if isInc then .add else .sub) cur fOne
+                let ce ← coerce ne .num sh e.id
+                return .letE ce (← k ((x.sym, sh) :: env))
+              | none => refuse "js.refused.module-mutation" e.id
+            else refuse "js.refused.increment" e.id
+          | _ => refuse "js.refused.increment" e.id
+        | "CallExpression" =>
+          -- `x.push(a, ...)`
+          match valueKids t e.id with
+          | callee :: args =>
+            if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.symName m.sym == "push" | _ => false) then
+              match t.children callee.id with
+              | [o, _] =>
+                match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
+                | some (oi, .val) =>
+                  let mut cur : Expr := .var oi
+                  for a in args do
+                    let (ae, ash) ← expr fuel c env a.id
+                    cur := libApp2 "js.lib.push" cur (toVal ae ash)
+                  return .letE cur (← k ((o.sym, Sh.val) :: env))
+                | _ => refuse "js.refused.nested-mutation" e.id
+              | _ => refuse "js.refused.nested-mutation" e.id
+            else effectStmt fuel c env e k
+          | [] => refuse "js.refused.expression-statement" e.id
+        | _ => effectStmt fuel c env e k
+  termination_by structural fuel
 
 /-- An expression evaluated for its effect (its value is dropped). -/
-partial def effectStmt (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr := do
-  let r ← exprTop c env e.id
-  if r.needsCheck then
-    checkThen c env r.e e.id fun env1 => k env1
-  else
-    return .letE r.e (← k ((0, r.sh) :: env))
+def effectStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let r ← exprTop fuel c env e.id
+        if r.needsCheck then
+          checkThen c env r.e e.id fun env1 => k env1
+        else
+          return .letE r.e (← k ((0, r.sh) :: env))
+  termination_by structural fuel
 
-partial def ifStmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match valueKids t s.id with
-  | cnd :: th :: el =>
-    let thenL := stmtList t th
-    let elseL := match el with | [e] => stmtList t e | _ => []
-    let hasElse := !el.isEmpty
-    let termA := terminates t thenL
-    let termB := hasElse && terminates t elseL
-    if termA && termB then
-      let (ce, csh) ← expr c env cnd.id
-      let cond ← truthy ce csh
-      let a ← stmts c env thenL deadK
-      let b ← stmts c env elseL deadK
-      return .ite cond a b
-    else if termA then
-      let (ce, csh) ← expr c env cnd.id
-      let cond ← truthy ce csh
-      let a ← stmts c env thenL deadK
-      let b ← stmts c env elseL k
-      return .ite cond a b
-    else if termB then
-      let (ce, csh) ← expr c env cnd.id
-      let cond ← truthy ce csh
-      let a ← stmts c env thenL k
-      let b ← stmts c env elseL deadK
-      return .ite cond a b
-    else
-      let ms := carriedOf env (assignedIn t th.id ++ (match el with | [e] => assignedIn t e.id | _ => []))
-      let jsym := 1000000 + s.id
-      let (jfn, j) ← mkJoin c env jsym ms [] (fun _ envIn => k envIn)
-      let envJ : Env := (jsym, Sh.val) :: env
-      let (ce, csh) ← expr c envJ cnd.id
-      let cond ← truthy ce csh
-      let a ← stmts c envJ thenL (fun e' => jumpTo e' j [] s.id)
-      let b ← stmts c envJ elseL (fun e' => jumpTo e' j [] s.id)
-      return .letE jfn (.ite cond a b)
-  | _ => refuse "js.refused.if-shape" s.id
+def ifStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | cnd :: th :: el =>
+          let thenL := stmtList t th
+          let elseL := match el with | [e] => stmtList t e | _ => []
+          let hasElse := !el.isEmpty
+          let termA := terminates t thenL
+          let termB := hasElse && terminates t elseL
+          if termA && termB then
+            let (ce, csh) ← expr fuel c env cnd.id
+            let cond ← truthy ce csh
+            let a ← stmts fuel c env thenL deadK
+            let b ← stmts fuel c env elseL deadK
+            return .ite cond a b
+          else if termA then
+            let (ce, csh) ← expr fuel c env cnd.id
+            let cond ← truthy ce csh
+            let a ← stmts fuel c env thenL deadK
+            let b ← stmts fuel c env elseL k
+            return .ite cond a b
+          else if termB then
+            let (ce, csh) ← expr fuel c env cnd.id
+            let cond ← truthy ce csh
+            let a ← stmts fuel c env thenL k
+            let b ← stmts fuel c env elseL deadK
+            return .ite cond a b
+          else
+            let ms := carriedOf env (assignedIn t th.id ++ (match el with | [e] => assignedIn t e.id | _ => []))
+            let jsym := 1000000 + s.id
+            let (jfn, j) ← mkJoin c env jsym ms [] (fun _ envIn => k envIn)
+            let envJ : Env := (jsym, Sh.val) :: env
+            let (ce, csh) ← expr fuel c envJ cnd.id
+            let cond ← truthy ce csh
+            let a ← stmts fuel c envJ thenL (fun e' => jumpTo e' j [] s.id)
+            let b ← stmts fuel c envJ elseL (fun e' => jumpTo e' j [] s.id)
+            return .letE jfn (.ite cond a b)
+        | _ => refuse "js.refused.if-shape" s.id
+  termination_by structural fuel
 
 /-- The loop `while (cond) body` with an optional increment, translated with a break join and a recursive closure. -/
-partial def loopCore (c : Ctx) (env : Env) (s : NodeRec) (condId : Nat) (incr : Env → Cont → TM Expr)
-    (bodyEntry : Ctx → Env → Cont → TM Expr) (carriedExtra : List Nat) (k : Cont) : TM Expr := do
-  let t := c.t
-  let ms := carriedOf env (carriedExtra ++ assignedIn t s.id)
-  let esym := 2000000 + s.id
-  let lsym := 3000000 + s.id
-  let (efn, ej) ← mkJoin c env esym ms [] (fun _ envIn => k envIn)
-  let envA : Env := (esym, Sh.val) :: env
-  let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
-    let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
-    let (ce, csh) ← expr c' envL condId
-    let cond ← truthy ce csh
-    let bodyE ← bodyEntry c' envL (fun envB => incr envB (fun envY => jumpTo envY lj [] s.id))
-    let exit ← jumpTo envL ej [] s.id
-    return .ite cond bodyE exit)
-  let envL0 : Env := (lsym, Sh.val) :: envA
-  let entry ← jumpTo envL0 lj [] s.id
-  return .letE efn (.letE lfn entry)
+def loopCore (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (condId : Nat) (incr : Env → Cont → TM Expr)
+    (bodyEntry : Ctx → Env → Cont → TM Expr) (carriedExtra : List Nat) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let ms := carriedOf env (carriedExtra ++ assignedIn t s.id)
+        let esym := 2000000 + s.id
+        let lsym := 3000000 + s.id
+        let (efn, ej) ← mkJoin c env esym ms [] (fun _ envIn => k envIn)
+        let envA : Env := (esym, Sh.val) :: env
+        let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
+          let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
+          let (ce, csh) ← expr fuel c' envL condId
+          let cond ← truthy ce csh
+          let bodyE ← bodyEntry c' envL (fun envB => incr envB (fun envY => jumpTo envY lj [] s.id))
+          let exit ← jumpTo envL ej [] s.id
+          return .ite cond bodyE exit)
+        let envL0 : Env := (lsym, Sh.val) :: envA
+        let entry ← jumpTo envL0 lj [] s.id
+        return .letE efn (.letE lfn entry)
+  termination_by structural fuel
 
-partial def forStmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match valueKids t s.id with
-  | [init, cnd, incr, body] =>
-    if init.kind != "VariableDeclarationList" || init.flags % 4 == 0 then refuse "js.refused.for-shape" s.id
-    else
-      declChain c env (valueKids t init.id) fun env1 =>
-        loopCore c env1 s cnd.id
-          (fun envX kk => exprStmt c envX incr kk)
-          (fun c' envL kk => stmt c' envL body kk) [] k
-  | _ => refuse "js.refused.for-shape" s.id
+def forStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | [init, cnd, incr, body] =>
+          if init.kind != "VariableDeclarationList" || init.flags % 4 == 0 then refuse "js.refused.for-shape" s.id
+          else
+            declChain fuel c env (valueKids t init.id) fun env1 =>
+              loopCore fuel c env1 s cnd.id
+                (fun envX kk => exprStmt fuel c envX incr kk)
+                (fun c' envL kk => stmt fuel c' envL body kk) [] k
+        | _ => refuse "js.refused.for-shape" s.id
+  termination_by structural fuel
 
-partial def whileStmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match valueKids t s.id with
-  | [cnd, body] =>
-    loopCore c env s cnd.id (fun envX kk => kk envX) (fun c' envL kk => stmt c' envL body kk) [] k
-  | _ => refuse "js.refused.while-shape" s.id
+def whileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | [cnd, body] =>
+          loopCore fuel c env s cnd.id (fun envX kk => kk envX) (fun c' envL kk => stmt fuel c' envL body kk) [] k
+        | _ => refuse "js.refused.while-shape" s.id
+  termination_by structural fuel
 
 /-- `for (const x of xs) body`: an index loop over the array value of `xs`. -/
-partial def forOfStmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  match valueKids t s.id with
-  | [init, iter, body] =>
-    if init.kind != "VariableDeclarationList" then refuse "js.refused.for-of-shape" s.id
-    else
-      match valueKids t init.id with
-      | [d] =>
-        match valueKids t d.id with
-        | [nm] =>
-          if nm.kind != "Identifier" then refuse "js.refused.for-of-pattern" s.id
+def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | [init, iter, body] =>
+          if init.kind != "VariableDeclarationList" then refuse "js.refused.for-of-shape" s.id
           else
-            let arrSym := 4000000 + s.id
-            let idxSym := 5000000 + s.id
-            let (ie, ish) ← expr c env iter.id
-            let env1 : Env := (arrSym, Sh.val) :: env
-            let env2 : Env := (idxSym, Sh.num) :: env1
-            let cndSyntheticId := iter.id
-            -- the loop condition and the element binding are built here, not from nodes
-            let ms := carriedOf env2 (idxSym :: assignedIn t s.id)
-            let esym := 2000000 + s.id
-            let lsym := 3000000 + s.id
-            let (efn, ej) ← mkJoin c env2 esym ms [] (fun _ envIn => k envIn)
-            let envA : Env := (esym, Sh.val) :: env2
-            let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
-              let incr : Env → Cont → TM Expr := fun envX kk => do
-                let some (xi, _) := lookupVar envX idxSym | refuse "js.refused.internal-carried" s.id
-                return .letE (fBin .add (.var xi) fOne) (← kk ((idxSym, Sh.num) :: envX))
-              let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
-              let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
-              let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
-              let cond := fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai))
-              let envB : Env := (nm.sym, Sh.val) :: envL
-              let bodyInner ← stmt c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
-              let elem := libApp2 "js.lib.arrAt" (.var ai) (.var xi)
-              let exit ← jumpTo envL ej [] s.id
-              return .ite cond (.letE elem bodyInner) exit)
-            let envL0 : Env := (lsym, Sh.val) :: envA
-            let entry ← jumpTo envL0 lj [] s.id
-            let _ := cndSyntheticId
-            return .letE (libApp1 "js.lib.iterArr" (toVal ie ish))
-              (.letE fZero (.letE efn (.letE lfn entry)))
+            match valueKids t init.id with
+            | [d] =>
+              match valueKids t d.id with
+              | [nm] =>
+                if nm.kind != "Identifier" then refuse "js.refused.for-of-pattern" s.id
+                else
+                  let arrSym := 4000000 + s.id
+                  let idxSym := 5000000 + s.id
+                  let (ie, ish) ← expr fuel c env iter.id
+                  let env1 : Env := (arrSym, Sh.val) :: env
+                  let env2 : Env := (idxSym, Sh.num) :: env1
+                  let cndSyntheticId := iter.id
+                  -- the loop condition and the element binding are built here, not from nodes
+                  let ms := carriedOf env2 (idxSym :: assignedIn t s.id)
+                  let esym := 2000000 + s.id
+                  let lsym := 3000000 + s.id
+                  let (efn, ej) ← mkJoin c env2 esym ms [] (fun _ envIn => k envIn)
+                  let envA : Env := (esym, Sh.val) :: env2
+                  let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
+                    let incr : Env → Cont → TM Expr := fun envX kk => do
+                      let some (xi, _) := lookupVar envX idxSym | refuse "js.refused.internal-carried" s.id
+                      return .letE (fBin .add (.var xi) fOne) (← kk ((idxSym, Sh.num) :: envX))
+                    let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
+                    let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
+                    let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
+                    let cond := fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai))
+                    let envB : Env := (nm.sym, Sh.val) :: envL
+                    let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
+                    let elem := libApp2 "js.lib.arrAt" (.var ai) (.var xi)
+                    let exit ← jumpTo envL ej [] s.id
+                    return .ite cond (.letE elem bodyInner) exit)
+                  let envL0 : Env := (lsym, Sh.val) :: envA
+                  let entry ← jumpTo envL0 lj [] s.id
+                  let _ := cndSyntheticId
+                  return .letE (libApp1 "js.lib.iterArr" (toVal ie ish))
+                    (.letE fZero (.letE efn (.letE lfn entry)))
+              | _ => refuse "js.refused.for-of-shape" s.id
+            | _ => refuse "js.refused.for-of-shape" s.id
         | _ => refuse "js.refused.for-of-shape" s.id
-      | _ => refuse "js.refused.for-of-shape" s.id
-  | _ => refuse "js.refused.for-of-shape" s.id
+  termination_by structural fuel
 
 /-- `try { A } catch (e) { B }`; `finally` is refused. -/
-partial def tryStmt (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr := do
-  let t := c.t
-  if c.pure then refuse "js.refused.callback-effect" s.id
-  else
-    match valueKids t s.id with
-    | [tryB, catchC] =>
-      if tryB.kind != "Block" || catchC.kind != "CatchClause" then refuse "js.refused.try-shape" s.id
-      else
-        let ck := valueKids t catchC.id
-        let (eSym, catchB) ← match ck with
-          | [vd, b] =>
-            match valueKids t vd.id with
-            | [nm] => if nm.kind == "Identifier" then pure (nm.sym, b) else refuse "js.refused.catch-pattern" s.id
-            | _ => refuse "js.refused.catch-pattern" s.id
-          | [b] => pure ((0 : Nat), b)
+def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if c.pure then refuse "js.refused.callback-effect" s.id
+        else
+          match valueKids t s.id with
+          | [tryB, catchC] =>
+            if tryB.kind != "Block" || catchC.kind != "CatchClause" then refuse "js.refused.try-shape" s.id
+            else
+              let ck := valueKids t catchC.id
+              let (eSym, catchB) ← match ck with
+                | [vd, b] =>
+                  match valueKids t vd.id with
+                  | [nm] => if nm.kind == "Identifier" then pure (nm.sym, b) else refuse "js.refused.catch-pattern" s.id
+                  | _ => refuse "js.refused.catch-pattern" s.id
+                | [b] => pure ((0 : Nat), b)
+                | _ => refuse "js.refused.try-shape" s.id
+              let tryL := t.children tryB.id
+              let catchL := t.children catchB.id
+              let mj := carriedOf env (assignedIn t tryB.id ++ assignedIn t catchB.id)
+              let jsym := 1000000 + s.id
+              let (jfn, jj) ← mkJoin c env jsym mj [] (fun _ envIn => k envIn)
+              let envJ : Env := (jsym, Sh.val) :: env
+              let mh := carriedOf envJ (assignedIn t tryB.id)
+              let hsym := 2000000 + s.id
+              let (hfn, hj) ← mkJoin c envJ hsym mh [(eSym, Sh.val)] (fun _ envH =>
+                stmts fuel c envH catchL (fun e' => jumpTo e' jj [] s.id))
+              let envH0 : Env := (hsym, Sh.val) :: envJ
+              let saved ← get
+              set ({ saved with throws := false } : Flags)
+              let tryE ← stmts fuel { c with catchT := some hj } envH0 tryL (fun e' => jumpTo e' jj [] s.id)
+              let afterTry ← get
+              set ({ throws := saved.throws, host := afterTry.host || saved.host } : Flags)
+              return .letE jfn (.letE hfn tryE)
           | _ => refuse "js.refused.try-shape" s.id
-        let tryL := t.children tryB.id
-        let catchL := t.children catchB.id
-        let mj := carriedOf env (assignedIn t tryB.id ++ assignedIn t catchB.id)
-        let jsym := 1000000 + s.id
-        let (jfn, jj) ← mkJoin c env jsym mj [] (fun _ envIn => k envIn)
-        let envJ : Env := (jsym, Sh.val) :: env
-        let mh := carriedOf envJ (assignedIn t tryB.id)
-        let hsym := 2000000 + s.id
-        let (hfn, hj) ← mkJoin c envJ hsym mh [(eSym, Sh.val)] (fun _ envH =>
-          stmts c envH catchL (fun e' => jumpTo e' jj [] s.id))
-        let envH0 : Env := (hsym, Sh.val) :: envJ
-        let saved ← get
-        set ({ saved with throws := false } : Flags)
-        let tryE ← stmts { c with catchT := some hj } envH0 tryL (fun e' => jumpTo e' jj [] s.id)
-        let afterTry ← get
-        set ({ throws := saved.throws, host := afterTry.host || saved.host } : Flags)
-        return .letE jfn (.letE hfn tryE)
-    | _ => refuse "js.refused.try-shape" s.id
+  termination_by structural fuel
 
 end
 
@@ -1544,7 +1670,10 @@ def paramSym (t : Tree) (p : NodeRec) : TM Nat :=
   | [] => refuse "js.refused.parameter-shape" p.id
 
 /-- The prologue of a parameter list: defaults and patterns, in order. -/
-partial def prologue (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) : TM Expr :=
+def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
   match ps with
   | [] => k env
   | p :: rest => do
@@ -1552,24 +1681,25 @@ partial def prologue (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) : TM E
     let kids := (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token")
     match kids with
     | [nm] =>
-      if nm.kind == "Identifier" then prologue c env rest k
+      if nm.kind == "Identifier" then prologue fuel c env rest k
       else do
         let sym ← paramSym t p
-        bindPattern c env nm sym (fun env' => prologue c env' rest k)
+        bindPattern fuel c env nm sym (fun env' => prologue fuel c env' rest k)
     | [nm, ini] =>
       let sym ← paramSym t p
       let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
       let env1 : Env := (0, Sh.val) :: env
-      let (ie, ish) ← expr c env1 ini.id
+      let (ie, ish) ← expr fuel c env1 ini.id
       let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
       let env2 : Env := (sym, Sh.val) :: env
       if nm.kind == "Identifier" then
-        let body ← prologue c env2 rest k
+        let body ← prologue fuel c env2 rest k
         return .letE (.letE (.var si) withDefault) body
       else
-        let body ← bindPattern c env2 nm sym (fun env' => prologue c env' rest k)
+        let body ← bindPattern fuel c env2 nm sym (fun env' => prologue fuel c env' rest k)
         return .letE (.letE (.var si) withDefault) body
     | _ => refuse "js.refused.parameter-shape" p.id
+  termination_by structural fuel
 
 /-- The definition of a function declaration: a curried `fn` over `js.Value` arguments, returning a `js.Value`. -/
 def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
@@ -1584,7 +1714,7 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let some b := kids.find? (·.kind == "Block") | refuse "js.refused.overload" f.id
   let env : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let c' := { c with isAsync := isAsync, muts := assignedIn t b.id }
-  let body ← prologue c' env params fun envP => stmts c' envP (t.children b.id) (fun _ => pure undefV)
+  let body ← prologue (fuelOf c.t) c' env params fun envP => stmts (fuelOf c.t) c' envP (t.children b.id) (fun _ => pure undefV)
   let body := if isAsync then libApp1 "js.lib.finishAsync" body else body
   let tys := psyms.map fun _ => valueTy
   return { params := 0, ty := tyChain tys c.eff valueTy, body := fnChain tys c.eff valueTy body }
@@ -1600,7 +1730,7 @@ def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Fl
     | [nm, ini] =>
       if nm.kind != "Identifier" then refuse "js.refused.destructuring" d.id
       else
-        let (e, sh) ← expr c [] ini.id
+        let (e, sh) ← expr (fuelOf c.t) c [] ini.id
         pure ({ params := 0, ty := sh.ty, body := e }, sh)
     | _ => refuse "js.refused.uninitialized" d.id
   match m.run {} with

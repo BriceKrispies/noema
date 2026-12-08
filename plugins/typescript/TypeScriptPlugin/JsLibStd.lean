@@ -68,6 +68,11 @@ def recVB (b : B) : B := conB valueId 6 [b]
 def setVB (b : B) : B := conB valueId 7 [b]
 def propB (k v : B) : B := conB propId 0 [k, v]
 
+/-- The first field of an alternative (total: the unreachable empty case is a named refusal). -/
+def fst (fs : List B) : B := match fs with | x :: _ => x | [] => failB .f64 "js.refused.internal-field"
+/-- The second field of an alternative. -/
+def snd (fs : List B) : B := match fs with | _ :: y :: _ => y | _ => failB .f64 "js.refused.internal-field"
+
 /-- A string constant (ASCII text) as UTF-16LE bytes. -/
 def strLit (s : String) : B :=
   litB (.bytes (JsNum.unitsLE (s.toList.map (fun c => UInt16.ofNat c.toNat)).toArray))
@@ -326,14 +331,14 @@ def toStr : DefDecl :=
     valueCase v
       [ (0, 0, fun _ => strLit "undefined"),
         (1, 0, fun _ => strLit "null"),
-        (2, 1, fun f => iteB (f.head!) (strLit "true") (strLit "false")),
-        (3, 1, fun f => call1 "js.lib.numToStr" f.head!),
-        (4, 1, fun f => f.head!),
+        (2, 1, fun f => iteB ((fst f)) (strLit "true") (strLit "false")),
+        (3, 1, fun f => call1 "js.lib.numToStr" (fst f)),
+        (4, 1, fun f => (fst f)),
         (6, 1, fun _ => strLit "[object Object]"),
         (8, 2, fun f =>
-          iteB (ieq (ulen f.head!) (il 0)) (f.getD 1 f.head!)
-            (iteB (ieq (ulen (f.getD 1 f.head!)) (il 0)) f.head!
-              (bcat (bcat f.head! (strLit ": ")) (f.getD 1 f.head!)))) ]
+          iteB (ieq (ulen (fst f)) (il 0)) ((snd f))
+            (iteB (ieq (ulen ((snd f))) (il 0)) (fst f)
+              (bcat (bcat (fst f) (strLit ": ")) ((snd f))))) ]
       (failB .bytes "js.refused.to-string")
 
 /-- The dynamic `+` of two values. -/
@@ -355,16 +360,16 @@ def seq : DefDecl :=
           (valueCase a
             [ (0, 0, fun _ => bTrue),
               (1, 0, fun _ => bTrue),
-              (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [f.head!, g.head!])] bFalse),
-              (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq f.head! g.head!)] bFalse),
-              (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" f.head! g.head!)] bFalse) ]
+              (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [(fst f), (fst g)])] bFalse),
+              (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq (fst f) (fst g))] bFalse),
+              (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse) ]
             (failB .bool "js.refused.object-identity"))
 
 /-- `SameValueZero`: as `===`, and NaN equals NaN. -/
 def svz : DefDecl :=
   def2 vTy vTy .bool fun a b =>
     valueCase a
-      [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq f.head! g.head!) (band (fnanB f.head!) (fnanB g.head!)))] bFalse) ]
+      [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq (fst f) (fst g)) (band (fnanB (fst f)) (fnanB (fst g))))] bFalse) ]
       (call2 "js.lib.seq" a b)
 
 /-- Whether a value is `undefined` or `null`. -/
@@ -374,7 +379,7 @@ def isNullish : DefDecl :=
 /-! ### Arrays, records and sets -/
 
 def arrOf (v : B) (dflt : B) (f : B → B) : B :=
-  valueCase v [(5, 1, fun fs => f fs.head!)] dflt
+  valueCase v [(5, 1, fun fs => f (fst fs))] dflt
 
 /-- `a.push(x)`: the array value with `x` appended. -/
 def pushDef : DefDecl :=
@@ -391,7 +396,7 @@ def arrIncludes : DefDecl :=
 /-- The elements of an array value, or the refusal. -/
 def arrElems : DefDecl :=
   def1 vTy (.array vTy) fun a =>
-    valueCase a [(5, 1, fun fs => fs.head!), (7, 1, fun fs => fs.head!)] (failB (.array vTy) "js.refused.not-an-array")
+    valueCase a [(5, 1, fun fs => (fst fs)), (7, 1, fun fs => (fst fs))] (failB (.array vTy) "js.refused.not-an-array")
 
 /-- `a.map(f)` for a callback of one argument. -/
 def arrMap1 : DefDecl :=
@@ -430,7 +435,7 @@ def arrJoin : DefDecl :=
 /-- The element a set stores for `v`: `-0` is stored as `+0` (`Set.prototype.add`). -/
 def normZero : DefDecl :=
   def1 vTy vTy fun v =>
-    valueCase v [(3, 1, fun fs => iteB (fcmpB .eq fs.head! fZeroB) (numVB fZeroB) v)] v
+    valueCase v [(3, 1, fun fs => iteB (fcmpB .eq (fst fs) fZeroB) (numVB fZeroB) v)] v
 
 /-- `new Set(a)`: the elements of an array value without repeats (SameValueZero), in order. -/
 def setFrom : DefDecl :=
@@ -438,7 +443,7 @@ def setFrom : DefDecl :=
     valueCase a
       [ (0, 0, fun _ => setVB (arrEmptyB vTy)),
         (1, 0, fun _ => setVB (arrEmptyB vTy)),
-        (5, 1, fun fs => setVB (arrFoldB vTy (.array vTy) fs.head! (arrEmptyB vTy)
+        (5, 1, fun fs => setVB (arrFoldB vTy (.array vTy) (fst fs) (arrEmptyB vTy)
           (lam2 (.array vTy) vTy (.array vTy) fun acc el0 =>
             letB (call1 "js.lib.normZero" el0) fun el =>
             iteB (arrFoldB vTy .bool acc bFalse
@@ -449,7 +454,7 @@ def setFrom : DefDecl :=
 /-- `s.has(x)` on a set value. -/
 def setHas : DefDecl :=
   def2 vTy vTy .bool fun s x =>
-    valueCase s [(7, 1, fun fs => arrFoldB vTy .bool fs.head! bFalse
+    valueCase s [(7, 1, fun fs => arrFoldB vTy .bool (fst fs) bFalse
       (lam2 .bool vTy .bool fun f e => iteB f bTrue (call2 "js.lib.svz" e x)))]
       (failB .bool "js.refused.not-a-set")
 
@@ -460,7 +465,7 @@ def recGet : DefDecl :=
     letB (arrFoldB propTy (.array vTy) ps (arrEmptyB vTy)
       (lam2 (.array vTy) propTy (.array vTy) fun acc p =>
         iteB (ilt (il 0) (arrLenB vTy acc)) acc
-          (caseB p [(2, fun fs => iteB (call2 "js.lib.bytesEq" fs.head! key) (arrPushB vTy acc (fs.getD 1 fs.head!)) acc)]))) fun hit =>
+          (caseB p [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fst fs) key) (arrPushB vTy acc ((snd fs))) acc)]))) fun hit =>
       iteB (ilt (il 0) (arrLenB vTy hit)) (arrGetB vTy hit (il 0)) undefB
 
 /-- `o.key` for a property name that is not on any prototype. -/
@@ -469,15 +474,15 @@ def getProp : DefDecl :=
     valueCase v
       [ (2, 1, fun _ => undefB),
         (3, 1, fun _ => undefB),
-        (4, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (ulen fs.head!)))
+        (4, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (ulen (fst fs))))
           (failB vTy "js.refused.string-property")),
-        (5, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (arrLenB vTy fs.head!)))
+        (5, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "length")) (numVB (fofIntB (arrLenB vTy (fst fs))))
           (failB vTy "js.refused.array-property")),
-        (6, 1, fun fs => call2 "js.lib.recGet" fs.head! key),
-        (7, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "size")) (numVB (fofIntB (arrLenB vTy fs.head!)))
+        (6, 1, fun fs => call2 "js.lib.recGet" (fst fs) key),
+        (7, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "size")) (numVB (fofIntB (arrLenB vTy (fst fs))))
           (failB vTy "js.refused.set-property")),
-        (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB fs.head!)
-          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB (fs.getD 1 fs.head!)) undefB)) ]
+        (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB (fst fs))
+          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB ((snd fs))) undefB)) ]
       (failB vTy "js.refused.property-of-nullish")
 
 /-- `ToPropertyKey` of a value, as a string (a number must be on the exact domain of `numToStr`). -/
@@ -489,11 +494,11 @@ def idxGet : DefDecl :=
   def2 vTy vTy vTy fun o k =>
     valueCase o
       [ (5, 1, fun fs => valueCase k
-          [ (3, 1, fun ks => iteB (band (fcmpB .eq (call1 "js.lib.trunc" ks.head!) ks.head!)
-                (band (fcmpB .le fZeroB ks.head!) (fcmpB .lt ks.head! (fofIntB (arrLenB vTy fs.head!)))))
-              (arrGetB vTy fs.head! (ftoIntB ks.head!)) undefB) ]
+          [ (3, 1, fun ks => iteB (band (fcmpB .eq (call1 "js.lib.trunc" (fst ks)) (fst ks))
+                (band (fcmpB .le fZeroB (fst ks)) (fcmpB .lt (fst ks) (fofIntB (arrLenB vTy (fst fs))))))
+              (arrGetB vTy (fst fs) (ftoIntB (fst ks))) undefB) ]
           (failB vTy "js.refused.array-key")),
-        (6, 1, fun fs => call2 "js.lib.recGet" fs.head! (call1 "js.lib.propKey" k)) ]
+        (6, 1, fun fs => call2 "js.lib.recGet" (fst fs) (call1 "js.lib.propKey" k)) ]
       (failB vTy "js.refused.index-receiver")
 
 /-- `{...o, key: x}` and `o.key = x` on a record value: the property is replaced or appended. -/
@@ -501,14 +506,14 @@ def setProp : DefDecl :=
   def3 vTy .bytes vTy vTy fun o key x =>
     valueCase o
       [ (6, 1, fun fs =>
-          letB (arrFoldB propTy .bool fs.head! bFalse
+          letB (arrFoldB propTy .bool (fst fs) bFalse
             (lam2 .bool propTy .bool fun f p =>
-              caseB p [(2, fun q => iteB f bTrue (call2 "js.lib.bytesEq" q.head! key))])) fun has =>
+              caseB p [(2, fun q => iteB f bTrue (call2 "js.lib.bytesEq" (fst q) key))])) fun has =>
           recVB (iteB has
-            (arrMapB propTy propTy fs.head!
+            (arrMapB propTy propTy (fst fs)
               (lam1 propTy propTy fun p =>
-                caseB p [(2, fun q => iteB (call2 "js.lib.bytesEq" q.head! key) (propB key x) p)]))
-            (arrPushB propTy fs.head! (propB key x)))) ]
+                caseB p [(2, fun q => iteB (call2 "js.lib.bytesEq" (fst q) key) (propB key x) p)]))
+            (arrPushB propTy (fst fs) (propB key x)))) ]
       (failB vTy "js.refused.property-write")
 
 
@@ -516,11 +521,11 @@ def setProp : DefDecl :=
 
 /-- A value that must be a number (the shape of a variable that holds one). -/
 def unNum : DefDecl :=
-  def1 vTy .f64 fun a => valueCase a [(3, 1, fun fs => fs.head!)] (failB .f64 "js.refused.shape-mismatch")
+  def1 vTy .f64 fun a => valueCase a [(3, 1, fun fs => (fst fs))] (failB .f64 "js.refused.shape-mismatch")
 def unBool : DefDecl :=
-  def1 vTy .bool fun a => valueCase a [(2, 1, fun fs => fs.head!)] (failB .bool "js.refused.shape-mismatch")
+  def1 vTy .bool fun a => valueCase a [(2, 1, fun fs => (fst fs))] (failB .bool "js.refused.shape-mismatch")
 def unStr : DefDecl :=
-  def1 vTy .bytes fun a => valueCase a [(4, 1, fun fs => fs.head!)] (failB .bytes "js.refused.shape-mismatch")
+  def1 vTy .bytes fun a => valueCase a [(4, 1, fun fs => (fst fs))] (failB .bytes "js.refused.shape-mismatch")
 
 /-- Whether a value is the thrown-completion marker. -/
 def isThrown : DefDecl :=
@@ -528,19 +533,19 @@ def isThrown : DefDecl :=
 
 /-- The value carried by a thrown completion. -/
 def thrownVal : DefDecl :=
-  def1 vTy vTy fun a => valueCase a [(9, 1, fun fs => fs.head!)] a
+  def1 vTy vTy fun a => valueCase a [(9, 1, fun fs => (fst fs))] a
 
 /-- `await v`: a fulfilled promise gives its value, a rejected one is a thrown completion, anything else is itself. -/
 def awaitV : DefDecl :=
   def1 vTy vTy fun a =>
-    valueCase a [(11, 1, fun fs => fs.head!), (12, 1, fun fs => conB valueId 9 [fs.head!])] a
+    valueCase a [(11, 1, fun fs => (fst fs)), (12, 1, fun fs => conB valueId 9 [(fst fs)])] a
 
 /-- The promise an async function returns for the completion of its body: a thrown completion is a rejection, a promise
 is adopted, any other value is a fulfilment. -/
 def finishAsync : DefDecl :=
   def1 vTy vTy fun a =>
     valueCase a
-      [ (9, 1, fun fs => conB valueId 12 [fs.head!]),
+      [ (9, 1, fun fs => conB valueId 12 [(fst fs)]),
         (11, 1, fun _ => a),
         (12, 1, fun _ => a) ]
       (conB valueId 11 [a])
@@ -561,15 +566,15 @@ def ofIntLen : DefDecl := def1 .bytes .f64 fun s => fofIntB (ulen s)
 
 /-- `Number.isInteger` and `Number.isFinite` on any value. -/
 def isIntegerV : DefDecl :=
-  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isInteger" fs.head!)] bFalse
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isInteger" (fst fs))] bFalse
 def isFiniteV : DefDecl :=
-  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" fs.head!)] bFalse
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" (fst fs))] bFalse
 
 /-- `x.includes(y)` on an array value or a string value. -/
 def includesV : DefDecl :=
   def2 vTy vTy .bool fun a x =>
     valueCase a
-      [ (4, 1, fun fs => valueCase x [(4, 1, fun ys => call2 "js.lib.strIncludes" fs.head! ys.head!)]
+      [ (4, 1, fun fs => valueCase x [(4, 1, fun ys => call2 "js.lib.strIncludes" (fst fs) (fst ys))]
           (failB .bool "js.refused.includes-argument")),
         (5, 1, fun _ => call2 "js.lib.arrIncludes" a x) ]
       (failB .bool "js.refused.includes-receiver")
@@ -577,33 +582,33 @@ def includesV : DefDecl :=
 /-- The elements of an array or a set, as an array value (what `for...of` walks). -/
 def iterArr : DefDecl :=
   def1 vTy vTy fun a =>
-    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB fs.head!)] (failB vTy "js.refused.not-iterable")
+    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB (fst fs))] (failB vTy "js.refused.not-iterable")
 
 /-- The length of an array value, as a number, and its element at a number index. -/
 def arrLenNum : DefDecl :=
-  def1 vTy .f64 fun a => valueCase a [(5, 1, fun fs => fofIntB (arrLenB vTy fs.head!))] (failB .f64 "js.refused.not-an-array")
+  def1 vTy .f64 fun a => valueCase a [(5, 1, fun fs => fofIntB (arrLenB vTy (fst fs)))] (failB .f64 "js.refused.not-an-array")
 def arrAt : DefDecl :=
   def2 vTy .f64 vTy fun a i =>
-    valueCase a [(5, 1, fun fs => iteB (band (fcmpB .le fZeroB i) (fcmpB .lt i (fofIntB (arrLenB vTy fs.head!))))
-      (arrGetB vTy fs.head! (ftoIntB i)) undefB)] (failB vTy "js.refused.not-an-array")
+    valueCase a [(5, 1, fun fs => iteB (band (fcmpB .le fZeroB i) (fcmpB .lt i (fofIntB (arrLenB vTy (fst fs)))))
+      (arrGetB vTy (fst fs) (ftoIntB i)) undefB)] (failB vTy "js.refused.not-an-array")
 
 /-- `{...base, ...other}`: the properties of `other` set on `base`. -/
 def recMerge : DefDecl :=
   def2 vTy vTy vTy fun base other =>
     valueCase other
       [ (0, 0, fun _ => base), (1, 0, fun _ => base),
-        (6, 1, fun fs => arrFoldB propTy vTy fs.head! base
+        (6, 1, fun fs => arrFoldB propTy vTy (fst fs) base
           (lam2 vTy propTy vTy fun acc p =>
-            caseB p [(2, fun q => call3 "js.lib.setProp" acc q.head! (q.getD 1 q.head!))])) ]
+            caseB p [(2, fun q => call3 "js.lib.setProp" acc (fst q) ((snd q)))])) ]
       (failB vTy "js.refused.spread-source")
 
 /-- `[...base, ...other]` for an array or a set. -/
 def arrSpread : DefDecl :=
   def2 vTy vTy vTy fun base other =>
     valueCase other
-      [ (5, 1, fun fs => arrFoldB vTy vTy fs.head! base
+      [ (5, 1, fun fs => arrFoldB vTy vTy (fst fs) base
           (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
-        (7, 1, fun fs => arrFoldB vTy vTy fs.head! base
+        (7, 1, fun fs => arrFoldB vTy vTy (fst fs) base
           (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)) ]
       (failB vTy "js.refused.spread-source")
 
