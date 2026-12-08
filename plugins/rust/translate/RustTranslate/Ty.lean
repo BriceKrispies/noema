@@ -571,6 +571,7 @@ def intoItemK (t : NTy) : Tr NTy :=
   | .array e => pure e
   | .adt "rust.std.core::option::Option" [e] => pure e
   | .adt "rust.std.h.Iter" [e] => pure e
+  | .adt "rust.std.h.IterE" [e] => pure e
   | .adt "rust.std.h.BMap" [k, v] => pure (match v with | .unit => k | _ => NTy.tuple [k, v])
   | _ => refuse "type:std-item" "IntoIterator of this type"
 
@@ -669,6 +670,24 @@ def iterStateful (c : TCtx) : Nat → Nat → Bool
       | none => false
     | _ => false
 
+/-- Does the iterator type at `ix` hold a function that performs host effects (WG-6519)?  Its values are then the
+`@eff` models' `IterE`, whose functions perform the program effect list (`NAMING.md` "Effects"); the same test chooses
+the `@eff` model at a call, so a local's type and the value the call gives it agree. -/
+def iterEffectful (c : TCtx) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.closure cd _) => !(closureEffs c cd).isEmpty
+    | some (.fnItem d _) => match c.cv.def? d with
+      | some di => !(c.w.effs.getD di.path []).isEmpty
+      | none => false
+    | some (.ref _ t) => iterEffectful c f t
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path) with
+      | some p => iterPaths.contains p && a.any fun g => match g with | .ty t => iterEffectful c f t | _ => false
+      | none => false
+    | _ => false
+
 /-- A standard-library algebraic type the models represent otherwise (`NAMING.md`, the types table).  `none` when the
 type is its own algebraic type, or when the models are not linked. -/
 def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NTy)
@@ -681,6 +700,13 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     match p with
     | "alloc::vec::Vec" | "alloc::collections::vec_deque::VecDeque" => do pure (some (.array (← tr 0)))
     | "alloc::string::String" => pure (some .str)
+    -- a path is its text (`plugins/rust/std/models/88_path.nm`): `Path`, `PathBuf` and `path::Display` are the one type
+    -- `PathBuf`, whose order and equality are component-wise; `OsStr` and `OsString` are `str`
+    | "std::path::Path" | "std::path::PathBuf" | "std::path::Display" => pure (some (.adt "rust.std.std::path::PathBuf" []))
+    | "std::ffi::os_str::OsStr" | "std::ffi::os_str::OsString" => pure (some .str)
+    -- `ReadDir` is the iterator of the entries (`89_io.nm`)
+    | "std::fs::ReadDir" => pure (some (.adt "rust.std.h.Iter" [.adt "rust.std.core::result::Result"
+        [.adt "rust.std.std::fs::DirEntry" [], .adt "rust.std.std::io::error::Error" []]]))
     -- the trusted base's fixed-length array (`NAMING.md`, "generic_array"): its length is a type, the value an array
     | "generic_array::GenericArray" => do pure (some (.array (← tr 0)))
     | "alloc::borrow::Cow" => do pure (some (← tr 0))
@@ -721,7 +747,12 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
         | _ => refuse "type:std-item" p
       else
       if iterPaths.contains p then do
-        if iterStateful c 6 ix then pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        let eff := iterEffectful c 6 ix
+        if iterStateful c 6 ix then
+          -- an iterator that holds a closure writing its captures and performing effects: the `@heap@eff` models' kind
+          if eff then pure (some (.adt "rust.std.h.IterHE" [heapTy, ← itemTy c fuel ix]))
+          else pure (some (.adt "rust.std.h.IterH" [heapTy, ← itemTy c fuel ix]))
+        else if eff then pure (some (.adt "rust.std.h.IterE" [← itemTy c fuel ix]))
         else pure (some (.adt "rust.std.h.Iter" [← itemTy c fuel ix]))
       else pure none
 

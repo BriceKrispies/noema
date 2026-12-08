@@ -181,6 +181,43 @@ def World.withEffects (w : World) : World := Id.run do
           | none => pure ()
         | _ => pure ()
       if !e.isEmpty then direct := direct.insert path e
+  -- the program effect list: what the effect models perform, together (`harness/effs.py` writes the `@eff` models with it)
+  let effAll := w.models.fold (fun acc _ ms => effUnion acc (spineEffs ms.ty)) []
+  -- the calls of a standard-library item, per body: the types of the arguments and of the result.  A call where one of
+  -- them holds a function that performs effects goes to the item's `@eff` model (`Fn.callTr`), so the body performs
+  -- the whole list.
+  let mut stdCalls : Array (String × Nat × List Nat) := #[]
+  for (cv, ci) in w.crates.zipIdx do
+    for b in cv.bodies do
+      let path := ((cv.defs[b.def_]?).map (·.path)).getD ""
+      let mut tys : List Nat := []
+      for blk in b.blocks do
+        match blk.term.kind with
+        | .call func args dest _ _ _ (.item d _) =>
+          match cv.defs[d]? with
+          | some di =>
+            if di.cls == 2 && di.kind != 30 && !di.path.startsWith "core::ops::function::" then
+              let opTy := fun (o : Operand) => match o with
+                | .move p | .copy p => if p.projs.isEmpty then (b.locals[p.loc]?).map (·.ty) else none
+                | .const (.value t _) => some t
+                | _ => none
+              tys := tys ++ args.filterMap opTy ++ (if dest.projs.isEmpty then ((b.locals[dest.loc]?).map (·.ty)).toList else [])
+              let _ := func
+          | none => pure ()
+        | _ => pure ()
+      if !tys.isEmpty then stdCalls := stdCalls.push (path, ci, tys)
+  let rec holds (cv : CV) (effs : Std.HashMap String (List String)) : Nat → Nat → Bool
+    | 0, _ => false
+    | f + 1, ix =>
+      match cv.tys[ix]? with
+      | some (.closure cd a) =>
+        !(effs.getD (((cv.defs[cd]?).map (·.path)).getD "") []).isEmpty ||
+          a.any fun g => match g with | .ty t => holds cv effs f t | _ => false
+      | some (.fnItem d _) => !(effs.getD (((cv.defs[d]?).map (·.path)).getD "") []).isEmpty
+      | some (.ref _ t) => holds cv effs f t
+      | some (.adt _ a) => a.any fun g => match g with | .ty t => holds cv effs f t | _ => false
+      | some (.tuple ts) => ts.any (holds cv effs f)
+      | _ => false
   let mut effs := direct
   for _ in [0:60] do
     let mut changed := false
@@ -190,8 +227,17 @@ def World.withEffects (w : World) : World := Id.run do
       if nxt.length != cur.length then
         effs := effs.insert p nxt
         changed := true
+    for (p, ci, tys) in stdCalls do
+      let cur := effs.getD p []
+      if cur.length != effAll.length then
+        match w.crates[ci]? with
+        | some cv =>
+          if tys.any (holds cv effs 8) then
+            effs := effs.insert p effAll
+            changed := true
+        | none => pure ()
     if !changed then break
-  return { w with effs }
+  return { w with effs, effAll }
 
 def sortedCounts (m : Std.HashMap String Nat) : List (String × Nat) :=
   (m.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList

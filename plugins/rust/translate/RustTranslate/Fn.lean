@@ -857,6 +857,34 @@ partial def mentionsIterH : NTy → Bool
   | .array t => mentionsIterH t
   | _ => false
 
+/-- Does a model type mention the effect-carrying iterator (an `@eff` model, WG-6519)? -/
+partial def mentionsIterE : NTy → Bool
+  | .adt n args => n == "rust.std.h.IterE" || args.any mentionsIterE
+  | .arrow a _ b => mentionsIterE a || mentionsIterE b
+  | .array t => mentionsIterE t
+  | _ => false
+
+/-- Does a model type mention the heap-threading iterator with effects (an `@heap@eff` model, WG-6519)? -/
+partial def mentionsIterHE : NTy → Bool
+  | .adt n args => n == "rust.std.h.IterHE" || args.any mentionsIterHE
+  | .arrow a _ b => mentionsIterHE a || mentionsIterHE b
+  | .array t => mentionsIterHE t
+  | _ => false
+
+/-- The arrows of a type without their effects: the shape a dictionary slot of an `@eff` model has in the pure models. -/
+partial def stripArrowEffs : NTy → NTy
+  | .arrow a _ b => .arrow (stripArrowEffs a) [] (stripArrowEffs b)
+  | .adt n args => .adt n (args.map stripArrowEffs)
+  | .array t => .array (stripArrowEffs t)
+  | t => t
+
+/-- `e` as a value of the function type `t` (WG-6519, `NAMING.md` "Effects"): each arrow of `t` eta-expanded, so a
+function that performs fewer effects is passed where `t`'s effects are declared.  Names from `n` upward. -/
+partial def widenTo (e : B) (t : NTy) (n : Nat) : B :=
+  match t with
+  | .arrow a effs r => B.fnNamed n a r (widenTo (B.app e (B.var n)) r (n + 1)) effs
+  | _ => e
+
 /-- Rebuild curried arrows. -/
 def arrowsTy (doms : List NTy) (ret : NTy) : NTy := doms.foldr (fun a acc => .arrow a [] acc) ret
 
@@ -903,12 +931,14 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
     let helperName? : Option String := head?.map fun h =>
       let h := if trait == "core::iter::traits::collect::FromIterator" && h == "String" then
           (match dom with
-           | .arrow (.adt "rust.std.h.Iter" [it]) [] _ | .arrow (.adt "rust.std.h.IterH" [_, it]) [] _ =>
+           | .arrow (.adt "rust.std.h.Iter" [it]) [] _ | .arrow (.adt "rust.std.h.IterH" [_, it]) [] _
+           | .arrow (.adt "rust.std.h.IterE" [it]) [] _ | .arrow (.adt "rust.std.h.IterHE" [_, it]) [] _ =>
              if it.fmt == Noema.Ty.char.fmt then "String" else "String<str>"
            | _ => h)
         else h
       -- a dictionary slot of an `@heap` model threads the heap: the lifted helper (`harness/lift.py`)
-      "rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ h ++ (if mentionsIterH dom then "@heap" else "")
+      "rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ h ++
+        (if mentionsIterHE dom then "@heap@eff" else if mentionsIterH dom then "@heap" else if mentionsIterE dom then "@eff" else "")
     match helperName?.bind fun n => (x.w.models.get? n).map (n, ·) with
     | some (name, ms) =>
       let (hdoms, hret) := uncurryTy ms.ty
@@ -923,7 +953,8 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
       let mut i := 0
       for ld in leads do
         let sub : Option (String × Option Nat) := match ld with
-          | .arrow (.adt "rust.std.h.Iter" _) [] _ | .arrow (.adt "rust.std.h.IterH" _) [] _ =>
+          | .arrow (.adt "rust.std.h.Iter" _) [] _ | .arrow (.adt "rust.std.h.IterH" _) [] _
+          | .arrow (.adt "rust.std.h.IterE" _) [] _ | .arrow (.adt "rust.std.h.IterHE" _) [] _ =>
             some ("core::iter::traits::collect::FromIterator", self?.bind (rustArg cv · 0))
           | .arrow a [] (.arrow _ [] (.adt n [])) =>
             if n == cmpOrderingName then some ("core::cmp::Ord", self?.bind (rustArg cv · 0)) else
@@ -1014,6 +1045,13 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
     let vdoms := doms.drop d
     -- a range where the model takes an iterator is the range's iterator
     let conv := (List.range nargs).map fun k => match vdoms[k]?, argTys[k]?, es[k]? with
+      -- a pure iterator where an `@eff` model takes an effect-carrying one (WG-6519)
+      | some (.adt "rust.std.h.IterE" _), some (.adt "rust.std.h.Iter" [a]), some e =>
+        (B.app (B.ref "rust.std.h.iter_lift_E" [a]) e, Noema.Ty.adt "rust.std.h.IterE" [a])
+      | some p@(.adt "rust.std.h.IterE" _), some q, some e =>
+        match rangeAsIter? (Noema.Ty.adt "rust.std.h.Iter" []) q e with
+        | some (b, .adt _ [a]) => (B.app (B.ref "rust.std.h.iter_lift_E" [a]) b, Noema.Ty.adt "rust.std.h.IterE" [a])
+        | _ => let _ := p; (e, q)
       | some p, some q, some e => (rangeAsIter? p q e).getD (e, q)
       | _, some q, some e => (e, q)
       | _, _, _ => (B.lit (.lit .unit), Noema.Ty.unit)
@@ -1027,7 +1065,10 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
       | some dt => if es.length > 0 || true then (matchTy ret dt σ1).getD σ1 else σ1
       | none => σ1
     let mts := (List.range ms.tparams.length).map fun i => (σ.lookup i).getD Noema.Ty.unit
-    let ddoms := (doms.take d).map (Noema.Ty.subst mts)
+    let ddomsE := (doms.take d).map (Noema.Ty.subst mts)
+    -- an `@eff` model's dictionary slots perform the program's effects: the dictionaries are made at the pure shape and
+    -- widened below
+    let ddoms := if suffix.endsWith "@eff" then ddomsE.map stripArrowEffs else ddomsE
     -- the dictionaries, in the order of the item's trait bounds
     let cc : TCtx := x.t
     let preds : List (String × List (Option Nat)) ← do
@@ -1071,7 +1112,14 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
     if j < d then refuse "call:model-dictionary" why
     else
       let es' := if es.isEmpty && !(doms.drop d).isEmpty then [B.lit (.lit .unit)] else es
-      pure (some (B.appN (B.ref (defName di ++ suffix) mts) (dicts ++ es')))
+      -- every function an `@eff` model takes performs the program's effects: each is widened to its slot (WG-6519)
+      let all := dicts ++ es'
+      let all := if !suffix.endsWith "@eff" then all else
+        (all.zip (doms.map (Noema.Ty.subst mts))).zipIdx.map fun ((a, t), k) =>
+          match t with
+          | .arrow _ _ _ => widenTo a t (3000400 + 16 * k)
+          | _ => a
+      pure (some (B.appN (B.ref (defName di ++ suffix) mts) all))
 
 /-- A standard-library fn item that takes dictionaries, as a value (`.map(u64::from)`): the function of its arguments
 that calls its model, the dictionaries made at the item's type arguments as for a call. -/
@@ -1134,7 +1182,8 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
 /-- The function a std item runs for a closure that writes its captures: its environment is in the heap cell `idN`; it
 reads the environment out, runs the closure's code, writes the final environment back and returns the result with the
 heap (`A1 -> .. -> An -> Heap -> (R, Heap)`). -/
-def stateLam (cellGet cellSet : B) (idN : Nat) (code : B) (cloH : Bool) (its : List NTy) (ot : NTy) : B :=
+def stateLam (cellGet cellSet : B) (idN : Nat) (code : B) (cloH : Bool) (its : List NTy) (ot : NTy)
+    (effs : List String := []) : B :=
   let its' := if its.isEmpty then [Noema.Ty.unit] else its
   let names := (List.range its'.length).map (· + 3000201)
   let hN := 3000200
@@ -1151,7 +1200,9 @@ def stateLam (cellGet cellSet : B) (idN : Nat) (code : B) (cloH : Bool) (its : L
   let rec lam : List (Nat × NTy) → B
     | [] => body
     | (n, t) :: rest =>
-      B.fnNamed n t (match rest with | [] => NTy.tuple [ot, heapTy] | _ => curryTy (rest.map (·.2)) (NTy.tuple [ot, heapTy])) (lam rest)
+      match rest with
+      | [] => B.fnNamed n t (NTy.tuple [ot, heapTy]) (lam rest) effs
+      | _ => B.fnNamed n t (curryTy (rest.map (·.2)) (NTy.tuple [ot, heapTy]) effs) (lam rest)
   lam ((names.zip its') ++ [(hN, heapTy)])
 
 /-- A pure function as the heap-threading function a `@heap` model expects: `fun a.. hp => (f a.., hp)`. -/
@@ -1194,10 +1245,13 @@ def consumedBack (x : BCtx) (o : Operand) : Bool :=
 `@heap` model (`NAMING.md`). -/
 def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand) (kinds : List Bool) (heapClos : List Bool) (vtys : List NTy)
     (destTy : Option NTy) (mutArgs : List (List (Place × (B → B)))) (destLoc : Option Nat)
-    (deadAfter : Nat → Bool := fun _ => false) : Tr Plan := do
+    (deadAfter : Nat → Bool := fun _ => false) (eff : Bool := false) : Tr Plan := do
+  -- a closure that also performs effects: the `@heap@eff` model, whose functions perform the program's list (WG-6519)
+  let sfx := if eff then "@heap@eff" else "@heap"
+  let effs := if eff then x.t.w.effAll else []
   let hl ← match x.hLoc with | some h => pure h | none => refuse "call:heap-unthreaded" di.path
   let some dt := destTy | refuse "call:fnmut-argument" (di.path ++ ": result type")
-  let ms ← (x.t.w.models.get? (defName di ++ "@heap")).elim (refuse "call:model-mismatch" (di.path ++ "@heap")) pure
+  let ms ← (x.t.w.models.get? (defName di ++ sfx)).elim (refuse "call:model-mismatch" (di.path ++ sfx)) pure
   let _ := targs
   let (doms, _) := uncurryTy ms.ty
   let d := if doms.length > args.length + 1 then doms.length - (args.length + 1) else 0
@@ -1245,8 +1299,8 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
         gets := gets ++ [(ref "get", idN)]
         envTys := envTys ++ [envTy]
         cellOfArg := cellOfArg ++ [(k, s)]
-        es := es ++ [stateLam (ref "get") (ref "set") idN code cloH its ot]
-        atys := atys ++ [curryTy (its' ++ [heapTy]) (NTy.tuple [ot, heapTy])]
+        es := es ++ [stateLam (ref "get") (ref "set") idN code cloH its ot effs]
+        atys := atys ++ [curryTy (its' ++ [heapTy]) (NTy.tuple [ot, heapTy]) effs]
         s := s + 1
       | _ => refuse "call:fnmut-argument" (di.path ++ ": not a closure")
     else
@@ -1259,8 +1313,8 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
         -- the lifted iterator comes back as an `IterH`, which the pure iterator's local cannot hold
         if isOut0.getD k false && !deadIter.getD k false then
           refuse "call:heap-iterator-in-out" (di.path ++ ": a pure iterator passed in-out and read afterwards") else
-        e := B.app (B.ref "rust.std.h.iter_lift" [heapTy, t]) e
-        ty := .adt "rust.std.h.IterH" [heapTy, t]
+        e := B.app (B.ref (if eff then "rust.std.h.iter_lift@eff" else "rust.std.h.iter_lift") [heapTy, t]) e
+        ty := .adt (if eff then "rust.std.h.IterHE" else "rust.std.h.IterH") [heapTy, t]
       | .arrow _ [] _ =>
         if isHC then pure () else
         match doms[d + k]? with
@@ -1286,8 +1340,8 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
   let outIdx := (List.range args.length).filter fun k => isOut.getD k false && !(kinds.getD k false)
   let outVals := outIdx.map fun k => vtys.getD k Noema.Ty.unit
   let retTy := NTy.tuple (dt :: outVals ++ [heapTy])
-  let some mexp ← modelCall x di (atys ++ [heapTy]) (some retTy) (es ++ [hFinal]) "@heap" targs
-    | refuse "call:model-mismatch" (di.path ++ "@heap")
+  let some mexp ← modelCall x di (atys ++ [heapTy]) (some retTy) (es ++ [hFinal]) sfx targs
+    | refuse "call:model-mismatch" (di.path ++ sfx)
   let m := outIdx.length + 2
   let rNames := (List.range m).map (3000600 + ·)
   let hpN := 3000600 + m - 1
@@ -1419,7 +1473,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
   match res with
   | .item d targs =>
     let di0 ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
-    let di := (iterMutRetarget? x di0 args).getD di0
+    let di1 := (iterMutRetarget? x di0 args).getD di0
+    -- an effect item with a model is called as a model is: its spine carries the host effects it performs (WG-6519)
+    let di := if di1.cls == 3 && x.t.w.models.contains (defName di1) then { di1 with cls := 2 } else di1
     match aliasHome? x res args with
     | some h => do
       -- the returned `&mut` is a place of the argument: its value is that place's
@@ -1432,8 +1488,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       closureCall cty (args.headD (.runtimeCheck 0)) (args.getD 1 (.runtimeCheck 0))
     else
     -- a mutex is classed with the effects by the exporter; its operations are heap operations
-    -- an effect item with a model is called as a model is (its spine carries the host effects it performs, WG-6519)
-    match (if di.cls == 3 && ((heapOp? di.display).isSome || x.t.w.models.contains (defName di)) then 2 else di.cls) with
+    match (if di.cls == 3 && (heapOp? di.display).isSome then 2 else di.cls) with
     | 3 => refuse "call:effect-item" di.path
     | 4 => refuse "call:foreign" di.path
     | _ =>
@@ -1449,7 +1504,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         pure (match x.ty? (callableTy x ty) with
           | some (.closure cd a) => closureKind? x.t cd a == some 1
           | _ => false)
-      let itersH := vtys.map fun t => t.fmt.startsWith "rust.std.h.IterH["
+      let itersH := vtys.map fun t => t.fmt.startsWith "rust.std.h.IterH[" || t.fmt.startsWith "rust.std.h.IterHE["
       -- a closure that uses a cell is already a heap-threading function
       let heapClos ← args.mapM fun o => do
         let ty ← opTy x o
@@ -1458,9 +1513,18 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
           -- a pointer of a type that threads the heap is a heap-threading function too
           | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
           | _ => false)
-      -- a function value that performs host effects, passed to a model (WG-6519): the model's `@eff` variant
+      -- a function value that performs host effects, passed to a model, or an iterator that holds one (WG-6519): the
+      -- model's `@eff` variant, whose functions perform the program's effects (`NAMING.md` "Effects")
       let argEffs ← args.mapM fun o => do pure (callableEffs x (← opTy x o))
-      if di.cls == 2 && di.kind != 30 && argEffs.any (!·.isEmpty) then refuse "call:effect-closure-model" di.path else
+      let useEff := di.cls == 2 && di.kind != 30 &&
+        (argEffs.any (!·.isEmpty) || vtys.any (fun t => mentionsIterE t || mentionsIterHE t) ||
+          (destTy.map fun t => mentionsIterE t || mentionsIterHE t).getD false)
+      if useEff && !x.t.w.models.contains (defName di ++ "@eff") then refuse "call:effect-closure-model" di.path else
+      if useEff && (kinds.any id || itersH.any id || heapClos.any id) then
+        if x.t.w.models.contains (defName di ++ "@heap@eff") then
+          heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc deadAfter true
+        else refuse "call:effect-heap-closure" di.path else
+      let sfx := if useEff then "@eff" else ""
       if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
         heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc deadAfter
       else
@@ -1487,7 +1551,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         let keptComps := ((ents.zip mutArgs).filter fun (k, _) => keep.contains k).map (·.2)
         let keptTys := keep.map fun k => atys.getD k Noema.Ty.unit
         let bkTy ← localTy x (x.pseudoBase + bi)
-        let some e ← modelCall x di atys (some (NTy.tuple (dt :: bkTy :: keptTys))) es "" targs
+        let some e ← modelCall x di atys (some (NTy.tuple (dt :: bkTy :: keptTys))) es sfx targs
           | refuse "call:model-mismatch" (di.path ++ ": (referent, back)")
         pure { expr := e, comps := [[(⟨x.pseudoBase + bi, []⟩, id)]] ++ keptComps }
       else
@@ -1548,7 +1612,7 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
             | none => refuse "call:typenum-length" (di.path ++ " at " ++ showTy x.t 6 n)
           | _ => refuse "call:typenum-length" di.path
         | none => pure (es, atys)
-      let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es "" targs else pure none
+      let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es sfx targs else pure none
       match viaModel with
       | some e => pure (plain e)
       | none =>

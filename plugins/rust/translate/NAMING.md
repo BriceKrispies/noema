@@ -286,6 +286,13 @@ bodies and closures it calls or passes to a model (the call lists of `World.heap
 carries its callee's set the same way (`sigTrOut`, `closureEffs`), so a caller's arrow types meet the callee's exactly.
 Kernel arrows compare effect lists as lists, so the order is canonical: sorted, no repeats (`effUnion`).
 
-Until the models' `@eff` variants exist, a function value that performs effects is refused where the kernel's types cannot
-carry it: passed to a model (`call:effect-closure-model`), stored in a fn pointer (`rvalue:effect-fn-pointer`) or made a
-`dyn Fn` (`rvalue:effect-dyn-fn`).
+A function value that performs effects, passed to a model, goes to the model's `@eff` variant (`plugins/rust/std/
+NAMING.md` "Effect-carrying variants"): every function that variant takes performs the program effect list `World.effAll`
+(the effect models' operations, together), so each function argument, dictionaries included, is passed eta-widened to
+its slot (`widenTo`), and the calling body performs the whole list (`World.withEffects` sets it for a body with such a
+call, then the fixed point carries it to the callers). An iterator type that holds an effectful function is the
+variants' `IterE` (`iterEffectful`); a pure iterator passed where one is taken is lifted (`h.iter_lift_E`). A closure
+that both writes its captures and performs effects goes to the `@heap@eff` variant, whose iterator is `IterHE`.
+Where no variant exists the call is refused (`call:effect-closure-model`, `call:effect-heap-closure`); a function that
+performs effects stored in a fn pointer (`rvalue:effect-fn-pointer`) or made a `dyn Fn` (`rvalue:effect-dyn-fn`) is
+refused, since those types carry no effects.

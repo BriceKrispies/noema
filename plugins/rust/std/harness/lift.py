@@ -210,6 +210,8 @@ class Lifter:
                 continue
             if d.path in ('std::ops::Fn::call', 'std::ops::FnMut::call_mut', 'std::ops::FnOnce::call_once'):
                 continue
+            if isinstance(d.ty, list) and d.ty and d.ty[0] == '->e':
+                continue              # an effect item (WG-6519) has no heap-threading variant
             closure = bool(self.closure_params(d))
             iter_param = any(mentions(p, TYPE_REN) for p in d.params)
             iter_res = mentions(d.res, TYPE_REN)

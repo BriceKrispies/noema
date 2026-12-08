@@ -354,3 +354,4 @@
 (sames ("<std::collections::BTreeMap<K, V, A> as std::iter::IntoIterator>::into_iter@heap" "<&'a std::collections::BTreeMap<K, V, A> as std::iter::IntoIterator>::into_iter@heap") "std::collections::BTreeMap::<K, V, A>::iter@heap")
 (sames ("std::collections::BTreeMap::<K, V, A>::into_values@heap") "std::collections::BTreeMap::<K, V, A>::values@heap")
 (sames ("<std::collections::BTreeSet<T, A> as std::iter::IntoIterator>::into_iter@heap") "std::collections::BTreeSet::<T, A>::iter@heap")
+(sames ("<std::fs::ReadDir as std::iter::Iterator>::next@heap") "std::iter::Iterator::next@heap")

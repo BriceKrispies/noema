@@ -18,6 +18,8 @@
   "std::iter::Iterator::try_for_each"
   "std::vec::Vec::<T, A>::reserve"
   "std::vec::Vec::<T, A>::push"
+  "std::path::PathBuf::push"
+  "std::ffi::OsString::push"
   "std::vec::Vec::<T, A>::pop"
   "std::vec::Vec::<T, A>::clear"
   "std::vec::Vec::<T, A>::truncate"

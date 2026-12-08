@@ -342,4 +342,14 @@ the sorted operations on its innermost arrow, and `(perform "host.op" arg)` perf
 `Noema.Authority.Host`'s, `hostEffects`). A type named `"host.X"` keeps that id verbatim and must equal the host's
 declaration exactly (`hostTypes`); the model names its constructor. The operations are the native file family with
 explicit authority (`host.file.*`, scoped by `--allow-read`) and the standard streams (`host.stream.write`); nothing else.
-`models/89_io.nm` holds them.
+`models/89_io.nm` holds them; `models/88_path.nm` the paths they take (std's Windows rules, ported state for state).
+
+## Effect-carrying variants: `@eff` and `@heap@eff` (WG-6519; owner decision 2026-12-07)
+
+`harness/effs.py` writes `models/95_eff.nm` from the models: for each model in `lift.py`'s universe (a model that takes a
+closure or an iterator, and what it calls) the variant `<id>@eff`, whose every arrow is `(->e E ...)` with `E` the program
+effect list (the sorted union of the operations the effect models name), whose iterator is `IterE`, and whose body is the
+model's own (a lambda takes its effects from its expected type; `arr.fold`/`arr.map` become recursive definitions). The
+same transformation of the `@heap` universe (`94_heapsupport.nm`, `95_heap.nm`) gives `<id>@heap@eff`, whose iterator is
+`IterHE`; a producer (a pure model's iterator, lifted) has none. Each `@eff` variant answers every agreement case of its
+model (`ID~eff` in `harness/gen.py`). Rerun `effs.py` after `lift.py` whenever the models change.
