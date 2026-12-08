@@ -33,6 +33,7 @@ structure Counts where
   bodies : Nat := 0
   promoted : Nat := 0
   callees : Nat := 0
+  instances : Nat := 0
   statements : Nat := 0
   terminators : Nat := 0
   locals : Nat := 0
@@ -41,12 +42,12 @@ structure Counts where
   strings : Nat := 0
 
 def Counts.add (a b : Counts) : Counts :=
-  { bodies := a.bodies + b.bodies, promoted := a.promoted + b.promoted, callees := a.callees + b.callees, statements := a.statements + b.statements,
+  { bodies := a.bodies + b.bodies, promoted := a.promoted + b.promoted, callees := a.callees + b.callees, instances := a.instances + b.instances, statements := a.statements + b.statements,
     terminators := a.terminators + b.terminators, locals := a.locals + b.locals, types := a.types + b.types,
     defs := a.defs + b.defs, strings := a.strings + b.strings }
 
 def countsOf (c : RustMir.Crate) : Counts :=
-  { bodies := c.bodies.length, promoted := c.promoted.length, callees := c.callees.length,
+  { bodies := c.bodies.length, promoted := c.promoted.length, callees := c.callees.length, instances := c.instances.length,
     statements := c.bodies.foldl (fun n b => b.blocks.foldl (fun n k => n + k.stmts.length) n) 0,
     terminators := c.bodies.foldl (fun n b => n + b.blocks.length) 0,
     locals := c.bodies.foldl (fun n b => n + b.locals.length) 0,
@@ -72,7 +73,7 @@ def checkOne (path : String) : IO (Option Counts × Nat × Nat × Nat) := do
     let t2 ← IO.monoMsNow
     let k := countsOf c
     if out == raw then
-      IO.println s!"{path}: identical ({raw.size} bytes; {k.bodies} bodies, {k.promoted} promoted, {k.callees} callees, {k.statements} statements, {k.terminators} terminators, {k.types} types, {k.defs} defs, {k.strings} strings; decode {t1 - t0} ms, encode {t2 - t1} ms)"
+      IO.println s!"{path}: identical ({raw.size} bytes; {k.bodies} bodies, {k.promoted} promoted, {k.callees} callees, {k.instances} instances, {k.statements} statements, {k.terminators} terminators, {k.types} types, {k.defs} defs, {k.strings} strings; decode {t1 - t0} ms, encode {t2 - t1} ms)"
       return (some k, raw.size, t1 - t0, t2 - t1)
     else
       IO.println s!"{path}: MISMATCH (sizes {raw.size} / {out.size}, first difference at byte {firstDiff raw out})"
@@ -93,7 +94,7 @@ def check (files : List String) : IO UInt32 := do
       ok := ok + 1
       total := total.add k
   IO.println s!"blobs {files.length}: identical {ok}, not identical {files.length - ok}"
-  IO.println s!"total {bytes} bytes, {total.bodies} bodies, {total.promoted} promoted, {total.callees} callees, {total.statements} statements, {total.terminators} terminators, {total.locals} locals, {total.types} types, {total.defs} defs, {total.strings} strings"
+  IO.println s!"total {bytes} bytes, {total.bodies} bodies, {total.promoted} promoted, {total.callees} callees, {total.instances} instances, {total.statements} statements, {total.terminators} terminators, {total.locals} locals, {total.types} types, {total.defs} defs, {total.strings} strings"
   IO.println s!"time: decode {decMs} ms, encode {encMs} ms"
   return if ok == files.length then 0 else 1
 
@@ -167,6 +168,8 @@ def crateObjects (c : RustMir.Crate) : Except String (List (ObjId × SemObject) 
     (RustMir.promotedGroupId cname, .value ⟨RustMir.promotedGroupTy, RustMir.PromotedGroup.toD c.promoted⟩)
   let calleeObj : ObjId × SemObject :=
     (RustMir.calleeGroupId cname, .value ⟨RustMir.calleeGroupTy, RustMir.CalleeGroup.toD c.callees⟩)
+  let instObj : ObjId × SemObject :=
+    (RustMir.instanceGroupId cname, .value ⟨RustMir.instanceGroupTy, RustMir.InstanceGroup.toD c.instances⟩)
   let mut order : Array String := #[]
   let mut groups : Std.HashMap String (Array (Nat × RustMir.Body)) := {}
   let mut n := 0
@@ -179,7 +182,7 @@ def crateObjects (c : RustMir.Crate) : Except String (List (ObjId × SemObject) 
     n := n + 1
   let objs := order.toList.map fun m =>
     (RustMir.bodyGroupId cname m, SemObject.value ⟨RustMir.bodyGroupTy, RustMir.BodyGroup.toD (groups.getD m #[]).toList⟩)
-  return ([tableObj, promObj, calleeObj], objs)
+  return ([tableObj, promObj, calleeObj, instObj], objs)
 
 def commit (c : Cfg) (files : List String) : IO UInt32 := do
   let tStart ← IO.monoMsNow
@@ -274,7 +277,8 @@ def headValues (sv : Server) (pre : String) : Except String (List (String × Dat
     | _ => none
 
 /-- Every stored crate: its tables and its bodies in blob order. -/
-def storedCrates (sv : Server) : Except String (List (String × RustMir.Tables × List RustMir.Body × List RustMir.PromotedBody × List RustMir.CalleeDef)) := do
+def storedCrates (sv : Server) : Except String (List (String × RustMir.Tables × List RustMir.Body × List RustMir.PromotedBody × List RustMir.CalleeDef ×
+    List RustMir.InstanceBody)) := do
   let tables ← headValues sv "rust.mir.crate:"
   let groups ← headValues sv "rust.mir.bodies:"
   tables.mapM fun (id, d) => do
@@ -299,7 +303,13 @@ def storedCrates (sv : Server) : Except String (List (String × RustMir.Tables �
         | some cs => pure cs
         | none => throw s!"{calId}: not a callee group value"
       | none => throw s!"{calId}: missing"
-    return (cname, t, sorted.toList.map (·.2), proms, cals)
+    let instId := RustMir.instanceGroupId cname
+    let insts ← match (← headValues sv "rust.mir.instances:").find? (fun (gid, _) => gid == instId) with
+      | some (_, idd) => match RustMir.InstanceGroup.ofD idd with
+        | some is => pure is
+        | none => throw s!"{instId}: not an instance group value"
+      | none => throw s!"{instId}: missing"
+    return (cname, t, sorted.toList.map (·.2), proms, cals, insts)
 
 def fetchValue (h : Rpc.Hooks) (st : Server) (id : String) : IO (Except String DataVal) := do
   let (_, r) ← call h st 2 "object.get" (.obj [("id", .str id)])
@@ -326,8 +336,8 @@ def verify (c : Cfg) : IO UInt32 := do
   let mut ok := 0
   let mut bad : Array String := #[]
   let mut bytes := 0
-  for (cname, t, bodies, proms, cals) in crates do
-    let out := RustMir.encode (t.toCrate bodies proms cals)
+  for (cname, t, bodies, proms, cals, insts) in crates do
+    let out := RustMir.encode (t.toCrate bodies proms cals insts)
     let file := c.blobs ++ "/" ++ cname ++ ".lib.nmrx"
     let raw ← try (some <$> IO.FS.readBinFile file) catch _ => pure none
     match raw with
@@ -339,7 +349,7 @@ def verify (c : Cfg) : IO UInt32 := do
   -- one object of each kind through the API
   let mut apiBad : Array String := #[]
   let mut apiOk := 0
-  if let some (cname, _, _, _, _) := crates.head? then
+  if let some (cname, _, _, _, _, _) := crates.head? then
     match ← fetchValue h sv (RustMir.crateObjId cname) with
     | .ok d => if (RustMir.Tables.ofD d).isSome then apiOk := apiOk + 1 else apiBad := apiBad.push "object.get tables: not a tables value"
     | .error e => apiBad := apiBad.push e

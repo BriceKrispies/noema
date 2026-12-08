@@ -799,3 +799,20 @@ pub fn heap_fn_table(n: u32, d: u32) -> u32 {
     let last = *c.borrow();
     a ^ b.wrapping_mul(5) ^ last
 }
+
+fn owned_string<S: Into<String>>(s: S) -> String {
+    s.into()
+}
+
+fn widen_usize<T: Into<usize>>(x: T) -> usize {
+    x.into()
+}
+
+pub fn into_conversions(n: u8) -> u32 {
+    let base = String::from("ab");
+    let a = owned_string("xyz");
+    let b = owned_string(&base);
+    let c = owned_string(base.clone());
+    let d = String::from(&c);
+    (a.len() + b.len() * 10 + c.len() * 100 + d.len() * 1000 + widen_usize(n)) as u32
+}

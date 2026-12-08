@@ -1,9 +1,9 @@
 import RustMir.Model
 /-!
-# NMRX v2 files: decode, encode, and the round-trip theorem (WG-6440)
+# NMRX v4 files: decode, encode, and the round-trip theorem (WG-6440)
 
 `decode : ByteArray → Except Err Crate` reads a whole blob (`FORMAT.md` section 2): the magic, the version,
-the header, the tables, the item records, the bodies, the promoted bodies and the callee records, and refuses trailing bytes.  `encode` writes the
+the header, the tables, the item records, the bodies, the promoted bodies, the callee records and the instance records, and refuses trailing bytes.  `encode` writes the
 same layout.  The theorem `decode_encode` says `decode (encode c) = ok c` for every `c : Crate`: the data
 types lose nothing, so a blob that decodes and re-encodes to identical bytes (the check `noema-rust-mir
 check` runs on every exported crate) is proved exact, not just observed to be.
@@ -32,6 +32,7 @@ structure Crate where
   bodies : List Body
   promoted : List PromotedBody
   callees : List CalleeDef
+  instances : List InstanceBody
 
 def Crate.enc (c : Crate) : ByteArray :=
   lebE c.crateName ++ lebE c.crateType ++ lebE c.edition ++ boolE c.overflowChecks ++
@@ -39,7 +40,7 @@ def Crate.enc (c : Crate) : ByteArray :=
     listE Const.enc c.consts ++ listE Alloc.enc c.allocs ++ listE AdtDef.enc c.adts ++
     listE ImplDef.enc c.impls ++ listE TraitDef.enc c.traits ++ listE (pairE lebE lebE) c.aliases ++
     listE lebE c.foreign ++ listE Body.enc c.bodies ++
-    listE PromotedBody.enc c.promoted ++ listE CalleeDef.enc c.callees
+    listE PromotedBody.enc c.promoted ++ listE CalleeDef.enc c.callees ++ listE InstanceBody.enc c.instances
 
 def Crate.dec : D Crate := do
   let crateName ← lebD
@@ -60,8 +61,9 @@ def Crate.dec : D Crate := do
   let bodies ← listD Body.dec
   let promoted ← listD PromotedBody.dec
   let callees ← listD CalleeDef.dec
+  let instances ← listD InstanceBody.dec
   pure ⟨crateName, crateType, edition, overflowChecks, strings, spans, defs, types, consts, allocs, adts,
-    impls, traits, aliases, foreign, bodies, promoted, callees⟩
+    impls, traits, aliases, foreign, bodies, promoted, callees, instances⟩
 
 instance : Dc Crate.enc Crate.dec where law := by rt [Crate.enc, Crate.dec]
 
@@ -69,7 +71,7 @@ instance : Dc Crate.enc Crate.dec where law := by rt [Crate.enc, Crate.dec]
 def magic : ByteArray := ⟨#[0x4E, 0x4D, 0x52, 0x58]⟩
 
 /-- The version this decoder reads. -/
-def version : UInt8 := 3
+def version : UInt8 := 4
 
 def magicD : D Unit := fun bs p =>
   if p + magic.size ≤ bs.size ∧ bs.extract p (p + magic.size) = magic then .ok () (p + magic.size)
@@ -90,7 +92,7 @@ def fileD : D Crate := do
 /-- Decode a whole blob; refuses what is not exactly one blob. -/
 def decode (bs : ByteArray) : Except Err Crate :=
   match fileD bs 0 with
-  | .ok c q => if q = bs.size then .ok c else .error ⟨q, "trailing bytes after the last callee record", []⟩
+  | .ok c q => if q = bs.size then .ok c else .error ⟨q, "trailing bytes after the last instance record", []⟩
   | .err e => .error e
 
 /-- A decoder inverts an encoder, whatever the data type (every construct of the format has an instance). -/

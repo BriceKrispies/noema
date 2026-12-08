@@ -157,6 +157,7 @@ std::iter::Iterator::last	core::iter::traits::iterator::Iterator::last	52	assoc_
 <std::collections::BTreeMap<K, V, A> as std::iter::IntoIterator>::into_iter	alloc::collections::btree::map::{impl#35}::into_iter	50	assoc_fn
 <std::string::String as std::cmp::Ord>::cmp	alloc::string::{impl#84}::cmp	50	assoc_fn
 <std::string::String as std::convert::From<&str>>::from	alloc::string::{impl#48}::from	49	assoc_fn
+<std::string::String as std::convert::From<&std::string::String>>::from	alloc::string::{impl#50}::from	1	assoc_fn
 <std::string::String as std::cmp::PartialEq<&str>>::eq	alloc::string::{impl#93}::eq	49	assoc_fn
 core::str::<impl str>::split	core::str::{impl#0}::split	49	assoc_fn
 std::iter::Iterator::sum	core::iter::traits::iterator::Iterator::sum	48	assoc_fn

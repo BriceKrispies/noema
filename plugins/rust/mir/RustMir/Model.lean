@@ -1247,4 +1247,35 @@ def CalleeDef.dec : D CalleeDef := do
 
 instance : Dc CalleeDef.enc CalleeDef.dec where law := by rt [CalleeDef.enc, CalleeDef.dec]
 
+/-- A monomorphised instance record (section 5.8, version 4): the MIR of a generic item (`def_`, a fn, assoc fn or
+closure) with the instance's arguments `args` substituted and its projections normalised, as rustc instantiates it
+for a concrete call site of the crate.  `sig` is the item's signature with the arguments substituted (closures have
+none); the rest is as a body record. -/
+structure InstanceBody where
+  def_ : Ix
+  args : List GArg
+  sig : Option Sig
+  span : Ix
+  argCount : Nat
+  locals : List Local
+  debug : List DebugInfo
+  blocks : List Block
+
+def InstanceBody.enc (b : InstanceBody) : ByteArray :=
+  lebE b.def_ ++ listE GArg.enc b.args ++ optE Sig.enc b.sig ++ lebE b.span ++ lebE b.argCount ++
+    listE Local.enc b.locals ++ listE DebugInfo.enc b.debug ++ listE Block.enc b.blocks
+
+def InstanceBody.dec : D InstanceBody := do
+  let def_ ← lebD
+  let args ← listD GArg.dec
+  let sig ← optD Sig.dec
+  let span ← lebD
+  let argCount ← lebD
+  let locals ← listD Local.dec
+  let debug ← listD DebugInfo.dec
+  let blocks ← listD Block.dec
+  pure { def_, args, sig, span, argCount, locals, debug, blocks }
+
+instance : Dc InstanceBody.enc InstanceBody.dec where law := by rt [InstanceBody.enc, InstanceBody.dec]
+
 end RustMir
