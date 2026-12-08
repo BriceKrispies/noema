@@ -422,3 +422,9 @@ It changes `96_threads.nm` and the schedule theorems, not the kernel, and needs 
   slots filled by a pool and read back in order, and a `Mutex` counter. `corpus-run` runs a body that reaches
   `scope@main` under four schedules: the sequential one, all ones, alternating, and a seeded xorshift. If the four
   answers differ it prints `SCHEDULE-DEPENDENT`, which cannot equal the Rust side. The Rust side runs on real threads.
+- Full translator agreement on this branch: 12,799 cases compared, 0 disagreements. The 4 thread fixtures account for
+  383 of them, and every thread fixture ran under all four schedules. The std harness also agrees on the thread models
+  (49 cases) and the inputs models (36 cases).
+- NMIR reach: 36,241 reached and 778 refused, against 36,196 and 783 before. `Pool::run`, `WorkCursor::take` and 8 of
+  the 10 `map_indexed` instances translate. The 2 instances left are the effectful ones above. Of the 59 ill-typed
+  definitions on the reach, none is a thread or schedule definition.
