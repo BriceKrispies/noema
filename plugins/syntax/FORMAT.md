@@ -173,6 +173,70 @@ is listed `UNKNOWN`.
 
 `nsyn-export check` on local C# and Go files: 1923 clean, 7 refused (parse errors), 0 mismatch.
 
+## SQL: schema from sqlite's dump, statements from the tree (WG-6552)
+
+Two different sources, kept apart on purpose.
+
+- **Schema meaning (layer 2, `plugins/sql/SqlDialect`).** The schema of a corpus SQL file is what the pinned sqlite3
+  3.44.4 CLI makes of it: its `sqlite_schema` rows, `pragma_table_info`, `pragma_foreign_key_list`, `pragma_index_list`
+  and `pragma_index_info`, and the seeded rows, all written by `plugins/sql/oracle/oracle.sh`. Noema decodes that dump
+  (`Dump`), checks it (`Schema`), and recomputes the loader's rows (`Loader`). So the schema equality Noema checks is
+  equality with sqlite's own dump: it shows that the codec, the consistency checks and the loader's model agree with
+  sqlite, not that Noema parses SQL independently. That independent check is the statement-to-table links below, which
+  come from this layer-1 tree.
+- **Clock (an input, not a masked column).** The corpus SQL calls `strftime(..., 'now')` in the audit default and the
+  cancellation trigger. The oracle runs on a copy of the corpus in which each `'now'` literal is replaced by the recorded
+  clock, and that clock is written to `plugins/sql/oracle/expected/clock.txt`. The loader's timestamps are that clock.
+- **Statement links (layer 1 to layer 2, WG-6552).** `plugins/sql/layer1/trees/*.nsyn` are the NSYN trees (`nsyn-export
+  region --grammar sql`, pin tree-sitter-sequel 0.3.13), the kind table is `sql.kinds`. `SqlDialect.Links` links each
+  top-level `statement` to the tables and columns it defines, writes or reads. A top-level node that is not a statement
+  (ERROR) is refused by name.
+  **Decision (owner, 2026-12-07): layer-1 links are trusted per statement.** A top-level statement whose own subtree has
+  no ERROR or MISSING node is linked; a statement that has one is refused by name. The file's bytes stay exact in every
+  case, and the file-level refusal of the grammar rule above does not apply to links, so the clean statements of
+  `schema.sql` are linked.
+- **Grammar refusals.** `tree-sitter-sequel` 0.3.13 does not parse `PRAGMA` or `CREATE TRIGGER`: `schema.sql` (7 ERROR
+  nodes) and `0004_audit_and_refund_trigger.sql` (3 ERROR nodes) are refused by name (`REFUSED parse-error`, exact
+  bytes), as above. Their ERROR statements are refused by name in the links; their clean statements are linked.
+
+## Config and XML formats: decoders checked against pinned references (WG-6552)
+
+`plugins/data/DataFormats` decodes JSON, TOML, YAML, INI, the XML subset of MSBuild project files and Visual Studio
+solution files to one value tree (`Value`: null, bool, num, str, arr, obj with keys). `noemadata dump FORMAT FILE` prints
+it as the canonical dump (one line per node, `PATH|KIND[PAYLOAD]`, keys and strings as hex of their UTF-8 text, numbers
+as their source text); `noemadata printback FORMAT FILE` checks the print-back.
+
+- **References.** Python 3.10.6 under `python -I`, run through the sandbox launcher with the pinned packages staged into
+  the sandboxed zip: `json`, `tomli` 2.2.1 (TOML), `PyYAML` 6.0.3 (YAML), `configparser` (INI, interpolation off),
+  `xml.etree.ElementTree` (XML, expat). The `.sln` reference is Microsoft's own parser, `Microsoft.Build.Construction.
+  SolutionFile` of the pinned .NET SDK 10.0.204, run through the sandboxed toolchain (`plugins/data/oracle/reference/sln`);
+  its captured dump is the reference. `plugins/data/oracle/check.sh FORMAT FILE...` requires the decoder's dump to equal
+  the reference dump byte for byte, the reference to equal the committed dump in `plugins/data/oracle/expected/`, and the
+  print-back to be `ok`. The committed dumps cover 129 JSON, 5 TOML, 2 YAML, 1 INI, 5 XML and 1 solution file.
+- **JSON.** RFC 8259 text, one document. Refused: a duplicate object key, a lone surrogate escape, a raw control character
+  in a string, a number outside the grammar, a byte-order mark. Print-back is the lexer's tokens concatenated.
+- **TOML.** A subset: bare, quoted and dotted keys, `[table]` and `[[array]]`, basic and literal strings, decimal integers
+  (canonical: `+7` is `7`, `-0` is `0`), booleans, single-line arrays and inline tables. Refused by name: multi-line
+  strings, floats, dates, underscores, hex, and duplicate keys or tables.
+- **YAML.** A block subset with YAML 1.1 scalar resolution (booleans, null, integers). Refused: flow collections, folded
+  scalars, multi-line quoted scalars, floats, timestamps, `0x`/`0o`/`0b` and octal integers, tabs, document end markers,
+  duplicate explicit keys.
+- **INI.** `configparser`'s subset: `#`/`;` comments, `[section]`, `key = value` and `key : value` at column 0, indented
+  continuation lines. Keys keep their case, a deliberate deviation from `configparser`, which lowercases them. Refused:
+  the DEFAULT section, an option before a section, an indented header, a header with text after `]`, duplicate sections
+  and options, a byte-order mark. INI print-back is line classification (every line is classified and the lines rejoin to
+  the input), so it holds by construction, not by a lexer.
+- **XML (MSBuild).** Elements, attributes, comments, processing instructions and the predefined entities and character
+  references, in the ElementTree model (`tag`, `attrib`, `text`, `children`, `tail`). Refused by name: CDATA, DOCTYPE,
+  unknown entities, namespaces and prefixed names, mismatched tags, duplicate attributes. Print-back is the lexer's tokens
+  concatenated.
+- **Solution files (`.sln`).** Header, `Project` blocks (type GUIDs named by the decoder: `{9A19103F-...}` is
+  `KnownToBeMSBuildFormat`), `Global` sections `SolutionConfigurationPlatforms`, `ProjectConfigurationPlatforms` and
+  `SolutionProperties`. The model is the one Microsoft's parser exposes: projects in file order (name, path, GUID, type,
+  parent) and configurations (full name, configuration, platform). Refused by name: `ProjectSection`, nested projects, other
+  global sections, unknown type GUIDs, malformed lines. The `ProjectConfigurationPlatforms` and `SolutionProperties`
+  sections are checked for line shape only, because the reference does not expose them. Print-back is line-level, as for INI.
+
 ## Status
 
 Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool,

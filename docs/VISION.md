@@ -154,6 +154,12 @@ shape:
   programs (the renderer, the bake tools) are made in the store, not in the nyn codebase. Every nyn source is
   ingested at both fidelity levels (WG-6469), the world bake is reproduced from the store (WG-6470), and at
   cut-over nothing in Noema reads, builds or runs the nyn codebase any more (WG-6471).
+- **Authoring new systems natively (owner decision, 2026-12-07, WG-6584).** A new application built with
+  Noema is authored as Noema definitions directly through the API, not as text in another language: each
+  type, function and claim is a typed object checked by the kernel when it is committed, edited by
+  transactions, and linked to the specification it implements. Any surface syntax is a printed view of the
+  stored objects that parses back to the same content ids; the store is the source. Noema emits the targets
+  (Rust over the target contract, WG-6288 and WG-6291; WGSL). The first user is Eidovra (WG-6579).
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.
