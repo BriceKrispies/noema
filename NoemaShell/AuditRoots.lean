@@ -73,6 +73,8 @@ import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
 import RustGraph.Layer2
+import CsharpExport.Model
+import CsharpExport.Layer2
 import SyntaxLang.All
 import PythonPlugin.Blob
 import PythonPlugin.Ast

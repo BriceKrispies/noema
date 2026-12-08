@@ -551,3 +551,15 @@ lean_exe noemats where
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"
+
+/-- The C# semantic export (WG-6542): the decoder, the census and the layer-2 dialect `csharp-roslyn`, over the
+Roslyn export written by `plugins/csharp/exporter`. Plugin material, never imported by `Noema`. -/
+lean_lib CsharpExport where
+  srcDir := "plugins/csharp"
+  globs := #[.submodules `CsharpExport]
+
+/-- Checks and reads a C# semantic export (WG-6542). -/
+lean_exe noemacsharp where
+  exeName := "noema-csharp"
+  root := `CsharpMain
+  srcDir := "plugins/csharp"

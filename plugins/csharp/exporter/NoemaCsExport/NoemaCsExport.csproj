@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The semantic exporter of the C# layer-2 dialect (WG-6542). It is built together with the Quarry solution, whose
+    projects it references, so that one run builds the solution (the SDK's own outputs: the built assemblies, the
+    global usings and the other files the SDK generates) and exports the bound model of every project.
+    Pinned: Microsoft.CodeAnalysis.CSharp 4.11.0 (corpus/CONTRACT.md).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>NoemaCsExport</AssemblyName>
+    <RootNamespace>NoemaCsExport</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+  </ItemGroup>
+
+  <!--
+    The export runs as the last step of the build (msbuild -t:Build), in one process of the sandbox: `dotnet run`
+    starts MSBuild worker nodes, which the AppContainer refuses. NoemaExportOut is the export file; the program
+    reads the corpus from its own output folder (see Program.cs).
+  -->
+  <Target Name="NoemaExport" AfterTargets="Build" Condition="'$(NoemaExportOut)' != ''">
+    <!-- the console output and the exit code are read by MSBuild and written beside the export, as the build
+         log does not show them in the sandbox -->
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(TargetPath)&quot; --out &quot;$(NoemaExportOut)&quot;"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="NoemaExportConsole" />
+      <Output TaskParameter="ExitCode" PropertyName="NoemaExportExit" />
+    </Exec>
+    <WriteLinesToFile File="$(NoemaExportOut).console.txt" Lines="$(NoemaExportConsole)" Overwrite="true" />
+    <WriteLinesToFile File="$(NoemaExportOut).exit.txt" Lines="exit=$(NoemaExportExit)" Overwrite="true" />
+    <Error Condition="'$(NoemaExportExit)' != '0'" Text="the exporter exited with $(NoemaExportExit)" />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
+  </ItemGroup>
+
+</Project>

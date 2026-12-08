@@ -1,0 +1,181 @@
+/-!
+# The C# semantic export, decoded (WG-6542)
+
+The exporter (`plugins/csharp/exporter`, Roslyn 4.11.0) writes one text file per run: `NSEM` version 1, one record per
+line, tab-separated fields.  This module decodes it into records, checks every field against the record's schema,
+and encodes the records back; a file is exact when encoding the decoded records gives its bytes.
+
+A field is one of four token classes, each with a canonical text:
+
+* `hex`: lowercase hexadecimal of a UTF-8 string (even length; the empty string is the empty field);
+* `nat`: a decimal natural without leading zeros;
+* `word`: a non-empty name of letters, digits, `.` and `-` (a Roslyn enum name, a record tag);
+* `hexOrDash` / `natOrDash`: the class, or the single field `-` (no value).
+
+Because every class has exactly one canonical text, a token that passes its class re-encodes to itself, and the
+file re-encodes to its bytes.  The check is run on every file (`check`), not assumed.
+
+Record shapes (the exporter writes them in this order; `schema` is the single list of them):
+
+| tag | fields |
+|---|---|
+| `nsem` | version |
+| `project` | name (hex), number of files |
+| `file` | relative path (hex), bytes, SHA-256 (hex), kind (`src`, `sdk`, `gen`), generator (hex or `-`), generator input (hex or `-`) |
+| `type` | doc id (hex), TypeKind, display name (hex), base type (hex), file (hex), line, column, end line, end column, generated (0/1) |
+| `member` | doc id (hex), containing doc id (hex), kind (`method`, `ctor`, `property`), name (hex), return type (hex), extern (0/1), attributes (hex), file (hex), span, generated |
+| `body` | owner member doc id (hex, as hex of the id), index, parent index or `-`, OperationKind, type (hex), class (`supported`, `refused`, `effect`), file (hex), span, extra (hex) |
+| `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex), file (hex), span |
+| `refusal` | owner (hex), name (hex, `op:<OperationKind>`), file (hex), span |
+| `census` | key (hex), count |
+
+The `body` owner and the `effect`/`refusal` owners are the hex of the member's documentation id (`M:...`).
+-/
+namespace CsharpExport
+
+/-- The token classes of a record field. -/
+inductive Cls where
+  | hex | nat | word | hexOrDash | natOrDash
+  deriving BEq, Repr, Inhabited
+
+/-- One decoded record: its tag and its fields, as the canonical text of each field. -/
+structure Rec where
+  tag : String
+  toks : List String
+  deriving BEq, Repr, Inhabited
+
+def isHexDigit (c : Char) : Bool := c.isDigit || ('a' ≤ c && c ≤ 'f')
+
+def isHex (s : String) : Bool := s.length % 2 == 0 && s.all isHexDigit
+
+def isNat (s : String) : Bool := !s.isEmpty && s.all Char.isDigit && (s == "0" || s.front != '0')
+
+def isWord (s : String) : Bool :=
+  !s.isEmpty && s.all (fun c => c.isAlphanum || c == '.' || c == '-')
+
+def clsOk : Cls → String → Bool
+  | .hex, s => isHex s
+  | .nat, s => isNat s
+  | .word, s => isWord s
+  | .hexOrDash, s => s == "-" || isHex s
+  | .natOrDash, s => s == "-" || isNat s
+
+/-- The field classes of each record tag, in order. -/
+def schema : String → Option (List Cls)
+  | "nsem" => some [.nat]
+  | "project" => some [.hex, .nat]
+  | "file" => some [.hex, .nat, .hex, .word, .hexOrDash, .hexOrDash]
+  | "type" => some [.hex, .word, .hex, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
+  | "member" => some [.hex, .hex, .word, .hex, .hex, .nat, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
+  | "body" => some [.hex, .nat, .natOrDash, .word, .hex, .word, .hex, .nat, .nat, .nat, .nat, .hex]
+  | "effect" => some [.hex, .word, .hex, .hex, .nat, .nat, .nat, .nat]
+  | "refusal" => some [.hex, .hex, .hex, .nat, .nat, .nat, .nat]
+  | "census" => some [.hex, .nat]
+  | _ => none
+
+/-- The tags, in the exporter's own order of first use. -/
+def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "census"]
+
+/-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. -/
+def decodeLine (line : String) : Except String Rec :=
+  match line.splitOn "\t" with
+  | [] => .error "empty line"
+  | tag :: toks =>
+    match schema tag with
+    | none => .error s!"unknown record tag '{tag}'"
+    | some cls =>
+      if cls.length != toks.length then
+        .error s!"record '{tag}' has {toks.length} fields, its schema has {cls.length}"
+      else
+        match (List.zip cls toks).find? (fun p => !clsOk p.1 p.2) with
+        | some (c, t) => .error s!"record '{tag}': field '{t}' is not {repr c}"
+        | none => .ok ⟨tag, toks⟩
+
+def encodeRec (r : Rec) : String := "\t".intercalate (r.tag :: r.toks)
+
+/-- Decodes a whole file.  The file is `NSEM 1` followed by records; every record is one line ending in a line feed,
+and the file must start with `nsem 1`. -/
+def decodeFile (s : String) : Except String (List Rec) := do
+  if s.any (fun c => c == '\r') then throw "carriage return in the export"
+  if s.isEmpty || s.back != '\n' then throw "the export does not end with a line feed"
+  let lines := (String.ofList s.toList.dropLast).splitOn "\n"
+  let recs ← lines.mapM decodeLine
+  match recs with
+  | r :: _ =>
+    if r.tag == "nsem" && r.toks == ["1"] then pure recs
+    else throw "the export does not start with nsem 1"
+  | [] => throw "the export has no records"
+
+def encodeFile (recs : List Rec) : String :=
+  String.join (recs.map fun r => encodeRec r ++ "\n")
+
+/-- A file is exact when its records encode back to its bytes. -/
+def roundTrips (s : String) : Bool :=
+  match decodeFile s with
+  | .ok recs => encodeFile recs == s
+  | .error _ => false
+
+/-! ## Reading fields -/
+
+def hexVal (c : Char) : Nat :=
+  if c.isDigit then c.toNat - '0'.toNat else c.toNat - 'a'.toNat + 10
+
+/-- The UTF-8 text of a hex field (the empty string for the empty field). -/
+def unhex (s : String) : String :=
+  let cs := s.toList
+  let rec go : List Char → List UInt8
+    | a :: b :: rest => (hexVal a * 16 + hexVal b).toUInt8 :: go rest
+    | _ => []
+  match String.fromUTF8? (ByteArray.mk (go cs).toArray) with
+  | some t => t
+  | none => s
+
+def natOf (s : String) : Nat := s.toNat?.getD 0
+
+/-- The span of a record's four numbers starting at field `i`: start line, start column, end line, end column. -/
+def spanAt (r : Rec) (i : Nat) : Nat × Nat × Nat × Nat :=
+  (natOf (r.toks.getD i "0"), natOf (r.toks.getD (i + 1) "0"),
+   natOf (r.toks.getD (i + 2) "0"), natOf (r.toks.getD (i + 3) "0"))
+
+/-! ## Census: the exporter's counts, recounted from the records -/
+
+/-- The census keys the exporter writes, recounted from the records (the same keys as its `census` records). -/
+def recount (recs : List Rec) : List (String × Nat) :=
+  let keys : List String := recs.filterMap fun r =>
+    match r.tag with
+    | "type" => (r.toks[1]?).map fun k => "type." ++ k
+    | "member" => (r.toks[2]?).map fun k => "member." ++ k
+    | "body" => (r.toks[3]?).map fun k => "op." ++ k
+    | "effect" => (r.toks[1]?).map fun k => "effect." ++ k
+    | "refusal" => (r.toks[1]?).map fun n => "refusal." ++ unhex n
+    | _ => none
+  let classKeys : List String := recs.filterMap fun r =>
+    if r.tag == "body" then (r.toks[5]?).map fun c => "class." ++ c else none
+  let all := keys ++ classKeys
+  let ks := all.eraseDups
+  ks.map fun k => (k, all.countP (· == k))
+
+/-- The census records: key and count, decoded. -/
+def censusOf (recs : List Rec) : List (String × Nat) :=
+  recs.filterMap fun r =>
+    if r.tag == "census" then
+      match r.toks with
+      | [k, n] => some (unhex k, natOf n)
+      | _ => none
+    else none
+
+/-- Checks that every census record equals the recount, and that the recount has no key the census lacks. -/
+def censusProblems (recs : List Rec) : List String :=
+  let got := censusOf recs
+  let want := recount recs
+  let a := got.filterMap fun (k, n) =>
+    match List.lookup k want with
+    | some m => if m == n then none else some s!"census {k} = {n}, recount {m}"
+    | none => some s!"census {k} has no record"
+  let b := want.filterMap fun (k, m) =>
+    match List.lookup k got with
+    | some _ => none
+    | none => some s!"recount {k} = {m} has no census record"
+  a ++ b
+
+end CsharpExport
