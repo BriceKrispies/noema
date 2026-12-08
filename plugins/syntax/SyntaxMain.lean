@@ -138,11 +138,14 @@ def commit (c : Cfg) : IO UInt32 := do
   let ls ← match parseLsFiles (← IO.FS.readBinFile c.files) with
     | .ok r => pure r
     | .error m => do IO.eprintln s!"files: {m}"; return 1
-  let entries ← if c.bundle.isEmpty then pure #[] else
-    match decodeBundle (← IO.FS.readBinFile c.bundle) with
+  -- the bundle is read once and indexed; each file's tree is cut from it when that file is reached (no second copy)
+  let bundle ← if c.bundle.isEmpty then pure ByteArray.empty else IO.FS.readBinFile c.bundle
+  let index ← if c.bundle.isEmpty then pure #[] else
+    match indexBundle bundle with
     | .ok es => pure es
     | .error m => do IO.eprintln s!"bundle: {m}"; return 1
-  let blobs : Std.HashMap String ByteArray := entries.foldl (fun m e => m.insert e.path e.blob) {}
+  let blobAt : Std.HashMap String (Nat × Nat) := index.foldl (fun m (p, o, n) => m.insert p (o, n)) {}
+  let blobOf (path : String) : Option ByteArray := (blobAt.get? path).map (entryBlob bundle)
   let refusals : Std.HashMap String String ←
     if c.refusals.isEmpty then pure {} else do
       let mut m : Std.HashMap String String := {}
@@ -165,7 +168,14 @@ def commit (c : Cfg) : IO UInt32 := do
     let s ← snap
     let o ← s.get? id
     some (Hash.contentIdOf o).hex
-  let mut objs : Array (ObjId × SemObject) := #[]
+  -- objects are sent as soon as a batch is full, file by file, so the store is written while the ingest runs and
+  -- the ingest never holds more than one batch of objects beyond the store itself
+  let batch := max c.batch 1
+  let mut st := sv0
+  let mut n := 1
+  let mut reused := 0
+  let mut sent := 0
+  let mut pending : Array (ObjId × SemObject) := typeObjects.toArray
   let mut census : Array CensusEntry := #[]
   let mut grammarsUsed : Std.HashMap String Unit := {}
   let mut srcBytes := 0
@@ -173,38 +183,47 @@ def commit (c : Cfg) : IO UInt32 := do
     let bytes ← try IO.FS.readBinFile (c.base ++ "/" ++ path) catch _ => do
       IO.eprintln s!"{path}: cannot read"; Sqlite.close db; return 1
     srcBytes := srcBytes + bytes.size
-    let ex : Export := { blob := blobs.get? path, refusal := refusals.get? path }
+    let blob := blobOf path
+    let ex : Export := { blob, refusal := refusals.get? path }
     let cl := classify SyntaxLang.plugins kindCount c.repo mode path bytes ex
     let sid := sourceIdOfBytes c.repo mode path bytes
+    -- the kind table of a grammar goes in with the first file that uses it
+    if let .parsed g _ := cl.verdict then
+      if !grammarsUsed.contains g then
+        grammarsUsed := grammarsUsed.insert g ()
+        if let some t := kindTexts.get? g then pending := pending.push (kindsId g, SemObject.value ⟨namesTy, namesD (kindNames t)⟩)
     -- the source object is named by repository, mode, blob id and path: one already stored is the same object
     -- (it keeps the commit that first stored it) and is not written again
-    if (snap.bind (·.get? sid)).isNone then objs := objs.push (sid, sourceObject c.repo c.commit mode path bytes)
-    objs := objs.push (cl.id, .value ⟨cl.ty, cl.value⟩)
+    if (snap.bind (·.get? sid)).isNone then pending := pending.push (sid, sourceObject c.repo c.commit mode path bytes)
+    pending := pending.push (cl.id, .value ⟨cl.ty, cl.value⟩)
     -- the child trees of the regions of a parsed file (WG-6540): one object each, keyed by their blob's content id
     if let .parsed _ _ := cl.verdict then
-      if let some blob := blobs.get? path then
-        if let .ok t := decode blob then
+      if let some b := blob then
+        if let .ok t := decode b then
           match regionObjects sid 64 t with
-          | .ok rs => for (rid, rv) in rs do objs := objs.push (rid, .value ⟨.adt tFile [], rv⟩)
+          | .ok rs => for (rid, rv) in rs do pending := pending.push (rid, .value ⟨.adt tFile [], rv⟩)
           | .error e => do IO.eprintln s!"{path}: regions: {e}"; Sqlite.close db; return 1
-    match cl.verdict with
-    | .parsed p _ => grammarsUsed := grammarsUsed.insert p ()
-    | _ => pure ()
     let (lvl, why) := cl.verdict.levelReason
     census := census.push { path, source := sid, level := lvl, reason := why }
-  let kindObjs := grammarsUsed.toList.filterMap fun (g, _) =>
-    (kindTexts.get? g).map fun t => (kindsId g, SemObject.value ⟨namesTy, namesD (kindNames t)⟩)
-  let censusObj : ObjId × SemObject := (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
-  let all := typeObjects ++ kindObjs ++ objs.toList ++ [censusObj]
-  let mut st := sv0
-  let mut n := 1
-  let mut reused := 0
-  let mut sent := 0
-  for grp in chunks (max c.batch 1) all do
-    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    while pending.size ≥ batch do
+      let grp := (pending.extract 0 batch).toList
+      pending := pending.extract batch pending.size
+      for (id, o) in grp do
+        if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
+      sent := sent + grp.length
+      let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+      let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+      n := n + 1
+      match r with
+      | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+      | .ok _ => st := st'
+  -- the census names every file, so it goes last, with whatever is still pending
+  pending := pending.push (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
+  for grp in chunks batch pending.toList do
     for (id, o) in grp do
       if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
     sent := sent + grp.length
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
     let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
     n := n + 1
     match r with
