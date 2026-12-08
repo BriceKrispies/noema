@@ -333,5 +333,13 @@ weighted by call sites.
 ## Items with no model
 
 A refusal is `(refuse "path" "reason")` in `models/99_refusals.nm` (from `harness/refusals.py`); the reason names the missing
-capability. The census has no `std::fs`, `std::io`, `std::env` or `std::process` item; if the code under study gains one it
-goes only through the scoped native file kinds, never a direct effect.
+capability.
+
+## Effect items (WG-6519; owner decision 2026-12-07)
+
+An item that performs host operations is a model whose type names them: `(->e ("host.stream.write") A R)` is `A -> R` with
+the sorted operations on its innermost arrow, and `(perform "host.op" arg)` performs one (its argument and result types are
+`Noema.Authority.Host`'s, `hostEffects`). A type named `"host.X"` keeps that id verbatim and must equal the host's
+declaration exactly (`hostTypes`); the model names its constructor. The operations are the native file family with
+explicit authority (`host.file.*`, scoped by `--allow-read`) and the standard streams (`host.stream.write`); nothing else.
+`models/89_io.nm` holds them.

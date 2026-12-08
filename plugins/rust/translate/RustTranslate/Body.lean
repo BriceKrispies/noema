@@ -71,6 +71,9 @@ structure BCtx where
   outTys : List NTy := []
   /-- The declared result type (without the in-out components). -/
   retTy : NTy := .unit
+  /-- The host effects the body may perform (`World.effs`): the latent effects of its innermost arrow and of each of its
+  block definitions (WG-6519). -/
+  effs : List String := []
 
 def BCtx.c (x : BCtx) : TCtx := x.t
 
@@ -620,6 +623,12 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
         | .error _ => none
       | _ => none
     if c.val ≤ 2 && heapFn && heapPtr?.isNone then refuse "rvalue:heap-fn-pointer" else
+    -- a function that performs host effects stored in a pointer (WG-6519): pointer types carry none
+    let effFn := match src with
+      | some (.fnItem d _) => ((x.t.cv.def? d).map fun di => !(x.t.w.effs.getD di.path []).isEmpty).getD false
+      | some (.closure cd _) => !(closureEffs x.t cd).isEmpty
+      | _ => false
+    if c.val ≤ 2 && effFn then refuse "rvalue:effect-fn-pointer" else
     if c.val ≤ 2 && !heapFn then
       if let some (pt, ht) := heapPtr? then return heapWrap e pt ht
     match c.val with
@@ -639,7 +648,9 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
           if (dynFnSig? x.t dp).isSome then
             -- a closure (or function) as `dyn Fn`: the value itself
             match srcT with
-            | .closure cd ca => if closureKind? x.t cd ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else pure e
+            | .closure cd ca =>
+              if closureKind? x.t cd ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else
+              if !(closureEffs x.t cd).isEmpty then refuse "rvalue:effect-dyn-fn" else pure e
             | _ => pure e
           else
           let key := showTy x.t 8 dp

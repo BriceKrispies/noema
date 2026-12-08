@@ -2,6 +2,7 @@ import Std.Data.HashMap
 import Noema.Core.Check
 import Noema.Build.Named
 import RustStd.Sx
+import Noema.Authority.Host
 /-!
 # Elaborating the model language to kernel definitions (WG-6442)
 
@@ -15,7 +16,7 @@ model, never a wrong accepted one.
 
 Forms: `(lam (x (y T)) body)`, `(let x e body)`, `(let ((x e) (y e)) body)`, `(if c a b)`,
 `(case e (Ctor (x y) body) ... (_ body))`, `(the T e)`, `(fail "msg")`, `(and a b)`, `(or a b)`,
-`(inst NAME (T..) args..)`, applications `(f a b)` of a local, a definition (by alias or by `"census path"`),
+`(inst NAME (T..) args..)`, `(perform "host.op" arg)` (a host effect operation, WG-6519), applications `(f a b)` of a local, a definition (by alias or by `"census path"`),
 a constructor or a primitive (`u32.add`, `str.append`, `arr.get`, ... see `primOf`), and the overloaded
 operators `+ - * / % == != < <= > >= !` which pick the primitive from the type of their first operand.
 -/
@@ -103,6 +104,25 @@ def parseTy (reg : Reg) (tps : List String) : Nat → Sx → Except String Ty
       | last :: revDoms => do
         let r ← parseTy reg tps f last
         revDoms.foldlM (fun acc d => do .ok (Ty.arrow (← parseTy reg tps f d) [] acc)) r
+    else if h == "->e" then
+      -- `(->e (op ...) A ... R)`: the curried arrow whose innermost arrow may perform the host operations listed
+      -- (WG-6519); the list is kept sorted, the canonical order every effect set of the translation uses
+      match args with
+      | .list effs :: tys =>
+        match tys.reverse with
+        | [] | [_] => .error "->e needs at least two types"
+        | last :: revDoms => do
+          let es ← effs.mapM fun e => match e with
+            | .str s | .atom s => .ok s
+            | _ => .error "->e: an effect is a name"
+          let es := es.toArray.qsort (· < ·) |>.toList
+          let r ← parseTy reg tps f last
+          match revDoms with
+          | [] => .error "->e needs at least two types"
+          | d0 :: more => do
+            let inner := Ty.arrow (← parseTy reg tps f d0) es r
+            more.foldlM (fun acc d => do .ok (Ty.arrow (← parseTy reg tps f d) [] acc)) inner
+      | _ => .error "(->e (effects) A ... R)"
     else
       match reg.types.get? h with
       | some ti =>
@@ -691,6 +711,16 @@ partial def elabForm (reg : Reg) (f : Nat) (ctx : Ctx) (exp : Option Ty) (h : Sx
     match args with
     | scrut :: alts => elabCase reg f ctx exp scrut alts
     | _ => throw "(case e alts...)"
+  | .atom "perform" =>
+    match args with
+    | [.str op, a] =>
+      match Noema.Authority.hostEffects.lookup op with
+      | some sig => do
+        let (ae, aty) ← elabE reg f ctx (some sig.arg) a
+        unify 64 sig.arg aty
+        pure (.perform op ae, sig.res)
+      | none => throw s!"perform: {op} is not a host operation"
+    | _ => throw "(perform \"host.op\" arg)"
   | .atom "char" =>
     match args with
     | [.atom n] =>
@@ -775,8 +805,12 @@ partial def elabLam (reg : Reg) (f : Nat) (ctx : Ctx) (exp : Option Ty) (ps : Li
       | some t, none => pure t
       | none, some e => pure e
       | none, none => throw s!"lambda parameter {x}: its type is not known here; write ({x} T)"
+    -- the latent effects of the expected arrow (an innermost arrow of a `->e` type) annotate the function
+    let effs : List EffId := match exp' with
+      | some (.arrow _ e _) => e
+      | _ => []
     let (be, bt) ← elabLam reg f ((x, dom) :: ("$self", .unit) :: ctx) expCod more body
-    pure (.fn dom [] bt be, .arrow dom [] bt)
+    pure (.fn dom effs bt be, .arrow dom effs bt)
 
 partial def elabCase (reg : Reg) (f : Nat) (ctx : Ctx) (exp : Option Ty) (scrut : Sx) (alts : List Sx) :
     M (Expr × Ty) := do

@@ -56,7 +56,7 @@ def loadAll (files : List String) : IO World := do
     let models := modelSigs l
     let byDisp := (← stdIds.get).fold (fun (m : Std.HashMap String String) disp id =>
       if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
-    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs
+    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects
   | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -307,6 +307,42 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
 ")
   return 0
 
+/-- The standard-library models the reached, translated bodies of a reach file call and the library does not define:
+each with the number of bodies that call it, most called first (`reach-missing <reach.tsv> files`). -/
+def reachMissing (tsv : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let P := lib.program w
+  let lines := (← IO.FS.lines tsv).toList.drop 1
+  let reached : Std.HashMap String Unit := lines.foldl (fun m l =>
+    match l.splitOn "	" with
+    | p :: _ :: "translated" :: _ => m.insert ("rust." ++ p) ()
+    | _ => m) {}
+  let mut miss : Std.HashMap String (Std.HashMap String Unit) := {}
+  let mut bodies : Std.HashMap String Unit := {}
+  for (name, d) in lib.defs.toList do
+    let owner := (name.splitOn "::bb").headD name
+    let owner := if reached.contains owner then owner else name
+    if reached.contains owner then
+      for r in refsOf d.body do
+        if r.startsWith "rust.std." && (P.def? r).isNone then
+          miss := miss.insert r ((miss.getD r {}).insert owner ())
+          bodies := bodies.insert owner ()
+  let rows := miss.toList.map (fun (k, v) => (v.size, k)) |>.toArray.qsort (fun a b => a.1 > b.1 || (a.1 == b.1 && a.2 < b.2))
+  -- the reached definitions the kernel rejects for another reason than a missing model
+  let mut bad : Array String := #[]
+  for (name, d) in lib.defs.toList do
+    let owner := (name.splitOn "::bb").headD name
+    if reached.contains owner && !bodies.contains owner then
+      match Noema.Check.infer P [] [] d.body with
+      | .ok t => if t != d.ty then bad := bad.push s!"{name}: declared {d.ty} but body is {t}"
+      | .error (.unknownDef _) | .error (.unknownType _) => pure ()
+      | .error e => bad := bad.push s!"{name}: {(repr e).pretty 300}"
+  IO.println s!"reached translated {reached.size}; calling a missing model {bodies.size}; missing models {rows.size}; ill-typed definitions {bad.size}"
+  for (n, k) in rows do IO.println s!"{n}	{k}"
+  for b in bad.qsort (· < ·) do IO.println s!"ILL {b}"
+  return 0
+
 /-- Print the definitions the rules made for the function at `path` (and its blocks). -/
 def showFn (path : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
@@ -475,6 +511,7 @@ def main (args : List String) : IO UInt32 := do
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
+  | "reach-missing" :: tsv :: files => reachMissing tsv files
   | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
   | "adts" :: files => badAdtsCmd files
   | "models" :: sub :: files => do
