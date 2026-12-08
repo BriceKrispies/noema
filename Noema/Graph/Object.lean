@@ -193,6 +193,31 @@ inductive ToolTier where
   | container (image : String) (digest : String)
   deriving Repr, Inhabited, DecidableEq
 
+/-- One file of a toolchain tree manifest (WG-6575): its path relative to the tree root (`/`-separated),
+its size in bytes and the SHA-256 of its bytes (64 lowercase hex digits). -/
+structure TreeFile where
+  path : String
+  size : Nat
+  sha256 : String
+  deriving Repr, Inhabited, DecidableEq
+
+/-- A toolchain directory tree a tool needs around its binary (an SDK whose executable finds its own files
+relative to itself), as a hash manifest (WG-6575).  `files` is the whole tree, strictly sorted by path; the
+tree is copied once into a user-owned folder keyed by the manifest hash, every file verified, and granted
+read-only to the sandbox (`docs/SECURITY.md`, "Toolchain trees").  `exe` is the tool's binary inside the tree
+(its entry must hash to the tool's `sha256`).  `sources` are hints (tree path prefix, host directory) that
+say where to read the files from when staging; like `paths` they are never trusted without the hashes. -/
+structure ToolTree where
+  exe : String
+  files : List TreeFile
+  sources : List (String × String)
+  /-- the tool may start and load what it writes into its work directory (a compiler toolchain builds code and
+  runs it: .NET loads managed assemblies as images, which needs the execute right).  Such code runs under the
+  same AppContainer token and Job Object as the tool, so it has no authority the tool lacks; the default `false`
+  grants the work directory without execute (only the traverse right on its directories). -/
+  execWork : Bool := false
+  deriving Repr, Inhabited, DecidableEq
+
 /-- An external tool as data: a binary pinned by SHA-256 plus everything the
 sandbox may give it.  Running it needs the `host.tool.run` capability for this
 tool's identity (`docs/SPEC.md`, `docs/SECURITY.md`). -/
@@ -231,6 +256,9 @@ structure ToolDecl where
   container image (run by the shell through podman under WSL2, see `docs/SECURITY.md`); the
   binary is then an in-image path and `sha256` is checked inside the image. -/
   tier : ToolTier := .appContainer
+  /-- A toolchain directory tree staged by hash manifest (WG-6575; `none` = the binary and its pinned
+  companions only).  The binary then runs in place inside the staged tree. -/
+  tree : Option ToolTree := none
   deriving Repr, Inhabited, DecidableEq
 
 /-- A fast implementation offered for a registered primitive (`PrimitiveDecl`).

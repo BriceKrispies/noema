@@ -1,0 +1,3 @@
+record sha256 d3c3b05acc0719ade883b7b5b065e3d5c48848935c1b3a7ecbf1654ee1a6f484 (11524 inputs)
+python.tools.seed.fee_quote: inputs 11524, disagreements 0, well typed true
+inputs checked 11524, disagreements 0

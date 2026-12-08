@@ -612,6 +612,96 @@ loads from its own directory).
 * The temp directory's disk use is not limited.
 * One tool run uses at most 256 staged files and directories.
 
+## Toolchain trees (WG-6575)
+
+A toolchain that finds its own files relative to its executable (an SDK: `dotnet.exe` finds `host/fxr`, the
+`sdk/<version>` directory and the runtime beside it) cannot run from the single pinned file the launcher
+stages, and cannot be granted where it is installed: the installation is under `C:\Program Files`, whose ACL
+a user may not change (`SetNamedSecurityInfo` fails with error 5; no administrator rights are used here). A
+`tool` object may therefore carry a **tree**: the manifest of the directory the binary needs. Nothing in the
+core knows what the toolchain is; the object names the files.
+
+**The object** (`ToolDecl.tree : Option ToolTree`).
+* `files`: every file of the tree, strictly sorted by path: relative path (`/`-separated, no `..`, no
+  backslash, drive colon or wildcard, no two paths equal ignoring case), size in bytes, SHA-256.
+* `exe`: the binary's path in the tree. Its entry must hash to the tool's own `sha256` (checked by
+  `ToolDecl.wf`), so the tool is still pinned by hash. `paths` may be empty.
+* `sources`: hints (tree path prefix, host directory, or one file) saying where to read the files from when
+  staging. Like `paths` they are never trusted: only the hashes decide.
+* `execWork`: whether the tool may start and load what it writes into its work directory (below).
+* A tool with a tree has no `staged` companions or pinned `children` (the tree is all it executes), and a
+  container tool has no tree.
+
+**Staging** (`NoemaShell.Toolchain`, `noema toolchain stage TREE.json`; the first `tool.run` of such a tool
+also stages it).
+* The key is the SHA-256 of the manifest's canonical text. The copy lives in
+  `%LOCALAPPDATA%\Noema\toolchains\<first 32 hex digits of the key>\` (32, not 64: a Windows path is limited
+  to 260 characters and an SDK's deepest file is over 100 below its root). `NOEMA_TOOLCHAINS` overrides the
+  folder.
+* Every file is read from its source, its size and SHA-256 (the pure `Noema.Hash.sha256`) are compared with
+  the manifest, and the verified bytes are what is written: no check-then-use gap on the source. A file that
+  differs refuses the whole staging by name (`treeSource`); the copy is built in a sibling directory
+  (`<dir>.t<nonce>`) and renamed into place, and a failed staging removes its own partial directory.
+* The directory gets one permanent read+execute ACE for a private capability SID derived from the key
+  (`noema.toolchain.v1.<key>`, `Sandbox.prepareStage`), set before the files are copied so they inherit it.
+  A launch that carries the capability reads the tree; no launch changes any ACL on it. **No write right is
+  granted to anything in the sandbox**: the staged folder is read-only to it (tested: a write into the tree
+  fails, a write into the work directory succeeds).
+* Reuse: a later run compares the staged tree with the record written at staging (every file's path, size
+  and modification time; nothing missing, nothing extra). Any difference is the refusal `treeMismatch`
+  naming the file, and nothing is started. A run never repairs a tree. `noema toolchain stage TREE.json
+  --restage` is the explicit command: it moves the old copy aside as `<dir>.stale-<nonce>` (never deletes
+  it) and builds a new one. `noema toolchain verify` rehashes every staged file (reports the file whose
+  bytes changed even when its size and time did not); `noema toolchain status` is the cheap check.
+* Not guaranteed: the cheap check compares sizes and times, not content, so a file replaced by the same
+  number of bytes with its old modification time restored is found only by `verify`. Anything that can write
+  the folder as the launching user can do that; the sandbox cannot.
+
+**The run.** The binary runs *in place* inside the staged tree (`SandboxConfig.treeRoot`; the launcher
+refuses a binary that is not inside the tree it was given, and an in-place launch without the tree's capability), not from a
+per-launch copy, so it finds its neighbours. Grants: the run's work directory (read/write) and the object's
+`readRoots` (read-only, data); nothing else. The environment is the object's `env`, where `{work}` and
+`{tree}` in a value stand for the work directory and the staged tree (a toolchain needs its home, package and
+temp folders somewhere writable). The Job Object, the memory, CPU and wall limits, the process cap and the
+absence of a network are as for every tool.
+
+**The work directory and `execWork`.** The default (false) is the rule of "Process trees": the work directory
+is data only, with the traverse right added on its directories (a directory's traverse right is its execute
+bit; a process cannot make a directory its current directory without it, and .NET's MSBuild resolves
+`bin\` and `obj\` against it), and nothing in it can be started or loaded. A toolchain that compiles code
+and runs or loads it needs more: .NET loads a managed assembly as an image, which needs the execute right
+(an analyzer and the built program were refused with "Access is denied" until it was granted). A tree with
+`execWork` true grants the work directory with execute. This adds no authority: code the tool writes runs
+under the same AppContainer token (no capabilities, no network, no user files) and the same Job Object (the
+process cap, limits, kill on close) as the tool; nothing written can run outside the sandbox. It does mean a
+tool's own output may be started inside the run, which is why it is a field of the object, off by default.
+
+**Footprint.** The staged folder is user-owned and persistent: for the .NET SDK 10.0.204 as trimmed for
+`dotnet build` (`scripts/toolchain-dotnet.sh`: dotnet.exe, host, the SDK without F#, containers, the test
+host, the web SDKs and translated resources, the runtime 10.0.8, the reference pack, and the offline package
+feed) it is 2,436 files and 319,958,741 bytes (312 MiB on disk). Staging it (read, hash, write, record) takes
+about 18 s; the cheap check of a later run about 0.4 s; `verify` about 8 s. A `dotnet build` of a small project
+runs in about 4 s of wall time and 110 to 130 MB of job memory. The installation under `C:\Program Files` is only read. A
+restage leaves the replaced copy beside it until someone removes it.
+
+**Offline packages.** NuGet must not reach the network. The packages a build restores are staged in the same
+tree as `.nupkg` files under `feed/` (a flat folder feed); the environment sets `RestoreSources` to
+`{tree}\feed` (MSBuild reads it as a property), `NUGET_PACKAGES` to a folder in the work directory (restore
+extracts there), and the build passes `NuGetAudit=false` and `DisableTransitiveFrameworkReferenceDownloads`.
+A package that is not in the feed is a restore error, not a download.
+
+**Limits, recorded.**
+* `dotnet --info` prints everything and then exits 1: it asks COM for Visual Studio's installed workloads and
+  the AppContainer is denied the class (`E_ACCESSDENIED`). `dotnet --version`, `--list-sdks` and every build
+  or run exit normally.
+* The AppContainer cannot create a COM object, run `cmd.exe /c` (it fails with a message-table error) or ask
+  for a volume's free space (`tar.exe` fails on it); a toolchain that needs them does not run here.
+* The launcher's `cwd` is its per-launch directory, not the work directory: a toolchain that resolves
+  relative paths against its working directory needs absolute paths (MSBuild sets its own).
+* The tree's trust is the manifest: whoever writes the `tool` object decides which bytes are the toolchain,
+  and that object is part of the trusted base of any result that depends on it. The toolchain's behaviour is
+  not verified, only its bytes.
+
 ## Command gate (WG-6256)
 
 A program hosted as a pure step function (events in, host commands out) is only as contained as the

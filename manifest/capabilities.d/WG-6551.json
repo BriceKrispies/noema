@@ -1,0 +1,30 @@
+[
+  {
+    "capability": "Python layer 2: the pinned CPython 3.10.6 exports the AST and code objects of the corpus files; Noema decodes them and re-encodes them to identical bytes (PYX bundles)",
+    "status": "implemented",
+    "modules": ["PythonPlugin.Blob"],
+    "limitations": [
+      "The decode-and-re-encode check runs on real exports by `noema-python roundtrip`, not as a theorem.",
+      "The exporter and the interpreter run outside Lean, under the sandbox; the interpreter is pinned by the sha256 of its executable."
+    ]
+  },
+  {
+    "capability": "Python layer 1 to layer 2 links: every tree-sitter node of a Python file maps to an ast node by class and span, or to a named reason, and every positioned ast node is matched back; constructs are the code objects, keyed by module path and qualified name",
+    "status": "implemented",
+    "modules": ["PythonPlugin.Link", "PythonPlugin.Census", "PythonPlugin.Layer2"],
+    "limitations": [
+      "Constructs, links and translations are checked against the layer-2 contract in memory (plugins/python/records/link.txt); no store tool writes them yet (plugins/python/FORMAT.md).",
+      "Qualified names of constructs nested in decorators, defaults and comprehensions are derived from the ast, not read from CPython 3.10, which has no co_qualname."
+    ]
+  },
+  {
+    "capability": "Python layer 2 to layer 3: translation of corpus functions with declared int signatures (arithmetic, comparisons, truthiness, module dictionary constants, ifs and returns) and named refusals for every other construct",
+    "status": "partial",
+    "modules": ["PythonPlugin.Ast", "PythonPlugin.Translate", "PythonPlugin.Module", "PythonPlugin.Agree"],
+    "limitations": [
+      "Only tools/seed.py fee_quote translates; the other 70 functions of the corpus are refused by construct name (records/translate.txt).",
+      "No Python standard-library model exists yet: each census item is a named refusal (records/census.tsv).",
+      "Agreement with CPython is checked on recorded inputs (11524 for fee_quote), not proved."
+    ]
+  }
+]

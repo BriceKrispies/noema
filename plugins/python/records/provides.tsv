@@ -1,0 +1,177 @@
+builtins	ArithmeticError
+builtins	AssertionError
+builtins	AttributeError
+builtins	BaseException
+builtins	BlockingIOError
+builtins	BrokenPipeError
+builtins	BufferError
+builtins	BytesWarning
+builtins	ChildProcessError
+builtins	ConnectionAbortedError
+builtins	ConnectionError
+builtins	ConnectionRefusedError
+builtins	ConnectionResetError
+builtins	DeprecationWarning
+builtins	EOFError
+builtins	Ellipsis
+builtins	EncodingWarning
+builtins	EnvironmentError
+builtins	Exception
+builtins	False
+builtins	FileExistsError
+builtins	FileNotFoundError
+builtins	FloatingPointError
+builtins	FutureWarning
+builtins	GeneratorExit
+builtins	IOError
+builtins	ImportError
+builtins	ImportWarning
+builtins	IndentationError
+builtins	IndexError
+builtins	InterruptedError
+builtins	IsADirectoryError
+builtins	KeyError
+builtins	KeyboardInterrupt
+builtins	LookupError
+builtins	MemoryError
+builtins	ModuleNotFoundError
+builtins	NameError
+builtins	None
+builtins	NotADirectoryError
+builtins	NotImplemented
+builtins	NotImplementedError
+builtins	OSError
+builtins	OverflowError
+builtins	PendingDeprecationWarning
+builtins	PermissionError
+builtins	ProcessLookupError
+builtins	RecursionError
+builtins	ReferenceError
+builtins	ResourceWarning
+builtins	RuntimeError
+builtins	RuntimeWarning
+builtins	StopAsyncIteration
+builtins	StopIteration
+builtins	SyntaxError
+builtins	SyntaxWarning
+builtins	SystemError
+builtins	SystemExit
+builtins	TabError
+builtins	TimeoutError
+builtins	True
+builtins	TypeError
+builtins	UnboundLocalError
+builtins	UnicodeDecodeError
+builtins	UnicodeEncodeError
+builtins	UnicodeError
+builtins	UnicodeTranslateError
+builtins	UnicodeWarning
+builtins	UserWarning
+builtins	ValueError
+builtins	Warning
+builtins	WindowsError
+builtins	ZeroDivisionError
+builtins	__build_class__
+builtins	__debug__
+builtins	__doc__
+builtins	__import__
+builtins	__loader__
+builtins	__name__
+builtins	__package__
+builtins	__spec__
+builtins	abs
+builtins	aiter
+builtins	all
+builtins	anext
+builtins	any
+builtins	ascii
+builtins	bin
+builtins	bool
+builtins	breakpoint
+builtins	bytearray
+builtins	bytes
+builtins	callable
+builtins	chr
+builtins	classmethod
+builtins	compile
+builtins	complex
+builtins	delattr
+builtins	dict
+builtins	dir
+builtins	divmod
+builtins	enumerate
+builtins	eval
+builtins	exec
+builtins	filter
+builtins	float
+builtins	format
+builtins	frozenset
+builtins	getattr
+builtins	globals
+builtins	hasattr
+builtins	hash
+builtins	hex
+builtins	id
+builtins	input
+builtins	int
+builtins	isinstance
+builtins	issubclass
+builtins	iter
+builtins	len
+builtins	list
+builtins	locals
+builtins	map
+builtins	max
+builtins	memoryview
+builtins	min
+builtins	next
+builtins	object
+builtins	oct
+builtins	open
+builtins	ord
+builtins	pow
+builtins	print
+builtins	property
+builtins	range
+builtins	repr
+builtins	reversed
+builtins	round
+builtins	set
+builtins	setattr
+builtins	slice
+builtins	sorted
+builtins	staticmethod
+builtins	str
+builtins	sum
+builtins	super
+builtins	tuple
+builtins	type
+builtins	vars
+builtins	zip
+module	argparse	python	_collections(built-in),_functools(built-in),_locale(built-in),_operator(built-in),_sre(built-in),_stat(built-in),_winapi(built-in),itertools(built-in)
+module	collections	package	-
+module	concurrent.futures	package	_string(built-in),atexit(built-in)
+module	configparser	python	-
+module	csv	python	_csv(built-in)
+module	ctypes	package	_ctypes(extension),_struct(built-in)
+module	datetime	python	_datetime(built-in),math(built-in)
+module	functools	python	-
+module	hashlib	python	_blake2(built-in),_hashlib(extension)
+module	http.client	python	_bisect(built-in),_random(built-in),_sha512(built-in),_socket(extension),binascii(built-in),errno(built-in),select(extension)
+module	io	python	-
+module	json	package	_json(built-in)
+module	math	built-in	-
+module	os	python	-
+module	pathlib	python	-
+module	platform	python	msvcrt(built-in)
+module	random	python	-
+module	re	python	-
+module	sqlite3	package	_sqlite3(extension)
+module	subprocess	python	-
+module	sys	built-in	-
+module	threading	python	-
+module	time	built-in	-
+module	traceback	python	-
+module	urllib.error	python	-
+module	urllib.parse	python	-
+module	urllib.request	python	-

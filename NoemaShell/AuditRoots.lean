@@ -88,8 +88,20 @@ import DataFormats.Toml
 import DataFormats.Yaml
 import DataFormats.Ini
 import DataFormats.Xml
+import PythonPlugin.Blob
+import PythonPlugin.Ast
+import PythonPlugin.Translate
+import PythonPlugin.Module
+import PythonPlugin.Agree
+import PythonPlugin.Census
+import PythonPlugin.Link
+import PythonPlugin.Layer2
 import NynPlugin.NmirObjects
 import NynStore.Layer2
+import TypeScriptPlugin.Export
+import TypeScriptPlugin.Census
+import TypeScriptPlugin.Layer2
+import TypeScriptPlugin.NumStr
 
 /-!
 # Audit roots (WG-6273)

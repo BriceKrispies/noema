@@ -3,6 +3,7 @@ import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
 import NoemaShell.Rpc
+import NoemaTests.TreeChecks
 /-!
 # Tool objects end to end (`lake exe noematooltest` = `noema-tool-test`)
 
@@ -156,6 +157,7 @@ def main : IO UInt32 := do
   let (_, resp) ← Rpc.step { shell := sm [] } stNo (lines.getD 7 "")
   let r : J := match parse resp with | .ok j => (j.get? "result").getD .null | .error _ => .null
   bad := bad + tally (← report (str? r ["outcome"] == some "denied") "12 grant without operator permit: denied" resp)
+  bad := bad + (← TreeChecks.run)   -- toolchain trees (WG-6575)
   IO.println (if bad == 0 then "\nall tool checks passed" else s!"\n{bad} check(s) failed")
   pure (if bad == 0 then 0 else 1)
 

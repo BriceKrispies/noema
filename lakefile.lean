@@ -116,6 +116,18 @@ lean_exe noemaleanbatch where
   root := `NoemaShell.LeanBatch
   supportInterpreter := true
 
+/-- The Python plugin (WG-6551): PYX bundles of the corpus, decoded and re-encoded; layer-2 and layer-3 translation. Plugin
+material, rooted in `plugins/python`. -/
+lean_lib PythonPlugin where
+  srcDir := "plugins/python"
+  globs := #[.submodules `PythonPlugin]
+
+lean_exe noemapython where
+  exeName := "noema-python"
+  root := `PythonMain
+  srcDir := "plugins/python"
+  supportInterpreter := true
+
 /-- Persistent store test: SQLite round trips, corruption, concurrency (WG-6223). -/
 lean_exe noemastoretest where
   exeName := "noema-store-test"
@@ -551,3 +563,14 @@ lean_exe noemaprofilestore where
 lean_exe noemagitread where
   exeName := "noema-gitread"
   root := `NoemaShell.GitReadMain
+
+/-- The TypeScript and JavaScript checked export (WG-6541): decode, round trip and census of the checked program
+written by the pinned tsc. Plugin material, never imported by `Noema`. -/
+lean_lib TypeScriptPlugin where
+  srcDir := "plugins/typescript"
+  globs := #[.submodules `TypeScriptPlugin]
+
+lean_exe noemats where
+  exeName := "noema-ts"
+  root := `TypeScriptMain
+  srcDir := "plugins/typescript"
