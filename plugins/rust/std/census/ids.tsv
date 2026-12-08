@@ -1129,3 +1129,64 @@ generic_array::impls::{impl#201}::from	generic_array::impls::{impl#201}::from	0	
 block_buffer::sealed::{impl#0}::split_blocks	block_buffer::sealed::{impl#0}::split_blocks	0	assoc_fn
 sha2::sha256::compress256	sha2::sha256::compress256	0	fn
 std::io::_eprint	std::io::stdio::_eprint	0	fn
+std::path::PathBuf	std::path::PathBuf	0	struct
+std::path::StripPrefixError	std::path::StripPrefixError	0	struct
+std::path::PathBuf::new	std::path::{impl#29}::new	0	assoc_fn
+std::path::PathBuf::push	std::path::{impl#29}::push	0	assoc_fn
+<std::path::PathBuf as std::clone::Clone>::clone	std::path::{impl#30}::clone	0	assoc_fn
+<std::path::PathBuf as std::convert::From<&T>>::from	std::path::{impl#37}::from	0	assoc_fn
+<std::path::PathBuf as std::convert::From<std::ffi::OsString>>::from	std::path::{impl#38}::from	0	assoc_fn
+<std::path::PathBuf as std::convert::From<std::string::String>>::from	std::path::{impl#40}::from	0	assoc_fn
+<std::path::PathBuf as std::ops::Deref>::deref	std::path::{impl#45}::deref	0	assoc_fn
+<std::path::PathBuf as std::cmp::PartialEq>::eq	std::path::{impl#60}::eq	0	assoc_fn
+<std::path::PathBuf as std::cmp::PartialEq<&std::path::Path>>::eq	std::path::{impl#148}::eq	0	assoc_fn
+std::path::Path::new	std::path::{impl#70}::new	0	assoc_fn
+std::path::Path::to_path_buf	std::path::{impl#70}::to_path_buf	0	assoc_fn
+std::path::Path::as_os_str	std::path::{impl#70}::as_os_str	0	assoc_fn
+std::path::Path::display	std::path::{impl#70}::display	0	assoc_fn
+std::path::Path::to_string_lossy	std::path::{impl#70}::to_string_lossy	0	assoc_fn
+std::path::Path::parent	std::path::{impl#70}::parent	0	assoc_fn
+std::path::Path::file_name	std::path::{impl#70}::file_name	0	assoc_fn
+std::path::Path::file_stem	std::path::{impl#70}::file_stem	0	assoc_fn
+std::path::Path::extension	std::path::{impl#70}::extension	0	assoc_fn
+std::path::Path::is_absolute	std::path::{impl#70}::is_absolute	0	assoc_fn
+std::path::Path::join	std::path::{impl#70}::join	0	assoc_fn
+std::path::Path::with_extension	std::path::{impl#70}::with_extension	0	assoc_fn
+std::path::Path::with_file_name	std::path::{impl#70}::with_file_name	0	assoc_fn
+std::path::Path::starts_with	std::path::{impl#70}::starts_with	0	assoc_fn
+std::path::Path::strip_prefix	std::path::{impl#70}::strip_prefix	0	assoc_fn
+std::ffi::OsStr::new	std::ffi::os_str::{impl#23}::new	0	assoc_fn
+std::ffi::OsStr::to_str	std::ffi::os_str::{impl#23}::to_str	0	assoc_fn
+std::ffi::OsStr::to_string_lossy	std::ffi::os_str::{impl#23}::to_string_lossy	0	assoc_fn
+std::ffi::OsStr::to_os_string	std::ffi::os_str::{impl#23}::to_os_string	0	assoc_fn
+std::ffi::OsStr::is_empty	std::ffi::os_str::{impl#23}::is_empty	0	assoc_fn
+<std::ffi::OsStr as std::borrow::ToOwned>::to_owned	std::ffi::os_str::{impl#57}::to_owned	0	assoc_fn
+<std::ffi::OsString as std::ops::Deref>::deref	std::ffi::os_str::{impl#7}::deref	0	assoc_fn
+std::ffi::OsString::into_string	std::ffi::os_str::{impl#2}::into_string	0	assoc_fn
+std::ffi::OsString::push	std::ffi::os_str::{impl#2}::push	0	assoc_fn
+std::io::Error	std::io::error::Error	0	struct
+std::fs::Metadata	std::fs::Metadata	0	struct
+std::fs::FileType	std::fs::FileType	0	struct
+std::fs::DirEntry	std::fs::DirEntry	0	struct
+std::process::ExitCode	std::process::ExitCode	0	struct
+std::fs::read_to_string	std::fs::read_to_string	0	fn
+std::fs::metadata	std::fs::metadata	0	fn
+std::fs::symlink_metadata	std::fs::symlink_metadata	0	fn
+std::fs::read_dir	std::fs::read_dir	0	fn
+<std::fs::ReadDir as std::iter::Iterator>::next	std::fs::{impl#39}::next	0	assoc_fn
+std::fs::DirEntry::path	std::fs::{impl#40}::path	0	assoc_fn
+std::fs::DirEntry::file_type	std::fs::{impl#40}::file_type	0	assoc_fn
+std::fs::FileType::is_dir	std::fs::{impl#34}::is_dir	0	assoc_fn
+std::fs::FileType::is_file	std::fs::{impl#34}::is_file	0	assoc_fn
+std::path::Path::exists	std::path::{impl#70}::exists	0	assoc_fn
+std::path::Path::is_file	std::path::{impl#70}::is_file	0	assoc_fn
+std::path::Path::is_dir	std::path::{impl#70}::is_dir	0	assoc_fn
+<std::process::ExitCode as std::convert::From<u8>>::from	std::process::{impl#59}::from	0	assoc_fn
+std::process::ExitCode::SUCCESS	std::process::{impl#56}::SUCCESS	0	assoc_const
+std::process::ExitCode::FAILURE	std::process::{impl#56}::FAILURE	0	assoc_const
+std::fs::Metadata::len	std::fs::{impl#26}::len	0	assoc_fn
+std::fs::Metadata::is_dir	std::fs::{impl#26}::is_dir	0	assoc_fn
+std::fs::Metadata::is_file	std::fs::{impl#26}::is_file	0	assoc_fn
+std::fs::Metadata::file_type	std::fs::{impl#26}::file_type	0	assoc_fn
+std::fs::FileType::is_symlink	std::fs::{impl#34}::is_symlink	0	assoc_fn
+std::fs::DirEntry::file_name	std::fs::{impl#40}::file_name	0	assoc_fn

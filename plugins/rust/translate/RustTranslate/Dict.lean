@@ -55,6 +55,7 @@ def dictMethod? : String → Option (String × String)
   | "core::fmt::UpperHex" => some ("core::fmt::UpperHex", "fmt")
   | "core::str::traits::FromStr" => some ("core::str::traits::FromStr", "from_str")
   | "core::ops::index::Index" => some ("core::ops::index::Index", "index")
+  | "core::convert::AsRef" => some ("core::convert::AsRef", "as_ref")
   | _ => none
 
 /-- Does the model domain `dom` have the shape of the dictionary of trait `tr`? -/
@@ -73,6 +74,11 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   -- the same dictionaries in the heap-threading universe of the `@heap` models (an iterator dictionary is passed lifted)
   | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.arrow _ [] (.adt "rust.tuple.2" (.adt "rust.std.h.IterH" _ :: _))) => true
   | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.IterH" _) [] _ => true
+  -- and of the `@heap@eff` models (WG-6519)
+  | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.arrow _ [] (.adt "rust.tuple.2" (.adt "rust.std.h.IterHE" _ :: _))) => true
+  | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.IterHE" _) [] _ => true
+  | "core::iter::traits::collect::IntoIterator", .arrow _ [] (.adt "rust.std.h.IterE" _) => true
+  | "core::iter::traits::collect::FromIterator", .arrow (.adt "rust.std.h.IterE" _) [] _ => true
   | "core::slice::index::SliceIndex", .arrow (.array _) [] (.arrow _ [] _) => true
   | "core::slice::index::SliceIndex", .arrow .str [] (.arrow _ [] _) => true
   | "core::str::pattern::Pattern", .arrow _ [] (.adt "rust.std.h.Pat" []) => true
@@ -84,6 +90,7 @@ def dictShape (tr : String) (dom : NTy) : Bool :=
   | "core::fmt::LowerHex", .arrow _ [] (.arrow _ [] _) | "core::fmt::UpperHex", .arrow _ [] (.arrow _ [] _) => true
   | "core::str::traits::FromStr", .arrow .str [] (.adt "rust.std.core::result::Result" _) => true
   | "core::ops::index::Index", .arrow (.array _) [] (.arrow _ [] _) => true
+  | "core::convert::AsRef", .arrow _ [] _ => true
   | _, _ => false
 
 /-- The dictionary of the trait `tr` for the model domain `dom` (`NAMING.md`): a kernel operation for the primitive
@@ -124,6 +131,8 @@ def dictFor (x : TCtx) (tr : String) (dom : NTy) (method : Option String := none
     | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow (.array _) [] _) => B.ref "rust.std.h.dict.Join.join@slice" [e]
     | "alloc::slice::Join", .arrow (.array (.array e)) [] (.arrow _ [] _) => B.ref "rust.std.h.dict.Join.join@elem" [e]
     | "alloc::slice::Concat", .arrow (.array .str) [] .str => B.ref "rust.std.h.dict.Concat.concat@str" []
+    -- `AsRef<U>` is named by both types: `str` is `AsRef` of `str` (`OsStr`) and of the path type
+    | "core::convert::AsRef", .arrow s [] t => B.ref ("rust.std.h.dict.AsRef.as_ref@" ++ s.fmt ++ "@" ++ t.fmt) []
     | "alloc::slice::Concat", .arrow (.array (.array e)) [] _ => B.ref "rust.std.h.dict.Concat.concat@slice" [e]
     | _, _ => B.ref ("rust.std.h.dict." ++ short ++ "." ++ m ++ "@" ++ self.fmt) []
   match key? with

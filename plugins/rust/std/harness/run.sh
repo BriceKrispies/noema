@@ -22,8 +22,10 @@ python plugins/rust/std/harness/gen.py "$OUT" "${ONLY[@]}"
 lake build noemaruststd 2>&1 | grep -v '^✔' | grep -v '^trace' | grep -v 'Build completed' || true
 if [ "$NORUST" = 0 ]; then
   ( cd "$OUT/rs" && RUST_MIN_STACK=1073741824 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR="$ROOT/out/rs-target" cargo build --release --offline 2>&1 | grep -v '^\s*Compiling\|^\s*Finished' || true )
+  # the file-system cases (specs_io.py) read their fixture, and nothing else
+  mkdir -p "$OUT/fsfix"
   .lake/build/bin/noema-sandbox-demo.exe "$(W "$ROOT/out/rs-target/release/ruststd-harness.exe")" \
-    --mem 8000000000 --cpu 900000 --wall 600000 -- > "$OUT/rust_out.txt" 2> "$OUT/rust_err.txt" || true
+    --grant-r "$(W "$OUT/fsfix")" --mem 8000000000 --cpu 900000 --wall 600000 -- > "$OUT/rust_out.txt" 2> "$OUT/rust_err.txt" || true
   tail -n 1 "$OUT/rust_out.txt"
 fi
 scripts/rustmir-sandboxed.sh noema-rust-std --ro plugins/rust/std/models --ro plugins/rust/std/census --ro out/std --rw out/std -- agree \

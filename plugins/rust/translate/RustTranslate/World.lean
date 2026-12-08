@@ -524,6 +524,8 @@ structure World where
   fixed point over the calls (the models it calls, the bodies and closures it calls, the closures it passes to a model).
   A body that performs none is absent. -/
   effs : Std.HashMap String (List String) := {}
+  /-- The program effect list: what the effect models perform, together; the functions of an `@eff` model perform it. -/
+  effAll : List String := []
   /-- Promoted bodies by owner path and index (`<path>#<index>`). -/
   promotedAt : Std.HashMap String Loc := {}
   /-- Callee records by unique path of the callee. -/

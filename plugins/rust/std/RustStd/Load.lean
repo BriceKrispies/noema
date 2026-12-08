@@ -220,6 +220,14 @@ def expandInout (forms : List Sx) : Except String (List Sx) := do
               | some (.list [.atom "Tuple3", a, b, c]) =>
                 pure (Sx.list (.atom "->" :: parts.dropLast ++ [.list [.atom "Tuple3", c, a, b]]), parts.length - 1, 3)
               | _ => throw s!"inout {p}: the result is not a Tuple2 or Tuple3"
+            -- an effect-carrying variant (`->e`, WG-6519)
+            | .list (.atom "->e" :: effs :: parts) =>
+              match parts.getLast? with
+              | some (.list [.atom "Tuple2", a, b]) =>
+                pure (Sx.list (.atom "->e" :: effs :: parts.dropLast ++ [.list [.atom "Tuple2", b, a]]), parts.length - 1, 2)
+              | some (.list [.atom "Tuple3", a, b, c]) =>
+                pure (Sx.list (.atom "->e" :: effs :: parts.dropLast ++ [.list [.atom "Tuple3", c, a, b]]), parts.length - 1, 3)
+              | _ => throw s!"inout {p}: the result is not a Tuple2 or Tuple3"
             | _ => throw s!"inout {p}: not a function type"
           let xs := (List.range n).map fun i => Sx.atom s!"x{i}"
           let call := Sx.list (Sx.atom rawName :: xs)
