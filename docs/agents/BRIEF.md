@@ -146,7 +146,7 @@ Test budget (WG-6266, WG-6324)
   Removed or moved by WG-6610: no test was removed; the compile of the C backend batches moved from the timed
   run to the warm-up; the gcc test's refusals (3a, 3b) and the tree run overlap the compiles, the container
   test's `imageMissing` check overlaps the clang run, the gcc tree probe sleeps 250 ms (was 700 ms) under a
-  1.5 s wall limit (was 3 s); the gate test moved to lane A of `scripts/test.sh`.
+  1.5 s wall limit (was 3 s); the gate test moved to lane A of `scripts/test.sh`. `noema-filemeta-test` (lane A) and `noema-startup-test` (lane B) joined the lanes (WG-6519 security fixtures); each compiles the C runtime with one driver, so each caches its compile in `out/cbackend-cache` and has a `--warm` mode run by the untimed step.
 - Many generated programs are compiled as one translation unit with one case dispatcher, and run once
   per build variant (`noema-cbackend-test`). Each case is still compared individually with the
   reference machine and named on failure. One gcc compile and one sandboxed run per variant; a sandboxed
