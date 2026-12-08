@@ -155,6 +155,10 @@ def main (args : List String) : IO UInt32 := do
         else if (valueOf? snap (rawId repo p)).isSome then "bytes"
         else "absent"
       for l in fileCensus ix form do IO.println l
+      -- project configuration (build files, manifests) is held as `syn.config:` objects: bytes with a kind, no tree
+      let configs := snap.entries.filterMap fun (id, _) =>
+        if id.startsWith "syn.config:" then (match (id.drop 11).toString.splitOn ":" with | _ :: t :: ts => some (":".intercalate (t :: ts)) | _ => none) else none
+      for p in sortStrings configs do IO.println s!"{p}\tconfig\t\t0\t0"
       return 0
   | "constructs" :: _ =>
     match ← withSnap c with

@@ -208,3 +208,14 @@ writes facts as a tab-separated fact file (`Noema/Query/Facts.lean`: `edge rel s
 path site`, `src` may be `@enclosing`) and `noema-query commit-facts --repo R FILE...` checks each site against the stored layer-1
 bytes and commits them. Entity names: `sql.table:T`, `sql.column:T.C`, `setting:K`, `http:METHOD /path/{}`, `ffi:SYM`,
 `effect:KIND:DETAIL`. `scripts/quarry-store.sh` builds the Quarry store; `plugins/query/examples.sh` checks the named examples.
+
+## The Quarry gap report (WG-6553)
+
+`noema-query report quarry-gaps [SECTION]` prints a stored object, not a file: the rows are `q.Row` objects (`Noema/Query/Report.lean`)
+committed by `noema-query commit-report FILE...` from `plugins/query/gaps/report.tsv`. Sections: `summary`, `noema-gaps`, `code-gaps`,
+`fee-implementations`, `fee-agreement`, `scenarios` (one row per scenario of the corpus), `claims`, `function-agreement`. New queries behind it:
+`file-census` (what the store holds per file: tree, tree with regions, bytes, config, with construct, fact and unknown counts),
+`constructs`, `literals N|M ...` (the constructs whose span holds all the numbers; the way a copy of a rule is found by meaning of its
+constants), `batch FILE` (one query per line). `scripts/quarry-gaps.sh sweep|query|agree|report|print OUT` rebuilds it: the fee sweep
+(`plugins/query/gaps/fee`, classes 0-4, tiers 0-3, flags 0-4, minutes 0-1441 on the cdylib, wasm32 under Node, .NET and Python, and the
+translated definitions), the queries, the recorded agreements, then the report. The printed report is `plugins/query/expected/quarry-gaps.txt`.

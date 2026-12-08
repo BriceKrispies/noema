@@ -1,0 +1,38 @@
+# The questions that find what implements each claim of corpus/CLAIMS.md (WG-6553): answered by `noema-query batch`, joined by plugins/query/gaps/build_report.py.
+effects quarry_server::routes::create_reservation
+callers quarry_server::booking::book 2
+effects quarry_server::booking::book
+effects quarry_server::booking::quota
+effects quarry_server::booking::cancel
+effects quarry_server::booking::availability
+effects quarry_server::booking::balance
+effects quarry_server::routes::cancel_reservation
+effects quarry_server::routes::availability
+effects quarry_server::routes::quote
+effects quarry_server::handlers::dispatch
+callers quarry_fees::quote 3
+callers quarry_fee_quote 3
+callers legacyQuote 3
+effects Quarry.Service.Reports.FeeReports.ForMemberAsync
+effects Quarry.Service.Reports.UtilizationReport.RunAsync
+effects Quarry.Service.Maintenance.MaintenanceRunner.RunAsync
+effects Quarry.Rules.LaserHoursRule.Apply
+effects Quarry.Rules.RetiredToolRule.Apply
+users reservations
+users reservations.cancelled
+users tools.retired
+users members.tier
+users fee_ledger
+users fee_ledger.amount_cents
+users maintenance_logs
+users tools.widget
+readers maintenance.rules
+readers ui.widgets.default
+readers fees.weekend_days
+readers app.title
+readers feature.flags
+callers resolveWidgetName 3
+callers weekendDays 3
+callers instantiateFees 3
+effects quarry_server::routes::settings
+unknowns

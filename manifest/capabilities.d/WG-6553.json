@@ -1,0 +1,6 @@
+[{"capability": "Quarry gap report (WG-6553): the store's model of the Quarry corpus queried against the real implementation and kept as a stored object. q.Row report objects (Noema.Query.Report) printed by `noema-query report`; `file-census`, `constructs`, `literals` and `batch` queries; scripts/quarry-gaps.sh and plugins/query/gaps run the fee-rule sweep (144,200 points) on the cdylib, wasm32, .NET and Python builds and the legacy JavaScript copies, and group the result into Noema gaps and code gaps with Workgraph tasks (tag quarry-gap)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Report", "Noema.Query.Census"],
+  "limitations": ["The acceptance tests of the claims need the running Rust and C# services and were not run; the claims other than the fee claims are not compared with real-service results",
+                  "The C# agreement rows are the recorded .NET outputs of plugins/csharp/agreement, not a fresh .NET run",
+                  "The Rust layer-3 definition of the fee rule is not evaluated on 57,600 of 144,200 points (WG-6598)"]}]
