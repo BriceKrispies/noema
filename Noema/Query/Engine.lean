@@ -88,10 +88,13 @@ def Index.directCallers (ix : Index) (target : String) : List (String × Site ×
     | _ => none
 
 /-- What an unknown can reach that is about a target: names it can be reached by (its own name, key and endpoints). -/
-def Index.reachNames (ix : Index) (c : Construct) : List String :=
-  [c.name, c.key] ++ (ix.facts.toList.filterMap fun f => match f with
-    | .edge "provides" s d _ _ => if s == c.name then some d else none
+def Index.reachNames (ix : Index) (name : String) : List String :=
+  [name] ++ ((ix.get? name).map (·.key) |>.toList) ++ (ix.facts.toList.filterMap fun f => match f with
+    | .edge "provides" s d _ _ => if s == name then some d else none
     | _ => none)
+
+/-- A source a link step names itself (an endpoint handler `route:...`, a file holding code no construct covers). -/
+def isPseudoSource (n : String) : Bool := n.startsWith "route:" || n.startsWith "file:"
 
 def callers (ix : Index) (q : String) (depth : Nat) : List String := Id.run do
   let targets := ix.matches q
@@ -102,25 +105,24 @@ def callers (ix : Index) (q : String) (depth : Nat) : List String := Id.run do
   for t in targets do
     out := out ++ [s!"callers of {t.name}  (defined {whereIs t})"]
     let mut seen : List String := [t.name]
-    let mut frontier : List Construct := [t]
+    let mut frontier : List String := [t.name]
     let mut rows : List String := []
     let mut unres : List String := []
     for lvl in [1:depth + 1] do
-      let mut next : List Construct := []
+      let mut next : List String := []
       for c in frontier do
-        for (s, a, how, via) in ix.directCallers c.name do
-          rows := rows ++ [s!"  {lvl}. {s}  {a.pos}  [{how}]{if via.isEmpty then "" else "  " ++ via}  (calls {c.name})"]
+        for (s, a, how, via) in ix.directCallers c do
+          rows := rows ++ [s!"  {lvl}. {s}  {a.pos}  [{how}]{if via.isEmpty then "" else "  " ++ via}  (calls {c})"]
           if !seen.contains s then
             seen := seen ++ [s]
-            match ix.get? s with
-            | some k => next := next ++ [k]
-            | none => unres := unres ++ [s!"  {s}  {a.pos}  calls: the caller is not a layer-2 construct of the store"]
+            if (ix.get? s).isSome || isPseudoSource s then next := next ++ [s]
+            else unres := unres ++ [s!"  {s}  {a.pos}  calls: the caller is not a layer-2 construct of the store"]
         let names := ix.reachNames c
         for f in ix.facts do
           if f.rel == "calls" || f.rel == "consumes" then
             match f with
             | .unknown _ s hint _ _ =>
-              if hintReaches hint (dialectOf s) names [dialectOf c.name] then
+              if hintReaches hint (dialectOf s) names [dialectOf c] then
                 if let some l := unknownLine f then unres := unres ++ [l]
             | _ => pure ()
       frontier := next

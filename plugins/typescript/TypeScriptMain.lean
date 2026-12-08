@@ -3,6 +3,7 @@ import TypeScriptPlugin.Census
 import TypeScriptPlugin.NumStr
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import TypeScriptPlugin.QueryCmd
 /-!
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
 
@@ -127,6 +128,8 @@ def main (args : List String) : IO UInt32 := do
     for b in bad do IO.println b
     IO.println s!"LITERALS {n} agree; disagreements {bad.length}"
     pure (if bad.isEmpty then 0 else 1)
+  | "query-l2" :: r => TypeScriptPlugin.QueryCmd.run r true
+  | "query-facts" :: r => TypeScriptPlugin.QueryCmd.run r false
   | _ =>
     IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | js-literals NODE.tsv"
     pure 2

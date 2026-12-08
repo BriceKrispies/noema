@@ -137,6 +137,8 @@ def run : List String → IO UInt32
     for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
   | "facts" :: path :: rest => CsharpExport.QueryCmd.facts path ((CsharpExport.QueryCmd.flagOf rest "--prefix").getD "dotnet")
+  | "route-facts" :: rest =>
+    CsharpExport.QueryCmd.routeFacts ((CsharpExport.QueryCmd.flagOf rest "--db").getD "") ((CsharpExport.QueryCmd.flagOf rest "--repo").getD "quarry")
   | "l2" :: path :: rest =>
     CsharpExport.QueryCmd.l2 path ((CsharpExport.QueryCmd.flagOf rest "--db").getD "") ((CsharpExport.QueryCmd.flagOf rest "--repo").getD "quarry")
       ((CsharpExport.QueryCmd.flagOf rest "--prefix").getD "dotnet")
