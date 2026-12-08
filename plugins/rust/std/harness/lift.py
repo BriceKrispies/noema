@@ -35,8 +35,9 @@ DICT_PARAMS = [('Iterator::partition', {'push'}), ('::concat', {'c'}), ('TryFrom
                ]
 # census items whose leading function parameters are closures, not dictionaries: (path fragment, parameter names)
 CLOSURE_PARAMS = [('std::cmp::max_by_key', {'f'}), ('std::cmp::min_by_key', {'f'})]
-# 96_threads.nm (WG-6544) is its own universe: the thread models thread a schedule state, and how they meet the heap and
-# effect variants is WG-6545's (threaded body mode)
+# 96_threads.nm (WG-6544) is its own universe: its models are polymorphic in the shared state, which the translation's
+# threaded body mode instantiates with the heap (WG-6545, docs/design/rust-translation.md "Threads"); they take no
+# dictionary and no effectful function, so there is nothing to lift
 SKIP_FILES = ('94_', '95_', '96_', '99_')
 PATFN = set()
 
