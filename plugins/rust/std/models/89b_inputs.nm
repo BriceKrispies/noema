@@ -9,14 +9,21 @@
 ;   outside ASCII is compared exactly), and every value is valid Unicode, so `VarError::NotUnicode` is never answered;
 ; - `canonicalize` answers the stated canonical form of the path's text; a path the map does not name is not found
 ;   (os error 2), as for a path that does not exist;
-; - `Instant` is the stated clock reading, in nanoseconds: every `Instant::now` of a run answers it.
+; - `Instant` is the stated clock reading, in nanoseconds: every `Instant::now` of a run answers it;
+; - the schedule of the run's scoped threads (WG-6545, docs/design/rust-threads.md): `std::thread::scope@main` follows it
+;   (`thr.run`); the empty schedule is the sequential one.
 
-(type Inputs () (InputsMk (array (Tuple2 str str)) str (array (Tuple2 str str)) u64 u64))
+(type Inputs () (InputsMk (array (Tuple2 str str)) str (array (Tuple2 str str)) u64 u64 (array u64)))
 (type "std::env::VarError" VarError () (VarErrorNotPresent) (VarErrorNotUnicode str))
 
 ; the run with nothing stated: the agreement harness's heap
 (def "rust.std.h.inputs_none" h.inputs_none () Inputs
-  (InputsMk (arr.empty (Tuple2 str str)) "" (arr.empty (Tuple2 str str)) 1u64 0u64))
+  (InputsMk (arr.empty (Tuple2 str str)) "" (arr.empty (Tuple2 str str)) 1u64 0u64 (arr.empty u64)))
+; the schedule of the run's threads, and the same inputs with another schedule (the corpus runs a body under several)
+(def "rust.std.h.inputs_schedule" h.inputs_schedule () (-> Inputs (array u64))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock sched) sched))))
+(def "rust.std.h.inputs_with_schedule" h.inputs_with_schedule () (-> Inputs (array u64) Inputs)
+  (lam (inp s) (case inp (InputsMk (env cwd canon par clock sched) (InputsMk env cwd canon par clock s)))))
 
 (def h.env_find () (-> (array (Tuple2 str str)) str int (Option str))
   (lam (es k i)
@@ -29,16 +36,16 @@
       (case (arr.get es i) (T2 (n v) (if (str.eq n k) (Some v) (h.map_find es k (+ i 1))))))))
 
 (def "std::env::var_os" env.var_os (K) (-> (-> K str) K Inputs (Option str))
-  (lam (d k inp) (case inp (InputsMk (env cwd canon par clock) (h.env_find env (str.to_ascii_lowercase (d k)) 0)))))
+  (lam (d k inp) (case inp (InputsMk (env cwd canon par clock sched) (h.env_find env (str.to_ascii_lowercase (d k)) 0)))))
 (def "std::env::var" env.var (K) (-> (-> K str) K Inputs (Result str VarError))
   (lam (d k inp) (case (env.var_os d k inp) (None (Err (VarErrorNotPresent))) (Some (v) (Ok v)))))
 (def "std::env::current_dir" env.current_dir () (-> Inputs (Result PathBuf IoError))
-  (lam (inp) (case inp (InputsMk (env cwd canon par clock) (Ok (PathBufMk cwd))))))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock sched) (Ok (PathBufMk cwd))))))
 (def "std::fs::canonicalize" fs.canonicalize (P) (-> (-> P PathBuf) P Inputs (Result PathBuf IoError))
   (lam (d p inp)
-    (case inp (InputsMk (env cwd canon par clock)
+    (case inp (InputsMk (env cwd canon par clock sched)
       (case (h.map_find canon (h.pb_str (d p)) 0) (None (Err (IoErrorOs 1 2))) (Some (c) (Ok (PathBufMk c))))))))
 (def "std::thread::available_parallelism" thread.available_parallelism () (-> Inputs (Result u64 IoError))
-  (lam (inp) (case inp (InputsMk (env cwd canon par clock) (Ok par)))))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock sched) (Ok par)))))
 (def "std::time::Instant::now" Instant.now () (-> Inputs u64)
-  (lam (inp) (case inp (InputsMk (env cwd canon par clock) clock))))
+  (lam (inp) (case inp (InputsMk (env cwd canon par clock sched) clock))))

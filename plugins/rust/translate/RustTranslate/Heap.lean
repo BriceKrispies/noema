@@ -90,6 +90,8 @@ def heapTypes : List (TypeId × TypeDecl) :=
   [ (borrowErrName, ⟨0, [⟨"BorrowError", []⟩]⟩), (borrowMutErrName, ⟨0, [⟨"BorrowMutError", []⟩]⟩),
     (resultName, ⟨2, [⟨"Ok", [.tvar 0]⟩, ⟨"Err", [.tvar 1]⟩]⟩),
     (optionName, ⟨1, [⟨"None", []⟩, ⟨"Some", [.tvar 0]⟩]⟩),
+    -- as `models/96_threads.nm` declares it (the thread models act on the same cells)
+    (onceStName, ⟨1, [⟨"OnceEmpty", []⟩, ⟨"OnceBusy", []⟩, ⟨"OnceFull", [.tvar 0]⟩]⟩),
     (poisonName, ⟨1, [⟨"PoisonError", [.tvar 0]⟩]⟩),
     (orderingName, ⟨0, [⟨"Relaxed", []⟩, ⟨"Release", []⟩, ⟨"Acquire", []⟩, ⟨"AcqRel", []⟩, ⟨"SeqCst", []⟩]⟩) ]
 
@@ -189,17 +191,22 @@ def cellOps (k : CellKey) : List (String × DefDecl) :=
       (opName "swap" k, def3 [(1, .u64), (2, t), (3, ordTy), (4, heapTy)] (tuple2 t heapTy)
         (pairH t (readF (v 1) (v 4)) (wr3 (v 1) (v 2) (v 4)))) ] ++ arith "fetch_add" ++ arith "fetch_sub"
   else if k.kind == "Once" then
+    -- the content is the state `OnceSt T` (WG-6545): `get` answers the value once it is set; outside the thread
+    -- models nothing else runs while an initialiser does, so `get_or_init` finding the cell busy is a reentrant
+    -- initialisation, which Rust reports as a panic (`OnceCell`) or a deadlock (`OnceLock`)
     let optT := Noema.Ty.adt optionName [t]
     let wr3 : B → B → B → B := fun id val h => B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [id, val, h]
-    let none_ : B := B.con optionName [t] 0 []
-    [ (opName "new" k, def3 [(1, .unit), (2, heapTy)] (tuple2 .u64 heapTy) (allocF none_ (v 2))),
-      (opName "get" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (readF (v 1) (v 2)) (v 2))),
-      (opName "into_inner" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (readF (v 1) (v 2)) (v 2))),
+    let valueOf : B → B := fun st => B.caseF st [(0, fun _ => B.con optionName [t] 0 []), (0, fun _ => B.con optionName [t] 0 []),
+      (1, fun ns => B.con optionName [t] 1 [v (ns.getD 0 0)])]
+    [ (opName "new" k, def3 [(1, .unit), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (B.con onceStName [t] 0 []) (v 2))),
+      (opName "get" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (valueOf (readF (v 1) (v 2))) (v 2))),
+      (opName "into_inner" k, def3 [(1, .u64), (2, heapTy)] (tuple2 optT heapTy) (pairH optT (valueOf (readF (v 1) (v 2))) (v 2))),
       (opName "clone" k, def3 [(1, .u64), (2, heapTy)] (tuple2 .u64 heapTy) (allocF (readF (v 1) (v 2)) (v 2))),
       (opName "get_or_init" k, def3 [(1, .u64), (2, curryTy [.unit] t), (3, heapTy)] (tuple2 t heapTy)
         (B.caseF (readF (v 1) (v 3)) [
           (0, fun _ => B.bind 20 (B.app (v 2) (B.lit (.lit .unit)))
-                (pairH t (v 20) (wr3 (v 1) (B.con optionName [t] 1 [v 20]) (v 3)))),
+                (pairH t (v 20) (wr3 (v 1) (B.con onceStName [t] 2 [v 20]) (v 3)))),
+          (0, fun _ => B.fail (tuple2 t heapTy) "reentrant init"),
           (1, fun ns => pairH t (v (ns.getD 0 0)) (v 3))])) ]
   else if k.kind == "Mutex" then
     let resOf := fun (a : NTy) => Noema.Ty.adt resultName [a, .adt poisonName [a]]
