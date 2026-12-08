@@ -922,11 +922,11 @@ pub fn thread_scope_join(n: u32) -> u64 {
 }
 
 /// A work cursor: each call takes the next index (`fetch_add`) until they run out.
-struct Cursor {
+struct IndexCursor {
     next: AtomicUsize,
 }
 
-impl Cursor {
+impl IndexCursor {
     fn take(&self, count: usize) -> Option<usize> {
         let index = self.next.fetch_add(1, Ordering::Relaxed);
         (index < count).then_some(index)
@@ -937,7 +937,7 @@ impl Cursor {
 pub fn thread_cursor(workers: u32, count: u32) -> u64 {
     let workers = (workers % 4 + 1) as usize;
     let count = (count % 9) as usize;
-    let cursor = Cursor { next: AtomicUsize::new(0) };
+    let cursor = IndexCursor { next: AtomicUsize::new(0) };
     let total = AtomicU64::new(0);
     std::thread::scope(|s| {
         for _ in 0..workers {
@@ -960,7 +960,7 @@ fn run_pool(workers: usize, count: usize, task: &(dyn Fn(usize) + Sync)) {
         }
         return;
     }
-    let cursor = Cursor { next: AtomicUsize::new(0) };
+    let cursor = IndexCursor { next: AtomicUsize::new(0) };
     std::thread::scope(|s| {
         for _ in 0..workers.min(count) {
             let cursor = &cursor;

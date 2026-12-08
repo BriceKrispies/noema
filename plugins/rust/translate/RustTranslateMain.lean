@@ -279,12 +279,19 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
   let P := lib.program w
   let text ← IO.FS.readFile plan
   let mut sigs : Std.HashMap Nat (String × List String) := {}
+  -- does the function run threads (it reaches `scope@main`)?  Decided once per function, not per case
+  let mut thrOf : Std.HashMap Nat Bool := {}
   let mut outLines : Array String := #[]
   for line in text.splitOn "
 " do
     match line.splitOn " " with
     | "fn" :: i :: path :: ps :: _ =>
-      sigs := sigs.insert i.toNat! ("rust." ++ path, if ps == "" then [] else ps.splitOn ",")
+      let name := "rust." ++ path
+      sigs := sigs.insert i.toNat! (name, if ps == "" then [] else ps.splitOn ",")
+      let threads := w.heapBodies.contains path && (match lib.reach w name with
+        | .ok names => names.any (fun n => (n.splitOn "scope@main").length > 1)
+        | .error _ => false)
+      thrOf := thrOf.insert i.toNat! threads
     | "case" :: i :: toks =>
       match sigs.get? i.toNat! with
       | some (name, ps) =>
@@ -293,9 +300,7 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
         | some ls =>
           let isH := w.heapBodies.contains (name.drop 5).toString
           -- a body that runs threads answers the same under every schedule, or is reported (WG-6545)
-          let threads := isH && (match lib.reach w name with
-            | .ok names => names.any (fun n => (n.splitOn "scope@main").length > 1)
-            | .error _ => false)
+          let threads := thrOf.getD i.toNat! false
           let r := if !threads then callFn P name ls 20000000 isH else
             let rs := corpusSchedules.map fun sc => callFn P name ls 20000000 true (heapWithSchedule sc)
             if rs.all (· == rs.headD "") then rs.headD "" else "SCHEDULE-DEPENDENT " ++ "|".intercalate rs
@@ -312,6 +317,7 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
   IO.print ("
 ".intercalate outLines.toList ++ "
 ")
+  IO.eprintln s!"functions run under {corpusSchedules.length} schedules: {(thrOf.toList.filter (·.2)).length}"
   return 0
 
 /-- The standard-library models the reached, translated bodies of a reach file call and the library does not define:

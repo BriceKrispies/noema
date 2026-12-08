@@ -1544,12 +1544,16 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
         ty := .adt (if eff then "rust.std.h.IterHE" else "rust.std.h.IterH") [heapTy, t]
       | .arrow _ [] _ =>
         if isHC then pure () else
-        match doms[d + k]? with
-        | some (.arrow _ [] (.arrow _ _ (.adt _ [_, _]))) =>
+        -- the model's slot is a heap-threading function (of any arity): its result is a pair ending in the heap
+        let heapSlot : Bool := match doms[d + k]? with
+          | some dt@(.arrow _ [] _) => match (uncurryTy dt).2 with
+            | .adt _ [_, _] => decide ((uncurryTy dt).1.length ≥ 2)
+            | _ => false
+          | _ => false
+        if heapSlot then
           e := wrapPure e ty effs
           let (ins, out) := uncurryTy ty
           ty := curryTy ((if ins.isEmpty then [Noema.Ty.unit] else ins) ++ [heapTy]) (NTy.tuple [out, heapTy]) effs
-        | _ => pure ()
       | _ => pure ()
       es := es ++ [e]
       atys := atys ++ [ty]
