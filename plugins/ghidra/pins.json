@@ -28,7 +28,7 @@
     "jdkExtracted": "found no threats",
     "ghidraZip": "pending",
     "jdkZip": "pending",
-    "ghidraExtracted": "pending"
+    "ghidraExtracted": "found no threats"
   },
   "tree": {
     "manifest": "out/toolchain/ghidra-tree.json (built by scripts/toolchain-ghidra.sh, not committed: 437 KB)",
