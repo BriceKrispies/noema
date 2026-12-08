@@ -496,3 +496,10 @@ lean_exe noemarustgraph where
   srcDir := "plugins/rust/graph"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Scoped threads of Rust programs (WG-6544): thread programs, the interleaving semantics with the schedule as an
+explicit input, the synchronisation primitives, and the schedule-independence of nyn's pool (`plugins/rust/threads`).
+Plugin material, never imported by `Noema`; depends on `Init` only.  Audited. -/
+lean_lib RustThreads where
+  srcDir := "plugins/rust/threads"
+  globs := #[.submodules `RustThreads]

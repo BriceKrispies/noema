@@ -1806,9 +1806,22 @@
     "the bake programs have no NMIR in Noema yet (WG-6470), so their function items carry no link",
     "store load time is dominated by decoding and verifying object bytes (WG-6436)"],
    "capability":
-   "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce"}],
+   "Nyn sources as syntax objects: a lossless lexer and item cut for nyn source (every byte kept), one content-addressed object per top-level item keyed by module path and name, a file skeleton per file, printed back from the store byte for byte, and links from items to the NMIR functions they produce"},
+  {"status": "implemented",
+   "source": "WG-6544.json",
+   "modules":
+   ["RustThreads.Sched",
+    "RustThreads.Sync",
+    "RustThreads.Pool",
+    "RustThreads.PoolProof"],
+   "limitations":
+   ["atomics are sequentially consistent at the granularity of synchronisation operations; exact for nyn's single-location uses, not for programs that coordinate through several Relaxed locations",
+    "the Rust translation does not yet emit the threaded models: Pool::run and map_indexed are still refused (threaded body mode, generic cells, dyn Executor dispatch; WG-6544 child tasks)",
+    "NMIR byte-identity at 1 and 4 workers waits for the WG-6519 build"],
+   "capability":
+   "Rust scoped threads: an interleaving semantics for std::thread::scope, Scope::spawn and join with the schedule as an explicit input, models of AtomicUsize, OnceLock, Mutex and thread_local, and a proof that map_indexed over nyn's worker pool gives the same slots under every schedule"}],
  "audit":
- {"violation_count": 1,
-  "modules_audited": 226,
-  "exported_theorems": 1958,
-  "constants_audited": 41114}}
+ {"violation_count": 0,
+  "modules_audited": 230,
+  "exported_theorems": 2025,
+  "constants_audited": 41745}}
