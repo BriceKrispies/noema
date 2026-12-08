@@ -46,7 +46,7 @@ labels its counts as estimates. They agree on three things. Each subject's genui
 meaning the mismatch predicate, the blend formulas, the pass kernel and the no-overlap invariant. Glue is small. Every
 subject that reuses ingested code is blocked by layer-3 coverage, not by the composition design. The subjects
 therefore validate that the architectures *can express* the cases. They do not yet validate the measure, and the first
-measured `N` is a task (section 7, task 9).
+measured `N` is a task (section 8, task 9).
 
 ---
 
@@ -160,7 +160,7 @@ environments (C's open question).
   needs only enumeration. This is not unsound with respect to `denote`, because the proposition really is true. It is
   a **specification hole**: a protected contract can be "proven" and say nothing, and every later change passes it.
   Type checking closes the ill-typed form. It does not close a well-typed false antecedent (`imp (holds false) Q`), so
-  a non-vacuity check (section 6.4) is needed too.
+  a non-vacuity check (section 8, task 2) is needed too.
 
 ### 4.3 Summary of every kernel claim checked
 
