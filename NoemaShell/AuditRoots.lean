@@ -75,6 +75,9 @@ import RustGraph.Link
 import RustGraph.Layer2
 import CsharpExport.Model
 import CsharpExport.Layer2
+import CsharpExport.SqlLinks
+import CsharpExport.Layer3
+import CsharpExport.Claims
 import SyntaxLang.All
 import SqlDialect.Dump
 import SqlDialect.Schema
