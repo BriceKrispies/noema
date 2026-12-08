@@ -1,0 +1,33 @@
+[{"status": "proven",
+  "statement":
+  "∀ (f : Noema.TreeFile) (rest : Noema.Canon.Bytes), Noema.Canon.decTreeFile (Noema.Canon.encTreeFile f ++ rest) = some (f, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "A toolchain tree manifest entry (path, size, sha256) round-trips through the canonical encoding",
+  "id": "Noema.Canon.decTreeFile_enc",
+  "depends_on": ["Noema.Canon.decStr_enc"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Canon.RT Noema.Canon.encTreeFile Noema.Canon.decTreeFile",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The tree manifest entry codec is a round trip (the form the list codec consumes)",
+  "id": "Noema.Canon.rt_treeFile",
+  "depends_on": ["Noema.Canon.decTreeFile_enc"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (x : Option Noema.ToolTree) (rest : Noema.Canon.Bytes), Noema.Canon.decOptTree (Noema.Canon.encOptTree x ++ rest) = some (x, rest)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "A tool's optional toolchain tree (binary, sorted manifest, source hints, execWork) round-trips through the canonical encoding",
+  "id": "Noema.Canon.decOptTree_enc",
+  "depends_on": ["Noema.Canon.decTreeFile_enc", "Noema.Canon.decStr_enc"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Canon.RT Noema.Canon.encOptTree Noema.Canon.decOptTree",
+  "module": "Noema.Graph.Canon",
+  "intent": "The optional tree codec is a round trip",
+  "id": "Noema.Canon.rt_optTree",
+  "depends_on": ["Noema.Canon.decOptTree_enc"],
+  "assumptions": []}]

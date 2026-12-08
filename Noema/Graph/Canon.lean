@@ -1240,7 +1240,8 @@ def decTreeFile : Dec TreeFile := fun bs => do
 
 def encOptTree : Option ToolTree → Bytes
   | none => encNat 0
-  | some t => encNat 1 ++ encStr t.exe ++ encList encTreeFile t.files ++ encList encPair t.sources
+  | some t => encNat 1 ++ encStr t.exe ++ encList encTreeFile t.files ++ encList encPair t.sources ++
+      encNat (if t.execWork then 1 else 0)
 def decOptTree : Dec (Option ToolTree) := fun bs => do
   let (t, r) ← decNat bs
   match t with
@@ -1249,13 +1250,19 @@ def decOptTree : Dec (Option ToolTree) := fun bs => do
       let (e, r) ← decStr r
       let (fs, r) ← decList decTreeFile r
       let (srcs, r) ← decList decPair r
-      some (some ⟨e, fs, srcs⟩, r)
+      let (x, r) ← decNat r
+      match x with
+      | 0 => some (some ⟨e, fs, srcs, false⟩, r)
+      | 1 => some (some ⟨e, fs, srcs, true⟩, r)
+      | _ => none
   | _ => none
 @[simp] theorem decOptTree_enc (x : Option ToolTree) (rest : Bytes) :
     decOptTree (encOptTree x ++ rest) = some (x, rest) := by
   cases x with
   | none => simp [encOptTree, decOptTree]
-  | some t => cases t; simp [encOptTree, decOptTree, List.append_assoc]
+  | some t =>
+    obtain ⟨e, fs, srcs, x⟩ := t
+    cases x <;> simp [encOptTree, decOptTree, List.append_assoc]
 @[simp] theorem rt_optTree : RT encOptTree decOptTree := decOptTree_enc
 
 def encToolDecl (d : ToolDecl) : Bytes :=

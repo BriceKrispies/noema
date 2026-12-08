@@ -49,7 +49,11 @@ def root : IO System.FilePath := do
     | some d => pure (System.FilePath.mk d / "Noema" / "toolchains")
     | none => throw (IO.userError "LOCALAPPDATA is not set")
 
-def dirOf (t : ToolTree) : IO System.FilePath := do pure ((← root) / treeKey t)
+/-- The folder name of a tree: the first 32 hex digits (128 bits) of its key.  Windows paths are limited to
+260 characters and a toolchain's deepest file is over 100 below the folder, so the full 64 digits do not fit. -/
+def dirName (t : ToolTree) : String := (treeKey t).take 32 |>.toString
+
+def dirOf (base : System.FilePath) (t : ToolTree) : System.FilePath := base / dirName t
 
 def joinRel (base : System.FilePath) (rel : String) : System.FilePath :=
   (rel.splitOn "/").foldl (fun (acc : System.FilePath) (c : String) => acc / c) base
@@ -58,7 +62,7 @@ def relOf (base p : System.FilePath) : String :=
   ((p.toString.drop (base.toString.length + 1)).toString).replace "\\" "/"
 
 def nonce : IO String := do
-  pure (Noema.Persist.hexStr (← IO.getRandomBytes 8).data.toList)
+  pure (Noema.Persist.hexStr (← IO.getRandomBytes 4).data.toList)
 
 def stamp (m : IO.FS.Metadata) : String := s!"{m.modified.sec}.{m.modified.nsec}"
 
@@ -66,8 +70,12 @@ def stamp (m : IO.FS.Metadata) : String := s!"{m.modified.sec}.{m.modified.nsec}
 `path TAB size TAB sha256 TAB modified`. -/
 def recordLine (f : TreeFile) (m : IO.FS.Metadata) : String := s!"{f.path}\t{f.size}\t{f.sha256}\t{stamp m}"
 
-/-- Where a tree file is read from: the longest source-hint prefix that covers it. -/
+/-- Where a tree file is read from: a source hint naming the file itself, else the longest source-hint
+directory prefix that covers it. -/
 def sourceOf (t : ToolTree) (path : String) : Option System.FilePath :=
+  match t.sources.find? (fun (pre, _) => pre == path) with
+  | some (_, file) => some (System.FilePath.mk file)   -- a source naming the one file itself
+  | none =>
   let covers := t.sources.filter fun (pre, _) => pre.isEmpty || path.startsWith (pre ++ "/")
   match covers.foldl (fun (best : Option (String × String)) c =>
       match best with
@@ -88,7 +96,7 @@ structure StageReport where
 
 /-- Copy and verify the tree into `dest` (built in a sibling directory, then renamed into place). -/
 def build (t : ToolTree) (dest : System.FilePath) : IO (Except Refusal Unit) := do
-  let tmp := dest.withFileName (s!"{dest.fileName.getD "tree"}.tmp-{← nonce}")
+  let tmp := dest.withFileName (s!"{dest.fileName.getD "tree"}.t{← nonce}")
   IO.FS.createDirAll tmp
   let tmp ← IO.FS.realPath tmp
   try
@@ -158,9 +166,9 @@ def describeProblems (bad : List (String × String)) : Refusal :=
 
 /-- The staged directory of `t`, staged now if it does not exist yet (first use), else checked against its
 record.  Never repairs: a mismatch is a refusal naming the file. -/
-def ensure (t : ToolTree) : IO (Except Refusal (System.FilePath × Option StageReport)) := do
-  let dest ← dirOf t
-  IO.FS.createDirAll (← root)
+def ensure (base : System.FilePath) (t : ToolTree) : IO (Except Refusal (System.FilePath × Option StageReport)) := do
+  let dest := dirOf base t
+  IO.FS.createDirAll base
   if !(← dest.pathExists) then
     match ← build t dest with
     | .error r => return .error r
@@ -174,22 +182,22 @@ def ensure (t : ToolTree) : IO (Except Refusal (System.FilePath × Option StageR
     | bad => return .error (describeProblems bad)
 
 /-- The explicit staging command.  `restage` moves a staged copy aside first (never deletes it). -/
-def stage (t : ToolTree) (restage : Bool) : IO (Except Refusal StageReport) := do
-  let dest ← dirOf t
+def stage (base : System.FilePath) (t : ToolTree) (restage : Bool) : IO (Except Refusal StageReport) := do
+  let dest := dirOf base t
   let mut aside : Option String := none
   if restage && (← dest.pathExists) then
     let to := dest.withFileName (s!"{dest.fileName.getD "tree"}.stale-{← nonce}")
     IO.FS.rename dest to
     aside := some to.toString
-  match ← ensure t with
+  match ← ensure base t with
   | .error r => return .error r
   | .ok (dir, some rep) => return .ok { rep with movedAside := aside, dir := dir.toString }
   | .ok (dir, none) =>
     return .ok { key := treeKey t, dir := dir.toString, files := t.files.length, bytes := treeBytes t, built := false }
 
 /-- Rehash every staged file against the manifest: (file, problem), empty when the copy is exact. -/
-def verifyFull (t : ToolTree) : IO (Except Refusal (List (String × String))) := do
-  let dest ← dirOf t
+def verifyFull (base : System.FilePath) (t : ToolTree) : IO (Except Refusal (List (String × String))) := do
+  let dest := dirOf base t
   unless ← dest.pathExists do return .error (.treeMismatch "" s!"the tree is not staged ({dest})")
   let mut bad : Array (String × String) := #[]
   for f in t.files do
@@ -201,12 +209,17 @@ def verifyFull (t : ToolTree) : IO (Except Refusal (List (String × String))) :=
   return .ok (bad ++ (← check t dest).toArray.filter (fun (_, w) => w == "is not in the manifest")).toList
 
 /-- Build a manifest from host directories: every file under each (prefix, directory) source, at
-`prefix/relative path` (prefix empty = the tree root), except paths equal to or below an `exclude`.
+`prefix/relative path` (prefix empty = the tree root); a source that is a file is that one file at the path `prefix`, except paths equal to or below an `exclude`.
 Each file is read and hashed. -/
-def manifestOf (exe : String) (sources : List (String × String)) (exclude : List String) : IO (Except String ToolTree) := do
+def manifestOf (exe : String) (sources : List (String × String)) (exclude : List String) (execWork : Bool := false) : IO (Except String ToolTree) := do
   let mut files : Array TreeFile := #[]
   for (pre, dir) in sources do
     let base := System.FilePath.mk dir
+    if (← base.pathExists) && !(← base.isDir) then   -- the source names one file, at the tree path `pre`
+      if pre.isEmpty then return .error s!"source '{dir}' is a file and needs a tree path"
+      let b ← IO.FS.readBinFile base
+      files := files.push ⟨pre, b.size, shaHex b⟩
+      continue
     unless ← base.isDir do return .error s!"source '{dir}' is not a directory"
     let base ← IO.FS.realPath base
     for p in ← System.FilePath.walkDir base do
@@ -218,7 +231,7 @@ def manifestOf (exe : String) (sources : List (String × String)) (exclude : Lis
       let b ← IO.FS.readBinFile p
       files := files.push ⟨rel, b.size, shaHex b⟩
   let sorted := files.qsort (fun a b => a.path < b.path)
-  let t : ToolTree := ⟨exe, sorted.toList, sources.map fun (pre, dir) => (pre, dir)⟩
+  let t : ToolTree := ⟨exe, sorted.toList, sources, execWork⟩
   match t.files.find? (·.path == exe) with
   | none => return .error s!"the binary '{exe}' is not among the {t.files.length} files"
   | some f =>
@@ -243,7 +256,7 @@ def loadTree (file : String) : IO (Except String ToolTree) := do
     | .error e => return .error s!"{file}: {e}"
 
 def usage : String :=
-  "noema toolchain manifest EXE [--src PREFIX=DIR]... [--exclude PATH]... [--out FILE]   hash a directory tree into a tree manifest (PREFIX . = the root)
+  "noema toolchain manifest EXE [--src PREFIX=DIR]... [--exclude PATH]... [--exec-work] [--out FILE]   hash a directory tree into a tree manifest (PREFIX . = the root)
 " ++
   "noema toolchain stage TREE.json [--restage]   copy and verify the tree into the toolchains folder, keyed by the manifest hash (--restage moves a changed copy aside first)
 " ++
@@ -255,18 +268,19 @@ def refusalText (r : Refusal) : String := s!"{r.code}: {r.detail}"
 
 def cli : List String → IO UInt32
   | "manifest" :: exe :: rest => do
-    let rec go (srcs : List (String × String)) (ex : List String) (out : Option String) : List String → Except String (List (String × String) × List String × Option String)
+    let rec go (srcs : List (String × String)) (ex : List String) (out : Option String) (xw : Bool) : List String → Except String (List (String × String) × List String × Option String × Bool)
       | "--src" :: kv :: more => match kv.splitOn "=" with
-        | pre :: dir => go (srcs ++ [((if pre == "." then "" else pre), "=".intercalate dir)]) ex out more
+        | pre :: dir => go (srcs ++ [((if pre == "." then "" else pre), "=".intercalate dir)]) ex out xw more
         | [] => .error "bad --src"
-      | "--exclude" :: e :: more => go srcs (ex ++ [e]) out more
-      | "--out" :: f :: more => go srcs ex (some f) more
-      | [] => .ok (srcs, ex, out)
+      | "--exclude" :: e :: more => go srcs (ex ++ [e]) out xw more
+      | "--exec-work" :: more => go srcs ex out true more
+      | "--out" :: f :: more => go srcs ex (some f) xw more
+      | [] => .ok (srcs, ex, out, xw)
       | x :: _ => .error s!"unexpected {x}"
-    match go [] [] none rest with
+    match go [] [] none false rest with
     | .error e => IO.eprintln s!"noema toolchain manifest: {e}"; pure 2
-    | .ok (srcs, ex, out) =>
-      match ← manifestOf exe srcs ex with
+    | .ok (srcs, ex, out, xw) =>
+      match ← manifestOf exe srcs ex xw with
       | .error e => IO.eprintln s!"noema toolchain manifest: {e}"; pure 1
       | .ok t =>
         let txt := (Api.encToolTreeJ t).render
@@ -281,7 +295,7 @@ def cli : List String → IO UInt32
     match ← loadTree f with
     | .error e => IO.eprintln e; pure 2
     | .ok t =>
-      match ← verifyFull t with
+      match ← verifyFull (← root) t with
       | .error r => IO.eprintln (refusalText r); pure 1
       | .ok [] => IO.println (treeReport (treeKey t) t |>.render); pure 0
       | .ok bad =>
@@ -291,7 +305,7 @@ def cli : List String → IO UInt32
     match ← loadTree f with
     | .error e => IO.eprintln e; pure 2
     | .ok t =>
-      let dest ← dirOf t
+      let dest := dirOf (← root) t
       let staged ← dest.pathExists
       let bad ← if staged then check t dest else pure []
       IO.println (Json.J.obj [("key", .str (treeKey t)), ("dir", .str dest.toString), ("staged", .bool staged),
@@ -304,7 +318,7 @@ where
     match ← loadTree f with
     | .error e => IO.eprintln e; pure 2
     | .ok t =>
-      match ← stage t restage with
+      match ← stage (← root) t restage with
       | .error r => IO.eprintln (refusalText r); pure 1
       | .ok rep =>
         IO.println (Json.J.obj ([("key", .str rep.key), ("dir", .str rep.dir), ("files", .num rep.files), ("bytes", .num rep.bytes),

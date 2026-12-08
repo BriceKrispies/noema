@@ -21,6 +21,9 @@ structure Grant where
   /-- *without* execute: nothing under the directory can be started or loaded as a library
   (read-only, or read/write/delete with `write`) -/
   data : Bool := false
+  /-- with `write` and `data`: also the traverse right on the directories themselves, so the process can use one
+  as its current directory (a directory's traverse right is its execute bit); no file in it can be started -/
+  traverse : Bool := false
   deriving Repr
 
 structure SandboxConfig where
@@ -91,7 +94,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   match cfg.network with
   | .none => pure ()
   let paths := cfg.grants.toArray.map (·.path)
-  let modes := cfg.grants.toArray.map (fun g => if g.write then (if g.data then "v" else "w") else if g.data then "d" else "r")
+  let modes := cfg.grants.toArray.map (fun g => if g.write then (if g.data then (if g.traverse then "u" else "v") else "w") else if g.data then "d" else "r")
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64

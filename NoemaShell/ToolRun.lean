@@ -281,7 +281,7 @@ through the tree's capability and cannot write it); the only writable place is t
 the environment values may name `{work}` and `{tree}`. -/
 def runTree (repoReal root work : System.FilePath) (tool : String) (d : ToolDecl) (t : ToolTree) (plan : Plan)
     (req : Request) : IO Reply := do
-  match ← Toolchain.ensure t with
+  match ← Toolchain.ensure (← Toolchain.root) t with
   | .error r => return .refused r
   | .ok (dir, _) =>
   let exe := Toolchain.joinRel dir t.exe
@@ -289,7 +289,10 @@ def runTree (repoReal root work : System.FilePath) (tool : String) (d : ToolDecl
   match ← prepareWork repoReal work d req with
   | .error r => return .refused r
   | .ok workReal =>
-  let mut grants : List Sandbox.Grant := [{ path := workReal.toString, write := true, data := true }]
+  -- the work directory: read/write, and either executable too (`execWork`: a toolchain that builds and runs code)
+  -- or data only with the traverse right on its directories (a process can still use one as its current directory)
+  let mut grants : List Sandbox.Grant :=
+    [{ path := workReal.toString, write := true, data := !t.execWork, traverse := !t.execWork }]
   for r in d.readRoots do
     let rp : System.FilePath := r
     unless ← rp.pathExists do return .refused (.environment s!"read root '{r}' does not exist")

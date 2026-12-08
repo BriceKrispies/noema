@@ -211,6 +211,11 @@ structure ToolTree where
   exe : String
   files : List TreeFile
   sources : List (String × String)
+  /-- the tool may start and load what it writes into its work directory (a compiler toolchain builds code and
+  runs it: .NET loads managed assemblies as images, which needs the execute right).  Such code runs under the
+  same AppContainer token and Job Object as the tool, so it has no authority the tool lacks; the default `false`
+  grants the work directory without execute (only the traverse right on its directories). -/
+  execWork : Bool := false
   deriving Repr, Inhabited, DecidableEq
 
 /-- An external tool as data: a binary pinned by SHA-256 plus everything the

@@ -605,7 +605,7 @@ def decToolTierJ : Option J → D ToolTier
 def encToolTreeJ (t : ToolTree) : J :=
   .obj [("exe", .str t.exe),
         ("files", .arr (t.files.map fun f => .arr [.str f.path, .num f.size, .str f.sha256])),
-        ("sources", encStrPairs t.sources)]
+        ("sources", encStrPairs t.sources), ("execWork", .bool t.execWork)]
 
 def decTreeFileJ : J → D TreeFile
   | .arr [.str p, n, .str h] => do
@@ -620,7 +620,8 @@ def decToolTreeJ : Option J → D (Option ToolTree)
   | some .null => .ok none
   | some j => do
     .ok (some ⟨← fieldStr j "exe", ← decList decTreeFileJ (← field j "files"),
-               ← decList decStrPair (← field j "sources")⟩)
+               ← decList decStrPair (← field j "sources"),
+               (match j.get? "execWork" with | some (.bool b) => b | _ => false)⟩)
 
 def encToolDecl (d : ToolDecl) : J :=
   .obj [("name", .str d.name), ("sha256", .str d.sha256), ("paths", .arr (d.paths.map .str)),
