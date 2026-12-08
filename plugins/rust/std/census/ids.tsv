@@ -1190,3 +1190,14 @@ std::fs::Metadata::is_file	std::fs::{impl#26}::is_file	0	assoc_fn
 std::fs::Metadata::file_type	std::fs::{impl#26}::file_type	0	assoc_fn
 std::fs::FileType::is_symlink	std::fs::{impl#34}::is_symlink	0	assoc_fn
 std::fs::DirEntry::file_name	std::fs::{impl#40}::file_name	0	assoc_fn
+std::env::var	std::env::var	0	fn
+std::env::var_os	std::env::var_os	0	fn
+std::env::current_dir	std::env::current_dir	0	fn
+std::fs::canonicalize	std::fs::canonicalize	0	fn
+std::thread::available_parallelism	std::thread::available_parallelism	0	fn
+std::time::Instant::now	std::time::{impl#0}::now	0	assoc_fn
+std::env::VarError	std::env::VarError	0	enum
+std::path::Path::ancestors	std::path::{impl#70}::ancestors	0	assoc_fn
+std::env::split_paths	std::env::split_paths	0	fn
+std::fs::read	std::fs::read	0	fn
+<std::env::SplitPaths<'a> as std::iter::Iterator>::next	std::env::{impl#6}::next	0	assoc_fn

@@ -212,6 +212,7 @@
 (sames ("<std::slice::Iter<'a, T> as std::iter::Iterator>::position@eff") "std::iter::Iterator::position@eff")
 (sames ("<std::slice::Iter<'a, T> as std::iter::Iterator>::rposition@eff") "std::iter::Iterator::rposition@eff")
 (sames ("<std::iter::Take<I> as std::iter::Iterator>::try_fold@eff" "<std::iter::Map<I, F> as std::iter::Iterator>::try_fold@eff") "std::iter::Iterator::try_fold@eff")
+(sames ("<std::env::SplitPaths<'a> as std::iter::Iterator>::next@eff") "std::iter::Iterator::next@eff")
 (sames ("<std::fs::ReadDir as std::iter::Iterator>::next@eff") "std::iter::Iterator::next@eff")
 
 ; ---- `@heap@eff`: the heap-threading universe, every arrow performing the list ----
@@ -538,4 +539,5 @@
 (sames ("<std::slice::Iter<'a, T> as std::iter::Iterator>::position@heap") "std::iter::Iterator::position@heap@eff")
 (sames ("<std::slice::Iter<'a, T> as std::iter::Iterator>::rposition@heap") "std::iter::Iterator::rposition@heap@eff")
 (sames ("<std::iter::Take<I> as std::iter::Iterator>::try_fold@heap" "<std::iter::Map<I, F> as std::iter::Iterator>::try_fold@heap") "std::iter::Iterator::try_fold@heap@eff")
+(sames ("<std::env::SplitPaths<'a> as std::iter::Iterator>::next@heap") "std::iter::Iterator::next@heap@eff")
 (sames ("<std::fs::ReadDir as std::iter::Iterator>::next@heap") "std::iter::Iterator::next@heap@eff")

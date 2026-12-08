@@ -773,7 +773,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       match n with
       | none => refuse "rvalue:closure-env" "closure body not found"
       | some n =>
-        let ts ← gargsTr x.t 64 (args.take n)
+        let ts ← closureTargsTr x.t 64 (args.take n)
         let envTys ← ops.mapM (fun o => do valTyIx x.t 64 (← opTy x o))
         let env : B := match es with
           | [] => B.lit (.lit .unit)

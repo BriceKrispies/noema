@@ -35,6 +35,8 @@ ASS = '(lam ((s str)) s)'
 for i, s in enumerate(PATHS):
     rp = f'std::path::Path::new({rq(s)})'
     raw(f'path.parent#{i}', OPT_PB.format(f'("{ID("parent")}" {P(s)})'), f'{rp}.parent(){RS_OPT}')
+    raw(f'path.ancestors#{i}', f'(arr.map (h.collect_vec ("{ID("ancestors")}" {P(s)})) h.pb_str)',
+        f'{rp}.ancestors().map(|q| q.to_str().unwrap().to_string()).collect::<Vec<_>>()')
     raw(f'path.file_name#{i}', f'("{ID("file_name")}" {P(s)})', f'{rp}.file_name(){RS_OPT}')
     raw(f'path.file_stem#{i}', f'("{ID("file_stem")}" {P(s)})', f'{rp}.file_stem(){RS_OPT}')
     raw(f'path.extension#{i}', f'("{ID("extension")}" {P(s)})', f'{rp}.extension(){RS_OPT}')

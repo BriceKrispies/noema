@@ -357,6 +357,14 @@ structure HeapOp where
   op : String
   ty : Option String := none
 
+/-- The items that read the stated inputs (`plugins/rust/std/models/89b_inputs.nm`; owner decision 2026-12-07): the
+read-only part of the heap.  A body that calls one threads the heap, and the item's model takes the heap's `Inputs`
+last. -/
+def inputItem? (display : String) : Bool :=
+  display == "std::env::var" || display == "std::env::var_os" || display == "std::env::current_dir" ||
+  display == "std::fs::canonicalize" || display == "std::thread::available_parallelism" ||
+  display == "std::time::Instant::now"
+
 /-- The standard items that act on the heap: by readable path (see `Heap.lean`). -/
 def heapOp? (display : String) : Option HeapOp :=
   let h := fun (k o : String) => some { kind := k, op := o : HeapOp }
@@ -625,7 +633,7 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
         | .item d _ =>
           match cv.defs[d]? with
           | some di =>
-            if di.cls == 2 || di.cls == 3 then ((heapOp? di.display).isSome, [])
+            if di.cls == 2 || di.cls == 3 then ((heapOp? di.display).isSome || inputItem? di.display, [])
             else if di.cls == 0 || di.cls == 1 then (false, [di.path]) else (false, [])
           | none => (false, [])
         | .closure =>

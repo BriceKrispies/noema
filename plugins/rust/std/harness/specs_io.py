@@ -42,6 +42,7 @@ for i, t in enumerate(TARGETS):
     rp = rq(t)
     raw(f'fs.read_to_string#{i}', f'(case ("std::fs::read_to_string" {ASP} {P(t)}) (Ok (s) (Some s)) (Err (e) (None)))',
         f'std::fs::read_to_string({rp}).ok()')
+    raw(f'fs.read#{i}', f'(case ("std::fs::read" {ASP} {P(t)}) (Ok (s) (Some s)) (Err (e) (None)))', f'std::fs::read({rp}).ok()')
     raw(f'fs.metadata#{i}', META_NM.format(f='std::fs::metadata', a=ASP, p=P(t)), META_RS.format(f='std::fs::metadata', p=rp))
     raw(f'fs.symlink_metadata#{i}', META_NM.format(f='std::fs::symlink_metadata', a=ASP, p=P(t)),
         META_RS.format(f='std::fs::symlink_metadata', p=rp))

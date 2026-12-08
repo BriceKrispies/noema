@@ -163,6 +163,13 @@ takes the cell value, its arguments (a `unit` when there are none) and the heap.
 messages (`already borrowed: BorrowMutError`, `already mutably borrowed: BorrowError`); a locked mutex fails with
 `deadlock`. Atomic operations take an `Ordering` argument. Models must not produce or consume these types.
 
+The heap's last field is the run's stated inputs (`rust.std.h.Inputs`, `plugins/rust/std/models/89b_inputs.nm`; owner
+decision 2026-12-07): the environment, the working directory, the canonical form of each path, the worker count, the
+clock. Nothing writes it. `rust.heap.start inputs` is the heap a run begins with; `rust.heap.empty` has no inputs stated
+(the agreement harnesses); `rust.heap.inputs h` reads the field. A call of an input item (`World.inputItem?`:
+`env::var`, `var_os`, `current_dir`, `fs::canonicalize`, `thread::available_parallelism`, `Instant::now`) makes its body
+thread the heap and passes its model `rust.heap.inputs h` after the item's own arguments; the heap comes back unchanged.
+
 ## Trait objects
 
 `dyn Fn*` is the arrow (a cast of a closure to it is the identity). Any other `dyn K` is `rust.dyn.<key>`, a closed

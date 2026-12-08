@@ -37,6 +37,10 @@
   (lam (b i acc) (if (int.lt i (bytes.len b)) (h.bytes_arr b (+ i 1) (arr.push acc (bytes.get.u8 b i))) acc)))
 
 ;; `fs::read_to_string`: the whole file, which must be UTF-8
+(def "std::fs::read" fs.read (P) (->e ("host.file.read") (-> P PathBuf) P (Result (array u8) IoError))
+  (lam (d p) (let o (perform "host.file.read" (FileReadMk (h.pb_str (d p)) 0 0u64 0u64 18446744073709551615u64))
+    (case o (FileOutMk (st os data)
+      (if (int.eq st 0) (Ok (h.bytes_arr data 0 (arr.empty u8))) (Err (h.io_err o))))))))
 (def "std::fs::read_to_string" fs.read_to_string (P) (->e ("host.file.read") (-> P PathBuf) P (Result str IoError))
   (lam (d p) (let o (perform "host.file.read" (FileReadMk (h.pb_str (d p)) 0 0u64 0u64 18446744073709551615u64))
     (case o (FileOutMk (st os data)

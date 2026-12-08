@@ -354,4 +354,7 @@ NMIR reach: refused 833 to 826. What is still refused on the hashing path:
 - A standard-library model given an effectful closure uses its `@eff` variant, which `harness/lift.py` generates with
   the program's full effect list; a function with fewer effects is wrapped up to that list where it is passed.
 - The stated inputs (environment variables, the working directory, the canonicalize map, `available_parallelism`, the
-  clocks) are a read-only part of the threaded heap.
+  clocks) are a read-only part of the threaded heap. Implemented: the heap's last field is an `Inputs` value (`plugins/rust/std/models/89b_inputs.nm`), and the
+  items that read an input take it as their last argument (`plugins/rust/translate/NAMING.md`, "Heap threading").
+  Environment names are compared without ASCII case, as Windows compares them; `env::var` and `var_os` agree with
+  std on that (`harness/specs_inputs.py`). A path missing from the canonicalize map is not found (os error 2).

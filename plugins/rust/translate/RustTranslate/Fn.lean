@@ -505,14 +505,14 @@ structure Plan where
 /-- The code of the closure `d` over `args`: its definition at the type arguments of its parent. -/
 def closureCode (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
-  let n := match x.t.w.body.get? di.path with
+  let n : Option Nat := match x.t.w.body.get? di.path with
     | some l => ((x.t.w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?).map
-        fun b => b.generics.parentCount + b.generics.params.length)
+        fun (b : Body) => b.generics.parentCount + b.generics.params.length)
     | none => none
   match n with
   | none => refuse "rvalue:closure-env" "closure body not found"
   | some n =>
-    let ts ← gargsTr x.t 64 (args.take n)
+    let ts ← closureTargsTr x.t 64 (args.take n)
     pure (B.ref (defName di) ts)
 
 /-- The `FnMut`-bounded parameters of a callee, by argument position: the callee is a body of the workspace or has a
@@ -1612,6 +1612,13 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
             | none => refuse "call:typenum-length" (di.path ++ " at " ++ showTy x.t 6 n)
           | _ => refuse "call:typenum-length" di.path
         | none => pure (es, atys)
+      -- an item that reads the stated inputs: its model takes the heap's `Inputs` last, and the heap is not changed
+      if inputItem? di.display then
+        let some hl := x.hLoc | refuse "call:heap-unthreaded" di.path
+        let inp := B.app (B.ref "rust.heap.inputs" []) (B.var hl)
+        match ← modelCall x di (atys ++ [inputsTy]) destTy (es ++ [inp]) "" targs with
+        | some e => return plain e
+        | none => refuse "call:model-mismatch" (di.path ++ ": the stated input's model")
       let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es sfx targs else pure none
       match viaModel with
       | some e => pure (plain e)

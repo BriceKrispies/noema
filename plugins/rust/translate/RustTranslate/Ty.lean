@@ -67,6 +67,8 @@ uses a cell (docs/design/rust-memory-model.md). -/
 def dynName (key : String) : String := "rust.dyn." ++ key
 def heapName : String := "rust.heap"
 def heapTy : NTy := .adt heapName []
+/-- The stated inputs, the heap's last field (`89b_inputs.nm`). -/
+def inputsTy : NTy := .adt "rust.std.h.Inputs" []
 
 def NTy.tuple (ts : List NTy) : NTy :=
   match ts with
@@ -521,6 +523,19 @@ def gargsTr (c : TCtx) (fuel : Nat) : List GArg → Tr (List NTy)
       | _ => pure .unit
     let r ← gargsTr c fuel as
     pure (x :: r)
+/-- The type arguments of a closure's code: its parent's then its own.  The closure's copy of an `FnMut`/`FnOnce`
+parameter of its parent is that parameter's state, as in the parent (`tyTr`: the parameter's value is the pair of its
+code and its state; the type parameter is the state). -/
+def closureTargsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr (List NTy) :=
+  args.mapM fun (g : GArg) => (match g with
+    | GArg.ty t => match c.cv.tys[t]? with
+      | some (.param i _) =>
+        match c.fnBounds.find? (fun bd => bd.param == i) with
+        | some bd => if bd.kind != 0 && bd.kind != 9 then pure (Noema.Ty.tvar i) else tyTr c fuel t
+        | none => tyTr c fuel t
+      | _ => tyTr c fuel t
+    | _ => pure Noema.Ty.unit : Tr NTy)
+
 /-- The tuple of the captured values of a closure type. -/
 def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
   match closureUpvars? c args with
@@ -704,6 +719,11 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     -- `PathBuf`, whose order and equality are component-wise; `OsStr` and `OsString` are `str`
     | "std::path::Path" | "std::path::PathBuf" | "std::path::Display" => pure (some (.adt "rust.std.std::path::PathBuf" []))
     | "std::ffi::os_str::OsStr" | "std::ffi::os_str::OsString" => pure (some .str)
+    -- an `Instant` is the stated clock reading (`89b_inputs.nm`); a `NonZero<T>` is its `T`
+    | "std::time::Instant" => pure (some .u64)
+    -- `Ancestors` is the iterator of the path and its parents (`88_path.nm`)
+    | "std::path::Ancestors" | "std::env::SplitPaths" => pure (some (.adt "rust.std.h.Iter" [.adt "rust.std.std::path::PathBuf" []]))
+    | "core::num::nonzero::NonZero" => do pure (some (← tr 0))
     -- `ReadDir` is the iterator of the entries (`89_io.nm`)
     | "std::fs::ReadDir" => pure (some (.adt "rust.std.h.Iter" [.adt "rust.std.core::result::Result"
         [.adt "rust.std.std::fs::DirEntry" [], .adt "rust.std.std::io::error::Error" []]]))
