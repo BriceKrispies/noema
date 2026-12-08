@@ -93,7 +93,7 @@ def toNumberBody : Expr :=
     , fZero                                                 -- null
     , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
     , .var 0                                                -- num x
-    , .fail .f64 "js.todo.string-to-number" ]            -- str s: a runtime refusal
+    , .fail .f64 "js.refused.string-to-number" ]            -- str s: a runtime refusal
 
 /-- `ToBoolean` on a binary64 value held at index 0: false for `+0`, `-0` and NaN. -/
 def truthyNumBody : Expr :=
@@ -106,7 +106,7 @@ def truthyValBody : Expr :=
     , boolLit false
     , .var 0
     , .app (.ref "js.lib.truthyNum" []) (.var 0)
-    , .fail .bool "js.todo.string-truthiness" ]
+    , .fail .bool "js.refused.string-truthiness" ]
 
 /-- The definition `fn dom [] cod body` of a one-argument library function. -/
 def unaryDef (dom cod : Ty) (body : Expr) : DefDecl :=

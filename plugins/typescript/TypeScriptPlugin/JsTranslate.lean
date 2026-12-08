@@ -11,11 +11,10 @@ provisionally): the typed subset of `corpus/web`, translated from the ts-checked
 `js.Value` model (`TypeScriptPlugin.JsLib`). Every construct is one of three things:
 
 * translated, by a rule of dialect `ts-checked` (the rule ids are in `TypeScriptPlugin.L2.dialect`);
-* `js.refused.<name>`: refused by the owner-level decisions the synthesis recommends now (`eval`, the `Function`
-  constructor, `with`, `Intl`, `Date.parse` of non-ISO text, `WeakRef`, shared memory), with its location, never an
-  approximation;
-* `js.todo.<name>`: in the language but outside this increment (loops, calls to unit functions, `%`, ...). A todo is not
-  a decision; it is listed in the coverage report and is the next increment's work.
+* `js.refused.<name>`: refused by name, with its location, never an approximation. Every refusal name is listed in
+  `plugins/typescript/FORMAT.md` with its reason: the owner-level ones (`eval`, the `Function` constructor, `with`,
+  `Intl`, `Date.parse` of non-ISO text, `WeakRef`, shared memory) and the ones outside this increment (loops,
+  completions, async, records, and so on), which the coverage report counts as the next work.
 
 A function is translated as a whole or refused as a whole: the first refusal names it (`Outcome`).
 
@@ -53,7 +52,7 @@ def kebab (s : String) : String :=
     else String.singleton p.2)
 
 /-- The name of a construct outside the increment. -/
-def todoOf (kind : String) : String := "js.todo." ++ kebab kind
+def todoOf (kind : String) : String := "js.refused." ++ kebab kind
 
 /-- The environment: a symbol (`0` for the closure slot) and its static shape, innermost first. -/
 abbrev Env := List (Nat × Sh)
@@ -68,7 +67,7 @@ def lookupVar (env : Env) (sym : Nat) : Option (Nat × Sh) :=
 def nodeAt (t : Tree) (id : Nat) : TR NodeRec :=
   match t.node? id with
   | some n => .ok n
-  | none => refuse "js.todo.missing-node" id
+  | none => refuse "js.refused.missing-node" id
 
 /-- The children that are not type-level syntax. -/
 def valueKids (t : Tree) (id : Nat) : List NodeRec :=
@@ -81,7 +80,7 @@ def toNum (e : Expr) (sh : Sh) (node : Nat) : TR Expr :=
   | .num => .ok e
   | .val => .ok (.app (.ref "js.lib.toNumber" []) e)
   | .bool => .ok (.ite e fOne fZero)
-  | .str => refuse "js.todo.string-to-number" node
+  | .str => refuse "js.refused.string-to-number" node
 
 def toVal (e : Expr) (sh : Sh) : Expr :=
   match sh with
@@ -95,17 +94,17 @@ def truthy (e : Expr) (sh : Sh) (node : Nat) : TR Expr :=
   | .bool => .ok e
   | .num => .ok (.app (.ref "js.lib.truthyNum" []) e)
   | .val => .ok (.app (.ref "js.lib.truthyVal" []) e)
-  | .str => refuse "js.todo.string-truthiness" node
+  | .str => refuse "js.refused.string-truthiness" node
 
 /-! ## Numeric literals and constant tables -/
 
 def numberLit (t : Tree) (n : NodeRec) : TR Expr :=
   match t.literal? n.id with
-  | none => refuse "js.todo.literal-text" n.id
+  | none => refuse "js.refused.literal-text" n.id
   | some u =>
     match JsNum.literalBits (unitsStr u) with
     | some bits => .ok (f64 bits)
-    | none => refuse "js.todo.literal-range" n.id
+    | none => refuse "js.refused.literal-range" n.id
 
 /-- A property name that is a canonical array index: `0`, or digits with no leading zero. -/
 def canonicalIndex (s : String) : Bool :=
@@ -121,22 +120,22 @@ def tableObj? (t : Tree) (sym : Nat) : Option NodeRec :=
 def tableEntries (t : Tree) : List NodeRec → TR (List (UInt64 × Expr))
   | [] => .ok []
   | p :: ps =>
-    if p.kind != "PropertyAssignment" then refuse "js.todo.object-member" p.id
+    if p.kind != "PropertyAssignment" then refuse "js.refused.object-member" p.id
     else
       match t.children p.id with
       | [k, v] =>
-        if k.kind != "NumericLiteral" then refuse "js.todo.object-key" k.id
+        if k.kind != "NumericLiteral" then refuse "js.refused.object-key" k.id
         else
           match t.literal? k.id with
-          | none => refuse "js.todo.object-key" k.id
+          | none => refuse "js.refused.object-key" k.id
           | some ku =>
             let ks := unitsStr ku
-            if !canonicalIndex ks then refuse "js.todo.object-key" k.id
+            if !canonicalIndex ks then refuse "js.refused.object-key" k.id
             else
               match JsNum.literalBits ks with
-              | none => refuse "js.todo.object-key" k.id
+              | none => refuse "js.refused.object-key" k.id
               | some kb =>
-                if v.kind != "NumericLiteral" then refuse "js.todo.table-value" v.id
+                if v.kind != "NumericLiteral" then refuse "js.refused.table-value" v.id
                 else
                   match numberLit t v with
                   | .error e => .error e
@@ -144,14 +143,14 @@ def tableEntries (t : Tree) : List NodeRec → TR (List (UInt64 × Expr))
                     match tableEntries t ps with
                     | .error e => .error e
                     | .ok rest => .ok ((kb, ve) :: rest)
-      | _ => refuse "js.todo.object-member" p.id
+      | _ => refuse "js.refused.object-member" p.id
 
 /-- `T[k]` on a table: a key that is a number matches by value (the canonical index is its own `ToString`); a key that
 is a string is a named runtime todo; `undefined`, `null` and booleans name no key. -/
 def tableLookup (entries : List (UInt64 × Expr)) (keyV : Expr) : Expr :=
   let chain := entries.foldr (fun (p : UInt64 × Expr) acc =>
     Expr.ite (fCmp .eq (.var 0) (f64 p.1)) (numV p.2) acc) undefV
-  .letE keyV (.case (.var 0) [undefV, undefV, undefV, chain, .fail valueTy "js.todo.string-key-lookup"])
+  .letE keyV (.case (.var 0) [undefV, undefV, undefV, chain, .fail valueTy "js.refused.string-key-lookup"])
 
 /-! ## Expressions -/
 
@@ -170,7 +169,7 @@ def isMathCall (t : Tree) (env : Env) (obj name : NodeRec) : Option String :=
 mutual
 /-- An expression, translated under `env`. `fuel` bounds the depth (the tree is finite). -/
 def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
-  | 0, id => refuse "js.todo.depth" id
+  | 0, id => refuse "js.refused.depth" id
   | fuel + 1, id => do
     let n ← nodeAt t id
     let kids := t.children id
@@ -179,7 +178,7 @@ def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
     | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
       match t.literal? id with
       | some u => return (.lit (.bytes (JsNum.unitsLE u)), .str)
-      | none => refuse "js.todo.literal-text" id
+      | none => refuse "js.refused.literal-text" id
     | "TrueKeyword" => return (boolLit true, .bool)
     | "FalseKeyword" => return (boolLit false, .bool)
     | "NullKeyword" => return (nullV, .val)
@@ -188,27 +187,27 @@ def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
       | some (i, sh) => return (.var i, sh)
       | none =>
         if t.symName n.sym == "undefined" then return (undefV, .val)
-        else refuse "js.todo.free-identifier" id
+        else refuse "js.refused.free-identifier" id
     | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression"
     | "TypeAssertionExpression" =>
       match kids with
       | e :: _ => expr t env fuel e.id
-      | [] => refuse "js.todo.empty-wrapper" id
+      | [] => refuse "js.refused.empty-wrapper" id
     | "PrefixUnaryExpression" =>
       match kids with
       | [a] =>
         let (ae, ash) ← expr t env fuel a.id
         if unitAt t n 0 == unitAt t n 1 && (unitAt t n 0 == some (UInt16.ofNat 45) || unitAt t n 0 == some (UInt16.ofNat 43)) then
-          refuse "js.todo.increment" id
+          refuse "js.refused.increment" id
         else
           match unitAt t n 0 with
           | some c =>
             if c == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
             else if c == UInt16.ofNat 43 then return (← toNum ae ash id, .num)
             else if c == UInt16.ofNat 33 then return (boolNot (← truthy ae ash id), .bool)
-            else refuse "js.todo.prefix-operator" id
-          | none => refuse "js.todo.prefix-operator" id
-      | _ => refuse "js.todo.prefix-operator" id
+            else refuse "js.refused.prefix-operator" id
+          | none => refuse "js.refused.prefix-operator" id
+      | _ => refuse "js.refused.prefix-operator" id
     | "BinaryExpression" =>
       match kids with
       | [l, op, r] =>
@@ -218,7 +217,7 @@ def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
           let (le, lsh) ← expr t env fuel l.id
           let (re, rsh) ← expr t env fuel r.id
           binary op.kind le lsh re rsh id
-      | _ => refuse "js.todo.binary-shape" id
+      | _ => refuse "js.refused.binary-shape" id
     | "ConditionalExpression" =>
       match kids with
       | [c, _, a, _, b] =>
@@ -228,7 +227,7 @@ def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
         let (be, bsh) ← expr t env fuel b.id
         if ash == bsh then return (.ite cond ae be, ash)
         else return (.ite cond (toVal ae ash) (toVal be bsh), .val)
-      | _ => refuse "js.todo.conditional-shape" id
+      | _ => refuse "js.refused.conditional-shape" id
     | "CallExpression" =>
       match kids with
       | callee :: args0 =>
@@ -248,32 +247,32 @@ def expr (t : Tree) (env : Env) : Nat → Nat → TR (Expr × Sh)
                 | "ceil" => return (.app (.ref "js.lib.ceil" []) v, .num)
                 | "round" => return (.app (.ref "js.lib.round" []) v, .num)
                 | "abs" => return (fAbs v, .num)
-                | _ => refuse "js.todo.math-builtin" id
-              | _ => refuse "js.todo.call-arity" id
-            | none => refuse "js.todo.builtin-call" id
-          | _ => refuse "js.todo.call-expression" id
-        | "Identifier" => refuse "js.todo.call-direct" id
-        | _ => refuse "js.todo.call-expression" id
-      | [] => refuse "js.todo.call-expression" id
+                | _ => refuse "js.refused.math-builtin" id
+              | _ => refuse "js.refused.call-arity" id
+            | none => refuse "js.refused.builtin-call" id
+          | _ => refuse "js.refused.call-expression" id
+        | "Identifier" => refuse "js.refused.call-direct" id
+        | _ => refuse "js.refused.call-expression" id
+      | [] => refuse "js.refused.call-expression" id
     | "ElementAccessExpression" =>
       match kids with
       | [o, k] =>
-        if o.kind != "Identifier" then refuse "js.todo.member-dynamic" id
-        else if (lookupVar env o.sym).isSome then refuse "js.todo.member-dynamic" id
+        if o.kind != "Identifier" then refuse "js.refused.member-dynamic" id
+        else if (lookupVar env o.sym).isSome then refuse "js.refused.member-dynamic" id
         else
           match tableObj? t o.sym with
-          | none => refuse "js.todo.member-dynamic" id
+          | none => refuse "js.refused.member-dynamic" id
           | some obj =>
             let entries ← tableEntries t (t.children obj.id)
             let (ke, ksh) ← expr t env fuel k.id
             return (tableLookup entries (toVal ke ksh), .val)
-      | _ => refuse "js.todo.member-dynamic" id
+      | _ => refuse "js.refused.member-dynamic" id
     | k => refuse (todoOf k) id
 
 /-- `a && b` and `a || b`: when both sides are booleans, the boolean connective; otherwise the value of the side that
 decides, bound once. -/
 def logical (t : Tree) (env : Env) : Nat → Bool → NodeRec → NodeRec → Nat → TR (Expr × Sh)
-  | 0, _, _, _, id => refuse "js.todo.depth" id
+  | 0, _, _, _, id => refuse "js.refused.depth" id
   | fuel + 1, isAnd, l, r, _ => do
     let (le, lsh) ← expr t env fuel l.id
     if lsh == .bool then
@@ -294,7 +293,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     let b ← toNum re rsh id
     return (fBin o a b, .num)
   let cmp (c : NumCmp) : TR (Expr × Sh) := do
-    if lsh == .str && rsh == .str then refuse "js.todo.string-compare" id
+    if lsh == .str && rsh == .str then refuse "js.refused.string-compare" id
     else
       let a ← toNum le lsh id
       let b ← toNum re rsh id
@@ -303,11 +302,11 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "PlusToken" =>
     if lsh == .num && rsh == .num then .ok (fBin .add le re, .num)
     else if lsh == .str && rsh == .str then .ok (.prim .bytesConcat [le, re], .str)
-    else refuse "js.todo.plus-mixed" id
+    else refuse "js.refused.plus-mixed" id
   | "MinusToken" => arith .sub
   | "AsteriskToken" => arith .mul
   | "SlashToken" => arith .div
-  | "PercentToken" => refuse "js.todo.remainder" id
+  | "PercentToken" => refuse "js.refused.remainder" id
   | "LessThanToken" => cmp .lt
   | "LessThanEqualsToken" => cmp .le
   | "GreaterThanToken" => cmp .gt
@@ -315,14 +314,14 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "EqualsEqualsEqualsToken" =>
     if lsh == .num && rsh == .num then .ok (fCmp .eq le re, .bool)
     else if lsh == .bool && rsh == .bool then .ok (.prim .boolEq [le, re], .bool)
-    else refuse "js.todo.strict-equality-value" id
+    else refuse "js.refused.strict-equality-value" id
   | "ExclamationEqualsEqualsToken" =>
     if lsh == .num && rsh == .num then .ok (fCmp .ne le re, .bool)
     else if lsh == .bool && rsh == .bool then .ok (boolNot (.prim .boolEq [le, re]), .bool)
-    else refuse "js.todo.strict-equality-value" id
-  | "EqualsEqualsToken" | "ExclamationEqualsToken" => refuse "js.todo.loose-equality" id
-  | "EqualsToken" => refuse "js.todo.assignment" id
-  | _ => refuse "js.todo.binary-operator" id
+    else refuse "js.refused.strict-equality-value" id
+  | "EqualsEqualsToken" | "ExclamationEqualsToken" => refuse "js.refused.loose-equality" id
+  | "EqualsToken" => refuse "js.refused.assignment" id
+  | _ => refuse "js.refused.binary-operator" id
 end
 
 /-! ## Statements -/
@@ -349,7 +348,7 @@ def endsRet (t : Tree) : Nat → List NodeRec → Bool
 mutual
 /-- A statement list, as the value the function returns. A `return` ends the list; falling off the end is `undefined`. -/
 def stmts (t : Tree) (env : Env) : Nat → List NodeRec → TR Expr
-  | 0, _ => refuse "js.todo.depth" 0
+  | 0, _ => refuse "js.refused.depth" 0
   | _, [] => .ok undefV
   | fuel + 1, s :: rest =>
     match s.kind with
@@ -362,7 +361,7 @@ def stmts (t : Tree) (env : Env) : Nat → List NodeRec → TR Expr
     | "VariableStatement" =>
       match valueKids t s.id with
       | [dl] => declChain t env fuel (valueKids t dl.id) rest
-      | _ => refuse "js.todo.declaration-shape" s.id
+      | _ => refuse "js.refused.declaration-shape" s.id
     | "IfStatement" =>
       match t.children s.id with
       | c :: th :: el => do
@@ -374,15 +373,15 @@ def stmts (t : Tree) (env : Env) : Nat → List NodeRec → TR Expr
             let thenE ← stmts t env fuel (stmtList t th)
             let afterE ← stmts t env fuel rest
             return .ite cond thenE afterE
-          else refuse "js.todo.if-fallthrough" s.id
+          else refuse "js.refused.if-fallthrough" s.id
         | [e] =>
           if endsRet t fuel (stmtList t th) && endsRet t fuel (stmtList t e) then
             let thenE ← stmts t env fuel (stmtList t th)
             let elseE ← stmts t env fuel (stmtList t e)
             return .ite cond thenE elseE
-          else refuse "js.todo.if-fallthrough" s.id
-        | _ => refuse "js.todo.if-shape" s.id
-      | _ => refuse "js.todo.if-shape" s.id
+          else refuse "js.refused.if-fallthrough" s.id
+        | _ => refuse "js.refused.if-shape" s.id
+      | _ => refuse "js.refused.if-shape" s.id
     | "Block" => stmts t env fuel (t.children s.id ++ rest)
     | "EmptyStatement" => stmts t env fuel rest
     | k => refuse (todoOf k) s.id
@@ -390,19 +389,19 @@ def stmts (t : Tree) (env : Env) : Nat → List NodeRec → TR Expr
 /-- The declarations of one statement, in order, then the statements after it. A constant table binds nothing: it is
 read by element access. -/
 def declChain (t : Tree) (env : Env) : Nat → List NodeRec → List NodeRec → TR Expr
-  | 0, _, _ => refuse "js.todo.depth" 0
+  | 0, _, _ => refuse "js.refused.depth" 0
   | fuel + 1, [], rest => stmts t env fuel rest
   | fuel + 1, d :: ds, rest =>
     match valueKids t d.id with
     | [nm, ini] =>
-      if nm.kind != "Identifier" then refuse "js.todo.destructuring" d.id
+      if nm.kind != "Identifier" then refuse "js.refused.destructuring" d.id
       else if ini.kind == "ObjectLiteralExpression" then declChain t env fuel ds rest
       else do
         let (ee, esh) ← expr t env fuel ini.id
         let body ← declChain t ((nm.sym, esh) :: env) fuel ds rest
         return .letE ee body
-    | [_] => refuse "js.todo.uninitialized" d.id
-    | _ => refuse "js.todo.declaration-shape" d.id
+    | [_] => refuse "js.refused.uninitialized" d.id
+    | _ => refuse "js.refused.declaration-shape" d.id
 end
 
 /-! ## Functions -/
@@ -410,18 +409,19 @@ end
 /-- The symbol of a plain parameter (a name and no default, no rest marker, no pattern). -/
 def paramSym (t : Tree) (p : NodeRec) : TR Nat :=
   match valueKids t p.id with
-  | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then .ok nm.sym else refuse "js.todo.parameter-shape" p.id
-  | _ => refuse "js.todo.parameter-shape" p.id
+  | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then .ok nm.sym else refuse "js.refused.parameter-shape" p.id
+  | _ => refuse "js.refused.parameter-shape" p.id
 
 /-- The definition of a function declaration: a curried `fn` over `js.Value` arguments, returning a `js.Value`. -/
 def translateFn (t : Tree) (f : NodeRec) : TR DefDecl := do
   let kids := t.children f.id
-  if kids.any (·.kind == "AsteriskToken") then refuse "js.todo.generator" f.id
-  if kids.any (·.kind == "AsyncKeyword") then refuse "js.todo.async" f.id
+  if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
+  if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.async" f.id
   let params := kids.filter (·.kind == "Parameter")
-  if params.isEmpty then refuse "js.todo.nullary-function" f.id
-  let psyms ← params.mapM (paramSym t)
-  let some b := kids.find? (·.kind == "Block") | refuse "js.todo.overload" f.id
+  -- A function with no parameters takes one ignored `js.Value` (the agreement passes `undef`); symbol 0 is bound
+  -- but no identifier resolves to it (`lookupVar`).
+  let psyms ← if params.isEmpty then .ok [0] else params.mapM (paramSym t)
+  let some b := kids.find? (·.kind == "Block") | refuse "js.refused.overload" f.id
   let env : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let body ← stmts t env (t.nodes.size + 1) (t.children b.id)
   -- from the innermost argument out: each `fn` has as its codomain the type of the expression it wraps

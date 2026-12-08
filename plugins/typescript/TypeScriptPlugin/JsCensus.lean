@@ -6,7 +6,7 @@ import Noema.Layer2.Contract
 Two reports over one export:
 
 * the node census: every node of the checked program is either lexical or erased (no name), or it has a name from the
-  closed list: `js.refused.<name>` (refused by owner-level decision) or `js.todo.<kind>` (outside the increment). A
+  closed list: `js.refused.<name>` (refused by owner-level decision) or `js.refused.<kind>` (outside the increment). A
   node that is a construct of the subset is named by its translation, below.
 * the construct census: each top-level function declaration and class declaration of the checked program is a
   construct of dialect `ts-checked`. Its translation is `Defined` (a kernel definition) or `Refused` with the name of
@@ -64,10 +64,10 @@ def censusName (t : Tree) (n : NodeRec) : Option String :=
   match permanentName t n with
   | some name => some name
   | none =>
-    if n.kind == "RegularExpressionLiteral" then some "js.todo.regexp"
-    else if n.kind == "Decorator" then some "js.todo.decorator"
+    if n.kind == "RegularExpressionLiteral" then some "js.refused.regexp"
+    else if n.kind == "Decorator" then some "js.refused.decorator"
     else if n.kind == "ExpressionWithTypeArguments" && (t.children n.id).any (fun c => c.kind == "Identifier" && t.symName c.sym == "HTMLElement") then
-      some "js.todo.host-subclass"
+      some "js.refused.host-subclass"
     else
       match classOf n.kind with
       | .lexical => none
@@ -92,10 +92,10 @@ def translateConstruct (t : Tree) (c : Construct) : Except Refusal DefDecl :=
   if c.node.kind == "FunctionDeclaration" then translateFn t c.node
   else
     let kids := t.children c.node.id
-    if kids.any (·.kind == "Decorator") then .error ⟨"js.todo.decorator", c.node.id⟩
+    if kids.any (·.kind == "Decorator") then .error ⟨"js.refused.decorator", c.node.id⟩
     else if (t.children c.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => i.kind == "Identifier" && t.symName i.sym == "HTMLElement"))) then
-      .error ⟨"js.todo.host-subclass", c.node.id⟩
-    else .error ⟨"js.todo.class-declaration", c.node.id⟩
+      .error ⟨"js.refused.host-subclass", c.node.id⟩
+    else .error ⟨"js.refused.class-declaration", c.node.id⟩
 
 /-- The `l2.up` value of a construct. -/
 def upOf (c : Construct) (r : Except Refusal DefDecl) : Translation :=
