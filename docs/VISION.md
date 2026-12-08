@@ -154,6 +154,13 @@ shape:
   programs (the renderer, the bake tools) are made in the store, not in the nyn codebase. Every nyn source is
   ingested at both fidelity levels (WG-6469), the world bake is reproduced from the store (WG-6470), and at
   cut-over nothing in Noema reads, builds or runs the nyn codebase any more (WG-6471).
+- **Authoring a new system in a mainstream language (owner decision, 2026-12-07, WG-6584).** A new
+  application built with Noema may be written in a language Noema already ingests at both fidelity levels,
+  first Rust: its source is ingested (layer 1 text, layer 2 borrow-checked MIR, layer 3 definitions), checked,
+  queried and changed through the store, and changes are printed back into Rust in the language's own style.
+  The Rust that ships is the layer-1 source printed back byte for byte. The translator's refusals are the
+  application's coding rules, reported by the census. The first user is Eidovra (WG-6579). A native Noema
+  surface syntax may come later; it is not started.
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.
