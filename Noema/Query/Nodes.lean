@@ -1,4 +1,5 @@
 import Noema.Query.Link
+import Std.Data.HashMap
 /-!
 # The nodes of a stored tree (WG-6596)
 
@@ -77,5 +78,36 @@ def nodeText (t : Tree) (n : Node) : String := Id.run do
     | some it => b := b ++ it.text
     | none => pure ()
   return (String.fromUTF8? b).getD ""
+
+/-- A front end that reports a function's span as its header only (rustc's `def_span`) leaves the body outside the construct.
+`widen` gives a construct the extent of the smallest node of its file's tree that starts where the construct starts and holds
+its whole span: the item (header and body).  A start column may be counted from 0 (rustc) or 1 (tree-sitter).  A construct with no such node keeps its span. -/
+def widen (ns : Array Node) (c : Construct) : Construct := Id.run do
+  let le (a b : Nat × Nat) : Bool := a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)
+  let mut best : Option Node := none
+  for n in ns do
+    if !n.gap && n.sl == c.sl && (n.sc == c.sc || n.sc == c.sc + 1) && le (c.el, c.ec) (n.el, n.ec) then
+      match best with
+      | none => best := some n
+      | some b => if le (n.el, n.ec) (b.el, b.ec) && (n.el, n.ec) != (b.el, b.ec) then best := some n
+  match best with
+  | some b => return { c with el := b.el, ec := b.ec }
+  | none => return c
+
+/-- The constructs of an index widened to their layer-1 items; `treeOf path` is the stored tree of a file. -/
+def Index.widened (ix : Index) (treeOf : String → Option (Tree)) : Index := Id.run do
+  let mut cache : Std.HashMap String (Array Node) := {}
+  let mut cs : Array Construct := #[]
+  for c in ix.constructs do
+    if c.file.isEmpty then cs := cs.push c
+    else
+      let ns ← match cache.get? c.file with
+        | some ns => pure ns
+        | none =>
+          let ns := match treeOf c.file with | some t => nodes #[] t | none => #[]
+          cache := cache.insert c.file ns
+          pure ns
+      cs := cs.push (widen ns c)
+  return { ix with constructs := cs }
 
 end Noema.Query

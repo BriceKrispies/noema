@@ -42,7 +42,7 @@ def dedup (xs : List String) : List String :=
   sortStrings xs |>.foldl (fun acc s => if acc.getLast? == some s then acc else acc ++ [s]) []
 
 def whereIs (c : Construct) : String :=
-  if c.file.isEmpty then s!"unlinked: {c.reason}" else s!"{c.file}:{c.sl}:{c.sc}"
+  if c.file.isEmpty then s!"unlinked: {c.reason}" else s!"{c.file}:{c.sl}:{c.sc}-{c.el}:{c.ec}"
 
 /-- Whether an unknown's hint can reach the entity `names` (patterns `a;b`, `prefix*`; empty means anything of `dialect`). -/
 def hintReaches (hint srcDialect : String) (names : List String) (dialects : List String) : Bool :=

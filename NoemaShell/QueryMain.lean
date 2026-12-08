@@ -48,7 +48,8 @@ def commitFacts (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   let hooks := dbHooks db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let ix := Index.ofEntries snap.entries
+  let ix := (Index.ofEntries snap.entries).widened fun p =>
+    (valueOf? snap (fileId c.repo p)).bind dataToTree
   let mut facts : Array Fact := #[]
   let mut bad : Array String := #[]
   for f in c.rest.drop 1 do

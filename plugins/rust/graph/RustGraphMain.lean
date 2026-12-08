@@ -1041,6 +1041,10 @@ def factsCmd (c : Cfg) : IO UInt32 := do
             let site := s!"{loc.lineLo}:{loc.colLo}-{loc.lineHi}:{loc.colHi}"
             match Edges.ofD e with
             | some ed =>
+              -- a closure or coroutine of this body (an `async fn` is a function returning its coroutine): the body runs it
+              for r in ed.refs do
+                if r.startsWith (key ++ "::{closure#") then
+                  out := out.push ("	".intercalate ["edge", "calls", s!"rust-mir:{key}", s!"rust-mir:{r}", "rustc-mir (closure or coroutine of the body)", path, site])
               for (callee, res, _, n) in ed.calls do
                 let isFnCallee := match entryOf es (itemId callee) with | some cv => isFn cv | none => false
                 let line (kind rel dst how : String) : String :=
