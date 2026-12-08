@@ -85,16 +85,6 @@ independence result itself is the theorem above.
 
 ## What the translation needs
 
-Translating `Pool::run`, `map_indexed` and `WorkCursor::take` onto these models (WG-6544's remaining criteria) needs:
-
-1. **A threaded body mode** in `plugins/rust/translate`. Bodies reachable from a spawned closure are translated to
-   `@thr` (continuation-passing) form; a call of `std::thread::scope` from direct-style code becomes
-   `std::thread::scope@main` with the schedule as an argument.
-2. **Generic cells.** `map_indexed`'s `OnceLock<T>` is refused as `type:cell-generic`. The chosen route is
-   monomorphisation at closed instantiations: option 1 of `docs/design/kernel-proposal-existential-cells.md`. It is
-   plugin-side and reversible.
-3. **Executor dispatch and range iteration.** `&dyn Executor` virtual calls and `Range::into_iter` are refused today.
-   This is WG-6519's work.
-
-Then the translated compiler must write the valley NMIR byte-identical at 1 and 4 workers. That needs the WG-6519
-build.
+The threaded body mode, generic cells and executor dispatch are WG-6545's, described in docs/design/rust-translation.md,
+"Threads". What is left is to show that the translated compiler writes the valley NMIR byte-identical at 1 and 4
+workers. That needs the WG-6519 build.
