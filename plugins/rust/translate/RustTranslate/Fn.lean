@@ -1027,6 +1027,8 @@ def rangeAsIter? (param arg : NTy) (e : B) : Option (B × NTy) :=
   | .adt "rust.std.h.Iter" _, some c => some c
   | .adt "rust.std.h.IterH" _, some (b, .adt _ [a]) =>
     some (B.app (B.ref "rust.std.h.iter_lift" [heapTy, a]) b, .adt "rust.std.h.IterH" [heapTy, a])
+  | .adt "rust.std.h.IterHE" _, some (b, .adt _ [a]) =>
+    some (B.app (B.ref "rust.std.h.iter_lift@eff" [heapTy, a]) b, .adt "rust.std.h.IterHE" [heapTy, a])
   | _, _ => none
 
 /-- A call of a standard-library item that has a model: the model's type arguments (found by matching the model's
@@ -1206,7 +1208,7 @@ def stateLam (cellGet cellSet : B) (idN : Nat) (code : B) (cloH : Bool) (its : L
   lam ((names.zip its') ++ [(hN, heapTy)])
 
 /-- A pure function as the heap-threading function a `@heap` model expects: `fun a.. hp => (f a.., hp)`. -/
-def wrapPure (e : B) (ty : NTy) : B :=
+def wrapPure (e : B) (ty : NTy) (effs : List String := []) : B :=
   let (ins, out) := uncurryTy ty
   let ins' := if ins.isEmpty then [Noema.Ty.unit] else ins
   let names := (List.range ins'.length).map (· + 3000231)
@@ -1216,7 +1218,9 @@ def wrapPure (e : B) (ty : NTy) : B :=
   let rec lam : List (Nat × NTy) → B
     | [] => body
     | (n, t) :: rest =>
-      B.fnNamed n t (match rest with | [] => NTy.tuple [out, heapTy] | _ => curryTy (rest.map (·.2)) (NTy.tuple [out, heapTy])) (lam rest)
+      match rest with
+      | [] => B.fnNamed n t (NTy.tuple [out, heapTy]) (lam rest) effs
+      | _ => B.fnNamed n t (curryTy (rest.map (·.2)) (NTy.tuple [out, heapTy]) effs) (lam rest)
   lam ((names.zip ins') ++ [(hN, heapTy)])
 
 /-- Allocate one cell per environment, threading the heap: `k` gets the ids and the heap after the last. -/
@@ -1318,10 +1322,10 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       | .arrow _ [] _ =>
         if isHC then pure () else
         match doms[d + k]? with
-        | some (.arrow _ [] (.arrow _ [] (.adt _ [_, _]))) =>
-          e := wrapPure e ty
+        | some (.arrow _ [] (.arrow _ _ (.adt _ [_, _]))) =>
+          e := wrapPure e ty effs
           let (ins, out) := uncurryTy ty
-          ty := curryTy ((if ins.isEmpty then [Noema.Ty.unit] else ins) ++ [heapTy]) (NTy.tuple [out, heapTy])
+          ty := curryTy ((if ins.isEmpty then [Noema.Ty.unit] else ins) ++ [heapTy]) (NTy.tuple [out, heapTy]) effs
         | _ => pure ()
       | _ => pure ()
       es := es ++ [e]
