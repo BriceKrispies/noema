@@ -16,6 +16,7 @@
 //
 // Nothing is written but the output file. Output is deterministic: no clock, no random order, sorted paths.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -65,7 +66,7 @@ namespace NoemaCsExport
             OperationKind.Argument, OperationKind.ArrayInitializer, OperationKind.Tuple,
             OperationKind.InstanceReference, OperationKind.MethodBody, OperationKind.ConstructorBody,
             OperationKind.Interpolation, OperationKind.InterpolatedString, OperationKind.Branch, OperationKind.Increment, OperationKind.Decrement, OperationKind.VariableInitializer,
-            OperationKind.Switch, OperationKind.SwitchCase, OperationKind.CaseClause,
+            OperationKind.Switch, OperationKind.SwitchCase, OperationKind.CaseClause, OperationKind.InterpolatedStringText,
             OperationKind.IsType, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.Empty,
         };
 
@@ -211,13 +212,38 @@ namespace NoemaCsExport
                 case int i: return "i:" + i.ToString(CultureInfo.InvariantCulture);
                 case bool b: return "b:" + (b ? "1" : "0");
                 case string[] arr: return "as:" + string.Join(",", arr.Select(Hex));
-                default: return "n:";
+                case IEnumerable seq when !(seq is string):
+                    return seq.Cast<object>().Any() ? "n:" : "as:";
+                default:
+                    // a SchemaGen object: its readable properties, by name, each encoded as a value (kernel `obj`)
+                    if (r != null && r.GetType().Namespace == "Quarry.SchemaGen")
+                    {
+                        var props = r.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                            .Where(p => p.CanRead).OrderBy(p => p.Name, StringComparer.Ordinal);
+                        return "r:" + string.Join("|", props.Select(p => p.Name + "=" + Enc(p.GetValue(r))));
+                    }
+                    return "n:";
             }
         }
 
         /// <summary>Calls a translated function of Quarry.SchemaGen by reflection (private members are reached).</summary>
         private static object Call(Assembly asm, string fn, string[] toks)
         {
+            if (fn == "At")
+                return Assembly.Load("Quarry.Abstractions").GetType("Quarry.Abstractions.MaintenanceNote", true)
+                    .GetMethod("At", BindingFlags.Public | BindingFlags.Static)
+                    .Invoke(null, toks.Select(Arg).ToArray());
+            if (fn == "SqlColumn.ctor" || fn == "SqlTable.ctor")
+            {
+                var args0 = toks.Select(t => t == "l:" ? null : Arg(t)).ToArray();
+                var colType0 = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
+                if (fn == "SqlColumn.ctor")
+                    return colType0.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) }).Invoke(args0);
+                var listType = typeof(List<>).MakeGenericType(colType0);
+                args0[1] = Activator.CreateInstance(listType);
+                return asm.GetType("Quarry.SchemaGen.SqlTable", true)
+                    .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0].Invoke(args0);
+            }
             var args = toks.Select(Arg).ToArray();
             if (fn == "ClrType")
             {

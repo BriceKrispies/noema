@@ -36,6 +36,7 @@ inductive E where
   | call (fn : String) (args : List E)
   | field (name : String) (e : E)
   | arrOf (xs : List E)
+  | toStr (e : E)
   deriving Inhabited
 
 /-- Statements. -/
@@ -49,12 +50,17 @@ inductive S where
   | cont
   | ret (e : E)
   | throw (e : E)
+  | setField (x : String) (field : String) (e : E)
   | skip
   deriving Inhabited
 
 abbrev Env := List (String × V)
 
 def lookupVar (env : Env) (x : String) : Option V := (env.find? (·.1 == x)).map (·.2)
+
+/-- Sets a field of an object's field list (a new field is added). -/
+def setFieldIn (fs : List (String × V)) (field : String) (v : V) : List (String × V) :=
+  if fs.any (·.1 == field) then fs.map (fun p => if p.1 == field then (field, v) else p) else fs ++ [(field, v)]
 
 def setVar (env : Env) (x : String) (v : V) : Env :=
   if env.any (·.1 == x) then env.map (fun p => if p.1 == x then (x, v) else p) else env ++ [(x, v)]
@@ -87,7 +93,7 @@ def hexByte (b : UInt8) : String :=
 
 def hexOf (s : String) : String := String.join (s.toUTF8.toList.map hexByte)
 
-def encV : V → String
+def encLeaf : V → String
   | .str s => "s:" ++ hexOf s
   | .chr c => "c:" ++ toString c
   | .int n => "i:" ++ toString n
@@ -96,6 +102,11 @@ def encV : V → String
   | .exn name => "x:" ++ name
   | .obj _ => "r:"
   | .unit => "n:"
+
+/-- The output encoding: an object's fields by name, each as a leaf value (the oracle's `Enc` of a SchemaGen object). -/
+def encV : V → String
+  | .obj fs => "r:" ++ "|".intercalate ((fs.toArray.qsort (fun a b => a.1 < b.1)).toList.map (fun p => p.1 ++ "=" ++ encLeaf p.2))
+  | v => encLeaf v
 
 /-- The constructor of a value, for messages. -/
 def vTag : V → String
@@ -189,6 +200,13 @@ def evalE (env : Env) : E → Except String V
           | none => .error s!"stuck:no field {name}"
       | v => .error s!"stuck:field of {vTag v}"
   | .arrOf xs => do pure (.arr (← xs.mapM (evalE env)))
+  | .toStr e => do
+      match ← evalE env e with
+      | .str s => pure (.str s)
+      | .chr c => pure (.str (chrOf c).toString)
+      | .int n => pure (.str (toString n))
+      | .bool b => pure (.str (if b then "True" else "False"))
+      | v => .error s!"stuck:string of {vTag v}" 
 
 /-- A statement's flow. `exc` is a thrown exception (the .NET type's name). -/
 inductive Flow where
@@ -205,6 +223,11 @@ def exec : Nat → Env → S → Except String (Flow × Env)
     match s with
     | .skip => .ok (.normal, env)
     | .assign x e => do pure (.normal, setVar env x (← evalE env e))
+    | .setField x field e => do
+        let v ← evalE env e
+        match lookupVar env x with
+        | some (.obj fs) => pure (.normal, setVar env x (.obj (setFieldIn fs field v)))
+        | _ => .error s!"stuck:field store on a non-object {x}" 
     | .brk => .ok (.brk, env)
     | .cont => .ok (.cont, env)
     | .ret e => do pure (.ret (← evalE env e), env)
@@ -271,6 +294,7 @@ def decodeTok (tok : String) : Except String V :=
       | some n => .ok (.chr n)
       | none => .error s!"bad char {tok}"
   | "b:" => .ok (.bool (v == "1"))
+  | "l:" => .ok (.arr [])
   | "a:" => if v.isEmpty then .ok (.arr []) else
       .ok (.arr (((String.splitOn v ",").map (fun n => V.chr (n.toNat?.getD 0)))))
   | _ => .error s!"bad token {tok}"
@@ -295,6 +319,7 @@ def mutE : E → E
   | .call fn args => .call fn (mutEs args)
   | .field n e => .field n (mutE e)
   | .arrOf xs => .arrOf (mutEs xs)
+  | .toStr e => .toStr (mutE e)
 def mutEs : List E → List E
   | [] => []
   | e :: rest => mutE e :: mutEs rest
@@ -311,6 +336,7 @@ def mutS : S → S
   | .cont => .cont
   | .ret e => .ret (mutE e)
   | .throw e => .throw (mutE e)
+  | .setField x f e => .setField x f (.bin "Add" (mutE e) (.lit (.str "#")))
   | .skip => .skip
 def mutSs : List S → List S
   | [] => []

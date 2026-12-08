@@ -96,7 +96,34 @@ def models():
     write("models.cases.tsv", rows)
 
 
+def maintenance_note():
+    texts = ["", "a", "Tool 3 fault", "text with spaces", "x]y[z"]
+    files = ["", "C:/dev/quarry/Program.cs", "Quarry.Service/Maintenance/MaintenanceRunner.cs", "a.cs"]
+    rows = []
+    for i, t in enumerate(texts):
+        for f in files:
+            rows.append([f"s:{hx(t)}", f"s:{hx(f)}", f"i:{RNG.randint(0, 900)}"])
+    write("At.cases.tsv", rows)
+
+
+def sql_column_ctor():
+    rows = []
+    for name, typ in [("id", "INTEGER"), ("name", "TEXT"), ("fee_rate", "REAL"), ("", ""), ("blob_x", "BLOB")]:
+        for nullable in (False, True):
+            rows.append([f"s:{hx(name)}", f"s:{hx(typ)}", "b:1" if nullable else "b:0"])
+    write("SqlColumn.ctor.cases.tsv", rows)
+
+
+def sql_table_ctor():
+    # the columns are an empty list (the members of a table are not in the oracle's token format yet)
+    rows = [[f"s:{hx(n)}", "l:"] for n in ["tools", "members", "", "audit_events"]]
+    write("SqlTable.ctor.cases.tsv", rows)
+
+
 clr_type()
 to_pascal()
 read_balanced()
+maintenance_note()
+sql_column_ctor()
+sql_table_ctor()
 models()

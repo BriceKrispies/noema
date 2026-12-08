@@ -124,7 +124,7 @@ def run : List String → IO UInt32
     IO.println "top refusals:"
     for (why, n) in top.take 25 do IO.println s!"  {n}  {why}"
     IO.println "refused members:"
-    for m in refused do IO.println s!"  {m}"
+    for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
   | _ => do
     IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"

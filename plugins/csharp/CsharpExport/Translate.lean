@@ -106,6 +106,22 @@ def tExpr : Nat → Node → Except String E
   match n.kind with
   | "Literal" => do pure (.lit (← literalOf n))
   | "LocalReference" | "ParameterReference" => pure (.var n.extra)
+  | "InstanceReference" => pure (.var "this")
+  | "InterpolatedString" => do
+      -- `$"..."`: the text parts and the holes, each hole converted to its string (invariant culture)
+      let parts ← n.kids.mapM fun k =>
+        if k.kind == "InterpolatedStringText" then
+          match k.kids with
+          | [l] => if l.kind == "Literal" then pure (.lit (.str l.extra)) else refuse "interpolated text shape"
+          | _ => refuse "interpolated text shape"
+        else if k.kind == "Interpolation" then
+          match k.kids with
+          | [e] => do pure (.toStr (← tExpr fuel e))
+          | _ => refuse "interpolation with alignment or format"
+        else refuse s!"interpolation part {k.kind}"
+      match parts with
+      | [] => pure (.lit (.str ""))
+      | p :: ps => pure (ps.foldl (fun acc q => .bin "Add" acc q) p)
   | "Argument" | "VariableInitializer" =>
     match n.kids with
     | [v] => tExpr fuel v
@@ -165,6 +181,22 @@ def builderRoot : Nat → Node → Option String
 
 def statementExpr (fuel : Nat) (n : Node) : Except String S :=
   match n.kind, n.kids with
+  | "Invocation", [recv] =>
+    -- the base constructor of a class (`Object..ctor`): nothing to do for the object's fields
+    if n.extra == "M:System.Object.#ctor" && recv.kind == "InstanceReference" then pure .skip
+    else refuse s!"discarded call {n.extra}"
+  | "SimpleAssignment", [target, value] =>
+    if target.kind == "LocalReference" || target.kind == "ParameterReference" then do
+      pure (.assign target.extra (← tExpr fuel value))
+    else if target.kind == "PropertyReference" && target.extra.startsWith "P:" then
+      match receiverOf target with
+      | some r =>
+        if r.kind == "InstanceReference" then do
+          let name := (target.extra.splitOn ".").getLast?.getD ""
+          pure (.setField "this" name (← tExpr fuel value))
+        else refuse "property store on a non-this receiver"
+      | none => refuse "static property store"
+    else refuse s!"assignment to {target.kind}"
   | "Increment", [v] =>
     if v.kind == "LocalReference" then do pure (.assign v.extra (.bin "Add" (.var v.extra) (.lit (.int 1))))
     else refuse "increment of a non-local"
@@ -184,7 +216,7 @@ def tStmt : Nat → Node → Except String S
   | 0, _ => refuse "statement nested too deeply"
   | fuel + 1, n =>
   match n.kind with
-  | "MethodBodyOperation" | "Block" | "VariableDeclarationGroup" | "VariableDeclaration" => do
+  | "MethodBodyOperation" | "ConstructorBodyOperation" | "Block" | "VariableDeclarationGroup" | "VariableDeclaration" => do
       pure (.seq (← n.kids.mapM (tStmt fuel)))
   | "VariableDeclarator" =>
     match n.kids with
