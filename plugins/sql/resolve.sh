@@ -175,4 +175,13 @@ while IFS=$'	' read -r id lang file range kind; do
 ' "$lang-$file-$range" "$(tr '
 ' ' ' < "$WORK/lit/$id.sql")"
 done < "$WORK/literals.tsv" | sort > "$REPO/plugins/sql/expected/resolve-statements.txt"
+# the tables each statement opens for writing (sqlite's OpenWrite on the table's root page, triggers included), one line per
+# statement: `<lang>-<file>-<range>` TAB the table names (WG-6596: a write is told from a read by the opcode, not by the keyword)
+while IFS=$'	' read -r id lang file range kind; do
+  [ -f "$WORK/explain-$id.txt" ] || continue
+  w="$(awk -F'	' -v cat="$WORK/catalogue.tsv" 'BEGIN { while ((getline line < cat) > 0) { n = split(line, f, "	"); if (f[1] == "R" && f[3] == "table") rname[f[2]] = f[4] } }
+    $2 == "OpenWrite" && ($4 in rname) { print rname[$4] }' "$WORK/explain-$id.txt" | sort -u | paste -sd' ' -)"
+  printf '%s	%s
+' "$lang-$file-$range" "$w"
+done < "$WORK/literals.tsv" | sort > "$REPO/plugins/sql/expected/resolve-writes.txt"
 echo "resolved: $(wc -l < "$REPO/plugins/sql/expected/resolve.txt" | tr -d ' ') literals"
