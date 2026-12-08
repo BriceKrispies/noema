@@ -83,6 +83,15 @@ structure Ctx where
   recs : List Rec
   owner : String
 
+/-- The path the compiler wrote for a source file of the build: the build's stated folder and the file's path below it,
+with the separator of the build's folder. -/
+def buildPath (c : Ctx) (rel : String) : Except String String :=
+  match c.recs.findSome? fun r => if r.tag == "build" then some (unhex (r.toks.getD 0 "")) else none with
+  | none => refuse "caller file path without a stated build folder"
+  | some root =>
+    let sep := if root.contains '\\' then "\\" else "/"
+    pure (root ++ (rel.replace "/" sep))
+
 /-- Whether the export has the body of a member (so a call of it is a call of a translated member). -/
 def hasBody (c : Ctx) (doc : String) : Bool :=
   c.recs.any fun r => r.tag == "body" && unhex (r.toks.getD 0 "") == doc
@@ -403,7 +412,11 @@ def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List
       -- a call of a translated member passes the compiler's value of an omitted argument (a caller's file or line)
       if keep then
         match a.kids with
-        | [v] => do pure ((← tExpr c fuel v) :: tail)
+        | [v] =>
+          if a.extra.endsWith " callerfile" then
+            if v.kind == "Literal" then do pure (.lit (.str (← buildPath c v.extra)) :: tail)
+            else refuse "caller file argument shape"
+          else do pure ((← tExpr c fuel v) :: tail)
         | _ => refuse "default argument shape"
       else pure tail
     else if k != "Explicit" then refuse s!"argument {a.extra}"

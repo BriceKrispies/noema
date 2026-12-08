@@ -144,8 +144,7 @@ namespace NoemaCsExport
             var type = Assembly.Load(t[0]).GetType(t[1], true);
             bool instance = t.Length > 3 && t[3] == "instance";
             OracleDb db = null;
-            // the service sets this at start-up (Quarry.Service/Program.cs): a column `tool_class` fills `ToolClass`
-            Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
+            ApplyStartup();
             Events.Clear();
             StoreProxy.Answers = new Queue<string>(f.Skip(1).Where(x => x.StartsWith("h:", StringComparison.Ordinal)).Select(x => x.Substring(2)));
             try
@@ -210,6 +209,31 @@ namespace NoemaCsExport
         }
 
         private static readonly object StoreProxyMarker = new object();
+        private static bool _startupDone;
+
+        /// <summary>The program's start-up state: the `startup` records of the export (top-level statements of the
+        /// service that set library state, such as Dapper's name matching), applied before a member runs, as the
+        /// service's own start-up does. The export sits beside this program.</summary>
+        private static void ApplyStartup()
+        {
+            if (_startupDone) return;
+            _startupDone = true;
+            var file = Path.Combine(AppContext.BaseDirectory, "export.nsem");
+            if (!File.Exists(file)) return;
+            foreach (var line in File.ReadLines(file))
+            {
+                if (!line.StartsWith("startup\t", StringComparison.Ordinal)) continue;
+                var f = line.Split('\t');
+                var doc = Hexs(f[1]);
+                var value = Hexs(f[3]);
+                var full = doc.Substring(2);
+                var dot = full.LastIndexOf('.');
+                var typeName = full.Substring(0, dot);
+                var type = Type.GetType(typeName + ", " + typeName.Split('.')[0], true);
+                var prop = type.GetProperty(full.Substring(dot + 1), BindingFlags.Public | BindingFlags.Static);
+                prop.SetValue(null, prop.PropertyType == typeof(bool) ? bool.Parse(value) : Convert.ChangeType(value, prop.PropertyType, System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
 
         internal static string Hexs(string h) => h.Length == 0 ? "" : Encoding.UTF8.GetString(Convert.FromHexString(h));
 

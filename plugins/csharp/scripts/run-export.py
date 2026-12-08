@@ -99,6 +99,8 @@ def main():
     for cases in CASES:
         agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
         agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
+        # the export beside the program: the oracle applies the program's start-up state from it
+        agree_inputs["out/exporter/export.nsem"] = open(out, "rb").read().decode("utf-8")
         # the members that read a database build it from the schema, which the oracle finds above its own folder
         agree_inputs["corpus/db/schema.sql"] = open("corpus/db/schema.sql", "rb").read().decode("utf-8")
         name = os.path.basename(cases).replace(".cases.tsv", "")

@@ -28,6 +28,8 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex), file (hex), span |
 | `refusal` | owner (hex), name (hex, `op:<OperationKind>`), file (hex), span |
 | `text` | owner doc id (hex, empty outside a member), file (hex), span, kind (`literal`, `constant`, `interpolated`, `dynamic`), SQL sink (hex), unresolved holes (nat), the holes' expressions (hex, `;`-separated), text (hex) |
+| `build` | the folder of the corpus projects as the build saw it (hex, with its trailing separator): the compiler writes a source file's path under it into the program where a parameter is `[CallerFilePath]` |
+| `startup` | static property doc id (hex), its type (hex), the constant assigned (hex, invariant text), file (hex), span: a top-level statement of the program that sets library state before anything runs |
 | `census` | key (hex), count |
 | `const` | doc id (hex), kind (`const`, `static-readonly`), type (hex), value (hex of the invariant text; read by type), file (hex), span, generated |
 
@@ -74,11 +76,13 @@ def schema : String → Option (List Cls)
   | "refusal" => some [.hex, .hex, .hex, .nat, .nat, .nat, .nat]
   | "const" => some [.hex, .word, .hex, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
   | "text" => some [.hex, .hex, .nat, .nat, .nat, .nat, .word, .hex, .nat, .hex, .hex]
+  | "build" => some [.hex]
+  | "startup" => some [.hex, .hex, .hex, .hex, .nat, .nat, .nat, .nat]
   | "census" => some [.hex, .nat]
   | _ => none
 
 /-- The tags, in the exporter's own order of first use. -/
-def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "const", "text", "census"]
+def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "const", "text", "build", "startup", "census"]
 
 /-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. -/
 def decodeLine (line : String) : Except String Rec :=

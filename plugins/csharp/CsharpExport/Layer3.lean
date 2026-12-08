@@ -115,6 +115,8 @@ def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : Lis
 def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bool) : Except String (Nat × List String) := do
   let some pre := fnDoc name | .error s!"no function {name}"
   let some doc := memberDoc recs pre | .error s!"{name}: the member is not in the export"
+  let startup : List (String × V) := recs.filterMap fun r =>
+    if r.tag == "startup" then some ("startup:" ++ unhex (r.toks.getD 0 ""), V.str (unhex (r.toks.getD 2 ""))) else none
   let (fn, defs) ← translateAll recs doc
   let fn := if mutant then { fn with body := mutS fn.body } else fn
   let defs := if mutant then defs.map (fun (d, f) => (d, { f with body := mutS f.body })) else defs
@@ -137,7 +139,8 @@ def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bo
       let got := match (hostToks.mapM fun t => decodeHost (String.ofList (t.toList.drop 2))), facts with
         | .error e, _ => e
         | _, .error e => e
-        | .ok host, .ok facts =>
+        | .ok host, .ok facts0 =>
+          let facts := startup ++ facts0
           let bound : Except String Env := match bindInputs name argToks with
             | .ok env => .ok env
             | .error _ => bindGeneric fn.params argToks

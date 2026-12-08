@@ -28,8 +28,17 @@
     is a second tool run that loads them: it is not started from this build.
   -->
   <ItemGroup>
-    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll;runtimes/win-x64/native/e_sqlite3.dll" />
+    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll;runtimes/win-x64/native/e_sqlite3.dll;buildroot.txt" />
   </ItemGroup>
+
+  <!--
+    The build's source path, stated (WG-6542): the folder of the corpus projects as this build saw it. The compiler
+    writes a source file's absolute path into the program where a parameter is [CallerFilePath]; the export records
+    this folder, and the translation takes the value from it. The corpus is built as it is, with no path map.
+  -->
+  <Target Name="NoemaBuildRoot" BeforeTargets="NoemaPublish" Condition="'$(NoemaPublishOut)' != ''">
+    <WriteLinesToFile File="$(TargetDir)buildroot.txt" Lines="$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet'))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
 
   <Target Name="NoemaPublish" AfterTargets="Build" Condition="'$(NoemaPublishOut)' != ''">
     <ItemGroup>
@@ -39,15 +48,11 @@
     <Copy SourceFiles="@(NoemaPublishSrc)" DestinationFiles="@(NoemaPublishDst)" SkipUnchangedFiles="false" />
   </Target>
 
-  <!--
-    The corpus projects are built with a path map, so that a path the compiler writes into the program (a
-    [CallerFilePath] argument) is the path the export records: the project folder's name and the file below it.
-  -->
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Abstractions'))=Quarry.Abstractions/" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Rules'))=Quarry.Rules/" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.SchemaGen'))=Quarry.SchemaGen/" />
-    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" AdditionalProperties="PathMap=$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), '..', '..', '..', '..', 'corpus', 'dotnet', 'Quarry.Service'))=Quarry.Service/" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
   </ItemGroup>
 
 </Project>

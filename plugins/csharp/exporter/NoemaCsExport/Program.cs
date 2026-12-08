@@ -137,6 +137,10 @@ namespace NoemaCsExport
 
             var sb = new StringBuilder();
             sb.Append("nsem\t1\n");
+            // the build's source path, as the build stated it (buildroot.txt beside this program)
+            var buildRootFile = Path.Combine(outDir, "buildroot.txt");
+            if (File.Exists(buildRootFile))
+                sb.Append("build\t").Append(Hex(File.ReadAllText(buildRootFile, Encoding.UTF8).TrimEnd('\r', '\n'))).Append('\n');
             var schema = Path.Combine(root, "..", "db", "schema.sql");
             foreach (var name in Projects)
             {
@@ -572,6 +576,18 @@ namespace NoemaCsExport
                               .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
                             break;
                         }
+                        case GlobalStatementSyntax gs when gs.Statement is ExpressionStatementSyntax ges
+                                && ges.Expression is AssignmentExpressionSyntax gae && gae.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                        {
+                            // start-up state: `Type.Property = constant;` at the top level of the program
+                            if (!(model.GetSymbolInfo(gae.Left).Symbol is IPropertySymbol sp && sp.IsStatic)) break;
+                            var sv = model.GetConstantValue(gae.Right);
+                            if (!sv.HasValue || sv.Value == null) break;
+                            var stext = sv.Value is IFormattable sfmt ? sfmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : sv.Value.ToString();
+                            sb.Append("startup\t").Append(Hex(DocId(sp))).Append('\t').Append(Hex(sp.Type.ToDisplayString())).Append('\t')
+                              .Append(Hex(stext)).Append('\t').Append(Hex(rel)).Append('\t').Append(Span(gs)).Append('\n');
+                            break;
+                        }
                         case PropertyDeclarationSyntax p:
                         {
                             var sym = model.GetDeclaredSymbol(p) as IPropertySymbol;
@@ -742,6 +758,10 @@ namespace NoemaCsExport
                     break;
                 case IArgumentOperation arg:
                     extra = arg.ArgumentKind.ToString() + " " + (arg.Parameter?.RefKind.ToString() ?? "-");
+                    // a value the compiler fills in from the call site's file: the build's path, stated by the build
+                    if (arg.ArgumentKind == ArgumentKind.DefaultValue && arg.Parameter != null
+                        && arg.Parameter.GetAttributes().Any(a => a.AttributeClass?.Name == "CallerFilePathAttribute"))
+                        extra += " callerfile";
                     break;
                 case ILoopOperation loop:
                     extra = loop.LoopKind.ToString();
