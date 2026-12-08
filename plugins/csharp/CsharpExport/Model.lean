@@ -27,7 +27,9 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | `body` | owner member doc id (hex, as hex of the id), index, parent index or `-`, OperationKind, type (hex), class (`supported`, `refused`, `effect`), file (hex), span, extra (hex) |
 | `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex), file (hex), span |
 | `refusal` | owner (hex), name (hex, `op:<OperationKind>`), file (hex), span |
+| `text` | owner doc id (hex, empty outside a member), file (hex), span, kind (`literal`, `constant`, `interpolated`, `dynamic`), SQL sink (hex), unresolved holes (nat), the holes' expressions (hex, `;`-separated), text (hex) |
 | `census` | key (hex), count |
+| `const` | doc id (hex), kind (`const`, `static-readonly`), type (hex), value (hex of the invariant text; read by type), file (hex), span, generated |
 
 The `body` owner and the `effect`/`refusal` owners are the hex of the member's documentation id (`M:...`).
 -/
@@ -70,11 +72,13 @@ def schema : String → Option (List Cls)
   | "body" => some [.hex, .nat, .natOrDash, .word, .hex, .word, .hex, .nat, .nat, .nat, .nat, .hex]
   | "effect" => some [.hex, .word, .hex, .hex, .nat, .nat, .nat, .nat]
   | "refusal" => some [.hex, .hex, .hex, .nat, .nat, .nat, .nat]
+  | "const" => some [.hex, .word, .hex, .hex, .hex, .nat, .nat, .nat, .nat, .nat]
+  | "text" => some [.hex, .hex, .nat, .nat, .nat, .nat, .word, .hex, .nat, .hex, .hex]
   | "census" => some [.hex, .nat]
   | _ => none
 
 /-- The tags, in the exporter's own order of first use. -/
-def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "census"]
+def tags : List String := ["nsem", "project", "file", "type", "member", "body", "effect", "refusal", "const", "text", "census"]
 
 /-- Decodes one line.  The line must have the tag's schema exactly: every field of its class, no more, no less. -/
 def decodeLine (line : String) : Except String Rec :=

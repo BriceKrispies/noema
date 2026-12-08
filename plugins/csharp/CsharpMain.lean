@@ -1,5 +1,6 @@
 import CsharpExport.Model
 import CsharpExport.Layer2
+import CsharpExport.SqlLinks
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
 
@@ -68,8 +69,18 @@ def run : List String → IO UInt32
       IO.println s!"{c.kind}\t{c.key}\t{c.file}\t{repr l.down}"
     IO.println s!"constructs: {cs.length}"
     return 0
+  | ["sql", path, dumpPath] => do
+    let recs ← match decodeFile (← IO.FS.readFile path) with
+      | .ok r => pure r
+      | .error e => throw (IO.userError e)
+    let objs := SqlLinks.tableObjects (← IO.FS.readFile dumpPath)
+    let txs := recs.filterMap SqlLinks.decodeText
+    for tx in txs do
+      for l in SqlLinks.linesOf objs tx do IO.println l
+    IO.println s!"sql strings: {txs.length}, schema objects: {objs.length}"
+    return 0
   | _ => do
-    IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE"
+    IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"
     return 2
 
 end CsharpMain

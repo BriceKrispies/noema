@@ -279,6 +279,25 @@ namespace NoemaCsExport
                             ExportMember(sb, model, lf, sym, rel, isGenerated, census, Count);
                             break;
                         }
+                        case VariableDeclaratorSyntax vd:
+                        {
+                            // constant values (WG-6542): a const field, or a static readonly field whose initialiser
+                            // is a compile-time constant. The value is the invariant text; the field type says how to read it.
+                            if (!(vd.Parent is VariableDeclarationSyntax vdecl && vdecl.Parent is FieldDeclarationSyntax)) break;
+                            var fs = model.GetDeclaredSymbol(vd) as IFieldSymbol;
+                            if (fs == null) break;
+                            string kind = fs.IsConst ? "const"
+                                : (fs.IsStatic && fs.IsReadOnly && vd.Initializer != null) ? "static-readonly" : null;
+                            if (kind == null) break;
+                            var cv = fs.IsConst ? fs.ConstantValue
+                                : model.GetConstantValue(vd.Initializer.Value).Value;
+                            if (cv == null) break;
+                            var text = cv is IFormattable fmt ? fmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : cv.ToString();
+                            sb.Append("const	").Append(Hex(DocId(fs))).Append('	').Append(kind).Append('	')
+                              .Append(Hex(fs.Type.ToDisplayString())).Append('	').Append(Hex(text)).Append('	')
+                              .Append(Hex(rel)).Append('	').Append(Span(vd)).Append('	').Append(IsGenFlag(isGenerated)).Append('\n');
+                            break;
+                        }
                         case PropertyDeclarationSyntax p:
                         {
                             var sym = model.GetDeclaredSymbol(p) as IPropertySymbol;
@@ -290,6 +309,34 @@ namespace NoemaCsExport
                               .Append(Span(p)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
                             break;
                         }
+                    }
+                }
+            }
+
+            // SQL text (WG-6542): the string arguments of calls to SQL sinks (Dapper's Query and Execute families, and
+            // SqliteCommand's constructor). A constant string is its value; an interpolated string is its text with the
+            // constant holes filled in, and each other hole is named (`{?}`, unresolved). A string that is not a
+            // constant is recorded as dynamic, with its expression.
+            foreach (var tree in compilation.SyntaxTrees)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                var rel = tree.FilePath;
+                foreach (var node in tree.GetRoot().DescendantNodes())
+                {
+                    string sink = SqlSink(model, node);
+                    if (sink == null) continue;
+                    var argList = node is InvocationExpressionSyntax inv ? inv.ArgumentList.Arguments
+                        : ((ObjectCreationExpressionSyntax)node).ArgumentList?.Arguments;
+                    if (argList == null) continue;
+                    foreach (var arg in argList)
+                    {
+                        var e = arg.Expression;
+                        var stype = model.GetTypeInfo(e).Type;
+                        if (stype == null || stype.SpecialType != SpecialType.System_String) continue;
+                        var (kind, text, unresolved, holes) = FoldSqlText(model, e);
+                        sb.Append("text\t").Append(Hex(OwnerDoc(model, e))).Append('\t').Append(Hex(rel)).Append('\t')
+                          .Append(Span(e)).Append('\t').Append(kind).Append('\t').Append(Hex(sink)).Append('\t')
+                          .Append(unresolved).Append('\t').Append(Hex(holes)).Append('\t').Append(Hex(text)).Append('\n');
                     }
                 }
             }
@@ -412,6 +459,75 @@ namespace NoemaCsExport
             s.GetAttributes().Select(a => a.AttributeClass?.ToDisplayString() ?? "?").OrderBy(x => x, StringComparer.Ordinal);
 
         private static string Span(SyntaxNode n) => LineSpan(n);
+
+        private static readonly HashSet<string> SqlSinkMethods = new HashSet<string>
+        {
+            "Query", "QueryAsync", "QueryFirst", "QueryFirstAsync", "QueryFirstOrDefault", "QueryFirstOrDefaultAsync",
+            "QuerySingle", "QuerySingleAsync", "QuerySingleOrDefault", "QuerySingleOrDefaultAsync",
+            "Execute", "ExecuteAsync", "ExecuteScalar", "ExecuteScalarAsync", "ExecuteReader", "ExecuteReaderAsync",
+        };
+
+        /// <summary>The name of the SQL sink a node calls (`Type.Method`, `SqliteCommand.ctor`), or null.</summary>
+        private static string SqlSink(SemanticModel model, SyntaxNode node)
+        {
+            if (node is InvocationExpressionSyntax inv)
+            {
+                var m = model.GetSymbolInfo(inv).Symbol as IMethodSymbol;
+                if (m == null || !SqlSinkMethods.Contains(m.Name)) return null;
+                return m.ContainingType.Name + "." + m.Name;
+            }
+            if (node is ObjectCreationExpressionSyntax oc)
+            {
+                var t = model.GetTypeInfo(oc).Type;
+                return t != null && t.Name == "SqliteCommand" ? "SqliteCommand.ctor" : null;
+            }
+            return null;
+        }
+
+        /// <summary>The text of a string expression: (kind, text, unresolved holes, the holes' expressions).</summary>
+        private static (string kind, string text, int unresolved, string holes) FoldSqlText(SemanticModel model, ExpressionSyntax e)
+        {
+            var cv = model.GetConstantValue(e);
+            if (cv.HasValue && cv.Value is string s)
+                return (e is LiteralExpressionSyntax ? "literal" : "constant", s, 0, "");
+            if (e is InterpolatedStringExpressionSyntax ise)
+            {
+                var text = new StringBuilder();
+                int unresolved = 0;
+                var holes = new List<string>();
+                foreach (var c in ise.Contents)
+                {
+                    if (c is InterpolatedStringTextSyntax t) text.Append(t.TextToken.ValueText);
+                    else if (c is InterpolationSyntax ip)
+                    {
+                        var hv = model.GetConstantValue(ip.Expression);
+                        if (hv.HasValue && hv.Value != null && ip.FormatClause == null && ip.AlignmentClause == null)
+                            text.Append(Convert.ToString(hv.Value, System.Globalization.CultureInfo.InvariantCulture));
+                        else
+                        {
+                            unresolved++;
+                            text.Append("{?}");
+                            holes.Add(ip.Expression.ToString());
+                        }
+                    }
+                }
+                return ("interpolated", text.ToString(), unresolved, string.Join(";", holes));
+            }
+            return ("dynamic", "", 1, e.ToString());
+        }
+
+        /// <summary>The documentation id of the member (or type) an expression is written in, or empty.</summary>
+        private static string OwnerDoc(SemanticModel model, SyntaxNode n)
+        {
+            var a = n.Ancestors().FirstOrDefault(x => x is BaseMethodDeclarationSyntax || x is PropertyDeclarationSyntax
+                || x is VariableDeclaratorSyntax || x is BaseTypeDeclarationSyntax);
+            ISymbol sym = null;
+            if (a is BaseMethodDeclarationSyntax m) sym = model.GetDeclaredSymbol(m);
+            else if (a is PropertyDeclarationSyntax p) sym = model.GetDeclaredSymbol(p);
+            else if (a is VariableDeclaratorSyntax v) sym = model.GetDeclaredSymbol(v);
+            else if (a is BaseTypeDeclarationSyntax t) sym = model.GetDeclaredSymbol(t);
+            return sym == null ? "" : DocId(sym);
+        }
 
         private static string LineSpan(SyntaxNode n)
         {
