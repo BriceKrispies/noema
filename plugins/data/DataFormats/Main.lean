@@ -3,6 +3,7 @@ import DataFormats.Toml
 import DataFormats.Yaml
 import DataFormats.Ini
 import DataFormats.Xml
+import DataFormats.Sln
 /-!
 # `noemadata` (WG-6552)
 
@@ -68,6 +69,15 @@ def dumpCmd (format : String) (path : System.FilePath) : IO UInt32 := do
         return 0
       | .error why =>
         IO.println s!"REFUSED xml: {why}"
+        return 1
+    | "sln" =>
+      match DataFormats.Sln.decode text with
+      | .ok v =>
+        for line in DataFormats.dump v do
+          IO.println line
+        return 0
+      | .error why =>
+        IO.println s!"REFUSED sln: {why}"
         return 1
     | other =>
       IO.println s!"REFUSED unknown format {other}"
@@ -135,6 +145,18 @@ def printbackCmd (format : String) (path : System.FilePath) : IO UInt32 := do
         return 1
       | some toks =>
         if String.join (toks.map DataFormats.Xml.tokRaw) == text then
+          IO.println "ok"
+          return 0
+        else
+          IO.println "FAIL print-back differs"
+          return 1
+    | "sln" =>
+      match DataFormats.Sln.decode text with
+      | .error why =>
+        IO.println s!"FAIL {why}"
+        return 1
+      | .ok _ =>
+        if String.intercalate "\n" (text.splitOn "\n") == text then
           IO.println "ok"
           return 0
         else

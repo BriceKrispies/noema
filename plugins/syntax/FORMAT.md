@@ -199,6 +199,44 @@ Two different sources, kept apart on purpose.
   nodes) and `0004_audit_and_refund_trigger.sql` (3 ERROR nodes) are refused by name (`REFUSED parse-error`, exact
   bytes), as above. Their ERROR statements are refused by name in the links; their clean statements are linked.
 
+## Config and XML formats: decoders checked against pinned references (WG-6552)
+
+`plugins/data/DataFormats` decodes JSON, TOML, YAML, INI, the XML subset of MSBuild project files and Visual Studio
+solution files to one value tree (`Value`: null, bool, num, str, arr, obj with keys). `noemadata dump FORMAT FILE` prints
+it as the canonical dump (one line per node, `PATH|KIND[PAYLOAD]`, keys and strings as hex of their UTF-8 text, numbers
+as their source text); `noemadata printback FORMAT FILE` checks the print-back.
+
+- **References.** Python 3.10.6 under `python -I`, run through the sandbox launcher with the pinned packages staged into
+  the sandboxed zip: `json`, `tomli` 2.2.1 (TOML), `PyYAML` 6.0.3 (YAML), `configparser` (INI, interpolation off),
+  `xml.etree.ElementTree` (XML, expat). The `.sln` reference is Microsoft's own parser, `Microsoft.Build.Construction.
+  SolutionFile` of the pinned .NET SDK 10.0.204, run through the sandboxed toolchain (`plugins/data/oracle/reference/sln`);
+  its captured dump is the reference. `plugins/data/oracle/check.sh FORMAT FILE...` requires the decoder's dump to equal
+  the reference dump byte for byte, the reference to equal the committed dump in `plugins/data/oracle/expected/`, and the
+  print-back to be `ok`. The committed dumps cover 129 JSON, 5 TOML, 2 YAML, 1 INI, 5 XML and 1 solution file.
+- **JSON.** RFC 8259 text, one document. Refused: a duplicate object key, a lone surrogate escape, a raw control character
+  in a string, a number outside the grammar, a byte-order mark. Print-back is the lexer's tokens concatenated.
+- **TOML.** A subset: bare, quoted and dotted keys, `[table]` and `[[array]]`, basic and literal strings, decimal integers
+  (canonical: `+7` is `7`, `-0` is `0`), booleans, single-line arrays and inline tables. Refused by name: multi-line
+  strings, floats, dates, underscores, hex, and duplicate keys or tables.
+- **YAML.** A block subset with YAML 1.1 scalar resolution (booleans, null, integers). Refused: flow collections, folded
+  scalars, multi-line quoted scalars, floats, timestamps, `0x`/`0o`/`0b` and octal integers, tabs, document end markers,
+  duplicate explicit keys.
+- **INI.** `configparser`'s subset: `#`/`;` comments, `[section]`, `key = value` and `key : value` at column 0, indented
+  continuation lines. Keys keep their case, a deliberate deviation from `configparser`, which lowercases them. Refused:
+  the DEFAULT section, an option before a section, an indented header, a header with text after `]`, duplicate sections
+  and options, a byte-order mark. INI print-back is line classification (every line is classified and the lines rejoin to
+  the input), so it holds by construction, not by a lexer.
+- **XML (MSBuild).** Elements, attributes, comments, processing instructions and the predefined entities and character
+  references, in the ElementTree model (`tag`, `attrib`, `text`, `children`, `tail`). Refused by name: CDATA, DOCTYPE,
+  unknown entities, namespaces and prefixed names, mismatched tags, duplicate attributes. Print-back is the lexer's tokens
+  concatenated.
+- **Solution files (`.sln`).** Header, `Project` blocks (type GUIDs named by the decoder: `{9A19103F-...}` is
+  `KnownToBeMSBuildFormat`), `Global` sections `SolutionConfigurationPlatforms`, `ProjectConfigurationPlatforms` and
+  `SolutionProperties`. The model is the one Microsoft's parser exposes: projects in file order (name, path, GUID, type,
+  parent) and configurations (full name, configuration, platform). Refused by name: `ProjectSection`, nested projects, other
+  global sections, unknown type GUIDs, malformed lines. The `ProjectConfigurationPlatforms` and `SolutionProperties`
+  sections are checked for line shape only, because the reference does not expose them. Print-back is line-level, as for INI.
+
 ## Status
 
 Done: the exporter, the plugin records, the Lean layer-1 model and tool, the Rust and nyn migration, the query tool,

@@ -53,9 +53,16 @@ mkdir -p "$OUT/ref" "$OUT/lean"
 all_ok=0
 for rel in "$@"; do
   name="$(echo "$rel" | tr '/' '_')"
-  pyrun "$(w "$HERE/refdump.py")" "$FORMAT" "$(w "$CORPUS/$rel")"
-  cp "$LAST" "$OUT/ref/$name.txt"
-  ref_rc="$RC"
+  if [ "$FORMAT" = sln ]; then
+    # the .sln reference is Microsoft's parser run through the sandboxed toolchain (reference/sln/Program.cs); its
+    # captured canonical dump is the reference (no Python reference for this format)
+    if [ -f "$HERE/reference/sln/$name.txt" ]; then cp "$HERE/reference/sln/$name.txt" "$OUT/ref/$name.txt"; ref_rc=0
+    else : > "$OUT/ref/$name.txt"; ref_rc=2; fi
+  else
+    pyrun "$(w "$HERE/refdump.py")" "$FORMAT" "$(w "$CORPUS/$rel")"
+    cp "$LAST" "$OUT/ref/$name.txt"
+    ref_rc="$RC"
+  fi
   leanrun dump "$FORMAT" "$(w "$CORPUS/$rel")"
   cp "$LAST" "$OUT/lean/$name.txt"
   lean_rc="$RC"
