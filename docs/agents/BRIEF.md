@@ -138,7 +138,15 @@ Test budget (WG-6266, WG-6324)
   front in one process (`ProofCheck.checkMany`); the hooks under test then answer from the verdict cache.
 - Independent sandboxed runs inside one test run side by side (one task each) and are reported in
   order: the tool, container, gcc and native tests do. A test's wall time is its slowest run, not the sum.
-  The C backend corpus is two batches (two gcc jobs at once, the most the machine takes).
+  The C backend corpus is four batches. gcc -O2 over the 240 KB runtime alone takes about 8 s, so the compiled
+  batches are cached (WG-6610): `PinnedGcc.compileC ... (cache := ...)` keeps the executable and linker map
+  under `out/cbackend-cache/<sha256 of the pinned tool object and the C text>`, `noema-cbackend-test --warm`
+  (the untimed step of `scripts/test.sh`) fills it, and the timed run hits it (the byte check and both
+  sandboxed runs still happen). Any change of the backend, runtime, flags or compiler is a miss and compiles.
+  Removed or moved by WG-6610: no test was removed; the compile of the C backend batches moved from the timed
+  run to the warm-up; the gcc test's refusals (3a, 3b) and the tree run overlap the compiles, the container
+  test's `imageMissing` check overlaps the clang run, the gcc tree probe sleeps 250 ms (was 700 ms) under a
+  1.5 s wall limit (was 3 s); the gate test moved to lane A of `scripts/test.sh`.
 - Many generated programs are compiled as one translation unit with one case dispatcher, and run once
   per build variant (`noema-cbackend-test`). Each case is still compared individually with the
   reference machine and named on failure. One gcc compile and one sandboxed run per variant; a sandboxed
