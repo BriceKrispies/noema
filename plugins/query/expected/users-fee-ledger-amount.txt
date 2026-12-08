@@ -1,6 +1,6 @@
 users of fee_ledger.amount_cents
-defines (0):
-  none found
+defines (1):
+  sql.column:fee_ledger.amount_cents  sqlite-sql:fee_ledger  db/schema.sql:44:5  [sqlite-schema]
 reads (2):
   sql.column:fee_ledger.amount_cents  csharp-roslyn:T:Quarry.Service.Reports.FeeReports  dotnet/Quarry.Service/Reports/FeeReports.cs:29:48  [sqlite-explain]
   sql.column:fee_ledger.amount_cents  rust-mir:quarry_server::booking::balance  server/src/booking.rs:271:9  [sqlite-explain]

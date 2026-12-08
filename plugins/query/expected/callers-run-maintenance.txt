@@ -1,9 +1,9 @@
 callers of csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)  (defined dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:17:5-50:6)
   1. route:POST /maintenance/run  dotnet/Quarry.Service/Program.cs:75:39  [csharp-callee-name]  (calls csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String))
   2. ts-syntax:web/src/api.ts:dotnet.runMaintenance  web/src/api.ts:111:25  [fetch-wrapper]  via http:POST /maintenance/run  (calls route:POST /maintenance/run)
-  3. ts-syntax:web/src/pages/admin-page.ts:runMaintenance  web/src/pages/admin-page.ts:54:41  [layer1-callee-name]  (calls ts-syntax:web/src/api.ts:dotnet.runMaintenance)
-  4. ts-syntax:web/src/pages/admin-page.ts:bootAdmin  web/src/pages/admin-page.ts:77:58  [layer1-callee-name]  (calls ts-syntax:web/src/pages/admin-page.ts:runMaintenance)
-unresolved (18 sites):
+  3. ts-syntax:web/src/pages/admin-page.ts:runMaintenance  web/src/pages/admin-page.ts:54:41  [checker-symbol]  (calls ts-syntax:web/src/api.ts:dotnet.runMaintenance)
+  4. ts-syntax:web/src/pages/admin-page.ts:bootAdmin  web/src/pages/admin-page.ts:77:58  [checker-symbol]  (calls ts-syntax:web/src/pages/admin-page.ts:runMaintenance)
+unresolved (54 sites):
   csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.ResolveFromRulesDir(System.Runtime.Loader.AssemblyLoadContext,System.Reflection.AssemblyName)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:54:44  calls: reflection: P:System.Reflection.AssemblyName.Name, the target is chosen at run time
   csharp-roslyn:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)  dotnet/Quarry.Service/Reports/FeeReports.cs:77:30  calls: dynamic binding (Conversion), the member is chosen at run time
   csharp-roslyn:M:Quarry.Service.Reports.FeeReports.ForMemberAsync(System.String,System.Int64)  dotnet/Quarry.Service/Reports/FeeReports.cs:78:13  calls: dynamic binding (DynamicMemberReference), the member is chosen at run time
@@ -22,3 +22,20 @@ unresolved (18 sites):
   csharp-roslyn:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)  dotnet/Quarry.Service/Reports/UtilizationFilter.cs:18:24  calls: reflection: M:System.Type.GetProperty(System.String,System.Reflection.BindingFlags), the target is chosen at run time
   csharp-roslyn:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)  dotnet/Quarry.Service/Reports/UtilizationFilter.cs:20:33  calls: reflection: P:System.Reflection.PropertyInfo.PropertyType, the target is chosen at run time
   csharp-roslyn:M:Quarry.Service.Reports.UtilizationFilter.FromQuery(Microsoft.AspNetCore.Http.IQueryCollection)  dotnet/Quarry.Service/Reports/UtilizationFilter.cs:28:16  calls: expression-compile: M:System.Linq.Expressions.Expression{Func{Quarry.Service.Reports.UtilizationRow,System.Boolean}}.Compile, the target is chosen at run time
+  ts-syntax:web/src/api.ts:ApiFailure.constructor  web/src/api.ts:48:5  calls: `super`: the callee is a computed expression (SuperKeyword)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:43:19  calls: `ex.quarry_alloc` is declared at web/src/fees/wasm-quote.ts:22:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:45:19  calls: `ex.quarry_fee_explain` is declared at web/src/fees/wasm-quote.ts:14:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:50:9  calls: `ex.quarry_free` is declared at web/src/fees/wasm-quote.ts:23:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.quote  web/src/fees/wasm-quote.ts:41:14  calls: `ex.quarry_fee_quote` is declared at web/src/fees/wasm-quote.ts:13:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:47:18  calls: `awaitimportFromString`: the call is not in the checker's export
+  ts-syntax:web/src/pages/index-page.ts:feeComparison  web/src/pages/index-page.ts:131:23  calls: `wasm.quote` is declared at web/src/fees/wasm-quote.ts:7:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:feeComparison  web/src/pages/index-page.ts:136:21  calls: `wasm.explain` is declared at web/src/fees/wasm-quote.ts:8:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:minutesViaWorker.onMessage  web/src/pages/index-page.ts:224:9  calls: `reject` is declared at web/src/pages/index-page.ts:217:40 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:minutesViaWorker.onMessage  web/src/pages/index-page.ts:226:9  calls: `resolve` is declared at web/src/pages/index-page.ts:217:31 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:refreshPreview  web/src/pages/index-page.ts:121:3  calls: `byId<FeePreview>("fee-preview").show` is declared at web/src/elements/fee-preview.ts:19:3 as a MethodDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:renderTools  web/src/pages/index-page.ts:88:32  calls: `labeler` is declared at web/src/pages/index-page.ts:38:5 as a VariableDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/tool-page.ts:bootTool  web/src/pages/tool-page.ts:27:5  calls: `module.mount` is declared at web/src/widgets/types.ts:5:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/plugins/inline.ts:importFromString  web/src/plugins/inline.ts:6:19  calls: `import`: the callee is a computed expression (ImportKeyword)
+  ts-syntax:web/src/router.ts:startRouter.dispatch  web/src/router.ts:67:5  calls: `handler` is declared at web/src/router.ts:62:11 as a VariableDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/store.ts:createStore.handler.set  web/src/store.ts:13:35  calls: `fn` is declared at web/src/store.ts:13:28 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/widgets/load.ts:loadWidget  web/src/widgets/load.ts:28:35  calls: `import`: the callee is a computed expression (ImportKeyword)  [+1 more sites of the same kind]

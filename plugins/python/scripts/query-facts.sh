@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../../.."
 [ $# -eq 2 ] && [ ! -e "$1" ] || { echo "usage: $0 OUTDIR DB (OUTDIR not existing)" >&2; exit 2; }
 DB="$2"; DBD="$(dirname "$DB")"
 OUT="$1"; mkdir -p "$OUT/run1" "$OUT/run2" "$OUT/nsyn" "$OUT/agree" "$OUT/records"
-W="$(pwd -W)"; O="$W/$OUT"
+W="$(pwd -W)"; case "$OUT" in [A-Za-z]:*|/*) O="$OUT";; *) O="$W/$OUT";; esac
 PY='C:/python/python.exe'
 PINNED=32ce1d2650ea8b9d394f5b8f94677d27888dccdc3713365bf903a8c465c9d776
 got=$(sha256sum "$PY" | cut -d' ' -f1)

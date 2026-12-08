@@ -1,6 +1,23 @@
 callers of rust-mir:quarry_server::routes::cancel_reservation  (defined server/src/routes.rs:149:0-152:30)
   1. ts-syntax:web/src/api.ts:rust.cancelReservation  web/src/api.ts:96:38  [fetch-wrapper]  via http:POST /api/reservations/{}/cancel  (calls rust-mir:quarry_server::routes::cancel_reservation)
-  2. ts-syntax:web/src/pages/index-page.ts:cancel  web/src/pages/index-page.ts:199:11  [layer1-callee-name]  (calls ts-syntax:web/src/api.ts:rust.cancelReservation)
-  3. ts-syntax:web/src/pages/index-page.ts:reservationItem  web/src/pages/index-page.ts:190:49  [layer1-callee-name]  (calls ts-syntax:web/src/pages/index-page.ts:cancel)
-unresolved (1 sites):
+  2. ts-syntax:web/src/pages/index-page.ts:cancel  web/src/pages/index-page.ts:199:11  [checker-symbol]  (calls ts-syntax:web/src/api.ts:rust.cancelReservation)
+  3. ts-syntax:web/src/pages/index-page.ts:reservationItem  web/src/pages/index-page.ts:190:49  [checker-symbol]  (calls ts-syntax:web/src/pages/index-page.ts:cancel)
+unresolved (37 sites):
   rust-mir:quarry_server::templates::render  server/src/templates.rs:6:0  calls: virtual call of core::ops::function::Fn::call, resolved at run time through the vtable (2 sites; candidates: the 0 implementations the graph holds)
+  ts-syntax:web/src/api.ts:ApiFailure.constructor  web/src/api.ts:48:5  calls: `super`: the callee is a computed expression (SuperKeyword)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:43:19  calls: `ex.quarry_alloc` is declared at web/src/fees/wasm-quote.ts:22:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:45:19  calls: `ex.quarry_fee_explain` is declared at web/src/fees/wasm-quote.ts:14:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.explain  web/src/fees/wasm-quote.ts:50:9  calls: `ex.quarry_free` is declared at web/src/fees/wasm-quote.ts:23:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/fees/wasm-quote.ts:instantiateFees.quote  web/src/fees/wasm-quote.ts:41:14  calls: `ex.quarry_fee_quote` is declared at web/src/fees/wasm-quote.ts:13:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:47:18  calls: `awaitimportFromString`: the call is not in the checker's export
+  ts-syntax:web/src/pages/index-page.ts:feeComparison  web/src/pages/index-page.ts:131:23  calls: `wasm.quote` is declared at web/src/fees/wasm-quote.ts:7:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:feeComparison  web/src/pages/index-page.ts:136:21  calls: `wasm.explain` is declared at web/src/fees/wasm-quote.ts:8:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:minutesViaWorker.onMessage  web/src/pages/index-page.ts:224:9  calls: `reject` is declared at web/src/pages/index-page.ts:217:40 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:minutesViaWorker.onMessage  web/src/pages/index-page.ts:226:9  calls: `resolve` is declared at web/src/pages/index-page.ts:217:31 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:refreshPreview  web/src/pages/index-page.ts:121:3  calls: `byId<FeePreview>("fee-preview").show` is declared at web/src/elements/fee-preview.ts:19:3 as a MethodDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/index-page.ts:renderTools  web/src/pages/index-page.ts:88:32  calls: `labeler` is declared at web/src/pages/index-page.ts:38:5 as a VariableDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/pages/tool-page.ts:bootTool  web/src/pages/tool-page.ts:27:5  calls: `module.mount` is declared at web/src/widgets/types.ts:5:3 as a MethodSignature, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/plugins/inline.ts:importFromString  web/src/plugins/inline.ts:6:19  calls: `import`: the callee is a computed expression (ImportKeyword)
+  ts-syntax:web/src/router.ts:startRouter.dispatch  web/src/router.ts:67:5  calls: `handler` is declared at web/src/router.ts:62:11 as a VariableDeclaration, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/store.ts:createStore.handler.set  web/src/store.ts:13:35  calls: `fn` is declared at web/src/store.ts:13:28 as a Parameter, not a function construct (a parameter, a variable, a class)
+  ts-syntax:web/src/widgets/load.ts:loadWidget  web/src/widgets/load.ts:28:35  calls: `import`: the callee is a computed expression (ImportKeyword)  [+1 more sites of the same kind]

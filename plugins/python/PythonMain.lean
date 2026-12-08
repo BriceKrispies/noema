@@ -395,7 +395,13 @@ def pyQuery (path nsyb kinds provides : System.FilePath) (db : Option String) (r
         else match effectClass status with
           | some e => IO.println (qLine "edge" "effect" s s!"effect:{e}:{u.item}" "census-status" u.file u.line)
           | none =>
-            if u.item.startsWith "method:" || u.item.startsWith "local:" || u.item == "dynamic-callee" then
+            if u.item.startsWith "method:." then
+              -- the receiver's type is not inferred: the call can reach the codebase's methods of that name, else only a library
+              let attr := (u.item.drop 8).toString
+              let cands := (cs.filter fun (_, k, _, _, _, _, _) => (((k.splitOn ":").drop 1 |> ":".intercalate).splitOn ".").getLast? == some attr).map fun c => dn ++ c.2.1
+              IO.println (qLine "unknown" "calls" s (if cands.isEmpty then "library:*" else ";".intercalate cands)
+                s!"`{u.item}`: the receiver's type is not inferred ({status}); {cands.length} constructs of the codebase have this name" u.file u.line)
+            else if u.item.startsWith "local:" || u.item == "dynamic-callee" then
               IO.println (qLine "unknown" "calls" s "" s!"`{u.item}`: the callee is chosen at run time ({status})" u.file u.line)
     return 0
 

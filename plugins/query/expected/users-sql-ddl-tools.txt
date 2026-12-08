@@ -1,0 +1,33 @@
+users of tools
+defines (7):
+  sql.column:tools.id  sqlite-sql:tools  db/schema.sql:20:5  [sqlite-schema]
+  sql.column:tools.location  sqlite-sql:tools  db/schema.sql:23:5  [sqlite-schema]
+  sql.column:tools.name  sqlite-sql:tools  db/schema.sql:21:5  [sqlite-schema]
+  sql.column:tools.retired  sqlite-sql:tools  db/schema.sql:24:5  [sqlite-schema]
+  sql.column:tools.tool_class  sqlite-sql:tools  db/schema.sql:22:5  [sqlite-schema]
+  sql.column:tools.widget  sqlite-sql:tools  db/schema.sql:25:5  [sqlite-schema]
+  sql.table:tools  sqlite-sql:tools  db/schema.sql:19:1  [sqlite-schema]
+reads (19):
+  sql.column:tools.location  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.column:tools.location  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+  sql.column:tools.name  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.column:tools.name  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+  sql.column:tools.retired  rust-mir:quarry_server::booking::availability  server/src/booking.rs:208:20  [sqlite-explain]
+  sql.column:tools.retired  rust-mir:quarry_server::booking::book  server/src/booking.rs:48:13  [sqlite-explain]
+  sql.column:tools.retired  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.column:tools.retired  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+  sql.column:tools.tool_class  csharp-roslyn:T:Quarry.Service.Reports.FeeReports  dotnet/Quarry.Service/Reports/FeeReports.cs:29:48  [sqlite-explain]
+  sql.column:tools.tool_class  rust-mir:quarry_server::booking::book  server/src/booking.rs:48:13  [sqlite-explain]
+  sql.column:tools.tool_class  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.column:tools.tool_class  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+  sql.column:tools.widget  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.column:tools.widget  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+  sql.table:tools  csharp-roslyn:T:Quarry.Service.Reports.FeeReports  dotnet/Quarry.Service/Reports/FeeReports.cs:29:48  [sqlite-explain]
+  sql.table:tools  rust-mir:quarry_server::booking::availability  server/src/booking.rs:208:20  [sqlite-explain]
+  sql.table:tools  rust-mir:quarry_server::booking::book  server/src/booking.rs:48:13  [sqlite-explain]
+  sql.table:tools  rust-mir:quarry_server::db::TOOLS_SQL  server/src/db.rs:15:29  [sqlite-explain]
+  sql.table:tools  rust-mir:quarry_server::db::TOOL_ONE_SQL  server/src/db.rs:22:32  [sqlite-explain]
+writes (0):
+  none found
+unresolved (1 sites):
+  rust-mir:quarry_server::routes::list_reservations::{closure#0}  server/src/routes.rs:133:9  reads (could reach sql.*): SQL statement not resolved: format template (its text is built at run time)

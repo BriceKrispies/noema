@@ -1,0 +1,8 @@
+callers of python-ast:tools/seed.py:apply_schema_and_migrations  (defined tools/seed.py:127:1-137:19)
+  1. python-ast:tools/seed.py:main  tools/seed.py:251:1  [census-name]  (calls python-ast:tools/seed.py:apply_schema_and_migrations)
+  2. python-ast:tools/seed.py:<module>  tools/seed.py:275:1  [census-name]  (calls python-ast:tools/seed.py:main)
+unresolved (46 sites):
+  python-ast:tests/acceptance/check_booking.py:validation  tests/acceptance/check_booking.py:171:1  calls: `corpus:case` names no construct of the codebase  [+19 more sites of the same kind]
+  python-ast:tests/acceptance/run.py:run_one  tests/acceptance/run.py:65:1  calls: `dynamic-callee`: the callee is chosen at run time (refused:dynamic-callee)
+  python-ast:tests/acceptance/support.py:Env.memo  tests/acceptance/support.py:226:1  calls: `local:make`: the callee is chosen at run time (refused:dynamic-callee)
+  python-ast:tests/bench/run.py:main  tests/bench/run.py:228:1  calls: `local:fn`: the callee is chosen at run time (refused:dynamic-callee)

@@ -27,4 +27,7 @@ ex readers-maintenance-rules readers maintenance.rules
 ex effects-routes-settings effects quarry_server::routes::settings
 ex effects-cancel-reservation effects quarry_server::routes::cancel_reservation
 ex effects-get-json effects ts-syntax:web/src/api.ts:getJson
+ex effects-python-seed-main effects tools/seed.py:main
+ex callers-python-seed callers tools/seed.py:apply_schema_and_migrations --depth 2
+ex users-sql-ddl-tools users tools
 exit $bad
