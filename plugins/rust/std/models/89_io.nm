@@ -1,0 +1,21 @@
+;; The effect items of nyn's NMIR path (WG-6519, owner decision 2026-12-07): each performs host operations of the
+;; native file family and the standard streams, with explicit authority, and carries them on its spine (`->e`).
+;; The host's types keep their identity (`Noema.Authority.hostTypes`); the constructors are named here.
+
+(type "host.StreamWrite" StreamWrite () (StreamWriteMk int bytes int int))
+(type "host.FileOut" FileOut () (FileOutMk int int bytes))
+(type "host.FileRead" FileRead () (FileReadMk str int u64 u64 u64))
+(type "host.FileMeta" FileMeta () (FileMetaMk str int))
+
+;; ---- strings as bytes ----
+(def h.str_bytes_go () (-> str int int bytes bytes)
+  (lam (s i n b) (if (int.lt i n) (h.str_bytes_go s (+ i 1) n (bytes.set.u8 b i (str.bat s i))) b)))
+;; the UTF-8 bytes of a string
+(def h.str_bytes () (-> str bytes)
+  (lam (s) (let n (str.blen s) (h.str_bytes_go s 0 n (bytes.make n 0u8)))))
+
+;; ---- the standard error stream ----
+;; `eprint!`: the formatted text, written to standard error and flushed; a failed write panics, as Rust's does.
+(def "std::io::_eprint" io._eprint () (->e ("host.stream.write") Arguments unit)
+  (lam (a) (let b (h.str_bytes (fmt.format a))
+    (if (perform "host.stream.write" (StreamWriteMk 2 b 0 (bytes.len b))) () (fail "failed printing to stderr")))))

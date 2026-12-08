@@ -520,6 +520,10 @@ structure World where
   adtSlotCount : Std.HashMap String Nat := {}
   /-- The ADT projection records of every crate, by the closed type's key (`adtKey`): the crate and the slots' types. -/
   adtProj : Std.HashMap String (Nat × List Nat) := {}
+  /-- The host effect operations each body may perform (WG-6519, `NAMING.md` "Effects"): its exact set, sorted, to a
+  fixed point over the calls (the models it calls, the bodies and closures it calls, the closures it passes to a model).
+  A body that performs none is absent. -/
+  effs : Std.HashMap String (List String) := {}
   /-- Promoted bodies by owner path and index (`<path>#<index>`). -/
   promotedAt : Std.HashMap String Loc := {}
   /-- Callee records by unique path of the callee. -/

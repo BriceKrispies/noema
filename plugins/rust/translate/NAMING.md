@@ -276,3 +276,16 @@ arguments borrow, so a caller sees the struct's field writes land in them (`fiel
 to writing back when the borrow ends).
 `vec_index` by an integer is the dictionary `array T -> int -> T` of `SliceIndex` (a panic out of range).
 `mem::drop` of a guard releases its cell like the drop of a guard.
+
+## Effects (WG-6519; owner decision 2026-12-07)
+
+A body that performs host operations carries their exact set, sorted, on the innermost arrow of its type, and every block
+definition of the body carries the same set (`World.effs`, `World.withEffects`). The set is a fixed point over the calls:
+the spine effects of the models the body calls (an effect item with a model is called as a model is), and the sets of the
+bodies and closures it calls or passes to a model (the call lists of `World.heapCalls`). The type of a fn item or a closure
+carries its callee's set the same way (`sigTrOut`, `closureEffs`), so a caller's arrow types meet the callee's exactly.
+Kernel arrows compare effect lists as lists, so the order is canonical: sorted, no repeats (`effUnion`).
+
+Until the models' `@eff` variants exist, a function value that performs effects is refused where the kernel's types cannot
+carry it: passed to a model (`call:effect-closure-model`), stored in a fn pointer (`rvalue:effect-fn-pointer`) or made a
+`dyn Fn` (`rvalue:effect-dyn-fn`).

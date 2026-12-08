@@ -1097,6 +1097,18 @@ def argOrStdFn (x : BCtx) (o : Operand) (fm : Bool) : Tr B := do
             return ← stdFnValue x di t a
   argTr x o fm
 
+/-- The host effects a callable value of type `ty` (a closure, a fn item, a reference to one) performs when called. -/
+def callableEffs (x : BCtx) (ty : Nat) : List String :=
+  match x.ty? (callableTy x ty) with
+  | some (.closure cd _) => closureEffs x.t cd
+  | some (.fnItem d _) => match x.t.cv.def? d with
+    | some di => if di.cls == 0 || di.cls == 1 then x.t.w.effs.getD di.path [] else
+        match x.t.w.models.get? (defName di) with
+        | some ms => spineEffs ms.ty
+        | none => []
+    | none => []
+  | _ => []
+
 /-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
 def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
   let self ← (args.head?).elim (refuse "call:virtual" "no receiver") pure
@@ -1420,7 +1432,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       closureCall cty (args.headD (.runtimeCheck 0)) (args.getD 1 (.runtimeCheck 0))
     else
     -- a mutex is classed with the effects by the exporter; its operations are heap operations
-    match (if di.cls == 3 && (heapOp? di.display).isSome then 2 else di.cls) with
+    -- an effect item with a model is called as a model is (its spine carries the host effects it performs, WG-6519)
+    match (if di.cls == 3 && ((heapOp? di.display).isSome || x.t.w.models.contains (defName di)) then 2 else di.cls) with
     | 3 => refuse "call:effect-item" di.path
     | 4 => refuse "call:foreign" di.path
     | _ =>
@@ -1445,6 +1458,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
           -- a pointer of a type that threads the heap is a heap-threading function too
           | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
           | _ => false)
+      -- a function value that performs host effects, passed to a model (WG-6519): the model's `@eff` variant
+      let argEffs ← args.mapM fun o => do pure (callableEffs x (← opTy x o))
+      if di.cls == 2 && di.kind != 30 && argEffs.any (!·.isEmpty) then refuse "call:effect-closure-model" di.path else
       if di.cls == 2 && (kinds.any id || itersH.any id || heapClos.any id) && x.t.w.models.contains (defName di ++ "@heap") then
         heapCall x di targs args kinds heapClos vtys destTy mutArgs destLoc deadAfter
       else
@@ -1702,24 +1718,27 @@ def blockDef (x : BCtx) (live : Array Nat) (ret : NTy) (b : Nat) : List Refusal 
       let inner : B := ws.foldr (fun w acc => w acc) t
       let (dom, body) : NTy × B :=
         match ls, tys with
-        | [], _ => (.unit, B.fn .unit ret inner)
-        | [l], [ty] => (ty, B.fnNamed l ty ret inner)
+        | [], _ => (.unit, B.fn .unit ret inner x.effs)
+        | [l], [ty] => (ty, B.fnNamed l ty ret inner x.effs)
         | _, _ =>
           let tup := NTy.tuple tys
-          (tup, B.fn tup ret (B.caseOf (B.var 2000000) [(ls, inner)]))
-      ([], some (bbName x b, { params := x.nTparams, ty := .arrow dom [] ret, body := B.close body }))
+          (tup, B.fn tup ret (B.caseOf (B.var 2000000) [(ls, inner)]) x.effs)
+      ([], some (bbName x b, { params := x.nTparams, ty := .arrow dom x.effs ret, body := B.close body }))
     | _, _ => (errs, none)
 
-/-- Curried function expression over `args` (name, type), with `ret` the final result type. -/
-def entryFn (args : List (Nat × NTy)) (ret : NTy) (inner : B) : B :=
+/-- Curried function expression over `args` (name, type), with `ret` the final result type; the innermost function
+may perform `effs`. -/
+def entryFn (args : List (Nat × NTy)) (ret : NTy) (inner : B) (effs : List String := []) : B :=
   match args with
-  | [] => B.fn .unit ret inner
+  | [] => B.fn .unit ret inner effs
   | _ =>
     let rec go : List (Nat × NTy) → B
       | [] => inner
       | (n, t) :: rest =>
-        let cod := curryTy (rest.map (·.2)) ret
-        B.fnNamed n t (match rest with | [] => ret | _ => cod) (go rest)
+        let cod := curryTy (rest.map (·.2)) ret effs
+        match rest with
+        | [] => B.fnNamed n t ret (go rest) effs
+        | _ => B.fnNamed n t cod (go rest)
     go args
 
 def isFnKind (k : Nat) : Bool := k == 11 || k == 16 || k == 17 || k == 30
@@ -1731,7 +1750,8 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
   let k := b.kind.val
   let x0 : BCtx :=
     { t, body := b, path, nTparams := b.generics.parentCount + b.generics.params.length,
-      locals := b.locals.toArray, blocks := b.blocks.toArray, isClosure := k == 30 }
+      locals := b.locals.toArray, blocks := b.blocks.toArray, isClosure := k == 30,
+      effs := t0.w.effs.getD path [] }
   if !(isFnKind k || isConstKind k) then
     { refusals := [⟨(if k == 14 || k == 15 then "item:static" else "item:coroutine-body" ), path⟩] }
   else
@@ -1799,12 +1819,12 @@ def translateBodyAt (t0 : TCtx) (b : Body) (path : String) : Out :=
           let entryArgs := (if k == 30 && b.argCount == 1 then atys ++ [(2000002, Noema.Ty.unit)]
               else if atys.isEmpty && hLoc.isSome then [(2000003, Noema.Ty.unit)] else atys) ++
             (match hLoc with | some h => [(h, heapTy)] | none => [])
-          let entryTy := curryTy (entryArgs.map (·.2)) ret
+          let entryTy := curryTy (entryArgs.map (·.2)) ret x.effs
           let allErrs := errs ++ e4 ++ (if isH && isConstKind k then [⟨"item:const-heap", path⟩] else [])
           match allErrs with
           | [] =>
             let first := match jump x live 0 with | .ok j => j | .error _ => B.fail ret "bad entry"
-            let body : B := if isConstKind k then first else entryFn entryArgs ret first
+            let body : B := if isConstKind k then first else entryFn entryArgs ret first x.effs
             let ty := if isConstKind k then ret else entryTy
             let closed := B.close body
             -- a local that is used where no value of it is live: an incomplete rule, refused rather than emitted

@@ -159,6 +159,40 @@ def World.withHeapPtrs (w0 : World) : World := Id.run do
     if done then break
   return w
 
+/-- The host effects of every body, to a fixed point (WG-6519, `NAMING.md` "Effects"): a body performs what the models
+it calls perform (their spines' latent effects) and what the bodies and closures it calls, or passes to a model,
+perform.  The calls are those of `World.heapCalls`. -/
+def World.withEffects (w : World) : World := Id.run do
+  if w.models.isEmpty then return w
+  let modelEffs := fun (di : DefInfo) =>
+    match w.models.get? (defName di) with
+    | some ms => spineEffs ms.ty
+    | none => []
+  let mut direct : Std.HashMap String (List String) := {}
+  for cv in w.crates do
+    for b in cv.bodies do
+      let path := ((cv.defs[b.def_]?).map (·.path)).getD ""
+      let mut e : List String := []
+      for blk in b.blocks do
+        match blk.term.kind with
+        | .call _ _ _ _ _ _ (.item d _) =>
+          match cv.defs[d]? with
+          | some di => if di.cls == 2 || di.cls == 3 then e := effUnion e (modelEffs di)
+          | none => pure ()
+        | _ => pure ()
+      if !e.isEmpty then direct := direct.insert path e
+  let mut effs := direct
+  for _ in [0:60] do
+    let mut changed := false
+    for (p, _, cs) in w.heapCalls do
+      let cur := effs.getD p []
+      let nxt := cs.foldl (fun acc c => effUnion acc (effs.getD c [])) cur
+      if nxt.length != cur.length then
+        effs := effs.insert p nxt
+        changed := true
+    if !changed then break
+  return { w with effs }
+
 def sortedCounts (m : Std.HashMap String Nat) : List (String × Nat) :=
   (m.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList
 

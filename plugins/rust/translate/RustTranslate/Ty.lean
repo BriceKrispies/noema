@@ -51,8 +51,16 @@ def NTy.never : NTy := .adt neverName []
 
 /-- The parameter types and the result of a curried arrow. -/
 def uncurryTy : NTy → List NTy × NTy
-  | .arrow a [] b => (a :: (uncurryTy b).1, (uncurryTy b).2)
+  | .arrow a _ b => (a :: (uncurryTy b).1, (uncurryTy b).2)
   | t => ([], t)
+
+/-- The union of two effect sets, sorted (the canonical order: kernel arrows compare their effect lists as lists). -/
+def effUnion (a b : List String) : List String := ((a ++ b).eraseDups.toArray.qsort (· < ·)).toList
+
+/-- The host effect operations of a curried spine (WG-6519): the latent effects of its arrows, sorted, without repeats. -/
+def spineEffs : NTy → List String
+  | .arrow _ e b => effUnion e (spineEffs b)
+  | _ => []
 
 /-- The explicit heap of cells, threaded as the last parameter and the last component of the result of every body that
 uses a cell (docs/design/rust-memory-model.md). -/
@@ -66,10 +74,10 @@ def NTy.tuple (ts : List NTy) : NTy :=
   | _ => .adt (tupleName ts.length) ts
 
 /-- `fn(A1, .., An) -> R` as curried arrows; no parameter takes a `unit`. -/
-def curryTy (params : List NTy) (ret : NTy) : NTy :=
-  match params with
-  | [] => .arrow .unit [] ret
-  | _ => params.foldr (fun a acc => .arrow a [] acc) ret
+def curryTy (params : List NTy) (ret : NTy) (effs : List String := []) : NTy :=
+  match params.reverse with
+  | [] => .arrow .unit effs ret
+  | last :: rest => rest.foldl (fun acc a => .arrow a [] acc) (.arrow last effs ret)
 
 def CV.def? (c : CV) (i : Nat) : Option DefInfo := c.defs[i]?
 
@@ -327,6 +335,12 @@ def closureHeap (c : TCtx) (cd : Nat) : Bool :=
   | some di => c.w.heapBodies.contains di.path
   | none => false
 
+/-- The host effects the closure `cd`'s body may perform (`World.effs`). -/
+def closureEffs (c : TCtx) (cd : Nat) : List String :=
+  match c.cv.defs[cd]? with
+  | some di => c.w.effs.getD di.path []
+  | none => []
+
 def isMutRef (c : TCtx) (ix : Nat) : Bool :=
   match c.cv.tys[ix]? with
   | some (.ref true _) => true
@@ -440,7 +454,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
             | some s =>
               let cc : TCtx := { c with cv := cv, fnBounds := c.w.boundsFor cv di.path b.generics.preds }
               let ts ← gargsTr c fuel a
-              let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path)
+              let sg ← sigTrOut cc fuel s.tys [] (c.w.heapBodies.contains di.path) (c.w.effs.getD di.path [])
               pure (sg.subst ts)
           | none => refuse "type:fn-item-std" di.path
       | .fnPtr _ v _ tys =>
@@ -462,7 +476,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
       | .closure cd a =>
         match closureKind? c cd a, closureSig? c a with
         | some 1, _ => upvarsTr c fuel a
-        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd)
+        | some _, some (ins, out) => sigTrOut c fuel (ins ++ [out]) [] (closureHeap c cd) (closureEffs c cd)
         | _, _ => refuse "type:unbound" "closure signature"
       | .coroutineClosure _ _ | .coroutine _ _ | .coroutineWitness _ _ => refuse "type:coroutine"
       | .never => pure NTy.never
@@ -517,7 +531,8 @@ def upvarsTr (c : TCtx) (fuel : Nat) (args : List GArg) : Tr NTy :=
 
 /-- A function signature (inputs then output, as the blob lists them) as a curried arrow.  A `&mut` input is an
 in-out parameter: the result is the tuple of the declared result, then `outs`, then the final value of each such input. -/
-def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Bool := false) : Tr NTy :=
+def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Bool := false) (effs : List String := []) :
+    Tr NTy :=
   match tys.reverse with
   | [] => refuse "item:no-signature"
   | out :: insRev => do
@@ -530,7 +545,7 @@ def sigTrOut (c : TCtx) (fuel : Nat) (tys : List Nat) (outs : List NTy) (h : Boo
       | .ok r => pure r
     let muts ← (ins.filter (isOutTy c)).mapM (valTyIx c fuel)
     let hs := if h then [heapTy] else []
-    pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)))
+    pure (curryTy (ps ++ hs) (match outs ++ muts ++ hs with | [] => r | os => NTy.tuple (r :: os)) effs)
 
 
 /-- The output type of the callable type `ix` (a closure, a fn item, a fn pointer): what `Map`'s function returns. -/
@@ -736,7 +751,7 @@ def fnmutCodeTy (c : TCtx) (fuel : Nat) (cd : Nat) (a : List GArg) : Tr NTy := d
   | none => refuse "type:unbound" "closure signature"
   | some (ins, out) =>
     let env ← upvarsTr c fuel a
-    let sg ← sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd)
+    let sg ← sigTrOut c fuel (ins ++ [out]) [env] (closureHeap c cd) (closureEffs c cd)
     pure (curryTy [env] sg)
 
 def tyOf (c : TCtx) (ix : Nat) : Tr NTy := tyTr c 64 ix
