@@ -15,7 +15,9 @@ noema-query --db DB stats                      the constructs and facts a query 
 noema-query --db DB check                      relations that name a construct the store does not have
 noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
+noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
+noema-query --db DB batch FILE                 many questions, one per line, answered in one run
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -75,6 +77,18 @@ def commitFacts (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return if bad.isEmpty then 0 else 1
 
+/-- The answer to one question over an index, `none` for a word that is no question. -/
+def answer (ix : Index) (cmd arg : String) (depth : Nat) : Option (List String) :=
+  match cmd with
+  | "callers" => if arg.isEmpty then none else some (callers ix arg depth)
+  | "users" => if arg.isEmpty then none else some (users ix arg)
+  | "readers" => if arg.isEmpty then none else some (readers ix arg)
+  | "effects" => if arg.isEmpty then none else some (effects ix arg)
+  | "unknowns" => some (unknowns ix)
+  | "stats" => some (stats ix)
+  | "check" => some (match check ix with | [] => ["check: ok"] | ps => s!"check: {ps.length} problems" :: ps)
+  | _ => none
+
 /-- The head snapshot with the widened index: what `file-census` and `literals` read. -/
 def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
   let (db, sv) ← openServer c.db
@@ -133,8 +147,21 @@ def main (args : List String) : IO UInt32 := do
     | none => do IO.eprintln "no head revision"; return 1
     | some (snap, ix) =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let form (p : String) : String := if (treeOf snap repo p).isSome then "tree" else "bytes"
+      -- a tree of items; a tree that holds regions (nested languages) or refs, which the constructs' link steps cannot read as one tree;
+      -- or a file kept as its exact bytes
+      let form (p : String) : String :=
+        if (treeOf snap repo p).isSome then "tree"
+        else if (valueOf? snap (fileId repo p)).isSome then "tree-with-regions"
+        else if (valueOf? snap (rawId repo p)).isSome then "bytes"
+        else "absent"
       for l in fileCensus ix form do IO.println l
+      return 0
+  | "constructs" :: _ =>
+    match ← withSnap c with
+    | none => do IO.eprintln "no head revision"; return 1
+    | some (_, ix) =>
+      for k in ix.constructs do
+        IO.println s!"{k.name}\t{k.kind}\t{k.file}\t{k.sl}:{k.sc}-{k.el}:{k.ec}\t{k.reason}"
       return 0
   | "literals" :: qs =>
     match ← withSnap c with
@@ -150,14 +177,25 @@ def main (args : List String) : IO UInt32 := do
     let arg := more.headD ""
     let out : Option (List String) :=
       match cmd with
-      | "callers" => if arg.isEmpty then none else some (callers ix arg c.depth)
-      | "users" => if arg.isEmpty then none else some (users ix arg)
-      | "readers" => if arg.isEmpty then none else some (readers ix arg)
-      | "effects" => if arg.isEmpty then none else some (effects ix arg)
-      | "unknowns" => some (unknowns ix)
-      | "stats" => some (stats ix)
-      | "check" => some (match check ix with | [] => ["check: ok"] | ps => s!"check: {ps.length} problems" :: ps)
-      | _ => none
+      | "batch" =>
+        none
+      | _ => answer ix cmd arg c.depth
+    if cmd == "batch" then
+      -- one question per line: `callers NAME [DEPTH]`, `users NAME`, `readers KEY`, `effects NAME`, `unknowns`; each answer follows its `### line`
+      let mut bad := 0
+      for line in (← IO.FS.readFile arg).splitOn "\n" do
+        let ws := (line.dropEndWhile (· == '\r')).toString.splitOn " " |>.filter (· != "")
+        match ws with
+        | [] => pure ()
+        | w :: _ =>
+          if w.startsWith "#" then pure () else
+          let depth := (ws.getLast?.bind String.toNat?).getD 1
+          let name := if ws.length ≥ 3 && (ws.getLast?.bind String.toNat?).isSome then " ".intercalate (ws.drop 1 |>.dropLast) else " ".intercalate (ws.drop 1)
+          IO.println s!"### {" ".intercalate ws}"
+          match answer ix w name depth with
+          | some ls => for l in ls do IO.println l
+          | none => do IO.println s!"no such question `{w}`"; bad := bad + 1
+      return (if bad == 0 then 0 else 1)
     match out with
     | some ls => do for l in ls do IO.println l
                     return (if cmd == "check" && ls.length > 1 then 1 else 0)
