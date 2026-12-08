@@ -1,0 +1,458 @@
+0 nyn.engine.camera.ncam.pow10_u64 q>q 0 native=0 translated=1 reference=1 DISAGREE
+1 nyn.engine.camera.ncam.pow10_u64 q>q 1 native=a translated=a reference=a AGREE
+2 nyn.engine.camera.ncam.pow10_u64 q>q 2 native=64 translated=64 reference=64 AGREE
+3 nyn.engine.camera.ncam.pow10_u64 q>q 3 native=3e8 translated=3e8 reference=3e8 AGREE
+4 nyn.engine.camera.ncam.pow10_u64 q>q 4 native=2710 translated=2710 reference=2710 AGREE
+5 nyn.engine.camera.ncam.pow10_u64 q>q 5 native=186a0 translated=186a0 reference=186a0 AGREE
+6 nyn.engine.camera.ncam.pow10_u64 q>q 6 native=f4240 translated=f4240 reference=f4240 AGREE
+7 nyn.engine.camera.ncam.pow10_u64 q>q 7 native=989680 translated=989680 reference=989680 AGREE
+8 nyn.engine.camera.ncam.pow10_u64 q>q 8 native=5f5e100 translated=5f5e100 reference=5f5e100 AGREE
+9 nyn.engine.camera.ncam.pow10_u64 q>q 9 native=3b9aca00 translated=3b9aca00 reference=3b9aca00 AGREE
+10 nyn.engine.camera.ncam.pow10_u64 q>q a native=2540be400 translated=2540be400 reference=2540be400 AGREE
+11 nyn.engine.camera.ncam.pow10_u64 q>q b native=174876e800 translated=174876e800 reference=174876e800 AGREE
+12 nyn.engine.camera.ncam.pow10_u64 q>q c native=e8d4a51000 translated=e8d4a51000 reference=e8d4a51000 AGREE
+13 nyn.engine.camera.ncam.pow10_u64 q>q d native=9184e72a000 translated=9184e72a000 reference=9184e72a000 AGREE
+14 nyn.engine.camera.ncam.pow10_u64 q>q e native=5af3107a4000 translated=5af3107a4000 reference=5af3107a4000 AGREE
+15 nyn.engine.camera.ncam.pow10_u64 q>q f native=38d7ea4c68000 translated=38d7ea4c68000 reference=38d7ea4c68000 AGREE
+16 nyn.engine.camera.ncam.pow10_u64 q>q 10 native=2386f26fc10000 translated=2386f26fc10000 reference=2386f26fc10000 AGREE
+17 nyn.engine.camera.ncam.pow10_u64 q>q 11 native=16345785d8a0000 translated=16345785d8a0000 reference=16345785d8a0000 AGREE
+18 nyn.engine.camera.ncam.pow10_u64 q>q 12 native=de0b6b3a7640000 translated=de0b6b3a7640000 reference=de0b6b3a7640000 AGREE
+19 nyn.engine.camera.ncam.pow10_u64 q>q 13 native=8ac7230489e80000 translated=8ac7230489e80000 reference=8ac7230489e80000 AGREE
+20 nyn.engine.camera.ncam.pow10_u64 q>q 14 native=6bc75e2d63100000 translated=6bc75e2d63100000 reference=6bc75e2d63100000 AGREE
+21 nyn.engine.camera.ncam.pow10_u64 q>q 15 native=35c9adc5dea00000 translated=35c9adc5dea00000 reference=35c9adc5dea00000 AGREE
+22 nyn.engine.camera.ncam.pow10_u64 q>q 16 native=19e0c9bab2400000 translated=19e0c9bab2400000 reference=19e0c9bab2400000 AGREE
+23 nyn.engine.camera.ncam.pow10_u64 q>q 17 native=2c7e14af6800000 translated=2c7e14af6800000 reference=2c7e14af6800000 AGREE
+24 nyn.engine.camera.ncam.pow10_u64 q>q 18 native=1bcecceda1000000 translated=1bcecceda1000000 reference=1bcecceda1000000 AGREE
+25 nyn.engine.camera.ncam.pow10_u64 q>q 19 native=161401484a000000 translated=161401484a000000 reference=161401484a000000 AGREE
+26 nyn.engine.camera.ncam.pow10_exact q>D 0 native=3ff0000000000000 translated=3ff0000000000000 reference=3ff0000000000000 AGREE
+27 nyn.engine.camera.ncam.pow10_exact q>D b native=42374876e8000000 translated=42374876e8000000 reference=42374876e8000000 AGREE
+28 nyn.engine.camera.ncam.pow10_exact q>D 16 native=4480f0cf064dd592 translated=4480f0cf064dd592 reference=4480f0cf064dd592 AGREE
+29 nyn.engine.camera.ncam.pow10_exact q>D 21 native=46c8a6e32246c99c translated=46c8a6e32246c99c reference=46c8a6e32246c99c AGREE
+30 nyn.engine.camera.ncam.pow10_exact q>D 2c native=4911efc659cf7d4b translated=4911efc659cf7d4b reference=4911efc659cf7d4b AGREE
+31 nyn.engine.camera.ncam.pow10_exact q>D 37 native=4b5a19e96a19fc42 translated=4b5a19e96a19fc42 reference=4b5a19e96a19fc42 AGREE
+32 nyn.engine.camera.ncam.pow10_exact q>D 42 native=4da2fdbb0e39fb48 translated=4da2fdbb0e39fb48 reference=4da2fdbb0e39fb48 AGREE
+33 nyn.engine.camera.ncam.pow10_exact q>D 4d native=4feba2bfd0d5ff5c translated=4feba2bfd0d5ff5c reference=4feba2bfd0d5ff5c AGREE
+34 nyn.engine.camera.ncam.pow10_exact q>D 58 native=52341b8ebe2ef1ca translated=52341b8ebe2ef1ca reference=52341b8ebe2ef1ca AGREE
+35 nyn.engine.camera.ncam.pow10_exact q>D 63 native=547d42aea2879f33 translated=547d42aea2879f33 reference=547d42aea2879f33 AGREE
+36 nyn.engine.camera.ncam.pow10_exact q>D 6e native=56c54a3047c69502 translated=56c54a3047c69502 reference=56c54a3047c69502 AGREE
+37 nyn.engine.camera.ncam.pow10_exact q>D 79 native=590efb117848413a translated=590efb117848413a reference=590efb117848413a AGREE
+38 nyn.engine.camera.ncam.pow10_exact q>D 84 native=5b568a9c942f3ba6 translated=5b568a9c942f3ba6 reference=5b568a9c942f3ba6 AGREE
+39 nyn.engine.camera.ncam.pow10_exact q>D 8f native=5da066ac2d5daec6 translated=5da066ac2d5daec6 reference=5da066ac2d5daec6 AGREE
+40 nyn.engine.camera.ncam.pow10_exact q>D 9a native=5fe7dddf6b095ff4 translated=5fe7dddf6b095ff4 reference=5fe7dddf6b095ff4 AGREE
+41 nyn.engine.camera.ncam.pow10_exact q>D a5 native=62315d847ad0008a translated=62315d847ad0008a reference=62315d847ad0008a AGREE
+42 nyn.engine.camera.ncam.pow10_exact q>D b0 native=647945145230b37b translated=647945145230b37b reference=647945145230b37b AGREE
+43 nyn.engine.camera.ncam.pow10_exact q>D bb native=66c262dfeebbb0fc translated=66c262dfeebbb0fc reference=66c262dfeebbb0fc AGREE
+44 nyn.engine.camera.ncam.pow10_exact q>D c6 native=690ac1677aad4ab3 translated=690ac1677aad4ab3 reference=690ac1677aad4ab3 AGREE
+45 nyn.engine.camera.ncam.pow10_exact q>D d1 native=6b537798f4285631 translated=6b537798f4285631 reference=6b537798f4285631 AGREE
+46 nyn.engine.camera.ncam.pow10_exact q>D dc native=6d9c5416bb92e3e8 translated=6d9c5416bb92e3e8 reference=6d9c5416bb92e3e8 AGREE
+47 nyn.engine.camera.ncam.pow10_exact q>D e7 native=6fe49c96cd6d16cc translated=6fe49c96cd6d16cc reference=6fe49c96cd6d16cc AGREE
+48 nyn.engine.camera.ncam.pow10_exact q>D f2 native=722dfe729b9ff154 translated=722dfe729b9ff154 reference=722dfe729b9ff154 AGREE
+49 nyn.engine.camera.ncam.pow10_exact q>D fd native=7475d2ce55747a19 translated=7475d2ce55747a19 reference=7475d2ce55747a19 AGREE
+50 nyn.engine.camera.ncam.pow10_exact q>D 108 native=76bfc1df6a7a61bc translated=76bfc1df6a7a61bc reference=76bfc1df6a7a61bc AGREE
+51 nyn.engine.camera.ncam.pow10_exact q>D 113 native=79071b42cc5cf603 translated=79071b42cc5cf603 reference=79071b42cc5cf603 AGREE
+52 nyn.engine.camera.ncam.pow10_exact q>D 11e native=7b50cfeb353a97dc translated=7b50cfeb353a97dc reference=7b50cfeb353a97dc AGREE
+53 nyn.engine.camera.ncam.pow10_exact q>D 129 native=7d987706b0213d0b translated=7d987706b0213d0b reference=7d987706b0213d0b AGREE
+54 nyn.engine.camera.ncam.pow10_exact q>D 134 native=7fe1ccf385ebc89f translated=7fe1ccf385ebc89f reference=7fe1ccf385ebc89f AGREE
+55 nyn.engine.camera.ncam.pow10_exact q>D 13f native=7ff0000000000000 translated=7ff0000000000000 reference=7ff0000000000000 AGREE
+56 nyn.engine.camera.ncam.pow10_exact q>D 14a native=7ff0000000000000 translated=7ff0000000000000 reference=7ff0000000000000 AGREE
+57 nyn.engine.input.bindings_text.pow10_f32 d>f 0 native=3f800000 translated=3f800000 reference=3f800000 AGREE
+58 nyn.engine.input.bindings_text.pow10_f32 d>f 1 native=41200000 translated=41200000 reference=41200000 AGREE
+59 nyn.engine.input.bindings_text.pow10_f32 d>f 2 native=42c80000 translated=42c80000 reference=42c80000 AGREE
+60 nyn.engine.input.bindings_text.pow10_f32 d>f 3 native=447a0000 translated=447a0000 reference=447a0000 AGREE
+61 nyn.engine.input.bindings_text.pow10_f32 d>f 4 native=461c4000 translated=461c4000 reference=461c4000 AGREE
+62 nyn.engine.input.bindings_text.pow10_f32 d>f 5 native=47c35000 translated=47c35000 reference=47c35000 AGREE
+63 nyn.engine.input.bindings_text.pow10_f32 d>f 6 native=49742400 translated=49742400 reference=49742400 AGREE
+64 nyn.engine.input.bindings_text.pow10_f32 d>f 7 native=4b189680 translated=4b189680 reference=4b189680 AGREE
+65 nyn.engine.input.bindings_text.pow10_f32 d>f 8 native=4cbebc20 translated=4cbebc20 reference=4cbebc20 AGREE
+66 nyn.engine.input.bindings_text.pow10_f32 d>f 9 native=4e6e6b28 translated=4e6e6b28 reference=4e6e6b28 AGREE
+67 nyn.engine.input.bindings_text.pow10_f32 d>f a native=501502f9 translated=501502f9 reference=501502f9 AGREE
+68 nyn.engine.input.bindings_text.pow10_f32 d>f b native=51ba43b7 translated=51ba43b7 reference=51ba43b7 AGREE
+69 nyn.engine.input.bindings_text.pow10_f32 d>f c native=5368d4a5 translated=5368d4a5 reference=5368d4a5 AGREE
+70 nyn.engine.input.bindings_text.pow10_f32 d>f d native=551184e7 translated=551184e7 reference=551184e7 AGREE
+71 nyn.engine.input.bindings_text.pow10_f32 d>f e native=56b5e621 translated=56b5e621 reference=56b5e621 AGREE
+72 nyn.engine.input.bindings_text.pow10_f32 d>f f native=58635fa9 translated=58635fa9 reference=58635fa9 AGREE
+73 nyn.engine.input.bindings_text.pow10_f32 d>f 10 native=5a0e1bca translated=5a0e1bca reference=5a0e1bca AGREE
+74 nyn.engine.input.bindings_text.pow10_f32 d>f 11 native=5bb1a2bc translated=5bb1a2bc reference=5bb1a2bc AGREE
+75 nyn.engine.input.bindings_text.pow10_f32 d>f 12 native=5d5e0b6b translated=5d5e0b6b reference=5d5e0b6b AGREE
+76 nyn.engine.input.bindings_text.pow10_f32 d>f 13 native=5f0ac723 translated=5f0ac723 reference=5f0ac723 AGREE
+77 nyn.engine.input.bindings_text.pow10_f32 d>f 14 native=60ad78ec translated=60ad78ec reference=60ad78ec AGREE
+78 nyn.engine.input.bindings_text.pow10_f32 d>f 15 native=6258d727 translated=6258d727 reference=6258d727 AGREE
+79 nyn.engine.input.bindings_text.pow10_f32 d>f 16 native=64078678 translated=64078678 reference=64078678 AGREE
+80 nyn.engine.input.bindings_text.pow10_f32 d>f 17 native=65a96816 translated=65a96816 reference=65a96816 AGREE
+81 nyn.engine.input.bindings_text.pow10_f32 d>f 18 native=6753c21c translated=6753c21c reference=6753c21c AGREE
+82 nyn.engine.input.bindings_text.pow10_f32 d>f 19 native=69045952 translated=69045952 reference=69045952 AGREE
+83 nyn.engine.input.bindings_text.pow10_f32 d>f 1a native=6aa56fa6 translated=6aa56fa6 reference=6aa56fa6 AGREE
+84 nyn.engine.input.bindings_text.pow10_f32 d>f 1b native=6c4ecb90 translated=6c4ecb90 reference=6c4ecb90 AGREE
+85 nyn.engine.input.bindings_text.pow10_f32 d>f 1c native=6e013f3a translated=6e013f3a reference=6e013f3a AGREE
+86 nyn.engine.input.bindings_text.pow10_f32 d>f 1d native=6fa18f08 translated=6fa18f08 reference=6fa18f08 AGREE
+87 nyn.engine.input.bindings_text.pow10_f32 d>f 1e native=7149f2ca translated=7149f2ca reference=7149f2ca AGREE
+88 nyn.engine.input.bindings_text.pow10_f32 d>f 1f native=72fc6f7c translated=72fc6f7c reference=72fc6f7c AGREE
+89 nyn.engine.input.bindings_text.pow10_f32 d>f 20 native=749dc5ae translated=749dc5ae reference=749dc5ae AGREE
+90 nyn.engine.input.bindings_text.pow10_f32 d>f 21 native=7645371a translated=7645371a reference=7645371a AGREE
+91 nyn.engine.input.bindings_text.pow10_f32 d>f 22 native=77f684e0 translated=77f684e0 reference=77f684e0 AGREE
+92 nyn.engine.input.bindings_text.pow10_f32 d>f 23 native=799a130c translated=799a130c reference=799a130c AGREE
+93 nyn.engine.input.bindings_text.pow10_f32 d>f 24 native=7b4097cf translated=7b4097cf reference=7b4097cf AGREE
+94 nyn.engine.input.bindings_text.pow10_f32 d>f 25 native=7cf0bdc3 translated=7cf0bdc3 reference=7cf0bdc3 AGREE
+95 nyn.engine.input.bindings_text.pow10_f32 d>f 26 native=7e96769a translated=7e96769a reference=7e96769a AGREE
+96 nyn.engine.input.bindings_text.pow10_f32 d>f 27 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+97 nyn.engine.input.bindings_text.pow10_f32 d>f 28 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+98 nyn.engine.input.bindings_text.pow10_f32 d>f 29 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+99 nyn.engine.input.bindings_text.pow10_f32 d>f 2a native=7f800000 translated=7f800000 reference=7f800000 AGREE
+100 nyn.engine.input.bindings_text.pow10_f32 d>f 2b native=7f800000 translated=7f800000 reference=7f800000 AGREE
+101 nyn.engine.input.bindings_text.pow10_f32 d>f 2c native=7f800000 translated=7f800000 reference=7f800000 AGREE
+102 nyn.engine.input.bindings_text.pow10_f32 d>f 2d native=7f800000 translated=7f800000 reference=7f800000 AGREE
+103 nyn.engine.input.bindings_text.pow10_f32 d>f 2e native=7f800000 translated=7f800000 reference=7f800000 AGREE
+104 nyn.engine.input.bindings_text.pow10_f32 d>f 2f native=7f800000 translated=7f800000 reference=7f800000 AGREE
+105 nyn.engine.input.bindings_text.pow10_f32 d>f 30 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+106 nyn.engine.input.bindings_text.pow10_f32 d>f 31 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+107 nyn.engine.input.bindings_text.pow10_f32 d>f 32 native=7f800000 translated=7f800000 reference=7f800000 AGREE
+108 nyn.engine.camera.jitter.halton dd>f 1 2 native=3f000000 translated=3f000000 AGREE
+109 nyn.engine.camera.jitter.halton dd>f 2 2 native=3e800000 translated=3e800000 AGREE
+110 nyn.engine.camera.jitter.halton dd>f 3 2 native=3f400000 translated=3f400000 AGREE
+111 nyn.engine.camera.jitter.halton dd>f 4 2 native=3e000000 translated=3e000000 AGREE
+112 nyn.engine.camera.jitter.halton dd>f 5 2 native=3f200000 translated=3f200000 AGREE
+113 nyn.engine.camera.jitter.halton dd>f 6 2 native=3ec00000 translated=3ec00000 AGREE
+114 nyn.engine.camera.jitter.halton dd>f 7 2 native=3f600000 translated=3f600000 AGREE
+115 nyn.engine.camera.jitter.halton dd>f 8 2 native=3d800000 translated=3d800000 AGREE
+116 nyn.engine.camera.jitter.halton dd>f 9 2 native=3f100000 translated=3f100000 AGREE
+117 nyn.engine.camera.jitter.halton dd>f a 2 native=3ea00000 translated=3ea00000 AGREE
+118 nyn.engine.camera.jitter.halton dd>f b 2 native=3f500000 translated=3f500000 AGREE
+119 nyn.engine.camera.jitter.halton dd>f c 2 native=3e400000 translated=3e400000 AGREE
+120 nyn.engine.camera.jitter.halton dd>f d 2 native=3f300000 translated=3f300000 AGREE
+121 nyn.engine.camera.jitter.halton dd>f e 2 native=3ee00000 translated=3ee00000 AGREE
+122 nyn.engine.camera.jitter.halton dd>f f 2 native=3f700000 translated=3f700000 AGREE
+123 nyn.engine.camera.jitter.halton dd>f 10 2 native=3d000000 translated=3d000000 AGREE
+124 nyn.engine.camera.jitter.halton dd>f 11 2 native=3f080000 translated=3f080000 AGREE
+125 nyn.engine.camera.jitter.halton dd>f 12 2 native=3e900000 translated=3e900000 AGREE
+126 nyn.engine.camera.jitter.halton dd>f 13 2 native=3f480000 translated=3f480000 AGREE
+127 nyn.engine.camera.jitter.halton dd>f 14 2 native=3e200000 translated=3e200000 AGREE
+128 nyn.engine.camera.jitter.halton dd>f 15 2 native=3f280000 translated=3f280000 AGREE
+129 nyn.engine.camera.jitter.halton dd>f 16 2 native=3ed00000 translated=3ed00000 AGREE
+130 nyn.engine.camera.jitter.halton dd>f 17 2 native=3f680000 translated=3f680000 AGREE
+131 nyn.engine.camera.jitter.halton dd>f 18 2 native=3dc00000 translated=3dc00000 AGREE
+132 nyn.engine.camera.jitter.halton dd>f 64 2 native=3e180000 translated=3e180000 AGREE
+133 nyn.engine.camera.jitter.halton dd>f 3e8 2 native=3dbe0000 translated=3dbe0000 AGREE
+134 nyn.engine.camera.jitter.halton dd>f ffff 2 native=3f7fff00 translated=3f7fff00 AGREE
+135 nyn.engine.camera.jitter.halton dd>f 1 3 native=3eaaaaab translated=3eaaaaab AGREE
+136 nyn.engine.camera.jitter.halton dd>f 2 3 native=3f2aaaab translated=3f2aaaab AGREE
+137 nyn.engine.camera.jitter.halton dd>f 3 3 native=3de38e39 translated=3de38e39 AGREE
+138 nyn.engine.camera.jitter.halton dd>f 4 3 native=3ee38e39 translated=3ee38e39 AGREE
+139 nyn.engine.camera.jitter.halton dd>f 5 3 native=3f471c72 translated=3f471c72 AGREE
+140 nyn.engine.camera.jitter.halton dd>f 6 3 native=3e638e39 translated=3e638e39 AGREE
+141 nyn.engine.camera.jitter.halton dd>f 7 3 native=3f0e38e4 translated=3f0e38e4 AGREE
+142 nyn.engine.camera.jitter.halton dd>f 8 3 native=3f638e39 translated=3f638e39 AGREE
+143 nyn.engine.camera.jitter.halton dd>f 9 3 native=3d17b426 translated=3d17b426 AGREE
+144 nyn.engine.camera.jitter.halton dd>f a 3 native=3ebda12f translated=3ebda12f AGREE
+145 nyn.engine.camera.jitter.halton dd>f b 3 native=3f3425ed translated=3f3425ed AGREE
+146 nyn.engine.camera.jitter.halton dd>f c 3 native=3e17b426 translated=3e17b426 AGREE
+147 nyn.engine.camera.jitter.halton dd>f d 3 native=3ef684be translated=3ef684be AGREE
+148 nyn.engine.camera.jitter.halton dd>f e 3 native=3f5097b4 translated=3f5097b4 AGREE
+149 nyn.engine.camera.jitter.halton dd>f f 3 native=3e84bda1 translated=3e84bda1 AGREE
+150 nyn.engine.camera.jitter.halton dd>f 10 3 native=3f17b426 translated=3f17b426 AGREE
+151 nyn.engine.camera.jitter.halton dd>f 11 3 native=3f6d097b translated=3f6d097b AGREE
+152 nyn.engine.camera.jitter.halton dd>f 12 3 native=3d97b426 translated=3d97b426 AGREE
+153 nyn.engine.camera.jitter.halton dd>f 13 3 native=3ed097b4 translated=3ed097b4 AGREE
+154 nyn.engine.camera.jitter.halton dd>f 14 3 native=3f3da12f translated=3f3da12f AGREE
+155 nyn.engine.camera.jitter.halton dd>f 15 3 native=3e3da12f translated=3e3da12f AGREE
+156 nyn.engine.camera.jitter.halton dd>f 16 3 native=3f04bda1 translated=3f04bda1 AGREE
+157 nyn.engine.camera.jitter.halton dd>f 17 3 native=3f5a12f7 translated=3f5a12f7 AGREE
+158 nyn.engine.camera.jitter.halton dd>f 18 3 native=3e97b426 translated=3e97b426 AGREE
+159 nyn.engine.camera.jitter.halton dd>f 64 3 native=3ed2b318 translated=3ed2b318 AGREE
+160 nyn.engine.camera.jitter.halton dd>f 3e8 3 native=3eb1ec92 translated=3eb1ec92 AGREE
+161 nyn.engine.camera.jitter.halton dd>f ffff 3 native=3e700c18 translated=3e700c18 AGREE
+162 nyn.engine.camera.jitter.halton dd>f 1 5 native=3e4ccccd translated=3e4ccccd AGREE
+163 nyn.engine.camera.jitter.halton dd>f 2 5 native=3ecccccd translated=3ecccccd AGREE
+164 nyn.engine.camera.jitter.halton dd>f 3 5 native=3f19999a translated=3f19999a AGREE
+165 nyn.engine.camera.jitter.halton dd>f 4 5 native=3f4ccccd translated=3f4ccccd AGREE
+166 nyn.engine.camera.jitter.halton dd>f 5 5 native=3d23d70a translated=3d23d70a AGREE
+167 nyn.engine.camera.jitter.halton dd>f 6 5 native=3e75c28f translated=3e75c28f AGREE
+168 nyn.engine.camera.jitter.halton dd>f 7 5 native=3ee147ae translated=3ee147ae AGREE
+169 nyn.engine.camera.jitter.halton dd>f 8 5 native=3f23d70a translated=3f23d70a AGREE
+170 nyn.engine.camera.jitter.halton dd>f 9 5 native=3f570a3d translated=3f570a3d AGREE
+171 nyn.engine.camera.jitter.halton dd>f a 5 native=3da3d70a translated=3da3d70a AGREE
+172 nyn.engine.camera.jitter.halton dd>f b 5 native=3e8f5c29 translated=3e8f5c29 AGREE
+173 nyn.engine.camera.jitter.halton dd>f c 5 native=3ef5c28f translated=3ef5c28f AGREE
+174 nyn.engine.camera.jitter.halton dd>f d 5 native=3f2e147b translated=3f2e147b AGREE
+175 nyn.engine.camera.jitter.halton dd>f e 5 native=3f6147ae translated=3f6147ae AGREE
+176 nyn.engine.camera.jitter.halton dd>f f 5 native=3df5c28f translated=3df5c28f AGREE
+177 nyn.engine.camera.jitter.halton dd>f 10 5 native=3ea3d70a translated=3ea3d70a AGREE
+178 nyn.engine.camera.jitter.halton dd>f 11 5 native=3f051eb8 translated=3f051eb8 AGREE
+179 nyn.engine.camera.jitter.halton dd>f 12 5 native=3f3851ec translated=3f3851ec AGREE
+180 nyn.engine.camera.jitter.halton dd>f 13 5 native=3f6b851f translated=3f6b851f AGREE
+181 nyn.engine.camera.jitter.halton dd>f 14 5 native=3e23d70a translated=3e23d70a AGREE
+182 nyn.engine.camera.jitter.halton dd>f 15 5 native=3eb851ec translated=3eb851ec AGREE
+183 nyn.engine.camera.jitter.halton dd>f 16 5 native=3f0f5c29 translated=3f0f5c29 AGREE
+184 nyn.engine.camera.jitter.halton dd>f 17 5 native=3f428f5c translated=3f428f5c AGREE
+185 nyn.engine.camera.jitter.halton dd>f 18 5 native=3f75c28f translated=3f75c28f AGREE
+186 nyn.engine.camera.jitter.halton dd>f 64 5 native=3d03126f translated=3d03126f AGREE
+187 nyn.engine.camera.jitter.halton dd>f 3e8 5 native=3ba7c5ac translated=3ba7c5ac AGREE
+188 nyn.engine.camera.jitter.halton dd>f ffff 5 native=3dc40eb8 translated=3dc40eb8 AGREE
+189 nyn.engine.camera.jitter.halton dd>f 1 7 native=3e124925 translated=3e124925 AGREE
+190 nyn.engine.camera.jitter.halton dd>f 2 7 native=3e924925 translated=3e924925 AGREE
+191 nyn.engine.camera.jitter.halton dd>f 3 7 native=3edb6db7 translated=3edb6db7 AGREE
+192 nyn.engine.camera.jitter.halton dd>f 4 7 native=3f124925 translated=3f124925 AGREE
+193 nyn.engine.camera.jitter.halton dd>f 5 7 native=3f36db6e translated=3f36db6e AGREE
+194 nyn.engine.camera.jitter.halton dd>f 6 7 native=3f5b6db7 translated=3f5b6db7 AGREE
+195 nyn.engine.camera.jitter.halton dd>f 7 7 native=3ca72f05 translated=3ca72f05 AGREE
+196 nyn.engine.camera.jitter.halton dd>f 8 7 native=3e272f05 translated=3e272f05 AGREE
+197 nyn.engine.camera.jitter.halton dd>f 9 7 native=3e9cbc15 translated=3e9cbc15 AGREE
+198 nyn.engine.camera.jitter.halton dd>f a 7 native=3ee5e0a7 translated=3ee5e0a7 AGREE
+199 nyn.engine.camera.jitter.halton dd>f b 7 native=3f17829d translated=3f17829d AGREE
+200 nyn.engine.camera.jitter.halton dd>f c 7 native=3f3c14e6 translated=3f3c14e6 AGREE
+201 nyn.engine.camera.jitter.halton dd>f d 7 native=3f60a72f translated=3f60a72f AGREE
+202 nyn.engine.camera.jitter.halton dd>f e 7 native=3d272f05 translated=3d272f05 AGREE
+203 nyn.engine.camera.jitter.halton dd>f f 7 native=3e3c14e6 translated=3e3c14e6 AGREE
+204 nyn.engine.camera.jitter.halton dd>f 10 7 native=3ea72f05 translated=3ea72f05 AGREE
+205 nyn.engine.camera.jitter.halton dd>f 11 7 native=3ef05398 translated=3ef05398 AGREE
+206 nyn.engine.camera.jitter.halton dd>f 12 7 native=3f1cbc15 translated=3f1cbc15 AGREE
+207 nyn.engine.camera.jitter.halton dd>f 13 7 native=3f414e5e translated=3f414e5e AGREE
+208 nyn.engine.camera.jitter.halton dd>f 14 7 native=3f65e0a7 translated=3f65e0a7 AGREE
+209 nyn.engine.camera.jitter.halton dd>f 15 7 native=3d7ac688 translated=3d7ac688 AGREE
+210 nyn.engine.camera.jitter.halton dd>f 16 7 native=3e50fac7 translated=3e50fac7 AGREE
+211 nyn.engine.camera.jitter.halton dd>f 17 7 native=3eb1a1f6 translated=3eb1a1f6 AGREE
+212 nyn.engine.camera.jitter.halton dd>f 18 7 native=3efac688 translated=3efac688 AGREE
+213 nyn.engine.camera.jitter.halton dd>f 64 7 native=3e954569 translated=3e954569 AGREE
+214 nyn.engine.camera.jitter.halton dd>f 3e8 7 native=3f6a91a5 translated=3f6a91a5 AGREE
+215 nyn.engine.camera.jitter.halton dd>f ffff 7 native=3e523968 translated=3e523968 AGREE
+216 nyn.engine.camera.ncam.is_digit b>b 0 native=0 translated=0 AGREE
+217 nyn.engine.camera.ncam.is_hex b>b 0 native=0 translated=0 AGREE
+218 nyn.engine.input.bindings_text.hex_digit b>d 0 native=10 translated=10 AGREE
+219 nyn.engine.camera.ncam.is_digit b>b 2f native=0 translated=0 AGREE
+220 nyn.engine.camera.ncam.is_hex b>b 2f native=0 translated=0 AGREE
+221 nyn.engine.input.bindings_text.hex_digit b>d 2f native=10 translated=10 AGREE
+222 nyn.engine.camera.ncam.is_digit b>b 30 native=1 translated=1 AGREE
+223 nyn.engine.camera.ncam.is_hex b>b 30 native=1 translated=1 AGREE
+224 nyn.engine.input.bindings_text.hex_digit b>d 30 native=0 translated=0 AGREE
+225 nyn.engine.camera.ncam.is_digit b>b 31 native=1 translated=1 AGREE
+226 nyn.engine.camera.ncam.is_hex b>b 31 native=1 translated=1 AGREE
+227 nyn.engine.input.bindings_text.hex_digit b>d 31 native=1 translated=1 AGREE
+228 nyn.engine.camera.ncam.is_digit b>b 39 native=1 translated=1 AGREE
+229 nyn.engine.camera.ncam.is_hex b>b 39 native=1 translated=1 AGREE
+230 nyn.engine.input.bindings_text.hex_digit b>d 39 native=9 translated=9 AGREE
+231 nyn.engine.camera.ncam.is_digit b>b 3a native=0 translated=0 AGREE
+232 nyn.engine.camera.ncam.is_hex b>b 3a native=0 translated=0 AGREE
+233 nyn.engine.input.bindings_text.hex_digit b>d 3a native=10 translated=10 AGREE
+234 nyn.engine.camera.ncam.is_digit b>b 40 native=0 translated=0 AGREE
+235 nyn.engine.camera.ncam.is_hex b>b 40 native=0 translated=0 AGREE
+236 nyn.engine.input.bindings_text.hex_digit b>d 40 native=10 translated=10 AGREE
+237 nyn.engine.camera.ncam.is_digit b>b 41 native=0 translated=0 AGREE
+238 nyn.engine.camera.ncam.is_hex b>b 41 native=1 translated=1 AGREE
+239 nyn.engine.input.bindings_text.hex_digit b>d 41 native=a translated=a AGREE
+240 nyn.engine.camera.ncam.is_digit b>b 46 native=0 translated=0 AGREE
+241 nyn.engine.camera.ncam.is_hex b>b 46 native=1 translated=1 AGREE
+242 nyn.engine.input.bindings_text.hex_digit b>d 46 native=f translated=f AGREE
+243 nyn.engine.camera.ncam.is_digit b>b 47 native=0 translated=0 AGREE
+244 nyn.engine.camera.ncam.is_hex b>b 47 native=0 translated=0 AGREE
+245 nyn.engine.input.bindings_text.hex_digit b>d 47 native=10 translated=10 AGREE
+246 nyn.engine.camera.ncam.is_digit b>b 60 native=0 translated=0 AGREE
+247 nyn.engine.camera.ncam.is_hex b>b 60 native=0 translated=0 AGREE
+248 nyn.engine.input.bindings_text.hex_digit b>d 60 native=10 translated=10 AGREE
+249 nyn.engine.camera.ncam.is_digit b>b 61 native=0 translated=0 AGREE
+250 nyn.engine.camera.ncam.is_hex b>b 61 native=1 translated=1 AGREE
+251 nyn.engine.input.bindings_text.hex_digit b>d 61 native=a translated=a AGREE
+252 nyn.engine.camera.ncam.is_digit b>b 66 native=0 translated=0 AGREE
+253 nyn.engine.camera.ncam.is_hex b>b 66 native=1 translated=1 AGREE
+254 nyn.engine.input.bindings_text.hex_digit b>d 66 native=f translated=f AGREE
+255 nyn.engine.camera.ncam.is_digit b>b 67 native=0 translated=0 AGREE
+256 nyn.engine.camera.ncam.is_hex b>b 67 native=0 translated=0 AGREE
+257 nyn.engine.input.bindings_text.hex_digit b>d 67 native=10 translated=10 AGREE
+258 nyn.engine.camera.ncam.is_digit b>b ff native=0 translated=0 AGREE
+259 nyn.engine.camera.ncam.is_hex b>b ff native=0 translated=0 AGREE
+260 nyn.engine.input.bindings_text.hex_digit b>d ff native=10 translated=10 AGREE
+261 nyn.engine.input.frame.popcount32 d>d 0 native=0 translated=0 AGREE
+262 nyn.engine.input.frame.popcount32 d>d 1 native=1 translated=1 AGREE
+263 nyn.engine.input.frame.popcount32 d>d ffffffff native=20 translated=20 AGREE
+264 nyn.engine.input.frame.popcount32 d>d 80000000 native=1 translated=1 AGREE
+265 nyn.engine.input.frame.popcount32 d>d 55555555 native=10 translated=10 AGREE
+266 nyn.engine.input.frame.popcount32 d>d 78dc9d8b native=12 translated=12 AGREE
+267 nyn.engine.input.frame.popcount32 d>d 3765a806 native=e translated=e AGREE
+268 nyn.engine.input.frame.popcount32 d>d e1886fbb native=12 translated=12 AGREE
+269 nyn.engine.input.frame.popcount32 d>d 9c3a48ce native=f translated=f AGREE
+270 nyn.engine.input.frame.popcount32 d>d e0f97869 native=11 translated=11 AGREE
+271 nyn.engine.input.frame.popcount32 d>d 59f049c4 native=e translated=e AGREE
+272 nyn.engine.input.frame.popcount32 d>d 593c5f3b native=13 translated=13 AGREE
+273 nyn.engine.input.frame.popcount32 d>d 2b58fb native=e translated=e AGREE
+274 nyn.engine.input.frame.fnv_word dd>d e3d5777d d0c6af1 native=491e53ed translated=491e53ed AGREE
+275 nyn.engine.input.frame.fnv_word dd>d 53a11850 5e153296 native=6bf8cd03 translated=6bf8cd03 AGREE
+276 nyn.engine.input.frame.fnv_word dd>d 59dfda45 46a59646 native=5513194a translated=5513194a AGREE
+277 nyn.engine.input.frame.fnv_word dd>d 74c02258 e18cf09b native=82be1e4c translated=82be1e4c AGREE
+278 nyn.engine.input.frame.fnv_word dd>d c3494378 a5c5dc35 native=680a807b translated=680a807b AGREE
+279 nyn.engine.input.frame.fnv_word dd>d d16420f8 a009a34c native=8170ea24 translated=8170ea24 AGREE
+280 nyn.engine.input.frame.fnv_word dd>d f1614cd9 b26e708a native=9da23fa7 translated=9da23fa7 AGREE
+281 nyn.engine.input.frame.fnv_word dd>d 6a568b3b 38408c73 native=9cc32b64 translated=9cc32b64 AGREE
+282 nyn.engine.nemora_agg_stream.state.log2_floor d>d 1 native=0 translated=0 AGREE
+283 nyn.engine.nemora_agg_stream.state.log2_floor d>d 2 native=1 translated=1 AGREE
+284 nyn.engine.nemora_agg_stream.state.log2_floor d>d 3 native=1 translated=1 AGREE
+285 nyn.engine.nemora_agg_stream.state.log2_floor d>d 4 native=2 translated=2 AGREE
+286 nyn.engine.nemora_agg_stream.state.log2_floor d>d ff native=7 translated=7 AGREE
+287 nyn.engine.nemora_agg_stream.state.log2_floor d>d 100 native=8 translated=8 AGREE
+288 nyn.engine.nemora_agg_stream.state.log2_floor d>d ffff native=f translated=f AGREE
+289 nyn.engine.nemora_agg_stream.state.log2_floor d>d 7fffffff native=1e translated=1e AGREE
+290 nyn.engine.nemora_agg_stream.state.log2_floor d>d 40000000 native=1e translated=1e AGREE
+291 nyn.engine.nemora_agg_stream.state.log2_floor d>d 3b4667ac native=1d translated=1d AGREE
+292 nyn.engine.nemora_agg_stream.state.log2_floor d>d 6bcf7472 native=1e translated=1e AGREE
+293 nyn.engine.nemora_agg_stream.state.log2_floor d>d 4c1f08ca native=1e translated=1e AGREE
+294 nyn.engine.nemora_agg_stream.state.log2_floor d>d 35c2a2f2 native=1d translated=1d AGREE
+295 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 0 1 native=0 translated=0 AGREE
+296 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 1 1 native=1 translated=1 AGREE
+297 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 7 2 native=4 translated=4 AGREE
+298 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 8 2 native=4 translated=4 AGREE
+299 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 64 7 native=f translated=f AGREE
+300 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d ffffffff 1 native=ffffffff translated=ffffffff AGREE
+301 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d ffffffff ffff native=0 translated=0 AGREE
+302 nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 5 ffffffff native=0 translated=0 AGREE
+303 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 0 0 native=0 translated=0 AGREE
+304 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 5 3 native=2 translated=2 AGREE
+305 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 3 5 native=0 translated=0 AGREE
+306 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 8000000000000000 1 native=7fffffffffffffff translated=7fffffffffffffff AGREE
+307 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q ffffffffffffffff ffffffffffffffff native=0 translated=0 AGREE
+308 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q a a native=0 translated=0 AGREE
+309 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 602b6f135991ec14 529a9edd71cfecd3 native=d90d035e7c1ff41 translated=d90d035e7c1ff41 AGREE
+310 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 28b8f94c9a3fcf66 75c1b41fbae0903d native=0 translated=0 AGREE
+311 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 9fa0d10747f01f08 d1e612d72ba9edb7 native=0 translated=0 AGREE
+312 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q b75a9b9fa0b7137a 121ea011984173c1 native=a53bfb8e08759fb9 translated=a53bfb8e08759fb9 AGREE
+313 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q f627b281deaa993c 5845a81ebd5534db native=9de20a6321556461 translated=9de20a6321556461 AGREE
+314 nyn.engine.nemora_agg_stream.stream.sat_sub qq>q a06acd9b4c1170ce 88874a61cd548785 native=17e383397ebce949 translated=17e383397ebce949 AGREE
+315 nyn.engine.camera.free_fly.to_radians64 D>D 0 native=0 translated=0 AGREE
+316 nyn.engine.camera.free_fly.to_degrees64 D>D 0 native=0 translated=0 AGREE
+317 nyn.engine.camera.free_fly.abs64 D>D 0 native=0 translated=0 AGREE
+318 nyn.engine.camera.types.finite64 D>b 0 native=1 translated=1 AGREE
+319 nyn.engine.camera.free_fly.to_radians64 D>D 8000000000000000 native=8000000000000000 translated=8000000000000000 AGREE
+320 nyn.engine.camera.free_fly.to_degrees64 D>D 8000000000000000 native=8000000000000000 translated=8000000000000000 AGREE
+321 nyn.engine.camera.free_fly.abs64 D>D 8000000000000000 native=8000000000000000 translated=8000000000000000 AGREE
+322 nyn.engine.camera.types.finite64 D>b 8000000000000000 native=1 translated=1 AGREE
+323 nyn.engine.camera.free_fly.to_radians64 D>D 3ff0000000000000 native=3f91df46a2529d39 translated=3f91df46a2529d39 AGREE
+324 nyn.engine.camera.free_fly.to_degrees64 D>D 3ff0000000000000 native=404ca5dc1a63c1f8 translated=404ca5dc1a63c1f8 AGREE
+325 nyn.engine.camera.free_fly.abs64 D>D 3ff0000000000000 native=3ff0000000000000 translated=3ff0000000000000 AGREE
+326 nyn.engine.camera.types.finite64 D>b 3ff0000000000000 native=1 translated=1 AGREE
+327 nyn.engine.camera.free_fly.to_radians64 D>D bff0000000000000 native=bf91df46a2529d39 translated=bf91df46a2529d39 AGREE
+328 nyn.engine.camera.free_fly.to_degrees64 D>D bff0000000000000 native=c04ca5dc1a63c1f8 translated=c04ca5dc1a63c1f8 AGREE
+329 nyn.engine.camera.free_fly.abs64 D>D bff0000000000000 native=3ff0000000000000 translated=3ff0000000000000 AGREE
+330 nyn.engine.camera.types.finite64 D>b bff0000000000000 native=1 translated=1 AGREE
+331 nyn.engine.camera.free_fly.to_radians64 D>D 3fe0000000000000 native=3f81df46a2529d39 translated=3f81df46a2529d39 AGREE
+332 nyn.engine.camera.free_fly.to_degrees64 D>D 3fe0000000000000 native=403ca5dc1a63c1f8 translated=403ca5dc1a63c1f8 AGREE
+333 nyn.engine.camera.free_fly.abs64 D>D 3fe0000000000000 native=3fe0000000000000 translated=3fe0000000000000 AGREE
+334 nyn.engine.camera.types.finite64 D>b 3fe0000000000000 native=1 translated=1 AGREE
+335 nyn.engine.camera.free_fly.to_radians64 D>D 4056800000000000 native=3ff921fb54442d18 translated=3ff921fb54442d18 AGREE
+336 nyn.engine.camera.free_fly.to_degrees64 D>D 4056800000000000 native=40b4249ec28e2462 translated=40b4249ec28e2462 AGREE
+337 nyn.engine.camera.free_fly.abs64 D>D 4056800000000000 native=4056800000000000 translated=4056800000000000 AGREE
+338 nyn.engine.camera.types.finite64 D>b 4056800000000000 native=1 translated=1 AGREE
+339 nyn.engine.camera.free_fly.to_radians64 D>D 4066800000000000 native=400921fb54442d18 translated=400921fb54442d18 AGREE
+340 nyn.engine.camera.free_fly.to_degrees64 D>D 4066800000000000 native=40c4249ec28e2462 translated=40c4249ec28e2462 AGREE
+341 nyn.engine.camera.free_fly.abs64 D>D 4066800000000000 native=4066800000000000 translated=4066800000000000 AGREE
+342 nyn.engine.camera.types.finite64 D>b 4066800000000000 native=1 translated=1 AGREE
+343 nyn.engine.camera.free_fly.to_radians64 D>D c086840000000000 native=c029267325ecc1bf translated=c029267325ecc1bf AGREE
+344 nyn.engine.camera.free_fly.to_degrees64 D>D c086840000000000 native=c0e428337e1170db translated=c0e428337e1170db AGREE
+345 nyn.engine.camera.free_fly.abs64 D>D c086840000000000 native=4086840000000000 translated=4086840000000000 AGREE
+346 nyn.engine.camera.types.finite64 D>b c086840000000000 native=1 translated=1 AGREE
+347 nyn.engine.camera.free_fly.to_radians64 D>D 400921f9f01b866e native=3fac12d20e3f00a6 translated=3fac12d20e3f00a6 AGREE
+348 nyn.engine.camera.free_fly.to_degrees64 D>D 400921f9f01b866e native=40667ffec1266ad3 translated=40667ffec1266ad3 AGREE
+349 nyn.engine.camera.free_fly.abs64 D>D 400921f9f01b866e native=400921f9f01b866e translated=400921f9f01b866e AGREE
+350 nyn.engine.camera.types.finite64 D>b 400921f9f01b866e native=1 translated=1 AGREE
+351 nyn.engine.camera.free_fly.to_radians64 D>D 7e37e43c8800759c native=7ddaafe6d51317bb translated=7ddaafe6d51317bb AGREE
+352 nyn.engine.camera.free_fly.to_degrees64 D>D 7e37e43c8800759c native=7e95638a23f1bc66 translated=7e95638a23f1bc66 AGREE
+353 nyn.engine.camera.free_fly.abs64 D>D 7e37e43c8800759c native=7e37e43c8800759c translated=7e37e43c8800759c AGREE
+354 nyn.engine.camera.types.finite64 D>b 7e37e43c8800759c native=1 translated=1 AGREE
+355 nyn.engine.camera.free_fly.to_radians64 D>D 1a56e1fc2f8f359 native=147f00f350a8ddd translated=147f00f350a8ddd AGREE
+356 nyn.engine.camera.free_fly.to_degrees64 D>D 1a56e1fc2f8f359 native=2032f6f0525cd6b translated=2032f6f0525cd6b AGREE
+357 nyn.engine.camera.free_fly.abs64 D>D 1a56e1fc2f8f359 native=1a56e1fc2f8f359 translated=1a56e1fc2f8f359 AGREE
+358 nyn.engine.camera.types.finite64 D>b 1a56e1fc2f8f359 native=1 translated=1 AGREE
+359 nyn.engine.camera.free_fly.to_radians64 D>D 7ff0000000000000 native=7ff0000000000000 translated=7ff0000000000000 AGREE
+360 nyn.engine.camera.free_fly.to_degrees64 D>D 7ff0000000000000 native=7ff0000000000000 translated=7ff0000000000000 AGREE
+361 nyn.engine.camera.free_fly.abs64 D>D 7ff0000000000000 native=7ff0000000000000 translated=7ff0000000000000 AGREE
+362 nyn.engine.camera.types.finite64 D>b 7ff0000000000000 native=0 translated=0 AGREE
+363 nyn.engine.camera.free_fly.to_radians64 D>D fff0000000000000 native=fff0000000000000 translated=fff0000000000000 AGREE
+364 nyn.engine.camera.free_fly.to_degrees64 D>D fff0000000000000 native=fff0000000000000 translated=fff0000000000000 AGREE
+365 nyn.engine.camera.free_fly.abs64 D>D fff0000000000000 native=7ff0000000000000 translated=7ff0000000000000 AGREE
+366 nyn.engine.camera.types.finite64 D>b fff0000000000000 native=0 translated=0 AGREE
+367 nyn.engine.camera.free_fly.to_radians64 D>D 7ff8000000000000 native=7ff8000000000000 translated=7ff8000000000000 AGREE
+368 nyn.engine.camera.free_fly.to_degrees64 D>D 7ff8000000000000 native=7ff8000000000000 translated=7ff8000000000000 AGREE
+369 nyn.engine.camera.free_fly.abs64 D>D 7ff8000000000000 native=7ff8000000000000 translated=7ff8000000000000 AGREE
+370 nyn.engine.camera.types.finite64 D>b 7ff8000000000000 native=0 translated=0 AGREE
+371 nyn.engine.camera.glam.abs32 f>f 0 native=0 translated=0 AGREE
+372 nyn.engine.camera.path.finite32 f>b 0 native=1 translated=1 AGREE
+373 nyn.engine.camera.glam.abs32 f>f 80000000 native=80000000 translated=80000000 AGREE
+374 nyn.engine.camera.path.finite32 f>b 80000000 native=1 translated=1 AGREE
+375 nyn.engine.camera.glam.abs32 f>f 3f800000 native=3f800000 translated=3f800000 AGREE
+376 nyn.engine.camera.path.finite32 f>b 3f800000 native=1 translated=1 AGREE
+377 nyn.engine.camera.glam.abs32 f>f bfc00000 native=3fc00000 translated=3fc00000 AGREE
+378 nyn.engine.camera.path.finite32 f>b bfc00000 native=1 translated=1 AGREE
+379 nyn.engine.camera.glam.abs32 f>f 7f61b1e6 native=7f61b1e6 translated=7f61b1e6 AGREE
+380 nyn.engine.camera.path.finite32 f>b 7f61b1e6 native=1 translated=1 AGREE
+381 nyn.engine.camera.glam.abs32 f>f 7f800000 native=7f800000 translated=7f800000 AGREE
+382 nyn.engine.camera.path.finite32 f>b 7f800000 native=0 translated=0 AGREE
+383 nyn.engine.camera.glam.abs32 f>f 7fc00000 native=7fc00000 translated=7fc00000 AGREE
+384 nyn.engine.camera.path.finite32 f>b 7fc00000 native=0 translated=0 AGREE
+385 nyn.engine.camera.free_fly.clamp64 DDD>D 3fe0000000000000 0 3ff0000000000000 native=3fe0000000000000 translated=3fe0000000000000 AGREE
+386 nyn.engine.camera.free_fly.clamp32 fff>f 3f000000 0 3f800000 native=3f000000 translated=3f000000 AGREE
+387 nyn.engine.camera.free_fly.clamp64 DDD>D bff0000000000000 0 3ff0000000000000 native=0 translated=0 AGREE
+388 nyn.engine.camera.free_fly.clamp32 fff>f bf800000 0 3f800000 native=0 translated=0 AGREE
+389 nyn.engine.camera.free_fly.clamp64 DDD>D 4000000000000000 0 3ff0000000000000 native=3ff0000000000000 translated=3ff0000000000000 AGREE
+390 nyn.engine.camera.free_fly.clamp32 fff>f 40000000 0 3f800000 native=3f800000 translated=3f800000 AGREE
+391 nyn.engine.camera.free_fly.clamp64 DDD>D 0 0 0 native=0 translated=0 AGREE
+392 nyn.engine.camera.free_fly.clamp32 fff>f 0 0 0 native=0 translated=0 AGREE
+393 nyn.engine.camera.free_fly.clamp64 DDD>D 4014000000000000 4008000000000000 4010000000000000 native=4010000000000000 translated=4010000000000000 AGREE
+394 nyn.engine.camera.free_fly.clamp32 fff>f 40a00000 40400000 40800000 native=40800000 translated=40800000 AGREE
+395 nyn.engine.camera.free_fly.clamp64 DDD>D 7ff8000000000000 0 3ff0000000000000 native=7ff8000000000000 translated=7ff8000000000000 AGREE
+396 nyn.engine.camera.free_fly.clamp64 DDD>D 7e37e43c8800759c fe37e43c8800759c 7e37e43c8800759c native=7e37e43c8800759c translated=7e37e43c8800759c AGREE
+397 nyn.engine.camera.free_fly.clamp64 DDD>D 46293e5939a08cea c6293e5939a08cea 46293e5939a08cea native=46293e5939a08cea translated=46293e5939a08cea AGREE
+398 nyn.engine.camera.free_fly.clamp32 fff>f 7149f2ca f149f2ca 7149f2ca native=7149f2ca translated=7149f2ca AGREE
+399 nyn.engine.input.frame.key_word d>q 0 native=0 translated=0 AGREE
+400 nyn.engine.input.mapping.lane_of d>q 0 native=0 translated=0 AGREE
+401 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 0 native=0 translated=0 AGREE
+402 nyn.engine.input.frame.key_word d>q 1 native=0 translated=0 AGREE
+403 nyn.engine.input.mapping.lane_of d>q 1 native=1 translated=1 AGREE
+404 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 1 native=4 translated=4 AGREE
+405 nyn.engine.input.frame.key_word d>q 1f native=0 translated=0 AGREE
+406 nyn.engine.input.mapping.lane_of d>q 1f native=1f translated=1f AGREE
+407 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 1f native=4 translated=4 AGREE
+408 nyn.engine.input.frame.key_word d>q 20 native=1 translated=1 AGREE
+409 nyn.engine.input.mapping.lane_of d>q 20 native=1f translated=1f AGREE
+410 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 20 native=4 translated=4 AGREE
+411 nyn.engine.input.frame.key_word d>q 3f native=1 translated=1 AGREE
+412 nyn.engine.input.mapping.lane_of d>q 3f native=1f translated=1f AGREE
+413 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 3f native=8 translated=8 AGREE
+414 nyn.engine.input.frame.key_word d>q 40 native=2 translated=2 AGREE
+415 nyn.engine.input.mapping.lane_of d>q 40 native=1f translated=1f AGREE
+416 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 40 native=8 translated=8 AGREE
+417 nyn.engine.input.frame.key_word d>q 3e8 native=0 translated=0 AGREE
+418 nyn.engine.input.mapping.lane_of d>q 3e8 native=1f translated=1f AGREE
+419 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 3e8 native=80 translated=80 AGREE
+420 nyn.engine.input.frame.key_word d>q c7b1445c native=0 translated=0 AGREE
+421 nyn.engine.input.mapping.lane_of d>q c7b1445c native=1f translated=1f AGREE
+422 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q c7b1445c native=18f6288c translated=18f6288c AGREE
+423 nyn.engine.input.frame.key_word d>q 2b2e79c0 native=0 translated=0 AGREE
+424 nyn.engine.input.mapping.lane_of d>q 2b2e79c0 native=1f translated=1f AGREE
+425 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 2b2e79c0 native=565cf38 translated=565cf38 AGREE
+426 nyn.engine.input.frame.key_word d>q c1ec8972 native=0 translated=0 AGREE
+427 nyn.engine.input.mapping.lane_of d>q c1ec8972 native=1f translated=1f AGREE
+428 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q c1ec8972 native=183d9130 translated=183d9130 AGREE
+429 nyn.engine.input.frame.key_word d>q 2a3793aa native=0 translated=0 AGREE
+430 nyn.engine.input.mapping.lane_of d>q 2a3793aa native=1f translated=1f AGREE
+431 nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 2a3793aa native=546f278 translated=546f278 AGREE
+432 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 0 0 native=40400 translated=40400 AGREE
+433 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 0 0 native=0 translated=0 AGREE
+434 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 1 2 native=40408 translated=40408 AGREE
+435 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 1 2 native=1010000 translated=1010000 AGREE
+436 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 7 7 native=40408 translated=40408 AGREE
+437 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 7 7 native=6070000 translated=6070000 AGREE
+438 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 64 3 native=40414 translated=40414 AGREE
+439 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 64 3 native=2640000 translated=2640000 AGREE
+440 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 950f3c74 d1544819 native=2cd07494 translated=2cd07494 AGREE
+441 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 950f3c74 d1544819 native=ffff0000 translated=ffff0000 AGREE
+442 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 91d4633f cc61888d native=2bcac17c translated=2bcac17c AGREE
+443 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 91d4633f cc61888d native=ffff0000 translated=ffff0000 AGREE
+444 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 4c630a60 7f09eb7f native=1971a2bc translated=1971a2bc AGREE
+445 nyn.engine.nemora_agg_stream.stream.page_tag dd>d 4c630a60 7f09eb7f native=ffff0000 translated=ffff0000 AGREE
+446 nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q c7cc57ad 5f515a86 native=24e7ba4c translated=24e7ba4c AGREE
+447 nyn.engine.nemora_agg_stream.stream.page_tag dd>d c7cc57ad 5f515a86 native=ffff0000 translated=ffff0000 AGREE
+448 nyn.engine.nemora_frame.bytes.pad4 q>q 0 native=0 translated=0 AGREE
+449 nyn.engine.nemora_frame.bytes.pad4 q>q 1 native=4 translated=4 AGREE
+450 nyn.engine.nemora_frame.bytes.pad4 q>q 3 native=4 translated=4 AGREE
+451 nyn.engine.nemora_frame.bytes.pad4 q>q 4 native=4 translated=4 AGREE
+452 nyn.engine.nemora_frame.bytes.pad4 q>q 5 native=8 translated=8 AGREE
+453 nyn.engine.nemora_frame.bytes.pad4 q>q ffffffffffffffff native=0 translated=0 AGREE
+454 nyn.engine.nemora_frame.bytes.pad4 q>q 12923804031b1a8c native=12923804031b1a8c translated=12923804031b1a8c AGREE
+455 nyn.engine.nemora_frame.bytes.pad4 q>q 94224701f8d29feb native=94224701f8d29fec translated=94224701f8d29fec AGREE
+456 nyn.engine.nemora_frame.bytes.pad4 q>q e81763a8098a329e native=e81763a8098a32a0 translated=e81763a8098a32a0 AGREE
+457 nyn.engine.nemora_frame.bytes.pad4 q>q 17bc6f0091c4c915 native=17bc6f0091c4c919 translated=17bc6f0091c4c918 DISAGREE

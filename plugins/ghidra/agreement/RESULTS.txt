@@ -1,0 +1,13 @@
+WG-6578 results (target out/valley-noema20/nemora_render.exe, sha256 4c105a2fd01957fc3908c7f261f576049a1c207ccb1714a9893bca523ce22436)
+Ghidra 12.2, JDK 25.0.5.1, language x86:LE:64:default, 2 exports of the exe are byte-identical:
+  aaefc83ea82d218da0710c05dc176b4513f4b2eef463e69bb36f769a1b14ebd4  (91701146 bytes, 7391 functions, 597149 instructions)
+noema-ghidra roundtrip: ROUNDTRIP-OK, digest d44db7bc724071e6102172da50ccf231e9c625b74f4a4030e98abfe3c184ec7c
+noema-ghidra check: instructions=597149 byte-mismatches=0 (bytes equal the PE image); 2760 of 9248 nyn.* link-map symbols are function entries
+noema-ghidra census (census.tsv): functions=7391 translated=7079 refused=312 valley=2760 valley-translated=2708 definitions=579623 untyped=0
+  refusals: indirect-jump 213, callother 65, varnode-size 17, intra-instruction-backward-branch 17
+noema-ghidra agree (agreement.txt): cases=458 ran=458 agree=458 disagree=0 not-run=0
+  oracle 1: native execution of the exe's own image (harness.c, LoadLibraryEx, link-map RVAs)
+  oracle 2: kernel reference values of the probe (refPow) for the three pow10 functions (pow10 cases show reference=); there is no NMIR evaluator (WG-6586)
+mutation of expectations (agreement-mutated.txt): disagree=2 (first and last case flipped), exit 1
+mutation of the export (export-mutations.txt): byte, op, swap -> digest refused; count, trunc -> decode refused; recomputed digest -> roundtrip accepts, check refuses (bytes differ)
+Every program ran under noema-sandbox-demo (AppContainer, 8 GB cap, wall limit); gcc and Ghidra as sandboxed tool objects.

@@ -1,5 +1,6 @@
 import GhidraPlugin.Export
 import GhidraPlugin.Translate
+import GhidraPlugin.Agree
 import Noema.Pe.Parse
 import Noema.Pe.Map
 /-!
@@ -12,7 +13,7 @@ import Noema.Pe.Map
 
 Exit 1 when the export is not canonical, does not match the image, or a translated definition does not type check.
 -/
-open GhidraPlugin.Export GhidraPlugin.Translate
+open GhidraPlugin.Export GhidraPlugin.Translate GhidraPlugin.Agree
 
 def hexNib (n : Nat) : Char := Nat.digitChar n
 
@@ -130,4 +131,21 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"CENSUS functions={d.funcs.size} translated={ok.size} refused={d.funcs.size - ok.size} valley={nValley} valley-translated={nValleyOk} definitions={defs.length} untyped={untyped}"
     for (r, n) in rs do IO.println s!"REASON {r}\t{n}"
     pure (if untyped == 0 then 0 else 1)
-  | _ => IO.eprintln "usage: noema-ghidra roundtrip|check|census ..."; pure 2
+  | "agree" :: path :: exe :: mapPath :: casesPath :: nativePath :: outPath :: rest =>
+    let .ok d ← loadDoc path | IO.eprintln "AGREE-FAIL decode"; pure 1
+    let file ← IO.FS.readBinFile exe
+    let .ok img := Noema.Pe.parse file | IO.eprintln "AGREE-FAIL pe parse"; pure 1
+    let lm := Noema.Pe.parseMap (← IO.FS.readFile mapPath)
+    let cases := ((← IO.FS.readFile casesPath).splitOn "\n").filterMap parseCase |>.toArray
+    let native := ((← IO.FS.readFile nativePath).splitOn "\n").filterMap (fun l => if l.isEmpty then none else
+      match l.splitOn " " with
+      | [_, v] => parseHex v
+      | _ => none) |>.toArray
+    if native.size != cases.size then
+      IO.eprintln s!"AGREE-FAIL {cases.size} cases but {native.size} native results"; return 1
+    let mutate := rest == ["--mutate"]
+    let (lines, ran, bad, notRun) := agree d img file lm.syms cases native mutate
+    IO.FS.writeFile outPath (String.intercalate "\n" lines.toList ++ "\n")
+    IO.println s!"AGREE cases={cases.size} ran={ran} agree={ran - bad} disagree={bad} not-run={notRun} mutated={mutate}"
+    pure (if bad == 0 then 0 else 1)
+  | _ => IO.eprintln "usage: noema-ghidra roundtrip|check|census|agree ..."; pure 2
