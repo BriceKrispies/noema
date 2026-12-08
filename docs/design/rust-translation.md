@@ -243,7 +243,7 @@ Where the remaining `type:assoc-projection` occurrences come from:
 - 58 of the 96 are `<T as ToOwned>::Owned` in the signatures of standard-library fn items used as values (`map(str::to_owned)`);
 - 23 are `Iterator::Item` in such signatures.
 
-`type:adt-refused` is led by `GenericArray`, which becomes `array T` next.
+`type:adt-refused` is led by `GenericArray`, which becomes `array T` next (below).
 
 A standard-library fn item used as a value whose model takes more parameters than the item's signature (a trait item
 such as `Into::into`, whose model takes the `From` dictionary first) is now refused (`const:fn-item-std-value`). It
@@ -257,6 +257,43 @@ The checks on this export:
 - `verify_blob.py` passes;
 - two exports give identical bytes;
 - the graph's round trip is identical except for four crates whose item keys collide (WG-6570).
+
+**`GenericArray` as `array T`, a library of the trusted base.** The export classes `generic_array` as a model crate
+(`NOEMA_MODEL_CRATES`, FORMAT.md section 7): its items are library models like the standard library's, and its generic
+items get no instances. `plugins/rust/std/models/96_generic_array.nm` models what the program calls: `deref`,
+`as_slice`, `clone`, `Default::default`, `from_slice` and the `From` conversions between `[T; n]` and
+`GenericArray<T, Un>`. `deref_mut` is the place it borrows, as `Vec::deref_mut`. The length that Rust carries in the
+typenum type `N` is passed to the models that need it as a `u64` read from `N`; a generic item that calls such a model
+at a parametric `N` uses its instances. The rules are in `plugins/rust/translate/NAMING.md` ("generic_array").
+
+Evidence:
+
+- the models: 430 agreement cases against generic_array 0.14.7 itself (`harness/specs_generic_array.py`), all equal,
+  90 of them panics of `from_slice` at a wrong length;
+- the translation: fixtures `ga_default_write` and `ga_roundtrip` (the length from `N` through a generic item's
+  instance, `deref_mut` and indexing through it, `from_slice`, `clone`, both `From` directions, `as_slice`); the
+  per-function agreement is now 248 functions, 12,071 cases, all equal.
+
+| Measure on the NMIR reach | Before | After |
+|---|---|---|
+| Reached bodies | 36,724 | 36,226 |
+| Refused bodies | 1,205 | 841 |
+| `type:adt-refused` | 391 | 16 |
+| `call:generic-unresolved` | 42 | 39 |
+
+The reach is smaller because generic_array's own bodies (its `From` impls for every length, its iterator and builder)
+are models now, not bodies. 40 bodies of sha2, digest, block-buffer and typenum stay refused; on the path the program
+runs these are:
+
+- `digest::core_api::wrapper::CoreWrapper` (13 bodies), whose `buffer` field is
+  `BlockBuffer<T::BlockSize, T::BufferKind>`: an ADT with projections in its declaration, which needs the projections'
+  values at each concrete `T`;
+- `block_buffer`'s `split_blocks` and `sha2::compress256`, which cast a byte slice to a slice of blocks by pointer;
+- the cpufeatures check (`shani_cpuid`'s static `AtomicU8`), to be answered as the input *no SHA extensions*;
+- `sha2::sha256::soft::compress` and `finalize_variable_core`, refused for in-out and returned-reference shapes.
+
+The rest are polymorphic bodies reached only through trait objects and `Clone`/`Debug` impls that the reach
+over-approximates.
 
 **Effects and inputs on the NMIR path (owner decision, 2026-12-07; no kernel change).**
 

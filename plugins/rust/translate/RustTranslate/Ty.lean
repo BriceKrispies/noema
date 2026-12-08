@@ -330,6 +330,27 @@ def isMutRef (c : TCtx) (ix : Nat) : Bool :=
   | some (.ref true _) => true
   | _ => false
 
+/-- The value of a `typenum` unsigned-integer type: `UTerm` is 0, `UInt<U, B0>` is `2u` and `UInt<U, B1>` is `2u + 1`.
+The length of a `generic_array::GenericArray<T, N>` (`NAMING.md`, "generic_array"). -/
+def typenumVal? (c : TCtx) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, ix =>
+    match c.cv.tys[ix]? with
+    | some (.adt d a) =>
+      match (c.cv.def? d).map (·.path), a with
+      | some "typenum::uint::UTerm", _ => some 0
+      | some "typenum::uint::UInt", [.ty u, .ty b] => do
+        let v ← typenumVal? c fuel u
+        match c.cv.tys[b]? with
+        | some (.adt bd _) =>
+          match (c.cv.def? bd).map (·.path) with
+          | some "typenum::bit::B0" => some (2 * v)
+          | some "typenum::bit::B1" => some (2 * v + 1)
+          | _ => none
+        | _ => none
+      | _, _ => none
+    | _ => none
+
 mutual
 /-- The Noema type of the Rust type at `ix`. -/
 def tyTr (c : TCtx) : Nat → Nat → Tr NTy
@@ -640,6 +661,8 @@ def stdAdtTr (c : TCtx) : Nat → Nat → String → List GArg → Tr (Option NT
     match p with
     | "alloc::vec::Vec" | "alloc::collections::vec_deque::VecDeque" => do pure (some (.array (← tr 0)))
     | "alloc::string::String" => pure (some .str)
+    -- the trusted base's fixed-length array (`NAMING.md`, "generic_array"): its length is a type, the value an array
+    | "generic_array::GenericArray" => do pure (some (.array (← tr 0)))
     | "alloc::borrow::Cow" => do pure (some (← tr 0))
     | "core::mem::maybe_uninit::MaybeUninit" | "core::mem::manually_drop::ManuallyDrop"
     | "core::mem::maybe_dangling::MaybeDangling" => do pure (some (← tr 0))

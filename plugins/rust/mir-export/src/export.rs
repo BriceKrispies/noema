@@ -187,6 +187,24 @@ pub const CLASS_STD: u8 = 2;
 pub const CLASS_EFFECT: u8 = 3;
 pub const CLASS_FOREIGN: u8 = 4;
 
+/// The crates named in `NOEMA_MODEL_CRATES` (comma separated, underscore names): third-party crates whose items are
+/// library models of the trusted base (`generic_array`, WG-6519), classed as `std_model` like the standard library's.
+pub fn model_crates() -> &'static [String] {
+    static M: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| {
+        std::env::var("NOEMA_MODEL_CRATES")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect()
+    })
+}
+
+fn is_model_crate(name: &str) -> bool {
+    model_crates().iter().any(|m| m == name)
+}
+
 fn class_name(c: u8) -> &'static str {
     match c {
         0 => "local",
@@ -313,6 +331,9 @@ impl<'tcx> Ex<'tcx> {
                 return (CLASS_STD, "static_mut");
             }
             return (CLASS_STD, "std");
+        }
+        if is_model_crate(&cname) {
+            return (CLASS_STD, "model_crate");
         }
         if self.is_ws_crate(&cname) {
             return (CLASS_INGEST, "workspace_crate");
@@ -1946,7 +1967,7 @@ fn mono_refs<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, out: &mut Vec<ty::Insta
             };
             let ty::InstanceKind::Item(d) = inst.def else { continue };
             let cname = tcx.crate_name(d.krate).to_string();
-            if STD_CRATES.contains(&cname.as_str()) || tcx.is_foreign_item(d) {
+            if STD_CRATES.contains(&cname.as_str()) || is_model_crate(&cname) || tcx.is_foreign_item(d) {
                 continue;
             }
             if !matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn | DefKind::Closure) {

@@ -816,3 +816,40 @@ pub fn into_conversions(n: u8) -> u32 {
     let d = String::from(&c);
     (a.len() + b.len() * 10 + c.len() * 100 + d.len() * 1000 + widen_usize(n)) as u32
 }
+
+// `generic_array` (WG-6519): the length read from the typenum `N`, `deref_mut` as the place it borrows, the conversions
+// between arrays and `GenericArray`, and a generic item that needs instances because its length is a parameter.
+use generic_array::typenum::{U32, U4};
+use generic_array::{ArrayLength, GenericArray};
+
+fn ga_zeroed<N: ArrayLength<u8>>() -> GenericArray<u8, N> {
+    GenericArray::default()
+}
+
+fn ga_weigh(s: &[u8]) -> u64 {
+    let mut h = 0u64;
+    for (i, b) in s.iter().enumerate() {
+        h = h.wrapping_mul(31).wrapping_add(*b as u64 + i as u64);
+    }
+    h
+}
+
+pub fn ga_default_write(k: u8, i: u8) -> u64 {
+    let mut g: GenericArray<u8, U32> = ga_zeroed();
+    let at = (i % 32) as usize;
+    std::ops::DerefMut::deref_mut(&mut g)[at] = k;
+    g[0] = g[0].wrapping_add(k);
+    ga_weigh(&g)
+}
+
+pub fn ga_roundtrip(a: u8, b: u8, c: u8, n: u8) -> u64 {
+    let v: Vec<u8> = [a, b, c, a ^ b, b ^ c, n].iter().copied().take((n % 7) as usize).collect();
+    if v.len() != 4 {
+        return v.len() as u64;
+    }
+    let g = GenericArray::<u8, U4>::from_slice(&v).clone();
+    let mut arr: [u8; 4] = g.into();
+    arr[1] = arr[1].wrapping_add(1);
+    let g2: GenericArray<u8, U4> = arr.into();
+    ga_weigh(g2.as_slice())
+}

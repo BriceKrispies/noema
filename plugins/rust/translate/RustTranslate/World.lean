@@ -160,9 +160,15 @@ def tyMentions (tys : Array RustMir.Ty) (param : Bool) : Nat → Nat → Bool
       | .dyn ps => ps.any fun p => match p with | .trait _ a | .proj _ a _ => ga a | _ => false
       | _ => false
 
+/-- The `generic_array` items whose model takes the array's length, read from the type argument `N`, as its first value
+argument (after the dictionaries): the length is a type in Rust and a value in the model (`NAMING.md`, "generic_array"). -/
+def gaLengthItems : List String :=
+  ["generic_array::impls::{impl#0}::default", "generic_array::{impl#21}::from_slice"]
+
 /-- The generic items whose polymorphic translation cannot work, so their uses at concrete arguments call the
 monomorphised instances (`NAMING.md`): an item one of whose bodies (its own or a closure's) has a call that depends on a
-type parameter (resolution tag 3, other than a call of a closure parameter) or a local of an alias type, and, to a fixed point, an item that calls such an item at
+type parameter (resolution tag 3, other than a call of a closure parameter), a call of a `gaLengthItems` model at a
+parametric length, or a local of an alias type, and, to a fixed point, an item that calls such an item at
 arguments that mention its own type parameters.  By root path (`rootPath`). -/
 def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
   -- per body: its root, whether it needs instances itself, and the roots it calls at parameter-dependent arguments
@@ -185,6 +191,8 @@ def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
         | .call _ _ _ _ _ _ (.generic d _) => if !(pathOf d).startsWith "core::ops::function::" then direct := true
         | .call _ _ _ _ _ _ (.item d a) =>
           if a.any (fun g => match g with | .ty t => tyMentions tys true 32 t | _ => false) then
+            -- a `generic_array` model that takes the length needs `N` concrete
+            if gaLengthItems.contains (pathOf d) then direct := true
             calls := rootPath (pathOf d) :: calls
         | _ => pure ()
       info := info.push (root, direct, calls)

@@ -76,7 +76,7 @@ owns the item:
 |---|---|---|
 | 0 | local | defined in the exported crate |
 | 1 | ingest | defined in another crate of the workspace; ingest from its own blob |
-| 2 | std_model | in `core`, `alloc`, `std` or their support crates: needs a library model |
+| 2 | std_model | in `core`, `alloc`, `std` or their support crates, or in a model crate (section 7): needs a library model |
 | 3 | effect | std item that reaches the world (fs, process, env, net, thread, time, stdio, sync, panic catching); needs an effect or tool |
 | 4 | foreign | declared in an `extern` block, or in a third-party (non-workspace, non-std) crate |
 
@@ -434,7 +434,10 @@ types and functions, the `Path` methods that touch the file system, `std::alloc:
 `std::sync::{Mutex, RwLock, Condvar, Barrier, mpsc}`, `std::panic::catch_unwind`, `std::backtrace`.
 Workspace crates are the crates named in `NOEMA_WORKSPACE_CRATES` (comma separated, underscore names),
 or every crate whose name starts with `nyn_` when it is unset. Any item of another crate is foreign, as
-is any item in an extern block. The lists are heuristics for sizing the library-model work; each
+is any item in an extern block.
+Model crates are the crates named in `NOEMA_MODEL_CRATES` (comma separated, underscore names): third-party crates
+whose items are library models of the trusted base, with agreement tests against the crate itself (`generic_array`,
+WG-6519). Their items are `std_model` (reason `model_crate`) and their generic items get no instances (section 5.8). The lists are heuristics for sizing the library-model work; each
 classified item is listed with its path in the census, so a wrong class is visible.
 
 ## 8. Running it

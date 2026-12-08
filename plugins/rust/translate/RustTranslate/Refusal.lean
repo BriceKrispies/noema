@@ -48,7 +48,7 @@ def Refusal.names : List String :=
     -- calls
     "call:virtual", "call:generic-unresolved", "call:unknown-callee", "call:effect-item", "call:foreign",
     "call:intrinsic", "call:shim", "call:closure-shape",
-    "call:mut-reference-argument",
+    "call:mut-reference-argument", "call:typenum-length",
     -- items
     "call:cell-operation", "call:fnmut-adapter", "call:fnmut-argument", "call:heap-closure-argument",
     "call:heap-unthreaded", "call:heap-iterator-in-out", "call:closure-escapes", "call:returned-reference", "type:cell-generic", "type:adt-refused", "item:const-heap", "item:unbound-local",

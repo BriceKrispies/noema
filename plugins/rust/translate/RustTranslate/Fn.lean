@@ -273,7 +273,7 @@ def aliasHome? (x : BCtx) (res : Resolution) (args : List Operand) : Option Plac
     match x.t.cv.def? d, args with
     | some di, [.move t] | some di, [.copy t] =>
       if !t.projs.isEmpty then none
-      else if di.path == "alloc::vec::{impl#10}::deref_mut" then some ⟨t.loc, [.deref]⟩
+      else if di.path == "alloc::vec::{impl#10}::deref_mut" || di.path == "generic_array::{impl#10}::deref_mut" then some ⟨t.loc, [.deref]⟩
       else (getterProjs? x di.path).map fun ps => ⟨t.loc, ps⟩
     | some di, [.move t, .move i] | some di, [.move t, .copy i] | some di, [.copy t, .move i] | some di, [.copy t, .copy i] =>
       if !t.projs.isEmpty || !i.projs.isEmpty then none
@@ -884,12 +884,17 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
       match self?, (rargs[1]?).join, dom with
       | some a, some b, .arrow src [] _ =>
         if showTy x 12 a == showTy x 12 b then return B.fnNamed 3000210 src src (B.var 3000210)
+        -- between a `GenericArray` and the array of its length: both are the array (`impls.rs`'s transmutes)
+        if (stdHead cv 6 a == some "GenericArray" || stdHead cv 6 b == some "GenericArray") then
+          match dom with
+          | .arrow s2 [] d2 => if s2.fmt == d2.fmt then return B.fnNamed 3000210 src src (B.var 3000210)
+          | _ => pure ()
       | _, _, _ => pure ()
     -- `Deref` of the std smart pointers and owned buffers whose kernel value is their target's: the identity
     if trait == "core::ops::deref::Deref" then
       match self?.bind (stdHead cv 6), dom with
       | some h, .arrow a [] b =>
-        if ["String", "Vec", "Box", "Rc", "Arc", "Cow"].contains h && a.fmt == b.fmt then
+        if ["String", "Vec", "Box", "Rc", "Arc", "Cow", "GenericArray"].contains h && a.fmt == b.fmt then
           return B.fnNamed 3000211 a a (B.var 3000211)
       | _, _ => pure ()
     -- a standard type: the helper at its head
@@ -1518,6 +1523,14 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       let isH := x.t.w.heapBodies.contains di.path
       if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
       let atys ← args.mapM fun o => do valTyIx x.t 64 (← opTy x o)
+      -- a `generic_array` item whose model takes the length that Rust carries in the type `N`
+      let (es, atys) ← if gaLengthItems.contains di.path then
+          match targs with
+          | [_, .ty n] => match typenumVal? x.t 64 n with
+            | some v => pure (B.lit (IntRules.lit .u64 v) :: es, Noema.Ty.u64 :: atys)
+            | none => refuse "call:typenum-length" (di.path ++ " at " ++ showTy x.t 6 n)
+          | _ => refuse "call:typenum-length" di.path
+        else pure (es, atys)
       let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es "" targs else pure none
       match viaModel with
       | some e => pure (plain e)
