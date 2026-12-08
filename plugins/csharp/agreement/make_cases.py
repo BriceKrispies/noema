@@ -90,6 +90,10 @@ def models():
         rows.append(["M:System.FormatException.#ctor(System.String)", f"s:{hx(msg)}"])
     rows.append(["F:System.StringSplitOptions.None"])
     rows.append(["F:System.StringSplitOptions.RemoveEmptyEntries"])
+    for b in [True, False]:
+        rows.append(["OP:LogicalNot(System.Boolean)", f"b:{'1' if b else '0'}"])
+    for a in [5, 0, -2, 2147483647, -100]:
+        rows.append(["OP:UnaryNegation(System.Int32)", f"i:{a}"])
     for a, b in [(5, 3), (3, 5), (0, 0), (-2, 7), (100, -100)]:
         rows.append(["OP:Subtract(System.Int32,System.Int32)", f"i:{a}", f"i:{b}"])
         rows.append(["OP:LessThan(System.Int32,System.Int32)", f"i:{a}", f"i:{b}"])

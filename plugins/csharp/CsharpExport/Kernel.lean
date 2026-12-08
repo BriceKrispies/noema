@@ -121,6 +121,10 @@ def asStr : V → Except String String
   | .str s => .ok s
   | v => .error s!"stuck:string expected {vTag v}"
 
+def asBool : V → Except String Bool
+  | .bool b => .ok b
+  | v => .error s!"stuck:bool expected {vTag v}"
+
 def asChr : V → Except String Nat
   | .chr c => .ok c
   | v => .error s!"stuck:char expected {vTag v}"
@@ -156,6 +160,8 @@ def model (name : String) (args : List V) : Except String V :=
   | "M:System.FormatException.#ctor(System.String)", [_] => pure (.exn "FormatException")
   | "F:System.StringSplitOptions.None", [] => pure (.int 0)
   | "F:System.StringSplitOptions.RemoveEmptyEntries", [] => pure (.int 1)
+  | "OP:LogicalNot(System.Boolean)", [b] => do pure (.bool (!(← asBool b)))
+  | "OP:UnaryNegation(System.Int32)", [a] => do pure (.int (-(← asInt a)))
   | "OP:Subtract(System.Int32,System.Int32)", [a, b] => do pure (.int ((← asInt a) - (← asInt b)))
   | "OP:LessThan(System.Int32,System.Int32)", [a, b] => do pure (.bool ((← asInt a) < (← asInt b)))
   | n, _ => .error s!"stuck:no model {n}/{args.length}"

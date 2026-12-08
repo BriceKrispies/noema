@@ -279,6 +279,8 @@ namespace NoemaCsExport
                 case "M:System.FormatException.#ctor(System.String)": return "x:" + new FormatException((string)a[0]).GetType().Name;
                 case "F:System.StringSplitOptions.None": r = (int)StringSplitOptions.None; break;
                 case "F:System.StringSplitOptions.RemoveEmptyEntries": r = (int)StringSplitOptions.RemoveEmptyEntries; break;
+                case "OP:LogicalNot(System.Boolean)": r = !(bool)a[0]; break;
+                case "OP:UnaryNegation(System.Int32)": r = unchecked(-(int)a[0]); break;
                 case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
                 case "OP:LessThan(System.Int32,System.Int32)": r = (int)a[0] < (int)a[1]; break;
                 default: throw new FormatException("no model " + name);

@@ -133,6 +133,13 @@ def tExpr : Nat → Node → Except String E
       else if n.ty == v.ty || n.ty == "System.Exception" || n.ty == "System.Collections.IEnumerable" then tExpr fuel v
       else refuse s!"conversion {v.ty} to {n.ty}"
     | _ => refuse "conversion shape"
+  | "Unary" =>
+    match n.kids with
+    | [v] =>
+      if n.extra == "Not" then do pure (.call "OP:LogicalNot(System.Boolean)" [← tExpr fuel v])
+      else if n.extra == "Minus" then do pure (.call "OP:UnaryNegation(System.Int32)" [← tExpr fuel v])
+      else refuse s!"unary operator {n.extra}"
+    | _ => refuse "unary shape"
   | "Binary" =>
     match n.kids with
     | [a, b] => if binKind n.extra then do pure (.bin n.extra (← tExpr fuel a) (← tExpr fuel b))
