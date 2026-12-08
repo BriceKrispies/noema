@@ -36,6 +36,8 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
+# a library of the trusted base, tested against its models (WG-6519); the version rho locks
+generic-array = "=0.14.7"
 
 [profile.release]
 opt-level = 1

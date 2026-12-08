@@ -48,7 +48,8 @@ is its value. The arguments of a closure instance are its parent's.
 
 Instances are used only for the generic items whose polymorphic translation cannot work (`World.instanceRoots`): an
 item one of whose bodies (its own or one of its closures') has a call that depends on a type parameter other than a
-call of a closure parameter, or a local of an alias type, and, to a fixed point, an item that calls such an item at
+call of a closure parameter, a call of a `generic_array` model that takes the length at a length that is a type
+parameter (`gaLengthItems`), or a local of an alias type, and, to a fixed point, an item that calls such an item at
 arguments that mention its own type parameters. Every other generic item keeps its one polymorphic definition, with
 its dictionaries and the closure-bound convention. For an item that needs instances, a call resolved to it at
 arguments the crate has an instance for calls the instance, without type arguments; a closure of it built at such
@@ -56,6 +57,24 @@ arguments, and fn item and closure types at them, name the instance. Inside an i
 types, so a call to a standard-library item at a trait (`<&str as Into<String>>::into`) needs the impl's dictionary:
 `From` at standard types is the model of the impl, found by its readable path
 (`<std::string::String as std::convert::From<&str>>::from`), with `core::` and `alloc::` read as `std::`.
+
+## `generic_array`, a library of the trusted base (WG-6519)
+
+`generic_array` 0.14.7 (which `sha2` reaches through `digest`, `crypto-common` and `block-buffer`) is built on unsafe
+code: a `GenericArray<T, N>` is a nest of `GenericArrayImplEven`/`Odd` pairs of `T` cast to a slice by pointer. The
+export classes it as a model crate (`NOEMA_MODEL_CRATES=generic_array`, FORMAT.md section 7), so its items are
+library models, written in `plugins/rust/std/models/96_generic_array.nm` and checked against the crate itself
+(`plugins/rust/std/harness/specs_generic_array.py`), like the standard library's.
+
+* `GenericArray<T, N>` is `array T`. `N` is a `typenum` integer type (`UTerm` 0, `UInt<U, B0>` `2u`, `UInt<U, B1>`
+  `2u + 1`); a model that needs the length (`Default::default`, `from_slice`) takes it as its first value argument, after
+  the dictionaries, and the translation passes it as a `u64` read from the call's `N` (`gaLengthItems`). An `N` that is not
+  a `typenum` integer is refused `call:typenum-length`.
+* `deref`, `as_slice`, the `From` conversions between `[T; n]` and `GenericArray<T, Un>` (n = 1..32) and the `From`
+  dictionary between them are the identity; `clone` maps the element's `Clone`.
+* `DerefMut::deref_mut` is the place it borrows, as `Vec::deref_mut` (`aliasHome?`).
+* `from_mut_slice` and the iterators (`GenericArrayIter`, `ArrayBuilder`) have no model: no workspace path that the
+  valley compiler runs reaches them.
 
 ## Calling convention
 
