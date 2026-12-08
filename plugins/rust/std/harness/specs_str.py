@@ -121,8 +121,12 @@ add(S + 'split_at', 40, lambda rng: ((lambda h, n: (f'("{S}split_at" {h.nm} {n}u
 def get_build(rng):
     h = hay(rng)
     a, b = rng.randint(0, 8), rng.randint(0, 12)
-    return (f'("{S}get" (lam ((s str)) (h.str_get_range s (RangeMk {a}u64 {b}u64))) {h.nm})',
-            f'{h.rs}.get({a}..{b}).map(|s| s.to_string())')
+    k = rng.randint(0, 2)
+    if k == 0:
+        return (f'("{S}get" dict.str_get_Range {h.nm} (RangeMk {a}u64 {b}u64))', f'{h.rs}.get({a}..{b}).map(|s| s.to_string())')
+    if k == 1:
+        return (f'("{S}get" dict.str_get_RangeFrom {h.nm} (RangeFromMk {a}u64))', f'{h.rs}.get({a}..).map(|s| s.to_string())')
+    return (f'("{S}get" dict.str_get_RangeTo {h.nm} (RangeToMk {b}u64))', f'{h.rs}.get(..{b}).map(|s| s.to_string())')
 
 
 add(S + 'get', 40, get_build)
@@ -131,8 +135,13 @@ add(S + 'get', 40, get_build)
 def index_build(rng):
     h = hay(rng)
     a, b = rng.randint(0, 8), rng.randint(0, 12)
-    return (f'("core::str::traits::<impl std::ops::Index<I> for str>::index" h.str_index_range {h.nm} (RangeMk {a}u64 {b}u64))',
-            f'{h.rs}[{a}..{b}].to_string()')
+    I = '"core::str::traits::<impl std::ops::Index<I> for str>::index"'
+    k = rng.randint(0, 2)
+    if k == 0:
+        return (f'({I} dict.str_index_Range {h.nm} (RangeMk {a}u64 {b}u64))', f'{h.rs}[{a}..{b}].to_string()')
+    if k == 1:
+        return (f'({I} dict.str_index_RangeFrom {h.nm} (RangeFromMk {a}u64))', f'{h.rs}[{a}..].to_string()')
+    return (f'({I} dict.str_index_RangeTo {h.nm} (RangeToMk {b}u64))', f'{h.rs}[..{b}].to_string()')
 
 
 add('core::str::traits::<impl std::ops::Index<I> for str>::index', 40, index_build)

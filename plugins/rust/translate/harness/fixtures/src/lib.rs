@@ -528,3 +528,371 @@ impl core::fmt::Debug for Pair {
 pub fn rb_debug_struct(a: u32, b: u32) -> String {
     format!("{:?}", Pair { a, b })
 }
+
+// Dictionaries picked by the Rust types of a bound (WG-6519): string patterns, `From` through `?`, `FromIterator` at a
+// standard type.
+
+pub fn dict_pattern_char(s: &str) -> bool {
+    s.starts_with('a') || s.ends_with('z')
+}
+
+pub fn dict_pattern_str(s: &str) -> bool {
+    s.contains("ab") && !s.starts_with("b")
+}
+
+pub fn dict_pattern_pred(s: &str) -> bool {
+    s.contains(|c: char| c == ' ' || c == '0')
+}
+
+pub fn dict_pattern_strip(s: &str) -> u64 {
+    match s.strip_prefix('x') {
+        Some(rest) => rest.len() as u64,
+        None => 1000,
+    }
+}
+
+struct ErrA(u32);
+struct ErrB(u32);
+
+impl From<ErrA> for ErrB {
+    fn from(e: ErrA) -> ErrB {
+        ErrB(e.0.wrapping_add(7))
+    }
+}
+
+fn step_a(x: u32) -> Result<u32, ErrA> {
+    if x % 3 == 0 {
+        Err(ErrA(x))
+    } else {
+        Ok(x.wrapping_add(1))
+    }
+}
+
+fn step_b(x: u32) -> Result<u32, ErrB> {
+    let y = step_a(x)?;
+    if y % 5 == 0 {
+        Err(ErrB(y))
+    } else {
+        Ok(y.wrapping_mul(2))
+    }
+}
+
+fn step_same(x: u32) -> Result<u32, ErrA> {
+    let y = step_a(x)?;
+    Ok(y.wrapping_add(3))
+}
+
+pub fn dict_from_impl(x: u32) -> u32 {
+    match step_b(x) {
+        Ok(v) => v,
+        Err(e) => e.0.wrapping_add(1_000_000),
+    }
+}
+
+pub fn dict_from_same(x: u32) -> u32 {
+    match step_same(x) {
+        Ok(v) => v,
+        Err(e) => e.0.wrapping_add(1_000_000),
+    }
+}
+
+pub fn dict_collect_string(s: &str) -> u64 {
+    let t: String = s.chars().filter(|c| *c != ' ').collect();
+    t.len() as u64
+}
+
+pub fn dict_collect_option(n: u32) -> u32 {
+    let v: Option<Vec<u32>> = (0..n % 12).map(|i| if i < 9 { Some(i) } else { None }).collect();
+    match v {
+        Some(v) => v.len() as u32,
+        None => 99,
+    }
+}
+
+// WG-6519: dictionaries for Join, Deref (as_deref), Sum, FromStr, LowerHex/UpperHex, Index on arrays, unzip, and the
+// iterator dictionaries of the heap-threading models (collect and flat_map after a closure that writes its captures)
+pub fn dict_join_words(s: &str) -> u64 {
+    let words: Vec<&str> = s.split(' ').filter(|w| !w.is_empty()).collect();
+    words.join("-").len() as u64
+}
+
+pub fn dict_join_owned(n: u32) -> u64 {
+    let words: Vec<String> = (0..n % 7).map(|i| i.to_string()).collect();
+    let joined = words.join(", ");
+    joined.len() as u64 * 31 + joined.bytes().map(u64::from).fold(0u64, |a, b| a.wrapping_mul(7).wrapping_add(b))
+}
+
+pub fn dict_join_vecs(n: u32) -> u64 {
+    let parts: Vec<Vec<u32>> = (0..n % 5).map(|i| (0..i).collect()).collect();
+    let flat = parts.join(&9);
+    flat.iter().map(|x| u64::from(*x)).fold(0, |a, b| a * 3 + b)
+}
+
+pub fn dict_as_deref(s: &str) -> u64 {
+    let o: Option<String> = if s.is_empty() { None } else { Some(s.to_uppercase()) };
+    match o.as_deref() {
+        Some(t) => t.len() as u64 + 1,
+        None => 0,
+    }
+}
+
+pub fn dict_sum_u64(n: u32) -> u64 {
+    (0..n % 40).map(|i| u64::from(i) * 1_000_000_007).sum()
+}
+
+pub fn dict_sum_u8_wraps(n: u32) -> u8 {
+    (0..n % 30).map(|i| (i as u8).wrapping_mul(37)).sum()
+}
+
+pub fn dict_parse_u32(s: &str) -> u64 {
+    match s.parse::<u32>() {
+        Ok(v) => u64::from(v) + 1,
+        Err(_) => 0,
+    }
+}
+
+pub fn dict_parse_i64(s: &str) -> i64 {
+    s.trim().parse::<i64>().unwrap_or(-1)
+}
+
+pub fn dict_lower_hex(n: u64) -> u64 {
+    let s = format!("{:x}/{:X}", n, n as u8);
+    s.len() as u64 * 1000 + s.bytes().map(u64::from).sum::<u64>()
+}
+
+pub fn dict_array_index_full(n: u32) -> u64 {
+    let a = [n, n + 1, n * 2, 7];
+    let s = &a[..];
+    s.iter().map(|x| u64::from(*x)).sum()
+}
+
+pub fn dict_unzip(n: u32) -> u64 {
+    let (a, b): (Vec<u32>, Vec<u32>) = (0..n % 9).map(|i| (i, i * i)).unzip();
+    a.iter().chain(b.iter()).map(|x| u64::from(*x)).fold(0, |s, x| s * 5 + x)
+}
+
+pub fn dict_collect_heap(n: u32) -> u64 {
+    let mut seen = 0u32;
+    let v: Vec<u32> = (0..n % 11).map(|i| { seen += i; seen }).collect();
+    v.iter().map(|x| u64::from(*x)).fold(u64::from(seen), |s, x| s * 3 + x)
+}
+
+pub fn dict_collect_heap_option(n: u32) -> u64 {
+    let mut calls = 0u32;
+    let v: Option<Vec<u32>> = (0..n % 13).map(|i| { calls += 1; if i < 8 { Some(i * 2) } else { None } }).collect();
+    u64::from(calls) * 100 + v.map_or(0, |v| v.len() as u64)
+}
+
+pub fn dict_flat_map_heap(n: u32) -> u64 {
+    let mut count = 0u32;
+    let v: Vec<u32> = (0..n % 6).flat_map(|i| { count += 1; vec![i, i + 10] }).collect();
+    u64::from(count) * 1000 + v.iter().map(|x| u64::from(*x)).sum::<u64>()
+}
+
+// WG-6519: a field getter of a type with only lifetime parameters is an alias of the field
+pub struct LtHolder<'a> {
+    name: &'a str,
+    count: u32,
+}
+
+impl<'a> LtHolder<'a> {
+    fn count_mut(&mut self) -> &mut u32 {
+        &mut self.count
+    }
+}
+
+pub fn getter_lifetime(n: u32) -> u32 {
+    let s = String::from("xy");
+    let mut h = LtHolder { name: &s, count: n % 1000 };
+    *h.count_mut() += 3;
+    *h.count_mut() *= 2;
+    h.count + h.name.len() as u32
+}
+
+// WG-6519: `get_mut(i).into_iter().for_each(..)` writes the element back through the option's iterator
+pub fn option_iter_mut_for_each(n: u8, i: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    v.get_mut(i as usize % 6).into_iter().for_each(|x| *x = x.wrapping_add(d));
+    digest(&v)
+}
+
+// WG-6519: a getter that returns a `&mut` field of `self` (`&mut *self.total`) is an alias of what that field borrows
+pub struct Tally<'a> {
+    total: &'a mut u32,
+    step: u32,
+}
+
+impl<'a> Tally<'a> {
+    fn total_mut(&mut self) -> &mut u32 {
+        self.total
+    }
+}
+
+pub fn getter_mut_field(n: u32, d: u32) -> u32 {
+    let mut t = n % 1000;
+    {
+        let mut tally = Tally { total: &mut t, step: d % 7 };
+        *tally.total_mut() += tally.step;
+        *tally.total_mut() *= 3;
+    }
+    t
+}
+
+// WG-6519: `iter_mut().zip(..)` is an in-place iterator of pairs, written back by `for_each`
+pub fn iter_mut_zip_iter(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    let w = small_vec(n.wrapping_add(3));
+    v.iter_mut().zip(w.iter()).for_each(|(x, y)| *x = x.wrapping_add(*y ^ d));
+    digest(&v)
+}
+
+pub fn iter_mut_zip_vec(n: u8, d: u32) -> u32 {
+    let mut v = small_vec(n);
+    let w: Vec<u32> = (0..4u32).map(|k| k.wrapping_mul(d)).collect();
+    v.iter_mut().zip(w).for_each(|(x, y)| *x ^= y);
+    digest(&v)
+}
+
+// WG-6519: `str::get` with a range takes the range's `SliceIndex<str>`; `concat` its `Concat`
+pub fn str_get_ranges(n: u8) -> u32 {
+    let s = "h\u{e9}llo w\u{f6}rld";
+    let a = (n % 13) as usize;
+    let b = ((n / 13) % 14) as usize;
+    let x = s.get(a..b).map_or(99, |t| t.len() as u32);
+    let y = s.get(a..).map_or(99, |t| t.len() as u32);
+    let z = s.get(..b).map_or(99, |t| t.len() as u32);
+    x * 10000 + y * 100 + z
+}
+
+pub fn concat_strs(n: u8) -> u32 {
+    let parts = ["ab", "\u{e9}", "", "xyz"];
+    let k = (n % 5) as usize;
+    let s = parts[..k.min(4)].concat();
+    let v = [vec![1u32, 2], vec![], vec![n as u32]].concat();
+    s.len() as u32 * 1000 + v.iter().sum::<u32>()
+}
+
+// WG-6519: `scan` takes its state in-out
+pub fn scan_running(n: u8) -> u32 {
+    let v = small_vec(n);
+    v.iter().scan(0u32, |acc, &x| { *acc = acc.wrapping_add(x); if *acc > 1000 { None } else { Some(*acc) } }).fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b))
+}
+
+// WG-6519: a table of function pointers where one entry uses a cell: the pointer type threads the heap, and the pure
+// entry is wrapped to pass the heap through
+fn table_bump(c: &std::cell::RefCell<u32>, d: u32) -> u32 {
+    let v = c.borrow().wrapping_add(d);
+    *c.borrow_mut() = v;
+    v
+}
+
+fn table_plain(_c: &std::cell::RefCell<u32>, d: u32) -> u32 {
+    d.wrapping_mul(3)
+}
+
+const TABLE_OPS: [fn(&std::cell::RefCell<u32>, u32) -> u32; 2] = [table_bump, table_plain];
+
+pub fn heap_fn_table(n: u32, d: u32) -> u32 {
+    let c = std::cell::RefCell::new(n % 100);
+    let a = TABLE_OPS[(d % 2) as usize](&c, d);
+    let b = TABLE_OPS[((d + 1) % 2) as usize](&c, d);
+    let last = *c.borrow();
+    a ^ b.wrapping_mul(5) ^ last
+}
+
+fn owned_string<S: Into<String>>(s: S) -> String {
+    s.into()
+}
+
+fn widen_usize<T: Into<usize>>(x: T) -> usize {
+    x.into()
+}
+
+pub fn into_conversions(n: u8) -> u32 {
+    let base = String::from("ab");
+    let a = owned_string("xyz");
+    let b = owned_string(&base);
+    let c = owned_string(base.clone());
+    let d = String::from(&c);
+    (a.len() + b.len() * 10 + c.len() * 100 + d.len() * 1000 + widen_usize(n)) as u32
+}
+
+// `generic_array` (WG-6519): the length read from the typenum `N`, `deref_mut` as the place it borrows, the conversions
+// between arrays and `GenericArray`, and a generic item that needs instances because its length is a parameter.
+use generic_array::typenum::{U32, U4};
+use generic_array::{ArrayLength, GenericArray};
+
+fn ga_zeroed<N: ArrayLength<u8>>() -> GenericArray<u8, N> {
+    GenericArray::default()
+}
+
+fn ga_weigh(s: &[u8]) -> u64 {
+    let mut h = 0u64;
+    for (i, b) in s.iter().enumerate() {
+        h = h.wrapping_mul(31).wrapping_add(*b as u64 + i as u64);
+    }
+    h
+}
+
+pub fn ga_default_write(k: u8, i: u8) -> u64 {
+    let mut g: GenericArray<u8, U32> = ga_zeroed();
+    let at = (i % 32) as usize;
+    std::ops::DerefMut::deref_mut(&mut g)[at] = k;
+    g[0] = g[0].wrapping_add(k);
+    ga_weigh(&g)
+}
+
+pub fn ga_roundtrip(a: u8, b: u8, c: u8, n: u8) -> u64 {
+    let v: Vec<u8> = [a, b, c, a ^ b, b ^ c, n].iter().copied().take((n % 7) as usize).collect();
+    if v.len() != 4 {
+        return v.len() as u64;
+    }
+    let g = GenericArray::<u8, U4>::from_slice(&v).clone();
+    let mut arr: [u8; 4] = g.into();
+    arr[1] = arr[1].wrapping_add(1);
+    let g2: GenericArray<u8, U4> = arr.into();
+    ga_weigh(g2.as_slice())
+}
+
+// An ADT whose declaration names an associated type of its parameter (WG-6519, FORMAT.md 5.9): the slot is an extra
+// type parameter, its value at `Wide` comes from the export's projection record.
+pub trait Storage {
+    type Cell;
+    fn cell(x: u32) -> Self::Cell;
+    fn read(c: &Self::Cell) -> u64;
+}
+
+pub struct Wide;
+
+impl Storage for Wide {
+    type Cell = (u64, u8);
+    fn cell(x: u32) -> (u64, u8) {
+        (x as u64 * 3, (x % 7) as u8)
+    }
+    fn read(c: &(u64, u8)) -> u64 {
+        c.0 + c.1 as u64
+    }
+}
+
+pub struct Slotted<S: Storage> {
+    cell: S::Cell,
+    spare: Option<S::Cell>,
+    n: u32,
+}
+
+fn slotted_sum<S: Storage>(s: &Slotted<S>) -> u64 {
+    let spare = match &s.spare {
+        Some(c) => S::read(c),
+        None => 0,
+    };
+    S::read(&s.cell) + spare + s.n as u64
+}
+
+pub fn slot_projection(x: u32, y: u32) -> u64 {
+    let mut s: Slotted<Wide> = Slotted { cell: Wide::cell(x), spare: None, n: y % 100 };
+    if y % 2 == 0 {
+        s.spare = Some(Wide::cell(y));
+    }
+    s.cell.1 = s.cell.1.wrapping_add(1);
+    slotted_sum(&s)
+}

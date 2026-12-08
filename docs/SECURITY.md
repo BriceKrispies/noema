@@ -918,15 +918,34 @@ Evidence class per row; the rows follow the components the tier and the native p
 
 ## File and stream executor (WG-6308)
 
-**Authority (WG-6426: path-scoped).** Seven host kinds, default-denied like every other:
+**Authority (WG-6426: path-scoped).** Nine host kinds, default-denied like every other:
 `host.file.read`, `host.file.write`, `host.file.move`, `host.file.remove`, `host.file.readbegin`,
-`host.file.readpoll` and `host.stream.write` (runtime kinds 24 to 30). The five kinds that name a path
-(read, write, move, remove, readbegin) have a **native path subject**, not the unit: a grant is
+`host.file.readpoll` and `host.stream.write` (runtime kinds 24 to 30), and `host.file.meta` and
+`host.file.list` (runtime kinds 33 and 34, WG-6519). The seven kinds that name a path
+(read, write, move, remove, readbegin, meta, list) have a **native path subject**, not the unit: a grant is
 `⟨kind, path root⟩`, and a request is covered only when `Noema.Authority.parseNative` accepts its path and
 the root is a prefix of its components. A move names two paths and both must lie in one root. The poll and
 the standard-stream kinds name no path and keep the unit subject (`host.stream.write` writes only the
-process's own stdout and stderr). Read access (`host.file.read`, `readbegin`) and write access (`write`,
-`move`, `remove`) are separate kinds, so `--allow-read DIR` never lets a program write.
+process's own stdout and stderr). Read access (`host.file.read`, `readbegin`, `meta`, `list`) and write
+access (`write`, `move`, `remove`) are separate kinds, so `--allow-read DIR` never lets a program write.
+
+*Metadata and listing (WG-6519, owner decision 2026-12-07).* `host.file.meta(FileMeta(path, follow))`
+answers the kind (file, directory, link: a reparse point whose tag is a name surrogate, as a symbolic link
+or a junction) and the length of what the path names; `host.file.list(path)` answers the names of a
+directory's entries, sorted bytewise and LF-joined. Both answer a `FileOut`, so a missing path or a listing
+of a file is a value (the system's last-error code), not the end of the run. `--allow-read DIR` grants them
+under `DIR` with read and readbegin (`readGrants`; `readGrants_kinds` is the proof that a read switch
+grants nothing else), and a manifest that does not request them drops them, as it drops readbegin. What
+this adds to a read grant: a program can learn which names exist under the root and their sizes and kinds
+without reading their contents; it learns nothing outside the root. Both open what the path names (meta
+with `follow` 0 opens a link at the end of the path itself, so a link inside the root is described even
+when it leads out) and pass the open-time check below on that handle; the description and the listing are
+then asked of the handle, never of the path again (`GetFileInformationByHandle`,
+`GetFileInformationByHandleEx(FileFullDirectoryInfo)`), so there is no window between the check and the
+answer. A link followed out of every root is refused with EACCES, as a read through it is.
+`noema-filemeta-test` checks both against the operating system on a fixture and checks the refusals: a path
+outside the grant is denied before anything is opened, and a junction leading out of the grant is refused
+when followed, by meta and by list.
 
 *Normalisation (`parseNative`, `Noema/Authority/NativePath.lean`).* Accepted: an absolute drive-lettered
 path (`D:` and a separator, `D` an ASCII letter, case folded) or a UNC path (two separators, then server,

@@ -58,12 +58,12 @@ def lift1 (f : Expr → Expr) (a : B) : B := fun env => f (a env)
 def lift2 (f : Expr → Expr → Expr) (a b : B) : B := fun env => f (a env) (b env)
 
 /-- A function of one argument; the body sees the argument (`2000000`) and the function itself (`2000001`). -/
-def fn (dom : Ty) (cod : Ty) (body : B) : B := fun env =>
-  .fn dom [] cod (body (2000000 :: 2000001 :: env))
+def fn (dom : Ty) (cod : Ty) (body : B) (effs : List EffId := []) : B := fun env =>
+  .fn dom effs cod (body (2000000 :: 2000001 :: env))
 
-/-- A function whose argument is named `n`. -/
-def fnNamed (n : Nat) (dom : Ty) (cod : Ty) (body : B) : B := fun env =>
-  .fn dom [] cod (body (n :: 2000001 :: env))
+/-- A function whose argument is named `n`; `effs` are its latent host effects (WG-6519). -/
+def fnNamed (n : Nat) (dom : Ty) (cod : Ty) (body : B) (effs : List EffId := []) : B := fun env =>
+  .fn dom effs cod (body (n :: 2000001 :: env))
 
 def close (b : B) : Expr := b []
 

@@ -1,0 +1,102 @@
+[{"status": "proven",
+  "statement":
+  "∀ {S : Type} (n : Nat) (sched : List Nat) (c c' : RustThreads.Cfg S), RustThreads.run n sched c = RustThreads.Outcome.ok c' → RustThreads.Steps c c' ∧ RustThreads.Terminal c'",
+  "module": "RustThreads.Sched",
+  "intent":
+  "Every schedule-driven run that ends with all threads finished follows an interleaving (Steps) and ends terminal.",
+  "id": "RustThreads.run_sound",
+  "depends_on": [],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} {c c' : RustThreads.Cfg S}, RustThreads.Steps c c' → RustThreads.Terminal c' → ∃ n sched, RustThreads.run n sched c = RustThreads.Outcome.ok c'",
+  "module": "RustThreads.Sched",
+  "intent":
+  "Every interleaving that ends with all threads finished is the run of some schedule: the schedule input reaches every interleaving.",
+  "id": "RustThreads.run_complete",
+  "depends_on": [],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} (n : Nat) (c c' : RustThreads.Cfg S), RustThreads.run n RustThreads.sequential c = RustThreads.Outcome.ok c' → RustThreads.Steps c c' ∧ RustThreads.Terminal c'",
+  "module": "RustThreads.Sched",
+  "intent":
+  "The sequential schedule (always the first thread that can move) is one admissible interleaving.",
+  "id": "RustThreads.sequential_admissible",
+  "depends_on": ["RustThreads.run_sound"],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} {c c' : RustThreads.Cfg S} {i sid : Nat} {t : RustThreads.Th S} {k : RustThreads.Thr S}, c.ths[i]? = some t → t.prog = RustThreads.Thr.wait sid k → RustThreads.stepAt c i = some c' → ∀ (u : RustThreads.Th S), u ∈ c.ths → u.sc = sid → u.prog = RustThreads.Thr.done",
+  "module": "RustThreads.Sched",
+  "intent":
+  "A scope is joined before it returns: leaving scope sid requires every thread spawned into it to have finished.",
+  "id": "RustThreads.wait_joined",
+  "depends_on": [],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} {c c' : RustThreads.Cfg S} {i tid : Nat} {t : RustThreads.Th S} {k : RustThreads.Thr S}, c.ths[i]? = some t → t.prog = RustThreads.Thr.join tid k → RustThreads.stepAt c i = some c' → ∀ (u : RustThreads.Th S), u ∈ c.ths → u.tid = tid → u.prog = RustThreads.Thr.done",
+  "module": "RustThreads.Sched",
+  "intent":
+  "ScopedJoinHandle::join returns only when the joined thread has finished.",
+  "id": "RustThreads.join_joined",
+  "depends_on": [],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {A : Type} (workers count : Nat) (f : Nat → A) {c : RustThreads.Cfg (RustThreads.Pool.PSt A)}, RustThreads.Steps (RustThreads.Pool.start workers count f) c → RustThreads.Terminal c → RustThreads.Pool.result c = RustThreads.Pool.expected count f",
+  "module": "RustThreads.PoolProof",
+  "intent":
+  "Schedule independence of nyn_kernel::map_indexed over nyn::schedule::Pool (rho 51a5f328b): for every worker count, count and task writing only its own slot, every terminating interleaving reads back [some (f 0), .., some (f (count-1))].",
+  "id": "RustThreads.Pool.schedule_independent",
+  "depends_on":
+  ["RustThreads.Pool.good_steps",
+   "RustThreads.Pool.good_terminal",
+   "RustThreads.Pool.sgood_steps",
+   "RustThreads.Pool.sgood_terminal"],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)",
+   "The task of index i writes only its own slot and answers f i",
+   "The usize cursor does not wrap (count + workers < 2^64)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {A : Type} (workers count : Nat) (f : Nat → A) (sched : List Nat), ∃ n c, RustThreads.run n sched (RustThreads.Pool.start workers count f) = RustThreads.Outcome.ok c ∧ RustThreads.Pool.result c = RustThreads.Pool.expected count f",
+  "module": "RustThreads.PoolProof",
+  "intent":
+  "Every schedule ends with all threads finished (no deadlock, no infinite interleaving) and answers the sequential result.",
+  "id": "RustThreads.Pool.every_schedule_answers",
+  "depends_on":
+  ["RustThreads.Pool.schedule_independent",
+   "RustThreads.Pool.run_ok_threaded",
+   "RustThreads.Pool.run_ok_seq",
+   "RustThreads.run_sound"],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)",
+   "The task of index i writes only its own slot and answers f i",
+   "The usize cursor does not wrap (count + workers < 2^64)"]},
+ {"status": "proven",
+  "statement":
+  "∀ {A : Type} (workers count : Nat) (f : Nat → A), ∃ n c, RustThreads.run n RustThreads.sequential (RustThreads.Pool.start workers count f) = RustThreads.Outcome.ok c ∧ RustThreads.Pool.result c = RustThreads.Pool.expected count f",
+  "module": "RustThreads.PoolProof",
+  "intent":
+  "The sequential schedule gives the same answer as every other schedule.",
+  "id": "RustThreads.Pool.sequential_answer",
+  "depends_on": ["RustThreads.Pool.every_schedule_answers"],
+  "assumptions":
+  ["Atomic actions are sequentially consistent (exact for data-race-free programs; the orderings of the atomics used on nyn's path are single-location uses)",
+   "A panic is the failure of the whole program (no catch_unwind, no poisoning observed)",
+   "The task of index i writes only its own slot and answers f i",
+   "The usize cursor does not wrap (count + workers < 2^64)"]}]

@@ -147,6 +147,13 @@ lean_exe noemastartuptest where
   root := `NoemaTests.StartupTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The metadata and listing kinds of the native file family (WG-6519): the C executor against the operating
+system on a small directory fixture, and the grant checks (a path outside the grant, a link followed out of it). -/
+lean_exe noemafilemetatest where
+  exeName := "noema-filemeta-test"
+  root := `NoemaTests.FileMetaTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- C backend agreement (WG-6274): the ingested Noema-IR to C backend, compiled with the pinned gcc,
 agrees with the reference IR machine on every native differential case. -/
 lean_exe noemacbackendtest where
@@ -612,3 +619,10 @@ lean_exe noemacsharp where
   exeName := "noema-csharp"
   root := `CsharpMain
   srcDir := "plugins/csharp"
+
+/-- Scoped threads of Rust programs (WG-6544): thread programs, the interleaving semantics with the schedule as an
+explicit input, the synchronisation primitives, and the schedule-independence of nyn's pool (`plugins/rust/threads`).
+Plugin material, never imported by `Noema`; depends on `Init` only.  Audited. -/
+lean_lib RustThreads where
+  srcDir := "plugins/rust/threads"
+  globs := #[.submodules `RustThreads]

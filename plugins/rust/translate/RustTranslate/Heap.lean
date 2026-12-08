@@ -77,7 +77,7 @@ def collectCellKeys (w : World) : List CellKey := Id.run do
   return (m.toList.map (·.2)).toArray.qsort (fun a b => a.key < b.key) |>.toList
 
 def heapDecl (ks : List CellKey) : TypeDecl :=
-  { arity := 0, ctors := [⟨"Heap", ks.map fun k => .array k.content⟩] }
+  { arity := 0, ctors := [⟨"Heap", ks.map (fun k => .array k.content) ++ [inputsTy]⟩] }
 
 def borrowErrName : TypeId := "rust.std.core::cell::BorrowError"
 def borrowMutErrName : TypeId := "rust.std.core::cell::BorrowMutError"
@@ -109,19 +109,19 @@ def withField (n i : Nat) (ns : List Nat) (f : B → B) : B :=
 
 def alloc (ks : List CellKey) (k : CellKey) (i : Nat) : DefDecl :=
   def3 [(1, k.content), (2, heapTy)] (tuple2 .u64 heapTy)
-    (B.caseF (v 2) [(ks.length, fun ns =>
+    (B.caseF (v 2) [(ks.length + 1, fun ns =>
       let f := v (ns.getD i 0)
       tup [.u64, heapTy] [B.lift1 (fun a => .prim (.iOfInt .u64) [a]) (B.prim (.arrLen k.content) [f]),
-        withField ks.length i ns fun f => B.prim (.arrPush k.content) [f, v 1]])])
+        withField (ks.length + 1) i ns fun f => B.prim (.arrPush k.content) [f, v 1]])])
 
 def read (ks : List CellKey) (k : CellKey) (i : Nat) : DefDecl :=
   def3 [(1, .u64), (2, heapTy)] k.content
-    (B.caseF (v 2) [(ks.length, fun ns => B.prim (.arrGet k.content) [v (ns.getD i 0), idx (v 1)])])
+    (B.caseF (v 2) [(ks.length + 1, fun ns => B.prim (.arrGet k.content) [v (ns.getD i 0), idx (v 1)])])
 
 def write (ks : List CellKey) (k : CellKey) (i : Nat) : DefDecl :=
   def3 [(1, .u64), (2, k.content), (3, heapTy)] heapTy
-    (B.caseF (v 3) [(ks.length, fun ns =>
-      withField ks.length i ns fun f => B.prim (.arrSet k.content) [f, idx (v 1), v 2])])
+    (B.caseF (v 3) [(ks.length + 1, fun ns =>
+      withField (ks.length + 1) i ns fun f => B.prim (.arrSet k.content) [f, idx (v 1), v 2])])
 
 def rd (k : CellKey) : B := B.appN (B.ref ("rust.heap.read@" ++ k.key) []) [v 1, v 2]
 def wr (k : CellKey) (val : B) (h : B) : B := B.appN (B.ref ("rust.heap.write@" ++ k.key) []) [v 1, val, h]
@@ -268,9 +268,15 @@ end HeapDefs
 /-- The definitions of the heap part for the content types of the workspace: the heap type, its empty value, and for
 each content type the accessors and the operations of its cell kind. -/
 def heapLibrary (ks : List CellKey) : List (TypeId × TypeDecl) × List (DefId × DefDecl) :=
+  -- the heap of a run: no cells yet, and the run's stated inputs (`89b_inputs.nm`) in the last field
+  let startHeap : DefDecl := HeapDefs.def3 [(1, inputsTy)] heapTy
+    (B.con heapName [] 0 (ks.map (fun k => B.prim (.arrEmpty k.content) []) ++ [HeapDefs.v 1]))
   let emptyHeap : DefDecl :=
     { params := 0, ty := heapTy,
-      body := B.close (B.con heapName [] 0 (ks.map fun k => B.prim (.arrEmpty k.content) [])) }
+      body := B.close (B.con heapName [] 0 (ks.map (fun k => B.prim (.arrEmpty k.content) []) ++
+        [B.ref "rust.std.h.inputs_none" []])) }
+  let inputsOf : DefDecl := HeapDefs.def3 [(1, heapTy)] inputsTy
+    (B.caseF (HeapDefs.v 1) [(ks.length + 1, fun ns => HeapDefs.v (ns.getD ks.length 0))])
   let perKey := ks.zipIdx.flatMap fun (k, i) =>
     [ ("rust.heap.alloc@" ++ k.key, HeapDefs.alloc ks k i),
       ("rust.heap.read@" ++ k.key, HeapDefs.read ks k i),
@@ -278,6 +284,7 @@ def heapLibrary (ks : List CellKey) : List (TypeId × TypeDecl) × List (DefId �
     (if k.kind == "Once" then []
      else [ ("rust.heap.vwrite@" ++ k.key, HeapDefs.valueWrite k), ("rust.heap.vread@" ++ k.key, HeapDefs.valueRead k) ]) ++
     HeapDefs.cellOps k
-  ((heapName, heapDecl ks) :: heapTypes, ("rust.heap.empty", emptyHeap) :: perKey)
+  ((heapName, heapDecl ks) :: heapTypes,
+    ("rust.heap.empty", emptyHeap) :: ("rust.heap.start", startHeap) :: ("rust.heap.inputs", inputsOf) :: perKey)
 
 end RustTranslate
