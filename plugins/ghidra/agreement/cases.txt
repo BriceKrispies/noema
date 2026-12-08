@@ -1,0 +1,458 @@
+nyn.engine.camera.ncam.pow10_u64 q>q 0
+nyn.engine.camera.ncam.pow10_u64 q>q 1
+nyn.engine.camera.ncam.pow10_u64 q>q 2
+nyn.engine.camera.ncam.pow10_u64 q>q 3
+nyn.engine.camera.ncam.pow10_u64 q>q 4
+nyn.engine.camera.ncam.pow10_u64 q>q 5
+nyn.engine.camera.ncam.pow10_u64 q>q 6
+nyn.engine.camera.ncam.pow10_u64 q>q 7
+nyn.engine.camera.ncam.pow10_u64 q>q 8
+nyn.engine.camera.ncam.pow10_u64 q>q 9
+nyn.engine.camera.ncam.pow10_u64 q>q a
+nyn.engine.camera.ncam.pow10_u64 q>q b
+nyn.engine.camera.ncam.pow10_u64 q>q c
+nyn.engine.camera.ncam.pow10_u64 q>q d
+nyn.engine.camera.ncam.pow10_u64 q>q e
+nyn.engine.camera.ncam.pow10_u64 q>q f
+nyn.engine.camera.ncam.pow10_u64 q>q 10
+nyn.engine.camera.ncam.pow10_u64 q>q 11
+nyn.engine.camera.ncam.pow10_u64 q>q 12
+nyn.engine.camera.ncam.pow10_u64 q>q 13
+nyn.engine.camera.ncam.pow10_u64 q>q 14
+nyn.engine.camera.ncam.pow10_u64 q>q 15
+nyn.engine.camera.ncam.pow10_u64 q>q 16
+nyn.engine.camera.ncam.pow10_u64 q>q 17
+nyn.engine.camera.ncam.pow10_u64 q>q 18
+nyn.engine.camera.ncam.pow10_u64 q>q 19
+nyn.engine.camera.ncam.pow10_exact q>D 0
+nyn.engine.camera.ncam.pow10_exact q>D b
+nyn.engine.camera.ncam.pow10_exact q>D 16
+nyn.engine.camera.ncam.pow10_exact q>D 21
+nyn.engine.camera.ncam.pow10_exact q>D 2c
+nyn.engine.camera.ncam.pow10_exact q>D 37
+nyn.engine.camera.ncam.pow10_exact q>D 42
+nyn.engine.camera.ncam.pow10_exact q>D 4d
+nyn.engine.camera.ncam.pow10_exact q>D 58
+nyn.engine.camera.ncam.pow10_exact q>D 63
+nyn.engine.camera.ncam.pow10_exact q>D 6e
+nyn.engine.camera.ncam.pow10_exact q>D 79
+nyn.engine.camera.ncam.pow10_exact q>D 84
+nyn.engine.camera.ncam.pow10_exact q>D 8f
+nyn.engine.camera.ncam.pow10_exact q>D 9a
+nyn.engine.camera.ncam.pow10_exact q>D a5
+nyn.engine.camera.ncam.pow10_exact q>D b0
+nyn.engine.camera.ncam.pow10_exact q>D bb
+nyn.engine.camera.ncam.pow10_exact q>D c6
+nyn.engine.camera.ncam.pow10_exact q>D d1
+nyn.engine.camera.ncam.pow10_exact q>D dc
+nyn.engine.camera.ncam.pow10_exact q>D e7
+nyn.engine.camera.ncam.pow10_exact q>D f2
+nyn.engine.camera.ncam.pow10_exact q>D fd
+nyn.engine.camera.ncam.pow10_exact q>D 108
+nyn.engine.camera.ncam.pow10_exact q>D 113
+nyn.engine.camera.ncam.pow10_exact q>D 11e
+nyn.engine.camera.ncam.pow10_exact q>D 129
+nyn.engine.camera.ncam.pow10_exact q>D 134
+nyn.engine.camera.ncam.pow10_exact q>D 13f
+nyn.engine.camera.ncam.pow10_exact q>D 14a
+nyn.engine.input.bindings_text.pow10_f32 d>f 0
+nyn.engine.input.bindings_text.pow10_f32 d>f 1
+nyn.engine.input.bindings_text.pow10_f32 d>f 2
+nyn.engine.input.bindings_text.pow10_f32 d>f 3
+nyn.engine.input.bindings_text.pow10_f32 d>f 4
+nyn.engine.input.bindings_text.pow10_f32 d>f 5
+nyn.engine.input.bindings_text.pow10_f32 d>f 6
+nyn.engine.input.bindings_text.pow10_f32 d>f 7
+nyn.engine.input.bindings_text.pow10_f32 d>f 8
+nyn.engine.input.bindings_text.pow10_f32 d>f 9
+nyn.engine.input.bindings_text.pow10_f32 d>f a
+nyn.engine.input.bindings_text.pow10_f32 d>f b
+nyn.engine.input.bindings_text.pow10_f32 d>f c
+nyn.engine.input.bindings_text.pow10_f32 d>f d
+nyn.engine.input.bindings_text.pow10_f32 d>f e
+nyn.engine.input.bindings_text.pow10_f32 d>f f
+nyn.engine.input.bindings_text.pow10_f32 d>f 10
+nyn.engine.input.bindings_text.pow10_f32 d>f 11
+nyn.engine.input.bindings_text.pow10_f32 d>f 12
+nyn.engine.input.bindings_text.pow10_f32 d>f 13
+nyn.engine.input.bindings_text.pow10_f32 d>f 14
+nyn.engine.input.bindings_text.pow10_f32 d>f 15
+nyn.engine.input.bindings_text.pow10_f32 d>f 16
+nyn.engine.input.bindings_text.pow10_f32 d>f 17
+nyn.engine.input.bindings_text.pow10_f32 d>f 18
+nyn.engine.input.bindings_text.pow10_f32 d>f 19
+nyn.engine.input.bindings_text.pow10_f32 d>f 1a
+nyn.engine.input.bindings_text.pow10_f32 d>f 1b
+nyn.engine.input.bindings_text.pow10_f32 d>f 1c
+nyn.engine.input.bindings_text.pow10_f32 d>f 1d
+nyn.engine.input.bindings_text.pow10_f32 d>f 1e
+nyn.engine.input.bindings_text.pow10_f32 d>f 1f
+nyn.engine.input.bindings_text.pow10_f32 d>f 20
+nyn.engine.input.bindings_text.pow10_f32 d>f 21
+nyn.engine.input.bindings_text.pow10_f32 d>f 22
+nyn.engine.input.bindings_text.pow10_f32 d>f 23
+nyn.engine.input.bindings_text.pow10_f32 d>f 24
+nyn.engine.input.bindings_text.pow10_f32 d>f 25
+nyn.engine.input.bindings_text.pow10_f32 d>f 26
+nyn.engine.input.bindings_text.pow10_f32 d>f 27
+nyn.engine.input.bindings_text.pow10_f32 d>f 28
+nyn.engine.input.bindings_text.pow10_f32 d>f 29
+nyn.engine.input.bindings_text.pow10_f32 d>f 2a
+nyn.engine.input.bindings_text.pow10_f32 d>f 2b
+nyn.engine.input.bindings_text.pow10_f32 d>f 2c
+nyn.engine.input.bindings_text.pow10_f32 d>f 2d
+nyn.engine.input.bindings_text.pow10_f32 d>f 2e
+nyn.engine.input.bindings_text.pow10_f32 d>f 2f
+nyn.engine.input.bindings_text.pow10_f32 d>f 30
+nyn.engine.input.bindings_text.pow10_f32 d>f 31
+nyn.engine.input.bindings_text.pow10_f32 d>f 32
+nyn.engine.camera.jitter.halton dd>f 1 2
+nyn.engine.camera.jitter.halton dd>f 2 2
+nyn.engine.camera.jitter.halton dd>f 3 2
+nyn.engine.camera.jitter.halton dd>f 4 2
+nyn.engine.camera.jitter.halton dd>f 5 2
+nyn.engine.camera.jitter.halton dd>f 6 2
+nyn.engine.camera.jitter.halton dd>f 7 2
+nyn.engine.camera.jitter.halton dd>f 8 2
+nyn.engine.camera.jitter.halton dd>f 9 2
+nyn.engine.camera.jitter.halton dd>f a 2
+nyn.engine.camera.jitter.halton dd>f b 2
+nyn.engine.camera.jitter.halton dd>f c 2
+nyn.engine.camera.jitter.halton dd>f d 2
+nyn.engine.camera.jitter.halton dd>f e 2
+nyn.engine.camera.jitter.halton dd>f f 2
+nyn.engine.camera.jitter.halton dd>f 10 2
+nyn.engine.camera.jitter.halton dd>f 11 2
+nyn.engine.camera.jitter.halton dd>f 12 2
+nyn.engine.camera.jitter.halton dd>f 13 2
+nyn.engine.camera.jitter.halton dd>f 14 2
+nyn.engine.camera.jitter.halton dd>f 15 2
+nyn.engine.camera.jitter.halton dd>f 16 2
+nyn.engine.camera.jitter.halton dd>f 17 2
+nyn.engine.camera.jitter.halton dd>f 18 2
+nyn.engine.camera.jitter.halton dd>f 64 2
+nyn.engine.camera.jitter.halton dd>f 3e8 2
+nyn.engine.camera.jitter.halton dd>f ffff 2
+nyn.engine.camera.jitter.halton dd>f 1 3
+nyn.engine.camera.jitter.halton dd>f 2 3
+nyn.engine.camera.jitter.halton dd>f 3 3
+nyn.engine.camera.jitter.halton dd>f 4 3
+nyn.engine.camera.jitter.halton dd>f 5 3
+nyn.engine.camera.jitter.halton dd>f 6 3
+nyn.engine.camera.jitter.halton dd>f 7 3
+nyn.engine.camera.jitter.halton dd>f 8 3
+nyn.engine.camera.jitter.halton dd>f 9 3
+nyn.engine.camera.jitter.halton dd>f a 3
+nyn.engine.camera.jitter.halton dd>f b 3
+nyn.engine.camera.jitter.halton dd>f c 3
+nyn.engine.camera.jitter.halton dd>f d 3
+nyn.engine.camera.jitter.halton dd>f e 3
+nyn.engine.camera.jitter.halton dd>f f 3
+nyn.engine.camera.jitter.halton dd>f 10 3
+nyn.engine.camera.jitter.halton dd>f 11 3
+nyn.engine.camera.jitter.halton dd>f 12 3
+nyn.engine.camera.jitter.halton dd>f 13 3
+nyn.engine.camera.jitter.halton dd>f 14 3
+nyn.engine.camera.jitter.halton dd>f 15 3
+nyn.engine.camera.jitter.halton dd>f 16 3
+nyn.engine.camera.jitter.halton dd>f 17 3
+nyn.engine.camera.jitter.halton dd>f 18 3
+nyn.engine.camera.jitter.halton dd>f 64 3
+nyn.engine.camera.jitter.halton dd>f 3e8 3
+nyn.engine.camera.jitter.halton dd>f ffff 3
+nyn.engine.camera.jitter.halton dd>f 1 5
+nyn.engine.camera.jitter.halton dd>f 2 5
+nyn.engine.camera.jitter.halton dd>f 3 5
+nyn.engine.camera.jitter.halton dd>f 4 5
+nyn.engine.camera.jitter.halton dd>f 5 5
+nyn.engine.camera.jitter.halton dd>f 6 5
+nyn.engine.camera.jitter.halton dd>f 7 5
+nyn.engine.camera.jitter.halton dd>f 8 5
+nyn.engine.camera.jitter.halton dd>f 9 5
+nyn.engine.camera.jitter.halton dd>f a 5
+nyn.engine.camera.jitter.halton dd>f b 5
+nyn.engine.camera.jitter.halton dd>f c 5
+nyn.engine.camera.jitter.halton dd>f d 5
+nyn.engine.camera.jitter.halton dd>f e 5
+nyn.engine.camera.jitter.halton dd>f f 5
+nyn.engine.camera.jitter.halton dd>f 10 5
+nyn.engine.camera.jitter.halton dd>f 11 5
+nyn.engine.camera.jitter.halton dd>f 12 5
+nyn.engine.camera.jitter.halton dd>f 13 5
+nyn.engine.camera.jitter.halton dd>f 14 5
+nyn.engine.camera.jitter.halton dd>f 15 5
+nyn.engine.camera.jitter.halton dd>f 16 5
+nyn.engine.camera.jitter.halton dd>f 17 5
+nyn.engine.camera.jitter.halton dd>f 18 5
+nyn.engine.camera.jitter.halton dd>f 64 5
+nyn.engine.camera.jitter.halton dd>f 3e8 5
+nyn.engine.camera.jitter.halton dd>f ffff 5
+nyn.engine.camera.jitter.halton dd>f 1 7
+nyn.engine.camera.jitter.halton dd>f 2 7
+nyn.engine.camera.jitter.halton dd>f 3 7
+nyn.engine.camera.jitter.halton dd>f 4 7
+nyn.engine.camera.jitter.halton dd>f 5 7
+nyn.engine.camera.jitter.halton dd>f 6 7
+nyn.engine.camera.jitter.halton dd>f 7 7
+nyn.engine.camera.jitter.halton dd>f 8 7
+nyn.engine.camera.jitter.halton dd>f 9 7
+nyn.engine.camera.jitter.halton dd>f a 7
+nyn.engine.camera.jitter.halton dd>f b 7
+nyn.engine.camera.jitter.halton dd>f c 7
+nyn.engine.camera.jitter.halton dd>f d 7
+nyn.engine.camera.jitter.halton dd>f e 7
+nyn.engine.camera.jitter.halton dd>f f 7
+nyn.engine.camera.jitter.halton dd>f 10 7
+nyn.engine.camera.jitter.halton dd>f 11 7
+nyn.engine.camera.jitter.halton dd>f 12 7
+nyn.engine.camera.jitter.halton dd>f 13 7
+nyn.engine.camera.jitter.halton dd>f 14 7
+nyn.engine.camera.jitter.halton dd>f 15 7
+nyn.engine.camera.jitter.halton dd>f 16 7
+nyn.engine.camera.jitter.halton dd>f 17 7
+nyn.engine.camera.jitter.halton dd>f 18 7
+nyn.engine.camera.jitter.halton dd>f 64 7
+nyn.engine.camera.jitter.halton dd>f 3e8 7
+nyn.engine.camera.jitter.halton dd>f ffff 7
+nyn.engine.camera.ncam.is_digit b>b 0
+nyn.engine.camera.ncam.is_hex b>b 0
+nyn.engine.input.bindings_text.hex_digit b>d 0
+nyn.engine.camera.ncam.is_digit b>b 2f
+nyn.engine.camera.ncam.is_hex b>b 2f
+nyn.engine.input.bindings_text.hex_digit b>d 2f
+nyn.engine.camera.ncam.is_digit b>b 30
+nyn.engine.camera.ncam.is_hex b>b 30
+nyn.engine.input.bindings_text.hex_digit b>d 30
+nyn.engine.camera.ncam.is_digit b>b 31
+nyn.engine.camera.ncam.is_hex b>b 31
+nyn.engine.input.bindings_text.hex_digit b>d 31
+nyn.engine.camera.ncam.is_digit b>b 39
+nyn.engine.camera.ncam.is_hex b>b 39
+nyn.engine.input.bindings_text.hex_digit b>d 39
+nyn.engine.camera.ncam.is_digit b>b 3a
+nyn.engine.camera.ncam.is_hex b>b 3a
+nyn.engine.input.bindings_text.hex_digit b>d 3a
+nyn.engine.camera.ncam.is_digit b>b 40
+nyn.engine.camera.ncam.is_hex b>b 40
+nyn.engine.input.bindings_text.hex_digit b>d 40
+nyn.engine.camera.ncam.is_digit b>b 41
+nyn.engine.camera.ncam.is_hex b>b 41
+nyn.engine.input.bindings_text.hex_digit b>d 41
+nyn.engine.camera.ncam.is_digit b>b 46
+nyn.engine.camera.ncam.is_hex b>b 46
+nyn.engine.input.bindings_text.hex_digit b>d 46
+nyn.engine.camera.ncam.is_digit b>b 47
+nyn.engine.camera.ncam.is_hex b>b 47
+nyn.engine.input.bindings_text.hex_digit b>d 47
+nyn.engine.camera.ncam.is_digit b>b 60
+nyn.engine.camera.ncam.is_hex b>b 60
+nyn.engine.input.bindings_text.hex_digit b>d 60
+nyn.engine.camera.ncam.is_digit b>b 61
+nyn.engine.camera.ncam.is_hex b>b 61
+nyn.engine.input.bindings_text.hex_digit b>d 61
+nyn.engine.camera.ncam.is_digit b>b 66
+nyn.engine.camera.ncam.is_hex b>b 66
+nyn.engine.input.bindings_text.hex_digit b>d 66
+nyn.engine.camera.ncam.is_digit b>b 67
+nyn.engine.camera.ncam.is_hex b>b 67
+nyn.engine.input.bindings_text.hex_digit b>d 67
+nyn.engine.camera.ncam.is_digit b>b ff
+nyn.engine.camera.ncam.is_hex b>b ff
+nyn.engine.input.bindings_text.hex_digit b>d ff
+nyn.engine.input.frame.popcount32 d>d 0
+nyn.engine.input.frame.popcount32 d>d 1
+nyn.engine.input.frame.popcount32 d>d ffffffff
+nyn.engine.input.frame.popcount32 d>d 80000000
+nyn.engine.input.frame.popcount32 d>d 55555555
+nyn.engine.input.frame.popcount32 d>d 78dc9d8b
+nyn.engine.input.frame.popcount32 d>d 3765a806
+nyn.engine.input.frame.popcount32 d>d e1886fbb
+nyn.engine.input.frame.popcount32 d>d 9c3a48ce
+nyn.engine.input.frame.popcount32 d>d e0f97869
+nyn.engine.input.frame.popcount32 d>d 59f049c4
+nyn.engine.input.frame.popcount32 d>d 593c5f3b
+nyn.engine.input.frame.popcount32 d>d 2b58fb
+nyn.engine.input.frame.fnv_word dd>d e3d5777d d0c6af1
+nyn.engine.input.frame.fnv_word dd>d 53a11850 5e153296
+nyn.engine.input.frame.fnv_word dd>d 59dfda45 46a59646
+nyn.engine.input.frame.fnv_word dd>d 74c02258 e18cf09b
+nyn.engine.input.frame.fnv_word dd>d c3494378 a5c5dc35
+nyn.engine.input.frame.fnv_word dd>d d16420f8 a009a34c
+nyn.engine.input.frame.fnv_word dd>d f1614cd9 b26e708a
+nyn.engine.input.frame.fnv_word dd>d 6a568b3b 38408c73
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 1
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 2
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 3
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 4
+nyn.engine.nemora_agg_stream.state.log2_floor d>d ff
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 100
+nyn.engine.nemora_agg_stream.state.log2_floor d>d ffff
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 7fffffff
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 40000000
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 3b4667ac
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 6bcf7472
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 4c1f08ca
+nyn.engine.nemora_agg_stream.state.log2_floor d>d 35c2a2f2
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 0 1
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 1 1
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 7 2
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 8 2
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 64 7
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d ffffffff 1
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d ffffffff ffff
+nyn.engine.nemora_frame.emit_gi_screen.ceil_div dd>d 5 ffffffff
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 0 0
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 5 3
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 3 5
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 8000000000000000 1
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q ffffffffffffffff ffffffffffffffff
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q a a
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 602b6f135991ec14 529a9edd71cfecd3
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 28b8f94c9a3fcf66 75c1b41fbae0903d
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q 9fa0d10747f01f08 d1e612d72ba9edb7
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q b75a9b9fa0b7137a 121ea011984173c1
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q f627b281deaa993c 5845a81ebd5534db
+nyn.engine.nemora_agg_stream.stream.sat_sub qq>q a06acd9b4c1170ce 88874a61cd548785
+nyn.engine.camera.free_fly.to_radians64 D>D 0
+nyn.engine.camera.free_fly.to_degrees64 D>D 0
+nyn.engine.camera.free_fly.abs64 D>D 0
+nyn.engine.camera.types.finite64 D>b 0
+nyn.engine.camera.free_fly.to_radians64 D>D 8000000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 8000000000000000
+nyn.engine.camera.free_fly.abs64 D>D 8000000000000000
+nyn.engine.camera.types.finite64 D>b 8000000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 3ff0000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 3ff0000000000000
+nyn.engine.camera.free_fly.abs64 D>D 3ff0000000000000
+nyn.engine.camera.types.finite64 D>b 3ff0000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D bff0000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D bff0000000000000
+nyn.engine.camera.free_fly.abs64 D>D bff0000000000000
+nyn.engine.camera.types.finite64 D>b bff0000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 3fe0000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 3fe0000000000000
+nyn.engine.camera.free_fly.abs64 D>D 3fe0000000000000
+nyn.engine.camera.types.finite64 D>b 3fe0000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 4056800000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 4056800000000000
+nyn.engine.camera.free_fly.abs64 D>D 4056800000000000
+nyn.engine.camera.types.finite64 D>b 4056800000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 4066800000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 4066800000000000
+nyn.engine.camera.free_fly.abs64 D>D 4066800000000000
+nyn.engine.camera.types.finite64 D>b 4066800000000000
+nyn.engine.camera.free_fly.to_radians64 D>D c086840000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D c086840000000000
+nyn.engine.camera.free_fly.abs64 D>D c086840000000000
+nyn.engine.camera.types.finite64 D>b c086840000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 400921f9f01b866e
+nyn.engine.camera.free_fly.to_degrees64 D>D 400921f9f01b866e
+nyn.engine.camera.free_fly.abs64 D>D 400921f9f01b866e
+nyn.engine.camera.types.finite64 D>b 400921f9f01b866e
+nyn.engine.camera.free_fly.to_radians64 D>D 7e37e43c8800759c
+nyn.engine.camera.free_fly.to_degrees64 D>D 7e37e43c8800759c
+nyn.engine.camera.free_fly.abs64 D>D 7e37e43c8800759c
+nyn.engine.camera.types.finite64 D>b 7e37e43c8800759c
+nyn.engine.camera.free_fly.to_radians64 D>D 1a56e1fc2f8f359
+nyn.engine.camera.free_fly.to_degrees64 D>D 1a56e1fc2f8f359
+nyn.engine.camera.free_fly.abs64 D>D 1a56e1fc2f8f359
+nyn.engine.camera.types.finite64 D>b 1a56e1fc2f8f359
+nyn.engine.camera.free_fly.to_radians64 D>D 7ff0000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 7ff0000000000000
+nyn.engine.camera.free_fly.abs64 D>D 7ff0000000000000
+nyn.engine.camera.types.finite64 D>b 7ff0000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D fff0000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D fff0000000000000
+nyn.engine.camera.free_fly.abs64 D>D fff0000000000000
+nyn.engine.camera.types.finite64 D>b fff0000000000000
+nyn.engine.camera.free_fly.to_radians64 D>D 7ff8000000000000
+nyn.engine.camera.free_fly.to_degrees64 D>D 7ff8000000000000
+nyn.engine.camera.free_fly.abs64 D>D 7ff8000000000000
+nyn.engine.camera.types.finite64 D>b 7ff8000000000000
+nyn.engine.camera.glam.abs32 f>f 0
+nyn.engine.camera.path.finite32 f>b 0
+nyn.engine.camera.glam.abs32 f>f 80000000
+nyn.engine.camera.path.finite32 f>b 80000000
+nyn.engine.camera.glam.abs32 f>f 3f800000
+nyn.engine.camera.path.finite32 f>b 3f800000
+nyn.engine.camera.glam.abs32 f>f bfc00000
+nyn.engine.camera.path.finite32 f>b bfc00000
+nyn.engine.camera.glam.abs32 f>f 7f61b1e6
+nyn.engine.camera.path.finite32 f>b 7f61b1e6
+nyn.engine.camera.glam.abs32 f>f 7f800000
+nyn.engine.camera.path.finite32 f>b 7f800000
+nyn.engine.camera.glam.abs32 f>f 7fc00000
+nyn.engine.camera.path.finite32 f>b 7fc00000
+nyn.engine.camera.free_fly.clamp64 DDD>D 3fe0000000000000 0 3ff0000000000000
+nyn.engine.camera.free_fly.clamp32 fff>f 3f000000 0 3f800000
+nyn.engine.camera.free_fly.clamp64 DDD>D bff0000000000000 0 3ff0000000000000
+nyn.engine.camera.free_fly.clamp32 fff>f bf800000 0 3f800000
+nyn.engine.camera.free_fly.clamp64 DDD>D 4000000000000000 0 3ff0000000000000
+nyn.engine.camera.free_fly.clamp32 fff>f 40000000 0 3f800000
+nyn.engine.camera.free_fly.clamp64 DDD>D 0 0 0
+nyn.engine.camera.free_fly.clamp32 fff>f 0 0 0
+nyn.engine.camera.free_fly.clamp64 DDD>D 4014000000000000 4008000000000000 4010000000000000
+nyn.engine.camera.free_fly.clamp32 fff>f 40a00000 40400000 40800000
+nyn.engine.camera.free_fly.clamp64 DDD>D 7ff8000000000000 0 3ff0000000000000
+nyn.engine.camera.free_fly.clamp64 DDD>D 7e37e43c8800759c fe37e43c8800759c 7e37e43c8800759c
+nyn.engine.camera.free_fly.clamp64 DDD>D 46293e5939a08cea c6293e5939a08cea 46293e5939a08cea
+nyn.engine.camera.free_fly.clamp32 fff>f 7149f2ca f149f2ca 7149f2ca
+nyn.engine.input.frame.key_word d>q 0
+nyn.engine.input.mapping.lane_of d>q 0
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 0
+nyn.engine.input.frame.key_word d>q 1
+nyn.engine.input.mapping.lane_of d>q 1
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 1
+nyn.engine.input.frame.key_word d>q 1f
+nyn.engine.input.mapping.lane_of d>q 1f
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 1f
+nyn.engine.input.frame.key_word d>q 20
+nyn.engine.input.mapping.lane_of d>q 20
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 20
+nyn.engine.input.frame.key_word d>q 3f
+nyn.engine.input.mapping.lane_of d>q 3f
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 3f
+nyn.engine.input.frame.key_word d>q 40
+nyn.engine.input.mapping.lane_of d>q 40
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 40
+nyn.engine.input.frame.key_word d>q 3e8
+nyn.engine.input.mapping.lane_of d>q 3e8
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 3e8
+nyn.engine.input.frame.key_word d>q c7b1445c
+nyn.engine.input.mapping.lane_of d>q c7b1445c
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q c7b1445c
+nyn.engine.input.frame.key_word d>q 2b2e79c0
+nyn.engine.input.mapping.lane_of d>q 2b2e79c0
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 2b2e79c0
+nyn.engine.input.frame.key_word d>q c1ec8972
+nyn.engine.input.mapping.lane_of d>q c1ec8972
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q c1ec8972
+nyn.engine.input.frame.key_word d>q 2a3793aa
+nyn.engine.input.mapping.lane_of d>q 2a3793aa
+nyn.engine.nemora_agg_stream.stream.bitset_bytes d>q 2a3793aa
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 0 0
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 0 0
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 1 2
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 1 2
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 7 7
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 7 7
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 64 3
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 64 3
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 950f3c74 d1544819
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 950f3c74 d1544819
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 91d4633f cc61888d
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 91d4633f cc61888d
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q 4c630a60 7f09eb7f
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d 4c630a60 7f09eb7f
+nyn.engine.nemora_agg_stream.stream.cell_touch_off dd>q c7cc57ad 5f515a86
+nyn.engine.nemora_agg_stream.stream.page_tag dd>d c7cc57ad 5f515a86
+nyn.engine.nemora_frame.bytes.pad4 q>q 0
+nyn.engine.nemora_frame.bytes.pad4 q>q 1
+nyn.engine.nemora_frame.bytes.pad4 q>q 3
+nyn.engine.nemora_frame.bytes.pad4 q>q 4
+nyn.engine.nemora_frame.bytes.pad4 q>q 5
+nyn.engine.nemora_frame.bytes.pad4 q>q ffffffffffffffff
+nyn.engine.nemora_frame.bytes.pad4 q>q 12923804031b1a8c
+nyn.engine.nemora_frame.bytes.pad4 q>q 94224701f8d29feb
+nyn.engine.nemora_frame.bytes.pad4 q>q e81763a8098a329e
+nyn.engine.nemora_frame.bytes.pad4 q>q 17bc6f0091c4c915

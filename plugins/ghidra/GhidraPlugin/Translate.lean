@@ -112,14 +112,45 @@ def stateVar (env : Env) : R Expr := do .ok (.var (← lookup env "S"))
 
 def uname (v : Vn) : String := "u" ++ hex v.off ++ "." ++ toString v.size
 
+/-- Address of a `LOAD`/`STORE` pointer to a state offset. -/
+def addrOff (a : Expr) : Expr := .app (.ref offId []) a
+
+/-- `u<hex>.<size>` back to its offset and size. -/
+def parseU (n : String) : Option (Nat × Nat) :=
+  match (n.drop 1).toString.splitOn "." with
+  | [o, z] => match parseHex o, parseDec z with
+    | some a, some b => some (a, b)
+    | _, _ => none
+  | _ => none
+
+/-- The newest binding of the environment that overlaps the temporary: it must hold all of it (a temporary is
+read through the value written last, its low or inner bytes when the read is narrower). -/
+def readUnique (env : Env) (v : Vn) : R Expr := do
+  let w ← wOf v.size
+  let mut i := 0
+  for n in env do
+    if n.startsWith "u" then
+      match parseU n with
+      | some (bo, bs) =>
+        if bo < v.off + v.size && v.off < bo + bs then
+          if bo ≤ v.off && v.off + v.size ≤ bo + bs then
+            if bo == v.off && bs == v.size then return .var i
+            let w' ← wOf bs
+            let sh := if v.off == bo then .var i else bin .shr w' (.var i) (lit w' (8 * (v.off - bo)))
+            return resize w' w sh
+          else throw "partial-unique-overlap"
+      | none => pure ()
+    i := i + 1
+  throw s!"unbound:{uname v}"
+
 /-- A read of an input varnode. -/
 def readVn (env : Env) (v : Vn) : R Expr := do
   let w ← wOf v.size
   match v.space with
   | .const => .ok (lit w v.off)
-  | .uniq => .ok (.var (← lookup env (uname v)))
+  | .uniq => readUnique env v
   | .reg => .ok (.prim (.bytesGet (.int w)) [← stateVar env, .lit (.int v.off)])
-  | .ram => .error "ram-varnode-read"
+  | .ram => .ok (.prim (.bytesGet (.int w)) [← stateVar env, addrOff (lit .u64 v.off)])
   | .other n => .error s!"space:{n}"
 
 /-- The translation of a sequence: the expression, the call targets, the rules used. -/
@@ -137,7 +168,10 @@ def writeVn (env : Env) (v : Vn) (val : Expr) (k : Env → R Tr) : R Tr := do
     let (b, cs, rs) ← k ("S" :: env)
     .ok (.letE st b, cs, rs)
   | .const => .error "write-to-const"
-  | .ram => .error "ram-varnode-write"
+  | .ram =>
+    let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, addrOff (lit .u64 v.off), val]
+    let (b, cs, rs) ← k ("S" :: env)
+    .ok (.letE st b, cs, rs)
   | .other n => .error s!"space:{n}"
 
 /-- Where the regions of the layout sit: the address-to-offset definition. -/
@@ -150,9 +184,6 @@ def offDecl (l : Layout) : DefDecl :=
         (.prim .intAdd [.prim (.iToInt .u64) [bin .sub .u64 (.var 0) (lit .u64 r.base)], .lit (.int r.stOff)])
         (go rest)
   { params := 0, ty := .arrow .u64 [] .int, body := .fn .u64 [] .int (go l.regions) }
-
-/-- Address of a `LOAD`/`STORE` pointer to a state offset. -/
-def addrOff (a : Expr) : Expr := .app (.ref offId []) a
 
 /-! ## Operations -/
 
