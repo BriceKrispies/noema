@@ -37,6 +37,8 @@ inductive Kind where
   | windowRestore | windowPresent
   | fileRead | fileWrite | fileMove | fileRemove | fileReadBegin | fileReadPoll | streamWrite
   | memRead | memBlock
+  /-- WG-6519 (owner decision 2026-12-07): the metadata and the listing of a native path. -/
+  | fileMeta | fileList
   | gpuOpen | gpuClose | gpuCreate | gpuDestroy | gpuWrite | gpuSubmit | gpuPresent | gpuRead
   deriving DecidableEq, Repr
 
@@ -48,7 +50,7 @@ def Kind.all : List Kind :=
    .inputCapture, .inputShow, .inputPoll,
    .windowRestore, .windowPresent,
    .fileRead, .fileWrite, .fileMove, .fileRemove, .fileReadBegin, .fileReadPoll, .streamWrite,
-   .memRead, .memBlock,
+   .memRead, .memBlock, .fileMeta, .fileList,
    .gpuOpen, .gpuClose, .gpuCreate, .gpuDestroy, .gpuWrite, .gpuSubmit, .gpuPresent, .gpuRead]
 
 /-- The effect operation id of each kind. -/
@@ -86,6 +88,8 @@ def Kind.op : Kind → EffId
   | .streamWrite => "host.stream.write"
   | .memRead => "host.mem.read"
   | .memBlock => "host.mem.block"
+  | .fileMeta => "host.file.meta"
+  | .fileList => "host.file.list"
   | .gpuOpen => "host.gpu.open"
   | .gpuClose => "host.gpu.close"
   | .gpuCreate => "host.gpu.create"
@@ -147,6 +151,13 @@ def FileOutTy : TypeId := "host.FileOut"
 /-- `host.FileDone(id, status, os, data)`: one finished asynchronous read, as `FileOut` with the
 `id` it was begun with; `status` -1 (and `id` 0) when none has finished. -/
 def FileDoneTy : TypeId := "host.FileDone"
+/-- `host.FileMeta(path, follow)` (WG-6519): the metadata of the object a native path names; `follow` 1 follows a
+link at the end of the path (Rust's `metadata`), 0 describes the link itself (`symlink_metadata`).  The answer is a
+`FileOut` whose `data`, on success, is 9 bytes: the kind (0 file, 1 directory, 2 link: a reparse point whose tag is a
+name surrogate, as a symbolic link or a junction), then the length as a little-endian `u64` (the file's size; what the
+system reports for the others).  `host.file.list(path)` answers a `FileOut` whose `data` is the names of the
+directory's entries (without `.` and `..`), as UTF-8, sorted bytewise, each followed by LF. -/
+def FileMetaTy : TypeId := "host.FileMeta"
 /-- `host.StreamWrite(stream, data, from, len)`: write `data[from, from + len)` as bytes (no line-end
 translation) to the process's standard output (`stream` 1) or standard error (2), flushed; the
 answer is whether the whole range was written. -/
@@ -204,6 +215,8 @@ def Kind.decl : Kind → EffDecl
   | .streamWrite => ⟨.adt StreamWriteTy [], .bool⟩
   | .memRead => ⟨.adt MemReadTy [], .bytes⟩
   | .memBlock => ⟨.bytes, .u64⟩
+  | .fileMeta => ⟨.adt FileMetaTy [], .adt FileOutTy []⟩
+  | .fileList => ⟨.str, .adt FileOutTy []⟩
   | .gpuOpen => ⟨.int, .int⟩
   | .gpuClose => ⟨.int, .unit⟩
   | .gpuCreate => ⟨.adt GpuCreateTy [], .int⟩
@@ -232,6 +245,7 @@ def hostTypes : List (TypeId × TypeDecl) :=
    (FileAsyncTy, ⟨0, [⟨"mk", [.u64, .str, .u64, .u64, .u64]⟩]⟩),
    (FileOutTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
    (FileDoneTy, ⟨0, [⟨"mk", [.u64, .int, .int, .bytes]⟩]⟩),
+   (FileMetaTy, ⟨0, [⟨"mk", [.str, .int]⟩]⟩),
    (StreamWriteTy, ⟨0, [⟨"mk", [.int, .bytes, .int, .int]⟩]⟩),
    (MemReadTy, ⟨0, [⟨"mk", [.u64, .u64]⟩]⟩),
    (GpuCreateTy, ⟨0, [⟨"mk", [.int, .int, .bytes]⟩]⟩),
@@ -338,6 +352,8 @@ def rawSubject (k : Kind) (arg : Value) : Option RawSubject :=
   | .memRead, .con t 0 [.lit (.u64 _), .lit (.u64 _)] =>
       if t == MemReadTy then some .unit else none
   | .memBlock, .lit (.bytes _) => some .unit
+  | .fileMeta, .con t 0 [.lit (.str p), .lit (.int _)] => if t == FileMetaTy then some (.native p) else none
+  | .fileList, .lit (.str p) => some (.native p)
   -- GPU requests (WG-6309) carry no path or destination either: their subject is the unit.  The
   -- device and resource handles are checked by the executor.
   | .gpuOpen, .lit (.int _) => some .unit

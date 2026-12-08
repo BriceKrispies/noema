@@ -71,6 +71,9 @@ structure BCtx where
   outTys : List NTy := []
   /-- The declared result type (without the in-out components). -/
   retTy : NTy := .unit
+  /-- The host effects the body may perform (`World.effs`): the latent effects of its innermost arrow and of each of its
+  block definitions (WG-6519). -/
+  effs : List String := []
 
 def BCtx.c (x : BCtx) : TCtx := x.t
 
@@ -154,7 +157,8 @@ def ctorsAt (x : BCtx) (ty : Nat) : Tr (String × List NTy × Array Nat) := do
     | none => refuse "type:std-adt-shape" (di.path ++ " (fields)")
     | some sh =>
       let targs ← gargsTr x.t 64 a
-      pure (defName di, targs, sh.variants.map (·.1))
+      let sargs ← slotArgsTr x.t 64 d a di.path
+      pure (defName di, targs ++ sargs, sh.variants.map (·.1))
   | some (.closure _ a) =>
     match closureUpvars? x.t a with
     | some us =>
@@ -310,6 +314,18 @@ def scalarLit (x : BCtx) (ty : Nat) (bits : Nat) : Tr Expr := do
     | none => refuse "const:scalar-type"
   | none => refuse "type:unbound"
 
+/-- Does the standard-library item `di` take dictionaries (a trait bound of its callee record that the models pass as a
+leading argument)?  Such an item is a value only applied to them: the call translation builds that (`stdFnValue`). -/
+def stdTakesDicts (t : TCtx) (di : DefInfo) : Bool :=
+  match t.w.calleeRec.get? di.path with
+  | none => false
+  | some l =>
+    match (t.w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map fun r => (cv, r) with
+    | some (cv, r) => r.generics.preds.any fun p => match p with
+      | .trait 0 tr _ => ((cv.def? tr).map (·.path)).any fun tp => (dictMethod? tp).isSome
+      | _ => false
+    | none => false
+
 /-- A fn item as a value: its definition applied to its type arguments. -/
 def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
@@ -320,8 +336,23 @@ def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
   | 2 =>
     -- a standard-library function as a value: its model, at its type arguments (its type is from the callee record)
     if (heapOp? di.display).isSome || !x.t.w.calleeRec.contains di.path then refuse "const:fn-item-std-value" di.path else
+    -- its dictionaries are made where the call's types are known (`stdFnValue`); anywhere else it is refused
+    if stdTakesDicts x.t di then refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
+    -- a model with more parameters than the item's signature takes dictionaries first (a trait item, `Into::into`)
+    let sigIns? : Option Nat := (x.t.w.calleeRec.get? di.path).bind fun l =>
+      ((x.t.w.crates[l.crate]?).bind fun cv => cv.callees[l.idx]?).bind fun r => r.sig.map (·.tys.length - 1)
+    let modelIns : Option Nat := (x.t.w.models.get? (defName di)).map fun ms => (uncurryTy ms.ty).1.length
+    let extra : Bool := match sigIns?, modelIns with | some a, some b => decide (b > a) | _, _ => false
+    if extra then
+      refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
     let ts ← gargsTr x.t 64 args
-    pure (B.ref (defName di) ts)
+    -- a model of no arguments is its value (`Vec::new`); as a function it takes one `unit`
+    match x.t.w.models.get? (defName di) with
+    | some ms =>
+      match ms.ty with
+      | .arrow _ _ _ => pure (B.ref (defName di) ts)
+      | t => pure (B.fnNamed 3000240 Noema.Ty.unit (Noema.Ty.subst ts t) (B.ref (defName di) ts))
+    | none => pure (B.ref (defName di) ts)
   | _ => refuse "call:foreign" di.path
 
 def constTr (x : BCtx) : Constant → Tr B
@@ -334,7 +365,8 @@ def constTr (x : BCtx) : Constant → Tr B
       | some (.adt d a) => do
         let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
         let targs ← gargsTr x.t 64 a
-        pure (B.con (defName di) targs 0 [])
+        let sargs ← slotArgsTr x.t 64 d a di.path
+        pure (B.con (defName di) (targs ++ sargs) 0 [])
       | some (.fnItem d a) => fnItemValue x d a
       | some (.array e _) => do pure (B.prim (.arrEmpty (← x.tyOf e)) [])
       | _ => refuse "const:zero-sized-type"
@@ -522,6 +554,24 @@ def floatW? : Option RustMir.Ty → Option FloatWidth
   | some (.float k) => match k.val with | 1 => some .f32 | 2 => some .f64 | _ => none
   | _ => none
 
+/-- A pure function `e` of kernel type `pt` as the heap-threading function of type `ht` (the same arguments, then the
+heap; the same results, then the heap). -/
+def heapWrap (e : B) (pt ht : NTy) : B :=
+  let (ins, pout) := uncurryTy pt
+  let (hins, hout) := uncurryTy ht
+  let names := (List.range ins.length).map (· + 3000251)
+  let hN := 3000250
+  let call := B.appN e (names.map B.var)
+  let body : B := match hout with
+    | .adt n targs =>
+      if n == tupleName 2 && (targs.head?.map (·.fmt)) == some pout.fmt then B.con n targs 0 [call, B.var hN]
+      else B.caseF call [(targs.length - 1, fun ns => B.con n targs 0 (ns.map B.var ++ [B.var hN]))]
+    | _ => B.con (tupleName 2) [pout, heapTy] 0 [call, B.var hN]
+  let rec lam : List (Nat × NTy) → B
+    | [] => body
+    | (n, t) :: rest => B.fnNamed n t (rest.foldr (fun (_, a) acc => .arrow a [] acc) hout) (lam rest)
+  lam ((names ++ [hN]).zip hins)
+
 def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
   let ts ← opTy x o
   let e ← opTr x o
@@ -560,6 +610,27 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
     | some a, some b => pure (B.lift1 (IntRules.intToFloat a b) e)
     | _, _ => refuse "rvalue:cast-type"
   | .ptrCoercion c _ =>
+    -- a function pointer of a type that threads the heap (`World.heapPtrs`) holds a function that threads it: a pure
+    -- function stored in one is wrapped to take the heap and give it back unchanged
+    let heapFn := match src with
+      | some (.fnItem d _) => ((x.t.cv.def? d).map fun di => x.t.w.heapBodies.contains di.path).getD false
+      | some (.closure cd _) => closureHeap x.t cd
+      | _ => false
+    let heapPtr? : Option (NTy × NTy) := match dst with
+      | some (.fnPtr _ false _ tys) =>
+        match sigTr x.t 64 tys with
+        | .ok pt => if x.t.w.heapPtrs.contains pt.fmt then (sigTrOut x.t 64 tys [] true).toOption.map (pt, ·) else none
+        | .error _ => none
+      | _ => none
+    if c.val ≤ 2 && heapFn && heapPtr?.isNone then refuse "rvalue:heap-fn-pointer" else
+    -- a function that performs host effects stored in a pointer (WG-6519): pointer types carry none
+    let effFn := match src with
+      | some (.fnItem d _) => ((x.t.cv.def? d).map fun di => !(x.t.w.effs.getD di.path []).isEmpty).getD false
+      | some (.closure cd _) => !(closureEffs x.t cd).isEmpty
+      | _ => false
+    if c.val ≤ 2 && effFn then refuse "rvalue:effect-fn-pointer" else
+    if c.val ≤ 2 && !heapFn then
+      if let some (pt, ht) := heapPtr? then return heapWrap e pt ht
     match c.val with
     | 0 | 1 | 2 => pure e
     | 3 => refuse "rvalue:cast-mut-to-const"
@@ -577,7 +648,9 @@ def castTr (x : BCtx) (k : CastKind) (o : Operand) (target : Nat) : Tr B := do
           if (dynFnSig? x.t dp).isSome then
             -- a closure (or function) as `dyn Fn`: the value itself
             match srcT with
-            | .closure cd ca => if closureKind? x.t cd ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else pure e
+            | .closure cd ca =>
+              if closureKind? x.t cd ca == some 1 then refuse "rvalue:cast-unsize-dyn" "dyn FnMut" else
+              if !(closureEffs x.t cd).isEmpty then refuse "rvalue:effect-dyn-fn" else pure e
             | _ => pure e
           else
           let key := showTy x.t 8 dp
@@ -689,7 +762,8 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
       if di.cls == 4 then refuse "type:foreign" di.path else
       let targs ← gargsTr x.t 64 args
-      pure (B.con (defName di) targs variant es)
+      let sargs ← slotArgsTr x.t 64 d args di.path
+      pure (B.con (defName di) (targs ++ sargs) variant es)
     | .closure d args => do
       let di ← (x.t.cv.def? d).elim (refuse "type:unbound") pure
       let n := match x.t.w.body.get? di.path with
@@ -699,7 +773,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
       match n with
       | none => refuse "rvalue:closure-env" "closure body not found"
       | some n =>
-        let ts ← gargsTr x.t 64 (args.take n)
+        let ts ← closureTargsTr x.t 64 (args.take n)
         let envTys ← ops.mapM (fun o => do valTyIx x.t 64 (← opTy x o))
         let env : B := match es with
           | [] => B.lit (.lit .unit)

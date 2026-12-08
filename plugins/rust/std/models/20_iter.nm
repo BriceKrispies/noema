@@ -104,11 +104,11 @@
   (lam (it f)
     (Mk (lam (u) (case (h.next it) (Done (r) (Done (h.inspect r f))) (Yield (x rest) (let z (f x) (Yield x (h.inspect rest f))))))
         (lam (u) (case (h.back it) (Done (r) (Done (h.inspect r f))) (Yield (x rest) (let z (f x) (Yield x (h.inspect rest f)))))))))
-(def h.scan (S T B) (-> (Iter T) S (-> S T (Tuple2 S (Option B))) (Iter B))
+(def h.scan (S T B) (-> (Iter T) S (-> S T (Tuple2 (Option B) S)) (Iter B))
   (lam (it st f)
     (h.mk (lam (u) (case (h.next it) (Done (r) (Done (h.scan r st f)))
       (Yield (x rest) (case (f st x)
-        (T2 (st2 r) (case r (None (Done (h.scan rest st2 f))) (Some (y) (Yield y (h.scan rest st2 f))))))))))))
+        (T2 (r st2) (case r (None (Done (h.scan rest st2 f))) (Some (y) (Yield y (h.scan rest st2 f))))))))))))
 
 ; flatten (FlattenCompat): the front and the back iterator, the outer iterator (fused) and the function from an outer item
 ; to its iterator; the dictionary turns that item into an iterator
@@ -192,7 +192,8 @@
 (def "std::iter::Iterator::skip_while" Iterator.skip_while (T) (-> (Iter T) (-> T bool) (Iter T)) (lam (it p) (h.skip_while it p)))
 (def "std::iter::Iterator::map_while" Iterator.map_while (T B) (-> (Iter T) (-> T (Option B)) (Iter B)) (lam (it f) (h.map_while it f)))
 (def "std::iter::Iterator::inspect" Iterator.inspect (T) (-> (Iter T) (-> T unit) (Iter T)) (lam (it f) (h.inspect it f)))
-(def "std::iter::Iterator::scan" Iterator.scan (S T B) (-> (Iter T) S (-> S T (Tuple2 S (Option B))) (Iter B))
+; the closure takes its state in-out: S -> T -> (result, final S), as every `&mut` parameter (NAMING.md)
+(def "std::iter::Iterator::scan" Iterator.scan (S T B) (-> (Iter T) S (-> S T (Tuple2 (Option B) S)) (Iter B))
   (lam (it st f) (h.scan it st f)))
 (def "std::iter::Iterator::count" Iterator.count (T) (-> (Iter T) u64) (lam (it) (h.count_acc it 0)))
 (def h.position_from (T) (-> (Iter T) (-> T bool) u64 (Tuple2 (Iter T) (Option u64)))

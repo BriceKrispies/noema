@@ -40,6 +40,19 @@ for i in range(40):
     raw(K + f'iter_mut.for_each#{i}',
         f'(case ("{SL}iter_mut" {u64lit(xs)}) (T2 (it back) (case ("<std::slice::IterMut<\'a, T> as std::iter::Iterator>::for_each" it (lam ((x u64)) (T2 () (+ x 3u64)))) (T2 (u it2) (back it2)))))',
         f'{{ let mut v = {u64vec(xs)}; v.iter_mut().for_each(|x| *x = x.wrapping_add(3)); v }}')
+    OM = 'rust.std.h.iter_mut.'
+    raw(K + f'option_iter_mut.for_each#{i}',
+        f'(case ("{SL}get_mut" {GM}u64 {u64lit(xs)} {ix}u64) (T2 (r back) (case ("{OM}option_into_iter" r) (T2 (it back1) '
+        f'(case ("{OM}for_each" it (lam ((x u64)) (T2 () (+ x 4u64)))) (T2 (u it2) (back (back1 it2))))))))',
+        f'{{ let mut v = {u64vec(xs)}; v.get_mut({ix}usize).into_iter().for_each(|x| *x = x.wrapping_add(4)); v }}')
+    ys = [rng.randint(0, 50) for _ in range(rng.randint(0, 7))]
+    PAIR = "(lam ((p (Tuple2 u64 u64))) (case p (T2 (x y) (T2 () (T2 (+ x y) y)))))"
+    for nm_, other, rs_other in (('zip', f'(h.from_vec {u64lit(ys)})', f'{u64vec(ys)}.iter().copied()'),
+                                 ('zip_vec', u64lit(ys), u64vec(ys))):
+        raw(K + f'iter_mut.{nm_}.for_each#{i}',
+            f'(case ("{SL}iter_mut" {u64lit(xs)}) (T2 (it back) (case ("{OM}{nm_}" it {other}) (T2 (z back1) '
+            f'(case ("{OM}for_each" z {PAIR}) (T2 (u z2) (back (back1 z2))))))))',
+            f'{{ let mut v = {u64vec(xs)}; v.iter_mut().zip({rs_other}).for_each(|(x, y)| *x = x.wrapping_add(y)); v }}')
 
 # BTreeMap
 for i in range(40):

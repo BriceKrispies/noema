@@ -39,6 +39,8 @@ def mData : Policy := readKinds.map (rootCap · "C:/data")
 def mReadOnly : Policy := [anyCap .fileRead]
 def mWriteOut : Policy := writeKinds.map (rootCap · "C:/out/run")
 def mEmpty : Policy := []
+/-- A program that reads, describes and lists under `C:/data` (WG-6519: `host.file.meta`, `host.file.list`). -/
+def mScan : Policy := [Kind.fileRead, .fileMeta, .fileList].map (rootCap · "C:/data")
 
 structure Case where
   name : String
@@ -64,6 +66,9 @@ def cases : List Case :=
     c "write inside a write manifest" mWriteOut ["--allow-write", "C:/out/run/x"],
     c "drive letter case folds" mData ["--allow-read", "c:/data/q"],
     c "manifest without readbegin: only read is granted" mReadOnly ["--allow-read", "C:/x"],
+    c "read switch grants meta and list" mScan ["--allow-read", "C:/data/src"],
+    c "meta and list beyond the manifest" mScan ["--allow-read", "C:/other"],
+    c "write switch, scan manifest" mScan ["--allow-write", "C:/data"],
     -- beyond the manifest
     c "read beside the manifest root" mData ["--allow-read", "C:/other"],
     c "read above the manifest root" mData ["--allow-read", "C:/dat"],
@@ -198,7 +203,7 @@ def main (_args : List String) : IO UInt32 := do
       IO.println s!"FAIL print-authority {name}: want {(cap want).quote} got {(cap r.stdout).quote} exit {r.exitCode}"
   IO.println s!"build record of the data manifest: {manifestRecord mData}"
   -- a file or network grant compiled into the program is refused
-  for k in [24, 25, 26, 27, 28, 10, 11, 12] do
+  for k in [24, 25, 26, 27, 28, 33, 34, 10, 11, 12] do
     let r ← run exe [] s!"G {k}\n"
     let want := "noema runtime: authority: a file or network grant cannot be compiled in; it comes from --allow-read, --allow-write or --allow-net\n"
     if r.stderr == want && r.exitCode == 70 then passed := passed + 1

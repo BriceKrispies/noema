@@ -18,6 +18,8 @@ A crate is committed as
   consts and allocs tables, and the ADT, impl, trait, alias and foreign records);
 * `rust.mir.promoted:<crate>`: one value of type `rust.mir.PromotedGroup`, the crate's promoted bodies in blob order;
 * `rust.mir.callees:<crate>`: one value of type `rust.mir.CalleeGroup`, the crate's callee records in blob order;
+* `rust.mir.instances:<crate>`: one value of type `rust.mir.InstanceGroup`, the crate's monomorphised instance records
+  and its ADT projection records, in blob order;
 * `rust.mir.bodies:<crate>:<module>`: one value of type `rust.mir.BodyGroup` per module of the crate: its bodies in
   blob order, each with its place in the blob (its ordinal).  The module is the unique path of the item up to its
   first `{...}` segment (an impl, a closure, a constant), or without its last segment (a function): the unit a
@@ -223,6 +225,11 @@ def typeObjects : List (ObjId × SemObject) :=
    decl "PromotedGroup" [("PromotedGroup", [lT (aT "PromotedBody")])],
    decl "CalleeDef" [("CalleeDef", [iT, oT (aT "Sig"), aT "Generics"])],
    decl "CalleeGroup" [("CalleeGroup", [lT (aT "CalleeDef")])],
+   decl "InstanceBody"
+     [("InstanceBody", [iT, lT (aT "GArg"), oT (aT "Sig"), iT, iT, lT (aT "Local"), lT (aT "DebugInfo"),
+        lT (aT "Block")])],
+   decl "AdtProj" [("AdtProj", [iT, lT iT])],
+   decl "InstanceGroup" [("InstanceGroup", [lT (aT "InstanceBody"), lT (aT "AdtProj")])],
    decl "BodyAt" [("BodyAt", [iT, aT "Body"])],
    decl "BodyGroup" [("BodyGroup", [lT (aT "BodyAt")])],
    decl "Tables"
@@ -856,6 +863,30 @@ def CalleeGroup.ofD : DataVal → Option (List CalleeDef)
   | .con _ 0 [l] => lstOf CalleeDef.ofD l
   | _ => none
 
+def InstanceBody.toD (b : InstanceBody) : DataVal :=
+  con "InstanceBody" 0 [nD b.def_, lstD (b.args.map GArg.toD), optD' (b.sig.map Sig.toD), nD b.span, nD b.argCount,
+    lstD (b.locals.map Local.toD), lstD (b.debug.map DebugInfo.toD), lstD (b.blocks.map Block.toD)]
+
+def InstanceBody.ofD : DataVal → Option InstanceBody
+  | .con _ 0 [d, a, s, sp, ac, ls, db, bs] => do
+    some ⟨← nOf d, ← lstOf GArg.ofD a, ← optOf Sig.ofD s, ← nOf sp, ← nOf ac, ← lstOf Local.ofD ls,
+      ← lstOf DebugInfo.ofD db, ← lstOf Block.ofD bs⟩
+  | _ => none
+
+def AdtProj.toD (r : AdtProj) : DataVal := con "AdtProj" 0 [nD r.ty, lstD (r.slots.map nD)]
+
+def AdtProj.ofD : DataVal → Option AdtProj
+  | .con _ 0 [t, l] => do some ⟨← nOf t, ← lstOf nOf l⟩
+  | _ => none
+
+/-- A crate's monomorphised instance records and its ADT projection records, in blob order. -/
+def InstanceGroup.toD (bs : List InstanceBody) (ps : List AdtProj) : DataVal :=
+  con "InstanceGroup" 0 [lstD (bs.map InstanceBody.toD), lstD (ps.map AdtProj.toD)]
+
+def InstanceGroup.ofD : DataVal → Option (List InstanceBody × List AdtProj)
+  | .con _ 0 [l, p] => do some (← lstOf InstanceBody.ofD l, ← lstOf AdtProj.ofD p)
+  | _ => none
+
 /-- A body with its place in the blob. -/
 def BodyAt.toD (ordinal : Nat) (b : Body) : DataVal := con "BodyAt" 0 [nD ordinal, b.toD]
 
@@ -885,9 +916,10 @@ def Crate.tables (c : Crate) : Tables :=
   ⟨c.crateName, c.crateType, c.edition, c.overflowChecks, c.strings, c.spans, c.defs, c.types, c.consts, c.allocs,
     c.adts, c.impls, c.traits, c.aliases, c.foreign⟩
 
-def Tables.toCrate (t : Tables) (bodies : List Body) (promoted : List PromotedBody) (callees : List CalleeDef) : Crate :=
+def Tables.toCrate (t : Tables) (bodies : List Body) (promoted : List PromotedBody) (callees : List CalleeDef)
+    (instances : List InstanceBody) (adtProjs : List AdtProj) : Crate :=
   ⟨t.crateName, t.crateType, t.edition, t.overflowChecks, t.strings, t.spans, t.defs, t.types, t.consts, t.allocs,
-    t.adts, t.impls, t.traits, t.aliases, t.foreign, bodies, promoted, callees⟩
+    t.adts, t.impls, t.traits, t.aliases, t.foreign, bodies, promoted, callees, instances, adtProjs⟩
 
 def Tables.toD (t : Tables) : DataVal :=
   con "Tables" 0 [nD t.crateName, nD t.crateType, nD t.edition, bD t.overflowChecks,
@@ -916,6 +948,7 @@ def tablesTy : NTy := aT "Tables"
 def bodyGroupTy : NTy := aT "BodyGroup"
 def promotedGroupTy : NTy := aT "PromotedGroup"
 def calleeGroupTy : NTy := aT "CalleeGroup"
+def instanceGroupTy : NTy := aT "InstanceGroup"
 
 /-! ## Object ids -/
 
@@ -925,6 +958,7 @@ def crateObjId (name : String) : ObjId := "rust.mir.crate:" ++ name
 def bodyGroupId (crate modulePath : String) : ObjId := "rust.mir.bodies:" ++ crate ++ ":" ++ modulePath
 def promotedGroupId (crate : String) : ObjId := "rust.mir.promoted:" ++ crate
 def calleeGroupId (crate : String) : ObjId := "rust.mir.callees:" ++ crate
+def instanceGroupId (crate : String) : ObjId := "rust.mir.instances:" ++ crate
 
 /-- The module a body's unique path belongs to (see the header). -/
 def moduleOf (path : String) : String :=

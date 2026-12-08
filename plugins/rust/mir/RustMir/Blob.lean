@@ -1,14 +1,16 @@
 import RustMir.Model
 /-!
-# NMRX v2 files: decode, encode, and the round-trip theorem (WG-6440)
+# NMRX v5 files: decode, encode, and the round-trip theorem (WG-6440)
 
 `decode : ByteArray → Except Err Crate` reads a whole blob (`FORMAT.md` section 2): the magic, the version,
-the header, the tables, the item records, the bodies, the promoted bodies and the callee records, and refuses trailing bytes.  `encode` writes the
+the header, the tables, the item records, the bodies, the promoted bodies, the callee records, the instance records and the ADT projection records, and refuses trailing bytes.  `encode` writes the
 same layout.  The theorem `decode_encode` says `decode (encode c) = ok c` for every `c : Crate`: the data
 types lose nothing, so a blob that decodes and re-encodes to identical bytes (the check `noema-rust-mir
 check` runs on every exported crate) is proved exact, not just observed to be.
 -/
 set_option linter.unusedSimpArgs false
+-- the crate record has twenty fields: unfolding its decoder needs more than the default heartbeats
+set_option maxHeartbeats 1000000
 
 namespace RustMir
 
@@ -32,6 +34,8 @@ structure Crate where
   bodies : List Body
   promoted : List PromotedBody
   callees : List CalleeDef
+  instances : List InstanceBody
+  adtProjs : List AdtProj
 
 def Crate.enc (c : Crate) : ByteArray :=
   lebE c.crateName ++ lebE c.crateType ++ lebE c.edition ++ boolE c.overflowChecks ++
@@ -39,7 +43,8 @@ def Crate.enc (c : Crate) : ByteArray :=
     listE Const.enc c.consts ++ listE Alloc.enc c.allocs ++ listE AdtDef.enc c.adts ++
     listE ImplDef.enc c.impls ++ listE TraitDef.enc c.traits ++ listE (pairE lebE lebE) c.aliases ++
     listE lebE c.foreign ++ listE Body.enc c.bodies ++
-    listE PromotedBody.enc c.promoted ++ listE CalleeDef.enc c.callees
+    listE PromotedBody.enc c.promoted ++ listE CalleeDef.enc c.callees ++ listE InstanceBody.enc c.instances ++
+    listE AdtProj.enc c.adtProjs
 
 def Crate.dec : D Crate := do
   let crateName ← lebD
@@ -60,8 +65,10 @@ def Crate.dec : D Crate := do
   let bodies ← listD Body.dec
   let promoted ← listD PromotedBody.dec
   let callees ← listD CalleeDef.dec
+  let instances ← listD InstanceBody.dec
+  let adtProjs ← listD AdtProj.dec
   pure ⟨crateName, crateType, edition, overflowChecks, strings, spans, defs, types, consts, allocs, adts,
-    impls, traits, aliases, foreign, bodies, promoted, callees⟩
+    impls, traits, aliases, foreign, bodies, promoted, callees, instances, adtProjs⟩
 
 instance : Dc Crate.enc Crate.dec where law := by rt [Crate.enc, Crate.dec]
 
@@ -69,7 +76,7 @@ instance : Dc Crate.enc Crate.dec where law := by rt [Crate.enc, Crate.dec]
 def magic : ByteArray := ⟨#[0x4E, 0x4D, 0x52, 0x58]⟩
 
 /-- The version this decoder reads. -/
-def version : UInt8 := 3
+def version : UInt8 := 5
 
 def magicD : D Unit := fun bs p =>
   if p + magic.size ≤ bs.size ∧ bs.extract p (p + magic.size) = magic then .ok () (p + magic.size)
@@ -77,7 +84,9 @@ def magicD : D Unit := fun bs p =>
 
 def versionD : D Unit := do
   let v ← byteD
-  if v = version then pure () else fun _ p => .err ⟨p - 1, s!"unsupported NMRX version {v.toNat}", []⟩
+  if v = version then pure ()
+  else if v = 4 then fun _ p => .err ⟨p - 1, "NMRX version 4: no ADT projection records (FORMAT.md 5.9); re-export with version 5", []⟩
+  else fun _ p => .err ⟨p - 1, s!"unsupported NMRX version {v.toNat}", []⟩
 
 /-- The whole file: magic, version, then the crate. -/
 def encode (c : Crate) : ByteArray := magic ++ (byteE version ++ Crate.enc c)
@@ -90,7 +99,7 @@ def fileD : D Crate := do
 /-- Decode a whole blob; refuses what is not exactly one blob. -/
 def decode (bs : ByteArray) : Except Err Crate :=
   match fileD bs 0 with
-  | .ok c q => if q = bs.size then .ok c else .error ⟨q, "trailing bytes after the last callee record", []⟩
+  | .ok c q => if q = bs.size then .ok c else .error ⟨q, "trailing bytes after the last ADT projection record", []⟩
   | .err e => .error e
 
 /-- A decoder inverts an encoder, whatever the data type (every construct of the format has an instance). -/

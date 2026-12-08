@@ -1,0 +1,211 @@
+; Scoped threads and the synchronisation primitives nyn's worker pool uses (WG-6544).
+; Design: docs/design/rust-threads.md.  The Lean model is plugins/rust/threads (RustThreads.Sched, RustThreads.Sync):
+; `thr.run` here transcribes `RustThreads.run`, `thr.move` transcribes `RustThreads.stepAt`, and each item below
+; transcribes its namesake in RustThreads.Sync.  Schedule independence of nyn's pool is proved there
+; (RustThreads.Pool.schedule_independent).
+;
+; A thread is a program `Thr S R` over the shared state S (the translation's heap) that answers an R.  Code inside a
+; thread is in continuation-passing style: a computation answering an A is `(-> (-> A (Thr S R)) (Thr S R))`, and every
+; operation on shared state is one atomic `ThStep` (blocked when it answers None).  The semantics of a program is every
+; interleaving of its threads; the reference machine follows the one an explicit schedule picks (`thr.run`), so the
+; schedule is an input of the program, as every other source of nondeterminism is (docs/VISION.md).
+;
+; Variants: `@thr` is an item called inside a thread of a scope (continuation-passing); `@main` is an item called by code
+; outside every scope, which runs the threads it starts to the end with the schedule it is given and returns (answer, state).
+; Objects live in the heap: an operation takes the object's cell as a `Lens` and a constructor takes the heap's allocator.
+; Orderings are arguments the model takes as sequentially consistent (exact for data-race-free programs and for the
+; single-location uses on nyn's path; a stated assumption otherwise).  A panic fails the whole program, so a lock is
+; never seen poisoned.
+
+(type Thr (S R)
+  (ThDone R)
+  (ThStep (-> S (Option (Tuple2 (Thr S R) S))))
+  (ThSpawn u64 (Thr S unit) (-> u64 (Thr S R)))
+  (ThScope (-> u64 (Thr S R)))
+  (ThWait u64 (Thr S R))
+  (ThJoin u64 (Thr S R))
+  (ThSelf (-> u64 (Thr S R))))
+; a cell of the heap: read it, write it
+(type Lens (S A) (LensMk (-> S A) (-> S A S)))
+; the state of a OnceLock<T>: not set, a thread runs the initialiser, set
+(type OnceSt (T) (OnceEmpty) (OnceBusy) (OnceFull T))
+; a spawned thread: its id, the scope it was spawned into, its program
+(type ThChild (S) (ThChildMk u64 u64 (Thr S unit)))
+; the state, the calling thread (id 0, scope 0), the spawned threads in spawn order, the next thread id, the next scope id
+(type ThCfg (S R) (ThCfgMk S (Thr S R) (array (ThChild S)) u64 u64))
+
+(def thr.get (S A) (-> (Lens S A) S A) (lam (l s) (case l (LensMk (g p) (g s)))))
+(def thr.put (S A) (-> (Lens S A) S A S) (lam (l s a) (case l (LensMk (g p) (p s a)))))
+(def thr.is_done (S R) (-> (Thr S R) bool) (lam (t) (case t (ThDone (r) true) (_ false))))
+
+; every thread spawned into scope sid has finished (RustThreads.scopeDone)
+(def thr.scope_done (S) (-> (array (ThChild S)) u64 bool)
+  (lam (cs sid) (arr.fold cs true (lam (acc c) (and acc (case c (ThChildMk (tid sc p) (or (!= sc sid) (thr.is_done p)))))))))
+; thread tid has finished (RustThreads.tidDone)
+(def thr.tid_done (S) (-> (array (ThChild S)) u64 bool)
+  (lam (cs t) (arr.fold cs true (lam (acc c) (and acc (case c (ThChildMk (tid sc p) (or (!= tid t) (thr.is_done p)))))))))
+(def thr.all_done (S) (-> (array (ThChild S)) bool)
+  (lam (cs) (arr.fold cs true (lam (acc c) (and acc (case c (ThChildMk (tid sc p) (thr.is_done p))))))))
+
+; The move of a thread with program p and id me (RustThreads.stepAt): the new state, its next program, the thread it
+; spawned, the next ids; None when it cannot move.
+(def thr.move (S R) (-> S (Thr S R) u64 (array (ThChild S)) u64 u64 (Option (Tuple5 S (Thr S R) (Option (ThChild S)) u64 u64)))
+  (lam (s p me cs nt ns)
+    (case p
+      (ThDone (r) (None))
+      (ThStep (f) (case (f s) (None (None)) (Some (ks) (case ks (T2 (k s2) (Some (T5 s2 k (None) nt ns)))))))
+      (ThSpawn (sid ch k) (Some (T5 s (k nt) (Some (ThChildMk nt sid ch)) (+ nt 1u64) ns)))
+      (ThScope (k) (Some (T5 s (k ns) (None) nt (+ ns 1u64))))
+      (ThWait (sid k) (if (thr.scope_done cs sid) (Some (T5 s k (None) nt ns)) (None)))
+      (ThJoin (t k) (if (thr.tid_done cs t) (Some (T5 s k (None) nt ns)) (None)))
+      (ThSelf (k) (Some (T5 s (k me) (None) nt ns))))))
+
+(def thr.can (S R) (-> S (Thr S R) u64 (array (ThChild S)) u64 u64 bool)
+  (lam (s p me cs nt ns) (case (thr.move s p me cs nt ns) (None false) (Some (x) true))))
+
+; the positions of the threads that can move: 0 is the calling thread, k + 1 the k-th spawned thread (RustThreads.enabled)
+(def thr.enabled_loop (S) (-> S (array (ThChild S)) u64 u64 int (array int) (array int))
+  (lam (s cs nt ns i acc)
+    (if (int.le (arr.len cs) i) acc
+      (thr.enabled_loop s cs nt ns (+ i 1)
+        (case (arr.get cs i) (ThChildMk (tid sc p) (if (thr.can s p tid cs nt ns) (arr.push acc (+ i 1)) acc)))))))
+(def thr.enabled (S R) (-> (ThCfg S R) (array int))
+  (lam (c) (case c (ThCfgMk (s m cs nt ns)
+    (thr.enabled_loop s cs nt ns 0 (if (thr.can s m 0u64 cs nt ns) (arr.lit int 0) (arr.empty int)))))))
+
+(def thr.add (S) (-> (array (ThChild S)) (Option (ThChild S)) (array (ThChild S)))
+  (lam (cs sp) (case sp (None cs) (Some (ch) (arr.push cs ch)))))
+
+; the move of the thread at position pos
+(def thr.apply (S R) (-> (ThCfg S R) int (Option (ThCfg S R)))
+  (lam (c pos) (case c (ThCfgMk (s m cs nt ns)
+    (if (int.eq pos 0)
+      (case (thr.move s m 0u64 cs nt ns)
+        (None (None))
+        (Some (r) (case r (T5 (s2 m2 sp nt2 ns2) (Some (ThCfgMk s2 m2 (thr.add cs sp) nt2 ns2))))))
+      (case (arr.get cs (- pos 1)) (ThChildMk (tid sc p)
+        (case (thr.move s p tid cs nt ns)
+          (None (None))
+          (Some (r) (case r (T5 (s2 p2 sp nt2 ns2)
+            (Some (ThCfgMk s2 m (thr.add (arr.set cs (- pos 1) (ThChildMk tid sc p2)) sp) nt2 ns2)))))))))))))
+
+; One interleaving, picked by the schedule (RustThreads.run): move k takes the enabled thread at position
+; sched[k] mod (the number enabled), the first one once the schedule is exhausted.  It ends with the calling thread's
+; answer and the final state when every thread has finished; no thread able to move before that is a deadlock.
+(def thr.run (S R) (-> (array u64) int (ThCfg S R) (Tuple2 R S))
+  (lam (sched k c)
+    (let en (thr.enabled c)
+      (if (int.eq (arr.len en) 0)
+        (case c (ThCfgMk (s m cs nt ns)
+          (case m
+            (ThDone (r) (if (thr.all_done cs) (T2 r s) (fail "deadlock: no thread can move")))
+            (_ (fail "deadlock: no thread can move")))))
+        (let pick (if (int.lt k (arr.len sched)) (u64.to_int (arr.get sched k)) 0)
+          (case (thr.apply c (arr.get en (int.mod pick (arr.len en))))
+            (None (fail "unreachable: an enabled thread did not move"))
+            (Some (c2) (thr.run sched (+ k 1) c2))))))))
+
+; Run a program of the calling thread from state s with the given schedule: its answer and the final state.
+(def thr.run_main (S T) (-> (array u64) (-> (-> T (Thr S T)) (Thr S T)) S (Tuple2 T S))
+  (lam (sched m s) (thr.run sched 0 (ThCfgMk s (m (lam ((t T)) (ThDone t))) (arr.empty (ThChild S)) 1u64 1u64))))
+
+; ---------------------------------------------------------------------------------------------------------- scopes
+
+; std::thread::scope(f) inside a thread: open a scope, run f with its id, wait for every thread spawned into it
+(def "std::thread::scope@thr" thr.scope (S R T) (-> (-> u64 (-> (-> T (Thr S R)) (Thr S R))) (-> T (Thr S R)) (Thr S R))
+  (lam (body k) (ThScope (lam ((sid u64)) (body sid (lam ((t T)) (ThWait sid (k t))))))))
+; std::thread::scope(f) from code outside every scope: the scope is the calling thread's program, run with the schedule
+(def "std::thread::scope@main" thr.scope_main (S T) (-> (array u64) (-> u64 (-> (-> T (Thr S T)) (Thr S T))) S (Tuple2 T S))
+  (lam (sched body s) (thr.run_main sched (thr.scope body) s)))
+; Scope::spawn(f): a new thread running f in scope sid; answers its id, which is the ScopedJoinHandle
+(def "std::thread::Scope::<'scope, 'env>::spawn@thr" thr.spawn (S R)
+  (-> u64 (-> (-> unit (Thr S unit)) (Thr S unit)) (-> u64 (Thr S R)) (Thr S R))
+  (lam (sid child k) (ThSpawn sid (child (lam ((u unit)) (ThDone ()))) k)))
+; ScopedJoinHandle::join: wait until the thread has finished (its answer, if any, is in a cell the translation gives it)
+(def thr.join (S R) (-> u64 (-> unit (Thr S R)) (Thr S R)) (lam (t k) (ThJoin t (k ()))))
+; the current thread's id
+(def thr.self (S R) (-> (-> u64 (Thr S R)) (Thr S R)) (lam (k) (ThSelf k)))
+
+; ---------------------------------------------------------------------------------------------------------- atomics
+
+; Atomic<usize> (and Atomic<u64>: usize is u64): the cell holds the value
+(def "std::sync::atomic::Atomic::<usize>::new@thr" thr.atomic_new (S R) (-> (-> u64 S (Tuple2 u64 S)) u64 (-> u64 (Thr S R)) (Thr S R))
+  (lam (alloc v k) (ThStep (lam ((s S)) (case (alloc v s) (T2 (id s2) (Some (T2 (k id) s2))))))))
+(def "std::sync::atomic::Atomic::<usize>::fetch_add@thr" thr.fetch_add (S R O) (-> (Lens S u64) u64 O (-> u64 (Thr S R)) (Thr S R))
+  (lam (l n o k) (ThStep (lam ((s S)) (let v (thr.get l s) (Some (T2 (k v) (thr.put l s (+ v n)))))))))
+(def "std::sync::atomic::Atomic::<usize>::load@thr" thr.load (S R O) (-> (Lens S u64) O (-> u64 (Thr S R)) (Thr S R))
+  (lam (l o k) (ThStep (lam ((s S)) (Some (T2 (k (thr.get l s)) s))))))
+(def "std::sync::atomic::Atomic::<usize>::store@thr" thr.store (S R O) (-> (Lens S u64) u64 O (-> unit (Thr S R)) (Thr S R))
+  (lam (l v o k) (ThStep (lam ((s S)) (Some (T2 (k ()) (thr.put l s v)))))))
+(sames ("std::sync::atomic::Atomic::<u64>::new@thr") "std::sync::atomic::Atomic::<usize>::new@thr")
+(sames ("std::sync::atomic::Atomic::<u64>::fetch_add@thr") "std::sync::atomic::Atomic::<usize>::fetch_add@thr")
+(sames ("std::sync::atomic::Atomic::<u64>::load@thr") "std::sync::atomic::Atomic::<usize>::load@thr")
+(sames ("std::sync::atomic::Atomic::<u64>::store@thr") "std::sync::atomic::Atomic::<usize>::store@thr")
+; Atomic<u32> (thread_number's counter) and Atomic<bool> (the telemetry switch)
+(def "std::sync::atomic::Atomic::<u32>::fetch_add@thr" thr.fetch_add_u32 (S R O) (-> (Lens S u32) u32 O (-> u32 (Thr S R)) (Thr S R))
+  (lam (l n o k) (ThStep (lam ((s S)) (let v (thr.get l s) (Some (T2 (k v) (thr.put l s (+ v n)))))))))
+(def "std::sync::atomic::Atomic::<bool>::load@thr" thr.load_bool (S R O) (-> (Lens S bool) O (-> bool (Thr S R)) (Thr S R))
+  (lam (l o k) (ThStep (lam ((s S)) (Some (T2 (k (thr.get l s)) s))))))
+(def "std::sync::atomic::Atomic::<bool>::store@thr" thr.store_bool (S R O) (-> (Lens S bool) bool O (-> unit (Thr S R)) (Thr S R))
+  (lam (l v o k) (ThStep (lam ((s S)) (Some (T2 (k ()) (thr.put l s v)))))))
+
+; ---------------------------------------------------------------------------------------------------------- OnceLock
+
+(def "std::sync::OnceLock::<T>::new@thr" thr.once_new (S R T) (-> (-> (OnceSt T) S (Tuple2 u64 S)) (-> u64 (Thr S R)) (Thr S R))
+  (lam (alloc k) (ThStep (lam ((s S)) (case (alloc (OnceEmpty) s) (T2 (id s2) (Some (T2 (k id) s2))))))))
+(def "std::sync::OnceLock::<T>::new@main" thr.once_new_main (S T) (-> (-> (OnceSt T) S (Tuple2 u64 S)) S (Tuple2 u64 S))
+  (lam (alloc s) (alloc (OnceEmpty) s)))
+; get_or_init(init): the value if set; blocked while another thread initialises; otherwise mark it busy, run init (a
+; computation of this thread), store its answer and answer it
+(def "std::sync::OnceLock::<T>::get_or_init@thr" thr.get_or_init (S R T)
+  (-> (Lens S (OnceSt T)) (-> (-> T (Thr S R)) (Thr S R)) (-> T (Thr S R)) (Thr S R))
+  (lam (l init k)
+    (ThStep (lam ((s S))
+      (case (thr.get l s)
+        (OnceFull (a) (Some (T2 (k a) s)))
+        (OnceBusy (None))
+        (OnceEmpty (Some (T2 (init (lam ((a T)) (ThStep (lam ((s2 S)) (Some (T2 (k a) (thr.put l s2 (OnceFull a))))))))
+                             (thr.put l s (OnceBusy))))))))))
+(def thr.once_value (T) (-> (OnceSt T) (Option T)) (lam (o) (case o (OnceFull (a) (Some a)) (_ (None)))))
+; into_inner, by the owner once no thread runs (outside every scope)
+(def "std::sync::OnceLock::<T>::into_inner@main" thr.once_into_inner (S T) (-> (Lens S (OnceSt T)) S (Tuple2 (Option T) S))
+  (lam (l s) (T2 (thr.once_value (thr.get l s)) s)))
+
+; ---------------------------------------------------------------------------------------------------------- Mutex
+
+; the cell holds (value, flag) as the translation's Mutex cells do: flag 0 free, -1 locked
+(def "std::sync::Mutex::<T>::new@thr" thr.mutex_new (S R T) (-> (-> (Tuple2 T i64) S (Tuple2 u64 S)) T (-> u64 (Thr S R)) (Thr S R))
+  (lam (alloc v k) (ThStep (lam ((s S)) (case (alloc (T2 v 0i64) s) (T2 (id s2) (Some (T2 (k id) s2))))))))
+; lock: blocked while locked; the guard is the cell (the translation answers Ok(guard))
+(def "std::sync::Mutex::<T>::lock@thr" thr.lock (S R T) (-> (Lens S (Tuple2 T i64)) (-> unit (Thr S R)) (Thr S R))
+  (lam (l k) (ThStep (lam ((s S))
+    (case (thr.get l s) (T2 (v flag) (if (== flag 0i64) (Some (T2 (k ()) (thr.put l s (T2 v -1i64)))) (None))))))))
+(def "<std::sync::MutexGuard<'_, T> as std::ops::Deref>::deref@thr" thr.guard_get (S R T)
+  (-> (Lens S (Tuple2 T i64)) (-> T (Thr S R)) (Thr S R))
+  (lam (l k) (ThStep (lam ((s S)) (case (thr.get l s) (T2 (v flag) (Some (T2 (k v) s))))))))
+; a write through deref_mut
+(def "<std::sync::MutexGuard<'_, T> as std::ops::DerefMut>::deref_mut@thr" thr.guard_set (S R T)
+  (-> (Lens S (Tuple2 T i64)) T (-> unit (Thr S R)) (Thr S R))
+  (lam (l v k) (ThStep (lam ((s S)) (case (thr.get l s) (T2 (old flag) (Some (T2 (k ()) (thr.put l s (T2 v flag))))))))))
+; the guard's drop: unlock
+(def thr.guard_drop (S R T) (-> (Lens S (Tuple2 T i64)) (-> unit (Thr S R)) (Thr S R))
+  (lam (l k) (ThStep (lam ((s S)) (case (thr.get l s) (T2 (v flag) (Some (T2 (k ()) (thr.put l s (T2 v 0i64))))))))))
+
+; ---------------------------------------------------------------------------------------------------------- thread_local!
+
+(def thr.lookup (T) (-> (array (Tuple2 u64 T)) u64 int (Option T))
+  (lam (tbl me i)
+    (if (int.le (arr.len tbl) i) (None)
+      (case (arr.get tbl i) (T2 (t a) (if (== t me) (Some a) (thr.lookup tbl me (+ i 1))))))))
+; LocalKey::with(f): the calling thread's value, initialised by init (a computation of this thread) on its first use;
+; the cell holds the table from thread id to value (thread_local!'s lazy storage, LazyStorage::get_or_init)
+(def "std::thread::LocalKey::<T>::with@thr" thr.with_local (S R T B)
+  (-> (Lens S (array (Tuple2 u64 T))) (-> (-> T (Thr S R)) (Thr S R)) (-> T (-> B (Thr S R)) (Thr S R)) (-> B (Thr S R)) (Thr S R))
+  (lam (l init f k)
+    (ThSelf (lam ((me u64))
+      (ThStep (lam ((s S))
+        (case (thr.lookup (thr.get l s) me 0)
+          (Some (a) (Some (T2 (f a k) s)))
+          (None (Some (T2 (init (lam ((a T)) (ThStep (lam ((s2 S))
+                                  (Some (T2 (f a k) (thr.put l s2 (arr.push (thr.get l s2) (T2 me a)))))))))
+                          s))))))))))

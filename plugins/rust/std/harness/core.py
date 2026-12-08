@@ -298,8 +298,12 @@ def closure(name, sig, nm_body, rs_body):
     return c
 
 
+EXTRA_NM = []   # support definitions written out by hand (model language)
+EXTRA_RS = []   # support functions written out by hand (Rust)
+
+
 def support_nm():
-    out = []
+    out = list(EXTRA_NM)
     seen = set()
     for lst in CLOSURES.values():
         for c in lst:
@@ -314,7 +318,7 @@ def support_nm():
 
 
 def support_rs():
-    out = []
+    out = list(EXTRA_RS)
     seen = set()
     for lst in CLOSURES.values():
         for c in lst:

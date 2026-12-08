@@ -133,10 +133,10 @@
 
 ; ---- a range value as an iterator: the conversion the translation puts where an Iterator method takes a Range ----
 ; lt and succ are the Step dictionary (as for next above).  next_back runs the range and takes its end (as h.mk does).
-(def h.range_iter (A) (-> (-> A A bool) (-> A A) (Range A) (Iter A))
+(def "rust.std.h.range_iter" h.range_iter (A) (-> (-> A A bool) (-> A A) (Range A) (Iter A))
   (lam (lt succ r) (case r (RangeMk (a b)
     (h.mk (lam (u) (if (lt a b) (Yield a (h.range_iter lt succ (RangeMk (succ a) b))) (Done h.empty))))))))
-(def h.range_inclusive_iter (A) (-> (-> A A bool) (-> A A) (RangeInclusive A) (Iter A))
+(def "rust.std.h.range_inclusive_iter" h.range_inclusive_iter (A) (-> (-> A A bool) (-> A A) (RangeInclusive A) (Iter A))
   (lam (lt succ r) (case r (RangeInclusiveMk (a b ex)
     (h.mk (lam (u) (if (or ex (lt b a)) (Done h.empty)
       (if (lt a b) (Yield a (h.range_inclusive_iter lt succ (RangeInclusiveMk (succ a) b false)))

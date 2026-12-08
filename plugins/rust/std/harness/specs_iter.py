@@ -48,7 +48,7 @@ it('skip_while', ['[T]', 'fn(T)>bool'], '$0.iter().cloned().skip_while(|x| $1(x.
    col(f'({CL("skip_while")} {src(0)} $1)'), pairs('u64', 'i32'))
 it('map_while', ['[T]', 'fn(T)>?U'], '$0.iter().cloned().map_while($1).collect::<Vec<_>>()',
    col(f'({CL("map_while")} {src(0)} $1)'), [{'T': 'u64', 'U': 'u64'}, {'T': 'i32', 'U': 'i32'}])
-it('scan', ['[T]', 'T', 'fn(T,T)>(T,?T)'], '$0.iter().cloned().scan($1, |s, x| { let (n, r) = $2(s.clone(), x); *s = n; r }).collect::<Vec<_>>()',
+it('scan', ['[T]', 'T', 'fn(T,T)>(?T,T)'], '$0.iter().cloned().scan($1, |s, x| { let (r, n) = $2(s.clone(), x); *s = n; r }).collect::<Vec<_>>()',
    col(f'({CL("scan")} {src(0)} $1 $2)'), pairs('u64', 'i32'))
 it('copied', ['[T]'], '$0.iter().copied().collect::<Vec<_>>()', col(f'({CL("copied")} {src(0)})'), pairs('u64', 'i32'))
 it('cloned', ['[T]'], '$0.iter().cloned().collect::<Vec<_>>()', col(f'({CL("cloned")} t.idn_@n(T) {src(0)})'), pairs('u64', 'i32', 'str'))
@@ -147,7 +147,8 @@ vspec(SLI + 'binary_search', ['[T]', 'T'], '{ let mut v = $0; v.sort(); let r = 
 vspec(SLI + 'partition_point', ['[T]', 'fn(T)>bool'], '{ let mut v = $0; v.sort(); let r = v.partition_point(|x| $1(x.clone())); (v, r as u64) }',
       nm='(let s (case ("std::slice::<impl [T]>::sort" t.cmp_@n(T) $0) (T2 (a b) b)) (T2 s ("core::slice::<impl [T]>::partition_point" s $1)))',
       inst=[{'T': 'u64'}, {'T': 'i32'}], n=30)
-spec('std::slice::<impl [T]>::concat', ['[[T]]'], '$0.concat()', nm='("std::slice::<impl [T]>::concat" $0 t.idn_@n(T))', inst={'T': ['u64', 'str']})
+spec('std::slice::<impl [T]>::concat', ['[[T]]'], '$0.concat()', nm='("std::slice::<impl [T]>::concat" dict.Concat.slice $0)', inst={'T': ['u64', 'str']})
+spec('std::slice::<impl [T]>::concat', ['[str]'], '$0.concat()', nm='("std::slice::<impl [T]>::concat" dict.Concat.str $0)', key='std::slice::<impl [T]>::concat@str')
 spec('std::slice::<impl [T]>::join', ['[str]', 'str'], '$0.join($1.as_str())', nm='("std::slice::<impl [T]>::join" h.join_str $0 $1)', n=24)
 spec('<std::vec::Vec<T, A> as std::cmp::Ord>::cmp', ['[T]', '[T]'], '$0.cmp(&$1)', nm='("<std::vec::Vec<T, A> as std::cmp::Ord>::cmp" t.cmp_@n(T) $0 $1)', inst={'T': ['u64', 'i32', 'str']}, n=24)
 spec('std::vec::partial_eq::<impl std::cmp::PartialEq<std::vec::Vec<U, A2>> for std::vec::Vec<T, A1>>::eq', ['[T]', '[T]'], '$0 == $1',

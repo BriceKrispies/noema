@@ -1,4 +1,4 @@
-import RustStd.Eval
+import RustStd.Host
 /-!
 # `noema-rust-std`: the Rust standard-library models (WG-6442)
 
@@ -94,9 +94,44 @@ def cmdList (o : Opts) : IO UInt32 := do
     for (p, why) in l.refusals do IO.println s!"R\t{p}\t{why}"
     return 0
 
-def elabClosed (l : Loaded) (text : String) : Except String Expr := do
+/-- The arguments of an `@eff` variant's case (`ID~eff`) as the translation passes them (`Fn.lean`, `widenTo` and
+`h.iter_lift_E`): a pure iterator lifted to an `IterE`, a pure function eta-expanded so that it takes the variant's
+effects from the slot it fills. -/
+def effArity : Nat → Ty → Nat
+  | 0, _ => 0
+  | f + 1, .arrow _ _ c => effArity f c + 1
+  | _, _ => 0
+
+partial def effArg (l : Loaded) (a : Sx) : Sx :=
+  match a with
+  -- a model's function that has an `@eff` variant is passed as that variant (the translation's `@eff` dictionaries),
+  -- a dictionary built from others as the variant built from theirs
+  | .atom n => if l.reg.defs.contains (n ++ ".E") then Sx.atom (n ++ ".E") else byType
+  | .list (.atom n :: xs) =>
+    if l.reg.defs.contains (n ++ ".E") then Sx.list (.atom (n ++ ".E") :: xs.map (effArg l)) else byType
+  | _ => byType
+where
+  byType : Sx :=
+    match (elabE l.reg 4000 [] none a).run {} with
+    | .ok ((_, ty), st) =>
+      match zonkPure st.sol ty with
+      | .adt n [_] => if n == "Iter" || n.endsWith ".Iter" then Sx.list [.atom "h.iter_lift_E", a] else a
+      | ty =>
+        let n := effArity 64 ty
+        if n == 0 then a else
+        let vs := (List.range n).map fun i => Sx.atom s!"eff%{i}"
+        Sx.list [.atom "lam", .list vs, .list (a :: vs)]
+    | .error _ => a
+
+def effCase (l : Loaded) (sx : Sx) : Sx :=
+  match sx with
+  | .list (hd :: args) => Sx.list (hd :: args.map (effArg l))
+  | _ => sx
+
+def elabClosed (l : Loaded) (text : String) (eff : Bool := false) : Except String Expr := do
   let forms ← readModels text
   let some sx := forms.head? | throw "empty expression"
+  let sx := if eff then effCase l sx else sx
   let r := (elabE l.reg 4000 [] none sx).run {}
   match r with
   | .error e => throw e
@@ -149,11 +184,12 @@ def cmdAgree (o : Opts) : IO UInt32 := do
       let m := modelOf id
       let t := tallies.getD m {}
       if !tallies.contains m then order := order.push m
-      let (got, n) : String × Nat := match elabClosed l text with
-        | .error e => (s!"ELAB-ERROR {e}", 0)
-        | .ok e => runText l.program o.fuel e
+      let (got, n) : String × Nat ← match elabClosed l text (id.endsWith "~eff") with
+        | .error e => pure (s!"ELAB-ERROR {e}", 0)
+        | .ok e => runTextIO l.program o.fuel e
       steps := steps + n
-      let want := expected.getD id "MISSING"
+      -- an `@eff` variant's case (`ID~eff`, harness/gen.py) has the answer of the model's own case
+      let want := expected.getD ((id.splitOn "~eff").headD id) "MISSING"
       let same := got == want
       tallies := tallies.insert m { cases := t.cases + 1, equal := t.equal + (if same then 1 else 0) }
       if !same && shown < 60 then
