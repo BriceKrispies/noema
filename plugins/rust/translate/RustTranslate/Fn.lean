@@ -1524,13 +1524,14 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
       if isH && x.hLoc.isNone then refuse "call:heap-unthreaded" di.path else
       let atys ← args.mapM fun o => do valTyIx x.t 64 (← opTy x o)
       -- a `generic_array` item whose model takes the length that Rust carries in the type `N`
-      let (es, atys) ← if gaLengthItems.contains di.path then
-          match targs with
-          | [_, .ty n] => match typenumVal? x.t 64 n with
+      let (es, atys) ← match lengthArgIx? di.path with
+        | some k =>
+          match targs[k]? with
+          | some (.ty n) => match typenumVal? x.t 64 n with
             | some v => pure (B.lit (IntRules.lit .u64 v) :: es, Noema.Ty.u64 :: atys)
             | none => refuse "call:typenum-length" (di.path ++ " at " ++ showTy x.t 6 n)
           | _ => refuse "call:typenum-length" di.path
-        else pure (es, atys)
+        | none => pure (es, atys)
       let viaModel ← if di.cls == 2 && !isH then modelCall x di atys destTy es "" targs else pure none
       match viaModel with
       | some e => pure (plain e)

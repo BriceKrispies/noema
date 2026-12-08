@@ -315,6 +315,31 @@ The checks on the v5 export:
 - two exports give identical bytes;
 - the graph round trip is identical except for the four crates of WG-6570.
 
+The translator agreement on the v5 export, with a fixture whose ADT names an associated type of its parameter
+(`slot_projection`): 249 functions, 12,191 cases, all equal (`plugins/rust/translate/harness/AGREEMENT.tsv`).
+
+**The pointer casts of `block_buffer` and `sha2` (model items).** Two workspace items reinterpret a byte slice as a
+slice of blocks by pointer: `Eager::split_blocks` and `sha2::sha256::compress256`. Rather than general pointer support,
+the export names them in `NOEMA_MODEL_ITEMS` (FORMAT.md section 7), the item-level form of `NOEMA_MODEL_CRATES`. They
+are models of the trusted base, in `plugins/rust/std/models/97_sha2.nm`:
+
+- `split_blocks` reads its block length from the typenum argument;
+- `compress256` is the SHA-256 compression function of FIPS 180-4.
+
+Every other item of the two crates is still translated from source. `plugins/rust/std/harness/specs_sha2.py` checks
+both models against the crates themselves: 67 cases, all equal. The `compress256` cases call sha2's own `compress256`,
+whichever backend it picks at run time.
+
+With `compress256` a model, sha2's runtime backend choice is no longer reached: cpufeatures' SHA-extension probe, and
+the `soft` and `x86` backends. Both backends compute the same function, so the "no SHA extensions" input the plan
+expected would decide nothing, and none is needed.
+
+NMIR reach: refused 833 to 826. What is still refused on the hashing path:
+
+- `block_buffer`'s `digest_blocks` and `digest_pad`, which use `index_mut` with a returned reference;
+- `len64_padding_be`, which takes an `FnMut` argument;
+- `sha2`'s `finalize_variable_core`, through `ChunksExactMut` and `zip`.
+
 **Effects and inputs on the NMIR path (owner decision, 2026-12-07; no kernel change).**
 
 - Every translated function carries its exact effect set on its innermost arrow, computed to a fixed point over the

@@ -38,6 +38,8 @@ edition = "2021"
 [dependencies]
 # a library of the trusted base, tested against its models (WG-6519); the version rho locks
 generic-array = "=0.14.7"
+block-buffer = "=0.10.4"
+sha2 = { version = "=0.10.9", features = ["compress"] }
 
 [profile.release]
 opt-level = 1

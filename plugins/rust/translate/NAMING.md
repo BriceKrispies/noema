@@ -49,7 +49,7 @@ is its value. The arguments of a closure instance are its parent's.
 Instances are used only for the generic items whose polymorphic translation cannot work (`World.instanceRoots`): an
 item one of whose bodies (its own or one of its closures') has a call that depends on a type parameter other than a
 call of a closure parameter, a call of a `generic_array` model that takes the length at a length that is a type
-parameter (`gaLengthItems`), or a local of an alias type, and, to a fixed point, an item that calls such an item at
+parameter (`lengthItems`), or a local of an alias type, and, to a fixed point, an item that calls such an item at
 arguments that mention its own type parameters. Every other generic item keeps its one polymorphic definition, with
 its dictionaries and the closure-bound convention. For an item that needs instances, a call resolved to it at
 arguments the crate has an instance for calls the instance, without type arguments; a closure of it built at such
@@ -80,13 +80,27 @@ library models, written in `plugins/rust/std/models/96_generic_array.nm` and che
 
 * `GenericArray<T, N>` is `array T`. `N` is a `typenum` integer type (`UTerm` 0, `UInt<U, B0>` `2u`, `UInt<U, B1>`
   `2u + 1`); a model that needs the length (`Default::default`, `from_slice`) takes it as its first value argument, after
-  the dictionaries, and the translation passes it as a `u64` read from the call's `N` (`gaLengthItems`). An `N` that is not
+  the dictionaries, and the translation passes it as a `u64` read from the call's `N` (`lengthItems`). An `N` that is not
   a `typenum` integer is refused `call:typenum-length`.
 * `deref`, `as_slice`, the `From` conversions between `[T; n]` and `GenericArray<T, Un>` (n = 1..32) and the `From`
   dictionary between them are the identity; `clone` maps the element's `Clone`.
 * `DerefMut::deref_mut` is the place it borrows, as `Vec::deref_mut` (`aliasHome?`).
 * `from_mut_slice` and the iterators (`GenericArrayIter`, `ArrayBuilder`) have no model: no workspace path that the
   valley compiler runs reaches them.
+
+## Model items: the pointer casts of `block_buffer` and `sha2` (WG-6519)
+
+Two workspace items reinterpret a byte slice as a slice of blocks by pointer: `block_buffer`'s
+`Eager::split_blocks::<N>` (`block_buffer::sealed::{impl#0}::split_blocks`) and `sha2::sha256::compress256`. The export
+names them in `NOEMA_MODEL_ITEMS` (FORMAT.md section 7): they are library models, everywhere, their own crate included,
+and every other item of the two crates is translated from source. The models are in
+`plugins/rust/std/models/97_sha2.nm`, checked against the crates (`plugins/rust/std/harness/specs_sha2.py`).
+
+* `split_blocks` takes the block length from its typenum argument `N` (`lengthItems`, position 0) and gives the whole
+  blocks (`array (array u8)`, each block an array as `GenericArray` is) and the tail.
+* `compress256` is the SHA-256 compression function over the blocks, the state in-out. It is the portable computation;
+  sha2's runtime choice between its `soft` backend and the SHA-extension backend (cpufeatures) gives the same state, so
+  the choice is not reached and needs no input.
 
 ## Calling convention
 
