@@ -1,0 +1,85 @@
+import TypeScriptPlugin.Export
+import Std.Data.HashMap
+/-!
+# The checked program as a tree (WG-6576)
+
+The export (`TSX1`) lists the nodes of the checked AST in pre-order with the id of their parent, so the children of a
+node are the records whose parent is its id, in source order. `Tree` indexes them: a node by id, its children, its
+literal value (`TEXT`), and the symbols and files its records name.
+-/
+namespace TypeScriptPlugin.JsTree
+
+open TypeScriptPlugin.Export
+
+structure Tree where
+  nodes : Array NodeRec
+  kids : Array (Array Nat)
+  texts : Std.HashMap Nat JsStr
+  syms : Array SymRec
+  files : Array FileRec
+  /-- The source text of each file (UTF-16 code units), by file index minus one. The export does not record an
+  operator that is not a child node (the `-` of a prefix expression), so the translation reads it here. -/
+  srcs : Array (Array UInt16) := #[]
+
+/-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
+def unitsStr (u : JsStr) : String :=
+  String.ofList (u.toList.map (fun (c : UInt16) => Char.ofNat c.toNat))
+
+/-- A Lean string as UTF-16 code units (a supplementary character becomes a surrogate pair). -/
+def utf16Units (s : String) : Array UInt16 :=
+  s.toList.foldl (fun (acc : Array UInt16) (c : Char) =>
+    let v := c.toNat
+    if v < 65536 then acc.push (UInt16.ofNat v)
+    else
+      let w := v - 65536
+      (acc.push (UInt16.ofNat (55296 + w / 1024))).push (UInt16.ofNat (56320 + w % 1024))) #[]
+
+def Tree.ofDoc (d : Doc) : Tree :=
+  let ns := d.nodes.toArray
+  let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
+    if n.parent == 0 then acc else acc.modify (n.parent - 1) (·.push n.id))
+    (Array.replicate ns.size #[])
+  let texts := d.texts.foldl (fun (m : Std.HashMap Nat JsStr) (t : Nat × JsStr × JsStr) => m.insert t.1 t.2.1) {}
+  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, files := d.files.toArray }
+
+def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
+
+/-- The children of a node, in source order. -/
+def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
+  ((t.kids[id - 1]?).getD #[]).toList.filterMap t.node?
+
+def Tree.symName (t : Tree) (sym : Nat) : String :=
+  match t.syms[sym - 1]? with
+  | some s => unitsStr s.name
+  | none => ""
+
+def Tree.fileName (t : Tree) (idx : Nat) : String :=
+  match t.files[idx - 1]? with
+  | some f => unitsStr f.path
+  | none => "?"
+
+/-- The value of a literal node (its `TEXT` record's value). -/
+def Tree.literal? (t : Tree) (id : Nat) : Option JsStr := t.texts.get? id
+
+/-- The UTF-16 code unit at a node's start in its file (`none` when the source was not given). -/
+def Tree.startUnit? (t : Tree) (n : NodeRec) : Option UInt16 :=
+  match t.srcs[n.file - 1]? with
+  | some src => src[n.start]?
+  | none => none
+
+/-- The first child of a kind. -/
+def Tree.childOfKind? (t : Tree) (id : Nat) (kind : String) : Option NodeRec :=
+  (t.children id).find? (·.kind == kind)
+
+/-- The identifier child of a node (a declaration's name), with its symbol. -/
+def Tree.nameSym? (t : Tree) (id : Nat) : Option Nat :=
+  match t.childOfKind? id "Identifier" with
+  | some n => if n.sym == 0 then none else some n.sym
+  | none => none
+
+/-- The node's text as written: its kind and the names of its identifier children, for diagnostics. -/
+def Tree.label (t : Tree) (n : NodeRec) : String :=
+  let name := if n.kind == "Identifier" then t.symName n.sym else ""
+  s!"{n.kind}{if name.isEmpty then "" else " " ++ name}"
+
+end TypeScriptPlugin.JsTree
