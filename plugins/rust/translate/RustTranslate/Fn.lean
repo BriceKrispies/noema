@@ -1110,6 +1110,20 @@ def modelCall (x : BCtx) (di : DefInfo) (argTys : List NTy) (destTy : Option NTy
           dicts := dicts ++ [← dictAt x.t tp dom meth rargs 4]
           j := j + 1
       | none => pure ()
+    -- the integer `Step` of a range's own methods (`Range::<A>::next`, WG-6545): the impl's bound `A: Step` is not in
+    -- the method's callee record, and the models take it as `<` and `+ 1`, as `rangeAsIter?` passes it
+    if j < d && di.path.startsWith "core::iter::range::" then
+      match ddoms.drop j with
+      | [.arrow a [] (.arrow a2 [] .bool), .arrow a3 [] a4] =>
+        match intWidthOfTy? a with
+        | some w =>
+          if a.fmt == a2.fmt && a.fmt == a3.fmt && a.fmt == a4.fmt then
+            let lt := B.fnNamed 3000221 a (.arrow a [] .bool) (B.fnNamed 3000222 a .bool (B.prim (.iCmp .lt w) [B.var 3000221, B.var 3000222]))
+            let succ := B.fnNamed 3000223 a a (B.prim (.iBin .add w) [B.var 3000223, B.lit (IntRules.lit w 1)])
+            dicts := dicts ++ [lt, succ]
+            j := j + 2
+        | none => pure ()
+      | _ => pure ()
     let why := s!"{di.path}: {d - j} of {d} dictionaries (bounds {(preds.map (·.1)).toString}, slots {(ddoms.map (·.fmt)).toString})"
     if j < d then refuse "call:model-dictionary" why
     else
@@ -1137,6 +1151,27 @@ def stdFnValue (x : BCtx) (di : DefInfo) (fty : Nat) (targs : List GArg) : Tr B 
     | (n, t) :: rest => B.fnNamed n t (match rest with | [] => out | _ => curryTy (rest.map (·.2)) out) (lam rest)
   pure (lam (names.zip ins))
 
+/-- A cell operation of one argument used as a function value (`.map(OnceLock::into_inner)`, WG-6545): the
+heap-threading function `fun c hp => op c hp`, and its type `A -> Heap -> (R, Heap)`.  `none` for any other operand. -/
+def heapOpFnValue? (x : BCtx) (o : Operand) : Tr (Option (B × NTy)) := do
+  let .const (.value t .zeroSized) := o | pure none
+  let some (.fnItem d targs) := x.ty? t | pure none
+  let some di := x.t.cv.def? d | pure none
+  if !(di.cls == 2 || di.cls == 3) then pure none else
+  let some ho := heapOp? di.display | pure none
+  let nt ← tyTr x.t 64 t
+  let ([a], r) := uncurryTy nt | refuse "const:fn-item-std-value" (di.path ++ ": a cell operation of more than one argument")
+  let k ← match ho.ty with
+    | some tn => atomicKeyOf tn
+    | none =>
+      let tyArg ← (targs.findSome? fun g => match g with | .ty t => some t | _ => none).elim
+        (refuse "call:cell-operation" di.path) pure
+      cellKeyOf x.t ho.kind tyArg
+  let ht := curryTy [a, heapTy] (NTy.tuple [r, heapTy])
+  pure (some (B.fnNamed 3000260 a (.arrow heapTy [] (NTy.tuple [r, heapTy]))
+    (B.fnNamed 3000261 heapTy (NTy.tuple [r, heapTy])
+      (B.appN (B.ref (cellOpName ho.op k.key) []) [B.var 3000260, B.var 3000261])), ht))
+
 /-- `argTr`, with a standard-library fn item that takes dictionaries applied to them (`stdFnValue`). -/
 def argOrStdFn (x : BCtx) (o : Operand) (fm : Bool) : Tr B := do
   if !fm then
@@ -1160,7 +1195,7 @@ def callableEffs (x : BCtx) (ty : Nat) : List String :=
   | _ => []
 
 /-- A call through a trait object: a case over its constructors, each calling the implementation for its type. -/
-def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : Tr B := do
+def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) (destTy : Option NTy := none) : Tr (B × Bool) := do
   let self ← (args.head?).elim (refuse "call:virtual" "no receiver") pure
   let sty ← opTy x self
   let dynIx ← (pointee? x.t sty).elim (refuse "call:virtual" "receiver is not a pointer") pure
@@ -1176,10 +1211,15 @@ def virtualTr (x : BCtx) (d : Nat) (targs : List GArg) (args : List Operand) : T
   let rest ← (args.drop 1).mapM (fun o => argOrStdFn x o false)
   let impls ← srcs.toList.mapM fun s => implFor x d s targs
   let anyH := impls.any (·.2)
-  if anyH && !impls.all (·.2) then refuse "call:virtual" "implementations that differ in using the heap" else
   if anyH && x.hLoc.isNone then refuse "call:heap-unthreaded" key else
+  -- implementations that differ in using the heap (WG-6545): a pure one gives the heap back unchanged
+  let mixed := anyH && !impls.all (·.2)
+  let rt? : Option NTy := destTy
+  if mixed && rt?.isNone then refuse "call:virtual" "implementations that differ in using the heap" else
   let hs : List B := if anyH then (match x.hLoc with | some h => [B.var h] | none => []) else []
-  pure (B.caseF sv (impls.map fun (callee, _) => (1, fun ns => B.appN callee (ns.map B.var ++ rest ++ hs))))
+  pure (B.caseF sv (impls.map fun (callee, h) => (1, fun ns =>
+    if h || !anyH then B.appN callee (ns.map B.var ++ rest ++ hs)
+    else B.con (tupleName 2) [rt?.getD Noema.Ty.unit, heapTy] 0 [B.appN callee (ns.map B.var ++ rest), hs.headD (B.lit (.lit .unit))])), anyH)
 
 /-- The function a std item runs for a closure that writes its captures: its environment is in the heap cell `idN`; it
 reads the environment out, runs the closure's code, writes the final environment back and returns the result with the
@@ -1309,8 +1349,11 @@ def heapCall (x : BCtx) (di : DefInfo) (targs : List GArg) (args : List Operand)
       | _ => refuse "call:fnmut-argument" (di.path ++ ": not a closure")
     else
       let isHC := heapClos.getD k false
-      let mut e ← (if isHC then opTr x o else argOrStdFn x o false)
-      let mut ty := vtys.getD k Noema.Ty.unit
+      let hop ← if isHC then heapOpFnValue? x o else pure none
+      let mut e ← (match hop with
+        | some (he, _) => pure he
+        | none => if isHC then opTr x o else argOrStdFn x o false)
+      let mut ty := (hop.map (·.2)).getD (vtys.getD k Noema.Ty.unit)
       -- a pure iterator is lifted to the heap-threading kind, a pure function is wrapped
       match ty with
       | .adt "rust.std.h.Iter" [t] =>
@@ -1516,6 +1559,8 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
           | some (.closure cd a) => closureKind? x.t cd a != some 1 && closureHeap x.t cd
           -- a pointer of a type that threads the heap is a heap-threading function too
           | some (.fnPtr _ false _ tys) => (sigTr x.t 64 tys).toOption.any fun nt => x.t.w.heapPtrs.contains nt.fmt
+          -- a cell operation as a function value (WG-6545)
+          | some (.fnItem fd _) => ((x.t.cv.def? fd).map fun fdi => (fdi.cls == 2 || fdi.cls == 3) && (heapOp? fdi.display).isSome).getD false
           | _ => false)
       -- a function value that performs host effects, passed to a model, or an iterator that holds one (WG-6519): the
       -- model's `@eff` variant, whose functions perform the program's effects (`NAMING.md` "Effects")
@@ -1672,10 +1717,9 @@ def callTr (x : BCtx) (func : Operand) (args : List Operand) (res : Resolution) 
         closureCall ((pointee? x.t sty).getD sty) self tupled
       | _ => refuse "call:virtual" "a call of a closure object"
     else
-    let e ← virtualTr x d targs args
-    let anyH := match x.hLoc with | some _ => (match e with | _ => false) | none => false
-    let _ := anyH
-    pure (plain e)
+    let (e, anyH) ← virtualTr x d targs args destTy
+    -- implementations that thread the heap take it last and give it back last
+    pure (if anyH then threaded e else plain e)
   | .intrinsic d _ => refuse "call:intrinsic" (((x.t.cv.def? d).map (·.path)).getD "")
   | .shim k d _ => refuse "call:shim" s!"{k} {((x.t.cv.def? d).map (·.path)).getD ""}"
   | .unknown => refuse "call:unknown-callee"

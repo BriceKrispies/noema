@@ -488,7 +488,8 @@ def calleeCmd (path : String) (files : List String) : IO UInt32 := do
 /-- Every refusal of the bodies at the given paths (comma separated), with its detail: what stops each one. -/
 def whyCmd (paths : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
-  for p in paths.splitOn "," do
+  -- instance paths hold commas: `|` separates the paths when it is present
+  for p in (if (paths.splitOn "|").length > 1 then paths.splitOn "|" else paths.splitOn ",") do
     match bodyAt? w p with
     | none => IO.println s!"{p}: no body"
     | some (cv, _, _, _, _) =>
@@ -497,10 +498,28 @@ def whyCmd (paths : String) (files : List String) : IO UInt32 := do
       | some l => match cv.bodies[l.idx]? with
         | some b =>
           let o := translateBody t b
-          IO.println s!"{p}: {o.refusals.length} refusals"
+          IO.println s!"{p}: {o.refusals.length} refusals; effects {w.effs.getD p []}"
           for r in o.refusals do IO.println s!"    {r.name}: {r.detail}"
         | none => pure ()
       | none => IO.println s!"{p}: promoted"
+  return 0
+
+/-- The locals of the body at `path` with their Rust types, and the calls of its blocks (a debugging view). -/
+def localsCmd (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  match w.body.get? path with
+  | none => IO.println s!"{path}: no body"
+  | some l =>
+    match (w.crates[l.crate]?).bind fun cv => (cv.bodies[l.idx]?).map (cv, ·) with
+    | none => pure ()
+    | some (cv, b) =>
+      let t : TCtx := { w, cv }
+      for (lc, i) in b.locals.zipIdx do IO.println s!"local {i}: {showTy t 8 lc.ty}"
+      for (blk, i) in b.blocks.zipIdx do
+        match blk.term.kind with
+        | .call _ _ d _ _ _ (.item f a) =>
+          IO.println s!"bb{i} call {((cv.def? f).map (·.path)).getD "?"} {(a.filterMap fun g => match g with | .ty ty => some (showTy t 6 ty) | _ => none)} -> local {d.loc}"
+        | _ => pure ()
   return 0
 
 def main (args : List String) : IO UInt32 := do
@@ -527,6 +546,7 @@ def main (args : List String) : IO UInt32 := do
   | "sets" :: files => sets files
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
+  | "locals" :: path :: files => localsCmd path files
   | "corpus-plan" :: out :: files => corpusPlan out files
   | "reach" :: out :: entries :: files => reachCmd out entries files
   | "callee" :: path :: files => calleeCmd path files
