@@ -22,6 +22,7 @@ inductive V where
   | arr (xs : List V)
   | exn (name : String)
   | obj (fields : List (String × V))
+  | list (xs : List V)
   | unit
   deriving Inhabited
 
@@ -93,25 +94,32 @@ def hexByte (b : UInt8) : String :=
 
 def hexOf (s : String) : String := String.join (s.toUTF8.toList.map hexByte)
 
-def encLeaf : V → String
+/-- The scalar encodings (a value that is not an object or a list). -/
+def encScalar : V → String
   | .str s => "s:" ++ hexOf s
   | .chr c => "c:" ++ toString c
   | .int n => "i:" ++ toString n
   | .bool b => "b:" ++ (if b then "1" else "0")
   | .arr xs => "as:" ++ ",".intercalate (xs.map (fun v => match v with | .str s => hexOf s | _ => "?"))
   | .exn name => "x:" ++ name
-  | .obj _ => "r:"
   | .unit => "n:"
+  | _ => "?"
 
-/-- The output encoding: an object's fields by name, each as a leaf value (the oracle's `Enc` of a SchemaGen object). -/
-def encV : V → String
-  | .obj fs => "r:" ++ "|".intercalate ((fs.toArray.qsort (fun a b => a.1 < b.1)).toList.map (fun p => p.1 ++ "=" ++ encLeaf p.2))
-  | v => encLeaf v
+/-- The output encoding (fuel bounds the nesting): an object is `r:` and its fields by name; a list is `L:` and its
+items separated by `;` (the oracle's `Enc`: a SchemaGen object, an enumerable of them). -/
+def encFuel : Nat → V → String
+  | 0, _ => "?"
+  | f + 1, .obj fs =>
+      "r:" ++ "|".intercalate ((fs.toArray.qsort (fun a b => a.1 < b.1)).toList.map (fun p => p.1 ++ "=" ++ encFuel f p.2))
+  | f + 1, .list xs => "L:" ++ ";".intercalate (xs.map (encFuel f))
+  | _, v => encScalar v
+
+def encV (v : V) : String := encFuel 16 v
 
 /-- The constructor of a value, for messages. -/
 def vTag : V → String
   | .str _ => "string" | .chr _ => "char" | .int _ => "int" | .bool _ => "bool"
-  | .arr _ => "array" | .exn _ => "exception" | .obj _ => "object" | .unit => "unit"
+  | .arr _ => "array" | .exn _ => "exception" | .obj _ => "object" | .list _ => "list" | .unit => "unit"
 
 def asInt : V → Except String Int
   | .int n => .ok n
@@ -160,6 +168,7 @@ def model (name : String) (args : List V) : Except String V :=
   | "M:System.FormatException.#ctor(System.String)", [_] => pure (.exn "FormatException")
   | "F:System.StringSplitOptions.None", [] => pure (.int 0)
   | "F:System.StringSplitOptions.RemoveEmptyEntries", [] => pure (.int 1)
+  | "OP:ImplicitWidening(System.Int32,System.Int64)", [a] => do pure (.int (← asInt a))
   | "OP:LogicalNot(System.Boolean)", [b] => do pure (.bool (!(← asBool b)))
   | "OP:UnaryNegation(System.Int32)", [a] => do pure (.int (-(← asInt a)))
   | "OP:Subtract(System.Int32,System.Int32)", [a, b] => do pure (.int ((← asInt a) - (← asInt b)))
@@ -300,7 +309,12 @@ def decodeTok (tok : String) : Except String V :=
       | some n => .ok (.chr n)
       | none => .error s!"bad char {tok}"
   | "b:" => .ok (.bool (v == "1"))
-  | "l:" => .ok (.arr [])
+  | "L:" =>
+      if v.isEmpty then .ok (.list []) else
+      .ok (.list ((String.splitOn v ";").map fun item =>
+        match String.splitOn item "." with
+        | [n, t, bl] => V.obj [("Name", .str (unhex n)), ("SqlType", .str (unhex t)), ("Nullable", .bool (bl == "1"))]
+        | _ => V.unit))
   | "a:" => if v.isEmpty then .ok (.arr []) else
       .ok (.arr (((String.splitOn v ",").map (fun n => V.chr (n.toNat?.getD 0)))))
   | _ => .error s!"bad token {tok}"

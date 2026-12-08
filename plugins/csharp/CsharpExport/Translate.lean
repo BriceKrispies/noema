@@ -129,7 +129,8 @@ def tExpr : Nat → Node → Except String E
   | "Conversion" =>
     match n.kids with
     | [v] =>
-      if n.ty == "int" && v.ty == "char" then do pure (.toInt (← tExpr fuel v))
+      if n.ty == "long" && v.ty == "int" then do pure (.call "OP:ImplicitWidening(System.Int32,System.Int64)" [← tExpr fuel v])
+      else if n.ty == "int" && v.ty == "char" then do pure (.toInt (← tExpr fuel v))
       else if n.ty == v.ty || n.ty == "System.Exception" || n.ty == "System.Collections.IEnumerable" then tExpr fuel v
       else refuse s!"conversion {v.ty} to {n.ty}"
     | _ => refuse "conversion shape"

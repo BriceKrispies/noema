@@ -49,18 +49,24 @@
 49	F:System.StringSplitOptions.RemoveEmptyEntries
 50	OP:LogicalNot(System.Boolean)	b:1
 51	OP:LogicalNot(System.Boolean)	b:0
-52	OP:UnaryNegation(System.Int32)	i:5
-53	OP:UnaryNegation(System.Int32)	i:0
-54	OP:UnaryNegation(System.Int32)	i:-2
-55	OP:UnaryNegation(System.Int32)	i:2147483647
-56	OP:UnaryNegation(System.Int32)	i:-100
-57	OP:Subtract(System.Int32,System.Int32)	i:5	i:3
-58	OP:LessThan(System.Int32,System.Int32)	i:5	i:3
-59	OP:Subtract(System.Int32,System.Int32)	i:3	i:5
-60	OP:LessThan(System.Int32,System.Int32)	i:3	i:5
-61	OP:Subtract(System.Int32,System.Int32)	i:0	i:0
-62	OP:LessThan(System.Int32,System.Int32)	i:0	i:0
-63	OP:Subtract(System.Int32,System.Int32)	i:-2	i:7
-64	OP:LessThan(System.Int32,System.Int32)	i:-2	i:7
-65	OP:Subtract(System.Int32,System.Int32)	i:100	i:-100
-66	OP:LessThan(System.Int32,System.Int32)	i:100	i:-100
+52	OP:ImplicitWidening(System.Int32,System.Int64)	i:7
+53	OP:ImplicitWidening(System.Int32,System.Int64)	i:0
+54	OP:ImplicitWidening(System.Int32,System.Int64)	i:-1
+55	OP:ImplicitWidening(System.Int32,System.Int64)	i:2147483647
+56	OP:ImplicitWidening(System.Int32,System.Int64)	i:-2147483648
+57	OP:ImplicitWidening(System.Int32,System.Int64)	i:65536
+58	OP:UnaryNegation(System.Int32)	i:5
+59	OP:UnaryNegation(System.Int32)	i:0
+60	OP:UnaryNegation(System.Int32)	i:-2
+61	OP:UnaryNegation(System.Int32)	i:2147483647
+62	OP:UnaryNegation(System.Int32)	i:-100
+63	OP:Subtract(System.Int32,System.Int32)	i:5	i:3
+64	OP:LessThan(System.Int32,System.Int32)	i:5	i:3
+65	OP:Subtract(System.Int32,System.Int32)	i:3	i:5
+66	OP:LessThan(System.Int32,System.Int32)	i:3	i:5
+67	OP:Subtract(System.Int32,System.Int32)	i:0	i:0
+68	OP:LessThan(System.Int32,System.Int32)	i:0	i:0
+69	OP:Subtract(System.Int32,System.Int32)	i:-2	i:7
+70	OP:LessThan(System.Int32,System.Int32)	i:-2	i:7
+71	OP:Subtract(System.Int32,System.Int32)	i:100	i:-100
+72	OP:LessThan(System.Int32,System.Int32)	i:100	i:-100

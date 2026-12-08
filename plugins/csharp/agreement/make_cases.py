@@ -92,6 +92,8 @@ def models():
     rows.append(["F:System.StringSplitOptions.RemoveEmptyEntries"])
     for b in [True, False]:
         rows.append(["OP:LogicalNot(System.Boolean)", f"b:{'1' if b else '0'}"])
+    for a in [7, 0, -1, 2147483647, -2147483648, 65536]:
+        rows.append(["OP:ImplicitWidening(System.Int32,System.Int64)", f"i:{a}"])
     for a in [5, 0, -2, 2147483647, -100]:
         rows.append(["OP:UnaryNegation(System.Int32)", f"i:{a}"])
     for a, b in [(5, 3), (3, 5), (0, 0), (-2, 7), (100, -100)]:
@@ -119,8 +121,13 @@ def sql_column_ctor():
 
 
 def sql_table_ctor():
-    # the columns are an empty list (the members of a table are not in the oracle's token format yet)
-    rows = [[f"s:{hx(n)}", "l:"] for n in ["tools", "members", "", "audit_events"]]
+    # the columns: a list of SqlColumn items (L: tokens, see exporter Program.cs SqlColumnList)
+    cols = [("id", "INTEGER", False), ("name", "TEXT", True), ("tool_class", "INTEGER", False), ("note", "TEXT", True)]
+    item = lambda c: f"{hx(c[0])}.{hx(c[1])}.{'1' if c[2] else '0'}"
+    rows = []
+    for name in ["tools", "members", "", "audit_events"]:
+        for k in [0, 1, 2, 4]:
+            rows.append([f"s:{hx(name)}", "L:" + ";".join(item(c) for c in cols[:k])])
     write("SqlTable.ctor.cases.tsv", rows)
 
 

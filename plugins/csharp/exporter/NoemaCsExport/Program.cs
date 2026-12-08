@@ -199,8 +199,25 @@ namespace NoemaCsExport
                 case 'c': return (char)int.Parse(v, CultureInfo.InvariantCulture);
                 case 'b': return v == "1";
                 case 'a': return v.Length == 0 ? new char[0] : v.Split(',').Select(x => (char)int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+                case 'L': return SqlColumnList(v);
                 default: throw new FormatException("argument " + tok);
             }
+        }
+
+        /// <summary>A list of SqlColumn: items `hexname.hextype.0|1` separated by `;` (empty: no items).</summary>
+        private static object SqlColumnList(string v)
+        {
+            var colType = Assembly.Load("Quarry.SchemaGen").GetType("Quarry.SchemaGen.SqlColumn", true);
+            var ctor = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) });
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(colType));
+            if (v.Length == 0) return list;
+            foreach (var item in v.Split(';'))
+            {
+                var f = item.Split('.');
+                list.Add(ctor.Invoke(new object[] { Encoding.UTF8.GetString(Convert.FromHexString(f[0])),
+                    Encoding.UTF8.GetString(Convert.FromHexString(f[1])), f[2] == "1" }));
+            }
+            return list;
         }
 
         private static string Enc(object r)
@@ -210,10 +227,11 @@ namespace NoemaCsExport
                 case string s: return "s:" + Hex(s);
                 case char c: return "c:" + ((int)c).ToString(CultureInfo.InvariantCulture);
                 case int i: return "i:" + i.ToString(CultureInfo.InvariantCulture);
+                case long l: return "i:" + l.ToString(CultureInfo.InvariantCulture);
                 case bool b: return "b:" + (b ? "1" : "0");
                 case string[] arr: return "as:" + string.Join(",", arr.Select(Hex));
                 case IEnumerable seq when !(seq is string):
-                    return seq.Cast<object>().Any() ? "n:" : "as:";
+                    return "L:" + string.Join(";", seq.Cast<object>().Select(Enc));
                 default:
                     // a SchemaGen object: its readable properties, by name, each encoded as a value (kernel `obj`)
                     if (r != null && r.GetType().Namespace == "Quarry.SchemaGen")
@@ -235,12 +253,10 @@ namespace NoemaCsExport
                     .Invoke(null, toks.Select(Arg).ToArray());
             if (fn == "SqlColumn.ctor" || fn == "SqlTable.ctor")
             {
-                var args0 = toks.Select(t => t == "l:" ? null : Arg(t)).ToArray();
+                var args0 = toks.Select(Arg).ToArray();
                 var colType0 = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
                 if (fn == "SqlColumn.ctor")
                     return colType0.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) }).Invoke(args0);
-                var listType = typeof(List<>).MakeGenericType(colType0);
-                args0[1] = Activator.CreateInstance(listType);
                 return asm.GetType("Quarry.SchemaGen.SqlTable", true)
                     .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0].Invoke(args0);
             }
@@ -279,6 +295,7 @@ namespace NoemaCsExport
                 case "M:System.FormatException.#ctor(System.String)": return "x:" + new FormatException((string)a[0]).GetType().Name;
                 case "F:System.StringSplitOptions.None": r = (int)StringSplitOptions.None; break;
                 case "F:System.StringSplitOptions.RemoveEmptyEntries": r = (int)StringSplitOptions.RemoveEmptyEntries; break;
+                case "OP:ImplicitWidening(System.Int32,System.Int64)": r = (long)(int)a[0]; break;
                 case "OP:LogicalNot(System.Boolean)": r = !(bool)a[0]; break;
                 case "OP:UnaryNegation(System.Int32)": r = unchecked(-(int)a[0]); break;
                 case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
