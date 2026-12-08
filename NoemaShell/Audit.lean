@@ -75,7 +75,8 @@ def sourceRoots : List (System.FilePath × Name) :=
      ("plugins/data/DataFormats", `DataFormats),
      ("plugins/python/PythonPlugin", `PythonPlugin),
      ("plugins/typescript/TypeScriptPlugin", `TypeScriptPlugin),
-     ("plugins/ghidra/GhidraPlugin", `GhidraPlugin)]
+     ("plugins/ghidra/GhidraPlugin", `GhidraPlugin),
+     ("plugins/csharp/CsharpExport", `CsharpExport)]
 
 structure Config where
   root : Name := `Noema
@@ -419,7 +420,7 @@ def run (args : List String) : IO UInt32 := do
   unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := cfg.root }, { module := `NoemaShell.AuditRoots }] {} (loadExts := true)
-  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `SqlDialect, `DataFormats, `PythonPlugin, `TypeScriptPlugin, `GhidraPlugin, cfg.root.getRoot]
+  let roots : List Name := [`Noema, `NynPlugin, `Codegen, `RustStore, `RustMir, `NynSyntax, `NynStore, `RustGraph, `SqlDialect, `DataFormats, `PythonPlugin, `TypeScriptPlugin, `GhidraPlugin, `CsharpExport, cfg.root.getRoot]
   let names := env.header.moduleNames
   let audited : Array Nat := (Array.range names.size).filter fun i => roots.contains names[i]!.getRoot
   let ctx : Ctx := { env, used := ← IO.mkRef {} }

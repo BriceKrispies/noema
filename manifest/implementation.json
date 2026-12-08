@@ -1908,6 +1908,6 @@
    "Toolchain trees: a tool object carries a hash manifest (path, size, sha256 per file) of the directory its binary needs; NoemaShell.Toolchain copies and verifies it once into the Noema toolchains folder under LOCALAPPDATA (<key> = manifest hash), grants it read+execute (never write) to the AppContainer through a private capability SID, and reuses it on later runs (a changed, missing or extra file is refused by name; only `noema toolchain stage --restage` repairs it); the binary runs in place from the staged tree; the .NET SDK is the first user (scripts/toolchain-dotnet.sh)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 290,
-  "exported_theorems": 2072,
-  "constants_audited": 48078}}
+  "modules_audited": 295,
+  "exported_theorems": 2073,
+  "constants_audited": 48456}}

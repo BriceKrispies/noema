@@ -1,0 +1,577 @@
+// The C# semantic exporter (WG-6542, layer 2 of the C# dialect).
+//
+// Usage: NoemaCsExport --root DIR --out FILE
+//   DIR  the corpus solution directory (corpus/dotnet): its projects are the export's compilations, in the order
+//        below. Each project's sources are its *.cs files outside bin/ and obj/, plus the files the SDK generated
+//        into its obj/ (global usings, assembly info), which the build has already written.
+//   FILE the export: NSEM version 1, tab-separated records, one per line, strings as lowercase hex (see
+//        plugins/csharp/CsharpExport/Model.lean for the decoder and the exact record shapes).
+//
+// The environment DOTNET_ROOT names the SDK installation; the framework's reference packs are read from it.
+// The compilations reference the framework reference packs and every assembly the build left in this program's
+// output folder (the projects it references, with their package dependencies), except the one being compiled.
+// Generators are run here, on the compilation, exactly as the SDK runs analyzers: SchemaGen (the one generator of
+// the solution) gets db/schema.sql as its additional text; its output is part of the compilation and is recorded
+// with the generator's name and its input.
+//
+// Nothing is written but the output file. Output is deterministic: no clock, no random order, sorted paths.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
+
+namespace NoemaCsExport
+{
+    internal sealed class SchemaText : AdditionalText
+    {
+        private readonly string _path;
+        private readonly SourceText _text;
+        public SchemaText(string path)
+        {
+            _path = path;
+            _text = SourceText.From(File.ReadAllText(path, Encoding.UTF8), Encoding.UTF8);
+        }
+        public override string Path => _path;
+        public override SourceText GetText(CancellationToken cancellationToken = default) => _text;
+    }
+
+    internal static class Program
+    {
+        // The solution's projects in dependency order; the generator runs on the one that uses it.
+        private static readonly string[] Projects = { "Quarry.Abstractions", "Quarry.SchemaGen", "Quarry.Rules", "Quarry.Service" };
+        private const string GeneratedUsing = "Quarry.Service";
+
+        private static readonly HashSet<OperationKind> Supported = new HashSet<OperationKind>
+        {
+            OperationKind.Literal, OperationKind.LocalReference, OperationKind.ParameterReference,
+            OperationKind.FieldReference, OperationKind.PropertyReference, OperationKind.Invocation,
+            OperationKind.ObjectCreation, OperationKind.Binary, OperationKind.Unary, OperationKind.Conversion,
+            OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.Return,
+            OperationKind.Block, OperationKind.ExpressionStatement, OperationKind.VariableDeclarationGroup,
+            OperationKind.VariableDeclaration, OperationKind.VariableDeclarator, OperationKind.Conditional,
+            OperationKind.Coalesce, OperationKind.ArrayCreation, OperationKind.ArrayElementReference,
+            OperationKind.Await, OperationKind.Throw, OperationKind.Loop,
+            OperationKind.Argument, OperationKind.ArrayInitializer, OperationKind.Tuple,
+            OperationKind.InstanceReference, OperationKind.MethodBody, OperationKind.ConstructorBody,
+            OperationKind.Interpolation, OperationKind.InterpolatedString, OperationKind.Branch,
+            OperationKind.IsType, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.Empty,
+        };
+
+        // Any failure is also written beside the export (FILE.err): the sandbox returns no stdout or stderr of a
+        // build step, so a failing export would otherwise be silent.
+        private static int Main(string[] args)
+        {
+            try
+            {
+                return Run(args);
+            }
+            catch (Exception e)
+            {
+                for (int i = 0; i + 1 < args.Length; i++)
+                    if (args[i] == "--out") File.WriteAllText(args[i + 1] + ".err", e.ToString());
+                return 3;
+            }
+        }
+
+        private static int Run(string[] args)
+        {
+            // --agree CASES --agree-out OUT: the oracle of the layer-3 agreement (WG-6542). Runs ClrType of
+            // Quarry.SchemaGen (private, reached by reflection) on each recorded case and writes the outputs.
+            if (Array.IndexOf(args, "--agree") >= 0)
+                return Agree(args[Array.IndexOf(args, "--agree") + 1], args[Array.IndexOf(args, "--agree-out") + 1]);
+            string root = null, outFile = null;
+            for (int i = 0; i + 1 < args.Length; i++)
+            {
+                if (args[i] == "--root") root = args[++i];
+                else if (args[i] == "--out") outFile = args[++i];
+            }
+            if (outFile == null)
+            {
+                Console.Error.WriteLine("usage: NoemaCsExport [--root DIR] --out FILE");
+                return 2;
+            }
+            // without --root, the corpus solution directory is found above this program's output folder: the
+            // work directory holds corpus/dotnet beside plugins/
+            root ??= FindCorpus(AppContext.BaseDirectory);
+            if (root == null)
+            {
+                Console.Error.WriteLine("corpus/dotnet not found above " + AppContext.BaseDirectory);
+                return 2;
+            }
+            var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+            if (string.IsNullOrEmpty(dotnetRoot))
+            {
+                Console.Error.WriteLine("DOTNET_ROOT is not set");
+                return 2;
+            }
+            var refDirs = new List<string>
+            {
+                Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref", FrameworkVersion(dotnetRoot), "ref", "net10.0"),
+                Path.Combine(dotnetRoot, "packs", "Microsoft.AspNetCore.App.Ref", FrameworkVersion(dotnetRoot), "ref", "net10.0"),
+            };
+            foreach (var d in refDirs)
+                if (!Directory.Exists(d)) { Console.Error.WriteLine("missing reference pack: " + d); return 2; }
+
+            var self = Assembly.GetExecutingAssembly().GetName().Name;
+            var outDir = AppContext.BaseDirectory;
+            var builtRefs = Directory.GetFiles(outDir, "*.dll").ToList();
+
+            var sb = new StringBuilder();
+            sb.Append("nsem\t1\n");
+            var schema = Path.Combine(root, "..", "db", "schema.sql");
+            foreach (var name in Projects)
+            {
+                var projDir = Path.Combine(root, name);
+                var refs = new List<MetadataReference>();
+                foreach (var d in refDirs)
+                    foreach (var dll in Directory.GetFiles(d, "*.dll").OrderBy(x => x, StringComparer.Ordinal))
+                        refs.Add(MetadataReference.CreateFromFile(dll));
+                foreach (var dll in builtRefs.OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    var asm = Path.GetFileNameWithoutExtension(dll);
+                    if (asm == name || asm == self || asm.StartsWith("NoemaCsExport", StringComparison.Ordinal)) continue;
+                    if (!IsManagedAssembly(dll)) continue;
+                    refs.Add(MetadataReference.CreateFromFile(dll));
+                }
+                ExportProject(sb, name, projDir, refs, name == GeneratedUsing ? schema : null);
+            }
+            File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(sb.ToString()));
+            Console.WriteLine("exported " + outFile);
+            return 0;
+        }
+
+        /// <summary>
+        /// The cases: `id TAB sqlType(hex) TAB nullable(0|1)` per line. The outputs: `id TAB str TAB hex` (the
+        /// function's string) or `id TAB fail TAB hex(exception type)`.
+        /// </summary>
+        private static int Agree(string casesPath, string outPath)
+        {
+            var asm = Assembly.Load("Quarry.SchemaGen");
+            var colType = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
+            var ctor = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) });
+            var clr = asm.GetType("Quarry.SchemaGen.SchemaGenerator", true)
+                .GetMethod("ClrType", BindingFlags.NonPublic | BindingFlags.Static);
+            var sb = new StringBuilder();
+            foreach (var line in File.ReadAllLines(casesPath))
+            {
+                if (line.Length == 0) continue;
+                var f = line.Split('\t');
+                var sqlType = Encoding.UTF8.GetString(Convert.FromHexString(f[1]));
+                var col = ctor.Invoke(new object[] { "c", sqlType, f[2] == "1" });
+                try
+                {
+                    var r = (string)clr.Invoke(null, new[] { col });
+                    sb.Append(f[0]).Append("\tstr\t").Append(Hex(r)).Append('\n');
+                }
+                catch (TargetInvocationException e)
+                {
+                    sb.Append(f[0]).Append("\tfail\t").Append(Hex(e.InnerException?.GetType().Name ?? "?")).Append('\n');
+                }
+            }
+            File.WriteAllBytes(outPath, new UTF8Encoding(false).GetBytes(sb.ToString()));
+            Console.WriteLine("agreed " + outPath);
+            return 0;
+        }
+
+        private static string FindCorpus(string start)
+        {
+            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+            {
+                var candidate = Path.Combine(d.FullName, "corpus", "dotnet");
+                if (File.Exists(Path.Combine(candidate, "Quarry.sln"))) return candidate;
+            }
+            return null;
+        }
+
+        private static string FrameworkVersion(string dotnetRoot)
+        {
+            // the runtime the SDK runs on (shared/Microsoft.NETCore.App/<v>); the reference pack has the same version
+            var dir = Path.Combine(dotnetRoot, "shared", "Microsoft.NETCore.App");
+            return Directory.GetDirectories(dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).Last();
+        }
+
+        private static bool IsManagedAssembly(string path)
+        {
+            try
+            {
+                using var fs = File.OpenRead(path);
+                using var pe = new System.Reflection.PortableExecutable.PEReader(fs);
+                return pe.HasMetadata;
+            }
+            catch (BadImageFormatException) { return false; }
+        }
+
+        private static string Hex(string s) => string.IsNullOrEmpty(s) ? "" : Convert.ToHexString(Encoding.UTF8.GetBytes(s)).ToLowerInvariant();
+
+        private static string Sha256Hex(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
+
+        private static string Rel(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+        private static void ExportProject(StringBuilder sb, string name, string projDir, List<MetadataReference> refs, string schemaPath)
+        {
+            var root = Path.GetDirectoryName(projDir);
+            var sources = new List<(string rel, string full, string kind)>();
+            foreach (var f in Directory.GetFiles(projDir, "*.cs", SearchOption.AllDirectories))
+            {
+                var rel = Rel(Path.GetDirectoryName(projDir), f);
+                var inside = rel.Split('/');
+                if (inside.Length > 1 && (inside[1] == "bin" || inside[1] == "obj"))
+                {
+                    // the SDK's own generated sources of the build (not the generator's output): global usings, assembly info
+                    if (inside[1] == "obj" && (f.EndsWith(".GlobalUsings.g.cs") || f.EndsWith(".AssemblyInfo.cs") || f.EndsWith(".AssemblyAttributes.cs")))
+                        sources.Add((rel, f, "sdk"));
+                    continue;
+                }
+                sources.Add((rel, f, "src"));
+            }
+            sources = sources.OrderBy(s => s.rel, StringComparer.Ordinal).ToList();
+
+            var parseOpts = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose);
+            var trees = new List<SyntaxTree>();
+            foreach (var s in sources)
+                trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(s.full, Encoding.UTF8), parseOpts, path: s.rel));
+
+            var opts = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,
+                allowUnsafe: true, checkOverflow: false);
+            var compilation = CSharpCompilation.Create(name, trees, refs, opts);
+
+            var generatedFiles = new List<(string hint, string gen, string input, string text)>();
+            if (schemaPath != null)
+            {
+                var gen = new Quarry.SchemaGen.SchemaGenerator();
+                var driver = CSharpGeneratorDriver.Create(
+                    ImmutableArray.Create<ISourceGenerator>(gen.AsSourceGenerator()),
+                    additionalTexts: ImmutableArray.Create<AdditionalText>(new SchemaText(schemaPath)),
+                    parseOptions: parseOpts);
+                driver = (CSharpGeneratorDriver)driver.RunGeneratorsAndUpdateCompilation(compilation, out var outComp, out var diags);
+                compilation = (CSharpCompilation)outComp;
+                foreach (var r in driver.GetRunResult().Results)
+                    foreach (var g in r.GeneratedSources)
+                        generatedFiles.Add((g.HintName, gen.GetType().FullName, "schema.sql", g.SourceText.ToString()));
+            }
+
+            var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToList();
+            foreach (var e in errors.Take(20)) Console.Error.WriteLine(name + ": " + e);
+
+            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count).Append('\n');
+            foreach (var s in sources)
+            {
+                var bytes = File.ReadAllBytes(s.full);
+                sb.Append("file\t").Append(Hex(s.rel)).Append('\t').Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes))
+                  .Append('\t').Append(s.kind).Append("\t-\t-\n");
+            }
+            foreach (var g in generatedFiles.OrderBy(g => g.hint, StringComparer.Ordinal))
+            {
+                var bytes = Encoding.UTF8.GetBytes(g.text);
+                sb.Append("file\t").Append(Hex("generated/" + g.hint)).Append('\t').Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes))
+                  .Append("\tgen\t").Append(Hex(g.gen)).Append('\t').Append(Hex(g.input)).Append('\n');
+            }
+
+            var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            void Count(string key) { census.TryGetValue(key, out var n); census[key] = n + 1; }
+
+            foreach (var tree in compilation.SyntaxTrees)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                var rel = tree.FilePath;
+                var root0 = tree.GetRoot();
+                var isGenerated = generatedFiles.Any(g => "generated/" + g.hint == rel) || rel.StartsWith("generated/", StringComparison.Ordinal);
+                foreach (var node in root0.DescendantNodes())
+                {
+                    switch (node)
+                    {
+                        case BaseTypeDeclarationSyntax t:
+                        {
+                            var sym = model.GetDeclaredSymbol(t) as INamedTypeSymbol;
+                            if (sym == null) break;
+                            var doc = DocId(sym);
+                            var baseT = sym.BaseType?.ToDisplayString() ?? "-";
+                            Count("type." + sym.TypeKind);
+                            sb.Append("type\t").Append(Hex(doc)).Append('\t').Append(sym.TypeKind).Append('\t')
+                              .Append(Hex(sym.ToDisplayString())).Append('\t').Append(Hex(baseT)).Append('\t')
+                              .Append(Hex(rel)).Append('\t').Append(Span(t)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                            break;
+                        }
+                        case BaseMethodDeclarationSyntax m:
+                        {
+                            var sym = model.GetDeclaredSymbol(m) as IMethodSymbol;
+                            if (sym == null) break;
+                            ExportMember(sb, model, m, sym, rel, isGenerated, census, Count);
+                            break;
+                        }
+                        case LocalFunctionStatementSyntax lf:
+                        {
+                            var sym = model.GetDeclaredSymbol(lf) as IMethodSymbol;
+                            if (sym == null) break;
+                            ExportMember(sb, model, lf, sym, rel, isGenerated, census, Count);
+                            break;
+                        }
+                        case VariableDeclaratorSyntax vd:
+                        {
+                            // constant values (WG-6542): a const field, or a static readonly field whose initialiser
+                            // is a compile-time constant. The value is the invariant text; the field type says how to read it.
+                            if (!(vd.Parent is VariableDeclarationSyntax vdecl && vdecl.Parent is FieldDeclarationSyntax)) break;
+                            var fs = model.GetDeclaredSymbol(vd) as IFieldSymbol;
+                            if (fs == null) break;
+                            string kind = fs.IsConst ? "const"
+                                : (fs.IsStatic && fs.IsReadOnly && vd.Initializer != null) ? "static-readonly" : null;
+                            if (kind == null) break;
+                            var cv = fs.IsConst ? fs.ConstantValue
+                                : model.GetConstantValue(vd.Initializer.Value).Value;
+                            if (cv == null) break;
+                            var text = cv is IFormattable fmt ? fmt.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : cv.ToString();
+                            sb.Append("const\t").Append(Hex(DocId(fs))).Append('\t').Append(kind).Append('\t')
+                              .Append(Hex(fs.Type.ToDisplayString())).Append('\t').Append(Hex(text)).Append('\t')
+                              .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                            break;
+                        }
+                        case PropertyDeclarationSyntax p:
+                        {
+                            var sym = model.GetDeclaredSymbol(p) as IPropertySymbol;
+                            if (sym == null) break;
+                            Count("member.property");
+                            sb.Append("member\t").Append(Hex(DocId(sym))).Append('\t').Append(Hex(DocId(sym.ContainingSymbol)))
+                              .Append("\tproperty\t").Append(Hex(sym.Name)).Append('\t').Append(Hex(sym.Type.ToDisplayString()))
+                              .Append("\t0\t").Append(Hex(string.Join(",", Attrs(sym)))).Append('\t').Append(Hex(rel)).Append('\t')
+                              .Append(Span(p)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // SQL text (WG-6542): the string arguments of calls to SQL sinks (Dapper's Query and Execute families, and
+            // SqliteCommand's constructor). A constant string is its value; an interpolated string is its text with the
+            // constant holes filled in, and each other hole is named (`{?}`, unresolved). A string that is not a
+            // constant is recorded as dynamic, with its expression.
+            foreach (var tree in compilation.SyntaxTrees)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                var rel = tree.FilePath;
+                foreach (var node in tree.GetRoot().DescendantNodes())
+                {
+                    string sink = SqlSink(model, node);
+                    if (sink == null) continue;
+                    var argList = node is InvocationExpressionSyntax inv ? inv.ArgumentList.Arguments
+                        : ((ObjectCreationExpressionSyntax)node).ArgumentList?.Arguments;
+                    if (argList == null) continue;
+                    foreach (var arg in argList)
+                    {
+                        var e = arg.Expression;
+                        var stype = model.GetTypeInfo(e).Type;
+                        if (stype == null || stype.SpecialType != SpecialType.System_String) continue;
+                        var (kind, text, unresolved, holes) = FoldSqlText(model, e);
+                        sb.Append("text\t").Append(Hex(OwnerDoc(model, e))).Append('\t').Append(Hex(rel)).Append('\t')
+                          .Append(Span(e)).Append('\t').Append(kind).Append('\t').Append(Hex(sink)).Append('\t')
+                          .Append(unresolved).Append('\t').Append(Hex(holes)).Append('\t').Append(Hex(text)).Append('\n');
+                    }
+                }
+            }
+
+            foreach (var kv in census)
+                sb.Append("census\t").Append(Hex(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
+        }
+
+        private static string IsGenFlag(bool g) => g ? "1" : "0";
+
+        private static void ExportMember(StringBuilder sb, SemanticModel model, SyntaxNode decl, IMethodSymbol sym, string rel,
+            bool isGenerated, SortedDictionary<string, int> census, Action<string> count)
+        {
+            var doc = DocId(sym);
+            var kind = sym.MethodKind == MethodKind.Constructor ? "ctor" : "method";
+            count("member." + kind);
+            bool isExtern = sym.IsExtern;
+            var attrs = Attrs(sym);
+            sb.Append("member\t").Append(Hex(doc)).Append('\t').Append(Hex(DocId(sym.ContainingSymbol)))
+              .Append('\t').Append(kind).Append('\t').Append(Hex(sym.Name)).Append('\t').Append(Hex(sym.ReturnType.ToDisplayString()))
+              .Append('\t').Append(isExtern ? "1" : "0").Append('\t').Append(Hex(string.Join(",", attrs))).Append('\t')
+              .Append(Hex(rel)).Append('\t').Append(Span(decl)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+
+            foreach (var a in attrs)
+                if (a == "System.Runtime.InteropServices.DllImportAttribute" || a == "System.Runtime.InteropServices.LibraryImportAttribute")
+                    Effect(sb, doc, "pinvoke", a, rel, decl, count);
+            if (isExtern && !attrs.Any(a => a.Contains("DllImport") || a.Contains("LibraryImport")))
+                Effect(sb, doc, "pinvoke", "extern", rel, decl, count);
+
+            var body = model.GetOperation(decl);
+            if (body == null) return;
+            int idx = 0;
+            Walk(sb, body, doc, -1, ref idx, rel, census, count);
+        }
+
+        private static void Walk(StringBuilder sb, IOperation op, string owner, int parent, ref int idx, string fileRel,
+            SortedDictionary<string, int> census, Action<string> count)
+        {
+            int me = idx++;
+            var kind = op.Kind.ToString();
+            count("op." + kind);
+            string cls;
+            string extra = "";
+            var file = op.Syntax?.SyntaxTree?.FilePath ?? fileRel;
+            var span = op.Syntax == null ? "0\t0\t0\t0" : LineSpan(op.Syntax);
+
+            // dynamic and reflection effects: recorded, not refused
+            if (op.Type != null && op.Type.TypeKind == TypeKind.Dynamic) Effect(sb, owner, "dynamic", kind, file, op.Syntax, count, span);
+            switch (op)
+            {
+                case IInvocationOperation inv:
+                {
+                    var target = inv.TargetMethod;
+                    extra = DocId(target);
+                    var ns = target.ContainingNamespace?.ToDisplayString() ?? "";
+                    var ct = target.ContainingType?.ToDisplayString() ?? "";
+                    if (ns.StartsWith("System.Reflection", StringComparison.Ordinal) || ct == "System.Type" || ct == "System.Activator")
+                        Effect(sb, owner, "reflection", extra, file, op.Syntax, count, span);
+                    if (target.Name == "Compile" && (ct.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) || ct.StartsWith("System.Linq.Expressions.Expression<", StringComparison.Ordinal)))
+                        Effect(sb, owner, "expression-compile", extra, file, op.Syntax, count, span);
+                    break;
+                }
+                case IDynamicInvocationOperation:
+                case IDynamicMemberReferenceOperation:
+                case IDynamicIndexerAccessOperation:
+                case IDynamicObjectCreationOperation:
+                    break;
+                case IObjectCreationOperation oc:
+                    extra = oc.Constructor == null ? "-" : DocId(oc.Constructor);
+                    break;
+                case ILiteralOperation lit:
+                    extra = lit.ConstantValue.HasValue && lit.ConstantValue.Value is string s ? s : "";  // hexed once, at the field
+                    break;
+                case IPropertyReferenceOperation pr:
+                {
+                    var ns = pr.Property.ContainingNamespace?.ToDisplayString() ?? "";
+                    if (ns.StartsWith("System.Reflection", StringComparison.Ordinal))
+                        Effect(sb, owner, "reflection", DocId(pr.Property), file, op.Syntax, count, span);
+                    extra = DocId(pr.Property);
+                    break;
+                }
+            }
+
+            // a dynamic operation is an effect, the others are named refusals when no rule covers them
+            bool dynamicOp = op.Kind.ToString().StartsWith("Dynamic", StringComparison.Ordinal);
+            if (dynamicOp) cls = "effect";
+            else if (Supported.Contains(op.Kind)) cls = "supported";
+            else cls = "refused";
+            if (cls == "refused")
+            {
+                count("refusal.op:" + kind);
+                sb.Append("refusal\t").Append(Hex(owner)).Append('\t').Append(Hex("op:" + kind)).Append('\t').Append(Hex(file))
+                  .Append('\t').Append(span).Append('\n');
+            }
+            count("class." + cls);
+            sb.Append("body\t").Append(Hex(owner)).Append('\t').Append(me).Append('\t').Append(parent < 0 ? "-" : parent.ToString())
+              .Append('\t').Append(kind).Append('\t').Append(Hex(op.Type?.ToDisplayString() ?? "-")).Append('\t').Append(cls)
+              .Append('\t').Append(Hex(file)).Append('\t').Append(span).Append('\t').Append(Hex(extra)).Append('\n');
+
+            foreach (var child in op.ChildOperations)
+                Walk(sb, child, owner, me, ref idx, fileRel, census, count);
+        }
+
+        private static void Effect(StringBuilder sb, string owner, string kind, string detail, string file, SyntaxNode syntax,
+            Action<string> count, string span = null)
+        {
+            count("effect." + kind);
+            span ??= syntax == null ? "0\t0\t0\t0" : LineSpan(syntax);
+            sb.Append("effect\t").Append(Hex(owner)).Append('\t').Append(kind).Append('\t').Append(Hex(detail)).Append('\t')
+              .Append(Hex(file)).Append('\t').Append(span).Append('\n');
+        }
+
+        private static string DocId(ISymbol s)
+        {
+            if (s == null) return "-";
+            return s.GetDocumentationCommentId() ?? ("?" + s.ToDisplayString());
+        }
+
+        private static IEnumerable<string> Attrs(ISymbol s) =>
+            s.GetAttributes().Select(a => a.AttributeClass?.ToDisplayString() ?? "?").OrderBy(x => x, StringComparer.Ordinal);
+
+        private static string Span(SyntaxNode n) => LineSpan(n);
+
+        private static readonly HashSet<string> SqlSinkMethods = new HashSet<string>
+        {
+            "Query", "QueryAsync", "QueryFirst", "QueryFirstAsync", "QueryFirstOrDefault", "QueryFirstOrDefaultAsync",
+            "QuerySingle", "QuerySingleAsync", "QuerySingleOrDefault", "QuerySingleOrDefaultAsync",
+            "Execute", "ExecuteAsync", "ExecuteScalar", "ExecuteScalarAsync", "ExecuteReader", "ExecuteReaderAsync",
+        };
+
+        /// <summary>The name of the SQL sink a node calls (`Type.Method`, `SqliteCommand.ctor`), or null.</summary>
+        private static string SqlSink(SemanticModel model, SyntaxNode node)
+        {
+            if (node is InvocationExpressionSyntax inv)
+            {
+                var m = model.GetSymbolInfo(inv).Symbol as IMethodSymbol;
+                if (m == null || !SqlSinkMethods.Contains(m.Name)) return null;
+                return m.ContainingType.Name + "." + m.Name;
+            }
+            if (node is ObjectCreationExpressionSyntax oc)
+            {
+                var t = model.GetTypeInfo(oc).Type;
+                return t != null && t.Name == "SqliteCommand" ? "SqliteCommand.ctor" : null;
+            }
+            return null;
+        }
+
+        /// <summary>The text of a string expression: (kind, text, unresolved holes, the holes' expressions).</summary>
+        private static (string kind, string text, int unresolved, string holes) FoldSqlText(SemanticModel model, ExpressionSyntax e)
+        {
+            var cv = model.GetConstantValue(e);
+            if (cv.HasValue && cv.Value is string s)
+                return (e is LiteralExpressionSyntax ? "literal" : "constant", s, 0, "");
+            if (e is InterpolatedStringExpressionSyntax ise)
+            {
+                var text = new StringBuilder();
+                int unresolved = 0;
+                var holes = new List<string>();
+                foreach (var c in ise.Contents)
+                {
+                    if (c is InterpolatedStringTextSyntax t) text.Append(t.TextToken.ValueText);
+                    else if (c is InterpolationSyntax ip)
+                    {
+                        var hv = model.GetConstantValue(ip.Expression);
+                        if (hv.HasValue && hv.Value != null && ip.FormatClause == null && ip.AlignmentClause == null)
+                            text.Append(Convert.ToString(hv.Value, System.Globalization.CultureInfo.InvariantCulture));
+                        else
+                        {
+                            unresolved++;
+                            text.Append("{?}");
+                            holes.Add(ip.Expression.ToString());
+                        }
+                    }
+                }
+                return ("interpolated", text.ToString(), unresolved, string.Join(";", holes));
+            }
+            return ("dynamic", "", 1, e.ToString());
+        }
+
+        /// <summary>The documentation id of the member (or type) an expression is written in, or empty.</summary>
+        private static string OwnerDoc(SemanticModel model, SyntaxNode n)
+        {
+            var a = n.Ancestors().FirstOrDefault(x => x is BaseMethodDeclarationSyntax || x is PropertyDeclarationSyntax
+                || x is VariableDeclaratorSyntax || x is BaseTypeDeclarationSyntax);
+            ISymbol sym = null;
+            if (a is BaseMethodDeclarationSyntax m) sym = model.GetDeclaredSymbol(m);
+            else if (a is PropertyDeclarationSyntax p) sym = model.GetDeclaredSymbol(p);
+            else if (a is VariableDeclaratorSyntax v) sym = model.GetDeclaredSymbol(v);
+            else if (a is BaseTypeDeclarationSyntax t) sym = model.GetDeclaredSymbol(t);
+            return sym == null ? "" : DocId(sym);
+        }
+
+        private static string LineSpan(SyntaxNode n)
+        {
+            var ls = n.GetLocation().GetLineSpan();
+            return $"{ls.StartLinePosition.Line + 1}\t{ls.StartLinePosition.Character + 1}\t{ls.EndLinePosition.Line + 1}\t{ls.EndLinePosition.Character + 1}";
+        }
+
+        private static string LineSpan(IOperation op) => LineSpan(op.Syntax);
+    }
+}

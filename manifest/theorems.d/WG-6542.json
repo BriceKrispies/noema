@@ -1,0 +1,9 @@
+[{"status": "proven",
+  "statement":
+  "∀ {motive : CsharpExport.Layer3.Expr → Sort u} (t : CsharpExport.Layer3.Expr) (F_1 : (t : CsharpExport.Layer3.Expr) → CsharpExport.Layer3.Expr.below t → motive t), CsharpExport.Layer3.Expr.brecOn t F_1 = F_1 t (CsharpExport.Layer3.Expr.brecOn.go t F_1).2",
+  "module": "CsharpExport.Layer3",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over Expr (evalE; WG-6542). It records the definition's unfolding and claims nothing else.",
+  "id": "CsharpExport.Layer3.Expr.brecOn.eq",
+  "depends_on": [],
+  "assumptions": []}]

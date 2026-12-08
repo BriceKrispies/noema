@@ -587,3 +587,15 @@ lean_exe noemaghidra where
   srcDir := "plugins/ghidra"
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The C# semantic export (WG-6542): the decoder, the census and the layer-2 dialect `csharp-roslyn`, over the
+Roslyn export written by `plugins/csharp/exporter`. Plugin material, never imported by `Noema`. -/
+lean_lib CsharpExport where
+  srcDir := "plugins/csharp"
+  globs := #[.submodules `CsharpExport]
+
+/-- Checks and reads a C# semantic export (WG-6542). -/
+lean_exe noemacsharp where
+  exeName := "noema-csharp"
+  root := `CsharpMain
+  srcDir := "plugins/csharp"

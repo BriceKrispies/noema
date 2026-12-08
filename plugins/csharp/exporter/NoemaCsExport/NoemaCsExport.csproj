@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The semantic exporter of the C# layer-2 dialect (WG-6542). It is built together with the Quarry solution, whose
+    projects it references, so that one run builds the solution (the SDK's own outputs: the built assemblies, the
+    global usings and the other files the SDK generates) and exports the bound model of every project.
+    Pinned: Microsoft.CodeAnalysis.CSharp 4.11.0 (corpus/CONTRACT.md).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>NoemaCsExport</AssemblyName>
+    <RootNamespace>NoemaCsExport</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+  </ItemGroup>
+
+  <!--
+    Publish step for the sandbox (WG-6542). The build (msbuild -t:Build) copies the files the export needs
+    into the paths named by NoemaPublishOut (semicolon-separated, in the order of NoemaPublish below). The export
+    is a second tool run that loads them: it is not started from this build.
+  -->
+  <ItemGroup>
+    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll" />
+  </ItemGroup>
+
+  <Target Name="NoemaPublish" AfterTargets="Build" Condition="'$(NoemaPublishOut)' != ''">
+    <ItemGroup>
+      <NoemaPublishSrc Include="@(NoemaPublish->'$(TargetDir)%(Identity)')" />
+      <NoemaPublishDst Include="$(NoemaPublishOut)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NoemaPublishSrc)" DestinationFiles="@(NoemaPublishDst)" SkipUnchangedFiles="false" />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Abstractions\Quarry.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Rules\Quarry.Rules.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
+    <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
+  </ItemGroup>
+
+</Project>
