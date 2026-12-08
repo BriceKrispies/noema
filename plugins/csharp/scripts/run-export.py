@@ -15,6 +15,7 @@ import json, os, shutil, subprocess, sys
 
 NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "corpus/dotnet"]
+CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "models.cases.tsv")]
 EXTRA = ["corpus/db/schema.sql"]
 TOOLS = "out/csharp/tools.jsonl"
 REV = 2
@@ -90,15 +91,20 @@ def main():
     shutil.copyfile(o["blob"], out)
     print("wrote", out, o["sha256"], o["size"])
 
-    # 3. the agreement (WG-6542): ClrType run by the built program on the recorded cases; the outputs come back as a blob
-    cases = "plugins/csharp/agreement/ClrType.cases.tsv"
-    agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
-    agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
-    (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
-                                    ["out/exporter/NoemaCsExport.dll", cases, "out/ClrType.outputs.tsv"], agree_inputs)])
-    check("agree", agree)
-    a = [x for x in agree["outputs"] if x["path"].endswith("ClrType.outputs.tsv")][0]
-    shutil.copyfile(a["blob"], "out/csharp/ClrType.outputs.tsv")
-    print("wrote out/csharp/ClrType.outputs.tsv", a["sha256"], a["size"])
+    # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
+    # library models); the outputs come back as a blob and are copied next to the cases
+    for cases in CASES:
+        agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
+        agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
+        name = os.path.basename(cases).replace(".cases.tsv", "")
+        outp = f"out/{name}.outputs.tsv"
+        (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
+                                        ["out/exporter/NoemaCsExport.dll", cases, outp], agree_inputs)])
+        check("agree " + name, agree)
+        a = [x for x in agree["outputs"] if x["path"].endswith(os.path.basename(outp))][0]
+        os.makedirs("out/csharp", exist_ok=True)
+        shutil.copyfile(a["blob"], f"out/csharp/{name}.outputs.tsv")
+        print("wrote out/csharp/" + name + ".outputs.tsv", a["sha256"], a["size"])
+
 
 main()

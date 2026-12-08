@@ -27,6 +27,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Globalization;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
@@ -63,7 +64,8 @@ namespace NoemaCsExport
             OperationKind.Await, OperationKind.Throw, OperationKind.Loop,
             OperationKind.Argument, OperationKind.ArrayInitializer, OperationKind.Tuple,
             OperationKind.InstanceReference, OperationKind.MethodBody, OperationKind.ConstructorBody,
-            OperationKind.Interpolation, OperationKind.InterpolatedString, OperationKind.Branch,
+            OperationKind.Interpolation, OperationKind.InterpolatedString, OperationKind.Branch, OperationKind.Increment, OperationKind.Decrement, OperationKind.VariableInitializer,
+            OperationKind.Switch, OperationKind.SwitchCase, OperationKind.CaseClause,
             OperationKind.IsType, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.Empty,
         };
 
@@ -151,36 +153,111 @@ namespace NoemaCsExport
         }
 
         /// <summary>
-        /// The cases: `id TAB sqlType(hex) TAB nullable(0|1)` per line. The outputs: `id TAB str TAB hex` (the
-        /// function's string) or `id TAB fail TAB hex(exception type)`.
+        /// The layer-3 oracle (WG-6542). A cases file is named for its function (`ToPascal.cases.tsv`, run by
+        /// reflection in the pinned runtime) or is `models.cases.tsv` (the library models, one per line by name).
+        /// Each line: `id TAB arg TAB arg ...`; an argument is `s:HEX` (a UTF-8 string), `i:N` (int), `c:N` (a
+        /// UTF-16 code unit), `b:0|1` (bool) or `a:N,N,...` (char[]). Each output line is `id TAB result`: `s:HEX`,
+        /// `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), or `x:TypeName` when the call threw.
         /// </summary>
         private static int Agree(string casesPath, string outPath)
         {
+            var name = Path.GetFileName(casesPath);
             var asm = Assembly.Load("Quarry.SchemaGen");
-            var colType = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
-            var ctor = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) });
-            var clr = asm.GetType("Quarry.SchemaGen.SchemaGenerator", true)
-                .GetMethod("ClrType", BindingFlags.NonPublic | BindingFlags.Static);
             var sb = new StringBuilder();
             foreach (var line in File.ReadAllLines(casesPath))
             {
                 if (line.Length == 0) continue;
-                var f = line.Split('\t');
-                var sqlType = Encoding.UTF8.GetString(Convert.FromHexString(f[1]));
-                var col = ctor.Invoke(new object[] { "c", sqlType, f[2] == "1" });
+                var f = line.Split('	');
+                string result;
                 try
                 {
-                    var r = (string)clr.Invoke(null, new[] { col });
-                    sb.Append(f[0]).Append("\tstr\t").Append(Hex(r)).Append('\n');
+                    result = name == "models.cases.tsv" ? Model(f[1], f.Skip(2).ToArray()) : Enc(Call(asm, name.Substring(0, name.IndexOf(".cases.tsv", StringComparison.Ordinal)), f.Skip(1).ToArray()));
                 }
                 catch (TargetInvocationException e)
                 {
-                    sb.Append(f[0]).Append("\tfail\t").Append(Hex(e.InnerException?.GetType().Name ?? "?")).Append('\n');
+                    result = "x:" + e.InnerException?.GetType().Name;
                 }
+                catch (Exception e)
+                {
+                    result = "x:" + e.GetType().Name;
+                }
+                sb.Append(f[0]).Append('	').Append(result).Append('\n');
             }
             File.WriteAllBytes(outPath, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("agreed " + outPath);
             return 0;
+        }
+
+        private static object Arg(string tok)
+        {
+            var v = tok.Substring(2);
+            switch (tok[0])
+            {
+                case 's': return Encoding.UTF8.GetString(Convert.FromHexString(v));
+                case 'i': return int.Parse(v, CultureInfo.InvariantCulture);
+                case 'c': return (char)int.Parse(v, CultureInfo.InvariantCulture);
+                case 'b': return v == "1";
+                case 'a': return v.Length == 0 ? new char[0] : v.Split(',').Select(x => (char)int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+                default: throw new FormatException("argument " + tok);
+            }
+        }
+
+        private static string Enc(object r)
+        {
+            switch (r)
+            {
+                case string s: return "s:" + Hex(s);
+                case char c: return "c:" + ((int)c).ToString(CultureInfo.InvariantCulture);
+                case int i: return "i:" + i.ToString(CultureInfo.InvariantCulture);
+                case bool b: return "b:" + (b ? "1" : "0");
+                case string[] arr: return "as:" + string.Join(",", arr.Select(Hex));
+                default: return "n:";
+            }
+        }
+
+        /// <summary>Calls a translated function of Quarry.SchemaGen by reflection (private members are reached).</summary>
+        private static object Call(Assembly asm, string fn, string[] toks)
+        {
+            var args = toks.Select(Arg).ToArray();
+            if (fn == "ClrType")
+            {
+                var colType = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
+                var col = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) })
+                    .Invoke(new object[] { "c", args[0], args[1] });
+                return asm.GetType("Quarry.SchemaGen.SchemaGenerator", true)
+                    .GetMethod("ClrType", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new[] { col });
+            }
+            var type = asm.GetType(fn == "ReadBalanced" ? "Quarry.SchemaGen.SqlTableParser" : "Quarry.SchemaGen.SchemaGenerator", true);
+            return type.GetMethod(fn, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static).Invoke(null, args);
+        }
+
+        /// <summary>The library models: the .NET results of the members the translation models (WG-6542).</summary>
+        private static string Model(string name, string[] toks)
+        {
+            var a = toks.Select(Arg).ToArray();
+            object r;
+            switch (name)
+            {
+                case "P:System.String.Length": r = ((string)a[0]).Length; break;
+                case "P:System.String.Chars(System.Int32)": r = ((string)a[0])[(int)a[1]]; break;
+                case "M:System.String.Substring(System.Int32,System.Int32)": r = ((string)a[0]).Substring((int)a[1], (int)a[2]); break;
+                case "M:System.String.Split(System.Char[],System.StringSplitOptions)":
+                    r = ((string)a[0]).Split((char[])a[1], (StringSplitOptions)(int)a[2]); break;
+                case "M:System.Char.ToUpperInvariant(System.Char)": r = char.ToUpperInvariant((char)a[0]); break;
+                case "M:System.Text.StringBuilder.#ctor": r = new StringBuilder().ToString(); break;
+                case "M:System.Text.StringBuilder.Append(System.Char)": r = new StringBuilder((string)a[0]).Append((char)a[1]).ToString(); break;
+                case "M:System.Text.StringBuilder.Append(System.String)": r = new StringBuilder((string)a[0]).Append((string)a[1]).ToString(); break;
+                case "M:System.Text.StringBuilder.Append(System.String,System.Int32,System.Int32)":
+                    r = new StringBuilder((string)a[0]).Append((string)a[1], (int)a[2], (int)a[3]).ToString(); break;
+                case "M:System.Text.StringBuilder.ToString": r = (string)a[0]; break;
+                case "M:System.FormatException.#ctor(System.String)": return "x:" + new FormatException((string)a[0]).GetType().Name;
+                case "F:System.StringSplitOptions.None": r = (int)StringSplitOptions.None; break;
+                case "F:System.StringSplitOptions.RemoveEmptyEntries": r = (int)StringSplitOptions.RemoveEmptyEntries; break;
+                case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
+                case "OP:LessThan(System.Int32,System.Int32)": r = (int)a[0] < (int)a[1]; break;
+                default: throw new FormatException("no model " + name);
+            }
+            return Enc(r);
         }
 
         private static string FindCorpus(string start)
@@ -445,7 +522,45 @@ namespace NoemaCsExport
                     extra = oc.Constructor == null ? "-" : DocId(oc.Constructor);
                     break;
                 case ILiteralOperation lit:
-                    extra = lit.ConstantValue.HasValue && lit.ConstantValue.Value is string s ? s : "";  // hexed once, at the field
+                    // a string is its text (hexed once, at the field); a char is its UTF-16 code unit; other constants
+                    // are their invariant text (the operation's type says how to read them)
+                    if (!lit.ConstantValue.HasValue) extra = "";
+                    else if (lit.ConstantValue.Value is string s) extra = s;
+                    else if (lit.ConstantValue.Value is char ch) extra = ((int)ch).ToString(CultureInfo.InvariantCulture);
+                    else extra = Convert.ToString(lit.ConstantValue.Value, CultureInfo.InvariantCulture) ?? "";
+                    break;
+                case IFieldReferenceOperation fr:
+                    extra = DocId(fr.Field);
+                    break;
+                case ICaseClauseOperation cc:
+                    extra = cc.CaseKind.ToString();
+                    break;
+                case ILocalReferenceOperation lr:
+                    extra = lr.Local.Name;
+                    break;
+                case IParameterReferenceOperation par:
+                    extra = par.Parameter.Name;
+                    break;
+                case IVariableDeclaratorOperation vdo:
+                    extra = vdo.Symbol.Name;
+                    break;
+                case IArgumentOperation arg:
+                    extra = arg.ArgumentKind.ToString() + " " + (arg.Parameter?.RefKind.ToString() ?? "-");
+                    break;
+                case ILoopOperation loop:
+                    extra = loop.LoopKind.ToString();
+                    break;
+                case IBranchOperation br:
+                    extra = br.BranchKind.ToString();
+                    break;
+                case IBinaryOperation bin:
+                    extra = bin.OperatorKind.ToString();
+                    break;
+                case IUnaryOperation un:
+                    extra = un.OperatorKind.ToString();
+                    break;
+                case IIncrementOrDecrementOperation inc:
+                    extra = (inc.IsPostfix ? "postfix " : "prefix ") + ((inc.Syntax?.ToString() ?? "").Contains("--") ? "decrement" : "increment");
                     break;
                 case IPropertyReferenceOperation pr:
                 {

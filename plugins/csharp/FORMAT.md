@@ -24,3 +24,45 @@ The export runs as two tool runs of one staged .NET SDK tree (`scripts/export-qu
 
 The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the Quarry service
 is a web project). `execWork` is true: the tool loads what it builds.
+
+## Records beyond the declarations
+
+* `const` (WG-6542, schema in `Model.lean`): a constant field, or a `static readonly` field with a constant initialiser.
+  Fields: the field's documentation id (hex), its kind (`const` or `static-readonly`), its type (hex), its value as
+  invariant text (hex; the type says how to read it), the relative file (hex), and the span. The value is the compiler's
+  constant value, so `Quarry.Generated.SchemaColumns` table names are exported with their values.
+* `text` (WG-6542): a string argument of a SQL sink (Dapper's `Query`/`Execute` families, `SqliteCommand`), as its
+  owner, file, span, sink (hex), the kind (`constant`, `interpolated` or `dynamic`), the count of unresolved holes, the
+  hole list (hex) and the folded text (hex). An interpolated string's constant holes are folded into the text; a hole
+  that is not a constant is `{?}` and is counted as unresolved. `noema-csharp sql` links each statement to the schema.
+* `body` (the operation tree of a member): `owner, index, parent, kind, type, class, file, span, extra`. The extra is
+  per kind: an invocation or a property read the member's documentation id; a literal its value (a string its text, a
+  char its UTF-16 code unit, other constants their invariant text); a local, parameter or field reference its name (a
+  field its documentation id); a declarator its variable name; an argument `ArgumentKind RefKind`; a loop its kind
+  (`For`, `ForEach`, `While`); a branch `Break` or `Continue`; a binary or unary operator its operator kind; an
+  increment or decrement `prefix|postfix increment|decrement`; a case clause its kind (`SingleValue`, `Default`, ...).
+  The children of an operation are its records in order; a loop's children are: `For`: before, condition, body,
+  step; `ForEach`: collection, control variable, body; `While`: condition, body.
+  A kind the translation does not cover is a `refusal` record, counted in the census.
+
+## Layer 3 agreement and coverage (WG-6542)
+
+`noema-csharp agree EXPORT CASES OUTPUTS [--mutate]` checks the translated kernel against the pinned runtime.
+
+* The cases file is named for its function: `ClrType.cases.tsv`, `ToPascal.cases.tsv`, `ReadBalanced.cases.tsv`
+  (recorded by `plugins/csharp/agreement/make_cases.py`, LF line endings). Its name picks the member the kernel runs
+  (`Layer3.fnDoc`) and how its parameters are bound (`Layer3.bindInputs`).
+* `models.cases.tsv` checks the library models (`Kernel.model`): each line names a model (a documentation id, or
+  `OP:` for an operator) and its arguments; the runtime's result is in the same token format.
+* Tokens: `s:HEX` (a UTF-8 string), `i:N` (int), `c:N` (a UTF-16 code unit), `b:0|1`, `a:N,N,...` (char[]). A result is
+  `s:HEX`, `i:N`, `c:N`, `b:0|1`, `as:HEX,HEX,...` (string[]), `n:` (no value) or `x:TypeName` (the call threw, with
+  the exception's runtime type name).
+* The oracle is the built exporter program in its `--agree` mode (`Agree` in `Program.cs`): it runs the member by
+  reflection (private members included) or the model by name, in the sandboxed runtime. `run-export.py` runs one agree
+  tool run per cases file and copies the outputs to `out/csharp/<Name>.outputs.tsv`.
+* The result is the agreeing and the disagreeing cases. `--mutate` runs the mutant (every literal changed); the check
+  passes only if the mutant disagrees.
+
+`noema-csharp coverage EXPORT` translates every member body in the export and prints the counts (translated, refused),
+the refusals grouped by name (most frequent first), and the refused members. A refusal is named by the first construct
+the translation does not cover.

@@ -2,6 +2,8 @@ import CsharpExport.Model
 import CsharpExport.Layer2
 import CsharpExport.SqlLinks
 import CsharpExport.Layer3
+import CsharpExport.Kernel
+import CsharpExport.Translate
 import CsharpExport.Claims
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
@@ -38,25 +40,28 @@ def report (recs : List Rec) : IO Unit := do
   for (t, n) in countTags recs do
     IO.println s!"{t}\t{n}"
 
-/-- The layer-3 agreement of ClrType (WG-6542): the kernel against the recorded runtime outputs. With `mutant`,
-the kernel is mutated first, and the run passes only when the check catches the mutant. -/
-def agreeRun (path casesPath recordedPath : String) (mutant : Bool) : IO UInt32 := do
-  let recs ← match decodeFile (← IO.FS.readFile path) with
+/-- The layer-3 agreement (WG-6542): a cases file named for its function runs the translated body against the
+recorded outputs; `models.cases.tsv` checks the library models. `--mutate` runs the mutant, which must disagree. -/
+def agreeRun (exportPath casesPath outPath : String) (mutant : Bool) : IO UInt32 := do
+  let recs ← match decodeFile (← IO.FS.readFile exportPath) with
     | .ok r => pure r
     | .error e => throw (IO.userError e)
-  let some doc := Layer3.memberDoc recs "M:Quarry.SchemaGen.SchemaGenerator.ClrType("
-    | do IO.eprintln "the member ClrType is not in the export"; return 1
-  let sw ← match Layer3.translate recs doc with
-    | .ok sw => pure sw
-    | .error e => do IO.eprintln s!"layer 3 refused: {e}"; return 1
-  let sw := if mutant then Layer3.mutate sw else sw
-  let cases := Layer3.readCases (← IO.FS.readFile casesPath)
-  let recorded := Layer3.readRecorded (← IO.FS.readFile recordedPath)
-  let (ok, bad) := Layer3.agreement sw cases recorded
-  IO.println s!"ClrType: {cases.length} cases, agree {ok}, disagree {bad.length}{if mutant then " (mutant)" else ""}"
-  for id in bad do IO.println s!"  disagree case {id}"
-  if mutant then return (if bad.isEmpty then 1 else 0)
-  return (if bad.isEmpty then 0 else 1)
+  let name := (System.FilePath.mk casesPath).fileName.getD ""
+  let cases ← IO.FS.readFile casesPath
+  let outs ← IO.FS.readFile outPath
+  if name == "models.cases.tsv" then
+    let (ok, bad) := Layer3.checkModels cases outs
+    IO.println s!"models: {ok} agree, {bad.length} disagree"
+    for b in bad do IO.println s!"  {b}"
+    return (if bad.isEmpty then 0 else 1)
+  let fn := (name.splitOn ".cases.tsv").headD name
+  match Layer3.checkFn recs fn cases outs mutant with
+  | .error e => do IO.eprintln e; return 1
+  | .ok (ok, bad) =>
+    IO.println s!"{fn}{if mutant then " (mutant)" else ""}: {ok} agree, {bad.length} disagree"
+    for b in bad.take 20 do IO.println s!"  {b}"
+    -- the mutant must disagree; the real translation must agree on every case
+    return (if mutant then (if bad.isEmpty then 1 else 0) else (if bad.isEmpty then 0 else 1))
 
 def run : List String → IO UInt32
   | ["check", path] => do
@@ -108,8 +113,19 @@ def run : List String → IO UInt32
     let (lines, ok) := Claims.report recs
     for l in lines do IO.println l
     return if ok then 0 else 1
-  | ["agree", path, casesPath, recordedPath] => agreeRun path casesPath recordedPath false
-  | ["agree", path, casesPath, recordedPath, "--mutate"] => agreeRun path casesPath recordedPath true
+  | ["agree", path, casesPath, outPath] => agreeRun path casesPath outPath false
+  | ["agree", path, casesPath, outPath, "--mutate"] => agreeRun path casesPath outPath true
+  | ["coverage", path] => do
+    let recs ← match decodeFile (← IO.FS.readFile path) with
+      | .ok r => pure r
+      | .error e => throw (IO.userError e)
+    let (t, r, top, refused) := Layer3.coverage recs
+    IO.println s!"member bodies: {t + r}, translated {t}, refused {r}"
+    IO.println "top refusals:"
+    for (why, n) in top.take 25 do IO.println s!"  {n}  {why}"
+    IO.println "refused members:"
+    for m in refused do IO.println s!"  {m}"
+    return 0
   | _ => do
     IO.eprintln "usage: noema-csharp check FILE | census FILE | constructs FILE | sql FILE SCHEMA-DUMP"
     return 2
