@@ -164,8 +164,17 @@ def censusOf (recs : List Rec) : List (String × Nat) :=
       | _ => none
     else none
 
-/-- Checks that every census record equals the recount, and that the recount has no key the census lacks. -/
-def censusProblems (recs : List Rec) : List String :=
+/-- The records of each project: a `project` record starts a segment (the exporter writes a project's census after
+its records, so a project's census is the census within its own segment). -/
+def projectSegments (recs : List Rec) : List (List Rec) :=
+  let (segs, cur) := recs.foldl (fun (acc : List (List Rec) × List Rec) r =>
+    if r.tag == "project" && !acc.2.isEmpty then (acc.1 ++ [acc.2], [r]) else (acc.1, acc.2 ++ [r]))
+    ([], [])
+  if cur.isEmpty then segs else segs ++ [cur]
+
+/-- Checks that every census record equals the recount of its project, and that the recount has no key the census
+lacks. -/
+def segmentProblems (recs : List Rec) : List String :=
   let got := censusOf recs
   let want := recount recs
   let a := got.filterMap fun (k, n) =>
@@ -177,5 +186,9 @@ def censusProblems (recs : List Rec) : List String :=
     | some _ => none
     | none => some s!"recount {k} = {m} has no census record"
   a ++ b
+
+/-- The census problems of every project of the export. -/
+def censusProblems (recs : List Rec) : List String :=
+  (projectSegments recs).flatMap segmentProblems
 
 end CsharpExport

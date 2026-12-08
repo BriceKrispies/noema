@@ -23,21 +23,20 @@
   </ItemGroup>
 
   <!--
-    The export runs as the last step of the build (msbuild -t:Build), in one process of the sandbox: `dotnet run`
-    starts MSBuild worker nodes, which the AppContainer refuses. NoemaExportOut is the export file; the program
-    reads the corpus from its own output folder (see Program.cs).
+    Publish step for the sandbox (WG-6542). The build (msbuild -t:Build) copies the files the export needs
+    into the paths named by NoemaPublishOut (semicolon-separated, in the order of NoemaPublish below). The export
+    is a second tool run that loads them: it is not started from this build.
   -->
-  <Target Name="NoemaExport" AfterTargets="Build" Condition="'$(NoemaExportOut)' != ''">
-    <!-- the console output and the exit code are read by MSBuild and written beside the export, as the build
-         log does not show them in the sandbox -->
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(TargetPath)&quot; --out &quot;$(NoemaExportOut)&quot;"
-          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
-      <Output TaskParameter="ConsoleOutput" PropertyName="NoemaExportConsole" />
-      <Output TaskParameter="ExitCode" PropertyName="NoemaExportExit" />
-    </Exec>
-    <WriteLinesToFile File="$(NoemaExportOut).console.txt" Lines="$(NoemaExportConsole)" Overwrite="true" />
-    <WriteLinesToFile File="$(NoemaExportOut).exit.txt" Lines="exit=$(NoemaExportExit)" Overwrite="true" />
-    <Error Condition="'$(NoemaExportExit)' != '0'" Text="the exporter exited with $(NoemaExportExit)" />
+  <ItemGroup>
+    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll" />
+  </ItemGroup>
+
+  <Target Name="NoemaPublish" AfterTargets="Build" Condition="'$(NoemaPublishOut)' != ''">
+    <ItemGroup>
+      <NoemaPublishSrc Include="@(NoemaPublish->'$(TargetDir)%(Identity)')" />
+      <NoemaPublishDst Include="$(NoemaPublishOut)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NoemaPublishSrc)" DestinationFiles="@(NoemaPublishDst)" SkipUnchangedFiles="false" />
   </Target>
 
   <ItemGroup>

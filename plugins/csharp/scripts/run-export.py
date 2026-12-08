@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Run the C# export tool (WG-6542) through the Noema RPC: the sources go in as text inputs, the export comes back
-as a hashed output blob, and is copied to the file named on the command line.
+"""Run the C# export (WG-6542) through the Noema RPC, as two tool runs (see export-quarry.sh):
 
-    python -I plugins/csharp/scripts/run-export.py REV OUT.nsem
+  1. tool.dotnet-quarry-build: `msbuild -restore -t:Build` of the exporter; the files the export loads come back as
+     output blobs (their paths are listed in out/csharp/published.txt);
+  2. tool.dotnet-quarry-export: the staged dotnet.exe runs the built NoemaCsExport.dll on the corpus, the blobs of
+     step 1 are its inputs; the export comes back as an output blob and is copied to OUT.nsem.
 
-REV is the revision the tool objects were committed at (scripts/export-quarry.sh writes out/csharp/tools.jsonl).
-The inputs are the exporter project (plugins/csharp/exporter/NoemaCsExport, without its bin and obj) and the
-corpus solution (corpus/dotnet, without bin and obj) and corpus/db/schema.sql, at the same relative paths, so
-the project references resolve inside the work directory exactly as in the repository.
+    python -I plugins/csharp/scripts/run-export.py OUT.nsem
+
+Each RPC session commits the tool objects first (the revision is per session) and takes the revision from that
+commit's reply.
 """
 import json, os, shutil, subprocess, sys
 
@@ -15,10 +17,13 @@ NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "corpus/dotnet"]
 EXTRA = ["corpus/db/schema.sql"]
 TOOLS = "out/csharp/tools.jsonl"
+REV = 2
+PUBLISHED = "out/csharp/published.txt"
+CSPROJ = "plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj"
 
-def gather():
+def source_inputs(roots):
     inputs = {}
-    for root in TREES:
+    for root in roots:
         for d, dirs, files in os.walk(root):
             dirs[:] = sorted(x for x in dirs if x not in ("bin", "obj"))
             for f in sorted(files):
@@ -32,36 +37,57 @@ def gather():
         inputs[p] = open(p, "rb").read().decode("utf-8")
     return inputs
 
-def main():
-    rev, out = int(sys.argv[1]), sys.argv[2]
-    inputs = gather()
-    values = ["plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj", "out/build.log", "out/export.nsem"]
-    req = {"jsonrpc": "2.0", "id": 2, "method": "tool.run",
-           "params": {"tool": "tool.dotnet-quarry-export", "rev": rev, "values": values, "inputs": inputs,
-                      "grants": [{"kind": "host.tool.run", "scope": "any"}]}}
-    # the tool objects are committed in the same RPC session first (the revision is per session)
+def session(requests):
+    """One RPC session: commit the tool objects, then the requests. Returns the replies (the last line of each)."""
     commit = open(TOOLS, encoding="utf-8").read()
     p = subprocess.run([NOEMA, "--permit", '[{"kind":"host.tool.run","scope":"any"}]', "rpc"],
-                       input=(commit + json.dumps(req) + "\n").encode("utf-8"), capture_output=True, timeout=900)
+                       input=(commit + "".join(json.dumps(r) + chr(10) for r in requests)).encode("utf-8"),
+                       capture_output=True, timeout=900)
     lines = p.stdout.decode("utf-8").strip().splitlines()
-    print("commit reply:", lines[0][:300])
-    reply = json.loads(lines[-1])
-    res = reply.get("result", reply)
-    print("outcome:", res.get("outcome"), "exit:", res.get("exitCode"))
+    committed = json.loads(lines[0])["result"]["revision"]["rev"]
+    if committed != REV:
+        sys.exit(f"the tool objects committed at revision {committed}, the requests name {REV}")
+    return [json.loads(l).get("result") for l in lines[1:]]
+
+def run_request(rid, tool, values, inputs):
+    return {"jsonrpc": "2.0", "id": rid, "method": "tool.run",
+            "params": {"tool": tool, "rev": REV, "values": values, "inputs": inputs,
+                       "grants": [{"kind": "host.tool.run", "scope": "any"}]}}
+
+def check(label, res):
+    print(label, "outcome:", res.get("outcome"), "exit:", res.get("exitCode"), "limits:", res.get("limits"))
     if res.get("outcome") != "ran" or res.get("exitCode") != 0:
         for o in res.get("outputs") or []:
             if o["path"].endswith("build.log"):
                 print("build log (tail):")
-                print(open(o["blob"], encoding="utf-8", errors="replace").read()[-6000:])
+                print(open(o["blob"], encoding="utf-8", errors="replace").read()[-4000:])
         print("stdout:", (res.get("stdout") or "")[-3000:])
         print("stderr:", (res.get("stderr") or "")[-3000:])
-        print("reply:", json.dumps(reply)[:1500])
+        print("missing:", res.get("missingOutputs"))
+        print("reply:", json.dumps(res)[:1500])
         sys.exit(1)
-    outs = res.get("outputs") or []
-    for o in outs:
-        print("output", o["path"], o["sha256"], o["size"])
-    o = [x for x in outs if x["path"].endswith("export.nsem")][0]
+
+def main():
+    out = sys.argv[1]
+    published = [f"out/exporter/{n}" for n in open(PUBLISHED).read().split()]
+
+    # 1. the build: the published files come back as output blobs
+    (build,) = session([run_request(2, "tool.dotnet-quarry-build", [CSPROJ, "out/build.log"] + published,
+                                    source_inputs(TREES))])
+    check("build", build)
+    blobs = {o["path"]: o for o in build["outputs"]}
+    missing = [p for p in published if p not in blobs]
+    if missing:
+        sys.exit(f"the build did not publish: {missing}")
+
+    # 2. the export: the built program and its references are inputs (by blob), the corpus is text
+    inputs = source_inputs(TREES[1:])
+    for p in published:
+        inputs[p] = {"blob": blobs[p]["sha256"]}
+    (export,) = session([run_request(2, "tool.dotnet-quarry-export", ["out/exporter/NoemaCsExport.dll", "out/export.nsem"], inputs)])
+    check("export", export)
+    o = [x for x in export["outputs"] if x["path"].endswith("export.nsem")][0]
     shutil.copyfile(o["blob"], out)
-    print("wrote", out)
+    print("wrote", out, o["sha256"], o["size"])
 
 main()
