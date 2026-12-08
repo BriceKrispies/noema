@@ -64,18 +64,6 @@ def unknownLine (rel src hint reason path : String) (sl sc el ec : Nat) : String
 
 def nameOf (key : String) : String := dialect.name ++ ":" ++ key
 
-/-- A route template with its parameters replaced by `{}`: `/reports/fees/{memberId:long}` is `/reports/fees/{}`. -/
-def normRoute (p : String) : String := Id.run do
-  let mut out := ""
-  let mut depth := 0
-  for c in p.toList do
-    if c == '{' then
-      if depth == 0 then out := out ++ "{}"
-      depth := depth + 1
-    else if c == '}' then depth := depth - 1
-    else if depth == 0 then out := out.push c
-  return out
-
 /-- The facts of an export, one line each, in the export's order. -/
 def facts (recs : List Rec) (prefix_ : String) : List String := Id.run do
   let members : List String := (constructs recs).filter (·.kind != "type") |>.map (·.key)
@@ -122,7 +110,7 @@ def facts (recs : List Rec) (prefix_ : String) : List String := Id.run do
           let verb := ((extra.drop 70).toString.splitOn "(").headD ""
           match lit with
           | some route =>
-            out := out ++ [unknownLine "provides" (nameOf owner) ("http:" ++ verb.toUpper ++ " " ++ normRoute route)
+            out := out ++ [unknownLine "provides" (nameOf owner) ("http:" ++ verb.toUpper ++ " " ++ Noema.Query.normRoute route)
               s!"route registered in a top-level statement (no member of the export holds it): {verb} {route}" path sl sc el ec]
           | none => out := out ++ [unknownLine "provides" (nameOf owner) "http:*" "route registration with a route that is not a literal" path sl sc el ec]
     | "effect" =>

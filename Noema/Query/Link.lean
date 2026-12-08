@@ -75,3 +75,35 @@ def Spec.objects (fetch : ObjId → Option DataVal) (fileOf : String → ObjId) 
   return out
 
 end Noema.Query
+
+namespace Noema.Query
+open Noema Noema.Layer1
+
+/-- A leaf of a stored tree: the text of a token with its kind name and its span (lines and columns from 1, bytes). -/
+structure Tok where
+  kind : String
+  text : String
+  sl : Nat
+  sc : Nat
+  el : Nat
+  ec : Nat
+  deriving Repr, Inhabited
+
+/-- The tokens of a tree in source order (gaps and comments are skipped); `kinds` is the grammar's kind table. -/
+def treeTokens (kinds : Array String) (t : Tree) : Array Tok := Id.run do
+  let mut out : Array Tok := #[]
+  let mut line := 1
+  let mut col := 1
+  for it in t.items do
+    let (sl, sc) := (line, col)
+    for b in it.text.data do
+      if b == 10 then
+        line := line + 1
+        col := 1
+      else col := col + 1
+    match it.form with
+    | .token => out := out.push ⟨kinds.getD it.kind "", (String.fromUTF8? it.text).getD "", sl, sc, line, col⟩
+    | _ => pure ()
+  return out
+
+end Noema.Query

@@ -6,6 +6,8 @@ import RustGraph.Items
 import RustGraph.Index
 import RustGraph.Link
 import RustGraph.Layer2
+import RustGraph.Query
+import Noema.Query.Link
 /-!
 # `noema-rust-graph` (WG-6446)
 
@@ -1000,6 +1002,84 @@ def diff (c : Cfg) : IO UInt32 := do
   Sqlite.close dbB
   return 0
 
+/-! ## facts: what the cross-language queries read (WG-6596) -/
+
+/-- Facts of the Rust graph for `noema-query commit-facts` (`Noema.Query.Facts`): one `calls` edge per call between two
+bodies of the graph (its site is the caller's span; the edge says how many call sites the body has), an unknown `calls`
+for a virtual call (with the implementations the graph holds as the candidates), an `effect` for a call into a library
+with an effect class, and the `provides` edges of the routes the layer-1 trees register.  `--repo` is the layer-1
+repository of whole files (`quarry`). -/
+def factsCmd (c : Cfg) : IO UInt32 := do
+  let (db, es) ← openAll c.db
+  let keyOf (id : String) : String := (id.drop "rust.g.item:".length).toString
+  let isFn (v : DataVal) : Bool := match v with | .con _ k _ => k == 0 || k == 6 | _ => false
+  -- the implementations of each trait method, from the impls' item lists
+  let mut impls : Std.HashMap String (List String) := {}
+  for (id, o) in es do
+    if id.startsWith "rust.g.item:" then
+      match valOf o with
+      | some (.con _ 2 [_, _, _, e]) =>
+        match Edges.ofD e with
+        | some ed => for (i, t) in ed.implItems do
+            match t with
+            | some tk => impls := impls.insert tk ((impls.getD tk []) ++ [i])
+            | none => pure ()
+        | none => pure ()
+      | _ => pure ()
+  let mut out : Array String := #[]
+  let mut fnKeys : Array String := #[]
+  for (id, o) in es do
+    if id.startsWith "rust.g.item:" then
+      match valOf o with
+      | some v =>
+        if isFn v then
+          let key := keyOf id
+          fnKeys := fnKeys.push key
+          match v, (entryOf es (locId key)).bind locOf with
+          | .con _ _ [_, _, _, e], some loc =>
+            let path := (String.fromUTF8? loc.file).getD ""
+            let site := s!"{loc.lineLo}:{loc.colLo}-{loc.lineHi}:{loc.colHi}"
+            match Edges.ofD e with
+            | some ed =>
+              for (callee, res, _, n) in ed.calls do
+                let isFnCallee := match entryOf es (itemId callee) with | some cv => isFn cv | none => false
+                let line (kind rel dst how : String) : String :=
+                  "	".intercalate [kind, rel, s!"rust-mir:{key}", dst, how, path, site]
+                if res == 2 then
+                  let cands := (impls.getD callee []).map (fun i => "rust-mir:" ++ i)
+                  out := out.push ("	".intercalate ["unknown", "calls", s!"rust-mir:{key}", ";".intercalate cands,
+                    Noema.Query.escape s!"virtual call of {callee}, resolved at run time through the vtable ({n} sites; candidates: the {cands.length} implementations the graph holds)", path, site])
+                if isFnCallee then
+                  out := out.push (line "edge" "calls" s!"rust-mir:{callee}" s!"rustc-mir ({n} call sites in the body)")
+                else
+                  match Query.effectOf callee with
+                  | some eff => out := out.push (line "edge" "effect" s!"effect:{eff}:{callee}" s!"rustc-mir ({n} call sites in the body)")
+                  | none => pure ()
+            | none => pure ()
+          | _, _ => pure ()
+      | none => pure ()
+  -- routes, from the layer-1 trees of the repository
+  let kinds : Array String := ((entryOf es (Noema.Layer1.kindsId "rust")).bind fun d => Noema.Layer1.namesOf (d.size + 1) d []).getD [] |>.toArray
+  for (id, o) in es do
+    if id.startsWith ("syn.file:" ++ c.repo ++ ":") && id.endsWith ".rs" then
+      let path := (id.drop ("syn.file:" ++ c.repo ++ ":").length).toString
+      match (valOf o).bind Noema.Layer1.dataToTree with
+      | none => pure ()
+      | some t =>
+        let stem := ((path.splitOn "/").getLast?.getD path).dropEnd 3 |>.toString
+        for r in Query.routes (Noema.Query.treeTokens kinds t) do
+          let site := s!"{r.tok.sl}:{r.tok.sc}-{r.tok.el}:{r.tok.ec}"
+          let endpoint := "http:" ++ r.verb ++ " " ++ Noema.Query.normRoute r.path
+          let suffix := if r.handler.length == 1 then "::" ++ stem ++ "::" ++ ("::".intercalate r.handler) else "::" ++ ("::".intercalate r.handler)
+          let cands := fnKeys.toList.filter fun (k : String) => !r.handler.isEmpty && k.endsWith suffix
+          match cands with
+          | [k] => out := out.push ("	".intercalate ["edge", "provides", s!"rust-mir:{k}", endpoint, "axum-route-literal", path, site])
+          | _ => out := out.push ("	".intercalate ["unknown", "provides", "@enclosing", endpoint,
+              Noema.Query.escape s!"route {r.verb} {r.path}: handler {if r.handler.isEmpty then "is a closure" else "::".intercalate r.handler ++ " matches " ++ toString cands.length ++ " bodies"}", path, site])
+  for l in out do IO.println l
+  Sqlite.close db
+  return 0
+
 end RustGraphMain
 
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args =>
@@ -1016,4 +1096,5 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | "stats" :: r => RustGraphMain.stats (RustGraphMain.parseArgs r {})
   | "query" :: r => RustGraphMain.query (RustGraphMain.parseArgs r {})
   | "diff" :: r => RustGraphMain.diff (RustGraphMain.parseArgs r {})
+  | "facts" :: r => RustGraphMain.factsCmd (RustGraphMain.parseArgs r {})
   | _ => do IO.eprintln "usage: noema-rust-graph check|build|verify|conform|print|stats|query|diff"; return 2

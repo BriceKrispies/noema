@@ -133,4 +133,17 @@ def resolve (ix : Index) (siteId : String → String) (bytes : String → Option
     else pure r.src
   if r.unknown then pure (.unknown r.rel src r.x r.y a) else pure (.edge r.rel src r.x r.y a)
 
+
+/-- A route template with its parameters replaced by `{}`: `/reports/fees/{memberId:long}` is `/reports/fees/{}`. -/
+def normRoute (p : String) : String := Id.run do
+  let mut out := ""
+  let mut depth := 0
+  for c in p.toList do
+    if c == '{' then
+      if depth == 0 then out := out ++ "{}"
+      depth := depth + 1
+    else if c == '}' then depth := depth - 1
+    else if depth == 0 then out := out.push c
+  return out
+
 end Noema.Query
