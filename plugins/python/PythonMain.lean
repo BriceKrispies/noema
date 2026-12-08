@@ -5,6 +5,10 @@ import PythonPlugin.Agree
 import PythonPlugin.Census
 import PythonPlugin.Link
 import PythonPlugin.Layer2
+import NoemaShell.Shell
+import NoemaShell.FactStore
+import Noema.Query.Link
+import Noema.Query.Facts
 /-!
 # The Python plugin's tool (WG-6551)
 
@@ -311,6 +315,95 @@ def link (path nsyb kinds : System.FilePath) (verbose : Bool) : IO UInt32 := do
   IO.println s!"files {mods.length}, tree-sitter nodes {tsTotal} (linked to ast {exactTotal}, part of a parent {partTotal}), ast nodes {astTotal} (positioned ast nodes with no node of their own {astUnlinkedTotal}), constructs {nConstructs}, unmapped or unmatched {bad}"
   return if bad == 0 then 0 else 1
 
+
+/-! ## Cross-language queries (WG-6596) -/
+
+def qLine (k rel src dst how path : String) (line : Nat) : String :=
+  "	".intercalate [k, rel, Noema.Query.escape src, Noema.Query.escape dst, how, Noema.Query.escape path, s!"{line}:1-{line}:1"]
+
+/-- The effect class of a refused census status `refused:effect:<class>`. -/
+def effectClass (status : String) : Option String :=
+  if status.startsWith "refused:effect:" then some (status.drop "refused:effect:".length).toString else none
+
+/-- `query BUNDLE NSYB KINDS PROVIDES [--db DB --repo R]`: the constructs of the bundle (committed with `--db`) and the facts of
+its census uses (printed otherwise): a call of a function or class of the codebase is a `calls` edge between constructs,
+a use of a library with an effect class an `effect` edge, a call whose callee Python decides at run time (a method of a value
+of unknown type, a local, a dynamic callee) an unknown `calls`.  A use is placed at its line, in the innermost construct
+holding it. -/
+def pyQuery (path nsyb kinds provides : System.FilePath) (db : Option String) (repo : String) : IO UInt32 := do
+  let kt ← readKinds kinds
+  let mods ← loadModules path
+  let pv := PythonPlugin.Provides.parse (← IO.FS.readFile provides)
+  let (us, _) ← collectUses path pv
+  let ents ← match Noema.Layer1.decodeBundle (← IO.FS.readBinFile nsyb) with
+    | .ok e => pure e
+    | .error e => throw (IO.userError s!"nsyb: {e}")
+  -- (file, key, kind, sl, sc, el, ec) of every construct
+  let mut cs : List (String × String × String × Nat × Nat × Nat × Nat) := []
+  for (p, b, _) in mods do
+    match ents.find? (·.path == p) with
+    | none => IO.eprintln s!"{p}: no layer-1 tree"
+    | some e =>
+      match Noema.Layer1.decode e.blob with
+      | .error err => IO.eprintln s!"{p}: {err}"
+      | .ok tree =>
+        let r := PythonPlugin.linkFile p tree kt b
+        for (k, kind, sl, sc, el, ec, _) in r.constructs do
+          cs := cs ++ [(p, k, PythonPlugin.L2.kindOfClass kind, sl, sc, el, ec)]
+  match db with
+  | some dbPath =>
+    let specs : List Noema.Query.Spec := cs.map fun (p, k, dk, sl, sc, el, ec) =>
+      let qual := ((k.splitOn ":").drop 1 |> ":".intercalate)
+      { dialect := "python-ast", kind := dk, key := k, objId := PythonPlugin.L2.constructId k, typeId := PythonPlugin.L2.tConstruct
+        value := PythonPlugin.L2.constructD dk p qual sl, path := p, sl, sc := sc + 1, el, ec := ec + 1 }
+    let (dbh, sv) ← openServer dbPath
+    let some snap := NoemaShell.FactStore.head? sv | do IO.eprintln "no head revision"; return 1
+    let fetch (id : String) : Option Noema.DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
+    let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
+    match ← NoemaShell.FactStore.commitObjects (dbHooks dbh) sv (Noema.Layer2.typeObjects ++ PythonPlugin.L2.typeObjects ++ objs) "WG-6596: Python constructs and links" with
+    | .error e => do IO.eprintln e; NoemaShell.Sqlite.close dbh; return 1
+    | .ok _ => IO.println s!"committed {specs.length} constructs"
+    NoemaShell.Sqlite.close dbh
+    return 0
+  | none =>
+    let dn := "python-ast:"
+    let stems := mods.map fun (p, _, _) => (p, stemOf p)
+    for u in us do
+      let owner := (cs.filter fun (p, _, _, sl, _, el, _) => p == u.file && sl ≤ u.line && u.line ≤ el).foldl
+        (fun best c => match best with
+          | none => some c
+          | some b => if c.2.2.2.2.2.1 - c.2.2.2.1 < b.2.2.2.2.2.1 - b.2.2.2.1 then some c else best) none
+      match owner with
+      | none => pure ()
+      | some (_, src, _, _, _, _, _) =>
+        let s := dn ++ src
+        let status := PythonPlugin.statusOf u.item
+        if u.item.startsWith "corpus:" then
+          let rest := (u.item.drop 7).toString
+          let target : List String :=
+            match rest.splitOn "." with
+            | [m, n] =>
+              (stems.filter (·.2 == m)).filterMap fun (f, _) => (cs.find? fun (p, k, _, _, _, _, _) => p == f && k == f ++ ":" ++ n).map (·.2.1)
+            | _ =>
+              match cs.find? fun (p, k, _, _, _, _, _) => p == u.file && k == u.file ++ ":" ++ rest with
+              | some c => [c.2.1]
+              | none => (cs.filter fun (_, k, _, _, _, _, _) => (k.splitOn ":").getLast? == some rest).map (·.2.1)
+          match target with
+          | [t] => IO.println (qLine "edge" "calls" s (dn ++ t) "census-name" u.file u.line)
+          | [] => IO.println (qLine "unknown" "calls" s "" s!"`{u.item}` names no construct of the codebase" u.file u.line)
+          | ts => IO.println (qLine "unknown" "calls" s (";".intercalate (ts.map (dn ++ ·))) s!"`{u.item}` names {ts.length} constructs" u.file u.line)
+        else match effectClass status with
+          | some e => IO.println (qLine "edge" "effect" s s!"effect:{e}:{u.item}" "census-status" u.file u.line)
+          | none =>
+            if u.item.startsWith "method:" || u.item.startsWith "local:" || u.item == "dynamic-callee" then
+              IO.println (qLine "unknown" "calls" s "" s!"`{u.item}`: the callee is chosen at run time ({status})" u.file u.line)
+    return 0
+
+def flagOf (args : List String) (name : String) : Option String :=
+  match args.dropWhile (· != name) with
+  | _ :: v :: _ => some v
+  | _ => none
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["roundtrip", p] => roundtrip p
@@ -320,4 +413,5 @@ def main (args : List String) : IO UInt32 := do
   | ["census", p, v] => census p v
   | ["link", p, n, k] => link p n k false
   | ["link", p, n, k, "-v"] => link p n k true
+  | "query" :: p :: n :: k :: v :: rest => pyQuery p n k v (flagOf rest "--db") ((flagOf rest "--repo").getD "quarry")
   | _ => IO.eprintln "usage: noema-python roundtrip BUNDLE"; return 2

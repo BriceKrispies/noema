@@ -19,6 +19,10 @@ echo "== C# constructs"; run noema-csharp l2 "$OUT/cs/export.nsem" --db "$DB" --
 echo "== Rust constructs (MIR graph)"
 run noema-rust-graph build --db "$DB" --bundle "$OUT/rs/rs.nsyb" --kinds "$OUT/q1/kinds/rust.tsv" --repo "${REPO}-rs" --commit "$REV" "$OUT"/mir/*.nmrx | tail -1
 echo "== TypeScript constructs"; run noema-ts query-l2 --db "$DB" --repo "$REPO" | tail -1
+echo "== Python constructs and facts (needs the staged runtime: plugins/python/scripts/make-runtime.ps1)"
+PYOUT="$OUT/py-$(date +%s)"
+bash plugins/python/scripts/query-facts.sh "$PYOUT" "$DB" | tail -2
+cp "$PYOUT/facts-python.tsv" "$OUT/facts/python.tsv"
 echo "== SQL definitions (the oracle dump of db/schema.sql)"
 cp plugins/sql/oracle/expected/file-db_schema.txt "$OUT/schema.dump"
 run noema-sql-query l2 --db "$DB" --repo "$REPO" --file db/schema.sql --dump "$OUT/schema.dump" | tail -1
