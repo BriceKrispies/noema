@@ -45,18 +45,202 @@ def utf8 (b : ByteArray) : String := (String.fromUTF8? b).getD "<invalid utf8>"
 
 def CV.str (c : CV) (i : Nat) : String := c.strs.getD i "<bad string index>"
 
-def CV.ofCrate (c : Crate) : CV :=
+/-- The canonical rendering of a type in the name of a monomorphised instance (`NAMING.md`): paths, not table
+indices, so two crates that instantiate an item with the same arguments give the same name.  A closure type is its
+path and its parent's arguments (the three synthetic arguments rustc adds follow from them). -/
+def tyKey (defs : Array DefInfo) (tys : Array RustMir.Ty) (consts : Array RustMir.Const) : Nat → Nat → String
+  | 0, _ => "..."
+  | f + 1, ix =>
+    let dp := fun (d : Nat) => ((defs[d]?).map (·.path)).getD "?"
+    let ck := fun (c : Nat) => match consts[c]? with
+      | some (.value _ (.leaf _ b)) => toString b
+      | _ => "?"
+    let gs := fun (as : List GArg) => as.filterMap fun a => match a with
+      | .lifetime => none
+      | .ty t => some (tyKey defs tys consts f t)
+      | .const c => some (ck c)
+    let ga := fun (as : List GArg) => let xs := gs as; if xs.isEmpty then "" else "<" ++ ",".intercalate xs ++ ">"
+    match tys[ix]? with
+    | none => "?"
+    | some t =>
+      match t with
+      | .bool => "bool" | .char => "char" | .str => "str" | .never => "!"
+      | .sint k => (["isize","i8","i16","i32","i64","i128"].getD k.val "i?")
+      | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
+      | .float k => (["f16","f32","f64","f128"].getD k.val "f?")
+      | .adt d a => dp d ++ ga a
+      | .foreignTy d => dp d
+      | .array e n => "[" ++ tyKey defs tys consts f e ++ ";" ++ ck n ++ "]"
+      | .pattern e => tyKey defs tys consts f e
+      | .slice e => "[" ++ tyKey defs tys consts f e ++ "]"
+      | .rawPtr m e => (if m then "*mut " else "*const ") ++ tyKey defs tys consts f e
+      | .ref m e => (if m then "&mut " else "&") ++ tyKey defs tys consts f e
+      | .fnItem d a => "{fn " ++ dp d ++ ga a ++ "}"
+      | .fnPtr _ _ _ ts =>
+        "fn(" ++ ",".intercalate (ts.dropLast.map (tyKey defs tys consts f)) ++ ")->" ++
+          ((ts.getLast?.map (tyKey defs tys consts f)).getD "()")
+      | .dyn ps =>
+        "dyn " ++ "+".intercalate (ps.map fun p => match p with
+          | .trait d a => dp d ++ ga a
+          | .proj d a tm => dp d ++ ga a ++ "=" ++ (match tm with | .ty t => tyKey defs tys consts f t | .const c => ck c)
+          | .auto d => dp d)
+      | .closure d a => "{closure " ++ dp d ++ ga (a.take (a.length - 3)) ++ "}"
+      | .coroutine d a | .coroutineClosure d a | .coroutineWitness d a => "{coroutine " ++ dp d ++ ga a ++ "}"
+      | .tuple ts => "(" ++ ",".intercalate (ts.map (tyKey defs tys consts f)) ++ ")"
+      | .alias _ d a => "{alias " ++ dp d ++ ga a ++ "}"
+      | _ => "?"
+
+/-- The name of the instance of item `d` at arguments `args` (`NAMING.md`): `<path>@<arguments>`.  The arguments of a
+closure are its parent's. -/
+def instKey (defs : Array DefInfo) (tys : Array RustMir.Ty) (consts : Array RustMir.Const) (d : Nat)
+    (args : List GArg) : String :=
+  let di := defs[d]?
+  let args := if (di.map (·.kind)) == some 30 then args.take (args.length - 3) else args
+  let xs := args.filterMap fun a => match a with
+    | .lifetime => none
+    | .ty t => some (tyKey defs tys consts 24 t)
+    | .const c => some (match consts[c]? with | some (.value _ (.leaf _ b)) => toString b | _ => "?")
+  ((di.map (·.path)).getD "?") ++ "@" ++ ",".intercalate xs
+
+/-- Retarget every use of an instantiated item to its instance (`NAMING.md`): a call resolved to `d` at `args`, a
+closure built at `args`, and the fn item and closure types at `args`, when the crate has the instance. -/
+structure InstMap where
+  defs : Array DefInfo
+  tys : Array RustMir.Ty
+  consts : Array RustMir.Const
+  map : Std.HashMap String Nat
+
+def InstMap.get? (m : InstMap) (d : Nat) (args : List GArg) : Option Nat :=
+  if args.isEmpty then none else m.map.get? (instKey m.defs m.tys m.consts d args)
+
+def InstMap.rvalue (m : InstMap) : Rvalue → Rvalue
+  | .aggregate (.closure d a) ops =>
+    match m.get? d a with
+    | some d' => .aggregate (.closure d' a) ops
+    | none => .aggregate (.closure d a) ops
+  | r => r
+
+def InstMap.res (m : InstMap) : Resolution → Resolution
+  | .item d a =>
+    match m.get? d a with
+    | some d' => .item d' []
+    | none => .item d a
+  | r => r
+
+def InstMap.blocks (m : InstMap) (bs : List Block) : List Block :=
+  bs.map fun blk =>
+    { blk with
+      stmts := blk.stmts.map fun st => match st.kind with
+        | .assign p r => { st with kind := .assign p (m.rvalue r) }
+        | _ => st
+      term := { blk.term with kind := match blk.term.kind with
+        | .call f as d t u s r => .call f as d t u s (m.res r)
+        | .tailCall f as r => .tailCall f as (m.res r)
+        | k => k } }
+
+def InstMap.body (m : InstMap) (b : Body) : Body := { b with blocks := m.blocks b.blocks }
+
+/-- The item a body belongs to: a closure's is the function it is written in. -/
+def rootPath (p : String) : String := (p.splitOn "::{closure#").headD p
+
+/-- Does a type (index into `tys`) mention a type parameter (`param`) or an alias (`alias`)? -/
+def tyMentions (tys : Array RustMir.Ty) (param : Bool) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    let ga := fun (as : List GArg) => as.any fun a => match a with | .ty t => tyMentions tys param f t | _ => false
+    match tys[ix]? with
+    | none => false
+    | some t =>
+      match t with
+      | .param _ _ => param
+      | .alias _ _ a => !param || ga a
+      | .adt _ a | .fnItem _ a | .closure _ a | .coroutine _ a | .coroutineClosure _ a => ga a
+      | .array e _ | .slice e | .ref _ e | .rawPtr _ e | .pattern e => tyMentions tys param f e
+      | .tuple ts | .fnPtr _ _ _ ts => ts.any (tyMentions tys param f)
+      | .dyn ps => ps.any fun p => match p with | .trait _ a | .proj _ a _ => ga a | _ => false
+      | _ => false
+
+/-- The generic items whose polymorphic translation cannot work, so their uses at concrete arguments call the
+monomorphised instances (`NAMING.md`): an item one of whose bodies (its own or a closure's) has a call that depends on a
+type parameter (resolution tag 3, other than a call of a closure parameter) or a local of an alias type, and, to a fixed point, an item that calls such an item at
+arguments that mention its own type parameters.  By root path (`rootPath`). -/
+def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
+  -- per body: its root, whether it needs instances itself, and the roots it calls at parameter-dependent arguments
+  let mut info : Array (String × Bool × List String) := #[]
+  for c in cs do
+    let strs := c.strings.toArray
+    let defs := c.defs.toArray
+    let tys := c.types.toArray
+    let pathOf := fun (d : Nat) => match defs[d]? with
+      | some dr => utf8 (strs.getD dr.path ByteArray.empty)
+      | none => ""
+    for b in c.bodies do
+      let root := rootPath (pathOf b.def_)
+      let aliasLocal := b.locals.any fun l => tyMentions tys false 32 l.ty
+      let mut direct := aliasLocal
+      let mut calls : List String := []
+      for blk in b.blocks do
+        match blk.term.kind with
+        -- a call of a closure parameter is the closure-bound convention's (`F: FnMut`), not a missing resolution
+        | .call _ _ _ _ _ _ (.generic d _) => if !(pathOf d).startsWith "core::ops::function::" then direct := true
+        | .call _ _ _ _ _ _ (.item d a) =>
+          if a.any (fun g => match g with | .ty t => tyMentions tys true 32 t | _ => false) then
+            calls := rootPath (pathOf d) :: calls
+        | _ => pure ()
+      info := info.push (root, direct, calls)
+  let mut need : Std.HashMap String Unit := info.foldl (fun m (r, d, _) => if d then m.insert r () else m) {}
+  for _ in [0:40] do
+    let before := need.size
+    need := info.foldl (fun m (r, _, cl) => if !m.contains r && cl.any m.contains then m.insert r () else m) need
+    if need.size == before then break
+  return need
+
+def CV.ofCrate (c : Crate) (roots : Std.HashMap String Unit := {}) : CV :=
   let strs := c.strings.toArray.map utf8
   let sg := fun (i : Nat) => strs.getD i "<bad string index>"
-  let defs := c.defs.toArray.map fun d =>
-    { kind := d.kind.val, cls := d.cls.val, crate := sg d.crate, path := sg d.path, display := sg d.display }
+  let defs0 := c.defs.toArray.map fun d =>
+    { kind := d.kind.val, cls := d.cls.val, crate := sg d.crate, path := sg d.path, display := sg d.display : DefInfo }
+  let tys0 := c.types.toArray
+  let consts := c.consts.toArray
+  -- the monomorphised instances (FORMAT.md 5.8): one def each, named `<path>@<arguments>`
+  let (defs, imap) := c.instances.foldl (fun (acc : Array DefInfo × Std.HashMap String Nat) ib =>
+    let k := instKey defs0 tys0 consts ib.def_ ib.args
+    let root := rootPath ((defs0[ib.def_]?).map (·.path) |>.getD "")
+    if acc.2.contains k || !roots.contains root then acc else
+    let base := defs0.getD ib.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }
+    (acc.1.push { base with path := k, display := base.display ++ "@" ++ (k.drop (base.path.length + 1)).toString },
+      acc.2.insert k acc.1.size)) (defs0, {})
+  let im : InstMap := { defs := defs0, tys := tys0, consts, map := imap }
+  let tys := tys0.map fun t => match t with
+    | .closure d a => match im.get? d a with | some d' => .closure d' a | none => t
+    | .fnItem d a => match im.get? d a with | some d' => .fnItem d' [] | none => t
+    | t => t
+  let instBodies : Array Body := c.instances.toArray.filterMap fun ib =>
+    (imap.get? (instKey defs0 tys0 consts ib.def_ ib.args)).map fun d' =>
+      { def_ := d', kind := ⟨(defs0.getD ib.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).kind % 32, Nat.mod_lt _ (by decide)⟩,
+        sig := ib.sig, generics := { parentCount := 0, params := [], preds := [] }, span := ib.span,
+        argCount := ib.argCount, locals := ib.locals, debug := ib.debug, blocks := ib.blocks }
+  -- a function that returns `impl Trait` has the opaque type in its signature and the hidden type as its return place
+  let reveal := fun (b : Body) => match b.sig, b.locals.head? with
+    | some sg, some l0 =>
+      match sg.tys.getLast? >>= (tys0[·]?) with
+      | some (.alias k _ _) => if k.val == 2 then { b with sig := some { sg with tys := sg.tys.dropLast ++ [l0.ty] } } else b
+      | _ => b
+    | _, _ => b
+  let bodies := (c.bodies.toArray ++ instBodies).map (im.body ∘ reveal)
   let adts := c.adts.toArray
+  let none' : DefInfo := { kind := 0, cls := 0, crate := "", path := "", display := "" }
   { name := sg c.crateName, overflow := c.overflowChecks, strs, defs,
-    tys := c.types.toArray, consts := c.consts.toArray, allocs := c.allocs.toArray,
-    adts, adtDefs := adts.map fun a => (defs.getD a.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
-    impls := c.impls.toArray, traits := c.traits.toArray, bodies := c.bodies.toArray,
-    bodyPaths := c.bodies.toArray.map fun b => (defs.getD b.def_ { kind := 0, cls := 0, crate := "", path := "", display := "" }).path,
-    callees := c.callees.toArray, promoted := c.promoted.toArray }
+    tys, consts, allocs := c.allocs.toArray,
+    adts, adtDefs := adts.map fun a => (defs.getD a.def_ none').path,
+    impls := c.impls.toArray, traits := c.traits.toArray, bodies,
+    bodyPaths := bodies.map fun b => (defs.getD b.def_ none').path,
+    callees := c.callees.toArray, promoted := c.promoted.toArray.map (fun pb => { pb with blocks := im.blocks pb.blocks }) }
+
+/-- A readable path of a standard item as every crate writes it: rustc prints `core::`, `alloc::` or `std::` for the
+same item depending on what the printing crate sees. -/
+def normDisplay (s : String) : String :=
+  ((s.replace "alloc::alloc::Global" "std::alloc::Global").replace "core::" "std::").replace "alloc::" "std::"
 
 /-- Standard items that hold interior mutability: a shared borrow of one cannot be the referent's value. -/
 def interiorPaths : List String :=
@@ -267,6 +451,8 @@ structure World where
   models : Std.HashMap String ModelSig := {}
   /-- Standard-library items by kernel name (`rust.std.<path>`) to their readable path. -/
   stdDisplay : Std.HashMap String String
+  /-- The standard-library models by readable path, normalised (`normDisplay`), when they are linked. -/
+  stdByDisplay : Std.HashMap String String := {}
   /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/
   dyns : Std.HashMap String (Array DynSrc) := {}
 
@@ -314,7 +500,8 @@ def bodyWritesCaptures (b : RustMir.Body) : Bool := Id.run do
   return writes
 
 def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
-  let cvs : Array CV := cs.map CV.ofCrate
+  let roots := instanceRoots cs
+  let cvs : Array CV := cs.map (CV.ofCrate · roots)
   let step := fun (acc : Std.HashMap String Loc × Std.HashMap String Loc) (ci : Nat) (c : CV) =>
     let adt := (c.adtDefs.zipIdx).foldl (fun m (p, i) => m.insert p ⟨ci, i⟩) acc.1
     let body := (c.bodyPaths.zipIdx).foldl (fun m (p, i) => m.insert p ⟨ci, i⟩) acc.2

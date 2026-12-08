@@ -150,6 +150,32 @@ def showTy (c : TCtx) : Nat → Nat → String
           | .auto d => ((c.cv.def? d).map (·.path)).getD "?")
       | _ => "type"
 
+/-- A type as rustc prints it in the readable path of an impl (`<std::string::String as std::convert::From<&str>>`):
+the readable paths of its items, the default allocator argument left out. -/
+def dispTy (c : TCtx) : Nat → Nat → String
+  | 0, _ => "..."
+  | fuel + 1, ix =>
+    let isGlobal := fun (t : Nat) => (match c.cv.tys[t]? with
+      | some (.adt d _) => ((c.cv.def? d).map (·.path)) == some "alloc::alloc::Global"
+      | _ => false : Bool)
+    let args := fun (l : List GArg) =>
+      let xs := l.filterMap fun a => match a with | .ty t => if isGlobal t == true then none else some (dispTy c fuel t) | _ => none
+      if xs.isEmpty then "" else "<" ++ ", ".intercalate xs ++ ">"
+    match c.cv.tys[ix]? with
+    | none => "?"
+    | some t =>
+      match t with
+      | .adt d a => ((c.cv.def? d).map (·.display)).getD "?" ++ args a
+      | .ref m e => (if m then "&mut " else "&") ++ dispTy c fuel e
+      | .slice e => "[" ++ dispTy c fuel e ++ "]"
+      | .array e _ => "[" ++ dispTy c fuel e ++ "; N]"
+      | .tuple ts => "(" ++ ", ".intercalate (ts.map (dispTy c fuel)) ++ ")"
+      | .str => "str" | .bool => "bool" | .char => "char"
+      | .sint k => (["isize","i8","i16","i32","i64","i128"].getD k.val "i?")
+      | .uint k => (["usize","u8","u16","u32","u64","u128"].getD k.val "u?")
+      | .float k => (["f16","f32","f64","f128"].getD k.val "f?")
+      | _ => "?"
+
 /-- The type mentions no type parameter. -/
 def tyClosed (c : TCtx) : Nat → Nat → Bool
   | 0, _ => false
@@ -421,7 +447,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
         -- a `&mut` element is the value of its referent, as a field of a struct is (the in-out rules, `Census.adtDecl`)
         let r ← ts.mapM (valTyIx c fuel)
         pure (NTy.tuple r)
-      | .alias _ _ _ => refuse "type:assoc-projection"
+      | .alias k d _ => refuse "type:assoc-projection" (toString k.val ++ " " ++ (((c.cv.def? d).map (·.path)).getD "?"))
       | .param i _ =>
         match c.fnBounds.find? (·.param == i) with
         | none => pure (.tvar i)

@@ -31,6 +31,32 @@ A call that instantiates such an item at closed types may name the model of that
 The translation uses the instance name when the model library offers it (`TCtx.instances`), and the generic name with
 the type arguments otherwise.
 
+## Monomorphised instances of workspace items (WG-6519)
+
+A crate's export carries rustc's instances of the generic workspace items its monomorphic code reaches (FORMAT.md
+5.8). Each instance is a definition of its own, with no type parameters:
+
+`rust.<unique_path>@<arguments>`, for example
+`rust.nyn_kernel::storage::{impl#0}::get@nyn_kernel::identity::NodeId`.
+
+The arguments are rendered from the types, not the tables, so two crates that instantiate an item with the same
+arguments give the same name and the definition is shared: an algebraic type is its unique path with its arguments in
+`<...>`, a reference `&T` or `&mut T`, an array `[T;n]`, a slice `[T]`, a tuple `(A,B)`, a fn pointer `fn(A)->R`, a fn
+item `{fn <path><args>}`, a closure `{closure <path><parent args>}` (the three arguments rustc adds to a closure follow
+from its path and its parent's arguments), an alias `{alias <path><args>}`; lifetimes are left out; a constant argument
+is its value. The arguments of a closure instance are its parent's.
+
+Instances are used only for the generic items whose polymorphic translation cannot work (`World.instanceRoots`): an
+item one of whose bodies (its own or one of its closures') has a call that depends on a type parameter other than a
+call of a closure parameter, or a local of an alias type, and, to a fixed point, an item that calls such an item at
+arguments that mention its own type parameters. Every other generic item keeps its one polymorphic definition, with
+its dictionaries and the closure-bound convention. For an item that needs instances, a call resolved to it at
+arguments the crate has an instance for calls the instance, without type arguments; a closure of it built at such
+arguments, and fn item and closure types at them, name the instance. Inside an instance every call is resolved at concrete
+types, so a call to a standard-library item at a trait (`<&str as Into<String>>::into`) needs the impl's dictionary:
+`From` at standard types is the model of the impl, found by its readable path
+(`<std::string::String as std::convert::From<&str>>::from`), with `core::` and `alloc::` read as `std::`.
+
 ## Calling convention
 
 * Curried, in MIR argument order. A body with no arguments takes one `unit`.
@@ -128,7 +154,9 @@ over the constructors. Models must not produce `dyn` values. `Box`, `Rc` and `Ar
   `rust.std.h.range_iter` with the integer `Step` (`<` and `+ 1`), lifted where the model takes an `IterH`.
 * A standard-library fn item that takes dictionaries, used as a value (`.map(u64::from)`), is the function of its
   arguments that calls its model with the dictionaries made as for a call; where the call's types do not give them it is
-  `const:fn-item-std-value`. A model of no arguments used as a value (`map_or_else(Vec::new, ..)`) is `fun () => model`.
+  `const:fn-item-std-value`, as is a model with more parameters than the item's signature (a trait item whose model
+  takes a dictionary first, `.map(Into::into)`). A model of no arguments used as a value (`map_or_else(Vec::new, ..)`)
+  is `fun () => model`.
 * A function-pointer type that some function or closure threading the heap is coerced to threads the heap
   (`World.heapPtrs`, keyed by the kernel rendering of the pointer's pure signature, found to a fixed point with the
   bodies that call through such a pointer or pass one to a standard-library item): the pointer is

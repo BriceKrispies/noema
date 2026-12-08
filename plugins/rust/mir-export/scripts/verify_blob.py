@@ -28,7 +28,7 @@ class R:
 def verify(path):
     r = R(open(path, "rb").read())
     if r.raw(4) != b"NMRX": raise Bad("magic")
-    if r.u8() != 3: raise Bad("version")
+    if r.u8() != 4: raise Bad("version")
     cname, ctype, ed = r.u(), r.u(), r.u()
     r.u8()  # overflow checks
     st = {}
@@ -342,6 +342,14 @@ def verify(path):
             r.u8(); r.u8(); S()
             sigr()
         generics()
+    ni = r.u(); counts["instances"] = ni
+    for _ in range(ni):
+        D(); gargs()
+        if r.u8():
+            r.u8(); r.u8(); S()
+            sigr()
+        SP()
+        body_core()
     if r.i != len(r.b): raise Bad("trailing bytes: %d of %d" % (r.i, len(r.b)))
     return dict(bytes=len(r.b), strings=n_str, spans=n_span, defs=n_def, types=n_ty, consts=n_const, allocs=n_alloc, statements=stm, terminators=term_, **counts)
 

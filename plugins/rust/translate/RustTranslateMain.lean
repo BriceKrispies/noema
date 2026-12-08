@@ -8,6 +8,9 @@ import RustStd.Load
 import RustStd.Sx
 open RustTranslate
 
+/-- The census table of the models (readable path to id), set by `loadStd`. -/
+initialize stdIds : IO.Ref (Std.HashMap String String) ← IO.mkRef {}
+
 /-- The standard-library models of WG-6442, loaded from `DIR/models/*.nm` with the census table `DIR/census/ids.tsv`. -/
 def loadStd (dir : String) : IO RustStd.Loaded := do
   let mut files : List String := []
@@ -25,6 +28,7 @@ def loadStd (dir : String) : IO RustStd.Loaded := do
     match line.splitOn "	" with
     | disp :: id :: _ => ids := ids.insert disp id
     | _ => pure ()
+  stdIds.set ids
   match RustStd.load ids forms with
   | .ok l => pure l
   | .error e => throw (IO.userError s!"models: {e}")
@@ -48,7 +52,11 @@ def loadAll (files : List String) : IO World := do
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
   let w := (World.ofCrates cs (← stdModels.get).isSome).finish
   match ← stdModels.get with
-  | some l => return ({ w with models := modelSigs l } : World).withHeapPtrs
+  | some l =>
+    let models := modelSigs l
+    let byDisp := (← stdIds.get).fold (fun (m : Std.HashMap String String) disp id =>
+      if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
+    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs
   | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -234,7 +242,8 @@ def candidates (w : World) (lib : Lib) : List Cand × List (String × String) :=
         match simpleSig t b with
         | some (ps, r) =>
           let p := ((cv.def? b.def_).map (·.path)).getD "?"
-          if !(p.contains '{') && lib.defs.contains ("rust." ++ p) then
+          -- a monomorphised instance (`<path>@<arguments>`) is reached through its callers, not called by the harness
+          if !(p.contains '{') && !(p.contains '@') && lib.defs.contains ("rust." ++ p) then
             match lib.reach w ("rust." ++ p) with
             | .ok _ => out := { path := p, params := ps, ret := r } :: out
             | .error m => missing := (p, m) :: missing

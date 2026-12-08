@@ -9,7 +9,8 @@ exporter's order.  The check `noema-rust-graph check` is `rebuild (crateItems c)
 namespace RustGraph
 open Noema RustMir
 
-/-- One graph item, before it is a store object.  `kind`: 0 body, 1 ADT, 2 impl, 3 trait, 4 type alias. -/
+/-- One graph item, before it is a store object.  `kind`: 0 body, 1 ADT, 2 impl, 3 trait, 4 type alias, 6 promoted
+body, 7 callee record, 8 instance body. -/
 structure Item where
   key : String
   kind : Nat
@@ -20,6 +21,9 @@ structure Item where
   edges : Edges
 
 def promotedSuffix (i : Nat) : String := "::" ++ "{" ++ "promoted#" ++ toString i ++ "}"
+
+/-- An instance record is the crate's: two crates may instantiate the same item with the same arguments. -/
+def instanceSuffix (crate : String) (i : Nat) : String := "::" ++ "{" ++ "instance#" ++ crate ++ "#" ++ toString i ++ "}"
 
 def Item.id (i : Item) : ObjId := if i.kind == 7 then calleeId i.key else itemId i.key
 
@@ -38,6 +42,7 @@ structure Members where
   foreign : Array String := #[]
   promoted : Array String := #[]
   callees : Array String := #[]
+  instances : Array String := #[]
 
 /-- Per def of the crate: its key and what is known of it.  A def is local (class 0) only in its own crate;
 stored, its class is that of every other crate (1). -/
@@ -79,6 +84,11 @@ def crateItems (c : RustMir.Crate) : Array Item × Members × Array (String × I
     let it := mkItem ctx infos kindOf 7 cd.def_ .node cd.toD
     items := items.push it
     mem := { mem with callees := mem.callees.push it.key }
+  let cname := RustMir.utf8 (t.strings.getD t.crateName ByteArray.empty)
+  for (ib, i) in c.instances.zipIdx do
+    let it := mkItem ctx infos kindOf 8 ib.def_ .node ib.toD (instanceSuffix cname i)
+    items := items.push it
+    mem := { mem with instances := mem.instances.push it.key }
   for a in c.adts do
     let it := mkItem ctx infos kindOf 1 a.def_ .node a.toD
     items := items.push it
@@ -129,6 +139,7 @@ structure Rebuilt where
   bodies : Array RustMir.Body := #[]
   promoted : Array PromotedBody := #[]
   callees : Array CalleeDef := #[]
+  instances : Array InstanceBody := #[]
   adts : Array RustMir.AdtDef := #[]
   impls : Array RustMir.ImplDef := #[]
   traits : Array RustMir.TraitDef := #[]
@@ -157,6 +168,13 @@ def rebuildM (h : Header) (m : Members) (item : String → Option DataVal) (call
       | some b => r := { r with bodies := r.bodies.push b }
       | none => r := { r with err := r.err <|> some s!"{key}: not a body" }
     | none => r := { r with err := r.err <|> some s!"{key}: no body item" }
+  -- the exporter writes (and interns) the instances after the bodies, before the promoted bodies
+  for key in m.instances do
+    match ← step key 8 with
+    | some d => match InstanceBody.ofD d with
+      | some b => r := { r with instances := r.instances.push b }
+      | none => r := { r with err := r.err <|> some s!"{key}: not an instance record" }
+    | none => r := { r with err := r.err <|> some s!"{key}: no instance item" }
   for key in m.promoted do
     match ← step key 6 with
     | some d => match PromotedBody.ofD d with
@@ -217,7 +235,7 @@ def rebuild (h : Header) (m : Members) (item : String → Option DataVal) (calle
   let c : RustMir.Crate :=
     ⟨r.cn, r.ct, r.ed, h.overflow, g.strEnts.toList, spans, defs, tys, consts, allocs, r.adts.toList,
       r.impls.toList, r.traits.toList, r.aliases.toList, r.foreign.toList, r.bodies.toList, r.promoted.toList,
-      r.callees.toList⟩
+      r.callees.toList, r.instances.toList⟩
   return RustMir.encode c
 
 end RustGraph

@@ -8,13 +8,16 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
 use rustc_middle::mir::interpret::{AllocId, GlobalAlloc, Scalar};
 use rustc_middle::mir::*;
-use rustc_middle::ty::{self, GenericArgKind, GenericArgsRef, Ty, TyCtxt, TyKind};
+use rustc_middle::ty::{self, GenericArgKind, GenericArgsRef, Ty, TyCtxt, TyKind, TypeVisitableExt};
 use rustc_span::Span;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 pub const MAGIC: &[u8; 4] = b"NMRX";
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
+
+/// At most this many monomorphised instances per crate (FORMAT.md 5.8); more are counted, not written.
+const INSTANCE_CAP: usize = 20000;
 
 /// The id of a region in a signature (FORMAT.md 3.8): 0 `'static`, 2+2i the early-bound parameter i, 3+2v the
 /// late-bound variable v of the signature's own binder, 1 anything else (an erased, inner-bound or error region).
@@ -100,6 +103,8 @@ struct Ex<'tcx> {
     box_locals: std::collections::HashSet<Local>,
     depth: u32,
     callees: std::collections::HashSet<DefId>,
+    /// Writing a monomorphised instance (section 5.8): calls resolve in the empty typing environment.
+    mono: bool,
 }
 
 const STD_CRATES: &[&str] = &[
@@ -1349,7 +1354,8 @@ impl<'tcx> Ex<'tcx> {
             TyKind::FnDef(def, args) => {
                 let def = *def;
                 let args = *args;
-                let typing_env = ty::TypingEnv::post_analysis(tcx, owner);
+                let typing_env =
+                    if self.mono { ty::TypingEnv::fully_monomorphized() } else { ty::TypingEnv::post_analysis(tcx, owner) };
                 let eargs = tcx.erase_and_anonymize_regions(args);
                 // unsafe callee
                 let sig_safety = tcx.fn_sig(def).skip_binder().safety();
@@ -1848,6 +1854,25 @@ impl<'tcx> Ex<'tcx> {
 
     fn fn_sig_rec(&mut self, w: &mut W, def: DefId) {
         let sig = self.tcx.fn_sig(def).skip_binder().skip_binder();
+        self.sig_write(w, sig)
+    }
+
+    /// The signature of a monomorphised instance: the item's signature with the instance's arguments substituted and
+    /// every projection normalised (a normalised type has its regions erased, so its slots are 1).
+    fn inst_sig_rec(&mut self, w: &mut W, inst: ty::Instance<'tcx>) {
+        let tcx = self.tcx;
+        let env = ty::TypingEnv::fully_monomorphized();
+        let mut sig = tcx.fn_sig(inst.def_id()).instantiate(tcx, inst.args).skip_binder();
+        let tys: Vec<Ty<'tcx>> = sig
+            .inputs_and_output
+            .iter()
+            .map(|t| if t.has_aliases() { tcx.try_normalize_erasing_regions(env, t).unwrap_or(t) } else { t })
+            .collect();
+        sig.inputs_and_output = tcx.mk_type_list(&tys);
+        self.sig_write(w, sig)
+    }
+
+    fn sig_write(&mut self, w: &mut W, sig: ty::FnSig<'tcx>) {
         w.u8(sig.safety.is_unsafe() as u8);
         w.u8(sig.c_variadic as u8);
         let abi = format!("{:?}", sig.abi);
@@ -1867,6 +1892,70 @@ impl<'tcx> Ex<'tcx> {
             for r in v {
                 w.n(r as usize);
             }
+        }
+    }
+}
+
+/// The types a body mentions: its locals and its constant operands (FORMAT.md 5.8 reads instances off them).
+struct TyCollect<'tcx> {
+    tys: Vec<Ty<'tcx>>,
+}
+
+impl<'tcx> rustc_middle::mir::visit::Visitor<'tcx> for TyCollect<'tcx> {
+    fn visit_const_operand(&mut self, c: &ConstOperand<'tcx>, _l: Location) {
+        self.tys.push(c.const_.ty());
+    }
+    fn visit_ty(&mut self, t: Ty<'tcx>, _c: rustc_middle::mir::visit::TyContext) {
+        self.tys.push(t);
+    }
+}
+
+/// Does the item need monomorphisation?  A closure does when the function it is written in does (its own synthetic
+/// parameters do not count).
+fn needs_mono<'tcx>(tcx: TyCtxt<'tcx>, d: DefId) -> bool {
+    tcx.generics_of(tcx.typeck_root_def_id(d)).requires_monomorphization(tcx)
+}
+
+/// The monomorphised instances a monomorphic body reaches directly (FORMAT.md 5.8): every fn item and closure type it
+/// mentions whose item needs monomorphisation and is not a standard-library item, resolved in the empty environment.
+fn mono_refs<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, out: &mut Vec<ty::Instance<'tcx>>) {
+    let mut c = TyCollect { tys: Vec::new() };
+    rustc_middle::mir::visit::Visitor::visit_body(&mut c, body);
+    let env = ty::TypingEnv::fully_monomorphized();
+    for t in c.tys {
+        for a in t.walk() {
+            let GenericArgKind::Type(tt) = a.kind() else { continue };
+            let inst = match tt.kind() {
+                TyKind::FnDef(d, args) => {
+                    if args.has_param() || args.has_infer() || args.has_escaping_bound_vars() {
+                        continue;
+                    }
+                    let eargs = tcx.erase_and_anonymize_regions(*args);
+                    match ty::Instance::try_resolve(tcx, env, *d, eargs) {
+                        Ok(Some(i)) => i,
+                        _ => continue,
+                    }
+                }
+                TyKind::Closure(d, args) => {
+                    if args.has_param() || args.has_infer() || args.has_escaping_bound_vars() {
+                        continue;
+                    }
+                    ty::Instance { def: ty::InstanceKind::Item(*d), args: tcx.erase_and_anonymize_regions(*args) }
+                }
+                _ => continue,
+            };
+            let ty::InstanceKind::Item(d) = inst.def else { continue };
+            let cname = tcx.crate_name(d.krate).to_string();
+            if STD_CRATES.contains(&cname.as_str()) || tcx.is_foreign_item(d) {
+                continue;
+            }
+            if !matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn | DefKind::Closure) {
+                continue;
+            }
+            if !needs_mono(tcx, d) || !tcx.is_mir_available(d) {
+                continue;
+            }
+            out.push(inst);
         }
     }
 }
@@ -1940,6 +2029,7 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
         box_locals: std::collections::HashSet::new(),
         depth: 0,
         callees: std::collections::HashSet::new(),
+        mono: false,
     };
     ex.cen.crate_name = crate_name.clone();
     ex.cen.crate_type = crate_type.to_string();
@@ -1987,6 +2077,13 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
         // pick the right MIR
         let is_fnlike = matches!(dk, DefKind::Fn | DefKind::AssocFn | DefKind::Closure | DefKind::SyntheticCoroutineBody);
         let body: &Body<'tcx> = if is_fnlike { tcx.optimized_mir(*d) } else { tcx.mir_for_ctfe(*d) };
+        // opaque types revealed and projections normalised in the body's own typing environment (FORMAT.md 5)
+        let revealed: Option<Body<'tcx>> = if is_fnlike && body.has_aliases() {
+            tcx.try_normalize_erasing_regions(ty::TypingEnv::post_analysis(tcx, *d), body.clone()).ok()
+        } else {
+            None
+        };
+        let body: &Body<'tcx> = revealed.as_ref().unwrap_or(body);
         let _ = path;
         ex.cen.bodies += 1;
         *ex.cen.body_kinds.entry(kind_name(code).to_string()).or_insert(0) += 1;
@@ -2030,6 +2127,70 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
         ex.cen.unsafe_sites.push(Site { cat: "unsafe_block".into(), name: tag.into(), item, span: t });
     }
     let bodies_bytes = items.b.len();
+
+    // ---- monomorphised instances (FORMAT.md 5.8): reached from the monomorphic bodies, to a fixed point
+    let mut instw = W::default();
+    {
+        let env = ty::TypingEnv::fully_monomorphized();
+        let mut seen: std::collections::HashSet<ty::Instance<'tcx>> = std::collections::HashSet::new();
+        let mut queue: Vec<ty::Instance<'tcx>> = Vec::new();
+        for (_, d) in &bodies {
+            let dk = tcx.def_kind(*d);
+            if !matches!(dk, DefKind::Fn | DefKind::AssocFn | DefKind::Closure) {
+                continue;
+            }
+            if needs_mono(tcx, *d) {
+                continue;
+            }
+            mono_refs(tcx, tcx.optimized_mir(*d), &mut queue);
+        }
+        let mut done: Vec<(String, String, ty::Instance<'tcx>, Body<'tcx>)> = Vec::new();
+        let mut qi = 0;
+        let mut capped = 0u64;
+        while qi < queue.len() {
+            let inst = queue[qi];
+            qi += 1;
+            if !seen.insert(inst) {
+                continue;
+            }
+            if done.len() >= INSTANCE_CAP {
+                capped += 1;
+                continue;
+            }
+            let generic = tcx.instance_mir(inst.def).clone();
+            let Ok(body) = inst.try_instantiate_mir_and_normalize_erasing_regions(tcx, env, ty::EarlyBinder::bind(generic))
+            else {
+                ex.cen.sizes.entry("instances_unnormalisable").and_modify(|n| *n += 1).or_insert(1);
+                continue;
+            };
+            mono_refs(tcx, &body, &mut queue);
+            done.push((ex.unique_path(inst.def_id()), format!("{:?}", inst.args), inst, body));
+        }
+        done.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        instw.n(done.len());
+        ex.mono = true;
+        for (_, _, inst, body) in &done {
+            let d = inst.def_id();
+            ex.cur_item = format!("{}@{:?}", tcx.def_path_str(d), inst.args);
+            let di = ex.defref(d);
+            instw.n(di as usize);
+            ex.args(&mut instw, inst.args);
+            if matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn) {
+                instw.u8(1);
+                ex.inst_sig_rec(&mut instw, *inst);
+            } else {
+                instw.u8(0);
+            }
+            let sp = ex.span(tcx.def_span(d));
+            instw.n(sp as usize);
+            ex.body(&mut instw, body, d);
+        }
+        ex.mono = false;
+        ex.cen.sizes.insert("instances", done.len() as u64);
+        if capped > 0 {
+            ex.cen.sizes.insert("instances_capped", capped);
+        }
+    }
 
     // ---- promoted bodies: one record per (owner body, promoted index), in the order of the bodies
     let mut promw = W::default();
@@ -2307,6 +2468,7 @@ pub fn run<'tcx>(tcx: TyCtxt<'tcx>, out: &Path, crate_type: &str) {
     blob.b.extend_from_slice(&items.b);
     blob.b.extend_from_slice(&promoted.b);
     blob.b.extend_from_slice(&calw.b);
+    blob.b.extend_from_slice(&instw.b);
 
     let sizes = &mut ex.cen.sizes;
     sizes.insert("blob_bytes", blob.b.len() as u64);

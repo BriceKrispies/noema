@@ -1,0 +1,8 @@
+[{"status": "proven",
+  "statement": "RustMir.Dc RustMir.InstanceBody.enc RustMir.InstanceBody.dec",
+  "module": "RustMir.Model",
+  "intent":
+  "Codec instance (InstanceBodyEncDec): the decoder reads back exactly what the encoder wrote, for every monomorphised instance record (NMRX v4).",
+  "id": "RustMir.instDcInstanceBodyEncDec",
+  "depends_on": [],
+  "assumptions": []}]

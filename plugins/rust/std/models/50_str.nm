@@ -55,6 +55,7 @@
 (def "std::str::<impl std::borrow::ToOwned for str>::to_owned" str.to_owned () (-> str str) (lam (s) s))
 (def "<std::string::String as std::clone::Clone>::clone" String.clone () (-> str str) (lam (s) s))
 (def "<std::string::String as std::convert::From<&str>>::from" String.from () (-> str str) (lam (s) s))
+(def "<std::string::String as std::convert::From<&std::string::String>>::from" String.from_ref () (-> str str) (lam (s) s))
 (def "std::string::String::new" String.new () str "")
 (def "<std::string::String as std::default::Default>::default" String.default () str "")
 (def "core::str::<impl std::default::Default for &str>::default" str.default () str "")

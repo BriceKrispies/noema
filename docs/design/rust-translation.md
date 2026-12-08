@@ -57,8 +57,8 @@ What closes each group:
   `cmp`, `lt`, `le`, integer casts between all ten widths, bool, char, `u8 as char`, float to int saturating, int to
   float.
 * **Per function** (`harness/gen_harness.py`, `Corpus.lean`, `scripts/rusttranslate-agreement.sh`,
-  `harness/AGREEMENT.tsv`). 244 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
-  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`) with 11,695 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
+  `harness/AGREEMENT.tsv`). 246 translated non-generic functions of the workspace and the fixture crate (arithmetic, bit and alignment
+  helpers, string helpers, `&mut`, cells, closures that write their captures, returned `&mut`, `Into` through instances) with 11,831 fixed-seed cases, the standard-library models linked (edge classes plus seeded random values),
   run as built by Rust (a patched copy of the workspace, function bodies untouched, wrappers appended) and on the
   reference machine under the sandbox. Identical output on every case. The run found two bugs in the test stand-ins
   for standard-library items (a strict boolean `and` reading past the end of an empty string, a prefix test before the
@@ -217,6 +217,46 @@ The returned-reference refusals left are led by `generic_array`'s `deref_mut` (t
 - `GenericArray<T, N>` is `array T`, as `[T; N]` is. Its unsafe methods (`as_slice`, `from_slice`, the builder, its
   `IntoIter`) are trusted-base models with a stated evidence class, backed by agreement tests against the generic_array
   crate.
+
+**What the instances did (NMRX v4).** The exporter writes 4,200 instances over the workspace. A generic item uses them
+only when its polymorphic translation cannot work (an unresolved call other than a closure call, or a local of an
+alias type, to a fixed point over its callers; `plugins/rust/translate/NAMING.md`). Every other generic item keeps its
+polymorphic definition, so the closure-bound convention and the dictionaries are unchanged. The exporter also writes
+every body with its opaque types revealed and its parameter-free projections normalised (`TypingEnv::post_analysis`).
+Inside an instance, `<&str as Into<String>>::into` needs `From<&str> for String`. Such a `From` at standard types is
+now the impl's model, found by its readable path.
+
+| Measure on the NMIR reach | Before | After |
+|---|---|---|
+| Refused bodies | 1,463 | 1,205 |
+| `call:generic-unresolved` | 192 | 42 |
+| `type:assoc-projection` | 120 | 65 |
+| `type:adt-refused` | 457 | 391 |
+
+Where the remaining `call:generic-unresolved` bodies come from:
+
+- generic items that the entry list names directly as heads, which reach their polymorphic bodies;
+- drop glue and trait-object paths into generic_array and digest.
+
+Where the remaining `type:assoc-projection` occurrences come from:
+
+- 58 of the 96 are `<T as ToOwned>::Owned` in the signatures of standard-library fn items used as values (`map(str::to_owned)`);
+- 23 are `Iterator::Item` in such signatures.
+
+`type:adt-refused` is led by `GenericArray`, which becomes `array T` next.
+
+A standard-library fn item used as a value whose model takes more parameters than the item's signature (a trait item
+such as `Into::into`, whose model takes the `From` dictionary first) is now refused (`const:fn-item-std-value`). It
+used to be a silent type error: `.map(Into::into)` inside `host::Command::new`'s instances. Typechecking the whole
+export, instances included, gives 128 ill-typed definitions. One of them is new: the instance twin of `effect_replay::replay`,
+which is ill-typed in its generic form as well.
+
+The checks on this export:
+
+- every blob decodes and re-encodes to identical bytes;
+- `verify_blob.py` passes;
+- two exports give identical bytes;
+- the graph's round trip is identical except for four crates whose item keys collide (WG-6570).
 
 **Effects and inputs on the NMIR path (owner decision, 2026-12-07; no kernel change).**
 

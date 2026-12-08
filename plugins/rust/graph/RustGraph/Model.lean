@@ -84,14 +84,15 @@ def typeObjects : List (ObjId × SemObject) :=
       ("Alias", [gT "Info", gT "Tabs", pairT .int .int, gT "Edges"]),
       ("Stub", [gT "Info"]),
       ("Promoted", [gT "Info", gT "Tabs", .adt (T "PromotedBody") [], gT "Edges"]),
-      ("Callee", [gT "Info", gT "Tabs", .adt (T "CalleeDef") [], gT "Edges"])],
+      ("Callee", [gT "Info", gT "Tabs", .adt (T "CalleeDef") [], gT "Edges"]),
+      ("Instance", [gT "Info", gT "Tabs", .adt (T "InstanceBody") [], gT "Edges"])],
    gdecl "Loc" [("Loc", [.bytes, .int, .int, .int, .int, optT strT, .int])],
    gdecl "In"
      [("In", [lstT (gT "CallEdge"), lstT strT, lstT strT, lstT (gT "FieldEdge"), lstT (gT "CtorEdge"),
         lstT strT, lstT strT, lstT strT])],
    gdecl "Crate"
      [("Crate", [.bytes, .bytes, .bytes, .bool, lstT strT, lstT strT, lstT strT, lstT strT, lstT strT,
-        lstT strT, lstT strT, lstT strT, lstT (gT "View")])],
+        lstT strT, lstT strT, lstT strT, lstT strT, lstT (gT "View")])],
    gdecl "View" [("View", [strT, .bytes, .bool])]]
 
 /-- Everything a commit needs declared before the first graph object. -/

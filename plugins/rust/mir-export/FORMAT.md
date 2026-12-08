@@ -1,11 +1,13 @@
-# NMRX v3: the Rust MIR export format (Task-ID: WG-6417; version 3: WG-6441)
+# NMRX v4: the Rust MIR export format (Task-ID: WG-6417; version 3: WG-6441; version 4: WG-6519)
 
 The exporter is a rustc driver on `nightly-2026-04-16-x86_64-pc-windows-msvc`. It runs after type
 checking and borrow checking (an erroring crate is never exported) and writes one blob and one census
 per crate. The MIR is `optimized_mir` for functions and closures and `mir_for_ctfe` for consts and
 statics, taken with `-Zmir-opt-level=0`: drop elaboration and the other mandatory lowering passes have
-run, no inlining or optimisation has. Bodies are generic: type parameters stay as `Param`, nothing is
-monomorphised. The reference decoder is `scripts/verify_blob.py`; it follows this document and refuses
+run, no inlining or optimisation has. Bodies are generic: type parameters stay as `Param`. Since version 4 a
+function's or closure's body is normalised in its own typing environment (`TypingEnv::post_analysis`): opaque types
+(`impl Trait`) are revealed and projections that do not depend on a parameter are normalised. Version 4 adds,
+beside them, the monomorphised instances the crate's monomorphic bodies reach (section 5.8). The reference decoder is `scripts/verify_blob.py`; it follows this document and refuses
 every blob that breaks a rule below. Every blob under `work/out/` decodes with it.
 
 ## 1. Encoding rules
@@ -35,7 +37,7 @@ every blob that breaks a rule below. Every blob under `work/out/` decodes with i
 
 ```
 magic        4 bytes  "NMRX"
-version      u8       3
+version      u8       4
 crate_name   str
 crate_type   str      "lib", "bin", ...
 edition      str      "2021", ...
@@ -54,8 +56,9 @@ foreign      count, then def     (items declared in extern blocks of this crate)
 bodies       count, then body records (section 5)
 promoted     count, then promoted-body records (section 5.6)
 callees      count, then callee records (section 5.7)
+instances    count, then instance records (section 5.8; version 4)
 ```
-The file ends after the last callee record; trailing bytes are refused.
+The file ends after the last instance record; trailing bytes are refused.
 
 ## 3. Shared pieces
 
@@ -348,6 +351,41 @@ own, parents first (the `index` of each is its slot, so the list is the full sub
 where-clauses of the item and of every parent (impl or trait), parents first, each in the encoding of 3.7;
 `Fn`, `FnMut`, `FnOnce` bounds and their `Output` projections are ordinary tag 0 and tag 1 clauses.
 Records are sorted by unique path, then def index. The census reports the number as `sizes.callee_records`.
+
+### 5.8 Monomorphised instances (`instances`, version 4)
+A generic body is written once, with its parameters as `Param`; a call inside it whose callee depends on a parameter
+is resolution tag 3, and an associated type of a parameter is an alias type. Version 4 also writes, for each crate,
+rustc's instances of the generic items its monomorphic code reaches, so a consumer does not resolve traits or
+normalise projections itself.
+
+The set is a fixed point. It starts from every monomorphic body of the crate (a fn, assoc fn or closure whose
+generics, parents included, need no monomorphisation; a closure needs it when the function it is written in does, its
+own synthetic parameters aside). For a body in the set, every type of its locals and of its
+constant operands is walked; each fn item type `FnDef(d, args)` with argument-free `args` is resolved in the empty
+typing environment (`Instance::try_resolve`), and each closure type `Closure(c, args)` is the instance `(c, args)`.
+An instance `(d, args)` joins the set when `d` is a fn, assoc fn or closure of a crate that is not a std crate
+(section 7), it needs monomorphisation (as above), and its MIR is available; its body is then
+`instance_mir(d)` with `args` substituted and every projection normalised (erasing regions), and is walked in
+turn. An instance whose body does not normalise is counted (`sizes.instances_unnormalisable`) and not written; at most
+20,000 instances are written per crate (more are counted in `sizes.instances_capped`).
+
+To make the MIR of other crates' generic items available, the driver passes `-Zalways-encode-mir` to every crate it
+compiles.
+
+A record is
+```
+def             def     the generic item
+args            3.1     the instance's arguments (regions erased)
+has_signature   u8      1 for fns and assoc fns (not closures)
+  if 1: unsafe:u8, c_variadic:u8, abi:str, count (inputs + 1), then ty for each input and last the output,
+        then the region lists of 3.8: the item's signature with `args` substituted; a type that had a projection
+        is normalised and its slots are 1
+span            of the item
+arg_count, locals, debug info, blocks     exactly as in section 5, from `arg_count` onwards
+```
+Inside an instance body every call is resolved in the empty typing environment, so a call is never tag 3 there.
+Promoted constants keep naming the generic owner's promoted bodies (5.6). Records are sorted by the unique path
+of `def`, then by the debug rendering of `args`. The census reports the number as `sizes.instances`.
 
 ## 6. Census (`<crate>.<type>.census.json`)
 One JSON object, keys sorted as written below; all lists are in deterministic order.

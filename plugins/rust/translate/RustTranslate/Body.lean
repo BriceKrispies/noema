@@ -334,6 +334,13 @@ def fnItemValue (x : BCtx) (d : Nat) (args : List GArg) : Tr B := do
     if (heapOp? di.display).isSome || !x.t.w.calleeRec.contains di.path then refuse "const:fn-item-std-value" di.path else
     -- its dictionaries are made where the call's types are known (`stdFnValue`); anywhere else it is refused
     if stdTakesDicts x.t di then refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
+    -- a model with more parameters than the item's signature takes dictionaries first (a trait item, `Into::into`)
+    let sigIns? : Option Nat := (x.t.w.calleeRec.get? di.path).bind fun l =>
+      ((x.t.w.crates[l.crate]?).bind fun cv => cv.callees[l.idx]?).bind fun r => r.sig.map (·.tys.length - 1)
+    let modelIns : Option Nat := (x.t.w.models.get? (defName di)).map fun ms => (uncurryTy ms.ty).1.length
+    let extra : Bool := match sigIns?, modelIns with | some a, some b => decide (b > a) | _, _ => false
+    if extra then
+      refuse "const:fn-item-std-value" (di.path ++ ": takes dictionaries") else
     let ts ← gargsTr x.t 64 args
     -- a model of no arguments is its value (`Vec::new`); as a function it takes one `unit`
     match x.t.w.models.get? (defName di) with

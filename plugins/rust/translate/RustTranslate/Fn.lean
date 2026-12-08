@@ -942,6 +942,12 @@ def dictAt (x : TCtx) (tr : String) (dom : NTy) (method : Option String) (rargs 
           let disp := "std::convert::num::<impl std::convert::From<" ++ bk ++ "> for " ++ sk ++ ">::from"
           let prim? : Option String := x.w.stdDisplay.fold (fun acc k v => if acc.isNone && v == disp && x.w.models.contains k then some k else acc) none
           if let some k := prim? then return B.ref k [] else
+          -- an impl of the standard library: its model, by the impl's readable path (`NAMING.md`)
+          let dsk := normDisplay (dispTy x 12 a)
+          let dbk := normDisplay (dispTy x 12 b)
+          let byDisp := [s!"std::convert::num::<impl std::convert::From<{dbk}> for {dsk}>::from",
+            s!"<{dsk} as std::convert::From<{dbk}>>::from"].findSome? x.w.stdByDisplay.get?
+          if let some k := byDisp then return B.ref k [] else
           let mut found : Option DefInfo := none
           for c2 in x.w.crates do
             let t2 : TCtx := { x with cv := c2 }
