@@ -209,6 +209,24 @@ def slottedAtParam (tys : Array RustMir.Ty) (pathOf : Nat → String) (slotted :
     | some (.tuple ts) | some (.fnPtr _ _ _ ts) => ts.any (slottedAtParam tys pathOf slotted f)
     | _ => false
 
+/-- Does the type `ix` mention a cell (`cellKind?`, defined below by path) whose content type mentions a type parameter? -/
+def cellAtParam (tys : Array RustMir.Ty) (pathOf : Nat → String) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    let ga := fun (as : List GArg) => as.any fun a => match a with | .ty t => cellAtParam tys pathOf f t | _ => false
+    let cellPaths := ["core::cell::Cell", "core::cell::RefCell", "core::sync::atomic::Atomic",
+      "std::sync::poison::mutex::Mutex", "core::cell::once::OnceCell", "std::sync::once_lock::OnceLock"]
+    match tys[ix]? with
+    | some (.adt d a) =>
+      (cellPaths.contains (pathOf d) &&
+        (match a.foldl (fun r g => match g with | .ty t => some t | _ => r) none with
+         | some t => tyMentions tys true 32 t
+         | none => false)) || ga a
+    | some (.array e _) | some (.slice e) | some (.ref _ e) | some (.rawPtr _ e) => cellAtParam tys pathOf f e
+    | some (.tuple ts) => ts.any (cellAtParam tys pathOf f)
+    | some (.closure _ a) => ga a
+    | _ => false
+
 /-- The model items whose model takes a length that Rust carries in a typenum type argument, with the position of that
 argument: the length is the model's first value argument (after the dictionaries), a `u64` (`NAMING.md`,
 "generic_array" and "Model items"). -/
@@ -247,7 +265,10 @@ def instanceRoots (cs : Array Crate) : Std.HashMap String Unit := Id.run do
     for b in c.bodies do
       let root := rootPath (pathOf b.def_)
       let aliasLocal := b.locals.any fun l => tyMentions tys false 32 l.ty || slottedAtParam tys pathOf slotted 32 l.ty
-      let mut direct := aliasLocal
+      -- a cell whose content mentions a type parameter has no heap array (`type:cell-generic`): the item is translated
+      -- once per closed instantiation (WG-6545, option 1 of docs/design/kernel-proposal-existential-cells.md)
+      let cellLocal := b.locals.any fun l => cellAtParam tys pathOf 16 l.ty
+      let mut direct := aliasLocal || cellLocal
       let mut calls : List String := []
       for blk in b.blocks do
         match blk.term.kind with
@@ -686,7 +707,13 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
               | some (.closure cd2 _) => (cv.defs[cd2]?).map (·.path)
               | _ => none
             | _ => none
-          (st.1 || d || (heapClosures && stdCall && args.any writing), closPaths ++ c ++ st.2)
+          -- a cell operation passed as a function value (`.map(OnceLock::into_inner)`, WG-6545) runs on the heap
+          let heapOpArg := args.any fun o => match o with
+            | .const (.value t .zeroSized) => match cv.tys[t]? with
+              | some (.fnItem fd _) => ((cv.defs[fd]?).map fun di => (di.cls == 2 || di.cls == 3) && (heapOp? di.display).isSome).getD false
+              | _ => false
+            | _ => false
+          (st.1 || d || (heapClosures && stdCall && args.any writing) || heapOpArg, closPaths ++ c ++ st.2)
         | .drop p _ _ _ =>
           let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
             | some (.adt d _) => match cv.defs[d]? with

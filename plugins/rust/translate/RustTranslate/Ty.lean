@@ -36,6 +36,9 @@ structure TCtx where
   fnBounds : List FnBound := []
   /-- In an ADT's declaration, its alias slots (type index) and the type variable each is (FORMAT.md 5.9). -/
   aliasVars : List (Nat × Nat) := []
+  /-- Translating a standard-library signature before its type arguments are substituted (WG-6545): a cell whose
+  content is one of the item's type parameters is still the id of a cell (`u64`); the content is closed at the call. -/
+  sigOnly : Bool := false
 
 /-- The kernel name of a def: items of the workspace are `rust.<path>`, standard-library items `rust.std.<path>`. -/
 def defName (d : DefInfo) : String :=
@@ -396,7 +399,8 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
           -- a cell is the id of its content in the heap; the content type must be known for the heap to hold it
           match lastTy with
           | some t =>
-            if !tyClosed c 16 t then refuse "type:cell-generic" (showTy c 6 t)
+            if !tyClosed c 16 t then
+              if c.sigOnly then pure .u64 else refuse "type:cell-generic" (showTy c 6 t)
             else do
               let _ ← tyTr c fuel t
               pure .u64
@@ -443,7 +447,7 @@ def tyTr (c : TCtx) : Nat → Nat → Tr NTy
               match r.sig with
               | none => refuse "item:no-signature" di.path
               | some s =>
-                let cc : TCtx := { c with cv := cv, fnBounds := fnBoundsOf cv r.generics.preds }
+                let cc : TCtx := { c with cv := cv, fnBounds := fnBoundsOf cv r.generics.preds, sigOnly := true }
                 let ts ← gargsTr c fuel a
                 let sg ← sigTrOut cc fuel s.tys [] false
                 pure (sg.subst ts)
