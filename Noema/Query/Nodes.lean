@@ -21,6 +21,9 @@ structure Node where
   sc : Nat
   el : Nat
   ec : Nat
+  /-- byte offsets of the node's start and end in the file -/
+  bs : Nat
+  be : Nat
   deriving Repr, Inhabited
 
 /-- Every item of the tree as a node.  A tree whose counts do not close (a malformed tree) leaves `last = first`. -/
@@ -29,12 +32,14 @@ def nodes (kinds : Array String) (t : Tree) : Array Node := Id.run do
   let mut stack : Array (Nat × Nat) := #[]
   let mut line := 1
   let mut col := 1
+  let mut off := 0
   for i in [0:t.items.size] do
     match t.items[i]? with
     | none => pure ()
     | some it =>
       let parent := stack.back?.map (·.1)
-      ns := ns.push ⟨kinds.getD it.kind "", it.form == .gap, parent, i, i, line, col, line, col⟩
+      ns := ns.push ⟨kinds.getD it.kind "", it.form == .gap, parent, i, i, line, col, line, col, off, off⟩
+      off := off + it.text.size
       for b in it.text.data do
         if b == 10 then
           line := line + 1
@@ -47,7 +52,7 @@ def nodes (kinds : Array String) (t : Tree) : Array Node := Id.run do
         match done with
         | none => pure ()
         | some d =>
-          ns := ns.modify d fun x => { x with last := i + 1, el := line, ec := col }
+          ns := ns.modify d fun x => { x with last := i + 1, el := line, ec := col, be := off }
           match stack.back? with
           | none => done := none
           | some (p, r) =>

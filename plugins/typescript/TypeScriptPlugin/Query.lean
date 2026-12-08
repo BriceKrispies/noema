@@ -1,4 +1,6 @@
 import Noema.Query.Nodes
+import TypeScriptPlugin.Export
+import Std.Data.HashMap
 import Noema.Query.Facts
 /-!
 # TypeScript constructs and facts for cross-language queries (WG-6596)
@@ -9,9 +11,12 @@ Read from the stored layer-1 trees (the `typescript` and `tsx` grammars), nothin
   arrow or function expression bound to a name (`const f = ...`, `name: () => ...`), named by the chain of names that
   enclose it (`rust.health` for the `health` property of the object `rust`).  Its span is the node's.
 * **Facts**
-  * `calls`: a call whose callee text names exactly one construct (`rust.tools()` is `rust.tools`; a bare name is a
-    construct of the same file, or the only one of the store).  Several candidates make an unknown `calls` that lists them;
-    no candidate (a library, a DOM method) makes no fact: only code in the store has constructs.
+  * `calls`: a call whose callee the checker resolved (the `TSX1` export of the project, WG-6541): the callee's symbol has a
+    declaration, and the construct whose name is that declaration's name is the target; an imported name is followed through
+    the export's `IMPORT` records to the exporting file.  A callee that is computed, or whose symbol is declared but is no
+    function construct (a parameter, a variable), is an unknown `calls` with the reason; a callee declared in a library file
+    makes no fact: only code in the store has constructs.  Without an export the callee's text is matched against the
+    constructs' names (several matches make an unknown).
   * `consumes` of an HTTP endpoint: a call of a function of the same file whose body calls `fetch` (a *fetch wrapper*)
     consumes the endpoint named by its URL argument: a string, a template (`${x}` is `{}`), or a call of a local path
     helper on one (`dn("/health")`).  The verb is a string argument naming one (`"POST"`), else `GET`.  The query string
@@ -33,6 +38,9 @@ structure Fn where
   path : String
   node : Nat
   name : String
+  /-- the line and column of the name's own node, how a declaration of the checker finds its construct -/
+  nl : Nat
+  nc : Nat
 
 structure File where
   path : String
@@ -84,7 +92,10 @@ def File.fns (f : File) : Array Fn := Id.run do
   let mut out : Array Fn := #[]
   for i in [0:f.ns.size] do
     match f.nameOf i with
-    | some (n, true) => out := out.push ⟨f.path ++ ":" ++ ".".intercalate (f.chain i), f.path, i, n⟩
+    | some (n, true) =>
+      let nm := (f.kids i).find? fun c => ["identifier", "property_identifier", "type_identifier"].contains (f.node c).kind
+      let nn := match nm with | some c => f.node c | none => f.node i
+      out := out.push ⟨f.path ++ ":" ++ ".".intercalate (f.chain i), f.path, i, n, nn.sl, nn.sc⟩
     | _ => pure ()
   return out
 
@@ -154,8 +165,122 @@ def edgeLine (rel src dst how path : String) (n : Node) : String :=
 def unknownLine (rel src hint reason path : String) (n : Node) : String :=
   "\t".intercalate ["unknown", rel, escape src, escape hint, escape reason, escape path, s!"{n.sl}:{n.sc}-{n.el}:{n.ec}"]
 
+
+/-! ## The checker's resolution of a call -/
+
+structure Checker where
+  prefix_ : String
+  fileIdx : Std.HashMap String Nat := {}
+  filePath : Std.HashMap Nat String := {}
+  syms : Std.HashMap Nat (String × Nat × Nat) := {}
+  nodes : Std.HashMap Nat Export.NodeRec := {}
+  kids : Std.HashMap Nat (Array Nat) := {}
+  byStart : Std.HashMap (Nat × Nat) Nat := {}
+  calls : Std.HashMap (Nat × Nat × Nat) Nat := {}
+  imports : Std.HashMap (Nat × Nat) String := {}
+
+def jsStr (u : Export.JsStr) : String := String.ofList (u.toList.map fun x => Char.ofNat x.toNat)
+
+def Checker.ofDoc (d : Export.Doc) (prefix_ : String) : Checker := Id.run do
+  let mut c : Checker := { prefix_ }
+  for f in d.files do
+    let p := prefix_ ++ jsStr f.path
+    c := { c with fileIdx := c.fileIdx.insert p f.idx, filePath := c.filePath.insert f.idx p }
+  for s in d.syms do
+    c := { c with syms := c.syms.insert s.idx (jsStr s.name, s.declFile, s.declPos) }
+  for n in d.nodes do
+    c := { c with nodes := c.nodes.insert n.id n }
+    c := { c with kids := c.kids.insert n.parent ((c.kids.getD n.parent #[]).push n.id) }
+    if !c.byStart.contains (n.file, n.start) then c := { c with byStart := c.byStart.insert (n.file, n.start) n.id }
+    if n.kind == "CallExpression" then c := { c with calls := c.calls.insert (n.file, n.start, n.stop) n.id }
+  for i in d.imports do
+    if i.target.startsWith "F" then
+      match (i.target.drop 1).toString.toNat? with
+      | some t => c := { c with imports := c.imports.insert (i.file, i.node) (c.filePath.getD t "") }
+      | none => pure ()
+  return c
+
+/-- What the checker says a call calls. -/
+inductive Res where
+  /-- a declaration with this name node (file path, line, column) -/
+  | decl (path : String) (nl nc : Nat) (kind : String)
+  /-- an imported name: the file it is imported from and the name -/
+  | imported (path name : String)
+  /-- declared in a library (no file of the project) -/
+  | library
+  /-- no symbol, or no call in the export, with the reason -/
+  | unresolved (why : String)
+
+def Checker.kidsOf (c : Checker) (i : Nat) : Array Nat := c.kids.getD i #[]
+
+def Checker.kindOf (c : Checker) (i : Nat) : String := (c.nodes.get? i).map (·.kind) |>.getD ""
+
+/-- The first child of kind `k`. -/
+def Checker.firstKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
+  (c.kidsOf i).find? fun x => c.kindOf x == k
+
+def Checker.lastKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
+  (c.kidsOf i).foldl (fun acc x => if c.kindOf x == k then some x else acc) none
+
+def Checker.resolve (c : Checker) (file : Nat) (start stop : Nat) : Res :=
+  match c.calls.get? (file, start, stop) with
+  | none => .unresolved "the call is not in the checker's export"
+  | some call =>
+    match (c.kidsOf call)[0]? with
+    | none => .unresolved "a call with no callee"
+    | some callee =>
+      let name? : Option Nat :=
+        match c.kindOf callee with
+        | "Identifier" => some callee
+        | "PropertyAccessExpression" => c.lastKid callee "Identifier"
+        | _ => none
+      match name? with
+      | none => .unresolved s!"the callee is a computed expression ({c.kindOf callee})"
+      | some nm =>
+        let sym := (c.nodes.get? nm).map (·.sym) |>.getD 0
+        match c.syms.get? sym with
+        | none => .unresolved "the checker has no symbol for the callee"
+        | some (sname, df, dpos) =>
+          match c.filePath.get? df with
+          | none => .library
+          | some dpath =>
+            match c.byStart.get? (df, dpos) with
+            | none => .unresolved s!"the declaration of `{sname}` is not a node of the export"
+            | some d =>
+              let kind := c.kindOf d
+              if kind == "ImportSpecifier" then
+                -- follow the import: its declaration holds the module specifier
+                let decl? := (List.range 6).foldl (fun acc _ => match acc with
+                  | some x => if c.kindOf x == "ImportDeclaration" then some x else (c.nodes.get? x).map (·.parent)
+                  | none => none) (some d)
+                match decl? with
+                | some idecl =>
+                  let spec? := c.firstKid idecl "StringLiteral"
+                  match [some idecl, spec?].findSome? fun x => x.bind fun n => c.imports.get? (df, n) with
+                  | some tp => if tp.isEmpty then .unresolved "an import of an unknown file" else .imported tp sname
+                  | none => .library
+                | none => .unresolved "an import specifier outside an import declaration"
+              else
+                match c.firstKid d "Identifier" with
+                | some idn =>
+                  match c.nodes.get? idn with
+                  | some nn => .decl dpath nn.line nn.col kind
+                  | none => .unresolved "no name node"
+                | none => .decl dpath 0 0 kind
+
 /-- Constructs and fact lines of a set of files. -/
-def analyse (files : List File) : List Spec × List String := Id.run do
+def u16Offsets (t : Tree) : Array Nat := Id.run do
+  let mut out : Array Nat := #[]
+  let mut u := 0
+  for it in t.items do
+    for b in it.text.data do
+      out := out.push u
+      if b &&& 0xC0 != 0x80 then u := u + (if b ≥ 0xF0 then 2 else 1)
+  return out.push u
+
+def analyse (files0 : List File) (checker : Option Checker := none) : List Spec × List String := Id.run do
+  -- with the checker's export, the files of the checked project only (not vendored libraries)
+  let files := match checker with | some ck => files0.filter fun (f : File) => ck.fileIdx.contains f.path | none => files0
   let allFns : Array Fn := files.foldl (fun acc f => acc ++ f.fns) #[]
   let mut specs : List Spec := []
   for f in files do
@@ -167,6 +292,7 @@ def analyse (files : List File) : List Spec × List String := Id.run do
   let mut lines : List String := []
   for f in files do
     let mine := f.fns
+    let offs := u16Offsets f.tree
     let fnNodes : Std.HashSet Nat := mine.foldl (fun s x => s.insert x.node) {}
     let keyOfNode (i : Nat) : Option String := (mine.find? fun x => x.node == i).map (dialectName ++ ":" ++ ·.key)
     let calls : List Nat := (List.range f.ns.size).filter fun i => (f.node i).kind == "call_expression" || (f.node i).kind == "new_expression"
@@ -195,17 +321,36 @@ def analyse (files : List File) : List Spec × List String := Id.run do
         | none =>
           lines := lines ++ [unknownLine "consumes" src "http:*" s!"the URL of this call of the fetch wrapper `{callee}` is not a literal, a template or a path helper on one" f.path n]
       else
-        let cands := allFns.toList.filter fun x =>
-          let tail := (x.key.drop (x.path.length + 1)).toString
-          (tail == callee || tail.endsWith ("." ++ callee)) && (callee.contains '.' || x.path == f.path || true)
-        let same := cands.filter (·.path == f.path)
-        let pick := if callee.contains '.' || same.isEmpty then cands else same
-        match pick with
-        | [x] => if x.key != (src.drop (dialectName.length + 1)).toString then
-            lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "layer1-callee-name" f.path n]
-        | [] => pure ()
-        | xs => lines := lines ++ [unknownLine "calls" src (";".intercalate (xs.map (dialectName ++ ":" ++ ·.key)))
-                    s!"`{callee}` names {xs.length} constructs by name" f.path n]
+        match checker with
+        | none =>
+          let cands := allFns.toList.filter fun x =>
+            let tail := (x.key.drop (x.path.length + 1)).toString
+            tail == callee || tail.endsWith ("." ++ callee)
+          let same := cands.filter (·.path == f.path)
+          let pick := if callee.contains '.' || same.isEmpty then cands else same
+          match pick with
+          | [x] => if x.key != (src.drop (dialectName.length + 1)).toString then
+              lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "layer1-callee-name" f.path n]
+          | [] => pure ()
+          | xs => lines := lines ++ [unknownLine "calls" src (";".intercalate (xs.map (dialectName ++ ":" ++ ·.key)))
+                      s!"`{callee}` names {xs.length} constructs by name" f.path n]
+        | some ck =>
+          if (f.node c).kind == "call_expression" then
+            let r := match ck.fileIdx.get? f.path with
+              | none => Res.unresolved "the file is not in the checker's export"
+              | some fi => ck.resolve fi (offs.getD n.bs 0) (offs.getD n.be 0)
+            let target? : Option Fn := match r with
+              | .decl dp nl nc _ => allFns.find? fun x => x.path == dp && x.nl == nl && x.nc == nc
+              | .imported tp nm => allFns.find? fun x => x.key == tp ++ ":" ++ nm
+              | _ => none
+            match r, target? with
+            | _, some x => lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "checker-symbol" f.path n]
+            | .library, none => pure ()
+            | .decl dp nl nc k, none =>
+              lines := lines ++ [unknownLine "calls" src "" s!"`{callee}` is declared at {dp}:{nl}:{nc} as a {k}, not a function construct (a parameter, a variable, a class)" f.path n]
+            | .imported tp nm, none =>
+              lines := lines ++ [unknownLine "calls" src "" s!"`{callee}` is imported as `{nm}` from {tp}, which holds no function construct of that name" f.path n]
+            | .unresolved why, none => lines := lines ++ [unknownLine "calls" src "" s!"`{callee}`: {why}" f.path n]
   return (specs, lines)
 
 end TypeScriptPlugin.Query

@@ -2,7 +2,7 @@
 # Builds the Quarry query store from the front ends' outputs (WG-6596): layer 1 (scripts/quarry-layer1.sh), then each
 # dialect's constructs and links, then the facts of every link step, committed once with `noema-query commit-facts`.
 #   scripts/quarry-store.sh OUT
-# OUT holds the inputs: q1/quarry.db (layer 1), cs/export.nsem (the Roslyn export), mir/*.nmrx (the MIR exports of the
+# OUT holds the inputs: ts/web.tsx1 (plugins/typescript/scripts/export-web.sh), q1/quarry.db (layer 1), cs/export.nsem (the Roslyn export), mir/*.nmrx (the MIR exports of the
 # Rust crates) and rs/rs.nsyb (the Rust bundle). The result is OUT/q/quarry.db. Every program runs under the sandbox
 # launcher (8 GB cap, wall limit).
 set -euo pipefail
@@ -18,7 +18,7 @@ REV="$(git rev-parse HEAD)"
 echo "== C# constructs"; run noema-csharp l2 "$OUT/cs/export.nsem" --db "$DB" --repo "$REPO" --prefix dotnet | tail -1
 echo "== Rust constructs (MIR graph)"
 run noema-rust-graph build --db "$DB" --bundle "$OUT/rs/rs.nsyb" --kinds "$OUT/q1/kinds/rust.tsv" --repo "${REPO}-rs" --commit "$REV" "$OUT"/mir/*.nmrx | tail -1
-echo "== TypeScript constructs"; run noema-ts query-l2 --db "$DB" --repo "$REPO" | tail -1
+echo "== TypeScript constructs"; run noema-ts query-l2 --db "$DB" --repo "$REPO" --export "$OUT/ts/web.tsx1" --prefix web/ | tail -1
 echo "== Python constructs and facts (needs the staged runtime: plugins/python/scripts/make-runtime.ps1)"
 PYOUT="$OUT/py-$(date +%s)"
 bash plugins/python/scripts/query-facts.sh "$PYOUT" "$DB" | tail -2
@@ -31,7 +31,7 @@ run noema-sql-query facts --db "$DB" --repo "$REPO" --file db/schema.sql --dump 
 run noema-csharp facts "$OUT/cs/export.nsem" --prefix dotnet > "$OUT/facts/csharp.tsv"
 run noema-csharp route-facts --db "$DB" --repo "$REPO" > "$OUT/facts/csharp-routes.tsv"
 run noema-rust-graph facts --db "$DB" --repo "$REPO" > "$OUT/facts/rust.tsv"
-run noema-ts query-facts --db "$DB" --repo "$REPO" > "$OUT/facts/ts.tsv"
+run noema-ts query-facts --db "$DB" --repo "$REPO" --export "$OUT/ts/web.tsx1" --prefix web/ > "$OUT/facts/ts.tsv"
 bash plugins/sql/facts.sh > "$OUT/facts/sql.tsv"
 bash plugins/settings/facts.sh > "$OUT/facts/settings.tsv"
 echo "== commit facts"
