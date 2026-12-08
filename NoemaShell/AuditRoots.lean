@@ -73,8 +73,11 @@ import NynSyntax.Seed
 import RustGraph.Index
 import RustGraph.Link
 import RustGraph.Layer2
+import RustGraph.Query
 import CsharpExport.Model
 import CsharpExport.Layer2
+import CsharpExport.Query
+import CsharpExport.Routes
 import CsharpExport.SqlLinks
 import CsharpExport.Layer3
 import CsharpExport.Claims
@@ -109,6 +112,7 @@ import NynStore.Layer2
 import TypeScriptPlugin.Export
 import TypeScriptPlugin.Census
 import TypeScriptPlugin.Layer2
+import TypeScriptPlugin.Query
 import TypeScriptPlugin.NumStr
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsTree

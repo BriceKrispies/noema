@@ -1,0 +1,7 @@
+callers of rust-mir:quarry_server::routes::list_tools  (defined server/src/routes.rs:62:0-62:76)
+  1. ts-syntax:web/src/api.ts:rust.tools  web/src/api.ts:91:16  [fetch-wrapper]  via http:GET /api/tools  (calls rust-mir:quarry_server::routes::list_tools)
+  2. ts-syntax:web/src/pages/index-page.ts:loadTools  web/src/pages/index-page.ts:71:29  [layer1-callee-name]  (calls ts-syntax:web/src/api.ts:rust.tools)
+  3. ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:52:58  [layer1-callee-name]  (calls ts-syntax:web/src/pages/index-page.ts:loadTools)
+  3. ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:55:9  [layer1-callee-name]  (calls ts-syntax:web/src/pages/index-page.ts:loadTools)
+unresolved (1 sites):
+  rust-mir:quarry_server::templates::render  server/src/templates.rs:6:0  calls: virtual call of core::ops::function::Fn::call, resolved at run time through the vtable (2 sites; candidates: the 0 implementations the graph holds)

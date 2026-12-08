@@ -1,0 +1,10 @@
+users of members.tier
+defines (0):
+  none found
+reads (2):
+  sql.column:members.tier  rust-mir:quarry_server::booking::book  server/src/booking.rs:55:13  [sqlite-explain]
+  sql.column:members.tier  rust-mir:quarry_server::db::MEMBER_ONE_SQL  server/src/db.rs:29:34  [sqlite-explain]
+writes (0):
+  none found
+unresolved (1 sites):
+  rust-mir:quarry_server::routes::list_reservations::{closure#0}  server/src/routes.rs:133:9  reads (could reach sql.*): SQL statement not resolved: format template (its text is built at run time)

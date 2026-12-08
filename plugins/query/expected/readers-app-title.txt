@@ -1,0 +1,10 @@
+readers of settings key app.title
+reads (3):
+  setting:app.title  rust-mir:quarry_server::pages::page::{closure#0}::{closure#1}  server/src/pages.rs:66:14  [layer1-string-literal]
+  setting:app.title  rust-mir:quarry_server::settings::SettingKeys  server/src/settings.rs:8:23  [layer1-string-literal]
+  setting:app.title  ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:44:45  [layer1-string-literal]
+unresolved (4 sites):
+  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:22:60  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read
+  file:server/templates/dashboard.html  server/templates/dashboard.html:5:1  reads (could reach setting:app.title): template placeholder {{app.title}} in a file no layer-1 grammar parses (unlinked: no pinned grammar for templates)
+  file:server/templates/tool.html  server/templates/tool.html:5:1  reads (could reach setting:app.title): template placeholder {{app.title}} in a file no layer-1 grammar parses (unlinked: no pinned grammar for templates)
+  rust-mir:quarry_server::db::settings  server/src/db.rs:58:22  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read

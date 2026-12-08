@@ -1,0 +1,7 @@
+readers of settings key fees.weekend_days
+reads (2):
+  setting:fees.weekend_days  rust-mir:quarry_server::settings::SettingKeys  server/src/settings.rs:14:23  [layer1-string-literal]
+  setting:fees.weekend_days  ts-syntax:web/src/pages/index-page.ts:boot  web/src/pages/index-page.ts:46:47  [layer1-string-literal]
+unresolved (2 sites):
+  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:22:60  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read
+  rust-mir:quarry_server::db::settings  server/src/db.rs:58:22  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read

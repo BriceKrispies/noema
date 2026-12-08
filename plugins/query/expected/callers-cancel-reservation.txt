@@ -1,0 +1,6 @@
+callers of rust-mir:quarry_server::routes::cancel_reservation  (defined server/src/routes.rs:149:0-152:30)
+  1. ts-syntax:web/src/api.ts:rust.cancelReservation  web/src/api.ts:96:38  [fetch-wrapper]  via http:POST /api/reservations/{}/cancel  (calls rust-mir:quarry_server::routes::cancel_reservation)
+  2. ts-syntax:web/src/pages/index-page.ts:cancel  web/src/pages/index-page.ts:199:11  [layer1-callee-name]  (calls ts-syntax:web/src/api.ts:rust.cancelReservation)
+  3. ts-syntax:web/src/pages/index-page.ts:reservationItem  web/src/pages/index-page.ts:190:49  [layer1-callee-name]  (calls ts-syntax:web/src/pages/index-page.ts:cancel)
+unresolved (1 sites):
+  rust-mir:quarry_server::templates::render  server/src/templates.rs:6:0  calls: virtual call of core::ops::function::Fn::call, resolved at run time through the vtable (2 sites; candidates: the 0 implementations the graph holds)

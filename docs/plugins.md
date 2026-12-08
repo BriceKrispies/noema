@@ -199,3 +199,12 @@ Stand-ins for tests: `tools/replay/*.c`, run by `noema-replay-test`.
    allowed hit.
 5. Register the plugin's theorems and capabilities in `manifest/` as for the core. The audit covers
    the `Noema` modules only; a plugin's own checks are its own.
+
+## Cross-language queries (WG-6596)
+
+`noema-query --db DB callers|users|readers|effects NAME` answers from the store only, every answer with sites and an `unresolved`
+section. What it reads: the layer-2 constructs (`l2.link`) and the `q.Fact` objects (`Noema/Query/Model.lean`). A plugin's link step
+writes facts as a tab-separated fact file (`Noema/Query/Facts.lean`: `edge rel src dst how path site`, `unknown rel src hint reason
+path site`, `src` may be `@enclosing`) and `noema-query commit-facts --repo R FILE...` checks each site against the stored layer-1
+bytes and commits them. Entity names: `sql.table:T`, `sql.column:T.C`, `setting:K`, `http:METHOD /path/{}`, `ffi:SYM`,
+`effect:KIND:DETAIL`. `scripts/quarry-store.sh` builds the Quarry store; `plugins/query/examples.sh` checks the named examples.

@@ -1,0 +1,6 @@
+readers of settings key maintenance.rules
+reads (1):
+  setting:maintenance.rules  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:24:49  [layer1-string-literal]
+unresolved (2 sites):
+  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.RunAsync(System.String)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:22:60  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read
+  rust-mir:quarry_server::db::settings  server/src/db.rs:58:22  reads (could reach setting:*): the statement reads the settings table by a key that is not a literal of the statement: every setting may be read

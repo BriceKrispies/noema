@@ -1,0 +1,12 @@
+users of audit_events
+defines (0):
+  none found
+reads (0):
+  none found
+writes (4):
+  sql.column:audit_events.kind  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync(System.String,System.Int32)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:78:33  [sqlite-explain]
+  sql.column:audit_events.payload  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync(System.String,System.Int32)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:78:33  [sqlite-explain]
+  sql.table:audit_events  csharp-roslyn:M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync(System.String,System.Int32)  dotnet/Quarry.Service/Maintenance/MaintenanceRunner.cs:78:33  [sqlite-explain]
+  sql.table:audit_events  rust-mir:quarry_server::booking::cancel  server/src/booking.rs:196:16  [sqlite-explain]
+unresolved (1 sites):
+  rust-mir:quarry_server::routes::list_reservations::{closure#0}  server/src/routes.rs:133:9  reads (could reach sql.*): SQL statement not resolved: format template (its text is built at run time)

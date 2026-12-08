@@ -1,0 +1,10 @@
+users of fee_ledger.amount_cents
+defines (0):
+  none found
+reads (2):
+  sql.column:fee_ledger.amount_cents  csharp-roslyn:T:Quarry.Service.Reports.FeeReports  dotnet/Quarry.Service/Reports/FeeReports.cs:29:48  [sqlite-explain]
+  sql.column:fee_ledger.amount_cents  rust-mir:quarry_server::booking::balance  server/src/booking.rs:271:9  [sqlite-explain]
+writes (1):
+  sql.column:fee_ledger.amount_cents  rust-mir:quarry_server::booking::book  server/src/booking.rs:147:9  [sqlite-explain]
+unresolved (1 sites):
+  rust-mir:quarry_server::routes::list_reservations::{closure#0}  server/src/routes.rs:133:9  reads (could reach sql.*): SQL statement not resolved: format template (its text is built at run time)
