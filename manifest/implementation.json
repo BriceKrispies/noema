@@ -1888,9 +1888,26 @@
     "Pack files larger than memory are not streamed: each pack is read whole",
     "The pack and index trailer checksums are compared with each other, not recomputed; objects are verified individually"],
    "capability":
-   "Pure git repository reader: zlib inflate (stored, fixed and dynamic Huffman blocks), SHA-1, loose objects, pack v2 index, v2 and v3 packs, OFS_DELTA and REF_DELTA chains, loose refs, packed-refs, annotated tags, commit-to-tree walk with modes (regular, executable, symlink, gitlink); every object checked against its SHA-1 name"}],
+   "Pure git repository reader: zlib inflate (stored, fixed and dynamic Huffman blocks), SHA-1, loose objects, pack v2 index, v2 and v3 packs, OFS_DELTA and REF_DELTA chains, loose refs, packed-refs, annotated tags, commit-to-tree walk with modes (regular, executable, symlink, gitlink); every object checked against its SHA-1 name"},
+  {"status": "implemented",
+   "source": "WG-6575.json",
+   "modules":
+   ["Noema.Tool.Tree",
+    "Noema.Tool.Wf",
+    "Noema.Graph.Object",
+    "Noema.Graph.Canon",
+    "Noema.Api.Codec",
+    "NoemaShell.Toolchain",
+    "NoemaShell.ToolRun",
+    "NoemaShell.Sandbox"],
+   "limitations":
+   ["Windows only; the cheap reuse check compares sizes and modification times, not content (noema toolchain verify rehashes)",
+    "dotnet --info exits 1 (the AppContainer is denied the COM query for Visual Studio workloads); builds and runs exit normally",
+    "execWork lets a tool start what it writes, inside the same AppContainer and Job Object (docs/SECURITY.md, Toolchain trees)"],
+   "capability":
+   "Toolchain trees: a tool object carries a hash manifest (path, size, sha256 per file) of the directory its binary needs; NoemaShell.Toolchain copies and verifies it once into the Noema toolchains folder under LOCALAPPDATA (<key> = manifest hash), grants it read+execute (never write) to the AppContainer through a private capability SID, and reuses it on later runs (a changed, missing or extra file is refused by name; only `noema toolchain stage --restage` repairs it); the binary runs in place from the staged tree; the .NET SDK is the first user (scripts/toolchain-dotnet.sh)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 262,
-  "exported_theorems": 2060,
-  "constants_audited": 45005}}
+  "modules_audited": 277,
+  "exported_theorems": 2072,
+  "constants_audited": 46442}}
