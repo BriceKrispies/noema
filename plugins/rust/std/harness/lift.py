@@ -35,7 +35,9 @@ DICT_PARAMS = [('Iterator::partition', {'push'}), ('::concat', {'c'}), ('TryFrom
                ]
 # census items whose leading function parameters are closures, not dictionaries: (path fragment, parameter names)
 CLOSURE_PARAMS = [('std::cmp::max_by_key', {'f'}), ('std::cmp::min_by_key', {'f'})]
-SKIP_FILES = ('94_', '95_', '99_')
+# 96_threads.nm (WG-6544) is its own universe: the thread models thread a schedule state, and how they meet the heap and
+# effect variants is WG-6545's (threaded body mode)
+SKIP_FILES = ('94_', '95_', '96_', '99_')
 PATFN = set()
 
 
