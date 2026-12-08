@@ -33,6 +33,7 @@ noema-cbackend-test A
 noema-gcc-test A
 noema-evidence-test A
 noema-gate-test A
+noema-filemeta-test A
 noema-store-test A
 noema-primitive-test B
 noema-container-test B
@@ -40,6 +41,7 @@ noema-tool-test B
 noema-native-test B
 noema-wasm-num-diff B
 noema-replay-test B
+noema-startup-test B
 noema-nyn-render-test B
 "
 
@@ -80,6 +82,13 @@ if ! ./.lake/build/bin/noema-native-test.exe --warm >> out-test-build.log 2>&1; 
   echo "native cache warm-up failed (see out-test-build.log)"
   exit 1
 fi
+for t in noema-filemeta-test noema-startup-test; do
+  if ! ./.lake/build/bin/$t.exe --warm >> out-test-build.log 2>&1; then
+    tail -5 out-test-build.log
+    echo "$t compile warm-up failed (see out-test-build.log)"
+    exit 1
+  fi
+done
 if ! ./.lake/build/bin/noema-cbackend-test.exe --warm >> out-test-build.log 2>&1; then
   tail -5 out-test-build.log
   echo "pinned gcc provisioning failed (see out-test-build.log)"

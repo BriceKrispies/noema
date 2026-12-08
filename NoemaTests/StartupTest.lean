@@ -162,7 +162,7 @@ def run (exe : String) (args : List String) (stdin : String) : IO Sandbox.Sandbo
 end NoemaTests.StartupTest
 
 open NoemaTests.StartupTest in
-def main (_args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
   let tool := "tool.startup"
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, [])] with
@@ -172,10 +172,12 @@ def main (_args : List String) : IO UInt32 := do
   let src := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_win.c") ++ "\n" ++ (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++
     (← rd "NoemaTests/c/startup_driver.c")
-  let built ← NoemaTests.PinnedGcc.compileC repo snap tool src
+  let built ← NoemaTests.PinnedGcc.compileC repo snap tool src (cache := some (repo / "out" / "cbackend-cache"))
   let bytes ← match built with
     | .ok b => pure b
     | .error e => do IO.println s!"FAIL compile: {e}"; return 1
+  -- `--warm` (scripts/test.sh, untimed): the compile is cached, nothing runs
+  if args.contains "--warm" then return 0
   let dir := repo / "out" / "startup"
   IO.FS.createDirAll dir
   IO.FS.writeBinFile (dir / "startup.exe") bytes

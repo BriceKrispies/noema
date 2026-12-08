@@ -59,7 +59,7 @@ def cap (s : String) : String := String.ofList (s.toList.take 400)
 end NoemaTests.FileMetaTest
 
 open NoemaTests.FileMetaTest in
-def main (_args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
   let tool := "tool.filemeta"
   let snap ← match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, [])] with
@@ -69,9 +69,11 @@ def main (_args : List String) : IO UInt32 := do
   let src := "#define NRT_LIBRARY 1\n" ++ (← rd "codegen/runtime/noema_rt.c") ++ "\n" ++
     (← rd "codegen/runtime/noema_win.c") ++ "\n" ++ (← rd "codegen/runtime/noema_fx_file.c") ++ "\n" ++
     (← rd "NoemaTests/c/filemeta_driver.c")
-  let bytes ← match ← NoemaTests.PinnedGcc.compileC repo snap tool src with
+  let bytes ← match ← NoemaTests.PinnedGcc.compileC repo snap tool src (cache := some (repo / "out" / "cbackend-cache")) with
     | .ok b => pure b
     | .error e => do IO.println s!"FAIL compile: {e}"; return 1
+  -- `--warm` (scripts/test.sh, untimed): the compile is cached, nothing runs
+  if args.contains "--warm" then return 0
   -- a fresh fixture each run (never removed by the test: it holds junctions)
   let stamp ← IO.monoNanosNow
   let base := repo / "out" / "filemeta"
