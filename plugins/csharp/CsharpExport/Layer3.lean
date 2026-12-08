@@ -49,6 +49,7 @@ def fnDoc : String → Option String
   | "Tools" => some "M:Quarry.Service.Maintenance.SqliteMaintenanceStore.Tools("
   | "Render" => some "M:Quarry.SchemaGen.SchemaGenerator.Render("
   | "SplitTopLevel" => some "M:Quarry.SchemaGen.SqlTableParser.SplitTopLevel("
+  | "LaserHoursRule.Apply" => some "M:Quarry.Rules.LaserHoursRule.Apply("
   | "RetiredToolRule.Apply" => some "M:Quarry.Rules.RetiredToolRule.Apply("
   | "AuditRunAsync" => some "M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync("
   | _ => none

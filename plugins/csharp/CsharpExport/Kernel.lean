@@ -34,6 +34,7 @@ inductive V where
   | list (xs : List V)
   | tup (xs : List V)
   | task (fault : Option String) (v : V)
+  | dbl (x : Float)
   | null
   | unit
   deriving Inhabited
@@ -170,6 +171,11 @@ def hexByte (b : UInt8) : String :=
 
 def hexOf (s : String) : String := String.join (s.toUTF8.toList.map hexByte)
 
+/-- Sixteen hex digits (a double's IEEE bits). -/
+def hex16 (n : Nat) : String :=
+  let d := Nat.toDigits 16 n
+  String.ofList (List.replicate (16 - d.length) '0' ++ d)
+
 /-- The scalar encodings (a value that is not an object, a list or a multi-result). -/
 def encScalar : V → String
   | .str s => "s:" ++ hexOf s
@@ -180,6 +186,7 @@ def encScalar : V → String
   | .exn name => "x:" ++ name
   | .unit => "n:"
   | .null => "n:"
+  | .dbl x => "f:" ++ hex16 x.toBits.toNat
   | _ => "?"
 
 /-- The output encoding (fuel bounds the nesting): an object is `r:` and its fields by name; a list is `L:` and its
@@ -201,7 +208,7 @@ def encV (v : V) : String := encFuel 16 v
 def vTag : V → String
   | .str _ => "string" | .chr _ => "char" | .int _ => "int" | .bool _ => "bool"
   | .arr _ => "array" | .exn _ => "exception" | .obj _ => "object" | .list _ => "list" | .tup _ => "multi-result"
-  | .task _ _ => "task" | .null => "null" | .unit => "unit"
+  | .task _ _ => "task" | .null => "null" | .unit => "unit" | .dbl _ => "double"
 
 def asInt : V → Except Fail Int
   | .int n => .ok n
@@ -298,6 +305,160 @@ def tryParseInt64 (s : String) : Except Fail V :=
     else .ok (.tup [.bool true, .int v])
   | none => .ok (.tup [.bool false, .int 0])
 
+/-! ### Strings: white space
+
+`char.IsWhiteSpace` for a UTF-16 code unit: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A,
+U+2028, U+2029, U+202F, U+205F, U+3000 (the Unicode categories Zs, Zl and Zp and the control characters the runtime
+adds). `Trim` and `TrimStart` remove it from the ends. A character outside the basic plane is never white space. -/
+
+def isWhiteSpace (c : Char) : Bool :=
+  let n := c.toNat
+  (9 ≤ n && n ≤ 13) || n == 32 || n == 0x85 || n == 0xA0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200A)
+    || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F || n == 0x3000
+
+def trimStart (s : String) : String := String.ofList (s.toList.dropWhile isWhiteSpace)
+
+def trimEnd (s : String) : String := String.ofList ((s.toList.reverse.dropWhile isWhiteSpace).reverse)
+
+/-! ### Doubles: IEEE 754 binary64
+
+A double is Lean's `Float`, the machine's binary64 (division is the correctly rounded IEEE operation). `ratToFloat`
+reads a decimal literal exactly (the nearest double, ties to even). `shortest` is the shortest decimal digit string
+that reads back as the same double, the nearest such string when several are as short (Steele and White, in the form
+of Burger and Dybvig), and `formatDouble` is `double.ToString()` of the runtime: those digits, in fixed notation, or in
+scientific notation (`E+17`, `E-05`) when the decimal point is more than 17 places to the right of the first digit or
+more than 3 places to the left of it (the runtime writes 1E+15 in full and 1E+17 as `1E+17`; the boundary is recorded by
+the agreement cases). The culture supplies the decimal separator and the negative sign (stated facts of
+the host). Subnormal and non-finite values are outside the model (stuck). -/
+
+/-- The double nearest to `num / den` (ties to even), for results in the normal range. -/
+def ratToFloat (num den : Nat) : Option Float :=
+  if den == 0 then none else
+  if num == 0 then some 0.0 else
+  let two52 : Nat := 2 ^ 52
+  let two53 : Nat := 2 ^ 53
+  -- the integer quotient and remainder of num * 2^s / den, for a signed shift s
+  let quo (s : Int) : Nat × Nat × Nat :=
+    if s ≥ 0 then
+      let n := num * 2 ^ s.toNat
+      (n / den, n % den, den)
+    else
+      let d := den * 2 ^ (-s).toNat
+      (num / d, num % d, d)
+  let s0 : Int := 52 - (Nat.log2 num : Int) + (Nat.log2 den : Int)
+  let rec fit : Nat → Int → Option (Int × Nat × Nat × Nat)
+    | 0, _ => none
+    | f + 1, s =>
+      let (q, r, d) := quo s
+      if q < two52 then fit f (s + 1)
+      else if q ≥ two53 then fit f (s - 1)
+      else some (s, q, r, d)
+  match fit 8 s0 with
+  | none => none
+  | some (s, q, r, d) =>
+    let up := 2 * r > d || (2 * r == d && q % 2 == 1)
+    let mant := if up then q + 1 else q
+    -- the result is mant * 2^(-s): normal when its exponent stays in range
+    let ex : Int := (Nat.log2 mant : Int) - s
+    if ex < -1022 || ex > 1023 then none else
+    some (Float.scaleB (Float.ofNat mant) (-s))
+
+/-- A decimal literal's invariant text (`60`, `0.1`, `1E-05`, with an optional sign) as a double. -/
+def parseDoubleText (t : String) : Option Float :=
+  let (neg, body) := match t.toList with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | r => (false, r)
+  let (mant, ex) := match (String.ofList body).splitOn "E" with
+    | [m] => (m, some (0 : Int))
+    | [m, e] => (m, e.toInt?)
+    | _ => ("", none)
+  match ex with
+  | none => none
+  | some ex =>
+    let (ip, fp) := match mant.splitOn "." with
+      | [a] => (a, "")
+      | [a, b] => (a, b)
+      | _ => ("", "x")
+    let digits := ip ++ fp
+    if digits.isEmpty || !digits.all Char.isDigit || !fp.all Char.isDigit then none else
+    match digits.toNat? with
+    | none => none
+    | some n =>
+      let e10 : Int := ex - fp.length
+      let v := if e10 ≥ 0 then ratToFloat (n * 10 ^ e10.toNat) 1 else ratToFloat n (10 ^ (-e10).toNat)
+      v.map fun x => if neg then -x else x
+
+/-- The shortest digits `d1 d2 ...` and the scale `k` of a positive normal double `m * 2^e` (value = 0.d1d2... * 10^k). -/
+def shortest (m : Nat) (e : Int) : List Nat × Int :=
+  let even := m % 2 == 0
+  let isPow2 := m == 2 ^ 52
+  let (r, s, mp, mm) : Nat × Nat × Nat × Nat :=
+    if e ≥ 0 then
+      let be := 2 ^ e.toNat
+      if !isPow2 then (m * be * 2, 2, be, be) else (m * be * 4, 4, be * 2, be)
+    else
+      let be := 2 ^ (-e).toNat
+      if !isPow2 || e == -1074 then (m * 2, be * 2, 1, 1) else (m * 4, be * 4, 2, 1)
+  -- scale the interval by 10^k
+  let scaled (k : Int) : Nat × Nat × Nat × Nat :=
+    if k ≥ 0 then (r, s * 10 ^ k.toNat, mp, mm)
+    else let t := 10 ^ (-k).toNat; (r * t, s, mp * t, mm * t)
+  let tooBig (k : Int) : Bool :=
+    let (r', s', mp', _) := scaled k
+    if even then r' + mp' ≥ s' else r' + mp' > s'
+  let k0 : Int := ((e + 52) * 30103) / 100000
+  let rec up : Nat → Int → Int
+    | 0, k => k
+    | f + 1, k => if tooBig k then up f (k + 1) else k
+  let rec down : Nat → Int → Int
+    | 0, k => k
+    | f + 1, k => if !tooBig (k - 1) then down f (k - 1) else k
+  let k := down 400 (up 400 k0)
+  let (r1, s1, mp1, mm1) := scaled k
+  let rec gen : Nat → Nat → Nat → Nat → List Nat → List Nat
+    | 0, _, _, _, acc => acc.reverse
+    | f + 1, r', mp', mm', acc =>
+      let r10 := r' * 10
+      let d := r10 / s1
+      let r2 := r10 % s1
+      let mp2 := mp' * 10
+      let mm2 := mm' * 10
+      let tc1 := if even then r2 ≤ mm2 else r2 < mm2
+      let tc2 := if even then r2 + mp2 ≥ s1 else r2 + mp2 > s1
+      if !tc1 && !tc2 then gen f r2 mp2 mm2 (d :: acc)
+      else
+        let last := if tc1 && !tc2 then d else if !tc1 && tc2 then d + 1 else if r2 * 2 < s1 then d else d + 1
+        (last :: acc).reverse
+  (gen 40 r1 mp1 mm1 [], k)
+
+/-- `double.ToString()` with the culture's decimal separator and negative sign. -/
+def formatDouble (x : Float) (dec neg : String) : Except Fail V :=
+  if x.isNaN || x.isInf then .error (.stuck "double.ToString of NaN or infinity (culture symbols not modelled)") else
+  let bits := x.toBits.toNat
+  let sign := bits / 2 ^ 63
+  let expBits : Nat := (bits / 2 ^ 52) % 2048
+  let frac := bits % 2 ^ 52
+  let sgn := if sign == 1 then neg else ""
+  if expBits == 0 then
+    if frac == 0 then .ok (.str (sgn ++ "0")) else .error (.stuck "subnormal double outside the model")
+  else
+    let (ds, k) := shortest (frac + 2 ^ 52) ((expBits : Int) - 1075)
+    let digs := String.join (ds.map toString)
+    let n : Int := ds.length
+    let body :=
+      if k > 17 || k < -3 then
+        let first := String.ofList (digs.toList.take 1)
+        let rest := String.ofList (digs.toList.drop 1)
+        let ex := k - 1
+        let exs := toString ex.natAbs
+        first ++ (if rest.isEmpty then "" else dec ++ rest) ++ "E" ++ (if ex < 0 then neg else "+")
+          ++ (if exs.length < 2 then "0" ++ exs else exs)
+      else if k ≤ 0 then "0" ++ dec ++ String.ofList (List.replicate (-k).toNat '0') ++ digs
+      else if k ≥ n then digs ++ String.ofList (List.replicate (k - n).toNat '0')
+      else String.ofList (digs.toList.take k.toNat) ++ dec ++ String.ofList (digs.toList.drop k.toNat)
+    .ok (.str (sgn ++ body))
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
@@ -334,6 +495,22 @@ def model (name : String) (args : List V) : Except Fail V :=
   | "M:System.Text.StringBuilder.AppendLine(System.String)", [b, v, nl] => do
       pure (.str ((← asStr b) ++ (← asStr v) ++ (← asStr nl)))
   | "M:System.Text.StringBuilder.AppendLine", [b, nl] => do pure (.str ((← asStr b) ++ (← asStr nl)))
+  | "OP:Divide(System.Int32)", [a, b] => do
+      let y ← asInt b
+      if y == 0 then .error (.stuck "integer division by zero") else pure (.int (Int.tdiv (← asInt a) y))
+  | "OP:Divide(System.Int64)", [a, b] => do
+      let y ← asInt b
+      if y == 0 then .error (.stuck "integer division by zero") else pure (.int (Int.tdiv (← asInt a) y))
+  | "M:System.String.Trim", [s] => do pure (.str (trimEnd (trimStart (← asStr s))))
+  | "M:System.String.TrimStart", [s] => do pure (.str (trimStart (← asStr s)))
+  | "M:System.Double.ToString", [x, dec, neg] =>
+      match x with
+      | .dbl f => do formatDouble f (← asStr dec) (← asStr neg)
+      | _ => .error (.stuck "double expected")
+  | "OP:ImplicitNumeric(System.Int64,System.Double)", [a] => do
+      let n ← asInt a
+      if n.natAbs ≤ 2 ^ 53 then pure (.dbl (Float.ofInt n)) else .error (.stuck "integer beyond 2^53 to double (rounding not modelled)")
+  | "OP:ImplicitNumeric(System.Int32,System.Double)", [a] => do pure (.dbl (Float.ofInt (← asInt a)))
   | "M:System.Text.StringBuilder.Clear", [b] => do let _ ← asStr b; pure (.str "")
   | "M:System.Text.StringBuilder.ToString", [b] => do pure (.str (← asStr b))
   | "M:System.Int64.TryParse(System.String,System.Int64@)", [s] =>
@@ -408,6 +585,7 @@ def binOp (op : String) (a b : V) : Except Fail V :=
   | "Add", .null, .str y => .ok (.str y)
   | "Add", .int x, .int y => .ok (.int (x + y))
   | "Subtract", .int x, .int y => .ok (.int (x - y))
+  | "Divide", .dbl x, .dbl y => .ok (.dbl (x / y))
   | "Equals", x, y => .ok (.bool (encV x == encV y))
   | "NotEquals", x, y => .ok (.bool (encV x != encV y))
   | "LessThan", .int x, .int y => .ok (.bool (x < y))
@@ -821,6 +999,9 @@ def decodeScalar (tok : String) : Except String V :=
   | "S:" => .ok (.obj [])
   | "d:" => .ok .null
   | "n:" => .ok .null
+  | "f:" =>
+      if v.length == 16 && v.all isHexDigit then .ok (.dbl (Float.ofBits (v.foldl (fun a c => a * 16 + hexVal c) 0).toUInt64))
+      else .error s!"bad double {tok}"
   | "Z:" => if v == "-" then .ok (.list []) else .ok (.list ((String.splitOn v ",").map fun h => V.str (unhex h)))
   | "l:" => match v.toInt? with
       | some n => .ok (.int n)
@@ -873,6 +1054,7 @@ def mutV : V → V
   | .chr c => .chr (c + 1)
   | .str s => .str (s ++ "#")
   | .bool b => .bool (!b)
+  | .dbl x => .dbl (x + 1.0)
   | v => v
 
 def mutPat : Pat → Pat

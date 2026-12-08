@@ -163,6 +163,9 @@ def literalOf (n : Node) : Except String V :=
     | some c => .ok (.chr c)
     | none => refuse s!"literal {n.extra}"
   | "string" => .ok (.str n.extra)
+  | "double" => match parseDoubleText n.extra with
+    | some x => .ok (.dbl x)
+    | none => refuse s!"double literal {n.extra}"
   | "bool" => .ok (.bool (n.extra == "True"))
   | "-" => .ok .null
   | t => refuse s!"literal of type {t}"
@@ -297,6 +300,8 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
       else if n.ty == "long" && v.ty == "int" then do pure (.call "OP:ImplicitWidening(System.Int32,System.Int64)" [← tExpr c fuel v])
       else if n.ty == "long" && v.ty == "uint" then do pure (.call "OP:ImplicitWidening(System.UInt32,System.Int64)" [← tExpr c fuel v])
       else if n.ty == "int" && v.ty == "char" then do pure (.toInt (← tExpr c fuel v))
+      else if n.ty == "double" && (v.ty == "long" || v.ty == "int") && how.contains "numeric" then
+        do pure (.call s!"OP:ImplicitNumeric({sysName v.ty},System.Double)" [← tExpr c fuel v])
       else if n.ty == "int" && v.ty == "long" && how.contains "explicit" then
         do pure (.call "OP:ExplicitNarrowing(System.Int64,System.Int32)" [← tExpr c fuel v])
       else if how.contains "reference" || how.contains "boxing" || how.contains "identity" then tExpr c fuel v
@@ -312,8 +317,11 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     | _ => refuse "unary shape"
   | "Binary" =>
     match n.kids with
-    | [a, b] => if binKind n.extra then do pure (.bin n.extra (← tExpr c fuel a) (← tExpr c fuel b))
-                else refuse s!"operator {n.extra}"
+    | [a, b] => if n.extra == "Divide" && (n.ty == "int" || n.ty == "long") then
+                  do pure (.call s!"OP:Divide({sysName n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
+                else if binKind n.extra || (n.extra == "Divide" && n.ty == "double") then
+                  do pure (.bin n.extra (← tExpr c fuel a) (← tExpr c fuel b))
+                else refuse s!"operator {n.extra}{if n.ty == "double" then " on double" else ""}"
     | _ => refuse "binary shape"
   | "Conditional" =>
     match n.kids with
@@ -454,6 +462,9 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
         | some (kind, async) => pure (.effect kind async (recv ++ args))
         | none =>
           if n.extra == "M:System.Object.GetType" && isThis then pure (.lit (.str (classOfOwner c.owner)))
+          else if n.extra == "M:System.Double.ToString" then
+            -- the culture's symbols are stated facts of the host
+            callE n.extra (recv ++ args ++ [.effect "host.culture.decimal" false [], .effect "host.culture.negative" false []])
           else if n.extra == "M:System.Text.StringBuilder.AppendLine(System.String)" || n.extra == "M:System.Text.StringBuilder.AppendLine" then
             callE n.extra (recv ++ args ++ [.effect "host.newline" false []])
           else if hasBody c n.extra then

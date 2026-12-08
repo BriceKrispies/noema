@@ -218,6 +218,7 @@ namespace NoemaCsExport
                 case 'q': return QueryArg(Hexs(v));
                 case 'l': return long.Parse(v, CultureInfo.InvariantCulture);
                 case 'n': return null;
+                case 'f': return BitConverter.Int64BitsToDouble(Convert.ToInt64(v, 16));
                 case 'd': return default(System.Collections.Immutable.ImmutableArray<string>);
                 case 'Z': return v == "-" ? new List<string>() : v.Split(',').Select(Hexs).ToList();
                 case 'T': return SqlTableList(v);
@@ -268,6 +269,7 @@ namespace NoemaCsExport
                 case uint ui: return "i:" + ui.ToString(CultureInfo.InvariantCulture);
                 case long l: return "i:" + l.ToString(CultureInfo.InvariantCulture);
                 case bool b: return "b:" + (b ? "1" : "0");
+                case double dd: return "f:" + BitConverter.DoubleToInt64Bits(dd).ToString("x16", CultureInfo.InvariantCulture);
                 case string[] arr: return "as:" + (arr.Length == 0 ? "-" : string.Join(",", arr.Select(Hex)));
                 case IEnumerable seq when !(seq is string):
                     return "L:" + string.Join(";", seq.Cast<object>().Select(Enc));
@@ -364,6 +366,13 @@ namespace NoemaCsExport
                 case "P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)":
                     r = System.Collections.Immutable.ImmutableArray.Create((string[])a[0])[(int)a[1]]; break;
                 case "M:System.String.IsNullOrEmpty(System.String)": r = string.IsNullOrEmpty((string)a[0]); break;
+                case "OP:Divide(System.Int32)": r = (int)a[0] / (int)a[1]; break;
+                case "OP:Divide(System.Int64)": r = (long)a[0] / (long)a[1]; break;
+                case "M:System.String.Trim": r = ((string)a[0]).Trim(); break;
+                case "M:System.String.TrimStart": r = ((string)a[0]).TrimStart(); break;
+                case "M:System.Double.ToString": r = ((double)a[0]).ToString(); break;
+                case "OP:ImplicitNumeric(System.Int64,System.Double)": r = (double)(long)a[0]; break;
+                case "OP:ImplicitNumeric(System.Int32,System.Double)": r = (double)(int)a[0]; break;
                 case "M:System.Collections.Generic.List`1.#ctor": r = new List<string>(); break;
                 case "OP:ListAppend": { var l = new List<string>((List<string>)a[0]); l.Add((string)a[1]); r = l; break; }
                 case "M:System.String.Join(System.String,System.Collections.Generic.IEnumerable{System.String})":

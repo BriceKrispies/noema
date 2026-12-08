@@ -142,6 +142,46 @@ def models():
     for t in ["", "a", " "]:
         rows.append(["M:System.String.IsNullOrEmpty(System.String)", f"s:{hx(t)}"])
     rows.append(["M:System.String.IsNullOrEmpty(System.String)", "n:"])
+    ws = [0x9, 0xA, 0xB, 0xC, 0xD, 0x20, 0x85, 0xA0, 0x1680, 0x2000, 0x2005, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000]
+    near = [0x8, 0xE, 0x1F, 0x21, 0x84, 0x86, 0x9F, 0xA1, 0x167F, 0x1681, 0x180E, 0x1FFF, 0x200B, 0x2027, 0x202A, 0x202E,
+            0x2030, 0x205E, 0x2060, 0x2FFF, 0x3001, 0xFEFF, 0xFFFF, 0x41, 0xE9]
+    for cp in ws + near:
+        c = chr(cp)
+        for t in [c + "a" + c, c + c + "ab c" + c, c, "a" + c + "b"]:
+            rows.append(["M:System.String.Trim", f"s:{hx(t)}"])
+            rows.append(["M:System.String.TrimStart", f"s:{hx(t)}"])
+    for t in ["", "   ", "abc", "  a b  ", " \t\r\n x \t\r\n", "\u00a0\u2003x\u3000"]:
+        rows.append(["M:System.String.Trim", f"s:{hx(t)}"])
+        rows.append(["M:System.String.TrimStart", f"s:{hx(t)}"])
+    import struct
+    fbits = lambda x: "f:%016x" % struct.unpack("<Q", struct.pack("<d", x))[0]
+    vals = [k / 60.0 for k in range(601, 700)] + [0.0, -0.0, 1.0, -1.0, 0.1, 0.2, 0.3, 1.5, 100.0, 123456.789, 1e14, 99999999999999.9,
+            999999999999999.0, 1e15, 1e16, 1.2345678901234567e15, 123456789012345678.0, 1e21, 1e100, 1.7976931348623157e308,
+            2.2250738585072014e-308, 1e-3, 1e-4, 1e-5, 0.00012345, 0.000099999, 1.0000000000000002, 4503599627370496.0,
+            9007199254740992.0, 9007199254740994.0, 5e-5, 2.5e-5, 123e-7, 0.5, 0.25, 1e22, 1.5e300, 3.141592653589793, 2.718281828459045]
+    vals += [-v for v in vals[:60]]
+    for _ in range(300):
+        import random as _r
+        bits = RNG.getrandbits(64)
+        e = (bits >> 52) & 0x7FF
+        if e == 0 or e == 0x7FF:
+            continue
+        vals.append(struct.unpack("<d", struct.pack("<Q", bits))[0])
+    for _ in range(150):
+        vals.append(RNG.uniform(-1, 1) * 10 ** RNG.randint(-8, 20))
+    for v in vals:
+        rows.append(["M:System.Double.ToString", fbits(v), f"s:{hx('.')}", f"s:{hx('-')}"])
+    for x, y in [(600, 60), (7, 2), (-7, 2), (7, -2), (-7, -2), (0, 5), (1, 60), (59, 60), (60, 60), (2147483647, 1), (-2147483647, 2), (100, 3), (-100, 3)]:
+        rows.append(["OP:Divide(System.Int32)", f"i:{x}", f"i:{y}"])
+        rows.append(["OP:Divide(System.Int64)", f"l:{x}", f"l:{y}"])
+    for x, y in [(9000000000, 7), (-9000000000, 7), (9223372036854775807, 10), (-9223372036854775807, 3)]:
+        rows.append(["OP:Divide(System.Int64)", f"l:{x}", f"l:{y}"])
+    for v in [1e17, 9.9999999999999e16, 99999999999999984.0, 1.5e17, 2e17, 123456789012345680.0, 1e18]:
+        rows.append(["M:System.Double.ToString", fbits(v), f"s:{hx('.')}", f"s:{hx('-')}"])
+    for n in [0, 1, -1, 601, 600, 9007199254740992, -9007199254740992, 2147483647, 123456789012]:
+        rows.append(["OP:ImplicitNumeric(System.Int64,System.Double)", f"l:{n}"])
+    for n in [0, 1, -1, 601, 2147483647, -2147483648]:
+        rows.append(["OP:ImplicitNumeric(System.Int32,System.Double)", f"i:{n}"])
     rows.append(["M:System.Collections.Generic.List`1.#ctor"])
     zs = lambda a: "Z:" + (",".join(hx(x) for x in a) if a else "-")
     for l, v in [([], "a"), (["a"], "b"), (["a", "b"], ""), ([""], "x")]:
@@ -313,6 +353,31 @@ def split_top_level():
     write("SplitTopLevel.cases.tsv", [[f"s:{hx(t)}"] for t in texts], "#target Quarry.SchemaGen Quarry.SchemaGen.SqlTableParser SplitTopLevel")
 
 
+def laser_rule():
+    # the answers in the order the rule asks: Tools; per class-3 tool ReservedMinutes, and (over 600 minutes) WriteLog
+    scenarios = [
+        ([], {}, {}),
+        ([(1, "saw", 0, 0)], {}, {}),
+        ([(1, "laser", 3, 0)], {1: 600}, {}),
+        ([(1, "laser", 3, 0)], {1: 601}, {1: True}),
+        ([(1, "laser", 3, 0)], {1: 1000}, {1: False}),
+        ([(1, "laser", 3, 0), (2, "lathe", 1, 0), (3, "big laser", 3, 1)], {1: 700, 3: 6000}, {1: True, 3: True}),
+        ([(4, "l", 3, 0)], {4: 61230}, {4: True}),
+        ([(5, "it's", 3, 0)], {5: 659}, {5: True}),
+        ([(6, "x", 3, 0)], {6: 9000000000}, {6: True}),
+    ]
+    rows = []
+    for tools, mins, writes in scenarios:
+        answers = ["R:" + ";".join(f"Id=i:{i}|Name=s:{hx(n)}|ToolClass=i:{c}|Retired=b:{r}" for i, n, c, r in tools)]
+        for i, n, c, r in tools:
+            if c == 3:
+                answers.append(f"i:{mins[i]}")
+                if mins[i] > 600:
+                    answers.append("b:1" if writes[i] else "b:0")
+        rows.append(["S:"] + ["h:" + a for a in answers] + ["h:F.culture.decimal=s:" + hx("."), "h:F.culture.negative=s:" + hx("-")])
+    write("LaserHoursRule.Apply.cases.tsv", rows, "#target Quarry.Rules Quarry.Rules.LaserHoursRule Apply instance")
+
+
 def retired_rule():
     # the store's answers, in the order the rule asks: Tools, then per retired tool OpenReservations and (if any open)
     # WriteLog; each scenario is the tools, the open counts and whether the log was written
@@ -353,3 +418,4 @@ tools_member()
 render()
 split_top_level()
 retired_rule()
+laser_rule()

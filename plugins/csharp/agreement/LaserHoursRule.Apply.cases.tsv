@@ -1,0 +1,10 @@
+#target Quarry.Rules Quarry.Rules.LaserHoursRule Apply instance
+1	S:	h:R:	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+2	S:	h:R:Id=i:1|Name=s:736177|ToolClass=i:0|Retired=b:0	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+3	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0	h:i:600	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+4	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0	h:i:601	h:b:1	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+5	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0	h:i:1000	h:b:0	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+6	S:	h:R:Id=i:1|Name=s:6c61736572|ToolClass=i:3|Retired=b:0;Id=i:2|Name=s:6c61746865|ToolClass=i:1|Retired=b:0;Id=i:3|Name=s:626967206c61736572|ToolClass=i:3|Retired=b:1	h:i:700	h:b:1	h:i:6000	h:b:1	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+7	S:	h:R:Id=i:4|Name=s:6c|ToolClass=i:3|Retired=b:0	h:i:61230	h:b:1	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+8	S:	h:R:Id=i:5|Name=s:69742773|ToolClass=i:3|Retired=b:0	h:i:659	h:b:1	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d
+9	S:	h:R:Id=i:6|Name=s:78|ToolClass=i:3|Retired=b:0	h:i:9000000000	h:b:1	h:F.culture.decimal=s:2e	h:F.culture.negative=s:2d

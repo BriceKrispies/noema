@@ -81,8 +81,21 @@ is a web project). `execWork` is true: the tool loads what it builds.
   the caller is refused naming the callee. A lambda given to `Select`, `Where` or `OrderBy` (one parameter, one `return`)
   is inlined into the call (`OrderBy` takes integer keys and is stable); a delegate used as a value is refused. An
   iterator (`yield`) with a body without effects runs to completion and answers the list of its items, which is its
-  meaning for a consumer that enumerates it fully; an iterator with effects is refused. The corpus is built with a path
-  map (`NoemaCsExport.csproj`), so a `[CallerFilePath]` argument is `Project/File.cs`, as the export records it.
+  meaning for a consumer that enumerates it fully; an iterator with effects is refused. Integer division on `int` and `long`
+  truncates toward zero; `double` division is the IEEE operation, a double is the token `f:` and sixteen hex digits of
+  its bits, and a double literal is read exactly (nearest value, ties to even). `double.ToString()` is the shortest
+  round-trip digits in the runtime's layout (fixed up to 17 integer digits, `E+nn` beyond, `E-nn` below 0.001), and the
+  culture's decimal separator and negative sign are stated host facts (`h:F.culture.decimal`, `h:F.culture.negative`).
+  `String.Trim` and `TrimStart` remove the Unicode white space the runtime removes (U+0009 to U+000D, U+0020, U+0085,
+  U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000).
+* The build's source path is a stated input. The corpus is built as it is, with no path map: the exporter's project
+  writes `buildroot.txt` (the folder of the corpus projects as the build saw it), the export carries it as the `build`
+  record, and an argument the compiler fills from the call site's file (`[CallerFilePath]`, marked `callerfile` in the
+  argument's extra) is that folder and the file's path below it.
+* The program's start-up state is the `startup` records: top-level statements of the service of the form
+  `Type.Property = constant;` (type, constant, file and line). `Quarry.Service/Program.cs` line 13 sets
+  `Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true`; the oracle applies the records of the export (read from
+  `export.nsem` beside the program) before it runs a member, and a kernel run states them as the facts `startup:...`.
 * Out and ref arguments are extra results; a store into an array element is a statement of the kernel; `async` and
   `await` run as the sequential case (the awaited task completes before the next statement, as in the JS translation);
   `using` and `await using` dispose at the end of the scope, also when the body throws.
