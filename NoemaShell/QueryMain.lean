@@ -1,5 +1,7 @@
 import NoemaShell.FactStore
 import Noema.Layer1.Query
+import Noema.Query.Census
+import Noema.Query.Report
 /-!
 # `noema-query`: queries across languages, answered from the store only (WG-6596)
 
@@ -12,6 +14,10 @@ noema-query --db DB unknowns                   every relation no link step could
 noema-query --db DB stats                      the constructs and facts a query reads
 noema-query --db DB check                      relations that name a construct the store does not have
 noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1
+noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
+noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
+noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
+noema-query --db DB report NAME [SECTION]      print a stored report
 ```
 
 A name is a construct name `<dialect>:<key>`, a key, or the end of a key after a separator (`list_tools`).  Every answer
@@ -69,10 +75,75 @@ def commitFacts (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return if bad.isEmpty then 0 else 1
 
+/-- The head snapshot with the widened index: what `file-census` and `literals` read. -/
+def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
+  let (db, sv) ← openServer c.db
+  let r := match head? sv with
+    | some snap =>
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let ix := (Index.ofEntries snap.entries).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
+      some (snap, ix)
+    | none => none
+  Sqlite.close db
+  return r
+
+def treeOf (snap : Snapshot) (repo : String) (p : String) : Option Tree :=
+  (valueOf? snap (fileId repo p)).bind dataToTree
+
+def commitReport (c : Cfg) : IO UInt32 := do
+  if c.rest.length < 2 then do IO.eprintln "usage: commit-report FILE..."; return 2
+  let (db, sv) ← openServer c.db
+  let hooks := dbHooks db
+  let mut rows : Array Row := #[]
+  for f in c.rest.drop 1 do
+    match parseRows (← IO.FS.readFile f) with
+    | .error e => do IO.eprintln s!"REFUSED {f}: {e}"; Sqlite.close db; return 1
+    | .ok rs => rows := rows ++ rs.toArray
+  let some snap := head? sv | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+  let _ := snap
+  let objs := reportTypeObjects ++ rows.toList.map Row.object
+  match ← commitObjects hooks sv objs s!"WG-6553: {rows.size} report rows" with
+  | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  | .ok _ => pure ()
+  IO.println s!"committed {rows.size} report rows"
+  Sqlite.close db
+  return 0
+
+def printStored (c : Cfg) : IO UInt32 := do
+  match c.rest with
+  | _ :: name :: more =>
+    let (db, sv) ← openServer c.db
+    let rows := match head? sv with
+      | some snap => snap.entries.filterMap fun (id, o) =>
+          if isRowId id then (match o with | .value vd => Row.ofD vd.val | _ => none) else none
+      | none => []
+    Sqlite.close db
+    for l in printReport name rows more.head? do IO.println l
+    return 0
+  | _ => do IO.eprintln "usage: report NAME [SECTION]"; return 2
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
   match c.rest with
   | "commit-facts" :: _ => commitFacts c
+  | "commit-report" :: _ => commitReport c
+  | "report" :: _ => printStored c
+  | "file-census" :: _ =>
+    match ← withSnap c with
+    | none => do IO.eprintln "no head revision"; return 1
+    | some (snap, ix) =>
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let form (p : String) : String := if (treeOf snap repo p).isSome then "tree" else "bytes"
+      for l in fileCensus ix form do IO.println l
+      return 0
+  | "literals" :: qs =>
+    match ← withSnap c with
+    | none => do IO.eprintln "no head revision"; return 1
+    | some (snap, ix) =>
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
+      for l in literalHits ix toks (qs.map fun q => q.splitOn "|") do IO.println l
+      return 0
   | cmd :: more =>
     if c.db.isEmpty then do IO.eprintln "--db DB is required"; return 2
     let ix ← loadIndex c.db
