@@ -26,7 +26,7 @@ CASES = [
     ('NOEMA_T9_LONG_NAME_WITH_DIGITS_123', 'z', 'noema_t9_long_name_with_digits_123'),
 ]
 for i, (setn, val, getn) in enumerate(CASES):
-    inp = (f'(InputsMk (arr.lit (Tuple2 str str) (T2 {nq(setn)} {nq(val)})) "" (arr.empty (Tuple2 str str)) 1u64 0u64)')
+    inp = (f'(InputsMk (arr.lit (Tuple2 str str) (T2 {nq(setn)} {nq(val)})) "" (arr.empty (Tuple2 str str)) 1u64 0u64 (arr.empty u64))')
     d = '(lam ((s str)) s)'
     pre = f'unsafe {{ std::env::set_var({rs_str(setn)}, {rs_str(val)}); }}'
     post = f'unsafe {{ std::env::remove_var({rs_str(setn)}); }}'

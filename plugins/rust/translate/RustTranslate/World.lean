@@ -386,6 +386,30 @@ def inputItem? (display : String) : Bool :=
   display == "std::fs::canonicalize" || display == "std::thread::available_parallelism" ||
   display == "std::time::Instant::now"
 
+/-- The scoped-thread items (WG-6545, docs/design/rust-threads.md): `scope`, `spawn` and `join`.  A body that calls one
+threads the heap (the threads' shared state is the heap), and is translated onto the thread models. -/
+def threadItem? (display : String) : Option String :=
+  if display == "std::thread::scope" then some "scope"
+  else if display == "std::thread::Scope::<'scope, 'env>::spawn" then some "spawn"
+  else if display.startsWith "std::thread::ScopedJoinHandle::<" && display.endsWith ">::join" then some "join"
+  else none
+
+/-- Is the type `ix` (under references) a `dyn Fn(..) + Sync`: a function shared between threads?  Its value is a
+thread computation (`NAMING.md`, "Threads"). -/
+def syncDynFn (defs : Array DefInfo) (tys : Array RustMir.Ty) : Nat → Nat → Bool
+  | 0, _ => false
+  | f + 1, ix =>
+    match tys[ix]? with
+    | some (.ref _ e) => syncDynFn defs tys f e
+    | some (.dyn ps) =>
+      ps.any (fun p => match p with
+        | .trait d _ => ((defs[d]?).map (·.path)) == some "core::ops::function::Fn"
+        | _ => false) &&
+      ps.any (fun p => match p with
+        | .auto d => ((defs[d]?).map (·.path)) == some "core::marker::Sync"
+        | _ => false)
+    | _ => false
+
 /-- The standard items that act on the heap: by readable path (see `Heap.lean`). -/
 def heapOp? (display : String) : Option HeapOp :=
   let h := fun (k o : String) => some { kind := k, op := o : HeapOp }
@@ -567,6 +591,12 @@ structure World where
   stdByDisplay : Std.HashMap String String := {}
   /-- For each `dyn` type (by its rendering) the concrete types it can hold, in constructor order (see `Dyn.lean`). -/
   dyns : Std.HashMap String (Array DynSrc) := {}
+  /-- The bodies translated as thread computations (WG-6545, `World.withThreads`): the closures a scope runs, spawns
+  or shares as `dyn Fn + Sync`, and the bodies they reach that act on shared state.  A closure here is a thread
+  computation as a value; a named function here is translated both ways (`<path>@thr` is its thread form). -/
+  thrBodies : Std.HashMap String Unit := {}
+  /-- Per thread body, the thread body it was reached from (a seed has none): the reason it is one. -/
+  thrFrom : Std.HashMap String String := {}
 
 /-- Does the body of a closure write to what it captures?  A conservative scan of its statements: a local is tied to
 the captures when it is the environment (local 1) or is assigned from a place of a tied local; a write is an
@@ -654,7 +684,7 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
         | .item d _ =>
           match cv.defs[d]? with
           | some di =>
-            if di.cls == 2 || di.cls == 3 then ((heapOp? di.display).isSome || inputItem? di.display, [])
+            if di.cls == 2 || di.cls == 3 then ((heapOp? di.display).isSome || inputItem? di.display || (threadItem? di.display).isSome, [])
             else if di.cls == 0 || di.cls == 1 then (false, [di.path]) else (false, [])
           | none => (false, [])
         | .closure =>
@@ -713,7 +743,11 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
               | some (.fnItem fd _) => ((cv.defs[fd]?).map fun di => (di.cls == 2 || di.cls == 3) && (heapOp? di.display).isSome).getD false
               | _ => false
             | _ => false
-          (st.1 || d || (heapClosures && stdCall && args.any writing) || heapOpArg, closPaths ++ c ++ st.2)
+          -- a function shared between threads (`dyn Fn + Sync`) is a thread computation, run on the heap (WG-6545)
+          let syncArg := args.any fun o => match o with
+            | .move p | .copy p => p.projs.isEmpty && ((b.locals[p.loc]?).map fun lc => syncDynFn cv.defs cv.tys 4 lc.ty).getD false
+            | _ => false
+          (st.1 || d || (heapClosures && stdCall && args.any writing) || heapOpArg || syncArg, closPaths ++ c ++ st.2)
         | .drop p _ _ _ =>
           let guard := p.projs.isEmpty && (match (b.locals[p.loc]?).bind fun lc => cv.tys[lc.ty]? with
             | some (.adt d _) => match cv.defs[d]? with
@@ -744,6 +778,101 @@ def World.ofCrates (cs : Array Crate) (heapClosures : Bool := false) : World :=
     cv.adtProjs.foldl (fun m r => m.insert (tyKey cv.defs cv.tys cv.consts 64 r.ty) (ci, r.slots)) m) {}
   { crates := cvs, adt := r.1, body := r.2, dropAdts := drops, nonFree := nf, carries := cr, heapBodies := h, heapCalls := info,
     stdDisplay := disp, calleeRec := callees, promotedAt := proms, adtSlotCount := slotCount, adtProj }
+
+/-- The bodies translated as thread computations (WG-6545; `World.thrBodies`, docs/design/rust-translation.md
+"Threads").
+
+* A body acts on shared state directly when it calls an operation of an atomic, a `Mutex` or a `OnceLock`, a scoped
+  thread item (`threadItem?`), or passes or calls a `dyn Fn + Sync`.  It acts on it through a call when a body or
+  closure it calls or makes does: a fixed point.
+* The seeds are the closures that run on a thread of a scope: those passed to `std::thread::scope` and
+  `Scope::spawn`, and those unsized to a `dyn Fn + Sync` (the task a pool shares between its threads).
+* The thread bodies are the seeds, and every body that acts on shared state and is called or made by a thread body.
+  Each step of a thread is one block of such a body, so at most one operation on shared state happens in a step: a
+  body that does not act on shared state runs inside the step that calls it, which no other thread can observe. -/
+def World.withThreads (w : World) : World := Id.run do
+  let sharedOp := fun (di : DefInfo) =>
+    (threadItem? di.display).isSome ||
+      (match heapOp? di.display with
+       | some ho => ho.kind == "Atomic" || ho.kind == "Mutex" || di.display.startsWith "std::sync::OnceLock"
+       | none => false)
+  let mut direct : Std.HashMap String Unit := {}
+  let mut edges : Array (String × List String) := #[]
+  let mut seeds : List String := []
+  for cv in w.crates do
+    for b in cv.bodies do
+      let path := ((cv.defs[b.def_]?).map (·.path)).getD ""
+      let localTy : Operand → Option Nat := fun o => match o with
+        | .move p | .copy p => if p.projs.isEmpty then (b.locals[p.loc]?).map (·.ty) else none
+        | _ => none
+      let closureOf : Nat → Option String := fun t =>
+        let t' := match cv.tys[t]? with | some (RustMir.Ty.ref _ e) => e | _ => t
+        match cv.tys[t']? with
+        | some (RustMir.Ty.closure cd _) => (cv.defs[cd]?).map (·.path)
+        | _ => none
+      let mut dir := false
+      let mut es : List String := []
+      for blk in b.blocks do
+        for st in blk.stmts do
+          match st.kind with
+          | .assign _ (.aggregate (.closure d _) _) => es := (((cv.defs[d]?).map (·.path)).toList) ++ es
+          | .assign _ (.cast (.ptrCoercion c _) o t) =>
+            -- a closure unsized to `dyn Fn + Sync`
+            if c.val ≥ 5 && syncDynFn cv.defs cv.tys 4 t then
+              match o with
+              | .move p | .copy p =>
+                match (if p.projs.isEmpty then (b.locals[p.loc]?).map (·.ty) else none).bind closureOf with
+                | some c => seeds := c :: seeds
+                | none => pure ()
+              | _ => pure ()
+          | _ => pure ()
+        match blk.term.kind with
+        | .call _ args _ _ _ _ res =>
+          if args.any (fun o => ((localTy o).map (syncDynFn cv.defs cv.tys 4)).getD false) then dir := true
+          match res with
+          | .item d _ =>
+            match cv.defs[d]? with
+            | some di =>
+              if (di.cls == 2 || di.cls == 3) && sharedOp di then dir := true
+              if (di.cls == 2 || di.cls == 3) && ((threadItem? di.display) == some "scope" || (threadItem? di.display) == some "spawn") then
+                seeds := (args.filterMap fun o => (localTy o).bind closureOf) ++ seeds
+              -- a closure body called as an item (`f(x)` with `f` a closure, after instantiation) runs in the step
+              -- that calls it
+              if (di.cls == 0 || di.cls == 1) && di.kind != 30 then es := di.path :: es
+              -- a closure passed to an item (`for_each(f)`) runs where the item runs; but the initialiser of a
+              -- `OnceLock` (the task of a pool) runs as one step of its thread: tasks touch no shared state but their
+              -- own slot (docs/design/rust-threads.md, "Assumptions")
+              if !(di.display.startsWith "std::sync::OnceLock::<T>::get_or_init") && !di.path.startsWith "core::ops::function::" && di.kind != 30 then
+                es := (args.filterMap fun o => (localTy o).bind closureOf) ++ es
+            | none => pure ()
+          -- a closure called through a type parameter (a task the caller hands in) runs as one step of the thread
+          -- that calls it, as an initialiser does
+          | _ => pure ()
+        | _ => pure ()
+      if dir then direct := direct.insert path ()
+      edges := edges.push (path, es)
+  let mut sync := direct
+  for _ in [0:60] do
+    let mut changed := false
+    for (p, es) in edges do
+      if !sync.contains p && es.any sync.contains then
+        sync := sync.insert p ()
+        changed := true
+    if !changed then break
+  let edgeMap : Std.HashMap String (List String) := edges.foldl (fun m (p, es) => m.insert p (es ++ m.getD p [])) {}
+  let mut thr : Std.HashMap String Unit := {}
+  let mut from_ : Std.HashMap String String := {}
+  let mut work : List (String × String) := seeds.map (·, "")
+  for _ in [0:100000] do
+    match work with
+    | [] => break
+    | (p, q) :: rest =>
+      work := rest
+      if !thr.contains p then
+        thr := thr.insert p ()
+        if q != "" then from_ := from_.insert p q
+        work := ((edgeMap.getD p []).filter sync.contains).map (·, p) ++ work
+  return { w with thrBodies := thr, thrFrom := from_ }
 
 /-- The closure bounds in force in the definition at `path` of crate `cv`: its own where-clauses and those of every
 enclosing item (function, impl, trait) in the same crate. -/

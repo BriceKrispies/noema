@@ -56,7 +56,7 @@ def loadAll (files : List String) : IO World := do
     let models := modelSigs l
     let byDisp := (← stdIds.get).fold (fun (m : Std.HashMap String String) disp id =>
       if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
-    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects
+    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects.withThreads
   | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -547,6 +547,11 @@ def main (args : List String) : IO UInt32 := do
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "locals" :: path :: files => localsCmd path files
+  | "threads" :: files => do
+    -- the bodies translated as thread computations (`World.withThreads`)
+    let w ← loadAll files
+    for (p, _) in w.thrBodies.toList do IO.println s!"{p}	{w.thrFrom.getD p "(seed)"}"
+    return 0
   | "corpus-plan" :: out :: files => corpusPlan out files
   | "reach" :: out :: entries :: files => reachCmd out entries files
   | "callee" :: path :: files => calleeCmd path files
