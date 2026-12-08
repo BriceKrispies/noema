@@ -679,8 +679,9 @@ tool's own output may be started inside the run, which is why it is a field of t
 **Footprint.** The staged folder is user-owned and persistent: for the .NET SDK 10.0.204 as trimmed for
 `dotnet build` (`scripts/toolchain-dotnet.sh`: dotnet.exe, host, the SDK without F#, containers, the test
 host, the web SDKs and translated resources, the runtime 10.0.8, the reference pack, and the offline package
-feed) it is 2,436 files and 319,958,741 bytes (312 MiB on disk). Staging it takes about 8 s; the cheap check
-of a later run about 0.4 s; `verify` about 8 s. The installation under `C:\Program Files` is only read. A
+feed) it is 2,436 files and 319,958,741 bytes (312 MiB on disk). Staging it (read, hash, write, record) takes
+about 18 s; the cheap check of a later run about 0.4 s; `verify` about 8 s. A `dotnet build` of a small project
+runs in about 4 s of wall time and 110 to 130 MB of job memory. The installation under `C:\Program Files` is only read. A
 restage leaves the replaced copy beside it until someone removes it.
 
 **Offline packages.** NuGet must not reach the network. The packages a build restores are staged in the same
