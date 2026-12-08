@@ -217,6 +217,7 @@ def batchRun (repo : System.FilePath) (snap : Snapshot) (sub : String) (src : St
   -- the verdict is kept beside the executable
   let built : Except String ByteArray ←
     PinnedGcc.compileC repo snap tool src (some Noema.Pe.cBackend) (some (dir / "batch.exe.pecheck.json"))
+      (cache := some (repo / "out" / "cbackend-cache"))
   let exe ← match built with
     | .ok b => pure b
     | .error e => throw s!"gcc: {e}"
@@ -243,15 +244,12 @@ end NoemaTests.CBackendTest
 
 open NoemaTests.CBackendTest in
 /-- `--build-only`: builds and byte-checks the batch executables, and does not run them.
-`--warm`: provisions the pinned gcc (its data copy) and exits, so that the test run finds it ready
-(`scripts/test.sh`, untimed step). -/
+`--warm`: provisions the pinned gcc (its data copy) and builds and byte-checks every batch into the compile cache
+(`out/cbackend-cache`, keyed on the pinned tool object and the C text), without running them, so that the test
+run finds both ready (`scripts/test.sh`, untimed step).  A text the cache has not seen is compiled in the run. -/
 def main (args : List String) : IO UInt32 := do
   let repo ← IO.currentDir
-  let buildOnly := args.contains "--build-only"
-  if args == ["--warm"] then
-    match ← NoemaTests.PinnedGcc.driverSnapshot repo [(tool, toolFlags)] with
-    | .ok _ => return 0
-    | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
+  let buildOnly := args.contains "--build-only" || args.contains "--warm"
   let rt ← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_rt.c")
   let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_win.c"))
   let rt := rt ++ (← IO.FS.readFile (repo / "codegen" / "runtime" / "noema_fx_file.c"))
@@ -293,7 +291,7 @@ def main (args : List String) : IO UInt32 := do
   -- gcc -O2 over the whole corpus is the longest step of the run, so the corpus is two batches (the
   -- cases alternate between them) compiled and run side by side, two gcc jobs at once (WG-6324); the
   -- input entries are in the first batch.  Each batch is exactly the one-program-per-build design.
-  let groupCount := 2
+  let groupCount := 4
   let mut tasks : Array (Task (Except IO.Error (Except String (List (String × String))))) := #[]
   let mut members : Array (Array (Nat × Prepared)) := #[]
   for g in [0:groupCount] do

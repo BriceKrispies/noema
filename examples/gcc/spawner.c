@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
   HANDLE c1 = NULL;
   int s1 = start(self, cmd, &c1);
   printf("child-start=%d\n", s1);
-  Sleep(700);
+  Sleep(250);
   if (s1) printf("child-alive=%d\n", WaitForSingleObject(c1, 0) == WAIT_TIMEOUT);
   int sd = start(argv[4], "\"data-exe\" sleep", NULL);
   printf("data-exe-start=%d err=%lu\n", sd, sd ? 0UL : GetLastError());
@@ -62,11 +62,11 @@ int main(int argc, char **argv) {
   { char sys[MAX_PATH]; GetSystemDirectoryA(sys, MAX_PATH); strncat(sys, "\\cmd.exe", sizeof sys - strlen(sys) - 1);
     int sc = start(sys, "cmd.exe /c exit 0", NULL);
     printf("system-exe-start=%d err=%lu\n", sc, sc ? 0UL : GetLastError()); }
-  Sleep(700);
+  Sleep(250);
   if (sp) printf("pinned-exe-alive=%d\n", WaitForSingleObject(c3, 0) == WAIT_TIMEOUT);
   HANDLE c2 = NULL;
   int s2 = start(self, cmd, &c2);
-  Sleep(700);
+  Sleep(250);
   printf("second-child-start=%d alive=%d\n", s2, s2 ? (WaitForSingleObject(c2, 0) == WAIT_TIMEOUT) : 0);
   Sleep(60000);
   return 0;

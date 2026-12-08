@@ -25,19 +25,20 @@ fi
 
 # exe  lane
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
-# The C backend test and the gcc test (lane A; the C backend compiles two batches side by side) and the gate test compile through
-# the pinned gcc tool object; its data copy is made in the untimed build step first (`noema-cbackend-test --warm`).
+# The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
+# the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
+# (`noema-cbackend-test --warm`).
 TESTS="
 noema-cbackend-test A
 noema-gcc-test A
 noema-evidence-test A
+noema-gate-test A
 noema-store-test A
 noema-primitive-test B
 noema-container-test B
 noema-tool-test B
 noema-native-test B
 noema-wasm-num-diff B
-noema-gate-test B
 noema-replay-test B
 noema-nyn-render-test B
 "
@@ -48,7 +49,9 @@ noema-nyn-render-test B
 #   - the persistent staged toolchain (ProofCheck.ensureStage, keyed on lean.exe): `noema-evidence-test --warm`;
 #   - the native program cache out/native/<sha256> (keyed on the generated source and the runtime archive
 #     hashes): `noema-native-test --warm` builds every case's program without running it;
-#   - the pinned gcc's data copy (PinnedGcc.provision): `noema-cbackend-test --warm`;
+#   - the pinned gcc's data copy (PinnedGcc.provision) and the compiled executables of the C backend test's batches
+#     (out/cbackend-cache, keyed on the pinned tool object and the C text; the runs are never cached):
+#     `noema-cbackend-test --warm`;
 #   - the primitive test's exec.native program, which has no warm mode: that test runs once here, untimed.
 #   - the first sandboxed Lean launch on freshly built Noema oleans (WG-6405): measured at 80-200 s, against
 #     4-7 s for every later launch of the same content (the machine's antivirus is busy examining the new

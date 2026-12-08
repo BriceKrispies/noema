@@ -156,51 +156,28 @@ def main : IO UInt32 := do
   -- the checks are made in the order of the numbering)
   let h1 ← IO.asTask (run hooks st 2 "tool.gcc2" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
   let h4 ← IO.asTask (run hooks st 6 "tool.gcc1" ["in/spawner.c", "out/noemaspawn.exe"] [("in/spawner.c", spawnC)])
-  let r1 ← IO.ofExcept (← IO.wait h1)
-  IO.println s!"gcc run: exit={(num? r1 ["exitCode"]).getD 999} processes<={(num? r1 ["maxProcs"]).getD 0} stderr={cut ((str? r1 ["stderr"]).getD "") 400}"
-  IO.println s!"pinned tree: {(at? r1 ["tree"]).map (·.render) |>.getD "?"}"
-  bad := bad + tally (← report (str? r1 ["outcome"] == some "ran" && num? r1 ["exitCode"] == some 0 && (outBlob r1).isSome)
-    "1 gcc (pinned, with pinned cc1/collect2/as/ld) compiled and linked main.c + rt.c into an exe in the sandbox"
-    (cut r1.render 900))
-  let some blob1 := outBlob r1 | do
-    IO.println s!"\n{bad + 1} check(s) failed"
-    return 1
+  -- the two refusals (3a, 3b) are independent of the compiles too: they run beside them
+  let h3a ← IO.asTask (run hooks st 3 "tool.gcc-nokids" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  let h3b ← IO.asTask (run hooks st 4 "tool.gcc-badkid" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
   let work := repo / "out" / "gcctest"
   IO.FS.createDirAll (work / "data")
-  let progPath := work / "prog.exe"
-  IO.FS.writeBinFile progPath (← IO.FS.readBinFile blob1)
-  -- run the produced exe in the sandbox
-  let runCfg : Sandbox.SandboxConfig := { cpuLimitMs := 5000, wallTimeoutMs := 10000 }
-  let pr ← Sandbox.launch progPath.toString [] "" runCfg
-  IO.println s!"prog.exe in the sandbox: exit={pr.exitCode} stdout:\n{pr.stdout}"
-  let expectMix := hex16 (0.1 * 0.2 + 0.3 : Float).toBits
-  bad := bad + tally (← report (pr.exitCode == 0 && !pr.timedOut) "2 the compiled exe ran in the sandbox, exit 0")
-  bad := bad + tally (← report (hasSub pr.stdout s!"mix={expectMix}") s!"2 float result printed as hex bits equals IEEE a*b+0.3 ({expectMix})")
-  bad := bad + tally (← report (hasSub pr.stdout "wrap=1 value=-2147483648") "2 signed overflow wraps (-fwrapv in effect)")
-  bad := bad + tally (← report (hasSub pr.stdout "pun=3f800000") "2 pointer type punning defined (-fno-strict-aliasing in effect)")
-  -- 3. unpinned / refused
-  let r3a ← run hooks st 3 "tool.gcc-nokids" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
-  bad := bad + tally (← report (str? r3a ["outcome"] == some "ran" && num? r3a ["exitCode"] != some 0 && (outBlob r3a).isNone)
-    "3a children not declared: gcc cannot start cc1, no output" s!"exit={(num? r3a ["exitCode"]).getD 999} {cut ((str? r3a ["stderr"]).getD "") 300}")
-  let r3b ← run hooks st 4 "tool.gcc-badkid" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
-  bad := bad + tally (← report (str? r3b ["outcome"] == some "refused" && str? r3b ["code"] == some "childMismatch")
-    "3b a pinned child with a different hash: refused childMismatch, nothing started" (cut r3b.render 300))
-  -- 4. a process-tree probe, compiled by the same tool
+  -- 4. a process-tree probe, compiled by the same tool; it is the executable the tree run starts as its pinned
+  -- and its data-only child, so the tree runs while the main.c + rt.c compile (1) is still going
   let r4 ← IO.ofExcept (← IO.wait h4)
   bad := bad + tally (← report (str? r4 ["outcome"] == some "ran" && num? r4 ["exitCode"] == some 0 && (outBlob r4).isSome)
     "4 gcc compiled the process-tree probe" (cut r4.render 600))
   if let some blob4 := outBlob r4 then
     let spawn := work / "noemaspawn.exe"
     IO.FS.writeBinFile spawn (← IO.FS.readBinFile blob4)
-    IO.FS.writeBinFile (work / "data" / "dataprog.exe") (← IO.FS.readBinFile progPath)
+    IO.FS.writeBinFile (work / "data" / "dataprog.exe") (← IO.FS.readBinFile spawn)
     IO.FS.writeFile (work / "data" / "probe.txt") "granted\n"
     let denied := (repo / "lakefile.lean").toString
     let granted := (work / "data" / "probe.txt").toString
     let dataExe := (work / "data" / "dataprog.exe").toString
     let probeArgs := ["tree", denied, granted, dataExe, "pinned.exe"]
     let treeCfg (n : Nat) : Sandbox.SandboxConfig :=
-      { cpuLimitMs := 10000, wallTimeoutMs := 3000, maxProcs := n,
-        grants := [{ path := (work / "data").toString, data := true }], tree := [("pinned.exe", progPath.toString)] }
+      { cpuLimitMs := 10000, wallTimeoutMs := 1500, maxProcs := n,
+        grants := [{ path := (work / "data").toString, data := true }], tree := [("pinned.exe", spawn.toString)] }
     -- both tree runs end on the wall limit: run side by side, not one after the other (WG-6324)
     let bTask ← IO.asTask (Sandbox.launch spawn.toString probeArgs "" (treeCfg 2))
     let t0 ← IO.monoMsNow
@@ -223,6 +200,33 @@ def main : IO UInt32 := do
     -- every process of both runs is gone
     let ps ← IO.Process.output { cmd := "tasklist", args := #["/FI", "IMAGENAME eq noemaspawn.exe", "/NH"] }
     bad := bad + tally (← report (!hasSub ps.stdout "noemaspawn.exe") "7 killing the job ended every child (no noemaspawn.exe left)" ps.stdout)
+  let r1 ← IO.ofExcept (← IO.wait h1)
+  IO.println s!"gcc run: exit={(num? r1 ["exitCode"]).getD 999} processes<={(num? r1 ["maxProcs"]).getD 0} stderr={cut ((str? r1 ["stderr"]).getD "") 400}"
+  IO.println s!"pinned tree: {(at? r1 ["tree"]).map (·.render) |>.getD "?"}"
+  bad := bad + tally (← report (str? r1 ["outcome"] == some "ran" && num? r1 ["exitCode"] == some 0 && (outBlob r1).isSome)
+    "1 gcc (pinned, with pinned cc1/collect2/as/ld) compiled and linked main.c + rt.c into an exe in the sandbox"
+    (cut r1.render 900))
+  let some blob1 := outBlob r1 | do
+    IO.println s!"\n{bad + 1} check(s) failed"
+    return 1
+  let progPath := work / "prog.exe"
+  IO.FS.writeBinFile progPath (← IO.FS.readBinFile blob1)
+  -- run the produced exe in the sandbox
+  let runCfg : Sandbox.SandboxConfig := { cpuLimitMs := 5000, wallTimeoutMs := 10000 }
+  let pr ← Sandbox.launch progPath.toString [] "" runCfg
+  IO.println s!"prog.exe in the sandbox: exit={pr.exitCode} stdout:\n{pr.stdout}"
+  let expectMix := hex16 (0.1 * 0.2 + 0.3 : Float).toBits
+  bad := bad + tally (← report (pr.exitCode == 0 && !pr.timedOut) "2 the compiled exe ran in the sandbox, exit 0")
+  bad := bad + tally (← report (hasSub pr.stdout s!"mix={expectMix}") s!"2 float result printed as hex bits equals IEEE a*b+0.3 ({expectMix})")
+  bad := bad + tally (← report (hasSub pr.stdout "wrap=1 value=-2147483648") "2 signed overflow wraps (-fwrapv in effect)")
+  bad := bad + tally (← report (hasSub pr.stdout "pun=3f800000") "2 pointer type punning defined (-fno-strict-aliasing in effect)")
+  -- 3. unpinned / refused
+  let r3a ← IO.ofExcept (← IO.wait h3a)
+  bad := bad + tally (← report (str? r3a ["outcome"] == some "ran" && num? r3a ["exitCode"] != some 0 && (outBlob r3a).isNone)
+    "3a children not declared: gcc cannot start cc1, no output" s!"exit={(num? r3a ["exitCode"]).getD 999} {cut ((str? r3a ["stderr"]).getD "") 300}")
+  let r3b ← IO.ofExcept (← IO.wait h3b)
+  bad := bad + tally (← report (str? r3b ["outcome"] == some "refused" && str? r3b ["code"] == some "childMismatch")
+    "3b a pinned child with a different hash: refused childMismatch, nothing started" (cut r3b.render 300))
   IO.println (if bad == 0 then "\nall gcc checks passed" else s!"\n{bad} check(s) failed")
   pure (if bad == 0 then 0 else 1)
 

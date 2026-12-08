@@ -142,6 +142,8 @@ def main : IO UInt32 := do
   let h1 ← spawn (run hooks st 2 "tool.clang-mingw" ["in/main.c", "in/rt.c", "out/prog.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
   let h3 ← spawn (run hooks st 3 "tool.probe" [] [])
   let h4 ← spawn (run hooks st 4 "tool.clang-wrong-hash" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
+  -- 5 and 6 are independent of the compile too (5 asks the engine for the image): they start with it
+  let h5 ← spawn (run hooks st 5 "tool.clang-missing-image" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)])
   let r1 ← join h1
   let t1 ← IO.monoMsNow
   IO.println s!"clang run: {t1 - t0} ms; exit={(num? r1 ["exitCode"]).getD 999}; stderr={cut ((str? r1 ["stderr"]).getD "") 300}"
@@ -185,7 +187,7 @@ def main : IO UInt32 := do
       && hasSub ((str? r4 ["stderr"]).getD "") "differs")
     "4 a wrong in-image binary hash: exit 126, nothing started, no output" (cut r4.render 400))
   -- 5. a digest that is not present locally is refused before anything runs
-  let r5 ← run hooks st 5 "tool.clang-missing-image" ["in/main.c", "in/rt.c", "out/x.exe"] [("in/main.c", mainC), ("in/rt.c", rtC)]
+  let r5 ← join h5
   bad := bad + tally (← report (str? r5 ["outcome"] == some "refused" && str? r5 ["code"] == some "imageMissing")
     "5 an image digest not present locally: refused imageMissing" (cut r5.render 300))
   -- 6. default deny: no grant, no run

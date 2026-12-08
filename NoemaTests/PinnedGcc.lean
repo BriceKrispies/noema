@@ -134,15 +134,38 @@ def compileWithMap (repo : System.FilePath) (snap : Snapshot) (tool src : String
 def refusalText (v : Noema.Pe.Verdict) : String :=
   "\n".intercalate (v.violations.map fun x => s!"  [{x.rule}] x{x.count}: {x.detail}")
 
+/-- `compileWithMap`, kept under `dir/<key>.exe` and `dir/<key>.map`, where `key` is the SHA-256 of the pinned
+tool object (the compiler's hash, its flags, its pinned children) and of the C text: the same text compiled by the
+same pinned tool is the same executable, so a hit is the build's own output, and any change of the text, the flags
+or the compiler is a miss that compiles.  The run of the executable is never cached; the byte check of the caller
+runs on a hit too.  `scripts/test.sh` fills the cache in its untimed warm-up (`noema-cbackend-test --warm`). -/
+def cachedCompile (repo : System.FilePath) (snap : Snapshot) (tool src : String) (dir : System.FilePath)
+    (key : String) : IO (Except String (ByteArray × String)) := do
+  let exeF := dir / s!"{key}.exe"
+  let mapF := dir / s!"{key}.map"
+  if (← exeF.pathExists) && (← mapF.pathExists) then
+    return .ok (← IO.FS.readBinFile exeF, ← IO.FS.readFile mapF)
+  let r ← compileWithMap repo snap tool src
+  if let .ok (exe, m) := r then
+    IO.FS.createDirAll dir
+    IO.FS.writeBinFile exeF exe
+    IO.FS.writeFile mapF m
+  return r
+
 /-- Compile one C file (`src`, the runtime followed by the program) to an executable with the pinned
 gcc object `tool` of `snap`, inside the sandbox.  The executable's bytes, or why it was not built.
 With a `policy`, the build is the check's: the executable and its linker map go through the byte-level
 check (`Noema.Pe.check`, WG-6428) as the last step, and any violation refuses the build.  The verdict's
 JSON record is written to `<record>` (when given) so a build keeps what was checked. -/
 def compileC (repo : System.FilePath) (snap : Snapshot) (tool src : String)
-    (policy : Option Noema.Pe.Policy := none) (record : Option System.FilePath := none) :
+    (policy : Option Noema.Pe.Policy := none) (record : Option System.FilePath := none)
+    (cache : Option System.FilePath := none) :
     IO (Except String ByteArray) := do
-  match ← compileWithMap repo snap tool src with
+  let built ← match cache, snap.get? tool with
+    | some dir, some (.tool d) => cachedCompile repo snap tool src dir (ToolRun.sha256Hex
+        (((Noema.Json.J.render (Noema.Api.encObject (.tool d))) ++ " " ++ src).toUTF8))
+    | _, _ => compileWithMap repo snap tool src
+  match built with
   | .error e => return .error e
   | .ok (exe, mapText) =>
     match policy with
