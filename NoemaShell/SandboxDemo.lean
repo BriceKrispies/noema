@@ -2,7 +2,7 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
-/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --mem B | --cpu MS | --wall MS | --procs N | --tree REL=SRC | --profile NAME]... -- ARGS`
+/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --grant-v DIR (read/write, no execute) | --grant-u DIR (as -v, plus traverse on directories) | --mem B | --cpu MS | --wall MS | --procs N | --stage-cap CAP | --tree-root DIR | --temp | --tree REL=SRC | --profile NAME]... -- ARGS`
 Runs `EXE` through the sandbox, prints its stdout/stderr, then
 `EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`: the job object's total user and
 kernel CPU time (ms), its peak memory (bytes) and the wall time (ms); `?` for any figure the job could not report.
@@ -11,7 +11,11 @@ runs under (no profile is created). -/
 def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
   | "--grant-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d }] } rest
   | "--grant-w" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true }] } rest
+  | "--grant-v" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true, data := true }] } rest
+  | "--grant-u" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true, data := true, traverse := true }] } rest
   | "--stage-cap" :: n :: rest => parse { cfg with stageCap := n } rest
+  | "--tree-root" :: d :: rest => parse { cfg with treeRoot := d } rest
+  | "--temp" :: rest => parse { cfg with temp := true } rest
   | "--profile" :: n :: rest => parse { cfg with profile := n } rest
   | "--env" :: kv :: rest => (match kv.splitOn "=" with | k :: v => parse { cfg with env := cfg.env ++ [(k, "=".intercalate v)] } rest | _ => .error "bad --env") 
   | "--stage" :: f :: rest => parse { cfg with stage := cfg.stage ++ [f] } rest
@@ -38,6 +42,10 @@ def takeStdin : List String → Option String × List String
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
   | [] => IO.eprintln "usage: noema-sandbox-demo EXE [options] -- ARGS"; return 2
+  | ["--prepare-stage", dir, cap] =>
+    -- give the capability CAP a permanent read+execute ACE on DIR (a persistent staged tree), as `Sandbox.prepareStage`
+    try prepareStage dir cap; IO.println "PREPARED"; return 0
+    catch e => IO.eprintln s!"PREPARE-ERROR {e}"; return 3
   | ["--profile-sid", name] =>
     -- the SID a launch with `--profile name` will run under; creates nothing (a supervisor grants its pipe to it)
     try IO.println s!"SID {← profileSid name}"; return 0

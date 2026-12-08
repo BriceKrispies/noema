@@ -602,6 +602,27 @@ def decToolTierJ : Option J → D ToolTier
   | some (.obj [("container", c)]) => do .ok (.container (← fieldStr c "image") (← fieldStr c "digest"))
   | _ => .error "unknown tool tier"
 
+def encToolTreeJ (t : ToolTree) : J :=
+  .obj [("exe", .str t.exe),
+        ("files", .arr (t.files.map fun f => .arr [.str f.path, .num f.size, .str f.sha256])),
+        ("sources", encStrPairs t.sources), ("execWork", .bool t.execWork)]
+
+def decTreeFileJ : J → D TreeFile
+  | .arr [.str p, n, .str h] => do
+    match n.getNat? with
+    | some k => .ok ⟨p, k, h⟩
+    | none => .error "a tree file size is a natural number"
+  | _ => .error "expected a [path, size, sha256] tree file"
+
+/-- An absent `tree` key is no toolchain tree (objects written before WG-6575). -/
+def decToolTreeJ : Option J → D (Option ToolTree)
+  | none => .ok none
+  | some .null => .ok none
+  | some j => do
+    .ok (some ⟨← fieldStr j "exe", ← decList decTreeFileJ (← field j "files"),
+               ← decList decStrPair (← field j "sources"),
+               (match j.get? "execWork" with | some (.bool b) => b | _ => false)⟩)
+
 def encToolDecl (d : ToolDecl) : J :=
   .obj [("name", .str d.name), ("sha256", .str d.sha256), ("paths", .arr (d.paths.map .str)),
         ("args", .arr (d.args.map fun a => .arr (a.map encPiece))),
@@ -609,6 +630,7 @@ def encToolDecl (d : ToolDecl) : J :=
         ("env", encStrPairs d.env), ("readRoots", .arr (d.readRoots.map .str)),
         ("staged", encStrPairs d.staged), ("maxProcs", .num d.maxProcs), ("children", encStrPairs d.children),
         ("tier", encToolTierJ d.tier),
+        ("tree", match d.tree with | none => .null | some t => encToolTreeJ t),
         ("limits", .obj [("memoryMb", .num d.limits.memoryMb), ("cpuMs", .num d.limits.cpuMs),
                          ("wallMs", .num d.limits.wallMs), ("maxOutputBytes", .num d.limits.maxOutputBytes)])]
 
@@ -629,6 +651,7 @@ def decToolDecl (j : J) : D ToolDecl := do
         maxProcs := (match j.get? "maxProcs" with | some m => m.getNat?.getD 1 | none => 1),
         children := (match j.get? "children" with | some c => (decList decStrPair c).toOption.getD [] | none => []),
         tier := ← decToolTierJ (j.get? "tier"),
+        tree := ← decToolTreeJ (j.get? "tree"),
         limits := { memoryMb := ← fieldNat l "memoryMb", cpuMs := ← fieldNat l "cpuMs",
                     wallMs := ← fieldNat l "wallMs", maxOutputBytes := ← fieldNat l "maxOutputBytes" } }
 

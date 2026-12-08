@@ -21,8 +21,8 @@ static lean_obj_res io_err(const char *msg) {
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, lean_obj_arg w) {
-  (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
+  (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
   (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)pname; (void)want_temp; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
@@ -343,6 +343,35 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
   return lean_io_result_mk_ok(pair);
 }
 
+/* Add FILE_TRAVERSE for `sid` on `path` and the directories below it, but not on the files (container-inherit
+   only): a process can make a data-only directory its current directory (SetCurrentDirectory needs the traverse
+   right on the directory, which is the execute bit), while no file in it can be started or loaded.  Revoked with
+   the rest of the SID's ACEs by acl_edit(..., add = 0). */
+static int acl_traverse_dirs(const WCHAR *path, PSID sid) {
+  HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\Noema.Sandbox.AclEdit.v1");
+  if (!m) return fail("ACL edit lock");
+  DWORD r = WaitForSingleObject(m, 300000);
+  if (r != WAIT_OBJECT_0 && r != WAIT_ABANDONED) { CloseHandle(m); return failc("ACL edit lock timed out", r); }
+  PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
+  DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &old, NULL, &sd);
+  if (rc != ERROR_SUCCESS) { SetLastError(rc); fail("GetNamedSecurityInfo"); goto out; }
+  { EXPLICIT_ACCESSW ea; memset(&ea, 0, sizeof ea);
+    ea.grfAccessPermissions = FILE_TRAVERSE;
+    ea.grfAccessMode = GRANT_ACCESS;
+    ea.grfInheritance = SUB_CONTAINERS_ONLY_INHERIT;
+    ea.Trustee.TrusteeForm = TRUSTEE_IS_SID; ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP; ea.Trustee.ptstrName = (LPWSTR)sid;
+    rc = SetEntriesInAclW(1, &ea, old, &nw);
+    if (rc != ERROR_SUCCESS) { SetLastError(rc); fail("SetEntriesInAcl"); goto out; }
+    rc = SetNamedSecurityInfoW((LPWSTR)path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION, NULL, NULL, nw, NULL);
+    if (rc != ERROR_SUCCESS) { SetLastError(rc); fail("SetNamedSecurityInfo"); goto out; } }
+  ok = 1;
+out:
+  if (nw) LocalFree(nw);
+  if (sd) LocalFree(sd);
+  ReleaseMutex(m); CloseHandle(m);
+  return ok;
+}
+
 /*
  * noema_sandbox_launch exe args stdin mem cpuMs wallMs grantPaths grantModes staged env maxProcs treeRel treeSrc exeRel
  *   env: extra NAME=VALUE entries (LOCALAPPDATA and SystemRoot are reserved)
@@ -360,13 +389,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
  *      the last four are the job's accounting after the run: total user and kernel CPU time (ms), peak job
  *      memory (bytes), and wall time from before the launch to the end of the wait (ms); "?" if the job could
  *      not be queried.  They are read after the wait, so a run ended by a cap reports them too.
- * grantModes[i] is "r" (read+execute), "d" (read only, no execute), "w" (read/write/execute/delete)
- * or "v" (read/write/delete, no execute).
+ *   treeroot: "" = the executable is copied into the per-launch staging directory (the default).  Else the
+ *             directory of a persistent staged tree (see noema_sandbox_prepare_stage; docs/SECURITY.md, toolchain
+ *             trees): `exe` must lie inside it and `stagecap` must be set, and the executable runs IN PLACE from
+ *             the tree, so a toolchain that finds its own files relative to its executable works.
+ * grantModes[i] is "r" (read+execute), "d" (read only, no execute), "w" (read/write/execute/delete),
+ * "v" (read/write/delete, no execute) or "u" (as "v", plus the traverse right on the directories themselves,
+ * so a process can use one as its current directory; still no file in it can be started or loaded).
  */
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, lean_obj_arg w) {
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
@@ -375,8 +409,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
   LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
-  WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS]; size_t ng = 0;
-  int stage_made = 0, staged_made = 0, resumed = 0;
+  WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS], gtrav[MAX_GRANTS]; size_t ng = 0;
+  int stage_made = 0, staged_made = 0, resumed = 0, in_place = 0;
   WCHAR *sfiles[MAX_TREE + MAX_GRANTS + 1]; size_t nsf = 0;
   WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
   Reader ro = {0}, re = {0}; Writer wr = {0};
@@ -408,6 +442,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   if (!wexe) { fail("executable path is not valid UTF-8"); goto done; }
   { DWORD at = GetFileAttributesW(wexe);
     if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { fail("executable not found"); goto done; } }
+  in_place = lean_string_size(treeroot) > 1;
+  if (in_place) { /* the executable lies inside the persistent staged tree, which the capability can read */
+    if (lean_string_size(stagecap) <= 1) { fail("an in-place executable needs the staged tree's capability"); goto done; }
+    WCHAR *wr = to_wide(lean_string_cstr(treeroot));
+    WCHAR fx[MAX_PATH * 4], fr[MAX_PATH * 4];
+    DWORD nx = GetFullPathNameW(wexe, MAX_PATH * 4, fx, NULL), nr = wr ? GetFullPathNameW(wr, MAX_PATH * 4, fr, NULL) : 0;
+    free(wr);
+    if (nx == 0 || nx >= MAX_PATH * 4 || nr <= 3 || nr >= MAX_PATH * 4) { fail("tree root or executable cannot be resolved"); goto done; }
+    if (fr[nr - 1] != L'\\' && fr[nr - 1] != L'/') { fr[nr++] = L'\\'; fr[nr] = 0; }
+    int inside = nx > nr && _wcsnicmp(fx, fr, nr) == 0; /* GetFullPathName has already resolved any `..` */
+    if (!inside) { fail("the executable is not inside the staged tree"); goto done; }
+  }
 
   /* --- grants: validate before touching anything --- */
   for (size_t i = 0; i < lean_array_size(gp); i++) {
@@ -422,9 +468,10 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (n <= 3) { fail("refusing to grant a drive root"); goto done; }
     if (!strcmp(m, "r")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
     else if (!strcmp(m, "d")) gmask[ng] = FILE_GENERIC_READ & ~(DWORD)FILE_EXECUTE; /* data only: nothing under it can be executed or loaded */
-    else if (!strcmp(m, "v")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE; /* read/write, no execute */
+    else if (!strcmp(m, "v") || !strcmp(m, "u")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE; /* read/write, no execute */
     else if (!strcmp(m, "w")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
     else { fail("grant mode must be r or w"); goto done; }
+    gtrav[ng] = !strcmp(m, "u");
     gpaths[ng] = _wcsdup(full); gdone[ng] = 0; ng++;
   }
 
@@ -476,7 +523,9 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       exe_rel = (char *)malloc(bn > 0 ? bn : 1);
       if (bn <= 0 || !WideCharToMultiByte(CP_UTF8, 0, base, -1, exe_rel, bn, NULL, NULL)) { free(exe_rel); fail("executable name"); goto done; }
     }
-    int okx = stage_put(wstage, exe_rel, wexe, sfiles, &nsf, sdirs, &nsd, &wstaged);
+    int okx = 1;
+    if (in_place) wstaged = _wcsdup(wexe); /* run where it is: nothing copied, nothing to delete */
+    else okx = stage_put(wstage, exe_rel, wexe, sfiles, &nsf, sdirs, &nsd, &wstaged);
     if (!okx) { free(exe_rel); goto done; }
     staged_made = 1;
     /* directory of the executable inside the staging tree: where `staged` companions go */
@@ -550,6 +599,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (!journal_add(jpath, L'G', gpaths[i])) { fail("write journal"); goto done; }
     gdone[i] = 1; /* mark first so a partial failure still revokes */
     if (!acl_edit(gpaths[i], acsid, gmask[i], 1)) goto done;
+    if (gtrav[i] && !acl_traverse_dirs(gpaths[i], acsid)) goto done;
   }
 
   /* --- pipes (parent ends non-inheritable) --- */
@@ -717,6 +767,7 @@ done:
       if (journaled) DeleteFileW(jpath); } }
   if (acsid) FreeSid(acsid);
   free(capsid);
+  if (in_place) free(wstaged); /* otherwise it is one of sfiles, freed above */
   free(envblock); free(wexe); free(wstage); free(cmd.s);
   if (!result) return io_err(g_err[0] ? g_err : "sandbox: unknown failure; refusing to run");
   return result;

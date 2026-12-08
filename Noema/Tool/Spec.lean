@@ -110,6 +110,12 @@ inductive Refusal where
   /-- a container tool's image is not present locally under the pinned digest (WG-6277) -/
   | imageMissing (ref : String)
   | environment (why : String)
+  /-- a staged toolchain tree (WG-6575) does not match its manifest: the file (relative path) and what is
+  wrong with it; nothing is started, and only the explicit `noema toolchain stage --restage` repairs it -/
+  | treeMismatch (file why : String)
+  /-- a file of a toolchain tree could not be read from any source hint, or its bytes do not hash as the
+  manifest says (staging refuses; nothing is copied into place) -/
+  | treeSource (file why : String)
   deriving Repr, DecidableEq
 
 def Refusal.code : Refusal → String
@@ -118,6 +124,7 @@ def Refusal.code : Refusal → String
   | .binaryMissing _ => "binaryMissing" | .binaryMismatch .. => "binaryMismatch"
   | .stagedMismatch .. => "stagedMismatch" | .childMismatch .. => "childMismatch"
   | .imageMissing _ => "imageMissing" | .environment _ => "environment"
+  | .treeMismatch .. => "treeMismatch" | .treeSource .. => "treeSource"
 
 def Refusal.detail : Refusal → String
   | .unknownTool id => s!"no tool object '{id}' in this revision"
@@ -131,6 +138,8 @@ def Refusal.detail : Refusal → String
   | .childMismatch p e a => s!"pinned child '{p}' hashes to {a}, the tool object declares {e}; refusing to run"
   | .imageMissing r => s!"container image {r} is not present locally; pull it with scripts/toolchain-image.sh"
   | .environment w => w
+  | .treeMismatch f w => s!"toolchain tree file '{f}': {w}; refusing to run (repair with `noema toolchain stage --restage`)"
+  | .treeSource f w => s!"toolchain tree file '{f}': {w}; refusing to stage"
 
 /-! ## Instantiating the argument template -/
 

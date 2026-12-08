@@ -1,5 +1,6 @@
 import Noema.Graph.Deps
 import Noema.Api.Codec
+import Noema.Tool.Tree
 /-!
 # Human-readable projections
 
@@ -136,6 +137,7 @@ def objectLine (id : ObjId) : SemObject → String
       | .str cs n => s!"<str:{reprStr cs}<={n}>")
     s!"tool {id} = {d.name} sha256 {d.sha256} -- args [{" ".intercalate holes}], inputs {d.inputs}, outputs {d.outputs}, readRoots {d.readRoots}, " ++
       s!"processes <= {d.maxProcs}, pinned children {d.children.map (·.1)}, " ++
+      s!"toolchain tree {(match d.tree with | none => "none" | some t => s!"{t.files.length} files, {Noema.Tool.treeBytes t} bytes, binary {t.exe}{if t.execWork then ", may run what it writes" else ""}")}, " ++
       s!"tier {(match d.tier with | .appContainer => "appContainer" | .container i g => s!"container {i}@sha256:{g}")}, " ++
       s!"limits {d.limits.memoryMb} MB / {d.limits.cpuMs} ms cpu / {d.limits.wallMs} ms wall; run needs host.tool.run scoped to {id}"
 
