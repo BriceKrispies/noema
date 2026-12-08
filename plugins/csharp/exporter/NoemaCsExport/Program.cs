@@ -24,6 +24,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -47,7 +48,7 @@ namespace NoemaCsExport
         public override SourceText GetText(CancellationToken cancellationToken = default) => _text;
     }
 
-    internal static class Program
+    internal static partial class Program
     {
         // The solution's projects in dependency order; the generator runs on the one that uses it.
         private static readonly string[] Projects = { "Quarry.Abstractions", "Quarry.SchemaGen", "Quarry.Rules", "Quarry.Service" };
@@ -68,6 +69,10 @@ namespace NoemaCsExport
             OperationKind.Interpolation, OperationKind.InterpolatedString, OperationKind.Branch, OperationKind.Increment, OperationKind.Decrement, OperationKind.VariableInitializer,
             OperationKind.Switch, OperationKind.SwitchCase, OperationKind.CaseClause, OperationKind.InterpolatedStringText,
             OperationKind.IsType, OperationKind.AnonymousFunction, OperationKind.LocalFunction, OperationKind.Empty,
+            OperationKind.DefaultValue, OperationKind.SwitchExpression, OperationKind.SwitchExpressionArm,
+            OperationKind.ListPattern, OperationKind.SlicePattern, OperationKind.DeclarationPattern,
+            OperationKind.ConstantPattern, OperationKind.DiscardPattern, OperationKind.UsingDeclaration, OperationKind.Using,
+            OperationKind.AnonymousObjectCreation,
         };
 
         // Any failure is also written beside the export (FILE.err): the sandbox returns no stdout or stderr of a
@@ -163,16 +168,20 @@ namespace NoemaCsExport
         private static int Agree(string casesPath, string outPath)
         {
             var name = Path.GetFileName(casesPath);
+            WorkDir = Path.GetDirectoryName(Path.GetFullPath(outPath));
             var asm = Assembly.Load("Quarry.SchemaGen");
             var sb = new StringBuilder();
+            string target = null;
             foreach (var line in File.ReadAllLines(casesPath))
             {
-                if (line.Length == 0) continue;
-                var f = line.Split('	');
+                if (line.StartsWith("#target ", StringComparison.Ordinal)) { target = line.Substring(8); continue; }
+                if (line.Length == 0 || line[0] == '#') continue;
+                var f = line.Split('\t');
                 string result;
                 try
                 {
-                    result = name == "models.cases.tsv" ? Model(f[1], f.Skip(2).ToArray()) : Enc(Call(asm, name.Substring(0, name.IndexOf(".cases.tsv", StringComparison.Ordinal)), f.Skip(1).ToArray()));
+                    if (target != null) result = RunGeneric(target, f);
+                    else result = name == "models.cases.tsv" ? Model(f[1], f.Skip(2).ToArray()) : Enc(Call(asm, name.Substring(0, name.IndexOf(".cases.tsv", StringComparison.Ordinal)), f.Skip(1).ToArray()));
                 }
                 catch (TargetInvocationException e)
                 {
@@ -182,7 +191,7 @@ namespace NoemaCsExport
                 {
                     result = "x:" + e.GetType().Name;
                 }
-                sb.Append(f[0]).Append('	').Append(result).Append('\n');
+                sb.Append(f[0]).Append('\t').Append(result).Append('\n');
             }
             File.WriteAllBytes(outPath, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("agreed " + outPath);
@@ -196,10 +205,13 @@ namespace NoemaCsExport
             {
                 case 's': return Encoding.UTF8.GetString(Convert.FromHexString(v));
                 case 'i': return int.Parse(v, CultureInfo.InvariantCulture);
+                case 'u': return uint.Parse(v, CultureInfo.InvariantCulture);
                 case 'c': return (char)int.Parse(v, CultureInfo.InvariantCulture);
                 case 'b': return v == "1";
                 case 'a': return v.Length == 0 ? new char[0] : v.Split(',').Select(x => (char)int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
                 case 'L': return SqlColumnList(v);
+                case 'q': return QueryArg(Hexs(v));
+                case 'A': return v == "-" ? new string[0] : v.Split(',').Select(Hexs).ToArray();
                 default: throw new FormatException("argument " + tok);
             }
         }
@@ -227,14 +239,15 @@ namespace NoemaCsExport
                 case string s: return "s:" + Hex(s);
                 case char c: return "c:" + ((int)c).ToString(CultureInfo.InvariantCulture);
                 case int i: return "i:" + i.ToString(CultureInfo.InvariantCulture);
+                case uint ui: return "i:" + ui.ToString(CultureInfo.InvariantCulture);
                 case long l: return "i:" + l.ToString(CultureInfo.InvariantCulture);
                 case bool b: return "b:" + (b ? "1" : "0");
-                case string[] arr: return "as:" + string.Join(",", arr.Select(Hex));
+                case string[] arr: return "as:" + (arr.Length == 0 ? "-" : string.Join(",", arr.Select(Hex)));
                 case IEnumerable seq when !(seq is string):
                     return "L:" + string.Join(";", seq.Cast<object>().Select(Enc));
                 default:
                     // a SchemaGen object: its readable properties, by name, each encoded as a value (kernel `obj`)
-                    if (r != null && r.GetType().Namespace == "Quarry.SchemaGen")
+                    if (r != null && r.GetType().Namespace != null && r.GetType().Namespace.StartsWith("Quarry.", StringComparison.Ordinal))
                     {
                         var props = r.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
                             .Where(p => p.CanRead).OrderBy(p => p.Name, StringComparer.Ordinal);
@@ -296,6 +309,19 @@ namespace NoemaCsExport
                 case "F:System.StringSplitOptions.None": r = (int)StringSplitOptions.None; break;
                 case "F:System.StringSplitOptions.RemoveEmptyEntries": r = (int)StringSplitOptions.RemoveEmptyEntries; break;
                 case "OP:ImplicitWidening(System.Int32,System.Int64)": r = (long)(int)a[0]; break;
+                case "OP:ImplicitWidening(System.UInt32,System.Int64)": r = (long)(uint)a[0]; break;
+                case "P:System.Array.Length": r = ((Array)a[0]).Length; break;
+                case "F:System.Globalization.NumberStyles.None": r = (int)NumberStyles.None; break;
+                case "P:System.Globalization.CultureInfo.InvariantCulture": r = "invariant"; break;
+                case "M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)":
+                {
+                    var ok = uint.TryParse((string)a[0], (NumberStyles)(int)a[1], CultureInfo.InvariantCulture, out var parsed);
+                    return "M:" + Enc(ok) + "~" + Enc(parsed);
+                }
+                case "P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)":
+                    r = ((Microsoft.AspNetCore.Http.IQueryCollection)a[0])[(string)a[1]].ToArray(); break;
+                case "M:Microsoft.Extensions.Primitives.StringValues.ToString":
+                    r = new Microsoft.Extensions.Primitives.StringValues((string[])a[0]).ToString(); break;
                 case "OP:LogicalNot(System.Boolean)": r = !(bool)a[0]; break;
                 case "OP:UnaryNegation(System.Int32)": r = unchecked(-(int)a[0]); break;
                 case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
@@ -363,6 +389,14 @@ namespace NoemaCsExport
             foreach (var s in sources)
                 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(s.full, Encoding.UTF8), parseOpts, path: s.rel));
 
+            // The SDK's implicit global usings (WG-6542). The build writes them into obj/, which the export's run does
+            // not have; the export reproduces them from the project's SDK and `ImplicitUsings`, so that the bound model
+            // is the one the build's compiler sees. A project whose obj/ already holds them is not given a second copy.
+            var synthRel = name + "/obj/" + name + ".GlobalUsings.g.cs";
+            var synthText = sources.Any(s => s.rel.EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal)) ? null : SdkGlobalUsings(projDir);
+            if (synthText != null)
+                trees.Add(CSharpSyntaxTree.ParseText(synthText, parseOpts, path: synthRel));
+
             var opts = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,
                 allowUnsafe: true, checkOverflow: false);
             var compilation = CSharpCompilation.Create(name, trees, refs, opts);
@@ -385,12 +419,18 @@ namespace NoemaCsExport
             var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToList();
             foreach (var e in errors.Take(20)) Console.Error.WriteLine(name + ": " + e);
 
-            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count).Append('\n');
+            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count + (synthText != null ? 1 : 0)).Append('\n');
             foreach (var s in sources)
             {
                 var bytes = File.ReadAllBytes(s.full);
                 sb.Append("file\t").Append(Hex(s.rel)).Append('\t').Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes))
                   .Append('\t').Append(s.kind).Append("\t-\t-\n");
+            }
+            if (synthText != null)
+            {
+                var sbytes = Encoding.UTF8.GetBytes(synthText);
+                sb.Append("file\t").Append(Hex(synthRel)).Append('\t').Append(sbytes.Length).Append('\t').Append(Sha256Hex(sbytes))
+                  .Append("\tsdk\t-\t-\n");
             }
             foreach (var g in generatedFiles.OrderBy(g => g.hint, StringComparer.Ordinal))
             {
@@ -422,6 +462,19 @@ namespace NoemaCsExport
                             sb.Append("type\t").Append(Hex(doc)).Append('\t').Append(sym.TypeKind).Append('\t')
                               .Append(Hex(sym.ToDisplayString())).Append('\t').Append(Hex(baseT)).Append('\t')
                               .Append(Hex(rel)).Append('\t').Append(Span(t)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                            // the positional properties of a record (WG-6542): members the compiler declares, in the
+                            // order of the parameter list, so that `default(T)` and the positional constructor have their fields
+                            if (t is RecordDeclarationSyntax rds && rds.ParameterList != null)
+                                foreach (var prm in rds.ParameterList.Parameters)
+                                {
+                                    var prop = sym.GetMembers(prm.Identifier.Text).OfType<IPropertySymbol>().FirstOrDefault();
+                                    if (prop == null) continue;
+                                    Count("member.property");
+                                    sb.Append("member\t").Append(Hex(DocId(prop))).Append('\t').Append(Hex(DocId(sym)))
+                                      .Append("\tproperty\t").Append(Hex(prop.Name)).Append('\t').Append(Hex(prop.Type.ToDisplayString()))
+                                      .Append("\t0\t").Append(Hex(string.Join(",", Attrs(prop)))).Append('\t').Append(Hex(rel)).Append('\t')
+                                      .Append(Span(prm)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                                }
                             break;
                         }
                         case BaseMethodDeclarationSyntax m:
@@ -522,6 +575,36 @@ namespace NoemaCsExport
                 sb.Append("census\t").Append(Hex(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
         }
 
+        /// <summary>
+        /// The text of the SDK's `GlobalUsings.g.cs` for a project: the namespaces of `ImplicitUsings`, by the project's
+        /// SDK (`Microsoft.NET.Sdk`, or `Microsoft.NET.Sdk.Web`, which adds the web namespaces). The setting is read from
+        /// the project file and the `Directory.Build.props` above it. Null when the project has no implicit usings or its
+        /// SDK is not one of these two (the export then has none, and says so by its bound model's errors).
+        /// </summary>
+        private static string SdkGlobalUsings(string projDir)
+        {
+            var csproj = Directory.GetFiles(projDir, "*.csproj").OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
+            if (csproj == null) return null;
+            var text = File.ReadAllText(csproj);
+            var sdk = Regex.Match(text, "<Project\\s+Sdk=\"([^\"]+)\"").Groups[1].Value;
+            bool on = false;
+            foreach (var f in new[] { Path.Combine(Path.GetDirectoryName(projDir), "Directory.Build.props"), csproj })
+            {
+                if (!File.Exists(f)) continue;
+                var m = Regex.Match(File.ReadAllText(f), "<ImplicitUsings>\\s*(\\w+)\\s*</ImplicitUsings>");
+                if (m.Success) on = m.Groups[1].Value == "enable" || m.Groups[1].Value == "true";
+            }
+            if (!on) return null;
+            var ns = new List<string> { "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks" };
+            if (sdk == "Microsoft.NET.Sdk.Web")
+                ns.AddRange(new[] { "System.Net.Http.Json", "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http",
+                    "Microsoft.AspNetCore.Routing", "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection",
+                    "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging" });
+            else if (sdk != "Microsoft.NET.Sdk") return null;
+            ns.Sort(StringComparer.Ordinal);
+            return "// <auto-generated/>\n" + string.Concat(ns.Select(n => "global using global::" + n + ";\n"));
+        }
+
         private static string IsGenFlag(bool g) => g ? "1" : "0";
 
         private static void ExportMember(StringBuilder sb, SemanticModel model, SyntaxNode decl, IMethodSymbol sym, string rel,
@@ -546,17 +629,23 @@ namespace NoemaCsExport
             var body = model.GetOperation(decl);
             if (body == null) return;
             int idx = 0;
-            Walk(sb, body, doc, -1, ref idx, rel, census, count);
+            Walk(sb, body, doc, -1, ref idx, rel, census, count, Signature(sym));
         }
 
+        /// <summary>The member's signature, the extra of its root operation: `async` or `sync`, then each parameter as
+        /// `name|RefKind|type`, separated by `;` (WG-6542: the translation reads which parameters are results).</summary>
+        private static string Signature(IMethodSymbol sym) =>
+            (sym.IsAsync ? "async" : "sync") + string.Concat(sym.Parameters.Select(p =>
+                ";" + p.Name + "|" + p.RefKind + "|" + p.Type.ToDisplayString()));
+
         private static void Walk(StringBuilder sb, IOperation op, string owner, int parent, ref int idx, string fileRel,
-            SortedDictionary<string, int> census, Action<string> count)
+            SortedDictionary<string, int> census, Action<string> count, string rootExtra = "")
         {
             int me = idx++;
             var kind = op.Kind.ToString();
             count("op." + kind);
             string cls;
-            string extra = "";
+            string extra = parent < 0 ? rootExtra : "";
             var file = op.Syntax?.SyntaxTree?.FilePath ?? fileRel;
             var span = op.Syntax == null ? "0\t0\t0\t0" : LineSpan(op.Syntax);
 
@@ -619,6 +708,38 @@ namespace NoemaCsExport
                 case IBinaryOperation bin:
                     extra = bin.OperatorKind.ToString();
                     break;
+                case IConversionOperation conv:
+                {
+                    // implicit or explicit, then the kinds of the conversion: the translation takes the identity,
+                    // reference and boxing conversions as the value itself, and refuses the others by name
+                    var cc = conv.Conversion;
+                    var kinds = new List<string>();
+                    if (cc.IsIdentity) kinds.Add("identity");
+                    if (cc.IsNumeric) kinds.Add("numeric");
+                    if (cc.IsReference) kinds.Add("reference");
+                    // boxing and unboxing are not conversion kinds of the API: a value type to a reference type, and back
+                    if (cc.IsImplicit && conv.Operand.Type != null && conv.Type != null && conv.Operand.Type.IsValueType && conv.Type.IsReferenceType) kinds.Add("boxing");
+                    if (!cc.IsImplicit && conv.Operand.Type != null && conv.Type != null && conv.Operand.Type.IsReferenceType && conv.Type.IsValueType) kinds.Add("unboxing");
+                    if (cc.IsUserDefined) kinds.Add("user");
+                    if (cc.IsNullable) kinds.Add("nullable");
+                    extra = (cc.IsImplicit ? "implicit" : "explicit") + (kinds.Count == 0 ? "" : " " + string.Join(" ", kinds));
+                    break;
+                }
+                case IDeclarationPatternOperation dp:
+                    // the variable it binds (`_` for none), and whether it is `var` (it matches everything)
+                    extra = (dp.DeclaredSymbol?.Name ?? "_") + (dp.MatchesNull ? " var" : " typed");
+                    break;
+                case IUsingDeclarationOperation ud:
+                {
+                    // the dispose member the compiler calls: the parameterless `DisposeAsync` or `Dispose` of the resource's type
+                    var rtype = ud.DeclarationGroup.Declarations[0].Declarators[0].Symbol.Type;
+                    var dname = ud.IsAsynchronous ? "DisposeAsync" : "Dispose";
+                    IMethodSymbol dm = null;
+                    for (var bt = rtype; bt != null && dm == null; bt = bt.BaseType)
+                        dm = bt.GetMembers(dname).OfType<IMethodSymbol>().FirstOrDefault(x => x.Parameters.Length == 0 && !x.IsStatic);
+                    extra = (ud.IsAsynchronous ? "async " : "sync ") + (dm == null ? "-" : DocId(dm));
+                    break;
+                }
                 case IUnaryOperation un:
                     extra = un.OperatorKind.ToString();
                     break;
@@ -735,7 +856,7 @@ namespace NoemaCsExport
         private static string OwnerDoc(SemanticModel model, SyntaxNode n)
         {
             var a = n.Ancestors().FirstOrDefault(x => x is BaseMethodDeclarationSyntax || x is PropertyDeclarationSyntax
-                || x is VariableDeclaratorSyntax || x is BaseTypeDeclarationSyntax);
+                || (x is VariableDeclaratorSyntax fd && fd.Parent?.Parent is FieldDeclarationSyntax) || x is BaseTypeDeclarationSyntax);
             ISymbol sym = null;
             if (a is BaseMethodDeclarationSyntax m) sym = model.GetDeclaredSymbol(m);
             else if (a is PropertyDeclarationSyntax p) sym = model.GetDeclaredSymbol(p);

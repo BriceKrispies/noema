@@ -28,7 +28,7 @@
     is a second tool run that loads them: it is not started from this build.
   -->
   <ItemGroup>
-    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll" />
+    <NoemaPublish Include="Dapper.dll;Microsoft.CodeAnalysis.CSharp.dll;Microsoft.CodeAnalysis.dll;Microsoft.Data.Sqlite.dll;Newtonsoft.Json.dll;NoemaCsExport.dll;NoemaCsExport.runtimeconfig.json;Quarry.Abstractions.dll;Quarry.Rules.dll;Quarry.SchemaGen.dll;Quarry.Service.dll;SQLitePCLRaw.batteries_v2.dll;SQLitePCLRaw.core.dll;SQLitePCLRaw.provider.e_sqlite3.dll;runtimes/win-x64/native/e_sqlite3.dll" />
   </ItemGroup>
 
   <Target Name="NoemaPublish" AfterTargets="Build" Condition="'$(NoemaPublishOut)' != ''">

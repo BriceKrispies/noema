@@ -115,12 +115,21 @@ def run : List String → IO UInt32
     return if ok then 0 else 1
   | ["agree", path, casesPath, outPath] => agreeRun path casesPath outPath false
   | ["agree", path, casesPath, outPath, "--mutate"] => agreeRun path casesPath outPath true
-  | ["coverage", path] => do
+  | "coverage" :: path :: rest => do
     let recs ← match decodeFile (← IO.FS.readFile path) with
       | .ok r => pure r
       | .error e => throw (IO.userError e)
-    let (t, r, top, refused) := Layer3.coverage recs
-    IO.println s!"member bodies: {t + r}, translated {t}, refused {r}"
+    -- the sqlite resolution of WG-6552, when given: `--sql resolve-statements.txt resolve.txt`
+    let resolved ← match rest with
+      | ["--sql", stmts, verdicts] =>
+        pure (Layer3.parseResolved (← IO.FS.readFile stmts) (← IO.FS.readFile verdicts))
+      | _ => pure []
+    let (done, r, top, refused, effects) := Layer3.coverage recs resolved
+    IO.println s!"member bodies: {done.length + r}, translated {done.length}, refused {r}"
+    IO.println "translated members:"
+    for m in done do IO.println s!"  {m}"
+    IO.println "effects of the translated members:"
+    for e in effects do IO.println s!"  {e}"
     IO.println "top refusals:"
     for (why, n) in top.take 25 do IO.println s!"  {n}  {why}"
     IO.println "refused members:"

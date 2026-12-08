@@ -70,3 +70,54 @@
 70	OP:LessThan(System.Int32,System.Int32)	i:-2	i:7
 71	OP:Subtract(System.Int32,System.Int32)	i:100	i:-100
 72	OP:LessThan(System.Int32,System.Int32)	i:100	i:-100
+73	OP:ImplicitWidening(System.UInt32,System.Int64)	u:0
+74	OP:ImplicitWidening(System.UInt32,System.Int64)	u:1
+75	OP:ImplicitWidening(System.UInt32,System.Int64)	u:4294967295
+76	OP:ImplicitWidening(System.UInt32,System.Int64)	u:65536
+77	P:System.Array.Length	A:-
+78	P:System.Array.Length	A:61
+79	P:System.Array.Length	A:61,62,63
+80	P:System.Array.Length	A:
+81	F:System.Globalization.NumberStyles.None
+82	P:System.Globalization.CultureInfo.InvariantCulture
+83	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:30	i:0	s:696e76617269616e74
+84	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:31	i:0	s:696e76617269616e74
+85	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:3432	i:0	s:696e76617269616e74
+86	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:34323934393637323935	i:0	s:696e76617269616e74
+87	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:34323934393637323936	i:0	s:696e76617269616e74
+88	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:3939393939393939393939	i:0	s:696e76617269616e74
+89	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:	i:0	s:696e76617269616e74
+90	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:2d31	i:0	s:696e76617269616e74
+91	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:2b31	i:0	s:696e76617269616e74
+92	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:2031	i:0	s:696e76617269616e74
+93	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:3120	i:0	s:696e76617269616e74
+94	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:3161	i:0	s:696e76617269616e74
+95	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:303037	i:0	s:696e76617269616e74
+96	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:3030303030303030303030303030303030303030303432	i:0	s:696e76617269616e74
+97	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:312c30	i:0	s:696e76617269616e74
+98	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:312e30	i:0	s:696e76617269616e74
+99	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:30783130	i:0	s:696e76617269616e74
+100	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:2d30	i:0	s:696e76617269616e74
+101	M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	s:39393939393939393939393939393939393939393939	i:0	s:696e76617269616e74
+102	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:636c6173733d31266d696e757465733d3630	s:636c617373
+103	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:436c6173733d33	s:636c617373
+104	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:436c6173733d33	s:434c415353
+105	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d3126613d32	s:61
+106	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d26613d33	s:61
+107	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:61	s:61
+108	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:3f613d31	s:61
+109	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:	s:61
+110	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d312626623d32	s:62
+111	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:413d3126613d32	s:61
+112	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d31	s:62
+113	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d783d79	s:61
+114	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:613d3126623d3226613d33	s:61
+115	P:Microsoft.AspNetCore.Http.IQueryCollection.Item(System.String)	q:6d696e757465733d	s:6d696e75746573
+116	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:-
+117	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:
+118	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:31
+119	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:31,32
+120	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:,32
+121	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:31,
+122	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:,
+123	M:Microsoft.Extensions.Primitives.StringValues.ToString	A:61,62,63

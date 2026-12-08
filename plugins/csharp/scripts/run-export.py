@@ -15,7 +15,9 @@ import json, os, shutil, subprocess, sys
 
 NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "corpus/dotnet"]
-CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv")]
+CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv",
+                                                      "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
+                                                      "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv")]
 EXTRA = ["corpus/db/schema.sql"]
 TOOLS = "out/csharp/tools.jsonl"
 REV = 2
@@ -96,6 +98,8 @@ def main():
     for cases in CASES:
         agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
         agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
+        # the members that read a database build it from the schema, which the oracle finds above its own folder
+        agree_inputs["corpus/db/schema.sql"] = open("corpus/db/schema.sql", "rb").read().decode("utf-8")
         name = os.path.basename(cases).replace(".cases.tsv", "")
         outp = f"out/{name}.outputs.tsv"
         (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
