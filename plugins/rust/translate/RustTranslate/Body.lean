@@ -74,6 +74,11 @@ structure BCtx where
   /-- The host effects the body may perform (`World.effs`): the latent effects of its innermost arrow and of each of its
   block definitions (WG-6519). -/
   effs : List String := []
+  /-- The body is translated as a thread computation (WG-6545, `World.thrBodies`): each block is one step, a call of a
+  thread computation passes the rest of the block as its continuation, and the body's continuation, which takes a
+  `kArg`, is the variable `2000010`. -/
+  thr : Bool := false
+  kArg : NTy := .unit
 
 def BCtx.c (x : BCtx) : TCtx := x.t
 
@@ -778,7 +783,7 @@ def rvTr (x : BCtx) (destTy : Nat) : Rvalue → Tr B
         let env : B := match es with
           | [] => B.lit (.lit .unit)
           | _ => B.con (tupleName es.length) envTys 0 es
-        if closureKind? x.t d args == some 1 then pure env else
+        if closureKind? x.t d args == some 1 && !closureThr x.t d then pure env else
         pure (B.app (B.ref (defName di) ts) env)
     | .coroutine _ _ | .coroutineClosure _ _ => refuse "rvalue:coroutine"
     | .rawPtr _ _ => refuse "rvalue:raw-pointer"

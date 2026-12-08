@@ -365,7 +365,9 @@ def guardDrop? (path : String) : Option (String × String) :=
 /-- Standard types of the interior-mutable paths that are plain data (no cell inside). -/
 def plainInterior : List String :=
   ["core::cell::BorrowError", "core::cell::BorrowMutError", "core::sync::atomic::Ordering",
-   "std::sync::poison::PoisonError"]
+   "std::sync::poison::PoisonError",
+   -- the handles of scoped threads are ids (WG-6545): a scope's id, a thread's id
+   "std::thread::scoped::Scope", "std::thread::scoped::ScopedJoinHandle"]
 
 /-- Interior mutability the rules do not cover (the cells above are covered): a shared borrow of one is refused. -/
 def interiorMutable (path : String) : Bool :=
