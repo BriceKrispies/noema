@@ -11,8 +11,9 @@ provisionally): the typed subset of `corpus/web`, translated from the ts-checked
 `js.Value` model (`TypeScriptPlugin.JsLib`). Every construct is one of three things:
 
 * translated, by a rule of dialect `ts-checked` (the rule ids are in `TypeScriptPlugin.L2.dialect`);
-* `js.refused.<name>`: refused for good by the design (`eval`, `with`, Proxy, regular expressions, ...), with its
-  location, never an approximation;
+* `js.refused.<name>`: refused by the owner-level decisions the synthesis recommends now (`eval`, the `Function`
+  constructor, `with`, `Intl`, `Date.parse` of non-ISO text, `WeakRef`, shared memory), with its location, never an
+  approximation;
 * `js.todo.<name>`: in the language but outside this increment (loops, calls to unit functions, `%`, ...). A todo is not
   a decision; it is listed in the coverage report and is the next increment's work.
 
@@ -80,7 +81,7 @@ def toNum (e : Expr) (sh : Sh) (node : Nat) : TR Expr :=
   | .num => .ok e
   | .val => .ok (.app (.ref "js.lib.toNumber" []) e)
   | .bool => .ok (.ite e fOne fZero)
-  | .str => refuse "js.refused.string-to-number" node
+  | .str => refuse "js.todo.string-to-number" node
 
 def toVal (e : Expr) (sh : Sh) : Expr :=
   match sh with
@@ -94,7 +95,7 @@ def truthy (e : Expr) (sh : Sh) (node : Nat) : TR Expr :=
   | .bool => .ok e
   | .num => .ok (.app (.ref "js.lib.truthyNum" []) e)
   | .val => .ok (.app (.ref "js.lib.truthyVal" []) e)
-  | .str => refuse "js.refused.string-truthiness" node
+  | .str => refuse "js.todo.string-truthiness" node
 
 /-! ## Numeric literals and constant tables -/
 
@@ -314,12 +315,12 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "EqualsEqualsEqualsToken" =>
     if lsh == .num && rsh == .num then .ok (fCmp .eq le re, .bool)
     else if lsh == .bool && rsh == .bool then .ok (.prim .boolEq [le, re], .bool)
-    else refuse "js.refused.strict-equality-value" id
+    else refuse "js.todo.strict-equality-value" id
   | "ExclamationEqualsEqualsToken" =>
     if lsh == .num && rsh == .num then .ok (fCmp .ne le re, .bool)
     else if lsh == .bool && rsh == .bool then .ok (boolNot (.prim .boolEq [le, re]), .bool)
-    else refuse "js.refused.strict-equality-value" id
-  | "EqualsEqualsToken" | "ExclamationEqualsToken" => refuse "js.refused.loose-equality" id
+    else refuse "js.todo.strict-equality-value" id
+  | "EqualsEqualsToken" | "ExclamationEqualsToken" => refuse "js.todo.loose-equality" id
   | "EqualsToken" => refuse "js.todo.assignment" id
   | _ => refuse "js.todo.binary-operator" id
 end
@@ -415,7 +416,7 @@ def paramSym (t : Tree) (p : NodeRec) : TR Nat :=
 /-- The definition of a function declaration: a curried `fn` over `js.Value` arguments, returning a `js.Value`. -/
 def translateFn (t : Tree) (f : NodeRec) : TR DefDecl := do
   let kids := t.children f.id
-  if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
+  if kids.any (·.kind == "AsteriskToken") then refuse "js.todo.generator" f.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.todo.async" f.id
   let params := kids.filter (·.kind == "Parameter")
   if params.isEmpty then refuse "js.todo.nullary-function" f.id
@@ -423,8 +424,9 @@ def translateFn (t : Tree) (f : NodeRec) : TR DefDecl := do
   let some b := kids.find? (·.kind == "Block") | refuse "js.todo.overload" f.id
   let env : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let body ← stmts t env (t.nodes.size + 1) (t.children b.id)
-  let e := psyms.foldr (fun (_ : Nat) (acc : Expr) => Expr.fn valueTy [] valueTy acc) body
-  let ty := psyms.foldr (fun (_ : Nat) (acc : Ty) => Ty.arrow valueTy [] acc) valueTy
+  -- from the innermost argument out: each `fn` has as its codomain the type of the expression it wraps
+  let (e, ty) := psyms.foldr (fun (_ : Nat) (acc : Expr × Ty) =>
+    (Expr.fn valueTy [] acc.2 acc.1, Ty.arrow valueTy [] acc.2)) (body, valueTy)
   return { params := 0, ty := ty, body := e }
 
 /-- The key of a top-level named function (`<file>:<name>`, the ts-checked construct key). -/
