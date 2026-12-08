@@ -5,7 +5,7 @@
 
 OUTDIR gets `cases.txt`, `support.nm` and `rs/` (a cargo crate whose `main` prints `ID<TAB>answer` per case).
 """
-import os, sys, shutil, importlib, glob
+import os, re, sys, shutil, importlib, glob
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
@@ -22,10 +22,17 @@ def main():
     cases = core.expand(specs)
     cases += [c for c in core.RAW if only is None or only in c[0]]
     os.makedirs(os.path.join(out, 'rs', 'src'), exist_ok=True)
+    # the `@eff` variants (WG-6519, harness/effs.py) answer each case of their model as the model does: the case again,
+    # the variant called, with the Rust answer of the case (`ID~eff`)
+    effp = os.path.join(here, '..', 'models', '95_eff.nm')
+    eff = set(re.findall(r'^\(def "(.+)@eff"', open(effp, encoding='utf-8').read(), re.M)) if os.path.exists(effp) else set()
     with open(os.path.join(out, 'cases.txt'), 'w', encoding='utf-8', newline='\n') as f:
         for cid, nm, rs in cases:
             assert '\t' not in nm and '\n' not in nm, cid
             f.write(f'{cid}\t{nm}\n')
+            m = re.match(r'\("((?:[^"\\]|\\.)*)"', nm)
+            if m and m.group(1) in eff:
+                f.write(f'{cid}~eff\t("{m.group(1)}@eff"{nm[m.end():]}\n')
     with open(os.path.join(out, 'support.nm'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(core.support_nm())
     shutil.copy(os.path.join(here, 'enc.rs'), os.path.join(out, 'rs', 'src', 'enc.rs'))
@@ -36,6 +43,10 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
+# a library of the trusted base, tested against its models (WG-6519); the version rho locks
+generic-array = "=0.14.7"
+block-buffer = "=0.10.4"
+sha2 = { version = "=0.10.9", features = ["compress"] }
 
 [profile.release]
 opt-level = 1

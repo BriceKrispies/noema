@@ -62,3 +62,8 @@
 (def "rust.std.h.dict.Default.default@f64" dict.Default.f64 () f64 (bits f64 0x0))
 (def "rust.std.h.dict.Default.default@f32" dict.Default.f32 () f32 (bits f32 0x0))
 (def "rust.std.h.dict.Default.default@unit" dict.Default.unit () unit ())
+
+; ---- LowerHex and UpperHex at the integer types: the two's-complement bit pattern in base 16, `0x` with `#` ----
+(@each ($W) (u8 u16 u32 u64 u128 i8 i16 i32 i64 i128)
+  (def "rust.std.h.dict.LowerHex.fmt@$W" dict.LowerHex.$W () (-> $W Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.hex_$W false x f)))
+  (def "rust.std.h.dict.UpperHex.fmt@$W" dict.UpperHex.$W () (-> $W Fmt (Tuple2 (Result unit FmtError) Fmt)) (lam (x f) (h.hex_$W true x f))))

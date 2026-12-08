@@ -7,7 +7,7 @@
  * request or answer are Noema definitions (plugins/nyn/NynPlugin/Fx*.lean for nyn's protocol).
  *
  * The runtime text is `codegen/runtime/noema_rt.c` followed by this file (and `noema_win.c`), as one
- * translation unit. The runtime decides the authority of every request (kinds 24 to 32 of
+ * translation unit. The runtime decides the authority of every request (kinds 24 to 34 of
  * `Noema.Authority.Kind.all`, default-deny, unit subject) and then calls `nfx_execute`; this file
  * never sees a denied request.
  *
@@ -21,6 +21,8 @@
  *   30 host.stream.write    StreamWrite(stream, data, from, len)            -> bool
  *   31 host.mem.read        MemRead(address, length)                        -> bytes
  *   32 host.mem.block       bytes                                           -> u64 address
+ *   33 host.file.meta       FileMeta(path, follow)                          -> FileOut (WG-6519)
+ *   34 host.file.list       path                                            -> FileOut (WG-6519)
  *
  * Memory descriptors (31, 32): a program that holds the (address, length) of a block in this process
  * (nyn's by-reference requests do) has the block copied into a byte buffer, or a byte buffer copied into
@@ -108,6 +110,8 @@ NX_EXEC int nfx_shape(int k, V arg) {
     case 30: return nfx_con(arg, "host.StreamWrite", 4, "iyii");
     case 31: return nfx_con(arg, "host.MemRead", 2, "uu");
     case 32: return O(arg)->kind == K_BYTES;
+    case 33: return nfx_con(arg, "host.FileMeta", 2, "si");
+    case 34: return O(arg)->kind == K_STR;
     default: return 0;
   }
 }
@@ -910,6 +914,139 @@ NX_EXEC static V nfx_file_remove(V arg) {
   return out;
 }
 
+/* ---- metadata and listing (WG-6519, owner decision 2026-12-07) ----
+ *
+ * Both open the object the path names (meta with `follow` 0 opens a link at the end of the path itself, not
+ * what it leads to), check the opened object with the open-time check (its final name under a granted root of
+ * the kind), and then ask the handle, never the path again: there is no gap between the object checked and the
+ * object described or listed.  A link followed out of every root is refused (EACCES), as a read is.  A failure
+ * of the system is status 2 with its last-error code, so a program sees the error the system gave (a missing
+ * file, a directory listed that is not one: ERROR_DIRECTORY). */
+
+/* meta's answer: the kind (0 file, 1 directory, 2 link) and the length, as 9 bytes */
+NX_EXEC static V nfx_meta_out(int kind, uint64_t length) {
+  uint8_t *d = (uint8_t *)gc_alloc(9);
+  d[0] = (uint8_t)kind;
+  for (int i = 0; i < 8; i++) d[1 + i] = (uint8_t)(length >> (8 * i));
+  return nfx_out(NFX_OK, 0, d, 9);
+}
+
+NX_EXEC static V nfx_file_meta(V arg) {
+  V pv = nfx_field(arg, 0);
+  int follow = nfx_int(nfx_field(arg, 1)) != 0;
+  wchar_t *wide = nfx_wide(O(pv)->p, O(pv)->n1);
+  HANDLE h;
+  BY_HANDLE_FILE_INFORMATION bi;
+  int kind;
+  if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
+  h = CreateFileW(wide, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | (follow ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), NULL);
+  free(wide);
+  if (h == INVALID_HANDLE_VALUE) return nfx_out(NFX_SYSTEM, (uint32_t)GetLastError(), NULL, 0);
+  if (!nfx_final_ok(33, h)) { CloseHandle(h); return nfx_out(NFX_ERRNO, (uint32_t)EACCES, NULL, 0); }
+  if (!GetFileInformationByHandle(h, &bi)) {
+    DWORD e = GetLastError();
+    CloseHandle(h);
+    return nfx_out(NFX_SYSTEM, (uint32_t)e, NULL, 0);
+  }
+  kind = (bi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? 1 : 0;
+  if (!follow && (bi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    FILE_ATTRIBUTE_TAG_INFO ti;
+    /* a link is a reparse point whose tag is a name surrogate (a symbolic link, a junction), as Rust says */
+    if (GetFileInformationByHandleEx(h, FileAttributeTagInfo, &ti, (DWORD)sizeof ti) && (ti.ReparseTag & 0x20000000u))
+      kind = 2;
+  }
+  CloseHandle(h);
+  return nfx_meta_out(kind, ((uint64_t)bi.nFileSizeHigh << 32) | bi.nFileSizeLow);
+}
+
+static int nfx_cmp_bytes(const void *a, const void *b) {
+  const Str *x = (const Str *)a, *y = (const Str *)b;
+  uint64_t n = x->n < y->n ? x->n : y->n;
+  int c = n ? memcmp(x->p, y->p, (size_t)n) : 0;
+  return c != 0 ? c : (x->n < y->n ? -1 : x->n > y->n ? 1 : 0);
+}
+
+NX_EXEC static V nfx_file_list(V arg) {
+  wchar_t *wide = nfx_wide(O(arg)->p, O(arg)->n1);
+  HANDLE h;
+  BY_HANDLE_FILE_INFORMATION bi;
+  const DWORD cap = 65536;
+  uint8_t *buf;
+  Str *names = NULL;
+  uint64_t nn = 0, ncap = 0, total = 0, at = 0;
+  int first = 1;
+  uint8_t *data;
+  V out;
+  if (wide == NULL) return nfx_out(NFX_ERRNO, (uint32_t)EINVAL, NULL, 0);
+  h = CreateFileW(wide, FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                  NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+  free(wide);
+  if (h == INVALID_HANDLE_VALUE) return nfx_out(NFX_SYSTEM, (uint32_t)GetLastError(), NULL, 0);
+  if (!nfx_final_ok(34, h)) { CloseHandle(h); return nfx_out(NFX_ERRNO, (uint32_t)EACCES, NULL, 0); }
+  if (!GetFileInformationByHandle(h, &bi)) {
+    DWORD e = GetLastError();
+    CloseHandle(h);
+    return nfx_out(NFX_SYSTEM, (uint32_t)e, NULL, 0);
+  }
+  if (!(bi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { CloseHandle(h); return nfx_out(NFX_SYSTEM, ERROR_DIRECTORY, NULL, 0); }
+  buf = (uint8_t *)malloc(cap);
+  if (buf == NULL) die("out of memory");
+  for (;;) {
+    FILE_FULL_DIR_INFO *e;
+    if (!GetFileInformationByHandleEx(h, first ? FileFullDirectoryRestartInfo : FileFullDirectoryInfo, buf, cap)) {
+      DWORD le = GetLastError();
+      if (le == ERROR_NO_MORE_FILES) break;
+      for (uint64_t i = 0; i < nn; i++) free((void *)names[i].p);
+      free(names);
+      free(buf);
+      CloseHandle(h);
+      return nfx_out(NFX_SYSTEM, (uint32_t)le, NULL, 0);
+    }
+    first = 0;
+    e = (FILE_FULL_DIR_INFO *)buf;
+    for (;;) {
+      int units = (int)(e->FileNameLength / sizeof(wchar_t)), ulen = 0;
+      int dot = (units == 1 && e->FileName[0] == L'.') || (units == 2 && e->FileName[0] == L'.' && e->FileName[1] == L'.');
+      if (!dot && units > 0) {
+        char *u = nfx_narrow(e->FileName, units, &ulen);
+        if (u == NULL) {
+          /* a name that is not valid UTF-16 (an unpaired surrogate) has no UTF-8 spelling: the listing fails */
+          for (uint64_t i = 0; i < nn; i++) free((void *)names[i].p);
+          free(names);
+          free(buf);
+          CloseHandle(h);
+          return nfx_out(NFX_SYSTEM, ERROR_NO_UNICODE_TRANSLATION, NULL, 0);
+        }
+        if (nn == ncap) {
+          ncap = ncap ? 2 * ncap : 64;
+          names = (Str *)realloc(names, ncap * sizeof(Str));
+          if (names == NULL) die("out of memory");
+        }
+        names[nn].p = (const uint8_t *)u;
+        names[nn].n = (uint64_t)ulen;
+        nn++;
+        total += (uint64_t)ulen + 1;
+      }
+      if (e->NextEntryOffset == 0) break;
+      e = (FILE_FULL_DIR_INFO *)((uint8_t *)e + e->NextEntryOffset);
+    }
+  }
+  free(buf);
+  CloseHandle(h);
+  if (nn > 1) qsort(names, (size_t)nn, sizeof(Str), nfx_cmp_bytes);
+  data = (uint8_t *)gc_alloc(total > 0 ? total : 1);
+  for (uint64_t i = 0; i < nn; i++) {
+    memcpy(data + at, names[i].p, (size_t)names[i].n);
+    at += names[i].n;
+    data[at++] = '\n';
+    free((void *)names[i].p);
+  }
+  free(names);
+  out = nfx_out(NFX_OK, 0, data, total);
+  return out;
+}
+
 /* ---- the reader pool ---- */
 
 typedef struct { void *word; } nfx_srw;
@@ -1104,7 +1241,7 @@ NX_EXEC static V nfx_mem_block(V arg) {
   return nrt_mk_bits(LK_U64, (uint64_t)(uintptr_t)block);
 }
 
-/* an allowed file or stream request (the kinds 24 to 32 of Noema.Authority.Kind.all) */
+/* an allowed file or stream request (the kinds 24 to 34 of Noema.Authority.Kind.all) */
 NX_EXEC V nfx_execute(int k, V arg) {
   V r;
   NTEL_BEGIN(NT_FILEOP);
@@ -1118,6 +1255,8 @@ NX_EXEC V nfx_execute(int k, V arg) {
     case 30: r = nfx_stream_write(arg); break;
     case 31: r = nfx_mem_read(arg); break;
     case 32: r = nfx_mem_block(arg); break;
+    case 33: r = nfx_file_meta(arg); break;
+    case 34: r = nfx_file_list(arg); break;
     default: r = NULL; break;
   }
   NTEL_END_ARG(NT_FILEOP, k);

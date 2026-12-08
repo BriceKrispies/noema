@@ -2343,8 +2343,9 @@ static Cap *cap_push(Cap **arr, uint64_t *n, uint64_t *cap, uint64_t kind, uint6
   return &(*arr)[(*n)++];
 }
 
-/* the kinds that name a native path (Noema.Authority.Kind.isFile): host.file.read .. readbegin */
-static int kind_is_file(uint64_t k) { return k >= 24 && k <= 28; }
+/* the kinds that name a native path (Noema.Authority.Kind.isFile): host.file.read .. readbegin, and
+ * host.file.meta and host.file.list (33, 34; WG-6519) */
+static int kind_is_file(uint64_t k) { return (k >= 24 && k <= 28) || k == 33 || k == 34; }
 /* the network kinds (host.net.connect, listen, resolve): the C backend decides none of them */
 static int kind_is_net(uint64_t k) { return k >= 10 && k <= 12; }
 
@@ -2388,8 +2389,8 @@ static const char *kind_ops[48] = {
   /* 24 to 32: the file, stream and memory kinds (WG-6308) */
   "host.file.read", "host.file.write", "host.file.move", "host.file.remove", "host.file.readbegin",
   "host.file.readpoll", "host.stream.write", "host.mem.read", "host.mem.block",
-  /* 33 to 39: unallocated */
-  NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+  /* 33 and 34: metadata and listing of a native path (WG-6519); 35 to 39: unallocated */
+  "host.file.meta", "host.file.list", NULL, NULL, NULL, NULL, NULL,
   /* 40 to 47: the GPU kinds (WG-6309) */
   "host.gpu.open", "host.gpu.close", "host.gpu.create", "host.gpu.destroy", "host.gpu.write",
   "host.gpu.submit", "host.gpu.present", "host.gpu.read" };
@@ -2571,7 +2572,7 @@ static void deny_native(const uint8_t *op, uint64_t n, const char *err, const St
 #define SW_WRITE 1
 #define SW_NET 2
 static const char *const sw_flag[3] = { "--allow-read", "--allow-write", "--allow-net" };
-static const uint64_t sw_kinds_read[2] = { 24, 28 };
+static const uint64_t sw_kinds_read[4] = { 24, 28, 33, 34 };
 static const uint64_t sw_kinds_write[3] = { 25, 26, 27 };
 
 static char sw_msg[4096];
@@ -2754,7 +2755,7 @@ static const char *apply_switch(const Pending *s) {
   Str bad;
   const char *err;
   const uint64_t *kinds = s->sw == SW_READ ? sw_kinds_read : sw_kinds_write;
-  uint64_t nk = s->sw == SW_READ ? 2 : 3;
+  uint64_t nk = s->sw == SW_READ ? 4 : 3;
   int within_all = 1;
   /* the C backend decides no network operation: its manifest holds no network capability */
   if (s->sw == SW_NET) return exceeds_msg(s);
@@ -2917,7 +2918,8 @@ static int nrt_allow(int sw, const char *dir) {
   return 1;
 }
 
-/* `--allow-read DIR`: host.file.read (24) and host.file.readbegin (28) under DIR. */
+/* `--allow-read DIR`: host.file.read (24), host.file.readbegin (28), host.file.meta (33) and
+ * host.file.list (34) under DIR. */
 int nrt_allow_read(const char *dir) { return nrt_allow(SW_READ, dir); }
 /* `--allow-write DIR`: host.file.write (25), move (26) and remove (27) under DIR. */
 int nrt_allow_write(const char *dir) { return nrt_allow(SW_WRITE, dir); }
@@ -3017,7 +3019,7 @@ V nfx_execute(int k, V arg) __attribute__((weak));
 int nfx_shape(int k, V arg) __attribute__((weak));
 
 /* the operation's argument shape (Noema.Authority.rawSubject): 1 unit, 2 path (with its string),
- * 3 native path (WG-6426: host.file.read, write, remove, readbegin; the string in `p`), 4 two native
+ * 3 native path (WG-6426: host.file.read, write, remove, readbegin, meta, list; the string in `p`), 4 two native
  * paths (host.file.move; the second in `p2`) */
 static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn, const uint8_t **p2, uint64_t *pn2) {
   Obj *o = O(arg);
@@ -3027,7 +3029,8 @@ static int raw_subject(int k, V arg, const uint8_t **p, uint64_t *pn, const uint
     switch (k) {
     case 24: case 25: { V *fs = (V *)o->p; *p = O(fs[0])->p; *pn = O(fs[0])->n1; return 3; }
     case 28: { V *fs = (V *)o->p; *p = O(fs[1])->p; *pn = O(fs[1])->n1; return 3; }
-    case 27: *p = o->p; *pn = o->n1; return 3;
+    case 33: { V *fs = (V *)o->p; *p = O(fs[0])->p; *pn = O(fs[0])->n1; return 3; }
+    case 27: case 34: *p = o->p; *pn = o->n1; return 3;
     case 26: { V *fs = (V *)o->p; *p = O(fs[0])->p; *pn = O(fs[0])->n1; *p2 = O(fs[1])->p; *pn2 = O(fs[1])->n1; return 4; }
     default: return 1;
     }

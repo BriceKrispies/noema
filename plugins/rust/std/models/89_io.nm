@@ -1,0 +1,103 @@
+;; The effect items of nyn's NMIR path (WG-6519, owner decision 2026-12-07): each performs host operations of the
+;; native file family and the standard streams, with explicit authority, and carries them on its spine (`->e`).
+;; The host's types keep their identity (`Noema.Authority.hostTypes`); the constructors are named here.
+
+(type "host.StreamWrite" StreamWrite () (StreamWriteMk int bytes int int))
+(type "host.FileOut" FileOut () (FileOutMk int int bytes))
+(type "host.FileRead" FileRead () (FileReadMk str int u64 u64 u64))
+(type "host.FileMeta" FileMeta () (FileMetaMk str int))
+
+;; ---- strings as bytes ----
+(def h.str_bytes_go () (-> str int int bytes bytes)
+  (lam (s i n b) (if (int.lt i n) (h.str_bytes_go s (+ i 1) n (bytes.set.u8 b i (str.bat s i))) b)))
+;; the UTF-8 bytes of a string
+(def h.str_bytes () (-> str bytes)
+  (lam (s) (let n (str.blen s) (h.str_bytes_go s 0 n (bytes.make n 0u8)))))
+
+;; ---- the standard error stream ----
+;; `eprint!`: the formatted text, written to standard error and flushed; a failed write panics, as Rust's does.
+(def "std::io::_eprint" io._eprint () (->e ("host.stream.write") Arguments unit)
+  (lam (a) (let b (h.str_bytes (fmt.format a))
+    (if (perform "host.stream.write" (StreamWriteMk 2 b 0 (bytes.len b))) () (fail "failed printing to stderr")))))
+
+;; ---- io::Error, and the file system (owner decision 2026-12-07: host.file.read, host.file.meta, host.file.list) ----
+;; An error is the operating system's (`status` 1: the C library's errno, 2: the system's last-error code, as `FileOut`
+;; reports it) or one of std's own messages.  Its `Display` of an OS error needs the system's message table
+;; (`FormatMessageW`), which is not modelled: formatting one fails rather than print another text.
+(type "std::io::Error" IoError () (IoErrorOs int int) (IoErrorMsg str))
+(type "std::fs::Metadata" Metadata () (MetadataMk int u64))
+(type "std::fs::FileType" FileType () (FileTypeMk int))
+(type "std::fs::DirEntry" DirEntry () (DirEntryMk PathBuf str))
+
+(def h.io_err () (-> FileOut IoError) (lam (o) (case o (FileOutMk (st os d) (IoErrorOs st os)))))
+(def "rust.std.h.dict.Display.fmt@rust.std.std::io::error::Error[]" dict.Display.IoError () (-> IoError Fmt (Tuple2 (Result unit FmtError) Fmt))
+  (lam (e f) (case e (IoErrorMsg (m) (h.disp_str m f))
+    (IoErrorOs (st os) (fail "io::Error display: the system message table is not modelled")))))
+(def h.bytes_arr () (-> bytes int (array u8) (array u8))
+  (lam (b i acc) (if (int.lt i (bytes.len b)) (h.bytes_arr b (+ i 1) (arr.push acc (bytes.get.u8 b i))) acc)))
+
+;; `fs::read_to_string`: the whole file, which must be UTF-8
+(def "std::fs::read" fs.read (P) (->e ("host.file.read") (-> P PathBuf) P (Result (array u8) IoError))
+  (lam (d p) (let o (perform "host.file.read" (FileReadMk (h.pb_str (d p)) 0 0u64 0u64 18446744073709551615u64))
+    (case o (FileOutMk (st os data)
+      (if (int.eq st 0) (Ok (h.bytes_arr data 0 (arr.empty u8))) (Err (h.io_err o))))))))
+(def "std::fs::read_to_string" fs.read_to_string (P) (->e ("host.file.read") (-> P PathBuf) P (Result str IoError))
+  (lam (d p) (let o (perform "host.file.read" (FileReadMk (h.pb_str (d p)) 0 0u64 0u64 18446744073709551615u64))
+    (case o (FileOutMk (st os data)
+      (if (int.eq st 0)
+        (case (h.vscan (h.bytes_arr data 0 (arr.empty u8)) 0)
+          (None (Ok (str.of_bytes data))) (Some (e) (Err (IoErrorMsg "stream did not contain valid UTF-8"))))
+        (Err (h.io_err o))))))))
+
+;; metadata: the kind (0 file, 1 directory, 2 link) and the length, as host.file.meta answers them
+(def h.meta () (->e ("host.file.meta") str int (Result Metadata IoError))
+  (lam (s follow) (let o (perform "host.file.meta" (FileMetaMk s follow))
+    (case o (FileOutMk (st os data)
+      (if (int.eq st 0) (Ok (MetadataMk (u8.to_int (bytes.get.u8 data 0)) (bytes.get.u64 data 1))) (Err (h.io_err o))))))))
+(def "std::fs::metadata" fs.metadata (P) (->e ("host.file.meta") (-> P PathBuf) P (Result Metadata IoError))
+  (lam (d p) (h.meta (h.pb_str (d p)) 1)))
+(def "std::fs::symlink_metadata" fs.symlink_metadata (P) (->e ("host.file.meta") (-> P PathBuf) P (Result Metadata IoError))
+  (lam (d p) (h.meta (h.pb_str (d p)) 0)))
+(def "std::fs::Metadata::is_dir" Metadata.is_dir () (-> Metadata bool) (lam (m) (case m (MetadataMk (k n) (int.eq k 1)))))
+(def "std::fs::Metadata::is_file" Metadata.is_file () (-> Metadata bool) (lam (m) (case m (MetadataMk (k n) (int.eq k 0)))))
+(def "std::fs::Metadata::len" Metadata.len () (-> Metadata u64) (lam (m) (case m (MetadataMk (k n) n))))
+(def "std::fs::Metadata::file_type" Metadata.file_type () (-> Metadata FileType) (lam (m) (case m (MetadataMk (k n) (FileTypeMk k)))))
+(def "std::fs::FileType::is_dir" FileType.is_dir () (-> FileType bool) (lam (t) (case t (FileTypeMk (k) (int.eq k 1)))))
+(def "std::fs::FileType::is_file" FileType.is_file () (-> FileType bool) (lam (t) (case t (FileTypeMk (k) (int.eq k 0)))))
+(def "std::fs::FileType::is_symlink" FileType.is_symlink () (-> FileType bool) (lam (t) (case t (FileTypeMk (k) (int.eq k 2)))))
+(def "std::path::Path::exists" Path.exists () (->e ("host.file.meta") PathBuf bool)
+  (lam (p) (case (h.meta (h.pb_str p) 1) (Ok (m) true) (Err (e) false))))
+(def "std::path::Path::is_file" Path.is_file () (->e ("host.file.meta") PathBuf bool)
+  (lam (p) (case (h.meta (h.pb_str p) 1) (Ok (m) ("std::fs::Metadata::is_file" m)) (Err (e) false))))
+(def "std::path::Path::is_dir" Path.is_dir () (->e ("host.file.meta") PathBuf bool)
+  (lam (p) (case (h.meta (h.pb_str p) 1) (Ok (m) ("std::fs::Metadata::is_dir" m)) (Err (e) false))))
+
+;; `fs::read_dir`: the entries of the directory.  Stated assumption: their order is bytewise by name (the host's
+;; listing); Rust yields the system's enumeration order, which on NTFS is its own collation.
+(def h.dir_entries () (-> PathBuf str int int (array (Result DirEntry IoError)) (array (Result DirEntry IoError)))
+  (lam (root s i j acc) (if (int.lt j (str.blen s))
+    (if (== (str.bat s j) 10u8)
+      (h.dir_entries root s (+ j 1) (+ j 1) (arr.push acc (Ok (DirEntryMk root (str.slice s i (- j i))))))
+      (h.dir_entries root s i (+ j 1) acc))
+    acc)))
+(def "std::fs::read_dir" fs.read_dir (P) (->e ("host.file.list") (-> P PathBuf) P (Result (Iter (Result DirEntry IoError)) IoError))
+  (lam (d p) (let root (d p) (let o (perform "host.file.list" (h.pb_str root))
+    (case o (FileOutMk (st os data)
+      (if (int.eq st 0)
+        (let es (h.dir_entries root (str.of_bytes data) 0 0 (arr.empty (Result DirEntry IoError)))
+          (Ok (h.slice_iter es 0 (arr.len es))))
+        (Err (h.io_err o)))))))))
+(def "std::fs::DirEntry::path" DirEntry.path () (-> DirEntry PathBuf)
+  (lam (e) (case e (DirEntryMk (r n) (PathBufMk (h.path_push (h.pb_str r) n))))))
+(def "std::fs::DirEntry::file_name" DirEntry.file_name () (-> DirEntry str) (lam (e) (case e (DirEntryMk (r n) n))))
+;; the entry's own kind: a link is not followed
+(def "std::fs::DirEntry::file_type" DirEntry.file_type () (->e ("host.file.meta") DirEntry (Result FileType IoError))
+  (lam (e) (case (h.meta (h.pb_str ("std::fs::DirEntry::path" e)) 0)
+    (Ok (m) (Ok ("std::fs::Metadata::file_type" m))) (Err (x) (Err x)))))
+(sames ("<std::fs::ReadDir as std::iter::Iterator>::next") "std::iter::Iterator::next")
+
+;; ---- exit codes ----
+(type "std::process::ExitCode" ExitCode () (ExitCodeMk u8))
+(def "<std::process::ExitCode as std::convert::From<u8>>::from" ExitCode.from () (-> u8 ExitCode) (lam (b) (ExitCodeMk b)))
+(def "std::process::ExitCode::SUCCESS" ExitCode.SUCCESS () ExitCode (ExitCodeMk 0u8))
+(def "std::process::ExitCode::FAILURE" ExitCode.FAILURE () ExitCode (ExitCodeMk 1u8))

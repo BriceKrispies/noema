@@ -212,10 +212,10 @@ def viewOf (d : DataVal) : Option (String × ByteArray × Bool) :=
 
 def crateOf (d : DataVal) : Option (Header × Members × Std.HashMap String (ByteArray × Bool)) :=
   match d with
-  | .con _ 0 [n, t, e, o, b, a, i, tr, al, fo, pr, ce, vw] => do
+  | .con _ 0 [n, t, e, o, b, a, i, tr, al, fo, pr, ce, ins, ap, vw] => do
     let strs (x : DataVal) : Option (Array String) := (RustMir.lstOf strOf x).map List.toArray
     some (⟨← RustMir.bytesOf n, ← RustMir.bytesOf t, ← RustMir.bytesOf e, ← RustMir.bOf o⟩,
-      ⟨← strs b, ← strs a, ← strs i, ← strs tr, ← strs al, ← strs fo, ← strs pr, ← strs ce⟩,
+      ⟨← strs b, ← strs a, ← strs i, ← strs tr, ← strs al, ← strs fo, ← strs pr, ← strs ce, ← strs ins, ← strs ap⟩,
       (← RustMir.lstOf viewOf vw).foldl (fun m (k, dp, f) => m.insert k (dp, f)) {})
   | _ => none
 
@@ -459,7 +459,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       pending := pending.push (it.id, .value ⟨gT "Item", it.toD⟩)
       rev := rev.add it.key it.edges
       nItems := nItems + 1
-      let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | 6 => "promoted" | _ => "alias"
+      let kn := match it.kind with | 0 => (if it.info.kind == 30 then "closure" else "fn") | 1 => "adt" | 2 => "impl" | 3 => "trait" | 6 => "promoted" | 8 => "instance" | 9 => "adtproj" | _ => "alias"
       kindCount := kindCount.insert kn (kindCount.getD kn 0 + 1)
       let l2kind := if kn == "closure" then "fn" else kn
       match it.loc with
@@ -491,7 +491,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
     pending := pending.push (crateId (RustMir.utf8 hdr.name), .value ⟨gT "Crate", gcon "Crate" 0
       [bytesD hdr.name, bytesD hdr.type, bytesD hdr.edition, RustMir.bD hdr.overflow, lstS mem.bodies.toList,
        lstS mem.adts.toList, lstS mem.impls.toList, lstS mem.traits.toList, lstS mem.aliases.toList,
-       lstS mem.foreign.toList, lstS mem.promoted.toList, lstS mem.callees.toList, RustMir.lstD view.toList]⟩)
+       lstS mem.foreign.toList, lstS mem.promoted.toList, lstS mem.callees.toList, lstS mem.instances.toList, lstS mem.adtProjs.toList, RustMir.lstD view.toList]⟩)
     IO.eprintln s!"  {f}: {items.size} items"
     commit pending
     pending := #[]
@@ -768,7 +768,7 @@ def stats (c : Cfg) : IO UInt32 := do
         match valOf o with
         | some (.con _ k _) =>
           match k with
-          | 0 => "item: body" | 1 => "item: adt" | 2 => "item: impl" | 3 => "item: trait" | 4 => "item: alias" | 6 => "item: promoted body"
+          | 0 => "item: body" | 1 => "item: adt" | 2 => "item: impl" | 3 => "item: trait" | 4 => "item: alias" | 6 => "item: promoted body" | 8 => "item: instance body" | 9 => "item: ADT projection record"
           | _ => "item: stub (a def without a record)"
         | _ => "item: ?"
       else if id.startsWith "rust.g.callee:" then "callee record"

@@ -1844,6 +1844,19 @@
    "capability":
    "Rust MIR graph and NMIR as dialects of the contract; NMIR held as one object per function with a module header, rebuilding the file's bytes"},
   {"status": "implemented",
+   "source": "WG-6544.json",
+   "modules":
+   ["RustThreads.Sched",
+    "RustThreads.Sync",
+    "RustThreads.Pool",
+    "RustThreads.PoolProof"],
+   "limitations":
+   ["atomics are sequentially consistent at the granularity of synchronisation operations; exact for nyn's single-location uses, not for programs that coordinate through several Relaxed locations",
+    "the Rust translation does not yet emit the threaded models: Pool::run and map_indexed are still refused (threaded body mode, generic cells, dyn Executor dispatch; WG-6544 child tasks)",
+    "NMIR byte-identity at 1 and 4 workers waits for the WG-6519 build"],
+   "capability":
+   "Rust scoped threads: an interleaving semantics for std::thread::scope, Scope::spawn and join with the schedule as an explicit input, models of AtomicUsize, OnceLock, Mutex and thread_local, and a proof that map_indexed over nyn's worker pool gives the same slots under every schedule"},
+  {"status": "implemented",
    "source": "WG-6551.json",
    "modules": ["PythonPlugin.Blob"],
    "limitations":
@@ -1873,6 +1886,15 @@
     "Agreement with CPython is checked on recorded inputs (11524 for fee_quote), not proved."],
    "capability":
    "Python layer 2 to layer 3: translation of corpus functions with declared int signatures (arithmetic, comparisons, truthiness, module dictionary constants, ifs and returns) and named refusals for every other construct"},
+  {"status": "implemented",
+   "source": "WG-6553.json",
+   "modules": ["Noema.Query.Report", "Noema.Query.Census"],
+   "limitations":
+   ["The acceptance tests of the claims need the running Rust and C# services and were not run; the claims other than the fee claims are not compared with real-service results",
+    "The C# agreement rows are the recorded .NET outputs of plugins/csharp/agreement, not a fresh .NET run",
+    "The Rust layer-3 definition of the fee rule is not evaluated on 57,600 of 144,200 points (WG-6598)"],
+   "capability":
+   "Quarry gap report (WG-6553): the store's model of the Quarry corpus queried against the real implementation and kept as a stored object. q.Row report objects (Noema.Query.Report) printed by `noema-query report`; `file-census`, `constructs`, `literals` and `batch` queries; scripts/quarry-gaps.sh and plugins/query/gaps run the fee-rule sweep (144,200 points) on the cdylib, wasm32, .NET and Python builds and the legacy JavaScript copies, and group the result into Noema gaps and code gaps with Workgraph tasks (tag quarry-gap)"},
   {"status": "implemented",
    "source": "WG-6554.json",
    "modules":
@@ -1905,9 +1927,31 @@
     "dotnet --info exits 1 (the AppContainer is denied the COM query for Visual Studio workloads); builds and runs exit normally",
     "execWork lets a tool start what it writes, inside the same AppContainer and Job Object (docs/SECURITY.md, Toolchain trees)"],
    "capability":
-   "Toolchain trees: a tool object carries a hash manifest (path, size, sha256 per file) of the directory its binary needs; NoemaShell.Toolchain copies and verifies it once into the Noema toolchains folder under LOCALAPPDATA (<key> = manifest hash), grants it read+execute (never write) to the AppContainer through a private capability SID, and reuses it on later runs (a changed, missing or extra file is refused by name; only `noema toolchain stage --restage` repairs it); the binary runs in place from the staged tree; the .NET SDK is the first user (scripts/toolchain-dotnet.sh)"}],
+   "Toolchain trees: a tool object carries a hash manifest (path, size, sha256 per file) of the directory its binary needs; NoemaShell.Toolchain copies and verifies it once into the Noema toolchains folder under LOCALAPPDATA (<key> = manifest hash), grants it read+execute (never write) to the AppContainer through a private capability SID, and reuses it on later runs (a changed, missing or extra file is refused by name; only `noema toolchain stage --restage` repairs it); the binary runs in place from the staged tree; the .NET SDK is the first user (scripts/toolchain-dotnet.sh)"},
+  {"status": "implemented",
+   "source": "WG-6596.json",
+   "modules":
+   ["Noema.Query.Model",
+    "Noema.Query.Index",
+    "Noema.Query.Facts",
+    "Noema.Query.Link",
+    "Noema.Query.Nodes",
+    "Noema.Query.Engine",
+    "RustGraph.Query",
+    "CsharpExport.Query",
+    "CsharpExport.Routes",
+    "TypeScriptPlugin.Query"],
+   "limitations":
+   ["Python has no constructs or facts in the store yet",
+    "A call into code with no construct in the store (a library, a DOM method) makes no fact; only calls between constructs, virtual calls, dynamic binding and refusals are named unknowns",
+    "TypeScript calls are resolved by the callee's name text (rust.tools), not by the checker's symbols; two constructs with the same name make an unknown",
+    "Routes are read from literal registrations (the route_table! macro, .route(), MapGet and the like); a route built any other way is not seen",
+    "The SQL and settings facts come from the committed oracle outputs (plugins/sql/expected, plugins/settings/expected), not a fresh run; SQL DDL (schema.sql) defines no table construct yet",
+    "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"],
+   "capability":
+   "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 297,
-  "exported_theorems": 2085,
-  "constants_audited": 49389}}
+  "modules_audited": 314,
+  "exported_theorems": 2154,
+  "constants_audited": 50869}}

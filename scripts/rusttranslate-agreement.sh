@@ -2,7 +2,8 @@
 # Per-function agreement run of the Rust translation rules (WG-6441).  Both programs run under the sandbox
 # (8 GB memory cap, wall limit), foreground.  Usage: scripts/rusttranslate-agreement.sh RHO_DIR NMRX_DIR
 #   RHO_DIR   the Rust workspace the exports were made from (read only; a copy is patched, never the original)
-#   NMRX_DIR  the 33 exported .nmrx blobs and the export of plugins/rust/translate/harness/fixtures (nyn_fixtures.lib.nmrx)
+#   NMRX_DIR  the 33 exported .nmrx blobs, typenum.lib.nmrx and the export of plugins/rust/translate/harness/fixtures
+#             (nyn_fixtures.lib.nmrx, with NOEMA_MODEL_CRATES=generic_array)
 # Steps: plan (Lean) -> patched copy + harness crate (python) -> cargo build, 2 jobs, private target (Rust)
 #        -> run both sides under the sandbox -> diff.  Identical outputs are agreement.
 set -euo pipefail

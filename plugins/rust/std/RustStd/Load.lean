@@ -1,4 +1,5 @@
 import RustStd.Elab
+import Noema.Authority.Host
 import Noema.Core.Machine
 import Noema.Graph.Object
 /-!
@@ -31,8 +32,12 @@ structure Loaded where
 /-- The kernel name of a census item: `rust.std.` and the census def path (so the translation of a call
 finds the model by the path of the item it calls); items outside the census are `rust.std.extra:` and their path. -/
 partial def idOf (ids : Std.HashMap String String) (p : String) : String :=
-  -- `(same ..)` and `(sames ..)` name the `@heap` variants of items too
+  -- `(same ..)` and `(sames ..)` name the `@heap` variants of items too; `@thr` and `@main` are the variants of the
+  -- thread models (WG-6544): inside a thread of a scope, and called from code outside every scope
   if p.endsWith "@heap" then idOf ids (p.dropEnd 5).toString ++ "@heap" else
+  if p.endsWith "@eff" then idOf ids (p.dropEnd 4).toString ++ "@eff" else
+  if p.endsWith "@thr" then idOf ids (p.dropEnd 4).toString ++ "@thr" else
+  if p.endsWith "@main" then idOf ids (p.dropEnd 5).toString ++ "@main" else
   match ids.get? p with
   | some id => "rust.std." ++ id
   | none => "rust.std.extra:" ++ p
@@ -41,7 +46,10 @@ def itemId (ids : Std.HashMap String String) (nameSx : Sx) : Except String (Stri
   match nameSx with
   | .str p =>
     if p.startsWith "rust.std." then .ok (p, false)
-    else if p.endsWith "@heap" then .ok (idOf ids (p.dropEnd 5).toString ++ "@heap", false)
+    -- the host's types keep their identity (`Noema.Authority.hostTypes`; WG-6519)
+    else if p.startsWith "host." then .ok (p, false)
+    -- the variants: `@heap`, `@eff` (WG-6519), `@thr` and `@main` (WG-6544), and their combinations (`idOf`)
+    else if p.endsWith "@heap" || p.endsWith "@eff" || p.endsWith "@thr" || p.endsWith "@main" then .ok (idOf ids p, false)
     else .ok (idOf ids p, true)
   | .atom a =>
     -- the tuple types are the translation's `rust.tuple.<n>` (NAMING.md)
@@ -115,6 +123,14 @@ def collectTypes (ids : Std.HashMap String String) (forms : List Sx) : Except St
     for (n, fs) in tf.ctors do
       let ftys ← fs.mapM (parseTy reg tf.params 64)
       ctors := ctors ++ [{ name := n, fields := ftys }]
+    -- a host type is the host's own declaration, exactly (the models name its constructor for themselves)
+    if id.startsWith "host." then
+      match Noema.Authority.hostTypes.lookup id with
+      | some d =>
+        if d.arity != tf.params.length || d.ctors.map (·.fields) != ctors.map (·.fields) then
+          throw s!"host type {id}: the fields differ from Noema.Authority.hostTypes"
+        ctors := d.ctors
+      | none => throw s!"{id} is not a host type"
     let ti : TInfo := { id, decl := { arity := tf.params.length, ctors }, ctorNames := tf.ctors.map (·.1) }
     reg := { reg with types := reg.types.insert tf.short ti, typeIds := reg.typeIds.insert id ti }
   -- constructor names
@@ -206,6 +222,14 @@ def expandInout (forms : List Sx) : Except String (List Sx) := do
                 pure (Sx.list (.atom "->" :: parts.dropLast ++ [.list [.atom "Tuple2", b, a]]), parts.length - 1, 2)
               | some (.list [.atom "Tuple3", a, b, c]) =>
                 pure (Sx.list (.atom "->" :: parts.dropLast ++ [.list [.atom "Tuple3", c, a, b]]), parts.length - 1, 3)
+              | _ => throw s!"inout {p}: the result is not a Tuple2 or Tuple3"
+            -- an effect-carrying variant (`->e`, WG-6519)
+            | .list (.atom "->e" :: effs :: parts) =>
+              match parts.getLast? with
+              | some (.list [.atom "Tuple2", a, b]) =>
+                pure (Sx.list (.atom "->e" :: effs :: parts.dropLast ++ [.list [.atom "Tuple2", b, a]]), parts.length - 1, 2)
+              | some (.list [.atom "Tuple3", a, b, c]) =>
+                pure (Sx.list (.atom "->e" :: effs :: parts.dropLast ++ [.list [.atom "Tuple3", c, a, b]]), parts.length - 1, 3)
               | _ => throw s!"inout {p}: the result is not a Tuple2 or Tuple3"
             | _ => throw s!"inout {p}: not a function type"
           let xs := (List.range n).map fun i => Sx.atom s!"x{i}"
@@ -326,7 +350,7 @@ def load (ids : Std.HashMap String String) (forms : List Sx) : Except String Loa
 def Loaded.program (l : Loaded) : Program :=
   let ts : Std.HashMap TypeId TypeDecl := l.types.foldl (fun m (i, d) => m.insert i d) {}
   let ds : Std.HashMap DefId DefDecl := l.defs.foldl (fun m (i, d) => m.insert i d) {}
-  { type? := fun i => ts.get? i, eff? := fun _ => none, def? := fun i => ds.get? i }
+  { type? := fun i => ts.get? i, eff? := fun op => Noema.Authority.hostEffects.lookup op, def? := fun i => ds.get? i }
 
 def Loaded.snapshot (l : Loaded) : Snapshot :=
   let entries : List (ObjId × SemObject) :=

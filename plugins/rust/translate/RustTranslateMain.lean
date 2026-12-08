@@ -1,11 +1,15 @@
 import NoemaShell.Shell
 import RustTranslate.Census
+import RustTranslate.Reach
 import RustTranslate.Corpus
 import RustTranslate.Heap
 import RustTranslate.Rules
 import RustStd.Load
 import RustStd.Sx
 open RustTranslate
+
+/-- The census table of the models (readable path to id), set by `loadStd`. -/
+initialize stdIds : IO.Ref (Std.HashMap String String) ← IO.mkRef {}
 
 /-- The standard-library models of WG-6442, loaded from `DIR/models/*.nm` with the census table `DIR/census/ids.tsv`. -/
 def loadStd (dir : String) : IO RustStd.Loaded := do
@@ -24,6 +28,7 @@ def loadStd (dir : String) : IO RustStd.Loaded := do
     match line.splitOn "	" with
     | disp :: id :: _ => ids := ids.insert disp id
     | _ => pure ()
+  stdIds.set ids
   match RustStd.load ids forms with
   | .ok l => pure l
   | .error e => throw (IO.userError s!"models: {e}")
@@ -47,7 +52,11 @@ def loadAll (files : List String) : IO World := do
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
   let w := (World.ofCrates cs (← stdModels.get).isSome).finish
   match ← stdModels.get with
-  | some l => return { w with models := modelSigs l }
+  | some l =>
+    let models := modelSigs l
+    let byDisp := (← stdIds.get).fold (fun (m : Std.HashMap String String) disp id =>
+      if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
+    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects
   | none => return w
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -228,12 +237,15 @@ def candidates (w : World) (lib : Lib) : List Cand × List (String × String) :=
   let mut missing : List (String × String) := []
   for cv in w.crates do
     let t : TCtx := { w, cv }
+    -- the harness calls the workspace copy's crates; a registry crate in the world (`typenum`) is reached, not called
+    if !cv.name.startsWith "nyn" then continue
     for b in cv.bodies do
       if b.kind.val == 11 && b.generics.params.isEmpty && b.generics.parentCount == 0 then
         match simpleSig t b with
         | some (ps, r) =>
           let p := ((cv.def? b.def_).map (·.path)).getD "?"
-          if !(p.contains '{') && lib.defs.contains ("rust." ++ p) then
+          -- a monomorphised instance (`<path>@<arguments>`) is reached through its callers, not called by the harness
+          if !(p.contains '{') && !(p.contains '@') && lib.defs.contains ("rust." ++ p) then
             match lib.reach w ("rust." ++ p) with
             | .ok _ => out := { path := p, params := ps, ret := r } :: out
             | .error m => missing := (p, m) :: missing
@@ -295,6 +307,42 @@ def corpusRun (plan : String) (files : List String) : IO UInt32 := do
 ")
   return 0
 
+/-- The standard-library models the reached, translated bodies of a reach file call and the library does not define:
+each with the number of bodies that call it, most called first (`reach-missing <reach.tsv> files`). -/
+def reachMissing (tsv : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let lib := buildLib w (← stdModels.get)
+  let P := lib.program w
+  let lines := (← IO.FS.lines tsv).toList.drop 1
+  let reached : Std.HashMap String Unit := lines.foldl (fun m l =>
+    match l.splitOn "	" with
+    | p :: _ :: "translated" :: _ => m.insert ("rust." ++ p) ()
+    | _ => m) {}
+  let mut miss : Std.HashMap String (Std.HashMap String Unit) := {}
+  let mut bodies : Std.HashMap String Unit := {}
+  for (name, d) in lib.defs.toList do
+    let owner := (name.splitOn "::bb").headD name
+    let owner := if reached.contains owner then owner else name
+    if reached.contains owner then
+      for r in refsOf d.body do
+        if r.startsWith "rust.std." && (P.def? r).isNone then
+          miss := miss.insert r ((miss.getD r {}).insert owner ())
+          bodies := bodies.insert owner ()
+  let rows := miss.toList.map (fun (k, v) => (v.size, k)) |>.toArray.qsort (fun a b => a.1 > b.1 || (a.1 == b.1 && a.2 < b.2))
+  -- the reached definitions the kernel rejects for another reason than a missing model
+  let mut bad : Array String := #[]
+  for (name, d) in lib.defs.toList do
+    let owner := (name.splitOn "::bb").headD name
+    if reached.contains owner && !bodies.contains owner then
+      match Noema.Check.infer P [] [] d.body with
+      | .ok t => if t != d.ty then bad := bad.push s!"{name}: declared {d.ty} but body is {t}"
+      | .error (.unknownDef _) | .error (.unknownType _) => pure ()
+      | .error e => bad := bad.push s!"{name}: {(repr e).pretty 300}"
+  IO.println s!"reached translated {reached.size}; calling a missing model {bodies.size}; missing models {rows.size}; ill-typed definitions {bad.size}"
+  for (n, k) in rows do IO.println s!"{n}	{k}"
+  for b in bad.qsort (· < ·) do IO.println s!"ILL {b}"
+  return 0
+
 /-- Print the definitions the rules made for the function at `path` (and its blocks). -/
 def showFn (path : String) (files : List String) : IO UInt32 := do
   let w ← loadAll files
@@ -343,6 +391,118 @@ def typecheck (n : Nat) (files : List String) : IO UInt32 := do
     IO.println s!"  {nm}: {why}"
   return 0
 
+/-- The bodies reached from the entries (comma separated unique paths), and which of them the rules refuse (WG-6519).
+Writes `OUT.tsv`: path, crate, status, refusal names, first refusal detail, the body that first reached it. -/
+def reachCmd (out : String) (entries : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  let ix := Impls.ofWorld w
+  let all := entries.splitOn ","
+  let es := all.filter (!·.startsWith "!")
+  let skip := (all.filter (·.startsWith "!")).map (fun s => String.ofList (s.toList.drop 1))
+  for e in es ++ skip do
+    unless (bodyAt? w e).isSome do IO.eprintln s!"no body for entry {e}"; return 1
+  let r := reach w ix es skip
+  -- a skipped body that a reached body other than an entry calls: the skip would hide a real path
+  for p in r.order do
+    if !es.contains p then
+      match bodyAt? w p with
+      | some (cv, _, g, ls, bs) =>
+        let wt := wantsOf w cv p g ls bs
+        for b in wt.bodies do if skip.contains b then IO.println s!"WARNING skipped {b} is reached from {p}"
+      | none => pure ()
+  let mut lines : Array String := #["path	crate	status	refusals	detail	from"]
+  let mut refused := 0
+  let mut occ : Std.HashMap String Nat := {}
+  let mut inB : Std.HashMap String Nat := {}
+  let mut perCrate : Std.HashMap String (Nat × Nat) := {}
+  let mut details : Std.HashMap String Nat := {}
+  for p in r.order do
+    match bodyAt? w p with
+    | none => pure ()
+    | some (cv, _, _, _, _) =>
+      let t : TCtx := { w, cv }
+      let o : Out := match w.body.get? p with
+        | some l => match cv.bodies[l.idx]? with
+          | some b => translateBody t b
+          | none => {}
+        | none =>
+          match p.splitOn "::{promoted#" with
+          | [owner, rest] => match w.promotedAt.get? (owner ++ "#" ++ String.ofList rest.toList.dropLast) with
+            | some l => match cv.promoted[l.idx]? with
+              | some pb => translatePromoted t pb
+              | none => {}
+            | none => {}
+          | _ => {}
+      let names := (o.refusals.map (·.name)).eraseDups
+      let (a, b) := perCrate.getD cv.name (0, 0)
+      perCrate := perCrate.insert cv.name (a + 1, b + (if names.isEmpty then 0 else 1))
+      if !names.isEmpty then
+        refused := refused + 1
+        for n in names do inB := inB.insert n (inB.getD n 0 + 1)
+        for e in o.refusals do
+          occ := occ.insert e.name (occ.getD e.name 0 + 1)
+          if e.detail != "" then
+            let k := e.name ++ " | " ++ e.detail
+            details := details.insert k (details.getD k 0 + 1)
+      let det := (o.refusals.head?.map (·.detail)).getD ""
+      lines := lines.push s!"{p}	{cv.name}	{if names.isEmpty then "translated" else "refused"}	{",".intercalate names}	{det}	{r.seen.getD p ""}"
+  IO.FS.writeFile (out ++ ".tsv") ("
+".intercalate lines.toList ++ "
+")
+  IO.println s!"REACHED {r.order.size} bodies (live heads {r.heads.size}); translated {r.order.size - refused}; refused {refused}"
+  IO.println "PER CRATE (reached, refused)"
+  for (c, (a, b)) in (perCrate.toList.toArray.qsort (fun x y => x.2.1 > y.2.1)).toList do
+    IO.println s!"    {pad c 16} {a} {b}"
+  IO.println "REFUSALS (bodies, occurrences)"
+  for (n, c) in sortedCounts inB do IO.println s!"    {pad n 36} {c} bodies, {occ.getD n 0} occurrences"
+  IO.println "TOP DETAILS"
+  for (k, c) in (sortedCounts details).take 80 do IO.println s!"    {c} {k}"
+  return 0
+
+/-- The callee record of a def (signature and flattened bounds), as the translation reads it. -/
+def calleeCmd (path : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  match w.calleeRec.get? path with
+  | none => IO.println s!"no callee record for {path}"; return 1
+  | some l =>
+    match (w.crates[l.crate]?).bind fun cv => (cv.callees[l.idx]?).map (cv, ·) with
+    | none => return 1
+    | some (cv, r) =>
+      let t : TCtx := { w, cv }
+      IO.println s!"crate {cv.name}; params {r.generics.parentCount} parents + {r.generics.params.length}"
+      match r.sig with
+      | some sg => IO.println s!"sig {(sg.tys.map (showTy t 6)).toString}"
+      | none => IO.println "no sig"
+      for p in r.generics.preds do
+        match p with
+        | .trait pol d args =>
+          IO.println s!"  trait {pol.val} {((cv.def? d).map (·.path)).getD "?"} {(args.map fun g => match g with | .ty ti => showTy t 6 ti | _ => "_").toString}"
+        | .proj d args tm =>
+          IO.println s!"  proj {((cv.def? d).map (·.path)).getD "?"} {(args.map fun g => match g with | .ty ti => showTy t 6 ti | _ => "_").toString} = {match tm with | .ty ti => showTy t 6 ti | _ => "_"}"
+        | _ => IO.println "  other"
+      match w.models.get? ("rust.std." ++ path) with
+      | some m => IO.println s!"model {m.tparams} : {m.ty.fmt}"
+      | none => IO.println "no model"
+      return 0
+
+/-- Every refusal of the bodies at the given paths (comma separated), with its detail: what stops each one. -/
+def whyCmd (paths : String) (files : List String) : IO UInt32 := do
+  let w ← loadAll files
+  for p in paths.splitOn "," do
+    match bodyAt? w p with
+    | none => IO.println s!"{p}: no body"
+    | some (cv, _, _, _, _) =>
+      let t : TCtx := { w, cv }
+      match w.body.get? p with
+      | some l => match cv.bodies[l.idx]? with
+        | some b =>
+          let o := translateBody t b
+          IO.println s!"{p}: {o.refusals.length} refusals"
+          for r in o.refusals do IO.println s!"    {r.name}: {r.detail}"
+        | none => pure ()
+      | none => IO.println s!"{p}: promoted"
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   let args ← match args with
     | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
@@ -351,6 +511,7 @@ def main (args : List String) : IO UInt32 := do
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
+  | "reach-missing" :: tsv :: files => reachMissing tsv files
   | "refused" :: name :: n :: files => refusedBodies name n.toNat! files
   | "adts" :: files => badAdtsCmd files
   | "models" :: sub :: files => do
@@ -360,11 +521,14 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | "stdtypes" :: files => stdTypesCmd files
   | "defs" :: sub :: files => defsCmd sub files
+  | "why" :: "--bodies" :: paths :: files => whyCmd paths files
   | "why" :: p :: files => whyNonFree p files
   | "cells" :: files => cells files
   | "sets" :: files => sets files
   | ["rules-run", f] => rulesRun f
   | "show" :: path :: files => showFn path files
   | "corpus-plan" :: out :: files => corpusPlan out files
+  | "reach" :: out :: entries :: files => reachCmd out entries files
+  | "callee" :: path :: files => calleeCmd path files
   | "corpus-run" :: plan :: files => corpusRun plan files
   | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2

@@ -1,4 +1,5 @@
 import Noema.Core.Machine
+import Noema.Authority.Host
 import RustTranslate.StdStandIn
 /-!
 # Running translated definitions on the reference machine (WG-6441)
@@ -35,7 +36,8 @@ def Lib.program (l : Lib) (w : World) : Program :=
       | none => match StandIn.types.find? (·.1 == t) with
         | some (_, x) => some x
         | none => synthType t,
-    eff? := fun _ => none,
+    -- the host effect operations (WG-6519): the only effects a translated program performs
+    eff? := fun op => Noema.Authority.hostEffects.lookup op,
     def? := l.lookupDef w }
 
 /-- Every definition reachable from `root`, or the first name that has no definition. -/

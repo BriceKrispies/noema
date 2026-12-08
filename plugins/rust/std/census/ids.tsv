@@ -157,6 +157,7 @@ std::iter::Iterator::last	core::iter::traits::iterator::Iterator::last	52	assoc_
 <std::collections::BTreeMap<K, V, A> as std::iter::IntoIterator>::into_iter	alloc::collections::btree::map::{impl#35}::into_iter	50	assoc_fn
 <std::string::String as std::cmp::Ord>::cmp	alloc::string::{impl#84}::cmp	50	assoc_fn
 <std::string::String as std::convert::From<&str>>::from	alloc::string::{impl#48}::from	49	assoc_fn
+<std::string::String as std::convert::From<&std::string::String>>::from	alloc::string::{impl#50}::from	1	assoc_fn
 <std::string::String as std::cmp::PartialEq<&str>>::eq	alloc::string::{impl#93}::eq	49	assoc_fn
 core::str::<impl str>::split	core::str::{impl#0}::split	49	assoc_fn
 std::iter::Iterator::sum	core::iter::traits::iterator::Iterator::sum	48	assoc_fn
@@ -1022,3 +1023,196 @@ core::num::<impl u64>::BITS	core::num::{impl#9}::BITS	0	assoc_const
 std::ops::Drop	core::ops::drop::Drop	0	trait
 std::time::Duration	core::time::Duration	0	struct
 std::ops::Bound	core::ops::range::Bound	0	enum
+<std::iter::Scan<I, St, F> as std::iter::Iterator>::fold	core::iter::adapters::scan::{impl#2}::fold	1	assoc_fn
+<generic_array::GenericArray<T, N> as std::ops::Deref>::deref	generic_array::{impl#9}::deref	0	assoc_fn
+generic_array::GenericArray::<T, N>::as_slice	generic_array::{impl#21}::as_slice	0	assoc_fn
+generic_array::impls::<impl std::clone::Clone for generic_array::GenericArray<T, N>>::clone	generic_array::impls::{impl#1}::clone	0	assoc_fn
+generic_array::impls::<impl std::default::Default for generic_array::GenericArray<T, N>>::default	generic_array::impls::{impl#0}::default	0	assoc_fn
+generic_array::GenericArray::<T, N>::from_slice	generic_array::{impl#21}::from_slice	0	assoc_fn
+<generic_array::GenericArray<T, N> as std::ops::DerefMut>::deref_mut	generic_array::{impl#10}::deref_mut	0	assoc_fn
+generic_array::impls::{impl#13}::from	generic_array::impls::{impl#13}::from	0	assoc_fn
+generic_array::impls::{impl#14}::from	generic_array::impls::{impl#14}::from	0	assoc_fn
+generic_array::impls::{impl#15}::from	generic_array::impls::{impl#15}::from	0	assoc_fn
+generic_array::impls::{impl#19}::from	generic_array::impls::{impl#19}::from	0	assoc_fn
+generic_array::impls::{impl#20}::from	generic_array::impls::{impl#20}::from	0	assoc_fn
+generic_array::impls::{impl#21}::from	generic_array::impls::{impl#21}::from	0	assoc_fn
+generic_array::impls::{impl#25}::from	generic_array::impls::{impl#25}::from	0	assoc_fn
+generic_array::impls::{impl#26}::from	generic_array::impls::{impl#26}::from	0	assoc_fn
+generic_array::impls::{impl#27}::from	generic_array::impls::{impl#27}::from	0	assoc_fn
+generic_array::impls::{impl#31}::from	generic_array::impls::{impl#31}::from	0	assoc_fn
+generic_array::impls::{impl#32}::from	generic_array::impls::{impl#32}::from	0	assoc_fn
+generic_array::impls::{impl#33}::from	generic_array::impls::{impl#33}::from	0	assoc_fn
+generic_array::impls::{impl#37}::from	generic_array::impls::{impl#37}::from	0	assoc_fn
+generic_array::impls::{impl#38}::from	generic_array::impls::{impl#38}::from	0	assoc_fn
+generic_array::impls::{impl#39}::from	generic_array::impls::{impl#39}::from	0	assoc_fn
+generic_array::impls::{impl#43}::from	generic_array::impls::{impl#43}::from	0	assoc_fn
+generic_array::impls::{impl#44}::from	generic_array::impls::{impl#44}::from	0	assoc_fn
+generic_array::impls::{impl#45}::from	generic_array::impls::{impl#45}::from	0	assoc_fn
+generic_array::impls::{impl#49}::from	generic_array::impls::{impl#49}::from	0	assoc_fn
+generic_array::impls::{impl#50}::from	generic_array::impls::{impl#50}::from	0	assoc_fn
+generic_array::impls::{impl#51}::from	generic_array::impls::{impl#51}::from	0	assoc_fn
+generic_array::impls::{impl#55}::from	generic_array::impls::{impl#55}::from	0	assoc_fn
+generic_array::impls::{impl#56}::from	generic_array::impls::{impl#56}::from	0	assoc_fn
+generic_array::impls::{impl#57}::from	generic_array::impls::{impl#57}::from	0	assoc_fn
+generic_array::impls::{impl#61}::from	generic_array::impls::{impl#61}::from	0	assoc_fn
+generic_array::impls::{impl#62}::from	generic_array::impls::{impl#62}::from	0	assoc_fn
+generic_array::impls::{impl#63}::from	generic_array::impls::{impl#63}::from	0	assoc_fn
+generic_array::impls::{impl#67}::from	generic_array::impls::{impl#67}::from	0	assoc_fn
+generic_array::impls::{impl#68}::from	generic_array::impls::{impl#68}::from	0	assoc_fn
+generic_array::impls::{impl#69}::from	generic_array::impls::{impl#69}::from	0	assoc_fn
+generic_array::impls::{impl#73}::from	generic_array::impls::{impl#73}::from	0	assoc_fn
+generic_array::impls::{impl#74}::from	generic_array::impls::{impl#74}::from	0	assoc_fn
+generic_array::impls::{impl#75}::from	generic_array::impls::{impl#75}::from	0	assoc_fn
+generic_array::impls::{impl#79}::from	generic_array::impls::{impl#79}::from	0	assoc_fn
+generic_array::impls::{impl#80}::from	generic_array::impls::{impl#80}::from	0	assoc_fn
+generic_array::impls::{impl#81}::from	generic_array::impls::{impl#81}::from	0	assoc_fn
+generic_array::impls::{impl#85}::from	generic_array::impls::{impl#85}::from	0	assoc_fn
+generic_array::impls::{impl#86}::from	generic_array::impls::{impl#86}::from	0	assoc_fn
+generic_array::impls::{impl#87}::from	generic_array::impls::{impl#87}::from	0	assoc_fn
+generic_array::impls::{impl#91}::from	generic_array::impls::{impl#91}::from	0	assoc_fn
+generic_array::impls::{impl#92}::from	generic_array::impls::{impl#92}::from	0	assoc_fn
+generic_array::impls::{impl#93}::from	generic_array::impls::{impl#93}::from	0	assoc_fn
+generic_array::impls::{impl#97}::from	generic_array::impls::{impl#97}::from	0	assoc_fn
+generic_array::impls::{impl#98}::from	generic_array::impls::{impl#98}::from	0	assoc_fn
+generic_array::impls::{impl#99}::from	generic_array::impls::{impl#99}::from	0	assoc_fn
+generic_array::impls::{impl#103}::from	generic_array::impls::{impl#103}::from	0	assoc_fn
+generic_array::impls::{impl#104}::from	generic_array::impls::{impl#104}::from	0	assoc_fn
+generic_array::impls::{impl#105}::from	generic_array::impls::{impl#105}::from	0	assoc_fn
+generic_array::impls::{impl#109}::from	generic_array::impls::{impl#109}::from	0	assoc_fn
+generic_array::impls::{impl#110}::from	generic_array::impls::{impl#110}::from	0	assoc_fn
+generic_array::impls::{impl#111}::from	generic_array::impls::{impl#111}::from	0	assoc_fn
+generic_array::impls::{impl#115}::from	generic_array::impls::{impl#115}::from	0	assoc_fn
+generic_array::impls::{impl#116}::from	generic_array::impls::{impl#116}::from	0	assoc_fn
+generic_array::impls::{impl#117}::from	generic_array::impls::{impl#117}::from	0	assoc_fn
+generic_array::impls::{impl#121}::from	generic_array::impls::{impl#121}::from	0	assoc_fn
+generic_array::impls::{impl#122}::from	generic_array::impls::{impl#122}::from	0	assoc_fn
+generic_array::impls::{impl#123}::from	generic_array::impls::{impl#123}::from	0	assoc_fn
+generic_array::impls::{impl#127}::from	generic_array::impls::{impl#127}::from	0	assoc_fn
+generic_array::impls::{impl#128}::from	generic_array::impls::{impl#128}::from	0	assoc_fn
+generic_array::impls::{impl#129}::from	generic_array::impls::{impl#129}::from	0	assoc_fn
+generic_array::impls::{impl#133}::from	generic_array::impls::{impl#133}::from	0	assoc_fn
+generic_array::impls::{impl#134}::from	generic_array::impls::{impl#134}::from	0	assoc_fn
+generic_array::impls::{impl#135}::from	generic_array::impls::{impl#135}::from	0	assoc_fn
+generic_array::impls::{impl#139}::from	generic_array::impls::{impl#139}::from	0	assoc_fn
+generic_array::impls::{impl#140}::from	generic_array::impls::{impl#140}::from	0	assoc_fn
+generic_array::impls::{impl#141}::from	generic_array::impls::{impl#141}::from	0	assoc_fn
+generic_array::impls::{impl#145}::from	generic_array::impls::{impl#145}::from	0	assoc_fn
+generic_array::impls::{impl#146}::from	generic_array::impls::{impl#146}::from	0	assoc_fn
+generic_array::impls::{impl#147}::from	generic_array::impls::{impl#147}::from	0	assoc_fn
+generic_array::impls::{impl#151}::from	generic_array::impls::{impl#151}::from	0	assoc_fn
+generic_array::impls::{impl#152}::from	generic_array::impls::{impl#152}::from	0	assoc_fn
+generic_array::impls::{impl#153}::from	generic_array::impls::{impl#153}::from	0	assoc_fn
+generic_array::impls::{impl#157}::from	generic_array::impls::{impl#157}::from	0	assoc_fn
+generic_array::impls::{impl#158}::from	generic_array::impls::{impl#158}::from	0	assoc_fn
+generic_array::impls::{impl#159}::from	generic_array::impls::{impl#159}::from	0	assoc_fn
+generic_array::impls::{impl#163}::from	generic_array::impls::{impl#163}::from	0	assoc_fn
+generic_array::impls::{impl#164}::from	generic_array::impls::{impl#164}::from	0	assoc_fn
+generic_array::impls::{impl#165}::from	generic_array::impls::{impl#165}::from	0	assoc_fn
+generic_array::impls::{impl#169}::from	generic_array::impls::{impl#169}::from	0	assoc_fn
+generic_array::impls::{impl#170}::from	generic_array::impls::{impl#170}::from	0	assoc_fn
+generic_array::impls::{impl#171}::from	generic_array::impls::{impl#171}::from	0	assoc_fn
+generic_array::impls::{impl#175}::from	generic_array::impls::{impl#175}::from	0	assoc_fn
+generic_array::impls::{impl#176}::from	generic_array::impls::{impl#176}::from	0	assoc_fn
+generic_array::impls::{impl#177}::from	generic_array::impls::{impl#177}::from	0	assoc_fn
+generic_array::impls::{impl#181}::from	generic_array::impls::{impl#181}::from	0	assoc_fn
+generic_array::impls::{impl#182}::from	generic_array::impls::{impl#182}::from	0	assoc_fn
+generic_array::impls::{impl#183}::from	generic_array::impls::{impl#183}::from	0	assoc_fn
+generic_array::impls::{impl#187}::from	generic_array::impls::{impl#187}::from	0	assoc_fn
+generic_array::impls::{impl#188}::from	generic_array::impls::{impl#188}::from	0	assoc_fn
+generic_array::impls::{impl#189}::from	generic_array::impls::{impl#189}::from	0	assoc_fn
+generic_array::impls::{impl#193}::from	generic_array::impls::{impl#193}::from	0	assoc_fn
+generic_array::impls::{impl#194}::from	generic_array::impls::{impl#194}::from	0	assoc_fn
+generic_array::impls::{impl#195}::from	generic_array::impls::{impl#195}::from	0	assoc_fn
+generic_array::impls::{impl#199}::from	generic_array::impls::{impl#199}::from	0	assoc_fn
+generic_array::impls::{impl#200}::from	generic_array::impls::{impl#200}::from	0	assoc_fn
+generic_array::impls::{impl#201}::from	generic_array::impls::{impl#201}::from	0	assoc_fn
+block_buffer::sealed::{impl#0}::split_blocks	block_buffer::sealed::{impl#0}::split_blocks	0	assoc_fn
+sha2::sha256::compress256	sha2::sha256::compress256	0	fn
+std::io::_eprint	std::io::stdio::_eprint	0	fn
+std::path::PathBuf	std::path::PathBuf	0	struct
+std::path::StripPrefixError	std::path::StripPrefixError	0	struct
+std::path::PathBuf::new	std::path::{impl#29}::new	0	assoc_fn
+std::path::PathBuf::push	std::path::{impl#29}::push	0	assoc_fn
+<std::path::PathBuf as std::clone::Clone>::clone	std::path::{impl#30}::clone	0	assoc_fn
+<std::path::PathBuf as std::convert::From<&T>>::from	std::path::{impl#37}::from	0	assoc_fn
+<std::path::PathBuf as std::convert::From<std::ffi::OsString>>::from	std::path::{impl#38}::from	0	assoc_fn
+<std::path::PathBuf as std::convert::From<std::string::String>>::from	std::path::{impl#40}::from	0	assoc_fn
+<std::path::PathBuf as std::ops::Deref>::deref	std::path::{impl#45}::deref	0	assoc_fn
+<std::path::PathBuf as std::cmp::PartialEq>::eq	std::path::{impl#60}::eq	0	assoc_fn
+<std::path::PathBuf as std::cmp::PartialEq<&std::path::Path>>::eq	std::path::{impl#148}::eq	0	assoc_fn
+std::path::Path::new	std::path::{impl#70}::new	0	assoc_fn
+std::path::Path::to_path_buf	std::path::{impl#70}::to_path_buf	0	assoc_fn
+std::path::Path::as_os_str	std::path::{impl#70}::as_os_str	0	assoc_fn
+std::path::Path::display	std::path::{impl#70}::display	0	assoc_fn
+std::path::Path::to_string_lossy	std::path::{impl#70}::to_string_lossy	0	assoc_fn
+std::path::Path::parent	std::path::{impl#70}::parent	0	assoc_fn
+std::path::Path::file_name	std::path::{impl#70}::file_name	0	assoc_fn
+std::path::Path::file_stem	std::path::{impl#70}::file_stem	0	assoc_fn
+std::path::Path::extension	std::path::{impl#70}::extension	0	assoc_fn
+std::path::Path::is_absolute	std::path::{impl#70}::is_absolute	0	assoc_fn
+std::path::Path::join	std::path::{impl#70}::join	0	assoc_fn
+std::path::Path::with_extension	std::path::{impl#70}::with_extension	0	assoc_fn
+std::path::Path::with_file_name	std::path::{impl#70}::with_file_name	0	assoc_fn
+std::path::Path::starts_with	std::path::{impl#70}::starts_with	0	assoc_fn
+std::path::Path::strip_prefix	std::path::{impl#70}::strip_prefix	0	assoc_fn
+std::ffi::OsStr::new	std::ffi::os_str::{impl#23}::new	0	assoc_fn
+std::ffi::OsStr::to_str	std::ffi::os_str::{impl#23}::to_str	0	assoc_fn
+std::ffi::OsStr::to_string_lossy	std::ffi::os_str::{impl#23}::to_string_lossy	0	assoc_fn
+std::ffi::OsStr::to_os_string	std::ffi::os_str::{impl#23}::to_os_string	0	assoc_fn
+std::ffi::OsStr::is_empty	std::ffi::os_str::{impl#23}::is_empty	0	assoc_fn
+<std::ffi::OsStr as std::borrow::ToOwned>::to_owned	std::ffi::os_str::{impl#57}::to_owned	0	assoc_fn
+<std::ffi::OsString as std::ops::Deref>::deref	std::ffi::os_str::{impl#7}::deref	0	assoc_fn
+std::ffi::OsString::into_string	std::ffi::os_str::{impl#2}::into_string	0	assoc_fn
+std::ffi::OsString::push	std::ffi::os_str::{impl#2}::push	0	assoc_fn
+std::io::Error	std::io::error::Error	0	struct
+std::fs::Metadata	std::fs::Metadata	0	struct
+std::fs::FileType	std::fs::FileType	0	struct
+std::fs::DirEntry	std::fs::DirEntry	0	struct
+std::process::ExitCode	std::process::ExitCode	0	struct
+std::fs::read_to_string	std::fs::read_to_string	0	fn
+std::fs::metadata	std::fs::metadata	0	fn
+std::fs::symlink_metadata	std::fs::symlink_metadata	0	fn
+std::fs::read_dir	std::fs::read_dir	0	fn
+<std::fs::ReadDir as std::iter::Iterator>::next	std::fs::{impl#39}::next	0	assoc_fn
+std::fs::DirEntry::path	std::fs::{impl#40}::path	0	assoc_fn
+std::fs::DirEntry::file_type	std::fs::{impl#40}::file_type	0	assoc_fn
+std::fs::FileType::is_dir	std::fs::{impl#34}::is_dir	0	assoc_fn
+std::fs::FileType::is_file	std::fs::{impl#34}::is_file	0	assoc_fn
+std::path::Path::exists	std::path::{impl#70}::exists	0	assoc_fn
+std::path::Path::is_file	std::path::{impl#70}::is_file	0	assoc_fn
+std::path::Path::is_dir	std::path::{impl#70}::is_dir	0	assoc_fn
+<std::process::ExitCode as std::convert::From<u8>>::from	std::process::{impl#59}::from	0	assoc_fn
+std::process::ExitCode::SUCCESS	std::process::{impl#56}::SUCCESS	0	assoc_const
+std::process::ExitCode::FAILURE	std::process::{impl#56}::FAILURE	0	assoc_const
+std::fs::Metadata::len	std::fs::{impl#26}::len	0	assoc_fn
+std::fs::Metadata::is_dir	std::fs::{impl#26}::is_dir	0	assoc_fn
+std::fs::Metadata::is_file	std::fs::{impl#26}::is_file	0	assoc_fn
+std::fs::Metadata::file_type	std::fs::{impl#26}::file_type	0	assoc_fn
+std::fs::FileType::is_symlink	std::fs::{impl#34}::is_symlink	0	assoc_fn
+std::fs::DirEntry::file_name	std::fs::{impl#40}::file_name	0	assoc_fn
+std::env::var	std::env::var	0	fn
+std::env::var_os	std::env::var_os	0	fn
+std::env::current_dir	std::env::current_dir	0	fn
+std::fs::canonicalize	std::fs::canonicalize	0	fn
+std::thread::available_parallelism	std::thread::available_parallelism	0	fn
+std::time::Instant::now	std::time::{impl#0}::now	0	assoc_fn
+std::env::VarError	std::env::VarError	0	enum
+std::path::Path::ancestors	std::path::{impl#70}::ancestors	0	assoc_fn
+std::env::split_paths	std::env::split_paths	0	fn
+std::fs::read	std::fs::read	0	fn
+<std::env::SplitPaths<'a> as std::iter::Iterator>::next	std::env::{impl#6}::next	0	assoc_fn
+std::thread::scope	std::thread::scoped::scope	2	fn
+std::thread::Scope::<'scope, 'env>::spawn	std::thread::scoped::{impl#1}::spawn	1	assoc_fn
+std::thread::Scope	std::thread::scoped::Scope	0	struct
+std::thread::ScopedJoinHandle	std::thread::scoped::ScopedJoinHandle	0	struct
+std::sync::atomic::Atomic::<usize>::load	core::sync::atomic::{impl#94}::load	1	assoc_fn
+std::sync::atomic::Atomic::<usize>::store	core::sync::atomic::{impl#94}::store	2	assoc_fn
+std::sync::atomic::Atomic::<u64>::store	core::sync::atomic::{impl#78}::store	1	assoc_fn
+std::sync::Mutex	std::sync::poison::mutex::Mutex	0	struct
+std::sync::MutexGuard	std::sync::poison::mutex::MutexGuard	0	struct
+std::sync::Mutex::<T>::new	std::sync::poison::mutex::{impl#6}::new	5	assoc_fn
+std::sync::Mutex::<T>::lock	std::sync::poison::mutex::{impl#7}::lock	11	assoc_fn
+<std::sync::MutexGuard<'_, T> as std::ops::Deref>::deref	std::sync::poison::mutex::{impl#12}::deref	7	assoc_fn
+<std::sync::MutexGuard<'_, T> as std::ops::DerefMut>::deref_mut	std::sync::poison::mutex::{impl#13}::deref_mut	10	assoc_fn
+std::thread::LocalKey	std::thread::local::LocalKey	0	struct
+std::thread::LocalKey::<T>::with	std::thread::local::{impl#4}::with	2	assoc_fn

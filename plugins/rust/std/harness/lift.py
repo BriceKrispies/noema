@@ -22,12 +22,22 @@ HOF_PRIMS = {'arr.fold': 'h.arr_fold_H', 'arr.map': 'h.arr_map_H'}
 TYPE_ARG_HEADS = {'arr.empty', 'arr.lit'}
 PURE_CTX_CTORS = {'TryMk'}          # their fields are pure functions: the try dictionary
 EXCLUDE = ('std::fmt::', 'core::fmt::', 'rust.std.')
+# the dictionary helpers are lifted too: an iterator dictionary (FromIterator, IntoIterator, Sum) is passed lifted
+LIFTED_HELPERS = ('rust.std.h.dict.', 'rust.std.h.iter_mut.')
+
+
+def excluded(path):
+    return path.startswith(EXCLUDE) and not path.startswith(LIFTED_HELPERS)
+
+
 # census items whose trailing function parameters are dictionaries, not closures: (path fragment, parameter names)
 DICT_PARAMS = [('Iterator::partition', {'push'}), ('::concat', {'c'}), ('TryFrom<&[T]> for [T; N]>::try_from', {'c'}),
                ]
 # census items whose leading function parameters are closures, not dictionaries: (path fragment, parameter names)
 CLOSURE_PARAMS = [('std::cmp::max_by_key', {'f'}), ('std::cmp::min_by_key', {'f'})]
-SKIP_FILES = ('94_', '95_', '99_')
+# 96_threads.nm (WG-6544) is its own universe: the thread models thread a schedule state, and how they meet the heap and
+# effect variants is WG-6545's (threaded body mode)
+SKIP_FILES = ('94_', '95_', '96_', '99_')
 PATFN = set()
 
 
@@ -198,10 +208,12 @@ class Lifter:
     def seeds(self):
         out = []
         for d in self.defs:
-            if not d.path or d.path in PATFN or d.path.startswith(EXCLUDE) or d.n == 0 and not mentions(d.ty, TYPE_REN):
+            if not d.path or d.path in PATFN or excluded(d.path) or d.n == 0 and not mentions(d.ty, TYPE_REN):
                 continue
             if d.path in ('std::ops::Fn::call', 'std::ops::FnMut::call_mut', 'std::ops::FnOnce::call_once'):
                 continue
+            if isinstance(d.ty, list) and d.ty and d.ty[0] == '->e':
+                continue              # an effect item (WG-6519) has no heap-threading variant
             closure = bool(self.closure_params(d))
             iter_param = any(mentions(p, TYPE_REN) for p in d.params)
             iter_res = mentions(d.res, TYPE_REN)
