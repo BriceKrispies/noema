@@ -268,3 +268,9 @@ A captured, assigned `for (let ...)` binding is a cell: before each increment it
 
 `++x`, `x--` and the rest of the increments on a local binding are sequenced as effects (`incEff`): the old `ToNumber`
 is the value of a postfix expression, the new number that of a prefix one.
+
+A labelled loop takes its label (`pushLoop`): `break L` and `continue L` go to the innermost enclosing loop with that
+label. A labelled block that a `break` names is refused (`js.refused.labelled-break`).
+
+`**` is `js.lib.powExact`: `x ** 0` is 1, and an integer power `b ** e` with `1 <= e <= 60` is answered when `|b^e| < 2^53`.
+Every other power is `js.refused.power-approximated`, since ECMA-262 leaves its precision to the implementation.
