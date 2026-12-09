@@ -1,16 +1,15 @@
-# Expected census of this project (plugins/typescript/fixtures/modules), by construct key: TRANSLATED or REFUSED <name>.
-# Derived from the translation rules of WG-6619, not yet recorded from a run: the coordinator checks the js-census output
-# of this project against it and fixes any line the run disagrees with.
-src/cycle-a.ts:fromA TRANSLATED
-src/cycle-b.ts:fromB TRANSLATED
-src/cycle-b.ts:scaled TRANSLATED
-src/impl.ts:f TRANSLATED
-src/impl.ts:g TRANSLATED
-src/more.ts:h TRANSLATED
-src/chain-use.ts:viaBarrel TRANSLATED
-src/chain-use.ts:viaNamespaceReexport TRANSLATED
-src/ns-use.ts:viaNamespace TRANSLATED
-src/neg-dynamic.ts:loadLater REFUSED js.refused.dynamic-import
-src/neg-dynamic.ts:here REFUSED js.refused.import-meta
-src/neg-namespace-value.ts:asValue REFUSED js.refused.namespace-object
-src/neg-external.ts:useExternal REFUSED js.refused.external-module
+# Census of this project (plugins/typescript/fixtures/modules), the js-census TRANSLATED/REFUSED lines sorted.
+# Recorded from a run (scripts/ts-coverage.sh with PROJECT=this directory), WG-6619 on master 4901e20; a default export is keyed 'default'.
+REFUSED src/neg-dynamic.ts:here js.refused.import-meta at src/neg-dynamic.ts:7:10
+REFUSED src/neg-dynamic.ts:loadLater js.refused.dynamic-import at src/neg-dynamic.ts:3:10
+REFUSED src/neg-external.ts:useExternal js.refused.external-module at src/neg-external.ts:5:10
+REFUSED src/neg-namespace-value.ts:asValue js.refused.namespace-object at src/neg-namespace-value.ts:5:10
+TRANSLATED src/chain-use.ts:viaBarrel
+TRANSLATED src/chain-use.ts:viaNamespaceReexport
+TRANSLATED src/cycle-a.ts:fromA
+TRANSLATED src/cycle-b.ts:fromB
+TRANSLATED src/cycle-b.ts:scaled
+TRANSLATED src/impl.ts:default
+TRANSLATED src/impl.ts:f
+TRANSLATED src/more.ts:h
+TRANSLATED src/ns-use.ts:viaNamespace
