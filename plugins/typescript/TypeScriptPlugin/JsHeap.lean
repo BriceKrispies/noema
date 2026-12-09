@@ -226,7 +226,7 @@ def sameValue : DefDecl :=
         (3, 1, fun f => valueCase b [(3, 1, fun g => numSame (fst f) (fst g))] bFalse),
         (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse),
         (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
-      bFalse
+      (failB .bool "js.refused.object-identity")
 
 /-! ### The heap -/
 
