@@ -1,0 +1,14 @@
+t01	src/ops.ts:hexBig
+t02	src/ops.ts:octalBig
+t03	src/ops.ts:binaryBig
+t04	src/ops.ts:upperRadixBig
+t05	src/ops.ts:separatedBig
+t06	src/ops.ts:decimalBig
+t07	src/ops.ts:commaValue	num:4000000000000000	num:4008000000000000
+t08	src/ops.ts:commaValue	num:0000000000000000	num:0000000000000000
+t09	src/ops.ts:commaStatements	num:4000000000000000	num:4008000000000000
+t10	src/ops.ts:nullishNumber	undef
+t11	src/ops.ts:nullishNumber	num:4000000000000000
+t12	src/ops.ts:nullishString	null
+t13	src/ops.ts:nullishString	str:0061
+t14	src/ops.ts:nullishKeeps	num:4008000000000000
