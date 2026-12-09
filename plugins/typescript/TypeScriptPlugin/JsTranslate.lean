@@ -4,6 +4,7 @@ import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsCompare
+import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.Census
 import Noema.Core.Check
 /-!
@@ -1181,6 +1182,10 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
           | "split", [a] => do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
           | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
+          | "trimStart", [] => do done (libApp1 "js.lib.trimStartStr" (← asStr re rsh o.id)) .str
+          | "trimEnd", [] => do done (libApp1 "js.lib.trimEndStr" (← asStr re rsh o.id)) .str
+          | "repeat", [a] => do done (libApp2 "js.lib.strRepeat" (← asStr re rsh o.id) (← numArg a)) .str
+          | "codePointAt", [a] => do done (libApp2 "js.lib.codePointAtStr" (← asStr re rsh o.id) (← numArg a)) .val
           | "includes", [a] =>
             if rsh == .str then do done (libApp2 "js.lib.strIncludes" re (← strArg a)) .bool
             else
@@ -1815,7 +1820,7 @@ def defId (key : String) : DefId := "js.def:" ++ key
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl else none
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
     def? := fun d => m.get? d }

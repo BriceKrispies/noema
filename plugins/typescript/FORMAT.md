@@ -150,3 +150,9 @@ refusal `js.refused.string-truthiness` no longer exists.
 String conversion of arrays (WG-6624): `ToString` of an array is `join(",")` of its elements (`Array.prototype.toString`),
 with `undefined` and `null` elements empty; `ToPrimitive` of an array, a set, a record or an error is that string, so
 `'s' + [1, 2]` and `[1] + 1` agree with Node. A set is `[object Set]`.
+
+String methods and iteration as modelled builtins (WG-6624, `TypeScriptPlugin.JsStrings`): `trimStart`, `trimEnd`,
+`repeat` and `codePointAt` are translated (no longer opaque host calls); `for...of` and spread of a string walk its code
+points (a surrogate pair is one element). A `repeat` count below zero or above 2^31 is the runtime refusal
+`js.refused.repeat-count` (JavaScript throws a RangeError; the model does not throw). The other string methods of the
+"any other method" arm stay opaque host calls until each is modelled.
