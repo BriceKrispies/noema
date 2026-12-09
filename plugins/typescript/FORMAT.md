@@ -85,7 +85,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | name | reason |
 |---|---|
 | `class-declaration`, `decorator`, `host-subclass`, `this-keyword`, `constructor`, ... | class semantics, custom elements, decorators (no model) |
-| `free-identifier` | an ambient global the models do not cover (`document`, `window`, `location`, `JSON`, `URL`, `console`, ...) |
+| `free-identifier` | an ambient global the models do not cover (`document`, `window`, `location`, `URL`, `console`, ...) |
 | `module-binding` | a module binding that is not a translated constant table or enum (a call result, a class, a `let`) |
 | `new-expression` | a constructor other than `Set` and the error constructors (`Date`, `URLSearchParams`, `Worker`, ...) |
 | `property-write` | `o.k = v` on anything but a local record (DOM and host objects) |
@@ -101,7 +101,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
 | `mutation-in-expression`, `nested-mutation`, `table-mutated`, `module-mutation` | in-place mutation outside the alias discipline (a local mutated in place has a fresh initializer) |
-| `try-shape` | `try` with `finally` |
+| `try-shape` | a `try` statement whose parts are not a block, a catch clause with a plain binding and a block |
 | `pad-length` (runtime), `object-identity` (runtime) | a library model outside its exact domain: the reference run fails with this name; the agreement counts it as a disagreement, so no recorded case uses such an input |
 
 Runtime refusals (an `Expr.fail` in a library model) are listed with each model in `JsLibStd.lean`. Each model is
@@ -440,7 +440,7 @@ tested and measured stays a set value; one handed to a function that does not th
   variable too, but the heap it resumes with is the one it is given. Refused by name: `js.refused.async-generator`,
   `js.refused.generator-host` (a generator whose function calls the host), `js.refused.yield-outside-generator`; a generator
   closure (`function*` expression) is still `js.refused.generator`; a `return`, `break` or `continue` inside a `try` with a
-  `finally` is still `js.refused.finally-abrupt`. `generatorYieldStar` of `adversarial/r1-b` declares its generators inside the
+  `finally` runs the block first (WG-6639, below). `generatorYieldStar` of `adversarial/r1-b` declares its generators inside the
   function, which stays `js.refused.function-declaration` (a function declaration inside a function is not translated); the
   same program written with the generators at module level is in `fixtures/iteration`.
 * **Error objects.** `new Error(m)`, `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`, `EvalError`, `URIError` are
@@ -460,3 +460,26 @@ tested and measured stays a set value; one handed to a function that does not th
   (GeneratorValidate): `js.heap.genStep` marks the generator executing (state 3) while its continuation runs.
 * A class declared inside a function (`classIterator` of `adversarial/r1-a`) stays `js.refused.class-declaration`; it is a
   local class declaration, not an iteration form.
+
+## `return`, `break` and `continue` through `finally`, and JSON (WG-6639)
+
+* **`try ... finally`** (ECMA-262 14.15.3). The finally block is translated once for the normal completion and once for a throw
+  that is propagated again after it, and once more *at each* `return`, `break` and `continue` inside the `try` or `catch`
+  block, in the context outside the statement (`Ctx.retHook`, `LoopCtx.brkK`, `LoopCtx.cont`): the returned value is computed
+  first and bound, the iterators of protocol loops inside the statement are closed, the block runs, and then the completion
+  continues to where it was going, through the enclosing `finally` blocks in turn. A `return`, `break`, `continue` or `throw`
+  in the finally block is a completion of the outer context, so it replaces the pending one with no further rule. The
+  `js.refused.finally-abrupt` refusal is gone. Fixture `fixtures/finally-routing`.
+* **`JSON.stringify`, `JSON.parse`** (`TypeScriptPlugin.JsJson`; calls are effects over the heap: `jsonEff`). Stringify is
+  SerializeJSONProperty/Object/Array of ECMA-262 25.5.2: `toJSON`, a replacer function or array, `space` (number or string),
+  `QuoteJSONString` with lone surrogates as `\uXXXX`, numbers by `numToStr` (`null` when not finite), omission of `undefined`
+  and functions in objects and `null` in arrays, the keys in `[[OwnPropertyKeys]]` order (integer keys first), and the V8
+  TypeError of a cycle (`Converting circular structure to JSON` with its path lines) and of a BigInt. Parse is the grammar of
+  ECMA-404 with V8's SyntaxError message for each failure (its position, line and column, the context of an unexpected token),
+  objects built with `CreateDataProperty` in order, and a reviver (`InternalizeJSONProperty`). Refused by name: a reviver that is
+  not a function expression of at most two parameters without `arguments` (`js.refused.json-reviver-context`: V8 passes a
+  third argument, the source text of a primitive); at run time an object of a class other than ordinary objects, arrays and
+  functions (`js.refused.json-object-class`) and a cycle through an object whose constructor is neither `Object` nor `Array`
+  (`js.refused.json-constructor-name`). Fixture `fixtures/json`.
+* A numeric literal key of an object literal on the heap (`{ 2: x }`) is the key `"2"`; the record (value-model) literal still
+  refuses it.
