@@ -96,7 +96,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `prototype-property` | a name on `Object.prototype` or a string or array builtin used as data |
 | `rest-parameter`, `rest-pattern`, `spread-element`, `spread-assignment` | rest and spread beyond arrays and records of values |
 | `computed-property-name`, `object-key` | object keys beyond names and canonical indexes |
-| `increment`, `loose-equality`, `string-compare` | operators beyond the models (`x++` in an expression, `==` beyond `== null`, `<` on strings); the definite-assignment `!` is type-only and erased (WG-6618) |
+| `increment`, `loose-equality` | operators beyond the models (`x++` in an expression, `==` beyond `== null`); the definite-assignment `!` is type-only and erased (WG-6618); `<` on strings is IsLessThan on UTF-16 code units (WG-6624) |
 | `promise-interleave` | `Promise.all` and other interleavings of promise jobs (only the sequential `await` is modelled) |
 | `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
@@ -115,7 +115,7 @@ exact on its domain and a named refusal outside it:
 | `fmod` (`%`) | every pair of binary64 values, within the reference run's 2,000,000 steps | fuel exhaustion (huge exponent gap, e.g. `1e300 % 0.1`) |
 | `slice`, `startsWith`, `endsWith`, `strIncludes`, `split` (string separator), `trim` | strings and every numeric index (NaN, negative, infinite, fractional) | none; a non-string receiver is `js.refused.shape-mismatch` |
 | `trunc`, `floor`, `ceil`, `round`, `min`, `max`, `isInteger`, `isFinite` | every binary64 value | none |
-| `toStr`, `plusV`, `seq`, `svz` | undefined, null, booleans, numbers, strings (and objects for `svz` by shape) | `js.refused.to-string`, `js.refused.object-to-primitive`, `js.refused.object-identity` |
+| `toStr`, `toPrim`, `plusV`, `seq`, `svz` | undefined, null, booleans, numbers, strings, arrays (`join` with `,`), sets and records (`[object Set]`, `[object Object]`), and `+` on them through `ToPrimitive` | `js.refused.to-string` (functions, host values, promises), `js.refused.object-to-primitive`, `js.refused.object-identity` |
 | `push`, `arrMap1/2`, `arrFilter1`, `arrFilterTruthy`, `arrJoin`, `includesV`, `arrAt`, `iterArr`, `arrSpread` | array values (sets for `iterArr` and `arrSpread`) | `js.refused.not-an-array`, `js.refused.not-iterable`, `js.refused.spread-source` |
 | `getProp`, `idxGet`, `setProp`, `recMerge`, `recGet` | records (own properties in insertion order, no integer-like keys), arrays, strings (`length`), sets (`size`), errors (`name`, `message`) | `js.refused.property-of-nullish`, `js.refused.set-property` |
 | `setFrom`, `setHas` | arrays (and undefined, null) as the source; SameValueZero with `-0` stored as `+0` | `js.refused.set-source`, `js.refused.not-a-set` |
@@ -138,3 +138,36 @@ answers for the translated functions of `corpus/web` and for the library models.
 program with the pinned `tsc.js -p tsconfig --outDir DIST` (the emit has no source maps, so its hashes differ from
 `web-build.sha256`), put `{"type":"module"}` in `DIST/package.json`, and run under the sandbox launcher
 `node driver.mjs call DIST cases.tsv`; the reference side is `noema-ts js-agree EXPORT corpus/web cases.tsv expected.tsv`.
+
+## Round 1 correctness fixes (WG-6624)
+
+Three translated functions gave wrong answers before this change. Each is now exact, and each is pinned by a negative
+fixture: a recorded Node case that the previous translation disagreed with (the adversarial projects' cases, which
+the coordinator's `ts-coverage` runs check):
+
+* relational comparison of strings (`<`, `<=`, `>`, `>=`): `IsLessThan` (ECMA-262 7.2.13), strings by UTF-16 code
+  units, other pairs by `ToNumber` (`TypeScriptPlugin.JsCompare`, `js.lib.ltV`, `js.lib.leV`). Previously a string pair
+  went through `ToNumber` and compared as NaN, so `'a' < 'b'` was false. Fixtures: `r1-a` `a0171`, `a0172`, `a0174`.
+* elisions in array patterns (`const [, second] = xs`): an `OmittedExpression` occupies an index and binds nothing.
+  Previously the holes were dropped, so the first element was bound. Fixtures: `r1-a` `a0280`, `a0281`, `a0283`.
+* overloads: the signatures of an overloaded function are not constructs; a call or reference resolves to the
+  implementation (the declaration with a body, `TypeScriptPlugin.JsTree`, `Tree.implOf`). Previously the first declaration,
+  a signature, was the callee and was refused as `js.refused.overload`. Fixtures: `r1-b` `b0086`, `b0087`.
+
+String truthiness is exact: a string value is true when it has at least one code unit (`js.lib.truthyVal`). The former
+refusal `js.refused.string-truthiness` no longer exists.
+
+String conversion of arrays (WG-6624): `ToString` of an array is `join(",")` of its elements (`Array.prototype.toString`),
+with `undefined` and `null` elements empty; `ToPrimitive` of an array, a set, a record or an error is that string, so
+`'s' + [1, 2]` and `[1] + 1` agree with Node. A set is `[object Set]`.
+
+String methods and iteration as modelled builtins (WG-6624, `TypeScriptPlugin.JsStrings`): `trimStart`, `trimEnd`,
+`repeat` and `codePointAt` are translated (no longer opaque host calls); `for...of` and spread of a string walk its code
+points (a surrogate pair is one element). A `repeat` count below zero or above 2^31 is the runtime refusal
+`js.refused.repeat-count` (JavaScript throws a RangeError; the model does not throw). The other string methods of the
+"any other method" arm stay opaque host calls until each is modelled.
+
+Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
+callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
+value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
+stay): `sort`, `flat`, `splice`, `flatMap`, which are the next array models.
