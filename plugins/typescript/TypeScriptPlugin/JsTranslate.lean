@@ -1204,6 +1204,13 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
   | none => false
 
+/-- The built-in error constructors. -/
+def errCtorNames : List String := ["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"]
+
+/-- Whether a node is the ambient built-in error constructor `Error`, `TypeError`, ... (not shadowed). -/
+def isErrCtor (c : Ctx) (env : Env) (r : NodeRec) : Bool :=
+  r.kind == "Identifier" && r.sym != 0 && (lookupVar env r.sym).isNone && isAmbient c.t r && errCtorNames.contains (c.t.symName r.sym)
+
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
 member of one. Such a function threads the heap. -/
 def touchesClasses (c : Ctx) (id : Nat) : Bool :=
@@ -1220,7 +1227,7 @@ def touchesClasses (c : Ctx) (id : Nat) : Bool :=
       | _ => false
     | "BinaryExpression" =>
       match c.t.children n.id with
-      | [_, op, r] => op.kind == "InstanceOfKeyword" && (classOfIdent c [] r).isSome
+      | [_, op, r] => op.kind == "InstanceOfKeyword" && ((classOfIdent c [] r).isSome || isErrCtor c [] r)
       | _ => false
     | _ => false
 
@@ -1342,9 +1349,15 @@ threads the heap, the value model's read otherwise. -/
 def propGet (c : Ctx) (env : Env) (v key : Expr) : TM Expr :=
   if c.heap || c.readHeap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
 
-/-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`. -/
+/-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`; for a
+built-in error constructor, an error value of that name (or, for `Error`, an object whose chain holds `Error.prototype`). -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
-  if !c.heap then refuse "js.refused.instance-of" r.id
+  if isErrCtor c env r then do
+    let nm := strLitE (asciiUnits (c.t.symName r.sym))
+    if c.heap then
+      return (libAppN "js.heap.instanceOfErr" [le, nm, intLit (c.cls.errProto : Int), (← heapVar env)], .bool)
+    else return (libApp2 "js.lib.errIs" le nm, .bool)
+  else if !c.heap then refuse "js.refused.instance-of" r.id
   else
     match classOfIdent c env r with
     | some cls => do
@@ -1708,6 +1721,25 @@ def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → T
     markHeap
     markThrows
     checkThenRes c env (libApp3 "js.heap.itClose" (.var i) (boolLit false) hv) node fun envC => closeAll c envC rest node k
+
+/-- The value bound at `srcSym` (an iterable) read through the iteration protocol into the array value the pattern `pat`
+takes its elements from: all the values when the pattern has a rest element, otherwise as many as it has positions (the
+iterator is then closed unless it is done). The variable is rebound to the array. -/
+def iterToArr (c : Ctx) (env : Env) (srcSym : Nat) (pat : NodeRec) (node : Nat) (k : Cont) : TM Expr := do
+  let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" node
+  let hv ← heapVar env
+  markHeap
+  markThrows
+  let elems := (c.t.children pat.id).filter fun x => x.kind == "BindingElement" || x.kind == "OmittedExpression"
+  let hasRest := elems.any fun e => (c.t.children e.id).any (·.kind == "DotDotDotToken")
+  checkThenRes c env (libApp2 "js.heap.itOpen" (.var si) hv) node fun envA => do
+    let hvA ← heapVar envA
+    let take : Expr :=
+      if hasRest then libApp2 "js.heap.itCollect" (.var 0) hvA
+      else libApp3 "js.heap.itTake" (.var 0) (intLit (elems.length : Int)) hvA
+    checkThenRes c envA take node fun envB => do
+      let body ← k ((srcSym, Sh.val) :: envB)
+      return .letE (.var 0) body
 
 /-- The body of a `catch` clause of a generator (WG-6638): the thrown value at index 0 may be the marker `genRetMark` of a
 `return(v)` request, which no `catch` catches; it goes on as a throw. -/
@@ -2127,7 +2159,7 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
             | "Set", [a] =>
               let (ae, ash) ← expr fuel c env a.id
               return (libApp1 "js.lib.setFrom" (toVal ae ash), .val)
-            | "Error", _ | "TypeError", _ | "RangeError", _ | "SyntaxError", _ =>
+            | "Error", _ | "TypeError", _ | "RangeError", _ | "SyntaxError", _ | "ReferenceError", _ | "EvalError", _ | "URIError", _ =>
               match args with
               | [] => return (errV (strLitE (asciiUnits name)) (strLitE #[]), .val)
               | [a] =>
@@ -2682,6 +2714,21 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
             if m.kind == "SpreadElement" then
               match valueKids t m.id with
               | [x] =>
+                if (collView c x).isNone && protoIterable t x then
+                  -- an iterable read through the protocol (a generator, a user iterable): its values, then spread as an array
+                  nodeValue x fun envV srcE => do
+                    markHeap
+                    markThrows
+                    let hv ← heapVar envV
+                    checkThenRes c envV (libApp2 "js.heap.itOpen" srcE hv) m.id fun envA => do
+                      let hvA ← heapVar envA
+                      checkThenRes c envA (libApp2 "js.heap.itCollect" (.var 0) hvA) m.id fun envB => do
+                        let hvB ← heapVar envB
+                        let some (ri, _) := lookupVar envB tmp | refuse "js.refused.internal-literal" m.id
+                        let envN : Env := (heapSym, Sh.heap) :: envB
+                        let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
+                        return .letE (libApp4 "js.heap.spreadInto" (.var ri) (.var 0) (intLit (-1)) hvB) bodyN
+                else
                 let (srcN, mode) : NodeRec × Int := (collView c x).getD (x, -1)
                 nodeValue srcN fun envV srcE => do
                   let hv ← heapVar envV
@@ -3027,6 +3074,9 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
               let src := 7000000 + d.id
               nullishSource c ini d.id
               bindValue fuel c env ini.id src (some .val) d.id fun env1 =>
+                if nm.kind == "ArrayBindingPattern" && c.heap && protoIterable t ini then
+                  iterToArr c env1 src nm d.id (fun env2 => bindPattern fuel c env2 nm src (fun env3 => declChain fuel c env3 rest k))
+                else
                 bindPattern fuel c env1 nm src (fun env2 => declChain fuel c env2 rest k)
             else refuse "js.refused.destructuring" d.id
           | _ => refuse "js.refused.declaration-shape" d.id
@@ -4597,7 +4647,16 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
         | none =>
           match target.super?.bind c.cls.get? with
           | some s => initChainK fuel c env s argSyms node (fun envB => fieldInitK fuel c envB target k)
-          | none => fieldInitK fuel c env target k
+          | none =>
+            if target.extendsError then do
+              -- an implicit constructor passes its arguments on to `Error`
+              let thisE ← slotE env thisSymV node
+              let msgE ← match argSyms.head? with | some s => slotE env s node | none => pure undefV
+              let hv ← heapVar env
+              markHeap
+              let body ← fieldInitK fuel c ((heapSym, Sh.heap) :: env) target k
+              return .letE (libApp3 "js.heap.errorInit" thisE msgE hv) body
+            else fieldInitK fuel c env target k
   termination_by structural fuel
 
 /-- The field initialisers of a class (and its parameter properties) run on `this`. -/
@@ -4657,7 +4716,19 @@ def superCallStmt (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (args : List 
   | fuel + 1 => do
         let some cur := JsClasses.enclosing c.t c.cls n.id | refuse "js.refused.super-keyword" n.id
         match cur.super?.bind c.cls.get? with
-        | none => refuse "js.refused.super-builtin" n.id
+        | none =>
+          if cur.extendsError then
+            if args.length > 1 then refuse "js.refused.error-options" n.id
+            else
+              let syms := args.map fun a => 8200000 + a.id
+              effList fuel c env (args.zip syms) fun envA => do
+                let thisE ← slotE envA thisSymV n.id
+                let msgE ← match syms.head? with | some s => slotE envA s n.id | none => pure undefV
+                let hv ← heapVar envA
+                markHeap
+                let body ← fieldInitK fuel c ((heapSym, Sh.heap) :: envA) cur k
+                return .letE (libApp3 "js.heap.errorInit" thisE msgE hv) body
+          else refuse "js.refused.super-builtin" n.id
         | some sup =>
           let syms := args.map fun a => 8200000 + a.id
           effList fuel c env (args.zip syms) fun envA =>
@@ -4757,7 +4828,7 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   -- the constructor of a class that extends nothing initialises the fields (and parameter properties) first
   let withFields (envP : Env) : TM Expr :=
     match pre with
-    | some cls => if cls.super?.isNone then fieldInitK (fuelOf c.t) c' envP cls bodyK else bodyK envP
+    | some cls => if cls.super?.isNone && !cls.extendsError then fieldInitK (fuelOf c.t) c' envP cls bodyK else bodyK envP
     | none => bodyK envP
   let scanId := match pre with | some cls => cls.node.id | none => f.id
   let body ← bindCells c' env scanId fun envB => prologue (fuelOf c.t) c' envB params withFields
