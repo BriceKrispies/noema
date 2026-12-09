@@ -733,7 +733,9 @@ def mayThrowRead (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
 /-- A destructuring pattern of a source that may be nullish is refused: a destructuring read of `undefined` or `null` has
 V8's destructuring message, which is not modelled (the pattern's reads are plain reads). -/
 def nullishSource (c : Ctx) (src : NodeRec) (node : Nat) : TM Unit :=
-  if receiverNullableF (c.t.nodes.size + 1) c.t src then refuse "js.refused.destructure-of-nullish" node else pure ()
+  match c.t.typeOf? src with
+  | some ty => if typeMayBeNullish ty then refuse "js.refused.destructure-of-nullish" node else pure ()
+  | none => pure ()
 
 /-- A call that may answer a thrown completion: a call of a function of the program that may throw, or `reduce` on an
 array (a TypeError on an empty array without an initial value). The caller checks the completion. -/
@@ -773,8 +775,23 @@ def operandNodes (t : Tree) (n : NodeRec) : List NodeRec :=
   if n.kind == "TemplateExpression" then (t.children n.id).flatMap fun sp => (t.children sp.id).take 1
   else (valueKids t n.id).flatMap fun a => if a.kind == "SpreadElement" then valueKids t a.id else [a]
 
+/-- An element read `o[k]` whose receiver may be nullish (and is not a constant table or an enum, which are read without
+the receiver): reading it throws a TypeError, as a property read does. -/
+def mayThrowElem (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  let t := c.t
+  n.kind == "ElementAccessExpression" &&
+    (match valueKids t n.id with
+     | [o, _] =>
+       !(o.kind == "Identifier" && (lookupVar env o.sym).isNone &&
+          ((declOf c o).any fun d =>
+            d.kind == "EnumDeclaration" ||
+              (d.kind == "VariableDeclaration" && (valueKids t d.id).any (·.kind == "ObjectLiteralExpression")))) &&
+       receiverNullableF (t.nodes.size + 1) t o
+     | _ => false)
+
 /-- A node that a plain expression cannot hold: it may answer a thrown completion, which must be checked where it is. -/
-def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool := mayThrowCall c env n || mayThrowRead c env n
+def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n
 
 /-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
 threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
@@ -1335,6 +1352,8 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
             let (ke, ksh) ← expr fuel c env k.id
             return (tableLookup entries (toVal ke ksh), .val)
           | none =>
+            -- a read of a nullish receiver is a thrown completion: only the sequenced translation (`elemEff`) checks it
+            if mayThrowElem c env n then refuse "js.refused.nullable-read-position" n.id
             let (oe, osh) ← expr fuel c env o.id
             let (ke, ksh) ← expr fuel c env k.id
             if c.heap then return (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar env), .val)
@@ -2526,6 +2545,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
           | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
           | "ConditionalExpression" => condEff fuel c env n dest k
+          | "ElementAccessExpression" => elemEff fuel c env n dest k
           | _ => genEff fuel c env n dest k
   termination_by structural fuel
 
@@ -2608,6 +2628,30 @@ def getEffV (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
         | _ => refuse "js.refused.effect-position" n.id
+  termination_by structural fuel
+
+/-- `o[k]` with an operand that has an effect or a thrown completion, or a receiver that may be nullish: the operands are
+evaluated in order; a nullish receiver is then a TypeError (its key is the property name, as V8 writes it); the element
+is read as `expr` reads it over the operands already bound. -/
+def elemEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        match valueKids c.t n.id with
+        | [o, key] =>
+          let ops := [o, key].filter fun a => needsEff c env a.id
+          effList fuel c env (ops.map fun a => (a, preSlot a.id)) fun envA => do
+            let rest (envB : Env) : TM Expr := do
+              let (e, sh) ← expr fuel c envB n.id
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (toVal e sh) body
+            if mayThrowElem c env n then do
+              markThrows
+              let (oe, osh) ← expr fuel c envA o.id
+              let (ke, ksh) ← expr fuel c envA key.id
+              checkThen c envA (libApp2 "js.lib.checkNullish" (toVal oe osh) (libApp1 "js.lib.propKey" (toVal ke ksh))) n.id rest
+            else rest envA
+        | _ => refuse "js.refused.element-access-expression" n.id
   termination_by structural fuel
 
 /-- The expressions in order, each bound at its slot. -/
