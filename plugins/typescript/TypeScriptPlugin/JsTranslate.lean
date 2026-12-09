@@ -45,7 +45,13 @@ are the same heap object. A class of the program is a table entry: its prototype
 accessors are fixed objects of the starting heap, `new C(args)` is the class's constructor definition, a method call is the
 property's function object applied through `js.heap.invoke`, and effects in expression position (`new`, method and accessor
 calls, `&&`, `||`, `??`, `?:` with an effect on a side) are sequenced with the heap by `effExpr`. Closures and function
-values stay refused by name (`js.refused.function-value`).
+values are closures (WG-6620): an arrow function or function expression that is not translated inline is a function object
+on the heap holding the number of its lifted definition (`closure:<node>`, see `translateClosure`) and the values it
+captured; a captured variable that is assigned lives in a heap cell (`Sh.cell`) that the closure shares; a call of a
+function value, and an array method given one, goes through `js.heap.invoke`. A function that makes a closure or calls a
+function value threads the heap (`needsHeapClosure`). The boundary with functions that do not thread the heap converts:
+object arguments are read as values (`js.heap.demote`), objects such a function answers get identities
+(`js.heap.promoteDeep`).
 
 Completions (D9): a `throw` is the value `js.Value.throw` returned in place of the function's result; the call sites of
 a function that may throw, and every `await`, check for it at statement level and propagate it or jump to the `catch`
