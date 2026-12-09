@@ -1,0 +1,2 @@
+t01	src/iter.ts:countStrings	num:4000000000000000
+t02	src/iter.ts:computedName	num:4008000000000000
