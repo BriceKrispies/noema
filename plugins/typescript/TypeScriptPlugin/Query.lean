@@ -90,12 +90,17 @@ def File.chain (f : File) (i : Nat) : List String := Id.run do
 
 def File.fns (f : File) : Array Fn := Id.run do
   let mut out : Array Fn := #[]
+  let mut seen : Std.HashMap String Nat := {}
   for i in [0:f.ns.size] do
     match f.nameOf i with
     | some (n, true) =>
       let nm := (f.kids i).find? fun c => ["identifier", "property_identifier", "type_identifier"].contains (f.node c).kind
       let nn := match nm with | some c => f.node c | none => f.node i
-      out := out.push ⟨f.path ++ ":" ++ ".".intercalate (f.chain i), f.path, i, n, nn.sl, nn.sc⟩
+      -- anonymous callbacks add no name, so one chain can occur twice in a file: later ones get `#n`
+      let base := f.path ++ ":" ++ ".".intercalate (f.chain i)
+      let k := seen.getD base 0 + 1
+      seen := seen.insert base k
+      out := out.push ⟨if k == 1 then base else s!"{base}#{k}", f.path, i, n, nn.sl, nn.sc⟩
     | _ => pure ()
   return out
 
@@ -178,6 +183,8 @@ structure Checker where
   byStart : Std.HashMap (Nat × Nat) Nat := {}
   calls : Std.HashMap (Nat × Nat × Nat) Nat := {}
   imports : Std.HashMap (Nat × Nat) String := {}
+  /-- per file, its `export ... from` declarations: `(exported, local)` names, or `none` for `export *`, and the target file -/
+  reexports : Std.HashMap String (Array (Option (String × String) × String)) := {}
 
 def jsStr (u : Export.JsStr) : String := String.ofList (u.toList.map fun x => Char.ofNat x.toNat)
 
@@ -198,7 +205,34 @@ def Checker.ofDoc (d : Export.Doc) (prefix_ : String) : Checker := Id.run do
       match (i.target.drop 1).toString.toNat? with
       | some t => c := { c with imports := c.imports.insert (i.file, i.node) (c.filePath.getD t "") }
       | none => pure ()
+  let kindOf (i : Nat) : String := (c.nodes.get? i).map (·.kind) |>.getD ""
+  let kidsOf (i : Nat) : Array Nat := c.kids.getD i #[]
+  let symName (i : Nat) : String := ((c.nodes.get? i).bind fun n => c.syms.get? n.sym).map (·.1) |>.getD ""
+  for i in d.imports do
+    let some tp := c.imports.get? (i.file, i.node) | continue
+    let some fp := c.filePath.get? i.file | continue
+    if tp.isEmpty || kindOf i.node != "ExportDeclaration" then continue
+    let entries : Array (Option (String × String) × String) :=
+      match (kidsOf i.node).find? (kindOf · == "NamedExports") with
+      | some ne => (kidsOf ne).filterMap fun s =>
+          match ((kidsOf s).filter (kindOf · == "Identifier")).toList with
+          | [a] => some (some (symName a, symName a), tp)
+          | [a, b] => some (some (symName b, symName a), tp)
+          | _ => none
+      | none => if (kidsOf i.node).any (kindOf · == "NamespaceExport") then #[] else #[(none, tp)]
+    c := { c with reexports := c.reexports.insert fp (c.reexports.getD fp #[] ++ entries) }
   return c
+
+/-- The function construct a file exports under `nm`, following `export ... from` chains (barrel files). -/
+def Checker.exported (c : Checker) (fns : Array Fn) (tp nm : String) : Nat → Option Fn
+  | 0 => none
+  | fuel + 1 =>
+    match fns.find? fun x => x.key == tp ++ ":" ++ nm with
+    | some x => some x
+    | none => (c.reexports.getD tp #[]).findSome? fun (e, t) =>
+        match e with
+        | some (exp, loc) => if exp == nm then c.exported fns t loc fuel else none
+        | none => c.exported fns t nm fuel
 
 /-- What the checker says a call calls. -/
 inductive Res where
@@ -341,7 +375,7 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
               | some fi => ck.resolve fi (offs.getD n.bs 0) (offs.getD n.be 0)
             let target? : Option Fn := match r with
               | .decl dp nl nc _ => allFns.find? fun x => x.path == dp && x.nl == nl && x.nc == nc
-              | .imported tp nm => allFns.find? fun x => x.key == tp ++ ":" ++ nm
+              | .imported tp nm => ck.exported allFns tp nm 16
               | _ => none
             match r, target? with
             | _, some x => lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "checker-symbol" f.path n]
