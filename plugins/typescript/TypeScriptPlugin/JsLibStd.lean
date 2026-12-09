@@ -589,6 +589,13 @@ def unBool : DefDecl :=
 def unStr : DefDecl :=
   def1 vTy .bytes fun a => valueCase a [(4, 1, fun fs => (fst fs))] (failB .bytes "js.refused.shape-mismatch")
 
+/-- `slice` on a value receiver (WG-6632): a string slices as `s.slice(a, b)`; any other value is refused at run time,
+since its `slice` is not a string method. -/
+def sliceV : DefDecl :=
+  def3 vTy .f64 .f64 vTy fun v a b =>
+    valueCase v [(4, 1, fun fs => conB valueId 4 [call3 "js.lib.slice" (fst fs) a b])]
+      (failB vTy "js.refused.slice-receiver")
+
 /-- Whether a value is the thrown-completion marker. -/
 def isThrown : DefDecl :=
   def1 vTy .bool fun a => ieq (call1 "js.lib.tag" a) (il 9)
@@ -688,7 +695,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.intDigits", intDigits), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
     ("js.lib.isInteger", isIntegerNum), ("js.lib.isFinite", isFiniteNum), ("js.lib.isNaN", isNaNNum),
     ("js.lib.bytesEqFrom", bytesEqFrom), ("js.lib.bytesEq", bytesEq), ("js.lib.repeatTo", repeatTo),
-    ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr),
+    ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr), ("js.lib.sliceV", sliceV),
     ("js.lib.matchAt", matchAt), ("js.lib.indexFrom", indexFrom), ("js.lib.strIncludes", strIncludes),
     ("js.lib.startsWith", strStartsWith), ("js.lib.endsWith", strEndsWith), ("js.lib.splitFrom", splitFrom),
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
