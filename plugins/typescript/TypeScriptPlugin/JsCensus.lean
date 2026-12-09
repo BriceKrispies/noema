@@ -150,11 +150,20 @@ def memberConstructs (tb : JsClasses.Table) : List Construct :=
     (cls.members.filter (·.kind != .field)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
       (match cls.ctor with | some ct => [({ key := cls.key ++ "#init", node := ct } : Construct)] | none => [])
 
+/-- The closures of the program (arrow functions and function expressions) as constructs: each is lifted to a definition
+taking its captured values, its parameters and the heap, and called through `js.heap.invoke`. -/
+def closureConstructs (t : Tree) : List Construct :=
+  t.nodes.toList.filterMap fun n => if isClosureNode n then some ({ key := closureKey n, node := n } : Construct) else none
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
   let t := c.t
   match cn.node.kind with
   | "FunctionDeclaration" => translateFn c cn.node
+  | "ArrowFunction" | "FunctionExpression" =>
+    match (translateClosure { c with heap := true } cn.node).run {} with
+    | .ok (d, fl) => if fl.host then .error ⟨"js.refused.closure-host-effect", cn.node.id⟩ else .ok (d, fl)
+    | .error e => .error e
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
     if kids.any (fun k => k.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
@@ -187,13 +196,13 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
 def effOf (fl : Flags) : List EffId := if fl.host then [hostEff] else []
 
 /-- One round of the translation of every construct, given what the previous round learned about the functions. -/
-def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (info : Std.HashMap Nat (Callee × Flags))
+def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
     : List (Construct × Except Refusal (DefDecl × Flags)) :=
   let decls := declIndex t
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
   cs.map fun cn =>
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
-    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb }
+    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed }
     (cn, translateConstruct c cn)
 
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
@@ -213,12 +222,12 @@ def constsOf (t : Tree) : List (NodeRec × String × Except Refusal (DefDecl × 
     (acc.1 ++ [(p.1, p.2, r)], m')) ([], {})).1
 
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
-def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) : List (Construct × Except Refusal DefDecl) :=
+def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : List (Construct × Except Refusal DefDecl) :=
   let init : Std.HashMap Nat (Callee × Flags) :=
     cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
   let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
       : List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) :=
-    let rs := round t cs consts tb info
+    let rs := round t cs consts tb boxed info
     match fuel with
     | 0 => (rs, info)
     | fuel + 1 =>
@@ -344,14 +353,18 @@ def run (t : Tree) : Run :=
     | .error _ => none
   let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
   let tb := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node))
-  let rows0 := fixpoint t (constructs t ++ memberConstructs tb) infos tb
+  let rows0 := fixpoint t (constructs t ++ memberConstructs tb ++ closureConstructs t) infos tb (boxedSyms t)
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
     let outcomeOf (key : String) : Except String (DefId × Nat) :=
       match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
       | some (_, .error e) => .error e.name
       | none => .error "js.refused.not-callable"
-    if !tb.anyUsable then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
+    let cl : List (Nat × Except String (DefId × Nat)) :=
+      rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+        if isClosureNode p.1.node then some (p.1.node.id, outcomeOf p.1.key) else none
+    if !tb.anyUsable && cl.isEmpty then []
+    else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
@@ -473,7 +486,7 @@ def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
   let owners : Std.HashMap Nat Verdict :=
     r.constRows.foldl (fun (m : Std.HashMap Nat Verdict) (p : NodeRec × Except Refusal Unit) => m.insert p.1.id (outcome t p.2))
       (r.rows.foldl (fun (m : Std.HashMap Nat Verdict) (p : Construct × Except Refusal DefDecl) =>
-        m.insert p.1.node.id (outcome t p.2)) {})
+        if isClosureNode p.1.node then m else m.insert p.1.node.id (outcome t p.2)) {})
   t.nodes.foldl (fun (m : Std.HashMap Nat Verdict) (n : NodeRec) =>
     let parentKind := ((t.node? n.parent).map (·.kind)).getD ""
     let v : Verdict :=
@@ -492,15 +505,18 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let refusedNames := t.nodes.toList.filterMap fun n => if (verdictOf n).cls == .refused then some (verdictOf n).name else none
   let nodeLines := (countsSorted refusedNames).map fun (p : String × Nat) => s!"NAME {p.2} {p.1}"
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
-  let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => none | .error e => some (e.name))
+  let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) =>
+    match p.2 with | .ok _ => none | .error e => if isClosureNode p.1.node then none else some (e.name))
   let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
   let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
   let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
     (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length
   let fns := rows.filter isFn
   let clss := rows.filter isCls
-  let mems := rows.filter fun p => !isFn p && !isCls p
-  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fns.length} translated={okc fns} refused={fns.length - okc fns} classes={clss.length} classes-translated={okc clss} classes-refused={clss.length - okc clss} members={mems.length} members-translated={okc mems} members-refused={mems.length - okc mems}"
+  let isClo (p : Construct × Except Refusal DefDecl) : Bool := isClosureNode p.1.node
+  let mems := rows.filter fun p => !isFn p && !isCls p && !isClo p
+  let clos := rows.filter isClo
+  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fns.length} translated={okc fns} refused={fns.length - okc fns} classes={clss.length} classes-translated={okc clss} classes-refused={clss.length - okc clss} members={mems.length} members-translated={okc mems} members-refused={mems.length - okc mems} closures={clos.length} closures-translated={okc clos} closures-refused={clos.length - okc clos}"
   let classes := s!"NODES translated={nodeCls .translated} refused={nodeCls .refused} erased={nodeCls .erased} lexical={nodeCls .lexical}"
   let stop := (countsSorted refused).map fun (p : String × Nat) => s!"STOP {p.2} {p.1}"
   let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>

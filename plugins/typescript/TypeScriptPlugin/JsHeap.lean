@@ -600,6 +600,87 @@ def toArrDef : DefDecl :=
     refCase v (fun _ => arrVB (callN "js.heap.toArrGo"
       [v, il 0, ftoIntB (call2 "js.heap.iterLen" v h), h, arrEmptyB vTy])) v)
 
+/-! ### Closures and cells -/
+
+def codeKey : B := strLit "%code"
+def envKey : B := strLit "%env"
+
+/-- A closure: a function object (class 2) holding the number of its definition and the array of the values it
+captured. Answers its reference. -/
+def allocClosureDef : DefDecl :=
+  defN [.f64, vTy, heapTy] resTy (args3 fun code env h =>
+    caseB h [(1, fun hs =>
+      resB (refVB (arrLenB objTy (fld hs 0)))
+        (heapB (arrPushB objTy (fld hs 0)
+          (objB (il 2) (refVB (il objectProtoIndex)) bTrue
+            (arrPushB slotTy (arrPushB slotTy emptySlots (slotB codeKey (dataPd (numVB code) bFalse bFalse bFalse)))
+              (slotB envKey (dataPd env bFalse bFalse bFalse)))))))])
+
+/-- The number of the definition of a closure object, or -1 for any other object. -/
+def closureCodeDef : DefDecl :=
+  defN [.int, heapTy] .int (args2 fun id h =>
+    valueCase (pdField (callN "js.heap.getOwn" [id, codeKey, h]) 1) [(3, 1, fun f => ftoIntB (fst f))] (il (-1)))
+
+/-- The captured values of a closure object. -/
+def closureEnvDef : DefDecl :=
+  defN [.int, heapTy] vTy (args2 fun id h => pdField (callN "js.heap.getOwn" [id, envKey, h]) 1)
+
+/-- A heap cell: an ordinary object with one slot, the value of a captured variable that is assigned. -/
+def newCellDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    caseB h [(1, fun hs =>
+      resB (refVB (arrLenB objTy (fld hs 0)))
+        (heapB (arrPushB objTy (fld hs 0)
+          (objB (il 0) (refVB (il objectProtoIndex)) bTrue
+            (arrPushB slotTy emptySlots (slotB (strLit "v") (dataPd v bTrue bTrue bTrue)))))))])
+
+/-! ### Array methods taking a function value -/
+
+def pack2 (a b : B) : B := arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) a) b)
+def pack3 (a b c : B) : B := arrVB (arrPushB vTy (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) a) b) c)
+
+/-- The common loop of `map`, `filter` and `forEach`: over elements `i` to `n` of `src`, call `f(element, index)`; a thrown
+completion stops it and is the answer; `step acc element result` is the next accumulator; `done acc h` the answer. -/
+def hofLoop (name : String) (step : B → B → B → B) (fin : B → B → B) : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy, .array vTy] resTy (fun
+    | [src, f, i, n, h, acc] =>
+      iteB (ile n i) (fin acc h)
+        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+          resCase (callN "js.heap.invoke" [f, undefB, pack2 el (numVB (fofIntB i)), h]) fun v h2 =>
+            iteB (call1 "js.lib.isThrown" v) (resB v h2)
+              (callN name [src, f, iadd i (il 1), n, h2, step acc el v]))
+    | _ => failB resTy "js.refused.internal-arity")
+
+def mapGoDef : DefDecl := hofLoop "js.heap.mapGo" (fun acc _ v => arrPushB vTy acc v) (fun acc h => resB (arrVB acc) h)
+def filterGoDef : DefDecl :=
+  hofLoop "js.heap.filterGo" (fun acc el v => iteB (call1 "js.lib.truthyVal" v) (arrPushB vTy acc el) acc) (fun acc h => resB (arrVB acc) h)
+def forEachGoDef : DefDecl := hofLoop "js.heap.forEachGo" (fun acc _ _ => acc) (fun _ h => resB undefB h)
+
+/-- A loop of one of the three, then (for `map` and `filter`) the answer given an identity on the heap. -/
+def hofEntry (go : String) (promote : Bool) : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src f h =>
+    resCase (callN go [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, arrEmptyB vTy]) fun v h2 =>
+      iteB (call1 "js.lib.isThrown" v) (resB v h2) (if promote then callN "js.heap.promote" [v, h2] else resB v h2))
+
+def mapFDef : DefDecl := hofEntry "js.heap.mapGo" true
+def filterFDef : DefDecl := hofEntry "js.heap.filterGo" true
+def forEachFDef : DefDecl := hofEntry "js.heap.forEachGo" false
+
+/-- `reduce(f, init)`: the accumulator is a value. -/
+def reduceGoDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy, vTy] resTy (fun
+    | [src, f, i, n, h, acc] =>
+      iteB (ile n i) (resB acc h)
+        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+          resCase (callN "js.heap.invoke" [f, undefB, pack3 acc el (numVB (fofIntB i)), h]) fun v h2 =>
+            iteB (call1 "js.lib.isThrown" v) (resB v h2)
+              (callN "js.heap.reduceGo" [src, f, iadd i (il 1), n, h2, v]))
+    | _ => failB resTy "js.refused.internal-arity")
+
+def reduceFDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src f init h =>
+    callN "js.heap.reduceGo" [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, init])
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -648,7 +729,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
