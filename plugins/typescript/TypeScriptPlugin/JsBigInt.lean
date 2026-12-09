@@ -125,16 +125,28 @@ def numOp (op x y : B) : B :=
       (iteB (ieq op (il 2)) (fbin .mul x y)
         (iteB (ieq op (il 3)) (fbin .div x y)
           (iteB (ieq op (il 4)) (call2 "js.lib.fmod" x y)
-            (failB .f64 "js.refused.binary-operator")))))
+            (iteB (ieq op (il 5)) (call2 "js.lib.powExact" x y)
+              (failB .f64 "js.refused.binary-operator"))))))
 
-/-- A BigInt with another operand that is not one: a TypeError in JavaScript, a named refusal here. -/
-def mixFail : B := failB valueTy "js.refused.bigint-mix"
+/-- A JavaScript error value, thrown: `throw new name(msg)` as the `js.Value` of a thrown completion (constructor 9 over an
+error, constructor 8, with the name and the message as byte strings). -/
+def throwErr (name msg : String) : B :=
+  conB valueId 9 [conB valueId 8 [litB (.bytes (JsNum.unitsLE (name.toList.map (fun c => UInt16.ofNat c.toNat)).toArray)),
+    litB (.bytes (JsNum.unitsLE (msg.toList.map (fun c => UInt16.ofNat c.toNat)).toArray))]]
 
-/-- `a op b` on two values for the operators `+ - * / %  **` (`op` 0 to 5, as `bigOp`). -/
+/-- A BigInt with another operand that is not one: a TypeError, as in JavaScript (V8's message). -/
+def mixFail : B := throwErr "TypeError" "Cannot mix BigInt and other types, use explicit conversions"
+
+/-- `a op b` on two values for the operators `+ - * / %  **` (`op` 0 to 5, as `bigOp`). A BigInt division or remainder by
+zero is a RangeError (`Division by zero`), thrown as a completion. -/
 def arithDef : DefDecl :=
   def3 .int valueTy valueTy valueTy fun op a b =>
     iteB (isBigB a)
-      (iteB (isBigB b) (bigVB (call3 "js.lib.bigOp" op (unBigB a) (unBigB b))) mixFail)
+      (iteB (isBigB b)
+        (iteB (band (bor (ieq op (il 3)) (ieq op (il 4))) (ieq (unBigB b) (il 0)))
+          (throwErr "RangeError" "Division by zero")
+          (bigVB (call3 "js.lib.bigOp" op (unBigB a) (unBigB b))))
+        mixFail)
       (iteB (isBigB b) mixFail
         (numVB (numOp op (call1 "js.lib.toNumber" a) (call1 "js.lib.toNumber" b))))
 
