@@ -3164,7 +3164,7 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
         else
           let bop := match opKind with
             | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
-            | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
+            | "SlashEqualsToken" => "SlashToken" | "PlusPlus" => "PlusToken" | "MinusMinus" => "MinusToken" | _ => "PercentToken"
           -- the read of the compound target on a receiver that may be nullish is refused (its TypeError is a completion not modelled here)
           if receiverNullableF (c.t.nodes.size + 1) c.t o then refuse "js.refused.compound-on-nullable" e.id
           let (oe, osh) ← expr fuel c env o.id
@@ -3175,9 +3175,14 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
             | some kk => do
               let (ke, ksh) ← expr fuel c env kk.id
               pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
-          let (re, rsh) ← expr fuel c env r.id
-          let (ne, nsh) ← binary bop curE .val re rsh e.id
-          finishWrite env (toVal ne nsh)
+          if opKind == "PlusPlus" || opKind == "MinusMinus" then
+            -- `o.k++` / `o.k--` as a statement (the old value is discarded): ToNumber of the read, then plus or minus one
+            let (ne, nsh) ← binary bop (← toNum curE .val e.id) .num fOne .num e.id
+            finishWrite env (toVal ne nsh)
+          else do
+            let (re, rsh) ← expr fuel c env r.id
+            let (ne, nsh) ← binary bop curE .val re rsh e.id
+            finishWrite env (toVal ne nsh)
   termination_by structural fuel
 
 /-- Bind the value of an expression to a name; a literal of a function that threads the heap is allocated. -/
@@ -3678,6 +3683,9 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
                 let ce ← coerce ne .num sh e.id
                 return .letE ce (← k ((x.sym, sh) :: env))
               | none => refuse "js.refused.module-mutation" e.id
+            else if c.heap && (isInc || isDec) && (x.kind == "PropertyAccessExpression" || x.kind == "ElementAccessExpression") then
+              -- a property of a heap object: the write of its value plus or minus one (`js.refused.increment` for the rest)
+              heapWrite fuel c env x x (if isInc then "PlusPlus" else "MinusMinus") x k
             else refuse "js.refused.increment" e.id
           | _ => refuse "js.refused.increment" e.id
         | "CallExpression" =>
@@ -5524,6 +5532,12 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
       | _ => false
     | "ForInStatement" => true
     | "DeleteExpression" => true
+    -- `o.k++` changes a property of an object in place
+    | "PostfixUnaryExpression" | "PrefixUnaryExpression" =>
+      (incKind t n).isSome &&
+        (match valueKids t n.id with
+         | [x] => x.kind == "PropertyAccessExpression" || x.kind == "ElementAccessExpression"
+         | _ => false)
     | _ => false
 
 /-- Whether a function body observes the identity of objects: a strict comparison of two operands the checker types as
