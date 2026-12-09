@@ -48,6 +48,10 @@ def arrReduce1 : DefDecl :=
         (arrFoldB vTy vTy (arrSliceB vTy xs (il 1) (isub (arrLenB vTy xs) (il 1))) (arrGetB vTy xs (il 0))
           (lam2 vTy vTy vTy fun acc el => app2B f acc el))
 
+/-- `x instanceof Array` for a value that is not statically an array: true for an array value. -/
+def isArrayV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue), (7, 1, fun _ => bTrue)] bFalse
+
 /-- Append a value to a raw array for `flat`: an array contributes its elements (one level), any other value itself. -/
 def flatAppend : DefDecl :=
   def2 (.array vTy) vTy (.array vTy) fun acc el =>
@@ -71,6 +75,6 @@ def arrFlatMap1 : DefDecl :=
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI),
     ("js.lib.flatAppend", flatAppend),
-    ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1) ]
+    ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
 
 end TypeScriptPlugin.JsArrays
