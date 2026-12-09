@@ -2867,10 +2867,13 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else refuse "js.refused.function-value" f.id
           | "reduce", [f] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
-              let cb ← callback fuel c env f 2
+              -- a callback of three parameters also takes the element's index (`js.lib.arrReduce1I`)
+              let ar := if ((t.children f.id).filter (·.kind == "Parameter")).length ≥ 3 then 3 else 2
+              let cb ← callback fuel c env f ar
               -- on an empty array the call throws a TypeError (a thrown completion): the statement that holds it checks
               markThrows
-              return { e := libApp2 "js.lib.arrReduce1" (toVal re rsh) cb, sh := .val, needsCheck := true }
+              let lib := if ar == 3 then "js.lib.arrReduce1I" else "js.lib.arrReduce1"
+              return { e := libApp2 lib (toVal re rsh) cb, sh := .val, needsCheck := true }
             else refuse "js.refused.function-value" f.id
           | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
           | "flatMap", [f] =>
