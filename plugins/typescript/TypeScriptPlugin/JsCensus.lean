@@ -192,7 +192,7 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
   | "FunctionDeclaration" => translateFn c cn.node
   | "ArrowFunction" | "FunctionExpression" =>
     match (translateClosure { c with heap := true } cn.node).run {} with
-    | .ok (d, fl) => if fl.host then .error ⟨"js.refused.closure-host-effect", cn.node.id⟩ else .ok (d, fl)
+    | .ok (d, fl) => .ok (d, fl)
     | .error e => .error e
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
@@ -214,7 +214,7 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
     if isObjMember t cn.node then
       -- a method or an accessor of an object literal: a closure of the literal
       match (translateClosure { c with heap := true } cn.node).run {} with
-      | .ok (d, fl) => if fl.host then .error ⟨"js.refused.closure-host-effect", cn.node.id⟩ else .ok (d, fl)
+      | .ok (d, fl) => .ok (d, fl)
       | .error e => .error e
     else
     if moduleStmtKinds.contains k && (t.node? cn.node.parent).any (·.kind == "SourceFile") then
@@ -231,7 +231,7 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
           if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).run {}
           else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
         match r with
-        | .ok (d, fl) => if fl.host then .error ⟨"js.refused.member-host-effect", cn.node.id⟩ else .ok (d, fl)
+        | .ok (d, fl) => .ok (d, fl)
         | .error e => .error e
     | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
 
@@ -243,11 +243,12 @@ def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) 
     : List (Construct × Except Refusal (DefDecl × Flags)) :=
   let decls := declIndex t
   let hb := JsHost.Boundary.of t
+  let reach := JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
   cs.map fun cn =>
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
-                     hostB := hb }
+                     hostB := hb, reach := reach }
     (cn, translateConstruct c cn)
 
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
@@ -504,6 +505,9 @@ def run (t : Tree) : Run :=
       reach := reachMap }
   let rows0 := fixpoint t (constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits) infos tb (boxedSyms t)
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
+    let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
+      match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
+    let isHostDef (d : DefId) : Bool := hostDefs.contains d
     let outcomeOf (key : String) : Except String (DefId × Nat) :=
       match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
@@ -578,7 +582,8 @@ def run (t : Tree) : Run :=
         if ps.isEmpty then none
         else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
       [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
-       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)] ++ modEvals
+       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
+       ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef)] ++ modEvals
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
@@ -764,5 +769,6 @@ end TypeScriptPlugin.JsCensus
 -- Every library definition is closed under the library program: each name it uses is defined (WG-6628). A library
 -- definition that calls a missing one fails the build, as the typing guard in JsTranslate does for the types.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsHost.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsHost.defs ++
+      TypeScriptPlugin.JsHost.liftHost TypeScriptPlugin.JsTranslate.libraryDefs TypeScriptPlugin.JsHost.hofSeeds).filter
       fun p => !(TypeScriptPlugin.JsCensus.missingDefsOf (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty).isEmpty
