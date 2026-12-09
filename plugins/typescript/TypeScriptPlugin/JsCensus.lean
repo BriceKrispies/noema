@@ -118,7 +118,24 @@ def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
         -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
         || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
 
-/-- The module constants: variable declarations of a top-level `const` statement with an initializer. -/
+/-- The names of the namespaces around a node (outermost first, joined by `.`), when every enclosing declaration up to the
+source file is a namespace; `none` when something else (a function, a class) encloses it. -/
+def nsPathF : Nat → Tree → Nat → Option String
+  | 0, _, _ => none
+  | fuel + 1, t, id =>
+    match t.node? id with
+    | none => none
+    | some n =>
+      if n.kind == "SourceFile" then some ""
+      else if n.kind == "ModuleBlock" then nsPathF fuel t n.parent
+      else if n.kind == "ModuleDeclaration" then
+        match nsPathF fuel t n.parent, (t.children n.id).find? (·.kind == "Identifier") with
+        | some outer, some nm => some (outer ++ t.symName nm.sym ++ ".")
+        | _, _ => none
+      else none
+
+/-- The module constants: variable declarations of a top-level `const` statement with an initializer, or of one directly in
+a namespace (its key is qualified by the namespaces around it). -/
 def moduleConsts (t : Tree) : List (NodeRec × String) :=
   t.nodes.toList.filterMap fun n =>
     if n.kind == "VariableDeclaration" then
@@ -126,11 +143,11 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
       | some dl =>
         match t.node? dl.parent with
         | some st =>
-          match t.node? st.parent with
-          | some sf =>
-            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && sf.kind == "SourceFile" && dl.flags % 4 == 2 then
+          match nsPathF t.nodes.size t st.parent with
+          | some ns =>
+            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && dl.flags % 4 == 2 then
               match t.nameSym? n.id with
-              | some sym => some (n, t.fileName n.file ++ ":" ++ t.symName sym)
+              | some sym => some (n, t.fileName n.file ++ ":" ++ ns ++ t.symName sym)
               | none => none
             else none
           | none => none

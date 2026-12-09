@@ -1726,6 +1726,9 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               -- a member of a namespace import: the member's symbol is the export's binding
               if optional then refuse "js.refused.namespace-object" n.id
               else identExpr c env m
+            else if d.kind == "ModuleDeclaration" && !optional then
+              -- a member of a namespace: the member's symbol is the export's binding
+              identExpr c env m
             else if d.kind == "EnumDeclaration" then
               let ents ← enumEntries t (t.nodes.size + 1) ((t.children d.id).filter (·.kind == "EnumMember")) []
               match ents.find? (·.1 == name) with
