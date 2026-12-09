@@ -367,6 +367,10 @@ models are "written once per language".
 completion values; handler-based throw. Recommendation: completion values, which need no kernel change.
 VISION: not settled.
 
+Status (WG-6633): the completion model applies in expression position as well. A may-throw call or read of a nullable
+receiver is sequenced with its expression and checked where it stands, in evaluation order; see
+`plugins/typescript/FORMAT.md`, "Completions in expression position".
+
 **D10. String representation (js-layer3-b 4.2, js-layer3-a 2.3, js-layer3-c 2.3).** Options: `Ty.bytes` UTF-16LE;
 an array of `u16` values. Recommendation: `Ty.bytes` (D5). VISION: as D5.
 
