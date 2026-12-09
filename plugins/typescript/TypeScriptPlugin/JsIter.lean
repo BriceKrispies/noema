@@ -188,7 +188,7 @@ def itOpenDef : DefDecl :=
       (fun id =>
         letB (classOf (objAt id h)) fun cls =>
           iteB (bor (ieq cls (il genClass)) (ieq cls (il listClass))) (resB v h)
-            (iteB (ieq cls (il 1)) (callN "js.heap.listNew" [v, h])
+            (iteB (bor (ieq cls (il 1)) (ieq cls (il 9))) (callN "js.heap.listNew" [v, h])
               (iteB (bor (ieq cls (il 3)) (ieq cls (il 4)))
                 (failB resTy "js.refused.collection-iterator")
                 (thenB (callN "js.heap.get" [id, wkIterKey, v, invokeB, h]) fun f h1 =>
