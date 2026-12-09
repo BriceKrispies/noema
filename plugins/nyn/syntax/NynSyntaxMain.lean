@@ -6,6 +6,7 @@ import NynSyntax.Model
 import NynStore.Remap
 import NynStore.Model
 import NynStore.Link
+import NynStore.Data
 import NynStore.Layer2
 import NynPlugin.NmirObjects
 import NynPlugin.NMIR
@@ -47,6 +48,12 @@ structure Cfg where
   canonical : Bool := false
   lr : Nat := 12
   limit : Nat := 255
+  data : String := ""
+  roots : List String := []
+  binLimit : Nat := 16777216
+  look : String := ""
+  qpath : String := ""
+  objId : String := ""
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -64,6 +71,12 @@ def parseArgs : List String → Cfg → Cfg
   | "--lr" :: v :: r, c => parseArgs r { c with lr := v.toNat?.getD 12 }
   | "--limit" :: v :: r, c => parseArgs r { c with limit := v.toNat?.getD 255 }
   | "--canonical" :: r, c => parseArgs r { c with canonical := true }
+  | "--data" :: v :: r, c => parseArgs r { c with data := v }
+  | "--root" :: v :: r, c => parseArgs r { c with roots := c.roots ++ [v] }
+  | "--bin-limit" :: v :: r, c => parseArgs r { c with binLimit := v.toNat?.getD c.binLimit }
+  | "--look" :: v :: r, c => parseArgs r { c with look := v }
+  | "--path" :: v :: r, c => parseArgs r { c with qpath := v }
+  | "--id" :: v :: r, c => parseArgs r { c with objId := v }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
 
@@ -889,6 +902,274 @@ def snapshotCmd (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return 0
 
+/-! ## data inputs (WG-6645): the files the valley's programs read, held as objects and linked to the nyn items -/
+
+/-- One census row of `DATA-INPUTS.tsv` (`scripts/data-census.sh`). -/
+structure DataRow where
+  role : String
+  cls : String
+  fmt : String
+  readers : List String
+  root : String
+  rel : String
+  bytes : Nat
+  sha : String
+
+def dataRows (path : String) : IO (Array DataRow) := do
+  let text ← IO.FS.readFile path
+  let mut out : Array DataRow := #[]
+  for line in text.splitOn "\n" do
+    match ((line.splitOn "\r").headD "").splitOn "\t" with
+    | [role, cls, fmt, readers, root, rel, bytes, sha] =>
+      if role != "role" && bytes != "MISSING" then
+        out := out.push { role, cls, fmt, readers := (readers.splitOn ",").filter (· != "-"), root, rel,
+                          bytes := bytes.toNat?.getD 0, sha }
+    | _ => pure ()
+  return out
+
+def rootDirOf (c : Cfg) (root : String) : Option String :=
+  c.roots.findSome? fun r =>
+    match r.splitOn "=" with
+    | [n, d] => if n == root then some d else none
+    | _ => none
+
+/-- Literal index of the nyn census: literal -> item ids (one entry per occurrence), by full text and by basename; and
+file -> item ids of the whole file. -/
+def dataItemIndex (c : Cfg) (files : Array String) :
+    IO (Std.HashMap String (Array String) × Std.HashMap String (Array String) × Std.HashMap String (Array String)) := do
+  let mut lit : Std.HashMap String (Array String) := {}
+  let mut bas : Std.HashMap String (Array String) := {}
+  let mut fk : Std.HashMap String (Array String) := {}
+  let mut taken : Std.HashMap String Nat := {}
+  for f in files do
+    let b ← IO.FS.readBinFile (c.base ++ "/" ++ f)
+    let p := parse b
+    let mod := moduleOf f p
+    let (keys, t') := itemKeys mod p.items taken
+    taken := t'
+    for i in [0:p.items.size] do
+      let it := p.items[i]!
+      let iid := NynStore.itemId c.repo keys[i]!
+      fk := fk.insert f ((fk.getD f #[]).push iid)
+      for l in NynStore.stringLiterals (it.attached ++ it.core ++ it.trailing) do
+        lit := lit.insert l ((lit.getD l #[]).push iid)
+        bas := bas.insert (NynStore.dataBaseName l) ((bas.getD (NynStore.dataBaseName l) #[]).push iid)
+  return (lit, bas, fk)
+
+/-- Occurrence counts of each id in an array. -/
+def countsOf (a : Array String) : List (String × Nat) :=
+  a.foldl (fun (acc : List (String × Nat)) i =>
+    match acc.lookup i with
+    | some k => (i, k + 1) :: acc.filter (fun p => p.1 != i)
+    | none => (i, 1) :: acc) []
+
+/-- The links of one data row: rule 1 (a literal equal to its path), rule 2 (a literal with its file name), rule 4
+(every item of the entry file of a program that reads it).  Each entry is (item id, rule, count). -/
+def linkEntriesOf (lit bas fk : Std.HashMap String (Array String)) (row : DataRow) : List (String × Nat × Nat) :=
+  let r1 := (countsOf ((lit.getD row.rel #[]) ++ (lit.getD ("/" ++ row.rel) #[]))).map fun (i, k) => (i, 1, k)
+  let r2 := (countsOf (bas.getD (NynStore.dataBaseName row.rel) #[])).map fun (i, k) => (i, 2, k)
+  let r4 := row.readers.foldl (fun acc r =>
+    acc ++ ((fk.getD ("tools/" ++ r ++ "/src/main.nyn") #[]).toList.map fun i => (i, 4, 1))) []
+  r1 ++ r2 ++ r4
+
+/-- The objects of one data row and the class it was stored as. -/
+def rowObjects (dir : String) (row : DataRow) (binLimit : Nat) (es : List (String × Nat × Nat)) (reason : String) :
+    IO (Array (ObjId × SemObject) × String) := do
+  let path := dir ++ "/" ++ row.rel
+  let linkObj : ObjId × SemObject := (dataLinkId row.root row.rel, .value ⟨.adt tDLink [], dLink reason es⟩)
+  let textObj (b : ByteArray) (why : String) : ObjId × SemObject :=
+    (dataTextId row.root row.rel, .value ⟨.adt tText [], textD row.fmt why b⟩)
+  if row.cls == "bin" && row.bytes > binLimit then
+    return (#[(dataBlobId row.root row.rel, .value ⟨.adt tBlob [], blobD row.fmt row.bytes row.sha⟩), linkObj], "blob")
+  let b ← IO.FS.readBinFile path
+  if b.size != row.bytes then
+    throw (IO.userError s!"{row.rel}: {b.size} bytes, the census says {row.bytes}")
+  if row.cls == "json" then
+    match parseJsonFile b with
+    | .ok t =>
+      match jsonD row.rel b.size t with
+      | some dv =>
+        if printTreeOf t (b.size + 1) == some b then
+          return (#[(dataJsonId row.root row.rel, .value ⟨.adt tJson [], dv⟩), linkObj], "json")
+        else
+          return (#[textObj b "JSON tree does not print back to the file", linkObj], "text")
+      | none => return (#[textObj b "JSON tree is deeper than its size allows", linkObj], "text")
+    | .error e => return (#[textObj b s!"JSON does not parse: {e}", linkObj], "text")
+  if row.cls == "bin" then
+    if Noema.Hash.sha256HexBA b != row.sha then
+      throw (IO.userError s!"{row.rel}: sha256 differs from the census")
+    return (#[(dataBinId row.root row.rel, .value ⟨.adt tBin [], binD row.fmt b⟩), linkObj], "bin")
+  return (#[textObj b s!"not yet structured: no parser for {row.fmt} in Noema yet", linkObj], "text")
+
+def sendObjs (hooks : Rpc.Hooks) (st : Server) (n : Nat) (message : String) (objs : Array (ObjId × SemObject)) :
+    IO (Server × Nat × Option String) := do
+  let ops := objs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+  let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str message), ("ops", .arr ops)])
+  match r with
+  | .error e => return (st, n + 1, some e)
+  | .ok _ => return (st', n + 1, none)
+
+def dataCommit (c : Cfg) : IO UInt32 := do
+  let rows ← dataRows c.data
+  if rows.isEmpty then
+    IO.eprintln s!"data-commit: no rows in {c.data}"
+    return 1
+  let ce ← computeCensus c
+  let (lit, bas, fk) ← dataItemIndex c ce.files
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let msg := "WG-6645: data inputs as objects, linked to the nyn items that read them"
+  let mut st := sv0
+  let mut n := 1
+  let mut batch : Array (ObjId × SemObject) := dataTypeObjects.toArray
+  let mut batchBytes := 0
+  let mut counts : Std.HashMap String Nat := {}
+  let mut linked := 0
+  let mut unlinked : Array String := #[]
+  let mut srcBytes := 0
+  let mut rule1 := 0
+  let mut rule2 := 0
+  let mut rule4 := 0
+  for row in rows do
+    let some dir := rootDirOf c row.root | do
+      IO.eprintln s!"data-commit: no --root {row.root}=DIR"
+      Sqlite.close db
+      return 1
+    let es := linkEntriesOf lit bas fk row
+    let reason :=
+      if !es.isEmpty then ""
+      else if row.readers.isEmpty then "read by no program: the chain runs it or it is compared by hash"
+      else "no nyn item names the file, and the entry file of its readers is not in the census"
+    let (objs, kind) ← rowObjects dir row c.binLimit es reason
+    counts := counts.insert kind (counts.getD kind 0 + 1)
+    srcBytes := srcBytes + row.bytes
+    if es.isEmpty then unlinked := unlinked.push s!"{row.root}:{row.rel}\t{reason}"
+    else linked := linked + 1
+    if es.any (fun e => e.2.1 == 1) then rule1 := rule1 + 1
+    if es.any (fun e => e.2.1 == 2) then rule2 := rule2 + 1
+    if es.any (fun e => e.2.1 == 4) then rule4 := rule4 + 1
+    for o in objs do batch := batch.push o
+    batchBytes := batchBytes + row.bytes
+    if batchBytes ≥ 33554432 || batch.size ≥ 64 then
+      let (st', n', e) ← sendObjs hooks st n msg batch
+      n := n'
+      if let some m := e then
+        IO.eprintln s!"commit failed: {m}"
+        Sqlite.close db
+        return 1
+      st := st'
+      batch := #[]
+      batchBytes := 0
+  let (_, _, e) ← sendObjs hooks st n msg batch
+  if let some m := e then
+    IO.eprintln s!"commit failed: {m}"
+    Sqlite.close db
+    return 1
+  let mut summary := ""
+  for (k, v) in counts.toList do
+    summary := summary ++ s!" {k} {v}"
+  IO.println s!"data: {rows.size} files ({srcBytes} bytes), stored as:{summary}"
+  IO.println s!"links: {linked} of {rows.size} files linked; rule 1 (literal path) {rule1}, rule 2 (literal file name) {rule2}, rule 4 (entry file of a reader) {rule4}; unlinked {unlinked.size}"
+  unless c.out.isEmpty do
+    IO.FS.writeFile (c.out ++ "/data-unlinked.tsv") (String.intercalate "\n" unlinked.toList ++ "\n")
+  Sqlite.close db
+  return 0
+
+/-- Round trip of the data objects in the head revision: each file's bytes from its stored object. -/
+def checkRowData (path : String) (row : DataRow) (d : DataVal) : IO (Except String String) := do
+  if let some t := jsonTreeOf? d then
+    let s ← IO.FS.readBinFile path
+    return if printTreeOf t (d.size + 1) == some s then .ok "json" else .error "JSON tree prints differently"
+  match d with
+  | .con t 0 [_, _, .lit (.bytes b)] =>
+    if t != tText then return .error "not a data object"
+    let s ← IO.FS.readBinFile path
+    return if b == s then .ok "text" else .error "stored text differs"
+  | .con t 0 [_, .lit (.bytes b)] =>
+    if t != tBin then return .error "not a data object"
+    let s ← IO.FS.readBinFile path
+    return if b == s then .ok "bin" else .error "stored bytes differ"
+  | .con t 0 [_, sz, .lit (.str sha)] =>
+    -- a blob's bytes stay on disk: its size is checked here, its hash by `sha256sum -c` outside the sandbox
+    if t != tBlob then return .error "not a data object"
+    let size := sz |> Layer1.natOf? |>.getD 0
+    let real ← (System.FilePath.metadata path)
+    if real.byteSize.toNat != size then return .error s!"blob size {size} differs from the file"
+    return if sha == row.sha then .ok "blob" else .error "blob sha256 differs from the census"
+  | _ => return .error "not a data object"
+
+def dataPrint (c : Cfg) : IO UInt32 := do
+  let rows ← dataRows c.data
+  let (db, sv) ← openServer c.db
+  let objs ← match headSnapshot sv with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut m : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd => if id.startsWith "data." then m := m.insert id vd.val
+    | _ => pure ()
+  let mut ok : Std.HashMap String Nat := {}
+  let mut bad : Array String := #[]
+  let mut linksMissing := 0
+  for row in rows do
+    let some dir := rootDirOf c row.root | do
+      IO.eprintln s!"data-print: no --root {row.root}=DIR"
+      Sqlite.close db
+      return 1
+    let cands := [dataJsonId row.root row.rel, dataTextId row.root row.rel, dataBinId row.root row.rel, dataBlobId row.root row.rel]
+    match cands.findSome? (fun i => m.get? i |>.map fun d => (i, d)) with
+    | none => bad := bad.push s!"{row.rel}: no data object"
+    | some (_, d) =>
+      match ← checkRowData (dir ++ "/" ++ row.rel) row d with
+      | .ok k => ok := ok.insert k (ok.getD k 0 + 1)
+      | .error e => bad := bad.push s!"{row.rel}: {e}"
+    unless m.contains (dataLinkId row.root row.rel) do linksMissing := linksMissing + 1
+  let total := ok.fold (fun a _ v => a + v) 0
+  IO.println s!"print: {total} of {rows.size} data files identical to their stored objects ({ok.toList.map (fun (k, v) => s!"{k} {v}")}), links missing {linksMissing}, mismatches {bad.size}"
+  for x in bad.toList.take 30 do IO.println s!"  {x}"
+  Sqlite.close db
+  return if bad.isEmpty && linksMissing == 0 then 0 else 1
+
+/-- A structured value of a stored JSON file: by object id (`--id`) or by the look's `id` member (`--look`), at a
+dotted path of keys (`--path palette.foliage`). Prints one JSON line: the object, the path, the value's type and the
+value as JSON. -/
+def dataQuery (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let objs ← match headSnapshot sv with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut m : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd => if id.startsWith "data.json:" then m := m.insert id vd.val
+    | _ => pure ()
+  -- the tree with the size of the value that holds it (the fuel of its printing)
+  let hit : Option (String × JN × Nat) :=
+    if !c.objId.isEmpty then
+      (m.get? c.objId).bind fun d => (jsonTreeOf? d).map fun t => (c.objId, t, d.size + 1)
+    else m.toList.findSome? fun (id, d) =>
+      match jsonTreeOf? d with
+      | some t => if topIdOf? t == some c.look then some (id, t, d.size + 1) else none
+      | none => none
+  match hit with
+  | none =>
+    IO.eprintln "data-query: no such JSON object"
+    Sqlite.close db
+    return 1
+  | some (id, t, fuel) =>
+    let path := if c.qpath.isEmpty then [] else c.qpath.splitOn "."
+    match valueAtPath? t path with
+    | none =>
+      IO.eprintln s!"data-query: no value at {c.qpath} in {id}"
+      Sqlite.close db
+      return 1
+    | some v =>
+      let raw := (String.fromUTF8? ((printNodeF fuel ByteArray.empty v).getD ByteArray.empty |> wsStrip)).getD ""
+      IO.println ("{\"object\":\"" ++ id ++ "\",\"path\":\"" ++ c.qpath ++ "\",\"type\":\"" ++ kindWord v ++ "\",\"value\":" ++ raw ++ "}")
+      Sqlite.close db
+      return 0
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | "census" :: r => census (parseArgs r {})
@@ -896,6 +1177,9 @@ def main (args : List String) : IO UInt32 :=
   | "commit" :: r => commit (parseArgs r {})
   | "print" :: r => printBack (parseArgs r {})
   | "link" :: r => link (parseArgs r {})
+  | "data-commit" :: r => dataCommit (parseArgs r {})
+  | "data-print" :: r => dataPrint (parseArgs r {})
+  | "data-query" :: r => dataQuery (parseArgs r {})
   | "nmir-objects" :: r => nmirObjects (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
   | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg

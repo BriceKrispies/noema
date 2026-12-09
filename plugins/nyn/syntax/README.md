@@ -81,3 +81,37 @@ compares with the staged source.
   and have no NMIR function). 7,017 function items belong to files only the bake programs compile: no NMIR in Noema yet
   (WG-6470), so they carry no link.
 * Not covered here: the semantics of the programs (WG-6441..6443, WG-6470) and the data and asset inputs of the bake chain.
+
+## Data inputs (WG-6645)
+
+The files the valley's programs read at run time, held beside the sources: the scenes, cameras and floor table of the
+renderer, the art looks, the bake chain's textures and products (the export, the assets, the worlds with their paks)
+and the golden-1 inputs. The census is `DATA-INPUTS.tsv` (one row per file, from `scripts/data-census.sh`; the notes
+are in `CENSUS.md`).
+
+| class | held as | format named by |
+|---|---|---|
+| `json` | `data.Json`: the file's token tree, each leaf holding the whitespace before it | the file |
+| `text` | `data.Text`: exact bytes, the reason it is not structured | the census (`nyn.scene`, `nyn.ncam`, `nyn.names`, `tsv`, ...) |
+| `bin` | `data.Bin`: exact bytes | the census (`pak`, `f32-grid`, `jpeg`, `png`, ...) |
+| blob | `data.Blob`: size and sha256 of a file over the store limit (16 MiB, `--bin-limit`); its bytes stay on disk | the census |
+| link | `data.Link`: the nyn items that read the file, with the rule and the literal count | |
+
+Ids: `data.json:<root>:<rel>` and so on; `<root>` is a census name (`rho`, `nemora`, `target`, `inputs`, `plugin`), given
+on the command line with `--root NAME=DIR`, so no checkout path is stored.
+
+```
+scripts/data-census.sh > DATA-INPUTS.tsv
+scripts/rustmir-sandboxed.sh noema-nyn-syntax --ro STAGING --ro ROOTS... --rw out -- data-commit --base STAGING --db out/nyn.db --data DATA-INPUTS.tsv --root rho=DIR ... --out out
+scripts/rustmir-sandboxed.sh noema-nyn-syntax ... -- data-print  --base STAGING --db out/nyn.db --data DATA-INPUTS.tsv --root ...
+scripts/rustmir-sandboxed.sh noema-nyn-syntax ... -- data-query  --db out/nyn.db --look painted-valley --path palette.foliage
+scripts/rustmir-sandboxed.sh noema-nyn-syntax ... -- data-query  --db out/nyn.db --id data.json:rho:assets/art-looks/painted-valley.v2.json --path palette
+```
+
+`data-query` prints one JSON line: the object, the path, the value's type and the value as JSON, for example
+`{"object":"data.json:rho:assets/art-looks/painted-valley.v2.json","path":"palette.foliage","type":"string","value":"#4f7a2e"}`.
+
+Links: rule 1 (a string literal in an item equals the file's path), rule 2 (a literal's file name equals the file's name),
+rule 4 (the item is in the entry file `tools/<reader>/src/main.nyn` of a program that reads the file). Files no item or
+program names are listed with the reason in `data-unlinked.tsv`. Blob hashes are checked with `sha256sum -c` outside the
+sandbox (a blob's bytes are not in the store).

@@ -66,6 +66,7 @@ import NynSyntax.Keys
 import NynSyntax.Census
 import NynStore.Model
 import NynStore.Link
+import NynStore.Data
 import NynStore.Remap
 import NynSyntax.Model
 import NynSyntax.Codec

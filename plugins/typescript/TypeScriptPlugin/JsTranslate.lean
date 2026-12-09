@@ -112,6 +112,7 @@ def refuse {α : Type} (name : String) (node : Nat) : TM α := throw ⟨name, no
 
 def markThrows : TM Unit := modify fun f => { f with throws := true }
 def markHost : TM Unit := modify fun f => { f with host := true }
+
 def markHeap : TM Unit := modify fun f => { f with heap := true }
 
 /-- The symbol under which the heap of a function that uses one is bound in the environment (no identifier has it). -/
@@ -221,6 +222,8 @@ structure Ctx where
   retHook : Option (Nat × (Env → Nat → Nat → TM Expr)) := none
   /-- The host boundary of the program (WG-6643, `TypeScriptPlugin.JsHost`): empty where nothing is host. -/
   hostB : JsHost.Boundary := {}
+  /-- where the functions that make host requests can be called from (WG-6643) -/
+  reach : JsHost.Reach := {}
 
 /-- A loop's context: `break` goes to `brk` and `continue` to `cont`, named by the label of the statement (`nextLabel`,
 which the loop then clears for its own body). -/
@@ -673,6 +676,38 @@ def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
 def isNamespaceRef (c : Ctx) (env : Env) (o : NodeRec) : Bool :=
   o.kind == "Identifier" && (lookupVar env o.sym).isNone && ((declOf c o).map (·.kind == "SourceFile")).getD false
 
+/-- Whether a variable is declared with a closure as its initialiser: what it calls is that closure (when it is not one that
+makes host requests, the call is exact even where such closures escape elsewhere). -/
+def boundToClosure (c : Ctx) (n : NodeRec) : Bool :=
+  match declOf c n with
+  | some d =>
+    d.kind == "VariableDeclaration" &&
+      (c.t.children d.id).any (fun k => k.kind == "ArrowFunction" || k.kind == "FunctionExpression") &&
+      -- a `const`: the binding is never reassigned
+      (c.t.node? d.parent).any (fun dl => dl.flags % 4 == 2)
+  | none => false
+
+/-- The invoker of a call whose callee may (`mayHost`) be a function that makes host requests (WG-6643): `js.heap.invokeH`,
+which makes the caller host-relative; otherwise `js.heap.invoke`, which has no effect. In a context without effects the
+call is made through `js.heap.invoke`, which refuses such a function at run time. -/
+def argMayHost (c : Ctx) (a : NodeRec) : Bool :=
+  c.reach.nodes.contains a.id ||
+    (a.kind == "Identifier" && a.sym != 0 && (c.reach.syms.contains a.sym || (c.reach.escapes && !boundToClosure c a)))
+
+/-- The library function `nm` that calls a function value, or its host-lifted copy when one of `args` may make host
+requests (WG-6643). -/
+def hofName (c : Ctx) (args : List NodeRec) (nm : String) : TM String := do
+  if !c.pure && args.any (argMayHost c) then
+    markHost
+    return JsHost.liftedName nm
+  else return nm
+
+def invokerFor (c : Ctx) (mayHost : Bool) : TM Expr := do
+  if mayHost && !c.pure then
+    markHost
+    return .ref "js.heap.invokeH" []
+  else return .ref "js.heap.invoke" []
+
 /-! ## The host boundary (WG-6643)
 
 `TypeScriptPlugin.JsHost` says what the declarations make host. A *hostish* expression may evaluate to a handle: a host
@@ -1002,7 +1037,8 @@ def knownCallee (c : Ctx) (callee : NodeRec) : Bool :=
 closure of its own, no captured cell, and calls no function value. -/
 def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
   let t := c.t
-  isClosureT t n &&
+  -- a callback that makes host requests is a closure called through the host-lifted built-in (WG-6643)
+  !c.reach.nodes.contains n.id && isClosureT t n &&
     (match t.node? n.parent with
      | some p =>
        p.kind == "CallExpression" &&
@@ -1438,6 +1474,11 @@ def errCtorNames : List String := ["Error", "TypeError", "RangeError", "SyntaxEr
 /-- Whether a node is the ambient built-in error constructor `Error`, `TypeError`, ... (not shadowed). -/
 def isErrCtor (c : Ctx) (env : Env) (r : NodeRec) : Bool :=
   r.kind == "Identifier" && r.sym != 0 && (lookupVar env r.sym).isNone && isAmbient c.t r && errCtorNames.contains (c.t.symName r.sym)
+
+/-- Whether a function body holds a function that makes host requests (WG-6643): it is made a closure on the heap and
+called through the host-effecting invoker, so the function threads the heap. -/
+def needsHeapHostCallback (c : Ctx) (id : Nat) : Bool :=
+  (descendants c.t id).any fun n => c.reach.nodes.contains n.id && n.id != id
 
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
 member of one. Such a function threads the heap. -/
@@ -4503,6 +4544,21 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
               let body ← k ((dest, Sh.val) :: env1)
               return .letE (.var 0) body
         else if isHostNode c env n then hostEffE fuel c env n dest k
+        else if !needsEff c env id && n.kind == "CallExpression" then do
+          -- a call whose completion is checked (it may throw) in a position its value is bound (WG-6643: the value of a
+          -- host write, an argument of a request): checked here, then bound
+          let rr ← exprTop fuel c env id
+          if rr.heapRes then
+            checkThenRes c env rr.e id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+          else if rr.needsCheck then
+            checkThen c env rr.e id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+          else
+            let body ← k ((dest, Sh.val) :: env)
+            return .letE (toVal rr.e rr.sh) body
         else if !needsEff c env id then do
           let (e, sh) ← expr fuel c env id
           let body ← k ((dest, Sh.val) :: env)
@@ -4623,17 +4679,18 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
           match hv with
           | some h => libAppN ("js.host." ++ nm ++ "H") (args ++ [h])
           | none => libAppN ("js.host." ++ nm ++ "V") args
-        -- the request over the environment `envA`, then its thrown completion checked; its value is bound at `dest`
-        let finishE (envA : Env) (mk : Option Expr → Expr) : TM Expr := do
+        -- the request over the environment `envA`, then its thrown completion checked; its value is bound at `slot`
+        let bindReq (envA : Env) (mk : Option Expr → Expr) (slot : Nat) (kk : Env → TM Expr) : TM Expr := do
           if c.heap then
             let hv ← heapVar envA
             checkThenRes c envA (mk (some hv)) n.id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
+              let body ← kk ((slot, Sh.val) :: envB)
               return .letE (.var 0) body
           else
             checkThen c envA (mk none) n.id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
+              let body ← kk ((slot, Sh.val) :: envB)
               return .letE (.var 0) body
+        let finishE (envA : Env) (mk : Option Expr → Expr) : TM Expr := bindReq envA mk dest k
         -- the arguments of a call or a construction, evaluated in order after `env0`, as one array value
         let argsArr (env0 : Env) (args : List NodeRec) (kk : Env → Expr → TM Expr) : TM Expr := do
           let items ← args.mapM fun a => do
@@ -4675,10 +4732,16 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
               else if (t.children callee.id).any (·.kind == "QuestionDotToken") then refuse "js.refused.host-optional-chain" n.id
               else do
                 let key ← keyOfName c m
-                effExpr fuel c env o.id (preSlot o.id) fun envO =>
-                  argsArr envO args fun envA arr => do
-                    let ov ← slotE envA (preSlot o.id) n.id
-                    finishE envA fun hv => lib "method" [ov, strLitE (utf16Units key), arr] hv
+                -- the method is read before the arguments are evaluated (ECMA-262 13.3.6.1), then called with the
+                -- receiver as `this`
+                let sf := 9530000 + n.id
+                effExpr fuel c env o.id (preSlot o.id) fun envO => do
+                  let ov ← slotE envO (preSlot o.id) n.id
+                  bindReq envO (fun hv => lib "get" [ov, strLitE (utf16Units key)] hv) sf fun envF =>
+                    argsArr envF args fun envA arr => do
+                      let ov ← slotE envA (preSlot o.id) n.id
+                      let fv ← slotE envA sf n.id
+                      finishE envA fun hv => lib "apply" [fv, ov, arr] hv
             | _, _ =>
               -- the callee as a value (a constant handle, a host variable, a hostish expression), called with `this` undefined
               effExpr fuel c env callee.id (preSlot callee.id) fun envC =>
@@ -5104,7 +5167,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "has", [kx] => finishCall envA (libApp3 "js.heap.collHasF" oE kx hv)
                         | "delete", [kx] => finishCall envA (libApp3 "js.heap.collDelF" oE kx hv)
                         | "clear", [] => finishCall envA (libApp2 "js.heap.collClearF" oE hv)
-                        | "forEach", [f] => finishCall envA (libApp3 "js.heap.collEachF" oE f hv)
+                        | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.collEachF") oE f hv)
                         | "keys", _ | "values", _ | "entries", _ => refuse "js.refused.collection-iterator" n.id
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
                   else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then
@@ -5144,10 +5207,10 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let oE ← slotE envA osym n.id
                         let hv ← heapVar envA
                         match key, es with
-                        | "map", [f] => finishCall envA (libApp3 "js.heap.mapF" oE f hv)
-                        | "filter", [f] => finishCall envA (libApp3 "js.heap.filterF" oE f hv)
-                        | "forEach", [f] => finishCall envA (libApp3 "js.heap.forEachF" oE f hv)
-                        | "reduce", [f, i] => finishCall envA (libApp4 "js.heap.reduceF" oE f i hv)
+                        | "map", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.mapF") oE f hv)
+                        | "filter", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.filterF") oE f hv)
+                        | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.forEachF") oE f hv)
+                        | "reduce", [f, i] => finishCall envA (libApp4 (← hofName c args "js.heap.reduceF") oE f i hv)
                         | "slice", _ =>
                           if es.length > 2 then refuse "js.refused.method-slice" n.id
                           else finishCall envA (libApp4 "js.heap.sliceF" oE (es.headD undefV) ((es.drop 1).headD undefV) hv)
@@ -5157,7 +5220,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                           let items := (es.drop 2).foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                           finishCall envA (libAppN "js.heap.spliceF"
                             [oE, es.headD undefV, (es.drop 1).headD undefV, items, boolLit !es.isEmpty, boolLit (es.length ≥ 2), hv])
-                        | "sort", [f] => finishCall envA (libApp3 "js.heap.sortF" oE f hv)
+                        | "sort", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.sortF") oE f hv)
                         | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
                   else if c.heap && objLitBound c o && !builtinMethodNames.contains key then
@@ -5170,7 +5233,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let hv ← heapVar envA
                         let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
                         let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                        finishCall envA (appChain (.ref "js.heap.invoke" []) [fnE, oE, pack, hv])
+                        finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
                   else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
                   else
@@ -5183,7 +5246,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                           let hv ← heapVar envA
                           let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
                           let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                          finishCall envA (appChain (.ref "js.heap.invoke" []) [fnE, oE, pack, hv])
+                          finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
                       -- the read of the method on a receiver that may be nullish throws before the arguments are evaluated
                       if mayThrowRead c env callee then checkedRead c envO (← slotE envO osym n.id) key n.id guarded
                       else guarded envO
@@ -5205,7 +5268,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   let fE ← slotE envA fsym n.id
                   let hv ← heapVar envA
                   let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                  finishCall envA (appChain (.ref "js.heap.invoke" []) [fE, undefV, pack, hv])
+                  finishCall envA (appChain (← invokerFor c (c.reach.syms.contains callee.sym || (c.reach.escapes && !boundToClosure c callee))) [fE, undefV, pack, hv])
           else if callee.kind == "Identifier" then
             match (declOf c callee).bind (fun d => c.callees.get? d.id) with
             | some ce =>
@@ -5770,6 +5833,19 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
     | [nm, ini] =>
       let sym ← paramSym t p
       let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
+      if nm.kind == "Identifier" && needsEff c env ini.id then do
+        -- a default with effects (a host read, a call that may throw, WG-6643): evaluated, in sequence, only when the
+        -- argument is `undefined`; the rest of the prologue follows in both branches
+        let slot := preSlot ini.id
+        let dflt ← effExpr fuel c env ini.id slot fun envD => do
+          let v ← slotE envD slot p.id
+          let body ← prologue fuel c ((sym, Sh.val) :: envD) rest k
+          return .letE v body
+        let given ← do
+          let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
+          pure (Expr.letE (.var si) body)
+        return .ite (libApp2 "js.lib.seq" (.var si) undefV) dflt given
+      else
       let env1 : Env := (0, Sh.val) :: env
       let (ie, ish) ← expr fuel c env1 ini.id
       let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
@@ -6149,7 +6225,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
@@ -6185,9 +6261,15 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
     else none
   | _, _ => none
 
+/-- The library: every definition the translated code may name, with the host-lifted copies of the built-ins that call a
+function value (WG-6643). -/
+def libraryDefs : List (DefId × DefDecl) :=
+  let base := JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ JsHost.defs
+  base ++ JsHost.liftHost base JsHost.hofSeeds
+
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ JsHost.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (libraryDefs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -6205,7 +6287,8 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs ++
+      TypeScriptPlugin.JsHost.liftHost TypeScriptPlugin.JsTranslate.libraryDefs TypeScriptPlugin.JsHost.hofSeeds).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 
