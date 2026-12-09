@@ -2382,6 +2382,32 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let (be, bsh) ← expr fuel c env b.id
               done (libApp2 "js.heap.sameValue" (toVal ae ash) (toVal be bsh)) .bool
           | _ => refuse "js.refused.call-arity" n.id
+        else if ambientName == "String" && name == "fromCharCode" then
+          -- each argument is ToUint16 of its ToNumber, as a one-unit string, concatenated in order
+          match args with
+          | [] => done (strLitE #[]) .str
+          | a :: rest => do
+            let mut parts : List Expr := [libApp1 "js.lib.fromCharCode1" (← numArg a)]
+            for r in rest do parts := parts ++ [libApp1 "js.lib.fromCharCode1" (← numArg r)]
+            match parts with
+            | p :: ps => done (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p) .str
+            | [] => done (strLitE #[]) .str
+        else if ambientName == "Array" && name == "isArray" then
+          -- decided by the checker's type of the argument, which must be a plain identifier (nothing to evaluate)
+          match args with
+          | [a] =>
+            if a.kind != "Identifier" then refuse "js.refused.is-array" n.id
+            else
+              let txt := match t.typeOf? a with | some ty => unitsStr ty.text | none => ""
+              let prims := ["number", "string", "boolean", "undefined", "null", "bigint", "symbol", "void"]
+              if txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<" then
+                let (_, _) ← expr fuel c env a.id
+                done (boolLit true) .bool
+              else if prims.contains txt then
+                let (_, _) ← expr fuel c env a.id
+                done (boolLit false) .bool
+              else refuse "js.refused.is-array" n.id
+          | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
