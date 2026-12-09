@@ -322,19 +322,25 @@ def lastDom : Ty → Option Ty
   | .arrow d _ cod => match lastDom cod with | some x => some x | none => some d
   | _ => none
 
-/-- The number of leading `js.Value` parameters of a definition's type: the arguments a call passes positionally. -/
-def valueDomains : Ty → Nat
-  | .arrow d _ cod => if Ty.beq d valueTy then 1 + valueDomains cod else 0
-  | _ => 0
+/-- The parameter types of a definition's type, in order. -/
+def paramDoms : Ty → List Ty
+  | .arrow d _ cod => d :: paramDoms cod
+  | _ => []
 
-/-- The arguments of a call, completed to the definition's `js.Value` parameters: a parameter the caller does not pass is
-`undefined` (ECMA-262 10.4.3, a missing argument), so a default parameter takes its default and a function with no
-parameters receives its one ignored argument. -/
+/-- The arguments of a call, completed to the definition's parameters. A parameter the caller does not pass is
+`undefined` (ECMA-262 10.4.3), so a default parameter takes its default and a function with no parameters receives its one
+ignored argument. A rest parameter (an array-typed last parameter) receives the arguments after the fixed ones as an array
+of values, as the translated call does (`TypeScriptPlugin.JsTranslate`, `restParam`). -/
 def completeArgs (P : Program) (dId : DefId) (args : List Value) : List Value :=
-  let want := match P.def? dId with
-    | some d => valueDomains d.ty
-    | none => args.length
-  args ++ List.replicate (want - args.length) (mkV 0 [])
+  match P.def? dId with
+  | none => args
+  | some d =>
+    let doms := paramDoms d.ty
+    let k := (doms.takeWhile fun x => Ty.beq x valueTy).length
+    let fixed := args.take k ++ List.replicate (k - args.length) (mkV 0 [])
+    match doms.drop k with
+    | [.array x] => if Ty.beq x valueTy then fixed ++ [Value.arr (args.drop k).toArray] else args
+    | _ => args ++ List.replicate (k - args.length) (mkV 0 [])
 
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
