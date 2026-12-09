@@ -1,5 +1,6 @@
 import TypeScriptPlugin.JsCompare
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsExotic
 import Noema.Core.Machine
 import Noema.Core.Check
 /-!
@@ -17,7 +18,7 @@ open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLi
 /-- The program of the heap library: the value types, the heap types and every library definition. -/
 def P : Program :=
   let m : Std.HashMap DefId DefDecl :=
-    (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsHeap.defs).foldl (fun acc p => acc.insert p.1 p.2) {}
+    (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsHeap.defs ++ JsExotic.defs).foldl (fun acc p => acc.insert p.1 p.2) {}
   { type? := fun ty =>
       if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else (types.find? (·.1 == ty)).map (·.2)

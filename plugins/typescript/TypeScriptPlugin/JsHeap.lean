@@ -453,13 +453,11 @@ def callWithDef : DefDecl :=
 def setOnReceiverDef : DefDecl :=
   defN [.bytes, vTy, vTy, heapTy] resTy (args4 fun key v rcv h =>
     refCase rcv (fun rid =>
-      letB (slotsOf (objAt rid h)) fun rslots =>
-        letB (call3 "js.heap.find" rslots key (il 0)) fun ri =>
-          iteB (ilt ri (il 0))
-            (callN "js.heap.createDataProperty" [rid, key, v, h])
-            (withPd (slotPd rslots ri) fun ds =>
-              iteB (bor (fld ds 4) (bnot (fld ds 3))) (resB fV h)
-                (callN "js.heap.defineOwn" [rid, key, valuePd v, h]))) (resB fV h))
+      letB (callN "js.heap.getOwn" [rid, key, h]) fun cur =>
+        iteB (bnot (bor (pdField cur 0) (pdField cur 4)))
+          (callN "js.heap.createDataProperty" [rid, key, v, h])
+          (iteB (bor (pdField cur 4) (bnot (pdField cur 3))) (resB fV h)
+            (callN "js.heap.defineOwn" [rid, key, valuePd v, h]))) (resB fV h))
 
 /-- `[[Set]]` (`OrdinarySet`): `set id key value receiver call heap`; answers the boolean. -/
 def setDef : DefDecl :=
@@ -501,7 +499,8 @@ def putDef : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key v call h =>
     resCase (callN "js.heap.set" [id, key, v, refVB id, call, h]) fun r h2 =>
       iteB (bor (call1 "js.lib.isThrown" r) (isTrueV r)) (resB r h2)
-        (callN "js.heap.rejectedWrite" [id, key, h2]))
+        (iteB (ieq (classOf (objAt id h2)) (il 8)) (callN "js.proxy.rejected" [id, key, h2])
+          (callN "js.heap.rejectedWrite" [id, key, h2])))
 
 /-- `Object.freeze`'s pass over the own properties from index `i` (`OrdinaryDefineOwnProperty` with `{configurable: false}`
 and, for a data property, `{writable: false}`): the heap after it. -/
@@ -642,7 +641,10 @@ def typeOfHDef : DefDecl :=
   defN [vTy, heapTy] .bytes (args2 fun v h =>
     refCase v
       (fun id => letB (classOf (objAt id h)) fun cls =>
-        iteB (ieq cls (il 2)) (strLit "function") (iteB (ieq cls (il 5)) (strLit "symbol") (strLit "object")))
+        iteB (ieq cls (il 2)) (strLit "function") (iteB (ieq cls (il 5)) (strLit "symbol")
+          -- a proxy is a function exactly when its target is
+          (iteB (band (ieq cls (il 8)) (refCase (pdField (slotPd (slotsOf (objAt id h)) (il 0)) 1)
+              (fun t => ieq (classOf (objAt t h)) (il 2)) bFalse)) (strLit "function") (strLit "object"))))
       (call1 "js.lib.typeOf" v))
 
 /-- `o.key` where `o` is a reference (the heap's property) or a value (the value model's property). -/
@@ -1087,21 +1089,46 @@ def putElemDef : DefDecl :=
     refCase v (fun id => callN "js.heap.put" [id, callN "js.heap.toKeyH" [k, h], x, refB "js.heap.noCall", h])
       (failB resTy "js.refused.alias-mutation"))
 
+
+/-! ### Dispatch to the exotic objects (WG-6642, `TypeScriptPlugin.JsExotic`) -/
+
+/-- `js.heap.<name>`: an object of class above 7 (a proxy, a typed array, an array buffer) goes to `js.exotic.<name>`, any
+other object to the ordinary body `js.heap.<name>Ord`. `idIdx` is the position of the object's index among the arguments. -/
+def dispatchDef (name : String) (tys : List Ty) (cod : Ty) (idIdx : Nat) : DefDecl :=
+  defN tys cod fun args =>
+    let id := args.getD idIdx (failB .int "js.refused.internal-arity")
+    let h := args.getD (args.length - 1) (failB heapTy "js.refused.internal-arity")
+    iteB (ilt (il 7) (classOf (objAt id h))) (callN ("js.exotic." ++ name) args) (callN ("js.heap." ++ name ++ "Ord") args)
+
+def dispatchDefs : List (DefId × DefDecl) :=
+  [ ("js.heap.getOwn", dispatchDef "getOwn" [.int, .bytes, heapTy] pdTy 0),
+    ("js.heap.defineOwn", dispatchDef "defineOwn" [.int, .bytes, pdTy, heapTy] resTy 0),
+    ("js.heap.hasProperty", dispatchDef "hasProperty" [.int, .bytes, heapTy] .bool 0),
+    ("js.heap.get", dispatchDef "get" [.int, .bytes, vTy, callTy, heapTy] resTy 0),
+    ("js.heap.set", dispatchDef "set" [.int, .bytes, vTy, vTy, callTy, heapTy] resTy 0),
+    ("js.heap.delete", dispatchDef "delete" [.int, .bytes, heapTy] resTy 0),
+    ("js.heap.ownKeys", dispatchDef "ownKeys" [.int, heapTy] vTy 0),
+    ("js.heap.getPrototypeOf", dispatchDef "getPrototypeOf" [.int, heapTy] vTy 0),
+    ("js.heap.setPrototypeOf", dispatchDef "setPrototypeOf" [.int, vTy, heapTy] resTy 0),
+    ("js.heap.preventExtensions", dispatchDef "preventExtensions" [.int, heapTy] heapTy 0),
+    ("js.heap.protoHas", dispatchDef "protoHas" [.int, .int, heapTy] .bool 1) ]
+
 /-- The definitions of the heap library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
+  dispatchDefs ++
   [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
-    ("js.heap.getPrototypeOf", getPrototypeOfDef), ("js.heap.protoHas", protoHasDef),
-    ("js.heap.setPrototypeOf", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensions", preventExtensionsDef), ("js.heap.getOwn", getOwnDef),
+    ("js.heap.getPrototypeOfOrd", getPrototypeOfDef), ("js.heap.protoHasOrd", protoHasDef),
+    ("js.heap.setPrototypeOfOrd", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensionsOrd", preventExtensionsDef), ("js.heap.getOwnOrd", getOwnDef),
     ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),
     ("js.heap.arrLength", arrLengthDef), ("js.heap.maxIndex", maxIndexDef), ("js.heap.arrTrim", arrTrimDef),
     ("js.heap.arrSetLen2", arrSetLen2Def), ("js.heap.arrSetLength", arrSetLengthDef),
-    ("js.heap.arrDefine", arrDefineDef), ("js.heap.defineOwn", defineOwnDef),
-    ("js.heap.createDataProperty", createDataPropertyDef), ("js.heap.hasProperty", hasPropertyDef),
-    ("js.heap.callWith", callWithDef), ("js.heap.get", getDef), ("js.heap.setOnReceiver", setOnReceiverDef),
-    ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
-    ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
+    ("js.heap.arrDefine", arrDefineDef), ("js.heap.defineOwnOrd", defineOwnDef),
+    ("js.heap.createDataProperty", createDataPropertyDef), ("js.heap.hasPropertyOrd", hasPropertyDef),
+    ("js.heap.callWith", callWithDef), ("js.heap.getOrd", getDef), ("js.heap.setOnReceiver", setOnReceiverDef),
+    ("js.heap.setOrd", setDef), ("js.heap.put", putDef), ("js.heap.deleteOrd", deleteDef),
+    ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeysOrd", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
     ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
