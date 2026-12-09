@@ -597,7 +597,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
-    ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.toKey", toKeyDef),
+    ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
     ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
