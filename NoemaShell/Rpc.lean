@@ -24,6 +24,9 @@ structure Hooks where
   establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
   for this one request.  The attestation is cleared again afterwards. -/
   prepare : Server → J → IO Server := fun sv _ => pure sv
+  /-- Runs before every request: the shell's chance to finish opening the store.  A store opened lazily is
+  built on the first request that reaches the server (WG-6473), so a session reads nothing it is not asked. -/
+  ready : Server → IO Server := pure
 
 def storeChanged (a b : Server) : Bool :=
   a.api.store.revs.length != b.api.store.revs.length || a.api.store.branches != b.api.store.branches ||
@@ -48,6 +51,7 @@ def methodOf (line : String) : String :=
   | .error _ => "(unparsed)"
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
+  let st0 ← h.ready st0
   let mut st := st0
   let parsed := parse line
   if let .ok req := parsed then
