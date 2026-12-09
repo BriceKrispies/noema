@@ -2507,7 +2507,17 @@ def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) 
     | [] => k env
     | be :: rest => if be.kind == "OmittedExpression" then bindElems fuel c env pat srcSym k rest (idx + 1) else do
         let kids := (t.children be.id).filter fun x => !isTypeNode t x
-        if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
+        if kids.any (·.kind == "DotDotDotToken") && !isObj && rest.isEmpty && !(match kids.getLast? with | some x => c.boxed.contains x.sym | none => false) then
+          -- `[...r]` as the last element of an array pattern: the array from this position on (`js.lib.arrRest`)
+          match kids with
+          | [_, nm] =>
+            if nm.kind != "Identifier" then refuse "js.refused.rest-pattern" be.id
+            else
+              let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" be.id
+              let body ← k ((nm.sym, Sh.val) :: env)
+              return .letE (libApp2 "js.lib.arrRest" (.var si) (intLit (idx : Int))) body
+          | _ => refuse "js.refused.rest-pattern" be.id
+        else if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
         else
           -- the property name (if written), the name or nested pattern, the default
           let isName (x : NodeRec) : Bool := x.kind == "Identifier" || x.kind == "ObjectBindingPattern" || x.kind == "ArrayBindingPattern"
