@@ -1,0 +1,5 @@
+t01	src/join.ts:lengthsJoined	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]
+t02	src/join.ts:lengthsHeap	rec:{006e=num:0000000000000000}	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]
+t03	src/join.ts:innerJoined	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]
+t04	src/join.ts:innerMapJoin	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]
+t05	src/join.ts:nestedMapOnly	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]

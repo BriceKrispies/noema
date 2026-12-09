@@ -4631,6 +4631,17 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                           let items := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                           finishCall envA (libApp3 "js.heap.unshiftF" oE items hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+                  else if key == "join" && recvIsArray c o && args.length ≤ 1 &&
+                      args.all (fun a => a.kind == "StringLiteral" || a.kind == "NoSubstitutionTemplateLiteral") then
+                    -- `a.join(sep)` on an array whose receiver is an effect (a call of a map, say): the receiver is
+                    -- evaluated first, then the pure join of its elements with the literal separator
+                    let osym := 8300000 + o.id
+                    effExpr fuel c env o.id osym fun envO => do
+                      let oE ← slotE envO osym n.id
+                      let sepE := match args with
+                        | [a] => strLitE (match t.literal? a.id with | some u => u | none => #[])
+                        | _ => strLitE (asciiUnits ",")
+                      return .letE (toVal (libApp2 "js.lib.arrJoin" oE sepE) .str) (← k ((dest, Sh.val) :: envO))
                   else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
                       && !recvClassObj c o then
                     let osym := 8300000 + o.id
