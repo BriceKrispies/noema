@@ -433,10 +433,15 @@ separately. Task WG-6643.
 or other. Recommendation: that combination, and `Intl` refused by name. VISION: the determinism law in
 `docs/agents/BRIEF.md` settles that the oracle must be reproducible; the choice of values is the owner's.
 
+**Decided (owner, 2026-12-09):** the recommendation. The oracle runs with `TZ=UTC`, no `Intl` and an empty
+environment; `Intl` is refused by name; the host zone is a recorded trace input in production.
+
 **D20. `Date.parse` of non-ISO strings (`legacy.js` 60).** Options: refuse by name (a); model Node's legacy
 parser (b); make the form's date format an input contract (c). Recommendation: (a). Option (c) changes the Quarry
 program's contract, so it is the owner's decision, not the ingestor's. VISION: "refuse rather than approximate"
 settles the interim refusal.
+
+**Decided (owner, 2026-12-09):** (a), refuse non-ISO `Date.parse` input by name.
 
 **D21. Stack traces (`Error.stack`).** Options: refuse until a V8-format model exists (a); model it now with a
 position map (b). Recommendation: (a). VISION: "Source positions count as behaviour" settles that a position map
