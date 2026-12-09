@@ -117,7 +117,7 @@ exact on its domain and a named refusal outside it:
 | `trunc`, `floor`, `ceil`, `round`, `min`, `max`, `isInteger`, `isFinite` | every binary64 value | none |
 | `toStr`, `toPrim`, `plusV`, `seq`, `svz` | undefined, null, booleans, numbers, strings, arrays (`join` with `,`), sets and records (`[object Set]`, `[object Object]`), and `+` on them through `ToPrimitive` | `js.refused.to-string` (functions, host values, promises), `js.refused.object-to-primitive`, `js.refused.object-identity` |
 | `push`, `arrMap1/2`, `arrFilter1`, `arrFilterTruthy`, `arrJoin`, `includesV`, `arrAt`, `iterArr`, `arrSpread` | array values (sets for `iterArr` and `arrSpread`) | `js.refused.not-an-array`, `js.refused.not-iterable`, `js.refused.spread-source` |
-| `getProp`, `idxGet`, `setProp`, `recMerge`, `recGet` | records (own properties in insertion order, no integer-like keys), arrays, strings (`length`), sets (`size`), errors (`name`, `message`) | `js.refused.property-of-nullish`, `js.refused.set-property` |
+| `getProp`, `idxGet`, `setProp`, `recMerge`, `recGet` | records (own properties in insertion order, no integer-like keys), arrays, strings (`length`), sets (`size`), errors (`name`, `message`) | `js.refused.property-of-host-value`, `js.refused.set-property` (a read of `undefined` or `null` is a TypeError, WG-6633) |
 | `setFrom`, `setHas` | arrays (and undefined, null) as the source; SameValueZero with `-0` stored as `+0` | `js.refused.set-source`, `js.refused.not-a-set` |
 | `awaitV`, `finishAsync` | the sequential `await` of a value, promise or rejection | interleaved promise jobs are refused by the translator (`js.refused.promise-interleave`) |
 
@@ -169,7 +169,7 @@ points (a surrogate pair is one element). A `repeat` count below zero or above 2
 
 Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
 callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
-value is the thrown completion of a `TypeError` (`Reduce of empty array with no initial value`, WG-6629); the translator checks the call where it is a statement, and a nested use is the refusal `js.refused.call-position`. Not yet modelled (the refusal names
+value is the thrown completion of a `TypeError` (`Reduce of empty array with no initial value`, WG-6629); a call that may throw is sequenced wherever it is (WG-6633, see "Completions in expression position"). Not yet modelled (the refusal names
 stay): `sort` and `splice`; `flat` and `flatMap` are modelled in round 2 (WG-6625).
 
 ## Round 2 correctness and coverage (WG-6625)
@@ -208,11 +208,6 @@ Coverage added:
 
 Not done in this round (the refusal names stay; each is the next work on the same list):
 
-* property access on null or undefined as a TypeError throw completion (D9): the translator checks a thrown completion only at
-  a call in statement position, and a read in an expression has no check. Making reads checkable marks every function that
-  reads a property as throwing, which refuses each nested call of it, so the scope of D9 needs a decision first. Until then
-  the read stays the runtime refusal
-  `js.refused.property-of-nullish`.
 * `sort` (stable; the default compares by ToString), `splice`, and `sort` with a comparator: a comparator that is not a
   total order makes the result implementation-defined (V8's TimSort), so a comparator sort is refused unless it is exact.
 * functions as values and callbacks without mutable captures (`js.refused.function-value`,
@@ -227,3 +222,26 @@ the final heap. The agreement runs it on `js.heap.start`, with every `arr:` and 
 heap (the nested ones first), and renders the returned value by reading references through the final heap: an ordinary object
 as `rec:{...}` (own enumerable data properties, array indices ascending then insertion order), an array as `arr:[...]`.
 The Node driver prints the same text for the same value, so the case files and the expectations keep their form.
+
+## Completions in expression position (WG-6633)
+
+A thrown completion (D9) is the value `js.Value.throw`, and it is checked wherever a may-throw node sits, not only at a
+statement. The nodes that may throw are: a call of a function of the program whose `throws` flag is set (and `reduce` on
+an array, which throws on an empty array without an initial value), and a property read or element read `o.p` / `o[k]`
+whose receiver the checker types as possibly `undefined` or `null` (a union with one of those members, an unresolved type,
+or an untyped receiver; `x!` takes the type of `x`). Optional reads are not such reads.
+
+The translation sequences them with the expression (`needsEff`, `effExpr`, as the heap effects of WG-6620): the operands
+of a node are bound in source order under `preSlot` slots that `expr` reads back, a call's checked completion propagates
+(`checkThen`) to the handler or the result, and the function's `throws` flag is set, so a caller checks it in turn. A
+function with no may-throw node is translated as before: its definition does not change.
+
+A read of `undefined` or `null` throws `TypeError` with V8's message (`Cannot read properties of undefined (reading 'k')`,
+`js.lib.getProp`, and `js.lib.checkNullish` for a method's receiver before its arguments are evaluated). A destructuring
+pattern of a source that may be nullish is refused (`js.refused.destructure-of-nullish`), and so is a compound assignment
+to a property of a nullish receiver (`js.refused.compound-on-nullable`). A call of a value that is not a function (a
+parameter holding a function) is still refused by its name.
+
+The fixture `plugins/typescript/fixtures/throw-order` records Node's answers for each operand position, the order of two
+throwing operands, the reads of `undefined` and `null`, a method on an undefined receiver, element reads, `reduce` on an
+empty array, and try/catch around them.
