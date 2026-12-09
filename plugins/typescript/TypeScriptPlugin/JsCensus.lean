@@ -70,10 +70,9 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
     | _ => none
   | "PropertyAccessExpression" =>
     match kids with
-    | [o, m] =>
-      if o.kind == "Identifier" && t.symName o.sym == "Date" && t.symName m.sym == "parse" then
-        some "js.refused.date-parse"
-      else if m.kind == "Identifier" && t.symName m.sym == "toLocaleString" then some "js.refused.locale"
+    | [_, m] =>
+      -- `Date.parse` is translated (WG-6651): a text outside the ISO forms is the runtime refusal `js.refused.date-parse-non-iso`
+      if m.kind == "Identifier" && t.symName m.sym == "toLocaleString" then some "js.refused.locale"
       else none
     | _ => none
   | "WithStatement" => some "js.refused.with"

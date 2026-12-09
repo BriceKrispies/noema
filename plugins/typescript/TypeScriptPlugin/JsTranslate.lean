@@ -10,6 +10,7 @@ import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsForIn
 import TypeScriptPlugin.JsJson
+import TypeScriptPlugin.JsDate
 import TypeScriptPlugin.JsDelete
 import TypeScriptPlugin.JsCollections
 import TypeScriptPlugin.JsSymbols
@@ -2546,6 +2547,86 @@ def arrayLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
         return (acc, .val)
   termination_by structural fuel
 
+/-- The `TypeScriptPlugin.JsDate` definition that reads the component of a Date method (`getTime` is the time itself, handled by
+the caller). The local getters are the UTC getters, the local time being UTC (`TZ=UTC`); `getTimezoneOffset` is `0`. -/
+def dateGetterDef (name : String) : String :=
+  match name.replace "UTC" "" with
+  | "getFullYear" => "js.date.getYear"
+  | "getMonth" => "js.date.getMonth"
+  | "getDate" => "js.date.getDate"
+  | "getDay" => "js.date.getDay"
+  | "getHours" => "js.date.getHours"
+  | "getMinutes" => "js.date.getMinutes"
+  | "getSeconds" => "js.date.getSeconds"
+  | "getMilliseconds" => "js.date.getMilliseconds"
+  | _ => "js.date.getTimezoneOffset"
+
+/-- The defaults of the components of `new Date(y, m, ...)` and `Date.UTC(...)` after the given ones (ECMA-262 21.4.2.1):
+the year has none, then month 0, date 1, and hour, minute, second and millisecond 0. -/
+def dateDefaults : List Expr := [fNaN, fZero, fOne, fZero, fZero, fZero, fZero]
+
+/-- `new Date(args)` (WG-6651, `TypeScriptPlugin.JsDate`): a Date of one value (`js.date.fromValue`: a Date keeps its time, a
+string is parsed, other values are `ToNumber` then TimeClip), or of two to seven components (the local time is UTC under
+`TZ=UTC`, and the two-digit year mapping applies). With no argument the Date reads the host clock, which is host-relative and
+not modelled: a named refusal. -/
+def dateNewE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (args : List NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        match args with
+        | [] => refuse "js.refused.date-clock" n.id
+        | [a] => do
+          let (ae, ash) ← expr fuel c env a.id
+          return (libApp1 "js.date.fromValue" (toVal ae ash), .val)
+        | _ =>
+          if args.length > 7 then refuse "js.refused.new-expression" n.id
+          else do
+            let vals ← args.mapM fun a => do
+              let (ae, ash) ← expr fuel c env a.id
+              toNum ae ash a.id
+            return (dateV (libAppN "js.date.ctor7" (vals ++ dateDefaults.drop vals.length)), .val)
+  termination_by structural fuel
+
+/-- A setter of a Date (ECMA-262 21.4.4.20 to 21.4.4.27 and their UTC forms, with local time UTC). A Date is a value here, so a
+setter can only write the Date it was called on when that Date is the expression itself (a temporary): the result is the new
+time value. The components the setter does not give are those of the current time (of `+0` for `setFullYear` on an invalid
+date); an invalid date stays NaN through the NaN components. -/
+def dateSetE (fuel : Nat) (c : Ctx) (env : Env) (n o : NodeRec) (re : Expr) (rsh : Sh) (name : String) (args : List NodeRec) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        if o.kind != "NewExpression" then refuse "js.refused.date-mutation" n.id
+        else do
+          let tv := libApp1 "js.date.unwrap" (toVal re rsh)
+          let vals ← args.mapM fun a => do
+            let (ae, ash) ← expr fuel c env a.id
+            toNum ae ash a.id
+          let base := name.replace "UTC" ""
+          if base == "setTime" then
+            match vals with
+            | [v] => pure { e := libApp1 "js.date.clip" v, sh := .num, needsCheck := false }
+            | _ => refuse "js.refused.call-arity" n.id
+          else
+            let (slot, maxArgs) : Nat × Nat :=
+              match base with
+              | "setMilliseconds" => (6, 1)
+              | "setSeconds" => (5, 2)
+              | "setMinutes" => (4, 3)
+              | "setHours" => (3, 4)
+              | "setDate" => (2, 1)
+              | "setMonth" => (1, 2)
+              | _ => (0, 3)
+            if vals.isEmpty || vals.length > maxArgs then refuse "js.refused.call-arity" n.id
+            else
+              let src := if base == "setFullYear" then libApp1 "js.date.base" tv else tv
+              let getters : List Expr :=
+                ["js.date.getYear", "js.date.getMonth", "js.date.getDate", "js.date.getHours", "js.date.getMinutes",
+                 "js.date.getSeconds", "js.date.getMilliseconds"].map fun g => libApp1 g src
+              let comps : List Expr := (List.range 7).map fun k =>
+                if slot ≤ k && k < slot + vals.length then vals.getD (k - slot) fNaN else getters.getD k fNaN
+              pure { e := libAppN "js.date.build7" comps, sh := .num, needsCheck := false }
+  termination_by structural fuel
+
 /-- `new C(args)`: `Set` and the error constructors. -/
 def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
   match fuel with
@@ -2572,6 +2653,7 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
                   | _ => .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[]) (libApp1 "js.lib.toStr" (.var 0)))
                 return (errV (strLitE (asciiUnits name)) msg, .val)
               | _ => refuse "js.refused.error-options" n.id
+            | "Date", _ => dateNewE fuel c env n args
             | "Proxy", _ => refuse "js.refused.proxy" n.id
             | _, _ => refuse "js.refused.new-expression" n.id
           else if (classOfIdent c env callee).isSome then refuse "js.refused.new-position" n.id
@@ -2877,6 +2959,19 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isSafeIntegerV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
+        else if ambientName == "Date" then
+          -- `Date.parse(text)` (the ISO forms, D20) and `Date.UTC(...)` (ECMA-262 21.4.3); `Date.now()` reads the host clock
+          match name, args with
+          | "parse", [a] => do
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.date.parseValue" (toVal ae ash)) .num
+          | "UTC", [] => done fNaN .num
+          | "UTC", _ => do
+            let vals ← args.mapM numArg
+            if vals.length > 7 then refuse "js.refused.call-arity" n.id
+            else done (libAppN "js.date.ctor7" (vals ++ dateDefaults.drop vals.length)) .num
+          | "now", _ => refuse "js.refused.date-clock" n.id
+          | _, _ => refuse "js.refused.date-builtin" n.id
         else if ambientName == "Object" && name == "is" then
           match args with
           | [a, b] =>
@@ -3051,6 +3146,21 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 1
               done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
+          -- the Date methods (WG-6651): getters read the time value, `toISOString` throws a RangeError for an invalid date
+          | "getTime", [] | "getFullYear", [] | "getUTCFullYear", [] | "getMonth", [] | "getUTCMonth", [] | "getDate", []
+          | "getUTCDate", [] | "getDay", [] | "getUTCDay", [] | "getHours", [] | "getUTCHours", [] | "getMinutes", []
+          | "getUTCMinutes", [] | "getSeconds", [] | "getUTCSeconds", [] | "getMilliseconds", []
+          | "getUTCMilliseconds", [] | "getTimezoneOffset", [] => do
+            let tv := libApp1 "js.date.unwrap" (toVal re rsh)
+            done (if name == "getTime" then tv else libApp1 (dateGetterDef name) tv) .num
+          | "toISOString", [] => do
+            markThrows
+            pure { e := libApp1 "js.date.toISOString" (libApp1 "js.date.unwrap" (toVal re rsh)), sh := .val, needsCheck := true }
+          | "toUTCString", [] => do done (libApp1 "js.date.toUTCString" (libApp1 "js.date.unwrap" (toVal re rsh))) .str
+          | "setTime", _ | "setMilliseconds", _ | "setSeconds", _ | "setMinutes", _ | "setHours", _ | "setDate", _
+          | "setMonth", _ | "setFullYear", _ | "setUTCMilliseconds", _ | "setUTCSeconds", _ | "setUTCMinutes", _
+          | "setUTCHours", _ | "setUTCDate", _ | "setUTCMonth", _ | "setUTCFullYear", _ =>
+            dateSetE fuel c env n o re rsh name args
           | "substring", [a] => do
             done (libApp3 "js.lib.substring" (← asStr re rsh o.id) (← numArg a) fPosInf) .str
           | "substring", [a, b] => do
@@ -3080,7 +3190,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
                   done (libApp2 "js.lib.toFixed" (if rsh == .val then libApp1 "js.lib.unNum" re else re) (intLit f)) .str
                 else refuse "js.refused.to-fixed-digits" a.id
               else refuse "js.refused.to-fixed-digits" a.id
-          | "toString", [] => done (libApp1 "js.lib.toStringV" (toVal re rsh)) .str
+          | "toString", [] => done (libApp1 "js.date.toStringOr" (toVal re rsh)) .str
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
@@ -6309,7 +6419,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 /-- The library: every definition the translated code may name, with the host-lifted copies of the built-ins that call a
 function value (WG-6643). -/
 def libraryDefs : List (DefId × DefDecl) :=
-  let base := JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ JsHost.defs
+  let base := JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDate.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ JsHost.defs
   base ++ JsHost.liftHost base JsHost.hofSeeds
 
 /-- A program over the library and the given definitions. -/
@@ -6332,7 +6442,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs ++
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDate.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs ++
       TypeScriptPlugin.JsHost.liftHost TypeScriptPlugin.JsTranslate.libraryDefs TypeScriptPlugin.JsHost.hofSeeds).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
