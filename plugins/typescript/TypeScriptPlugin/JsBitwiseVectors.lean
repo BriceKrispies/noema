@@ -110,4 +110,15 @@ def vstr (s : String) : B := strVB (strLit s)
 #guard runB (call2 "js.lib.looseEq" (vstr "a") (vstr "a")) == "true"
 #guard runB (call2 "js.lib.looseEq" (vstr "a") (vstr "b")) == "false"
 
+/-! ### Exponentiation (`js.lib.powExact`) -/
+
+#guard run (call2 "js.lib.powExact" (lf 2.0) (lf 10.0)) == "1024"
+#guard run (call2 "js.lib.powExact" (lf (0.0 / 0.0)) (lf 0.0)) == "1"
+#guard run (call2 "js.lib.powExact" (lf (-2.0)) (lf 3.0)) == "-8"
+#guard run (call2 "js.lib.powExact" (lf 7.0) (lf 1.0)) == "7"
+#guard run (call2 "js.lib.powExact" (lf 2.0) (lf 49.0)) == "562949953421312"
+#guard run (call2 "js.lib.powExact" (lf 2.0) (lf 53.0)) == "failed:js.refused.power-approximated"
+#guard run (call2 "js.lib.powExact" (lf 1.5) (lf 2.0)) == "failed:js.refused.power-approximated"
+#guard run (call2 "js.lib.powExact" (lf 2.0) (lf (-1.0))) == "failed:js.refused.power-approximated"
+
 end TypeScriptPlugin.JsBitwiseVectors
