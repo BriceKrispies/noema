@@ -748,7 +748,7 @@ def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
       | none => false
 
 /-- Array methods whose function argument is translated inline as a kernel function when it can be. -/
-def inlineMethods : List String := ["map", "filter", "reduce", "flatMap"]
+def inlineMethods : List String := ["map", "filter", "reduce", "flatMap", "replace"]
 
 /-- Whether an identifier calls a function the translation knows by declaration (a function of the program). -/
 def knownCallee (c : Ctx) (callee : NodeRec) : Bool :=
