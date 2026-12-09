@@ -306,6 +306,15 @@ def iterCallDef : DefDecl :=
               app4B invokeB f it (oneArg arg) h1))
       (resB (typeErr (strLit "not an iterator")) h))
 
+/-- `itStep` with the mode as a number value (the mode a continuation was resumed with). -/
+def itStepVDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun it mode arg h =>
+    callN "js.heap.itStep"
+      [it, valueCase mode [(3, 1, fun f => ftoIntB (fst f))] (il 0), arg, h])
+
+def packDoneDef : DefDecl := def1 vTy .bool packDone
+def packValDef : DefDecl := def1 vTy vTy packVal
+
 /-- The definitions of the iteration library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.heap.wkSym", wkSymDef), ("js.heap.genNew", genNewDef), ("js.heap.genRet", genRetDef),
@@ -314,6 +323,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.listNew", listNewDef), ("js.heap.itOpen", itOpenDef), ("js.heap.itStep", itStepDef),
     ("js.heap.itClose", itCloseDef), ("js.heap.itCollectGo", itCollectGoDef), ("js.heap.itCollect", itCollectDef),
     ("js.heap.itTakeGo", itTakeGoDef), ("js.heap.itTake", itTakeDef), ("js.heap.itResult", itResultDef),
-    ("js.heap.iterCall", iterCallDef) ]
+    ("js.heap.iterCall", iterCallDef), ("js.heap.itStepV", itStepVDef), ("js.heap.packDone", packDoneDef),
+    ("js.heap.packVal", packValDef) ]
 
 end TypeScriptPlugin.JsIter

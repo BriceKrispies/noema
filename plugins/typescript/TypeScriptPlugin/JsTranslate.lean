@@ -204,6 +204,10 @@ structure Ctx where
   /-- Translating a piece of module evaluation (a cell initialiser or a top-level statement): its place in the evaluation
   order, as (rank of its module, offset). A binding declared before it is initialised when it runs. -/
   pieceKey : Option (Nat × Nat) := none
+  /-- Translating the body of a generator (WG-6638): `return` answers `genRet`, `yield` suspends. -/
+  gen : Bool := false
+  /-- The iterators (symbols) of the enclosing protocol loops (`for-of` over an iterable), innermost first: a `return` closes them. -/
+  closers : List Nat := []
 
 /-- A loop's context: `break` goes to `brk` and `continue` to `cont`, named by the label of the statement (`nextLabel`,
 which the loop then clears for its own body). -/
@@ -919,6 +923,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match n.kind with
   | "ArrowFunction" | "FunctionExpression" => !inlineCb c n
   | "DeleteExpression" => true
+  | "YieldExpression" => c.gen
   | "BinaryExpression" => (valueKids t n.id).any (fun x => x.kind == "InKeyword")
   | "Identifier" => (funRefDecl c n).isSome || (tdzName c n).isSome
   | "NewExpression" =>
@@ -1256,7 +1261,7 @@ def heapVar (env : Env) : TM Expr :=
 
 /-- A function result `v`: the value, or the value with the heap that follows it for a function that threads the heap. -/
 def finish (c : Ctx) (env : Env) (v : Expr) : TM Expr :=
-  if c.heap then do pure (.con JsHeap.resId [] 0 [v, ← heapVar env]) else pure v
+  if c.heap then do pure (.con JsHeap.resId [] 0 [(if c.gen then libApp1 "js.heap.genRet" v else v), ← heapVar env]) else pure v
 
 /-- The value bound to a symbol of the environment (a named refusal when it is not bound). -/
 def slotE (env : Env) (sym : Nat) (node : Nat) : TM Expr :=
@@ -2130,7 +2135,7 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
                 | _ => refuse "js.refused.parameter-shape" p.id
               let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
               let envIn : Env := psyms2.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) env
-              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false, heap := false, readHeap := c.heap || c.readHeap }
+              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false, heap := false, gen := false, closers := [], readHeap := c.heap || c.readHeap }
               let saved ← get
               set ({} : Flags)
               let body ←
@@ -3774,6 +3779,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                     let body ← k ((dest, Sh.val) :: envB)
                     return .letE (.var 0) body
               | _ => refuse "js.refused.await-expression" id
+          | "YieldExpression" => yieldEff fuel c env n dest k
           | "CallExpression" =>
             if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
@@ -3791,6 +3797,77 @@ thrown completion (D9), checked here before the arguments are evaluated. The rec
 def checkedRead (c : Ctx) (env : Env) (ov : Expr) (key : String) (node : Nat) (cont : Env → TM Expr) : TM Expr := do
   markThrows
   checkThen c env (libApp2 "js.lib.checkNullish" ov (strLitE (asciiUnits key))) node cont
+
+/-- `yield e` and `yield* e` of a generator (ECMA-262 15.5.5, 15.5.6): the rest of the body (`k`) becomes the *continuation*, a
+kernel function of the heap, the sent value and the resumption mode, closed over the variables in scope; the generator
+suspends by answering `genYield value continuation`. The continuation delivers a `next(v)` (mode 0) as the value of the
+expression `dest`, a `throw(e)` (mode 1) as a throw at the `yield`, and a `return(v)` (mode 2) as the marker thrown value
+`genRetMark v`, which runs the `finally` blocks around the `yield`. `yield*` is a loop of the same kind: each step resumes the
+inner iterator with the mode and the value it was resumed with, and suspends again until it is done. -/
+def yieldEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if !c.gen || c.pure then refuse "js.refused.yield-outside-generator" n.id
+        else
+          let isDeleg := (t.children n.id).any (·.kind == "AsteriskToken")
+          let operand := (valueKids t n.id).filter fun x => x.kind != "AsteriskToken"
+          let evalOperand (kk : Env → Expr → TM Expr) : TM Expr :=
+            match operand with
+            | [] => kk env undefV
+            | [a] => effVal fuel c env a.id kk
+            | _ => refuse "js.refused.yield-expression" n.id
+          evalOperand fun env1 v => do
+            markHeap
+            markThrows
+            let hv1 ← heapVar env1
+            let sentS := 9410000 + n.id
+            let modeS := 9420000 + n.id
+            let kont (kfn : Expr) : Expr := .con valueId [] 15 [kfn]
+            let yielded (val kfn : Expr) (hv : Expr) : Expr :=
+              .con JsHeap.resId [] 0 [libApp2 "js.heap.genYield" val (kont kfn), hv]
+            if !isDeleg then do
+              let (kfn, _) ← mkJoin c env1 (9400000 + n.id) [heapSym] [(sentS, Sh.val), (modeS, Sh.val)] (fun _ envIn => do
+                let some (si, _) := lookupVar envIn sentS | refuse "js.refused.internal-carried" n.id
+                let some (mi, _) := lookupVar envIn modeS | refuse "js.refused.internal-carried" n.id
+                let okE := Expr.letE (.var si) (← k ((dest, Sh.val) :: envIn))
+                let thr ← throwPath c envIn (throwV (.var si)) n.id
+                let ret ← throwPath c envIn (throwV (libApp1 "js.heap.genRetMark" (.var si))) n.id
+                return .ite (libApp2 "js.heap.modeIs" (.var mi) (intLit 0)) okE
+                  (.ite (libApp2 "js.heap.modeIs" (.var mi) (intLit 1)) thr ret))
+              return yielded v kfn hv1
+            else
+              let itSym := 9430000 + n.id
+              let packSym := 9450000 + n.id
+              checkThenRes c env1 (libApp2 "js.heap.itOpen" v hv1) n.id fun envA => do
+                let envI : Env := (itSym, Sh.val) :: envA
+                let lsym := 9440000 + n.id
+                let (lfn, lj) ← mkJoin c envI lsym [heapSym] [(sentS, Sh.val), (modeS, Sh.val)] (fun lj envL => do
+                  let some (ii, _) := lookupVar envL itSym | refuse "js.refused.internal-carried" n.id
+                  let some (si, _) := lookupVar envL sentS | refuse "js.refused.internal-carried" n.id
+                  let some (mi, _) := lookupVar envL modeS | refuse "js.refused.internal-carried" n.id
+                  let hvL ← heapVar envL
+                  checkThenRes c envL (libApp4 "js.heap.itStepV" (.var ii) (.var mi) (.var si) hvL) n.id fun envB => do
+                    let envP : Env := (packSym, Sh.val) :: envB
+                    let some (pi, _) := lookupVar envP packSym | refuse "js.refused.internal-carried" n.id
+                    let some (mi2, _) := lookupVar envP modeS | refuse "js.refused.internal-carried" n.id
+                    let hvP ← heapVar envP
+                    let doneE ← do
+                      let retE ← throwPath c envP (throwV (libApp1 "js.heap.genRetMark" (libApp1 "js.heap.packVal" (.var pi)))) n.id
+                      let nextE := Expr.letE (libApp1 "js.heap.packVal" (.var pi)) (← k ((dest, Sh.val) :: envP))
+                      pure (Expr.ite (libApp2 "js.heap.modeIs" (.var mi2) (intLit 2)) retE nextE)
+                    let (kfn2, _) ← mkJoin c envP (9460000 + n.id) [heapSym] [(9470000 + n.id, Sh.val), (9480000 + n.id, Sh.val)] (fun _ envK => do
+                      let some (s2, _) := lookupVar envK (9470000 + n.id) | refuse "js.refused.internal-carried" n.id
+                      let some (m2, _) := lookupVar envK (9480000 + n.id) | refuse "js.refused.internal-carried" n.id
+                      jumpTo envK lj [.var s2, .var m2] n.id)
+                    let yE := yielded (libApp1 "js.heap.packVal" (.var pi)) kfn2 hvP
+                    return .letE (.var 0) (.ite (libApp1 "js.heap.packDone" (.var pi)) doneE yE)
+                  )
+                let envJ : Env := (lsym, Sh.val) :: envI
+                let entry ← jumpTo envJ lj [undefV, numV fZero] n.id
+                return .letE (.var 0) (.letE lfn entry)
+  termination_by structural fuel
 
 /-- A call that a plain expression cannot hold: its callee may throw, or an operand has an effect or a thrown completion.
 The receiver of a method is evaluated and read first (a nullish receiver throws there), then the operands in order, then
@@ -4490,11 +4567,14 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
   termination_by structural fuel
 
 /-- The definition of a function declaration: a curried `fn` over `js.Value` arguments, returning a `js.Value`. -/
-def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option JsClasses.ClassInfo := none) : TM DefDecl := do
-  let t := c.t
+def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option JsClasses.ClassInfo := none) : TM DefDecl := do
+  let t := c0.t
   let kids := t.children f.id
-  if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
+  let isGen := kids.any (·.kind == "AsteriskToken")
   let isAsync := kids.any (·.kind == "AsyncKeyword")
+  if isGen && isAsync then refuse "js.refused.async-generator" f.id
+  -- a generator threads the heap: its object, and the continuations it suspends at, live on it
+  let c : Ctx := if isGen then { c0 with heap := true } else c0
   let params := kids.filter (·.kind == "Parameter")
   -- A function with no parameters takes one ignored `js.Value` (the agreement passes `undef`); symbol 0 is bound
   -- but no identifier resolves to it (`lookupVar`). A member takes `this` first (an instance member) and has no such
@@ -4508,12 +4588,22 @@ def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option Js
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   -- a function that threads the heap takes it as its last parameter
   let env : Env := if c.heap then (heapSym, Sh.heap) :: (0, Sh.val) :: env0 else env0
-  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id }
+  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id, gen := isGen, closers := [] }
   if c.heap then markHeap
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
     ((varNamesOf t b).map (·.sym)).eraseDups.filter (fun s => !psyms.contains s) |>.map (fun s => (s, c'.boxed.contains s))
   let bodyK (envP : Env) : TM Expr :=
+    if isGen then
+      -- the generator object is made at the call, holding the continuation that runs the body from its start
+      if !c.eff.isEmpty then refuse "js.refused.generator-host" f.id
+      else do
+        let (kfn, _) ← mkJoin c' envP (9300000 + f.id) [heapSym] [(9310000 + f.id, Sh.val), (9320000 + f.id, Sh.val)] (fun _ envIn =>
+          hoistVars c' envIn hoisted (fun envH => stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV)))
+        let hv ← heapVar envP
+        markHeap
+        pure (libApp2 "js.heap.genNew" (.con valueId [] 15 [kfn]) hv)
+    else
     hoistVars c' envP hoisted (fun envH => stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV))
   -- the constructor of a class that extends nothing initialises the fields (and parameter properties) first
   let withFields (envP : Env) : TM Expr :=
@@ -4785,9 +4875,12 @@ def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
             | _ => false)
        | [] => false)
 
+/-- Whether a function declaration, method or expression is a generator (`function*`, `*name() {}`). -/
+def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.kind == "AsteriskToken")
+
 /-- The definition of a function, and what its translation used. -/
-def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id } f none).run {}
+def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
