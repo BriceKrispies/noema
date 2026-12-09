@@ -117,6 +117,54 @@ def run (args : List String) (commit : Bool) : IO UInt32 := do
   Sqlite.close dbh
   return 0
 
+/-- What marks an export as done: its prefix, size and modification time. A changed export is redone. -/
+def stamp (path prefix_ : String) : IO String := do
+  let m ← System.FilePath.metadata path
+  return s!"{prefix_}\t{m.byteSize}\t{m.modified.sec}.{m.modified.nsec}"
+
+/-- `query-batch --db DB --repo R --list LIST --out DIR`: `query-l2` and `query-facts` for every line of LIST
+(`name TAB export TAB prefix`), the stored files read once. Each export commits its constructs, then writes
+`DIR/<name>.tsv` (its facts) and `DIR/<name>.done`; a rerun skips the exports whose `.done` still matches. -/
+def batch (args : List String) : IO UInt32 := do
+  let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
+  let some list := flagOf args "--list" | do IO.eprintln "--list LIST"; return 2
+  let some out := flagOf args "--out" | do IO.eprintln "--out DIR"; return 2
+  let repo := (flagOf args "--repo").getD "quarry"
+  let items := ((← IO.FS.readFile list).splitOn "\n").filterMap fun l =>
+    match ((l.replace "\r" "").splitOn "\t") with
+    | [n, e, p] => some (n, e, p)
+    | _ => none
+  IO.FS.createDirAll out
+  let mut todo : List (String × String × String) := []
+  for (n, e, p) in items do
+    let done := s!"{out}/{n}.done"
+    let finished ← if ← System.FilePath.pathExists done then pure ((← IO.FS.readFile done) == (← stamp e p)) else pure false
+    if finished then IO.println s!"skip {n}: done" else todo := todo ++ [(n, e, p)]
+  if todo.isEmpty then do IO.println "nothing to do"; return 0
+  let (dbh, sv0) ← openServer db
+  let some snap := head? sv0 | do IO.eprintln "no head revision"; return 1
+  let files := loadFiles snap repo
+  let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
+  IO.println s!"loaded {files.length} files; {todo.length} of {items.length} exports to do"
+  let mut sv := sv0
+  for (n, e, p) in todo do
+    let t0 ← IO.monoMsNow
+    let d ← match TypeScriptPlugin.Export.decode (← IO.FS.readFile e) with
+      | .ok d => pure d
+      | .error err => do IO.eprintln s!"{n}: export: {err}"; Sqlite.close dbh; return 1
+    let (specs, lines) := TypeScriptPlugin.Query.analyse files (some (TypeScriptPlugin.Query.Checker.ofDoc d p))
+    let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
+    let all := Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs
+    match ← commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links" with
+    | .error err => do IO.eprintln s!"{n}: {err}"; Sqlite.close dbh; return 1
+    | .ok sv' => sv := sv'
+    IO.FS.writeFile s!"{out}/{n}.tsv.tmp" (String.join (lines.map (· ++ "\n")))
+    IO.FS.rename s!"{out}/{n}.tsv.tmp" s!"{out}/{n}.tsv"
+    IO.FS.writeFile s!"{out}/{n}.done" (← stamp e p)
+    IO.println s!"{n}: {specs.length} constructs, {lines.length} facts, {(← IO.monoMsNow) - t0} ms"
+  Sqlite.close dbh
+  return 0
+
 end TsQueryCmd
 
 def main (args : List String) : IO UInt32 := do
@@ -244,6 +292,7 @@ def main (args : List String) : IO UInt32 := do
     pure (if bad.isEmpty then 0 else 1)
   | "query-l2" :: r => TsQueryCmd.run r true
   | "query-facts" :: r => TsQueryCmd.run r false
+  | "query-batch" :: r => TsQueryCmd.batch r
   | _ =>
-    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv"
+    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
     pure 2
