@@ -274,4 +274,52 @@ def sameVals : B :=
 
 #guard run sameVals == "[true,false,true,true,false,false]"
 
+/-! ### The operations the translation emits -/
+
+def literals : B :=
+  letB (callN "js.heap.nextRef" [startH]) fun r =>
+  letB (callN "js.heap.allocObject" [startH]) fun h1 =>
+  letB (callN "js.heap.initProp" [r, strLit "a", numI 1, h1]) fun h2 =>
+  letB (callN "js.heap.nextRef" [h2]) fun ra =>
+  letB (callN "js.heap.allocArray" [h2]) fun h3 =>
+  letB (callN "js.heap.initProp" [ra, strLit "0", numI 5, h3]) fun h4 =>
+  letB (callN "js.heap.initProp" [ra, strLit "1", numI 6, h4]) fun h5 =>
+  resCase (callN "js.heap.putV" [r, strLit "a", numI 9, h5]) fun _ h6 =>
+  resCase (callN "js.heap.putElem" [ra, numI 0, numI 8, h6]) fun _ h7 =>
+  letB (recVB (arrPushB propTy (arrEmptyB propTy) (propB (strLit "k") (numI 7)))) fun recv =>
+  obs [r, ra, callN "js.heap.getV" [r, strLit "a", h7], callN "js.heap.getV" [ra, strLit "length", h7],
+    callN "js.heap.getElem" [ra, numI 1, h7], callN "js.heap.getElem" [ra, numI 0, h7],
+    callN "js.heap.getV" [recv, strLit "k", h7], boolVB (call2 "js.lib.seq" r r), boolVB (call2 "js.lib.seq" r ra),
+    refCase ra (fun i => callN "js.heap.ownKeys" [i, h7]) (failB vTy "not a ref")]
+
+#guard run literals == "[#2,#3,9,2,6,8,7,true,false,[0,1,length]]"
+
+def writeThroughValue : B :=
+  resCase (callN "js.heap.putV" [numI 1, strLit "a", numI 9, startH]) fun r _ => r
+
+#guard run writeThroughValue == "failed:js.refused.alias-mutation"
+
+/-! ### What stays refused, by name -/
+
+/-- A getter reached in an expression position runs user code that the expression cannot thread. -/
+def getterInExpression : B :=
+  newObj (refVB (il 0)) startH fun o h1 =>
+  defn o "g" (accPd (sV "getter") undefB bFalse bTrue) h1 fun _ h2 =>
+  obs [callN "js.heap.getV" [refVB o, strLit "g", h2]]
+
+#guard run getterInExpression == "failed:js.refused.accessor-call"
+
+/-- An array length that is not a number needs `ToUint32`'s coercions, which the model does not carry. -/
+def lengthCoercion : B :=
+  newArr startH fun a h1 =>
+  setR a "length" (sV "3") h1 fun r _ => r
+
+#guard run lengthCoercion == "failed:js.refused.array-length-coercion"
+
+/-- A reference read in a callback (no heap) is a named refusal, never a guess. -/
+def readWithoutHeap : B :=
+  newObj (refVB (il 0)) startH fun o _ => call2 "js.lib.getProp" (refVB o) (strLit "x")
+
+#guard run readWithoutHeap == "failed:js.refused.object-property-without-heap"
+
 end TypeScriptPlugin.JsHeapVectors

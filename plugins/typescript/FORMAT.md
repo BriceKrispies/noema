@@ -109,3 +109,11 @@ answers for the translated functions of `corpus/web` and for the library models.
 program with the pinned `tsc.js -p tsconfig --outDir DIST` (the emit has no source maps, so its hashes differ from
 `web-build.sha256`), put `{"type":"module"}` in `DIST/package.json`, and run under the sandbox launcher
 `node driver.mjs call DIST cases.tsv`; the reference side is `noema-ts js-agree EXPORT corpus/web cases.tsv expected.tsv`.
+
+## Functions that thread the heap (WG-6620)
+
+A translated function whose definition takes the heap as its last parameter (`js.Heap`) answers a `js.Res`: the value and
+the final heap. The agreement runs it on `js.heap.start`, with every `arr:` and `rec:` argument turned into an object of that
+heap (the nested ones first), and renders the returned value by reading references through the final heap: an ordinary object
+as `rec:{...}` (own enumerable data properties, array indices ascending then insertion order), an array as `arr:[...]`.
+The Node driver prints the same text for the same value, so the case files and the expectations keep their form.
