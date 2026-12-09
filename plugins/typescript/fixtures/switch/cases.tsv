@@ -1,0 +1,11 @@
+t01	src/switch.ts:sw	num:3ff0000000000000
+t02	src/switch.ts:sw	num:4000000000000000
+t03	src/switch.ts:sw	num:4008000000000000
+t04	src/switch.ts:sw	num:4010000000000000
+t05	src/switch.ts:sw	num:4022000000000000
+t06	src/switch.ts:fall	num:3ff0000000000000
+t07	src/switch.ts:fall	num:4010000000000000
+t08	src/switch.ts:fall	num:4022000000000000
+t09	src/switch.ts:loopSw	num:4010000000000000
+t10	src/switch.ts:ret	num:3ff0000000000000
+t11	src/switch.ts:ret	num:0000000000000000
