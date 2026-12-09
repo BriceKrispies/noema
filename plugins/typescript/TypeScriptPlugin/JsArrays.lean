@@ -25,6 +25,20 @@ def arrReduce : DefDecl :=
     arrFoldB vTy vTy (call1 "js.lib.arrElems" a) z
       (lam2 vTy vTy vTy fun acc el => app2B f acc el)
 
+/-- The type of a three-argument curried callback (accumulator, element, index). -/
+def ternCbTy : Ty := .arrow vTy [] (.arrow vTy [] (.arrow vTy [] vTy))
+
+/-- `a.reduce(f, init)` for a callback of three arguments (accumulator, element, index): the elements are first paired
+with their indexes (each pair is the array `[element, index]`), then the fold runs over the pairs. -/
+def arrReduceI : DefDecl :=
+  def3 vTy ternCbTy vTy vTy fun a f z =>
+    letB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+        (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+          arrPushB vTy acc (arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) el) (numVB (fofIntB (arrLenB vTy acc)))))))
+      fun ps =>
+      arrFoldB vTy vTy ps z (lam2 vTy vTy vTy fun acc p =>
+        app3B f acc (arrGetB vTy (call1 "js.lib.arrElems" p) (il 0)) (arrGetB vTy (call1 "js.lib.arrElems" p) (il 1)))
+
 /-- `a.reduce(f)` without an initial value: the first element starts the fold over the rest. -/
 def arrReduce1 : DefDecl :=
   def2 vTy binCbTy vTy fun a f =>
@@ -55,7 +69,8 @@ def arrFlatMap1 : DefDecl :=
 
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.flatAppend", flatAppend),
+  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI),
+    ("js.lib.flatAppend", flatAppend),
     ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1) ]
 
 end TypeScriptPlugin.JsArrays
