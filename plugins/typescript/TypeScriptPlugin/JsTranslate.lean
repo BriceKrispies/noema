@@ -1322,6 +1322,8 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
       let b := toVal re rsh
       return (libApp2 fn (if swap then b else a) (if swap then a else b), .bool)
   let isNullLit (e : Expr) : Bool := e == nullV || e == undefV
+  let bitwise (fn : String) : TM (Expr × Sh) := do
+    return (libApp2 fn (← toNum le lsh id) (← toNum re rsh id), .num)
   match op with
   | "PlusToken" =>
     if lsh == .str || rsh == .str then
@@ -1355,6 +1357,13 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
       let e := libApp1 "js.lib.isNullish" v
       return (if neg then boolNot e else e, .bool)
     else refuse "js.refused.loose-equality" id
+  -- the bitwise operators act on `ToInt32` / `ToUint32` of the two `ToNumber`s (`TypeScriptPlugin.JsBitwise`)
+  | "AmpersandToken" => bitwise "js.lib.bitAnd"
+  | "BarToken" => bitwise "js.lib.bitOr"
+  | "CaretToken" => bitwise "js.lib.bitXor"
+  | "LessThanLessThanToken" => bitwise "js.lib.shl"
+  | "GreaterThanGreaterThanToken" => bitwise "js.lib.sar"
+  | "GreaterThanGreaterThanGreaterThanToken" => bitwise "js.lib.shr"
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
