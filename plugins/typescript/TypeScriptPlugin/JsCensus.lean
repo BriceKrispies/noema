@@ -141,7 +141,7 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
 /-- A function as the translation sees it from a call: assumed pure until a round says otherwise. -/
 def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
   { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
-    throws := fl.throws, host := fl.host, heap := fl.heap }
+    throws := fl.throws, host := fl.host, heap := fl.heap, restParam := hasRestParam t f }
 
 /-- The members of the classes of the table as constructs: each method, accessor and static method, and each explicit
 constructor (`<class>#init`). -/
@@ -296,14 +296,22 @@ def run (t : Tree) : Run :=
     | .error _ => none
   let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
   let tb := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node))
-  let rows := fixpoint t (constructs t ++ memberConstructs tb) infos tb
-  let outcomeOf (key : String) : Except String (DefId × Nat) :=
-    match rows.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
-    | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
-    | some (_, .error e) => .error e.name
-    | none => .error "js.refused.not-callable"
-  let extra : List (DefId × DefDecl) :=
+  let rows0 := fixpoint t (constructs t ++ memberConstructs tb) infos tb
+  let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
+    let outcomeOf (key : String) : Except String (DefId × Nat) :=
+      match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
+      | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
+      | some (_, .error e) => .error e.name
+      | none => .error "js.refused.not-callable"
     if !tb.anyUsable then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
+  -- "translated" implies well typed: a definition the kernel's checker does not type at its declared type is refused
+  let P0 := program (defs ++ extraOf rows0 ++ rows0.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+    match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
+  let rows := rows0.map fun (p : Construct × Except Refusal DefDecl) =>
+    match p.2 with
+    | .ok d => if typeChecks P0 d then p else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
+    | .error _ => p
+  let extra := extraOf rows
   { rows := rows, consts := defs, extra := extra,
     constRows := cr.map fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
@@ -437,10 +445,15 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let refusedNames := t.nodes.toList.filterMap fun n => if (verdictOf n).cls == .refused then some (verdictOf n).name else none
   let nodeLines := (countsSorted refusedNames).map fun (p : String × Nat) => s!"NAME {p.2} {p.1}"
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
-  let translated := rows.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)
   let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => none | .error e => some (e.name))
-  let fnCount := (rows.filter (fun (p : Construct × Except Refusal DefDecl) => p.1.node.kind == "FunctionDeclaration")).length
-  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fnCount} translated={translated.length} refused={refused.length}"
+  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
+  let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
+  let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
+    (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length
+  let fns := rows.filter isFn
+  let clss := rows.filter isCls
+  let mems := rows.filter fun p => !isFn p && !isCls p
+  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fns.length} translated={okc fns} refused={fns.length - okc fns} classes={clss.length} classes-translated={okc clss} classes-refused={clss.length - okc clss} members={mems.length} members-translated={okc mems} members-refused={mems.length - okc mems}"
   let classes := s!"NODES translated={nodeCls .translated} refused={nodeCls .refused} erased={nodeCls .erased} lexical={nodeCls .lexical}"
   let stop := (countsSorted refused).map fun (p : String × Nat) => s!"STOP {p.2} {p.1}"
   let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>
