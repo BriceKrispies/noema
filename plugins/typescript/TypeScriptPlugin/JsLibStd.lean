@@ -415,6 +415,25 @@ def svz : DefDecl :=
       [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq (fst f) (fst g)) (band (fnanB (fst f)) (fnanB (fst g))))] bFalse) ]
       (call2 "js.lib.seq" a b)
 
+/-- Loose equality `==` (ECMA-262 7.2.15, IsLooselyEqual). Equal kinds compare strictly (`js.lib.seq`); `undefined` and
+`null` equal each other and nothing else; a boolean becomes a number first; a number and a string compare as numbers
+(`ToNumber` of the string). An object compared with a primitive needs `ToPrimitive`, which the model does not carry, so it
+is the named refusal `js.refused.object-to-primitive`; two objects of different kinds are different objects, so false. -/
+def looseEq : DefDecl :=
+  def2 vTy vTy .bool fun a b =>
+    letB (call1 "js.lib.tag" a) fun ta =>
+      letB (call1 "js.lib.tag" b) fun tb =>
+        iteB (ieq ta tb) (call2 "js.lib.seq" a b)
+          (iteB (band (ile ta (il 1)) (ile tb (il 1))) bTrue
+            (iteB (bor (ile ta (il 1)) (ile tb (il 1))) bFalse
+              (iteB (band (ile (il 5) ta) (ile (il 5) tb)) bFalse
+                (iteB (bor (ile (il 5) ta) (ile (il 5) tb)) (failB .bool "js.refused.object-to-primitive")
+                  (iteB (ieq ta (il 2))
+                    (call2 "js.lib.looseEq" (valueCase a [(2, 1, fun f => numVB (iteB (fst f) fOneB fZeroB))] (failB vTy "js.refused.internal-field")) b)
+                    (iteB (ieq tb (il 2))
+                      (call2 "js.lib.looseEq" a (valueCase b [(2, 1, fun f => numVB (iteB (fst f) fOneB fZeroB))] (failB vTy "js.refused.internal-field")))
+                      (fcmpB .eq (call1 "js.lib.toNumber" a) (call1 "js.lib.toNumber" b))))))))
+
 /-- Whether a value is `undefined` or `null`. -/
 def isNullish : DefDecl :=
   def1 vTy .bool fun a => ile (call1 "js.lib.tag" a) (il 1)
@@ -715,7 +734,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
     ("js.lib.isWs", isWs), ("js.lib.trimStart", trimStart), ("js.lib.trimEnd", trimEnd), ("js.lib.trim", strTrim),
     ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.toPrim", toPrim), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
-    ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
+    ("js.lib.isNullish", isNullish), ("js.lib.looseEq", looseEq), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
