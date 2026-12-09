@@ -1442,10 +1442,10 @@ through imports. A refused statement may have changed any binding its module can
 def cellUsable (c : Ctx) (ci : JsClasses.CellInfo) : Bool :=
   (!ci.hasInit || (c.callees.get? ci.decl).isSome) &&
   c.cls.inits.all fun it =>
-    (c.callees.get? it.node).isSome || !(((c.cls.reach.get? it.file).getD []).contains ci.file)
+    (c.callees.get? it.node).isSome || !it.effectful || !(((c.cls.reach.get? it.file).getD []).contains ci.file)
 
-/-- Whether a node names a module cell. -/
-def namesCell (c : Ctx) (id : Nat) : Bool := !(cellRefs c [] id).isEmpty
+/-- Whether a node names a module cell whose value is known. -/
+def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.2
 
 def bindCellsGo (k : Env → TM Expr) : List (Nat × Nat) → Env → TM Expr
   | [], env => k env
@@ -1454,17 +1454,15 @@ def bindCellsGo (k : Env → TM Expr) : List (Nat × Nat) → Env → TM Expr
     return .letE (refV (intLit (idx : Int))) body
 
 /-- Bind the cells that a node names (see above). In a function not yet known to thread the heap the round only learns that
-it does. A cell whose value is unknown (`cellUsable`) is refused by name. -/
+it does. A cell whose value is unknown (`cellUsable`) is not bound: its name is refused where it is used (`identExpr`), and a
+constant table over a refused constant is still read from its literal. -/
 def bindCells (c : Ctx) (env : Env) (id : Nat) (k : Env → TM Expr) : TM Expr := do
-  let refs := cellRefs c env id
+  let refs := (cellRefs c env id).filter fun r => cellUsable c r.2
   if refs.isEmpty then k env
   else
     markHeap
     if !c.heap then k env
-    else
-      for r in refs do
-        if !cellUsable c r.2 then refuse "js.refused.module-state-unknown" r.1.id
-      bindCellsGo k (refs.map fun r => (r.1.sym, r.2.idx)) env
+    else bindCellsGo k (refs.map fun r => (r.1.sym, r.2.idx)) env
 
 /-- The statements of a body: a block's children, or the statement itself. -/
 def stmtList (t : Tree) (s : NodeRec) : List NodeRec :=
@@ -1507,7 +1505,13 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
           match staticsRefOf c n d with
           | some e => return (e, .val)
           | none => refuse "js.refused.module-binding" n.id
-        else refuse "js.refused.module-binding" n.id
+        else match c.cls.cellOf? d.id with
+          | some ci =>
+            -- a module cell whose value is unknown: its initialiser is refused, or a refused piece of module evaluation may
+            -- have changed it
+            if ci.hasInit && (c.callees.get? d.id).isNone then refuse "js.refused.module-initialiser-refused" n.id
+            else refuse "js.refused.module-state-unknown" n.id
+          | none => refuse "js.refused.module-binding" n.id
     | none =>
       if let some nm := unresolvedImport c n then refuse nm n.id
       else if name == "undefined" then return (undefV, .val)

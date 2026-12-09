@@ -254,7 +254,9 @@ def mutatedDecls (t : Tree) : List Nat :=
 
 /-- The top-level variable declarations of the modules that are cells of the starting heap, in module evaluation order
 and, within a module, in source order, with their keys. A `let` or `var`; a `const` whose object is changed in place
-(`excl`) or whose initialiser is not a constant (`cr` refused it). A binding of a pattern, an ambient declaration and a
+(`excl`) or whose initialiser is not a pure constant (`cr` refused it: it needs the heap, a host or a thrown completion, or is a form the
+constant translation does not carry). A constant that stays refused keeps the behaviour of a refused constant: a table
+read from its literal still translates. A binding of a pattern, an ambient declaration and a
 declaration of a namespace are not. -/
 def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags))) :
     List (NodeRec × String) :=
@@ -298,6 +300,19 @@ def moduleStmts (t : Tree) : List NodeRec :=
 def initConstructs (t : Tree) (cells : List (NodeRec × String)) : List Construct :=
   (cells.filter fun p => (valueKids t p.1.id).length == 2).map (fun p => ({ key := p.2, node := p.1 } : Construct)) ++
     (moduleStmts t).map fun n => ({ key := t.fileName n.file ++ ":#stmt" ++ toString n.start, node := n } : Construct)
+
+/-- Whether a node can change state other than its own binding: it calls, constructs, assigns, increments, awaits or tags a
+template. -/
+def effectfulNode (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n =>
+    match n.kind with
+    | "CallExpression" | "NewExpression" | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "TaggedTemplateExpression"
+    | "AwaitExpression" | "DeleteExpression" | "YieldExpression" => true
+    | "BinaryExpression" =>
+      match t.children n.id with
+      | [_, op, _] => assignOps.contains op.kind
+      | _ => false
+    | _ => false
 
 /-- Whether a construct is a piece of module evaluation (a cell initialiser or a top-level statement). -/
 def isInitNode (n : NodeRec) : Bool := n.kind == "VariableDeclaration" || moduleStmtKinds.contains n.kind
@@ -441,7 +456,7 @@ def run (t : Tree) : Run :=
     { tb0 with
       cells := (cellDs.zipIdx.map fun (p, i) =>
         ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := (valueKids t p.1.id).length == 2 } : JsClasses.CellInfo)).toArray,
-      inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file } : JsClasses.InitInfo)).toArray,
+      inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray,
       reach := (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {} }
   let rows0 := fixpoint t (constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits) infos tb (boxedSyms t)
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=

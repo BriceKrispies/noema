@@ -375,3 +375,25 @@ tested and measured stays a set value; one handed to a function that does not th
 * A namespace-level `const` is a module constant, and `Ns.name` reads it.
 * `new f()` of an ordinary function is `js.refused.new-constructor-function`: the checker does not accept `new` on a
   function declaration under `noImplicitAny` (TS7009), and `f.prototype.m = ...` is a module-level statement.
+
+## Mutable module bindings and top-level statements (WG-6636)
+
+`TypeScriptPlugin.JsCensus` (`moduleCellDecls`, `initConstructs`) with `JsClasses.CellInfo` and `JsTranslate.bindCells`.
+
+* A top-level `let` or `var`, a top-level `const` whose object is changed in place somewhere (`x.k = v`, `x[i] = v`,
+  `x.push(v)`), and a top-level `const` whose initialiser is not a pure constant, is a cell of the starting heap: an object
+  with one slot `v`, allocated after the objects of the classes, in module evaluation order (`JsModules.evalOrder`, each
+  module after the modules it requests) and in source order within a module. A `const` that translates as a pure constant
+  and is never changed in place stays a constant.
+* A function that names a cell binds its reference at entry, once per name (the alias of an import included), as a
+  captured assigned variable does; so every read, write, `+=`, `++` and `push` is the rule of such a variable, and an
+  importer sees the exporter's reassignment (a live binding). A function that names a cell threads the heap.
+* The initialiser of a cell and every top-level statement (an expression statement, `if`, a loop, `try`, a block) is a
+  construct (`<file>:<name>#cell`, `<file>:#stmt<offset>`) whose definition takes the heap and answers a `js.Res`; the
+  translated ones run, in module evaluation order, when `js.heap.start` is built, after the static initialisers of the
+  classes that precede them. A host effect at module level is `js.refused.module-host-effect`.
+* A cell whose initialiser is refused is `js.refused.module-initialiser-refused` where it is used. A refused piece of module
+  evaluation that can change state (it calls, constructs, assigns, increments, awaits or tags a template) leaves the cells of
+  every module its module reaches through imports unknown: a function that names one is `js.refused.module-state-unknown`.
+* Not modelled: reading a `let` or `const` before its initialiser has run (the cell reads `undefined`, where the language
+  throws a `ReferenceError`), and a `var` hoisted above its declaration.
