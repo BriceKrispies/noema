@@ -798,8 +798,19 @@ def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
       | some s => let nm := c.t.symName s; txt == nm || txt.startsWith (nm ++ "<")
       | none => false
 
-/-- Whether the checker types a node as an array. -/
+/-- The expression under the type-only wrappers of a node (parentheses, `as`, `!`): a cast does not change the value. -/
+def castFreeF : Nat → Tree → NodeRec → NodeRec
+  | 0, _, n => n
+  | fuel + 1, t, n =>
+    if n.kind == "ParenthesizedExpression" || wrapperKinds.contains n.kind then
+      match t.children n.id with
+      | e :: _ => castFreeF fuel t e
+      | [] => n
+    else n
+
+/-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
+  let o := castFreeF 64 c.t o
   match c.t.typeOf? o with
   | none => false
   | some ty =>
@@ -1085,7 +1096,8 @@ def receiverNullableF : Nat → Tree → NodeRec → Bool
   | 0, _, _ => true
   | f + 1, t, n =>
     if n.kind == "ThisKeyword" then false
-    else if n.kind == "ParenthesizedExpression" || n.kind == "NonNullExpression" then
+    else if n.kind == "ParenthesizedExpression" || wrapperKinds.contains n.kind then
+      -- a cast (`as`, `satisfies`, `!`) answers the value of its operand
       match t.children n.id with
       | e :: _ => receiverNullableF f t e
       | [] => true
@@ -1141,6 +1153,18 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
          | _ => false)
      | [] => false)
 
+/-- A call `a.findLast(f)` of an array (through its type-only wrappers): a pure library fold, not an effect. -/
+def isArrayFindLast (c : Ctx) (n : NodeRec) : Bool :=
+  let t := c.t
+  n.kind == "CallExpression" &&
+    (match valueKids t n.id with
+     | callee :: [_] =>
+       callee.kind == "PropertyAccessExpression" &&
+         (match t.children callee.id with
+          | [o, m] => t.nameOf m == "findLast" && recvIsArray c o
+          | _ => false)
+     | _ => false)
+
 /-- Whether `callEff` refuses a call by construction (its callee is not a method of the program, a listed array method,
 a call of a function of the program that does not thread the heap, or a function value under `pure`). Such a call is
 translated by `genCall` instead, which reads the call through `callExpr`; every other call keeps `callEff`. -/
@@ -1162,7 +1186,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           else if iterMethodNames.contains key && iterTyped t o then false
           else if (collKind c o).isSome && collMethods.contains key then false
           else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
-          else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
+          else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice", "findLast"].contains key
               && !recvClassObj c o then false
           else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then false
           else if builtinMethodNames.contains key && !recvClassObj c o then true
@@ -2770,7 +2794,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | _, _ => refuse ("js.refused.regexp-method-" ++ kebab name) n.id
         else
           let (re0, rsh) ← expr fuel c env o.id
-          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flat", "flatMap"].contains name
+          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flat", "flatMap", "findLast"].contains name
             then do pure (libApp2 "js.heap.toArr" re0 (← heapVar env)) else pure re0
           let strArg (a : NodeRec) : TM Expr := do
             let (ae, ash) ← expr fuel c env a.id
@@ -2876,6 +2900,11 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               return { e := libApp2 lib (toVal re rsh) cb, sh := .val, needsCheck := true }
             else refuse "js.refused.function-value" f.id
           | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
+          | "findLast", [f] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 1
+              done (libApp2 "js.lib.arrFindLast1" (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
           | "flatMap", [f] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let cb ← callback fuel c env f 1
@@ -4460,6 +4489,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             if builtinCallAny c.t n then builtinCallEff fuel c env n dest k
             else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
+            -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
+            else if isArrayFindLast c n then genCall fuel c env n dest k
             else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
             else genCall fuel c env n dest k

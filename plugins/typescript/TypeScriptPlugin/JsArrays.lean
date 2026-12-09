@@ -64,6 +64,12 @@ def arrReduce1I : DefDecl :=
             (lam2 vTy vTy vTy fun acc p =>
               app3B f acc (arrGetB vTy (call1 "js.lib.arrElems" p) (il 0)) (arrGetB vTy (call1 "js.lib.arrElems" p) (il 1))))
 
+/-- `a.findLast(pred)` for a predicate of one argument: the last element for which it is truthy, else `undefined`. -/
+def arrFindLast1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    arrFoldB vTy vTy (call1 "js.lib.arrElems" a) undefB
+      (lam2 vTy vTy vTy fun acc el => iteB (call1 "js.lib.truthyVal" (appB f el)) el acc)
+
 /-- `x instanceof Array` for a value that is not statically an array: true for an array value. -/
 def isArrayV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue), (7, 1, fun _ => bTrue)] bFalse
@@ -89,7 +95,7 @@ def arrFlatMap1 : DefDecl :=
 
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI), ("js.lib.arrReduce1I", arrReduce1I),
+  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI), ("js.lib.arrReduce1I", arrReduce1I), ("js.lib.arrFindLast1", arrFindLast1),
     ("js.lib.flatAppend", flatAppend),
     ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
 
