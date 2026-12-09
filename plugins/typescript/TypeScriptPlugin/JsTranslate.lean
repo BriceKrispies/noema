@@ -784,12 +784,35 @@ def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
         | callee :: _ => callee.kind == "Identifier" && !knownCallee c callee
         | [] => false))
 
+/-- The function of the program an identifier names when it is used as a value (an argument, an initialiser, a returned
+value, an element), not called. -/
+def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
+  if n.kind != "Identifier" || n.sym == 0 then none
+  else
+    match c.t.node? n.parent with
+    | some p =>
+      let ks := c.t.children p.id
+      let valuePos :=
+        match p.kind with
+        | "CallExpression" | "NewExpression" => (ks.head?.map (·.id)) != some n.id
+        | "VariableDeclaration" | "PropertyAssignment" => (ks.drop 1).any (·.id == n.id)
+        | "ReturnStatement" | "ArrayLiteralExpression" => true
+        | "BinaryExpression" => (match ks with | [_, op, r] => op.kind == "EqualsToken" && r.id == n.id | _ => false)
+        | _ => false
+      if !valuePos then none
+      else
+        match declOf c n with
+        | some d => if d.kind == "FunctionDeclaration" && (c.callees.get? d.id).isSome then some d else none
+        | none => none
+    | none => none
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   let t := c.t
   match n.kind with
   | "ArrowFunction" | "FunctionExpression" => !inlineCb c n
+  | "Identifier" => (funRefDecl c n).isSome
   | "NewExpression" =>
     match valueKids t n.id with
     | callee :: _ => (classOfIdent c env callee).isSome
@@ -2672,6 +2695,16 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             let body ← k ((dest, Sh.val) :: env1)
             return .letE refE body
         else if isClosureNode n && !inlineCb c n then closureEff c env n dest k
+        else if (funRefDecl c n).isSome && (lookupVar env n.sym).isNone then
+          -- a function of the program as a value: a function object holding its declaration's node, no captured values
+          if c.pure then refuse "js.refused.callback-effect" n.id
+          else do
+            let some d := funRefDecl c n | refuse "js.refused.function-value" n.id
+            let hv ← heapVar env
+            markHeap
+            checkThenRes c env (libApp3 "js.heap.allocClosure" (f64 (JsClasses.f64Of d.id)) emptyArr hv) n.id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
         else if !needsEff c env id then do
           let (e, sh) ← expr fuel c env id
           let body ← k ((dest, Sh.val) :: env)
@@ -3294,7 +3327,7 @@ def needsHeapPassThrough (t : Tree) (id : Nat) : Bool :=
 /-- Whether a function body makes a closure or calls a function value: it threads the heap. -/
 def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
   (descendants c.t id).any fun n =>
-    (isClosureNode n && !inlineCb c n) ||
+    (isClosureNode n && !inlineCb c n) || (funRefDecl c n).isSome ||
     (n.kind == "CallExpression" &&
       (match c.t.children n.id with
        | callee :: _ =>
