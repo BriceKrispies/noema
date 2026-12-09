@@ -333,3 +333,10 @@ V8's messages. The arithmetic operators on a value operand are sequenced with th
 yet. A negative exponent is still the named refusal `js.refused.bigint-negative-exponent`, a non-integer number given to
 `BigInt` `js.refused.bigint-not-integer`, a binary, octal or hexadecimal BigInt literal `js.refused.big-int-literal`, and
 `BigInt` of a string `js.refused.bigint-conversion`.
+
+A labelled statement that is not a loop and that a `break` naming its label leaves is a join (`bj` at `1200000 + node`):
+its end and each such `break` continue with the statement's continuation. An unlabelled `break` or `continue` skips it.
+
+An object literal key `[e]` is `ToPropertyKey(e)` (`js.lib.toStr` of a primitive), evaluated before its value, when `e`
+needs no effect. An array pattern whose last element is `...r` binds `r` to `js.lib.arrRest` of the array from that
+position (clamped to its length). Object rest is still `js.refused.rest-pattern`.
