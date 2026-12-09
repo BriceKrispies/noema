@@ -703,6 +703,15 @@ def closureKey (n : NodeRec) : String := "closure:" ++ toString n.id
 
 def isClosureNode (n : NodeRec) : Bool := n.kind == "ArrowFunction" || n.kind == "FunctionExpression"
 
+/-- A method or an accessor of an object literal: a function of the literal, a heap closure like a function expression
+(a class member is not one: the class machinery translates it). -/
+def isObjMember (t : Tree) (n : NodeRec) : Bool :=
+  (n.kind == "MethodDeclaration" || n.kind == "GetAccessor" || n.kind == "SetAccessor") &&
+    (t.node? n.parent).any (fun p => p.kind == "ObjectLiteralExpression")
+
+/-- A function that translates as a closure: an arrow function, a function expression, or an object literal member. -/
+def isClosureT (t : Tree) (n : NodeRec) : Bool := isClosureNode n || isObjMember t n
+
 def fnLikeKinds : List String :=
   ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"]
 
@@ -761,7 +770,7 @@ variable never rebound captures its value). -/
 def boxedSyms (t : Tree) : Std.HashSet Nat :=
   let reb : Std.HashSet Nat := t.nodes.foldl (fun s n => (reboundAt t n).foldl (fun s x => s.insert x) s) {}
   t.nodes.foldl (fun s n =>
-    if isClosureNode n then (freeVarsOf t n).foldl (fun s x => if reb.contains x then s.insert x else s) s else s) {}
+    if isClosureT t n then (freeVarsOf t n).foldl (fun s x => if reb.contains x then s.insert x else s) s else s) {}
 
 /-- Whether the checker types a node as an instance of a class of the program. -/
 def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
@@ -864,7 +873,7 @@ def knownCallee (c : Ctx) (callee : NodeRec) : Bool :=
 closure of its own, no captured cell, and calls no function value. -/
 def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
   let t := c.t
-  isClosureNode n &&
+  isClosureT t n &&
     (match t.node? n.parent with
      | some p =>
        p.kind == "CallExpression" &&
@@ -877,7 +886,7 @@ def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
           | [] => false)
      | none => false) &&
     !(descendants t n.id).any fun d =>
-      isClosureNode d || (d.kind == "Identifier" && c.boxed.contains d.sym) || d.kind == "ThisKeyword" ||
+      isClosureT t d || (d.kind == "Identifier" && c.boxed.contains d.sym) || d.kind == "ThisKeyword" ||
       (d.kind == "CallExpression" && (match t.children d.id with
         | callee :: _ => callee.kind == "Identifier" && !knownCallee c callee
         | [] => false))
@@ -1152,6 +1161,25 @@ def incKind (t : Tree) (n : NodeRec) : Option Bool :=
     if opUnit == unit43 then some true else if opUnit == unit45 then some false else none
   else none
 
+/-- An identifier bound to a local `const`/`let`/`var` whose initializer is an object literal. -/
+def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
+  o.kind == "Identifier" && o.sym != 0 &&
+    (declOf c o).any fun d => d.kind == "VariableDeclaration" && (valueKids c.t d.id).any (·.kind == "ObjectLiteralExpression")
+
+/-- A call `o.m(args)` of a method of an object literal bound to a local (see `objLitBound`). -/
+def isObjMethodCall (c : Ctx) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match c.t.children n.id with
+    | callee :: _ => callee.kind == "PropertyAccessExpression" && (match c.t.children callee.id with
+        | [o, m] => objLitBound c o && !builtinMethodNames.contains (c.t.nameOf m)
+        | _ => false)
+    | [] => false)
+
+/-- A read `o.m` of a member of an object literal bound to a local (see `objLitBound`). -/
+def isObjPropRead (c : Ctx) (n : NodeRec) : Bool :=
+  n.kind == "PropertyAccessExpression" && (match c.t.children n.id with
+    | [o, _] => objLitBound c o
+    | _ => false)
+
 /-- A comma operator `a, b`. -/
 def isCommaNode (t : Tree) (n : NodeRec) : Bool :=
   n.kind == "BinaryExpression" && (match t.children n.id with | [_, op, _] => op.kind == "CommaToken" | _ => false)
@@ -1164,6 +1192,10 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
     (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
       -- the comma operator sequences its left operand (an assignment or an increment) before its right one
       (isCommaNode c.t n || (descendants c.t id).any (isCommaNode c.t)) ||
+      -- a call of a method of an object literal is a heap call of a function value
+      (c.heap && (isObjMethodCall c n || (descendants c.t id).any (isObjMethodCall c))) ||
+      -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
+      (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
@@ -1646,7 +1678,7 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let kids := t.children n.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" n.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" n.id
-  if n.kind == "FunctionExpression" && usesThis t n then refuse "js.refused.closure-this" n.id
+  if (n.kind == "FunctionExpression" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
   if c.pure then refuse "js.refused.callback-effect" n.id
   let mut items : List Expr := []
   for s in capsOf t n do
@@ -2684,7 +2716,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
               return .letE (libApp4 "js.heap.initProp" (.var ri) keyX valE hv) bodyN
           let nodeValue (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := fun kv =>
             if (allocNode t vn.id).isSome then allocLit fuel c env vn.id kv
-            else if needsEff c env vn.id then effVal fuel c env vn.id kv
+            else if needsEff c env vn.id || (isClosureT t vn && !inlineCb c vn) then effVal fuel c env vn.id kv
             else do
               let (ve, vsh) ← expr fuel c env vn.id
               kv env (toVal ve vsh)
@@ -2714,6 +2746,34 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                   let keyText := match key with | .name s => s | .num _ s => s
                   step (strLitE (asciiUnits keyText)) (nodeValue v) false
               | _ => refuse "js.refused.object-member" m.id
+            | "MethodDeclaration" =>
+              -- a method of the literal: its name, then the function (a heap closure), stored as a data property
+              match t.children m.id with
+              | kk :: _ =>
+                if kk.kind == "Identifier" || kk.kind == "StringLiteral" then
+                  let key ← memberKey t kk
+                  let keyText := match key with | .name s => s | .num _ s => s
+                  step (strLitE (asciiUnits keyText)) (nodeValue m) false
+                else refuse "js.refused.computed-property-name" kk.id
+              | [] => refuse "js.refused.object-member" m.id
+            | "GetAccessor" | "SetAccessor" =>
+              -- an accessor of the literal: the function (a heap closure) defined as its getter or setter
+              match t.children m.id with
+              | kk :: _ =>
+                if kk.kind == "Identifier" || kk.kind == "StringLiteral" then
+                  let key ← memberKey t kk
+                  let keyText := match key with | .name s => s | .num _ s => s
+                  let isGet := m.kind == "GetAccessor"
+                  nodeValue m fun envV valE => do
+                    let hv ← heapVar envV
+                    let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                    let envN : Env := (heapSym, Sh.heap) :: envV
+                    let bodyN ← fillLit fuel c envN tmp isArr rest (idx + 1) k
+                    let defE := libApp4 (if isGet then "js.heap.initGetter" else "js.heap.initSetter")
+                      (.var ri) (strLitE (asciiUnits keyText)) valE hv
+                    return .letE defE bodyN
+                else refuse "js.refused.computed-property-name" kk.id
+              | [] => refuse "js.refused.object-member" m.id
             | "ShorthandPropertyAssignment" =>
               match t.children m.id with
               | [nm] =>
@@ -3774,7 +3834,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
           allocLit fuel c env id fun env1 refE => do
             let body ← k ((dest, Sh.val) :: env1)
             return .letE refE body
-        else if isClosureNode n && !inlineCb c n then closureEff c env n dest k
+        else if isClosureT c.t n && !inlineCb c n then closureEff c env n dest k
         else if (funRefDecl c n).isSome && (lookupVar env n.sym).isNone then
           -- a function of the program as a value: a function object holding its declaration's node, no captured values
           if c.pure then refuse "js.refused.callback-effect" n.id
@@ -4165,6 +4225,17 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "sort", [f] => finishCall envA (libApp3 "js.heap.sortF" oE f hv)
                         | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+                  else if c.heap && objLitBound c o && !builtinMethodNames.contains key then
+                    -- a method of an object literal bound to a local: its property is read and invoked on the receiver
+                    let osym := 8300000 + o.id
+                    effExpr fuel c env o.id osym fun envO =>
+                      effList fuel c envO pairs fun envA => do
+                        let es ← syms.mapM fun s => slotE envA s n.id
+                        let oE ← slotE envA osym n.id
+                        let hv ← heapVar envA
+                        let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
+                        let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                        finishCall envA (appChain (.ref "js.heap.invoke" []) [fnE, oE, pack, hv])
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
                   else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
                   else
@@ -4782,7 +4853,7 @@ def needsHeapPassThrough (t : Tree) (id : Nat) : Bool :=
 /-- Whether a function body makes a closure or calls a function value: it threads the heap. -/
 def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
   (descendants c.t id).any fun n =>
-    (isClosureNode n && !inlineCb c n) || (funRefDecl c n).isSome ||
+    (isClosureT c.t n && !inlineCb c n) || (funRefDecl c n).isSome ||
     (n.kind == "CallExpression" &&
       (match c.t.children n.id with
        | callee :: _ =>
@@ -4872,9 +4943,17 @@ def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
             | _ => false)
        | [] => false)
 
+/-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
+accessor): such a literal lives on the heap, with its functions as heap closures. -/
+def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n =>
+    n.kind == "ObjectLiteralExpression" && (t.children n.id).any fun m =>
+      m.kind == "MethodDeclaration" || m.kind == "GetAccessor" || m.kind == "SetAccessor" ||
+      (m.kind == "PropertyAssignment" && ((valueKids t m.id).getLast?.any fun v => isClosureT t v))
+
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=

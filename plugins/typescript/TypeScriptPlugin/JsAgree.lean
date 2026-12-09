@@ -191,6 +191,14 @@ def slotsOfObj (o : Value) : List (ByteArray × List Value) :=
       | _ => none
   | _ => []
 
+/-- Whether an object has an enumerable accessor property (a getter or a setter). -/
+def hasEnumAccessor (o : Value) : Bool :=
+  (slotsOfObj o).any fun (_, fs) =>
+    match fs.getD 9 default, fs.getD 4 default, fs.getD 6 default with
+    | .lit (.bool true), .lit (.bool true), _ => true
+    | .lit (.bool true), _, .lit (.bool true) => true
+    | _, _, _ => false
+
 /-- The own enumerable data properties of a heap object in the order of `[[OwnPropertyKeys]]`: array indices ascending,
 then the other keys in the order they were created. -/
 def enumerableOf (o : Value) : List (ByteArray × Value) :=
@@ -223,16 +231,20 @@ def renderH (objs : Array Value) : Nat → Value → String
             | none => "?"
           "arr:[" ++ ",".intercalate els ++ "]"
         else
-          "rec:{" ++ ",".intercalate ((enumerableOf o).map fun (k, x) => hexBytes k ++ "=" ++ renderH objs f x) ++ "}"
+          -- an enumerable accessor (a getter or a setter) has no value here: the object is refused by name, not rendered
+          if hasEnumAccessor o then "fail:js.refused.accessor-value"
+          else "rec:{" ++ ",".intercalate ((enumerableOf o).map fun (k, x) => hexBytes k ++ "=" ++ renderH objs f x) ++ "}"
       | _ => "?"
     | _ => renderValue v
 
 /-- The result of a call that threads the heap: the value read through the final heap. -/
 def renderResultH (objs : Array Value) (v : Value) : String :=
-  match v with
-  | .con _ 9 [.con _ 8 [.lit (.bytes n), .lit (.bytes m)]] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
-  | .con _ 9 [x] => "throw:value:" ++ renderH objs 1000 x
-  | _ => renderH objs 1000 v
+  let s := match v with
+    | .con _ 9 [.con _ 8 [.lit (.bytes n), .lit (.bytes m)]] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
+    | .con _ 9 [x] => "throw:value:" ++ renderH objs 1000 x
+    | _ => renderH objs 1000 v
+  -- an accessor inside the result is refused as a whole
+  if (s.splitOn "fail:js.refused.accessor-value").length > 1 then "fail:js.refused.accessor-value" else s
 
 /-- A thrown or rejected payload: an error as `name:message`, another value as `value:<value>`. -/
 def renderThrow (x : Value) : String :=

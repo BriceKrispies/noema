@@ -536,6 +536,26 @@ def allocObjectDef : DefDecl :=
 def allocArrayDef : DefDecl :=
   def1 heapTy heapTy fun h => caseB h [(1, fun fs => heapB (arrPushB objTy (fld fs 0) emptyArrayObject))]
 
+/-- The descriptor of an object literal's getter (enumerable, configurable): the get half only; a setter of the same name
+is defined by its own descriptor, which leaves the get half as it is. -/
+def literalGetterPd (g : B) : B := pdB [bFalse, undefB, bFalse, bFalse, bTrue, g, bFalse, undefB, bTrue, bTrue, bTrue, bTrue]
+
+/-- The descriptor of an object literal's setter (enumerable, configurable): the set half only. -/
+def literalSetterPd (s : B) : B := pdB [bFalse, undefB, bFalse, bFalse, bFalse, undefB, bTrue, s, bTrue, bTrue, bTrue, bTrue]
+
+/-- A getter of an object literal, defined on the literal at `r` (`CreateDataProperty`-style: it replaces a property of the
+same name). -/
+def initGetterDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key g h =>
+    refCase r (fun id => resCase (callN "js.heap.defineOwn" [id, key, literalGetterPd g, h]) fun _ h2 => h2)
+      (failB heapTy "js.refused.internal-literal"))
+
+/-- A setter of an object literal (see `initGetterDef`). -/
+def initSetterDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key f h =>
+    refCase r (fun id => resCase (callN "js.heap.defineOwn" [id, key, literalSetterPd f, h]) fun _ h2 => h2)
+      (failB heapTy "js.refused.internal-literal"))
+
 /-- `CreateDataProperty` of a property of a fresh literal (it cannot fail on an extensible object); the new heap. -/
 def initPropDef : DefDecl :=
   defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key v h =>
@@ -794,13 +814,20 @@ def demoteDef : DefDecl :=
             iteB (ieq cls (il 1))
               (arrVB (callN "js.heap.demoteElems" [v, il 0, ftoIntB (call2 "js.heap.iterLen" v h), h, d, arrEmptyB vTy]))
               (iteB (ieq cls (il 0))
+                -- an enumerable accessor (a getter or a setter of an object literal) has no value to demote: named refusal
+                (letB (arrFoldB slotTy .int (slotsOf (objAt id h)) (il 0)
+                    (lam2 .int slotTy .int fun n s =>
+                      caseB s [(2, fun fs =>
+                        withPd (fld fs 1) fun ps =>
+                          iteB (band (fld ps 8) (band (fld ps 9) (bor (fld ps 4) (fld ps 6)))) (iadd n (il 1)) n)])) fun nAcc =>
+                iteB (ilt (il 0) nAcc) (failB vTy "js.refused.accessor-value")
                 (recVB (arrFoldB slotTy (.array propTy) (slotsOf (objAt id h)) (arrEmptyB propTy)
                   (lam2 (.array propTy) slotTy (.array propTy) fun acc s =>
                     caseB s [(2, fun fs =>
                       withPd (fld fs 1) fun ps =>
                         iteB (band (fld ps 8) (band (fld ps 9) (fld ps 0)))
                           (arrPushB propTy acc (propB (fld fs 0) (callN "js.heap.demote" [fld ps 1, h, isub d (il 1)])))
-                          acc)])))
+                          acc)]))))
                 (iteB (ieq cls (il 3))
                   -- a `Set` (class 3) as a set value of its present elements (the entry list of `JsCollections`)
                   (setVB (arrFoldB slotTy (.array vTy) (slotsOf (objAt id h)) (arrEmptyB vTy)
@@ -1028,7 +1055,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
-    ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
+    ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
     ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 
