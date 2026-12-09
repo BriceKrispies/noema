@@ -96,8 +96,16 @@ def parseV : Nat → List Char → Option (Value × List Char)
       (parseList f '}' true (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
     else if str.startsWith "rej:" then (parseV f (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
     else if str.startsWith "prom:" then (parseV f (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
+    else if str.startsWith "new:" then
+      -- `new:<hex class key>(<values>)`: an instance of the class (WG-6640), built when the call is made (`importAll`)
+      let (k, rest) := (cs.drop 4).span fun c => c != '('
+      match rest with
+      | '(' :: rest' =>
+        (parseUnits (String.ofList k)).bind fun u =>
+          (parseList f ')' false rest' []).map fun (es, r) => (mkV 15 [unitsOf u, .arr es.toArray], r)
+      | _ => none
     else
-      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}'
+      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}' && c != ')'
       (parseAtom (String.ofList a)).map fun e => (e, r)
 
 /-- The items of a list closed by `close`, comma separated: values, or `key=value` entries of a record. -/
@@ -356,17 +364,53 @@ def completeArgs (P : Program) (dId : DefId) (args : List Value) : List Value :=
     | [.array x] => if Ty.beq x valueTy then fixed ++ [Value.arr (args.drop k).toArray] else args
     | _ => args ++ List.replicate (k - args.length) (mkV 0 [])
 
+/-- A definition of the program applied to arguments (the heap, when it threads one, last): its value when the run
+completes. -/
+def applyDefOn (P : Program) (dId : DefId) (args : List Value) : Option Value :=
+  let n := args.length
+  let target : Expr := .ref dId []
+  let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
+  match (Noema.run P 2000000 (.eval e args.reverse [])).1 with
+  | .value v => some v
+  | _ => none
+
+/-- `new C(args)` on the heap `objs` (WG-6640): the constructor of the class with key `key` runs on the arguments, and
+the result is the reference to the instance with the heap after the construction. -/
+def constructOn (P : Program) (key : String) (args : List Value) (objs : Array Value) : Option (Value × Array Value) :=
+  let (args1, objs1) := importList 10000 objs args
+  match applyDefOn P (defId key) (args1 ++ [Value.con JsHeap.heapId 0 [.arr objs1]]) with
+  | some (.con t 0 [x, .con _ 0 [.arr objs2]]) => if t == JsHeap.resId then some (x, objs2) else none
+  | _ => none
+
+/-- The arguments of a call that threads the heap, imported in order. A value `new:<class key>(args)` (tag 15) is the
+instance of `new C(args)`: the constructor runs on the heap so far and its reference is the argument. -/
+def importAll (P : Program) : List Value → Array Value → List Value × Array Value
+  | [], objs => ([], objs)
+  | x :: rest, objs =>
+    match x with
+    | .con _ 15 [.lit (.bytes k), .arr es] =>
+      match constructOn P (String.ofList (keyChars k)) es.toList objs with
+      | some (r, objs1) => let (rest', o2) := importAll P rest objs1; (r :: rest', o2)
+      | none => let (rest', o2) := importAll P rest objs; (x :: rest', o2)
+    | _ =>
+      let (x', objs1) := importV 10000 objs x
+      let (rest', o2) := importAll P rest objs1
+      (x' :: rest', o2)
+
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
 objects of that heap. -/
-def runCall (P : Program) (key : String) (args : List Value) (answers : List Value) : String :=
+def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Value) : String :=
+  -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
+  -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
+  let key := if key0.startsWith "new:" then dropStr key0 4 else key0
   let dId := if key.startsWith "lib:" then "js.lib." ++ dropStr key 4 else defId key
   let threads : Bool :=
     match P.def? dId with
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
     | none => false
   let args := completeArgs P dId args
-  let (args1, objs) := if threads then importList 10000 (startObjs P) args else (args, #[])
+  let (args1, objs) := if threads then importAll P args (startObjs P) else (args, #[])
   let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
   let n := argsH.length
   let target : Expr := .ref dId []
