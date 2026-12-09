@@ -67,12 +67,49 @@ structure ClassInfo where
   staticsIdx : Nat := 0
 
 
+/-- A mutable module binding: a heap cell of the starting heap (`js.heap.start`), allocated in module evaluation order. -/
+structure CellInfo where
+  /-- The declaration node of the binding. -/
+  decl : Nat
+  /-- The heap index of the cell object (its slot `v` holds the value). -/
+  idx : Nat
+  /-- The file (module) that declares it. -/
+  file : Nat
+  /-- The declaration has a piece that runs during start-heap construction (its node is a construct): an initialiser, or
+  the definition of a `let` or `const` cell that starts uninitialised. -/
+  hasInit : Bool
+  /-- The binding name, as a ReferenceError message names it. -/
+  name : String := ""
+  /-- A `let` or `const` that code may read before its declaration runs (the temporal dead zone, ECMA-262 9.1.1.1.1): the
+  cell starts without its slot, and a read or write of it before the declaration is a ReferenceError. -/
+  tdz : Bool := false
+  /-- Where the declaration runs in module evaluation: the rank of its module in the evaluation order and its offset. -/
+  rank : Nat := 0
+  start : Nat := 0
+  deriving Inhabited
+
+/-- A piece of module evaluation that runs during start-heap construction (a cell initialiser or a top-level statement). -/
+structure InitInfo where
+  node : Nat
+  file : Nat
+  /-- The piece can change state beyond its own binding (it calls, assigns or constructs): refused, it leaves the bindings of
+  the modules it can reach unknown. -/
+  effectful : Bool := true
+  deriving Inhabited
+
 structure Table where
   classes : Array ClassInfo := #[]
+  /-- The first heap index after the objects of the classes: the cells of the module bindings follow. -/
+  top : Nat := 2
+  cells : Array CellInfo := #[]
+  inits : Array InitInfo := #[]
+  /-- For each file, the files its code can reach through imports (itself included). -/
+  reach : Std.HashMap Nat (List Nat) := {}
   /-- The property keys of the members of the usable classes: a property access with one of these names may touch a class. -/
   keys : List String := []
 
 
+def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo := tb.cells.find? (·.decl == decl)
 def Table.byNode? (tb : Table) (id : Nat) : Option ClassInfo := tb.classes.find? (·.node.id == id)
 def Table.get? (tb : Table) (i : Nat) : Option ClassInfo := tb.classes[i]?
 def Table.isEmpty (tb : Table) : Bool := tb.classes.isEmpty
@@ -265,7 +302,7 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
   -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
   -- object of each of its instance methods and accessors
-  let (laid, _) := marked.toList.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
+  let (laid, top) := marked.toList.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
     if !c.usable then (acc.1 ++ [c], acc.2)
     else
       let cursor := acc.2
@@ -276,7 +313,7 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
       let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
       (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0 }],
         if hasStatics then next + 1 else next)) ([], 2)
-  let tb : Table := { classes := laid.toArray }
+  let tb : Table := { classes := laid.toArray, top := top }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
@@ -319,6 +356,12 @@ def startWith (tb : Table) : DefDecl :=
           ((c.members.filter fun m => m.isStatic && m.kind == .field).foldl (fun (acc : B) (m : Member) =>
             arrPushB slotTy acc (slotB (strKey m.key) (dataPd undefB bTrue bTrue bTrue))) emptySlots)]
     protoObj :: fnObjs ++ staticObjs
+  -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
+  let cellObjs : List B := tb.cells.toList.map fun ci =>
+    objB (il 0) (refVB (il objectProtoIndex)) bTrue
+      (if ci.tdz then emptySlots
+       else arrPushB slotTy emptySlots (slotB (strKey "v") (dataPd undefB bTrue bTrue bTrue)))
+  let objs := objs ++ cellObjs
   { params := 0, ty := heapTy
     body := (heapB (objs.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (intr.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (arrEmptyB objTy)))).run }
 
