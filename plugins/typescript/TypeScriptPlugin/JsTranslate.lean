@@ -912,7 +912,8 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     if (lsh == .num || lsh == .bool) && (rsh == .num || rsh == .bool) then
       let a ← toNum le lsh id
       let b ← toNum re rsh id
-      return (fCmp cm a b, .bool)
+      -- `a > b` is `b < a` (the swap is the operand order of the binary64 comparison, not of the result)
+      return (if swap then fCmp cm b a else fCmp cm a b, .bool)
     else
       let a := toVal le lsh
       let b := toVal re rsh
