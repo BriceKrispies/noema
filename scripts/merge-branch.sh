@@ -5,10 +5,16 @@
 # purity/axiom audit.
 set -u
 b="$1"; msg="${2:-Merge $1}"
+# A dirty tracked tree makes git refuse the merge, or a conflict resolution left unstaged slips past the commit:
+# either way the built tree is not the committed one. Refuse up front.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "MERGE REFUSED: uncommitted changes to tracked files"; git status --short --untracked-files=no; exit 1
+fi
 if git merge-base --is-ancestor HEAD "$b"; then
-  git merge --ff-only -q "$b"
+  git merge --ff-only -q "$b" || { echo "MERGE FAILED: fast-forward of $b"; exit 1; }
 else
   git merge --no-ff --no-commit "$b" >/dev/null 2>&1
+  if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then echo "MERGE FAILED: git did not start merging $b"; exit 1; fi
   python scripts/union_imports.py Noema.lean NoemaShell.lean
   git add Noema.lean NoemaShell.lean
   if git diff --name-only --diff-filter=U | grep -qx lakefile.lean; then
@@ -26,6 +32,9 @@ else
     exit 1
   fi
   git commit -qm "$msg" || true
+fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "MERGE CHECK FAILED: the working tree differs from the merge commit"; git status --short --untracked-files=no; exit 1
 fi
 # This script builds and audits only. It runs no tests: the coordinator runs scripts/test.sh on the stack.
 # Every lean_exe/lean_lib target the lakefile declares (so new test exes are built too).
