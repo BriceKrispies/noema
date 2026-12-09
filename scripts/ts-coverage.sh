@@ -32,7 +32,10 @@ NODE='C:\Program Files\nodejs\node.exe'
 S=plugins/syntax/scripts/sandboxed.sh
 win() { cygpath -w "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 # Node's stderr goes to OUT/node.stderr, never into a recorded answer file (WG-6641)
-node_sbx() { .lake/build/bin/noema-sandbox-demo.exe "$NODE" "$@" 2>> "$OUT/node.stderr" | tr -d '\r' | { grep -v '^EXIT' || true; }; }
+# The oracle environment (WG-6651, D19): TZ=UTC and no inherited variables (the launcher's minimal environment: only
+# LOCALAPPDATA and SystemRoot besides TZ). Intl is refused by name (`js.refused.locale`, TypeScriptPlugin.JsCensus).
+ORACLE_ENV="TZ=UTC"
+node_sbx() { .lake/build/bin/noema-sandbox-demo.exe "$NODE" --env "$ORACLE_ENV" "$@" 2>>"$OUT/node.stderr" | tr -d '\r' | { grep -v '^EXIT' || true; }; }
 quiet() { tr -d '\r' | { grep -v '^EXIT' || true; }; }
 
 WP="$(cygpath -m "$(cd "$PROJECT" && pwd)")"
@@ -49,7 +52,7 @@ echo '{"type":"module"}' > "$OUT/webdist/package.json"
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" instrument "$(win "$OUT/webdist")" "$(win "$OUT/webdist-inst")" "$(win "$PROJECT")" "$(win "$OUT/host-boundary.txt")" > "$OUT/instrument.txt"
 call_err_before=$(wc -c < "$OUT/node.stderr")
-node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --env TZ=UTC --mem 8000000000 --cpu 600000 --wall 300000 -- \
+node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" "$(win "$OUT/host-boundary.txt")" > "$OUT/web.node.fresh.tsv"
 # the recorded answers must be answer lines only: any stderr from the answer run fails this run
 if [ "$(wc -c < "$OUT/node.stderr")" != "$call_err_before" ]; then
@@ -73,6 +76,7 @@ js_names=$(grep -c '^NAME ' "$OUT/js-census.txt" || true)
   echo "  evidence: $(grep '^EVIDENCE' "$OUT/js-census.txt" | sed 's/^EVIDENCE //'); host boundary: $(grep -c . "$OUT/host-boundary.txt" || true) entries"
   echo "  agreement: $(tail -1 "$OUT/agree.txt")"
   echo "  $nodecmp"
+  echo "  node environment: $ORACLE_ENV (sandbox minimal environment: no inherited variables); Intl refused by name"
   echo "  node stderr: $(wc -l < "$OUT/node.stderr" | tr -d ' ') line(s) in $OUT/node.stderr"
 } | tee "$OUT/scoreboard.txt"
 [ -z "$FAILED" ] || exit 1

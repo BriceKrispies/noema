@@ -41,7 +41,7 @@ an object of the heap, `TypeScriptPlugin.JsHeap`: the index of the object), `big
 and `hostcb` 16 (WG-6643: a host's answer that calls back into the program: the index of the function among the request's
 arguments and the arguments of the call; only ever an answer of the host effect, never a value of the program), `hostnew`
 17 (the host constructs the request's argument `i` with the arguments) and `hostcall` 18 (the host calls the method, by
-name, of the instance of the program it holds as the handle, with the arguments); both answers only. `arr`, `rec` and `set` are values: code that
+name, of the instance of the program it holds as the handle, with the arguments); both answers only; `date` 19 (WG-6651: a Date object, its time value; `TypeScriptPlugin.JsDate`). `arr`, `rec` and `set` are values: code that
 observes identity or aliasing uses `ref` objects of the heap instead (`docs/proposals/js-layer3-synthesis.md`, D1 option
 (b)). -/
 def valueDecl : TypeDecl :=
@@ -51,7 +51,7 @@ def valueDecl : TypeDecl :=
        ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩,
        ⟨"kont", [.arrow (.adt "js.Heap" []) [] (.arrow valueTy [] (.arrow valueTy [] (.adt "js.Res" [])))]⟩,
        ⟨"hostcb", [.int, .array valueTy]⟩, ⟨"hostnew", [.int, .array valueTy]⟩,
-       ⟨"hostcall", [valueTy, .bytes, .array valueTy]⟩]⟩
+       ⟨"hostcall", [valueTy, .bytes, .array valueTy]⟩, ⟨"date", [.f64]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
@@ -70,6 +70,8 @@ def promV (e : Expr) : Expr := .con valueId [] 11 [e]
 def rejV (e : Expr) : Expr := .con valueId [] 12 [e]
 def refV (e : Expr) : Expr := .con valueId [] 13 [e]
 def bigV (e : Expr) : Expr := .con valueId [] 14 [e]
+/-- A Date object (`TypeScriptPlugin.JsDate`, WG-6651): its time value. -/
+def dateV (e : Expr) : Expr := .con valueId [] 19 [e]
 /-- The number of fields of each constructor of `js.Value`, by constructor number. -/
 def valueArity (k : Nat) : Nat := ((valueDecl.ctors[k]?).map (·.2.length)).getD 0
 def propV (k v : Expr) : Expr := .con propId [] 0 [k, v]

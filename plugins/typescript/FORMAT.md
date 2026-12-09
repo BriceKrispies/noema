@@ -58,8 +58,18 @@ non-null `x!` and the definite-assignment `let y!: T`. A `void` expression and a
 are not erased. The fixtures are `plugins/typescript/fixtures/erasure` (agreement cases in its `cases.tsv`).
 A refusal is either permanent by decision (the owner-level ones) or the next coverage work.
 
-Permanent (owner-level): `eval`, `function-ctor`, `with`, `locale`, `gc-observable`, `shared-memory`, `date-parse`
-(`Date.parse` of non-ISO text), `import-open` (dynamic import of a computed specifier).
+Permanent (owner-level): `eval`, `function-ctor`, `with`, `locale`, `gc-observable`, `shared-memory`,
+`import-open` (dynamic import of a computed specifier).
+
+**Date** (WG-6651, `TypeScriptPlugin.JsDate`, ECMA-262 21.4.1, decisions D19 and D20). A Date is the value `js.Value.date`
+holding its time value. The oracle runs Node with `TZ=UTC`, so local time is UTC. Exact: `new Date(value)` and
+`new Date(y, m, ...)` (with the two-digit year mapping), `Date.parse` and `Date.UTC`, the getters, the setters on a
+temporary (`new Date(t).setHours(h)`), `toISOString` (a thrown `RangeError` for an invalid date), `toString` and
+`toUTCString`. Refused by name: `js.refused.date-parse-non-iso` (a text outside the ISO forms of 21.4.1.32, at run time;
+D20), `js.refused.date-clock` (`new Date()` and `Date.now()`, a host-relative input not yet modelled),
+`js.refused.date-mutation` (a setter on a Date that is not the expression itself), `js.refused.date-year-format`
+(`toString` of a year outside 0 to 9999), `js.refused.date-receiver` (a Date method on a value that is not a Date).
+Fixture: `fixtures/date`.
 Module syntax (WG-6619, ECMA-262 16.2): imports, exports, re-exports, `export *`, namespace imports and default exports
 are resolved by `TypeScriptPlugin.JsModules` (module records and linking), not refused. A name a module provides is
 its export; an alias that names no export is `unresolved-import`. Refused by name, with the reason:
@@ -87,7 +97,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `class-declaration`, `decorator`, `host-subclass`, `this-keyword`, `constructor`, ... | class semantics, custom elements, decorators (no model) |
 | `free-identifier` | an ambient global the models do not cover (`document`, `window`, `location`, `URL`, `console`, ...) |
 | `module-binding` | a module binding that is not a translated constant table or enum (a call result, a class, a `let`) |
-| `new-expression` | a constructor other than `Set` and the error constructors (`Date`, `URLSearchParams`, `Worker`, ...) |
+| `new-expression` | a constructor other than `Set`, `Date` and the error constructors (`URLSearchParams`, `Worker`, ...) |
 | `property-write` | `o.k = v` on anything but a local record (DOM and host objects) |
 | `callee-refused` | a call of a function that did not translate, or a global with no model |
 | `function-value` | a function used as a value other than a callback of `map`/`filter` |
@@ -551,7 +561,7 @@ against declare and Noema does not model. Nothing in the translation or the agre
   is a default-library file that is not ECMAScript (`lib/lib.es*`, `lib/lib.decorators*` are ECMAScript: `lib.dom`,
   `lib.webworker`, `lib.scripthost` are not), a package's declaration (`@types/node` included), or an ambient declaration
   of the project (`declare`, a `.d.ts` file); and a binding imported from a module with no project target is a host
-  module binding. ECMAScript built-ins stay exact where they are modelled and refused by name where they are not (`Date`,
+  module binding. ECMAScript built-ins stay exact where they are modelled and refused by name where they are not (`Date` with no argument, which reads the host clock,
   `Intl`): they are never host.
 * **Requests.** A host access is the effect `js.host` with an array request whose first element is the operation:
   `[global,name]` (a host global variable read), `[get,h,key]`, `[set,h,key,v]`, `[apply,f,this,args...]`,
