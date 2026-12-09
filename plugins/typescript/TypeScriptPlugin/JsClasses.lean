@@ -59,6 +59,9 @@ structure ClassInfo where
   extendsOther : Bool := false
   /-- The class extends the built-in `Error` (WG-6638): its prototype chain ends in the `Error.prototype` object of the heap. -/
   extendsError : Bool := false
+  /-- The class extends a class of the host (WG-6643), named here: `super(...)` is a host `new`, and the instance holds the
+  handle the host answers. -/
+  hostBase : Option String := none
   ctor : Option NodeRec := none
   members : List Member := []
   /-- A member the translation does not carry (a static block, a computed name, an index signature): its kind. -/
@@ -69,6 +72,8 @@ structure ClassInfo where
   protoIdx : Nat := 0
   /-- The heap index of the object holding the static fields of the class (`0`: the class has none). -/
   staticsIdx : Nat := 0
+  /-- The heap index of the class's constructor object (a function object): the class as a value. -/
+  classObjIdx : Nat := 0
 
 
 /-- A mutable module binding: a heap cell of the starting heap (`js.heap.start`), allocated in module evaluation order. -/
@@ -220,7 +225,7 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
 /-- The table of the classes of a list of `(construct key, class node)`. Prototype and function-object indices follow the
 declaration order: object 0 and 1 are the intrinsics, then for each class its prototype and the function object of each
 instance method and accessor. -/
-def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) : Table :=
+def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
   let ids := cs.map (·.2.id)
   let infos := (List.range cs.length).zip cs |>.map fun (p : Nat × (String × NodeRec)) =>
     let (i, (key, node)) := p
@@ -233,8 +238,12 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
     let isErr : Bool := has && sup.isNone && (match ex with
       | some i => i.kind == "Identifier" && t.symName i.sym == "Error" && (declNode t decls i).isNone
       | none => false)
-    { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr, extendsError := isErr, ctor := ct,
-      members := ms, unsupported := un : ClassInfo }
+    let hostBase : Option String := if !has || sup.isSome || isErr then none else
+      match ex with
+      | some i => if i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
+      | none => none
+    { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr && hostBase.isNone,
+      extendsError := isErr, hostBase := hostBase, ctor := ct, members := ms, unsupported := un : ClassInfo }
   { classes := infos.toArray }
 
 /-! ### Names -/
@@ -323,8 +332,8 @@ def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
       (match c.super?.bind tb.get? with | some s => badDeep t tb fuel s | none => false)
 
 /-- The table of the classes of a list of `(construct key, class node)`, with the usable classes marked. -/
-def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) : Table :=
-  let raw := buildRaw t decls cs
+def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
+  let raw := buildRaw t decls cs hostSyms
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
   -- a class that extends `Error` needs the `Error.prototype` object: it takes heap index 2, before the classes
   let hasErr := marked.any fun c => c.usable && c.extendsError
@@ -339,8 +348,10 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
         else (a.1 ++ [{ m with fnIdx := a.2 }], a.2 + 1)) ([], cursor + 1)
       -- the object of the static fields follows the function objects of the class
       let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
-      (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0 }],
-        if hasStatics then next + 1 else next)) ([], if hasErr then 3 else 2)
+      -- the constructor object follows the object of the static fields
+      let after := if hasStatics then next + 1 else next
+      (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0, classObjIdx := after }],
+        after + 1)) ([], if hasErr then 3 else 2)
   let tb : Table := { classes := laid.toArray, top := top, errProto := if hasErr then 2 else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
@@ -388,7 +399,7 @@ def startWith (tb : Table) : DefDecl :=
         [objB (il 0) (refVB (il objectProtoIndex)) bTrue
           ((c.members.filter fun m => m.isStatic && m.kind == .field).foldl (fun (acc : B) (m : Member) =>
             arrPushB slotTy acc (slotB (strKey m.key) (dataPd undefB bTrue bTrue bTrue))) emptySlots)]
-    protoObj :: fnObjs ++ staticObjs
+    protoObj :: fnObjs ++ staticObjs ++ [objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots]
   -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
   let cellObjs : List B := tb.cells.toList.map fun ci =>
     objB (il 0) (refVB (il objectProtoIndex)) bTrue
@@ -463,6 +474,17 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl :
               acc)
             (failB resTy "js.refused.not-callable")))
       (failB resTy "js.refused.not-callable"))
+
+/-- `new f(...args)` by the host (WG-6643, the answer `new:i(...)`): `f` the constructor object of a class of the table. -/
+def constructWith (t : Tree) (tb : Table) (ok : String → Bool) : DefDecl :=
+  JsHost.defE [vTy, vTy, heapTy] resTy (args3 fun f arg h =>
+    refCase f
+      (fun id => ((tb.classes.toList.filter (·.usable)).filter (fun c => ok c.key)).foldr (fun (c : ClassInfo) (acc : B) =>
+        iteB (ieq id (il c.classObjIdx))
+          -- the class's constructor definition (`js.def:<key>`): its arguments, then the heap
+          (callN ("js.def:" ++ c.key) ((List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
+          acc) (failB resTy "js.refused.not-a-constructor"))
+      (failB resTy "js.refused.not-a-constructor"))
 
 /-- `x instanceof C` for a class prototype index: whether the object's prototype chain holds the prototype of `C`. -/
 def instanceOfDef : DefDecl :=
