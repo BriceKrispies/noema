@@ -2444,6 +2444,16 @@ def bindPattern (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat
     bindElems fuel c env pat srcSym k ((c.t.children pat.id).filter (fun x => x.kind == "BindingElement" || x.kind == "OmittedExpression")) 0
   termination_by structural fuel
 
+/-- Whether a `var` declarator is read before its declaration in source order: its binding is then the hoisted one, which
+starts `undefined` (ECMA-262 10.2.11), and a read of it before the declaration is not the `let` translation. Binding
+symbols are the checker's, so an identifier with the same symbol that starts earlier in the file is such a read. A
+pattern (a destructuring `var`) is always refused. -/
+def varHoisted (t : Tree) (d : NodeRec) : Bool :=
+  match valueKids t d.id with
+  | nm :: _ =>
+    nm.kind != "Identifier" ||
+      t.nodes.any (fun m => m.kind == "Identifier" && m.sym == nm.sym && m.file == d.file && m.start < d.start)
+  | [] => true
 /-- A variable statement's declarations, in order, then the continuation. -/
 def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) : TM Expr :=
   match fuel with
@@ -2508,7 +2518,11 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "VariableStatement" =>
           match valueKids t s.id with
           | [dl] =>
-            if dl.flags % 4 == 0 then refuse "js.refused.var-declaration" s.id
+            -- `var` (flags without let or const) is translated as `let` where no read of its binding precedes the declaration
+            -- (see `varHoisted`); a read before it is the hoisted `undefined`, refused by name
+            if dl.flags % 4 == 0 then
+              if (valueKids t dl.id).any (varHoisted t) then refuse "js.refused.var-hoisting" s.id
+              else declChain fuel c env (valueKids t dl.id) k
             else declChain fuel c env (valueKids t dl.id) k
           | _ => refuse "js.refused.declaration-shape" s.id
         | "ExpressionStatement" =>
