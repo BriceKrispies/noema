@@ -1,0 +1,11 @@
+k001	src/closures.ts:viaLocal	str:0061	host:num:4008000000000000|num:4010000000000000
+k002	src/closures.ts:viaLocal	str:0061	host:thr:err:004500720072006f0072:0062006f006f006d
+k003	src/closures.ts:viaObject	str:0071	host:num:4014000000000000
+k004	src/closures.ts:pureLocal	num:3ff0000000000000
+k005	src/closures.ts:listen	hostfn:0065006c	host:hostfn:00610065006c|cb:1()|num:401c000000000000|undef
+k006	src/closures.ts:listen	hostfn:0065006c	host:hostfn:00610065006c|cb:1()|thr:err:004500720072006f0072:0062006f006f006d|undef
+k007	src/closures.ts:mapRead	arr:[str:0061,str:0062]	host:num:3ff0000000000000|num:4000000000000000
+k008	src/closures.ts:mapRead	arr:[str:0061,str:0062]	host:num:3ff0000000000000|thr:err:004500720072006f0072:0062006f006f006d
+k009	src/closures.ts:eachSum	arr:[str:0061,str:0062,str:0063]	host:num:3ff0000000000000|num:4000000000000000|num:4010000000000000
+k010	src/closures.ts:sortedPure	arr:[num:4008000000000000,num:3ff0000000000000,num:4000000000000000]
+k011	src/closures.ts:fillCells	hostfn:0072006f0077	arr:[str:0061,str:0062]	host:hostfn:00720063|hostfn:0064006f0063|hostfn:00630065|hostfn:007400640031|undef|hostfn:0064006f0063|hostfn:00630065|hostfn:007400640032|undef|undef

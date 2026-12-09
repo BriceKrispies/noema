@@ -555,8 +555,8 @@ against declare and Noema does not model. Nothing in the translation or the agre
   `Intl`): they are never host.
 * **Requests.** A host access is the effect `js.host` with an array request whose first element is the operation:
   `[global,name]` (a host global variable read), `[get,h,key]`, `[set,h,key,v]`, `[apply,f,this,args...]`,
-  `[new,f,args...]`, and the reports of a call-back `[ret,v]` and `[thrown,v]`. A method call `o.m(args)` is a `get`,
-  then an `apply` with `this` the receiver. A host global function or class and a host module binding are constant
+  `[new,f,args...]`, and the reports of a call-back `[ret,v]` and `[thrown,v]`. A method call `o.m(args)` is a `get`
+  made before the arguments are evaluated, then an `apply` with `this` the receiver (ECMA-262 13.3.6.1). A host global function or class and a host module binding are constant
   handles (`hostfn:<name>`, `hostfn:<module>.<export>`); reading them is not a request. Handles are identical exactly
   when their names are. On a value of the program (a record the host answered), `js.host.getV/getH`, `setV/setH` and
   `methodH` do the ordinary operation; a call of a non-host value is `js.refused.host-call-of-program-value` at run time.
@@ -579,9 +579,9 @@ against declare and Noema does not model. Nothing in the translation or the agre
   host read in a parameter default), `js.refused.host-module-namespace` (a host module's binding used as a value other
   than a handle), `js.refused.host-optional-chain`, `js.refused.host-compound-assignment`, `js.refused.host-subclass` (a
   class extending a host class: its instances are made by the host's constructor and inherit host members; not modelled),
-  `js.refused.closure-host-effect` and `js.refused.member-host-effect` (a closure or class member that makes host requests:
-  the invoker `js.heap.invoke` has no effect row), `js.refused.host-callback-without-function` (a call-back answer in a
-  function without the heap). Decorators are ECMAScript semantics, not host, and stay `js.refused.decorator`.
+  `js.refused.host-callback-without-function` (a call-back answer in a function without the heap),
+  `js.refused.host-function-in-exact-call` (at run time: a function that makes host requests reached through the invoker
+  without effects, where the static reach below did not foresee it). Decorators are ECMAScript semantics, not host, and stay `js.refused.decorator`.
 * **Fixtures.** `fixtures/host-boundary`: call order and arguments, a host throw caught and uncaught, a host global read,
   handle identity (same and different handles), a member write then read, an event callback the host calls (`cb:1()`),
   answers that run out; `src/element.ts` is a host subclass with `super()` and a lifecycle callback, refused
@@ -590,6 +590,22 @@ against declare and Noema does not model. Nothing in the translation or the agre
   missing); every case must DISAGREE:
   `noema-ts js-agree <export of host-boundary> plugins/typescript/fixtures/host-boundary
   plugins/typescript/fixtures/host-log-negative/cases.tsv plugins/typescript/fixtures/host-log-negative/expected.tsv`.
+* **Functions that make host requests, called by the program** (owner decision: two invokers). A closure, an
+  object-literal method or a class member that makes host requests is translated with the host effect.
+  `js.heap.invokeH` carries the host effect and calls every function; `js.heap.invoke` has none and refuses such a
+  function at run time. A call uses `invokeH` (and its caller becomes host-relative) only where its callee may be one of
+  them (`JsHost.Reach`): a method call whose property name is that of a host-requesting method or property value, a call of
+  a variable bound to one, or a call of a parameter or other unknown binding when such a function escapes into the
+  program (passed to a function of the program, returned, stored). A function given to the host or to a built-in does not
+  escape. The built-ins that call a function value (`map`, `filter`, `forEach`, `reduce`, `sort`, collection `forEach`)
+  have lifted copies `<name>.host` (`JsHost.liftHost`, made from their definitions by renaming the invoker and putting the
+  host effect on the last arrow); a call passes a host-requesting callback to the lifted copy. Such a callback is never
+  inlined, so its function threads the heap. Fixture `host-closures`.
+* **Positions.** A call that may throw is checked where the effect sequencing binds its value (the value of a host write,
+  an argument of a request). A parameter default with effects (a host read) is evaluated in sequence only when the
+  argument is `undefined`. Fixture `host-positions`. Still refused: iterating a host value (`for (const x of
+  root.querySelectorAll(...))`, `js.refused.host-access-position`: the iteration protocol reads symbol-keyed members,
+  which the protocol does not carry).
 * **The no-hand-list check.** This must print nothing:
 
   ```sh
