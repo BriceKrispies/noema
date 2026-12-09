@@ -138,16 +138,17 @@ def arrow : List Noema.Ty → Noema.Ty → Noema.Ty
   | [], c => c
   | t :: ts, c => .arrow t [] (arrow ts c)
 
-/-- `nmir3.find mem a n`: the index of the region holding the `n` bytes at `a`, or `-1`. -/
+/-- `nmir3.find mem a n`: the index of the region holding the `n` bytes at `a`, or `-1` (the regions are disjoint;
+the search runs from the last pushed, the innermost frame). -/
 def findDef : DefDecl :=
   { params := 0, ty := arrow [memTy, .u64, .int] .int
     body := (fn3 memTy .u64 .int .int fun mem a n =>
       appB (fnEB .int [] .int fun self i =>
-        iteB (leB (arrLenB regionTy mem) i) (intB (-1))
+        iteB (ltB i (intB 0)) (intB (-1))
           (case3 (arrGetB regionTy mem i) fun base data _ =>
             letB (subB (toIntU a) (toIntU base)) fun off =>
               iteB (andB (leB (intB 0) off) (leB (addB off n) (primB .bytesLen [data]))) i
-                (appB self (addB i (intB 1))))) (intB 0)).run }
+                (appB self (subB i (intB 1))))) (subB (arrLenB regionTy mem) (intB 1))).run }
 
 /-- `nmir3.ld<n> mem a`: the `n` bytes at `a`, little endian, zero-extended to a word. -/
 def ldDef (n : Nat) : DefDecl :=
@@ -172,27 +173,44 @@ def stDef (n : Nat) : DefDecl :=
                 primB (.bytesSet (.int (widthOf n))) [data, subB (toIntU a) (toIntU base), v'], w]])
               (failB memTy s!"nmir3: store of {n} bytes to read-only memory"))).run }
 
-/-- `nmir3.copy mem dst src n`: `n` bytes from `src` to `dst`, one at a time, first to last (the lowering never
-copies between overlapping objects). -/
+def getId : DefId := "nmir3.get"
+def putId : DefId := "nmir3.put"
+
+/-- `nmir3.get mem a n`: the `n` bytes at `a`. -/
+def getDef : DefDecl :=
+  { params := 0, ty := arrow [memTy, .u64, .int] .bytes
+    body := (fn3 memTy .u64 .int .bytes fun mem a n =>
+      letB (callB findId [mem, a, n]) fun i =>
+        iteB (ltB i (intB 0)) (failB .bytes "nmir3: read of a block outside memory")
+          (case3 (arrGetB regionTy mem i) fun base data _ =>
+            primB .bytesSlice [data, subB (toIntU a) (toIntU base), n])).run }
+
+/-- `nmir3.put mem a b`: the bytes `b` written at `a`. -/
+def putDef : DefDecl :=
+  { params := 0, ty := arrow [memTy, .u64, .bytes] memTy
+    body := (fn3 memTy .u64 .bytes memTy fun mem a b =>
+      letB (primB .bytesLen [b]) fun n =>
+      letB (callB findId [mem, a, n]) fun i =>
+        iteB (ltB i (intB 0)) (failB memTy "nmir3: write of a block outside memory")
+          (case3 (arrGetB regionTy mem i) fun base data w =>
+            letB (subB (toIntU a) (toIntU base)) fun off =>
+            iteB w
+              (primB (.arrSet regionTy) [mem, i, conB tRegion 0 [base,
+                primB .bytesConcat [primB .bytesConcat [primB .bytesSlice [data, intB 0, off], b],
+                  primB .bytesSlice [data, addB off n, subB (primB .bytesLen [data]) (addB off n)]], w]])
+              (failB memTy "nmir3: write of a block to read-only memory"))).run }
+
+/-- `nmir3.copy mem dst src n`: the `n` bytes at `src` written at `dst` (all read before any is written). -/
 def copyDef : DefDecl :=
   { params := 0, ty := arrow [memTy, .u64, .u64, .int] memTy
     body := (fn4 memTy .u64 .u64 .int memTy fun mem dst src n =>
-      appB (fnEB sTy [] memTy fun self st =>
-        case3 st fun _ m k =>
-          iteB (leB n (toIntU k)) m
-            (letB (callB (ldId 1) [m, addU src k]) fun b =>
-              appB self (sB unitWordsB (callB (stId 1) [m, addU dst k, b]) (addU k (u64B 1)))))
-        (sB unitWordsB mem (u64B 0))).run }
+      iteB (leB n (intB 0)) mem (callB putId [mem, dst, callB getId [mem, src, n]])).run }
 
 /-- `nmir3.zero mem dst n`: `n` zero bytes at `dst`. -/
 def zeroDef : DefDecl :=
   { params := 0, ty := arrow [memTy, .u64, .int] memTy
     body := (fn3 memTy .u64 .int memTy fun mem dst n =>
-      appB (fnEB sTy [] memTy fun self st =>
-        case3 st fun _ m k =>
-          iteB (leB n (toIntU k)) m
-            (appB self (sB unitWordsB (callB (stId 1) [m, addU dst k, u64B 0]) (addU k (u64B 1)))))
-        (sB unitWordsB mem (u64B 0))).run }
+      iteB (leB n (intB 0)) mem (callB putId [mem, dst, primB .bytesMake [n, litB (.u8 0)]])).run }
 
 /-- `nmir3.push mem base n`: a fresh writable region of `n` zero bytes at `base`. -/
 def pushDef : DefDecl :=
@@ -210,7 +228,7 @@ def dropDef : DefDecl :=
 
 /-- Every runtime definition, by id. -/
 def runtimeDefs : List (DefId × DefDecl) :=
-  [(findId, findDef), (copyId, copyDef), (zeroId, zeroDef), (pushId, pushDef), (dropId, dropDef)] ++
+  [(findId, findDef), (getId, getDef), (putId, putDef), (copyId, copyDef), (zeroId, zeroDef), (pushId, pushDef), (dropId, dropDef)] ++
   ([1, 2, 4, 8].map fun n => (ldId n, ldDef n)) ++ ([1, 2, 4, 8].map fun n => (stId n, stDef n))
 
 
@@ -645,6 +663,16 @@ structure Prog where
   fns : Array (String × Except String DefDecl)
   /-- the statics' bytes, alignment and mutability, by link name -/
   statics : Std.HashMap String (List Nat × Nat × Bool)
+  /-- per function: the data symbols it addresses and the functions it calls, by link name -/
+  uses : Std.HashMap String (List String × List String)
+  /-- per translated function: its parameter types and result type (the lowered signature) -/
+  sigs : Std.HashMap String (List Codegen.Ty × Codegen.Ty)
+  /-- every external function the program calls: result and parameter types, by link name -/
+  externProtos : Std.HashMap String (Codegen.Ty × List Codegen.Ty)
+  /-- the external data symbols (no static of the program defines them), by link name -/
+  externData : List String
+  /-- the functions that may perform the host effect -/
+  effectful : Std.HashSet String
 
 /-- The calls a lowered function makes, by link name. -/
 def callsOf (decls : List Codegen.Decl) : List String :=
@@ -774,6 +802,41 @@ def translateProgram (program : String) (syms : Array String) (adapted : Array (
       | some c => (s, .error s!"nmir.callee|calls the refused {c}")
       | none => (s, .ok d)
     | e => (s, e)
-  return ⟨program, image, fns, statics⟩
+  let uses : Std.HashMap String (List String × List String) := lowered.foldl (fun m (s, o) =>
+    let ds := (o.getD []).filterMap fun d => match d with
+      | .data _ l _ _ _ => some l | .externData _ l => some l | _ => none
+    m.insert s (ds, (calls.get? s).getD [])) {}
+  let sigs : Std.HashMap String (List Codegen.Ty × Codegen.Ty) := funcs.fold (fun m s (f, _) =>
+    m.insert s ((Codegen.Func.paramsOf f).map Codegen.Var.ty, Codegen.Func.retOf f)) {}
+  let mut protos : Std.HashMap String (Codegen.Ty × List Codegen.Ty) := {}
+  let mut xdata : Std.HashSet String := {}
+  for (_, o) in lowered do
+    for d in o.getD [] do
+      match d with
+      | .externFunc _ l r ps => unless defined.contains l do protos := protos.insert l (r, ps)
+      | .externData _ l => unless statics.contains l do xdata := xdata.insert l
+      | _ => pure ()
+  return ⟨program, image, fns, statics, uses, sigs, protos, xdata.toList, eff⟩
+
+/-- The data symbols a function and everything it can call address. -/
+def Prog.dataClosure (p : Prog) (sym : String) : Std.HashSet String := Id.run do
+  let mut seen : Std.HashSet String := {}
+  let mut data : Std.HashSet String := {}
+  let mut stack := [sym]
+  let mut fuel := p.uses.size * 4 + 16
+  while fuel > 0 do
+    fuel := fuel - 1
+    match stack with
+    | [] => fuel := 0
+    | x :: rest =>
+      stack := rest
+      unless seen.contains x do
+        seen := seen.insert x
+        match p.uses.get? x with
+        | some (ds, cs) =>
+          data := ds.foldl (·.insert ·) data
+          stack := cs ++ stack
+        | none => pure ()
+  return data
 
 end NynPlugin.Nmir3

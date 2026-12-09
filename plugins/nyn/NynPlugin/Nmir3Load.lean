@@ -2,6 +2,7 @@ import NynPlugin.NMIR
 import NynPlugin.NmirValue
 import NynPlugin.Adapt
 import NynPlugin.Nmir3
+import NynPlugin.Nmir3Fx
 /-!
 # `NynPlugin.Nmir3Load`: a decoded NMIR module to the adapter's input, and the layer-3 translation of a program
 
@@ -48,5 +49,9 @@ def adaptEach (m : NMIR.Module) : Array (Option Fn) :=
 /-- The layer-3 translation of a program's NMIR. -/
 def program (name : String) (m : NMIR.Module) : Prog :=
   translateProgram name (m.functions.map (·.symbol)) (adaptEach m)
+
+/-- The effect summaries of a program's functions (`NynPlugin.Nmir3Fx`). -/
+def summaries (m : NMIR.Module) : Std.HashMap String Nmir3Fx.Summary :=
+  Nmir3Fx.program (m.functions.map (·.symbol)) ((adaptEach m).map (·.map lowerFn))
 
 end NynPlugin.Nmir3
