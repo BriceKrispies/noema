@@ -170,7 +170,7 @@ points (a surrogate pair is one element). A `repeat` count below zero or above 2
 Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
 callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
 value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
-stay): `sort`, `flat`, `splice`, `flatMap`, which are the next array models.
+stay): `sort` and `splice`; `flat` and `flatMap` are modelled in round 2 (WG-6625).
 
 ## Round 2 correctness and coverage (WG-6625)
 
