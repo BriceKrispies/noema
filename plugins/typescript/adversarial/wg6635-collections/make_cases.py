@@ -66,6 +66,13 @@ for i in [-1, 0, 3, 5, 6]:
 for b in [0, 1, 7]:
     cases.append((S + "staticMutation", num(b)))
 
+Y = "src/symbols.ts:"
+for n in [0, 3, -2]:
+    cases.append((Y + "symbolIdentity", num(n)))
+    cases.append((Y + "symbolKeyed", num(n)))
+for l in ["", "x", "wg.key"]:
+    cases.append((Y + "symbolDescription", s(l)))
+
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases.tsv")
 with open(out, "w", newline="\n") as f:
     for i, c in enumerate(cases):

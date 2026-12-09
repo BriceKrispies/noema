@@ -48,3 +48,12 @@ c0046	src/statics.ts:staticBlockTable	num:4018000000000000
 c0047	src/statics.ts:staticMutation	num:0000000000000000
 c0048	src/statics.ts:staticMutation	num:3ff0000000000000
 c0049	src/statics.ts:staticMutation	num:401c000000000000
+c0050	src/symbols.ts:symbolIdentity	num:0000000000000000
+c0051	src/symbols.ts:symbolKeyed	num:0000000000000000
+c0052	src/symbols.ts:symbolIdentity	num:4008000000000000
+c0053	src/symbols.ts:symbolKeyed	num:4008000000000000
+c0054	src/symbols.ts:symbolIdentity	num:c000000000000000
+c0055	src/symbols.ts:symbolKeyed	num:c000000000000000
+c0056	src/symbols.ts:symbolDescription	str:
+c0057	src/symbols.ts:symbolDescription	str:0078
+c0058	src/symbols.ts:symbolDescription	str:00770067002e006b00650079
