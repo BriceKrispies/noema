@@ -11,14 +11,16 @@ reads its results back, so each case is run twice on the same recorded inputs (a
 every region, the image addresses) and compared bit for bit: by the C program, and by the reference machine on the
 function's layer-3 definition.
 
-* **Phase 1** (`harnessC`, then the program's `addrs` mode): the image addresses.  The program is linked at a fixed
-  base without address randomisation and maps its arena at a fixed address, so addresses are the same in every run.
-* **Phase 2** (`casesFor`): the layer-3 runs.  Every tested function gets up to three cases (fixed edge values per
-  type, arenas of zeros or of a fixed byte pattern behind every pointer parameter).  A case whose layer-3 run leaves
-  the modelled memory (a load or store outside every region), runs out of fuel, or makes a host request is not a
-  comparison and is dropped with its reason, before the C program runs it.
-* **Phase 3**: the C program runs the kept cases; `compare` matches the result word (or the trap kind) and an FNV-1a
-  hash of every region that may change (arenas, mutable statics, external data) after the call.
+* **Cases** (`genCases`): every tested function gets three cases: fixed edge values per parameter type, and behind
+  every pointer parameter an arena of 4096 bytes at a fixed address, zeros or a fixed byte pattern.
+* **The C run** (`harnessC`): the program prints the image addresses it was loaded with (they change from run to run
+  under the sandbox), then runs every case: it restores the mutable statics and external data, fills the arenas,
+  clears the stack below it, calls the function, and prints the result word (or the trap kind, or the processor
+  fault) and an FNV-1a hash of every region that may change (arenas, mutable statics, external data).
+* **The layer-3 run** (`judge`): the reference machine runs the function's layer-3 definition on the same inputs, at
+  the addresses the C run printed.  A case whose layer-3 run leaves the modelled memory (a load or store outside every
+  region: the C run reads arbitrary bytes there or faults), runs out of fuel, or makes a host request is not a
+  comparison and is counted by reason; every other case is compared, result word, trap kind and hashes.
 
 A difference of any kind is a wrong answer.
 -/
@@ -75,14 +77,21 @@ def mutableStatics (p : Prog) : Array (String × Nat) :=
 def harnessC (p : Prog) (fns : Array String) : String := Id.run do
   let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
   let mut o : Array String := #[
-    "#include <stdint.h>\n#include <string.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <setjmp.h>\n#include <windows.h>\n",
-    "static jmp_buf agr_jb; static volatile int agr_trapped;\n",
+    "#include <stdint.h>\n#include <string.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <windows.h>\n#include <malloc.h>\n",
+    "static void* agr_jb[5]; static volatile int agr_trapped; static volatile DWORD agr_fault; static volatile unsigned long long agr_cur;\n",
+    "static _Alignas(16) uint8_t agr_altstack[1 << 20];\n",
+    "__attribute__((noinline, noreturn)) static void agr_recover(void){ __builtin_longjmp(agr_jb, 1); }\n",
+    "static LONG CALLBACK agr_veh(PEXCEPTION_POINTERS e){ DWORD c = e->ExceptionRecord->ExceptionCode;\n",
+    "  if (c == EXCEPTION_ACCESS_VIOLATION || c == EXCEPTION_STACK_OVERFLOW || c == EXCEPTION_INT_DIVIDE_BY_ZERO || c == EXCEPTION_INT_OVERFLOW || c == EXCEPTION_ILLEGAL_INSTRUCTION || c == EXCEPTION_IN_PAGE_ERROR) {\n",
+    "    agr_fault = c; e->ContextRecord->Rsp = (DWORD64)(uintptr_t)(agr_altstack + sizeof agr_altstack - 72); e->ContextRecord->Rip = (DWORD64)(uintptr_t)agr_recover; return EXCEPTION_CONTINUE_EXECUTION; }\n",
+    "  return EXCEPTION_CONTINUE_SEARCH; }\n",
+    "static DWORD WINAPI agr_watch(LPVOID x){ (void)x; unsigned long long last = (unsigned long long)-1; int same = 0; for (;;) { Sleep(1000); unsigned long long c = agr_cur; if (c == last) { if (++same >= 5) { printf(\"%llu H\\n\", c); fflush(stdout); ExitProcess(9); } } else { same = 0; last = c; } } }\n",
     "static float agr_f32(uint64_t w){uint32_t b=(uint32_t)w; float f; memcpy(&f,&b,4); return f;}\n",
     "static double agr_f64(uint64_t w){double f; memcpy(&f,&w,8); return f;}\n",
     "static uint64_t agr_wf32(float f){uint32_t b; memcpy(&b,&f,4); return b;}\n",
     "static uint64_t agr_wf64(double f){uint64_t b; memcpy(&b,&f,8); return b;}\n",
     "void agr_trap(int32_t k, uint8_t* site, int64_t s, int64_t b) __asm__(\"nyn_trap\");\n",
-    "void agr_trap(int32_t k, uint8_t* site, int64_t s, int64_t b){ (void)site; (void)s; (void)b; agr_trapped = k + 1; longjmp(agr_jb, 1); }\n"]
+    "void agr_trap(int32_t k, uint8_t* site, int64_t s, int64_t b){ (void)site; (void)s; (void)b; agr_trapped = k + 1; __builtin_longjmp(agr_jb, 1); }\n"]
   -- host functions: never reached by a tested function; a call is reported and stops the run
   let mut i := 0
   for (l, (r, ps)) in p.externProtos.toList do
@@ -120,29 +129,37 @@ def harnessC (p : Prog) (fns : Array String) : String := Id.run do
   for ((_, n), j) in ms.zipIdx do o := o.push s!"  memcpy(agr_ms{j}, agr_sv{j}, {n});\n"
   for (_, j) in xdata.zipIdx do o := o.push s!"  memset(agr_xd{j}, 0, {xdataSize});\n"
   o := o.push "}\n"
+  o := o.push s!"static const uint8_t* agr_img[{max p.image.size 1}] = {lb}"
+  o := o.push (", ".intercalate (p.image.toList.zipIdx.map fun (l, j) => match xdata.idxOf? l with
+    | some xj => s!"agr_xd{xj}"
+    | none => s!"agr_im{j}") ++ (if p.image.isEmpty then "0" else ""))
+  o := o.push s!"{rb};\n"
   o := o.push "int main(int argc, char** argv){\n"
   o := o.push s!"  uint8_t* arena = (uint8_t*)VirtualAlloc((void*){arenaBase}ull, 0x4000000, MEM_RESERVE|MEM_COMMIT, PAGE_READWRITE);\n"
   o := o.push s!"  if ((uintptr_t)arena != {arenaBase}ull) {lb} printf(\"ARENA FAILED\\n\"); return 2; {rb}\n"
   for ((_, n), j) in ms.zipIdx do o := o.push s!"  memcpy(agr_sv{j}, agr_ms{j}, {n});\n"
-  o := o.push "  if (argc > 1 && strcmp(argv[1], \"addrs\") == 0) {\n"
+  o := o.push "  {\n"
   for (l, j) in p.image.zipIdx do
     match xdata.idxOf? l with
     | some xj => o := o.push s!"    printf(\"I {j} %llu\\n\", (unsigned long long)(uintptr_t)agr_xd{xj});\n"
     | none => o := o.push s!"    printf(\"I {j} %llu\\n\", (unsigned long long)(uintptr_t)agr_im{j});\n"
-  o := o.push "    return 0;\n  }\n"
-  o := o.push "  if (argc < 3) return 2;\n  FILE* f = fopen(argv[2], \"rb\"); if (!f) return 3;\n"
+  o := o.push "    fflush(stdout);\n  }\n"
+  o := o.push "  if (argc < 2) return 0;\n  FILE* f = fopen(argv[1], \"rb\"); if (!f) return 3;\n"
+  o := o.push "  unsigned long long from = argc > 2 ? strtoull(argv[2], 0, 10) : 0;\n"
+  o := o.push "  AddVectoredExceptionHandler(1, agr_veh); CreateThread(0, 0, agr_watch, 0, 0, 0);\n"
   o := o.push "  unsigned long long id, fn, na, ni, nd;\n"
   o := o.push "  while (fscanf(f, \"%llu %llu %llu\", &id, &fn, &na) == 3) {\n"
   o := o.push "    uint64_t w[64]; for (unsigned long long j = 0; j < na; j++) fscanf(f, \"%llu\", (unsigned long long*)&w[j]);\n"
-  o := o.push "    agr_restore();\n"
+  o := o.push "    if (id < from) { char line[1 << 14]; fgets(line, sizeof line, f); continue; }\n    agr_cur = id; agr_restore();\n"
   o := o.push "    fscanf(f, \"%llu\", &ni);\n"
   o := o.push "    for (unsigned long long j = 0; j < ni; j++) { unsigned long long a, n, k; fscanf(f, \"%llu %llu %llu\", &a, &n, &k); uint8_t* q = (uint8_t*)(uintptr_t)a; for (unsigned long long b = 0; b < n; b++) q[b] = k ? (uint8_t)((b * 37 + 11) % 251) : 0; }\n"
   o := o.push "    unsigned long long da[64], dn[64]; fscanf(f, \"%llu\", &nd); for (unsigned long long j = 0; j < nd; j++) fscanf(f, \"%llu %llu\", &da[j], &dn[j]);\n"
   o := o.push s!"    if (fn >= {fns.size}ull) return 4;\n"
-  o := o.push "    agr_scrub(); agr_trapped = 0; uint64_t r = 0;\n"
-  o := o.push "    if (!setjmp(agr_jb)) { r = agr_calls[fn](w); printf(\"%llu R %llu\", id, (unsigned long long)r); }\n"
+  o := o.push "    agr_scrub(); agr_trapped = 0; agr_fault = 0; volatile uint64_t r = 0;\n"
+  o := o.push "    if (!__builtin_setjmp(agr_jb)) { r = agr_calls[fn](w); printf(\"%llu R %llu\", id, (unsigned long long)r); }\n"
+  o := o.push "    else if (agr_fault) { printf(\"%llu F %lu\\n\", id, (unsigned long)agr_fault); fflush(stdout); if (agr_fault == EXCEPTION_STACK_OVERFLOW) _resetstkoflw(); continue; }\n"
   o := o.push "    else { printf(\"%llu T %d\", id, agr_trapped - 1); }\n"
-  o := o.push "    for (unsigned long long j = 0; j < nd; j++) printf(\" %llu\", (unsigned long long)agr_fnv((const uint8_t*)(uintptr_t)da[j], dn[j]));\n"
+  o := o.push "    for (unsigned long long j = 0; j < nd; j++) printf(\" %llu\", (unsigned long long)agr_fnv(da[j] < 1048576ull ? agr_img[da[j]] : (const uint8_t*)(uintptr_t)da[j], dn[j]));\n"
   o := o.push "    printf(\"\\n\"); fflush(stdout);\n  }\n  return 0;\n}\n"
   return String.join o.toList
 where
@@ -193,67 +210,64 @@ def kindOf (msg : String) : Option Nat :=
     | none => if n.startsWith "check " then (n.drop 6).toString.toNat? else none
   else none
 
-/-- The cases of the tested functions and the expected lines; the drop reasons counted. -/
-def casesFor (p : Prog) (P : Program) (fns : Array String) (img : Array Nat) (fuel : Nat) :
-    Array Case × Std.HashMap Nat String × Std.HashMap String Nat := Id.run do
+/-- The cases of the tested functions (no layer-3 run yet: the image addresses come from the C run).  A dump entry
+below `2^20` is an image symbol's index, any other an address. -/
+def genCases (p : Prog) (fns : Array String) : Array Case := Id.run do
   let mut cases : Array Case := #[]
-  let mut expect : Std.HashMap Nat String := {}
-  let mut dropped : Std.HashMap String Nat := {}
-  let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
   let imgIdx : Std.HashMap String Nat := p.image.zipIdx.foldl (fun m (l, i) => m.insert l i) {}
+  let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
   let mut id := 0
   for (s, k) in fns.zipIdx do
     let some (ps, _) := p.sigs.get? s | continue
-    if ps.length > 60 then
-      dropped := dropped.insert "too many parameters" ((dropped.getD "too many parameters" 0) + 1)
-      continue
+    if ps.length > 60 then continue
     let closure := p.dataClosure s
-    -- the static and external-data regions of the closure, at the image's addresses
-    let mut fixed : Array Nmir3.Region := #[]
     let mut dumpsFixed : Array (Nat × Nat) := #[]
     for l in closure.toList do
       let some i := imgIdx.get? l | continue
-      let some a := img[i]? | continue
       match p.statics.get? l with
-      | some (bytes, _, isMut) =>
-        fixed := fixed.push ⟨a, ⟨bytes.toArray.map (·.toUInt8)⟩, isMut⟩
-        if isMut then dumpsFixed := dumpsFixed.push (a, bytes.length)
-      | none =>
-        unless defined.contains l do
-          fixed := fixed.push ⟨a, ⟨Array.replicate xdataSize 0⟩, true⟩
-          dumpsFixed := dumpsFixed.push (a, xdataSize)
+      | some (bytes, _, isMut) => if isMut then dumpsFixed := dumpsFixed.push (i, bytes.length)
+      | none => unless defined.contains l do dumpsFixed := dumpsFixed.push (i, xdataSize)
+    if dumpsFixed.size + ps.length > 60 then continue
     for kc in [0:3] do
       let mut args : Array Nat := #[]
       let mut arenas : Array (Nat × Nat × Bool) := #[]
       for (t, j) in ps.zipIdx do
         let a := arenaBase + j * arenaStride
-        let w := argWord t kc j a
-        args := args.push w
+        args := args.push (argWord t kc j a)
         match t with
         | .ptr | .fn _ _ => arenas := arenas.push (a, arenaSize, kc == 1)
         | _ => pure ()
-      let mem : Array Nmir3.Region := fixed ++ arenas.map fun (a, n, pat) =>
-        ⟨a, if pat then pattern n else ⟨Array.replicate n 0⟩, true⟩
-      let dumps := arenas.map (fun (a, n, _) => (a, n)) ++ dumpsFixed
-      let (o, _) := evalFn P (fnDefId p.program s) args mem 0x60000000 img [] fuel
-      let (line, reason) : Option String × Option String := match o with
-        | .ret w mem' =>
-          let hashes := dumps.map fun (a, _) =>
-            ((mem'.find? (fun (r : Nmir3.Region) => r.base == a)).map fun (r : Nmir3.Region) => (fnv r.data).toNat).getD 0
-          (some s!"{id} R {w}{String.join (hashes.toList.map (" " ++ toString ·))}", none)
-        | .failed msg =>
-          match kindOf msg with
-          | some kd => (some s!"{id} T {kd}", none)
-          | none => (none, some ((msg.splitOn " at ").headD msg |>.take 60 |>.toString))
-        | .request _ _ => (none, some "host request")
-        | .outOfFuel => (none, some "out of fuel")
-        | .stuck w => (none, some s!"stuck {w.take 40}")
-      if let some l := line then expect := expect.insert id l
-      match reason with
-      | none =>
-        cases := cases.push ⟨id, k, args, arenas, dumps⟩
-        id := id + 1
-      | some r => dropped := dropped.insert r ((dropped.getD r 0) + 1)
-  return (cases, expect, dropped)
+      cases := cases.push ⟨id, k, args, arenas, arenas.map (fun (a, n, _) => (a, n)) ++ dumpsFixed⟩
+      id := id + 1
+  return cases
+
+/-- The layer-3 line of a case, or why it is not a comparison. -/
+def judge (p : Prog) (P : Program) (fns : Array String) (img : Array Nat) (fuel : Nat) (c : Case) :
+    Except String String := do
+  let some s := fns[c.fn]? | throw "no function"
+  let imgIdx : Std.HashMap String Nat := p.image.zipIdx.foldl (fun m (l, i) => m.insert l i) {}
+  let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
+  let mut mem : Array Nmir3.Region := #[]
+  for l in (p.dataClosure s).toList do
+    let some i := imgIdx.get? l | continue
+    let some a := img[i]? | continue
+    match p.statics.get? l with
+    | some (bytes, _, isMut) => mem := mem.push ⟨a, ⟨bytes.toArray.map (·.toUInt8)⟩, isMut⟩
+    | none => unless defined.contains l do mem := mem.push ⟨a, ⟨Array.replicate xdataSize 0⟩, true⟩
+  mem := mem ++ c.inits.map fun (a, n, pat) => ⟨a, if pat then pattern n else ⟨Array.replicate n 0⟩, true⟩
+  let (o, _) := evalFn P (fnDefId p.program s) c.args mem 0x60000000 img [] fuel
+  match o with
+  | .ret w mem' =>
+    let hashes := c.dumps.map fun (a, _) =>
+      let addr := if a < 1048576 then (img[a]?).getD 0 else a
+      ((mem'.find? (fun (r : Nmir3.Region) => r.base == addr)).map fun (r : Nmir3.Region) => (fnv r.data).toNat).getD 0
+    return s!"{c.id} R {w}{String.join (hashes.toList.map (" " ++ toString ·))}"
+  | .failed msg =>
+    match kindOf msg with
+    | some kd => return s!"{c.id} T {kd}"
+    | none => throw ((msg.splitOn " at ").headD msg |>.take 60 |>.toString)
+  | .request _ _ => throw "host request"
+  | .outOfFuel => throw "out of fuel"
+  | .stuck w => throw s!"stuck {w.take 40}"
 
 end NynPlugin.Nmir3.Agree

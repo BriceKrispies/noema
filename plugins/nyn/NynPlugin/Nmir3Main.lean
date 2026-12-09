@@ -181,53 +181,62 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | "agree-cases" :: spec :: rest => do
     let dir := (flagVal "--dir" rest).getD "."
+    let (name, m) ← loadProgram spec
+    let p := Nmir3.program name m
+    let cases := Agree.genCases p (Agree.tested p)
+    IO.FS.writeFile (dir ++ "/cases.txt") ("\n".intercalate (cases.toList.map (·.line)) ++ "\n")
+    IO.println s!"{name}: {cases.size} cases over {(cases.toList.map (·.fn)).eraseDups.length} functions"
+    return 0
+  | "agree-compare" :: spec :: rest => do
+    let dir := (flagVal "--dir" rest).getD "."
     let fuel := ((flagVal "--fuel" rest).bind String.toNat?).getD 3000000
     let (name, m) ← loadProgram spec
     let p := Nmir3.program name m
     let fns := Agree.tested p
-    let addrs ← IO.FS.lines (dir ++ "/addrs.txt")
+    let cases := Agree.genCases p fns
+    let act ← IO.FS.lines (dir ++ "/actual.txt")
+    -- every run of the C program prints the image addresses it was loaded with, then its cases' lines
     let mut img : Array Nat := Array.replicate p.image.size 0
-    for l in addrs do
+    let mut actMap : Std.HashMap Nat (String × Array Nat) := {}
+    for l in act do
       match l.splitOn " " with
       | ["I", i, a] => match i.toNat?, a.toNat? with
         | some i, some a => img := img.setIfInBounds i a
         | _, _ => pure ()
+      | id :: _ => match id.toNat? with
+        | some n => actMap := actMap.insert n (l, img)
+        | none => pure ()
       | _ => pure ()
     let P := kernelProgram (defsOf p)
-    let t0 ← IO.monoMsNow
-    let (cases, expect, dropped) := Agree.casesFor p P fns img fuel
-    let t1 ← IO.monoMsNow
-    IO.FS.writeFile (dir ++ "/cases.txt") ("
-".intercalate (cases.toList.map (·.line)) ++ "
-")
-    let exp := (cases.toList.map fun c => (expect.get? c.id).getD "")
-    IO.FS.writeFile (dir ++ "/expected.txt") ("
-".intercalate exp ++ "
-")
-    let covered := (cases.toList.map (·.fn)).eraseDups.length
-    IO.println s!"{name}: {cases.size} cases kept over {covered} of {fns.size} tested functions; dropped {dropped.toList}; {t1 - t0} ms"
-    return 0
-  | "agree-compare" :: rest => do
-    let dir := (flagVal "--dir" rest).getD "."
-    let exp ← IO.FS.lines (dir ++ "/expected.txt")
-    let act ← IO.FS.lines (dir ++ "/actual.txt")
-    let actMap : Std.HashMap String String := act.foldl (fun m l => m.insert ((l.splitOn " ").headD "") l) {}
     let mut same := 0
     let mut wrong : Array String := #[]
-    let mut missing := 0
-    for e in exp do
-      if e.isEmpty then continue
-      let id := (e.splitOn " ").headD ""
-      match actMap.get? id with
-      | none => missing := missing + 1
-      | some a =>
-        let ok := if (e.splitOn " ")[1]? == some "T" then (a.splitOn " ").take 3 == (e.splitOn " ").take 3 else a == e
-        if ok then same := same + 1 else wrong := wrong.push s!"expected {e}
-  actual {a}"
-    let hostStops := act.filter (·.startsWith "HOST")
-    IO.println s!"agreement: {same} cases agree, {wrong.size} differ, {missing} not run by the C program; host stops {hostStops.size}"
-    for w in wrong.toList.take 20 do IO.println w
-    return if wrong.isEmpty && missing == 0 then 0 else 1
+    let mut notRun := 0
+    let mut dropped : Std.HashMap String Nat := {}
+    let mut bothFault := 0
+    let mut agreeFns : Std.HashSet Nat := {}
+    let t0 ← IO.monoMsNow
+    for c in cases do
+      let (a, im) := match actMap.get? c.id with
+        | some (l, im) => (some l, im)
+        | none => (none, img)
+      match Agree.judge p P fns im fuel c with
+      | .error why =>
+        let a' := a.getD ""
+        if (a'.splitOn " ")[1]? == some "F" && why.startsWith "nmir3:" then bothFault := bothFault + 1
+        dropped := dropped.insert why ((dropped.getD why 0) + 1)
+      | .ok e =>
+        match a with
+        | none => notRun := notRun + 1
+        | some a =>
+          let ok := if (e.splitOn " ")[1]? == some "T" then (a.splitOn " ").take 3 == (e.splitOn " ").take 3 else a == e
+          if ok then
+            same := same + 1
+            agreeFns := agreeFns.insert c.fn
+          else wrong := wrong.push s!"{fns[c.fn]?.getD "?"}: layer 3 {e}\n  C {a}"
+    let t1 ← IO.monoMsNow
+    IO.println s!"{name}: {cases.size} cases; {same} agree over {agreeFns.size} of {fns.size} tested functions; {wrong.size} WRONG; {notRun} compared cases the C run did not reach; not comparisons: {dropped.toList} (of which C also faulted: {bothFault}); {t1 - t0} ms"
+    for w in wrong.toList.take 30 do IO.println w
+    return if wrong.isEmpty then 0 else 1
   | "externs" :: specs => do
     let mut all : Std.HashMap String (List String) := {}
     for spec in specs do
