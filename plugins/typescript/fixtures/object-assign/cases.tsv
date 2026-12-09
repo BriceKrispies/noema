@@ -1,0 +1,5 @@
+g01	src/assign.ts:mergeSources	rec:{0078=num:3ff0000000000000}	rec:{0078=num:4000000000000000,0079=num:4008000000000000}
+g02	src/assign.ts:assignOne	rec:{0070=num:4000000000000000,0071=num:4008000000000000}
+g03	src/assign.ts:fromPairs	rec:{0070=num:4000000000000000,0071=num:4008000000000000}
+g04	src/assign.ts:fromLiteralPairs	num:4000000000000000
+g05	src/assign.ts:assignToFrozen	num:4000000000000000
