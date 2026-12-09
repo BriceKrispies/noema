@@ -2042,7 +2042,16 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh))
                 | none => refuse "js.refused.shorthand-property-assignment" m.id
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
-            | "SpreadAssignment" => refuse "js.refused.heap-spread" m.id
+            | "SpreadAssignment" =>
+              match valueKids t m.id with
+              | [x] =>
+                nodeValue x fun envV srcE => do
+                  let hv ← heapVar envV
+                  let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                  let envN : Env := (heapSym, Sh.heap) :: envV
+                  let bodyN ← fillLit fuel c envN tmp isArr rest (idx + 1) k
+                  return .letE (libApp3 "js.heap.spreadObj" (.var ri) srcE hv) bodyN
+              | _ => refuse "js.refused.object-member" m.id
             | kd => refuse (todoOf kd) m.id
   termination_by structural fuel
 
@@ -2674,6 +2683,33 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | e :: _ => effExpr fuel c env e.id dest k
             | [] => refuse "js.refused.empty-wrapper" id
           | "NewExpression" => newEff fuel c env n dest k
+          | "TypeOfExpression" =>
+            match valueKids t id with
+            | [a] =>
+              let s := 8300000 + a.id
+              effExpr fuel c env a.id s fun env1 => do
+                let v ← slotE env1 s id
+                let body ← k ((dest, Sh.val) :: env1)
+                return .letE (strV (libApp1 "js.lib.typeOf" v)) body
+            | _ => refuse "js.refused.type-of-expression" id
+          | "PrefixUnaryExpression" =>
+            match valueKids t id with
+            | [a] =>
+              let s := 8300000 + a.id
+              let ch := unitAt t n 0
+              if unitAt t n 1 == ch && (ch == some (UInt16.ofNat 43) || ch == some (UInt16.ofNat 45)) then
+                refuse "js.refused.assignment-position" id
+              else
+                effExpr fuel c env a.id s fun env1 => do
+                  let v ← slotE env1 s id
+                  let res : Expr ←
+                    if ch == some (UInt16.ofNat 45) then pure (numV (fNeg (← toNum v .val id)))
+                    else if ch == some (UInt16.ofNat 43) then pure (numV (← toNum v .val id))
+                    else if ch == some (UInt16.ofNat 33) then pure (boolV (boolNot (← truthy v .val)))
+                    else refuse "js.refused.prefix-operator" id
+                  let body ← k ((dest, Sh.val) :: env1)
+                  return .letE res body
+            | _ => refuse "js.refused.prefix-operator" id
           | "AwaitExpression" =>
             if !c.isAsync then refuse "js.refused.await-outside-async" id
             else if c.pure then refuse "js.refused.callback-effect" id
