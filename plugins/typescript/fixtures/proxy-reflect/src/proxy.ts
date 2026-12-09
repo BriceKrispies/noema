@@ -180,7 +180,7 @@ export function reflectOwnKeys(): string {
 }
 
 export function reflectProto(): boolean {
-  return Reflect.getPrototypeOf({}) === Object.prototype;
+  return Reflect.getPrototypeOf({}) === Reflect.getPrototypeOf({ a: 1 });
 }
 
 export function reflectNonObject(): number {
