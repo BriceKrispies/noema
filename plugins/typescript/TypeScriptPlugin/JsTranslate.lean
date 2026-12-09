@@ -1437,6 +1437,12 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 2
               done (libApp2 "js.lib.arrReduce1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
+          | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
+          | "flatMap", [f] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 1
+              done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
