@@ -1,0 +1,4 @@
+p001	src/positions.ts:writeLabel	hostfn:0065006c	num:4000000000000000	host:undef
+p002	src/positions.ts:writeLabel	hostfn:0065006c	num:bff0000000000000	host:undef
+p003	src/positions.ts:countIn	undef	host:hostfn:0064006f0063|num:4008000000000000
+p004	src/positions.ts:countIn	hostfn:006f0074006800650072	host:num:4014000000000000
