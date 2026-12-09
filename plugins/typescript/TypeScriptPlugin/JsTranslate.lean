@@ -2122,21 +2122,21 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                     (.prim (.arrEmpty valueTy) [])
                   pure (fixed ++ List.replicate (k - fixed.length) undefV ++ [raw])
                 else do
-                  -- a spread of an array as the last argument: its elements fill the parameters after the fixed arguments
-                  -- (`arrAt`, undefined past its end; extra elements are ignored, as the callee has no `arguments`)
-                  let nSpread := (es.filter (·.1)).length
-                  let spreadLast := (es.getLast?.map (·.1)).getD false
-                  if nSpread > 1 || (nSpread == 1 && !spreadLast) then refuse "js.refused.spread-element" n.id
-                  let fixedVs := (if spreadLast then es.dropLast else es).map (·.2)
-                  let expanded : List Expr ← match es.getLast? with
-                    | some (true, xs) =>
-                      (((List.range (ce.arity - fixedVs.length)).map Int.ofNat : List Int)).mapM fun i =>
-                        match bitsOfInt i with
-                        | some b => pure (libApp2 "js.lib.arrAt" xs (f64 b))
-                        | none => refuse "js.refused.spread-element" n.id
-                    | _ => pure []
-                  let vs := fixedVs ++ expanded
-                  pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
+                  -- a spread anywhere: the arguments flatten into one array, as an array literal does (`js.lib.arrSpread` for a
+                  -- spread, `js.lib.push` for the rest), and parameter i is its element i (undefined past its end; extra
+                  -- elements are ignored, as the callee has no `arguments`). The flattened array is an expression of the
+                  -- arguments, so it repeats for each parameter: the arguments are slots or pure values here.
+                  if es.any (·.1) then do
+                    let flatE := es.foldl (fun (acc : Expr) (x : Bool × Expr) =>
+                      if x.1 then libApp2 "js.lib.arrSpread" acc x.2 else libApp2 "js.lib.push" acc x.2) emptyArr
+                    let vs ← ((List.range ce.arity).map Int.ofNat : List Int).mapM fun i =>
+                      match bitsOfInt (i : Int) with
+                      | some b => pure (libApp2 "js.lib.arrAt" flatE (f64 b))
+                      | none => refuse "js.refused.spread-element" n.id
+                    pure vs
+                  else
+                    let vs := es.map (·.2)
+                    pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
               if ce.host then markHost
               if ce.throws then markThrows
               if ce.heap then

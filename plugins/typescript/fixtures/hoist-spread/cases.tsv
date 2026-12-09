@@ -12,3 +12,6 @@ t11	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000,num:4000000000000000,num:4
 t12	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
 t13	src/hoist.ts:arraySpread	arr:[]
 t14	src/hoist.ts:arraySpread	arr:[num:3ff0000000000000,num:4000000000000000]
+t16	src/hoist.ts:spreadMiddle	arr:[num:3ff0000000000000]
+t17	src/hoist.ts:spreadMiddle	arr:[num:3ff0000000000000,num:4000000000000000]
+t18	src/hoist.ts:spreadMiddle	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
