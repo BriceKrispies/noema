@@ -1,0 +1,4 @@
+t01	src/nested.ts:nestedOperand	rec:{006e=num:0000000000000000}	num:4000000000000000
+t02	src/nested.ts:nestedOperand	rec:{006e=num:4000000000000000}	num:4008000000000000
+t03	src/nested.ts:nestedArg	rec:{006e=num:0000000000000000}	num:4008000000000000
+t04	src/nested.ts:nestedElems	rec:{006e=num:0000000000000000}	num:4008000000000000
