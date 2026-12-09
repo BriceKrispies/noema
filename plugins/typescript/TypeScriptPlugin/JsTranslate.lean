@@ -119,6 +119,8 @@ structure Callee where
   host : Bool
   /-- The callee takes the heap as its last argument and answers a `js.Res`. -/
   heap : Bool := false
+  /-- The callee's last parameter is a rest parameter: its kernel parameter is the array of the remaining arguments. -/
+  restParam : Bool := false
   deriving Inhabited
 
 /-- A module binding with a constant initializer: its definition and its shape. -/
@@ -1155,6 +1157,20 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
 
+/-- Whether a parameter is a rest parameter (`...xs`). -/
+def isRestParam (t : Tree) (p : NodeRec) : Bool :=
+  (valueKids t p.id).any (·.kind == "DotDotDotToken")
+
+/-- Whether a function declares a rest parameter. -/
+def hasRestParam (t : Tree) (f : NodeRec) : Bool :=
+  ((t.children f.id).filter (·.kind == "Parameter")).any (isRestParam t)
+
+/-- The symbol of a rest parameter's name; a pattern is refused. -/
+def restSym (t : Tree) (p : NodeRec) : TM Nat :=
+  match (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token") with
+  | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then pure nm.sym else refuse "js.refused.rest-pattern" p.id
+  | _ => refuse "js.refused.rest-parameter" p.id
+
 /-- A callback closure: an arrow function of at most `arity` parameters, as a kernel function over values. -/
 def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM Expr :=
   match fuel with
@@ -1167,7 +1183,8 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
           if kids.any (·.kind == "AsyncKeyword") || kids.any (·.kind == "AsteriskToken") then refuse "js.refused.callback-async" f.id
           else
             let params := kids.filter (·.kind == "Parameter")
-            if params.length > arity then refuse "js.refused.callback-arity" f.id
+            if params.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
+            else if params.length > arity then refuse "js.refused.callback-arity" f.id
             else if capturesMutable c env f.id then refuse "js.refused.closure-captures-mutable" f.id
             else
               let mut psyms : List Nat := []
@@ -1224,11 +1241,33 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
           | some ce =>
             if c.pure && (ce.throws || ce.host || ce.heap) then refuse "js.refused.callback-effect" n.id
             else
-              let mut es : List Expr := []
+              let mut es : List (Bool × Expr) := []
               for a in args do
-                let (ae, ash) ← expr fuel c env a.id
-                es := es ++ [toVal ae ash]
-              let es2 := (es.take ce.arity) ++ List.replicate (ce.arity - (es.take ce.arity).length) undefV
+                if a.kind == "SpreadElement" then
+                  match valueKids t a.id with
+                  | [x] =>
+                    let (xe, xsh) ← expr fuel c env x.id
+                    es := es ++ [(true, toVal xe xsh)]
+                  | _ => refuse "js.refused.spread-element" a.id
+                else
+                  let (ae, ash) ← expr fuel c env a.id
+                  es := es ++ [(false, toVal ae ash)]
+              let es2 ←
+                if ce.restParam then do
+                  -- the fixed parameters take the first arguments; the rest parameter is the array of the others, a
+                  -- spread among them appended element by element
+                  let k := ce.arity - 1
+                  if (es.take k).any (·.1) then refuse "js.refused.spread-element" n.id
+                  let fixed := (es.take k).map (·.2)
+                  let raw := (es.drop k).foldl
+                    (fun (acc : Expr) (x : Bool × Expr) =>
+                      if x.1 then libApp2 "js.lib.restConcat" acc x.2 else .prim (.arrPush valueTy) [acc, x.2])
+                    (.prim (.arrEmpty valueTy) [])
+                  pure (fixed ++ List.replicate (k - fixed.length) undefV ++ [raw])
+                else do
+                  if es.any (·.1) then refuse "js.refused.spread-element" n.id
+                  let vs := es.map (·.2)
+                  pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
               if ce.host then markHost
               if ce.throws then markThrows
               if ce.heap then
@@ -2086,7 +2125,12 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
     let kids := (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token")
     match kids with
     | [nm] =>
-      if nm.kind == "Identifier" then prologue fuel c env rest k
+      if isRestParam t p then do
+        let sym ← restSym t p
+        let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
+        let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
+        return .letE (arrV (.var si)) body
+      else if nm.kind == "Identifier" then prologue fuel c env rest k
       else do
         let sym ← paramSym t p
         bindPattern fuel c env nm sym (fun env' => prologue fuel c env' rest k)
@@ -2116,7 +2160,9 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let params := kids.filter (·.kind == "Parameter")
   -- A function with no parameters takes one ignored `js.Value` (the agreement passes `undef`); symbol 0 is bound
   -- but no identifier resolves to it (`lookupVar`).
-  let psyms ← if params.isEmpty then pure [0] else params.mapM (paramSym t)
+  if params.dropLast.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
+  let psyms ← if params.isEmpty then pure [0]
+    else params.mapM fun p => if isRestParam t p then restSym t p else paramSym t p
   let some b := kids.find? (·.kind == "Block") | refuse "js.refused.overload" f.id
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   -- a function that threads the heap takes it as its last parameter
@@ -2126,7 +2172,9 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let body ← prologue (fuelOf c.t) c' env params fun envP =>
     stmts (fuelOf c.t) c' envP (t.children b.id) (fun envE => finish c' envE undefV)
   let body := if isAsync then libApp1 "js.lib.finishAsync" body else body
-  let tys := (psyms.map fun _ => valueTy) ++ (if c.heap then [JsHeap.heapTy] else [])
+  let domTys : List Ty := if params.isEmpty then [valueTy]
+    else params.map fun p => if isRestParam t p then .array valueTy else valueTy
+  let tys := domTys ++ (if c.heap then [JsHeap.heapTy] else [])
   return { params := 0, ty := tyChain tys c.eff (retTy c), body := fnChain tys c.eff (retTy c) body }
 
 /-- Whether a function body writes a property in a way the value model does not carry: an element write, a compound

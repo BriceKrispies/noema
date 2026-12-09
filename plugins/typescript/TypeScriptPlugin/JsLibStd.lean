@@ -453,6 +453,12 @@ def arrJoin : DefDecl :=
         bcat (bcat acc sep) (iteB (call1 "js.lib.isNullish" el) emptyBytes (call1 "js.lib.toStr" el)))) fun r =>
       iteB (ieq (ulen r) (il 0)) r (usub r (ulen sep) (isub (ulen r) (ulen sep)))
 
+/-- The raw array `acc` followed by the elements of the iterable value `xs`, as a spread argument appends them. -/
+def restConcat : DefDecl :=
+  def2 (.array vTy) vTy (.array vTy) fun acc xs =>
+    arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" xs) acc
+      (lam2 (.array vTy) vTy (.array vTy) fun a el => arrPushB vTy a el)
+
 /-- The element a set stores for `v`: `-0` is stored as `+0` (`Set.prototype.add`). -/
 def normZero : DefDecl :=
   def1 vTy vTy fun v =>
@@ -708,7 +714,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
-    ("js.lib.normZero", normZero), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
+    ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
