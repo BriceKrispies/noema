@@ -999,13 +999,29 @@ def mayThrowElem (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
 def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n
 
+/-- `++` (`true`) or `--` (`false`) of a prefix or postfix operator node: `some true` for `++`, `some false` for `--`, and
+`none` for any other operator. The prefix operator is the first unit (repeated); the postfix one is the last. -/
+def incKind (t : Tree) (n : NodeRec) : Option Bool :=
+  let unit43 := some (UInt16.ofNat 43)
+  let unit45 := some (UInt16.ofNat 45)
+  if n.kind == "PrefixUnaryExpression" then
+    if unitAt t n 0 == unitAt t n 1 && unitAt t n 0 == unit43 then some true
+    else if unitAt t n 0 == unitAt t n 1 && unitAt t n 0 == unit45 then some false
+    else none
+  else if n.kind == "PostfixUnaryExpression" then
+    let opUnit : Option UInt16 := t.srcs[n.file - 1]?.bind fun src => src[n.stop - 1]?
+    if opUnit == unit43 then some true else if opUnit == unit45 then some false else none
+  else none
+
 /-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
 threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
 def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   | some n =>
     (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
-      mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env)
+      mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
+      -- an increment or decrement rebinds a variable, so it is sequenced like an effect
+      (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
   | none => false
 
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
@@ -2884,6 +2900,29 @@ def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
   termination_by structural fuel
 
 
+/-- `++x` / `x--` (ECMA-262 13.4.2 to 13.4.5, on a local binding): the binding takes `ToNumber(x) plus or minus 1`, and the value
+of the expression is the new value (prefix) or `ToNumber` of the old one (postfix). The old value is bound first, so the
+new one and the result are computed from it. A captured binding that is assigned (a cell) and a module binding are refused
+by name, as the statement form is when it cannot be written. -/
+def incEff (c : Ctx) (env : Env) (id : Nat) (x : NodeRec) (isInc isPre : Bool) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  if c.pure then refuse "js.refused.callback-effect" id
+  else
+    match lookupVar env x.sym with
+    | none => refuse "js.refused.module-mutation" id
+    | some (_, .cell) => refuse "js.refused.increment" id
+    | some (i, sh) => do
+      let op : FloatOp := if isInc then .add else .sub
+      let cur ← toNum (.var i) sh id
+      let curSym := 8400000 + id
+      let envC : Env := (curSym, Sh.num) :: env
+      -- inside envC the old number is index 0
+      let ce ← coerce (fBin op (.var 0) fOne) .num sh id
+      let envN : Env := (x.sym, sh) :: envC
+      -- inside envN the new binding is index 0 and the old number index 1
+      let resE := if isPre then numV (fBin op (.var 1) fOne) else numV (.var 1)
+      let body ← k ((dest, Sh.val) :: envN)
+      return .letE cur (.letE ce (.letE resE body))
+
 /-- An expression of a function that threads the heap, evaluated with its effects in order: the value is bound at `dest`
 (a value) and the continuation `k` receives the environment after it. A literal allocates; an expression without a
 heap effect is the plain translation; `new` of a class, a method or accessor call and a call of a function that threads
@@ -2934,8 +2973,10 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | [a] =>
               let s := 8300000 + a.id
               let ch := unitAt t n 0
-              if unitAt t n 1 == ch && (ch == some (UInt16.ofNat 43) || ch == some (UInt16.ofNat 45)) then
-                refuse "js.refused.assignment-position" id
+              if let some isInc := incKind t n then
+                match a.kind with
+                | "Identifier" => incEff c env id a isInc true dest k
+                | _ => refuse "js.refused.increment" id
               else
                 effExpr fuel c env a.id s fun env1 => do
                   let v ← slotE env1 s id
@@ -2948,6 +2989,12 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                   let body ← k ((dest, Sh.val) :: env1)
                   return .letE res body
             | _ => refuse "js.refused.prefix-operator" id
+          | "PostfixUnaryExpression" =>
+            match valueKids t id, incKind t n with
+            | [a], some isInc =>
+              if a.kind == "Identifier" then incEff c env id a isInc false dest k
+              else refuse "js.refused.increment" id
+            | _, _ => refuse "js.refused.increment" id
           | "AwaitExpression" =>
             if !c.isAsync then refuse "js.refused.await-outside-async" id
             else if c.pure then refuse "js.refused.callback-effect" id
