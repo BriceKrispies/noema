@@ -508,3 +508,33 @@ tested and measured stays a set value; one handed to a function that does not th
   load error as Node's answer and are reported as disagreements until the corpus is corrected (the corpus is not edited
   by the agreement). The cases of `admin-page.ts` (`failure`) load, since its imports are only `export.ts` (`fflate`) and
   the pure modules.
+
+## Tagged templates, reduce with an index, and call results in heap functions (WG-6641)
+
+* A tagged template in a heap-threading function translates where its call's result is bound or returned
+  (`taggedTemplateHeap`, through `exprTop`): the tag is called as a call expression is, with the heap appended when it
+  threads it. Nested in another expression, or as the value of a host property write, it still refuses by name
+  (`js.refused.tagged-template-heap`). Fixture `tagged-heap`.
+* A tag with a rest parameter takes the substitutions past its fixed parameters as its rest array (`tagArgs`). Fixture
+  `tagged-rest`.
+* `String.raw` of a template is the source text of each part (`rawTemplate`): a backslash stays two characters. A source
+  with a CRLF line terminator inside a template is not normalised to LF as the raw strings require (not modelled).
+  Fixture `string-raw`.
+* `reduce(f, init)` with a callback of three parameters folds over the elements paired with their indexes
+  (`js.lib.arrReduceI`). `reduce(f)` with an index still refuses (`js.refused.callback-arity`). Fixture `reduce-index`.
+* A call that may throw, as the value of a property write of a heap function, is checked before the write (`heapWrite`).
+  Fixture `call-write`.
+* `a.join(sep)` on an array-typed receiver that needs an effect sequence (a map call, say) joins the receiver's
+  elements after evaluating it (`callEff`). Its receiver with a nested callback that is itself an effect (a map of a
+  map inside a heap map) fails at run time with `js.refused.not-an-array` in the agreement, which is not yet diagnosed.
+  Fixture `join-effect` covers the cases that agree.
+* `x instanceof Array`: decided by the checker's type of `x` (an array or a primitive), otherwise by the value's tag
+  (`js.lib.isArrayV`) outside a heap function. Fixture `instance-array`.
+* `o.k++` and `o.k--` as statements of a heap function change the property (`heapWrite` with `PlusPlus`/`MinusMinus`),
+  and such an increment makes the function thread the heap (`needsHeapSyntax`). In an expression position they still
+  refuse. Fixture `incr-property`.
+* A callback's destructuring parameter (`([k, v]) => ...`) binds its pattern from the element (`cbPatterns`). Fixture
+  `param-pattern`.
+* Still refused by name, with the census location: a spread argument of a host (DOM) method call such as
+  `tbody.replaceChildren(...rows.map(...))` (the DOM host is not modelled); local class and generator declarations inside
+  a function; `[Symbol.iterator]()` members of object literals; the effect-position refusals listed by the census.
