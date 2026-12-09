@@ -18,6 +18,8 @@ cd "$(dirname "$0")/.."
 OUT="$1"; RECORD="${2:-}"
 : "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json)}"
 mkdir -p "$OUT"
+: > "$OUT/node.stderr"
+FAILED=""
 PROJECT="${PROJECT:-corpus/web}"
 CASES="${CASES:-plugins/typescript/agreement/web.cases.tsv}"
 REC="${NODEREC:-plugins/typescript/agreement/web.node.tsv}"
@@ -26,7 +28,8 @@ W="$(pwd -W)"; WO="$(cygpath -m "$(cd "$OUT" && pwd)")"
 NODE='C:\Program Files\nodejs\node.exe'
 S=plugins/syntax/scripts/sandboxed.sh
 win() { cygpath -w "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
-node_sbx() { .lake/build/bin/noema-sandbox-demo.exe "$NODE" "$@" 2>&1 | tr -d '\r' | { grep -v '^EXIT' || true; }; }
+# Node's stderr goes to OUT/node.stderr, never into a recorded answer file (WG-6641)
+node_sbx() { .lake/build/bin/noema-sandbox-demo.exe "$NODE" "$@" 2>> "$OUT/node.stderr" | tr -d '\r' | { grep -v '^EXIT' || true; }; }
 quiet() { tr -d '\r' | { grep -v '^EXIT' || true; }; }
 
 WP="$(cygpath -m "$(cd "$PROJECT" && pwd)")"
@@ -41,8 +44,13 @@ echo '{"type":"module"}' > "$OUT/webdist/package.json"
 # the instrumented copy (WG-6640): module-internal functions and classes exported, the import map resolved; in OUT only
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" instrument "$(win "$OUT/webdist")" "$(win "$OUT/webdist-inst")" "$(win "$PROJECT")" > "$OUT/instrument.txt"
+call_err_before=$(wc -c < "$OUT/node.stderr")
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --env TZ=UTC --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" > "$OUT/web.node.fresh.tsv"
+# the recorded answers must be answer lines only: any stderr from the answer run fails this run
+if [ "$(wc -c < "$OUT/node.stderr")" != "$call_err_before" ]; then
+  echo "node wrote to stderr during the agreement call; see $OUT/node.stderr" >&2; FAILED=1
+fi
 if [ "$RECORD" = --record ]; then cp "$OUT/web.node.fresh.tsv" "$REC"; fi
 if [ -f "$REC" ] && diff -q <(tr -d '\r' < "$REC") "$OUT/web.node.fresh.tsv" > /dev/null; then nodecmp="node fresh = recorded"; else nodecmp="node fresh DIFFERS from recorded (run with --record after adding cases)"; fi
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --ro "$(dirname "$CASES")" -- js-agree "$WO/web.tsx1" "$WP" \
@@ -60,4 +68,6 @@ js_names=$(grep -c '^NAME ' "$OUT/js-census.txt" || true)
   echo "  js census: $js_head, distinct refusal names (NAME) $js_names, STOP names $(grep -c '^STOP ' "$OUT/js-census.txt" || true)"
   echo "  agreement: $(tail -1 "$OUT/agree.txt")"
   echo "  $nodecmp"
+  echo "  node stderr: $(wc -l < "$OUT/node.stderr" | tr -d ' ') line(s) in $OUT/node.stderr"
 } | tee "$OUT/scoreboard.txt"
+[ -z "$FAILED" ] || exit 1
