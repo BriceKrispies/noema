@@ -28,7 +28,10 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
     strings, and give no row for an empty set. Without parentheses the inner literals run to the end of the rule;
     `N = count X : (lit, ...), more` ends them at `)`;
   * built-in tests on strings: `starts_with(S, P)`, `ends_with(S, P)`, `contains(S, P)`, and `segments(Path, N, P)`
-    (`P` is the first `N` segments of a `/` path).
+    (`P` is the first `N` segments of a `/` path);
+  * `route_match(R1, R2)`: two routes `[prefix:]VERB /path` agree: the same prefix, the same verb or `*`, the same
+    number of segments, each equal or `{}` on either side (a route template against a concrete path).
+    `route_tail(R, N, T)`: `T` is `R` without its first `N` path segments (what a gateway that strips a prefix forwards).
 * **Query**: `? p(t, ...) [order by V [desc], ...] [limit N].` Rows are printed tab-separated, sorted by every column
   unless `order by` says otherwise.
 * Comments run from `%` to the end of the line.
@@ -47,7 +50,7 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | relation | rows |
 |---|---|
 | `construct(Name, Kind, File, StartLine, EndLine)` | every construct; an unlinked one has an empty file and zero lines |
-| `fact(Rel, Src, Dst, How, File, Line)` | every resolved fact (`calls`, `effect`, `consumes`, `provides`, `navigates`, `reads`, `writes`, ...); in TypeScript a route registration `.get("/p", handler)` makes `provides` (how `route-registration`), an HTTP client call on a path `x.post(`${base}/p`)` makes `consumes` (how `http-client BASE`) and `x.goto(path)` makes `navigates` |
+| `fact(Rel, Src, Dst, How, File, Line)` | every resolved fact (`calls`, `effect`, `consumes`, `provides`, `navigates`, `reads`, `writes`, ...); in TypeScript a route registration `.get("/p", handler)` makes `provides` (how `route-registration`), an HTTP client call on a path `x.post(`${base}/p`)` makes `consumes` (how `http-client BASE`) and `x.goto(path)` makes `navigates`. A URL built from constants, helpers, `a ?? "/default"` and properties of a constant object is expanded across files; `new Request(url)` counts as a request, and a function that passes its first parameter to a fetch wrapper is a wrapper. A rendered component `<Foo/>` is a `calls` (how `jsx-element`); a call through an interface member is a `calls` of the one same-named function in the declaring file (how `interface-member`). Text a user reads makes `shows` (`ui:Text` from JSX text, `aria-label`/`label`/`title`/`placeholder`/`alt` attributes and `label`/`title` properties; `ui-testid:ID` from `data-testid`), and a test locator (`getByRole(r, {name})`, `getByText`, `getByLabel`, ... `getByTestId`) makes `locates` of the same; a pattern name is an unknown `locates` |
 | `unknown(Rel, Src, Hint, Reason, File, Line)` | every relation no link step could resolve, with its reason |
 | `body(Name, Hash)` | the SHA-256 of a construct's tokens, comments and layout left out, and every token equal to its own short name left out, so two copies under different names agree |
 | `file(Path)` | every layer-1 file |
