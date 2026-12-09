@@ -1,0 +1,218 @@
+b0000	src/classes.ts:privateFieldCounter	num:4008000000000000	num:4000000000000000
+b0001	src/classes.ts:privateFieldCounter	num:0000000000000000	num:4014000000000000
+b0002	src/classes.ts:privateFieldCounter	num:c010000000000000	num:3ff0000000000000
+b0003	src/classes.ts:privateFieldCounter	num:4014000000000000	num:c008000000000000
+b0004	src/classes.ts:privateFieldCounter	num:4000000000000000	num:3fe0000000000000
+b0005	src/classes.ts:staticBlockTable	num:0000000000000000
+b0006	src/classes.ts:staticBlockTable	num:4008000000000000
+b0007	src/classes.ts:staticBlockTable	num:401c000000000000
+b0008	src/classes.ts:staticBlockTable	num:4020000000000000
+b0009	src/classes.ts:staticBlockTable	num:bff0000000000000
+b0010	src/classes.ts:accessorRoundTrip	num:406a800000000000
+b0011	src/classes.ts:accessorRoundTrip	num:4040000000000000
+b0012	src/classes.ts:accessorRoundTrip	num:c044000000000000
+b0013	src/classes.ts:accessorRoundTrip	num:4049000000000000
+b0014	src/classes.ts:accessorRoundTrip	num:0000000000000000
+b0015	src/classes.ts:accessorRoundTrip	num:4051000000000000
+b0016	src/classes.ts:abstractShapeDoubled	bool:1	num:4008000000000000	num:0000000000000000
+b0017	src/classes.ts:abstractShapeDoubled	bool:0	num:4000000000000000	num:4014000000000000
+b0018	src/classes.ts:abstractShapeDoubled	bool:1	num:bff0000000000000	num:4022000000000000
+b0019	src/classes.ts:abstractShapeDoubled	bool:0	num:0000000000000000	num:0000000000000000
+b0020	src/classes.ts:abstractShapeDoubled	bool:1	num:3ff8000000000000	num:4000000000000000
+b0021	src/classes.ts:superCallChain	bool:1
+b0022	src/classes.ts:superCallChain	bool:0
+b0023	src/classes.ts:superCallChain	undef
+b0024	src/classes.ts:superCallChain	null
+b0025	src/classes.ts:parameterPropertyPoint	num:3ff0000000000000	num:4000000000000000
+b0026	src/classes.ts:parameterPropertyPoint	num:0000000000000000	num:0000000000000000
+b0027	src/classes.ts:parameterPropertyPoint	num:c008000000000000	num:401c000000000000
+b0028	src/classes.ts:parameterPropertyPoint	num:3ff8000000000000	num:3fd0000000000000
+b0029	src/classes.ts:parameterPropertyPoint	num:8000000000000000	num:4010000000000000
+b0030	src/classes.ts:genericBoxMap	num:4010000000000000
+b0031	src/classes.ts:genericBoxMap	num:0000000000000000
+b0032	src/classes.ts:genericBoxMap	num:c000000000000000
+b0033	src/classes.ts:genericBoxMap	num:412e848000000000
+b0034	src/objects.ts:aliasWriteThrough	num:4014000000000000
+b0035	src/objects.ts:aliasWriteThrough	num:0000000000000000
+b0036	src/objects.ts:aliasWriteThrough	num:bff0000000000000
+b0037	src/objects.ts:aliasWriteThrough	num:3ff8000000000000
+b0038	src/objects.ts:identityComparison	arr:[num:3ff0000000000000,num:4000000000000000]	arr:[num:3ff0000000000000,num:4000000000000000]
+b0039	src/objects.ts:identityComparison	arr:[]	arr:[]
+b0040	src/objects.ts:identityComparison	arr:[num:nan]	arr:[num:nan]
+b0041	src/objects.ts:identityComparison	arr:[num:0000000000000000]	arr:[num:8000000000000000]
+b0042	src/objects.ts:frozenWriteRejected	num:4008000000000000
+b0043	src/objects.ts:frozenWriteRejected	num:0000000000000000
+b0044	src/objects.ts:frozenWriteRejected	num:bff0000000000000
+b0045	src/objects.ts:frozenWriteRejected	num:3ff8000000000000
+b0046	src/objects.ts:doubleValues	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}
+b0047	src/objects.ts:doubleValues	rec:{}
+b0048	src/objects.ts:doubleValues	rec:{00310030=num:3ff0000000000000,0032=num:4008000000000000,0062=num:8000000000000000}
+b0049	src/objects.ts:doubleValues	rec:{00e9=num:nan,d83dde00=num:7ff0000000000000}
+b0050	src/objects.ts:objectKeysSorted	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+b0051	src/objects.ts:objectKeysSorted	rec:{00310030=num:3ff0000000000000,0032=num:4000000000000000,0031=num:0000000000000000}
+b0052	src/objects.ts:objectKeysSorted	rec:{}
+b0053	src/objects.ts:objectKeysSorted	rec:{00e9=num:0000000000000000,007a=num:0000000000000000,005a=num:0000000000000000}
+b0054	src/objects.ts:objectAssignMerge	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}	rec:{0062=num:4008000000000000,0063=num:4010000000000000}
+b0055	src/objects.ts:objectAssignMerge	rec:{}	rec:{}
+b0056	src/objects.ts:objectAssignMerge	rec:{0061=num:8000000000000000}	rec:{0061=num:0000000000000000}
+b0057	src/objects.ts:objectAssignMerge	rec:{006b=num:nan}	rec:{}
+b0058	src/functions.ts:composeMapped	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+b0059	src/functions.ts:composeMapped	arr:[]
+b0060	src/functions.ts:composeMapped	arr:[num:c014000000000000,num:0000000000000000,num:401c000000000000]
+b0061	src/functions.ts:composeMapped	arr:[num:8000000000000000,num:3fe0000000000000]
+b0062	src/functions.ts:closureMutableCapture	num:4010000000000000
+b0063	src/functions.ts:closureMutableCapture	num:0000000000000000
+b0064	src/functions.ts:closureMutableCapture	num:c000000000000000
+b0065	src/functions.ts:closureMutableCapture	num:3ff0000000000000
+b0066	src/functions.ts:makeAdders	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+b0067	src/functions.ts:makeAdders	arr:[]
+b0068	src/functions.ts:makeAdders	arr:[num:c024000000000000,num:0000000000000000]
+b0069	src/functions.ts:makeAdders	arr:[num:3fe0000000000000,num:3ff8000000000000]
+b0070	src/functions.ts:generatorYieldStar	num:4008000000000000
+b0071	src/functions.ts:generatorYieldStar	num:0000000000000000
+b0072	src/functions.ts:generatorYieldStar	num:bff0000000000000
+b0073	src/functions.ts:generatorYieldStar	num:3ff0000000000000
+b0074	src/functions.ts:customIterableStrings	num:4008000000000000
+b0075	src/functions.ts:customIterableStrings	num:0000000000000000
+b0076	src/functions.ts:customIterableStrings	num:c000000000000000
+b0077	src/functions.ts:customIterableStrings	num:3ff0000000000000
+b0078	src/functions.ts:iteratorEarlyExit	num:4008000000000000
+b0079	src/functions.ts:iteratorEarlyExit	num:0000000000000000
+b0080	src/functions.ts:iteratorEarlyExit	num:bff0000000000000
+b0081	src/functions.ts:iteratorEarlyExit	num:4024000000000000
+b0082	src/functions.ts:generatorReturnValue	num:4010000000000000
+b0083	src/functions.ts:generatorReturnValue	num:0000000000000000
+b0084	src/functions.ts:generatorReturnValue	num:bff0000000000000
+b0085	src/functions.ts:generatorReturnValue	num:4022000000000000
+b0086	src/functions.ts:formatPadded	num:c01c000000000000
+b0087	src/functions.ts:formatPadded	num:0000000000000000
+b0088	src/functions.ts:formatPadded	str:00610062	num:4010000000000000
+b0089	src/functions.ts:formatPadded	str:	num:4000000000000000
+b0090	src/functions.ts:formatPadded	str:006800e9006c006c006fd83dde00	num:4022000000000000
+b0091	src/functions.ts:sumWithBase
+b0092	src/functions.ts:sumWithBase	num:4014000000000000
+b0093	src/functions.ts:sumWithBase	num:3ff0000000000000	num:4000000000000000	num:4008000000000000
+b0094	src/functions.ts:sumWithBase	undef	num:3ff0000000000000
+b0095	src/functions.ts:sumWithBase	num:c024000000000000	num:3fe0000000000000	num:3fd0000000000000
+b0096	src/symbols_bigint.ts:symbolKeyedRecord	num:4010000000000000
+b0097	src/symbols_bigint.ts:symbolKeyedRecord	num:0000000000000000
+b0098	src/symbols_bigint.ts:symbolKeyedRecord	num:bff0000000000000
+b0099	src/symbols_bigint.ts:symbolKeyedRecord	num:4000000000000000
+b0100	src/symbols_bigint.ts:symbolRegistry	num:4008000000000000
+b0101	src/symbols_bigint.ts:symbolRegistry	num:0000000000000000
+b0102	src/symbols_bigint.ts:symbolRegistry	num:c014000000000000
+b0103	src/symbols_bigint.ts:symbolRegistry	num:3ff0000000000000
+b0104	src/symbols_bigint.ts:bigintFactorial	num:0000000000000000
+b0105	src/symbols_bigint.ts:bigintFactorial	num:3ff0000000000000
+b0106	src/symbols_bigint.ts:bigintFactorial	num:4034000000000000
+b0107	src/symbols_bigint.ts:bigintFactorial	num:4039000000000000
+b0108	src/symbols_bigint.ts:bigintFactorial	num:c008000000000000
+b0109	src/symbols_bigint.ts:bigintBoundary	num:0000000000000000
+b0110	src/symbols_bigint.ts:bigintBoundary	num:3ff0000000000000
+b0111	src/symbols_bigint.ts:bigintBoundary	num:4000000000000000
+b0112	src/symbols_bigint.ts:bigintBoundary	num:bff0000000000000
+b0113	src/symbols_bigint.ts:bigintBoundary	num:4090000000000000
+b0114	src/symbols_bigint.ts:bigintMaskByte	num:406fe00000000000
+b0115	src/symbols_bigint.ts:bigintMaskByte	num:4070000000000000
+b0116	src/symbols_bigint.ts:bigintMaskByte	num:bff0000000000000
+b0117	src/symbols_bigint.ts:bigintMaskByte	num:c070000000000000
+b0118	src/symbols_bigint.ts:bigintMaskByte	num:0000000000000000
+b0119	src/ts_features.ts:numericEnumReverse	num:0000000000000000
+b0120	src/ts_features.ts:numericEnumReverse	num:4014000000000000
+b0121	src/ts_features.ts:numericEnumReverse	num:4018000000000000
+b0122	src/ts_features.ts:numericEnumReverse	num:3ff0000000000000
+b0123	src/ts_features.ts:numericEnumReverse	num:bff0000000000000
+b0124	src/ts_features.ts:stringEnumCode	str:007200650064
+b0125	src/ts_features.ts:stringEnumCode	str:0062006c00750065
+b0126	src/ts_features.ts:stringEnumCode	str:005200650064
+b0127	src/ts_features.ts:stringEnumCode	str:
+b0128	src/ts_features.ts:constEnumMask	num:0000000000000000
+b0129	src/ts_features.ts:constEnumMask	num:401c000000000000
+b0130	src/ts_features.ts:constEnumMask	num:41e0000000000000
+b0131	src/ts_features.ts:constEnumMask	num:4014000000000000
+b0132	src/ts_features.ts:Stats.twice	num:4008000000000000
+b0133	src/ts_features.ts:Stats.twice	num:0000000000000000
+b0134	src/ts_features.ts:Stats.twice	num:c010000000000000
+b0135	src/ts_features.ts:Stats.twice	num:3ff8000000000000
+b0136	src/ts_features.ts:maxId	arr:[rec:{00690064=num:4008000000000000,006e0061006d0065=str:0061},rec:{00690064=num:4022000000000000,006e0061006d0065=str:0062}]
+b0137	src/ts_features.ts:maxId	arr:[]
+b0138	src/ts_features.ts:maxId	arr:[rec:{00690064=num:c000000000000000}]
+b0139	src/ts_features.ts:maxId	arr:[rec:{00690064=num:0000000000000000},rec:{00690064=num:8000000000000000}]
+b0140	src/ts_features.ts:satisfiesLookup	str:006c006f0077
+b0141	src/ts_features.ts:satisfiesLookup	str:0068006900670068
+b0142	src/ts_features.ts:satisfiesLookup	str:006d00690064
+b0143	src/ts_features.ts:satisfiesLookup	str:
+b0144	src/builtins.ts:reduceSum	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+b0145	src/builtins.ts:reduceSum	arr:[]
+b0146	src/builtins.ts:reduceSum	arr:[num:nan,num:3ff0000000000000]
+b0147	src/builtins.ts:reduceSum	arr:[num:8000000000000000,num:0000000000000000]
+b0148	src/builtins.ts:flatOneLevel	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[],arr:[num:4008000000000000]]
+b0149	src/builtins.ts:flatOneLevel	arr:[]
+b0150	src/builtins.ts:flatOneLevel	arr:[arr:[arr:[num:3ff0000000000000]]]
+b0151	src/builtins.ts:flatOneLevel	arr:[arr:[str:00e9],arr:[str:d83dde00]]
+b0152	src/builtins.ts:flatMapPairs	arr:[num:3ff0000000000000,num:4000000000000000]
+b0153	src/builtins.ts:flatMapPairs	arr:[]
+b0154	src/builtins.ts:flatMapPairs	arr:[num:8000000000000000,num:401c000000000000]
+b0155	src/builtins.ts:flatMapPairs	arr:[num:4010000000000000]
+b0156	src/builtins.ts:sortDescending	arr:[num:4008000000000000,num:3ff0000000000000,num:4000000000000000]
+b0157	src/builtins.ts:sortDescending	arr:[]
+b0158	src/builtins.ts:sortDescending	arr:[num:0000000000000000,num:8000000000000000,num:0000000000000000]
+b0159	src/builtins.ts:sortDescending	arr:[num:nan,num:3ff0000000000000,num:fff0000000000000]
+b0160	src/builtins.ts:spliceRemoveMiddle	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
+b0161	src/builtins.ts:spliceRemoveMiddle	arr:[]
+b0162	src/builtins.ts:spliceRemoveMiddle	arr:[num:4022000000000000]
+b0163	src/builtins.ts:spliceRemoveMiddle	arr:[num:3ff0000000000000,num:4000000000000000]
+b0164	src/builtins.ts:lastEven	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000,num:4014000000000000]
+b0165	src/builtins.ts:lastEven	arr:[num:3ff0000000000000,num:4008000000000000]
+b0166	src/builtins.ts:lastEven	arr:[]
+b0167	src/builtins.ts:lastEven	arr:[num:c000000000000000,num:0000000000000000,num:4000000000000000]
+b0168	src/builtins.ts:mapKeyNormalisation	arr:[num:3ff0000000000000,num:3ff0000000000000,num:4000000000000000]
+b0169	src/builtins.ts:mapKeyNormalisation	arr:[num:8000000000000000,num:0000000000000000,num:nan,num:nan]
+b0170	src/builtins.ts:mapKeyNormalisation	arr:[]
+b0171	src/builtins.ts:mapKeyNormalisation	arr:[num:4014000000000000,num:8000000000000000]
+b0172	src/builtins.ts:setDedupeOrder	arr:[num:3ff0000000000000,num:4000000000000000,num:3ff0000000000000,num:4008000000000000]
+b0173	src/builtins.ts:setDedupeOrder	arr:[num:0000000000000000,num:8000000000000000,num:nan,num:nan]
+b0174	src/builtins.ts:setDedupeOrder	arr:[]
+b0175	src/builtins.ts:setDedupeOrder	arr:[num:8000000000000000]
+b0176	src/builtins.ts:jsonStringifyDoubled	rec:{0061=num:3ff0000000000000,0062=num:4004000000000000}
+b0177	src/builtins.ts:jsonStringifyDoubled	rec:{}
+b0178	src/builtins.ts:jsonStringifyDoubled	rec:{0061=num:nan,0062=num:7ff0000000000000,0063=num:8000000000000000}
+b0179	src/builtins.ts:jsonStringifyDoubled	rec:{00e9d83dde00=num:4008000000000000}
+b0180	src/builtins.ts:jsonParseDropOdd	str:007b002200610022003a0031002c002200620022003a0032002c002200630022003a007b002200640022003a0033002c002200650022003a0034007d007d
+b0181	src/builtins.ts:jsonParseDropOdd	str:007b007d
+b0182	src/builtins.ts:jsonParseDropOdd	str:005b0031002c0032005d
+b0183	src/builtins.ts:jsonParseDropOdd	str:007b002200780022003a0022006f006400640022002c002200790022003a002d0033007d
+b0184	src/builtins.ts:jsonParseDropOdd	str:006e006f00740020006a0073006f006e
+b0185	src/builtins.ts:mathRoundingFamily	num:c004000000000000
+b0186	src/builtins.ts:mathRoundingFamily	num:4004000000000000
+b0187	src/builtins.ts:mathRoundingFamily	num:bfd999999999999a
+b0188	src/builtins.ts:mathRoundingFamily	num:nan
+b0189	src/builtins.ts:mathRoundingFamily	num:7ff0000000000000
+b0190	src/builtins.ts:mathMaxSpread	arr:[]
+b0191	src/builtins.ts:mathMaxSpread	arr:[num:3ff0000000000000,num:4014000000000000,num:4008000000000000]
+b0192	src/builtins.ts:mathMaxSpread	arr:[num:8000000000000000,num:0000000000000000]
+b0193	src/builtins.ts:mathMaxSpread	arr:[num:nan,num:4000000000000000]
+b0194	src/builtins.ts:numberPredicates	num:4008000000000000
+b0195	src/builtins.ts:numberPredicates	num:3fe0000000000000
+b0196	src/builtins.ts:numberPredicates	num:7ff0000000000000
+b0197	src/builtins.ts:numberPredicates	num:nan
+b0198	src/builtins.ts:numberPredicates	num:8000000000000000
+b0199	src/builtins.ts:numberConstantTable	num:0000000000000000
+b0200	src/builtins.ts:numberConstantTable	num:3ff0000000000000
+b0201	src/builtins.ts:numberConstantTable	num:4000000000000000
+b0202	src/builtins.ts:numberConstantTable	num:4008000000000000
+b0203	src/builtins.ts:numberConstantTable	num:4010000000000000
+b0204	src/builtins.ts:numberConstantTable	num:bff0000000000000
+b0205	src/builtins.ts:padZeroNegative	num:4045000000000000
+b0206	src/builtins.ts:padZeroNegative	num:c028000000000000
+b0207	src/builtins.ts:padZeroNegative	num:0000000000000000
+b0208	src/builtins.ts:padZeroNegative	num:40fe240000000000
+b0209	src/builtins.ts:csvTrimmedFields	str:
+b0210	src/builtins.ts:csvTrimmedFields	str:0020002000610020002c002000620020002c
+b0211	src/builtins.ts:csvTrimmedFields	str:00e9002cd83dde00002c0078
+b0212	src/builtins.ts:csvTrimmedFields	str:0061002c002c0062
+b0213	src/builtins.ts:csvTrimmedFields	str:feff00200061
+b0214	src/builtins.ts:utf16Length	str:d83dde00
+b0215	src/builtins.ts:utf16Length	str:00e9
+b0216	src/builtins.ts:utf16Length	str:00650301
+b0217	src/builtins.ts:utf16Length	str:
