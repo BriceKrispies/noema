@@ -197,7 +197,8 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
     if kids.any (fun k => k.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
-    else if (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
+    else if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
+        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
       -- a class that extends a host class (WG-6643): its instances are made by the host's constructor
       .error ⟨"js.refused.host-subclass", cn.node.id⟩
     else
@@ -474,7 +475,7 @@ def run (t : Tree) : Run :=
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
   let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
-  let tb0 := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node))
+  let tb0 := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node)) (JsHost.Boundary.of t).syms
   -- the temporal dead zone (ECMA-262 9.1.1.1.1): a `let` or `const` cell can be read before its declaration runs when a piece
   -- of module evaluation that can run code (it calls, constructs, assigns, ...) precedes the declaration, or is the
   -- declaration, in the evaluation order, in a module that reaches the cell's module through imports
@@ -583,7 +584,8 @@ def run (t : Tree) : Run :=
         else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
       [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
-       ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef)] ++ modEvals
+       ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
+       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
