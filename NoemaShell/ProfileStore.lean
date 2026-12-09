@@ -123,9 +123,12 @@ def run (sizes : List Nat) (batch : Nat) (stages : Bool) (fat : Nat) (dbPath : O
     | .ok (s', _) =>
       let b ← IO.monoMsNow
       if let some db := db? then
+        -- the snapshot id is computed when first read; persisting reads it
+        let sid := ((s'.getRev (s'.revs.length - 1)).map (·.snapId.hex.length)).getD 0
+        let b2 ← IO.monoMsNow
         orFail (Store.appendCommit db s s')
         let c ← IO.monoMsNow
-        IO.println s!"  persisted in {c - b} ms"
+        IO.println s!"  snapshot id in {b2 - b} ms ({sid}), persisted in {c - b2} ms"
       s := s'
       n := n + k
       batchNo := batchNo + 1
