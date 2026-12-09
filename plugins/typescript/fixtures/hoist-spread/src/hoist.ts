@@ -39,3 +39,7 @@ export function spreadInto(xs: [number, number?, number?]): number {
 export function arraySpread(xs: number[]): number[] {
   return [...xs, 9];
 }
+
+export function spreadMiddle(xs: [number, number?]): number {
+  return pack(...xs, 7);
+}
