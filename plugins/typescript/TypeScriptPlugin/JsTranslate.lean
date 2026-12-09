@@ -4916,7 +4916,16 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                   return .letE (.var 0) body
           else
           match classOfIdent c env callee with
-          | none => refuse "js.refused.new-expression" n.id
+          | none =>
+            if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
+                !args.any (·.kind == "SpreadElement") then
+              -- a built-in constructor whose arguments have effects (a host read in an error message, WG-6643): the
+              -- arguments evaluated in order and bound, then the construction of the value model
+              effList fuel c env (args.map fun a => (a, preSlot a.id)) fun envA => do
+                let (e, sh) ← newExpr fuel c envA n
+                let body ← k ((dest, Sh.val) :: envA)
+                return .letE (toVal e sh) body
+            else refuse "js.refused.new-expression" n.id
           | some cls =>
             let arity := JsClasses.ctorArity t c.cls 64 cls
             let syms := args.map fun a => 8200000 + a.id
