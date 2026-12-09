@@ -4538,6 +4538,21 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
               let body ← k ((dest, Sh.val) :: env1)
               return .letE (.var 0) body
         else if isHostNode c env n then hostEffE fuel c env n dest k
+        else if !needsEff c env id && n.kind == "CallExpression" then do
+          -- a call whose completion is checked (it may throw) in a position its value is bound (WG-6643: the value of a
+          -- host write, an argument of a request): checked here, then bound
+          let rr ← exprTop fuel c env id
+          if rr.heapRes then
+            checkThenRes c env rr.e id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+          else if rr.needsCheck then
+            checkThen c env rr.e id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+          else
+            let body ← k ((dest, Sh.val) :: env)
+            return .letE (toVal rr.e rr.sh) body
         else if !needsEff c env id then do
           let (e, sh) ← expr fuel c env id
           let body ← k ((dest, Sh.val) :: env)
@@ -5805,6 +5820,19 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
     | [nm, ini] =>
       let sym ← paramSym t p
       let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
+      if nm.kind == "Identifier" && needsEff c env ini.id then do
+        -- a default with effects (a host read, a call that may throw, WG-6643): evaluated, in sequence, only when the
+        -- argument is `undefined`; the rest of the prologue follows in both branches
+        let slot := preSlot ini.id
+        let dflt ← effExpr fuel c env ini.id slot fun envD => do
+          let v ← slotE envD slot p.id
+          let body ← prologue fuel c ((sym, Sh.val) :: envD) rest k
+          return .letE v body
+        let given ← do
+          let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
+          pure (Expr.letE (.var si) body)
+        return .ite (libApp2 "js.lib.seq" (.var si) undefV) dflt given
+      else
       let env1 : Env := (0, Sh.val) :: env
       let (ie, ish) ← expr fuel c env1 ini.id
       let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
