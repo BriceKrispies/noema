@@ -9,4 +9,3 @@ c008	src/host.ts:setTitle	hostfn:0065006c	str:0074	host:undef|str:00740032
 c009	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|cb:1()|undef|undef
 c010	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|undef
 c011	src/host.ts:callOrder	str:0061	str:0062	host:num:4008000000000000
-c012	src/element.ts:makeCounter	host:hostfn:0065006c|undef
