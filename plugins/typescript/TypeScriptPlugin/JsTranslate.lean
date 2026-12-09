@@ -2698,6 +2698,25 @@ def bindPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Op
           return .letE e body
   termination_by structural fuel
 
+/-- The property key a binding element of an object pattern reads, as `bindElems` reads it: a name, or a written property
+name. A computed key is refused (the object rest of such a pattern needs the key's value). -/
+def patKeyText (t : Tree) (x : NodeRec) : TM String := do
+  let kids := (t.children x.id).filter fun y => !isTypeNode t y
+  let keyOf (p : NodeRec) : TM String := do
+    if p.kind == "ComputedPropertyName" then refuse "js.refused.object-rest-computed" p.id
+    else
+      match ← memberKey t p with
+      | .name s => pure s
+      | .num _ s => pure s
+  match kids with
+  | [nm] => pure (t.symName nm.sym)
+  | [a, b] =>
+    if (b.kind == "Identifier" || b.kind == "ObjectBindingPattern" || b.kind == "ArrayBindingPattern") &&
+        (a.kind == "Identifier" || a.kind == "StringLiteral") then keyOf a
+    else pure (t.symName a.sym)
+  | [a, _, _] => keyOf a
+  | _ => refuse "js.refused.binding-element" x.id
+
 /-- The elements `es` of the pattern `pat`, from position `idx`, applied to the value bound at `srcSym`. -/
 def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) (k : Cont) (es : List NodeRec) (idx : Nat) : TM Expr :=
   match fuel with
@@ -2709,6 +2728,23 @@ def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) 
     | [] => k env
     | be :: rest => if be.kind == "OmittedExpression" then bindElems fuel c env pat srcSym k rest (idx + 1) else do
         let kids := (t.children be.id).filter fun x => !isTypeNode t x
+        if kids.any (·.kind == "DotDotDotToken") && isObj then
+          -- `{ a, b, ...r }` as the last element of an object pattern: the record of the other own properties, the keys of the
+          -- elements before it excluded (`js.lib.recOmit`). A heap object is refused by name (the copy would be on the heap).
+          match kids with
+          | [_, nm] =>
+            if nm.kind != "Identifier" then refuse "js.refused.rest-pattern" be.id
+            else if c.heap then refuse "js.refused.object-rest-heap" be.id
+            else do
+              let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" be.id
+              let mut keysE : Expr := emptyArr
+              for x in (valueKids t pat.id).takeWhile (fun x => x.id != be.id) do
+                let txt ← patKeyText t x
+                keysE := libApp2 "js.lib.push" keysE (toVal (strLitE (asciiUnits txt)) .str)
+              let body ← k ((nm.sym, Sh.val) :: env)
+              return .letE (libApp2 "js.lib.recOmit" (.var si) keysE) body
+          | _ => refuse "js.refused.rest-pattern" be.id
+        else
         if kids.any (·.kind == "DotDotDotToken") && !isObj && rest.isEmpty && !(match kids.getLast? with | some x => c.boxed.contains x.sym | none => false) then
           -- `[...r]` as the last element of an array pattern: the array from this position on (`js.lib.arrRest`)
           match kids with

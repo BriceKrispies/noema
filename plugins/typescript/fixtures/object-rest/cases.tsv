@@ -1,0 +1,4 @@
+t01	src/objrest.ts:restKeys	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000,0063=num:4008000000000000}
+t02	src/objrest.ts:restRenamed	rec:{0078=num:4010000000000000,0079=num:4014000000000000}
+t03	src/objrest.ts:restAbsent	rec:{0061=num:3ff0000000000000}
+t04	src/objrest.ts:restAbsent	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}
