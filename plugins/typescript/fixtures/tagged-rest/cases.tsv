@@ -1,0 +1,3 @@
+t01	src/rest.ts:useRest	num:4000000000000000
+t02	src/rest.ts:usePlainRest
+t03	src/rest.ts:useRestHeap	rec:{006e=num:0000000000000000}	num:4008000000000000
