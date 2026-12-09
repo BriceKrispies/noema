@@ -35,3 +35,7 @@ export function pack(a: number, b?: number, c?: number): number {
 export function spreadInto(xs: [number, number?, number?]): number {
   return pack(...xs);
 }
+
+export function arraySpread(xs: number[]): number[] {
+  return [...xs, 9];
+}
