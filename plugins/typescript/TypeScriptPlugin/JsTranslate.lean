@@ -2777,6 +2777,67 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               return { e := hostCall f es, sh := .val, needsCheck := true }
   termination_by structural fuel
 
+/-- A tagged template in a heap-threading function, in a position where a call's result is bound (`exprTop`): the tag
+is called as a call expression is, with the heap appended when the tag threads it (its answer is a `js.Res`), and the
+objects a value tag answers get identities on the heap. The strings array is a fresh object: it is demoted to a value
+for a tag that does not thread the heap, as an object argument is. A tagged template nested in another expression still
+refuses by name (`js.refused.tagged-template-heap`). -/
+def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | [tag, tpl] =>
+          if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
+          else
+            match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
+            | some d, some ce =>
+              if ce.throws || ce.host || ce.restParam then refuse "js.refused.tagged-template-callee" n.id
+              else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
+                  (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
+              else do
+                let segs : List (Option NodeRec × Option NodeRec) ← pure (
+                  if tpl.kind == "NoSubstitutionTemplateLiteral" then [(some tpl, none)]
+                  else
+                    match t.children tpl.id with
+                    | head :: spans => (some head, none) :: spans.map (fun sp => match t.children sp.id with
+                        | [e, lit] => (some lit, some e)
+                        | _ => (none, none))
+                    | [] => [])
+                let mut strs : Expr := emptyArr
+                let mut subs : List Expr := []
+                for (lit, sub) in segs do
+                  match lit with
+                  | some l =>
+                    let txt := match t.literal? l.id with | some u => u | none => #[]
+                    strs := libApp2 "js.lib.push" strs (toVal (strLitE txt) .str)
+                  | none => refuse "js.refused.template-span" n.id
+                  match sub with
+                  | some e =>
+                    let (ee, esh) ← expr fuel c env e.id
+                    subs := subs ++ [toVal ee esh]
+                  | none => pure ()
+                let strsV ←
+                  if ce.heap then pure strs
+                  else do pure (libApp3 "js.heap.demote" strs (← heapVar env) (intLit 16))
+                let vs := strsV :: subs
+                let args := (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
+                if ce.heap then
+                  markHeap
+                  let hv ← heapVar env
+                  return { e := appChain (.ref ce.defId []) (args ++ [hv]), sh := .val, needsCheck := true, heapRes := true }
+                else if t.mayBeObject n then
+                  markHeap
+                  markThrows
+                  return { e := libApp2 "js.heap.promoteDeep" (appChain (.ref ce.defId []) args) (← heapVar env), sh := .val,
+                           needsCheck := true, heapRes := true }
+                else
+                  return { e := appChain (.ref ce.defId []) args, sh := .val, needsCheck := false }
+            | _, _ => refuse "js.refused.tagged-template-callee" n.id
+        | _ => refuse "js.refused.tagged-template-shape" n.id
+  termination_by structural fuel
+
 /-- An expression in a position where a thrown completion can be checked: the right side of a declaration or an
 assignment, a returned value, an expression statement. A call of a function that may throw, an `await` and a host
 call are returned with `needsCheck`. -/
@@ -2807,6 +2868,11 @@ def exprTop (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
               return { e := libApp1 "js.lib.awaitV" (toVal r.e r.sh), sh := .val, needsCheck := true }
             | _ => refuse "js.refused.await-expression" id
         | "CallExpression" => callExpr fuel c env n
+        | "TaggedTemplateExpression" =>
+          if c.heap then taggedTemplateHeap fuel c env n
+          else
+            let (e, sh) ← expr fuel c env id
+            return { e := e, sh := sh, needsCheck := false }
         | _ =>
           let (e, sh) ← expr fuel c env id
           return { e := e, sh := sh, needsCheck := false }
