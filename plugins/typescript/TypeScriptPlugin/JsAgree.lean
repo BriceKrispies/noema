@@ -95,6 +95,15 @@ def parseV : Nat → List Char → Option (Value × List Char)
     else if str.startsWith "rec:{" then
       (parseList f '}' true (cs.drop 5) []).map fun (es, r) => (mkV 6 [.arr es.toArray], r)
     else if str.startsWith "rej:" then (parseV f (cs.drop 4)).map fun (e, r) => (mkV 12 [e], r)
+    -- host answers (WG-6643): `thr:v` the host throws `v`; `cb:i(v,...)` the host calls the request's argument `i` back
+    else if str.startsWith "thr:" then (parseV f (cs.drop 4)).map fun (e, r) => (mkV 9 [e], r)
+    else if str.startsWith "cb:" then
+      let (k, rest) := (cs.drop 3).span fun c => c != '('
+      match rest with
+      | '(' :: rest' =>
+        (String.ofList k).toNat?.bind fun i =>
+          (parseList f ')' false rest' []).map fun (es, r) => (mkV 16 [.lit (.int i), .arr es.toArray], r)
+      | _ => none
     else if str.startsWith "prom:" then (parseV f (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
     else if str.startsWith "new:" then
       -- `new:<hex class key>(<values>)`: an instance of the class (WG-6640), built when the call is made (`importAll`)
@@ -145,8 +154,8 @@ def bytesUnits : List UInt8 → List Nat
 
 def hexBytes (b : ByteArray) : String := String.join ((bytesUnits b.toList).map fun u => hexN u 4)
 
-/-- A `js.Value` in the textual form of the expectations. -/
-def renderF : Nat → Value → String
+/-- A `js.Value` in the textual form of the expectations; a reference (an object of the heap) through `refR`. -/
+def renderWith (refR : Int → String) : Nat → Value → String
   | 0, _ => "?"
   | f + 1, v =>
   match v with
@@ -160,18 +169,21 @@ def renderF : Nat → Value → String
   | .lit (.f64 bits) => if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
   | .lit (.bytes b) => "str:" ++ hexBytes b
   | .lit (.bool b) => if b then "bool:1" else "bool:0"
-  | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
-  | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map (renderF f)) ++ "]"
+  | .con _ 5 [.arr es] => "arr:[" ++ ",".intercalate (es.toList.map (renderWith refR f)) ++ "]"
+  | .con _ 7 [.arr es] => "set:[" ++ ",".intercalate (es.toList.map (renderWith refR f)) ++ "]"
   | .con _ 6 [.arr ps] =>
     "rec:{" ++ ",".intercalate (ps.toList.map fun p =>
       match p with
-      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderF f x
+      | .con _ _ [.lit (.bytes k), x] => hexBytes k ++ "=" ++ renderWith refR f x
       | _ => "?") ++ "}"
   | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "err:" ++ hexBytes n ++ ":" ++ hexBytes m
   | .con _ 10 [.lit (.bytes n)] => "hostfn:" ++ hexBytes n
-  | .con _ 11 [x] => "prom:" ++ renderF f x
-  | .con _ 12 [x] => "rej:" ++ renderF f x
+  | .con _ 11 [x] => "prom:" ++ renderWith refR f x
+  | .con _ 12 [x] => "rej:" ++ renderWith refR f x
+  | .con _ 13 [.lit (.int i)] => refR i
   | _ => "?"
+
+def renderF : Nat → Value → String := renderWith (fun _ => "?")
 
 /-- A `js.Value` in the textual form (nesting beyond 1000 levels renders as `?`). -/
 def renderValue (v : Value) : String := renderF 1000 v
@@ -341,26 +353,54 @@ def renderResult (v : Value) : String :=
   | .con _ 12 [x] => renderThrow x
   | _ => renderValue v
 
-/-- One host request, `[name,arg,...]`. -/
-def renderRequest (arg : Value) : String :=
-  match arg with
-  | .con _ 5 [.arr es] => "[" ++ ",".intercalate (es.toList.map renderValue) ++ "]"
-  | _ => "[?]"
-
-/-- Run a configuration, answering each host request with the next answer; the output and the host log. -/
-def drive (P : Program) (ei : Nat) (c : Config) (answers : List Value) (log : List String) : String × List String :=
-  match (Noema.run P 2000000 c).1 with
-  | .value v =>
+/-- The references in a value, in the order the textual form writes them. -/
+def refsIn : Nat → Value → List Int
+  | 0, _ => []
+  | f + 1, v =>
     match v with
-    | .con t 0 [x, .con _ 0 [.arr objs]] => if t == JsHeap.resId then (renderResultH objs ei x, log) else (renderResult v, log)
-    | _ => (renderResult v, log)
-  | .failed msg => ("fail:" ++ msg, log)
-  | .stuck w => ("stuck:" ++ w, log)
-  | .exhausted _ => ("fuel", log)
+    | .con _ 13 [.lit (.int i)] => [i]
+    | .con _ 5 [.arr es] | .con _ 7 [.arr es] => es.toList.flatMap (refsIn f)
+    | .con _ 6 [.arr ps] => ps.toList.flatMap fun p => match p with | .con _ _ [_, x] => refsIn f x | _ => []
+    | .con _ 11 [x] | .con _ 12 [x] => refsIn f x
+    | _ => []
+
+/-- One host request (WG-6643), `[op,operand,...]`: the operation's name as it is, each operand in the textual form. A function
+of the program is sent as its reference: it is written `fn:<k>`, `k` the order in which the case's requests first name it
+(`fns`, updated), as the Node driver numbers the functions it is given. -/
+def renderRequest (arg : Value) (fns : List Int) : String × List Int :=
+  match arg with
+  | .con _ 5 [.arr es] =>
+    let fns' := (es.toList.flatMap (refsIn 1000)).foldl (fun acc i => if acc.contains i then acc else acc ++ [i]) fns
+    let refR (i : Int) : String := "fn:" ++ toString ((fns'.findIdx (· == i)) + 1)
+    let parts := es.toList.map (renderWith refR 1000)
+    let parts := match es.toList with
+      | .con _ 4 [.lit (.bytes op)] :: _ => String.ofList (keyChars op) :: parts.drop 1
+      | _ => parts
+    ("[" ++ ",".intercalate parts ++ "]", fns')
+  | _ => ("[?]", fns)
+
+/-- Run a configuration, answering each host request with the next answer: the final value (or the text of the run's
+failure: a kernel failure, `nohost` when the answers run out), the answers left, the host log and the functions it named. -/
+def driveV (P : Program) (c : Config) (answers : List Value) (log : List String) (fns : List Int) :
+    Except String Value × List Value × List String × List Int :=
+  match (Noema.run P 2000000 c).1 with
+  | .value v => (.ok v, answers, log, fns)
+  | .failed msg => (.error ("fail:" ++ msg), answers, log, fns)
+  | .stuck w => (.error ("stuck:" ++ w), answers, log, fns)
+  | .exhausted _ => (.error "fuel", answers, log, fns)
   | .request _ arg k =>
+    let (line, fns') := renderRequest arg fns
     match answers with
-    | a :: rest => drive P ei (resume k a) rest (log ++ [renderRequest arg])
-    | [] => ("nohost", log ++ [renderRequest arg])
+    | a :: rest => driveV P (resume k a) rest (log ++ [line]) fns'
+    | [] => (.error "nohost", [], log ++ [line], fns')
+
+/-- The output of a run: its result in the textual form (a `js.Res` read through its heap). -/
+def outputOf (ei : Nat) : Except String Value → String
+  | .ok v =>
+    match v with
+    | .con t 0 [x, .con _ 0 [.arr objs]] => if t == JsHeap.resId then renderResultH objs ei x else renderResult v
+    | _ => renderResult v
+  | .error s => s
 
 /-! ### Arguments for a function that threads the heap -/
 
@@ -484,26 +524,27 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Va
     | none => false
   let args := completeArgs P dId args
   -- a run first requires the import closure of its module to have evaluated (ECMA-262 16.2.1.5.3, WG-6642): a refused piece
-  -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw
+  -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw. The evaluation makes its host
+  -- requests first, answered from the case's answers in order (WG-6643), as the module's evaluation does under Node.
   let modId := "js.mod.eval:" ++ ((key.splitOn ":").headD "")
-  let modExpr : Expr := .ref modId []
-  let modOk : Option (Array Value) :=
-    match (Noema.run P 2000000 (.eval modExpr [] [])).1 with
-    | .value (.con _ 0 [.con _ 9 _, _]) => none
-    | .value (.con _ 0 [_, .con _ 0 [.arr os]]) => some os
-    | _ => none
-  let fmt (e : Expr) (vs : List Value) (start : Array Value) : String :=
-    let (out, log) := drive P (errIndexOf start) (.eval e vs []) answers []
-    if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
-  if (P.def? modId).isSome && modOk.isNone then fmt modExpr [] (startObjs P)
-  else
-    let start : Array Value := match modOk with | some os => os | none => startObjs P
+  let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
+  let withLog (out : String) (log : List String) : String := if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
+  let (modR, ans1, log1, fns1) :=
+    if (P.def? modId).isSome then driveV P (.eval modExpr [] []) answers [] []
+    else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [])
+  match modR with
+  | .ok (.con _ 0 [_, .con _ 0 [.arr start]]) =>
+    if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
+      withLog (outputOf (errIndexOf (startObjs P)) modR) log1
+    else
     let (args1, objs) := if threads then importAll P args start else (args, #[])
     let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
     let n := argsH.length
     let target : Expr := .ref dId []
     let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-    fmt e argsH.reverse start
+    let (r, _, log2, _) := driveV P (.eval e argsH.reverse []) ans1 log1 fns1
+    withLog (outputOf (errIndexOf start) r) log2
+  | _ => withLog (outputOf (errIndexOf (startObjs P)) modR) log1
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
 structure Case where

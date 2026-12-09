@@ -2,12 +2,14 @@
 // (TZ=UTC, the launcher's minimal environment); it calls the program's own emitted functions and prints the textual
 // form that `TypeScriptPlugin.JsAgree` renders on the reference machine.
 //
-//   node driver.mjs call DIST CASES    one line per case: id TAB output [TAB host-log]
+//   node driver.mjs call DIST CASES BOUNDARY
+//                                      one line per case: id TAB output [TAB host-log]
 //   node driver.mjs literals FILE      one line per numeric literal text: text TAB binary64 bits (Number(text))
-//   node driver.mjs instrument SRC DST PROJECT   the run's instrumented copy of the emitted JavaScript SRC, written to
-//                                      DST (an out directory; the project is only read): every module gets an export list
-//                                      of its module-internal functions and classes, and its bare import specifiers are
-//                                      rewritten to the files PROJECT's import map names (see `instrument` below)
+//   node driver.mjs instrument SRC DST PROJECT BOUNDARY   the run's instrumented copy of the emitted JavaScript SRC,
+//                                      written to DST (an out directory; the project is only read): every module gets an
+//                                      export list of its module-internal functions and classes, an import of a host module
+//                                      (BOUNDARY) is rewritten to its generated stub module, and the other bare import
+//                                      specifiers to the files PROJECT's import map names (see `instrument` below)
 //
 // DIST is the directory of the program's emitted JavaScript (tsc output, with a package.json of type "module"); a case
 // key `src/a/b.ts:name` or `src/a/b.ts:Ns.name` names the export `name` (member `name` of namespace `Ns`) of
@@ -17,15 +19,27 @@
 //
 // Values (one per tab-separated argument): undef | null | bool:0 | bool:1 | num:<16 hex bits> | num:nan |
 // str:<4 hex digits per UTF-16 unit> | arr:[v,...] | set:[v,...] | rec:{<hex key>=v,...} | err:<hex name>:<hex message> |
-// hostfn:<hex name> | prom:v | rej:v. A case may end with `host:v|v|...`: the answers to the host calls the function makes
-// (`fetch` and the host functions among its arguments), in order; `prom:` answers resolve, `rej:` answers reject.
+// hostfn:<hex name> (a host handle) | prom:v | rej:v. A case may end with `host:a|a|...`: the host's answers to the
+// requests the run makes, in order (WG-6643): a value (`prom:` resolves, `rej:` rejects), `thr:v` (the host throws `v`) or
+// `cb:<i>(v,...)` (the host calls the request's argument `i` back with the values; the program's result is a request of its
+// own, `[ret,v]` or `[thrown,v]`, and the next answer continues the first request).
 // Output: a value, `throw:<hex name>:<hex message>` (`throw:value:<v>` for a thrown non-error); a promise result is
-// awaited. After a tab, the host log: the host calls made, `;`-separated, each `[name,arg,...]`.
+// awaited; `nohost` when the answers run out. After a tab, the host log: the requests made, `;`-separated, each
+// `[op,operand,...]` (see `TypeScriptPlugin.JsHost`), a function of the program written `fn:<k>` by first appearance.
+//
+// The recording stub host is generated from BOUNDARY (`noema-ts host-boundary`, the declarations the project compiles
+// against): every host global and every binding of a host module the program refers to. No host name is written here.
+// Each case runs on a fresh module graph (every module URL carries the case), so a module's evaluation, its host
+// requests included, happens in every case, as the translation evaluates it.
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { registerHooks } from "node:module";
 import { join, resolve as resolvePath } from "node:path";
 
 const [mode, first, second] = process.argv.slice(2);
+// taken before the stub host replaces the globals the boundary names
+const setImm = globalThis.setImmediate;
+const settle = () => new Promise((r) => setImm(r));
 
 function bitsToNumber(hex) {
   const dv = new DataView(new ArrayBuffer(8));
@@ -51,23 +65,109 @@ function stringOfHex(h) {
   return r;
 }
 
-// The host the current case runs against: the answers still to give and the log of calls made.
+// The host the current case runs against: the answers still to give, the log of requests made, the handles by name, the
+// functions of the program by the order the log first names them, and whether the answers ran out.
 let answers = [];
 let hostLog = [];
+let handles = new Map();
+let fnIds = new Map();
+let exhausted = false;
 
 const HOSTFN = Symbol("hostfn");
+class Thrown { constructor(value) { this.value = value; } }
+class Callback { constructor(index, args) { this.index = index; this.args = args; } }
+class NoHost extends Error {}
 
-function hostCall(name, args) {
-  hostLog.push("[" + [name, ...args.map(render)].join(",") + "]");
-  const a = answers.shift();
-  if (a === undefined) throw new Error("nohost");
-  return a;
+function resetHost(as) {
+  answers = as;
+  hostLog = [];
+  handles = new Map();
+  fnIds = new Map();
+  exhausted = false;
+}
+
+function renderPart(v) {
+  if (typeof v === "function" && v[HOSTFN] === undefined) {
+    if (!fnIds.has(v)) fnIds.set(v, fnIds.size + 1);
+    return "fn:" + fnIds.get(v);
+  }
+  if (Array.isArray(v)) return "arr:[" + v.map(renderPart).join(",") + "]";
+  if (v !== null && typeof v === "object" && !(v instanceof Set) && !(v instanceof Error) && !(v instanceof Promise))
+    return "rec:{" + Object.keys(v).map((k) => hexOfString(k) + "=" + renderPart(v[k])).join(",") + "}";
+  return render(v);
+}
+
+// A request: logged, then answered; a call-back answer calls the program and reports its result as a request of its own.
+function request(op, parts, args = []) {
+  if (exhausted) throw new NoHost("nohost");
+  hostLog.push("[" + [op, ...parts.map(renderPart)].join(",") + "]");
+  for (;;) {
+    if (answers.length === 0) { exhausted = true; throw new NoHost("nohost"); }
+    const a = answers.shift();
+    if (a instanceof Callback) {
+      let rep;
+      try { rep = ["ret", [args[a.index](...a.args)]]; } catch (e) { if (e instanceof NoHost) throw e; rep = ["thrown", [e]]; }
+      if (exhausted) throw new NoHost("nohost");
+      hostLog.push("[" + [rep[0], ...rep[1].map(renderPart)].join(",") + "]");
+      continue;
+    }
+    if (a instanceof Thrown) throw a.value;
+    return a;
+  }
+}
+
+// A handle: an opaque host value, the same object for the same name within a case. Every access to it is a request; a
+// handle is never a thenable (promise resolution reads `then`) and has no symbol-keyed members.
+function handle(name) {
+  let p = handles.get(name);
+  if (p !== undefined) return p;
+  p = new Proxy(function () {}, {
+    get: (_t, k) => (k === HOSTFN ? name : typeof k === "symbol" || k === "then" ? undefined : request("get", [p, k])),
+    set: (_t, k, v) => { request("set", [p, k, v], [v]); return true; },
+    apply: (_t, th, args) => request("apply", [p, th, ...args], args),
+    construct: (_t, args) => {
+      const r = request("new", [p, ...args], args);
+      return (typeof r === "object" && r !== null) || typeof r === "function" ? r : handle(name + "#new");
+    },
+  });
+  handles.set(name, p);
+  return p;
 }
 
 function makeHostFn(name) {
-  const f = (...args) => hostCall("hostfn:" + hexOfString(name), args);
-  f[HOSTFN] = name;
-  return f;
+  return handle(name);
+}
+
+// The stub host generated from the boundary: a host global variable is read by a request; a host global function or class
+// is the handle of its name. Installed for each case (the handles are the case's).
+let boundary = [];
+function installHost() {
+  for (const [kind, name] of boundary) {
+    if (kind === "var") {
+      Object.defineProperty(globalThis, name, {
+        configurable: true,
+        get: () => request("global", [name]),
+        set: (v) => { request("setglobal", [name, v], [v]); },
+      });
+    } else {
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: handle(name) });
+    }
+  }
+}
+
+function readBoundary(file) {
+  const globals = [];
+  const modules = new Map();
+  for (const line of lines(file)) {
+    const f = line.split(" ");
+    if (f[0] === "GLOBAL") globals.push([f[1], stringOfHex(f[2])]);
+    else if (f[0] === "MODULE") {
+      const spec = stringOfHex(f[1]);
+      if (!modules.has(spec)) modules.set(spec, new Set());
+      modules.get(spec).add(stringOfHex(f[2]));
+    }
+  }
+  return { globals, modules };
 }
 
 // A value of the text form, from `i`: the JavaScript value and the index after it.
@@ -109,6 +209,16 @@ function parseAt(s, i) {
   if (s.startsWith("prom:", i)) {
     const [v, k] = parseAt(s, i + 5);
     return [Promise.resolve(v), k];
+  }
+  if (s.startsWith("thr:", i)) {
+    const [v, k] = parseAt(s, i + 4);
+    return [new Thrown(v), k];
+  }
+  if (s.startsWith("cb:", i)) {
+    const open = s.indexOf("(", i);
+    const index = Number(s.slice(i + 3, open));
+    const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
+    return [new Callback(index, xs), k];
   }
   if (s.startsWith("rej:", i)) {
     const [v, k] = parseAt(s, i + 4);
@@ -166,12 +276,6 @@ function renderThrow(e) {
   return "throw:value:" + render(e);
 }
 
-// The host's `fetch`: the call is logged and answered with the next answer.
-globalThis.fetch = (...args) => {
-  const a = hostCall("str:" + hexOfString("fetch"), args);
-  return a instanceof Promise ? a : Promise.resolve(a);
-};
-
 // Library models, by the Node builtin each one models (`lib:<name>` keys).
 const LIB = {
   fmod: (a, b) => a % b,
@@ -198,16 +302,16 @@ function lines(file) {
   return readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, "")).filter((l) => l.length > 0);
 }
 
-const modules = new Map();
 // The classes named by the `new:` values of the current line, by their key.
-const preloaded = new Map();
+let preloaded = new Map();
+// The case whose module graph is being loaded: every module URL carries it (`registerHooks` below).
+let caseTag = "";
 
 async function resolve(dist, key) {
   const colon = key.lastIndexOf(":");
   const file = key.slice(0, colon).replace(/^src\//, "").replace(/\.ts$/, ".js");
   const path = key.slice(colon + 1).split(".");
-  if (!modules.has(file)) modules.set(file, await import(pathToFileURL(join(dist, file)).href));
-  let target = modules.get(file);
+  let target = await import(pathToFileURL(join(dist, file)).href + "?noemacase=" + caseTag);
   for (const p of path) target = target[p];
   return target;
 }
@@ -244,73 +348,84 @@ function importMapOf(projectDir) {
   return map;
 }
 
-function instrumentTree(dir, map) {
+function instrumentTree(dir, map, hostMods) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) instrumentTree(path, map);
+    if (entry.isDirectory()) instrumentTree(path, map, hostMods);
     else if (entry.name.endsWith(".js")) {
       const text = readFileSync(path, "utf8").replace(/(\bfrom\s*|\bimport\s*)(["'])([^"'.\/][^"']*)\2/g, (whole, lead, q, spec) =>
-        spec in map ? lead + q + map[spec] + q : whole);
+        hostMods.has(spec) ? lead + q + hostMods.get(spec) + q : spec in map ? lead + q + map[spec] + q : whole);
       writeFileSync(path, instrumentModule(text));
     }
   }
 }
 
-// Browser globals the page modules touch at load time (custom element registration, the DOM root). A module's functions
-// under test do not read them; the stubs only let the module load. Names the host already defines are left alone.
-function installLoadStubs() {
-  const inert = new Proxy(function () {}, {
-    get: (_t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : inert),
-    apply: () => inert,
-    construct: () => inert,
+// The stub module of a host module: each binding the program imports is the handle `<module>.<export>`.
+function hostModuleText(spec, names) {
+  let text = "const host = globalThis[Symbol.for(\"noema.host\")];\n";
+  [...names].forEach((n, i) => {
+    text += "const b" + i + " = host(" + JSON.stringify(spec + "." + n) + ");\nexport { b" + i + " as " + JSON.stringify(n) + " };\n";
   });
-  class StubElement {}
-  const stubs = {
-    customElements: { define() {}, get() {}, whenDefined: () => Promise.resolve() },
-    HTMLElement: StubElement,
-    document: inert,
-    window: inert,
-    Blob: class {},
-    CSSStyleSheet: class { replaceSync() {} replace() {} },
-    Worker: class {},
-  };
-  for (const [name, value] of Object.entries(stubs)) if (!(name in globalThis)) globalThis[name] = value;
+  return text;
 }
 
 if (mode === "instrument") {
-  // node driver.mjs instrument SRC DST PROJECT
+  // node driver.mjs instrument SRC DST PROJECT BOUNDARY
   const src = first;
   const dst = second;
   const project = process.argv[5];
+  const { modules: hostModules } = readBoundary(process.argv[6]);
   cpSync(src, dst, { recursive: true });
-  instrumentTree(dst, importMapOf(project));
+  const hostMods = new Map();
+  [...hostModules.entries()].forEach(([spec, names], i) => {
+    const file = join(dst, "__host__" + i + ".js");
+    writeFileSync(file, hostModuleText(spec, names));
+    hostMods.set(spec, pathToFileURL(file).href);
+  });
+  instrumentTree(dst, importMapOf(project), hostMods);
   process.stdout.write("instrumented " + dst + "\n");
 } else if (mode === "call") {
-  installLoadStubs();
+  boundary = readBoundary(process.argv[5]).globals;
+  globalThis[Symbol.for("noema.host")] = handle;
+  // every module of a case's graph carries the case in its URL, so each case evaluates its modules afresh
+  registerHooks({
+    resolve(spec, context, nextResolve) {
+      const r = nextResolve(spec, context);
+      const p = context.parentURL ?? "";
+      const q = p.indexOf("?noemacase=");
+      if (q >= 0 && r.url.startsWith("file:") && !r.url.includes("?")) return { ...r, url: r.url + p.slice(q) };
+      return r;
+    },
+  });
   const out = [];
+  let caseNo = 0;
   for (const line of lines(second)) {
     const [id, key, ...rest] = line.split("\t");
-    // the classes of the `new:` values of the line, loaded before the values are read (WG-6640)
-    for (const m of line.matchAll(/new:([0-9a-f]+)\(/g)) {
-      const cls = stringOfHex(m[1]);
-      if (!preloaded.has(cls)) preloaded.set(cls, await resolve(first, cls));
-    }
+    caseNo += 1;
+    caseTag = String(caseNo);
     const hostField = rest.find((f) => f.startsWith("host:"));
     const argFields = rest.filter((f) => !f.startsWith("host:"));
-    answers = [];
-    hostLog = [];
+    const as = [];
     if (hostField) {
       let s = hostField.slice(5);
       let i = 0;
       while (i < s.length) {
         const [v, k] = parseAt(s, i);
-        answers.push(v);
+        as.push(v);
         i = k + (s[k] === "|" ? 1 : 0);
         if (k >= s.length) break;
       }
     }
+    resetHost(as);
+    installHost();
+    preloaded = new Map();
     let res;
     try {
+      // the classes of the `new:` values of the line, loaded before the values are read (WG-6640)
+      for (const m of line.matchAll(/new:([0-9a-f]+)\(/g)) {
+        const cls = stringOfHex(m[1]);
+        if (!preloaded.has(cls)) preloaded.set(cls, await resolve(first, cls));
+      }
       const isNew = key.startsWith("new:");
       const target = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, isNew ? key.slice(4) : key);
       let r = isNew ? new target(...argFields.map(parseArg)) : target(...argFields.map(parseArg));
@@ -319,6 +434,9 @@ if (mode === "instrument") {
     } catch (e) {
       res = renderThrow(e);
     }
+    // jobs the case left running finish before its log is read
+    await settle();
+    if (exhausted) res = "nohost";
     out.push(id + "\t" + res + (hostLog.length > 0 ? "\t" + hostLog.join(";") : ""));
   }
   process.stdout.write(out.join("\n") + "\n");
