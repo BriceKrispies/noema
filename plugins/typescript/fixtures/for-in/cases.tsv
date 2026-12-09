@@ -1,0 +1,7 @@
+t01	src/forin.ts:keyOrder	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+t02	src/forin.ts:keyOrder	rec:{0031=num:4000000000000000,0030=num:3ff0000000000000,0062=num:4008000000000000}
+t03	src/forin.ts:keyOrder	rec:{}
+t04	src/forin.ts:countKeys	undef
+t05	src/forin.ts:countKeys	rec:{0061=num:3ff0000000000000}
+t06	src/forin.ts:firstBig	rec:{0061=num:3ff0000000000000,0062=num:4008000000000000,0063=num:3ff0000000000000}
+t07	src/forin.ts:classKeys	num:4008000000000000

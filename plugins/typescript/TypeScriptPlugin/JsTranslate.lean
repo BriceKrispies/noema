@@ -8,6 +8,7 @@ import TypeScriptPlugin.JsCompare
 import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsForIn
 import TypeScriptPlugin.JsCollections
 import TypeScriptPlugin.JsSymbols
 import TypeScriptPlugin.JsClasses
@@ -2850,6 +2851,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "IfStatement" => ifStmt fuel c env s k
         | "ForStatement" => forStmt fuel c env s k
         | "ForOfStatement" => forOfStmt fuel c env s k
+        | "ForInStatement" => forOfStmt fuel c env s k true
         | "WhileStatement" => whileStmt fuel c env s k
         | "DoStatement" => doWhileStmt fuel c env s k
         | "BreakStatement" =>
@@ -3193,7 +3195,7 @@ def doWhileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM
 iteration of a `Set` or a `Map` (or of its `keys()`, `values()` or `entries()`) walks the entry list of the collection
 live: the length is read at every step, a deleted entry is skipped and an entry appended meanwhile is visited
 (`TypeScriptPlugin.JsCollections`). -/
-def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn : Bool := false) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
@@ -3254,7 +3256,7 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
                       | none => pure fZero
                     return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
                       (.letE start (.letE efn (.letE lfn entry)))
-                  match (if c.heap then collView c iter else none) with
+                  match (if c.heap && !forIn then collView c iter else none) with
                   | some (recv, md) =>
                     let rsym := 8300000 + recv.id
                     let m : Int := if md < 0 then (if collKind c recv == some 4 then 2 else 0) else md
@@ -3262,8 +3264,15 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
                       let re ← slotE envR rsym s.id
                       go envR re .val (some m)
                   | none =>
-                    let (ie, ish) ← expr fuel c env iter.id
-                    go env ie ish none
+                    if forIn then
+                      -- the keys of the object (and its prototypes) as an array of strings, walked as the iterable
+                      if !c.heap then refuse "js.refused.for-in-pure" s.id
+                      else do
+                        let (ie, ish) ← expr fuel c env iter.id
+                        go env (libApp2 "js.forIn.keys" (toVal ie ish) (← heapVar env)) .val none
+                    else
+                      let (ie, ish) ← expr fuel c env iter.id
+                      go env ie ish none
               | _ => refuse "js.refused.for-of-shape" s.id
             | _ => refuse "js.refused.for-of-shape" s.id
         | _ => refuse "js.refused.for-of-shape" s.id
@@ -4213,6 +4222,7 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
             (l.kind == "PropertyAccessExpression" &&
               (op.kind != "EqualsToken" || (match t.children l.id with | o :: _ => o.kind != "Identifier" | [] => true))))
       | _ => false
+    | "ForInStatement" => true
     | _ => false
 
 /-- Whether a function body observes the identity of objects: a strict comparison of two operands the checker types as
@@ -4300,7 +4310,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -4318,7 +4328,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 
