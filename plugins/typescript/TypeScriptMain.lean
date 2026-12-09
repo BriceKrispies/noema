@@ -3,6 +3,7 @@ import TypeScriptPlugin.Census
 import TypeScriptPlugin.NumStr
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.Query
 import NoemaShell.FactStore
 /-!

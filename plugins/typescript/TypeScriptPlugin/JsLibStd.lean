@@ -66,6 +66,7 @@ def strVB (b : B) : B := conB valueId 4 [b]
 def arrVB (b : B) : B := conB valueId 5 [b]
 def recVB (b : B) : B := conB valueId 6 [b]
 def setVB (b : B) : B := conB valueId 7 [b]
+def refVB (b : B) : B := conB valueId 13 [b]
 def propB (k v : B) : B := conB propId 0 [k, v]
 
 /-- The first field of an alternative (total: the unreachable empty case is a named refusal). -/
@@ -92,12 +93,12 @@ def unitStr (u : B) : B :=
 /-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
 its field count and body; the listed bodies take the fields. -/
 def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 13).map fun k =>
+  caseB scrut ((List.range 14).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
     | none =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => dflt))
@@ -317,9 +318,9 @@ def strTrim : DefDecl :=
 /-- The constructor number of a value. -/
 def tagDef : DefDecl :=
   def1 vTy .int fun v =>
-    caseB v ((List.range 13).map fun k =>
+    caseB v ((List.range 14).map fun k =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => il (Int.ofNat k)))

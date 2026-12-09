@@ -1,0 +1,540 @@
+import TypeScriptPlugin.JsLib
+import TypeScriptPlugin.JsBuild
+import TypeScriptPlugin.JsLibStd
+/-!
+# The object heap and ordinary objects (WG-6620)
+
+Decision D1, option (b), of `docs/proposals/js-layer3-synthesis.md`: JavaScript objects are references into a heap that is
+threaded as a value, as `RustTranslate/Heap.lean` threads the heap of cells. There is no kernel addition. A reference is the
+value `js.Value.ref i` (`i` the index of the object in the heap's array). The heap is the last parameter and the last
+result component of every operation that allocates, mutates or reads an object: an operation answers a `js.Res`, the value
+and the heap that follows it. A value that is a thrown completion (`js.Value.throw`, decision D9) is an exception in flight,
+exactly as for a translated function.
+
+The model is the ordinary object of ECMA-262 (section 10.1), written once as kernel definitions over the existing types:
+
+* `js.heap.getPrototypeOf`, `js.heap.setPrototypeOf` (`OrdinarySetPrototypeOf`, with its cycle check),
+  `js.heap.preventExtensions`;
+* `js.heap.getOwn` (`[[GetOwnProperty]]`), `js.heap.defineOwn` (`[[DefineOwnProperty]]`, that is
+  `ValidateAndApplyPropertyDescriptor` over partial descriptors, with the array exotic `length` rules of section 10.4.2);
+* `js.heap.hasProperty`, `js.heap.get` (`OrdinaryGet`), `js.heap.set` (`OrdinarySet`), `js.heap.put` (the strict-mode
+  assignment: a `false` result is the runtime refusal `js.refused.assignment-failure`, never an approximated `TypeError`
+  text), `js.heap.delete`, `js.heap.ownKeys` (`[[OwnPropertyKeys]]`: array indices ascending, then strings in insertion
+  order), `js.heap.protoHas` (the chain test of `OrdinaryHasInstance`);
+* arrays are exotic objects (class 1) whose own property `length` is kept consistent by `js.heap.defineOwn`.
+
+A property descriptor is `js.PD`, twelve fields: for each of value, writable, get, set, enumerable, configurable, a flag
+saying whether the field is present, then the field. The own properties of an object are an array of `js.Slot` (key and a
+complete `js.PD`) in insertion order, so every order the specification asks for is a function of that array. A key is a
+string (UTF-16LE bytes); symbols are not modelled and a translation that needs one refuses it by name.
+
+The operations that may run user code (`get` through a getter, `set` through a setter) take `call`, a function of the
+function value, the receiver, one argument and the heap, answering a `js.Res`: the model does not choose how function values
+are represented, the translation supplies the invoker.
+
+The heap starts as `js.heap.start`: object 0 is `Object.prototype` and object 1 is `Array.prototype`, which the model
+needs in order to create arrays. Writes to either are refused by the translation (decision D14), not by the model.
+-/
+namespace TypeScriptPlugin.JsHeap
+
+open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLibStd
+
+/-! ### Types -/
+
+def pdId : TypeId := "js.PD"
+def slotId : TypeId := "js.Slot"
+def objId : TypeId := "js.Obj"
+def heapId : TypeId := "js.Heap"
+def resId : TypeId := "js.Res"
+
+def pdTy : Ty := .adt pdId []
+def slotTy : Ty := .adt slotId []
+def objTy : Ty := .adt objId []
+def heapTy : Ty := .adt heapId []
+def resTy : Ty := .adt resId []
+
+/-- The invoker of a function value: the function, the receiver, one argument, the heap. -/
+def callTy : Ty := arrowN [vTy, vTy, vTy, heapTy] resTy
+
+/-- A property descriptor: `hasValue value hasWritable writable hasGet get hasSet set hasEnumerable enumerable
+hasConfigurable configurable`. -/
+def pdDecl : TypeDecl :=
+  ⟨0, [⟨"pd", [.bool, vTy, .bool, .bool, .bool, vTy, .bool, vTy, .bool, .bool, .bool, .bool]⟩]⟩
+/-- An own property: its key and its complete descriptor. -/
+def slotDecl : TypeDecl := ⟨0, [⟨"slot", [.bytes, pdTy]⟩]⟩
+/-- An object: its class (0 ordinary, 1 array), `[[Prototype]]` (`null` or a `ref`), `[[Extensible]]` and its own properties
+in insertion order. -/
+def objDecl : TypeDecl := ⟨0, [⟨"obj", [.int, vTy, .bool, .array slotTy]⟩]⟩
+def heapDecl : TypeDecl := ⟨0, [⟨"heap", [.array objTy]⟩]⟩
+def resDecl : TypeDecl := ⟨0, [⟨"res", [vTy, heapTy]⟩]⟩
+
+/-- The types the heap adds to the program. -/
+def types : List (TypeId × TypeDecl) :=
+  [(pdId, pdDecl), (slotId, slotDecl), (objId, objDecl), (heapId, heapDecl), (resId, resDecl)]
+
+/-- The intrinsic objects of `js.heap.start`. -/
+def objectProtoIndex : Int := 0
+def arrayProtoIndex : Int := 1
+
+/-! ### Builders -/
+
+/-- The `i`-th field of an alternative (total: the unreachable case is a named refusal). -/
+def fld (fs : List B) (i : Nat) : B := fs.getD i (failB .f64 "js.refused.internal-field")
+
+/-- A curried function of `tys`, defined by its body over the arguments. -/
+def lamN (tys : List Ty) (cod : Ty) (body : List B → B) : B :=
+  go tys []
+where
+  go : List Ty → List B → B
+    | [], acc => body acc
+    | t :: rest, acc => fnB t [] (arrowN rest cod) fun x _ => go rest (acc ++ [x])
+
+def defN (tys : List Ty) (cod : Ty) (body : List B → B) : DefDecl :=
+  { params := 0, ty := arrowN tys cod, body := (lamN tys cod body).run }
+
+/-- The definition applied to its arguments. -/
+def callN (d : DefId) (args : List B) : B := args.foldl appB (refB d)
+
+/-- A body over the named arguments (a list of the arity the definition declares). -/
+def args4 (k : B → B → B → B → B) : List B → B
+  | [a, b, c, d] => k a b c d
+  | _ => failB resTy "js.refused.internal-arity"
+
+def args3 (k : B → B → B → B) : List B → B
+  | [a, b, c] => k a b c
+  | _ => failB resTy "js.refused.internal-arity"
+
+def args2 (k : B → B → B) : List B → B
+  | [a, b] => k a b
+  | _ => failB resTy "js.refused.internal-arity"
+
+def args5 (k : B → B → B → B → B → B) : List B → B
+  | [a, b, c, d, e] => k a b c d e
+  | _ => failB resTy "js.refused.internal-arity"
+
+def args6 (k : B → B → B → B → B → B → B) : List B → B
+  | [a, b, c, d, e, f] => k a b c d e f
+  | _ => failB resTy "js.refused.internal-arity"
+
+def pdB (fs : List B) : B := conB pdId 0 fs
+def slotB (key pd : B) : B := conB slotId 0 [key, pd]
+def objB (cls proto ext slots : B) : B := conB objId 0 [cls, proto, ext, slots]
+def heapB (objs : B) : B := conB heapId 0 [objs]
+def resB (v h : B) : B := conB resId 0 [v, h]
+def tV : B := boolVB bTrue
+def fV : B := boolVB bFalse
+def throwVB (e : B) : B := conB valueId 9 [e]
+def errVB (name msg : B) : B := conB valueId 8 [name, msg]
+
+/-- A data descriptor, complete: value, writable, enumerable, configurable. -/
+def dataPd (v w e c : B) : B := pdB [bTrue, v, bTrue, w, bFalse, undefB, bFalse, undefB, bTrue, e, bTrue, c]
+/-- An accessor descriptor, complete: get, set, enumerable, configurable. -/
+def accPd (g s e c : B) : B := pdB [bFalse, undefB, bFalse, bFalse, bTrue, g, bTrue, s, bTrue, e, bTrue, c]
+/-- The descriptor with no field (also the answer of `getOwn` for an absent property). -/
+def pdNone : B := pdB [bFalse, undefB, bFalse, bFalse, bFalse, undefB, bFalse, undefB, bFalse, bFalse, bFalse, bFalse]
+/-- A descriptor with only a value. -/
+def valuePd (v : B) : B := pdB [bTrue, v, bFalse, bFalse, bFalse, undefB, bFalse, undefB, bFalse, bFalse, bFalse, bFalse]
+/-- A descriptor with only `writable`. -/
+def writablePd (w : B) : B := pdB [bFalse, undefB, bTrue, w, bFalse, undefB, bFalse, undefB, bFalse, bFalse, bFalse, bFalse]
+
+/-- A body over the twelve fields of a descriptor. -/
+def withPd (pd : B) (k : List B → B) : B := caseB pd [(12, k)]
+
+/-- Field `i` of a descriptor. -/
+def pdField (pd : B) (i : Nat) : B := withPd pd fun fs => fld fs i
+
+/-- The descriptor made of `base` with every field that `desc` has. -/
+def mergePd (base desc : B) : B :=
+  withPd base fun bs => withPd desc fun ds =>
+    pdB (List.flatten ((List.range 6).map fun k =>
+      let i := 2 * k
+      [bor (fld ds i) (fld bs i), iteB (fld ds i) (fld ds (i + 1)) (fld bs (i + 1))]))
+
+/-- The complete descriptor a new property gets from `desc` (`ValidateAndApplyPropertyDescriptor`, step 2). -/
+def completePd (pd : B) : B :=
+  withPd pd fun ds =>
+    iteB (bor (fld ds 4) (fld ds 6))
+      (accPd (iteB (fld ds 4) (fld ds 5) undefB) (iteB (fld ds 6) (fld ds 7) undefB)
+        (band (fld ds 8) (fld ds 9)) (band (fld ds 10) (fld ds 11)))
+      (dataPd (iteB (fld ds 0) (fld ds 1) undefB) (band (fld ds 2) (fld ds 3))
+        (band (fld ds 8) (fld ds 9)) (band (fld ds 10) (fld ds 11)))
+
+def objAt (id h : B) : B := caseB h [(1, fun fs => arrGetB objTy (fld fs 0) id)]
+def setObjAt (id o h : B) : B := caseB h [(1, fun fs => heapB (primB (.arrSet objTy) [fld fs 0, id, o]))]
+def classOf (o : B) : B := caseB o [(4, fun fs => fld fs 0)]
+def protoOf (o : B) : B := caseB o [(4, fun fs => fld fs 1)]
+def extOf (o : B) : B := caseB o [(4, fun fs => fld fs 2)]
+def slotsOf (o : B) : B := caseB o [(4, fun fs => fld fs 3)]
+def withSlots (o s : B) : B := caseB o [(4, fun fs => objB (fld fs 0) (fld fs 1) (fld fs 2) s)]
+def withProto (o p : B) : B := caseB o [(4, fun fs => objB (fld fs 0) p (fld fs 2) (fld fs 3))]
+def slotPd (slots i : B) : B := caseB (arrGetB slotTy slots i) [(2, fun fs => fld fs 1)]
+
+/-- A result's value and heap. -/
+def resCase (r : B) (k : B → B → B) : B := caseB r [(2, fun fs => k (fld fs 0) (fld fs 1))]
+/-- Whether a value is the boolean `true`. -/
+def isTrueV (v : B) : B := valueCase v [(2, 1, fun f => fst f)] bFalse
+/-- The reference stored in a value, with `dflt` when the value is not a reference. -/
+def refCase (v : B) (k : B → B) (dflt : B) : B := valueCase v [(13, 1, fun f => k (fst f))] dflt
+
+def lengthKey : B := strLit "length"
+def lengthSlot (n : B) : B := slotB lengthKey (dataPd (numVB n) bTrue bFalse bFalse)
+def emptySlots : B := arrEmptyB slotTy
+def emptyObject (proto : B) : B := objB (il 0) proto bTrue emptySlots
+def emptyArrayObject : B := objB (il 1) (refVB (il arrayProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB))
+
+/-- The slots with the slot named `key` removed, the order of the others kept. -/
+def removeSlot (slots key : B) : B :=
+  arrFoldB slotTy (.array slotTy) slots emptySlots
+    (lam2 (.array slotTy) slotTy (.array slotTy) fun acc s =>
+      caseB s [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fld fs 0) key) acc (arrPushB slotTy acc s))])
+
+/-! ### Keys -/
+
+/-- The accumulated value of the decimal digits of `s` from unit `i`, or -1 at a unit that is not a digit. -/
+def idxAcc : DefDecl :=
+  def3 .bytes .int .int .int fun s i acc =>
+    iteB (ile (ulen s) i) acc
+      (letB (uget s i) fun u =>
+        iteB (bor (ilt u (il 48)) (ilt (il 57) u)) (il (-1))
+          (call3 "js.heap.idxAcc" s (iadd i (il 1)) (iadd (imul acc (il 10)) (isub u (il 48)))))
+
+/-- The array index a key names (a canonical decimal string of a number below 2^32 - 1), or -1. -/
+def indexOfKey : DefDecl :=
+  def1 .bytes .int fun s =>
+    letB (ulen s) fun n =>
+      letB (iteB (bor (ieq n (il 0)) (bor (ilt (il 10) n) (band (ilt (il 1) n) (ieq (uget s (il 0)) (il 48)))))
+              (il (-1)) (call3 "js.heap.idxAcc" s (il 0) (il 0))) fun r =>
+        iteB (ilt (il 4294967294) r) (il (-1)) r
+
+/-- The position of the slot named `key` from position `i` on, or -1. -/
+def findSlot : DefDecl :=
+  def3 (.array slotTy) .bytes .int .int fun slots key i =>
+    iteB (ile (arrLenB slotTy slots) i) (il (-1))
+      (caseB (arrGetB slotTy slots i)
+        [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fld fs 0) key) i (call3 "js.heap.find" slots key (iadd i (il 1))))])
+
+/-- `SameValue` on the values a property can hold (scalars and references). -/
+def sameValue : DefDecl :=
+  def2 vTy vTy .bool fun a b =>
+    let numSame (x y : B) : B :=
+      bor (band (fnanB x) (fnanB y))
+        (band (fcmpB .eq x y) (bor (bnot (fcmpB .eq x fZeroB)) (fcmpB .eq (fdiv fOneB x) (fdiv fOneB y))))
+    valueCase a
+      [ (0, 0, fun _ => valueCase b [(0, 0, fun _ => bTrue)] bFalse),
+        (1, 0, fun _ => valueCase b [(1, 0, fun _ => bTrue)] bFalse),
+        (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [fst f, fst g])] bFalse),
+        (3, 1, fun f => valueCase b [(3, 1, fun g => numSame (fst f) (fst g))] bFalse),
+        (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse),
+        (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
+      bFalse
+
+/-! ### The heap -/
+
+def startDef : DefDecl :=
+  { params := 0, ty := heapTy
+    body := (heapB (arrPushB objTy (arrPushB objTy (arrEmptyB objTy) (emptyObject nullB))
+      (objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB))))).run }
+
+/-- Add an object; answers a reference to it. -/
+def allocDef : DefDecl :=
+  def2 objTy heapTy resTy fun o h =>
+    caseB h [(1, fun fs => resB (refVB (arrLenB objTy (fld fs 0))) (heapB (arrPushB objTy (fld fs 0) o)))]
+
+/-- `OrdinaryObjectCreate(proto)`: an empty ordinary object whose prototype is `proto` (`null` or a `ref`). -/
+def newObjectDef : DefDecl :=
+  def2 vTy heapTy resTy fun proto h => callN "js.heap.alloc" [emptyObject proto, h]
+
+/-- `ArrayCreate(0)`. -/
+def newArrayDef : DefDecl :=
+  def1 heapTy resTy fun h => callN "js.heap.alloc" [emptyArrayObject, h]
+
+/-- An array whose elements are the values of an array of values (an array literal without holes or spreads). -/
+def arrayFromDef : DefDecl :=
+  def2 (.array vTy) heapTy resTy fun vals h =>
+    callN "js.heap.alloc"
+      [ objB (il 1) (refVB (il arrayProtoIndex)) bTrue
+          (arrFoldB vTy (.array slotTy) vals (arrPushB slotTy emptySlots (lengthSlot (fofIntB (arrLenB vTy vals))))
+            (lam2 (.array slotTy) vTy (.array slotTy) fun acc el =>
+              arrPushB slotTy acc
+                (slotB (call1 "js.lib.numToStr" (fofIntB (isub (arrLenB slotTy acc) (il 1)))) (dataPd el bTrue bTrue bTrue)))),
+        h ]
+
+def getPrototypeOfDef : DefDecl :=
+  def2 .int heapTy vTy fun id h => protoOf (objAt id h)
+
+/-- Whether the object `target` is on the prototype chain of the object `id` (not `id` itself): the loop of
+`OrdinaryHasInstance` and of `OrdinarySetPrototypeOf`. -/
+def protoHasDef : DefDecl :=
+  def3 .int .int heapTy .bool fun target id h =>
+    refCase (protoOf (objAt id h))
+      (fun p => iteB (ieq p target) bTrue (callN "js.heap.protoHas" [target, p, h])) bFalse
+
+/-- `[[SetPrototypeOf]]` (ordinary): the new prototype is `null` or a `ref`. Answers the boolean. -/
+def setPrototypeOfDef : DefDecl :=
+  defN [.int, vTy, heapTy] resTy (args3 fun id v h =>
+    letB (objAt id h) fun o =>
+      iteB (call2 "js.heap.sameValue" v (protoOf o)) (resB tV h)
+        (iteB (bnot (extOf o)) (resB fV h)
+          (iteB (refCase v (fun p => bor (ieq p id) (callN "js.heap.protoHas" [id, p, h])) bFalse)
+            (resB fV h)
+            (resB tV (setObjAt id (withProto o v) h)))))
+
+/-- `[[PreventExtensions]]`. -/
+def preventExtensionsDef : DefDecl :=
+  def2 .int heapTy heapTy fun id h =>
+    setObjAt id (caseB (objAt id h) [(4, fun fs => objB (fld fs 0) (fld fs 1) bFalse (fld fs 3))]) h
+
+/-! ### Own properties -/
+
+/-- `[[GetOwnProperty]]`: the complete descriptor, or the empty descriptor when the property is absent. -/
+def getOwnDef : DefDecl :=
+  defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
+    letB (slotsOf (objAt id h)) fun slots =>
+      letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
+        iteB (ilt idx (il 0)) pdNone (slotPd slots idx))
+
+/-- Whether the change `desc` is allowed on the existing property `cur` (`ValidateAndApplyPropertyDescriptor`, step 4). -/
+def pdAllowedDef : DefDecl :=
+  def2 pdTy pdTy .bool fun cur desc =>
+    withPd cur fun cs => withPd desc fun ds =>
+      let curAcc := fld cs 4
+      let descAcc := bor (fld ds 4) (fld ds 6)
+      let generic := bnot (bor (bor (fld ds 0) (fld ds 2)) descAcc)
+      let differs (a b : B) : B := bnot (call2 "js.heap.sameValue" a b)
+      iteB (fld cs 11) bTrue
+        (iteB (band (fld ds 10) (fld ds 11)) bFalse
+          (iteB (band (fld ds 8) (bnot (primB .boolEq [fld ds 9, fld cs 9]))) bFalse
+            (iteB (band (bnot generic) (bnot (primB .boolEq [descAcc, curAcc]))) bFalse
+              (iteB curAcc
+                (band (bnot (band (fld ds 4) (differs (fld ds 5) (fld cs 5))))
+                  (bnot (band (fld ds 6) (differs (fld ds 7) (fld cs 7)))))
+                (iteB (fld cs 3) bTrue
+                  (band (bnot (band (fld ds 2) (fld ds 3)))
+                    (bnot (band (fld ds 0) (differs (fld ds 1) (fld cs 1))))))))))
+
+/-- The descriptor stored after applying `desc` to `cur`, converting between data and accessor as the specification does. -/
+def pdApplyDef : DefDecl :=
+  def2 pdTy pdTy pdTy fun cur desc =>
+    withPd cur fun cs => withPd desc fun ds =>
+      let curAcc := fld cs 4
+      let descData := bor (fld ds 0) (fld ds 2)
+      let descAcc := bor (fld ds 4) (fld ds 6)
+      mergePd
+        (iteB (band curAcc descData) (dataPd undefB bFalse (fld cs 9) (fld cs 11))
+          (iteB (band (bnot curAcc) descAcc) (accPd undefB undefB (fld cs 9) (fld cs 11)) cur))
+        desc
+
+/-- `OrdinaryDefineOwnProperty`. Answers the boolean. -/
+def ordDefineDef : DefDecl :=
+  defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
+    letB (objAt id h) fun o =>
+      letB (slotsOf o) fun slots =>
+        letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
+          iteB (ilt idx (il 0))
+            (iteB (bnot (extOf o)) (resB fV h)
+              (resB tV (setObjAt id (withSlots o (arrPushB slotTy slots (slotB key (completePd pd)))) h)))
+            (letB (slotPd slots idx) fun cur =>
+              iteB (call2 "js.heap.pdAllowed" cur pd)
+                (resB tV (setObjAt id
+                  (withSlots o (primB (.arrSet slotTy) [slots, idx, slotB key (call2 "js.heap.pdApply" cur pd)])) h))
+                (resB fV h)))
+
+/-- The length of an array object. -/
+def arrLengthDef : DefDecl :=
+  def2 .int heapTy .int fun id h =>
+    valueCase (pdField (callN "js.heap.getOwn" [id, lengthKey, h]) 1)
+      [(3, 1, fun f => ftoIntB (fst f))] (il 0)
+
+/-- The largest array index of the slots that is at least `from_`, or -1. -/
+def maxIndexDef : DefDecl :=
+  def2 (.array slotTy) .int .int fun slots from_ =>
+    arrFoldB slotTy .int slots (il (-1))
+      (lam2 .int slotTy .int fun acc s =>
+        caseB s [(2, fun fs =>
+          letB (call1 "js.heap.indexOf" (fld fs 0)) fun ix =>
+            iteB (band (ile from_ ix) (ilt acc ix)) ix acc)])
+
+/-- The deletion loop of `ArraySetLength`: remove the elements from the end down to `newLen`; on a non-configurable
+element stop, set the length just above it and answer `false`. Then restore `writable` if it was asked to be false. -/
+def arrTrimDef : DefDecl :=
+  defN [.int, .int, .bool, heapTy] resTy (args4 fun id newLen newWritable h =>
+    letB (call2 "js.heap.maxIndex" (slotsOf (objAt id h)) newLen) fun m =>
+      iteB (ilt m (il 0))
+        (iteB newWritable (resB tV h)
+          (resCase (callN "js.heap.ordDefine" [id, lengthKey, writablePd bFalse, h]) fun _ h2 => resB tV h2))
+        (letB (call1 "js.lib.numToStr" (fofIntB m)) fun key =>
+          letB (objAt id h) fun o =>
+            letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun idx =>
+              iteB (pdField (slotPd (slotsOf o) idx) 11)
+                (callN "js.heap.arrTrim"
+                  [id, newLen, newWritable, setObjAt id (withSlots o (removeSlot (slotsOf o) key)) h])
+                (resCase (callN "js.heap.ordDefine"
+                    [id, lengthKey, valuePd (numVB (fofIntB (iadd m (il 1)))), h]) fun _ h2 =>
+                  iteB newWritable (resB fV h2)
+                    (resCase (callN "js.heap.ordDefine" [id, lengthKey, writablePd bFalse, h2]) fun _ h3 =>
+                      resB fV h3))))
+
+/-- `ArraySetLength` for a descriptor whose value is the valid length `newLen`. -/
+def arrSetLen2Def : DefDecl :=
+  defN [.int, pdTy, .int, heapTy] resTy (args4 fun id pd newLen h =>
+    letB (mergePd pd (valuePd (numVB (fofIntB newLen)))) fun newPd =>
+      letB (callN "js.heap.arrLength" [id, h]) fun oldLen =>
+        iteB (ile oldLen newLen) (callN "js.heap.ordDefine" [id, lengthKey, newPd, h])
+          (iteB (bnot (pdField (callN "js.heap.getOwn" [id, lengthKey, h]) 3)) (resB fV h)
+            (letB (bnot (band (pdField pd 2) (bnot (pdField pd 3)))) fun newWritable =>
+              resCase (callN "js.heap.ordDefine"
+                  [id, lengthKey, iteB newWritable newPd (mergePd newPd (writablePd bTrue)), h]) fun ok h2 =>
+                iteB (isTrueV ok) (callN "js.heap.arrTrim" [id, newLen, newWritable, h2]) (resB fV h2))))
+
+/-- `ArraySetLength`: a value that is not a valid array length is a `RangeError`; a value that is not a number is the runtime
+refusal `js.refused.array-length-coercion` (the coercions of `ToUint32` are not modelled here). -/
+def arrSetLengthDef : DefDecl :=
+  defN [.int, pdTy, heapTy] resTy (args3 fun id pd h =>
+    iteB (bnot (pdField pd 0)) (callN "js.heap.ordDefine" [id, lengthKey, pd, h])
+      (valueCase (pdField pd 1)
+        [(3, 1, fun f =>
+          letB (fst f) fun x =>
+            iteB (band (fcmpB .ge x fZeroB) (band (fcmpB .le x (fl 0x41EFFFFFFFE00000)) (fcmpB .eq (fofIntB (ftoIntB x)) x)))
+              (callN "js.heap.arrSetLen2" [id, pd, ftoIntB x, h])
+              (resB (throwVB (errVB (strLit "RangeError") (strLit "Invalid array length"))) h))]
+        (failB resTy "js.refused.array-length-coercion")))
+
+/-- The array exotic `[[DefineOwnProperty]]`. -/
+def arrDefineDef : DefDecl :=
+  defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
+    iteB (call2 "js.lib.bytesEq" key lengthKey) (callN "js.heap.arrSetLength" [id, pd, h])
+      (letB (call1 "js.heap.indexOf" key) fun ix =>
+        iteB (ilt ix (il 0)) (callN "js.heap.ordDefine" [id, key, pd, h])
+          (letB (callN "js.heap.arrLength" [id, h]) fun oldLen =>
+            iteB (band (ile oldLen ix) (bnot (pdField (callN "js.heap.getOwn" [id, lengthKey, h]) 3))) (resB fV h)
+              (resCase (callN "js.heap.ordDefine" [id, key, pd, h]) fun ok h2 =>
+                iteB (bnot (isTrueV ok)) (resB fV h2)
+                  (iteB (ile oldLen ix)
+                    (resCase (callN "js.heap.ordDefine"
+                      [id, lengthKey, valuePd (numVB (fofIntB (iadd ix (il 1)))), h2]) fun _ h3 => resB tV h3)
+                    (resB tV h2))))))
+
+/-- `[[DefineOwnProperty]]`. Answers the boolean (or a thrown `RangeError` for an invalid array length). -/
+def defineOwnDef : DefDecl :=
+  defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
+    iteB (ieq (classOf (objAt id h)) (il 1)) (callN "js.heap.arrDefine" [id, key, pd, h])
+      (callN "js.heap.ordDefine" [id, key, pd, h]))
+
+/-- `CreateDataProperty`. -/
+def createDataPropertyDef : DefDecl :=
+  defN [.int, .bytes, vTy, heapTy] resTy (args4 fun id key v h =>
+    callN "js.heap.defineOwn" [id, key, dataPd v bTrue bTrue bTrue, h])
+
+/-- `[[HasProperty]]`. -/
+def hasPropertyDef : DefDecl :=
+  defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
+    letB (objAt id h) fun o =>
+      iteB (ile (il 0) (call3 "js.heap.find" (slotsOf o) key (il 0))) bTrue
+        (refCase (protoOf o) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse))
+
+/-- `[[Get]]` (`OrdinaryGet`): `get id key receiver call heap`. -/
+def getDef : DefDecl :=
+  defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key rcv call h =>
+    letB (objAt id h) fun o =>
+      letB (slotsOf o) fun slots =>
+        letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
+          iteB (ilt idx (il 0))
+            (refCase (protoOf o) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h))
+            (withPd (slotPd slots idx) fun ds =>
+              iteB (fld ds 4)
+                (valueCase (fld ds 5) [(0, 0, fun _ => resB undefB h)] (callN "js.heap.callWith" [call, fld ds 5, rcv, undefB, h]))
+                (resB (fld ds 1) h)))
+
+/-- Apply the invoker (named so that the generated code stays readable). -/
+def callWithDef : DefDecl :=
+  defN [callTy, vTy, vTy, vTy, heapTy] resTy (args5 fun call f rcv arg h => app4B call f rcv arg h)
+
+/-- Steps 3 to 5 of `OrdinarySet` on the receiver: `setOnReceiver key v receiver heap`. -/
+def setOnReceiverDef : DefDecl :=
+  defN [.bytes, vTy, vTy, heapTy] resTy (args4 fun key v rcv h =>
+    refCase rcv (fun rid =>
+      letB (slotsOf (objAt rid h)) fun rslots =>
+        letB (call3 "js.heap.find" rslots key (il 0)) fun ri =>
+          iteB (ilt ri (il 0))
+            (callN "js.heap.createDataProperty" [rid, key, v, h])
+            (withPd (slotPd rslots ri) fun ds =>
+              iteB (bor (fld ds 4) (bnot (fld ds 3))) (resB fV h)
+                (callN "js.heap.defineOwn" [rid, key, valuePd v, h]))) (resB fV h))
+
+/-- `[[Set]]` (`OrdinarySet`): `set id key value receiver call heap`; answers the boolean. -/
+def setDef : DefDecl :=
+  defN [.int, .bytes, vTy, vTy, callTy, heapTy] resTy (args6 fun id key v rcv call h =>
+    letB (objAt id h) fun o =>
+      letB (slotsOf o) fun slots =>
+        letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
+          iteB (ilt idx (il 0))
+            (refCase (protoOf o) (fun p => callN "js.heap.set" [p, key, v, rcv, call, h])
+              (callN "js.heap.setOnReceiver" [key, v, rcv, h]))
+            (withPd (slotPd slots idx) fun ds =>
+              iteB (fld ds 4)
+                (valueCase (fld ds 7) [(0, 0, fun _ => resB fV h)]
+                  (resCase (callN "js.heap.callWith" [call, fld ds 7, rcv, v, h]) fun r h2 =>
+                    iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB tV h2)))
+                (iteB (fld ds 3) (callN "js.heap.setOnReceiver" [key, v, rcv, h]) (resB fV h))))
+
+/-- The strict-mode assignment `o.key = v`: the boolean `true`, a thrown completion from a setter, or (for a `false` from
+`[[Set]]`) the runtime refusal `js.refused.assignment-failure`. -/
+def putDef : DefDecl :=
+  defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key v call h =>
+    resCase (callN "js.heap.set" [id, key, v, refVB id, call, h]) fun r h2 =>
+      iteB (bor (call1 "js.lib.isThrown" r) (isTrueV r)) (resB r h2)
+        (failB resTy "js.refused.assignment-failure"))
+
+/-- `[[Delete]]` (ordinary). -/
+def deleteDef : DefDecl :=
+  defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
+    letB (objAt id h) fun o =>
+      letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun idx =>
+        iteB (ilt idx (il 0)) (resB tV h)
+          (iteB (pdField (slotPd (slotsOf o) idx) 11)
+            (resB tV (setObjAt id (withSlots o (removeSlot (slotsOf o) key)) h))
+            (resB fV h)))
+
+/-- The smallest array index of the slots greater than `prev`, or -1. -/
+def nextIndexDef : DefDecl :=
+  def2 (.array slotTy) .int .int fun slots prev =>
+    arrFoldB slotTy .int slots (il (-1))
+      (lam2 .int slotTy .int fun acc s =>
+        caseB s [(2, fun fs =>
+          letB (call1 "js.heap.indexOf" (fld fs 0)) fun ix =>
+            iteB (band (ilt prev ix) (bor (ilt acc (il 0)) (ilt ix acc))) ix acc)])
+
+/-- The index keys above `prev` in ascending order, appended to `acc`. -/
+def idxKeysDef : DefDecl :=
+  def3 (.array slotTy) .int (.array vTy) (.array vTy) fun slots prev acc =>
+    letB (call2 "js.heap.nextIndex" slots prev) fun m =>
+      iteB (ilt m (il 0)) acc
+        (call3 "js.heap.idxKeys" slots m (arrPushB vTy acc (strVB (call1 "js.lib.numToStr" (fofIntB m)))))
+
+/-- `[[OwnPropertyKeys]]`: an array value of strings, the array indices ascending, then the other keys in the order the
+properties were created. -/
+def ownKeysDef : DefDecl :=
+  def2 .int heapTy vTy fun id h =>
+    letB (slotsOf (objAt id h)) fun slots =>
+      arrVB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
+        (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
+          caseB s [(2, fun fs =>
+            iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc)]))
+
+/-- The definitions of the heap library, by identifier. -/
+def defs : List (DefId × DefDecl) :=
+  [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
+    ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
+    ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
+    ("js.heap.getPrototypeOf", getPrototypeOfDef), ("js.heap.protoHas", protoHasDef),
+    ("js.heap.setPrototypeOf", setPrototypeOfDef), ("js.heap.preventExtensions", preventExtensionsDef), ("js.heap.getOwn", getOwnDef),
+    ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),
+    ("js.heap.arrLength", arrLengthDef), ("js.heap.maxIndex", maxIndexDef), ("js.heap.arrTrim", arrTrimDef),
+    ("js.heap.arrSetLen2", arrSetLen2Def), ("js.heap.arrSetLength", arrSetLengthDef),
+    ("js.heap.arrDefine", arrDefineDef), ("js.heap.defineOwn", defineOwnDef),
+    ("js.heap.createDataProperty", createDataPropertyDef), ("js.heap.hasProperty", hasPropertyDef),
+    ("js.heap.callWith", callWithDef), ("js.heap.get", getDef), ("js.heap.setOnReceiver", setOnReceiverDef),
+    ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
+    ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef) ]
+
+end TypeScriptPlugin.JsHeap
