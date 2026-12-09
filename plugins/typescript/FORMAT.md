@@ -366,7 +366,7 @@ tested and measured stays a set value; one handed to a function that does not th
 * A `Symbol` is a heap object of class 5 whose only property is `description`; `Symbol(d)` makes a new one (identity is
   the reference), `Symbol.for(k)` returns the registered one (the registry is a hidden property of `Object.prototype`), and
   `typeof` of it is `"symbol"` in a function that threads the heap. As a property key (`o[sym]`) a symbol is a byte string
-  of odd length, which no string key can equal. Well-known symbols (`Symbol.iterator`, ...), `Symbol.keyFor`, `toString`
+  of odd length, which no string key can equal. Well-known symbols other than `Symbol.iterator` (WG-6638), `Symbol.keyFor`, `toString`
   of a symbol and `Object.keys`/`getOwnPropertySymbols` stay refused by name.
 * A class's static fields live on a per-class object of the starting heap; each initialiser and each `static { }` block is
   translated as a definition and run, in order, when the starting heap is built (`js.heap.start`). `Class.field` reads and
@@ -404,3 +404,56 @@ tested and measured stays a set value; one handed to a function that does not th
   starts as `undefined`. Where the check cannot be placed (a compound assignment or an increment of such a cell) the
   function is `js.refused.module-tdz-read`.
 * `pop`, `shift` and `unshift` on an array that threads the heap are `splice` (`js.heap.popF`, `shiftF`, `unshiftF`).
+
+## Iteration protocol, generators and Error objects (WG-6638)
+
+`TypeScriptPlugin.JsIter` holds the library; the translation is in `JsTranslate.lean` (`yieldEff`, `forOfProto`, `iterToArr`).
+
+* **The protocol.** `for (const x of e)`, `[...e]` and `const [a, b] = e` walk `e` through `GetIterator`, `IteratorStep` and
+  `IteratorClose` (ECMA-262 7.4) when the checker types `e` as `Generator`, `Iterator`, `IterableIterator`, `Iterable`, an
+  object type with a `[Symbol.iterator]` member, or a class or interface of the program; arrays, strings, tuples, sets and
+  maps keep their own walks (a protocol walk of an array value at run time uses a list iterator, object class 7, that reads the
+  length at every step). `break` and a `return` through the loop call the iterator's `return()`, an exception out of the body
+  calls it and ignores an error of the call, an iterator that is done is not closed, array destructuring closes an iterator
+  that has more values than the pattern has positions and a pattern with a rest element reads it to the end. A `break` or
+  `continue` that names the label of a loop outside a protocol loop is `js.refused.iterator-close-labelled`; a destructuring
+  pattern as the `for...of` variable is still `for-of-pattern`; the iteration of a `Set` or `Map` through the protocol (typed
+  as `Iterable`) is the run-time refusal `js.refused.collection-iterator`. `it.next(v)`, `it.throw(e)` and `it.return(v)` on a
+  value typed as an iterator resume a generator natively (the answer is an iterator-result object `{ value, done }`) and call
+  the method of any other object.
+* **`Symbol.iterator`** is the well-known symbol object, made on first use and kept as a hidden property of
+  `Object.prototype`; the property key it names is the byte `2` followed by the name `iterator` (a byte string of odd length,
+  so a class prototype of the starting heap names it without the heap index of the symbol). A method `[Symbol.iterator]() {}`
+  or `*[Symbol.iterator]() {}` of a class is carried; `{ [Symbol.iterator]: ... }` and any computed key of an object
+  literal in a function that threads the heap is evaluated, then the value, then the property is defined. The other
+  well-known symbols are `js.refused.well-known-symbol`.
+* **Generators.** A generator function or method (`function*`, `*name() {}`) threads the heap and, when called, evaluates the
+  parameters (defaults and patterns), allocates the generator object (class 6, hidden properties `%st` and `%k`) and answers
+  it. `js.Value` has a last constructor `kont`: a kernel function of the heap, the sent value and the resumption mode that
+  holds *the rest of the body* after the `yield`, closed over the variables it uses (loops are join points, which the closure
+  captures, so a `yield` inside a loop, a `try`, a `for...of` or a `switch` is the same rule). `yield e` answers
+  `genYield value continuation`; `yield* e` is a loop of continuations over the inner iterator, with the mode and the sent value
+  it was resumed with, and its value is the inner return value. `js.heap.genStep` is `GeneratorResume`: a generator that is
+  done answers `{ done: true }`, and a `throw(e)` is delivered at the `yield` (the `catch` and `finally` blocks run), a
+  `return(v)` as the thrown marker `genRetMark v` that no `catch` catches and every `finally` runs under, which `genStep` turns
+  into `{ value: v, done: true }`. A suspended generator is a value of the heap: the continuation is closed over the heap
+  variable too, but the heap it resumes with is the one it is given. Refused by name: `js.refused.async-generator`,
+  `js.refused.generator-host` (a generator whose function calls the host), `js.refused.yield-outside-generator`; a generator
+  closure (`function*` expression) is still `js.refused.generator`; a `return`, `break` or `continue` inside a `try` with a
+  `finally` is still `js.refused.finally-abrupt`. `generatorYieldStar` of `adversarial/r1-b` declares its generators inside the
+  function, which stays `js.refused.function-declaration` (a function declaration inside a function is not translated); the
+  same program written with the generators at module level is in `fixtures/iteration`. A generator re-entered while it runs is
+  not detected.
+* **Error objects.** `new Error(m)`, `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`, `EvalError`, `URIError` are
+  error values (`js.Value.err name message`, as before); the TypeErrors and RangeErrors of the translation are the same
+  values. `e instanceof Error` holds for every error value, `e instanceof TypeError` (and the others) for the values of that
+  name; `e.message` and `e.name` are read as before. A class that `extends Error` is carried: the heap has an `Error.prototype`
+  object (index 2, with `name` `"Error"` and `message` `""`) that the prototype of such a class inherits from, `super(message)`
+  (or the implicit constructor) defines the own non-enumerable property `message` unless the argument is `undefined`, the
+  instance is an ordinary object whose prototype chain holds `Error.prototype`, so `e instanceof Error` and
+  `e instanceof ApiFailure` hold and `e.name` is `"Error"` unless set. `stack` is host (not modelled); `new Error(m, options)`
+  and `super(m, options)` are `js.refused.error-options`; a class extending another built-in or a host class is
+  `js.refused.class-extends` as before. The instances of the built-in error constructors are values, not heap objects: an
+  `Error` stored in a property keeps no identity (`e1 === e2` is a comparison of values).
+* A protocol `for...of`, a `yield` or a user-iterable walk inside a local arrow or function expression (a closure) is still
+  `js.refused.effect-position`; the same loop in a function of the module is translated (`fixtures/iteration`).
