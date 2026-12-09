@@ -118,7 +118,24 @@ def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
         -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
         || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
 
-/-- The module constants: variable declarations of a top-level `const` statement with an initializer. -/
+/-- The names of the namespaces around a node (outermost first, joined by `.`), when every enclosing declaration up to the
+source file is a namespace; `none` when something else (a function, a class) encloses it. -/
+def nsPathF : Nat → Tree → Nat → Option String
+  | 0, _, _ => none
+  | fuel + 1, t, id =>
+    match t.node? id with
+    | none => none
+    | some n =>
+      if n.kind == "SourceFile" then some ""
+      else if n.kind == "ModuleBlock" then nsPathF fuel t n.parent
+      else if n.kind == "ModuleDeclaration" then
+        match nsPathF fuel t n.parent, (t.children n.id).find? (·.kind == "Identifier") with
+        | some outer, some nm => some (outer ++ t.symName nm.sym ++ ".")
+        | _, _ => none
+      else none
+
+/-- The module constants: variable declarations of a top-level `const` statement with an initializer, or of one directly in
+a namespace (its key is qualified by the namespaces around it). -/
 def moduleConsts (t : Tree) : List (NodeRec × String) :=
   t.nodes.toList.filterMap fun n =>
     if n.kind == "VariableDeclaration" then
@@ -126,11 +143,11 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
       | some dl =>
         match t.node? dl.parent with
         | some st =>
-          match t.node? st.parent with
-          | some sf =>
-            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && sf.kind == "SourceFile" && dl.flags % 4 == 2 then
+          match nsPathF t.nodes.size t st.parent with
+          | some ns =>
+            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && dl.flags % 4 == 2 then
               match t.nameSym? n.id with
-              | some sym => some (n, t.fileName n.file ++ ":" ++ t.symName sym)
+              | some sym => some (n, t.fileName n.file ++ ":" ++ ns ++ t.symName sym)
               | none => none
             else none
           | none => none
@@ -147,7 +164,7 @@ def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
 constructor (`<class>#init`). -/
 def memberConstructs (tb : JsClasses.Table) : List Construct :=
   tb.classes.toList.flatMap fun cls =>
-    (cls.members.filter (·.kind != .field)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
+    (cls.members.filter (fun m => m.kind != .field || m.isStatic)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
       (match cls.ctor with | some ct => [({ key := cls.key ++ "#init", node := ct } : Construct)] | none => [])
 
 /-- The closures of the program (arrow functions and function expressions) as constructs: each is lifted to a definition
@@ -186,7 +203,9 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
-        let r := (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
+        let r :=
+          if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).run {}
+          else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
         match r with
         | .ok (d, fl) => if fl.host then .error ⟨"js.refused.member-host-effect", cn.node.id⟩ else .ok (d, fl)
         | .error e => .error e
@@ -379,7 +398,17 @@ def run (t : Tree) : Run :=
           | .error e => some (p.1.node.id, .error e.name)
         else none
     if !tb.anyUsable && cl.isEmpty then []
-    else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
+    else
+      -- the static initialisers that were translated, in the order the classes are defined and in source order within one
+      let inits : List DefId := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
+        cls.members.filterMap fun m =>
+          if m.isStatic && (m.kind == .field || m.kind == .block) then
+            match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
+            | some (_, .ok _) => some (defId m.construct)
+            | _ => none
+          else none
+      [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
+       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
@@ -556,5 +585,5 @@ end TypeScriptPlugin.JsCensus
 -- Every library definition is closed under the library program: each name it uses is defined (WG-6628). A library
 -- definition that calls a missing one fails the build, as the typing guard in JsTranslate does for the types.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
       fun p => !(TypeScriptPlugin.JsCensus.missingDefsOf (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty).isEmpty
