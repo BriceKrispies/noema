@@ -129,9 +129,9 @@ function is refused with `js.refused.depth`.
 Arguments and outputs, one `js.Value` each: `undef`, `null`, `bool:0|1`, `num:<16 hex>` (`num:nan`),
 `str:<hex units>`, `arr:[v,...]`, `set:[v,...]`, `rec:{<hex key>=v,...}` (insertion order; no integer-like keys),
 `err:<hex name>:<hex message>`, `hostfn:<hex name>`, `prom:v`, `rej:v`. Library models take raw arguments: `rf:<16 hex>`
-(binary64), `rs:<hex units>` (string), `rb:0|1`. A case may end with `host:v|v|...`, the answers to the host calls
-(`fetch`, host functions found in the arguments or in answers) in order; the expectation line then carries the host log
-(`[name,arg,...]`, `;`-separated) after a tab. A rejected promise or a thrown error is `throw:<hex name>:<hex message>`.
+(binary64), `rs:<hex units>` (string), `rb:0|1`. A case may end with `host:a|a|...`, the answers to the host requests
+in order (see "The host boundary (WG-6643)" below); the expectation line then carries the host log
+(`[op,operand,...]`, `;`-separated) after a tab. A rejected promise or a thrown error is `throw:<hex name>:<hex message>`.
 
 `agreement/web.cases.tsv` and `agreement/web.node.tsv` (from `make_web_cases.py`) hold the recorded cases and Node's
 answers for the translated functions of `corpus/web` and for the library models. To produce the Node side, emit the web
@@ -391,7 +391,8 @@ tested and measured stays a set value; one handed to a function that does not th
 * The initialiser of a cell and every top-level statement (an expression statement, `if`, a loop, `try`, a block) is a
   construct (`<file>:<name>#cell`, `<file>:#stmt<offset>`) whose definition takes the heap and answers a `js.Res`; the
   translated ones run, in module evaluation order, when `js.heap.start` is built, after the static initialisers of the
-  classes that precede them. A host effect at module level is `js.refused.module-host-effect`.
+  classes that precede them. A piece that makes host requests (WG-6643) is left out of `js.heap.start` and runs only in
+  its module's evaluation `js.mod.eval:<file>`, which answers its requests from the case.
 * A cell whose initialiser is refused is `js.refused.module-initialiser-refused` where it is used. A refused piece of module
   evaluation that can change state (it calls, constructs, assigns, increments, awaits or tags a template) leaves the cells of
   every module its module reaches through imports unknown: a function that names one is `js.refused.module-state-unknown`.
@@ -490,9 +491,9 @@ tested and measured stays a set value; one handed to a function that does not th
   emitted JavaScript in the run's out directory (the corpus is only read). Each module gets an export list of its
   module-internal top-level `function` and `class` declarations (tsc emits them at column 0; a name the module already
   exports is not added twice), so a case can call a function that no export reaches. Bare import specifiers that the
-  project's import map (the `<script type="importmap">` of its HTML pages) names are rewritten to the mapped files; the
-  Node side loads the page modules with minimal stubs for the browser globals they touch at load time (`customElements`,
-  `HTMLElement`, `document`, `window`, `Blob`, `CSSStyleSheet`, `Worker`). The functions under test do not read them.
+  project's import map (the `<script type="importmap">` of its HTML pages) names are rewritten to the mapped files. The
+  host the modules see is the recording stub host generated from the declarations (WG-6643, below); no hand-written
+  stubs remain.
 * A case key `new:<key>` constructs the class (`new C(args)`); its result is the instance. The agreement runs the class's
   constructor definition (`newEff` builds it the same way) and renders the instance.
 * A value `new:<hex class key>(v,...)` is an instance of the class built with the values before the call, for a function
@@ -538,3 +539,64 @@ tested and measured stays a set value; one handed to a function that does not th
 * Still refused by name, with the census location: a spread argument of a host (DOM) method call such as
   `tbody.replaceChildren(...rows.map(...))` (the DOM host is not modelled); local class and generator declarations inside
   a function; `[Symbol.iterator]()` members of object literals; the effect-position refusals listed by the census.
+
+## The host boundary (WG-6643)
+
+Owner decision D18 (`docs/proposals/js-layer3-synthesis.md`): the host is what the declarations the program compiles
+against declare and Noema does not model. Nothing in the translation or the agreement names a browser API.
+
+* **Where it comes from.** The checker export records, for every symbol declared outside the project, its declaration
+  file (`ORIGIN <sym> <hex origin>`: `lib/<file>` for TypeScript's default library, `pkg/<path>` for a package under
+  `node_modules`, `file/<name>` otherwise). `TypeScriptPlugin.JsHost.Boundary.of` classes a symbol as host when its origin
+  is a default-library file that is not ECMAScript (`lib/lib.es*`, `lib/lib.decorators*` are ECMAScript: `lib.dom`,
+  `lib.webworker`, `lib.scripthost` are not), a package's declaration (`@types/node` included), or an ambient declaration
+  of the project (`declare`, a `.d.ts` file); and a binding imported from a module with no project target is a host
+  module binding. ECMAScript built-ins stay exact where they are modelled and refused by name where they are not (`Date`,
+  `Intl`): they are never host.
+* **Requests.** A host access is the effect `js.host` with an array request whose first element is the operation:
+  `[global,name]` (a host global variable read), `[get,h,key]`, `[set,h,key,v]`, `[apply,f,this,args...]`,
+  `[new,f,args...]`, and the reports of a call-back `[ret,v]` and `[thrown,v]`. A method call `o.m(args)` is a `get`,
+  then an `apply` with `this` the receiver. A host global function or class and a host module binding are constant
+  handles (`hostfn:<name>`, `hostfn:<module>.<export>`); reading them is not a request. Handles are identical exactly
+  when their names are. On a value of the program (a record the host answered), `js.host.getV/getH`, `setV/setH` and
+  `methodH` do the ordinary operation; a call of a non-host value is `js.refused.host-call-of-program-value` at run time.
+* **Answers** (`host:` field of a case): a value; `thr:v` (the host throws `v`); `cb:<i>(v,...)` (the host calls the
+  request's argument `i` with the values; the program's result is reported as `[ret,v]` or `[thrown,v]` and the next
+  answer continues the original request). When the answers run out the output is `nohost`, on both sides.
+* **Logs.** Both sides log every request: the operation's name as text, each operand in the value form, a function of
+  the program as `fn:<k>` (the order in which the case's requests first name it). A case agrees only when the output and
+  the log are both identical.
+* **The stub host.** `noema-ts host-boundary EXPORT PROJECT OUT` lists the boundary the program refers to:
+  `GLOBAL var|const <hex name>` and `MODULE <hex specifier> <hex export>`. `driver.mjs instrument` writes a stub module for
+  each host module and `driver.mjs call` installs the globals: a `var` is read by a request, a function or class is a
+  handle (a `Proxy` whose every access is a request). Each case runs on a fresh module graph (`module.registerHooks`
+  appends the case to every module URL), so module evaluation and its host requests happen in every case, as in the
+  translation, which drives `js.mod.eval:<file>` with the case's answers before the call.
+* **Evidence classes.** The census prints `EVIDENCE exact=N host-relative=N refused=N` and marks constructs
+  `TRANSLATED` (exact), `HOST-RELATIVE` (its type carries `js.host`: exact only given the host's answers) or `REFUSED`;
+  `scripts/ts-coverage.sh` prints the three counts. A host-relative construct is never counted as exact.
+* **Refusal names.** `js.refused.host-access-position` (a host access where its request cannot be sequenced, such as a
+  host read in a parameter default), `js.refused.host-module-namespace` (a host module's binding used as a value other
+  than a handle), `js.refused.host-optional-chain`, `js.refused.host-compound-assignment`, `js.refused.host-subclass` (a
+  class extending a host class: its instances are made by the host's constructor and inherit host members; not modelled),
+  `js.refused.closure-host-effect` and `js.refused.member-host-effect` (a closure or class member that makes host requests:
+  the invoker `js.heap.invoke` has no effect row), `js.refused.host-callback-without-function` (a call-back answer in a
+  function without the heap). Decorators are ECMAScript semantics, not host, and stay `js.refused.decorator`.
+* **Fixtures.** `fixtures/host-boundary`: call order and arguments, a host throw caught and uncaught, a host global read,
+  handle identity (same and different handles), a member write then read, an event callback the host calls (`cb:1()`),
+  answers that run out; `src/element.ts` is a host subclass with `super()` and a lifecycle callback, refused
+  (`js.refused.host-subclass`) and so without a case. `fixtures/host-log-negative`: the same functions against
+  expectations whose results are Node's and whose logs differ (requests swapped, a request missing, a call-back report
+  missing); every case must DISAGREE:
+  `noema-ts js-agree <export of host-boundary> plugins/typescript/fixtures/host-boundary
+  plugins/typescript/fixtures/host-log-negative/cases.tsv plugins/typescript/fixtures/host-log-negative/expected.tsv`.
+* **The no-hand-list check.** This must print nothing:
+
+  ```sh
+  grep -nE "[\"'](document|window|fetch|HTMLElement|customElements|localStorage|sessionStorage|Worker|requestAnimationFrame|querySelector(All)?|addEventListener|console|location|navigator|Blob|CSSStyleSheet|setTimeout|setInterval)[\"']" \
+    plugins/typescript/TypeScriptPlugin/Js*.lean plugins/typescript/agreement/driver.mjs \
+    plugins/typescript/export/tsexport.cjs scripts/ts-coverage.sh
+  ```
+
+  It covers the translation, the census, the agreement and the Node driver. `TypeScriptPlugin/Query.lean` (the
+  tree-sitter query classifier, outside the ingestion path) still classes effects by callee text and is not covered.
