@@ -4813,10 +4813,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO => do
                       let oE ← slotE envO osym n.id
+                      -- an array of a heap-threading function is a heap reference: its elements are read from the heap
+                      let hvJ ← heapVar envO
+                      let arrE := if c.heap then libApp2 "js.heap.toArr" oE hvJ else oE
                       let sepE := match args with
                         | [a] => strLitE (match t.literal? a.id with | some u => u | none => #[])
                         | _ => strLitE (asciiUnits ",")
-                      return .letE (toVal (libApp2 "js.lib.arrJoin" oE sepE) .str) (← k ((dest, Sh.val) :: envO))
+                      return .letE (toVal (libApp2 "js.lib.arrJoin" arrE sepE) .str) (← k ((dest, Sh.val) :: envO))
                   else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
                       && !recvClassObj c o then
                     let osym := 8300000 + o.id
