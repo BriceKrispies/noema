@@ -32,8 +32,28 @@ def arrReduce1 : DefDecl :=
         (arrFoldB vTy vTy (arrSliceB vTy xs (il 1) (isub (arrLenB vTy xs) (il 1))) (arrGetB vTy xs (il 0))
           (lam2 vTy vTy vTy fun acc el => app2B f acc el))
 
+/-- Append a value to a raw array for `flat`: an array contributes its elements (one level), any other value itself. -/
+def flatAppend : DefDecl :=
+  def2 (.array vTy) vTy (.array vTy) fun acc el =>
+    valueCase el [(5, 1, fun fs => arrFoldB vTy (.array vTy) (fst fs) acc
+        (lam2 (.array vTy) vTy (.array vTy) fun a x => arrPushB vTy a x))]
+      (arrPushB vTy acc el)
+
+/-- `a.flat()`: the elements of `a`, with each array element spread one level (`Array.prototype.flat`, depth 1). -/
+def arrFlat1 : DefDecl :=
+  def1 vTy vTy fun a =>
+    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc el => call2 "js.lib.flatAppend" acc el))
+
+/-- `a.flatMap(f)` for a callback of one argument: `flat` of the results (`Array.prototype.flatMap`). -/
+def arrFlatMap1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc el => call2 "js.lib.flatAppend" acc (appB f el)))
+
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1) ]
+  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.flatAppend", flatAppend),
+    ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1) ]
 
 end TypeScriptPlugin.JsArrays
