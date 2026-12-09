@@ -2011,6 +2011,15 @@ def templateExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr √ó 
           | p :: ps => return (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p, .str)
         | [] => refuse "js.refused.template-expression" n.id
   termination_by structural fuel
+/-- The arguments of a tagged template's tag: the strings array then the substitutions. A rest parameter takes the
+substitutions past its fixed parameters as a raw array (as a call's rest parameter does). -/
+def tagArgs (ce : Callee) (vs : List Expr) : List Expr :=
+  if ce.restParam then
+    let k := ce.arity - 1
+    (vs.take k) ++ List.replicate (k - (vs.take k).length) undefV ++
+      [(vs.drop k).foldl (fun (acc : Expr) (x : Expr) => .prim (.arrPush valueTy) [acc, x]) (.prim (.arrEmpty valueTy) [])]
+  else (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
+
 /-- A tagged template `tag\`a${e}b\`` whose tag is a pure function of this file: the function is called with the strings
 of the template (the cooked text of each literal segment, as an array) and then the substitutions, in order. The
 `raw` strings are not modelled, so a tag whose body reads `.raw` is refused by name; so is a tag that throws, touches the
@@ -2027,7 +2036,7 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr √
           else
             match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
             | some d, some ce =>
-              if ce.heap || ce.throws || ce.host || ce.restParam then refuse "js.refused.tagged-template-callee" n.id
+              if ce.heap || ce.throws || ce.host then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
                   (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
               else do
@@ -2054,7 +2063,7 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr √
                     subs := subs ++ [toVal ee esh]
                   | none => pure ()
                 let vs := strs :: subs
-                let args := (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
+                let args := tagArgs ce vs
                 return (appChain (.ref ce.defId []) args, .val)
             | _, _ => refuse "js.refused.tagged-template-callee" n.id
         | _ => refuse "js.refused.tagged-template-shape" n.id
@@ -2806,7 +2815,7 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
           else
             match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
             | some d, some ce =>
-              if ce.throws || ce.host || ce.restParam then refuse "js.refused.tagged-template-callee" n.id
+              if ce.throws || ce.host then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
                   (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
               else do
@@ -2835,7 +2844,7 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
                   if ce.heap then pure strs
                   else do pure (libApp3 "js.heap.demote" strs (‚Üê heapVar env) (intLit 16))
                 let vs := strsV :: subs
-                let args := (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
+                let args := tagArgs ce vs
                 if ce.heap then
                   markHeap
                   let hv ‚Üê heapVar env
