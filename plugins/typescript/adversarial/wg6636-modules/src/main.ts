@@ -1,5 +1,5 @@
-import { events, note, stamp, shared, undoNote } from "./log";
-import { bTotal } from "./b";
+import { events, note, stamp, shared, undoNote } from "./log.js";
+import { bTotal } from "./b.js";
 
 note("main");
 
@@ -12,13 +12,16 @@ export function startOrder(): string {
 export function probe(name: string): string {
   const before = stamp;
   note(name);
-  const during = events.join(",") + "/" + stamp;
+  const joined = events.join(",");
+  const during = joined + "/" + stamp;
   undoNote();
-  return before + "|" + during + "|" + events.join(",") + "/" + stamp;
+  const after = events.join(",");
+  return before + "|" + during + "|" + after + "/" + stamp;
 }
 
 export function stampNow(): number {
-  return stamp + bTotal();
+  const t = bTotal();
+  return stamp + t;
 }
 
 /** An exported object changed from another module than the one that declares it. */

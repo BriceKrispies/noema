@@ -1,5 +1,5 @@
-import { note } from "./log";
-import { total } from "./a";
+import { note } from "./log.js";
+import { total } from "./a.js";
 
 note("b");
 note("b" + total);

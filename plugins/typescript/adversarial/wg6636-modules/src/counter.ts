@@ -32,13 +32,15 @@ export function countTo(k: number): number {
   }
   const seen = current();
   reset();
-  return seen * 10 + current();
+  const after = current();
+  return seen * 10 + after;
 }
 
 /** `add` and the pre-increment in one expression, then the reset. */
 export function mixed(by: number): number {
   add(by);
-  const r = preInc() * 100 + n;
+  const p = preInc();
+  const r = p * 100 + n;
   n = 0;
   return r;
 }
