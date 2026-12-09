@@ -1,0 +1,4 @@
+t01	src/write.ts:store	rec:{006e=num:0000000000000000}	num:3ff0000000000000
+t02	src/write.ts:store	rec:{006e=num:0000000000000000}	num:4014000000000000
+t03	src/write.ts:storeFail	rec:{006e=num:4000000000000000}	num:3ff0000000000000
+t04	src/write.ts:storeFail	rec:{006e=num:4000000000000000}	num:4014000000000000
