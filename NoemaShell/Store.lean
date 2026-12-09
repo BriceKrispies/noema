@@ -443,13 +443,13 @@ def listing (l : Lazy) (i : Nat) : M (Array Pair) := do
   pure ls
 
 /-- One object by content id, checked as `decodeStore` checks it, then kept. -/
-def object (l : Lazy) (rev : Nat) (c : String) : M SemObject := do
+def object (l : Lazy) (rev : Nat) (c : String) (keep : Bool := true) : M SemObject := do
   if let some o := (← liftIO l.objs.get)[c]? then return o.1.2
   let rows ← sql l.db "SELECT content_id, kind, bytes FROM objects WHERE content_id = ?" #[some c]
   let some row := rows[0]? | throw (.persist (.missingObject rev c))
   let r : ObjRow := { contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
   let o ← liftE (checkObjRow r)
-  liftIO (l.objs.modify (·.insert c o))
+  if keep then liftIO (l.objs.modify (·.insert c o))
   pure o.1.2
 
 /-- The first position whose key is not below `k` (binary search in a listing). -/
@@ -472,9 +472,9 @@ def cidOf (l : Lazy) (i : Nat) (id : ObjId) : M (Option String) := do
   | none => pure none
 
 /-- Object `id` of revision `i`. -/
-def get (l : Lazy) (i : Nat) (id : ObjId) : M (Option SemObject) := do
+def get (l : Lazy) (i : Nat) (id : ObjId) (keep : Bool := true) : M (Option SemObject) := do
   match ← l.cidOf i id with
-  | some c => pure (some (← l.object i c))
+  | some c => pure (some (← l.object i c keep))
   | none => pure none
 
 /-- The entries of revision `i` whose object id starts with `pre`, in order. -/
