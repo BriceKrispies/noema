@@ -1952,6 +1952,6 @@
    "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 325,
-  "exported_theorems": 2157,
-  "constants_audited": 52114}}
+  "modules_audited": 344,
+  "exported_theorems": 2159,
+  "constants_audited": 53968}}
