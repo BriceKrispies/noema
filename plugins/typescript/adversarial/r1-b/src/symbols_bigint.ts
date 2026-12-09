@@ -13,9 +13,9 @@ export function symbolKeyedRecord(n: number): string[] {
 
 /** Symbol.for and Symbol(): two registry symbols are the same, a fresh symbol with the same text is not. */
 export function symbolRegistry(n: number): string {
-  const a = Symbol.for("wg.key");
-  const b = Symbol.for("wg.key");
-  const c = Symbol("wg.key");
+  const a: symbol = Symbol.for("wg.key");
+  const b: symbol = Symbol.for("wg.key");
+  const c: symbol = Symbol("wg.key");
   return a === b && a !== c ? "registry" + String(n) : "other";
 }
 
