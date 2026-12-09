@@ -1928,7 +1928,18 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         | "BinaryExpression" =>
           match valueKids t id with
           | [l, op, r] =>
-            if op.kind == "InstanceOfKeyword" then
+            if op.kind == "InstanceOfKeyword" && r.kind == "Identifier" && (lookupVar env r.sym).isNone &&
+                isAmbient t r && t.symName r.sym == "Array" then
+              -- `x instanceof Array`: decided by the checker's type of `x` when it is an array or a primitive; otherwise
+              -- the value's tag (outside a heap-threading function, whose arrays are heap references)
+              let (le, lsh) ← expr fuel c env l.id
+              let txt := match t.typeOf? l with | some ty => unitsStr ty.text | none => ""
+              let prims := ["number", "string", "boolean", "undefined", "null", "bigint", "symbol", "void"]
+              if txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<" then return (boolLit true, .bool)
+              else if prims.contains txt then return (boolLit false, .bool)
+              else if c.heap then refuse "js.refused.instance-of" r.id
+              else return (libApp1 "js.lib.isArrayV" (toVal le lsh), .bool)
+            else if op.kind == "InstanceOfKeyword" then
               let (le, lsh) ← expr fuel c env l.id
               instanceOfE c env (toVal le lsh) r
             else if op.kind == "AmpersandAmpersandToken" then logical fuel c env true l r
