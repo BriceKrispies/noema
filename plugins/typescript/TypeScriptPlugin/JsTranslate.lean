@@ -1370,7 +1370,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
   | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
   | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
-  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else refuse "js.refused.binary-operator" id
+  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else bitwise "js.lib.powExact"
   | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
     if lsh == .val || rsh == .val then dyn 4
@@ -1409,7 +1409,6 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "LessThanLessThanToken" => bitwise "js.lib.shl"
   | "GreaterThanGreaterThanToken" => bitwise "js.lib.sar"
   | "GreaterThanGreaterThanGreaterThanToken" => bitwise "js.lib.shr"
-  | "AsteriskAsteriskToken" => bitwise "js.lib.powExact"
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
