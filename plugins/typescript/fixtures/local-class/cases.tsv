@@ -1,0 +1,4 @@
+t01	src/local.ts:classIterator	num:4000000000000000
+t02	src/local.ts:classIterator	num:4008000000000000
+t03	src/local.ts:localPair	num:4008000000000000	num:4010000000000000
+t04	src/local.ts:moduleCounter	num:4000000000000000
