@@ -121,4 +121,42 @@ def vstr (s : String) : B := strVB (strLit s)
 #guard run (call2 "js.lib.powExact" (lf 1.5) (lf 2.0)) == "failed:js.refused.power-approximated"
 #guard run (call2 "js.lib.powExact" (lf 2.0) (lf (-1.0))) == "failed:js.refused.power-approximated"
 
+/-! ### BigInt operations (`js.lib.arithV`, the dynamic path of the arithmetic operators) -/
+
+/-- The text of a byte string of ASCII characters (the even bytes of its UTF-16LE form). -/
+def asciiOfBytes (b : ByteArray) : String :=
+  String.ofList ((b.toList.zipIdx.filter fun p => p.2 % 2 == 0).map fun p => Char.ofNat p.1.toNat)
+
+/-- Run a value expression and show it: a number, a BigInt (`n` suffix) or a thrown error (`throw(name:message)`). -/
+def runV (b : B) : String :=
+  match (runFast P 1000000 (.start b.run)).1 with
+  | .value (.lit (.f64 bits)) => numText bits
+  | .value (.con _ 3 [.lit (.f64 bits)]) => numText bits
+  | .value (.con _ 9 [.con _ 8 [.lit (.bytes nm), .lit (.bytes msg)]]) => "throw(" ++ asciiOfBytes nm ++ ":" ++ asciiOfBytes msg ++ ")"
+  | .value (.con _ 14 [.lit (.int i)]) => toString i ++ "n"
+  | .value _ => "value"
+  | .failed m => "failed:" ++ m
+  | .stuck w => "stuck:" ++ w
+  | _ => "exhausted"
+
+def bigB (i : Int) : B := conB valueId 14 [litB (.int i)]
+
+#guard runV (call3 "js.lib.arithV" (litB (.int 3)) (bigB 1) (bigB 0)) == "throw(RangeError:Division by zero)"
+#guard runV (call3 "js.lib.arithV" (litB (.int 4)) (bigB 1) (bigB 0)) == "throw(RangeError:Division by zero)"
+#guard runV (call3 "js.lib.arithV" (litB (.int 0)) (bigB 1) (vnum 1.0)) == "throw(TypeError:Cannot mix BigInt and other types, use explicit conversions)"
+#guard runV (call3 "js.lib.arithV" (litB (.int 0)) (vnum 1.0) (bigB 1)) == "throw(TypeError:Cannot mix BigInt and other types, use explicit conversions)"
+#guard runV (call3 "js.lib.arithV" (litB (.int 0)) (bigB 2) (bigB 3)) == "5n"
+#guard runV (call3 "js.lib.arithV" (litB (.int 5)) (vnum 2.0) (vnum 10.0)) == "1024"
+#guard runV (call3 "js.lib.arithV" (litB (.int 5)) (bigB 2) (bigB 10)) == "1024n"
+
+/-! ### Array rest (`js.lib.arrRest`) -/
+
+/-- The array `[1, 2]` as a value. -/
+def arr12 : B := arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) (vnum 1.0)) (vnum 2.0))
+
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 1)))) == "1"
+#guard runV (call2 "js.lib.arrAt" (call2 "js.lib.arrRest" arr12 (litB (.int 1))) (lf 0.0)) == "2"
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 0)))) == "2"
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 5)))) == "0"
+
 end TypeScriptPlugin.JsBitwiseVectors

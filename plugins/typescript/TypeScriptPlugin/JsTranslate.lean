@@ -165,8 +165,10 @@ structure LoopCtx where
   cont : Env → TM Expr
   /-- The label of the statement (`L: for ...`), or empty: what `break L` and `continue L` name. -/
   name : String := ""
+  /-- A labelled statement that is not a loop: only a `break` with its label targets it. -/
+  isBlock : Bool := false
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, ""⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false⟩⟩
 
 structure Ctx where
   t : Tree
@@ -1005,9 +1007,32 @@ def mayThrowElem (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
        receiverNullableF (t.nodes.size + 1) t o
      | _ => false)
 
+/-- An arithmetic operator of a binary expression that may answer a thrown completion: a BigInt mixed with another value
+(TypeError) or divided by zero (RangeError). Only the operators that the dynamic path (`js.lib.arithV`) answers. -/
+def arithOpKinds : List String :=
+  ["PlusToken", "MinusToken", "AsteriskToken", "SlashToken", "PercentToken", "AsteriskAsteriskToken"]
+
+/-- Whether the checker gives a node a type that no BigInt value can have: a number, string, boolean, `null`, `undefined`,
+`void` or `never` (not `any`, `unknown`, a type parameter, an object, a union or an intersection). A claim of the checker,
+used only to skip the completion check of an arithmetic operator (`mayThrowArith`). -/
+def cannotBeBigInt (t : Tree) (n : NodeRec) : Bool :=
+  match t.typeOf? n with
+  | some ty => ty.flags != 0 && ty.flags &&& (1 ||| 2 ||| 64 ||| 2048 ||| 262144 ||| 524288 ||| 1048576 ||| 2097152 ||| 67108864 ||| 4194304) == 0
+  | none => false
+
+/-- A binary arithmetic expression outside a callback that may have a BigInt operand: a BigInt operation may throw (a
+TypeError for a mix, a RangeError for a zero divisor), so it is sequenced with the completions (`binEff`). Operands the
+checker types as numbers, strings and the like are not checked. -/
+def mayThrowArith (c : Ctx) (n : NodeRec) : Bool :=
+  !c.pure && n.kind == "BinaryExpression" &&
+    (match c.t.children n.id with
+     | [l, op, r] => arithOpKinds.contains op.kind && !(cannotBeBigInt c.t l && cannotBeBigInt c.t r)
+     | _ => false)
+
+
 /-- A node that a plain expression cannot hold: it may answer a thrown completion, which must be checked where it is. -/
 def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
-  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n
+  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n || mayThrowArith c n
 
 /-- `++` (`true`) or `--` (`false`) of a prefix or postfix operator node: `some true` for `++`, `some false` for `--`, and
 `none` for any other operator. The prefix operator is the first unit (repeated); the postfix one is the last. -/
@@ -1370,7 +1395,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
   | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
   | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
-  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else bitwise "js.lib.powExact"
+  | "AsteriskAsteriskToken" => dyn 5
   | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
     if lsh == .val || rsh == .val then dyn 4
@@ -1720,7 +1745,15 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
           | "PropertyAssignment" =>
             match valueKids t m.id with
             | [k, v] =>
-              if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
+              if k.kind == "ComputedPropertyName" && (t.children k.id).length == 1 && !(t.children k.id).any (fun x => needsEff c env x.id) then
+                -- `[e]: v`: the key is `ToPropertyKey(e)` (ToString of a primitive, `js.lib.toStr`), evaluated before the value
+                match t.children k.id with
+                | [ke] =>
+                  let (kE, kSh) ← expr fuel c env ke.id
+                  let (ve, vsh) ← expr fuel c env v.id
+                  acc := libApp3 "js.lib.setProp" acc (libApp1 "js.lib.toStr" (toVal kE kSh)) (toVal ve vsh)
+                | _ => refuse "js.refused.computed-property-name" k.id
+              else if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
               else
                 let key ← memberKey t k
                 let keyText := match key with | .name s => s | .num _ s => s
@@ -2474,7 +2507,17 @@ def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) 
     | [] => k env
     | be :: rest => if be.kind == "OmittedExpression" then bindElems fuel c env pat srcSym k rest (idx + 1) else do
         let kids := (t.children be.id).filter fun x => !isTypeNode t x
-        if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
+        if kids.any (·.kind == "DotDotDotToken") && !isObj && rest.isEmpty && !(match kids.getLast? with | some x => c.boxed.contains x.sym | none => false) then
+          -- `[...r]` as the last element of an array pattern: the array from this position on (`js.lib.arrRest`)
+          match kids with
+          | [_, nm] =>
+            if nm.kind != "Identifier" then refuse "js.refused.rest-pattern" be.id
+            else
+              let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" be.id
+              let body ← k ((nm.sym, Sh.val) :: env)
+              return .letE (libApp2 "js.lib.arrRest" (.var si) (intLit (idx : Int))) body
+          | _ => refuse "js.refused.rest-pattern" be.id
+        else if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
         else
           -- the property name (if written), the name or nested pattern, the default
           let isName (x : NodeRec) : Bool := x.kind == "Identifier" || x.kind == "ObjectBindingPattern" || x.kind == "ArrayBindingPattern"
@@ -2613,9 +2656,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "DoStatement" => doWhileStmt fuel c env s k
         | "BreakStatement" =>
           if (t.children s.id).isEmpty then
-            match c.loops with
-            | l :: _ => jumpTo env l.brk [] s.id
-            | [] => refuse "js.refused.break-outside-loop" s.id
+            match c.loops.find? (fun l => !l.isBlock) with
+            | some l => jumpTo env l.brk [] s.id
+            | none => refuse "js.refused.break-outside-loop" s.id
           else
             -- `break L` leaves the innermost enclosing loop labelled `L`
             match (t.children s.id).head? with
@@ -2626,9 +2669,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
           if (t.children s.id).isEmpty then
-            match c.loops with
-            | l :: _ => l.cont env
-            | [] => refuse "js.refused.continue-outside-loop" s.id
+            match c.loops.find? (fun l => !l.isBlock) with
+            | some l => l.cont env
+            | none => refuse "js.refused.continue-outside-loop" s.id
           else
             match (t.children s.id).head? with
             | some lab =>
@@ -2645,7 +2688,15 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             if ["ForStatement", "ForOfStatement", "WhileStatement", "DoStatement"].contains body.kind then
               stmt fuel { c with nextLabel := name } env body k
             else if (descendants t body.id).any (fun d => d.kind == "BreakStatement" && (t.children d.id).any (fun x => t.nameOf x == name)) || body.kind == "BreakStatement" && (t.children body.id).any (fun x => t.nameOf x == name) then
-              refuse "js.refused.labelled-break" s.id
+              -- a labelled statement with a `break` naming it: its end and each such `break` meet at a join that continues
+              -- with `k` (the block is not a loop, so only the labelled `break` targets it)
+              let bj := 1200000 + s.id
+              let mj := carriedOf env (assignedIn t body.id ++ heapCarry c)
+              let (jfn, j) ← mkJoin c env bj mj [] (fun _ envIn => k envIn)
+              let cb : Ctx := { c with loops := { brk := j, cont := fun _ => refuse "js.refused.continue-outside-loop" s.id,
+                                                  name := name, isBlock := true } :: c.loops }
+              let bodyE ← stmt fuel cb env body (fun e' => jumpTo e' j [] s.id)
+              return .letE jfn bodyE
             else stmt fuel c env body k
           | _ => refuse "js.refused.labelled-statement" s.id
         | "ThrowStatement" =>
@@ -3513,8 +3564,13 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                 let le ← slotE env2 sl n.id
                 let re ← slotE env2 sr n.id
                 let (ne, nsh) ← binary op.kind le .val re .val n.id
-                let body ← k ((dest, Sh.val) :: env2)
-                return .letE (toVal ne nsh) body
+                if nsh == .val && arithOpKinds.contains op.kind && !c.pure then
+                  -- a BigInt operation answers a thrown completion when it fails: checked here, as a call's is
+                  markThrows
+                  checkThen c env2 (toVal ne nsh) n.id (fun _ => k ((dest, Sh.val) :: env2))
+                else
+                  let body ← k ((dest, Sh.val) :: env2)
+                  return .letE (toVal ne nsh) body
         | _ => refuse "js.refused.binary-shape" n.id
   termination_by structural fuel
 
