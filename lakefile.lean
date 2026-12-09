@@ -172,6 +172,12 @@ lean_exe noemaevidencetest where
 
 /-- NMIR round trip and canon-digest comparison against nyn (WG-6233).  Plugin material: rooted in the
 nyn plugin's package (`plugins/nyn`). -/
+lean_exe noemanmir3 where
+  exeName := "noema-nmir3"
+  root := `NynPlugin.Nmir3Main
+  srcDir := "plugins/nyn"
+  moreLinkArgs := #["-Wl,--stack,1073741824"]
+
 lean_exe noemanmirtest where
   exeName := "noema-nmir-test"
   root := `NynPlugin.NmirTestMain
