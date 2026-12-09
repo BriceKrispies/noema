@@ -9,6 +9,7 @@ import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsForIn
+import TypeScriptPlugin.JsDelete
 import TypeScriptPlugin.JsCollections
 import TypeScriptPlugin.JsSymbols
 import TypeScriptPlugin.JsClasses
@@ -904,6 +905,8 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   let t := c.t
   match n.kind with
   | "ArrowFunction" | "FunctionExpression" => !inlineCb c n
+  | "DeleteExpression" => true
+  | "BinaryExpression" => (valueKids t n.id).any (fun x => x.kind == "InKeyword")
   | "Identifier" => (funRefDecl c n).isSome
   | "NewExpression" =>
     match valueKids t n.id with
@@ -3435,6 +3438,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             else genCall fuel c env n dest k
           | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
+          | "DeleteExpression" => deleteEff fuel c env n dest k
           | "ConditionalExpression" => condEff fuel c env n dest k
           | "ElementAccessExpression" => elemEff fuel c env n dest k
           | _ => genEff fuel c env n dest k
@@ -3816,6 +3820,16 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
           let sl := 8300000 + l.id
           let sr := 8300000 + r.id
           if assignOps.contains op.kind then refuse "js.refused.assignment-position" n.id
+          else if op.kind == "InKeyword" then
+            -- `key in o`: the operands in order, then HasProperty on the object (`js.delOp.inV`); the heap is not changed
+            if !c.heap then refuse "js.refused.binary-operator" n.id
+            else
+              effExpr fuel c env l.id sl fun env1 => effExpr fuel c env1 r.id sr fun env2 => do
+                let le ← slotE env2 sl n.id
+                let re ← slotE env2 sr n.id
+                let hv ← heapVar env2
+                let body ← k ((dest, Sh.val) :: env2)
+                return .letE (libApp3 "js.delOp.inV" le re hv) body
           else if op.kind == "InstanceOfKeyword" then
             effExpr fuel c env l.id sl fun env1 => do
               let le ← slotE env1 sl n.id
@@ -3850,6 +3864,42 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                   let body ← k ((dest, Sh.val) :: env2)
                   return .letE (toVal ne nsh) body
         | _ => refuse "js.refused.binary-shape" n.id
+  termination_by structural fuel
+
+/-- `delete o.p` and `delete o[k]` (ECMA-262 13.5.1.2) in the effect path: the object and the key are evaluated in order,
+then `js.delOp.deleteV` answers `true` or the refusal of a failed strict delete. Other operands are refused by name. -/
+def deleteEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let so := 9300000 + n.id
+        let sk := 9400000 + n.id
+        let deleteFinish (envA : Env) (raw : Expr) : TM Expr := do
+          markHeap
+          checkThenRes c envA raw n.id fun envB => do
+            let body ← k ((dest, Sh.val) :: envB)
+            return .letE (.var 0) body
+        match valueKids t n.id with
+        | [x] =>
+          if !c.heap then refuse "js.refused.delete-expression" n.id
+          else
+            match valueKids t x.id with
+            | [o, m] =>
+              if x.kind == "PropertyAccessExpression" && m.kind == "Identifier" then
+                effExpr fuel c env o.id so fun env1 => do
+                  let ov ← slotE env1 so n.id
+                  let hv ← heapVar env1
+                  deleteFinish env1 (libApp3 "js.delOp.deleteV" ov (strLitE (asciiUnits (t.nameOf m))) hv)
+              else if x.kind == "ElementAccessExpression" then
+                effExpr fuel c env o.id so fun env1 => effExpr fuel c env1 m.id sk fun env2 => do
+                  let ov ← slotE env2 so n.id
+                  let kv ← slotE env2 sk n.id
+                  let hv ← heapVar env2
+                  deleteFinish env2 (libApp3 "js.delOp.deleteV" ov (libApp2 "js.heap.toKeyH" kv hv) hv)
+              else refuse "js.refused.delete-operand" n.id
+            | _ => refuse "js.refused.delete-operand" n.id
+        | _ => refuse "js.refused.delete-operand" n.id
   termination_by structural fuel
 
 /-- `c ? a : b` with an effect in the condition or in a branch: the branches jump to a join that continues. -/
@@ -4217,12 +4267,14 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, _] =>
+        op.kind == "InKeyword" ||
         assignOps.contains op.kind &&
           (l.kind == "ElementAccessExpression" ||
             (l.kind == "PropertyAccessExpression" &&
               (op.kind != "EqualsToken" || (match t.children l.id with | o :: _ => o.kind != "Identifier" | [] => true))))
       | _ => false
     | "ForInStatement" => true
+    | "DeleteExpression" => true
     | _ => false
 
 /-- Whether a function body observes the identity of objects: a strict comparison of two operands the checker types as
@@ -4310,7 +4362,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -4328,7 +4380,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 

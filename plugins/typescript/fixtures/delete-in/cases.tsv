@@ -1,0 +1,11 @@
+t01	src/delin.ts:hasKey	num:0000000000000000	rec:{0030=num:3ff0000000000000}
+t02	src/delin.ts:hasKey	num:3ff0000000000000	rec:{0030=num:3ff0000000000000}
+t03	src/delin.ts:hasKey	num:0000000000000000	rec:{}
+t04	src/delin.ts:hasAfterDelete	rec:{0061=num:3ff0000000000000}
+t05	src/delin.ts:hasAfterDelete	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}
+t06	src/delin.ts:delValue	rec:{0061=num:3ff0000000000000}
+t07	src/delin.ts:delValue	rec:{}
+t08	src/delin.ts:delAt	rec:{0030=num:3ff0000000000000,0031=num:4000000000000000}	num:0000000000000000
+t09	src/delin.ts:delAt	rec:{0030=num:3ff0000000000000,0031=num:4000000000000000}	num:3ff0000000000000
+t10	src/delin.ts:delFields	rec:{0061=num:4000000000000000,0062=num:4008000000000000}
+t11	src/delin.ts:delFields	rec:{0062=num:4008000000000000}
