@@ -336,7 +336,7 @@ def toStr : DefDecl :=
         (2, 1, fun f => iteB ((fst f)) (strLit "true") (strLit "false")),
         (3, 1, fun f => call1 "js.lib.numToStr" (fst f)),
         (4, 1, fun f => (fst f)),
-        (5, 1, fun f => call2 "js.lib.arrJoin" (fst f) (strLit ",")),
+        (5, 1, fun _ => call2 "js.lib.arrJoin" v (strLit ",")),
         (6, 1, fun _ => strLit "[object Object]"),
         (7, 1, fun _ => strLit "[object Set]"),
         (8, 2, fun f =>
@@ -351,7 +351,7 @@ returned as it is. -/
 def toPrim : DefDecl :=
   def1 vTy vTy fun v =>
     valueCase v
-      [ (5, 1, fun f => strVB (call2 "js.lib.arrJoin" (fst f) (strLit ","))),
+      [ (5, 1, fun _ => strVB (call2 "js.lib.arrJoin" v (strLit ","))),
         (6, 1, fun _ => strVB (strLit "[object Object]")),
         (7, 1, fun _ => strVB (strLit "[object Set]")),
         (8, 2, fun _ => strVB (call1 "js.lib.toStr" v)) ]

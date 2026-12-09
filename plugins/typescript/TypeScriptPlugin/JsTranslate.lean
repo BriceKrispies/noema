@@ -2114,3 +2114,11 @@ def typeChecks (P : Program) (d : DefDecl) : Bool :=
   | .error _ => false
 
 end TypeScriptPlugin.JsTranslate
+
+-- Every library definition has its declared type under the library program (WG-6625). A `case` on a `js.Value` with
+-- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
+-- the plugin does not build.
+#guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
+      fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
+
