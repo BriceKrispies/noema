@@ -46,12 +46,14 @@ def numLe (x y : B) : B := fcmpB .le (call1 "js.lib.toNumber" x) (call1 "js.lib.
 /-- `IsLessThan(x, y)` for two values: strings by code units, anything else by numbers. -/
 def ltV : DefDecl :=
   def2 valueTy valueTy .bool fun x y =>
+    iteB (bor (call1 "js.lib.isBig" x) (call1 "js.lib.isBig" y)) (call2 "js.lib.bigLtV" x y) <|
     valueCase x [(4, 1, fun fs => valueCase y [(4, 1, fun gs => call2 "js.lib.strLt" (field fs) (field gs))] (numLt x y))]
       (numLt x y)
 
 /-- `x <= y` for two values: the negation of `y < x` on strings; numbers compare with `<=` (NaN is false). -/
 def leV : DefDecl :=
   def2 valueTy valueTy .bool fun x y =>
+    iteB (bor (call1 "js.lib.isBig" x) (call1 "js.lib.isBig" y)) (call2 "js.lib.bigLeV" x y) <|
     valueCase x [(4, 1, fun fs => valueCase y [(4, 1, fun gs => bnot (call2 "js.lib.strLt" (field gs) (field fs)))] (numLe x y))]
       (numLe x y)
 
