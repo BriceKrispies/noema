@@ -559,3 +559,7 @@ tested and measured stays a set value; one handed to a function that does not th
   then store the function under `ToPropertyKey` of it (fillLit, heap path). Fixture `wk-iterator-method`.
 * Fixture `cases.tsv` lines carry the arguments only; the expected answers are in `node.tsv`. A fourth field is passed
   to the function as an argument.
+* `a.findLast(f)` of an array, with the receiver reached through type-only wrappers (`(xs as unknown as T).findLast`):
+  a pure fold (`js.lib.arrFindLast1`), read as a value (`isArrayFindLast`, `genCall`). A cast answers the value of its
+  operand, so `recvIsArray` and `receiverNullableF` look through `as`, `satisfies`, `!` and parentheses. Fixture
+  `find-last`.
