@@ -516,7 +516,20 @@ def recGet : DefDecl :=
           (caseB p [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fst fs) key) (arrPushB vTy acc ((snd fs))) acc)]))) fun hit =>
       iteB (ilt (il 0) (arrLenB vTy hit)) (arrGetB vTy hit (il 0)) undefB
 
-/-- `o.key` for a property name that is not on any prototype. -/
+/-- The TypeError of a property read of `key` on `v`, which is `undefined` or `null` (V8's message), as a thrown
+completion (D9). -/
+def nullishThrow (v key : B) : B :=
+  let err (what : String) : B :=
+    conB valueId 9 [conB valueId 8 [strLit "TypeError",
+      bcat (strLit ("Cannot read properties of " ++ what ++ " (reading '")) (bcat key (strLit "')"))]]
+  iteB (ieq (call1 "js.lib.tag" v) (il 0)) (err "undefined") (err "null")
+
+/-- `js.lib.checkNullish v key`: `v` itself, or the TypeError of a read of `key` when `v` is `undefined` or `null`. The
+check of the receiver of a method call, before the method is read. -/
+def checkNullish : DefDecl :=
+  def2 vTy .bytes vTy fun v key => iteB (ile (call1 "js.lib.tag" v) (il 1)) (nullishThrow v key) v
+
+/-- `o.key` for a property name that is not on any prototype. A read of `undefined` or `null` is a thrown completion. -/
 def getProp : DefDecl :=
   def2 vTy .bytes vTy fun v key =>
     valueCase v
@@ -532,7 +545,7 @@ def getProp : DefDecl :=
         (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB (fst fs))
           (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB ((snd fs))) undefB)),
         (13, 1, fun _ => failB vTy "js.refused.object-property-without-heap") ]
-      (failB vTy "js.refused.property-of-nullish")
+      (iteB (ile (call1 "js.lib.tag" v) (il 1)) (nullishThrow v key) (failB vTy "js.refused.property-of-host-value"))
 
 /-- `ToPropertyKey` of a value, as a string (a number must be on the exact domain of `numToStr`). -/
 def propKey : DefDecl :=
@@ -704,7 +717,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
-    ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
+    ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),

@@ -680,11 +680,110 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | _ => false
   | _ => false
 
-/-- Whether an expression of a function that threads the heap contains an effect that must be sequenced. -/
+/-- The slot of an operand evaluated ahead of the node that holds it: `effExpr` binds it there and `expr` reads it back
+instead of translating the operand again. -/
+def preSlot (id : Nat) : Nat := 5000000 + id
+
+/-- Kinds whose bodies do not run where they appear: a function value, a class, a method or an accessor. -/
+def isFnLike (k : String) : Bool :=
+  ["ArrowFunction", "FunctionExpression", "FunctionDeclaration", "ClassExpression", "ClassDeclaration",
+   "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"].contains k
+
+/-- The descendants of a node that run as part of its evaluation: the body of a function value runs when it is called. -/
+def evalDescF : Nat → Tree → Nat → List NodeRec
+  | 0, _, _ => []
+  | n + 1, t, id => (t.children id).flatMap fun c => if isFnLike c.kind then [] else c :: evalDescF n t c.id
+
+def evalDescendants (t : Tree) (id : Nat) : List NodeRec := evalDescF t.nodes.size t id
+
+/-- Whether the checker's type of a value may be `null` or `undefined` at run time. A union is nullable when one of its
+members is; an unresolved type (a type parameter, an indexed or conditional type) is nullable. -/
+def typeMayBeNullish (ty : TypeRec) : Bool :=
+  if ty.flags &&& (1 ||| 2 ||| 16384 ||| 32768 ||| 65536 ||| 262144 ||| 8388608 ||| 16777216 ||| 33554432) != 0 then true
+  else if ty.flags &&& 1048576 != 0 then
+    ((unitsStr ty.text).splitOn " | ").any fun m => ["null", "undefined", "void", "any", "unknown"].contains m
+  else false
+
+/-- Whether a receiver may be nullish: the checker's type of the receiver decides, looking through parentheses. A non-null
+assertion `x!` claims what the checker cannot prove, so the type of `x` decides; an untyped receiver may be nullish. -/
+def receiverNullableF : Nat → Tree → NodeRec → Bool
+  | 0, _, _ => true
+  | f + 1, t, n =>
+    if n.kind == "ParenthesizedExpression" || n.kind == "NonNullExpression" then
+      match t.children n.id with
+      | e :: _ => receiverNullableF f t e
+      | [] => true
+    else match t.typeOf? n with
+      | some ty => typeMayBeNullish ty
+      | none => true
+
+/-- A property read `o.p` whose receiver may be nullish: reading it throws a TypeError, a thrown completion (D9). Optional
+reads, and the members of namespaces, enums and ambient objects (translated without a read), are not. -/
+def mayThrowRead (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  let t := c.t
+  n.kind == "PropertyAccessExpression" &&
+    (match t.children n.id with
+     | [o, m] =>
+       (memberKey? c m).any (fun k => !protoNames.contains k) &&
+       !(o.kind == "Identifier" && (lookupVar env o.sym).isNone &&
+          ((declOf c o).any (fun d => d.kind == "SourceFile" || d.kind == "EnumDeclaration") || isAmbient t o)) &&
+       receiverNullableF (t.nodes.size + 1) t o
+     | _ => false)
+
+/-- A destructuring pattern of a source that may be nullish is refused: a destructuring read of `undefined` or `null` has
+V8's destructuring message, which is not modelled (the pattern's reads are plain reads). -/
+def nullishSource (c : Ctx) (src : NodeRec) (node : Nat) : TM Unit :=
+  if receiverNullableF (c.t.nodes.size + 1) c.t src then refuse "js.refused.destructure-of-nullish" node else pure ()
+
+/-- A call that may answer a thrown completion: a call of a function of the program that may throw, or `reduce` on an
+array (a TypeError on an empty array without an initial value). The caller checks the completion. -/
+def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  let t := c.t
+  n.kind == "CallExpression" &&
+    (match valueKids t n.id with
+     | callee :: args =>
+       let calleeName : Option NodeRec :=
+         if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone then some callee
+         else if callee.kind == "PropertyAccessExpression" then
+           match t.children callee.id with
+           | [_, m] => if m.kind == "Identifier" then some m else none
+           | _ => none
+         else none
+       let direct : Option Callee := (calleeName.bind (declOf c)).bind fun d => c.callees.get? d.id
+       match direct with
+       | some ce => ce.throws
+       | none =>
+         match t.children callee.id with
+         | [o, m] =>
+           callee.kind == "PropertyAccessExpression" && t.nameOf m == "reduce" && args.length == 1 &&
+             (classOfIdent c env o).isNone
+         | _ => false
+     | [] => false)
+
+/-- A call of a function of the program that threads the heap, by its name (a direct call). -/
+def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  match valueKids c.t n.id with
+  | callee :: _ =>
+    callee.kind == "Identifier" && (lookupVar env callee.sym).isNone &&
+      ((declOf c callee).bind fun d => c.callees.get? d.id).any (·.heap)
+  | [] => false
+
+/-- The operands of a node in source order, as `expr` reads them: a spread's element, a template's span expressions. -/
+def operandNodes (t : Tree) (n : NodeRec) : List NodeRec :=
+  if n.kind == "TemplateExpression" then (t.children n.id).flatMap fun sp => (t.children sp.id).take 1
+  else (valueKids t n.id).flatMap fun a => if a.kind == "SpreadElement" then valueKids t a.id else [a]
+
+/-- A node that a plain expression cannot hold: it may answer a thrown completion, which must be checked where it is. -/
+def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool := mayThrowCall c env n || mayThrowRead c env n
+
+/-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
+threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
 def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
-  c.heap && (match c.t.node? id with
-    | some n => isEffNode c env n || (descendants c.t id).any (isEffNode c env)
-    | none => false)
+  match c.t.node? id with
+  | some n =>
+    (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
+      mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env)
+  | none => false
 
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
 member of one. Such a function threads the heap. -/
@@ -999,9 +1098,10 @@ mutual
 
 /-- An expression, translated under `env`. -/
 def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
-  match fuel with
-  | 0 => refuse "js.refused.depth" 0
-  | fuel + 1 => do
+  match lookupVar env (preSlot id), fuel with
+  | some (i, sh), _ => pure (.var i, sh)
+  | none, 0 => refuse "js.refused.depth" 0
+  | none, fuel + 1 => do
         let t := c.t
         let n ← nodeAt t id
         let kids := t.children id
@@ -1151,6 +1251,8 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
           | _ => refuse "js.refused.property-access-expression" n.id
         let name ← keyOfName c m
         if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        -- a read of a receiver that may be nullish throws: only the sequenced translation (`effExpr`) checks it
+        else if mayThrowRead c env n then refuse "js.refused.nullable-read-position" n.id
         else
           let dOpt := if o.kind == "Identifier" && (lookupVar env o.sym).isNone then declOf c o else none
           let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
@@ -1857,6 +1959,8 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
           let bop := match opKind with
             | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
             | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
+          -- the read of the compound target on a receiver that may be nullish is refused (its TypeError is a completion not modelled here)
+          if receiverNullableF (c.t.nodes.size + 1) c.t o then refuse "js.refused.compound-on-nullable" e.id
           let (oe, osh) ← expr fuel c env o.id
           let hv ← heapVar env
           let curE : Expr ←
@@ -2003,6 +2107,7 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
               bindValue fuel c env ini.id nm.sym none d.id (fun env' => declChain fuel c env' rest k)
             else if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then
               let src := 7000000 + d.id
+              nullishSource c ini d.id
               bindValue fuel c env ini.id src (some .val) d.id fun env1 =>
                 bindPattern fuel c env1 nm src (fun env2 => declChain fuel c env2 rest k)
             else refuse "js.refused.destructuring" d.id
@@ -2400,7 +2505,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
   | fuel + 1 => do
         let t := c.t
         let n ← nodeAt t id
-        if (allocNode t id).isSome then
+        if c.heap && (allocNode t id).isSome then
           allocLit fuel c env id fun env1 refE => do
             let body ← k ((dest, Sh.val) :: env1)
             return .letE refE body
@@ -2415,11 +2520,94 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | e :: _ => effExpr fuel c env e.id dest k
             | [] => refuse "js.refused.empty-wrapper" id
           | "NewExpression" => newEff fuel c env n dest k
-          | "CallExpression" => callEff fuel c env n dest k
-          | "PropertyAccessExpression" => getEff fuel c env n dest k
+          | "CallExpression" =>
+            if isEffNode c env n || heapCallee c env n then callEff fuel c env n dest k
+            else genCall fuel c env n dest k
+          | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
           | "ConditionalExpression" => condEff fuel c env n dest k
-          | _ => refuse "js.refused.effect-position" id
+          | _ => genEff fuel c env n dest k
+  termination_by structural fuel
+
+/-- The receiver `ov` of a method `key` that may be nullish: reading the method on `undefined` or `null` is a TypeError, a
+thrown completion (D9), checked here before the arguments are evaluated. The receiver is not changed by the check. -/
+def checkedRead (c : Ctx) (env : Env) (ov : Expr) (key : String) (node : Nat) (cont : Env → TM Expr) : TM Expr := do
+  markThrows
+  checkThen c env (libApp2 "js.lib.checkNullish" ov (strLitE (asciiUnits key))) node cont
+
+/-- A call that a plain expression cannot hold: its callee may throw, or an operand has an effect or a thrown completion.
+The receiver of a method is evaluated and read first (a nullish receiver throws there), then the operands in order, then
+`callExpr` translates the call over the operands already bound, and the call's thrown completion is checked. -/
+def genCall (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | [] => refuse "js.refused.call-expression" n.id
+        | callee :: args =>
+          let operands := (args.flatMap fun a => if a.kind == "SpreadElement" then valueKids t a.id else [a]).filter
+            fun a => needsEff c env a.id
+          let finish (envA : Env) : TM Expr := do
+            let r ← callExpr fuel c envA n
+            if r.heapRes then
+              checkThenRes c envA r.e n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+            else if r.needsCheck then
+              checkThen c envA r.e n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+            else
+              let body ← k ((dest, Sh.val) :: envA)
+              return .letE (toVal r.e r.sh) body
+          let afterRecv (envR : Env) : TM Expr :=
+            effList fuel c envR (operands.map fun a => (a, preSlot a.id)) finish
+          if callee.kind == "PropertyAccessExpression" then
+            match t.children callee.id with
+            | [o, m] => do
+              let key ← keyOfName c m
+              let withO (envO : Env) : TM Expr :=
+                if mayThrowRead c env callee then do
+                  let (oe, osh) ← expr fuel c envO o.id
+                  checkedRead c envO (toVal oe osh) key n.id afterRecv
+                else afterRecv envO
+              if needsEff c env o.id then effExpr fuel c env o.id (preSlot o.id) withO
+              else withO env
+            | _ => refuse "js.refused.call-expression" n.id
+          else if needsEff c env callee.id then refuse "js.refused.call-expression" n.id
+          else afterRecv env
+  termination_by structural fuel
+
+/-- A node with operands that are sequenced (an effect or a thrown completion in one of them): each operand is bound in
+order, then the node is translated over them (`expr` reads the bound operands). -/
+def genEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let ops := (operandNodes c.t n).filter fun a => needsEff c env a.id
+        effList fuel c env (ops.map fun a => (a, preSlot a.id)) fun envA => do
+          let (e, sh) ← expr fuel c envA n.id
+          let body ← k ((dest, Sh.val) :: envA)
+          return .letE (toVal e sh) body
+  termination_by structural fuel
+
+/-- `o.p` for a receiver that may be nullish, on a function that does not thread the heap. -/
+def getEffV (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        match c.t.children n.id with
+        | [o, m] =>
+          let key ← keyOfName c m
+          effExpr fuel c env o.id (preSlot o.id) fun envO => do
+            let oE ← slotE envO (preSlot o.id) n.id
+            markThrows
+            -- the read itself: a receiver that is `undefined` or `null` answers the TypeError (`js.lib.getProp`)
+            checkThen c envO (libApp2 "js.lib.getProp" oE (strLitE (asciiUnits key))) n.id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+        | _ => refuse "js.refused.effect-position" n.id
   termination_by structural fuel
 
 /-- The expressions in order, each bound at its slot. -/
@@ -2530,14 +2718,18 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
                   else
                     let osym := 8300000 + o.id
-                    effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
-                        let es ← syms.mapM fun s => slotE envA s n.id
-                        let oE ← slotE envA osym n.id
-                        let hv ← heapVar envA
-                        let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
-                        let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                        finishCall envA (appChain (.ref "js.heap.invoke" []) [fnE, oE, pack, hv])
+                    effExpr fuel c env o.id osym fun envO => do
+                      let guarded (envG : Env) : TM Expr :=
+                        effList fuel c envG pairs fun envA => do
+                          let es ← syms.mapM fun s => slotE envA s n.id
+                          let oE ← slotE envA osym n.id
+                          let hv ← heapVar envA
+                          let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
+                          let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                          finishCall envA (appChain (.ref "js.heap.invoke" []) [fnE, oE, pack, hv])
+                      -- the read of the method on a receiver that may be nullish throws before the arguments are evaluated
+                      if mayThrowRead c env callee then checkedRead c envO (← slotE envO osym n.id) key n.id guarded
+                      else guarded envO
             | _ => refuse "js.refused.call-expression" n.id
           else if callee.kind == "Identifier" then
             match (declOf c callee).bind (fun d => c.callees.get? d.id) with
@@ -2792,6 +2984,7 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
       else if nm.kind == "Identifier" then prologue fuel c env rest k
       else do
         let sym ← paramSym t p
+        nullishSource c p p.id
         bindPattern fuel c env nm sym (fun env' => prologue fuel c env' rest k)
     | [nm, ini] =>
       let sym ← paramSym t p
