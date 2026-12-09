@@ -20,3 +20,20 @@ c0018	src/main.ts:probe	num:c000000000000000
 c0019	src/main.ts:stampNow	undef
 c0020	src/main.ts:relabel	num:0000000000000000
 c0021	src/main.ts:relabel	num:401c000000000000
+c0022	src/t1late.ts:peek	undef
+c0023	src/t1late.ts:poke	num:0000000000000000
+c0024	src/t1late.ts:poke	num:401c000000000000
+c0025	src/t1late.ts:peekConst	undef
+c0026	src/t1late.ts:seenFirst	undef
+c0027	src/t1late.ts:lateNow	undef
+c0028	src/queue.ts:cycle	num:0000000000000000
+c0029	src/queue.ts:cycle	num:3ff0000000000000
+c0030	src/queue.ts:cycle	num:4008000000000000
+c0031	src/queue.ts:trim	arr:[]
+c0032	src/queue.ts:trim	arr:[num:4014000000000000]
+c0033	src/queue.ts:trim	arr:[num:3ff0000000000000,num:4000000000000000]
+c0034	src/queue.ts:trim	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
+c0035	src/queue.ts:emptyPop	undef
+c0036	src/queue.ts:grow	arr:[]	num:0000000000000000
+c0037	src/queue.ts:grow	arr:[]	num:4008000000000000
+c0038	src/queue.ts:grow	arr:[num:4022000000000000,num:4020000000000000]	num:4000000000000000
