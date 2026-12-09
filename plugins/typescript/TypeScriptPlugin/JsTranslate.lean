@@ -2011,11 +2011,22 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
                     let bop := match op.kind with
                       | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
                       | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
-                    let (le, lsh) ← expr fuel c env l.id
-                    let (re, rsh) ← expr fuel c env r.id
-                    let (ne, nsh) ← binary bop le lsh re rsh e.id
-                    let ce ← coerce ne nsh vsh e.id
-                    return .letE ce (← k ((l.sym, vsh) :: env))
+                    let rr ← exprTop fuel c env r.id
+                    if rr.heapRes then refuse "js.refused.call-position" e.id
+                    else if rr.needsCheck then
+                      -- the right operand is a call that may throw: check it first, then read the left operand (a binding of
+                      -- this function never changes under the call, so the read is the one JavaScript makes)
+                      checkThen c env rr.e r.id fun env1 => do
+                        let (le, lsh) ← expr fuel c env1 l.id
+                        let (ne, nsh) ← binary bop le lsh (.var 0) .val e.id
+                        let ce ← coerce ne nsh vsh e.id
+                        return .letE ce (← k ((l.sym, vsh) :: env1))
+                    else
+                      let (le, lsh) ← expr fuel c env l.id
+                      let (re, rsh) ← expr fuel c env r.id
+                      let (ne, nsh) ← binary bop le lsh re rsh e.id
+                      let ce ← coerce ne nsh vsh e.id
+                      return .letE ce (← k ((l.sym, vsh) :: env))
               else if c.heap && (l.kind == "PropertyAccessExpression" || l.kind == "ElementAccessExpression") then
                 heapWrite fuel c env e l op.kind r k
               else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
