@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsTranslate
+import TypeScriptPlugin.JsClasses
 import Noema.Layer2.Contract
 /-!
 # Census of the JavaScript layer-3 translation over the checked program (WG-6576)
@@ -142,28 +143,57 @@ def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
   { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
     throws := fl.throws, host := fl.host, heap := fl.heap }
 
+/-- The members of the classes of the table as constructs: each method, accessor and static method, and each explicit
+constructor (`<class>#init`). -/
+def memberConstructs (tb : JsClasses.Table) : List Construct :=
+  tb.classes.toList.flatMap fun cls =>
+    (cls.members.filter (·.kind != .field)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
+      (match cls.ctor with | some ct => [({ key := cls.key ++ "#init", node := ct } : Construct)] | none => [])
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
   let t := c.t
-  if cn.node.kind == "FunctionDeclaration" then translateFn c cn.node
-  else
+  match cn.node.kind with
+  | "FunctionDeclaration" => translateFn c cn.node
+  | "ClassDeclaration" =>
     let kids := t.children cn.node.id
-    if kids.any (·.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
+    if kids.any (fun k => k.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
     else if (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => i.kind == "Identifier" && t.symName i.sym == "HTMLElement"))) then
       .error ⟨"js.refused.host-subclass", cn.node.id⟩
-    else .error ⟨"js.refused.class-declaration", cn.node.id⟩
+    else
+      match c.cls.byNode? cn.node.id with
+      | some cls =>
+        match cls.unsupported with
+        | some (nm, node) => .error ⟨nm, node⟩
+        | none =>
+          if cls.usable then (translateClassCtor c cls).run {}
+          else .error ⟨(if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩
+      | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
+  | _ =>
+    -- a member of a class of the table
+    match JsClasses.enclosing t c.cls cn.node.id with
+    | some cls =>
+      if !cls.usable then .error ⟨(cls.unsupported.map (·.1)).getD (if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩
+      else
+        let isCtor := cls.ctor.any (·.id == cn.node.id)
+        let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
+        let r := (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
+        match r with
+        | .ok (d, fl) => if fl.host then .error ⟨"js.refused.member-host-effect", cn.node.id⟩ else .ok (d, fl)
+        | .error e => .error e
+    | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
 
 /-- The effects a function with these flags may perform. -/
 def effOf (fl : Flags) : List EffId := if fl.host then [hostEff] else []
 
 /-- One round of the translation of every construct, given what the previous round learned about the functions. -/
-def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (info : Std.HashMap Nat (Callee × Flags))
+def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (info : Std.HashMap Nat (Callee × Flags))
     : List (Construct × Except Refusal (DefDecl × Flags)) :=
   let decls := declIndex t
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
   cs.map fun cn =>
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
-    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap }
+    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb }
     (cn, translateConstruct c cn)
 
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
@@ -183,12 +213,12 @@ def constsOf (t : Tree) : List (NodeRec × String × Except Refusal (DefDecl × 
     (acc.1 ++ [(p.1, p.2, r)], m')) ([], {})).1
 
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
-def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) : List (Construct × Except Refusal DefDecl) :=
+def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) : List (Construct × Except Refusal DefDecl) :=
   let init : Std.HashMap Nat (Callee × Flags) :=
-    cs.foldl (fun m cn => if cn.node.kind == "FunctionDeclaration" then m.insert cn.node.id (calleeOf t cn.key cn.node {}, {}) else m) {}
+    cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
   let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
       : List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) :=
-    let rs := round t cs consts info
+    let rs := round t cs consts tb info
     match fuel with
     | 0 => (rs, info)
     | fuel + 1 =>
@@ -250,6 +280,8 @@ structure Run where
   consts : List (DefId × DefDecl)
   /-- every module constant (a declaration node) with its outcome, refused or translated -/
   constRows : List (NodeRec × Except Refusal Unit)
+  /-- the heap start and invoker of a program with classes -/
+  extra : List (DefId × DefDecl) := []
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
 def run (t : Tree) : Run :=
@@ -262,12 +294,22 @@ def run (t : Tree) : Run :=
     match p.2.2 with
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
-  { rows := fixpoint t (constructs t) infos, consts := defs,
+  let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
+  let tb := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node))
+  let rows := fixpoint t (constructs t ++ memberConstructs tb) infos tb
+  let outcomeOf (key : String) : Except String (DefId × Nat) :=
+    match rows.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
+    | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
+    | some (_, .error e) => .error e.name
+    | none => .error "js.refused.not-callable"
+  let extra : List (DefId × DefDecl) :=
+    if tb.isEmpty then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
+  { rows := rows, consts := defs, extra := extra,
     constRows := cr.map fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
 /-- The translated definitions of a run, by definition id. -/
 def defsOf (r : Run) : List (DefId × DefDecl) :=
-  r.consts ++ r.rows.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+  r.consts ++ r.extra ++ r.rows.filterMap fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with
     | .ok d => some (defId p.1.key, d)
     | .error _ => none
