@@ -939,6 +939,34 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
          | _ => false
      | [] => false)
 
+/-- Whether `callEff` refuses a call by construction (its callee is not a method of the program, a listed array method,
+a call of a function of the program that does not thread the heap, or a function value under `pure`). Such a call is
+translated by `genCall` instead, which reads the call through `callExpr`; every other call keeps `callEff`. -/
+def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  let t := c.t
+  match valueKids t n.id with
+  | callee :: _ =>
+    if callee.kind == "SuperKeyword" then false
+    else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then c.pure
+    else if callee.kind == "PropertyAccessExpression" then
+      match t.children callee.id with
+      | [o, m] =>
+        match memberKey? c m with
+        | none => true
+        | some key =>
+          if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome then false
+          else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
+              && !recvClassObj c o then false
+          else if builtinMethodNames.contains key && !recvClassObj c o then true
+          else !c.cls.hasMember .method key
+      | _ => true
+    else if callee.kind == "Identifier" then
+      match (declOf c callee).bind (fun d => c.callees.get? d.id) with
+      | some ce => !ce.heap || ce.host || c.pure
+      | none => true
+    else true
+  | [] => true
+
 /-- A call of a function of the program that threads the heap, by its name (a direct call). -/
 def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match valueKids c.t n.id with
@@ -2897,7 +2925,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                     return .letE (.var 0) body
               | _ => refuse "js.refused.await-expression" id
           | "CallExpression" =>
-            if isEffNode c env n || heapCallee c env n then callEff fuel c env n dest k
+            if !callEffRefuses c env n then callEff fuel c env n dest k
             else genCall fuel c env n dest k
           | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
