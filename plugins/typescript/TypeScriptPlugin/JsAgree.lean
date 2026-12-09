@@ -315,7 +315,7 @@ end
 
 /-- The objects of the heap a run starts with (`js.heap.start`). -/
 def startObjs (P : Program) : Array Value :=
-  match (Noema.run P 100000 (.eval (.ref "js.heap.start" []) [] [])).1 with
+  match (Noema.run P 2000000 (.eval (.ref "js.heap.start" []) [] [])).1 with
   | .value (.con _ 0 [.arr os]) => os
   | _ => #[]
 
