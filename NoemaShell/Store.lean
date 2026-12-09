@@ -153,7 +153,9 @@ def firstParentOf (parents : String) : Option Nat :=
 
 def pairsOfRows (es : List EntryRow) : List Pair := es.map fun e => (e.objId, e.contentId)
 
-def pairsOfRev (r : Revision) : List Pair := pairsOfRows (entryRows r)
+/-- The entries of a revision as (object id, content id): its content-id map's listing, which is
+`pairsOfRows (entryRows r)` (`CidMap.toList_of`), without building the entry rows. -/
+def pairsOfRev (r : Revision) : List Pair := r.cmap.get.toList.map fun p => (p.1, p.2.hex)
 
 def insertEdit (db : Db) (rev seq : Nat) (e : Edit Pair) : M Unit := do
   let (op, n, o, c) : String × Nat × Option String × Option String := match e with
