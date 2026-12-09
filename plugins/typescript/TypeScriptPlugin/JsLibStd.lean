@@ -649,6 +649,8 @@ def ofIntLen : DefDecl := def1 .bytes .f64 fun s => fofIntB (ulen s)
 /-- `Number.isInteger` and `Number.isFinite` on any value. -/
 def isIntegerV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isInteger" (fst fs))] bFalse
+def isSafeIntegerV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isSafeInteger" (fst fs))] bFalse
 def isFiniteV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" (fst fs))] bFalse
 
@@ -720,7 +722,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
-    ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
+    ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV), ("js.lib.isSafeIntegerV", isSafeIntegerV),
     ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
     ("js.lib.isHostFn", isHostFn),
