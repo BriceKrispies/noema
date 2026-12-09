@@ -30,4 +30,15 @@ for round in $(seq 1 50); do
   if [ -z "$hang" ]; then break; fi
   from=$((hang + 1))
 done
-scripts/rustmir-sandboxed.sh noema-nmir3 --ro "$(dirname "$nmir")" --ro "$out" -- agree-compare "$name=$nw" --dir "$ow"
+# a case whose hashes differ is rerun printing its bytes, and compared byte by byte where layer 3 determines them
+scripts/rustmir-sandboxed.sh noema-nmir3 --ro "$(dirname "$nmir")" --rw "$out" -- agree-compare "$name=$nw" --dir "$ow" \
+  > "$out/compare-1.txt" 2>&1 || true
+if [ -s "$out/recheck-ids.txt" ]; then
+  awk 'NR==FNR { want[$1] = 1; next } ($1 in want)' "$out/recheck-ids.txt" "$out/cases.txt" > "$out/cases-recheck.txt"
+  .lake/build/bin/noema-sandbox-demo.exe "$ow\\agree.exe" --grant-r "$ow" --mem 8000000000 --cpu 1800000 \
+    --wall 1800000 -- "$ow\\cases-recheck.txt" 0 x > "$out/recheck.txt" 2> "$out/recheck.err" || true
+  scripts/rustmir-sandboxed.sh noema-nmir3 --ro "$(dirname "$nmir")" --rw "$out" -- agree-compare "$name=$nw" --dir "$ow" \
+    --recheck "$ow\\recheck.txt"
+else
+  cat "$out/compare-1.txt"
+fi

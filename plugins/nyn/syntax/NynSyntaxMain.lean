@@ -1304,7 +1304,7 @@ def fieldQuery (c : Cfg) : IO UInt32 := do
     addr := addr + NynStore.Layout.roundUp (max bytes.size 1) 16 + 16
   let resAddr := 0x70000000
   mem := mem.push ⟨resAddr, ⟨Array.replicate layout.size 0⟩, true⟩
-  let args := (Array.replicate f.parameters.size 0).set! resIdx resAddr
+  let args := (Array.replicate f.parameters.size 0).setIfInBounds resIdx resAddr
   let t0 ← IO.monoMsNow
   let (o, steps) := NynPlugin.Nmir3.evalFn P (NynPlugin.Nmir3.fnDefId c.name sym) args mem 0x60000000 img [] 200000000
   let t1 ← IO.monoMsNow
