@@ -2642,7 +2642,14 @@ def elemEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
           let ops := [o, key].filter fun a => needsEff c env a.id
           effList fuel c env (ops.map fun a => (a, preSlot a.id)) fun envA => do
             let rest (envB : Env) : TM Expr := do
-              let (e, sh) ← expr fuel c envB n.id
+              -- the element of a nullish-checked receiver is read directly (the guard of `elemExpr` is past)
+              let (e, sh) ←
+                if mayThrowElem c env n then do
+                  let (oe, osh) ← expr fuel c envB o.id
+                  let (ke, ksh) ← expr fuel c envB key.id
+                  if c.heap then pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar envB), Sh.val)
+                  else pure (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), Sh.val)
+                else expr fuel c envB n.id
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (toVal e sh) body
             if mayThrowElem c env n then do
