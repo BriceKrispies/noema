@@ -2,6 +2,7 @@ import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsIter
 /-!
 # Classes over the object heap (WG-6620)
 
@@ -55,6 +56,8 @@ structure ClassInfo where
   super? : Option Nat := none
   /-- The class extends something the table does not hold (a built-in, a host class, an unresolved name). -/
   extendsOther : Bool := false
+  /-- The class extends the built-in `Error` (WG-6638): its prototype chain ends in the `Error.prototype` object of the heap. -/
+  extendsError : Bool := false
   ctor : Option NodeRec := none
   members : List Member := []
   /-- A member the translation does not carry (a static block, a computed name, an index signature): its kind. -/
@@ -107,6 +110,8 @@ structure Table where
   reach : Std.HashMap Nat (List Nat) := {}
   /-- The property keys of the members of the usable classes: a property access with one of these names may touch a class. -/
   keys : List String := []
+  /-- The heap index of the `Error.prototype` object (`0`: no class extends `Error`, and the heap has none). -/
+  errProto : Nat := 0
 
 
 def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo := tb.cells.find? (·.decl == decl)
@@ -154,6 +159,22 @@ def extendsIdent (t : Tree) (cls : NodeRec) : Option NodeRec × Bool :=
 
 def hasKid (t : Tree) (id : Nat) (kind : String) : Bool := (t.children id).any (·.kind == kind)
 
+/-- The member name a method `[Symbol.iterator]() {}` is recorded under (the key is `JsIter.wkIterKey` on the prototype). -/
+def wkIterName : String := "@@iterator"
+
+/-- Whether a member is named by the computed key `Symbol.iterator`. -/
+def isWkIterator (t : Tree) (m : NodeRec) : Bool :=
+  match (t.children m.id).find? (·.kind == "ComputedPropertyName") with
+  | some cp =>
+    match t.children cp.id with
+    | [pa] =>
+      pa.kind == "PropertyAccessExpression" &&
+        (match t.children pa.id with
+         | [o, nm] => o.kind == "Identifier" && t.symName o.sym == "Symbol" && t.nameOf nm == "iterator"
+         | _ => false)
+    | _ => false
+  | none => false
+
 /-- The name node of a member and its text, with the class node a private name is qualified by. -/
 def memberName (t : Tree) (cls : NodeRec) (m : NodeRec) : Option String :=
   match (t.children m.id).find? fun k =>
@@ -173,9 +194,10 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
     match m.kind with
     | "Constructor" => (ms, some m, un)
     | "MethodDeclaration" | "GetAccessor" | "SetAccessor" | "PropertyDeclaration" =>
-      if hasKid t m.id "ComputedPropertyName" then (ms, ct, setUn "js.refused.computed-property-name")
+      if hasKid t m.id "ComputedPropertyName" && !(m.kind == "MethodDeclaration" && !isStatic && isWkIterator t m) then
+        (ms, ct, setUn "js.refused.computed-property-name")
       else
-        match memberName t cls m with
+        match (if isWkIterator t m then some wkIterName else memberName t cls m) with
         | none => (ms, ct, setUn "js.refused.property-name")
         | some nm =>
           if m.kind == "PropertyDeclaration" then
@@ -207,7 +229,10 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       match ex.bind (declNode t decls) with
       | some d => ids.findIdx? (· == d.id)
       | none => none
-    { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone, ctor := ct,
+    let isErr : Bool := has && sup.isNone && (match ex with
+      | some i => i.kind == "Identifier" && t.symName i.sym == "Error" && (declNode t decls i).isNone
+      | none => false)
+    { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr, extendsError := isErr, ctor := ct,
       members := ms, unsupported := un : ClassInfo }
   { classes := infos.toArray }
 
@@ -300,6 +325,8 @@ def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
 def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) : Table :=
   let raw := buildRaw t decls cs
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
+  -- a class that extends `Error` needs the `Error.prototype` object: it takes heap index 2, before the classes
+  let hasErr := marked.any fun c => c.usable && c.extendsError
   -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
   -- object of each of its instance methods and accessors
   let (laid, top) := marked.toList.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
@@ -312,8 +339,8 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
       -- the object of the static fields follows the function objects of the class
       let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
       (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0 }],
-        if hasStatics then next + 1 else next)) ([], 2)
-  let tb : Table := { classes := laid.toArray, top := top }
+        if hasStatics then next + 1 else next)) ([], if hasErr then 3 else 2)
+  let tb : Table := { classes := laid.toArray, top := top, errProto := if hasErr then 2 else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
@@ -324,17 +351,22 @@ def Table.anyUsable (tb : Table) : Bool := tb.classes.any (·.usable)
 def f64Of (n : Nat) : UInt64 :=
   if n == 0 then 0 else (JsNum.decimalBits n 0).getD 0
 
-def strKey (s : String) : B := strLit s
+/-- The key a class member named `s` has on the prototype: the well-known symbol `Symbol.iterator` for the member `wkIterName`. -/
+def strKey (s : String) : B := if s == wkIterName then JsIter.wkIterKey else strLit s
 
 /-- The starting heap of a program with classes: the two intrinsics, then each class's prototype and function objects. -/
 def startWith (tb : Table) : DefDecl :=
   let intr : List B :=
     [ emptyObject nullB,
       objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)) ]
+  let intr : List B := if tb.errProto == 0 then intr else intr ++
+    [ objB (il 0) (refVB (il objectProtoIndex)) bTrue
+        (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "name") (dataPd (strVB (strLit "Error")) bTrue bFalse bTrue)))
+          (slotB (strLit "message") (dataPd (strVB (strLit "")) bTrue bFalse bTrue))) ]
   let objs : List B := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
     let parent : B := match c.super?.bind tb.get? with
       | some s => refVB (il s.protoIdx)
-      | none => refVB (il objectProtoIndex)
+      | none => if c.extendsError then refVB (il tb.errProto) else refVB (il objectProtoIndex)
     let inst := c.members.filter fun m => !m.isStatic && m.kind != .field
     let names := (inst.map (·.key)).eraseDups
     let slots : B := names.foldl (fun (acc : B) (nm : String) =>
@@ -437,9 +469,39 @@ def pushAnyDef : DefDecl :=
             iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB o h2))
       (resB (call2 "js.lib.push" o v) h))
 
+/-- `v instanceof E` for a built-in error constructor named `nm` on an error value (`js.Value.err`): `Error` holds for every
+error value, any other name for the error values of that name. -/
+def errIsDef : DefDecl :=
+  def2 vTy .bytes .bool fun v nm =>
+    valueCase v
+      [ (8, 2, fun f => iteB (call2 "js.lib.bytesEq" nm (strLit "Error")) bTrue (call2 "js.lib.bytesEq" (fst f) nm)) ]
+      bFalse
+
+/-- `v instanceof E` with the heap: an error value as `errIs`; an object holds for `Error` when `Error.prototype` (the heap
+object `proto`, `0` when the program has none) is on its prototype chain. -/
+def instanceOfErrDef : DefDecl :=
+  defN [vTy, .bytes, .int, heapTy] .bool (args4 fun v nm proto h =>
+    iteB (call2 "js.lib.errIs" v nm) bTrue
+      (refCase v
+        (fun id => band (band (ilt (il 0) proto) (call2 "js.lib.bytesEq" nm (strLit "Error")))
+          (callN "js.heap.protoHas" [proto, id, h]))
+        bFalse))
+
+/-- The `Error(message)` initialisation of an instance of a class that extends `Error`: the own non-enumerable property
+`message` (the string form of the argument), unless the argument is `undefined`. Answers the heap. -/
+def errorInitDef : DefDecl :=
+  defN [vTy, vTy, heapTy] heapTy (args3 fun this msg h =>
+    refCase this
+      (fun id =>
+        iteB (call2 "js.lib.seq" msg undefB) h
+          (resCase (callN "js.heap.defineOwn"
+            [id, strLit "message", dataPd (strVB (call1 "js.lib.toStr" msg)) bTrue bFalse bTrue, h]) fun _ h2 => h2))
+      h)
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
   [ ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
-    ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef) ]
+    ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
+    ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef) ]
 
 end TypeScriptPlugin.JsClasses
