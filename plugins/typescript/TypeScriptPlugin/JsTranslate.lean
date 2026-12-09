@@ -2454,6 +2454,17 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
                 done (boolLit false) .bool
               else refuse "js.refused.is-array" n.id
           | _ => refuse "js.refused.call-arity" n.id
+        else if ambientName == "Object" && ["keys", "values", "entries"].contains name then
+          -- the enumerable own string keys (and their values, or pairs) of an object on the heap
+          match args with
+          | [a] =>
+            if !c.heap then refuse "js.refused.object-keys" n.id
+            else do
+              let (ae, ash) ← expr fuel c env a.id
+              let hv ← heapVar env
+              let fn := match name with | "keys" => "js.forIn.keysOwn" | "values" => "js.forIn.valuesOwn" | _ => "js.forIn.entriesOwn"
+              done (libApp2 fn (toVal ae ash) hv) .val
+          | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
@@ -4943,6 +4954,15 @@ def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
             | _ => false)
        | [] => false)
 
+/-- Whether a function body calls `Object.keys`, `Object.values` or `Object.entries`: they read an object on the heap. -/
+def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n =>
+    n.kind == "CallExpression" && (match t.children n.id with
+      | callee :: _ => callee.kind == "PropertyAccessExpression" && (match t.children callee.id with
+          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && ["keys", "values", "entries"].contains (t.nameOf m)
+          | _ => false)
+      | [] => false)
+
 /-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
 accessor): such a literal lives on the heap, with its functions as heap closures. -/
 def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
@@ -4953,7 +4973,7 @@ def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
