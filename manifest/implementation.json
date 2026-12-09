@@ -1949,9 +1949,28 @@
     "The SQL and settings facts come from the committed oracle outputs (plugins/sql/expected, plugins/settings/expected), not a fresh run; SQL DDL (schema.sql) defines no table construct yet",
     "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"],
    "capability":
-   "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"}],
+   "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"},
+  {"status": "implemented",
+   "source": "WG-6646.json",
+   "modules":
+   ["NynPlugin.Nmir3",
+    "NynPlugin.Nmir3Load",
+    "NynPlugin.Nmir3Eval",
+    "NynPlugin.Nmir3Fx",
+    "NynPlugin.Nmir3Agree",
+    "NynPlugin.Nmir3Main",
+    "NynStore.Layout",
+    "NynStore.Layer3"],
+   "limitations":
+   ["Functions that reach a host call are not in the agreement runs: their host answers are not replayed from a recording.",
+    "gcc -O2 constant-folds some invalid float operations to a positive NaN where the x86 instructions give a negative one; layer 3 follows the instructions, so 3 nemora_kernels cases differ in a NaN sign against the -O2 build and agree against the same build with -fsignaling-nans (an owner decision on the build flags or nyn's NaN rule).",
+    "Pointer stores made by a callee are not propagated to the caller's points-to sets, so some write targets are named less precisely (unknown or via).",
+    "The uninit analysis is per function; an object whose address escapes is assumed written.",
+    "random has no source in nyn's runtime ABI; it is detected only by C library names."],
+   "capability":
+   "nyn meaning in layer 3 (WG-6646): every NMIR function of the ten valley programs (14,407) is translated to one kernel definition nmir3.fn:<program>:<symbol> with explicit memory, image addresses as input, own calls as references and outside calls as the effect nmir3.host; each has an l2.up translation (rule nmir.lower, or a named refusal), an effect summary nmir3.fx (writes, reads, sources by class: host, clock, file, gpu-order, thread-order, random, uninit) and each program an image object. noema-nyn-syntax nmir3-commit stores them and checks them on read-back; field-query evaluates a named field of what a function builds (layout from the struct's layer-1 item). Agreement with the built C: plugins/nyn/scripts/nmir3-agree.sh."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 344,
-  "exported_theorems": 2159,
-  "constants_audited": 53968}}
+  "modules_audited": 351,
+  "exported_theorems": 2163,
+  "constants_audited": 55021}}

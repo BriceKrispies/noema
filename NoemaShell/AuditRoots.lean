@@ -112,6 +112,13 @@ import PythonPlugin.Link
 import PythonPlugin.Layer2
 import NynPlugin.NmirObjects
 import NynStore.Layer2
+import NynPlugin.Nmir3
+import NynPlugin.Nmir3Load
+import NynPlugin.Nmir3Eval
+import NynPlugin.Nmir3Fx
+import NynPlugin.Nmir3Agree
+import NynStore.Layout
+import NynStore.Layer3
 import TypeScriptPlugin.Export
 import TypeScriptPlugin.Census
 import TypeScriptPlugin.Layer2
@@ -145,7 +152,7 @@ import RustThreads.PoolProof
 Imports every audited module of the plugin and of the code generator, so that `noema-audit`, which
 imports this module, loads them.  The audit's completeness rule fails if a source file under
 `Noema/`, `codegen/Codegen/` or `plugins/nyn/NynPlugin/` is not reachable from here or from `Noema`,
-except the executable roots (`NynPlugin.Main`, `NynPlugin.NmirTestMain`, `NynPlugin.RenderTest`),
+except the executable roots (`NynPlugin.Main`, `NynPlugin.NmirTestMain`, `NynPlugin.RenderTest`, `NynPlugin.Nmir3Main`),
 which define `main` and cannot be imported beside the audit's own `main`.
 
 This module is never imported by `Noema` or by the program executables.
