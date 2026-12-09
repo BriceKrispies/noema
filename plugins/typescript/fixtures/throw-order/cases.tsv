@@ -1,0 +1,38 @@
+t01	src/throws.ts:leftOperand	undef
+t02	src/throws.ts:leftOperand	rec:{0078=num:4000000000000000}
+t03	src/throws.ts:leftOperand	null
+t04	src/throws.ts:rightOperand	undef
+t05	src/throws.ts:rightOperand	rec:{0078=num:4000000000000000}
+t06	src/throws.ts:conditionOperand	undef
+t07	src/throws.ts:conditionOperand	rec:{0078=num:4000000000000000}
+t08	src/throws.ts:branchOperand	bool:1	undef
+t09	src/throws.ts:branchOperand	bool:0	undef
+t10	src/throws.ts:branchOperand	bool:1	rec:{0078=num:4000000000000000}
+t11	src/throws.ts:templateOperand	undef
+t12	src/throws.ts:templateOperand	rec:{0078=num:4000000000000000}
+t13	src/throws.ts:negOperand	undef
+t14	src/throws.ts:negOperand	rec:{0078=num:4000000000000000}
+t15	src/throws.ts:arrayOperand	undef
+t16	src/throws.ts:arrayOperand	rec:{0078=num:4000000000000000}
+t17	src/throws.ts:argOperand	undef
+t18	src/throws.ts:argOperand	rec:{0078=num:4000000000000000}
+t19	src/throws.ts:argOrder	undef	undef
+t20	src/throws.ts:argOrder	rec:{0078=num:4000000000000000}	undef
+t21	src/throws.ts:argOrder	undef	rec:{0079=num:4000000000000000}
+t22	src/throws.ts:argOrder	rec:{0078=num:4000000000000000}	rec:{0079=num:4008000000000000}
+t23	src/throws.ts:leftFirst	undef	undef
+t24	src/throws.ts:leftFirst	rec:{0078=num:4000000000000000}	undef
+t25	src/throws.ts:leftFirst	undef	rec:{0079=num:4000000000000000}
+t26	src/throws.ts:readX	undef
+t27	src/throws.ts:readX	rec:{0078=num:4000000000000000}
+t28	src/throws.ts:readXN	null
+t29	src/throws.ts:readXN	undef
+t30	src/throws.ts:readY	undef
+t31	src/throws.ts:caughtRead	undef
+t32	src/throws.ts:caughtRead	rec:{0078=num:4000000000000000}
+t33	src/throws.ts:caughtTrim	undef
+t34	src/throws.ts:caughtTrim	str:00200020006100200020
+t35	src/throws.ts:trimmed	undef
+t36	src/throws.ts:trimmed	str:0020006100200020
+t37	src/throws.ts:firstOf	arr:[]
+t38	src/throws.ts:firstOf	arr:[num:4000000000000000,num:4008000000000000]

@@ -2785,7 +2785,7 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
           else if op.kind == "AmpersandAmpersandToken" || op.kind == "BarBarToken" || op.kind == "QuestionQuestionToken" then
             effExpr fuel c env l.id sl fun env1 => do
               let jsym := 1100000 + n.id
-              let (jfn, j) ← mkJoin c env1 jsym [heapSym] [(dest, Sh.val)] (fun _ envIn => k envIn)
+              let (jfn, j) ← mkJoin c env1 jsym (heapCarry c) [(dest, Sh.val)] (fun _ envIn => k envIn)
               let envJ : Env := (jsym, Sh.val) :: env1
               let le ← slotE envJ sl n.id
               let test : Expr :=
@@ -2819,7 +2819,7 @@ def condEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
           let sb := 8300000 + b.id
           effExpr fuel c env cnd.id sc fun env1 => do
             let jsym := 1100000 + n.id
-            let (jfn, j) ← mkJoin c env1 jsym [heapSym] [(dest, Sh.val)] (fun _ envIn => k envIn)
+            let (jfn, j) ← mkJoin c env1 jsym (heapCarry c) [(dest, Sh.val)] (fun _ envIn => k envIn)
             let envJ : Env := (jsym, Sh.val) :: env1
             let ce ← slotE envJ sc n.id
             let cond ← truthy ce .val
