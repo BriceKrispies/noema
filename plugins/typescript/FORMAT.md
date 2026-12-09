@@ -549,3 +549,7 @@ tested and measured stays a set value; one handed to a function that does not th
   object in JavaScript; here it is one class, so `instanceof` on an instance of an earlier call answers as the same class).
 * An effect-position join of a map's result in a heap-threading function reads the heap array through `js.heap.toArr`
   (the join of a map of a map is fixed; fixture `join-nested`).
+* A function (a generator too) declared in a function body is a construct of its own, keyed by its node, and a call reads
+  it through the callees of the program; its declaration statement binds nothing (hoisting). A nested function that
+  captures a variable of its function refuses by name in its body; the identity of a nested function across calls of its
+  enclosing function is not modelled (each call makes a new function object in JavaScript). Fixture `local-function`.

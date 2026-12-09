@@ -3578,6 +3578,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         -- a class declared in a function body: its definition is the class construct (the table of the program); the
         -- name is read through that table, so the statement binds nothing. A reference before the declaration (which
         -- JavaScript raises as a ReferenceError, the class being in its temporal dead zone) is refused.
+        -- a function declared in a function body is hoisted: its definition is its construct, and a call reads it through
+        -- the callees of the program (the binding is not in the environment)
+        | "FunctionDeclaration" => k env
         | "ClassDeclaration" =>
           match t.nameSym? s.id with
           | some cs =>
