@@ -91,11 +91,11 @@ def runLine (pfx : String) (line : String) : Except (String × String) (String �
     let key := "lib:" ++ pfx ++ "."
     let args : Option (String × List Value) :=
       match op with
-      | "test" => some ("test", [node, s, bl p.sticky])
-      | "search" => some ("search", [node, s, bl p.sticky])
-      | "split" => some ("split", [node, s])
-      | "match" => some ("matchAll", [node, s, bl p.sticky])
-      | "replace-fn" => some ("replaceFn", [node, s, bl p.global, bl p.sticky])
+      | "test" => some ("test", [s, node, bl p.sticky])
+      | "search" => some ("search", [s, node, bl p.sticky])
+      | "split" => some ("split", [s, node])
+      | "match" => some ("matchAll", [s, node, bl p.sticky])
+      | "replace-fn" => some ("replaceFn", [s, node, bl p.global, bl p.sticky])
       | "replace-tpl" => none
       | _ => none
     match args with
@@ -106,9 +106,14 @@ def runLine (pfx : String) (line : String) : Except (String × String) (String �
           | .ok ps => pure ps
           | .error e => throw (id, e)
         let partsV := Value.arr (parts.map partValue).toArray
-        return (id, runCall (program []) (key ++ "replaceTpl") [node, s, bl p.global, bl p.sticky, partsV] [])
+        return (id, runCall (program []) (key ++ "replaceTpl") [s, node, bl p.global, bl p.sticky, partsV] [])
       else throw (id, "unknown-op")
   | _ => throw ("?", "malformed-line")
+
+/-- The case lines of a regex corpus: the nonempty lines, each with only its carriage return removed. The last field
+may be empty (an empty `arg`), so the trailing tab must survive. -/
+def regexCaseLines (text : String) : List String :=
+  ((text.splitOn "\n").map fun l => if l.endsWith "\r" then String.ofList l.toList.dropLast else l).filter (!·.isEmpty)
 
 /-- Runs every case line against the expectations: the agreement count, the disagreements and the refusals. -/
 def regexAgreeAll (pfx : String) (lines : List String) (expected : Std.HashMap String String) :
@@ -123,5 +128,29 @@ def regexAgreeAll (pfx : String) (lines : List String) (expected : Std.HashMap S
         if want == actual then (acc.1 + 1, acc.2.1, acc.2.2)
         else (acc.1, acc.2.1 ++ [s!"DISAGREE {id} expected={want} actual={actual}"], acc.2.2))
     (0, [], [])
+
+
+-- The build-time guard (WG-6621): regex cases run end to end on the reference machine (test, split, match, replace
+-- with a template and with a function; with flags and with groups), each against its ECMAScript result. A refusal or a
+-- different value throws, which fails `lake build`, so a wrong argument order or a stuck primitive cannot pass unnoticed.
+-- The lines are `id TAB pattern TAB flags TAB op TAB input TAB arg`, hex-encoded as in the corpus.
+#eval show IO Unit from do
+  let cases : List (String × String) := [
+    ("g1\t0061\t\ttest\t0061\t", "bool:1"),
+    ("g2\t0061\t\ttest\t0062\t", "bool:0"),
+    ("g3\t0061\tg\treplace-tpl\t00610061\t0058", "str:00580058"),
+    ("g4\t0061\tg\tsplit\t006100620061\t", "arr:[str:,str:0062,str:]"),
+    ("g5\t005c0064002b\t\ttest\t00610031\t", "bool:1"),
+    ("g6\t0062\ty\ttest\t00610062\t", "bool:0"),
+    ("g7\t002800610029002800620029\t\treplace-tpl\t00610062\t0024003200240031", "str:00620061"),
+    ("g8\t0061\t\treplace-fn\t007800610079\t", "str:007800610079"),
+    ("g9\t0061\tg\tmatch\t00610061\t", "arr:[str:0061,str:0061]")
+  ]
+  let lines := cases.map (·.1)
+  let want : Std.HashMap String String := cases.foldl (fun (m : Std.HashMap String String) (c : String × String) =>
+    m.insert ((c.1.splitOn "\t").headD "") c.2) {}
+  let (n, bad, refused) := TypeScriptPlugin.JsRegexAgree.regexAgreeAll "regex" lines want
+  unless n == lines.length && bad.isEmpty && refused.isEmpty do
+    throw (IO.userError s!"regex guard: {n} of {lines.length} agree; {bad}; {refused}")
 
 end TypeScriptPlugin.JsRegexAgree
