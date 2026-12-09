@@ -1266,14 +1266,6 @@ def checkThenRes (c : Ctx) (env : Env) (raw : Expr) (node : Nat) (cont : Env →
   let rest ← cont envB
   return .case raw [.letE (.var 1) (.ite (libApp1 "js.lib.isThrown" (.var 0)) thrown rest)]
 
-/-- A captured, assigned variable of a `for` header is one binding per iteration in JavaScript: refused by name. -/
-def checkBoxedDecl (t : Tree) (d : NodeRec) : TM Unit :=
-  match t.node? d.parent with
-  | some dl =>
-    match t.node? dl.parent with
-    | some st => if st.kind == "ForStatement" then refuse "js.refused.closure-captures-loop-variable" d.id else pure ()
-    | none => pure ()
-  | none => pure ()
 
 /-- The variable `sym`, bound to a value, moves into a fresh heap cell: it is rebound to the cell's reference. -/
 def cellAlloc (c : Ctx) (env : Env) (sym : Nat) (node : Nat) (k : Cont) : TM Expr := do
@@ -1291,6 +1283,22 @@ def cellWrite (c : Ctx) (env : Env) (sym : Nat) (valE : Expr) (node : Nat) (k : 
   markHeap
   checkThenRes c env (libApp4 "js.heap.putV" r (strLitE (asciiUnits "v")) valE hv) node k
 
+
+/-- CreatePerIterationEnvironment (ECMA-262 14.7.4.4) for one captured, assigned loop variable: the binding's current value
+moves into a fresh cell, and the variable is rebound to it. Closures made in the earlier iteration keep the old cell. -/
+def perIterCopy (c : Ctx) (sym : Nat) (node : Nat) (env : Env) (k : Cont) : TM Expr := do
+  if c.pure || !c.heap then refuse "js.refused.callback-effect" node
+  else
+    let r ← slotE env sym node
+    let hv ← heapVar env
+    let env' : Env := (sym, Sh.val) :: env
+    return .letE (libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv) (← cellAlloc c env' sym node k)
+
+/-- The per-iteration copies of the captured loop variables `(sym, node)`, in order, then the increment. -/
+def perIterAll (c : Ctx) (vars : List (Nat × Nat)) (incr : Env → TM Expr) : Env → TM Expr :=
+  match vars with
+  | [] => incr
+  | (sym, node) :: rest => fun env => perIterCopy c sym node env (fun env' => perIterAll c rest incr env')
 /-- The statements of a body: a block's children, or the statement itself. -/
 def stmtList (t : Tree) (s : NodeRec) : List NodeRec :=
   if s.kind == "Block" then t.children s.id else [s]
@@ -2467,7 +2475,6 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
           | [nm] =>
             if nm.kind == "Identifier" then
               if c.boxed.contains nm.sym then do
-                checkBoxedDecl t d
                 let body ← cellAlloc c ((nm.sym, Sh.val) :: env) nm.sym d.id (fun env' => declChain fuel c env' rest k)
                 return .letE undefV body
               else
@@ -2477,7 +2484,6 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
           | [nm, ini] =>
             if nm.kind == "Identifier" then
               if c.boxed.contains nm.sym then do
-                checkBoxedDecl t d
                 bindValue fuel c env ini.id nm.sym (some .val) d.id (fun env' =>
                   cellAlloc c env' nm.sym d.id (fun env'' => declChain fuel c env'' rest k))
               else
@@ -2779,9 +2785,15 @@ def forStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
         | [init, cnd, incr, body] =>
           if init.kind != "VariableDeclarationList" || init.flags % 4 == 0 then refuse "js.refused.for-shape" s.id
           else
+            -- a captured, assigned binding of the header is a cell: each iteration gets its own (before the increment)
+            let perIter : List (Nat × Nat) :=
+              (valueKids t init.id).flatMap fun d =>
+                match valueKids t d.id with
+                | nm :: _ => if nm.kind == "Identifier" && c.boxed.contains nm.sym then [(nm.sym, d.id)] else []
+                | [] => []
             declChain fuel c env (valueKids t init.id) fun env1 =>
               loopCore fuel c env1 s cnd.id
-                (fun envX kk => exprStmt fuel c envX incr kk)
+                (fun envX kk => perIterAll c perIter (fun envY => exprStmt fuel c envY incr kk) envX)
                 (fun c' envL kk => stmt fuel c' envL body kk) [] k
         | _ => refuse "js.refused.for-shape" s.id
   termination_by structural fuel
