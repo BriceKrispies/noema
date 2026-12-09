@@ -955,6 +955,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | none => true
         | some key =>
           if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome then false
+          else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
           else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
               && !recvClassObj c o then false
           else if builtinMethodNames.contains key && !recvClassObj c o then true
@@ -2925,7 +2926,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                     return .letE (.var 0) body
               | _ => refuse "js.refused.await-expression" id
           | "CallExpression" =>
-            if !callEffRefuses c env n then callEff fuel c env n dest k
+            if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
+            then callEff fuel c env n dest k
             else genCall fuel c env n dest k
           | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
