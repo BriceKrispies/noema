@@ -39,3 +39,6 @@ i38	src/iter.ts:destructureRest	num:4014000000000000
 i39	src/iter.ts:destructureRest	num:0000000000000000
 i40	src/iter.ts:yieldInExpressions	undef
 i41	src/iter.ts:errorGrandchild	undef
+i42	src/iter.ts:reentrant	num:0000000000000000
+i43	src/iter.ts:reentrant	num:3ff0000000000000
+i44	src/iter.ts:reentrant	num:4000000000000000

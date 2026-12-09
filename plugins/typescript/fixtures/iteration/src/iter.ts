@@ -416,3 +416,34 @@ export function errorGrandchild(): string {
     return "other";
   }
 }
+
+interface Holder {
+  g?: Generator<string, void, undefined>;
+}
+
+function* reenter(h: Holder, how: number): Generator<string, void, undefined> {
+  try {
+    if (how === 0) {
+      h.g!.next();
+    } else if (how === 1) {
+      h.g!.return();
+    } else {
+      h.g!.throw("x");
+    }
+    yield "not reached";
+  } catch (e) {
+    yield (e as Error).name + ": " + (e as Error).message;
+  }
+  yield "after";
+}
+
+// A generator that resumes itself while it runs: GeneratorValidate throws a TypeError, and the generator goes on.
+export function reentrant(how: number): string[] {
+  const h: Holder = {};
+  h.g = reenter(h, how);
+  const out: string[] = [];
+  out.push(String(h.g.next().value));
+  out.push(String(h.g.next().value));
+  out.push(String(h.g.next().done));
+  return out;
+}

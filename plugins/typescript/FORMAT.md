@@ -442,8 +442,7 @@ tested and measured stays a set value; one handed to a function that does not th
   closure (`function*` expression) is still `js.refused.generator`; a `return`, `break` or `continue` inside a `try` with a
   `finally` is still `js.refused.finally-abrupt`. `generatorYieldStar` of `adversarial/r1-b` declares its generators inside the
   function, which stays `js.refused.function-declaration` (a function declaration inside a function is not translated); the
-  same program written with the generators at module level is in `fixtures/iteration`. A generator re-entered while it runs is
-  not detected.
+  same program written with the generators at module level is in `fixtures/iteration`.
 * **Error objects.** `new Error(m)`, `TypeError`, `RangeError`, `SyntaxError`, `ReferenceError`, `EvalError`, `URIError` are
   error values (`js.Value.err name message`, as before); the TypeErrors and RangeErrors of the translation are the same
   values. `e instanceof Error` holds for every error value, `e instanceof TypeError` (and the others) for the values of that
@@ -457,3 +456,7 @@ tested and measured stays a set value; one handed to a function that does not th
   `Error` stored in a property keeps no identity (`e1 === e2` is a comparison of values).
 * A protocol `for...of`, a `yield` or a user-iterable walk inside a local arrow or function expression (a closure) is still
   `js.refused.effect-position`; the same loop in a function of the module is translated (`fixtures/iteration`).
+* A generator that is resumed (`next`, `return` or `throw`) while it runs throws the TypeError "Generator is already running"
+  (GeneratorValidate): `js.heap.genStep` marks the generator executing (state 3) while its continuation runs.
+* A class declared inside a function (`classIterator` of `adversarial/r1-a`) stays `js.refused.class-declaration`; it is a
+  local class declaration, not an iteration form.

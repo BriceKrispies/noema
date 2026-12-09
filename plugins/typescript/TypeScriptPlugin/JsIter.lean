@@ -149,10 +149,11 @@ def genStepDef : DefDecl :=
       let completed (h' : B) : B :=
         iteB (ieq mode (il 0)) (resB (iterPack bTrue undefB) h')
           (iteB (ieq mode (il 2)) (resB (iterPack bTrue arg) h') (resB (throwVB arg) h'))
-      iteB (ieq st (il 2)) (completed h)
+      iteB (ieq st (il 3)) (resB (typeErr (strLit "Generator is already running")) h)
+       (iteB (ieq st (il 2)) (completed h)
         (iteB (band (ieq st (il 0)) (bnot (ieq mode (il 0))))
           (completed (setGen id undefB (il 2) h))
-          (resCase (valueCase kont [(15, 1, fun f => app3B (fst f) h arg (numVB (fofIntB mode)))]
+          (resCase (valueCase kont [(15, 1, fun f => app3B (fst f) (setGen id kont (il 3) h) arg (numVB (fofIntB mode)))]
               (failB resTy "js.refused.generator-state")) fun v h1 =>
             valueCase v
               [ (9, 1, fun f =>
@@ -163,7 +164,7 @@ def genStepDef : DefDecl :=
                   iteB (ieq (arrLenB vTy (fst f)) (il 3))
                     (resB (iterPack bFalse (arrGetB vTy (fst f) (il 1))) (setGen id (arrGetB vTy (fst f) (il 2)) (il 1) h1))
                     (resB (iterPack bTrue (arrGetB vTy (fst f) (il 1))) (setGen id undefB (il 2) h1))) ]
-              (failB resTy "js.refused.generator-protocol"))))
+              (failB resTy "js.refused.generator-protocol")))))
 
 /-! ### Iterators -/
 
