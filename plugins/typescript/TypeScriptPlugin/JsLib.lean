@@ -44,7 +44,7 @@ def valueDecl : TypeDecl :=
   ⟨0, [⟨"undef", []⟩, ⟨"null", []⟩, ⟨"bool", [.bool]⟩, ⟨"num", [.f64]⟩, ⟨"str", [.bytes]⟩,
        ⟨"arr", [.array valueTy]⟩, ⟨"rec", [.array propTy]⟩, ⟨"set", [.array valueTy]⟩,
        ⟨"err", [.bytes, .bytes]⟩, ⟨"throw", [valueTy]⟩, ⟨"hostfn", [.bytes]⟩,
-       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩]⟩
+       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
@@ -62,6 +62,7 @@ def hostfnV (e : Expr) : Expr := .con valueId [] 10 [e]
 def promV (e : Expr) : Expr := .con valueId [] 11 [e]
 def rejV (e : Expr) : Expr := .con valueId [] 12 [e]
 def refV (e : Expr) : Expr := .con valueId [] 13 [e]
+def bigV (e : Expr) : Expr := .con valueId [] 14 [e]
 def propV (k v : Expr) : Expr := .con propId [] 0 [k, v]
 
 def f64 (bits : UInt64) : Expr := .lit (.f64 bits)
@@ -117,6 +118,10 @@ alternative`), so every case on `js.Value` in this file is built with this funct
 def valueAlts (first : List Expr) (dflt : Expr) : List Expr :=
   first ++ List.replicate (valueDecl.ctors.length - first.length) dflt
 
+/-- `valueAlts` with the constructor `big` (14, last) given its own alternative `big`. -/
+def valueAltsBig (first : List Expr) (dflt big : Expr) : List Expr :=
+  first ++ List.replicate (14 - first.length) dflt ++ [big]
+
 /-- `ToNumber` on a `js.Value` held at index 0. The alternatives bind their fields first (`Noema.Machine`, `caseAlts`:
 the fields of an alternative are pushed in reverse, so the last field is index 0). Objects (constructors 5 to 13) are
 refused by name: their `ToNumber` goes through `ToPrimitive` first, which the translation does not reach here. -/
@@ -142,13 +147,14 @@ def truthyNumBody : Expr :=
 /-- `ToBoolean` on a `js.Value` held at index 0. -/
 def truthyValBody : Expr :=
   .case (.var 0)
-    (valueAlts
+    (valueAltsBig
       [ boolLit false
       , boolLit false
       , .var 0
       , .app (.ref "js.lib.truthyNum" []) (.var 0)
       , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] ]   -- str s: non-empty (UTF-16LE)
-      (.fail .bool "js.refused.object-truthiness"))
+      (.fail .bool "js.refused.object-truthiness")
+      (boolNot (.prim .intEq [.var 0, intLit 0])))   -- big n: nonzero
 
 /-- The definition `fn dom [] cod body` of a one-argument library function. -/
 def unaryDef (dom cod : Ty) (body : Expr) : DefDecl :=

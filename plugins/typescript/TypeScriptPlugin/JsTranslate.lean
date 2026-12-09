@@ -1306,6 +1306,9 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
 
 /-- A binary operator on translated operands. -/
 def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat) : TM (Expr × Sh) := do
+  -- an operator on a dynamic operand: the value operation `js.lib.arithV` (op 0 `+`, 1 `-`, 2 `*`, 3 `/`, 4 `%`, 5 `**`)
+  let dyn (code : Int) : TM (Expr × Sh) :=
+    pure (libApp3 "js.lib.arithV" (intLit code) (toVal le lsh) (toVal re rsh), .val)
   let arith (o : FloatOp) : TM (Expr × Sh) := do
     let a ← toNum le lsh id
     let b ← toNum re rsh id
@@ -1330,11 +1333,13 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else if (lsh == .num || lsh == .bool) && (rsh == .num || rsh == .bool) then
       return (fBin .add (← toNum le lsh id) (← toNum re rsh id), .num)
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
-  | "MinusToken" => arith .sub
-  | "AsteriskToken" => arith .mul
-  | "SlashToken" => arith .div
+  | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
+  | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
+  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else refuse "js.refused.binary-operator" id
+  | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
-    return (libApp2 "js.lib.fmod" (← toNum le lsh id) (← toNum re rsh id), .num)
+    if lsh == .val || rsh == .val then dyn 4
+    else return (libApp2 "js.lib.fmod" (← toNum le lsh id) (← toNum re rsh id), .num)
   | "LessThanToken" => cmp .lt "js.lib.ltV" false
   | "LessThanEqualsToken" => cmp .le "js.lib.leV" false
   | "GreaterThanToken" => cmp .lt "js.lib.ltV" true
@@ -1398,6 +1403,11 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         let kids := t.children id
         match n.kind with
         | "NumericLiteral" => return (← numberLit t n, .num)
+        | "BigIntLiteral" =>
+          -- decimal digits and the suffix `n` (a binary, octal or hexadecimal literal is refused by name)
+          let some u := t.literal? id | refuse "js.refused.big-int-literal" id
+          let some v := (String.join (List.dropLast (unitsStr u).toList |>.map toString)).toInt? | refuse "js.refused.big-int-literal" id
+          return (bigV (intLit v), .val)
         | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
           match t.literal? id with
           | some u => return (strLitE u, .str)
@@ -1925,6 +1935,7 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
                 pure { e := libApp1 "js.lib.parseIntDec" (← asStr ae ash n.id), sh := .num, needsCheck := false }
               else refuse "js.refused.builtin-parse-int" n.id
             else refuse "js.refused.builtin-parse-int" n.id
+          | "BigInt" => one fun ae ash => do pure (libApp1 "js.lib.bigFromV" (toVal ae ash), .val)
           | "fetch" =>
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -2140,6 +2151,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
                   done (libApp2 "js.lib.toFixed" (if rsh == .val then libApp1 "js.lib.unNum" re else re) (intLit f)) .str
                 else refuse "js.refused.to-fixed-digits" a.id
               else refuse "js.refused.to-fixed-digits" a.id
+          | "toString", [] => done (libApp1 "js.lib.toStringV" (toVal re rsh)) .str
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
