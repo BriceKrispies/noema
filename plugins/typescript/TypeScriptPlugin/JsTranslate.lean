@@ -23,8 +23,12 @@ A function is translated as a whole or refused as a whole (`Outcome`).
 
 Representation (`js-layer3-b.md` section 5.1): a parameter is a `js.Value` (types are erased); a local keeps the
 static shape of its initializer (`Sh`: number, string, boolean, or any value). Objects and arrays are values
-(`js.Value.arr`, `rec`, `set`): the translation refuses every construct that observes object identity or aliasing
-(`js.refused.alias-mutation`, `js.refused.object-identity`), so no heap is threaded. Control flow is translated with
+(`js.Value.arr`, `rec`, `set`) and a function that only reads and builds them threads no heap. A function that writes
+through a property in a way the value model does not carry (`a[k] = v`, `o.n += 1`, `a.b.c = v`, see `needsHeapSyntax`), or that
+calls one, threads the heap (decision D1 option (b), `TypeScriptPlugin.JsHeap`): the heap is its last parameter, it answers a
+`js.Res` (the value and the heap that follows), its object and array literals allocate, a property read goes through
+`js.heap.getV`, a write through `js.heap.putV`, and the heap is a variable (`heapSym`) carried through every join point like an
+assigned local. A value that is not a reference cannot be written through (`js.refused.alias-mutation`, at run time). Control flow is translated with
 join points: a variable that is assigned becomes a parameter of the join (or of the loop's recursive function) that
 follows, so assignments are rebindings; `break`, `continue`, `return` and `throw` are jumps or results.
 
@@ -170,6 +174,7 @@ def valueKids (t : Tree) (id : Nat) : List NodeRec :=
 def libApp1 (f : String) (a : Expr) : Expr := .app (.ref f []) a
 def libApp2 (f : String) (a b : Expr) : Expr := .app (.app (.ref f []) a) b
 def libApp3 (f : String) (a b c : Expr) : Expr := .app (.app (.app (.ref f []) a) b) c
+def libApp4 (f : String) (a b c d : Expr) : Expr := .app (libApp3 f a b c) d
 
 def toNum (e : Expr) (sh : Sh) (_node : Nat) : TM Expr :=
   match sh with
@@ -537,6 +542,27 @@ def finish (c : Ctx) (env : Env) (v : Expr) : TM Expr :=
 /-- The heap is carried through every join point of a function that threads it. -/
 def heapCarry (c : Ctx) : List Nat := if c.heap then [heapSym] else []
 
+/-- `o.name` for an object already translated: a heap read (a reference's property, or a value's) for a function that
+threads the heap, the value model's read otherwise. -/
+def propGet (c : Ctx) (env : Env) (v key : Expr) : TM Expr :=
+  if c.heap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
+
+/-- The object or array literal under wrappers (parentheses, `as`, `!`): the node that allocates. -/
+def allocNodeF : Nat → Tree → Nat → Option NodeRec
+  | 0, _, _ => none
+  | f + 1, t, id =>
+    match t.node? id with
+    | some n =>
+      if n.kind == "ObjectLiteralExpression" || n.kind == "ArrayLiteralExpression" then some n
+      else if n.kind == "ParenthesizedExpression" || wrapperKinds.contains n.kind then
+        match t.children id with
+        | e :: _ => allocNodeF f t e.id
+        | [] => none
+      else none
+    | none => none
+
+def allocNode (t : Tree) (id : Nat) : Option NodeRec := allocNodeF 16 t id
+
 /-- The `fn` chain of a join point and its description. The body is built in the environment of the parameters (each
 followed by the closure's own slot). The first closure slot is `selfSym`, so a loop finds itself. -/
 def mkJoin (c : Ctx) (env : Env) (selfSym : Nat) (carried : List Nat) (extras : List (Nat × Sh))
@@ -848,9 +874,9 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               if osh == .str && name == "length" && !optional then
                 return (libApp1 "js.lib.ofIntLen" oe, .num)
               else if optional then
-                return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV
-                  (libApp2 "js.lib.getProp" (.var 0) (strLitE (asciiUnits name)))), .val)
-              else return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
+                let inner ← propGet c ((0, Sh.val) :: env) (.var 0) (strLitE (asciiUnits name))
+                return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV inner), .val)
+              else return (← propGet c env (toVal oe osh) (strLitE (asciiUnits name)), .val)
   termination_by structural fuel
 
 /-- `o[k]`: a constant table or enum, or a dynamic access. -/
@@ -890,7 +916,8 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
           | none =>
             let (oe, osh) ← expr fuel c env o.id
             let (ke, ksh) ← expr fuel c env k.id
-            return (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), .val)
+            if c.heap then return (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar env), .val)
+            else return (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), .val)
         | _ => refuse "js.refused.element-access-expression" n.id
   termination_by structural fuel
 
@@ -981,6 +1008,7 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
                   | _ => .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[]) (libApp1 "js.lib.toStr" (.var 0)))
                 return (errV (strLitE (asciiUnits name)) msg, .val)
               | _ => refuse "js.refused.error-options" n.id
+            | "Proxy", _ => refuse "js.refused.proxy" n.id
             | _, _ => refuse "js.refused.new-expression" n.id
           else refuse "js.refused.new-expression" n.id
         | [] => refuse "js.refused.new-expression" n.id
@@ -1273,8 +1301,149 @@ def stmts (fuel : Nat) (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM
         | s :: rest => stmt fuel c env s (fun env' => stmts fuel c env' rest k)
   termination_by structural fuel
 
-/-- Bind the value of an expression to a name, checking a thrown completion first when the expression needs it. -/
+/-- An object or array literal of a function that threads the heap: allocate it, then its members in order. `k` receives the
+environment after the allocation and the reference. Members that are literals allocate in turn; a spread is refused. -/
+def allocLit (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (k : Env → Expr → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match allocNode t id with
+        | none => refuse "js.refused.internal-literal" id
+        | some n =>
+          let isArr := n.kind == "ArrayLiteralExpression"
+          let tmp := 8000000 + n.id
+          let h0 ← heapVar env
+          let env1 : Env := (tmp, Sh.val) :: env
+          let h1 ← heapVar env1
+          let env2 : Env := (heapSym, Sh.heap) :: env1
+          let body ← fillLit fuel c env2 tmp isArr (t.children n.id) 0 (fun envF => do
+            let some (ri, _) := lookupVar envF tmp | refuse "js.refused.internal-literal" id
+            k envF (.var ri))
+          return .letE (libApp1 "js.heap.nextRef" h0)
+            (.letE (libApp1 (if isArr then "js.heap.allocArray" else "js.heap.allocObject") h1) body)
+  termination_by structural fuel
+
+/-- The members `ms` of the literal bound at `tmp`, from element `idx`: each is stored into the object with
+`CreateDataProperty`, then `k`. -/
+def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : List NodeRec) (idx : Nat)
+    (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match ms with
+        | [] => k env
+        | m :: rest =>
+          let step (keyE : Expr) (valueOf : (Env → Expr → TM Expr) → TM Expr) : TM Expr :=
+            valueOf fun envV valE => do
+              let hv ← heapVar envV
+              let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+              let envN : Env := (heapSym, Sh.heap) :: envV
+              let bodyN ← fillLit fuel c envN tmp isArr rest (idx + 1) k
+              return .letE (libApp4 "js.heap.initProp" (.var ri) keyE valE hv) bodyN
+          let nodeValue (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := fun kv =>
+            if (allocNode t vn.id).isSome then allocLit fuel c env vn.id kv
+            else do
+              let (ve, vsh) ← expr fuel c env vn.id
+              kv env (toVal ve vsh)
+          if isArr then
+            if m.kind == "SpreadElement" then refuse "js.refused.heap-spread" m.id
+            else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
+            else step (strLitE (asciiUnits (toString idx))) (nodeValue m)
+          else
+            match m.kind with
+            | "PropertyAssignment" =>
+              match valueKids t m.id with
+              | [kk, v] =>
+                if kk.kind == "ComputedPropertyName" || kk.kind == "NumericLiteral" then
+                  refuse "js.refused.computed-property-name" kk.id
+                else
+                  let key ← memberKey t kk
+                  let keyText := match key with | .name s => s | .num _ s => s
+                  step (strLitE (asciiUnits keyText)) (nodeValue v)
+              | _ => refuse "js.refused.object-member" m.id
+            | "ShorthandPropertyAssignment" =>
+              match t.children m.id with
+              | [nm] =>
+                let name := t.symName nm.sym
+                let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
+                match hit with
+                | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh))
+                | none => refuse "js.refused.shorthand-property-assignment" m.id
+              | _ => refuse "js.refused.shorthand-property-assignment" m.id
+            | "SpreadAssignment" => refuse "js.refused.heap-spread" m.id
+            | kd => refuse (todoOf kd) m.id
+  termination_by structural fuel
+
+/-- `o.k = e`, `o[k] = e` and the compound forms, for a function that threads the heap: the write is `[[Set]]` of the
+strict-mode assignment, through a reference; a value that is not a reference is the runtime refusal
+`js.refused.alias-mutation`. -/
+def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : String) (r : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let (o, kOpt, name) : NodeRec × Option NodeRec × String ←
+          if l.kind == "PropertyAccessExpression" then
+            match t.children l.id with
+            | [o, m] =>
+              let nm := t.symName m.sym
+              if protoNames.contains nm then refuse "js.refused.prototype-property" e.id
+              else pure (o, none, nm)
+            | _ => refuse "js.refused.property-write" e.id
+          else
+            match valueKids t l.id with
+            | [o, kk] => pure (o, some kk, "")
+            | _ => refuse "js.refused.property-write" e.id
+        let finishWrite (envR : Env) (valE : Expr) : TM Expr := do
+          let (oe, osh) ← expr fuel c envR o.id
+          let hv ← heapVar envR
+          let putE : Expr ←
+            match kOpt with
+            | none => pure (libApp4 "js.heap.putV" (toVal oe osh) (strLitE (asciiUnits name)) valE hv)
+            | some kk => do
+              let (ke, ksh) ← expr fuel c envR kk.id
+              pure (libApp4 "js.heap.putElem" (toVal oe osh) (toVal ke ksh) valE hv)
+          checkThenRes c envR putE e.id fun envC => k envC
+        if opKind == "EqualsToken" then
+          if (allocNode t r.id).isSome then allocLit fuel c env r.id fun envA refE => finishWrite envA refE
+          else
+            let (re, rsh) ← expr fuel c env r.id
+            finishWrite env (toVal re rsh)
+        else
+          let bop := match opKind with
+            | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
+            | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
+          let (oe, osh) ← expr fuel c env o.id
+          let hv ← heapVar env
+          let curE : Expr ←
+            match kOpt with
+            | none => pure (libApp3 "js.heap.getV" (toVal oe osh) (strLitE (asciiUnits name)) hv)
+            | some kk => do
+              let (ke, ksh) ← expr fuel c env kk.id
+              pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
+          let (re, rsh) ← expr fuel c env r.id
+          let (ne, nsh) ← binary bop curE .val re rsh e.id
+          finishWrite env (toVal ne nsh)
+  termination_by structural fuel
+
+/-- Bind the value of an expression to a name; a literal of a function that threads the heap is allocated. -/
 def bindValue (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Option Sh) (node : Nat) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+        if c.heap && (allocNode c.t id).isSome then
+          allocLit fuel c env id fun env1 refE => do
+            let target := sh.getD .val
+            let e ← coerce refE .val target node
+            let body ← k ((sym, target) :: env1)
+            return .letE e body
+        else bindPlain fuel c env id sym sh node k
+  termination_by structural fuel
+
+/-- Bind the value of an expression to a name, checking a thrown completion first when the expression needs it. -/
+def bindPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Option Sh) (node : Nat) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
@@ -1392,7 +1561,10 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "ReturnStatement" =>
           match valueKids t s.id with
           | [] => finish c env undefV
-          | e :: _ => do
+          | e :: _ =>
+            if c.heap && (allocNode t e.id).isSome then
+              allocLit fuel c env e.id fun env1 refE => finish c env1 refE
+            else do
             let r ← exprTop fuel c env e.id
             if r.heapRes then
               -- the callee's `js.Res` is the result of this function too, unless a handler must see the completion
@@ -1475,6 +1647,8 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
                     let (ne, nsh) ← binary bop le lsh re rsh e.id
                     let ce ← coerce ne nsh vsh e.id
                     return .letE ce (← k ((l.sym, vsh) :: env))
+              else if c.heap && (l.kind == "PropertyAccessExpression" || l.kind == "ElementAccessExpression") then
+                heapWrite fuel c env e l op.kind r k
               else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
                 match t.children l.id with
                 | [o, m] =>
@@ -1796,9 +1970,24 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let tys := (psyms.map fun _ => valueTy) ++ (if c.heap then [JsHeap.heapTy] else [])
   return { params := 0, ty := tyChain tys c.eff (retTy c), body := fnChain tys c.eff (retTy c) body }
 
+/-- Whether a function body writes a property in a way the value model does not carry: an element write, a compound
+property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b.c = v`). Such a function threads the heap. -/
+def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n =>
+    match n.kind with
+    | "BinaryExpression" =>
+      match t.children n.id with
+      | [l, op, _] =>
+        assignOps.contains op.kind &&
+          (l.kind == "ElementAccessExpression" ||
+            (l.kind == "PropertyAccessExpression" &&
+              (op.kind != "EqualsToken" || (match t.children l.id with | o :: _ => o.kind != "Identifier" | [] => true))))
+      | _ => false
+    | _ => false
+
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody c f).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id } f).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
