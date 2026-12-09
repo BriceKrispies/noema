@@ -9,7 +9,9 @@ import NoemaShell.FactStore
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
 
     noema-ts roundtrip EXPORT    decode, check the references, re-encode: the bytes must be identical
-    noema-ts census EXPORT       the census: every node kind classified, every refusal with its location
+    noema-ts census EXPORT PROJECT
+                                 the census: every node classified by the layer-3 verdict, every refusal with its
+                                 JavaScript name and location
     noema-ts numbers FIXTURE     the JavaScript number and string fixture checked against the kernel's binary64 model
     noema-ts js-census EXPORT PROJECT OUT.tsv
                                  the JavaScript layer-3 census of the checked program; the l2.up rows go to OUT.tsv
@@ -22,17 +24,20 @@ Both exit 1 when the export is not canonical or not well formed.
 open TypeScriptPlugin.Export TypeScriptPlugin.Census
 open TypeScriptPlugin.JsTree TypeScriptPlugin.JsTranslate TypeScriptPlugin.JsCensus TypeScriptPlugin.JsAgree
 
+/-- A decoded export as a tree, with the source text of each file read from the project directory. -/
+def treeOf (d : Doc) (projectDir : String) : IO Tree := do
+  let mut srcs : Array (Array UInt16) := #[]
+  for f in d.files do
+    let s ← IO.FS.readFile (projectDir ++ "/" ++ unitsStr f.path)
+    srcs := srcs.push (utf16Units s)
+  return { Tree.ofDoc d with srcs := srcs }
+
 /-- The checked program as a tree, with the source text of each file read from the project directory. -/
 def loadTree (exportPath projectDir : String) : IO (Except String Tree) := do
   let text ← IO.FS.readFile exportPath
   match decode text with
   | .error e => return .error e
-  | .ok d =>
-    let mut srcs : Array (Array UInt16) := #[]
-    for f in d.files do
-      let s ← IO.FS.readFile (projectDir ++ "/" ++ unitsStr f.path)
-      srcs := srcs.push (utf16Units s)
-    return .ok { Tree.ofDoc d with srcs := srcs }
+  | .ok d => return .ok (← treeOf d projectDir)
 
 /-- The definitions that do not have their declared type under the program: named, or none. -/
 def untyped (P : Noema.Program) (defs : List (Noema.DefId × Noema.DefDecl)) : List String :=
@@ -132,7 +137,7 @@ def main (args : List String) : IO UInt32 := do
         else
           IO.eprintln "ROUNDTRIP-FAIL re-encoding differs from the input"
           pure 1
-  | ["census", path] =>
+  | ["census", path, proj] =>
     match ← loadDoc path with
     | .error e =>
       IO.eprintln s!"CENSUS-FAIL decode: {e}"
@@ -143,7 +148,10 @@ def main (args : List String) : IO UInt32 := do
         for p in problems do IO.eprintln s!"CHECK {p}"
         pure 1
       else
-        for l in report path d do IO.println l
+        let t ← treeOf d proj
+        let vmap := verdictMap t (run t)
+        let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
+        for l in TypeScriptPlugin.Census.report path d verdictOf do IO.println l
         pure 0
   | ["numbers", path] =>
     let text ← IO.FS.readFile path
@@ -164,7 +172,7 @@ def main (args : List String) : IO UInt32 := do
       let rows := r.rows
       let defs := defsOf r
       let P := program defs
-      for l in report exp t rows do IO.println l
+      for l in TypeScriptPlugin.JsCensus.report exp t rows (verdictMap t r) do IO.println l
       for l in untyped P defs do IO.println l
       IO.FS.writeFile out (String.join (upRows rows |>.map (· ++ "
 ")))
@@ -201,5 +209,5 @@ def main (args : List String) : IO UInt32 := do
   | "query-l2" :: r => TsQueryCmd.run r true
   | "query-facts" :: r => TsQueryCmd.run r false
   | _ =>
-    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | js-literals NODE.tsv"
+    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | js-literals NODE.tsv"
     pure 2

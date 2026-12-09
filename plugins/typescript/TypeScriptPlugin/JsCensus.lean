@@ -34,7 +34,7 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
       else none
     | [] => none
   -- `import(specifier)`: loading a module is host-defined (the host answers, not the program), so it is refused by name;
-  -- a computed specifier is the open case. The keyword itself is named with the call (see `censusName`).
+  -- a computed specifier is the open case. The keyword itself is named with the call (see `permanentName`).
   | "ImportKeyword" =>
     match t.node? n.parent with
     | some call =>
@@ -93,22 +93,6 @@ def coveredKinds : List String :=
    -- module structure: the module records of `JsModules` resolve these (an import or export of a value)
    "ImportDeclaration", "ImportClause", "NamedImports", "ImportSpecifier", "NamespaceImport", "ExportDeclaration",
    "NamedExports", "ExportSpecifier", "NamespaceExport", "ExportKeyword", "DefaultKeyword", "ExportAssignment"]
-
-/-- The census name of a node: a refusal, a todo, or `none` for lexical and erased syntax. -/
-def censusName (t : Tree) (n : NodeRec) : Option String :=
-  match permanentName t n with
-  | some name => some name
-  | none =>
-    if n.kind == "ImportKeyword" then none  -- named by its call or by `import.meta` (see `permanentName`)
-    else if n.kind == "RegularExpressionLiteral" then some "js.refused.regexp"
-    else if n.kind == "Decorator" then some "js.refused.decorator"
-    else if n.kind == "ExpressionWithTypeArguments" && (t.children n.id).any (fun c => c.kind == "Identifier" && t.symName c.sym == "HTMLElement") then
-      some "js.refused.host-subclass"
-    else
-      match classOf n.kind with
-      | .lexical => none
-      | .erased => none
-      | _ => if coveredKinds.contains n.kind then none else some (todoOf n.kind)
 
 /-- A construct of the checked program: a named function or class declaration at the top level or in a namespace. -/
 structure Construct where
@@ -229,21 +213,6 @@ def countsSorted (xs : List String) : List (String × Nat) :=
   let pairs := names.map fun k => (k, xs.countP (· == k))
   (pairs.toArray.qsort fun (a b : String × Nat) => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList
 
-/-- The census report: node names, then one line per construct, and the coverage. -/
-def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal DefDecl)) : List String :=
-  let names := t.nodes.toList.filterMap (censusName t)
-  let nodeLines := (countsSorted names).map fun (p : String × Nat) => s!"NAME {p.2} {p.1}"
-  let translated := rows.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)
-  let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => none | .error e => some (e.name))
-  let fnCount := (rows.filter (fun (p : Construct × Except Refusal DefDecl) => p.1.node.kind == "FunctionDeclaration")).length
-  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fnCount} translated={translated.length} refused={refused.length}"
-  let stop := (countsSorted refused).map fun (p : String × Nat) => s!"STOP {p.2} {p.1}"
-  let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>
-    match p.2 with
-    | .ok _ => s!"TRANSLATED {p.1.key}"
-    | .error e => s!"REFUSED {p.1.key} {e.name} at {t.fileName p.1.node.file}:{(t.node? e.node).map (·.line) |>.getD 0}:{(t.node? e.node).map (·.col) |>.getD 0}"
-  [head] ++ nodeLines ++ stop ++ perConstruct
-
 /-- The subtree of a node, one line per node: indentation, kind, the name of its symbol and its literal value. -/
 def dumpF : Nat → Tree → Nat → Nat → List String
   | 0, _, _, _ => []
@@ -270,6 +239,8 @@ def locate (t : Tree) (id : Nat) : String :=
 structure Run where
   rows : List (Construct × Except Refusal DefDecl)
   consts : List (DefId × DefDecl)
+  /-- every module constant (a declaration node) with its outcome, refused or translated -/
+  constRows : List (NodeRec × Except Refusal Unit)
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
 def run (t : Tree) : Run :=
@@ -282,7 +253,8 @@ def run (t : Tree) : Run :=
     match p.2.2 with
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
-  { rows := fixpoint t (constructs t) infos, consts := defs }
+  { rows := fixpoint t (constructs t) infos, consts := defs,
+    constRows := cr.map fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
 /-- The translated definitions of a run, by definition id. -/
 def defsOf (r : Run) : List (DefId × DefDecl) :=
@@ -290,6 +262,141 @@ def defsOf (r : Run) : List (DefId × DefDecl) :=
     match p.2 with
     | .ok d => some (defId p.1.key, d)
     | .error _ => none
+
+/-- The layer-3 outcome of a construct or a module constant: translated, or refused with its name and the location of
+the refusal. -/
+def outcome {α : Type} (t : Tree) : Except Refusal α → Verdict
+  | .ok _ => { cls := .translated }
+  | .error e => { cls := .refused, name := e.name, loc := locate t e.node }
+
+/-- The text of a node starts with the given string (the source units of its file). -/
+def textStarts (t : Tree) (n : NodeRec) (prefix_ : String) : Bool :=
+  match t.srcs[n.file - 1]? with
+  | some src =>
+    let cs := prefix_.toList.map fun (c : Char) => UInt16.ofNat c.toNat
+    (List.range cs.length).all fun i => src[n.start + i]? == cs[i]?
+  | none => false
+
+/-- The import or export declaration that contains an alias. -/
+def declOf (t : Tree) (a : NodeRec) : Option NodeRec :=
+  let rec up : Nat → Nat → Option NodeRec
+    | 0, _ => none
+    | fuel + 1, id =>
+      match t.node? id with
+      | some n => if n.kind == "ImportDeclaration" || n.kind == "ExportDeclaration" then some n else up fuel n.parent
+      | none => none
+  up 6 a.parent
+
+/-- Whether the project declares one of the names as an interface or a type alias. -/
+def declaresType (t : Tree) (names : List String) : Bool :=
+  t.nodes.any fun d =>
+    (d.kind == "InterfaceDeclaration" || d.kind == "TypeAliasDeclaration") &&
+      ((t.nameSym? d.id).map (t.symName ·)).any (names.contains ·)
+
+/-- The verdict of an alias (an import or export specifier, a namespace import or export, a default import): the binding
+it resolves to (`JsModules.resolveAlias`) is linked, or it is refused by its module refusal name. -/
+def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
+  match JsModules.resolveAlias t (t.nodes.size + 1) a with
+  | .decl _ => { cls := .translated }
+  | .ns _ => { cls := .translated }
+  | r =>
+    -- a name with no value binding is type-only when the statement says `import type` / `export type` or the name is an
+    -- interface or a type alias of the project: TypeScript erases it, and a value use would not have checked
+    let typeOnly := (declOf t a).any fun d => textStarts t d "import type" || textStarts t d "export type"
+    if typeOnly || (textStarts t a "type " || declaresType t (idents t a.id)) && r == .missing then
+      { cls := .erased }
+    else match r with
+      | .external => { cls := .refused, name := "js.refused.external-module", loc := locate t a.id }
+      | _ => { cls := .refused, name := "js.refused.unresolved-import", loc := locate t a.id }
+
+/-- The first refused alias below a node, in source order: a module record that does not link. -/
+def refusedAlias (t : Tree) : Nat → Nat → Option Verdict
+  | 0, _ => none
+  | fuel + 1, id =>
+    (t.children id).findSome? fun c =>
+      if JsModules.isAlias c.kind then
+        let v := aliasVerdict t c
+        if v.cls == .refused then some v else none
+      else refusedAlias t fuel c.id
+
+/-- The module structure: a module record (WG-6619) links, or is refused by its module refusal name. `none` for a node
+that is not module structure. -/
+def moduleVerdict (t : Tree) (n : NodeRec) : Option Verdict :=
+  let linked : Verdict := { cls := .translated }
+  if JsModules.isAlias n.kind then some (aliasVerdict t n)
+  else if n.kind == "ImportDeclaration" || n.kind == "ExportDeclaration" || n.kind == "NamedImports" || n.kind == "NamedExports" then
+    some ((refusedAlias t (t.nodes.size + 1) n.id).getD linked)
+  else if n.kind == "ExportAssignment" then
+    some (match permanentName t n with
+      | some nm => { cls := .refused, name := nm, loc := locate t n.id }
+      | none => linked)
+  else if n.kind == "ImportEqualsDeclaration" then some { cls := .refused, name := "js.refused.import-equals", loc := locate t n.id }
+  else if n.kind == "ExternalModuleReference" then some { cls := .refused, name := "js.refused.external-module", loc := locate t n.id }
+  else if n.kind == "ExportKeyword" || n.kind == "DefaultKeyword" then some linked
+  else none
+
+/-- The refusal of a runtime node that no construct or module constant contains: a module-level statement or binding
+that layer 3 does not translate, or a kind outside the increment. -/
+def leftoverVerdict (t : Tree) (n : NodeRec) : Verdict :=
+  let name :=
+    match permanentName t n with
+    | some nm => nm
+    | none =>
+      if n.kind == "Decorator" then "js.refused.decorator"
+      else if n.kind == "RegularExpressionLiteral" then "js.refused.regexp"
+      else if n.kind == "VariableDeclaration" then "js.refused.module-binding"
+      else if coveredKinds.contains n.kind then "js.refused.module-statement"
+      else todoOf n.kind
+  { cls := .refused, name := name, loc := locate t n.id }
+
+/-- The construct or module constant that contains a node (the nearest one, walking up through the parents). -/
+def ownerOf (t : Tree) (owners : Std.HashMap Nat Verdict) : Nat → Nat → Option Verdict
+  | 0, _ => none
+  | fuel + 1, id =>
+    match owners.get? id with
+    | some v => some v
+    | none =>
+      match t.node? id with
+      | some p => if p.parent == 0 || p.parent == id then none else ownerOf t owners fuel p.parent
+      | none => none
+
+/-- The verdict of every node of the checked program: the one classification both censuses report. A lexical or erased
+node keeps its syntax class; a runtime node takes the layer-3 outcome of the construct or module constant that contains
+it, else its module record, else it is a leftover (named). -/
+def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
+  let owners : Std.HashMap Nat Verdict :=
+    r.constRows.foldl (fun (m : Std.HashMap Nat Verdict) (p : NodeRec × Except Refusal Unit) => m.insert p.1.id (outcome t p.2))
+      (r.rows.foldl (fun (m : Std.HashMap Nat Verdict) (p : Construct × Except Refusal DefDecl) =>
+        m.insert p.1.node.id (outcome t p.2)) {})
+  t.nodes.foldl (fun (m : Std.HashMap Nat Verdict) (n : NodeRec) =>
+    let parentKind := ((t.node? n.parent).map (·.kind)).getD ""
+    let v : Verdict :=
+      match synIn parentKind n.kind with
+      | .lexical => { cls := .lexical }
+      | .erased => { cls := .erased }
+      | .runtime =>
+        match ownerOf t owners t.nodes.size n.id with
+        | some v => v
+        | none => (moduleVerdict t n).getD (leftoverVerdict t n)
+    m.insert n.id v) {}
+
+/-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
+def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal DefDecl)) (vmap : Std.HashMap Nat Verdict) : List String :=
+  let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
+  let refusedNames := t.nodes.toList.filterMap fun n => if (verdictOf n).cls == .refused then some (verdictOf n).name else none
+  let nodeLines := (countsSorted refusedNames).map fun (p : String × Nat) => s!"NAME {p.2} {p.1}"
+  let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
+  let translated := rows.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)
+  let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => none | .error e => some (e.name))
+  let fnCount := (rows.filter (fun (p : Construct × Except Refusal DefDecl) => p.1.node.kind == "FunctionDeclaration")).length
+  let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fnCount} translated={translated.length} refused={refused.length}"
+  let classes := s!"NODES translated={nodeCls .translated} refused={nodeCls .refused} erased={nodeCls .erased} lexical={nodeCls .lexical}"
+  let stop := (countsSorted refused).map fun (p : String × Nat) => s!"STOP {p.2} {p.1}"
+  let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>
+    match p.2 with
+    | .ok _ => s!"TRANSLATED {p.1.key}"
+    | .error e => s!"REFUSED {p.1.key} {e.name} at {t.fileName p.1.node.file}:{(t.node? e.node).map (·.line) |>.getD 0}:{(t.node? e.node).map (·.col) |>.getD 0}"
+  [head, classes] ++ nodeLines ++ stop ++ perConstruct
 
 /-- The `l2.up` rows: `l2.up` id, key, `defined` or `refused`, the rule, and the definition or the refusal name. -/
 def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=

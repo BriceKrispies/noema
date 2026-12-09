@@ -46,6 +46,16 @@ its integer division truncates 90 * 75 / 100 to 67.
 
 Every refusal is named `js.refused.<name>` and counted by the census (`noema-ts js-census`): `STOP` counts the first
 refusal of each construct (a top-level or namespace function or a class), `REFUSED` lists them with their location.
+
+The TypeScript census (`noema-ts census EXPORT PROJECT`, WG-6618) takes its verdicts from this layer, so there is one
+source of truth: a runtime node inside a translated function or module constant is `translated`; a runtime node inside a
+refused one carries that construct's refusal name and the location layer 3 gives; module structure is classed by the
+module records (`alias` refusals such as `external-module` and `unresolved-import`, otherwise linked). A module-level
+statement or `let` that no construct or constant contains is `module-statement` or `module-binding`.
+
+Type-only syntax is erased wherever it occurs (WG-6618): parenthesized types, type arguments, `void` in a type, the
+non-null `x!` and the definite-assignment `let y!: T`. A `void` expression and a logical not are runtime operators and
+are not erased. The fixtures are `plugins/typescript/fixtures/erasure` (agreement cases in its `cases.tsv`).
 A refusal is either permanent by decision (the owner-level ones) or the next coverage work.
 
 Permanent (owner-level): `eval`, `function-ctor`, `with`, `locale`, `gc-observable`, `shared-memory`, `date-parse`
@@ -86,7 +96,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `prototype-property` | a name on `Object.prototype` or a string or array builtin used as data |
 | `rest-parameter`, `rest-pattern`, `spread-element`, `spread-assignment` | rest and spread beyond arrays and records of values |
 | `computed-property-name`, `object-key` | object keys beyond names and canonical indexes |
-| `exclamation-token`, `increment`, `loose-equality`, `string-compare` | operators beyond the models (`!` definite assignment, `x++` in an expression, `==` beyond `== null`, `<` on strings) |
+| `increment`, `loose-equality`, `string-compare` | operators beyond the models (`x++` in an expression, `==` beyond `== null`, `<` on strings); the definite-assignment `!` is type-only and erased (WG-6618) |
 | `promise-interleave` | `Promise.all` and other interleavings of promise jobs (only the sequential `await` is modelled) |
 | `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |

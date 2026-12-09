@@ -3,7 +3,7 @@
 #   TSLIB=<dir of the pinned typescript lib> scripts/ts-coverage.sh OUT [--record]
 # OUT must not exist. Steps, every program under the sandbox (8 GB cap, wall limit):
 #   1. the checker export of the project (plugins/typescript/export/tsexport.cjs)
-#   2. the TypeScript census (noema-ts census): node kinds by class, refusals by name
+#   2. the TypeScript census (noema-ts census): node kinds by class, refusals by the layer-3 name
 #   3. the JavaScript layer-3 census (noema-ts js-census): functions translated / refused, refusals by name
 #   4. agreement: tsc build of the project, Node on its CASES (fresh), then js-agree of
 #      the translated definitions against that fresh Node output. --record copies the fresh Node output over the
@@ -31,7 +31,7 @@ quiet() { tr -d '\r' | { grep -v '^EXIT' || true; }; }
 
 WP="$(cygpath -m "$(cd "$PROJECT" && pwd)")"
 node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$(win plugins/typescript/export)" --grant-r "$TSLIB" --grant-w "$(win "$OUT")"   --mem 8000000000 --cpu 600000 --wall 300000 -- --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/export/tsexport.cjs)"   --tslib "$TSLIB" --project "$(win "$PROJECT/tsconfig.json")" --out "$(win "$OUT/web.tsx1")" > "$OUT/export.txt"
-bash $S noema-ts --ro "$OUT" --ro "$PROJECT" -- census "$WO/web.tsx1" | quiet > "$OUT/census.txt"
+bash $S noema-ts --ro "$OUT" --ro "$PROJECT" -- census "$WO/web.tsx1" "$WP" | quiet > "$OUT/census.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- js-census "$WO/web.tsx1" "$WP" "$WO/up.tsv" | quiet > "$OUT/js-census.txt"
 
 mkdir -p "$OUT/webdist"
@@ -46,14 +46,14 @@ bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --ro "$(dirname "$CASES")" -- js-ag
   "$(cygpath -m "$(cd "$(dirname "$CASES")" && pwd)")/$(basename "$CASES")" "$WO/web.node.fresh.tsv" | quiet > "$OUT/agree.txt"
 
 ts_ref=$(grep -c '^REFUSED' "$OUT/census.txt" || true)
-ts_kinds=$(grep -c '^KIND .* refused ' "$OUT/census.txt" || true)
-ts_mod=$(awk '$1=="KIND" && $4=="module" {s+=$3} END {print s+0}' "$OUT/census.txt")
+ts_kinds=$(awk '$1=="KIND" && $NF ~ /^refused=[1-9]/ {n++} END {print n+0}' "$OUT/census.txt")
+ts_tr=$(awk '$1=="CLASS" && $2=="translated" {print $3}' "$OUT/census.txt")
 js_head=$(grep '^CENSUS' "$OUT/js-census.txt" | sed 's/.* functions=/functions=/')
 js_names=$(grep -c '^NAME ' "$OUT/js-census.txt" || true)
 {
   echo "SCOREBOARD $(git rev-parse --short HEAD) $PROJECT"
   echo "  export: $(tail -1 "$OUT/export.txt"); tsc: $(grep -c 'error TS' "$OUT/tsc.txt" || true) errors"
-  echo "  ts census: refused nodes $ts_ref, refused kinds $ts_kinds, module-class nodes $ts_mod"
+  echo "  ts census: translated nodes $ts_tr, refused nodes $ts_ref, kinds with a refused node $ts_kinds"
   echo "  js census: $js_head, distinct refusal names (NAME) $js_names, STOP names $(grep -c '^STOP ' "$OUT/js-census.txt" || true)"
   echo "  agreement: $(tail -1 "$OUT/agree.txt")"
   echo "  $nodecmp"
