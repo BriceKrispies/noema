@@ -176,8 +176,10 @@ structure LoopCtx where
   isSwitch : Bool := false
   /-- A protocol loop (`for...of` over an iterable): a jump out of it must close its iterator, which a labelled jump past it cannot. -/
   closes : Bool := false
+  /-- A `break` of this loop from inside a `try` with a `finally` block: the block runs first (WG-6639). -/
+  brkK : Option (Env → TM Expr) := none
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false, false⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false, false, none⟩⟩
 
 structure Ctx where
   t : Tree
@@ -210,6 +212,9 @@ structure Ctx where
   gen : Bool := false
   /-- The iterators (symbols) of the enclosing protocol loops (`for-of` over an iterable), innermost first: a `return` closes them. -/
   closers : List Nat := []
+  /-- Inside a `try` with a `finally` block (WG-6639): a `return` runs the block first. The number of iterator closers of the
+  enclosing context, then the exit that takes the environment, the symbol that holds the returned value and the node. -/
+  retHook : Option (Nat × (Env → Nat → Nat → TM Expr)) := none
 
 /-- A loop's context: `break` goes to `brk` and `continue` to `cont`, named by the label of the statement (`nextLabel`,
 which the loop then clears for its own body). -/
@@ -1492,6 +1497,12 @@ def jumpTo (env : Env) (j : Join) (extraArgs : List Expr) (node : Nat) : TM Expr
     if args.isEmpty then args := [undefV]
     return appChain (.var fi) args
 
+/-- `break` out of the loop `l`: a `finally` block between the `break` and the loop runs first. -/
+def leaveLoop (l : LoopCtx) (env : Env) (node : Nat) : TM Expr :=
+  match l.brkK with
+  | some f => f env
+  | none => jumpTo env l.brk [] node
+
 /-- The carried variables of a statement: the symbols it assigns that are bound in `env`. -/
 def carriedOf (env : Env) (syms : List Nat) : List Nat :=
   (syms.filter fun s => (lookupVar env s).isSome).eraseDups
@@ -1780,6 +1791,14 @@ def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → T
     markHeap
     markThrows
     checkThenRes c env (libApp3 "js.heap.itClose" (.var i) (boolLit false) hv) node fun envC => closeAll c envC rest node k
+
+/-- A `return` whose value is bound at `retSym`: the iterators of the protocol loops inside the innermost `try` with a `finally`
+are closed, then that block runs (`retHook`), or, outside such a statement, all the iterators are closed and the function
+answers. -/
+def retFinish (c : Ctx) (env : Env) (retSym node : Nat) : TM Expr :=
+  match c.retHook with
+  | none => closeAll c env c.closers node fun env2 => do finish c env2 (← slotE env2 retSym node)
+  | some (depth, h) => closeAll c env (c.closers.take (c.closers.length - depth)) node fun env2 => h env2 retSym node
 
 /-- The value bound at `srcSym` (an iterable) read through the iteration protocol into the array value the pattern `pat`
 takes its elements from: all the values when the pattern has a rest element, otherwise as many as it has positions (the
@@ -2302,7 +2321,7 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
                 | _ => refuse "js.refused.parameter-shape" p.id
               let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
               let envIn : Env := psyms2.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) env
-              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false, heap := false, gen := false, closers := [], readHeap := c.heap || c.readHeap }
+              let c' := { c with pure := true, eff := [], loops := [], catchT := none, retHook := none, isAsync := false, heap := false, gen := false, closers := [], readHeap := c.heap || c.readHeap }
               let saved ← get
               set ({} : Flags)
               let body ←
@@ -3264,14 +3283,16 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
-        if s.kind == "ReturnStatement" && !c.closers.isEmpty then
-          -- a `return` out of protocol loops closes their iterators first, after its value is computed
+        if s.kind == "ReturnStatement" && (!c.closers.isEmpty || c.retHook.isSome) then
+          -- a `return` out of protocol loops closes their iterators first, after its value is computed; inside a `try` with a
+          -- `finally` block, that block runs before the function answers (WG-6639)
           let retSym := 8500000 + s.id
           match valueKids t s.id with
-          | [] => closeAll c env c.closers s.id fun env1 => finish c env1 undefV
+          | [] => do
+            let body ← retFinish c ((retSym, Sh.val) :: env) retSym s.id
+            return .letE undefV body
           | e :: _ =>
-            effExpr fuel c env e.id retSym fun env1 => closeAll c env1 c.closers s.id fun env2 => do
-              finish c env2 (← slotE env2 retSym s.id)
+            effExpr fuel c env e.id retSym fun env1 => retFinish c env1 retSym s.id
         else
         match s.kind with
         | "ReturnStatement" =>
@@ -3323,7 +3344,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "BreakStatement" =>
           if (t.children s.id).isEmpty then
             match c.loops.find? (fun l => !l.isBlock) with
-            | some l => jumpTo env l.brk [] s.id
+            | some l => leaveLoop l env s.id
             | none => refuse "js.refused.break-outside-loop" s.id
           else
             -- `break L` leaves the innermost enclosing loop labelled `L`
@@ -3332,7 +3353,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
               match c.loops.find? (fun l => l.name == t.nameOf lab && l.name != "") with
               | some l =>
                 if (c.loops.takeWhile (fun x => x.name != l.name)).any (·.closes) then refuse "js.refused.iterator-close-labelled" s.id
-                else jumpTo env l.brk [] s.id
+                else leaveLoop l env s.id
               | none => refuse "js.refused.labelled-break" s.id
             | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
@@ -3876,16 +3897,16 @@ def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
   termination_by structural fuel
 /-- `try { A } [catch (e) { B }] finally { F }` (ECMA-262 14.15.3). The finally block runs after the try (or catch) block
 completes normally, and after a throw that leaves it: a throw is then propagated again (to the enclosing handler, or out
-of the function). A `return`, `break` or `continue` anywhere in the statement is refused by name: its completion would
-have to pass through the finally block. -/
+of the function). A `return`, `break` or `continue` inside the try or catch block runs the finally block first (a copy of
+it at that statement, in the context outside the statement), and then goes on to where it was going; an abrupt completion of
+the finally block itself replaces whatever was pending, since the pending completion is only continued when the block ends
+normally (WG-6639). -/
 def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
         if c.pure then refuse "js.refused.callback-effect" s.id
-        else if (descendants t s.id).any (fun d => d.kind == "ReturnStatement" || d.kind == "BreakStatement" || d.kind == "ContinueStatement") then
-          refuse "js.refused.finally-abrupt" s.id
         else
           let parts : Option (NodeRec × Option NodeRec × NodeRec) :=
             match valueKids t s.id with
@@ -3913,7 +3934,15 @@ def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
                   let some (pj, _) := lookupVar e' (rethrowSym + 1) | refuse "js.refused.internal-carried" s.id
                   throwPath c e' (throwV (.var pj)) s.id))
               let envRj : Env := (rethrowSym, Sh.val) :: envFin
-              let inner : Ctx := { c with catchT := some rethJ }
+              -- a `return`, `break` or `continue` inside runs a copy of the finally block, then continues as it would have
+              let finInline (envX : Env) (kk : Env → TM Expr) : TM Expr := stmts fuel c envX fL kk
+              let wrapped : List LoopCtx := c.loops.map fun l =>
+                { l with brkK := some (fun envX => finInline envX (fun e' => leaveLoop l e' s.id)),
+                         cont := fun envX => finInline envX l.cont }
+              let hook : Nat × (Env → Nat → Nat → TM Expr) :=
+                (c.closers.length, fun envX retSym node => finInline envX (fun e' => retFinish c e' retSym node))
+              let cw : Ctx := { c with loops := wrapped, retHook := some hook }
+              let inner : Ctx := { cw with catchT := some rethJ }
               match catchC? with
               | none =>
                 let tryE ← stmts fuel inner envRj tryL (fun e' => jumpTo e' finJ [] s.id)
@@ -3932,7 +3961,7 @@ def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
                 let (hfn, hj) ← mkJoin c envRj hsym mj [(eSym, Sh.val)] (fun _ envH =>
                   genGuard inner envH s.id (stmts fuel inner envH catchL (fun e' => jumpTo e' finJ [] s.id)))
                 let envH0 : Env := (hsym, Sh.val) :: envRj
-                let tryE ← stmts fuel { c with catchT := some hj } envH0 tryL (fun e' => jumpTo e' finJ [] s.id)
+                let tryE ← stmts fuel { cw with catchT := some hj } envH0 tryL (fun e' => jumpTo e' finJ [] s.id)
                 return .letE finFn (.letE rethFn (.letE hfn tryE))
   termination_by structural fuel
 
@@ -5063,7 +5092,7 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   -- a function that threads the heap takes it as its last parameter
   let env : Env := if c.heap then (heapSym, Sh.heap) :: (0, Sh.val) :: env0 else env0
-  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id, gen := isGen, closers := [] }
+  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id, gen := isGen, closers := [], retHook := none }
   if c.heap then markHeap
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
@@ -5103,7 +5132,7 @@ def translateStaticField (c : Ctx) (cls : JsClasses.ClassInfo) (f : NodeRec) : T
   let t := c.t
   let some m := cls.members.find? (·.node.id == f.id) | refuse "js.refused.property-declaration" f.id
   let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, pure := false, muts := assignedIn t f.id }
+  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id }
   markHeap
   let ks := (valueKids t f.id).filter fun x => !x.kind.endsWith "Keyword" && !x.kind.endsWith "Token"
   let finishWith (env1 : Env) (ve : Expr) : TM Expr := do
@@ -5125,7 +5154,7 @@ def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags
   let m : TM Expr := do
     let some ci := c.cls.cellOf? d.id | refuse "js.refused.module-binding" d.id
     let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, pure := false, muts := assignedIn t d.id }
+    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t d.id }
     markHeap
     match valueKids t d.id with
     | [_, ini] =>
@@ -5157,7 +5186,7 @@ def translateModuleStmt (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Fla
   let t := c.t
   let m : TM Expr := do
     let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, pure := false, muts := assignedIn t s.id }
+    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t s.id }
     markHeap
     bindCells c' env s.id fun env0 => stmts (fuelOf t) c' env0 [s] (fun envE => finish c' envE undefV)
   match m.run {} with
@@ -5211,7 +5240,7 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let psyms := closureEnvSym :: psyms0
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let env : Env := (heapSym, Sh.heap) :: (0, Sh.val) :: env0
-  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, pure := false, muts := assignedIn t f.id }
+  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id }
   markHeap
   let caps := capsOf t f
   -- the captured values are read from the array, in the order the closure was made with
