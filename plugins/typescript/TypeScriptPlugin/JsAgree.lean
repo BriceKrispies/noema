@@ -166,6 +166,72 @@ def renderF : Nat → Value → String
 /-- A `js.Value` in the textual form (nesting beyond 1000 levels renders as `?`). -/
 def renderValue (v : Value) : String := renderF 1000 v
 
+/-! ### Objects of the heap -/
+
+/-- The canonical array index a key names, if it names one. -/
+def indexOfText (cs : List Char) : Option Nat :=
+  if cs.isEmpty || cs.length > 10 || (cs.length > 1 && cs.head? == some '0') || !cs.all Char.isDigit then none
+  else
+    let n := cs.foldl (fun acc ch => acc * 10 + (ch.toNat - 48)) 0
+    if n < 4294967295 then some n else none
+
+/-- The text of a key (the low bytes of its UTF-16 units; heap keys of the agreement are ASCII or compared by hex). -/
+def keyChars (b : ByteArray) : List Char :=
+  ((bytesUnits b.toList).map fun u => Char.ofNat u)
+
+/-- The slots of a heap object as `(key bytes, descriptor fields)`. -/
+def slotsOfObj (o : Value) : List (ByteArray × List Value) :=
+  match o with
+  | .con _ _ [_, _, _, .arr ss] =>
+    ss.toList.filterMap fun s =>
+      match s with
+      | .con _ _ [.lit (.bytes k), .con _ _ fs] => some (k, fs)
+      | _ => none
+  | _ => []
+
+/-- The own enumerable data properties of a heap object in the order of `[[OwnPropertyKeys]]`: array indices ascending,
+then the other keys in the order they were created. -/
+def enumerableOf (o : Value) : List (ByteArray × Value) :=
+  let all := (slotsOfObj o).filterMap fun (k, fs) =>
+    match fs.getD 9 default, fs.getD 4 default with
+    | .lit (.bool true), .lit (.bool false) => some (k, fs.getD 1 default)
+    | _, _ => none
+  let idx := all.filterMap fun (k, v) => (indexOfText (keyChars k)).map fun i => (i, k, v)
+  let sorted := (idx.toArray.qsort fun a b => a.1 < b.1).toList
+  sorted.map (fun (_, k, v) => (k, v)) ++ all.filter fun (k, _) => (indexOfText (keyChars k)).isNone
+
+/-- A value in the textual form, objects of the heap read through `objs` (an object as `rec`, an array as `arr`). -/
+def renderH (objs : Array Value) : Nat → Value → String
+  | 0, _ => "?"
+  | f + 1, v =>
+    match v with
+    | .con _ 13 [.lit (.int i)] =>
+      match objs[i.toNat]? with
+      | some (.con t 0 (.lit (.int cls) :: rest)) =>
+        let o : Value := .con t 0 (.lit (.int cls) :: rest)
+        if cls == 1 then
+          let n := match (slotsOfObj o).find? (fun (k, _) => keyChars k == "length".toList) with
+            | some (_, fs) => match fs.getD 1 default with
+              | .con _ 3 [.lit (.f64 bits)] => (Float.ofBits bits).toUInt64.toNat
+              | _ => 0
+            | none => 0
+          let els := (List.range n).map fun j =>
+            match (slotsOfObj o).find? (fun (k, _) => keyChars k == (toString j).toList) with
+            | some (_, fs) => renderH objs f (fs.getD 1 default)
+            | none => "?"
+          "arr:[" ++ ",".intercalate els ++ "]"
+        else
+          "rec:{" ++ ",".intercalate ((enumerableOf o).map fun (k, x) => hexBytes k ++ "=" ++ renderH objs f x) ++ "}"
+      | _ => "?"
+    | _ => renderValue v
+
+/-- The result of a call that threads the heap: the value read through the final heap. -/
+def renderResultH (objs : Array Value) (v : Value) : String :=
+  match v with
+  | .con _ 9 [.con _ 8 [.lit (.bytes n), .lit (.bytes m)]] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
+  | .con _ 9 [x] => "throw:value:" ++ renderH objs 1000 x
+  | _ => renderH objs 1000 v
+
 /-- A thrown or rejected payload: an error as `name:message`, another value as `value:<value>`. -/
 def renderThrow (x : Value) : String :=
   match x with
@@ -189,7 +255,10 @@ def renderRequest (arg : Value) : String :=
 /-- Run a configuration, answering each host request with the next answer; the output and the host log. -/
 def drive (P : Program) (c : Config) (answers : List Value) (log : List String) : String × List String :=
   match (Noema.run P 2000000 c).1 with
-  | .value v => (renderResult v, log)
+  | .value v =>
+    match v with
+    | .con t 0 [x, .con _ 0 [.arr objs]] => if t == JsHeap.resId then (renderResultH objs x, log) else (renderResult v, log)
+    | _ => (renderResult v, log)
   | .failed msg => ("fail:" ++ msg, log)
   | .stuck w => ("stuck:" ++ w, log)
   | .exhausted _ => ("fuel", log)
@@ -198,12 +267,76 @@ def drive (P : Program) (c : Config) (answers : List Value) (log : List String) 
     | a :: rest => drive P (resume k a) rest (log ++ [renderRequest arg])
     | [] => ("nohost", log ++ [renderRequest arg])
 
-/-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. -/
+/-! ### Arguments for a function that threads the heap -/
+
+def boolL (b : Bool) : Value := .lit (.bool b)
+def refTo (i : Nat) : Value := mkV 13 [.lit (.int i)]
+def numOfNat (n : Nat) : Value := mkV 3 [.lit (.f64 (Float.ofNat n).toBits)]
+def keyOfText (s : String) : ByteArray := JsNum.unitsLE (s.toList.map fun c => UInt16.ofNat c.toNat).toArray
+
+/-- A complete data property descriptor. -/
+def dataPdV (v : Value) (w e c : Bool) : Value :=
+  .con JsHeap.pdId 0 [boolL true, v, boolL true, boolL w, boolL false, mkV 0 [], boolL false, mkV 0 [], boolL true, boolL e,
+    boolL true, boolL c]
+
+def slotV (k : ByteArray) (pd : Value) : Value := .con JsHeap.slotId 0 [.lit (.bytes k), pd]
+
+def objV (cls : Int) (proto : Value) (slots : Array Value) : Value :=
+  .con JsHeap.objId 0 [.lit (.int cls), proto, boolL true, .arr slots]
+
+mutual
+/-- An argument for a function that threads the heap: the arrays and records of the argument become objects of the heap
+(the nested ones first), and the argument is the reference to the outermost. -/
+def importV : Nat → Array Value → Value → Value × Array Value
+  | 0, objs, v => (v, objs)
+  | f + 1, objs, v =>
+    match v with
+    | .con _ 5 [.arr es] =>
+      let (vals, objs1) := importList f objs es.toList
+      let idxSlots := (vals.zipIdx).map fun (x, i) => slotV (keyOfText (toString i)) (dataPdV x true true true)
+      let slots := #[slotV (keyOfText "length") (dataPdV (numOfNat vals.length) true false false)] ++ idxSlots.toArray
+      (refTo objs1.size, objs1.push (objV 1 (refTo 1) slots))
+    | .con _ 6 [.arr ps] =>
+      let (vals, objs1) := importList f objs (ps.toList.map fun p => match p with | .con _ _ [_, x] => x | other => other)
+      let keys := ps.toList.map fun p => match p with | .con _ _ [.lit (.bytes k), _] => k | _ => ByteArray.empty
+      let slots := (keys.zip vals).map fun (k, x) => slotV k (dataPdV x true true true)
+      (refTo objs1.size, objs1.push (objV 0 (refTo 0) slots.toArray))
+    | _ => (v, objs)
+def importList : Nat → Array Value → List Value → List Value × Array Value
+  | 0, objs, vs => (vs, objs)
+  | _, objs, [] => ([], objs)
+  | f + 1, objs, x :: rest =>
+    let (x', o1) := importV f objs x
+    let (rest', o2) := importList f o1 rest
+    (x' :: rest', o2)
+end
+
+/-- The objects of the heap a run starts with (`js.heap.start`). -/
+def startObjs (P : Program) : Array Value :=
+  match (Noema.run P 100000 (.eval (.ref "js.heap.start" []) [] [])).1 with
+  | .value (.con _ 0 [.arr os]) => os
+  | _ => #[]
+
+/-- The domain of the last arrow of a type. -/
+def lastDom : Ty → Option Ty
+  | .arrow d _ cod => match lastDom cod with | some x => some x | none => some d
+  | _ => none
+
+/-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
+function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
+objects of that heap. -/
 def runCall (P : Program) (key : String) (args : List Value) (answers : List Value) : String :=
-  let n := args.length
-  let target : Expr := if key.startsWith "lib:" then .ref ("js.lib." ++ dropStr key 4) [] else .ref (defId key) []
+  let dId := if key.startsWith "lib:" then "js.lib." ++ dropStr key 4 else defId key
+  let threads : Bool :=
+    match P.def? dId with
+    | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
+    | none => false
+  let (args1, objs) := if threads then importList 10000 (startObjs P) args else (args, #[])
+  let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
+  let n := argsH.length
+  let target : Expr := .ref dId []
   let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-  let (out, log) := drive P (.eval e args.reverse []) answers []
+  let (out, log) := drive P (.eval e argsH.reverse []) answers []
   if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
