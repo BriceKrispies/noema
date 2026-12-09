@@ -172,6 +172,10 @@ taking its captured values, its parameters and the heap, and called through `js.
 def closureConstructs (t : Tree) : List Construct :=
   t.nodes.toList.filterMap fun n => if isClosureNode n then some ({ key := closureKey n, node := n } : Construct) else none
 
+/-- The place of a piece of module evaluation in the evaluation order: the rank of its module and its offset. -/
+def pieceKeyOf (t : Tree) (n : NodeRec) : Option (Nat × Nat) :=
+  some ((JsModules.evalOrder t).findIdx (· == n.file), n.start)
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
   let t := c.t
@@ -195,9 +199,10 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
           if cls.usable then (translateClassCtor c cls).run {}
           else .error ⟨(if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩
       | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
-  | "VariableDeclaration" => translateCellInit c cn.node
+  | "VariableDeclaration" => translateCellInit { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
-    if moduleStmtKinds.contains k && (t.node? cn.node.parent).any (·.kind == "SourceFile") then translateModuleStmt c cn.node
+    if moduleStmtKinds.contains k && (t.node? cn.node.parent).any (·.kind == "SourceFile") then
+      translateModuleStmt { c with pieceKey := pieceKeyOf t cn.node } cn.node
     else
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
@@ -297,8 +302,8 @@ def moduleStmts (t : Tree) : List NodeRec :=
     moduleStmtKinds.contains n.kind && (t.node? n.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n
 
 /-- The pieces of module evaluation that are constructs: the initialisers of the cells and the top-level statements. -/
-def initConstructs (t : Tree) (cells : List (NodeRec × String)) : List Construct :=
-  (cells.filter fun p => (valueKids t p.1.id).length == 2).map (fun p => ({ key := p.2, node := p.1 } : Construct)) ++
+def initConstructs (t : Tree) (cells : List (NodeRec × String)) (needInit : NodeRec → Bool) : List Construct :=
+  (cells.filter fun p => needInit p.1).map (fun p => ({ key := p.2, node := p.1 } : Construct)) ++
     (moduleStmts t).map fun n => ({ key := t.fileName n.file ++ ":#stmt" ++ toString n.start, node := n } : Construct)
 
 /-- Whether a node can change state other than its own binding: it calls, constructs, assigns, increments, awaits or tags a
@@ -451,13 +456,34 @@ def run (t : Tree) : Run :=
     | .error _ => none
   let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
   let tb0 := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node))
-  let inits := initConstructs t cellDs
+  -- the temporal dead zone (ECMA-262 9.1.1.1.1): a `let` or `const` cell can be read before its declaration runs when a piece
+  -- of module evaluation that can run code (it calls, constructs, assigns, ...) precedes the declaration, or is the
+  -- declaration, in the evaluation order, in a module that reaches the cell's module through imports
+  let order := JsModules.evalOrder t
+  let rank (f : Nat) : Nat := order.findIdx (· == f)
+  let reachMap : Std.HashMap Nat (List Nat) :=
+    (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {}
+  let hasInitializer (d : NodeRec) : Bool := (valueKids t d.id).length == 2
+  let pieces : List (Nat × Nat × Nat) :=
+    ((moduleStmts t).filter (fun n => effectfulNode t n.id)).map (fun n => (rank n.file, n.start, n.file)) ++
+    (cellDs.filter fun p => hasInitializer p.1 && effectfulNode t p.1.id).map (fun p => (rank p.1.file, p.1.start, p.1.file)) ++
+    (tb0.classes.toList.filter (·.usable)).flatMap (fun cls =>
+      (cls.members.filter fun m => m.isStatic && (m.kind == .field || m.kind == .block) && effectfulNode t m.node.id).map
+        fun m => (rank m.node.file, m.node.start, m.node.file))
+  let isLetConst (d : NodeRec) : Bool := ((t.node? d.parent).map (·.flags % 4)).any (· != 0)
+  let tdzIds : List Nat := cellDs.filterMap fun p =>
+    let d := p.1
+    if isLetConst d && pieces.any (fun q =>
+        (q.1 < rank d.file || (q.1 == rank d.file && q.2.1 ≤ d.start)) && ((reachMap.get? q.2.2).getD []).contains d.file)
+    then some d.id else none
+  let inits := initConstructs t cellDs (fun d => hasInitializer d || tdzIds.contains d.id)
   let tb : JsClasses.Table :=
     { tb0 with
       cells := (cellDs.zipIdx.map fun (p, i) =>
-        ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := (valueKids t p.1.id).length == 2 } : JsClasses.CellInfo)).toArray,
+        ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := hasInitializer p.1 || tdzIds.contains p.1.id,
+           name := ((t.nameSym? p.1.id).map (t.symName ·)).getD "", tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
       inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray,
-      reach := (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {} }
+      reach := reachMap }
   let rows0 := fixpoint t (constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits) infos tb (boxedSyms t)
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
     let outcomeOf (key : String) : Except String (DefId × Nat) :=
@@ -487,8 +513,6 @@ def run (t : Tree) : Run :=
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order)
-      let order := JsModules.evalOrder t
-      let rank (f : Nat) : Nat := order.findIdx (· == f)
       let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
         cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then

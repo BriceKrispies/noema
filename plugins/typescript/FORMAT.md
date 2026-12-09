@@ -395,5 +395,12 @@ tested and measured stays a set value; one handed to a function that does not th
 * A cell whose initialiser is refused is `js.refused.module-initialiser-refused` where it is used. A refused piece of module
   evaluation that can change state (it calls, constructs, assigns, increments, awaits or tags a template) leaves the cells of
   every module its module reaches through imports unknown: a function that names one is `js.refused.module-state-unknown`.
-* Not modelled: reading a `let` or `const` before its initialiser has run (the cell reads `undefined`, where the language
-  throws a `ReferenceError`), and a `var` hoisted above its declaration.
+* Temporal dead zone (ECMA-262 9.1.1.1.1). A `let` or `const` cell that code can read before its declaration has run
+  (a piece of module evaluation that runs code precedes the declaration, or is it, in an evaluation order, in a module that
+  reaches the cell's module through imports) starts without its slot `v`; the declaration's piece defines it (`undefined`
+  for `let x;`). A read of such a cell in a function (`js.heap.cellHas`, then the value) or a write to it before that is the
+  thrown ReferenceError "Cannot access 'x' before initialization", checked where the read or write is (a `try`/`catch`
+  sees it). A read directly in a piece that follows the declaration in the evaluation order needs no check. A `var` cell
+  starts as `undefined`. Where the check cannot be placed (a compound assignment or an increment of such a cell) the
+  function is `js.refused.module-tdz-read`.
+* `pop`, `shift` and `unshift` on an array that threads the heap are `splice` (`js.heap.popF`, `shiftF`, `unshiftF`).

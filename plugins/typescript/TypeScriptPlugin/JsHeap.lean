@@ -925,6 +925,30 @@ def spliceFDef : DefDecl :=
         (failB resTy "js.refused.alias-mutation")
     | _ => failB resTy "js.refused.internal-arity")
 
+/-- `a.pop()`: the last element (`undefined` for an empty array), which `splice(-1, 1)` removes. -/
+def popFDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun src h =>
+    resCase (callN "js.heap.spliceF" [src, numVB (fofIntB (il (-1))), numVB (fofIntB (il 1)), arrVB (arrEmptyB vTy), bTrue, bTrue, h]) fun rem h2 =>
+      resB (call3 "js.heap.getElem" rem (numVB (fofIntB (il 0))) h2) h2)
+
+/-- `a.shift()`: the first element (`undefined` for an empty array), which `splice(0, 1)` removes. -/
+def shiftFDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun src h =>
+    resCase (callN "js.heap.spliceF" [src, numVB (fofIntB (il 0)), numVB (fofIntB (il 1)), arrVB (arrEmptyB vTy), bTrue, bTrue, h]) fun rem h2 =>
+      resB (call3 "js.heap.getElem" rem (numVB (fofIntB (il 0))) h2) h2)
+
+/-- `a.unshift(...items)`: `splice(0, 0, ...items)`, answering the new length. -/
+def unshiftFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src items h =>
+    resCase (callN "js.heap.spliceF" [src, numVB (fofIntB (il 0)), numVB (fofIntB (il 0)), items, bTrue, bTrue, h]) fun _ h2 =>
+      resB (call3 "js.heap.getV" src lengthKey h2) h2)
+
+/-- Whether the cell of a module binding (a reference) holds its value: a `let` or `const` cell has no slot `v` until its
+declaration has run. -/
+def cellHasDef : DefDecl :=
+  defN [vTy, heapTy] .bool (args2 fun r h =>
+    refCase r (fun id => ile (il 0) (call3 "js.heap.find" (slotsOf (objAt id h)) (strLit "v") (il 0))) bFalse)
+
 /-! ### Object spread -/
 
 def spreadSlotsDef : DefDecl :=
@@ -1005,7 +1029,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
