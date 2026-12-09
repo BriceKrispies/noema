@@ -36,3 +36,5 @@ t35	src/throws.ts:trimmed	undef
 t36	src/throws.ts:trimmed	str:0020006100200020
 t37	src/throws.ts:firstOf	arr:[]
 t38	src/throws.ts:firstOf	arr:[num:4000000000000000,num:4008000000000000]
+t39	src/throws.ts:elemOf	undef	num:0000000000000000
+t40	src/throws.ts:elemOf	arr:[num:4000000000000000]	num:0000000000000000
