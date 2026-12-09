@@ -141,14 +141,19 @@ theorem get?_setCids (new : Snapshot) (k : ObjId) :
       · simp only [he, ↓reduceIte]
         cases new.get? k' <;> simp [OMap.get?_insert, OMap.get?_erase, he]
 
-/-- The map of `new` from the map of `old`: only the changed ids are written, so the result shares every
-other node with `om`. -/
-def cmapFrom (old : Snapshot) (om : CidMap) (hom : om.Of old) (new : Snapshot) : { m : CidMap // m.Of new } :=
-  ⟨setCids new om (changedKeys old new), fun k => by
+/-- The map of `new` from the map of `old` when `new` can differ from `old` only at `ks`: only `ks` are written,
+so the result shares every other node with `om`. -/
+def cmapWith (old : Snapshot) (om : CidMap) (hom : om.Of old) (new : Snapshot) (ks : List ObjId)
+    (hks : ∀ k, k ∉ ks → old.get? k = new.get? k) : { m : CidMap // m.Of new } :=
+  ⟨setCids new om ks, fun k => by
     rw [get?_setCids]
     split
     · rfl
-    · next hk => rw [hom k, get?_eq_of_not_changed hk]⟩
+    · next hk => rw [hom k, hks k hk]⟩
+
+/-- The map of `new` from the map of `old`: only the changed ids are written (`changedKeys`). -/
+def cmapFrom (old : Snapshot) (om : CidMap) (hom : om.Of old) (new : Snapshot) : { m : CidMap // m.Of new } :=
+  cmapWith old om hom new (changedKeys old new) fun _ hk => get?_eq_of_not_changed hk
 
 /-- The map of a snapshot built from nothing (every key written). -/
 def cmapOf (s : Snapshot) : { m : CidMap // m.Of s } := cmapFrom Snapshot.empty OMap.empty CidMap.of_empty s

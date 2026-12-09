@@ -261,10 +261,59 @@ theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (auth
   rw [CidMap.cids_of (cmapFor s.revs _ snap).2]
   exact Hash.snapshotIdOfCids_eq snap
 
+/-- `newRev` when the ids at which `snap` can differ from its first parent's snapshot are known: only `touched` are
+written into the content-id map, instead of comparing the two snapshots (`newRevT_eq`). -/
+def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
+    (author message : String) (time : Nat) (summary : List (PropId × VStatus)) (touched : List ObjId)
+    (hu : ∀ p r, (parents.filter (· < s.revs.length)).head? = some p → s.revs[p]? = some r →
+      ∀ k, k ∉ touched → r.snapshot.get? k = snap.get? k) : Revision :=
+  let ps := parents.filter (· < s.revs.length)
+  let cm : { m : CidMap // m.Of snap } :=
+    match hp : ps.head? with
+    | none => cmapOf snap
+    | some p =>
+      match hr : s.revs[p]? with
+      | none => cmapOf snap
+      | some r => cmapWith r.snapshot r.cmap.get r.cmap_of snap touched (hu p r hp hr)
+  { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
+    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    info := { author, message, time, txnId := s.clock, summary } }
+
+theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String) (time : Nat)
+    (summary : List (PropId × VStatus)) (touched : List ObjId) hu :
+    s.newRevT parents snap author message time summary touched hu = s.newRev parents snap author message time summary := by
+  apply Revision.ext
+  · rfl
+  · rfl
+  · rfl
+  · rw [newRev_snapId]
+    simp only [newRevT, Revision.snapId, thunk_get_mk]
+    split
+    · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+    · split
+      · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+      · rename_i r _
+        rw [CidMap.cids_of (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2]
+        exact Hash.snapshotIdOfCids_eq snap
+  · rfl
+
+/-- `commitRev` with the ids the new snapshot can differ at (`commitRevT_eq`). -/
+def commitRevT (s : Store) (b : String) (parents : List RevId) (snap : Snapshot)
+    (author message : String) (time : Nat) (summary : List (PropId × VStatus)) (touched : List ObjId)
+    (hu : ∀ p r, (parents.filter (· < s.revs.length)).head? = some p → s.revs[p]? = some r →
+      ∀ k, k ∉ touched → r.snapshot.get? k = snap.get? k) : Store × RevId :=
+  ({ s with revs := s.revs ++ [s.newRevT parents snap author message time summary touched hu],
+             branches := setBranch s.branches b s.revs.length, clock := s.clock + 1 }, s.revs.length)
+
 def commitRev (s : Store) (b : String) (parents : List RevId) (snap : Snapshot)
     (author message : String) (time : Nat) (summary : List (PropId × VStatus)) : Store × RevId :=
   ({ s with revs := s.revs ++ [s.newRev parents snap author message time summary],
              branches := setBranch s.branches b s.revs.length, clock := s.clock + 1 }, s.revs.length)
+
+theorem commitRevT_eq (s : Store) (b : String) (parents : List RevId) (snap : Snapshot) (author message : String)
+    (time : Nat) (summary : List (PropId × VStatus)) (touched : List ObjId) hu :
+    s.commitRevT b parents snap author message time summary touched hu = s.commitRev b parents snap author message time summary := by
+  simp only [commitRevT, commitRev, newRevT_eq]
 
 /-! ## Laws of `commitRev` -/
 
