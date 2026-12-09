@@ -47,6 +47,7 @@ import Noema.Lib.Text
 import Noema.Rev.Snap
 import Noema.Txn.Op
 import Noema.Txn.Types
+import Noema.Rev.Cids
 import Noema.Rev.Store
 import Noema.Txn.Pipeline
 import Noema.Txn.Rebase
@@ -81,6 +82,9 @@ import Noema.Persist.Decode
 import Noema.Persist.Roundtrip
 import Noema.Persist.Sound
 import Noema.Persist.Ops
+import Noema.Persist.Lazy
+import Noema.Persist.Demand
+import Noema.Api.Demand
 import Noema.Backend.Host
 import Noema.Backend.Scalar
 import Noema.Backend.ConstCode
