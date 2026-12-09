@@ -1382,6 +1382,23 @@ def perIterAll (c : Ctx) (vars : List (Nat × Nat)) (incr : Env → TM Expr) : E
 def stmtList (t : Tree) (s : NodeRec) : List NodeRec :=
   if s.kind == "Block" then t.children s.id else [s]
 
+/-- The object holding the static fields of a class, when the identifier `n` of its declaration `d` is the receiver of an
+access to one of them and every static initialiser of the class has been translated (an initialiser that is refused leaves
+the value of its field unknown, so the access is refused). -/
+def staticsRefOf (c : Ctx) (n d : NodeRec) : Option Expr := do
+  let cls ← (c.cls.byNode? d.id).filter (·.usable)
+  guard (cls.staticsIdx != 0)
+  let p ← c.t.node? n.parent
+  guard (p.kind == "PropertyAccessExpression")
+  match c.t.children p.id with
+  | [o, m] =>
+    guard (o.id == n.id)
+    let key ← memberKey? c m
+    guard (cls.members.any fun x => x.isStatic && x.kind == .field && x.key == key)
+    guard (cls.members.all fun x => !x.isStatic || (x.kind != .field && x.kind != .block) || (c.callees.get? x.node.id).isSome)
+    pure (refV (intLit (cls.staticsIdx : Int)))
+  | _ => none
+
 def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
   let t := c.t
   match lookupVar env n.sym with
@@ -1398,6 +1415,10 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
       | some ci => return (.ref ci.defId [], ci.sh)
       | none =>
         if d.kind == "FunctionDeclaration" then refuse "js.refused.function-value" n.id
+        else if d.kind == "ClassDeclaration" && (staticsRefOf c n d).isSome then
+          match staticsRefOf c n d with
+          | some e => return (e, .val)
+          | none => refuse "js.refused.module-binding" n.id
         else refuse "js.refused.module-binding" n.id
     | none =>
       if let some nm := unresolvedImport c n then refuse nm n.id
@@ -1702,7 +1723,8 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               | none => refuse "js.refused.enum-member" n.id
             else
               let (oe, osh) ← expr fuel c env o.id
-              return (libApp2 "js.lib.getProp" (toVal oe osh) (strLitE (asciiUnits name)), .val)
+              -- the static fields of a class live on the heap
+              return (← propGet c env (toVal oe osh) (strLitE (asciiUnits name)), .val)
           | none =>
             if ambientName == "Math" then
               match name with
@@ -3893,6 +3915,26 @@ def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option Js
       else params.map fun p => if isRestParam t p then .array valueTy else valueTy)
   let tys := domTys ++ (if c.heap then [JsHeap.heapTy] else [])
   return { params := 0, ty := tyChain tys c.eff (retTy c), body := fnChain tys c.eff (retTy c) body }
+
+/-- The initialiser of a static field, run when the class is defined: the field of the object of the static fields takes the
+value (`undefined` without an initialiser). The definition takes the heap and answers a `js.Res`. -/
+def translateStaticField (c : Ctx) (cls : JsClasses.ClassInfo) (f : NodeRec) : TM DefDecl := do
+  let t := c.t
+  let some m := cls.members.find? (·.node.id == f.id) | refuse "js.refused.property-declaration" f.id
+  let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
+  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, pure := false, muts := assignedIn t f.id }
+  markHeap
+  let ks := (valueKids t f.id).filter fun x => !x.kind.endsWith "Keyword" && !x.kind.endsWith "Token"
+  let finishWith (env1 : Env) (ve : Expr) : TM Expr := do
+    let hv ← heapVar env1
+    return .letE (libApp4 "js.heap.defineField" (refV (intLit (cls.staticsIdx : Int))) (strLitE (asciiUnits m.key)) ve hv)
+      (.con JsHeap.resId [] 0 [undefV, .var 0])
+  let body ← match ks with
+    | [_] => finishWith env undefV
+    | [_, ini] => effVal (fuelOf t) c' env ini.id finishWith
+    | _ => refuse "js.refused.property-declaration" f.id
+  let tys := [JsHeap.heapTy]
+  return { params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }
 
 /-- The definition of a class's constructor (`new C(args)`): allocate an object whose prototype is the class prototype,
 then run the constructor chain on it; the answer is the object. -/

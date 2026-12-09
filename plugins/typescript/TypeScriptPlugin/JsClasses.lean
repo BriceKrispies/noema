@@ -29,6 +29,8 @@ open Noema TypeScriptPlugin.Export TypeScriptPlugin.JsTree TypeScriptPlugin.JsLi
 
 inductive MKind where
   | method | getter | setter | field
+  /-- A static initialisation block (`static { ... }`). -/
+  | block
   deriving BEq, Repr
 
 /-- A member of a class body that has a name. -/
@@ -61,6 +63,8 @@ structure ClassInfo where
   usable : Bool := true
   /-- The heap index of the class prototype. -/
   protoIdx : Nat := 0
+  /-- The heap index of the object holding the static fields of the class (`0`: the class has none). -/
+  staticsIdx : Nat := 0
 
 
 structure Table where
@@ -138,7 +142,9 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
         | none => (ms, ct, setUn "js.refused.property-name")
         | some nm =>
           if m.kind == "PropertyDeclaration" then
-            (ms ++ [{ node := m, kind := .field, isStatic := isStatic, key := nm, construct := "" }], ct, un)
+            -- a static field runs its initialiser when the class is defined: its construct key is `<class>#sf:<node>`
+            (ms ++ [{ node := m, kind := .field, isStatic := isStatic, key := nm,
+                      construct := if isStatic then key ++ "#sf:" ++ toString m.id else "" }], ct, un)
           else if !t.hasBody m then (ms, ct, un)   -- an abstract or overload signature declares no function
           else
             let (k, tag) := match m.kind with
@@ -146,7 +152,8 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
               | "GetAccessor" => (MKind.getter, "#g:")
               | _ => (MKind.setter, "#s:")
             (ms ++ [{ node := m, kind := k, isStatic := isStatic, key := nm, construct := key ++ tag ++ nm }], ct, un)
-    | "ClassStaticBlockDeclaration" => (ms, ct, setUn "js.refused.class-static-block")
+    | "ClassStaticBlockDeclaration" =>
+      (ms ++ [{ node := m, kind := .block, isStatic := true, key := "", construct := key ++ "#sb:" ++ toString m.id }], ct, un)
     | "IndexSignature" | "SemicolonClassElement" => (ms, ct, un)
     | _ => (ms, ct, un)) ([], none, none)
 
@@ -265,9 +272,12 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
       let (ms, next) := c.members.foldl (fun (a : List Member × Nat) (m : Member) =>
         if m.isStatic || m.kind == .field then (a.1 ++ [m], a.2)
         else (a.1 ++ [{ m with fnIdx := a.2 }], a.2 + 1)) ([], cursor + 1)
-      (acc.1 ++ [{ c with protoIdx := cursor, members := ms }], next)) ([], 2)
+      -- the object of the static fields follows the function objects of the class
+      let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
+      (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0 }],
+        if hasStatics then next + 1 else next)) ([], 2)
   let tb : Table := { classes := laid.toArray }
-  { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => c.members.map (·.key) }
+  { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
 def Table.anyUsable (tb : Table) : Bool := tb.classes.any (·.usable)
@@ -301,9 +311,22 @@ def startWith (tb : Table) : DefDecl :=
       arrPushB slotTy acc (slotB (strKey nm) pd)) emptySlots
     let protoObj := objB (il 0) parent bTrue slots
     let fnObjs := inst.map fun _ => objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots
-    protoObj :: fnObjs
+    -- the static fields exist, `undefined`, until their initialisers run (`startChain`)
+    let staticObjs : List B :=
+      if c.staticsIdx == 0 then []
+      else
+        [objB (il 0) (refVB (il objectProtoIndex)) bTrue
+          ((c.members.filter fun m => m.isStatic && m.kind == .field).foldl (fun (acc : B) (m : Member) =>
+            arrPushB slotTy acc (slotB (strKey m.key) (dataPd undefB bTrue bTrue bTrue))) emptySlots)]
+    protoObj :: fnObjs ++ staticObjs
   { params := 0, ty := heapTy
     body := (heapB (objs.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (intr.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (arrEmptyB objTy)))).run }
+
+/-- The heap a program starts with once the static initialisers have run, in the order the classes are defined and in
+source order within a class: `inits` are the definitions (heap in, `js.Res` out) of the translated ones. -/
+def startChain (inits : List DefId) : DefDecl :=
+  { params := 0, ty := heapTy
+    body := (inits.foldl (fun (acc : B) (d : DefId) => resCase (callN d [acc]) fun _ h => h) (refB "js.heap.start0")).run }
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/

@@ -147,7 +147,7 @@ def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
 constructor (`<class>#init`). -/
 def memberConstructs (tb : JsClasses.Table) : List Construct :=
   tb.classes.toList.flatMap fun cls =>
-    (cls.members.filter (·.kind != .field)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
+    (cls.members.filter (fun m => m.kind != .field || m.isStatic)).map (fun m => ({ key := m.construct, node := m.node } : Construct)) ++
       (match cls.ctor with | some ct => [({ key := cls.key ++ "#init", node := ct } : Construct)] | none => [])
 
 /-- The closures of the program (arrow functions and function expressions) as constructs: each is lifted to a definition
@@ -186,7 +186,9 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
-        let r := (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
+        let r :=
+          if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).run {}
+          else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
         match r with
         | .ok (d, fl) => if fl.host then .error ⟨"js.refused.member-host-effect", cn.node.id⟩ else .ok (d, fl)
         | .error e => .error e
@@ -379,7 +381,17 @@ def run (t : Tree) : Run :=
           | .error e => some (p.1.node.id, .error e.name)
         else none
     if !tb.anyUsable && cl.isEmpty then []
-    else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
+    else
+      -- the static initialisers that were translated, in the order the classes are defined and in source order within one
+      let inits : List DefId := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
+        cls.members.filterMap fun m =>
+          if m.isStatic && (m.kind == .field || m.kind == .block) then
+            match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
+            | some (_, .ok _) => some (defId m.construct)
+            | _ => none
+          else none
+      [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
+       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
