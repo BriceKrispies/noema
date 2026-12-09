@@ -61,7 +61,7 @@ def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin
 
 /-- Executable roots of the plugin.  Each defines `main`, so it cannot be imported beside the audit's
 own `main`; the audit does not load them.  Its completeness rule accepts exactly these. -/
-def executableModules : List Name := [`NynPlugin.Main, `NynPlugin.NmirTestMain, `NynPlugin.RenderTest, `SqlDialect.Main, `DataFormats.Main]
+def executableModules : List Name := [`NynPlugin.Main, `NynPlugin.NmirTestMain, `NynPlugin.RenderTest, `NynPlugin.Nmir3Main, `SqlDialect.Main, `DataFormats.Main]
 
 /-- Source directories audited for completeness, with the module name their files form. -/
 def sourceRoots : List (System.FilePath × Name) :=
