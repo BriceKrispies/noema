@@ -149,4 +149,14 @@ def bigB (i : Int) : B := conB valueId 14 [litB (.int i)]
 #guard runV (call3 "js.lib.arithV" (litB (.int 5)) (vnum 2.0) (vnum 10.0)) == "1024"
 #guard runV (call3 "js.lib.arithV" (litB (.int 5)) (bigB 2) (bigB 10)) == "1024n"
 
+/-! ### Array rest (`js.lib.arrRest`) -/
+
+/-- The array `[1, 2]` as a value. -/
+def arr12 : B := arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) (vnum 1.0)) (vnum 2.0))
+
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 1)))) == "1"
+#guard runV (call2 "js.lib.arrAt" (call2 "js.lib.arrRest" arr12 (litB (.int 1))) (lf 0.0)) == "2"
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 0)))) == "2"
+#guard runV (call1 "js.lib.arrLenNum" (call2 "js.lib.arrRest" arr12 (litB (.int 5)))) == "0"
+
 end TypeScriptPlugin.JsBitwiseVectors
