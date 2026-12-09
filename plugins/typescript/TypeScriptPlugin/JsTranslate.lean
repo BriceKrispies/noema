@@ -2020,6 +2020,55 @@ def tagArgs (ce : Callee) (vs : List Expr) : List Expr :=
       [(vs.drop k).foldl (fun (acc : Expr) (x : Expr) => .prim (.arrPush valueTy) [acc, x]) (.prim (.arrEmpty valueTy) [])]
   else (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
 
+/-- The tag is `String.raw` (the ambient `String`, not shadowed). -/
+def isStringRawTag (t : Tree) (env : Env) (tag : NodeRec) : Bool :=
+  tag.kind == "PropertyAccessExpression" && (match t.children tag.id with
+    | [o, m] => o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o && t.symName o.sym == "String" &&
+        t.nameOf m == "raw"
+    | _ => false)
+
+/-- The raw source units of a template part (the text between its delimiters): a head or a middle part ends with `${`,
+a tail or a template without substitutions with a backquote. -/
+def templatePartRaw (t : Tree) (l : NodeRec) : Option (Array UInt16) :=
+  let closing := if l.kind == "TemplateHead" || l.kind == "TemplateMiddle" then 2 else 1
+  match t.srcs[l.file - 1]? with
+  | some src => if l.stop ≥ l.start + 1 + closing then some (src.extract (l.start + 1) (l.stop - closing)) else none
+  | none => none
+
+/-- `String.raw` of a template: the raw text of each part with the string of each substitution between them, in source
+order (the raw strings are the source text, so `
+` stays two characters). -/
+def rawTemplate (fuel : Nat) (c : Ctx) (env : Env) (tpl n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let segs : List (Option NodeRec × Option NodeRec) :=
+          if tpl.kind == "NoSubstitutionTemplateLiteral" then [(some tpl, none)]
+          else
+            match t.children tpl.id with
+            | head :: spans => (some head, none) :: spans.map (fun sp => match t.children sp.id with
+                | [e, lit] => (some lit, some e)
+                | _ => (none, none))
+            | [] => []
+        let mut parts : List Expr := []
+        for (lit, sub) in segs do
+          match lit with
+          | none => refuse "js.refused.template-span" n.id
+          | some l =>
+            match sub with
+            | some e =>
+              let (ee, esh) ← expr fuel c env e.id
+              parts := parts ++ [toStrOf ee esh]
+            | none => pure ()
+            match templatePartRaw t l with
+            | some u => if !u.isEmpty then parts := parts ++ [strLitE u]
+            | none => refuse "js.refused.template-span" l.id
+        match parts with
+        | [] => return (strLitE #[], .str)
+        | p :: ps => return (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p, .str)
+  termination_by structural fuel
+
 /-- A tagged template `tag\`a${e}b\`` whose tag is a pure function of this file: the function is called with the strings
 of the template (the cooked text of each literal segment, as an array) and then the substitutions, in order. The
 `raw` strings are not modelled, so a tag whose body reads `.raw` is refused by name; so is a tag that throws, touches the
@@ -2031,7 +2080,8 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr �
         let t := c.t
         match valueKids t n.id with
         | [tag, tpl] =>
-          if c.heap then refuse "js.refused.tagged-template-heap" n.id
+          if isStringRawTag t env tag then rawTemplate fuel c env tpl n
+          else if c.heap then refuse "js.refused.tagged-template-heap" n.id
           else if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
           else
             match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
@@ -2891,7 +2941,8 @@ def exprTop (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
             | _ => refuse "js.refused.await-expression" id
         | "CallExpression" => callExpr fuel c env n
         | "TaggedTemplateExpression" =>
-          if c.heap then taggedTemplateHeap fuel c env n
+          if c.heap && !(match valueKids t id with | [tag, _] => isStringRawTag t env tag | _ => false) then
+            taggedTemplateHeap fuel c env n
           else
             let (e, sh) ← expr fuel c env id
             return { e := e, sh := sh, needsCheck := false }
