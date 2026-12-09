@@ -37,6 +37,14 @@ assigned local. A value that is not a reference cannot be written through (`js.r
 join points: a variable that is assigned becomes a parameter of the join (or of the loop's recursive function) that
 follows, so assignments are rebindings; `break`, `continue`, `return` and `throw` are jumps or results.
 
+Identity and classes (`TypeScriptPlugin.JsClasses`, WG-6620): a function that compares objects with `===`, `!==` or
+`Object.is` (operands the checker types as possibly objects) threads the heap, so two references are equal exactly when they
+are the same heap object. A class of the program is a table entry: its prototype and the function objects of its methods and
+accessors are fixed objects of the starting heap, `new C(args)` is the class's constructor definition, a method call is the
+property's function object applied through `js.heap.invoke`, and effects in expression position (`new`, method and accessor
+calls, `&&`, `||`, `??`, `?:` with an effect on a side) are sequenced with the heap by `effExpr`. Closures and function
+values stay refused by name (`js.refused.function-value`).
+
 Completions (D9): a `throw` is the value `js.Value.throw` returned in place of the function's result; the call sites of
 a function that may throw, and every `await`, check for it at statement level and propagate it or jump to the `catch`
 handler. Async functions (D17): `await` is the sequential case of CPS, with `prom` and `rej` promise values; the
