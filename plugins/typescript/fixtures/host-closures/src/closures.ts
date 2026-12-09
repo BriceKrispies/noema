@@ -47,3 +47,15 @@ export function eachSum(keys: string[]): number {
 export function sortedPure(xs: number[]): number[] {
   return xs.slice().sort((a, b) => a - b);
 }
+
+// a built-in's callback that makes host requests, spread into a host call
+export function fillCells(row: HTMLElement, names: string[]): number {
+  row.replaceChildren(
+    ...names.map((name) => {
+      const cell = document.createElement("td");
+      cell.textContent = name;
+      return cell;
+    }),
+  );
+  return names.length;
+}
