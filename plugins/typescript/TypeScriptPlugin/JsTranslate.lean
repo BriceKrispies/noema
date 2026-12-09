@@ -1249,6 +1249,15 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isFiniteV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
+        else if ambientName == "Object" && name == "is" then
+          match args with
+          | [a, b] =>
+            if !c.heap then refuse "js.refused.object-identity" n.id
+            else
+              let (ae, ash) ← expr fuel c env a.id
+              let (be, bsh) ← expr fuel c env b.id
+              done (libApp2 "js.heap.sameValue" (toVal ae ash) (toVal be bsh)) .bool
+          | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
         else
@@ -2058,9 +2067,30 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
       | _ => false
     | _ => false
 
+/-- Whether a function body observes the identity of objects: a strict comparison of two operands the checker types as
+possibly objects (`a === b`, `a !== b`), or `Object.is`. Such a function threads the heap, so that two references are the
+same object exactly when they are the same heap object. -/
+def needsHeapIdentity (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n =>
+    match n.kind with
+    | "BinaryExpression" =>
+      match t.children n.id with
+      | [l, op, r] =>
+        (op.kind == "EqualsEqualsEqualsToken" || op.kind == "ExclamationEqualsEqualsToken") && t.mayBeObject l && t.mayBeObject r
+      | _ => false
+    | "CallExpression" =>
+      match t.children n.id with
+      | c :: _ =>
+        c.kind == "PropertyAccessExpression" &&
+          (match t.children c.id with
+           | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && t.symName m.sym == "is"
+           | _ => false)
+      | [] => false
+    | _ => false
+
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id } f).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id } f).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
