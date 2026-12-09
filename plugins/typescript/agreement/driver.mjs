@@ -228,7 +228,29 @@ if (mode === "call") {
 } else if (mode === "literals") {
   const out = lines(first).map((text) => text + "\t" + numberToBits(Number(text)));
   process.stdout.write(out.join("\n") + "\n");
+} else if (mode === "regex") {
+  // The RegExp corpus (WG-6621): each line `id TAB pattern TAB flags TAB op TAB input TAB arg`, hex-encoded units (see
+  // JsRegexAgree.lean). The literal is a fresh RegExp per line, so lastIndex starts at 0.
+  const out = [];
+  for (const line of lines(first)) {
+    const [id, patHex, flags, op, inHex, argHex] = line.split("\t");
+    const input = stringOfHex(inHex);
+    const arg = stringOfHex(argHex);
+    const re = new RegExp(stringOfHex(patHex), flags);
+    let v;
+    switch (op) {
+      case "test": v = re.test(input); break;
+      case "search": v = input.search(re); break;
+      case "split": v = input.split(re); break;
+      case "match": v = input.match(re); break;
+      case "replace-tpl": v = input.replace(re, arg); break;
+      case "replace-fn": v = input.replace(re, (m) => m); break;
+      default: throw new Error("unknown op " + op);
+    }
+    out.push(id + "\t" + render(v));
+  }
+  process.stdout.write(out.join("\n") + "\n");
 } else {
-  process.stderr.write("usage: driver.mjs call DIST CASES | literals FILE\n");
+  process.stderr.write("usage: driver.mjs call DIST CASES | literals FILE | regex CASES\n");
   process.exit(2);
 }
