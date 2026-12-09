@@ -1453,6 +1453,7 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
                 if ch == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
                 else if ch == UInt16.ofNat 43 then return (← toNum ae ash id, .num)
                 else if ch == UInt16.ofNat 33 then return (boolNot (← truthy ae ash), .bool)
+                else if ch == UInt16.ofNat 126 then return (libApp1 "js.lib.bitNot" (← toNum ae ash id), .num)
                 else refuse "js.refused.prefix-operator" id
               | none => refuse "js.refused.prefix-operator" id
           | _ => refuse "js.refused.prefix-operator" id
@@ -2504,6 +2505,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "ForStatement" => forStmt fuel c env s k
         | "ForOfStatement" => forOfStmt fuel c env s k
         | "WhileStatement" => whileStmt fuel c env s k
+        | "DoStatement" => doWhileStmt fuel c env s k
         | "BreakStatement" =>
           if (t.children s.id).isEmpty then
             match c.loops with
@@ -2765,6 +2767,25 @@ def whileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
         | _ => refuse "js.refused.while-shape" s.id
   termination_by structural fuel
 
+/-- `do body while (cnd)`: the body runs once, then the loop of `while (cnd) body`. The first run is translated as a
+statement of its own, so it is only the loop after it that carries the loop's variables. A `break` or `continue` anywhere
+in the body is refused (`js.refused.do-statement`): the first run is not inside a loop, so its jump targets are not
+the loop's. -/
+def doWhileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | [body, cnd] =>
+          if (descendants t s.id).any (fun d => d.kind == "BreakStatement" || d.kind == "ContinueStatement") then
+            refuse "js.refused.do-statement" s.id
+          else
+            stmt fuel c env body fun envB =>
+              loopCore fuel c envB s cnd.id (fun envX kk => kk envX) (fun c' envL kk => stmt fuel c' envL body kk) [] k
+        | _ => refuse "js.refused.do-statement" s.id
+  termination_by structural fuel
+
 /-- `for (const x of xs) body`: an index loop over the array value of `xs`. -/
 def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
@@ -2922,6 +2943,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                     if ch == some (UInt16.ofNat 45) then pure (numV (fNeg (← toNum v .val id)))
                     else if ch == some (UInt16.ofNat 43) then pure (numV (← toNum v .val id))
                     else if ch == some (UInt16.ofNat 33) then pure (boolV (boolNot (← truthy v .val)))
+                    else if ch == some (UInt16.ofNat 126) then pure (numV (libApp1 "js.lib.bitNot" (← toNum v .val id)))
                     else refuse "js.refused.prefix-operator" id
                   let body ← k ((dest, Sh.val) :: env1)
                   return .letE res body
