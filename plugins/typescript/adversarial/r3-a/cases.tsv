@@ -1,0 +1,252 @@
+r3a0000	src/classes.ts:fieldDefaultsThenCtor	num:0000000000000000
+r3a0001	src/classes.ts:fieldDefaultsThenCtor	num:3ff0000000000000
+r3a0002	src/classes.ts:fieldDefaultsThenCtor	num:c008000000000000
+r3a0003	src/classes.ts:fieldDefaultsThenCtor	num:401c000000000000
+r3a0004	src/classes.ts:fieldDefaultsThenCtor	num:4004000000000000
+r3a0005	src/classes.ts:fieldDefaultsThenCtor	num:4059000000000000
+r3a0006	src/classes.ts:paramPropertyCopies	num:0000000000000000
+r3a0007	src/classes.ts:paramPropertyCopies	num:3ff0000000000000
+r3a0008	src/classes.ts:paramPropertyCopies	num:c000000000000000
+r3a0009	src/classes.ts:paramPropertyCopies	num:4014000000000000
+r3a0010	src/classes.ts:paramPropertyCopies	num:4024000000000000
+r3a0011	src/classes.ts:paramPropertyCopies	num:400c000000000000
+r3a0012	src/classes.ts:privateNameIsolation	num:3ff0000000000000	num:4000000000000000
+r3a0013	src/classes.ts:privateNameIsolation	num:0000000000000000	num:0000000000000000
+r3a0014	src/classes.ts:privateNameIsolation	num:c008000000000000	num:401c000000000000
+r3a0015	src/classes.ts:privateNameIsolation	num:4024000000000000	num:c024000000000000
+r3a0016	src/classes.ts:privateNameIsolation	num:4010000000000000	num:4010000000000000
+r3a0017	src/classes.ts:privateNameIsolation	num:4000000000000000	num:4022000000000000
+r3a0018	src/classes.ts:staticMethodChain	num:0000000000000000
+r3a0019	src/classes.ts:staticMethodChain	num:3ff0000000000000
+r3a0020	src/classes.ts:staticMethodChain	num:bff0000000000000
+r3a0021	src/classes.ts:staticMethodChain	num:4014000000000000
+r3a0022	src/classes.ts:staticMethodChain	num:4059000000000000
+r3a0023	src/classes.ts:staticMethodChain	num:c01c000000000000
+r3a0024	src/classes.ts:getterSideEffectOrder	num:0000000000000000
+r3a0025	src/classes.ts:getterSideEffectOrder	num:3ff0000000000000
+r3a0026	src/classes.ts:getterSideEffectOrder	num:4000000000000000
+r3a0027	src/classes.ts:getterSideEffectOrder	num:4008000000000000
+r3a0028	src/classes.ts:getterSideEffectOrder	num:4014000000000000
+r3a0029	src/classes.ts:getterSideEffectOrder	num:4024000000000000
+r3a0030	src/classes.ts:setterClampsValue	num:c014000000000000
+r3a0031	src/classes.ts:setterClampsValue	num:0000000000000000
+r3a0032	src/classes.ts:setterClampsValue	num:4008000000000000
+r3a0033	src/classes.ts:setterClampsValue	num:4022000000000000
+r3a0034	src/classes.ts:setterClampsValue	num:4024000000000000
+r3a0035	src/classes.ts:setterClampsValue	num:4039000000000000
+r3a0036	src/classes.ts:subclassFieldNotYetSet	num:0000000000000000
+r3a0037	src/classes.ts:subclassFieldNotYetSet	num:3ff0000000000000
+r3a0038	src/classes.ts:subclassFieldNotYetSet	num:c010000000000000
+r3a0039	src/classes.ts:subclassFieldNotYetSet	num:4045000000000000
+r3a0040	src/classes.ts:subclassFieldNotYetSet	num:401c000000000000
+r3a0041	src/classes.ts:subclassFieldNotYetSet	num:4022000000000000
+r3a0042	src/classes.ts:superGetterAccess	num:0000000000000000
+r3a0043	src/classes.ts:superGetterAccess	num:3ff0000000000000
+r3a0044	src/classes.ts:superGetterAccess	num:4000000000000000
+r3a0045	src/classes.ts:superGetterAccess	num:c008000000000000
+r3a0046	src/classes.ts:superGetterAccess	num:4024000000000000
+r3a0047	src/classes.ts:superGetterAccess	num:408f400000000000
+r3a0048	src/classes.ts:instanceOfChain	num:0000000000000000
+r3a0049	src/classes.ts:instanceOfChain	num:3ff0000000000000
+r3a0050	src/classes.ts:instanceOfChain	num:bff0000000000000
+r3a0051	src/classes.ts:instanceOfChain	num:4014000000000000
+r3a0052	src/classes.ts:instanceOfChain	num:4000000000000000
+r3a0053	src/classes.ts:instanceOfChain	num:4022000000000000
+r3a0054	src/classes.ts:setterOnlyShadowsGetter	num:0000000000000000
+r3a0055	src/classes.ts:setterOnlyShadowsGetter	num:3ff0000000000000
+r3a0056	src/classes.ts:setterOnlyShadowsGetter	num:c000000000000000
+r3a0057	src/classes.ts:setterOnlyShadowsGetter	num:4020000000000000
+r3a0058	src/classes.ts:setterOnlyShadowsGetter	num:4040800000000000
+r3a0059	src/classes.ts:setterOnlyShadowsGetter	num:3fe0000000000000
+r3a0060	src/classes.ts:chainingReturnsThis	num:3ff0000000000000	num:3ff0000000000000
+r3a0061	src/classes.ts:chainingReturnsThis	num:0000000000000000	num:4014000000000000
+r3a0062	src/classes.ts:chainingReturnsThis	num:c000000000000000	num:4008000000000000
+r3a0063	src/classes.ts:chainingReturnsThis	num:401c000000000000	num:c010000000000000
+r3a0064	src/classes.ts:chainingReturnsThis	num:4008000000000000	num:0000000000000000
+r3a0065	src/classes.ts:chainingReturnsThis	num:4024000000000000	num:4024000000000000
+r3a0066	src/classes.ts:freshFieldPerInstance	num:0000000000000000
+r3a0067	src/classes.ts:freshFieldPerInstance	num:3ff0000000000000
+r3a0068	src/classes.ts:freshFieldPerInstance	num:c000000000000000
+r3a0069	src/classes.ts:freshFieldPerInstance	num:4008000000000000
+r3a0070	src/classes.ts:freshFieldPerInstance	num:4024000000000000
+r3a0071	src/classes.ts:freshFieldPerInstance	num:401c000000000000
+r3a0072	src/heap.ts:aliasThroughParamMutation	arr:[]
+r3a0073	src/heap.ts:aliasThroughParamMutation	arr:[num:3ff0000000000000]
+r3a0074	src/heap.ts:aliasThroughParamMutation	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+r3a0075	src/heap.ts:aliasThroughParamMutation	arr:[num:bff0000000000000,num:0000000000000000,num:4014000000000000,num:4022000000000000]
+r3a0076	src/heap.ts:aliasThroughParamMutation	arr:[num:4010000000000000,num:4010000000000000]
+r3a0077	src/heap.ts:aliasThroughParamMutation	arr:[num:0000000000000000,num:0000000000000000,num:0000000000000000,num:0000000000000000,num:0000000000000000,num:0000000000000000]
+r3a0078	src/heap.ts:returnedObjectIdentity	num:0000000000000000
+r3a0079	src/heap.ts:returnedObjectIdentity	num:3ff0000000000000
+r3a0080	src/heap.ts:returnedObjectIdentity	num:bff0000000000000
+r3a0081	src/heap.ts:returnedObjectIdentity	num:4018000000000000
+r3a0082	src/heap.ts:returnedObjectIdentity	num:4059000000000000
+r3a0083	src/heap.ts:returnedObjectIdentity	num:4004000000000000
+r3a0084	src/heap.ts:arrayOfObjectsMutation	num:0000000000000000
+r3a0085	src/heap.ts:arrayOfObjectsMutation	num:3ff0000000000000
+r3a0086	src/heap.ts:arrayOfObjectsMutation	num:4000000000000000
+r3a0087	src/heap.ts:arrayOfObjectsMutation	num:4008000000000000
+r3a0088	src/heap.ts:arrayOfObjectsMutation	num:4014000000000000
+r3a0089	src/heap.ts:arrayOfObjectsMutation	num:4020000000000000
+r3a0090	src/heap.ts:nestedRecordWrite	num:0000000000000000
+r3a0091	src/heap.ts:nestedRecordWrite	num:3ff0000000000000
+r3a0092	src/heap.ts:nestedRecordWrite	num:4000000000000000
+r3a0093	src/heap.ts:nestedRecordWrite	num:c014000000000000
+r3a0094	src/heap.ts:nestedRecordWrite	num:4024000000000000
+r3a0095	src/heap.ts:nestedRecordWrite	num:4050000000000000
+r3a0096	src/heap.ts:sameRowPushedRepeatedly	num:0000000000000000
+r3a0097	src/heap.ts:sameRowPushedRepeatedly	num:3ff0000000000000
+r3a0098	src/heap.ts:sameRowPushedRepeatedly	num:4000000000000000
+r3a0099	src/heap.ts:sameRowPushedRepeatedly	num:4008000000000000
+r3a0100	src/heap.ts:sameRowPushedRepeatedly	num:4010000000000000
+r3a0101	src/heap.ts:sameRowPushedRepeatedly	num:4020000000000000
+r3a0102	src/heap.ts:identityThroughHolder	num:0000000000000000
+r3a0103	src/heap.ts:identityThroughHolder	num:3ff0000000000000
+r3a0104	src/heap.ts:identityThroughHolder	num:c01c000000000000
+r3a0105	src/heap.ts:identityThroughHolder	num:4024000000000000
+r3a0106	src/heap.ts:identityThroughHolder	num:4008000000000000
+r3a0107	src/heap.ts:identityThroughHolder	num:4059000000000000
+r3a0108	src/heap.ts:sharedArrayTwoRecords	num:0000000000000000
+r3a0109	src/heap.ts:sharedArrayTwoRecords	num:3ff0000000000000
+r3a0110	src/heap.ts:sharedArrayTwoRecords	num:bff0000000000000
+r3a0111	src/heap.ts:sharedArrayTwoRecords	num:4022000000000000
+r3a0112	src/heap.ts:sharedArrayTwoRecords	num:4045000000000000
+r3a0113	src/heap.ts:sharedArrayTwoRecords	num:4000000000000000
+r3a0114	src/heap.ts:sliceCopiesIndependent	num:0000000000000000
+r3a0115	src/heap.ts:sliceCopiesIndependent	num:3ff0000000000000
+r3a0116	src/heap.ts:sliceCopiesIndependent	num:4000000000000000
+r3a0117	src/heap.ts:sliceCopiesIndependent	num:4008000000000000
+r3a0118	src/heap.ts:sliceCopiesIndependent	num:4018000000000000
+r3a0119	src/heap.ts:sliceCopiesIndependent	num:4024000000000000
+r3a0120	src/heap.ts:objectIdentityInArrayAfterWrite	num:0000000000000000
+r3a0121	src/heap.ts:objectIdentityInArrayAfterWrite	num:3ff0000000000000
+r3a0122	src/heap.ts:objectIdentityInArrayAfterWrite	num:bff0000000000000
+r3a0123	src/heap.ts:objectIdentityInArrayAfterWrite	num:4010000000000000
+r3a0124	src/heap.ts:objectIdentityInArrayAfterWrite	num:4034000000000000
+r3a0125	src/heap.ts:objectIdentityInArrayAfterWrite	num:401c000000000000
+r3a0126	src/heap.ts:recordOfArrayPush	num:0000000000000000
+r3a0127	src/heap.ts:recordOfArrayPush	num:3ff0000000000000
+r3a0128	src/heap.ts:recordOfArrayPush	num:4014000000000000
+r3a0129	src/heap.ts:recordOfArrayPush	num:c008000000000000
+r3a0130	src/heap.ts:recordOfArrayPush	num:4059000000000000
+r3a0131	src/heap.ts:recordOfArrayPush	num:4020000000000000
+r3a0132	src/heap.ts:reverseCallerArray	arr:[]
+r3a0133	src/heap.ts:reverseCallerArray	arr:[num:3ff0000000000000]
+r3a0134	src/heap.ts:reverseCallerArray	arr:[num:3ff0000000000000,num:4000000000000000]
+r3a0135	src/heap.ts:reverseCallerArray	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
+r3a0136	src/heap.ts:reverseCallerArray	arr:[num:4014000000000000,num:4014000000000000,num:c014000000000000]
+r3a0137	src/heap.ts:reverseCallerArray	arr:[num:0000000000000000,num:4022000000000000,num:0000000000000000,num:4022000000000000,num:0000000000000000]
+r3a0138	src/heap.ts:spliceAliasedArray	arr:[]
+r3a0139	src/heap.ts:spliceAliasedArray	arr:[num:3ff0000000000000]
+r3a0140	src/heap.ts:spliceAliasedArray	arr:[num:3ff0000000000000,num:4000000000000000]
+r3a0141	src/heap.ts:spliceAliasedArray	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+r3a0142	src/heap.ts:spliceAliasedArray	arr:[num:401c000000000000,num:4020000000000000,num:4022000000000000,num:4024000000000000]
+r3a0143	src/heap.ts:spliceAliasedArray	arr:[num:0000000000000000,num:0000000000000000]
+r3a0144	src/heap.ts:sortObjectsByKey	arr:[]
+r3a0145	src/heap.ts:sortObjectsByKey	arr:[num:4008000000000000]
+r3a0146	src/heap.ts:sortObjectsByKey	arr:[num:4008000000000000,num:3ff0000000000000,num:4000000000000000]
+r3a0147	src/heap.ts:sortObjectsByKey	arr:[num:4014000000000000,num:4014000000000000,num:3ff0000000000000,num:4014000000000000]
+r3a0148	src/heap.ts:sortObjectsByKey	arr:[num:bff0000000000000,num:c000000000000000,num:0000000000000000,num:0000000000000000,num:4022000000000000]
+r3a0149	src/heap.ts:sortObjectsByKey	arr:[num:4000000000000000,num:3ff0000000000000,num:0000000000000000,num:bff0000000000000]
+r3a0150	src/heap.ts:nestedArrayRowAlias	num:0000000000000000
+r3a0151	src/heap.ts:nestedArrayRowAlias	num:3ff0000000000000
+r3a0152	src/heap.ts:nestedArrayRowAlias	num:bff0000000000000
+r3a0153	src/heap.ts:nestedArrayRowAlias	num:4008000000000000
+r3a0154	src/heap.ts:nestedArrayRowAlias	num:4024000000000000
+r3a0155	src/heap.ts:nestedArrayRowAlias	num:401c000000000000
+r3a0156	src/props.ts:keysFromStrings	arr:[]
+r3a0157	src/props.ts:keysFromStrings	arr:[str:0062,str:0032,str:0061,str:0031]
+r3a0158	src/props.ts:keysFromStrings	arr:[str:00300031,str:0031,str:002b0031,str:0031002e0030,str:002d0030,str:00310030,str:0039]
+r3a0159	src/props.ts:keysFromStrings	arr:[str:0061,str:0061,str:0062]
+r3a0160	src/props.ts:keysFromStrings	arr:[str:,str:007a,str:]
+r3a0161	src/props.ts:keysFromStrings	arr:[str:0078,str:0079,str:007a,str:0077]
+r3a0162	src/props.ts:dynamicKeyOverwrite	str:006b	num:3ff0000000000000	num:4000000000000000
+r3a0163	src/props.ts:dynamicKeyOverwrite	str:	num:0000000000000000	num:4014000000000000
+r3a0164	src/props.ts:dynamicKeyOverwrite	str:00310030	num:bff0000000000000	num:4008000000000000
+r3a0165	src/props.ts:dynamicKeyOverwrite	str:006100200062	num:4004000000000000	num:4010000000000000
+r3a0166	src/props.ts:dynamicKeyOverwrite	str:0030	num:401c000000000000	num:401c000000000000
+r3a0167	src/props.ts:dynamicKeyOverwrite	str:00660069007200730074	num:4008000000000000	num:c008000000000000
+r3a0168	src/props.ts:literalAndDynamicKeys	str:00310030	num:3ff0000000000000
+r3a0169	src/props.ts:literalAndDynamicKeys	str:007a00650064	num:4000000000000000
+r3a0170	src/props.ts:literalAndDynamicKeys	str:0032	num:4008000000000000
+r3a0171	src/props.ts:literalAndDynamicKeys	str:	num:4010000000000000
+r3a0172	src/props.ts:literalAndDynamicKeys	str:007a00650064	num:4014000000000000
+r3a0173	src/props.ts:literalAndDynamicKeys	str:0030	num:4018000000000000
+r3a0174	src/props.ts:occurrenceCounts	arr:[]
+r3a0175	src/props.ts:occurrenceCounts	arr:[str:0061]
+r3a0176	src/props.ts:occurrenceCounts	arr:[str:0061,str:0062,str:0061]
+r3a0177	src/props.ts:occurrenceCounts	arr:[str:0032,str:00310030,str:0032,str:0031]
+r3a0178	src/props.ts:occurrenceCounts	arr:[str:,str:,str:0078]
+r3a0179	src/props.ts:occurrenceCounts	arr:[str:0078,str:0079,str:007a,str:0078,str:0079,str:0078]
+r3a0180	src/compare.ts:objectRelationalWithNumber	num:0000000000000000
+r3a0181	src/compare.ts:objectRelationalWithNumber	num:3ff0000000000000
+r3a0182	src/compare.ts:objectRelationalWithNumber	num:bff0000000000000
+r3a0183	src/compare.ts:objectRelationalWithNumber	num:4014000000000000
+r3a0184	src/compare.ts:objectRelationalWithNumber	num:4059000000000000
+r3a0185	src/compare.ts:objectRelationalWithNumber	num:3fe0000000000000
+r3a0186	src/compare.ts:arrayRelational	num:0000000000000000
+r3a0187	src/compare.ts:arrayRelational	num:3ff0000000000000
+r3a0188	src/compare.ts:arrayRelational	num:4014000000000000
+r3a0189	src/compare.ts:arrayRelational	num:c008000000000000
+r3a0190	src/compare.ts:arrayRelational	num:4024000000000000
+r3a0191	src/compare.ts:arrayRelational	num:4000000000000000
+r3a0192	src/compare.ts:stringVsNumberRelational	str:00310030	num:4022000000000000
+r3a0193	src/compare.ts:stringVsNumberRelational	str:0039	num:4024000000000000
+r3a0194	src/compare.ts:stringVsNumberRelational	str:006100620063	num:0000000000000000
+r3a0195	src/compare.ts:stringVsNumberRelational	str:	num:0000000000000000
+r3a0196	src/compare.ts:stringVsNumberRelational	str:002d0031	num:c000000000000000
+r3a0197	src/compare.ts:stringVsNumberRelational	str:002000370020	num:401c000000000000
+r3a0198	src/compare.ts:nullRelational	num:0000000000000000
+r3a0199	src/compare.ts:nullRelational	num:3ff0000000000000
+r3a0200	src/compare.ts:nullRelational	num:bff0000000000000
+r3a0201	src/compare.ts:nullRelational	num:3fe0000000000000
+r3a0202	src/compare.ts:nullRelational	num:4000000000000000
+r3a0203	src/compare.ts:nullRelational	num:8000000000000000
+r3a0204	src/compare.ts:booleanArithmeticAny	num:0000000000000000
+r3a0205	src/compare.ts:booleanArithmeticAny	num:3ff0000000000000
+r3a0206	src/compare.ts:booleanArithmeticAny	num:bff0000000000000
+r3a0207	src/compare.ts:booleanArithmeticAny	num:4014000000000000
+r3a0208	src/compare.ts:booleanArithmeticAny	num:4024000000000000
+r3a0209	src/compare.ts:booleanArithmeticAny	num:4000000000000000
+r3a0210	src/compare.ts:arrayPlusString	arr:[]
+r3a0211	src/compare.ts:arrayPlusString	arr:[num:3ff0000000000000]
+r3a0212	src/compare.ts:arrayPlusString	arr:[num:3ff0000000000000,num:4000000000000000]
+r3a0213	src/compare.ts:arrayPlusString	arr:[num:bff8000000000000,num:0000000000000000]
+r3a0214	src/compare.ts:arrayPlusString	arr:[num:0000000000000000,num:0000000000000000,num:0000000000000000]
+r3a0215	src/compare.ts:arrayPlusString	arr:[num:4008000000000000,num:c010000000000000,num:4014000000000000]
+r3a0216	src/compare.ts:objectTemplate	num:0000000000000000
+r3a0217	src/compare.ts:objectTemplate	num:3ff0000000000000
+r3a0218	src/compare.ts:objectTemplate	num:bff0000000000000
+r3a0219	src/compare.ts:objectTemplate	num:401c000000000000
+r3a0220	src/compare.ts:objectTemplate	num:4004000000000000
+r3a0221	src/compare.ts:objectTemplate	num:4059000000000000
+r3a0222	src/compare.ts:arrayTemplate	arr:[]
+r3a0223	src/compare.ts:arrayTemplate	arr:[num:4008000000000000]
+r3a0224	src/compare.ts:arrayTemplate	arr:[num:4010000000000000,num:4014000000000000,num:4018000000000000]
+r3a0225	src/compare.ts:arrayTemplate	arr:[num:0000000000000000,num:8000000000000000]
+r3a0226	src/compare.ts:arrayTemplate	arr:[num:c01c000000000000,num:4020000000000000]
+r3a0227	src/compare.ts:arrayTemplate	arr:[num:3ff8000000000000,num:4004000000000000]
+r3a0228	src/compare.ts:objectStrictWithAny	num:0000000000000000
+r3a0229	src/compare.ts:objectStrictWithAny	num:3ff0000000000000
+r3a0230	src/compare.ts:objectStrictWithAny	num:bff0000000000000
+r3a0231	src/compare.ts:objectStrictWithAny	num:4008000000000000
+r3a0232	src/compare.ts:objectStrictWithAny	num:4020000000000000
+r3a0233	src/compare.ts:objectStrictWithAny	num:4022000000000000
+r3a0234	src/compare.ts:undefinedRelational	num:0000000000000000
+r3a0235	src/compare.ts:undefinedRelational	num:3ff0000000000000
+r3a0236	src/compare.ts:undefinedRelational	num:bff0000000000000
+r3a0237	src/compare.ts:undefinedRelational	num:4014000000000000
+r3a0238	src/compare.ts:undefinedRelational	num:3fe0000000000000
+r3a0239	src/compare.ts:undefinedRelational	num:c000000000000000
+r3a0240	src/compare.ts:objectIsSignedZero	num:0000000000000000
+r3a0241	src/compare.ts:objectIsSignedZero	num:8000000000000000
+r3a0242	src/compare.ts:objectIsSignedZero	num:3ff0000000000000
+r3a0243	src/compare.ts:objectIsSignedZero	num:bff0000000000000
+r3a0244	src/compare.ts:objectIsSignedZero	num:nan
+r3a0245	src/compare.ts:objectIsSignedZero	num:7ff0000000000000
+r3a0246	src/compare.ts:includesNaNAndZero	num:0000000000000000
+r3a0247	src/compare.ts:includesNaNAndZero	num:8000000000000000
+r3a0248	src/compare.ts:includesNaNAndZero	num:3ff0000000000000
+r3a0249	src/compare.ts:includesNaNAndZero	num:nan
+r3a0250	src/compare.ts:includesNaNAndZero	num:7ff0000000000000
+r3a0251	src/compare.ts:includesNaNAndZero	num:bff0000000000000
