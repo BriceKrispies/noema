@@ -130,8 +130,7 @@ for name in ["enumNegZero", "enumNegZeroInverse", "enumBigMinusOne", "enumBigMin
 
 # strings.ts
 S = "strings"
-for name in ["trimStartEdges", "trimEndEdges", "trimBothLength", "unitLength", "forOfSurrogatePairs", "forOfJoined",
-             "spreadStringUnits"]:
+for name in ["trimStartEdges", "trimEndEdges", "trimBothLength", "unitLength", "forOfSurrogatePairs", "forOfJoined"]:
     unary(S, name, [s(t) for t in STR_EDGES])
 fn(S, "repeatCount", [(s(t), num(n)) for t, n in [("ab", 0.0), ("ab", -0.0), ("ab", 0.9), ("ab", 2.9),
                                                     ("ab", NAN), ("", 3.0), ("\u00e9", 1.5), ("ab", -0.5),
@@ -198,6 +197,7 @@ fn(O, "plusTemplateMix", [(a, b) for a, b in [(num(-0.0), s("x")), (NULL, s(""))
 
 # patterns.ts
 P = "patterns"
+unary(P, "spreadStringUnits", [s(t) for t in STR_EDGES])
 unary(P, "defaultOnlyUndefined", [UNDEF, NULL, num(NAN), num(-0.0), s(""), F])
 unary(P, "arrayDefaultNull", [UNDEF, NULL, s(""), F, num(0.0), T])
 unary(P, "defaultNaNSlot", [num(x) for x in NUM_EDGES[:8]])

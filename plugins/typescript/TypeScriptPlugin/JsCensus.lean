@@ -283,6 +283,54 @@ structure Run where
   /-- the heap start and invoker of a program with classes -/
   extra : List (DefId × DefDecl) := []
 
+/-- The definitions an expression names, with repeats (`fuel` bounds the depth of the expression). -/
+def refDefsOf : Nat → Expr → List DefId
+  | 0, _ => []
+  | fuel + 1, e =>
+    match e with
+    | .var _ | .lit _ | .fail _ _ => []
+    | .fn _ _ _ b => refDefsOf fuel b
+    | .app f a => refDefsOf fuel f ++ refDefsOf fuel a
+    | .letE v b => refDefsOf fuel v ++ refDefsOf fuel b
+    | .ref d _ => [d]
+    | .con _ _ _ args => args.flatMap (refDefsOf fuel)
+    | .case s alts => refDefsOf fuel s ++ alts.flatMap (refDefsOf fuel)
+    | .prim _ args => args.flatMap (refDefsOf fuel)
+    | .ite c t f => refDefsOf fuel c ++ refDefsOf fuel t ++ refDefsOf fuel f
+    | .perform _ a => refDefsOf fuel a
+
+/-- The definitions that `d` needs, transitively, which `P` does not have: each named once, in the order found. A
+translated definition must have none (WG-6628): a call to a definition the program lacks is stuck at run time. -/
+def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
+  let rec go : Nat → List DefId → List DefId → List DefId → List DefId
+    | 0, _, _, miss => miss
+    | _, [], _, miss => miss
+    | fuel + 1, x :: rest, seen, miss =>
+      if seen.contains x then go fuel rest seen miss
+      else match P.def? x with
+        | none => go fuel rest (x :: seen) (miss ++ [x])
+        | some dd => go fuel (refDefsOf 100000000 dd.body ++ rest) (x :: seen) miss
+  go 1000000 (refDefsOf 100000000 d.body) [] []
+
+/-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
+refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
+A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
+def settleRows (progOf : List (Construct × Except Refusal DefDecl) → Program) :
+    Nat → List (Construct × Except Refusal DefDecl) → List (Construct × Except Refusal DefDecl)
+  | 0, rs => rs
+  | fuel + 1, rs =>
+    let P := progOf rs
+    let rs' := rs.map fun (p : Construct × Except Refusal DefDecl) =>
+      match p.2 with
+      | .ok d =>
+        if !(missingDefsOf P d).isEmpty then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
+        else if typeChecks P d then p
+        else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
+      | .error _ => p
+    let okCount (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
+      (xs.filter fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false).length
+    if okCount rs' == okCount rs then rs else settleRows progOf fuel rs'
+
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
 def run (t : Tree) : Run :=
   let cr := constsOf t
@@ -304,13 +352,12 @@ def run (t : Tree) : Run :=
       | some (_, .error e) => .error e.name
       | none => .error "js.refused.not-callable"
     if !tb.anyUsable then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
-  -- "translated" implies well typed: a definition the kernel's checker does not type at its declared type is refused
-  let P0 := program (defs ++ extraOf rows0 ++ rows0.filterMap fun (p : Construct × Except Refusal DefDecl) =>
-    match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
-  let rows := rows0.map fun (p : Construct × Except Refusal DefDecl) =>
-    match p.2 with
-    | .ok d => if typeChecks P0 d then p else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
-    | .error _ => p
+  -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
+  -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
+  let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
+    program (defs ++ extraOf rs ++ rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+      match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
+  let rows := settleRows progOf (rows0.length + 1) rows0
   let extra := extraOf rows
   { rows := rows, consts := defs, extra := extra,
     constRows := cr.map fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
@@ -474,3 +521,9 @@ def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=
     s!"{(Translation.object up).1}\t{up.key}\t{status}\t{what}"
 
 end TypeScriptPlugin.JsCensus
+
+-- Every library definition is closed under the library program: each name it uses is defined (WG-6628). A library
+-- definition that calls a missing one fails the build, as the typing guard in JsTranslate does for the types.
+#guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
+      fun p => !(TypeScriptPlugin.JsCensus.missingDefsOf (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty).isEmpty

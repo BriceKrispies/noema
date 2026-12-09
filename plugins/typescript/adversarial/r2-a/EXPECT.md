@@ -47,7 +47,7 @@ the Node answers in `node.tsv` are the measurement.
 | `sqrtSignedZero` | sqrt(-0) is -0, sqrt of negatives is NaN | `fUn .sqrt` | agree |
 | `remainderZeroSign` | `a % 2` where the result is a zero of the dividend's sign (-4 and -0) | `js.lib.fmod` (`fmodDef`) | agree |
 | `remainderInfinite` | `%` with infinite dividend or divisor, zero divisor, -0 dividend | `fmodDef` early exits | agree |
-| `remainderLarge` | `%` of 1e308, 5e-324 and 2^53 by 3 (the recursive `fmodAbs` subtraction) | `fmodAbs`, `fmodDbl` | agree (watch the exactness of `a - t`) |
+| `remainderLarge` | `%` of 1e308, 5e-324 and 2^53 by 3 (one integer remainder of the significands) | `fmodAbs`, `fracMant`, `fracExp`, `pow2Int` | agree (exact by construction) |
 | `negateString` | unary minus of "0", "", "  " and "Infinity" through `any` (ToNumber of a string) | unary minus on `.val`, `strToNum` | agree; "abc" and "\u00a0" agree as NaN and 0 |
 | `timesMinusOneString` | `"0" * -1` and `"" * -1` give -0 | `binary` arith with `toNum` of `.val` | agree |
 | `isIntegerNum` | Number.isInteger on -0 (true), infinities and NaN (false), 5e-324 (false) | `isIntegerV`, `isIntegerNum` | agree |

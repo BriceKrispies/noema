@@ -8,7 +8,7 @@ Models of the builtins that the translated functions call, written once as kerne
 model of `TypeScriptPlugin.JsLib`, never as kernel constructors (decision D3). Each model is exact on its stated domain
 and is a named runtime refusal (`Expr.fail`) outside it, never an approximation:
 
-* `js.lib.fmod`: `%` on binary64, exact (a long division by repeated halving of the divisor);
+* `js.lib.fmod`: `%` on binary64, exact (one integer remainder of the significands, scaled by a power of two);
 * `js.lib.numToStr`: `String(x)` for NaN, the infinities and every integer of absolute value up to 2^53; any other
   number is the refusal `js.refused.number-to-string` (the shortest round-trip model is not written, decision D16);
 * `js.lib.toStr`, `js.lib.plusV`, `js.lib.seq`, `js.lib.svz`: `ToString`, the dynamic `+`, `===` and
@@ -125,17 +125,50 @@ def truncDef : DefDecl :=
   def1 .f64 .f64 fun x =>
     iteB (fcmpB .lt x fZeroB) (call1 "js.lib.ceil" x) (call1 "js.lib.floor" x)
 
-/-- `x % y` for finite `x`, `y` with `x >= 0`, `y > 0`: the largest `t = y * 2^k` that is at most `x`. -/
-def fmodDbl : DefDecl :=
-  def2 .f64 .f64 .f64 fun t a =>
-    iteB (fcmpB .le (fmul t (fl 0x4000000000000000)) a)
-      (call2 "js.lib.fmodDbl" (fmul t (fl 0x4000000000000000)) a) t
+/-- `2^k` as an integer for `k >= 0`, by squaring: the steps are logarithmic in `k` (WG-6628). -/
+def pow2Int : DefDecl :=
+  { params := 0, ty := .arrow .int [] .int,
+    body := (fnB .int [] .int fun k _ =>
+      iteB (ieq k (il 0)) (il 1)
+        (iteB (ieq (imod k (il 2)) (il 0))
+          (letB (call1 "js.lib.pow2Int" (idiv k (il 2))) fun h => imul h h)
+          (imul (il 2) (call1 "js.lib.pow2Int" (isub k (il 1)))))).run }
 
+/-- The integer significand `m` of a finite binary64 magnitude `x = m * 2^e` (`js.lib.fracExp` is `e`): the bit pattern's
+fraction with the hidden bit, or the subnormal fraction with `e = -1074`. -/
+def fracMant : DefDecl :=
+  def1 .f64 .int fun x =>
+    letB (primB .u64ToInt [primB (.fToBits .f64) [x]]) fun b =>
+      letB (imod (idiv b (il 4503599627370496)) (il 2048)) fun e =>
+        iteB (ieq e (il 0)) (imod b (il 4503599627370496))
+          (iadd (imod b (il 4503599627370496)) (il 4503599627370496))
+
+def fracExp : DefDecl :=
+  def1 .f64 .int fun x =>
+    letB (primB .u64ToInt [primB (.fToBits .f64) [x]]) fun b =>
+      letB (imod (idiv b (il 4503599627370496)) (il 2048)) fun e =>
+        iteB (ieq e (il 0)) (il (-1074)) (isub e (il 1075))
+
+/-- `|x| % |y|` for finite `x >= 0` and `y > 0` (WG-6628). With `x = mx * 2^ex` and `y = my * 2^ey`, `e0 = min ex ey`, the
+remainder is `(mx * 2^(ex-e0) mod my * 2^(ey-e0)) * 2^e0`: one integer remainder, whose value is below `2^53`, scaled by a
+power of two. The scaling is exact (the result is a multiple of `2^e0` below `y`), so no iteration depends on the
+magnitude of the operands. -/
 def fmodAbs : DefDecl :=
-  def2 .f64 .f64 .f64 fun a b =>
-    iteB (fcmpB .lt a b) a
-      (letB (call2 "js.lib.fmodDbl" b a) fun t =>
-        call2 "js.lib.fmodAbs" (fsub a t) b)
+  def2 .f64 .f64 .f64 fun x y =>
+    letB (call1 "js.lib.fracMant" x) fun mx =>
+      letB (call1 "js.lib.fracExp" x) fun ex =>
+        letB (call1 "js.lib.fracMant" y) fun my =>
+          letB (call1 "js.lib.fracExp" y) fun ey =>
+            letB (iteB (ilt ex ey) ex ey) fun e0 =>
+              letB (imod (imul mx (call1 "js.lib.pow2Int" (isub ex e0)))
+                    (imul my (call1 "js.lib.pow2Int" (isub ey e0)))) fun r =>
+                iteB (ilt e0 (il 0))
+                  -- r * 2^e0 with h = -e0: two exact divisions by powers of two (each at most 2^1000)
+                  (letB (isub (il 0) e0) fun h =>
+                    letB (iteB (ilt h (il 1000)) h (il 1000)) fun h1 =>
+                      fdiv (fdiv (primB (.fOfInt .f64) [r]) (primB (.fOfInt .f64) [call1 "js.lib.pow2Int" h1]))
+                        (primB (.fOfInt .f64) [call1 "js.lib.pow2Int" (isub h h1)]))
+                  (primB (.fOfInt .f64) [imul r (call1 "js.lib.pow2Int" e0)])
 
 def fmodDef : DefDecl :=
   def2 .f64 .f64 .f64 fun x y =>
@@ -714,7 +747,8 @@ def strToNum : DefDecl :=
 
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.trunc", truncDef), ("js.lib.fmodDbl", fmodDbl), ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
+  [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
+    ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
     ("js.lib.intDigits", intDigits), ("js.lib.numToStr", numToStr), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
     ("js.lib.isInteger", isIntegerNum), ("js.lib.isFinite", isFiniteNum), ("js.lib.isNaN", isNaNNum),
     ("js.lib.bytesEqFrom", bytesEqFrom), ("js.lib.bytesEq", bytesEq), ("js.lib.repeatTo", repeatTo),
