@@ -600,3 +600,33 @@ against declare and Noema does not model. Nothing in the translation or the agre
 
   It covers the translation, the census, the agreement and the Node driver. `TypeScriptPlugin/Query.lean` (the
   tree-sitter query classifier, outside the ingestion path) still classes effects by callee text and is not covered.
+
+## Local classes, the join of a nested map, and their sub-cases (WG-6641, second part)
+
+* A class declared in a function body is a construct of its own (`constructs`, keyed by its node), in the class table of
+  the program; its statement binds nothing (`stmt`), and `new C` reads the class through the table. A reference to the
+  class name before its declaration in the source is refused (`js.refused.class-use-before-declaration`). Fixture
+  `local-class`. Not modelled: a class that captures a variable of its function (its member refuses with
+  `js.refused.free-identifier`), and the identity of the class across calls of its function (each call makes a new class
+  object in JavaScript; here it is one class, so `instanceof` on an instance of an earlier call answers as the same class).
+* An effect-position join of a map's result in a heap-threading function reads the heap array through `js.heap.toArr`
+  (the join of a map of a map is fixed; fixture `join-nested`).
+* A function (a generator too) declared in a function body is a construct of its own, keyed by its node, and a call reads
+  it through the callees of the program; its declaration statement binds nothing (hoisting). A nested function that
+  captures a variable of its function refuses by name in its body; the identity of a nested function across calls of its
+  enclosing function is not modelled (each call makes a new function object in JavaScript). Fixture `local-function`.
+* `a.reduce(f)` without an initial value, with a callback of three parameters, folds over the (element, index) pairs
+  after the first element (`js.lib.arrReduce1I`); the empty array throws as before. Fixture `reduce-index-noinit`.
+* Computed method names in an object literal (`[Symbol.iterator]() {}`, `[key]() {}`) evaluate the key expression first,
+  then store the function under `ToPropertyKey` of it (fillLit, heap path). Fixture `wk-iterator-method`.
+* Fixture `cases.tsv` lines carry the arguments only; the expected answers are in `node.tsv`. A fourth field is passed
+  to the function as an argument.
+* `a.findLast(f)` of an array, with the receiver reached through type-only wrappers (`(xs as unknown as T).findLast`):
+  a pure fold (`js.lib.arrFindLast1`), read as a value (`isArrayFindLast`, `genCall`). A cast answers the value of its
+  operand, so `recvIsArray` and `receiverNullableF` look through `as`, `satisfies`, `!` and parentheses. Fixture
+  `find-last`.
+* A tagged template of a heap-threading tag nested in another expression (an operand, an argument, an array element) is
+  an effect node (`isEffNode`) sequenced in `effExpr` like a call: its completion is checked, then its value is the
+  operand. A pure function of the program that cannot throw is called as a value after its arguments are sequenced
+  (`callEff`, identifier callee). Fixture `nested-tagged`. Still refused: a tagged template under `pure` (a callback that
+  threads no heap), and a host property value (`js.refused.tagged-template-heap` in a host effect).
