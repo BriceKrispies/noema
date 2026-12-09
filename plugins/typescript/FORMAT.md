@@ -170,7 +170,57 @@ points (a surrogate pair is one element). A `repeat` count below zero or above 2
 Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
 callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
 value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
-stay): `sort`, `flat`, `splice`, `flatMap`, which are the next array models.
+stay): `sort` and `splice`; `flat` and `flatMap` are modelled in round 2 (WG-6625).
+
+## Round 2 correctness and coverage (WG-6625)
+
+The four wrong values of round 1 and their root causes:
+
+* `concatArray` (`xs + "!"`) and `dynamicAdd` (array plus number) were "case on a non-constructor": `js.lib.toStr` and
+  `js.lib.toPrim` passed the raw element list of an array to `js.lib.arrJoin`, which takes a value. Both now pass the value.
+* `formatPadded` (`formatPadded(-7)`, one argument of a two-parameter function with a default) and `typeArgsNew`
+  (`new Set<number>().size + 2`, no parameters) rendered `?`: the agreement runner passed only the arguments written in the
+  case line, so the call answered a closure. The runner now completes a call the way ECMA-262 10.4.3 does, with `undefined`
+  for each missing parameter; a default parameter then takes its default.
+* `js.lib.toNumber` and `js.lib.truthyVal` were raw `case`s with 5 alternatives for the 14 constructors of `js.Value`.
+  They are built with `valueAlts`, one alternative per constructor in constructor order; an object is refused by name.
+
+Guard: `TypeScriptPlugin.JsTranslate` has a build-time `#guard` that every library definition (`JsLib`, `JsLibStd`,
+`JsCompare`, `JsStrings`, `JsArrays`, `JsHeap`) has its declared type under the library program. The kernel checker
+requires one alternative per constructor, in order, and the argument types, so a mistyped library call or a short `case`
+fails the build.
+
+Coverage added:
+
+* enum initializers (`TypeScriptPlugin.JsTranslate`, `enumExpr`): integer and string literals, parentheses, unary `+`,
+  `-`, `~`, binary bitwise operators (ToInt32 and ToUint32), shifts, `+`, `-`, `*` on integers below 2^53, `+` on strings,
+  and an earlier member. A member without an initializer is the previous value plus one. A numeric member keeps its reverse
+  mapping; a string member has none; `const enum` translates as `enum`. Division and any other constant form are refused by
+  name (`js.refused.enum-initializer`).
+* rest parameters: the last kernel parameter, of type array of values; the body binds the array as a value. A direct call
+  packs the arguments after the fixed parameters into that array. A spread argument in the rest region is appended element
+  by element (`js.lib.restConcat`). A rest parameter in a callback or a pattern, a spread among the fixed parameters, and a
+  spread into a function without a rest parameter are refused by name (`js.refused.rest-parameter`,
+  `js.refused.spread-element`).
+* `flat()` (depth 1) and `flatMap(f)` with a one-argument callback (`js.lib.arrFlat1`, `js.lib.arrFlatMap1`): an array
+  element is spread one level, a set or any other value is appended as it is. A callback with an index parameter is refused
+  by the callback arity check.
+
+Not done in this round (the refusal names stay; each is the next work on the same list):
+
+* number to string of fractions (`js.refused.number-to-string`): needs the shortest round-trip digits (D16) in a
+  kernel-expressible form.
+* string to number beyond the current domain (`js.refused.string-to-number`): fractions, exponents, hexadecimal, and
+  exact decimal-to-binary64 rounding.
+* property access on null or undefined as a TypeError throw completion (D9): the translator propagates a thrown completion
+  only from calls in statement position; a property access in an expression has no check, so it stays the runtime refusal
+  `js.refused.property-of-nullish`.
+* `sort` (stable; the default compares by ToString), `splice`, and `sort` with a comparator: a comparator that is not a
+  total order makes the result implementation-defined (V8's TimSort), so a comparator sort is refused unless it is exact.
+* functions as values and callbacks without mutable captures (`js.refused.function-value`,
+  `js.refused.closure-captures-mutable`); classes, `this`, `new` on user classes and mutable captures belong to WG-6620.
+* BigInt literals and arithmetic (`js.refused.big-int-literal`, `js.refused.builtin-big-int`): an integer model of the
+  kernel is needed first.
 
 ## Functions that thread the heap (WG-6620)
 

@@ -336,7 +336,7 @@ def toStr : DefDecl :=
         (2, 1, fun f => iteB ((fst f)) (strLit "true") (strLit "false")),
         (3, 1, fun f => call1 "js.lib.numToStr" (fst f)),
         (4, 1, fun f => (fst f)),
-        (5, 1, fun f => call2 "js.lib.arrJoin" (fst f) (strLit ",")),
+        (5, 1, fun _ => call2 "js.lib.arrJoin" v (strLit ",")),
         (6, 1, fun _ => strLit "[object Object]"),
         (7, 1, fun _ => strLit "[object Set]"),
         (8, 2, fun f =>
@@ -351,7 +351,7 @@ returned as it is. -/
 def toPrim : DefDecl :=
   def1 vTy vTy fun v =>
     valueCase v
-      [ (5, 1, fun f => strVB (call2 "js.lib.arrJoin" (fst f) (strLit ","))),
+      [ (5, 1, fun _ => strVB (call2 "js.lib.arrJoin" v (strLit ","))),
         (6, 1, fun _ => strVB (strLit "[object Object]")),
         (7, 1, fun _ => strVB (strLit "[object Set]")),
         (8, 2, fun _ => strVB (call1 "js.lib.toStr" v)) ]
@@ -452,6 +452,12 @@ def arrJoin : DefDecl :=
       (lam2 .bytes vTy .bytes fun acc el =>
         bcat (bcat acc sep) (iteB (call1 "js.lib.isNullish" el) emptyBytes (call1 "js.lib.toStr" el)))) fun r =>
       iteB (ieq (ulen r) (il 0)) r (usub r (ulen sep) (isub (ulen r) (ulen sep)))
+
+/-- The raw array `acc` followed by the elements of the iterable value `xs`, as a spread argument appends them. -/
+def restConcat : DefDecl :=
+  def2 (.array vTy) vTy (.array vTy) fun acc xs =>
+    arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" xs) acc
+      (lam2 (.array vTy) vTy (.array vTy) fun a el => arrPushB vTy a el)
 
 /-- The element a set stores for `v`: `-0` is stored as `+0` (`Set.prototype.add`). -/
 def normZero : DefDecl :=
@@ -708,7 +714,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
-    ("js.lib.normZero", normZero), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
+    ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
