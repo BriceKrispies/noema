@@ -253,6 +253,22 @@ theorem decodeEntries_cids {objs : List (String × SemObject)} (idx : ObjIdx obj
           simp [hc] at h1
           simp [h1]
 
+theorem zip_map_fst {α β : Type} (f : α → β) :
+    ∀ l : List (String × α), (l.map Prod.fst).zip (l.map fun e => f e.2) = l.map fun e => (e.1, f e.2)
+  | [] => rfl
+  | e :: es => by simp [zip_map_fst f es]
+
+/-- The content-id map of entries with the content ids their rows state: nothing is hashed. -/
+def cmapOfRows (entries : List (ObjId × SemObject)) (cs : List ContentId) : CidMap :=
+  OMap.ofList ((entries.map Prod.fst).zip cs)
+
+theorem cmapOfRows_of {entries : List (ObjId × SemObject)} (hw : SortedL entries) {cs : List ContentId}
+    (hc : cs = entries.map fun e => contentIdOf e.2) : (cmapOfRows entries cs).Of (Snapshot.ofList entries) := by
+  intro k
+  subst hc
+  rw [cmapOfRows, zip_map_fst, OMap.get?_eq_lookup, OMap.toList_ofList (sortedL_map_snd _ hw), lookup_map_snd,
+    Snapshot.get?_eq_lookup, Snapshot.ofList_entries hw]
+
 def badParent? (i : Nat) (ps : List RevId) : Option RevId := ps.find? fun p => !decide (p < i)
 
 def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (contentIdOf x.2).hex = x.1)
@@ -284,12 +300,10 @@ def decodeRev (objs : List (String × SemObject)) (hobjs : ∀ x ∈ objs, (cont
                       -- the snapshot id is checked from the content ids of the entry rows, which the
                       -- object table has verified: no object is hashed here
                       if (snapshotIdOfCids (entries.map Prod.fst) (cidsOfRows es)).hex = row.snapshotId then
-                        pure { id := i, parents := ps, snapshot := snap, snapId := ⟨row.snapshotId⟩, info := info,
-                               cids := cidsOfRows es,
-                               cids_eq := by
-                                 show cidsOfRows es = (Snapshot.ofList entries).entries.map _
-                                 rw [Snapshot.ofList_entries hw]
-                                 exact decodeEntries_cids idx hobjs i es 0 hE }
+                        pure { id := i, parents := ps, snap := Thunk.pure snap,
+                               cmap := Thunk.pure (cmapOfRows entries (cidsOfRows es)),
+                               cmap_of := cmapOfRows_of hw (decodeEntries_cids idx hobjs i es 0 hE),
+                               sid := Thunk.pure ⟨row.snapshotId⟩, info := info }
                       else .error (.snapshotIdMismatch i)
                     else .error (.snapshotNotWF i)
 

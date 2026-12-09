@@ -419,6 +419,24 @@ theorem gates_pass {P : CommitPolicy} {approvals : List String} {t : Txn} {base 
 
 def summaryOf (vs : List Verified) : List (PropId × VStatus) := vs.map fun v => (v.ob.key, v.status)
 
+/-- The result of a transaction differs from its base revision's snapshot only at the touched ids, and that base
+is the first parent of the commit: what `Store.commitRevT` needs to write only those ids. -/
+theorem untouched_first {s : Store} {h : RevId} {br : Revision} (hbr : s.getRev h = some br) (t : Txn)
+    (ps : List RevId) : ∀ p r, ((h :: ps).filter (· < s.revs.length)).head? = some p → s.revs[p]? = some r →
+      ∀ k, k ∉ t.touched → r.snapshot.get? k = (applyOps br.snapshot t.ops).get? k := by
+  intro p r hp hr k hk
+  have hlt : h < s.revs.length := getRev_lt hbr
+  rw [List.filter_cons_of_pos (by simpa using hlt)] at hp
+  simp only [List.head?_cons, Option.some.injEq] at hp
+  subst hp
+  have hrb : r = br := by
+    have : s.getRev h = some r := hr
+    rw [hbr] at this; exact (Option.some.inj this).symm
+  subst hrb
+  rw [applyOps_get_untouched]
+  intro op hop e
+  exact hk (e ▸ Txn.mem_touched hop)
+
 /-- Commit with the given approvals (used by `land`). -/
 def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : Store) (t : Txn) :
     Except Rejection (Store × RevId) :=
@@ -426,7 +444,7 @@ def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : 
   | none => .error (.noBranch t.branch)
   | some h =>
     if t.base = h then
-      match s.getRev h with
+      match hbr : s.getRev h with
       | none => .error (.noRevision h)
       | some br =>
         if t.draft then .error .draft
@@ -434,8 +452,8 @@ def commitWith (V : Verifier) (P : CommitPolicy) (approvals : List String) (s : 
           let pv := preview V br.snapshot t
           match firstFailure (gates P approvals t br.snapshot pv) with
           | some r => .error r
-          | none => .ok (s.commitRev t.branch (h :: t.extraParents) pv.result
-              t.author t.message t.time (summaryOf pv.verified))
+          | none => .ok (s.commitRevT t.branch (h :: t.extraParents) pv.result
+              t.author t.message t.time (summaryOf pv.verified) t.touched (untouched_first hbr t t.extraParents))
     else .error (.conflict h)
 
 /-- Commit without approvals (direct commit). -/
@@ -473,7 +491,9 @@ theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String
           · simp at hc
           · next hf =>
             simp only [Except.ok.injEq] at hc
-            exact ⟨br, hh, hbr, by simpa using hd, gates_pass hf, hc.symm⟩
+            have hc' := (Store.commitRevT_eq s t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
+              t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) t.touched _).symm.trans hc
+            exact ⟨br, hh, hbr, by simpa using hd, gates_pass hf, hc'.symm⟩
     · simp at hc
 
 /-! ## Commit theorems -/

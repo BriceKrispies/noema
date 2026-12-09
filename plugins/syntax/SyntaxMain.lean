@@ -263,33 +263,58 @@ def censusEntries (snap : Snapshot) (repo commit : String) :
 
 /-! ## print -/
 
+/-- `print`: open the store lazily (`Store.Lazy`, WG-6616) and print every file of the census from the head of
+`main`, reading each object when the print needs it, checked as `decodeStore` checks it and not kept, so memory
+follows the file being printed, not the store.  The census is the object `Ingest.censusId repo commit` (with no
+`--commit`, the only census object of `repo`). -/
 def printBack (c : Cfg) : IO UInt32 := do
-  let (db, sv) ← openServer c.db
-  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let (commit, rows) ← match censusEntries snap c.repo c.commit with
-    | .ok r => pure r
-    | .error e => do IO.eprintln e; return 1
-  let fetch (id : String) : Option DataVal := valueOf? snap id
+  let db ← orFail (Store.openStore c.db)
+  let lz ← orFail (Store.openLazy db)
+  let some h := lz.head Store.mainBranch | do IO.eprintln "no head revision"; return 1
+  let read (id : String) : Store.M (Option SemObject) := lz.get h id (keep := false)
+  let valueM (id : String) : Store.M (Option DataVal) := do
+    match ← read id with
+    | some (.value vd) => pure (some vd.val)
+    | _ => pure none
+  let pre := Ingest.censusId c.repo c.commit
+  let cands ← orFail (lz.withPrefix h pre)
+  let mut cs : Array CensusDecl := #[]
+  for (id, _) in cands do
+    if c.commit.isEmpty || id == pre then
+      if let some (.census d) ← orFail (read id) then
+        if d.repo == c.repo && (c.commit.isEmpty || d.commit == c.commit) then cs := cs.push d
+  let d ← match cs.toList with
+    | [d] => pure d
+    | [] => do IO.eprintln s!"no census for {c.repo}"; return 1
+    | _ => do IO.eprintln s!"{c.repo} has several censuses: name one with --commit"; return 1
+  let commit := d.commit
   let mut same := 0
   let mut nsyntax := 0
   let mut bytesOnly := 0
   let mut total := 0
   let mut bad : Array String := #[]
-  for (path, level, _, obj, srcId) in rows do
+  for e in d.entries do
+    let path := e.path
+    let level := e.level
+    let srcId := e.source
+    let mut obj := rawId c.repo path
+    for i in [fileId c.repo path, rawId c.repo path, configId c.repo path] do
+      if (← orFail (lz.cidOf h i)).isSome then obj := i; break
     let orig ← try (some <$> IO.FS.readBinFile (c.base ++ "/" ++ path)) catch _ => pure none
-    let printed : Except String ByteArray :=
-      match fetch obj with
-      | none => .error s!"object {obj} is missing"
-      | some d =>
-        match bytesOfObject? d with
-        | some b => .ok b
-        | none => printFile fetch d
+    let printedM : ExceptT String Store.M ByteArray := do
+      match ← ExceptT.lift (valueM obj) with
+      | none => throw s!"object {obj} is missing"
+      | some dv =>
+        match bytesOfObject? dv with
+        | some b => pure b
+        | none => printFileM valueM dv
+    let printed ← orFail printedM.run
     match printed, orig with
     | .error e, _ => bad := bad.push s!"{path}: {e}"
     | .ok _, none => bad := bad.push s!"{path}: cannot read the original"
     | .ok out, some s =>
       -- the stored provenance must name these bytes
-      let shaOk := match snap.get? srcId with
+      let shaOk := match ← orFail (read srcId) with
         | some (.source src) => src.sha256 == Hash.sha256HexBA s && src.path == path
         | _ => false
       if out != s then bad := bad.push s!"{path}: printed bytes differ ({out.size} vs {s.size})"
@@ -302,10 +327,10 @@ def printBack (c : Cfg) : IO UInt32 := do
           let dest : System.FilePath := c.out ++ "/" ++ path
           if let some p := dest.parent then IO.FS.createDirAll p
           IO.FS.writeBinFile dest out
-  IO.println s!"print: census of {c.repo} at {commit}: {rows.length} files, {same} identical to the originals ({total} bytes; {nsyntax} from syntax trees, {bytesOnly} from exact bytes), mismatches {bad.size}"
+  IO.println s!"print: census of {c.repo} at {commit}: {d.entries.length} files, {same} identical to the originals ({total} bytes; {nsyntax} from syntax trees, {bytesOnly} from exact bytes), mismatches {bad.size}"
   for m in bad do IO.println s!"  {m}"
   Sqlite.close db
-  return if bad.isEmpty && !rows.isEmpty then 0 else 1
+  return if bad.isEmpty && !d.entries.isEmpty then 0 else 1
 
 /-! ## census -/
 

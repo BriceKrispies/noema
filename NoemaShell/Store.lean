@@ -1,6 +1,7 @@
 import NoemaShell.Sqlite
 import Noema.Persist.Ops
 import Noema.Persist.EntryEdits
+import Noema.Persist.Lazy
 /-!
 # Persistent store (imperative shell)
 
@@ -152,7 +153,9 @@ def firstParentOf (parents : String) : Option Nat :=
 
 def pairsOfRows (es : List EntryRow) : List Pair := es.map fun e => (e.objId, e.contentId)
 
-def pairsOfRev (r : Revision) : List Pair := pairsOfRows (entryRows r)
+/-- The entries of a revision as (object id, content id): its content-id map's listing, which is
+`pairsOfRows (entryRows r)` (`CidMap.toList_of`), without building the entry rows. -/
+def pairsOfRev (r : Revision) : List Pair := r.cmap.get.toList.map fun p => (p.1, p.2.hex)
 
 def insertEdit (db : Db) (rev seq : Nat) (e : Edit Pair) : M Unit := do
   let (op, n, o, c) : String × Nat × Option String × Option String := match e with
@@ -353,6 +356,165 @@ def loadStore (db : Db) : M Store := do
   | .ok s => pure s
   | .error e => throw (.persist e)
 
+/-! ## Opening lazily (WG-6473)
+
+`loadStore` reads every row and rebuilds every revision (`decodeStore`), so opening a store costs its size times
+its history.  `Lazy` opens a store by reading what is needed and checking each thing the first time it is read:
+
+* `openLazy` reads the revision rows (each checked as `decodeRev` checks it, `decodeRevHead`), the branches and the
+  proposals (as `decodeStore` checks them), and nothing else.
+* `listing i` is revision `i`'s entries (object id, content id): its edit script run over its first parent's
+  entries (`listingOf`), checked once against the revision's stored snapshot id (`checkListing`), then kept.
+* `object c` reads one object row by content id, checks it exactly as `decodeStore` does (`checkObjRow`), then
+  keeps it.  `get i id` is a lookup in the listing followed by `object`.
+* `toStore` makes the pure store for the transaction pipeline: every object row checked, every edit script
+  run once (`checkScripts`), the branch heads' snapshot ids checked; each revision's snapshot is built when it
+  is first read (`lazyRev`), so history nobody reads is never built.
+
+`decodeStore` remains the full check (`integrityCheck`). -/
+
+/-- A store opened lazily. -/
+structure Lazy where
+  db : Db
+  heads : Array RevHead
+  branches : List (String × RevId)
+  proposals : List Proposal
+  clock : Nat
+  nextProposal : Nat
+  /-- Objects read so far, checked, by content id. -/
+  objs : IO.Ref ObjTable
+  /-- Every revision's edit script, read on first need. -/
+  edits : IO.Ref (Option (Array (List (Edit Pair))))
+  /-- Listings read so far, checked against their snapshot ids. -/
+  listings : IO.Ref (Std.HashMap Nat (Array Pair))
+
+def liftE {α : Type} (x : Except PersistError α) : M α :=
+  match x with
+  | .ok a => pure a
+  | .error e => throw (.persist e)
+
+/-- Open a store lazily: revision rows, branches and proposals, each checked. -/
+def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
+  let v ← readMeta db "schema_version"
+  if v ≠ layoutVersion then throw (.persist (.schemaVersion v))
+  let clock ← readMeta db "clock"
+  let nextProposal ← readMeta db "next_proposal"
+  let rows ← (← sql db "SELECT id, parents, snapshot_id, meta FROM revisions ORDER BY id").mapM fun row => do
+    pure ({ id := ← cellNat row 0, parents := ← cellStr row 1, snapshotId := ← cellStr row 2,
+            info := ← cellStr row 3 } : RevRow)
+  let mut heads : Array RevHead := Array.mkEmpty rows.size
+  for row in rows do
+    heads := heads.push (← liftE (decodeRevHead heads.size row))
+  let branches ← liftE (decodeBranches heads.size 0 (← readBranchRows' db))
+  let prows ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
+    pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
+            body := ← cellStr row 3 } : ProposalRow)
+  let proposals ← liftE (decodeProposals 0 prows.toList)
+  pure { db, heads, branches, proposals, clock, nextProposal,
+         objs := ← liftIO (IO.mkRef {}), edits := ← liftIO (IO.mkRef none),
+         listings := ← liftIO (IO.mkRef {}) }
+where
+  readBranchRows' (db : Db) : M (List BranchRow) := do
+    let rs ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
+      pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
+    pure rs.toList
+
+namespace Lazy
+
+def head (l : Lazy) (b : String) : Option RevId := l.branches.lookup b
+
+def allEdits (l : Lazy) : M (Array (List (Edit Pair))) := do
+  match ← liftIO l.edits.get with
+  | some es => pure es
+  | none =>
+    let per ← withTx l.db "BEGIN" (readEdits l.db l.heads.size)
+    let es := per.map (·.toList)
+    liftIO (l.edits.set (some es))
+    pure es
+
+/-- The entries of revision `i` (object id, content id), checked against its stored snapshot id once. -/
+def listing (l : Lazy) (i : Nat) : M (Array Pair) := do
+  if let some ls := (← liftIO l.listings.get)[i]? then return ls
+  let some h := l.heads[i]? | throw (.persist (.badRevisionId i i))
+  let es ← l.allEdits
+  let some ls := listingOf l.heads es i | throw (.persist (.badEntryOrder i))
+  liftE (checkListing i h.snapshotId ls)
+  liftIO (l.listings.modify (·.insert i ls))
+  pure ls
+
+/-- One object by content id, checked as `decodeStore` checks it, then kept. -/
+def object (l : Lazy) (rev : Nat) (c : String) (keep : Bool := true) : M SemObject := do
+  if let some o := (← liftIO l.objs.get)[c]? then return o.1.2
+  let rows ← sql l.db "SELECT content_id, kind, bytes FROM objects WHERE content_id = ?" #[some c]
+  let some row := rows[0]? | throw (.persist (.missingObject rev c))
+  let r : ObjRow := { contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
+  let o ← liftE (checkObjRow r)
+  if keep then liftIO (l.objs.modify (·.insert c o))
+  pure o.1.2
+
+/-- The first position whose key is not below `k` (binary search in a listing). -/
+def lowerBound (ls : Array Pair) (k : String) : Nat := Id.run do
+  let mut lo := 0
+  let mut hi := ls.size
+  for _ in [0:64] do
+    if lo < hi then
+      let mid := (lo + hi) / 2
+      match ls[mid]? with
+      | some p => if p.1 < k then lo := mid + 1 else hi := mid
+      | none => hi := mid
+  pure lo
+
+/-- The content id of object `id` in revision `i`. -/
+def cidOf (l : Lazy) (i : Nat) (id : ObjId) : M (Option String) := do
+  let ls ← l.listing i
+  match ls[lowerBound ls id]? with
+  | some p => pure (if p.1 == id then some p.2 else none)
+  | none => pure none
+
+/-- Object `id` of revision `i`. -/
+def get (l : Lazy) (i : Nat) (id : ObjId) (keep : Bool := true) : M (Option SemObject) := do
+  match ← l.cidOf i id with
+  | some c => pure (some (← l.object i c keep))
+  | none => pure none
+
+/-- The entries of revision `i` whose object id starts with `pre`, in order. -/
+def withPrefix (l : Lazy) (i : Nat) (pre : String) : M (Array Pair) := do
+  let ls ← l.listing i
+  let mut out := #[]
+  let mut j := lowerBound ls pre
+  while j < ls.size do
+    match ls[j]? with
+    | some p => if p.1.startsWith pre then out := out.push p; j := j + 1 else j := ls.size
+    | none => j := ls.size
+  pure out
+
+/-- The pure store, for the transaction pipeline.  Every object row is checked (`checkObjRow`) and every edit
+script run once (`checkScripts`); the branch heads' listings are checked against their snapshot ids; every
+other revision's snapshot is built when first read. -/
+def toStore (l : Lazy) : M Store := do
+  let es ← l.allEdits
+  let mut tbl ← liftIO l.objs.get
+  let rows ← withTx l.db "BEGIN" (sql l.db "SELECT content_id, kind, bytes FROM objects")
+  for row in rows do
+    let c ← cellStr row 0
+    if !tbl.contains c then
+      let r : ObjRow := { contentId := c, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
+      tbl ← liftE (ObjTable.add tbl (← liftE (checkObjRow r)))
+  liftIO (l.objs.set tbl)
+  liftE (checkScripts l.heads es tbl)
+  for t in ["verification_results", "traces", "artifacts", "provenance", "deployments"] do
+    liftE (checkDerived t l.heads.size (← derivedRows l.db t))
+  for (_, b) in l.branches do
+    discard <| l.listing b
+  let known ← liftIO l.listings.get
+  let revs := l.heads.toList.map fun h =>
+    match known[h.id]? with
+    | some ls => lazyRev h (Thunk.mk fun _ => snapOfListing tbl ls)
+    | none => lazyRev h (Thunk.mk fun _ => snapOfListing tbl ((listingOf l.heads es h.id).getD #[]))
+  pure { revs, branches := l.branches, proposals := l.proposals, nextProposal := l.nextProposal, clock := l.clock }
+
+end Lazy
+
 /-! ## Appending a commit -/
 
 def readBranchRows (db : Db) : M (List BranchRow) := do
@@ -364,7 +526,10 @@ def readBranchRows (db : Db) : M (List BranchRow) := do
 with `conflict` when the database is no longer at `s`. -/
 def appendCommit (db : Db) (s s' : Store) : M Unit := do
   let n := s.revs.length
-  if s'.revs.length < n || (s'.revs.take n).map revRow != s.revs.map revRow then
+  -- the base's revisions must be a prefix of the new store's: compared by id, parents and metadata, which does
+  -- not build their snapshots (the pure commit proves existing revisions unchanged, `commit_immutable`)
+  let hdr := fun (r : Revision) => (r.id, r.parents, hexStr (encRevInfo r.info))
+  if s'.revs.length < n || (s'.revs.take n).map hdr != s.revs.map hdr then
     throw (.notAppend "the new store does not extend the base store")
   withTx db "BEGIN IMMEDIATE" do
     let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
