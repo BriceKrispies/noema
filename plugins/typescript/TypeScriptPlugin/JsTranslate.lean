@@ -1152,12 +1152,18 @@ def incKind (t : Tree) (n : NodeRec) : Option Bool :=
     if opUnit == unit43 then some true else if opUnit == unit45 then some false else none
   else none
 
+/-- A comma operator `a, b`. -/
+def isCommaNode (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "BinaryExpression" && (match t.children n.id with | [_, op, _] => op.kind == "CommaToken" | _ => false)
+
 /-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
 threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
 def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   | some n =>
     (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
+      -- the comma operator sequences its left operand (an assignment or an increment) before its right one
+      (isCommaNode c.t n || (descendants c.t id).any (isCommaNode c.t)) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
@@ -1657,6 +1663,29 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
 
+/-- The digits of a BigInt literal in `base` (the separators `_` removed by the caller). -/
+def bigIntDigits (base : Nat) (cs : List Char) : Option Nat :=
+  let digit (ch : Char) : Option Nat :=
+    if ch.isDigit then some (ch.toNat - '0'.toNat)
+    else if 'a' ≤ ch.toLower && ch.toLower ≤ 'f' then some (ch.toLower.toNat - 'a'.toNat + 10)
+    else none
+  if cs.isEmpty then none
+  else cs.foldlM (fun acc ch => do
+    let d ← digit ch
+    if d < base then pure (acc * base + d) else none) 0
+
+/-- The value of a BigInt literal's source text (`123n`, `1_000n`, `0x1Fn`, `0o17n`, `0b101n`); none if it is not one. -/
+def bigIntLitValue (s : String) : Option Int :=
+  let cs := (s.toList.filter (· != '_'))
+  let body := if cs.getLast? == some 'n' then cs.dropLast else cs
+  match body with
+  | '0' :: x :: rest =>
+    if x == 'x' || x == 'X' then (bigIntDigits 16 rest).map (fun v => Int.ofNat v)
+    else if x == 'o' || x == 'O' then (bigIntDigits 8 rest).map (fun v => Int.ofNat v)
+    else if x == 'b' || x == 'B' then (bigIntDigits 2 rest).map (fun v => Int.ofNat v)
+    else (bigIntDigits 10 body).map (fun v => Int.ofNat v)
+  | _ => (bigIntDigits 10 body).map (fun v => Int.ofNat v)
+
 mutual
 
 /-- An expression, translated under `env`. -/
@@ -1671,9 +1700,9 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         match n.kind with
         | "NumericLiteral" => return (← numberLit t n, .num)
         | "BigIntLiteral" =>
-          -- decimal digits and the suffix `n` (a binary, octal or hexadecimal literal is refused by name)
+          -- decimal, binary, octal or hexadecimal digits (with `_` separators) and the suffix `n`
           let some u := t.literal? id | refuse "js.refused.big-int-literal" id
-          let some v := (String.join (List.dropLast (unitsStr u).toList |>.map toString)).toInt? | refuse "js.refused.big-int-literal" id
+          let some v := bigIntLitValue (unitsStr u) | refuse "js.refused.big-int-literal" id
           return (bigV (intLit v), .val)
         | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
           match t.literal? id with
@@ -3109,7 +3138,23 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
         | "BinaryExpression" =>
           match valueKids t e.id with
           | [l, op, r] =>
-            if op.kind == "EqualsToken" || op.kind == "PlusEqualsToken" || op.kind == "MinusEqualsToken"
+            if op.kind == "CommaToken" then
+              -- the comma operator as a statement: the left operand for its effect, then the right operand as a statement
+              exprStmt fuel c env l (fun env1 => exprStmt fuel c env1 r k)
+            else if op.kind == "QuestionQuestionEqualsToken" then
+              -- `x ??= e` on a local that is not a cell, with a literal `e` (evaluated only when `x` is nullish)
+              match l.kind, lookupVar env l.sym with
+              | "Identifier", some (i, vsh) =>
+                if vsh == .cell || !(["NumericLiteral", "StringLiteral", "NoSubstitutionTemplateLiteral", "TrueKeyword",
+                    "FalseKeyword", "NullKeyword", "BigIntLiteral"].contains r.kind) then refuse "js.refused.expression-statement" e.id
+                else do
+                  let (re, rsh) ← expr fuel c env r.id
+                  let cur := toVal (.var i) vsh
+                  let ne := Expr.ite (libApp1 "js.lib.isNullish" cur) (toVal re rsh) cur
+                  let ce ← coerce ne .val vsh e.id
+                  return .letE ce (← k ((l.sym, vsh) :: env))
+              | _, _ => refuse "js.refused.expression-statement" e.id
+            else if op.kind == "EqualsToken" || op.kind == "PlusEqualsToken" || op.kind == "MinusEqualsToken"
                 || op.kind == "AsteriskEqualsToken" || op.kind == "SlashEqualsToken" || op.kind == "PercentEqualsToken" then
               if l.kind == "Identifier" then
                 match lookupVar env l.sym with
@@ -4174,7 +4219,10 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         | [l, op, r] =>
           let sl := 8300000 + l.id
           let sr := 8300000 + r.id
-          if assignOps.contains op.kind then refuse "js.refused.assignment-position" n.id
+          if op.kind == "CommaToken" then
+            -- the comma operator: the left operand as a statement (for its effect), then the right operand's value
+            exprStmt fuel c env l (fun env1 => effExpr fuel c env1 r.id dest k)
+          else if assignOps.contains op.kind then refuse "js.refused.assignment-position" n.id
           else if op.kind == "InKeyword" then
             -- `key in o`: the operands in order, then HasProperty on the object (`js.delOp.inV`); the heap is not changed
             if !c.heap then refuse "js.refused.binary-operator" n.id
