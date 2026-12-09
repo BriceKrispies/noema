@@ -803,6 +803,37 @@ def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
 
 def collKind (c : Ctx) (o : NodeRec) : Option Nat := collKindOf c.t o
 
+/-! ### The iteration protocol (WG-6638) -/
+
+/-- The methods of an iterator that a call may name. -/
+def iterMethodNames : List String := ["next", "return", "throw"]
+
+/-- Whether a type text is that of an iterator or an iterable of the library (`Generator<..>`, `Iterator<..>`,
+`IterableIterator<..>`, `Iterable<..>`, `IteratorObject<..>`). -/
+def iterTypeText (txt : String) : Bool :=
+  ["Generator", "Iterator", "IterableIterator", "IteratorObject", "Iterable"].any fun p => txt == p || txt.startsWith (p ++ "<")
+
+/-- Whether the checker types a node as an iterator (an object whose `next`, `return` and `throw` the protocol calls). -/
+def iterTyped (t : Tree) (o : NodeRec) : Bool :=
+  match t.typeOf? o with
+  | none => false
+  | some ty =>
+    let txt := unitsStr ty.text
+    ["Generator", "Iterator", "IterableIterator", "IteratorObject"].any fun p => txt == p || txt.startsWith (p ++ "<")
+
+/-- Whether a node is walked through the iteration protocol (`for...of`, spread, destructuring): the checker types it as an
+iterable of the library, as an object with a `[Symbol.iterator]` member, or as a named object type that is not a built-in
+collection (a class or an interface). Arrays, strings, tuples, sets and maps keep their own walks. -/
+def protoIterable (t : Tree) (n : NodeRec) : Bool :=
+  match t.typeOf? n with
+  | none => false
+  | some ty =>
+    let txt := unitsStr ty.text
+    iterTypeText txt || (txt.splitOn "Symbol.iterator").length > 1 ||
+      (ty.flags &&& 524288 != 0 && !txt.isEmpty && txt.all (fun ch => ch.isAlphanum || ch == '_') &&
+        t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
+          (t.nameSym? d.id).map t.symName == some txt)
+
 /-- The methods of a `Set` or `Map` that the translation carries on the heap. -/
 def collMethods : List String := ["add", "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries"]
 
@@ -944,6 +975,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | [o, m] =>
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
             (isSymbolIdent c env o && t.nameOf m == "for") ||
+            (iterMethodNames.contains (t.nameOf m) && iterTyped t o) ||
             ((collKind c o).isSome && collMethods.contains (t.nameOf m)) ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o) | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
@@ -957,7 +989,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | [] => false
   | "PropertyAccessExpression" =>
     match t.children n.id with
-    | [_, m] => (memberKey? c m).any fun k => c.cls.hasMember .getter k
+    | [o, m] => (isSymbolIdent c env o && t.nameOf m == "iterator") || (memberKey? c m).any fun k => c.cls.hasMember .getter k
     | _ => false
   | _ => false
 
@@ -1075,6 +1107,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | some key =>
           if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome then false
           else if isSymbolIdent c env o && key == "for" then false
+          else if iterMethodNames.contains key && iterTyped t o then false
           else if (collKind c o).isSome && collMethods.contains key then false
           else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
           else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
@@ -4102,7 +4135,18 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                       finishCall envA (appChain (.ref (defId mem.construct) []) (padArgs es (paramCount t mem.node) ++ [hv]))
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
-                  if (collKind c o).isSome && collMethods.contains key then
+                  if iterMethodNames.contains key && iterTyped t o then
+                    -- `it.next(v)`, `it.throw(e)`, `it.return(v)` on an iterator: a generator or list iterator is resumed
+                    -- natively, any other object is called through its method (`js.heap.iterCall`)
+                    let osym := 8300000 + o.id
+                    effExpr fuel c env o.id osym fun envO =>
+                      effList fuel c envO pairs fun envA => do
+                        let es ← syms.mapM fun s => slotE envA s n.id
+                        let oE ← slotE envA osym n.id
+                        let hv ← heapVar envA
+                        let mode : Int := match key with | "next" => 0 | "throw" => 1 | _ => 2
+                        finishCall envA (libAppN "js.heap.iterCall" [oE, intLit mode, es.headD undefV, hv])
+                  else if (collKind c o).isSome && collMethods.contains key then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>
                       effList fuel c envO pairs fun envA => do
@@ -4216,7 +4260,16 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         | [o, m] =>
           let key ← keyOfName c m
           let osym := 8300000 + o.id
-          if o.kind == "SuperKeyword" then
+          if isSymbolIdent c env o then
+            -- a well-known symbol (`Symbol.iterator`, WG-6638): the symbol object, made on first use
+            if key != "iterator" then refuse "js.refused.well-known-symbol" n.id
+            else do
+              let hv ← heapVar env
+              markHeap
+              checkThenRes c env (libApp2 "js.heap.wkSym" (strV (strLitE (asciiUnits "iterator"))) hv) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+          else if o.kind == "SuperKeyword" then
             -- `super.p` reads the superclass getter with this instance as `this`
             let some cur := JsClasses.enclosing c.t c.cls n.id | refuse "js.refused.super-keyword" n.id
             let some sup := cur.super?.bind c.cls.get? | refuse "js.refused.super-builtin" n.id
@@ -4862,6 +4915,30 @@ def needsHeapAlias (t : Tree) (id : Nat) : Bool :=
       | "ShorthandPropertyAssignment" => true
       | _ => false
 
+/-- Whether a function body uses the iteration protocol: a `yield`, a call of an iterator's method, a `for...of`, a spread or an
+array destructuring of an iterable, or the well-known symbol `Symbol.iterator`. Such a function threads the heap. -/
+def needsHeapIter (c : Ctx) (id : Nat) : Bool :=
+  (descendants c.t id).any fun n =>
+    match n.kind with
+    | "YieldExpression" => true
+    | "CallExpression" =>
+      match c.t.children n.id with
+      | callee :: _ =>
+        callee.kind == "PropertyAccessExpression" &&
+          (match c.t.children callee.id with
+           | [o, m] => iterMethodNames.contains (c.t.nameOf m) && iterTyped c.t o
+           | _ => false)
+      | [] => false
+    | "ForOfStatement" => (match valueKids c.t n.id with | [_, it, _] => protoIterable c.t it | _ => false)
+    | "SpreadElement" => (match valueKids c.t n.id with | [e] => protoIterable c.t e | _ => false)
+    | "VariableDeclaration" =>
+      (match valueKids c.t n.id with | [p, ini] => p.kind == "ArrayBindingPattern" && protoIterable c.t ini | _ => false)
+    | "PropertyAccessExpression" =>
+      (match c.t.children n.id with
+       | [o, m] => isSymbolIdent c [] o && c.t.nameOf m == "iterator"
+       | _ => false)
+    | _ => false
+
 /-- Whether a function body takes an element off or puts one on the front of an array in place (`pop`, `shift`,
 `unshift`): such a function threads the heap, where the array has an identity. -/
 def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
@@ -4880,7 +4957,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
