@@ -1,0 +1,12 @@
+c001	src/host.ts:callOrder	str:0061	str:0062	host:num:4008000000000000|num:4010000000000000
+c002	src/host.ts:guarded	str:006b	host:thr:err:004500720072006f0072:0062006f006f006d
+c003	src/host.ts:unguarded	str:006b	host:thr:err:004500720072006f0072:0062006f006f006d
+c004	src/host.ts:guarded	str:006b	host:num:4014000000000000
+c005	src/host.ts:labelled	host:str:00680069
+c006	src/host.ts:sameElement	str:0078	host:hostfn:0064006f0063|hostfn:0067006500620069|hostfn:0065006c0031|hostfn:0064006f0063|hostfn:0067006500620069|hostfn:0065006c0031
+c007	src/host.ts:sameElement	str:0078	host:hostfn:0064006f0063|hostfn:0067006500620069|hostfn:0065006c0031|hostfn:0064006f0063|hostfn:0067006500620069|hostfn:0065006c0032
+c008	src/host.ts:setTitle	hostfn:0065006c	str:0074	host:undef|str:00740032
+c009	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|cb:1()|undef|undef
+c010	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|undef
+c011	src/host.ts:callOrder	str:0061	str:0062	host:num:4008000000000000
+c012	src/element.ts:makeCounter	host:hostfn:0065006c|undef

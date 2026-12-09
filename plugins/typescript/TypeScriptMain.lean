@@ -181,6 +181,19 @@ def main (args : List String) : IO UInt32 := do
 ")))
       IO.println s!"JS-CENSUS-OK upRows={rows.length} wrote {out}"
       pure (if (untyped P defs).isEmpty then 0 else 1)
+  | ["host-boundary", exp, proj, out] =>
+    -- the host boundary the program compiles against (WG-6643): the globals and host-module bindings it refers to, from
+    -- which the Node driver generates its recording stub host
+    match ← loadTree exp proj with
+    | .error e =>
+      IO.eprintln s!"HOST-BOUNDARY-FAIL {e}"
+      pure 1
+    | .ok t =>
+      let lines := TypeScriptPlugin.JsHost.listing t (TypeScriptPlugin.JsHost.Boundary.of t)
+      IO.FS.writeFile out (String.join (lines.map (· ++ "
+")))
+      IO.println s!"HOST-BOUNDARY-OK entries={lines.length} wrote {out}"
+      pure 0
   | ["js-defs", exp, proj, out] =>
     -- the generated definitions of the translated functions, one per line: the byte-identity check (WG-6633)
     match ← loadTree exp proj with
@@ -232,5 +245,5 @@ def main (args : List String) : IO UInt32 := do
   | "query-l2" :: r => TsQueryCmd.run r true
   | "query-facts" :: r => TsQueryCmd.run r false
   | _ =>
-    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | js-literals NODE.tsv"
+    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv"
     pure 2

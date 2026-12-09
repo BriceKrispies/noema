@@ -548,10 +548,11 @@ def run (t : Tree) : Run :=
             | some (_, .ok _) => some (rank m.node.file, m.node.start, defId m.construct)
             | _ => none
           else none
+      -- a piece that makes host requests runs only in its module's evaluation, where the host answers (WG-6643)
       let moduleInits : List (Nat × Nat × DefId) := rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
         if isInitNode p.1.node then
           match p.2 with
-          | .ok _ => some (rank p.1.node.file, p.1.node.start, defId p.1.key)
+          | .ok d => if JsHost.performsHost d.ty then none else some (rank p.1.node.file, p.1.node.start, defId p.1.key)
           | .error _ => none
         else none
       let sorted := ((staticInits ++ moduleInits).toArray.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)).toList
@@ -723,11 +724,17 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let head := s!"CENSUS {path} files={t.files.size} nodes={t.nodes.size} constructs={rows.length} functions={fns.length} translated={okc fns} refused={fns.length - okc fns} classes={clss.length} classes-translated={okc clss} classes-refused={clss.length - okc clss} members={mems.length} members-translated={okc mems} members-refused={mems.length - okc mems} closures={clos.length} closures-translated={okc clos} closures-refused={clos.length - okc clos} inits={inis.length} inits-translated={okc inis}"
   let classes := s!"NODES translated={nodeCls .translated} refused={nodeCls .refused} erased={nodeCls .erased} lexical={nodeCls .lexical}"
   let stop := (countsSorted refused).map fun (p : String × Nat) => s!"STOP {p.2} {p.1}"
+  -- the evidence class of a translated construct (WG-6643): exact, or host-relative when it may make a host request (its
+  -- type has the host effect); a host-relative construct is exact only given the host's answers, never counted as exact
+  let hostRel (p : Construct × Except Refusal DefDecl) : Bool :=
+    match p.2 with | .ok d => JsHost.performsHost d.ty | .error _ => false
+  let nHost := (rows.filter hostRel).length
+  let evidence := s!"EVIDENCE exact={okc rows - nHost} host-relative={nHost} refused={rows.length - okc rows}"
   let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with
-    | .ok _ => s!"TRANSLATED {p.1.key}"
+    | .ok d => if JsHost.performsHost d.ty then s!"HOST-RELATIVE {p.1.key}" else s!"TRANSLATED {p.1.key}"
     | .error e => s!"REFUSED {p.1.key} {e.name} at {t.fileName p.1.node.file}:{(t.node? e.node).map (·.line) |>.getD 0}:{(t.node? e.node).map (·.col) |>.getD 0}"
-  [head, classes] ++ nodeLines ++ stop ++ perConstruct
+  [head, evidence, classes] ++ nodeLines ++ stop ++ perConstruct
 
 /-- The `l2.up` rows: `l2.up` id, key, `defined` or `refused`, the rule, and the definition or the refusal name. -/
 def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=
@@ -745,5 +752,5 @@ end TypeScriptPlugin.JsCensus
 -- Every library definition is closed under the library program: each name it uses is defined (WG-6628). A library
 -- definition that calls a missing one fails the build, as the typing guard in JsTranslate does for the types.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsHost.defs).filter
       fun p => !(TypeScriptPlugin.JsCensus.missingDefsOf (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty).isEmpty

@@ -154,6 +154,11 @@ def importHandle? (b : Boundary) (n : NodeRec) : Option (Option String) :=
 /-- Whether a property name is a member the host declares. -/
 def hostMember (b : Boundary) (m : NodeRec) : Bool := m.sym != 0 && b.syms.contains m.sym
 
+/-- Whether a function type may make host requests. -/
+def performsHost : Ty → Bool
+  | .arrow _ eff cod => eff.contains hostEff || performsHost cod
+  | _ => false
+
 /-! ## The listing the recording stub host is generated from -/
 
 /-- A string as four hex digits per UTF-16 unit (the agreement's text form). -/

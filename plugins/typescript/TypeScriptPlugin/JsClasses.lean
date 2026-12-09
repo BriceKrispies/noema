@@ -406,16 +406,18 @@ def startChain (inits : List DefId) : DefDecl :=
 /-- The module evaluation a run of a function of a module requires (ECMA-262 16.2.1.5.3): the pieces of the import closure in
 evaluation order, each `none` when it was refused. A refused piece makes the run the runtime refusal
 `js.refused.module-evaluation-refused`; a piece that throws makes the run that throw; otherwise the answer is `undefined`
-and the heap after the pieces. -/
+and the heap after the pieces. The chain is a function of the starting heap that may make host requests (WG-6643): a piece
+at module level that crosses the host boundary is evaluated in order with the others, as the module's evaluation does. -/
 def evalChain (pieces : List (Option DefId)) : DefDecl :=
+  let ty : Ty := .arrow heapTy ["js.host"] resTy
   if pieces.any Option.isNone then
-    { params := 0, ty := resTy, body := (failB resTy "js.refused.module-evaluation-refused").run }
+    { params := 0, ty := ty, body := (fnB heapTy ["js.host"] resTy fun _ _ => failB resTy "js.refused.module-evaluation-refused").run }
   else
-    { params := 0, ty := resTy
-      body := ((pieces.filterMap id).foldl (fun (acc : B) (d : DefId) =>
+    { params := 0, ty := ty
+      body := (fnB heapTy ["js.host"] resTy fun h0 _ => (pieces.filterMap id).foldl (fun (acc : B) (d : DefId) =>
         resCase acc fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h)
           (resCase (callN d [h]) fun r h2 => iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB undefB h2)))
-        (resB undefB (refB "js.heap.start0"))).run }
+        (resB undefB h0)).run }
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/

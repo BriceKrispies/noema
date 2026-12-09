@@ -5752,8 +5752,9 @@ def translateStaticField (c : Ctx) (cls : JsClasses.ClassInfo) (f : NodeRec) : T
   return { params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }
 
 /-- The initialiser of a module cell, run while the starting heap is built: the cell takes the value of the declaration's
-initialiser. The definition takes the heap and answers a `js.Res`. A host effect at module level is refused by name: the
-starting heap has no host to answer. -/
+initialiser. The definition takes the heap and answers a `js.Res`. A host request at module level is made in the module's
+evaluation (`js.mod.eval:<file>`, WG-6643); such a piece is left out of the starting heap (`js.heap.start`), which has no
+host to answer. -/
 def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags) :=
   let t := c.t
   let m : TM Expr := do
@@ -5780,10 +5781,8 @@ def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags
     | _ => refuse "js.refused.uninitialized" d.id
   match m.run {} with
   | .ok (body, fl) =>
-    if fl.host then .error ⟨"js.refused.module-host-effect", d.id⟩
-    else
-      let tys := [JsHeap.heapTy]
-      .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
+    let tys := [JsHeap.heapTy]
+    .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
   | .error e => .error e
 
 /-- A top-level statement, run while the starting heap is built, in module evaluation order (ECMA-262 16.2.1.6.4). -/
@@ -5796,10 +5795,8 @@ def translateModuleStmt (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Fla
     bindCells c' env s.id fun env0 => stmts (fuelOf t) c' env0 [s] (fun envE => finish c' envE undefV)
   match m.run {} with
   | .ok (body, fl) =>
-    if fl.host then .error ⟨"js.refused.module-host-effect", s.id⟩
-    else
-      let tys := [JsHeap.heapTy]
-      .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
+    let tys := [JsHeap.heapTy]
+    .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
   | .error e => .error e
 
 /-- The kinds of top-level statement that run when the module is evaluated. -/
