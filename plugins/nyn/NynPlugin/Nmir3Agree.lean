@@ -37,6 +37,9 @@ def xdataSize : Nat := 65536
 def fnv (b : ByteArray) : UInt64 :=
   b.foldl (fun h x => (h ^^^ x.toUInt64) * 0x100000001b3) 0xcbf29ce484222325
 
+def hexOf (b : ByteArray) : String :=
+  String.join (b.toList.map fun x => let d := Nat.toDigits 16 x.toNat; String.ofList (if d.length < 2 then '0' :: d else d))
+
 def tyC (t : Codegen.Ty) : String := Codegen.C.tyName t
 
 /-- C reading a word at a parameter's type. -/
@@ -159,7 +162,10 @@ def harnessC (p : Prog) (fns : Array String) : String := Id.run do
   o := o.push "    if (!__builtin_setjmp(agr_jb)) { r = agr_calls[fn](w); printf(\"%llu R %llu\", id, (unsigned long long)r); }\n"
   o := o.push "    else if (agr_fault) { printf(\"%llu F %lu\\n\", id, (unsigned long)agr_fault); fflush(stdout); if (agr_fault == EXCEPTION_STACK_OVERFLOW) _resetstkoflw(); continue; }\n"
   o := o.push "    else { printf(\"%llu T %d\", id, agr_trapped - 1); }\n"
-  o := o.push "    for (unsigned long long j = 0; j < nd; j++) printf(\" %llu\", (unsigned long long)agr_fnv(da[j] < 1048576ull ? agr_img[da[j]] : (const uint8_t*)(uintptr_t)da[j], dn[j]));\n"
+  o := o.push "    int hex = argc > 3 && argv[3][0] == 'x';
+"
+  o := o.push "    for (unsigned long long j = 0; j < nd; j++) { const uint8_t* q = da[j] < 1048576ull ? agr_img[da[j]] : (const uint8_t*)(uintptr_t)da[j]; if (hex) { printf(\" \"); for (unsigned long long b = 0; b < dn[j]; b++) printf(\"%02x\", q[b]); } else printf(\" %llu\", (unsigned long long)agr_fnv(q, dn[j])); }
+"
   o := o.push "    printf(\"\\n\"); fflush(stdout);\n  }\n  return 0;\n}\n"
   return String.join o.toList
 where
@@ -242,8 +248,8 @@ def genCases (p : Prog) (fns : Array String) : Array Case := Id.run do
   return cases
 
 /-- The layer-3 line of a case, or why it is not a comparison. -/
-def judge (p : Prog) (P : Program) (fns : Array String) (img : Array Nat) (fuel : Nat) (c : Case) :
-    Except String String := do
+def judge (p : Prog) (P : Program) (fns : Array String) (img : Array Nat) (fuel : Nat) (c : Case)
+    (hex : Bool := false) : Except String String := do
   let some s := fns[c.fn]? | throw "no function"
   let imgIdx : Std.HashMap String Nat := p.image.zipIdx.foldl (fun m (l, i) => m.insert l i) {}
   let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
@@ -260,8 +266,9 @@ def judge (p : Prog) (P : Program) (fns : Array String) (img : Array Nat) (fuel 
   | .ret w mem' =>
     let hashes := c.dumps.map fun (a, _) =>
       let addr := if a < 1048576 then (img[a]?).getD 0 else a
-      ((mem'.find? (fun (r : Nmir3.Region) => r.base == addr)).map fun (r : Nmir3.Region) => (fnv r.data).toNat).getD 0
-    return s!"{c.id} R {w}{String.join (hashes.toList.map (" " ++ toString ·))}"
+      ((mem'.find? (fun (r : Nmir3.Region) => r.base == addr)).map fun (r : Nmir3.Region) =>
+        if hex then hexOf r.data else toString (fnv r.data).toNat).getD "0"
+    return s!"{c.id} R {w}{String.join (hashes.toList.map (" " ++ ·))}"
   | .failed msg =>
     match kindOf msg with
     | some kd => return s!"{c.id} T {kd}"

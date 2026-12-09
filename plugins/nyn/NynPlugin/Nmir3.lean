@@ -212,11 +212,16 @@ def zeroDef : DefDecl :=
     body := (fn3 memTy .u64 .int memTy fun mem dst n =>
       iteB (leB n (intB 0)) mem (callB putId [mem, dst, primB .bytesMake [n, litB (.u8 0)]])).run }
 
-/-- `nmir3.push mem base n`: a fresh writable region of `n` zero bytes at `base`. -/
-def pushDef : DefDecl :=
+/-- `nmir3.push mem base n`: a fresh writable region of `n` bytes at `base`. -/
+def pushDefFill (fill : UInt8) : DefDecl :=
   { params := 0, ty := arrow [memTy, .u64, .int] memTy
     body := (fn3 memTy .u64 .int memTy fun mem base n =>
-      arrPushB regionTy mem (conB tRegion 0 [base, primB .bytesMake [n, litB (.u8 0)], boolB true])).run }
+      arrPushB regionTy mem (conB tRegion 0 [base, primB .bytesMake [n, litB (.u8 fill)], boolB true])).run }
+
+/-- A fresh frame's bytes are not determined by nyn (a stack object holds what the stack held); the definition takes
+zeros.  `pushDefFill` with another byte is the same meaning under another choice: the agreement check runs both and
+treats the bytes that change with the choice as undetermined (the `uninit` source of `NynPlugin.Nmir3Fx`). -/
+def pushDef : DefDecl := pushDefFill 0
 
 /-- `nmir3.drop mem base`: the memory without the region at `base` (a frame leaving). -/
 def dropDef : DefDecl :=
