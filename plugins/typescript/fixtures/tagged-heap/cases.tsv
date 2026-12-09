@@ -1,0 +1,5 @@
+t01	src/heap.ts:bumpTagged	rec:{006e=num:0000000000000000}	num:4000000000000000
+t02	src/heap.ts:bumpTagged	rec:{006e=num:4000000000000000}	num:4008000000000000
+t03	src/heap.ts:retTagged	rec:{006e=num:0000000000000000}	num:4008000000000000
+t04	src/heap.ts:retTagged	rec:{006e=num:4008000000000000}	num:4000000000000000
+t05	src/heap.ts:plainHeap	rec:{006e=num:4000000000000000}
