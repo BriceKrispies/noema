@@ -563,3 +563,8 @@ tested and measured stays a set value; one handed to a function that does not th
   a pure fold (`js.lib.arrFindLast1`), read as a value (`isArrayFindLast`, `genCall`). A cast answers the value of its
   operand, so `recvIsArray` and `receiverNullableF` look through `as`, `satisfies`, `!` and parentheses. Fixture
   `find-last`.
+* A tagged template of a heap-threading tag nested in another expression (an operand, an argument, an array element) is
+  an effect node (`isEffNode`) sequenced in `effExpr` like a call: its completion is checked, then its value is the
+  operand. A pure function of the program that cannot throw is called as a value after its arguments are sequenced
+  (`callEff`, identifier callee). Fixture `nested-tagged`. Still refused: a tagged template under `pure` (a callback that
+  threads no heap), and a host property value (`js.refused.tagged-template-heap` in a host effect).

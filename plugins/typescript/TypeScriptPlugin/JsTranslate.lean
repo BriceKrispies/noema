@@ -1005,6 +1005,13 @@ def instanceOfBuffer (t : Tree) (n : NodeRec) : Bool :=
     | [_, op, r] => op.kind == "InstanceOfKeyword" && ambientNamed t r ["ArrayBuffer"]
     | _ => false)
 
+/-- The tag is `String.raw` (the ambient `String`, not shadowed). -/
+def isStringRawTag (t : Tree) (env : Env) (tag : NodeRec) : Bool :=
+  tag.kind == "PropertyAccessExpression" && (match t.children tag.id with
+    | [o, m] => o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o && t.symName o.sym == "String" &&
+        t.nameOf m == "raw"
+    | _ => false)
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
@@ -1012,6 +1019,8 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match n.kind with
   | "ArrowFunction" | "FunctionExpression" => !inlineCb c n
   | "DeleteExpression" => true
+  -- a tagged template of a heap-threading tag is a call: an operand of an expression is sequenced like one (WG-6641)
+  | "TaggedTemplateExpression" => (valueKids t n.id).any fun tg => !(isStringRawTag t env tg)
   | "YieldExpression" => c.gen
   | "BinaryExpression" => (valueKids t n.id).any (fun x => x.kind == "InKeyword")
   | "Identifier" => (funRefDecl c n).isSome || (tdzName c n).isSome
@@ -2091,13 +2100,6 @@ def tagArgs (ce : Callee) (vs : List Expr) : List Expr :=
     (vs.take k) ++ List.replicate (k - (vs.take k).length) undefV ++
       [(vs.drop k).foldl (fun (acc : Expr) (x : Expr) => .prim (.arrPush valueTy) [acc, x]) (.prim (.arrEmpty valueTy) [])]
   else (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
-
-/-- The tag is `String.raw` (the ambient `String`, not shadowed). -/
-def isStringRawTag (t : Tree) (env : Env) (tag : NodeRec) : Bool :=
-  tag.kind == "PropertyAccessExpression" && (match t.children tag.id with
-    | [o, m] => o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o && t.symName o.sym == "String" &&
-        t.nameOf m == "raw"
-    | _ => false)
 
 /-- The raw source units of a template part (the text between its delimiters): a head or a middle part ends with `${`,
 a tail or a template without substitutions with a backquote. -/
@@ -4433,6 +4435,28 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | e :: _ => effExpr fuel c env e.id dest k
             | [] => refuse "js.refused.empty-wrapper" id
           | "NewExpression" => newEff fuel c env n dest k
+          | "TaggedTemplateExpression" =>
+            match valueKids t id with
+            | [tg, _] =>
+              if isStringRawTag t env tg then do
+                let (e, sh) ← expr fuel c env id
+                let body ← k ((dest, Sh.val) :: env)
+                return .letE (toVal e sh) body
+              else do
+                let r ← taggedTemplateHeap fuel c env n
+                if r.heapRes then
+                  -- the tag answers a `js.Res` on the heap: the completion is checked, then the value is the destination
+                  checkThenRes c env r.e id fun envB => do
+                    let body ← k ((dest, Sh.val) :: envB)
+                    return .letE (.var 0) body
+                else if r.needsCheck then
+                  checkThen c env (toVal r.e r.sh) id fun envB => do
+                    let body ← k ((dest, Sh.val) :: envB)
+                    return .letE (.var 0) body
+                else do
+                  let body ← k ((dest, Sh.val) :: env)
+                  return .letE (toVal r.e r.sh) body
+            | _ => refuse "js.refused.tagged-template-shape" id
           | "TypeOfExpression" =>
             match valueKids t id with
             | [a] =>
@@ -4956,7 +4980,15 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
           else if callee.kind == "Identifier" then
             match (declOf c callee).bind (fun d => c.callees.get? d.id) with
             | some ce =>
-              if !ce.heap || ce.host || c.pure then refuse "js.refused.effect-position" n.id
+              if ce.host || c.pure then refuse "js.refused.effect-position" n.id
+              else if !ce.heap then
+                -- a pure function of the program that cannot throw: its arguments are sequenced, then it is called as a value
+                if ce.throws then refuse "js.refused.effect-position" n.id
+                else
+                  effList fuel c env pairs fun envA => do
+                    let es ← syms.mapM fun s => slotE envA s n.id
+                    let body ← k ((dest, Sh.val) :: envA)
+                    return .letE (appChain (.ref ce.defId []) (padArgs es ce.arity)) body
               else
                 effList fuel c env pairs fun envA => do
                   let es ← syms.mapM fun s => slotE envA s n.id
