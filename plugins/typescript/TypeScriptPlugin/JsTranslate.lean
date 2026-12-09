@@ -1952,8 +1952,20 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                     (.prim (.arrEmpty valueTy) [])
                   pure (fixed ++ List.replicate (k - fixed.length) undefV ++ [raw])
                 else do
-                  if es.any (·.1) then refuse "js.refused.spread-element" n.id
-                  let vs := es.map (·.2)
+                  -- a spread of an array as the last argument: its elements fill the parameters after the fixed arguments
+                  -- (`arrAt`, undefined past its end; extra elements are ignored, as the callee has no `arguments`)
+                  let nSpread := (es.filter (·.1)).length
+                  let spreadLast := (es.getLast?.map (·.1)).getD false
+                  if nSpread > 1 || (nSpread == 1 && !spreadLast) then refuse "js.refused.spread-element" n.id
+                  let fixedVs := (if spreadLast then es.dropLast else es).map (·.2)
+                  let expanded : List Expr ← match es.getLast? with
+                    | some (true, xs) =>
+                      (((List.range (ce.arity - fixedVs.length)).map Int.ofNat : List Int)).mapM fun i =>
+                        match bitsOfInt i with
+                        | some b => pure (libApp2 "js.lib.arrAt" xs (f64 b))
+                        | none => refuse "js.refused.spread-element" n.id
+                    | _ => pure []
+                  let vs := fixedVs ++ expanded
                   pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
               if ce.host then markHost
               if ce.throws then markThrows
