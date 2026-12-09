@@ -859,25 +859,39 @@ def evalDescF : Nat → Tree → Nat → List NodeRec
 
 def evalDescendants (t : Tree) (id : Nat) : List NodeRec := evalDescF t.nodes.size t id
 
-/-- Whether the checker's type of a value may be `null` or `undefined` at run time. A union is nullable when one of its
-members is; an unresolved type (a type parameter, an indexed or conditional type) is nullable. -/
-def typeMayBeNullish (ty : TypeRec) : Bool :=
+/-- Whether a union member (its text) is known not to be `null` or `undefined`: a primitive or a literal, an array, a
+function or an object type literal, or a type of the program that the checker gives an object or primitive kind. Any
+other member, a type parameter among them, may be nullish. -/
+def memberNonNullish (t : Tree) (m : String) : Bool :=
+  ["number", "string", "boolean", "bigint", "symbol", "true", "false", "never", "object"].contains m ||
+    m.startsWith "\"" || m.startsWith "{" || m.startsWith "(" || m.endsWith "[]" || m.startsWith "Array<" ||
+    m.startsWith "ReadonlyArray<" || (m.front.isDigit || m.front == '-') ||
+    t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
+      ty.flags &&& 262144 == 0
+
+/-- Whether the checker's type of a value may be `null` or `undefined` at run time (a sound over-approximation): a type
+parameter, an indexed or conditional type, `any` and `unknown` may be; a union may be when one of its members may be (a
+member that is not known to be non-nullish, `memberNonNullish`, counts). -/
+def typeMayBeNullish (t : Tree) (ty : TypeRec) : Bool :=
   if ty.flags &&& (1 ||| 2 ||| 16384 ||| 32768 ||| 65536 ||| 262144 ||| 8388608 ||| 16777216 ||| 33554432) != 0 then true
   else if ty.flags &&& 1048576 != 0 then
-    ((unitsStr ty.text).splitOn " | ").any fun m => ["null", "undefined", "void", "any", "unknown"].contains m
+    ((unitsStr ty.text).splitOn " | ").any fun m =>
+      ["null", "undefined", "void", "any", "unknown"].contains m || !memberNonNullish t m
   else false
 
 /-- Whether a receiver may be nullish: the checker's type of the receiver decides, looking through parentheses. A non-null
-assertion `x!` claims what the checker cannot prove, so the type of `x` decides; an untyped receiver may be nullish. -/
+assertion `x!` claims what the checker cannot prove, so the type of `x` decides; `this` is never nullish; an untyped
+receiver may be nullish. -/
 def receiverNullableF : Nat → Tree → NodeRec → Bool
   | 0, _, _ => true
   | f + 1, t, n =>
-    if n.kind == "ParenthesizedExpression" || n.kind == "NonNullExpression" then
+    if n.kind == "ThisKeyword" then false
+    else if n.kind == "ParenthesizedExpression" || n.kind == "NonNullExpression" then
       match t.children n.id with
       | e :: _ => receiverNullableF f t e
       | [] => true
     else match t.typeOf? n with
-      | some ty => typeMayBeNullish ty
+      | some ty => typeMayBeNullish t ty
       | none => true
 
 /-- A property read `o.p` whose receiver may be nullish: reading it throws a TypeError, a thrown completion (D9). Optional
@@ -897,7 +911,7 @@ def mayThrowRead (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
 V8's destructuring message, which is not modelled (the pattern's reads are plain reads). -/
 def nullishSource (c : Ctx) (src : NodeRec) (node : Nat) : TM Unit :=
   match c.t.typeOf? src with
-  | some ty => if typeMayBeNullish ty then refuse "js.refused.destructure-of-nullish" node else pure ()
+  | some ty => if typeMayBeNullish c.t ty then refuse "js.refused.destructure-of-nullish" node else pure ()
   | none => pure ()
 
 /-- A call that may answer a thrown completion: a call of a function of the program that may throw, or `reduce` on an
