@@ -1,0 +1,23 @@
+[
+ {
+  "capability": "nyn meaning in layer 3 (WG-6646): every NMIR function of the ten valley programs (14,407) is translated to one kernel definition nmir3.fn:<program>:<symbol> with explicit memory, image addresses as input, own calls as references and outside calls as the effect nmir3.host; each has an l2.up translation (rule nmir.lower, or a named refusal), an effect summary nmir3.fx (writes, reads, sources by class: host, clock, file, gpu-order, thread-order, random, uninit) and each program an image object. noema-nyn-syntax nmir3-commit stores them and checks them on read-back; field-query evaluates a named field of what a function builds (layout from the struct's layer-1 item). Agreement with the built C: plugins/nyn/scripts/nmir3-agree.sh.",
+  "status": "implemented",
+  "modules": [
+   "NynPlugin.Nmir3",
+   "NynPlugin.Nmir3Load",
+   "NynPlugin.Nmir3Eval",
+   "NynPlugin.Nmir3Fx",
+   "NynPlugin.Nmir3Agree",
+   "NynPlugin.Nmir3Main",
+   "NynStore.Layout",
+   "NynStore.Layer3"
+  ],
+  "limitations": [
+   "Functions that reach a host call are not in the agreement runs: their host answers are not replayed from a recording.",
+   "gcc -O2 constant-folds some invalid float operations to a positive NaN where the x86 instructions give a negative one; layer 3 follows the instructions, so 3 nemora_kernels cases differ in a NaN sign against the -O2 build and agree against the same build with -fsignaling-nans (an owner decision on the build flags or nyn's NaN rule).",
+   "Pointer stores made by a callee are not propagated to the caller's points-to sets, so some write targets are named less precisely (unknown or via).",
+   "The uninit analysis is per function; an object whose address escapes is assumed written.",
+   "random has no source in nyn's runtime ABI; it is detected only by C library names."
+  ]
+ }
+]
