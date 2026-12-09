@@ -327,6 +327,12 @@ which also carries exceptions. Justification: without one of them, generators an
 rewrite per language. Recommendation: not in the first increment. When generators are needed, accept (a): it
 does not route exceptions through the kernel, and exceptions stay completion values (D9). VISION: not settled
 beyond the rule that a kernel change is proposed first.
+*Decision change (WG-6638): generators are implemented now, and by neither route: a generator function is a state machine
+over the heap whose resumption point and saved locals are a *continuation*, a kernel function of the heap, the sent
+value and the resumption mode, stored as the last constructor of `js.Value` (`kont`) in the generator object. The kernel
+is not changed (the constructor is a plugin type, `TypeScriptPlugin.JsLib.valueDecl`); exceptions stay completion
+values (D9), and `return()` is a marker thrown value. `await` stays the sequential case of D17; delimited control is
+still needed for interleaved promise jobs, not for generators.*
 
 **D3. IEEE operations: primitives-as-data or kernel constructors (js-layer3-b 2.1, js-layer3-c 2.2).** Options:
 (b) `floor` and `fmod` admitted as `PrimitiveDecl` objects (`docs/SPEC.md` section 4), with evidence accepted by
@@ -456,6 +462,8 @@ syntax check. VISION: "Whole codebases, not the convenient part" means it is owe
 
 **D27. Generators and async generators in the first increment.** Recommendation: refused by name in the first increment,
 with D2 deciding the route. This is listed separately because js-layer3-b and js-layer3-c differ on the timing, not the design.
+*Decision change (WG-6638): generators are translated (not async generators, which stay `js.refused.async-generator`); see
+D2 and `plugins/typescript/FORMAT.md`, "Iteration protocol, generators and Error objects".*
 
 ---
 
