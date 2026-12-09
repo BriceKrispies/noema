@@ -195,7 +195,7 @@ def main (args : List String) : IO UInt32 := do
       IO.println s!"AGREE {n} of {lines.length} cases; disagreements {bad.length}"
       pure (if bad.isEmpty then 0 else 1)
   | ["js-regex", cases, expected, pfx] => do
-      let lines := caseLines (← IO.FS.readFile cases)
+      let lines := TypeScriptPlugin.JsRegexAgree.regexCaseLines (← IO.FS.readFile cases)
       let (n, bad, refused) := TypeScriptPlugin.JsRegexAgree.regexAgreeAll pfx lines
         (parseExpected (← IO.FS.readFile expected))
       for b in bad do IO.println b
