@@ -1610,6 +1610,7 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
           | e :: _ => expr fuel c env e.id
           | [] => refuse "js.refused.empty-wrapper" id
         | "TemplateExpression" => templateExpr fuel c env n
+        | "TaggedTemplateExpression" => taggedTemplate fuel c env n
         | "TypeOfExpression" =>
           match valueKids t id with
           | [a] =>
@@ -1714,6 +1715,55 @@ def templateExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × 
           | p :: ps => return (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p, .str)
         | [] => refuse "js.refused.template-expression" n.id
   termination_by structural fuel
+/-- A tagged template `tag\`a${e}b\`` whose tag is a pure function of this file: the function is called with the strings
+of the template (the cooked text of each literal segment, as an array) and then the substitutions, in order. The
+`raw` strings are not modelled, so a tag whose body reads `.raw` is refused by name; so is a tag that throws, touches the
+heap or the host, takes a rest parameter, and any tagged template in a heap-threading function. -/
+def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | [tag, tpl] =>
+          if c.heap then refuse "js.refused.tagged-template-heap" n.id
+          else if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
+          else
+            match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
+            | some d, some ce =>
+              if ce.heap || ce.throws || ce.host || ce.restParam then refuse "js.refused.tagged-template-callee" n.id
+              else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
+                  (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
+              else do
+                -- the cooked segments and the substitution expressions, in source order
+                let segs : List (Option NodeRec × Option NodeRec) ← pure (
+                  if tpl.kind == "NoSubstitutionTemplateLiteral" then [(some tpl, none)]
+                  else
+                    match t.children tpl.id with
+                    | head :: spans => (some head, none) :: spans.map (fun sp => match t.children sp.id with
+                        | [e, lit] => (some lit, some e)
+                        | _ => (none, none))
+                    | [] => [])
+                let mut strs : Expr := emptyArr
+                let mut subs : List Expr := []
+                for (lit, sub) in segs do
+                  match lit with
+                  | some l =>
+                    let txt := match t.literal? l.id with | some u => u | none => #[]
+                    strs := libApp2 "js.lib.push" strs (toVal (strLitE txt) .str)
+                  | none => refuse "js.refused.template-span" n.id
+                  match sub with
+                  | some e =>
+                    let (ee, esh) ← expr fuel c env e.id
+                    subs := subs ++ [toVal ee esh]
+                  | none => pure ()
+                let vs := strs :: subs
+                let args := (vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV
+                return (appChain (.ref ce.defId []) args, .val)
+            | _, _ => refuse "js.refused.tagged-template-callee" n.id
+        | _ => refuse "js.refused.tagged-template-shape" n.id
+  termination_by structural fuel
+
 
 /-- `a && b` and `a || b`: when both sides are booleans, the boolean connective; otherwise the value of the side that
 decides, bound once. -/
