@@ -322,6 +322,20 @@ def lastDom : Ty → Option Ty
   | .arrow d _ cod => match lastDom cod with | some x => some x | none => some d
   | _ => none
 
+/-- The number of leading `js.Value` parameters of a definition's type: the arguments a call passes positionally. -/
+def valueDomains : Ty → Nat
+  | .arrow d _ cod => if Ty.beq d valueTy then 1 + valueDomains cod else 0
+  | _ => 0
+
+/-- The arguments of a call, completed to the definition's `js.Value` parameters: a parameter the caller does not pass is
+`undefined` (ECMA-262 10.4.3, a missing argument), so a default parameter takes its default and a function with no
+parameters receives its one ignored argument. -/
+def completeArgs (P : Program) (dId : DefId) (args : List Value) : List Value :=
+  let want := match P.def? dId with
+    | some d => valueDomains d.ty
+    | none => args.length
+  args ++ List.replicate (want - args.length) (mkV 0 [])
+
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
 objects of that heap. -/
@@ -331,6 +345,7 @@ def runCall (P : Program) (key : String) (args : List Value) (answers : List Val
     match P.def? dId with
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
     | none => false
+  let args := completeArgs P dId args
   let (args1, objs) := if threads then importList 10000 (startObjs P) args else (args, #[])
   let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
   let n := argsH.length
