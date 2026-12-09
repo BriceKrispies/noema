@@ -83,6 +83,9 @@ structure CellInfo where
 structure InitInfo where
   node : Nat
   file : Nat
+  /-- The piece can change state beyond its own binding (it calls, assigns or constructs): refused, it leaves the bindings of
+  the modules it can reach unknown. -/
+  effectful : Bool := true
   deriving Inhabited
 
 structure Table where
