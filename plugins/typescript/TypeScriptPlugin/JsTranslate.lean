@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsTree
+import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
@@ -441,11 +442,46 @@ def appChain (f : Expr) (args : List Expr) : Expr := args.foldl Expr.app f
 /-- Is a symbol one of the names the global scope gives (so the identifier is not the program's own)? -/
 def isAmbient (t : Tree) (n : NodeRec) : Bool := n.kind == "Identifier" && (t.syms[n.sym - 1]?).any (·.declFile == 0)
 
-/-- The declaration node of an identifier's symbol (a function, a variable, an enum, ...). -/
+/-- The declaration node of an identifier's symbol (a function, a variable, an enum, ...). An alias (an import, a
+namespace import, an export specifier) is followed to the binding it names (`JsModules.resolveAlias`): the declaration
+of that binding, or the root node of the module when the binding is a namespace object. -/
 def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
   match c.t.syms[n.sym - 1]? with
-  | some s => if s.declFile == 0 then none else (c.decls.get? (s.declFile, s.declPos)).bind c.t.node?
+  | some s =>
+    if s.declFile == 0 then none
+    else
+      match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
+      | some d =>
+        if JsModules.isAlias d.kind then
+          match JsModules.resolveAlias c.t 256 d with
+          | .decl x => c.t.node? x
+          | .ns sf => c.t.node? sf
+          | _ => none
+        else some d
+      | none => none
   | none => none
+
+/-- The refusal of an identifier that names an import the translation cannot bind: the binding of an external module, or
+a name the imported module does not export (`none` for every other identifier). -/
+def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
+  match c.t.syms[n.sym - 1]? with
+  | some s =>
+    if s.declFile == 0 then none
+    else
+      match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
+      | some d =>
+        if JsModules.isAlias d.kind then
+          match JsModules.resolveAlias c.t 256 d with
+          | .external => some "js.refused.external-module"
+          | .missing => some "js.refused.unresolved-import"
+          | _ => none
+        else none
+      | none => none
+  | none => none
+
+/-- An identifier that names a module namespace object (`import * as N`), not a local. -/
+def isNamespaceRef (c : Ctx) (env : Env) (o : NodeRec) : Bool :=
+  o.kind == "Identifier" && (lookupVar env o.sym).isNone && ((declOf c o).map (·.kind == "SourceFile")).getD false
 
 /-- Property names that every object inherits: reading one is not the absence of the property. -/
 def protoNames : List String :=
@@ -556,13 +592,15 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
     let name := t.symName n.sym
     match declOf c n with
     | some d =>
-      match c.consts.get? d.id with
+      if d.kind == "SourceFile" then refuse "js.refused.namespace-object" n.id
+      else match c.consts.get? d.id with
       | some ci => return (.ref ci.defId [], ci.sh)
       | none =>
         if d.kind == "FunctionDeclaration" then refuse "js.refused.function-value" n.id
         else refuse "js.refused.module-binding" n.id
     | none =>
-      if name == "undefined" then return (undefV, .val)
+      if let some nm := unresolvedImport c n then refuse nm n.id
+      else if name == "undefined" then return (undefV, .val)
       else if name == "NaN" then return (fNaN, .num)
       else if name == "Infinity" then return (fPosInf, .num)
       else refuse "js.refused.free-identifier" n.id
@@ -704,6 +742,8 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         | "ArrayLiteralExpression" => arrayLit fuel c env n
         | "ArrowFunction" | "FunctionExpression" => refuse "js.refused.function-value" id
         | "AwaitExpression" => refuse "js.refused.await-position" id
+        -- `import.meta`: the module's URL is the host's (named, as the census names the node)
+        | "MetaProperty" => refuse "js.refused.import-meta" id
         | k => refuse (todoOf k) id
   termination_by structural fuel
 
@@ -769,7 +809,11 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
           let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
           match dOpt with
           | some d =>
-            if d.kind == "EnumDeclaration" then
+            if d.kind == "SourceFile" then
+              -- a member of a namespace import: the member's symbol is the export's binding
+              if optional then refuse "js.refused.namespace-object" n.id
+              else identExpr c env m
+            else if d.kind == "EnumDeclaration" then
               let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
               match ents.find? (·.1 == name) with
               | some (_, v) =>
@@ -819,7 +863,7 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
                 match (valueKids t d.id).find? (·.kind == "ObjectLiteralExpression") with
                 | some obj =>
                   match t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file) with
-                  | some sf => if (assignedIn t sf.id).contains o.sym then refuse "js.refused.table-mutated" n.id else pure ()
+                  | some sf => if (assignedIn t sf.id).contains ((t.nameSym? d.id).getD o.sym) then refuse "js.refused.table-mutated" n.id else pure ()
                   | none => pure ()
                   return some (← tableEntries t (t.children obj.id))
                 | none => return none
@@ -1020,6 +1064,7 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
               match t.children callee.id with
               | [o, m] => methodCall fuel c env n o m args
               | _ => refuse "js.refused.call-expression" n.id
+            | "ImportKeyword" => refuse "js.refused.dynamic-import" n.id
             | _ => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
 
@@ -1076,7 +1121,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           let (ae, ash) ← expr fuel c env a.id
           toNum ae ash a.id
         let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
-        if ambientName == "Math" then
+        -- a member of a namespace import that is not a translated function (a call of a function that did not translate)
+        if isNamespaceRef c env o then refuse "js.refused.callee-refused" n.id
+        else if ambientName == "Math" then
           match name, args with
           | "floor", [a] => do done (libApp1 "js.lib.floor" (← numArg a)) .num
           | "ceil", [a] => do done (libApp1 "js.lib.ceil" (← numArg a)) .num

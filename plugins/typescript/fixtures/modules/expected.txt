@@ -1,0 +1,16 @@
+# Expected census of this project (plugins/typescript/fixtures/modules), by construct key: TRANSLATED or REFUSED <name>.
+# Derived from the translation rules of WG-6619, not yet recorded from a run: the coordinator checks the js-census output
+# of this project against it and fixes any line the run disagrees with.
+src/cycle-a.ts:fromA TRANSLATED
+src/cycle-b.ts:fromB TRANSLATED
+src/cycle-b.ts:scaled TRANSLATED
+src/impl.ts:f TRANSLATED
+src/impl.ts:g TRANSLATED
+src/more.ts:h TRANSLATED
+src/chain-use.ts:viaBarrel TRANSLATED
+src/chain-use.ts:viaNamespaceReexport TRANSLATED
+src/ns-use.ts:viaNamespace TRANSLATED
+src/neg-dynamic.ts:loadLater REFUSED js.refused.dynamic-import
+src/neg-dynamic.ts:here REFUSED js.refused.import-meta
+src/neg-namespace-value.ts:asValue REFUSED js.refused.namespace-object
+src/neg-external.ts:useExternal REFUSED js.refused.external-module

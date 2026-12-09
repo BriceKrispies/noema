@@ -16,7 +16,7 @@ Two reports over one export:
 namespace TypeScriptPlugin.JsCensus
 
 open Noema Noema.Layer2 TypeScriptPlugin.Export TypeScriptPlugin.JsTree TypeScriptPlugin.JsTranslate
-  TypeScriptPlugin.Census
+  TypeScriptPlugin.Census TypeScriptPlugin.JsModules
 
 /-- The name of a node that a permanent refusal covers, by its structure (the owner-level decisions of the synthesis). -/
 def permanentName (t : Tree) (n : NodeRec) : Option String :=
@@ -33,6 +33,25 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
         | [] => some "js.refused.import-open"
       else none
     | [] => none
+  -- `import(specifier)`: loading a module is host-defined (the host answers, not the program), so it is refused by name;
+  -- a computed specifier is the open case. The keyword itself is named with the call (see `censusName`).
+  | "ImportKeyword" =>
+    match t.node? n.parent with
+    | some call =>
+      if call.kind == "CallExpression" then
+        match (t.children call.id).drop 1 with
+        | a :: _ => if a.kind == "StringLiteral" || a.kind == "NoSubstitutionTemplateLiteral" then some "js.refused.dynamic-import" else none
+        | [] => none
+      else none
+    | none => none
+  -- `import.meta`: the module's URL is the host's, not the program's
+  | "MetaProperty" => some "js.refused.import-meta"
+  -- `export = e` is the CommonJS form; `export default e` for an expression other than a name is not modelled
+  | "ExportAssignment" =>
+    if kids.any (·.kind == "EqualsToken") then some "js.refused.export-equals"
+    else match kids.filter (·.kind != "ExportKeyword") with
+      | [x] => if x.kind == "Identifier" then none else some "js.refused.export-default-expression"
+      | _ => some "js.refused.export-default-expression"
   | "NewExpression" =>
     match kids with
     | c :: _ =>
@@ -70,14 +89,18 @@ def coveredKinds : List String :=
    "NewExpression", "TemplateExpression", "TemplateSpan", "ObjectLiteralExpression", "PropertyAssignment",
    "ShorthandPropertyAssignment", "SpreadAssignment", "ArrayLiteralExpression", "SpreadElement", "AwaitExpression",
    "TypeOfExpression", "VoidExpression", "ObjectBindingPattern", "ArrayBindingPattern", "BindingElement",
-   "ComputedPropertyName", "EnumDeclaration", "EnumMember", "ModuleDeclaration", "ModuleBlock"]
+   "ComputedPropertyName", "EnumDeclaration", "EnumMember", "ModuleDeclaration", "ModuleBlock",
+   -- module structure: the module records of `JsModules` resolve these (an import or export of a value)
+   "ImportDeclaration", "ImportClause", "NamedImports", "ImportSpecifier", "NamespaceImport", "ExportDeclaration",
+   "NamedExports", "ExportSpecifier", "NamespaceExport", "ExportKeyword", "DefaultKeyword", "ExportAssignment"]
 
 /-- The census name of a node: a refusal, a todo, or `none` for lexical and erased syntax. -/
 def censusName (t : Tree) (n : NodeRec) : Option String :=
   match permanentName t n with
   | some name => some name
   | none =>
-    if n.kind == "RegularExpressionLiteral" then some "js.refused.regexp"
+    if n.kind == "ImportKeyword" then none  -- named by its call or by `import.meta` (see `permanentName`)
+    else if n.kind == "RegularExpressionLiteral" then some "js.refused.regexp"
     else if n.kind == "Decorator" then some "js.refused.decorator"
     else if n.kind == "ExpressionWithTypeArguments" && (t.children n.id).any (fun c => c.kind == "Identifier" && t.symName c.sym == "HTMLElement") then
       some "js.refused.host-subclass"
@@ -104,7 +127,9 @@ def constructs (t : Tree) : List Construct :=
 def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
   t.nodes.foldl (fun m n =>
     if n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration"
-        || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration" then m.insert (n.file, n.start) n.id else m) {}
+        || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration"
+        -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
+        || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
 
 /-- The module constants: variable declarations of a top-level `const` statement with an initializer. -/
 def moduleConsts (t : Tree) : List (NodeRec × String) :=
@@ -155,12 +180,21 @@ def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) 
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls }
     (cn, translateConstruct c cn)
 
-/-- The translated module constants, by declaration node. -/
+/-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
+`JsModules.evalOrder`, a module's constants in source order. A constant is translated with the constants evaluated
+before it, so a reference to a constant that is not yet evaluated (a later one, or one of a module still being
+evaluated) is not in scope and is refused. -/
 def constsOf (t : Tree) : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
   let decls := declIndex t
-  (moduleConsts t).map fun (d, key) =>
-    let c : Ctx := { t := t, decls := decls }
-    (d, key, translateConst c d)
+  let ordered := (JsModules.evalOrder t).flatMap fun f => (moduleConsts t).filter (·.1.file == f)
+  (ordered.foldl (fun (acc : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
+      (p : NodeRec × String) =>
+    let c : Ctx := { t := t, decls := decls, consts := acc.2 }
+    let r := translateConst c p.1
+    let m' := match r with
+      | .ok (_, sh, _) => acc.2.insert p.1.id { defId := defId p.2, sh := sh }
+      | .error _ => acc.2
+    (acc.1 ++ [(p.1, p.2, r)], m')) ([], {})).1
 
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
 def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) : List (Construct × Except Refusal DefDecl) :=
