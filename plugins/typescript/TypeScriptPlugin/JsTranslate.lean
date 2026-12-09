@@ -2341,6 +2341,20 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
         -- a member of a namespace import that is not a translated function (a call of a function that did not translate)
         if isNamespaceRef c env o then refuse "js.refused.callee-refused" n.id
+        else if ambientName == "Math" && (name == "max" || name == "min") && args.any (·.kind == "SpreadElement") then
+          -- the running extremum from -Infinity (or +Infinity for min): each plain argument is ToNumber, each spread
+          -- argument folds its array's elements in order (`js.lib.maxSpread`, `js.lib.minSpread`)
+          let mut acc : Expr := if name == "max" then fNeg fPosInf else fPosInf
+          for a in args do
+            if a.kind == "SpreadElement" then
+              match valueKids t a.id with
+              | [x] =>
+                let (xe, xsh) ← expr fuel c env x.id
+                acc := libApp2 (if name == "max" then "js.lib.maxSpread" else "js.lib.minSpread") acc (toVal xe xsh)
+              | _ => refuse "js.refused.spread-element" a.id
+            else
+              acc := libApp2 (if name == "max" then "js.lib.max" else "js.lib.min") acc (← numArg a)
+          done acc .num
         else if ambientName == "Math" then
           match name, args with
           | "floor", [a] => do done (libApp1 "js.lib.floor" (← numArg a)) .num
