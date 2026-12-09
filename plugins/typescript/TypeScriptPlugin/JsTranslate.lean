@@ -47,8 +47,9 @@ calls, `&&`, `||`, `??`, `?:` with an effect on a side) are sequenced with the h
 values stay refused by name (`js.refused.function-value`).
 
 Completions (D9): a `throw` is the value `js.Value.throw` returned in place of the function's result; the call sites of
-a function that may throw, and every `await`, check for it at statement level and propagate it or jump to the `catch`
-handler. Async functions (D17): `await` is the sequential case of CPS, with `prom` and `rej` promise values; the
+a function that may throw, and every `await`, check for it and propagate it or jump to the `catch` handler. A may-throw
+call or read anywhere in an expression is sequenced by `effExpr` (WG-6633, `needsEff`, `genCall`, `elemEff`), so the
+check happens where the call is, in evaluation order. Async functions (D17): `await` is the sequential case of CPS, with `prom` and `rej` promise values; the
 host (`fetch` and the methods of host objects) is the effect `js.host`, answered from a recorded trace. Interleaving
 of promise jobs (`Promise.all`, `.then`, an un-awaited call of an async function) is refused by name.
 -/
