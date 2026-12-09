@@ -2,6 +2,7 @@ import NoemaShell.FactStore
 import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
+import Noema.Query.Datalog.Base
 /-!
 # `noema-query`: queries across languages, answered from the store only (WG-6596)
 
@@ -18,6 +19,7 @@ noema-query --db DB file-census [--repo R]     per file of layer 1: its form, it
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
+noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -167,6 +169,24 @@ def main (args : List String) : IO UInt32 := do
       for k in ix.constructs do
         IO.println s!"{k.name}\t{k.kind}\t{k.file}\t{k.sl}:{k.sc}-{k.el}:{k.ec}\t{k.reason}"
       return 0
+  | "datalog" :: srcs =>
+    let text ← match srcs with
+      | ["-e", t] => pure t
+      | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
+      | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
+    match ← withSnap c with
+    | none => do IO.eprintln "no head revision"; return 1
+    | some (snap, ix) =>
+      let repo := if c.repo.isEmpty then "quarry" else c.repo
+      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
+      match Datalog.run (Datalog.baseRelations ix toks) text with
+      | .error e => do IO.eprintln e; return 1
+      | .ok answers =>
+        for (q, rows) in answers do
+          IO.println s!"### line {q.line}: {q.atom.pred}"
+          for r in rows do IO.println (Datalog.Tuple.line r)
+          IO.println s!"({rows.length} rows)"
+        return 0
   | "literals" :: qs =>
     match ← withSnap c with
     | none => do IO.eprintln "no head revision"; return 1

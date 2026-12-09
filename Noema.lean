@@ -164,3 +164,6 @@ import Noema.Query.Nodes
 import Noema.Query.Engine
 import Noema.Query.Census
 import Noema.Query.Report
+import Noema.Query.Datalog.Syntax
+import Noema.Query.Datalog.Eval
+import Noema.Query.Datalog.Base

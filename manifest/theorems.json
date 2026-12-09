@@ -13780,6 +13780,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {motive : Noema.Query.Datalog.Expr → Sort u} (t : Noema.Query.Datalog.Expr) (F_1 : (t : Noema.Query.Datalog.Expr) → Noema.Query.Datalog.Expr.below t → motive t), Noema.Query.Datalog.Expr.brecOn t F_1 = F_1 t (Noema.Query.Datalog.Expr.brecOn.go t F_1).2",
+  "module": "Noema.Query.Datalog.Syntax",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over Expr (the number expressions of a Datalog literal; docs/design/query-datalog.md). It records the definitions' unfolding and claims nothing else.",
+  "id": "Noema.Query.Datalog.Expr.brecOn.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (R : Noema.RTree) (d k : String), (R.setAt d)[k]?.isSome = R.memB d k",
   "module": "Noema.Graph.DepMap",
   "intent":
