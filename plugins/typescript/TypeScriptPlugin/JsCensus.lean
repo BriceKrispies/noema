@@ -166,10 +166,11 @@ def constsOf (t : Tree) : List (NodeRec × String × Except Refusal (DefDecl × 
 def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) : List (Construct × Except Refusal DefDecl) :=
   let init : Std.HashMap Nat (Callee × Flags) :=
     cs.foldl (fun m cn => if cn.node.kind == "FunctionDeclaration" then m.insert cn.node.id (calleeOf t cn.key cn.node {}, {}) else m) {}
-  let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : List (Construct × Except Refusal (DefDecl × Flags)) :=
+  let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
+      : List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) :=
     let rs := round t cs consts info
     match fuel with
-    | 0 => rs
+    | 0 => (rs, info)
     | fuel + 1 =>
       let info' : Std.HashMap Nat (Callee × Flags) :=
         rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
@@ -178,10 +179,16 @@ def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInf
           | .error _ => m) {}
       let same := info'.size == info.size && info'.fold (fun ok k (v : Callee × Flags) =>
         ok && match info.get? k with | some w => w.2 == v.2 | none => false) true
-      if same then rs else go fuel info'
-  let rs := go 12 init
+      if same then (rs, info) else go fuel info'
+  let (rs, usedInfo) := go 12 init
+  -- a function that threads the heap but was translated without it (a caller whose callee turned out to thread it, in a
+  -- round that did not settle) has no valid translation
   rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
-    (p.1, p.2.map (·.1))
+    (p.1, match p.2 with
+      | .ok (d, fl) =>
+        if fl.heap && !((usedInfo.get? p.1.node.id).map (·.2.heap) |>.getD false)
+        then .error ⟨"js.refused.heap-unsettled", p.1.node.id⟩ else .ok d
+      | .error e => .error e)
 
 /-- The `l2.up` value of a construct. -/
 def upOf (c : Construct) (r : Except Refusal DefDecl) : Translation :=

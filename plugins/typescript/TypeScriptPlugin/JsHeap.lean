@@ -521,6 +521,66 @@ def ownKeysDef : DefDecl :=
           caseB s [(2, fun fs =>
             iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc)]))
 
+/-! ### Reads, writes and literals for the translation -/
+
+/-- The reference that the next allocation answers. -/
+def nextRefDef : DefDecl :=
+  def1 heapTy vTy fun h => caseB h [(1, fun fs => refVB (arrLenB objTy (fld fs 0)))]
+
+/-- The heap with one more empty ordinary object (the object literal `{}`), whose reference is `nextRef` of the old heap. -/
+def allocObjectDef : DefDecl :=
+  def1 heapTy heapTy fun h =>
+    caseB h [(1, fun fs => heapB (arrPushB objTy (fld fs 0) (emptyObject (refVB (il objectProtoIndex)))))]
+
+/-- The heap with one more empty array (the array literal `[]`). -/
+def allocArrayDef : DefDecl :=
+  def1 heapTy heapTy fun h => caseB h [(1, fun fs => heapB (arrPushB objTy (fld fs 0) emptyArrayObject))]
+
+/-- `CreateDataProperty` of a property of a fresh literal (it cannot fail on an extensible object); the new heap. -/
+def initPropDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key v h =>
+    refCase r (fun id => resCase (callN "js.heap.createDataProperty" [id, key, v, h]) fun _ h2 => h2)
+      (failB heapTy "js.refused.internal-literal"))
+
+/-- The invoker of expression positions: a getter or a setter would run user code that may allocate and write, which an
+expression cannot thread, so reaching one is a named runtime refusal. -/
+def noCallDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (fun _ => failB resTy "js.refused.accessor-call")
+
+/-- `ToPropertyKey` of a string or a number (a number is on the exact domain of `numToStr`). -/
+def toKeyDef : DefDecl :=
+  def1 vTy .bytes fun v =>
+    valueCase v [(4, 1, fun f => fst f), (3, 1, fun f => call1 "js.lib.numToStr" (fst f))]
+      (failB .bytes "js.refused.property-key")
+
+/-- `o.key` where `o` is a reference (the heap's property) or a value (the value model's property). -/
+def getVDef : DefDecl :=
+  defN [vTy, .bytes, heapTy] vTy (args3 fun v key h =>
+    refCase v
+      (fun id => resCase (callN "js.heap.get" [id, key, refVB id, refB "js.heap.noCall", h]) fun r _ => r)
+      (call2 "js.lib.getProp" v key))
+
+/-- `o[k]` where `o` is a reference or a value. -/
+def getElemDef : DefDecl :=
+  defN [vTy, vTy, heapTy] vTy (args3 fun v k h =>
+    refCase v
+      (fun id => resCase (callN "js.heap.get"
+        [id, call1 "js.heap.toKey" k, refVB id, refB "js.heap.noCall", h]) fun r _ => r)
+      (call2 "js.lib.idxGet" v k))
+
+/-- `o.key = x` (strict): writing through a value that is not a reference is the runtime refusal
+`js.refused.alias-mutation` (a value has no identity to write through). -/
+def putVDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] resTy (args4 fun v key x h =>
+    refCase v (fun id => callN "js.heap.put" [id, key, x, refB "js.heap.noCall", h])
+      (failB resTy "js.refused.alias-mutation"))
+
+/-- `o[k] = x` (strict). -/
+def putElemDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun v k x h =>
+    refCase v (fun id => callN "js.heap.put" [id, call1 "js.heap.toKey" k, x, refB "js.heap.noCall", h])
+      (failB resTy "js.refused.alias-mutation"))
+
 /-- The definitions of the heap library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
@@ -535,6 +595,10 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.createDataProperty", createDataPropertyDef), ("js.heap.hasProperty", hasPropertyDef),
     ("js.heap.callWith", callWithDef), ("js.heap.get", getDef), ("js.heap.setOnReceiver", setOnReceiverDef),
     ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
-    ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef) ]
+    ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
+    ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
+    ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.toKey", toKeyDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.putV", putVDef),
+    ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
