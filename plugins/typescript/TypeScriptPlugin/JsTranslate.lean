@@ -2704,12 +2704,13 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
               let bodyN ← fillLit fuel c envN tmp isArr rest (if dyn then idx else idx + 1) k
               let keyX : Expr := if dyn then libApp2 "js.heap.nextKey" (.var ri) hv else keyE
               return .letE (libApp4 "js.heap.initProp" (.var ri) keyX valE hv) bodyN
-          let nodeValue (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := fun kv =>
-            if (allocNode t vn.id).isSome then allocLit fuel c env vn.id kv
-            else if needsEff c env vn.id then effVal fuel c env vn.id kv
+          let nodeValueIn (envX : Env) (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := fun kv =>
+            if (allocNode t vn.id).isSome then allocLit fuel c envX vn.id kv
+            else if needsEff c envX vn.id then effVal fuel c envX vn.id kv
             else do
-              let (ve, vsh) ← expr fuel c env vn.id
-              kv env (toVal ve vsh)
+              let (ve, vsh) ← expr fuel c envX vn.id
+              kv envX (toVal ve vsh)
+          let nodeValue (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := nodeValueIn env vn
           if isArr then
             if m.kind == "SpreadElement" then
               match valueKids t m.id with
@@ -2744,7 +2745,21 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
             | "PropertyAssignment" =>
               match valueKids t m.id with
               | [kk, v] =>
-                if kk.kind == "ComputedPropertyName" || kk.kind == "NumericLiteral" then
+                if kk.kind == "ComputedPropertyName" then
+                  -- `[key]: v`: the key expression first (a symbol, a string or a number), then the value, then the property
+                  match valueKids t kk.id with
+                  | [ke] =>
+                    let ksym := 8600000 + m.id
+                    effExpr fuel c env ke.id ksym fun envK =>
+                      nodeValueIn envK v fun envV valE => do
+                        let hv ← heapVar envV
+                        let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                        let keyE ← slotE envV ksym m.id
+                        let envN : Env := (heapSym, Sh.heap) :: envV
+                        let bodyN ← fillLit fuel c envN tmp isArr rest idx k
+                        return .letE (libApp4 "js.heap.initProp" (.var ri) (libApp2 "js.heap.toKeyH" keyE hv) valE hv) bodyN
+                  | _ => refuse "js.refused.computed-property-name" kk.id
+                else if kk.kind == "NumericLiteral" then
                   refuse "js.refused.computed-property-name" kk.id
                 else
                   let key ← memberKey t kk

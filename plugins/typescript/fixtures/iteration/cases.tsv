@@ -1,0 +1,30 @@
+i01	src/iter.ts:sumGenerator	num:4014000000000000
+i02	src/iter.ts:sumGenerator	num:0000000000000000
+i03	src/iter.ts:takeNaturals	num:4008000000000000
+i04	src/iter.ts:takeNaturals	num:bff0000000000000
+i05	src/iter.ts:earlyExit	num:3ff0000000000000
+i06	src/iter.ts:earlyExit	num:4000000000000000
+i07	src/iter.ts:earlyExit	num:4014000000000000
+i08	src/iter.ts:returnBeforeStart	undef
+i09	src/iter.ts:returnWhileSuspended	undef
+i10	src/iter.ts:returnValue	undef
+i11	src/iter.ts:delegation	undef
+i12	src/iter.ts:delegationForOf	num:4008000000000000
+i13	src/iter.ts:delegationForOf	num:0000000000000000
+i14	src/iter.ts:sentValues	undef
+i15	src/iter.ts:throwInto	undef
+i16	src/iter.ts:userForOf	num:4014000000000000	num:4000000000000000
+i17	src/iter.ts:userForOf	num:4008000000000000	num:4014000000000000
+i18	src/iter.ts:userSpread	num:4008000000000000
+i19	src/iter.ts:userSpread	num:0000000000000000
+i20	src/iter.ts:userDestructure	num:4014000000000000
+i21	src/iter.ts:userDestructure	num:3ff0000000000000
+i22	src/iter.ts:generatorMethod	undef
+i23	src/iter.ts:spreadGenerator	num:4008000000000000
+i24	src/iter.ts:errorSubclass	num:4079000000000000
+i25	src/iter.ts:errorSubclass	num:0000000000000000
+i26	src/iter.ts:errorKinds	num:0000000000000000
+i27	src/iter.ts:errorKinds	num:3ff0000000000000
+i28	src/iter.ts:errorKinds	num:4000000000000000
+i29	src/iter.ts:nullRead	null
+i30	src/iter.ts:nullRead	rec:{0078=num:4000000000000000}
