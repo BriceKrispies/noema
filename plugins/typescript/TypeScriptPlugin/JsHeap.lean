@@ -894,6 +894,38 @@ def spliceFDef : DefDecl :=
         (failB resTy "js.refused.alias-mutation")
     | _ => failB resTy "js.refused.internal-arity")
 
+/-! ### Object spread -/
+
+def spreadSlotsDef : DefDecl :=
+  defN [.int, .array slotTy, .int, heapTy] heapTy (fun
+    | [tid, slots, i, h] =>
+      iteB (ile (arrLenB slotTy slots) i) h
+        (caseB (arrGetB slotTy slots i) [(2, fun fs =>
+          withPd (fld fs 1) fun ps =>
+            callN "js.heap.spreadSlots" [tid, slots, iadd i (il 1),
+              iteB (band (fld ps 9) (fld ps 0))
+                (resCase (callN "js.heap.createDataProperty" [tid, fld fs 0, fld ps 1, h]) fun _ h2 => h2)
+                h])])
+    | _ => failB heapTy "js.refused.internal-arity")
+
+def spreadPropsDef : DefDecl :=
+  defN [.int, .array propTy, .int, heapTy] heapTy (fun
+    | [tid, ps, i, h] =>
+      iteB (ile (arrLenB propTy ps) i) h
+        (caseB (arrGetB propTy ps i) [(2, fun fs =>
+          callN "js.heap.spreadProps" [tid, ps, iadd i (il 1),
+            resCase (callN "js.heap.createDataProperty" [tid, fld fs 0, fld fs 1, h]) fun _ h2 => h2])])
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- `{...src}` into the object `target`: the own enumerable data properties of `src`, in order. -/
+def spreadObjDef : DefDecl :=
+  defN [vTy, vTy, heapTy] heapTy (args3 fun target src h =>
+    refCase target
+      (fun tid =>
+        refCase src (fun sid => callN "js.heap.spreadSlots" [tid, slotsOf (objAt sid h), il 0, h])
+          (valueCase src [(6, 1, fun fs => callN "js.heap.spreadProps" [tid, fst fs, il 0, h])] h))
+      h)
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -942,7 +974,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
