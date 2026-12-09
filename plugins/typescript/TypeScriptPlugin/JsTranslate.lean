@@ -577,9 +577,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k | none => false)
         | _ => false
-      else
-        c.heap && callee.kind == "Identifier" && (lookupVar env callee.sym).isNone &&
-          (match declOf c callee with | some d => ((c.callees.get? d.id).map (·.heap)).getD false | none => false)
+      else false
     | [] => false
   | "PropertyAccessExpression" =>
     match t.children n.id with
@@ -596,7 +594,7 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
 member of one. Such a function threads the heap. -/
 def touchesClasses (c : Ctx) (id : Nat) : Bool :=
-  !c.cls.isEmpty && (descendants c.t id).any fun n =>
+  c.cls.anyUsable && (descendants c.t id).any fun n =>
     match n.kind with
     | "NewExpression" =>
       match valueKids c.t n.id with
@@ -1619,6 +1617,7 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
             | some kk => do
               let (ke, ksh) ← expr fuel c envR kk.id
               pure (libApp4 "js.heap.putElem" (toVal oe osh) (toVal ke ksh) valE hv)
+          if c.cls.anyUsable then markThrows
           checkThenRes c envR putE e.id fun envC => k envC
         if opKind == "EqualsToken" then
           if (allocNode t r.id).isSome then allocLit fuel c env r.id fun envA refE => finishWrite envA refE
@@ -2400,7 +2399,6 @@ def pushArgs (fuel : Nat) (c : Ctx) (env : Env) (osym : Nat) (rebind : Bool) (ar
             let oE ← slotE env1 osym n.id
             let hv ← heapVar env1
             markHeap
-            markThrows
             checkThenRes c env1 (libApp3 "js.heap.pushAny" oE ae hv) n.id fun envB => do
               if rebind then
                 let body ← pushArgs fuel c ((osym, Sh.val) :: envB) osym rebind rest n k
