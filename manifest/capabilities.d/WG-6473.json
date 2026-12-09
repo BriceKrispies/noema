@@ -1,0 +1,37 @@
+[
+ {
+  "capability": "Lazy store open and incremental commit (WG-6473): Store.openLazy reads only the revision rows, branches and proposals, each checked as decodeStore checks it; a revision's entries are its edit script over its first parent's (applyEditsArr, proved equal to applyEdits) and are checked against its stored snapshot id on first read; an object is read by content id and checked on first read. noema --db rpc and call build the pure store on the first request (every object row checked once, every script run once, branch heads' snapshot ids checked). A revision keeps its snapshot, its content-id map (CidMap, the parent's map with only the touched ids written: commitRevT_eq) and its snapshot id as thunks. noema-nyn-syntax item and noema-profile-store --open measure open plus one query; noema-profile-store --fat K builds graph-sized synthetic stores",
+  "status": "implemented",
+  "modules": [
+   "Noema.Rev.Cids",
+   "Noema.Rev.Store",
+   "Noema.Persist.Lazy",
+   "Noema.Persist.EntryEdits",
+   "NoemaShell.Store",
+   "NoemaShell.Shell",
+   "NoemaShell.ProfileStore"
+  ],
+  "limitations": [
+   "The snapshot id stays a flat hash over the whole listing (owner decision 2026-12-07), so every commit hashes every entry",
+   "The pure store is still fully in memory once built; a working-set bound needs a fallible object-read interface in the pure core (WG-6616)",
+   "Snapshot ids of non-head revisions are checked when read through the lazy handle; a pure store built from it computes them"
+  ]
+ },
+ {
+  "capability": "On-demand reads with a fallible object read (WG-6473, WG-6616): Noema.Persist.Demand specifies reading a database image on demand (revision rows checked on their own, an object read by its entry and content id and checked as decodeStore checks every object row, an error when it does not pass) and proves it gives the decoded store's results (demandObject_eq, decodeHeads_eq) and that its errors are real (demandObject_error). Noema.Api.Demand answers object.get, rev.get and branch.list from the headers and one read, proved equal to Server.handleJ (demandJ_eq, demandJ_rows); noema --db rpc and call answer them without building the store. Noema.Layer1.printNodeM prints through a fetch in any monad; noema-syntax print reads each object on demand and does not keep it",
+  "status": "implemented",
+  "modules": [
+   "Noema.Persist.Demand",
+   "Noema.Api.Demand",
+   "Noema.Layer1.Model",
+   "NoemaShell.Rpc",
+   "NoemaShell.Shell",
+   "NoemaShell.Store"
+  ],
+  "limitations": [
+   "Only object.get, rev.get and branch.list are answered on demand; any other request builds the whole store first",
+   "A commit still builds the whole store: its checks (dangling references, type checking, guarded contracts) read every object of the result (owner decision 2026-12-07: no incremental validation invariant)",
+   "The shell's SQL reads (an object row by primary key, a revision's entries from its edit script) are taken to be the image's rows, as loadStore takes them"
+  ]
+ }
+]
