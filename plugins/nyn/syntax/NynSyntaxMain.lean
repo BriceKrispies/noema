@@ -964,10 +964,13 @@ def rowObjects (dir : String) (row : DataRow) (binLimit : Nat) (es : List (Strin
   if row.cls == "json" then
     match parseJsonFile b with
     | .ok t =>
-      if printTree t == b then
-        return (#[(dataJsonId row.root row.rel, .value ⟨.adt tJson [], jsonD row.rel b.size t⟩), linkObj], "json")
-      else
-        return (#[textObj b "JSON tree does not print back to the file", linkObj], "text")
+      match jsonD row.rel b.size t with
+      | some dv =>
+        if printTreeOf t (b.size + 1) == some b then
+          return (#[(dataJsonId row.root row.rel, .value ⟨.adt tJson [], dv⟩), linkObj], "json")
+        else
+          return (#[textObj b "JSON tree does not print back to the file", linkObj], "text")
+      | none => return (#[textObj b "JSON tree is deeper than its size allows", linkObj], "text")
     | .error e => return (#[textObj b s!"JSON does not parse: {e}", linkObj], "text")
   if row.cls == "bin" then
     if Noema.Hash.sha256HexBA b != row.sha then
@@ -1053,7 +1056,7 @@ def dataCommit (c : Cfg) : IO UInt32 := do
 def checkRowData (path : String) (row : DataRow) (d : DataVal) : IO (Except String String) := do
   if let some t := jsonTreeOf? d then
     let s ← IO.FS.readBinFile path
-    return if printTree t == s then .ok "json" else .error "JSON tree prints differently"
+    return if printTreeOf t (d.size + 1) == some s then .ok "json" else .error "JSON tree prints differently"
   match d with
   | .con t 0 [_, _, .lit (.bytes b)] =>
     if t != tText then return .error "not a data object"
@@ -1118,18 +1121,20 @@ def dataQuery (c : Cfg) : IO UInt32 := do
     match o with
     | .value vd => if id.startsWith "data.json:" then m := m.insert id vd.val
     | _ => pure ()
-  let hit : Option (String × JN) :=
-    if !c.objId.isEmpty then (m.get? c.objId).bind fun d => (jsonTreeOf? d).map fun t => (c.objId, t)
+  -- the tree with the size of the value that holds it (the fuel of its printing)
+  let hit : Option (String × JN × Nat) :=
+    if !c.objId.isEmpty then
+      (m.get? c.objId).bind fun d => (jsonTreeOf? d).map fun t => (c.objId, t, d.size + 1)
     else m.toList.findSome? fun (id, d) =>
       match jsonTreeOf? d with
-      | some t => if topIdOf? t == some c.look then some (id, t) else none
+      | some t => if topIdOf? t == some c.look then some (id, t, d.size + 1) else none
       | none => none
   match hit with
   | none =>
     IO.eprintln "data-query: no such JSON object"
     Sqlite.close db
     return 1
-  | some (id, t) =>
+  | some (id, t, fuel) =>
     let path := if c.qpath.isEmpty then [] else c.qpath.splitOn "."
     match valueAtPath? t path with
     | none =>
@@ -1137,7 +1142,7 @@ def dataQuery (c : Cfg) : IO UInt32 := do
       Sqlite.close db
       return 1
     | some v =>
-      let raw := (String.fromUTF8? (wsStrip (printJN ByteArray.empty v))).getD ""
+      let raw := (String.fromUTF8? ((printNodeF fuel ByteArray.empty v).getD ByteArray.empty |> wsStrip)).getD ""
       IO.println ("{\"object\":\"" ++ id ++ "\",\"path\":\"" ++ c.qpath ++ "\",\"type\":\"" ++ kindWord v ++ "\",\"value\":" ++ raw ++ "}")
       Sqlite.close db
       return 0
