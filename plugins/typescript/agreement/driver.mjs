@@ -74,20 +74,29 @@ let fnIds = new Map();
 let exhausted = false;
 
 const HOSTFN = Symbol("hostfn");
+// the handles, with their names: a class that extends a host class inherits the handle's members, so a handle is known by
+// identity, not by a member
+const handleNames = new WeakMap();
 class Thrown { constructor(value) { this.value = value; } }
 class Callback { constructor(index, args) { this.index = index; this.args = args; } }
+class NewAnswer { constructor(index, args) { this.index = index; this.args = args; } }
+class CallAnswer { constructor(target, method, args) { this.target = target; this.method = method; this.args = args; } }
+// the instances of classes that extend a host class, with the handle each holds (WG-6643)
+let links = new Map();
 class NoHost extends Error {}
 
 function resetHost(as) {
   answers = as;
   hostLog = [];
   handles = new Map();
+  links = new Map();
   fnIds = new Map();
   exhausted = false;
 }
 
 function renderPart(v) {
-  if (typeof v === "function" && v[HOSTFN] === undefined) {
+  if (links.has(v)) return render(links.get(v));
+  if (typeof v === "function" && !handleNames.has(v)) {
     if (!fnIds.has(v)) fnIds.set(v, fnIds.size + 1);
     return "fn:" + fnIds.get(v);
   }
@@ -104,9 +113,17 @@ function request(op, parts, args = []) {
   for (;;) {
     if (answers.length === 0) { exhausted = true; throw new NoHost("nohost"); }
     const a = answers.shift();
-    if (a instanceof Callback) {
+    if (a instanceof Callback || a instanceof NewAnswer || a instanceof CallAnswer) {
       let rep;
-      try { rep = ["ret", [args[a.index](...a.args)]]; } catch (e) { if (e instanceof NoHost) throw e; rep = ["thrown", [e]]; }
+      try {
+        if (a instanceof Callback) rep = ["ret", [args[a.index](...a.args)]];
+        else if (a instanceof NewAnswer) rep = ["ret", [new args[a.index](...a.args)]];
+        else {
+          const inst = [...links.entries()].find(([, h]) => h === a.target);
+          if (inst === undefined) throw new Error("no instance holds the handle");
+          rep = ["ret", [inst[0][a.method](...a.args)]];
+        }
+      } catch (e) { if (e instanceof NoHost) throw e; rep = ["thrown", [e]]; }
       if (exhausted) throw new NoHost("nohost");
       hostLog.push("[" + [rep[0], ...rep[1].map(renderPart)].join(",") + "]");
       continue;
@@ -117,20 +134,32 @@ function request(op, parts, args = []) {
 }
 
 // A handle: an opaque host value, the same object for the same name within a case. Every access to it is a request; a
-// handle is never a thenable (promise resolution reads `then`) and has no symbol-keyed members.
+// handle is never a thenable (promise resolution reads `then`) and has no symbol-keyed members. Its `prototype` is the
+// handle `<name>.prototype`, read without a request (the structure of a host class, as the translation has it). A member
+// read or written through a prototype handle on an instance of a class that extends a host class is a request on the
+// handle that instance holds. `new` with another new target (`super(...)` of such a class) makes the instance an object of
+// the program whose prototype is the new target's, holding the handle the host answered.
 function handle(name) {
   let p = handles.get(name);
   if (p !== undefined) return p;
+  const target = (rcv) => (links.has(rcv) ? links.get(rcv) : p);
   p = new Proxy(function () {}, {
-    get: (_t, k) => (k === HOSTFN ? name : typeof k === "symbol" || k === "then" ? undefined : request("get", [p, k])),
-    set: (_t, k, v) => { request("set", [p, k, v], [v]); return true; },
+    get: (_t, k, rcv) =>
+      k === HOSTFN ? name : typeof k === "symbol" || k === "then" ? undefined
+        : k === "prototype" ? handle(name + ".prototype") : request("get", [target(rcv), k]),
+    set: (_t, k, v, rcv) => { request("set", [target(rcv), k, v], [v]); return true; },
     apply: (_t, th, args) => request("apply", [p, th, ...args], args),
-    construct: (_t, args) => {
+    construct: (_t, args, newTarget) => {
       const r = request("new", [p, ...args], args);
-      return (typeof r === "object" && r !== null) || typeof r === "function" ? r : handle(name + "#new");
+      const hd = (typeof r === "object" && r !== null) || typeof r === "function" ? r : handle(name + "#new");
+      if (newTarget === p) return hd;
+      const inst = Object.create(newTarget.prototype);
+      links.set(inst, hd);
+      return inst;
     },
   });
   handles.set(name, p);
+  handleNames.set(p, name);
   return p;
 }
 
@@ -183,6 +212,19 @@ function parseAt(s, i) {
     return [out, j + 1];
   };
   if (s.startsWith("arr:[", i)) return items("]", (j) => parseAt(s, j), i + 5);
+  if (/^new:\d{1,3}\(/.test(s.slice(i, i + 9))) {
+    // `new:i(<values>)` (fewer than four digits; a host answer, WG-6643): the host constructs the request's argument `i`
+    const open = s.indexOf("(", i);
+    const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
+    return [new NewAnswer(Number(s.slice(i + 4, open)), xs), k];
+  }
+  if (s.startsWith("call:", i)) {
+    // `call:v.<hex method>(<values>)`: the host calls the method of the instance that holds the handle `v`
+    const [v, dot] = parseAt(s, i + 5);
+    const open = s.indexOf("(", dot);
+    const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
+    return [new CallAnswer(v, stringOfHex(s.slice(dot + 1, open)), xs), k];
+  }
   if (s.startsWith("new:", i)) {
     // `new:<hex class key>(<values>)`: an instance of the class, constructed with the values (WG-6640)
     const open = s.indexOf("(", i);
@@ -227,7 +269,8 @@ function parseAt(s, i) {
     return [p, k];
   }
   let j = i;
-  while (j < s.length && s[j] !== "," && s[j] !== "]" && s[j] !== "}" && s[j] !== "|" && s[j] !== ")") j++;
+  // no atom of the value forms holds a `.`: it ends the handle of a `call:` answer
+  while (j < s.length && s[j] !== "," && s[j] !== "]" && s[j] !== "}" && s[j] !== "|" && s[j] !== ")" && s[j] !== ".") j++;
   const t = s.slice(i, j);
   if (t === "undef") return [undefined, j];
   if (t === "null") return [null, j];
@@ -262,7 +305,7 @@ function render(v) {
   if (typeof v === "bigint") return "big:" + v.toString();
   if (typeof v === "number") return Number.isNaN(v) ? "num:nan" : "num:" + numberToBits(v);
   if (typeof v === "string") return "str:" + hexOfString(v);
-  if (typeof v === "function") return "hostfn:" + hexOfString(v[HOSTFN] ?? "");
+  if (typeof v === "function") return "hostfn:" + hexOfString(handleNames.get(v) ?? "");
   if (Array.isArray(v)) return "arr:[" + v.map(render).join(",") + "]";
   if (v instanceof Set) return "set:[" + [...v].map(render).join(",") + "]";
   if (v instanceof Error) return "err:" + hexOfString(v.name) + ":" + hexOfString(v.message);
@@ -422,7 +465,7 @@ if (mode === "instrument") {
     let res;
     try {
       // the classes of the `new:` values of the line, loaded before the values are read (WG-6640)
-      for (const m of line.matchAll(/new:([0-9a-f]+)\(/g)) {
+      for (const m of argFields.join("	").matchAll(/new:([0-9a-f]{4,})\(/g)) {
         const cls = stringOfHex(m[1]);
         if (!preloaded.has(cls)) preloaded.set(cls, await resolve(first, cls));
       }
