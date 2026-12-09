@@ -1,4 +1,4 @@
-import Noema.Txn.Types
+import Noema.Rev.Cids
 /-!
 # Revisions, branches and the store
 
@@ -31,17 +31,60 @@ structure RevInfo where
   summary : List (PropId × VStatus)
   deriving Repr, DecidableEq, Inhabited
 
+/-- An immutable revision.  Its snapshot, its content-id map and its snapshot id are kept lazily (`Thunk`):
+a revision read from a store is built only when it is first read, and history nobody reads costs nothing
+(WG-6473).  The accessors `snapshot`, `snapId` and `cids` read them. -/
 structure Revision where
   id : RevId
   parents : List RevId
-  snapshot : Snapshot
-  snapId : Hash.ContentId
+  snap : Thunk Snapshot
+  /-- The content id of every entry's object, by object id (`CidMap`), shared with the parent's map, so that
+  neither a commit nor a load hashes the unchanged objects of a snapshot again (WG-6431, WG-6473). -/
+  cmap : Thunk CidMap
+  cmap_of : cmap.get.Of snap.get
+  sid : Thunk Hash.ContentId
   info : RevInfo
-  /-- The content id of every entry's object, carried so that neither a commit nor a load hashes
-  the unchanged objects of a snapshot again (WG-6431). -/
-  cids : List Hash.ContentId
-  cids_eq : cids = snapshot.entries.map fun e => Hash.contentIdOf e.2
-  deriving Repr
+
+@[simp] theorem thunk_get_pure {α : Type} (a : α) : (Thunk.pure a).get = a := rfl
+
+@[simp] theorem thunk_get_mk {α : Type} (f : Unit → α) : (Thunk.mk f).get = f () := rfl
+
+namespace Revision
+
+def snapshot (r : Revision) : Snapshot := r.snap.get
+
+def snapId (r : Revision) : Hash.ContentId := r.sid.get
+
+@[simp] theorem snapshot_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
+    (d : Thunk Hash.ContentId) (m : RevInfo) : (Revision.mk i p s c h d m).snapshot = s.get := rfl
+
+@[simp] theorem snapId_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
+    (d : Thunk Hash.ContentId) (m : RevInfo) : (Revision.mk i p s c h d m).snapId = d.get := rfl
+
+/-- The content ids of the entries, in entry order. -/
+def cids (r : Revision) : List Hash.ContentId := r.cmap.get.toList.map Prod.snd
+
+theorem cids_eq (self : Revision) : self.cids = self.snapshot.entries.map fun e => Hash.contentIdOf e.2 :=
+  CidMap.cids_of self.cmap_of
+
+/-- A revision is determined by its id, parents, snapshot, snapshot id and metadata. -/
+theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs : a.snapshot = b.snapshot)
+    (hd : a.snapId = b.snapId) (hm : a.info = b.info) : a = b := by
+  cases a with
+  | mk ia pa sa ca hca da ma =>
+    cases b with
+    | mk ib pb sb cb hcb db mb =>
+      simp only [snapshot, snapId] at hi hp hs hd hm
+      have hs' : sa = sb := Thunk.ext hs
+      subst hi hp hm hs'
+      have hc : ca = cb := Thunk.ext (CidMap.eq_of_of hca hcb)
+      have hd' : da = db := Thunk.ext hd
+      subst hc hd'
+      rfl
+
+instance : Repr Revision := ⟨fun r n => reprPrec (r.id, r.parents, r.snapshot, r.snapId, r.info) n⟩
+
+end Revision
 
 /-! ## Reusing the content ids of an earlier revision
 
@@ -146,9 +189,9 @@ namespace Store
 def mainBranch : String := "main"
 
 def rev0 : Revision :=
-  { id := 0, parents := [], snapshot := Snapshot.empty, snapId := Hash.snapshotId Snapshot.empty,
-    info := { author := "", message := "initial", time := 0, txnId := 0, summary := [] },
-    cids := [], cids_eq := rfl }
+  { id := 0, parents := [], snap := Thunk.pure Snapshot.empty, cmap := Thunk.pure OMap.empty,
+    cmap_of := CidMap.of_empty, sid := Thunk.pure (Hash.snapshotId Snapshot.empty),
+    info := { author := "", message := "initial", time := 0, txnId := 0, summary := [] } }
 
 /-- Revision 0 holds the empty snapshot; branch `main` points to it. -/
 def initial : Store :=
@@ -191,22 +234,31 @@ theorem lookup_setBranch (bs : List (String × RevId)) (b b' : String) (i : RevI
   · have : (b' == b) = false := by simp [h]
     simp [List.lookup, this, lookup_filter_ne, h]
 
+/-- The content-id map of a new snapshot `snap` whose first parent is `ps.head?`: the parent's map with the
+changed ids written (`cmapFrom`), or a map built from nothing when there is no parent. -/
+def cmapFor (revs : List Revision) (ps : List RevId) (snap : Snapshot) : { m : CidMap // m.Of snap } :=
+  match ps.head? with
+  | none => cmapOf snap
+  | some p =>
+    match revs[p]? with
+    | none => cmapOf snap
+    | some r => cmapFrom r.snapshot r.cmap.get r.cmap_of snap
+
 /-- The single write primitive: append a revision and point branch `b` at it.
 Parents that do not exist are dropped, so ids of parents are always smaller. -/
 def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
     (author message : String) (time : Nat) (summary : List (PropId × VStatus)) : Revision :=
   let ps := parents.filter (· < s.revs.length)
-  let cs := reuseCids (Known.ofParent s.revs ps) snap.entries
-  { id := s.revs.length, parents := ps, snapshot := snap,
-    snapId := Hash.snapshotIdOfCids (snap.entries.map Prod.fst) cs,
-    info := { author, message, time, txnId := s.clock, summary },
-    cids := cs, cids_eq := reuseCids_eq _ _ (Known.sound_ofParent _ _) }
+  let cm := cmapFor s.revs ps snap
+  { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
+    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String)
     (time : Nat) (summary : List (PropId × VStatus)) :
     (s.newRev parents snap author message time summary).snapId = Hash.snapshotId snap := by
-  simp only [newRev]
-  rw [reuseCids_eq _ _ (Known.sound_ofParent _ _)]
+  simp only [newRev, Revision.snapId, Thunk.get]
+  rw [CidMap.cids_of (cmapFor s.revs _ snap).2]
   exact Hash.snapshotIdOfCids_eq snap
 
 def commitRev (s : Store) (b : String) (parents : List RevId) (snap : Snapshot)

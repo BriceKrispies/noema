@@ -45,7 +45,8 @@ def orFail {α : Type} (x : Store.M α) : IO α := do
 foundation on a fresh database. -/
 def openServer (path : String) : IO (Sqlite.Db × Api.Server) := do
   let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
-  let s ← Telemetry.span "store.load" (orFail (Store.loadStore db))
+  let lz ← Telemetry.span "store.lazy" (orFail (Store.openLazy db))
+  let s ← Telemetry.span "store.load" (orFail lz.toStore)
   let s ← if s.revs.length == 1 then do
       Telemetry.span "store.persist.genesis" (orFail (Store.appendCommit db s Api.genesisStore)); pure Api.genesisStore
     else pure s
@@ -57,7 +58,7 @@ def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
     | .ok _ => pure none
     | .error e => pure (some e.describe)
   reload sv := do
-    match ← Telemetry.span "store.load" (Store.loadStore db).run with
+    match ← Telemetry.span "store.load" (do let lz ← Store.openLazy db; lz.toStore).run with
     | .ok s => pure { sv with api := { sv.api with store := s } }
     | .error _ => pure sv
 

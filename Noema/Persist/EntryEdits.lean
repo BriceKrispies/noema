@@ -109,3 +109,65 @@ theorem applyEdits_diffEdits [DecidableEq α] (lt : α → α → Bool) :
 termination_by b n => b.length + n.length
 
 end Noema.Persist
+
+/-! ## Running a script over arrays (WG-6473)
+
+A store's revisions are read by running each one's script over its first parent's entries.  On lists a
+`keep n` walks `n` cells, so building the entries of a revision costs its size in allocations; over arrays a
+`keep n` is one block copy.  `applyEditsArr` is `applyEdits` over arrays (`applyEditsArr_toList`). -/
+
+namespace Noema.Persist
+variable {α : Type}
+
+/-- Run a script over the entries of `b` from position `i`, appending to `acc`. -/
+def applyEditsArrGo (b : Array α) : List (Edit α) → Nat → Array α → Option (Array α)
+  | [], i, acc => if i = b.size then some acc else none
+  | .keep n :: es, i, acc => if i + n ≤ b.size then applyEditsArrGo b es (i + n) (acc ++ b.extract i (i + n)) else none
+  | .drop n :: es, i, acc => if i + n ≤ b.size then applyEditsArrGo b es (i + n) acc else none
+  | .ins a :: es, i, acc => applyEditsArrGo b es i (acc.push a)
+
+/-- `applyEdits` over arrays. -/
+def applyEditsArr (es : List (Edit α)) (b : Array α) : Option (Array α) := applyEditsArrGo b es 0 #[]
+
+theorem applyEditsArrGo_toList (b : Array α) : ∀ (es : List (Edit α)) (i : Nat) (acc : Array α), i ≤ b.size →
+    (applyEditsArrGo b es i acc).map Array.toList = (applyEdits es (b.toList.drop i)).map (acc.toList ++ ·)
+  | [], i, acc, hi => by
+    simp only [applyEditsArrGo, applyEdits, List.isEmpty_iff, List.drop_eq_nil_iff, Array.length_toList]
+    by_cases h : i = b.size
+    · have : b.size ≤ i := by omega
+      simp [h]
+    · have : ¬ b.size ≤ i := by omega
+      simp [h, this]
+  | .keep n :: es, i, acc, hi => by
+    simp only [applyEditsArrGo, applyEdits, List.length_drop, Array.length_toList]
+    by_cases h : i + n ≤ b.size
+    · have h' : n ≤ b.size - i := by omega
+      simp only [h, ↓reduceIte, h']
+      rw [applyEditsArrGo_toList b es (i + n) _ h, List.drop_drop, Option.map_map]
+      congr 1
+      funext l
+      simp [Array.toList_extract, List.extract, List.append_assoc, Nat.add_comm]
+    · have h' : ¬ n ≤ b.size - i := by omega
+      simp [h, h']
+  | .drop n :: es, i, acc, hi => by
+    simp only [applyEditsArrGo, applyEdits, List.length_drop, Array.length_toList]
+    by_cases h : i + n ≤ b.size
+    · have h' : n ≤ b.size - i := by omega
+      simp only [h, ↓reduceIte, h']
+      rw [applyEditsArrGo_toList b es (i + n) _ h, List.drop_drop, Nat.add_comm]
+    · have h' : ¬ n ≤ b.size - i := by omega
+      simp [h, h']
+  | .ins a :: es, i, acc, hi => by
+    simp only [applyEditsArrGo, applyEdits]
+    rw [applyEditsArrGo_toList b es i _ hi, Option.map_map]
+    congr 1
+    funext l
+    simp
+
+/-- **`applyEditsArr` is `applyEdits`** on the arrays' lists. -/
+theorem applyEditsArr_toList (es : List (Edit α)) (b : Array α) :
+    (applyEditsArr es b).map Array.toList = applyEdits es b.toList := by
+  have := applyEditsArrGo_toList b es 0 #[] (Nat.zero_le _)
+  simpa [applyEditsArr] using this
+
+end Noema.Persist

@@ -42,52 +42,41 @@ def txnOf (base : RevId) (ops : List Op) : Txn :=
 
 def parseSizes (s : String) : List Nat := (s.splitOn ",").filterMap String.toNat?
 
-/-- Time opening a database: the schema check, the rows, the validation, then one query of the head. -/
-def openProfile (path : String) : IO UInt32 := do
+/-- Time opening a database lazily, one query of the head, building the pure store and the head snapshot; with
+`full`, also the full check (`decodeStore`). -/
+def openProfile (path : String) (id? : Option String) (full : Bool) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let db ← orFail (Store.openStore path)
   let t1 ← IO.monoMsNow
   IO.println s!"openStore: {t1 - t0} ms"
-  let rows ← orFail (Store.withTx db "BEGIN" (Store.readRows db))
+  let lz ← orFail (Store.openLazy db)
   let t2 ← IO.monoMsNow
-  IO.println s!"readRows: {t2 - t1} ms (objects {rows.objects.length}, revisions {rows.revisions.length}, entries {rows.entries.length})"
-  let tU ← IO.monoMsNow
-  let bas := rows.objects.filterMap fun r => (Persist.unhexBA r.bytes).map fun b => (r, b)
-  let tU2 ← IO.monoMsNow
-  IO.println s!"  unhexBA: {tU2 - tU} ms ({bas.length})"
-  let ds := bas.filterMap fun (r, b) => (Fast.decodeCanonicalBA b).map fun o => (r, b, o)
-  let tU3 ← IO.monoMsNow
-  IO.println s!"  decodeCanonicalBA: {tU3 - tU2} ms ({ds.length})"
-  let hs := ds.filter fun (r, b, o) => Hash.sha256HexBA b == r.contentId && o.kind == r.kind
-  let tU4 ← IO.monoMsNow
-  IO.println s!"  sha256+kind: {tU4 - tU3} ms ({hs.length})"
-  let tM ← IO.monoMsNow
-  match Persist.mapME Persist.decObjRowE rows.objects with
-  | .error _ => IO.eprintln "mapME failed"
-  | .ok m =>
-    let tM2 ← IO.monoMsNow
-    IO.println s!"  mapME decObjRowE: {tM2 - tM} ms ({m.length})"
-    match Persist.dupCheck m with
-    | .ok _ => let tM3 ← IO.monoMsNow; IO.println s!"  dupCheck: {tM3 - tM2} ms"
-    | .error _ => IO.eprintln "dup failed"
-  let tO ← IO.monoMsNow
-  match Persist.decodeObjects rows.objects with
-  | .error e => IO.eprintln s!"decodeObjects failed: {repr e}"
-  | .ok objs =>
-    let tO2 ← IO.monoMsNow
-    IO.println s!"  decodeObjects: {tO2 - tO} ms ({objs.length})"
-  match Persist.decodeStore rows with
-  | .error e => IO.eprintln s!"decode failed: {repr e}"; return 1
-  | .ok s =>
-    let t3 ← IO.monoMsNow
-    IO.println s!"decodeStore: {t3 - t2} ms"
-    let some h := s.head Store.mainBranch | return 1
-    let some rv := s.getRev h | return 1
-    let found := (rv.snapshot.get? (valId 0)).isSome
-    let t4 ← IO.monoMsNow
-    IO.println s!"query: {t4 - t3} ms (found {found}, head {rv.snapshot.size} objects, {s.revs.length} revisions)"
-    IO.println s!"open plus query: {t4 - t0} ms"
-    return 0
+  IO.println s!"openLazy: {t2 - t1} ms ({lz.heads.size} revisions)"
+  let some h := lz.head Store.mainBranch | return 1
+  let ls ← orFail (lz.listing h)
+  let t3 ← IO.monoMsNow
+  IO.println s!"head listing: {t3 - t2} ms ({ls.size} entries)"
+  let id := id?.getD ((ls[ls.size / 2]?.map (·.1)).getD "")
+  let o ← orFail (lz.get h id)
+  let t4 ← IO.monoMsNow
+  IO.println s!"query {id}: {t4 - t3} ms (found {o.isSome}, kind {(o.map (·.kind)).getD "-"})"
+  IO.println s!"open plus query: {t4 - t0} ms"
+  let s ← orFail lz.toStore
+  let t5 ← IO.monoMsNow
+  IO.println s!"toStore: {t5 - t4} ms"
+  let some rv := s.getRev h | return 1
+  let n := rv.snapshot.size
+  let t6 ← IO.monoMsNow
+  IO.println s!"head snapshot: {t6 - t5} ms ({n} objects)"
+  IO.println s!"open plus store: {t6 - t0} ms"
+  if full then
+    let t7 ← IO.monoMsNow
+    let s' ← orFail (Store.loadStore db)
+    let t8 ← IO.monoMsNow
+    IO.println s!"full check (decodeStore): {t8 - t7} ms ({s'.revs.length} revisions)"
+    let some rv' := s'.getRev h | return 1
+    IO.println s!"same head snapshot id: {rv'.snapId.hex == rv.snapId.hex}, same listing: {rv'.snapshot.entries.map (·.1) == rv.snapshot.entries.map (·.1)}"
+  return 0
 
 def run (sizes : List Nat) (batch : Nat) (stages : Bool) (dbPath : Option String := none) : IO UInt32 := do
   let top := sizes.foldl max 0
@@ -171,6 +160,8 @@ def main (args : List String) : IO UInt32 := do
   let mut stages := false
   let mut dbPath : Option String := none
   let mut openPath : Option String := none
+  let mut id? : Option String := none
+  let mut full := false
   let mut rest := args
   while !rest.isEmpty do
     match rest with
@@ -179,8 +170,10 @@ def main (args : List String) : IO UInt32 := do
     | "--stages" :: r => stages := true; rest := r
     | "--db" :: v :: r => dbPath := some v; rest := r
     | "--open" :: v :: r => openPath := some v; rest := r
+    | "--id" :: v :: r => id? := some v; rest := r
+    | "--full" :: r => full := true; rest := r
     | _ :: r => rest := r
     | [] => pure ()
   match openPath with
-  | some p => openProfile p
+  | some p => openProfile p id? full
   | none => run sizes batch stages dbPath

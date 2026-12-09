@@ -69,7 +69,9 @@ theorem decodeRev_spec {objs : List (String × SemObject)} {hobjs : ∀ x ∈ ob
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
         have hent : (Snapshot.ofList entries).entries = entries := Snapshot.ofList_entries hw
-        refine ⟨rfl, ?_, Snapshot.wf _, ?_, by simp only [hent]; exact decodeEntries_spec objs idx i es 0 hE⟩
+        refine ⟨rfl, ?_, Snapshot.wf _, ?_, fun e he => decodeEntries_spec objs idx i es 0 hE e
+          (by have he' : e ∈ (Snapshot.ofList entries).entries := he
+              rwa [hent] at he')⟩
         · intro p hp
           have := List.find?_eq_none.1 hbp p hp
           simpa using this
