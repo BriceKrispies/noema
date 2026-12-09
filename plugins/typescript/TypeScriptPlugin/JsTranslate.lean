@@ -1232,6 +1232,15 @@ def objStaticAny (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
         | _ => false)
     | _ => false)
 
+/-- A call `JSON.stringify(args)` or `JSON.parse(args)` of the ambient `JSON` (WG-6639): it allocates on the heap and may call
+user functions (`toJSON`, a replacer, a reviver), so it is sequenced as an effect. -/
+def jsonCallAny (c : Ctx) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match c.t.children n.id with
+    | callee :: args => callee.kind == "PropertyAccessExpression" && args.all (·.kind != "SpreadElement") && (match c.t.children callee.id with
+        | [o, m] => isAmbient c.t o && c.t.symName o.sym == "JSON" && ["stringify", "parse"].contains (c.t.nameOf m)
+        | _ => false)
+    | _ => false)
+
 /-- A call `o.m(args)` of a method of an object literal bound to a local (see `objLitBound`). -/
 def isObjMethodCall (c : Ctx) (n : NodeRec) : Bool :=
   n.kind == "CallExpression" && (match c.t.children n.id with
@@ -1262,6 +1271,7 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (c.heap && (isObjMethodCall c n || (descendants c.t id).any (isObjMethodCall c))) ||
       -- `Object.freeze` changes the heap, so it is sequenced like an effect
       (c.heap && (objStaticAny c objEffNames n || (descendants c.t id).any (objStaticAny c objEffNames))) ||
+      (c.heap && (jsonCallAny c n || (descendants c.t id).any (jsonCallAny c))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
       (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
@@ -4182,7 +4192,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
               | _ => refuse "js.refused.await-expression" id
           | "YieldExpression" => yieldEff fuel c env n dest k
           | "CallExpression" =>
-            if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
+            if jsonCallAny c n then jsonEff fuel c env n dest k
+            else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
             else genCall fuel c env n dest k
@@ -4722,6 +4733,43 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
                 let body ← k ((dest, Sh.val) :: envB)
                 return .letE (.var 0) body
         | _ => refuse "js.refused.call-expression" n.id
+  termination_by structural fuel
+
+/-- `JSON.stringify(v, replacer, space)` and `JSON.parse(text, reviver)` (WG-6639, `TypeScriptPlugin.JsJson`): the arguments in order,
+then the library call, which answers the result and the heap. The reviver of `JSON.parse` is passed the key and the value
+only, where V8 adds a third argument (the source text of a primitive): a reviver that is not a function expression of at most
+two parameters that does not use `arguments` is refused by name. -/
+def jsonEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | callee :: args =>
+          let name := match t.children callee.id with | [_, m] => t.nameOf m | _ => ""
+          let syms := args.map fun a => 8200000 + a.id
+          let pairs := args.zip syms
+          if c.pure then refuse "js.refused.callback-effect" n.id
+          else if name == "stringify" && (args.isEmpty || args.length > 3) then refuse "js.refused.call-arity" n.id
+          else if name == "parse" && (args.isEmpty || args.length > 2) then refuse "js.refused.call-arity" n.id
+          else if name == "parse" && args.length == 2 &&
+              !((args.getD 1 callee).kind == "UndefinedKeyword" ||
+                (isClosureNode (args.getD 1 callee) && paramCount t (args.getD 1 callee) ≤ 2 &&
+                  !(descendants t (args.getD 1 callee).id).any (fun d => d.kind == "Identifier" && t.nameOf d == "arguments"))) then
+            refuse "js.refused.json-reviver-context" n.id
+          else
+            effList fuel c env pairs fun envA => do
+              let es ← syms.mapM fun s => slotE envA s n.id
+              let hv ← heapVar envA
+              markHeap
+              markThrows
+              let a (i : Nat) : Expr := es.getD i undefV
+              let raw := if name == "stringify" then libApp4 "js.json.stringify" (a 0) (a 1) (a 2) hv
+                else libApp3 "js.json.parse" (a 0) (a 1) hv
+              checkThenRes c envA raw n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+        | [] => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
 
 /-- A binary expression with an effect in an operand; `&&`, `||` and `??` evaluate the right side only when they must. -/
@@ -5414,6 +5462,9 @@ def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
           | _ => false)
       | [] => false)
 
+/-- Whether a function body calls `JSON.stringify` or `JSON.parse`: they read and allocate objects of the heap. -/
+def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonCallAny c)
+
 /-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
 accessor): such a literal lives on the heap, with its functions as heap closures. -/
 def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
@@ -5427,7 +5478,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
