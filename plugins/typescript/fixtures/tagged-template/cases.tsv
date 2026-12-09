@@ -1,0 +1,5 @@
+t01	src/tagged.ts:useTag	num:4008000000000000
+t02	src/tagged.ts:useTag	num:0000000000000000
+t03	src/tagged.ts:usePlain
+t04	src/tagged.ts:useEscaped
+t05	src/tagged.ts:useRaw
