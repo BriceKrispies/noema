@@ -13,6 +13,7 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `FILE <i> <u16 path> <sha256> <bytes>` | | one line per source file, sorted by path, with the bytes' digest |
 | `TYPE <i> <u16 text> <flags>` | | a checker type, interned in first-occurrence order (a claim: TypeScript's types are unsound and erased) |
 | `SYM <i> <u16 name> <flags> <declFile> <declPos>` | | a checker symbol, interned in first-occurrence order |
+| `ORIGIN <sym> <u16 origin>` | | right after the `SYM` of a symbol declared outside the project's files (`declFile` 0): its declaration file, `lib/<name>` (a default library file), `pkg/<path under node_modules>` or `file/<name>` (WG-6643) |
 | `NODE <file> <id> <parent> <kind> <start> <end> <line> <col> <flags> <sym> <type>` | | a node of the checked AST, pre-order, ids from 1, parent 0 at the root |
 | `TEXT <id> <u16 value> <u16 raw>` | | the value and source text of a literal node (string, numeric, no-substitution template, and the head, middle and tail of a template) |
 | `IMPORT <file> <id> <u16 spec> <target>` | | a module reference: `F<file>` (a project file), `X<u16 name>` (an external package), `E<u16 base name>` (a library file), `U<u16 spec>` (unresolved) or `-` |
@@ -57,6 +58,7 @@ def schema : String → Option (List K)
   | "FILE" => some [.n, .h, .w, .n]
   | "TYPE" => some [.n, .h, .n]
   | "SYM" => some [.n, .h, .n, .n, .n]
+  | "ORIGIN" => some [.n, .h]
   | "NODE" => some [.n, .n, .n, .w, .n, .n, .n, .n, .n, .n, .n]
   | "TEXT" => some [.n, .h, .h]
   | "IMPORT" => some [.n, .n, .h, .w]
@@ -68,7 +70,7 @@ def phase : String → Option Nat
   | "TOOL" | "HOST" | "OPTIONS" => some 0
   | "FILE" => some 1
   | "TYPE" => some 2
-  | "SYM" => some 3
+  | "SYM" | "ORIGIN" => some 3
   | "NODE" | "TEXT" => some 4
   | "IMPORT" => some 5
   | "DIAG" => some 6
@@ -265,6 +267,11 @@ def nodeOf? : Line → Option NodeRec
     some ⟨fi, id, pa, k, st, en, ln, co, fl, sy, ty⟩
   | _ => none
 
+/-- An `ORIGIN` record: the symbol and its declaration file. -/
+def originOf? : Line → Option (Nat × JsStr)
+  | ⟨"ORIGIN", [.n i, .h o]⟩ => some (i, o)
+  | _ => none
+
 def importOf? : Line → Option ImportRec
   | ⟨"IMPORT", [.n fi, .n nd, .h sp, .w tg]⟩ => some ⟨fi, nd, sp, tg⟩
   | _ => none
@@ -283,6 +290,7 @@ def Doc.types (d : Doc) : List TypeRec := d.lines.filterMap typeOf?
 def Doc.syms (d : Doc) : List SymRec := d.lines.filterMap symOf?
 def Doc.nodes (d : Doc) : List NodeRec := d.lines.filterMap nodeOf?
 def Doc.imports (d : Doc) : List ImportRec := d.lines.filterMap importOf?
+def Doc.origins (d : Doc) : List (Nat × JsStr) := d.lines.filterMap originOf?
 def Doc.diags (d : Doc) : List DiagRec := d.lines.filterMap diagOf?
 def Doc.texts (d : Doc) : List (Nat × JsStr × JsStr) := d.lines.filterMap textOf?
 
@@ -316,6 +324,10 @@ def Doc.check (d : Doc) : List String := Id.run do
     if n.sym > ss.length then errs := errs ++ [s!"NODE {n.id}: symbol {n.sym} unknown"]
     if n.ty > ts.length then errs := errs ++ [s!"NODE {n.id}: type {n.ty} unknown"]
     if n.start > n.stop then errs := errs ++ [s!"NODE {n.id}: start after end"]
+  for (i, _) in d.origins do
+    match ss[i - 1]? with
+    | some s => if i == 0 || s.declFile != 0 then errs := errs ++ [s!"ORIGIN for symbol {i} declared in the project"]
+    | none => errs := errs ++ [s!"ORIGIN for unknown symbol {i}"]
   for (id, _, _) in d.texts do
     if id == 0 || id > ns.length then errs := errs ++ [s!"TEXT for unknown node {id}"]
   for im in d.imports do

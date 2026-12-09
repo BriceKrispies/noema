@@ -37,7 +37,9 @@ def propTy : Ty := .adt propId []
 values), `rec` 6 (an array of properties in insertion order), `set` 7 (an array of values, no two equal under
 SameValueZero), `err` 8 (name and message), `throw` 9 (a thrown completion in flight, never stored), `hostfn` 10 (a
 host function, by name), `prom` 11 (a fulfilled promise), `rej` 12 (a rejected promise) and `ref` 13 (a reference to
-an object of the heap, `TypeScriptPlugin.JsHeap`: the index of the object). `arr`, `rec` and `set` are values: code that
+an object of the heap, `TypeScriptPlugin.JsHeap`: the index of the object), `big` 14, `kont` 15 (a generator's continuation)
+and `hostcb` 16 (WG-6643: a host's answer that calls back into the program: the index of the function among the request's
+arguments and the arguments of the call; only ever an answer of the host effect, never a value of the program). `arr`, `rec` and `set` are values: code that
 observes identity or aliasing uses `ref` objects of the heap instead (`docs/proposals/js-layer3-synthesis.md`, D1 option
 (b)). -/
 def valueDecl : TypeDecl :=
@@ -45,7 +47,8 @@ def valueDecl : TypeDecl :=
        ⟨"arr", [.array valueTy]⟩, ⟨"rec", [.array propTy]⟩, ⟨"set", [.array valueTy]⟩,
        ⟨"err", [.bytes, .bytes]⟩, ⟨"throw", [valueTy]⟩, ⟨"hostfn", [.bytes]⟩,
        ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩,
-       ⟨"kont", [.arrow (.adt "js.Heap" []) [] (.arrow valueTy [] (.arrow valueTy [] (.adt "js.Res" [])))]⟩]⟩
+       ⟨"kont", [.arrow (.adt "js.Heap" []) [] (.arrow valueTy [] (.arrow valueTy [] (.adt "js.Res" [])))]⟩,
+       ⟨"hostcb", [.int, .array valueTy]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
@@ -64,6 +67,8 @@ def promV (e : Expr) : Expr := .con valueId [] 11 [e]
 def rejV (e : Expr) : Expr := .con valueId [] 12 [e]
 def refV (e : Expr) : Expr := .con valueId [] 13 [e]
 def bigV (e : Expr) : Expr := .con valueId [] 14 [e]
+/-- The number of fields of each constructor of `js.Value`, by constructor number. -/
+def valueArity (k : Nat) : Nat := ((valueDecl.ctors[k]?).map (·.2.length)).getD 0
 def propV (k v : Expr) : Expr := .con propId [] 0 [k, v]
 
 def f64 (bits : UInt64) : Expr := .lit (.f64 bits)
@@ -121,7 +126,7 @@ def valueAlts (first : List Expr) (dflt : Expr) : List Expr :=
 
 /-- `valueAlts` with the constructor `big` (14, last) given its own alternative `big`. -/
 def valueAltsBig (first : List Expr) (dflt big : Expr) : List Expr :=
-  first ++ List.replicate (14 - first.length) dflt ++ [big, dflt]
+  first ++ List.replicate (14 - first.length) dflt ++ [big] ++ List.replicate (valueDecl.ctors.length - 15) dflt
 
 /-- `ToNumber` on a `js.Value` held at index 0. The alternatives bind their fields first (`Noema.Machine`, `caseAlts`:
 the fields of an alternative are pushed in reverse, so the last field is index 0). Objects (constructors 5 to 13) are

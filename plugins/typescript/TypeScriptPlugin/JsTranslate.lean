@@ -19,6 +19,7 @@ import TypeScriptPlugin.JsRegex
 import TypeScriptPlugin.JsUri
 import TypeScriptPlugin.JsExotic
 import TypeScriptPlugin.Census
+import TypeScriptPlugin.JsHost
 import Noema.Core.Check
 /-!
 # Translation of the checked program's functions to kernel definitions (WG-6576)
@@ -117,7 +118,7 @@ def markHeap : TM Unit := modify fun f => { f with heap := true }
 def heapSym : Nat := 9000000
 
 /-- The host effect: its argument is `[name, arguments...]` as an array value, its answer a value. -/
-def hostEff : EffId := "js.host"
+def hostEff : EffId := JsHost.hostEff
 
 /-- A node kind as the census names it (`CallExpression` is `call-expression`). -/
 def kebab (s : String) : String :=
@@ -218,6 +219,8 @@ structure Ctx where
   /-- Inside a `try` with a `finally` block (WG-6639): a `return` runs the block first. The number of iterator closers of the
   enclosing context, then the exit that takes the environment, the symbol that holds the returned value and the node. -/
   retHook : Option (Nat × (Env → Nat → Nat → TM Expr)) := none
+  /-- The host boundary of the program (WG-6643, `TypeScriptPlugin.JsHost`): empty where nothing is host. -/
+  hostB : JsHost.Boundary := {}
 
 /-- A loop's context: `break` goes to `brk` and `continue` to `cont`, named by the label of the statement (`nextLabel`,
 which the loop then clears for its own body). -/
@@ -493,10 +496,11 @@ def tableLookup (entries : List (TKey × Expr)) (keyV : Expr) : Expr :=
   let strChain := entries.foldr (fun (p : TKey × Expr) acc =>
     let txt := match p.1 with | .num _ s => s | .name s => s
     Expr.ite (libApp2 "js.lib.bytesEq" (.var 0) (JsLibStd.strLit txt 0)) p.2 acc) undefV
-  .letE keyV (.case (.var 0) [undefV, undefV, undefV, numChain, strChain, .fail valueTy "js.refused.property-key",
+  .letE keyV (Expr.case (.var 0) ([undefV, undefV, undefV, numChain, strChain, .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
-    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"])
+    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"] ++
+    List.replicate (valueDecl.ctors.length - 15) (Expr.fail valueTy "js.refused.property-key")))
 
 /-! ## Syntactic analyses -/
 
@@ -668,6 +672,74 @@ def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
 /-- An identifier that names a module namespace object (`import * as N`), not a local. -/
 def isNamespaceRef (c : Ctx) (env : Env) (o : NodeRec) : Bool :=
   o.kind == "Identifier" && (lookupVar env o.sym).isNone && ((declOf c o).map (·.kind == "SourceFile")).getD false
+
+/-! ## The host boundary (WG-6643)
+
+`TypeScriptPlugin.JsHost` says what the declarations make host. A *hostish* expression may evaluate to a handle: a host
+global, a binding of a host module, a member the host declares, a member of a hostish value, or a call or construction of
+one. Its member accesses are dispatched at run time (`js.host.getV`, ...): on a handle they are requests, on a value of the
+program the ordinary operations, so the static view only decides where the dispatch is placed. -/
+
+/-- The host global an identifier names, when no local shadows it. -/
+def hostGlobal? (c : Ctx) (env : Env) (n : NodeRec) : Option JsHost.GlobalKind :=
+  if n.kind != "Identifier" || (lookupVar env n.sym).isSome then none else JsHost.globalKind? c.t c.hostB n
+
+/-- The handle a binding of a host module denotes (`some none` for a namespace import), when no local shadows it. -/
+def hostImport? (c : Ctx) (env : Env) (n : NodeRec) : Option (Option String) :=
+  if n.kind != "Identifier" || (lookupVar env n.sym).isSome then none else JsHost.importHandle? c.hostB n
+
+/-- `N.x` of a namespace import `N` of a host module: the constant handle `<module>.x`. -/
+def hostNsMember? (c : Ctx) (env : Env) (n : NodeRec) : Option String :=
+  if n.kind != "PropertyAccessExpression" then none
+  else match c.t.children n.id with
+    | [o, m] =>
+      match hostImport? c env o, (c.hostB.imports.get? o.sym) with
+      | some none, some (spec, _) => some (spec ++ "." ++ c.t.nameOf m)
+      | _, _ => none
+    | _ => none
+
+/-- The constant handle an expression names: a host global function or class, a binding or a namespace member of a host
+module. -/
+def hostConst? (c : Ctx) (env : Env) (n : NodeRec) : Option String :=
+  if let some h := hostNsMember? c env n then some h
+  else match hostGlobal? c env n with
+    | some .const => some (c.t.symName n.sym)
+    | some .var => none
+    | none => (hostImport? c env n).bind id
+
+def hostishF : Nat → Ctx → Env → NodeRec → Bool
+  | 0, _, _, _ => false
+  | fuel + 1, c, env, n =>
+    match n.kind with
+    | "Identifier" => (hostGlobal? c env n).isSome || (hostImport? c env n).isSome
+    | "ParenthesizedExpression" | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" =>
+      match c.t.children n.id with
+      | e :: _ => hostishF fuel c env e
+      | [] => false
+    | "PropertyAccessExpression" | "ElementAccessExpression" =>
+      match c.t.children n.id with
+      | o :: m :: _ => (n.kind == "PropertyAccessExpression" && JsHost.hostMember c.hostB m) || hostishF fuel c env o
+      | _ => false
+    | "CallExpression" | "NewExpression" =>
+      match valueKids c.t n.id with
+      | callee :: _ => hostishF fuel c env callee
+      | [] => false
+    | _ => false
+
+/-- Whether an expression may evaluate to a handle (see above). -/
+def hostish (c : Ctx) (env : Env) (n : NodeRec) : Bool := hostishF 64 c env n
+
+/-- Whether a node is an access across the boundary that needs a request: a read of a host global variable, a member
+access, call or construction on a hostish operand. A constant handle is not one. -/
+def isHostNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  match n.kind with
+  | "Identifier" => hostGlobal? c env n == some .var
+  | "PropertyAccessExpression" => (hostNsMember? c env n).isNone && hostish c env n
+  | "CallExpression" | "NewExpression" =>
+    match valueKids c.t n.id with
+    | callee :: _ => hostish c env callee
+    | [] => false
+  | _ => false
 
 /-- Property names that every object inherits: reading one is not the absence of the property. -/
 def protoNames : List String :=
@@ -1321,6 +1393,8 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
       (c.heap && (isProxyElemRead c n || (descendants c.t id).any (isProxyElemRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
+      -- an access across the host boundary is a request (WG-6643)
+      isHostNode c env n || (evalDescendants c.t id).any (isHostNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
   | none => false
@@ -1396,11 +1470,6 @@ structure CallRes where
 /-- Whether a callback mentions a symbol the enclosing function assigns. -/
 def capturesMutable (c : Ctx) (env : Env) (id : Nat) : Bool :=
   (descendants c.t id).any fun n => n.kind == "Identifier" && c.muts.contains n.sym && (lookupVar env n.sym).isSome
-
-/-- A host call: the effect `js.host` with the function's name and its arguments. -/
-def hostCall (name : Expr) (args : List Expr) : Expr :=
-  let arr := args.foldl (fun acc a => libApp2 "js.lib.push" acc a) (libApp2 "js.lib.push" emptyArr name)
-  .perform hostEff arr
 
 /-- The depth limit of the translation of one function: every recursive call is on a smaller node or a later statement,
 so a body of `n` nodes needs well under `8 n` nested calls; past it the translation refuses (`js.refused.depth`). -/
@@ -1714,6 +1783,10 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
   | some (i, sh) => return (.var i, sh)
   | none =>
     let name := t.symName n.sym
+    -- a constant handle of the host boundary (WG-6643); a host variable is read by a request (`hostEffE`)
+    if let some h := hostConst? c env n then return (hostfnV (strLitE (utf16Units h)), .val) else
+    if (hostGlobal? c env n).isSome then refuse "js.refused.host-access-position" n.id else
+    if (hostImport? c env n).isSome then refuse "js.refused.host-module-namespace" n.id else
     match declOf c n with
     | some d =>
       if d.kind == "SourceFile" then refuse "js.refused.namespace-object" n.id
@@ -2026,7 +2099,11 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
           if r.needsCheck then refuse "js.refused.call-position" id
           else return (r.e, r.sh)
         | "NewExpression" => newExpr fuel c env n
-        | "PropertyAccessExpression" => propExpr fuel c env n
+        | "PropertyAccessExpression" =>
+          -- a member of a namespace import of a host module: a constant handle (WG-6643)
+          if let some h := hostNsMember? c env n then pure (hostfnV (strLitE (utf16Units h)), .val)
+          else if isHostNode c env n then refuse "js.refused.host-access-position" n.id
+          else propExpr fuel c env n
         | "ElementAccessExpression" => elemExpr fuel c env n
         | "ObjectLiteralExpression" => objectLit fuel c env n
         | "ArrayLiteralExpression" => arrayLit fuel c env n
@@ -2581,6 +2658,8 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
               else
                 return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := ce.throws }
           | none =>
+            -- a call across the host boundary is made only where its request is sequenced (`hostEffE`, WG-6643)
+            if hostish c env callee then refuse "js.refused.host-access-position" n.id else
             match callee.kind with
             | "Identifier" => globalCall fuel c env n callee args
             | "PropertyAccessExpression" =>
@@ -2591,7 +2670,8 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
             | _ => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
 
-/-- The ambient functions: `String`, `Number`, `Boolean`, `isNaN`, `isFinite`, and the host's `fetch`. -/
+/-- The ambient functions: `String`, `Number`, `Boolean`, `isNaN`, `isFinite`, ... (a host function is a request, made by
+`hostEffE`, never here). -/
 def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : List NodeRec) : TM CallRes :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
@@ -2639,16 +2719,6 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
               return { e := libApp2 (if name.startsWith "enc" then "js.uri.encode" else "js.uri.decode")
                          (toStrOf ae ash) (boolLit (name == "encodeURI" || name == "decodeURI")), sh := .val, needsCheck := true }
             | _ => refuse "js.refused.call-arity" n.id
-          | "fetch" =>
-            if c.pure then refuse "js.refused.callback-effect" n.id
-            else
-              let mut es : List Expr := []
-              for a in args do
-                let (ae, ash) ← expr fuel c env a.id
-                es := es ++ [toVal ae ash]
-              markHost
-              markThrows
-              return { e := hostCall (strV (strLitE (asciiUnits "fetch"))) es, sh := .val, needsCheck := true }
           | _ => refuse ("js.refused.builtin-" ++ kebab name) n.id
   termination_by structural fuel
 
@@ -2912,22 +2982,26 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
           | "charCodeAt", _ | "substring", _ | "substr", _ | "lastIndexOf", _ | "at", _ | "toFixed", _ | "toISOString", _
-          | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ | "querySelectorAll", _ =>
+          | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ =>
             refuse ("js.refused.method-" ++ kebab name) n.id
           | _, _ =>
-            -- any other method: the value of the property, called on the host
+            -- any other method: the value of the property, which must be a host function (a handle the host answered,
+            -- WG-6643), called with the receiver as `this` (`js.host.methodV`; with the heap, `methodH`, which also invokes a
+            -- function of the program)
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
-              let mut es : List Expr := []
+              let mut arr : Expr := emptyArr
               for a in args do
+                if a.kind == "SpreadElement" then refuse "js.refused.spread-element" a.id
                 let (ae, ash) ← expr fuel c env a.id
-                es := es ++ [toVal ae ash]
+                arr := libApp2 "js.lib.push" arr (toVal ae ash)
               markHost
               markThrows
-              -- the property of the receiver: a heap read where the function threads the heap (an object of the heap,
-              -- as the argument of a host call such as `res.json()` is), the value model's read otherwise (WG-6640)
-              let f ← propGet c env (toVal re rsh) (strLitE (asciiUnits name))
-              return { e := hostCall f es, sh := .val, needsCheck := true }
+              let keyE := strLitE (asciiUnits name)
+              if c.heap then
+                return { e := libAppN "js.host.methodH" [toVal re rsh, keyE, arr, ← heapVar env], sh := .val, needsCheck := true,
+                         heapRes := true }
+              else return { e := libAppN "js.host.methodV" [toVal re rsh, keyE, arr], sh := .val, needsCheck := true }
   termination_by structural fuel
 
 /-- A tagged template in a heap-threading function, in a position where a call's result is bound (`exprTop`): the tag
@@ -3726,6 +3800,8 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
                       let (ne, nsh) ← binary bop le lsh re rsh e.id
                       let ce ← coerce ne nsh vsh e.id
                       return .letE ce (← k ((l.sym, vsh) :: env))
+              else if l.kind == "PropertyAccessExpression" && hostish c env l then
+                hostSetStmt fuel c env e l r op.kind k
               else if c.heap && (l.kind == "PropertyAccessExpression" || l.kind == "ElementAccessExpression") then
                 heapWrite fuel c env e l op.kind r k
               else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
@@ -4362,6 +4438,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             checkThen c env (tdzRead r hv nm) id fun env1 => do
               let body ← k ((dest, Sh.val) :: env1)
               return .letE (.var 0) body
+        else if isHostNode c env n then hostEffE fuel c env n dest k
         else if !needsEff c env id then do
           let (e, sh) ← expr fuel c env id
           let body ← k ((dest, Sh.val) :: env)
@@ -4438,6 +4515,147 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
           | "ConditionalExpression" => condEff fuel c env n dest k
           | "ElementAccessExpression" => elemEff fuel c env n dest k
           | _ => genEff fuel c env n dest k
+  termination_by structural fuel
+
+/-- An access across the host boundary (WG-6643, `TypeScriptPlugin.JsHost`): the read of a host global variable, a member
+read, a call or a construction on a hostish operand. The operands are evaluated in order and bound, then the request is
+made through the dispatching library definition (`js.host.<op>V`, or `<op>H` with the heap), and its thrown completion is
+checked where the access is. -/
+def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if c.pure then refuse "js.refused.callback-effect" n.id
+        else if (t.children n.id).any (·.kind == "QuestionDotToken") then refuse "js.refused.host-optional-chain" n.id
+        else
+        markHost
+        markThrows
+        let lib (nm : String) (args : List Expr) (hv : Option Expr) : Expr :=
+          match hv with
+          | some h => libAppN ("js.host." ++ nm ++ "H") (args ++ [h])
+          | none => libAppN ("js.host." ++ nm ++ "V") args
+        -- the request over the environment `envA`, then its thrown completion checked; its value is bound at `dest`
+        let finishE (envA : Env) (mk : Option Expr → Expr) : TM Expr := do
+          if c.heap then
+            let hv ← heapVar envA
+            checkThenRes c envA (mk (some hv)) n.id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+          else
+            checkThen c envA (mk none) n.id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
+        -- the arguments of a call or a construction, evaluated in order after `env0`, as one array value
+        let argsArr (env0 : Env) (args : List NodeRec) (kk : Env → Expr → TM Expr) : TM Expr := do
+          let items ← args.mapM fun a => do
+            if a.kind == "SpreadElement" then
+              match valueKids t a.id with
+              | [x] => pure (x, true)
+              | _ => refuse "js.refused.spread-element" a.id
+            else pure (a, false)
+          effList fuel c env0 (items.map fun (a, _) => (a, preSlot a.id)) fun envA => do
+            let mut acc : Expr := emptyArr
+            for (a, sp) in items do
+              let e ← slotE envA (preSlot a.id) n.id
+              if sp then
+                let ev ← if c.heap then do pure (libApp3 "js.heap.demote" e (← heapVar envA) (intLit 64)) else pure e
+                acc := libApp2 "js.lib.arrSpread" acc ev
+              else acc := libApp2 "js.lib.push" acc e
+            kk envA acc
+        match n.kind with
+        | "Identifier" =>
+          finishE env fun hv => lib "global" [strLitE (utf16Units (t.symName n.sym))] hv
+        | "PropertyAccessExpression" =>
+          match t.children n.id with
+          | [o, m] => do
+            let key ← keyOfName c m
+            effExpr fuel c env o.id (preSlot o.id) fun envO => do
+              let ov ← slotE envO (preSlot o.id) n.id
+              finishE envO fun hv => lib "get" [ov, strLitE (utf16Units key)] hv
+          | _ => refuse "js.refused.property-access-expression" n.id
+        | "CallExpression" =>
+          match valueKids t n.id with
+          | callee :: args =>
+            match callee.kind, t.children callee.id with
+            | "PropertyAccessExpression", [o, m] =>
+              if (hostNsMember? c env callee).isSome then
+                effExpr fuel c env callee.id (preSlot callee.id) fun envC =>
+                  argsArr envC args fun envA arr => do
+                    let fv ← slotE envA (preSlot callee.id) n.id
+                    finishE envA fun hv => lib "apply" [fv, undefV, arr] hv
+              else if (t.children callee.id).any (·.kind == "QuestionDotToken") then refuse "js.refused.host-optional-chain" n.id
+              else do
+                let key ← keyOfName c m
+                effExpr fuel c env o.id (preSlot o.id) fun envO =>
+                  argsArr envO args fun envA arr => do
+                    let ov ← slotE envA (preSlot o.id) n.id
+                    finishE envA fun hv => lib "method" [ov, strLitE (utf16Units key), arr] hv
+            | _, _ =>
+              -- the callee as a value (a constant handle, a host variable, a hostish expression), called with `this` undefined
+              effExpr fuel c env callee.id (preSlot callee.id) fun envC =>
+                argsArr envC args fun envA arr => do
+                  let fv ← slotE envA (preSlot callee.id) n.id
+                  finishE envA fun hv => lib "apply" [fv, undefV, arr] hv
+          | [] => refuse "js.refused.call-expression" n.id
+        | "NewExpression" =>
+          match valueKids t n.id with
+          | callee :: args =>
+            effExpr fuel c env callee.id (preSlot callee.id) fun envC =>
+              argsArr envC args fun envA arr => do
+                let fv ← slotE envA (preSlot callee.id) n.id
+                finishE envA fun hv => lib "new" [fv, arr] hv
+          | [] => refuse "js.refused.new-expression" n.id
+        | _ => refuse "js.refused.host-access-position" n.id
+  termination_by structural fuel
+
+/-- `o.k = r` and `o.k op= r` where `o.k` is hostish (WG-6643): the receiver, then (for a compound assignment) the read of
+`o.k`, then `r`, then the write through `js.host.setV` (`setH`): a request on a handle, the ordinary write on an object of
+the program. -/
+def hostSetStmt (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (opKind : String) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if c.pure then refuse "js.refused.callback-effect" e.id
+        else
+        match t.children l.id with
+        | [o, m] => do
+          let key ← keyOfName c m
+          let keyE := strLitE (utf16Units key)
+          markHost
+          markThrows
+          let so := preSlot o.id
+          let sv := 9500000 + e.id
+          let write (envV : Env) : TM Expr := do
+            let ov ← slotE envV so e.id
+            let vv ← slotE envV sv e.id
+            if c.heap then
+              checkThenRes c envV (libAppN "js.host.setH" [ov, keyE, vv, ← heapVar envV]) e.id fun envB => k envB
+            else checkThen c envV (libAppN "js.host.setV" [ov, keyE, vv]) e.id fun envB => k envB
+          effExpr fuel c env o.id so fun envO => do
+            if opKind == "EqualsToken" then
+              effExpr fuel c envO r.id sv write
+            else
+              let bop ← match opKind with
+                | "PlusEqualsToken" => pure "PlusToken" | "MinusEqualsToken" => pure "MinusToken"
+                | "AsteriskEqualsToken" => pure "AsteriskToken" | "SlashEqualsToken" => pure "SlashToken"
+                | "PercentEqualsToken" => pure "PercentToken"
+                | _ => refuse "js.refused.host-compound-assignment" e.id
+              let sg := 9510000 + e.id
+              let ov ← slotE envO so e.id
+              let getE ← if c.heap then do pure (libAppN "js.host.getH" [ov, keyE, ← heapVar envO])
+                else pure (libAppN "js.host.getV" [ov, keyE])
+              let afterGet (envG : Env) : TM Expr :=
+                effExpr fuel c envG r.id (9520000 + e.id) fun envR => do
+                  let gv ← slotE envR sg e.id
+                  let rv ← slotE envR (9520000 + e.id) e.id
+                  let (ne, nsh) ← binary bop gv .val rv .val e.id
+                  return .letE (toVal ne nsh) (← write ((sv, Sh.val) :: envR))
+              if c.heap then
+                checkThenRes c envO getE e.id fun envB => do return .letE (.var 0) (← afterGet ((sg, Sh.val) :: envB))
+              else checkThen c envO getE e.id fun envB => do return .letE (.var 0) (← afterGet ((sg, Sh.val) :: envB))
+        | _ => refuse "js.refused.property-write" e.id
   termination_by structural fuel
 
 /-- The receiver `ov` of a method `key` that may be nullish: reading the method on `undefined` or `null` is a TypeError, a
@@ -5864,7 +6082,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ JsHost.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -5882,7 +6100,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 

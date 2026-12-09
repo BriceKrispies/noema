@@ -188,7 +188,8 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
     if kids.any (fun k => k.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
-    else if (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => i.kind == "Identifier" && t.symName i.sym == "HTMLElement"))) then
+    else if (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
+      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor
       .error ⟨"js.refused.host-subclass", cn.node.id⟩
     else
       match c.cls.byNode? cn.node.id with
@@ -232,10 +233,12 @@ def effOf (fl : Flags) : List EffId := if fl.host then [hostEff] else []
 def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
     : List (Construct × Except Refusal (DefDecl × Flags)) :=
   let decls := declIndex t
+  let hb := JsHost.Boundary.of t
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
   cs.map fun cn =>
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
-    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed }
+    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
+                     hostB := hb }
     (cn, translateConstruct c cn)
 
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
