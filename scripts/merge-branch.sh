@@ -10,7 +10,9 @@ b="$1"; msg="${2:-Merge $1}"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "MERGE REFUSED: uncommitted changes to tracked files"; git status --short --untracked-files=no; exit 1
 fi
-if git merge-base --is-ancestor HEAD "$b"; then
+if git merge-base --is-ancestor "$b" HEAD; then
+  echo "already merged: $b"
+elif git merge-base --is-ancestor HEAD "$b"; then
   git merge --ff-only -q "$b" || { echo "MERGE FAILED: fast-forward of $b"; exit 1; }
 else
   git merge --no-ff --no-commit "$b" >/dev/null 2>&1
