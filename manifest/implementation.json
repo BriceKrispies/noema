@@ -1981,6 +1981,18 @@
     "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"],
    "capability":
    "Cross-language queries over a store (WG-6596): the relations between constructs (calls, reads and writes of SQL tables and columns, reads of settings keys, HTTP provides and consumes, effects) are q.Fact objects written by each plugin's link step through one fact-file format (Noema.Query.Facts), with sites checked against the stored layer-1 bytes; a relation no link step could resolve is a q.Fact Unknown with a hint and a reason. `noema-query` answers callers (through HTTP routes, frontend to backend), users of a table or column, readers of a settings key and effects of a function from the store only, each answer with file, line and column and an unresolved section. Link steps: noema-rust-graph facts, noema-csharp facts and route-facts, noema-ts query-l2 and query-facts, plugins/sql/facts.sh, plugins/settings/facts.sh; scripts/quarry-store.sh builds the Quarry store and plugins/query/examples.sh checks twelve hand-checked answers"},
+  {"status": "partial",
+   "source": "WG-6596.json",
+   "modules":
+   ["Noema.Query.Datalog.Syntax",
+    "Noema.Query.Datalog.Eval",
+    "Noema.Query.Datalog.Base"],
+   "limitations":
+   ["An answer row carries no derivation; only base rows carry file and line",
+    "Only callers is stated as rules and checked against the engine (plugins/query/datalog/callers-cents.dl); effects, users, readers and the unresolved sections are not",
+    "No theorem: evaluation is checked by #guard examples, not proved equal to the least model"],
+   "capability":
+   "Datalog over the query index (docs/design/query-datalog.md): stratified rules with negation, recursion, count/sum/min/max aggregates, comparisons and string tests over the base relations construct, fact, unknown, body (token hash of a construct with its own name left out) and file; `noema-query datalog FILE... | -e TEXT` answers ordered, limited queries from the store only"},
   {"status": "implemented",
    "source": "WG-6646.json",
    "modules":
@@ -2002,6 +2014,6 @@
    "nyn meaning in layer 3 (WG-6646): every NMIR function of the ten valley programs (14,407) is translated to one kernel definition nmir3.fn:<program>:<symbol> with explicit memory, image addresses as input, own calls as references and outside calls as the effect nmir3.host; each has an l2.up translation (rule nmir.lower, or a named refusal), an effect summary nmir3.fx (writes, reads, sources by class: host, clock, file, gpu-order, thread-order, random, uninit) and each program an image object. noema-nyn-syntax nmir3-commit stores them and checks them on read-back; field-query evaluates a named field of what a function builds (layout from the struct's layer-1 item). Agreement with the built C: plugins/nyn/scripts/nmir3-agree.sh."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 357,
-  "exported_theorems": 2214,
-  "constants_audited": 55617}}
+  "modules_audited": 360,
+  "exported_theorems": 2215,
+  "constants_audited": 56199}}
