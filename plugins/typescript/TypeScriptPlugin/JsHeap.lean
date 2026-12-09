@@ -748,6 +748,69 @@ def sortFDef : DefDecl :=
               resB src h3))
       (failB resTy "js.refused.alias-mutation"))
 
+/-! ### The boundary between heap functions and value functions -/
+
+/-- The elements `i` to `n` of the array object `v`, demoted, appended to `acc`. -/
+def demoteElemsDef : DefDecl :=
+  defN [vTy, .int, .int, heapTy, .int, .array vTy] (.array vTy) (fun
+    | [v, i, n, h, d, acc] =>
+      iteB (ile n i) acc
+        (callN "js.heap.demoteElems" [v, iadd i (il 1), n, h, d,
+          arrPushB vTy acc (callN "js.heap.demote" [call3 "js.heap.iterAt" v (fofIntB i) h, h, isub d (il 1)])])
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- A reference read into the value model, to the depth `d`: an array object as an array value, an ordinary object as a
+record of its enumerable data properties; a function object stays a reference. Other values are as they are. -/
+def demoteDef : DefDecl :=
+  defN [vTy, heapTy, .int] vTy (args3 fun v h d =>
+    refCase v
+      (fun id =>
+        iteB (ile d (il 0)) (failB vTy "js.refused.object-depth")
+          (letB (classOf (objAt id h)) fun cls =>
+            iteB (ieq cls (il 1))
+              (arrVB (callN "js.heap.demoteElems" [v, il 0, ftoIntB (call2 "js.heap.iterLen" v h), h, d, arrEmptyB vTy]))
+              (iteB (ieq cls (il 0))
+                (recVB (arrFoldB slotTy (.array propTy) (slotsOf (objAt id h)) (arrEmptyB propTy)
+                  (lam2 (.array propTy) slotTy (.array propTy) fun acc s =>
+                    caseB s [(2, fun fs =>
+                      withPd (fld fs 1) fun ps =>
+                        iteB (band (fld ps 8) (band (fld ps 9) (fld ps 0)))
+                          (arrPushB propTy acc (propB (fld fs 0) (callN "js.heap.demote" [fld ps 1, h, isub d (il 1)])))
+                          acc)])))
+                v)))
+      v)
+
+/-- The entries of a record promoted one by one, in order. -/
+def promoteRecGoDef : DefDecl :=
+  defN [.array propTy, .int, heapTy, .array slotTy] resTy (fun
+    | [ps, i, h, acc] =>
+      iteB (ile (arrLenB propTy ps) i)
+        (caseB h [(1, fun hs =>
+          resB (refVB (arrLenB objTy (fld hs 0)))
+            (heapB (arrPushB objTy (fld hs 0) (objB (il 0) (refVB (il objectProtoIndex)) bTrue acc))))])
+        (caseB (arrGetB propTy ps i) [(2, fun fs =>
+          resCase (callN "js.heap.promoteDeep" [fld fs 1, h]) fun x h2 =>
+            callN "js.heap.promoteRecGo" [ps, iadd i (il 1), h2,
+              arrPushB slotTy acc (slotB (fld fs 0) (dataPd x bTrue bTrue bTrue))])])
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- The elements of an array value promoted one by one, in order, then the array itself. -/
+def promoteArrGoDef : DefDecl :=
+  defN [.array vTy, .int, heapTy, .array vTy] resTy (fun
+    | [es, i, h, acc] =>
+      iteB (ile (arrLenB vTy es) i) (callN "js.heap.promote" [arrVB acc, h])
+        (resCase (callN "js.heap.promoteDeep" [arrGetB vTy es i, h]) fun x h2 =>
+          callN "js.heap.promoteArrGo" [es, iadd i (il 1), h2, arrPushB vTy acc x])
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- A value of the value model given identities on the heap, nested arrays and records too. -/
+def promoteDeepDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    valueCase v
+      [ (5, 1, fun fs => callN "js.heap.promoteArrGo" [fst fs, il 0, h, arrEmptyB vTy]),
+        (6, 1, fun fs => callN "js.heap.promoteRecGo" [fst fs, il 0, h, emptySlots]) ]
+      (resB v h))
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -796,7 +859,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap

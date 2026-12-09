@@ -1605,7 +1605,11 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                   | _ => refuse "js.refused.spread-element" a.id
                 else
                   let (ae, ash) ← expr fuel c env a.id
-                  es := es ++ [(false, toVal ae ash)]
+                  -- a function that does not thread the heap reads an object argument as a value
+                  let ve ← if c.heap && !ce.heap && t.mayBeObject a
+                    then do pure (libApp3 "js.heap.demote" (toVal ae ash) (← heapVar env) (intLit 16))
+                    else pure (toVal ae ash)
+                  es := es ++ [(false, ve)]
               let es2 ←
                 if ce.restParam then do
                   -- the fixed parameters take the first arguments; the rest parameter is the array of the others, a
@@ -1632,6 +1636,12 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                 else
                   -- a caller of a function that threads the heap threads it too: the next round translates it so
                   return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := false }
+              else if c.heap && t.mayBeObject n then
+                -- the objects a value function answers are new: they get identities on the heap
+                markHeap
+                markThrows
+                return { e := libApp2 "js.heap.promoteDeep" (appChain (.ref ce.defId []) es2) (← heapVar env), sh := .val,
+                         needsCheck := true, heapRes := true }
               else
                 return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := ce.throws }
           | none =>
@@ -3170,6 +3180,13 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let tys := domTys ++ [JsHeap.heapTy]
   return { params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }
 
+/-- Whether a function takes an object and answers an object: the answer may be (part of) the argument, so it keeps its
+identity only if the function threads the heap. -/
+def needsHeapPassThrough (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any (fun p => p.kind == "Parameter" && t.mayBeObject p) &&
+  (descendants t id).any fun n =>
+    n.kind == "ReturnStatement" && (match t.children n.id with | e :: _ => t.mayBeObject e | [] => false)
+
 /-- Whether a function body makes a closure or calls a function value: it threads the heap. -/
 def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
   (descendants c.t id).any fun n =>
@@ -3241,7 +3258,7 @@ def needsHeapAlias (t : Tree) (id : Nat) : Bool :=
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || touchesClasses c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
