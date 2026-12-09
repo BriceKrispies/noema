@@ -465,13 +465,41 @@ def bufNew : DefDecl :=
 
 /-- `ArrayBuffer.isView(v)`: a typed array (a `DataView` is not modelled). -/
 def isView : DefDecl :=
-  defN [vTy, heapTy] vTy (args2 fun v h =>
-    boolVB (refCase v (fun id => ieq (classOf (objAt id h)) (il typedClass)) bFalse))
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    resB (boolVB (refCase v (fun id => ieq (classOf (objAt id h)) (il typedClass)) bFalse)) h)
 
 /-- `v instanceof ArrayBuffer`. -/
 def isBuffer : DefDecl :=
   defN [vTy, heapTy] .bool (args2 fun v h =>
     refCase v (fun id => ieq (classOf (objAt id h)) (il bufClass)) bFalse)
+
+/-! ### Reflect -/
+
+def nonObj (nm : String) (h : B) : B := resB (typeErr (strLit ("Reflect." ++ nm ++ " called on non-object"))) h
+
+def reflGet : DefDecl :=
+  defN [vTy, vTy, vTy, .bool, heapTy] resTy (args5 fun t k rcv has h =>
+    refCase t (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], iteB has rcv t, invokeB, h]) (nonObj "get" h))
+
+def reflSet : DefDecl :=
+  defN [vTy, vTy, vTy, vTy, .bool, heapTy] resTy (args6 fun t k v rcv has h =>
+    refCase t (fun id => callN "js.heap.set" [id, callN "js.heap.toKeyH" [k, h], v, iteB has rcv t, invokeB, h]) (nonObj "set" h))
+
+def reflHas : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
+    refCase t (fun id => callN "js.exotic.hasH" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "has" h))
+
+def reflDelete : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
+    refCase t (fun id => callN "js.heap.delete" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "deleteProperty" h))
+
+def reflOwnKeys : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun t h =>
+    refCase t (fun id => callN "js.heap.promote" [callN "js.heap.ownKeys" [id, h], h]) (nonObj "ownKeys" h))
+
+def reflGetProto : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun t h =>
+    refCase t (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
 
 /-! ### The dispatch of the internal methods -/
 
@@ -493,7 +521,8 @@ def defs : List (DefId × DefDecl) :=
     ("js.typed.set", tySet), ("js.typed.getOwn", tyGetOwn), ("js.typed.has", tyHas), ("js.typed.delete", tyDelete),
     ("js.typed.define", tyDefine), ("js.typed.keysGo", keysGo), ("js.typed.ownKeys", tyOwnKeys), ("js.buf.get", bufGet),
     ("js.typed.make", taMake), ("js.typed.bufMake", bufMake), ("js.typed.fresh", taFresh), ("js.typed.fillGo", fillGo),
-    ("js.typed.new", taNew), ("js.buf.new", bufNew), ("js.typed.isView", isView), ("js.typed.isBuffer", isBuffer),
+    ("js.typed.new", taNew), ("js.reflect.get", reflGet), ("js.reflect.set", reflSet), ("js.reflect.has", reflHas),
+    ("js.reflect.delete", reflDelete), ("js.reflect.ownKeys", reflOwnKeys), ("js.reflect.getPrototypeOf", reflGetProto), ("js.buf.new", bufNew), ("js.typed.isView", isView), ("js.typed.isBuffer", isBuffer),
     ("js.exotic.getOwn", exoticDispatch "getOwn" [.int, .bytes, heapTy] pdTy 0 [(8, "js.proxy.getOwn"), (9, "js.typed.getOwn")]),
     ("js.exotic.defineOwn", exoticDispatch "defineOwn" [.int, .bytes, pdTy, heapTy] resTy 0 [(8, "js.proxy.define"), (9, "js.typed.define")]),
     ("js.exotic.hasProperty", exoticDispatch "hasProperty" [.int, .bytes, heapTy] .bool 0 [(8, "js.proxy.has"), (9, "js.typed.has")]),
