@@ -218,12 +218,74 @@ def enumerableOf (o : Value) : List (ByteArray × Value) :=
   let sorted := (idx.toArray.qsort fun a b => a.1 < b.1).toList
   sorted.map (fun (_, k, v) => (k, v)) ++ all.filter fun (k, _) => (indexOfText (keyChars k)).isNone
 
-/-- A value in the textual form, objects of the heap read through `objs` (an object as `rec`, an array as `arr`). -/
-def renderH (objs : Array Value) : Nat → Value → String
+/-! ### Error objects of the heap (WG-6640)
+
+An object whose prototype chain holds `Error.prototype` is an error to the agreement, as in the Node driver
+(`render`: `v instanceof Error` is `err:name:message`, a thrown one is `throw:name:message`). `Error.prototype` is the
+intrinsic object of the starting heap whose own `name` is `"Error"` and `message` is `""`; the chain is walked through the
+objects of the final heap, and `name` and `message` are read as the property lookup does (own, then along the chain). -/
+
+/-- The own data property `key` of a heap object, or of the first object on its chain that has it. -/
+def lookupData (objs : Array Value) : Nat → Value → String → Option Value
+  | 0, _, _ => none
+  | f + 1, o, key =>
+    match (slotsOfObj o).find? (fun (k, _) => keyChars k == key.toList) with
+    | some (_, fs) => some (fs.getD 1 default)
+    | none =>
+      match o with
+      | .con _ _ [_, .con _ 13 [.lit (.int i)], _, _] =>
+        match objs[i.toNat]? with
+        | some p => lookupData objs f p key
+        | none => none
+      | _ => none
+
+/-- Whether the reference `r` is the heap object `target` or has it on its prototype chain. -/
+def chainHas (objs : Array Value) (target : Nat) : Nat → Value → Bool
+  | 0, _ => false
+  | f + 1, .con _ 13 [.lit (.int i)] =>
+    i.toNat == target || (match objs[i.toNat]? with
+      | some (.con _ _ [_, p, _, _]) => chainHas objs target f p
+      | _ => false)
+  | _, _ => false
+
+/-- The index of `Error.prototype` in the starting heap (`0` when the program has none). -/
+def errIndexOf (objs : Array Value) : Nat :=
+  ((List.range objs.size).find? fun i =>
+    match objs[i]? with
+    | some o =>
+      (match lookupData objs 1 o "name" with | some (.con _ 4 [.lit (.bytes b)]) => keyChars b == "Error".toList | _ => false) &&
+      (match lookupData objs 1 o "message" with | some (.con _ 4 [.lit (.bytes b)]) => b.isEmpty | _ => false)
+    | none => false).getD 0
+
+/-- The bytes of a string value (`none` for any other value, or no value). -/
+def strBytesOf : Option Value → Option ByteArray
+  | some (.con _ 4 [.lit (.bytes b)]) => some b
+  | _ => none
+
+/-- The hexadecimal `name` and `message` of an error object of the heap (`none` when the value is not one). -/
+def errParts (objs : Array Value) (ei : Nat) (v : Value) : Option (String × String) :=
+  match v with
+  | .con _ 13 [.lit (.int i)] =>
+    match objs[i.toNat]? with
+    | some o =>
+      if ei != 0 && (match o with | .con _ _ [_, p, _, _] => chainHas objs ei 64 p | _ => false) then
+        match strBytesOf (lookupData objs 64 o "name"), strBytesOf (lookupData objs 64 o "message") with
+        | some n, some m => some (hexBytes n, hexBytes m)
+        | _, _ => none
+      else none
+    | none => none
+  | _ => none
+
+/-- A value in the textual form, objects of the heap read through `objs` (an object as `rec`, an array as `arr`); an
+error object (`errParts`, with `ei` the index of `Error.prototype`) as `err:`. -/
+def renderH (objs : Array Value) (ei : Nat) : Nat → Value → String
   | 0, _ => "?"
   | f + 1, v =>
     match v with
     | .con _ 13 [.lit (.int i)] =>
+      match errParts objs ei v with
+      | some (n, m) => "err:" ++ n ++ ":" ++ m
+      | none =>
       match objs[i.toNat]? with
       | some (.con t 0 (.lit (.int cls) :: rest)) =>
         let o : Value := .con t 0 (.lit (.int cls) :: rest)
@@ -235,22 +297,25 @@ def renderH (objs : Array Value) : Nat → Value → String
             | none => 0
           let els := (List.range n).map fun j =>
             match (slotsOfObj o).find? (fun (k, _) => keyChars k == (toString j).toList) with
-            | some (_, fs) => renderH objs f (fs.getD 1 default)
+            | some (_, fs) => renderH objs ei f (fs.getD 1 default)
             | none => "?"
           "arr:[" ++ ",".intercalate els ++ "]"
         else
           -- an enumerable accessor (a getter or a setter) has no value here: the object is refused by name, not rendered
           if hasEnumAccessor o then "fail:js.refused.accessor-value"
-          else "rec:{" ++ ",".intercalate ((enumerableOf o).map fun (k, x) => hexBytes k ++ "=" ++ renderH objs f x) ++ "}"
+          else "rec:{" ++ ",".intercalate ((enumerableOf o).map fun (k, x) => hexBytes k ++ "=" ++ renderH objs ei f x) ++ "}"
       | _ => "?"
     | _ => renderValue v
 
 /-- The result of a call that threads the heap: the value read through the final heap. -/
-def renderResultH (objs : Array Value) (v : Value) : String :=
+def renderResultH (objs : Array Value) (ei : Nat) (v : Value) : String :=
   let s := match v with
     | .con _ 9 [.con _ 8 [.lit (.bytes n), .lit (.bytes m)]] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
-    | .con _ 9 [x] => "throw:value:" ++ renderH objs 1000 x
-    | _ => renderH objs 1000 v
+    | .con _ 9 [x] =>
+      match errParts objs ei x with
+      | some (n, m) => "throw:" ++ n ++ ":" ++ m
+      | none => "throw:value:" ++ renderH objs ei 1000 x
+    | _ => renderH objs ei 1000 v
   -- an accessor inside the result is refused as a whole
   if (s.splitOn "fail:js.refused.accessor-value").length > 1 then "fail:js.refused.accessor-value" else s
 
@@ -275,18 +340,18 @@ def renderRequest (arg : Value) : String :=
   | _ => "[?]"
 
 /-- Run a configuration, answering each host request with the next answer; the output and the host log. -/
-def drive (P : Program) (c : Config) (answers : List Value) (log : List String) : String × List String :=
+def drive (P : Program) (ei : Nat) (c : Config) (answers : List Value) (log : List String) : String × List String :=
   match (Noema.run P 2000000 c).1 with
   | .value v =>
     match v with
-    | .con t 0 [x, .con _ 0 [.arr objs]] => if t == JsHeap.resId then (renderResultH objs x, log) else (renderResult v, log)
+    | .con t 0 [x, .con _ 0 [.arr objs]] => if t == JsHeap.resId then (renderResultH objs ei x, log) else (renderResult v, log)
     | _ => (renderResult v, log)
   | .failed msg => ("fail:" ++ msg, log)
   | .stuck w => ("stuck:" ++ w, log)
   | .exhausted _ => ("fuel", log)
   | .request _ arg k =>
     match answers with
-    | a :: rest => drive P (resume k a) rest (log ++ [renderRequest arg])
+    | a :: rest => drive P ei (resume k a) rest (log ++ [renderRequest arg])
     | [] => ("nohost", log ++ [renderRequest arg])
 
 /-! ### Arguments for a function that threads the heap -/
@@ -415,7 +480,7 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Va
   let n := argsH.length
   let target : Expr := .ref dId []
   let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-  let (out, log) := drive P (.eval e argsH.reverse []) answers []
+  let (out, log) := drive P (errIndexOf (startObjs P)) (.eval e argsH.reverse []) answers []
   if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
