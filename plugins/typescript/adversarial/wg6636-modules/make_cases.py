@@ -41,6 +41,24 @@ add("main", "stampNow", "undef")
 for e in [0, 7]:
     add("main", "relabel", num(e))
 
+def nums(xs):
+    return "arr:[" + ",".join(num(x) for x in xs) + "]"
+
+
+add("t1late", "peek", "undef")
+for v in [0, 7]:
+    add("t1late", "poke", num(v))
+add("t1late", "peekConst", "undef")
+add("t1late", "seenFirst", "undef")
+add("t1late", "lateNow", "undef")
+for k in [0, 1, 3]:
+    add("queue", "cycle", num(k))
+for xs in [[], [5], [1, 2], [1, 2, 3, 4]]:
+    add("queue", "trim", nums(xs))
+add("queue", "emptyPop", "undef")
+for xs, n in [([], 0), ([], 3), ([9, 8], 2)]:
+    add("queue", "grow", nums(xs), num(n))
+
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases.tsv")
 with open(out, "w", newline="\n") as f:
     for i, c in enumerate(cases):
