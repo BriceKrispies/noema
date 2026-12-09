@@ -668,7 +668,8 @@ def keyOfName (c : Ctx) (m : NodeRec) : TM String :=
 these names cannot be told from the builtin without types, so it is refused by name. -/
 def builtinMethodNames : List String :=
   ["push", "map", "filter", "reduce", "join", "slice", "includes", "has", "padStart", "startsWith", "endsWith", "split",
-   "trim", "trimStart", "trimEnd", "repeat", "codePointAt"]
+   "trim", "trimStart", "trimEnd", "repeat", "codePointAt", "indexOf", "substring", "charCodeAt", "replaceAll",
+   "toFixed"]
 
 /-! ## Closures -/
 
@@ -1586,6 +1587,10 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               | "POSITIVE_INFINITY" => return (fPosInf, .num)
               | "NEGATIVE_INFINITY" => return (fNeg fPosInf, .num)
               | "NaN" => return (fNaN, .num)
+              | "EPSILON" => return (f64 0x3CB0000000000000, .num)
+              | "MIN_SAFE_INTEGER" => return (f64 0xC33FFFFFFFFFFFFF, .num)
+              | "MAX_VALUE" => return (f64 0x7FEFFFFFFFFFFFFF, .num)
+              | "MIN_VALUE" => return (f64 0x0000000000000001, .num)
               | _ => refuse "js.refused.number-constant" n.id
             else
               let (oe, osh) ← expr fuel c env o.id
@@ -1910,6 +1915,18 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
           | "Boolean" => one fun ae ash => do pure (← truthy ae ash, .bool)
           | "isNaN" => one fun ae ash => do pure (libApp1 "js.lib.isNaN" (← toNum ae ash n.id), .bool)
           | "isFinite" => one fun ae ash => do pure (libApp1 "js.lib.isFinite" (← toNum ae ash n.id), .bool)
+          | "parseFloat" => one fun ae ash => do
+            if ash == .str then pure (libApp1 "js.lib.parseFloat" ae, .num)
+            else refuse "js.refused.builtin-parse-float" n.id
+          | "parseInt" =>
+            -- the decimal form only: `parseInt(s, 10)` (a missing radix reads `0x` prefixes, which is not modelled)
+            if let [a, r] := args then
+              if r.kind == "NumericLiteral" && ((t.literal? r.id).map unitsStr == some "10") then do
+                let (ae, ash) ← expr fuel c env a.id
+                if ash == .str then pure { e := libApp1 "js.lib.parseIntDec" ae, sh := .num, needsCheck := false }
+                else refuse "js.refused.builtin-parse-int" n.id
+              else refuse "js.refused.builtin-parse-int" n.id
+            else refuse "js.refused.builtin-parse-int" n.id
           | "fetch" =>
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -1945,6 +1962,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "trunc", [a] => do done (libApp1 "js.lib.trunc" (← numArg a)) .num
           | "abs", [a] => do done (fAbs (← numArg a)) .num
           | "sqrt", [a] => do done (.prim (.fUn .sqrt .f64) [← numArg a]) .num
+          | "sign", [a] => do done (libApp1 "js.lib.sign" (← numArg a)) .num
           | "min", [] => done fPosInf .num
           | "max", [] => done (fNeg fPosInf) .num
           | "min", a :: rest => do
@@ -1964,6 +1982,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "isFinite", [a] =>
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isFiniteV" (toVal ae ash)) .bool
+          | "isSafeInteger", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isSafeIntegerV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
         else if ambientName == "Object" && name == "is" then
           match args with
@@ -2092,6 +2113,38 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 1
               done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
+          | "substring", [a] =>
+            if rsh == .str then do done (libApp3 "js.lib.substring" re (← numArg a) fPosInf) .str
+            else refuse "js.refused.method-substring" n.id
+          | "substring", [a, b] =>
+            if rsh == .str then do done (libApp3 "js.lib.substring" re (← numArg a) (← numArg b)) .str
+            else refuse "js.refused.method-substring" n.id
+          | "indexOf", [p] =>
+            if rsh == .str then do done (ofInt (libApp3 "js.lib.indexFrom" re (← strArg p) (intLit 0))) .num
+            else refuse "js.refused.method-index-of" n.id
+          | "indexOf", [p, x] =>
+            if rsh == .str then do done (ofInt (libApp3 "js.lib.indexOfFrom" re (← strArg p) (← numArg x))) .num
+            else refuse "js.refused.method-index-of" n.id
+          | "charCodeAt", [a] =>
+            if rsh == .str then do done (libApp2 "js.lib.charCodeAt" re (← numArg a)) .num
+            else refuse "js.refused.method-char-code-at" n.id
+          | "replaceAll", [p, r] =>
+            if rsh != .str || p.kind == "RegularExpressionLiteral" then refuse "js.refused.method-replace-all" n.id
+            else if r.kind == "StringLiteral" || r.kind == "NoSubstitutionTemplateLiteral" then do
+              let some u := t.literal? r.id | refuse "js.refused.literal-text" r.id
+              -- a `$` in the replacement is a replacement pattern (`$&`, `$1`): not modelled
+              if u.contains 36 then refuse "js.refused.replace-all-pattern" r.id
+              else done (libApp3 "js.lib.replaceAll" re (← strArg p) (strLitE u)) .str
+            else refuse "js.refused.replace-all-argument" r.id
+          | "toFixed", [a] =>
+            if rsh != .num then refuse "js.refused.method-to-fixed" n.id
+            else
+              let digits : Option Nat :=
+                if a.kind == "NumericLiteral" then (t.literal? a.id).map unitsStr |>.bind String.toNat? else none
+              if let some f := digits then
+                if f ≤ 20 then done (libApp2 "js.lib.toFixed" re (intLit f)) .str
+                else refuse "js.refused.to-fixed-digits" a.id
+              else refuse "js.refused.to-fixed-digits" a.id
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _

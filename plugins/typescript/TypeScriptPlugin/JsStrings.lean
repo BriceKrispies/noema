@@ -79,10 +79,59 @@ def strRepeat : DefDecl :=
           (iteB (ieq (ulen s) (il 0)) emptyBytes
             (call3 "js.lib.repeatTo" s (imul (ftoIntB t) (ulen s)) emptyBytes)))
 
+/-- A call of a library definition with any number of curried arguments. -/
+def callL (d : DefId) (args : List B) : B := args.foldl appB (refB d)
+
+/-- `ToIntegerOrInfinity(x)` clamped into `0..len`: NaN is 0, a negative value is 0, a value past `len` is `len`
+(`substring` and `indexOf` bounds). -/
+def posClamp : DefDecl :=
+  def2 .f64 .int .int fun x len =>
+    letB (call1 "js.lib.trunc" (iteB (fnanB x) fZeroB x)) fun t =>
+      iteB (fcmpB .lt t fZeroB) (il 0)
+        (iteB (fcmpB .gt t (fofIntB len)) len (ftoIntB t))
+
+/-- `s.substring(a, b)`: both bounds clamped into the string, then swapped so that the lower one comes first. -/
+def substringStr : DefDecl :=
+  def3 .bytes .f64 .f64 .bytes fun s a b =>
+    letB (call2 "js.lib.posClamp" a (ulen s)) fun i =>
+      letB (call2 "js.lib.posClamp" b (ulen s)) fun j =>
+        iteB (ilt i j) (usub s i (isub j i)) (usub s j (isub i j))
+
+/-- `s.indexOf(p, x)`: the first index at or after the clamped position `x` where `p` occurs, or `-1`. -/
+def indexOfFromStr : DefDecl :=
+  def3 .bytes .bytes .f64 .int fun s p x => call3 "js.lib.indexFrom" s p (call2 "js.lib.posClamp" x (ulen s))
+
+/-- `s.charCodeAt(x)`: the code unit at the truncated index `x`, or NaN outside the string. -/
+def charCodeAtStr : DefDecl :=
+  def2 .bytes .f64 .f64 fun s x =>
+    letB (call1 "js.lib.trunc" (iteB (fnanB x) fZeroB x)) fun t =>
+      iteB (bor (fcmpB .lt t fZeroB) (fcmpB .ge t (fofIntB (ulen s)))) fNaNB
+        (fofIntB (uget s (ftoIntB t)))
+
+/-- `s.replaceAll(p, r)` from unit `pos` on, for string `p` and `r`: each occurrence of `p` at or after `pos` is replaced
+by `r`, the occurrences found left to right without overlap. An empty `p` matches before every unit and at the end, so
+`"ab".replaceAll("", r)` is `r a r b r`. -/
+def replaceAllFrom : DefDecl :=
+  def4 .bytes .bytes .bytes .int .bytes fun s p r pos =>
+    letB (call3 "js.lib.indexFrom" s p pos) fun idx =>
+      iteB (ilt idx (il 0)) (usub s pos (isub (ulen s) pos))
+        (letB (bcat (usub s pos (isub idx pos)) r) fun pre =>
+          iteB (ilt (il 0) (ulen p))
+            (bcat pre (callL "js.lib.replaceAllFrom" [s, p, r, iadd idx (ulen p)]))
+            (iteB (ieq idx (ulen s)) pre
+              (bcat pre (bcat (usub s idx (il 1)) (callL "js.lib.replaceAllFrom" [s, p, r, iadd idx (il 1)])))))
+
+/-- `s.replaceAll(p, r)` for string `p` and `r`. -/
+def replaceAllStr : DefDecl :=
+  def3 .bytes .bytes .bytes .bytes fun s p r => callL "js.lib.replaceAllFrom" [s, p, r, il 0]
+
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.strCodePointsFrom", strCodePointsFrom), ("js.lib.strCodePoints", strCodePoints),
     ("js.lib.codePointAtStr", codePointAtStr), ("js.lib.trimStartStr", trimStartStr),
-    ("js.lib.trimEndStr", trimEndStr), ("js.lib.strRepeat", strRepeat) ]
+    ("js.lib.trimEndStr", trimEndStr), ("js.lib.strRepeat", strRepeat),
+    ("js.lib.posClamp", posClamp), ("js.lib.substring", substringStr), ("js.lib.indexOfFrom", indexOfFromStr),
+    ("js.lib.charCodeAt", charCodeAtStr), ("js.lib.replaceAllFrom", replaceAllFrom),
+    ("js.lib.replaceAll", replaceAllStr) ]
 
 end TypeScriptPlugin.JsStrings
