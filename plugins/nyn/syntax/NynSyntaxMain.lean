@@ -19,6 +19,7 @@ import Std.Data.HashSet
 ```
 noema-nyn-syntax census --base DIR [--out census.tsv] [--md census.md]
 noema-nyn-syntax check  --base DIR
+noema-nyn-syntax item   --db DB KEY...   (an item's bytes from the store, opened lazily)
 ```
 -/
 open Noema Noema.Json Noema.Api NoemaShell NynSyntax NynStore
@@ -873,6 +874,28 @@ partial def canonWalk (root : System.FilePath) (rel : String) (out : System.File
       n := n + 1
   return n
 
+/-- `item --db DB KEY...`: open the store lazily (`Store.Lazy`, WG-6473) and print each item's bytes from the head
+revision of `main`; only the revision rows, the head's entries and the items asked for are read and checked. -/
+def itemCmd (c : Cfg) : IO UInt32 := do
+  let t0 ← IO.monoMsNow
+  let db ← orFail (Store.openStore c.db)
+  let lz ← orFail (Store.openLazy db)
+  let some h := lz.head Store.mainBranch | do IO.eprintln "no branch main"; return 1
+  let mut code : UInt32 := 0
+  for key in c.rest do
+    let id := if key.startsWith "syn." then key else itemId c.repo key
+    match ← orFail (lz.get h id) with
+    | some (.value vd) =>
+      match itemBytes? vd.val with
+      | some b => IO.print (String.fromUTF8? b |>.getD s!"<{b.size} bytes, not UTF-8>")
+      | none => IO.eprintln s!"{id}: not a syntax item"; code := 1
+    | some _ => IO.eprintln s!"{id}: not a value object"; code := 1
+    | none => IO.eprintln s!"{id}: not in revision {h}"; code := 1
+  let t1 ← IO.monoMsNow
+  IO.eprintln s!"open plus {c.rest.length} item(s): {t1 - t0} ms (revision {h} of {lz.heads.size})"
+  Sqlite.close db
+  return code
+
 def snapshotCmd (c : Cfg) : IO UInt32 := do
   let (db, sv) ← openServer c.db
   IO.println s!"snapshot {snapshotHex sv}"
@@ -1166,6 +1189,7 @@ def main (args : List String) : IO UInt32 :=
     IO.println s!"canon-tree: {n} files"
     return 0
   | "snapshot" :: r => snapshotCmd (parseArgs r {})
+  | "item" :: r => itemCmd (parseArgs r {})
   | "seed" :: "streams" :: r => seedStreams (parseArgs r {})
   | "seed" :: "chain" :: r => seedChain (parseArgs r {})
   | "seed" :: "bench" :: r => seedBench (parseArgs r {})
