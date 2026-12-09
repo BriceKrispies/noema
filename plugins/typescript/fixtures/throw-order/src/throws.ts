@@ -86,3 +86,8 @@ export function trimmed(s: string | undefined): string {
 export function firstOf(xs: number[]): number {
   return xs.reduce((p, q) => p + q) + 1;
 }
+
+// An element read on a receiver that may be undefined: the key is the property name V8 reports.
+export function elemOf(xs: number[] | undefined, i: number): number {
+  return xs![i] + 1;
+}
