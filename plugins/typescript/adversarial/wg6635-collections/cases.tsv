@@ -1,0 +1,59 @@
+c0000	src/collections.ts:setOrder	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]	num:4000000000000000
+c0001	src/collections.ts:setOrder	arr:[]	num:3ff0000000000000
+c0002	src/collections.ts:setOrder	arr:[num:4008000000000000,num:4008000000000000,num:3ff0000000000000]	num:4008000000000000
+c0003	src/collections.ts:setOrder	arr:[num:nan,num:0000000000000000,num:8000000000000000]	num:0000000000000000
+c0004	src/collections.ts:setOrder	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]	num:4022000000000000
+c0005	src/collections.ts:setOrder	arr:[num:8000000000000000,num:nan]	num:nan
+c0006	src/collections.ts:setLiveIteration	num:0000000000000000
+c0007	src/collections.ts:setLiveIteration	num:3ff0000000000000
+c0008	src/collections.ts:setLiveIteration	num:4010000000000000
+c0009	src/collections.ts:setReAddWhileIterating	num:0000000000000000
+c0010	src/collections.ts:setReAddWhileIterating	num:3ff0000000000000
+c0011	src/collections.ts:setReAddWhileIterating	num:4000000000000000
+c0012	src/collections.ts:setReAddWhileIterating	num:4014000000000000
+c0013	src/collections.ts:setClearWhileIterating	bool:0
+c0014	src/collections.ts:setClearWhileIterating	bool:1
+c0015	src/collections.ts:mapNumberKeys	arr:[]
+c0016	src/collections.ts:mapNumberKeys	arr:[num:3ff0000000000000,num:3ff0000000000000,num:4000000000000000]
+c0017	src/collections.ts:mapNumberKeys	arr:[num:8000000000000000,num:0000000000000000,num:nan,num:nan,num:4014000000000000]
+c0018	src/collections.ts:mapNumberKeys	arr:[num:4008000000000000,num:4000000000000000,num:4008000000000000,num:3ff0000000000000,num:4000000000000000]
+c0019	src/collections.ts:mapEntries	num:3ff0000000000000	num:4000000000000000
+c0020	src/collections.ts:mapEntries	num:0000000000000000	num:0000000000000000
+c0021	src/collections.ts:mapEntries	num:c008000000000000	num:401c000000000000
+c0022	src/collections.ts:mapStringKeys	str:0061
+c0023	src/collections.ts:mapStringKeys	str:0071
+c0024	src/collections.ts:mapStringKeys	str:
+c0025	src/collections.ts:forEachOrder	num:0000000000000000
+c0026	src/collections.ts:forEachOrder	num:3ff0000000000000
+c0027	src/collections.ts:forEachOrder	num:4008000000000000
+c0028	src/collections.ts:spreadCollections	num:0000000000000000
+c0029	src/collections.ts:spreadCollections	num:3ff0000000000000
+c0030	src/collections.ts:spreadCollections	num:401c000000000000
+c0031	src/collections.ts:copies	num:3ff0000000000000
+c0032	src/collections.ts:copies	num:4000000000000000
+c0033	src/collections.ts:copies	num:0000000000000000
+c0034	src/collections.ts:identityKeys	num:3ff0000000000000
+c0035	src/collections.ts:identityKeys	num:0000000000000000
+c0036	src/collections.ts:mutateInCallee	num:0000000000000000
+c0037	src/collections.ts:mutateInCallee	num:3ff0000000000000
+c0038	src/collections.ts:mutateInCallee	num:4008000000000000
+c0039	src/collections.ts:plainSet	arr:[]
+c0040	src/collections.ts:plainSet	arr:[num:4008000000000000]
+c0041	src/collections.ts:plainSet	arr:[num:3ff0000000000000,num:4008000000000000,num:4008000000000000,num:4010000000000000]
+c0042	src/statics.ts:staticBlockTable	num:bff0000000000000
+c0043	src/statics.ts:staticBlockTable	num:0000000000000000
+c0044	src/statics.ts:staticBlockTable	num:4008000000000000
+c0045	src/statics.ts:staticBlockTable	num:4014000000000000
+c0046	src/statics.ts:staticBlockTable	num:4018000000000000
+c0047	src/statics.ts:staticMutation	num:0000000000000000
+c0048	src/statics.ts:staticMutation	num:3ff0000000000000
+c0049	src/statics.ts:staticMutation	num:401c000000000000
+c0050	src/symbols.ts:symbolIdentity	num:0000000000000000
+c0051	src/symbols.ts:symbolKeyed	num:0000000000000000
+c0052	src/symbols.ts:symbolIdentity	num:4008000000000000
+c0053	src/symbols.ts:symbolKeyed	num:4008000000000000
+c0054	src/symbols.ts:symbolIdentity	num:c000000000000000
+c0055	src/symbols.ts:symbolKeyed	num:c000000000000000
+c0056	src/symbols.ts:symbolDescription	str:
+c0057	src/symbols.ts:symbolDescription	str:0078
+c0058	src/symbols.ts:symbolDescription	str:00770067002e006b00650079
