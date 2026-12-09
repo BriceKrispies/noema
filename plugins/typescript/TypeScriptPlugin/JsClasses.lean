@@ -307,7 +307,7 @@ def startWith (tb : Table) : DefDecl :=
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/
-def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) : DefDecl :=
+def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl : List (Nat × Except String (DefId × Nat)) := []) : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
     let entries : List (Nat × B) := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
       (c.members.filter fun m => !m.isStatic && m.kind != .field).map fun m =>
@@ -323,7 +323,16 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) : Def
         (m.fnIdx, body)
     refCase fn
       (fun id => entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
-        (failB resTy "js.refused.not-callable"))
+        (letB (call2 "js.heap.closureCode" id h) fun code =>
+          cl.foldr (fun (e : Nat × Except String (DefId × Nat)) (acc : B) =>
+            iteB (ieq code (il (Int.ofNat e.1)))
+              (match e.2 with
+               | .error nm => failB resTy nm
+               | .ok (d, n) =>
+                 callN d ([call2 "js.heap.closureEnv" id h] ++
+                   (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
+              acc)
+            (failB resTy "js.refused.not-callable")))
       (failB resTy "js.refused.not-callable"))
 
 /-- `x instanceof C` for a class prototype index: whether the object's prototype chain holds the prototype of `C`. -/
