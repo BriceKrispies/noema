@@ -101,7 +101,9 @@ structure Construct where
 
 def constructs (t : Tree) : List Construct :=
   t.nodes.toList.filterMap fun n =>
-    if n.kind == "FunctionDeclaration" || n.kind == "ClassDeclaration" then
+    -- an overload signature of a function that has an implementation is not a construct of its own
+    if n.kind == "FunctionDeclaration" && !t.hasBody n && (t.implOf n).id != n.id then none
+    else if n.kind == "FunctionDeclaration" || n.kind == "ClassDeclaration" then
       match fnKey? t n with
       | some key => some ⟨key, n⟩
       | none => none

@@ -95,4 +95,19 @@ def Tree.label (t : Tree) (n : NodeRec) : String :=
   let name := if n.kind == "Identifier" then t.symName n.sym else ""
   s!"{n.kind}{if name.isEmpty then "" else " " ++ name}"
 
+/-- Whether a function declaration has a body (an overload signature or an ambient declaration has none). -/
+def Tree.hasBody (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.kind == "Block")
+
+/-- The implementation of an overloaded function: for an overload signature (no body), the declaration with the same
+name in the same scope that has a body; any other declaration is its own implementation. -/
+def Tree.implOf (t : Tree) (d : NodeRec) : NodeRec :=
+  if d.kind != "FunctionDeclaration" || t.hasBody d then d
+  else
+    match t.node? d.parent, t.nameSym? d.id with
+    | some p, some s =>
+      match (t.children p.id).find? (fun x => x.kind == "FunctionDeclaration" && t.hasBody x && t.nameSym? x.id == some s) with
+      | some impl => impl
+      | none => d
+    | _, _ => d
+
 end TypeScriptPlugin.JsTree

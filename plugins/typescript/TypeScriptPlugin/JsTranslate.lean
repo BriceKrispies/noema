@@ -3,6 +3,9 @@ import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
+import TypeScriptPlugin.JsCompare
+import TypeScriptPlugin.JsStrings
+import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.Census
 import Noema.Core.Check
 /-!
@@ -460,7 +463,7 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
           | .decl x => c.t.node? x
           | .ns sf => c.t.node? sf
           | _ => none
-        else some d
+        else some (c.t.implOf d)
       | none => none
   | none => none
 
@@ -614,12 +617,17 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     let a ← toNum le lsh id
     let b ← toNum re rsh id
     return (fBin o a b, .num)
-  let cmp (cm : NumCmp) : TM (Expr × Sh) := do
-    if lsh == .str && rsh == .str then refuse "js.refused.string-compare" id
-    else
+  -- `<` and `<=` on two numbers (or booleans) compare binary64 values; any other pair is `IsLessThan` on the values
+  -- (strings by code units, others by `ToNumber`), `JsCompare`; `>` and `>=` swap the operands.
+  let cmp (cm : NumCmp) (fn : String) (swap : Bool) : TM (Expr × Sh) := do
+    if (lsh == .num || lsh == .bool) && (rsh == .num || rsh == .bool) then
       let a ← toNum le lsh id
       let b ← toNum re rsh id
       return (fCmp cm a b, .bool)
+    else
+      let a := toVal le lsh
+      let b := toVal re rsh
+      return (libApp2 fn (if swap then b else a) (if swap then a else b), .bool)
   let isNullLit (e : Expr) : Bool := e == nullV || e == undefV
   match op with
   | "PlusToken" =>
@@ -633,10 +641,10 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "SlashToken" => arith .div
   | "PercentToken" =>
     return (libApp2 "js.lib.fmod" (← toNum le lsh id) (← toNum re rsh id), .num)
-  | "LessThanToken" => cmp .lt
-  | "LessThanEqualsToken" => cmp .le
-  | "GreaterThanToken" => cmp .gt
-  | "GreaterThanEqualsToken" => cmp .ge
+  | "LessThanToken" => cmp .lt "js.lib.ltV" false
+  | "LessThanEqualsToken" => cmp .le "js.lib.leV" false
+  | "GreaterThanToken" => cmp .lt "js.lib.ltV" true
+  | "GreaterThanEqualsToken" => cmp .le "js.lib.leV" true
   | "EqualsEqualsEqualsToken" | "ExclamationEqualsEqualsToken" =>
     let neg := op == "ExclamationEqualsEqualsToken"
     let eq : Expr :=
@@ -1178,6 +1186,10 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
           | "split", [a] => do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
           | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
+          | "trimStart", [] => do done (libApp1 "js.lib.trimStartStr" (← asStr re rsh o.id)) .str
+          | "trimEnd", [] => do done (libApp1 "js.lib.trimEndStr" (← asStr re rsh o.id)) .str
+          | "repeat", [a] => do done (libApp2 "js.lib.strRepeat" (← asStr re rsh o.id) (← numArg a)) .str
+          | "codePointAt", [a] => do done (libApp2 "js.lib.codePointAtStr" (← asStr re rsh o.id) (← numArg a)) .val
           | "includes", [a] =>
             if rsh == .str then do done (libApp2 "js.lib.strIncludes" re (← strArg a)) .bool
             else
@@ -1202,8 +1214,19 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 1
               done (libApp2 "js.lib.arrFilter1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
+          | "reduce", [f, init] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 2
+              let (ie, ish) ← expr fuel c env init.id
+              done (libApp3 "js.lib.arrReduce" (toVal re rsh) cb (toVal ie ish)) .val
+            else refuse "js.refused.function-value" f.id
+          | "reduce", [f] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 2
+              done (libApp2 "js.lib.arrReduce1" (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
-          | "forEach", _ | "reduce", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
+          | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
           | "charCodeAt", _ | "substring", _ | "substr", _ | "lastIndexOf", _ | "at", _ | "toFixed", _ | "toISOString", _
           | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ | "querySelectorAll", _ =>
@@ -1291,45 +1314,45 @@ def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) 
     let isObj := pat.kind == "ObjectBindingPattern"
     match es with
     | [] => k env
-    | be :: rest => do
-      let kids := (t.children be.id).filter fun x => !isTypeNode t x
-      if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
-      else
-        -- the property name (if written), the name or nested pattern, the default
-        let isName (x : NodeRec) : Bool := x.kind == "Identifier" || x.kind == "ObjectBindingPattern" || x.kind == "ArrayBindingPattern"
-        let (propName, nm, ini) : Option NodeRec × NodeRec × Option NodeRec ← match kids with
-          | [nm] => pure (none, nm, none)
-          | [a, b] => if isName b && (a.kind == "Identifier" || a.kind == "StringLiteral") then pure (some a, b, none) else pure (none, a, some b)
-          | [a, nm, i] => pure (some a, nm, some i)
-          | _ => refuse "js.refused.binding-element" be.id
-        let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" be.id
-        let raw : Expr ←
-          if isObj then
-            let keyText ← match propName with
-              | some p =>
-                match ← memberKey t p with
-                | .name s => pure s
-                | .num _ s => pure s
-              | none => pure (t.symName nm.sym)
-            pure (libApp2 "js.lib.getProp" (.var si) (strLitE (asciiUnits keyText)))
-          else
-            match bitsOfInt (idx : Int) with
-            | some b => pure (libApp2 "js.lib.idxGet" (.var si) (numV (f64 b)))
-            | none => refuse "js.refused.binding-element" be.id
-        let target := if nm.kind == "Identifier" then nm.sym else 7000000 + nm.id
-        let cont (envT : Env) : TM Expr :=
-          if nm.kind == "Identifier" then bindElems fuel c envT pat srcSym k rest (idx + 1)
-          else bindPattern fuel c envT nm target (fun envN => bindElems fuel c envN pat srcSym k rest (idx + 1))
-        match ini with
-        | none =>
-          let inner ← cont ((target, Sh.val) :: env)
-          pure (.letE raw inner)
-        | some i =>
-          let env1 : Env := (0, Sh.val) :: env
-          let (ie, ish) ← expr fuel c env1 i.id
-          let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
-          let inner ← cont ((target, Sh.val) :: env1)
-          pure (.letE raw (.letE withDefault inner))
+    | be :: rest => if be.kind == "OmittedExpression" then bindElems fuel c env pat srcSym k rest (idx + 1) else do
+        let kids := (t.children be.id).filter fun x => !isTypeNode t x
+        if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
+        else
+          -- the property name (if written), the name or nested pattern, the default
+          let isName (x : NodeRec) : Bool := x.kind == "Identifier" || x.kind == "ObjectBindingPattern" || x.kind == "ArrayBindingPattern"
+          let (propName, nm, ini) : Option NodeRec × NodeRec × Option NodeRec ← match kids with
+            | [nm] => pure (none, nm, none)
+            | [a, b] => if isName b && (a.kind == "Identifier" || a.kind == "StringLiteral") then pure (some a, b, none) else pure (none, a, some b)
+            | [a, nm, i] => pure (some a, nm, some i)
+            | _ => refuse "js.refused.binding-element" be.id
+          let some (si, _) := lookupVar env srcSym | refuse "js.refused.internal-pattern" be.id
+          let raw : Expr ←
+            if isObj then
+              let keyText ← match propName with
+                | some p =>
+                  match ← memberKey t p with
+                  | .name s => pure s
+                  | .num _ s => pure s
+                | none => pure (t.symName nm.sym)
+              pure (libApp2 "js.lib.getProp" (.var si) (strLitE (asciiUnits keyText)))
+            else
+              match bitsOfInt (idx : Int) with
+              | some b => pure (libApp2 "js.lib.idxGet" (.var si) (numV (f64 b)))
+              | none => refuse "js.refused.binding-element" be.id
+          let target := if nm.kind == "Identifier" then nm.sym else 7000000 + nm.id
+          let cont (envT : Env) : TM Expr :=
+            if nm.kind == "Identifier" then bindElems fuel c envT pat srcSym k rest (idx + 1)
+            else bindPattern fuel c envT nm target (fun envN => bindElems fuel c envN pat srcSym k rest (idx + 1))
+          match ini with
+          | none =>
+            let inner ← cont ((target, Sh.val) :: env)
+            pure (.letE raw inner)
+          | some i =>
+            let env1 : Env := (0, Sh.val) :: env
+            let (ie, ish) ← expr fuel c env1 i.id
+            let withDefault : Expr := .ite (libApp2 "js.lib.seq" (.var 0) undefV) (toVal ie ish) (.var 0)
+            let inner ← cont ((target, Sh.val) :: env1)
+            pure (.letE raw (.letE withDefault inner))
   termination_by structural fuel
 
 /-- The pattern `{a, b: c = 1}` or `[a, b]` applied to the value bound at `srcSym`. -/
@@ -1337,7 +1360,7 @@ def bindPattern (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 =>
-    bindElems fuel c env pat srcSym k ((c.t.children pat.id).filter (·.kind == "BindingElement")) 0
+    bindElems fuel c env pat srcSym k ((c.t.children pat.id).filter (fun x => x.kind == "BindingElement" || x.kind == "OmittedExpression")) 0
   termination_by structural fuel
 
 /-- A variable statement's declarations, in order, then the continuation. -/
@@ -1812,7 +1835,7 @@ def defId (key : String) : DefId := "js.def:" ++ key
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl else none
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
     def? := fun d => m.get? d }

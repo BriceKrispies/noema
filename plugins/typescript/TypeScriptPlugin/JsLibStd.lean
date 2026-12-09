@@ -324,8 +324,9 @@ def tagDef : DefDecl :=
         | _ => 0
       (n, fun _ => il (Int.ofNat k)))
 
-/-- `ToString` on the values the model holds. Arrays and sets have no string form here (the join of their elements is a
-named refusal), records print as `[object Object]`. -/
+/-- `ToString` on the values the model holds. An array is the join of its elements with `,` (`Array.prototype.toString`),
+a set is `[object Set]`, records print as `[object Object]`; a function, a host value or a promise has no string form
+here (a named refusal). -/
 def toStr : DefDecl :=
   def1 vTy .bytes fun v =>
     valueCase v
@@ -334,16 +335,33 @@ def toStr : DefDecl :=
         (2, 1, fun f => iteB ((fst f)) (strLit "true") (strLit "false")),
         (3, 1, fun f => call1 "js.lib.numToStr" (fst f)),
         (4, 1, fun f => (fst f)),
+        (5, 1, fun f => call2 "js.lib.arrJoin" (fst f) (strLit ",")),
         (6, 1, fun _ => strLit "[object Object]"),
+        (7, 1, fun _ => strLit "[object Set]"),
         (8, 2, fun f =>
           iteB (ieq (ulen (fst f)) (il 0)) ((snd f))
             (iteB (ieq (ulen ((snd f))) (il 0)) (fst f)
               (bcat (bcat (fst f) (strLit ": ")) ((snd f))))) ]
       (failB .bytes "js.refused.to-string")
 
-/-- The dynamic `+` of two values. -/
+/-- `ToPrimitive` with the default hint, for the values that have a string form: an array, a set, a record and an error
+become their string (`valueOf` of these returns the object itself, so `toString` is used). Every other value is
+returned as it is. -/
+def toPrim : DefDecl :=
+  def1 vTy vTy fun v =>
+    valueCase v
+      [ (5, 1, fun f => strVB (call2 "js.lib.arrJoin" (fst f) (strLit ","))),
+        (6, 1, fun _ => strVB (strLit "[object Object]")),
+        (7, 1, fun _ => strVB (strLit "[object Set]")),
+        (8, 2, fun _ => strVB (call1 "js.lib.toStr" v)) ]
+      v
+
+/-- The dynamic `+` of two values: both operands are converted with `ToPrimitive`; a string on either side concatenates
+the `ToString`s, otherwise both are `ToNumber`. -/
 def plusV : DefDecl :=
-  def2 vTy vTy vTy fun a b =>
+  def2 vTy vTy vTy fun a0 b0 =>
+    letB (call1 "js.lib.toPrim" a0) fun a =>
+    letB (call1 "js.lib.toPrim" b0) fun b =>
     iteB (bor (ieq (call1 "js.lib.tag" a) (il 4)) (ieq (call1 "js.lib.tag" b) (il 4)))
       (strVB (bcat (call1 "js.lib.toStr" a) (call1 "js.lib.toStr" b)))
       (iteB (band (ile (call1 "js.lib.tag" a) (il 4)) (ile (call1 "js.lib.tag" b) (il 4)))
@@ -579,10 +597,11 @@ def includesV : DefDecl :=
         (5, 1, fun _ => call2 "js.lib.arrIncludes" a x) ]
       (failB .bool "js.refused.includes-receiver")
 
-/-- The elements of an array or a set, as an array value (what `for...of` walks). -/
+/-- The elements of an array or a set, or the code points of a string, as an array value (what `for...of` walks). -/
 def iterArr : DefDecl :=
   def1 vTy vTy fun a =>
-    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB (fst fs))] (failB vTy "js.refused.not-iterable")
+    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB (fst fs)),
+      (4, 1, fun fs => arrVB (call1 "js.lib.strCodePoints" (fst fs)))] (failB vTy "js.refused.not-iterable")
 
 /-- The length of an array value, as a number, and its element at a number index. -/
 def arrLenNum : DefDecl :=
@@ -609,7 +628,8 @@ def arrSpread : DefDecl :=
       [ (5, 1, fun fs => arrFoldB vTy vTy (fst fs) base
           (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
         (7, 1, fun fs => arrFoldB vTy vTy (fst fs) base
-          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)) ]
+          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
+        (4, 1, fun fs => call2 "js.lib.arrSpread" base (arrVB (call1 "js.lib.strCodePoints" (fst fs)))) ]
       (failB vTy "js.refused.spread-source")
 
 /-- A call of a function value: a host function runs the effect (the caller performs it), anything else is refused. -/
@@ -680,7 +700,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.startsWith", strStartsWith), ("js.lib.endsWith", strEndsWith), ("js.lib.splitFrom", splitFrom),
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
     ("js.lib.isWs", isWs), ("js.lib.trimStart", trimStart), ("js.lib.trimEnd", trimEnd), ("js.lib.trim", strTrim),
-    ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
+    ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.toPrim", toPrim), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
     ("js.lib.isNullish", isNullish), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
