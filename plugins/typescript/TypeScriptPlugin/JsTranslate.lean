@@ -1037,7 +1037,8 @@ def knownCallee (c : Ctx) (callee : NodeRec) : Bool :=
 closure of its own, no captured cell, and calls no function value. -/
 def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
   let t := c.t
-  isClosureT t n &&
+  -- a callback that makes host requests is a closure called through the host-lifted built-in (WG-6643)
+  !c.reach.nodes.contains n.id && isClosureT t n &&
     (match t.node? n.parent with
      | some p =>
        p.kind == "CallExpression" &&
@@ -1473,6 +1474,11 @@ def errCtorNames : List String := ["Error", "TypeError", "RangeError", "SyntaxEr
 /-- Whether a node is the ambient built-in error constructor `Error`, `TypeError`, ... (not shadowed). -/
 def isErrCtor (c : Ctx) (env : Env) (r : NodeRec) : Bool :=
   r.kind == "Identifier" && r.sym != 0 && (lookupVar env r.sym).isNone && isAmbient c.t r && errCtorNames.contains (c.t.symName r.sym)
+
+/-- Whether a function body holds a function that makes host requests (WG-6643): it is made a closure on the heap and
+called through the host-effecting invoker, so the function threads the heap. -/
+def needsHeapHostCallback (c : Ctx) (id : Nat) : Bool :=
+  (descendants c.t id).any fun n => c.reach.nodes.contains n.id && n.id != id
 
 /-- Whether a function body touches a class: `new` of one, `this`, `super`, `instanceof` of one, or a property named like a
 member of one. Such a function threads the heap. -/
@@ -4673,17 +4679,18 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
           match hv with
           | some h => libAppN ("js.host." ++ nm ++ "H") (args ++ [h])
           | none => libAppN ("js.host." ++ nm ++ "V") args
-        -- the request over the environment `envA`, then its thrown completion checked; its value is bound at `dest`
-        let finishE (envA : Env) (mk : Option Expr → Expr) : TM Expr := do
+        -- the request over the environment `envA`, then its thrown completion checked; its value is bound at `slot`
+        let bindReq (envA : Env) (mk : Option Expr → Expr) (slot : Nat) (kk : Env → TM Expr) : TM Expr := do
           if c.heap then
             let hv ← heapVar envA
             checkThenRes c envA (mk (some hv)) n.id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
+              let body ← kk ((slot, Sh.val) :: envB)
               return .letE (.var 0) body
           else
             checkThen c envA (mk none) n.id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
+              let body ← kk ((slot, Sh.val) :: envB)
               return .letE (.var 0) body
+        let finishE (envA : Env) (mk : Option Expr → Expr) : TM Expr := bindReq envA mk dest k
         -- the arguments of a call or a construction, evaluated in order after `env0`, as one array value
         let argsArr (env0 : Env) (args : List NodeRec) (kk : Env → Expr → TM Expr) : TM Expr := do
           let items ← args.mapM fun a => do
@@ -4725,10 +4732,16 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
               else if (t.children callee.id).any (·.kind == "QuestionDotToken") then refuse "js.refused.host-optional-chain" n.id
               else do
                 let key ← keyOfName c m
-                effExpr fuel c env o.id (preSlot o.id) fun envO =>
-                  argsArr envO args fun envA arr => do
-                    let ov ← slotE envA (preSlot o.id) n.id
-                    finishE envA fun hv => lib "method" [ov, strLitE (utf16Units key), arr] hv
+                -- the method is read before the arguments are evaluated (ECMA-262 13.3.6.1), then called with the
+                -- receiver as `this`
+                let sf := 9530000 + n.id
+                effExpr fuel c env o.id (preSlot o.id) fun envO => do
+                  let ov ← slotE envO (preSlot o.id) n.id
+                  bindReq envO (fun hv => lib "get" [ov, strLitE (utf16Units key)] hv) sf fun envF =>
+                    argsArr envF args fun envA arr => do
+                      let ov ← slotE envA (preSlot o.id) n.id
+                      let fv ← slotE envA sf n.id
+                      finishE envA fun hv => lib "apply" [fv, ov, arr] hv
             | _, _ =>
               -- the callee as a value (a constant handle, a host variable, a hostish expression), called with `this` undefined
               effExpr fuel c env callee.id (preSlot callee.id) fun envC =>
@@ -6212,7 +6225,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
