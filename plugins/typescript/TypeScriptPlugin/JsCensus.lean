@@ -129,7 +129,7 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
 /-- A function as the translation sees it from a call: assumed pure until a round says otherwise. -/
 def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
   { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
-    throws := fl.throws, host := fl.host }
+    throws := fl.throws, host := fl.host, heap := fl.heap }
 
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
@@ -152,7 +152,7 @@ def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) 
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
   cs.map fun cn =>
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
-    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls }
+    let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap }
     (cn, translateConstruct c cn)
 
 /-- The translated module constants, by declaration node. -/
