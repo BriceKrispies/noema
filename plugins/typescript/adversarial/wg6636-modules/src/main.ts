@@ -1,4 +1,4 @@
-import { events, note, stamp, shared, undoNote } from "./log.js";
+import { events, note, stamp, shared, bump } from "./log.js";
 import { bTotal } from "./b.js";
 
 note("main");
@@ -9,14 +9,12 @@ export function startOrder(): string {
 }
 
 /** A live binding: the importer reads the exporter's `stamp` after the exporter reassigns it. */
-export function probe(name: string): string {
+export function probe(by: number): string {
   const before = stamp;
-  note(name);
-  const joined = events.join(",");
-  const during = joined + "/" + stamp;
-  undoNote();
-  const after = events.join(",");
-  return before + "|" + during + "|" + after + "/" + stamp;
+  bump(by);
+  const during = stamp;
+  bump(-by);
+  return before + "|" + during + "|" + stamp;
 }
 
 export function stampNow(): number {

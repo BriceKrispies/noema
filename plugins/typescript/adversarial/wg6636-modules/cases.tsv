@@ -14,9 +14,9 @@ c0012	src/a.ts:tableSum	num:0000000000000000
 c0013	src/a.ts:tableSum	num:4000000000000000
 c0014	src/b.ts:bTotal	undef
 c0015	src/main.ts:startOrder	undef
-c0016	src/main.ts:probe	str:0078
-c0017	src/main.ts:probe	str:
-c0018	src/main.ts:probe	str:006d006d
+c0016	src/main.ts:probe	num:0000000000000000
+c0017	src/main.ts:probe	num:4008000000000000
+c0018	src/main.ts:probe	num:c000000000000000
 c0019	src/main.ts:stampNow	undef
 c0020	src/main.ts:relabel	num:0000000000000000
 c0021	src/main.ts:relabel	num:401c000000000000

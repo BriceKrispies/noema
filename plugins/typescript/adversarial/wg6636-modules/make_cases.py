@@ -35,8 +35,8 @@ for e in [0, 2]:
     add("a", "tableSum", num(e))
 add("b", "bTotal", "undef")
 add("main", "startOrder", "undef")
-for name in ["x", "", "mm"]:
-    add("main", "probe", s(name))
+for by in [0, 3, -2]:
+    add("main", "probe", num(by))
 add("main", "stampNow", "undef")
 for e in [0, 7]:
     add("main", "relabel", num(e))
