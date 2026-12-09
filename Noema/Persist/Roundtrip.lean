@@ -260,21 +260,23 @@ theorem decodeRev_revRow (objs : List (String × SemObject)) (hobjs : ∀ x ∈ 
   have hcs := cidsOfRows_entryRows r
   have hsn : (snapshotIdOfCids (r.snapshot.entries.map Prod.fst) (cidsOfRows (entryRows r))).hex = r.snapId.hex := by
     rw [hcs, r.cids_eq, snapshotIdOfCids_eq, hsid]
-  cases r with
-  | mk id parents snapshot snapId info cids cids_eq =>
-    simp only at hbp hwf hsn hen hcs ⊢
-    have hsorted : SortedL snapshot.entries := hwf
-    simp [decodeRev, revRow, unhex_hexStr, decodeAll_enc rt_parents, decodeAll_enc rt_revInfo,
-      hbp, bind, Except.bind, pure, Except.pure]
-    split
-    · next e he => rw [hen] at he; contradiction
-    · next entries' he =>
-      rw [hen] at he
-      have hh : entries' = snapshot.entries := (Except.ok.inj he).symm
-      subst hh
-      rw [hcs] at hsn
-      simp only [hcs]
-      simp [hsorted, hsn, Snapshot.ofList_entries_self]
+  have hsorted : SortedL r.snapshot.entries := hwf
+  simp [decodeRev, revRow, unhex_hexStr, decodeAll_enc rt_parents, decodeAll_enc rt_revInfo,
+    hbp, bind, Except.bind, pure, Except.pure]
+  split
+  · next e he => rw [hen] at he; contradiction
+  · next entries' he =>
+    rw [hen] at he
+    have hh : entries' = r.snapshot.entries := (Except.ok.inj he).symm
+    subst hh
+    rw [hcs] at hsn
+    simp only [hcs, hsorted, hsn, dite_true, ite_true, Except.ok.injEq]
+    apply Revision.ext
+    · rfl
+    · rfl
+    · exact Snapshot.ofList_entries_self r.snapshot
+    · rfl
+    · rfl
 
 theorem ids_range {s : Store} (hv : s.Valid) : s.revs.map (·.id) = List.range' 0 s.revs.length := by
   apply List.ext_getElem

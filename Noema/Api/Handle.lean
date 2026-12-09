@@ -188,10 +188,13 @@ def encPreview (pv : Preview) : J :=
         ("newHostOps", strs pv.analysis.newHostOps),
         ("obligations", .arr (pv.verified.map encVerified))]
 
-def encRevision (r : Revision) : J :=
-  .obj [("rev", .num r.id), ("parents", .arr (r.parents.map fun p => J.num (Int.ofNat p))), ("snapshot", .str r.snapId.hex),
-        ("author", .str r.info.author), ("message", .str r.info.message), ("time", .num r.info.time),
-        ("verification", encStatusList r.info.summary), ("objects", .num r.snapshot.entries.length)]
+/-- A revision from its id, parents, snapshot id (hex), metadata and number of objects. -/
+def encRevWith (id : RevId) (parents : List RevId) (sid : String) (info : RevInfo) (n : Nat) : J :=
+  .obj [("rev", .num id), ("parents", .arr (parents.map fun p => J.num (Int.ofNat p))), ("snapshot", .str sid),
+        ("author", .str info.author), ("message", .str info.message), ("time", .num info.time),
+        ("verification", encStatusList info.summary), ("objects", .num n)]
+
+def encRevision (r : Revision) : J := encRevWith r.id r.parents r.snapId.hex r.info r.snapshot.entries.length
 
 def encEvent : Event → J
   | .request op a => .obj [("event", .str "request"), ("op", .str op), ("arg", encValue a)]
@@ -214,12 +217,16 @@ def encDriveOutcome : DriveOutcome → J
 
 /-! ## Lookups -/
 
+/-- The revision a request names (`rev`, or the head of `branch`, default `main`), before it is looked up. -/
+def revIdIn (branches : List (String × RevId)) (p : J) : R RevId :=
+  match paramOpt p "rev" with
+  | some j => match j.getNat? with | some n => .ok n | none => fail eParams "rev must be a natural number"
+  | none =>
+    let b := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
+    match branches.lookup b with | some h => .ok h | none => fail eNotFound s!"no branch '{b}'"
+
 def revOf (st : ApiState) (p : J) : R Revision := do
-  let r ← match paramOpt p "rev" with
-    | some j => match j.getNat? with | some n => .ok n | none => fail eParams "rev must be a natural number"
-    | none =>
-      let b := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
-      match st.store.head b with | some h => .ok h | none => fail eNotFound s!"no branch '{b}'"
+  let r ← revIdIn st.store.branches p
   match st.store.getRev r with
   | some rv => .ok rv
   | none => fail eNotFound s!"no revision {r}"
@@ -272,18 +279,25 @@ def paginate (xs : List α) (p : J) : R (List α × J) := do
   .ok (page, .obj [("offset", .num off), ("limit", .num lim), ("total", .num xs.length),
                    ("more", .bool (off + page.length < xs.length))])
 
+/-- The answer of `object.get` for object `id` of revision `rid`, from what the revision holds at `id`. -/
+def objectGetJ (rid : RevId) (id : ObjId) : Option SemObject → R J
+  | some o => .ok (.obj [("id", .str id), ("rev", .num rid), ("kind", .str o.kind),
+      ("contentId", .str (Hash.contentIdOf o).hex), ("object", encObject o),
+      ("text", .str (Project.objectLine id o)), ("deps", strs o.deps.eraseDups),
+      ("next", strs ["query.rdeps", "query.affected", "txn.preview"])])
+  | none => fail eNotFound s!"no object '{id}' in revision {rid}"
+
+/-- The answer of `branch.list`. -/
+def branchListJ (branches : List (String × RevId)) : J :=
+  .arr (branches.map fun (b, r) => .obj [("branch", .str b), ("head", .num r)])
+
 def mObjectGet : Method :=
   { name := "object.get", summary := "Fetch one semantic object by logical identity.",
     params := [("id", "object identity"), ("rev|branch", "revision (default: head of main)")],
     run := pure_ fun st p => do
       let rv ← revOf st p
       let id ← pStr p "id"
-      match rv.snapshot.get? id with
-      | some o => .ok (.obj [("id", .str id), ("rev", .num rv.id), ("kind", .str o.kind),
-          ("contentId", .str (Hash.contentIdOf o).hex), ("object", encObject o),
-          ("text", .str (Project.objectLine id o)), ("deps", strs o.deps.eraseDups),
-          ("next", strs ["query.rdeps", "query.affected", "txn.preview"])])
-      | none => fail eNotFound s!"no object '{id}' in revision {rv.id}" }
+      objectGetJ rv.id id (rv.snapshot.get? id) }
 
 def mObjectList : Method :=
   { name := "object.list", summary := "List object identities with kinds (filter by kind/prefix; paginated).",
@@ -509,7 +523,7 @@ def mBranchCreate : Method :=
 
 def mBranchList : Method :=
   { name := "branch.list", summary := "List branches and heads.", params := [],
-    run := pure_ fun st _ => .ok (.arr (st.store.branches.map fun (b, r) => .obj [("branch", .str b), ("head", .num r)])) }
+    run := pure_ fun st _ => .ok (branchListJ st.store.branches) }
 
 def mRevLog : Method :=
   { name := "rev.log", summary := "Ancestry of a revision (immutable history).", params := [("rev|branch", "start")],

@@ -24,6 +24,12 @@ structure Hooks where
   establish (e.g. that a Lean proof was accepted by the sandboxed checker) to the commit policy
   for this one request.  The attestation is cleared again afterwards. -/
   prepare : Server → J → IO Server := fun sv _ => pure sv
+  /-- Runs before every request: the shell's chance to finish opening the store.  A store opened lazily is
+  built on the first request that reaches the server (WG-6473), so a session reads nothing it is not asked. -/
+  ready : Server → IO Server := pure
+  /-- Answers a request without the pure server when the shell can, before `ready`: a store opened lazily
+  answers read requests on demand (`Noema.Api.demandJ`, WG-6473).  `none` sends the request on. -/
+  answer : Server → J → IO (Option String) := fun _ _ => pure none
 
 def storeChanged (a b : Server) : Bool :=
   a.api.store.revs.length != b.api.store.revs.length || a.api.store.branches != b.api.store.branches ||
@@ -48,8 +54,15 @@ def methodOf (line : String) : String :=
   | .error _ => "(unparsed)"
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
-  let mut st := st0
   let parsed := parse line
+  if let .ok req := parsed then
+    let shellOwns := match req.get? "method" with
+      | some (.str m) => (h.shell.find? (·.1 == m)).isSome
+      | _ => false
+    if !shellOwns then
+      if let some resp ← Telemetry.span "rpc.demand" (h.answer st0 req) then return (st0, resp)
+  let st0 ← h.ready st0
+  let mut st := st0
   if let .ok req := parsed then
     if let some (.str m) := req.get? "method" then
       if let some (_, _, f) := h.shell.find? (·.1 == m) then
