@@ -1,4 +1,4 @@
-import { events, note, shared } from "./log";
+import { events, note, shared } from "./log.js";
 
 // Top-level statements run when the module is evaluated, in the order of the modules' dependencies.
 note("a");
