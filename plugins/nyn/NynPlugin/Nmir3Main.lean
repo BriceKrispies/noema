@@ -207,7 +207,27 @@ def main (args : List String) : IO UInt32 := do
         | some n => actMap := actMap.insert n (l, img)
         | none => pure ()
       | _ => pure ()
-    let P := kernelProgram (defsOf p)
+    let defs := defsOf p
+    let P := kernelProgram defs
+    let PA := kernelProgramFill defs 0xA5
+    -- the C run's bytes (hex) of cases whose hashes differed, when the script has rechecked them
+    let mut recheck : Std.HashMap Nat (String × Array Nat) := {}
+    match flagVal "--recheck" rest with
+    | some f =>
+      let mut im := img
+      for l in ← IO.FS.lines f do
+        match l.splitOn " " with
+        | ["I", i, a] => match i.toNat?, a.toNat? with
+          | some i, some a => im := im.setIfInBounds i a
+          | _, _ => pure ()
+        | id :: _ => match id.toNat? with
+          | some n => recheck := recheck.insert n (l, im)
+          | none => pure ()
+        | _ => pure ()
+    | none => pure ()
+    let mut pending : Array Nat := #[]
+    let mut undet := 0
+    let mut undetBytes := 0
     let mut same := 0
     let mut wrong : Array String := #[]
     let mut notRun := 0
@@ -219,7 +239,7 @@ def main (args : List String) : IO UInt32 := do
       let (a, im) := match actMap.get? c.id with
         | some (l, im) => (some l, im)
         | none => (none, img)
-      match Agree.judge p P fns im fuel c with
+      match Agree.judge p P fns im fuel c (rest.contains "--hex") with
       | .error why =>
         let a' := a.getD ""
         if (a'.splitOn " ")[1]? == some "F" && why.startsWith "nmir3:" then bothFault := bothFault + 1
@@ -232,11 +252,44 @@ def main (args : List String) : IO UInt32 := do
           if ok then
             same := same + 1
             agreeFns := agreeFns.insert c.fn
-          else wrong := wrong.push s!"{fns[c.fn]?.getD "?"}: layer 3 {e}\n  C {a}"
+          else
+            match recheck.get? c.id with
+            | none => pending := pending.push c.id
+            | some (ah, imh) =>
+              -- byte by byte, where layer 3 determines the byte (the same under both choices of fresh frame bytes)
+              match Agree.judge p P fns imh fuel c true, Agree.judge p PA fns imh fuel c true with
+              | .ok z, .ok f =>
+                let zs := z.splitOn " "
+                let fs := f.splitOn " "
+                let cs := ah.splitOn " "
+                let mut good := zs.length == cs.length && zs.take 2 == cs.take 2
+                let mut free := 0
+                for ((zx, fx), cx) in (zs.drop 2).zip (fs.drop 2) |>.zip (cs.drop 2) do
+                  if zx == fx then
+                    if zx != cx then
+                      -- a hex dump: compare per byte; a word: compare whole
+                      if zx.length == cx.length && zx.length % 2 == 0 && zx.length > 20 then
+                        for i in [0:zx.length / 2] do
+                          let zb := (zx.drop (2 * i)).take 2
+                          if zb != (cx.drop (2 * i)).take 2 then good := false
+                      else good := false
+                  else
+                    for i in [0:zx.length / 2] do
+                      let zb := (zx.drop (2 * i)).take 2
+                      let fb := (fx.drop (2 * i)).take 2
+                      if zb != fb then free := free + 1
+                      else if zb != (cx.drop (2 * i)).take 2 then good := false
+                if good then
+                  undet := undet + 1
+                  undetBytes := undetBytes + free
+                  agreeFns := agreeFns.insert c.fn
+                else wrong := wrong.push s!"{fns[c.fn]?.getD "?"}: layer 3 {z.take 400}\n  other frame fill {f.take 400}\n  C {ah.take 400}"
+              | _, _ => wrong := wrong.push s!"{fns[c.fn]?.getD "?"}: the hex rerun of layer 3 failed"
     let t1 ← IO.monoMsNow
-    IO.println s!"{name}: {cases.size} cases; {same} agree over {agreeFns.size} of {fns.size} tested functions; {wrong.size} WRONG; {notRun} compared cases the C run did not reach; not comparisons: {dropped.toList} (of which C also faulted: {bothFault}); {t1 - t0} ms"
+    IO.FS.writeFile (dir ++ "/recheck-ids.txt") (String.join (pending.toList.map (s!"{·}\n")))
+    IO.println s!"{name}: {cases.size} cases; {same + undet} agree ({undet} of them after setting aside {undetBytes} bytes that layer 3 leaves undetermined: copies of fresh stack bytes) over {agreeFns.size} of {fns.size} tested functions; {wrong.size} WRONG; {pending.size} differ by hash, awaiting the byte recheck; {notRun} compared cases the C run did not reach; not comparisons: {dropped.toList} (of which C also faulted: {bothFault}); {t1 - t0} ms"
     for w in wrong.toList.take 30 do IO.println w
-    return if wrong.isEmpty then 0 else 1
+    return if wrong.isEmpty && pending.isEmpty then 0 else 1
   | "externs" :: specs => do
     let mut all : Std.HashMap String (List String) := {}
     for spec in specs do

@@ -86,12 +86,22 @@ on how a key is made).
 | dialect | grammar | constructs | key | rule ids | check |
 |---|---|---|---|---|---|
 | `rust-mir` (`RustGraph.L2`, `plugins/rust/graph`) | `rust` | `fn`, `adt`, `impl`, `trait`, `alias`, `promoted`: the `rust.g.item:` objects (a `Stub` and a `Callee` record are references, not constructs) | rustc's unique def path, crate-prefixed | `rust-mir.body`, `.adt`, `.impl`, `.trait`, `.alias`, `.promoted` | `noema-rust-graph conform --db DB` |
-| `nmir` (`NynPlugin.NmirObj`, `plugins/nyn`) | `nyn` | `fn`: `nmir.fn:<program>:<symbol>`, with the module header `nmir.module:<program>` as a support object | `<program>:<symbol>` | none declared: no translation to layer 3 exists yet | `noema-nmir-test FILE --objects PROGRAM` (no store), `noema-nyn-syntax nmir-objects` (store) |
+| `nmir` (`NynPlugin.NmirObj`, `plugins/nyn`) | `nyn` | `fn`: `nmir.fn:<program>:<symbol>`, with the module header `nmir.module:<program>` as a support object | `<program>:<symbol>` | `nmir.lower` (defined), refusals `nmir.adapt`, `.opcode`, `.incoming-area`, `.width`, `.form`, `.callee` (`NynPlugin.Nmir3`, WG-6646) | `noema-nmir-test FILE --objects PROGRAM` (no store), `noema-nyn-syntax nmir-objects` then `nmir3-commit` (store) |
 
 Rust's `rust.g.loc` object keeps the MIR's own span (part of the exporter's bytes); the `l2.link` is the contract's view,
 derived from it, with Rust's "closure" link kind folded into `3` (contained). An NMIR module is no longer one value: one
 `nmir.Function` object per function and an `nmir.Module` header holding the function keys in file order, and
 `NmirObj.rebuild` plus `NMIR.encode` give the file's bytes back.
+
+NMIR's layer 3 (WG-6646): `NynPlugin.Nmir3` gives every NMIR function one kernel definition
+`nmir3.fn:<program>:<symbol>`, translated from the same lowered form the C build compiles (`NynPlugin.lowerFn`), with
+memory explicit (`nmir3.Region`s of base, bytes and writability), the image addresses as an input, calls of the
+program's own functions as references and calls of anything else as the effect `nmir3.host`.
+`noema-nyn-syntax nmir3-commit` stores the definitions, the `l2.up` translations, an effect summary per function
+(`nmir3.fx:`, `NynPlugin.Nmir3Fx`: writes, reads and the sources of outside information by class) and the program's
+image (`nmir3.image:`); `noema-nyn-syntax field-query` answers a named field of what a function builds from the store
+(the layout from the struct's layer-1 item, the value from evaluating the definition).  Agreement with execution:
+`plugins/nyn/scripts/nmir3-agree.sh` runs the same cases through the built C and through the reference machine.
 
 **Adding a dialect** (TypeScript/JavaScript, C#, Python and the rest): (1) pick the layer-1 grammar and write the front
 end's export; (2) decide the key (a stable name the language already has) and one object type per construct kind, each
