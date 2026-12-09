@@ -154,6 +154,47 @@ for t in ["abc", "", "a,b,,c", ",", "abcabc"]:
         case("lib:strIncludes", rs(t), rs(p))
         case("lib:split", rs(t), rs(p))
 
+# Module-internal functions and the class ApiFailure (WG-6640), called directly: the run's instrumented copy exports every
+# top-level function and class of each module (driver.mjs `instrument`), so no caller of theirs is needed. A key `new:K`
+# constructs the class K; a host answer list is the answers to the calls the function makes (`json`, `fetch`).
+AP = "src/api.ts:"
+PG = "src/pages/admin-page.ts:"
+IX = "src/pages/index-page.ts:"
+
+
+def res(ok, status):
+    return rec(ok=ok, status=num(status), json=f"hostfn:{h('json')}")
+
+
+def jbody(v):
+    return "prom:" + v
+
+
+for code in [200, 204]:
+    case(AP + "parseOrThrow", res(T, code), host=[jbody(rec(ledgerTotalCents=num(1200), mismatches=arr()))])
+    case(AP + "parseOrThrow", res(T, code), host=[jbody(arr())])
+    case(AP + "parseOrThrow", res(T, code), host=[jbody(NULL)])
+    case(AP + "parseOrThrow", res(T, code), host=[jbody(num(7))])
+    case(AP + "parseOrThrow", res(T, code), host=[jbody(s("ok"))])
+    case(AP + "parseOrThrow", res(T, code), host=["rej:err:%s:%s" % (h("SyntaxError"), h("Unexpected end of JSON input"))])
+for st in [400, 404, 409, 500, 503]:
+    case(AP + "parseOrThrow", res(F, st), host=[jbody(rec(error=s("no such member"), code=s("not_found")))])
+    case(AP + "parseOrThrow", res(F, st), host=[jbody(NULL)])
+    case(AP + "parseOrThrow", res(F, st), host=["rej:err:%s:%s" % (h("SyntaxError"), h("Unexpected token"))])
+
+for st, body in [(400, rec(error=s("bad"), code=s("invalid"))), (404, NULL), (500, UNDEF), (503, rec(error=s(""))),
+                 (0, NULL), (-1, rec(code=s("x")))]:
+    case("new:" + AP + "ApiFailure", num(st), body)
+
+# an instance of ApiFailure as the error: `err instanceof ApiFailure` holds, and the message reads the body (the new:K(args) value)
+for status, body in [(404, rec(error=s("no such member"), code=s("not_found"))), (500, NULL), (503, UNDEF), (409, rec(error=s("slot taken")))]:
+    case(PG + "failure", "new:" + h(AP + "ApiFailure") + "(" + num(status) + "," + body + ")")
+for err in [s("boom"), s(""), num(5), num(0), num(-12), num(2 ** 31), num(float("nan")), UNDEF, NULL, T, F]:
+    case(PG + "failure", err)
+
+for err in [s("boom"), s(""), num(5), num(0), num(-12), UNDEF, NULL, T, F]:
+    case(IX + "failureText", err)
+
 out = sys.argv[1]
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(cases) + "\n")
