@@ -181,6 +181,18 @@ def main (args : List String) : IO UInt32 := do
 ")))
       IO.println s!"JS-CENSUS-OK upRows={rows.length} wrote {out}"
       pure (if (untyped P defs).isEmpty then 0 else 1)
+  | ["js-defs", exp, proj, out] =>
+    -- the generated definitions of the translated functions, one per line: the byte-identity check (WG-6633)
+    match ← loadTree exp proj with
+    | .error e =>
+      IO.eprintln s!"JS-DEFS-FAIL {e}"
+      pure 1
+    | .ok t =>
+      let defs := defsOf (run t)
+      let lines := defs.map fun (id, d) => s!"{id}\t{(repr d).pretty 1000000000}"
+      IO.FS.writeFile out (String.join (lines.map (· ++ "\n")))
+      IO.println s!"JS-DEFS-OK definitions={defs.length} wrote {out}"
+      pure 0
   | ["js-agree", exp, proj, cases, expected] =>
     match ← loadTree exp proj with
     | .error e =>
