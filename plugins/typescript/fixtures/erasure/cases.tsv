@@ -1,0 +1,10 @@
+e01	src/parenthesized.ts:parenthesized	num:3ff0000000000000
+e02	src/non-null.ts:nonNull	num:4000000000000000
+e03	src/non-null.ts:nonNull	undef
+e04	src/definite.ts:definite	num:4008000000000000
+e05	src/void-type.ts:voidParam	num:4000000000000000	undef
+e06	src/type-args.ts:typeArgsCall	num:4010000000000000
+e07	src/type-args.ts:typeArgsNew
+e08	src/neg-operators.ts:voidOperator	num:3ff0000000000000
+e09	src/neg-operators.ts:notOperator	num:0000000000000000
+e10	src/neg-operators.ts:notOperator	num:3ff0000000000000

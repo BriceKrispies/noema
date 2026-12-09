@@ -144,12 +144,15 @@ def nodeAt (t : Tree) (id : Nat) : TM NodeRec :=
 /-- Kinds that wrap an expression and are erased from the program (`x as T`, `x!`, `x satisfies T`). -/
 def wrapperKinds : List String := ["AsExpression", "NonNullExpression", "SatisfiesExpression", "TypeAssertionExpression"]
 
-/-- Whether a node is type-level syntax (an annotation), not an expression or a statement. -/
-def isTypeNode (k : String) : Bool := classOf k == .erased && !wrapperKinds.contains k
+/-- Whether a child is type-level syntax (an annotation, a type argument, a type-only token), not an expression or a
+statement: erased by its kind and its parent (`Census.synIn`). The wrappers are erased by their own translation. -/
+def isTypeNode (t : Tree) (c : NodeRec) : Bool :=
+  let parent := ((t.node? c.parent).map (·.kind)).getD ""
+  erasedIn parent c.kind && !wrapperKinds.contains c.kind
 
 /-- The children that are not type-level syntax. -/
 def valueKids (t : Tree) (id : Nat) : List NodeRec :=
-  (t.children id).filter fun c => !isTypeNode c.kind
+  (t.children id).filter fun c => !isTypeNode t c
 
 /-! ## Conversions between shapes -/
 
@@ -1289,7 +1292,7 @@ def bindElems (fuel : Nat) (c : Ctx) (env : Env) (pat : NodeRec) (srcSym : Nat) 
     match es with
     | [] => k env
     | be :: rest => do
-      let kids := (t.children be.id).filter fun x => !isTypeNode x.kind
+      let kids := (t.children be.id).filter fun x => !isTypeNode t x
       if kids.any (·.kind == "DotDotDotToken") then refuse "js.refused.rest-pattern" be.id
       else
         -- the property name (if written), the name or nested pattern, the default
