@@ -178,6 +178,9 @@ structure Ctx where
   cls : JsClasses.Table := {}
   /-- The variables that live in heap cells: captured by a closure and assigned somewhere. -/
   boxed : Std.HashSet Nat := {}
+  /-- Inside an inline callback of a function that threads the heap: property reads go through the heap variable of the
+  environment (the heap when the callback was made; a pure callback does not change it). -/
+  readHeap : Bool := false
 
 def nodeAt (t : Tree) (id : Nat) : TM NodeRec :=
   match t.node? id with
@@ -929,7 +932,7 @@ def heapCarry (c : Ctx) : List Nat := if c.heap then [heapSym] else []
 /-- `o.name` for an object already translated: a heap read (a reference's property, or a value's) for a function that
 threads the heap, the value model's read otherwise. -/
 def propGet (c : Ctx) (env : Env) (v key : Expr) : TM Expr :=
-  if c.heap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
+  if c.heap || c.readHeap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
 
 /-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`. -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
@@ -1409,7 +1412,7 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
           | none =>
             let (oe, osh) ← expr fuel c env o.id
             let (ke, ksh) ← expr fuel c env k.id
-            if c.heap then return (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar env), .val)
+            if c.heap || c.readHeap then return (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar env), .val)
             else return (libApp2 "js.lib.idxGet" (toVal oe osh) (toVal ke ksh), .val)
         | _ => refuse "js.refused.element-access-expression" n.id
   termination_by structural fuel
@@ -1547,7 +1550,7 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
                 | _ => refuse "js.refused.parameter-shape" p.id
               let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
               let envIn : Env := psyms2.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) env
-              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false, heap := false }
+              let c' := { c with pure := true, eff := [], loops := [], catchT := none, isAsync := false, heap := false, readHeap := c.heap || c.readHeap }
               let saved ← get
               set ({} : Flags)
               let body ←
