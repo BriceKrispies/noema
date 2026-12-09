@@ -174,8 +174,10 @@ structure LoopCtx where
   isBlock : Bool := false
   /-- A `switch`: an unlabelled `break` leaves it, an unlabelled `continue` passes through it. -/
   isSwitch : Bool := false
+  /-- A protocol loop (`for...of` over an iterable): a jump out of it must close its iterator, which a labelled jump past it cannot. -/
+  closes : Bool := false
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false, false⟩⟩
 
 structure Ctx where
   t : Tree
@@ -1696,6 +1698,24 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
 
+/-- The iterators `syms` of the enclosing protocol loops closed in order (`IteratorClose` of a normal completion), then `k`. -/
+def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → TM Expr) : TM Expr :=
+  match syms with
+  | [] => k env
+  | s :: rest => do
+    let some (i, _) := lookupVar env s | refuse "js.refused.internal-carried" node
+    let hv ← heapVar env
+    markHeap
+    markThrows
+    checkThenRes c env (libApp3 "js.heap.itClose" (.var i) (boolLit false) hv) node fun envC => closeAll c envC rest node k
+
+/-- The body of a `catch` clause of a generator (WG-6638): the thrown value at index 0 may be the marker `genRetMark` of a
+`return(v)` request, which no `catch` catches; it goes on as a throw. -/
+def genGuard (c : Ctx) (env : Env) (node : Nat) (body : TM Expr) : TM Expr :=
+  if !c.gen then body else do
+    let thrown ← throwPath c env (throwV (.var 0)) node
+    pure (.ite (libApp1 "js.heap.isGenRet" (.var 0)) thrown (← body))
+
 mutual
 
 /-- An expression, translated under `env`. -/
@@ -3018,6 +3038,15 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
+        if s.kind == "ReturnStatement" && !c.closers.isEmpty then
+          -- a `return` out of protocol loops closes their iterators first, after its value is computed
+          let retSym := 8500000 + s.id
+          match valueKids t s.id with
+          | [] => closeAll c env c.closers s.id fun env1 => finish c env1 undefV
+          | e :: _ =>
+            effExpr fuel c env e.id retSym fun env1 => closeAll c env1 c.closers s.id fun env2 => do
+              finish c env2 (← slotE env2 retSym s.id)
+        else
         match s.kind with
         | "ReturnStatement" =>
           match valueKids t s.id with
@@ -3031,7 +3060,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             let r ← exprTop fuel c env e.id
             if r.heapRes then
               -- the callee's `js.Res` is the result of this function too, unless a handler must see the completion
-              if c.catchT.isSome then checkThenRes c env r.e s.id fun env1 => finish c env1 (.var 0)
+              if c.catchT.isSome || c.gen then checkThenRes c env r.e s.id fun env1 => finish c env1 (.var 0)
               else pure r.e
             else if r.needsCheck && c.catchT.isSome then
               checkThen c env r.e s.id fun env1 => finish c env1 (.var 0)
@@ -3075,7 +3104,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             match (t.children s.id).head? with
             | some lab =>
               match c.loops.find? (fun l => l.name == t.nameOf lab && l.name != "") with
-              | some l => jumpTo env l.brk [] s.id
+              | some l =>
+                if (c.loops.takeWhile (fun x => x.name != l.name)).any (·.closes) then refuse "js.refused.iterator-close-labelled" s.id
+                else jumpTo env l.brk [] s.id
               | none => refuse "js.refused.labelled-break" s.id
             | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
@@ -3087,7 +3118,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             match (t.children s.id).head? with
             | some lab =>
               match c.loops.find? (fun l => l.name == t.nameOf lab && l.name != "") with
-              | some l => l.cont env
+              | some l =>
+                if (c.loops.takeWhile (fun x => x.name != l.name)).any (·.closes) then refuse "js.refused.iterator-close-labelled" s.id
+                else l.cont env
               | none => refuse "js.refused.labelled-continue" s.id
             | none => refuse "js.refused.labelled-continue" s.id
         | "LabeledStatement" =>
@@ -3477,6 +3510,8 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                       let re ← slotE envR rsym s.id
                       go envR re .val (some m)
                   | none =>
+                    if !forIn && c.heap && protoIterable t iter then forOfProto fuel c env s nm iter body k
+                    else
                     if forIn then
                       -- the keys of the object (and its prototypes) as an array of strings, walked as the iterable
                       if !c.heap then refuse "js.refused.for-in-pure" s.id
@@ -3495,6 +3530,67 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
               | _ => refuse "js.refused.for-of-shape" s.id
             | _ => refuse "js.refused.for-of-shape" s.id
         | _ => refuse "js.refused.for-of-shape" s.id
+  termination_by structural fuel
+
+/-- `for (const x of iterable) body` over anything the iteration protocol walks (ECMA-262 14.7.5, `ForIn/OfBodyEvaluation`): the
+iterator is opened once; each step asks it for the next value; `break` (and a `return` through the loop) closes it
+(`IteratorClose`), a throw out of the body closes it and goes on, and an iterator that is done is not closed. -/
+def forOfProto (fuel : Nat) (c : Ctx) (env : Env) (s nm iter body : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        effVal fuel c env iter.id fun env1 ie => do
+          markHeap
+          markThrows
+          let hv1 ← heapVar env1
+          checkThenRes c env1 (libApp2 "js.heap.itOpen" ie hv1) s.id fun envA => do
+            let itSym := 4000000 + s.id
+            let envI : Env := (itSym, Sh.val) :: envA
+            let ms := carriedOf envI (assignedIn t s.id ++ heapCarry c)
+            let esym := 2000000 + s.id
+            let (efn, ej) ← mkJoin c envI esym ms [] (fun _ envIn => k envIn)
+            let envE : Env := (esym, Sh.val) :: envI
+            -- `break`: close the iterator, then leave
+            let bsym := 2100000 + s.id
+            let (bfn, bj) ← mkJoin c envE bsym ms [] (fun _ envIn => do
+              let some (ii, _) := lookupVar envIn itSym | refuse "js.refused.internal-carried" s.id
+              let hvb ← heapVar envIn
+              checkThenRes c envIn (libApp3 "js.heap.itClose" (.var ii) (boolLit false) hvb) s.id fun envC =>
+                jumpTo envC ej [] s.id)
+            let envBk : Env := (bsym, Sh.val) :: envE
+            -- a throw out of the body: close the iterator (ignoring an error of the close), then throw on
+            let xsym := 2200000 + s.id
+            let exSym := 2300000 + s.id
+            let (xfn, xj) ← mkJoin c envBk xsym ms [(exSym, Sh.val)] (fun _ envIn => do
+              let some (ii, _) := lookupVar envIn itSym | refuse "js.refused.internal-carried" s.id
+              let hvb ← heapVar envIn
+              checkThenRes c envIn (libApp3 "js.heap.itClose" (.var ii) (boolLit true) hvb) s.id fun envC => do
+                let some (ei, _) := lookupVar envC exSym | refuse "js.refused.internal-carried" s.id
+                throwPath c envC (throwV (.var ei)) s.id)
+            let envX : Env := (xsym, Sh.val) :: envBk
+            let lsym := 3000000 + s.id
+            let (lfn, lj) ← mkJoin c envX lsym ms [] (fun lj envL => do
+              let some (ii, _) := lookupVar envL itSym | refuse "js.refused.internal-carried" s.id
+              let hvL ← heapVar envL
+              checkThenRes c envL (libAppN "js.heap.itStep" [.var ii, intLit 0, undefV, hvL]) s.id fun envB => do
+                let packSym := 2400000 + s.id
+                let envP : Env := (packSym, Sh.val) :: envB
+                let some (pi, _) := lookupVar envP packSym | refuse "js.refused.internal-carried" s.id
+                let exit ← jumpTo envP ej [] s.id
+                let c0 : Ctx := pushLoop c bj (fun envY => jumpTo envY lj [] s.id)
+                let c' : Ctx := { c0 with catchT := some xj, closers := itSym :: c.closers,
+                                          loops := match c0.loops with
+                                            | l :: rest => { l with closes := true } :: rest
+                                            | [] => [] }
+                let envBd : Env := (nm.sym, Sh.val) :: envP
+                let bodyInner ← stmt fuel c' envBd body (fun envB' => jumpTo envB' lj [] s.id)
+                return .letE (.var 0)
+                  (.ite (libApp1 "js.heap.packDone" (.var pi)) exit
+                    (.letE (libApp1 "js.heap.packVal" (.var pi)) bodyInner)))
+            let envL0 : Env := (lsym, Sh.val) :: envX
+            let entry ← jumpTo envL0 lj [] s.id
+            return .letE (.var 0) (.letE efn (.letE bfn (.letE xfn (.letE lfn entry))))
   termination_by structural fuel
 
 /-- `try { A } catch (e) { B }`; `finally` is refused. -/
@@ -3526,7 +3622,7 @@ def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
               let mh := carriedOf envJ (assignedIn t tryB.id ++ heapCarry c)
               let hsym := 2000000 + s.id
               let (hfn, hj) ← mkJoin c envJ hsym mh [(eSym, Sh.val)] (fun _ envH =>
-                stmts fuel c envH catchL (fun e' => jumpTo e' jj [] s.id))
+                genGuard c envH s.id (stmts fuel c envH catchL (fun e' => jumpTo e' jj [] s.id)))
               let envH0 : Env := (hsym, Sh.val) :: envJ
               let saved ← get
               set ({ saved with throws := false } : Flags)
@@ -3592,7 +3688,7 @@ def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
                 let hsym := 2000000 + s.id
                 let catchL := t.children catchB.id
                 let (hfn, hj) ← mkJoin c envRj hsym mj [(eSym, Sh.val)] (fun _ envH =>
-                  stmts fuel inner envH catchL (fun e' => jumpTo e' finJ [] s.id))
+                  genGuard inner envH s.id (stmts fuel inner envH catchL (fun e' => jumpTo e' finJ [] s.id)))
                 let envH0 : Env := (hsym, Sh.val) :: envRj
                 let tryE ← stmts fuel { c with catchT := some hj } envH0 tryL (fun e' => jumpTo e' finJ [] s.id)
                 return .letE finFn (.letE rethFn (.letE hfn tryE))
