@@ -146,6 +146,12 @@ state mutation reconstructable" (effects across the whole program).
 retained to reproduce the exact state both before and after the transition.* As Noema applies it:
 
 - *Exact* means bit for bit, floats included.
+- *Retained* means retained by the system around the program (owner decision, 2026-12-09), not only by the program
+  itself: the program's own state and files, plus what is recorded from outside it (its initial state, its inputs,
+  host traces such as the golden-1 capture). A deterministic transition whose inputs are recorded is therefore
+  reconstructable; the transitions that fail are those depending on something not recorded or not reproducible
+  (the clock, unseeded randomness, GPU atomics or thread order that vary between runs, uninitialised memory, a file
+  read whose contents were not recorded).
 - *Before and after* both count: a transition that overwrites state is reconstructable only if the overwritten
   state can still be reproduced, from a retained copy or by replaying retained inputs from a retained earlier
   state.
