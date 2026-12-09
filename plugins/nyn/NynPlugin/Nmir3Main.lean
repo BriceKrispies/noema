@@ -2,6 +2,8 @@ import Std.Data.HashMap
 import NynPlugin.NMIR
 import NynPlugin.Nmir3Load
 import NynPlugin.Nmir3Eval
+import Codegen.C
+import NynPlugin.Nmir3Agree
 /-!
 # `noema-nmir3`: NMIR raised to layer 3 (WG-6646)
 
@@ -77,7 +79,7 @@ def census (specs : List String) (out : Option String) : IO UInt32 := do
   return if badTypes == 0 then 0 else 1
 
 /-- A fresh image: every image symbol at its own address from `0x10000000`, 16-aligned; the statics' regions. -/
-def freshImage (p : Prog) : Array Nat × Array Nmir3.Region := Id.run do
+def freshImage (p : Prog) (keep : Std.HashSet String) : Array Nat × Array Nmir3.Region := Id.run do
   let mut addr := 0x10000000
   let mut img : Array Nat := #[]
   let mut regions : Array Nmir3.Region := #[]
@@ -85,7 +87,7 @@ def freshImage (p : Prog) : Array Nat × Array Nmir3.Region := Id.run do
     img := img.push addr
     match p.statics.get? l with
     | some (bytes, _, isMut) =>
-      regions := regions.push ⟨addr, ⟨bytes.toArray.map (·.toUInt8)⟩, isMut⟩
+      if keep.contains l then regions := regions.push ⟨addr, ⟨bytes.toArray.map (·.toUInt8)⟩, isMut⟩
       addr := addr + roundUp (max bytes.length 1) 16
     | none => addr := addr + 16
   return (img, regions)
@@ -101,7 +103,7 @@ def evalCmd (spec sym : String) (retBytes : Nat) (args : List Nat) : IO UInt32 :
   | none => IO.println s!"no function {sym}"; return 1
   | some (_, .error e) => IO.println s!"{sym} is refused: {e}"; return 1
   | some (_, .ok _) =>
-    let (img, statics) := freshImage p
+    let (img, statics) := freshImage p (p.dataClosure sym)
     let resAddr := 0x70000000
     let mem := statics ++ (if retBytes > 0 then #[⟨resAddr, ⟨Array.replicate retBytes 0⟩, true⟩] else #[])
     let argWords := (if retBytes > 0 then [resAddr] else []) ++ args
@@ -129,6 +131,117 @@ def main (args : List String) : IO UInt32 := do
   | "census" :: rest =>
     let specs := rest.filter (fun a => a.contains '=') |>.filter (fun a => !a.startsWith "--")
     census specs (flagVal "--out" rest)
+  | "fx" :: specs => do
+    let (lines, ok) := Nmir3Fx.fixtureCheck
+    for l in lines do IO.println s!"fixture {l}"
+    let mut rows : Array String := #["program	symbol	writes	reads	sources"]
+    let outF := flagVal "--out" specs
+    for spec in specs.filter (fun a => a.contains '=' && !a.startsWith "--") do
+      let (name, m) ← loadProgram spec
+      let t0 ← IO.monoMsNow
+      let sums := Nmir3.summaries m
+      let mut byClass : Std.HashMap String Nat := {}
+      let mut writers := 0
+      let mut pure := 0
+      for f in m.functions do
+        let sm := (sums.get? f.symbol).getD {}
+        if !sm.writes.isEmpty then writers := writers + 1
+        if sm.sources.isEmpty then pure := pure + 1
+        let classes := (sm.sources.toList.map (·.1)).eraseDups
+        for c in classes do byClass := byClass.insert c ((byClass.getD c 0) + 1)
+        let srcs := (sm.sources.toList.map fun (c, w) => s!"{c}:{w}").toArray.qsort (· < ·)
+        rows := rows.push s!"{name}	{f.symbol}	{",".intercalate (sm.writes.toList.toArray.qsort (· < ·)).toList}	{",".intercalate (sm.reads.toList.toArray.qsort (· < ·)).toList}	{",".intercalate srcs.toList}"
+      let t1 ← IO.monoMsNow
+      IO.println s!"{name}: {m.functions.size} functions summarised ({sums.size} with a summary), {writers} write state, {pure} have no source; functions per source class {byClass.toList}; {t1 - t0} ms"
+    match outF with
+    | some f => IO.FS.writeFile f ("
+".intercalate rows.toList ++ "
+")
+    | none => pure ()
+    return if ok then 0 else 1
+  | "lowered" :: spec :: sym :: _ => do
+    let (_, m) ← loadProgram spec
+    let ad := Nmir3.adaptEach m
+    match (m.functions.zip ad).find? (·.1.symbol == sym) with
+    | some (_, some fn) =>
+      IO.println (Codegen.Text.appendAll (Codegen.Text.leaves (Codegen.C.decls (lowerFn fn)) []) "")
+      return 0
+    | _ => IO.println "no such function, or refused by the adapter"; return 1
+  | "agree-prep" :: spec :: rest => do
+    let dir := (flagVal "--dir" rest).getD "."
+    let (name, m) ← loadProgram spec
+    let p := Nmir3.program name m
+    let fns := Agree.tested p
+    IO.FS.writeFile (dir ++ "/module.c") (NynPlugin.emitModule (toNV m))
+    IO.FS.writeFile (dir ++ "/harness.c") (Agree.harnessC p fns)
+    IO.FS.writeFile (dir ++ "/tested.txt") ("
+".intercalate fns.toList ++ "
+")
+    IO.println s!"{name}: {p.fns.size} functions, {fns.size} tested (translated, no host effect reachable); harness written"
+    return 0
+  | "agree-cases" :: spec :: rest => do
+    let dir := (flagVal "--dir" rest).getD "."
+    let fuel := ((flagVal "--fuel" rest).bind String.toNat?).getD 3000000
+    let (name, m) ← loadProgram spec
+    let p := Nmir3.program name m
+    let fns := Agree.tested p
+    let addrs ← IO.FS.lines (dir ++ "/addrs.txt")
+    let mut img : Array Nat := Array.replicate p.image.size 0
+    for l in addrs do
+      match l.splitOn " " with
+      | ["I", i, a] => match i.toNat?, a.toNat? with
+        | some i, some a => img := img.setIfInBounds i a
+        | _, _ => pure ()
+      | _ => pure ()
+    let P := kernelProgram (defsOf p)
+    let t0 ← IO.monoMsNow
+    let (cases, expect, dropped) := Agree.casesFor p P fns img fuel
+    let t1 ← IO.monoMsNow
+    IO.FS.writeFile (dir ++ "/cases.txt") ("
+".intercalate (cases.toList.map (·.line)) ++ "
+")
+    let exp := (cases.toList.map fun c => (expect.get? c.id).getD "")
+    IO.FS.writeFile (dir ++ "/expected.txt") ("
+".intercalate exp ++ "
+")
+    let covered := (cases.toList.map (·.fn)).eraseDups.length
+    IO.println s!"{name}: {cases.size} cases kept over {covered} of {fns.size} tested functions; dropped {dropped.toList}; {t1 - t0} ms"
+    return 0
+  | "agree-compare" :: rest => do
+    let dir := (flagVal "--dir" rest).getD "."
+    let exp ← IO.FS.lines (dir ++ "/expected.txt")
+    let act ← IO.FS.lines (dir ++ "/actual.txt")
+    let actMap : Std.HashMap String String := act.foldl (fun m l => m.insert ((l.splitOn " ").headD "") l) {}
+    let mut same := 0
+    let mut wrong : Array String := #[]
+    let mut missing := 0
+    for e in exp do
+      if e.isEmpty then continue
+      let id := (e.splitOn " ").headD ""
+      match actMap.get? id with
+      | none => missing := missing + 1
+      | some a =>
+        let ok := if (e.splitOn " ")[1]? == some "T" then (a.splitOn " ").take 3 == (e.splitOn " ").take 3 else a == e
+        if ok then same := same + 1 else wrong := wrong.push s!"expected {e}
+  actual {a}"
+    let hostStops := act.filter (·.startsWith "HOST")
+    IO.println s!"agreement: {same} cases agree, {wrong.size} differ, {missing} not run by the C program; host stops {hostStops.size}"
+    for w in wrong.toList.take 20 do IO.println w
+    return if wrong.isEmpty && missing == 0 then 0 else 1
+  | "externs" :: specs => do
+    let mut all : Std.HashMap String (List String) := {}
+    for spec in specs do
+      let (name, m) ← loadProgram spec
+      let p := Nmir3.program name m
+      let defined : Std.HashSet String := p.fns.foldl (fun h (s, _) => h.insert s) {}
+      for (_, (_, cs)) in p.uses.toList do
+        for c in cs do
+          unless defined.contains c do
+            let ps := all.getD c []
+            unless ps.contains name do all := all.insert c (name :: ps)
+    for (c, ps) in all.toList.toArray.qsort (fun a b => a.1 < b.1) do
+      IO.println s!"{c}	{",".intercalate ps}"
+    return 0
   | "eval" :: spec :: rest =>
     let sym := (flagVal "--fn" rest).getD ""
     let rb := ((flagVal "--ret-bytes" rest).bind String.toNat?).getD 0
