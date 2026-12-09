@@ -817,6 +817,27 @@ def allocNodeF : Nat → Tree → Nat → Option NodeRec
     | none => none
 
 def allocNode (t : Tree) (id : Nat) : Option NodeRec := allocNodeF 16 t id
+/-- Whether an expression is a call that answers a fresh array value (`xs.map(f)`, `xs.filter(f)`, `xs.concat(..)`, ...). -/
+def freshArrayCallF : Nat → Tree → Nat → Bool
+  | 0, _, _ => false
+  | f + 1, t, id =>
+    match t.node? id with
+    | some n =>
+      if n.kind == "ParenthesizedExpression" || wrapperKinds.contains n.kind then
+        match t.children id with
+        | e :: _ => freshArrayCallF f t e.id
+        | [] => false
+      else if n.kind == "CallExpression" then
+        match t.children id with
+        | callee :: _ =>
+          callee.kind == "PropertyAccessExpression" &&
+            (match t.children callee.id with
+             | [_, m] => ["map", "filter", "flat", "flatMap", "concat"].contains (t.nameOf m)
+             | _ => false)
+        | [] => false
+      else false
+    | none => false
+
 
 /-- The `fn` chain of a join point and its description. The body is built in the environment of the parameters (each
 followed by the closure's own slot). The first closure slot is `selfSym`, so a loop finds itself. -/
@@ -1523,7 +1544,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
         else
-          let (re, rsh) ← expr fuel c env o.id
+          let (re0, rsh) ← expr fuel c env o.id
+          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flat", "flatMap"].contains name
+            then do pure (libApp2 "js.heap.toArr" re0 (← heapVar env)) else pure re0
           let strArg (a : NodeRec) : TM Expr := do
             let (ae, ash) ← expr fuel c env a.id
             asStr ae ash a.id
@@ -1798,6 +1821,16 @@ def bindValue (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Op
             let ce ← coerce ev .val target node
             let body ← k ((sym, target) :: env1)
             return .letE ce body
+        else if c.heap && freshArrayCallF 16 c.t id then do
+          let r ← exprTop fuel c env id
+          if r.heapRes || r.needsCheck then bindPlain fuel c env id sym sh node k
+          else
+            let raw := libApp2 "js.heap.promote" (toVal r.e r.sh) (← heapVar env)
+            checkThenRes c env raw node fun env1 => do
+              let target := sh.getD .val
+              let e ← coerce (.var 0) .val target node
+              let body ← k ((sym, target) :: env1)
+              return .letE e body
         else bindPlain fuel c env id sym sh node k
   termination_by structural fuel
 

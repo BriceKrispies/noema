@@ -568,6 +568,38 @@ def getElemDef : DefDecl :=
         [id, call1 "js.heap.toKey" k, refVB id, refB "js.heap.noCall", h]) fun r _ => r)
       (call2 "js.lib.idxGet" v k))
 
+/-- A fresh array value (what `map`, `filter` and the like answer) given an identity: allocated on the heap as an array
+object with the same elements. Any other value is answered as it is. -/
+def promoteDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    valueCase v
+      [ (5, 1, fun fs =>
+          caseB h [(1, fun hs =>
+            letB (arrFoldB vTy (.array slotTy) (fst fs)
+              (arrPushB slotTy emptySlots (lengthSlot (fofIntB (arrLenB vTy (fst fs)))))
+              (lam2 (.array slotTy) vTy (.array slotTy) fun acc el =>
+                arrPushB slotTy acc (slotB (call1 "js.lib.numToStr" (fofIntB (isub (arrLenB slotTy acc) (il 1))))
+                  (dataPd el bTrue bTrue bTrue)))) fun slots =>
+            resB (refVB (arrLenB objTy (fld hs 0)))
+              (heapB (arrPushB objTy (fld hs 0)
+                (objB (il 1) (refVB (il arrayProtoIndex)) bTrue slots)))) ]) ]
+      (resB v h))
+
+/-- The elements of the array object `src` from index `i` to `n`, appended to `acc`. -/
+def toArrGoDef : DefDecl :=
+  defN [vTy, .int, .int, heapTy, .array vTy] (.array vTy) (fun
+    | [src, i, n, h, acc] =>
+      iteB (ile n i) acc
+        (callN "js.heap.toArrGo" [src, iadd i (il 1), n, h,
+          arrPushB vTy acc (call3 "js.heap.iterAt" src (fofIntB i) h)])
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- A reference to an array as the array value of its elements (what the value-model methods read); any other value as is. -/
+def toArrDef : DefDecl :=
+  defN [vTy, heapTy] vTy (args2 fun v h =>
+    refCase v (fun _ => arrVB (callN "js.heap.toArrGo"
+      [v, il 0, ftoIntB (call2 "js.heap.iterLen" v h), h, arrEmptyB vTy])) v)
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -616,7 +648,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
