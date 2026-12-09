@@ -26,13 +26,34 @@ def deleteVDef : DefDecl :=
           iteB (isTrueV r) (resB tV h2) (failB resTy "js.refused.delete-failure"))
       (failB resTy "js.refused.delete-non-object"))
 
-/-- `key in v` for an object `v`: `HasProperty` on the property key of `key`. -/
+/-- The names of the own properties of `Object.prototype` (ECMA-262 20.1.3, 21.1 for `__proto__`). The model's object 0 has
+no slots, so a key with one of these names is found in the chain of the JavaScript object and not in the model's. -/
+def objectProtoNames : List String :=
+  ["constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
+   "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString"]
+
+/-- Whether the chain from object `id` reaches `Array.prototype` (object 1), whose members the model does not hold. -/
+def reachesArrayProtoDef : DefDecl :=
+  defN [.int, heapTy] .bool (args2 fun id h =>
+    iteB (ieq id (il arrayProtoIndex)) bTrue
+      (refCase (protoOf (objAt id h)) (fun p => callN "js.delOp.reachesArrayProto" [p, h]) bFalse))
+
+/-- `key in v` for an object `v`: `HasProperty` on the property key of `key`. A `false` answer is given only where the model
+is complete: a key that names a property of the built-in `Object.prototype`, or a chain that reaches `Array.prototype`,
+is refused by name instead (`js.refused.in-builtin-member`). -/
 def inVDef : DefDecl :=
   defN [vTy, vTy, heapTy] vTy (args3 fun key v h =>
-    refCase v (fun id => boolVB (callN "js.heap.hasProperty" [id, callN "js.heap.toKeyH" [key, h], h]))
+    refCase v (fun id =>
+        letB (callN "js.heap.toKeyH" [key, h]) fun kb =>
+          iteB (callN "js.heap.hasProperty" [id, kb, h]) (boolVB bTrue)
+            (iteB (objectProtoNames.foldl (fun (acc : B) (nm : String) => bor acc (call2 "js.lib.bytesEq" kb (strLit nm))) bFalse)
+              (failB vTy "js.refused.in-builtin-member")
+              (iteB (callN "js.delOp.reachesArrayProto" [id, h])
+                (failB vTy "js.refused.in-builtin-member")
+                (boolVB bFalse))))
       (failB vTy "js.refused.in-non-object"))
 
 def defs : List (DefId × DefDecl) :=
-  [ ("js.delOp.deleteV", deleteVDef), ("js.delOp.inV", inVDef) ]
+  [ ("js.delOp.deleteV", deleteVDef), ("js.delOp.inV", inVDef), ("js.delOp.reachesArrayProto", reachesArrayProtoDef) ]
 
 end TypeScriptPlugin.JsDelete
