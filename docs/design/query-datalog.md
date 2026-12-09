@@ -47,10 +47,12 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | relation | rows |
 |---|---|
 | `construct(Name, Kind, File, StartLine, EndLine)` | every construct; an unlinked one has an empty file and zero lines |
-| `fact(Rel, Src, Dst, How, File, Line)` | every resolved fact (`calls`, `effect`, `consumes`, `provides`, `reads`, `writes`, ...) |
+| `fact(Rel, Src, Dst, How, File, Line)` | every resolved fact (`calls`, `effect`, `consumes`, `provides`, `navigates`, `reads`, `writes`, ...); in TypeScript a route registration `.get("/p", handler)` makes `provides` (how `route-registration`), an HTTP client call on a path `x.post(`${base}/p`)` makes `consumes` (how `http-client BASE`) and `x.goto(path)` makes `navigates` |
 | `unknown(Rel, Src, Hint, Reason, File, Line)` | every relation no link step could resolve, with its reason |
 | `body(Name, Hash)` | the SHA-256 of a construct's tokens, comments and layout left out, and every token equal to its own short name left out, so two copies under different names agree |
 | `file(Path)` | every layer-1 file |
+
+The anonymous function a test registrar (`test`, `it`, `describe` and their modifiers) or a route registration takes is a construct, named `test(title)` or `GET /path`, so tests and handlers can be sources of facts.
 
 A prelude of rules names the common relations: `calls(A, B)`, `effect(A, E)`, `consumes(A, E)`, `provides(A, E)`,
 `reads(A, X)`, `writes(A, X)`, `lines(F, L)`.

@@ -62,9 +62,48 @@ def File.childText (f : File) (i : Nat) (ks : List String) : Option String :=
 
 def isFnValue (k : String) : Bool := k == "arrow_function" || k == "function_expression" || k == "function"
 
+/-- The text of a string or template literal, `${...}` as `{}`. -/
+def File.literal (f : File) (i : Nat) : Option String :=
+  let n := f.node i
+  if n.kind == "string" || n.kind == "template_string" then
+    some ((f.kids i).foldl (fun acc c =>
+      match (f.node c).kind with
+      | "string_fragment" => acc ++ nodeText f.tree (f.node c)
+      | "template_substitution" => acc ++ "{}"
+      | _ => acc) "")
+  else none
+
+/-- Test registrars (`test`, `it`, `describe` and their modifiers) and the methods a server registers a route with. -/
+def testRegistrars : List String := ["test", "it", "describe", "step", "only", "skip", "fixme", "serial", "parallel", "todo", "fail", "slow"]
+def routeMethods : List String := ["get", "post", "put", "patch", "delete", "options", "head", "all"]
+
+def lastSegment (callee : String) : String := (callee.splitOn ".").getLastD callee
+
+/-- The call a function value is passed to, the callee's text, and the call's first argument when it is a literal. -/
+def File.callbackSite (f : File) (i : Nat) : Option (Nat × String × String) := do
+  let p ← (f.node i).parent
+  if (f.node p).kind != "arguments" then none
+  let call ← (f.node p).parent
+  if (f.node call).kind != "call_expression" then none
+  let ck ← (f.kids call)[0]?
+  let first ← (f.kids p).find? fun c => !["(", ")", ","].contains (f.node c).kind
+  if first == i then none
+  let lit ← f.literal first
+  some (call, (nodeText f.tree (f.node ck)).replace " " "", lit)
+
+/-- The name of an anonymous function that a test registrar or a route registration takes: `test(title)`,
+`GET /path`. Any other callback stays unnamed. -/
+def File.callbackName (f : File) (i : Nat) : Option String := do
+  let (_, callee, lit) ← f.callbackSite i
+  let seg := lastSegment callee
+  if testRegistrars.contains seg then some s!"{callee}({lit})"
+  else if routeMethods.contains seg && lit.startsWith "/" then some s!"{seg.toUpper} {lit}"
+  else none
+
 /-- The name a node introduces, and whether it is a function. -/
 def File.nameOf (f : File) (i : Nat) : Option (String × Bool) :=
   match (f.node i).kind with
+  | "arrow_function" | "function_expression" | "function" => (f.callbackName i).map (·, true)
   | "function_declaration" => (f.childText i ["identifier"]).map (·, true)
   | "method_definition" => (f.childText i ["property_identifier"]).map (·, true)
   | "class_declaration" => (f.childText i ["type_identifier", "identifier"]).map (·, false)
@@ -94,7 +133,9 @@ def File.fns (f : File) : Array Fn := Id.run do
   for i in [0:f.ns.size] do
     match f.nameOf i with
     | some (n, true) =>
-      let nm := (f.kids i).find? fun c => ["identifier", "property_identifier", "type_identifier"].contains (f.node c).kind
+      -- a named callback has no name node of its own (its identifier child would be a parameter)
+      let nm := if isFnValue (f.node i).kind then none else
+        (f.kids i).find? fun c => ["identifier", "property_identifier", "type_identifier"].contains (f.node c).kind
       let nn := match nm with | some c => f.node c | none => f.node i
       -- anonymous callbacks add no name, so one chain can occur twice in a file: later ones get `#n`
       let base := f.path ++ ":" ++ ".".intercalate (f.chain i)
@@ -124,17 +165,6 @@ def argNodes (f : File) (call : Nat) : List Nat :=
   match (f.kids call).find? fun c => (f.node c).kind == "arguments" with
   | none => []
   | some a => ((f.kids a).filter fun c => !["(", ")", ","].contains (f.node c).kind).toList
-
-/-- The text of a string or template literal, `${...}` as `{}`. -/
-def File.literal (f : File) (i : Nat) : Option String :=
-  let n := f.node i
-  if n.kind == "string" || n.kind == "template_string" then
-    some ((f.kids i).foldl (fun acc c =>
-      match (f.node c).kind with
-      | "string_fragment" => acc ++ nodeText f.tree (f.node c)
-      | "template_substitution" => acc ++ "{}"
-      | _ => acc) "")
-  else none
 
 /-- The URL path a call argument names: a literal, or a path helper called on a literal (`dn("/health")`). -/
 def File.urlOf (f : File) (helpers : List String) (i : Nat) : Option String :=
@@ -339,10 +369,46 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
           f.within x.node i && (f.node i).kind == "template_string" &&
           match (f.kids i)[0]? with | some _ => (f.kids i).any (fun k => (f.node k).kind == "template_substitution") && ((f.literal i).getD "").startsWith "{}{}" | none => false) |>.map (·.name)
     for c in calls do
-      let some own := f.owner fnNodes c | continue
-      let some src := keyOfNode own | continue
       let n := f.node c
       let callee := calleeOf c
+      let seg := lastSegment callee
+      let args := argNodes f c
+      let pathArg : Option String := args.head?.bind (f.literal ·) |>.bind fun s => if s.startsWith "/" then some s else none
+      -- a route registration `.get("/path", handler)`: the handler provides the endpoint
+      -- (a client call's second argument is its options, never a function)
+      let handler : Option String :=
+        if !(routeMethods.contains seg && callee.contains '.' && pathArg.isSome) then none else
+        match args[1]? with
+        | some h =>
+          if isFnValue (f.node h).kind then keyOfNode h
+          else if (f.node h).kind == "identifier" then
+            let nm := nodeText f.tree (f.node h)
+            (mine.find? fun x => x.name == nm && !(isFnValue (f.node x.node).kind && (f.callbackName x.node).isSome)).map (dialectName ++ ":" ++ ·.key)
+          else none
+        | none => none
+      if let some hk := handler then
+        let verb := if seg == "all" then "*" else seg.toUpper
+        let route := "/".intercalate ((pathArg.getD "").splitOn "/" |>.map fun s => if s.startsWith ":" then "{}" else s)
+        lines := lines ++ [edgeLine "provides" hk s!"http:{verb} {normRoute route}" "route-registration" f.path n]
+        continue
+      let some own := f.owner fnNodes c | continue
+      let some src := keyOfNode own | continue
+      -- an HTTP client call on a path (`request.post(`${base}/x`)`): the base expression is kept in `how`
+      let reqPath : Option String := args.head?.bind fun a => (f.literal a).bind fun s =>
+        if s.startsWith "/" || s.startsWith "{}/" then f.urlOf [] a else none
+      if callee.contains '.' && (seg == "fetch" || routeMethods.contains seg || seg == "goto") && reqPath.isSome then
+        let base : String := (args.head?.bind fun a => (f.kids a).findSome? fun k =>
+          if (f.node k).kind == "template_substitution" then some ((nodeText f.tree (f.node k)).replace "${" "" |>.replace "}" "") else none).getD ""
+        let how := if base.isEmpty then "http-client" else s!"http-client {base}"
+        let u := normRoute (reqPath.getD "")
+        if seg == "goto" then
+          lines := lines ++ [edgeLine "navigates" src s!"page:{u}" how f.path n]
+        else
+          let optVerb := (List.range f.ns.size).findSome? fun k =>
+            if args.drop 1 |>.any (fun a => f.within a k) then (f.literal k).bind fun s => if verbs.contains s then some s else none else none
+          let verb := if seg == "fetch" then optVerb.getD "GET" else if seg == "all" then "*" else seg.toUpper
+          lines := lines ++ [edgeLine "consumes" src s!"http:{verb} {u}" how f.path n]
+        continue
       match effectOf callee with
       | some eff => lines := lines ++ [edgeLine "effect" src s!"effect:{eff}:{callee}" "layer1-callee-name" f.path n]
       | none => pure ()
