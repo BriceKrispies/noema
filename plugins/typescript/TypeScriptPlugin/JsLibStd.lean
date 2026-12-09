@@ -96,15 +96,10 @@ def unitStr (u : B) : B :=
 /-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
 its field count and body; the listed bodies take the fields. -/
 def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 16).map fun k =>
+  caseB scrut ((List.range valueDecl.ctors.length).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
-    | none =>
-      let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => 1
-        | 8 => 2
-        | _ => 0
-      (n, fun _ => dflt))
+    | none => (valueArity k, fun _ => dflt))
 
 def arrEmptyB (t : Ty) : B := primB (.arrEmpty t) []
 def arrPushB (t : Ty) (a x : B) : B := primB (.arrPush t) [a, x]
@@ -354,12 +349,7 @@ def strTrim : DefDecl :=
 /-- The constructor number of a value. -/
 def tagDef : DefDecl :=
   def1 vTy .int fun v =>
-    caseB v ((List.range 16).map fun k =>
-      let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => 1
-        | 8 => 2
-        | _ => 0
-      (n, fun _ => il (Int.ofNat k)))
+    caseB v ((List.range valueDecl.ctors.length).map fun k => (valueArity k, fun _ => il (Int.ofNat k)))
 
 /-- `ToString` on the values the model holds. An array is the join of its elements with `,` (`Array.prototype.toString`),
 a set is `[object Set]`, records print as `[object Object]`; a function, a host value or a promise has no string form
@@ -423,7 +413,9 @@ def seq : DefDecl :=
               (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq (fst f) (fst g))] bFalse),
               (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse),
               (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse),
-              (14, 1, fun f => valueCase b [(14, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
+              (14, 1, fun f => valueCase b [(14, 1, fun g => ieq (fst f) (fst g))] bFalse),
+              -- a host value (an opaque handle, WG-6643) is the same value exactly when it has the same name
+              (10, 1, fun f => valueCase b [(10, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse) ]
             (failB .bool "js.refused.object-identity"))
 
 /-- `SameValueZero`: as `===`, and NaN equals NaN. -/

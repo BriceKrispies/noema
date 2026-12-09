@@ -105,6 +105,17 @@ function symbolId(s) {
     const df = decl ? fileIndex.get(decl.getSourceFile()) || 0 : 0;
     const dpos = decl ? decl.getStart(decl.getSourceFile()) : 0;
     symLines.push(`SYM ${id} ${u16(s.getName())} ${s.flags} ${df} ${dpos}`);
+    // the declaration file of a symbol declared outside the project's own files (WG-6643): a default library file
+    // (`lib/<name>`), a file of an external package (`pkg/<path under node_modules>`), or another file (`file/<name>`)
+    if (decl && df === 0) {
+      const sf = decl.getSourceFile();
+      const abs = path.resolve(sf.fileName).split(path.sep).join("/");
+      const nm = abs.lastIndexOf("/node_modules/");
+      const origin = program.isSourceFileDefaultLibrary(sf) ? "lib/" + path.basename(sf.fileName)
+        : nm >= 0 ? "pkg/" + abs.slice(nm + "/node_modules/".length)
+        : "file/" + path.basename(sf.fileName);
+      symLines.push(`ORIGIN ${id} ${u16(origin)}`);
+    }
   }
   return id;
 }
