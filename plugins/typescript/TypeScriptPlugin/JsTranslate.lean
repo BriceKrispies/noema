@@ -511,6 +511,11 @@ def rootIdent (t : Tree) (n : NodeRec) : Option NodeRec := rootIdentF t.nodes.si
 def assignedIn (t : Tree) (id : Nat) : List Nat :=
   (descendants t id).flatMap fun n =>
     match n.kind with
+    | "VariableDeclaration" =>
+      -- a `var` declaration assigns its hoisted binding (the names of a `var` list are carried by the loops that contain it)
+      (match t.node? n.parent with
+      | some dl => if dl.flags % 4 == 0 then (valueKids t n.id).take 1 |>.filter (fun x => x.kind == "Identifier") |>.map (·.sym) else []
+      | none => [])
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, _] =>
@@ -2115,8 +2120,20 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                     (.prim (.arrEmpty valueTy) [])
                   pure (fixed ++ List.replicate (k - fixed.length) undefV ++ [raw])
                 else do
-                  if es.any (·.1) then refuse "js.refused.spread-element" n.id
-                  let vs := es.map (·.2)
+                  -- a spread of an array as the last argument: its elements fill the parameters after the fixed arguments
+                  -- (`arrAt`, undefined past its end; extra elements are ignored, as the callee has no `arguments`)
+                  let nSpread := (es.filter (·.1)).length
+                  let spreadLast := (es.getLast?.map (·.1)).getD false
+                  if nSpread > 1 || (nSpread == 1 && !spreadLast) then refuse "js.refused.spread-element" n.id
+                  let fixedVs := (if spreadLast then es.dropLast else es).map (·.2)
+                  let expanded : List Expr ← match es.getLast? with
+                    | some (true, xs) =>
+                      (((List.range (ce.arity - fixedVs.length)).map Int.ofNat : List Int)).mapM fun i =>
+                        match bitsOfInt i with
+                        | some b => pure (libApp2 "js.lib.arrAt" xs (f64 b))
+                        | none => refuse "js.refused.spread-element" n.id
+                    | _ => pure []
+                  let vs := fixedVs ++ expanded
                   pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
               if ce.host then markHost
               if ce.throws then markThrows
@@ -2757,6 +2774,52 @@ def varHoisted (t : Tree) (d : NodeRec) : Bool :=
     nm.kind != "Identifier" ||
       t.nodes.any (fun m => m.kind == "Identifier" && m.sym == nm.sym && m.file == d.file && m.start < d.start)
   | [] => true
+/-- The `var` declarations of a function body (not those of the functions inside it, which `evalDescendants` leaves out),
+as the names they bind: the identifier of each declarator of a `var` list (a destructuring pattern gives no name). -/
+def varNamesOf (t : Tree) (body : NodeRec) : List NodeRec :=
+  ((evalDescendants t body.id).filter fun d =>
+    d.kind == "VariableDeclaration" && (t.node? d.parent).any (fun dl => dl.flags % 4 == 0)).flatMap fun d =>
+      match valueKids t d.id with
+      | nm :: _ => if nm.kind == "Identifier" && nm.sym != 0 then [nm] else []
+      | [] => []
+
+/-- Bind the hoisted `var`s of a function (`vars`: symbol and whether it is a captured, assigned cell) to `undefined` at its
+entry (ECMA-262 10.2.11, FunctionDeclarationInstantiation), then run `k`. -/
+def hoistVars (c : Ctx) (env : Env) (vars : List (Nat × Bool)) (k : Cont) : TM Expr :=
+  match vars with
+  | [] => k env
+  | (sym, boxedV) :: rest =>
+    if boxedV then
+      if !c.heap then refuse "js.refused.var-hoisting" 0
+      else do
+        let body ← cellAlloc c ((sym, Sh.val) :: env) sym 0 (fun env1 => hoistVars c env1 rest k)
+        return .letE undefV body
+    else do
+      let body ← hoistVars c ((sym, Sh.val) :: env) rest k
+      return .letE undefV body
+
+/-- The declarators of a `var` whose bindings are hoisted (already in the environment): `x = e` on the binding, and `var x;`
+does nothing. -/
+def varAssignChain (fuel : Nat) (c : Ctx) (env : Env) (t : Tree) (ds : List NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+    match ds with
+    | [] => k env
+    | d :: rest =>
+      match valueKids t d.id with
+      | [_] => varAssignChain fuel c env t rest k
+      | [nm, ini] =>
+        match lookupVar env nm.sym with
+        | some (_, .cell) =>
+          if c.pure || needsEff c env ini.id then refuse "js.refused.var-hoisting" d.id
+          else do
+            let (ve, vsh) ← expr fuel c env ini.id
+            cellWrite c env nm.sym (toVal ve vsh) d.id (fun env2 => varAssignChain fuel c env2 t rest k)
+        | some (_, vsh) => bindValue fuel c env ini.id nm.sym (some vsh) d.id (fun env2 => varAssignChain fuel c env2 t rest k)
+        | none => refuse "js.refused.var-hoisting" d.id
+      | _ => refuse "js.refused.var-hoisting" d.id
+
 /-- A variable statement's declarations, in order, then the continuation. -/
 def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) : TM Expr :=
   match fuel with
@@ -2822,7 +2885,13 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             -- `var` (flags without let or const) is translated as `let` where no read of its binding precedes the declaration
             -- (see `varHoisted`); a read before it is the hoisted `undefined`, refused by name
             if dl.flags % 4 == 0 then
-              if (valueKids t dl.id).any (varHoisted t) then refuse "js.refused.var-hoisting" s.id
+              let ds := valueKids t dl.id
+              -- a `var` whose binding the function hoisted (or a parameter of that name) assigns it
+              if !ds.isEmpty && ds.all (fun d => match valueKids t d.id with
+                  | nm :: _ => nm.kind == "Identifier" && (lookupVar env nm.sym).isSome
+                  | [] => false) then
+                varAssignChain fuel c env t ds k
+              else if (valueKids t dl.id).any (varHoisted t) then refuse "js.refused.var-hoisting" s.id
               else declChain fuel c env (valueKids t dl.id) k
             else declChain fuel c env (valueKids t dl.id) k
           | _ => refuse "js.refused.declaration-shape" s.id
@@ -4078,8 +4147,11 @@ def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option Js
   let env : Env := if c.heap then (heapSym, Sh.heap) :: (0, Sh.val) :: env0 else env0
   let c' := { c with isAsync := isAsync, muts := assignedIn t b.id }
   if c.heap then markHeap
+  -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
+  let hoisted : List (Nat × Bool) :=
+    ((varNamesOf t b).map (·.sym)).eraseDups.filter (fun s => !psyms.contains s) |>.map (fun s => (s, c'.boxed.contains s))
   let bodyK (envP : Env) : TM Expr :=
-    stmts (fuelOf c.t) c' envP (t.children b.id) (fun envE => finish c' envE undefV)
+    hoistVars c' envP hoisted (fun envH => stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV))
   -- the constructor of a class that extends nothing initialises the fields (and parameter properties) first
   let withFields (envP : Env) : TM Expr :=
     match pre with
