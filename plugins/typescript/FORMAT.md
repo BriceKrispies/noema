@@ -561,13 +561,18 @@ against declare and Noema does not model. Nothing in the translation or the agre
   when their names are. On a value of the program (a record the host answered), `js.host.getV/getH`, `setV/setH` and
   `methodH` do the ordinary operation; a call of a non-host value is `js.refused.host-call-of-program-value` at run time.
 * **Answers** (`host:` field of a case): a value; `thr:v` (the host throws `v`); `cb:<i>(v,...)` (the host calls the
-  request's argument `i` with the values; the program's result is reported as `[ret,v]` or `[thrown,v]` and the next
-  answer continues the original request). When the answers run out the output is `nohost`, on both sides.
+  request's argument `i` with the values); `new:<i>(v,...)` (fewer than four digits, so never a class key of the
+  `new:<hex key>(...)` argument form: the host constructs the request's argument `i`, a class of the program); and
+  `call:<v>.<hex method>(v,...)` (the host calls the method of the instance of the program that holds the handle `v`).
+  The program's result of the last three is reported as `[ret,v]` or `[thrown,v]`, and the next answer continues the
+  original request. When the answers run out the output is `nohost`, on both sides.
 * **Logs.** Both sides log every request: the operation's name as text, each operand in the value form, a function of
   the program as `fn:<k>` (the order in which the case's requests first name it). A case agrees only when the output and
   the log are both identical.
 * **The stub host.** `noema-ts host-boundary EXPORT PROJECT OUT` lists the boundary the program refers to:
-  `GLOBAL var|const <hex name>` and `MODULE <hex specifier> <hex export>`. `driver.mjs instrument` writes a stub module for
+  `GLOBAL var|const <hex name>` and `MODULE <hex specifier> <hex export>`. A host global function or class, and a
+  declared variable that is also an interface (the declaration files' pattern for a constructor such as `HTMLElement`),
+  is `const`: a handle, not read by a request. `driver.mjs instrument` writes a stub module for
   each host module and `driver.mjs call` installs the globals: a `var` is read by a request, a function or class is a
   handle (a `Proxy` whose every access is a request). Each case runs on a fresh module graph (`module.registerHooks`
   appends the case to every module URL), so module evaluation and its host requests happen in every case, as in the
@@ -601,11 +606,25 @@ against declare and Noema does not model. Nothing in the translation or the agre
   have lifted copies `<name>.host` (`JsHost.liftHost`, made from their definitions by renaming the invoker and putting the
   host effect on the last arrow); a call passes a host-requesting callback to the lifted copy. Such a callback is never
   inlined, so its function threads the heap. Fixture `host-closures`.
+* **Classes that extend a host class.** `class C extends H` where `H` is a host constructor is a class of the table
+  (`ClassInfo.hostBase`). `super(args)` (or an implicit constructor) is the request `[new,H,args...]`; the instance `this`
+  is an object of the program's heap, with `C.prototype`, that holds the handle the host answers under a key no program
+  can name (`js.host.link`). A member the host's declarations give (`this.title`, `this.dataset`) is read, written and
+  called on that handle (`js.host.getH`, `setH`); the class's own fields and methods are the program object's, exact. An
+  instance sent to the host is sent as its handle. A class is a value (its constructor object, `classObjIdx`), so it can be
+  given to the host, which may construct it (`new:i()`, through `js.heap.constructH`) and call its lifecycle callbacks
+  (`call:v.connectedCallback()`, the instance found by its handle, `js.host.findInst`). On the Node side a handle's
+  `prototype` is the handle `<name>.prototype` (no request); `new` with another new target makes an object with the new
+  target's prototype linked to the answered handle, and a member read or written through the prototype handle on a
+  linked instance is a request on its handle. Fixture `host-element` (`super()`, a field, a host member write, the
+  callback invoked by the host, a host throw in the constructor and in the callback). Decorators stay
+  `js.refused.decorator` (ECMAScript semantics, not host).
 * **Positions.** A call that may throw is checked where the effect sequencing binds its value (the value of a host write,
   an argument of a request). A parameter default with effects (a host read) is evaluated in sequence only when the
   argument is `undefined`. Fixture `host-positions`. Still refused: iterating a host value (`for (const x of
-  root.querySelectorAll(...))`, `js.refused.host-access-position`: the iteration protocol reads symbol-keyed members,
-  which the protocol does not carry).
+  root.querySelectorAll(...))`, `js.refused.host-access-position`). Carrying it would take symbol-keyed requests
+  (`[get,h,@@iterator]`) and the iterator protocol run as requests on the iterator handle; the instance link above does
+  not provide that, so it is not general by the same mechanism and stays refused.
 * **The no-hand-list check.** This must print nothing:
 
   ```sh
