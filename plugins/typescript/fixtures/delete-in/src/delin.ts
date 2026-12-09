@@ -23,3 +23,9 @@ export function delFields(o: { a?: number; b?: number }): number {
   delete o.a;
   return (o.a === undefined ? 10 : 0) + (o.b === undefined ? 0 : o.b);
 }
+
+// A built-in member of Object.prototype is not an own property of the object; the model does not hold those, so `in`
+// refuses this case rather than answer.
+export function hasStr(k: string, o: { [key: string]: number }): boolean {
+  return k in o;
+}
