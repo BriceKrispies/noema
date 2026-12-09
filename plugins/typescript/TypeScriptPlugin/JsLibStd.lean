@@ -597,10 +597,11 @@ def includesV : DefDecl :=
         (5, 1, fun _ => call2 "js.lib.arrIncludes" a x) ]
       (failB .bool "js.refused.includes-receiver")
 
-/-- The elements of an array or a set, as an array value (what `for...of` walks). -/
+/-- The elements of an array or a set, or the code points of a string, as an array value (what `for...of` walks). -/
 def iterArr : DefDecl :=
   def1 vTy vTy fun a =>
-    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB (fst fs))] (failB vTy "js.refused.not-iterable")
+    valueCase a [(5, 1, fun _ => a), (7, 1, fun fs => arrVB (fst fs)),
+      (4, 1, fun fs => arrVB (call1 "js.lib.strCodePoints" (fst fs)))] (failB vTy "js.refused.not-iterable")
 
 /-- The length of an array value, as a number, and its element at a number index. -/
 def arrLenNum : DefDecl :=
@@ -627,7 +628,8 @@ def arrSpread : DefDecl :=
       [ (5, 1, fun fs => arrFoldB vTy vTy (fst fs) base
           (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
         (7, 1, fun fs => arrFoldB vTy vTy (fst fs) base
-          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)) ]
+          (lam2 vTy vTy vTy fun acc el => call2 "js.lib.push" acc el)),
+        (4, 1, fun fs => call2 "js.lib.arrSpread" base (arrVB (call1 "js.lib.strCodePoints" (fst fs)))) ]
       (failB vTy "js.refused.spread-source")
 
 /-- A call of a function value: a host function runs the effect (the caller performs it), anything else is refused. -/
