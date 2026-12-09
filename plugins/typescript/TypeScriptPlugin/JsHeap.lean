@@ -477,13 +477,55 @@ def setDef : DefDecl :=
                     iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB tV h2)))
                 (iteB (fld ds 3) (callN "js.heap.setOnReceiver" [key, v, rcv, h]) (resB fV h))))
 
-/-- The strict-mode assignment `o.key = v`: the boolean `true`, a thrown completion from a setter, or (for a `false` from
-`[[Set]]`) the runtime refusal `js.refused.assignment-failure`. -/
+/-- The TypeError completion of a rejected strict-mode write of `key` to a plain object (V8's messages): a read-only data
+property, or an add to a non-extensible object. Any other rejection stays the runtime refusal `js.refused.assignment-failure`
+(an array, an accessor without a setter, a property inherited from the prototype chain). -/
+def rejectedWriteDef : DefDecl :=
+  defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
+    letB (objAt id h) fun o =>
+      letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun ix =>
+        let typeErr (msg : B) : B := conB valueId 9 [conB valueId 8 [strLit "TypeError", msg]]
+        iteB (ieq (classOf o) (il 0))
+          (iteB (ilt ix (il 0))
+            (iteB (extOf o) (failB resTy "js.refused.assignment-failure")
+              (resB (typeErr (bcat (strLit "Cannot add property ") (bcat key (strLit ", object is not extensible")))) h))
+            (letB (slotPd (slotsOf o) ix) fun pd =>
+              iteB (band (pdField pd 2) (bnot (pdField pd 3)))
+                (resB (typeErr (bcat (strLit "Cannot assign to read only property '") (bcat key (strLit "' of object '#<Object>'")))) h)
+                (failB resTy "js.refused.assignment-failure")))
+          (failB resTy "js.refused.assignment-failure"))
+
+/-- The strict-mode assignment `o.key = v`: the boolean `true`, a thrown completion from a setter, a TypeError completion for
+a write that a frozen object or a non-extensible one rejects (`rejectedWriteDef`), or the runtime refusal of any other rejection. -/
 def putDef : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key v call h =>
     resCase (callN "js.heap.set" [id, key, v, refVB id, call, h]) fun r h2 =>
       iteB (bor (call1 "js.lib.isThrown" r) (isTrueV r)) (resB r h2)
-        (failB resTy "js.refused.assignment-failure"))
+        (callN "js.heap.rejectedWrite" [id, key, h2]))
+
+/-- `Object.freeze`'s pass over the own properties from index `i` (`OrdinaryDefineOwnProperty` with `{configurable: false}`
+and, for a data property, `{writable: false}`): the heap after it. -/
+def freezeGoDef : DefDecl :=
+  defN [.int, .int, heapTy] heapTy (fun
+    | [id, i, h] =>
+      letB (slotsOf (objAt id h)) fun slots =>
+        iteB (ile (arrLenB slotTy slots) i) h
+          (caseB (arrGetB slotTy slots i) [(2, fun fs =>
+            let key := fld fs 0
+            let pd := slotPd slots i
+            let dataPd := pdB [bFalse, undefB, bTrue, bFalse, bFalse, undefB, bFalse, undefB, bFalse, bFalse, bTrue, bFalse]
+            let accPd := pdB [bFalse, undefB, bFalse, bFalse, bFalse, undefB, bFalse, undefB, bFalse, bFalse, bTrue, bFalse]
+            resCase (callN "js.heap.defineOwn" [id, key, iteB (bor (pdField pd 4) (pdField pd 6)) accPd dataPd, h]) fun _ h2 =>
+              callN "js.heap.freezeGo" [id, iadd i (il 1), h2])])
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- `Object.freeze(v)`: a plain object or an array is made non-extensible and all its own properties non-configurable (and the
+data ones non-writable); any other value is itself. Answers the value and the heap. -/
+def freezeDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    refCase v (fun id =>
+      resB v (callN "js.heap.freezeGo" [id, il 0, callN "js.heap.preventExtensions" [id, h]]))
+      (resB v h))
 
 /-- `[[Delete]]` (ordinary). -/
 def deleteDef : DefDecl :=
@@ -535,6 +577,26 @@ def allocObjectDef : DefDecl :=
 /-- The heap with one more empty array (the array literal `[]`). -/
 def allocArrayDef : DefDecl :=
   def1 heapTy heapTy fun h => caseB h [(1, fun fs => heapB (arrPushB objTy (fld fs 0) emptyArrayObject))]
+
+/-- The descriptor of an object literal's getter (enumerable, configurable): the get half only; a setter of the same name
+is defined by its own descriptor, which leaves the get half as it is. -/
+def literalGetterPd (g : B) : B := pdB [bFalse, undefB, bFalse, bFalse, bTrue, g, bFalse, undefB, bTrue, bTrue, bTrue, bTrue]
+
+/-- The descriptor of an object literal's setter (enumerable, configurable): the set half only. -/
+def literalSetterPd (s : B) : B := pdB [bFalse, undefB, bFalse, bFalse, bFalse, undefB, bTrue, s, bTrue, bTrue, bTrue, bTrue]
+
+/-- A getter of an object literal, defined on the literal at `r` (`CreateDataProperty`-style: it replaces a property of the
+same name). -/
+def initGetterDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key g h =>
+    refCase r (fun id => resCase (callN "js.heap.defineOwn" [id, key, literalGetterPd g, h]) fun _ h2 => h2)
+      (failB heapTy "js.refused.internal-literal"))
+
+/-- A setter of an object literal (see `initGetterDef`). -/
+def initSetterDef : DefDecl :=
+  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key f h =>
+    refCase r (fun id => resCase (callN "js.heap.defineOwn" [id, key, literalSetterPd f, h]) fun _ h2 => h2)
+      (failB heapTy "js.refused.internal-literal"))
 
 /-- `CreateDataProperty` of a property of a fresh literal (it cannot fail on an extensible object); the new heap. -/
 def initPropDef : DefDecl :=
@@ -800,13 +862,20 @@ def demoteDef : DefDecl :=
             iteB (ieq cls (il 1))
               (arrVB (callN "js.heap.demoteElems" [v, il 0, ftoIntB (call2 "js.heap.iterLen" v h), h, d, arrEmptyB vTy]))
               (iteB (ieq cls (il 0))
+                -- an enumerable accessor (a getter or a setter of an object literal) has no value to demote: named refusal
+                (letB (arrFoldB slotTy .int (slotsOf (objAt id h)) (il 0)
+                    (lam2 .int slotTy .int fun n s =>
+                      caseB s [(2, fun fs =>
+                        withPd (fld fs 1) fun ps =>
+                          iteB (band (fld ps 8) (band (fld ps 9) (bor (fld ps 4) (fld ps 6)))) (iadd n (il 1)) n)])) fun nAcc =>
+                iteB (ilt (il 0) nAcc) (failB vTy "js.refused.accessor-value")
                 (recVB (arrFoldB slotTy (.array propTy) (slotsOf (objAt id h)) (arrEmptyB propTy)
                   (lam2 (.array propTy) slotTy (.array propTy) fun acc s =>
                     caseB s [(2, fun fs =>
                       withPd (fld fs 1) fun ps =>
                         iteB (band (fld ps 8) (band (fld ps 9) (fld ps 0)))
                           (arrPushB propTy acc (propB (fld fs 0) (callN "js.heap.demote" [fld ps 1, h, isub d (il 1)])))
-                          acc)])))
+                          acc)]))))
                 (iteB (ieq cls (il 3))
                   -- a `Set` (class 3) as a set value of its present elements (the entry list of `JsCollections`)
                   (setVB (arrFoldB slotTy (.array vTy) (slotsOf (objAt id h)) (arrEmptyB vTy)
@@ -1024,7 +1093,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
     ("js.heap.getPrototypeOf", getPrototypeOfDef), ("js.heap.protoHas", protoHasDef),
-    ("js.heap.setPrototypeOf", setPrototypeOfDef), ("js.heap.preventExtensions", preventExtensionsDef), ("js.heap.getOwn", getOwnDef),
+    ("js.heap.setPrototypeOf", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensions", preventExtensionsDef), ("js.heap.getOwn", getOwnDef),
     ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),
     ("js.heap.arrLength", arrLengthDef), ("js.heap.maxIndex", maxIndexDef), ("js.heap.arrTrim", arrTrimDef),
     ("js.heap.arrSetLen2", arrSetLen2Def), ("js.heap.arrSetLength", arrSetLengthDef),
@@ -1034,7 +1103,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.set", setDef), ("js.heap.put", putDef), ("js.heap.delete", deleteDef),
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
-    ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
+    ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
     ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 

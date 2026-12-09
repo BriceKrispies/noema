@@ -1,0 +1,16 @@
+c01	src/chars.ts:fromOne	num:4050400000000000
+c02	src/chars.ts:fromOne	num:40f0041000000000
+c03	src/chars.ts:fromOne	num:bff0000000000000
+c04	src/chars.ts:fromOne	num:3fe0000000000000
+c05	src/chars.ts:fromOne	num:7ff8000000000000
+c06	src/chars.ts:fromOne	num:7ff0000000000000
+c07	src/chars.ts:fromOne	num:41f0000004200000
+c08	src/chars.ts:fromOne	num:c0eff7e000000000
+c09	src/chars.ts:fromOne	num:4415af1d78b58c40
+c10	src/chars.ts:fromTwo	num:4050400000000000	num:40f0041000000000
+c11	src/chars.ts:fromTwo	num:bff0000000000000	num:0000000000000000
+c12	src/chars.ts:fromNone
+c13	src/chars.ts:isArr	arr:[]
+c14	src/chars.ts:isArr	arr:[num:3ff0000000000000]
+c15	src/chars.ts:isStrArg	str:0061
+c16	src/chars.ts:isNumArg	num:3ff0000000000000

@@ -1,0 +1,7 @@
+m01	src/members.ts:getterValue	num:4008000000000000
+m02	src/members.ts:getterValue	num:0000000000000000
+m03	src/members.ts:methodTwice	num:4008000000000000
+m04	src/members.ts:methodTwice	num:c014000000000000
+m05	src/members.ts:methodCaptures	num:3ff0000000000000	num:4000000000000000
+m06	src/members.ts:dataAndMethod	num:4000000000000000
+m07	src/members.ts:setterOnly	num:4008000000000000

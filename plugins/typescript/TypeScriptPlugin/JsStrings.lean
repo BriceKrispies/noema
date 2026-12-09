@@ -1,6 +1,7 @@
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLibStd
+import TypeScriptPlugin.JsBitwise
 /-!
 # String methods and string iteration as modelled builtins (WG-6624)
 
@@ -125,9 +126,14 @@ def replaceAllFrom : DefDecl :=
 def replaceAllStr : DefDecl :=
   def3 .bytes .bytes .bytes .bytes fun s p r => callL "js.lib.replaceAllFrom" [s, p, r, il 0]
 
+/-- `String.fromCharCode(x)` for one argument already converted to a binary64 value: the one-unit string of
+`ToUint16(x)` (`ToUint32` reduced modulo 2^16; zero for NaN and the infinities). -/
+def fromCharCode1 : DefDecl :=
+  def1 .f64 .bytes fun x => unitStr (primB .intMod [JsBitwise.toU32Int x, litB (.int 65536)])
+
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.strCodePointsFrom", strCodePointsFrom), ("js.lib.strCodePoints", strCodePoints),
+  [ ("js.lib.fromCharCode1", fromCharCode1), ("js.lib.strCodePointsFrom", strCodePointsFrom), ("js.lib.strCodePoints", strCodePoints),
     ("js.lib.codePointAtStr", codePointAtStr), ("js.lib.trimStartStr", trimStartStr),
     ("js.lib.trimEndStr", trimEndStr), ("js.lib.strRepeat", strRepeat),
     ("js.lib.posClamp", posClamp), ("js.lib.substring", substringStr), ("js.lib.indexOfFrom", indexOfFromStr),
