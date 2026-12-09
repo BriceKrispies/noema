@@ -9,6 +9,7 @@ import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsCollections
+import TypeScriptPlugin.JsSymbols
 import TypeScriptPlugin.JsClasses
 import TypeScriptPlugin.JsRegex
 import TypeScriptPlugin.Census
@@ -767,6 +768,10 @@ def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<"
 
+/-- The ambient `Symbol` (not shadowed by a local). -/
+def isSymbolIdent (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
+  n.kind == "Identifier" && n.sym != 0 && (lookupVar env n.sym).isNone && isAmbient c.t n && c.t.symName n.sym == "Symbol"
+
 /-- The kind of collection the checker types a node as: `3` for a `Set`, `4` for a `Map` (the classes of `JsCollections`). -/
 def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
   match t.typeOf? o with
@@ -817,7 +822,11 @@ def needsHeapCollection (c : Ctx) (id : Nat) : Bool :=
     | "CallExpression" =>
       match c.t.children n.id with
       | callee :: args =>
-        -- a collection handed to a call may be changed by the callee, which needs it on the heap
+        -- a symbol is a heap object; a collection handed to a call may be changed by the callee, which needs it on the heap
+        isSymbolIdent c [] callee ||
+        (callee.kind == "PropertyAccessExpression" && (match c.t.children callee.id with
+          | [o, m] => isSymbolIdent c [] o && c.t.nameOf m == "for"
+          | _ => false)) ||
         args.any (fun a => (collKind c a).isSome) ||
         (callee.kind == "PropertyAccessExpression" &&
           (match c.t.children callee.id with
@@ -900,10 +909,12 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | callee :: _ =>
       if callee.kind == "SuperKeyword" then true
       else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then true
+      else if isSymbolIdent c env callee then true
       else if callee.kind == "PropertyAccessExpression" then
         match t.children callee.id with
         | [o, m] =>
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
+            (isSymbolIdent c env o && t.nameOf m == "for") ||
             ((collKind c o).isSome && collMethods.contains (t.nameOf m)) ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o) | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
@@ -1026,6 +1037,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | callee :: _ =>
     if callee.kind == "SuperKeyword" then false
     else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then c.pure
+    else if isSymbolIdent c env callee then false
     else if callee.kind == "PropertyAccessExpression" then
       match t.children callee.id with
       | [o, m] =>
@@ -1033,6 +1045,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | none => true
         | some key =>
           if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome then false
+          else if isSymbolIdent c env o && key == "for" then false
           else if (collKind c o).isSome && collMethods.contains key then false
           else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
           else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
@@ -1567,7 +1580,8 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
           match valueKids t id with
           | [a] =>
             let (ae, ash) ← expr fuel c env a.id
-            return (libApp1 "js.lib.typeOf" (toVal ae ash), .str)
+            if c.heap then return (libApp2 "js.heap.typeOfH" (toVal ae ash) (← heapVar env), .str)
+            else return (libApp1 "js.lib.typeOf" (toVal ae ash), .str)
           | _ => refuse "js.refused.type-of-expression" id
         | "VoidExpression" =>
           match valueKids t id with
@@ -1891,6 +1905,10 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
             | "Proxy", _ => refuse "js.refused.proxy" n.id
             | _, _ => refuse "js.refused.new-expression" n.id
           else if (classOfIdent c env callee).isSome then refuse "js.refused.new-position" n.id
+          else if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone &&
+              ((declOf c callee).any (·.kind == "FunctionDeclaration")) then
+            -- an ordinary function used as a constructor: its prototype object and its `this` are not modelled
+            refuse "js.refused.new-constructor-function" n.id
           else refuse "js.refused.new-expression" n.id
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
@@ -3235,7 +3253,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
               effExpr fuel c env a.id s fun env1 => do
                 let v ← slotE env1 s id
                 let body ← k ((dest, Sh.val) :: env1)
-                return .letE (strV (libApp1 "js.lib.typeOf" v)) body
+                if c.heap then return .letE (strV (libApp2 "js.heap.typeOfH" v (← heapVar env1))) body
+                else return .letE (strV (libApp1 "js.lib.typeOf" v)) body
             | _ => refuse "js.refused.type-of-expression" id
           | "PrefixUnaryExpression" =>
             match valueKids t id with
@@ -3510,6 +3529,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                     let hv ← heapVar envA
                     finishCall envA (appChain (.ref (defId mem.construct) []) ([thisE] ++ padArgs es (paramCount t mem.node) ++ [hv]))
                 | none => refuse "js.refused.super-member" n.id
+              else if isSymbolIdent c env o then
+                if key != "for" || args.length != 1 then refuse "js.refused.builtin-symbol" n.id
+                else
+                  effList fuel c env pairs fun envA => do
+                    let es ← syms.mapM fun s => slotE envA s n.id
+                    let hv ← heapVar envA
+                    finishCall envA (libApp2 "js.heap.symFor" (es.headD undefV) hv)
               else
                 match classOfIdent c env o with
                 | some cls =>
@@ -3580,6 +3606,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                       if mayThrowRead c env callee then checkedRead c envO (← slotE envO osym n.id) key n.id guarded
                       else guarded envO
             | _ => refuse "js.refused.call-expression" n.id
+          else if isSymbolIdent c env callee then
+            if args.length > 1 then refuse "js.refused.builtin-symbol" n.id
+            else
+              effList fuel c env pairs fun envA => do
+                let es ← syms.mapM fun s => slotE envA s n.id
+                let hv ← heapVar envA
+                finishCall envA (libApp2 "js.heap.symNew" (es.headD undefV) hv)
           else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -4136,7 +4169,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsCollections.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -4154,7 +4187,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 
