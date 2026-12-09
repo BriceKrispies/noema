@@ -170,7 +170,7 @@ def memberConstructs (tb : JsClasses.Table) : List Construct :=
 /-- The closures of the program (arrow functions and function expressions) as constructs: each is lifted to a definition
 taking its captured values, its parameters and the heap, and called through `js.heap.invoke`. -/
 def closureConstructs (t : Tree) : List Construct :=
-  t.nodes.toList.filterMap fun n => if isClosureNode n then some ({ key := closureKey n, node := n } : Construct) else none
+  t.nodes.toList.filterMap fun n => if isClosureT t n then some ({ key := closureKey n, node := n } : Construct) else none
 
 /-- The place of a piece of module evaluation in the evaluation order: the rank of its module and its offset. -/
 def pieceKeyOf (t : Tree) (n : NodeRec) : Option (Nat × Nat) :=
@@ -201,6 +201,12 @@ def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × F
       | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
   | "VariableDeclaration" => translateCellInit { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
+    if isObjMember t cn.node then
+      -- a method or an accessor of an object literal: a closure of the literal
+      match (translateClosure { c with heap := true } cn.node).run {} with
+      | .ok (d, fl) => if fl.host then .error ⟨"js.refused.closure-host-effect", cn.node.id⟩ else .ok (d, fl)
+      | .error e => .error e
+    else
     if moduleStmtKinds.contains k && (t.node? cn.node.parent).any (·.kind == "SourceFile") then
       translateModuleStmt { c with pieceKey := pieceKeyOf t cn.node } cn.node
     else
@@ -501,7 +507,7 @@ def run (t : Tree) : Run :=
       (ds.length - (if isHeap then 1 else 0), isHeap)
     let cl : List (Nat × Except String (DefId × Nat × Nat)) :=
       rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
-        if isClosureNode p.1.node then
+        if isClosureT t p.1.node then
           some (p.1.node.id, (outcomeOf p.1.key).map fun (d, n) => (d, n, 0))
         else if p.1.node.kind == "FunctionDeclaration" then
           -- a function of the program used as a value: a function object holding its declaration's node
@@ -652,7 +658,7 @@ def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
   let owners : Std.HashMap Nat Verdict :=
     r.constRows.foldl (fun (m : Std.HashMap Nat Verdict) (p : NodeRec × Except Refusal Unit) => m.insert p.1.id (outcome t p.2))
       (r.rows.foldl (fun (m : Std.HashMap Nat Verdict) (p : Construct × Except Refusal DefDecl) =>
-        if isClosureNode p.1.node then m else m.insert p.1.node.id (outcome t p.2)) {})
+        if isClosureT t p.1.node then m else m.insert p.1.node.id (outcome t p.2)) {})
   t.nodes.foldl (fun (m : Std.HashMap Nat Verdict) (n : NodeRec) =>
     let parentKind := ((t.node? n.parent).map (·.kind)).getD ""
     let v : Verdict :=
@@ -672,14 +678,14 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let nodeLines := (countsSorted refusedNames).map fun (p : String × Nat) => s!"NAME {p.2} {p.1}"
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
   let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) =>
-    match p.2 with | .ok _ => none | .error e => if isClosureNode p.1.node then none else some (e.name))
+    match p.2 with | .ok _ => none | .error e => if isClosureT t p.1.node then none else some (e.name))
   let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
   let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
   let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
     (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length
   let fns := rows.filter isFn
   let clss := rows.filter isCls
-  let isClo (p : Construct × Except Refusal DefDecl) : Bool := isClosureNode p.1.node
+  let isClo (p : Construct × Except Refusal DefDecl) : Bool := isClosureT t p.1.node
   let isIni (p : Construct × Except Refusal DefDecl) : Bool := isInitNode p.1.node
   let mems := rows.filter fun p => !isFn p && !isCls p && !isClo p && !isIni p
   let inis := rows.filter isIni
