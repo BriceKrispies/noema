@@ -28,3 +28,14 @@ i27	src/iter.ts:errorKinds	num:3ff0000000000000
 i28	src/iter.ts:errorKinds	num:4000000000000000
 i29	src/iter.ts:nullRead	null
 i30	src/iter.ts:nullRead	rec:{0078=num:4000000000000000}
+i31	src/iter.ts:userReturnInLoop	num:4014000000000000	num:4000000000000000
+i32	src/iter.ts:userReturnInLoop	num:4014000000000000	num:4024000000000000
+i33	src/iter.ts:userThrowInLoop	num:4014000000000000
+i34	src/iter.ts:userThrowInLoop	num:3ff0000000000000
+i35	src/iter.ts:generatorReturnInLoop	undef
+i36	src/iter.ts:returnSkipsCatch	undef
+i37	src/iter.ts:generatorMethodThis	num:3ff0000000000000	num:4000000000000000
+i38	src/iter.ts:destructureRest	num:4014000000000000
+i39	src/iter.ts:destructureRest	num:0000000000000000
+i40	src/iter.ts:yieldInExpressions	undef
+i41	src/iter.ts:errorGrandchild	undef
