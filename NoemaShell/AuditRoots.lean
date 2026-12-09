@@ -1,4 +1,5 @@
 import Noema
+import Noema.Lib.Num.Vectors
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import NoemaShell.GitDir
@@ -123,6 +124,7 @@ import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsHeapVectors
+import TypeScriptPlugin.JsNumVectors
 import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
