@@ -2005,7 +2005,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               done (libApp2 "js.heap.sameValue" (toVal ae ash) (toVal be bsh)) .bool
           | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
-        else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
           let rx ← regexOf c o
           match name, args with
