@@ -2217,16 +2217,22 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
                     let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
                     let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
                     let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
-                    let cond := fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai))
+                    let cond ← if c.heap then do
+                      let hv ← heapVar envL
+                      pure (fCmp .lt (.var xi) (libApp2 "js.heap.iterLen" (.var ai) hv))
+                    else pure (fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai)))
                     let envB : Env := (nm.sym, Sh.val) :: envL
                     let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
-                    let elem := libApp2 "js.lib.arrAt" (.var ai) (.var xi)
+                    let elem ← if c.heap then do
+                      let hv ← heapVar envL
+                      pure (libApp3 "js.heap.iterAt" (.var ai) (.var xi) hv)
+                    else pure (libApp2 "js.lib.arrAt" (.var ai) (.var xi))
                     let exit ← jumpTo envL ej [] s.id
                     return .ite cond (.letE elem bodyInner) exit)
                   let envL0 : Env := (lsym, Sh.val) :: envA
                   let entry ← jumpTo envL0 lj [] s.id
                   let _ := cndSyntheticId
-                  return .letE (libApp1 "js.lib.iterArr" (toVal ie ish))
+                  return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
                     (.letE fZero (.letE efn (.letE lfn entry)))
               | _ => refuse "js.refused.for-of-shape" s.id
             | _ => refuse "js.refused.for-of-shape" s.id
@@ -2786,9 +2792,33 @@ def needsHeapIdentity (t : Tree) (id : Nat) : Bool :=
       | [] => false
     | _ => false
 
+/-- Whether an identifier node names an object (the checker types it as possibly one). -/
+def objectName (t : Tree) (n : NodeRec) : Bool := n.kind == "Identifier" && t.mayBeObject n
+
+/-- Whether a function body changes an object in place (`push`, a property or element write) that another name can see:
+the object is a parameter (the caller holds it), or some object-typed name is copied to another binding, stored into a
+literal, or passed to a call. A mutation observable through another name needs identity, so the function threads the heap. -/
+def needsHeapAlias (t : Tree) (id : Nat) : Bool :=
+  let roots := (mutatedInPlace t id).filter fun r => t.mayBeObject r
+  if roots.isEmpty then false
+  else
+    let params := (descendants t id).filter fun n => n.kind == "Parameter"
+    let isParam := roots.any fun r => params.any fun p =>
+      match t.children p.id with | nm :: _ => nm.kind == "Identifier" && nm.sym == r.sym | [] => false
+    isParam || (descendants t id).any fun n =>
+      let ks := t.children n.id
+      match n.kind with
+      | "VariableDeclaration" => (match ks with | [_, i] => objectName t i | _ => false)
+      | "BinaryExpression" => (match ks with | [_, op, r] => op.kind == "EqualsToken" && objectName t r | _ => false)
+      | "CallExpression" | "NewExpression" => (ks.drop 1).any (objectName t)
+      | "ArrayLiteralExpression" => ks.any (objectName t)
+      | "PropertyAssignment" => (match ks with | [_, v] => objectName t v | _ => false)
+      | "ShorthandPropertyAssignment" => true
+      | _ => false
+
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || touchesClasses c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || touchesClasses c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
