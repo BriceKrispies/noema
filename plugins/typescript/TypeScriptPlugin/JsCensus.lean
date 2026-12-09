@@ -104,6 +104,8 @@ def constructs (t : Tree) : List Construct :=
   t.nodes.toList.filterMap fun n =>
     -- an overload signature of a function that has an implementation is not a construct of its own
     if n.kind == "FunctionDeclaration" && !t.hasBody n && (t.implOf n).id != n.id then none
+    -- an ambient declaration (`declare`, a declaration file) declares a binding of the host (WG-6643), not a construct
+    else if (n.kind == "FunctionDeclaration" || n.kind == "ClassDeclaration") && JsClasses.isAmbient t n then none
     else if n.kind == "FunctionDeclaration" || n.kind == "ClassDeclaration" then
       match fnKey? t n with
       | some key => some ⟨key, n⟩
@@ -535,7 +537,10 @@ def run (t : Tree) : Run :=
         else none) ++
       (cr.filterMap fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
         match p.2.2 with
-        | .error _ => if cellDs.any (·.1.id == p.1.id) then none else some (rank p.1.file, p.1.start, p.1.file, none)
+        | .error _ =>
+          -- an ambient declaration is a binding of the host (WG-6643): nothing of it is evaluated
+          if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
+          else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
     if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty then []
     else
