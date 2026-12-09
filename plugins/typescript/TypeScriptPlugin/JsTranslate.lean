@@ -1258,7 +1258,17 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
             else
               let (le, lsh) ← expr fuel c env l.id
               let (re, rsh) ← expr fuel c env r.id
-              binary op.kind le lsh re rsh id
+              -- a relation reads an object through `ToPrimitive`: a reference is read as the value it denotes
+              let rel := ["LessThanToken", "GreaterThanToken", "LessThanEqualsToken", "GreaterThanEqualsToken"].contains op.kind
+              let rd (e : Expr) (sh : Sh) (x : NodeRec) : TM Expr :=
+                if rel && (c.heap || c.readHeap) && t.mayBeObject x then
+                  do pure (libApp3 "js.heap.demote" (toVal e sh) (← heapVar env) (intLit 16))
+                else pure e
+              let le' ← rd le lsh l
+              let re' ← rd re rsh r
+              let lsh' := if rel && (c.heap || c.readHeap) && t.mayBeObject l then Sh.val else lsh
+              let rsh' := if rel && (c.heap || c.readHeap) && t.mayBeObject r then Sh.val else rsh
+              binary op.kind le' lsh' re' rsh' id
           | _ => refuse "js.refused.binary-shape" id
         | "ConditionalExpression" =>
           match valueKids t id with

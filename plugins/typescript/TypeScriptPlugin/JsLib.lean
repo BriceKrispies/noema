@@ -127,7 +127,12 @@ def toNumberBody : Expr :=
       , fZero                                                 -- null
       , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
       , .var 0                                                -- num x
-      , .app (.ref "js.lib.strToNum" []) (.var 0) ]           -- str s (`js.lib.strToNum`: exact on its domain)
+      , .app (.ref "js.lib.strToNum" []) (.var 0)             -- str s (`js.lib.strToNum`: exact on its domain)
+      -- an array: `ToPrimitive` is its `join(",")`; a record and a set: "[object Object]", "[object Set]" (NaN)
+      , .app (.ref "js.lib.strToNum" [])
+          (.app (.app (.ref "js.lib.arrJoin" []) (.con valueId [] 5 [.var 0])) (.lit (.bytes (ByteArray.mk #[44, 0]))))
+      , fNaN
+      , fNaN ]
       (.fail .f64 "js.refused.object-to-number"))
 
 /-- `ToBoolean` on a binary64 value held at index 0: false for `+0`, `-0` and NaN. -/

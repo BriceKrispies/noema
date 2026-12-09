@@ -95,6 +95,7 @@ def Tree.mayBeObject (t : Tree) (n : NodeRec) : Bool :=
   | none => false
   | some ty =>
     if ty.flags &&& (32 ||| 1024) != 0 then false   -- an enum or an enum member
+    else if ty.flags &&& 3 != 0 then true          -- any or unknown: may be an object
     else if ty.flags &&& (524288 ||| 2097152 ||| 262144 ||| 67108864) != 0 then true
     else if ty.flags &&& 1048576 != 0 then
       let prims := ["number", "string", "boolean", "true", "false", "null", "undefined", "bigint", "void"]
