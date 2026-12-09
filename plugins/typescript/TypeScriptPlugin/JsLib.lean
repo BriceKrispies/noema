@@ -128,7 +128,7 @@ def truthyValBody : Expr :=
     , boolLit false
     , .var 0
     , .app (.ref "js.lib.truthyNum" []) (.var 0)
-    , .fail .bool "js.refused.string-truthiness" ]
+    , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] ]   -- str s: non-empty (s is UTF-16LE)
 
 /-- The definition `fn dom [] cod body` of a one-argument library function. -/
 def unaryDef (dom cod : Ty) (body : Expr) : DefDecl :=

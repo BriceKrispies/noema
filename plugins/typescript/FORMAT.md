@@ -86,7 +86,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `prototype-property` | a name on `Object.prototype` or a string or array builtin used as data |
 | `rest-parameter`, `rest-pattern`, `spread-element`, `spread-assignment` | rest and spread beyond arrays and records of values |
 | `computed-property-name`, `object-key` | object keys beyond names and canonical indexes |
-| `exclamation-token`, `increment`, `loose-equality`, `string-compare` | operators beyond the models (`!` definite assignment, `x++` in an expression, `==` beyond `== null`, `<` on strings) |
+| `exclamation-token`, `increment`, `loose-equality` | operators beyond the models (`!` definite assignment, `x++` in an expression, `==` beyond `== null`) |
 | `promise-interleave` | `Promise.all` and other interleavings of promise jobs (only the sequential `await` is modelled) |
 | `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
@@ -128,3 +128,21 @@ answers for the translated functions of `corpus/web` and for the library models.
 program with the pinned `tsc.js -p tsconfig --outDir DIST` (the emit has no source maps, so its hashes differ from
 `web-build.sha256`), put `{"type":"module"}` in `DIST/package.json`, and run under the sandbox launcher
 `node driver.mjs call DIST cases.tsv`; the reference side is `noema-ts js-agree EXPORT corpus/web cases.tsv expected.tsv`.
+
+## Round 1 correctness fixes (WG-6624)
+
+Three translated functions gave wrong answers before this change. Each is now exact, and each is pinned by a negative
+fixture: a recorded Node case that the previous translation disagreed with (the adversarial projects' cases, which
+the coordinator's `ts-coverage` runs check):
+
+* relational comparison of strings (`<`, `<=`, `>`, `>=`): `IsLessThan` (ECMA-262 7.2.13), strings by UTF-16 code
+  units, other pairs by `ToNumber` (`TypeScriptPlugin.JsCompare`, `js.lib.ltV`, `js.lib.leV`). Previously a string pair
+  went through `ToNumber` and compared as NaN, so `'a' < 'b'` was false. Fixtures: `r1-a` `a0171`, `a0172`, `a0174`.
+* elisions in array patterns (`const [, second] = xs`): an `OmittedExpression` occupies an index and binds nothing.
+  Previously the holes were dropped, so the first element was bound. Fixtures: `r1-a` `a0280`, `a0281`, `a0283`.
+* overloads: the signatures of an overloaded function are not constructs; a call or reference resolves to the
+  implementation (the declaration with a body, `TypeScriptPlugin.Tree.implOf`). Previously the first declaration,
+  a signature, was the callee and was refused as `js.refused.overload`. Fixtures: `r1-b` `b0086`, `b0087`.
+
+String truthiness is exact: a string value is true when it has at least one code unit (`js.lib.truthyVal`). The former
+refusal `js.refused.string-truthiness` no longer exists.
