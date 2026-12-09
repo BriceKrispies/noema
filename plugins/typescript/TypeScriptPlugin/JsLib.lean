@@ -110,15 +110,25 @@ def roundBody : Expr :=
 def ceilBody : Expr :=
   fNeg (.app (.ref "js.lib.floor" []) (fNeg (.var 0)))
 
+/-- The alternatives of a `case` on a `js.Value`: one per constructor, in constructor order (`valueDecl`). The given
+alternatives cover constructors `0` up to their count; every later constructor takes `dflt`, which ignores its fields. A
+`case` with fewer alternatives than constructors is a runtime stuck state (`case on a non-constructor` or `missing case
+alternative`), so every case on `js.Value` in this file is built with this function. -/
+def valueAlts (first : List Expr) (dflt : Expr) : List Expr :=
+  first ++ List.replicate (valueDecl.ctors.length - first.length) dflt
+
 /-- `ToNumber` on a `js.Value` held at index 0. The alternatives bind their fields first (`Noema.Machine`, `caseAlts`:
-the fields of an alternative are pushed in reverse, so the last field is index 0). -/
+the fields of an alternative are pushed in reverse, so the last field is index 0). Objects (constructors 5 to 13) are
+refused by name: their `ToNumber` goes through `ToPrimitive` first, which the translation does not reach here. -/
 def toNumberBody : Expr :=
   .case (.var 0)
-    [ fNaN                                                  -- undef
-    , fZero                                                 -- null
-    , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
-    , .var 0                                                -- num x
-    , .app (.ref "js.lib.strToNum" []) (.var 0) ]             -- str s (`js.lib.strToNum`: exact on its domain)
+    (valueAlts
+      [ fNaN                                                  -- undef
+      , fZero                                                 -- null
+      , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
+      , .var 0                                                -- num x
+      , .app (.ref "js.lib.strToNum" []) (.var 0) ]           -- str s (`js.lib.strToNum`: exact on its domain)
+      (.fail .f64 "js.refused.object-to-number"))
 
 /-- `ToBoolean` on a binary64 value held at index 0: false for `+0`, `-0` and NaN. -/
 def truthyNumBody : Expr :=
@@ -127,11 +137,13 @@ def truthyNumBody : Expr :=
 /-- `ToBoolean` on a `js.Value` held at index 0. -/
 def truthyValBody : Expr :=
   .case (.var 0)
-    [ boolLit false
-    , boolLit false
-    , .var 0
-    , .app (.ref "js.lib.truthyNum" []) (.var 0)
-    , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] ]   -- str s: non-empty (s is UTF-16LE)
+    (valueAlts
+      [ boolLit false
+      , boolLit false
+      , .var 0
+      , .app (.ref "js.lib.truthyNum" []) (.var 0)
+      , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] ]   -- str s: non-empty (UTF-16LE)
+      (.fail .bool "js.refused.object-truthiness"))
 
 /-- The definition `fn dom [] cod body` of a one-argument library function. -/
 def unaryDef (dom cod : Ty) (body : Expr) : DefDecl :=

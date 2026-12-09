@@ -140,7 +140,7 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
 /-- A function as the translation sees it from a call: assumed pure until a round says otherwise. -/
 def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
   { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
-    throws := fl.throws, host := fl.host, heap := fl.heap }
+    throws := fl.throws, host := fl.host, heap := fl.heap, restParam := hasRestParam t f }
 
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
