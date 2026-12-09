@@ -360,9 +360,24 @@ def run (t : Tree) : Run :=
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node)
       | some (_, .error e) => .error e.name
       | none => .error "js.refused.not-callable"
-    let cl : List (Nat × Except String (DefId × Nat)) :=
+    -- the number of parameters of a definition, whether it threads the heap
+    let shapeOf (d : DefDecl) : Nat × Bool :=
+      let rec doms : Ty → List Ty
+        | .arrow p _ r => p :: doms r
+        | _ => []
+      let ds := doms d.ty
+      let isHeap := ds.getLast? == some JsHeap.heapTy
+      (ds.length - (if isHeap then 1 else 0), isHeap)
+    let cl : List (Nat × Except String (DefId × Nat × Nat)) :=
       rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
-        if isClosureNode p.1.node then some (p.1.node.id, outcomeOf p.1.key) else none
+        if isClosureNode p.1.node then
+          some (p.1.node.id, (outcomeOf p.1.key).map fun (d, n) => (d, n, 0))
+        else if p.1.node.kind == "FunctionDeclaration" then
+          -- a function of the program used as a value: a function object holding its declaration's node
+          match p.2 with
+          | .ok d => let (n, isHeap) := shapeOf d; some (p.1.node.id, .ok (defId p.1.key, n, if isHeap then 1 else 2))
+          | .error e => some (p.1.node.id, .error e.name)
+        else none
     if !tb.anyUsable && cl.isEmpty then []
     else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
