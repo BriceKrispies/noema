@@ -286,3 +286,20 @@ constructor (`js.refused.new-expression`), which need the heap of `JsHeap` for i
 and `BigInt` (`js.refused.builtin-symbol`, `js.refused.builtin-big-int`, `js.refused.big-int-literal`); a class static
 block (`js.refused.class-static-block`), which runs statements at class definition; and spread arguments
 (`js.refused.spread-element`).
+
+## BigInt (WG-6635)
+
+A BigInt is the constructor `big` (number 14, last) of `js.Value`, holding the kernel integer (`TypeScriptPlugin.JsBigInt`).
+The agreement writes it as `big:<decimal>` (`driver.mjs`, `JsAgree.renderF`). Modelled: decimal literals (`123n`, the
+export records the text of a BigInt literal); `+ - * / % **` on BigInt values (division and remainder truncate toward
+zero, the remainder has the sign of the dividend, `**` needs a non-negative exponent); `<`, `<=`, `===` between BigInts
+and between a BigInt and a number (exact: the number's floor is compared with the integer, and NaN is unordered); `BigInt(n)`
+for an integer-valued number, a BigInt or a boolean; `x.toString()` with no argument; `typeof` is `"bigint"`; a BigInt is
+truthy unless it is `0n`; `String(x)` and string concatenation of a BigInt give its decimal text.
+
+Named refusals, not thrown errors: a BigInt mixed with a number in arithmetic (`js.refused.bigint-mix`, a TypeError in
+JavaScript), a zero divisor (`js.refused.bigint-division-by-zero`, a RangeError), a negative exponent
+(`js.refused.bigint-negative-exponent`), a non-integer number given to `BigInt` (`js.refused.bigint-not-integer`), a
+binary, octal or hexadecimal BigInt literal (`js.refused.big-int-literal`), and `BigInt` of a string
+(`js.refused.bigint-conversion`). Throwing a TypeError or RangeError from an operator needs the thrown completion to reach
+the operator's translation, which is the operator plumbing of WG-6634; until then the refusal is named.
