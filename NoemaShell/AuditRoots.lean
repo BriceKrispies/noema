@@ -120,6 +120,8 @@ import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
+import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
