@@ -110,6 +110,7 @@ function parseAt(s, i) {
   if (t === "null") return [null, j];
   if (t === "bool:0") return [false, j];
   if (t === "bool:1") return [true, j];
+  if (t.startsWith("big:")) return [BigInt(t.slice(4)), j];
   if (t.startsWith("num:")) return [t === "num:nan" ? NaN : bitsToNumber(t.slice(4)), j];
   if (t.startsWith("str:")) return [stringOfHex(t.slice(4)), j];
   // raw (unboxed) arguments of the library models: rf:<hex bits> | rs:<hex units> | rb:0 | rb:1
@@ -135,6 +136,7 @@ function render(v) {
   if (v === undefined) return "undef";
   if (v === null) return "null";
   if (typeof v === "boolean") return v ? "bool:1" : "bool:0";
+  if (typeof v === "bigint") return "big:" + v.toString();
   if (typeof v === "number") return Number.isNaN(v) ? "num:nan" : "num:" + numberToBits(v);
   if (typeof v === "string") return "str:" + hexOfString(v);
   if (typeof v === "function") return "hostfn:" + hexOfString(v[HOSTFN] ?? "");
