@@ -171,3 +171,11 @@ Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `
 callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
 value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
 stay): `sort`, `flat`, `splice`, `flatMap`, which are the next array models.
+
+## Functions that thread the heap (WG-6620)
+
+A translated function whose definition takes the heap as its last parameter (`js.Heap`) answers a `js.Res`: the value and
+the final heap. The agreement runs it on `js.heap.start`, with every `arr:` and `rec:` argument turned into an object of that
+heap (the nested ones first), and renders the returned value by reading references through the final heap: an ordinary object
+as `rec:{...}` (own enumerable data properties, array indices ascending then insertion order), an array as `arr:[...]`.
+The Node driver prints the same text for the same value, so the case files and the expectations keep their form.
