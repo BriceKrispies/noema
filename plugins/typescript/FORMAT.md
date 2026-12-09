@@ -332,3 +332,38 @@ JavaScript), a zero divisor (`js.refused.bigint-division-by-zero`, a RangeError)
 binary, octal or hexadecimal BigInt literal (`js.refused.big-int-literal`), and `BigInt` of a string
 (`js.refused.bigint-conversion`). Throwing a TypeError or RangeError from an operator needs the thrown completion to reach
 the operator's translation, which is the operator plumbing of WG-6634; until then the refusal is named.
+
+## Set, Map, Symbol and static class members on the heap (WG-6635)
+
+`TypeScriptPlugin.JsCollections`, `JsSymbols` and the static part of `JsClasses`. A function that uses a `Map`, or changes
+or enumerates a `Set` (`add`, `delete`, `clear`, `forEach`, `keys`, `values`, `entries`), or hands a `Set` or `Map` to a
+call, or calls `Symbol` or `Symbol.for`, threads the heap. The checker's type of the receiver (`Set<...>`, `Map<...>`,
+`ReadonlySet`, `ReadonlyMap`) tells a collection method from a class method of the same name. A set that is only built,
+tested and measured stays a set value; one handed to a function that does not thread the heap is read into a set value
+(`demote`).
+
+* A `Set` is a heap object of class 3 and a `Map` one of class 4. Its own properties are the entry list of ECMA-262
+  24.1/24.2: one slot `%e` per entry ever added, in insertion order; `delete` and `clear` mark the slot absent and keep
+  it, so the list keeps its holes. Keys are found by `SameValueZero` (`NaN` is one key; references by identity) and stored
+  with `-0` as `+0`; `size` is the number of present entries. `add`, `set`, `get`, `has`, `delete`, `clear`, `forEach`
+  (one function argument, called with value, key and the collection) and `size` are carried; `new Set(iterable)` and
+  `new Map(entries)` take an array (a reference or a value), a set value, `undefined`/`null`, or a collection of the same
+  class, anything else is the runtime refusal `js.refused.collection-source`.
+* An iteration is a position in the list read again at every step: it skips an entry deleted before it is reached and
+  visits one added meanwhile. `for (const x of s)`, `for (const x of m)` (a pair `[key, value]` held as an array value) and
+  `for (const x of c.keys() | c.values() | c.entries())` walk the list live. A spread `[...c]`, `[...c.keys()]` copies
+  the entries into an array literal (this also carries a spread of an array into an array literal on the heap). `keys()`,
+  `values()` and `entries()` are not objects: used anywhere but as the source of one of these two forms they are refused
+  as `js.refused.collection-iterator`. A destructuring pattern as the `for...of` variable is still `for-of-pattern`.
+* A `Symbol` is a heap object of class 5 whose only property is `description`; `Symbol(d)` makes a new one (identity is
+  the reference), `Symbol.for(k)` returns the registered one (the registry is a hidden property of `Object.prototype`), and
+  `typeof` of it is `"symbol"` in a function that threads the heap. As a property key (`o[sym]`) a symbol is a byte string
+  of odd length, which no string key can equal. Well-known symbols (`Symbol.iterator`, ...), `Symbol.keyFor`, `toString`
+  of a symbol and `Object.keys`/`getOwnPropertySymbols` stay refused by name.
+* A class's static fields live on a per-class object of the starting heap; each initialiser and each `static { }` block is
+  translated as a definition and run, in order, when the starting heap is built (`js.heap.start`). `Class.field` reads and
+  writes go through the heap. When one of the initialisers of a class is refused, an access to its static fields is
+  `js.refused.module-binding`. A static field is not inherited by a subclass here (`Sub.field` is refused).
+* A namespace-level `const` is a module constant, and `Ns.name` reads it.
+* `new f()` of an ordinary function is `js.refused.new-constructor-function`: the checker does not accept `new` on a
+  function declaration under `noImplicitAny` (TS7009), and `f.prototype.m = ...` is a module-level statement.
