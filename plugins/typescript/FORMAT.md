@@ -553,3 +553,9 @@ tested and measured stays a set value; one handed to a function that does not th
   it through the callees of the program; its declaration statement binds nothing (hoisting). A nested function that
   captures a variable of its function refuses by name in its body; the identity of a nested function across calls of its
   enclosing function is not modelled (each call makes a new function object in JavaScript). Fixture `local-function`.
+* `a.reduce(f)` without an initial value, with a callback of three parameters, folds over the (element, index) pairs
+  after the first element (`js.lib.arrReduce1I`); the empty array throws as before. Fixture `reduce-index-noinit`.
+* Computed method names in an object literal (`[Symbol.iterator]() {}`, `[key]() {}`) evaluate the key expression first,
+  then store the function under `ToPropertyKey` of it (fillLit, heap path). Fixture `wk-iterator-method`.
+* Fixture `cases.tsv` lines carry the arguments only; the expected answers are in `node.tsv`. A fourth field is passed
+  to the function as an argument.
