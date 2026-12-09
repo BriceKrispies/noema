@@ -53,7 +53,18 @@ def inVDef : DefDecl :=
                 (boolVB bFalse))))
       (failB vTy "js.refused.in-non-object"))
 
+/-- The object rest of a destructuring pattern (ECMA-262 14.3.3.5, `CopyDataProperties` with the excluded keys): a record
+of the properties of `src` whose keys are not in `keys` (an array of strings), in order. `src` is a record value. -/
+def recOmitDef : DefDecl :=
+  def2 vTy vTy vTy fun src keys =>
+    valueCase src
+      [ (6, 1, fun fs => arrFoldB propTy vTy (fst fs) (recVB (arrEmptyB propTy))
+          (lam2 vTy propTy vTy fun acc p =>
+            caseB p [(2, fun q =>
+              iteB (call2 "js.lib.arrIncludes" keys (strVB (fst q))) acc (call3 "js.lib.setProp" acc (fst q) (snd q)))])) ]
+      (failB vTy "js.refused.rest-source")
+
 def defs : List (DefId × DefDecl) :=
-  [ ("js.delOp.deleteV", deleteVDef), ("js.delOp.inV", inVDef), ("js.delOp.reachesArrayProto", reachesArrayProtoDef) ]
+  [ ("js.delOp.deleteV", deleteVDef), ("js.delOp.inV", inVDef), ("js.delOp.reachesArrayProto", reachesArrayProtoDef), ("js.lib.recOmit", recOmitDef) ]
 
 end TypeScriptPlugin.JsDelete
