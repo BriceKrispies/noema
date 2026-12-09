@@ -936,6 +936,20 @@ def paramCount (t : Tree) (f : NodeRec) : Nat := ((t.children f.id).filter (·.k
 def isModifierKw (k : String) : Bool :=
   ["PublicKeyword", "PrivateKeyword", "ProtectedKeyword", "ReadonlyKeyword", "OverrideKeyword"].contains k
 
+/-- The symbol the uses of a parameter have. A parameter property (`constructor(public base: number)`) is declared by one
+name node but two symbols: the checker gives the name node the property, and the uses in the body the parameter. -/
+def useSymOfParam (t : Tree) (p : NodeRec) (nm : NodeRec) : Nat :=
+  if !(t.children p.id).any (fun x => isModifierKw x.kind) then nm.sym
+  else
+    let name := t.symName nm.sym
+    match (descendants t p.parent).find? fun d =>
+        d.kind == "Identifier" && d.sym != nm.sym && d.sym != 0 && t.symName d.sym == name &&
+          (match t.syms[d.sym - 1]? with
+           | some s => s.declFile == p.file && p.start ≤ s.declPos && s.declPos < p.stop
+           | none => false) with
+    | some d => d.sym
+    | none => nm.sym
+
 /-- One step of the initialisation of an instance: a parameter property or a field. -/
 inductive FStep where
   | param (key : String) (sym : Nat)
@@ -3017,7 +3031,7 @@ def fieldInitK (fuel : Nat) (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (k
             ((t.children ct.id).filter (·.kind == "Parameter")).filterMap fun p =>
               if (t.children p.id).any (fun x => isModifierKw x.kind) then
                 match (t.children p.id).find? (·.kind == "Identifier") with
-                | some nm => if nm.sym == 0 then none else some (FStep.param (t.symName nm.sym) nm.sym)
+                | some nm => if nm.sym == 0 then none else some (FStep.param (t.symName nm.sym) (useSymOfParam t p nm))
                 | none => none
               else none
           | none => []
@@ -3077,7 +3091,7 @@ def paramSym (t : Tree) (p : NodeRec) : TM Nat :=
   match valueKids t p.id |>.filter (fun x => (!x.kind.endsWith "Token" || x.kind == "DotDotDotToken") && !isModifierKw x.kind) with
   | nm :: _ =>
     if nm.kind == "DotDotDotToken" then refuse "js.refused.rest-parameter" p.id
-    else if nm.kind == "Identifier" && nm.sym != 0 then pure nm.sym
+    else if nm.kind == "Identifier" && nm.sym != 0 then pure (useSymOfParam t p nm)
     else if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then pure (6000000 + p.id)
     else refuse "js.refused.parameter-shape" p.id
   | [] => refuse "js.refused.parameter-shape" p.id
