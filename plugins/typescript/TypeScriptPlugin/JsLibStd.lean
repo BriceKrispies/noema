@@ -3,6 +3,7 @@ import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsNumStr
 import TypeScriptPlugin.JsBitwise
+import TypeScriptPlugin.JsBigInt
 /-!
 # The JavaScript library models (WG-6576)
 
@@ -95,12 +96,12 @@ def unitStr (u : B) : B :=
 /-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
 its field count and body; the listed bodies take the fields. -/
 def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 14).map fun k =>
+  caseB scrut ((List.range 15).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
     | none =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => dflt))
@@ -340,9 +341,9 @@ def strTrim : DefDecl :=
 /-- The constructor number of a value. -/
 def tagDef : DefDecl :=
   def1 vTy .int fun v =>
-    caseB v ((List.range 14).map fun k =>
+    caseB v ((List.range 15).map fun k =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => il (Int.ofNat k)))
@@ -361,6 +362,7 @@ def toStr : DefDecl :=
         (5, 1, fun _ => call2 "js.lib.arrJoin" v (strLit ",")),
         (6, 1, fun _ => strLit "[object Object]"),
         (7, 1, fun _ => strLit "[object Set]"),
+        (14, 1, fun f => call1 "js.lib.bigToStr" (fst f)),
         (8, 2, fun f =>
           iteB (ieq (ulen (fst f)) (il 0)) ((snd f))
             (iteB (ieq (ulen ((snd f))) (il 0)) (fst f)
@@ -387,9 +389,11 @@ def plusV : DefDecl :=
     letB (call1 "js.lib.toPrim" b0) fun b =>
     iteB (bor (ieq (call1 "js.lib.tag" a) (il 4)) (ieq (call1 "js.lib.tag" b) (il 4)))
       (strVB (bcat (call1 "js.lib.toStr" a) (call1 "js.lib.toStr" b)))
+      (iteB (band (call1 "js.lib.isBig" a) (call1 "js.lib.isBig" b))
+        (conB valueId 14 [primB .intAdd [call1 "js.lib.unBig" a, call1 "js.lib.unBig" b]])
       (iteB (band (ile (call1 "js.lib.tag" a) (il 4)) (ile (call1 "js.lib.tag" b) (il 4)))
         (numVB (fadd (call1 "js.lib.toNumber" a) (call1 "js.lib.toNumber" b)))
-        (failB vTy "js.refused.object-to-primitive"))
+        (failB vTy "js.refused.object-to-primitive")))
 
 /-- Strict equality `===`. Two references are equal when they are the same heap object; two objects held as values have no
 identity in the model, so comparing them is a named refusal. -/
@@ -405,7 +409,8 @@ def seq : DefDecl :=
               (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [(fst f), (fst g)])] bFalse),
               (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq (fst f) (fst g))] bFalse),
               (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse),
-              (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
+              (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse),
+              (14, 1, fun f => valueCase b [(14, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
             (failB .bool "js.refused.object-identity"))
 
 /-- `SameValueZero`: as `===`, and NaN equals NaN. -/
@@ -657,7 +662,8 @@ def typeOfV : DefDecl :=
   def1 vTy .bytes fun a =>
     valueCase a
       [ (0, 0, fun _ => strLit "undefined"), (1, 0, fun _ => strLit "object"), (2, 1, fun _ => strLit "boolean"),
-        (3, 1, fun _ => strLit "number"), (4, 1, fun _ => strLit "string"), (10, 1, fun _ => strLit "function") ]
+        (3, 1, fun _ => strLit "number"), (4, 1, fun _ => strLit "string"), (10, 1, fun _ => strLit "function"),
+        (14, 1, fun _ => strLit "bigint") ]
       (strLit "object")
 
 
@@ -669,6 +675,8 @@ def ofIntLen : DefDecl := def1 .bytes .f64 fun s => fofIntB (ulen s)
 /-- `Number.isInteger` and `Number.isFinite` on any value. -/
 def isIntegerV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isInteger" (fst fs))] bFalse
+def isSafeIntegerV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isSafeInteger" (fst fs))] bFalse
 def isFiniteV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" (fst fs))] bFalse
 
@@ -759,10 +767,10 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
-    ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
+    ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV), ("js.lib.isSafeIntegerV", isSafeIntegerV),
     ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
     ("js.lib.isHostFn", isHostFn),
-    ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ] ++ JsNumStr.defs ++ JsBitwise.defs
+    ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ] ++ JsNumStr.defs ++ JsBitwise.defs ++ JsBigInt.defs
 
 end TypeScriptPlugin.JsLibStd

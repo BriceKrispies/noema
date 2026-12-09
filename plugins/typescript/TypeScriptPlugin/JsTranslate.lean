@@ -470,7 +470,7 @@ def tableLookup (entries : List (TKey × Expr)) (keyV : Expr) : Expr :=
   .letE keyV (.case (.var 0) [undefV, undefV, undefV, numChain, strChain, .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
-    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"])
+    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"])
 
 /-! ## Syntactic analyses -/
 
@@ -677,7 +677,8 @@ def keyOfName (c : Ctx) (m : NodeRec) : TM String :=
 these names cannot be told from the builtin without types, so it is refused by name. -/
 def builtinMethodNames : List String :=
   ["push", "map", "filter", "reduce", "join", "slice", "includes", "has", "padStart", "startsWith", "endsWith", "split",
-   "trim", "trimStart", "trimEnd", "repeat", "codePointAt"]
+   "trim", "trimStart", "trimEnd", "repeat", "codePointAt", "indexOf", "substring", "charCodeAt", "replaceAll",
+   "toFixed"]
 
 /-! ## Closures -/
 
@@ -1338,6 +1339,9 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
 
 /-- A binary operator on translated operands. -/
 def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat) : TM (Expr × Sh) := do
+  -- an operator on a dynamic operand: the value operation `js.lib.arithV` (op 0 `+`, 1 `-`, 2 `*`, 3 `/`, 4 `%`, 5 `**`)
+  let dyn (code : Int) : TM (Expr × Sh) :=
+    pure (libApp3 "js.lib.arithV" (intLit code) (toVal le lsh) (toVal re rsh), .val)
   let arith (o : FloatOp) : TM (Expr × Sh) := do
     let a ← toNum le lsh id
     let b ← toNum re rsh id
@@ -1364,11 +1368,13 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else if (lsh == .num || lsh == .bool) && (rsh == .num || rsh == .bool) then
       return (fBin .add (← toNum le lsh id) (← toNum re rsh id), .num)
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
-  | "MinusToken" => arith .sub
-  | "AsteriskToken" => arith .mul
-  | "SlashToken" => arith .div
+  | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
+  | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
+  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else refuse "js.refused.binary-operator" id
+  | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
-    return (libApp2 "js.lib.fmod" (← toNum le lsh id) (← toNum re rsh id), .num)
+    if lsh == .val || rsh == .val then dyn 4
+    else return (libApp2 "js.lib.fmod" (← toNum le lsh id) (← toNum re rsh id), .num)
   | "LessThanToken" => cmp .lt "js.lib.ltV" false
   | "LessThanEqualsToken" => cmp .le "js.lib.leV" false
   | "GreaterThanToken" => cmp .lt "js.lib.ltV" true
@@ -1446,6 +1452,11 @@ def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         let kids := t.children id
         match n.kind with
         | "NumericLiteral" => return (← numberLit t n, .num)
+        | "BigIntLiteral" =>
+          -- decimal digits and the suffix `n` (a binary, octal or hexadecimal literal is refused by name)
+          let some u := t.literal? id | refuse "js.refused.big-int-literal" id
+          let some v := (String.join (List.dropLast (unitsStr u).toList |>.map toString)).toInt? | refuse "js.refused.big-int-literal" id
+          return (bigV (intLit v), .val)
         | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
           match t.literal? id with
           | some u => return (strLitE u, .str)
@@ -1636,6 +1647,10 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               | "POSITIVE_INFINITY" => return (fPosInf, .num)
               | "NEGATIVE_INFINITY" => return (fNeg fPosInf, .num)
               | "NaN" => return (fNaN, .num)
+              | "EPSILON" => return (f64 0x3CB0000000000000, .num)
+              | "MIN_SAFE_INTEGER" => return (f64 0xC33FFFFFFFFFFFFF, .num)
+              | "MAX_VALUE" => return (f64 0x7FEFFFFFFFFFFFFF, .num)
+              | "MIN_VALUE" => return (f64 0x0000000000000001, .num)
               | _ => refuse "js.refused.number-constant" n.id
             else
               let (oe, osh) ← expr fuel c env o.id
@@ -1960,6 +1975,17 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
           | "Boolean" => one fun ae ash => do pure (← truthy ae ash, .bool)
           | "isNaN" => one fun ae ash => do pure (libApp1 "js.lib.isNaN" (← toNum ae ash n.id), .bool)
           | "isFinite" => one fun ae ash => do pure (libApp1 "js.lib.isFinite" (← toNum ae ash n.id), .bool)
+          | "parseFloat" => one fun ae ash => do
+            pure (libApp1 "js.lib.parseFloat" (← asStr ae ash n.id), .num)
+          | "parseInt" =>
+            -- the decimal form only: `parseInt(s, 10)` (a missing radix reads `0x` prefixes, which is not modelled)
+            if let [a, r] := args then
+              if r.kind == "NumericLiteral" && ((t.literal? r.id).map unitsStr == some "10") then do
+                let (ae, ash) ← expr fuel c env a.id
+                pure { e := libApp1 "js.lib.parseIntDec" (← asStr ae ash n.id), sh := .num, needsCheck := false }
+              else refuse "js.refused.builtin-parse-int" n.id
+            else refuse "js.refused.builtin-parse-int" n.id
+          | "BigInt" => one fun ae ash => do pure (libApp1 "js.lib.bigFromV" (toVal ae ash), .val)
           | "fetch" =>
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -1995,6 +2021,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "trunc", [a] => do done (libApp1 "js.lib.trunc" (← numArg a)) .num
           | "abs", [a] => do done (fAbs (← numArg a)) .num
           | "sqrt", [a] => do done (.prim (.fUn .sqrt .f64) [← numArg a]) .num
+          | "sign", [a] => do done (libApp1 "js.lib.sign" (← numArg a)) .num
           | "min", [] => done fPosInf .num
           | "max", [] => done (fNeg fPosInf) .num
           | "min", a :: rest => do
@@ -2014,6 +2041,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "isFinite", [a] =>
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isFiniteV" (toVal ae ash)) .bool
+          | "isSafeInteger", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isSafeIntegerV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
         else if ambientName == "Object" && name == "is" then
           match args with
@@ -2025,7 +2055,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               done (libApp2 "js.heap.sameValue" (toVal ae ash) (toVal be bsh)) .bool
           | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
-        else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
           let rx ← regexOf c o
           match name, args with
@@ -2142,6 +2172,36 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 1
               done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
+          | "substring", [a] => do
+            done (libApp3 "js.lib.substring" (← asStr re rsh o.id) (← numArg a) fPosInf) .str
+          | "substring", [a, b] => do
+            done (libApp3 "js.lib.substring" (← asStr re rsh o.id) (← numArg a) (← numArg b)) .str
+          | "indexOf", [p] => do
+            done (ofInt (libApp3 "js.lib.indexFrom" (← asStr re rsh o.id) (← strArg p) (intLit 0))) .num
+          | "indexOf", [p, x] => do
+            done (ofInt (libApp3 "js.lib.indexOfFrom" (← asStr re rsh o.id) (← strArg p) (← numArg x))) .num
+          | "charCodeAt", [a] => do
+            done (libApp2 "js.lib.charCodeAt" (← asStr re rsh o.id) (← numArg a)) .num
+          | "replaceAll", [p, r] =>
+            if p.kind == "RegularExpressionLiteral" then refuse "js.refused.method-replace-all" n.id
+            else if r.kind == "StringLiteral" || r.kind == "NoSubstitutionTemplateLiteral" then do
+              let some u := t.literal? r.id | refuse "js.refused.literal-text" r.id
+              -- a `$` in the replacement is a replacement pattern (`$&`, `$1`): not modelled
+              if u.contains 36 then refuse "js.refused.replace-all-pattern" r.id
+              else done (libApp3 "js.lib.replaceAll" (← asStr re rsh o.id) (← strArg p) (strLitE u)) .str
+            else refuse "js.refused.replace-all-argument" r.id
+          | "toFixed", [a] =>
+            -- a number receiver; a value receiver must hold a number (`unNum` is a named runtime refusal otherwise)
+            if rsh != .num && rsh != .val then refuse "js.refused.method-to-fixed" n.id
+            else
+              let digits : Option Nat :=
+                if a.kind == "NumericLiteral" then (t.literal? a.id).map unitsStr |>.bind String.toNat? else none
+              if let some f := digits then
+                if f ≤ 20 then
+                  done (libApp2 "js.lib.toFixed" (if rsh == .val then libApp1 "js.lib.unNum" re else re) (intLit f)) .str
+                else refuse "js.refused.to-fixed-digits" a.id
+              else refuse "js.refused.to-fixed-digits" a.id
+          | "toString", [] => done (libApp1 "js.lib.toStringV" (toVal re rsh)) .str
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
           | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _

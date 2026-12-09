@@ -67,6 +67,7 @@ def parseAtom (s : String) : Option Value :=
   else if s.startsWith "num:" then
     (parseHex (dropStr s 4)).bind fun v => if v < 2 ^ 64 && (dropStr s 4).length == 16 then some (mkV 3 [.lit (.f64 (UInt64.ofNat v))]) else none
   else if s.startsWith "str:" then (parseUnits (dropStr s 4)).map fun u => mkV 4 [unitsOf u]
+  else if s.startsWith "big:" then (dropStr s 4).toInt?.map fun n => mkV 14 [.lit (.int n)]
   else if s.startsWith "rf:" then (parseHex (dropStr s 3)).map fun v => .lit (.f64 (UInt64.ofNat v))
   else if s.startsWith "rs:" then (parseUnits (dropStr s 3)).map unitsOf
   else if s == "rb:1" then some (.lit (.bool true))
@@ -147,6 +148,7 @@ def renderF : Nat → Value → String
   | .con _ 3 [.lit (.f64 bits)] =>
     if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
   | .con _ 4 [.lit (.bytes b)] => "str:" ++ hexBytes b
+  | .con _ 14 [.lit (.int n)] => "big:" ++ toString n
   | .lit (.f64 bits) => if FFmt.f64.isNaN bits.toNat then "num:nan" else "num:" ++ hexN bits.toNat 16
   | .lit (.bytes b) => "str:" ++ hexBytes b
   | .lit (.bool b) => if b then "bool:1" else "bool:0"

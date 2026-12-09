@@ -274,3 +274,61 @@ label. A labelled block that a `break` names is refused (`js.refused.labelled-br
 
 `**` is `js.lib.powExact`: `x ** 0` is 1, and an integer power `b ** e` with `1 <= e <= 60` is answered when `|b^e| < 2^53`.
 Every other power is `js.refused.power-approximated`, since ECMA-262 leaves its precision to the implementation.
+
+## Built-ins of strings, numbers and parsing (WG-6635)
+
+Each built-in is modelled once, as a kernel definition in `TypeScriptPlugin.JsStrings` (strings as UTF-16 units) or
+`TypeScriptPlugin.JsNumStr` and `JsLibStd` (numbers), and follows ECMA-262 as Node runs it. A rule that the
+specification leaves to the implementation is refused by name, never approximated.
+
+* `s.substring(a[, b])`: both bounds are `ToIntegerOrInfinity` clamped into `0..len` (NaN is 0), then swapped so the
+  lower comes first (`js.lib.substring`, `js.lib.posClamp`).
+* `s.indexOf(p[, x])`: the first index at or after the clamped position `x` where `p` occurs, or `-1`
+  (`js.lib.indexOfFrom`). A value receiver that is not a string is the runtime refusal `js.refused.shape-mismatch`.
+* `s.charCodeAt(x)`: the code unit at the truncated index, NaN outside the string (`js.lib.charCodeAt`).
+* `s.replaceAll(p, r)` with a string `p` and a string literal `r` that contains no `$`: every non-overlapping occurrence,
+  left to right; an empty `p` matches before each unit and at the end (`js.lib.replaceAllFrom`). Refused by name: a
+  regular expression `p` (`js.refused.method-replace-all`), a replacement that is not a literal
+  (`js.refused.replace-all-argument`), and a replacement with `$` (`js.refused.replace-all-pattern`), since `$&` and
+  `$1` are replacement patterns that are not modelled.
+* `x.toFixed(f)` with a literal `f` from 0 to 20 on a number: exact on binary64, the count `floor(x * 10^f + 1/2)` taken
+  in integers from the significand and exponent (`js.lib.toFixedAbs`, ties go up as the specification's "larger n");
+  `NaN` gives `"NaN"`, a magnitude of `10^21` or more gives `ToString(x)`, and a negative `x` gives its magnitude with a
+  sign (`-0.001` gives `"-0.00"`, `-0` gives `"0.00"`). A non-literal or larger `f` is refused
+  (`js.refused.to-fixed-digits`).
+* `parseFloat(s)`: the leading white space is removed, then the longest prefix that is a signed decimal literal
+  (digits with an optional fraction and an optional exponent) or `Infinity` is read as `ToNumber` reads it, with the
+  correctly rounded decimal reader (`js.lib.parseFloat`). No prefix is `NaN`. The argument is a string (`asStr`).
+* `parseInt(s, 10)` only: the radix must be the literal `10`. A missing radix, or any other radix, is refused by name,
+  since a missing radix reads `0x` prefixes. Digits beyond 15 are the runtime refusal `js.refused.parse-int-digits`
+  (the value is not exact in binary64 from there on).
+* `Math.sign(x)`: NaN stays NaN, a zero keeps its sign, otherwise `1` or `-1` (`js.lib.sign`). `Math.abs`, `floor`,
+  `ceil`, `trunc`, `round`, `min`, `max` and `sqrt` were already modelled; they are exactly specified.
+* `Math.pow` stays refused (`js.refused.math-builtin`): ECMA-262 leaves the result of `Number::exponentiate` to the
+  implementation, so it is not an exact rule. The same holds for every other `Math` function that ECMA-262 marks
+  implementation-approximated (`sin`, `cos`, `exp`, `log`, ...).
+* `Number.EPSILON`, `Number.MIN_SAFE_INTEGER`, `Number.MAX_VALUE` and `Number.MIN_VALUE` are constants (exact binary64
+  bit patterns); `Number.isSafeInteger(x)` is an integer with absolute value at most `2^53 - 1`.
+
+Not modelled in this round (still refused by name): `Set` and `Map` methods (`js.refused.method-add`) and `new` on a
+constructor (`js.refused.new-expression`), which need the heap of `JsHeap` for identity and insertion order; `Symbol`
+and `BigInt` (`js.refused.builtin-symbol`, `js.refused.builtin-big-int`, `js.refused.big-int-literal`); a class static
+block (`js.refused.class-static-block`), which runs statements at class definition; and spread arguments
+(`js.refused.spread-element`).
+
+## BigInt (WG-6635)
+
+A BigInt is the constructor `big` (number 14, last) of `js.Value`, holding the kernel integer (`TypeScriptPlugin.JsBigInt`).
+The agreement writes it as `big:<decimal>` (`driver.mjs`, `JsAgree.renderF`). Modelled: decimal literals (`123n`, the
+export records the text of a BigInt literal); `+ - * / % **` on BigInt values (division and remainder truncate toward
+zero, the remainder has the sign of the dividend, `**` needs a non-negative exponent); `<`, `<=`, `===` between BigInts
+and between a BigInt and a number (exact: the number's floor is compared with the integer, and NaN is unordered); `BigInt(n)`
+for an integer-valued number, a BigInt or a boolean; `x.toString()` with no argument; `typeof` is `"bigint"`; a BigInt is
+truthy unless it is `0n`; `String(x)` and string concatenation of a BigInt give its decimal text.
+
+Named refusals, not thrown errors: a BigInt mixed with a number in arithmetic (`js.refused.bigint-mix`, a TypeError in
+JavaScript), a zero divisor (`js.refused.bigint-division-by-zero`, a RangeError), a negative exponent
+(`js.refused.bigint-negative-exponent`), a non-integer number given to `BigInt` (`js.refused.bigint-not-integer`), a
+binary, octal or hexadecimal BigInt literal (`js.refused.big-int-literal`), and `BigInt` of a string
+(`js.refused.bigint-conversion`). Throwing a TypeError or RangeError from an operator needs the thrown completion to reach
+the operator's translation, which is the operator plumbing of WG-6634; until then the refusal is named.
