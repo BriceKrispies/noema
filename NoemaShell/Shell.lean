@@ -52,6 +52,25 @@ def openServer (path : String) : IO (Sqlite.Db × Api.Server) := do
     else pure s
   pure (db, { api := { store := s, policy := Api.defaultPolicy } })
 
+/-- Open a database for a session that answers requests: only the revision rows, branches and proposals are
+read now (`Store.openLazy`); the pure store is built by the returned `ready` hook when the first request
+arrives (WG-6473).  A fresh database is opened as `openServer` does. -/
+def openServerLazy (path : String) : IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server)) := do
+  let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
+  let lz ← Telemetry.span "store.lazy" (orFail (Store.openLazy db))
+  if lz.heads.size == 1 then
+    let s ← orFail lz.toStore
+    Telemetry.span "store.persist.genesis" (orFail (Store.appendCommit db s Api.genesisStore))
+    return (db, { api := { store := Api.genesisStore, policy := Api.defaultPolicy } }, pure)
+  let built ← IO.mkRef false
+  let ready := fun (sv : Api.Server) => do
+    if ← built.get then pure sv
+    else
+      let s ← Telemetry.span "store.load" (orFail lz.toStore)
+      built.set true
+      pure { sv with api := { sv.api with store := s } }
+  pure (db, { api := { store := Store.initial, policy := Api.defaultPolicy } }, ready)
+
 def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
   persist a b := do
     match ← Telemetry.span "store.persist" (Store.appendCommit db a.api.store b.api.store).run with
@@ -71,24 +90,30 @@ def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : Syste
   Repo.methods (Plugin.claimersOf ps)
 
 def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
-    (primPolicy : Primitive.Policy := {}) : IO UInt32 := do
+    (primPolicy : Primitive.Policy := {}) (lazy : Bool := false) : IO UInt32 := do
   let repo ← IO.currentDir
   let sm := shellMethods ps permitted repo db?
   let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
   | none => k { shell := sm, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
-    let (db, sv) ← openServer p
-    let r ← k { dbHooks db with shell := sm, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
-    Sqlite.close db
-    pure r
+    if lazy then
+      let (db, sv, ready) ← openServerLazy p
+      let r ← k { dbHooks db with shell := sm, prepare := prep, ready } { sv with api := { sv.api with permitted, primPolicy } }
+      Sqlite.close db
+      pure r
+    else
+      let (db, sv) ← openServer p
+      let r ← k { dbHooks db with shell := sm, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
+      Sqlite.close db
+      pure r
 
 def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Policy) (pp : Primitive.Policy := {}) : List String → IO UInt32
-  | ["rpc"] => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => do discard <| Rpc.serve h sv; pure 0
+  | ["rpc"] => runWith ps db? (permitted := permitted) (primPolicy := pp) (lazy := true) fun h sv => do discard <| Rpc.serve h sv; pure 0
   | "bench" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Bench.cli (Plugin.benchExtension ps).flags h sv rest
   | ["describe"] => runWith ps none fun h sv => do IO.println (← Rpc.step h sv (Rpc.request "noema.describe" "{}")).2; pure 0
-  | ["call", m] => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
-  | ["call", m, p] => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
+  | ["call", m] => runWith ps db? (permitted := permitted) (primPolicy := pp) (lazy := true) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m "{}")).2; pure 0
+  | ["call", m, p] => runWith ps db? (permitted := permitted) (primPolicy := pp) (lazy := true) fun h sv => do IO.println (← Rpc.step h sv (Rpc.request m p)).2; pure 0
   | ["integrity"] => match db? with
     | some p => do
       let (db, _) ← openServer p
