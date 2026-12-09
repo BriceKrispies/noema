@@ -120,6 +120,8 @@ structure Callee where
   host : Bool
   /-- The callee takes the heap as its last argument and answers a `js.Res`. -/
   heap : Bool := false
+  /-- The callee's last parameter is a rest parameter: its kernel parameter is the array of the remaining arguments. -/
+  restParam : Bool := false
   deriving Inhabited
 
 /-- A module binding with a constant initializer: its definition and its shape. -/
@@ -313,23 +315,105 @@ def tableEntries (t : Tree) : List NodeRec → TM (List (TKey × Expr))
         pure ((key, val) :: (← tableEntries t ps))
       | _ => refuse "js.refused.object-member" p.id
 
-/-- The enum members: each name and its value (`1 + previous` without an initializer). -/
-def enumEntries (t : Tree) : List NodeRec → Int → TM (List (String × Int))
-  | [], _ => pure []
-  | m :: ms, next => do
+/-- The value of an enum member: an integer (a numeric member, whose binary64 value is `bitsOfInt`) or a string. -/
+inductive EnumVal where
+  | num (i : Int)
+  | str (s : JsStr)
+
+/-- ECMA-262 7.1.6 `ToInt32` of an integer: its value modulo 2^32 in the signed range. -/
+def toInt32 (i : Int) : Int :=
+  let m := i % 4294967296
+  if m ≥ 2147483648 then m - 4294967296 else m
+
+/-- `ToUint32` of an integer, as the 32-bit pattern the bitwise operators act on. -/
+def toU32 (i : Int) : UInt32 := UInt32.ofNat (i % 4294967296).toNat
+
+/-- The signed integer a 32-bit pattern denotes. -/
+def ofS32 (u : UInt32) : Int := toInt32 u.toNat
+
+/-- A binary operator on two integer constants (ECMA-262 13.5 and 13.15 on integer operands), by its token kind. Division
+is not an integer operation here and is refused by the caller. -/
+def intBinOp (op : String) (a b : Int) : Option Int :=
+  match op with
+  | "BarToken" => some (ofS32 (toU32 a ||| toU32 b))
+  | "AmpersandToken" => some (ofS32 (toU32 a &&& toU32 b))
+  | "CaretToken" => some (ofS32 (toU32 a ^^^ toU32 b))
+  | "LessThanLessThanToken" => some (ofS32 (toU32 a <<< (toU32 b &&& 31)))
+  | "GreaterThanGreaterThanToken" => some (Int.fdiv (toInt32 a) (2 ^ (toU32 b &&& 31).toNat))
+  | "GreaterThanGreaterThanGreaterThanToken" => some (toU32 a >>> (toU32 b &&& 31)).toNat
+  | "PlusToken" => some (a + b)
+  | "MinusToken" => some (a - b)
+  | "AsteriskToken" => some (a * b)
+  | _ => none
+
+/-- A constant expression of an enum initializer (TypeScript 2.4 and later, ECMA-262 for the operators): integer and
+string literals, parentheses, unary `+`, `-` and `~`, binary operators on integers, `+` on strings, and a reference to a
+member declared before it. Anything else is refused by name; the integers stay exact below 2^53. -/
+def enumExpr (t : Tree) (prior : List (String × EnumVal)) : Nat → NodeRec → TM EnumVal
+  | 0, n => refuse "js.refused.depth" n.id
+  | fuel + 1, n =>
+    match n.kind with
+    | "NumericLiteral" =>
+      match t.literal? n.id with
+      | some u =>
+        match (unitsStr u).toNat? with
+        | some v => pure (.num (v : Int))
+        | none => refuse "js.refused.enum-initializer" n.id
+      | none => refuse "js.refused.enum-initializer" n.id
+    | "StringLiteral" | "NoSubstitutionTemplateLiteral" =>
+      match t.literal? n.id with
+      | some u => pure (.str u)
+      | none => refuse "js.refused.enum-initializer" n.id
+    | "ParenthesizedExpression" =>
+      match t.children n.id with
+      | [x] => enumExpr t prior fuel x
+      | _ => refuse "js.refused.enum-initializer" n.id
+    | "Identifier" =>
+      match prior.find? (·.1 == t.symName n.sym) with
+      | some (_, v) => pure v
+      | none => refuse "js.refused.enum-initializer" n.id
+    | "PrefixUnaryExpression" =>
+      match t.children n.id, unitAt t n 0 with
+      | [x], some c => do
+        let v ← enumExpr t prior fuel x
+        match v, c.toNat with
+        | .num i, 43 => pure (.num i)
+        | .num i, 45 => pure (.num (-i))
+        | .num i, 126 => pure (.num (ofS32 (~~~ (toU32 i))))
+        | _, _ => refuse "js.refused.enum-initializer" n.id
+      | _, _ => refuse "js.refused.enum-initializer" n.id
+    | "BinaryExpression" =>
+      match t.children n.id with
+      | [l, op, r] => do
+        let a ← enumExpr t prior fuel l
+        let b ← enumExpr t prior fuel r
+        match a, b with
+        | .num x, .num y =>
+          match intBinOp op.kind x y with
+          | some z =>
+            if z.natAbs ≤ 9007199254740992 then pure (.num z) else refuse "js.refused.enum-initializer" n.id
+          | none => refuse "js.refused.enum-initializer" n.id
+        | .str x, .str y =>
+          if op.kind == "PlusToken" then pure (.str (x ++ y)) else refuse "js.refused.enum-initializer" n.id
+        | _, _ => refuse "js.refused.enum-initializer" n.id
+      | _ => refuse "js.refused.enum-initializer" n.id
+    | _ => refuse "js.refused.enum-initializer" n.id
+
+/-- The members of an enum, in order, each with its value: an initializer is a constant expression (`enumExpr`); a member
+without one is `0` for the first and the number after the previous member otherwise. -/
+def enumEntries (t : Tree) (fuel : Nat) : List NodeRec → List (String × EnumVal) → TM (List (String × EnumVal))
+  | [], acc => pure acc
+  | m :: ms, acc => do
     match valueKids t m.id with
-    | [nm] =>
-      let rest ← enumEntries t ms (next + 1)
-      pure ((t.symName nm.sym, next) :: rest)
-    | [nm, ini] =>
-      if ini.kind == "NumericLiteral" then
-        match t.literal? ini.id with
-        | some u =>
-          match (unitsStr u).toNat? with
-          | some v => pure ((t.symName nm.sym, (v : Int)) :: (← enumEntries t ms ((v : Int) + 1)))
-          | none => refuse "js.refused.enum-initializer" ini.id
-        | none => refuse "js.refused.enum-initializer" ini.id
-      else refuse "js.refused.enum-initializer" ini.id
+    | [nm] => do
+      let v ← match acc.getLast? with
+        | none => pure (EnumVal.num 0)
+        | some (_, .num i) => pure (EnumVal.num (i + 1))
+        | some (_, .str _) => refuse "js.refused.enum-initializer" m.id
+      enumEntries t fuel ms (acc ++ [(t.symName nm.sym, v)])
+    | [nm, ini] => do
+      let v ← enumExpr t acc fuel ini
+      enumEntries t fuel ms (acc ++ [(t.symName nm.sym, v)])
     | _ => refuse "js.refused.enum-member" m.id
 
 def bitsOfInt (i : Int) : Option UInt64 :=
@@ -919,12 +1003,13 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               if optional then refuse "js.refused.namespace-object" n.id
               else identExpr c env m
             else if d.kind == "EnumDeclaration" then
-              let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
+              let ents ← enumEntries t (t.nodes.size + 1) ((t.children d.id).filter (·.kind == "EnumMember")) []
               match ents.find? (·.1 == name) with
-              | some (_, v) =>
+              | some (_, .num v) =>
                 match bitsOfInt v with
                 | some b => return (f64 b, .num)
                 | none => refuse "js.refused.enum-initializer" n.id
+              | some (_, .str u) => return (strLitE u, .str)
               | none => refuse "js.refused.enum-member" n.id
             else
               let (oe, osh) ← expr fuel c env o.id
@@ -973,12 +1058,15 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
                   return some (← tableEntries t (t.children obj.id))
                 | none => return none
               else if d.kind == "EnumDeclaration" then
-                let ents ← enumEntries t ((t.children d.id).filter (·.kind == "EnumMember")) 0
+                let ents ← enumEntries t (t.nodes.size + 1) ((t.children d.id).filter (·.kind == "EnumMember")) []
                 let mut out : List (TKey × Expr) := []
                 for (nm, v) in ents do
-                  match bitsOfInt v with
-                  | some b => out := out ++ [(TKey.name nm, numV (f64 b)), (TKey.num b (toString v), strV (strLitE (asciiUnits nm)))]
-                  | none => refuse "js.refused.enum-initializer" n.id
+                  match v with
+                  | .num i =>
+                    match bitsOfInt i with
+                    | some b => out := out ++ [(TKey.name nm, numV (f64 b)), (TKey.num b (toString i), strV (strLitE (asciiUnits nm)))]
+                    | none => refuse "js.refused.enum-initializer" n.id
+                  | .str u => out := out ++ [(TKey.name nm, strV (strLitE u))]
                 return some out
               else return none
             | none => return none
@@ -1087,6 +1175,20 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
 
+/-- Whether a parameter is a rest parameter (`...xs`). -/
+def isRestParam (t : Tree) (p : NodeRec) : Bool :=
+  (valueKids t p.id).any (·.kind == "DotDotDotToken")
+
+/-- Whether a function declares a rest parameter. -/
+def hasRestParam (t : Tree) (f : NodeRec) : Bool :=
+  ((t.children f.id).filter (·.kind == "Parameter")).any (isRestParam t)
+
+/-- The symbol of a rest parameter's name; a pattern is refused. -/
+def restSym (t : Tree) (p : NodeRec) : TM Nat :=
+  match (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token") with
+  | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then pure nm.sym else refuse "js.refused.rest-pattern" p.id
+  | _ => refuse "js.refused.rest-parameter" p.id
+
 /-- A callback closure: an arrow function of at most `arity` parameters, as a kernel function over values. -/
 def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM Expr :=
   match fuel with
@@ -1099,7 +1201,8 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
           if kids.any (·.kind == "AsyncKeyword") || kids.any (·.kind == "AsteriskToken") then refuse "js.refused.callback-async" f.id
           else
             let params := kids.filter (·.kind == "Parameter")
-            if params.length > arity then refuse "js.refused.callback-arity" f.id
+            if params.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
+            else if params.length > arity then refuse "js.refused.callback-arity" f.id
             else if capturesMutable c env f.id then refuse "js.refused.closure-captures-mutable" f.id
             else
               let mut psyms : List Nat := []
@@ -1156,11 +1259,33 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
           | some ce =>
             if c.pure && (ce.throws || ce.host || ce.heap) then refuse "js.refused.callback-effect" n.id
             else
-              let mut es : List Expr := []
+              let mut es : List (Bool × Expr) := []
               for a in args do
-                let (ae, ash) ← expr fuel c env a.id
-                es := es ++ [toVal ae ash]
-              let es2 := (es.take ce.arity) ++ List.replicate (ce.arity - (es.take ce.arity).length) undefV
+                if a.kind == "SpreadElement" then
+                  match valueKids t a.id with
+                  | [x] =>
+                    let (xe, xsh) ← expr fuel c env x.id
+                    es := es ++ [(true, toVal xe xsh)]
+                  | _ => refuse "js.refused.spread-element" a.id
+                else
+                  let (ae, ash) ← expr fuel c env a.id
+                  es := es ++ [(false, toVal ae ash)]
+              let es2 ←
+                if ce.restParam then do
+                  -- the fixed parameters take the first arguments; the rest parameter is the array of the others, a
+                  -- spread among them appended element by element
+                  let k := ce.arity - 1
+                  if (es.take k).any (·.1) then refuse "js.refused.spread-element" n.id
+                  let fixed := (es.take k).map (·.2)
+                  let raw := (es.drop k).foldl
+                    (fun (acc : Expr) (x : Bool × Expr) =>
+                      if x.1 then libApp2 "js.lib.restConcat" acc x.2 else .prim (.arrPush valueTy) [acc, x.2])
+                    (.prim (.arrEmpty valueTy) [])
+                  pure (fixed ++ List.replicate (k - fixed.length) undefV ++ [raw])
+                else do
+                  if es.any (·.1) then refuse "js.refused.spread-element" n.id
+                  let vs := es.map (·.2)
+                  pure ((vs.take ce.arity) ++ List.replicate (ce.arity - (vs.take ce.arity).length) undefV)
               if ce.host then markHost
               if ce.throws then markThrows
               if ce.heap then
@@ -1372,6 +1497,12 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let cb ← callback fuel c env f 2
               done (libApp2 "js.lib.arrReduce1" (toVal re rsh) cb) .val
+            else refuse "js.refused.function-value" f.id
+          | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
+          | "flatMap", [f] =>
+            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+              let cb ← callback fuel c env f 1
+              done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "find", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
@@ -2061,7 +2192,12 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
     let kids := (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token")
     match kids with
     | [nm] =>
-      if nm.kind == "Identifier" then prologue fuel c env rest k
+      if isRestParam t p then do
+        let sym ← restSym t p
+        let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
+        let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
+        return .letE (arrV (.var si)) body
+      else if nm.kind == "Identifier" then prologue fuel c env rest k
       else do
         let sym ← paramSym t p
         bindPattern fuel c env nm sym (fun env' => prologue fuel c env' rest k)
@@ -2091,7 +2227,9 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let params := kids.filter (·.kind == "Parameter")
   -- A function with no parameters takes one ignored `js.Value` (the agreement passes `undef`); symbol 0 is bound
   -- but no identifier resolves to it (`lookupVar`).
-  let psyms ← if params.isEmpty then pure [0] else params.mapM (paramSym t)
+  if params.dropLast.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
+  let psyms ← if params.isEmpty then pure [0]
+    else params.mapM fun p => if isRestParam t p then restSym t p else paramSym t p
   let some b := kids.find? (·.kind == "Block") | refuse "js.refused.overload" f.id
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   -- a function that threads the heap takes it as its last parameter
@@ -2101,7 +2239,9 @@ def translateFnBody (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let body ← prologue (fuelOf c.t) c' env params fun envP =>
     stmts (fuelOf c.t) c' envP (t.children b.id) (fun envE => finish c' envE undefV)
   let body := if isAsync then libApp1 "js.lib.finishAsync" body else body
-  let tys := (psyms.map fun _ => valueTy) ++ (if c.heap then [JsHeap.heapTy] else [])
+  let domTys : List Ty := if params.isEmpty then [valueTy]
+    else params.map fun p => if isRestParam t p then .array valueTy else valueTy
+  let tys := domTys ++ (if c.heap then [JsHeap.heapTy] else [])
   return { params := 0, ty := tyChain tys c.eff (retTy c), body := fnChain tys c.eff (retTy c) body }
 
 /-- Whether a function body writes a property in a way the value model does not carry: an element write, a compound
@@ -2175,3 +2315,11 @@ def typeChecks (P : Program) (d : DefDecl) : Bool :=
   | .error _ => false
 
 end TypeScriptPlugin.JsTranslate
+
+-- Every library definition has its declared type under the library program (WG-6625). A `case` on a `js.Value` with
+-- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
+-- the plugin does not build.
+#guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
+      fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
+
