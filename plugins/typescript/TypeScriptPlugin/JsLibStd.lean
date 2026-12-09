@@ -203,6 +203,19 @@ def mathMax : DefDecl :=
         (iteB (fcmpB .gt y x) y
           (iteB (fcmpB .gt (fdiv fOneB x) fZeroB) x y)))
 
+/-- `Math.max(...xs)` as a step of the fold: the running maximum with each element of the array `xs` (ToNumber of each,
+in order). -/
+def maxSpread : DefDecl :=
+  def2 .f64 vTy .f64 fun acc a =>
+    arrFoldB vTy .f64 (call1 "js.lib.arrElems" a) acc
+      (lam2 .f64 vTy .f64 fun m el => call2 "js.lib.max" m (call1 "js.lib.toNumber" el))
+
+/-- `Math.min(...xs)` as a step of the fold (see `maxSpread`). -/
+def minSpread : DefDecl :=
+  def2 .f64 vTy .f64 fun acc a =>
+    arrFoldB vTy .f64 (call1 "js.lib.arrElems" a) acc
+      (lam2 .f64 vTy .f64 fun m el => call2 "js.lib.min" m (call1 "js.lib.toNumber" el))
+
 /-- `Number.isInteger` on a number. -/
 def isIntegerNum : DefDecl :=
   def1 .f64 .bool fun x =>
@@ -762,7 +775,7 @@ def arrRest : DefDecl :=
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
     ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
-    ("js.lib.intDigits", intDigits), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
+    ("js.lib.intDigits", intDigits), ("js.lib.min", mathMin), ("js.lib.max", mathMax), ("js.lib.maxSpread", maxSpread), ("js.lib.minSpread", minSpread),
     ("js.lib.isInteger", isIntegerNum), ("js.lib.isFinite", isFiniteNum), ("js.lib.isNaN", isNaNNum),
     ("js.lib.bytesEqFrom", bytesEqFrom), ("js.lib.bytesEq", bytesEq), ("js.lib.repeatTo", repeatTo),
     ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr), ("js.lib.sliceV", sliceV),
