@@ -156,3 +156,8 @@ String methods and iteration as modelled builtins (WG-6624, `TypeScriptPlugin.Js
 points (a surrogate pair is one element). A `repeat` count below zero or above 2^31 is the runtime refusal
 `js.refused.repeat-count` (JavaScript throws a RangeError; the model does not throw). The other string methods of the
 "any other method" arm stay opaque host calls until each is modelled.
+
+Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
+callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
+value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
+stay): `sort`, `flat`, `splice`, `flatMap`, which are the next array models.
