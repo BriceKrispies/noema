@@ -38,7 +38,7 @@ mkdir -p "$OUT/webdist"
 node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$TSLIB" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --preserve-symlinks --preserve-symlinks-main "$TSLIB\\tsc.js" -p "$(win "$PROJECT/tsconfig.json")" --outDir "$(win "$OUT/webdist")" > "$OUT/tsc.txt" || true
 echo '{"type":"module"}' > "$OUT/webdist/package.json"
-node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-w "$(win "$OUT")" --env TZ=UTC --mem 8000000000 --cpu 600000 --wall 300000 -- \
+node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-w "$(win "$OUT")" --env TZ=UTC --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist")" "$(win "$CASES")" > "$OUT/web.node.fresh.tsv"
 if [ "$RECORD" = --record ]; then cp "$OUT/web.node.fresh.tsv" "$REC"; fi
 if [ -f "$REC" ] && diff -q <(tr -d '\r' < "$REC") "$OUT/web.node.fresh.tsv" > /dev/null; then nodecmp="node fresh = recorded"; else nodecmp="node fresh DIFFERS from recorded (run with --record after adding cases)"; fi
