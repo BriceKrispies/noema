@@ -4,8 +4,11 @@
 # OUT must not exist. Steps, every program under the sandbox (8 GB cap, wall limit):
 #   1. the checker export of the project (plugins/typescript/export/tsexport.cjs)
 #   2. the TypeScript census (noema-ts census): node kinds by class, refusals by the layer-3 name
-#   3. the JavaScript layer-3 census (noema-ts js-census): functions translated / refused, refusals by name
-#   4. agreement: tsc build of the project, Node on its CASES (fresh), then js-agree of
+#   3. the JavaScript layer-3 census (noema-ts js-census): functions translated / refused, refusals by name, and the
+#      evidence classes (exact, host-relative, refused, WG-6643)
+#   4. the host boundary (noema-ts host-boundary): the host globals and host-module bindings the declarations give, from
+#      which the driver generates its recording stub host (WG-6643)
+#   5. agreement: tsc build of the project, Node on its CASES (fresh), then js-agree of
 #      the translated definitions against that fresh Node output. --record copies the fresh Node output over the
 #      recorded web.node.tsv (after cases were added); without it a difference from the recording is reported.
 # Another project (an adversarial program, WG-6617): PROJECT=<dir with tsconfig.json, sources under src/>,
@@ -36,6 +39,7 @@ WP="$(cygpath -m "$(cd "$PROJECT" && pwd)")"
 node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$(win plugins/typescript/export)" --grant-r "$TSLIB" --grant-w "$(win "$OUT")"   --mem 8000000000 --cpu 600000 --wall 300000 -- --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/export/tsexport.cjs)"   --tslib "$TSLIB" --project "$(win "$PROJECT/tsconfig.json")" --out "$(win "$OUT/web.tsx1")" > "$OUT/export.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" -- census "$WO/web.tsx1" "$WP" | quiet > "$OUT/census.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- js-census "$WO/web.tsx1" "$WP" "$WO/up.tsv" | quiet > "$OUT/js-census.txt"
+bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- host-boundary "$WO/web.tsx1" "$WP" "$WO/host-boundary.txt" | quiet > "$OUT/host-boundary.log"
 
 mkdir -p "$OUT/webdist"
 node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$TSLIB" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
@@ -43,10 +47,10 @@ node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$TSLIB" --grant-w "$(win "$OUT
 echo '{"type":"module"}' > "$OUT/webdist/package.json"
 # the instrumented copy (WG-6640): module-internal functions and classes exported, the import map resolved; in OUT only
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
-  --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" instrument "$(win "$OUT/webdist")" "$(win "$OUT/webdist-inst")" "$(win "$PROJECT")" > "$OUT/instrument.txt"
+  --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" instrument "$(win "$OUT/webdist")" "$(win "$OUT/webdist-inst")" "$(win "$PROJECT")" "$(win "$OUT/host-boundary.txt")" > "$OUT/instrument.txt"
 call_err_before=$(wc -c < "$OUT/node.stderr")
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --env TZ=UTC --mem 8000000000 --cpu 600000 --wall 300000 -- \
-  --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" > "$OUT/web.node.fresh.tsv"
+  --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" "$(win "$OUT/host-boundary.txt")" > "$OUT/web.node.fresh.tsv"
 # the recorded answers must be answer lines only: any stderr from the answer run fails this run
 if [ "$(wc -c < "$OUT/node.stderr")" != "$call_err_before" ]; then
   echo "node wrote to stderr during the agreement call; see $OUT/node.stderr" >&2; FAILED=1
@@ -66,6 +70,7 @@ js_names=$(grep -c '^NAME ' "$OUT/js-census.txt" || true)
   echo "  export: $(tail -1 "$OUT/export.txt"); tsc: $(grep -c 'error TS' "$OUT/tsc.txt" || true) errors"
   echo "  ts census: translated nodes $ts_tr, refused nodes $ts_ref, kinds with a refused node $ts_kinds"
   echo "  js census: $js_head, distinct refusal names (NAME) $js_names, STOP names $(grep -c '^STOP ' "$OUT/js-census.txt" || true)"
+  echo "  evidence: $(grep '^EVIDENCE' "$OUT/js-census.txt" | sed 's/^EVIDENCE //'); host boundary: $(grep -c . "$OUT/host-boundary.txt" || true) entries"
   echo "  agreement: $(tail -1 "$OUT/agree.txt")"
   echo "  $nodecmp"
   echo "  node stderr: $(wc -l < "$OUT/node.stderr" | tr -d ' ') line(s) in $OUT/node.stderr"
