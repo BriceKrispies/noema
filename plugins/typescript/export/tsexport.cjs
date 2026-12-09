@@ -38,7 +38,8 @@ const parsed = ts.getParsedCommandLineOfConfigFile(project, {}, {
   ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal,
 });
 if (!parsed) throw new Error("tsconfig did not parse");
-const options = parsed.options;
+// nothing is emitted, so the emit layout of a project-reference build (rootDir, composite) must not make errors
+const options = { ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined };
 const program = ts.createProgram({ rootNames: parsed.fileNames, options });
 const checker = program.getTypeChecker();
 const projectDir = path.dirname(project);
