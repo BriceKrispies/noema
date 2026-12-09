@@ -171,8 +171,10 @@ structure LoopCtx where
   name : String := ""
   /-- A labelled statement that is not a loop: only a `break` with its label targets it. -/
   isBlock : Bool := false
+  /-- A `switch`: an unlabelled `break` leaves it, an unlabelled `continue` passes through it. -/
+  isSwitch : Bool := false
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false⟩⟩
 
 structure Ctx where
   t : Tree
@@ -2907,6 +2909,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "ForInStatement" => forOfStmt fuel c env s k true
         | "WhileStatement" => whileStmt fuel c env s k
         | "DoStatement" => doWhileStmt fuel c env s k
+        | "SwitchStatement" => switchStmt fuel c env s k
         | "BreakStatement" =>
           if (t.children s.id).isEmpty then
             match c.loops.find? (fun l => !l.isBlock) with
@@ -2922,7 +2925,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
           if (t.children s.id).isEmpty then
-            match c.loops.find? (fun l => !l.isBlock) with
+            match c.loops.find? (fun l => !l.isBlock && !l.isSwitch) with
             | some l => l.cont env
             | none => refuse "js.refused.continue-outside-loop" s.id
           else
@@ -3370,6 +3373,85 @@ def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
               return .letE jfn (.letE hfn tryE)
           | _ => refuse "js.refused.try-shape" s.id
   termination_by structural fuel
+/-- The tests of a `switch`, in source order (ECMA-262 14.12.4): each case expression is strictly equal to the
+discriminant (bound at `dsym`, the head of `env`) or the next is tried; when none is equal, the default clause runs, or
+nothing does. Each answer jumps to the body join of its clause. -/
+def switchTests (fuel : Nat) (c : Ctx) (env : Env) (node : Nat) (tests : List (Nat × NodeRec)) (dflt : Option Nat)
+    (targets : List (Nat × Join)) (endJ : Join) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let target (i : Nat) : TM Expr :=
+          match targets.lookup i with
+          | some j => jumpTo env j [] node
+          | none => refuse "js.refused.switch-shape" node
+        match tests with
+        | [] => match dflt with
+          | some i => target i
+          | none => jumpTo env endJ [] node
+        | (i, e) :: rest => do
+            let (te, tsh) ← expr fuel c env e.id
+            let hit ← target i
+            let miss ← switchTests fuel c env node rest dflt targets endJ
+            return .ite (libApp2 "js.lib.seq" (.var 0) (toVal te tsh)) hit miss
+  termination_by structural fuel
+
+/-- `switch (d) { case e: S; ... default: S }` (ECMA-262 14.12.4). The clause the tests select runs, and each clause falls
+through to the next until a `break` (which leaves the switch: an unlabelled `break` in it targets the switch, a `continue`
+passes through it). Each clause body is a join that continues with the next clause's body. A lexical declaration directly in
+a clause, a test or the discriminant that has an effect, and more than 62 clauses are refused by name. -/
+def switchStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t s.id with
+        | [d, block] =>
+          if block.kind != "CaseBlock" then refuse "js.refused.switch-shape" s.id
+          else do
+            let clauses := valueKids t block.id
+            let testOf (cl : NodeRec) : Option NodeRec := if cl.kind == "CaseClause" then (valueKids t cl.id).head? else none
+            let stmtsOf (cl : NodeRec) : List NodeRec := if cl.kind == "CaseClause" then (valueKids t cl.id).drop 1 else valueKids t cl.id
+            let lexical (x : NodeRec) : Bool :=
+              x.kind == "FunctionDeclaration" || x.kind == "ClassDeclaration" ||
+                (x.kind == "VariableStatement" && (valueKids t x.id).any (fun dl => dl.flags % 4 != 0))
+            if clauses.any (fun cl => (stmtsOf cl).any lexical) then refuse "js.refused.switch-declaration" s.id
+            else if clauses.length > 62 then refuse "js.refused.switch-clauses" s.id
+            else if needsEff c env d.id || clauses.any (fun cl => (testOf cl).any (fun e => needsEff c env e.id)) then
+              refuse "js.refused.switch-effect" s.id
+            else do
+              let n := clauses.length
+              let endSym := 7000000 + s.id * 64 + 63
+              let dsym := 7000000 + s.id * 64 + 62
+              let mj := carriedOf env (assignedIn t s.id ++ heapCarry c)
+              let (endFn, endJ) ← mkJoin c env endSym mj [] (fun _ envIn => k envIn)
+              let mut wraps : List Expr := [endFn]
+              let mut envCur : Env := (endSym, Sh.val) :: env
+              let mut nextJ := endJ
+              let mut targets : List (Nat × Join) := []
+              for i in (List.range n).reverse do
+                let some cl := clauses[i]? | refuse "js.refused.switch-shape" s.id
+                let sym := 7000000 + s.id * 64 + i
+                let c' : Ctx := { c with loops := { brk := endJ, cont := fun _ => refuse "js.refused.continue-outside-loop" s.id,
+                                                    name := "", isBlock := false, isSwitch := true } :: c.loops }
+                let fall := nextJ
+                let (bfn, bj) ← mkJoin c envCur sym mj [] (fun _ envIn =>
+                  stmts fuel c' envIn (stmtsOf cl) (fun e' => jumpTo e' fall [] s.id))
+                wraps := wraps ++ [bfn]
+                targets := (i, bj) :: targets
+                envCur := (sym, Sh.val) :: envCur
+                nextJ := bj
+              let tests : List (Nat × NodeRec) := (List.range n).filterMap fun i =>
+                (clauses[i]?.bind testOf).map fun e => (i, e)
+              let dflt := (List.range n).find? (fun i => (clauses[i]?.map (·.kind == "DefaultClause")).getD false)
+              let (de, dsh) ← expr fuel c envCur d.id
+              let envD : Env := (dsym, Sh.val) :: envCur
+              let dispatch ← switchTests fuel c envD s.id tests dflt targets endJ
+              let body : Expr := .letE (toVal de dsh) dispatch
+              return wraps.foldr (fun w acc => .letE w acc) body
+        | _ => refuse "js.refused.switch-shape" s.id
+  termination_by structural fuel
+
 
 
 /-- `++x` / `x--` (ECMA-262 13.4.2 to 13.4.5, on a local binding): the binding takes `ToNumber(x) plus or minus 1`, and the value
