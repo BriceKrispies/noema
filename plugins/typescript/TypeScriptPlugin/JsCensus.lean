@@ -303,7 +303,7 @@ def run (t : Tree) : Run :=
     | some (_, .error e) => .error e.name
     | none => .error "js.refused.not-callable"
   let extra : List (DefId × DefDecl) :=
-    if tb.isEmpty then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
+    if !tb.anyUsable then [] else [("js.heap.start", JsClasses.startWith tb), ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf)]
   { rows := rows, consts := defs, extra := extra,
     constRows := cr.map fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 

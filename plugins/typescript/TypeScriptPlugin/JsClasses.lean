@@ -75,7 +75,7 @@ def Table.isEmpty (tb : Table) : Bool := tb.classes.isEmpty
 
 /-- Whether a class of the table, or one of its ancestors, has an instance member of that kind and key. -/
 def Table.hasMember (tb : Table) (kind : MKind) (key : String) : Bool :=
-  tb.classes.any fun c => c.members.any fun m => m.kind == kind && !m.isStatic && m.key == key
+  tb.classes.any fun c => c.usable && c.members.any fun m => m.kind == kind && !m.isStatic && m.key == key
 
 /-- The source text of a node. -/
 def srcText (t : Tree) (n : NodeRec) : String :=
@@ -165,15 +165,7 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       | none => none
     { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone, ctor := ct,
       members := ms, unsupported := un : ClassInfo }
-  -- heap layout
-  let (laid, _) := infos.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
-    let cursor := acc.2
-    let proto := cursor
-    let (ms, next) := c.members.foldl (fun (a : List Member × Nat) (m : Member) =>
-      if m.isStatic || m.kind == .field then (a.1 ++ [m], a.2)
-      else (a.1 ++ [{ m with fnIdx := a.2 }], a.2 + 1)) ([], cursor + 1)
-    (acc.1 ++ [{ c with protoIdx := proto, members := ms }], next)) ([], 2)
-  { classes := laid.toArray }
+  { classes := infos.toArray }
 
 /-! ### Names -/
 
@@ -263,10 +255,22 @@ def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
 /-- The table of the classes of a list of `(construct key, class node)`, with the usable classes marked. -/
 def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) : Table :=
   let raw := buildRaw t decls cs
-  let marked := raw.classes.map fun c =>
-    { c with usable := !badDeep t raw 64 c }
-  let tb : Table := { classes := marked }
+  let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
+  -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
+  -- object of each of its instance methods and accessors
+  let (laid, _) := marked.toList.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
+    if !c.usable then (acc.1 ++ [c], acc.2)
+    else
+      let cursor := acc.2
+      let (ms, next) := c.members.foldl (fun (a : List Member × Nat) (m : Member) =>
+        if m.isStatic || m.kind == .field then (a.1 ++ [m], a.2)
+        else (a.1 ++ [{ m with fnIdx := a.2 }], a.2 + 1)) ([], cursor + 1)
+      (acc.1 ++ [{ c with protoIdx := cursor, members := ms }], next)) ([], 2)
+  let tb : Table := { classes := laid.toArray }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => c.members.map (·.key) }
+
+/-- Whether the program has a class that the translation carries. -/
+def Table.anyUsable (tb : Table) : Bool := tb.classes.any (·.usable)
 
 /-! ### Generated definitions -/
 
@@ -280,7 +284,7 @@ def startWith (tb : Table) : DefDecl :=
   let intr : List B :=
     [ emptyObject nullB,
       objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)) ]
-  let objs : List B := tb.classes.toList.flatMap fun c =>
+  let objs : List B := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
     let parent : B := match c.super?.bind tb.get? with
       | some s => refVB (il s.protoIdx)
       | none => refVB (il objectProtoIndex)
@@ -305,7 +309,7 @@ def startWith (tb : Table) : DefDecl :=
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/
 def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
-    let entries : List (Nat × B) := tb.classes.toList.flatMap fun c =>
+    let entries : List (Nat × B) := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
       (c.members.filter fun m => !m.isStatic && m.kind != .field).map fun m =>
         let body : B :=
           match ok m.construct with
