@@ -141,7 +141,9 @@ def globalKind? (t : Tree) (b : Boundary) (n : NodeRec) : Option GlobalKind :=
   else
     let f := flagsOf t n.sym
     -- SymbolFlags: Function 16, Class 32; FunctionScopedVariable 1, BlockScopedVariable 2
-    if f % 64 / 16 != 0 then some .const
+    -- a variable that is also an interface is a constructor of the host (the declaration files' pattern
+    -- `interface C {...}; declare var C: {prototype: C; new(): C}`): a constant, as a function or class is
+    if f % 64 / 16 != 0 || (f % 128 / 64 != 0 && f % 4 != 0) then some .const
     else if f % 4 != 0 then some .var
     else none
 
@@ -384,7 +386,9 @@ def thrownB (v : B) : B := call1 "js.lib.isThrown" v
 
 /-- The answer to a request where no function of the program can be called back: a call-back is refused by name. -/
 def settleDef : DefDecl :=
-  def1 vTy vTy fun a => valueCase a [(16, 2, fun _ => failB vTy "js.refused.host-callback-without-function")] a
+  def1 vTy vTy fun a => valueCase a [(16, 2, fun _ => failB vTy "js.refused.host-callback-without-function"),
+    (17, 2, fun _ => failB vTy "js.refused.host-callback-without-function"),
+    (18, 3, fun _ => failB vTy "js.refused.host-callback-without-function")] a
 
 def reqVDef : DefDecl := defE [vTy] vTy fun xs => match xs with
   | [req] => call1 "js.host.settle" (performB req)
@@ -432,7 +436,51 @@ def globalVDef : DefDecl := defE [.bytes] vTy fun xs => match xs with
 /-! ### With the heap -/
 
 /-- An operand as it is sent to the host: an object of the program as its value; a function as its reference. -/
-def sendB (v h : B) : B := callN "js.heap.demote" [v, h, il 64]
+def sendB (v h : B) : B := callN "js.host.send" [v, h]
+
+/-! ### Instances of classes that extend a host class
+
+`super(...)` in such a class is a host `new` (the class is the new target); the instance is an object of the program's heap
+that holds the host's handle under a key no program can name. A member the host's declarations give is read, written and
+called on that handle; every other member is the program object's own, exact. -/
+
+/-- The key under which an instance holds its host handle (a well-known-symbol key of its own, never enumerated). -/
+def hostKeyB : B := bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit "noema.host")
+
+/-- The host handle an instance holds, or `undefined`. -/
+def linkOfDef : DefDecl := defN [vTy, heapTy] vTy fun xs => match xs with
+  | [v, h] =>
+    refCase v (fun id =>
+      withPd (callN "js.heap.getOwnOrd" [id, hostKeyB, h]) fun ps => iteB (fld ps 0) (fld ps 1) undefB) undefB
+  | _ => failB vTy "js.refused.internal-arity"
+
+/-- The instance `this` holds the handle `hd` the host's constructor answered. -/
+def linkDef : DefDecl := defN [vTy, vTy, heapTy] heapTy fun xs => match xs with
+  | [this, hd, h] =>
+    refCase this (fun id =>
+      resCase (callN "js.heap.defineOwn" [id, hostKeyB, dataPd hd bFalse bFalse bFalse, h]) fun _ h2 => h2) h
+  | _ => failB heapTy "js.refused.internal-arity"
+
+/-- An operand as it is sent to the host: an instance holding a handle as that handle; an object of the program as its
+value; a function as its reference. -/
+def sendDef : DefDecl := defN [vTy, heapTy] vTy fun xs => match xs with
+  | [v, h] =>
+    letB (callN "js.host.linkOf" [v, h]) fun l =>
+      iteB (call2 "js.lib.seq" l undefB) (callN "js.heap.demote" [v, h, il 64]) l
+  | _ => failB vTy "js.refused.internal-arity"
+
+/-- The instance of the program that holds the handle `hd`, from object `i` on, or `undefined`. -/
+def findInstDef : DefDecl := defN [vTy, .int, heapTy] vTy fun xs => match xs with
+  | [hd, i, h] =>
+    iteB (ile (caseB h [(1, fun fs => arrLenB objTy (fld fs 0))]) i) undefB
+      (letB (callN "js.host.linkOf" [refVB i, h]) fun l =>
+        iteB (band (bnot (call2 "js.lib.seq" l undefB)) (call2 "js.lib.seq" l hd)) (refVB i)
+          (callN "js.host.findInst" [hd, iadd i (il 1), h]))
+  | _ => failB vTy "js.refused.internal-arity"
+
+/-- The receiver a host member is read on: a handle, or the handle an instance holds; `undefined` for a value of the
+program. -/
+def hostRecvB (o h : B) : B := iteB (isHostB o) o (callN "js.host.linkOf" [o, h])
 
 /-- After a request: the answer, or, for a call-back, the call of the program's function `args[i]` and the request that
 reports its result, whose answer continues the original request. -/
@@ -443,12 +491,29 @@ def afterDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
           letB (call2 "js.lib.idxGet" args (numVB (fofIntB (fld fs 0)))) fun f =>
             resCase (callN "js.heap.invokeH" [f, undefB, arrVB (fld fs 1), h]) fun r h2 =>
               letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
-                fun rep => callN "js.host.after" [performB rep, args, h2]) ]
+                fun rep => callN "js.host.after" [performB rep, args, h2]),
+        -- `new:i(...)`: the host constructs the request's argument `i`
+        (17, 2, fun fs =>
+          letB (call2 "js.lib.idxGet" args (numVB (fofIntB (fld fs 0)))) fun f =>
+            resCase (callN "js.heap.constructH" [f, arrVB (fld fs 1), h]) fun r h2 =>
+              letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
+                fun rep => callN "js.host.after" [performB rep, args, h2]),
+        -- `call:v.m(...)`: the host calls the method `m` of the instance it holds as `v`
+        (18, 3, fun fs =>
+          letB (callN "js.host.findInst" [fld fs 0, il 0, h]) fun inst =>
+            iteB (call2 "js.lib.seq" inst undefB) (failB resTy "js.refused.host-call-of-unknown-instance")
+              (letB (callN "js.heap.getV" [inst, fld fs 1, h]) fun f =>
+                resCase (callN "js.heap.invokeH" [f, inst, arrVB (fld fs 2), h]) fun r h2 =>
+                  letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
+                    fun rep => callN "js.host.after" [performB rep, args, h2])) ]
       (resB a h)
   | _ => failB resTy "js.refused.internal-arity"
 
 /-- The host-effecting invoker of a program with no functions to call. -/
 def noCallHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-callable"
+
+/-- The host-effecting constructor dispatcher of a program with no classes. -/
+def noConstructHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-a-constructor"
 
 def reqHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
   | [req, args, h] => callN "js.host.after" [performB req, args, h]
@@ -465,8 +530,9 @@ def noArgsB : B := arrVB (arrEmptyB vTy)
 
 def getHDef : DefDecl := defE [vTy, .bytes, heapTy] resTy fun xs => match xs with
   | [o, key, h] =>
-    iteB (isHostB o) (callN "js.host.reqH" [reqB "get" [o, strVB key], noArgsB, h])
-      (resB (callN "js.heap.getV" [o, key, h]) h)
+    letB (hostRecvB o h) fun r =>
+      iteB (bnot (call2 "js.lib.seq" r undefB)) (callN "js.host.reqH" [reqB "get" [r, strVB key], noArgsB, h])
+        (resB (callN "js.heap.getV" [o, key, h]) h)
   | _ => failB resTy "js.refused.internal-arity"
 
 def methodHDef : DefDecl := defE [vTy, .bytes, vTy, heapTy] resTy fun xs => match xs with
@@ -477,8 +543,9 @@ def methodHDef : DefDecl := defE [vTy, .bytes, vTy, heapTy] resTy fun xs => matc
 
 def setHDef : DefDecl := defE [vTy, .bytes, vTy, heapTy] resTy fun xs => match xs with
   | [o, key, v, h] =>
-    iteB (isHostB o)
-      (resCase (callN "js.host.reqH" [reqB "set" [o, strVB key, sendB v h], arrVB (arrPushB vTy (arrEmptyB vTy) v), h])
+    letB (hostRecvB o h) fun r =>
+    iteB (bnot (call2 "js.lib.seq" r undefB))
+      (resCase (callN "js.host.reqH" [reqB "set" [r, strVB key, sendB v h], arrVB (arrPushB vTy (arrEmptyB vTy) v), h])
         fun a h1 => resB (iteB (thrownB a) a v) h1)
       (resCase (callN "js.heap.putV" [o, key, v, h]) fun _ h1 => resB v h1)
   | _ => failB resTy "js.refused.internal-arity"
@@ -495,7 +562,9 @@ def globalHDef : DefDecl := defE [.bytes, heapTy] resTy fun xs => match xs with
 
 /-- The library definitions of the boundary. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.host.settle", settleDef), ("js.host.reqV", reqVDef), ("js.host.applyV", applyVDef), ("js.host.getV", getVDef),
+  [ ("js.host.linkOf", linkOfDef), ("js.host.link", linkDef), ("js.host.send", sendDef), ("js.host.findInst", findInstDef),
+    ("js.heap.constructH", noConstructHDef),
+    ("js.host.settle", settleDef), ("js.host.reqV", reqVDef), ("js.host.applyV", applyVDef), ("js.host.getV", getVDef),
     ("js.host.methodV", methodVDef), ("js.host.setV", setVDef), ("js.host.newV", newVDef), ("js.host.globalV", globalVDef),
     ("js.heap.invokeH", noCallHDef), ("js.host.after", afterDef), ("js.host.reqH", reqHDef), ("js.host.applyH", applyHDef), ("js.host.getH", getHDef),
     ("js.host.methodH", methodHDef), ("js.host.setH", setHDef), ("js.host.newH", newHDef), ("js.host.globalH", globalHDef) ]

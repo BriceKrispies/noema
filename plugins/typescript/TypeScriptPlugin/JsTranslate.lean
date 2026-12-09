@@ -1872,6 +1872,14 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
           match staticsRefOf c n d with
           | some e => return (e, .val)
           | none => refuse "js.refused.module-binding" n.id
+        else if d.kind == "ClassDeclaration" && ((c.cls.byNode? d.id).any fun ci => ci.usable && ci.classObjIdx != 0) then
+          -- the class as a value (WG-6643: given to the host, which may construct it): its constructor object
+          match c.cls.byNode? d.id with
+          | some ci =>
+            -- a reference: the function threads the heap
+            markHeap
+            return (.con valueId [] 13 [intLit ci.classObjIdx], .val)
+          | none => refuse "js.refused.module-binding" n.id
         else match c.cls.cellOf? d.id with
           | some ci =>
             -- a module cell whose value is unknown: its initialiser is refused, or a refused piece of module evaluation may
@@ -2054,6 +2062,26 @@ def bigIntLitValue (s : String) : Option Int :=
     else if x == 'b' || x == 'B' then (bigIntDigits 2 rest).map (fun v => Int.ofNat v)
     else (bigIntDigits 10 body).map (fun v => Int.ofNat v)
   | _ => (bigIntDigits 10 body).map (fun v => Int.ofNat v)
+
+/-- `super(args)` in a class that extends a host class (WG-6643): the host constructs its base (`[new,<base>,args...]`, the
+class the new target) and answers a handle, which the instance `this` holds; then `k` (the field initialisers). -/
+def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (args : List Expr) (node : Nat) (k : Cont) : TM Expr := do
+  let some base := cur.hostBase | refuse "js.refused.host-subclass" node
+  if c.pure then refuse "js.refused.callback-effect" node
+  else
+  markHost
+  markThrows
+  markHeap
+  let hv ← heapVar env
+  let arr := args.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+  let s := 9540000 + node
+  checkThenRes c env (libAppN "js.host.newH" [hostfnV (strLitE (utf16Units base)), arr, hv]) node fun envB => do
+    let envV := (s, Sh.val) :: envB
+    let hE ← slotE envV s node
+    let thisE ← slotE envV thisSymV node
+    let hv2 ← heapVar envV
+    let body ← k ((heapSym, Sh.heap) :: envV)
+    return .letE (.var 0) (.letE (libApp3 "js.host.link" thisE hE hv2) body)
 
 mutual
 
@@ -5085,6 +5113,10 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               let hv ← heapVar envA
               markHeap
               markThrows
+              -- a constructor that makes host requests (a class that extends a host class, WG-6643)
+              if (c.callees.get? cls.node.id).any (·.host) then
+                if c.pure then refuse "js.refused.callback-effect" n.id
+                markHost
               let raw := appChain (.ref (defId cls.key) []) (padArgs es arity ++ [hv])
               checkThenRes c envA raw n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)
@@ -5702,13 +5734,21 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
           let hv ← heapVar env
           markHeap
           markThrows
+          -- a constructor body that makes host requests (its `super(...)` is the host's, WG-6643)
+          if (c.callees.get? ct.id).any (·.host) then
+            if c.pure then refuse "js.refused.callback-effect" node
+            markHost
           let raw := appChain (.ref (defId (target.key ++ "#init")) []) ([thisE] ++ padArgs es (paramCount c.t ct) ++ [hv])
           checkThenRes c env raw node fun envB => k envB
         | none =>
           match target.super?.bind c.cls.get? with
           | some s => initChainK fuel c env s argSyms node (fun envB => fieldInitK fuel c envB target k)
           | none =>
-            if target.extendsError then do
+            if target.hostBase.isSome then do
+              -- an implicit constructor passes its arguments on to the host's constructor
+              let es ← argSyms.mapM fun s => slotE env s node
+              hostSuperK c env target es node (fun envB => fieldInitK fuel c envB target k)
+            else if target.extendsError then do
               -- an implicit constructor passes its arguments on to `Error`
               let thisE ← slotE env thisSymV node
               let msgE ← match argSyms.head? with | some s => slotE env s node | none => pure undefV
@@ -5777,7 +5817,12 @@ def superCallStmt (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (args : List 
         let some cur := JsClasses.enclosing c.t c.cls n.id | refuse "js.refused.super-keyword" n.id
         match cur.super?.bind c.cls.get? with
         | none =>
-          if cur.extendsError then
+          if cur.hostBase.isSome then
+            let syms := args.map fun a => 8200000 + a.id
+            effList fuel c env (args.zip syms) fun envA => do
+              let es ← syms.mapM fun s => slotE envA s n.id
+              hostSuperK c envA cur es n.id (fun envB => fieldInitK fuel c envB cur k)
+          else if cur.extendsError then
             if args.length > 1 then refuse "js.refused.error-options" n.id
             else
               let syms := args.map fun a => 8200000 + a.id

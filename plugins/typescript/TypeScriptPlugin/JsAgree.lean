@@ -105,6 +105,26 @@ def parseV : Nat → List Char → Option (Value × List Char)
           (parseList f ')' false rest' []).map fun (es, r) => (mkV 16 [.lit (.int i), .arr es.toArray], r)
       | _ => none
     else if str.startsWith "prom:" then (parseV f (cs.drop 5)).map fun (e, r) => (mkV 11 [e], r)
+    -- `call:v.<hex method>(v,...)`: the host calls a method of the instance it holds as `v` (WG-6643)
+    else if str.startsWith "call:" then
+      (parseV f (cs.drop 5)).bind fun (h, r) =>
+        match r with
+        | '.' :: r1 =>
+          let (mk, rest) := r1.span fun c => c != '('
+          match rest with
+          | '(' :: rest' =>
+            (parseUnits (String.ofList mk)).bind fun u =>
+              (parseList f ')' false rest' []).map fun (es, r2) => (mkV 18 [h, unitsOf u, .arr es.toArray], r2)
+          | _ => none
+        | _ => none
+    -- `new:i(v,...)` (fewer than four digits, a host answer): the host constructs the request's argument `i` (WG-6643)
+    else if str.startsWith "new:" && (let k := (cs.drop 4).takeWhile (· != '('); k.length < 4 && k.all Char.isDigit && !k.isEmpty) then
+      let (k, rest) := (cs.drop 4).span fun c => c != '('
+      match rest with
+      | '(' :: rest' =>
+        (String.ofList k).toNat?.bind fun i =>
+          (parseList f ')' false rest' []).map fun (es, r) => (mkV 17 [.lit (.int i), .arr es.toArray], r)
+      | _ => none
     else if str.startsWith "new:" then
       -- `new:<hex class key>(<values>)`: an instance of the class (WG-6640), built when the call is made (`importAll`)
       let (k, rest) := (cs.drop 4).span fun c => c != '('
@@ -114,7 +134,7 @@ def parseV : Nat → List Char → Option (Value × List Char)
           (parseList f ')' false rest' []).map fun (es, r) => (mkV 15 [unitsOf u, .arr es.toArray], r)
       | _ => none
     else
-      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}' && c != ')'
+      let (a, r) := cs.span fun c => c != ',' && c != ']' && c != '}' && c != ')' && c != '.'
       (parseAtom (String.ofList a)).map fun e => (e, r)
 
 /-- The items of a list closed by `close`, comma separated: values, or `key=value` entries of a record. -/
