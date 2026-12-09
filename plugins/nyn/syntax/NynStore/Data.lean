@@ -16,6 +16,9 @@ data.Link  = Link reason entries         -- the nyn items that read the file: (i
 A JSON tree is `JN`: `leaf kind bytes` (kind 0 gap, 1 string, 2 number, 3 literal, 4 punctuation) or
 `branch kind kids` (5 object, 6 array, 7 file: the value and the trailing gap).  Printing is the concatenation of the
 leaves, so a tree that parses prints back to the file's bytes (checked when the file is stored).
+
+Every recursion here is bounded by a `Nat` fuel that shrinks at each call: a file whose parse needs more fuel than
+its size allows is refused, never truncated.
 -/
 namespace NynStore
 open Noema
@@ -51,201 +54,174 @@ def dataBinId (root rel : String) : ObjId := "data.bin:" ++ root ++ ":" ++ rel
 def dataBlobId (root rel : String) : ObjId := "data.blob:" ++ root ++ ":" ++ rel
 def dataLinkId (root rel : String) : ObjId := "data.link:" ++ root ++ ":" ++ rel
 
-/-! ## JSON as a token tree -/
-
 /-- A JSON token tree.  `leaf kind bytes`: `bytes` is the whitespace before the token, then the token. -/
 inductive JN where
   | leaf (kind : Nat) (bytes : ByteArray)
   | branch (kind : Nat) (kids : List JN)
   deriving Inhabited
 
-def jWs (x : UInt8) : Bool := x == 32 || x == 9 || x == 10 || x == 13
+/-! ## Bytes and runs (fuel bounds every loop) -/
 
-def jSkip (b : ByteArray) (i : Nat) : Nat := Id.run do
-  let mut j := i
-  while j < b.size && jWs (b.get! j) do
-    j := j + 1
-  return j
+/-- The byte at `i`, 0 past the end. -/
+def bAt (b : ByteArray) (i : Nat) : UInt8 := b[i]?.getD 0
 
-def digitAt (b : ByteArray) (j : Nat) : Bool := j < b.size && b.get! j ≥ 48 && b.get! j ≤ 57
+def jWs (c : UInt8) : Bool := c == 32 || c == 9 || c == 10 || c == 13
+def isDigitB (c : UInt8) : Bool := c ≥ 48 && c ≤ 57
 
-def digitsEnd (b : ByteArray) (j : Nat) : Nat := Id.run do
-  let mut k := j
-  while digitAt b k do
-    k := k + 1
-  return k
+/-- The end of the run of bytes from `i` that satisfy `p`. -/
+def runF (p : UInt8 → Bool) : Nat → ByteArray → Nat → Nat
+  | 0, _, i => i
+  | f + 1, b, i => if i < b.size && p (bAt b i) then runF p f b (i + 1) else i
+
+def jSkip (b : ByteArray) (i : Nat) : Nat := runF jWs (b.size - i) b i
+def digitsEnd (b : ByteArray) (j : Nat) : Nat := runF isDigitB (b.size - j) b j
 
 /-- End of a JSON number starting at `s`, or `none`. -/
-def numberEnd? (b : ByteArray) (s : Nat) : Option Nat := Id.run do
-  let mut i := s
-  if i < b.size && b.get! i == 45 then i := i + 1
+def numberEnd? (b : ByteArray) (s : Nat) : Option Nat := do
+  let i := if s < b.size && bAt b s == 45 then s + 1 else s
   let d := digitsEnd b i
-  if d == i then return none
-  i := d
-  if i < b.size && b.get! i == 46 then
-    let d2 := digitsEnd b (i + 1)
-    if d2 == i + 1 then return none
-    i := d2
-  if i < b.size && (b.get! i == 101 || b.get! i == 69) then
-    let mut k := i + 1
-    if k < b.size && (b.get! k == 43 || b.get! k == 45) then k := k + 1
-    let d3 := digitsEnd b k
-    if d3 == k then return none
-    i := d3
-  return some i
+  guard (d > i)
+  let f ← if d < b.size && bAt b d == 46 then
+      let d2 := digitsEnd b (d + 1)
+      guard (d2 > d + 1)
+      pure d2
+    else pure d
+  let e ← if f < b.size && (bAt b f == 101 || bAt b f == 69) then
+      let k := if f + 1 < b.size && (bAt b (f + 1) == 43 || bAt b (f + 1) == 45) then f + 2 else f + 1
+      let d3 := digitsEnd b k
+      guard (d3 > k)
+      pure d3
+    else pure f
+  pure e
 
 /-- End of the string literal whose opening quote is at `s`, or `none` when it is not closed. -/
-def stringEnd? (b : ByteArray) (s : Nat) : Option Nat := Id.run do
-  let mut i := s + 1
-  while i < b.size do
-    let c := b.get! i
-    if c == 34 then return some (i + 1)
-    if c == 92 then i := i + 2 else i := i + 1
-  return none
+def strEndF : Nat → ByteArray → Nat → Option Nat
+  | 0, _, _ => none
+  | f + 1, b, i =>
+    if i ≥ b.size then none
+    else if bAt b i == 34 then some (i + 1)
+    else if bAt b i == 92 then strEndF f b (i + 2)
+    else strEndF f b (i + 1)
 
-def matchesAt (b : ByteArray) (s : Nat) (w : String) : Bool := Id.run do
-  let u := w.toUTF8
-  if s + u.size > b.size then return false
-  for k in [0:u.size] do
-    if b.get! (s + k) != u.get! k then return false
-  return true
+def stringEnd? (b : ByteArray) (s : Nat) : Option Nat := strEndF (b.size + 1) b (s + 1)
+
+def matchesAt (b : ByteArray) (s : Nat) (w : String) : Bool :=
+  let u := w.toUTF8.toList
+  s + u.length ≤ b.size && (((List.range u.length).zip u).all fun (k, c) => bAt b (s + k) == c)
 
 def optErr (o : Option α) (msg : String) : Except String α :=
   match o with
   | some a => .ok a
   | none => .error msg
 
+/-! ## JSON parse (fuel: four units per byte, enough for any file the parser accepts) -/
+
 mutual
 /-- A value whose leading whitespace starts at byte `i`; returns its tree and the byte after it. -/
-partial def valueAt (b : ByteArray) (i : Nat) : Except String (JN × Nat) := do
-  let s := jSkip b i
-  if s ≥ b.size then throw "unexpected end of file"
-  let c := b.get! s
-  if c == 123 then
-    objectAt b i
-  else if c == 91 then
-    arrayAt b i
-  else if c == 34 then
-    let e ← optErr (stringEnd? b s) s!"unterminated string at byte {s}"
-    pure (.leaf 1 (b.extract i e), e)
-  else if c == 45 || digitAt b s then
-    let e ← optErr (numberEnd? b s) s!"malformed number at byte {s}"
-    pure (.leaf 2 (b.extract i e), e)
-  else if matchesAt b s "true" then pure (.leaf 3 (b.extract i (s + 4)), s + 4)
-  else if matchesAt b s "false" then pure (.leaf 3 (b.extract i (s + 5)), s + 5)
-  else if matchesAt b s "null" then pure (.leaf 3 (b.extract i (s + 4)), s + 4)
-  else throw s!"unexpected byte {c} at {s}"
+def valueAtF : Nat → ByteArray → Nat → Except String (JN × Nat)
+  | 0, _, _ => .error "JSON file too deep or too long for the parser"
+  | f + 1, b, i =>
+    let s := jSkip b i
+    if s ≥ b.size then .error "unexpected end of file"
+    else
+      let c := bAt b s
+      if c == 123 then objectF f b i
+      else if c == 91 then arrayF f b i
+      else if c == 34 then do
+        let e ← optErr (stringEnd? b s) s!"unterminated string at byte {s}"
+        pure (.leaf 1 (b.extract i e), e)
+      else if c == 45 || isDigitB c then do
+        let e ← optErr (numberEnd? b s) s!"malformed number at byte {s}"
+        pure (.leaf 2 (b.extract i e), e)
+      else if matchesAt b s "true" then .ok (.leaf 3 (b.extract i (s + 4)), s + 4)
+      else if matchesAt b s "false" then .ok (.leaf 3 (b.extract i (s + 5)), s + 5)
+      else if matchesAt b s "null" then .ok (.leaf 3 (b.extract i (s + 4)), s + 4)
+      else .error s!"unexpected byte {c} at {s}"
 
 /-- The members of an object, from byte `j` (just after `{` or a `,`): key, colon, value, then `,` or `}`. -/
-partial def memberLoop (b : ByteArray) (j : Nat) (acc : Array JN) : Except String (Array JN × Nat) := do
-  let t := jSkip b j
-  if t ≥ b.size || b.get! t != 34 then throw s!"expected a key string at byte {t}"
-  let ke ← optErr (stringEnd? b t) s!"unterminated key at byte {t}"
-  let acc := acc.push (.leaf 1 (b.extract j ke))
-  let c := jSkip b ke
-  if c ≥ b.size || b.get! c != 58 then throw s!"expected a colon at byte {c}"
-  let acc := acc.push (.leaf 4 (b.extract ke (c + 1)))
-  let (v, e) ← valueAt b (c + 1)
-  let acc := acc.push v
-  let d := jSkip b e
-  if d ≥ b.size then throw "unexpected end of object"
-  if b.get! d == 125 then
-    return (acc.push (.leaf 4 (b.extract e (d + 1))), d + 1)
-  if b.get! d == 44 then
-    return (← memberLoop b (d + 1) (acc.push (.leaf 4 (b.extract e (d + 1)))))
-  throw s!"expected a comma or a close brace at byte {d}"
+def memberF : Nat → ByteArray → Nat → Array JN → Except String (Array JN × Nat)
+  | 0, _, _, _ => .error "JSON file too deep or too long for the parser"
+  | f + 1, b, j, acc => do
+    let t := jSkip b j
+    if t ≥ b.size || bAt b t != 34 then throw s!"expected a key string at byte {t}"
+    let ke ← optErr (stringEnd? b t) s!"unterminated key at byte {t}"
+    let acc := acc.push (.leaf 1 (b.extract j ke))
+    let c := jSkip b ke
+    if c ≥ b.size || bAt b c != 58 then throw s!"expected a colon at byte {c}"
+    let acc := acc.push (.leaf 4 (b.extract ke (c + 1)))
+    let (v, e) ← valueAtF f b (c + 1)
+    let acc := acc.push v
+    let d := jSkip b e
+    if d ≥ b.size then throw "unexpected end of object"
+    if bAt b d == 125 then return (acc.push (.leaf 4 (b.extract e (d + 1))), d + 1)
+    if bAt b d == 44 then return (← memberF f b (d + 1) (acc.push (.leaf 4 (b.extract e (d + 1)))))
+    throw s!"expected a comma or a close brace at byte {d}"
 
-partial def objectAt (b : ByteArray) (i : Nat) : Except String (JN × Nat) := do
-  let s := jSkip b i
-  if s ≥ b.size || b.get! s != 123 then throw s!"expected an object at byte {s}"
-  let open_ := JN.leaf 4 (b.extract i (s + 1))
-  let t := jSkip b (s + 1)
-  if t < b.size && b.get! t == 125 then
-    return (.branch 5 [open_, .leaf 4 (b.extract (s + 1) (t + 1))], t + 1)
-  let (kids, e) ← memberLoop b (s + 1) #[]
-  return (.branch 5 (open_ :: kids.toList), e)
+def objectF : Nat → ByteArray → Nat → Except String (JN × Nat)
+  | 0, _, _ => .error "JSON file too deep or too long for the parser"
+  | f + 1, b, i => do
+    let s := jSkip b i
+    if s ≥ b.size || bAt b s != 123 then throw s!"expected an object at byte {s}"
+    let open_ := JN.leaf 4 (b.extract i (s + 1))
+    let t := jSkip b (s + 1)
+    if t < b.size && bAt b t == 125 then
+      return (.branch 5 [open_, .leaf 4 (b.extract (s + 1) (t + 1))], t + 1)
+    let (kids, e) ← memberF f b (s + 1) #[]
+    return (.branch 5 (open_ :: kids.toList), e)
 
 /-- The elements of an array, from byte `j` (just after `[` or a `,`): value, then `,` or `]`. -/
-partial def elemLoop (b : ByteArray) (j : Nat) (acc : Array JN) : Except String (Array JN × Nat) := do
-  let (v, e) ← valueAt b j
-  let acc := acc.push v
-  let d := jSkip b e
-  if d ≥ b.size then throw "unexpected end of array"
-  if b.get! d == 93 then
-    return (acc.push (.leaf 4 (b.extract e (d + 1))), d + 1)
-  if b.get! d == 44 then
-    return (← elemLoop b (d + 1) (acc.push (.leaf 4 (b.extract e (d + 1)))))
-  throw s!"expected a comma or a close bracket at byte {d}"
+def elemF : Nat → ByteArray → Nat → Array JN → Except String (Array JN × Nat)
+  | 0, _, _, _ => .error "JSON file too deep or too long for the parser"
+  | f + 1, b, j, acc => do
+    let (v, e) ← valueAtF f b j
+    let acc := acc.push v
+    let d := jSkip b e
+    if d ≥ b.size then throw "unexpected end of array"
+    if bAt b d == 93 then return (acc.push (.leaf 4 (b.extract e (d + 1))), d + 1)
+    if bAt b d == 44 then return (← elemF f b (d + 1) (acc.push (.leaf 4 (b.extract e (d + 1)))))
+    throw s!"expected a comma or a close bracket at byte {d}"
 
-partial def arrayAt (b : ByteArray) (i : Nat) : Except String (JN × Nat) := do
-  let s := jSkip b i
-  if s ≥ b.size || b.get! s != 91 then throw s!"expected an array at byte {s}"
-  let open_ := JN.leaf 4 (b.extract i (s + 1))
-  let t := jSkip b (s + 1)
-  if t < b.size && b.get! t == 93 then
-    return (.branch 6 [open_, .leaf 4 (b.extract (s + 1) (t + 1))], t + 1)
-  let (kids, e) ← elemLoop b (s + 1) #[]
-  return (.branch 6 (open_ :: kids.toList), e)
+def arrayF : Nat → ByteArray → Nat → Except String (JN × Nat)
+  | 0, _, _ => .error "JSON file too deep or too long for the parser"
+  | f + 1, b, i => do
+    let s := jSkip b i
+    if s ≥ b.size || bAt b s != 91 then throw s!"expected an array at byte {s}"
+    let open_ := JN.leaf 4 (b.extract i (s + 1))
+    let t := jSkip b (s + 1)
+    if t < b.size && bAt b t == 93 then
+      return (.branch 6 [open_, .leaf 4 (b.extract (s + 1) (t + 1))], t + 1)
+    let (kids, e) ← elemF f b (s + 1) #[]
+    return (.branch 6 (open_ :: kids.toList), e)
 end
 
 /-- A whole file as a tree: its one value, then a gap leaf holding the trailing whitespace.  Errors name the byte. -/
 def parseJsonFile (b : ByteArray) : Except String JN := do
-  let (v, e) ← valueAt b 0
+  let (v, e) ← valueAtF (4 * b.size + 16) b 0
   if jSkip b e < b.size then throw s!"trailing bytes at {jSkip b e}"
   return .branch 7 [v, .leaf 0 (b.extract e b.size)]
 
-partial def printJN (acc : ByteArray) : JN → ByteArray
-  | .leaf _ b => acc ++ b
-  | .branch _ ks => ks.foldl printJN acc
+/-! ## Printing (fuel: the depth of the tree, bounded by the size of the value that holds it) -/
 
-/-- The bytes of a tree (for a tree from `parseJsonFile`, the bytes of the file). -/
-def printTree (n : JN) : ByteArray := printJN ByteArray.empty n
+def printNodeF : Nat → ByteArray → JN → Option ByteArray
+  | 0, _, _ => none
+  | _ + 1, acc, .leaf _ b => some (acc ++ b)
+  | f + 1, acc, .branch _ ks => ks.foldlM (fun a k => printNodeF f a k) acc
+
+/-- The bytes of a tree, `none` when the fuel does not cover its depth. -/
+def printTreeOf (n : JN) (fuel : Nat) : Option ByteArray := printNodeF fuel ByteArray.empty n
 
 /-! ## Values -/
 
-mutual
-partial def jnD : JN → DataVal
-  | .leaf k b => .con tJNode 0 [Layer1.natD k, .lit (.bytes b)]
-  | .branch k ks => .con tJNode 1 [Layer1.natD k, jlistD ks]
+def dListD (xs : List DataVal) : DataVal := xs.foldr (fun x acc => .con tJList 1 [x, acc]) (.con tJList 0 [])
 
-partial def jlistD : List JN → DataVal
-  | [] => .con tJList 0 []
-  | k :: ks => .con tJList 1 [jnD k, jlistD ks]
-end
+def jnDF : Nat → JN → Option DataVal
+  | 0, _ => none
+  | _f + 1, .leaf k b => some (.con tJNode 0 [Layer1.natD k, .lit (.bytes b)])
+  | f + 1, .branch k ks => (ks.mapM (jnDF f)).map fun ds => .con tJNode 1 [Layer1.natD k, dListD ds]
 
-mutual
-partial def jnOf? (d : DataVal) : Option JN :=
-  match d with
-  | .con t 0 [kd, .lit (.bytes b)] =>
-    if t == tJNode then (Layer1.natOf? kd).map (fun k => JN.leaf k b) else none
-  | .con t 1 [kd, kids] =>
-    if t == tJNode then
-      match Layer1.natOf? kd, jlistOf? kids with
-      | some k, some ks => some (JN.branch k ks)
-      | _, _ => none
-    else none
-  | _ => none
-
-partial def jlistOf? (d : DataVal) : Option (List JN) :=
-  match d with
-  | .con t 0 [] => if t == tJList then some [] else none
-  | .con t 1 [h, tl] =>
-    if t == tJList then
-      match jnOf? h, jlistOf? tl with
-      | some a, some bs => some (a :: bs)
-      | _, _ => none
-    else none
-  | _ => none
-end
-
-/-- The tree of a stored `data.Json` value. -/
-def jsonTreeOf? (d : DataVal) : Option JN :=
-  match d with
-  | .con t 0 [_, _, root] => if t == tJson then jnOf? root else none
-  | _ => none
-
-def jsonD (rel : String) (length : Nat) (root : JN) : DataVal :=
-  .con tJson 0 [.lit (.str rel), Layer1.natD length, jnD root]
+/-- The value of a whole JSON file tree (`fuel` covers its depth). -/
+def jsonD (rel : String) (length : Nat) (root : JN) : Option DataVal :=
+  (jnDF (length + 1) root).map fun dv => .con tJson 0 [.lit (.str rel), Layer1.natD length, dv]
 
 def textD (format reason : String) (b : ByteArray) : DataVal :=
   .con tText 0 [.lit (.str format), .lit (.str reason), .lit (.bytes b)]
@@ -255,6 +231,41 @@ def binD (format : String) (b : ByteArray) : DataVal :=
 
 def blobD (format : String) (size : Nat) (sha : String) : DataVal :=
   .con tBlob 0 [.lit (.str format), Layer1.natD size, .lit (.str sha)]
+
+mutual
+/-- A stored node back to a tree; the fuel covers the value's size. -/
+def jnOfF : Nat → DataVal → Option JN
+  | 0, _ => none
+  | f + 1, d =>
+    match d with
+    | .con t 0 [kd, .lit (.bytes b)] => if t == tJNode then (Layer1.natOf? kd).map (fun k => JN.leaf k b) else none
+    | .con t 1 [kd, kids] =>
+      if t == tJNode then
+        match Layer1.natOf? kd, jlistOfF f kids with
+        | some k, some ks => some (JN.branch k ks)
+        | _, _ => none
+      else none
+    | _ => none
+
+def jlistOfF : Nat → DataVal → Option (List JN)
+  | 0, _ => none
+  | f + 1, d =>
+    match d with
+    | .con t 0 [] => if t == tJList then some [] else none
+    | .con t 1 [h, tl] =>
+      if t == tJList then
+        match jnOfF f h, jlistOfF f tl with
+        | some a, some bs => some (a :: bs)
+        | _, _ => none
+      else none
+    | _ => none
+end
+
+/-- The tree of a stored `data.Json` value. -/
+def jsonTreeOf? (d : DataVal) : Option JN :=
+  match d with
+  | .con t 0 [_, _, root] => if t == tJson then jnOfF (d.size + 1) root else none
+  | _ => none
 
 /-! ## Structured queries -/
 
@@ -266,24 +277,19 @@ def innerOf (b : ByteArray) : String :=
   (String.fromUTF8? (t.extract 1 (t.size - 1))).getD ""
 
 /-- The value of key `key` among the kids of an object (the kids after `{`): key, colon, value. -/
-partial def memberOf? (kids : List JN) (key : String) : Option JN :=
-  match kids with
-  | .leaf 1 kb :: .leaf 4 cb :: v :: rest =>
-    if innerOf kb == key && String.fromUTF8? (wsStrip cb) == some ":" then some v
-    else memberOf? rest key
-  | _ :: rest => memberOf? rest key
-  | [] => none
+def memberOf? (kids : List JN) (key : String) : Option JN :=
+  let a := kids.toArray
+  (List.range a.size).findSome? fun i =>
+    match (a[i]? : Option JN), (a[i + 1]? : Option JN), (a[i + 2]? : Option JN) with
+    | some (.leaf 1 kb), some (.leaf 4 cb), some v =>
+      if innerOf kb == key && String.fromUTF8? (wsStrip cb) == some ":" then some v else none
+    | _, _, _ => none
 
 /-- The node at a path of object keys below a value. -/
-partial def nodeAt? (n : JN) : List String → Option JN
-  | [] => some n
-  | k :: ks =>
-    match n with
-    | .branch 5 (_ :: kids) =>
-      match memberOf? kids k with
-      | some v => nodeAt? v ks
-      | none => none
-    | _ => none
+def nodeAt? : JN → List String → Option JN
+  | n, [] => some n
+  | .branch 5 (_ :: kids), k :: ks => (memberOf? kids k).bind fun v => nodeAt? v ks
+  | _, _ => none
 
 /-- The value of a file tree at a path of keys (`palette`, `foliage`); the whole value for an empty path. -/
 def valueAtPath? (root : JN) (path : List String) : Option JN :=
@@ -308,22 +314,23 @@ def topIdOf? (root : JN) : Option String :=
 
 /-! ## Links -/
 
+def quoteEndF : Nat → ByteArray → Nat → Nat
+  | 0, _, j => j
+  | f + 1, b, j => if j < b.size && bAt b j != 34 && bAt b j != 10 then quoteEndF f b (j + 1) else j
+
 /-- The string literals of a source text: the contents between quotes on one line (nyn strings carry no escapes in
 the paths they name). -/
-def stringLiterals (b : ByteArray) : List String := Id.run do
-  let mut res : List String := []
-  let mut i := 0
-  while i < b.size do
-    if b.get! i == 34 then
-      let mut j := i + 1
-      while j < b.size && b.get! j != 34 && b.get! j != 10 do
-        j := j + 1
-      if j < b.size && b.get! j == 34 then
-        res := (String.fromUTF8? (b.extract (i + 1) j)).getD "" :: res
-      i := j + 1
-    else
-      i := i + 1
-  return res
+def litsF : Nat → ByteArray → Nat → List String → List String
+  | 0, _, _, acc => acc
+  | f + 1, b, i, acc =>
+    if i ≥ b.size then acc
+    else if bAt b i == 34 then
+      let j := quoteEndF b.size b (i + 1)
+      let acc' := if j < b.size && bAt b j == 34 then (String.fromUTF8? (b.extract (i + 1) j)).getD "" :: acc else acc
+      litsF f b (j + 1) acc'
+    else litsF f b (i + 1) acc
+
+def stringLiterals (b : ByteArray) : List String := (litsF (2 * b.size + 2) b 0 []).reverse
 
 def dataBaseName (p : String) : String := (p.splitOn "/").getLastD p
 
