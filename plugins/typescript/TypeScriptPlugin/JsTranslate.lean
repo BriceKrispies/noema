@@ -8,6 +8,7 @@ import TypeScriptPlugin.JsCompare
 import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsCollections
 import TypeScriptPlugin.JsClasses
 import TypeScriptPlugin.JsRegex
 import TypeScriptPlugin.Census
@@ -766,6 +767,67 @@ def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<"
 
+/-- The kind of collection the checker types a node as: `3` for a `Set`, `4` for a `Map` (the classes of `JsCollections`). -/
+def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
+  match t.typeOf? o with
+  | none => none
+  | some ty =>
+    let txt := unitsStr ty.text
+    if txt.startsWith "Set<" || txt.startsWith "ReadonlySet<" then some 3
+    else if txt.startsWith "Map<" || txt.startsWith "ReadonlyMap<" then some 4
+    else none
+
+def collKind (c : Ctx) (o : NodeRec) : Option Nat := collKindOf c.t o
+
+/-- The methods of a `Set` or `Map` that the translation carries on the heap. -/
+def collMethods : List String := ["add", "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries"]
+
+/-- The view of a collection an iteration walks: the receiver of `x.keys()`, `x.values()` or `x.entries()` with the
+position of the entry it yields (0 key, 1 value, 2 pair), or the collection itself (`-1`: a set's values, a map's pairs). -/
+def collView (c : Ctx) (e : NodeRec) : Option (NodeRec × Int) :=
+  let t := c.t
+  if e.kind == "CallExpression" then
+    match t.children e.id with
+    | [callee] =>
+      if callee.kind == "PropertyAccessExpression" then
+        match t.children callee.id with
+        | [o, m] =>
+          if (collKind c o).isSome then
+            match t.nameOf m with
+            | "keys" => some (o, 0)
+            | "values" => some (o, 1)
+            | "entries" => some (o, 2)
+            | _ => none
+          else none
+        | _ => none
+      else none
+    | _ => none
+  else if (collKind c e).isSome then some (e, -1)
+  else none
+
+/-- Whether a function body uses a `Map`, or changes or enumerates a `Set`: it keeps its collections on the heap. A set that is
+only built, tested and measured stays a value. -/
+def needsHeapCollection (c : Ctx) (id : Nat) : Bool :=
+  (descendants c.t id).any fun n =>
+    match n.kind with
+    | "NewExpression" =>
+      match valueKids c.t n.id with
+      | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && isAmbient c.t callee && c.t.symName callee.sym == "Map"
+      | [] => false
+    | "CallExpression" =>
+      match c.t.children n.id with
+      | callee :: _ =>
+        callee.kind == "PropertyAccessExpression" &&
+          (match c.t.children callee.id with
+           | [o, m] =>
+             match collKind c o with
+             | some 4 => true
+             | some _ => ["add", "delete", "clear", "forEach", "keys", "values", "entries"].contains (c.t.nameOf m)
+             | none => false
+           | _ => false)
+      | [] => false
+    | _ => false
+
 /-- Array methods whose function argument is translated inline as a kernel function when it can be. -/
 def inlineMethods : List String := ["map", "filter", "reduce", "flatMap", "replace"]
 
@@ -826,7 +888,10 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | "Identifier" => (funRefDecl c n).isSome
   | "NewExpression" =>
     match valueKids t n.id with
-    | callee :: _ => (classOfIdent c env callee).isSome
+    | callee :: _ =>
+      (classOfIdent c env callee).isSome ||
+        (callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
+          ["Set", "Map"].contains (t.symName callee.sym))
     | [] => false
   | "CallExpression" =>
     match valueKids t n.id with
@@ -837,6 +902,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         match t.children callee.id with
         | [o, m] =>
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
+            ((collKind c o).isSome && collMethods.contains (t.nameOf m)) ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o) | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
             (["slice", "concat", "reverse", "splice"].contains (t.nameOf m) && recvIsArray c o) ||
@@ -965,6 +1031,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | none => true
         | some key =>
           if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome then false
+          else if (collKind c o).isSome && collMethods.contains key then false
           else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
           else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
               && !recvClassObj c o then false
@@ -1370,7 +1437,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
   | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
   | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
-  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else refuse "js.refused.binary-operator" id
+  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else bitwise "js.lib.powExact"
   | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
     if lsh == .val || rsh == .val then dyn 4
@@ -1409,7 +1476,6 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "LessThanLessThanToken" => bitwise "js.lib.shl"
   | "GreaterThanGreaterThanToken" => bitwise "js.lib.sar"
   | "GreaterThanGreaterThanGreaterThanToken" => bitwise "js.lib.shr"
-  | "AsteriskAsteriskToken" => bitwise "js.lib.powExact"
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
@@ -1659,6 +1725,8 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               else if optional then
                 let inner ← propGet c ((0, Sh.val) :: env) (.var 0) (strLitE (asciiUnits name))
                 return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV inner), .val)
+              else if name == "size" && c.heap && (collKind c o).isSome then
+                return (libApp2 "js.heap.collSizeV" (toVal oe osh) (← heapVar env), .val)
               else return (← propGet c env (toVal oe osh) (strLitE (asciiUnits name)), .val)
   termination_by structural fuel
 
@@ -2268,6 +2336,9 @@ def stmts (fuel : Nat) (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM
         | s :: rest => stmt fuel c env s (fun env' => stmts fuel c env' rest k)
   termination_by structural fuel
 
+/-- The index marker of an array literal after a spread: the next element goes at the current length. -/
+def dynIdx : Nat := 1000000000
+
 /-- An object or array literal of a function that threads the heap: allocate it, then its members in order. `k` receives the
 environment after the allocation and the reference. Members that are literals allocate in turn; a spread is refused. -/
 def allocLit (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (k : Env → Expr → TM Expr) : TM Expr :=
@@ -2302,13 +2373,15 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
         match ms with
         | [] => k env
         | m :: rest =>
-          let step (keyE : Expr) (valueOf : (Env → Expr → TM Expr) → TM Expr) : TM Expr :=
+          -- after a spread the next index is the current length of the array (`dynIdx`)
+          let step (keyE : Expr) (valueOf : (Env → Expr → TM Expr) → TM Expr) (dyn : Bool) : TM Expr :=
             valueOf fun envV valE => do
               let hv ← heapVar envV
               let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
               let envN : Env := (heapSym, Sh.heap) :: envV
-              let bodyN ← fillLit fuel c envN tmp isArr rest (idx + 1) k
-              return .letE (libApp4 "js.heap.initProp" (.var ri) keyE valE hv) bodyN
+              let bodyN ← fillLit fuel c envN tmp isArr rest (if dyn then idx else idx + 1) k
+              let keyX : Expr := if dyn then libApp2 "js.heap.nextKey" (.var ri) hv else keyE
+              return .letE (libApp4 "js.heap.initProp" (.var ri) keyX valE hv) bodyN
           let nodeValue (vn : NodeRec) : (Env → Expr → TM Expr) → TM Expr := fun kv =>
             if (allocNode t vn.id).isSome then allocLit fuel c env vn.id kv
             else if needsEff c env vn.id then effVal fuel c env vn.id kv
@@ -2316,9 +2389,19 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
               let (ve, vsh) ← expr fuel c env vn.id
               kv env (toVal ve vsh)
           if isArr then
-            if m.kind == "SpreadElement" then refuse "js.refused.heap-spread" m.id
+            if m.kind == "SpreadElement" then
+              match valueKids t m.id with
+              | [x] =>
+                let (srcN, mode) : NodeRec × Int := (collView c x).getD (x, -1)
+                nodeValue srcN fun envV srcE => do
+                  let hv ← heapVar envV
+                  let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                  let envN : Env := (heapSym, Sh.heap) :: envV
+                  let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
+                  return .letE (libApp4 "js.heap.spreadInto" (.var ri) srcE (intLit mode) hv) bodyN
+              | _ => refuse "js.refused.spread-element" m.id
             else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
-            else step (strLitE (asciiUnits (toString idx))) (nodeValue m)
+            else step (strLitE (asciiUnits (toString idx))) (nodeValue m) (decide (dynIdx ≤ idx))
           else
             match m.kind with
             | "PropertyAssignment" =>
@@ -2329,7 +2412,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 else
                   let key ← memberKey t kk
                   let keyText := match key with | .name s => s | .num _ s => s
-                  step (strLitE (asciiUnits keyText)) (nodeValue v)
+                  step (strLitE (asciiUnits keyText)) (nodeValue v) false
               | _ => refuse "js.refused.object-member" m.id
             | "ShorthandPropertyAssignment" =>
               match t.children m.id with
@@ -2337,7 +2420,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 let name := t.symName nm.sym
                 let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
                 match hit with
-                | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh))
+                | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh)) false
                 | none => refuse "js.refused.shorthand-property-assignment" m.id
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
             | "SpreadAssignment" =>
@@ -2941,7 +3024,10 @@ def doWhileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM
         | _ => refuse "js.refused.do-statement" s.id
   termination_by structural fuel
 
-/-- `for (const x of xs) body`: an index loop over the array value of `xs`. -/
+/-- `for (const x of xs) body`: an index loop over the array value of `xs`. In a function that threads the heap, the
+iteration of a `Set` or a `Map` (or of its `keys()`, `values()` or `entries()`) walks the entry list of the collection
+live: the length is read at every step, a deleted entry is skipped and an entry appended meanwhile is visited
+(`TypeScriptPlugin.JsCollections`). -/
 def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
@@ -2957,42 +3043,62 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
               | [nm] =>
                 if nm.kind != "Identifier" then refuse "js.refused.for-of-pattern" s.id
                 else
-                  let arrSym := 4000000 + s.id
-                  let idxSym := 5000000 + s.id
-                  let (ie, ish) ← expr fuel c env iter.id
-                  let env1 : Env := (arrSym, Sh.val) :: env
-                  let env2 : Env := (idxSym, Sh.num) :: env1
-                  let cndSyntheticId := iter.id
-                  -- the loop condition and the element binding are built here, not from nodes
-                  let ms := carriedOf env2 (idxSym :: assignedIn t s.id ++ heapCarry c)
-                  let esym := 2000000 + s.id
-                  let lsym := 3000000 + s.id
-                  let (efn, ej) ← mkJoin c env2 esym ms [] (fun _ envIn => k envIn)
-                  let envA : Env := (esym, Sh.val) :: env2
-                  let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
-                    let incr : Env → Cont → TM Expr := fun envX kk => do
-                      let some (xi, _) := lookupVar envX idxSym | refuse "js.refused.internal-carried" s.id
-                      return .letE (fBin .add (.var xi) fOne) (← kk ((idxSym, Sh.num) :: envX))
-                    let c' : Ctx := pushLoop c ej (fun envX => incr envX (fun envY => jumpTo envY lj [] s.id))
-                    let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
-                    let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
-                    let cond ← if c.heap then do
-                      let hv ← heapVar envL
-                      pure (fCmp .lt (.var xi) (libApp2 "js.heap.iterLen" (.var ai) hv))
-                    else pure (fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai)))
-                    let envB : Env := (nm.sym, Sh.val) :: envL
-                    let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
-                    let elem ← if c.heap then do
-                      let hv ← heapVar envL
-                      pure (libApp3 "js.heap.iterAt" (.var ai) (.var xi) hv)
-                    else pure (libApp2 "js.lib.arrAt" (.var ai) (.var xi))
-                    let exit ← jumpTo envL ej [] s.id
-                    return .ite cond (.letE elem bodyInner) exit)
-                  let envL0 : Env := (lsym, Sh.val) :: envA
-                  let entry ← jumpTo envL0 lj [] s.id
-                  let _ := cndSyntheticId
-                  return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
-                    (.letE fZero (.letE efn (.letE lfn entry)))
+                  let go (env : Env) (ie : Expr) (ish : Sh) (mode : Option Int) : TM Expr := do
+                    let arrSym := 4000000 + s.id
+                    let idxSym := 5000000 + s.id
+                    let env1 : Env := (arrSym, Sh.val) :: env
+                    let env2 : Env := (idxSym, Sh.num) :: env1
+                    -- the loop condition and the element binding are built here, not from nodes
+                    let ms := carriedOf env2 (idxSym :: assignedIn t s.id ++ heapCarry c)
+                    let esym := 2000000 + s.id
+                    let lsym := 3000000 + s.id
+                    let (efn, ej) ← mkJoin c env2 esym ms [] (fun _ envIn => k envIn)
+                    let envA : Env := (esym, Sh.val) :: env2
+                    let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
+                      let incr : Env → Cont → TM Expr := fun envX kk => do
+                        let some (xi, _) := lookupVar envX idxSym | refuse "js.refused.internal-carried" s.id
+                        let nextE : Expr ←
+                          match mode with
+                          | some _ => do
+                            let some (ai, _) := lookupVar envX arrSym | refuse "js.refused.internal-carried" s.id
+                            pure (libApp3 "js.heap.collIterSkip" (.var ai) (fBin .add (.var xi) fOne) (← heapVar envX))
+                          | none => pure (fBin .add (.var xi) fOne)
+                        return .letE nextE (← kk ((idxSym, Sh.num) :: envX))
+                      let c' : Ctx := pushLoop c ej (fun envX => incr envX (fun envY => jumpTo envY lj [] s.id))
+                      let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
+                      let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
+                      let cond ← if c.heap then do
+                        let hv ← heapVar envL
+                        pure (fCmp .lt (.var xi) (libApp2 (if mode.isSome then "js.heap.collIterLen" else "js.heap.iterLen") (.var ai) hv))
+                      else pure (fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai)))
+                      let envB : Env := (nm.sym, Sh.val) :: envL
+                      let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
+                      let elem ← if c.heap then do
+                        let hv ← heapVar envL
+                        match mode with
+                        | some m => pure (libAppN "js.heap.collIterAt" [.var ai, .var xi, intLit m, hv])
+                        | none => pure (libApp3 "js.heap.iterAt" (.var ai) (.var xi) hv)
+                      else pure (libApp2 "js.lib.arrAt" (.var ai) (.var xi))
+                      let exit ← jumpTo envL ej [] s.id
+                      return .ite cond (.letE elem bodyInner) exit)
+                    let envL0 : Env := (lsym, Sh.val) :: envA
+                    let entry ← jumpTo envL0 lj [] s.id
+                    let start : Expr ←
+                      match mode with
+                      | some _ => pure (libApp3 "js.heap.collIterSkip" (.var 0) fZero (← heapVar env1))
+                      | none => pure fZero
+                    return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
+                      (.letE start (.letE efn (.letE lfn entry)))
+                  match (if c.heap then collView c iter else none) with
+                  | some (recv, md) =>
+                    let rsym := 8300000 + recv.id
+                    let m : Int := if md < 0 then (if collKind c recv == some 4 then 2 else 0) else md
+                    effExpr fuel c env recv.id rsym fun envR => do
+                      let re ← slotE envR rsym s.id
+                      go envR re .val (some m)
+                  | none =>
+                    let (ie, ish) ← expr fuel c env iter.id
+                    go env ie ish none
               | _ => refuse "js.refused.for-of-shape" s.id
             | _ => refuse "js.refused.for-of-shape" s.id
         | _ => refuse "js.refused.for-of-shape" s.id
@@ -3315,6 +3421,22 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         let t := c.t
         match valueKids t n.id with
         | callee :: args =>
+          if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
+              ["Set", "Map"].contains (t.symName callee.sym) then
+            let cls : Int := if t.symName callee.sym == "Map" then 4 else 3
+            if args.length > 1 then refuse "js.refused.new-expression" n.id
+            else
+              let syms := args.map fun a => 8200000 + a.id
+              effList fuel c env (args.zip syms) fun envA => do
+                let es ← syms.mapM fun s => slotE envA s n.id
+                let hv ← heapVar envA
+                markHeap
+                markThrows
+                let raw := libApp3 "js.heap.collNewFromF" (intLit cls) (es.headD undefV) hv
+                checkThenRes c envA raw n.id fun envB => do
+                  let body ← k ((dest, Sh.val) :: envB)
+                  return .letE (.var 0) body
+          else
           match classOfIdent c env callee with
           | none => refuse "js.refused.new-expression" n.id
           | some cls =>
@@ -3375,7 +3497,24 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                       finishCall envA (appChain (.ref (defId mem.construct) []) (padArgs es (paramCount t mem.node) ++ [hv]))
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
-                  if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
+                  if (collKind c o).isSome && collMethods.contains key then
+                    let osym := 8300000 + o.id
+                    effExpr fuel c env o.id osym fun envO =>
+                      effList fuel c envO pairs fun envA => do
+                        let es ← syms.mapM fun s => slotE envA s n.id
+                        let oE ← slotE envA osym n.id
+                        let hv ← heapVar envA
+                        match key, es with
+                        | "add", [x] => finishCall envA (libApp3 "js.heap.collAddF" oE x hv)
+                        | "set", [kx, v] => finishCall envA (libApp4 "js.heap.collSetF" oE kx v hv)
+                        | "get", [kx] => finishCall envA (libApp3 "js.heap.collGetF" oE kx hv)
+                        | "has", [kx] => finishCall envA (libApp3 "js.heap.collHasF" oE kx hv)
+                        | "delete", [kx] => finishCall envA (libApp3 "js.heap.collDelF" oE kx hv)
+                        | "clear", [] => finishCall envA (libApp2 "js.heap.collClearF" oE hv)
+                        | "forEach", [f] => finishCall envA (libApp3 "js.heap.collEachF" oE f hv)
+                        | "keys", _ | "values", _ | "entries", _ => refuse "js.refused.collection-iterator" n.id
+                        | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+                  else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
                       && !recvClassObj c o then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>
@@ -3915,7 +4054,7 @@ def needsHeapAlias (t : Tree) (id : Nat) : Bool :=
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
@@ -3953,7 +4092,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsCollections.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -3971,7 +4110,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 

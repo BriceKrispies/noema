@@ -1,0 +1,292 @@
+import TypeScriptPlugin.JsHeap
+/-!
+# `Set` and `Map` on the object heap (WG-6635)
+
+A `Set` is a heap object of class 3 and a `Map` one of class 4 (class 0 is an ordinary object, 1 an array, 2 a function
+object). Its own property array is the *entry list* of ECMA-262 24.1 and 24.2, in insertion order: one slot per entry ever
+added, each named `%e`, a key no program can write. The descriptor of an entry slot holds the entry in three of its
+fields: the `get` field is the key, the `value` field is the value of a `Map` entry (a `Set` entry repeats its key), and
+the `writable` flag says whether the entry is still present. Deleting an entry (or `clear`) clears the flag and keeps the
+slot, so the list keeps its holes exactly as the specification's list keeps `empty` markers:
+
+* an iteration is a position in the list, read again at every step, so it skips the holes and sees the entries appended
+  after it started;
+* a key is stored after `-0` becomes `+0` (`Set.prototype.add`, `Map.prototype.set`), and found by `SameValueZero`
+  (`js.lib.svz`, which treats `NaN` as equal to itself and compares references by identity).
+
+The size is the number of present entries. `keys()`, `values()` and `entries()` are not objects: the translation walks
+them where an iteration consumes them (`for...of`, a spread), reading the list live, and refuses them anywhere else.
+-/
+namespace TypeScriptPlugin.JsCollections
+
+open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLibStd TypeScriptPlugin.JsHeap
+
+def setClass : Int := 3
+def mapClass : Int := 4
+
+def entryKey : B := strLit "%e"
+
+/-- The descriptor of an entry: key (in `get`), value, and whether it is present (`writable`). -/
+def entryPd (key val alive : B) : B :=
+  pdB [bTrue, val, bTrue, alive, bTrue, key, bFalse, undefB, bFalse, bFalse, bFalse, bFalse]
+
+def entrySlot (key val alive : B) : B := slotB entryKey (entryPd key val alive)
+
+/-- The slot of a deleted entry. -/
+def deadSlot : B := entrySlot undefB undefB bFalse
+
+/-- A body over the twelve fields of the descriptor of an entry slot (field 1 value, 3 present, 5 key). -/
+def entryOf (s : B) (k : List B → B) : B := caseB s [(2, fun fs => withPd (fld fs 1) k)]
+
+def slotsAt (id h : B) : B := slotsOf (objAt id h)
+
+/-- The position of the present entry whose key is `SameValueZero` to `key`, from `i` on, or -1. -/
+def collFindDef : DefDecl :=
+  defN [.array slotTy, vTy, .int] .int (args3 fun slots key i =>
+    iteB (ile (arrLenB slotTy slots) i) (il (-1))
+      (entryOf (arrGetB slotTy slots i) fun ps =>
+        iteB (band (fld ps 3) (call2 "js.lib.svz" (fld ps 5) key)) i
+          (callN "js.heap.collFind" [slots, key, iadd i (il 1)])))
+
+/-- The first position from `i` on that holds a present entry, or the length of the list. -/
+def collSkipDef : DefDecl :=
+  defN [.array slotTy, .int] .int (args2 fun slots i =>
+    iteB (ile (arrLenB slotTy slots) i) (arrLenB slotTy slots)
+      (entryOf (arrGetB slotTy slots i) fun ps =>
+        iteB (fld ps 3) i (callN "js.heap.collSkip" [slots, iadd i (il 1)])))
+
+/-- The number of present entries. -/
+def collCountDef : DefDecl :=
+  defN [.int, heapTy] .int (args2 fun id h =>
+    arrFoldB slotTy .int (slotsAt id h) (il 0)
+      (lam2 .int slotTy .int fun acc s => entryOf s fun ps => iteB (fld ps 3) (iadd acc (il 1)) acc))
+
+/-- `size`: the count of a collection reference, or the length of a set held as a value. -/
+def collSizeVDef : DefDecl :=
+  defN [vTy, heapTy] vTy (args2 fun r h =>
+    refCase r (fun id => numVB (fofIntB (callN "js.heap.collCount" [id, h])))
+      (valueCase r [(7, 1, fun fs => numVB (fofIntB (arrLenB vTy (fst fs))))] (failB vTy "js.refused.not-a-collection")))
+
+/-- A fresh empty collection of the class: its reference and the heap. -/
+def collNewDef : DefDecl :=
+  defN [.int, heapTy] resTy (args2 fun cls h =>
+    callN "js.heap.alloc" [objB cls (refVB (il objectProtoIndex)) bTrue emptySlots, h])
+
+/-- Store an entry: the key (`-0` as `+0`) keeps its place when present, else the entry is appended. -/
+def collPutDef : DefDecl :=
+  defN [.int, vTy, vTy, heapTy] heapTy (args4 fun id key val h =>
+    letB (call1 "js.lib.normZero" key) fun k =>
+    letB (objAt id h) fun o =>
+    letB (slotsOf o) fun slots =>
+    letB (callN "js.heap.collFind" [slots, k, il 0]) fun ix =>
+      iteB (ilt ix (il 0))
+        (setObjAt id (withSlots o (arrPushB slotTy slots (entrySlot k val bTrue))) h)
+        (setObjAt id (withSlots o (primB (.arrSet slotTy) [slots, ix, entrySlot k val bTrue])) h))
+
+/-- `s.add(x)`: the receiver and the heap. -/
+def collAddFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun r x h =>
+    refCase r (fun id => letB (call1 "js.lib.normZero" x) fun k => resB r (callN "js.heap.collPut" [id, k, k, h]))
+      (failB resTy "js.refused.not-a-collection"))
+
+/-- `m.set(k, v)`: the receiver and the heap. -/
+def collSetFDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun r k v h =>
+    refCase r (fun id => resB r (callN "js.heap.collPut" [id, k, v, h])) (failB resTy "js.refused.not-a-collection"))
+
+/-- `m.get(k)`. -/
+def collGetFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun r k h =>
+    refCase r
+      (fun id => letB (slotsAt id h) fun slots =>
+        letB (callN "js.heap.collFind" [slots, k, il 0]) fun ix =>
+          resB (iteB (ilt ix (il 0)) undefB (pdField (slotPd slots ix) 1)) h)
+      (failB resTy "js.refused.not-a-collection"))
+
+/-- `s.has(x)`, on a collection reference or a set held as a value. -/
+def collHasFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun r k h =>
+    refCase r
+      (fun id => resB (boolVB (ile (il 0) (callN "js.heap.collFind" [slotsAt id h, k, il 0]))) h)
+      (resB (boolVB (call2 "js.lib.setHas" r k)) h))
+
+/-- `s.delete(x)`: `true` when an entry was present; its slot stays, marked absent. -/
+def collDelFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun r k h =>
+    refCase r
+      (fun id => letB (objAt id h) fun o =>
+        letB (slotsOf o) fun slots =>
+        letB (callN "js.heap.collFind" [slots, k, il 0]) fun ix =>
+          iteB (ilt ix (il 0)) (resB fV h)
+            (resB tV (setObjAt id (withSlots o (primB (.arrSet slotTy) [slots, ix, deadSlot])) h)))
+      (failB resTy "js.refused.not-a-collection"))
+
+/-- `s.clear()`: every entry is marked absent, the list keeps its length. -/
+def collClearFDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun r h =>
+    refCase r
+      (fun id => letB (objAt id h) fun o =>
+        resB undefB (setObjAt id (withSlots o (arrMapB slotTy slotTy (slotsOf o) (lam1 slotTy slotTy fun _ => deadSlot))) h))
+      (failB resTy "js.refused.not-a-collection"))
+
+/-- The loop of `forEach`: from position `i`, call `f(value, key, collection)` for each present entry; the list is read
+again at every step, so entries appended meanwhile are visited and deleted ones skipped. A thrown completion stops it. -/
+def collEachDef : DefDecl :=
+  defN [.int, vTy, .int, heapTy] resTy (fun
+    | [id, f, i, h] =>
+      letB (slotsAt id h) fun slots =>
+        iteB (ile (arrLenB slotTy slots) i) (resB undefB h)
+          (entryOf (arrGetB slotTy slots i) fun ps =>
+            iteB (bnot (fld ps 3)) (callN "js.heap.collEach" [id, f, iadd i (il 1), h])
+              (resCase (callN "js.heap.invoke" [f, undefB, pack3 (fld ps 1) (fld ps 5) (refVB id), h]) fun v h2 =>
+                iteB (call1 "js.lib.isThrown" v) (resB v h2) (callN "js.heap.collEach" [id, f, iadd i (il 1), h2])))
+    | _ => failB resTy "js.refused.internal-arity")
+
+def collEachFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun r f h =>
+    refCase r (fun id => callN "js.heap.collEach" [id, f, il 0, h]) (failB resTy "js.refused.not-a-collection"))
+
+/-! ### Iteration -/
+
+/-- The length of the list of a collection, holes included (what a `for...of` re-reads at each step); for a source that is
+not a reference (an array made of a value set), its length. -/
+def collIterLenDef : DefDecl :=
+  defN [vTy, heapTy] .f64 (args2 fun v h =>
+    refCase v (fun id => fofIntB (arrLenB slotTy (slotsAt id h))) (call1 "js.lib.arrLenNum" v))
+
+/-- The first position from `i` on holding a present entry (the length when there is none). -/
+def collIterSkipDef : DefDecl :=
+  defN [vTy, .f64, heapTy] .f64 (args3 fun v i h =>
+    refCase v (fun id => fofIntB (callN "js.heap.collSkip" [slotsAt id h, ftoIntB i])) i)
+
+/-- The element at a position of the list: `mode` 0 the key, 1 the value, 2 the pair `[key, value]`. -/
+def elemOf (mode : B) (ps : List B) : B :=
+  iteB (ieq mode (il 1)) (fld ps 1)
+    (iteB (ieq mode (il 2)) (arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) (fld ps 5)) (fld ps 1))) (fld ps 5))
+
+def collIterAtDef : DefDecl :=
+  defN [vTy, .f64, .int, heapTy] vTy (fun
+    | [v, i, mode, h] =>
+      refCase v
+        (fun id => entryOf (arrGetB slotTy (slotsAt id h) (ftoIntB i)) fun ps => elemOf mode ps)
+        (call2 "js.lib.arrAt" v i)
+    | _ => failB vTy "js.refused.internal-arity")
+
+/-! ### Spread and construction -/
+
+/-- Append a value to the array object `tgt`. -/
+def pushElemDef : DefDecl :=
+  defN [.int, vTy, heapTy] heapTy (args3 fun tgt v h =>
+    resCase (callN "js.heap.createDataProperty"
+      [tgt, call1 "js.heap.toKey" (numVB (fofIntB (callN "js.heap.arrLength" [tgt, h]))), v, h]) fun _ h2 => h2)
+
+def spreadCollDef : DefDecl :=
+  defN [.int, .int, .int, .int, heapTy] heapTy (fun
+    | [tgt, src, i, mode, h] =>
+      letB (slotsAt src h) fun slots =>
+        iteB (ile (arrLenB slotTy slots) i) h
+          (entryOf (arrGetB slotTy slots i) fun ps =>
+            iteB (fld ps 3)
+              (callN "js.heap.spreadColl" [tgt, src, iadd i (il 1), mode, callN "js.heap.pushElem" [tgt, elemOf mode ps, h]])
+              (callN "js.heap.spreadColl" [tgt, src, iadd i (il 1), mode, h]))
+    | _ => failB heapTy "js.refused.internal-arity")
+
+def spreadArrDef : DefDecl :=
+  defN [.int, vTy, .int, .int, heapTy] heapTy (fun
+    | [tgt, src, i, n, h] =>
+      iteB (ile n i) h
+        (callN "js.heap.spreadArr" [tgt, src, iadd i (il 1), n,
+          callN "js.heap.pushElem" [tgt, call3 "js.heap.iterAt" src (fofIntB i) h, h]])
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- `[...src]` into the array object `tgt` (a reference): an array (a reference or a value) or a collection; `mode` is what a
+collection yields (0 keys, 1 values, 2 pairs, -1 its own iteration: a set's values, a map's pairs). Any other object is
+refused. -/
+def spreadIntoDef : DefDecl :=
+  defN [vTy, vTy, .int, heapTy] heapTy (fun
+    | [tgtV, src, mode, h] =>
+      refCase tgtV
+        (fun tgt =>
+          refCase src
+            (fun sid => letB (classOf (objAt sid h)) fun cls =>
+              iteB (ieq cls (il 1))
+                (callN "js.heap.spreadArr" [tgt, src, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h])
+                (iteB (bor (ieq cls (il 3)) (ieq cls (il 4)))
+                  (callN "js.heap.spreadColl" [tgt, sid, il 0,
+                    iteB (ilt mode (il 0)) (iteB (ieq cls (il 4)) (il 2) (il 0)) mode, h])
+                  (failB heapTy "js.refused.spread-source")))
+            (letB (call1 "js.lib.iterArr" src) fun a =>
+              callN "js.heap.spreadArr" [tgt, a, il 0, ftoIntB (call1 "js.lib.arrLenNum" a), h]))
+        (failB heapTy "js.refused.internal-literal")
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- The key of the next element of the array object `tgtV` (its length, as a property key). -/
+def nextKeyDef : DefDecl :=
+  defN [vTy, heapTy] .bytes (args2 fun tgtV h =>
+    refCase tgtV (fun tgt => call1 "js.heap.toKey" (numVB (fofIntB (callN "js.heap.arrLength" [tgt, h]))))
+      (failB .bytes "js.refused.internal-literal"))
+
+/-- The entries of an array (a value or the array made of a value set) added to the collection `id` of class `cls`: a set
+takes each element, a map takes `element[0]` and `element[1]`. -/
+def collFillArrDef : DefDecl :=
+  defN [.int, .int, vTy, .int, .int, heapTy] heapTy (fun
+    | [cls, id, src, i, n, h] =>
+      iteB (ile n i) h
+        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+          callN "js.heap.collFillArr" [cls, id, src, iadd i (il 1), n,
+            iteB (ieq cls (il 3))
+              (callN "js.heap.collPut" [id, el, call1 "js.lib.normZero" el, h])
+              (callN "js.heap.collPut"
+                [id, call3 "js.heap.getElem" el (numVB fZeroB) h, call3 "js.heap.getElem" el (numVB fOneB) h, h])])
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- The present entries of the collection `src` of the same class added to `id`. -/
+def collFillCollDef : DefDecl :=
+  defN [.int, .int, .int, .int, heapTy] heapTy (fun
+    | [cls, id, src, i, h] =>
+      letB (slotsAt src h) fun slots =>
+        iteB (ile (arrLenB slotTy slots) i) h
+          (entryOf (arrGetB slotTy slots i) fun ps =>
+            iteB (fld ps 3)
+              (callN "js.heap.collFillColl" [cls, id, src, iadd i (il 1), callN "js.heap.collPut" [id, fld ps 5, fld ps 1, h]])
+              (callN "js.heap.collFillColl" [cls, id, src, iadd i (il 1), h]))
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- `new Set(src)` and `new Map(src)`: the source is `undefined`, `null`, an array (a reference or a value), a value set, or
+a collection of the same class; any other iterable is refused by name. -/
+def collFillDef : DefDecl :=
+  defN [.int, .int, vTy, heapTy] heapTy (fun
+    | [cls, id, src, h] =>
+      refCase src
+        (fun sid => letB (classOf (objAt sid h)) fun sc =>
+          iteB (ieq sc (il 1))
+            (callN "js.heap.collFillArr" [cls, id, src, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h])
+            (iteB (ieq sc cls) (callN "js.heap.collFillColl" [cls, id, sid, il 0, h])
+              (failB heapTy "js.refused.collection-source")))
+        (valueCase src
+          [ (0, 0, fun _ => h), (1, 0, fun _ => h),
+            (5, 1, fun _ => callN "js.heap.collFillArr" [cls, id, src, il 0, ftoIntB (call1 "js.lib.arrLenNum" src), h]),
+            (7, 1, fun _ => letB (call1 "js.lib.iterArr" src) fun a =>
+              callN "js.heap.collFillArr" [cls, id, a, il 0, ftoIntB (call1 "js.lib.arrLenNum" a), h]) ]
+          (failB heapTy "js.refused.collection-source"))
+    | _ => failB heapTy "js.refused.internal-arity")
+
+/-- `new Set()`, `new Set(src)`, `new Map()`, `new Map(src)` of the class: the reference and the heap. -/
+def collNewFromFDef : DefDecl :=
+  defN [.int, vTy, heapTy] resTy (args3 fun cls src h =>
+    resCase (callN "js.heap.collNew" [cls, h]) fun r h1 =>
+      refCase r (fun id => resB r (callN "js.heap.collFill" [cls, id, src, h1])) (failB resTy "js.refused.internal-literal"))
+
+/-- The definitions of the collection library, by identifier. -/
+def defs : List (DefId × DefDecl) :=
+  [ ("js.heap.collFind", collFindDef), ("js.heap.collSkip", collSkipDef), ("js.heap.collCount", collCountDef),
+    ("js.heap.collSizeV", collSizeVDef), ("js.heap.collNew", collNewDef), ("js.heap.collPut", collPutDef),
+    ("js.heap.collAddF", collAddFDef), ("js.heap.collSetF", collSetFDef), ("js.heap.collGetF", collGetFDef),
+    ("js.heap.collHasF", collHasFDef), ("js.heap.collDelF", collDelFDef), ("js.heap.collClearF", collClearFDef),
+    ("js.heap.collEach", collEachDef), ("js.heap.collEachF", collEachFDef), ("js.heap.collIterLen", collIterLenDef),
+    ("js.heap.collIterSkip", collIterSkipDef), ("js.heap.collIterAt", collIterAtDef), ("js.heap.pushElem", pushElemDef),
+    ("js.heap.spreadColl", spreadCollDef), ("js.heap.spreadArr", spreadArrDef), ("js.heap.spreadInto", spreadIntoDef), ("js.heap.nextKey", nextKeyDef),
+    ("js.heap.collFillArr", collFillArrDef), ("js.heap.collFillColl", collFillCollDef), ("js.heap.collFill", collFillDef),
+    ("js.heap.collNewFromF", collNewFromFDef) ]
+
+end TypeScriptPlugin.JsCollections
