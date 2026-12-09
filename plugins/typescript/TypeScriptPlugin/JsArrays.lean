@@ -48,6 +48,28 @@ def arrReduce1 : DefDecl :=
         (arrFoldB vTy vTy (arrSliceB vTy xs (il 1) (isub (arrLenB vTy xs) (il 1))) (arrGetB vTy xs (il 0))
           (lam2 vTy vTy vTy fun acc el => app2B f acc el))
 
+/-- `a.reduce(f)` without an initial value for a callback of three arguments (accumulator, element, index): the elements
+are paired with their indexes, the first pair's element starts the fold over the rest (the empty array throws). -/
+def arrReduce1I : DefDecl :=
+  def2 vTy ternCbTy vTy fun a f =>
+    letB (call1 "js.lib.arrElems" a) fun xs =>
+      iteB (ieq (arrLenB vTy xs) (il 0))
+        (conB valueId 9 [conB valueId 8 [JsLibStd.strLit "TypeError", JsLibStd.strLit "Reduce of empty array with no initial value"]])
+        (letB (arrFoldB vTy (.array vTy) xs (arrEmptyB vTy)
+            (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+              arrPushB vTy acc (arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) el) (numVB (fofIntB (arrLenB vTy acc)))))))
+          fun ps =>
+          arrFoldB vTy vTy (arrSliceB vTy ps (il 1) (isub (arrLenB vTy ps) (il 1)))
+            (arrGetB vTy (call1 "js.lib.arrElems" (arrGetB vTy ps (il 0))) (il 0))
+            (lam2 vTy vTy vTy fun acc p =>
+              app3B f acc (arrGetB vTy (call1 "js.lib.arrElems" p) (il 0)) (arrGetB vTy (call1 "js.lib.arrElems" p) (il 1))))
+
+/-- `a.findLast(pred)` for a predicate of one argument: the last element for which it is truthy, else `undefined`. -/
+def arrFindLast1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    arrFoldB vTy vTy (call1 "js.lib.arrElems" a) undefB
+      (lam2 vTy vTy vTy fun acc el => iteB (call1 "js.lib.truthyVal" (appB f el)) el acc)
+
 /-- `x instanceof Array` for a value that is not statically an array: true for an array value. -/
 def isArrayV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue), (7, 1, fun _ => bTrue)] bFalse
@@ -73,7 +95,7 @@ def arrFlatMap1 : DefDecl :=
 
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI),
+  [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI), ("js.lib.arrReduce1I", arrReduce1I), ("js.lib.arrFindLast1", arrFindLast1),
     ("js.lib.flatAppend", flatAppend),
     ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
 
