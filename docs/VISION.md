@@ -133,6 +133,27 @@ shape:
   rule applied to ingestion: a construct that is hard to ingest shows a gap in Noema's design, and the gap
   is fixed there.
 
+## Answering questions about an ingested program (owner decision, 2026-12-09)
+
+Fidelity checks (byte round trips, agreement with an oracle) are necessary, but they do not show that Noema
+knows anything about a program. An ingested program is also measured by the questions Noema can answer about it
+from the store: in plain terms, answered by query over meaning, with links to the source objects, and checked
+against the program. A question Noema cannot answer is a named gap, counted like a refusal. Two acceptance
+questions for the nyn valley: "what colour are the trees in the valley scene" (values and data) and "is every
+state mutation reconstructable" (effects across the whole program).
+
+**Reconstructable state mutation** (owner's definition): *a state transition for which sufficient information is
+retained to reproduce the exact state both before and after the transition.* As Noema applies it:
+
+- *Exact* means bit for bit, floats included.
+- *Before and after* both count: a transition that overwrites state is reconstructable only if the overwritten
+  state can still be reproduced, from a retained copy or by replaying retained inputs from a retained earlier
+  state.
+- The answer to a whole-program question is either yes or the list of transitions that are not reconstructable,
+  each with its source location and the information it depends on that is not retained (an unrecorded input, a
+  source of nondeterminism, state lost without a copy), and each "yes" names the retained information it rests
+  on.
+
 ## Composing and synthesising software (owner decision, 2026-12-08, WG-6612)
 
 The direction for building new software from what the store holds is the recommended architecture of
