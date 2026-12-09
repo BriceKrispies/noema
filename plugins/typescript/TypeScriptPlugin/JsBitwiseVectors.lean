@@ -81,4 +81,33 @@ def run (b : B) : String :=
 #guard run (call1 "js.lib.bitNot" (lf (-1.0))) == "0"
 #guard run (call1 "js.lib.bitNot" (lf 2147483647.0)) == "-2147483648"
 
+/-! ### Loose equality (`js.lib.looseEq`, IsLooselyEqual) -/
+
+/-- Run a boolean expression and show the truth value. -/
+def runB (b : B) : String :=
+  match (runFast P 1000000 (.start b.run)).1 with
+  | .value (.lit (.bool v)) => if v then "true" else "false"
+  | .value _ => "non-bool"
+  | .failed m => "failed:" ++ m
+  | .stuck w => "stuck:" ++ w
+  | _ => "exhausted"
+
+def vnum (x : Float) : B := numVB (lf x)
+def vstr (s : String) : B := strVB (strLit s)
+
+#guard runB (call2 "js.lib.looseEq" (vnum 1.0) (vstr "1")) == "true"
+#guard runB (call2 "js.lib.looseEq" (vnum 0.0) (vstr "")) == "true"
+#guard runB (call2 "js.lib.looseEq" (vnum 0.0) (vstr "x")) == "false"
+#guard runB (call2 "js.lib.looseEq" (vstr "10") (vnum 10.0)) == "true"
+#guard runB (call2 "js.lib.looseEq" (exB undefV) (exB nullV)) == "true"
+#guard runB (call2 "js.lib.looseEq" (exB nullV) (vnum 0.0)) == "false"
+#guard runB (call2 "js.lib.looseEq" (exB undefV) (vstr "")) == "false"
+#guard runB (call2 "js.lib.looseEq" (boolVB (litB (.bool true))) (vnum 1.0)) == "true"
+#guard runB (call2 "js.lib.looseEq" (boolVB (litB (.bool false))) (vstr "0")) == "true"
+#guard runB (call2 "js.lib.looseEq" (boolVB (litB (.bool true))) (vstr "1")) == "true"
+#guard runB (call2 "js.lib.looseEq" (boolVB (litB (.bool true))) (exB nullV)) == "false"
+#guard runB (call2 "js.lib.looseEq" (vnum (0.0 / 0.0)) (vnum (0.0 / 0.0))) == "false"
+#guard runB (call2 "js.lib.looseEq" (vstr "a") (vstr "a")) == "true"
+#guard runB (call2 "js.lib.looseEq" (vstr "a") (vstr "b")) == "false"
+
 end TypeScriptPlugin.JsBitwiseVectors

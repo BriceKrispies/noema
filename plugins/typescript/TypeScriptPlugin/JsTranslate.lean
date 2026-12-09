@@ -1356,7 +1356,13 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
       let v := if isNullLit re then toVal le lsh else toVal re rsh
       let e := libApp1 "js.lib.isNullish" v
       return (if neg then boolNot e else e, .bool)
-    else refuse "js.refused.loose-equality" id
+    else
+      -- IsLooselyEqual on the two values (`js.lib.looseEq`); two numbers or two strings compare directly
+      let eq : Expr :=
+        if lsh == .num && rsh == .num then fCmp .eq le re
+        else if lsh == .str && rsh == .str then libApp2 "js.lib.bytesEq" le re
+        else libApp2 "js.lib.looseEq" (toVal le lsh) (toVal re rsh)
+      return (if neg then boolNot eq else eq, .bool)
   -- the bitwise operators act on `ToInt32` / `ToUint32` of the two `ToNumber`s (`TypeScriptPlugin.JsBitwise`)
   | "AmpersandToken" => bitwise "js.lib.bitAnd"
   | "BarToken" => bitwise "js.lib.bitOr"
