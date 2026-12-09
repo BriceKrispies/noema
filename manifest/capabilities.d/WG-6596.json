@@ -6,4 +6,10 @@
                   "TypeScript calls are resolved by the callee's name text (rust.tools), not by the checker's symbols; two constructs with the same name make an unknown",
                   "Routes are read from literal registrations (the route_table! macro, .route(), MapGet and the like); a route built any other way is not seen",
                   "The SQL and settings facts come from the committed oracle outputs (plugins/sql/expected, plugins/settings/expected), not a fresh run; SQL DDL (schema.sql) defines no table construct yet",
-                  "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"]}]
+                  "The Rust fn construct is widened from its header span to the layer-1 item that starts there when facts are committed"]},
+ {"capability": "Datalog over the query index (docs/design/query-datalog.md): stratified rules with negation, recursion, count/sum/min/max aggregates, comparisons and string tests over the base relations construct, fact, unknown, body (token hash of a construct with its own name left out) and file; `noema-query datalog FILE... | -e TEXT` answers ordered, limited queries from the store only",
+  "status": "partial",
+  "modules": ["Noema.Query.Datalog.Syntax", "Noema.Query.Datalog.Eval", "Noema.Query.Datalog.Base"],
+  "limitations": ["An answer row carries no derivation; only base rows carry file and line",
+                  "Only callers is stated as rules and checked against the engine (plugins/query/datalog/callers-cents.dl); effects, users, readers and the unresolved sections are not",
+                  "No theorem: evaluation is checked by #guard examples, not proved equal to the least model"]}]
