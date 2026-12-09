@@ -165,8 +165,10 @@ structure LoopCtx where
   cont : Env → TM Expr
   /-- The label of the statement (`L: for ...`), or empty: what `break L` and `continue L` name. -/
   name : String := ""
+  /-- A labelled statement that is not a loop: only a `break` with its label targets it. -/
+  isBlock : Bool := false
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, ""⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false⟩⟩
 
 structure Ctx where
   t : Tree
@@ -1743,7 +1745,15 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
           | "PropertyAssignment" =>
             match valueKids t m.id with
             | [k, v] =>
-              if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
+              if k.kind == "ComputedPropertyName" && (t.children k.id).length == 1 && !(t.children k.id).any (fun x => needsEff c env x.id) then
+                -- `[e]: v`: the key is `ToPropertyKey(e)` (ToString of a primitive, `js.lib.toStr`), evaluated before the value
+                match t.children k.id with
+                | [ke] =>
+                  let (kE, kSh) ← expr fuel c env ke.id
+                  let (ve, vsh) ← expr fuel c env v.id
+                  acc := libApp3 "js.lib.setProp" acc (libApp1 "js.lib.toStr" (toVal kE kSh)) (toVal ve vsh)
+                | _ => refuse "js.refused.computed-property-name" k.id
+              else if k.kind == "ComputedPropertyName" || k.kind == "NumericLiteral" then refuse "js.refused.computed-property-name" k.id
               else
                 let key ← memberKey t k
                 let keyText := match key with | .name s => s | .num _ s => s
@@ -2636,9 +2646,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "DoStatement" => doWhileStmt fuel c env s k
         | "BreakStatement" =>
           if (t.children s.id).isEmpty then
-            match c.loops with
-            | l :: _ => jumpTo env l.brk [] s.id
-            | [] => refuse "js.refused.break-outside-loop" s.id
+            match c.loops.find? (fun l => !l.isBlock) with
+            | some l => jumpTo env l.brk [] s.id
+            | none => refuse "js.refused.break-outside-loop" s.id
           else
             -- `break L` leaves the innermost enclosing loop labelled `L`
             match (t.children s.id).head? with
@@ -2649,9 +2659,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
           if (t.children s.id).isEmpty then
-            match c.loops with
-            | l :: _ => l.cont env
-            | [] => refuse "js.refused.continue-outside-loop" s.id
+            match c.loops.find? (fun l => !l.isBlock) with
+            | some l => l.cont env
+            | none => refuse "js.refused.continue-outside-loop" s.id
           else
             match (t.children s.id).head? with
             | some lab =>
@@ -2668,7 +2678,15 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             if ["ForStatement", "ForOfStatement", "WhileStatement", "DoStatement"].contains body.kind then
               stmt fuel { c with nextLabel := name } env body k
             else if (descendants t body.id).any (fun d => d.kind == "BreakStatement" && (t.children d.id).any (fun x => t.nameOf x == name)) || body.kind == "BreakStatement" && (t.children body.id).any (fun x => t.nameOf x == name) then
-              refuse "js.refused.labelled-break" s.id
+              -- a labelled statement with a `break` naming it: its end and each such `break` meet at a join that continues
+              -- with `k` (the block is not a loop, so only the labelled `break` targets it)
+              let bj := 1200000 + s.id
+              let mj := carriedOf env (assignedIn t body.id ++ heapCarry c)
+              let (jfn, j) ← mkJoin c env bj mj [] (fun _ envIn => k envIn)
+              let cb : Ctx := { c with loops := { brk := j, cont := fun _ => refuse "js.refused.continue-outside-loop" s.id,
+                                                  name := name, isBlock := true } :: c.loops }
+              let bodyE ← stmt fuel cb env body (fun e' => jumpTo e' j [] s.id)
+              return .letE jfn bodyE
             else stmt fuel c env body k
           | _ => refuse "js.refused.labelled-statement" s.id
         | "ThrowStatement" =>
