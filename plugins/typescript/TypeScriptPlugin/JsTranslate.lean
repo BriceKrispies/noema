@@ -1403,6 +1403,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "LessThanLessThanToken" => bitwise "js.lib.shl"
   | "GreaterThanGreaterThanToken" => bitwise "js.lib.sar"
   | "GreaterThanGreaterThanGreaterThanToken" => bitwise "js.lib.shr"
+  | "AsteriskAsteriskToken" => bitwise "js.lib.powExact"
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
