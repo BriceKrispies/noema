@@ -1166,6 +1166,25 @@ def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
   o.kind == "Identifier" && o.sym != 0 &&
     (declOf c o).any fun d => d.kind == "VariableDeclaration" && (valueKids c.t d.id).any (·.kind == "ObjectLiteralExpression")
 
+/-- A call `Object.m(a)` of the ambient `Object` with one plain argument, for one of the names `ns`. -/
+def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match c.t.children n.id with
+    | callee :: [a] => callee.kind == "PropertyAccessExpression" && a.kind != "SpreadElement" && (match c.t.children callee.id with
+        | [o, m] => isAmbient c.t o && c.t.symName o.sym == "Object" && ns.contains (c.t.nameOf m)
+        | _ => false)
+    | _ => false)
+
+/-- The `Object` statics that are sequenced as effects (see `objStaticEff`). -/
+def objEffNames : List String := ["freeze", "fromEntries", "assign"]
+
+/-- A call `Object.m(args)` of the ambient `Object` with any arguments, for one of the names `ns`. -/
+def objStaticAny (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match c.t.children n.id with
+    | callee :: args => callee.kind == "PropertyAccessExpression" && args.all (·.kind != "SpreadElement") && (match c.t.children callee.id with
+        | [o, m] => isAmbient c.t o && c.t.symName o.sym == "Object" && ns.contains (c.t.nameOf m)
+        | _ => false)
+    | _ => false)
+
 /-- A call `o.m(args)` of a method of an object literal bound to a local (see `objLitBound`). -/
 def isObjMethodCall (c : Ctx) (n : NodeRec) : Bool :=
   n.kind == "CallExpression" && (match c.t.children n.id with
@@ -1194,6 +1213,8 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (isCommaNode c.t n || (descendants c.t id).any (isCommaNode c.t)) ||
       -- a call of a method of an object literal is a heap call of a function value
       (c.heap && (isObjMethodCall c n || (descendants c.t id).any (isObjMethodCall c))) ||
+      -- `Object.freeze` changes the heap, so it is sequenced like an effect
+      (c.heap && (objStaticAny c objEffNames n || (descendants c.t id).any (objStaticAny c objEffNames))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
       (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
@@ -3930,7 +3951,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                     return .letE (.var 0) body
               | _ => refuse "js.refused.await-expression" id
           | "CallExpression" =>
-            if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
+            if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
+            else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
             else genCall fuel c env n dest k
           | "PropertyAccessExpression" => if c.heap then getEff fuel c env n dest k else getEffV fuel c env n dest k
@@ -4330,6 +4352,54 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
         | _ => refuse "js.refused.effect-position" n.id
+  termination_by structural fuel
+
+/-- `assign(t, s1, s2, ...)`: `t` is evaluated first, then each source in order, each copied into `t` (`js.forIn.assign1`);
+the target is the value. -/
+def assignChain (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (tsym : Nat) (rest : List NodeRec) (dest : Nat)
+    (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        match rest with
+        | [] => do
+          let tE ← slotE env tsym n.id
+          return .letE tE (← k ((dest, Sh.val) :: env))
+        | s :: more =>
+          let ssym := 8300000 + s.id
+          effExpr fuel c env s.id ssym fun envS => do
+            let sE ← slotE envS ssym n.id
+            let tE ← slotE envS tsym n.id
+            let hv ← heapVar envS
+            markHeap
+            checkThenRes c envS (libApp3 "js.forIn.assign1" tE sE hv) n.id fun envB =>
+              assignChain fuel c envB n tsym more dest k
+  termination_by structural fuel
+
+/-- An `Object` static that changes or allocates on the heap (`freeze` and `fromEntries` of one argument, `assign` of a
+target and sources; see `objEffNames`), sequenced as an effect: the result is the frozen or built object, or the target. -/
+def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match t.children n.id with
+        | callee :: tgt :: srcs =>
+          let name := match t.children callee.id with | [_, m] => t.nameOf m | _ => ""
+          if name == "assign" then
+            effExpr fuel c env tgt.id (8300000 + tgt.id) fun envT => assignChain fuel c envT n (8300000 + tgt.id) srcs dest k
+          else if !srcs.isEmpty then refuse "js.refused.call-arity" n.id
+          else
+            let fn := if name == "freeze" then "js.heap.freeze" else "js.forIn.fromEntries"
+            let sa := 8300000 + tgt.id
+            effExpr fuel c env tgt.id sa fun envA => do
+              let vE ← slotE envA sa n.id
+              let hv ← heapVar envA
+              markHeap
+              checkThenRes c envA (libApp2 fn vE hv) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+        | _ => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
 
 /-- A binary expression with an effect in an operand; `&&`, `||` and `??` evaluate the right side only when they must. -/
@@ -4954,12 +5024,13 @@ def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
             | _ => false)
        | [] => false)
 
-/-- Whether a function body calls `Object.keys`, `Object.values` or `Object.entries`: they read an object on the heap. -/
+/-- Whether a function body calls `Object.keys`, `Object.values`, `Object.entries` or `Object.freeze`: they read or change an
+object on the heap. -/
 def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     n.kind == "CallExpression" && (match t.children n.id with
       | callee :: _ => callee.kind == "PropertyAccessExpression" && (match t.children callee.id with
-          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && ["keys", "values", "entries"].contains (t.nameOf m)
+          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && ["keys", "values", "entries", "freeze", "fromEntries", "assign"].contains (t.nameOf m)
           | _ => false)
       | [] => false)
 
