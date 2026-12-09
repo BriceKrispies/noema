@@ -1,0 +1,7 @@
+k01	src/keys.ts:keysOf	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+k02	src/keys.ts:keysOf	rec:{}
+k03	src/keys.ts:valuesOf	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+k04	src/keys.ts:valuesOf	rec:{}
+k05	src/keys.ts:entriesOf	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+k06	src/keys.ts:keysLiteral	num:4008000000000000
+k07	src/keys.ts:valuesLiteralGetter	num:4008000000000000
