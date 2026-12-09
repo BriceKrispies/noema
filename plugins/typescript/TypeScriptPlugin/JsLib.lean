@@ -36,13 +36,15 @@ def propTy : Ty := .adt propId []
 /-- The constructors of `js.Value`, in order: `undef` 0, `null` 1, `bool` 2, `num` 3, `str` 4, `arr` 5 (an array of
 values), `rec` 6 (an array of properties in insertion order), `set` 7 (an array of values, no two equal under
 SameValueZero), `err` 8 (name and message), `throw` 9 (a thrown completion in flight, never stored), `hostfn` 10 (a
-host function, by name), `prom` 11 (a fulfilled promise) and `rej` 12 (a rejected promise). Objects are values: the
-subset refuses every construct that observes identity or aliasing (`docs/proposals/js-layer3-synthesis.md`, D1). -/
+host function, by name), `prom` 11 (a fulfilled promise), `rej` 12 (a rejected promise) and `ref` 13 (a reference to
+an object of the heap, `TypeScriptPlugin.JsHeap`: the index of the object). `arr`, `rec` and `set` are values: code that
+observes identity or aliasing uses `ref` objects of the heap instead (`docs/proposals/js-layer3-synthesis.md`, D1 option
+(b)). -/
 def valueDecl : TypeDecl :=
   ⟨0, [⟨"undef", []⟩, ⟨"null", []⟩, ⟨"bool", [.bool]⟩, ⟨"num", [.f64]⟩, ⟨"str", [.bytes]⟩,
        ⟨"arr", [.array valueTy]⟩, ⟨"rec", [.array propTy]⟩, ⟨"set", [.array valueTy]⟩,
        ⟨"err", [.bytes, .bytes]⟩, ⟨"throw", [valueTy]⟩, ⟨"hostfn", [.bytes]⟩,
-       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩]⟩
+       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
@@ -59,6 +61,7 @@ def throwV (e : Expr) : Expr := .con valueId [] 9 [e]
 def hostfnV (e : Expr) : Expr := .con valueId [] 10 [e]
 def promV (e : Expr) : Expr := .con valueId [] 11 [e]
 def rejV (e : Expr) : Expr := .con valueId [] 12 [e]
+def refV (e : Expr) : Expr := .con valueId [] 13 [e]
 def propV (k v : Expr) : Expr := .con propId [] 0 [k, v]
 
 def f64 (bits : UInt64) : Expr := .lit (.f64 bits)
