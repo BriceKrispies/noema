@@ -186,11 +186,115 @@ def strToNumDef : DefDecl :=
               fNaNB)))
     | _ => failB .f64 "js.refused.internal-arity"
 
+/-! ### Number built-ins (WG-6635) -/
+
+def fofB (x : B) : B := primB (.fOfInt .f64) [x]
+def fOneN : B := fLitB 0x3FF0000000000000
+def fMinusOneN : B := fLitB 0xBFF0000000000000
+def sgnB (neg : B) (v : B) : B := iteB neg (fnegB v) v
+
+/-- `Math.sign`: NaN stays NaN, a zero keeps its sign, otherwise 1 or -1. -/
+def signDef : DefDecl :=
+  def1 .f64 .f64 fun x =>
+    iteB (fnanB x) x (iteB (fcmpB .gt x fZeroB) fOneN (iteB (fcmpB .lt x fZeroB) fMinusOneN x))
+
+/-- `Number.isSafeInteger` on a number: an integer with absolute value at most `2^53 - 1`. -/
+def isSafeIntegerDef : DefDecl :=
+  def1 .f64 .bool fun x =>
+    band (callL "js.lib.isInteger" [x]) (fcmpB .le (fabsB x) (fLitB 0x433FFFFFFFFFFFFF))
+
+/-- `ToNumber`-free decimal reading of the digits in `[i, j)`, each unit a decimal digit. -/
+def decDigits (s i j : B) : B := callL "js.num.digAcc" [s, i, j, il 10, il 0]
+
+/-- The sign state of a string after its white space: the first unit (or 0 past the end), whether it is a sign, the index
+after the sign, and whether the sign is minus. -/
+def afterSign (s st0 n : B) (k : B -> B -> B -> B -> B) : B :=
+  letB (iteB (ilt st0 n) (uget s st0) (il 0)) fun c0 =>
+    letB (bor (ieq c0 (il 45)) (ieq c0 (il 43))) fun hasSign =>
+      letB (iteB hasSign (iadd st0 (il 1)) st0) fun st =>
+        letB (ieq c0 (il 45)) fun neg => k st neg hasSign c0
+
+/-- `parseFloat(s)`: the longest prefix after the leading white space that is a signed decimal literal or `Infinity`,
+read as the correctly rounded binary64 value (`num.decToF64`); NaN when there is no digit before any exponent. -/
+def parseFloatDef : DefDecl :=
+  def1 .bytes .f64 fun s =>
+    letB (ulen s) fun n =>
+      letB (callL "js.lib.trimStart" [s, il 0]) fun st0 =>
+        afterSign s st0 n fun st neg _ _ =>
+          let sgn (v : B) : B := sgnB neg v
+          iteB (callL "js.lib.matchAt" [s, strLit "Infinity", st]) (sgn fInfB)
+            (letB (callL "js.num.digEnd" [s, st, n, il 10]) fun ie =>
+              letB (band (ilt ie n) (ieq (uget s ie) (il 46))) fun hasDot =>
+                letB (iteB hasDot (iadd ie (il 1)) ie) fun fs =>
+                  letB (callL "js.num.digEnd" [s, fs, n, il 10]) fun fe =>
+                    letB (isub ie st) fun nInt =>
+                      letB (isub fe fs) fun nFrac =>
+                        letB (band (ilt fe n) (bor (ieq (uget s fe) (il 101)) (ieq (uget s fe) (il 69)))) fun hasE =>
+                          letB (iadd fe (il 1)) fun es =>
+                            letB (band (ilt es n) (bor (ieq (uget s es) (il 45)) (ieq (uget s es) (il 43)))) fun hasSignE =>
+                              letB (iteB hasSignE (iadd es (il 1)) es) fun xs =>
+                                letB (callL "js.num.digEnd" [s, xs, n, il 10]) fun xe =>
+                                  letB (band hasE (ilt xs xe)) fun useE =>
+                                    letB (callL "js.num.digAcc" [s, xs, xe, il 10, il 0]) fun expMag =>
+                                      letB (band hasSignE (ieq (uget s es) (il 45))) fun expNeg =>
+                                        letB (iteB useE (iteB expNeg (ineg expMag) expMag) (il 0)) fun expVal =>
+                                          letB (iadd nInt nFrac) fun nDig =>
+                                            iteB (ilt (il 0) nDig)
+                                              (letB (iadd (imul (decDigits s st ie) (callL "num.pow10" [nFrac]))
+                                                          (decDigits s fs fe)) fun mant =>
+                                                sgn (callL "num.decToF64" [mant, isub expVal nFrac]))
+                                              fNaNB)
+
+/-- `parseInt(s, 10)`: the optional sign and the longest run of decimal digits after the leading white space; NaN when there
+is no digit. More than 15 digits is a named refusal: the value is not exact in binary64 from there on. -/
+def parseIntDecDef : DefDecl :=
+  def1 .bytes .f64 fun s =>
+    letB (ulen s) fun n =>
+      letB (callL "js.lib.trimStart" [s, il 0]) fun st0 =>
+        afterSign s st0 n fun st neg _ _ =>
+          letB (callL "js.num.digEnd" [s, st, n, il 10]) fun ie =>
+            letB (isub ie st) fun nd =>
+              iteB (ieq nd (il 0)) fNaNB
+                (iteB (ilt (il 15) nd) (failB .f64 "js.refused.parse-int-digits")
+                  (sgnB neg (fofB (decDigits s st ie))))
+
+/-- `Number.prototype.toFixed` digits: the decimal string of a non-negative finite binary64 `x` with `f` fraction digits.
+With `x = m * 2^e` and `p = 10^f`, the rounded count is `floor(x * p + 1/2)` in exact integers (ties go up, as the
+specification's "larger n"). -/
+def toFixedAbsDef : DefDecl :=
+  def2 .f64 .int .bytes fun x f =>
+    letB (call1 "js.lib.fracMant" x) fun m =>
+      letB (call1 "js.lib.fracExp" x) fun e =>
+        letB (call1 "num.pow10" f) fun p =>
+          letB (iteB (ilt e (il 0))
+                  (letB (call1 "js.lib.pow2Int" (ineg e)) fun d =>
+                    idiv (iadd (imul (imul (il 2) m) p) d) (imul (il 2) d))
+                  (imul (imul m p) (call1 "js.lib.pow2Int" e))) fun nn =>
+            letB (call1 "js.lib.intDigits" nn) fun ds =>
+              iteB (ieq f (il 0)) ds
+                (letB (iteB (ilt (ulen ds) (iadd f (il 1)))
+                        (bcat (callL "js.num.zeros" [isub (iadd f (il 1)) (ulen ds)]) ds) ds) fun ds2 =>
+                  letB (ulen ds2) fun k2 =>
+                    bcat (usub ds2 (il 0) (isub k2 f))
+                      (bcat (strLit ".") (usub ds2 (isub k2 f) f)))
+
+/-- `x.toFixed(f)` for a binary64 `x` and `0 <= f <= 20`: NaN is `"NaN"`, a magnitude of `10^21` or more is `ToString(x)`,
+and a negative value is its magnitude with a sign (so `-0.001` gives `"-0.00"` and `-0` gives `"0.00"`). -/
+def toFixedDef : DefDecl :=
+  def2 .f64 .int .bytes fun x f =>
+    iteB (fnanB x) (strLit "NaN")
+      (iteB (fcmpB .ge (fabsB x) (fLitB 0x444B1AE4D6E2EF50)) (call1 "js.lib.numToStr" x)
+        (iteB (fcmpB .lt x fZeroB) (bcat (strLit "-") (callL "js.lib.toFixedAbs" [fnegB x, f]))
+          (callL "js.lib.toFixedAbs" [x, f])))
+
 /-- The library definitions of the JavaScript number layer, by identifier, with the shared number library they use. -/
 def defs : List (DefId × DefDecl) :=
   Noema.Lib.Num.shortestDefs ++ Noema.Lib.Num.decimalDefs ++
   [ ("js.num.digOf", digOfDef), ("js.num.digEnd", digEndDef), ("js.num.digAcc", digAccDef),
     ("js.num.zeros", zerosDef), ("js.num.fmt", fmtDef),
-    ("js.lib.numToStr", numToStrDef), ("js.lib.strToNum", strToNumDef) ]
+    ("js.lib.numToStr", numToStrDef), ("js.lib.strToNum", strToNumDef),
+    ("js.lib.sign", signDef), ("js.lib.isSafeInteger", isSafeIntegerDef),
+    ("js.lib.parseFloat", parseFloatDef), ("js.lib.parseIntDec", parseIntDecDef),
+    ("js.lib.toFixedAbs", toFixedAbsDef), ("js.lib.toFixed", toFixedDef) ]
 
 end TypeScriptPlugin.JsNumStr
