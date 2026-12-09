@@ -83,6 +83,8 @@ import Noema.Persist.Roundtrip
 import Noema.Persist.Sound
 import Noema.Persist.Ops
 import Noema.Persist.Lazy
+import Noema.Persist.Demand
+import Noema.Api.Demand
 import Noema.Backend.Host
 import Noema.Backend.Scalar
 import Noema.Backend.ConstCode

@@ -53,15 +53,18 @@ def openServer (path : String) : IO (Sqlite.Db × Api.Server) := do
   pure (db, { api := { store := s, policy := Api.defaultPolicy } })
 
 /-- Open a database for a session that answers requests: only the revision rows, branches and proposals are
-read now (`Store.openLazy`); the pure store is built by the returned `ready` hook when the first request
-arrives (WG-6473).  A fresh database is opened as `openServer` does. -/
-def openServerLazy (path : String) : IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server)) := do
+read now (`Store.openLazy`).  Read requests that `Noema.Api.demandJ` plans are answered on demand from those
+headers and one read (an object is checked when it is read; a row that fails the check is answered as an error),
+which is the server's answer (`Noema.Api.demandJ_rows`).  The pure store is built by the returned `ready` hook
+when the first other request arrives (WG-6473).  A fresh database is opened as `openServer` does. -/
+def openServerLazy (path : String) :
+    IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
   let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
   let lz ← Telemetry.span "store.lazy" (orFail (Store.openLazy db))
   if lz.heads.size == 1 then
     let s ← orFail lz.toStore
     Telemetry.span "store.persist.genesis" (orFail (Store.appendCommit db s Api.genesisStore))
-    return (db, { api := { store := Api.genesisStore, policy := Api.defaultPolicy } }, pure)
+    return (db, { api := { store := Api.genesisStore, policy := Api.defaultPolicy } }, pure, fun _ _ => pure none)
   let built ← IO.mkRef false
   let ready := fun (sv : Api.Server) => do
     if ← built.get then pure sv
@@ -69,7 +72,21 @@ def openServerLazy (path : String) : IO (Sqlite.Db × Api.Server × (Api.Server 
       let s ← Telemetry.span "store.load" (orFail lz.toStore)
       built.set true
       pure { sv with api := { sv.api with store := s } }
-  pure (db, { api := { store := Store.initial, policy := Api.defaultPolicy } }, ready)
+  let heads : Api.Heads := ⟨lz.heads.toList, lz.branches⟩
+  let answer := fun (_ : Api.Server) (req : Json.J) => do
+    if ← built.get then return none
+    match Api.demandJ heads req with
+    | none => return none
+    | some (a, k) =>
+      let got : Store.M Api.Got := match a with
+        | .nothing => pure .nothing
+        | .object i id => do pure (.object (← lz.get i id))
+        | .count i => do pure (.count (← lz.listing i).size)
+      match ← got.run with
+      | .ok g => return some (k g).render
+      | .error e =>
+        return some (Api.err ((req.get? "id").getD .null) 4 "the store failed a check on read" (.str e.describe)).render
+  pure (db, { api := { store := Store.initial, policy := Api.defaultPolicy } }, ready, answer)
 
 def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
   persist a b := do
@@ -98,8 +115,8 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
   | none => k { shell := sm, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     if lazy then
-      let (db, sv, ready) ← openServerLazy p
-      let r ← k { dbHooks db with shell := sm, prepare := prep, ready } { sv with api := { sv.api with permitted, primPolicy } }
+      let (db, sv, ready, answer) ← openServerLazy p
+      let r ← k { dbHooks db with shell := sm, prepare := prep, ready, answer } { sv with api := { sv.api with permitted, primPolicy } }
       Sqlite.close db
       pure r
     else

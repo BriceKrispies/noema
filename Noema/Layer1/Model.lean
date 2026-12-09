@@ -252,44 +252,59 @@ def itemInfo? (d : DataVal) : Option ItemInfo :=
 /-! ## Printing -/
 
 /-- The text of a node.  `fetch` gives an object's value: an item for a `Ref` (printed as its leading nodes, its
-core and its trailing bytes), a file for a `Region` (its root, which must have the length the region states). -/
-def printNode (fetch : String → Option DataVal) : Nat → DataVal → ByteArray → Except String ByteArray
-  | 0, _, _ => .error "tree too deep"
+core and its trailing bytes), a file for a `Region` (its root, which must have the length the region states).
+`fetch` runs in any monad, so a shell can read the objects on demand, each checked when it is read, and a read
+that fails stops the print (WG-6616); `printNode` is the pure instance. -/
+def printNodeM {m : Type → Type} [Monad m] (fetch : String → m (Option DataVal)) :
+    Nat → DataVal → ByteArray → ExceptT String m ByteArray
+  | 0, _, _ => throw "tree too deep"
   | f + 1, d, o =>
     match d with
-    | .con t 0 [_, .lit (.bytes b)] => if t == tNode then .ok (o ++ b) else .error "not a syntax node"
-    | .con t 1 [.lit (.bytes b)] => if t == tNode then .ok (o ++ b) else .error "not a syntax node"
-    | .con t 2 [_] => if t == tNode then .ok o else .error "not a syntax node"
+    | .con t 0 [_, .lit (.bytes b)] => if t == tNode then pure (o ++ b) else throw "not a syntax node"
+    | .con t 1 [.lit (.bytes b)] => if t == tNode then pure (o ++ b) else throw "not a syntax node"
+    | .con t 2 [_] => if t == tNode then pure o else throw "not a syntax node"
     | .con t 3 [_, kids] =>
-      if t != tNode then .error "not a syntax node" else
+      if t != tNode then throw "not a syntax node" else
       match nodesList (f + 1) kids [] with
-      | none => .error "bad children"
-      | some ks => ks.foldlM (fun acc k => printNode fetch f k acc) o
+      | none => throw "bad children"
+      | some ks => ks.foldlM (fun acc k => printNodeM fetch f k acc) o
     | .con t 4 [.lit (.str key)] =>
-      if t != tNode then .error "not a syntax node" else
-      match fetch key with
+      if t != tNode then throw "not a syntax node" else do
+      match ← ExceptT.lift (fetch key) with
       | some iv =>
         match itemInfo? iv with
-        | none => .error s!"{key} is not a syntax item"
+        | none => throw s!"{key} is not a syntax item"
         | some it => do
-          let o ← it.leading.foldlM (fun acc k => printNode fetch f k acc) o
-          let o ← it.core.foldlM (fun acc k => printNode fetch f k acc) o
-          .ok (o ++ it.trailing)
-      | none => .error s!"missing syntax item {key}"
+          let o ← it.leading.foldlM (fun acc k => printNodeM fetch f k acc) o
+          let o ← it.core.foldlM (fun acc k => printNodeM fetch f k acc) o
+          pure (o ++ it.trailing)
+      | none => throw s!"missing syntax item {key}"
     | .con t 5 [_, .lit (.str key), lo, hi, .lit (.bytes mapB)] =>
-      if t != tNode then .error "not a syntax node" else
-      match fetch key, natOf? lo, natOf? hi with
+      if t != tNode then throw "not a syntax node" else do
+      let fv? ← ExceptT.lift (fetch key)
+      match fv?, natOf? lo, natOf? hi with
       | some fv, some l, some h =>
         match fileInfo? fv with
-        | none => .error s!"{key} is not a syntax file"
+        | none => throw s!"{key} is not a syntax file"
         | some fi => do
-          let segs ← decodeMap mapB
-          let dec ← printNode fetch f fi.root ByteArray.empty
-          let host ← applyMap segs dec
-          if host.size != h - l || h < l then .error s!"region {key} prints {host.size} bytes for {l}..{h}"
-          else .ok (o ++ host)
-      | _, _, _ => .error s!"missing region tree {key}"
-    | _ => .error "not a syntax node"
+          let segs ← ExceptT.mk (pure (decodeMap mapB))
+          let dec ← printNodeM fetch f fi.root ByteArray.empty
+          let host ← ExceptT.mk (pure (applyMap segs dec))
+          if host.size != h - l || h < l then throw s!"region {key} prints {host.size} bytes for {l}..{h}"
+          else pure (o ++ host)
+      | _, _, _ => throw s!"missing region tree {key}"
+    | _ => throw "not a syntax node"
+
+/-- `printNodeM` with a pure `fetch`. -/
+def printNode (fetch : String → Option DataVal) (f : Nat) (d : DataVal) (o : ByteArray) : Except String ByteArray :=
+  (printNodeM (m := Id) (fun k => pure (fetch k)) f d o).run
+
+/-- The bytes a file value prints, its objects read through `fetch` in any monad. -/
+def printFileM {m : Type → Type} [Monad m] (fetch : String → m (Option DataVal)) (d : DataVal) :
+    ExceptT String m ByteArray :=
+  match fileInfo? d with
+  | none => throw "not a syntax file"
+  | some fi => printNodeM fetch 100000 fi.root ByteArray.empty
 
 /-- The bytes a file value prints (its root through its refs and regions). -/
 def printFile (fetch : String → Option DataVal) (d : DataVal) : Except String ByteArray :=
