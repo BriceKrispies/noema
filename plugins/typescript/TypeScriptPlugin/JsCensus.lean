@@ -109,7 +109,12 @@ def constructs (t : Tree) : List Construct :=
       | some key => some ⟨key, n⟩
       -- a class declared inside a function body is a construct of its own, keyed by its node (its methods are
       -- translated as its members; a name it captures from the function is refused by name)
-      | none => if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩ else none
+      | none =>
+        if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩
+        -- a function declared inside a function body (a generator too) is a construct of its own, as a module function
+        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") then
+          some ⟨t.fileName n.file ++ ":fn#" ++ toString n.id, n⟩
+        else none
     else none
 
 /-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
