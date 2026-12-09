@@ -2922,9 +2922,8 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                         let bodyN ← fillLit fuel c envN tmp isArr rest idx k
                         return .letE (libApp4 "js.heap.initProp" (.var ri) (libApp2 "js.heap.toKeyH" keyE hv) valE hv) bodyN
                   | _ => refuse "js.refused.computed-property-name" kk.id
-                else if kk.kind == "NumericLiteral" then
-                  refuse "js.refused.computed-property-name" kk.id
                 else
+                  -- a name, a string or a canonical numeric key (an integer key sorts first in the object's own keys)
                   let key ← memberKey t kk
                   let keyText := match key with | .name s => s | .num _ s => s
                   step (strLitE (asciiUnits keyText)) (nodeValue v) false

@@ -228,7 +228,7 @@ def renderH (objs : Array Value) : Nat → Value → String
           let els := (List.range n).map fun j =>
             match (slotsOfObj o).find? (fun (k, _) => keyChars k == (toString j).toList) with
             | some (_, fs) => renderH objs f (fs.getD 1 default)
-            | none => "?"
+            | none => ""   -- a hole (an absent index), as the oracle prints it
           "arr:[" ++ ",".intercalate els ++ "]"
         else
           -- an enumerable accessor (a getter or a setter) has no value here: the object is refused by name, not rendered
