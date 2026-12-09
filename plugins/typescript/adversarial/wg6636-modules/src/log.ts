@@ -10,7 +10,6 @@ export function note(name: string): void {
   events.push(name + stamp);
 }
 
-export function undoNote(): void {
-  events.pop();
-  stamp -= 1;
+export function bump(by: number): void {
+  stamp += by;
 }
