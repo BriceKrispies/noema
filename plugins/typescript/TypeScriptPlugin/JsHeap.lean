@@ -1086,7 +1086,7 @@ def putVDef : DefDecl :=
 /-- `o[k] = x` (strict). -/
 def putElemDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun v k x h =>
-    refCase v (fun id => callN "js.heap.put" [id, callN "js.heap.toKeyH" [k, h], x, refB "js.heap.noCall", h])
+    refCase v (fun id => callN "js.heap.put" [id, callN "js.heap.toKeyH" [k, h], x, refB "js.heap.invoke", h])
       (failB resTy "js.refused.alias-mutation"))
 
 
