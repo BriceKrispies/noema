@@ -1,0 +1,3 @@
+t01	src/raw.ts:rawNewline	num:4000000000000000
+t02	src/raw.ts:rawPlain
+t03	src/raw.ts:rawNested	num:4008000000000000
