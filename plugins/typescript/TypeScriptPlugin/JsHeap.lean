@@ -811,6 +811,89 @@ def promoteDeepDef : DefDecl :=
         (6, 1, fun fs => callN "js.heap.promoteRecGo" [fst fs, il 0, h, emptySlots]) ]
       (resB v h))
 
+/-! ### `slice`, `concat`, `reverse` and `splice` on array objects -/
+
+/-- The elements of an array object (or value) as a raw array. -/
+def rawElems (v h : B) : B :=
+  valueCase (call2 "js.heap.toArr" v h) [(5, 1, fun fs => fst fs)] (arrEmptyB vTy)
+
+/-- A relative index of `slice` and `splice`: `ToIntegerOrInfinity`, a negative one counted from the end, clamped to the
+length; `dflt` for `undefined`. -/
+def relIdxDef : DefDecl :=
+  defN [vTy, .int, .int] .int (args3 fun v len dflt =>
+    iteB (call2 "js.lib.seq" v undefB) dflt
+      (letB (call1 "js.lib.toNumber" v) fun x0 =>
+        letB (iteB (fcmpB .eq x0 x0) (call1 "js.lib.trunc" x0) fZeroB) fun x =>
+          iteB (fcmpB .lt x fZeroB)
+            (letB (fadd (fofIntB len) x) fun r => iteB (fcmpB .lt r fZeroB) (il 0) (ftoIntB r))
+            (iteB (fcmpB .lt (fofIntB len) x) len (ftoIntB x))))
+
+/-- The elements `i` to `n` of `elems`, appended to `acc`. -/
+def rangeGoDef : DefDecl :=
+  defN [.array vTy, .int, .int, .array vTy] (.array vTy) (fun
+    | [es, i, n, acc] =>
+      iteB (ile n i) acc (callN "js.heap.rangeGo" [es, iadd i (il 1), n, arrPushB vTy acc (arrGetB vTy es i)])
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- The elements from the end down to `i`, reversed into `acc`. -/
+def revGoDef : DefDecl :=
+  defN [.array vTy, .int, .array vTy] (.array vTy) (fun
+    | [es, i, acc] =>
+      iteB (ilt i (il 0)) acc (callN "js.heap.revGo" [es, isub i (il 1), arrPushB vTy acc (arrGetB vTy es i)])
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+def sliceFDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src a b h =>
+    letB (rawElems src h) fun es =>
+      letB (arrLenB vTy es) fun len =>
+        callN "js.heap.promote" [arrVB (callN "js.heap.rangeGo"
+          [es, callN "js.heap.relIdx" [a, len, il 0], callN "js.heap.relIdx" [b, len, len], arrEmptyB vTy]), h])
+
+/-- `a.concat(x)`: an array `x` contributes its elements, any other value itself. -/
+def concatFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src x h =>
+    letB (rawElems src h) fun es =>
+      letB (iteB (refCase x (fun id => ieq (classOf (objAt id h)) (il 1)) (valueCase x [(5, 1, fun _ => bTrue)] bFalse))
+              (rawElems x h) (arrPushB vTy (arrEmptyB vTy) x)) fun xs =>
+        callN "js.heap.promote" [arrVB (callN "js.heap.rangeGo" [xs, il 0, arrLenB vTy xs, es]), h])
+
+def reverseFDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun src h =>
+    refCase src
+      (fun _ =>
+        letB (rawElems src h) fun es =>
+          resCase (callN "js.heap.sortBack" [src, callN "js.heap.revGo" [es, isub (arrLenB vTy es) (il 1), arrEmptyB vTy], il 0, h]) fun _ h2 =>
+            resB src h2)
+      (failB resTy "js.refused.alias-mutation"))
+
+/-- `a.splice(start, deleteCount, ...items)`; `hasDc` says whether `deleteCount` was given, `hasStart` whether `start` was. -/
+def spliceFDef : DefDecl :=
+  defN [vTy, vTy, vTy, vTy, .bool, .bool, heapTy] resTy (fun
+    | [src, start, dc, items, hasStart, hasDc, h] =>
+      refCase src
+        (fun _ =>
+          letB (rawElems src h) fun es =>
+            letB (arrLenB vTy es) fun len =>
+              letB (callN "js.heap.relIdx" [start, len, il 0]) fun s =>
+                letB (iteB hasStart
+                    (iteB hasDc
+                      (letB (call1 "js.lib.toNumber" dc) fun d0 =>
+                        letB (iteB (fcmpB .eq d0 d0) (call1 "js.lib.trunc" d0) fZeroB) fun d =>
+                          iteB (fcmpB .lt d fZeroB) (il 0)
+                            (iteB (fcmpB .lt (fofIntB (isub len s)) d) (isub len s) (ftoIntB d)))
+                      (isub len s))
+                    (il 0)) fun dcount =>
+                  letB (callN "js.heap.rangeGo" [es, s, iadd s dcount, arrEmptyB vTy]) fun removed =>
+                    letB (callN "js.heap.rangeGo" [es, iadd s dcount, len,
+                      arrFoldB vTy (.array vTy) (valueCase items [(5, 1, fun fs => fst fs)] (arrEmptyB vTy))
+                        (callN "js.heap.rangeGo" [es, il 0, s, arrEmptyB vTy])
+                        (lam2 (.array vTy) vTy (.array vTy) fun acc x => arrPushB vTy acc x)]) fun newEs =>
+                      resCase (callN "js.heap.sortBack" [src, newEs, il 0, h]) fun _ h2 =>
+                        resCase (callN "js.heap.putV" [src, lengthKey, numVB (fofIntB (arrLenB vTy newEs)), h2]) fun _ h3 =>
+                          callN "js.heap.promote" [arrVB removed, h3])
+        (failB resTy "js.refused.alias-mutation")
+    | _ => failB resTy "js.refused.internal-arity")
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -859,7 +942,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
