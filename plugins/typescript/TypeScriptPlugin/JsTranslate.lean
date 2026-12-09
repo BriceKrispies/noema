@@ -3575,6 +3575,16 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
           | [e] => exprStmt fuel c env e k
           | _ => refuse "js.refused.expression-statement" s.id
         | "EmptyStatement" => k env
+        -- a class declared in a function body: its definition is the class construct (the table of the program); the
+        -- name is read through that table, so the statement binds nothing. A reference before the declaration (which
+        -- JavaScript raises as a ReferenceError, the class being in its temporal dead zone) is refused.
+        | "ClassDeclaration" =>
+          match t.nameSym? s.id with
+          | some cs =>
+            if (t.nodes.toList.any fun n => n.kind == "Identifier" && n.sym == cs && n.file == s.file && n.start < s.start)
+            then refuse "js.refused.class-use-before-declaration" s.id
+            else k env
+          | none => refuse "js.refused.class-declaration" s.id
         | "Block" => stmts fuel c env (t.children s.id) k
         | "IfStatement" => ifStmt fuel c env s k
         | "ForStatement" => forStmt fuel c env s k

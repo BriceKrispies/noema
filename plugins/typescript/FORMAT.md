@@ -538,3 +538,14 @@ tested and measured stays a set value; one handed to a function that does not th
 * Still refused by name, with the census location: a spread argument of a host (DOM) method call such as
   `tbody.replaceChildren(...rows.map(...))` (the DOM host is not modelled); local class and generator declarations inside
   a function; `[Symbol.iterator]()` members of object literals; the effect-position refusals listed by the census.
+
+## Local classes, the join of a nested map, and their sub-cases (WG-6641, second part)
+
+* A class declared in a function body is a construct of its own (`constructs`, keyed by its node), in the class table of
+  the program; its statement binds nothing (`stmt`), and `new C` reads the class through the table. A reference to the
+  class name before its declaration in the source is refused (`js.refused.class-use-before-declaration`). Fixture
+  `local-class`. Not modelled: a class that captures a variable of its function (its member refuses with
+  `js.refused.free-identifier`), and the identity of the class across calls of its function (each call makes a new class
+  object in JavaScript; here it is one class, so `instanceof` on an instance of an earlier call answers as the same class).
+* An effect-position join of a map's result in a heap-threading function reads the heap array through `js.heap.toArr`
+  (the join of a map of a map is fixed; fixture `join-nested`).

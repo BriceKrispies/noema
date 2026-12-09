@@ -107,7 +107,9 @@ def constructs (t : Tree) : List Construct :=
     else if n.kind == "FunctionDeclaration" || n.kind == "ClassDeclaration" then
       match fnKey? t n with
       | some key => some ⟨key, n⟩
-      | none => none
+      -- a class declared inside a function body is a construct of its own, keyed by its node (its methods are
+      -- translated as its members; a name it captures from the function is refused by name)
+      | none => if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩ else none
     else none
 
 /-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
