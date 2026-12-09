@@ -1246,7 +1246,17 @@ def incKind (t : Tree) (n : NodeRec) : Option Bool :=
 /-- An identifier bound to a local `const`/`let`/`var` whose initializer is an object literal. -/
 def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
   o.kind == "Identifier" && o.sym != 0 &&
-    (declOf c o).any fun d => d.kind == "VariableDeclaration" && (valueKids c.t d.id).any (·.kind == "ObjectLiteralExpression")
+    (declOf c o).any fun d => d.kind == "VariableDeclaration" &&
+      (valueKids c.t d.id).any fun v =>
+        v.kind == "ObjectLiteralExpression" ||
+          -- a proxy (WG-6642): its reads and calls run traps, which only an effect position threads
+          (builtinNewAny c.t v && (match valueKids c.t v.id with | callee :: _ => c.t.symName callee.sym == "Proxy" | [] => false))
+
+/-- An element read `o[k]` of a local bound to a proxy (see `objLitBound`): the `get` trap runs with the heap threaded. -/
+def isProxyElemRead (c : Ctx) (n : NodeRec) : Bool :=
+  n.kind == "ElementAccessExpression" && (match c.t.children n.id with
+    | [o, _] => objLitBound c o
+    | _ => false)
 
 /-- A call `Object.m(a)` of the ambient `Object` with one plain argument, for one of the names `ns`. -/
 def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
@@ -1309,6 +1319,7 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (c.heap && (jsonCallAny c n || (descendants c.t id).any (jsonCallAny c))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
       (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
+      (c.heap && (isProxyElemRead c n || (descendants c.t id).any (isProxyElemRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
@@ -4414,6 +4425,19 @@ def elemEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
   | fuel + 1 => do
         match valueKids c.t n.id with
         | [o, key] =>
+          if c.heap && isProxyElemRead c n then
+            let so := 9300000 + n.id
+            let sk := 9400000 + n.id
+            effExpr fuel c env o.id so fun env1 => effExpr fuel c env1 key.id sk fun env2 => do
+              let oE ← slotE env2 so n.id
+              let kE ← slotE env2 sk n.id
+              let hv ← heapVar env2
+              markHeap
+              markThrows
+              checkThenRes c env2 (libApp3 "js.exotic.getElemH" oE kE hv) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+          else
           let ops := [o, key].filter fun a => needsEff c env a.id
           effList fuel c env (ops.map fun a => (a, preSlot a.id)) fun envA => do
             let rest (envB : Env) : TM Expr := do
