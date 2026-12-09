@@ -419,6 +419,15 @@ the acceptance suite as check (a); a stated assumption (b); a pinned browser as 
 with (c) proposed later if a DOM use needs agreement. VISION: "a stated evidence class in the trusted base"
 settles the form; the owner picks the class name and whether a browser is pinned.
 
+**Decided (owner, 2026-12-09): uninterpreted host.** Host APIs are not modelled. The host boundary is read from
+the TypeScript declarations the project already ships with (`lib.dom.d.ts`, `@types/node`, ambient declarations):
+every access across it is a named effect on opaque handles. Agreement runs the original under Node against a
+recording stub host that answers from the case's script, runs the translation with the same answers, and requires
+the same host calls (order, arguments) and the same result or throw. The evidence class is `host-relative`: exact
+given the host's answers, never counted as unconditionally proved. Code that depends on real browser semantics
+stays refused by name; a pinned browser (c) is not adopted now. The census reports exact, host-relative and refused
+separately. Task WG-6643.
+
 **D19. Time zone, locale and the oracle environment (js-layer3-c D6, js-layer3-b 9.7).** Options: fixed
 `TZ=UTC`, no `Intl`, empty environment for the oracle, with the host zone recorded as a trace input in production;
 or other. Recommendation: that combination, and `Intl` refused by name. VISION: the determinism law in
