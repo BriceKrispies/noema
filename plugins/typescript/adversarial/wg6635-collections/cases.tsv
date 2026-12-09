@@ -40,3 +40,11 @@ c0038	src/collections.ts:mutateInCallee	num:4008000000000000
 c0039	src/collections.ts:plainSet	arr:[]
 c0040	src/collections.ts:plainSet	arr:[num:4008000000000000]
 c0041	src/collections.ts:plainSet	arr:[num:3ff0000000000000,num:4008000000000000,num:4008000000000000,num:4010000000000000]
+c0042	src/statics.ts:staticBlockTable	num:bff0000000000000
+c0043	src/statics.ts:staticBlockTable	num:0000000000000000
+c0044	src/statics.ts:staticBlockTable	num:4008000000000000
+c0045	src/statics.ts:staticBlockTable	num:4014000000000000
+c0046	src/statics.ts:staticBlockTable	num:4018000000000000
+c0047	src/statics.ts:staticMutation	num:0000000000000000
+c0048	src/statics.ts:staticMutation	num:3ff0000000000000
+c0049	src/statics.ts:staticMutation	num:401c000000000000
