@@ -19461,6 +19461,46 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {motive_1 : NynStore.Layout.L → Sort u} {motive_2 : List (String × Nat × NynStore.Layout.L) → Sort u} {motive_3 : String × Nat × NynStore.Layout.L → Sort u} {motive_4 : Nat × NynStore.Layout.L → Sort u} (t : NynStore.Layout.L) (F_1 : (t : NynStore.Layout.L) → t.below → motive_1 t) (F_2 : (t : List (String × Nat × NynStore.Layout.L)) → NynStore.Layout.L.below_1 t → motive_2 t) (F_3 : (t : String × Nat × NynStore.Layout.L) → NynStore.Layout.L.below_2 t → motive_3 t) (F_4 : (t : Nat × NynStore.Layout.L) → NynStore.Layout.L.below_3 t → motive_4 t), t.brecOn F_1 F_2 F_3 F_4 = F_1 t (NynStore.Layout.L.brecOn.go t F_1 F_2 F_3 F_4).2",
+  "module": "NynStore.Layout",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive L (the nyn layout tree: size, alignment, rendering; WG-6646). It records the definitions' unfolding and claims nothing else.",
+  "id": "NynStore.Layout.L.brecOn.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : NynStore.Layout.L → Sort u} {motive_2 : List (String × Nat × NynStore.Layout.L) → Sort u} {motive_3 : String × Nat × NynStore.Layout.L → Sort u} {motive_4 : Nat × NynStore.Layout.L → Sort u} (t : List (String × Nat × NynStore.Layout.L)) (F_1 : (t : NynStore.Layout.L) → t.below → motive_1 t) (F_2 : (t : List (String × Nat × NynStore.Layout.L)) → NynStore.Layout.L.below_1 t → motive_2 t) (F_3 : (t : String × Nat × NynStore.Layout.L) → NynStore.Layout.L.below_2 t → motive_3 t) (F_4 : (t : Nat × NynStore.Layout.L) → NynStore.Layout.L.below_3 t → motive_4 t), NynStore.Layout.L.brecOn_1 t F_1 F_2 F_3 F_4 = F_2 t (NynStore.Layout.L.brecOn_1.go t F_1 F_2 F_3 F_4).2",
+  "module": "NynStore.Layout",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive L (the nyn layout tree: size, alignment, rendering; WG-6646). It records the definitions' unfolding and claims nothing else.",
+  "id": "NynStore.Layout.L.brecOn_1.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : NynStore.Layout.L → Sort u} {motive_2 : List (String × Nat × NynStore.Layout.L) → Sort u} {motive_3 : String × Nat × NynStore.Layout.L → Sort u} {motive_4 : Nat × NynStore.Layout.L → Sort u} (t : String × Nat × NynStore.Layout.L) (F_1 : (t : NynStore.Layout.L) → t.below → motive_1 t) (F_2 : (t : List (String × Nat × NynStore.Layout.L)) → NynStore.Layout.L.below_1 t → motive_2 t) (F_3 : (t : String × Nat × NynStore.Layout.L) → NynStore.Layout.L.below_2 t → motive_3 t) (F_4 : (t : Nat × NynStore.Layout.L) → NynStore.Layout.L.below_3 t → motive_4 t), NynStore.Layout.L.brecOn_2 t F_1 F_2 F_3 F_4 = F_3 t (NynStore.Layout.L.brecOn_2.go t F_1 F_2 F_3 F_4).2",
+  "module": "NynStore.Layout",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive L (the nyn layout tree: size, alignment, rendering; WG-6646). It records the definitions' unfolding and claims nothing else.",
+  "id": "NynStore.Layout.L.brecOn_2.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : NynStore.Layout.L → Sort u} {motive_2 : List (String × Nat × NynStore.Layout.L) → Sort u} {motive_3 : String × Nat × NynStore.Layout.L → Sort u} {motive_4 : Nat × NynStore.Layout.L → Sort u} (t : Nat × NynStore.Layout.L) (F_1 : (t : NynStore.Layout.L) → t.below → motive_1 t) (F_2 : (t : List (String × Nat × NynStore.Layout.L)) → NynStore.Layout.L.below_1 t → motive_2 t) (F_3 : (t : String × Nat × NynStore.Layout.L) → NynStore.Layout.L.below_2 t → motive_3 t) (F_4 : (t : Nat × NynStore.Layout.L) → NynStore.Layout.L.below_3 t → motive_4 t), NynStore.Layout.L.brecOn_3 t F_1 F_2 F_3 F_4 = F_4 t (NynStore.Layout.L.brecOn_3.go t F_1 F_2 F_3 F_4).2",
+  "module": "NynStore.Layout",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive L (the nyn layout tree: size, alignment, rendering; WG-6646). It records the definitions' unfolding and claims nothing else.",
+  "id": "NynStore.Layout.L.brecOn_3.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {motive_1 : NynSyntax.Node → Sort u} {motive_2 : NynSyntax.Nodes → Sort u} (t : NynSyntax.Node) (F_1 : (t : NynSyntax.Node) → t.below → motive_1 t) (F_2 : (t : NynSyntax.Nodes) → t.below → motive_2 t), t.brecOn F_1 F_2 = F_1 t (NynSyntax.Node.brecOn.go t F_1 F_2).2",
   "module": "NynSyntax.Tree",
   "intent":
