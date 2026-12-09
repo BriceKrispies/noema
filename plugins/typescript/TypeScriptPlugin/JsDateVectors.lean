@@ -41,8 +41,10 @@ def numText (bits : UInt64) : String :=
 
 /-- The text of a UTF-16LE byte string. -/
 def textOf (ba : ByteArray) : String :=
-  String.ofList ((List.range (ba.size / 2)).map fun i =>
-    Char.ofNat ((ba.get! (2 * i)).toNat + 256 * (ba.get! (2 * i + 1)).toNat))
+  let rec pairs : List UInt8 → List Char
+    | a :: b :: rest => Char.ofNat (a.toNat + 256 * b.toNat) :: pairs rest
+    | _ => []
+  String.ofList (pairs ba.toList)
 
 /-- Run a binary64 expression and show the number, or the refusal or stuck state. -/
 def runN (b : B) : String :=
