@@ -1,0 +1,5 @@
+t01	src/reduce.ts:sumWithIndex	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+t02	src/reduce.ts:sumWithIndex	arr:[]
+t03	src/reduce.ts:lastIndex	arr:[num:4000000000000000,num:4000000000000000,num:4000000000000000,num:4000000000000000]
+t04	src/reduce.ts:lastIndex	arr:[]
+t05	src/reduce.ts:plainSum	arr:[num:3ff0000000000000,num:4000000000000000]

@@ -2708,9 +2708,11 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else refuse "js.refused.function-value" f.id
           | "reduce", [f, init] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
-              let cb ← callback fuel c env f 2
+              -- a callback of three parameters also takes the element's index (`js.lib.arrReduceI`)
+              let ar := if ((t.children f.id).filter (·.kind == "Parameter")).length ≥ 3 then 3 else 2
+              let cb ← callback fuel c env f ar
               let (ie, ish) ← expr fuel c env init.id
-              done (libApp3 "js.lib.arrReduce" (toVal re rsh) cb (toVal ie ish)) .val
+              done (libApp3 (if ar == 3 then "js.lib.arrReduceI" else "js.lib.arrReduce") (toVal re rsh) cb (toVal ie ish)) .val
             else refuse "js.refused.function-value" f.id
           | "reduce", [f] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
