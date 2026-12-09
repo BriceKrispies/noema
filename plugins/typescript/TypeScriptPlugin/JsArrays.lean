@@ -9,7 +9,8 @@ two curried arguments (`JsTranslate.callback`, pure: it captures no mutable bind
 
 * `a.reduce(f, init)`: `f(acc, element)` from the first element, with `init` as the first accumulator.
 * `a.reduce(f)`: the first element is the initial accumulator and the fold runs over the rest. On an empty array
-  JavaScript throws a TypeError; the model refuses by name (`js.refused.reduce-empty`), not a throw completion.
+  JavaScript throws a TypeError: the model answers the thrown completion (a `TypeError` error value, WG-6629), which the
+  translator checks at the statement that holds the call (`needsCheck`).
 -/
 namespace TypeScriptPlugin.JsArrays
 
@@ -28,7 +29,8 @@ def arrReduce : DefDecl :=
 def arrReduce1 : DefDecl :=
   def2 vTy binCbTy vTy fun a f =>
     letB (call1 "js.lib.arrElems" a) fun xs =>
-      iteB (ieq (arrLenB vTy xs) (il 0)) (failB vTy "js.refused.reduce-empty")
+      iteB (ieq (arrLenB vTy xs) (il 0))
+        (conB valueId 9 [conB valueId 8 [JsLibStd.strLit "TypeError", JsLibStd.strLit "Reduce of empty array with no initial value"]])
         (arrFoldB vTy vTy (arrSliceB vTy xs (il 1) (isub (arrLenB vTy xs) (il 1))) (arrGetB vTy xs (il 0))
           (lam2 vTy vTy vTy fun acc el => app2B f acc el))
 

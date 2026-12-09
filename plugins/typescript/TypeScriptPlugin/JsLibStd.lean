@@ -1,6 +1,7 @@
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsNum
+import TypeScriptPlugin.JsNumStr
 /-!
 # The JavaScript library models (WG-6576)
 
@@ -9,8 +10,8 @@ model of `TypeScriptPlugin.JsLib`, never as kernel constructors (decision D3). E
 and is a named runtime refusal (`Expr.fail`) outside it, never an approximation:
 
 * `js.lib.fmod`: `%` on binary64, exact (one integer remainder of the significands, scaled by a power of two);
-* `js.lib.numToStr`: `String(x)` for NaN, the infinities and every integer of absolute value up to 2^53; any other
-  number is the refusal `js.refused.number-to-string` (the shortest round-trip model is not written, decision D16);
+* `js.lib.numToStr` and `js.lib.strToNum` (`String(x)`, `Number(s)`) are in `TypeScriptPlugin.JsNumStr`, over the shared
+  shortest round-trip digits and correctly rounded decimal reading (`Noema.Lib.Num`, decision D16);
 * `js.lib.toStr`, `js.lib.plusV`, `js.lib.seq`, `js.lib.svz`: `ToString`, the dynamic `+`, `===` and
   `SameValueZero` on the values the model holds (identity of objects is not modelled: comparing two objects is the
   refusal `js.refused.object-identity`);
@@ -183,19 +184,6 @@ def intDigits : DefDecl :=
   def1 .int .bytes fun n =>
     iteB (ilt n (il 10)) (unitStr (iadd n (il 48)))
       (bcat (call1 "js.lib.intDigits" (idiv n (il 10))) (unitStr (iadd (imod n (il 10)) (il 48))))
-
-/-- `String(x)` for a number, on its exact domain. -/
-def numToStr : DefDecl :=
-  def1 .f64 .bytes fun x =>
-    iteB (fnanB x) (strLit "NaN")
-      (iteB (fcmpB .eq x fInf) (strLit "Infinity")
-        (iteB (fcmpB .eq x (fnegB fInf)) (strLit "-Infinity")
-          (iteB (fcmpB .eq x fZeroB) (strLit "0")
-            (iteB (bor (fcmpB .gt (fabsB x) fTwo53) (bnot (fcmpB .eq (call1 "js.lib.trunc" x) x)))
-              (failB .bytes "js.refused.number-to-string")
-              (iteB (fcmpB .lt x fZeroB)
-                (bcat (strLit "-") (call1 "js.lib.intDigits" (ftoIntB (fnegB x))))
-                (call1 "js.lib.intDigits" (ftoIntB x)))))))
 
 /-- `Math.min` and `Math.max` on two numbers (NaN if either is NaN; `-0` is below `+0`). -/
 def mathMin : DefDecl :=
@@ -601,6 +589,13 @@ def unBool : DefDecl :=
 def unStr : DefDecl :=
   def1 vTy .bytes fun a => valueCase a [(4, 1, fun fs => (fst fs))] (failB .bytes "js.refused.shape-mismatch")
 
+/-- `slice` on a value receiver (WG-6632): a string slices as `s.slice(a, b)`; any other value is refused at run time,
+since its `slice` is not a string method. -/
+def sliceV : DefDecl :=
+  def3 vTy .f64 .f64 vTy fun v a b =>
+    valueCase v [(4, 1, fun fs => conB valueId 4 [call3 "js.lib.slice" (fst fs) a b])]
+      (failB vTy "js.refused.slice-receiver")
+
 /-- Whether a value is the thrown-completion marker. -/
 def isThrown : DefDecl :=
   def1 vTy .bool fun a => ieq (call1 "js.lib.tag" a) (il 9)
@@ -693,66 +688,14 @@ def isHostFn : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(10, 1, fun _ => bTrue)] bFalse
 
 
-/-! ### `Number(string)` on its modelled domain -/
-
-def isDigitU (u : B) : B := band (ile (il 48) u) (ile u (il 57))
-
-/-- Whether every unit of `t` in `[i, n)` is a decimal digit. -/
-def allDigitsFrom : DefDecl :=
-  def3 .bytes .int .int .bool fun t i n =>
-    iteB (ile n i) bTrue (band (isDigitU (uget t i)) (call3 "js.lib.allDigitsFrom" t (iadd i (il 1)) n))
-
-/-- Whether every unit of `t` in `[i, n)` is one of `0-9 . e E + -`. -/
-def allNumChars : DefDecl :=
-  def3 .bytes .int .int .bool fun t i n =>
-    iteB (ile n i) bTrue
-      (band (bor (isDigitU (uget t i))
-              (bor (ieq (uget t i) (il 46)) (bor (ieq (uget t i) (il 101)) (bor (ieq (uget t i) (il 69))
-                (bor (ieq (uget t i) (il 43)) (ieq (uget t i) (il 45)))))))
-            (call3 "js.lib.allNumChars" t (iadd i (il 1)) n))
-
-/-- The integer a run of digits `[i, n)` denotes, with `acc` the value so far. -/
-def digitsVal : DefDecl :=
-  def4 .bytes .int .int .int .int fun t i n acc =>
-    iteB (ile n i) acc
-      (call4 "js.lib.digitsVal" t (iadd i (il 1)) n (iadd (imul acc (il 10)) (isub (uget t i) (il 48))))
-
-/-- `Number(s)` for a string: exact for the empty string, an optional sign and up to fifteen decimal digits, and
-`Infinity`; NaN for text that is in no numeric form; any other text that could be a number (a fraction, an exponent, a
-`0x`, `0o` or `0b` prefix, a long digit run) is the refusal `js.refused.string-to-number`. -/
-def strToNum : DefDecl :=
-  def1 .bytes .f64 fun s =>
-    letB (call1 "js.lib.trim" s) fun t =>
-    letB (ulen t) fun n =>
-      iteB (ieq n (il 0)) fZeroB
-        (letB (iteB (bor (ieq (uget t (il 0)) (il 45)) (ieq (uget t (il 0)) (il 43))) (il 1) (il 0)) fun st =>
-        letB (ieq (uget t (il 0)) (il 45)) fun neg =>
-          let sign (v : B) : B := iteB neg (fnegB v) v
-          iteB (ile n st) fNaNB
-            (iteB (call3 "js.lib.allDigitsFrom" t st n)
-              (iteB (ile (isub n st) (il 15))
-                (sign (fofIntB (call4 "js.lib.digitsVal" t st n (il 0))))
-                (failB .f64 "js.refused.string-to-number"))
-              (iteB (ieq (uget t st) (il 73))
-                (iteB (call2 "js.lib.bytesEq" (usub t st (isub n st)) (strLit "Infinity")) (sign fInf) fNaNB)
-                (iteB (bor (isDigitU (uget t st)) (ieq (uget t st) (il 46)))
-                  (iteB (band (ile (iadd st (il 2)) n)
-                              (band (ieq (uget t st) (il 48))
-                                (bor (ieq (uget t (iadd st (il 1))) (il 120)) (bor (ieq (uget t (iadd st (il 1))) (il 88))
-                                  (bor (ieq (uget t (iadd st (il 1))) (il 111)) (bor (ieq (uget t (iadd st (il 1))) (il 79))
-                                    (bor (ieq (uget t (iadd st (il 1))) (il 98)) (ieq (uget t (iadd st (il 1))) (il 66)))))))))
-                    (failB .f64 "js.refused.string-to-number")
-                    (iteB (call3 "js.lib.allNumChars" t st n) (failB .f64 "js.refused.string-to-number") fNaNB))
-                  fNaNB))))
-
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
     ("js.lib.fmodAbs", fmodAbs), ("js.lib.fmod", fmodDef),
-    ("js.lib.intDigits", intDigits), ("js.lib.numToStr", numToStr), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
+    ("js.lib.intDigits", intDigits), ("js.lib.min", mathMin), ("js.lib.max", mathMax),
     ("js.lib.isInteger", isIntegerNum), ("js.lib.isFinite", isFiniteNum), ("js.lib.isNaN", isNaNNum),
     ("js.lib.bytesEqFrom", bytesEqFrom), ("js.lib.bytesEq", bytesEq), ("js.lib.repeatTo", repeatTo),
-    ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr),
+    ("js.lib.padStart", padStart), ("js.lib.clampIdx", clampIdx), ("js.lib.slice", sliceStr), ("js.lib.sliceV", sliceV),
     ("js.lib.matchAt", matchAt), ("js.lib.indexFrom", indexFrom), ("js.lib.strIncludes", strIncludes),
     ("js.lib.startsWith", strStartsWith), ("js.lib.endsWith", strEndsWith), ("js.lib.splitFrom", splitFrom),
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
@@ -767,7 +710,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV),
     ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
-    ("js.lib.isHostFn", isHostFn), ("js.lib.allDigitsFrom", allDigitsFrom), ("js.lib.allNumChars", allNumChars),
-    ("js.lib.digitsVal", digitsVal), ("js.lib.strToNum", strToNum), ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ]
+    ("js.lib.isHostFn", isHostFn),
+    ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ] ++ JsNumStr.defs
 
 end TypeScriptPlugin.JsLibStd

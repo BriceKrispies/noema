@@ -102,15 +102,15 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
 | `mutation-in-expression`, `nested-mutation`, `table-mutated`, `module-mutation` | in-place mutation outside the alias discipline (a local mutated in place has a fresh initializer) |
 | `try-shape` | `try` with `finally` |
-| `number-to-string` (runtime), `pad-length` (runtime), `string-to-number` (runtime), `object-identity` (runtime) | a library model outside its exact domain: the reference run fails with this name; the agreement counts it as a disagreement, so no recorded case uses such an input |
+| `pad-length` (runtime), `object-identity` (runtime) | a library model outside its exact domain: the reference run fails with this name; the agreement counts it as a disagreement, so no recorded case uses such an input |
 
 Runtime refusals (an `Expr.fail` in a library model) are listed with each model in `JsLibStd.lean`. Each model is
 exact on its domain and a named refusal outside it:
 
 | model | exact domain | outside it |
 |---|---|---|
-| `numToStr` (`String(x)`) | NaN, the infinities, every integer with \|x\| <= 2^53 (`-0` gives `0`) | `js.refused.number-to-string` |
-| `strToNum` (`Number(s)`) | the empty or blank string (0), an optional sign and 1..15 decimal digits, `Infinity` with an optional sign, text in no numeric form (NaN) | `js.refused.string-to-number` (fractions, exponents, `0x`/`0o`/`0b`, 16 or more digits) |
+| `numToStr` (`String(x)`) | every number: NaN, the infinities, `-0` (gives `0`), and every finite value in the ECMAScript layout of the shortest round-trip digits (`Noema.Lib.Num`, WG-6629) | none (`TypeScriptPlugin.JsNumStr`) |
+| `strToNum` (`Number(s)`) | every string: white space, sign, fractions, exponents, `Infinity`, `0x`/`0o`/`0b`, the empty string (0); text in no numeric form is NaN; the value is correctly rounded (`num.decToF64`, WG-6629) | none (`TypeScriptPlugin.JsNumStr`) |
 | `padStart` | a NaN or finite length | `js.refused.pad-length` (infinite or oversized length) |
 | `fmod` (`%`) | every pair of binary64 values, within the reference run's 2,000,000 steps | fuel exhaustion (huge exponent gap, e.g. `1e300 % 0.1`) |
 | `slice`, `startsWith`, `endsWith`, `strIncludes`, `split` (string separator), `trim` | strings and every numeric index (NaN, negative, infinite, fractional) | none; a non-string receiver is `js.refused.shape-mismatch` |
@@ -169,7 +169,7 @@ points (a surrogate pair is one element). A `repeat` count below zero or above 2
 
 Array `reduce` (WG-6624, `TypeScriptPlugin.JsArrays`): `a.reduce(f, init)` and `a.reduce(f)` with a function-literal
 callback of two parameters (accumulator, element), pure as every callback. `reduce` on an empty array without an initial
-value is the runtime refusal `js.refused.reduce-empty` (a TypeError in JavaScript). Not yet modelled (the refusal names
+value is the thrown completion of a `TypeError` (`Reduce of empty array with no initial value`, WG-6629); the translator checks the call where it is a statement, and a nested use is the refusal `js.refused.call-position`. Not yet modelled (the refusal names
 stay): `sort` and `splice`; `flat` and `flatMap` are modelled in round 2 (WG-6625).
 
 ## Round 2 correctness and coverage (WG-6625)
@@ -208,12 +208,10 @@ Coverage added:
 
 Not done in this round (the refusal names stay; each is the next work on the same list):
 
-* number to string of fractions (`js.refused.number-to-string`): needs the shortest round-trip digits (D16) in a
-  kernel-expressible form.
-* string to number beyond the current domain (`js.refused.string-to-number`): fractions, exponents, hexadecimal, and
-  exact decimal-to-binary64 rounding.
-* property access on null or undefined as a TypeError throw completion (D9): the translator propagates a thrown completion
-  only from calls in statement position; a property access in an expression has no check, so it stays the runtime refusal
+* property access on null or undefined as a TypeError throw completion (D9): the translator checks a thrown completion only at
+  a call in statement position, and a read in an expression has no check. Making reads checkable marks every function that
+  reads a property as throwing, which refuses each nested call of it, so the scope of D9 needs a decision first. Until then
+  the read stays the runtime refusal
   `js.refused.property-of-nullish`.
 * `sort` (stable; the default compares by ToString), `splice`, and `sort` with a comparator: a comparator that is not a
   total order makes the result implementation-defined (V8's TimSort), so a comparator sort is refused unless it is exact.

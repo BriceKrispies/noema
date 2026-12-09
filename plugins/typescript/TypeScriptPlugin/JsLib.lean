@@ -13,7 +13,7 @@ float and integer primitives, not kernel constructors (`docs/proposals/js-layer3
 * `js.lib.floor` is `Math.floor` on binary64: exact for every finite value, with the sign of zero kept.
   `js.lib.ceil` is `-floor(-x)`. `js.lib.round` is the rule of `js-layer3-b` section 5.2, with `-0` where
   JavaScript gives it.
-* `js.lib.toNumber` is `ToNumber` on the values the model holds (`str` is a named runtime refusal).
+* `js.lib.toNumber` is `ToNumber` on the values the model holds (`str` is `js.lib.strToNum`, WG-6629).
 * `js.lib.truthyNum` and `js.lib.truthyVal` are `ToBoolean`.
 
 Each reference is a candidate `PrimitiveDecl` (`docs/SPEC.md` section 5). Admission with agreement evidence is not
