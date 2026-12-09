@@ -2771,7 +2771,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
                 es := es ++ [toVal ae ash]
               markHost
               markThrows
-              let f := libApp2 "js.lib.getProp" (toVal re rsh) (strLitE (asciiUnits name))
+              -- the property of the receiver: a heap read where the function threads the heap (an object of the heap,
+              -- as the argument of a host call such as `res.json()` is), the value model's read otherwise (WG-6640)
+              let f ← propGet c env (toVal re rsh) (strLitE (asciiUnits name))
               return { e := hostCall f es, sh := .val, needsCheck := true }
   termination_by structural fuel
 

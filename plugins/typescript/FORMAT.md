@@ -483,3 +483,28 @@ tested and measured stays a set value; one handed to a function that does not th
   (`js.refused.json-constructor-name`). Fixture `fixtures/json`.
 * A numeric literal key of an object literal on the heap (`{ 2: x }`) is the key `"2"`; the record (value-model) literal still
   refuses it.
+
+## Module-internal functions, class instances and error objects (WG-6640)
+
+* The run's instrumented copy: `scripts/ts-coverage.sh` writes `OUT/webdist-inst` with `driver.mjs instrument`, a copy of the
+  emitted JavaScript in the run's out directory (the corpus is only read). Each module gets an export list of its
+  module-internal top-level `function` and `class` declarations (tsc emits them at column 0; a name the module already
+  exports is not added twice), so a case can call a function that no export reaches. Bare import specifiers that the
+  project's import map (the `<script type="importmap">` of its HTML pages) names are rewritten to the mapped files; the
+  Node side loads the page modules with minimal stubs for the browser globals they touch at load time (`customElements`,
+  `HTMLElement`, `document`, `window`, `Blob`, `CSSStyleSheet`, `Worker`). The functions under test do not read them.
+* A case key `new:<key>` constructs the class (`new C(args)`); its result is the instance. The agreement runs the class's
+  constructor definition (`newEff` builds it the same way) and renders the instance.
+* A value `new:<hex class key>(v,...)` is an instance of the class built with the values before the call, for a function
+  that threads the heap (`JsAgree.importAll`); the class key is written as `str:` hex units. The class is loaded by the driver
+  before the line is read (`preloaded`).
+* An object whose prototype chain holds `Error.prototype` is an error to both sides: the Node driver renders
+  `err:<name>:<message>` for `v instanceof Error` (and `throw:<name>:<message>` when thrown), and `JsAgree.errParts`
+  reads `name` and `message` through the heap (own, then along the chain) for the same text. `Error.prototype` is the
+  intrinsic object of the starting heap whose own `name` is `"Error"` and `message` is `""`.
+* `corpus/web`'s `src/pages/index-page.ts` cannot be loaded by Node 24.15.0, so its functions have no Node answer to agree
+  with: `src/plugins/inline.ts` evaluates `new Blob(["quarry"], "text/plain")` at load time, and the second argument must
+  be a dictionary (`TypeError: The "options" argument must be...`). The `failureText` cases (`web.cases.tsv`) record that
+  load error as Node's answer and are reported as disagreements until the corpus is corrected (the corpus is not edited
+  by the agreement). The cases of `admin-page.ts` (`failure`) load, since its imports are only `export.ts` (`fflate`) and
+  the pure modules.

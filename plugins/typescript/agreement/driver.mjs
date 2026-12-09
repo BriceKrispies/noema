@@ -4,11 +4,16 @@
 //
 //   node driver.mjs call DIST CASES    one line per case: id TAB output [TAB host-log]
 //   node driver.mjs literals FILE      one line per numeric literal text: text TAB binary64 bits (Number(text))
+//   node driver.mjs instrument SRC DST PROJECT   the run's instrumented copy of the emitted JavaScript SRC, written to
+//                                      DST (an out directory; the project is only read): every module gets an export list
+//                                      of its module-internal functions and classes, and its bare import specifiers are
+//                                      rewritten to the files PROJECT's import map names (see `instrument` below)
 //
 // DIST is the directory of the program's emitted JavaScript (tsc output, with a package.json of type "module"); a case
 // key `src/a/b.ts:name` or `src/a/b.ts:Ns.name` names the export `name` (member `name` of namespace `Ns`) of
 // DIST/a/b.js. A key `lib:name` names a library model, answered by the Node builtin it models (see LIB below); its
-// arguments are raw (`rf:`, `rs:`, `rb:`).
+// arguments are raw (`rf:`, `rs:`, `rb:`). A key `new:src/a/b.ts:C` constructs the class `C` (`new C(args)`), and the
+// result is the instance.
 //
 // Values (one per tab-separated argument): undef | null | bool:0 | bool:1 | num:<16 hex bits> | num:nan |
 // str:<4 hex digits per UTF-16 unit> | arr:[v,...] | set:[v,...] | rec:{<hex key>=v,...} | err:<hex name>:<hex message> |
@@ -16,9 +21,9 @@
 // (`fetch` and the host functions among its arguments), in order; `prom:` answers resolve, `rej:` answers reject.
 // Output: a value, `throw:<hex name>:<hex message>` (`throw:value:<v>` for a thrown non-error); a promise result is
 // awaited. After a tab, the host log: the host calls made, `;`-separated, each `[name,arg,...]`.
-import { readFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
 
 const [mode, first, second] = process.argv.slice(2);
 
@@ -78,6 +83,14 @@ function parseAt(s, i) {
     return [out, j + 1];
   };
   if (s.startsWith("arr:[", i)) return items("]", (j) => parseAt(s, j), i + 5);
+  if (s.startsWith("new:", i)) {
+    // `new:<hex class key>(<values>)`: an instance of the class, constructed with the values (WG-6640)
+    const open = s.indexOf("(", i);
+    const C = preloaded.get(stringOfHex(s.slice(i + 4, open)));
+    if (C === undefined) throw new Error("class not loaded " + s.slice(i + 4, open));
+    const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
+    return [new C(...xs), k];
+  }
   if (s.startsWith("set:[", i)) {
     const [xs, k] = items("]", (j) => parseAt(s, j), i + 5);
     return [new Set(xs), k];
@@ -104,7 +117,7 @@ function parseAt(s, i) {
     return [p, k];
   }
   let j = i;
-  while (j < s.length && s[j] !== "," && s[j] !== "]" && s[j] !== "}" && s[j] !== "|") j++;
+  while (j < s.length && s[j] !== "," && s[j] !== "]" && s[j] !== "}" && s[j] !== "|" && s[j] !== ")") j++;
   const t = s.slice(i, j);
   if (t === "undef") return [undefined, j];
   if (t === "null") return [null, j];
@@ -186,6 +199,8 @@ function lines(file) {
 }
 
 const modules = new Map();
+// The classes named by the `new:` values of the current line, by their key.
+const preloaded = new Map();
 
 async function resolve(dist, key) {
   const colon = key.lastIndexOf(":");
@@ -197,10 +212,89 @@ async function resolve(dist, key) {
   return target;
 }
 
-if (mode === "call") {
+// The instrumented copy (`instrument` mode). The declarations are the top-level `function` and `class` statements of the
+// emitted module (tsc emits them at column 0; an exported one starts with `export` and is not one of them). An internal
+// name the module already exports (an `export { f }` list) is not added twice.
+function instrumentModule(text) {
+  const exported = new Set();
+  for (const m of text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var)\s*([A-Za-z_$][\w$]*)/gm)) exported.add(m[1]);
+  for (const m of text.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const item of m[1].split(",")) {
+      const parts = item.trim().split(/\s+as\s+/);
+      if (parts[0]) exported.add((parts[1] ?? parts[0]).trim());
+    }
+  }
+  const internal = [];
+  for (const m of text.matchAll(/^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/gm)) internal.push(m[1]);
+  for (const m of text.matchAll(/^class\s+([A-Za-z_$][\w$]*)/gm)) internal.push(m[1]);
+  const names = [...new Set(internal)].filter((n) => !exported.has(n));
+  return names.length === 0 ? text : text + "\nexport { " + names.join(", ") + " };\n";
+}
+
+function importMapOf(projectDir) {
+  const map = {};
+  for (const file of readdirSync(projectDir).filter((f) => f.endsWith(".html"))) {
+    const html = readFileSync(join(projectDir, file), "utf8");
+    const m = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+    if (!m) continue;
+    for (const [name, target] of Object.entries(JSON.parse(m[1]).imports ?? {})) {
+      map[name] = pathToFileURL(resolvePath(projectDir, target)).href;
+    }
+  }
+  return map;
+}
+
+function instrumentTree(dir, map) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) instrumentTree(path, map);
+    else if (entry.name.endsWith(".js")) {
+      const text = readFileSync(path, "utf8").replace(/(\bfrom\s*|\bimport\s*)(["'])([^"'.\/][^"']*)\2/g, (whole, lead, q, spec) =>
+        spec in map ? lead + q + map[spec] + q : whole);
+      writeFileSync(path, instrumentModule(text));
+    }
+  }
+}
+
+// Browser globals the page modules touch at load time (custom element registration, the DOM root). A module's functions
+// under test do not read them; the stubs only let the module load. Names the host already defines are left alone.
+function installLoadStubs() {
+  const inert = new Proxy(function () {}, {
+    get: (_t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : inert),
+    apply: () => inert,
+    construct: () => inert,
+  });
+  class StubElement {}
+  const stubs = {
+    customElements: { define() {}, get() {}, whenDefined: () => Promise.resolve() },
+    HTMLElement: StubElement,
+    document: inert,
+    window: inert,
+    Blob: class {},
+    CSSStyleSheet: class { replaceSync() {} replace() {} },
+    Worker: class {},
+  };
+  for (const [name, value] of Object.entries(stubs)) if (!(name in globalThis)) globalThis[name] = value;
+}
+
+if (mode === "instrument") {
+  // node driver.mjs instrument SRC DST PROJECT
+  const src = first;
+  const dst = second;
+  const project = process.argv[5];
+  cpSync(src, dst, { recursive: true });
+  instrumentTree(dst, importMapOf(project));
+  process.stdout.write("instrumented " + dst + "\n");
+} else if (mode === "call") {
+  installLoadStubs();
   const out = [];
   for (const line of lines(second)) {
     const [id, key, ...rest] = line.split("\t");
+    // the classes of the `new:` values of the line, loaded before the values are read (WG-6640)
+    for (const m of line.matchAll(/new:([0-9a-f]+)\(/g)) {
+      const cls = stringOfHex(m[1]);
+      if (!preloaded.has(cls)) preloaded.set(cls, await resolve(first, cls));
+    }
     const hostField = rest.find((f) => f.startsWith("host:"));
     const argFields = rest.filter((f) => !f.startsWith("host:"));
     answers = [];
@@ -217,8 +311,9 @@ if (mode === "call") {
     }
     let res;
     try {
-      const f = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, key);
-      let r = f(...argFields.map(parseArg));
+      const isNew = key.startsWith("new:");
+      const target = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, isNew ? key.slice(4) : key);
+      let r = isNew ? new target(...argFields.map(parseArg)) : target(...argFields.map(parseArg));
       if (r instanceof Promise) r = await r;
       res = render(r);
     } catch (e) {
