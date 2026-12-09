@@ -506,7 +506,7 @@ def assignedIn (t : Tree) (id : Nat) : List Nat :=
         if c.kind == "PropertyAccessExpression" then
           match t.children c.id with
           | [o, m] =>
-            if mutators.contains (t.symName m.sym) then (rootIdent t o).map (·.sym) |>.toList else []
+            if mutators.contains (t.nameOf m) then (rootIdent t o).map (·.sym) |>.toList else []
           | _ => []
         else []
       | [] => []
@@ -528,7 +528,7 @@ def mutatedInPlace (t : Tree) (id : Nat) : List NodeRec :=
       | c :: _ =>
         if c.kind == "PropertyAccessExpression" then
           match t.children c.id with
-          | [o, m] => if mutators.contains (t.symName m.sym) then (rootIdent t o).toList else []
+          | [o, m] => if mutators.contains (t.nameOf m) then (rootIdent t o).toList else []
           | _ => []
         else []
       | [] => []
@@ -639,7 +639,7 @@ def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInf
 /-- The property key of the name of a member access: the name, or a private name qualified by its declaring class. -/
 def memberKey? (c : Ctx) (m : NodeRec) : Option String :=
   if m.kind == "PrivateIdentifier" then JsClasses.privateKey c.t c.cls m.id (JsClasses.srcText c.t m)
-  else if m.kind == "Identifier" then some (c.t.symName m.sym)
+  else if m.kind == "Identifier" then some (c.t.nameOf m)
   else none
 
 def keyOfName (c : Ctx) (m : NodeRec) : TM String :=
@@ -835,6 +835,27 @@ def allocNodeF : Nat → Tree → Nat → Option NodeRec
     | none => none
 
 def allocNode (t : Tree) (id : Nat) : Option NodeRec := allocNodeF 16 t id
+/-- Whether an expression is a call that answers a fresh array value (`xs.map(f)`, `xs.filter(f)`, `xs.concat(..)`, ...). -/
+def freshArrayCallF : Nat → Tree → Nat → Bool
+  | 0, _, _ => false
+  | f + 1, t, id =>
+    match t.node? id with
+    | some n =>
+      if n.kind == "ParenthesizedExpression" || wrapperKinds.contains n.kind then
+        match t.children id with
+        | e :: _ => freshArrayCallF f t e.id
+        | [] => false
+      else if n.kind == "CallExpression" then
+        match t.children id with
+        | callee :: _ =>
+          callee.kind == "PropertyAccessExpression" &&
+            (match t.children callee.id with
+             | [_, m] => ["map", "filter", "flat", "flatMap", "concat"].contains (t.nameOf m)
+             | _ => false)
+        | [] => false
+      else false
+    | none => false
+
 
 /-- The `fn` chain of a join point and its description. The body is built in the environment of the parameters (each
 followed by the closure's own slot). The first closure slot is `selfSym`, so a loop finds itself. -/
@@ -1493,7 +1514,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
-        let name := t.symName m.sym
+        let name := t.nameOf m
         let done (e : Expr) (sh : Sh) : TM CallRes := pure { e := e, sh := sh, needsCheck := false }
         let numArg (a : NodeRec) : TM Expr := do
           let (ae, ash) ← expr fuel c env a.id
@@ -1549,7 +1570,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             done (libAppN "js.regex.test" [s, rx.node.encode, boolLit rx.sticky]) .bool
           | _, _ => refuse ("js.refused.regexp-method-" ++ kebab name) n.id
         else
-          let (re, rsh) ← expr fuel c env o.id
+          let (re0, rsh) ← expr fuel c env o.id
+          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flat", "flatMap"].contains name
+            then do pure (libApp2 "js.heap.toArr" re0 (← heapVar env)) else pure re0
           let strArg (a : NodeRec) : TM Expr := do
             let (ae, ash) ← expr fuel c env a.id
             asStr ae ash a.id
@@ -1859,6 +1882,16 @@ def bindValue (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Op
             let ce ← coerce ev .val target node
             let body ← k ((sym, target) :: env1)
             return .letE ce body
+        else if c.heap && freshArrayCallF 16 c.t id then do
+          let r ← exprTop fuel c env id
+          if r.heapRes || r.needsCheck then bindPlain fuel c env id sym sh node k
+          else
+            let raw := libApp2 "js.heap.promote" (toVal r.e r.sh) (← heapVar env)
+            checkThenRes c env raw node fun env1 => do
+              let target := sh.getD .val
+              let e ← coerce (.var 0) .val target node
+              let body ← k ((sym, target) :: env1)
+              return .letE e body
         else bindPlain fuel c env id sym sh node k
   termination_by structural fuel
 
@@ -2081,12 +2114,12 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
               else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
                 match t.children l.id with
                 | [o, m] =>
-                  if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.symName m.sym) then
+                  if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.nameOf m) then
                     let some (oi, osh) := lookupVar env o.sym | refuse "js.refused.property-write" e.id
                     if osh != .val then refuse "js.refused.property-write" e.id
                     else
                       let (re, rsh) ← expr fuel c env r.id
-                      let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.symName m.sym))) (toVal re rsh)
+                      let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.nameOf m))) (toVal re rsh)
                       return .letE ne (← k ((o.sym, Sh.val) :: env))
                   else refuse "js.refused.property-write" e.id
                 | _ => refuse "js.refused.property-write" e.id
@@ -2114,13 +2147,13 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
           -- `x.push(a, ...)`
           match valueKids t e.id with
           | callee :: args =>
-            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.symName m.sym == "push" | _ => false)
+            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.nameOf m == "push" | _ => false)
             if callee.kind == "SuperKeyword" then superCallStmt fuel c env e args k
             else if c.heap && isPush then
               match t.children callee.id with
               | [o, _] => pushStmt fuel c env e o args k
               | _ => refuse "js.refused.nested-mutation" e.id
-            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.symName m.sym == "push" | _ => false) then
+            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.nameOf m == "push" | _ => false) then
               match t.children callee.id with
               | [o, _] =>
                 match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
@@ -2278,16 +2311,22 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
                     let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
                     let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
                     let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
-                    let cond := fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai))
+                    let cond ← if c.heap then do
+                      let hv ← heapVar envL
+                      pure (fCmp .lt (.var xi) (libApp2 "js.heap.iterLen" (.var ai) hv))
+                    else pure (fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai)))
                     let envB : Env := (nm.sym, Sh.val) :: envL
                     let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
-                    let elem := libApp2 "js.lib.arrAt" (.var ai) (.var xi)
+                    let elem ← if c.heap then do
+                      let hv ← heapVar envL
+                      pure (libApp3 "js.heap.iterAt" (.var ai) (.var xi) hv)
+                    else pure (libApp2 "js.lib.arrAt" (.var ai) (.var xi))
                     let exit ← jumpTo envL ej [] s.id
                     return .ite cond (.letE elem bodyInner) exit)
                   let envL0 : Env := (lsym, Sh.val) :: envA
                   let entry ← jumpTo envL0 lj [] s.id
                   let _ := cndSyntheticId
-                  return .letE (libApp1 "js.lib.iterArr" (toVal ie ish))
+                  return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
                     (.letE fZero (.letE efn (.letE lfn entry)))
               | _ => refuse "js.refused.for-of-shape" s.id
             | _ => refuse "js.refused.for-of-shape" s.id
@@ -2847,9 +2886,33 @@ def needsHeapIdentity (t : Tree) (id : Nat) : Bool :=
       | [] => false
     | _ => false
 
+/-- Whether an identifier node names an object (the checker types it as possibly one). -/
+def objectName (t : Tree) (n : NodeRec) : Bool := n.kind == "Identifier" && t.mayBeObject n
+
+/-- Whether a function body changes an object in place (`push`, a property or element write) that another name can see:
+the object is a parameter (the caller holds it), or some object-typed name is copied to another binding, stored into a
+literal, or passed to a call. A mutation observable through another name needs identity, so the function threads the heap. -/
+def needsHeapAlias (t : Tree) (id : Nat) : Bool :=
+  let roots := (mutatedInPlace t id).filter fun r => t.mayBeObject r
+  if roots.isEmpty then false
+  else
+    let params := (descendants t id).filter fun n => n.kind == "Parameter"
+    let isParam := roots.any fun r => params.any fun p =>
+      match t.children p.id with | nm :: _ => nm.kind == "Identifier" && nm.sym == r.sym | [] => false
+    isParam || (descendants t id).any fun n =>
+      let ks := t.children n.id
+      match n.kind with
+      | "VariableDeclaration" => (match ks with | [_, i] => objectName t i | _ => false)
+      | "BinaryExpression" => (match ks with | [_, op, r] => op.kind == "EqualsToken" && objectName t r | _ => false)
+      | "CallExpression" | "NewExpression" => (ks.drop 1).any (objectName t)
+      | "ArrayLiteralExpression" => ks.any (objectName t)
+      | "PropertyAssignment" => (match ks with | [_, v] => objectName t v | _ => false)
+      | "ShorthandPropertyAssignment" => true
+      | _ => false
+
 /-- The definition of a function, and what its translation used. -/
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || touchesClasses c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || touchesClasses c f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=

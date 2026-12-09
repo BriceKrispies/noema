@@ -529,7 +529,8 @@ def idxGet : DefDecl :=
         (6, 1, fun fs => call2 "js.lib.recGet" (fst fs) (call1 "js.lib.propKey" k)) ]
       (failB vTy "js.refused.index-receiver")
 
-/-- `{...o, key: x}` and `o.key = x` on a record value: the property is replaced or appended. -/
+/-- `{...o, key: x}` and `o.key = x` on a record value: the property is replaced (it keeps its place) or added, an
+integer-like key among the leading integer keys in ascending order, any other key at the end (`OrdinaryOwnPropertyKeys`). -/
 def setProp : DefDecl :=
   def3 vTy .bytes vTy vTy fun o key x =>
     valueCase o
@@ -537,11 +538,23 @@ def setProp : DefDecl :=
           letB (arrFoldB propTy .bool (fst fs) bFalse
             (lam2 .bool propTy .bool fun f p =>
               caseB p [(2, fun q => iteB f bTrue (call2 "js.lib.bytesEq" (fst q) key))])) fun has =>
+          letB (call1 "js.heap.indexOf" key) fun ix =>
+          -- the number of integer keys below the new one: its position among the leading integer keys
+          letB (arrFoldB propTy .int (fst fs) (il 0)
+            (lam2 .int propTy .int fun n p =>
+              caseB p [(2, fun q => letB (call1 "js.heap.indexOf" (fst q)) fun pj =>
+                iteB (band (ile (il 0) pj) (ilt pj ix)) (iadd n (il 1)) n)])) fun pos =>
           recVB (iteB has
             (arrMapB propTy propTy (fst fs)
               (lam1 propTy propTy fun p =>
                 caseB p [(2, fun q => iteB (call2 "js.lib.bytesEq" (fst q) key) (propB key x) p)]))
-            (arrPushB propTy (fst fs) (propB key x)))) ]
+            (iteB (bor (ilt ix (il 0)) (ile (arrLenB propTy (fst fs)) pos))
+              (arrPushB propTy (fst fs) (propB key x))
+              (arrFoldB propTy (.array propTy) (fst fs) (arrEmptyB propTy)
+                (lam2 (.array propTy) propTy (.array propTy) fun acc p =>
+                  iteB (ieq (arrLenB propTy acc) pos)
+                    (arrPushB propTy (arrPushB propTy acc (propB key x)) p)
+                    (arrPushB propTy acc p)))))) ]
       (failB vTy "js.refused.property-write")
 
 
