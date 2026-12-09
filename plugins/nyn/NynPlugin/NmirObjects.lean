@@ -332,13 +332,16 @@ def fnId (program symbol : String) : ObjId := fnPrefix ++ fnKey program symbol
 def moduleId (program : String) : ObjId := "nmir.module:" ++ program
 
 /-- The dialect declaration (`docs/plugins.md`, "The layer-2 dialect contract").  The constructs are the functions;
-the module header is a support object, not a construct.  No translation of NMIR to layer 3 exists yet (the C emitter
-reads NMIR directly), so no rule ids are declared: the translation that comes declares them as `nmir.<rule>`. -/
+the module header is a support object, not a construct.  The rules are those of the translation to layer 3
+(`NynPlugin.Nmir3`, WG-6646): `nmir.lower` defines a function by its lowering; the others are refusals: `nmir.adapt`
+(the adapter refuses the function), `nmir.opcode` (an opcode the lowering does not cover), `nmir.incoming-area` (an
+incoming-argument area outside a tail-call cycle), `nmir.width` (a type wider than 64 bits), `nmir.form` (a lowered
+form the translation has no rule for), `nmir.callee` (it calls a refused function). -/
 def dialect : Noema.Layer2.Dialect :=
   { name := "nmir"
     grammar := "nyn"
     kinds := [{ name := "fn", typeId := N "Function", idPrefix := fnPrefix }]
-    rules := []
+    rules := ["nmir.lower", "nmir.adapt", "nmir.opcode", "nmir.incoming-area", "nmir.width", "nmir.form", "nmir.callee"]
     keys := "<program>:<symbol>: the nyn program the NMIR was written for, and the function's own symbol" }
 
 /-! ## Split and rebuild -/
