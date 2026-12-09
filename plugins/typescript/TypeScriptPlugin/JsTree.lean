@@ -20,6 +20,11 @@ structure Tree where
   /-- The source text of each file (UTF-16 code units), by file index minus one. The export does not record an
   operator that is not a child node (the `-` of a prefix expression), so the translation reads it here. -/
   srcs : Array (Array UInt16) := #[]
+  /-- The root (`SourceFile`) node of each project file, by file index: the module record of the file. -/
+  sfOf : Std.HashMap Nat Nat := {}
+  /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
+  module reference to a file outside the project (a package, a library file) has no entry. -/
+  targetOf : Std.HashMap Nat Nat := {}
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -40,7 +45,15 @@ def Tree.ofDoc (d : Doc) : Tree :=
     if n.parent == 0 then acc else acc.modify (n.parent - 1) (·.push n.id))
     (Array.replicate ns.size #[])
   let texts := d.texts.foldl (fun (m : Std.HashMap Nat JsStr) (t : Nat × JsStr × JsStr) => m.insert t.1 t.2.1) {}
-  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, files := d.files.toArray }
+  let sfOf := ns.foldl (fun (m : Std.HashMap Nat Nat) n => if n.parent == 0 then m.insert n.file n.id else m) {}
+  let targetOf := d.imports.foldl (fun (m : Std.HashMap Nat Nat) (im : ImportRec) =>
+    if im.target.startsWith "F" then
+      match (im.target.drop 1).toNat? with
+      | some f => m.insert im.node f
+      | none => m
+    else m) {}
+  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, files := d.files.toArray, sfOf := sfOf,
+    targetOf := targetOf }
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
 
