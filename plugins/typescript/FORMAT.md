@@ -255,7 +255,7 @@ specification leaves to the implementation is refused by name, never approximate
 * `s.substring(a[, b])`: both bounds are `ToIntegerOrInfinity` clamped into `0..len` (NaN is 0), then swapped so the
   lower comes first (`js.lib.substring`, `js.lib.posClamp`).
 * `s.indexOf(p[, x])`: the first index at or after the clamped position `x` where `p` occurs, or `-1`
-  (`js.lib.indexOfFrom`). The receiver must be a string; `p` is coerced by the string rule.
+  (`js.lib.indexOfFrom`). A value receiver that is not a string is the runtime refusal `js.refused.shape-mismatch`.
 * `s.charCodeAt(x)`: the code unit at the truncated index, NaN outside the string (`js.lib.charCodeAt`).
 * `s.replaceAll(p, r)` with a string `p` and a string literal `r` that contains no `$`: every non-overlapping occurrence,
   left to right; an empty `p` matches before each unit and at the end (`js.lib.replaceAllFrom`). Refused by name: a
