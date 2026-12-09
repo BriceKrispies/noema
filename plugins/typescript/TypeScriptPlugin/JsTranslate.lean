@@ -2987,8 +2987,10 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | _, _ =>
             -- any other method: the value of the property, which must be a host function (a handle the host answered,
             -- WG-6643), called with the receiver as `this` (`js.host.methodV`; with the heap, `methodH`, which also invokes a
-            -- function of the program)
-            if c.pure then refuse "js.refused.callback-effect" n.id
+            -- function of the program). A method the declarations do not give to the host (an unmodelled built-in method of
+            -- a value of the program) is refused by its name, never sent to the host.
+            if !(hostish c env o || JsHost.hostMember c.hostB m) then refuse ("js.refused.method-" ++ kebab name) n.id
+            else if c.pure then refuse "js.refused.callback-effect" n.id
             else
               let mut arr : Expr := emptyArr
               for a in args do
