@@ -553,6 +553,30 @@ def toKeyDef : DefDecl :=
     valueCase v [(4, 1, fun f => fst f), (3, 1, fun f => call1 "js.lib.numToStr" (fst f))]
       (failB .bytes "js.refused.property-key")
 
+/-- The property key of a symbol (the object of class 5 at `id`): the byte `2` then its index as text. A string key is a
+whole number of UTF-16 units, so every byte length of a string key is even and the length of this one is odd: no string
+names the same property. -/
+def symKeyDef : DefDecl :=
+  defN [.int] .bytes (fun
+    | [id] => bcat (primB .bytesMake [il 1, litB (.u8 2)]) (call1 "js.lib.numToStr" (fofIntB id))
+    | _ => failB .bytes "js.refused.internal-arity")
+
+/-- `ToPropertyKey` with the heap: a symbol is its `symKey`, any other reference is refused (its string form needs
+`toString`), a string or a number as `js.heap.toKey` reads it. -/
+def toKeyHDef : DefDecl :=
+  defN [vTy, heapTy] .bytes (args2 fun k h =>
+    refCase k
+      (fun id => iteB (ieq (classOf (objAt id h)) (il 5)) (callN "js.heap.symKey" [id]) (failB .bytes "js.refused.property-key"))
+      (call1 "js.heap.toKey" k))
+
+/-- `typeof` with the heap: a function object is `"function"`, a symbol `"symbol"`, any other reference `"object"`. -/
+def typeOfHDef : DefDecl :=
+  defN [vTy, heapTy] .bytes (args2 fun v h =>
+    refCase v
+      (fun id => letB (classOf (objAt id h)) fun cls =>
+        iteB (ieq cls (il 2)) (strLit "function") (iteB (ieq cls (il 5)) (strLit "symbol") (strLit "object")))
+      (call1 "js.lib.typeOf" v))
+
 /-- `o.key` where `o` is a reference (the heap's property) or a value (the value model's property). -/
 def getVDef : DefDecl :=
   defN [vTy, .bytes, heapTy] vTy (args3 fun v key h =>
@@ -565,7 +589,7 @@ def getElemDef : DefDecl :=
   defN [vTy, vTy, heapTy] vTy (args3 fun v k h =>
     refCase v
       (fun id => resCase (callN "js.heap.get"
-        [id, call1 "js.heap.toKey" k, refVB id, refB "js.heap.noCall", h]) fun r _ => r)
+        [id, callN "js.heap.toKeyH" [k, h], refVB id, refB "js.heap.noCall", h]) fun r _ => r)
       (call2 "js.lib.idxGet" v k))
 
 /-- A fresh array value (what `map`, `filter` and the like answer) given an identity: allocated on the heap as an array
@@ -777,7 +801,14 @@ def demoteDef : DefDecl :=
                         iteB (band (fld ps 8) (band (fld ps 9) (fld ps 0)))
                           (arrPushB propTy acc (propB (fld fs 0) (callN "js.heap.demote" [fld ps 1, h, isub d (il 1)])))
                           acc)])))
-                v)))
+                (iteB (ieq cls (il 3))
+                  -- a `Set` (class 3) as a set value of its present elements (the entry list of `JsCollections`)
+                  (setVB (arrFoldB slotTy (.array vTy) (slotsOf (objAt id h)) (arrEmptyB vTy)
+                    (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
+                      caseB s [(2, fun fs =>
+                        withPd (fld fs 1) fun ps =>
+                          iteB (fld ps 3) (arrPushB vTy acc (callN "js.heap.demote" [fld ps 5, h, isub d (il 1)])) acc)])))
+                  v))))
       v)
 
 /-- The entries of a record promoted one by one, in order. -/
@@ -954,7 +985,7 @@ def putVDef : DefDecl :=
 /-- `o[k] = x` (strict). -/
 def putElemDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun v k x h =>
-    refCase v (fun id => callN "js.heap.put" [id, call1 "js.heap.toKey" k, x, refB "js.heap.noCall", h])
+    refCase v (fun id => callN "js.heap.put" [id, callN "js.heap.toKeyH" [k, h], x, refB "js.heap.noCall", h])
       (failB resTy "js.refused.alias-mutation"))
 
 /-- The definitions of the heap library, by identifier. -/
@@ -974,7 +1005,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
