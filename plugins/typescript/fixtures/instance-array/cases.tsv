@@ -1,0 +1,6 @@
+t01	src/inst.ts:isArr	arr:[num:3ff0000000000000]
+t02	src/inst.ts:isArr	num:3ff0000000000000
+t03	src/inst.ts:isArr	undef
+t04	src/inst.ts:isArr	rec:{006e=num:0000000000000000}
+t05	src/inst.ts:isArrTyped	arr:[]
+t06	src/inst.ts:isObj	rec:{006e=num:0000000000000000}
