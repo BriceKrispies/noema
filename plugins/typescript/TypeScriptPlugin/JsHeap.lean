@@ -681,6 +681,73 @@ def reduceFDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src f init h =>
     callN "js.heap.reduceGo" [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, init])
 
+/-! ### `sort` -/
+
+/-- Whether the element `a` comes after `x` (`a > x` by the comparator, or by `ToString` when there is none), as a
+value; a thrown completion of the comparator is the answer. -/
+def sortAfterDef : DefDecl :=
+  defN [vTy, vTy, vTy, heapTy] resTy (fun
+    | [a, x, f, h] =>
+      iteB (call2 "js.lib.seq" f undefB)
+        (resB (boolVB (call2 "js.lib.strLt" (call1 "js.lib.toStr" x) (call1 "js.lib.toStr" a))) h)
+        (resCase (callN "js.heap.invoke" [f, undefB, pack2 a x, h]) fun v h2 =>
+          iteB (call1 "js.lib.isThrown" v) (resB v h2)
+            (resB (boolVB (fcmpB .lt fZeroB (call1 "js.lib.toNumber" v))) h2))
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- The position, from `i` down, where `x` goes in the sorted `acc`: after the last element that is not after it. -/
+def sortPosDef : DefDecl :=
+  defN [.array vTy, vTy, vTy, .int, heapTy] resTy (fun
+    | [acc, x, f, i, h] =>
+      iteB (ile i (il 0)) (resB (numVB (fofIntB (il 0))) h)
+        (resCase (callN "js.heap.sortAfter" [arrGetB vTy acc (isub i (il 1)), x, f, h]) fun v h2 =>
+          iteB (call1 "js.lib.isThrown" v) (resB v h2)
+            (iteB (isTrueV v) (callN "js.heap.sortPos" [acc, x, f, isub i (il 1), h2])
+              (resB (numVB (fofIntB i)) h2)))
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- `acc` with `x` inserted at position `i`. -/
+def insertAtDef : DefDecl :=
+  defN [.array vTy, .int, vTy] (.array vTy) (fun
+    | [acc, i, x] =>
+      letB (arrFoldB vTy (.array vTy) acc (arrEmptyB vTy)
+        (lam2 (.array vTy) vTy (.array vTy) fun a e =>
+          arrPushB vTy (iteB (ieq (arrLenB vTy a) i) (arrPushB vTy a x) a) e)) fun r =>
+        iteB (ieq (arrLenB vTy acc) i) (arrPushB vTy r x) r
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- A stable insertion sort of the elements `i` to `n` of `src` into `acc`. -/
+def sortGoDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy, .array vTy] resTy (fun
+    | [src, f, i, n, h, acc] =>
+      iteB (ile n i) (resB (arrVB acc) h)
+        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+          resCase (callN "js.heap.sortPos" [acc, el, f, arrLenB vTy acc, h]) fun pv h2 =>
+            iteB (call1 "js.lib.isThrown" pv) (resB pv h2)
+              (callN "js.heap.sortGo" [src, f, iadd i (il 1), n, h2,
+                callN "js.heap.insertAt" [acc, valueCase pv [(3, 1, fun fs => ftoIntB (fst fs))] (il 0), el]]))
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- The sorted elements written back to the array, from index `i`. -/
+def sortBackDef : DefDecl :=
+  defN [vTy, .array vTy, .int, heapTy] resTy (fun
+    | [arr, sorted, i, h] =>
+      iteB (ile (arrLenB vTy sorted) i) (resB undefB h)
+        (resCase (callN "js.heap.putElem" [arr, numVB (fofIntB i), arrGetB vTy sorted i, h]) fun _ h2 =>
+          callN "js.heap.sortBack" [arr, sorted, iadd i (il 1), h2])
+    | _ => failB resTy "js.refused.internal-arity")
+
+/-- `a.sort(f)` (or `a.sort()`) on an array object: stable, in place, answers the array. -/
+def sortFDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src f h =>
+    refCase src
+      (fun _ =>
+        resCase (callN "js.heap.sortGo" [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, arrEmptyB vTy]) fun v h2 =>
+          iteB (call1 "js.lib.isThrown" v) (resB v h2)
+            (resCase (callN "js.heap.sortBack" [src, valueCase v [(5, 1, fun fs => fst fs)] (arrEmptyB vTy), il 0, h2]) fun _ h3 =>
+              resB src h3))
+      (failB resTy "js.refused.alias-mutation"))
+
 /-- What `for...of` walks: a reference is walked through the heap (so elements added during the loop are seen), any other
 value as the array `iterArr` makes of it. -/
 def iterSrcDef : DefDecl :=
@@ -729,7 +796,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeys", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProp", initPropDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
+    ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap
