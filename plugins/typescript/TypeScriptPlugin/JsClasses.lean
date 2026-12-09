@@ -75,8 +75,17 @@ structure CellInfo where
   idx : Nat
   /-- The file (module) that declares it. -/
   file : Nat
-  /-- The declaration has an initialiser, run during start-heap construction (its node is a construct). -/
+  /-- The declaration has a piece that runs during start-heap construction (its node is a construct): an initialiser, or
+  the definition of a `let` or `const` cell that starts uninitialised. -/
   hasInit : Bool
+  /-- The binding name, as a ReferenceError message names it. -/
+  name : String := ""
+  /-- A `let` or `const` that code may read before its declaration runs (the temporal dead zone, ECMA-262 9.1.1.1.1): the
+  cell starts without its slot, and a read or write of it before the declaration is a ReferenceError. -/
+  tdz : Bool := false
+  /-- Where the declaration runs in module evaluation: the rank of its module in the evaluation order and its offset. -/
+  rank : Nat := 0
+  start : Nat := 0
   deriving Inhabited
 
 /-- A piece of module evaluation that runs during start-heap construction (a cell initialiser or a top-level statement). -/
@@ -348,9 +357,10 @@ def startWith (tb : Table) : DefDecl :=
             arrPushB slotTy acc (slotB (strKey m.key) (dataPd undefB bTrue bTrue bTrue))) emptySlots)]
     protoObj :: fnObjs ++ staticObjs
   -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
-  let cellObjs : List B := tb.cells.toList.map fun _ =>
+  let cellObjs : List B := tb.cells.toList.map fun ci =>
     objB (il 0) (refVB (il objectProtoIndex)) bTrue
-      (arrPushB slotTy emptySlots (slotB (strKey "v") (dataPd undefB bTrue bTrue bTrue)))
+      (if ci.tdz then emptySlots
+       else arrPushB slotTy emptySlots (slotB (strKey "v") (dataPd undefB bTrue bTrue bTrue)))
   let objs := objs ++ cellObjs
   { params := 0, ty := heapTy
     body := (heapB (objs.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (intr.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (arrEmptyB objTy)))).run }
