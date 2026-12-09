@@ -8,6 +8,9 @@ import NynStore.Model
 import NynStore.Link
 import NynStore.Data
 import NynStore.Layer2
+import NynStore.Layer3
+import NynStore.Layout
+import NynPlugin.Nmir3Load
 import NynPlugin.NmirObjects
 import NynPlugin.NMIR
 import NoemaShell.Shell
@@ -53,6 +56,7 @@ structure Cfg where
   look : String := ""
   qpath : String := ""
   objId : String := ""
+  item : String := ""
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -76,6 +80,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--look" :: v :: r, c => parseArgs r { c with look := v }
   | "--path" :: v :: r, c => parseArgs r { c with qpath := v }
   | "--id" :: v :: r, c => parseArgs r { c with objId := v }
+  | "--item" :: v :: r, c => parseArgs r { c with item := v }
   | x :: r, c => parseArgs r { c with rest := c.rest ++ [x] }
   | [], c => c
 
@@ -1147,6 +1152,173 @@ def dataQuery (c : Cfg) : IO UInt32 := do
       Sqlite.close db
       return 0
 
+/-! ## nmir3-commit and field-query: NMIR's layer 3 in the store (WG-6646) -/
+
+/-- The kernel program of the head revision: its types, effects and definitions. -/
+def snapshotProgram (objs : List (ObjId × SemObject)) : Program :=
+  let (ts, es, ds) := objs.foldl (fun (acc : Std.HashMap TypeId TypeDecl × Std.HashMap EffId EffDecl ×
+      Std.HashMap DefId DefDecl) (id, o) =>
+    match o with
+    | .type d => (acc.1.insert id d, acc.2.1, acc.2.2)
+    | .effect d => (acc.1, acc.2.1.insert id d, acc.2.2)
+    | .defn d => (acc.1, acc.2.1, acc.2.2.insert id d)
+    | _ => acc) ({}, {}, {})
+  { type? := ts.get?, eff? := es.get?, def? := ds.get? }
+
+/-- Translate a program's NMIR to layer 3, summarise its effects, commit every object, then read back: each stored
+definition type-checks against the stored program, every function's construct conforms to the dialect contract,
+and each translated function has its effect summary. -/
+def nmir3Commit (c : Cfg) : IO UInt32 := do
+  let (db, sv0) ← openServer c.db
+  let hooks := dbHooks db
+  let bytes ← IO.FS.readBinFile c.nmir
+  let m ← match NynPlugin.NMIR.decode bytes with
+    | .ok m => pure m
+    | .error e => do IO.eprintln s!"nmir: {e}"; Sqlite.close db; return 1
+  let p := NynPlugin.Nmir3.program c.name m
+  let sums := NynPlugin.Nmir3.summaries m
+  let objs := NynStore.L3.programObjects p sums
+  let mut st := sv0
+  let mut n := 1
+  -- the definitions refer to each other (calls, recursion): they go in one transaction, after the kernel objects
+  let isDef (o : ObjId × SemObject) : Bool := match o.2 with | .defn _ => true | _ => false
+  let defs := objs.toList.filter isDef
+  let rest := objs.toList.filter (!isDef ·)
+  for grp in [NynStore.L3.kernelObjects, defs] ++ chunks c.batch rest do
+    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str s!"WG-6646: layer 3 of {c.name}"), ("ops", .arr ops)])
+    n := n + 1
+    match r with
+    | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
+    | .ok _ => st := st'
+  let back ← match headSnapshot st with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut values : Std.HashMap String DataVal := {}
+  let mut present : Std.HashSet String := {}
+  for (id, o) in back do
+    present := present.insert id
+    match o with
+    | .value vd => values := values.insert id vd.val
+    | _ => pure ()
+  let P := snapshotProgram back
+  let fetch (id : String) : Option DataVal :=
+    match values.get? id with
+    | some v => some v
+    | none => if present.contains id then some (.lit (.str id)) else none
+  let mut translated := 0
+  let mut typeErrors : Array String := #[]
+  let mut problems : Array String := #[]
+  let mut withFx := 0
+  let mut refused : Std.HashMap String Nat := {}
+  for (s, r) in p.fns do
+    let key := NynPlugin.NmirObj.fnKey c.name s
+    match r with
+    | .ok _ =>
+      match P.def? (NynPlugin.Nmir3.fnDefId c.name s) with
+      | some d =>
+        translated := translated + 1
+        match NynPlugin.Nmir3.checkDef P d with
+        | .ok () => pure ()
+        | .error e => typeErrors := typeErrors.push s!"{s}: {e.take 200}"
+      | none => problems := problems.push s!"{s}: definition not stored"
+      if (values.get? (NynStore.L3.fxId c.name s)).isSome then withFx := withFx + 1
+    | .error e =>
+      let rule := (e.splitOn "|").headD e
+      refused := refused.insert rule ((refused.getD rule 0) + 1)
+    let id := NynPlugin.NmirObj.fnPrefix ++ key
+    match values.get? id with
+    | some v => problems := problems ++ (Layer2.conformsOne NynPlugin.NmirObj.dialect fetch id v).toArray
+    | none => problems := problems.push s!"{id}: the NMIR function object is not in the store (run nmir-objects first)"
+  IO.println s!"nmir3-commit {c.name}: {p.fns.size} functions: {translated} defined in layer 3 and stored, refused {refused.toList}; {objs.size} objects in {n - 1} transactions"
+  IO.println s!"nmir3-commit {c.name}: read back: type errors {typeErrors.size}; effect summaries {withFx} of {translated}; contract problems {problems.size}"
+  for e in typeErrors.toList.take 5 do IO.println s!"  {e}"
+  for e in problems.toList.take 5 do IO.println s!"  {e}"
+  Sqlite.close db
+  return if typeErrors.isEmpty && problems.isEmpty && withFx == translated then 0 else 1
+
+/-- The value of a named field of what a function builds, from the store alone: the struct's layout from its layer-1
+item (`NynStore.Layout`), the function's layer-3 definition evaluated on the reference machine with the stored image,
+and the bytes at the field's offset read at the field's type.
+`field-query --db D --name PROGRAM --item engine.flora.species#oak --path Genome.leaf_a` -/
+def fieldQuery (c : Cfg) : IO UInt32 := do
+  let (db, sv) ← openServer c.db
+  let objs ← match headSnapshot sv with
+    | .ok o => pure o
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  Sqlite.close db
+  let itemPre := itemId c.repo ""
+  let mut items : Std.HashMap String (String × ByteArray) := {}
+  let mut values : Std.HashMap String DataVal := {}
+  for (id, o) in objs do
+    match o with
+    | .value vd =>
+      values := values.insert id vd.val
+      if id.startsWith itemPre then
+        match vd.val, itemBytes? vd.val with
+        | .con _ 0 (_ :: .lit (.str kind) :: _), some b => items := items.insert (id.drop itemPre.length).toString (kind, b)
+        | _, _ => pure ()
+    | _ => pure ()
+  let importsOf (mod : String) : List ByteArray :=
+    items.fold (fun acc k (_, b) => if k.startsWith (mod ++ "#import ") then b :: acc else acc) []
+  let src : NynStore.Layout.Src := ⟨items.get?, importsOf⟩
+  let fail (msg : String) : IO UInt32 := do IO.eprintln s!"field-query: {msg}"; return 1
+  let some (kind, b) := items.get? c.item | fail s!"no item {c.item}"
+  if kind != "fn" then return ← fail s!"{c.item} is a {kind}, not a function"
+  let mod := NynStore.Layout.moduleOfKey c.item
+  let name := (c.item.splitOn "#").getLastD c.item
+  let toks := (NynStore.Layout.sig b).toList
+  let retToks := toks.dropWhile (· != "->") |>.drop 1 |>.takeWhile (· != "{")
+  let layout ← match NynStore.Layout.typeOf src mod 64 retToks with
+    | .ok l => pure l
+    | .error e => return ← fail s!"the result type of {c.item}: {e}"
+  let path := c.qpath.splitOn "."
+  let typeName := (" ".intercalate retToks)
+  if path.headD "" != (retToks.getLastD "") then return ← fail s!"{c.item} builds a {typeName}, the path starts with {path.headD ""}"
+  let (off, fl) ← match NynStore.Layout.at? layout path.tail with
+    | .ok x => pure x
+    | .error e => return ← fail e
+  -- the function's layer-3 definition, its NMIR signature and the image, all from the store
+  let sym := s!"nyn.{mod}.{name}"
+  let P := snapshotProgram objs
+  if (P.def? (NynPlugin.Nmir3.fnDefId c.name sym)).isNone then return ← fail s!"no layer-3 definition {NynPlugin.Nmir3.fnDefId c.name sym}"
+  let some fnv := values.get? (NynPlugin.NmirObj.fnId c.name sym) | fail s!"no NMIR function object for {sym}"
+  let some f := NynPlugin.NMIR.Function.ofD fnv | fail "the NMIR function object does not decode"
+  -- a result returned through memory (return kind `Indirect`) is written where parameter 0 points
+  let some hd := (values.get? (NynPlugin.NmirObj.moduleId c.name)).bind NynPlugin.NmirObj.Header.ofD
+    | fail "no NMIR module header"
+  let kinds := ((hd.vocabulary.find? (·.1 == "return_kind")).map (·.2)).getD #[]
+  if kinds[f.returns.kind]? != some "Indirect" then return ← fail s!"{sym} does not return through memory"
+  let resIdx := 0
+  if f.parameters.size != 1 then return ← fail s!"{sym} takes arguments besides its result"
+  let some imgD := values.get? (NynStore.L3.imageId c.name) | fail "no image object"
+  let some image := NynStore.L3.imageOf imgD | fail "the image object does not decode"
+  let mut addr := 0x10000000
+  let mut img : Array Nat := #[]
+  let mut mem : Array NynPlugin.Nmir3.Region := #[]
+  for (_, bytes, m, df) in image do
+    img := img.push addr
+    if bytes.size > 0 || df then
+      if bytes.size > 0 then mem := mem.push ⟨addr, bytes, m⟩
+    else mem := mem.push ⟨addr, ⟨Array.replicate 65536 0⟩, true⟩
+    addr := addr + NynStore.Layout.roundUp (max bytes.size 1) 16 + 16
+  let resAddr := 0x70000000
+  mem := mem.push ⟨resAddr, ⟨Array.replicate layout.size 0⟩, true⟩
+  let args := (Array.replicate f.parameters.size 0).set! resIdx resAddr
+  let t0 ← IO.monoMsNow
+  let (o, steps) := NynPlugin.Nmir3.evalFn P (NynPlugin.Nmir3.fnDefId c.name sym) args mem 0x60000000 img [] 200000000
+  let t1 ← IO.monoMsNow
+  match o with
+  | .ret _ mem' =>
+    let some r := mem'.find? (fun (x : NynPlugin.Nmir3.Region) => x.base == resAddr) | fail "the result region is gone"
+    IO.println s!"{c.item} {c.qpath}: offset {off} of {layout.size} bytes; {NynStore.Layout.render r.data off 64 fl}"
+    IO.println s!"  by {NynPlugin.Nmir3.fnDefId c.name sym} on the reference machine: {steps} steps, {t1 - t0} ms"
+    return 0
+  | .failed msg => fail s!"layer 3 failed: {msg}"
+  | .request s _ => fail s!"layer 3 made a host request {s}"
+  | .outOfFuel => fail "out of fuel"
+  | .stuck w => fail s!"stuck: {w}"
+
 def main (args : List String) : IO UInt32 :=
   match args with
   | "census" :: r => census (parseArgs r {})
@@ -1158,6 +1330,8 @@ def main (args : List String) : IO UInt32 :=
   | "data-print" :: r => dataPrint (parseArgs r {})
   | "data-query" :: r => dataQuery (parseArgs r {})
   | "nmir-objects" :: r => nmirObjects (parseArgs r {})
+  | "nmir3-commit" :: r => nmir3Commit (parseArgs r {})
+  | "field-query" :: r => fieldQuery (parseArgs r {})
   | "canon" :: r => canonCmd (parseArgs r {})
   | "nmir-remap" :: o :: c :: ro :: rc :: pg :: _ => NynStore.Remap.run o c ro rc pg
   | "canon-tree" :: r => do
