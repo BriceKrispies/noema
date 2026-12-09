@@ -747,6 +747,14 @@ def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
       | some s => let nm := c.t.symName s; txt == nm || txt.startsWith (nm ++ "<")
       | none => false
 
+/-- Whether the checker types a node as an array. -/
+def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
+  match c.t.typeOf? o with
+  | none => false
+  | some ty =>
+    let txt := unitsStr ty.text
+    txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<"
+
 /-- Array methods whose function argument is translated inline as a kernel function when it can be. -/
 def inlineMethods : List String := ["map", "filter", "reduce", "flatMap", "replace"]
 
@@ -797,6 +805,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o) | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
+            (["slice", "concat", "reverse", "splice"].contains (t.nameOf m) && recvIsArray c o) ||
             (["map", "filter", "forEach", "reduce"].contains (t.nameOf m) && !recvClassObj c o &&
               (match (valueKids t n.id).drop 1 with
                | a :: _ => a.kind == "Identifier" && (lookupVar env a.sym).isSome
@@ -2766,7 +2775,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                       finishCall envA (appChain (.ref (defId mem.construct) []) (padArgs es (paramCount t mem.node) ++ [hv]))
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
-                  if ["map", "filter", "forEach", "reduce", "sort"].contains key && !recvClassObj c o then
+                  if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice"].contains key
+                      && !recvClassObj c o then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>
                       effList fuel c envO pairs fun envA => do
@@ -2778,6 +2788,15 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "filter", [f] => finishCall envA (libApp3 "js.heap.filterF" oE f hv)
                         | "forEach", [f] => finishCall envA (libApp3 "js.heap.forEachF" oE f hv)
                         | "reduce", [f, i] => finishCall envA (libApp4 "js.heap.reduceF" oE f i hv)
+                        | "slice", _ =>
+                          if es.length > 2 then refuse "js.refused.method-slice" n.id
+                          else finishCall envA (libApp4 "js.heap.sliceF" oE (es.headD undefV) ((es.drop 1).headD undefV) hv)
+                        | "concat", [x] => finishCall envA (libApp3 "js.heap.concatF" oE x hv)
+                        | "reverse", [] => finishCall envA (libApp2 "js.heap.reverseF" oE hv)
+                        | "splice", _ =>
+                          let items := (es.drop 2).foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                          finishCall envA (libAppN "js.heap.spliceF"
+                            [oE, es.headD undefV, (es.drop 1).headD undefV, items, boolLit !es.isEmpty, boolLit (es.length ≥ 2), hv])
                         | "sort", [f] => finishCall envA (libApp3 "js.heap.sortF" oE f hv)
                         | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
@@ -3201,6 +3220,14 @@ def needsHeapPassThrough (t : Tree) (id : Nat) : Bool :=
 def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
   (descendants c.t id).any fun n =>
     (isClosureNode n && !inlineCb c n) ||
+    (n.kind == "CallExpression" &&
+      (match c.t.children n.id with
+       | callee :: _ =>
+         callee.kind == "PropertyAccessExpression" &&
+           (match c.t.children callee.id with
+            | [o, m] => ["slice", "concat"].contains (c.t.nameOf m) && recvIsArray c o
+            | _ => false)
+       | [] => false)) ||
     (n.kind == "CallExpression" &&
       (match c.t.children n.id with
        | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && !knownCallee c callee &&
