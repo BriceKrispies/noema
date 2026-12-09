@@ -787,6 +787,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
         | [o, m] =>
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
             (match memberKey? c m with | some k => c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o) | none => false) ||
+            (t.nameOf m == "sort" && !recvClassObj c o) ||
             (["map", "filter", "forEach", "reduce"].contains (t.nameOf m) && !recvClassObj c o &&
               (match (valueKids t n.id).drop 1 with
                | a :: _ => a.kind == "Identifier" && (lookupVar env a.sym).isSome
@@ -2742,7 +2743,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                       finishCall envA (appChain (.ref (defId mem.construct) []) (padArgs es (paramCount t mem.node) ++ [hv]))
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
-                  if ["map", "filter", "forEach", "reduce"].contains key && !recvClassObj c o then
+                  if ["map", "filter", "forEach", "reduce", "sort"].contains key && !recvClassObj c o then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>
                       effList fuel c envO pairs fun envA => do
@@ -2754,6 +2755,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "filter", [f] => finishCall envA (libApp3 "js.heap.filterF" oE f hv)
                         | "forEach", [f] => finishCall envA (libApp3 "js.heap.forEachF" oE f hv)
                         | "reduce", [f, i] => finishCall envA (libApp4 "js.heap.reduceF" oE f i hv)
+                        | "sort", [f] => finishCall envA (libApp3 "js.heap.sortF" oE f hv)
+                        | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
                   else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
