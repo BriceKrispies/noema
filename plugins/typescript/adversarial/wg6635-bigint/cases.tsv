@@ -1,0 +1,41 @@
+b0000	src/bigint.ts:bigLit
+b0001	src/bigint.ts:bigAddSub	big:5	big:7
+b0002	src/bigint.ts:bigAddSub	big:-3	big:10
+b0003	src/bigint.ts:bigAddSub	big:0	big:0
+b0004	src/bigint.ts:bigMul	big:123456789012345678901234567890	big:2
+b0005	src/bigint.ts:bigMul	big:-7	big:6
+b0006	src/bigint.ts:bigMul	big:0	big:99
+b0007	src/bigint.ts:bigDiv	big:7	big:2
+b0008	src/bigint.ts:bigDiv	big:-7	big:2
+b0009	src/bigint.ts:bigDiv	big:7	big:-2
+b0010	src/bigint.ts:bigDiv	big:-7	big:-2
+b0011	src/bigint.ts:bigDiv	big:123456789012345678901234567890	big:1000
+b0012	src/bigint.ts:bigRem	big:7	big:2
+b0013	src/bigint.ts:bigRem	big:-7	big:2
+b0014	src/bigint.ts:bigRem	big:7	big:-2
+b0015	src/bigint.ts:bigRem	big:-7	big:-2
+b0016	src/bigint.ts:bigPow	big:2	big:10
+b0017	src/bigint.ts:bigPow	big:3	big:0
+b0018	src/bigint.ts:bigPow	big:-2	big:3
+b0019	src/bigint.ts:bigPow	big:10	big:30
+b0020	src/bigint.ts:bigLess	big:1	big:2
+b0021	src/bigint.ts:bigLess	big:2	big:1
+b0022	src/bigint.ts:bigLess	big:-5	big:-5
+b0023	src/bigint.ts:bigLess	big:-1	big:0
+b0024	src/bigint.ts:bigLessEqNum	big:3	num:4008000000000000
+b0025	src/bigint.ts:bigLessEqNum	big:3	num:4004000000000000
+b0026	src/bigint.ts:bigLessEqNum	big:-4	num:c010000000000000
+b0027	src/bigint.ts:bigLessEqNum	big:5	num:nan
+b0028	src/bigint.ts:bigFromInt	num:401c000000000000
+b0029	src/bigint.ts:bigFromInt	num:0000000000000000
+b0030	src/bigint.ts:bigFromInt	num:c010000000000000
+b0031	src/bigint.ts:bigText	big:0
+b0032	src/bigint.ts:bigText	big:-98765
+b0033	src/bigint.ts:bigText	big:123456789012345678901234567890
+b0034	src/bigint.ts:bigTypeof	big:1
+b0035	src/bigint.ts:bigEq	big:4	big:4
+b0036	src/bigint.ts:bigEq	big:4	big:5
+b0037	src/bigint.ts:bigTruthy	big:0
+b0038	src/bigint.ts:bigTruthy	big:-1
+b0039	src/bigint.ts:bigNegative	big:3
+b0040	src/bigint.ts:bigNegative	big:0
