@@ -1,0 +1,35 @@
+t001	src/proxy.ts:forwardGet	str:0061
+t002	src/proxy.ts:getTrap	str:0061
+t003	src/proxy.ts:hasTrap	str:0061
+t004	src/proxy.ts:hasForward	str:0061
+t005	src/proxy.ts:reflectGet	str:0061
+t006	src/proxy.ts:forwardGet	str:0062
+t007	src/proxy.ts:getTrap	str:0062
+t008	src/proxy.ts:hasTrap	str:0062
+t009	src/proxy.ts:hasForward	str:0062
+t010	src/proxy.ts:reflectGet	str:0062
+t011	src/proxy.ts:forwardGet	str:0063
+t012	src/proxy.ts:getTrap	str:0063
+t013	src/proxy.ts:hasTrap	str:0063
+t014	src/proxy.ts:hasForward	str:0063
+t015	src/proxy.ts:reflectGet	str:0063
+t016	src/proxy.ts:setTrap	num:3ff0000000000000
+t017	src/proxy.ts:setTrap	num:4004000000000000
+t018	src/proxy.ts:setTrap	num:c008000000000000
+t019	src/proxy.ts:forwardSet
+t020	src/proxy.ts:setFalse
+t021	src/proxy.ts:getInvariant
+t022	src/proxy.ts:getInvariantOk
+t023	src/proxy.ts:setInvariant
+t024	src/proxy.ts:setInvariantSame
+t025	src/proxy.ts:hasInvariant
+t026	src/proxy.ts:deleteTrap
+t027	src/proxy.ts:deleteInvariant
+t028	src/proxy.ts:nonObjectTarget
+t029	src/proxy.ts:storeNotifies
+t030	src/proxy.ts:reflectSet
+t031	src/proxy.ts:reflectSetFrozen
+t032	src/proxy.ts:reflectOwnKeys
+t033	src/proxy.ts:reflectProto
+t034	src/proxy.ts:reflectNonObject
+t035	src/proxy.ts:typeofProxy

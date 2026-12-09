@@ -16,6 +16,8 @@ import TypeScriptPlugin.JsSymbols
 import TypeScriptPlugin.JsIter
 import TypeScriptPlugin.JsClasses
 import TypeScriptPlugin.JsRegex
+import TypeScriptPlugin.JsUri
+import TypeScriptPlugin.JsExotic
 import TypeScriptPlugin.Census
 import Noema.Core.Check
 /-!
@@ -964,6 +966,34 @@ def tdzName (c : Ctx) (n : NodeRec) : Option String :=
   else (declOf c n).bind fun d => (c.cls.cellOf? d.id).bind fun ci =>
     if ci.tdz && !(c.pieceKey.any fun pk => ci.rank < pk.1 || (ci.rank == pk.1 && ci.start < pk.2)) then some ci.name else none
 
+/-- The typed array constructors, by the element kind `TypeScriptPlugin.JsExotic` numbers them with. -/
+def typedArrayNames : List String :=
+  ["Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array"]
+
+/-- The ambient (unshadowed by a program declaration) identifier `r` is one of `names`. -/
+def ambientNamed (t : Tree) (r : NodeRec) (names : List String) : Bool :=
+  r.kind == "Identifier" && r.sym != 0 && isAmbient t r && names.contains (t.symName r.sym)
+
+/-- `new Proxy(..)`, `new ArrayBuffer(..)` or `new <TypedArray>(..)` of the ambient constructors (WG-6642): they allocate on the heap. -/
+def builtinNewAny (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "NewExpression" && (match valueKids t n.id with
+    | callee :: _ => ambientNamed t callee (["Proxy", "ArrayBuffer"] ++ typedArrayNames)
+    | [] => false)
+
+/-- `Reflect.m(..)` and `ArrayBuffer.isView(..)` of the ambient objects (WG-6642): they read and write the heap and may run traps. -/
+def builtinCallAny (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match t.children n.id with
+    | callee :: args => callee.kind == "PropertyAccessExpression" && args.all (·.kind != "SpreadElement") && (match t.children callee.id with
+        | [o, m] => ambientNamed t o ["Reflect"] || (ambientNamed t o ["ArrayBuffer"] && t.nameOf m == "isView")
+        | _ => false)
+    | _ => false)
+
+/-- `x instanceof ArrayBuffer`. -/
+def instanceOfBuffer (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "BinaryExpression" && (match t.children n.id with
+    | [_, op, r] => op.kind == "InstanceOfKeyword" && ambientNamed t r ["ArrayBuffer"]
+    | _ => false)
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
@@ -975,6 +1005,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | "BinaryExpression" => (valueKids t n.id).any (fun x => x.kind == "InKeyword")
   | "Identifier" => (funRefDecl c n).isSome || (tdzName c n).isSome
   | "NewExpression" =>
+    builtinNewAny t n ||
     match valueKids t n.id with
     | callee :: _ =>
       (classOfIdent c env callee).isSome ||
@@ -982,6 +1013,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           ["Set", "Map"].contains (t.symName callee.sym))
     | [] => false
   | "CallExpression" =>
+    builtinCallAny t n ||
     match valueKids t n.id with
     | callee :: _ =>
       if callee.kind == "SuperKeyword" then true
@@ -1099,11 +1131,14 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
        match direct with
        | some ce => ce.throws
        | none =>
-         match t.children callee.id with
+         -- the URI functions answer a thrown `URIError` for a malformed string (WG-6642)
+         (callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee && args.length == 1 &&
+           ["encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent"].contains (t.symName callee.sym)) ||
+         (match t.children callee.id with
          | [o, m] =>
            callee.kind == "PropertyAccessExpression" && t.nameOf m == "reduce" && args.length == 1 &&
              (classOfIdent c env o).isNone
-         | _ => false
+         | _ => false)
      | [] => false)
 
 /-- Whether `callEff` refuses a call by construction (its callee is not a method of the program, a listed array method,
@@ -1211,7 +1246,17 @@ def incKind (t : Tree) (n : NodeRec) : Option Bool :=
 /-- An identifier bound to a local `const`/`let`/`var` whose initializer is an object literal. -/
 def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
   o.kind == "Identifier" && o.sym != 0 &&
-    (declOf c o).any fun d => d.kind == "VariableDeclaration" && (valueKids c.t d.id).any (·.kind == "ObjectLiteralExpression")
+    (declOf c o).any fun d => d.kind == "VariableDeclaration" &&
+      (valueKids c.t d.id).any fun v =>
+        v.kind == "ObjectLiteralExpression" ||
+          -- a proxy (WG-6642): its reads and calls run traps, which only an effect position threads
+          (builtinNewAny c.t v && (match valueKids c.t v.id with | callee :: _ => c.t.symName callee.sym == "Proxy" | [] => false))
+
+/-- An element read `o[k]` of a local bound to a proxy (see `objLitBound`): the `get` trap runs with the heap threaded. -/
+def isProxyElemRead (c : Ctx) (n : NodeRec) : Bool :=
+  n.kind == "ElementAccessExpression" && (match c.t.children n.id with
+    | [o, _] => objLitBound c o
+    | _ => false)
 
 /-- A call `Object.m(a)` of the ambient `Object` with one plain argument, for one of the names `ns`. -/
 def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
@@ -1274,6 +1319,7 @@ def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (c.heap && (jsonCallAny c n || (descendants c.t id).any (jsonCallAny c))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
       (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
+      (c.heap && (isProxyElemRead c n || (descendants c.t id).any (isProxyElemRead c))) ||
       mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
@@ -1433,6 +1479,8 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
       return (libAppN "js.heap.instanceOfErr" [le, nm, intLit (c.cls.errProto : Int), (← heapVar env)], .bool)
     else return (libApp2 "js.lib.errIs" le nm, .bool)
   else if !c.heap then refuse "js.refused.instance-of" r.id
+  else if ambientNamed c.t r ["ArrayBuffer"] then do
+    return (libApp2 "js.typed.isBuffer" le (← heapVar env), .bool)
   else
     match classOfIdent c env r with
     | some cls => do
@@ -2582,6 +2630,15 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
               else refuse "js.refused.builtin-parse-int" n.id
             else refuse "js.refused.builtin-parse-int" n.id
           | "BigInt" => one fun ae ash => do pure (libApp1 "js.lib.bigFromV" (toVal ae ash), .val)
+          | "encodeURI" | "encodeURIComponent" | "decodeURI" | "decodeURIComponent" =>
+            -- `Encode` / `Decode` of ECMA-262 19.2.6 (`TypeScriptPlugin.JsUri`); a malformed string is a thrown URIError
+            match args with
+            | [a] => do
+              let (ae, ash) ← expr fuel c env a.id
+              markThrows
+              return { e := libApp2 (if name.startsWith "enc" then "js.uri.encode" else "js.uri.decode")
+                         (toStrOf ae ash) (boolLit (name == "encodeURI" || name == "decodeURI")), sh := .val, needsCheck := true }
+            | _ => refuse "js.refused.call-arity" n.id
           | "fetch" =>
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -4369,7 +4426,8 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
               | _ => refuse "js.refused.await-expression" id
           | "YieldExpression" => yieldEff fuel c env n dest k
           | "CallExpression" =>
-            if jsonCallAny c n then jsonEff fuel c env n dest k
+            if builtinCallAny c.t n then builtinCallEff fuel c env n dest k
+            else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
@@ -4543,6 +4601,19 @@ def elemEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
   | fuel + 1 => do
         match valueKids c.t n.id with
         | [o, key] =>
+          if c.heap && isProxyElemRead c n then
+            let so := 9300000 + n.id
+            let sk := 9400000 + n.id
+            effExpr fuel c env o.id so fun env1 => effExpr fuel c env1 key.id sk fun env2 => do
+              let oE ← slotE env2 so n.id
+              let kE ← slotE env2 sk n.id
+              let hv ← heapVar env2
+              markHeap
+              markThrows
+              checkThenRes c env2 (libApp3 "js.exotic.getElemH" oE kE hv) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+          else
           let ops := [o, key].filter fun a => needsEff c env a.id
           effList fuel c env (ops.map fun a => (a, preSlot a.id)) fun envA => do
             let rest (envB : Env) : TM Expr := do
@@ -4609,7 +4680,8 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         let t := c.t
         match valueKids t n.id with
         | callee :: args =>
-          if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
+          if builtinNewAny t n then builtinNewEff fuel c env n dest k
+          else if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
               ["Set", "Map"].contains (t.symName callee.sym) then
             let cls : Int := if t.symName callee.sym == "Map" then 4 else 3
             if args.length > 1 then refuse "js.refused.new-expression" n.id
@@ -4954,6 +5026,84 @@ def jsonEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
               let a (i : Nat) : Expr := es.getD i undefV
               let raw := if name == "stringify" then libApp4 "js.json.stringify" (a 0) (a 1) (a 2) hv
                 else libApp3 "js.json.parse" (a 0) (a 1) hv
+              checkThenRes c envA raw n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+        | [] => refuse "js.refused.call-expression" n.id
+  termination_by structural fuel
+
+/-- `new Proxy(target, handler)`, `new ArrayBuffer(n)` and `new <TypedArray>(..)` (WG-6642, `TypeScriptPlugin.JsExotic`): the
+arguments in order, then the library call, which answers the new object and the heap (or a thrown `TypeError` or `RangeError`). -/
+def builtinNewEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | callee :: args =>
+          let name := t.symName callee.sym
+          let syms := args.map fun a => 8200000 + a.id
+          if c.pure then refuse "js.refused.callback-effect" n.id
+          else if args.any (·.kind == "SpreadElement") then refuse "js.refused.new-expression" n.id
+          else if name == "Proxy" && args.length != 2 then refuse "js.refused.call-arity" n.id
+          else if name == "ArrayBuffer" && args.length > 1 then refuse "js.refused.new-expression" n.id
+          else if args.length > 3 then refuse "js.refused.new-expression" n.id
+          else
+            effList fuel c env (args.zip syms) fun envA => do
+              let es ← syms.mapM fun s => slotE envA s n.id
+              let hv ← heapVar envA
+              markHeap
+              markThrows
+              let a (i : Nat) : Expr := es.getD i undefV
+              let raw : Expr :=
+                if name == "Proxy" then libApp3 "js.proxy.new" (a 0) (a 1) hv
+                else if name == "ArrayBuffer" then libApp2 "js.buf.new" (a 0) hv
+                else libAppN "js.typed.new"
+                  [intLit ((typedArrayNames.idxOf name : Nat) : Int), a 0, a 1, a 2, hv]
+              checkThenRes c envA raw n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+        | [] => refuse "js.refused.new-expression" n.id
+  termination_by structural fuel
+
+/-- `Reflect.get/set/has/deleteProperty/ownKeys/getPrototypeOf` and `ArrayBuffer.isView` (WG-6642): the arguments in order, then
+the library call. The other `Reflect` functions are refused by name. -/
+def builtinCallEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        match valueKids t n.id with
+        | callee :: args =>
+          let (isReflect, name) := match t.children callee.id with
+            | [o, m] => (t.symName o.sym == "Reflect", t.nameOf m)
+            | _ => (false, "")
+          let syms := args.map fun a => 8200000 + a.id
+          let na := args.length
+          let ok := if !isReflect then na == 1
+            else match name with
+              | "get" => na == 2 || na == 3 | "set" => na == 3 || na == 4
+              | "has" | "deleteProperty" => na == 2 | "ownKeys" | "getPrototypeOf" => na == 1 | _ => false
+          if c.pure then refuse "js.refused.callback-effect" n.id
+          else if isReflect && !["get", "set", "has", "deleteProperty", "ownKeys", "getPrototypeOf"].contains name then
+            refuse ("js.refused.reflect-" ++ kebab name) n.id
+          else if !ok then refuse "js.refused.call-arity" n.id
+          else
+            effList fuel c env (args.zip syms) fun envA => do
+              let es ← syms.mapM fun s => slotE envA s n.id
+              let hv ← heapVar envA
+              markHeap
+              markThrows
+              let a (i : Nat) : Expr := es.getD i undefV
+              let raw : Expr :=
+                if !isReflect then libApp2 "js.typed.isView" (a 0) hv
+                else match name with
+                  | "get" => libAppN "js.reflect.get" [a 0, a 1, a 2, boolLit (na == 3), hv]
+                  | "set" => libAppN "js.reflect.set" [a 0, a 1, a 2, a 3, boolLit (na == 4), hv]
+                  | "has" => libApp3 "js.reflect.has" (a 0) (a 1) hv
+                  | "deleteProperty" => libApp3 "js.reflect.delete" (a 0) (a 1) hv
+                  | "ownKeys" => libApp2 "js.reflect.ownKeys" (a 0) hv
+                  | _ => libApp2 "js.reflect.getPrototypeOf" (a 0) hv
               checkThenRes c envA raw n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)
                 return .letE (.var 0) body
@@ -5656,6 +5806,10 @@ def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
           | _ => false)
       | [] => false)
 
+/-- Whether a function body uses a proxy, `Reflect`, an array buffer or a typed array (WG-6642): they live on the heap. -/
+def needsHeapBuiltin (t : Tree) (id : Nat) : Bool :=
+  (descendants t id).any fun n => builtinNewAny t n || builtinCallAny t n || instanceOfBuffer t n
+
 /-- Whether a function body calls `JSON.stringify` or `JSON.parse`: they read and allocate objects of the heap. -/
 def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonCallAny c)
 
@@ -5672,7 +5826,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id } f none).run {}
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id } f none).run {}
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
@@ -5710,7 +5864,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -5728,7 +5882,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 

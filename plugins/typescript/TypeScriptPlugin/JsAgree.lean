@@ -483,13 +483,27 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Va
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
     | none => false
   let args := completeArgs P dId args
-  let (args1, objs) := if threads then importAll P args (startObjs P) else (args, #[])
-  let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
-  let n := argsH.length
-  let target : Expr := .ref dId []
-  let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-  let (out, log) := drive P (errIndexOf (startObjs P)) (.eval e argsH.reverse []) answers []
-  if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
+  -- a run first requires the import closure of its module to have evaluated (ECMA-262 16.2.1.5.3, WG-6642): a refused piece
+  -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw
+  let modId := "js.mod.eval:" ++ ((key.splitOn ":").headD "")
+  let modExpr : Expr := .ref modId []
+  let modOk : Option (Array Value) :=
+    match (Noema.run P 2000000 (.eval modExpr [] [])).1 with
+    | .value (.con _ 0 [.con _ 9 _, _]) => none
+    | .value (.con _ 0 [_, .con _ 0 [.arr os]]) => some os
+    | _ => none
+  let fmt (e : Expr) (vs : List Value) (start : Array Value) : String :=
+    let (out, log) := drive P (errIndexOf start) (.eval e vs []) answers []
+    if log.isEmpty then out else out ++ "\t" ++ ";".intercalate log
+  if (P.def? modId).isSome && modOk.isNone then fmt modExpr [] (startObjs P)
+  else
+    let start : Array Value := match modOk with | some os => os | none => startObjs P
+    let (args1, objs) := if threads then importAll P args start else (args, #[])
+    let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
+    let n := argsH.length
+    let target : Expr := .ref dId []
+    let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
+    fmt e argsH.reverse start
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
 structure Case where

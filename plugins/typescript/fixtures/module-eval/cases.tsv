@@ -1,0 +1,4 @@
+t001	src/throwing-main.ts:addBase	num:3ff0000000000000
+t002	src/refused-main.ts:stampPlus	num:3ff0000000000000
+t003	src/refused-main.ts:noStamp	num:4010000000000000
+t004	src/ok-main.ts:addBase	num:3ff0000000000000
