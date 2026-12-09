@@ -159,6 +159,149 @@ def performsHost : Ty → Bool
   | .arrow _ eff cod => eff.contains hostEff || performsHost cod
   | _ => false
 
+/-- Where a function that makes host requests can be called from (WG-6643, owner decision on the two invokers): the
+property names it is the value of, the variables bound to it, and whether one escapes otherwise (passed as an argument,
+returned). A call through the invoker whose callee may be one of them uses `js.heap.invokeH`, which carries the host
+effect; every other call uses `js.heap.invoke`, which has no effect, so a function that never reaches the host stays
+exact. -/
+structure Reach where
+  props : Std.HashSet String := {}
+  syms : Std.HashSet Nat := {}
+  escapes : Bool := false
+  /-- the functions themselves, by node -/
+  nodes : Std.HashSet Nat := {}
+  deriving Inhabited
+
+/-- The reach of the host-requesting functions `nodes` (closures, object-literal and class methods, functions). -/
+def Reach.of (t : Tree) (b : Boundary) (nodes : List Nat) : Reach :=
+  -- a function given as an argument to a function declared outside the program (the host, a built-in such as an array's
+  -- `map`) is not received by a parameter of the program: the host calls it back through `js.host.after`, a built-in
+  -- through its own invoker
+  let outside (sym : Nat) : Bool := sym != 0 && (b.syms.contains sym || (t.syms[sym - 1]?).any (·.declFile == 0))
+  let toHost (p : NodeRec) : Bool :=
+    (p.kind == "CallExpression" || p.kind == "NewExpression") &&
+      match (t.children p.id).head? with
+      | some cal =>
+        outside cal.sym ||
+          (cal.kind == "PropertyAccessExpression" && ((t.children cal.id).getLast?).any fun m => outside m.sym)
+      | none => false
+  nodes.foldl (fun (r : Reach) id =>
+    match t.node? id with
+    | none => r
+    | some n =>
+      let r := { r with nodes := r.nodes.insert n.id }
+      let nameKid : Option NodeRec := (t.children n.id).head?
+      match n.kind with
+      | "MethodDeclaration" | "GetAccessor" | "SetAccessor" =>
+        match nameKid with
+        | some k => { r with props := r.props.insert (t.nameOf k) }
+        | none => { r with escapes := true }
+      | "FunctionDeclaration" =>
+        match t.nameSym? n.id with
+        | some s => { r with syms := r.syms.insert s }
+        | none => r
+      | "ArrowFunction" | "FunctionExpression" =>
+        match t.node? n.parent with
+        | some p =>
+          if p.kind == "VariableDeclaration" then
+            match t.nameSym? p.id with
+            | some s => { r with syms := r.syms.insert s }
+            | none => { r with escapes := true }
+          else if p.kind == "PropertyAssignment" then
+            match (t.children p.id).head? with
+            | some k => { r with props := r.props.insert (t.nameOf k) }
+            | none => { r with escapes := true }
+          else if toHost p then r
+          else { r with escapes := true }
+        | none => { r with escapes := true }
+      -- a piece of module evaluation or a constructor is not called through the invoker
+      | _ => r) {}
+
+/-! ## Library functions that call back, lifted to the host effect
+
+A built-in that calls a function value (`map`, `forEach`, `sort`, ...) does so through `js.heap.invoke`. Its lifted copy
+`<name>.host` calls through `js.heap.invokeH` and carries the host effect; the translation uses it where the function
+given may make host requests. The copy is made mechanically from the definition: every definition it reaches that calls
+the invoker is lifted the same way. -/
+
+/-- Whether an expression is the invoker passed as a value (a setter or getter call made through it by another
+definition): that use is not a call, and keeps the invoker without effects. -/
+def isInvokerValue : Expr → Bool
+  | .ref d _ => d == "js.heap.invoke"
+  | _ => false
+
+/-- The definitions an expression names, the invoker passed as a value excepted (`fuel` bounds the depth). -/
+def refsOf : Nat → Expr → List DefId
+  | 0, _ => []
+  | n + 1, e =>
+    match e with
+    | .fn _ _ _ b => refsOf n b
+    | .app f a => refsOf n f ++ (if isInvokerValue a then [] else refsOf n a)
+    | .letE v b => refsOf n v ++ refsOf n b
+    | .ref d _ => [d]
+    | .con _ _ _ args | .prim _ args => args.flatMap (refsOf n)
+    | .case s alts => refsOf n s ++ alts.flatMap (refsOf n)
+    | .ite x y z => refsOf n x ++ refsOf n y ++ refsOf n z
+    | .perform _ a => refsOf n a
+    | _ => []
+
+/-- The expression with every reference renamed. -/
+def renameRefs (f : DefId → DefId) : Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, e =>
+    match e with
+    | .fn a ef c b => .fn a ef c (renameRefs f n b)
+    | .app g a => .app (renameRefs f n g) (if isInvokerValue a then a else renameRefs f n a)
+    | .letE v b => .letE (renameRefs f n v) (renameRefs f n b)
+    | .ref d ts => .ref (f d) ts
+    | .con t ts k args => .con t ts k (args.map (renameRefs f n))
+    | .prim p args => .prim p (args.map (renameRefs f n))
+    | .case s alts => .case (renameRefs f n s) (alts.map (renameRefs f n))
+    | .ite x y z => .ite (renameRefs f n x) (renameRefs f n y) (renameRefs f n z)
+    | .perform op a => .perform op (renameRefs f n a)
+    | e => e
+
+/-- A curried function type with the host effect on its last arrow. -/
+def liftArrow : Ty → Ty
+  | .arrow d e c =>
+    match c with
+    | .arrow _ _ _ => .arrow d e (liftArrow c)
+    | _ => .arrow d [hostEff] c
+  | t => t
+
+/-- The parameter chain of a definition's body with the host effect on its last function. -/
+def liftFn : Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, e =>
+    match e with
+    | .fn d ef c b =>
+      match c with
+      | .arrow _ _ _ => .fn d ef (liftArrow c) (liftFn n b)
+      | _ => .fn d [hostEff] c b
+    | e => e
+
+def liftedName (d : DefId) : DefId := if d == "js.heap.invoke" then "js.heap.invokeH" else d ++ ".host"
+
+/-- The lifted copies of the library definitions `seeds` and of every definition they reach that reaches the invoker. -/
+def liftHost (lib : List (DefId × DefDecl)) (seeds : List DefId) : List (DefId × DefDecl) :=
+  let m : Std.HashMap DefId DefDecl := lib.foldl (fun acc p => acc.insert p.1 p.2) {}
+  let refs (d : DefId) : List DefId := ((m.get? d).map fun dd => (refsOf 100000 dd.body).eraseDups).getD []
+  -- the definitions reachable from the seeds
+  let reach : List DefId := (List.range 8).foldl (fun acc _ =>
+    (acc ++ acc.flatMap refs).eraseDups.filter (fun d => (m.get? d).isSome)) seeds
+  -- those that reach the invoker: a fixpoint over the reachable ones
+  let calls : List DefId := (List.range 8).foldl (fun acc _ =>
+    (acc ++ reach.filter fun d => (refs d).any fun r => r == "js.heap.invoke" || acc.contains r).eraseDups) []
+  calls.filterMap fun d =>
+    (m.get? d).map fun dd =>
+      let ren : DefId → DefId := fun r => if r == "js.heap.invoke" || calls.contains r then liftedName r else r
+      let dd' : DefDecl := { dd with ty := liftArrow dd.ty, body := liftFn 64 (renameRefs ren 100000 dd.body) }
+      (liftedName d, dd')
+
+/-- The built-ins that call a function value, by their library names. -/
+def hofSeeds : List DefId :=
+  ["js.heap.mapF", "js.heap.filterF", "js.heap.forEachF", "js.heap.reduceF", "js.heap.sortF", "js.heap.collEachF"]
+
 /-! ## The listing the recording stub host is generated from -/
 
 /-- A string as four hex digits per UTF-16 unit (the agreement's text form). -/
@@ -298,11 +441,14 @@ def afterDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
     valueCase a
       [ (16, 2, fun fs =>
           letB (call2 "js.lib.idxGet" args (numVB (fofIntB (fld fs 0)))) fun f =>
-            resCase (callN "js.heap.invoke" [f, undefB, arrVB (fld fs 1), h]) fun r h2 =>
+            resCase (callN "js.heap.invokeH" [f, undefB, arrVB (fld fs 1), h]) fun r h2 =>
               letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
                 fun rep => callN "js.host.after" [performB rep, args, h2]) ]
       (resB a h)
   | _ => failB resTy "js.refused.internal-arity"
+
+/-- The host-effecting invoker of a program with no functions to call. -/
+def noCallHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-callable"
 
 def reqHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
   | [req, args, h] => callN "js.host.after" [performB req, args, h]
@@ -312,7 +458,7 @@ def reqHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
 def applyHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun xs => match xs with
   | [f, th, args, h] =>
     iteB (isHostB f) (callN "js.host.reqH" [reqArgsB "apply" [f, sendB th h] args (fun x => sendB x h), args, h])
-      (refCase f (fun _ => callN "js.heap.invoke" [f, th, args, h]) (failB resTy "js.refused.host-call-of-program-value"))
+      (refCase f (fun _ => callN "js.heap.invokeH" [f, th, args, h]) (failB resTy "js.refused.host-call-of-program-value"))
   | _ => failB resTy "js.refused.internal-arity"
 
 def noArgsB : B := arrVB (arrEmptyB vTy)
@@ -351,7 +497,7 @@ def globalHDef : DefDecl := defE [.bytes, heapTy] resTy fun xs => match xs with
 def defs : List (DefId × DefDecl) :=
   [ ("js.host.settle", settleDef), ("js.host.reqV", reqVDef), ("js.host.applyV", applyVDef), ("js.host.getV", getVDef),
     ("js.host.methodV", methodVDef), ("js.host.setV", setVDef), ("js.host.newV", newVDef), ("js.host.globalV", globalVDef),
-    ("js.host.after", afterDef), ("js.host.reqH", reqHDef), ("js.host.applyH", applyHDef), ("js.host.getH", getHDef),
+    ("js.heap.invokeH", noCallHDef), ("js.host.after", afterDef), ("js.host.reqH", reqHDef), ("js.host.applyH", applyHDef), ("js.host.getH", getHDef),
     ("js.host.methodH", methodHDef), ("js.host.setH", setHDef), ("js.host.newH", newHDef), ("js.host.globalH", globalHDef) ]
 
 end TypeScriptPlugin.JsHost
