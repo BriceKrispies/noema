@@ -461,7 +461,7 @@ def tableLookup (entries : List (TKey × Expr)) (keyV : Expr) : Expr :=
   .letE keyV (.case (.var 0) [undefV, undefV, undefV, numChain, strChain, .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
     .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key",
-    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"])
+    .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key", .fail valueTy "js.refused.property-key"])
 
 /-! ## Syntactic analyses -/
 
