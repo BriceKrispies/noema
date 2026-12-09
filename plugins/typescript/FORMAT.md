@@ -50,6 +50,25 @@ A refusal is either permanent by decision (the owner-level ones) or the next cov
 
 Permanent (owner-level): `eval`, `function-ctor`, `with`, `locale`, `gc-observable`, `shared-memory`, `date-parse`
 (`Date.parse` of non-ISO text), `import-open` (dynamic import of a computed specifier).
+Module syntax (WG-6619, ECMA-262 16.2): imports, exports, re-exports, `export *`, namespace imports and default exports
+are resolved by `TypeScriptPlugin.JsModules` (module records and linking), not refused. A name a module provides is
+its export; an alias that names no export is `unresolved-import`. Refused by name, with the reason:
+
+| name | reason |
+|---|---|
+| `dynamic-import` | `import(specifier)` with a literal specifier: loading a module is host-defined, not modelled |
+| `import-open` | `import(specifier)` with a computed specifier: the module graph is not known to the program |
+| `import-meta` | `import.meta`: the module's URL is the host's |
+| `external-module` | a binding of a module outside the project (a package, a library file, an ambient module) |
+| `unresolved-import` | an imported name the imported project module does not export (or an ambiguous star export) |
+| `namespace-object` | a namespace import (`import * as N`) used as a value; `N.x` members are resolved |
+| `export-equals`, `export-default-expression` | `export =` (CommonJS) and `export default` of an expression other than a name |
+| `module-mutation` | a write to a module-level binding (needs the object/heap model, WG-6620) |
+| `module-binding` | a module-level binding that is not a translated constant: a `let`, a call result, a class, or a constant read before its module has evaluated (a reference that would throw a ReferenceError at run time) |
+
+Module constants are evaluated in `JsModules.evalOrder`: a module after the modules it requests, a module still being
+evaluated skipped (a cycle). Top-level statements other than declarations are not translated: no translated binding can
+read the state they change, since a module binding that is written is refused (`module-mutation`).
 
 By construct, the translation refuses (with the named reason), as of WG-6576:
 
