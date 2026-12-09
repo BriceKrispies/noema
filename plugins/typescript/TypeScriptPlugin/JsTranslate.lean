@@ -3158,6 +3158,21 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                   let key ← memberKey t kk
                   let keyText := match key with | .name s => s | .num _ s => s
                   step (strLitE (asciiUnits keyText)) (nodeValue m) false
+                else if kk.kind == "ComputedPropertyName" then
+                  -- `[key]() {}`: the key expression is evaluated first (a symbol such as `Symbol.iterator`, or a string),
+                  -- then the function, then the property is stored under `ToPropertyKey(key)`
+                  match valueKids t kk.id with
+                  | [ke] =>
+                    let ksym := 8600000 + m.id
+                    effExpr fuel c env ke.id ksym fun envK =>
+                      nodeValueIn envK m fun envV valE => do
+                        let hv ← heapVar envV
+                        let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                        let envN : Env := (heapSym, Sh.heap) :: envV
+                        let bodyN ← fillLit fuel c envN tmp isArr rest (idx + 1) k
+                        let keyE ← slotE envV ksym m.id
+                        return .letE (libApp4 "js.heap.initProp" (.var ri) (libApp2 "js.heap.toKeyH" keyE hv) valE hv) bodyN
+                  | _ => refuse "js.refused.computed-property-name" kk.id
                 else refuse "js.refused.computed-property-name" kk.id
               | [] => refuse "js.refused.object-member" m.id
             | "GetAccessor" | "SetAccessor" =>
