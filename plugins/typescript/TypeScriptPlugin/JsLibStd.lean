@@ -748,6 +748,16 @@ def powExact : DefDecl :=
               (fofIntB r) (failB .f64 "js.refused.power-approximated"))
         (failB .f64 "js.refused.power-approximated"))
 
+/-- The rest of an array pattern (`[a, b, ...r]`): the elements of the array from index `i` on, as a new array (empty when
+`i` is past the end). -/
+def arrRest : DefDecl :=
+  def2 vTy .int vTy fun a i =>
+    valueCase a
+      [ (5, 1, fun fs =>
+          letB (arrLenB vTy (fst fs)) fun len =>
+            letB (iteB (ilt len i) len i) fun from_ => arrVB (arrSliceB vTy (fst fs) from_ (isub len from_))) ]
+      (failB vTy "js.refused.not-an-array")
+
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
@@ -761,7 +771,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
     ("js.lib.isWs", isWs), ("js.lib.trimStart", trimStart), ("js.lib.trimEnd", trimEnd), ("js.lib.trim", strTrim),
     ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.toPrim", toPrim), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
-    ("js.lib.isNullish", isNullish), ("js.lib.looseEq", looseEq), ("js.lib.intPow", intPow), ("js.lib.powExact", powExact), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
+    ("js.lib.isNullish", isNullish), ("js.lib.looseEq", looseEq), ("js.lib.intPow", intPow), ("js.lib.powExact", powExact), ("js.lib.arrRest", arrRest), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
