@@ -14,7 +14,29 @@ abbrev Rel := Array Tuple
 abbrev Binding := Std.HashMap String Val
 
 /-- Built-in tests and functions on strings: not relations, never heads. -/
-def builtins : List String := ["starts_with", "ends_with", "contains", "segments"]
+def builtins : List String := ["starts_with", "ends_with", "contains", "segments", "route_match", "route_tail"]
+
+/-- A route `[prefix:]VERB /path` without its first `n` path segments: what a gateway that strips them forwards. -/
+def routeTail (r : String) (n : Nat) : Option String :=
+  match r.splitOn " " with
+  | [v, p] =>
+    let segs := (p.splitOn "/").drop 1
+    if segs.length ≤ n then none else some (v ++ " /" ++ "/".intercalate (segs.drop n))
+  | _ => none
+
+/-- Two routes `[prefix:]VERB /path` agree: the same prefix, the same verb (or `*` on either side), the same number of
+path segments, and each segment equal or `{}` on either side. -/
+def routeMatch (a b : String) : Bool :=
+  match a.splitOn " ", b.splitOn " " with
+  | [va, pa], [vb, pb] =>
+    let verb (v : String) : String × String := match v.splitOn ":" with | [p, x] => (p, x) | _ => ("", v)
+    let (xa, ua) := verb va
+    let (xb, ub) := verb vb
+    let sa := pa.splitOn "/"
+    let sb := pb.splitOn "/"
+    xa == xb && (ua == ub || ua == "*" || ub == "*") && sa.length == sb.length &&
+      (sa.zip sb).all fun (x, y) => x == y || x == "{}" || y == "{}"
+  | _, _ => false
 
 /-! ## Variables -/
 
@@ -34,12 +56,12 @@ def Atom.vars (a : Atom) : List String := a.args.foldr (fun t acc => t.vars ++ a
 /-- The variables a simple literal binds, or the unbound variable it needs (safety). -/
 def Simple.check (bound : List String) : Simple → Except String (List String)
   | .pos a =>
-    if a.pred == "segments" then
+    if a.pred == "segments" || a.pred == "route_tail" then
       match a.args with
       | [p, n, _] => match (p.vars ++ n.vars).find? (!bound.contains ·) with
-        | some v => .error s!"variable {v} of segments is not bound"
+        | some v => .error s!"variable {v} of {a.pred} is not bound"
         | none => .ok (bound ++ a.vars)
-      | _ => .error "segments takes three arguments"
+      | _ => .error s!"{a.pred} takes three arguments"
     else if builtins.contains a.pred then
       match a.vars.find? (!bound.contains ·) with
       | some v => .error s!"variable {v} of {a.pred} is not bound"
@@ -171,6 +193,11 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
   | "starts_with", [some (.str s), some (.str p)] => keep (s.startsWith p)
   | "ends_with", [some (.str s), some (.str p)] => keep (s.endsWith p)
   | "contains", [some (.str s), some (.str p)] => keep ((s.splitOn p).length > 1)
+  | "route_match", [some (.str x), some (.str y)] => keep (routeMatch x y)
+  | "route_tail", [some (.str r), some (.nat n), _] =>
+    (d, match routeTail r n with
+      | some t => match unify b a.args [.str r, .nat n, .str t] with | some b' => out.push b' | none => out
+      | none => out)
   | "segments", [some (.str s), some (.nat n), _] =>
     (d, match unify b a.args [.str s, .nat n, .str (segmentsOf s n)] with | some b' => out.push b' | none => out)
   | p, _ =>
@@ -320,6 +347,9 @@ private def edges : List (String × Rel) :=
 -- built-ins
 #guard (runText [("f", #[[.str "a/b/c.ts"], [.str "a/x.ts"]])] "g(P) :- f(F), segments(F, 2, P), ends_with(F, \".ts\"). ? g(P).").toOption ==
   some [["a/b", "a/x.ts"]]
+#guard routeTail "http:GET /api/shop/items/x" 2 == some "http:GET /items/x" && routeTail "http:GET /api" 1 == none
+#guard routeMatch "http:DELETE /a/{}/b" "http:DELETE /a/x.y/b" && routeMatch "http:* /a" "http:GET /a" &&
+  !routeMatch "http:GET /a/{}" "http:GET /a/x/y" && !routeMatch "http:GET /a" "http:POST /a"
 -- refusals
 #guard (match runText edges "p(X) :- !e(X, _)." with | .error e => e.startsWith "datalog.unsafe: line 1: variable X" | .ok _ => false)
 #guard (match runText edges "p(X) :- e(X, _), !p(X)." with | .error e => e.startsWith "datalog.unstratifiable" | .ok _ => false)

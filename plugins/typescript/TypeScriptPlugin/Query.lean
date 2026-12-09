@@ -148,9 +148,10 @@ def File.fns (f : File) : Array Fn := Id.run do
 /-- The innermost function node that holds node `i`. -/
 def File.owner (f : File) (fnNodes : Std.HashSet Nat) (i : Nat) : Option Nat := Id.run do
   let mut cur : Option Nat := some i
-  for _ in [0:256] do
+  -- a parent chain is at most as long as the file has nodes; deep JSX goes well past a few hundred
+  for _ in [0:f.ns.size + 1] do
     match cur with
-    | none => pure ()
+    | none => return none
     | some c =>
       if fnNodes.contains c then return some c
       cur := (f.node c).parent
@@ -286,6 +287,39 @@ def Checker.firstKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
 def Checker.lastKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
   (c.kidsOf i).foldl (fun acc x => if c.kindOf x == k then some x else acc) none
 
+/-- What the checker says an identifier node names. -/
+def Checker.resolveSym (c : Checker) (nm : Nat) : Res :=
+  let sym := (c.nodes.get? nm).map (·.sym) |>.getD 0
+  match c.syms.get? sym with
+  | none => .unresolved "the checker has no symbol for the callee"
+  | some (sname, df, dpos) =>
+    match c.filePath.get? df with
+    | none => .library
+    | some dpath =>
+      match c.byStart.get? (df, dpos) with
+      | none => .unresolved s!"the declaration of `{sname}` is not a node of the export"
+      | some d =>
+        let kind := c.kindOf d
+        if kind == "ImportSpecifier" then
+          -- follow the import: its declaration holds the module specifier
+          let decl? := (List.range 6).foldl (fun acc _ => match acc with
+            | some x => if c.kindOf x == "ImportDeclaration" then some x else (c.nodes.get? x).map (·.parent)
+            | none => none) (some d)
+          match decl? with
+          | some idecl =>
+            let spec? := c.firstKid idecl "StringLiteral"
+            match [some idecl, spec?].findSome? fun x => x.bind fun n => c.imports.get? (df, n) with
+            | some tp => if tp.isEmpty then .unresolved "an import of an unknown file" else .imported tp sname
+            | none => .library
+          | none => .unresolved "an import specifier outside an import declaration"
+        else
+          match c.firstKid d "Identifier" with
+          | some idn =>
+            match c.nodes.get? idn with
+            | some nn => .decl dpath nn.line nn.col kind
+            | none => .unresolved "no name node"
+          | none => .decl dpath 0 0 kind
+
 def Checker.resolve (c : Checker) (file : Nat) (start stop : Nat) : Res :=
   match c.calls.get? (file, start, stop) with
   | none => .unresolved "the call is not in the checker's export"
@@ -300,37 +334,155 @@ def Checker.resolve (c : Checker) (file : Nat) (start stop : Nat) : Res :=
         | _ => none
       match name? with
       | none => .unresolved s!"the callee is a computed expression ({c.kindOf callee})"
-      | some nm =>
-        let sym := (c.nodes.get? nm).map (·.sym) |>.getD 0
-        match c.syms.get? sym with
-        | none => .unresolved "the checker has no symbol for the callee"
-        | some (sname, df, dpos) =>
-          match c.filePath.get? df with
-          | none => .library
-          | some dpath =>
-            match c.byStart.get? (df, dpos) with
-            | none => .unresolved s!"the declaration of `{sname}` is not a node of the export"
-            | some d =>
-              let kind := c.kindOf d
-              if kind == "ImportSpecifier" then
-                -- follow the import: its declaration holds the module specifier
-                let decl? := (List.range 6).foldl (fun acc _ => match acc with
-                  | some x => if c.kindOf x == "ImportDeclaration" then some x else (c.nodes.get? x).map (·.parent)
-                  | none => none) (some d)
-                match decl? with
-                | some idecl =>
-                  let spec? := c.firstKid idecl "StringLiteral"
-                  match [some idecl, spec?].findSome? fun x => x.bind fun n => c.imports.get? (df, n) with
-                  | some tp => if tp.isEmpty then .unresolved "an import of an unknown file" else .imported tp sname
-                  | none => .library
-                | none => .unresolved "an import specifier outside an import declaration"
-              else
-                match c.firstKid d "Identifier" with
-                | some idn =>
-                  match c.nodes.get? idn with
-                  | some nn => .decl dpath nn.line nn.col kind
-                  | none => .unresolved "no name node"
-                | none => .decl dpath 0 0 kind
+      | some nm => c.resolveSym nm
+
+/-- What the identifier starting at a UTF-16 offset of a file names (the outer nodes that start there are passed over). -/
+def Checker.resolveAt (c : Checker) (file start : Nat) : Res :=
+  match c.byStart.get? (file, start) with
+  | none => .unresolved "no node of the export starts there"
+  | some n0 =>
+    let id? := (List.range 8).foldl (fun acc _ => match acc with
+      | some (x, false) =>
+        if c.kindOf x == "Identifier" then some (x, true)
+        else ((c.kidsOf x).find? fun k => (c.nodes.get? k).any (·.start == start)).map (·, false)
+      | r => r) (some (n0, false))
+    match id? with
+    | some (x, true) => c.resolveSym x
+    | _ => .unresolved "no identifier of the export starts there"
+
+/-- The declaration (a variable declarator or function declaration) whose name node starts at a line and column. -/
+def File.declAt (f : File) (nl nc : Nat) : Option Nat :=
+  (List.range f.ns.size).find? fun d =>
+    ["variable_declarator", "function_declaration"].contains (f.node d).kind &&
+    (f.kids d).any fun k => (f.node k).kind == "identifier" && (f.node k).sl == nl && (f.node k).sc == nc
+
+/-- The first declaration of a name in a file. -/
+def File.declNamed (f : File) (nm : String) : Option Nat :=
+  (List.range f.ns.size).find? fun d =>
+    ["variable_declarator", "function_declaration"].contains (f.node d).kind && f.childText d ["identifier"] == some nm
+
+def punct : List String := ["=", ";", ",", "(", ")", "{", "}", "${", "=>", ":", "async", "const", "let", "var"]
+
+/-- A child that is syntax of its own: not layout, not punctuation or a keyword. -/
+def File.isPart (f : File) (k : Nat) : Bool := !(f.node k).gap && !punct.contains (f.node k).kind
+
+/-- The expression a declaration gives: a variable's initializer, or what a function (or an arrow function a
+variable holds) returns. -/
+def File.declValue (f : File) (d : Nat) : Option Nat := Id.run do
+  let last (i : Nat) : Option Nat := (f.kids i).foldl (fun acc k => if f.isPart k then some k else acc) none
+  let mut cur := if (f.node d).kind == "function_declaration" then some d else last d
+  for _ in [0:4] do
+    match cur with
+    | none => return none
+    | some v =>
+      let k := (f.node v).kind
+      if isFnValue k || k == "function_declaration" then
+        match last v with
+        | some b =>
+          if (f.node b).kind == "statement_block" then
+            -- the first `return` of the body
+            cur := ((List.range f.ns.size).find? fun r => (f.node r).kind == "return_statement" && f.within b r).bind last
+          else cur := some b
+        | none => return none
+      else return some v
+  return cur
+
+/-- What a URL expression is made of, the parts that are not known as `{}`. -/
+structure Expander where
+  files : Std.HashMap String File
+  offs : Std.HashMap String (Array Nat)
+  ck : Option Checker
+
+/-- The declaration a name node refers to, through the checker when there is one. -/
+def Expander.target (x : Expander) (f : File) (i : Nat) : Option (File × Nat) :=
+  let nm := nodeText f.tree (f.node i)
+  match x.ck with
+  | none => (f.declNamed nm).map (f, ·)
+  | some ck =>
+    match ck.fileIdx.get? f.path with
+    | none => (f.declNamed nm).map (f, ·)
+    | some fi =>
+      match ck.resolveAt fi ((x.offs.getD f.path #[]).getD (f.node i).bs 0) with
+      | .decl dp nl nc _ => (x.files.get? dp).bind fun g => (g.declAt nl nc).map (g, ·)
+      | .imported tp n => (x.files.get? tp).bind fun g => (g.declNamed n).map (g, ·)
+      | _ => none
+
+def Expander.expand (x : Expander) : Nat → File → Nat → String
+  | 0, _, _ => "{}"
+  | fuel + 1, f, i =>
+    let sub (j : Nat) : String := x.expand fuel f j
+    match (f.node i).kind with
+    | "string" | "template_string" =>
+      (f.kids i).foldl (fun acc c =>
+        match (f.node c).kind with
+        | "string_fragment" => acc ++ nodeText f.tree (f.node c)
+        | "template_substitution" =>
+          acc ++ (((f.kids c).find? f.isPart).map sub |>.getD "{}")
+        | _ => acc) ""
+    | "identifier" =>
+      match x.target f i with
+      | some (g, d) => match g.declValue d with | some v => x.expand fuel g v | none => "{}"
+      | none => "{}"
+    | "call_expression" =>
+      match (f.kids i)[0]? with
+      | some c => if (f.node c).kind != "identifier" then "{}" else
+          match x.target f c with
+          | some (g, d) => match g.declValue d with | some v => x.expand fuel g v | none => "{}"
+          | none => "{}"
+      | none => "{}"
+    | "parenthesized_expression" | "as_expression" | "satisfies_expression" | "non_null_expression" | "await_expression" =>
+      match (f.kids i).find? f.isPart with | some k => sub k | none => "{}"
+    | "binary_expression" =>
+      match (f.kids i).toList.filter (fun k => !(f.node k).gap) with
+      | [a, op, b] =>
+        let o := nodeText f.tree (f.node op)
+        if o == "+" then sub a ++ sub b
+        -- `env.X ?? "/api/x"`: the default when the left side is not known
+        else if o == "??" || o == "||" then (let l := sub a; if l == "{}" then sub b else l)
+        else "{}"
+      | _ => "{}"
+    | "member_expression" =>
+      -- `URLS.shop` where `URLS` is a constant object: the property's value
+      match (f.kids i).toList.filter (fun k => !(f.node k).gap) with
+      | [o, _, p] =>
+        if (f.node o).kind != "identifier" || (f.node p).kind != "property_identifier" then "{}" else
+        let pn := nodeText f.tree (f.node p)
+        match x.target f o with
+        | some (g, d) =>
+          match g.declValue d with
+          | some v =>
+            if (g.node v).kind != "object" then "{}" else
+            match (g.kids v).find? fun k => (g.node k).kind == "pair" && g.childText k ["property_identifier"] == some pn with
+            | some pr => match (g.kids pr).foldl (fun acc k => if g.isPart k then some k else acc) none with
+              | some pv => x.expand fuel g pv
+              | none => "{}"
+            | none => "{}"
+          | none => "{}"
+        | none => "{}"
+      | _ => "{}"
+    | _ => "{}"
+
+/-- The path of an expanded URL: the origin of an absolute URL and a leading unknown base are dropped, and so are
+the query and fragment. `none` when what is left does not start with `/`. -/
+def pathOfUrl (u : String) : Option String :=
+  let u := match u.splitOn "://" with
+    | [_, rest] => match rest.splitOn "/" with | _ :: ps => "/" ++ "/".intercalate ps | [] => "/"
+    | _ => u
+  let u := (u.splitOn "?").headD u
+  let u := (u.splitOn "#").headD u
+  let u := if u.startsWith "{}" then (u.dropWhile (fun c => c == '{' || c == '}')).toString else u
+  if u.startsWith "/" then some u else none
+
+/-- Text as a reader sees it: whitespace runs as one space, trimmed. -/
+def normText (t : String) : String :=
+  let (words, cur) := t.toList.foldl (fun (ws, cur) c =>
+    if c.isWhitespace then (if cur.isEmpty then ws else ws.push cur, "") else (ws, cur.push c)) ((#[] : Array String), "")
+  " ".intercalate (if cur.isEmpty then words else words.push cur).toList
+
+/-- JSX attributes and object properties whose string is text a user reads (or a test id). -/
+def uiAttrs : List String := ["aria-label", "label", "title", "placeholder", "alt", "aria-description"]
+def uiProps : List String := ["label", "title", "ariaLabel", "placeholder"]
+def locators : List String := ["getByRole", "getByText", "getByLabel", "getByPlaceholder", "getByTitle", "getByAltText", "getByTestId"]
 
 /-- Constructs and fact lines of a set of files. -/
 def u16Offsets (t : Tree) : Array Nat := Id.run do
@@ -354,15 +506,30 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
                            value := .con tFn 0 [strD fn.key, strD f.path, natD n.sl], path := f.path,
                            sl := n.sl, sc := n.sc, el := n.el, ec := n.ec }]
   let mut lines : List String := []
+  let offMap : Std.HashMap String (Array Nat) := files.foldl (fun m f => m.insert f.path (u16Offsets f.tree)) {}
+  let ex : Expander := ⟨files.foldl (fun m f => m.insert f.path f) {}, offMap, checker⟩
   for f in files do
     let mine := f.fns
-    let offs := u16Offsets f.tree
+    let offs := offMap.getD f.path #[]
     let fnNodes : Std.HashSet Nat := mine.foldl (fun s x => s.insert x.node) {}
     let keyOfNode (i : Nat) : Option String := (mine.find? fun x => x.node == i).map (dialectName ++ ":" ++ ·.key)
     let calls : List Nat := (List.range f.ns.size).filter fun i => (f.node i).kind == "call_expression" || (f.node i).kind == "new_expression"
     let calleeOf (c : Nat) : String := match (f.kids c)[0]? with | some k => clean (nodeText f.tree (f.node k)) | none => ""
     -- fetch wrappers of this file: functions whose body calls fetch
-    let wrappers : List String := mine.toList.filter (fun x => calls.any fun c => f.within x.node c && calleeOf c == "fetch") |>.map (·.name)
+    let wrappers0 : List String := mine.toList.filter (fun x => calls.any fun c => f.within x.node c && calleeOf c == "fetch") |>.map (·.name)
+    -- a function that hands its own first parameter to a wrapper as the URL is a wrapper too (`req(url, o)` calling `http(url, o)`)
+    let firstParam (x : Fn) : Option String :=
+      let fnNode := if isFnValue (f.node x.node).kind || (f.node x.node).kind == "function_declaration" || (f.node x.node).kind == "method_definition" then some x.node
+        else (f.kids x.node).find? fun k => isFnValue (f.node k).kind
+      fnNode.bind fun fnn =>
+        match (f.kids fnn).find? fun k => (f.node k).kind == "formal_parameters" with
+        | some ps => ((f.kids ps).find? fun k => ["required_parameter", "optional_parameter"].contains (f.node k).kind).bind fun p =>
+            f.childText p ["identifier"]
+        | none => f.childText fnn ["identifier"]
+    let wrappers : List String := (List.range 4).foldl (fun ws _ =>
+      ws ++ (mine.toList.filter fun x => !ws.contains x.name && (firstParam x).any fun pn =>
+        calls.any fun c => f.within x.node c && ws.contains (calleeOf c) &&
+          (argNodes f c).head?.any fun a => (f.node a).kind == "identifier" && nodeText f.tree (f.node a) == pn).map (·.name)) wrappers0
     -- local path helpers: functions of this file that are not wrappers and return a template that begins with a substitution
     let helpers : List String := mine.toList.filter (fun x =>
         !wrappers.contains x.name && (List.range f.ns.size).any fun i =>
@@ -394,9 +561,29 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
       let some own := f.owner fnNodes c | continue
       let some src := keyOfNode own | continue
       -- an HTTP client call on a path (`request.post(`${base}/x`)`): the base expression is kept in `how`
-      let reqPath : Option String := args.head?.bind fun a => (f.literal a).bind fun s =>
-        if s.startsWith "/" || s.startsWith "{}/" then f.urlOf [] a else none
-      if callee.contains '.' && (seg == "fetch" || routeMethods.contains seg || seg == "goto") && reqPath.isSome then
+      -- a test locator by the text a user reads: `getByRole(r, { name: "Save" })`, `getByText("Save")`
+      if locators.contains seg then
+        let nameArg : Option Nat := if seg == "getByRole" then
+            (args[1]?).bind fun o => (f.kids o).find? fun k => (f.node k).kind == "pair" && f.childText k ["property_identifier"] == some "name"
+          else args.head?
+        match nameArg with
+        | none => pure ()
+        | some na =>
+          let v := if (f.node na).kind == "pair" then (f.kids na).foldl (fun acc k => if f.isPart k then some k else acc) none else some na
+          let txt := v.map fun k => if (f.node k).kind == "regex" then "{}" else normText (ex.expand 12 f k)
+          let pre := if seg == "getByTestId" then "ui-testid:" else "ui:"
+          let t := txt.getD ""
+          if t.isEmpty || (t.splitOn "{}").length > 1 then
+            lines := lines ++ [unknownLine "locates" src (pre ++ t) s!"the name `{seg}` looks for is not a literal (a regular expression or a computed string)" f.path n]
+          else
+            lines := lines ++ [edgeLine "locates" src (pre ++ t) s!"locator {seg}" f.path n]
+        continue
+      let reqPath : Option String := args.head?.bind fun a => pathOfUrl (ex.expand 12 f a)
+      -- `new Request(url, { method })`, as a server's own tests hand it to the app in process
+      let isRequest := (f.node c).kind == "new_expression" &&
+        (f.kids c).any fun k => (f.node k).kind == "identifier" && nodeText f.tree (f.node k) == "Request"
+      let seg := if isRequest then "fetch" else seg
+      if (isRequest || callee.contains '.') && (seg == "fetch" || routeMethods.contains seg || seg == "goto") && reqPath.isSome then
         let base : String := (args.head?.bind fun a => (f.kids a).findSome? fun k =>
           if (f.node k).kind == "template_substitution" then some ((nodeText f.tree (f.node k)).replace "${" "" |>.replace "}" "") else none).getD ""
         let how := if base.isEmpty then "http-client" else s!"http-client {base}"
@@ -414,8 +601,13 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
       | none => pure ()
       if wrappers.contains callee then
         let args := argNodes f c
-        let verb := (args.findSome? fun a => (f.literal a).bind fun s => if verbs.contains s then some s else none).getD "GET"
-        match args.findSome? fun a => if (f.literal a).any verbs.contains then none else f.urlOf helpers a with
+        -- the verb: a literal argument, else a literal inside the options (`{ method: "POST" }`)
+        let optVerb := (List.range f.ns.size).findSome? fun k =>
+          if args.drop 1 |>.any (fun a => f.within a k) then (f.literal k).bind fun s => if verbs.contains s then some s else none else none
+        let verb := ((args.findSome? fun a => (f.literal a).bind fun s => if verbs.contains s then some s else none) <|> optVerb).getD "GET"
+        let url := (args.findSome? fun a => if (f.literal a).any verbs.contains then none else f.urlOf helpers a) <|>
+          (args.head?.bind fun a => pathOfUrl (ex.expand 12 f a))
+        match url with
         | some u =>
           lines := lines ++ [edgeLine "consumes" src s!"http:{verb} {normRoute u}" "fetch-wrapper" f.path n]
         | none =>
@@ -447,10 +639,62 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
             | _, some x => lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "checker-symbol" f.path n]
             | .library, none => pure ()
             | .decl dp nl nc k, none =>
-              lines := lines ++ [unknownLine "calls" src "" s!"`{callee}` is declared at {dp}:{nl}:{nc} as a {k}, not a function construct (a parameter, a variable, a class)" f.path n]
+              -- a member of an interface: the one function of the declaring file that implements a member of that name
+              let impls := if k == "MethodSignature" || k == "PropertySignature" then
+                  allFns.filter fun x => x.path == dp && (x.key.endsWith ("." ++ lastSegment callee) || x.key.endsWith (":" ++ lastSegment callee)) && x.name == lastSegment callee else #[]
+              if h : impls.size = 1 then
+                lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ impls[0].key) "interface-member" f.path n]
+              else
+                lines := lines ++ [unknownLine "calls" src "" s!"`{callee}` is declared at {dp}:{nl}:{nc} as a {k}, not a function construct (a parameter, a variable, a class)" f.path n]
             | .imported tp nm, none =>
               lines := lines ++ [unknownLine "calls" src "" s!"`{callee}` is imported as `{nm}` from {tp}, which holds no function construct of that name" f.path n]
             | .unresolved why, none => lines := lines ++ [unknownLine "calls" src "" s!"`{callee}`: {why}" f.path n]
+    -- what the file renders: a component element is a call of the component; text a user reads is `shows`
+    let srcAt (i : Nat) : String := ((f.owner fnNodes i).bind keyOfNode).getD ("file:" ++ f.path)
+    for i in [0:f.ns.size] do
+      let n := f.node i
+      match n.kind with
+      | "jsx_opening_element" | "jsx_self_closing_element" =>
+        let some own := f.owner fnNodes i | continue
+        let some src := keyOfNode own | continue
+        let some tag := (f.kids i).find? fun k => (f.node k).kind == "identifier" | continue
+        let name := nodeText f.tree (f.node tag)
+        if !(name.front.isUpper) then continue
+        match checker with
+        | none => pure ()
+        | some ck =>
+          let r := match ck.fileIdx.get? f.path with
+            | none => Res.unresolved "the file is not in the checker's export"
+            | some fi => ck.resolveAt fi (offs.getD (f.node tag).bs 0)
+          let target? : Option Fn := match r with
+            | .decl dp nl nc _ => allFns.find? fun x => x.path == dp && x.nl == nl && x.nc == nc
+            | .imported tp nm => ck.exported allFns tp nm 16
+            | _ => none
+          match r, target? with
+          | _, some x => lines := lines ++ [edgeLine "calls" src (dialectName ++ ":" ++ x.key) "jsx-element" f.path n]
+          | .library, none => pure ()
+          | .decl dp nl nc k, none =>
+            lines := lines ++ [unknownLine "calls" src "" s!"`<{name}>` is declared at {dp}:{nl}:{nc} as a {k}, not a function construct" f.path n]
+          | .imported tp nm, none =>
+            lines := lines ++ [unknownLine "calls" src "" s!"`<{name}>` is imported as `{nm}` from {tp}, which holds no function construct of that name" f.path n]
+          | .unresolved why, none => lines := lines ++ [unknownLine "calls" src "" s!"`<{name}>`: {why}" f.path n]
+      | "jsx_text" =>
+        let t := normText (nodeText f.tree n)
+        if t.any Char.isAlpha then lines := lines ++ [edgeLine "shows" (srcAt i) s!"ui:{t}" "jsx-text" f.path n]
+      | "jsx_attribute" =>
+        let some an := f.childText i ["property_identifier"] | continue
+        let some v := (f.kids i).find? fun k => (f.node k).kind == "string" | continue
+        let some t := (f.literal v).map normText | continue
+        if t.isEmpty then continue
+        if an == "data-testid" then lines := lines ++ [edgeLine "shows" (srcAt i) s!"ui-testid:{t}" "jsx-attribute" f.path n]
+        else if uiAttrs.contains an then lines := lines ++ [edgeLine "shows" (srcAt i) s!"ui:{t}" "jsx-attribute" f.path n]
+      | "pair" =>
+        let some pn := f.childText i ["property_identifier"] | continue
+        if !uiProps.contains pn then continue
+        let some v := (f.kids i).find? fun k => (f.node k).kind == "string" | continue
+        let some t := (f.literal v).map normText | continue
+        if t.any Char.isAlpha then lines := lines ++ [edgeLine "shows" (srcAt i) s!"ui:{t}" "label-property" f.path n]
+      | _ => pure ()
   return (specs, lines)
 
 end TypeScriptPlugin.Query
