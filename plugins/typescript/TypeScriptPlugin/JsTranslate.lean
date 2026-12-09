@@ -163,8 +163,10 @@ structure Join where
 structure LoopCtx where
   brk : Join
   cont : Env → TM Expr
+  /-- The label of the statement (`L: for ...`), or empty: what `break L` and `continue L` name. -/
+  name : String := ""
 
-instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV⟩⟩
+instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, ""⟩⟩
 
 structure Ctx where
   t : Tree
@@ -176,6 +178,8 @@ structure Ctx where
   muts : List Nat := []
   isAsync : Bool := false
   loops : List LoopCtx := []
+  /-- The label of the loop statement about to be translated (set by a labelled statement, cleared by its loop). -/
+  nextLabel : String := ""
   catchT : Option Join := none
   /-- Inside a callback closure: no effect, no completion. -/
   pure : Bool := false
@@ -188,6 +192,11 @@ structure Ctx where
   /-- Inside an inline callback of a function that threads the heap: property reads go through the heap variable of the
   environment (the heap when the callback was made; a pure callback does not change it). -/
   readHeap : Bool := false
+
+/-- A loop's context: `break` goes to `brk` and `continue` to `cont`, named by the label of the statement (`nextLabel`,
+which the loop then clears for its own body). -/
+def pushLoop (c : Ctx) (brk : Join) (cont : Env → TM Expr) : Ctx :=
+  { c with loops := { brk := brk, cont := cont, name := c.nextLabel } :: c.loops, nextLabel := "" }
 
 def nodeAt (t : Tree) (id : Nat) : TM NodeRec :=
   match t.node? id with
@@ -2547,13 +2556,38 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
             match c.loops with
             | l :: _ => jumpTo env l.brk [] s.id
             | [] => refuse "js.refused.break-outside-loop" s.id
-          else refuse "js.refused.labelled-break" s.id
+          else
+            -- `break L` leaves the innermost enclosing loop labelled `L`
+            match (t.children s.id).head? with
+            | some lab =>
+              match c.loops.find? (fun l => l.name == t.nameOf lab && l.name != "") with
+              | some l => jumpTo env l.brk [] s.id
+              | none => refuse "js.refused.labelled-break" s.id
+            | none => refuse "js.refused.labelled-break" s.id
         | "ContinueStatement" =>
           if (t.children s.id).isEmpty then
             match c.loops with
             | l :: _ => l.cont env
             | [] => refuse "js.refused.continue-outside-loop" s.id
-          else refuse "js.refused.labelled-continue" s.id
+          else
+            match (t.children s.id).head? with
+            | some lab =>
+              match c.loops.find? (fun l => l.name == t.nameOf lab && l.name != "") with
+              | some l => l.cont env
+              | none => refuse "js.refused.labelled-continue" s.id
+            | none => refuse "js.refused.labelled-continue" s.id
+        | "LabeledStatement" =>
+          -- a loop takes its label (`pushLoop`); any other statement with a label is translated as it is, unless a
+          -- `break` in it names the label (a labelled block is not a join here, so that is refused)
+          match t.children s.id with
+          | [lab, body] =>
+            let name := t.nameOf lab
+            if ["ForStatement", "ForOfStatement", "WhileStatement", "DoStatement"].contains body.kind then
+              stmt fuel { c with nextLabel := name } env body k
+            else if (descendants t body.id).any (fun d => d.kind == "BreakStatement" && (t.children d.id).any (fun x => t.nameOf x == name)) || body.kind == "BreakStatement" && (t.children body.id).any (fun x => t.nameOf x == name) then
+              refuse "js.refused.labelled-break" s.id
+            else stmt fuel c env body k
+          | _ => refuse "js.refused.labelled-statement" s.id
         | "ThrowStatement" =>
           if c.pure then refuse "js.refused.callback-effect" s.id
           else
@@ -2766,7 +2800,7 @@ def loopCore (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (condId : Nat) (in
         let (efn, ej) ← mkJoin c env esym ms [] (fun _ envIn => k envIn)
         let envA : Env := (esym, Sh.val) :: env
         let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
-          let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
+          let c' : Ctx := pushLoop c ej (fun envX => incr envX (fun envY => jumpTo envY lj [] s.id))
           condVal fuel c' envL condId fun envC cond => do
             let bodyE ← bodyEntry c' envC (fun envB => incr envB (fun envY => jumpTo envY lj [] s.id))
             let exit ← jumpTo envC ej [] s.id
@@ -2824,13 +2858,13 @@ def doLoopCore (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (condId : Nat)
         let (efn, ej) ← mkJoin c env esym ms [] (fun _ envIn => k envIn)
         let envA : Env := (esym, Sh.val) :: env
         let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
-          let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => jumpTo envX lj [] s.id } :: c.loops }
+          let c' : Ctx := pushLoop c ej (fun envX => jumpTo envX lj [] s.id)
           condVal fuel c' envL condId fun envC cond => do
             let bodyE ← bodyEntry c' envC (fun envB => jumpTo envB lj [] s.id)
             let exit ← jumpTo envC ej [] s.id
             return .ite cond bodyE exit)
         let envL0 : Env := (lsym, Sh.val) :: envA
-        let c'' : Ctx := { c with loops := { brk := ej, cont := fun envX => jumpTo envX lj [] s.id } :: c.loops }
+        let c'' : Ctx := pushLoop c ej (fun envX => jumpTo envX lj [] s.id)
         let entry ← bodyEntry c'' envL0 (fun envB => jumpTo envB lj [] s.id)
         return .letE efn (.letE lfn entry)
   termination_by structural fuel
@@ -2878,7 +2912,7 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
                     let incr : Env → Cont → TM Expr := fun envX kk => do
                       let some (xi, _) := lookupVar envX idxSym | refuse "js.refused.internal-carried" s.id
                       return .letE (fBin .add (.var xi) fOne) (← kk ((idxSym, Sh.num) :: envX))
-                    let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => incr envX (fun envY => jumpTo envY lj [] s.id) } :: c.loops }
+                    let c' : Ctx := pushLoop c ej (fun envX => incr envX (fun envY => jumpTo envY lj [] s.id))
                     let some (ai, _) := lookupVar envL arrSym | refuse "js.refused.internal-carried" s.id
                     let some (xi, _) := lookupVar envL idxSym | refuse "js.refused.internal-carried" s.id
                     let cond ← if c.heap then do
