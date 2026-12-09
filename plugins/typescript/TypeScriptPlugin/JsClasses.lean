@@ -3,6 +3,7 @@ import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsIter
+import TypeScriptPlugin.JsHost
 /-!
 # Classes over the object heap (WG-6620)
 
@@ -421,8 +422,19 @@ def evalChain (pieces : List (Option DefId)) : DefDecl :=
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/
-def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl : List (Nat × Except String (DefId × Nat × Nat)) := []) : DefDecl :=
-  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
+def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl : List (Nat × Except String (DefId × Nat × Nat)) := [])
+    (host : Bool := false) (isHost : DefId → Bool := fun _ => false) : DefDecl :=
+  -- the invoker without effects (`js.heap.invoke`) refuses, at run time, a function that makes host requests; the one
+  -- with the host effect (`js.heap.invokeH`, WG-6643) calls every function
+  let ok : String → Except String (DefId × Nat) := fun k =>
+    match ok k with
+    | .ok (d, n) => if !host && isHost d then .error "js.refused.host-function-in-exact-call" else .ok (d, n)
+    | e => e
+  let cl := cl.map fun (e : Nat × Except String (DefId × Nat × Nat)) =>
+    match e.2 with
+    | .ok (d, _, _) => if !host && isHost d then (e.1, .error "js.refused.host-function-in-exact-call") else e
+    | _ => e
+  (if host then JsHost.defE else defN) [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
     let entries : List (Nat × B) := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
       (c.members.filter fun m => !m.isStatic && m.kind != .field).map fun m =>
         let body : B :=
