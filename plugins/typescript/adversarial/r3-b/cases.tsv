@@ -1,0 +1,1076 @@
+c0000	src/regex.ts:emptyGlobalReplace	str:
+c0001	src/regex.ts:emptyGlobalReplace	str:0061
+c0002	src/regex.ts:emptyGlobalReplace	str:0062
+c0003	src/regex.ts:emptyGlobalReplace	str:00610061
+c0004	src/regex.ts:emptyGlobalReplace	str:00610062
+c0005	src/regex.ts:emptyGlobalReplace	str:00620061
+c0006	src/regex.ts:emptyGlobalReplace	str:006100610062
+c0007	src/regex.ts:emptyGlobalReplace	str:0061006200610062
+c0008	src/regex.ts:emptyGlobalReplace	str:00620061006100610063
+c0009	src/regex.ts:emptyGlobalReplace	str:0061002c0062002c002c0063
+c0010	src/regex.ts:emptyGlobalReplace	str:0061000a0062
+c0011	src/regex.ts:emptyGlobalReplace	str:006120280062
+c0012	src/regex.ts:emptyGlobalReplace	str:0078003c0061003e0079003c00620062003e
+c0013	src/regex.ts:emptyGlobalReplace	str:0061d83dde000062
+c0014	src/regex.ts:emptyGlobalReplace	str:d83dde00
+c0015	src/regex.ts:emptyGlobalReplace	str:00610062002000610062005f
+c0016	src/regex.ts:emptyGlobalReplace	str:0061000a
+c0017	src/regex.ts:emptyGlobalReplace	str:00e90061
+c0018	src/regex.ts:emptyGlobalReplace	str:006200620062
+c0019	src/regex.ts:emptyGlobalReplace	str:d83d
+c0020	src/regex.ts:emptyGlobalMatch	str:
+c0021	src/regex.ts:emptyGlobalMatch	str:0061
+c0022	src/regex.ts:emptyGlobalMatch	str:0062
+c0023	src/regex.ts:emptyGlobalMatch	str:00610061
+c0024	src/regex.ts:emptyGlobalMatch	str:00610062
+c0025	src/regex.ts:emptyGlobalMatch	str:00620061
+c0026	src/regex.ts:emptyGlobalMatch	str:006100610062
+c0027	src/regex.ts:emptyGlobalMatch	str:0061006200610062
+c0028	src/regex.ts:emptyGlobalMatch	str:00620061006100610063
+c0029	src/regex.ts:emptyGlobalMatch	str:0061002c0062002c002c0063
+c0030	src/regex.ts:emptyGlobalMatch	str:0061000a0062
+c0031	src/regex.ts:emptyGlobalMatch	str:006120280062
+c0032	src/regex.ts:emptyGlobalMatch	str:0078003c0061003e0079003c00620062003e
+c0033	src/regex.ts:emptyGlobalMatch	str:0061d83dde000062
+c0034	src/regex.ts:emptyGlobalMatch	str:d83dde00
+c0035	src/regex.ts:emptyGlobalMatch	str:00610062002000610062005f
+c0036	src/regex.ts:emptyGlobalMatch	str:0061000a
+c0037	src/regex.ts:emptyGlobalMatch	str:00e90061
+c0038	src/regex.ts:emptyGlobalMatch	str:006200620062
+c0039	src/regex.ts:emptyGlobalMatch	str:d83d
+c0040	src/regex.ts:stickyTestFresh	str:
+c0041	src/regex.ts:stickyTestFresh	str:0061
+c0042	src/regex.ts:stickyTestFresh	str:0062
+c0043	src/regex.ts:stickyTestFresh	str:00610061
+c0044	src/regex.ts:stickyTestFresh	str:00610062
+c0045	src/regex.ts:stickyTestFresh	str:00620061
+c0046	src/regex.ts:stickyTestFresh	str:006100610062
+c0047	src/regex.ts:stickyTestFresh	str:0061006200610062
+c0048	src/regex.ts:stickyTestFresh	str:00620061006100610063
+c0049	src/regex.ts:stickyTestFresh	str:0061002c0062002c002c0063
+c0050	src/regex.ts:stickyTestFresh	str:0061000a0062
+c0051	src/regex.ts:stickyTestFresh	str:006120280062
+c0052	src/regex.ts:stickyTestFresh	str:0078003c0061003e0079003c00620062003e
+c0053	src/regex.ts:stickyTestFresh	str:0061d83dde000062
+c0054	src/regex.ts:stickyTestFresh	str:d83dde00
+c0055	src/regex.ts:stickyTestFresh	str:00610062002000610062005f
+c0056	src/regex.ts:stickyTestFresh	str:0061000a
+c0057	src/regex.ts:stickyTestFresh	str:00e90061
+c0058	src/regex.ts:stickyTestFresh	str:006200620062
+c0059	src/regex.ts:stickyTestFresh	str:d83d
+c0060	src/regex.ts:stickyGlobalReplace	str:
+c0061	src/regex.ts:stickyGlobalReplace	str:0061
+c0062	src/regex.ts:stickyGlobalReplace	str:0062
+c0063	src/regex.ts:stickyGlobalReplace	str:00610061
+c0064	src/regex.ts:stickyGlobalReplace	str:00610062
+c0065	src/regex.ts:stickyGlobalReplace	str:00620061
+c0066	src/regex.ts:stickyGlobalReplace	str:006100610062
+c0067	src/regex.ts:stickyGlobalReplace	str:0061006200610062
+c0068	src/regex.ts:stickyGlobalReplace	str:00620061006100610063
+c0069	src/regex.ts:stickyGlobalReplace	str:0061002c0062002c002c0063
+c0070	src/regex.ts:stickyGlobalReplace	str:0061000a0062
+c0071	src/regex.ts:stickyGlobalReplace	str:006120280062
+c0072	src/regex.ts:stickyGlobalReplace	str:0078003c0061003e0079003c00620062003e
+c0073	src/regex.ts:stickyGlobalReplace	str:0061d83dde000062
+c0074	src/regex.ts:stickyGlobalReplace	str:d83dde00
+c0075	src/regex.ts:stickyGlobalReplace	str:00610062002000610062005f
+c0076	src/regex.ts:stickyGlobalReplace	str:0061000a
+c0077	src/regex.ts:stickyGlobalReplace	str:00e90061
+c0078	src/regex.ts:stickyGlobalReplace	str:006200620062
+c0079	src/regex.ts:stickyGlobalReplace	str:d83d
+c0080	src/regex.ts:stickySearch	str:
+c0081	src/regex.ts:stickySearch	str:0061
+c0082	src/regex.ts:stickySearch	str:0062
+c0083	src/regex.ts:stickySearch	str:00610061
+c0084	src/regex.ts:stickySearch	str:00610062
+c0085	src/regex.ts:stickySearch	str:00620061
+c0086	src/regex.ts:stickySearch	str:006100610062
+c0087	src/regex.ts:stickySearch	str:0061006200610062
+c0088	src/regex.ts:stickySearch	str:00620061006100610063
+c0089	src/regex.ts:stickySearch	str:0061002c0062002c002c0063
+c0090	src/regex.ts:stickySearch	str:0061000a0062
+c0091	src/regex.ts:stickySearch	str:006120280062
+c0092	src/regex.ts:stickySearch	str:0078003c0061003e0079003c00620062003e
+c0093	src/regex.ts:stickySearch	str:0061d83dde000062
+c0094	src/regex.ts:stickySearch	str:d83dde00
+c0095	src/regex.ts:stickySearch	str:00610062002000610062005f
+c0096	src/regex.ts:stickySearch	str:0061000a
+c0097	src/regex.ts:stickySearch	str:00e90061
+c0098	src/regex.ts:stickySearch	str:006200620062
+c0099	src/regex.ts:stickySearch	str:d83d
+c0100	src/regex.ts:splitEmptyInput	str:
+c0101	src/regex.ts:splitEmptyInput	str:0061
+c0102	src/regex.ts:splitEmptyInput	str:0062
+c0103	src/regex.ts:splitEmptyInput	str:00610061
+c0104	src/regex.ts:splitEmptyInput	str:00610062
+c0105	src/regex.ts:splitEmptyInput	str:00620061
+c0106	src/regex.ts:splitEmptyInput	str:006100610062
+c0107	src/regex.ts:splitEmptyInput	str:0061006200610062
+c0108	src/regex.ts:splitEmptyInput	str:00620061006100610063
+c0109	src/regex.ts:splitEmptyInput	str:0061002c0062002c002c0063
+c0110	src/regex.ts:splitEmptyInput	str:0061000a0062
+c0111	src/regex.ts:splitEmptyInput	str:006120280062
+c0112	src/regex.ts:splitEmptyInput	str:0078003c0061003e0079003c00620062003e
+c0113	src/regex.ts:splitEmptyInput	str:0061d83dde000062
+c0114	src/regex.ts:splitEmptyInput	str:d83dde00
+c0115	src/regex.ts:splitEmptyInput	str:00610062002000610062005f
+c0116	src/regex.ts:splitEmptyInput	str:0061000a
+c0117	src/regex.ts:splitEmptyInput	str:00e90061
+c0118	src/regex.ts:splitEmptyInput	str:006200620062
+c0119	src/regex.ts:splitEmptyInput	str:d83d
+c0120	src/regex.ts:lazySplit	str:
+c0121	src/regex.ts:lazySplit	str:0061
+c0122	src/regex.ts:lazySplit	str:0062
+c0123	src/regex.ts:lazySplit	str:00610061
+c0124	src/regex.ts:lazySplit	str:00610062
+c0125	src/regex.ts:lazySplit	str:00620061
+c0126	src/regex.ts:lazySplit	str:006100610062
+c0127	src/regex.ts:lazySplit	str:0061006200610062
+c0128	src/regex.ts:lazySplit	str:00620061006100610063
+c0129	src/regex.ts:lazySplit	str:0061002c0062002c002c0063
+c0130	src/regex.ts:lazySplit	str:0061000a0062
+c0131	src/regex.ts:lazySplit	str:006120280062
+c0132	src/regex.ts:lazySplit	str:0078003c0061003e0079003c00620062003e
+c0133	src/regex.ts:lazySplit	str:0061d83dde000062
+c0134	src/regex.ts:lazySplit	str:d83dde00
+c0135	src/regex.ts:lazySplit	str:00610062002000610062005f
+c0136	src/regex.ts:lazySplit	str:0061000a
+c0137	src/regex.ts:lazySplit	str:00e90061
+c0138	src/regex.ts:lazySplit	str:006200620062
+c0139	src/regex.ts:lazySplit	str:d83d
+c0140	src/regex.ts:greedySplit	str:
+c0141	src/regex.ts:greedySplit	str:0061
+c0142	src/regex.ts:greedySplit	str:0062
+c0143	src/regex.ts:greedySplit	str:00610061
+c0144	src/regex.ts:greedySplit	str:00610062
+c0145	src/regex.ts:greedySplit	str:00620061
+c0146	src/regex.ts:greedySplit	str:006100610062
+c0147	src/regex.ts:greedySplit	str:0061006200610062
+c0148	src/regex.ts:greedySplit	str:00620061006100610063
+c0149	src/regex.ts:greedySplit	str:0061002c0062002c002c0063
+c0150	src/regex.ts:greedySplit	str:0061000a0062
+c0151	src/regex.ts:greedySplit	str:006120280062
+c0152	src/regex.ts:greedySplit	str:0078003c0061003e0079003c00620062003e
+c0153	src/regex.ts:greedySplit	str:0061d83dde000062
+c0154	src/regex.ts:greedySplit	str:d83dde00
+c0155	src/regex.ts:greedySplit	str:00610062002000610062005f
+c0156	src/regex.ts:greedySplit	str:0061000a
+c0157	src/regex.ts:greedySplit	str:00e90061
+c0158	src/regex.ts:greedySplit	str:006200620062
+c0159	src/regex.ts:greedySplit	str:d83d
+c0160	src/regex.ts:stickySplit	str:
+c0161	src/regex.ts:stickySplit	str:0061
+c0162	src/regex.ts:stickySplit	str:0062
+c0163	src/regex.ts:stickySplit	str:00610061
+c0164	src/regex.ts:stickySplit	str:00610062
+c0165	src/regex.ts:stickySplit	str:00620061
+c0166	src/regex.ts:stickySplit	str:006100610062
+c0167	src/regex.ts:stickySplit	str:0061006200610062
+c0168	src/regex.ts:stickySplit	str:00620061006100610063
+c0169	src/regex.ts:stickySplit	str:0061002c0062002c002c0063
+c0170	src/regex.ts:stickySplit	str:0061000a0062
+c0171	src/regex.ts:stickySplit	str:006120280062
+c0172	src/regex.ts:stickySplit	str:0078003c0061003e0079003c00620062003e
+c0173	src/regex.ts:stickySplit	str:0061d83dde000062
+c0174	src/regex.ts:stickySplit	str:d83dde00
+c0175	src/regex.ts:stickySplit	str:00610062002000610062005f
+c0176	src/regex.ts:stickySplit	str:0061000a
+c0177	src/regex.ts:stickySplit	str:00e90061
+c0178	src/regex.ts:stickySplit	str:006200620062
+c0179	src/regex.ts:stickySplit	str:d83d
+c0180	src/regex.ts:splitDotUnits	str:
+c0181	src/regex.ts:splitDotUnits	str:0061
+c0182	src/regex.ts:splitDotUnits	str:0062
+c0183	src/regex.ts:splitDotUnits	str:00610061
+c0184	src/regex.ts:splitDotUnits	str:00610062
+c0185	src/regex.ts:splitDotUnits	str:00620061
+c0186	src/regex.ts:splitDotUnits	str:006100610062
+c0187	src/regex.ts:splitDotUnits	str:0061006200610062
+c0188	src/regex.ts:splitDotUnits	str:00620061006100610063
+c0189	src/regex.ts:splitDotUnits	str:0061002c0062002c002c0063
+c0190	src/regex.ts:splitDotUnits	str:0061000a0062
+c0191	src/regex.ts:splitDotUnits	str:006120280062
+c0192	src/regex.ts:splitDotUnits	str:0078003c0061003e0079003c00620062003e
+c0193	src/regex.ts:splitDotUnits	str:0061d83dde000062
+c0194	src/regex.ts:splitDotUnits	str:d83dde00
+c0195	src/regex.ts:splitDotUnits	str:00610062002000610062005f
+c0196	src/regex.ts:splitDotUnits	str:0061000a
+c0197	src/regex.ts:splitDotUnits	str:00e90061
+c0198	src/regex.ts:splitDotUnits	str:006200620062
+c0199	src/regex.ts:splitDotUnits	str:d83d
+c0200	src/regex.ts:replaceAmpersandBrackets	str:
+c0201	src/regex.ts:replaceAmpersandBrackets	str:0061
+c0202	src/regex.ts:replaceAmpersandBrackets	str:0062
+c0203	src/regex.ts:replaceAmpersandBrackets	str:00610061
+c0204	src/regex.ts:replaceAmpersandBrackets	str:00610062
+c0205	src/regex.ts:replaceAmpersandBrackets	str:00620061
+c0206	src/regex.ts:replaceAmpersandBrackets	str:006100610062
+c0207	src/regex.ts:replaceAmpersandBrackets	str:0061006200610062
+c0208	src/regex.ts:replaceAmpersandBrackets	str:00620061006100610063
+c0209	src/regex.ts:replaceAmpersandBrackets	str:0061002c0062002c002c0063
+c0210	src/regex.ts:replaceAmpersandBrackets	str:0061000a0062
+c0211	src/regex.ts:replaceAmpersandBrackets	str:006120280062
+c0212	src/regex.ts:replaceAmpersandBrackets	str:0078003c0061003e0079003c00620062003e
+c0213	src/regex.ts:replaceAmpersandBrackets	str:0061d83dde000062
+c0214	src/regex.ts:replaceAmpersandBrackets	str:d83dde00
+c0215	src/regex.ts:replaceAmpersandBrackets	str:00610062002000610062005f
+c0216	src/regex.ts:replaceAmpersandBrackets	str:0061000a
+c0217	src/regex.ts:replaceAmpersandBrackets	str:00e90061
+c0218	src/regex.ts:replaceAmpersandBrackets	str:006200620062
+c0219	src/regex.ts:replaceAmpersandBrackets	str:d83d
+c0220	src/regex.ts:replaceDollarEscape	str:
+c0221	src/regex.ts:replaceDollarEscape	str:0061
+c0222	src/regex.ts:replaceDollarEscape	str:0062
+c0223	src/regex.ts:replaceDollarEscape	str:00610061
+c0224	src/regex.ts:replaceDollarEscape	str:00610062
+c0225	src/regex.ts:replaceDollarEscape	str:00620061
+c0226	src/regex.ts:replaceDollarEscape	str:006100610062
+c0227	src/regex.ts:replaceDollarEscape	str:0061006200610062
+c0228	src/regex.ts:replaceDollarEscape	str:00620061006100610063
+c0229	src/regex.ts:replaceDollarEscape	str:0061002c0062002c002c0063
+c0230	src/regex.ts:replaceDollarEscape	str:0061000a0062
+c0231	src/regex.ts:replaceDollarEscape	str:006120280062
+c0232	src/regex.ts:replaceDollarEscape	str:0078003c0061003e0079003c00620062003e
+c0233	src/regex.ts:replaceDollarEscape	str:0061d83dde000062
+c0234	src/regex.ts:replaceDollarEscape	str:d83dde00
+c0235	src/regex.ts:replaceDollarEscape	str:00610062002000610062005f
+c0236	src/regex.ts:replaceDollarEscape	str:0061000a
+c0237	src/regex.ts:replaceDollarEscape	str:00e90061
+c0238	src/regex.ts:replaceDollarEscape	str:006200620062
+c0239	src/regex.ts:replaceDollarEscape	str:d83d
+c0240	src/regex.ts:replaceOverflowGroup	str:
+c0241	src/regex.ts:replaceOverflowGroup	str:0061
+c0242	src/regex.ts:replaceOverflowGroup	str:0062
+c0243	src/regex.ts:replaceOverflowGroup	str:00610061
+c0244	src/regex.ts:replaceOverflowGroup	str:00610062
+c0245	src/regex.ts:replaceOverflowGroup	str:00620061
+c0246	src/regex.ts:replaceOverflowGroup	str:006100610062
+c0247	src/regex.ts:replaceOverflowGroup	str:0061006200610062
+c0248	src/regex.ts:replaceOverflowGroup	str:00620061006100610063
+c0249	src/regex.ts:replaceOverflowGroup	str:0061002c0062002c002c0063
+c0250	src/regex.ts:replaceOverflowGroup	str:0061000a0062
+c0251	src/regex.ts:replaceOverflowGroup	str:006120280062
+c0252	src/regex.ts:replaceOverflowGroup	str:0078003c0061003e0079003c00620062003e
+c0253	src/regex.ts:replaceOverflowGroup	str:0061d83dde000062
+c0254	src/regex.ts:replaceOverflowGroup	str:d83dde00
+c0255	src/regex.ts:replaceOverflowGroup	str:00610062002000610062005f
+c0256	src/regex.ts:replaceOverflowGroup	str:0061000a
+c0257	src/regex.ts:replaceOverflowGroup	str:00e90061
+c0258	src/regex.ts:replaceOverflowGroup	str:006200620062
+c0259	src/regex.ts:replaceOverflowGroup	str:d83d
+c0260	src/regex.ts:replaceZeroGroup	str:
+c0261	src/regex.ts:replaceZeroGroup	str:0061
+c0262	src/regex.ts:replaceZeroGroup	str:0062
+c0263	src/regex.ts:replaceZeroGroup	str:00610061
+c0264	src/regex.ts:replaceZeroGroup	str:00610062
+c0265	src/regex.ts:replaceZeroGroup	str:00620061
+c0266	src/regex.ts:replaceZeroGroup	str:006100610062
+c0267	src/regex.ts:replaceZeroGroup	str:0061006200610062
+c0268	src/regex.ts:replaceZeroGroup	str:00620061006100610063
+c0269	src/regex.ts:replaceZeroGroup	str:0061002c0062002c002c0063
+c0270	src/regex.ts:replaceZeroGroup	str:0061000a0062
+c0271	src/regex.ts:replaceZeroGroup	str:006120280062
+c0272	src/regex.ts:replaceZeroGroup	str:0078003c0061003e0079003c00620062003e
+c0273	src/regex.ts:replaceZeroGroup	str:0061d83dde000062
+c0274	src/regex.ts:replaceZeroGroup	str:d83dde00
+c0275	src/regex.ts:replaceZeroGroup	str:00610062002000610062005f
+c0276	src/regex.ts:replaceZeroGroup	str:0061000a
+c0277	src/regex.ts:replaceZeroGroup	str:00e90061
+c0278	src/regex.ts:replaceZeroGroup	str:006200620062
+c0279	src/regex.ts:replaceZeroGroup	str:d83d
+c0280	src/regex.ts:replaceLeadingZeroGroup	str:
+c0281	src/regex.ts:replaceLeadingZeroGroup	str:0061
+c0282	src/regex.ts:replaceLeadingZeroGroup	str:0062
+c0283	src/regex.ts:replaceLeadingZeroGroup	str:00610061
+c0284	src/regex.ts:replaceLeadingZeroGroup	str:00610062
+c0285	src/regex.ts:replaceLeadingZeroGroup	str:00620061
+c0286	src/regex.ts:replaceLeadingZeroGroup	str:006100610062
+c0287	src/regex.ts:replaceLeadingZeroGroup	str:0061006200610062
+c0288	src/regex.ts:replaceLeadingZeroGroup	str:00620061006100610063
+c0289	src/regex.ts:replaceLeadingZeroGroup	str:0061002c0062002c002c0063
+c0290	src/regex.ts:replaceLeadingZeroGroup	str:0061000a0062
+c0291	src/regex.ts:replaceLeadingZeroGroup	str:006120280062
+c0292	src/regex.ts:replaceLeadingZeroGroup	str:0078003c0061003e0079003c00620062003e
+c0293	src/regex.ts:replaceLeadingZeroGroup	str:0061d83dde000062
+c0294	src/regex.ts:replaceLeadingZeroGroup	str:d83dde00
+c0295	src/regex.ts:replaceLeadingZeroGroup	str:00610062002000610062005f
+c0296	src/regex.ts:replaceLeadingZeroGroup	str:0061000a
+c0297	src/regex.ts:replaceLeadingZeroGroup	str:00e90061
+c0298	src/regex.ts:replaceLeadingZeroGroup	str:006200620062
+c0299	src/regex.ts:replaceLeadingZeroGroup	str:d83d
+c0300	src/regex.ts:replaceNonParticipating	str:
+c0301	src/regex.ts:replaceNonParticipating	str:0061
+c0302	src/regex.ts:replaceNonParticipating	str:0062
+c0303	src/regex.ts:replaceNonParticipating	str:00610061
+c0304	src/regex.ts:replaceNonParticipating	str:00610062
+c0305	src/regex.ts:replaceNonParticipating	str:00620061
+c0306	src/regex.ts:replaceNonParticipating	str:006100610062
+c0307	src/regex.ts:replaceNonParticipating	str:0061006200610062
+c0308	src/regex.ts:replaceNonParticipating	str:00620061006100610063
+c0309	src/regex.ts:replaceNonParticipating	str:0061002c0062002c002c0063
+c0310	src/regex.ts:replaceNonParticipating	str:0061000a0062
+c0311	src/regex.ts:replaceNonParticipating	str:006120280062
+c0312	src/regex.ts:replaceNonParticipating	str:0078003c0061003e0079003c00620062003e
+c0313	src/regex.ts:replaceNonParticipating	str:0061d83dde000062
+c0314	src/regex.ts:replaceNonParticipating	str:d83dde00
+c0315	src/regex.ts:replaceNonParticipating	str:00610062002000610062005f
+c0316	src/regex.ts:replaceNonParticipating	str:0061000a
+c0317	src/regex.ts:replaceNonParticipating	str:00e90061
+c0318	src/regex.ts:replaceNonParticipating	str:006200620062
+c0319	src/regex.ts:replaceNonParticipating	str:d83d
+c0320	src/regex.ts:replaceZeroArgCallback	str:
+c0321	src/regex.ts:replaceZeroArgCallback	str:0061
+c0322	src/regex.ts:replaceZeroArgCallback	str:0062
+c0323	src/regex.ts:replaceZeroArgCallback	str:00610061
+c0324	src/regex.ts:replaceZeroArgCallback	str:00610062
+c0325	src/regex.ts:replaceZeroArgCallback	str:00620061
+c0326	src/regex.ts:replaceZeroArgCallback	str:006100610062
+c0327	src/regex.ts:replaceZeroArgCallback	str:0061006200610062
+c0328	src/regex.ts:replaceZeroArgCallback	str:00620061006100610063
+c0329	src/regex.ts:replaceZeroArgCallback	str:0061002c0062002c002c0063
+c0330	src/regex.ts:replaceZeroArgCallback	str:0061000a0062
+c0331	src/regex.ts:replaceZeroArgCallback	str:006120280062
+c0332	src/regex.ts:replaceZeroArgCallback	str:0078003c0061003e0079003c00620062003e
+c0333	src/regex.ts:replaceZeroArgCallback	str:0061d83dde000062
+c0334	src/regex.ts:replaceZeroArgCallback	str:d83dde00
+c0335	src/regex.ts:replaceZeroArgCallback	str:00610062002000610062005f
+c0336	src/regex.ts:replaceZeroArgCallback	str:0061000a
+c0337	src/regex.ts:replaceZeroArgCallback	str:00e90061
+c0338	src/regex.ts:replaceZeroArgCallback	str:006200620062
+c0339	src/regex.ts:replaceZeroArgCallback	str:d83d
+c0340	src/regex.ts:replaceEmptyCallback	str:
+c0341	src/regex.ts:replaceEmptyCallback	str:0061
+c0342	src/regex.ts:replaceEmptyCallback	str:0062
+c0343	src/regex.ts:replaceEmptyCallback	str:00610061
+c0344	src/regex.ts:replaceEmptyCallback	str:00610062
+c0345	src/regex.ts:replaceEmptyCallback	str:00620061
+c0346	src/regex.ts:replaceEmptyCallback	str:006100610062
+c0347	src/regex.ts:replaceEmptyCallback	str:0061006200610062
+c0348	src/regex.ts:replaceEmptyCallback	str:00620061006100610063
+c0349	src/regex.ts:replaceEmptyCallback	str:0061002c0062002c002c0063
+c0350	src/regex.ts:replaceEmptyCallback	str:0061000a0062
+c0351	src/regex.ts:replaceEmptyCallback	str:006120280062
+c0352	src/regex.ts:replaceEmptyCallback	str:0078003c0061003e0079003c00620062003e
+c0353	src/regex.ts:replaceEmptyCallback	str:0061d83dde000062
+c0354	src/regex.ts:replaceEmptyCallback	str:d83dde00
+c0355	src/regex.ts:replaceEmptyCallback	str:00610062002000610062005f
+c0356	src/regex.ts:replaceEmptyCallback	str:0061000a
+c0357	src/regex.ts:replaceEmptyCallback	str:00e90061
+c0358	src/regex.ts:replaceEmptyCallback	str:006200620062
+c0359	src/regex.ts:replaceEmptyCallback	str:d83d
+c0360	src/regex.ts:replaceNumberResult	str:
+c0361	src/regex.ts:replaceNumberResult	str:0061
+c0362	src/regex.ts:replaceNumberResult	str:0062
+c0363	src/regex.ts:replaceNumberResult	str:00610061
+c0364	src/regex.ts:replaceNumberResult	str:00610062
+c0365	src/regex.ts:replaceNumberResult	str:00620061
+c0366	src/regex.ts:replaceNumberResult	str:006100610062
+c0367	src/regex.ts:replaceNumberResult	str:0061006200610062
+c0368	src/regex.ts:replaceNumberResult	str:00620061006100610063
+c0369	src/regex.ts:replaceNumberResult	str:0061002c0062002c002c0063
+c0370	src/regex.ts:replaceNumberResult	str:0061000a0062
+c0371	src/regex.ts:replaceNumberResult	str:006120280062
+c0372	src/regex.ts:replaceNumberResult	str:0078003c0061003e0079003c00620062003e
+c0373	src/regex.ts:replaceNumberResult	str:0061d83dde000062
+c0374	src/regex.ts:replaceNumberResult	str:d83dde00
+c0375	src/regex.ts:replaceNumberResult	str:00610062002000610062005f
+c0376	src/regex.ts:replaceNumberResult	str:0061000a
+c0377	src/regex.ts:replaceNumberResult	str:00e90061
+c0378	src/regex.ts:replaceNumberResult	str:006200620062
+c0379	src/regex.ts:replaceNumberResult	str:d83d
+c0380	src/regex.ts:replaceUndefinedResult	str:
+c0381	src/regex.ts:replaceUndefinedResult	str:0061
+c0382	src/regex.ts:replaceUndefinedResult	str:0062
+c0383	src/regex.ts:replaceUndefinedResult	str:00610061
+c0384	src/regex.ts:replaceUndefinedResult	str:00610062
+c0385	src/regex.ts:replaceUndefinedResult	str:00620061
+c0386	src/regex.ts:replaceUndefinedResult	str:006100610062
+c0387	src/regex.ts:replaceUndefinedResult	str:0061006200610062
+c0388	src/regex.ts:replaceUndefinedResult	str:00620061006100610063
+c0389	src/regex.ts:replaceUndefinedResult	str:0061002c0062002c002c0063
+c0390	src/regex.ts:replaceUndefinedResult	str:0061000a0062
+c0391	src/regex.ts:replaceUndefinedResult	str:006120280062
+c0392	src/regex.ts:replaceUndefinedResult	str:0078003c0061003e0079003c00620062003e
+c0393	src/regex.ts:replaceUndefinedResult	str:0061d83dde000062
+c0394	src/regex.ts:replaceUndefinedResult	str:d83dde00
+c0395	src/regex.ts:replaceUndefinedResult	str:00610062002000610062005f
+c0396	src/regex.ts:replaceUndefinedResult	str:0061000a
+c0397	src/regex.ts:replaceUndefinedResult	str:00e90061
+c0398	src/regex.ts:replaceUndefinedResult	str:006200620062
+c0399	src/regex.ts:replaceUndefinedResult	str:d83d
+c0400	src/regex.ts:matchGlobalGroups	str:
+c0401	src/regex.ts:matchGlobalGroups	str:0061
+c0402	src/regex.ts:matchGlobalGroups	str:0062
+c0403	src/regex.ts:matchGlobalGroups	str:00610061
+c0404	src/regex.ts:matchGlobalGroups	str:00610062
+c0405	src/regex.ts:matchGlobalGroups	str:00620061
+c0406	src/regex.ts:matchGlobalGroups	str:006100610062
+c0407	src/regex.ts:matchGlobalGroups	str:0061006200610062
+c0408	src/regex.ts:matchGlobalGroups	str:00620061006100610063
+c0409	src/regex.ts:matchGlobalGroups	str:0061002c0062002c002c0063
+c0410	src/regex.ts:matchGlobalGroups	str:0061000a0062
+c0411	src/regex.ts:matchGlobalGroups	str:006120280062
+c0412	src/regex.ts:matchGlobalGroups	str:0078003c0061003e0079003c00620062003e
+c0413	src/regex.ts:matchGlobalGroups	str:0061d83dde000062
+c0414	src/regex.ts:matchGlobalGroups	str:d83dde00
+c0415	src/regex.ts:matchGlobalGroups	str:00610062002000610062005f
+c0416	src/regex.ts:matchGlobalGroups	str:0061000a
+c0417	src/regex.ts:matchGlobalGroups	str:00e90061
+c0418	src/regex.ts:matchGlobalGroups	str:006200620062
+c0419	src/regex.ts:matchGlobalGroups	str:d83d
+c0420	src/regex.ts:searchNoMatch	str:
+c0421	src/regex.ts:searchNoMatch	str:0061
+c0422	src/regex.ts:searchNoMatch	str:0062
+c0423	src/regex.ts:searchNoMatch	str:00610061
+c0424	src/regex.ts:searchNoMatch	str:00610062
+c0425	src/regex.ts:searchNoMatch	str:00620061
+c0426	src/regex.ts:searchNoMatch	str:006100610062
+c0427	src/regex.ts:searchNoMatch	str:0061006200610062
+c0428	src/regex.ts:searchNoMatch	str:00620061006100610063
+c0429	src/regex.ts:searchNoMatch	str:0061002c0062002c002c0063
+c0430	src/regex.ts:searchNoMatch	str:0061000a0062
+c0431	src/regex.ts:searchNoMatch	str:006120280062
+c0432	src/regex.ts:searchNoMatch	str:0078003c0061003e0079003c00620062003e
+c0433	src/regex.ts:searchNoMatch	str:0061d83dde000062
+c0434	src/regex.ts:searchNoMatch	str:d83dde00
+c0435	src/regex.ts:searchNoMatch	str:00610062002000610062005f
+c0436	src/regex.ts:searchNoMatch	str:0061000a
+c0437	src/regex.ts:searchNoMatch	str:00e90061
+c0438	src/regex.ts:searchNoMatch	str:006200620062
+c0439	src/regex.ts:searchNoMatch	str:d83d
+c0440	src/regex.ts:replaceDotAstral	str:
+c0441	src/regex.ts:replaceDotAstral	str:0061
+c0442	src/regex.ts:replaceDotAstral	str:0062
+c0443	src/regex.ts:replaceDotAstral	str:00610061
+c0444	src/regex.ts:replaceDotAstral	str:00610062
+c0445	src/regex.ts:replaceDotAstral	str:00620061
+c0446	src/regex.ts:replaceDotAstral	str:006100610062
+c0447	src/regex.ts:replaceDotAstral	str:0061006200610062
+c0448	src/regex.ts:replaceDotAstral	str:00620061006100610063
+c0449	src/regex.ts:replaceDotAstral	str:0061002c0062002c002c0063
+c0450	src/regex.ts:replaceDotAstral	str:0061000a0062
+c0451	src/regex.ts:replaceDotAstral	str:006120280062
+c0452	src/regex.ts:replaceDotAstral	str:0078003c0061003e0079003c00620062003e
+c0453	src/regex.ts:replaceDotAstral	str:0061d83dde000062
+c0454	src/regex.ts:replaceDotAstral	str:d83dde00
+c0455	src/regex.ts:replaceDotAstral	str:00610062002000610062005f
+c0456	src/regex.ts:replaceDotAstral	str:0061000a
+c0457	src/regex.ts:replaceDotAstral	str:00e90061
+c0458	src/regex.ts:replaceDotAstral	str:006200620062
+c0459	src/regex.ts:replaceDotAstral	str:d83d
+c0460	src/regex.ts:backrefUndefinedGroup	str:
+c0461	src/regex.ts:backrefUndefinedGroup	str:0061
+c0462	src/regex.ts:backrefUndefinedGroup	str:0062
+c0463	src/regex.ts:backrefUndefinedGroup	str:00610061
+c0464	src/regex.ts:backrefUndefinedGroup	str:00610062
+c0465	src/regex.ts:backrefUndefinedGroup	str:00620061
+c0466	src/regex.ts:backrefUndefinedGroup	str:006100610062
+c0467	src/regex.ts:backrefUndefinedGroup	str:0061006200610062
+c0468	src/regex.ts:backrefUndefinedGroup	str:00620061006100610063
+c0469	src/regex.ts:backrefUndefinedGroup	str:0061002c0062002c002c0063
+c0470	src/regex.ts:backrefUndefinedGroup	str:0061000a0062
+c0471	src/regex.ts:backrefUndefinedGroup	str:006120280062
+c0472	src/regex.ts:backrefUndefinedGroup	str:0078003c0061003e0079003c00620062003e
+c0473	src/regex.ts:backrefUndefinedGroup	str:0061d83dde000062
+c0474	src/regex.ts:backrefUndefinedGroup	str:d83dde00
+c0475	src/regex.ts:backrefUndefinedGroup	str:00610062002000610062005f
+c0476	src/regex.ts:backrefUndefinedGroup	str:0061000a
+c0477	src/regex.ts:backrefUndefinedGroup	str:00e90061
+c0478	src/regex.ts:backrefUndefinedGroup	str:006200620062
+c0479	src/regex.ts:backrefUndefinedGroup	str:d83d
+c0480	src/regex.ts:quantifiedGroupReset	str:
+c0481	src/regex.ts:quantifiedGroupReset	str:0061
+c0482	src/regex.ts:quantifiedGroupReset	str:0062
+c0483	src/regex.ts:quantifiedGroupReset	str:00610061
+c0484	src/regex.ts:quantifiedGroupReset	str:00610062
+c0485	src/regex.ts:quantifiedGroupReset	str:00620061
+c0486	src/regex.ts:quantifiedGroupReset	str:006100610062
+c0487	src/regex.ts:quantifiedGroupReset	str:0061006200610062
+c0488	src/regex.ts:quantifiedGroupReset	str:00620061006100610063
+c0489	src/regex.ts:quantifiedGroupReset	str:0061002c0062002c002c0063
+c0490	src/regex.ts:quantifiedGroupReset	str:0061000a0062
+c0491	src/regex.ts:quantifiedGroupReset	str:006120280062
+c0492	src/regex.ts:quantifiedGroupReset	str:0078003c0061003e0079003c00620062003e
+c0493	src/regex.ts:quantifiedGroupReset	str:0061d83dde000062
+c0494	src/regex.ts:quantifiedGroupReset	str:d83dde00
+c0495	src/regex.ts:quantifiedGroupReset	str:00610062002000610062005f
+c0496	src/regex.ts:quantifiedGroupReset	str:0061000a
+c0497	src/regex.ts:quantifiedGroupReset	str:00e90061
+c0498	src/regex.ts:quantifiedGroupReset	str:006200620062
+c0499	src/regex.ts:quantifiedGroupReset	str:d83d
+c0500	src/regex.ts:lookaheadKeepsNext	str:
+c0501	src/regex.ts:lookaheadKeepsNext	str:0061
+c0502	src/regex.ts:lookaheadKeepsNext	str:0062
+c0503	src/regex.ts:lookaheadKeepsNext	str:00610061
+c0504	src/regex.ts:lookaheadKeepsNext	str:00610062
+c0505	src/regex.ts:lookaheadKeepsNext	str:00620061
+c0506	src/regex.ts:lookaheadKeepsNext	str:006100610062
+c0507	src/regex.ts:lookaheadKeepsNext	str:0061006200610062
+c0508	src/regex.ts:lookaheadKeepsNext	str:00620061006100610063
+c0509	src/regex.ts:lookaheadKeepsNext	str:0061002c0062002c002c0063
+c0510	src/regex.ts:lookaheadKeepsNext	str:0061000a0062
+c0511	src/regex.ts:lookaheadKeepsNext	str:006120280062
+c0512	src/regex.ts:lookaheadKeepsNext	str:0078003c0061003e0079003c00620062003e
+c0513	src/regex.ts:lookaheadKeepsNext	str:0061d83dde000062
+c0514	src/regex.ts:lookaheadKeepsNext	str:d83dde00
+c0515	src/regex.ts:lookaheadKeepsNext	str:00610062002000610062005f
+c0516	src/regex.ts:lookaheadKeepsNext	str:0061000a
+c0517	src/regex.ts:lookaheadKeepsNext	str:00e90061
+c0518	src/regex.ts:lookaheadKeepsNext	str:006200620062
+c0519	src/regex.ts:lookaheadKeepsNext	str:d83d
+c0520	src/regex.ts:negativeLookaheadEnd	str:
+c0521	src/regex.ts:negativeLookaheadEnd	str:0061
+c0522	src/regex.ts:negativeLookaheadEnd	str:0062
+c0523	src/regex.ts:negativeLookaheadEnd	str:00610061
+c0524	src/regex.ts:negativeLookaheadEnd	str:00610062
+c0525	src/regex.ts:negativeLookaheadEnd	str:00620061
+c0526	src/regex.ts:negativeLookaheadEnd	str:006100610062
+c0527	src/regex.ts:negativeLookaheadEnd	str:0061006200610062
+c0528	src/regex.ts:negativeLookaheadEnd	str:00620061006100610063
+c0529	src/regex.ts:negativeLookaheadEnd	str:0061002c0062002c002c0063
+c0530	src/regex.ts:negativeLookaheadEnd	str:0061000a0062
+c0531	src/regex.ts:negativeLookaheadEnd	str:006120280062
+c0532	src/regex.ts:negativeLookaheadEnd	str:0078003c0061003e0079003c00620062003e
+c0533	src/regex.ts:negativeLookaheadEnd	str:0061d83dde000062
+c0534	src/regex.ts:negativeLookaheadEnd	str:d83dde00
+c0535	src/regex.ts:negativeLookaheadEnd	str:00610062002000610062005f
+c0536	src/regex.ts:negativeLookaheadEnd	str:0061000a
+c0537	src/regex.ts:negativeLookaheadEnd	str:00e90061
+c0538	src/regex.ts:negativeLookaheadEnd	str:006200620062
+c0539	src/regex.ts:negativeLookaheadEnd	str:d83d
+c0540	src/regex.ts:caretNoMultiline	str:
+c0541	src/regex.ts:caretNoMultiline	str:0061
+c0542	src/regex.ts:caretNoMultiline	str:0062
+c0543	src/regex.ts:caretNoMultiline	str:00610061
+c0544	src/regex.ts:caretNoMultiline	str:00610062
+c0545	src/regex.ts:caretNoMultiline	str:00620061
+c0546	src/regex.ts:caretNoMultiline	str:006100610062
+c0547	src/regex.ts:caretNoMultiline	str:0061006200610062
+c0548	src/regex.ts:caretNoMultiline	str:00620061006100610063
+c0549	src/regex.ts:caretNoMultiline	str:0061002c0062002c002c0063
+c0550	src/regex.ts:caretNoMultiline	str:0061000a0062
+c0551	src/regex.ts:caretNoMultiline	str:006120280062
+c0552	src/regex.ts:caretNoMultiline	str:0078003c0061003e0079003c00620062003e
+c0553	src/regex.ts:caretNoMultiline	str:0061d83dde000062
+c0554	src/regex.ts:caretNoMultiline	str:d83dde00
+c0555	src/regex.ts:caretNoMultiline	str:00610062002000610062005f
+c0556	src/regex.ts:caretNoMultiline	str:0061000a
+c0557	src/regex.ts:caretNoMultiline	str:00e90061
+c0558	src/regex.ts:caretNoMultiline	str:006200620062
+c0559	src/regex.ts:caretNoMultiline	str:d83d
+c0560	src/regex.ts:caretMultiline	str:
+c0561	src/regex.ts:caretMultiline	str:0061
+c0562	src/regex.ts:caretMultiline	str:0062
+c0563	src/regex.ts:caretMultiline	str:00610061
+c0564	src/regex.ts:caretMultiline	str:00610062
+c0565	src/regex.ts:caretMultiline	str:00620061
+c0566	src/regex.ts:caretMultiline	str:006100610062
+c0567	src/regex.ts:caretMultiline	str:0061006200610062
+c0568	src/regex.ts:caretMultiline	str:00620061006100610063
+c0569	src/regex.ts:caretMultiline	str:0061002c0062002c002c0063
+c0570	src/regex.ts:caretMultiline	str:0061000a0062
+c0571	src/regex.ts:caretMultiline	str:006120280062
+c0572	src/regex.ts:caretMultiline	str:0078003c0061003e0079003c00620062003e
+c0573	src/regex.ts:caretMultiline	str:0061d83dde000062
+c0574	src/regex.ts:caretMultiline	str:d83dde00
+c0575	src/regex.ts:caretMultiline	str:00610062002000610062005f
+c0576	src/regex.ts:caretMultiline	str:0061000a
+c0577	src/regex.ts:caretMultiline	str:00e90061
+c0578	src/regex.ts:caretMultiline	str:006200620062
+c0579	src/regex.ts:caretMultiline	str:d83d
+c0580	src/regex.ts:dotNoDotAll	str:
+c0581	src/regex.ts:dotNoDotAll	str:0061
+c0582	src/regex.ts:dotNoDotAll	str:0062
+c0583	src/regex.ts:dotNoDotAll	str:00610061
+c0584	src/regex.ts:dotNoDotAll	str:00610062
+c0585	src/regex.ts:dotNoDotAll	str:00620061
+c0586	src/regex.ts:dotNoDotAll	str:006100610062
+c0587	src/regex.ts:dotNoDotAll	str:0061006200610062
+c0588	src/regex.ts:dotNoDotAll	str:00620061006100610063
+c0589	src/regex.ts:dotNoDotAll	str:0061002c0062002c002c0063
+c0590	src/regex.ts:dotNoDotAll	str:0061000a0062
+c0591	src/regex.ts:dotNoDotAll	str:006120280062
+c0592	src/regex.ts:dotNoDotAll	str:0078003c0061003e0079003c00620062003e
+c0593	src/regex.ts:dotNoDotAll	str:0061d83dde000062
+c0594	src/regex.ts:dotNoDotAll	str:d83dde00
+c0595	src/regex.ts:dotNoDotAll	str:00610062002000610062005f
+c0596	src/regex.ts:dotNoDotAll	str:0061000a
+c0597	src/regex.ts:dotNoDotAll	str:00e90061
+c0598	src/regex.ts:dotNoDotAll	str:006200620062
+c0599	src/regex.ts:dotNoDotAll	str:d83d
+c0600	src/regex.ts:dotWithDotAll	str:
+c0601	src/regex.ts:dotWithDotAll	str:0061
+c0602	src/regex.ts:dotWithDotAll	str:0062
+c0603	src/regex.ts:dotWithDotAll	str:00610061
+c0604	src/regex.ts:dotWithDotAll	str:00610062
+c0605	src/regex.ts:dotWithDotAll	str:00620061
+c0606	src/regex.ts:dotWithDotAll	str:006100610062
+c0607	src/regex.ts:dotWithDotAll	str:0061006200610062
+c0608	src/regex.ts:dotWithDotAll	str:00620061006100610063
+c0609	src/regex.ts:dotWithDotAll	str:0061002c0062002c002c0063
+c0610	src/regex.ts:dotWithDotAll	str:0061000a0062
+c0611	src/regex.ts:dotWithDotAll	str:006120280062
+c0612	src/regex.ts:dotWithDotAll	str:0078003c0061003e0079003c00620062003e
+c0613	src/regex.ts:dotWithDotAll	str:0061d83dde000062
+c0614	src/regex.ts:dotWithDotAll	str:d83dde00
+c0615	src/regex.ts:dotWithDotAll	str:00610062002000610062005f
+c0616	src/regex.ts:dotWithDotAll	str:0061000a
+c0617	src/regex.ts:dotWithDotAll	str:00e90061
+c0618	src/regex.ts:dotWithDotAll	str:006200620062
+c0619	src/regex.ts:dotWithDotAll	str:d83d
+c0620	src/regex.ts:lazyStripTags	str:
+c0621	src/regex.ts:lazyStripTags	str:0061
+c0622	src/regex.ts:lazyStripTags	str:0062
+c0623	src/regex.ts:lazyStripTags	str:00610061
+c0624	src/regex.ts:lazyStripTags	str:00610062
+c0625	src/regex.ts:lazyStripTags	str:00620061
+c0626	src/regex.ts:lazyStripTags	str:006100610062
+c0627	src/regex.ts:lazyStripTags	str:0061006200610062
+c0628	src/regex.ts:lazyStripTags	str:00620061006100610063
+c0629	src/regex.ts:lazyStripTags	str:0061002c0062002c002c0063
+c0630	src/regex.ts:lazyStripTags	str:0061000a0062
+c0631	src/regex.ts:lazyStripTags	str:006120280062
+c0632	src/regex.ts:lazyStripTags	str:0078003c0061003e0079003c00620062003e
+c0633	src/regex.ts:lazyStripTags	str:0061d83dde000062
+c0634	src/regex.ts:lazyStripTags	str:d83dde00
+c0635	src/regex.ts:lazyStripTags	str:00610062002000610062005f
+c0636	src/regex.ts:lazyStripTags	str:0061000a
+c0637	src/regex.ts:lazyStripTags	str:00e90061
+c0638	src/regex.ts:lazyStripTags	str:006200620062
+c0639	src/regex.ts:lazyStripTags	str:d83d
+c0640	src/regex.ts:dollarAtEnd	str:
+c0641	src/regex.ts:dollarAtEnd	str:0061
+c0642	src/regex.ts:dollarAtEnd	str:0062
+c0643	src/regex.ts:dollarAtEnd	str:00610061
+c0644	src/regex.ts:dollarAtEnd	str:00610062
+c0645	src/regex.ts:dollarAtEnd	str:00620061
+c0646	src/regex.ts:dollarAtEnd	str:006100610062
+c0647	src/regex.ts:dollarAtEnd	str:0061006200610062
+c0648	src/regex.ts:dollarAtEnd	str:00620061006100610063
+c0649	src/regex.ts:dollarAtEnd	str:0061002c0062002c002c0063
+c0650	src/regex.ts:dollarAtEnd	str:0061000a0062
+c0651	src/regex.ts:dollarAtEnd	str:006120280062
+c0652	src/regex.ts:dollarAtEnd	str:0078003c0061003e0079003c00620062003e
+c0653	src/regex.ts:dollarAtEnd	str:0061d83dde000062
+c0654	src/regex.ts:dollarAtEnd	str:d83dde00
+c0655	src/regex.ts:dollarAtEnd	str:00610062002000610062005f
+c0656	src/regex.ts:dollarAtEnd	str:0061000a
+c0657	src/regex.ts:dollarAtEnd	str:00e90061
+c0658	src/regex.ts:dollarAtEnd	str:006200620062
+c0659	src/regex.ts:dollarAtEnd	str:d83d
+c0660	src/regex.ts:wordBoundaryWhole	str:
+c0661	src/regex.ts:wordBoundaryWhole	str:0061
+c0662	src/regex.ts:wordBoundaryWhole	str:0062
+c0663	src/regex.ts:wordBoundaryWhole	str:00610061
+c0664	src/regex.ts:wordBoundaryWhole	str:00610062
+c0665	src/regex.ts:wordBoundaryWhole	str:00620061
+c0666	src/regex.ts:wordBoundaryWhole	str:006100610062
+c0667	src/regex.ts:wordBoundaryWhole	str:0061006200610062
+c0668	src/regex.ts:wordBoundaryWhole	str:00620061006100610063
+c0669	src/regex.ts:wordBoundaryWhole	str:0061002c0062002c002c0063
+c0670	src/regex.ts:wordBoundaryWhole	str:0061000a0062
+c0671	src/regex.ts:wordBoundaryWhole	str:006120280062
+c0672	src/regex.ts:wordBoundaryWhole	str:0078003c0061003e0079003c00620062003e
+c0673	src/regex.ts:wordBoundaryWhole	str:0061d83dde000062
+c0674	src/regex.ts:wordBoundaryWhole	str:d83dde00
+c0675	src/regex.ts:wordBoundaryWhole	str:00610062002000610062005f
+c0676	src/regex.ts:wordBoundaryWhole	str:0061000a
+c0677	src/regex.ts:wordBoundaryWhole	str:00e90061
+c0678	src/regex.ts:wordBoundaryWhole	str:006200620062
+c0679	src/regex.ts:wordBoundaryWhole	str:d83d
+c0680	src/regex.ts:emptyClassNever	str:
+c0681	src/regex.ts:emptyClassNever	str:0061
+c0682	src/regex.ts:emptyClassNever	str:0062
+c0683	src/regex.ts:emptyClassNever	str:00610061
+c0684	src/regex.ts:emptyClassNever	str:00610062
+c0685	src/regex.ts:emptyClassNever	str:00620061
+c0686	src/regex.ts:emptyClassNever	str:006100610062
+c0687	src/regex.ts:emptyClassNever	str:0061006200610062
+c0688	src/regex.ts:emptyClassNever	str:00620061006100610063
+c0689	src/regex.ts:emptyClassNever	str:0061002c0062002c002c0063
+c0690	src/regex.ts:emptyClassNever	str:0061000a0062
+c0691	src/regex.ts:emptyClassNever	str:006120280062
+c0692	src/regex.ts:emptyClassNever	str:0078003c0061003e0079003c00620062003e
+c0693	src/regex.ts:emptyClassNever	str:0061d83dde000062
+c0694	src/regex.ts:emptyClassNever	str:d83dde00
+c0695	src/regex.ts:emptyClassNever	str:00610062002000610062005f
+c0696	src/regex.ts:emptyClassNever	str:0061000a
+c0697	src/regex.ts:emptyClassNever	str:00e90061
+c0698	src/regex.ts:emptyClassNever	str:006200620062
+c0699	src/regex.ts:emptyClassNever	str:d83d
+c0700	src/regex.ts:negatedEmptyClassAll	str:
+c0701	src/regex.ts:negatedEmptyClassAll	str:0061
+c0702	src/regex.ts:negatedEmptyClassAll	str:0062
+c0703	src/regex.ts:negatedEmptyClassAll	str:00610061
+c0704	src/regex.ts:negatedEmptyClassAll	str:00610062
+c0705	src/regex.ts:negatedEmptyClassAll	str:00620061
+c0706	src/regex.ts:negatedEmptyClassAll	str:006100610062
+c0707	src/regex.ts:negatedEmptyClassAll	str:0061006200610062
+c0708	src/regex.ts:negatedEmptyClassAll	str:00620061006100610063
+c0709	src/regex.ts:negatedEmptyClassAll	str:0061002c0062002c002c0063
+c0710	src/regex.ts:negatedEmptyClassAll	str:0061000a0062
+c0711	src/regex.ts:negatedEmptyClassAll	str:006120280062
+c0712	src/regex.ts:negatedEmptyClassAll	str:0078003c0061003e0079003c00620062003e
+c0713	src/regex.ts:negatedEmptyClassAll	str:0061d83dde000062
+c0714	src/regex.ts:negatedEmptyClassAll	str:d83dde00
+c0715	src/regex.ts:negatedEmptyClassAll	str:00610062002000610062005f
+c0716	src/regex.ts:negatedEmptyClassAll	str:0061000a
+c0717	src/regex.ts:negatedEmptyClassAll	str:00e90061
+c0718	src/regex.ts:negatedEmptyClassAll	str:006200620062
+c0719	src/regex.ts:negatedEmptyClassAll	str:d83d
+c0720	src/regex.ts:backspaceClass	str:
+c0721	src/regex.ts:backspaceClass	str:0061
+c0722	src/regex.ts:backspaceClass	str:0062
+c0723	src/regex.ts:backspaceClass	str:00610061
+c0724	src/regex.ts:backspaceClass	str:00610062
+c0725	src/regex.ts:backspaceClass	str:00620061
+c0726	src/regex.ts:backspaceClass	str:006100610062
+c0727	src/regex.ts:backspaceClass	str:0061006200610062
+c0728	src/regex.ts:backspaceClass	str:00620061006100610063
+c0729	src/regex.ts:backspaceClass	str:0061002c0062002c002c0063
+c0730	src/regex.ts:backspaceClass	str:0061000a0062
+c0731	src/regex.ts:backspaceClass	str:006120280062
+c0732	src/regex.ts:backspaceClass	str:0078003c0061003e0079003c00620062003e
+c0733	src/regex.ts:backspaceClass	str:0061d83dde000062
+c0734	src/regex.ts:backspaceClass	str:d83dde00
+c0735	src/regex.ts:backspaceClass	str:00610062002000610062005f
+c0736	src/regex.ts:backspaceClass	str:0061000a
+c0737	src/regex.ts:backspaceClass	str:00e90061
+c0738	src/regex.ts:backspaceClass	str:006200620062
+c0739	src/regex.ts:backspaceClass	str:d83d
+c0740	src/regex.ts:hexAndControlEscapes	str:
+c0741	src/regex.ts:hexAndControlEscapes	str:0061
+c0742	src/regex.ts:hexAndControlEscapes	str:0062
+c0743	src/regex.ts:hexAndControlEscapes	str:00610061
+c0744	src/regex.ts:hexAndControlEscapes	str:00610062
+c0745	src/regex.ts:hexAndControlEscapes	str:00620061
+c0746	src/regex.ts:hexAndControlEscapes	str:006100610062
+c0747	src/regex.ts:hexAndControlEscapes	str:0061006200610062
+c0748	src/regex.ts:hexAndControlEscapes	str:00620061006100610063
+c0749	src/regex.ts:hexAndControlEscapes	str:0061002c0062002c002c0063
+c0750	src/regex.ts:hexAndControlEscapes	str:0061000a0062
+c0751	src/regex.ts:hexAndControlEscapes	str:006120280062
+c0752	src/regex.ts:hexAndControlEscapes	str:0078003c0061003e0079003c00620062003e
+c0753	src/regex.ts:hexAndControlEscapes	str:0061d83dde000062
+c0754	src/regex.ts:hexAndControlEscapes	str:d83dde00
+c0755	src/regex.ts:hexAndControlEscapes	str:00610062002000610062005f
+c0756	src/regex.ts:hexAndControlEscapes	str:0061000a
+c0757	src/regex.ts:hexAndControlEscapes	str:00e90061
+c0758	src/regex.ts:hexAndControlEscapes	str:006200620062
+c0759	src/regex.ts:hexAndControlEscapes	str:d83d
+c0760	src/regex.ts:nulEscape	str:
+c0761	src/regex.ts:nulEscape	str:0061
+c0762	src/regex.ts:nulEscape	str:0062
+c0763	src/regex.ts:nulEscape	str:00610061
+c0764	src/regex.ts:nulEscape	str:00610062
+c0765	src/regex.ts:nulEscape	str:00620061
+c0766	src/regex.ts:nulEscape	str:006100610062
+c0767	src/regex.ts:nulEscape	str:0061006200610062
+c0768	src/regex.ts:nulEscape	str:00620061006100610063
+c0769	src/regex.ts:nulEscape	str:0061002c0062002c002c0063
+c0770	src/regex.ts:nulEscape	str:0061000a0062
+c0771	src/regex.ts:nulEscape	str:006120280062
+c0772	src/regex.ts:nulEscape	str:0078003c0061003e0079003c00620062003e
+c0773	src/regex.ts:nulEscape	str:0061d83dde000062
+c0774	src/regex.ts:nulEscape	str:d83dde00
+c0775	src/regex.ts:nulEscape	str:00610062002000610062005f
+c0776	src/regex.ts:nulEscape	str:0061000a
+c0777	src/regex.ts:nulEscape	str:00e90061
+c0778	src/regex.ts:nulEscape	str:006200620062
+c0779	src/regex.ts:nulEscape	str:d83d
+c0780	src/regex.ts:escapedSlashes	str:
+c0781	src/regex.ts:escapedSlashes	str:0061
+c0782	src/regex.ts:escapedSlashes	str:0062
+c0783	src/regex.ts:escapedSlashes	str:00610061
+c0784	src/regex.ts:escapedSlashes	str:00610062
+c0785	src/regex.ts:escapedSlashes	str:00620061
+c0786	src/regex.ts:escapedSlashes	str:006100610062
+c0787	src/regex.ts:escapedSlashes	str:0061006200610062
+c0788	src/regex.ts:escapedSlashes	str:00620061006100610063
+c0789	src/regex.ts:escapedSlashes	str:0061002c0062002c002c0063
+c0790	src/regex.ts:escapedSlashes	str:0061000a0062
+c0791	src/regex.ts:escapedSlashes	str:006120280062
+c0792	src/regex.ts:escapedSlashes	str:0078003c0061003e0079003c00620062003e
+c0793	src/regex.ts:escapedSlashes	str:0061d83dde000062
+c0794	src/regex.ts:escapedSlashes	str:d83dde00
+c0795	src/regex.ts:escapedSlashes	str:00610062002000610062005f
+c0796	src/regex.ts:escapedSlashes	str:0061000a
+c0797	src/regex.ts:escapedSlashes	str:00e90061
+c0798	src/regex.ts:escapedSlashes	str:006200620062
+c0799	src/regex.ts:escapedSlashes	str:d83d
+c0800	src/regex.ts:alternationFirst	str:
+c0801	src/regex.ts:alternationFirst	str:0061
+c0802	src/regex.ts:alternationFirst	str:0062
+c0803	src/regex.ts:alternationFirst	str:00610061
+c0804	src/regex.ts:alternationFirst	str:00610062
+c0805	src/regex.ts:alternationFirst	str:00620061
+c0806	src/regex.ts:alternationFirst	str:006100610062
+c0807	src/regex.ts:alternationFirst	str:0061006200610062
+c0808	src/regex.ts:alternationFirst	str:00620061006100610063
+c0809	src/regex.ts:alternationFirst	str:0061002c0062002c002c0063
+c0810	src/regex.ts:alternationFirst	str:0061000a0062
+c0811	src/regex.ts:alternationFirst	str:006120280062
+c0812	src/regex.ts:alternationFirst	str:0078003c0061003e0079003c00620062003e
+c0813	src/regex.ts:alternationFirst	str:0061d83dde000062
+c0814	src/regex.ts:alternationFirst	str:d83dde00
+c0815	src/regex.ts:alternationFirst	str:00610062002000610062005f
+c0816	src/regex.ts:alternationFirst	str:0061000a
+c0817	src/regex.ts:alternationFirst	str:00e90061
+c0818	src/regex.ts:alternationFirst	str:006200620062
+c0819	src/regex.ts:alternationFirst	str:d83d
+c0820	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:nan
+c0821	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:8000000000000000
+c0822	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:3ff8000000000000
+c0823	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:bff0000000000000
+c0824	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:c004000000000000
+c0825	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:7ff0000000000000
+c0826	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:fff0000000000000
+c0827	src/strings.ts:sliceStartEdges	str:00610062d83dde000063	num:400f333333333333
+c0828	src/strings.ts:sliceStartEdges	str:	num:nan
+c0829	src/strings.ts:sliceStartEdges	str:	num:8000000000000000
+c0830	src/strings.ts:sliceStartEdges	str:	num:3ff8000000000000
+c0831	src/strings.ts:sliceStartEdges	str:	num:bff0000000000000
+c0832	src/strings.ts:sliceStartEdges	str:	num:c004000000000000
+c0833	src/strings.ts:sliceStartEdges	str:	num:7ff0000000000000
+c0834	src/strings.ts:sliceStartEdges	str:	num:fff0000000000000
+c0835	src/strings.ts:sliceStartEdges	str:	num:400f333333333333
+c0836	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:3fe0000000000000	num:3ff8000000000000
+c0837	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:bfe0000000000000	num:4007333333333333
+c0838	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:nan	num:4000000000000000
+c0839	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:3ff0000000000000	num:bff0000000000000
+c0840	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:c008000000000000	num:7ff0000000000000
+c0841	src/strings.ts:sliceFractionalPair	str:0061d83dde000062	num:4000000000000000	num:0000000000000000
+c0842	src/strings.ts:includesOverlap	str:006100610061	str:00610061
+c0843	src/strings.ts:includesOverlap	str:	str:
+c0844	src/strings.ts:includesOverlap	str:00610062	str:00620061
+c0845	src/strings.ts:includesOverlap	str:d83dde00	str:d83d
+c0846	src/strings.ts:includesOverlap	str:0061	str:
+c0847	src/strings.ts:includesOverlap	str:0078de00	str:de00
+c0848	src/strings.ts:joinNumbers	arr:[]
+c0849	src/strings.ts:joinNumbers	arr:[num:8000000000000000]
+c0850	src/strings.ts:joinNumbers	arr:[num:nan,num:444b1ae4d6e2ef50,num:3fb999999999999a]
+c0851	src/strings.ts:joinNumbers	arr:[num:4014000000000000,num:8000000000000000]
+c0852	src/strings.ts:joinNumbers	arr:[num:7ff0000000000000,num:fff0000000000000]
+c0853	src/strings.ts:joinNumbers	arr:[num:3e7ad7f29abcaf48,num:3eb0c6f7a0b5ed8d]
+c0854	src/strings.ts:joinNumbers	arr:[num:4340000000000000]
+c0855	src/strings.ts:joinMixed	arr:[null,undef,bool:1,str:0078]
+c0856	src/strings.ts:joinMixed	arr:[]
+c0857	src/strings.ts:joinMixed	arr:[undef]
+c0858	src/strings.ts:joinMixed	arr:[bool:0,null]
+c0859	src/strings.ts:joinMixed	arr:[str:0061,arr:[num:3ff0000000000000,null]]
+c0860	src/strings.ts:joinMixed	arr:[num:8000000000000000,str:]
+c0861	src/strings.ts:joinMixed	arr:[str:0070,str:]
+c0862	src/strings.ts:templateBoolUndefined	bool:1	undef
+c0863	src/strings.ts:templateBoolUndefined	bool:0	null
+c0864	src/strings.ts:templateBoolUndefined	bool:1	null
+c0865	src/strings.ts:templateBoolUndefined	bool:0	undef
+c0866	src/strings.ts:templateBoolUndefined	bool:1	num:8000000000000000
+c0867	src/strings.ts:templateBoolUndefined	bool:0	str:
+c0868	src/strings.ts:templateBoolUndefined	bool:1	arr:[]
+c0869	src/strings.ts:trimEndThenLength	str:00610062002000a0
+c0870	src/strings.ts:trimEndThenLength	str:d83dde003000
+c0871	src/strings.ts:trimEndThenLength	str:feff007800200020
+c0872	src/strings.ts:trimEndThenLength	str:
+c0873	src/strings.ts:trimEndThenLength	str:00612028
+c0874	src/strings.ts:trimEndThenLength	str:0078d83d
+c0875	src/strings.ts:startsWithHalf	str:d83dde00	str:d83d
+c0876	src/strings.ts:startsWithHalf	str:d83dde00	str:d83dde00
+c0877	src/strings.ts:startsWithHalf	str:d83d	str:d83dde00
+c0878	src/strings.ts:startsWithHalf	str:	str:
+c0879	src/strings.ts:startsWithHalf	str:00610062	str:006100620063
+c0880	src/strings.ts:startsWithHalf	str:de00d83d	str:de00
+c0881	src/strings.ts:codePointPastEnd	str:00610062	num:4000000000000000
+c0882	src/strings.ts:codePointPastEnd	str:00610062	num:3ff0000000000000
+c0883	src/strings.ts:codePointPastEnd	str:00610062	num:3ff8000000000000
+c0884	src/strings.ts:codePointPastEnd	str:	num:0000000000000000
+c0885	src/strings.ts:codePointPastEnd	str:d83dde00	num:4000000000000000
+c0886	src/strings.ts:codePointPastEnd	str:d83dde00	num:bff0000000000000
+c0887	src/strings.ts:codePointPastEnd	str:d83dde00	num:3feccccccccccccd
+c0888	src/compare.ts:ltMixedNumeric	str:00310030	num:4022000000000000
+c0889	src/compare.ts:ltMixedNumeric	num:4022000000000000	str:00310030
+c0890	src/compare.ts:ltMixedNumeric	str:0039	str:00310030
+c0891	src/compare.ts:ltMixedNumeric	str:	num:0000000000000000
+c0892	src/compare.ts:ltMixedNumeric	str:00200020	num:bff0000000000000
+c0893	src/compare.ts:ltMixedNumeric	str:002000320020	str:00310030
+c0894	src/compare.ts:ltMixedNumeric	str:006100620063	str:006100620064
+c0895	src/compare.ts:ltMixedNumeric	null	num:bff0000000000000
+c0896	src/compare.ts:ltMixedNumeric	undef	num:0000000000000000
+c0897	src/compare.ts:ltMixedNumeric	bool:1	str:0031
+c0898	src/compare.ts:ltMixedNumeric	str:0061	str:0062
+c0899	src/compare.ts:ltMixedNumeric	str:d83d	str:ffff
+c0900	src/compare.ts:ltMixedNumeric	str:d83dde00	str:ffff
+c0901	src/compare.ts:leNullUndefined	null	null
+c0902	src/compare.ts:leNullUndefined	null	num:0000000000000000
+c0903	src/compare.ts:leNullUndefined	undef	undef
+c0904	src/compare.ts:leNullUndefined	undef	null
+c0905	src/compare.ts:leNullUndefined	num:nan	num:nan
+c0906	src/compare.ts:leNullUndefined	str:	str:
+c0907	src/compare.ts:leNullUndefined	bool:1	num:3ff0000000000000
+c0908	src/compare.ts:leNullUndefined	str:0062	str:0061
+c0909	src/compare.ts:leNullUndefined	null	undef
+c0910	src/compare.ts:leNullUndefined	num:8000000000000000	null
+c0911	src/compare.ts:gtStringNumber	null	num:0000000000000000
+c0912	src/compare.ts:gtStringNumber	num:8000000000000000	num:0000000000000000
+c0913	src/compare.ts:gtStringNumber	str:0032	str:00310030
+c0914	src/compare.ts:gtStringNumber	str:0032	num:4024000000000000
+c0915	src/compare.ts:gtStringNumber	num:nan	num:3ff0000000000000
+c0916	src/compare.ts:gtStringNumber	str:d83d	str:ffff
+c0917	src/compare.ts:gtStringNumber	str:0062	str:0061
+c0918	src/compare.ts:gtStringNumber	undef	num:0000000000000000
+c0919	src/compare.ts:gtStringNumber	str:	null
+c0920	src/compare.ts:gtStringNumber	bool:1	num:3fe0000000000000
+c0921	src/compare.ts:geEmptyFalse	str:	null
+c0922	src/compare.ts:geEmptyFalse	bool:0	str:
+c0923	src/compare.ts:geEmptyFalse	null	bool:0
+c0924	src/compare.ts:geEmptyFalse	str:0061	str:0061
+c0925	src/compare.ts:geEmptyFalse	str:006100620063	num:nan
+c0926	src/compare.ts:geEmptyFalse	undef	num:0000000000000000
+c0927	src/compare.ts:geEmptyFalse	num:8000000000000000	str:
+c0928	src/compare.ts:geEmptyFalse	str:0030	bool:0
+c0929	src/compare.ts:geEmptyFalse	bool:1	num:3ff0000000000000
+c0930	src/compare.ts:geEmptyFalse	str:0078	str:0079
+c0931	src/compare.ts:numGt	num:0000000000000000	num:8000000000000000
+c0932	src/compare.ts:numGt	num:8000000000000000	num:0000000000000000
+c0933	src/compare.ts:numGt	num:nan	num:3ff0000000000000
+c0934	src/compare.ts:numGt	num:3ff0000000000000	num:nan
+c0935	src/compare.ts:numGt	num:7ff0000000000000	num:7ff0000000000000
+c0936	src/compare.ts:numGt	num:fff0000000000000	num:7ff0000000000000
+c0937	src/compare.ts:numGt	num:4000000000000000	num:3ff0000000000000
+c0938	src/compare.ts:numGt	num:3ff0000000000000	num:4000000000000000
+c0939	src/compare.ts:numGt	num:8000000000000000	num:8000000000000000
+c0940	src/compare.ts:numGt	num:7ff0000000000000	num:7fe1ccf385ebc8a0
+c0941	src/compare.ts:numGe	num:0000000000000000	num:8000000000000000
+c0942	src/compare.ts:numGe	num:8000000000000000	num:0000000000000000
+c0943	src/compare.ts:numGe	num:nan	num:3ff0000000000000
+c0944	src/compare.ts:numGe	num:3ff0000000000000	num:nan
+c0945	src/compare.ts:numGe	num:7ff0000000000000	num:7ff0000000000000
+c0946	src/compare.ts:numGe	num:fff0000000000000	num:7ff0000000000000
+c0947	src/compare.ts:numGe	num:4000000000000000	num:3ff0000000000000
+c0948	src/compare.ts:numGe	num:3ff0000000000000	num:4000000000000000
+c0949	src/compare.ts:numGe	num:8000000000000000	num:8000000000000000
+c0950	src/compare.ts:numGe	num:7ff0000000000000	num:7fe1ccf385ebc8a0
+c0951	src/compare.ts:numLt	num:0000000000000000	num:8000000000000000
+c0952	src/compare.ts:numLt	num:8000000000000000	num:0000000000000000
+c0953	src/compare.ts:numLt	num:nan	num:3ff0000000000000
+c0954	src/compare.ts:numLt	num:3ff0000000000000	num:nan
+c0955	src/compare.ts:numLt	num:7ff0000000000000	num:7ff0000000000000
+c0956	src/compare.ts:numLt	num:fff0000000000000	num:7ff0000000000000
+c0957	src/compare.ts:numLt	num:4000000000000000	num:3ff0000000000000
+c0958	src/compare.ts:numLt	num:3ff0000000000000	num:4000000000000000
+c0959	src/compare.ts:numLt	num:8000000000000000	num:8000000000000000
+c0960	src/compare.ts:numLt	num:7ff0000000000000	num:7fe1ccf385ebc8a0
+c0961	src/compare.ts:numLe	num:0000000000000000	num:8000000000000000
+c0962	src/compare.ts:numLe	num:8000000000000000	num:0000000000000000
+c0963	src/compare.ts:numLe	num:nan	num:3ff0000000000000
+c0964	src/compare.ts:numLe	num:3ff0000000000000	num:nan
+c0965	src/compare.ts:numLe	num:7ff0000000000000	num:7ff0000000000000
+c0966	src/compare.ts:numLe	num:fff0000000000000	num:7ff0000000000000
+c0967	src/compare.ts:numLe	num:4000000000000000	num:3ff0000000000000
+c0968	src/compare.ts:numLe	num:3ff0000000000000	num:4000000000000000
+c0969	src/compare.ts:numLe	num:8000000000000000	num:8000000000000000
+c0970	src/compare.ts:numLe	num:7ff0000000000000	num:7fe1ccf385ebc8a0
+c0971	src/numbers.ts:remNegDividend	num:c01c000000000000	num:4008000000000000
+c0972	src/numbers.ts:remNegDividend	num:c018000000000000	num:4008000000000000
+c0973	src/numbers.ts:remNegDividend	num:bfe0000000000000	num:3fd0000000000000
+c0974	src/numbers.ts:remNegDividend	num:c016000000000000	num:4000000000000000
+c0975	src/numbers.ts:remNegDividend	num:fe37e43c8800759c	num:4008000000000000
+c0976	src/numbers.ts:remNegDividend	num:c008000000000000	num:7ff0000000000000
+c0977	src/numbers.ts:remNegDividend	num:8000000000000000	num:4014000000000000
+c0978	src/numbers.ts:remNegDividend	num:c01c000000000000	num:c008000000000000
+c0979	src/numbers.ts:remNegDivisor	num:401c000000000000	num:c008000000000000
+c0980	src/numbers.ts:remNegDivisor	num:4018000000000000	num:c008000000000000
+c0981	src/numbers.ts:remNegDivisor	num:3fe0000000000000	num:bfd0000000000000
+c0982	src/numbers.ts:remNegDivisor	num:4016000000000000	num:c000000000000000
+c0983	src/numbers.ts:remNegDivisor	num:7e37e43c8800759c	num:c008000000000000
+c0984	src/numbers.ts:remNegDivisor	num:4008000000000000	num:fff0000000000000
+c0985	src/numbers.ts:remNegDivisor	num:0000000000000000	num:c014000000000000
+c0986	src/numbers.ts:remNegDivisor	num:401c000000000000	num:4008000000000000
+c0987	src/numbers.ts:remZeroOperands	num:0000000000000000	num:4014000000000000
+c0988	src/numbers.ts:remZeroOperands	num:8000000000000000	num:4014000000000000
+c0989	src/numbers.ts:remZeroOperands	num:4014000000000000	num:0000000000000000
+c0990	src/numbers.ts:remZeroOperands	num:0000000000000000	num:0000000000000000
+c0991	src/numbers.ts:remZeroOperands	num:8000000000000000	num:8000000000000000
+c0992	src/numbers.ts:remZeroOperands	num:4014000000000000	num:8000000000000000
+c0993	src/numbers.ts:remZeroOperands	num:0000000000000000	num:c014000000000000
+c0994	src/numbers.ts:remZeroOperands	num:c014000000000000	num:8000000000000000
+c0995	src/numbers.ts:remFractional	num:4016000000000000	num:4000000000000000
+c0996	src/numbers.ts:remFractional	num:c016000000000000	num:4000000000000000
+c0997	src/numbers.ts:remFractional	num:3fb999999999999a	num:3f9eb851eb851eb8
+c0998	src/numbers.ts:remFractional	num:3ff0000000000000	num:3fb999999999999a
+c0999	src/numbers.ts:remFractional	num:4004000000000000	num:3fe0000000000000
+c1000	src/numbers.ts:remFractional	num:3e7ad7f29abcaf48	num:4008000000000000
+c1001	src/numbers.ts:remFractional	num:4024000000000000	num:3fd3333333333333
+c1002	src/numbers.ts:remFractional	num:401d000000000000	num:bff8000000000000
+c1003	src/numbers.ts:remInfiniteOperand	num:7ff0000000000000	num:4000000000000000
+c1004	src/numbers.ts:remInfiniteOperand	num:4000000000000000	num:7ff0000000000000
+c1005	src/numbers.ts:remInfiniteOperand	num:c000000000000000	num:7ff0000000000000
+c1006	src/numbers.ts:remInfiniteOperand	num:7ff0000000000000	num:7ff0000000000000
+c1007	src/numbers.ts:remInfiniteOperand	num:nan	num:7ff0000000000000
+c1008	src/numbers.ts:remInfiniteOperand	num:0000000000000000	num:7ff0000000000000
+c1009	src/numbers.ts:remInfiniteOperand	num:8000000000000000	num:fff0000000000000
+c1010	src/numbers.ts:remInfiniteOperand	num:4014000000000000	num:fff0000000000000
+c1011	src/numbers.ts:remStringOperand	str:0037	num:4008000000000000
+c1012	src/numbers.ts:remStringOperand	str:002d0037	num:4008000000000000
+c1013	src/numbers.ts:remStringOperand	str:002000380020	num:4008000000000000
+c1014	src/numbers.ts:remStringOperand	str:	num:4000000000000000
+c1015	src/numbers.ts:remStringOperand	str:0078	num:4000000000000000
+c1016	src/numbers.ts:remStringOperand	str:002d0030	num:4014000000000000
+c1017	src/numbers.ts:remStringOperand	str:0049006e00660069006e006900740079	num:4000000000000000
+c1018	src/numbers.ts:remStringOperand	str:00a0003900a0	num:4010000000000000
+c1019	src/numbers.ts:remPrimitiveOperands	bool:1	num:4000000000000000
+c1020	src/numbers.ts:remPrimitiveOperands	bool:0	num:4008000000000000
+c1021	src/numbers.ts:remPrimitiveOperands	undef	num:4000000000000000
+c1022	src/numbers.ts:remPrimitiveOperands	null	num:4000000000000000
+c1023	src/numbers.ts:remPrimitiveOperands	num:4008000000000000	null
+c1024	src/numbers.ts:remPrimitiveOperands	bool:1	bool:0
+c1025	src/numbers.ts:remPrimitiveOperands	null	undef
+c1026	src/numbers.ts:remPrimitiveOperands	str:0035	bool:1
+c1027	src/numbers.ts:remPrimitiveOperands	num:8000000000000000	bool:1
+c1028	src/bits.ts:bitsShiftByThirtyTwo	num:0000000000000000
+c1029	src/bits.ts:bitsShiftByThirtyTwo	num:3ff0000000000000
+c1030	src/bits.ts:bitsShiftByThirtyTwo	num:8000000000000000
+c1031	src/bits.ts:bitsShiftByThirtyTwo	num:nan
+c1032	src/bits.ts:bitsShiftByThirtyTwo	num:7ff0000000000000
+c1033	src/bits.ts:bitsShiftByThirtyTwo	num:c008000000000000
+c1034	src/bits.ts:bitsShiftByNegativeOne	num:0000000000000000
+c1035	src/bits.ts:bitsShiftByNegativeOne	num:3ff0000000000000
+c1036	src/bits.ts:bitsShiftByNegativeOne	num:8000000000000000
+c1037	src/bits.ts:bitsShiftByNegativeOne	num:nan
+c1038	src/bits.ts:bitsShiftByNegativeOne	num:7ff0000000000000
+c1039	src/bits.ts:bitsShiftByNegativeOne	num:c008000000000000
+c1040	src/bits.ts:bitsUnsignedMinusOne	num:0000000000000000
+c1041	src/bits.ts:bitsUnsignedMinusOne	num:3ff0000000000000
+c1042	src/bits.ts:bitsUnsignedMinusOne	num:8000000000000000
+c1043	src/bits.ts:bitsUnsignedMinusOne	num:nan
+c1044	src/bits.ts:bitsUnsignedMinusOne	num:7ff0000000000000
+c1045	src/bits.ts:bitsUnsignedMinusOne	num:c008000000000000
+c1046	src/bits.ts:bitsXorNegativeOne	num:0000000000000000
+c1047	src/bits.ts:bitsXorNegativeOne	num:3ff0000000000000
+c1048	src/bits.ts:bitsXorNegativeOne	num:8000000000000000
+c1049	src/bits.ts:bitsXorNegativeOne	num:nan
+c1050	src/bits.ts:bitsXorNegativeOne	num:7ff0000000000000
+c1051	src/bits.ts:bitsXorNegativeOne	num:c008000000000000
+c1052	src/bits.ts:bitsWrapAddOne	num:0000000000000000
+c1053	src/bits.ts:bitsWrapAddOne	num:3ff0000000000000
+c1054	src/bits.ts:bitsWrapAddOne	num:8000000000000000
+c1055	src/bits.ts:bitsWrapAddOne	num:nan
+c1056	src/bits.ts:bitsWrapAddOne	num:7ff0000000000000
+c1057	src/bits.ts:bitsWrapAddOne	num:c008000000000000
+c1058	src/bits.ts:bitsLargeOr	num:0000000000000000
+c1059	src/bits.ts:bitsLargeOr	num:3ff0000000000000
+c1060	src/bits.ts:bitsLargeOr	num:8000000000000000
+c1061	src/bits.ts:bitsLargeOr	num:nan
+c1062	src/bits.ts:bitsLargeOr	num:7ff0000000000000
+c1063	src/bits.ts:bitsLargeOr	num:c008000000000000
+c1064	src/bits.ts:bitsLargeNegativeOr	num:0000000000000000
+c1065	src/bits.ts:bitsLargeNegativeOr	num:3ff0000000000000
+c1066	src/bits.ts:bitsLargeNegativeOr	num:8000000000000000
+c1067	src/bits.ts:bitsLargeNegativeOr	num:nan
+c1068	src/bits.ts:bitsLargeNegativeOr	num:7ff0000000000000
+c1069	src/bits.ts:bitsLargeNegativeOr	num:c008000000000000
+c1070	src/bits.ts:bitsAndSignMask	num:0000000000000000
+c1071	src/bits.ts:bitsAndSignMask	num:3ff0000000000000
+c1072	src/bits.ts:bitsAndSignMask	num:8000000000000000
+c1073	src/bits.ts:bitsAndSignMask	num:nan
+c1074	src/bits.ts:bitsAndSignMask	num:7ff0000000000000
+c1075	src/bits.ts:bitsAndSignMask	num:c008000000000000
