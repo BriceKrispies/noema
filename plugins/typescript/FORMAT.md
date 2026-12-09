@@ -326,9 +326,10 @@ and between a BigInt and a number (exact: the number's floor is compared with th
 for an integer-valued number, a BigInt or a boolean; `x.toString()` with no argument; `typeof` is `"bigint"`; a BigInt is
 truthy unless it is `0n`; `String(x)` and string concatenation of a BigInt give its decimal text.
 
-Named refusals, not thrown errors: a BigInt mixed with a number in arithmetic (`js.refused.bigint-mix`, a TypeError in
-JavaScript), a zero divisor (`js.refused.bigint-division-by-zero`, a RangeError), a negative exponent
-(`js.refused.bigint-negative-exponent`), a non-integer number given to `BigInt` (`js.refused.bigint-not-integer`), a
-binary, octal or hexadecimal BigInt literal (`js.refused.big-int-literal`), and `BigInt` of a string
-(`js.refused.bigint-conversion`). Throwing a TypeError or RangeError from an operator needs the thrown completion to reach
-the operator's translation, which is the operator plumbing of WG-6634; until then the refusal is named.
+Thrown completions: a BigInt mixed with another value in arithmetic throws a TypeError (`Cannot mix BigInt and other types,
+use explicit conversions`), and a BigInt division or remainder by zero throws a RangeError (`Division by zero`), both with
+V8's messages. The arithmetic operators on a value operand are sequenced with the completions (`mayThrowArith`, checked in
+`binEff`), so the throw reaches the enclosing handler. Outside a callback only; in a callback the operator is not checked
+yet. A negative exponent is still the named refusal `js.refused.bigint-negative-exponent`, a non-integer number given to
+`BigInt` `js.refused.bigint-not-integer`, a binary, octal or hexadecimal BigInt literal `js.refused.big-int-literal`, and
+`BigInt` of a string `js.refused.bigint-conversion`.

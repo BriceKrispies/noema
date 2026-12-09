@@ -1005,9 +1005,32 @@ def mayThrowElem (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
        receiverNullableF (t.nodes.size + 1) t o
      | _ => false)
 
+/-- An arithmetic operator of a binary expression that may answer a thrown completion: a BigInt mixed with another value
+(TypeError) or divided by zero (RangeError). Only the operators that the dynamic path (`js.lib.arithV`) answers. -/
+def arithOpKinds : List String :=
+  ["PlusToken", "MinusToken", "AsteriskToken", "SlashToken", "PercentToken", "AsteriskAsteriskToken"]
+
+/-- Whether the checker gives a node a type that no BigInt value can have: a number, string, boolean, `null`, `undefined`,
+`void` or `never` (not `any`, `unknown`, a type parameter, an object, a union or an intersection). A claim of the checker,
+used only to skip the completion check of an arithmetic operator (`mayThrowArith`). -/
+def cannotBeBigInt (t : Tree) (n : NodeRec) : Bool :=
+  match t.typeOf? n with
+  | some ty => ty.flags != 0 && ty.flags &&& (1 ||| 2 ||| 64 ||| 2048 ||| 262144 ||| 524288 ||| 1048576 ||| 2097152 ||| 67108864 ||| 4194304) == 0
+  | none => false
+
+/-- A binary arithmetic expression outside a callback that may have a BigInt operand: a BigInt operation may throw (a
+TypeError for a mix, a RangeError for a zero divisor), so it is sequenced with the completions (`binEff`). Operands the
+checker types as numbers, strings and the like are not checked. -/
+def mayThrowArith (c : Ctx) (n : NodeRec) : Bool :=
+  !c.pure && n.kind == "BinaryExpression" &&
+    (match c.t.children n.id with
+     | [l, op, r] => arithOpKinds.contains op.kind && !(cannotBeBigInt c.t l && cannotBeBigInt c.t r)
+     | _ => false)
+
+
 /-- A node that a plain expression cannot hold: it may answer a thrown completion, which must be checked where it is. -/
 def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
-  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n
+  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n || mayThrowArith c n
 
 /-- `++` (`true`) or `--` (`false`) of a prefix or postfix operator node: `some true` for `++`, `some false` for `--`, and
 `none` for any other operator. The prefix operator is the first unit (repeated); the postfix one is the last. -/
@@ -1370,7 +1393,7 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
     else return (libApp2 "js.lib.plusV" (toVal le lsh) (toVal re rsh), .val)
   | "MinusToken" => if lsh == .val || rsh == .val then dyn 1 else arith .sub
   | "AsteriskToken" => if lsh == .val || rsh == .val then dyn 2 else arith .mul
-  | "AsteriskAsteriskToken" => if lsh == .val || rsh == .val then dyn 5 else refuse "js.refused.binary-operator" id
+  | "AsteriskAsteriskToken" => dyn 5
   | "SlashToken" => if lsh == .val || rsh == .val then dyn 3 else arith .div
   | "PercentToken" =>
     if lsh == .val || rsh == .val then dyn 4
@@ -1409,7 +1432,6 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | "LessThanLessThanToken" => bitwise "js.lib.shl"
   | "GreaterThanGreaterThanToken" => bitwise "js.lib.sar"
   | "GreaterThanGreaterThanGreaterThanToken" => bitwise "js.lib.shr"
-  | "AsteriskAsteriskToken" => bitwise "js.lib.powExact"
   | "EqualsToken" => refuse "js.refused.assignment" id
   | _ => refuse "js.refused.binary-operator" id
 
@@ -3514,8 +3536,13 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                 let le ← slotE env2 sl n.id
                 let re ← slotE env2 sr n.id
                 let (ne, nsh) ← binary op.kind le .val re .val n.id
-                let body ← k ((dest, Sh.val) :: env2)
-                return .letE (toVal ne nsh) body
+                if nsh == .val && arithOpKinds.contains op.kind && !c.pure then
+                  -- a BigInt operation answers a thrown completion when it fails: checked here, as a call's is
+                  markThrows
+                  checkThen c env2 (toVal ne nsh) n.id (fun _ => k ((dest, Sh.val) :: env2))
+                else
+                  let body ← k ((dest, Sh.val) :: env2)
+                  return .letE (toVal ne nsh) body
         | _ => refuse "js.refused.binary-shape" n.id
   termination_by structural fuel
 
