@@ -2809,22 +2809,40 @@ def whileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM E
         | _ => refuse "js.refused.while-shape" s.id
   termination_by structural fuel
 
-/-- `do body while (cnd)`: the body runs once, then the loop of `while (cnd) body`. The first run is translated as a
-statement of its own, so it is only the loop after it that carries the loop's variables. A `break` or `continue` anywhere
-in the body is refused (`js.refused.do-statement`): the first run is not inside a loop, so its jump targets are not
-the loop's. -/
+/-- The loop of a `do body while (cnd)`: the body runs first, then the test, then the body again while the test holds, the
+`while` loop's join structure (`loopCore`) with the first pass entering at the body instead of at the test. A `break` in
+the body (or in a nested statement of it) jumps to the exit, and a `continue` to the test, as in `while`. -/
+def doLoopCore (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (condId : Nat)
+    (bodyEntry : Ctx → Env → Cont → TM Expr) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let ms := carriedOf env (assignedIn t s.id ++ heapCarry c)
+        let esym := 2000000 + s.id
+        let lsym := 3000000 + s.id
+        let (efn, ej) ← mkJoin c env esym ms [] (fun _ envIn => k envIn)
+        let envA : Env := (esym, Sh.val) :: env
+        let (lfn, lj) ← mkJoin c envA lsym ms [] (fun lj envL => do
+          let c' : Ctx := { c with loops := { brk := ej, cont := fun envX => jumpTo envX lj [] s.id } :: c.loops }
+          condVal fuel c' envL condId fun envC cond => do
+            let bodyE ← bodyEntry c' envC (fun envB => jumpTo envB lj [] s.id)
+            let exit ← jumpTo envC ej [] s.id
+            return .ite cond bodyE exit)
+        let envL0 : Env := (lsym, Sh.val) :: envA
+        let c'' : Ctx := { c with loops := { brk := ej, cont := fun envX => jumpTo envX lj [] s.id } :: c.loops }
+        let entry ← bodyEntry c'' envL0 (fun envB => jumpTo envB lj [] s.id)
+        return .letE efn (.letE lfn entry)
+  termination_by structural fuel
+
+/-- `do body while (cnd)` (ECMA-262 14.7.2): the loop of `doLoopCore`, whose first pass starts at the body. -/
 def doWhileStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
         match valueKids t s.id with
-        | [body, cnd] =>
-          if (descendants t s.id).any (fun d => d.kind == "BreakStatement" || d.kind == "ContinueStatement") then
-            refuse "js.refused.do-statement" s.id
-          else
-            stmt fuel c env body fun envB =>
-              loopCore fuel c envB s cnd.id (fun envX kk => kk envX) (fun c' envL kk => stmt fuel c' envL body kk) [] k
+        | [body, cnd] => doLoopCore fuel c env s cnd.id (fun c' envL kk => stmt fuel c' envL body kk) k
         | _ => refuse "js.refused.do-statement" s.id
   termination_by structural fuel
 

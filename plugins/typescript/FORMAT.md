@@ -256,5 +256,15 @@ Their `#guard` vectors are in `TypeScriptPlugin.JsBitwiseVectors`.
 `==` and `!=` are `js.lib.looseEq` (IsLooselyEqual) on the two values; numbers and strings are compared directly. An
 object against a primitive is `js.refused.object-to-primitive`, and two objects of different kinds are unequal.
 
-`do body while (cnd)` is one run of the body followed by the `while` loop. A `break` or `continue` anywhere in the body is
-still refused (`js.refused.do-statement`): the first run is outside the loop, so a jump in it has no loop to target.
+`do body while (cnd)` is a loop whose first pass starts at the body (`doLoopCore`); a `break` or `continue` in the body
+jumps to the exit or to the test, as in `while`.
+
+`var` is translated as `let` when no identifier with the binding's symbol starts before the declaration (`varHoisted`).
+A read before the declaration is the hoisted `undefined` (ECMA-262 10.2.11) and is refused as `js.refused.var-hoisting`;
+a destructuring `var` is refused the same way.
+
+A captured, assigned `for (let ...)` binding is a cell: before each increment its value is copied into a fresh cell
+(CreatePerIterationEnvironment), so closures keep their iteration's binding.
+
+`++x`, `x--` and the rest of the increments on a local binding are sequenced as effects (`incEff`): the old `ToNumber`
+is the value of a postfix expression, the new number that of a prefix one.
