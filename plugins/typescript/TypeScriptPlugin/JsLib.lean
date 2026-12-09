@@ -44,7 +44,8 @@ def valueDecl : TypeDecl :=
   ⟨0, [⟨"undef", []⟩, ⟨"null", []⟩, ⟨"bool", [.bool]⟩, ⟨"num", [.f64]⟩, ⟨"str", [.bytes]⟩,
        ⟨"arr", [.array valueTy]⟩, ⟨"rec", [.array propTy]⟩, ⟨"set", [.array valueTy]⟩,
        ⟨"err", [.bytes, .bytes]⟩, ⟨"throw", [valueTy]⟩, ⟨"hostfn", [.bytes]⟩,
-       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩]⟩
+       ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩,
+       ⟨"kont", [.arrow (.adt "js.Heap" []) [] (.arrow valueTy [] (.arrow valueTy [] (.adt "js.Res" [])))]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 
@@ -120,7 +121,7 @@ def valueAlts (first : List Expr) (dflt : Expr) : List Expr :=
 
 /-- `valueAlts` with the constructor `big` (14, last) given its own alternative `big`. -/
 def valueAltsBig (first : List Expr) (dflt big : Expr) : List Expr :=
-  first ++ List.replicate (14 - first.length) dflt ++ [big]
+  first ++ List.replicate (14 - first.length) dflt ++ [big, dflt]
 
 /-- `ToNumber` on a `js.Value` held at index 0. The alternatives bind their fields first (`Noema.Machine`, `caseAlts`:
 the fields of an alternative are pushed in reverse, so the last field is index 0). Objects (constructors 5 to 13) are

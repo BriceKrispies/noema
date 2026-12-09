@@ -61,12 +61,12 @@ def fst (fs : List B) : B := match fs with | x :: _ => x | [] => failB .int "js.
 /-- A `case` on a `js.Value` with the given alternatives and a default for every other constructor (the arity table of
 `JsLibStd.valueCase`, extended to the constructor `big`). -/
 def caseV (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 15).map fun k =>
+  caseB scrut ((List.range 16).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
     | none =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => dflt))

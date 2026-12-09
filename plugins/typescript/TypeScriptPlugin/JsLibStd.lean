@@ -96,12 +96,12 @@ def unitStr (u : B) : B :=
 /-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
 its field count and body; the listed bodies take the fields. -/
 def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 15).map fun k =>
+  caseB scrut ((List.range 16).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
     | none =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => dflt))
@@ -341,9 +341,9 @@ def strTrim : DefDecl :=
 /-- The constructor number of a value. -/
 def tagDef : DefDecl :=
   def1 vTy .int fun v =>
-    caseB v ((List.range 15).map fun k =>
+    caseB v ((List.range 16).map fun k =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => il (Int.ofNat k)))

@@ -566,7 +566,13 @@ def symKeyDef : DefDecl :=
 def toKeyHDef : DefDecl :=
   defN [vTy, heapTy] .bytes (args2 fun k h =>
     refCase k
-      (fun id => iteB (ieq (classOf (objAt id h)) (il 5)) (callN "js.heap.symKey" [id]) (failB .bytes "js.refused.property-key"))
+      (fun id => iteB (ieq (classOf (objAt id h)) (il 5))
+        -- a well-known symbol (`Symbol.iterator`, WG-6638) is keyed by its name: the byte `2`, then the name
+        (letB (call3 "js.heap.find" (slotsOf (objAt id h)) (strLit "%wk") (il 0)) fun wi =>
+          iteB (ilt wi (il 0)) (callN "js.heap.symKey" [id])
+            (valueCase (pdField (slotPd (slotsOf (objAt id h)) wi) 1)
+              [(4, 1, fun f => bcat (primB .bytesMake [il 1, litB (.u8 2)]) (fst f))] (failB .bytes "js.refused.property-key")))
+        (failB .bytes "js.refused.property-key"))
       (call1 "js.heap.toKey" k))
 
 /-- `typeof` with the heap: a function object is `"function"`, a symbol `"symbol"`, any other reference `"object"`. -/

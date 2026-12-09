@@ -709,5 +709,5 @@ end TypeScriptPlugin.JsCensus
 -- Every library definition is closed under the library program: each name it uses is defined (WG-6628). A library
 -- definition that calls a missing one fails the build, as the typing guard in JsTranslate does for the types.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs).filter
       fun p => !(TypeScriptPlugin.JsCensus.missingDefsOf (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty).isEmpty
