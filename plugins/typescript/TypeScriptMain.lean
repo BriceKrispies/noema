@@ -3,6 +3,7 @@ import TypeScriptPlugin.Census
 import TypeScriptPlugin.NumStr
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
+import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.Query
 import NoemaShell.FactStore
@@ -17,6 +18,7 @@ import NoemaShell.FactStore
     noema-ts js-census EXPORT PROJECT OUT.tsv
                                  the JavaScript layer-3 census of the checked program; the l2.up rows go to OUT.tsv
     noema-ts js-agree EXPORT PROJECT CASES EXPECTED
+    noema-ts js-regex CASES EXPECTED PFX  (regex.cases.tsv: the RegExp agreement, WG-6621; PREFIX regex or mut)
                                  per-function agreement: the reference machine against the expectations (WG-6576)
     noema-ts js-literals NODE.tsv the numeric literal bits of Node against the translation's decimal reading
 
@@ -192,6 +194,14 @@ def main (args : List String) : IO UInt32 := do
       for b in bad do IO.println b
       IO.println s!"AGREE {n} of {lines.length} cases; disagreements {bad.length}"
       pure (if bad.isEmpty then 0 else 1)
+  | ["js-regex", cases, expected, pfx] => do
+      let lines := TypeScriptPlugin.JsRegexAgree.regexCaseLines (← IO.FS.readFile cases)
+      let (n, bad, refused) := TypeScriptPlugin.JsRegexAgree.regexAgreeAll pfx lines
+        (parseExpected (← IO.FS.readFile expected))
+      for b in bad do IO.println b
+      for r in refused do IO.println r
+      IO.println s!"AGREE {n} of {lines.length} regex cases; disagreements {bad.length}; refused {refused.length}"
+      pure (if bad.isEmpty && refused.isEmpty then 0 else 1)
   | ["js-dump", exp, proj, name] =>
     match ← loadTree exp proj with
     | .error e =>

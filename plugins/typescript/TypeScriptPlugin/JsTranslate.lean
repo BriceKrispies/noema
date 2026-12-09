@@ -8,6 +8,7 @@ import TypeScriptPlugin.JsStrings
 import TypeScriptPlugin.JsArrays
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsClasses
+import TypeScriptPlugin.JsRegex
 import TypeScriptPlugin.Census
 import Noema.Core.Check
 /-!
@@ -194,6 +195,8 @@ def valueKids (t : Tree) (id : Nat) : List NodeRec :=
 def libApp1 (f : String) (a : Expr) : Expr := .app (.ref f []) a
 def libApp2 (f : String) (a b : Expr) : Expr := .app (.app (.ref f []) a) b
 def libApp3 (f : String) (a b c : Expr) : Expr := .app (.app (.app (.ref f []) a) b) c
+/-- A library function applied to any number of arguments. -/
+def libAppN (f : String) (args : List Expr) : Expr := args.foldl (fun acc a => .app acc a) (.ref f [])
 def libApp4 (f : String) (a b c d : Expr) : Expr := .app (libApp3 f a b c) d
 
 def toNum (e : Expr) (sh : Sh) (_node : Nat) : TM Expr :=
@@ -716,6 +719,21 @@ def asStr (e : Expr) (sh : Sh) (node : Nat) : TM Expr :=
   | .str => pure e
   | .val => pure (libApp1 "js.lib.unStr" e)
   | _ => refuse "js.refused.string-method-receiver" node
+
+/-- The parse of a regular-expression literal argument: its refusal, by name, at the literal. -/
+def regexOf (c : Ctx) (p : NodeRec) : TM JsRegex.Parsed :=
+  match c.t.literal? p.id with
+  | some u =>
+    match JsRegex.parseLiteral (u.toList.map (·.toNat)) with
+    | .ok r => pure r
+    | .error e => refuse e p.id
+  | none => refuse "js.refused.regexp-text" p.id
+
+/-- The replacement parts of a string literal replacement for the pattern `rx`. -/
+def templateOf (rx : JsRegex.Parsed) (r : NodeRec) (u : JsStr) : TM (List JsRegex.TPart) :=
+  match JsRegex.parseTemplate (u.toList.map (·.toNat)) rx.groups rx.named with
+  | .ok ps => pure ps
+  | .error e => refuse e r.id
 
 def fPosInf : Expr := f64 0x7FF0000000000000
 
@@ -1522,12 +1540,48 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name then refuse "js.refused.prototype-property" n.id
+        else if o.kind == "RegularExpressionLiteral" then do
+          let rx ← regexOf c o
+          match name, args with
+          | "test", [a] => do
+            let (ae, ash) ← expr fuel c env a.id
+            let s ← asStr ae ash a.id
+            done (libAppN "js.regex.test" [s, rx.node.encode, boolLit rx.sticky]) .bool
+          | _, _ => refuse ("js.refused.regexp-method-" ++ kebab name) n.id
         else
           let (re, rsh) ← expr fuel c env o.id
           let strArg (a : NodeRec) : TM Expr := do
             let (ae, ash) ← expr fuel c env a.id
             asStr ae ash a.id
           match name, args with
+          | "replace", [p, r] =>
+            if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-replace" n.id
+            else do
+              let rx ← regexOf c p
+              let s ← asStr re rsh o.id
+              if r.kind == "StringLiteral" || r.kind == "NoSubstitutionTemplateLiteral" then do
+                let some u := t.literal? r.id | refuse "js.refused.literal-text" r.id
+                let parts ← templateOf rx r u
+                done (libAppN "js.regex.replaceTpl" [s, rx.node.encode, boolLit rx.global, boolLit rx.sticky,
+                  JsRegex.encodeTemplate parts]) .str
+              else if r.kind == "ArrowFunction" || r.kind == "FunctionExpression" then do
+                let cb ← callback fuel c env r 1
+                done (libAppN "js.regex.replaceFn" [s, rx.node.encode, boolLit rx.global, boolLit rx.sticky, cb]) .str
+              else refuse "js.refused.regexp-replacement" r.id
+          | "search", [p] =>
+            if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-search" n.id
+            else do
+              let rx ← regexOf c p
+              let s ← asStr re rsh o.id
+              done (ofInt (libAppN "js.regex.search" [s, rx.node.encode, boolLit rx.sticky])) .num
+          | "match", [p] =>
+            if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-match" n.id
+            else do
+              let rx ← regexOf c p
+              if rx.global then do
+                let s ← asStr re rsh o.id
+                done (libAppN "js.regex.matchAll" [s, rx.node.encode, boolLit rx.sticky]) .val
+              else refuse "js.refused.regexp-match-exec" n.id
           | "padStart", [a] => do
             let rs ← asStr re rsh o.id
             done (libApp3 "js.lib.padStart" rs (← numArg a) (strLitE (asciiUnits " "))) .str
@@ -1542,7 +1596,14 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else refuse "js.refused.slice-receiver" n.id
           | "startsWith", [a] => do done (libApp2 "js.lib.startsWith" (← asStr re rsh o.id) (← strArg a)) .bool
           | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
-          | "split", [a] => do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
+          | "split", [a] =>
+            if a.kind == "RegularExpressionLiteral" then do
+              let rx ← regexOf c a
+              if rx.groups > 0 then refuse "js.refused.regexp-split-captures" a.id
+              else do
+                let s ← asStr re rsh o.id
+                done (libAppN "js.regex.split" [s, rx.node.encode]) .val
+            else do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
           | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
           | "trimStart", [] => do done (libApp1 "js.lib.trimStartStr" (← asStr re rsh o.id)) .str
           | "trimEnd", [] => do done (libApp1 "js.lib.trimEndStr" (← asStr re rsh o.id)) .str
@@ -2826,9 +2887,9 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsClasses.libDefs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
-      else (JsHeap.types.find? (·.1 == ty)).map (·.2)
+      else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
     def? := fun d => m.get? d }
 
