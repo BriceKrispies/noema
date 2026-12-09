@@ -3083,8 +3083,13 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
           if (allocNode t r.id).isSome then allocLit fuel c env r.id fun envA refE => finishWrite envA refE
           else if needsEff c env r.id then effVal fuel c env r.id fun envA ve => finishWrite envA ve
           else
-            let (re, rsh) ← expr fuel c env r.id
-            finishWrite env (toVal re rsh)
+            let rr ← exprTop fuel c env r.id
+            if rr.heapRes then refuse "js.refused.call-position" e.id
+            else if rr.needsCheck then
+              -- a call that may throw without `needsEff` seeing it (the result of a heap function's call may be an object,
+              -- and such a call is checked): its thrown completion is checked before the write
+              checkThen c env rr.e r.id fun envC => finishWrite envC (toVal (.var 0) rr.sh)
+            else finishWrite env (toVal rr.e rr.sh)
         else
           let bop := match opKind with
             | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
