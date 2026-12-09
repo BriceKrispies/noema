@@ -2857,6 +2857,21 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         | [o, m] =>
           let key ← keyOfName c m
           let osym := 8300000 + o.id
+          if o.kind == "SuperKeyword" then
+            -- `super.p` reads the superclass getter with this instance as `this`
+            let some cur := JsClasses.enclosing c.t c.cls n.id | refuse "js.refused.super-keyword" n.id
+            let some sup := cur.super?.bind c.cls.get? | refuse "js.refused.super-builtin" n.id
+            match JsClasses.findMember c.cls 64 sup .getter false key with
+            | some (_, mem) => do
+              let thisE ← slotE env thisSymV n.id
+              let hv ← heapVar env
+              markHeap
+              markThrows
+              checkThenRes c env (appChain (.ref (defId mem.construct) []) [thisE, hv]) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+            | none => refuse "js.refused.super-member" n.id
+          else
           effExpr fuel c env o.id osym fun envO => do
             let oE ← slotE envO osym n.id
             let hv ← heapVar envO
