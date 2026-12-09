@@ -777,7 +777,14 @@ def demoteDef : DefDecl :=
                         iteB (band (fld ps 8) (band (fld ps 9) (fld ps 0)))
                           (arrPushB propTy acc (propB (fld fs 0) (callN "js.heap.demote" [fld ps 1, h, isub d (il 1)])))
                           acc)])))
-                v)))
+                (iteB (ieq cls (il 3))
+                  -- a `Set` (class 3) as a set value of its present elements (the entry list of `JsCollections`)
+                  (setVB (arrFoldB slotTy (.array vTy) (slotsOf (objAt id h)) (arrEmptyB vTy)
+                    (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
+                      caseB s [(2, fun fs =>
+                        withPd (fld fs 1) fun ps =>
+                          iteB (fld ps 3) (arrPushB vTy acc (callN "js.heap.demote" [fld ps 5, h, isub d (il 1)])) acc)])))
+                  v))))
       v)
 
 /-- The entries of a record promoted one by one, in order. -/
