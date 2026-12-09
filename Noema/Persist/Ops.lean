@@ -80,7 +80,7 @@ theorem initial_persistValid : PersistValid Store.initial where
     subst hr; rfl
   branchesNodup := by simp [Store.initial]
   collisionFree o₁ h₁ := by
-    simp [allObjs, Store.initial, Store.rev0] at h₁
+    simp [allObjs, Store.initial, Store.rev0, Revision.snapshot] at h₁
 
 theorem nodup_setBranch {bs : List (String × RevId)} (h : (bs.map Prod.fst).Nodup) (b : String) (i : RevId) :
     ((Store.setBranch bs b i).map Prod.fst).Nodup := by
@@ -125,7 +125,7 @@ theorem commitRev_persistValid {s : Store} (hv : PersistValid s) (b : String) (p
   · simp only [Store.commitRev]
     exact nodup_setBranch hv.branchesNodup _ _
   · have : allObjs (s.commitRev b ps snap au msg tm sm).1 = allObjs s ++ snap.entries.map Prod.snd := by
-      simp [allObjs, Store.commitRev, Store.newRev]
+      simp [allObjs, Store.commitRev, Store.newRev, Revision.snapshot]
     unfold CollisionFree; rw [this]; exact hcol
 
 /-! ## Backup and restore -/

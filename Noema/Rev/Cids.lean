@@ -1,0 +1,156 @@
+import Noema.Txn.Types
+/-!
+# The content ids of a snapshot, shared between revisions (WG-6473)
+
+A revision carries the content id of every entry's object, so that neither a commit nor a load hashes the
+unchanged objects of a snapshot again (WG-6431).  Held as a list per revision, those ids cost every revision the
+size of its snapshot: a history of r revisions of n objects held r·n ids.  `CidMap` holds them as an ordered
+map from object id to content id instead (`OMap`, a persistent tree), so a revision's map is its parent's with
+the changed keys replaced and shares every other node with it.
+
+`CidMap.Of m s`: `m` gives, for every object id, the content id of the object `s` holds there.  Its listing is
+then the entries' ids and content ids in order (`CidMap.toList_of`), which is what the snapshot id and the
+persisted rows are made from.  `cmapFrom` makes the map of a new snapshot from the map of an old one, writing
+only the keys whose object differs (`changedKeys`, decided by pointer first, so a shared object costs nothing).
+-/
+namespace Noema
+open Hash
+
+/-! ## Maps of content ids -/
+
+abbrev CidMap := OMap ContentId
+
+/-- `m` is the content-id map of the snapshot `s`. -/
+def CidMap.Of (m : CidMap) (s : Snapshot) : Prop := ∀ k, m.get? k = (s.get? k).map contentIdOf
+
+namespace OMap
+variable {α : Type}
+
+theorem get?_insert (m : OMap α) (k k' : String) (v : α) :
+    (m.insert k v).get? k' = if k' = k then some v else m.get? k' := by
+  rw [get?_eq_lookup, toList_insert]
+  by_cases h : k' = k
+  · subst h; simp [lookup_insertL_self]
+  · simp only [h, ↓reduceIte]; rw [lookup_insertL_ne _ h, ← get?_eq_lookup]
+
+theorem get?_erase (m : OMap α) (k k' : String) :
+    (m.erase k).get? k' = if k' = k then none else m.get? k' := by
+  rw [get?_eq_lookup, toList_erase]
+  by_cases h : k' = k
+  · subst h; simp [lookup_eraseL_self _ m.sorted]
+  · simp only [h, ↓reduceIte]; rw [lookup_eraseL_ne h, ← get?_eq_lookup]
+
+theorem get?_empty (k : String) : (empty : OMap α).get? k = none := by
+  rw [get?_eq_lookup]; rfl
+
+end OMap
+
+theorem lookup_map_snd {α β : Type} (f : α → β) (k : String) :
+    ∀ l : List (String × α), (l.map fun e => (e.1, f e.2)).lookup k = (l.lookup k).map f
+  | [] => rfl
+  | (k', v) :: rest => by
+    simp only [List.map_cons, List.lookup]
+    split <;> simp_all [lookup_map_snd f k rest]
+
+theorem sortedL_map_snd {α β : Type} (f : α → β) {l : List (String × α)} (h : SortedL l) :
+    SortedL (l.map fun e => (e.1, f e.2)) := by
+  unfold SortedL at h ⊢
+  rw [List.map_map]
+  exact h
+
+/-- The listing of a content-id map of `s`: the entries' ids with their objects' content ids, in order. -/
+theorem CidMap.toList_of {m : CidMap} {s : Snapshot} (h : m.Of s) :
+    m.toList = s.entries.map fun e => (e.1, contentIdOf e.2) := by
+  apply OMap.entries_ext m.sorted (sortedL_map_snd _ s.wf)
+  intro k
+  rw [← OMap.get?_eq_lookup, h k, lookup_map_snd, Snapshot.get?_eq_lookup]
+
+/-- The content ids of a map of `s`, in entry order. -/
+theorem CidMap.cids_of {m : CidMap} {s : Snapshot} (h : m.Of s) :
+    m.toList.map Prod.snd = s.entries.map fun e => contentIdOf e.2 := by
+  rw [CidMap.toList_of h, List.map_map]; rfl
+
+theorem CidMap.of_empty : CidMap.Of OMap.empty Snapshot.empty := by
+  intro k
+  rw [OMap.get?_empty, Snapshot.get?_eq_lookup]
+  rfl
+
+/-- Two maps of the same snapshot are equal. -/
+theorem CidMap.eq_of_of {a b : CidMap} {s : Snapshot} (ha : a.Of s) (hb : b.Of s) : a = b :=
+  OMap.ext_get fun k => by rw [ha k, hb k]
+
+/-! ## The map of a new snapshot from the map of an old one -/
+
+/-- Whether `old` holds the object of entry `e` at its id (pointer equality first). -/
+def sameAt (old : Snapshot) (e : ObjId × SemObject) : Bool :=
+  match old.get? e.1 with
+  | some o => withPtrEq o e.2 (fun _ => decide (o = e.2)) (fun h => by simp [h])
+  | none => false
+
+theorem sameAt_eq {old : Snapshot} {e : ObjId × SemObject} (h : sameAt old e = true) : old.get? e.1 = some e.2 := by
+  unfold sameAt at h
+  split at h
+  · next o ho => simp only [withPtrEq, decide_eq_true_eq] at h; rw [ho, h]
+  · contradiction
+
+/-- The ids at which `new` differs from `old`: entries of `new` that `old` does not hold, then ids of `old`
+that `new` lacks. -/
+def changedKeys (old new : Snapshot) : List ObjId :=
+  (new.entries.filter fun e => !sameAt old e).map Prod.fst ++
+    (old.entries.filter fun e => (new.get? e.1).isNone).map Prod.fst
+
+theorem get?_eq_of_not_changed {old new : Snapshot} {k : ObjId} (h : k ∉ changedKeys old new) :
+    old.get? k = new.get? k := by
+  simp only [changedKeys, List.mem_append, List.mem_map, List.mem_filter, not_or, not_exists, not_and,
+    Bool.not_eq_true'] at h
+  obtain ⟨h1, h2⟩ := h
+  cases hn : new.get? k with
+  | some o =>
+    have hm := Snapshot.mem_of_get? hn
+    by_cases hs : sameAt old (k, o) = true
+    · exact sameAt_eq hs
+    · exact absurd rfl (h1 (k, o) ⟨hm, by simpa using hs⟩)
+  | none =>
+    cases ho : old.get? k with
+    | none => rfl
+    | some o =>
+      have hm := Snapshot.mem_of_get? ho
+      exact absurd rfl (h2 (k, o) ⟨hm, by simp [hn]⟩)
+
+/-- Write the content ids of `new` at `ks` into `m`. -/
+def setCids (new : Snapshot) (m : CidMap) (ks : List ObjId) : CidMap :=
+  ks.foldl (fun m k => match new.get? k with
+    | some o => m.insert k (contentIdOf o)
+    | none => m.erase k) m
+
+theorem get?_setCids (new : Snapshot) (k : ObjId) :
+    ∀ (ks : List ObjId) (m : CidMap),
+      (setCids new m ks).get? k = if k ∈ ks then (new.get? k).map contentIdOf else m.get? k
+  | [], m => by simp [setCids]
+  | k' :: ks, m => by
+    have ih := get?_setCids new k ks
+    simp only [setCids, List.foldl_cons] at ih ⊢
+    rw [ih]
+    by_cases hk : k ∈ ks
+    · simp [hk]
+    · simp only [hk, ↓reduceIte, List.mem_cons, or_false]
+      by_cases he : k = k'
+      · subst he
+        simp only [↓reduceIte]
+        cases hn : new.get? k <;> simp [OMap.get?_insert, OMap.get?_erase]
+      · simp only [he, ↓reduceIte]
+        cases new.get? k' <;> simp [OMap.get?_insert, OMap.get?_erase, he]
+
+/-- The map of `new` from the map of `old`: only the changed ids are written, so the result shares every
+other node with `om`. -/
+def cmapFrom (old : Snapshot) (om : CidMap) (hom : om.Of old) (new : Snapshot) : { m : CidMap // m.Of new } :=
+  ⟨setCids new om (changedKeys old new), fun k => by
+    rw [get?_setCids]
+    split
+    · rfl
+    · next hk => rw [hom k, get?_eq_of_not_changed hk]⟩
+
+/-- The map of a snapshot built from nothing (every key written). -/
+def cmapOf (s : Snapshot) : { m : CidMap // m.Of s } := cmapFrom Snapshot.empty OMap.empty CidMap.of_empty s
+
+end Noema
