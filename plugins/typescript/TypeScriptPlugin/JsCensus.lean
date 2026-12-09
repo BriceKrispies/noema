@@ -515,7 +515,26 @@ def run (t : Tree) : Run :=
           | .ok d => let (n, isHeap) := shapeOf d; some (p.1.node.id, .ok (defId p.1.key, n, if isHeap then 1 else 2))
           | .error e => some (p.1.node.id, .error e.name)
         else none
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty then []
+    -- every piece of module evaluation, with its definition when it was translated (WG-6642)
+    let allPieces : List (Nat × Nat × Nat × Option DefId) :=
+      (tb.classes.toList.flatMap fun cls =>
+        cls.members.filterMap fun m =>
+          if m.isStatic && (m.kind == .field || m.kind == .block) then
+            match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
+            | some (_, .ok _) => some (rank m.node.file, m.node.start, m.node.file, if cls.usable then some (defId m.construct) else none)
+            | _ => some (rank m.node.file, m.node.start, m.node.file, none)
+          else none) ++
+      (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+        if isInitNode p.1.node then
+          match p.2 with
+          | .ok _ => some (rank p.1.node.file, p.1.node.start, p.1.node.file, some (defId p.1.key))
+          | .error _ => some (rank p.1.node.file, p.1.node.start, p.1.node.file, none)
+        else none) ++
+      (cr.filterMap fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
+        match p.2.2 with
+        | .error _ => if cellDs.any (·.1.id == p.1.id) then none else some (rank p.1.file, p.1.start, p.1.file, none)
+        | .ok _ => none)
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty then []
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order)
@@ -534,8 +553,16 @@ def run (t : Tree) : Run :=
         else none
       let sorted := ((staticInits ++ moduleInits).toArray.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1)).toList
       let inits : List DefId := sorted.map (·.2.2)
+      -- a run of a function of module `f` first evaluates the import closure of `f` (WG-6642): `js.mod.eval:<file>`
+      let modEvals : List (DefId × DefDecl) := (List.range t.files.size).filterMap fun i =>
+        let f := i + 1
+        let closure := reachFiles t f
+        let ps := (allPieces.filter fun q => closure.contains q.2.2.1).toArray.qsort
+          (fun a b => a.1 < b.1 || (a.1 == b.1 && a.2.1 < b.2.1))
+        if ps.isEmpty then none
+        else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
       [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
-       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)]
+       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl)] ++ modEvals
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=

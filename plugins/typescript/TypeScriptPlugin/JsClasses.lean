@@ -403,6 +403,20 @@ def startChain (inits : List DefId) : DefDecl :=
   { params := 0, ty := heapTy
     body := (inits.foldl (fun (acc : B) (d : DefId) => resCase (callN d [acc]) fun _ h => h) (refB "js.heap.start0")).run }
 
+/-- The module evaluation a run of a function of a module requires (ECMA-262 16.2.1.5.3): the pieces of the import closure in
+evaluation order, each `none` when it was refused. A refused piece makes the run the runtime refusal
+`js.refused.module-evaluation-refused`; a piece that throws makes the run that throw; otherwise the answer is `undefined`
+and the heap after the pieces. -/
+def evalChain (pieces : List (Option DefId)) : DefDecl :=
+  if pieces.any Option.isNone then
+    { params := 0, ty := resTy, body := (failB resTy "js.refused.module-evaluation-refused").run }
+  else
+    { params := 0, ty := resTy
+      body := ((pieces.filterMap id).foldl (fun (acc : B) (d : DefId) =>
+        resCase acc fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h)
+          (resCase (callN d [h]) fun r h2 => iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB undefB h2)))
+        (resB undefB (refB "js.heap.start0"))).run }
+
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/
 def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl : List (Nat × Except String (DefId × Nat × Nat)) := []) : DefDecl :=
