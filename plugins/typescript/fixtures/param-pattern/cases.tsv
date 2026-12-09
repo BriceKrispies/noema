@@ -1,0 +1,3 @@
+t01	src/pat.ts:doubledPairs	arr:[arr:[str:0061,num:4000000000000000],arr:[str:0062,num:4008000000000000]]
+t02	src/pat.ts:doubledPairs	arr:[]
+t03	src/pat.ts:firstOfEach	arr:[arr:[num:3ff0000000000000,num:4000000000000000],arr:[num:4008000000000000]]

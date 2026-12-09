@@ -2377,6 +2377,25 @@ def restSym (t : Tree) (p : NodeRec) : TM Nat :=
   | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then pure nm.sym else refuse "js.refused.rest-pattern" p.id
   | _ => refuse "js.refused.rest-parameter" p.id
 
+/-- The destructuring parameters of a callback, in order: each binds its pattern from its synthetic symbol (as `prologue`
+does for a function; a callback has no defaults or rest parameter, which are refused by the callers). -/
+def cbPatterns (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+  match ps with
+  | [] => k env
+  | p :: rest => do
+    let t := c.t
+    match (valueKids t p.id).filter (fun x => !x.kind.endsWith "Token" && !isModifierKw x.kind) with
+    | [nm] =>
+      if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then do
+        nullishSource c p p.id
+        bindPattern fuel c env nm (6000000 + p.id) (fun env' => cbPatterns fuel c env' rest k)
+      else cbPatterns fuel c env rest k
+    | _ => refuse "js.refused.parameter-shape" p.id
+  termination_by structural fuel
+
 /-- A callback closure: an arrow function of at most `arity` parameters, as a kernel function over values. -/
 def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM Expr :=
   match fuel with
@@ -2398,6 +2417,10 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
                 match valueKids t p.id with
                 | [nm] =>
                   if nm.kind == "Identifier" && nm.sym != 0 then psyms := psyms ++ [nm.sym]
+                  -- a destructuring parameter: its value is bound to the parameter's synthetic symbol, then the pattern
+                  -- binds its names (`prologue`, as for a function)
+                  else if nm.kind == "ObjectBindingPattern" || nm.kind == "ArrayBindingPattern" then
+                    psyms := psyms ++ [6000000 + p.id]
                   else refuse "js.refused.parameter-shape" p.id
                 | _ => refuse "js.refused.parameter-shape" p.id
               let psyms2 := psyms ++ List.replicate (arity - psyms.length) 0
@@ -2405,15 +2428,16 @@ def callback (fuel : Nat) (c : Ctx) (env : Env) (f : NodeRec) (arity : Nat) : TM
               let c' := { c with pure := true, eff := [], loops := [], catchT := none, retHook := none, isAsync := false, heap := false, gen := false, closers := [], readHeap := c.heap || c.readHeap }
               let saved ← get
               set ({} : Flags)
-              let body ←
+              let bodyK : Env → TM Expr := fun envP =>
                 match kids.find? (·.kind == "Block") with
-                | some b => stmts fuel c' envIn (t.children b.id) (fun _ => pure undefV)
+                | some b => stmts fuel c' envP (t.children b.id) (fun _ => pure undefV)
                 | none =>
                   match (valueKids t f.id).filter (fun k => k.kind != "Parameter" && !k.kind.endsWith "Token" && k.kind != "AsyncKeyword") with
                   | [b] => do
-                    let (be, bsh) ← expr fuel c' envIn b.id
+                    let (be, bsh) ← expr fuel c' envP b.id
                     pure (toVal be bsh)
                   | _ => refuse "js.refused.callback-shape" f.id
+              let body ← cbPatterns fuel c' envIn params bodyK
               let used ← get
               set saved
               if used.throws || used.host || used.heap then refuse "js.refused.callback-effect" f.id
