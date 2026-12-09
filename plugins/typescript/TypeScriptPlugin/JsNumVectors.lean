@@ -23,7 +23,9 @@ def str (s : String) : Expr := .lit (.bytes (JsNum.unitsLE (s.toList.map (fun c 
 /-- The string a kernel outcome holds (UTF-16LE units, all ASCII in these vectors). -/
 def strOf : Outcome → Option String
   | .value (.lit (.bytes b)) =>
-    some (String.ofList ((List.range (b.size / 2)).map fun i => Char.ofNat (b.get! (2 * i)).toNat))
+    let l := b.toList
+    some (String.ofList ((List.range (l.length / 2)).map fun i =>
+      Char.ofNat ((l.getD (2 * i) 0).toNat + 256 * (l.getD (2 * i + 1) 0).toNat)))
   | _ => none
 
 def bitsOf : Outcome → Option UInt64
