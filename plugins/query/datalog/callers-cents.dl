@@ -1,0 +1,15 @@
+% `callers ts-syntax:web/src/format.ts:cents --depth 3` stated as rules: the resolved rows the engine gives,
+% as (level, caller, file, line, callee). plugins/query/examples.sh checks the two agree.
+target("ts-syntax:web/src/format.ts:cents").
+
+% one step towards a callee: a call, or a call through an HTTP endpoint the callee provides
+step(A, B, F, L) :- fact("calls", A, B, _, F, L).
+step(A, B, F, L) :- fact("consumes", A, E, _, F, L), provides(B, E).
+
+% the level a construct is first reached at
+at(T, 0) :- target(T).
+at(A, D) :- at(B, E), E < 3, step(A, B, _, _), D = E + 1.
+first(A, D) :- at(A, _), D = min E : (at(A, E)).
+
+row(D, A, F, L, B) :- first(B, E), E < 3, step(A, B, F, L), D = E + 1.
+? row(D, A, F, L, B).
