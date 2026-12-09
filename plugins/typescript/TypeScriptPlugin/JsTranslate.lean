@@ -2973,7 +2973,9 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
               | some j => jumpTo env j [toVal ee esh] s.id
               | none => finish c env (throwV (toVal ee esh))
             | _ => refuse "js.refused.throw-statement" s.id
-        | "TryStatement" => tryStmt fuel c env s k
+        | "TryStatement" =>
+          if (valueKids t s.id).length == 3 || ((valueKids t s.id).length == 2 && ((valueKids t s.id).getLast?.map (·.kind)) == some "Block") then tryFinally fuel c env s k
+          else tryStmt fuel c env s k
         | kind => refuse (todoOf kind) s.id
   termination_by structural fuel
 
@@ -3373,6 +3375,68 @@ def tryStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
               return .letE jfn (.letE hfn tryE)
           | _ => refuse "js.refused.try-shape" s.id
   termination_by structural fuel
+/-- `try { A } [catch (e) { B }] finally { F }` (ECMA-262 14.15.3). The finally block runs after the try (or catch) block
+completes normally, and after a throw that leaves it: a throw is then propagated again (to the enclosing handler, or out
+of the function). A `return`, `break` or `continue` anywhere in the statement is refused by name: its completion would
+have to pass through the finally block. -/
+def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        if c.pure then refuse "js.refused.callback-effect" s.id
+        else if (descendants t s.id).any (fun d => d.kind == "ReturnStatement" || d.kind == "BreakStatement" || d.kind == "ContinueStatement") then
+          refuse "js.refused.finally-abrupt" s.id
+        else
+          let parts : Option (NodeRec × Option NodeRec × NodeRec) :=
+            match valueKids t s.id with
+            | [tryB, catchC, finB] => if catchC.kind == "CatchClause" then some (tryB, some catchC, finB) else none
+            | [tryB, finB] => if finB.kind == "Block" then some (tryB, none, finB) else none
+            | _ => none
+          match parts with
+          | none => refuse "js.refused.try-shape" s.id
+          | some (tryB, catchC?, finB) =>
+            if tryB.kind != "Block" || finB.kind != "Block" then refuse "js.refused.try-shape" s.id
+            else do
+              let fL := t.children finB.id
+              let tryL := t.children tryB.id
+              let mj := carriedOf env (assignedIn t tryB.id ++ assignedIn t finB.id ++ heapCarry c ++
+                (match catchC? with | some cc => assignedIn t cc.id | none => []))
+              let finSym := 1500000 + s.id
+              let rethrowSym := 1600000 + s.id
+              -- the finally block, then the normal completion
+              let (finFn, finJ) ← mkJoin c env finSym mj [] (fun _ envF => stmts fuel c envF fL k)
+              let envFin : Env := (finSym, Sh.val) :: env
+              -- a throw that reached the finally block is propagated again, after it
+              let (rethFn, rethJ) ← mkJoin c envFin rethrowSym mj [(rethrowSym + 1, Sh.val)] (fun _ envR => do
+                pure ()
+                stmts fuel c envR fL (fun e' => do
+                  let some (pj, _) := lookupVar e' (rethrowSym + 1) | refuse "js.refused.internal-carried" s.id
+                  throwPath c e' (throwV (.var pj)) s.id))
+              let envRj : Env := (rethrowSym, Sh.val) :: envFin
+              let inner : Ctx := { c with catchT := some rethJ }
+              match catchC? with
+              | none =>
+                let tryE ← stmts fuel inner envRj tryL (fun e' => jumpTo e' finJ [] s.id)
+                return .letE finFn (.letE rethFn tryE)
+              | some cc =>
+                let ck := valueKids t cc.id
+                let (eSym, catchB) ← match ck with
+                  | [vd, b] =>
+                    match valueKids t vd.id with
+                    | [nm] => if nm.kind == "Identifier" then pure (nm.sym, b) else refuse "js.refused.catch-pattern" s.id
+                    | _ => refuse "js.refused.catch-pattern" s.id
+                  | [b] => pure ((0 : Nat), b)
+                  | _ => refuse "js.refused.try-shape" s.id
+                let hsym := 2000000 + s.id
+                let catchL := t.children catchB.id
+                let (hfn, hj) ← mkJoin c envRj hsym mj [(eSym, Sh.val)] (fun _ envH =>
+                  stmts fuel inner envH catchL (fun e' => jumpTo e' finJ [] s.id))
+                let envH0 : Env := (hsym, Sh.val) :: envRj
+                let tryE ← stmts fuel { c with catchT := some hj } envH0 tryL (fun e' => jumpTo e' finJ [] s.id)
+                return .letE finFn (.letE rethFn (.letE hfn tryE))
+  termination_by structural fuel
+
 /-- The tests of a `switch`, in source order (ECMA-262 14.12.4): each case expression is strictly equal to the
 discriminant (bound at `dsym`, the head of `env`) or the next is tried; when none is equal, the default clause runs, or
 nothing does. Each answer jumps to the body join of its clause. -/

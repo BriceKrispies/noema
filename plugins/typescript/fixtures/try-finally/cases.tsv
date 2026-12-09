@@ -1,0 +1,5 @@
+t01	src/tryfin.ts:onNormal	num:3ff0000000000000
+t02	src/tryfin.ts:onNormal	num:4008000000000000
+t03	src/tryfin.ts:finallyAfterThrow	big:5
+t04	src/tryfin.ts:caught	big:5
+t05	src/tryfin.ts:catchThrows	big:5
