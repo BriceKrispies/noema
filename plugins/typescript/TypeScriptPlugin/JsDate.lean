@@ -335,6 +335,11 @@ def toUTCStringDef : DefDecl :=
             nameAt "JanFebMarAprMayJunJulAugSepOctNovDec" mo, strLit " ", yt, strLit " ", padB h 2, strLit ":",
             padB mi 2, strLit ":", padB s 2, strLit " GMT"])
 
+/-- `toString()` of a value: the Date text of a Date, else the value's own string form (`js.lib.toStringV`). -/
+def toStringOrDef : DefDecl :=
+  def1 vTy .bytes fun v =>
+    valueCase v [(17, 1, fun fs => call1 "js.date.toString" (fst fs))] (call1 "js.lib.toStringV" v)
+
 /-! ### The definitions -/
 
 /-- Seven binary64 components, as `build7B` takes them. -/
@@ -365,6 +370,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.date.getTimezoneOffset", def1 fTy fTy fun t => iteB (fnanB t) fNaNB (fi 0)),
     ("js.date.toISOString", toISOStringDef),
     ("js.date.toString", toStringDef),
+    ("js.date.toStringOr", toStringOrDef),
     ("js.date.toUTCString", toUTCStringDef) ]
 
 end TypeScriptPlugin.JsDate

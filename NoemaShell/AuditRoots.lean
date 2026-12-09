@@ -127,6 +127,7 @@ import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.JsNumVectors
 import TypeScriptPlugin.JsBitwiseVectors
+import TypeScriptPlugin.JsDateVectors
 import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsCensus
 import TypeScriptPlugin.JsAgree
