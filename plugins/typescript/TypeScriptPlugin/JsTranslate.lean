@@ -1916,15 +1916,13 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
           | "isNaN" => one fun ae ash => do pure (libApp1 "js.lib.isNaN" (← toNum ae ash n.id), .bool)
           | "isFinite" => one fun ae ash => do pure (libApp1 "js.lib.isFinite" (← toNum ae ash n.id), .bool)
           | "parseFloat" => one fun ae ash => do
-            if ash == .str then pure (libApp1 "js.lib.parseFloat" ae, .num)
-            else refuse "js.refused.builtin-parse-float" n.id
+            pure (libApp1 "js.lib.parseFloat" (← asStr ae ash n.id), .num)
           | "parseInt" =>
             -- the decimal form only: `parseInt(s, 10)` (a missing radix reads `0x` prefixes, which is not modelled)
             if let [a, r] := args then
               if r.kind == "NumericLiteral" && ((t.literal? r.id).map unitsStr == some "10") then do
                 let (ae, ash) ← expr fuel c env a.id
-                if ash == .str then pure { e := libApp1 "js.lib.parseIntDec" ae, sh := .num, needsCheck := false }
-                else refuse "js.refused.builtin-parse-int" n.id
+                pure { e := libApp1 "js.lib.parseIntDec" (← asStr ae ash n.id), sh := .num, needsCheck := false }
               else refuse "js.refused.builtin-parse-int" n.id
             else refuse "js.refused.builtin-parse-int" n.id
           | "fetch" =>
@@ -2113,36 +2111,33 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let cb ← callback fuel c env f 1
               done (libApp2 "js.lib.arrFlatMap1" (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
-          | "substring", [a] =>
-            if rsh == .str then do done (libApp3 "js.lib.substring" re (← numArg a) fPosInf) .str
-            else refuse "js.refused.method-substring" n.id
-          | "substring", [a, b] =>
-            if rsh == .str then do done (libApp3 "js.lib.substring" re (← numArg a) (← numArg b)) .str
-            else refuse "js.refused.method-substring" n.id
-          | "indexOf", [p] =>
-            if rsh == .str then do done (ofInt (libApp3 "js.lib.indexFrom" re (← strArg p) (intLit 0))) .num
-            else refuse "js.refused.method-index-of" n.id
-          | "indexOf", [p, x] =>
-            if rsh == .str then do done (ofInt (libApp3 "js.lib.indexOfFrom" re (← strArg p) (← numArg x))) .num
-            else refuse "js.refused.method-index-of" n.id
-          | "charCodeAt", [a] =>
-            if rsh == .str then do done (libApp2 "js.lib.charCodeAt" re (← numArg a)) .num
-            else refuse "js.refused.method-char-code-at" n.id
+          | "substring", [a] => do
+            done (libApp3 "js.lib.substring" (← asStr re rsh o.id) (← numArg a) fPosInf) .str
+          | "substring", [a, b] => do
+            done (libApp3 "js.lib.substring" (← asStr re rsh o.id) (← numArg a) (← numArg b)) .str
+          | "indexOf", [p] => do
+            done (ofInt (libApp3 "js.lib.indexFrom" (← asStr re rsh o.id) (← strArg p) (intLit 0))) .num
+          | "indexOf", [p, x] => do
+            done (ofInt (libApp3 "js.lib.indexOfFrom" (← asStr re rsh o.id) (← strArg p) (← numArg x))) .num
+          | "charCodeAt", [a] => do
+            done (libApp2 "js.lib.charCodeAt" (← asStr re rsh o.id) (← numArg a)) .num
           | "replaceAll", [p, r] =>
-            if rsh != .str || p.kind == "RegularExpressionLiteral" then refuse "js.refused.method-replace-all" n.id
+            if p.kind == "RegularExpressionLiteral" then refuse "js.refused.method-replace-all" n.id
             else if r.kind == "StringLiteral" || r.kind == "NoSubstitutionTemplateLiteral" then do
               let some u := t.literal? r.id | refuse "js.refused.literal-text" r.id
               -- a `$` in the replacement is a replacement pattern (`$&`, `$1`): not modelled
               if u.contains 36 then refuse "js.refused.replace-all-pattern" r.id
-              else done (libApp3 "js.lib.replaceAll" re (← strArg p) (strLitE u)) .str
+              else done (libApp3 "js.lib.replaceAll" (← asStr re rsh o.id) (← strArg p) (strLitE u)) .str
             else refuse "js.refused.replace-all-argument" r.id
           | "toFixed", [a] =>
-            if rsh != .num then refuse "js.refused.method-to-fixed" n.id
+            -- a number receiver; a value receiver must hold a number (`unNum` is a named runtime refusal otherwise)
+            if rsh != .num && rsh != .val then refuse "js.refused.method-to-fixed" n.id
             else
               let digits : Option Nat :=
                 if a.kind == "NumericLiteral" then (t.literal? a.id).map unitsStr |>.bind String.toNat? else none
               if let some f := digits then
-                if f ≤ 20 then done (libApp2 "js.lib.toFixed" re (intLit f)) .str
+                if f ≤ 20 then
+                  done (libApp2 "js.lib.toFixed" (if rsh == .val then libApp1 "js.lib.unNum" re else re) (intLit f)) .str
                 else refuse "js.refused.to-fixed-digits" a.id
               else refuse "js.refused.to-fixed-digits" a.id
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
