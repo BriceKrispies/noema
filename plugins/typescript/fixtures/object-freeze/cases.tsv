@@ -1,0 +1,5 @@
+f01	src/frozen.ts:frozenSum	num:4000000000000000
+f02	src/frozen.ts:frozenSum	num:c008000000000000
+f03	src/frozen.ts:frozenWriteRejected	num:4000000000000000
+f04	src/frozen.ts:frozenMessage	num:4000000000000000
+f05	src/frozen.ts:freezeNumber	num:4008000000000000
