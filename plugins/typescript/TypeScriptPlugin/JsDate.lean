@@ -125,7 +125,8 @@ def build7B (y m d h mi s ms : B) : B :=
 
 /-- The two-digit year mapping of the constructor and `Date.UTC` (21.4.2.1): 0 to 99 is 1900 to 1999. -/
 def yearMapB (y : B) : B :=
-  iteB (fnanB y) fNaNB
+  -- a NaN or infinite year is not mapped (ToIntegerOrInfinity of an infinity is itself, outside 0 to 99): MakeDay gives NaN
+  iteB (bnot (finB y)) y
     (letB (ftoIntB y) fun yi =>
      iteB (band (ile (il 0) yi) (ile yi (il 99))) (fadd (fi 1900) (fofIntB yi)) y)
 
