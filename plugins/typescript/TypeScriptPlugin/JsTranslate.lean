@@ -3882,11 +3882,33 @@ def pushArgs (fuel : Nat) (c : Ctx) (env : Env) (osym : Nat) (rebind : Bool) (ar
               else pushArgs fuel c envB osym rebind rest n k
   termination_by structural fuel
 
+/-- `x.push(a, ...)` where `x` is a variable held in a heap cell (a captured variable that is assigned, a module binding):
+the array is read from the cell, and the answer of `js.heap.pushAny` (the same reference, or the longer array for an array
+held as a value) is written back to the cell. -/
+def pushCellArgs (fuel : Nat) (c : Ctx) (env : Env) (sym : Nat) (args : List NodeRec) (n : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+        match args with
+        | [] => k env
+        | a :: rest =>
+          if c.pure then refuse "js.refused.callback-effect" n.id
+          else
+          effVal fuel c env a.id fun env1 ae => do
+            let r ← slotE env1 sym n.id
+            let hv ← heapVar env1
+            markHeap
+            let oE := libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv
+            checkThenRes c env1 (libApp3 "js.heap.pushAny" oE ae hv) n.id fun envB =>
+              cellWrite c envB sym (.var 0) n.id fun envC => pushCellArgs fuel c envC sym rest n k
+  termination_by structural fuel
+
 def pushStmt (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (o : NodeRec) (args : List NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
+        | some (_, .cell) => pushCellArgs fuel c env o.sym args n k
         | some (_, sh) =>
           if sh != .val then refuse "js.refused.nested-mutation" n.id
           else pushArgs fuel c env o.sym true args n k
