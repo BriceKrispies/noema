@@ -245,3 +245,16 @@ parameter holding a function) is still refused by its name.
 The fixture `plugins/typescript/fixtures/throw-order` records Node's answers for each operand position, the order of two
 throwing operands, the reads of `undefined` and `null`, a method on an undefined receiver, element reads, `reduce` on an
 empty array, and try/catch around them.
+
+## Operators and statements of round 6 (WG-6634)
+
+The bitwise operators `&`, `|`, `^`, `<<`, `>>`, `>>>` and the unary `~` are `js.lib.bitAnd`, `js.lib.bitOr`,
+`js.lib.bitXor`, `js.lib.shl`, `js.lib.sar`, `js.lib.shr` and `js.lib.bitNot` (`TypeScriptPlugin.JsBitwise`): `ToNumber` of
+each operand, then `ToInt32` or `ToUint32` (trunc modulo 2^32; NaN and the infinities give 0), shift counts modulo 32.
+Their `#guard` vectors are in `TypeScriptPlugin.JsBitwiseVectors`.
+
+`==` and `!=` are `js.lib.looseEq` (IsLooselyEqual) on the two values; numbers and strings are compared directly. An
+object against a primitive is `js.refused.object-to-primitive`, and two objects of different kinds are unequal.
+
+`do body while (cnd)` is one run of the body followed by the `while` loop. A `break` or `continue` anywhere in the body is
+still refused (`js.refused.do-statement`): the first run is outside the loop, so a jump in it has no loop to target.
