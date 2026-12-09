@@ -16,6 +16,8 @@ structure Tree where
   kids : Array (Array Nat)
   texts : Std.HashMap Nat JsStr
   syms : Array SymRec
+  /-- The checker types, by index minus one (the type field of a node is the index, `0` for none). -/
+  types : Array TypeRec := #[]
   files : Array FileRec
   /-- The source text of each file (UTF-16 code units), by file index minus one. The export does not record an
   operator that is not a child node (the `-` of a prefix expression), so the translation reads it here. -/
@@ -52,7 +54,7 @@ def Tree.ofDoc (d : Doc) : Tree :=
       | some f => m.insert im.node f
       | none => m
     else m) {}
-  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, files := d.files.toArray, sfOf := sfOf,
+  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
     targetOf := targetOf }
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
@@ -70,6 +72,24 @@ def Tree.fileName (t : Tree) (idx : Nat) : String :=
   match t.files[idx - 1]? with
   | some f => unitsStr f.path
   | none => "?"
+
+/-- The checker's type of a node, if it has one. -/
+def Tree.typeOf? (t : Tree) (n : NodeRec) : Option TypeRec := if n.ty == 0 then none else t.types[n.ty - 1]?
+
+/-- Whether the checker's type of a node may be an object (a reference with identity): an object, intersection,
+type-parameter or non-primitive type, or a union with a member that is not a primitive or a literal. A claim of the
+checker, used only to decide that a function must observe identity through the heap. -/
+def Tree.mayBeObject (t : Tree) (n : NodeRec) : Bool :=
+  match t.typeOf? n with
+  | none => false
+  | some ty =>
+    if ty.flags &&& (524288 ||| 2097152 ||| 262144 ||| 67108864) != 0 then true
+    else if ty.flags &&& 1048576 != 0 then
+      let prims := ["number", "string", "boolean", "true", "false", "null", "undefined", "bigint", "void"]
+      let isPrim (m : String) : Bool :=
+        prims.contains m || m.startsWith "\"" || (!m.isEmpty && (m.front.isDigit || m.front == '-'))
+      ((unitsStr ty.text).splitOn " | ").any fun m => !isPrim m
+    else false
 
 /-- The value of a literal node (its `TEXT` record's value). -/
 def Tree.literal? (t : Tree) (id : Nat) : Option JsStr := t.texts.get? id
