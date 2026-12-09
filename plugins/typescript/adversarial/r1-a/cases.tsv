@@ -1,0 +1,336 @@
+a0000	src/operators.ts:looseEquals	num:3ff0000000000000	str:0031
+a0001	src/operators.ts:looseEquals	undef	null
+a0002	src/operators.ts:looseEquals	num:0000000000000000	str:
+a0003	src/operators.ts:looseEquals	str:0061	num:nan
+a0004	src/operators.ts:looseEquals	bool:1	num:3ff0000000000000
+a0005	src/operators.ts:sameArrayIdentity	arr:[num:3ff0000000000000,num:4000000000000000]	arr:[num:3ff0000000000000,num:4000000000000000]
+a0006	src/operators.ts:sameArrayIdentity	arr:[]	arr:[]
+a0007	src/operators.ts:sameArrayIdentity	arr:[num:3ff0000000000000]	arr:[num:4000000000000000]
+a0008	src/operators.ts:sameArrayIdentity	arr:[num:nan]	arr:[num:nan]
+a0009	src/operators.ts:concatStringNumber	num:4008000000000000
+a0010	src/operators.ts:concatStringNumber	num:3fe0000000000000
+a0011	src/operators.ts:concatStringNumber	num:8000000000000000
+a0012	src/operators.ts:concatStringNumber	num:4340000000000000
+a0013	src/operators.ts:concatStringNumber	num:444b1ae4d6e2ef50
+a0014	src/operators.ts:concatStringNumber	num:nan
+a0015	src/operators.ts:concatStringNumber	num:7ff0000000000000
+a0016	src/operators.ts:concatArray	arr:[num:3ff0000000000000,num:4000000000000000]
+a0017	src/operators.ts:concatArray	arr:[]
+a0018	src/operators.ts:concatArray	arr:[num:3fe0000000000000]
+a0019	src/operators.ts:concatArray	arr:[num:nan]
+a0020	src/operators.ts:dynamicAdd	num:3ff0000000000000	str:0032
+a0021	src/operators.ts:dynamicAdd	null	num:3ff0000000000000
+a0022	src/operators.ts:dynamicAdd	bool:1	bool:1
+a0023	src/operators.ts:dynamicAdd	str:0061	undef
+a0024	src/operators.ts:dynamicAdd	arr:[num:3ff0000000000000]	num:4000000000000000
+a0025	src/operators.ts:remainderSigned	num:401c000000000000	num:4008000000000000
+a0026	src/operators.ts:remainderSigned	num:c01c000000000000	num:4008000000000000
+a0027	src/operators.ts:remainderSigned	num:401e000000000000	num:c000000000000000
+a0028	src/operators.ts:remainderSigned	num:4016000000000000	num:4000000000000000
+a0029	src/operators.ts:remainderSigned	num:8000000000000000	num:3ff0000000000000
+a0030	src/operators.ts:remainderSigned	num:3ff0000000000000	num:0000000000000000
+a0031	src/operators.ts:remainderSigned	num:c01e000000000000	num:4004000000000000
+a0032	src/operators.ts:power	num:4000000000000000	num:4024000000000000
+a0033	src/operators.ts:power	num:0000000000000000	num:0000000000000000
+a0034	src/operators.ts:power	num:c000000000000000	num:4008000000000000
+a0035	src/operators.ts:power	num:4000000000000000	num:3fe0000000000000
+a0036	src/operators.ts:shiftLeft	num:3ff0000000000000	num:403f000000000000
+a0037	src/operators.ts:shiftLeft	num:bff0000000000000	num:3ff0000000000000
+a0038	src/operators.ts:shiftLeft	num:4014000000000000	num:4040800000000000
+a0039	src/operators.ts:shiftLeft	num:3fe0000000000000	num:3ff0000000000000
+a0040	src/operators.ts:unsignedShift	num:0000000000000000
+a0041	src/operators.ts:unsignedShift	num:bff0000000000000
+a0042	src/operators.ts:unsignedShift	num:4004000000000000
+a0043	src/operators.ts:unsignedShift	num:8000000000000000
+a0044	src/operators.ts:bitwiseNot	num:0000000000000000
+a0045	src/operators.ts:bitwiseNot	num:4014000000000000
+a0046	src/operators.ts:bitwiseNot	num:bff0000000000000
+a0047	src/operators.ts:bitwiseNot	num:4004000000000000
+a0048	src/operators.ts:unaryPlusString	str:00340032
+a0049	src/operators.ts:unaryPlusString	str:002000370020
+a0050	src/operators.ts:unaryPlusString	str:
+a0051	src/operators.ts:unaryPlusString	str:0031002e0035
+a0052	src/operators.ts:unaryPlusString	str:0030007800310030
+a0053	src/operators.ts:unaryPlusString	str:006100620063
+a0054	src/operators.ts:postfixIncrement	num:0000000000000000
+a0055	src/operators.ts:postfixIncrement	num:bff0000000000000
+a0056	src/operators.ts:postfixIncrement	num:4004000000000000
+a0057	src/operators.ts:postfixIncrement	num:nan
+a0058	src/operators.ts:nullishAssign	undef
+a0059	src/operators.ts:nullishAssign	num:0000000000000000
+a0060	src/operators.ts:nullishAssign	num:4014000000000000
+a0061	src/operators.ts:nullishAssign	num:nan
+a0062	src/operators.ts:commaOperator	num:3ff0000000000000	num:4000000000000000
+a0063	src/operators.ts:commaOperator	num:0000000000000000	num:0000000000000000
+a0064	src/operators.ts:commaOperator	num:c008000000000000	num:3fe0000000000000
+a0065	src/operators.ts:commaOperator	num:4004000000000000	num:3ff0000000000000
+a0066	src/operators.ts:hasKey	str:0061	rec:{0061=num:3ff0000000000000}
+a0067	src/operators.ts:hasKey	str:0062	rec:{0061=num:3ff0000000000000}
+a0068	src/operators.ts:hasKey	str:0074006f0053007400720069006e0067	rec:{}
+a0069	src/operators.ts:hasKey	str:	rec:{=num:3ff0000000000000}
+a0070	src/operators.ts:isArrayInstance	num:3ff0000000000000
+a0071	src/operators.ts:isArrayInstance	arr:[]
+a0072	src/operators.ts:isArrayInstance	str:0078
+a0073	src/operators.ts:isArrayInstance	undef
+a0074	src/operators.ts:deleteOwnKey	str:0061
+a0075	src/operators.ts:deleteOwnKey	str:0062
+a0076	src/operators.ts:deleteOwnKey	str:007a
+a0077	src/operators.ts:deleteOwnKey	str:
+a0078	src/operators.ts:typeName	undef
+a0079	src/operators.ts:typeName	null
+a0080	src/operators.ts:typeName	num:3ff0000000000000
+a0081	src/operators.ts:typeName	str:0078
+a0082	src/operators.ts:typeName	bool:1
+a0083	src/operators.ts:typeName	arr:[]
+a0084	src/operators.ts:typeName	num:nan
+a0085	src/operators.ts:nullishDefault	undef
+a0086	src/operators.ts:nullishDefault	null
+a0087	src/operators.ts:nullishDefault	str:
+a0088	src/operators.ts:nullishDefault	str:0078
+a0089	src/operators.ts:isNaNBySelfInequality	num:nan
+a0090	src/operators.ts:isNaNBySelfInequality	num:0000000000000000
+a0091	src/operators.ts:isNaNBySelfInequality	num:8000000000000000
+a0092	src/operators.ts:isNaNBySelfInequality	num:3ff8000000000000
+a0093	src/operators.ts:divideByZero	num:3ff0000000000000
+a0094	src/operators.ts:divideByZero	num:bff0000000000000
+a0095	src/operators.ts:divideByZero	num:0000000000000000
+a0096	src/operators.ts:divideByZero	num:nan
+a0097	src/operators.ts:deepOptional	undef
+a0098	src/operators.ts:deepOptional	rec:{}
+a0099	src/operators.ts:deepOptional	rec:{0061=undef}
+a0100	src/operators.ts:deepOptional	rec:{0061=rec:{}}
+a0101	src/operators.ts:deepOptional	rec:{0061=rec:{0062=num:0000000000000000}}
+a0102	src/operators.ts:deepOptional	rec:{0061=rec:{0062=num:4010000000000000}}
+a0103	src/numbers.ts:numberToText	num:0000000000000000
+a0104	src/numbers.ts:numberToText	num:3ff0000000000000
+a0105	src/numbers.ts:numberToText	num:8000000000000000
+a0106	src/numbers.ts:numberToText	num:3fe0000000000000
+a0107	src/numbers.ts:numberToText	num:444b1ae4d6e2ef50
+a0108	src/numbers.ts:numberToText	num:nan
+a0109	src/numbers.ts:numberToText	num:4340000000000000
+a0110	src/numbers.ts:toFixedTwo	num:3ff0147ae147ae14
+a0111	src/numbers.ts:toFixedTwo	num:0000000000000000
+a0112	src/numbers.ts:toFixedTwo	num:bff8000000000000
+a0113	src/numbers.ts:toFixedTwo	num:nan
+a0114	src/numbers.ts:parseIntRadix	str:00300038
+a0115	src/numbers.ts:parseIntRadix	str:00660066
+a0116	src/numbers.ts:parseIntRadix	str:002000200031003200700078
+a0117	src/numbers.ts:parseIntRadix	str:
+a0118	src/numbers.ts:parseFloatText	str:0033002e003500650032
+a0119	src/numbers.ts:parseFloatText	str:00200020002e0035
+a0120	src/numbers.ts:parseFloatText	str:0049006e00660069006e006900740079
+a0121	src/numbers.ts:parseFloatText	str:0031002c0035
+a0122	src/numbers.ts:numberFromText	str:
+a0123	src/numbers.ts:numberFromText	str:00200020003400320020
+a0124	src/numbers.ts:numberFromText	str:0030007800310046
+a0125	src/numbers.ts:numberFromText	str:00310032003300340035003600370038003900300031003200330034003500360037003800390030
+a0126	src/numbers.ts:numberFromText	str:006100620063
+a0127	src/numbers.ts:numberFromText	str:002d0037
+a0128	src/numbers.ts:isSafeInt	num:0000000000000000
+a0129	src/numbers.ts:isSafeInt	num:433fffffffffffff
+a0130	src/numbers.ts:isSafeInt	num:4340000000000000
+a0131	src/numbers.ts:isSafeInt	num:3ff8000000000000
+a0132	src/numbers.ts:epsilon	undef
+a0133	src/numbers.ts:epsilon	num:0000000000000000
+a0134	src/numbers.ts:epsilon	null
+a0135	src/numbers.ts:epsilon	str:0078
+a0136	src/numbers.ts:mathPow	num:0000000000000000
+a0137	src/numbers.ts:mathPow	num:4008000000000000
+a0138	src/numbers.ts:mathPow	num:c000000000000000
+a0139	src/numbers.ts:mathPow	num:3fe0000000000000
+a0140	src/numbers.ts:mathPow	num:nan
+a0141	src/numbers.ts:maxOfArray	arr:[]
+a0142	src/numbers.ts:maxOfArray	arr:[num:3ff0000000000000,num:4014000000000000,num:4008000000000000]
+a0143	src/numbers.ts:maxOfArray	arr:[num:nan,num:4000000000000000]
+a0144	src/numbers.ts:maxOfArray	arr:[num:8000000000000000,num:0000000000000000]
+a0145	src/numbers.ts:floorNegative	num:bfe0000000000000
+a0146	src/numbers.ts:floorNegative	num:bff8000000000000
+a0147	src/numbers.ts:floorNegative	num:4006000000000000
+a0148	src/numbers.ts:floorNegative	num:8000000000000000
+a0149	src/numbers.ts:floorNegative	num:7e37e43c8800759c
+a0150	src/numbers.ts:utf16Length	str:
+a0151	src/numbers.ts:utf16Length	str:0061
+a0152	src/numbers.ts:utf16Length	str:d83dde00
+a0153	src/numbers.ts:utf16Length	str:00e9
+a0154	src/numbers.ts:utf16Length	str:d83d
+a0155	src/numbers.ts:firstCharCode	str:0041
+a0156	src/numbers.ts:firstCharCode	str:
+a0157	src/numbers.ts:firstCharCode	str:d83dde00
+a0158	src/numbers.ts:firstCharCode	str:00e9
+a0159	src/numbers.ts:firstCodePoint	str:0041
+a0160	src/numbers.ts:firstCodePoint	str:
+a0161	src/numbers.ts:firstCodePoint	str:d83dde00
+a0162	src/numbers.ts:firstCodePoint	str:de00
+a0163	src/numbers.ts:fromCode	num:4050400000000000
+a0164	src/numbers.ts:fromCode	num:40eb07a000000000
+a0165	src/numbers.ts:fromCode	num:bff0000000000000
+a0166	src/numbers.ts:fromCode	num:nan
+a0167	src/numbers.ts:literalForms	undef
+a0168	src/numbers.ts:literalForms	num:0000000000000000
+a0169	src/numbers.ts:literalForms	null
+a0170	src/numbers.ts:literalForms	str:
+a0171	src/strings.ts:lessThanStrings	str:0061	str:0062
+a0172	src/strings.ts:lessThanStrings	str:0042	str:0061
+a0173	src/strings.ts:lessThanStrings	str:00e9	str:007a
+a0174	src/strings.ts:lessThanStrings	str:d83dde00	str:ffff
+a0175	src/strings.ts:lessThanStrings	str:	str:
+a0176	src/strings.ts:templateWithFraction	num:4008000000000000
+a0177	src/strings.ts:templateWithFraction	num:3fe0000000000000
+a0178	src/strings.ts:templateWithFraction	num:8000000000000000
+a0179	src/strings.ts:templateWithFraction	num:nan
+a0180	src/strings.ts:templateOfStrings	str:0078	str:0079
+a0181	src/strings.ts:templateOfStrings	str:	str:
+a0182	src/strings.ts:templateOfStrings	str:00e9	str:d83dde00
+a0183	src/strings.ts:templateOfStrings	str:0061002d0062	str:0063
+a0184	src/strings.ts:taggedUser	num:3ff0000000000000
+a0185	src/strings.ts:taggedUser	num:4004000000000000
+a0186	src/strings.ts:taggedUser	num:c008000000000000
+a0187	src/strings.ts:taggedUser	num:0000000000000000
+a0188	src/strings.ts:stringRawNewline	num:3ff0000000000000
+a0189	src/strings.ts:stringRawNewline	num:4000000000000000
+a0190	src/strings.ts:stringRawNewline	num:0000000000000000
+a0191	src/strings.ts:stringRawNewline	num:8000000000000000
+a0192	src/strings.ts:sliceSurrogatePair	str:d83dde000078
+a0193	src/strings.ts:sliceSurrogatePair	str:
+a0194	src/strings.ts:sliceSurrogatePair	str:0061
+a0195	src/strings.ts:sliceSurrogatePair	str:00e9d83dde00
+a0196	src/strings.ts:substringLegacy	str:006100620063
+a0197	src/strings.ts:substringLegacy	str:
+a0198	src/strings.ts:substringLegacy	str:d83dde00
+a0199	src/strings.ts:substringLegacy	str:00780079
+a0200	src/strings.ts:trimStartHost	str:0020002000610020
+a0201	src/strings.ts:trimStartHost	str:
+a0202	src/strings.ts:trimStartHost	str:00a00078
+a0203	src/strings.ts:trimStartHost	str:00790020
+a0204	src/strings.ts:repeatHost	str:00610062	num:4008000000000000
+a0205	src/strings.ts:repeatHost	str:	num:0000000000000000
+a0206	src/strings.ts:repeatHost	str:0078	num:0000000000000000
+a0207	src/strings.ts:repeatHost	str:00e9	num:4000000000000000
+a0208	src/strings.ts:indexOfText	str:006100620063	str:0062
+a0209	src/strings.ts:indexOfText	str:	str:
+a0210	src/strings.ts:indexOfText	str:006100610061	str:00610061
+a0211	src/strings.ts:indexOfText	str:d83dde00	str:de00
+a0212	src/strings.ts:replaceAllText	str:00620061006e0061006e0061
+a0213	src/strings.ts:replaceAllText	str:
+a0214	src/strings.ts:replaceAllText	str:006100610061
+a0215	src/strings.ts:replaceAllText	str:00e9
+a0216	src/strings.ts:orDefaultString	undef
+a0217	src/strings.ts:orDefaultString	str:
+a0218	src/strings.ts:orDefaultString	str:0078
+a0219	src/strings.ts:orDefaultString	str:0030
+a0220	src/strings.ts:ternaryString	str:
+a0221	src/strings.ts:ternaryString	str:0030
+a0222	src/strings.ts:ternaryString	str:0078
+a0223	src/strings.ts:ternaryString	str:00660061006c00730065
+a0224	src/strings.ts:spreadString	str:
+a0225	src/strings.ts:spreadString	str:0061d83dde000062
+a0226	src/strings.ts:spreadString	str:00e9
+a0227	src/strings.ts:spreadString	str:d83d
+a0228	src/statements.ts:doWhileCount	num:0000000000000000
+a0229	src/statements.ts:doWhileCount	num:3ff0000000000000
+a0230	src/statements.ts:doWhileCount	num:4008000000000000
+a0231	src/statements.ts:doWhileCount	num:c000000000000000
+a0232	src/statements.ts:switchFallthrough	num:3ff0000000000000
+a0233	src/statements.ts:switchFallthrough	num:4000000000000000
+a0234	src/statements.ts:switchFallthrough	num:4008000000000000
+a0235	src/statements.ts:switchFallthrough	num:4010000000000000
+a0236	src/statements.ts:switchFallthrough	num:0000000000000000
+a0237	src/statements.ts:switchFallthrough	num:nan
+a0238	src/statements.ts:labelledBreak	num:0000000000000000
+a0239	src/statements.ts:labelledBreak	num:4000000000000000
+a0240	src/statements.ts:labelledBreak	num:4008000000000000
+a0241	src/statements.ts:labelledBreak	num:4010000000000000
+a0242	src/statements.ts:labelledBreak	num:3ff0000000000000
+a0243	src/statements.ts:forInKeys	rec:{}
+a0244	src/statements.ts:forInKeys	rec:{0062=num:3ff0000000000000,0061=num:4000000000000000}
+a0245	src/statements.ts:forInKeys	rec:{0031=num:3ff0000000000000,0030=num:4000000000000000,0078=num:4008000000000000}
+a0246	src/statements.ts:forInKeys	rec:{00e9=num:3ff0000000000000}
+a0247	src/statements.ts:varBinding	num:0000000000000000
+a0248	src/statements.ts:varBinding	num:4014000000000000
+a0249	src/statements.ts:varBinding	num:8000000000000000
+a0250	src/statements.ts:varBinding	num:nan
+a0251	src/statements.ts:closuresOverLoopVariable	num:0000000000000000
+a0252	src/statements.ts:closuresOverLoopVariable	num:3ff0000000000000
+a0253	src/statements.ts:closuresOverLoopVariable	num:4008000000000000
+a0254	src/statements.ts:closuresOverLoopVariable	num:4014000000000000
+a0255	src/statements.ts:mutableCaptureInMap	arr:[]
+a0256	src/statements.ts:mutableCaptureInMap	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+a0257	src/statements.ts:mutableCaptureInMap	arr:[num:3fe0000000000000]
+a0258	src/statements.ts:mutableCaptureInMap	arr:[num:bff0000000000000,num:4024000000000000]
+a0259	src/statements.ts:tryFinallyReturn	num:4014000000000000
+a0260	src/statements.ts:tryFinallyReturn	num:c014000000000000
+a0261	src/statements.ts:tryFinallyReturn	num:0000000000000000
+a0262	src/statements.ts:tryFinallyReturn	num:8000000000000000
+a0263	src/statements.ts:catchWithoutBinding	num:4008000000000000
+a0264	src/statements.ts:catchWithoutBinding	num:c008000000000000
+a0265	src/statements.ts:catchWithoutBinding	num:0000000000000000
+a0266	src/statements.ts:catchWithoutBinding	num:nan
+a0267	src/statements.ts:nestedRethrow	num:0000000000000000
+a0268	src/statements.ts:nestedRethrow	num:3ff0000000000000
+a0269	src/statements.ts:nestedRethrow	num:bff0000000000000
+a0270	src/statements.ts:nestedRethrow	num:nan
+a0271	src/patterns.ts:destructureNestedDefaults	rec:{}
+a0272	src/patterns.ts:destructureNestedDefaults	rec:{0061=num:4014000000000000}
+a0273	src/patterns.ts:destructureNestedDefaults	rec:{0062=rec:{0063=num:401c000000000000}}
+a0274	src/patterns.ts:destructureNestedDefaults	rec:{0061=num:0000000000000000,0062=rec:{}}
+a0275	src/patterns.ts:destructureNestedDefaults	undef
+a0276	src/patterns.ts:objectRest	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}
+a0277	src/patterns.ts:objectRest	rec:{0062=num:4008000000000000,0061=num:4010000000000000}
+a0278	src/patterns.ts:objectRest	rec:{0061=num:bff0000000000000,0062=num:nan}
+a0279	src/patterns.ts:objectRest	rec:{0061=num:0000000000000000,0062=num:0000000000000000}
+a0280	src/patterns.ts:arrayHole	arr:[num:3ff0000000000000,num:4000000000000000]
+a0281	src/patterns.ts:arrayHole	arr:[num:3ff0000000000000]
+a0282	src/patterns.ts:arrayHole	arr:[]
+a0283	src/patterns.ts:arrayHole	arr:[num:4008000000000000,num:4010000000000000,num:4014000000000000]
+a0284	src/patterns.ts:arrayRest	arr:[]
+a0285	src/patterns.ts:arrayRest	arr:[num:3ff0000000000000]
+a0286	src/patterns.ts:arrayRest	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+a0287	src/patterns.ts:arrayRest	arr:[num:3fe0000000000000,num:8000000000000000]
+a0288	src/patterns.ts:defaultParam	undef
+a0289	src/patterns.ts:defaultParam	num:0000000000000000
+a0290	src/patterns.ts:defaultParam	num:bff0000000000000
+a0291	src/patterns.ts:defaultParam	num:nan
+a0292	src/patterns.ts:restParam	undef
+a0293	src/patterns.ts:restParam	num:3ff0000000000000
+a0294	src/patterns.ts:restParam	num:3ff0000000000000	num:4000000000000000
+a0295	src/patterns.ts:restParam	num:3ff0000000000000	num:4000000000000000	num:4008000000000000
+a0296	src/patterns.ts:objectSpreadLiteral	rec:{0061=num:3ff0000000000000}
+a0297	src/patterns.ts:objectSpreadLiteral	rec:{}
+a0298	src/patterns.ts:objectSpreadLiteral	rec:{007a=num:4022000000000000}
+a0299	src/patterns.ts:objectSpreadLiteral	rec:{0061=undef}
+a0300	src/patterns.ts:getterLiteral	num:4000000000000000
+a0301	src/patterns.ts:getterLiteral	num:0000000000000000
+a0302	src/patterns.ts:getterLiteral	num:bff8000000000000
+a0303	src/patterns.ts:getterLiteral	num:nan
+a0304	src/patterns.ts:computedKeyLiteral	str:0061
+a0305	src/patterns.ts:computedKeyLiteral	str:
+a0306	src/patterns.ts:computedKeyLiteral	str:005f005f00700072006f0074006f005f005f
+a0307	src/patterns.ts:computedKeyLiteral	str:00e9
+a0308	src/patterns.ts:methodLiteral	num:0000000000000000
+a0309	src/patterns.ts:methodLiteral	num:4010000000000000
+a0310	src/patterns.ts:methodLiteral	num:c008000000000000
+a0311	src/patterns.ts:methodLiteral	num:nan
+a0312	src/iteration.ts:forOfArray	arr:[]
+a0313	src/iteration.ts:forOfArray	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+a0314	src/iteration.ts:forOfArray	arr:[num:3fe0000000000000,num:8000000000000000]
+a0315	src/iteration.ts:forOfArray	arr:[num:nan,num:3ff0000000000000]
+a0316	src/iteration.ts:forOfString	str:
+a0317	src/iteration.ts:forOfString	str:00610062
+a0318	src/iteration.ts:forOfString	str:d83dde0000e9
+a0319	src/iteration.ts:forOfString	str:d83d0078
+a0320	src/iteration.ts:handWrittenIterator	num:0000000000000000
+a0321	src/iteration.ts:handWrittenIterator	num:4014000000000000
+a0322	src/iteration.ts:handWrittenIterator	num:bff0000000000000
+a0323	src/iteration.ts:handWrittenIterator	num:4004000000000000
+a0324	src/iteration.ts:classIterator	num:0000000000000000
+a0325	src/iteration.ts:classIterator	num:4008000000000000
+a0326	src/iteration.ts:classIterator	num:c000000000000000
+a0327	src/iteration.ts:classIterator	num:3ff4000000000000
+a0328	src/iteration.ts:countUp	num:0000000000000000
+a0329	src/iteration.ts:countUp	num:3ff0000000000000
+a0330	src/iteration.ts:countUp	num:4008000000000000
+a0331	src/iteration.ts:countUp	num:bff0000000000000
+a0332	src/iteration.ts:symbolKey	undef
+a0333	src/iteration.ts:symbolKey	num:0000000000000000
+a0334	src/iteration.ts:symbolKey	null
+a0335	src/iteration.ts:symbolKey	str:0078
