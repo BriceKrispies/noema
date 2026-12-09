@@ -721,6 +721,25 @@ def isHostFn : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(10, 1, fun _ => bTrue)] bFalse
 
 
+/-- `b` to the non-negative integer power `e` (`e` is small: the caller bounds it), by repeated multiplication. -/
+def intPow : DefDecl :=
+  def2 .int .int .int fun b e => iteB (ieq e (il 0)) (il 1) (imul b (call2 "js.lib.intPow" b (isub e (il 1))))
+
+/-- `b ** e` (ECMA-262 6.1.6.1.3, Number::exponentiate) exactly, where the result is determined: `x ** 0` is 1 for every
+`x`; for an integer `b` and an integer `1 <= e <= 60` the result is the integer `b^e`, returned when it lies strictly
+inside the exact integers (`|b^e| < 2^53`). Every other power is the named refusal `js.refused.power-approximated`: the
+specification leaves its precision to the implementation, so only the exact cases are answered. -/
+def powExact : DefDecl :=
+  def2 .f64 .f64 .f64 fun b e =>
+    iteB (fcmpB .eq e fZeroB) fOneB
+      (iteB (band (call1 "js.lib.isInteger" b) (band (call1 "js.lib.isInteger" e)
+            (band (fcmpB .lt fZeroB e) (fcmpB .le e (fl 0x404E000000000000)))))
+        (letB (ftoIntB b) fun bi =>
+          letB (call2 "js.lib.intPow" bi (ftoIntB e)) fun r =>
+            iteB (band (ilt (il (-9007199254740992)) r) (ilt r (il 9007199254740992)))
+              (fofIntB r) (failB .f64 "js.refused.power-approximated"))
+        (failB .f64 "js.refused.power-approximated"))
+
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
@@ -734,7 +753,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.splitUnitsFwdAcc", splitUnitsFwdAcc), ("js.lib.splitUnitsFwd", splitUnitsFwd), ("js.lib.split", strSplit),
     ("js.lib.isWs", isWs), ("js.lib.trimStart", trimStart), ("js.lib.trimEnd", trimEnd), ("js.lib.trim", strTrim),
     ("js.lib.tag", tagDef), ("js.lib.toStr", toStr), ("js.lib.toPrim", toPrim), ("js.lib.plusV", plusV), ("js.lib.seq", seq), ("js.lib.svz", svz),
-    ("js.lib.isNullish", isNullish), ("js.lib.looseEq", looseEq), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
+    ("js.lib.isNullish", isNullish), ("js.lib.looseEq", looseEq), ("js.lib.intPow", intPow), ("js.lib.powExact", powExact), ("js.lib.push", pushDef), ("js.lib.arrIncludes", arrIncludes),
     ("js.lib.arrElems", arrElems), ("js.lib.arrMap1", arrMap1), ("js.lib.arrMap2", arrMap2),
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
