@@ -16,6 +16,8 @@ import TypeScriptPlugin.JsSymbols
 import TypeScriptPlugin.JsIter
 import TypeScriptPlugin.JsClasses
 import TypeScriptPlugin.JsRegex
+import TypeScriptPlugin.JsUri
+import TypeScriptPlugin.JsExotic
 import TypeScriptPlugin.Census
 import Noema.Core.Check
 /-!
@@ -1099,11 +1101,14 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
        match direct with
        | some ce => ce.throws
        | none =>
-         match t.children callee.id with
+         -- the URI functions answer a thrown `URIError` for a malformed string (WG-6642)
+         (callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee && args.length == 1 &&
+           ["encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent"].contains (t.symName callee.sym)) ||
+         (match t.children callee.id with
          | [o, m] =>
            callee.kind == "PropertyAccessExpression" && t.nameOf m == "reduce" && args.length == 1 &&
              (classOfIdent c env o).isNone
-         | _ => false
+         | _ => false)
      | [] => false)
 
 /-- Whether `callEff` refuses a call by construction (its callee is not a method of the program, a listed array method,
@@ -2488,6 +2493,15 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
               else refuse "js.refused.builtin-parse-int" n.id
             else refuse "js.refused.builtin-parse-int" n.id
           | "BigInt" => one fun ae ash => do pure (libApp1 "js.lib.bigFromV" (toVal ae ash), .val)
+          | "encodeURI" | "encodeURIComponent" | "decodeURI" | "decodeURIComponent" =>
+            -- `Encode` / `Decode` of ECMA-262 19.2.6 (`TypeScriptPlugin.JsUri`); a malformed string is a thrown URIError
+            match args with
+            | [a] => do
+              let (ae, ash) ← expr fuel c env a.id
+              markThrows
+              return { e := libApp2 (if name.startsWith "enc" then "js.uri.encode" else "js.uri.decode")
+                         (toStrOf ae ash) (boolLit (name == "encodeURI" || name == "decodeURI")), sh := .val, needsCheck := true }
+            | _ => refuse "js.refused.call-arity" n.id
           | "fetch" =>
             if c.pure then refuse "js.refused.callback-effect" n.id
             else
@@ -5517,7 +5531,7 @@ def fnKey? (t : Tree) (f : NodeRec) : Option String :=
 
 /-- A program over the library and the given definitions. -/
 def program (defs : List (DefId × DefDecl)) : Program :=
-  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
+  let m : Std.HashMap DefId DefDecl := (JsLib.defs ++ JsLibStd.defs ++ JsCompare.defs ++ JsStrings.defs ++ JsArrays.defs ++ JsHeap.defs ++ JsForIn.defs ++ JsJson.defs ++ JsDelete.defs ++ JsCollections.defs ++ JsSymbols.defs ++ JsIter.defs ++ JsClasses.libDefs ++ JsRegex.defs ++ JsUri.defs ++ JsExotic.defs ++ defs).foldl (fun (acc : Std.HashMap DefId DefDecl) (p : DefId × DefDecl) => acc.insert p.1 p.2) {}
   { type? := fun ty => if ty == valueId then some valueDecl else if ty == propId then some propDecl
       else ((JsHeap.types ++ JsRegex.types).find? (·.1 == ty)).map (·.2)
     eff? := fun e => if e == hostEff then some ⟨valueTy, valueTy⟩ else none
@@ -5535,7 +5549,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
-    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs).filter
+    TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
 
