@@ -816,15 +816,17 @@ def needsHeapCollection (c : Ctx) (id : Nat) : Bool :=
       | [] => false
     | "CallExpression" =>
       match c.t.children n.id with
-      | callee :: _ =>
-        callee.kind == "PropertyAccessExpression" &&
+      | callee :: args =>
+        -- a collection handed to a call may be changed by the callee, which needs it on the heap
+        args.any (fun a => (collKind c a).isSome) ||
+        (callee.kind == "PropertyAccessExpression" &&
           (match c.t.children callee.id with
            | [o, m] =>
              match collKind c o with
              | some 4 => true
              | some _ => ["add", "delete", "clear", "forEach", "keys", "values", "entries"].contains (c.t.nameOf m)
              | none => false
-           | _ => false)
+           | _ => false))
       | [] => false
     | _ => false
 
