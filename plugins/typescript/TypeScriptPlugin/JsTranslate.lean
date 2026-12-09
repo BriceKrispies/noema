@@ -1888,8 +1888,12 @@ def exprTop (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
             match valueKids t id with
             | [a] =>
               let r ← exprTop fuel c env a.id
-              if r.heapRes then refuse "js.refused.heap-async" id
               markThrows
+              if r.heapRes then
+                -- the awaited call answers a `js.Res`: the promise's settlement replaces its value, the heap goes on
+                return { e := .case r.e [.con JsHeap.resId [] 0 [libApp1 "js.lib.awaitV" (.var 1), .var 0]], sh := .val,
+                         needsCheck := true, heapRes := true }
+              else
               return { e := libApp1 "js.lib.awaitV" (toVal r.e r.sh), sh := .val, needsCheck := true }
             | _ => refuse "js.refused.await-expression" id
         | "CallExpression" => callExpr fuel c env n
@@ -2613,6 +2617,20 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | e :: _ => effExpr fuel c env e.id dest k
             | [] => refuse "js.refused.empty-wrapper" id
           | "NewExpression" => newEff fuel c env n dest k
+          | "AwaitExpression" =>
+            if !c.isAsync then refuse "js.refused.await-outside-async" id
+            else if c.pure then refuse "js.refused.callback-effect" id
+            else
+              match valueKids t id with
+              | [a] =>
+                let s := 8300000 + id
+                effExpr fuel c env a.id s fun env1 => do
+                  let v ← slotE env1 s id
+                  markThrows
+                  checkThen c env1 (libApp1 "js.lib.awaitV" v) id fun envB => do
+                    let body ← k ((dest, Sh.val) :: envB)
+                    return .letE (.var 0) body
+              | _ => refuse "js.refused.await-expression" id
           | "CallExpression" => callEff fuel c env n dest k
           | "PropertyAccessExpression" => getEff fuel c env n dest k
           | "BinaryExpression" => binEff fuel c env n dest k
@@ -3037,7 +3055,6 @@ def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option Js
   let kids := t.children f.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
   let isAsync := kids.any (·.kind == "AsyncKeyword")
-  if c.heap && isAsync then refuse "js.refused.heap-async" f.id
   let params := kids.filter (·.kind == "Parameter")
   -- A function with no parameters takes one ignored `js.Value` (the agreement passes `undef`); symbol 0 is bound
   -- but no identifier resolves to it (`lookupVar`). A member takes `this` first (an instance member) and has no such
@@ -3061,7 +3078,10 @@ def translateFnBody (c : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option Js
     | some cls => if cls.super?.isNone then fieldInitK (fuelOf c.t) c' envP cls bodyK else bodyK envP
     | none => bodyK envP
   let body ← prologue (fuelOf c.t) c' env params withFields
-  let body := if isAsync then libApp1 "js.lib.finishAsync" body else body
+  let body :=
+    if !isAsync then body
+    else if c.heap then .case body [.con JsHeap.resId [] 0 [libApp1 "js.lib.finishAsync" (.var 1), .var 0]]
+    else libApp1 "js.lib.finishAsync" body
   let domTys : List Ty := (if withThis then [valueTy] else []) ++
     (if params.isEmpty then (if mem.isNone then [valueTy] else [])
       else params.map fun p => if isRestParam t p then .array valueTy else valueTy)
