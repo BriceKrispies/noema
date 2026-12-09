@@ -1,0 +1,79 @@
+import TypeScriptPlugin.JsLib
+import TypeScriptPlugin.JsBuild
+import TypeScriptPlugin.JsLibStd
+import TypeScriptPlugin.JsHeap
+
+/-!
+# `for (k in o)` over the heap (WG-6634d)
+
+ECMA-262 14.7.5.9 `EnumerateObjectProperties`, for an ordinary object: the keys of the object and then of its prototypes,
+in `[[OwnPropertyKeys]]` order, each once; a key is skipped when an object nearer the start of the chain has an own
+property of that name (enumerable or not), and only enumerable keys are visited. Keys are string values.
+
+The keys are computed once, when the loop starts; a property deleted during the loop is not yet skipped (the model has no
+delete through this path, so the snapshot is the whole of it).
+
+`null` and `undefined` enumerate nothing. Any other non-reference value is refused by name.
+-/
+namespace TypeScriptPlugin.JsForIn
+
+open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLibStd TypeScriptPlugin.JsHeap
+
+/-- The own string keys of object `id` in `[[OwnPropertyKeys]]` order, as an array of key values. -/
+def ownKeysArrDef : DefDecl :=
+  def2 .int heapTy (.array vTy) fun id h =>
+    letB (slotsOf (objAt id h)) fun slots =>
+      arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
+        (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
+          caseB s [(2, fun fs =>
+            iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc)])
+
+/-- Whether an object strictly before `cur` on the chain from `id` has an own property `key`. -/
+def shadowedDef : DefDecl :=
+  defN [.int, .int, .bytes, heapTy] .bool (fun
+    | [id, cur, key, h] =>
+      iteB (ieq id cur) bFalse
+        (iteB (ile (il 0) (call3 "js.heap.find" (slotsOf (objAt id h)) key (il 0))) bTrue
+          (refCase (protoOf (objAt id h)) (fun pid => callN "js.forIn.shadowed" [pid, cur, key, h]) bFalse))
+    | _ => failB .bool "js.refused.internal-arity")
+
+/-- The enumerable keys of `cur` from index `i` of its own keys (`keys`), appended to `acc`, skipping those shadowed by an
+object between `origin` and `cur`. -/
+def ownDef : DefDecl :=
+  defN [.int, .int, .array vTy, .int, heapTy, .array vTy] (.array vTy) (fun
+    | [origin, cur, keys, i, h, acc] =>
+      iteB (ile (arrLenB vTy keys) i) acc
+        (letB (arrGetB vTy keys i) fun kv =>
+          letB (valueCase kv [(4, 1, fun f => fst f)] (failB .bytes "js.refused.internal-key")) fun key =>
+            letB (slotsOf (objAt cur h)) fun slots =>
+              letB (call3 "js.heap.find" slots key (il 0)) fun ix =>
+                let next (acc' : B) : B := callN "js.forIn.own" [origin, cur, keys, iadd i (il 1), h, acc']
+                iteB (ilt ix (il 0)) (next acc)
+                  (iteB (band (pdField (slotPd slots ix) 9) (bnot (callN "js.forIn.shadowed" [origin, cur, key, h])))
+                    (next (arrPushB vTy acc (strVB key)))
+                    (next acc)))
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- The enumerable keys of the chain from `cur` upward, appended to `acc`. -/
+def chainDef : DefDecl :=
+  defN [.int, .int, heapTy, .array vTy] (.array vTy) (fun
+    | [origin, cur, h, acc] =>
+      letB (callN "js.forIn.ownKeysArr" [cur, h]) fun keys =>
+        letB (callN "js.forIn.own" [origin, cur, keys, il 0, h, acc]) fun acc2 =>
+          refCase (protoOf (objAt cur h)) (fun pid => callN "js.forIn.chain" [origin, pid, h, acc2]) acc2
+    | _ => failB (.array vTy) "js.refused.internal-arity")
+
+/-- The keys a `for...in` over the value `v` visits, as an array value of strings. -/
+def keysDef : DefDecl :=
+  defN [vTy, heapTy] vTy (fun
+    | [v, h] =>
+      refCase v (fun oid => arrVB (callN "js.forIn.chain" [oid, oid, h, arrEmptyB vTy]))
+        (valueCase v [(0, 0, fun _ => arrVB (arrEmptyB vTy)), (1, 0, fun _ => arrVB (arrEmptyB vTy))]
+          (failB vTy "js.refused.for-in-value"))
+    | _ => failB vTy "js.refused.internal-arity")
+
+def defs : List (DefId × DefDecl) :=
+  [ ("js.forIn.ownKeysArr", ownKeysArrDef), ("js.forIn.shadowed", shadowedDef), ("js.forIn.own", ownDef),
+    ("js.forIn.chain", chainDef), ("js.forIn.keys", keysDef) ]
+
+end TypeScriptPlugin.JsForIn
