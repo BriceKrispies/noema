@@ -64,9 +64,20 @@ def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
   ((t.kids[id - 1]?).getD #[]).toList.filterMap t.node?
 
 def Tree.symName (t : Tree) (sym : Nat) : String :=
+  if sym == 0 then "" else
   match t.syms[sym - 1]? with
   | some s => unitsStr s.name
   | none => ""
+
+/-- The source text of a node. -/
+def Tree.srcText (t : Tree) (n : NodeRec) : String :=
+  match t.srcs[n.file - 1]? with
+  | some src => unitsStr (src.extract n.start n.stop)
+  | none => ""
+
+/-- The name a name node spells: its symbol's name, or its source text when the checker gave it no symbol (a property of
+an index signature, `r.a` on a `Record<string, number>`). -/
+def Tree.nameOf (t : Tree) (n : NodeRec) : String := if n.sym == 0 then t.srcText n else t.symName n.sym
 
 def Tree.fileName (t : Tree) (idx : Nat) : String :=
   match t.files[idx - 1]? with

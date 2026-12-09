@@ -503,7 +503,7 @@ def assignedIn (t : Tree) (id : Nat) : List Nat :=
         if c.kind == "PropertyAccessExpression" then
           match t.children c.id with
           | [o, m] =>
-            if mutators.contains (t.symName m.sym) then (rootIdent t o).map (·.sym) |>.toList else []
+            if mutators.contains (t.nameOf m) then (rootIdent t o).map (·.sym) |>.toList else []
           | _ => []
         else []
       | [] => []
@@ -525,7 +525,7 @@ def mutatedInPlace (t : Tree) (id : Nat) : List NodeRec :=
       | c :: _ =>
         if c.kind == "PropertyAccessExpression" then
           match t.children c.id with
-          | [o, m] => if mutators.contains (t.symName m.sym) then (rootIdent t o).toList else []
+          | [o, m] => if mutators.contains (t.nameOf m) then (rootIdent t o).toList else []
           | _ => []
         else []
       | [] => []
@@ -636,7 +636,7 @@ def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInf
 /-- The property key of the name of a member access: the name, or a private name qualified by its declaring class. -/
 def memberKey? (c : Ctx) (m : NodeRec) : Option String :=
   if m.kind == "PrivateIdentifier" then JsClasses.privateKey c.t c.cls m.id (JsClasses.srcText c.t m)
-  else if m.kind == "Identifier" then some (c.t.symName m.sym)
+  else if m.kind == "Identifier" then some (c.t.nameOf m)
   else none
 
 def keyOfName (c : Ctx) (m : NodeRec) : TM String :=
@@ -1475,7 +1475,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
-        let name := t.symName m.sym
+        let name := t.nameOf m
         let done (e : Expr) (sh : Sh) : TM CallRes := pure { e := e, sh := sh, needsCheck := false }
         let numArg (a : NodeRec) : TM Expr := do
           let (ae, ash) ← expr fuel c env a.id
@@ -2020,12 +2020,12 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
               else if l.kind == "PropertyAccessExpression" && op.kind == "EqualsToken" then
                 match t.children l.id with
                 | [o, m] =>
-                  if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.symName m.sym) then
+                  if o.kind == "Identifier" && (lookupVar env o.sym).isSome && !protoNames.contains (t.nameOf m) then
                     let some (oi, osh) := lookupVar env o.sym | refuse "js.refused.property-write" e.id
                     if osh != .val then refuse "js.refused.property-write" e.id
                     else
                       let (re, rsh) ← expr fuel c env r.id
-                      let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.symName m.sym))) (toVal re rsh)
+                      let ne := libApp3 "js.lib.setProp" (.var oi) (strLitE (asciiUnits (t.nameOf m))) (toVal re rsh)
                       return .letE ne (← k ((o.sym, Sh.val) :: env))
                   else refuse "js.refused.property-write" e.id
                 | _ => refuse "js.refused.property-write" e.id
@@ -2053,13 +2053,13 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
           -- `x.push(a, ...)`
           match valueKids t e.id with
           | callee :: args =>
-            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.symName m.sym == "push" | _ => false)
+            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.nameOf m == "push" | _ => false)
             if callee.kind == "SuperKeyword" then superCallStmt fuel c env e args k
             else if c.heap && isPush then
               match t.children callee.id with
               | [o, _] => pushStmt fuel c env e o args k
               | _ => refuse "js.refused.nested-mutation" e.id
-            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.symName m.sym == "push" | _ => false) then
+            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.nameOf m == "push" | _ => false) then
               match t.children callee.id with
               | [o, _] =>
                 match (if o.kind == "Identifier" then lookupVar env o.sym else none) with

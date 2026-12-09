@@ -118,7 +118,7 @@ def memberName (t : Tree) (cls : NodeRec) (m : NodeRec) : Option String :=
   match (t.children m.id).find? fun k =>
       k.kind == "Identifier" || k.kind == "StringLiteral" || k.kind == "PrivateIdentifier" with
   | some nm =>
-    if nm.kind == "Identifier" then some (t.symName nm.sym)
+    if nm.kind == "Identifier" then some (t.nameOf nm)
     else if nm.kind == "StringLiteral" then (t.literal? nm.id).map unitsStr
     else some (srcText t nm ++ "@" ++ toString cls.id)
   | none => none
