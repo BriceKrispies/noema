@@ -1,0 +1,14 @@
+t01	src/hoist.ts:readBefore	num:3ff0000000000000
+t02	src/hoist.ts:readBefore	num:4000000000000000
+t03	src/hoist.ts:varInLoop	num:0000000000000000
+t04	src/hoist.ts:varInLoop	num:4008000000000000
+t05	src/hoist.ts:redeclared	num:4014000000000000
+t06	src/hoist.ts:inBlock	num:4000000000000000
+t07	src/hoist.ts:inBlock	num:0000000000000000
+t08	src/hoist.ts:spreadInto	arr:[]
+t09	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000]
+t10	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000,num:4000000000000000]
+t11	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000]
+t12	src/hoist.ts:spreadInto	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
+t13	src/hoist.ts:arraySpread	arr:[]
+t14	src/hoist.ts:arraySpread	arr:[num:3ff0000000000000,num:4000000000000000]
