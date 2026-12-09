@@ -1807,9 +1807,11 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             done (libApp3 "js.lib.padStart" rs (← numArg a) (← strArg f)) .str
           | "slice", [a] =>
             if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) fPosInf) .str
+            else if rsh == .val then do done (libApp3 "js.lib.sliceV" re (← numArg a) fPosInf) .val
             else refuse "js.refused.slice-receiver" n.id
           | "slice", [a, b] =>
             if rsh == .str then do done (libApp3 "js.lib.slice" re (← numArg a) (← numArg b)) .str
+            else if rsh == .val then do done (libApp3 "js.lib.sliceV" re (← numArg a) (← numArg b)) .val
             else refuse "js.refused.slice-receiver" n.id
           | "startsWith", [a] => do done (libApp2 "js.lib.startsWith" (← asStr re rsh o.id) (← strArg a)) .bool
           | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
@@ -1819,7 +1821,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               if rx.groups > 0 then refuse "js.refused.regexp-split-captures" a.id
               else do
                 let s ← asStr re rsh o.id
-                done (libAppN "js.regex.split" [s, rx.node.encode]) .val
+                done (libAppN "js.lib.regex.split" [s, rx.node.encode]) .val
             else do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
           | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
           | "trimStart", [] => do done (libApp1 "js.lib.trimStartStr" (← asStr re rsh o.id)) .str
@@ -1859,7 +1861,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "reduce", [f] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let cb ← callback fuel c env f 2
-              done (libApp2 "js.lib.arrReduce1" (toVal re rsh) cb) .val
+              -- on an empty array the call throws a TypeError (a thrown completion): the statement that holds it checks
+              markThrows
+              return { e := libApp2 "js.lib.arrReduce1" (toVal re rsh) cb, sh := .val, needsCheck := true }
             else refuse "js.refused.function-value" f.id
           | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
           | "flatMap", [f] =>
@@ -3323,3 +3327,33 @@ end TypeScriptPlugin.JsTranslate
     TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
 
+
+-- Every regex method mapping is well-typed (WG-6632). The call sites in `expr` emit these kernel definitions with these
+-- arguments; the round-4 split mapping called the engine's array-valued `js.regex.split` where a `js.Value` is declared,
+-- which the translator then refused as ill-typed at every call site. A mapping whose sample call does not have the
+-- result type it is declared to have fails the build here.
+namespace TypeScriptPlugin.JsTranslate
+
+open Noema TypeScriptPlugin.JsLib
+
+/-- One sample call of each regex method mapping, with the type it must have. -/
+def regexSamples : List (String × Expr × Ty) :=
+  let s := strLitE (asciiUnits ",")
+  let node := match JsRegex.parseLiteral [47, 44, 47] with
+    | .ok r => r.node.encode
+    | .error _ => .lit (.bool false)
+  let flag := boolLit false
+  [ ("test", libAppN "js.regex.test" [s, node, flag], .bool),
+    ("search", libAppN "js.regex.search" [s, node, flag], .int),
+    ("replaceTpl", libAppN "js.regex.replaceTpl" [s, node, flag, flag, JsRegex.encodeTemplate []], .bytes),
+    ("replaceFn", libAppN "js.regex.replaceFn" [s, node, flag, flag,
+      (JsBuild.fnB JsLib.valueTy [] JsLib.valueTy fun x _ => x).run], .bytes),
+    ("matchAll", libAppN "js.regex.matchAll" [s, node, flag], JsLib.valueTy),
+    ("split", libAppN "js.lib.regex.split" [s, node], JsLib.valueTy) ]
+
+end TypeScriptPlugin.JsTranslate
+
+#guard TypeScriptPlugin.JsTranslate.regexSamples.all fun p =>
+  match Noema.Check.infer (TypeScriptPlugin.JsTranslate.program []) [] [] p.2.1 with
+  | .ok τ => Noema.Ty.beq τ p.2.2
+  | .error _ => false
