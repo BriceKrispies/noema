@@ -309,12 +309,20 @@ def renderH (objs : Array Value) (ei : Nat) : Nat → Value → String
 
 /-- The result of a call that threads the heap: the value read through the final heap. -/
 def renderResultH (objs : Array Value) (ei : Nat) (v : Value) : String :=
-  let s := match v with
-    | .con _ 9 [.con _ 8 [.lit (.bytes n), .lit (.bytes m)]] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
-    | .con _ 9 [x] =>
+  -- a thrown payload: an error as `name:message` (a heap error by its chain), another value as `value:<value>`
+  let thrown (x : Value) : String :=
+    match x with
+    | .con _ 8 [.lit (.bytes n), .lit (.bytes m)] => "throw:" ++ hexBytes n ++ ":" ++ hexBytes m
+    | _ =>
       match errParts objs ei x with
       | some (n, m) => "throw:" ++ n ++ ":" ++ m
       | none => "throw:value:" ++ renderH objs ei 1000 x
+  let s := match v with
+    | .con _ 9 [x] => thrown x
+    -- the result of an async function (or a function that returns a promise) is awaited by the driver: its value, or the
+    -- rejection as a thrown completion (WG-6640)
+    | .con _ 11 [x] => renderH objs ei 1000 x
+    | .con _ 12 [x] => thrown x
     | _ => renderH objs ei 1000 v
   -- an accessor inside the result is refused as a whole
   if (s.splitOn "fail:js.refused.accessor-value").length > 1 then "fail:js.refused.accessor-value" else s
