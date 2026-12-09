@@ -27,6 +27,8 @@ structure Tree where
   /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
   module reference to a file outside the project (a package, a library file) has no entry. -/
   targetOf : Std.HashMap Nat Nat := {}
+  /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
+  origins : Std.HashMap Nat String := {}
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -54,8 +56,9 @@ def Tree.ofDoc (d : Doc) : Tree :=
       | some f => m.insert im.node f
       | none => m
     else m) {}
+  let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf }
+    targetOf := targetOf, origins := origins }
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
 
