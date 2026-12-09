@@ -66,6 +66,7 @@ def strVB (b : B) : B := conB valueId 4 [b]
 def arrVB (b : B) : B := conB valueId 5 [b]
 def recVB (b : B) : B := conB valueId 6 [b]
 def setVB (b : B) : B := conB valueId 7 [b]
+def refVB (b : B) : B := conB valueId 13 [b]
 def propB (k v : B) : B := conB propId 0 [k, v]
 
 /-- The first field of an alternative (total: the unreachable empty case is a named refusal). -/
@@ -92,12 +93,12 @@ def unitStr (u : B) : B :=
 /-- A `case` on a value that gives `dflt` for every constructor but the listed ones. `alts` maps a constructor number to
 its field count and body; the listed bodies take the fields. -/
 def valueCase (scrut : B) (alts : List (Nat × Nat × (List B → B))) (dflt : B) : B :=
-  caseB scrut ((List.range 13).map fun k =>
+  caseB scrut ((List.range 14).map fun k =>
     match alts.find? (·.1 == k) with
     | some (_, n, f) => (n, f)
     | none =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => dflt))
@@ -317,9 +318,9 @@ def strTrim : DefDecl :=
 /-- The constructor number of a value. -/
 def tagDef : DefDecl :=
   def1 vTy .int fun v =>
-    caseB v ((List.range 13).map fun k =>
+    caseB v ((List.range 14).map fun k =>
       let n := match k with
-        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 => 1
+        | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 10 | 11 | 12 | 13 => 1
         | 8 => 2
         | _ => 0
       (n, fun _ => il (Int.ofNat k)))
@@ -368,7 +369,8 @@ def plusV : DefDecl :=
         (numVB (fadd (call1 "js.lib.toNumber" a) (call1 "js.lib.toNumber" b)))
         (failB vTy "js.refused.object-to-primitive"))
 
-/-- Strict equality `===`. Objects have no identity in the model, so two objects are a named refusal. -/
+/-- Strict equality `===`. Two references are equal when they are the same heap object; two objects held as values have no
+identity in the model, so comparing them is a named refusal. -/
 def seq : DefDecl :=
   def2 vTy vTy .bool fun a b =>
     letB (call1 "js.lib.tag" a) fun ta =>
@@ -380,7 +382,8 @@ def seq : DefDecl :=
               (1, 0, fun _ => bTrue),
               (2, 1, fun f => valueCase b [(2, 1, fun g => primB .boolEq [(fst f), (fst g)])] bFalse),
               (3, 1, fun f => valueCase b [(3, 1, fun g => fcmpB .eq (fst f) (fst g))] bFalse),
-              (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse) ]
+              (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse),
+              (13, 1, fun f => valueCase b [(13, 1, fun g => ieq (fst f) (fst g))] bFalse) ]
             (failB .bool "js.refused.object-identity"))
 
 /-- `SameValueZero`: as `===`, and NaN equals NaN. -/
@@ -500,7 +503,8 @@ def getProp : DefDecl :=
         (7, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "size")) (numVB (fofIntB (arrLenB vTy (fst fs))))
           (failB vTy "js.refused.set-property")),
         (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB (fst fs))
-          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB ((snd fs))) undefB)) ]
+          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB ((snd fs))) undefB)),
+        (13, 1, fun _ => failB vTy "js.refused.object-property-without-heap") ]
       (failB vTy "js.refused.property-of-nullish")
 
 /-- `ToPropertyKey` of a value, as a string (a number must be on the exact domain of `numToStr`). -/
