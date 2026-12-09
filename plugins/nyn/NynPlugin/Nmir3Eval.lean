@@ -21,6 +21,10 @@ def kernelProgram (defs : Std.HashMap DefId DefDecl) : Program :=
     eff? := fun e => if e == effHost then some hostDecl else none
     def? := defs.get? }
 
+/-- The same program with fresh frames filled with `fill` (see `pushDef`). -/
+def kernelProgramFill (defs : Std.HashMap DefId DefDecl) (fill : UInt8) : Program :=
+  kernelProgram (defs.insert pushId (pushDefFill fill))
+
 /-- Every definition of a translation: the runtime and each translated function. -/
 def defsOf (p : Prog) : Std.HashMap DefId DefDecl :=
   let rt : Std.HashMap DefId DefDecl := runtimeDefs.foldl (fun m (k, v) => m.insert k v) {}
