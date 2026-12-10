@@ -149,6 +149,7 @@ The writer turns the store back into source files.
   or incrementally, and the derived levels are compared before and after through a behaviour fingerprint (next).
 * **One writer per language.** The L0 printer is shared (it prints trees); pretty-printing a new node is per
   language, and a language without it can only take edits that reuse existing spans.
+* **Writing into another language** is `docs/design/writers-and-translation.md`.
 
 ## Behaviour fingerprint
 
