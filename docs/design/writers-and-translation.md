@@ -9,13 +9,15 @@ subset of each language, without writing a whole writer per language pair.
 
 `docs/VISION.md` already puts the meeting point in place: every unit is held at three layers, and queries and changes
 that cross languages happen at layer 3 ("Three layers of representation"). Translation is then ingest in language A
-down to layer 3, followed by a lowering of layer 3 into language B. N languages need N ingestors and N lowerings, not
-N x N translators. This note fixes what a writer is made of, which parts are shared, what each target promises, and
-where translation stops being exact.
+down to layer 3, followed by a lowering of layer 3 into language B. For the kernel lowering, and for library model
+bodies lowered generically, N languages need N ingestors and N lowerings, not N x N translators. Idiomatic library
+binding does not share that saving: binding each source language's library models to each target's own libraries is
+a cost per (source, target) pair, N x M ("Anatomy of a writer"). This note fixes what a writer is made of, which parts
+are shared, what each target promises, and where translation stops being exact.
 
-Two naming schemes meet here. VISION's layers 1 to 3 are the stored representations (lossless syntax, the language's
-dialect, the shared kernel). `docs/design/multi-level-ir.md` refines them into L0 to L5, where L3 to L5 are derived
-views (behaviour, system, spec). This note says "layer" for VISION's and "L" for the refinement.
+Naming: this note uses VISION's layer numbers. `docs/design/multi-level-ir.md` numbers the same three layers from
+zero (L0 syntax = layer 1, L1 dialect = layer 2, L2 kernel = layer 3) and has no level above them; the behaviour,
+system and spec views it describes are derived queries over the layers, not layers.
 
 ## Today
 
@@ -39,30 +41,35 @@ A writer has three parts. Only the first is shared in full.
 |---|---|---|---|
 | printing a syntax tree to text | one generic printer over the layer-1 object model; one style table per language | prints any `syn.Node` tree. Nodes taken from an ingested file keep their `Gap`s and print byte for byte; freshly built nodes get their layout (indentation, spacing, line breaks, blank lines between items) from the language's style table, which is data, not code | small; the round trip already exists |
 | lowering layer 3 to the target's layer 2 and 1 | per target | turns kernel definitions (functions, algebraic types, `case`, closures, fixed-width arithmetic, `perform`) into target syntax trees | the real backend |
-| library mapping | per target, shared by every program | maps kernel-level library models (strings, collections, dates, I/O, numbers to text) to the target's standard library or to an emitted shim | the largest practical cost |
+| library mapping | per target for generic lowering; per (source, target) for idiomatic binding; shared by every program | maps kernel-level library models (strings, collections, dates, I/O, numbers to text) to the target's standard library or to an emitted shim | the largest practical cost |
 
 The printer extension is the only new shared piece. A style table holds, per node kind: the separator before and after
 each child, whether a child starts a new line, the indentation step, and where blank lines go. Ingested code that a
 lowering leaves untouched keeps its original spans, as in `multi-level-ir.md` ("print only what changed").
 
 Library mapping is the cost that decides practicality. VISION's library models ("How an ingestor is built", step 5)
-are written once per source language; a writer needs the reverse for each target: each model function bound to a
-target expression, with agreement evidence. The JavaScript models in `plugins/typescript` show the scale: dates,
-number formatting and regular expressions each took a file of their own on the ingest side.
+are written once per source language as kernel definitions. Lowering their bodies like any other kernel code works
+for every target at no extra cost, but gives non-idiomatic output (a hand-rolled date library instead of the
+target's). Idiomatic output binds each model function to a target expression, with agreement evidence, and that is
+per source language's models and per target: N x M. The JavaScript models in `plugins/typescript` show the scale:
+dates, number formatting and regular expressions each took a file of their own on the ingest side.
 
 ## Lowerings as rules
 
 A lowering is the inverse of `docs/design/extractors-as-rules.md`. An extractor matches a syntax pattern with a guard
-and derives a fact; a lowering rule matches a layer-3 term with a guard and gives a target syntax template.
+and derives a fact; a lowering rule matches a layer-3 term with a guard and gives a target syntax template. Lowering
+rules need compound terms, so they are written in tier 2 of `multi-level-ir.md` (the IR language), not in today's
+Datalog, which has only variables, strings and numbers as terms.
 
 ```
-% a two-way case on a Boolean-like algebraic type lowers to if/else
-lower(case(S, [alt(K1, [], A), alt(K2, [], B)]), T, if_else(S', A', B')) :-
-  bool_like(T, K1, K2), lower(S, T, S'), lower(A, T, A'), lower(B, T, B').
+% tier 2 (IR language): a two-way case on a Boolean-like algebraic type lowers to if/else
+lower(case(S, [alt(K1, [], A), alt(K2, [], B)]), T, if_else(S1, A1, B1)) :-
+  bool_like(T, K1, K2), lower(S, T, S1), lower(A, T, A1), lower(B, T, B1).
 ```
 
-Rules are held in the store as objects and versioned like extractor rule files. Each rule is checked once, not per
-program (below).
+Rules are held in the store as objects and versioned like extractor rule files. Unlike extractor rules they decide
+what shipped code means, so each new or changed lowering rule is proposed to the owner with its evidence before it is
+adopted (`multi-level-ir.md`, "Self-hosting"). Each rule is checked once, not per program (below).
 
 Language families share rule sets, with overrides per member:
 
@@ -86,20 +93,22 @@ What still needs code, because rules cannot do it cheaply or correctly:
 ## Target contracts and the guaranteed subset
 
 Each target declares the fragment of layer 3 it supports (WG-6288's contract, per target). Every lowering rule is
-proved or tested once; anything outside the fragment is a named refusal with its location, never an approximation
-(VISION, "Rules that follow": refuse rather than approximate). A translated module is accepted only when every
-definition it reaches is inside the fragment.
+tested once; anything outside the fragment is a named refusal with its location, never an approximation (VISION,
+"Rules that follow": refuse rather than approximate). A translated module is accepted only when every definition it
+reaches is inside the fragment.
 
-The fragment comes in three tiers.
+The fragment comes in two tiers of translation, and a third thing that is not translation.
 
 | Tier | Covers | How it is reproduced | Evidence |
 |---|---|---|---|
-| 1. proven | pure computation: business rules, validation, parsers, state machines, data transforms; algebraic data; closures; fixed-width integers with stated overflow; byte and UTF-8 strings | lowering rules alone, idiomatic output | a proof per rule where the kernel semantics allow, plus per-function agreement |
-| 2. faithful via shims | features where languages disagree: 64-bit integers in JavaScript (`bigint` with `BigInt.asIntN`, as `c-emitter.md` 4.3 maps them), UTF-8 semantics on UTF-16 platforms, the source's exception model, ordered maps where iteration order is observed | a small runtime emitted with the program, once per target, plus rules that call it | agreement evidence for each shim; same behaviour, less idiomatic |
-| 3. system level | framework-shaped code: HTTP servers, UI components, ORMs, queues | no counterpart in the target; raised to L4 (`multi-level-ir.md`, "The levels") and regenerated with the target's framework | behaviour fingerprint plus replay (`multi-level-ir.md`, "Behaviour fingerprint"); evidence, not proof |
+| 1. rule-checked | pure computation: business rules, validation, parsers, state machines, data transforms; algebraic data; closures. Fixed-width integers with stated overflow and UTF-8 strings only for targets whose native semantics match (Rust, C), not for TypeScript or JavaScript | lowering rules alone, idiomatic output | per-rule tests plus per-function agreement; no proofs today (below) |
+| 2. faithful via shims | features where languages disagree: fixed-width integers in JavaScript (`bigint` with `BigInt.asIntN`, as `c-emitter.md` 4.3 maps 64-bit ones), UTF-8 semantics on UTF-16 platforms, the source's exception model, ordered maps where iteration order is observed | a small runtime emitted with the program, once per target, plus rules that call it | agreement evidence for each shim; same behaviour, less idiomatic |
+| 3. regeneration, not translation | framework-shaped code: HTTP servers, UI components, ORMs, queues | new software generated from the system and spec views (`multi-level-ir.md`, "Derived views") with the target's framework | behaviour fingerprint plus replay (`multi-level-ir.md`, "Behaviour fingerprint"); evidence, not proof |
 
-Tier 1 is the guarantee. Tier 2 widens it at the cost of idiom. Tier 3 is regeneration, not translation, and is
-stated as such in every report.
+Tier 1 is the guarantee. Tier 2 widens it at the cost of idiom. Tier 3 is outside VISION's fidelity claim: it does
+not reproduce the source's meaning, so "never close enough" and "positions are behaviour" are not claimed to hold
+for it. It is judged only by fingerprint and replay, and it is owned by the spec work, not by the writers. No output
+of tier 3 may be presented as a translation of the original; reports name it as regenerated software.
 
 ## Effects at the host boundary
 
@@ -128,18 +137,15 @@ information the source never stated.
 | numerics | fixed-width integers to a language that has them | JavaScript `number` to fixed-width integers or decimals | exact only with shims, or where a proven value range shows the target type holds every value |
 | concurrency and memory models | none safe in general | threads to an event loop, async ordering, atomics | outside the guaranteed subset initially; VISION's determinism law counts unrecorded interleavings as not reconstructable |
 | dynamic features | none | `eval`, reflection, monkey-patching, runtime code loading | named refusals; the ingest side already refuses most of them |
-| floating point | same IEEE format, no contraction on both sides | rounding mode, NaN payloads, fused multiply-add, x87 extended precision, `Math.fround` on every binary32 step | provable only if the IEEE semantics are pinned in layer 3 and the writer emits them explicitly (no contraction, explicit rounding, as `c-emitter.md` does with `-ffp-contract=off`) |
+| floating point | same IEEE format, no contraction on both sides | rounding mode, NaN payloads, fused multiply-add, x87 extended precision, `Math.fround` on every binary32 step | exact only if the IEEE semantics are pinned in layer 3 and the writer emits them explicitly (no contraction, explicit rounding, as `c-emitter.md` does with `-ffp-contract=off`) |
 | source positions as behaviour | none | stack traces, assertion messages, line macros | see below |
 
 **Source positions.** VISION counts source positions as behaviour ("Canonical form only where proven; positions are
-behaviour"). A translated program has its own lines, so any output that shows a position would change. Two options,
-chosen per program:
-
-* the default: a definition whose behaviour reads a position (a line macro, an assertion message with a location,
-  a stack trace a test checks) is refused for translation;
-* where the observation is a printed position only, the writer emits a position map with the program and the shim
-  that formats positions reports the source position through it. Native stack traces of the target are then not
-  claimed to match, and the report says so.
+behaviour"). A translated program has its own lines, so any output that shows a position would change. A translation
+whose observable positions (stack traces, line numbers, assertion messages with a location, line macros) would differ
+from the source's is a named refusal, unless a position map makes them identical: the writer emits the map with the
+program, and every place the target can show a position, its native stack traces included, reports the source
+position through it. Where the target gives no hook to rewrite a position it shows, the definition is refused.
 
 ## Evidence
 
@@ -149,11 +155,13 @@ chosen per program:
   definitions. The target's own toolchain compiles B; it is pinned as a tool object, as gcc is for C.
 * **Inputs.** The source's own tests where they exist, generated cases at the boundaries the rules care about
   (overflow, empty collections, non-ASCII text), and recorded host traces for effectful code.
-* **Proofs per lowering rule** where the kernel semantics of both sides allow it: a rule is shown to preserve the
-  meaning of its layer-3 pattern, once, in the way `Noema/Rewrite/Rules.lean` carries a soundness theorem per
-  rewrite. A rule whose target semantics are not modelled in the kernel is tested, and its evidence class says so.
+* **No proofs per lowering rule yet.** Noema has no formal semantics of any target language. The proofs it has
+  (`Noema/Rewrite/Rules.lean`, `registry_sound`) are kernel to kernel: they show a rewrite preserves the meaning of
+  kernel terms, and say nothing about TypeScript or Rust. So a lowering rule's evidence is its tests plus per-function
+  agreement, and its evidence class says so. A proof per rule becomes possible only where a target's semantics is
+  added to noema later.
 * **What a report carries.** Per translated module: the tier of each definition, the rules and shims used, the
-  refusals with locations, and the agreement counts. A tier-3 part is reported as regenerated.
+  refusals with locations, and the agreement counts. Tier-3 output is not part of a translation report.
 
 ## Build order
 
@@ -162,15 +170,15 @@ chosen per program:
    an ingested file's tokens with its gaps removed prints to text the language's own parser accepts and parses back
    to the same tree.
 2. **A tier-1 target contract for two targets.** A pure fragment of layer 3 (algebraic types, `case`, closures,
-   fixed-width integers, byte strings) lowered to TypeScript (garbage collected, float numbers) and Rust (ownership,
-   fixed-width integers). They differ enough to test whether the rule sets and style tables carry the difference,
-   and `c-emitter.md` 10.2 already maps their constructs.
+   byte strings) lowered to TypeScript (garbage collected, float numbers) and Rust (ownership), plus fixed-width
+   integers for Rust only; for TypeScript they wait for the shims of step 4. The two differ enough to test whether
+   the rule sets and style tables carry the difference, and `c-emitter.md` 10.2 already maps their constructs.
 3. **Round-trip agreement harness.** Ingest in A, emit in B, run both on one corpus, compare; for both directions
    between TypeScript and Rust, with the refusal census beside the agreement counts.
 4. **Shims and tier 2.** `bigint` integers, UTF-8 over UTF-16, the exception model, ordered maps; then the first
    effect adapters (clock, HTTP client) behind the capability interface.
-5. **Tier 3** belongs to the L4 and spec work of `multi-level-ir.md`, not to the writers. A writer only consumes what
-   that work lowers.
+5. **Tier 3** belongs to the system-view and spec work of `multi-level-ir.md`, not to the writers, and is not
+   translation. A writer only prints what that work produces.
 
-Steps 1 to 3 already show the claim: one shared layer, two targets, N lowerings instead of N x N, with the subset
-each one guarantees stated as data.
+Steps 1 to 3 already show the claim: one shared layer, two targets, N kernel lowerings instead of N x N, with the
+subset each one guarantees stated as data. Idiomatic library binding stays N x M.

@@ -12,12 +12,15 @@ the store, written in the Datalog of `docs/design/query-datalog.md`.
 What that buys:
 
 * **New knowledge is a rule file.** Teaching noema an events library, an auth guard or a database client is writing
-  a few rules, committed to the store, with no Lean change and no rebuild.
+  a few extractor rules, committed to the store, with no Lean change and no rebuild. This holds for extractor rules
+  only: they produce claims (facts and `unknown`s) and change no code, so an agent may add or edit them without owner
+  review. Rewrite rules, lowering rules and level schemas are a different class and go to the owner with evidence
+  (`docs/design/multi-level-ir.md`, "Self-hosting").
 * **Extractors are queryable.** A rule is a fact like any other: "which rules produce `reads`", "which rules fired
   nothing on this snapshot" are queries.
 * **Extractors are rewritable.** They are the first concrete case of the self-hosting in
-  `docs/design/multi-level-ir.md`: the rules that raise L0/L1 to L3/L4 are programs of the IR language, so they can
-  be linted, migrated and optimised by the same machinery as any other code.
+  `docs/design/multi-level-ir.md`: the rules that raise L0/L1 into the behaviour and system views are programs of the
+  IR language, so they can be linted, migrated and optimised by the same machinery as any other code.
 
 Prior art: **CodeQL**. Its extractors only parse and resolve names and types into a database; every framework model
 (a web route, a SQL sink, a remote source) is a QL library over the stored AST. Glean's derived predicates are the
@@ -83,20 +86,26 @@ Notes:
 
 One rule file per concern, committed to the store. Sketches; the examples are a generic shop app.
 
+**Committed heads carry a site.** A rule file's header lists the relations it exports; only those are committed, and
+helper relations stay local. The last column of an exported head is the matched node (`Site`), the node a reviewer
+should open. `derive` turns it into file and line, checks it against layer 1 as `commit-facts` does a site, and fills
+`how` with the producing rule (see "Provenance"). The Derives column below leaves the site out for brevity.
+
 | Extractor | Pattern | Derives |
 |---|---|---|
 | events | a call whose callee resolves to an events client's `emit`, first argument a string literal; a subscription `on(name, handler)` | `emits(Fn, "orders.created")`, `handles_event(Handler, "orders.created")` |
 | auth per route | a route handler registered inside (or chained after) a call to a guard: `authenticated`, `authorize*` | `guarded_by("GET /items/{id}", Guard)` |
 | cross-package calls | an import specifier whose text equals some package's manifest `name` | `imports_pkg(File, "@acme/db")`; `calls` follows `resolves` into that package's constructs |
-| SQL | an SQL region (or a string the SQL built-in parses) inside a function | `reads(Fn, orders)`, `writes(Fn, users)`; migrations give `table(orders)` |
+| SQL | an SQL region (or a string the SQL built-in parses) inside a function | `reads(Fn, "orders")`, `writes(Fn, "users")`; migrations give `table("orders")` |
 | infrastructure (HCL) | resource blocks, their image, environment and network attributes | `resource`, `image`, `env_var`, `connects(A, B)` |
 | HTTP clients, wrappers, locators (migration) | what `Query.lean` hard-codes today | the same `consumes`, `provides`, `locates`, `shows` rows |
 
 **Events.** The emitting side; the handler side is the same shape on `on`.
 
 ```
+% exports: emits, unknown_emits
 % a call of the events client's emit with a literal name
-emits(F, Name) :-
+emits(F, Name, C) :-
   node(C, "call_expression", _, _, _), child(C, 0, Callee),
   resolves(Callee, "lib:@acme/events:EventBus.emit"),
   child(C, 1, Args), child(Args, 1, A), literal(A, Name),
@@ -114,6 +123,7 @@ guard is another argument of the same registration, `app.get("/items/{id}", auth
 `authorize("admin")`.
 
 ```
+% exports: guarded_by, unguarded
 % the registration call whose arguments hold the handler
 registration(Reg, Route) :-
   provides(Route, _), node(H, "arrow_function", _, _, _), encloses(Route, H),
@@ -122,8 +132,8 @@ registration(Reg, Route) :-
 guard(A, G) :- node(A, "identifier", _, _, _), text(A, G), G = "authenticated".
 guard(A, G) :- node(A, "call_expression", _, _, _), child(A, 0, C), text(C, G), starts_with(G, "authorize").
 
-guarded_by(Route, G) :- registration(Reg, Route), child(Reg, 1, Args), child(Args, _, A), guard(A, G).
-unguarded(Route) :- provides(Route, _), !guarded_by(Route, _).
+guarded_by(Route, G, A) :- registration(Reg, Route), child(Reg, 1, Args), child(Args, _, A), guard(A, G).
+unguarded(Route, Reg) :- registration(Reg, Route), !guarded_by(Route, _, _).
 ```
 
 A guard installed on a whole router (`router.use(authenticated)`) is one more rule joining the router's `use` calls to
@@ -132,7 +142,8 @@ its registrations; `unguarded` is the question a reviewer asks.
 **Cross-package calls.**
 
 ```
-imports_pkg(File, Pkg) :-
+% exports: imports_pkg
+imports_pkg(File, Pkg, I) :-
   node(I, "import_statement", File, _, _), child(I, _, Src), literal(Src, Pkg),
   manifest(_, "name", Pkg).
 ```
@@ -167,7 +178,8 @@ Guardrail: string evaluation stays a bounded built-in, `eval_string(Node, Value)
 ### Scale
 
 A syntax tree as rows is large: a node row per syntax node, a child row per edge, a token row per token, for every
-file. For a mid-size monorepo that is hundreds of MB, against tens of MB for the facts. An extractor written as
+file. For a mid-size monorepo we estimate hundreds of MB, against tens of MB for the facts; neither figure is
+measured yet (build order, step 1). An extractor written as
 `node(C, "call_expression", ...)` is a full scan of every node unless the evaluator has an index.
 
 Guardrails:
@@ -201,28 +213,49 @@ only if one runs first.
 
 Guardrail: all extractor files of a snapshot are evaluated as one program, so stratification is computed over the
 whole set; or, if that is too large, in declared passes (resolution-level rules, then behaviour, then system), each
-materialised before the next and refused if a later pass is read by an earlier one.
+materialised in memory before the next within the same run and refused if a later pass is read by an earlier one.
+
+Rules never read their own committed output. Derived rows are stored apart from the base facts ("How rules are
+stored and run"), and `derive` does not load them: rules see each other's results only through relations of the
+same program.
 
 ### Provenance
 
 A wrong fact must lead to its rule. Every derived fact records the rule file, the rule's line and the store version
 of the file, in the `how` field that today holds `checker-symbol`, `fetch-wrapper` or `route-registration`:
-`rule:events.dl:4@<object id>`. The site stays the layer-1 span, so a reviewer opens both the code and the rule. Full
-derivations (`why`) are listed as not yet built in `query-datalog.md` and are a later step.
+`rule:events.dl:4@<object id>`. The site is the layer-1 span of the head's `Site` node, so a reviewer opens both the
+code and the rule. Full derivations (`why`) are listed as not yet built in `query-datalog.md` and are a later step.
 
 ## How rules are stored and run
 
 * **Stored as objects.** A rule file is a content-addressed object of the store, versioned like source: a snapshot
-  names the rule files it was derived with, so a change to a rule is a new snapshot and a diff of its facts.
+  names the rule files it was derived with, so a change to a rule is a new derivation and a diff of its facts
+  (whether it is also a new snapshot id is open, below).
 * **Run after ingest.** `noema-query derive --repo R` evaluates every rule file over the base relations and commits
-  the derived rows as facts, through the same path as `commit-facts` (sites checked against layer 1). Queries then
-  read them like any fact.
+  the exported rows through the same path as `commit-facts` (sites checked against layer 1), but into their own
+  relations, `derived(Rel, Src, Dst, How, File, Line)` and `derived_unknown(Rel, Src, Hint, Reason, File, Line)`,
+  never into `fact` and `unknown`. Queries read them through the prelude, which unions both sources; `derive` itself
+  never reads them back.
+* **Full re-derivation.** Each `derive` run replaces every derived row of the snapshot from scratch. Incremental
+  maintenance (re-deriving only what a changed file touches) is deferred: with negation and aggregates it needs
+  deletion handling (DRed or counting), and it is not worth building before the full run is measured too slow.
 * **Or on demand.** A rule file can also be passed to `noema-query datalog` with the query, for trying a rule before
   committing it.
-* **Side by side during migration.** Lean plugin facts and rule facts coexist, told apart by `how`. Before a Lean
+* **Side by side during migration.** Lean plugin facts (`fact`) and rule facts (`derived`) coexist. Before a Lean
   extractor is retired, both run on the same corpus and their rows are compared one for one (as
   `plugins/query/examples.sh` compares `callers-cents.dl` with the engine today); a difference is either a rule bug or
   a Lean bug, and is settled before the switch.
+
+## Open questions
+
+* **Pinning rule versions to snapshot ids.** A snapshot names the rule files it was derived with, and the
+  fingerprint pins rules per transaction (`multi-level-ir.md`). Whether the rule set's id is part of the snapshot id
+  (so a rule edit gives a new snapshot of unchanged code) or kept beside it is not decided.
+* **Determinism of derived rows.** The same snapshot and rules must give byte-identical derived rows, so that their
+  object ids are stable. Aggregates work on distinct sets, so their values should not depend on evaluation order, but
+  the order rows reach the commit path does; sorting on every column before commit is the likely answer, to be pinned
+  by a fixture that derives twice and compares bytes.
+* **Scale.** The sizes under "Scale" are estimates; step 1 measures them.
 
 ## Build order
 
