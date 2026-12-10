@@ -188,7 +188,8 @@ Noema treats its own languages like any other.
   (reordering literals, pushing filters into aggregates); migrating every rule when a level schema changes.
 * **Schemas and raising/lowering in the IR language.** A level's node kinds, and the rules that raise L1 to L3 and
   lower L2 to L1, are IR programs. Adding a language then means writing IR programs, not Lean code. Prior art:
-  language workbenches (Spoofax, Rascal), Lisp homoiconicity, Prolog meta-interpreters.
+  language workbenches (Spoofax, Rascal), Lisp homoiconicity, Prolog meta-interpreters. The raising half starts with
+  fact extractors as rules (`docs/design/extractors-as-rules.md`).
 * **Noema's own Lean source through a Lean plugin.** Lean's frontend exposes elaborated terms with every name
   resolved, so the Lean plugin gets L1 and much of L2 nearly for free. This meets the existing decision that the
   kernel's definitions move into the store (`docs/VISION.md`, "How the current work fits").
