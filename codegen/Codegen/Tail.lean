@@ -51,6 +51,8 @@ def tyKey : Ty → Nat
   | .void => 5000
   | .agg _ => 6000
   | .fn _ _ => 7000
+  | .sum _ => 8000
+  | .array t => 10000 + tyKey t
 
 /-- An aggregate's name; empty for every other type (no wildcard, for the ingest subset). -/
 def aggNameOf : Ty → String
@@ -61,6 +63,8 @@ def aggNameOf : Ty → String
   | .void => ""
   | .agg n => n
   | .fn _ _ => ""
+  | .sum n => n
+  | .array t => aggNameOf t
 
 /-- Same type: equal keys, and for an aggregate the same name. -/
 def tyEq (a b : Ty) : Bool :=
@@ -95,6 +99,8 @@ def zeroEx (t : Ty) : Ex :=
   | .uint _ => .int t 0
   | .agg n => .mkAgg n []
   | .fn _ _ => .conv .ptr (.uint 64) (.int (.uint 64) 0)
+  | .sum n => .mkSum n "" []
+  | .array t => .mkArr t []
 
 /-! ## Renaming a member's statements into the merged function -/
 
@@ -119,6 +125,12 @@ def renEx (p : String) (sh : List String) : Ex → Ex
   | .callInd t f args => .callInd t (renEx p sh f) (renExs p sh args)
   | .mkAgg n fs => .mkAgg n (renExs p sh fs)
   | .field e f => .field (renEx p sh e) f
+  | .mkSum n c fs => .mkSum n c (renExs p sh fs)
+  | .mkArr t es => .mkArr t (renExs p sh es)
+  | .arrLen a => .arrLen (renEx p sh a)
+  | .arrGet t a i => .arrGet t (renEx p sh a) (renEx p sh i)
+  | .arrSet t a i v => .arrSet t (renEx p sh a) (renEx p sh i) (renEx p sh v)
+  | .arrPush t a v => .arrPush t (renEx p sh a) (renEx p sh v)
 
 def renExs (p : String) (sh : List String) : List Ex → List Ex
   | [] => []
@@ -148,6 +160,16 @@ def renSt (p : String) (sh : List String) : St → St
   | .loop l body => .loop (lab p l) (renSts p sh body)
   | .brk l => .brk (lab p l)
   | .cont l => .cont (lab p l)
+  | .cases t e arms d => .cases t (renEx p sh e) (renCaseArms p sh arms) (renSts p sh d)
+
+def renCaseArms (p : String) (sh : List String) :
+    List (String × List String × List St) → List (String × List String × List St)
+  | [] => []
+  | arm :: rest => (arm.1, renBinders p sh arm.2.1, renSts p sh arm.2.2) :: renCaseArms p sh rest
+
+def renBinders (p : String) (sh : List String) : List String → List String
+  | [] => []
+  | x :: xs => (if x = "" then x else ren p sh x) :: renBinders p sh xs
 
 def renSts (p : String) (sh : List String) : List St → List St
   | [] => []
@@ -181,6 +203,12 @@ def callOf : Ex → Option (String × List Ex)
   | .callInd _ _ _ => none
   | .mkAgg _ _ => none
   | .field _ _ => none
+  | .mkSum _ _ _ => none
+  | .mkArr _ _ => none
+  | .arrLen _ => none
+  | .arrGet _ _ _ => none
+  | .arrSet _ _ _ _ => none
+  | .arrPush _ _ _ => none
 
 def varName : Ex → Option String
   | .var x => some x
@@ -202,6 +230,12 @@ def varName : Ex → Option String
   | .callInd _ _ _ => none
   | .mkAgg _ _ => none
   | .field _ _ => none
+  | .mkSum _ _ _ => none
+  | .mkArr _ _ => none
+  | .arrLen _ => none
+  | .arrGet _ _ _ => none
+  | .arrSet _ _ _ _ => none
+  | .arrPush _ _ _ => none
 
 def asRet : St → Option Ex
   | .set _ _ => none
@@ -221,6 +255,7 @@ def asRet : St → Option Ex
   | .ret e => some e
   | .retVoid => none
   | .unreachable => none
+  | .cases _ _ _ _ => none
 
 def asEval : St → Option Ex
   | .set _ _ => none
@@ -240,6 +275,7 @@ def asEval : St → Option Ex
   | .ret _ => none
   | .retVoid => none
   | .unreachable => none
+  | .cases _ _ _ _ => none
 
 def asSet : St → Option (String × Ex)
   | .set x e => some (x, e)
@@ -259,6 +295,7 @@ def asSet : St → Option (String × Ex)
   | .ret _ => none
   | .retVoid => none
   | .unreachable => none
+  | .cases _ _ _ _ => none
 
 def isRetVoid : St → Bool
   | .set _ _ => false
@@ -278,6 +315,7 @@ def isRetVoid : St → Bool
   | .ret _ => false
   | .retVoid => true
   | .unreachable => false
+  | .cases _ _ _ _ => false
 
 /-- The call a statement returns at once: `ret (call ..)`. -/
 def retCallOf (s : St) : Option (String × List Ex) :=
@@ -376,6 +414,7 @@ def declFunc : Decl → List Func
   | .data _ _ _ _ _ => []
   | .note _ => []
   | .aggregate _ _ => []
+  | .sum _ _ => []
 
 def funcsOfDecls : List Decl → List Func
   | [] => []
@@ -389,6 +428,7 @@ def declNames : Decl → List (String × String)
   | .data _ _ _ _ _ => []
   | .note _ => []
   | .aggregate _ _ => []
+  | .sum _ _ => []
 
 /-- C name to link name, for every function the module declares or defines. -/
 def namesOf : List Decl → List (String × String)
@@ -694,6 +734,7 @@ def outDecl (stem : String) (shared : List String) (names : List (String × Stri
   | .data n l b a m => [Decl.data n l b a m]
   | .note t => [Decl.note t]
   | .aggregate n fs => [Decl.aggregate n fs]
+  | .sum n cs => [Decl.sum n cs]
 
 def outDecls (stem : String) (shared : List String) (names : List (String × String)) (ms : List Member) :
     List Decl → List Decl
