@@ -186,13 +186,15 @@ when their offsets differ by `sz - 1`, as they do when the access lies in one re
 a static message, so the failure is the constant string `region-crossing` with no address. A last byte in no
 region fails through the second probe
 as `unmapped address`, and two regions adjacent in both address and state offset are indistinguishable by the
-probes; both limits are stated in `GhidraPlugin.Translate`. -/
+probes; both limits are stated in `GhidraPlugin.Translate`. The address expression is bound first (`letE a`):
+embedding it verbatim under the first probe's binder would shift its free variables by one. -/
 def addrOffC (a : Expr) (sz : Nat) : Expr :=
-  .letE (addrOff a)
-    (.letE (addrOff (bin .add .u64 a (lit .u64 (sz - 1))))
-      (.ite (.prim .intEq [.prim .intSub [.var 0, .var 1], .lit (.int (Int.ofNat (sz - 1)))])
-        (.var 1)
-        (.fail .int "region-crossing")))
+  .letE a
+    (.letE (addrOff (.var 0))
+      (.letE (addrOff (bin .add .u64 (.var 1) (lit .u64 (sz - 1))))
+        (.ite (.prim .intEq [.prim .intSub [.var 0, .var 1], .lit (.int (Int.ofNat (sz - 1)))])
+          (.var 1)
+          (.fail .int "region-crossing"))))
 
 /-- A float-to-u8 flag from a bool expression. -/
 def flag (e : Expr) : Expr := b2 e
