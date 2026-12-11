@@ -65,6 +65,8 @@ fn event(e: Event) -> em::Event {
         Event::TextChanged(id, t) => E::TextChanged(id, bytes(&t)),
         Event::MenuPick(id) => E::MenuPick(id),
         Event::CanvasPointer { id, x, y, down } => E::CanvasPointer(id, x, y, down as u8),
+        Event::Tick => E::Tick,
+        Event::StoreDone(id) => E::StoreDone(id),
     };
     em::Event { v: Arc::new(v) }
 }
@@ -76,6 +78,10 @@ fn command(c: &em::Command) -> Command {
         C::ClipboardWrite(t) => Command::ClipboardWrite(text(t)),
         C::LogWrite(l) => Command::LogWrite(text(l)),
         C::StorageWrite(k, c) => Command::StorageWrite { key: text(k), contents: text(c) },
+        C::StoreAppend(id, e) => Command::StoreAppend { id: *id, entry: text(e) },
+        C::TimerWakeAt(at) => Command::TimerWakeAt(*at),
+        C::TimerCancel => Command::TimerCancel,
+        C::WindowClose => Command::WindowClose,
     }
 }
 
@@ -88,7 +94,7 @@ impl Program for SampleProgram {
         let v = em::view(s.clone());
         Ok(View { menus: v.menus.iter().map(menu).collect::<Result<_, _>>()?, dock: dock(&v.dock)?, status: text(&v.status) })
     }
-    fn step(s: em::State, e: Event) -> (em::State, Vec<Command>) {
+    fn step(s: em::State, _now: u64, e: Event) -> (em::State, Vec<Command>) {
         let r = em::step(s, event(e));
         let cmds = r.commands.iter().map(command).collect();
         (r.state, cmds)

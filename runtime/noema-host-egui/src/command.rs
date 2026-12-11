@@ -11,7 +11,15 @@ pub const OPS: &[(&str, &str)] = &[
     ("clipboard.write", "ui.clipboard"),
     ("log.write", "log.write"),
     ("storage.write", "storage.write"),
+    ("store.append", "storage.write"),
+    ("timer.wake_at", "timer"),
+    ("timer.cancel", "timer"),
+    ("window.close", "ui.window"),
 ];
+
+/// How long after `store.append` executes the host reports `Event::StoreDone` for it (the platform's write
+/// returning), in milliseconds of the program's clock.
+pub const STORE_LATENCY_MS: u64 = 400;
 
 pub const RUNTIME_ID: &str = "runtime.host-egui";
 
@@ -21,6 +29,12 @@ pub enum Command {
     ClipboardWrite(String),
     LogWrite(String),
     StorageWrite { key: String, contents: String },
+    /// append `entry` to the store; the host answers with `Event::StoreDone(id)` once it completed
+    StoreAppend { id: u64, entry: String },
+    /// ask for `Event::Tick` once the clock reaches `at` (replaces an armed wake)
+    TimerWakeAt(u64),
+    TimerCancel,
+    WindowClose,
 }
 
 impl Command {
@@ -30,6 +44,10 @@ impl Command {
             Command::ClipboardWrite(_) => "clipboard.write",
             Command::LogWrite(_) => "log.write",
             Command::StorageWrite { .. } => "storage.write",
+            Command::StoreAppend { .. } => "store.append",
+            Command::TimerWakeAt(_) => "timer.wake_at",
+            Command::TimerCancel => "timer.cancel",
+            Command::WindowClose => "window.close",
         }
     }
     pub fn authority(&self) -> &'static str {
@@ -46,6 +64,9 @@ impl fmt::Display for Command {
             Command::StorageWrite { key, contents } => {
                 write!(f, "{} {} {}", self.op(), key.escape_default(), contents.escape_default())
             }
+            Command::StoreAppend { id, entry } => write!(f, "{} {} {}", self.op(), id, entry.escape_default()),
+            Command::TimerWakeAt(at) => write!(f, "{} {}", self.op(), at),
+            Command::TimerCancel | Command::WindowClose => write!(f, "{}", self.op()),
         }
     }
 }
@@ -84,12 +105,20 @@ pub struct Effects {
     pub clipboard: Option<String>,
     pub log: Vec<String>,
     pub storage: BTreeMap<String, String>,
-    /// effects the window still has to apply (`title`, `clipboard`)
+    /// the entries `store.append` wrote, in order
+    pub journal: Vec<(u64, String)>,
+    /// the armed wake, in ms of the program's clock
+    pub wake: Option<u64>,
+    /// `store.append` completions still to report: (due ms, id)
+    pub pending: Vec<(u64, u64)>,
+    /// `window.close` was executed
+    pub close: bool,
+    /// effects the window still has to apply (`title`, `clipboard`, `close`)
     pub dirty_window: bool,
 }
 
-/// Execute one command: only if its authority is granted.
-pub fn execute(c: &Command, auth: &Authority, fx: &mut Effects) -> Outcome {
+/// Execute one command at program time `now` (ms): only if its authority is granted.
+pub fn execute(c: &Command, auth: &Authority, fx: &mut Effects, now: u64) -> Outcome {
     if !auth.allows(c.authority()) {
         return Outcome::Refused { op: c.op(), authority: c.authority() };
     }
@@ -98,6 +127,13 @@ pub fn execute(c: &Command, auth: &Authority, fx: &mut Effects) -> Outcome {
         Command::ClipboardWrite(t) => { fx.clipboard = Some(t.clone()); fx.dirty_window = true; }
         Command::LogWrite(l) => fx.log.push(l.clone()),
         Command::StorageWrite { key, contents } => { fx.storage.insert(key.clone(), contents.clone()); }
+        Command::StoreAppend { id, entry } => {
+            fx.journal.push((*id, entry.clone()));
+            fx.pending.push((now + STORE_LATENCY_MS, *id));
+        }
+        Command::TimerWakeAt(at) => fx.wake = Some(*at),
+        Command::TimerCancel => fx.wake = None,
+        Command::WindowClose => { fx.close = true; fx.dirty_window = true; }
     }
     Outcome::Done(c.op())
 }
@@ -110,7 +146,8 @@ mod tests {
     fn ops_match_declaration() {
         // the Lean declaration, as `rt.ops` prints it
         let lean = [("window.set_title", "ui.window"), ("clipboard.write", "ui.clipboard"), ("log.write", "log.write"),
-                    ("storage.write", "storage.write")];
+                    ("storage.write", "storage.write"), ("store.append", "storage.write"), ("timer.wake_at", "timer"),
+                    ("timer.cancel", "timer"), ("window.close", "ui.window")];
         assert_eq!(OPS, &lean);
     }
 
@@ -118,10 +155,10 @@ mod tests {
     fn default_deny_and_grant() {
         let mut fx = Effects::default();
         let c = Command::ClipboardWrite("x".into());
-        assert_eq!(execute(&c, &Authority::none(), &mut fx),
+        assert_eq!(execute(&c, &Authority::none(), &mut fx, 0),
                    Outcome::Refused { op: "clipboard.write", authority: "ui.clipboard" });
         assert!(fx.clipboard.is_none());
-        assert_eq!(execute(&c, &Authority::none().grant("ui.clipboard"), &mut fx), Outcome::Done("clipboard.write"));
+        assert_eq!(execute(&c, &Authority::none().grant("ui.clipboard"), &mut fx, 0), Outcome::Done("clipboard.write"));
         assert_eq!(fx.clipboard.as_deref(), Some("x"));
         assert_eq!(Outcome::Refused { op: "clipboard.write", authority: "ui.clipboard" }.to_string(),
                    "refused:runtime.host-egui:clipboard.write authority ui.clipboard not granted");

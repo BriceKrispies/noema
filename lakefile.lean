@@ -680,3 +680,11 @@ lean_exe noemarustagree where
   root := `NoemaTests.RustAgree
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Emit an application's `init`, `step` and `view` from a store as Rust (WG-6703): the hole check, the host-operation
+check against the trusted runtime's declaration, the typed lowering and the Rust print. -/
+lean_exe noemaemitapp where
+  exeName := "noema-emit-app"
+  root := `NoemaTests.EmitApp
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]

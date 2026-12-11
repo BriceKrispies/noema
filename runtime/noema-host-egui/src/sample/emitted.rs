@@ -62,6 +62,8 @@ NumberChanged(u32, i64),
 TextChanged(u32, Arc<Vec<u8>>),
 MenuPick(u32),
 CanvasPointer(u32, u32, u32, u8),
+Tick,
+StoreDone(u64),
 }
 #[derive(Clone)]
 pub struct Event { pub v: Arc<__nm_Event> }
@@ -72,6 +74,10 @@ WindowSetTitle(Arc<Vec<u8>>),
 ClipboardWrite(Arc<Vec<u8>>),
 LogWrite(Arc<Vec<u8>>),
 StorageWrite(Arc<Vec<u8>>, Arc<Vec<u8>>),
+StoreAppend(u64, Arc<Vec<u8>>),
+TimerWakeAt(u64),
+TimerCancel,
+WindowClose,
 }
 #[derive(Clone)]
 pub struct Command { pub v: Arc<__nm_Command> }
