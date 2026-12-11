@@ -158,6 +158,9 @@ workaround.
 
 ## 7. Rust (WG-6291): mapping notes
 
+WG-6501 built the Rust target from these notes: what it prints, refuses and how it is checked is in
+`rust-target.md`. Sums and arrays (option (a) below) are now constructs of the code model.
+
 The code model's mapping to Rust is `c-emitter.md` 10.2; this section is what the *contract* asks of the Rust
 target and what its lowering must decide. Nothing here changes `Target.lean`.
 

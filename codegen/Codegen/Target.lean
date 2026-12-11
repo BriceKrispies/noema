@@ -50,6 +50,8 @@ def tyId : Ty → String
   | .void => "ty.void"
   | .agg _ => "ty.agg"
   | .fn _ _ => "ty.fn"
+  | .sum _ => "ty.sum"
+  | .array _ => "ty.array"
 
 def binId : BinOp → String
   | .add => "ex.bin.add" | .sub => "ex.bin.sub" | .mul => "ex.bin.mul" | .div => "ex.bin.div"
@@ -70,9 +72,17 @@ def allModelIds : List String :=
    "ex.cmp.eq", "ex.cmp.ne", "ex.cmp.lt", "ex.cmp.le", "ex.cmp.gt", "ex.cmp.ge", "ex.cmp.ord", "ex.cmp.uno",
    "ex.bnot", "ex.conv", "ex.bitcast", "ex.sat", "ex.sqrt", "ex.load", "ex.offset", "ex.addr", "ex.call",
    "ex.select", "ex.funcRef", "ex.callInd", "ex.mkAgg", "ex.field",
+   "ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
+   "decl.sum",
    "st.set", "st.store", "st.eval", "st.copyBytes", "st.zeroBytes", "st.trap", "st.goto", "st.branch",
    "st.switch", "st.ret", "st.retVoid", "st.unreachable", "st.ite", "st.sw", "st.loop", "st.brk", "st.cont",
    "decl.func", "decl.externFunc", "decl.externData", "decl.data", "decl.note", "decl.aggregate"]
+
+/-- The ids of the value constructs (WG-6501): sums and arrays.  A target whose output has no such value
+(C: only byte-addressed memory) does not list them, so it refuses them as `unlisted`. -/
+def valueIds : List String :=
+  ["ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
+   "decl.sum"]
 
 /-- A producer's marker for something it refused to lower: an identifier beginning with this text
 (the nyn lowering writes `ECG_REFUSED_OPCODE_<n>`).  A module that contains one is refused by every
@@ -89,6 +99,7 @@ def add (acc : List String) (id : String) : List String :=
 mutual
 def tyAcc : Ty → List String → List String
   | .fn ps r, acc => tyAcc r (tyListAcc ps (add acc "ty.fn"))
+  | .array t, acc => tyAcc t (add acc "ty.array")
   | t, acc => add acc (tyId t)
 def tyListAcc : List Ty → List String → List String
   | [], acc => acc
@@ -107,7 +118,9 @@ def exAcc : Ex → List String → List String
   | .cmp op ty a b, acc => exAcc b (exAcc a (tyAcc ty (add acc (cmpId op))))
   | .bnot ty a, acc => exAcc a (tyAcc ty (add acc "ex.bnot"))
   | .conv to fr a, acc => exAcc a (tyAcc fr (tyAcc to (add acc "ex.conv")))
-  | .bitcast to fr a, acc => exAcc a (tyAcc fr (tyAcc to (add acc "ex.bitcast")))
+  | .bitcast to fr a, acc =>
+      exAcc a (tyAcc fr (tyAcc to (add (if Ty.bits to == Ty.bits fr then acc else add acc "model.bitcast.width")
+        "ex.bitcast")))
   | .sat to fr a, acc => exAcc a (tyAcc fr (tyAcc to (add acc "ex.sat")))
   | .sqrt ty a, acc => exAcc a (tyAcc ty (add acc "ex.sqrt"))
   | .load ty a, acc => exAcc a (tyAcc ty (add acc "ex.load"))
@@ -123,6 +136,12 @@ def exAcc : Ex → List String → List String
         | _ => "model.callInd.signature"))))
   | .mkAgg _ fs, acc => exListAcc fs (add acc "ex.mkAgg")
   | .field e _, acc => exAcc e (add acc "ex.field")
+  | .mkSum n _ fs, acc => exListAcc fs (tyAcc (.sum n) (add acc "ex.mkSum"))
+  | .mkArr t es, acc => exListAcc es (tyAcc t (add acc "ex.mkArr"))
+  | .arrLen a, acc => exAcc a (add acc "ex.arrLen")
+  | .arrGet t a i, acc => exAcc i (exAcc a (tyAcc t (add acc "ex.arrGet")))
+  | .arrSet t a i v, acc => exAcc v (exAcc i (exAcc a (tyAcc t (add acc "ex.arrSet"))))
+  | .arrPush t a v, acc => exAcc v (exAcc a (tyAcc t (add acc "ex.arrPush")))
 def exListAcc : List Ex → List String → List String
   | [], acc => acc
   | e :: es, acc => exListAcc es (exAcc e acc)
@@ -147,6 +166,10 @@ def stAcc : St → List String → List String
   | .loop _ body, acc => stListAcc body (add acc "st.loop")
   | .brk _, acc => add acc "st.brk"
   | .cont _, acc => add acc "st.cont"
+  | .cases n e arms d, acc => stListAcc d (casesAcc arms (exAcc e (tyAcc (.sum n) (add acc "st.cases"))))
+def casesAcc : List (String × List String × List St) → List String → List String
+  | [], acc => acc
+  | arm :: rest, acc => casesAcc rest (stListAcc arm.2.2 acc)
 def swAcc : List (Nat × List St) → List String → List String
   | [], acc => acc
   | arm :: rest, acc => swAcc rest (stListAcc arm.2 acc)
@@ -176,6 +199,7 @@ def declNames : Decl → List String
   | .data n _ _ _ _ => [n]
   | .note _ => []
   | .aggregate n fs => n :: fs.map (·.1)
+  | .sum n cs => n :: cs.map (·.1)
 
 /-- One place of a module and the distinct construct ids it uses.  A place is `func <name>`,
 `extern <name>`, `data <name>`, `aggregate <name>` or `note`. -/
@@ -198,6 +222,9 @@ def declUse (d : Decl) : Use :=
   | .note _ => { site := "note", ids := ["decl.note"], names := [] }
   | .aggregate n fs =>
       { site := String.append "aggregate " n, ids := tyListAcc (fs.map (·.2)) ["decl.aggregate"],
+        names := declNames d }
+  | .sum n cs =>
+      { site := String.append "sum " n, ids := tyListAcc (cs.map (·.2)).flatten ["decl.sum"],
         names := declNames d }
 
 def declUses : List Decl → List Use
