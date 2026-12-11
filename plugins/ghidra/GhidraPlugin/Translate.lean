@@ -32,12 +32,20 @@ are dropped, translated as sequential no-ops under the `lock` rule — atomicity
 modelled, and the claim for a function translated this way is sequential step-for-step equivalence, the same claim
 level as every other translated function.
 
-**Section bytes (WG-6660).** A `GPX2` export's `SECTIONDATA` bytes are meaning, like the instruction bytes and the
-raw P-code, and `translateFn` now threads them (with the section metadata that locates them) through every call
-site into the instruction tail context `Ctx` (`sections`, `sectionBytes`, looked up by virtual address with
-`Ctx.bytesAt`). No rule reads them in this phase: the translation of a function is identical on `GPX1` and `GPX2`
-input, so the plumbing is inert until a later rule (the switch-table dispatch) reads jump-table and pointer-slot
-contents from them. A `GPX1` document carries no section bytes, and `Ctx.bytesAt` finds none in it.
+**Section bytes and switch dispatch (WG-6660).** A `GPX2` export's `SECTIONDATA` bytes are meaning, like the
+instruction bytes and the raw P-code, and `translateFn` threads them (with the section metadata that locates
+them) through every call site into the instruction tail context `Ctx` (`sections`, `sectionBytes`, looked up by
+virtual address with `Ctx.bytesAt` and `Ctx.entryAt`). The switch-table dispatch of
+`GhidraPlugin.Translate.Flow` reads jump-table entries from them: `translateFn` scans the function's
+instruction list once (`Flow.switchDispatch`, the recognition this module must host because the per-instruction
+lowering otherwise sees no cross-instruction register values) and carries each `BRANCHIND` instruction's
+enumerated targets in `Ctx.switchTargets`. Enumeration is the sequential prefix of entries, from the table
+base the scan proved, while the computed target is an instruction of this function and carried bytes last
+(fuel: the total carried entry bytes); it stops at the first entry failing either, and a runtime target past
+the prefix fails as `dynamic-branch-target` rather than landing anywhere guessed. A dispatch is kept only
+when its prefix is non-empty, so a switch whose first entry is no instruction of the function (the case bodies
+Ghidra did not group into it) stays refused. A `GPX1` document carries no section bytes, finds no entry, and
+every dispatch list is empty, so its translation is exactly as before. Pointer-slot contents are not read.
 
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
@@ -50,8 +58,9 @@ outside this function is refused (`branch-out-of-function:<target>`). A function
 instruction.
 
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
-subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return, and a `BRANCHIND`
-whose target varnode is a constant), `lock` (a `LOCK`/`UNLOCK` `CALLOTHER` dropped as a sequential no-op, above).
+subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return, a `BRANCHIND`
+whose target varnode is a constant, and a switch-table `BRANCHIND` dispatched over its enumerated targets,
+above), `lock` (a `LOCK`/`UNLOCK` `CALLOTHER` dropped as a sequential no-op, above).
 
 **Split (WG-6658).** This module is the assembly: it matches each operation, supplies the continuation or the
 `lower` recursion to the family handler, and builds the per-instruction and per-function definitions and the
@@ -136,12 +145,16 @@ def insnDecl (ctx : Ctx) (i : Insn) : R (DefDecl × List Nat × List String) := 
 
 /-- The translation of one function: its definitions and the call targets, or a refusal reason. `sections` and
 `sectionBytes` are the image's section metadata and carried (`GPX2`) section bytes, threaded into every
-instruction's `Ctx` unused by any rule in WG-6660 (see the module header). -/
+instruction's `Ctx`; the switch scan (`Flow.switchDispatch`) reads jump-table entries from them here, where the
+whole function's instruction list is in hand, and each instruction's `Ctx.switchTargets` carries its dispatch
+(see the module header). -/
 def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × String))
     (sections : Array Section) (sectionBytes : Array String) (f : Func) :
     R (List (DefId × DefDecl) × List Nat × List String) := do
   let insns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
   if f.insns.isEmpty then throw "empty-function"
+  let ctx0 : Ctx := { next := none, insns := insns, entries := entries, callable := callable, userops := userops, sections := sections, sectionBytes := sectionBytes, switchTargets := [] }
+  let dispatch := Flow.switchDispatch ctx0 f
   let mut defs : List (DefId × DefDecl) := []
   let mut calls : List Nat := []
   let mut rules : List String := []
@@ -152,7 +165,7 @@ def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × St
       let next := match f.insns[idx + 1]? with
         | some n => if n.addr == i.addr + i.len then some n.addr else none
         | none => none
-      let ctx : Ctx := { next := next, insns := insns, entries := entries, callable := callable, userops := userops, sections := sections, sectionBytes := sectionBytes }
+      let ctx : Ctx := { ctx0 with next := next, switchTargets := (dispatch.find? (fun p => p.1 == i.addr)).map Prod.snd |>.getD [] }
       let (d, cs, rs) ← insnDecl ctx i
       defs := (insnId i.addr, d) :: defs
       calls := cs ++ calls
