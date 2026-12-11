@@ -59,7 +59,7 @@ def usedParams (d : TypeDecl) : List Nat :=
 inductive DictKind where
   | eq
   | cmp
-  deriving DecidableEq
+  deriving BEq
 
 def DictKind.word : DictKind → String
   | .eq => "eq"
