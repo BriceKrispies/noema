@@ -1,5 +1,6 @@
 import Noema
 import Noema.Lib.Num.Vectors
+import Noema.Lib.Stdlib.Vectors
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import Noema.Lang.Store

@@ -14,6 +14,7 @@ written, each primary object followed by its derived notes), or the first refusa
 | `evidence(TEST-X, AC-X, decide(N)).` / `evidence(AC-X, Ev).` | an `evidence` object on the claim |
 | `note T :: satisfies([REQ-X])` and the other kinds | the note `T#kind` with target `T` |
 | `object(Id, Term).` | the Tier 0 clause: any object of any kind |
+| `derive T :: [eq, cmp].` | the definitions `T#eq`, `T#cmp`: the structural equality and order of `T` (WG-6706) |
 
 The note kinds (the schemas of `docs/design/noema-lang-tier1.md`): `satisfies`, `verifies`, `gate`, `surface`,
 `assumes` (lists, merged and sorted when written twice), `emit`, `doc`, `refused(code, "why")` (one each).
@@ -161,6 +162,24 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
         sigs := sigs.push (id, ps, ty, env, head.pos)
         env := { env with fileIds := id :: env.fileIds }
       | none => throw ⟨c.pos, "expected `def name(Params) :: Type`"⟩
+    | .app p "$derive" [d] =>
+      match d.op2? "::" with
+      | some (head, .list _ ks) =>
+        let id ← env.idOf false head
+        let some decl := env.typeDecl? id
+          | throw ⟨p, s!"lang.unknown_type: {id} is not declared in the file or the store"⟩
+        for k in ks do
+          let kind ← match k with
+            | .atom _ "eq" => pure Noema.Stdlib.DictKind.eq
+            | .atom _ "cmp" => pure Noema.Stdlib.DictKind.cmp
+            | _ => k.fail "expected eq or cmp"
+          match Noema.Stdlib.deriveDict kind env.typeDecl? id decl with
+          | .ok dd =>
+            let did := Noema.Stdlib.derivedId kind id
+            objs := objs.push (did, .defn dd)
+            env := { env with fileIds := did :: env.fileIds }
+          | .error m => throw ⟨k.pos, m⟩
+      | _ => throw ⟨c.pos, "expected `derive Type :: [eq, cmp]`"⟩
     | .app _ "$:=" [head, body] =>
       eqs := eqs.push (← eqHeadId env head, head, body, env)
     | _ => pend := pend.push (c, env)

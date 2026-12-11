@@ -1,6 +1,8 @@
 import Noema.Lang.Store
 import Noema.Graph.Hash
 import Noema.Lang.Gate
+import Noema.Core.Machine
+import Noema.Core.Check
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -12,6 +14,9 @@ Small, pure, no files and no store.  Four groups:
 * the derivation: a test inductive and the same inductive with an added constructor, both derived, need no
   printer or reader code for the new constructor;
 * `fmtText`: layout and clause order are normalised, comments are refused.
+* the standard library sugar (WG-6706): `map`/`set`/`tuple`/`option`/`ordering` types, `eq(Ty)`/`cmp(Ty)`
+  dictionaries and `derive`, with a phantom type parameter; they print back, type check against the library and
+  run; the whole library prints as text that reads back to the same objects.
 
 Run: `.lake/build/bin/noema-lang-test.exe` (milliseconds).
 -/
@@ -246,15 +251,98 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let g3 := requiredPropsOf (Snapshot.ofList noClaim) ["t.c"]
   check log "tier1: an AC without a claim is unresolved" (g3.problems.any fun s => (s.splitOn "has no claim").length > 1) (toString g3.problems)
 
+/-- The standard library from the language (WG-6706). -/
+def stdSrc : String := src ("type $pt(A) :: p(x: int, tag: A) | q().
+" ++
+  "type $id(A) :: mk(int).
+" ++
+  "derive $pt :: [eq, cmp].
+" ++
+  "derive $id :: [eq].
+" ++
+  "def $same :: arrow(adt($pt, [u8]), [], arrow(adt($pt, [u8]), [], bool)).
+" ++
+  "$same(A, B) := app(eq(adt($pt, [u8])), A, B).
+" ++
+  "def $order :: arrow(adt($pt, [u8]), [], arrow(adt($pt, [u8]), [], ordering)).
+" ++
+  "$order(A, B) := app(cmp(adt($pt, [u8])), A, B).
+" ++
+  "def $has :: arrow(map(str, tuple(int, option(u8))), [], bool).
+" ++
+  "$has(M) := app(ref(std.map.has, [str, tuple(int, option(u8))]), cmp(str), M, lit(str(\"k\"))).
+" ++
+  "def $ids :: arrow(adt($id, [str]), [], arrow(adt($id, [str]), [], bool)).
+" ++
+  "$ids(A, B) := app(eq(adt($id, [str])), A, B).
+" ++
+  "def $keys :: arrow(set(array(i64)), [], int).
+" ++
+  "$keys(S) := app(ref(std.set.size, [array(i64)]), S).
+")
+
+def runBool (prog : Program) (e : Expr) : Option String :=
+  match (Noema.runFast prog 1000000 (.start e)).1 with
+  | .value v => some v.fmt
+  | .failed m => some ("failed " ++ m)
+  | _ => none
+
+def stdlib (log : Log) : IO Unit := do
+  match fileOf stdSrc with
+  | .error e => log.modify (·.push s!"FAIL std: the file is refused at {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    check log "std: derive gives t.pt#eq, t.pt#cmp and t.id#eq" (["t.pt#eq", "t.pt#cmp", "t.id#eq"].all fun i => objs.any (·.1 == i))
+    let hasTy := objs.find? (·.1 == "t.has")
+    check log "std: map/tuple/option are the library types"
+      (match hasTy with
+        | some (_, .defn d) => d.ty == .arrow (.adt "std.Map" [.str, .adt "std.Tuple2" [.int, .adt "std.Option" [.u8]]]) [] .bool
+        | _ => false)
+    -- kernel check against the library
+    let snap := Snapshot.ofList (Noema.Stdlib.objects ++ objs)
+    check log "std: the file type checks against the library" (match Check.checkSnapshot snap with | .ok _ => true | .error _ => false)
+    let prog := snap.toProgram
+    let pt (k : Nat) (args : List Expr) : Expr := .con "t.pt" [.u8] k args
+    let p1 := pt 0 [.lit (.int 1), .lit (.u8 2)]
+    let p2 := pt 0 [.lit (.int 1), .lit (.u8 3)]
+    check log "std: derived equality" (runBool prog (.app (.app (.ref "t.same" []) p1) p1) == some "Noema.Lit.bool true"
+      && runBool prog (.app (.app (.ref "t.same" []) p1) p2) == some "Noema.Lit.bool false")
+    check log "std: derived order is by constructor, then fields"
+      (let lt := runBool prog (.con "std.Ordering" [] 0 [])
+       runBool prog (.app (.app (.ref "t.order" []) p1) p2) == lt && runBool prog (.app (.app (.ref "t.order" []) p1) (pt 1 [])) == lt
+        && runBool prog (.app (.app (.ref "t.order" []) (pt 1 [])) p1) == runBool prog (.con "std.Ordering" [] 2 []) && lt.isSome)
+    check log "std: a phantom type parameter needs no dictionary"
+      (runBool prog (.app (.app (.ref "t.ids" []) (.con "t.id" [.str] 0 [.lit (.int 4)])) (.con "t.id" [.str] 0 [.lit (.int 4)])) == some "Noema.Lit.bool true")
+    -- printing: the sugar comes back, the text reads back to the same objects and is a fixed point
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, _, fb) := printFile ctx objs
+    check log "std: printed with the sugar" (fb == 0 && ["map(str, tuple(int, option(u8)))", "eq(adt($pt, [u8]))", "derive $pt :: [eq]", "ordering", "set(array(i64))"].all fun f => (txt.splitOn f).length > 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL std: the printed text is refused at {e.render}")
+    | .ok p2 =>
+      check log "std: parse(print) gives the same objects" (sorted p2.objs.toList == sorted objs)
+      check log "std: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+  match fileOf (src "def $bad :: arrow(int, [], bool).
+$bad(X) := app(eq(arrow(int, [], int)), X, X).
+") with
+  | .ok _ => log.modify (·.push "FAIL std: equality on a function type was accepted")
+  | .error e => check log "std: no structural equality on a function type" ((e.render.splitOn "lang.no_structural_order").length > 1) e.render
+  -- the whole library as text
+  let lib := sorted Noema.Stdlib.objects
+  let (ltxt, _, _) := printFile { snap := Noema.Stdlib.snapshot } lib
+  check log "std: the library prints as text that reads back to the same objects"
+    (match fileOf ltxt with | .ok p3 => sorted p3.objs.toList == lib | .error _ => false)
+
 def main : IO UInt32 := do
   let log ← IO.mkRef #[]
+  stdlib log
   roundTrip log
   negatives log
   derivation log
   tier1 log
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library)"
     return 0
   else
     for f in fails do IO.eprintln f
