@@ -55,9 +55,24 @@ inductive Ty where
   | sum : String → Ty
   /-- An array of `t` (WG-6501): a value of any length; copied on update, indexed from 0.  No address, no layout. -/
   | array : Ty → Ty
+  /-- Text (WG-6697): a sequence of Unicode scalar values, held as UTF-8; immutable, no address, no layout. -/
+  | str : Ty
+  /-- A closure (WG-6697): a function value that carries captured values, built by `mkClo` and called by
+  `callClo`; parameter types and result.  Unlike `fn` it is not a code address. -/
+  | clo : List Ty → Ty → Ty
 
 inductive BinOp where
   | add | sub | mul | div | rem | band | bor | bxor | shl | shr
+
+/-- Operations on text (WG-6697).  Offsets and lengths are bytes of the UTF-8 encoding, as `uint 64`.
+`cat a b`; `eq a b` and `lt a b` (the order of the UTF-8 bytes, which is the order of the code points) give
+0/1 at `uint 8`; `len a` is the number of Unicode scalar values and `byteLen a` the number of bytes (`uint 64`);
+`byteAt a i` is a byte (`uint 8`, traps when `i` is not below the length); `boundary a i` is 1 when `i` is at most
+the length and on a character boundary; `slice a off len` is the text of those bytes (traps unless the range is
+inside and both ends are boundaries); `ofSint e` and `ofUint e` are the decimal text of a `sint 128` / `uint 128`;
+`quote a` is the JSON string literal of `a` (quotes, backslash, newline, return, tab, other controls as `\u00XX`). -/
+inductive StrOp where
+  | cat | eq | lt | len | byteLen | byteAt | boundary | slice | ofSint | ofUint | quote
 
 inductive CmpOp where
   | eq | ne | lt | le | gt | ge | ord | uno
@@ -105,6 +120,18 @@ inductive Ex where
   | arrSet : Ty → Ex → Ex → Ex → Ex
   /-- `arrPush t a v`: the array `a` with `v` appended; `a` itself is unchanged. -/
   | arrPush : Ty → Ex → Ex → Ex
+  /-- A text literal (WG-6697). -/
+  | strLit : String → Ex
+  /-- An operation on text (WG-6697), see `StrOp`. -/
+  | strOp : StrOp → List Ex → Ex
+  /-- `recUpd name base fields` (WG-6697): the record `base` of the aggregate `name` with the named fields
+  replaced; the other fields keep `base`'s values and `base` itself is unchanged. -/
+  | recUpd : String → Ex → List (String × Ex) → Ex
+  /-- `mkClo cty f caps` (WG-6697): the closure of type `cty` (a `Ty.clo`) that calls the module function `f` with
+  the values `caps` (evaluated now) followed by its own arguments. -/
+  | mkClo : Ty → String → List Ex → Ex
+  /-- `callClo cty f args` (WG-6697): call of the closure `f` of type `cty` (a `Ty.clo`). -/
+  | callClo : Ty → Ex → List Ex → Ex
 
 /-- A switch arm: the case's bit pattern at the scrutinee's type, and its target. -/
 inductive Arm where
@@ -137,6 +164,9 @@ inductive St where
   built it runs after its fields are assigned, in order, to the arm's local variables (`""` ignores a field); when no
   arm matches, `default` runs. -/
   | cases : String → Ex → List (String × List String × List St) → List St → St
+  /-- `fail msg` (WG-6697): the program ends with the structured failure `msg` (a `str`): it writes its outcome
+  line and exits with the failure's exit code.  Not a trap: the message is the program's observable answer. -/
+  | fail : Ex → St
 
 inductive Block where
   | mk : String → List St → Block
@@ -182,6 +212,8 @@ def Ty.bits : Ty → Nat
   | .fn _ _ => 64
   | .sum _ => 0
   | .array _ => 0
+  | .str => 0
+  | .clo _ _ => 0
 
 /-- `2^n`, by repeated doubling (the subset has no `Nat.pow` primitive). -/
 def pow2 : Nat → Nat

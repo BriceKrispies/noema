@@ -1,0 +1,1163 @@
+import Noema.Core.Syntax
+import Noema.Api.Json
+import Codegen.Code
+import Codegen.Target
+/-!
+# `Codegen.Kernel`: Noema definitions to the code model (WG-6697)
+
+The lowering from the definitions a store holds (the kernel terms `Noema.Expr` of a `Noema.Program`, the terms the
+reference machine evaluates) to `Codegen.Module`, for every target whose table lists the constructs it uses
+(Rust now).  Types are read from the program: every binder carries its type, so the lowering is syntax directed.
+
+**Shape.**
+
+* a kernel type is a code-model type: `int` is `sint 128` (a result beyond 128 bits is a trap, never a wrong
+  value: the code model has no unbounded integer), `bool` and `unit` are `uint 8`, `char` is `uint 32`, `str` is
+  `Ty.str`, fixed widths and floats are themselves, `array t` is `Ty.array`, a function type is `Ty.clo`, an
+  algebraic type with one constructor is a record (`agg`) and one with several is a sum (`sum`), both
+  instantiated at its type arguments (a generic definition is lowered once per instance);
+* a definition instance is a function (a definition whose body is a function takes that function's argument; any
+  other definition is a function of no argument, evaluated at every reference, as the reference machine does);
+* a `fn` is lambda-lifted: a function over its captured values and its argument, and `mkClo` at its site; its
+  own recursion (variable 1) is a closure rebuilt from the captured values; only the variables the body reads
+  are captured;
+* evaluation order is the reference machine's: every operand is bound to a local before the next is evaluated,
+  `ite` and `case` are statements assigning a result local, a failure ends the run at the point it is reached;
+* a `case` on a one-constructor type that rebuilds that constructor with some fields unchanged is a record
+  update (`recUpd`);
+* failures: the machine's structured failures (`fail`, division by zero, checked overflow, out-of-range access,
+  ...) are `st.fail` with the machine's message; a result that does not fit the code model's integers is a trap.
+
+**Refusals, before lowering (`scan`).**  A reference to a definition the program does not have
+(`lowering.missing-callee`), a definition reachable from a root whose body is a hole (`lowering.hole`: its body,
+under its binders, is a `fail` whose message begins `hole`), a host effect (`host.<operation>`), a primitive the
+target's table does not list (`prim.<name>`) and a byte buffer (`kernel.ty.bytes`) are refused by name, at the
+definition that uses them, under the target's own table.
+
+**Outcome protocol.**  The module has a function `nm_entry() -> str` that evaluates the root and returns the
+JSON outcome line the native runtime prints (`{"outcome":"value","value":..}`, `Noema.Backend.encIRValue`), and
+`st.fail` ends the program with the `failed` outcome line and exit code 10 (`Noema.Backend.RunOutcome`).  The
+`main` that calls `nm_entry` is the target's driver.
+
+Written as ordinary total Lean (fuel for the recursion over terms), not in the ingestible subset.
+-/
+namespace Codegen.Kernel
+
+open Codegen
+
+abbrev KTy := Noema.Ty
+abbrev KE := Noema.Expr
+abbrev DefId := Noema.DefId
+
+/-! ## 1. Names and ids -/
+
+def san (s : String) : String :=
+  String.ofList ((s.toList.take 12).map fun c => if c.isAlphanum then c else '_')
+
+def holePrefix : String := "hole"
+
+def intOpName : Noema.IntOp → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .addChecked => "addChecked" | .subChecked => "subChecked"
+  | .mulChecked => "mulChecked" | .div => "div" | .rem => "rem" | .and => "and" | .or => "or" | .xor => "xor"
+  | .shl => "shl" | .shr => "shr"
+
+def cmpName : Noema.NumCmp → String
+  | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
+
+def fOpName : Noema.FloatOp → String
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .div => "div" | .min => "min" | .max => "max"
+
+def memName : Noema.MemScalar → String
+  | .int w => w.name
+  | .float w => w.name
+
+/-- The id of a primitive in a target's table (`prim.<constructor>[.<operator>[.<width>]]`; an array primitive
+has no element type in its id). -/
+def primId : Noema.Prim → String
+  | .intAdd => "prim.intAdd" | .intSub => "prim.intSub" | .intMul => "prim.intMul" | .intDiv => "prim.intDiv"
+  | .intMod => "prim.intMod" | .intNeg => "prim.intNeg" | .intLt => "prim.intLt" | .intLe => "prim.intLe"
+  | .intEq => "prim.intEq" | .boolNot => "prim.boolNot" | .boolAnd => "prim.boolAnd" | .boolOr => "prim.boolOr"
+  | .boolEq => "prim.boolEq" | .strAppend => "prim.strAppend" | .strEq => "prim.strEq" | .strLen => "prim.strLen"
+  | .strOfInt => "prim.strOfInt" | .strLt => "prim.strLt" | .strByteLen => "prim.strByteLen"
+  | .strByteAt => "prim.strByteAt" | .strOfBytes => "prim.strOfBytes" | .strSlice => "prim.strSlice"
+  | .u64Add => "prim.u64Add" | .u64Sub => "prim.u64Sub" | .u64Mul => "prim.u64Mul"
+  | .u64AddChecked => "prim.u64AddChecked" | .u64SubChecked => "prim.u64SubChecked"
+  | .u64MulChecked => "prim.u64MulChecked" | .u64Lt => "prim.u64Lt" | .u64Eq => "prim.u64Eq"
+  | .u64OfInt => "prim.u64OfInt" | .u64ToInt => "prim.u64ToInt"
+  | .iBin op w => "prim.iBin." ++ intOpName op ++ "." ++ w.name
+  | .iUn op w => "prim.iUn." ++ (match op with | .not => "not" | .neg => "neg") ++ "." ++ w.name
+  | .iCmp op w => "prim.iCmp." ++ cmpName op ++ "." ++ w.name
+  | .iConv s d => "prim.iConv." ++ s.name ++ "." ++ d.name
+  | .iOfInt w => "prim.iOfInt." ++ w.name
+  | .iToInt w => "prim.iToInt." ++ w.name
+  | .charOfU32 => "prim.charOfU32" | .charToU32 => "prim.charToU32"
+  | .charCmp op => "prim.charCmp." ++ cmpName op
+  | .fBin op w => "prim.fBin." ++ fOpName op ++ "." ++ w.name
+  | .fUn op w => "prim.fUn." ++ (match op with | .neg => "neg" | .abs => "abs" | .sqrt => "sqrt") ++ "." ++ w.name
+  | .fFma w => "prim.fFma." ++ w.name
+  | .fCmp op w => "prim.fCmp." ++ cmpName op ++ "." ++ w.name
+  | .fUno w => "prim.fUno." ++ w.name
+  | .fExt => "prim.fExt" | .fTrunc => "prim.fTrunc"
+  | .fOfInt w => "prim.fOfInt." ++ w.name
+  | .fToInt w => "prim.fToInt." ++ w.name
+  | .fToIntSat w d => "prim.fToIntSat." ++ w.name ++ "." ++ d.name
+  | .fToBits w => "prim.fToBits." ++ w.name
+  | .fOfBits w => "prim.fOfBits." ++ w.name
+  | .bytesMake => "prim.bytesMake" | .bytesLen => "prim.bytesLen"
+  | .bytesGet k => "prim.bytesGet." ++ memName k | .bytesSet k => "prim.bytesSet." ++ memName k
+  | .bytesSlice => "prim.bytesSlice" | .bytesConcat => "prim.bytesConcat"
+  | .arrMake _ => "prim.arrMake" | .arrLen _ => "prim.arrLen" | .arrGet _ => "prim.arrGet"
+  | .arrSet _ => "prim.arrSet" | .arrPush _ => "prim.arrPush" | .arrSlice _ => "prim.arrSlice"
+  | .arrFold _ _ => "prim.arrFold" | .arrMap _ _ => "prim.arrMap" | .arrFoldK _ _ => "prim.arrFoldK"
+  | .arrMapK _ _ => "prim.arrMapK" | .arrEmpty _ => "prim.arrEmpty"
+  | .callForeign _ _ _ => "prim.callForeign"
+
+/-! ## 2. The scan: what a root reaches, and what the target must list -/
+
+
+structure Walk where
+  prog : Noema.Program
+  /-- the definition being walked -/
+  site : String
+  ids : List String := []
+  refs : List DefId := []
+  seen : List String := []
+
+def Walk.add (w : Walk) (id : String) : Walk := { w with ids := Target.add w.ids id }
+
+mutual
+def walkTy : Nat → Walk → KTy → Walk
+  | 0, w, _ => w
+  | f + 1, w, t =>
+    match t with
+    | .int => w.add "kernel.int"
+    | .bytes => w.add "kernel.ty.bytes"
+    | .array e => walkTy f w e
+    | .arrow a _ b => walkTy f (walkTy f w a) b
+    | .adt n args =>
+      let w := walkTys f w args
+      if w.seen.contains n then w
+      else
+        let w := { w with seen := n :: w.seen }
+        match w.prog.type? n with
+        | none => w
+        | some td => td.ctors.foldl (fun w c => walkTys f w c.fields) w
+    | _ => w
+def walkTys : Nat → Walk → List KTy → Walk
+  | 0, w, _ => w
+  | _, w, [] => w
+  | f + 1, w, t :: ts => walkTys f (walkTy f w t) ts
+end
+
+def walkPrim (w : Walk) (p : Noema.Prim) : Walk :=
+  let w := w.add (primId p)
+  let w :=
+    match p with
+    | .arrMake t | .arrLen t | .arrGet t | .arrSet t | .arrPush t | .arrSlice t | .arrEmpty t => walkTy 64 w t
+    | .arrFold t s | .arrMap t s | .arrFoldK t s | .arrMapK t s => walkTy 64 (walkTy 64 w t) s
+    | _ => w
+  -- the signature's own types (an integer operand, a byte buffer result)
+  let sg := p.sig
+  walkTy 64 (walkTys 64 w sg.1) sg.2
+
+mutual
+def walkE : Nat → Walk → KE → Walk
+  | 0, w, _ => w
+  | f + 1, w, e =>
+    match e with
+    | .var _ => w
+    | .lit l => walkTy 64 w l.ty
+    | .fn a _ c b => walkE f (walkTy 64 (walkTy 64 w a) c) b
+    | .app g a => walkE f (walkE f w g) a
+    | .letE v b => walkE f (walkE f w v) b
+    | .ref d targs =>
+      let w := walkTys 64 w targs
+      match w.prog.def? d with
+      | none => (w.add "lowering.missing-callee").add ("lowering.missing-callee:" ++ d)
+      | some _ => { w with refs := if w.refs.contains d then w.refs else d :: w.refs }
+    | .con _ targs _ args => walkEs f (walkTys 64 w targs) args
+    | .case s alts => walkEs f (walkE f w s) alts
+    | .prim p args => walkEs f (walkPrim w p) args
+    | .ite c t e => walkE f (walkE f (walkE f w c) t) e
+    | .perform op a => walkE f (w.add (if String.isPrefixOf "host." op then op else "host." ++ op)) a
+    | .fail t _ => walkTy 64 w t
+def walkEs : Nat → Walk → List KE → Walk
+  | 0, w, _ => w
+  | _, w, [] => w
+  | f + 1, w, e :: es => walkEs f (walkE f w e) es
+end
+
+/-- A definition is a hole when its body, under its function binders and `let`s, is a failure whose message
+begins with `hole` (the marker a construction in progress leaves where a goal is not yet filled). -/
+def isHoleBody : Nat → KE → Bool
+  | 0, _ => false
+  | f + 1, e =>
+    match e with
+    | .fn _ _ _ b => isHoleBody f b
+    | .letE _ b => isHoleBody f b
+    | .fail _ m => String.isPrefixOf holePrefix m
+    | _ => false
+
+/-- Visit the definitions reachable from the roots (at most `fuel` of them). -/
+def scanLoop : Nat → Noema.Program → List DefId → List DefId → List (String × List String) →
+    List (String × List String)
+  | 0, _, _, _, acc => acc
+  | _, _, [], _, acc => acc
+  | f + 1, P, d :: rest, done, acc =>
+    if done.contains d then scanLoop f P rest done acc
+    else
+      match P.def? d with
+      | none => scanLoop f P rest (d :: done) acc
+      | some dd =>
+        let w : Walk := { prog := P, site := d }
+        let w := walkTy 64 w dd.ty
+        let w := walkE 100000 w dd.body
+        let w := if isHoleBody 100000 dd.body then w.add "lowering.hole" else w
+        scanLoop f P (rest ++ w.refs) (d :: done) (acc ++ [(d, w.ids)])
+
+/-- The result type of a root: the type of `main ()` for `main : unit -> τ`, else the root's own type. -/
+def rootResult (ty : KTy) : KTy :=
+  match ty with
+  | .arrow .unit _ τ => τ
+  | _ => ty
+
+mutual
+/-- Whether a type holds a function type anywhere (the outcome protocol has no encoding of a closure that a
+target can agree on: the reference's closure carries its environment). -/
+def arrowIn : Nat → Noema.Program → List String → KTy → Bool × List String
+  | 0, _, seen, _ => (false, seen)
+  | f + 1, P, seen, t =>
+    match t with
+    | .arrow _ _ _ => (true, seen)
+    | .array e => arrowIn f P seen e
+    | .adt n args =>
+      let r := arrowInList f P seen args
+      if r.1 then r
+      else if r.2.contains n then r
+      else
+        match P.type? n with
+        | none => r
+        | some td => td.ctors.foldl (fun acc c => if acc.1 then acc else arrowInList f P acc.2 c.fields) (false, n :: r.2)
+    | _ => (false, seen)
+def arrowInList : Nat → Noema.Program → List String → List KTy → Bool × List String
+  | 0, _, seen, _ => (false, seen)
+  | _, _, seen, [] => (false, seen)
+  | f + 1, P, seen, t :: ts =>
+    let r := arrowIn f P seen t
+    if r.1 then r else arrowInList f P r.2 ts
+end
+
+/-- The places of a kernel program reachable from `roots`, with the construct ids each uses: the scan of the
+kernel as a program model, in the shape the contract checks (`Target.checkUses`).  A reference to a definition
+that does not exist is a place of the referring definition. -/
+def scanUses (P : Noema.Program) (roots : List DefId) : List Target.Use :=
+  (scanLoop 100000 P roots [] []).map fun (d, ids) =>
+    let ids := ids.filter (fun i => !String.isPrefixOf "lowering.missing-callee:" i)
+    let closureResult :=
+      roots.contains d &&
+        (match P.def? d with
+         | some dd => (arrowIn 64 P [] (rootResult dd.ty)).1
+         | none => false)
+    { site := "def " ++ d, ids := if closureResult then Target.add ids "lowering.result.closure" else ids, names := [] }
+
+/-- The names of the definitions a root reaches that the program does not have. -/
+def missingCallees (P : Noema.Program) (roots : List DefId) : List DefId :=
+  let r := scanLoop 100000 P roots [] []
+  let all := r.flatMap (·.2)
+  (all.filter (String.isPrefixOf "lowering.missing-callee:")).map (fun i => (i.drop 24).toString)
+
+/-- The refusals of a kernel program under a target's table. -/
+def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) : List Target.Refusal :=
+  Target.checkUses spec (scanUses P roots)
+
+/-! ## 3. The lowering state -/
+
+inductive Slot where
+  | loc : String → Slot
+  | cap : Nat → Slot
+
+abbrev Env := List (KTy × Slot)
+
+structure FnSt where
+  stmts : List St := []
+  locals : List Var := []
+  /-- captured entries of the enclosing environment: index, parameter name, type (newest first) -/
+  caps : List (Nat × String × KTy) := []
+  selfUsed : Bool := false
+
+structure LS where
+  prog : Noema.Program
+  next : Nat := 0
+  decls : List Decl := []
+  /-- definition instance key -> (function name, takes the function's argument, its kernel type) -/
+  insts : List (String × (String × Bool × KTy)) := []
+  queue : List (DefId × List KTy × String) := []
+  /-- algebraic type instance key -> (code name, is a record) -/
+  adts : List (String × (String × Bool)) := []
+  shows : List (String × String) := []
+  showQueue : List (KTy × String) := []
+  fn : FnSt := {}
+
+abbrev M := StateT LS (Except String)
+
+def fresh (p : String) : M String := do
+  let s ← get
+  set { s with next := s.next + 1 }
+  pure (p ++ "_" ++ toString s.next)
+
+def emit (st : St) : M Unit :=
+  modify fun s => { s with fn := { s.fn with stmts := st :: s.fn.stmts } }
+
+def declareLocal (x : String) (t : Ty) : M Unit :=
+  modify fun s => { s with fn := { s.fn with locals := Var.mk x t :: s.fn.locals } }
+
+def pushDecl (d : Decl) : M Unit := modify fun s => { s with decls := d :: s.decls }
+
+/-- Run `m` collecting the statements it emits instead of emitting them. -/
+def withBlock {α : Type} (m : M α) : M (α × List St) := do
+  let saved := (← get).fn.stmts
+  modify fun s => { s with fn := { s.fn with stmts := [] } }
+  let a ← m
+  let body := (← get).fn.stmts.reverse
+  modify fun s => { s with fn := { s.fn with stmts := saved } }
+  pure (a, body)
+
+/-- Run `m` as a new function body: the enclosing function's state is kept aside and restored. -/
+def withFn {α : Type} (m : M α) : M (α × FnSt) := do
+  let saved := (← get).fn
+  modify fun s => { s with fn := {} }
+  let a ← m
+  let mine := (← get).fn
+  modify fun s => { s with fn := saved }
+  pure (a, mine)
+
+/-! ## 4. Types -/
+
+def wty (w : Noema.IntWidth) : Ty := if w.signed then .sint w.bits else .uint w.bits
+
+def fty (w : Noema.FloatWidth) : Ty := match w with | .f32 => .float 32 | .f64 => .float 64
+
+def I128 : Ty := .sint 128
+def U8 : Ty := .uint 8
+def U64 : Ty := .uint 64
+def U128 : Ty := .uint 128
+
+def ctorName (k : Nat) : String := "C" ++ toString k
+def fieldName (k : Nat) : String := "f" ++ toString k
+
+def isSumTy (td : Noema.TypeDecl) : Bool := td.ctors.length != 1
+
+def cty : Nat → KTy → M Ty
+  | 0, _ => throw "type nesting too deep"
+  | f + 1, t =>
+    match t with
+    | .int => pure I128
+    | .bool => pure U8
+    | .unit => pure U8
+    | .str => pure .str
+    | .u64 => pure (.uint 64) | .u8 => pure (.uint 8) | .u16 => pure (.uint 16) | .u32 => pure (.uint 32)
+    | .i32 => pure (.sint 32) | .i64 => pure (.sint 64) | .i8 => pure (.sint 8) | .i16 => pure (.sint 16)
+    | .u128 => pure (.uint 128) | .i128 => pure (.sint 128) | .char => pure (.uint 32)
+    | .f32 => pure (.float 32) | .f64 => pure (.float 64)
+    | .bytes => throw "byte buffers have no code-model type"
+    | .array e => do pure (.array (← cty f e))
+    | .tvar _ => throw "a type variable survived instantiation"
+    | .arrow a _ b => do pure (.clo [← cty f a] (← cty f b))
+    | .adt n args => do
+      let key := t.fmt
+      match (← get).adts.lookup key with
+      | some (nm, isRec) => pure (if isRec then .agg nm else .sum nm)
+      | none =>
+        let td ← match (← get).prog.type? n with
+          | some td => pure td
+          | none => throw ("unknown type " ++ n)
+        let nm ← fresh ("T" ++ san n)
+        let isRec := !isSumTy td
+        modify fun s => { s with adts := (key, (nm, isRec)) :: s.adts }
+        if isRec then
+          let fs ← match td.ctors with
+            | [c] => c.fields.mapM (fun ft => cty f (Noema.Ty.subst args ft))
+            | _ => throw "record shape"
+          pushDecl (.aggregate nm ((List.range fs.length).zip fs |>.map fun (i, ft) => (fieldName i, ft)))
+          pure (.agg nm)
+        else
+          let cs ← td.ctors.mapM fun c => c.fields.mapM (fun ft => cty f (Noema.Ty.subst args ft))
+          pushDecl (.sum nm ((List.range cs.length).zip cs |>.map fun (k, fs) => (ctorName k, fs)))
+          pure (.sum nm)
+
+def ctyM (t : KTy) : M Ty := cty 256 t
+
+/-- The field types of constructor `k` of the algebraic type `n` at `args`. -/
+def ctorFields (n : String) (args : List KTy) (k : Nat) : M (List KTy) := do
+  let td ← match (← get).prog.type? n with
+    | some td => pure td
+    | none => throw ("unknown type " ++ n)
+  match td.ctors[k]? with
+  | some c => pure (Noema.CtorDecl.inst c args)
+  | none => throw ("constructor out of range in " ++ n)
+
+/-! ## 5. Small expression builders -/
+
+def kI (n : Int) : Ex := .int I128 (wrapInt 128 n)
+def k8 (n : Nat) : Ex := .int U8 n
+def k64 (n : Nat) : Ex := .int U64 n
+def vx (x : String) : Ex := .var x
+def lit (s : String) : Ex := .strLit s
+def bor8 (a b : Ex) : Ex := .bin .bor U8 a b
+def band8 (a b : Ex) : Ex := .bin .band U8 a b
+def catE (a b : Ex) : Ex := .strOp .cat [a, b]
+
+def catAll : List Ex → Ex
+  | [] => lit ""
+  | [e] => e
+  | e :: es => catE e (catAll es)
+
+def cmpOf : Noema.NumCmp → CmpOp
+  | .eq => .eq | .ne => .ne | .lt => .lt | .le => .le | .gt => .gt | .ge => .ge
+
+/-- A condition (0/1) that is true when any of `cs` is. -/
+def anyE : List Ex → Ex
+  | [] => k8 0
+  | [c] => c
+  | c :: cs => bor8 c (anyE cs)
+
+def isAtom : Ex → Bool
+  | .var _ => true
+  | .int _ _ => true
+  | .floatBits _ _ => true
+  | .strLit _ => true
+  | _ => false
+
+/-- Bind a value to a local unless it is already an atom, so that the next operand is evaluated after it. -/
+def atom (t : KTy) (e : Ex) : M Ex :=
+  if isAtom e then pure e
+  else do
+    let x ← fresh "t"
+    declareLocal x (← ctyM t)
+    emit (.set x e)
+    pure (.var x)
+
+/-- A fresh local of type `t`. -/
+def newLocal (p : String) (t : Ty) : M String := do
+  let x ← fresh p
+  declareLocal x t
+  pure x
+
+/-- End the run with the structured failure `msg` when `c` holds. -/
+def failIf (c : Ex) (msg : String) : M Unit := emit (.ite c [.fail (lit msg)] [])
+
+/-- Trap when `c` holds: a result the code model's integers cannot hold. -/
+def limitIf (c : Ex) : M Unit := emit (.trap c (k8 0))
+
+/-! ## 6. Literals -/
+
+def two64 : Nat := 18446744073709551616
+
+def litEx : Noema.Lit → M (Ex × KTy)
+  | .int v => pure (kI v, .int)
+  | .bool b => pure (k8 (if b then 1 else 0), .bool)
+  | .str s => pure (lit s, .str)
+  | .unit => pure (k8 0, .unit)
+  | .u64 v => pure (.int (.uint 64) v.toNat, .u64)
+  | .u8 v => pure (.int (.uint 8) v.toNat, .u8)
+  | .u16 v => pure (.int (.uint 16) v.toNat, .u16)
+  | .u32 v => pure (.int (.uint 32) v.toNat, .u32)
+  | .i32 v => pure (.int (.sint 32) v.toNat, .i32)
+  | .i64 v => pure (.int (.sint 64) v.toNat, .i64)
+  | .i8 v => pure (.int (.sint 8) v.toNat, .i8)
+  | .i16 v => pure (.int (.sint 16) v.toNat, .i16)
+  | .u128 lo hi => pure (.int (.uint 128) (lo.toNat + two64 * hi.toNat), .u128)
+  | .i128 lo hi => pure (.int (.sint 128) (lo.toNat + two64 * hi.toNat), .i128)
+  | .char c => pure (.int (.uint 32) c.val.toNat, .char)
+  | .f32 v => pure (.floatBits 32 v.toNat, .f32)
+  | .f64 v => pure (.floatBits 64 v.toNat, .f64)
+  | .bytes _ => throw "byte buffer literal"
+
+/-! ## 7. Environments and closures -/
+
+def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
+  match Γ[i]? with
+  | none => throw "unbound variable"
+  | some (t, .loc n) => do
+    if n == "slf" then modify fun s => { s with fn := { s.fn with selfUsed := true } }
+    pure (.var n, t)
+  | some (t, .cap j) => do
+    match (← get).fn.caps.find? (fun c => c.1 == j) with
+    | some (_, n, _) => pure (.var n, t)
+    | none =>
+      let n ← fresh "cp"
+      modify fun s => { s with fn := { s.fn with caps := (j, n, t) :: s.fn.caps } }
+      pure (.var n, t)
+
+def capEnv (Γ : Env) : Env := ((Γ.zip (List.range Γ.length)).map fun ((t, _), j) => (t, Slot.cap j))
+
+/-- The instance (name, takes the function's argument, kernel type) of definition `d` at `targs`; a new instance
+is queued for lowering. -/
+def getInstance (d : DefId) (targs : List KTy) : M (String × Bool × KTy) := do
+  let key := d ++ "|" ++ Noema.Ty.fmtList targs
+  match (← get).insts.lookup key with
+  | some r => pure r
+  | none =>
+    let dd ← match (← get).prog.def? d with
+      | some dd => pure dd
+      | none => throw ("missing callee " ++ d)
+    let ty := Noema.Ty.subst targs dd.ty
+    let isFn := match dd.body with | .fn _ _ _ _ => true | _ => false
+    let name ← fresh ("k_" ++ san d)
+    modify fun s => { s with insts := (key, (name, isFn, ty)) :: s.insts, queue := s.queue ++ [(d, targs, name)] }
+    pure (name, isFn, ty)
+
+def showName (t : KTy) : M String := do
+  let key := t.fmt
+  match (← get).shows.lookup key with
+  | some n => pure n
+  | none =>
+    let n ← fresh "show"
+    modify fun s => { s with shows := (key, n) :: s.shows, showQueue := s.showQueue ++ [(t, n)] }
+    pure n
+
+/-! ## 8. Primitives -/
+
+
+/-- Minimum of an integer width as an `int` literal. -/
+def wMin (w : Noema.IntWidth) : Int := Noema.IntWidth.minInt w
+def wMax (w : Noema.IntWidth) : Int := Noema.IntWidth.maxInt w
+
+/-- The bit pattern of the minimum of a width at its own type (`MIN`), for the checks of signed division. -/
+def minPat (w : Noema.IntWidth) : Nat := if w.signed then pow2 (w.bits - 1) else 0
+
+def allOnes (w : Noema.IntWidth) : Nat := pow2 w.bits - 1
+
+/-- `a op b` at width `w` overflows (the checked operators): the result `r` is the wrapped one. -/
+def ovfCond (w : Noema.IntWidth) (op : Noema.IntOp) (a b r : Ex) : Ex :=
+  let t := wty w
+  let z := Ex.int t 0
+  match op with
+  | .addChecked =>
+    if w.signed then .cmp .lt t (.bin .band t (.bin .bxor t a r) (.bin .bxor t b r)) z
+    else .cmp .lt t r a
+  | .subChecked =>
+    if w.signed then .cmp .lt t (.bin .band t (.bin .bxor t a b) (.bin .bxor t a r)) z
+    else .cmp .gt t b a
+  | _ => k8 0
+
+/-- Lower a primitive applied to atoms `xs` (types `ts`); the value, and its kernel type. -/
+def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
+  let a := xs.getD 0 (k8 0)
+  let b := xs.getD 1 (k8 0)
+  let c := xs.getD 2 (k8 0)
+  match p with
+  -- unbounded integers (`int` is i128; a result beyond it is a trap)
+  | .intAdd => do
+    let r ← newLocal "t" I128
+    emit (.set r (.bin .add I128 a b))
+    limitIf (.cmp .lt I128 (.bin .band I128 (.bin .bxor I128 a (vx r)) (.bin .bxor I128 b (vx r))) (kI 0))
+    pure (vx r, .int)
+  | .intSub => do
+    let r ← newLocal "t" I128
+    emit (.set r (.bin .sub I128 a b))
+    limitIf (.cmp .lt I128 (.bin .band I128 (.bin .bxor I128 a b) (.bin .bxor I128 a (vx r))) (kI 0))
+    pure (vx r, .int)
+  | .intMul => do
+    let r ← newLocal "t" I128
+    emit (.set r (.bin .mul I128 a b))
+    emit (.ite (.cmp .ne I128 a (kI 0))
+      [.trap (bor8 (band8 (.cmp .eq I128 a (kI (-1))) (.cmp .eq I128 b (.int I128 (pow2 127))))
+                   (band8 (.cmp .ne I128 a (kI (-1))) (.cmp .ne I128 (.bin .div I128 (vx r) a) b))) (k8 0)] [])
+    pure (vx r, .int)
+  | .intNeg => do
+    limitIf (.cmp .eq I128 a (.int I128 (pow2 127)))
+    pure (.bin .sub I128 (kI 0) a, .int)
+  | .intDiv => do
+    failIf (.cmp .eq I128 b (kI 0)) "division by zero"
+    limitIf (band8 (.cmp .eq I128 a (.int I128 (pow2 127))) (.cmp .eq I128 b (kI (-1))))
+    let q ← newLocal "t" I128
+    let r ← newLocal "t" I128
+    emit (.set q (.bin .div I128 a b))
+    emit (.set r (.bin .rem I128 a b))
+    emit (.ite (.cmp .lt I128 (vx r) (kI 0))
+      [.ite (.cmp .gt I128 b (kI 0)) [.set q (.bin .sub I128 (vx q) (kI 1))] [.set q (.bin .add I128 (vx q) (kI 1))]] [])
+    pure (vx q, .int)
+  | .intMod => do
+    failIf (.cmp .eq I128 b (kI 0)) "division by zero"
+    limitIf (band8 (.cmp .eq I128 a (.int I128 (pow2 127))) (.cmp .eq I128 b (kI (-1))))
+    let r ← newLocal "t" I128
+    emit (.set r (.bin .rem I128 a b))
+    emit (.ite (.cmp .lt I128 (vx r) (kI 0))
+      [.ite (.cmp .gt I128 b (kI 0)) [.set r (.bin .add I128 (vx r) b)] [.set r (.bin .sub I128 (vx r) b)]] [])
+    pure (vx r, .int)
+  | .intLt => pure (.cmp .lt I128 a b, .bool)
+  | .intLe => pure (.cmp .le I128 a b, .bool)
+  | .intEq => pure (.cmp .eq I128 a b, .bool)
+  | .boolNot => pure (.bin .bxor U8 a (k8 1), .bool)
+  | .boolAnd => pure (band8 a b, .bool)
+  | .boolOr => pure (bor8 a b, .bool)
+  | .boolEq => pure (.cmp .eq U8 a b, .bool)
+  -- text
+  | .strAppend => pure (catE a b, .str)
+  | .strEq => pure (.strOp .eq [a, b], .bool)
+  | .strLt => pure (.strOp .lt [a, b], .bool)
+  | .strLen => pure (.conv I128 U64 (.strOp .len [a]), .int)
+  | .strByteLen => pure (.conv I128 U64 (.strOp .byteLen [a]), .int)
+  | .strOfInt => pure (.strOp .ofSint [a], .str)
+  | .strByteAt => do
+    let n ← newLocal "t" I128
+    emit (.set n (.conv I128 U64 (.strOp .byteLen [a])))
+    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "str.byteAt: index out of range"
+    pure (.strOp .byteAt [a, .conv U64 I128 b], .u8)
+  | .strSlice => do
+    let n ← newLocal "t" I128
+    emit (.set n (.conv I128 U64 (.strOp .byteLen [a])))
+    failIf (anyE [.cmp .lt I128 b (kI 0), .cmp .lt I128 c (kI 0), .cmp .gt I128 b (vx n),
+                  .cmp .gt I128 c (.bin .sub I128 (vx n) b)]) "str.slice: range out of bounds"
+    let e ← newLocal "t" U64
+    emit (.set e (.conv U64 I128 (.bin .add I128 b c)))
+    failIf (bor8 (.cmp .eq U8 (.strOp .boundary [a, .conv U64 I128 b]) (k8 0))
+                 (.cmp .eq U8 (.strOp .boundary [a, vx e]) (k8 0))) "str.slice: not on character boundaries"
+    pure (.strOp .slice [a, .conv U64 I128 b, .conv U64 I128 c], .str)
+  -- u64
+  | .u64Add => pure (.bin .add U64 a b, .u64)
+  | .u64Sub => pure (.bin .sub U64 a b, .u64)
+  | .u64Mul => pure (.bin .mul U64 a b, .u64)
+  | .u64AddChecked => do
+    let r ← newLocal "t" U64
+    emit (.set r (.bin .add U64 a b))
+    failIf (.cmp .lt U64 (vx r) a) "u64 overflow"
+    pure (vx r, .u64)
+  | .u64SubChecked => do
+    failIf (.cmp .gt U64 b a) "u64 underflow"
+    pure (.bin .sub U64 a b, .u64)
+  | .u64MulChecked => do
+    let r ← newLocal "t" U64
+    emit (.set r (.bin .mul U64 a b))
+    emit (.ite (.cmp .ne U64 a (k64 0)) [.ite (.cmp .ne U64 (.bin .div U64 (vx r) a) b) [.fail (lit "u64 overflow")] []] [])
+    pure (vx r, .u64)
+  | .u64Lt => pure (.cmp .lt U64 a b, .bool)
+  | .u64Eq => pure (.cmp .eq U64 a b, .bool)
+  | .u64OfInt => do
+    failIf (bor8 (.cmp .lt I128 a (kI 0)) (.cmp .gt I128 a (kI (allOnes .u64)))) "u64 out of range"
+    pure (.conv U64 I128 a, .u64)
+  | .u64ToInt => pure (.conv I128 U64 a, .int)
+  -- fixed-width integers
+  | .iBin op w => do
+    let t := wty w
+    let kt := w.ty
+    match op with
+    | .add => pure (.bin .add t a b, kt)
+    | .sub => pure (.bin .sub t a b, kt)
+    | .mul => pure (.bin .mul t a b, kt)
+    | .and => pure (.bin .band t a b, kt)
+    | .or => pure (.bin .bor t a b, kt)
+    | .xor => pure (.bin .bxor t a b, kt)
+    | .addChecked | .subChecked => do
+      let r ← newLocal "t" t
+      emit (.set r (.bin (if op == .addChecked then .add else .sub) t a b))
+      failIf (ovfCond w op a b (vx r)) (w.name ++ " overflow")
+      pure (vx r, kt)
+    | .mulChecked => do
+      let r ← newLocal "t" t
+      emit (.set r (.bin .mul t a b))
+      let z := Ex.int t 0
+      if w.signed then
+        let m1 := Ex.int t (allOnes w)
+        let mn := Ex.int t (minPat w)
+        emit (.ite (band8 (.cmp .eq t a m1) (.cmp .eq t b mn)) [.fail (lit (w.name ++ " overflow"))]
+          [.ite (.cmp .ne t a z)
+            [.ite (.cmp .ne t (.bin .div t (vx r) a) b) [.fail (lit (w.name ++ " overflow"))] []] []])
+      else
+        emit (.ite (.cmp .ne t a z)
+          [.ite (.cmp .ne t (.bin .div t (vx r) a) b) [.fail (lit (w.name ++ " overflow"))] []] [])
+      pure (vx r, kt)
+    | .div | .rem => do
+      let z := Ex.int t 0
+      failIf (.cmp .eq t b z) "division by zero"
+      if w.signed then
+        failIf (band8 (.cmp .eq t a (.int t (minPat w))) (.cmp .eq t b (.int t (allOnes w)))) "signed division overflow"
+      pure (.bin (if op == .div then .div else .rem) t a b, kt)
+    | .shl | .shr => do
+      let bad :=
+        if w.signed then bor8 (.cmp .lt t b (.int t 0)) (.cmp .ge t b (.int t w.bits))
+        else .cmp .ge t b (.int t w.bits)
+      failIf bad "shift amount out of range"
+      pure (.bin (if op == .shl then .shl else .shr) t a b, kt)
+  | .iUn op w =>
+    let t := wty w
+    match op with
+    | .not => pure (.bnot t a, w.ty)
+    | .neg => pure (.bin .sub t (.int t 0) a, w.ty)
+  | .iCmp op w => pure (.cmp (cmpOf op) (wty w) a b, .bool)
+  | .iConv s d => pure (.conv (wty d) (wty s) a, d.ty)
+  | .iOfInt w => do
+    let t := wty w
+    if w == .u128 then
+      failIf (.cmp .lt I128 a (kI 0)) "u128 out of range"
+    else if w == .i128 then pure ()
+    else
+      failIf (bor8 (.cmp .lt I128 a (kI (wMin w))) (.cmp .gt I128 a (kI (wMax w)))) (w.name ++ " out of range")
+    pure (.conv t I128 a, w.ty)
+  | .iToInt w => do
+    if w == .u128 then limitIf (.cmp .ge U128 a (.int U128 (pow2 127)))
+    pure (.conv I128 (wty w) a, .int)
+  -- characters (Unicode scalar values, held as u32)
+  | .charOfU32 => do
+    let u32 := Ty.uint 32
+    failIf (band8 (.cmp .ge u32 a (.int u32 0xD800)) (bor8 (.cmp .le u32 a (.int u32 0xDFFF)) (.cmp .gt u32 a (.int u32 0x10FFFF))))
+      "char: not a Unicode scalar value"
+    pure (a, .char)
+  | .charToU32 => pure (a, .u32)
+  | .charCmp op => pure (.cmp (cmpOf op) (.uint 32) a b, .bool)
+  -- floats
+  | .fBin op w => do
+    let t := fty w
+    match op with
+    | .add => pure (.bin .add t a b, w.ty)
+    | .sub => pure (.bin .sub t a b, w.ty)
+    | .mul => pure (.bin .mul t a b, w.ty)
+    | .div => pure (.bin .div t a b, w.ty)
+    | .min => pure (.select (.cmp .lt t a b) a b, w.ty)
+    | .max => pure (.select (.cmp .gt t a b) a b, w.ty)
+  | .fUn op w => do
+    let t := fty w
+    let bits := if w == .f32 then 32 else 64
+    let u := Ty.uint bits
+    let sign : Ex := .int u (pow2 (bits - 1))
+    match op with
+    | .neg => pure (.bitcast t u (.bin .bxor u (.bitcast u t a) sign), w.ty)
+    | .abs => pure (.bitcast t u (.bin .band u (.bitcast u t a) (.int u (pow2 (bits - 1) - 1))), w.ty)
+    | .sqrt => pure (.sqrt t a, w.ty)
+  | .fCmp op w => pure (.cmp (cmpOf op) (fty w) a b, .bool)
+  | .fUno w => pure (.cmp .uno (fty w) a b, .bool)
+  | .fExt => pure (.conv (.float 64) (.float 32) a, .f64)
+  | .fTrunc => pure (.conv (.float 32) (.float 64) a, .f32)
+  | .fOfInt w => pure (.conv (fty w) I128 a, w.ty)
+  | .fToInt w => do
+    let t := fty w
+    let bits := if w == .f32 then 32 else 64
+    let infB : Nat := if w == .f32 then 0x7F800000 else 0x7FF0000000000000
+    let two127 : Nat := if w == .f32 then 0x7F000000 else 0x47E0000000000000
+    failIf (.cmp .uno t a a) "float to int: NaN"
+    failIf (bor8 (.cmp .eq t a (.floatBits bits infB)) (.cmp .eq t a (.floatBits bits (infB + pow2 (bits - 1)))))
+      "float to int: infinity"
+    limitIf (bor8 (.cmp .ge t a (.floatBits bits two127)) (.cmp .lt t a (.floatBits bits (two127 + pow2 (bits - 1)))))
+    pure (.sat I128 t a, .int)
+  | .fToIntSat w d => pure (.sat (wty d) (fty w) a, d.ty)
+  | .fToBits w => pure (.bitcast (wty (if w == .f32 then .u32 else .u64)) (fty w) a, if w == .f32 then .u32 else .u64)
+  | .fOfBits w => pure (.bitcast (fty w) (wty (if w == .f32 then .u32 else .u64)) a, w.ty)
+  | .fFma _ => throw "fused multiply-add"
+  -- arrays
+  | .arrEmpty t => do pure (.mkArr (← ctyM t) [], .array t)
+  | .arrLen _ => pure (.conv I128 U64 (.arrLen a), .int)
+  | .arrPush t => pure (.arrPush (← ctyM t) a b, .array t)
+  | .arrGet t => do
+    let n ← newLocal "t" I128
+    emit (.set n (.conv I128 U64 (.arrLen a)))
+    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "array: out of bounds"
+    pure (.arrGet (← ctyM t) a (.conv U64 I128 b), t)
+  | .arrSet t => do
+    let n ← newLocal "t" I128
+    emit (.set n (.conv I128 U64 (.arrLen a)))
+    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "array: out of bounds"
+    pure (.arrSet (← ctyM t) a (.conv U64 I128 b) c, .array t)
+  | .arrMake t => do
+    let ct ← ctyM t
+    failIf (.cmp .lt I128 a (kI 0)) "array: negative length"
+    let r ← newLocal "t" (.array ct)
+    let i ← newLocal "t" U64
+    let n ← newLocal "t" U64
+    emit (.set r (.mkArr ct []))
+    emit (.set i (k64 0))
+    emit (.set n (.conv U64 I128 a))
+    let l ← fresh "L"
+    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
+                   .set r (.arrPush ct (vx r) b), .set i (.bin .add U64 (vx i) (k64 1))])
+    pure (vx r, .array t)
+  | .arrSlice t => do
+    let ct ← ctyM t
+    let n ← newLocal "t" I128
+    emit (.set n (.conv I128 U64 (.arrLen a)))
+    failIf (anyE [.cmp .lt I128 b (kI 0), .cmp .lt I128 c (kI 0), .cmp .gt I128 b (vx n),
+                  .cmp .gt I128 c (.bin .sub I128 (vx n) b)]) "array: out of bounds"
+    let r ← newLocal "t" (.array ct)
+    let i ← newLocal "t" U64
+    let off ← newLocal "t" U64
+    let cnt ← newLocal "t" U64
+    emit (.set r (.mkArr ct []))
+    emit (.set i (k64 0))
+    emit (.set off (.conv U64 I128 b))
+    emit (.set cnt (.conv U64 I128 c))
+    let l ← fresh "L"
+    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx cnt)) [.brk l] [],
+                   .set r (.arrPush ct (vx r) (.arrGet ct a (.bin .add U64 (vx off) (vx i)))),
+                   .set i (.bin .add U64 (vx i) (k64 1))])
+    pure (vx r, .array t)
+  | .arrFold t s => do
+    -- a : array t, b : init, c : s -> t -> s
+    let ct ← ctyM t
+    let cs ← ctyM s
+    let cf1 ← ctyM (.arrow s [] (.arrow t [] s))
+    let cf2 ← ctyM (.arrow t [] s)
+    let acc ← newLocal "t" cs
+    let g ← newLocal "t" cf2
+    let i ← newLocal "t" U64
+    let n ← newLocal "t" U64
+    emit (.set acc b)
+    emit (.set i (k64 0))
+    emit (.set n (.arrLen a))
+    let l ← fresh "L"
+    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
+                   .set g (.callClo cf1 c [vx acc]),
+                   .set acc (.callClo cf2 (vx g) [.arrGet ct a (vx i)]),
+                   .set i (.bin .add U64 (vx i) (k64 1))])
+    pure (vx acc, s)
+  | .arrMap t s => do
+    let ct ← ctyM t
+    let cs ← ctyM s
+    let cf ← ctyM (.arrow t [] s)
+    let r ← newLocal "t" (.array cs)
+    let i ← newLocal "t" U64
+    let n ← newLocal "t" U64
+    emit (.set r (.mkArr cs []))
+    emit (.set i (k64 0))
+    emit (.set n (.arrLen a))
+    let l ← fresh "L"
+    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
+                   .set r (.arrPush cs (vx r) (.callClo cf b [.arrGet ct a (vx i)])),
+                   .set i (.bin .add U64 (vx i) (k64 1))])
+    pure (vx r, .array s)
+  | .strOfBytes | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat
+  | .arrFoldK _ _ | .arrMapK _ _ | .callForeign _ _ _ => throw ("primitive without lowering: " ++ primId p)
+
+/-! ## 9. Expressions -/
+
+
+mutual
+/-- Lower `e` in `Γ`: statements are emitted for everything that must happen first; the result is an expression
+to be used once, and the kernel type of the value. -/
+def lowerE : Nat → Env → KE → M (Ex × KTy)
+  | 0, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, e =>
+    match e with
+    | .var i => lookupVar Γ i
+    | .lit l => litEx l
+    | .fn dom eff cod body => do
+      let (fname, caps, cloTy) ← liftFn f Γ dom eff cod body none
+      pure (.mkClo cloTy fname caps, .arrow dom eff cod)
+    | .app g a => do
+      let direct ← match g with
+        | .ref d targs => do
+          let (name, isFn, ty) ← getInstance d targs
+          pure (if isFn then some (name, ty) else none)
+        | _ => pure none
+      match direct with
+      | some (name, .arrow _ _ cod) => do
+        let (ae, aty) ← lowerE f Γ a
+        let ae ← atom aty ae
+        pure (.call name [ae], cod)
+      | _ => do
+        let (ge, gt) ← lowerE f Γ g
+        let ge ← atom gt ge
+        let (ae, aty) ← lowerE f Γ a
+        let ae ← atom aty ae
+        match gt with
+        | .arrow _ _ cod => pure (.callClo (← ctyM gt) ge [ae], cod)
+        | _ => throw "application of a non-function"
+    | .letE v b => do
+      let (ve, vt) ← lowerE f Γ v
+      let x ← newLocal "x" (← ctyM vt)
+      emit (.set x ve)
+      lowerE f ((vt, Slot.loc x) :: Γ) b
+    | .ref d targs => do
+      let (name, isFn, ty) ← getInstance d targs
+      if isFn then
+        pure (.mkClo (← ctyM ty) name [], ty)
+      else pure (.call name [], ty)
+    | .con t targs k args => do
+      let ty : KTy := .adt t targs
+      let cT ← ctyM ty
+      let mut xs : List Ex := []
+      for a in args do
+        let (ae, aty) ← lowerE f Γ a
+        xs := xs ++ [← atom aty ae]
+      match cT with
+      | .agg nm => pure (.mkAgg nm xs, ty)
+      | .sum nm => pure (.mkSum nm (ctorName k) xs, ty)
+      | _ => throw "constructor of a non-algebraic type"
+    | .prim p args => do
+      let mut xs : List Ex := []
+      for a in args do
+        let (ae, aty) ← lowerE f Γ a
+        xs := xs ++ [← atom aty ae]
+
+      lowerPrim p xs
+    | .ite c t e => do
+      let (ce, ct) ← lowerE f Γ c
+      let ce ← atom ct ce
+      let ((te, tt), tb) ← withBlock (lowerE f Γ t)
+      let ((ee, _), eb) ← withBlock (lowerE f Γ e)
+      let r ← newLocal "r" (← ctyM tt)
+      emit (.ite ce (tb ++ [.set r te]) (eb ++ [.set r ee]))
+      pure (vx r, tt)
+    | .perform op _ => throw ("host effect " ++ op)
+    | .fail ty msg => do
+      emit (.fail (lit msg))
+      let r ← newLocal "r" (← ctyM ty)
+      pure (vx r, ty)
+    | .case s alts => do
+      let (se, sty) ← lowerE f Γ s
+      let se ← atom sty se
+      match sty with
+      | .adt n targs => lowerCase f Γ se n targs alts
+      | _ => throw "case on a non-algebraic type"
+
+/-- `case` on the atom `se` of the algebraic type `n targs`. -/
+def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)
+  | 0, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, se, n, targs, alts => do
+    let cT ← ctyM (.adt n targs)
+    match cT, alts with
+    | .agg nm, [alt] => do
+      -- a record: the fields are read once into locals
+      let fs ← ctorFields n targs 0
+      let mut names : List String := []
+      let mut i := 0
+      for ft in fs do
+        let x ← newLocal "v" (← ctyM ft)
+        emit (.set x (.field se (fieldName i)))
+        names := names ++ [x]
+        i := i + 1
+      let Γ' : Env := ((fs.zip names).map fun (ft, x) => (ft, Slot.loc x)).reverse ++ Γ
+      -- a one-constructor type rebuilt with some fields unchanged is a record update
+      match alt with
+      | .con t _ 0 args =>
+        let nf := fs.length
+        let same : List Bool := (List.range nf).map fun k =>
+          match args[k]? with
+          | some (Noema.Expr.var j) => j == nf - 1 - k
+          | _ => false
+        if t == n && args.length == nf && same.any id && !same.all id then
+          let mut ups : List (String × Ex) := []
+          let mut k := 0
+          for a in args do
+            if !(same.getD k false) then
+              let (ae, aty) ← lowerE f Γ' a
+              ups := ups ++ [(fieldName k, ← atom aty ae)]
+            k := k + 1
+          pure (.recUpd nm se ups, .adt n targs)
+        else lowerE f Γ' alt
+      | _ => lowerE f Γ' alt
+    | .sum nm, _ => do
+      let mut arms : List (String × List String × List St) := []
+      let mut results : List (Ex × KTy) := []
+      let mut armBodies : List (List St) := []
+      let mut k := 0
+      for alt in alts do
+        let fs ← ctorFields n targs k
+        let mut names : List String := []
+        for ft in fs do
+          let x ← newLocal "v" (← ctyM ft)
+          names := names ++ [x]
+        let Γ' : Env := ((fs.zip names).map fun (ft, x) => (ft, Slot.loc x)).reverse ++ Γ
+        let ((re, rt), body) ← withBlock (lowerE f Γ' alt)
+        results := results ++ [(re, rt)]
+        armBodies := armBodies ++ [body]
+        arms := arms ++ [(ctorName k, names, [])]
+        k := k + 1
+      match results.head? with
+      | none => throw "case with no alternatives"
+      | some (_, rt) =>
+        let r ← newLocal "r" (← ctyM rt)
+        let arms' := (arms.zip (armBodies.zip results)).map fun ((c, bs, _), (body, (re, _))) =>
+          (c, bs, body ++ [St.set r re])
+        emit (.cases nm se arms' [.unreachable])
+        pure (vx r, rt)
+    | _, _ => throw "case on a type of the wrong shape"
+
+/-- Lambda-lift `fn dom eff cod body` in `Γ`: the module function (named, or `name` when given), the values it
+captures (read in `Γ`) and its closure type. -/
+def liftFn : Nat → Env → KTy → List String → KTy → KE → Option String → M (String × List Ex × Ty)
+  | 0, _, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, dom, eff, cod, body, name => do
+    let cdom ← ctyM dom
+    let ccod ← ctyM cod
+    let cloTy : Ty := .clo [cdom] ccod
+    let fname ← match name with
+      | some n => pure n
+      | none => fresh "lam"
+    let selfTy : KTy := .arrow dom eff cod
+    let Γ' : Env := (dom, Slot.loc "a0") :: (selfTy, Slot.loc "slf") :: capEnv Γ
+    let ((), fs) ← withFn (do
+      let (re, _) ← lowerE f Γ' body
+      emit (.ret re))
+    let caps := fs.caps.reverse
+    let capParams ← caps.mapM fun (_, n, t) => do pure (Var.mk n (← ctyM t))
+    let selfInit : List St :=
+      if fs.selfUsed then [St.set "slf" (.mkClo cloTy fname (caps.map fun (_, n, _) => vx n))] else []
+    let locals := fs.locals.reverse ++ (if fs.selfUsed then [Var.mk "slf" cloTy] else [])
+    pushDecl (.func (.mk fname fname ccod (capParams ++ [Var.mk "a0" cdom]) locals []
+      "entry" [Block.mk "entry" (selfInit ++ fs.stmts.reverse)]))
+    let capExs ← caps.mapM fun (j, _, _) => do pure (← lookupVar Γ j).1
+    pure (fname, capExs, cloTy)
+end
+
+/-! ## 10. Definitions -/
+
+/-- Lower one queued definition instance. -/
+def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
+  let dd ← match (← get).prog.def? d with
+    | some dd => pure dd
+    | none => throw ("missing callee " ++ d)
+  let body := Noema.Expr.substTy targs dd.body
+  match body with
+  | .fn dom eff cod b => do
+    let _ ← liftFn fuel [] dom eff cod b (some name)
+    pure ()
+  | _ => do
+    let ty := Noema.Ty.subst targs dd.ty
+    let cty' ← ctyM ty
+    let ((), fs) ← withFn (do
+      let (re, _) ← lowerE fuel [] body
+      emit (.ret re))
+    pushDecl (.func (.mk name name cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+
+/-! ## 11. The outcome line: `show` functions -/
+
+def q (s : String) : String := Noema.Json.quote s
+
+def sepList : List Ex → List Ex
+  | [] => []
+  | [e] => [e]
+  | e :: es => e :: lit "," :: sepList es
+
+def widthTag (w : Noema.IntWidth) : String := w.name
+
+/-- The body of `show <t>`: a function of one argument `a0` returning the JSON of the value, as
+`Noema.Backend.encIRValue` renders it. -/
+def lowerShow (t : KTy) (name : String) : M Unit := do
+  let ct ← ctyM t
+  let a : Ex := vx "a0"
+  let wrap (tag : String) (v : Ex) : Ex := catAll [lit ("{" ++ q tag ++ ":"), v, lit "}"]
+  let ((), fs) ← withFn (do
+    match t with
+    | .int => emit (.ret (wrap "int" (.strOp .ofSint [a])))
+    | .bool => emit (.ret (.select a (lit "{\"bool\":true}") (lit "{\"bool\":false}")))
+    | .unit => emit (.ret (lit "{\"unit\":null}"))
+    | .str => emit (.ret (wrap "str" (.strOp .quote [a])))
+    | .char => emit (.ret (wrap "char" (.strOp .ofUint [.conv U128 (.uint 32) a])))
+    | .u8 => emit (.ret (wrap "u8" (.strOp .ofUint [.conv U128 (.uint 8) a])))
+    | .u16 => emit (.ret (wrap "u16" (.strOp .ofUint [.conv U128 (.uint 16) a])))
+    | .u32 => emit (.ret (wrap "u32" (.strOp .ofUint [.conv U128 (.uint 32) a])))
+    | .u64 => emit (.ret (wrap "u64" (.strOp .ofUint [.conv U128 U64 a])))
+    | .u128 => emit (.ret (wrap "u128" (.strOp .ofUint [a])))
+    | .i8 => emit (.ret (wrap "i8" (.strOp .ofSint [.conv I128 (.sint 8) a])))
+    | .i16 => emit (.ret (wrap "i16" (.strOp .ofSint [.conv I128 (.sint 16) a])))
+    | .i32 => emit (.ret (wrap "i32" (.strOp .ofSint [.conv I128 (.sint 32) a])))
+    | .i64 => emit (.ret (wrap "i64" (.strOp .ofSint [.conv I128 (.sint 64) a])))
+    | .i128 => emit (.ret (wrap "i128" (.strOp .ofSint [a])))
+    | .f32 => emit (.ret (wrap "f32bits" (.strOp .ofUint [.conv U128 (.uint 32) (.bitcast (.uint 32) (.float 32) a)])))
+    | .f64 => emit (.ret (wrap "f64bits" (.strOp .ofUint [.conv U128 U64 (.bitcast U64 (.float 64) a)])))
+    | .array e => do
+      let ce ← ctyM e
+      let sn ← showName e
+      let acc ← newLocal "s" .str
+      let i ← newLocal "i" U64
+      let n ← newLocal "n" U64
+      emit (.set acc (lit "{\"array\":["))
+      emit (.set i (k64 0))
+      emit (.set n (.arrLen a))
+      let l ← fresh "L"
+      emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
+                     .ite (.cmp .ne U64 (vx i) (k64 0)) [.set acc (catE (vx acc) (lit ","))] [],
+                     .set acc (catE (vx acc) (.call sn [.arrGet ce a (vx i)])),
+                     .set i (.bin .add U64 (vx i) (k64 1))])
+      emit (.ret (catE (vx acc) (lit "]}")))
+    | .adt n targs => do
+      let head (k : Nat) : Ex := lit ("{\"con\":" ++ q n ++ ",\"tag\":" ++ toString k ++ ",\"fields\":[")
+      match ct with
+      | .agg _ => do
+        let fs ← ctorFields n targs 0
+        let mut parts : List Ex := []
+        let mut i := 0
+        for ft in fs do
+          let sn ← showName ft
+          parts := parts ++ [.call sn [.field a (fieldName i)]]
+          i := i + 1
+        emit (.ret (catAll ([head 0] ++ sepList parts ++ [lit "]}"])))
+      | .sum nm => do
+        let td ← match (← get).prog.type? n with
+          | some td => pure td
+          | none => throw ("unknown type " ++ n)
+        let mut arms : List (String × List String × List St) := []
+        let mut k := 0
+        for _ in td.ctors do
+          let fs ← ctorFields n targs k
+          let mut names : List String := []
+          let mut parts : List Ex := []
+          for ft in fs do
+            let x ← newLocal "v" (← ctyM ft)
+            let sn ← showName ft
+            names := names ++ [x]
+            parts := parts ++ [.call sn [vx x]]
+          arms := arms ++ [(ctorName k, names, [St.ret (catAll ([head k] ++ sepList parts ++ [lit "]}"]))])]
+          k := k + 1
+        emit (.cases nm a arms [.unreachable])
+        emit .unreachable
+      | _ => throw "show of an algebraic type of the wrong shape"
+    | _ => throw "the outcome of a function value is not part of the outcome protocol"
+    )
+  pushDecl (.func (.mk name name .str [Var.mk "a0" ct] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+
+/-! ## 12. The driver of the lowering -/
+
+/-- Process queued definition instances and show functions until none is left (at most `fuel` of them). -/
+def drain : Nat → M Unit
+  | 0 => throw "too many definition instances"
+  | f + 1 => do
+    let s ← get
+    match s.queue, s.showQueue with
+    | (d, targs, name) :: rest, _ =>
+      set { s with queue := rest }
+      lowerInstance 100000 d targs name
+      drain f
+    | [], (t, name) :: rest =>
+      set { s with showQueue := rest }
+      lowerShow t name
+      drain f
+    | [], [] => pure ()
+
+/-- Names the module has to be run through: the entry function, which returns the outcome line of the root. -/
+def entryName : String := "nm_entry"
+
+def lowerRoot (root : DefId) : M Unit := do
+  let (name, isFn, ty) ← getInstance root []
+  let rt := rootResult ty
+  match rt with
+  | .arrow _ _ _ => throw "the result of a root is a function value"
+  | _ => pure ()
+  let sn ← showName rt
+  let ((), fs) ← withFn (do
+    let r ← newLocal "r" (← ctyM rt)
+    match isFn, ty with
+    | true, .arrow .unit _ _ => emit (.set r (.call name [k8 0]))
+    | true, _ => throw "the root takes an argument other than unit"
+    | false, _ => emit (.set r (.call name []))
+    emit (.ret (catAll [lit "{\"outcome\":\"value\",\"value\":", .call sn [vx r], lit "}"])))
+  pushDecl (.func (.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+  drain 100000
+
+/-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
+`nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
+def lower (P : Noema.Program) (root : DefId) : Except String Module := do
+  let ((), s) ← (lowerRoot root).run { prog := P }
+  pure (.mk s.decls.reverse)
+
+/-- The module for `root` under a target: the scan's refusals first (by name, at the definition that uses the
+construct), then the lowering, then the target's own check of the module. -/
+def build (spec : Target.TargetSpec) (P : Noema.Program) (root : DefId) : Except (List Target.Refusal) Module :=
+  match scan spec P [root] with
+  | r :: rs => .error (r :: rs)
+  | [] =>
+    match lower P root with
+    | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "def " ++ root, reason := e }]
+    | .ok m => .ok m
+
+end Codegen.Kernel

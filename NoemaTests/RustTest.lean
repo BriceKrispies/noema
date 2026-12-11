@@ -102,6 +102,10 @@ def checks : IO Nat := do
     "C refuses every value construct as unlisted")
   bad := bad + (← report (Target.valueIds.all fun i => (Codegen.C.spec.support i).isNone)
     "C's table lists none of the value constructs")
+  bad := bad + (← report (Target.kernelIds.all fun i => (Codegen.C.spec.support i).isNone)
+    "C's table lists none of the kernel constructs (text, closures, record update, failure)")
+  bad := bad + (← report (Target.kernelIds.all fun i => (spec.why i).isNone)
+    "Rust lists every kernel construct (text, closures, record update, failure)")
   bad := bad + (← report (names (Codegen.Rust.check badFloat) == ["ty.float.16"]) "16-bit float refused by name"
     (toString (names (Codegen.Rust.check badFloat))))
   bad := bad + (← report (names (Codegen.Rust.check badMarker) == ["lowering.refused.ECG_REFUSED_OPCODE_7"])

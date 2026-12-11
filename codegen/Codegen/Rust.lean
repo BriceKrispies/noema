@@ -105,6 +105,8 @@ def isCopyTy : Ty → Bool
   | .fn _ _ => true
   | .sum _ => false
   | .array _ => false
+  | .str => false
+  | .clo _ _ => false
 
 mutual
 def tyS : Ty → String
@@ -117,6 +119,8 @@ def tyS : Ty → String
   | .fn ps r => String.append "fn(" (String.append (tysS ps) (String.append ") -> " (tyS r)))
   | .sum n => ident n
   | .array t => String.append "Arc<Vec<" (String.append (tyS t) ">>")
+  | .str => "Arc<str>"
+  | .clo ps r => String.append "Arc<dyn Fn(" (String.append (tysS ps) (String.append ") -> " (String.append (tyS r) ">")))
 def tysS : List Ty → String
   | [] => ""
   | t :: ts =>
@@ -181,6 +185,9 @@ def zeroOpt (env : Env) : Nat → Ty → Option Text
           some (j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ c,
                    (match zs with | [] => Text.nil | _ :: _ => j [s "(", commaSep zs, s ")"]), s ") }"])
   | _ + 1, .array _ => some (s "Arc::new(Vec::new())")
+  | _ + 1, .str => some (s "Arc::<str>::from(\"\")")
+  | _ + 1, .clo ps r =>
+      some (j [s "(Arc::new(|", s (fnParams 0 ps), s "| -> ", s (tyS r), s " { __nm_trap() }) as ", s (tyS (.clo ps r)), s ")"])
 
 def zeroFuel : Nat := 8
 
@@ -216,6 +223,8 @@ def isFloat : Ty → Bool
   | .fn _ _ => false
   | .sum _ => false
   | .array _ => false
+  | .str => false
+  | .clo _ _ => false
 
 def binSym : BinOp → String
   | .add => " + " | .sub => " - " | .mul => " * " | .div => " / " | .rem => " % "
@@ -256,6 +265,8 @@ def intLit (ty : Ty) (v : Nat) : Text :=
   | .fn _ _ => s "ECG_REFUSED_INT"
   | .sum _ => s "ECG_REFUSED_INT"
   | .array _ => s "ECG_REFUSED_INT"
+  | .str => s "ECG_REFUSED_INT"
+  | .clo _ _ => s "ECG_REFUSED_INT"
 
 def bitcastText (to fr : Ty) (a : Text) : Text :=
   let bits := bitsOfExpr fr a
@@ -282,6 +293,64 @@ def aggInit : List (String × Ty) → List Text → Text
     match ts with
     | [] => j [id_ x, s ": ", t]
     | _ :: _ => j [id_ x, s ": ", t, s ", ", aggInit fl ts]
+
+/-! ### Text, closures and record update (WG-6697) -/
+
+def hexOf (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+
+/-- One character of a Rust string literal: printable ASCII as it is, everything else as `\u{..}`. -/
+def rustChar (c : Char) : String :=
+  let n := c.toNat
+  if n = 34 then "\\\"" else if n = 92 then "\\\\"
+  else if 32 ≤ n && n < 127 then c.toString
+  else String.append "\\u{" (String.append (hexOf n) "}")
+
+def rustStr (x : String) : String := String.join (x.toList.map rustChar)
+
+def argAt (ts : List Text) (i : Nat) : Text := ts.getD i Text.nil
+
+def strRef (t : Text) : Text := j [s "&*(", t, s ")"]
+
+def strOpText (op : StrOp) (ts : List Text) : Text :=
+  match op with
+  | .cat => j [s "__nm_cat(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .eq => j [s "__nm_seq(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .lt => j [s "__nm_slt(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .len => j [s "__nm_slen(", strRef (argAt ts 0), s ")"]
+  | .byteLen => j [s "__nm_sblen(", strRef (argAt ts 0), s ")"]
+  | .byteAt => j [s "__nm_sbat(", strRef (argAt ts 0), s ", ", argAt ts 1, s ")"]
+  | .boundary => j [s "__nm_sbound(", strRef (argAt ts 0), s ", ", argAt ts 1, s ")"]
+  | .slice => j [s "__nm_sslice(", strRef (argAt ts 0), s ", ", argAt ts 1, s ", ", argAt ts 2, s ")"]
+  | .ofSint => j [s "__nm_sofs(", argAt ts 0, s ")"]
+  | .ofUint => j [s "__nm_sofu(", argAt ts 0, s ")"]
+  | .quote => j [s "__nm_squote(", strRef (argAt ts 0), s ")"]
+
+/-- `let __c0 = ..; let __c1 = ..;` for the captured values. -/
+def capLets : Nat → List Text → Text
+  | _, [] => Text.nil
+  | k, t :: ts => .cat (j [s "let __c", sp k, s " = ", t, s "; "]) (capLets (k + 1) ts)
+
+/-- `__c0.clone(), __c1.clone(), ` for the captured values. -/
+def capArgs : Nat → Nat → Text
+  | _, 0 => Text.nil
+  | k, n + 1 => .cat (j [s "__c", sp k, s ".clone(), "]) (capArgs (k + 1) n)
+
+/-- `_a0: A, _a1: B` and `_a0, _a1`: the closure's own parameters. -/
+def cloParams : Nat → List Ty → Text
+  | _, [] => Text.nil
+  | k, t :: ts =>
+    .cat (j [s "_a", sp k, s ": ", s (tyS t), (match ts with | [] => Text.nil | _ :: _ => s ", ")]) (cloParams (k + 1) ts)
+
+def cloArgs : Nat → Nat → Text
+  | _, 0 => Text.nil
+  | k, n + 1 => .cat (j [s "_a", sp k, (match n with | 0 => Text.nil | _ + 1 => s ", ")]) (cloArgs (k + 1) n)
+
+def mkCloText (t : Ty) (f : String) (caps : List Text) : Text :=
+  match t with
+  | .clo ps r =>
+      j [s "{ ", capLets 0 caps, s "(Arc::new(move |", cloParams 0 ps, s "| -> ", s (tyS r), s " { ", id_ f, s "(",
+         capArgs 0 caps.length, cloArgs 0 ps.length, s ") }) as ", s (tyS t), s ") }"]
+  | _ => s "ECG_REFUSED_MKCLO"
 
 mutual
 def ex (c : Fc) : Ex → Text
@@ -325,12 +394,20 @@ def ex (c : Fc) : Ex → Text
          s "; Arc::make_mut(&mut __t)[__i] = __v; __t }"]
   | .arrPush _ a v =>
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; Arc::make_mut(&mut __t).push(__v); __t }"]
+  | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
+  | .strOp op args => strOpText op (exTexts c args)
+  | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s ".., ", ex c b, s " }"]
+  | .mkClo t fn caps => mkCloText t fn (exTexts c caps)
+  | .callClo _ fv args => j [s "(&*(", ex c fv, s "))(", exList c args, s ")"]
 def exList (c : Fc) : List Ex → Text
   | [] => Text.nil
   | e :: es =>
     match es with
     | [] => ex c e
     | _ :: _ => .cat (ex c e) (.cat (s ", ") (exList c es))
+def exFields (c : Fc) : List (String × Ex) → Text
+  | [] => Text.nil
+  | f :: fs => .cat (j [id_ f.1, s ": ", ex c f.2, s ", "]) (exFields c fs)
 def exTexts (c : Fc) : List Ex → List Text
   | [] => []
   | e :: es => ex c e :: exTexts c es
@@ -359,6 +436,8 @@ def isVarNamed (x : String) : Ex → Bool
   | .select _ _ _ => false | .funcRef _ => false | .callInd _ _ _ => false | .mkAgg _ _ => false
   | .field _ _ => false | .mkSum _ _ _ => false | .mkArr _ _ => false | .arrLen _ => false
   | .arrGet _ _ _ => false | .arrSet _ _ _ _ => false | .arrPush _ _ _ => false
+  | .strLit _ => false | .strOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
+  | .callClo _ _ _ => false
 
 /-- `x = arrSet x i v` and `x = arrPush x v` update the array in place (the array is copied only if it is shared). -/
 def setText (c : Fc) (x : String) (e : Ex) : Text :=
@@ -421,6 +500,7 @@ def st (c : Fc) : St → Text
   | .loop l body => j [loopLabel l, s ": loop {\n", sts c body, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
+  | .fail e => j [s "__nm_fail(", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
       j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c n arms, s "_ => {\n", sts c d, s "}\n}\n}\n"]
 def sts (c : Fc) : List St → Text
@@ -447,7 +527,7 @@ def jumpsSt : St → Bool
   | .cases _ _ arms d => jumpsCases arms || jumpsSts d
   | .set _ _ => false | .store _ _ _ => false | .eval _ => false | .copyBytes _ _ _ => false
   | .zeroBytes _ _ => false | .trap _ _ => false | .ret _ => false | .retVoid => false
-  | .unreachable => false | .brk _ => false | .cont _ => false
+  | .unreachable => false | .brk _ => false | .cont _ => false | .fail _ => false
 def jumpsSts : List St → Bool
   | [] => false
   | x :: xs => jumpsSt x || jumpsSts xs
@@ -545,9 +625,31 @@ def prelude : String :=
   "#[inline(always)]\nfn __nm_ix(i: u64) -> usize { usize::try_from(i).unwrap_or(usize::MAX) }\n" ++
   "#[cold]\n#[inline(never)]\nfn __nm_trap() -> ! { panic!(\"trap\") }\n\n"
 
+/-- The helpers of the text, closure and failure constructs (WG-6697); printed only into a unit that uses one of
+them, so the units of the earlier constructs keep their text. -/
+def kernelPrelude : String :=
+  r#"fn __nm_cat(a: &str, b: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
+fn __nm_slt(a: &str, b: &str) -> u8 { (a < b) as u8 }
+fn __nm_slen(a: &str) -> u64 { a.chars().count() as u64 }
+fn __nm_sblen(a: &str) -> u64 { a.len() as u64 }
+fn __nm_sbat(a: &str, i: u64) -> u8 { let k = __nm_ix(i); if k < a.len() { a.as_bytes()[k] } else { __nm_trap() } }
+fn __nm_sbound(a: &str, i: u64) -> u8 { let k = __nm_ix(i); (k <= a.len() && a.is_char_boundary(k)) as u8 }
+fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<str> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::from(&a[o..e]), _ => __nm_trap() } }
+fn __nm_sofs(x: i128) -> Arc<str> { Arc::from(x.to_string()) }
+fn __nm_sofu(x: u128) -> Arc<str> { Arc::from(x.to_string()) }
+fn __nm_squote(a: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::from(t) }
+fn __nm_fail(m: &str) -> ! { use std::io::Write; let q = __nm_squote(m); let mut o = std::io::stdout(); let _ = write!(o, "\n{{\"outcome\":\"failed\",\"message\":{}}}\n", q); let _ = o.flush(); std::process::exit(10) }
+
+"#
+
+def usesKernelIds (m : Module) : Bool :=
+  (moduleUses m).any fun u => u.ids.any fun i => Target.kernelIds.contains i
+
 /-- A whole Rust source file. -/
 def unit : Module → Text
-  | .mk ds => .cat (s prelude) (decls (envOf (.mk ds)) ds)
+  | .mk ds =>
+    .cat (s prelude) (.cat (s (if usesKernelIds (.mk ds) then kernelPrelude else "")) (decls (envOf (.mk ds)) ds))
 
 /-! ## 7. The target as data -/
 
@@ -576,6 +678,31 @@ def intWidths : List Nat := [8, 16, 32, 64, 128]
 def memoryWhy : String :=
   "safe Rust has no byte-addressed memory: a pointer is not an integer, and the target prints value types only (record, sum, array)"
 
+/-- The kernel primitives the lowering of `Codegen.Kernel` prints (WG-6697), by their id (`Codegen.Kernel.primId`):
+exact ids and families (`prim.iBin.*` is every integer operator at every width). -/
+def primNative : List String :=
+  ["prim.intAdd", "prim.intSub", "prim.intMul", "prim.intDiv", "prim.intMod", "prim.intNeg", "prim.intLt",
+   "prim.intLe", "prim.intEq", "prim.boolNot", "prim.boolAnd", "prim.boolOr", "prim.boolEq", "prim.strAppend",
+   "prim.strEq", "prim.strLen", "prim.strOfInt", "prim.strLt", "prim.strByteLen", "prim.strByteAt", "prim.strSlice",
+   "prim.u64Add", "prim.u64Sub", "prim.u64Mul", "prim.u64AddChecked", "prim.u64SubChecked", "prim.u64MulChecked",
+   "prim.u64Lt", "prim.u64Eq", "prim.u64OfInt", "prim.u64ToInt", "prim.charOfU32", "prim.charToU32", "prim.fExt",
+   "prim.fTrunc", "prim.arrMake", "prim.arrLen", "prim.arrGet", "prim.arrSet", "prim.arrPush", "prim.arrSlice",
+   "prim.arrFold", "prim.arrMap", "prim.arrEmpty", "prim.iBin.*", "prim.iUn.*", "prim.iCmp.*", "prim.iConv.*",
+   "prim.iOfInt.*", "prim.iToInt.*", "prim.charCmp.*", "prim.fBin.*", "prim.fUn.*", "prim.fCmp.*", "prim.fUno.*",
+   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"]
+
+def primTable : List (String × Support) :=
+  (primNative.map fun p => (p, Support.native)) ++
+  [ ("prim.fFma.*", .refused "the code model has no fused multiply-add: a multiply and an add are two roundings"),
+    ("prim.strOfBytes", .refused "the code model has no byte buffer"),
+    ("prim.bytesMake", .refused "the code model has no byte buffer"), ("prim.bytesLen", .refused "the code model has no byte buffer"),
+    ("prim.bytesGet.*", .refused "the code model has no byte buffer"), ("prim.bytesSet.*", .refused "the code model has no byte buffer"),
+    ("prim.bytesSlice", .refused "the code model has no byte buffer"), ("prim.bytesConcat", .refused "the code model has no byte buffer"),
+    ("prim.arrFoldK", .refused "a resumption point of the reference machine, not a program operation"),
+    ("prim.arrMapK", .refused "a resumption point of the reference machine, not a program operation"),
+    ("prim.callForeign", .refused "foreign code is not safe Rust; the reference machine does not evaluate it either"),
+    ("prim.*", .refused "this kernel primitive has no lowering to the code model yet") ]
+
 def supports : List (String × Support) :=
   [ ("ty.sint.8", .native), ("ty.sint.16", .native), ("ty.sint.32", .native), ("ty.sint.64", .native),
     ("ty.sint.128", .native),
@@ -587,6 +714,7 @@ def supports : List (String × Support) :=
     ("ty.float.*", .refused "Rust has stable binary32 and binary64 only (f16 and f128 are unstable)"),
     ("ty.ptr", .refused memoryWhy),
     ("ty.void", .native), ("ty.agg", .native), ("ty.fn", .native), ("ty.sum", .native), ("ty.array", .native),
+    ("ty.str", .shim "Arc<str>"), ("ty.clo", .shim "Arc<dyn Fn>"),
     ("ex.var", .native), ("ex.int", .native), ("ex.floatBits", .shim "f32/f64::from_bits"),
     ("ex.bin.add", .shim "wrapping_add"), ("ex.bin.sub", .shim "wrapping_sub"), ("ex.bin.mul", .shim "wrapping_mul"),
     ("ex.bin.shl", .shim "wrapping_shl"), ("ex.bin.shr", .shim "wrapping_shr"),
@@ -602,18 +730,26 @@ def supports : List (String × Support) :=
     ("ex.mkAgg", .native), ("ex.field", .native), ("ex.mkSum", .native), ("ex.mkArr", .native),
     ("ex.arrLen", .native), ("ex.arrGet", .native), ("ex.arrSet", .shim "Arc::make_mut"),
     ("ex.arrPush", .shim "Arc::make_mut"),
+    ("ex.strLit", .native), ("ex.strOp.cat", .shim "__nm_cat"), ("ex.strOp.eq", .shim "__nm_seq"),
+    ("ex.strOp.lt", .shim "__nm_slt"), ("ex.strOp.len", .shim "__nm_slen"), ("ex.strOp.byteLen", .shim "__nm_sblen"),
+    ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
+    ("ex.strOp.slice", .shim "__nm_sslice"), ("ex.strOp.ofSint", .shim "__nm_sofs"),
+    ("ex.strOp.ofUint", .shim "__nm_sofu"), ("ex.strOp.quote", .shim "__nm_squote"),
+    ("ex.recUpd", .native), ("ex.mkClo", .shim "move closure over cloned captures"), ("ex.callClo", .native),
     ("st.set", .native), ("st.eval", .native), ("st.store", .refused memoryWhy),
     ("st.copyBytes", .refused memoryWhy), ("st.zeroBytes", .refused memoryWhy), ("st.trap", .shim "__nm_trap"),
     ("st.goto", .shim "dispatch loop"), ("st.branch", .shim "dispatch loop"), ("st.switch", .shim "dispatch loop"),
     ("st.ret", .native), ("st.retVoid", .native), ("st.unreachable", .shim "__nm_trap"), ("st.ite", .native),
     ("st.sw", .native), ("st.loop", .native), ("st.brk", .native), ("st.cont", .native), ("st.cases", .native),
+    ("st.fail", .shim "__nm_fail"),
     ("decl.func", .native), ("decl.note", .native), ("decl.aggregate", .native), ("decl.sum", .native),
     ("decl.externFunc", .refused "a call into foreign code is not safe Rust; the module's own functions are printed"),
     ("decl.externData", .refused "foreign data is not safe Rust"),
     ("decl.data", .refused memoryWhy),
     ("name.printer-prefix", .refused "identifiers beginning __nm_ are the printer's own"),
     ("host.*", .refused "the Rust target has no host adapter yet (docs/design/writers-and-translation.md)"),
-    ("prim.*", .refused "there is no Noema IR lowering to the code model for Rust yet") ]
+    ("kernel.ty.bytes", .refused "the code model has no byte buffer"),
+    ("kernel.int", .shim "i128 with an overflow trap: a result beyond 128 bits is a trap, not a wrong value") ] ++ primTable
 
 /-- The flags the printed meaning depends on: the language edition and unwinding panics (a trap is a panic and
 exits with 101; `-C panic=abort` would change the exit code). -/
@@ -669,7 +805,7 @@ def spec : TargetSpec :=
     shapes := [("record", "struct, #[derive(Clone)], one field per aggregate field"),
                ("sum", "enum __nm_<name> (#[derive(Clone)]) behind struct <name> { v: Arc<__nm_<name>> }"),
                ("array", "Arc<Vec<T>>: a read shares, an update copies when shared"),
-               ("string", "none: the code model has no string type"),
+               ("string", "Arc<str>: text is immutable UTF-8, a clone is a count"),
                ("ident", "the model's name verbatim, a raw identifier for a Rust keyword, one flat module")] }
 
 /-- The Rust target: the table, the scan and the printer. -/
