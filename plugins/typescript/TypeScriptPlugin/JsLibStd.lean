@@ -684,6 +684,9 @@ def isSafeIntegerV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isSafeInteger" (fst fs))] bFalse
 def isFiniteV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isFinite" (fst fs))] bFalse
+/-- `Number.isNaN`: only a number can be NaN, no value is converted. -/
+def isNaNV : DefDecl :=
+  def1 vTy .bool fun a => valueCase a [(3, 1, fun fs => call1 "js.lib.isNaN" (fst fs))] bFalse
 
 /-- `x.includes(y)` on an array value or a string value. -/
 def includesV : DefDecl :=
@@ -783,7 +786,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
     ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV), ("js.lib.isSafeIntegerV", isSafeIntegerV),
-    ("js.lib.isFiniteV", isFiniteV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
+    ("js.lib.isFiniteV", isFiniteV), ("js.lib.isNaNV", isNaNV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
     ("js.lib.isHostFn", isHostFn),
     ("js.lib.typeOf", typeOfV), ("js.lib.idxGet", idxGet), ("js.lib.setProp", setProp) ] ++ JsNumStr.defs ++ JsBitwise.defs ++ JsBigInt.defs
