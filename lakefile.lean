@@ -179,6 +179,14 @@ lean_exe noemaruststarget where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The trusted host runtime declaration, authority rule, typed UI view model and its static label check, and
+the sample application's emitted Rust (WG-6581, WG-6583); `--write` regenerates the committed emitted source. -/
+lean_exe noemahosttest where
+  exeName := "noema-host-test"
+  root := `NoemaTests.HostTest
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the
 sandboxed Lean proof checker and prints pass/fail per fixture. -/
 lean_exe noemaevidencetest where
