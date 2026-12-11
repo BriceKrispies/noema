@@ -5,6 +5,7 @@ import NoemaShell.Plugin
 import NoemaShell.ProofCheck
 import NoemaShell.Bench
 import NoemaShell.Telemetry
+import NoemaShell.TelProfile
 import NoemaShell.Repo
 import NoemaShell.Toolchain
 open NoemaShell Noema
@@ -141,6 +142,7 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | ["export", f] => withDb db? fun db => orFail (Store.exportFile db f)
   | ["gc"] => withDb db? fun db => do let n ← orFail (Store.gc db); IO.println s!"\{\"collected\":{n}}"
   | ["telemetry", "summary", f] => Telemetry.summary f
+  | "telemetry" :: "profile" :: rest => TelProfile.profile rest
   | "ingest" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest
   | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
   | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
