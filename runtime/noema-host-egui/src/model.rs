@@ -99,6 +99,10 @@ pub enum Event {
     TextChanged(u32, String),
     MenuPick(u32),
     CanvasPointer { id: u32, x: u32, y: u32, down: bool },
+    /// the host's: an armed wake came due
+    Tick,
+    /// the host's: a `store.append` completed
+    StoreDone(u64),
 }
 
 impl fmt::Display for Event {
@@ -109,6 +113,8 @@ impl fmt::Display for Event {
             Event::TextChanged(id, t) => write!(f, "text {id} {}", t.escape_default()),
             Event::MenuPick(id) => write!(f, "menu {id}"),
             Event::CanvasPointer { id, x, y, down } => write!(f, "pointer {id} {x} {y} {}", *down as u8),
+            Event::Tick => write!(f, "tick"),
+            Event::StoreDone(id) => write!(f, "store_done {id}"),
         }
     }
 }

@@ -10,8 +10,10 @@
 #![deny(unsafe_code)]
 
 pub mod command;
+pub mod eidovra;
 pub mod host;
 pub mod model;
+pub mod png;
 pub mod sample;
 pub mod trace;
 pub mod ui;

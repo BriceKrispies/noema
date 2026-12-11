@@ -2,6 +2,7 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 import NoemaTests.Agreement
 import NoemaTests.AgreementCorpus
+import NoemaTests.StoreAgree
 import NoemaTests.PinnedRustc
 import Codegen.Kernel
 import Codegen.Rust
@@ -78,37 +79,51 @@ def runMain (args : List String) : IO UInt32 := do
   let mut t : Tally := {}
   let t0 ← IO.monoMsNow
   let only := match args.dropWhile (· != "--only") with | _ :: x :: _ => x | _ => ""
-  for c in NoemaTests.AgreementCorpus.cases do
-    if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
-    let r ← match reference c with
+  let store := match args.dropWhile (· != "--store") with | _ :: x :: _ => x | _ => ""
+  let mut total := 0
+  let mut work : List (String × Except String Reference) := []
+  if store.isEmpty then
+    for c in NoemaTests.AgreementCorpus.cases do
+      if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
+      work := work ++ [(c.name, reference c)]
+  else
+    let head ← NoemaTests.StoreAgree.loadHead store
+    for id in NoemaTests.StoreAgree.caseIds head do
+      if !only.isEmpty && (id.splitOn only).length < 2 then continue
+      work := work ++ [(id, (NoemaTests.StoreAgree.reduced head id).bind (NoemaTests.StoreAgree.referenceOf id))]
+  for (name, rr) in work do
+    total := total + 1
+    let r ← match rr with
       | .ok r => pure r
-      | .error e => do IO.println s!"FAIL  {c.name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
+      | .error e => do IO.println s!"FAIL  {name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
     match lowerCase r with
-    | .refused ids => t := { t with refused := t.refused + 1 }; IO.println s!"refused  {c.name}: {ids}"
-    | .failed why => t := { t with bad := t.bad + 1 }; IO.println s!"FAIL  {c.name}: lowering: {why}"
+    | .refused ids => t := { t with refused := t.refused + 1 }; IO.println s!"refused  {name}: {ids}"
+    | .failed why => t := { t with bad := t.bad + 1 }; IO.println s!"FAIL  {name}: lowering: {why}"
     | .ok src =>
       t := { t with lowered := t.lowered + 1 }
       if let some sn := snap then
         for step in steps do
-          let dir := repo / "out" / "wg6697-rust" / step / dirName c.name
+          let dir := repo / "out" / (if store.isEmpty then "wg6697-rust" else "wg6703-agree") / step / dirName name
           IO.FS.createDirAll dir
           IO.FS.writeFile (dir / "program.rs") src
           match ← NoemaTests.PinnedRustc.compile repo sn step src with
-          | .error e => IO.println s!"FAIL  {step} {c.name}: rustc: {e.take 600}"; t := { t with bad := t.bad + 1 }
+          | .error e => IO.println s!"FAIL  {step} {name}: rustc: {e.take 600}"; t := { t with bad := t.bad + 1 }
           | .ok exe =>
             IO.FS.writeBinFile (dir / "program.exe") exe
             let res ← runExe dir
             if res.exitCode == 101 && !res.timedOut then
-              IO.println s!"limit  {step} {c.name}: trapped (an integer beyond the code model's)"
+              IO.println s!"limit  {step} {name}: trapped (an integer beyond the code model's)"
               t := { t with limit := t.limit + 1 }
             else
               let d := compare Codegen.Rust.spec.agreement r (observe res)
-              if d.isEmpty then t := { t with agree := t.agree + 1 }
+              if d.isEmpty then
+                t := { t with agree := t.agree + 1 }
+                if !store.isEmpty then IO.println s!"agree  {step} {name}: {r.json.take 200}"
               else
-                IO.println s!"FAIL  {step} {c.name}: differs in {d}; reference {r.json.take 300}; rust {(observe res).outcome.take 300} exit {res.exitCode} stderr {res.stderr.take 200}"
+                IO.println s!"FAIL  {step} {name}: differs in {d}; reference {r.json.take 300}; rust {(observe res).outcome.take 300} exit {res.exitCode} stderr {res.stderr.take 200}"
                 t := { t with bad := t.bad + 1 }
   let t1 ← IO.monoMsNow
-  IO.println s!"rust agreement: {NoemaTests.AgreementCorpus.cases.length} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
+  IO.println s!"rust agreement: {total} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
   pure (if t.bad == 0 then 0 else 1)
 
 end NoemaTests.RustAgree
