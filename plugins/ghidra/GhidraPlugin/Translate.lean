@@ -27,7 +27,10 @@ structured failure `region-crossing` instead of reading or writing the neighbour
 byte in no region fails as `unmapped address` through the second probe. Two limits remain, both from probing an
 offset-only definition: regions adjacent in both address and state offset are indistinguishable from one merged
 region, so a crossing between them is not detected; and direct `ram` varnode accesses through `readVn`/`writeVn`
-outside `LOAD`/`STORE` keep the unchecked `ghidra.off`.
+outside `LOAD`/`STORE` keep the unchecked `ghidra.off`. A further deviation (WG-6662): `LOCK`/`UNLOCK` markers
+are dropped, translated as sequential no-ops under the `lock` rule — atomicity against concurrent threads is not
+modelled, and the claim for a function translated this way is sequential step-for-step equivalence, the same claim
+level as every other translated function.
 
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
@@ -41,7 +44,7 @@ instruction.
 
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
 subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return, and a `BRANCHIND`
-whose target varnode is a constant).
+whose target varnode is a constant), `lock` (a `LOCK`/`UNLOCK` `CALLOTHER` dropped as a sequential no-op, above).
 
 **Split (WG-6658).** This module is the assembly: it matches each operation, supplies the continuation or the
 `lower` recursion to the family handler, and builds the per-instruction and per-function definitions and the
@@ -100,7 +103,7 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
         match ins[0]? with
         | some t => Flow.callIndOp env i t fun k env' => lowerFrom ctx ops fuel k env'
         | none => .error "arity:CALLIND"
-      | "CALLOTHER" => Flow.callOtherOp ctx ins[0]?
+      | "CALLOTHER" => Flow.callOtherOp ctx env i ins[0]? fun k env' => lowerFrom ctx ops fuel k env'
       | "LOAD" =>
         match op.out, ins[1]? with
         | some o, some p => Memory.loadOp env o p fun env' => lowerFrom ctx ops fuel (i + 1) env'

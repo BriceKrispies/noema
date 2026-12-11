@@ -14,6 +14,11 @@ name a binary gives a function (Ghidra's own names, `FUN_<address>` or a symbol,
 Layer 1 for this dialect is the binary's exact bytes and PE structure (`Noema.Pe`), not a syntax tree, so the dialect's
 grammar is `pe`; the link of a construct points at the PE image object, and a construct without it is `Unlinked`
 (`no-image`).
+
+Deviation (WG-6662): `LOCK`/`UNLOCK` markers are dropped, translated as sequential no-ops under the rule
+`ghidra-pcode.lock` — atomicity against concurrent threads is not modelled, and the claim for a function translated
+this way is sequential step-for-step equivalence, the same claim level as every other translated function. The memory
+operation a marker guards keeps its own P-code translation.
 -/
 namespace GhidraPlugin.L2
 
@@ -26,7 +31,7 @@ def dialect : Dialect :=
     rules :=
       [ "ghidra-pcode.copy", "ghidra-pcode.int", "ghidra-pcode.bool", "ghidra-pcode.compare", "ghidra-pcode.shift",
         "ghidra-pcode.carry", "ghidra-pcode.convert", "ghidra-pcode.popcount", "ghidra-pcode.float",
-        "ghidra-pcode.memory", "ghidra-pcode.flow" ]
+        "ghidra-pcode.memory", "ghidra-pcode.flow", "ghidra-pcode.lock" ]
     keys := "the first 16 hex digits of the image's SHA-256, a colon and the function's entry address in hex" }
 
 end GhidraPlugin.L2

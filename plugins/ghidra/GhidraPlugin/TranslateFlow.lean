@@ -80,11 +80,17 @@ def callIndOp (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R Tr) : R 
     let (rest, cs, rs) ← lower (i + 1) ("S" :: env)
     .ok (.letE (effectCall s tv) rest, cs, "flow" :: "effect:indirect" :: rs)
 
-/-- A `CALLOTHER`, named through the first input varnode: refused with its user-operation name. -/
-def callOtherOp (ctx : Ctx) (first : Option Vn) : R Tr := do
+/-- A `CALLOTHER`, named through the first input varnode. The user-operation names `LOCK` and `UNLOCK` (WG-6662)
+continue with the environment and state unchanged and name the `lock` rule: they are sequential no-ops, the
+atomicity deviation recorded in `GhidraPlugin.Translate`'s memory-model paragraph. Every other user-operation is
+refused with its user-operation name, as before. -/
+def callOtherOp (ctx : Ctx) (env : Env) (i : Nat) (first : Option Vn) (lower : Nat → Env → R Tr) : R Tr := do
   let nm := match first with
     | some v => (ctx.userops.find? (fun (p : Nat × String) => p.1 == v.off)).map (fun (p : Nat × String) => p.2) |>.getD ("#" ++ hex v.off)
     | none => "?"
-  .error s!"callother:{nm}"
+  if nm == "LOCK" || nm == "UNLOCK" then do
+    let (e, cs, rs) ← lower (i + 1) env
+    .ok (e, cs, "lock" :: rs)
+  else .error s!"callother:{nm}"
 
 end GhidraPlugin.Translate.Flow
