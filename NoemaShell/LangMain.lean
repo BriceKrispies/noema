@@ -1,5 +1,7 @@
 import NoemaShell.Shell
 import Noema.Lang.Store
+import Noema.Lang.Gate
+import Noema.Api.Handle
 /-!
 # `noema-lang`: the Noema language, Tier 0 (WG-6693)
 
@@ -9,6 +11,20 @@ noema-lang parse     --in FILE                  read a text; counts per kind and
 noema-lang fmt       --in FILE [--out FILE]     the normal form of a text (objects in id order, one clause a line)
 noema-lang roundtrip --db DB [--out FILE]       print the head snapshot, read the text back and compare:
                                                 every object, every content id, the snapshot id, and the text itself
+```
+
+Tier 1 and the spec vocabulary (WG-6694, `docs/design/noema-lang-tier1.md`):
+
+```
+noema-lang check  --in FILE [--db DB]           read a file; with --db also the kernel check, the gates and holes
+noema-lang fmt    --in FILE [--out FILE] [--db DB] [--tier0]
+                                                the canonical Tier 1 text (every object printed by a candidate that reads
+                                                back to it, else as a Tier 0 clause); --tier0: the Tier 0 normal form
+noema-lang commit --in FILE --db DB --author A [--message M] [--authorize ID]...
+                                                commit a file as one transaction (`txn.commit`) with the computed requiredProps
+noema-lang show   --db DB --prefix P [--home H] [--out FILE]   stored objects as Tier 1 text
+noema-lang gates  --db DB                       the Datalog gate audit of the whole store
+noema-lang holes  --db DB --root ID...          the emission check: refuse when a hole or refusal is reachable from a root
 ```
 
 Everything pure is `Noema.Lang.Store`; this file reads a store, writes a file and reports.  Nothing is
@@ -25,16 +41,30 @@ structure Cfg where
   db : String := ""
   inp : String := ""
   out : String := ""
+  author : String := ""
+  message : String := ""
+  authorize : List String := []
+  tier0 : Bool := false
+  prefix_ : String := ""
+  home : String := ""
+  roots : List String := []
 
 def parseArgs : List String → Cfg → Except String Cfg
   | [], c => .ok c
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--in" :: v :: r, c => parseArgs r { c with inp := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
+  | "--author" :: v :: r, c => parseArgs r { c with author := v }
+  | "--message" :: v :: r, c => parseArgs r { c with message := v }
+  | "--authorize" :: v :: r, c => parseArgs r { c with authorize := c.authorize ++ [v] }
+  | "--tier0" :: r, c => parseArgs r { c with tier0 := true }
+  | "--prefix" :: v :: r, c => parseArgs r { c with prefix_ := v }
+  | "--home" :: v :: r, c => parseArgs r { c with home := v }
+  | "--root" :: v :: r, c => parseArgs r { c with roots := c.roots ++ [v] }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def langUsage : String :=
-  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | fmt --in FILE [--out FILE] | roundtrip --db DB [--out FILE]"
+  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID..."
 
 def kindCounts (objs : Array (ObjId × SemObject)) : List (String × Nat) :=
   let m : Std.HashMap String Nat := objs.foldl (init := {}) fun m (_, o) => m.insert o.kind (m.getD o.kind 0 + 1)
@@ -75,7 +105,7 @@ def doParse (c : Cfg) : IO UInt32 := do
     IO.println s!"{objs.size} objects ({showCounts objs}); snapshot id {snapId objs.toList}"
     return 0
 
-def doFmt (c : Cfg) : IO UInt32 := do
+def doFmt0 (c : Cfg) : IO UInt32 := do
   if c.inp.isEmpty then IO.eprintln langUsage; return 2
   match fmtText (← readText c.inp) with
   | .error e => IO.eprintln s!"{c.inp}:{e.render}"; return 1
@@ -124,6 +154,180 @@ def doRoundtrip (c : Cfg) : IO UInt32 := do
     IO.println s!"ms: load {t1 - t0}, print {t2 - t1}, parse {t3 - t2}, compare {t4 - t3}"
     return if idMismatch == 0 && objMismatch == 0 && cidMismatch == 0 && snapA == snapB && fixed && objs.size == n then 0 else 1
 
+
+/-! ## Tier 1 -/
+
+def overlay (base : Option Snapshot) (objs : List (ObjId × SemObject)) : Snapshot :=
+  Snapshot.ofList ((base.map (·.entries)).getD [] ++ objs)
+
+def sortObjs (l : List (ObjId × SemObject)) : List (ObjId × SemObject) := (l.toArray.qsort (fun a b => a.1 < b.1)).toList
+
+def writeOut (c : Cfg) (text : String) : IO Unit :=
+  if c.out.isEmpty then IO.print text else IO.FS.writeFile c.out text
+
+def doFmt (c : Cfg) : IO UInt32 := do
+  if c.tier0 then return ← doFmt0 c
+  if c.inp.isEmpty then IO.eprintln langUsage; return 2
+  let text ← readText c.inp
+  let base ← if c.db.isEmpty then pure none else some <$> loadHead c.db
+  let env : Env := { store := base, checkSpec := false }
+  match elabFile env text with
+  | .error e => IO.eprintln s!"{c.inp}:{e.render}"; return 1
+  | .ok p =>
+    let objs := sortObjs p.objs.toList
+    let ctx : Ctx := { home := p.home, snap := overlay base objs }
+    let (out, sug, fb) := printFile ctx objs
+    -- the text is a fixed point: it reads back to the same objects and prints to itself
+    let again ← match elabFile env out with
+      | .error e => IO.eprintln s!"the printed text does not read back: {e.render}"; pure none
+      | .ok p2 => pure (some p2)
+    let same := match again with
+      | some p2 => sortObjs p2.objs.toList == objs
+      | none => false
+    let fixed := match again with
+      | some p2 =>
+        let o2 := sortObjs p2.objs.toList
+        (printFile { home := p2.home, snap := overlay base o2 } o2).1 == out
+      | none => false
+    writeOut c out
+    IO.eprintln s!"{objs.length} objects: {sug} printed in Tier 1 form, {fb} as Tier 0 clauses; reads back to the same objects: {same}; print(parse(text)) = text: {fixed}"
+    return if same && fixed then 0 else 1
+
+def describeKinds (objs : List (ObjId × SemObject)) : String :=
+  showCounts objs.toArray
+
+def statusCounts (pv : Preview) : String :=
+  let ks := pv.verified.map fun v => reprStr v.status
+  let m : Std.HashMap String Nat := ks.foldl (init := {}) fun m k => m.insert k (m.getD k 0 + 1)
+  ", ".intercalate (m.toList.map fun (k, n) => s!"{k} {n}")
+
+/-- Everything `check` and `commit` share: the file read against the store, the transaction, its gates. -/
+def prepare (c : Cfg) : IO (Option (Option (Sqlite.Db × Api.Server) × Prog × Snapshot × Gates × Txn)) := do
+  if c.inp.isEmpty then IO.eprintln langUsage; return none
+  let text ← readText c.inp
+  if c.db.isEmpty then
+    match elabFile { checkSpec := false } text with
+    | .error e => IO.eprintln s!"{c.inp}:{e.render}"; return none
+    | .ok p =>
+      let snap := Snapshot.ofList p.objs.toList
+      let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
+      let g := requiredPropsOf snap defs
+      return some (none, p, snap, g, default)
+  let (h, sv) ← openServer c.db
+  let st := sv.api.store
+  let some hd := st.head Store.mainBranch | IO.eprintln "no head"; return none
+  let some rv := st.getRev hd | IO.eprintln "no head revision"; return none
+  let base := rv.snapshot
+  match elabFile { store := some base } text with
+  | .error e => Sqlite.close h; IO.eprintln s!"{c.inp}:{e.render}"; return none
+  | .ok p =>
+    let merged := overlay (some base) p.objs.toList
+    let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
+    let g := requiredPropsOf merged defs
+    let t : Txn := { branch := Store.mainBranch, base := hd, ops := p.objs.toList.map fun (i, o) => Op.put i o,
+                     author := if c.author.isEmpty then "noema-lang" else c.author, role := "agent",
+                     message := if c.message.isEmpty then s!"noema-lang: {c.inp}" else c.message,
+                     authorizedChanges := c.authorize, requiredProps := g.required }
+    return some (some (h, sv), p, merged, g, t)
+
+def reportGates (g : Gates) : IO Unit := do
+  for r in g.rows do IO.println s!"gate {r.def_} / {r.test} / {r.ac}: {r.status}"
+  for (d, t) in g.unverified do IO.println s!"gate {d} / {t}: the test verifies no AC (unresolved)"
+  IO.println s!"requiredProps ({g.required.length}): {", ".intercalate g.required}"
+
+def doCheck (c : Cfg) : IO UInt32 := do
+  let some (srv?, p, merged, g, t) ← prepare c | return 1
+  IO.println s!"{p.objs.size} objects ({showCounts p.objs})"
+  let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
+  let holes := reachableHoles merged defs
+  IO.println s!"holes and refusals in {holes.length} of {defs.length} definitions: {holes.map (fun (d, ms) => s!"{d} {ms}")}"
+  reportGates g
+  let mut bad := g.problems
+  match srv? with
+  | none => IO.println "kernel check skipped (no --db)"
+  | some (h, sv) =>
+    match Txn.previewIn Api.verifier sv.api.store t with
+    | .error r => bad := bad ++ [s!"preview rejected: {(Api.encRejection r).render}"]
+    | .ok pv =>
+      IO.println s!"kernel preview: {pv.problems.length} problems; obligations {pv.obligations.length}: {statusCounts pv}"
+      for pr in pv.problems do bad := bad ++ [reprStr pr]
+      for v in pv.verified do
+        if reprStr v.status != "Noema.VStatus.proven" then IO.println s!"obligation {v.ob.key}: {reprStr v.status} {v.msg}"
+    Sqlite.close h
+  for b in bad do IO.eprintln s!"REFUSED: {b}"
+  return if bad.isEmpty then 0 else 1
+
+def doCommit (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty then IO.eprintln "commit needs --db"; return 2
+  let some (srv?, p, _, g, t) ← prepare c | return 1
+  let some (h, sv) := srv? | return 1
+  IO.println s!"{p.objs.size} objects ({showCounts p.objs})"
+  reportGates g
+  if !g.problems.isEmpty then
+    for b in g.problems do IO.eprintln s!"REFUSED (gate): {b}"
+    Sqlite.close h
+    return 1
+  match Txn.commit Api.verifier sv.api.policy sv.api.store t with
+  | .error r =>
+    IO.eprintln s!"REJECTED: {(Api.encRejection r).render}"
+    Sqlite.close h
+    return 1
+  | .ok (st', rid) =>
+    match ← (Store.appendCommit h sv.api.store st').run with
+    | .ok _ =>
+      Sqlite.close h
+      let n := (st'.getRev rid).map (·.snapshot.entries.length) |>.getD 0
+      IO.println s!"committed revision {rid}: snapshot has {n} objects"
+      return 0
+    | .error e =>
+      Sqlite.close h
+      IO.eprintln s!"NOT PERSISTED: {e.describe}"
+      return 1
+
+def doShow (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty then IO.eprintln langUsage; return 2
+  let s ← loadHead c.db
+  let objs := s.entries.filter fun (i, _) => i.startsWith c.prefix_
+  let (out, sug, fb) := printFile { home := c.home, snap := s } objs
+  writeOut c out
+  IO.eprintln s!"{objs.length} objects: {sug} in Tier 1 form, {fb} as Tier 0 clauses"
+  return 0
+
+def doGates (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty then IO.eprintln langUsage; return 2
+  let s ← loadHead c.db
+  match auditStore s with
+  | .error e => IO.eprintln s!"audit failed: {e}"; return 1
+  | .ok a =>
+    let gated := (a.rows.map (·.1)).eraseDups
+    let allGates := s.entries.filterMap fun (i, o) => match o with
+      | .note t _ => if i.endsWith "#gate" then some t else none
+      | _ => none
+    IO.println s!"gated definitions: {allGates.length}; gated (definition, AC) pairs: {a.rows.length}"
+    for (d, ac, st) in a.rows do IO.println s!"{d}\t{ac}\t{st}"
+    for (d, t) in a.unverified do IO.println s!"{d}\t{t}\tunverified test"
+    for (d, ac) in a.missed do IO.println s!"{d}\t{ac}\trequired by the spec's Gating field, not reached by the authored gate"
+    -- the builder and the audit must agree
+    let (rows, bad) := gateRows s allGates
+    let key3 := fun (x : String × String × String) => x.1 ++ "|" ++ x.2.1 ++ "|" ++ x.2.2
+    let mine := (rows.map fun r => (r.def_, r.ac, r.status)).toArray.qsort (fun x y => key3 x < key3 y) |>.toList
+    let theirs := a.rows.toArray.qsort (fun x y => key3 x < key3 y) |>.toList
+    let agree := mine == theirs && bad.length == a.unverified.length
+    IO.println s!"unresolved: {(a.rows.filter (·.2.2 == "unresolved")).length}; hole: {(a.rows.filter (·.2.2 == "hole")).length}; evidenced: {(a.rows.filter (·.2.2 == "evidenced")).length}; claimed: {(a.rows.filter (·.2.2 == "claimed")).length}; tests verifying nothing: {a.unverified.length}; spec-required ACs missed: {a.missed.length}"
+    IO.println s!"the audit and the requiredProps builder agree: {agree} (gated definitions {gated.length})"
+    return if agree then 0 else 1
+
+def doHoles (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty || c.roots.isEmpty then IO.eprintln langUsage; return 2
+  let s ← loadHead c.db
+  let hs := reachableHoles s c.roots
+  if hs.isEmpty then
+    IO.println s!"emission allowed: no hole or refusal is reachable from {c.roots}"
+    return 0
+  else
+    for (d, ms) in hs do IO.eprintln s!"EMISSION REFUSED: {d} holds {ms}"
+    return 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | cmd :: rest =>
@@ -135,5 +339,10 @@ def main (args : List String) : IO UInt32 := do
       | "parse" => doParse c
       | "fmt" => doFmt c
       | "roundtrip" => doRoundtrip c
+      | "check" => doCheck c
+      | "commit" => doCommit c
+      | "show" => doShow c
+      | "gates" => doGates c
+      | "holes" => doHoles c
       | _ => IO.eprintln langUsage; return 2
   | [] => IO.eprintln langUsage; return 2
