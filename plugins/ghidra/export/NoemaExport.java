@@ -1,7 +1,8 @@
-// The Noema exporter (WG-6578): writes the format of plugins/ghidra/FORMAT.md, `GPX1`, for the program Ghidra has
-// analyzed.  Raw P-code is exported per instruction; functions, references, imports and symbols are claims.  Nothing
-// from the decompiler, no recovered type and no high P-code is exported.  The output depends only on the binary and
-// the pinned options: functions in address order, instructions in address order, every set sorted.
+// The Noema exporter (WG-6578): writes the format of plugins/ghidra/FORMAT.md, `GPX2`, for the program Ghidra has
+// analyzed.  Raw P-code is exported per instruction and the file-backed bytes of every memory block as SECTIONDATA
+// (WG-6660); functions, references, imports and symbols are claims.  Nothing from the decompiler, no recovered type
+// and no high P-code is exported.  The output depends only on the binary and the pinned options: functions in address
+// order, instructions in address order, every set sorted.
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
@@ -10,6 +11,8 @@ import ghidra.program.model.listing.FunctionIterator;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.InstructionIterator;
 import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.model.mem.MemoryBlockSourceInfo;
+import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.ExternalLocation;
@@ -24,7 +27,9 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 public class NoemaExport extends GhidraScript {
     private final StringBuilder w = new StringBuilder(1 << 26);
@@ -62,11 +67,54 @@ public class NoemaExport extends GhidraScript {
 
     private void line(String s) { w.append(s).append((char) 10); }
 
+    // The file-backed bytes of one memory block, lowercase hex (WG-6660): the original bytes of its
+    // FileBytes-backed source segments, in address order (`-` when it has none).  For a PE section the loader
+    // maps the section's raw data as one such segment starting at the block start, of the raw size (aligned as
+    // the loader aligns it); the rest of the block's virtual size is a zero-fill segment the loader joins in,
+    // and uninitialised segments have no bytes at all: neither is emitted, so no byte is invented.  A
+    // file-backed segment that does not continue the block's file-backed prefix aborts the export rather than
+    // emitting bytes at the wrong addresses.
+    private String sectionDataHex(MemoryBlock b) throws Exception {
+        List<MemoryBlockSourceInfo> infos = new ArrayList<>(b.getSourceInfos());
+        infos.sort(Comparator.comparingLong((MemoryBlockSourceInfo i) -> i.getMinAddress().getOffset()));
+        StringBuilder hb = new StringBuilder();
+        long expect = b.getStart().getOffset();
+        for (MemoryBlockSourceInfo info : infos) {
+            Optional<FileBytes> fb = info.getFileBytes();
+            if (fb.isEmpty()) continue;
+            long minOff = info.getMinAddress().getOffset();
+            if (minOff != expect) {
+                throw new IllegalStateException("SECTIONDATA for block " + b.getName() + ": file-backed segment at "
+                    + Long.toHexString(minOff) + ", expected " + Long.toHexString(expect));
+            }
+            long len = info.getLength();
+            long fileOff = info.getFileBytesOffset();
+            FileBytes bytes = fb.get();
+            if (len < 0 || len > Integer.MAX_VALUE || fileOff < 0 || fileOff + len > bytes.getSize()) {
+                throw new IllegalStateException("SECTIONDATA for block " + b.getName() + ": segment length "
+                    + len + " at file offset " + fileOff + " outside its file bytes of size " + bytes.getSize());
+            }
+            byte[] buf = new byte[(int) len];
+            int got = 0;
+            while (got < len) {
+                int n = bytes.getOriginalBytes(fileOff + got, buf, got, (int) (len - got));
+                if (n <= 0) {
+                    throw new IllegalStateException("SECTIONDATA for block " + b.getName()
+                        + ": short read at file offset " + (fileOff + got));
+                }
+                got += n;
+            }
+            for (byte x : buf) hb.append(String.format("%02x", x & 0xff));
+            expect += len;
+        }
+        return hb.length() == 0 ? "-" : hb.toString();
+    }
+
     @Override
     protected void run() throws Exception {
         String[] args = getScriptArgs();
         File out = new File(args[0]);
-        line("GPX1");
+        line("GPX2");
         line("TOOL ghidra " + ghidra.framework.Application.getApplicationVersion());
         line("LANG " + esc(currentProgram.getLanguageID().getIdAsString()) + " "
             + esc(currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString()));
@@ -83,13 +131,19 @@ public class NoemaExport extends GhidraScript {
             line("USEROP " + i + " " + esc(currentProgram.getLanguage().getUserDefinedOpName(i)));
         }
         line("BINARY " + currentProgram.getExecutableSHA256() + " " + hex(currentProgram.getImageBase().getOffset()));
+        List<MemoryBlock> blocks = new ArrayList<>();
         for (MemoryBlock b : currentProgram.getMemory().getBlocks()) {
             if (b.isOverlay() || !b.isInitialized() && !b.isExecute()) {
                 // uninitialised blocks are still listed: they are part of the image
             }
+            blocks.add(b);
             line("SECTION " + esc(b.getName()) + " " + hex(b.getStart().getOffset()) + " " + hex(b.getSize()) + " "
                 + (b.isRead() ? "r" : "-") + (b.isWrite() ? "w" : "-") + (b.isExecute() ? "x" : "-") + " "
                 + (b.isInitialized() ? "i" : "u"));
+        }
+        // one SECTIONDATA record per SECTION line, in the same order (WG-6660)
+        for (int i = 0; i < blocks.size(); i++) {
+            line("SECTIONDATA " + i + " " + sectionDataHex(blocks.get(i)));
         }
         // imports: the external locations and the thunk-like import-table symbols
         List<String> imports = new ArrayList<>();

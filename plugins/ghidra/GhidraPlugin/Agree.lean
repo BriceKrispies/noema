@@ -95,7 +95,7 @@ partial def closure (c : Ctx) (root : Nat) : Std.HashMap Nat (Except String Unit
       match c.byEntry.get? e with
       | none => seen := seen.insert e (.error "no-such-function")
       | some f =>
-        match translateFn c.entries c.entries c.doc.userops f with
+        match translateFn c.entries c.entries c.doc.userops c.doc.sections c.doc.sectionData f with
         | .ok (_, calls, _) =>
           seen := seen.insert e (.ok ())
           work := calls ++ work
@@ -140,7 +140,7 @@ def runCase (c : Ctx) (entry : Nat) (cs : Case) : Outcome' := Id.run do
   let fs := okSet.toList.filterMap c.byEntry.get?
   let mut defs : List (DefId × DefDecl) := []
   for f in fs do
-    match translateFn c.entries okSet c.doc.userops f with
+    match translateFn c.entries okSet c.doc.userops c.doc.sections c.doc.sectionData f with
     | .ok (ds, _, _) => defs := ds ++ defs
     | .error r => return { status := s!"not-run:refused:{r}" }
   -- layout: registers, the stack, the data the functions read

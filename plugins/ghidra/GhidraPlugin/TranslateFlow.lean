@@ -63,8 +63,8 @@ def callOp (ctx : Ctx) (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R
 /-- A `BRANCHIND` (WG-6587): a constant target varnode is a direct branch to that address, translated exactly as a
 ram `BRANCH` to it (`jumpTo`: an instruction of this function, a callable entry, an effect for an untranslated
 entry, else the refusal `branch-out-of-function:<target>`). Every other target shape (a register, a temporary, a ram
-slot whose contents are the target) is refused as `indirect-jump`, as before: its target set is not enumerable from
-the export's meaning alone (the Doc carries no section bytes for jump tables or pointer slots). -/
+slot whose contents are the target) is refused as `indirect-jump`, as before: no rule reads the section bytes a
+`GPX2` Doc carries for jump tables or pointer slots yet (WG-6660 phase 1 threads them into `Ctx` unused). -/
 def branchIndOp (ctx : Ctx) (env : Env) (t : Vn) : R Tr :=
   if t.space == .const then do
     let (e, cs, rs) ← jumpTo ctx env t.off
