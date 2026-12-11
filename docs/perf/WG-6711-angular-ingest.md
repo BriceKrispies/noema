@@ -208,6 +208,13 @@ whole-program passes in `plugins/typescript/TypeScriptPlugin/JsCensus.lean` (`co
 and appends with `acc.1 ++ [...]`; `reachMap` computes `reachFiles` for every file; `missingDefsOf` keeps `seen` as a
 list; `extraOf` searches rows with `rs.find?` per class member). The probe records each of these phases.
 
+## Follow-up tasks
+
+WG-6712 region ids (blocks the commit), WG-6713 sandbox ACL propagation, WG-6714 repeated decode/encode/hash in the
+layer-1 commit, WG-6715 whole store loaded and retained, WG-6716 sequential exporter and bundle copy, WG-6717 batches
+by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memory and checker scope. The missing
+Angular dependencies are an owner decision (no install was run).
+
 ## Refusals
 
 - Layer-1 parse refusals (kept as exact bytes, named): 646 files, by grammar: markdown 508, javascript 103,
