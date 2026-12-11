@@ -1,0 +1,5 @@
+#target Semantics Semantics.Linq MutateWhileEnumerating
+1	I:-
+2	I:2,3
+3	I:1
+4	I:5,1,7
