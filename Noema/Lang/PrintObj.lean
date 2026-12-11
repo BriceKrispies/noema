@@ -18,7 +18,7 @@ structure Ctx where
 def Ctx.typeDecl? (c : Ctx) (id : String) : Option TypeDecl :=
   match c.snap.get? id with
   | some (.type d) => some d
-  | _ => none
+  | _ => Noema.Stdlib.stdLook id
 
 def Ctx.env (c : Ctx) : Env := { home := c.home, store := some c.snap, checkSpec := false }
 
@@ -252,6 +252,17 @@ def evidenceCand (c : Ctx) (id : String) (e : EvidenceDecl) : List String :=
     else []
   two ++ three
 
+/-- `derive T :: [eq].` for a definition `T#eq` (and `cmp`), WG-6706: verified like every candidate, so it is printed
+only when the derivation gives exactly this definition. -/
+def deriveCand (c : Ctx) (id : String) : List String :=
+  let k? : Option (String × String) :=
+    if id.endsWith "#eq" then some ("eq", String.ofList (id.toList.take (id.length - 3)))
+    else if id.endsWith "#cmp" then some ("cmp", String.ofList (id.toList.take (id.length - 4)))
+    else none
+  match k? with
+  | some (w, t) => [renderClause (.app {} "$derive" [mkOp {} "::" (idTerm c.home t) (.list {} [.atom {} w])])]
+  | none => []
+
 /-- The Tier 0 clause: the candidate of last resort. -/
 def objectClause (id : ObjId) (o : SemObject) : String := Term.clauseInto (objectTerm id o) ""
 
@@ -272,7 +283,7 @@ def printFile (c : Ctx) (objs : List (ObjId × SemObject)) : String × Nat × Na
     let cands : List String :=
       match o with
       | .type d => typeCand c id d nm
-      | .defn d => defnCands c id d nm
+      | .defn d => deriveCand c id ++ defnCands c id d nm
       | .prop p => propCand c id p nm
       | .evidence e => evidenceCand c id e
       | .note t txt => noteCand c id t txt
