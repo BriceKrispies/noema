@@ -246,6 +246,13 @@ across later transactions. Two consequences for all three proposals, which each 
 
 ## 6. Owner decisions
 
+**Recorded owner decision (2026-12-11).** D1 = (d), the recommended design: B's canonical Tier-0 clause form for every
+layer-3 object kind, Tier-1 sugar, Tier-2 typed sugar staged later, with C's spec vocabulary and gating. D2 = (c), no
+modes or determinism in the language; relational rules stay in `Noema.Query.Datalog`. D7 = front-end `requiredProps` plus a
+Datalog gate audit now, a stored `CommitPolicy` field proposed later as a separate kernel/trusted-base change. D11 = yes:
+the Eidovra spec is edited into the fixed mechanical forms, meaning preserved, each edit citing its REQ/AC id for owner
+review, and the consolidated gaps of section 3 are fixed. Every other decision takes the recommendation below.
+
 **D1. Stance.** Options: (a) relational-first (A); (b) store-first with tiers (B); (c) spec-first (C); (d) B's skeleton with
 C's vocabulary and gating. Recommendation: (d). Evidence: A's modes were unused by every slice; C's omission of infix and
 elision is the largest text; B's exactness argument is the only one with a context-free total fallback and named
