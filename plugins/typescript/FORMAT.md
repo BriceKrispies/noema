@@ -675,3 +675,25 @@ against declare and Noema does not model. Nothing in the translation or the agre
   operand. A pure function of the program that cannot throw is called as a value after its arguments are sequenced
   (`callEff`, identifier callee). Fixture `nested-tagged`. Still refused: a tagged template under `pure` (a callback that
   threads no heap), and a host property value (`js.refused.tagged-template-heap` in a host effect).
+
+## Evaluation order of expressions with effects (WG-6689)
+
+An expression with an effectful subexpression (a call that threads the heap or may throw, an `await`, an assignment, a
+`++`/`--` on a property) is translated by lifting each effect into a sequence, left to right, in the order ECMA-262
+prescribes, and binding its value at a slot (`preSlot`) that the surrounding expression then reads. `needsEff` decides
+whether a node has such a part; `effExpr` sequences it; a node without one stays a plain kernel expression.
+
+* **Covered positions.** Call arguments (member read, then arguments, then the call), operands of binary and unary
+  operators, object and array literal members, computed keys, template parts, `&&` `||` `??` (the right operand only when
+  it is reached), the conditional, `new` arguments, spread arguments, `switch` discriminant and case tests (a test runs only
+  when the earlier ones have not matched), a `for-of` iterable, and `await` inside any of these.
+* **Assignment as a value.** `x = e`, `o.k = e`, `o[k] = e`, and the compound forms read the target's object and key first
+  and bind them, read the old value, then evaluate the right operand, then write (13.15.2). `o.k++`, `++o.k`, `o[k]--` give
+  the old number (postfix) or the new one (prefix) after the write. `&&=` `||=` `??=` write only when the short circuit
+  does not apply. A simple array or object destructuring assignment to locals sequences its initializer reads in order.
+* **Optional chains** sequence their effects only; the short circuit of `?.` is not part of this capability.
+* **Named refusals** (each has a negative case in `fixtures/eval-order`): `js.refused.host-iteration` (iterating a host
+  value), `js.refused.destructuring-assignment` (a destructuring assignment whose target is a property),
+  `js.refused.logical-assignment-target`, `js.refused.assignment-position` (an assignment target of another shape),
+  `js.refused.compound-on-nullable`.
+* Fixture `eval-order`: 65 functions, 133 cases, Node's answers recorded in `node.tsv`; every case agrees.

@@ -259,3 +259,245 @@ export async function awaitTemplate(a: number): Promise<string> {
   const s = `${await later(log, "p", a)}:${await later(log, "q", a + 1)}`;
   return log.join(",") + "=" + s;
 }
+
+// Literals: elements and members in source order, a computed key before its value.
+export function literals(a: number): string {
+  const log: string[] = [];
+  const arr = [tick(log, "a0", a), tick(log, "a1", a + 1), tick(log, "a2", a + 2)];
+  const obj = { x: tick(log, "ox", 1), y: tick(log, "oy", 2), [tickS(log, "key", "k")]: tick(log, "ov", 3) };
+  return log.join(",") + "=" + arr.join("/") + ":" + obj.x + obj.y + obj.k;
+}
+
+function sumRest(first: number, ...xs: number[]): number {
+  return first * 100 + xs[0] * 10 + xs[1];
+}
+
+export function spreadArgs(a: number): string {
+  const log: string[] = [];
+  const rest = [tick(log, "r0", a), tick(log, "r1", 2)];
+  const r = sumRest(tick(log, "first", 1), ...rest);
+  return show(log, r);
+}
+
+// Construction: the arguments in order.
+class Pair {
+  first: number;
+  second: number;
+  constructor(first: number, second: number) {
+    this.first = first;
+    this.second = second;
+  }
+  diff(): number {
+    return this.first - this.second;
+  }
+}
+
+export function constructorArgs(a: number): string {
+  const log: string[] = [];
+  const p = new Pair(tick(log, "first", a), tick(log, "second", 10));
+  return show(log, p.diff());
+}
+
+// Unary operators and `typeof`, `void`, the comma operator.
+export function unary(a: number): string {
+  const log: string[] = [];
+  const r = -tick(log, "neg", a) + (typeof tick(log, "ty", a)).length + (!tick(log, "not", a) ? 1 : 0);
+  return show(log, r);
+}
+
+export function commaOrder(a: number): string {
+  const log: string[] = [];
+  const r = (log.push("first"), tick(log, "second", a));
+  return show(log, r);
+}
+
+// Assignments in conditions and loop headers.
+export function whileAssign(a: number): string {
+  let n = a;
+  let total = 0;
+  while ((n = n - 1) >= 0) {
+    total += n;
+  }
+  return n + "/" + total;
+}
+
+export function ifAssign(a: number): string {
+  let x = 0;
+  const log: string[] = [];
+  if ((x = tick(log, "x", a)) > 1) {
+    return "big" + x;
+  }
+  return log.join(",") + "small" + x;
+}
+
+export function conditionalAssign(a: number): string {
+  let x = 0;
+  let y = 0;
+  const r = a > 0 ? (x = 1) : (y = 2);
+  return x + "/" + y + "/" + r;
+}
+
+export function andAssign(a: number): string {
+  let x = 0;
+  let y = 0;
+  const r = a > 0 && (x = a + 1);
+  y = a > 0 || (y = 7) ? 1 : 2;
+  return x + "/" + y + "/" + r;
+}
+
+// The iterable of a `for of` is evaluated once, before the first step.
+function build(log: string[], n: number): number[] {
+  log.push("build");
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    out.push(i * 2);
+  }
+  return out;
+}
+
+export function forOfEffect(a: number): string {
+  const log: string[] = [];
+  let sum = 0;
+  for (const v of build(log, a)) {
+    log.push("v" + v);
+    sum += v;
+  }
+  return log.join(",") + "=" + sum;
+}
+
+// A `switch` discriminant and case tests are evaluated in order, up to the first match.
+export function switchEffect(a: number): string {
+  const log: string[] = [];
+  switch (tick(log, "d", a)) {
+    case tick(log, "c1", 1):
+      log.push("one");
+      break;
+    case tick(log, "c2", 2):
+      log.push("two");
+      break;
+    default:
+      log.push("other");
+  }
+  return log.join(",");
+}
+
+// Read-modify-write of an element: the key is evaluated once, the old value is read before the right operand.
+export function compoundElement(i: number, v: number): string {
+  const log: string[] = [];
+  const arr = [10, 20, 30];
+  const r = (arr[tick(log, "key", i)] += tick(log, "value", v));
+  return log.join(",") + "=" + arr.join("/") + ":" + r;
+}
+
+export function incrementProperty(a: number): string {
+  const o = { n: a };
+  const arr = [a, a + 1];
+  const r = o.n++ + o.n++ * 10;
+  const s = ++arr[1] + arr[1]++;
+  return o.n + "/" + r + "/" + arr.join(",") + "/" + s;
+}
+
+export function nestedAssign(a: number): string {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  const log: string[] = [];
+  x = y = z = tick(log, "v", a);
+  return log.join(",") + "=" + x + y + z;
+}
+
+export function elementLogical(i: number, v: number): string {
+  const log: string[] = [];
+  const arr: (number | undefined)[] = [1, undefined, 0];
+  const r = (arr[tick(log, "k", i)] ??= tick(log, "rhs", v));
+  const q = (arr[tick(log, "k2", i)] &&= tick(log, "rhs2", v + 1));
+  return log.join(",") + "=" + r + "/" + q + "/" + arr.join("/");
+}
+
+// Await in literals, in a construction, in conditions and across `finally`.
+export async function awaitLiteral(a: number): Promise<string> {
+  const log: string[] = [];
+  const o = { p: await later(log, "p", a), q: [await later(log, "q0", a + 1), await later(log, "q1", a + 2)] };
+  return log.join(",") + "=" + o.p + "/" + o.q.join("/");
+}
+
+export async function awaitNew(a: number): Promise<string> {
+  const log: string[] = [];
+  const p = new Pair(await later(log, "first", a), await later(log, "second", 10));
+  return show(log, p.diff());
+}
+
+export async function awaitCondition(a: number): Promise<string> {
+  const log: string[] = [];
+  let n = 0;
+  while ((await later(log, "w" + n, a - n)) > 0) {
+    n++;
+  }
+  if ((await later(log, "i", n)) > 1) {
+    return log.join(",") + "!" + n;
+  }
+  return log.join(",") + "." + n;
+}
+
+export async function awaitFinally(a: number): Promise<string> {
+  const log: string[] = [];
+  try {
+    return log.join(",") + (await later(log, "r", a));
+  } finally {
+    log.push("fin");
+  }
+}
+
+export async function awaitReceiver(a: number): Promise<string> {
+  const log: string[] = [];
+  const r = (await holderLater(log, a)).plus(await later(log, "arg", 10));
+  return show(log, r);
+}
+
+async function holderLater(log: string[], base: number): Promise<Adder> {
+  log.push("recv");
+  return new Adder(base);
+}
+
+export async function awaitCompound(a: number): Promise<string> {
+  const log: string[] = [];
+  const o = { n: a };
+  let x = a;
+  o.n += await later(log, "o", 5);
+  x *= await later(log, "x", 3);
+  return log.join(",") + "=" + o.n + "/" + x;
+}
+
+export async function awaitThrows(a: number): Promise<string> {
+  const log: string[] = [];
+  try {
+    const r = sum3(await later(log, "a", 1), await failing(log, a), await later(log, "c", 3));
+    return show(log, r);
+  } catch (e) {
+    return log.join(",") + "!" + (e as Error).message;
+  }
+}
+
+async function failing(log: string[], a: number): Promise<number> {
+  log.push("failing");
+  if (a > 0) {
+    throw new Error("rejected" + a);
+  }
+  return 2;
+}
+
+// Negative: iterating a host collection is a refusal by name, not an approximation.
+export function hostIteration(root: ParentNode): number {
+  let n = 0;
+  for (const el of root.querySelectorAll("a")) {
+    n += el.childElementCount;
+  }
+  return n;
+}
+
+// Negative: a destructuring assignment whose target is not a variable.
+export function destructureToProperty(a: number): string {
+  const o = { p: 0, q: 0 };
+  [o.p, o.q] = [a, a + 1];
+  return o.p + "/" + o.q;
+}

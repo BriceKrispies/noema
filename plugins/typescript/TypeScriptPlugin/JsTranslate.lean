@@ -1328,6 +1328,16 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
 /-- The operands of a node in source order, as `expr` reads them: a spread's element, a template's span expressions. -/
 def operandNodes (t : Tree) (n : NodeRec) : List NodeRec :=
   if n.kind == "TemplateExpression" then (t.children n.id).flatMap fun sp => (t.children sp.id).take 1
+  else if n.kind == "ObjectLiteralExpression" then
+    -- the member values in source order (a computed key before its value, a spread's source)
+    (valueKids t n.id).flatMap fun m =>
+      match m.kind with
+      | "PropertyAssignment" =>
+        match valueKids t m.id with
+        | [kk, v] => (if kk.kind == "ComputedPropertyName" then (t.children kk.id).take 1 else []) ++ [v]
+        | _ => []
+      | "SpreadAssignment" => valueKids t m.id
+      | _ => []
   else (valueKids t n.id).flatMap fun a => if a.kind == "SpreadElement" then valueKids t a.id else [a]
 
 /-- An element read `o[k]` whose receiver may be nullish (and is not a constant table or an enum, which are read without
@@ -2825,7 +2835,11 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                   match valueKids t a.id with
                   | [x] =>
                     let (xe, xsh) ← expr fuel c env x.id
-                    es := es ++ [(true, toVal xe xsh)]
+                    -- the elements of an array that is a reference are read from the heap by a function that does not thread it
+                    let xv ← if c.heap && !ce.heap && t.mayBeObject x
+                      then do pure (libApp3 "js.heap.demote" (toVal xe xsh) (← heapVar env) (intLit 16))
+                      else pure (toVal xe xsh)
+                    es := es ++ [(true, xv)]
                   | _ => refuse "js.refused.spread-element" a.id
                 else
                   let (ae, ash) ← expr fuel c env a.id
@@ -3556,10 +3570,10 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
 strict-mode assignment, through a reference; a value that is not a reference is the runtime refusal
 `js.refused.alias-mutation`. The evaluation order is ECMA-262 13.15.2: the object, then the key, are evaluated and bound
 (a later effect does not change them), a compound form reads the property next (the old value is kept before the right
-operand runs), then the right operand, then the write. With `vs`, the value of the assignment expression is bound at that
-slot for `k`: the written value, or for `++` and `--` the new number (prefix) or the old one (`post`). -/
+operand runs), then the right operand, then the write. With `vs`, the written value is the value of the assignment
+expression, bound at that slot for `k` (not for `++` and `--`, see `incProp`). -/
 def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : String) (r : NodeRec) (vs : Option Nat)
-    (post : Bool) (k : Cont) : TM Expr :=
+    (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
@@ -3623,20 +3637,8 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
                 pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
             if opKind == "PlusPlus" || opKind == "MinusMinus" then
               -- `o.k++` / `o.k--`: ToNumber of the read, then plus or minus one
-              let oldN ← toNum curE .val e.id
-              let sold := 9650000 + e.id
-              let envO : Env := (sold, Sh.num) :: envK
-              let (ne, nsh) ← binary bop (.var 0) .num fOne .num e.id
-              -- the new value at its own slot; the value of the expression is the new value, or the old number (postfix)
-              let snew := 9670000 + e.id
-              let envN : Env := (snew, Sh.val) :: envO
-              let body ←
-                match vs with
-                | none => store envN (.var 0)
-                | some s => do
-                  let b ← store ((s, Sh.val) :: envN) (.var 1)
-                  return .letE (if post then toVal (.var 1) .num else .var 0) b
-              return .letE oldN (.letE (toVal ne nsh) body)
+              let (ne, nsh) ← binary bop (← toNum curE .val e.id) .num fOne .num e.id
+              finishWrite envK (toVal ne nsh)
             else do
               -- the old value is bound before the right operand runs
               let sc := 9660000 + e.id
@@ -4117,7 +4119,7 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
               | none => refuse "js.refused.module-mutation" e.id
             else if c.heap && (isInc || isDec) && (x.kind == "PropertyAccessExpression" || x.kind == "ElementAccessExpression") then
               -- a property of a heap object: the write of its value plus or minus one (`js.refused.increment` for the rest)
-              heapWrite fuel c env x x (if isInc then "PlusPlus" else "MinusMinus") x none false k
+              heapWrite fuel c env x x (if isInc then "PlusPlus" else "MinusMinus") x none k
             else refuse "js.refused.increment" e.id
           | _ => refuse "js.refused.increment" e.id
         | "CallExpression" =>
@@ -4239,7 +4241,7 @@ def assignStmt (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Stri
               let v ← slotE envB (9500000 + e.id) e.id
               return .letE v (← k ((s, Sh.val) :: envB)))
         else if c.heap && (l.kind == "PropertyAccessExpression" || l.kind == "ElementAccessExpression") then
-          heapWrite fuel c env e l opKind r vs false k
+          heapWrite fuel c env e l opKind r vs k
         else if (l.kind == "ArrayLiteralExpression" || l.kind == "ObjectLiteralExpression") && opKind == "EqualsToken" then
           destructAssign fuel c env e l r vs k
         else if vs.isNone && l.kind == "PropertyAccessExpression" && opKind == "EqualsToken" then
@@ -4661,6 +4663,9 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                     if forIn then
                       -- the keys of the object (and its prototypes) as an array of strings, walked as the iterable
                       if !c.heap then refuse "js.refused.for-in-pure" s.id
+                      else if needsEff c env iter.id then
+                        effVal fuel c env iter.id fun envI ie => do
+                          go envI (libApp2 "js.forIn.keys" ie (← heapVar envI)) .val none
                       else do
                         let (ie, ish) ← expr fuel c env iter.id
                         go env (libApp2 "js.forIn.keys" (toVal ie ish) (← heapVar env)) .val none
@@ -4670,6 +4675,12 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                       effExpr fuel c env iter.id isym fun envI => do
                         let ie ← slotE envI isym s.id
                         go envI ie .val none
+                    else if isHostNode c env iter then
+                      -- the iteration of a host collection is a protocol of host requests, which this translation does not make
+                      refuse "js.refused.host-iteration" iter.id
+                    else if needsEff c env iter.id then
+                      -- the iterable is evaluated once, before the first step, with its effects in order
+                      effVal fuel c env iter.id fun envI ie => go envI ie .val none
                     else
                       let (ie, ish) ← expr fuel c env iter.id
                       go env ie ish none
@@ -4851,7 +4862,7 @@ def tryFinally (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
 /-- The tests of a `switch`, in source order (ECMA-262 14.12.4): each case expression is strictly equal to the
 discriminant (bound at `dsym`, the head of `env`) or the next is tried; when none is equal, the default clause runs, or
 nothing does. Each answer jumps to the body join of its clause. -/
-def switchTests (fuel : Nat) (c : Ctx) (env : Env) (node : Nat) (tests : List (Nat × NodeRec)) (dflt : Option Nat)
+def switchTests (fuel : Nat) (c : Ctx) (env : Env) (node : Nat) (dsym : Nat) (tests : List (Nat × NodeRec)) (dflt : Option Nat)
     (targets : List (Nat × Join)) (endJ : Join) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
@@ -4864,17 +4875,27 @@ def switchTests (fuel : Nat) (c : Ctx) (env : Env) (node : Nat) (tests : List (N
         | [] => match dflt with
           | some i => target i
           | none => jumpTo env endJ [] node
-        | (i, e) :: rest => do
+        | (i, e) :: rest =>
+          if needsEff c env e.id then
+            -- a test with an effect is evaluated when the tests before it have not matched, in order
+            effVal fuel c env e.id fun envT te => do
+              let dE ← slotE envT dsym node
+              let hit ← (match targets.lookup i with
+                | some j => jumpTo envT j [] node
+                | none => refuse "js.refused.switch-shape" node)
+              let miss ← switchTests fuel c envT node dsym rest dflt targets endJ
+              return .ite (libApp2 "js.lib.seq" dE te) hit miss
+          else do
             let (te, tsh) ← expr fuel c env e.id
             let hit ← target i
-            let miss ← switchTests fuel c env node rest dflt targets endJ
-            return .ite (libApp2 "js.lib.seq" (.var 0) (toVal te tsh)) hit miss
+            let miss ← switchTests fuel c env node dsym rest dflt targets endJ
+            return .ite (libApp2 "js.lib.seq" (← slotE env dsym node) (toVal te tsh)) hit miss
   termination_by structural fuel
 
 /-- `switch (d) { case e: S; ... default: S }` (ECMA-262 14.12.4). The clause the tests select runs, and each clause falls
 through to the next until a `break` (which leaves the switch: an unlabelled `break` in it targets the switch, a `continue`
 passes through it). Each clause body is a join that continues with the next clause's body. A lexical declaration directly in
-a clause, a test or the discriminant that has an effect, and more than 62 clauses are refused by name. -/
+a clause and more than 62 clauses are refused by name; the discriminant and the tests are evaluated in order, with their effects. -/
 def switchStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
@@ -4892,8 +4913,6 @@ def switchStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
                 (x.kind == "VariableStatement" && (valueKids t x.id).any (fun dl => dl.flags % 4 != 0))
             if clauses.any (fun cl => (stmtsOf cl).any lexical) then refuse "js.refused.switch-declaration" s.id
             else if clauses.length > 62 then refuse "js.refused.switch-clauses" s.id
-            else if needsEff c env d.id || clauses.any (fun cl => (testOf cl).any (fun e => needsEff c env e.id)) then
-              refuse "js.refused.switch-effect" s.id
             else do
               let n := clauses.length
               let endSym := 7000000 + s.id * 64 + 63
@@ -4919,10 +4938,18 @@ def switchStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM 
               let tests : List (Nat × NodeRec) := (List.range n).filterMap fun i =>
                 (clauses[i]?.bind testOf).map fun e => (i, e)
               let dflt := (List.range n).find? (fun i => (clauses[i]?.map (·.kind == "DefaultClause")).getD false)
-              let (de, dsh) ← expr fuel c envCur d.id
-              let envD : Env := (dsym, Sh.val) :: envCur
-              let dispatch ← switchTests fuel c envD s.id tests dflt targets endJ
-              let body : Expr := .letE (toVal de dsh) dispatch
+              let body : Expr ←
+                if needsEff c envCur d.id then
+                  -- the discriminant is evaluated first, with its effects in order
+                  effVal fuel c envCur d.id fun envE de => do
+                    let envD : Env := (dsym, Sh.val) :: envE
+                    let dispatch ← switchTests fuel c envD s.id dsym tests dflt targets endJ
+                    return .letE de dispatch
+                else do
+                  let (de, dsh) ← expr fuel c envCur d.id
+                  let envD : Env := (dsym, Sh.val) :: envCur
+                  let dispatch ← switchTests fuel c envD s.id dsym tests dflt targets endJ
+                  pure (.letE (toVal de dsh) dispatch)
               return wraps.foldr (fun w acc => .letE w acc) body
         | _ => refuse "js.refused.switch-shape" s.id
   termination_by structural fuel
@@ -4963,6 +4990,53 @@ def incEff (c : Ctx) (env : Env) (id : Nat) (x : NodeRec) (isInc isPre : Bool) (
       let resE := if isPre then numV (fBin op (.var 1) fOne) else numV (.var 1)
       let body ← k ((dest, Sh.val) :: envN)
       return .letE cur (.letE ce (.letE resE body))
+
+/-- `o.k++`, `o.k--`, `++o.k`, `--o.k` and the element forms as an expression (ECMA-262 13.4): the object and the key are
+evaluated and bound, the old value is read and converted to a number, the new number is written like an ordinary assignment,
+and the value of the expression is the old number (postfix) or the new one (prefix). -/
+def incProp (fuel : Nat) (c : Ctx) (env : Env) (a : NodeRec) (isInc post : Bool) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let (o, kOpt, name) : NodeRec × Option NodeRec × String ←
+          if a.kind == "PropertyAccessExpression" then
+            match t.children a.id with
+            | [o, m] =>
+              let nm ← keyOfName c m
+              if protoNames.contains nm then refuse "js.refused.prototype-property" a.id
+              else pure (o, none, nm)
+            | _ => refuse "js.refused.property-write" a.id
+          else
+            match valueKids t a.id with
+            | [o, kk] => pure (o, some kk, "")
+            | _ => refuse "js.refused.property-write" a.id
+        let afterKey (envK : Env) : TM Expr := do
+          if receiverNullableF (c.t.nodes.size + 1) c.t o then refuse "js.refused.compound-on-nullable" a.id
+          let (oe, osh) ← expr fuel c envK o.id
+          let hv ← heapVar envK
+          let curE : Expr ←
+            match kOpt with
+            | none => pure (libApp3 "js.heap.getV" (toVal oe osh) (strLitE (asciiUnits name)) hv)
+            | some kk => do
+              let (ke, ksh) ← expr fuel c envK kk.id
+              pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
+          let oldN ← toNum curE .val a.id
+          let sold := 9650000 + a.id
+          let envO : Env := (sold, Sh.num) :: envK
+          -- inside `envO` the old number is index 0
+          let (ne, nsh) ← binary (if isInc then "PlusToken" else "MinusToken") (.var 0) .num fOne .num a.id
+          -- the new value is the right operand of a plain write to the same reference
+          let envN : Env := (preSlot a.id, Sh.val) :: envO
+          let body ← heapWrite fuel c envN a a "EqualsToken" a none fun envW => do
+            let v ← if post then do pure (toVal (← slotE envW sold a.id) .num) else slotE envW (preSlot a.id) a.id
+            return .letE v (← k ((dest, Sh.val) :: envW))
+          return .letE oldN (.letE (toVal ne nsh) body)
+        effExpr fuel c env o.id (preSlot o.id) fun envO =>
+          match kOpt with
+          | none => afterKey envO
+          | some kk => effExpr fuel c envO kk.id (preSlot kk.id) afterKey
+  termination_by structural fuel
 
 /-- An expression of a function that threads the heap, evaluated with its effects in order: the value is bound at `dest`
 (a value) and the continuation `k` receives the environment after it. A literal allocates; an expression without a
@@ -5072,7 +5146,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
                 match a.kind with
                 | "Identifier" => incEff c env id a isInc true dest k
                 | "PropertyAccessExpression" | "ElementAccessExpression" =>
-                  if c.heap && !c.pure then heapWrite fuel c env a a (if isInc then "PlusPlus" else "MinusMinus") a (some dest) false k
+                  if c.heap && !c.pure then incProp fuel c env a isInc false dest k
                   else refuse "js.refused.increment" id
                 | _ => refuse "js.refused.increment" id
               else
@@ -5092,7 +5166,7 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
             | [a], some isInc =>
               if a.kind == "Identifier" then incEff c env id a isInc false dest k
               else if (a.kind == "PropertyAccessExpression" || a.kind == "ElementAccessExpression") && c.heap && !c.pure then
-                heapWrite fuel c env a a (if isInc then "PlusPlus" else "MinusMinus") a (some dest) true k
+                incProp fuel c env a isInc true dest k
               else refuse "js.refused.increment" id
             | _, _ => refuse "js.refused.increment" id
           | "AwaitExpression" =>
@@ -5426,7 +5500,7 @@ def getEffV (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             checkThen c envO (libApp2 "js.lib.getProp" oE (strLitE (asciiUnits key))) n.id fun envB => do
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
-        | _ => refuse "js.refused.effect-position" n.id
+        | _ => refuse "js.refused.property-access-expression" n.id
   termination_by structural fuel
 
 /-- `o[k]` with an operand that has an effect or a thrown completion, or a receiver that may be nullish: the operands are
@@ -5707,7 +5781,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                         finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
-                  else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
+                  else if !c.cls.hasMember .method key then refuse ("js.refused.method-" ++ kebab key) n.id
                   else
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO => do
@@ -5746,15 +5820,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             | some ce =>
               -- a function of the program that does not thread the heap, or a host one: its arguments are sequenced, then
               -- the call is read through `callExpr` (`genCall`), which checks a thrown completion where the call is
-              if ce.host || c.pure || (!ce.heap && ce.throws) then genCall fuel c env n dest k
-              else if !ce.heap then
-                -- a pure function of the program that cannot throw: its arguments are sequenced, then it is called as a value
-                if ce.throws then refuse "js.refused.effect-position" n.id
-                else
-                  effList fuel c env pairs fun envA => do
-                    let es ← syms.mapM fun s => slotE envA s n.id
-                    let body ← k ((dest, Sh.val) :: envA)
-                    return .letE (appChain (.ref ce.defId []) (padArgs es ce.arity)) body
+              -- (an object argument of a function that does not thread the heap is read as a value: `callExpr` demotes it)
+              if ce.host || c.pure || !ce.heap then genCall fuel c env n dest k
               else if !c.heap then
                 -- a caller of a function that threads the heap threads it too: this round only marks it, the next one
                 -- translates it with the heap (as `callExpr` does)
@@ -5771,7 +5838,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   finishCall envA (appChain (.ref ce.defId []) (padArgs es ce.arity ++ [hv]))
             | none =>
               -- an ambient function (`String`, `Number`, ...): its arguments are sequenced, then it is called
-              if isAmbient t callee then genCall fuel c env n dest k else refuse "js.refused.effect-position" n.id
+              if isAmbient t callee then genCall fuel c env n dest k else refuse "js.refused.callee-refused" n.id
           else refuse "js.refused.call-expression" n.id
         | [] => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
@@ -5818,7 +5885,7 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
             checkThenRes c envO raw n.id fun envB => do
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
-        | _ => refuse "js.refused.effect-position" n.id
+        | _ => refuse "js.refused.property-access-expression" n.id
   termination_by structural fuel
 
 /-- `assign(t, s1, s2, ...)`: `t` is evaluated first, then each source in order, each copied into `t` (`js.forIn.assign1`);

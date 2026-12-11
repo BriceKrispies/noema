@@ -65,3 +65,69 @@ e064	src/order.ts:awaitAssign	num:4008000000000000
 e065	src/order.ts:awaitTemplate	num:4008000000000000
 e066	src/order.ts:awaitKey	num:0000000000000000
 e067	src/order.ts:awaitKey	num:4000000000000000
+e068	src/order.ts:literals	num:0000000000000000
+e069	src/order.ts:spreadArgs	num:0000000000000000
+e070	src/order.ts:constructorArgs	num:0000000000000000
+e071	src/order.ts:unary	num:0000000000000000
+e072	src/order.ts:commaOrder	num:0000000000000000
+e073	src/order.ts:whileAssign	num:0000000000000000
+e074	src/order.ts:ifAssign	num:0000000000000000
+e075	src/order.ts:conditionalAssign	num:0000000000000000
+e076	src/order.ts:andAssign	num:0000000000000000
+e077	src/order.ts:forOfEffect	num:0000000000000000
+e078	src/order.ts:switchEffect	num:0000000000000000
+e079	src/order.ts:incrementProperty	num:0000000000000000
+e080	src/order.ts:nestedAssign	num:0000000000000000
+e081	src/order.ts:awaitLiteral	num:0000000000000000
+e082	src/order.ts:awaitNew	num:0000000000000000
+e083	src/order.ts:awaitCondition	num:0000000000000000
+e084	src/order.ts:awaitFinally	num:0000000000000000
+e085	src/order.ts:awaitReceiver	num:0000000000000000
+e086	src/order.ts:awaitCompound	num:0000000000000000
+e087	src/order.ts:awaitThrows	num:0000000000000000
+e088	src/order.ts:literals	num:4000000000000000
+e089	src/order.ts:spreadArgs	num:4000000000000000
+e090	src/order.ts:constructorArgs	num:4000000000000000
+e091	src/order.ts:unary	num:4000000000000000
+e092	src/order.ts:commaOrder	num:4000000000000000
+e093	src/order.ts:whileAssign	num:4000000000000000
+e094	src/order.ts:ifAssign	num:4000000000000000
+e095	src/order.ts:conditionalAssign	num:4000000000000000
+e096	src/order.ts:andAssign	num:4000000000000000
+e097	src/order.ts:forOfEffect	num:4000000000000000
+e098	src/order.ts:switchEffect	num:4000000000000000
+e099	src/order.ts:incrementProperty	num:4000000000000000
+e100	src/order.ts:nestedAssign	num:4000000000000000
+e101	src/order.ts:awaitLiteral	num:4000000000000000
+e102	src/order.ts:awaitNew	num:4000000000000000
+e103	src/order.ts:awaitCondition	num:4000000000000000
+e104	src/order.ts:awaitFinally	num:4000000000000000
+e105	src/order.ts:awaitReceiver	num:4000000000000000
+e106	src/order.ts:awaitCompound	num:4000000000000000
+e107	src/order.ts:awaitThrows	num:4000000000000000
+e108	src/order.ts:literals	num:4014000000000000
+e109	src/order.ts:spreadArgs	num:4014000000000000
+e110	src/order.ts:constructorArgs	num:4014000000000000
+e111	src/order.ts:unary	num:4014000000000000
+e112	src/order.ts:commaOrder	num:4014000000000000
+e113	src/order.ts:whileAssign	num:4014000000000000
+e114	src/order.ts:ifAssign	num:4014000000000000
+e115	src/order.ts:conditionalAssign	num:4014000000000000
+e116	src/order.ts:andAssign	num:4014000000000000
+e117	src/order.ts:forOfEffect	num:4014000000000000
+e118	src/order.ts:switchEffect	num:4014000000000000
+e119	src/order.ts:incrementProperty	num:4014000000000000
+e120	src/order.ts:nestedAssign	num:4014000000000000
+e121	src/order.ts:awaitLiteral	num:4014000000000000
+e122	src/order.ts:awaitNew	num:4014000000000000
+e123	src/order.ts:awaitCondition	num:4014000000000000
+e124	src/order.ts:awaitFinally	num:4014000000000000
+e125	src/order.ts:awaitReceiver	num:4014000000000000
+e126	src/order.ts:awaitCompound	num:4014000000000000
+e127	src/order.ts:awaitThrows	num:4014000000000000
+e128	src/order.ts:compoundElement	num:0000000000000000	num:4022000000000000
+e129	src/order.ts:elementLogical	num:0000000000000000	num:4022000000000000
+e130	src/order.ts:compoundElement	num:3ff0000000000000	num:4022000000000000
+e131	src/order.ts:elementLogical	num:3ff0000000000000	num:4022000000000000
+e132	src/order.ts:compoundElement	num:4000000000000000	num:4010000000000000
+e133	src/order.ts:elementLogical	num:4000000000000000	num:4010000000000000
