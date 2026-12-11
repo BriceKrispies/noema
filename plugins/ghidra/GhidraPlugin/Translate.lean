@@ -32,6 +32,13 @@ are dropped, translated as sequential no-ops under the `lock` rule — atomicity
 modelled, and the claim for a function translated this way is sequential step-for-step equivalence, the same claim
 level as every other translated function.
 
+**Section bytes (WG-6660).** A `GPX2` export's `SECTIONDATA` bytes are meaning, like the instruction bytes and the
+raw P-code, and `translateFn` now threads them (with the section metadata that locates them) through every call
+site into the instruction tail context `Ctx` (`sections`, `sectionBytes`, looked up by virtual address with
+`Ctx.bytesAt`). No rule reads them in this phase: the translation of a function is identical on `GPX1` and `GPX2`
+input, so the plumbing is inert until a later rule (the switch-table dispatch) reads jump-table and pointer-slot
+contents from them. A `GPX1` document carries no section bytes, and `Ctx.bytesAt` finds none in it.
+
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
 `RETURN`. `CALL` applies the callee's definition `ghidra.fn:<entry>` to the state and continues; the return address
@@ -127,8 +134,11 @@ def insnDecl (ctx : Ctx) (i : Insn) : R (DefDecl × List Nat × List String) := 
   let (body, calls, rules) ← lowerFrom ctx i.ops (i.ops.size + 2) 0 env0
   .ok ({ params := 0, ty := fnTy, body := .fn .bytes fx .bytes body }, calls, rules)
 
-/-- The translation of one function: its definitions and the call targets, or a refusal reason. -/
-def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × String)) (f : Func) :
+/-- The translation of one function: its definitions and the call targets, or a refusal reason. `sections` and
+`sectionBytes` are the image's section metadata and carried (`GPX2`) section bytes, threaded into every
+instruction's `Ctx` unused by any rule in WG-6660 (see the module header). -/
+def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × String))
+    (sections : Array Section) (sectionBytes : Array String) (f : Func) :
     R (List (DefId × DefDecl) × List Nat × List String) := do
   let insns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
   if f.insns.isEmpty then throw "empty-function"
@@ -142,7 +152,7 @@ def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × St
       let next := match f.insns[idx + 1]? with
         | some n => if n.addr == i.addr + i.len then some n.addr else none
         | none => none
-      let ctx : Ctx := { next := next, insns := insns, entries := entries, callable := callable, userops := userops }
+      let ctx : Ctx := { next := next, insns := insns, entries := entries, callable := callable, userops := userops, sections := sections, sectionBytes := sectionBytes }
       let (d, cs, rs) ← insnDecl ctx i
       defs := (insnId i.addr, d) :: defs
       calls := cs ++ calls

@@ -94,7 +94,7 @@ def main (args : List String) : IO UInt32 := do
     let mut ok : Std.HashSet Nat := {}
     let mut why : Std.HashMap Nat String := {}
     for f in d.funcs do
-      match translateFn entries entries d.userops f with
+      match translateFn entries entries d.userops d.sections d.sectionData f with
       | .ok _ => ok := ok.insert f.entry
       | .error e => why := why.insert f.entry e
     -- pass 2: the final definitions, calls to untranslated functions as effects
@@ -113,7 +113,7 @@ def main (args : List String) : IO UInt32 := do
         reasons := reasons.insert key ((reasons.getD key 0) + 1)
         rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}"
       | none =>
-        match translateFn entries ok d.userops f with
+        match translateFn entries ok d.userops d.sections d.sectionData f with
         | .ok (ds, _, rs) =>
           defs := ds ++ defs
           if isV then nValleyOk := nValleyOk + 1

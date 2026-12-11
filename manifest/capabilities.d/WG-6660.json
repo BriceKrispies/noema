@@ -1,0 +1,20 @@
+[
+ {
+  "capability": "Ghidra GPX2 section bytes (WG-6660, phase 1 of 2): the export format gains SECTIONDATA records - one per SECTION line, in order, keyed by decimal section index, lowercase hex with '-' for no file-backed bytes - carrying each memory block's original file-backed bytes (for a PE section, its raw data as the loader mapped it) as meaning, immediately after the SECTION block and before IMPORT, so the DIGEST line covers them. The GPX1/GPX2 header line is the version: a GPX1 document decodes with sectionBytes = none (no bytes at all, not zero-filled) and re-encodes as the identical GPX1 text, pinned export included, while a GPX2 document must carry exactly one SECTIONDATA record per section and re-encodes byte-identically or is refused, extending the existing canonical decode/encode pair without relaxing it. The Java exporter emits the records from each block's FileBytes-backed source segments (original bytes, in address order) and aborts rather than emit a misaligned segment. The bytes are threaded through translateFn and every call site (GhidraMain census, Agree closure/runCase) into the instruction context Ctx (sections, sectionBytes, lookup Ctx.bytesAt by virtual address), unused by any translation rule in this phase, so translated output is identical on GPX1 and GPX2 input.",
+  "status": "partial",
+  "modules": [
+   "GhidraPlugin.Export",
+   "GhidraPlugin.TranslateBase",
+   "GhidraPlugin.TranslateFlow",
+   "GhidraPlugin.Translate",
+   "GhidraPlugin.Agree",
+   "GhidraMain"
+  ],
+  "limitations": [
+    "Phase 1 of 2 only: no translator behaviour changes. No rule reads the section bytes yet, so the switch-table and ram-slot indirect jumps (and every other refusal) are exactly as before; reading jump-table and pointer-slot contents from Ctx.bytesAt in the translator is the later phase WG-6660 work.",
+    "No GPX2 export of the pinned exe exists yet: the exporter change is compiled against the pinned Ghidra 12.2 jars but not run (the coordinator re-exports in the sandbox and verifies SECTIONDATA against the PE raw data at each section's rawPtr..rawPtr+rawSize). Until that run, GPX2 section bytes have only synthetic-fixture evidence.",
+    "Only file-backed bytes are carried: a SECTION's virtual tail beyond its raw data (the loader's zero-fill or uninitialised space, e.g. most of .data) emits no bytes, and a lookup into it finds none, rather than materialising the loader's zeros; Ghidra blocks with no file bytes (e.g. the analyser-created tdb) carry '-'.",
+    "The decoder/encoder pair, the round-trip command and Ctx.bytesAt are tested on the pinned GPX1 export and small synthetic GPX2 fixtures, not proven; no theorem is exported."
+  ]
+ }
+]

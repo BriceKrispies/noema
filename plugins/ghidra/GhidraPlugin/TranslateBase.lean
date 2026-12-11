@@ -14,6 +14,8 @@ expression variables, the varnode read and write helpers, the instruction tail c
 This module is the shared base the split of WG-6658 required: the rule-family modules
 (`TranslateInt`, `TranslateFloat`, `TranslateMemory`, `TranslateFlow`) import it and
 `GhidraPlugin.Translate` imports both it and them, which Lean's acyclic module imports require.
+Since WG-6660 the instruction tail context (`Ctx`) also carries the `GPX2` section metadata and section bytes
+(meaning, not yet read by any rule in this phase) with the by-address lookup `Ctx.bytesAt`.
 The namespace is the same one the definitions had in `Translate.lean`, so every public name
 (`GhidraPlugin.Translate.Layout`, `GhidraPlugin.Translate.fnTy`, and the rest) is unchanged;
 `Translate.lean` re-exports them by importing this module.
@@ -210,6 +212,23 @@ structure Ctx where
   /-- the entries whose functions are translated: a call to any other target is the effect `ghidra.call` -/
   callable : Std.HashSet Nat
   userops : Array (Nat × String)
+  /-- the sections of the image (their addresses locate the section bytes below) -/
+  sections : Array Section
+  /-- the `GPX2` section bytes, parallel to `sections` (lowercase hex, `""` for none): meaning carried for later
+  rules; no rule reads it in WG-6660, and it is empty for a `GPX1` document -/
+  sectionBytes : Array String
+
+/-- The carried section bytes covering `[va, va + n)`, as lowercase hex, when a section's carried bytes cover the
+whole range; `none` when no section does (in particular always for a `GPX1` document, which carries none).
+Unused by the translation rules in WG-6660. -/
+def Ctx.bytesAt (ctx : Ctx) (va n : Nat) : Option String := Id.run do
+  for i in [0:ctx.sections.size] do
+    match ctx.sections[i]?, ctx.sectionBytes[i]? with
+    | some s, some b =>
+      if s.addr ≤ va && va + n ≤ s.addr + b.length / 2 then return some b
+      else pure ()
+    | _, _ => pure ()
+  return none
 
 /-- Continue at an address: the next instruction of the function (an `app` of its definition to the state), a tail
 call to another function's entry, or a refusal. The third component names the jump's rules: `effect:<target>` when

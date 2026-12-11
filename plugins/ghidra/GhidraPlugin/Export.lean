@@ -1,15 +1,19 @@
 import Noema.Graph.Hash
 /-!
-# The Ghidra P-code export, `GPX1` (WG-6578)
+# The Ghidra P-code export, `GPX1` and `GPX2` (WG-6578, WG-6660)
 
 Ghidra (pinned, run in the sandbox by `plugins/ghidra/scripts/ghidra-run.sh`) analyses one PE image and its exporter
 (`plugins/ghidra/export/NoemaExport.java`) writes the text below; `plugins/ghidra/FORMAT.md` is the documentation.
 This module decodes it, checks it, and prints it back to identical bytes.
 
+`GPX2` adds the file-backed bytes of every memory block (`SECTIONDATA` lines, WG-6660); `GPX1` has none and a
+`GPX1` document re-encodes as exactly the `GPX1` text it was decoded from.
+
 What the format holds, and what it means:
 
-* **Raw P-code per instruction** (`O` lines): the meaning of the program. SLEIGH's semantics for the processor's
-  instructions, as Ghidra's language definition gives them. This is the layer-2 meaning of the dialect `ghidra-pcode`.
+* **Raw P-code per instruction** (`O` lines) and, in `GPX2`, **the section bytes** (`SECTIONDATA` lines): the meaning
+  of the program. SLEIGH's semantics for the processor's instructions, as Ghidra's language definition gives them,
+  and the binary's own bytes at each section's addresses. This is the layer-2 meaning of the dialect `ghidra-pcode`.
 * **Claims** (never meaning): functions (`F`), references (`X`), imports, the analysis options, the user-defined
   operation names. They say how Ghidra grouped the instructions; a wrong claim changes a census, never the meaning of
   an instruction.
@@ -75,8 +79,17 @@ structure Import where
   addr : Option Nat
   deriving BEq, Repr
 
-/-- The decoded export. `digest` is the SHA-256 the exporter wrote for the text before its `DIGEST` line. -/
+/-- The export format version, from the header line: `GPX1` carries no section bytes, `GPX2` carries them. -/
+inductive Version where
+  | v1 | v2
+  deriving BEq, Repr
+
+/-- The decoded export. `digest` is the SHA-256 the exporter wrote for the text before its `DIGEST` line.
+`sectionBytes` is `none` exactly for a `GPX1` document (which has no section bytes at all, not zero-filled ones)
+and `some arr` for a `GPX2` document, where `arr[i]` is the lowercase hex of the file-backed bytes of
+`sections[i]` (`""` for a section with no file-backed bytes). The encoder follows `version`. -/
 structure Doc where
+  version : Version
   tool : String
   lang : String
   cspec : String
@@ -85,10 +98,15 @@ structure Doc where
   binary : String
   base : Nat
   sections : Array Section
+  sectionBytes : Option (Array String)
   imports : Array Import
   funcs : Array Func
   digest : String
   deriving BEq, Repr
+
+/-- The section bytes a document carries, parallel to `sections`: the `SECTIONDATA` hex strings of a `GPX2`
+document, and the empty array for a `GPX1` document (which carries none). -/
+def Doc.sectionData (d : Doc) : Array String := d.sectionBytes.getD #[]
 
 /-! ## Canonical printing -/
 
@@ -121,7 +139,7 @@ def Func.print (f : Func) : String :=
 
 /-- The text before the `DIGEST` line: everything the digest covers. -/
 def Doc.body (d : Doc) : String := Id.run do
-  let mut s := "GPX1\n"
+  let mut s := match d.version with | .v1 => "GPX1\n" | .v2 => "GPX2\n"
   s := s ++ "TOOL " ++ d.tool ++ "\n"
   s := s ++ "LANG " ++ d.lang ++ " " ++ d.cspec ++ "\n"
   for (n, b) in d.options do s := s ++ "OPTION " ++ n ++ " " ++ (if b then "1" else "0") ++ "\n"
@@ -129,6 +147,12 @@ def Doc.body (d : Doc) : String := Id.run do
   s := s ++ "BINARY " ++ d.binary ++ " " ++ hexStr d.base ++ "\n"
   for x in d.sections do
     s := s ++ "SECTION " ++ x.name ++ " " ++ hexStr x.addr ++ " " ++ hexStr x.size ++ " " ++ x.perms ++ " " ++ (if x.init then "i" else "u") ++ "\n"
+  match d.version, d.sectionBytes with
+  | .v2, some arr =>
+    for h : i in [0:arr.size] do
+      let b := arr[i]
+      s := s ++ "SECTIONDATA " ++ toString i ++ " " ++ (if b.isEmpty then "-" else b) ++ "\n"
+  | _, _ => pure ()
   for m in d.imports do
     s := s ++ "IMPORT " ++ m.lib ++ " " ++ m.name ++ " " ++ (match m.addr with | none => "-" | some a => hexStr a) ++ "\n"
   s := s ++ "FUNCTIONS " ++ toString d.funcs.size ++ "\n"
@@ -206,8 +230,8 @@ structure St where
   seenEnd : Bool := false
 
 def emptyDoc : Doc :=
-  { tool := "", lang := "", cspec := "", userops := #[], options := #[], binary := "", base := 0, sections := #[],
-    imports := #[], funcs := #[], digest := "" }
+  { version := .v1, tool := "", lang := "", cspec := "", userops := #[], options := #[], binary := "", base := 0,
+    sections := #[], sectionBytes := none, imports := #[], funcs := #[], digest := "" }
 
 def closeInsn (st : St) : Except String St :=
   match st.curI, st.curF with
@@ -245,6 +269,17 @@ def step (st : St) (line : String) : Except String St := do
       unless wordOk n && p.length == 3 && (k == "i" || k == "u") do throw "bad SECTION"
       return { st with doc := { st.doc with sections := st.doc.sections.push { name := n, addr := a', size := s', perms := p, init := k == "i" } } }
     | _, _ => throw "bad SECTION numbers"
+  | ["SECTIONDATA", i, b] =>
+    unless st.doc.version == .v2 do throw "SECTIONDATA in a GPX1 text"
+    match parseDec i, st.doc.sectionBytes with
+    | some k, some arr =>
+      unless k == arr.size && k < st.doc.sections.size do throw "bad SECTIONDATA index"
+      if b == "-" then
+        return { st with doc := { st.doc with sectionBytes := some (arr.push "") } }
+      else if !b.isEmpty && isHexBytes b then
+        return { st with doc := { st.doc with sectionBytes := some (arr.push b) } }
+      else throw "bad SECTIONDATA bytes"
+    | _, _ => throw "bad SECTIONDATA"
   | ["IMPORT", l, n, a] =>
     unless wordOk l && wordOk n do throw "bad IMPORT"
     if a == "-" then return { st with doc := { st.doc with imports := st.doc.imports.push { lib := l, name := n, addr := none } } }
@@ -297,20 +332,28 @@ def step (st : St) (line : String) : Except String St := do
   | _ => throw s!"unknown or malformed line: {line.take 60}"
 
 /-- Decode the text. Only the canonical text decodes: `encode (decode s) = s` is checked here (`decode` refuses
-a text whose re-encoding differs, which also fixes the order of the sections). -/
+a text whose re-encoding differs, which also fixes the order and number of the sections and their `SECTIONDATA`
+records). A `GPX1` text decodes with `sectionBytes = none` and re-encodes as the identical `GPX1` text; a `GPX2`
+text must carry exactly one `SECTIONDATA` record per `SECTION`, in order. -/
 def decode (text : String) : Except String Doc := do
   let lines := text.splitOn "\n"
-  match lines with
-  | "GPX1" :: rest =>
-    let mut st : St := { doc := emptyDoc }
-    for l in rest do
-      if l.isEmpty then continue
-      st ← step st l
-    unless st.seenEnd && st.curF.isNone do throw "the text does not end with END"
-    if st.funcsLeft != some st.doc.funcs.size then throw "FUNCTIONS count differs from the functions"
-    let d := st.doc
-    if d.encode == text then return d else throw "not the canonical text: re-encoding differs"
-  | _ => throw "not a GPX1 text"
+  let (ver, sb, rest) ← match lines with
+    | "GPX1" :: r => .ok (Version.v1, (none : Option (Array String)), r)
+    | "GPX2" :: r => .ok (Version.v2, (some #[] : Option (Array String)), r)
+    | _ => .error "not a GPX1/GPX2 text"
+  let mut st : St := { doc := { emptyDoc with version := ver, sectionBytes := sb } }
+  for l in rest do
+    if l.isEmpty then continue
+    st ← step st l
+  unless st.seenEnd && st.curF.isNone do throw "the text does not end with END"
+  if st.funcsLeft != some st.doc.funcs.size then throw "FUNCTIONS count differs from the functions"
+  if ver == .v2 then
+    match st.doc.sectionBytes with
+    | some arr =>
+      unless arr.size == st.doc.sections.size do throw "SECTIONDATA count differs from the sections"
+    | none => throw "bad GPX2 section bytes"
+  let d := st.doc
+  if d.encode == text then return d else throw "not the canonical text: re-encoding differs"
 
 /-- The SHA-256 of the text the digest covers (everything before the `DIGEST` line), in lowercase hex. -/
 def bodyDigest (d : Doc) : String := Noema.Hash.sha256HexBA d.body.toUTF8
