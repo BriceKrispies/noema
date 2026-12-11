@@ -85,6 +85,8 @@ structure Ctx where
   /-- The locals and parameters of the member that a lambda captures: each is a heap cell, so the lambda and the
   enclosing body share the variable. -/
   boxed : List String := []
+  /-- The variable that stands for the receiver of the innermost `?.` whose when-not-null part is being translated. -/
+  caVar : String := ""
 
 /-- The path the compiler wrote for a source file of the build: the build's stated folder and the file's path below it,
 with the separator of the build's folder. -/
@@ -126,6 +128,15 @@ def constArray (ty text : String) : Except String V :=
   do
     let vs ← (text.splitOn (String.singleton (Char.ofNat 1))).mapM (constValue elem)
     pure (.arr vs)
+
+/-- The `Regex` value of a `static-readonly-regex` constant: the options, U+0001, the pattern. -/
+def regexConst (text : String) : Except String V :=
+  match text.splitOn (String.singleton (Char.ofNat 1)) with
+  | o :: rest =>
+    match o.toInt? with
+    | some n => .ok (rxValue (String.singleton (Char.ofNat 1) |>.intercalate rest) n)
+    | none => refuse s!"regex options {o}"
+  | [] => refuse "regex constant"
 
 /-- The positional properties of a record: the property members of its type, in the export's order. -/
 def propsOf (c : Ctx) (typeDoc : String) : List (String × String) :=
@@ -179,6 +190,43 @@ def sysName (ty : String) : String :=
   | "int" => "System.Int32" | "long" => "System.Int64" | "uint" => "System.UInt32" | "bool" => "System.Boolean"
   | "char" => "System.Char" | "string" => "System.String" | t => t
 
+/-- The runtime's full name of a type as the compiler displays it (the keywords stand for their `System` types). -/
+def fullTypeName (d : String) : String :=
+  match d with
+  | "string" => "System.String" | "int" => "System.Int32" | "long" => "System.Int64" | "uint" => "System.UInt32"
+  | "bool" => "System.Boolean" | "char" => "System.Char" | "double" => "System.Double" | "object" => "System.Object"
+  | "byte" => "System.Byte" | "short" => "System.Int16" | "ushort" => "System.UInt16" | "ulong" => "System.UInt64"
+  | t => t
+
+/-- The entry point a member imports from a native library (its `pinvoke` effect record names it). -/
+def nativeEntry (c : Ctx) (doc : String) : Option String :=
+  c.recs.findSome? fun r =>
+    if r.tag == "effect" && r.toks.getD 1 "" == "pinvoke" && unhex (r.toks.getD 0 "") == doc then
+      match (unhex (r.toks.getD 2 "")).splitOn "|" with
+      | [_, _, entry] => some entry
+      | _ => none
+    else none
+
+/-- The effect a reflective call is, where the export names it as a `reflection` effect at the site (same member, same
+member documented, same start): `reflect.Type.Member`. -/
+def siteEffect (c : Ctx) (n : Node) : Option String :=
+  c.recs.findSome? fun r =>
+    let (sl, sc, _, _) := spanAt r 4
+    if r.tag == "effect" && r.toks.getD 1 "" == "reflection" && unhex (r.toks.getD 0 "") == c.owner
+        && !["M:System.Exception.GetType", "M:System.Object.GetType", "P:System.Type.FullName", "P:System.Type.Name",
+             "P:System.Reflection.MemberInfo.Name"].contains n.extra
+        && unhex (r.toks.getD 2 "") == n.extra && sl == n.span.1 && sc == n.span.2.1 then
+      let body := ((n.extra.drop 2).toString.splitOn "(").headD ""
+      some ("reflect." ++ (if body.startsWith "System." then (body.drop 7).toString else body))
+    else none
+
+/-- Whether a type of a field's documentation id is one the export declares. -/
+def inExport (c : Ctx) (fieldDoc : String) : Bool :=
+  let body := (fieldDoc.drop 2).toString
+  match (body.splitOn ".").dropLast with
+  | [] => false
+  | ps => c.recs.any fun r => r.tag == "type" && unhex (r.toks.getD 0 "") == "T:" ++ ".".intercalate ps
+
 /-- The host effect a member of the library is: its kind and whether it answers a task. -/
 def effectOf (doc : String) : Option (String × Bool) :=
   if doc.startsWith "M:Dapper.SqlMapper.ExecuteScalarAsync``1(" then some ("sql.scalar", true)
@@ -190,6 +238,8 @@ def effectOf (doc : String) : Option (String × Bool) :=
   else if doc == "M:System.Data.Common.DbConnection.OpenAsync" then some ("db.open", true)
   else if doc == "M:System.Data.Common.DbConnection.Open" then some ("db.open", false)
   else if doc == "M:System.Environment.GetEnvironmentVariable(System.String)" then some ("host.env", false)
+  else if doc == "M:System.Type.GetType(System.String)" then some ("reflect.Type.GetType", false)
+  else if doc == "M:System.Activator.CreateInstance(System.Type)" then some ("reflect.Activator.CreateInstance", false)
   else if doc.startsWith "M:Quarry.Abstractions.IMaintenanceStore." then
     -- a call of the database store a rule is given: the host answers it
     some ("store." ++ String.ofList ((doc.toList.drop "M:Quarry.Abstractions.IMaintenanceStore.".length).takeWhile (· != '(')), false)
@@ -447,8 +497,8 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
                   do pure (.call s!"OP:Divide({sysName n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
                 else if let some k := arithOp n.extra n.ty then
                   do pure (.call k [← tExpr c fuel a, ← tExpr c fuel b])
-                else if (n.extra == "Or" || n.extra == "And") && n.ty == "System.StringSplitOptions" then
-                  do pure (.call s!"OP:{n.extra}(System.StringSplitOptions)" [← tExpr c fuel a, ← tExpr c fuel b])
+                else if (n.extra == "Or" || n.extra == "And") && (n.ty == "System.StringSplitOptions" || n.ty == "System.Text.RegularExpressions.RegexOptions" || n.ty == "System.Reflection.BindingFlags") then
+                  do pure (.call s!"OP:{n.extra}({n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
                 else if binKind n.extra || (n.extra == "Divide" && n.ty == "double") then
                   do pure (.bin n.extra (← tExpr c fuel a) (← tExpr c fuel b))
                 else refuse s!"operator {n.extra}{if n.ty == "double" then " on double" else ""}"
@@ -497,6 +547,8 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     else if hasBody c n.extra then do
       let all ← argExprs c true fuel (argsOf n)
       pure (.callFn n.extra all)
+    else if n.extra.startsWith "M:System.Text.RegularExpressions.Regex.#ctor" then
+      callE n.extra (args ++ [.effect "host.opt.culture.compare" false []])
     else callE n.extra args
   | "AnonymousObjectCreation" => do
     let fields ← n.kids.mapM fun k =>
@@ -510,14 +562,39 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     match constOf c n.extra with
     | some (kind, ty, text) =>
       if kind == "static-readonly-array" then do pure (.lit (← constArray ty text))
+      else if kind == "static-readonly-regex" then do pure (.lit (← regexConst text))
       else do pure (.lit (← constValue ty text))
-    | none => callE n.extra []
+    | none =>
+      if inExport c n.extra then
+        match n.kids with
+        | [] => pure (.static n.extra)
+        | [r] =>
+          if r.kind == "InstanceReference" then pure (.field ((n.extra.splitOn ".").getLast?.getD "") (.var "this"))
+          else refuse s!"field {n.extra} of a receiver other than this"
+        | _ => refuse s!"field {n.extra}"
+      else callE n.extra []
+  | "IsPattern" =>
+    match n.kids with
+    | [v, p] => do pure (.isPat (← tExpr c fuel v) (← tPat c fuel v.ty p))
+    | _ => refuse "is-pattern shape"
+  | "TypeOf" => pure (.lit (.typ (fullTypeName n.extra)))
+  | "ConditionalAccess" =>
+    match n.kids with
+    | [recv, whenNotNull] => do
+        let tmp := "$ca" ++ toString n.idx
+        let r ← tExpr c fuel recv
+        let body ← tExpr { c with caVar := tmp } fuel whenNotNull
+        pure (.matchArms r [.const .null, .bind tmp] [.lit .null, body])
+    | _ => refuse "conditional access shape"
+  | "ConditionalAccessInstance" =>
+    if c.caVar.isEmpty then refuse "conditional access instance outside a conditional access" else pure (.var c.caVar)
   | "PropertyReference" => do
     let recv ← match receiverOf n with
       | some r => do pure [← tExpr c fuel r]
       | none => pure []
     let args ← argExprs c false fuel (argsOf n)
     if let some kind := hostFact n.extra then pure (.effect kind false [])
+    else if let some k := siteEffect c n then pure (.effect k false (recv ++ args))
     else if n.extra.startsWith "P:System." || n.extra.startsWith "P:Microsoft." then callE n.extra (recv ++ args)
     else match recv, args with
       | [r], [] => do
@@ -545,12 +622,12 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
       let s ← tExpr c fuel scrut
       let parsed ← arms.mapM fun a =>
         match a.kind, a.kids with
-        | "SwitchExpressionArm", [p, v] => do pure (← tPat c fuel p, ← tExpr c fuel v)
+        | "SwitchExpressionArm", [p, v] => do pure (← tPat c fuel scrut.ty p, ← tExpr c fuel v)
         | "SwitchExpressionArm", _ => refuse "switch arm with a guard"
         | k, _ => refuse s!"switch expression part {k}"
       pure (.matchArms s (parsed.map (·.1)) (parsed.map (·.2)))
     | [] => refuse "switch expression without a scrutinee"
-  | k => refuse s!"expression {k}"
+  | k => refuse s!"expression {k}{if k == "None" then " (" ++ n.ty ++ ")" else ""}"
 /-- The arguments of a call: an `out` or `ref` argument is the variable or element the call writes; an omitted
 argument (its parameter's default) is dropped. -/
 def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List E)
@@ -594,10 +671,15 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
     let isThis := match receiverOf n with | some r => r.kind == "InstanceReference" | none => false
     let isDelegateInvoke := (n.extra.splitOn ".Invoke").length > 1 && !hasBody c n.extra
       && (match receiverOf n with | some r => isDelegateType c r.ty | none => false)
-    match effectOf n.extra with
+    match (match siteEffect c n with | some k => some (k, false) | none => effectOf n.extra) with
     | some (kind, async) => pure (.effect kind async (recv ++ args))
     | none =>
-      if isDelegateInvoke then
+      if let some entry := nativeEntry c n.extra then pure (.effect ("native." ++ entry) false (recv ++ args))
+      else if n.extra == "M:System.Reflection.CustomAttributeExtensions.GetCustomAttribute``1(System.Reflection.MemberInfo)" then
+        pure (.effect ("reflect.GetCustomAttribute:" ++ n.ty) false (recv ++ args))
+      else if n.extra.startsWith "M:System.Text.RegularExpressions.Regex." then
+        callE n.extra (recv ++ args ++ [.effect "host.opt.culture.compare" false []])
+      else if isDelegateInvoke then
         match recv with
         | [f] => pure (.invoke f args)
         | _ => refuse "delegate invocation shape"
@@ -631,6 +713,18 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
             if !(keyTypes.contains kt || kt.startsWith "<anonymous type") then refuse s!"grouping or dictionary key of type {kt}"
             else pure (.call key args)
           | none => refuse "key type"
+        else if key == "LINQ:distinct" || key == "LINQ:union" || key == "LINQ:intersect" || key == "LINQ:except" then
+          -- the elements are compared by the runtime's default equality: only the scalars the models compare by value
+          let et := if n.ty.startsWith "System.Collections.Generic.IEnumerable<" then String.ofList ((n.ty.toList.drop 39).dropLast) else ""
+          if keyTypes.contains et then pure (.call key args) else refuse s!"set operator on elements of type {et}"
+        else if key == "LINQ:join" then
+          match (argsOf n)[2]?.bind fun a => (delegateRet ((a.kids.head?).map (·.ty) |>.getD "")) with
+          | some kt => if keyTypes.contains kt then pure (.call key args) else refuse s!"join key of type {kt}"
+          | none => refuse "join key type"
+        else if key == "LINQ:lastOrDefault" then
+          match zeroOf n.ty with
+          | some z => pure (.call key (args ++ [.lit z]))
+          | none => refuse s!"default of type {n.ty}"
         else if key == "LINQ:firstOrDefault" || key == "LINQ:firstOrDefault1" then
           match zeroOf n.ty with
           | some z => pure (.call key (args ++ [.lit z]))
@@ -651,20 +745,54 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
           if all.any (fun a => match a with | .out _ _ => true | _ => false) then refuse s!"call with out arguments {n.extra}"
           else pure (.callFn n.extra all)
       else callE n.extra (recv ++ args)
-/-- A pattern: `var x` and `_` anywhere, a constant, a list pattern with at most one slice. -/
-def tPat (c : Ctx) : Nat → Node → Except String Pat
-  | 0, _ => refuse "pattern nested too deeply"
-  | fuel + 1, n =>
+/-- The type test of a type pattern or a typed declaration pattern against an operand of static type `st`: the kernel's own
+strings, characters and booleans are told apart by their value; a reference of the operand's own type is a null test;
+any other type test is refused by name (the kernel's integers do not carry their width, objects no type). -/
+def typeTest (st ty : String) : Except String Pat :=
+  let strip (t : String) : String := if t.endsWith "?" then String.ofList (t.toList.dropLast) else t
+  if strip ty == "string" || strip ty == "char" || strip ty == "bool" then pure (.ty (strip ty))
+  else if strip ty == strip st && strip ty != "object" && strip ty != "" then pure (.ty "nonnull")
+  else refuse s!"type pattern {ty} on an operand of type {st}"
+
+/-- A pattern against an operand of static type `st` (empty when unknown): `var x` and `_`, a constant, relational,
+negated and combined patterns, type tests (see `typeTest`) and list patterns with at most one slice. -/
+def tPat (c : Ctx) : Nat → String → Node → Except String Pat
+  | 0, _, _ => refuse "pattern nested too deeply"
+  | fuel + 1, st, n =>
     match n.kind with
     | "DiscardPattern" => pure .any
     | "DeclarationPattern" =>
       match n.extra.splitOn " " with
       | [name, "var"] => pure (if name == "_" then .any else .bind name)
-      | _ => refuse "typed declaration pattern"
+      | name :: "typed" :: tyParts => do
+          let t ← typeTest st (" ".intercalate tyParts)
+          pure (if name == "_" then t else .and t (.bind name))
+      | _ => refuse "declaration pattern"
+    | "TypePattern" => typeTest st n.extra
     | "ConstantPattern" =>
       match n.kids with
-      | [l] => if l.kind == "Literal" then do pure (.const (← literalOf l)) else refuse "constant pattern shape"
+      | [l0] =>
+        let l := if l0.kind == "Conversion" then (l0.kids.headD l0) else l0
+        if l.kind == "Literal" then do pure (.const (← literalOf l)) else refuse s!"constant pattern shape {l.kind}"
       | _ => refuse "constant pattern shape"
+    | "NegatedPattern" =>
+      match n.kids with
+      | [p] => do pure (.neg (← tPat c fuel st p))
+      | _ => refuse "negated pattern shape"
+    | "RelationalPattern" =>
+      match n.kids with
+      | [l] =>
+        if l.kind == "Literal" && (intTypes.contains l.ty || l.ty == "char") && ["LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual"].contains n.extra
+        then do pure (.rel n.extra (← literalOf l))
+        else refuse s!"relational pattern {n.extra}"
+      | _ => refuse "relational pattern shape"
+    | "BinaryPattern" =>
+      match n.kids with
+      | [l, r] =>
+        if n.extra == "And" then do pure (.and (← tPat c fuel st l) (← tPat c fuel st r))
+        else if n.extra == "Or" then do pure (.or (← tPat c fuel st l) (← tPat c fuel st r))
+        else refuse s!"binary pattern {n.extra}"
+      | _ => refuse "binary pattern shape"
     | "ListPattern" => do
       let slices := n.kids.filter (·.kind == "SlicePattern")
       if slices.length > 1 then refuse "list pattern with two slices" else
@@ -676,13 +804,13 @@ def tPat (c : Ctx) : Nat → Node → Except String Pat
           match s.kids with
           | [] => pure (some none)
           | [p] => do
-            match ← tPat c fuel p with
+            match ← tPat c fuel "" p with
             | .any => pure (some none)
             | .bind x => pure (some (some x))
             | _ => refuse "slice pattern"
           | _ => refuse "slice pattern"
         | _ => refuse "list pattern with two slices"
-      pure (.list (← pre.mapM (tPat c fuel)) slice (← post.mapM (tPat c fuel)))
+      pure (.list (← pre.mapM (tPat c fuel "")) slice (← post.mapM (tPat c fuel "")))
     | k => refuse s!"pattern {k}"
 end
 
@@ -700,7 +828,10 @@ def builderRoot : Nat → Node → Option String
 /-- A call whose value is discarded: the base constructor, an addition to a list local, a call on a `StringBuilder`
 local (the local's new string), or an effect. -/
 def invStmt (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
-  if n.extra == "M:System.Object.#ctor" then
+  if (constOf c n.extra).any (fun k => k.1 == "partial-no-impl") then do
+    -- a call of a partial method that has no implementation is removed; its arguments are still evaluated
+    pure (.seq ((← (argsOf n).mapM (tExpr c fuel)).map S.eval))
+  else if n.extra == "M:System.Object.#ctor" then
     -- the base constructor of a class: nothing to do for the object's fields
     match n.kids with
     | [recv] => if recv.kind == "InstanceReference" then pure .skip else refuse s!"discarded call {n.extra}"
@@ -712,11 +843,14 @@ def invStmt (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
       && (match receiverOf n with | some r => isDelegateType c r.ty | none => false) then
     -- a delegate called for its effect
     do pure (.eval (← tExpr c fuel n))
+  else if hasBody c n.extra && n.ty != "System.Text.StringBuilder" then do
+    -- a call of a member of the export for its effect
+    pure (.eval (← tExpr c fuel n))
   else if n.ty == "System.Text.StringBuilder" then
     match builderRoot fuel n with
     | some x => do pure (.assign x (← tExpr c fuel n))
     | none => refuse "builder call on a non-local"
-  else match effectOf n.extra with
+  else match (if (siteEffect c n).isSome then some ("", false) else effectOf n.extra) with
     | some _ => do pure (.eval (← tExpr c fuel n))
     | none => refuse s!"discarded call {n.extra}"
 
@@ -733,6 +867,14 @@ def statementExpr (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
           pure (.setIdx arr.extra (← tExpr c fuel i) (← tExpr c fuel value))
         else refuse "store to a static array element"
       | _ => refuse "array element shape"
+    else if target.kind == "FieldReference" && inExport c target.extra then
+      match target.kids with
+      | [] => do pure (.setStatic target.extra (← tExpr c fuel value))
+      | [r] =>
+        if r.kind == "InstanceReference" then do
+          pure (.setField "this" ((target.extra.splitOn ".").getLast?.getD "") (← tExpr c fuel value))
+        else refuse s!"assignment to a field of a receiver other than this"
+      | _ => refuse "assignment to a field"
     else if target.kind == "PropertyReference" && (normDoc target.extra == "COLL:List.item" || normDoc target.extra == "COLL:Dict.item") then
       match receiverOf target with
       | some r => do
@@ -834,7 +976,31 @@ def tStmt (c : Ctx) : Nat → Node → Except String S
   | "Throw" =>
     match n.kids with
     | [e] => do pure (.throw (← tExpr c fuel e))
+    | [] => pure (.throw (.var "$exn"))
     | _ => refuse "throw shape"
+  | "Try" =>
+    match n.kids with
+    | body :: rest => do
+      let hasFinally := n.extra == "finally"
+      let catchKids := rest.filter (·.kind == "CatchClause")
+      let finBlock := if hasFinally then rest.getLast? else none
+      let b ← tStmt c fuel body
+      let cs ← catchKids.mapM fun ck => do
+        match ck.extra.splitOn "|" with
+        | [chain, var, filt] =>
+          if filt == "filter" then refuse "exception filter" else
+          match ck.kids.getLast? with
+          | some h => do
+              let handler ← tStmt c fuel h
+              let ty := (chain.splitOn ";").headD "System.Exception"
+              pure (ty, (if var == "-" then none else some var), handler)
+          | none => refuse "catch clause without a handler"
+        | _ => refuse "catch clause shape"
+      let f ← match finBlock with
+        | some fb => do pure (some (← tStmt c fuel fb))
+        | none => pure none
+      pure (.tryCatch b cs f)
+    | [] => refuse "try without a body"
   | "YieldReturn" =>
     match n.kids with
     | [e] => do pure (.assign "$y" (.call "OP:ListAppend" [.var "$y", ← tExpr c fuel e]))
@@ -844,24 +1010,31 @@ def tStmt (c : Ctx) : Nat → Node → Except String S
     match n.kids with
     | scrut :: cases => do
         let scrutE ← tExpr c fuel scrut
+        let tmp := "$sw" ++ toString n.idx
         let mut sections : List (Option E × S) := []
         for cs in cases do
           unless cs.kind == "SwitchCase" do refuse s!"switch section {cs.kind}"
-          match cs.kids with
-          | clause :: body =>
-            let label ← match clause.extra, clause.kids with
-              | "Default", _ => pure none
-              | "SingleValue", [l] => do pure (some (← tExpr c fuel l))
-              | k, _ => refuse s!"case label {k}"
-            sections := sections ++ [(label, .seq (← body.mapM (tStmt c fuel)))]
-          | [] => refuse "switch section without a label"
+          -- a section has one or more labels (`case 1: case 2:`), then its statements
+          let clauses := cs.kids.takeWhile (·.kind == "CaseClause")
+          let body := cs.kids.dropWhile (·.kind == "CaseClause")
+          if clauses.isEmpty then refuse "switch section without a label"
+          let mut isDefault := false
+          let mut cond : Option E := none
+          for clause in clauses do
+            match clause.extra, clause.kids with
+            | "Default", _ => isDefault := true
+            | "SingleValue", [l] => do
+                let test := E.bin "Equals" (.var tmp) (← tExpr c fuel l)
+                cond := some (match cond with | none => test | some p => .bin "ConditionalOr" p test)
+            | k, _ => refuse s!"case label {k}"
+          sections := sections ++ [(if isDefault then none else cond, .seq (← body.mapM (tStmt c fuel)))]
         -- the sections are tested in order; `default` is the last alternative
         let mut rest : S := .skip
         for (label, body) in sections.reverse do
           match label with
           | none => rest := body
-          | some l => rest := .ite (.bin "Equals" scrutE l) body rest
-        pure rest
+          | some l => rest := .ite l body rest
+        pure (.seq [.assign tmp scrutE, .switchScope rest])
     | [] => refuse "switch without a scrutinee"
   | k => refuse s!"statement {k}"
 /-- A block's statements in order. A `using` declaration scopes the rest of the block: the resource is disposed when the

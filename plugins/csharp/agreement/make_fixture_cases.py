@@ -89,3 +89,36 @@ write("Strings", "SplitTrim", [[S(x)] for x in ("a, b,,c", "", " , ", "x")])
 write("Strings", "SplitKeep", [[S(x)] for x in ("a,b,,c", "", ",", "x")])
 write("Strings", "Sorted", [[A("b", "a", "B", "A")], [A("z", "Z", "é", "e")], [A()]], extra=[FACT])
 write("Strings", "MinMax", [["i:1", "i:2"], ["i:2", "i:1"], ["i:-1", "i:-1"]])
+
+# Sets, Last, ElementAt, Join
+def Zs(*xs):
+    return "Z:" + (",".join(hx(a) for a in xs) if xs else "-")
+
+
+PAIRS = [(I(), I()), (I(1, 2, 3), I()), (I(), I(1, 2)), (I(1, 2, 2, 3, 1), I(2, 3, 3, 4)), (I(5, 4, 3, 2, 1), I(1, 3, 5, 7)),
+         (I(7, 7, 7), I(7)), (I(-1, 0, 1), I(1, 0, -1, 0))]
+for m in ("UnionOrder", "IntersectOrder", "ExceptOrder", "ConcatAll", "JoinPairs", "JoinQuery", "DeferredSets", "UnionLog"):
+    write("Sets", m, [[a, b] for a, b in PAIRS])
+write("Sets", "DistinctWords", [[Zs()], [Zs("a", "b", "a", "c", "b")], [Zs("", "", "x")], [Zs("A", "a")]])
+write("Sets", "JoinNames", [[Zs("a", "bb", "cc"), Zs("x", "yy", "zz", "w")], [Zs(), Zs("q")], [Zs("aa", "bb"), Zs("cc")]])
+write("Sets", "LastItem", [[I()], [I(4)], [I(1, 2, 3)]])
+write("Sets", "LastOrDef", [[I()], [I(4)], [I(1, 2, 3)]])
+write("Sets", "LastAfterSelect", [[I(4)], [I(1, 2, 3)]])
+write("Sets", "ElementAfterSelect", [[I(4, 5, 6), "i:0"], [I(4, 5, 6), "i:2"], [I(4, 5, 6), "i:3"]])
+write("Sets", "ElementAtOf", [[I(4, 5, 6), "i:0"], [I(4, 5, 6), "i:2"], [I(4, 5, 6), "i:3"], [I(4, 5, 6), "i:-1"], [I(), "i:0"]])
+
+# Control: try/catch, patterns, typeof, anonymous types
+write("Control", "ParseOrDefault", [[S(x)] for x in ("12", "x", "", "-5", "99999999999", " 7 ")])
+write("Control", "Chain", [[S("abc"), "i:1"], [S("abc"), "i:3"], [S("abc"), "i:-1"], [S(""), "i:0"], ["n:", "i:0"]])
+write("Control", "Finally", [[I(), "i:1"], [I(9), "i:3"], [I(), "i:2"]])
+write("Control", "Rethrow", [["i:0"], ["i:4"]])
+write("Control", "NoCatchMatch", [["i:0"], ["i:1"]])
+write("Control", "IsString", [[S("ab")], [S("a")], [S("")], ["n:"]])
+write("Control", "Ranges", [[f"i:{n}"] for n in (-5, 0, 1, 9, 10, 2147483647)])
+write("Control", "NotNull", [[S("x")], ["n:"], [S("")]])
+write("Control", "CharClass", [[f"c:{c}"] for c in (97, 122, 65, 90, 48, 64, 91)])
+write("Control", "TypeNames", [[]])
+write("Control", "LetAnonymous", [[I()], [I(1, 2, 3)], [I(3, -3, 2, 5)]])
+write("Control", "DependentFrom", [[I(), I()], [I(1, 2), I(2, 3)], [I(3, 1), I(1, 2, 3, 4)]])
+write("Control", "AnonymousGroup", [[Zs()], [Zs("a", "bb", "c", "dd")], [Zs("xyz")]])
+write("Control", "ConditionalAccess", [[S("abc")], ["n:"], [S("")]])

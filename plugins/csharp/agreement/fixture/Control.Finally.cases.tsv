@@ -1,0 +1,4 @@
+#target Semantics Semantics.Control Finally
+1	I:-	i:1
+2	I:9	i:3
+3	I:-	i:2
