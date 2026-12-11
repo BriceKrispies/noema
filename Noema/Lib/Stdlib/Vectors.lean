@@ -1,0 +1,76 @@
+import Noema.Core.Machine
+import Noema.Core.Check
+import Noema.Lib.Stdlib
+/-!
+# Test vectors for the standard library (checked at build time, WG-6706)
+
+Every `#guard` below runs a library definition on the reference machine (`runFast`) when the module is built. The
+BLAKE3 vectors are the outputs of the BLAKE3 reference C implementation (1.8.7); the `f64` vectors are the bits the
+pure-Rust `libm` crate (0.2.16) returns for the same inputs (contracts §10 rule 3), recorded from a run of that crate.
+-/
+namespace Noema.Stdlib.Vectors
+
+open Noema Noema.Stdlib Noema.Regex.Dsl
+
+-- the library type checks
+#guard (match Check.checkSnapshot snapshot with | .ok _ => true | .error _ => false)
+
+def run (b : B) : Outcome := (runFast program 50000000 (.start b.run)).1
+
+def lit? : Outcome → Option Lit
+  | .value (.lit l) => some l
+  | _ => none
+
+def failed? : Outcome → Option String
+  | .failed m => some m
+  | _ => none
+
+def hex (b : B) : Option String :=
+  match run b with
+  | .value (.arr xs) => some (String.join (xs.toList.map fun v => match v with
+      | .lit (.u8 x) => let s := String.ofList (Nat.toDigits 16 x.toNat); if s.length < 2 then "0" ++ s else s
+      | _ => "?"))
+  | _ => none
+
+def f64Of (d : String) (args : List B) : Option UInt64 :=
+  match lit? (run (callT d [] args)) with
+  | some (.f64 b) => some b
+  | _ => none
+
+/-! ## BLAKE3 and seeds -/
+
+#guard hex (callT "std.blake3.hash" [] [arrEmptyB .u8]) == some "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+#guard hex (callT "std.blake3.hash" [] [callT "std.str.bytes" [] [strB "abc"]]) == some "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+#guard hex (callT "std.blake3.derive_key" [] [strB "ctx", arrEmptyB .u8]) == some "94f45251bbb27e4cb8a340c51e46cf90977244a2ffd30dcb139e62e204fe48bb"
+-- le8(42) ++ "leg.front.left" under "eidovra.seed.v1": the first eight bytes 02 e4 4c 45 05 9f 07 a2
+#guard lit? (run (callT "std.rand.derive" [] [strB "eidovra.seed.v1", u64B 42, strB "leg.front.left"])) == some (.u64 11675475403967620098)
+-- SplitMix64 of seed + index * 0x9E3779B97F4A7C15
+#guard lit? (run (callT "std.rand.draw_u64" [] [u64B 1, u64B 2])) == some (.u64 13757245211066428519)
+
+/-! ## int -/
+
+#guard lit? (run (callT "std.int.and" [] [intB (-12345678901234567890123), intB 98765432109876543210])) == some (.int 1729664867975313952)
+#guard lit? (run (callT "std.int.div_round_half_even" [] [intB (-5), intB 2])) == some (.int (-2))
+#guard failed? (run (callT "std.int.div_floor" [] [intB 1, intB 0])) == some "division by zero"
+
+/-! ## f64 (libm 0.2.16 bits) -/
+
+#guard f64Of "std.f64.sin" [fB 0x3FE6666666666666] == some 4603977816617654712
+#guard f64Of "std.f64.exp" [fB 0x4086340000000000] == some 0x7FF0000000000000
+#guard f64Of "std.f64.round_half_even" [fB 0xC004000000000000] == some 0xC000000000000000
+#guard f64Of "std.f64.floor" [fB 0x8000000000000000] == some 0x8000000000000000
+#guard failed? (run (callT "std.f64.sin" [] [fB 0x7E37E43C8800759C])) == some "std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)"
+
+/-! ## Maps iterate in key order -/
+
+def mStr : List Ty := [.str, .int]
+def ins (m : B) (k : String) (v : Int) : B := callT "std.map.insert" mStr [refT "std.cmp.str" [], m, strB k, intB v]
+#guard lit? (run (arrFoldB .str .str (callT "std.map.keys" mStr [ins (ins (ins (refT "std.map.empty" mStr) "pear" 2) "apple" 1) "fig" 3])
+  (strB "") (lam2 .str .str .str fun acc k => primB .strAppend [acc, k]))) == some (.str "applefigpear")
+
+/-! ## Text -/
+
+#guard lit? (run (callT "std.str.trim" [] [strB " \t héllo 　\n"])) == some (.str "héllo")
+#guard failed? (run (callT "std.str.is_nfc" [] [strB "é"])) == some "std.str.is_nfc: non-ASCII text needs the Unicode normalization tables (not provided)"
+
+end Noema.Stdlib.Vectors
