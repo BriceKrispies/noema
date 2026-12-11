@@ -34,12 +34,12 @@ def sha (s : String) : String := Noema.Hash.sha256HexBA s.toUTF8
 /-- Bytes with carriage returns removed: the hashes must not depend on a checkout's line-ending conversion. -/
 def lf (b : ByteArray) : ByteArray := ByteArray.mk (b.data.filter (· != 13))
 
-/-- Files of the crate that its source hash covers: everything but build output, vendored crates and the lock. -/
+/-- Files of the crate that its source hash covers: everything but build output, vendored crates, the vendoring log (untracked) and the lock. -/
 partial def listFiles (dir : System.FilePath) (rel : String) : IO (List String) := do
   let mut out := []
   for e in (← dir.readDir) do
     let n := e.fileName
-    if n == "target" || n == "vendor" || n == "out" || n == "Cargo.lock" then continue
+    if n == "target" || n == "vendor" || n == "out" || n == "Cargo.lock" || n == "vendor.log" then continue
     let r := if rel.isEmpty then n else rel ++ "/" ++ n
     if (← e.path.isDir) then out := out ++ (← listFiles e.path r)
     else out := out ++ [r]

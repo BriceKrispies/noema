@@ -107,6 +107,9 @@ def tyText : Ty → String
   | .fn _ _ => "fn"
   | .sum n => String.append "sum " n
   | .array t => String.append "[" (String.append (tyText t) "]")
+  | .str => "str"
+  | .big => "int"
+  | .clo _ _ => "closure"
 
 def joinWith (sep : String) : List String → String
   | [] => ""
