@@ -1,19 +1,26 @@
 import Noema.Graph.Hash
 /-!
-# The Ghidra P-code export, `GPX1` and `GPX2` (WG-6578, WG-6660)
+# The Ghidra P-code export, `GPX1`, `GPX2` and `GPX3` (WG-6578, WG-6660, WG-6664)
 
 Ghidra (pinned, run in the sandbox by `plugins/ghidra/scripts/ghidra-run.sh`) analyses one PE image and its exporter
 (`plugins/ghidra/export/NoemaExport.java`) writes the text below; `plugins/ghidra/FORMAT.md` is the documentation.
 This module decodes it, checks it, and prints it back to identical bytes.
 
 `GPX2` adds the file-backed bytes of every memory block (`SECTIONDATA` lines, WG-6660); `GPX1` has none and a
-`GPX1` document re-encodes as exactly the `GPX1` text it was decoded from.
+`GPX1` document re-encodes as exactly the `GPX1` text it was decoded from. `GPX3` (WG-6664) adds, after the function
+records, one `ORPHANS` count line and one `OB` block per maximal contiguous run of instructions in the executable,
+file-backed memory that no exported function contains (the switch case bodies Ghidra grouped into no function),
+each block carrying the same `I`/`X`/`O` instruction records as a function body. A `GPX1` or `GPX2` document has no
+orphan records at all and re-encodes as exactly the text it was decoded from, pinned exports included.
 
 What the format holds, and what it means:
 
-* **Raw P-code per instruction** (`O` lines) and, in `GPX2`, **the section bytes** (`SECTIONDATA` lines): the meaning
-  of the program. SLEIGH's semantics for the processor's instructions, as Ghidra's language definition gives them,
-  and the binary's own bytes at each section's addresses. This is the layer-2 meaning of the dialect `ghidra-pcode`.
+* **Raw P-code per instruction** (`O` lines), in `GPX2`/`GPX3` **the section bytes** (`SECTIONDATA` lines) and, in
+  `GPX3`, **the orphan instructions** (`OB` blocks): the meaning of the program. SLEIGH's semantics for the
+  processor's instructions, as Ghidra's language definition gives them, and the binary's own bytes at each section's
+  addresses. This is the layer-2 meaning of the dialect `ghidra-pcode`. An orphan instruction asserts only its own
+  address, bytes and raw P-code: an `OB` block is a maximal contiguous run of such instructions and claims no
+  function entry and no grouping beyond that contiguity, which its addresses already state.
 * **Claims** (never meaning): functions (`F`), references (`X`), imports, the analysis options, the user-defined
   operation names. They say how Ghidra grouped the instructions; a wrong claim changes a census, never the meaning of
   an instruction.
@@ -65,6 +72,15 @@ structure Func where
   insns : Array Insn
   deriving BEq, Repr
 
+/-- An orphan block (`GPX3`, WG-6664): a maximal contiguous run of instructions in executable memory that no exported
+function contains, in address order. `start` is the address of its first instruction (the decoder refuses a block
+whose first instruction is elsewhere). The block claims no function entry: its instructions are meaning, keyed by
+their own addresses, exactly as a function's instructions are. -/
+structure OrphanBlock where
+  start : Nat
+  insns : Array Insn
+  deriving BEq, Repr
+
 structure Section where
   name : String
   addr : Nat
@@ -79,15 +95,17 @@ structure Import where
   addr : Option Nat
   deriving BEq, Repr
 
-/-- The export format version, from the header line: `GPX1` carries no section bytes, `GPX2` carries them. -/
+/-- The export format version, from the header line: `GPX1` carries no section bytes, `GPX2` carries them, and
+`GPX3` carries them plus the orphan blocks. -/
 inductive Version where
-  | v1 | v2
+  | v1 | v2 | v3
   deriving BEq, Repr
 
 /-- The decoded export. `digest` is the SHA-256 the exporter wrote for the text before its `DIGEST` line.
 `sectionBytes` is `none` exactly for a `GPX1` document (which has no section bytes at all, not zero-filled ones)
-and `some arr` for a `GPX2` document, where `arr[i]` is the lowercase hex of the file-backed bytes of
-`sections[i]` (`""` for a section with no file-backed bytes). The encoder follows `version`. -/
+and `some arr` for a `GPX2`/`GPX3` document, where `arr[i]` is the lowercase hex of the file-backed bytes of
+`sections[i]` (`""` for a section with no file-backed bytes). `orphans` is empty exactly for a `GPX1`/`GPX2`
+document and otherwise the `GPX3` orphan blocks in file order. The encoder follows `version`. -/
 structure Doc where
   version : Version
   tool : String
@@ -101,6 +119,7 @@ structure Doc where
   sectionBytes : Option (Array String)
   imports : Array Import
   funcs : Array Func
+  orphans : Array OrphanBlock
   digest : String
   deriving BEq, Repr
 
@@ -137,9 +156,13 @@ def Func.print (f : Func) : String :=
   let head := "F " ++ hexStr f.entry ++ " " ++ f.name ++ " " ++ (if f.thunk then "t" else "-") ++ " " ++ hexStr f.body ++ "\n"
   (f.insns.foldl (fun acc i => acc ++ i.print) head) ++ "E\n"
 
+def OrphanBlock.print (b : OrphanBlock) : String :=
+  let head := "OB " ++ hexStr b.start ++ "\n"
+  (b.insns.foldl (fun acc i => acc ++ i.print) head) ++ "E\n"
+
 /-- The text before the `DIGEST` line: everything the digest covers. -/
 def Doc.body (d : Doc) : String := Id.run do
-  let mut s := match d.version with | .v1 => "GPX1\n" | .v2 => "GPX2\n"
+  let mut s := match d.version with | .v1 => "GPX1\n" | .v2 => "GPX2\n" | .v3 => "GPX3\n"
   s := s ++ "TOOL " ++ d.tool ++ "\n"
   s := s ++ "LANG " ++ d.lang ++ " " ++ d.cspec ++ "\n"
   for (n, b) in d.options do s := s ++ "OPTION " ++ n ++ " " ++ (if b then "1" else "0") ++ "\n"
@@ -152,11 +175,18 @@ def Doc.body (d : Doc) : String := Id.run do
     for h : i in [0:arr.size] do
       let b := arr[i]
       s := s ++ "SECTIONDATA " ++ toString i ++ " " ++ (if b.isEmpty then "-" else b) ++ "\n"
+  | .v3, some arr =>
+    for h : i in [0:arr.size] do
+      let b := arr[i]
+      s := s ++ "SECTIONDATA " ++ toString i ++ " " ++ (if b.isEmpty then "-" else b) ++ "\n"
   | _, _ => pure ()
   for m in d.imports do
     s := s ++ "IMPORT " ++ m.lib ++ " " ++ m.name ++ " " ++ (match m.addr with | none => "-" | some a => hexStr a) ++ "\n"
   s := s ++ "FUNCTIONS " ++ toString d.funcs.size ++ "\n"
   for f in d.funcs do s := s ++ f.print
+  if d.version == .v3 then
+    s := s ++ "ORPHANS " ++ toString d.orphans.size ++ "\n"
+    for b in d.orphans do s := s ++ b.print
   return s
 
 def Doc.encode (d : Doc) : String := d.body ++ "DIGEST " ++ d.digest ++ "\nEND\n"
@@ -225,19 +255,22 @@ def parseOp (ws : List String) : Except String Op :=
 structure St where
   doc : Doc
   curF : Option Func := none
+  curO : Option OrphanBlock := none
   curI : Option Insn := none
   funcsLeft : Option Nat := none
+  orphansLeft : Option Nat := none
   seenEnd : Bool := false
 
 def emptyDoc : Doc :=
   { version := .v1, tool := "", lang := "", cspec := "", userops := #[], options := #[], binary := "", base := 0,
-    sections := #[], sectionBytes := none, imports := #[], funcs := #[], digest := "" }
+    sections := #[], sectionBytes := none, imports := #[], funcs := #[], orphans := #[], digest := "" }
 
 def closeInsn (st : St) : Except String St :=
-  match st.curI, st.curF with
-  | none, _ => .ok st
-  | some i, some f => .ok { st with curI := none, curF := some { f with insns := f.insns.push i } }
-  | some _, none => .error "an instruction outside a function"
+  match st.curI, st.curF, st.curO with
+  | none, _, _ => .ok st
+  | some i, some f, _ => .ok { st with curI := none, curF := some { f with insns := f.insns.push i } }
+  | some i, none, some b => .ok { st with curI := none, curO := some { b with insns := b.insns.push i } }
+  | some _, none, none => .error "an instruction outside a function or orphan block"
 
 def step (st : St) (line : String) : Except String St := do
   if st.seenEnd then throw "text after END"
@@ -270,7 +303,7 @@ def step (st : St) (line : String) : Except String St := do
       return { st with doc := { st.doc with sections := st.doc.sections.push { name := n, addr := a', size := s', perms := p, init := k == "i" } } }
     | _, _ => throw "bad SECTION numbers"
   | ["SECTIONDATA", i, b] =>
-    unless st.doc.version == .v2 do throw "SECTIONDATA in a GPX1 text"
+    unless st.doc.version != .v1 do throw "SECTIONDATA in a GPX1 text"
     match parseDec i, st.doc.sectionBytes with
     | some k, some arr =>
       unless k == arr.size && k < st.doc.sections.size do throw "bad SECTIONDATA index"
@@ -290,8 +323,19 @@ def step (st : St) (line : String) : Except String St := do
     match parseDec n with
     | some k => return { st with funcsLeft := some k }
     | none => throw "bad FUNCTIONS"
+  | ["ORPHANS", n] =>
+    unless st.doc.version == .v3 do throw "ORPHANS in a GPX1/GPX2 text"
+    match parseDec n with
+    | some k => return { st with orphansLeft := some k }
+    | none => throw "bad ORPHANS"
+  | ["OB", a] =>
+    unless st.doc.version == .v3 do throw "OB in a GPX1/GPX2 text"
+    if st.curF.isSome || st.curO.isSome then throw "OB inside a function or orphan block"
+    match parseHex a with
+    | some a' => return { st with curO := some { start := a', insns := #[] } }
+    | none => throw "bad OB start"
   | ["F", e, n, t, b] =>
-    if st.curF.isSome then throw "F inside a function"
+    if st.curF.isSome || st.curO.isSome then throw "F inside a function or orphan block"
     match parseHex e, parseHex b with
     | some e', some b' =>
       unless wordOk n && (t == "t" || t == "-") do throw "bad F"
@@ -299,7 +343,7 @@ def step (st : St) (line : String) : Except String St := do
     | _, _ => throw "bad F numbers"
   | ["I", a, l, b] =>
     let st ← closeInsn st
-    if st.curF.isNone then throw "I outside a function"
+    unless st.curF.isSome || st.curO.isSome do throw "I outside a function or orphan block"
     match parseHex a, parseDec l with
     | some a', some l' =>
       unless isHexBytes b && b.length == 2 * l' do throw "bad I bytes"
@@ -322,9 +366,15 @@ def step (st : St) (line : String) : Except String St := do
       return { st with curI := some { i with ops := i.ops.push o } }
   | ["E"] =>
     let st ← closeInsn st
-    match st.curF with
-    | none => throw "E outside a function"
-    | some f => return { st with curF := none, doc := { st.doc with funcs := st.doc.funcs.push f } }
+    match st.curF, st.curO with
+    | some f, none => return { st with curF := none, doc := { st.doc with funcs := st.doc.funcs.push f } }
+    | none, some b =>
+      match b.insns[0]? with
+      | none => throw "empty orphan block"
+      | some i =>
+        unless i.addr == b.start do throw "orphan block start differs from its first instruction"
+        return { st with curO := none, doc := { st.doc with orphans := st.doc.orphans.push b } }
+    | _, _ => throw "E outside a function or orphan block"
   | ["DIGEST", h] =>
     unless h.length == 64 && isHexBytes h do throw "bad DIGEST"
     return { st with doc := { st.doc with digest := h } }
@@ -334,24 +384,28 @@ def step (st : St) (line : String) : Except String St := do
 /-- Decode the text. Only the canonical text decodes: `encode (decode s) = s` is checked here (`decode` refuses
 a text whose re-encoding differs, which also fixes the order and number of the sections and their `SECTIONDATA`
 records). A `GPX1` text decodes with `sectionBytes = none` and re-encodes as the identical `GPX1` text; a `GPX2`
-text must carry exactly one `SECTIONDATA` record per `SECTION`, in order. -/
+text must carry exactly one `SECTIONDATA` record per `SECTION`, in order, and no orphan records; a `GPX3` text
+must carry exactly one `SECTIONDATA` record per `SECTION` and exactly the `ORPHANS` count of `OB` blocks. -/
 def decode (text : String) : Except String Doc := do
   let lines := text.splitOn "\n"
   let (ver, sb, rest) ← match lines with
     | "GPX1" :: r => .ok (Version.v1, (none : Option (Array String)), r)
     | "GPX2" :: r => .ok (Version.v2, (some #[] : Option (Array String)), r)
-    | _ => .error "not a GPX1/GPX2 text"
+    | "GPX3" :: r => .ok (Version.v3, (some #[] : Option (Array String)), r)
+    | _ => .error "not a GPX1/GPX2/GPX3 text"
   let mut st : St := { doc := { emptyDoc with version := ver, sectionBytes := sb } }
   for l in rest do
     if l.isEmpty then continue
     st ← step st l
-  unless st.seenEnd && st.curF.isNone do throw "the text does not end with END"
+  unless st.seenEnd && st.curF.isNone && st.curO.isNone do throw "the text does not end with END"
   if st.funcsLeft != some st.doc.funcs.size then throw "FUNCTIONS count differs from the functions"
-  if ver == .v2 then
+  if ver == .v3 then
+    unless st.orphansLeft == some st.doc.orphans.size do throw "ORPHANS count differs from the orphan blocks"
+  if ver != .v1 then
     match st.doc.sectionBytes with
     | some arr =>
       unless arr.size == st.doc.sections.size do throw "SECTIONDATA count differs from the sections"
-    | none => throw "bad GPX2 section bytes"
+    | none => throw "bad GPX2/GPX3 section bytes"
   let d := st.doc
   if d.encode == text then return d else throw "not the canonical text: re-encoding differs"
 

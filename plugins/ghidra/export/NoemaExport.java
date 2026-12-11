@@ -1,10 +1,16 @@
-// The Noema exporter (WG-6578): writes the format of plugins/ghidra/FORMAT.md, `GPX2`, for the program Ghidra has
+// The Noema exporter (WG-6578): writes the format of plugins/ghidra/FORMAT.md, `GPX3`, for the program Ghidra has
 // analyzed.  Raw P-code is exported per instruction and the file-backed bytes of every memory block as SECTIONDATA
 // (WG-6660); functions, references, imports and symbols are claims.  Nothing from the decompiler, no recovered type
 // and no high P-code is exported.  The output depends only on the binary and the pinned options: functions in address
-// order, instructions in address order, every set sorted.
+// order, instructions in address order, every set sorted.  After the functions it exports the orphan blocks
+// (WG-6664): the maximal contiguous instruction runs in executable, file-backed memory that no exported function
+// contains (OB records) - instructions only, claiming no function entry.  Undefined gaps in that memory are
+// disassembled on demand first (analysis disabled, so no new function is created and no claim changes); bytes
+// still holding no instruction after that are padding or data and are exported as no instruction.
+import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
@@ -28,8 +34,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 public class NoemaExport extends GhidraScript {
     private final StringBuilder w = new StringBuilder(1 << 26);
@@ -66,6 +75,129 @@ public class NoemaExport extends GhidraScript {
     }
 
     private void line(String s) { w.append(s).append((char) 10); }
+
+    // One instruction as an I record with its X references and O raw P-code rows (shared by F bodies and OB blocks).
+    private void emitInsn(Instruction in) throws Exception {
+        StringBuilder hb = new StringBuilder();
+        for (byte x : in.getBytes()) hb.append(String.format("%02x", x & 0xff));
+        line("I " + hex(in.getAddress().getOffset()) + " " + in.getLength() + " " + hb);
+        Reference[] refs = in.getReferencesFrom();
+        List<String> rs = new ArrayList<>();
+        for (Reference r : refs) {
+            rs.add((r.isMemoryReference() ? hex(r.getToAddress().getOffset()) : "x") + " "
+                + esc(r.getReferenceType().getName()));
+        }
+        Collections.sort(rs);
+        for (String r : rs) line("X " + r);
+        for (PcodeOp op : in.getPcode(false)) {
+            StringBuilder b = new StringBuilder("O ");
+            b.append(op.getMnemonic()).append(' ').append(vn(op.getOutput()));
+            for (Varnode v : op.getInputs()) b.append(' ').append(vn(v));
+            line(b.toString());
+        }
+    }
+
+    // Disassemble, on demand, the undefined gaps of every executable block's file-backed range (WG-6664): the
+    // bytes with no listing instruction at all, which the analysis left undisassembled (among them the switch case
+    // bodies that are reachable only through a jump table).  Each gap is seeded at its start and at every address
+    // an existing instruction references inside it, in address order, and disassembled restricted to the gap with
+    // flow following and code analysis disabled: instructions are created, but no function and no other claim is,
+    // so the exported FUNCTIONS/F records are exactly the analysis's.  A seed that is already an instruction or
+    // defined data is skipped (the disassembler requires an undefined start); bytes no seed disassembles remain
+    // without an instruction - padding or data - and are exported as none.  Runs in one transaction of its own.
+    private void disassembleUndefinedGaps(List<MemoryBlock> blocks, List<Long> fileLens) throws Exception {
+        Set<Long> refTargets = new HashSet<>();
+        InstructionIterator all = currentProgram.getListing().getInstructions(true);
+        while (all.hasNext()) {
+            for (Reference r : all.next().getReferencesFrom()) {
+                if (r.isMemoryReference()) refTargets.add(r.getToAddress().getOffset());
+            }
+        }
+        int tx = currentProgram.startTransaction("Noema orphan disassembly");
+        try {
+            for (int bi = 0; bi < blocks.size(); bi++) {
+                MemoryBlock b = blocks.get(bi);
+                long fl = fileLens.get(bi);
+                if (b.isOverlay() || !b.isExecute() || fl <= 0) continue;
+                Address start = b.getStart();
+                long base = start.getOffset();
+                long endExcl = base + fl;
+                AddressSet range = new AddressSet(start, start.add(fl - 1));
+                List<long[]> gaps = new ArrayList<>();
+                long cur = base;
+                InstructionIterator ii = currentProgram.getListing().getInstructions(range, true);
+                while (ii.hasNext()) {
+                    Instruction in = ii.next();
+                    long a = in.getAddress().getOffset();
+                    if (a > cur) gaps.add(new long[] {cur, a});
+                    long e = a + in.getLength();
+                    if (e > cur) cur = e;
+                }
+                if (cur < endExcl) gaps.add(new long[] {cur, endExcl});
+                for (long[] gap : gaps) {
+                    AddressSet gapSet = new AddressSet(start.add(gap[0] - base), start.add(gap[1] - base - 1));
+                    TreeSet<Long> seeds = new TreeSet<>();
+                    seeds.add(gap[0]);
+                    for (Long t : refTargets) {
+                        if (t >= gap[0] && t < gap[1]) seeds.add(t);
+                    }
+                    for (Long seed : seeds) {
+                        Address seedAddr = start.add(seed - base);
+                        if (currentProgram.getListing().getInstructionAt(seedAddr) != null) continue;
+                        if (currentProgram.getListing().getDefinedDataAt(seedAddr) != null) continue;
+                        try {
+                            DisassembleCommand cmd = new DisassembleCommand(seedAddr, gapSet, true);
+                            cmd.enableCodeAnalysis(false);
+                            cmd.applyTo(currentProgram, monitor);
+                        } catch (RuntimeException e) {
+                            println("orphan disassembly seed " + Long.toHexString(seed) + " failed: " + e);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            currentProgram.endTransaction(tx, false);
+            throw e;
+        }
+        currentProgram.endTransaction(tx, true);
+    }
+
+    // The orphan blocks (WG-6664): for each executable block's file-backed range, in block-start order, the
+    // maximal contiguous runs of listing instructions whose address is in no exported function's body.
+    private List<List<Instruction>> orphanBlocks(List<MemoryBlock> blocks, List<Long> fileLens, AddressSet funcUnion)
+            throws Exception {
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < blocks.size(); i++) {
+            MemoryBlock b = blocks.get(i);
+            if (!b.isOverlay() && b.isExecute() && fileLens.get(i) > 0) idx.add(i);
+        }
+        idx.sort(Comparator.comparingLong((Integer i) -> blocks.get(i).getStart().getOffset()));
+        List<List<Instruction>> out = new ArrayList<>();
+        for (int bi : idx) {
+            MemoryBlock b = blocks.get(bi);
+            Address start = b.getStart();
+            AddressSet range = new AddressSet(start, start.add(fileLens.get(bi) - 1));
+            List<Instruction> cur = null;
+            long prevEnd = Long.MIN_VALUE;
+            InstructionIterator ii = currentProgram.getListing().getInstructions(range, true);
+            while (ii.hasNext()) {
+                Instruction in = ii.next();
+                if (funcUnion.contains(in.getAddress())) {
+                    cur = null;
+                    prevEnd = Long.MIN_VALUE;
+                    continue;
+                }
+                long a = in.getAddress().getOffset();
+                if (cur == null || a != prevEnd) {
+                    cur = new ArrayList<>();
+                    out.add(cur);
+                }
+                cur.add(in);
+                prevEnd = a + in.getLength();
+            }
+        }
+        return out;
+    }
 
     // The file-backed bytes of one memory block, lowercase hex (WG-6660): the original bytes of its
     // FileBytes-backed source segments, in address order (`-` when it has none).  For a PE section the loader
@@ -114,7 +246,7 @@ public class NoemaExport extends GhidraScript {
     protected void run() throws Exception {
         String[] args = getScriptArgs();
         File out = new File(args[0]);
-        line("GPX2");
+        line("GPX3");
         line("TOOL ghidra " + ghidra.framework.Application.getApplicationVersion());
         line("LANG " + esc(currentProgram.getLanguageID().getIdAsString()) + " "
             + esc(currentProgram.getCompilerSpec().getCompilerSpecID().getIdAsString()));
@@ -141,9 +273,13 @@ public class NoemaExport extends GhidraScript {
                 + (b.isRead() ? "r" : "-") + (b.isWrite() ? "w" : "-") + (b.isExecute() ? "x" : "-") + " "
                 + (b.isInitialized() ? "i" : "u"));
         }
-        // one SECTIONDATA record per SECTION line, in the same order (WG-6660)
+        // one SECTIONDATA record per SECTION line, in the same order (WG-6660); the file-backed length of each
+        // block (its SECTIONDATA byte count) bounds the orphan search in that block (WG-6664)
+        List<Long> fileLens = new ArrayList<>();
         for (int i = 0; i < blocks.size(); i++) {
-            line("SECTIONDATA " + i + " " + sectionDataHex(blocks.get(i)));
+            String sdHex = sectionDataHex(blocks.get(i));
+            fileLens.add(sdHex.equals("-") ? 0L : (long) (sdHex.length() / 2));
+            line("SECTIONDATA " + i + " " + sdHex);
         }
         // imports: the external locations and the thunk-like import-table symbols
         List<String> imports = new ArrayList<>();
@@ -158,40 +294,45 @@ public class NoemaExport extends GhidraScript {
         Collections.sort(imports);
         for (String s : imports) line("IMPORT " + s);
         // symbols: primary labels at function entries and import-table slots, as the loader or analysis names them
-        FunctionIterator fi0 = currentProgram.getFunctionManager().getFunctions(true);
-        int nfun = 0;
-        while (fi0.hasNext()) { fi0.next(); nfun++; }
+        List<Function> funs = new ArrayList<>();
+        AddressSet funcUnion = new AddressSet();
+        FunctionIterator fiAll = currentProgram.getFunctionManager().getFunctions(true);
+        while (fiAll.hasNext()) {
+            Function f = fiAll.next();
+            funs.add(f);
+            if (!f.isExternal()) funcUnion.add(f.getBody());
+        }
+        // disassemble the undefined gaps on demand before any F record is written, so an instruction created
+        // inside a function body is exported with that function and every other created instruction is an orphan
+        // below; no function is created by this (WG-6664)
+        disassembleUndefinedGaps(blocks, fileLens);
+        int nfun = funs.size();
         line("FUNCTIONS " + nfun);
-        FunctionIterator fi = currentProgram.getFunctionManager().getFunctions(true);
-        while (fi.hasNext()) {
-            Function f = fi.next();
+        for (Function f : funs) {
             AddressSetView body = f.getBody();
             if (f.isExternal()) continue;
             line("F " + hex(f.getEntryPoint().getOffset()) + " " + esc(f.getName()) + " "
                 + (f.isThunk() ? "t" : "-") + " " + hex(body.getNumAddresses()));
             InstructionIterator ii = currentProgram.getListing().getInstructions(body, true);
             while (ii.hasNext()) {
-                Instruction in = ii.next();
-                StringBuilder hb = new StringBuilder();
-                for (byte x : in.getBytes()) hb.append(String.format("%02x", x & 0xff));
-                line("I " + hex(in.getAddress().getOffset()) + " " + in.getLength() + " " + hb);
-                Reference[] refs = in.getReferencesFrom();
-                List<String> rs = new ArrayList<>();
-                for (Reference r : refs) {
-                    rs.add((r.isMemoryReference() ? hex(r.getToAddress().getOffset()) : "x") + " "
-                        + esc(r.getReferenceType().getName()));
-                }
-                Collections.sort(rs);
-                for (String r : rs) line("X " + r);
-                for (PcodeOp op : in.getPcode(false)) {
-                    StringBuilder b = new StringBuilder("O ");
-                    b.append(op.getMnemonic()).append(' ').append(vn(op.getOutput()));
-                    for (Varnode v : op.getInputs()) b.append(' ').append(vn(v));
-                    line(b.toString());
-                }
+                emitInsn(ii.next());
             }
             line("E");
         }
+        // orphan blocks (WG-6664): maximal contiguous instruction runs in executable file-backed memory that no
+        // exported function contains; ORPHANS and OB records are covered by the DIGEST below
+        List<List<Instruction>> orphans = orphanBlocks(blocks, fileLens, funcUnion);
+        line("ORPHANS " + orphans.size());
+        int nOrphInsns = 0;
+        for (List<Instruction> blk : orphans) {
+            line("OB " + hex(blk.get(0).getAddress().getOffset()));
+            for (Instruction in : blk) {
+                emitInsn(in);
+                nOrphInsns++;
+            }
+            line("E");
+        }
+        println("NOEMA-ORPHANS blocks=" + orphans.size() + " insns=" + nOrphInsns);
         // the digest covers every byte before the DIGEST line: an integrity check of the text, not authenticity
         byte[] body = w.toString().getBytes(StandardCharsets.US_ASCII);
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
