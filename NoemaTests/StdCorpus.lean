@@ -1,0 +1,165 @@
+import NoemaTests.NativeTest
+import Noema.Lib.Stdlib
+/-!
+# Agreement cases of the standard library (WG-6706)
+
+Each case's store is the whole standard library (`Noema.Stdlib.objects`) and a `main : unit -> τ` that exercises
+one part of it; `noema-rust-agree --only std:` lowers every case to Rust, runs it and compares its outcome with the
+reference machine's.  Floats are observed as their bit patterns (`u64`), so agreement is bit-exact.
+
+The cases cover ordered maps (insertion order differs from key order), sets, tuples and options with derived
+equality and order, a phantom type parameter, `array.range`/`tabulate`, the `int` bitwise operations and divisions,
+the PRNG and BLAKE3 seed derivation, the `f64` functions (and the named failure of a large trigonometric argument),
+`f64` total order, and the text functions.
+-/
+namespace NoemaTests.StdCorpus
+
+open Noema Noema.Stdlib Noema.Regex.Dsl NativeTest
+
+/-- A case: the library, extra objects and `main () = body`. -/
+def std (name : String) (cod : Ty) (body : B) (extra : List (ObjId × SemObject) := []) : Case :=
+  { name := "std: " ++ name, defs := [], expect := "",
+    objects := Noema.Stdlib.objects ++ extra ++ [("main", .defn (gdef 0 [.unit] cod (a1 fun _ => body)))] }
+
+def strCat (xs : List B) : B := xs.foldl (fun acc x => primB .strAppend [acc, x]) (strB "")
+def showI (x : B) : B := primB .strOfInt [x]
+def sep : B := strB ","
+def joinI (xs : List B) : B := strCat (xs.flatMap fun x => [showI x, sep])
+
+def mStr : List Ty := [.str, .int]
+def cmpStr : B := refT "std.cmp.str" []
+def ins (m : B) (k : String) (v : Int) : B := callT "std.map.insert" mStr [cmpStr, m, strB k, intB v]
+
+/-- The keys of a map joined in iteration order, then the value of `"a"` and the size. -/
+def mapBody : B :=
+  letB (ins (ins (ins (ins (refT "std.map.empty" mStr) "pear" 2) "apple" 1) "zebra" 3) "apple" 10) fun m =>
+  letB (callT "std.map.remove" mStr [cmpStr, ins m "kiwi" 7, strB "zebra"]) fun m2 =>
+  strCat [arrFoldB .str .str (callT "std.map.keys" mStr [m2]) (strB "")
+      (lam2 .str .str .str fun acc k => strCat [acc, k, strB ";"]),
+    showI (callT "std.map.get_or" mStr [cmpStr, m2, strB "apple", intB 0]), sep,
+    showI (callT "std.map.size" mStr [m2]), sep,
+    iteB (callT "std.map.has" mStr [cmpStr, m2, strB "zebra"]) (strB "has") (strB "no")]
+
+def ints (xs : List Int) : B := arrOfB .int (xs.map intB)
+
+def setBody : B :=
+  letB (callT "std.set.of_array" [.int] [refT "std.cmp.int" [], ints [5, 3, 5, -1, 9, 3]]) fun a =>
+  letB (callT "std.set.of_array" [.int] [refT "std.cmp.int" [], ints [3, 4, 9]]) fun b =>
+  let shw (s : B) : B := arrFoldB .int .str (callT "std.set.elements" [.int] [s]) (strB "")
+    (lam2 .str .int .str fun acc x => strCat [acc, showI x, strB " "])
+  strCat [shw a, strB "|", shw (callT "std.set.union" [.int] [refT "std.cmp.int" [], a, b]), strB "|",
+    shw (callT "std.set.inter" [.int] [refT "std.cmp.int" [], a, b]), strB "|",
+    shw (callT "std.set.diff" [.int] [refT "std.cmp.int" [], a, b])]
+
+/-- The code of an ordering: 0, 1, 2. -/
+def ordCode (o : B) : B := caseB o [(0, fun _ => intB 0), (0, fun _ => intB 1), (0, fun _ => intB 2)]
+
+def tupT : Ty := tup2T .int (optT .str)
+def tupCmp : B := appB (appB (refT "std.Tuple2#cmp" [.int, optT .str]) (refT "std.cmp.int" []))
+  (appB (refT "std.Option#cmp" [.str]) (refT "std.cmp.str" []))
+def tupEq : B := appB (appB (refT "std.Tuple2#eq" [.int, optT .str]) (refT "std.eq.int" []))
+  (appB (refT "std.Option#eq" [.str]) (refT "std.eq.str" []))
+def tup (n : Int) (o : Option String) : B :=
+  pairB .int (optT .str) (intB n) (match o with | some s => someB .str (strB s) | none => noneB .str)
+
+def tupleBody : B :=
+  let c (x y : B) : B := ordCode (appsB tupCmp [x, y])
+  let e (x y : B) : B := iteB (appsB tupEq [x, y]) (intB 1) (intB 0)
+  joinI [c (tup 1 none) (tup 1 (some "a")), c (tup 1 (some "b")) (tup 1 (some "a")), c (tup 0 (some "z")) (tup 1 none),
+    c (tup 2 (some "q")) (tup 2 (some "q")), e (tup 2 (some "q")) (tup 2 (some "q")), e (tup 2 none) (tup 2 (some "q")),
+    callT "std.fst" [.int, optT .str] [tup 7 none]]
+
+/-- A phantom parameter: `Id(A) = mk(int)`; its derived equality takes no dictionary. -/
+def idDecl : TypeDecl := ⟨1, [⟨"mk", [.int]⟩]⟩
+def idLook (n : TypeId) : Option TypeDecl := if n == "Id" then some idDecl else stdLook n
+def phantomObjs : List (ObjId × SemObject) :=
+  [("Id", .type idDecl)] ++
+  (match deriveEq idLook "Id" idDecl, deriveCmp idLook "Id" idDecl with
+    | .ok e, .ok c => [("Id#eq", .defn e), ("Id#cmp", .defn c)]
+    | _, _ => [])
+def idOf (t : Ty) (n : Int) : B := conT "Id" [t] 0 [intB n]
+def phantomBody : B :=
+  joinI [iteB (appsB (refT "Id#eq" [.str]) [idOf .str 4, idOf .str 4]) (intB 1) (intB 0),
+    iteB (appsB (refT "Id#eq" [.f64]) [idOf .f64 4, idOf .f64 5]) (intB 1) (intB 0),
+    ordCode (appsB (refT "Id#cmp" [.bool]) [idOf .bool 9, idOf .bool 4])]
+
+def sumArr (a : B) : B := arrFoldB .int .int a (intB 0) (lam2 .int .int .int fun acc x => addB acc x)
+def arrayBody : B :=
+  joinI [sumArr (callT "std.array.range" [] [intB (-3), intB 10]),
+    sumArr (callT "std.array.tabulate" [.int] [intB 6, fnB .int .int fun j => mulB j j]),
+    arrLenB .int (callT "std.array.range" [] [intB 5, intB 2]),
+    callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 9],
+    callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 5]]
+
+def i2 (d : String) (x y : Int) : B := callT d [] [intB x, intB y]
+def intBody : B :=
+  joinI [i2 "std.int.and" (-12345678901234567890123) 98765432109876543210, i2 "std.int.or" (-6) 3,
+    i2 "std.int.xor" (-5) 3, callT "std.int.not" [] [intB 41], i2 "std.int.shl" (-3) 70, i2 "std.int.shr" (-7) 1,
+    i2 "std.int.div_trunc" (-7) 2, i2 "std.int.rem_trunc" (-7) 2, i2 "std.int.div_floor" (-7) 2,
+    i2 "std.int.mod_floor" 7 (-2), i2 "std.int.div_euclid" (-7) (-2), i2 "std.int.rem_euclid" (-7) (-2),
+    i2 "std.int.div_round_half_even" 5 2, i2 "std.int.div_round_half_even" 7 2, i2 "std.int.div_round_half_even" (-5) 2,
+    i2 "std.int.pow" 3 40, callT "std.int.pow2" [] [intB 100]]
+
+def u64s (xs : List B) : B := arrOfB .u64 xs
+def randBody : B :=
+  letB (callT "std.rand.derive" [] [strB "eidovra.seed.v1", u64B 42, strB "leg.front.left"]) fun s =>
+  u64s [s, callT "std.rand.draw_u64" [] [s, u64B 0], callT "std.rand.draw_u64" [] [u64B 1, u64B 2],
+    fbits (callT "std.rand.unit_f64" [] [s, u64B 3]),
+    ofIntB .u64 (callT "std.rand.range" [] [s, u64B 4, intB (-5), intB 5]),
+    callT "std.rand.derive_indexed" [] [strB "eidovra.seed.v1", s, strB "anim.noise", u64B 7]]
+
+/-- The first eight bytes of a BLAKE3 output as one `u64` (little endian), and its length. -/
+def blakeBody : B :=
+  let word (h : B) : B := arrFoldB .u8 .int (arrSliceB .u8 h (intB 0) (intB 8)) (intB 0)
+    (lam2 .int .u8 .int fun acc b => addB (mulB acc (intB 256)) (toIntB .u8 b))
+  joinI [word (callT "std.blake3.hash" [] [callT "std.str.bytes" [] [strB "abc"]]),
+    word (callT "std.blake3.hash" [] [callT "std.array.tabulate" [.u8] [intB 1100, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]]),
+    word (callT "std.blake3.derive_key" [] [strB "ctx", callT "std.str.bytes" [] [strB "material"]])]
+
+def fx (bits : UInt64) : B := fB bits
+def f1 (d : String) (x : UInt64) : B := fbits (callT s!"std.f64.{d}" [] [fx x])
+def f2 (d : String) (x y : UInt64) : B := fbits (callT s!"std.f64.{d}" [] [fx x, fx y])
+/-- Inputs: 0.7, -2.5, 1e5+0.3, 3.0e-9, 710.5, pi, -0.0, 0.5. -/
+def floatBody : B :=
+  u64s [f1 "sin" 0x3FE6666666666666, f1 "cos" 0xC004000000000000, f1 "sin" 0x40F86A04CCCCCCCD, f1 "tan" 0x3E29C511DC3A41DF,
+    f1 "exp" 0x3FE6666666666666, f1 "exp" 0x4086340000000000, f1 "ln" 0x400921FB54442D18, f1 "ln" 0x0000000000000003,
+    f1 "atan" 0xC004000000000000, f2 "atan2" 0x3FE6666666666666 0xC004000000000000, f1 "acos" 0x3FE0000000000000,
+    f2 "pow" 0x400921FB54442D18 0x3FE6666666666666, f2 "pow" 0xC004000000000000 0x4008000000000000,
+    f1 "floor" 0xC004000000000000, f1 "ceil" 0x8000000000000000, f1 "round_half_even" 0xC004000000000000,
+    f1 "round_half_even" 0x400C000000000000, f1 "trunc" 0x40F86A04CCCCCCCD, f1 "fract" 0x40F86A04CCCCCCCD,
+    fbits (callT "std.f64.scalbn" [] [fx 0x3FF8000000000000, intB (-1074)]), fbits (callT "std.f64.pow2" [] [intB 60])]
+
+def floatOrderBody : B :=
+  let c (x y : UInt64) : B := ordCode (callT "std.cmp.f64" [] [fx x, fx y])
+  let e (x y : UInt64) : B := iteB (callT "std.eq.f64" [] [fx x, fx y]) (intB 1) (intB 0)
+  joinI [c 0x8000000000000000 0, c 0x7FF8000000000000 0x7FF0000000000000, c 0xFFF8000000000000 0xFFF0000000000000,
+    c 0x3FF0000000000000 0x3FF0000000000000, e 0x8000000000000000 0, e 0x7FF8000000000000 0x7FF8000000000000]
+
+def textBody : B :=
+  let s (x : String) : B := strB x
+  strCat [callT "std.str.trim" [] [s " \t héllo wörld 　\n"], sep,
+    callT "std.str.lower_ascii" [] [s "HeLLo WÖrld"], sep, callT "std.str.upper_ascii" [] [s "a-z"], sep,
+    showI (arrLenB .char (callT "std.str.chars" [] [s "aé€😀"])), sep,
+    callT "std.str.prefix_chars" [] [s "aé€z", intB 2], sep,
+    showI (callT "std.str.find" [] [s "hello world", s "o w"]), sep,
+    iteB (callT "std.str.has_control" [] [s "a\u0085b"]) (s "ctl") (s "-"), sep,
+    iteB (callT "std.str.is_printable_ascii" [] [s "Hi\t"]) (s "pr") (s "np"), sep,
+    iteB (callT "std.char.is_whitespace" [] [litB (.char ' ')]) (s "ws") (s "-"), sep,
+    iteB (callT "std.str.ends_with" [] [s "atlas.png", s ".png"]) (s "png") (s "-")]
+
+def cases : List Case := [
+  std "ordered map" .str mapBody,
+  std "set" .str setBody,
+  std "tuple and option, derived equality and order" .str tupleBody,
+  std "phantom type parameter" .str phantomBody phantomObjs,
+  std "array range and tabulate" .str arrayBody,
+  std "int bitwise and division" .str intBody,
+  std "prng and seed derivation" (.array .u64) randBody,
+  std "blake3" .str blakeBody,
+  std "f64 functions" (.array .u64) floatBody,
+  std "f64 total order" .str floatOrderBody,
+  std "text" .str textBody,
+  std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
+  std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]
+
+end NoemaTests.StdCorpus
