@@ -20,7 +20,11 @@ for this instruction (`switchTargets`), computed by `translateFn` from those byt
 `GhidraPlugin.Translate.Flow` is the rule that reads them. Since WG-6664 `Ctx` also carries the addresses of the
 `GPX3` orphan-block instructions (`orphans`, default empty): an instruction boundary of the image that is no
 function's instruction, which `jumpTo` and (`Ctx.hasInsn`, for the switch enumeration) accept exactly as they
-accept this function's own instructions.
+accept this function's own instructions. `translateFn` threads that set (WG-6664 phase 2), and the callers
+supply only orphan instructions whose blocks translated successfully (see `jointSucc` in
+`GhidraPlugin.Translate`), so a dispatch or branch lands only where a definition is in the program built over
+the translation; for an orphan block translated as a pseudo-function the caller supplies the successfully
+translated instructions outside the block (orphan and function instructions alike) in the same field.
 The namespace is the same one the definitions had in `Translate.lean`, so every public name
 (`GhidraPlugin.Translate.Layout`, `GhidraPlugin.Translate.fnTy`, and the rest) is unchanged;
 `Translate.lean` re-exports them by importing this module.
@@ -212,9 +216,11 @@ structure Ctx where
   next : Option Nat
   /-- the instruction addresses of the function -/
   insns : Std.HashSet Nat
-  /-- the instruction addresses of the image's orphan blocks (`GPX3` meaning, WG-6664): addresses a branch or a
-  switch dispatch may land on although no function contains them. Empty for a `GPX1`/`GPX2` document and for every
-  caller that does not supply it (the default keeps the existing `Ctx` constructions compiling unchanged). -/
+  /-- the instruction addresses outside this unit that a branch or switch dispatch may land on (`GPX3` meaning,
+  WG-6664): for a function, the image's orphan-block instructions whose blocks translated successfully; for an
+  orphan block translated as a pseudo-function, the successfully translated orphan and function instructions
+  outside the block. Empty for a `GPX1`/`GPX2` document and for every caller that does not supply it (the
+  default keeps the existing `Ctx` constructions compiling unchanged). -/
   orphans : Std.HashSet Nat := {}
   /-- the function entries of the image (claims) -/
   entries : Std.HashSet Nat
@@ -228,8 +234,9 @@ structure Ctx where
   sectionBytes : Array String
   /-- the enumerated targets of a switch-table `BRANCHIND` in this instruction (WG-6660), computed by
   `translateFn` from the carried section bytes: the sequential prefix of table entries whose computed target is
-  an instruction of this function. Empty when this instruction has no such dispatch (in particular always on
-  `GPX1` input), and then a non-constant `BRANCHIND` keeps the refusal `indirect-jump`. -/
+  a landable instruction (`Ctx.hasInsn`: this unit's own, or a successfully translated orphan outside it).
+  Empty when this instruction has no such dispatch (in particular always on `GPX1` input), and then a
+  non-constant `BRANCHIND` keeps the refusal `indirect-jump`. -/
   switchTargets : List Nat
 
 /-- A lowercase hex digit byte to its value. -/

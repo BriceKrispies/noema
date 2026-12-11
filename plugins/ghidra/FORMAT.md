@@ -97,12 +97,21 @@ by a function instruction, covered by an orphan instruction, or in the complemen
 meaning. (The virtual tail beyond the file-backed bytes — loader zero-fill such as the end of `.text` — carries no
 bytes and asserts nothing; only the file-backed range is searched.) To close the gaps the analysis left
 undisassembled (the switch case bodies reachable only through a jump table), the exporter disassembles each such
-gap on demand before writing any function record: seeded at the gap's start and at every address an existing
-instruction references inside it, in address order, restricted to the gap, with flow following; code analysis is
-disabled for the disassembly, so it creates instructions only — no function, no new claim, and the pinned analysis
-options are unchanged (enabling switch/decompiler analysis instead would rewrite the `F` claims themselves, which
-is exactly what an orphan block must not do). A seed at an existing instruction or at defined data is skipped.
-Bytes no seed disassembles stay in the complement above.
+gap on demand before writing any function record, seeded to a fixpoint. A flow-following stream stops at the
+first unconditional transfer out of its own fallthrough (a jump or a return), leaving the following bytes — the
+next case body, whose start is a known instruction boundary — undefined, so each gap is seeded at its start and
+at every address an existing instruction references inside it, then every still-undefined segment of the gap is
+reseeded at its start, and whole rounds repeat with the reference targets of the instructions just created
+collected afresh, until a round creates nothing. A leading uniform padding run of a segment (0xCC of any length,
+or 0x00 of length at least four, classified by content equality alone) is not seeded: the seed is the first byte
+after the run, and a segment that is all padding stays in the complement. Only when that fixpoint has stagnated
+does one further phase also seed every 16-byte-aligned address in a remaining gap whose byte is neither 0xCC nor
+0x00, after which the basic rounds run again. Seeds are in address order, restricted to their gap, with flow
+following; code analysis is disabled for the disassembly, so it creates instructions only — no function, no new
+claim, and the pinned analysis options are unchanged (enabling switch/decompiler analysis instead would rewrite
+the `F` claims themselves, which is exactly what an orphan block must not do). A seed inside an existing
+instruction is skipped, and a seed at defined data jumps over that data unit. Bytes no seed disassembles stay in
+the complement above.
 
 Varnodes: `C<hex>.<size>` constant, `R<hex>.<size>` register (offset into the language's register file),
 `U<hex>.<size>` temporary, `M<hex>.<size>` memory (ram), `S<space>=<hex>.<size>` other space, `-` no varnode.

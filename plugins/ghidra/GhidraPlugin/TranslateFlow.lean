@@ -205,9 +205,11 @@ def entryTarget (addbase : Nat) (signed : Bool) (esz v : Nat) : Nat :=
     (addbase + v) % 2 ^ 64
 
 /-- The sequential prefix of a switch table's targets: entries from index `i` while the entry's bytes are
-carried (a `GPX1` document carries none, so the prefix is empty), the computed target is an instruction of this
-function, and the entry fuel lasts. The fuel bounds the read at the total carried entry bytes, so the recursion
-is structural; enumeration stops at the first entry that fails any of the three. -/
+carried (a `GPX1` document carries none, so the prefix is empty), the computed target is a landable instruction
+of this context (`Ctx.hasInsn`: an instruction of the function, or a successfully translated orphan-block
+instruction when the context carries them, WG-6664), and the entry fuel lasts. The fuel bounds the read at the
+total carried entry bytes, so the recursion is structural; enumeration stops at the first entry that fails any
+of the three. -/
 def enumGo (ctx : Ctx) (tbase esz addbase : Nat) (signed : Bool) : Nat → Nat → List Nat
   | 0, _ => []
   | fuel + 1, i =>
@@ -215,7 +217,7 @@ def enumGo (ctx : Ctx) (tbase esz addbase : Nat) (signed : Bool) : Nat → Nat �
     | none => []
     | some v =>
       let tgt := entryTarget addbase signed esz v
-      if ctx.insns.contains tgt then tgt :: enumGo ctx tbase esz addbase signed fuel (i + 1)
+      if ctx.hasInsn tgt then tgt :: enumGo ctx tbase esz addbase signed fuel (i + 1)
       else []
 
 /-- The enumeration fuel for entry size `esz`: every carried byte could be one entry's, and no more. -/
@@ -347,14 +349,15 @@ checks pass in the order space (`reg`), size (8), entry size (`0 < esz ≤ 8`): 
 check, if any, is `invalid` (`space`/`size`/`entry-size`) and the switch fields are
 `prefix=-;fail-index=-;fail-target=-;fail-reason=shape;fail-target-exported=-`. When the shape
 is valid, `prefix` is the length of `enumGo ctx tbase esz addbase signed (enumFuel ctx esz) 0`
-(the WG-6660 enumeration over the carried bytes, landing only on this function's instruction
-addresses), `fail-index` is that length, and the entry at `fail-index` is read directly:
+(the WG-6660 enumeration over the carried bytes, landing only on landable instructions: this function's own
+and the successfully translated orphan instructions the context carries, WG-6664), `fail-index` is that length,
+and the entry at `fail-index` is read directly:
 `Ctx.entryAt (tbase + fail-index * esz) esz` is `none` gives `fail-target=-`,
 `fail-reason=no-bytes`, `fail-target-exported=-`; a value `v` gives
 `fail-target = entryTarget addbase signed esz v` (hex, modulo `2 ^ 64` as in `entryTarget`),
 `fail-target-exported` is whether that address is in the set of all exported instruction
-addresses, and `fail-reason` is `fuel` when the computed target is an instruction of this
-function (the enumeration stopped on fuel alone) and `not-in-this-insns` otherwise. The missing
+addresses (function and orphan-block instructions alike), and `fail-reason` is `fuel` when the computed target
+is landable in the context (the enumeration stopped on fuel alone) and `not-in-this-insns` otherwise. The missing
 capability is decided in this order: an `sw` abstract decides by its shape and failure
 (`invalid` gives `switch-target-shape`; a valid shape gives `switch-table-bytes` for
 `no-bytes`, `switch-enumeration-bound` for `fuel`, `exporter-completeness` when
@@ -593,13 +596,16 @@ def explFinish (evidence : List String) (missing : String) : String :=
 /-- The structured explanation of one refused function (WG-6665): the census `explanation`
 column value for a refusal `detail` of function `f`, derived by analysis over `f`'s P-code and
 the carried section bytes as specified in the section comment above. `entries` is the set of
-exported function entries and `allInsns` the set of all exported instruction addresses. -/
+exported function entries, `allInsns` the set of all exported instruction addresses (function and orphan-block
+instructions alike), and `orphans` the successfully translated orphan instructions the translation threaded
+(WG-6664): the recomputed switch dispatch uses the same landable set the translation used. -/
 def explainRefusal (entries allInsns : Std.HashSet Nat) (userops : Array (Nat × String))
-    (sections : Array Section) (sectionBytes : Array String) (f : Func) (detail : String) : String :=
+    (sections : Array Section) (sectionBytes : Array String) (orphans : Std.HashSet Nat) (f : Func)
+    (detail : String) : String :=
   let head := explHead detail
   if head == "indirect-jump" then
     let thisInsns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
-    let ctx0 : Ctx := { next := none, insns := thisInsns, entries := entries, callable := entries, userops := userops, sections := sections, sectionBytes := sectionBytes, switchTargets := [] }
+    let ctx0 : Ctx := { next := none, insns := thisInsns, entries := entries, callable := entries, userops := userops, sections := sections, sectionBytes := sectionBytes, orphans := orphans, switchTargets := [] }
     let dispatch := switchDispatch ctx0 f
     let absRecs := scanSwitch f
     let provRecs := scanProv f
@@ -637,7 +643,7 @@ def explainRefusal (entries allInsns : Std.HashSet Nat) (userops : Array (Nat ×
           | some v =>
             let tgt := entryTarget addb sgn esz v
             let exported := allInsns.contains tgt
-            if ctx0.insns.contains tgt then
+            if ctx0.hasInsn tgt then
               explFinish (base ++ ["prefix=" ++ toString pre, "fail-index=" ++ toString pre,
                 "fail-target=" ++ hex tgt, "fail-reason=fuel",
                 "fail-target-exported=" ++ explYesNo exported]) "switch-enumeration-bound"
