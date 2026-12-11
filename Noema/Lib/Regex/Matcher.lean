@@ -187,8 +187,8 @@ def defs (p : Params) (pre : String) (swapLazy : Bool := false) : List (DefId ×
               (1, fun gs => iteB (fld fs 0) noneB (K i (fld gs 0)))]),
           (1, fun fs => letB (callB nLookup [fld fs 0, caps]) fun e =>
             caseB e [
-              (0, fun _ => K i caps),
-              (4, fun gs => iteB (eqB (fld gs 1) (intB (-1))) (K i caps)
+              (0, fun _ => if p.unsetBackrefFails then noneB else K i caps),
+              (4, fun gs => iteB (eqB (fld gs 1) (intB (-1))) (if p.unsetBackrefFails then noneB else K i caps)
                 (letB (subB (fld gs 2) (fld gs 1)) fun len =>
                   iteB (leB (addB i len) n)
                     (iteB (callB nEqFrom [s, fld gs 1, i, len, intB 0]) (K (addB i len) caps) noneB)

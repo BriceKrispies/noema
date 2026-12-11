@@ -25,13 +25,13 @@ Record shapes (the exporter writes them in this order; `schema` is the single li
 | `type` | doc id (hex), TypeKind, display name (hex), base type (hex), file (hex), line, column, end line, end column, generated (0/1) |
 | `member` | doc id (hex), containing doc id (hex), kind (`method`, `ctor`, `property`), name (hex), return type (hex), extern (0/1), attributes (hex), file (hex), span, generated |
 | `body` | owner member doc id (hex, as hex of the id), index, parent index or `-`, OperationKind, type (hex), class (`supported`, `refused`, `effect`), file (hex), span, extra (hex) |
-| `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex), file (hex), span |
+| `effect` | owner (hex), kind (`reflection`, `dynamic`, `pinvoke`, `expression-compile`), detail (hex; a `DllImport`/`LibraryImport` declaration: `attribute|library|entry point`), file (hex), span |
 | `refusal` | owner (hex), name (hex, `op:<OperationKind>`), file (hex), span |
 | `text` | owner doc id (hex, empty outside a member), file (hex), span, kind (`literal`, `constant`, `interpolated`, `dynamic`), SQL sink (hex), unresolved holes (nat), the holes' expressions (hex, `;`-separated), text (hex) |
 | `build` | the folder of the corpus projects as the build saw it (hex, with its trailing separator): the compiler writes a source file's path under it into the program where a parameter is `[CallerFilePath]` |
 | `startup` | static property doc id (hex), its type (hex), the constant assigned (hex, invariant text), file (hex), span: a top-level statement of the program that sets library state before anything runs |
 | `census` | key (hex), count |
-| `const` | doc id (hex), kind (`const`, `static-readonly`), type (hex), value (hex of the invariant text; read by type), file (hex), span, generated |
+| `const` | doc id (hex), kind (`const`, `static-readonly`, `static-readonly-array`, `static-readonly-regex` (value: options, U+0001, pattern), `partial-no-impl` (a partial method with no implementation: its calls are removed)), type (hex), value (hex of the invariant text; read by type), file (hex), span, generated |
 
 The `body` owner and the `effect`/`refusal` owners are the hex of the member's documentation id (`M:...`).
 -/

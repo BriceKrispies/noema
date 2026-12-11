@@ -141,3 +141,22 @@ The layer-3 kernel gained a heap: `ref n` values point at cells (a captured loca
   `plugins/csharp/agreement/fixture/*.cases.tsv`, made by `make_fixture_cases.py`. `Refusals.cs` holds the members that must
   stay refused, by name (`Last`, `Join`, a `double` sort key, an async lambda, a lambda that captures `this`, an indexed
   `Select`, `Skip`).
+
+## Round 2 additions (WG-6696)
+
+* `const` records of kind `static-readonly-regex` (a `static readonly Regex X = new Regex("..." [, options])` built from
+  constants: the value is the options, U+0001, the pattern) and `partial-no-impl` (a partial method with no
+  implementation; ECMA-334 removes its calls, arguments still evaluated).
+* The `pinvoke` effect detail of a `DllImport`/`LibraryImport` declaration is `attribute|library|entry point`; calls of
+  `NativeLibrary` and `Marshal` are `pinvoke` effects with the member's documentation id as detail. Reflection effects
+  also cover `AssemblyLoadContext` and `AppDomain`.
+* New operations decoded: try, catch clauses (`types;of;chain|variable|filter`), is-patterns, type, relational, binary
+  and negated patterns, `typeof`, conditional access.
+* `noema-csharp effects FILE` lists each reflection and P/Invoke effect with its location, its feeding link (the
+  values that choose the target, followed through locals to literals, parameters, fields and other calls; an external
+  method's feeding link is its call sites) and the assumption the call relies on.
+* `agreement/regex.cases.tsv` (written by `make_regex_cases.py`): `id op options pattern input [replacement]` with op one of
+  `ismatch`, `match`, `matches`, `count`, `replace`, `split`; the runtime's answers are recorded by the agreement run,
+  and `noema-csharp agree EXPORT regex.cases.tsv OUTPUTS [--mutate]` compares the .NET dialect of the shared regex
+  engine (`CsharpExport.Regex`) with them. A pattern the dialect refuses is reported `REFUSED id name`, never as
+  agreeing; the mutant exchanges greedy and lazy quantifiers and must disagree.
