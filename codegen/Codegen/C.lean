@@ -37,6 +37,7 @@ def tyName : Ty → String
   | .sum _ => "ECG_REFUSED_SUM"
   | .array _ => "ECG_REFUSED_ARRAY"
   | .str => "ECG_REFUSED_STR"
+  | .big => "ECG_REFUSED_BIG"
   | .clo _ _ => "ECG_REFUSED_CLO"
 
 /-- The short name helpers are suffixed with (`u32`, `s8`, `f64`, `p`). -/
@@ -51,6 +52,7 @@ def tySuffix : Ty → String
   | .sum _ => "x"
   | .array _ => "x"
   | .str => "x"
+  | .big => "x"
   | .clo _ _ => "x"
 
 def isPtr : Ty → Bool
@@ -64,6 +66,7 @@ def isPtr : Ty → Bool
   | .sum _ => false
   | .array _ => false
   | .str => false
+  | .big => false
   | .clo _ _ => false
 
 def litSuffix (ty : Ty) : String := if Ty.bits ty = 64 then "ull" else "u"
@@ -126,6 +129,7 @@ def aggOpt : Ty → Option String
   | .sum _ => none
   | .array _ => none
   | .str => none
+  | .big => none
   | .clo _ _ => none
 
 /-- The parameters and result of a function type, if it is one. -/
@@ -140,6 +144,7 @@ def fnOpt : Ty → Option (List Ty × Ty)
   | .sum _ => none
   | .array _ => none
   | .str => none
+  | .big => none
   | .clo _ _ => none
 
 /-- A load of type `ty` from the address text `addr`: a byte copy for an aggregate, else the helper. -/
@@ -191,6 +196,7 @@ def ex : Ex → Text
   | .arrPush _ _ _ => s "ECG_REFUSED_ARRPUSH"
   | .strLit _ => s "ECG_REFUSED_STRLIT"
   | .strOp _ _ => s "ECG_REFUSED_STROP"
+  | .bigOp _ _ => s "ECG_REFUSED_BIGOP"
   | .recUpd _ _ _ => s "ECG_REFUSED_RECUPD"
   | .mkClo _ _ _ => s "ECG_REFUSED_MKCLO"
   | .callClo _ _ _ => s "ECG_REFUSED_CALLCLO"

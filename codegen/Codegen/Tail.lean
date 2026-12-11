@@ -54,6 +54,7 @@ def tyKey : Ty → Nat
   | .sum _ => 8000
   | .array t => 10000 + tyKey t
   | .str => 9000
+  | .big => 9100
   | .clo _ _ => 9500
 
 /-- An aggregate's name; empty for every other type (no wildcard, for the ingest subset). -/
@@ -68,6 +69,7 @@ def aggNameOf : Ty → String
   | .sum n => n
   | .array t => aggNameOf t
   | .str => ""
+  | .big => ""
   | .clo _ _ => ""
 
 /-- Same type: equal keys, and for an aggregate the same name. -/
@@ -106,6 +108,7 @@ def zeroEx (t : Ty) : Ex :=
   | .sum n => .mkSum n "" []
   | .array t => .mkArr t []
   | .str => .strLit ""
+  | .big => .bigOp .lit [.strLit "0"]
   | .clo _ _ => .mkClo t "" []
 
 /-! ## Renaming a member's statements into the merged function -/
@@ -139,6 +142,7 @@ def renEx (p : String) (sh : List String) : Ex → Ex
   | .arrPush t a v => .arrPush t (renEx p sh a) (renEx p sh v)
   | .strLit x => .strLit x
   | .strOp op args => .strOp op (renExs p sh args)
+  | .bigOp op args => .bigOp op (renExs p sh args)
   | .recUpd n b fs => .recUpd n (renEx p sh b) (renFields p sh fs)
   | .mkClo t f caps => .mkClo t f (renExs p sh caps)
   | .callClo t f args => .callClo t (renEx p sh f) (renExs p sh args)
@@ -227,6 +231,7 @@ def callOf : Ex → Option (String × List Ex)
   | .arrPush _ _ _ => none
   | .strLit _ => none
   | .strOp _ _ => none
+  | .bigOp _ _ => none
   | .recUpd _ _ _ => none
   | .mkClo _ _ _ => none
   | .callClo _ _ _ => none
@@ -259,6 +264,7 @@ def varName : Ex → Option String
   | .arrPush _ _ _ => none
   | .strLit _ => none
   | .strOp _ _ => none
+  | .bigOp _ _ => none
   | .recUpd _ _ _ => none
   | .mkClo _ _ _ => none
   | .callClo _ _ _ => none

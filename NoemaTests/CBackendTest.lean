@@ -303,7 +303,7 @@ def main (args : List String) : IO UInt32 := do
             match segmentOf out (inputN + k) with
             | none => some "no output (the run ended before this case)"
             | some (console, outcome, code) =>
-              if !sameOutcome outcome p.refJson then
+              if !NoemaTests.Agreement.sameOutcome outcome p.refJson then
                 some s!"C outcome {outcome.quote} differs from reference {p.refJson}"
               else if console != p.refConsole then
                 some s!"C console {console.quote} differs from reference {p.refConsole.quote}"
@@ -322,7 +322,7 @@ def main (args : List String) : IO UInt32 := do
             let expected := (RunOutcome.value d.toIR).json
             match segmentOf out k with
             | some (_, outcome, code) =>
-              if sameOutcome outcome expected && code == 0 then
+              if NoemaTests.Agreement.sameOutcome outcome expected && code == 0 then
                 passed := passed + 1
                 IO.println s!"[{sub}/{label}] PASS input {name}"
               else

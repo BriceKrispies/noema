@@ -77,7 +77,9 @@ def runMain (args : List String) : IO UInt32 := do
     else pure none
   let mut t : Tally := {}
   let t0 ← IO.monoMsNow
+  let only := match args.dropWhile (· != "--only") with | _ :: x :: _ => x | _ => ""
   for c in NoemaTests.AgreementCorpus.cases do
+    if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
     let r ← match reference c with
       | .ok r => pure r
       | .error e => do IO.println s!"FAIL  {c.name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
