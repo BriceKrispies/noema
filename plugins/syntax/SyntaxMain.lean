@@ -1,5 +1,6 @@
 import NoemaShell.Shell
 import SyntaxLang.All
+import SyntaxLang.Seed
 /-!
 # `noema-syntax`: layer-1 source files in the Noema store (WG-6475)
 
@@ -10,6 +11,8 @@ Every request goes through the JSON-RPC API of a Noema server over a store datab
 noema-syntax commit  --db DB --repo NAME --commit REV --base DIR --files LSFILES --bundle B.nsyb
                      --refusals R.tsv --kinds DIR [--batch N] [--message M]
 noema-syntax print   --db DB --repo NAME --base DIR [--out DIR]
+noema-syntax seed-export  --db DB --repo NAME --out FILE [--commit REV]
+noema-syntax seed-compile --in FILE --out DIR
 noema-syntax census  --db DB --repo NAME [--list]
 noema-syntax query   --db DB (files|items) [--grammar G] [--kind K] [--limit N]
 noema-syntax plugins [--exporter DESCRIBE.jsonl]
@@ -22,6 +25,11 @@ noema-syntax plugins [--exporter DESCRIBE.jsonl]
   `--kinds DIR` holds `GRAMMAR.tsv`, the output of `nsyn-export kinds --grammar GRAMMAR`.
 * `print`: reads the census, then every file back from the store, prints it and compares with `BASE`; the
   SHA-256 of the stored source must match the bytes too.
+* `seed-export`: derives the native seed syntax (`SyntaxLang.Seed`, WG-6663) from the stored census:
+  one self-contained text file from which `seed-compile` rebuilds the repository byte for byte,
+  with no store and no originals.
+* `seed-compile`: compiles a seed file into a directory (absent or empty), refusing the whole seed
+  unless every printed file hashes to its recorded SHA-256.
 * `census`: the levels and reasons of the stored census; `--list` also names every file that is not syntax.
 * `query`: lists files or items of the head revision, across every language.
 -/
@@ -53,6 +61,7 @@ structure Cfg where
   kinds : String := ""
   out : String := ""
   exporter : String := ""
+  infile : String := ""
   grammar : String := ""
   kind : String := ""
   batch : Nat := 50
@@ -72,6 +81,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--kinds" :: v :: r, c => parseArgs r { c with kinds := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
   | "--exporter" :: v :: r, c => parseArgs r { c with exporter := v }
+  | "--in" :: v :: r, c => parseArgs r { c with infile := v }
   | "--grammar" :: v :: r, c => parseArgs r { c with grammar := v }
   | "--kind" :: v :: r, c => parseArgs r { c with kind := v }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v.toNat?.getD c.batch }
@@ -332,6 +342,101 @@ def printBack (c : Cfg) : IO UInt32 := do
   Sqlite.close db
   return if bad.isEmpty && !d.entries.isEmpty then 0 else 1
 
+/-! ## seed: derive the native syntax from the store, compile it back blind (WG-6663) -/
+
+def seedExport (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty || c.repo.isEmpty || c.out.isEmpty then do
+    IO.eprintln "usage: noema-syntax seed-export --db DB --repo NAME --out FILE [--commit REV]"; return 2
+  let (db, sv) ← openServer c.db
+  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
+  let (commit, rows) ← match censusEntries snap c.repo c.commit with
+    | .ok r => pure r
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+  let mut fileClauses : Array String := #[]
+  let mut failed : Array String := #[]
+  let mut todo : List String := []
+  for (path, level, _reason, objId, srcId) in rows do
+    match snap.get? srcId, valueOf? snap objId with
+    | some (.source src), some dv =>
+      if src.path != path then
+        failed := failed.push s!"{path}: stored source names '{src.path}'"
+      else
+        let mut pl : Except String String := .ok ""
+        match dv with
+        | .con t 0 [.lit (.str k), .lit (.str so), .lit (.bytes b)] =>
+          if t == tConfig then
+            pl := .ok s!"cfg({SyntaxLang.Seed.escStr k}, {SyntaxLang.Seed.escStr so}, {SyntaxLang.Seed.escStr (SyntaxLang.Seed.hexEncode b)})"
+          else if t == tRaw then
+            pl := .ok s!"raw({SyntaxLang.Seed.escStr (SyntaxLang.Seed.hexEncode b)})"
+          else pl := .error "seed: a value object that is neither syn.Raw nor syn.Config nor syn.File"
+        | .con t 0 [_, _, .lit (.bytes b)] =>
+          if t == tRaw then
+            pl := .ok s!"raw({SyntaxLang.Seed.escStr (SyntaxLang.Seed.hexEncode b)})"
+          else pl := .error "seed: a value object that is neither syn.Raw nor syn.Config nor syn.File"
+        | _ =>
+          match SyntaxLang.Seed.renderFileTerm dv with
+          | .ok ft =>
+            pl := .ok s!"syn({ft})"
+            todo := todo ++ SyntaxLang.Seed.refsOfValue dv
+          | .error e => pl := .error e
+        match pl with
+        | .ok p =>
+          fileClauses := fileClauses.push
+            s!"file({SyntaxLang.Seed.escStr path}, {SyntaxLang.Seed.escStr src.mode}, {SyntaxLang.Seed.escStr src.sha256}, {SyntaxLang.Seed.escStr level}, {p})."
+        | .error e => failed := failed.push s!"{path}: {e}"
+    | _, _ => failed := failed.push s!"{path}: source or layer-1 object not stored"
+  let mut seen : List String := []
+  let mut objectClauses : List String := []
+  let mut work := todo
+  while !work.isEmpty do
+    let id := work.headD ""
+    work := work.tailD []
+    if !seen.contains id then
+      seen := id :: seen
+      match valueOf? snap id with
+      | some dv =>
+        match SyntaxLang.Seed.renderObjectTerm dv with
+        | .ok t => objectClauses := s!"object({SyntaxLang.Seed.escStr id}, {t})." :: objectClauses
+        | .error e => failed := failed.push s!"{id}: {e}"
+        work := work ++ SyntaxLang.Seed.refsOfValue dv
+      | none => failed := failed.push s!"{id}: referenced object not stored"
+  Sqlite.close db
+  if !failed.isEmpty then do
+    for m in failed do IO.eprintln s!"seed-export REFUSED {m}"
+    return 1
+  let header :=
+    "% Noema native seed syntax, version 1 (SyntaxLang.Seed, WG-6663).\n" ++
+    "% Derived from the layer-1 store; compile with: noema-syntax seed-compile --in <this file> --out <dir>\n" ++
+    s!"repository({SyntaxLang.Seed.escStr c.repo}).\n" ++
+    s!"commit({SyntaxLang.Seed.escStr commit}).\n"
+  let text := header ++ String.intercalate "\n" (objectClauses.reverse ++ fileClauses.toList) ++ "\n"
+  IO.FS.writeFile c.out text
+  IO.println s!"seed-export: {rows.length} files ({fileClauses.size} clauses), {objectClauses.length} support objects, {text.length} bytes to {c.out}"
+  return 0
+
+def seedCompile (c : Cfg) : IO UInt32 := do
+  if c.infile.isEmpty || c.out.isEmpty then do
+    IO.eprintln "usage: noema-syntax seed-compile --in FILE --out DIR"; return 2
+  let text ← try IO.FS.readFile c.infile catch e => do IO.eprintln s!"seed-compile: cannot read {c.infile}: {e}"; return 1
+  let seed ← match SyntaxLang.Seed.parse text with
+    | .ok s => pure s
+    | .error e => do IO.eprintln s!"seed-compile REFUSED {e}"; return 1
+  let files ← match SyntaxLang.Seed.compileFiles seed with
+    | .ok fs => pure fs
+    | .error e => do IO.eprintln s!"seed-compile REFUSED {e}"; return 1
+  let dest : System.FilePath := c.out
+  if ← dest.pathExists then
+    if !(← dest.isDir) || !(← dest.readDir).isEmpty then do
+      IO.eprintln s!"seed-compile REFUSED {c.out}: exists and is not an empty directory"; return 1
+  let mut total := 0
+  for (path, b) in files do
+    let full : System.FilePath := dest / path
+    if let some p := full.parent then IO.FS.createDirAll p
+    IO.FS.writeBinFile full b
+    total := total + b.size
+  IO.println s!"seed-compile: {files.length} files ({total} bytes) from repository {seed.repo} at {seed.commit} into {c.out}"
+  return 0
+
 /-! ## census -/
 
 def bump (k : String) : List (String × Nat) → List (String × Nat)
@@ -418,7 +523,9 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   match args with
   | "commit" :: r => commit (parseArgs r {})
   | "print" :: r => printBack (parseArgs r {})
+  | "seed-export" :: r => seedExport (parseArgs r {})
+  | "seed-compile" :: r => seedCompile (parseArgs r {})
   | "census" :: r => census (parseArgs r {})
   | "query" :: r => query (parseArgs r {})
   | "plugins" :: r => plugins (parseArgs r {})
-  | _ => do IO.eprintln "usage: noema-syntax commit|print|census|query|plugins (see SyntaxMain.lean)"; return 2
+  | _ => do IO.eprintln "usage: noema-syntax commit|print|seed-export|seed-compile|census|query|plugins (see SyntaxMain.lean)"; return 2
