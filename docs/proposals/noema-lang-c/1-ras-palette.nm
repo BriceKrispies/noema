@@ -1,0 +1,100 @@
+:- scope(eid).
+
+%% Prelude: ordinary types. Nothing here is privileged.
+type(std.option(T)) :- none ; some(value: T).
+type(std.result(T, E)) :- ok(value: T) ; err(error: E).
+type(std.err_code) :- mk(code: str).
+
+%% raster/colour-modes.md section 6
+type:Rgba8 :- mk(r: u8, g: u8, b: u8, a: u8).
+type:PaletteIndex :- mk(index: u8).
+type:ColorMode :- rgba ; grayscale ; indexed(transparent: type:PaletteIndex).
+
+%% raster/palette.md section 6
+type:PaletteName :- mk(text: str).
+type:PaletteEntry :- mk(rgba: type:Rgba8, name: std.option(type:PaletteName)).
+type:Palette :- mk(entries: array(type:PaletteEntry)).
+
+%% raster/errors.md
+err:palette.min_size.
+err:palette.size_limit.
+
+%% colour-modes.md 8.1: a value with zero alpha has zero colour.
+colour.canonical(C: type:Rgba8) -> type:Rgba8 :-
+    ( u8.eq(C.a, 0u8) -> type:Rgba8:mk(0u8, 0u8, 0u8, 0u8) ; C ).
+implements(colour.canonical, [REQ-RAS-010, INV-RAS-010]).
+
+palette.canonical_entry(E: type:PaletteEntry) -> type:PaletteEntry :-
+    type:PaletteEntry:mk(colour.canonical(E.rgba), E.name).
+
+%% palette.md section 7, Palette::new: length is checked before the entries are touched.
+palette.new(Es: array(type:PaletteEntry)) -> std.result(type:Palette, std.err_code) :-
+    N = array.len(Es),
+    ( int.eq(N, 0) -> std.result:err(err:palette.min_size)
+    ; int.lt(256, N) -> std.result:err(err:palette.size_limit)
+    ; std.result:ok(type:Palette:mk(array.map(Es, palette.canonical_entry))) ).
+implements(palette.new, [REQ-RAS-020, INV-RAS-020]).
+
+%% palette.md 8.8: entry i of the grey ramp is 17*i, opaque.
+palette.grey(I: u8) -> type:PaletteEntry :-
+    V = u8.mul(17u8, I),
+    type:PaletteEntry:mk(type:Rgba8:mk(V, V, V, 255u8), std.option:none).
+
+palette.ramp(I: u8, Acc: array(type:PaletteEntry)) -> array(type:PaletteEntry) :-
+    ( u8.lt(I, 16u8) -> palette.ramp(u8.add(I, 1u8), array.push(Acc, palette.grey(I))) ; Acc ).
+
+palette.default(M: type:ColorMode) -> type:Palette :-
+    Ramp = palette.ramp(0u8, array.empty),
+    ( rgba = M -> type:Palette:mk(Ramp)
+    ; grayscale = M -> type:Palette:mk(Ramp)
+    ; indexed(T) = M ->
+        type:Palette:mk(
+            ( u8.lt(T.index, 16u8)
+              -> array.set(Ramp, u8.to_int(T.index),
+                           type:PaletteEntry:mk(type:Rgba8:mk(0u8, 0u8, 0u8, 0u8), std.option:none))
+              ; Ramp )) ).
+implements(palette.default, [REQ-RAS-020]).
+
+%% The length rule of AC-RAS-020.1 as a checkable predicate.
+palette.length_rule(N: int, R: std.result(type:Palette, std.err_code)) -> bool :-
+    ( ok(P) = R -> bool.and(int.le(1, N), bool.and(int.le(N, 256), int.eq(array.len(P.entries), N)))
+    ; err(E) = R ->
+        ( int.eq(N, 0) -> str.eq(E.code, "palette.min_size")
+        ; int.lt(256, N) -> str.eq(E.code, "palette.size_limit")
+        ; false ) ).
+
+%% default_palette(mode) of AC-RAS-020.4: 16 entries, grey ramp, transparent entry at t <= 15.
+palette.default_rule(M: type:ColorMode) -> bool :-
+    P = palette.default(M),
+    A = array.len(P.entries),
+    ( indexed(T) = M ->
+        bool.and(int.eq(A, 16),
+                 ( u8.lt(T.index, 16u8)
+                   -> u8.eq(array.get(P.entries, u8.to_int(T.index)).rgba.a, 0u8)
+                   ; true ))
+    ; int.eq(A, 16) ).
+
+%% ---- claims: acceptance criteria are clauses whose head is the AC id ----
+
+AC-RAS-020.1 :-
+    forall(N: u16,
+        imp(u16.le(N, 257u16),
+            palette.length_rule(u16.to_int(N),
+                                palette.new(array.make(u16.to_int(N), palette.grey(0u8)))))).
+evidence(AC-RAS-020.1, decide(1000000)).
+
+AC-RAS-020.3 :-
+    forall([R: u8, G: u8, B: u8],
+        obs_eq(colour.canonical(type:Rgba8:mk(R, G, B, 0u8)), type:Rgba8:mk(0u8, 0u8, 0u8, 0u8))).
+evidence(AC-RAS-020.3, decide(100000000)).
+
+AC-RAS-020.4 :-
+    and(forall(T: u8, palette.default_rule(type:ColorMode:indexed(type:PaletteIndex:mk(T)))),
+        and(palette.default_rule(type:ColorMode:rgba), palette.default_rule(type:ColorMode:grayscale))).
+evidence(AC-RAS-020.4, decide(1000000)).
+
+%% AC-RAS-020.2 (PaletteName grammar) cannot be written: the whitespace set is not defined.
+refused(AC-RAS-020.2, spec_unclear,
+        "palette.md type:PaletteName: 'leading or trailing whitespace' names no character set").
+TEST-RAS-020 :- verifies(AC-RAS-020.1, AC-RAS-020.2, AC-RAS-020.3, INV-RAS-020).
+TEST-RAS-028 :- verifies(AC-RAS-020.4).
