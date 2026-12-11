@@ -56,8 +56,10 @@ namespace NoemaShell.Audit
 `import` and `io` rules only; sorry, axiom, partial, unsafe, extern, opaque, implemented_by and
 panic rules apply to them as to the core.  `NynStore.Remap` is the oracle check that runs nyn's compiler and reads
 the NMIR and source files; its IO refs count the position mapping.  Listed here so the exemption is visible and
-reviewable. -/
-def shellModules : List Name := [`NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render, `NynStore.Remap]
+reviewable.  `Noema.Lang.Derive` (WG-6693) registers the `deriving NmTerm` handler, which runs in the Lean elaborator only (it
+uses the elaborator's monads and an `initialize`); it is a build-time module and no program links it except the tools that derive
+or use the kernel instances (`noema-lang`). -/
+def shellModules : List Name := [`Noema.Lang.Derive, `NynPlugin.Bench, `NynPlugin.Plugin, `NynPlugin.Render, `NynStore.Remap]
 
 /-- Executable roots of the plugin.  Each defines `main`, so it cannot be imported beside the audit's
 own `main`; the audit does not load them.  Its completeness rule accepts exactly these. -/
