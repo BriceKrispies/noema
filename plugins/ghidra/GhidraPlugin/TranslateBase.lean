@@ -177,6 +177,23 @@ def offDecl (l : Layout) : DefDecl :=
         (go rest)
   { params := 0, ty := .arrow .u64 [] .int, body := .fn .u64 [] .int (go l.regions) }
 
+/-- The checked address-to-offset expression used by `LOAD` and `STORE` (WG-6590): the offset of `a` in the state
+buffer, provided the whole access `[a, a + sz)` lies within the single region that contains `a`; otherwise the
+structured failure `region-crossing`. `sz` is the access size in bytes (the varnode size, already validated by
+`wOf`, so `1 ≤ sz`). The check probes `ghidra.off` at both ends of the access: `ghidra.off a` fails with the
+existing `unmapped address` when `a` is in no region, and when both probes succeed the access is accepted only
+when their offsets differ by `sz - 1`, as they do when the access lies in one region. The kernel's `fail` carries
+a static message, so the failure is the constant string `region-crossing` with no address. A last byte in no
+region fails through the second probe
+as `unmapped address`, and two regions adjacent in both address and state offset are indistinguishable by the
+probes; both limits are stated in `GhidraPlugin.Translate`. -/
+def addrOffC (a : Expr) (sz : Nat) : Expr :=
+  .letE (addrOff a)
+    (.letE (addrOff (bin .add .u64 a (lit .u64 (sz - 1))))
+      (.ite (.prim .intEq [.prim .intSub [.var 0, .var 1], .lit (.int (Int.ofNat (sz - 1)))])
+        (.var 1)
+        (.fail .int "region-crossing")))
+
 /-- A float-to-u8 flag from a bool expression. -/
 def flag (e : Expr) : Expr := b2 e
 
