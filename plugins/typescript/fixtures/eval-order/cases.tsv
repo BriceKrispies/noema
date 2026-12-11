@@ -1,0 +1,67 @@
+e001	src/order.ts:callArgs	num:0000000000000000
+e002	src/order.ts:operands	num:0000000000000000
+e003	src/order.ts:comparison	num:0000000000000000
+e004	src/order.ts:memberThenArgs	num:0000000000000000
+e005	src/order.ts:templateParts	num:0000000000000000
+e006	src/order.ts:conditional	num:0000000000000000
+e007	src/order.ts:callArgs	num:3ff0000000000000
+e008	src/order.ts:operands	num:3ff0000000000000
+e009	src/order.ts:comparison	num:3ff0000000000000
+e010	src/order.ts:memberThenArgs	num:3ff0000000000000
+e011	src/order.ts:templateParts	num:3ff0000000000000
+e012	src/order.ts:conditional	num:3ff0000000000000
+e013	src/order.ts:callArgs	num:4014000000000000
+e014	src/order.ts:operands	num:4014000000000000
+e015	src/order.ts:comparison	num:4014000000000000
+e016	src/order.ts:memberThenArgs	num:4014000000000000
+e017	src/order.ts:templateParts	num:4014000000000000
+e018	src/order.ts:conditional	num:4014000000000000
+e019	src/order.ts:andOr	num:0000000000000000	num:4008000000000000
+e020	src/order.ts:andOr	num:4000000000000000	num:4008000000000000
+e021	src/order.ts:andOr	num:3ff0000000000000	num:0000000000000000
+e022	src/order.ts:nullish	undef	num:4020000000000000
+e023	src/order.ts:nullish	num:0000000000000000	num:4020000000000000
+e024	src/order.ts:nullish	num:4010000000000000	num:4020000000000000
+e025	src/order.ts:keyThenValue	num:0000000000000000	num:4022000000000000
+e026	src/order.ts:assignValue	num:0000000000000000	num:4022000000000000
+e027	src/order.ts:keyThenValue	num:4000000000000000	num:4014000000000000
+e028	src/order.ts:assignValue	num:4000000000000000	num:4014000000000000
+e029	src/order.ts:keyThenValue	num:3ff0000000000000	num:0000000000000000
+e030	src/order.ts:assignValue	num:3ff0000000000000	num:0000000000000000
+e031	src/order.ts:chained	num:0000000000000000
+e032	src/order.ts:compoundProperty	num:0000000000000000
+e033	src/order.ts:compoundLocal	num:0000000000000000
+e034	src/order.ts:compoundValue	num:0000000000000000
+e035	src/order.ts:incrementOrder	num:0000000000000000
+e036	src/order.ts:elementIncrement	num:0000000000000000
+e037	src/order.ts:objectPattern	num:0000000000000000
+e038	src/order.ts:chained	num:4008000000000000
+e039	src/order.ts:compoundProperty	num:4008000000000000
+e040	src/order.ts:compoundLocal	num:4008000000000000
+e041	src/order.ts:compoundValue	num:4008000000000000
+e042	src/order.ts:incrementOrder	num:4008000000000000
+e043	src/order.ts:elementIncrement	num:0000000000000000
+e044	src/order.ts:objectPattern	num:4008000000000000
+e045	src/order.ts:logicalAssign	undef	num:4020000000000000
+e046	src/order.ts:logicalAssign	num:0000000000000000	num:4020000000000000
+e047	src/order.ts:logicalAssign	num:4010000000000000	num:4020000000000000
+e048	src/order.ts:orAssign	num:0000000000000000	num:4020000000000000
+e049	src/order.ts:orAssign	num:4010000000000000	num:4020000000000000
+e050	src/order.ts:swap	num:3ff0000000000000	num:4000000000000000
+e051	src/order.ts:swap	num:4014000000000000	num:4014000000000000
+e052	src/order.ts:throwStops	bool:0
+e053	src/order.ts:throwStops	bool:1
+e054	src/order.ts:awaitOperands	num:0000000000000000
+e055	src/order.ts:awaitArgs	num:0000000000000000
+e056	src/order.ts:awaitConditional	num:0000000000000000
+e057	src/order.ts:awaitShortCircuit	num:0000000000000000
+e058	src/order.ts:awaitAssign	num:0000000000000000
+e059	src/order.ts:awaitTemplate	num:0000000000000000
+e060	src/order.ts:awaitOperands	num:4008000000000000
+e061	src/order.ts:awaitArgs	num:4008000000000000
+e062	src/order.ts:awaitConditional	num:4008000000000000
+e063	src/order.ts:awaitShortCircuit	num:4008000000000000
+e064	src/order.ts:awaitAssign	num:4008000000000000
+e065	src/order.ts:awaitTemplate	num:4008000000000000
+e066	src/order.ts:awaitKey	num:0000000000000000
+e067	src/order.ts:awaitKey	num:4000000000000000
