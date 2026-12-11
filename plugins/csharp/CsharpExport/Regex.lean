@@ -181,6 +181,7 @@ def classItems : Nat → PS → List Nat → List Item → Bool → R (List Item
     | [] => invalid "Unterminated [] set"
     | 93 :: rest => if first then classItems fuel st rest (acc ++ [.range 93 93]) false else pure (acc, rest)
     | 91 :: 58 :: _ => refuse "posix-class"
+    | 45 :: 91 :: _ => if acc.isEmpty then classItems fuel st (91 :: cs.drop 2) (acc ++ [.range 45 45]) false else refuse "class-subtraction"
     | 92 :: rest =>
       match rest with
       | [] => invalid "Illegal backslash at end of pattern"
