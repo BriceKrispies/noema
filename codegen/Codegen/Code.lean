@@ -27,6 +27,11 @@ explicitly typed, control-flow-graph program:
 * **aggregates and function values** (WG-6274): `mkAgg` builds an aggregate from its fields in
   declaration order, `field` selects one by name, `load` / `store` at an aggregate type move its
   bytes, `funcRef` takes the address of a module function and `callInd` calls a function value.
+* **sums, records and arrays** (WG-6501): value types with no address and no layout.  A record is an aggregate
+  (`agg`, `mkAgg`, `field`); `sum name` is declared by `Decl.sum` and built by `mkSum`; `cases` is its only
+  elimination.  `array t` is built by `mkArr`, measured by `arrLen`, read by `arrGet` and updated by `arrSet` and
+  `arrPush`, which return a new array.  A target that has only byte-addressed memory (C) lists none of them
+  and refuses them as `unlisted`.
 * **declarations** `Decl`: function definitions, external functions and data, byte data.
 
 Names (`String`) are target identifiers chosen by the producer; `link` names are the symbol
@@ -45,6 +50,11 @@ inductive Ty where
   | agg : String → Ty
   /-- A function value: parameter types and result. -/
   | fn : List Ty → Ty → Ty
+  /-- A named sum type (WG-6501): one of several constructors, each with positional fields, declared by
+  `Decl.sum` before its first use.  A value type: no address, no layout. -/
+  | sum : String → Ty
+  /-- An array of `t` (WG-6501): a value of any length; copied on update, indexed from 0.  No address, no layout. -/
+  | array : Ty → Ty
 
 inductive BinOp where
   | add | sub | mul | div | rem | band | bor | bxor | shl | shr
@@ -80,6 +90,21 @@ inductive Ex where
   | mkAgg : String → List Ex → Ex
   /-- Field `name` of an aggregate value. -/
   | field : Ex → String → Ex
+  /-- `mkSum ty ctor fields` (WG-6501): the value of the sum type `ty` built by constructor `ctor` from its fields
+  in declaration order. -/
+  | mkSum : String → String → List Ex → Ex
+  /-- `mkArr t elems` (WG-6501): the array of element type `t` with these elements. -/
+  | mkArr : Ty → List Ex → Ex
+  /-- The length of an array, as `uint 64`. -/
+  | arrLen : Ex → Ex
+  /-- `arrGet t a i` (WG-6501): element `i` (a `uint 64`) of the array `a` of `t`; an index at or past the length
+  traps. -/
+  | arrGet : Ty → Ex → Ex → Ex
+  /-- `arrSet t a i v`: the array `a` with element `i` replaced by `v`; `a` itself is unchanged.  An index at or
+  past the length traps. -/
+  | arrSet : Ty → Ex → Ex → Ex → Ex
+  /-- `arrPush t a v`: the array `a` with `v` appended; `a` itself is unchanged. -/
+  | arrPush : Ty → Ex → Ex → Ex
 
 /-- A switch arm: the case's bit pattern at the scrutinee's type, and its target. -/
 inductive Arm where
@@ -108,6 +133,10 @@ inductive St where
   | loop : String → List St → St
   | brk : String → St
   | cont : String → St
+  /-- `cases ty e arms default` (WG-6501): inspect the sum value `e` of the sum type `ty`.  The arm whose constructor
+  built it runs after its fields are assigned, in order, to the arm's local variables (`""` ignores a field); when no
+  arm matches, `default` runs. -/
+  | cases : String → Ex → List (String × List String × List St) → List St → St
 
 inductive Block where
   | mk : String → List St → Block
@@ -135,6 +164,8 @@ inductive Decl where
   | note : String → Decl
   /-- A named aggregate type: its name and its fields (name, type) in order; declared before use. -/
   | aggregate : String → List (String × Ty) → Decl
+  /-- A named sum type (WG-6501): its name and its constructors (name, field types) in order; declared before use. -/
+  | sum : String → List (String × List Ty) → Decl
 
 /-- A unit of output: what one file holds. -/
 inductive Module where
@@ -149,6 +180,8 @@ def Ty.bits : Ty → Nat
   | .void => 0
   | .agg _ => 0
   | .fn _ _ => 64
+  | .sum _ => 0
+  | .array _ => 0
 
 /-- `2^n`, by repeated doubling (the subset has no `Nat.pow` primitive). -/
 def pow2 : Nat → Nat

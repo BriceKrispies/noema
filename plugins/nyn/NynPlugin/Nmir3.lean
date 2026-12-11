@@ -294,6 +294,8 @@ def kOf : Codegen.Ty → Except String K
   | .void => .error "nmir.form|a value of type void"
   | .agg n => .error s!"nmir.form|aggregate {n}"
   | .fn _ _ => .error "nmir.form|function value"
+  | .sum n => .error s!"nmir.form|sum {n}"
+  | .array _ => .error "nmir.form|array"
 
 /-- `k` of a type, inside the builder. -/
 def withK (t : Codegen.Ty) (body : K → M) : M := fun d =>
@@ -464,6 +466,12 @@ def ex (fx : Fx) (env : Env) (h : Here) (hole : Option M) : Codegen.Ex → M
   | .callInd _ _ _ => errM "nmir.form" "callInd"
   | .mkAgg n _ => errM "nmir.form" s!"mkAgg {n}"
   | .field _ f => errM "nmir.form" s!"field {f}"
+  | .mkSum n _ _ => errM "nmir.form" s!"mkSum {n}"
+  | .mkArr _ _ => errM "nmir.form" "mkArr"
+  | .arrLen _ => errM "nmir.form" "arrLen"
+  | .arrGet _ _ _ => errM "nmir.form" "arrGet"
+  | .arrSet _ _ _ _ => errM "nmir.form" "arrSet"
+  | .arrPush _ _ _ => errM "nmir.form" "arrPush"
 
 /-- The call inside an expression, if any. -/
 def callIn : Codegen.Ex → Option (String × List Codegen.Ex)
@@ -570,7 +578,7 @@ def stmts (fx : Fx) (env : Env) (b : Blk) : List Codegen.St → M → M → M
     | .ret e => conM tRet [ex fx env h none e, leave mem]
     | .retVoid => conM tRet [u64M 0, leave mem]
     | .unreachable => M.of (failB retTy "nmir3: unreachable")
-    | .ite _ _ _ | .sw _ _ _ _ | .loop _ _ | .brk _ | .cont _ => errM "nmir.form" "structured control flow"
+    | .ite _ _ _ | .sw _ _ _ _ | .loop _ _ | .brk _ | .cont _ | .cases _ _ _ _ => errM "nmir.form" "structured control flow"
 
 /-- Balanced dispatch over the block bodies `[lo, hi)` on the block index `pc`. -/
 def dispatch (pc : M) (bodies : Array M) (lo hi : Nat) : Nat → M
