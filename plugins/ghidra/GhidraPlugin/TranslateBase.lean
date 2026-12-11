@@ -1,0 +1,210 @@
+import GhidraPlugin.Export
+import Noema.Core.Machine
+import Std.Data.HashSet
+/-!
+# Shared state of the P-code translation (WG-6658)
+
+The definitions shared by every rule family of the dialect `ghidra-pcode` and by the dispatch in
+`GhidraPlugin.Translate`: the layout of the state buffer and the address-to-offset definition
+`ghidra.off`, the state type of a function (`bytes -> bytes` under the one effect `ghidra.call`),
+the widths and expression helpers, the environment mapping varnode temporaries and the state to
+expression variables, the varnode read and write helpers, the instruction tail context with
+`jumpTo` and `fallthrough`, and the `flag` helper shared by the integer and float families.
+
+This module is the shared base the split of WG-6658 required: the rule-family modules
+(`TranslateInt`, `TranslateFloat`, `TranslateMemory`, `TranslateFlow`) import it and
+`GhidraPlugin.Translate` imports both it and them, which Lean's acyclic module imports require.
+The namespace is the same one the definitions had in `Translate.lean`, so every public name
+(`GhidraPlugin.Translate.Layout`, `GhidraPlugin.Translate.fnTy`, and the rest) is unchanged;
+`Translate.lean` re-exports them by importing this module.
+-/
+namespace GhidraPlugin.Translate
+
+open Noema GhidraPlugin.Export
+
+abbrev Env := List String
+
+/-- A memory region: virtual base, size in bytes, offset of its first byte in the state buffer. -/
+structure Region where
+  base : Nat
+  size : Nat
+  stOff : Nat
+  deriving Repr
+
+structure Layout where
+  /-- bytes of the register file: every register varnode ends at or before this offset -/
+  regs : Nat
+  regions : List Region
+  deriving Repr
+
+/-- The state size in bytes. -/
+def Layout.total (l : Layout) : Nat := l.regions.foldl (fun m r => max m (r.stOff + r.size)) l.regs
+
+def hex (n : Nat) : String := hexStr n
+
+def insnId (a : Nat) : DefId := "ghidra.insn:" ++ hex a
+def fnId (a : Nat) : DefId := "ghidra.fn:" ++ hex a
+def offId : DefId := "ghidra.off"
+
+/-- The one effect of the translation: control passes to code the translation does not hold (an import, a refused
+function, an indirect call target). Its argument is the state with `RIP` set to the target; its result is the state
+after the call returns. -/
+def callEff : EffId := "ghidra.call"
+def fx : List EffId := [callEff]
+def ripOff : Nat := 0x288
+def callEffDecl : EffDecl := { arg := .bytes, res := .bytes }
+def fnTy : Ty := .arrow .bytes fx .bytes
+
+/-- `perform ghidra.call (S with RIP := target)`. -/
+def effectCall (s target : Expr) : Expr :=
+  .perform callEff (.prim (.bytesSet (.int .u64)) [s, .lit (.int ripOff), target])
+
+abbrev R := Except String
+
+/-! ## Widths -/
+
+def wOf (size : Nat) : R IntWidth :=
+  match size with
+  | 1 => .ok .u8 | 2 => .ok .u16 | 4 => .ok .u32 | 8 => .ok .u64 | 16 => .ok .u128
+  | n => .error s!"varnode-size:{n}"
+
+def sg : IntWidth → IntWidth
+  | .u8 => .i8 | .u16 => .i16 | .u32 => .i32 | .u64 => .i64 | .u128 => .i128
+  | w => w
+
+def bitsOf (w : IntWidth) : Nat := w.bits
+
+def fwOf (size : Nat) : R FloatWidth :=
+  match size with
+  | 4 => .ok .f32 | 8 => .ok .f64 | n => .error s!"float-size:{n}"
+
+/-! ## Expression helpers -/
+
+def lit (w : IntWidth) (n : Nat) : Expr := .lit (w.lit n)
+def bin (op : IntOp) (w : IntWidth) (a b : Expr) : Expr := .prim (.iBin op w) [a, b]
+def conv (s d : IntWidth) (a : Expr) : Expr := if s == d then a else .prim (.iConv s d) [a]
+def cmp (op : NumCmp) (w : IntWidth) (a b : Expr) : Expr := .prim (.iCmp op w) [a, b]
+def b2 (e : Expr) : Expr := .ite e (lit .u8 1) (lit .u8 0)
+
+/-- Zero-extend or truncate between unsigned widths. -/
+def resize (s d : IntWidth) (a : Expr) : Expr := conv s d a
+/-- Sign-extend `a` of width `s` to `d` (both unsigned in the state). -/
+def sext (s d : IntWidth) (a : Expr) : Expr := conv (sg d) d (conv (sg s) (sg d) (conv s (sg s) a))
+def toS (w : IntWidth) (a : Expr) : Expr := conv w (sg w) a
+def fromS (w : IntWidth) (a : Expr) : Expr := conv (sg w) w a
+
+/-! ## The environment -/
+
+def lookup (env : Env) (n : String) : R Nat :=
+  match env.findIdx? (· == n) with
+  | some i => .ok i
+  | none => .error s!"unbound:{n}"
+
+def stateVar (env : Env) : R Expr := do .ok (.var (← lookup env "S"))
+
+def uname (v : Vn) : String := "u" ++ hex v.off ++ "." ++ toString v.size
+
+/-- Address of a `LOAD`/`STORE` pointer to a state offset. -/
+def addrOff (a : Expr) : Expr := .app (.ref offId []) a
+
+/-- `u<hex>.<size>` back to its offset and size. -/
+def parseU (n : String) : Option (Nat × Nat) :=
+  match (n.drop 1).toString.splitOn "." with
+  | [o, z] => match parseHex o, parseDec z with
+    | some a, some b => some (a, b)
+    | _, _ => none
+  | _ => none
+
+/-- The newest binding of the environment that overlaps the temporary: it must hold all of it (a temporary is
+read through the value written last, its low or inner bytes when the read is narrower). -/
+def readUnique (env : Env) (v : Vn) : R Expr := do
+  let w ← wOf v.size
+  let mut i := 0
+  for n in env do
+    if n.startsWith "u" then
+      match parseU n with
+      | some (bo, bs) =>
+        if bo < v.off + v.size && v.off < bo + bs then
+          if bo ≤ v.off && v.off + v.size ≤ bo + bs then
+            if bo == v.off && bs == v.size then return .var i
+            let w' ← wOf bs
+            let sh := if v.off == bo then .var i else bin .shr w' (.var i) (lit w' (8 * (v.off - bo)))
+            return resize w' w sh
+          else throw "partial-unique-overlap"
+      | none => pure ()
+    i := i + 1
+  throw s!"unbound:{uname v}"
+
+/-- A read of an input varnode. -/
+def readVn (env : Env) (v : Vn) : R Expr := do
+  let w ← wOf v.size
+  match v.space with
+  | .const => .ok (lit w v.off)
+  | .uniq => readUnique env v
+  | .reg => .ok (.prim (.bytesGet (.int w)) [← stateVar env, .lit (.int v.off)])
+  | .ram => .ok (.prim (.bytesGet (.int w)) [← stateVar env, addrOff (lit .u64 v.off)])
+  | .other n => .error s!"space:{n}"
+
+/-- The translation of a sequence: the expression, the call targets, the rules used. -/
+abbrev Tr := Expr × List Nat × List String
+
+/-- Bind the value of an output varnode and continue. -/
+def writeVn (env : Env) (v : Vn) (val : Expr) (k : Env → R Tr) : R Tr := do
+  let w ← wOf v.size
+  match v.space with
+  | .uniq =>
+    let (b, cs, rs) ← k (uname v :: env)
+    .ok (.letE val b, cs, rs)
+  | .reg =>
+    let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, .lit (.int v.off), val]
+    let (b, cs, rs) ← k ("S" :: env)
+    .ok (.letE st b, cs, rs)
+  | .const => .error "write-to-const"
+  | .ram =>
+    let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, addrOff (lit .u64 v.off), val]
+    let (b, cs, rs) ← k ("S" :: env)
+    .ok (.letE st b, cs, rs)
+  | .other n => .error s!"space:{n}"
+
+/-- Where the regions of the layout sit: the address-to-offset definition. -/
+def offDecl (l : Layout) : DefDecl :=
+  let rec go : List Region → Expr
+    | [] => .fail .int "unmapped address"
+    | r :: rest =>
+      let d := bin .sub .u64 (.var 0) (lit .u64 r.base)
+      .ite (cmp .lt .u64 d (lit .u64 r.size))
+        (.prim .intAdd [.prim (.iToInt .u64) [bin .sub .u64 (.var 0) (lit .u64 r.base)], .lit (.int r.stOff)])
+        (go rest)
+  { params := 0, ty := .arrow .u64 [] .int, body := .fn .u64 [] .int (go l.regions) }
+
+/-- A float-to-u8 flag from a bool expression. -/
+def flag (e : Expr) : Expr := b2 e
+
+/-- The tail of an instruction's translation. -/
+structure Ctx where
+  /-- address of the instruction after this one, if it is an instruction of the function -/
+  next : Option Nat
+  /-- the instruction addresses of the function -/
+  insns : Std.HashSet Nat
+  /-- the function entries of the image (claims) -/
+  entries : Std.HashSet Nat
+  /-- the entries whose functions are translated: a call to any other target is the effect `ghidra.call` -/
+  callable : Std.HashSet Nat
+  userops : Array (Nat × String)
+
+/-- Continue at an address: the next instruction of the function (an `app` of its definition to the state), a tail
+call to another function's entry, or a refusal. The third component names the jump's rules: `effect:<target>` when
+the target is a function entry whose translation is not available, so an unconditional branch mirrors `CALL`. -/
+def jumpTo (ctx : Ctx) (env : Env) (a : Nat) : R (Expr × List Nat × List String) := do
+  let s ← stateVar env
+  if ctx.insns.contains a then .ok (.app (.ref (insnId a) []) s, [], [])
+  else if ctx.callable.contains a then .ok (.app (.ref (fnId a) []) s, [a], [])
+  else if ctx.entries.contains a then .ok (effectCall s (lit .u64 a), [], ["effect:" ++ hex a])
+  else .error s!"branch-out-of-function:{hex a}"
+
+def fallthrough (ctx : Ctx) (env : Env) : R (Expr × List Nat × List String) := do
+  match ctx.next with
+  | some a => jumpTo ctx env a
+  | none => .ok (.fail .bytes "control falls off the function", [], [])
+
+end GhidraPlugin.Translate

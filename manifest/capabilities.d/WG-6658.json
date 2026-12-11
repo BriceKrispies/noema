@@ -1,0 +1,20 @@
+[
+ {
+  "capability": "Ghidra P-code translation split by rule family (WG-6658): the handlers of GhidraPlugin.Translate.lean are one module per family - GhidraPlugin.TranslateInt (copy, int, bool, compare, shift, carry, convert including piece/subpiece, and popcount), GhidraPlugin.TranslateFloat (float, including INT2FLOAT and TRUNC), GhidraPlugin.TranslateMemory (LOAD and STORE), and GhidraPlugin.TranslateFlow (RETURN, BRANCH, CBRANCH, CALL, BRANCHIND, CALLIND, CALLOTHER) - over the shared state in GhidraPlugin.TranslateBase (layout and ghidra.off, widths and expression helpers, environment and varnode read/write, instruction tail context with jumpTo/fallthrough), with GhidraPlugin.Translate keeping the dispatch (lowerFrom, valueOp assembly, insnDecl, translateFn, program, typeChecks). The shared and handler names keep their GhidraPlugin.Translate names or sub-namespaces, and the public API used by GhidraMain and Agree is unchanged.",
+  "status": "implemented",
+  "modules": [
+   "GhidraPlugin.TranslateBase",
+   "GhidraPlugin.TranslateInt",
+   "GhidraPlugin.TranslateFloat",
+   "GhidraPlugin.TranslateMemory",
+   "GhidraPlugin.TranslateFlow",
+   "GhidraPlugin.Translate"
+  ],
+  "limitations": [
+   "Pure refactor: no expression, rule label, refusal string, call list or definition id changes; the translation rules are still tested by census and agreement against native execution, not proven, and no theorem is exported for them.",
+   "The shared definitions live in GhidraPlugin.TranslateBase rather than in Translate.lean because Lean module imports are acyclic: the family modules import the shared state and Translate.lean imports the families, so Translate.lean re-exports the shared names by importing the base module under the same namespace.",
+   "The lowerFrom recursion and the per-operation arity matching remain in Translate.lean as shared assembly: the flow and memory handlers take the continuation (or the lower recursion) from the dispatch as a callback, so that part is not separable from the dispatch without changing its shape.",
+   "The ghidra.off address definition stays with the shared state in TranslateBase (readVn/writeVn and the memory handlers address through it), so memory-region work touches the base module as well as TranslateMemory."
+  ]
+ }
+]
