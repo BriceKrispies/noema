@@ -205,6 +205,12 @@ def scanLoop : Nat → Noema.Program → List DefId → List DefId → List (Str
         let w := walkE 100000 w dd.body
         scanLoop f P (rest ++ w.refs) (d :: done) (acc ++ [(d, w.ids)])
 
+/-- The parameter types of a function type (one per arrow) and its final result. -/
+def peelParams : Nat → KTy → List KTy × KTy
+  | 0, t => ([], t)
+  | f + 1, .arrow a _ b => let (ps, r) := peelParams f b; (a :: ps, r)
+  | _, t => ([], t)
+
 /-- The result type of a root: the type of `main ()` for `main : unit -> τ`, else the root's own type. -/
 def rootResult (ty : KTy) : KTy :=
   match ty with
@@ -239,14 +245,15 @@ end
 
 /-- The places of a kernel program reachable from `roots`, with the construct ids each uses: the scan of the
 kernel as a program model, in the shape the contract checks (`Target.checkUses`).  A reference to a definition
-that does not exist is a place of the referring definition. -/
-def scanUses (P : Noema.Program) (roots : List DefId) : List Target.Use :=
+that does not exist is a place of the referring definition.  A root is an entry (`main`, whose outcome is printed)
+or, with `exports`, a function a host calls: its parameters may be functions, its final result may not hold one. -/
+def scanUses (P : Noema.Program) (roots : List DefId) (exports : Bool := false) : List Target.Use :=
   (scanLoop 100000 P roots [] []).map fun (d, ids) =>
     let ids := ids.filter (fun i => !String.isPrefixOf "lowering.missing-callee:" i)
     let closureResult :=
       roots.contains d &&
         (match P.def? d with
-         | some dd => (arrowIn 64 P [] (rootResult dd.ty)).1
+         | some dd => (arrowIn 64 P [] (if exports then (peelParams 64 dd.ty).2 else rootResult dd.ty)).1
          | none => false)
     { site := "def " ++ d, ids := if closureResult then Target.add ids "lowering.result.closure" else ids, names := [] }
 
@@ -257,8 +264,9 @@ def missingCallees (P : Noema.Program) (roots : List DefId) : List DefId :=
   (all.filter (String.isPrefixOf "lowering.missing-callee:")).map (fun i => (i.drop 24).toString)
 
 /-- The refusals of a kernel program under a target's table. -/
-def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) : List Target.Refusal :=
-  Target.checkUses spec (scanUses P roots)
+def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) (exports : Bool := false) :
+    List Target.Refusal :=
+  Target.checkUses spec (scanUses P roots exports)
 
 /-! ## 3. The lowering state -/
 
@@ -337,6 +345,14 @@ def fieldName (k : Nat) : String := "f" ++ toString k
 
 def isSumTy (td : Noema.TypeDecl) : Bool := td.ctors.length != 1
 
+/-- The code name of an algebraic type: `T` and its whole identifier with every character that is not
+alphanumeric replaced by `_`, so a type keeps one readable name across builds (`eid.impl.View` is
+`Teid_impl_View`).  An instance at type arguments, or a name already taken, takes a fresh counter. -/
+def typeName (n : String) (plain : Bool) : M String := do
+  let base := "T" ++ String.ofList (n.toList.map fun c => if c.isAlphanum then c else '_')
+  let taken := (← get).adts.any fun (_, (nm, _)) => nm == base
+  if plain && !taken then pure base else fresh base
+
 def cty : Nat → KTy → M Ty
   | 0, _ => throw "type nesting too deep"
   | f + 1, t =>
@@ -361,7 +377,7 @@ def cty : Nat → KTy → M Ty
         let td ← match (← get).prog.type? n with
           | some td => pure td
           | none => throw ("unknown type " ++ n)
-        let nm ← fresh ("T" ++ san n)
+        let nm ← typeName n args.isEmpty
         let isRec := !isSumTy td
         modify fun s => { s with adts := (key, (nm, isRec)) :: s.adts }
         if isRec then
@@ -1129,6 +1145,30 @@ def lowerRoot (root : DefId) : M Unit := do
   pushDecl (.func (.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
   drain 100000
 
+/-- One exported definition: `nm_export_<name>`, a function of the definition's arguments (one per arrow of its
+type; none for a value) that evaluates the definition applied to them.  The signature is the program's interface
+to a host: an application is `init`, `step` and `view` exported this way. -/
+def lowerExport (d : DefId) (name : String) : M Unit := do
+  let (_, _, ty) ← getInstance d []
+  let (ps, res) := peelParams 64 ty
+  let n := ps.length
+  let params ← (ps.zip (List.range n)).mapM fun (t, i) => do pure (Var.mk ("a" ++ toString i) (← ctyM t))
+  let Γ : Env := ((ps.zip (List.range n)).map fun (t, i) => (t, Slot.loc ("a" ++ toString i))).reverse
+  let call : KE := (List.range n).foldl (fun acc i => .app acc (.var (n - 1 - i))) (.ref d [])
+  let ((), fs) ← withFn (do
+    let (re, _) ← lowerE 100000 Γ call
+    emit (.ret re))
+  let rt ← ctyM res
+  pushDecl (.func (.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
+    "entry" [Block.mk "entry" fs.stmts.reverse]))
+
+/-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
+def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except String Module := do
+  let ((), s) ← (do
+    for (d, nm) in exports do lowerExport d nm
+    drain 100000).run { prog := P }
+  pure (.mk s.decls.reverse)
+
 /-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
 `nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
 def lower (P : Noema.Program) (root : DefId) : Except String Module := do
@@ -1143,6 +1183,17 @@ def build (spec : Target.TargetSpec) (P : Noema.Program) (root : DefId) : Except
   | [] =>
     match lower P root with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "def " ++ root, reason := e }]
+    | .ok m => .ok m
+
+/-- The module of exported definitions under a target: the scan's refusals over every exported root first, then
+the lowering. -/
+def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String)) :
+    Except (List Target.Refusal) Module :=
+  match scan spec P (exports.map (·.1)) true with
+  | r :: rs => .error (r :: rs)
+  | [] =>
+    match lowerExports P exports with
+    | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok m => .ok m
 
 end Codegen.Kernel
