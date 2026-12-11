@@ -1,0 +1,233 @@
+import NoemaShell.Telemetry
+import NoemaShell.Sandbox
+import NoemaTests.TargetFixture
+import NoemaTests.RustCorpus
+import NoemaTests.PinnedRustc
+/-!
+# The Rust target (`noema-rust-test`, WG-6501)
+
+`Codegen.Rust.target` conforms to the contract of `Codegen.Target`.  The checks (no argument; milliseconds,
+no sandbox):
+
+* **table**: no construct id of the model is `unlisted` for Rust; the refusals of the memory fixture
+  (`TargetFixture.everything`) are exactly the memory and foreign constructs; the corpus (every value construct)
+  prints with no refusal under Rust and the same ids are refused as `unlisted` by C; a 16-bit float, a producer
+  marker, a keyword Rust cannot spell, the entry name, the printer's prefix and a bit cast of two widths are
+  each refused by construct id and place;
+* **printer**: the output is deterministic (printed twice, equal), has no `unsafe` and no refusal marker, the
+  small fixtures print as recorded, a keyword is printed raw;
+* **flags and toolchain**: the build steps carry the required flags and none forbidden; the committed manifest
+  of the tree hashes to the pin's key and holds the pinned files;
+* **agreement hook**: the fields that differ are named.
+
+`--run` (a coordinator check, not part of the test run): stages the pinned tree if it is not staged, compiles
+the corpus (`NoemaTests.RustCorpus`: every sweep and program, 100,000 or more result words) and the three trap
+modules with the pinned rustc inside the sandbox, in the release and the debug step, runs each executable in the
+sandbox under the hook's limits and compares its observation with the reference's.  Output under
+`out/wg6501-run/`.
+-/
+open Codegen Codegen.Target NoemaTests.RustCorpus
+open NoemaTests.TargetFixture (everything badFloat badMarker)
+
+namespace NoemaTests.RustTest
+
+def report (ok : Bool) (name : String) (detail : String := "") : IO Nat := do
+  IO.println s!"{if ok then "PASS" else "FAIL"}  {name}{if ok || detail.isEmpty then "" else "  -- " ++ detail}"
+  pure (if ok then 0 else 1)
+
+def render (t : Text) : String := Text.render t
+
+def digestOf (t : Text) : String := Noema.Hash.sha256HexBA (render t).toUTF8
+
+def names (rs : List Refusal) : List String := rs.map (·.construct)
+
+def sorted (xs : List String) : List String := xs.toArray.qsort (· < ·) |>.toList
+
+def idsOf (m : Module) : List String := (moduleUses m).foldl (fun acc u => u.ids.foldl add acc) []
+
+/-- Constructs the memory fixture uses that safe Rust does not have. -/
+def memoryRefusals : List String :=
+  ["decl.data", "decl.externData", "decl.externFunc", "ex.addr", "ex.load", "ex.offset", "st.copyBytes", "st.store",
+   "st.zeroBytes", "ty.ptr"]
+
+def badKeyword : Module :=
+  .mk [.func (.mk "self" "self" u64 [] [] [] "entry" [.mk "entry" [.ret (k64 0)]])]
+
+def badMain : Module :=
+  .mk [.func (.mk "main" "main" u64 [] [] [] "entry" [.mk "entry" [.ret (k64 0)]])]
+
+def badPrefix : Module :=
+  .mk [.func (.mk "__nm_x" "x" u64 [] [] [] "entry" [.mk "entry" [.ret (k64 0)]])]
+
+def badCast : Module :=
+  .mk [.func (.mk "c" "c" u64 [.mk "a" u64] [] [] "entry"
+    [.mk "entry" [.ret (.bitcast u64 (.uint 32) (.conv (.uint 32) u64 (v "a")))]])]
+
+/-- A raw identifier: a function named like a keyword and a field named like one. -/
+def rawModule : Module :=
+  .mk [ .aggregate "pair" [("type", u64), ("fn", u64)],
+        .func (.mk "match" "match" u64 [.mk "loop" (.agg "pair")] [] [] "entry"
+          [.mk "entry" [.ret (.bin .add u64 (.field (v "loop") "type") (.field (v "loop") "fn"))]]) ]
+
+def has (hay needle : String) : Bool := (hay.splitOn needle).length > 1
+
+/-- SHA-256 of the Rust text of each small fixture, recorded when the printer was written. -/
+def golden : List (String × String) :=
+  [("raw", "f377ce349400f176fad3cb3bf5197b9caa083fe5aaafdb9b593c031bd5fc9c67"),
+   ("types", "e75b6779632372a580429167d2575b4691fd69397048b17fc01c39733fceebd5"),
+   ("trap-index", "92c2168a46ec8cdf4961aa846ea6a11d1d06ede31950f3d3db6f8b381ce7837b"),
+   ("trap-trap", "1106366f23689171dd778f4afe2940c6093d79cbbfa3fad8b8022d3eade2729d"),
+   ("trap-unreachable", "27dc61af024e62f374bd5af4cd49731edf9ff32258c8a73184db54cf2e57a564")]
+
+def smallFixtures : List (String × Module) :=
+  [("raw", rawModule), ("types", .mk typeDecls)] ++ trapModules.map fun (n, m) => (s!"trap-{n}", m)
+
+def checks : IO Nat := do
+  let mut bad := 0
+  let spec := Codegen.Rust.spec
+  -- table
+  bad := bad + (← report (Target.allModelIds.all fun i => (spec.support i).isSome)
+    "no construct id of the model is unlisted for Rust" (String.intercalate "," (Target.allModelIds.filter fun i => (spec.support i).isNone)))
+  let mem := Codegen.Rust.check everything
+  bad := bad + (← report (sorted (mem.map (·.construct)).eraseDups == sorted memoryRefusals)
+    "the memory fixture is refused by memory and foreign construct ids only" (toString (sorted (names mem).eraseDups)))
+  bad := bad + (← report (mem.all fun r => r.target == "rust" && r.reason.length > 10) "a refusal carries the target and a reason")
+  let corpus := corpusModule
+  bad := bad + (← report (Target.valueIds.all (idsOf corpus).contains)
+    "the corpus uses every value construct (sums, arrays, cases)" (String.intercalate "," (Target.valueIds.filter (!(idsOf corpus).contains ·))))
+  bad := bad + (← report (Codegen.Rust.check corpus).isEmpty "Rust prints the corpus with no refusal"
+    (String.intercalate "; " ((Codegen.Rust.check corpus).take 3 |>.map Refusal.text)))
+  let cs := (Codegen.C.check corpus).filter fun r => Target.valueIds.contains r.construct
+  bad := bad + (← report (Target.valueIds.all fun i => cs.any fun r => r.construct == i && has r.reason "unlisted")
+    "C refuses every value construct as unlisted")
+  bad := bad + (← report (Target.valueIds.all fun i => (Codegen.C.spec.support i).isNone)
+    "C's table lists none of the value constructs")
+  bad := bad + (← report (names (Codegen.Rust.check badFloat) == ["ty.float.16"]) "16-bit float refused by name"
+    (toString (names (Codegen.Rust.check badFloat))))
+  bad := bad + (← report (names (Codegen.Rust.check badMarker) == ["lowering.refused.ECG_REFUSED_OPCODE_7"])
+    "a producer's refusal marker is refused by name")
+  bad := bad + (← report (names (Codegen.Rust.check badKeyword) == ["name.reserved"]) "self is refused: no raw identifier spells it")
+  bad := bad + (← report (names (Codegen.Rust.check badMain) == ["name.reserved"]) "the entry name main is refused")
+  bad := bad + (← report (names (Codegen.Rust.check badPrefix) == ["name.printer-prefix"]) "a name with the printer's prefix is refused"
+    (toString (names (Codegen.Rust.check badPrefix))))
+  bad := bad + (← report (names (Codegen.Rust.check badCast) == ["model.bitcast.width"]) "a bit cast between two widths is refused"
+    (toString (names (Codegen.Rust.check badCast))))
+  bad := bad + (← report (names (Codegen.C.check badCast) == ["model.bitcast.width"]) "C refuses the same bit cast")
+  bad := bad + (← report (match Codegen.Rust.emit badFloat with | .refused _ => true | .ok _ => false) "a module with a refusal prints nothing")
+  bad := bad + (← report (spec.supports? "ty.sint.128" && spec.supports? "ty.uint.128" && !spec.supports? "ty.sint.48" &&
+      !spec.supports? "ty.ptr" && !spec.supports? "host.fs.read" && !spec.supports? "prim.intAdd")
+    "128-bit integers are native; 48-bit, pointers, host operations and primitives are refused")
+  -- printer
+  let txt := render (Codegen.Rust.unit corpus)
+  bad := bad + (← report (txt == render (Codegen.Rust.unit corpus) && Text.render (Codegen.Rust.unit corpus) == txt)
+    "the printed Rust is deterministic" s!"{txt.length} characters")
+  bad := bad + (← report (!(has (txt.replace "forbid(unsafe_code)" "") "unsafe") && !(has txt "ECG_REFUSED") && !(has txt "ECG_UNSUPPORTED"))
+    "the printed Rust has no unsafe and no refusal marker")
+  bad := bad + (← report (has (render (Codegen.Rust.unit rawModule)) "pub fn r#match(mut r#loop: pair)" &&
+      has (render (Codegen.Rust.unit rawModule)) "pub r#type: u64")
+    "a Rust keyword is printed as a raw identifier")
+  for (n, m) in smallFixtures do
+    match golden.lookup n with
+    | some d => bad := bad + (← report (digestOf (Codegen.Rust.unit m) == d) s!"the Rust text of {n} is the recorded one" (digestOf (Codegen.Rust.unit m)))
+    | none => IO.println s!"INFO  {n}: {digestOf (Codegen.Rust.unit m)}"
+  -- flags and toolchain
+  bad := bad + (← report (stepProblems spec == []) "the build steps carry the required flags")
+  bad := bad + (← report (flagProblems spec ["-Copt-level=2", "-Cpanic=abort"] ==
+      ["flag.missing:--edition=2021", "flag.missing:-Cpanic=unwind", "flag.forbidden:-Cpanic=abort"])
+    "a flag set without the required flags, or with a forbidden one, is named")
+  let repo ← IO.currentDir
+  match ← NoemaTests.PinnedRustc.treeFor repo with
+  | .ok t =>
+    bad := bad + (← report (NoemaShell.Toolchain.treeKey t == Codegen.Rust.rustcTreeKey && t.files.length == 108)
+      "the committed manifest hashes to the target's pin" s!"{t.files.length} files, {Noema.Tool.treeBytes t} bytes")
+    let wrong := (t.files.map fun f => (f.path, if f.path == "bin/rustc.exe" then "1" ++ (f.sha256.drop 1).toString else f.sha256))
+    bad := bad + (← report ((pinMismatches Codegen.Rust.rustcPin wrong).length == 1) "a changed compiler is a named mismatch")
+  | .error e => bad := bad + (← report false "the committed manifest matches the pin" e)
+  -- agreement
+  let h := spec.agreement
+  let o : Observation := { outcome := "ran", console := "a\n", exit := 0 }
+  bad := bad + (← report (disagreements h o o == [] && disagreements h o { o with console := "b" } == ["console"] &&
+      disagreements h o { o with exit := 101, outcome := "trap" } == ["outcome", "exit"])
+    "the agreement hook names the observable fields that differ")
+  let k0 := Codegen.Rust.target.buildKeyInput rawModule
+  let t1 : Target Module := { Codegen.Rust.target with spec := { spec with version := 2 } }
+  bad := bad + (← report (k0 != t1.buildKeyInput rawModule && k0 != Codegen.Rust.target.buildKeyInput (.mk typeDecls))
+    "the build key input changes with the target's version and with the module")
+  pure bad
+
+/-! ## `--run` -/
+
+/-- The first line at which two outputs differ, with the corpus item it belongs to. -/
+def firstDiff (want got : String) : String :=
+  let w := want.splitOn "\n"
+  let g := got.splitOn "\n"
+  let rec go (i : Nat) : List String → List String → String
+    | [], [] => "no difference"
+    | x :: xs, y :: ys => if x == y then go (i + 1) xs ys else s!"line {i}: expected {x}, got {y}"
+    | x :: _, [] => s!"line {i}: expected {x}, got nothing"
+    | [], y :: _ => s!"line {i}: expected nothing, got {y}"
+  let line := go 0 w g
+  -- the item that owns the line
+  let rec owner (i : Nat) : List Item → String
+    | [] => "past the last item"
+    | it :: rest => if i < it.lines.length then it.name else owner (i - it.lines.length) rest
+  let idx := (line.drop 5).takeWhile Char.isDigit |>.toString.toNat?.getD 0
+  s!"{line} ({owner idx corpusItems})"
+
+def runExe (dir : System.FilePath) (stdin : String) : IO NoemaShell.Sandbox.SandboxResult := do
+  let h := Codegen.Rust.spec.agreement
+  let dirReal ← IO.FS.realPath dir
+  let cfg : NoemaShell.Sandbox.SandboxConfig :=
+    { memoryLimitBytes := h.memoryBytes, cpuLimitMs := h.wallMs, wallTimeoutMs := h.wallMs,
+      grants := [{ path := dirReal.toString, write := true }] }
+  NoemaShell.Sandbox.launch (dirReal / "program.exe").toString [] stdin cfg
+
+def observe (r : NoemaShell.Sandbox.SandboxResult) : Observation :=
+  { outcome := if r.timedOut || r.memoryLimitHit || r.cpuLimitHit then "limit" else if r.exitCode == 101 then "trap" else "ran",
+    console := r.stdout, exit := r.exitCode.toNat }
+
+def runOne (repo : System.FilePath) (snap : Noema.Snapshot) (step name : String) (m : Module) (stdin : String)
+    (want : Observation) : IO Nat := do
+  let src ← match Codegen.Rust.emit m with
+    | .ok t => pure (render t ++ driver)
+    | .refused rs => do IO.println s!"FAIL  {name}: refused: {rs.map Refusal.text}"; return 1
+  let dir := repo / "out" / "wg6501-run" / step / name
+  IO.FS.createDirAll dir
+  IO.FS.writeFile (dir / "program.rs") src
+  let t0 ← IO.monoMsNow
+  match ← NoemaTests.PinnedRustc.compile repo snap step src with
+  | .error e => do IO.println s!"FAIL  {step} {name}: rustc: {e}"; return 1
+  | .ok exe =>
+    let t1 ← IO.monoMsNow
+    IO.FS.writeBinFile (dir / "program.exe") exe
+    let r ← runExe dir stdin
+    let t2 ← IO.monoMsNow
+    let got := observe r
+    let d := disagreements Codegen.Rust.spec.agreement want got
+    let why := if d.isEmpty then "" else
+      s!"differs in {d}; {firstDiff want.console got.console}; stderr {r.stderr.take 300}"
+    report d.isEmpty
+      s!"{step} {name}: {got.console.length} characters, exit {got.exit} agree with the reference (rustc {t1 - t0} ms, run {t2 - t1} ms, peak {r.peakMemBytes.getD 0} bytes)" why
+
+def runMain : IO Nat := do
+  let repo ← IO.currentDir
+  let t ← match ← NoemaTests.PinnedRustc.treeFor repo with
+    | .ok t => pure t
+    | .error e => do IO.println s!"FAIL  rustc tree: {e}"; return 1
+  let snap := NoemaTests.PinnedRustc.snapshot t
+  IO.println s!"corpus: {corpusItems.length} functions, {(corpusItems.flatMap (·.lines)).length} result words, {(render (Codegen.Rust.unit corpusModule)).length} characters of Rust"
+  let mut bad := 0
+  for step in ["build-release", "build-debug"] do
+    bad := bad + (← runOne repo snap step "corpus" corpusModule inputText { outcome := "ran", console := corpusExpected, exit := 0 })
+    for (n, m) in trapModules do
+      bad := bad + (← runOne repo snap step s!"trap-{n}" m inputText { outcome := "trap", console := "", exit := 101 })
+  pure bad
+
+end NoemaTests.RustTest
+
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
+  let bad ← NoemaTests.RustTest.checks
+  let extra ← if rest.contains "--run" then NoemaTests.RustTest.runMain else pure 0
+  let bad := bad + extra
+  IO.println (if bad == 0 then "rust target: all checks passed" else s!"rust target: {bad} check(s) failed")
+  pure (if bad == 0 then 0 else 1)
