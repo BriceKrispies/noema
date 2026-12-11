@@ -43,6 +43,7 @@ noema-wasm-num-diff B
 noema-replay-test B
 noema-startup-test B
 noema-nyn-render-test B
+noema-lang-test B
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not

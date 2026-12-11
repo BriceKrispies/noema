@@ -1,0 +1,62 @@
+% Mechanical spec -> Noema translation: rules over the WG-6671 spec store (14,009 definitions), written in Noema.
+% emit/1 enumerates the items of the translated program; the printer writes them as .nm text and the transaction
+% commits them. Base relations come from the spec plugin (layer-1 Markdown regions, layer-2 Rust blocks):
+%   spec.def(Id, Kind, File, Line)        spec.field(Id, Name, Text)      spec.list(Id, Name, Item)
+%   spec.rust_struct(Id, Name, Params, Fields)    spec.rust_enum(Id, Name, Params, Variants)    spec.row(Table, Row, Cell)
+:- open nm.
+
+:- pred emit(out item) is nondet.
+
+% T-ty: Rust type -> Noema type; a type outside this table is refused, never approximated (T-refuse)
+:- pred ty(in rust.ty, out ty) is semidet.
+ty(rust.prim(P), prim(P)).                                              % u8..u128, i8..i128, f32, f64, bool, char
+ty(rust.path("String"), str).        ty(rust.path("SmolStr"), str).
+ty(rust.path(N), adt(snake(N), [])) :- spec.type_name(N).
+ty(rust.generic("Vec", [T]), array(U)) :- ty(T, U).
+ty(rust.generic("Option", [T]), adt(option, [U])) :- ty(T, U).
+ty(rust.generic("Id", [T]), adt(id, [U])) :- ty(T, U).
+ty(rust.generic("OrdMap", [K, V]), adt(map, [A, B])) :- ty(K, A), ty(V, B).
+ty(rust.array(T, _), array(U)) :- ty(T, U).                             % the length N becomes a property (T-array)
+ty(rust.tuple(Ts), adt(tuple(array.len(Ts)), Us)) :- maplist(ty, Ts, Us).
+
+% T-type: a struct is a one-constructor type, an enum one constructor per variant, in source order
+emit(type(snake(N), Ps, [ctor(snake(N), Fs)])) :- spec.rust_struct(_, N, Ps, Rs), maplist(field_of, Rs, Fs).
+emit(type(snake(N), Ps, Cs)) :- spec.rust_enum(_, N, Ps, Vs), maplist(variant_of, Vs, Cs).
+:- pred field_of(in rust.field, out field) is semidet.
+field_of(rust.field(N, T), field(snake(N), U)) :- ty(T, U).
+
+% T-array: [T; N] keeps its length as a property of the declaring type, and a representation hint for emitters
+emit(property(length_of(Id, F), forall(X: adt(snake(N), []), array.len(field(X, F)) = Len))) :-
+    spec.rust_struct(Id, N, _, Rs), member(rust.field(F, rust.array(_, Len)), Rs).
+
+% T-refuse: the rest are named refusals (WG-6671 counted 442 dangling, 216 field-type, 187 field-shape, 22 lifetime)
+emit(refused(Id, 't-ty', unsupported(T))) :-
+    spec.rust_struct(Id, _, _, Rs), member(rust.field(_, T), Rs), \+ ty(T, _).
+
+% T-err: one nullary constructor of err_code per err: row, in id order
+emit(type(err_code, [], Cs)) :- Cs = solutions(ctor(code_of(Id), []), spec.def(Id, err, _, _)).
+
+% T-sig: a cmd: or qry: record is a predicate signature whose body is a hole, plus its error closure
+emit(pred(def_of(Id), [in(payload_ty(Id)), out(result(result_ty(Id), err_code))], det, hole(spec_text(Id)))) :-
+    spec.def(Id, K, _, _), ( K = cmd ; K = qry ).
+emit(property(closure_of(Id), forall(X: payload_ty(Id), errors_within(def_of(Id), X, Codes)))) :-
+    spec.def(Id, cmd, _, _), Codes = solutions(C, spec.list(Id, 'Errors', C)).
+
+% T-link: every list-valued id field is one link from the translated subject
+emit(link(def_of(Id), rel_of(Name), Items)) :-
+    spec.def(Id, K, _, _), link_field(K, Name), Items = solutions(I, spec.list(Id, Name, I)), Items \= [].
+
+% T-gate: the tests that gate a command are those of every REQ it satisfies, plus those of every REQ whose
+% error codes it lists (the second half needs clarification C1)
+emit(link(def_of(Id), gated_by, Ts)) :-
+    spec.def(Id, cmd, _, _), Ts = solutions(T, gating_test(Id, T)).
+:- pred gating_test(in str, out str) is nondet.
+gating_test(Id, T) :- spec.list(Id, 'Satisfies', R), spec.list(R, tests, T).
+gating_test(Id, T) :- spec.list(Id, 'Errors', E), spec.list(R, error_codes, E), spec.list(R, tests, T).
+
+% T-claim: an AC or INV is a property whose statement is a typed hole until formalised; TEST links its ACs
+emit(property(Id, hole(spec_text(Id)))) :- spec.def(Id, K, _, _), ( K = ac ; K = inv ).
+emit(link(Id, verifies, As)) :- spec.def(Id, test, _, _), As = solutions(A, spec.list(Id, 'Verifies', A)).
+
+% T-table: a predicate table row `| id | expression |` is one clause; && || ! == over field names are the whole grammar
+emit(clause(holds(Ctx, name_of(P)), Pattern)) :- spec.row(predicates, row(P, Expr), _), pattern_of(Expr, Pattern).
