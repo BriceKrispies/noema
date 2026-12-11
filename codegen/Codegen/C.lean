@@ -34,6 +34,8 @@ def tyName : Ty → String
   | .void => "void"
   | .agg n => n
   | .fn _ _ => "uint8_t*"
+  | .sum _ => "ECG_REFUSED_SUM"
+  | .array _ => "ECG_REFUSED_ARRAY"
 
 /-- The short name helpers are suffixed with (`u32`, `s8`, `f64`, `p`). -/
 def tySuffix : Ty → String
@@ -44,6 +46,8 @@ def tySuffix : Ty → String
   | .void => "v"
   | .agg _ => "a"
   | .fn _ _ => "p"
+  | .sum _ => "x"
+  | .array _ => "x"
 
 def isPtr : Ty → Bool
   | .sint _ => false
@@ -53,6 +57,8 @@ def isPtr : Ty → Bool
   | .void => false
   | .agg _ => false
   | .fn _ _ => true
+  | .sum _ => false
+  | .array _ => false
 
 def litSuffix (ty : Ty) : String := if Ty.bits ty = 64 then "ull" else "u"
 
@@ -111,6 +117,8 @@ def aggOpt : Ty → Option String
   | .void => none
   | .agg n => some n
   | .fn _ _ => none
+  | .sum _ => none
+  | .array _ => none
 
 /-- The parameters and result of a function type, if it is one. -/
 def fnOpt : Ty → Option (List Ty × Ty)
@@ -121,6 +129,8 @@ def fnOpt : Ty → Option (List Ty × Ty)
   | .void => none
   | .agg _ => none
   | .fn ps r => some (ps, r)
+  | .sum _ => none
+  | .array _ => none
 
 /-- A load of type `ty` from the address text `addr`: a byte copy for an aggregate, else the helper. -/
 def loadText (o : Option String) (ty : Ty) (addr : Text) : Text :=
@@ -163,6 +173,12 @@ def ex : Ex → Text
        | [] => .cat (s "((") (.cat (s n) (s "){0})"))
        | _ :: _ => .cat (s "((") (.cat (s n) (.cat (s "){") (.cat (exList fs) (s "})")))))
   | .field e f => .cat (s "(") (.cat (paren (ex e)) (.cat (s ".") (.cat (s f) (s ")"))))
+  | .mkSum _ _ _ => s "ECG_REFUSED_MKSUM"
+  | .mkArr _ _ => s "ECG_REFUSED_MKARR"
+  | .arrLen _ => s "ECG_REFUSED_ARRLEN"
+  | .arrGet _ _ _ => s "ECG_REFUSED_ARRGET"
+  | .arrSet _ _ _ _ => s "ECG_REFUSED_ARRSET"
+  | .arrPush _ _ _ => s "ECG_REFUSED_ARRPUSH"
   | .select c a b =>
       paren (.cat (paren (ex c)) (.cat (s " ? ") (.cat (paren (ex a)) (.cat (s " : ") (paren (ex b))))))
 def exList : List Ex → Text
@@ -220,6 +236,7 @@ def st : St → Text
         (.cat (s "__cont: ;\n") (.cat ind (.cat (s "}\n") (.cat (s l) (s "__brk: ;\n")))))))))
   | .brk l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__brk;\n")))
   | .cont l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__cont;\n")))
+  | .cases _ _ _ _ => .cat ind (s "ECG_REFUSED_CASES;\n")
 
 def swArms : List (Nat × List St) → Text
   | [] => .nil
@@ -297,6 +314,7 @@ def decl : Decl → Text
         s "[", s (Nat.repr (List.length bytes)), s "]", asmLabel link, s " = {", bytesText bytes, s "};\n"]
   | .note n => join [s "/* ", s n, s " */\n"]
   | .aggregate n fs => join [s "typedef struct ", s n, s " {\n", aggFields fs, s "} ", s n, s ";\n"]
+  | .sum n _ => join [s "/* ECG_REFUSED sum ", s n, s " */\n"]
 
 def decls : List Decl → Text
   | [] => .nil
@@ -400,7 +418,12 @@ def supports : List (String × Support) :=
     ("ex.addr", .native), ("ex.call", .native), ("ex.select", .native), ("ex.funcRef", .native),
     ("ex.callInd", .native), ("ex.mkAgg", .native), ("ex.field", .native),
     ("st.store", .shim "ecg_st_*"),
-    ("st.*", .native), ("decl.*", .native),
+    ("st.set", .native), ("st.eval", .native), ("st.copyBytes", .native), ("st.zeroBytes", .native),
+    ("st.trap", .native), ("st.goto", .native), ("st.branch", .native), ("st.switch", .native), ("st.ret", .native),
+    ("st.retVoid", .native), ("st.unreachable", .native), ("st.ite", .native), ("st.sw", .native),
+    ("st.loop", .native), ("st.brk", .native), ("st.cont", .native),
+    ("decl.func", .native), ("decl.externFunc", .native), ("decl.externData", .native), ("decl.data", .native),
+    ("decl.note", .native), ("decl.aggregate", .native),
     ("host.net.connect", .refused "the C runtime decides no network operation"),
     ("host.net.listen", .refused "the C runtime decides no network operation"),
     ("host.net.resolve", .refused "the C runtime decides no network operation"),
