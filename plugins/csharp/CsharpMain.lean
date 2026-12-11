@@ -6,6 +6,7 @@ import CsharpExport.Kernel
 import CsharpExport.Translate
 import CsharpExport.Claims
 import CsharpExport.Query
+import CsharpExport.Effects
 import CsharpExport.Routes
 import NoemaShell.FactStore
 /-!
@@ -112,6 +113,12 @@ def agreeRun (exportPath casesPath outPath : String) (mutant : Bool) : IO UInt32
   let name := (System.FilePath.mk casesPath).fileName.getD ""
   let cases ← IO.FS.readFile casesPath
   let outs ← IO.FS.readFile outPath
+  if name == "regex.cases.tsv" then
+    let (ok, bad, refused) := Layer3.checkRegex cases outs mutant
+    IO.println s!"regex{if mutant then " (mutant)" else ""}: {ok} agree, {bad.length} disagree, {refused.length} refused by name"
+    for r in refused do IO.println s!"  REFUSED {r}"
+    for b in bad.take 20 do IO.println s!"  {b}"
+    return (if mutant then (if bad.isEmpty then 1 else 0) else (if bad.isEmpty then 0 else 1))
   if name == "models.cases.tsv" then
     let (ok, bad) := Layer3.checkModels cases outs
     IO.println s!"models: {ok} agree, {bad.length} disagree"
@@ -176,6 +183,9 @@ def run : List String → IO UInt32
     let (lines, ok) := Claims.report recs
     for l in lines do IO.println l
     return if ok then 0 else 1
+  | ["effects", path] => do
+    for l in CsharpExport.Effects.report (← CsharpQueryCmd.load path) do IO.println l
+    return 0
   | ["agree", path, casesPath, outPath] => agreeRun path casesPath outPath false
   | ["agree", path, casesPath, outPath, "--mutate"] => agreeRun path casesPath outPath true
   | "coverage" :: path :: rest => do

@@ -119,9 +119,11 @@ def facts (recs : List Rec) (prefix_ : String) : List String := Id.run do
       let detail := unhex (r.toks.getD 2 "")
       let path := prefix_ ++ "/" ++ unhex (r.toks.getD 3 "")
       let (sl, sc, el, ec) := spanAt r 4
-      if kind == "pinvoke" then
+      if kind == "pinvoke" && (detail.contains '|' || detail == "extern") then
         let name := (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner
         out := out ++ [edgeLine "consumes" (nameOf owner) ("ffi:" ++ name) "csharp-pinvoke" path sl sc el ec]
+      else if kind == "pinvoke" then
+        out := out ++ [unknownLine "calls" (nameOf owner) "" s!"pinvoke: {detail}, the native boundary, the target is chosen at run time" path sl sc el ec]
       else if kind == "reflection" || kind == "expression-compile" then
         out := out ++ [unknownLine "calls" (nameOf owner) "" s!"{kind}: {detail}, the target is chosen at run time" path sl sc el ec]
       else if kind == "dynamic" then
