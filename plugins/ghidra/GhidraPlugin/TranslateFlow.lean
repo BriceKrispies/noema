@@ -60,8 +60,16 @@ def callOp (ctx : Ctx) (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R
     else
       .ok (.letE (effectCall s (lit .u64 t.off)) rest, cs, "flow" :: ("effect:" ++ hex t.off) :: rs)
 
-/-- A `BRANCHIND`: refused, as before. -/
-def branchIndOp : R Tr := .error "indirect-jump"
+/-- A `BRANCHIND` (WG-6587): a constant target varnode is a direct branch to that address, translated exactly as a
+ram `BRANCH` to it (`jumpTo`: an instruction of this function, a callable entry, an effect for an untranslated
+entry, else the refusal `branch-out-of-function:<target>`). Every other target shape (a register, a temporary, a ram
+slot whose contents are the target) is refused as `indirect-jump`, as before: its target set is not enumerable from
+the export's meaning alone (the Doc carries no section bytes for jump tables or pointer slots). -/
+def branchIndOp (ctx : Ctx) (env : Env) (t : Vn) : R Tr :=
+  if t.space == .const then do
+    let (e, cs, rs) ← jumpTo ctx env t.off
+    .ok (e, cs, "flow" :: rs)
+  else .error "indirect-jump"
 
 /-- A `CALLIND` through varnode `t` at operation index `i`. -/
 def callIndOp (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R Tr) : R Tr := do
