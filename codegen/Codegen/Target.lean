@@ -53,6 +53,7 @@ def tyId : Ty → String
   | .sum _ => "ty.sum"
   | .array _ => "ty.array"
   | .str => "ty.str"
+  | .big => "ty.big"
   | .clo _ _ => "ty.clo"
 
 def binId : BinOp → String
@@ -65,6 +66,13 @@ def strOpId : StrOp → String
   | .byteLen => "ex.strOp.byteLen" | .byteAt => "ex.strOp.byteAt" | .boundary => "ex.strOp.boundary"
   | .slice => "ex.strOp.slice" | .ofSint => "ex.strOp.ofSint" | .ofUint => "ex.strOp.ofUint"
   | .quote => "ex.strOp.quote"
+
+def bigOpId : BigOp → String
+  | .lit => "ex.bigOp.lit" | .add => "ex.bigOp.add" | .sub => "ex.bigOp.sub" | .mul => "ex.bigOp.mul"
+  | .neg => "ex.bigOp.neg" | .ediv => "ex.bigOp.ediv" | .emod => "ex.bigOp.emod" | .lt => "ex.bigOp.lt"
+  | .le => "ex.bigOp.le" | .eq => "ex.bigOp.eq" | .ofS => "ex.bigOp.ofS" | .ofU => "ex.bigOp.ofU"
+  | .toS => "ex.bigOp.toS" | .dec => "ex.bigOp.dec" | .ofFloat => "ex.bigOp.ofFloat"
+  | .toF32 => "ex.bigOp.toF32" | .toF64 => "ex.bigOp.toF64"
 
 def cmpId : CmpOp → String
   | .eq => "ex.cmp.eq" | .ne => "ex.cmp.ne" | .lt => "ex.cmp.lt" | .le => "ex.cmp.le"
@@ -84,7 +92,9 @@ def allModelIds : List String :=
    "decl.sum",
    "ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
-   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail",
+   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
+   "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
+   "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64",
    "st.set", "st.store", "st.eval", "st.copyBytes", "st.zeroBytes", "st.trap", "st.goto", "st.branch",
    "st.switch", "st.ret", "st.retVoid", "st.unreachable", "st.ite", "st.sw", "st.loop", "st.brk", "st.cont",
    "decl.func", "decl.externFunc", "decl.externData", "decl.data", "decl.note", "decl.aggregate"]
@@ -101,7 +111,9 @@ update and the structured failure.  C lists none of them, so it refuses them as 
 def kernelIds : List String :=
   ["ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
-   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail"]
+   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
+   "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
+   "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64"]
 
 /-- A producer's marker for something it refused to lower: an identifier beginning with this text
 (the nyn lowering writes `ECG_REFUSED_OPCODE_<n>`).  A module that contains one is refused by every
@@ -164,6 +176,7 @@ def exAcc : Ex → List String → List String
   | .arrPush t a v, acc => exAcc v (exAcc a (tyAcc t (add acc "ex.arrPush")))
   | .strLit _, acc => add (add acc "ex.strLit") "ty.str"
   | .strOp op args, acc => exListAcc args (add acc (strOpId op))
+  | .bigOp op args, acc => exListAcc args (add (add acc (bigOpId op)) "ty.big")
   | .recUpd _ b fs, acc => fieldsAcc fs (exAcc b (add acc "ex.recUpd"))
   | .mkClo t _ caps, acc => exListAcc caps (tyAcc t (add acc "ex.mkClo"))
   | .callClo t f args, acc => exListAcc args (exAcc f (tyAcc t (add acc (match t with
