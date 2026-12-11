@@ -1,0 +1,26 @@
+[
+ {
+  "capability": "Standard library (WG-6706): std.* as ordinary kernel definitions (no kernel change) - Ordering, Option, Tuple2..Tuple8 with fst/snd, ordered maps and sets kept sorted by key (iteration in key order, operations take a cmp dictionary), derived structural equality and order (derive T :: [eq, cmp]; eq(T)/cmp(T) expressions; phantom parameters take no dictionary), array tabulate/range/any/all/filter/concat/bsearch, unbounded-int bitwise operations and floor/trunc/round-half-even division, SplitMix64 draws and BLAKE3-keyed seed derivation, binary64 functions transcribed from libm 0.2.16 operation for operation (sin, cos, tan, atan, atan2, acos, exp, ln, pow, floor, ceil, trunc, round, round_half_even, scalbn, pow2), text predicates and ASCII text functions; Tier 1 sugar map(K,V), set(K), option(T), tuple(..), ordering, eq(T), cmp(T) with parse/print round trip; noema-lang std prints the library; 13 Rust agreement cases (13 agree, 0 disagree)",
+  "status": "partial",
+  "modules": [
+   "Noema.Lib.Stdlib",
+   "Noema.Lib.Stdlib.Build",
+   "Noema.Lib.Stdlib.Core",
+   "Noema.Lib.Stdlib.Derive",
+   "Noema.Lib.Stdlib.Int",
+   "Noema.Lib.Stdlib.Rand",
+   "Noema.Lib.Stdlib.Float",
+   "Noema.Lib.Stdlib.Text",
+   "Noema.Lib.Stdlib.Vectors",
+   "Noema.Lang.Elab",
+   "Noema.Lang.Print"
+  ],
+  "limitations": [
+   "sin, cos and tan of |x| >= 2^20*pi/2 fail by name: Payne-Hanek argument reduction is not provided",
+   "cbrt and hypot are not provided (the libm cbrt uses fma, which the kernel has no operation for)",
+   "str.is_nfc answers for ASCII text and fails by name otherwise (no Unicode normalization tables)",
+   "The C target refuses the standard library cases by name (unbounded int, fixed-width conversions, float bit casts)",
+   "Library definitions whose bodies are case-bodies print as Tier 0 clauses, for lack of #names notes"
+  ]
+ }
+]
