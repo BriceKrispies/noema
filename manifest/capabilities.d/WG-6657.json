@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Ghidra P-code tail branches (WG-6657): an unconditional BRANCH whose ram target is the entry of another function in the export's entry set translates under the existing rule ghidra-pcode.flow as a tail call: in pass 1 (callable = all entries) it applies ghidra.fn:<target> to the state and returns the result with no continuation; in pass 2, a target in the translated set (okSet) is the same application, and a target outside it is the effect ghidra.call with RIP set to the target, returned directly in tail position and named effect:<target> like a CALL. A branch to any address that is not a function entry stays refused as branch-out-of-function:<target>.",
+  "status": "partial",
+  "modules": [
+   "GhidraPlugin.Translate"
+  ],
+  "limitations": [
+   "Only entry targets translate: a branch into the middle of another function stays refused (branch-out-of-function:<target>); on the pinned noema-self export this leaves mi_free, mi_ufree, __gmpn_rsh1add_nc and FUN_1404672cc refused, because none of their branch targets is an entry in the export (and two of them are reached by conditional branches).",
+   "Conditional branches out of a function are unchanged by this task and keep their existing behaviour.",
+   "The translation rules are tested by census and agreement against native execution, not proven; no theorem is exported for this rule.",
+   "No function on the pinned noema-self export becomes newly effect-free under this change: branches to entries were already reached through the shared jump path, and the four named refusals have no entry target."
+  ]
+ }
+]
