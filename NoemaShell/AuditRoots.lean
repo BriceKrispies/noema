@@ -55,6 +55,8 @@ import NynPlugin.FxDevRun
 import NynPlugin.FxDevSess
 import NynPlugin.FxDevProbe
 import Codegen.Spirv
+import Codegen.Kernel
+import Codegen.Rust
 import NynPlugin.SpirvKir
 import NynPlugin.SpirvPorts
 import NynPlugin.SpirvArena
