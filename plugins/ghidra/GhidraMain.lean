@@ -89,6 +89,7 @@ def main (args : List String) : IO UInt32 := do
     let lm := Noema.Pe.parseMap (← IO.FS.readFile mapPath)
     let symAt : Std.HashMap Nat String := lm.syms.foldl (fun m p => if m.contains p.2 then m else m.insert p.2 p.1) {}
     let entries : Std.HashSet Nat := d.funcs.foldl (fun s f => s.insert f.entry) {}
+    let allInsns : Std.HashSet Nat := d.funcs.foldl (fun s f => f.insns.foldl (fun s i => s.insert i.addr) s) {}
     -- pass 1: which functions translate (a call to a function not translated is the effect, so success does not
     -- depend on the others)
     let mut ok : Std.HashSet Nat := {}
@@ -111,14 +112,14 @@ def main (args : List String) : IO UInt32 := do
       | some e =>
         let key := (e.splitOn ":").headD e
         reasons := reasons.insert key ((reasons.getD key 0) + 1)
-        rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}"
+        rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData f e}"
       | none =>
         match translateFn entries ok d.userops d.sections d.sectionData f with
         | .ok (ds, _, rs) =>
           defs := ds ++ defs
           if isV then nValleyOk := nValleyOk + 1
-          rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\ttranslated\t{String.intercalate "," rs}"
-        | .error e => rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}"
+          rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\ttranslated\t{String.intercalate "," rs}\t-"
+        | .error e => rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData f e}"
     -- orphan blocks (`GPX3`, WG-6664): each block translated through `translateFn` as a Func-shaped record, keeping
     -- only its instruction definitions: the pseudo-entry alias `ghidra.fn:<start>` is dropped, because an orphan
     -- block claims no function entry. A block that refuses (for example a branch out of the block, which
@@ -140,7 +141,7 @@ def main (args : List String) : IO UInt32 := do
       if !typeChecks P p.2 then
         if untyped < 10 then IO.eprintln s!"UNTYPED {p.1}"
         untyped := untyped + 1
-    IO.FS.writeFile outPath ("entry\tsymbol\tinsns\tstatus\tdetail\n" ++ String.intercalate "\n" rows.toList ++ "\n")
+    IO.FS.writeFile outPath ("entry\tsymbol\tinsns\tstatus\tdetail\texplanation\n" ++ String.intercalate "\n" rows.toList ++ "\n")
     let rs := reasons.toList.toArray.qsort (fun a b => a.2 > b.2)
     IO.println s!"CENSUS functions={d.funcs.size} translated={ok.size} refused={d.funcs.size - ok.size} valley={nValley} valley-translated={nValleyOk} definitions={defs.length} untyped={untyped}"
     for (r, n) in rs do IO.println s!"REASON {r}\t{n}"
