@@ -54,7 +54,6 @@ abbrev DefId := Noema.DefId
 def san (s : String) : String :=
   String.ofList ((s.toList.take 12).map fun c => if c.isAlphanum then c else '_')
 
-def holePrefix : String := "hole"
 
 def intOpName : Noema.IntOp → String
   | .add => "add" | .sub => "sub" | .mul => "mul" | .addChecked => "addChecked" | .subChecked => "subChecked"
@@ -180,23 +179,15 @@ def walkE : Nat → Walk → KE → Walk
     | .prim p args => walkEs f (walkPrim w p) args
     | .ite c t e => walkE f (walkE f (walkE f w c) t) e
     | .perform op a => walkE f (w.add (if String.isPrefixOf "host." op then op else "host." ++ op)) a
-    | .fail t _ => walkTy 64 w t
+    | .fail t m =>
+      let w := walkTy 64 w t
+      if String.isPrefixOf "hole:" m then w.add "lowering.hole"
+      else if String.isPrefixOf "refused:" m then w.add "lowering.refused-body" else w
 def walkEs : Nat → Walk → List KE → Walk
   | 0, w, _ => w
   | _, w, [] => w
   | f + 1, w, e :: es => walkEs f (walkE f w e) es
 end
-
-/-- A definition is a hole when its body, under its function binders and `let`s, is a failure whose message
-begins with `hole` (the marker a construction in progress leaves where a goal is not yet filled). -/
-def isHoleBody : Nat → KE → Bool
-  | 0, _ => false
-  | f + 1, e =>
-    match e with
-    | .fn _ _ _ b => isHoleBody f b
-    | .letE _ b => isHoleBody f b
-    | .fail _ m => String.isPrefixOf holePrefix m
-    | _ => false
 
 /-- Visit the definitions reachable from the roots (at most `fuel` of them). -/
 def scanLoop : Nat → Noema.Program → List DefId → List DefId → List (String × List String) →
@@ -212,7 +203,6 @@ def scanLoop : Nat → Noema.Program → List DefId → List DefId → List (Str
         let w : Walk := { prog := P, site := d }
         let w := walkTy 64 w dd.ty
         let w := walkE 100000 w dd.body
-        let w := if isHoleBody 100000 dd.body then w.add "lowering.hole" else w
         scanLoop f P (rest ++ w.refs) (d :: done) (acc ++ [(d, w.ids)])
 
 /-- The result type of a root: the type of `main ()` for `main : unit -> τ`, else the root's own type. -/
@@ -351,7 +341,7 @@ def cty : Nat → KTy → M Ty
   | 0, _ => throw "type nesting too deep"
   | f + 1, t =>
     match t with
-    | .int => pure I128
+    | .int => pure .big
     | .bool => pure U8
     | .unit => pure U8
     | .str => pure .str
@@ -398,7 +388,12 @@ def ctorFields (n : String) (args : List KTy) (k : Nat) : M (List KTy) := do
 
 /-! ## 5. Small expression builders -/
 
-def kI (n : Int) : Ex := .int I128 (wrapInt 128 n)
+def kI (n : Int) : Ex := .bigOp .lit [.strLit (toString n)]
+def bLt (a b : Ex) : Ex := .bigOp .lt [a, b]
+def bLe (a b : Ex) : Ex := .bigOp .le [a, b]
+def bSub (a b : Ex) : Ex := .bigOp .sub [a, b]
+def bofU (e : Ex) : Ex := .bigOp .ofU [.conv U128 U64 e]
+def toU64 (e : Ex) : Ex := .conv U64 I128 (.bigOp .toS [e])
 def k8 (n : Nat) : Ex := .int U8 n
 def k64 (n : Nat) : Ex := .int U64 n
 def vx (x : String) : Ex := .var x
@@ -445,9 +440,6 @@ def newLocal (p : String) (t : Ty) : M String := do
 
 /-- End the run with the structured failure `msg` when `c` holds. -/
 def failIf (c : Ex) (msg : String) : M Unit := emit (.ite c [.fail (lit msg)] [])
-
-/-- Trap when `c` holds: a result the code model's integers cannot hold. -/
-def limitIf (c : Ex) : M Unit := emit (.trap c (k8 0))
 
 /-! ## 6. Literals -/
 
@@ -541,54 +533,38 @@ def ovfCond (w : Noema.IntWidth) (op : Noema.IntOp) (a b r : Ex) : Ex :=
     else .cmp .gt t b a
   | _ => k8 0
 
+/-- The reference's NaN policy for a float result `r` of `a op b` (Noema/Core/Num.lean): the first NaN operand,
+quieted; else the default NaN (negative, quiet, no payload) for an invalid operation; else the result. -/
+def nanFix (w : Noema.FloatWidth) (a b r : Ex) : Ex :=
+  let t := fty w
+  let bits := if w == .f32 then 32 else 64
+  let u := Ty.uint bits
+  let quiet : Nat := if w == .f32 then 0x400000 else 0x8000000000000
+  let dn : Nat := if w == .f32 then 0xFFC00000 else 0xFFF8000000000000
+  let q (x : Ex) : Ex := .bitcast t u (.bin .bor u (.bitcast u t x) (.int u quiet))
+  .select (.cmp .uno t a a) (q a)
+    (.select (.cmp .uno t b b) (q b) (.select (.cmp .uno t r r) (.floatBits bits dn) r))
+
 /-- Lower a primitive applied to atoms `xs` (types `ts`); the value, and its kernel type. -/
 def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   let a := xs.getD 0 (k8 0)
   let b := xs.getD 1 (k8 0)
   let c := xs.getD 2 (k8 0)
   match p with
-  -- unbounded integers (`int` is i128; a result beyond it is a trap)
-  | .intAdd => do
-    let r ← newLocal "t" I128
-    emit (.set r (.bin .add I128 a b))
-    limitIf (.cmp .lt I128 (.bin .band I128 (.bin .bxor I128 a (vx r)) (.bin .bxor I128 b (vx r))) (kI 0))
-    pure (vx r, .int)
-  | .intSub => do
-    let r ← newLocal "t" I128
-    emit (.set r (.bin .sub I128 a b))
-    limitIf (.cmp .lt I128 (.bin .band I128 (.bin .bxor I128 a b) (.bin .bxor I128 a (vx r))) (kI 0))
-    pure (vx r, .int)
-  | .intMul => do
-    let r ← newLocal "t" I128
-    emit (.set r (.bin .mul I128 a b))
-    emit (.ite (.cmp .ne I128 a (kI 0))
-      [.trap (bor8 (band8 (.cmp .eq I128 a (kI (-1))) (.cmp .eq I128 b (.int I128 (pow2 127))))
-                   (band8 (.cmp .ne I128 a (kI (-1))) (.cmp .ne I128 (.bin .div I128 (vx r) a) b))) (k8 0)] [])
-    pure (vx r, .int)
-  | .intNeg => do
-    limitIf (.cmp .eq I128 a (.int I128 (pow2 127)))
-    pure (.bin .sub I128 (kI 0) a, .int)
+  -- unbounded integers (`Ty.big`)
+  | .intAdd => pure (.bigOp .add [a, b], .int)
+  | .intSub => pure (.bigOp .sub [a, b], .int)
+  | .intMul => pure (.bigOp .mul [a, b], .int)
+  | .intNeg => pure (.bigOp .neg [a], .int)
   | .intDiv => do
-    failIf (.cmp .eq I128 b (kI 0)) "division by zero"
-    limitIf (band8 (.cmp .eq I128 a (.int I128 (pow2 127))) (.cmp .eq I128 b (kI (-1))))
-    let q ← newLocal "t" I128
-    let r ← newLocal "t" I128
-    emit (.set q (.bin .div I128 a b))
-    emit (.set r (.bin .rem I128 a b))
-    emit (.ite (.cmp .lt I128 (vx r) (kI 0))
-      [.ite (.cmp .gt I128 b (kI 0)) [.set q (.bin .sub I128 (vx q) (kI 1))] [.set q (.bin .add I128 (vx q) (kI 1))]] [])
-    pure (vx q, .int)
+    failIf (.bigOp .eq [b, kI 0]) "division by zero"
+    pure (.bigOp .ediv [a, b], .int)
   | .intMod => do
-    failIf (.cmp .eq I128 b (kI 0)) "division by zero"
-    limitIf (band8 (.cmp .eq I128 a (.int I128 (pow2 127))) (.cmp .eq I128 b (kI (-1))))
-    let r ← newLocal "t" I128
-    emit (.set r (.bin .rem I128 a b))
-    emit (.ite (.cmp .lt I128 (vx r) (kI 0))
-      [.ite (.cmp .gt I128 b (kI 0)) [.set r (.bin .add I128 (vx r) b)] [.set r (.bin .sub I128 (vx r) b)]] [])
-    pure (vx r, .int)
-  | .intLt => pure (.cmp .lt I128 a b, .bool)
-  | .intLe => pure (.cmp .le I128 a b, .bool)
-  | .intEq => pure (.cmp .eq I128 a b, .bool)
+    failIf (.bigOp .eq [b, kI 0]) "division by zero"
+    pure (.bigOp .emod [a, b], .int)
+  | .intLt => pure (.bigOp .lt [a, b], .bool)
+  | .intLe => pure (.bigOp .le [a, b], .bool)
+  | .intEq => pure (.bigOp .eq [a, b], .bool)
   | .boolNot => pure (.bin .bxor U8 a (k8 1), .bool)
   | .boolAnd => pure (band8 a b, .bool)
   | .boolOr => pure (bor8 a b, .bool)
@@ -597,24 +573,24 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .strAppend => pure (catE a b, .str)
   | .strEq => pure (.strOp .eq [a, b], .bool)
   | .strLt => pure (.strOp .lt [a, b], .bool)
-  | .strLen => pure (.conv I128 U64 (.strOp .len [a]), .int)
-  | .strByteLen => pure (.conv I128 U64 (.strOp .byteLen [a]), .int)
-  | .strOfInt => pure (.strOp .ofSint [a], .str)
+  | .strLen => pure (bofU (.strOp .len [a]), .int)
+  | .strByteLen => pure (bofU (.strOp .byteLen [a]), .int)
+  | .strOfInt => pure (.bigOp .dec [a], .str)
   | .strByteAt => do
-    let n ← newLocal "t" I128
-    emit (.set n (.conv I128 U64 (.strOp .byteLen [a])))
-    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "str.byteAt: index out of range"
-    pure (.strOp .byteAt [a, .conv U64 I128 b], .u8)
+    let n ← newLocal "t" .big
+    emit (.set n (bofU (.strOp .byteLen [a])))
+    failIf (bor8 (bLt b (kI 0)) (bLe (vx n) b)) "str.byteAt: index out of range"
+    pure (.strOp .byteAt [a, toU64 b], .u8)
   | .strSlice => do
-    let n ← newLocal "t" I128
-    emit (.set n (.conv I128 U64 (.strOp .byteLen [a])))
-    failIf (anyE [.cmp .lt I128 b (kI 0), .cmp .lt I128 c (kI 0), .cmp .gt I128 b (vx n),
-                  .cmp .gt I128 c (.bin .sub I128 (vx n) b)]) "str.slice: range out of bounds"
+    let n ← newLocal "t" .big
+    emit (.set n (bofU (.strOp .byteLen [a])))
+    failIf (anyE [bLt b (kI 0), bLt c (kI 0), bLt (vx n) b,
+                  bLt (bSub (vx n) b) c]) "str.slice: range out of bounds"
     let e ← newLocal "t" U64
-    emit (.set e (.conv U64 I128 (.bin .add I128 b c)))
-    failIf (bor8 (.cmp .eq U8 (.strOp .boundary [a, .conv U64 I128 b]) (k8 0))
+    emit (.set e (.bin .add U64 (toU64 b) (toU64 c)))
+    failIf (bor8 (.cmp .eq U8 (.strOp .boundary [a, toU64 b]) (k8 0))
                  (.cmp .eq U8 (.strOp .boundary [a, vx e]) (k8 0))) "str.slice: not on character boundaries"
-    pure (.strOp .slice [a, .conv U64 I128 b, .conv U64 I128 c], .str)
+    pure (.strOp .slice [a, toU64 b, toU64 c], .str)
   -- u64
   | .u64Add => pure (.bin .add U64 a b, .u64)
   | .u64Sub => pure (.bin .sub U64 a b, .u64)
@@ -635,9 +611,9 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .u64Lt => pure (.cmp .lt U64 a b, .bool)
   | .u64Eq => pure (.cmp .eq U64 a b, .bool)
   | .u64OfInt => do
-    failIf (bor8 (.cmp .lt I128 a (kI 0)) (.cmp .gt I128 a (kI (allOnes .u64)))) "u64 out of range"
-    pure (.conv U64 I128 a, .u64)
-  | .u64ToInt => pure (.conv I128 U64 a, .int)
+    failIf (bor8 (bLt a (kI 0)) (bLt (kI (allOnes .u64)) a)) "u64 out of range"
+    pure (toU64 a, .u64)
+  | .u64ToInt => pure (bofU a, .int)
   -- fixed-width integers
   | .iBin op w => do
     let t := wty w
@@ -690,14 +666,13 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .iOfInt w => do
     let t := wty w
     if w == .u128 then
-      failIf (.cmp .lt I128 a (kI 0)) "u128 out of range"
+      failIf (bLt a (kI 0)) "u128 out of range"
     else if w == .i128 then pure ()
     else
-      failIf (bor8 (.cmp .lt I128 a (kI (wMin w))) (.cmp .gt I128 a (kI (wMax w)))) (w.name ++ " out of range")
-    pure (.conv t I128 a, w.ty)
+      failIf (bor8 (bLt a (kI (wMin w))) (bLt (kI (wMax w)) a)) (w.name ++ " out of range")
+    pure (.conv t I128 (.bigOp .toS [a]), w.ty)
   | .iToInt w => do
-    if w == .u128 then limitIf (.cmp .ge U128 a (.int U128 (pow2 127)))
-    pure (.conv I128 (wty w) a, .int)
+    pure (if w.signed then .bigOp .ofS [.conv I128 (wty w) a] else .bigOp .ofU [.conv U128 (wty w) a], .int)
   -- characters (Unicode scalar values, held as u32)
   | .charOfU32 => do
     let u32 := Ty.uint 32
@@ -710,10 +685,10 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .fBin op w => do
     let t := fty w
     match op with
-    | .add => pure (.bin .add t a b, w.ty)
-    | .sub => pure (.bin .sub t a b, w.ty)
-    | .mul => pure (.bin .mul t a b, w.ty)
-    | .div => pure (.bin .div t a b, w.ty)
+    | .add => pure (nanFix w a b (.bin .add t a b), w.ty)
+    | .sub => pure (nanFix w a b (.bin .sub t a b), w.ty)
+    | .mul => pure (nanFix w a b (.bin .mul t a b), w.ty)
+    | .div => pure (nanFix w a b (.bin .div t a b), w.ty)
     | .min => pure (.select (.cmp .lt t a b) a b, w.ty)
     | .max => pure (.select (.cmp .gt t a b) a b, w.ty)
   | .fUn op w => do
@@ -724,67 +699,77 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
     match op with
     | .neg => pure (.bitcast t u (.bin .bxor u (.bitcast u t a) sign), w.ty)
     | .abs => pure (.bitcast t u (.bin .band u (.bitcast u t a) (.int u (pow2 (bits - 1) - 1))), w.ty)
-    | .sqrt => pure (.sqrt t a, w.ty)
+    | .sqrt => pure (nanFix w a a (.sqrt t a), w.ty)
   | .fCmp op w => pure (.cmp (cmpOf op) (fty w) a b, .bool)
   | .fUno w => pure (.cmp .uno (fty w) a b, .bool)
-  | .fExt => pure (.conv (.float 64) (.float 32) a, .f64)
-  | .fTrunc => pure (.conv (.float 32) (.float 64) a, .f32)
-  | .fOfInt w => pure (.conv (fty w) I128 a, w.ty)
+  | .fExt => do
+    let u32 := Ty.uint 32
+    let x : Ex := .conv U64 u32 (.bitcast u32 (.float 32) a)
+    let sign : Ex := .bin .shl U64 (.bin .band U64 x (.int U64 0x80000000)) (.int U64 32)
+    let frac : Ex := .bin .shl U64 (.bin .band U64 x (.int U64 0x7FFFFF)) (.int U64 29)
+    let nan : Ex := .bin .bor U64 (.bin .bor U64 sign frac) (.int U64 0x7FF8000000000000)
+    pure (.select (.cmp .uno (.float 32) a a) (.bitcast (.float 64) U64 nan) (.conv (.float 64) (.float 32) a), .f64)
+  | .fTrunc => do
+    let u32 := Ty.uint 32
+    let x : Ex := .bitcast U64 (.float 64) a
+    let sign : Ex := .bin .band u32 (.conv u32 U64 (.bin .shr U64 x (.int U64 32))) (.int u32 0x80000000)
+    let frac : Ex := .conv u32 U64 (.bin .shr U64 (.bin .band U64 x (.int U64 0xFFFFFFFFFFFFF)) (.int U64 29))
+    let nan : Ex := .bin .bor u32 (.bin .bor u32 sign frac) (.int u32 0x7FC00000)
+    pure (.select (.cmp .uno (.float 64) a a) (.bitcast (.float 32) u32 nan) (.conv (.float 32) (.float 64) a), .f32)
+  | .fOfInt w => pure (.bigOp (if w == .f32 then .toF32 else .toF64) [a], w.ty)
   | .fToInt w => do
     let t := fty w
     let bits := if w == .f32 then 32 else 64
     let infB : Nat := if w == .f32 then 0x7F800000 else 0x7FF0000000000000
-    let two127 : Nat := if w == .f32 then 0x7F000000 else 0x47E0000000000000
     failIf (.cmp .uno t a a) "float to int: NaN"
     failIf (bor8 (.cmp .eq t a (.floatBits bits infB)) (.cmp .eq t a (.floatBits bits (infB + pow2 (bits - 1)))))
       "float to int: infinity"
-    limitIf (bor8 (.cmp .ge t a (.floatBits bits two127)) (.cmp .lt t a (.floatBits bits (two127 + pow2 (bits - 1)))))
-    pure (.sat I128 t a, .int)
+    pure (.bigOp .ofFloat [if w == .f32 then .conv (.float 64) (.float 32) a else a], .int)
   | .fToIntSat w d => pure (.sat (wty d) (fty w) a, d.ty)
   | .fToBits w => pure (.bitcast (wty (if w == .f32 then .u32 else .u64)) (fty w) a, if w == .f32 then .u32 else .u64)
   | .fOfBits w => pure (.bitcast (fty w) (wty (if w == .f32 then .u32 else .u64)) a, w.ty)
   | .fFma _ => throw "fused multiply-add"
   -- arrays
   | .arrEmpty t => do pure (.mkArr (← ctyM t) [], .array t)
-  | .arrLen _ => pure (.conv I128 U64 (.arrLen a), .int)
+  | .arrLen _ => pure (bofU (.arrLen a), .int)
   | .arrPush t => pure (.arrPush (← ctyM t) a b, .array t)
   | .arrGet t => do
-    let n ← newLocal "t" I128
-    emit (.set n (.conv I128 U64 (.arrLen a)))
-    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "array: out of bounds"
-    pure (.arrGet (← ctyM t) a (.conv U64 I128 b), t)
+    let n ← newLocal "t" .big
+    emit (.set n (bofU (.arrLen a)))
+    failIf (bor8 (bLt b (kI 0)) (bLe (vx n) b)) "array: out of bounds"
+    pure (.arrGet (← ctyM t) a (toU64 b), t)
   | .arrSet t => do
-    let n ← newLocal "t" I128
-    emit (.set n (.conv I128 U64 (.arrLen a)))
-    failIf (bor8 (.cmp .lt I128 b (kI 0)) (.cmp .ge I128 b (vx n))) "array: out of bounds"
-    pure (.arrSet (← ctyM t) a (.conv U64 I128 b) c, .array t)
+    let n ← newLocal "t" .big
+    emit (.set n (bofU (.arrLen a)))
+    failIf (bor8 (bLt b (kI 0)) (bLe (vx n) b)) "array: out of bounds"
+    pure (.arrSet (← ctyM t) a (toU64 b) c, .array t)
   | .arrMake t => do
     let ct ← ctyM t
-    failIf (.cmp .lt I128 a (kI 0)) "array: negative length"
+    failIf (bLt a (kI 0)) "array: negative length"
     let r ← newLocal "t" (.array ct)
     let i ← newLocal "t" U64
     let n ← newLocal "t" U64
     emit (.set r (.mkArr ct []))
     emit (.set i (k64 0))
-    emit (.set n (.conv U64 I128 a))
+    emit (.set n (toU64 a))
     let l ← fresh "L"
     emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
                    .set r (.arrPush ct (vx r) b), .set i (.bin .add U64 (vx i) (k64 1))])
     pure (vx r, .array t)
   | .arrSlice t => do
     let ct ← ctyM t
-    let n ← newLocal "t" I128
-    emit (.set n (.conv I128 U64 (.arrLen a)))
-    failIf (anyE [.cmp .lt I128 b (kI 0), .cmp .lt I128 c (kI 0), .cmp .gt I128 b (vx n),
-                  .cmp .gt I128 c (.bin .sub I128 (vx n) b)]) "array: out of bounds"
+    let n ← newLocal "t" .big
+    emit (.set n (bofU (.arrLen a)))
+    failIf (anyE [bLt b (kI 0), bLt c (kI 0), bLt (vx n) b,
+                  bLt (bSub (vx n) b) c]) "array: out of bounds"
     let r ← newLocal "t" (.array ct)
     let i ← newLocal "t" U64
     let off ← newLocal "t" U64
     let cnt ← newLocal "t" U64
     emit (.set r (.mkArr ct []))
     emit (.set i (k64 0))
-    emit (.set off (.conv U64 I128 b))
-    emit (.set cnt (.conv U64 I128 c))
+    emit (.set off (toU64 b))
+    emit (.set cnt (toU64 c))
     let l ← fresh "L"
     emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx cnt)) [.brk l] [],
                    .set r (.arrPush ct (vx r) (.arrGet ct a (.bin .add U64 (vx off) (vx i)))),
@@ -1038,7 +1023,7 @@ def lowerShow (t : KTy) (name : String) : M Unit := do
   let wrap (tag : String) (v : Ex) : Ex := catAll [lit ("{" ++ q tag ++ ":"), v, lit "}"]
   let ((), fs) ← withFn (do
     match t with
-    | .int => emit (.ret (wrap "int" (.strOp .ofSint [a])))
+    | .int => emit (.ret (wrap "int" (.bigOp .dec [a])))
     | .bool => emit (.ret (.select a (lit "{\"bool\":true}") (lit "{\"bool\":false}")))
     | .unit => emit (.ret (lit "{\"unit\":null}"))
     | .str => emit (.ret (wrap "str" (.strOp .quote [a])))

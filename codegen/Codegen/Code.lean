@@ -57,6 +57,8 @@ inductive Ty where
   | array : Ty → Ty
   /-- Text (WG-6697): a sequence of Unicode scalar values, held as UTF-8; immutable, no address, no layout. -/
   | str : Ty
+  /-- The unbounded integer of the kernel (WG-6697), see `BigOp`. -/
+  | big : Ty
   /-- A closure (WG-6697): a function value that carries captured values, built by `mkClo` and called by
   `callClo`; parameter types and result.  Unlike `fn` it is not a code address. -/
   | clo : List Ty → Ty → Ty
@@ -73,6 +75,13 @@ inside and both ends are boundaries); `ofSint e` and `ofUint e` are the decimal 
 `quote a` is the JSON string literal of `a` (quotes, backslash, newline, return, tab, other controls as `\u00XX`). -/
 inductive StrOp where
   | cat | eq | lt | len | byteLen | byteAt | boundary | slice | ofSint | ofUint | quote
+
+/-- Operations on `Ty.big` values.  `lit s` is the integer of the decimal text `s`; `add sub mul neg`; `ediv` and `emod`
+are Euclidean (the remainder is never negative; a zero divisor is the caller's check); `lt le eq` give a `uint 8`;
+`ofS` and `ofU` embed a `sint 128` / `uint 128`; `toS` is the low 128 bits as a `sint 128` (exact when the value fits);
+`dec` is the decimal text; `ofFloat` truncates a finite `float 64` toward zero; `toF32` and `toF64` round to nearest even. -/
+inductive BigOp where
+  | lit | add | sub | mul | neg | ediv | emod | lt | le | eq | ofS | ofU | toS | dec | ofFloat | toF32 | toF64
 
 inductive CmpOp where
   | eq | ne | lt | le | gt | ge | ord | uno
@@ -124,6 +133,8 @@ inductive Ex where
   | strLit : String → Ex
   /-- An operation on text (WG-6697), see `StrOp`. -/
   | strOp : StrOp → List Ex → Ex
+  /-- An operation on unbounded integers (WG-6697), see `BigOp`. -/
+  | bigOp : BigOp → List Ex → Ex
   /-- `recUpd name base fields` (WG-6697): the record `base` of the aggregate `name` with the named fields
   replaced; the other fields keep `base`'s values and `base` itself is unchanged. -/
   | recUpd : String → Ex → List (String × Ex) → Ex
@@ -213,6 +224,7 @@ def Ty.bits : Ty → Nat
   | .sum _ => 0
   | .array _ => 0
   | .str => 0
+  | .big => 0
   | .clo _ _ => 0
 
 /-- `2^n`, by repeated doubling (the subset has no `Nat.pow` primitive). -/

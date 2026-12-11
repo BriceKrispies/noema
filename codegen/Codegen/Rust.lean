@@ -106,6 +106,7 @@ def isCopyTy : Ty → Bool
   | .sum _ => false
   | .array _ => false
   | .str => false
+  | .big => false
   | .clo _ _ => false
 
 mutual
@@ -120,6 +121,7 @@ def tyS : Ty → String
   | .sum n => ident n
   | .array t => String.append "Arc<Vec<" (String.append (tyS t) ">>")
   | .str => "Arc<str>"
+  | .big => "Big"
   | .clo ps r => String.append "Arc<dyn Fn(" (String.append (tysS ps) (String.append ") -> " (String.append (tyS r) ">")))
 def tysS : List Ty → String
   | [] => ""
@@ -186,6 +188,7 @@ def zeroOpt (env : Env) : Nat → Ty → Option Text
                    (match zs with | [] => Text.nil | _ :: _ => j [s "(", commaSep zs, s ")"]), s ") }"])
   | _ + 1, .array _ => some (s "Arc::new(Vec::new())")
   | _ + 1, .str => some (s "Arc::<str>::from(\"\")")
+  | _ + 1, .big => some (s "Big::default()")
   | _ + 1, .clo ps r =>
       some (j [s "(Arc::new(|", s (fnParams 0 ps), s "| -> ", s (tyS r), s " { __nm_trap() }) as ", s (tyS (.clo ps r)), s ")"])
 
@@ -224,6 +227,7 @@ def isFloat : Ty → Bool
   | .sum _ => false
   | .array _ => false
   | .str => false
+  | .big => false
   | .clo _ _ => false
 
 def binSym : BinOp → String
@@ -266,6 +270,7 @@ def intLit (ty : Ty) (v : Nat) : Text :=
   | .sum _ => s "ECG_REFUSED_INT"
   | .array _ => s "ECG_REFUSED_INT"
   | .str => s "ECG_REFUSED_INT"
+  | .big => s "ECG_REFUSED_INT"
   | .clo _ _ => s "ECG_REFUSED_INT"
 
 def bitcastText (to fr : Ty) (a : Text) : Text :=
@@ -324,6 +329,15 @@ def strOpText (op : StrOp) (ts : List Text) : Text :=
   | .ofSint => j [s "__nm_sofs(", argAt ts 0, s ")"]
   | .ofUint => j [s "__nm_sofu(", argAt ts 0, s ")"]
   | .quote => j [s "__nm_squote(", strRef (argAt ts 0), s ")"]
+
+def bigOpText (op : BigOp) (ts : List Text) : Text :=
+  let call (f : String) : Text := j [s f, s "(", commaSep ts, s ")"]
+  match op with
+  | .lit => j [s "__nm_blit(", strRef (argAt ts 0), s ")"]
+  | .add => call "__nm_badd" | .sub => call "__nm_bsub" | .mul => call "__nm_bmul" | .neg => call "__nm_bneg"
+  | .ediv => call "__nm_bediv" | .emod => call "__nm_bemod" | .lt => call "__nm_blt" | .le => call "__nm_ble"
+  | .eq => call "__nm_beq" | .ofS => call "__nm_bofs" | .ofU => call "__nm_bofu" | .toS => call "__nm_btos"
+  | .dec => call "__nm_bdec" | .ofFloat => call "__nm_boff" | .toF32 => call "__nm_btof32" | .toF64 => call "__nm_btof64"
 
 /-- `let __c0 = ..; let __c1 = ..;` for the captured values. -/
 def capLets : Nat → List Text → Text
@@ -396,7 +410,8 @@ def ex (c : Fc) : Ex → Text
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; Arc::make_mut(&mut __t).push(__v); __t }"]
   | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
   | .strOp op args => strOpText op (exTexts c args)
-  | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s ".., ", ex c b, s " }"]
+  | .bigOp op args => bigOpText op (exTexts c args)
+  | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s "..", ex c b, s " }"]
   | .mkClo t fn caps => mkCloText t fn (exTexts c caps)
   | .callClo _ fv args => j [s "(&*(", ex c fv, s "))(", exList c args, s ")"]
 def exList (c : Fc) : List Ex → Text
@@ -436,7 +451,7 @@ def isVarNamed (x : String) : Ex → Bool
   | .select _ _ _ => false | .funcRef _ => false | .callInd _ _ _ => false | .mkAgg _ _ => false
   | .field _ _ => false | .mkSum _ _ _ => false | .mkArr _ _ => false | .arrLen _ => false
   | .arrGet _ _ _ => false | .arrSet _ _ _ _ => false | .arrPush _ _ _ => false
-  | .strLit _ => false | .strOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
+  | .strLit _ => false | .strOp _ _ => false | .bigOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
   | .callClo _ _ _ => false
 
 /-- `x = arrSet x i v` and `x = arrPush x v` update the array in place (the array is copied only if it is shared). -/
@@ -639,6 +654,32 @@ fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<str> { let o = __nm_ix(o); let n 
 fn __nm_sofs(x: i128) -> Arc<str> { Arc::from(x.to_string()) }
 fn __nm_sofu(x: u128) -> Arc<str> { Arc::from(x.to_string()) }
 fn __nm_squote(a: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::from(t) }
+#[derive(Clone, Default, PartialEq, Eq)]
+struct Big { neg: bool, mag: Vec<u32> }
+fn __nm_bnorm(mut b: Big) -> Big { while b.mag.last() == Some(&0) { b.mag.pop(); } if b.mag.is_empty() { b.neg = false; } b }
+fn __nm_mcmp(a: &[u32], b: &[u32]) -> std::cmp::Ordering { if a.len() != b.len() { return a.len().cmp(&b.len()); } for i in (0..a.len()).rev() { if a[i] != b[i] { return a[i].cmp(&b[i]); } } std::cmp::Ordering::Equal }
+fn __nm_madd(a: &[u32], b: &[u32]) -> Vec<u32> { let n = a.len().max(b.len()); let mut r = Vec::with_capacity(n + 1); let mut c = 0u64; for i in 0..n { let s = c + *a.get(i).unwrap_or(&0) as u64 + *b.get(i).unwrap_or(&0) as u64; r.push(s as u32); c = s >> 32; } if c > 0 { r.push(c as u32); } r }
+fn __nm_msub(a: &[u32], b: &[u32]) -> Vec<u32> { let mut r = Vec::with_capacity(a.len()); let mut br = 0i64; for i in 0..a.len() { let mut d = a[i] as i64 - br - *b.get(i).unwrap_or(&0) as i64; if d < 0 { d += 1i64 << 32; br = 1; } else { br = 0; } r.push(d as u32); } while r.last() == Some(&0) { r.pop(); } r }
+fn __nm_mmul(a: &[u32], b: &[u32]) -> Vec<u32> { if a.is_empty() || b.is_empty() { return Vec::new(); } let mut r = vec![0u32; a.len() + b.len()]; for i in 0..a.len() { let mut c = 0u64; for j in 0..b.len() { let t = r[i + j] as u64 + a[i] as u64 * b[j] as u64 + c; r[i + j] = t as u32; c = t >> 32; } r[i + b.len()] = c as u32; } while r.last() == Some(&0) { r.pop(); } r }
+fn __nm_mdivmod(a: &[u32], d: &[u32]) -> (Vec<u32>, Vec<u32>) { let mut q = vec![0u32; a.len()]; let mut r: Vec<u32> = Vec::new(); for i in (0..a.len() * 32).rev() { let mut c = (a[i / 32] >> (i % 32)) & 1; for w in r.iter_mut() { let nc = *w >> 31; *w = (*w << 1) | c; c = nc; } if c > 0 { r.push(c); } if __nm_mcmp(&r, d) != std::cmp::Ordering::Less { r = __nm_msub(&r, d); q[i / 32] |= 1u32 << (i % 32); } } while q.last() == Some(&0) { q.pop(); } (q, r) }
+fn __nm_blit(s: &str) -> Big { let (neg, d) = match s.strip_prefix('-') { Some(t) => (true, t), None => (false, s) }; let mut m: Vec<u32> = Vec::new(); for ch in d.bytes() { let mut c = (ch - b'0') as u64; for w in m.iter_mut() { let t = *w as u64 * 10 + c; *w = t as u32; c = t >> 32; } if c > 0 { m.push(c as u32); } } __nm_bnorm(Big { neg, mag: m }) }
+fn __nm_bofu(x: u128) -> Big { __nm_bnorm(Big { neg: false, mag: vec![x as u32, (x >> 32) as u32, (x >> 64) as u32, (x >> 96) as u32] }) }
+fn __nm_bofs(x: i128) -> Big { let mut b = __nm_bofu(x.unsigned_abs()); b.neg = x < 0 && !b.mag.is_empty(); b }
+fn __nm_btos(b: Big) -> i128 { let mut m: u128 = 0; for (i, w) in b.mag.iter().take(4).enumerate() { m |= (*w as u128) << (32 * i); } if b.neg { (m as i128).wrapping_neg() } else { m as i128 } }
+fn __nm_bneg(a: Big) -> Big { let n = !a.neg && !a.mag.is_empty(); Big { neg: n, mag: a.mag } }
+fn __nm_badd(a: Big, b: Big) -> Big { if a.neg == b.neg { return __nm_bnorm(Big { neg: a.neg, mag: __nm_madd(&a.mag, &b.mag) }); } match __nm_mcmp(&a.mag, &b.mag) { std::cmp::Ordering::Equal => Big::default(), std::cmp::Ordering::Greater => __nm_bnorm(Big { neg: a.neg, mag: __nm_msub(&a.mag, &b.mag) }), std::cmp::Ordering::Less => __nm_bnorm(Big { neg: b.neg, mag: __nm_msub(&b.mag, &a.mag) }) } }
+fn __nm_bsub(a: Big, b: Big) -> Big { __nm_badd(a, __nm_bneg(b)) }
+fn __nm_bmul(a: Big, b: Big) -> Big { __nm_bnorm(Big { neg: a.neg != b.neg, mag: __nm_mmul(&a.mag, &b.mag) }) }
+fn __nm_bdm(a: &Big, b: &Big) -> (Big, Big) { let (qm, rm) = __nm_mdivmod(&a.mag, &b.mag); if !a.neg { return (__nm_bnorm(Big { neg: b.neg, mag: qm }), __nm_bnorm(Big { neg: false, mag: rm })); } if rm.is_empty() { return (__nm_bnorm(Big { neg: !b.neg, mag: qm }), Big::default()); } let q1 = __nm_madd(&qm, &[1]); (__nm_bnorm(Big { neg: !b.neg, mag: q1 }), __nm_bnorm(Big { neg: false, mag: __nm_msub(&b.mag, &rm) })) }
+fn __nm_bediv(a: Big, b: Big) -> Big { __nm_bdm(&a, &b).0 }
+fn __nm_bemod(a: Big, b: Big) -> Big { __nm_bdm(&a, &b).1 }
+fn __nm_blt(a: Big, b: Big) -> u8 { (if a.neg != b.neg { a.neg } else { let o = __nm_mcmp(&a.mag, &b.mag); if a.neg { o == std::cmp::Ordering::Greater } else { o == std::cmp::Ordering::Less } }) as u8 }
+fn __nm_beq(a: Big, b: Big) -> u8 { (a == b) as u8 }
+fn __nm_ble(a: Big, b: Big) -> u8 { __nm_blt(a.clone(), b.clone()) | __nm_beq(a, b) }
+fn __nm_bdec(a: Big) -> Arc<str> { if a.mag.is_empty() { return Arc::from("0"); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::from(s) }
+fn __nm_boff(x: f64) -> Big { let bits = x.to_bits(); let e = ((bits >> 52) & 0x7ff) as i64; let f = bits & ((1u64 << 52) - 1); let (m, ex) = if e == 0 { (f, -1074i64) } else { (f | (1u64 << 52), e - 1075) }; let neg = (bits >> 63) != 0; if ex >= 0 { let mut mag = vec![m as u32, (m >> 32) as u32]; let mut sh = ex as usize; while sh >= 32 { mag.insert(0, 0); sh -= 32; } if sh > 0 { let mut c = 0u32; for w in mag.iter_mut() { let nc = *w >> (32 - sh); *w = (*w << sh) | c; c = nc; } if c > 0 { mag.push(c); } } __nm_bnorm(Big { neg, mag }) } else { let sh = (-ex) as u32; let v = if sh >= 64 { 0 } else { m >> sh }; __nm_bnorm(Big { neg, mag: vec![v as u32, (v >> 32) as u32] }) } }
+fn __nm_btof64(a: Big) -> f64 { __nm_bdec(a).parse::<f64>().unwrap() }
+fn __nm_btof32(a: Big) -> f32 { __nm_bdec(a).parse::<f32>().unwrap() }
 fn __nm_fail(m: &str) -> ! { use std::io::Write; let q = __nm_squote(m); let mut o = std::io::stdout(); let _ = write!(o, "\n{{\"outcome\":\"failed\",\"message\":{}}}\n", q); let _ = o.flush(); std::process::exit(10) }
 
 "#
@@ -714,7 +755,7 @@ def supports : List (String × Support) :=
     ("ty.float.*", .refused "Rust has stable binary32 and binary64 only (f16 and f128 are unstable)"),
     ("ty.ptr", .refused memoryWhy),
     ("ty.void", .native), ("ty.agg", .native), ("ty.fn", .native), ("ty.sum", .native), ("ty.array", .native),
-    ("ty.str", .shim "Arc<str>"), ("ty.clo", .shim "Arc<dyn Fn>"),
+    ("ty.str", .shim "Arc<str>"), ("ty.big", .shim "Big (sign and u32 limbs, in the prelude)"), ("ty.clo", .shim "Arc<dyn Fn>"),
     ("ex.var", .native), ("ex.int", .native), ("ex.floatBits", .shim "f32/f64::from_bits"),
     ("ex.bin.add", .shim "wrapping_add"), ("ex.bin.sub", .shim "wrapping_sub"), ("ex.bin.mul", .shim "wrapping_mul"),
     ("ex.bin.shl", .shim "wrapping_shl"), ("ex.bin.shr", .shim "wrapping_shr"),
@@ -735,6 +776,12 @@ def supports : List (String × Support) :=
     ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
     ("ex.strOp.slice", .shim "__nm_sslice"), ("ex.strOp.ofSint", .shim "__nm_sofs"),
     ("ex.strOp.ofUint", .shim "__nm_sofu"), ("ex.strOp.quote", .shim "__nm_squote"),
+    ("ex.bigOp.lit", .shim "__nm_blit"), ("ex.bigOp.add", .shim "__nm_badd"), ("ex.bigOp.sub", .shim "__nm_bsub"),
+    ("ex.bigOp.mul", .shim "__nm_bmul"), ("ex.bigOp.neg", .shim "__nm_bneg"), ("ex.bigOp.ediv", .shim "__nm_bediv"),
+    ("ex.bigOp.emod", .shim "__nm_bemod"), ("ex.bigOp.lt", .shim "__nm_blt"), ("ex.bigOp.le", .shim "__nm_ble"),
+    ("ex.bigOp.eq", .shim "__nm_beq"), ("ex.bigOp.ofS", .shim "__nm_bofs"), ("ex.bigOp.ofU", .shim "__nm_bofu"),
+    ("ex.bigOp.toS", .shim "__nm_btos"), ("ex.bigOp.dec", .shim "__nm_bdec"), ("ex.bigOp.ofFloat", .shim "__nm_boff"),
+    ("ex.bigOp.toF32", .shim "__nm_btof32"), ("ex.bigOp.toF64", .shim "__nm_btof64"),
     ("ex.recUpd", .native), ("ex.mkClo", .shim "move closure over cloned captures"), ("ex.callClo", .native),
     ("st.set", .native), ("st.eval", .native), ("st.store", .refused memoryWhy),
     ("st.copyBytes", .refused memoryWhy), ("st.zeroBytes", .refused memoryWhy), ("st.trap", .shim "__nm_trap"),
