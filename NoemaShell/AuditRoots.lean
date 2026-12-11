@@ -9,6 +9,7 @@ import Codegen.Code
 import Codegen.C
 import Codegen.Tail
 import Codegen.Target
+import Codegen.Rust
 import Codegen.Text
 import Codegen.Backend.Ir
 import Codegen.Backend.Lower
