@@ -636,6 +636,10 @@ def declaresType (t : Tree) (names : List String) : Bool :=
 /-- The verdict of an alias (an import or export specifier, a namespace import or export, a default import): the binding
 it resolves to (`JsModules.resolveAlias`) is linked, or it is refused by its module refusal name. -/
 def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
+  -- an import clause with no default binding (`import { a }`, `import * as n`) binds nothing itself: its specifiers do
+  if a.kind == "ImportClause" && !(t.children a.id).any (·.kind == "Identifier") then
+    if (declOf t a).any (fun d => textStarts t d "import type") then { cls := .erased } else { cls := .translated }
+  else
   match JsModules.resolveAlias t (t.nodes.size + 1) a with
   | .decl _ => { cls := .translated }
   | .ns _ => { cls := .translated }

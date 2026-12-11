@@ -80,3 +80,40 @@ export function skipArgs(n: number, absent: boolean, start: number): number {
   b?.add(c++);
   return c;
 }
+
+// chains in the positions an expression can take
+export function inCondition(o: { a?: number } | undefined): number {
+  if (o?.a) {
+    return 1;
+  }
+  return 2;
+}
+
+export function inCallback(xs: ({ n: number } | undefined)[]): number {
+  return xs.map((x) => x?.n ?? -1).reduce((a, b) => a + b, 0);
+}
+
+export function inLoop(xs: ({ n: number } | undefined)[]): number {
+  let s = 0;
+  for (const x of xs) {
+    s += x?.n ?? 100;
+  }
+  return s;
+}
+
+export function inTemplate(o: { a?: number } | undefined): string {
+  return `v=${o?.a}`;
+}
+
+export function withNullish(o: { a?: { b: number } }): number {
+  return o.a?.b ?? 7;
+}
+
+export function strictUndefined(o: { a?: { b: number } }): boolean {
+  return o.a?.b === undefined;
+}
+
+type Deep = { d: { e: { n: number } } };
+export function deepNonNull(o: Deep | undefined): number | undefined {
+  return o?.d.e.n;
+}

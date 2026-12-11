@@ -925,6 +925,26 @@ def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<"
 
+/-- The function a tag names: an identifier under type-only wrappers and parentheses, or the member of a namespace
+(`N.tag`, `import * as N`) that is the declaration of the tag. Anything else is a value computed at run time. -/
+def tagTarget (c : Ctx) (env : Env) (tag : NodeRec) : NodeRec :=
+  let g := castFreeF 64 c.t tag
+  if g.kind == "PropertyAccessExpression" then
+    match c.t.children g.id with
+    | [o, m] =>
+      if m.kind == "Identifier" && (isNamespaceRef c env o ||
+          (o.kind == "Identifier" && (lookupVar env o.sym).isNone && ((declOf c o).map (·.kind == "ModuleDeclaration")).getD false))
+      then m else g
+    | _ => g
+  else g
+
+/-- The checker's type of the receiver is `string`: a method of the built-in string applies, whatever the receiver's effects. -/
+def recvIsString (c : Ctx) (o : NodeRec) : Bool :=
+  let o := castFreeF 64 c.t o
+  match c.t.typeOf? o with
+  | none => false
+  | some ty => unitsStr ty.text == "string"
+
 /-- The ambient `Symbol` (not shadowed by a local). -/
 def isSymbolIdent (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   n.kind == "Identifier" && n.sym != 0 && (lookupVar env n.sym).isNone && isAmbient c.t n && c.t.symName n.sym == "Symbol"
@@ -2408,7 +2428,8 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr �
   | fuel + 1 => do
         let t := c.t
         match valueKids t n.id with
-        | [tag, tpl] =>
+        | [tag0, tpl] =>
+          let tag := tagTarget c env tag0
           if isStringRawTag t env tag then rawTemplate fuel c env tpl n
           else if c.heap then refuse "js.refused.tagged-template-heap" n.id
           else if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
@@ -3067,6 +3088,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "isSafeInteger", [a] =>
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isSafeIntegerV" (toVal ae ash)) .bool
+          | "isNaN", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isNaNV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
         else if ambientName == "Date" then
           -- `Date.parse(text)` (the ISO forms, D20) and `Date.UTC(...)` (ECMA-262 21.4.3); `Date.now()` reads the host clock
@@ -3339,7 +3363,8 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
   | fuel + 1 => do
         let t := c.t
         match valueKids t n.id with
-        | [tag, tpl] =>
+        | [tag0, tpl] =>
+          let tag := tagTarget c env tag0
           if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
           else
             match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
@@ -4223,13 +4248,13 @@ def exprStmtPlain (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : 
           -- `x.push(a, ...)`
           match valueKids t e.id with
           | callee :: args =>
-            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.nameOf m == "push" | _ => false)
+            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => m.kind == "Identifier" && t.nameOf m == "push" && !recvClassObj c o | _ => false)
             if callee.kind == "SuperKeyword" then superCallStmt fuel c env e args k
             else if c.heap && isPush then
               match t.children callee.id with
               | [o, _] => pushStmt fuel c env e o args k
               | _ => refuse "js.refused.nested-mutation" e.id
-            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.nameOf m == "push" | _ => false) then
+            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => t.nameOf m == "push" && !recvClassObj c o | _ => false) then
               match t.children callee.id with
               | [o, _] =>
                 match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
@@ -5571,6 +5596,22 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
                         let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                         finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
+                  else if builtinMethodNames.contains key && recvIsString c o then
+                    -- a built-in string method on a receiver or arguments with effects: the operands are evaluated in order, then
+                    -- the method is applied as `expr` applies it over the operands already bound
+                    effList fuel c env ((o :: args).map fun a => (a, preSlot a.id)) fun envA => do
+                      let rr ← exprTop fuel c envA n.id
+                      if rr.heapRes then
+                        checkThenRes c envA rr.e n.id fun envB => do
+                          let body ← k ((dest, Sh.val) :: envB)
+                          return .letE (.var 0) body
+                      else if rr.needsCheck then
+                        checkThen c envA (toVal rr.e rr.sh) n.id fun envB => do
+                          let body ← k ((dest, Sh.val) :: envB)
+                          return .letE (.var 0) body
+                      else do
+                        let body ← k ((dest, Sh.val) :: envA)
+                        return .letE (toVal rr.e rr.sh) body
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
                   else if !c.cls.hasMember .method key then refuse "js.refused.effect-position" n.id
                   else

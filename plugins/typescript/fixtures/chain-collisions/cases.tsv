@@ -47,8 +47,37 @@ c45	src/members.ts:staticMethodSameName
 c46	src/members.ts:instanceFieldSameName
 c47	src/members.ts:fieldOverMethod
 c48	src/members.ts:accessorInherited
-c49	src/use.ts:viaBarrel	num:0000000000000000
-c50	src/use.ts:viaNs	num:0000000000000000
-c51	src/use.ts:viaBarrel	num:4014000000000000
-c52	src/use.ts:viaNs	num:4014000000000000
-c53	src/use.ts:typeOnly	rec:{0077=num:4010000000000000}
+c49	src/chain.ts:inCondition	undef
+c50	src/chain.ts:inTemplate	undef
+c51	src/chain.ts:inCondition	rec:{}
+c52	src/chain.ts:inTemplate	rec:{}
+c53	src/chain.ts:inCondition	rec:{0061=num:0000000000000000}
+c54	src/chain.ts:inTemplate	rec:{0061=num:0000000000000000}
+c55	src/chain.ts:inCondition	rec:{0061=num:4008000000000000}
+c56	src/chain.ts:inTemplate	rec:{0061=num:4008000000000000}
+c57	src/chain.ts:inCallback	arr:[]
+c58	src/chain.ts:inLoop	arr:[]
+c59	src/chain.ts:inCallback	arr:[rec:{006e=num:4010000000000000},undef,rec:{006e=num:3ff0000000000000}]
+c60	src/chain.ts:inLoop	arr:[rec:{006e=num:4010000000000000},undef,rec:{006e=num:3ff0000000000000}]
+c61	src/chain.ts:withNullish	rec:{}
+c62	src/chain.ts:strictUndefined	rec:{}
+c63	src/chain.ts:withNullish	rec:{0061=rec:{0062=num:4000000000000000}}
+c64	src/chain.ts:strictUndefined	rec:{0061=rec:{0062=num:4000000000000000}}
+c65	src/chain.ts:withNullish	rec:{0061=rec:{0062=num:0000000000000000}}
+c66	src/chain.ts:strictUndefined	rec:{0061=rec:{0062=num:0000000000000000}}
+c67	src/chain.ts:deepNonNull	undef
+c68	src/chain.ts:deepNonNull	rec:{0064=rec:{0065=rec:{006e=num:4022000000000000}}}
+c69	src/members.ts:bagUse
+c70	src/members.ts:bagPush
+c71	src/members.ts:bagSize
+c72	src/members.ts:bagIncludes
+c73	src/members.ts:bagMap
+c74	src/members.ts:stringsOnEffects	undef
+c75	src/members.ts:stringsOnEffects	str:0070002c0071
+c76	src/members.ts:stringsOnEffects	str:
+c77	src/use.ts:viaBarrel	num:0000000000000000
+c78	src/use.ts:viaNs	num:0000000000000000
+c79	src/use.ts:viaBarrel	num:4014000000000000
+c80	src/use.ts:viaNs	num:4014000000000000
+c81	src/use.ts:typeOnly	rec:{0077=num:4010000000000000}
+c82	src/use.ts:viaNsTag	num:4000000000000000
