@@ -15,7 +15,9 @@ This module is the shared base the split of WG-6658 required: the rule-family mo
 (`TranslateInt`, `TranslateFloat`, `TranslateMemory`, `TranslateFlow`) import it and
 `GhidraPlugin.Translate` imports both it and them, which Lean's acyclic module imports require.
 Since WG-6660 the instruction tail context (`Ctx`) also carries the `GPX2` section metadata and section bytes
-(meaning, not yet read by any rule in this phase) with the by-address lookup `Ctx.bytesAt`.
+(meaning) with the by-address lookups `Ctx.bytesAt` and `Ctx.entryAt`, and the enumerated switch-dispatch targets
+for this instruction (`switchTargets`), computed by `translateFn` from those bytes; the switch dispatch of
+`GhidraPlugin.Translate.Flow` is the rule that reads them.
 The namespace is the same one the definitions had in `Translate.lean`, so every public name
 (`GhidraPlugin.Translate.Layout`, `GhidraPlugin.Translate.fnTy`, and the rest) is unchanged;
 `Translate.lean` re-exports them by importing this module.
@@ -214,18 +216,55 @@ structure Ctx where
   userops : Array (Nat × String)
   /-- the sections of the image (their addresses locate the section bytes below) -/
   sections : Array Section
-  /-- the `GPX2` section bytes, parallel to `sections` (lowercase hex, `""` for none): meaning carried for later
-  rules; no rule reads it in WG-6660, and it is empty for a `GPX1` document -/
+  /-- the `GPX2` section bytes, parallel to `sections` (lowercase hex, `""` for none): meaning; the switch
+  dispatch reads jump-table entries from it through `Ctx.entryAt`, and it is empty for a `GPX1` document -/
   sectionBytes : Array String
+  /-- the enumerated targets of a switch-table `BRANCHIND` in this instruction (WG-6660), computed by
+  `translateFn` from the carried section bytes: the sequential prefix of table entries whose computed target is
+  an instruction of this function. Empty when this instruction has no such dispatch (in particular always on
+  `GPX1` input), and then a non-constant `BRANCHIND` keeps the refusal `indirect-jump`. -/
+  switchTargets : List Nat
+
+/-- A lowercase hex digit byte to its value. -/
+def hexDig (c : UInt8) : Option Nat :=
+  if 48 ≤ c.toNat ∧ c.toNat ≤ 57 then some (c.toNat - 48)
+  else if 97 ≤ c.toNat ∧ c.toNat ≤ 102 then some (c.toNat - 87)
+  else none
 
 /-- The carried section bytes covering `[va, va + n)`, as lowercase hex, when a section's carried bytes cover the
-whole range; `none` when no section does (in particular always for a `GPX1` document, which carries none).
-Unused by the translation rules in WG-6660. -/
+whole range; `none` when no section does (in particular always for a `GPX1` document, which carries none). -/
 def Ctx.bytesAt (ctx : Ctx) (va n : Nat) : Option String := Id.run do
   for i in [0:ctx.sections.size] do
     match ctx.sections[i]?, ctx.sectionBytes[i]? with
     | some s, some b =>
       if s.addr ≤ va && va + n ≤ s.addr + b.length / 2 then return some b
+      else pure ()
+    | _, _ => pure ()
+  return none
+
+/-- The unsigned little-endian integer of the `n` carried section bytes at `va`, when a section's carried bytes
+cover `[va, va + n)` and those bytes are lowercase hex; `none` when no section does (in particular always for a
+`GPX1` document, which carries none), or on a non-hex byte. This is the entry read of the switch dispatch. -/
+def Ctx.entryAt (ctx : Ctx) (va n : Nat) : Option Nat := Id.run do
+  for i in [0:ctx.sections.size] do
+    match ctx.sections[i]?, ctx.sectionBytes[i]? with
+    | some s, some b =>
+      if s.addr ≤ va && va + n ≤ s.addr + b.length / 2 then
+        let arr := b.toUTF8.data
+        let mut v : Nat := 0
+        let mut mult : Nat := 1
+        let mut pos : Nat := 2 * (va - s.addr)
+        for _ in [0:n] do
+          match arr[pos]?, arr[pos + 1]? with
+          | some hi, some lo =>
+            match hexDig hi, hexDig lo with
+            | some h, some l =>
+              v := v + (h * 16 + l) * mult
+              mult := mult * 256
+              pos := pos + 2
+            | _, _ => return none
+          | _, _ => return none
+        return some v
       else pure ()
     | _, _ => pure ()
   return none
