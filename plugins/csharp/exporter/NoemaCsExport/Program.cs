@@ -53,6 +53,8 @@ namespace NoemaCsExport
         // The solution's projects in dependency order; the generator runs on the one that uses it.
         private static readonly string[] Projects = { "Quarry.Abstractions", "Quarry.SchemaGen", "Quarry.Rules", "Quarry.Service" };
         private const string GeneratedUsing = "Quarry.Service";
+        // the adversarial fixture (plugins/csharp/fixture): a project with no connection to the corpus, exported with --fixture
+        private static readonly string[] FixtureProjects = { "Semantics" };
 
         private static readonly HashSet<OperationKind> Supported = new HashSet<OperationKind>
         {
@@ -73,7 +75,7 @@ namespace NoemaCsExport
             OperationKind.ListPattern, OperationKind.SlicePattern, OperationKind.DeclarationPattern,
             OperationKind.ConstantPattern, OperationKind.DiscardPattern, OperationKind.UsingDeclaration, OperationKind.Using,
             OperationKind.AnonymousObjectCreation, OperationKind.YieldReturn, OperationKind.YieldBreak, OperationKind.NameOf,
-            OperationKind.TranslatedQuery, OperationKind.DelegateCreation,
+            OperationKind.TranslatedQuery, OperationKind.DelegateCreation, OperationKind.MethodReference,
         };
 
         // Any failure is also written beside the export (FILE.err): the sandbox returns no stdout or stderr of a
@@ -99,10 +101,12 @@ namespace NoemaCsExport
             if (Array.IndexOf(args, "--agree") >= 0)
                 return Agree(args[Array.IndexOf(args, "--agree") + 1], args[Array.IndexOf(args, "--agree-out") + 1]);
             string root = null, outFile = null;
-            for (int i = 0; i + 1 < args.Length; i++)
+            bool fixture = false;
+            for (int i = 0; i < args.Length; i++)
             {
-                if (args[i] == "--root") root = args[++i];
-                else if (args[i] == "--out") outFile = args[++i];
+                if (args[i] == "--fixture") fixture = true;
+                else if (i + 1 < args.Length && args[i] == "--root") root = args[++i];
+                else if (i + 1 < args.Length && args[i] == "--out") outFile = args[++i];
             }
             if (outFile == null)
             {
@@ -111,7 +115,7 @@ namespace NoemaCsExport
             }
             // without --root, the corpus solution directory is found above this program's output folder: the
             // work directory holds corpus/dotnet beside plugins/
-            root ??= FindCorpus(AppContext.BaseDirectory);
+            root ??= fixture ? FindUp(AppContext.BaseDirectory, Path.Combine("plugins", "csharp", "fixture"), "Semantics") : FindCorpus(AppContext.BaseDirectory);
             if (root == null)
             {
                 Console.Error.WriteLine("corpus/dotnet not found above " + AppContext.BaseDirectory);
@@ -142,7 +146,7 @@ namespace NoemaCsExport
             if (File.Exists(buildRootFile))
                 sb.Append("build\t").Append(Hex(File.ReadAllText(buildRootFile, Encoding.UTF8).TrimEnd('\r', '\n'))).Append('\n');
             var schema = Path.Combine(root, "..", "db", "schema.sql");
-            foreach (var name in Projects)
+            foreach (var name in fixture ? FixtureProjects : Projects)
             {
                 var projDir = Path.Combine(root, name);
                 var refs = new List<MetadataReference>();
@@ -156,7 +160,7 @@ namespace NoemaCsExport
                     if (!IsManagedAssembly(dll)) continue;
                     refs.Add(MetadataReference.CreateFromFile(dll));
                 }
-                ExportProject(sb, name, projDir, refs, name == GeneratedUsing ? schema : null);
+                ExportProject(sb, name, projDir, refs, !fixture && name == GeneratedUsing ? schema : null);
             }
             File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("exported " + outFile);
@@ -220,6 +224,8 @@ namespace NoemaCsExport
                 case 'n': return null;
                 case 'f': return BitConverter.Int64BitsToDouble(Convert.ToInt64(v, 16));
                 case 'd': return default(System.Collections.Immutable.ImmutableArray<string>);
+                case 'I': return v == "-" ? new List<int>() : v.Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToList();
+                case 'J': return v == "-" ? new int[0] : v.Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
                 case 'Z': return v == "-" ? new List<string>() : v.Split(',').Select(Hexs).ToList();
                 case 'T': return SqlTableList(v);
                 case 'A': return v == "-" ? new string[0] : v.Split(',').Select(Hexs).ToArray();
@@ -383,6 +389,61 @@ namespace NoemaCsExport
                 case "OP:UnaryNegation(System.Int32)": r = unchecked(-(int)a[0]); break;
                 case "OP:Subtract(System.Int32,System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
                 case "OP:LessThan(System.Int32,System.Int32)": r = (int)a[0] < (int)a[1]; break;
+                case "F:System.String.Empty": r = string.Empty; break;
+                case "F:System.StringComparison.CurrentCulture": r = (int)StringComparison.CurrentCulture; break;
+                case "F:System.StringComparison.CurrentCultureIgnoreCase": r = (int)StringComparison.CurrentCultureIgnoreCase; break;
+                case "F:System.StringComparison.InvariantCulture": r = (int)StringComparison.InvariantCulture; break;
+                case "F:System.StringComparison.InvariantCultureIgnoreCase": r = (int)StringComparison.InvariantCultureIgnoreCase; break;
+                case "F:System.StringComparison.Ordinal": r = (int)StringComparison.Ordinal; break;
+                case "F:System.StringComparison.OrdinalIgnoreCase": r = (int)StringComparison.OrdinalIgnoreCase; break;
+                case "F:System.StringSplitOptions.TrimEntries": r = (int)StringSplitOptions.TrimEntries; break;
+                // the culture-sensitive members take the stated culture fact as their last argument; the oracle runs in the
+                // runtime's invariant globalization mode (the exporter's runtimeconfig), which is that fact
+                case "M:System.String.Contains(System.String)": r = ((string)a[0]).Contains((string)a[1]); break;
+                case "M:System.String.Contains(System.Char)": r = ((string)a[0]).Contains((char)a[1]); break;
+                case "M:System.String.StartsWith(System.String,System.StringComparison)": r = ((string)a[0]).StartsWith((string)a[1], (StringComparison)(int)a[2]); break;
+                case "M:System.String.StartsWith(System.String)": r = ((string)a[0]).StartsWith((string)a[1]); break;
+                case "M:System.String.StartsWith(System.Char)": r = ((string)a[0]).StartsWith((char)a[1]); break;
+                case "M:System.String.EndsWith(System.String,System.StringComparison)": r = ((string)a[0]).EndsWith((string)a[1], (StringComparison)(int)a[2]); break;
+                case "M:System.String.EndsWith(System.String)": r = ((string)a[0]).EndsWith((string)a[1]); break;
+                case "M:System.String.EndsWith(System.Char)": r = ((string)a[0]).EndsWith((char)a[1]); break;
+                case "M:System.String.IndexOf(System.Char)": r = ((string)a[0]).IndexOf((char)a[1]); break;
+                case "M:System.String.IndexOf(System.String)": r = ((string)a[0]).IndexOf((string)a[1]); break;
+                case "M:System.String.IndexOf(System.String,System.StringComparison)": r = ((string)a[0]).IndexOf((string)a[1], (StringComparison)(int)a[2]); break;
+                case "M:System.String.Equals(System.String,System.String,System.StringComparison)": r = string.Equals((string)a[0], (string)a[1], (StringComparison)(int)a[2]); break;
+                case "M:System.String.Equals(System.String,System.StringComparison)": r = ((string)a[0]).Equals((string)a[1], (StringComparison)(int)a[2]); break;
+                case "M:System.String.Substring(System.Int32)": r = ((string)a[0]).Substring((int)a[1]); break;
+                case "M:System.String.ToUpperInvariant": r = ((string)a[0]).ToUpperInvariant(); break;
+                case "M:System.String.ToLowerInvariant": r = ((string)a[0]).ToLowerInvariant(); break;
+                case "M:System.String.ToUpper": r = ((string)a[0]).ToUpper(); break;
+                case "M:System.String.ToLower": r = ((string)a[0]).ToLower(); break;
+                case "M:System.String.TrimEnd": r = ((string)a[0]).TrimEnd(); break;
+                case "M:System.String.Replace(System.String,System.String)": r = ((string)a[0]).Replace((string)a[1], (string)a[2]); break;
+                case "M:System.String.Replace(System.Char,System.Char)": r = ((string)a[0]).Replace((char)a[1], (char)a[2]); break;
+                case "M:System.String.PadLeft(System.Int32)": r = ((string)a[0]).PadLeft((int)a[1]); break;
+                case "M:System.String.PadLeft(System.Int32,System.Char)": r = ((string)a[0]).PadLeft((int)a[1], (char)a[2]); break;
+                case "M:System.String.PadRight(System.Int32)": r = ((string)a[0]).PadRight((int)a[1]); break;
+                case "M:System.String.Split(System.Char,System.StringSplitOptions)": r = ((string)a[0]).Split((char)a[1], (StringSplitOptions)(int)a[2]); break;
+                case "M:System.Math.Min(System.Int32,System.Int32)": r = Math.Min((int)a[0], (int)a[1]); break;
+                case "M:System.Math.Max(System.Int32,System.Int32)": r = Math.Max((int)a[0], (int)a[1]); break;
+                case "M:System.Math.Min(System.Int64,System.Int64)": r = Math.Min((long)a[0], (long)a[1]); break;
+                case "M:System.Math.Max(System.Int64,System.Int64)": r = Math.Max((long)a[0], (long)a[1]); break;
+                case "OP:Add(System.Int32)": r = unchecked((int)a[0] + (int)a[1]); break;
+                case "OP:Subtract(System.Int32)": r = unchecked((int)a[0] - (int)a[1]); break;
+                case "OP:Multiply(System.Int32)": r = unchecked((int)a[0] * (int)a[1]); break;
+                case "OP:Remainder(System.Int32)": r = (int)a[0] % (int)a[1]; break;
+                case "OP:Add(System.Int64)": r = unchecked((long)a[0] + (long)a[1]); break;
+                case "OP:Subtract(System.Int64)": r = unchecked((long)a[0] - (long)a[1]); break;
+                case "OP:Multiply(System.Int64)": r = unchecked((long)a[0] * (long)a[1]); break;
+                case "OP:Remainder(System.Int64)": r = (long)a[0] % (long)a[1]; break;
+                case "OP:Add(System.UInt32)": r = unchecked((uint)a[0] + (uint)a[1]); break;
+                case "OP:Subtract(System.UInt32)": r = unchecked((uint)a[0] - (uint)a[1]); break;
+                case "OP:Multiply(System.UInt32)": r = unchecked((uint)a[0] * (uint)a[1]); break;
+                case "OP:Remainder(System.UInt32)": r = (uint)a[0] % (uint)a[1]; break;
+                case "OP:Or(System.StringSplitOptions)": r = (int)((StringSplitOptions)(int)a[0] | (StringSplitOptions)(int)a[1]); break;
+                case "OP:And(System.StringSplitOptions)": r = (int)((StringSplitOptions)(int)a[0] & (StringSplitOptions)(int)a[1]); break;
+                case "M:System.InvalidOperationException.#ctor(System.String)": return "x:" + new InvalidOperationException((string)a[0]).GetType().Name;
+                case "M:System.ArgumentException.#ctor(System.String)": return "x:" + new ArgumentException((string)a[0]).GetType().Name;
                 default: throw new FormatException("no model " + name);
             }
             return Enc(r);
@@ -394,6 +455,16 @@ namespace NoemaCsExport
             {
                 var candidate = Path.Combine(d.FullName, "corpus", "dotnet");
                 if (File.Exists(Path.Combine(candidate, "Quarry.sln"))) return candidate;
+            }
+            return null;
+        }
+
+        private static string FindUp(string start, string rel, string marker)
+        {
+            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+            {
+                var candidate = Path.Combine(d.FullName, rel);
+                if (Directory.Exists(Path.Combine(candidate, marker))) return candidate;
             }
             return null;
         }
@@ -817,8 +888,15 @@ namespace NoemaCsExport
                     extra = un.OperatorKind.ToString();
                     break;
                 case IAnonymousFunctionOperation af:
-                    // the parameter names, so a lambda's body can refer to them
-                    extra = string.Join(";", af.Symbol.Parameters.Select(p => p.Name));
+                    // `sync` or `async`, then the parameter names (`|` between), so a lambda's body can refer to them
+                    extra = (af.Symbol.IsAsync ? "async" : "sync") + "|" + string.Join(";", af.Symbol.Parameters.Select(p => p.Name));
+                    break;
+                case IMethodReferenceOperation mr:
+                    // the method a method group names (the delegate it converts to is the parent's type)
+                    extra = DocId(mr.Method);
+                    break;
+                case ICompoundAssignmentOperation ca:
+                    extra = ca.OperatorKind.ToString();
                     break;
                 case INameOfOperation no:
                     extra = no.ConstantValue.HasValue ? Convert.ToString(no.ConstantValue.Value, CultureInfo.InvariantCulture) ?? "" : "";
