@@ -1,0 +1,10 @@
+# Offline, vendored builds: every crate comes from `vendor/` (created by `cargo vendor --locked vendor` from the
+# committed Cargo.lock; see vendor.manifest).  Nothing is fetched at build time.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true
