@@ -50,13 +50,13 @@ def classify (env : Environment) (ind : Name) (ty : Expr) : Except String FieldK
   else if ty.isConstOf ind then .ok .self
   else if isIdType env ty then .ok .id
   else if ty.isAppOfArity ``List 1 then
-    let x := ty.appArg!
+    let x := ty.getAppArgs.getD 0 ty
     if x.isConstOf ind then .ok .listSelf
     else if isIdType env x then .ok .listId
     else if mentions ind x then .error s!"an occurrence of {ind} inside {x} (only List {ind} and Option {ind} are supported)"
     else .ok .other
   else if ty.isAppOfArity ``Option 1 then
-    let x := ty.appArg!
+    let x := ty.getAppArgs.getD 0 ty
     if x.isConstOf ind then .ok .optSelf
     else if isIdType env x then .ok .optId
     else if mentions ind x then .error s!"an occurrence of {ind} inside {x} (only List {ind} and Option {ind} are supported)"

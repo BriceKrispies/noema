@@ -208,7 +208,7 @@ def lexQuoted (bs : ByteArray) (c0 : Cur) (q : UInt8) (what : String) : Except E
             | some h, some l =>
               if h * 16 + l ≥ 128 then throw ⟨c.pos, "\\xHH escapes are for control characters (below 128)"⟩
               buf := buf.push (h * 16 + l).toUInt8
-              c := (c2.step bs[c2.i]!).step bs[c2.i + 1]!
+              c := (c2.step (bs[c2.i]?.getD 0)).step (bs[c2.i + 1]?.getD 0)
             | _, _ => throw ⟨c.pos, "\\x needs two hexadecimal digits"⟩
           else throw ⟨c.pos, s!"unknown escape '\\{Char.ofNat e.toNat}' in a {what}"⟩
       else if b == 10 || b == 13 || b == 9 then
