@@ -21,7 +21,12 @@ that crosses the end of a region is not detected (the next region's bytes are re
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
 `RETURN`. `CALL` applies the callee's definition `ghidra.fn:<entry>` to the state and continues; the return address
-pushed and popped by the instruction's own P-code. A function `ghidra.fn:<entry>` is its first instruction.
+pushed and popped by the instruction's own P-code. An unconditional `BRANCH` to the entry of another function in
+the export is a tail call: it applies that function's definition to the state and returns the result as this
+function's result, with no continuation; in the second pass a target whose function was not translated is the
+effect `ghidra.call` in tail position, named `effect:<target>` like a `CALL`. A branch to any other address
+outside this function is refused (`branch-out-of-function:<target>`). A function `ghidra.fn:<entry>` is its first
+instruction.
 
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
 subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return).
@@ -359,18 +364,19 @@ structure Ctx where
   userops : Array (Nat × String)
 
 /-- Continue at an address: the next instruction of the function (an `app` of its definition to the state), a tail
-call to another function's entry, or a refusal. -/
-def jumpTo (ctx : Ctx) (env : Env) (a : Nat) : R (Expr × List Nat) := do
+call to another function's entry, or a refusal. The third component names the jump's rules: `effect:<target>` when
+the target is a function entry whose translation is not available, so an unconditional branch mirrors `CALL`. -/
+def jumpTo (ctx : Ctx) (env : Env) (a : Nat) : R (Expr × List Nat × List String) := do
   let s ← stateVar env
-  if ctx.insns.contains a then .ok (.app (.ref (insnId a) []) s, [])
-  else if ctx.callable.contains a then .ok (.app (.ref (fnId a) []) s, [a])
-  else if ctx.entries.contains a then .ok (effectCall s (lit .u64 a), [])
+  if ctx.insns.contains a then .ok (.app (.ref (insnId a) []) s, [], [])
+  else if ctx.callable.contains a then .ok (.app (.ref (fnId a) []) s, [a], [])
+  else if ctx.entries.contains a then .ok (effectCall s (lit .u64 a), [], ["effect:" ++ hex a])
   else .error s!"branch-out-of-function:{hex a}"
 
-def fallthrough (ctx : Ctx) (env : Env) : R (Expr × List Nat) := do
+def fallthrough (ctx : Ctx) (env : Env) : R (Expr × List Nat × List String) := do
   match ctx.next with
   | some a => jumpTo ctx env a
-  | none => .ok (.fail .bytes "control falls off the function", [])
+  | none => .ok (.fail .bytes "control falls off the function", [], [])
 
 /-- Translate `ops` from index `i`; `fuel` bounds the intra-instruction branches. -/
 def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
@@ -378,7 +384,7 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
   | fuel + 1, i, env =>
     match ops[i]? with
     | none => do
-      let (e, cs) ← fallthrough ctx env
+      let (e, cs, _) ← fallthrough ctx env
       .ok (e, cs, [])
     | some op => do
       let ins := op.ins
@@ -388,8 +394,8 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
         match ins[0]? with
         | some t =>
           if t.space == .ram then do
-            let (e, cs) ← jumpTo ctx env t.off
-            .ok (e, cs, ["flow"])
+            let (e, cs, rs) ← jumpTo ctx env t.off
+            .ok (e, cs, "flow" :: rs)
           else if t.space == .const then
             -- a p-code relative branch inside the instruction: the signed operation offset
             let target := (i : Int) + (if t.off ≥ 2 ^ (8 * t.size - 1) then (t.off : Int) - 2 ^ (8 * t.size) else t.off)
@@ -401,13 +407,13 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
         match ins[0]?, ins[1]? with
         | some t, some c => do
           let cond ← readVn env c
-          let (thenE, c1) ←
+          let (thenE, c1, _) ←
             if t.space == .ram then jumpTo ctx env t.off
             else if t.space == .const then do
               let target := (i : Int) + (if t.off ≥ 2 ^ (8 * t.size - 1) then (t.off : Int) - 2 ^ (8 * t.size) else t.off)
               if target ≤ (i : Int) then throw "intra-instruction-backward-branch"
               let (e, cs, _) ← lowerFrom ctx ops fuel target.toNat env
-              pure (e, cs)
+              pure (e, cs, [])
             else throw "branch-target-space"
           let (elseE, c2, r2) ← lowerFrom ctx ops fuel (i + 1) env
           let w ← wOf c.size
