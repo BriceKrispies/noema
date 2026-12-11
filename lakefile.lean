@@ -162,6 +162,15 @@ lean_exe noemacbackendtest where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The target contract and C's conformance to it (WG-6497): byte identity of the printed C, the
+table, the named refusals, the pinned toolchain and flags, the agreement hook; `--run` compiles and runs two
+small programs in the sandbox. -/
+lean_exe noematargettest where
+  exeName := "noema-target-test"
+  root := `NoemaTests.TargetTest
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the
 sandboxed Lean proof checker and prints pass/fail per fixture. -/
 lean_exe noemaevidencetest where
