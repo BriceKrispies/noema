@@ -53,6 +53,9 @@ def tyKey : Ty → Nat
   | .fn _ _ => 7000
   | .sum _ => 8000
   | .array t => 10000 + tyKey t
+  | .str => 9000
+  | .big => 9100
+  | .clo _ _ => 9500
 
 /-- An aggregate's name; empty for every other type (no wildcard, for the ingest subset). -/
 def aggNameOf : Ty → String
@@ -65,6 +68,9 @@ def aggNameOf : Ty → String
   | .fn _ _ => ""
   | .sum n => n
   | .array t => aggNameOf t
+  | .str => ""
+  | .big => ""
+  | .clo _ _ => ""
 
 /-- Same type: equal keys, and for an aggregate the same name. -/
 def tyEq (a b : Ty) : Bool :=
@@ -101,6 +107,9 @@ def zeroEx (t : Ty) : Ex :=
   | .fn _ _ => .conv .ptr (.uint 64) (.int (.uint 64) 0)
   | .sum n => .mkSum n "" []
   | .array t => .mkArr t []
+  | .str => .strLit ""
+  | .big => .bigOp .lit [.strLit "0"]
+  | .clo _ _ => .mkClo t "" []
 
 /-! ## Renaming a member's statements into the merged function -/
 
@@ -131,6 +140,16 @@ def renEx (p : String) (sh : List String) : Ex → Ex
   | .arrGet t a i => .arrGet t (renEx p sh a) (renEx p sh i)
   | .arrSet t a i v => .arrSet t (renEx p sh a) (renEx p sh i) (renEx p sh v)
   | .arrPush t a v => .arrPush t (renEx p sh a) (renEx p sh v)
+  | .strLit x => .strLit x
+  | .strOp op args => .strOp op (renExs p sh args)
+  | .bigOp op args => .bigOp op (renExs p sh args)
+  | .recUpd n b fs => .recUpd n (renEx p sh b) (renFields p sh fs)
+  | .mkClo t f caps => .mkClo t f (renExs p sh caps)
+  | .callClo t f args => .callClo t (renEx p sh f) (renExs p sh args)
+
+def renFields (p : String) (sh : List String) : List (String × Ex) → List (String × Ex)
+  | [] => []
+  | f :: fs => (f.1, renEx p sh f.2) :: renFields p sh fs
 
 def renExs (p : String) (sh : List String) : List Ex → List Ex
   | [] => []
@@ -161,6 +180,7 @@ def renSt (p : String) (sh : List String) : St → St
   | .brk l => .brk (lab p l)
   | .cont l => .cont (lab p l)
   | .cases t e arms d => .cases t (renEx p sh e) (renCaseArms p sh arms) (renSts p sh d)
+  | .fail e => .fail (renEx p sh e)
 
 def renCaseArms (p : String) (sh : List String) :
     List (String × List String × List St) → List (String × List String × List St)
@@ -209,6 +229,12 @@ def callOf : Ex → Option (String × List Ex)
   | .arrGet _ _ _ => none
   | .arrSet _ _ _ _ => none
   | .arrPush _ _ _ => none
+  | .strLit _ => none
+  | .strOp _ _ => none
+  | .bigOp _ _ => none
+  | .recUpd _ _ _ => none
+  | .mkClo _ _ _ => none
+  | .callClo _ _ _ => none
 
 def varName : Ex → Option String
   | .var x => some x
@@ -236,6 +262,12 @@ def varName : Ex → Option String
   | .arrGet _ _ _ => none
   | .arrSet _ _ _ _ => none
   | .arrPush _ _ _ => none
+  | .strLit _ => none
+  | .strOp _ _ => none
+  | .bigOp _ _ => none
+  | .recUpd _ _ _ => none
+  | .mkClo _ _ _ => none
+  | .callClo _ _ _ => none
 
 def asRet : St → Option Ex
   | .set _ _ => none
@@ -256,6 +288,7 @@ def asRet : St → Option Ex
   | .retVoid => none
   | .unreachable => none
   | .cases _ _ _ _ => none
+  | .fail _ => none
 
 def asEval : St → Option Ex
   | .set _ _ => none
@@ -276,6 +309,7 @@ def asEval : St → Option Ex
   | .retVoid => none
   | .unreachable => none
   | .cases _ _ _ _ => none
+  | .fail _ => none
 
 def asSet : St → Option (String × Ex)
   | .set x e => some (x, e)
@@ -296,6 +330,7 @@ def asSet : St → Option (String × Ex)
   | .retVoid => none
   | .unreachable => none
   | .cases _ _ _ _ => none
+  | .fail _ => none
 
 def isRetVoid : St → Bool
   | .set _ _ => false
@@ -316,6 +351,7 @@ def isRetVoid : St → Bool
   | .retVoid => true
   | .unreachable => false
   | .cases _ _ _ _ => false
+  | .fail _ => false
 
 /-- The call a statement returns at once: `ret (call ..)`. -/
 def retCallOf (s : St) : Option (String × List Ex) :=
