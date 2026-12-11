@@ -2,13 +2,15 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 import NoemaTests.Agreement
 import NoemaTests.AgreementCorpus
+import NoemaTests.StdCorpus
 import NoemaTests.PinnedRustc
 import Codegen.Kernel
 import Codegen.Rust
 /-!
 # Agreement of the Rust target with the reference machine (`noema-rust-agree`, WG-6697)
 
-For every case of `NoemaTests.AgreementCorpus.cases` the definitions of its store are lowered by `Codegen.Kernel`
+For every case of `NoemaTests.AgreementCorpus.cases` and of the standard library corpus
+`NoemaTests.StdCorpus.cases` (WG-6706, names `std: ..`) the definitions of its store are lowered by `Codegen.Kernel`
 (`main : unit -> τ` as the root) to a code-model module and scanned under the Rust table:
 
 * a case whose scan refuses (a host effect, a byte buffer, a hole, a missing callee, a primitive the table does
@@ -78,7 +80,8 @@ def runMain (args : List String) : IO UInt32 := do
   let mut t : Tally := {}
   let t0 ← IO.monoMsNow
   let only := match args.dropWhile (· != "--only") with | _ :: x :: _ => x | _ => ""
-  for c in NoemaTests.AgreementCorpus.cases do
+  let all := NoemaTests.AgreementCorpus.cases ++ NoemaTests.StdCorpus.cases
+  for c in all do
     if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
     let r ← match reference c with
       | .ok r => pure r
@@ -108,7 +111,7 @@ def runMain (args : List String) : IO UInt32 := do
                 IO.println s!"FAIL  {step} {c.name}: differs in {d}; reference {r.json.take 300}; rust {(observe res).outcome.take 300} exit {res.exitCode} stderr {res.stderr.take 200}"
                 t := { t with bad := t.bad + 1 }
   let t1 ← IO.monoMsNow
-  IO.println s!"rust agreement: {NoemaTests.AgreementCorpus.cases.length} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
+  IO.println s!"rust agreement: {all.length} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
   pure (if t.bad == 0 then 0 else 1)
 
 end NoemaTests.RustAgree
