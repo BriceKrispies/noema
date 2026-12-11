@@ -1,0 +1,69 @@
+:- scope(eid).
+
+%% frontend/panels/palette-remap.md: ui:panel.palette_remap as a pure function to a typed view model.
+%% The States table of the panel is the view model's variant list; the Layout block is its fields.
+type:RemapInput :- mk(source: type:PaletteIndex, entries: array(type:PaletteEntry),
+                      pixels: u64, cels: u32,                       % see clarification 8
+                      target: std.option(type:PaletteIndex),
+                      refusal: std.option(type:RemapRefusal)).
+type:RemapRefusal :- entry_in_use(index: type:PaletteIndex, count: u64).
+type:RemapOption :- mk(index: type:PaletteIndex, label: str).
+type:RemapView :-
+    not_used(message: str)
+  ; dialog(title: str, summary: str, options: array(type:RemapOption), change: std.option(str),
+           remove_enabled: bool, remove_hint: std.option(str), refusal_line: std.option(str)).
+
+ui.quote_name(N: std.option(type:PaletteName)) -> str :-
+    ( some(X) = N -> str.append(" \"", str.append(X.text, "\"")) ; none = N -> "" ).
+
+ui.index_label(I: int, N: std.option(type:PaletteName)) -> str :-
+    str.append("index ", str.append(str.of_int(I), ui.quote_name(N))).
+
+%% Remap target drop-down: every entry except the source, in palette order.
+ui.options(Es: array(type:PaletteEntry), Src: int, I: int, Acc: array(type:RemapOption)) -> array(type:RemapOption) :-
+    ( int.ge(I, array.len(Es)) -> Acc
+    ; int.eq(I, Src) -> ui.options(Es, Src, int.add(I, 1), Acc)
+    ; ui.options(Es, Src, int.add(I, 1),
+        array.push(Acc, type:RemapOption:mk(type:PaletteIndex:mk(u8.of_int(I)),
+                                            ui.index_label(I, array.get(Es, I).name)))) ).
+
+ui:panel.palette_remap(In: type:RemapInput) -> type:RemapView :-
+    Src = u8.to_int(In.source.index),
+    Name = array.get(In.entries, Src).name,
+    ( u64.eq(In.pixels, 0u64) ->
+        type:RemapView:not_used(str.append("Index ", str.append(str.of_int(Src),
+            " is not used. Remove it from the palette panel.")))
+    ; type:RemapView:dialog(
+        str.append("Palette remap: remove index ", str.of_int(Src)),
+        str.append(ui.index_label(Src, Name),
+          str.append(" is used by ", str.append(str.of_int(u64.to_int(In.pixels)),
+            str.append(" pixels in ", str.append(str.of_int(u32.to_int(In.cels)), " cels."))))),
+        ui.options(In.entries, Src, 0, array.empty),
+        ui.change_line(In, Src),
+        ui.chosen(In.target),
+        ( ui.chosen(In.target) -> std.option:none ; std.option:some("Choose a remap target") ),
+        ui.refusal_line(In.refusal) ) ).
+implements(ui:panel.palette_remap, [REQ-UI-824, REQ-UI-825]).
+
+ui.chosen(T: std.option(type:PaletteIndex)) -> bool :- ( some(_) = T -> true ; none = T -> false ).
+
+ui.change_line(In: type:RemapInput, Src: int) -> std.option(str) :-
+    ( some(T) = In.target ->
+        std.option:some(str.append("Pixels that will change: ", str.append(str.of_int(u64.to_int(In.pixels)),
+          str.append(" (index ", str.append(str.of_int(Src),
+            str.append(" -> index ", str.append(str.of_int(u8.to_int(T.index)), ")")))))))
+    ; none = In.target -> std.option:none ).
+
+ui.refusal_line(R: std.option(type:RemapRefusal)) -> std.option(str) :-
+    ( some(X) = R ->
+        entry_in_use(I, C) = X,
+        std.option:some(str.append("Index ", str.append(str.of_int(u8.to_int(I.index)),
+          str.append(" is still used by ", str.append(str.of_int(u64.to_int(C)), " pixels.")))))
+    ; none = R -> std.option:none ).
+
+%% AC-UI-824.1 is an integration test over the command; the view model's own claim (REQ-UI-825):
+%% no target, no command: Remove is disabled with the reason, and the source is never offered.
+AC-UI-825.1 :- and(
+    obs_eq(ui.remove_enabled(ui:panel.palette_remap(ui.fixture(none_target))), false),
+    ui.never_offers_source(ui:panel.palette_remap(ui.fixture(none_target)), 6)).
+refused(AC-UI-825.1, fixture_unwritten, "the fixture input (7 entries, source 6, 14 pixels in 3 cels) is the spec's layout example; ui.fixture, ui.remove_enabled and ui.never_offers_source are not written here").

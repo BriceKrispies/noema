@@ -1,0 +1,36 @@
+module eid.
+
+type $JobStatus :: Queued() | Running() | Done() | Failed() | Cancelled().
+type $Timestamp :: Timestamp(i64).
+type $JobRecord :: JobRecord(job: u128, status: $JobStatus, running_since: $Option($Timestamp)).
+type $JobListRequest :: JobListRequest(status: $Option($JobStatus), limit: u32).
+type $JobListResult :: Records(array($JobRecord)) | InvalidLimit(limit: u32, max: u32).
+
+def $job.rank :: $JobStatus -> u8.
+$job.rank(Queued())    := 0.
+$job.rank(Running())   := 1.
+$job.rank(Done())      := 2.
+$job.rank(Failed())    := 3.
+$job.rank(Cancelled()) := 4.
+
+def $job.status_eq :: $JobStatus -> $JobStatus -> bool.
+$job.status_eq(A, B) := $job.rank(A) == $job.rank(B).
+
+def $job.keep :: $Option($JobStatus) -> $JobRecord -> bool.
+$job.keep(Want, JobRecord(_, S, _)) :=
+    case(Want, [None() => true, Some(W) => $job.status_eq(W, S)]).
+
+def $job.take :: $Option($JobStatus) -> u32 -> array($JobRecord) -> $JobRecord -> array($JobRecord).
+$job.take(Want, Limit, Acc, R) :=
+    (   $job.keep(Want, R) and arr.len($JobRecord, Acc) < u32.to_int(Limit)
+    ->  arr.push($JobRecord, Acc, R)
+    ;   Acc ).
+
+def $job.list :: array($JobRecord) -> $JobListRequest -> $JobListResult.
+$job.list(Table, JobListRequest(Want, Limit)) :=
+    (   Limit < 1 or Limit > 1000 -> InvalidLimit(Limit, 1000)
+    ;   Records(arr.fold($JobRecord, array($JobRecord), Table, arr.empty($JobRecord),
+                         $job.take(Want, Limit))) ).
+
+note $job.list :: satisfies(['REQ-ARCH-051']).
+note $job.list :: surface(['qry:job.list', 'mcp:job_list', 'cli:eidovra job list']).
