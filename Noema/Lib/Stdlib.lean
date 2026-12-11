@@ -1,6 +1,7 @@
 import Noema.Lib.Stdlib.Core
 import Noema.Lib.Stdlib.Int
 import Noema.Lib.Stdlib.Rand
+import Noema.Lib.Stdlib.Float
 /-!
 # The standard library of the Noema language (WG-6706)
 
@@ -12,7 +13,7 @@ namespace Noema.Stdlib
 open Noema
 
 /-- Every object of the standard library. -/
-def objects : Objs := coreObjects ++ defs (intDefs ++ randDefs)
+def objects : Objs := coreObjects ++ defs (intDefs ++ randDefs ++ floatDefs)
 
 /-- The snapshot of the standard library alone. -/
 def snapshot : Snapshot := Snapshot.ofList objects
