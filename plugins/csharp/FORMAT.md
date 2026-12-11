@@ -111,3 +111,33 @@ the translation does not cover; a call of a library member the kernel has no mod
 `no model for <documentation id>`. With `--sql STATEMENTS VERDICTS` (`plugins/sql/expected/resolve-statements.txt`
 and `resolve.txt`) the SQL effects of the translated members are listed with the tables and columns the sqlite
 resolution gives; a statement that resolution does not contain says `columns not resolved`.
+
+## Delegates, closures, LINQ to Objects and strings (WG-6691)
+
+The layer-3 kernel gained a heap: `ref n` values point at cells (a captured local, shared by every lambda that names it),
+`List` and `Dictionary` objects (with a version that every mutation bumps, so an enumerator throws
+`InvalidOperationException` when its collection changes) and nothing else. A lambda is lifted to a function named
+`OWNER/lambdaN` and made into a `clo` value with its captured cells; a method group is a closure with no captures.
+
+* Capture: a captured local or parameter is boxed once at its declaration. A `foreach` variable that a lambda captures is
+  declared again for each item (C# 5); a `for` variable is declared once, so its closures share it.
+* LINQ: `Select`, `Where`, `SelectMany`, `OrderBy`/`ThenBy` (and the descending forms), `GroupBy`, `Dictionary` keys and
+  values are deferred sequences, enumerated push-style so that delegate calls interleave with the consumer's body as in the
+  runtime's pull order. Sorting is stable; its key delegates run once per item per level before the first item comes out,
+  and not at all for fewer than two items. `ToList`, `ToArray`, `ToDictionary` (a duplicate key throws
+  `ArgumentException`), `First` (empty: `InvalidOperationException`), `FirstOrDefault`, `Any`, `All`, `Count`, `Contains`,
+  checked `Sum` (`OverflowException`), `Min` and `Max` (empty: `InvalidOperationException`) are the models. `Any()` and
+  `Count()` over a `Select` or `OrderBy` of a collection do not call the delegates (the runtime's shortcut).
+* Query syntax is lowered by the compiler (`TranslatedQuery`), which the translation trusts; a query that makes an anonymous
+  type (`let`, a second `from` with a dependent range) is refused by name.
+* Culture: a string comparison without a stated ordinal one (`StartsWith(string)`, `IndexOf(string)`, `ToUpper()`, and the
+  ordering of string sort keys) reads the host fact `culture.compare`. The only value the models accept is
+  `invariant-globalization`, the runtime mode the exporter runs in, under which comparisons are ordinal on UTF-16 units and
+  case mapping is ASCII only. Without the fact the kernel is stuck.
+* Arithmetic of `int`, `long` and `uint` wraps (the compiler's unchecked default); division by zero throws
+  `DivideByZeroException`.
+* Tokens added to the oracle: `I:1,2,3` (`List<int>`), `J:1,2,3` (`int[]`); `-` is empty.
+* The adversarial fixture is `plugins/csharp/fixture/Semantics`, exported with `--fixture`; its cases are
+  `plugins/csharp/agreement/fixture/*.cases.tsv`, made by `make_fixture_cases.py`. `Refusals.cs` holds the members that must
+  stay refused, by name (`Last`, `Join`, a `double` sort key, an async lambda, a lambda that captures `this`, an indexed
+  `Select`, `Skip`).

@@ -1,0 +1,4 @@
+#target Semantics Semantics.Linq EmptyFirst
+1	I:-
+2	I:1,2
+3	I:101,5

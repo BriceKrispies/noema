@@ -1,0 +1,6 @@
+#target Semantics Semantics.Linq SumInts
+1	I:-
+2	I:1,2,3
+3	I:2147483647,1
+4	I:2147483647,-1
+5	I:-2147483648,-1

@@ -62,7 +62,7 @@ LIM='{"memoryMb":8192,"cpuMs":1800000,"wallMs":600000,"maxOutputBytes":16777216}
 # Settings of the build, recorded in plugins/csharp/FORMAT.md: -m:1 (MSBuild's worker nodes cannot start in the
 # AppContainer; the coordinator's cap of two jobs allows one) and UseAppHost=false (the apphost pack is not staged).
 FLAGS='[{"lit":"-m:1"}],[{"lit":"-p:UseSharedCompilation=false"}],[{"lit":"-p:NuGetAudit=false"}],[{"lit":"-p:UseAppHost=false"}],[{"lit":"-p:DisableTransitiveFrameworkReferenceDownloads=true"}]'
-PUBLISHED="Dapper.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll e_sqlite3.dll buildroot.txt"
+PUBLISHED="Dapper.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll Semantics.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll e_sqlite3.dll buildroot.txt"
 printf '%s\n' $PUBLISHED > out/csharp/published.txt
 PUB_SEGS=""
 for f in $PUBLISHED; do
@@ -80,6 +80,9 @@ OUT=out/csharp/tools.jsonl
   printf '{"put":["tool.dotnet-quarry-export",{"tool":{"name":"dotnet-quarry-export","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$RUN_ARGS" "$ENV" "$LIM" "$TREEJSON"
   # 3. tool.dotnet-quarry-agree: the same built program in its agreement mode (WG-6542): ClrType run on the recorded cases
+  # 4. tool.dotnet-fixture-export: the same program on the adversarial fixture project (plugins/csharp/fixture), which is not part of the corpus
+  FIX_ARGS='[[{"in":null}],[{"lit":"--fixture"}],[{"lit":"--out"}],[{"out":null}]]'
+  printf ',{"put":["tool.dotnet-fixture-export",{"tool":{"name":"dotnet-fixture-export","sha256":"%s","paths":[],"args":%s,"inputs":["plugins/csharp/fixture","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}'     "$SHA" "$FIX_ARGS" "$ENV" "$LIM" "$TREEJSON"
   AGREE_ARGS='[[{"in":null}],[{"lit":"--agree"}],[{"in":null}],[{"lit":"--agree-out"}],[{"out":null}]]'
   printf ',{"put":["tool.dotnet-quarry-agree",{"tool":{"name":"dotnet-quarry-agree","sha256":"%s","paths":[],"args":%s,"inputs":["out/exporter","plugins/csharp/agreement","corpus/db"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$AGREE_ARGS" "$ENV" "$LIM" "$TREEJSON"

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The adversarial fixture of the C# layer-3 translation (WG-6691): a small project with no connection to the corpus.
+    It exercises delegates, closures, LINQ to Objects and strings on purpose, with the cases that tell the runtime's
+    semantics apart from the obvious ones. Its recorded cases are plugins/csharp/agreement/Semantics.*.cases.tsv.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Semantics</AssemblyName>
+    <RootNamespace>Semantics</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+</Project>

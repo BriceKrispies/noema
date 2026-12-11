@@ -1,0 +1,5 @@
+#target Semantics Semantics.Linq DeferredMutation
+1	I:-	i:5
+2	I:1,2,3,4	i:9
+3	I:5,1	i:0
+4	I:3	i:3
