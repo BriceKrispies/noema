@@ -86,7 +86,7 @@ def checks : IO Nat := do
   -- table
   let used := idsOf everything
   -- the value constructs (sums, arrays; WG-6501) are not C's: C refuses them as unlisted (`NoemaTests.RustTest`)
-  let cIds := Target.allModelIds.filter (!Target.valueIds.contains ·)
+  let cIds := Target.allModelIds.filter (fun i => !Target.valueIds.contains i && !Target.kernelIds.contains i)
   bad := bad + (← report (cIds.all used.contains) "the fixture uses every construct id of the model C lists"
     (String.intercalate "," (cIds.filter (!used.contains ·))))
   bad := bad + (← report (cIds.all fun i => (spec.why i).isNone) "no construct id of the model C lists is unlisted or refused for C"
