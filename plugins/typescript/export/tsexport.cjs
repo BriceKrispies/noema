@@ -40,7 +40,22 @@ const parsed = ts.getParsedCommandLineOfConfigFile(project, {}, {
 if (!parsed) throw new Error("tsconfig did not parse");
 // nothing is emitted, so the emit layout of a project-reference build (rootDir, composite) must not make errors
 const options = { ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined };
-const program = ts.createProgram({ rootNames: parsed.fileNames, options });
+// a referenced project's sources are checked here, not its built .d.ts, so its ambient declarations
+// (e.g. `declare module "*.css?inline"`) must be in the program as a `tsc -b` build has them
+function referencedAmbients(cmd, seen) {
+  const outs = [];
+  for (const ref of cmd.projectReferences || []) {
+    const cfg = ts.resolveProjectReferencePath(ref);
+    if (seen.has(cfg) || !fs.existsSync(cfg)) continue;
+    seen.add(cfg);
+    const sub = ts.getParsedCommandLineOfConfigFile(cfg, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal });
+    if (!sub) continue;
+    outs.push(...sub.fileNames.filter((f) => f.endsWith(".d.ts")), ...referencedAmbients(sub, seen));
+  }
+  return outs;
+}
+const rootNames = [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]))])];
+const program = ts.createProgram({ rootNames, options });
 const checker = program.getTypeChecker();
 const projectDir = path.dirname(project);
 const diags = ts.getPreEmitDiagnostics(program);
@@ -49,7 +64,12 @@ const diags = ts.getPreEmitDiagnostics(program);
 const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
 if (errors.length > 0) {
   const d = errors[0];
-  throw new Error(`checker reports ${errors.length} error(s); first: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+  let at = "";
+  if (d.file && d.start !== undefined) {
+    const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
+    at = ` at ${path.relative(path.dirname(project), d.file.fileName).split(path.sep).join("/")}:${line + 1}:${character + 1}`;
+  }
+  throw new Error(`checker reports ${errors.length} error(s); first${at}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
 }
 
 // the files of the project: its own sources (not the default library, not node_modules, not declarations
