@@ -1097,3 +1097,43 @@ EXECUTE mode, from one call site; a code with no handler refuses the whole batch
 handlers per operation code with `noema_fx_register_operation`; whatever authority such a handler needs
 is that part's own (window kinds, GPU kinds), not this part's. The agreement run is `scripts/fxagree.sh`
 (a coordinator command, minutes of gcc time, not a suite test).
+
+## Trusted runtimes for third-party crates (WG-6581, WG-6583)
+
+Emitted Rust calls effectful third-party crates (egui, eframe, wgpu and what they build on) without Noema
+modelling their internals. The pattern is the one the actor runtime and foreign objects use: a hand-written,
+hash-pinned **trusted runtime** executes effects; pure code never calls it.
+
+**Declaration as data** (`codegen/Codegen/Runtime.lean`, `TrustedRuntime`). The crate name and version, the SHA-256
+of its source listing and of its `Cargo.lock`, the direct third-party crates with their registry checksums
+(`CratePin`), the targets it builds for (`native`, `wasm32-unknown-unknown`) and its host operations (`HostOp`: a
+dotted name, typed parameters, the authority required). `wellFormed` names every problem (missing or malformed
+hash, duplicate or unnamed operation, an operation without authority, a parameter that is not a value type, an
+unknown target); `canonical` (the identity text) and `toJson` encode it. `TargetSpec.withRuntimes` appends the
+runtime's `trustedBase` lines to a target's `trusted` list, so they are in the target's identity and every build
+key: a changed pin changes the build key. `noema-host-test` recomputes the source and lock hashes from the files
+and refuses a declaration that disagrees. The instance is `Codegen.HostEgui.runtime` (`runtime/noema-host-egui`).
+
+**The boundary.** Pure Noema code returns **commands**: values of the closed sum `Command`, derived from the
+declared operations (`commandDecl`, one constructor per operation). The runtime executes a command only if its
+authority is in the host's granted set, which is empty by default; an ungranted command is refused by name
+(`refused:runtime.host-egui:<op> authority <a> not granted`) and has no effect. The decision is
+`TrustedRuntime.authorize` in Lean and `command::execute` in the crate; both print the same text, and the test of
+the crate keeps its operation table equal to the declaration. The runtime also refuses a view model it cannot
+draw faithfully (a duplicate widget id, a canvas whose pixel count is not width x height, an empty accessibility
+label).
+
+**What is trusted.** The runtime crate (about 900 lines of Rust: view-model mapping, input to typed events,
+command executor), egui, eframe and wgpu with their transitive crates (the vendored tree: what `Cargo.lock` pins;
+the registry's checksum of each crate is checked by cargo against the vendored copy), the GPU driver and the
+browser for the wasm build, and `rustc`/`cargo`. Not covered: third-party code is not read or modelled; the
+vendored tree is pinned by checksum, not audited. The emitted application code is not trusted: it is printed from
+checked definitions by the Rust target (`#![forbid(unsafe_code)]`), and the runtime crate has `deny(unsafe_code)`
+except for the two exported wasm entry points.
+
+**Build.** No network at build time: crates come from `runtime/noema-host-egui/vendor/` (made once by
+`cargo vendor --locked` from the committed `Cargo.lock`; the directory is not committed, `vendor.manifest` lists
+every crate with its checksum). Known gap: the pinned `rustc` tree of the Rust target (WG-6575) has no `cargo`, so
+the runtime crate is built with the development host's `cargo`/`rustc` 1.96.0, outside the sandbox and the
+toolchain tree pin. Closing it needs a `cargo` and a wasm32 standard library in the pinned tree, and `wasm-bindgen`
+at the version the lock pins, as tool objects.
