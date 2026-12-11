@@ -1,0 +1,66 @@
+% qry:palette.nearest. Spec: raster/palette.md 6, 6.6; raster/colour-modes.md 8.4, 8.5; AC-RAS-022.1, AC-RAS-022.4.
+:- open eid.
+
+:- type palette_target ---> sprite_target(document: id(document), sprite: id(sprite))
+                          ; library(id(library_palette)).                         % palette.md 6 PaletteTarget
+:- type lab ---> lab(l: i32, a: i32, b: i32).                                      % OKLab, Q12 (colour-modes.md 8.4)
+
+% generated tables (ADR-0361): values, regenerated from their generator, never typed in
+:- value lin16:  array(u16) = hole("AC-RAS-013.1: round_half_even(65536 * lin(c / 255)); exact pow needed (WG-6582)").
+:- value cbrt15: array(u16) = hole("65,537 entries: round_half_even(32768 * cbrt(v / 65536)); exact cbrt needed (WG-6582)").
+
+:- pred lin(in u8, out i32) is det.
+lin(C, array.at(lin16, C as int) as i32).
+:- pred cbrt(in i32, out i32) is det.
+cbrt(V, array.at(cbrt15, V as int) as i32).
+:- pred mix(in i32, in i32, in i32, in i32, in i32, in i32, in i32, in i32, out i32) is det.
+mix(Ca, Cb, Cc, X, Y, Z, Round, Sh, shr(Ca * X + Cb * Y + Cc * Z + Round, Sh)).
+
+% 8.4 procedure, steps 1-5: LMS in Q14, cube roots from the table, OKLab in Q12 (arithmetic shift = floor)
+:- pred oklab(in rgba8, out lab) is det.
+oklab(rgba8(R, G, B, _), lab(mix(862, 3251, -17, L, M, S, 16384, 15),
+                             mix(8102, -9948, 1846, L, M, S, 16384, 15),
+                             mix(106, 3206, -3312, L, M, S, 16384, 15))) :-
+    Rl = lin(R), Gl = lin(G), Bl = lin(B),
+    L = cbrt(mix(6754, 8787, 843, Rl, Gl, Bl, 8192, 14)),
+    M = cbrt(mix(3472, 11152, 1760, Rl, Gl, Bl, 8192, 14)),
+    S = cbrt(mix(1447, 4616, 10321, Rl, Gl, Bl, 8192, 14)).
+
+:- pred d2(in lab, in lab, out i32) is det.
+d2(lab(L1, A1, B1), lab(L2, A2, B2), (L1 - L2) * (L1 - L2) + (A1 - A2) * (A1 - A2) + (B1 - B2) * (B1 - B2)).
+
+:- pred entry_lab(in palette_entry, out lab) is det.
+entry_lab(palette_entry(C, _), oklab(C)).
+
+% 8.5 step 3: scan ascending, skip the transparent index, replace only on a strictly smaller distance
+:- pred better(in option(pair(int, i32)), in int, in i32, out option(pair(int, i32))) is det.
+better(some(pair(Bi, Bd)), _, D, some(pair(Bi, Bd))) :- D >= Bd.
+better(_, I, D, some(pair(I, D))).
+
+:- pred scan(in array(lab), in lab, in int, in int, in option(pair(int, i32)), out option(pair(int, i32))) is det.
+scan(Lut, _, _, I, Best, Best) :- I >= array.len(Lut).
+scan(Lut, Q, T, I, Best, scan(Lut, Q, T, I + 1, Best)) :- I = T.
+scan(Lut, Q, T, I, Best, scan(Lut, Q, T, I + 1, better(Best, I, d2(Q, array.at(Lut, I))))).
+
+:- pred nearest(in rgba8, in array(lab), in palette_index, out result(palette_index, err_code)) is det.
+nearest(rgba8(_, _, _, A), _, T, ok(T)) :- A < 128.                                   % step 1
+nearest(P, Lut, palette_index(T), Out) :-
+    ( scan(Lut, oklab(P), T as int, 0, none, some(pair(I, _))) -> Out = ok(palette_index(I as u8))
+    ; Out = err(raster.no_opaque_entry) ).                                              % step 4
+
+:- pred resolve(in project, in palette_target, out result(palette, err_code)) is det.
+resolve(project{library: Ls}, library(Id), R) :-
+    ( map.get(Ls, Id, library_palette{palette: P}) -> R = ok(P) ; R = err(palette.library_not_found) ).
+resolve(project{documents: Ds}, sprite_target(D, S), R) :-
+    ( map.get(Ds, D, document{sprites: Ss}), map.get(Ss, S, sprite{palette: P}) -> R = ok(P)
+    ; R = err(sprite.not_found) ).
+
+:- pred qry.palette.nearest(in project, in palette_target, in rgba8, in palette_index,
+                            out result(palette_index, err_code)) is det.
+qry.palette.nearest(Pr, Target, P, T, Out) :-
+    resolve(Pr, Target, R),
+    ( R = ok(palette(Es)) -> Out = nearest(P, array.map(Es, entry_lab), T) ; R = err(E), Out = err(E) ).
+
+:- link(qry.palette.nearest, implements, ['qry:palette.nearest']).
+:- link(qry.palette.nearest, satisfies,  ['REQ-RAS-022']).
+:- link(qry.palette.nearest, gated_by,   ['TEST-RAS-022']).

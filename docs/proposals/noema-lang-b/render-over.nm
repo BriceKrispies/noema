@@ -1,0 +1,61 @@
+module eid.
+
+def $raster.div255 :: u32 -> u32.
+$raster.div255(N) := (N + 127) / 255.
+
+def $raster.mul255 :: u8 -> u8 -> u8.
+$raster.mul255(A, B) := u32.as_u8($raster.div255(u8.as_u32(A) * u8.as_u32(B))).
+
+def $raster.divr :: u32 -> u32 -> u32.
+$raster.divr(Num, Den) := (2 * Num + Den) / (2 * Den).
+
+def $raster.min255 :: u32 -> u32.
+$raster.min255(X) := ( X < 255 -> X ; 255 ).
+
+def $raster.over_channel :: u32 -> u32 -> u32 -> u32 -> u32 -> u32.
+$raster.over_channel(As, Ab, Cs, Cb, D) :=
+    $raster.min255($raster.divr(255 * As * Cs + (255 - As) * Ab * Cb, D)).
+
+def $raster.over :: $Rgba8 -> $Rgba8 -> u8 -> u8 -> $Rgba8.
+$raster.over(Rgba8(Rs, Gs, Bs, Asrc), Rgba8(Rb, Gb, Bb, Abk), CelOp, LayerOp) :=
+    As is u8.as_u32($raster.mul255($raster.mul255(Asrc, CelOp), LayerOp)),
+    Ab is u8.as_u32(Abk),
+    (   As == 0 -> Rgba8(Rb, Gb, Bb, Abk)
+    ;   A is As + $raster.div255(Ab * (255 - As)),
+        D is 255 * As + Ab * (255 - As),
+        Rgba8(u32.as_u8($raster.over_channel(As, Ab, u8.as_u32(Rs), u8.as_u32(Rb), D)),
+              u32.as_u8($raster.over_channel(As, Ab, u8.as_u32(Gs), u8.as_u32(Gb), D)),
+              u32.as_u8($raster.over_channel(As, Ab, u8.as_u32(Bs), u8.as_u32(Bb), D)),
+              u32.as_u8(A)) ).
+
+def $raster.luma :: u8 -> u8 -> u8 -> u8.
+$raster.luma(R, G, B) :=
+    u32.as_u8((54 * u8.as_u32(R) + 183 * u8.as_u32(G) + 19 * u8.as_u32(B) + 128) >> 8).
+
+def $test.low_alpha :: bool.
+$test.low_alpha :=
+    $colour.eq($raster.over(Rgba8(128, 128, 128, 255), Rgba8(0, 0, 0, 0), 1, 255),
+               Rgba8(128, 128, 128, 1)).
+
+def $test.round_ok :: u32 -> u32 -> u32 -> u32 -> bool.
+$test.round_ok(As, Ab, Cs, Cb) :=
+    D is 255 * As + Ab * (255 - As),
+    N is 255 * As * Cs + (255 - As) * Ab * Cb,
+    C is $raster.over_channel(As, Ab, Cs, Cb, D),
+    ( C * D < N -> 2 * (N - C * D) =< D ; 2 * (C * D - N) =< D ).
+
+contract $'AC-RAS-031.4' ::
+    all(As: u8, all(Ab: u8, all(Cb: u8, all(Cs: u8,
+        ( 1 =< As and As =< 16 and ( Cs == 0 or Cs == 128 or Cs == 255 ) ) =>
+        $test.round_ok(u8.as_u32(As), u8.as_u32(Ab), u8.as_u32(Cs), u8.as_u32(Cb)))))).
+
+contract $'AC-RAS-031.3' :: $test.low_alpha.
+
+note $raster.over :: satisfies(['REQ-RAS-030', 'REQ-RAS-031']).
+note $raster.mul255 :: satisfies(['REQ-RAS-030']).
+note $raster.over :: emit(wgsl(function)).
+note $raster.luma :: emit(wgsl(function)).
+note $'AC-RAS-031.4' :: verifies(['TEST-RAS-031']).
+note $'AC-RAS-031.3' :: verifies(['TEST-RAS-031']).
+evidence($'TEST-RAS-031@AC-RAS-031.4', $'AC-RAS-031.4', decide(100000000000)).
+evidence($'TEST-RAS-031@AC-RAS-031.3', $'AC-RAS-031.3', decide(1000000)).

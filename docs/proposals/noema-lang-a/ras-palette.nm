@@ -1,0 +1,100 @@
+% RAS palette model. Spec: raster/palette.md 6, 6.4, 8.1-8.3, 8.8; raster/colour-modes.md 8.1.
+% Scope: library-palette operations. The sprite-target remap (palette.md 8.4) needs ASE cel buffers.
+:- open eid.
+
+:- type rgba8 ---> rgba8(r: u8, g: u8, b: u8, a: u8).
+:- type palette_index ---> palette_index(u8).
+:- type color_mode ---> rgba ; grayscale ; indexed(transparent: palette_index).
+:- type palette_name ---> palette_name(str).
+:- type palette_entry ---> palette_entry(rgba: rgba8, name: option(palette_name)).
+:- type palette ---> palette(entries: array(palette_entry)).
+:- type palette_index_map ---> palette_index_map(old_len: u16, map: array(option(palette_index))).
+
+% colour-modes.md 8.1: a value with alpha 0 has zero colour (INV-RAS-010)
+:- pred canonical(in rgba8, out rgba8) is det.
+canonical(rgba8(_, _, _, 0), rgba8(0, 0, 0, 0)).
+canonical(C, C).
+
+:- pred canonical_entry(in palette_entry, out palette_entry) is det.
+canonical_entry(palette_entry(C, N), palette_entry(canonical(C), N)).
+
+% Palette::new: the length is checked before any entry is copied or canonicalised (palette.md 7, 16)
+:- pred palette.new(in array(palette_entry), out result(palette, err_code)) is det.
+palette.new(Es, err(palette.min_size)) :- array.len(Es) = 0.
+palette.new(Es, err(palette.size_limit)) :- array.len(Es) > 256.
+palette.new(Es, ok(palette(array.map(Es, canonical_entry)))).
+
+:- pred palette.len(in palette, out int) is det.
+palette.len(palette(Es), array.len(Es)).
+
+% INV-RAS-020: 1..=256 entries, every rgba canonical
+:- pred palette.valid(in palette) is semidet.
+palette.valid(palette(Es)) :-
+    N = array.len(Es), N >= 1, N =< 256, array.all(Es, E => eq(canonical_entry(E), E)).
+
+% 8.8 default_palette: 16 grey entries 17*i with alpha 255; Indexed{t} with t <= 15 clears entry t
+:- pred grey(in u8, out palette_entry) is det.
+grey(V, palette_entry(rgba8(V, V, V, 255), none)).
+
+:- pred ramp(out array(palette_entry)) is det.
+ramp(array.init(16, I => grey((17 * I) as u8))).
+
+:- pred transparent_entry(out palette_entry) is det.
+transparent_entry(palette_entry(rgba8(0, 0, 0, 0), none)).
+
+:- pred palette.default(in color_mode, out palette) is det.
+palette.default(indexed(palette_index(T)), palette(array.set(ramp, T as int, transparent_entry))) :- T < 16.
+palette.default(_, palette(ramp)).
+
+% 6 PaletteIndexMap: an index at or beyond old_len passes through unchanged
+:- pred index_map.identity(in int, out palette_index_map) is det.
+index_map.identity(Len, palette_index_map(Len as u16,
+    array.init(256, I => ( I < Len -> some(palette_index(I as u8)) ; none )))).
+
+:- pred index_map.get(in palette_index_map, in palette_index, out option(palette_index)) is det.
+index_map.get(palette_index_map(Old, _), palette_index(I), some(palette_index(I))) :- I as u16 >= Old.
+index_map.get(palette_index_map(_, Map), palette_index(I), To) :- array.get(Map, I as int, To).
+index_map.get(_, _, refuse("palette.md 6: map holds 256 entries")).
+
+% 8.3 step 6: i -> To, k -> k - 1 above i, k -> k below i
+:- pred index_map.after_remove(in int, in int, in option(palette_index), out palette_index_map) is det.
+index_map.after_remove(Len, I, To, palette_index_map(Len as u16, array.init(256, K =>
+    ( K < I -> some(palette_index(K as u8))
+    ; K = I -> To
+    ; K < Len -> some(palette_index((K - 1) as u8))
+    ; none )))).
+
+% 8.3 apply_remove for a library target: steps 1, 2, 5, 6 (steps 3 and 4 are sprite-target checks)
+:- pred apply_remove(in palette, in palette_index, in option(palette_index),
+                     out result(pair(palette, palette_index_map), err_code)) is det.
+apply_remove(P, palette_index(I), _, err(palette.index_out_of_range)) :- I as int >= palette.len(P).
+apply_remove(P, _, _, err(palette.min_size)) :- palette.len(P) < 2.
+apply_remove(P, palette_index(I), some(palette_index(J)), err(palette.index_out_of_range)) :-
+    ( J as int >= palette.len(P) ; J = I ).
+apply_remove(palette(Es), palette_index(I), To, ok(pair(palette(array.remove(Es, I as int)), M))) :-
+    M = index_map.after_remove(array.len(Es), I as int, To).
+
+:- property 'INV-RAS-020': forall(Es: array(palette_entry), ( palette.new(Es, ok(P)) -> palette.valid(P) ; true )).
+
+% palette-criteria.md: both criteria are exhaustive over a finite domain, so the evidence is `decide`
+:- property 'AC-RAS-020.1': forall(N: u16,
+    ( palette.new(array.make(N as int, transparent_entry), R),
+      ( N = 0 -> R = err(palette.min_size)
+      ; N > 256 -> R = err(palette.size_limit)
+      ; R = ok(P), palette.len(P) = N as int ) )).
+:- evidence 'AC-RAS-020.1': decide(20000000).
+
+:- property 'AC-RAS-020.4': forall(T: u8, forall(I: u8,
+    ( I < 16 ->
+        palette.default(indexed(palette_index(T)), palette(Es)),
+        array.get(Es, I as int, E),
+        ( I = T -> E = transparent_entry ; E = grey((17 * I) as u8) )
+    ; true ))).
+:- evidence 'AC-RAS-020.4': decide(20000000).
+
+:- link(palette,         implements, ['type:Palette', 'REQ-RAS-020']).
+:- link(palette.new,     implements, ['type:Palette', 'REQ-RAS-020', 'INV-RAS-020']).
+:- link(palette.default, implements, ['palette.md 8.8', 'REQ-RAS-020']).
+:- link(apply_remove,    implements, ['palette.md 8.3', 'REQ-RAS-021', 'INV-RAS-021']).
+:- link(palette.new,     gated_by,   ['TEST-RAS-020', 'TEST-RAS-028']).
+:- link(palette.default,  gated_by,   ['TEST-RAS-020']).

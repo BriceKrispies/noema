@@ -1,0 +1,96 @@
+% cmd:sprite.create. Spec: editor/aseprite/structure/sprite.md 1, 3; types.md 3, 3.1, 3.2 (REQ-ASE-497..499).
+% Slice-local reductions, all listed in the proposal: Sprite omits tilemaps, tilesets, tags, slices, grid,
+% guides and user_data (7 of 17 fields); a cel holds a solid fill instead of a PixelBuffer.
+:- open eid.
+
+:- type sprite_name ---> sprite_name(str).
+:- type sprite_size ---> sprite_size(width: u32, height: u32).
+:- type pixel_ratio ---> pixel_ratio(x: u8, y: u8).
+:- type frame ---> frame(id: id(frame), duration_ms: u32).
+:- type layer_kind ---> image ; group ; tilemap(tileset: id(tileset)).
+:- type layer ---> layer(id: id(layer), name: str, kind: layer_kind, visible: bool, locked: bool,
+                         background: option(rgba8)).
+:- type cel ---> cel(id: id(cel), layer: id(layer), frame: id(frame), width: u32, height: u32, fill: rgba8).
+:- type sprite ---> sprite(id: id(sprite), name: sprite_name, size: sprite_size, colour_mode: color_mode,
+                           pixel_ratio: pixel_ratio, palette: palette,
+                           frames: map(id(frame), frame), frame_order: array(id(frame)),
+                           layers: map(id(layer), layer), root_layers: array(id(layer)),
+                           cels: map(id(cel), cel)).
+
+:- type sprite_create ---> sprite_create(document: id(document), name: sprite_name, size: sprite_size,
+                                         colour_mode: color_mode, pixel_ratio: pixel_ratio,
+                                         background: option(rgba8)).
+:- type sprite_receipt ---> sprite_receipt(sprite: id(sprite), frame: option(id(frame)),
+                                           layer: option(id(layer))).
+:- type created ---> created(project: project, receipt: sprite_receipt).
+
+% types.md 3.1: 1..=128 bytes, no control character (U+0000..U+001F, U+007F)
+:- pred name_ok(in sprite_name) is semidet.
+name_ok(sprite_name(S)) :- N = str.byte_len(S), N >= 1, N =< 128, no_control(S, 0, N).
+
+:- pred no_control(in str, in int, in int) is semidet.
+no_control(_, I, N) :- I >= N.
+no_control(S, I, N) :- B = str.byte_at(S, I), B >= 32, B \= 127, no_control(S, I + 1, N).
+
+% REQ-ASE-498: each side 1..=65535 and area <= 16,777,216 (65535 * 65535 fits u32)
+:- pred size_ok(in sprite_size) is semidet.
+size_ok(sprite_size(W, H)) :- W >= 1, W =< 65535, H >= 1, H =< 65535, W * H =< 16777216.
+
+:- pred ratio_ok(in pixel_ratio) is semidet.
+ratio_ok(pixel_ratio(X, Y)) :- X >= 1, Y >= 1.
+
+% Errors line of sprite.md 1, in its order; the first failing check wins (precedence: see clarifications)
+:- pred create.refusal(in sprite_create, out err_code) is semidet.
+create.refusal(sprite_create{size: S}, sprite.invalid_size) :- \+ size_ok(S).
+create.refusal(sprite_create{name: N}, sprite.invalid_name) :- \+ name_ok(N).
+create.refusal(sprite_create{pixel_ratio: R}, sprite.invalid_pixel_ratio) :- \+ ratio_ok(R).
+
+% Semantics: one 100 ms frame and one layer; Some(c) gives the background layer with a canvas-sized
+% opaque cel filled with c, None a transparent image layer "Layer 1" without a cel
+:- pred create.layer(in option(rgba8), in id(layer), in id(cel), in id(frame), in sprite_size,
+                     out pair(layer, map(id(cel), cel))) is det.
+create.layer(some(C), L, Ci, F, sprite_size(W, H),
+             pair(layer(L, "Background", image, true, false, some(C)),
+                  map.put(map.empty, Ci, cel(Ci, L, F, W, H, C)))).
+create.layer(none, L, _, _, _, pair(layer(L, "Layer 1", image, true, false, none), map.empty)).
+
+:- pred cmd.sprite.create(in project, in sprite_create, out result(created, err_code)) is det.
+cmd.sprite.create(Pr, Req, Out) :-
+    Pr = project{documents: Ds}, Req = sprite_create{document: D},
+    ( map.get(Ds, D, Doc) -> Out = create.build(Pr, Doc, Req) ; Out = err(document.not_found) ).
+
+:- pred create.build(in project, in document, in sprite_create, out result(created, err_code)) is det.
+create.build(_, _, Req, err(E)) :- create.refusal(Req, E).
+create.build(project{documents: Ds, library: Lib, counters: counters(Cs, Cf, Cl, Cc)}, Doc,
+          sprite_create(D, Name, Size, Mode, Ratio, Bg), ok(created(Pr2, Receipt))) :-
+    Sid = id(Cs), Fid = id(Cf), Lid = id(Cl), Cid = id(Cc),
+    pair(Layer, Cels) = create.layer(Bg, Lid, Cid, Fid, Size),
+    Sprite = sprite(Sid, Name, Size, Mode, Ratio, palette.default(Mode),
+                    map.put(map.empty, Fid, frame(Fid, 100)), [Fid],
+                    map.put(map.empty, Lid, Layer), [Lid], Cels),
+    Doc = document{sprites: Ss},
+    Doc2 = Doc{sprites: map.put(Ss, Sid, Sprite)},
+    Pr2 = project(map.put(Ds, D, Doc2), Lib,
+                  counters(Cs + 1, Cf + 1, Cl + 1, Cc + ( Bg = some(_) -> 1 ; 0 ))),
+    Receipt = sprite_receipt(Sid, some(Fid), some(Lid)).
+
+% --- claims. 497..499 are not in the command's Satisfies line (clarification C1) but its Errors line names them.
+:- property 'AC-ASE-498.1': forall(W: u32, forall(H: u32,
+    ( size_case(W, H, Expected) -> ( size_ok(sprite_size(W, H)) = Expected ) ; true ))).
+:- pred size_case(in u32, in u32, out bool) is semidet.
+size_case(0, 1, false).        size_case(1, 0, false).        size_case(65536, 1, false).
+size_case(65535, 256, true).   size_case(4096, 4096, true).   size_case(4097, 4096, false).
+:- evidence 'AC-ASE-498.1': bounded([[0, 1], [1, 0], [65536, 1], [65535, 256], [4096, 4096], [4097, 4096]], 100000).
+
+% 300 random creates; the seeded generator and the validator are not yet translated: typed holes
+:- property 'AC-ASE-497.1': forall(Seed: u64, creation_valid(Seed)).
+:- pred creation_valid(in u64) is semidet.
+creation_valid(Seed) :- hole("gen.create_input(Seed) per TEST-ASE-497 Method; qry.sprite.validate (sprite.md 2)").
+:- evidence 'AC-ASE-497.1': bounded(seeds(0, 300), 1000000).
+
+:- link(cmd.sprite.create, implements, ['cmd:sprite.create']).
+:- link(cmd.sprite.create, satisfies,  ['REQ-ASE-400', 'REQ-ASE-401', 'REQ-ASE-404']).
+:- link(cmd.sprite.create, gated_by,   ['TEST-ASE-401', 'TEST-ASE-402', 'TEST-ASE-403', 'TEST-ASE-406',
+                                         'TEST-ASE-497', 'TEST-ASE-498', 'TEST-ASE-499']).
+:- link('TEST-ASE-497', verifies, ['AC-ASE-497.1', 'AC-ASE-497.2']).
+:- link('TEST-ASE-498', verifies, ['AC-ASE-498.1', 'AC-ASE-498.2']).

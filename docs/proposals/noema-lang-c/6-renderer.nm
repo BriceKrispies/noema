@@ -1,0 +1,39 @@
+:- scope(eid).
+
+%% rendering/gpu-shaders.md section 5, steps 4 to 7 of fs_shade (integer only, REQ-REN-082).
+%% Steps 1 to 3 (receiver map, normal, shadow lookup) are not written: the Wide<3> arithmetic of
+%% lighting-shadows.md 2.1a needs 64-bit products the slice does not set up.
+type:ShadeUniform :- mk(ambient_q15: u32, cast_zeroes: u32, band_count: u32).
+
+%% step 4: d = 0 when shadowed and cast_zeroes, else clamp((dot + 4096) >> 13, 0, 32768)
+shader:shade_bands.diffuse(U: type:ShadeUniform, Dot: i32, InShadow: bool) -> i32 :-
+    X = i32.shr(i32.add(Dot, 4096i32), 13i32),
+    ( bool.and(InShadow, u32.eq(U.cast_zeroes, 1u32)) -> 0i32
+    ; i32.lt(X, 0i32) -> 0i32
+    ; i32.lt(32768i32, X) -> 32768i32
+    ; X ).
+
+%% step 5: s = a + (((32768 - a) * d + 16384) >> 15)
+shader:shade_bands.scalar(U: type:ShadeUniform, D: i32) -> i32 :-
+    A = u32.to_i32(U.ambient_q15),
+    i32.add(A, i32.shr(i32.add(i32.mul(i32.sub(32768i32, A), D), 16384i32), 15i32)).
+
+%% step 7: the number of i below band_count - 1 with thresholds[i] <= e
+shader:shade_bands.count(Th: array(u32), E: u32, I: int, Last: int, N: u32) -> u32 :-
+    ( int.ge(I, Last) -> N
+    ; u32.le(array.get(Th, I), E) -> shader:shade_bands.count(Th, E, int.add(I, 1), Last, u32.add(N, 1u32))
+    ; shader:shade_bands.count(Th, E, int.add(I, 1), Last, N) ).
+
+%% the fragment's band (steps 4 to 7); step 6 reads the SRGB_ENCODE_Q16 table (64 x 65 words)
+shader:shade_bands.band(U: type:ShadeUniform, Dot: i32, InShadow: bool,
+                        SrgbEncode: array(u32), Th: array(u32)) -> u32 :-
+    S = shader:shade_bands.scalar(U, shader:shade_bands.diffuse(U, Dot, InShadow)),
+    E = array.get(SrgbEncode, i32.to_int(i32.shr(i32.add(S, 4i32), 3i32))),
+    shader:shade_bands.count(Th, E, 0, int.sub(u32.to_int(U.band_count), 1), 0u32).
+implements(shader:shade_bands.band, [REQ-REN-082]).
+target(shader:shade_bands.band, wgsl, entry(fs_shade), layout(type:ShadeUniform)).
+
+%% AC-REN-082.1 is a static scan of the WGSL for f32 in a deciding expression; in Noema it is the
+%% absence of any f32/f64 type in the closure of the definition (a query, not a claim):
+%% float_free(D) :- !reaches_float(D).   (Datalog over deps, section 11)
+refused(AC-REN-082.1, query_not_claim, "stated as a Datalog check over the dependency closure").

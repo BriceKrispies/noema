@@ -1,0 +1,62 @@
+% A UI view-model function. Spec: frontend/application-shell/view-models.md 1, 3.1-3.3;
+% menus-predicates.md 1-3; types.md MenuContext (REQ-UI-020..027, REQ-UI-110, REQ-UI-111).
+% MenuContext is cut to the 10 fields the slice's predicates read (of 41); rows are given by the caller.
+:- open eid.
+
+:- type tiled_mode ---> off ; both ; x_axis ; y_axis.
+:- type menu_context ---> menu_context(project_open: bool, document_open: bool, document_dirty: bool,
+                                       sprite_active: bool, layer_selected: bool, layer_is_background: bool,
+                                       layer_mergeable_down: bool, tiled_mode: tiled_mode,
+                                       undo_available: bool, redo_available: bool).
+:- type predicate_id ---> always ; project_open ; document_open ; document_dirty ; sprite_active
+    ; layer_selected ; layer_editable ; layer_mergeable_down ; tiled_off ; tiled_both
+    ; undo_available ; redo_available.
+:- type menu_row ---> menu_row(id: str, label: str, enabled: predicate_id, checked: option(predicate_id)).
+:- type menu_row_view ---> menu_row_view(id: str, label: str, enabled: bool, checked: bool, tooltip: option(str)).
+
+% menus-predicates.md 2: each table row is one clause; the expression is a pattern over MenuContext fields
+:- pred predicate.holds(in menu_context, in predicate_id) is semidet.
+predicate.holds(_, always).
+predicate.holds(menu_context{project_open: true}, project_open).
+predicate.holds(menu_context{document_open: true}, document_open).
+predicate.holds(menu_context{document_open: true, document_dirty: true}, document_dirty).
+predicate.holds(menu_context{document_open: true, sprite_active: true}, sprite_active).
+predicate.holds(menu_context{sprite_active: true, layer_selected: true}, layer_selected).
+predicate.holds(menu_context{sprite_active: true, layer_selected: true, layer_is_background: false}, layer_editable).
+predicate.holds(menu_context{sprite_active: true, layer_selected: true, layer_mergeable_down: true},
+                layer_mergeable_down).
+predicate.holds(menu_context{sprite_active: true, tiled_mode: off}, tiled_off).
+predicate.holds(menu_context{sprite_active: true, tiled_mode: both}, tiled_both).
+predicate.holds(menu_context{undo_available: true}, undo_available).
+predicate.holds(menu_context{redo_available: true}, redo_available).
+
+% 3.3 reason table; the spec leaves every predicate outside the table to "converted to words"
+:- pred reason(in predicate_id, out str) is det.
+reason(project_open, "needs an open project").
+reason(document_open, "needs an open document").
+reason(document_dirty, "no unsaved changes in the document").
+reason(layer_editable, "needs an editable layer").
+reason(layer_mergeable_down, "needs a visible, unlocked image layer above a visible image layer").
+reason(undo_available, "nothing to undo").
+reason(redo_available, "nothing to redo").
+reason(_, hole("view-models.md 3.3: no rule for converting the other predicate names to words")).
+
+% 3.1/3.2 + menus-predicates.md 3: a disabled row shows "Not available: <reason>"; a failed command does not disable
+:- pred view.menu_row(in menu_context, in menu_row, out menu_row_view) is det.
+view.menu_row(Ctx, menu_row(Id, Label, En, Ck), menu_row_view(Id, Label, E, C, Tip)) :-
+    E = predicate.holds(Ctx, En),
+    C = ( Ck = some(P) -> predicate.holds(Ctx, P) ; false ),
+    Tip = ( E = true -> none ; some(str.append("Not available: ", reason(En))) ).
+
+% 3.2 layer_mergeable_down: an unlocked visible image layer over a visible image layer (bottom-first order)
+:- pred source_ok(in layer) is semidet.
+source_ok(layer{kind: image, visible: true, locked: false}).
+:- pred target_ok(in layer) is semidet.
+target_ok(layer{kind: image, visible: true}).
+:- pred derive.mergeable_down(in array(layer), in option(int), out bool) is det.
+derive.mergeable_down(Ls, some(I), and(source_ok(Top), target_ok(Below))) :-
+    array.get(Ls, I, Top), array.get(Ls, I - 1, Below).
+derive.mergeable_down(_, _, false).
+
+:- link(view.menu_row, implements, ['view-models.md 3', 'menus-predicates.md 2', 'REQ-UI-110', 'REQ-UI-111']).
+:- link(derive.mergeable_down, implements, ['view-models.md 3.2', 'REQ-UI-110']).
