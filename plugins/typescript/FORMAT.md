@@ -520,6 +520,24 @@ tested and measured stays a set value; one handed to a function that does not th
   by the agreement). The cases of `admin-page.ts` (`failure`) load, since its imports are only `export.ts` (`fflate`) and
   the pure modules.
 
+## Optional chains and tagged-template identity (WG-6692)
+
+* An optional chain (ECMA-262 OptionalChain) is translated by splitting it at each `?.` from the inside out (`chainExpr` in
+  a pure position, `chainEff` in an effect position, both entered from the gates `expr` / `effExpr`): the receiver of the
+  innermost `?.` is evaluated once into its slot, a nullish value ends the whole chain with `undefined` (the arguments and
+  the rest of the chain are not evaluated), and otherwise the chain is translated again with that `?.` read as a plain
+  access over the evaluated receiver. The translation hides the `?.` token of the link it has tested (`Tree.hideQDot`), so
+  every rule for an ordinary access, call or element access applies to the rest of the chain, and a link whose `?.` is still
+  visible cannot reach a rule that would ignore it. `delete a?.b` answers `true` when the chain ends. `o.f?.(x)` evaluates `o`
+  and `o.f` for the test and calls with `o` as `this`; a member that may be an accessor, or a host member, is refused
+  (`js.refused.optional-call-accessor`), and so is an element callee (`js.refused.optional-call-element`). Fixture
+  `chain-collisions`.
+* A tag that returns, stores, compares or passes on its `strings` parameter, or writes to it, is refused
+  (`js.refused.template-object-identity`): ECMA-262 GetTemplateObject makes one frozen array per site, an identity the
+  translation does not model. A tag that only reads the length and the elements is exact. A tag that is a namespace member
+  (`N.tag`) or is parenthesised is a function of the program like an identifier tag; a tag computed at run time is refused
+  (`js.refused.tagged-template-tag`).
+
 ## Tagged templates, reduce with an index, and call results in heap functions (WG-6641)
 
 * A tagged template in a heap-threading function translates where its call's result is bound or returned
