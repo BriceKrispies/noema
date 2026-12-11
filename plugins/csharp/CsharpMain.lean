@@ -6,6 +6,7 @@ import CsharpExport.Kernel
 import CsharpExport.Translate
 import CsharpExport.Claims
 import CsharpExport.Query
+import CsharpExport.Effects
 import CsharpExport.Routes
 import NoemaShell.FactStore
 /-!
@@ -182,6 +183,9 @@ def run : List String → IO UInt32
     let (lines, ok) := Claims.report recs
     for l in lines do IO.println l
     return if ok then 0 else 1
+  | ["effects", path] => do
+    for l in CsharpExport.Effects.report (← CsharpQueryCmd.load path) do IO.println l
+    return 0
   | ["agree", path, casesPath, outPath] => agreeRun path casesPath outPath false
   | ["agree", path, casesPath, outPath, "--mutate"] => agreeRun path casesPath outPath true
   | "coverage" :: path :: rest => do
