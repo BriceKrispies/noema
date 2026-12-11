@@ -1,0 +1,54 @@
+c00	src/chain.ts:chainProp	undef
+c01	src/chain.ts:chainProp	null
+c02	src/chain.ts:chainProp	rec:{}
+c03	src/chain.ts:chainProp	rec:{0061=null}
+c04	src/chain.ts:chainProp	rec:{0061=rec:{}}
+c05	src/chain.ts:chainProp	rec:{0061=rec:{0062=null}}
+c06	src/chain.ts:chainProp	rec:{0061=rec:{0062=rec:{006e=num:401c000000000000}}}
+c07	src/chain.ts:chainRest	undef
+c08	src/chain.ts:chainRest	rec:{0061=rec:{0062=rec:{006e=num:401c000000000000}}}
+c09	src/chain.ts:optCall	undef	num:4008000000000000
+c10	src/chain.ts:memberCall	undef	num:4008000000000000
+c11	src/chain.ts:memberCall	rec:{}	num:4008000000000000
+c12	src/chain.ts:elemOpt	undef	num:0000000000000000
+c13	src/chain.ts:elemOpt	arr:[num:4014000000000000,num:4018000000000000]	num:3ff0000000000000
+c14	src/chain.ts:elemOpt	arr:[num:4014000000000000]	num:4010000000000000
+c15	src/chain.ts:elemChain	undef	num:0000000000000000
+c16	src/chain.ts:elemChain	rec:{0076=arr:[num:4020000000000000]}	num:0000000000000000
+c17	src/chain.ts:skipArgs	num:3ff0000000000000	bool:1	num:4010000000000000
+c18	src/chain.ts:skipArgs	num:3ff0000000000000	bool:0	num:4010000000000000
+c19	src/chain.ts:deleteOpt	undef
+c20	src/chain.ts:deleteOpt	rec:{0061=num:3ff0000000000000,0062=num:4000000000000000}
+c21	src/chain.ts:deleteOptThenRead	undef
+c22	src/chain.ts:deleteOptThenRead	rec:{0061=num:3ff0000000000000}
+c23	src/chain.ts:boxCall	num:4014000000000000	bool:0
+c24	src/chain.ts:boxOptMethod	num:4014000000000000	bool:0
+c25	src/chain.ts:boxCall	num:4014000000000000	bool:1
+c26	src/chain.ts:boxOptMethod	num:4014000000000000	bool:1
+c27	src/chain.ts:boxPeek	num:4008000000000000
+c28	src/chain.ts:boxPlain	num:4008000000000000
+c29	src/chain.ts:nullishThenOpt	undef
+c30	src/chain.ts:nullishThenOpt	null
+c31	src/chain.ts:nullishThenOpt	str:006100620063
+c32	src/templ.ts:viaMember	num:3ff0000000000000
+c33	src/templ.ts:viaParenthesised	num:3ff0000000000000
+c34	src/templ.ts:viaClosure	num:3ff0000000000000
+c35	src/templ.ts:viaCall	num:3ff0000000000000
+c36	src/templ.ts:viaMember	num:4004000000000000
+c37	src/templ.ts:viaParenthesised	num:4004000000000000
+c38	src/templ.ts:viaClosure	num:4004000000000000
+c39	src/templ.ts:viaCall	num:4004000000000000
+c40	src/templ.ts:sameSite
+c41	src/templ.ts:twoSites
+c42	src/templ.ts:rawStrings
+c43	src/members.ts:fieldShadowsNothing
+c44	src/members.ts:staticField
+c45	src/members.ts:staticMethodSameName
+c46	src/members.ts:instanceFieldSameName
+c47	src/members.ts:fieldOverMethod
+c48	src/members.ts:accessorInherited
+c49	src/use.ts:viaBarrel	num:0000000000000000
+c50	src/use.ts:viaNs	num:0000000000000000
+c51	src/use.ts:viaBarrel	num:4014000000000000
+c52	src/use.ts:viaNs	num:4014000000000000
+c53	src/use.ts:typeOnly	rec:{0077=num:4010000000000000}
