@@ -6,6 +6,20 @@ Read these before any change:
 2. `docs/agents/BRIEF.md` — the working laws for agents.
 3. `docs/SPEC.md` — the architecture; the Lean definitions are the formal version of it.
 
+## The Noema language
+
+Noema has its own small Prolog-style language, also called Noema, for writing programs and specifications
+straight into the store (owner decision, recorded in `docs/VISION.md`). Its specification, in reading order:
+
+1. `docs/proposals/noema-lang-synthesis.md` — the adopted design and the owner's decisions on it
+   (`noema-lang-a.md`, `-b.md` and `-c.md` beside it are the proposals it was synthesised from).
+2. `docs/design/noema-lang-tier0.md` — Tier 0: the canonical clause form of every layer-3 object.
+3. `docs/design/noema-lang-tier1.md` — Tier 1: readable sugar, spec ids (REQ/AC/TEST/INV), gates and holes.
+
+The implementation is `Noema/Lang/` (the Lean definitions are the formal version), the command is
+`noema-lang` (`NoemaShell/LangMain.lean`: `check`, `fmt`, `commit`, `show`, `gates`, `holes`), the tests are
+`NoemaTests/LangTest.lean`, and worked examples are in `examples/noema-lang/`.
+
 ## When a decision is ambiguous
 
 If a design or implementation decision is ambiguous (the task, the code and these documents allow more than
