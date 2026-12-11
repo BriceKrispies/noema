@@ -3,6 +3,12 @@ import Noema.Lib.Num.Vectors
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import Noema.Lang.Store
+import Noema.Lang.Surface
+import Noema.Lang.Elab
+import Noema.Lang.File
+import Noema.Lang.Print
+import Noema.Lang.PrintObj
+import Noema.Lang.Gate
 import NoemaShell.GitDir
 import NoemaShell.Repo
 import Codegen.Code
