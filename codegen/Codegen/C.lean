@@ -36,6 +36,9 @@ def tyName : Ty → String
   | .fn _ _ => "uint8_t*"
   | .sum _ => "ECG_REFUSED_SUM"
   | .array _ => "ECG_REFUSED_ARRAY"
+  | .str => "ECG_REFUSED_STR"
+  | .big => "ECG_REFUSED_BIG"
+  | .clo _ _ => "ECG_REFUSED_CLO"
 
 /-- The short name helpers are suffixed with (`u32`, `s8`, `f64`, `p`). -/
 def tySuffix : Ty → String
@@ -48,6 +51,9 @@ def tySuffix : Ty → String
   | .fn _ _ => "p"
   | .sum _ => "x"
   | .array _ => "x"
+  | .str => "x"
+  | .big => "x"
+  | .clo _ _ => "x"
 
 def isPtr : Ty → Bool
   | .sint _ => false
@@ -59,6 +65,9 @@ def isPtr : Ty → Bool
   | .fn _ _ => true
   | .sum _ => false
   | .array _ => false
+  | .str => false
+  | .big => false
+  | .clo _ _ => false
 
 def litSuffix (ty : Ty) : String := if Ty.bits ty = 64 then "ull" else "u"
 
@@ -119,6 +128,9 @@ def aggOpt : Ty → Option String
   | .fn _ _ => none
   | .sum _ => none
   | .array _ => none
+  | .str => none
+  | .big => none
+  | .clo _ _ => none
 
 /-- The parameters and result of a function type, if it is one. -/
 def fnOpt : Ty → Option (List Ty × Ty)
@@ -131,6 +143,9 @@ def fnOpt : Ty → Option (List Ty × Ty)
   | .fn ps r => some (ps, r)
   | .sum _ => none
   | .array _ => none
+  | .str => none
+  | .big => none
+  | .clo _ _ => none
 
 /-- A load of type `ty` from the address text `addr`: a byte copy for an aggregate, else the helper. -/
 def loadText (o : Option String) (ty : Ty) (addr : Text) : Text :=
@@ -179,6 +194,12 @@ def ex : Ex → Text
   | .arrGet _ _ _ => s "ECG_REFUSED_ARRGET"
   | .arrSet _ _ _ _ => s "ECG_REFUSED_ARRSET"
   | .arrPush _ _ _ => s "ECG_REFUSED_ARRPUSH"
+  | .strLit _ => s "ECG_REFUSED_STRLIT"
+  | .strOp _ _ => s "ECG_REFUSED_STROP"
+  | .bigOp _ _ => s "ECG_REFUSED_BIGOP"
+  | .recUpd _ _ _ => s "ECG_REFUSED_RECUPD"
+  | .mkClo _ _ _ => s "ECG_REFUSED_MKCLO"
+  | .callClo _ _ _ => s "ECG_REFUSED_CALLCLO"
   | .select c a b =>
       paren (.cat (paren (ex c)) (.cat (s " ? ") (.cat (paren (ex a)) (.cat (s " : ") (paren (ex b))))))
 def exList : List Ex → Text
@@ -237,6 +258,7 @@ def st : St → Text
   | .brk l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__brk;\n")))
   | .cont l => .cat ind (.cat (s "goto ") (.cat (s l) (s "__cont;\n")))
   | .cases _ _ _ _ => .cat ind (s "ECG_REFUSED_CASES;\n")
+  | .fail _ => .cat ind (s "ECG_REFUSED_FAIL;\n")
 
 def swArms : List (Nat × List St) → Text
   | [] => .nil

@@ -52,11 +52,27 @@ def tyId : Ty → String
   | .fn _ _ => "ty.fn"
   | .sum _ => "ty.sum"
   | .array _ => "ty.array"
+  | .str => "ty.str"
+  | .big => "ty.big"
+  | .clo _ _ => "ty.clo"
 
 def binId : BinOp → String
   | .add => "ex.bin.add" | .sub => "ex.bin.sub" | .mul => "ex.bin.mul" | .div => "ex.bin.div"
   | .rem => "ex.bin.rem" | .band => "ex.bin.band" | .bor => "ex.bin.bor" | .bxor => "ex.bin.bxor"
   | .shl => "ex.bin.shl" | .shr => "ex.bin.shr"
+
+def strOpId : StrOp → String
+  | .cat => "ex.strOp.cat" | .eq => "ex.strOp.eq" | .lt => "ex.strOp.lt" | .len => "ex.strOp.len"
+  | .byteLen => "ex.strOp.byteLen" | .byteAt => "ex.strOp.byteAt" | .boundary => "ex.strOp.boundary"
+  | .slice => "ex.strOp.slice" | .ofSint => "ex.strOp.ofSint" | .ofUint => "ex.strOp.ofUint"
+  | .quote => "ex.strOp.quote"
+
+def bigOpId : BigOp → String
+  | .lit => "ex.bigOp.lit" | .add => "ex.bigOp.add" | .sub => "ex.bigOp.sub" | .mul => "ex.bigOp.mul"
+  | .neg => "ex.bigOp.neg" | .ediv => "ex.bigOp.ediv" | .emod => "ex.bigOp.emod" | .lt => "ex.bigOp.lt"
+  | .le => "ex.bigOp.le" | .eq => "ex.bigOp.eq" | .ofS => "ex.bigOp.ofS" | .ofU => "ex.bigOp.ofU"
+  | .toS => "ex.bigOp.toS" | .dec => "ex.bigOp.dec" | .ofFloat => "ex.bigOp.ofFloat"
+  | .toF32 => "ex.bigOp.toF32" | .toF64 => "ex.bigOp.toF64"
 
 def cmpId : CmpOp → String
   | .eq => "ex.cmp.eq" | .ne => "ex.cmp.ne" | .lt => "ex.cmp.lt" | .le => "ex.cmp.le"
@@ -74,6 +90,11 @@ def allModelIds : List String :=
    "ex.select", "ex.funcRef", "ex.callInd", "ex.mkAgg", "ex.field",
    "ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
    "decl.sum",
+   "ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
+   "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
+   "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
+   "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64",
    "st.set", "st.store", "st.eval", "st.copyBytes", "st.zeroBytes", "st.trap", "st.goto", "st.branch",
    "st.switch", "st.ret", "st.retVoid", "st.unreachable", "st.ite", "st.sw", "st.loop", "st.brk", "st.cont",
    "decl.func", "decl.externFunc", "decl.externData", "decl.data", "decl.note", "decl.aggregate"]
@@ -83,6 +104,16 @@ def allModelIds : List String :=
 def valueIds : List String :=
   ["ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
    "decl.sum"]
+
+/-- The ids added for the lowering of kernel definitions (WG-6697): text, closures with captured values, record
+update and the structured failure.  C lists none of them, so it refuses them as `unlisted`; the lowering of
+`Codegen.Kernel` is what uses them. -/
+def kernelIds : List String :=
+  ["ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
+   "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
+   "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
+   "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64"]
 
 /-- A producer's marker for something it refused to lower: an identifier beginning with this text
 (the nyn lowering writes `ECG_REFUSED_OPCODE_<n>`).  A module that contains one is refused by every
@@ -100,6 +131,7 @@ mutual
 def tyAcc : Ty → List String → List String
   | .fn ps r, acc => tyAcc r (tyListAcc ps (add acc "ty.fn"))
   | .array t, acc => tyAcc t (add acc "ty.array")
+  | .clo ps r, acc => tyAcc r (tyListAcc ps (add acc "ty.clo"))
   | t, acc => add acc (tyId t)
 def tyListAcc : List Ty → List String → List String
   | [], acc => acc
@@ -142,6 +174,17 @@ def exAcc : Ex → List String → List String
   | .arrGet t a i, acc => exAcc i (exAcc a (tyAcc t (add acc "ex.arrGet")))
   | .arrSet t a i v, acc => exAcc v (exAcc i (exAcc a (tyAcc t (add acc "ex.arrSet"))))
   | .arrPush t a v, acc => exAcc v (exAcc a (tyAcc t (add acc "ex.arrPush")))
+  | .strLit _, acc => add (add acc "ex.strLit") "ty.str"
+  | .strOp op args, acc => exListAcc args (add acc (strOpId op))
+  | .bigOp op args, acc => exListAcc args (add (add acc (bigOpId op)) "ty.big")
+  | .recUpd _ b fs, acc => fieldsAcc fs (exAcc b (add acc "ex.recUpd"))
+  | .mkClo t _ caps, acc => exListAcc caps (tyAcc t (add acc "ex.mkClo"))
+  | .callClo t f args, acc => exListAcc args (exAcc f (tyAcc t (add acc (match t with
+        | .clo _ _ => "ex.callClo"
+        | _ => "model.callClo.signature"))))
+def fieldsAcc : List (String × Ex) → List String → List String
+  | [], acc => acc
+  | f :: fs, acc => fieldsAcc fs (exAcc f.2 acc)
 def exListAcc : List Ex → List String → List String
   | [], acc => acc
   | e :: es, acc => exListAcc es (exAcc e acc)
@@ -167,6 +210,7 @@ def stAcc : St → List String → List String
   | .brk _, acc => add acc "st.brk"
   | .cont _, acc => add acc "st.cont"
   | .cases n e arms d, acc => stListAcc d (casesAcc arms (exAcc e (tyAcc (.sum n) (add acc "st.cases"))))
+  | .fail e, acc => exAcc e (add acc "st.fail")
 def casesAcc : List (String × List String × List St) → List String → List String
   | [], acc => acc
   | arm :: rest, acc => casesAcc rest (stListAcc arm.2.2 acc)

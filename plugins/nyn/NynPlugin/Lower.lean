@@ -88,6 +88,9 @@ def tyCode : Ty → Nat
   | .fn _ _ => 7000
   | .sum _ => 8000
   | .array t => 10000 + tyCode t
+  | .str => 9000
+  | .big => 9100
+  | .clo _ _ => 9500
 
 def tyEq (a b : Ty) : Bool := tyCode a = tyCode b
 
