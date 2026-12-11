@@ -16,6 +16,9 @@ import Codegen.C
 import Codegen.Tail
 import Codegen.Target
 import Codegen.Rust
+import Codegen.Runtime
+import Codegen.HostEgui
+import Codegen.UiModel
 import Codegen.Text
 import Codegen.Backend.Ir
 import Codegen.Backend.Lower
@@ -56,7 +59,6 @@ import NynPlugin.FxDevSess
 import NynPlugin.FxDevProbe
 import Codegen.Spirv
 import Codegen.Kernel
-import Codegen.Rust
 import NynPlugin.SpirvKir
 import NynPlugin.SpirvPorts
 import NynPlugin.SpirvArena
