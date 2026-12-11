@@ -31,6 +31,9 @@ def report (ok : Bool) (name : String) (detail : String := "") : IO Nat := do
 
 def sha (s : String) : String := Noema.Hash.sha256HexBA s.toUTF8
 
+/-- Bytes with carriage returns removed: the hashes must not depend on a checkout's line-ending conversion. -/
+def lf (b : ByteArray) : ByteArray := ByteArray.mk (b.data.filter (· != 13))
+
 /-- Files of the crate that its source hash covers: everything but build output, vendored crates and the lock. -/
 partial def listFiles (dir : System.FilePath) (rel : String) : IO (List String) := do
   let mut out := []
@@ -48,11 +51,11 @@ def sourceListing : IO String := do
   let mut lines := []
   for f in fs do
     let bytes ← IO.FS.readBinFile (root / f)
-    lines := lines ++ [f ++ ":" ++ Noema.Hash.sha256HexBA bytes]
+    lines := lines ++ [f ++ ":" ++ Noema.Hash.sha256HexBA (lf bytes)]
   pure (String.intercalate "\n" lines ++ "\n")
 
 def lockHash : IO String := do
-  pure (Noema.Hash.sha256HexBA (← IO.FS.readBinFile (root / "Cargo.lock")))
+  pure (Noema.Hash.sha256HexBA (lf (← IO.FS.readBinFile (root / "Cargo.lock"))))
 
 def has (xs : List String) (p : String) : Bool := xs.any (fun x => x.startsWith p)
 
