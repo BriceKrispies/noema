@@ -105,6 +105,9 @@ def isCopyTy : Ty → Bool
   | .fn _ _ => true
   | .sum _ => false
   | .array _ => false
+  | .str => false
+  | .big => false
+  | .clo _ _ => false
 
 mutual
 def tyS : Ty → String
@@ -117,6 +120,9 @@ def tyS : Ty → String
   | .fn ps r => String.append "fn(" (String.append (tysS ps) (String.append ") -> " (tyS r)))
   | .sum n => ident n
   | .array t => String.append "Arc<Vec<" (String.append (tyS t) ">>")
+  | .str => "Arc<str>"
+  | .big => "Big"
+  | .clo ps r => String.append "Arc<dyn Fn(" (String.append (tysS ps) (String.append ") -> " (String.append (tyS r) ">")))
 def tysS : List Ty → String
   | [] => ""
   | t :: ts =>
@@ -181,6 +187,10 @@ def zeroOpt (env : Env) : Nat → Ty → Option Text
           some (j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ c,
                    (match zs with | [] => Text.nil | _ :: _ => j [s "(", commaSep zs, s ")"]), s ") }"])
   | _ + 1, .array _ => some (s "Arc::new(Vec::new())")
+  | _ + 1, .str => some (s "Arc::<str>::from(\"\")")
+  | _ + 1, .big => some (s "Big::default()")
+  | _ + 1, .clo ps r =>
+      some (j [s "(Arc::new(|", s (fnParams 0 ps), s "| -> ", s (tyS r), s " { __nm_trap() }) as ", s (tyS (.clo ps r)), s ")"])
 
 def zeroFuel : Nat := 8
 
@@ -216,6 +226,9 @@ def isFloat : Ty → Bool
   | .fn _ _ => false
   | .sum _ => false
   | .array _ => false
+  | .str => false
+  | .big => false
+  | .clo _ _ => false
 
 def binSym : BinOp → String
   | .add => " + " | .sub => " - " | .mul => " * " | .div => " / " | .rem => " % "
@@ -256,6 +269,9 @@ def intLit (ty : Ty) (v : Nat) : Text :=
   | .fn _ _ => s "ECG_REFUSED_INT"
   | .sum _ => s "ECG_REFUSED_INT"
   | .array _ => s "ECG_REFUSED_INT"
+  | .str => s "ECG_REFUSED_INT"
+  | .big => s "ECG_REFUSED_INT"
+  | .clo _ _ => s "ECG_REFUSED_INT"
 
 def bitcastText (to fr : Ty) (a : Text) : Text :=
   let bits := bitsOfExpr fr a
@@ -282,6 +298,73 @@ def aggInit : List (String × Ty) → List Text → Text
     match ts with
     | [] => j [id_ x, s ": ", t]
     | _ :: _ => j [id_ x, s ": ", t, s ", ", aggInit fl ts]
+
+/-! ### Text, closures and record update (WG-6697) -/
+
+def hexOf (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+
+/-- One character of a Rust string literal: printable ASCII as it is, everything else as `\u{..}`. -/
+def rustChar (c : Char) : String :=
+  let n := c.toNat
+  if n = 34 then "\\\"" else if n = 92 then "\\\\"
+  else if 32 ≤ n && n < 127 then c.toString
+  else String.append "\\u{" (String.append (hexOf n) "}")
+
+def rustStr (x : String) : String := String.join (x.toList.map rustChar)
+
+def argAt (ts : List Text) (i : Nat) : Text := ts.getD i Text.nil
+
+def strRef (t : Text) : Text := j [s "&*(", t, s ")"]
+
+def strOpText (op : StrOp) (ts : List Text) : Text :=
+  match op with
+  | .cat => j [s "__nm_cat(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .eq => j [s "__nm_seq(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .lt => j [s "__nm_slt(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .len => j [s "__nm_slen(", strRef (argAt ts 0), s ")"]
+  | .byteLen => j [s "__nm_sblen(", strRef (argAt ts 0), s ")"]
+  | .byteAt => j [s "__nm_sbat(", strRef (argAt ts 0), s ", ", argAt ts 1, s ")"]
+  | .boundary => j [s "__nm_sbound(", strRef (argAt ts 0), s ", ", argAt ts 1, s ")"]
+  | .slice => j [s "__nm_sslice(", strRef (argAt ts 0), s ", ", argAt ts 1, s ", ", argAt ts 2, s ")"]
+  | .ofSint => j [s "__nm_sofs(", argAt ts 0, s ")"]
+  | .ofUint => j [s "__nm_sofu(", argAt ts 0, s ")"]
+  | .quote => j [s "__nm_squote(", strRef (argAt ts 0), s ")"]
+
+def bigOpText (op : BigOp) (ts : List Text) : Text :=
+  let call (f : String) : Text := j [s f, s "(", commaSep ts, s ")"]
+  match op with
+  | .lit => j [s "__nm_blit(", strRef (argAt ts 0), s ")"]
+  | .add => call "__nm_badd" | .sub => call "__nm_bsub" | .mul => call "__nm_bmul" | .neg => call "__nm_bneg"
+  | .ediv => call "__nm_bediv" | .emod => call "__nm_bemod" | .lt => call "__nm_blt" | .le => call "__nm_ble"
+  | .eq => call "__nm_beq" | .ofS => call "__nm_bofs" | .ofU => call "__nm_bofu" | .toS => call "__nm_btos"
+  | .dec => call "__nm_bdec" | .ofFloat => call "__nm_boff" | .toF32 => call "__nm_btof32" | .toF64 => call "__nm_btof64"
+
+/-- `let __c0 = ..; let __c1 = ..;` for the captured values. -/
+def capLets : Nat → List Text → Text
+  | _, [] => Text.nil
+  | k, t :: ts => .cat (j [s "let __c", sp k, s " = ", t, s "; "]) (capLets (k + 1) ts)
+
+/-- `__c0.clone(), __c1.clone(), ` for the captured values. -/
+def capArgs : Nat → Nat → Text
+  | _, 0 => Text.nil
+  | k, n + 1 => .cat (j [s "__c", sp k, s ".clone(), "]) (capArgs (k + 1) n)
+
+/-- `_a0: A, _a1: B` and `_a0, _a1`: the closure's own parameters. -/
+def cloParams : Nat → List Ty → Text
+  | _, [] => Text.nil
+  | k, t :: ts =>
+    .cat (j [s "_a", sp k, s ": ", s (tyS t), (match ts with | [] => Text.nil | _ :: _ => s ", ")]) (cloParams (k + 1) ts)
+
+def cloArgs : Nat → Nat → Text
+  | _, 0 => Text.nil
+  | k, n + 1 => .cat (j [s "_a", sp k, (match n with | 0 => Text.nil | _ + 1 => s ", ")]) (cloArgs (k + 1) n)
+
+def mkCloText (t : Ty) (f : String) (caps : List Text) : Text :=
+  match t with
+  | .clo ps r =>
+      j [s "{ ", capLets 0 caps, s "(Arc::new(move |", cloParams 0 ps, s "| -> ", s (tyS r), s " { ", id_ f, s "(",
+         capArgs 0 caps.length, cloArgs 0 ps.length, s ") }) as ", s (tyS t), s ") }"]
+  | _ => s "ECG_REFUSED_MKCLO"
 
 mutual
 def ex (c : Fc) : Ex → Text
@@ -325,12 +408,21 @@ def ex (c : Fc) : Ex → Text
          s "; Arc::make_mut(&mut __t)[__i] = __v; __t }"]
   | .arrPush _ a v =>
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; Arc::make_mut(&mut __t).push(__v); __t }"]
+  | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
+  | .strOp op args => strOpText op (exTexts c args)
+  | .bigOp op args => bigOpText op (exTexts c args)
+  | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s "..", ex c b, s " }"]
+  | .mkClo t fn caps => mkCloText t fn (exTexts c caps)
+  | .callClo _ fv args => j [s "(&*(", ex c fv, s "))(", exList c args, s ")"]
 def exList (c : Fc) : List Ex → Text
   | [] => Text.nil
   | e :: es =>
     match es with
     | [] => ex c e
     | _ :: _ => .cat (ex c e) (.cat (s ", ") (exList c es))
+def exFields (c : Fc) : List (String × Ex) → Text
+  | [] => Text.nil
+  | f :: fs => .cat (j [id_ f.1, s ": ", ex c f.2, s ", "]) (exFields c fs)
 def exTexts (c : Fc) : List Ex → List Text
   | [] => []
   | e :: es => ex c e :: exTexts c es
@@ -359,6 +451,8 @@ def isVarNamed (x : String) : Ex → Bool
   | .select _ _ _ => false | .funcRef _ => false | .callInd _ _ _ => false | .mkAgg _ _ => false
   | .field _ _ => false | .mkSum _ _ _ => false | .mkArr _ _ => false | .arrLen _ => false
   | .arrGet _ _ _ => false | .arrSet _ _ _ _ => false | .arrPush _ _ _ => false
+  | .strLit _ => false | .strOp _ _ => false | .bigOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
+  | .callClo _ _ _ => false
 
 /-- `x = arrSet x i v` and `x = arrPush x v` update the array in place (the array is copied only if it is shared). -/
 def setText (c : Fc) (x : String) (e : Ex) : Text :=
@@ -421,6 +515,7 @@ def st (c : Fc) : St → Text
   | .loop l body => j [loopLabel l, s ": loop {\n", sts c body, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
+  | .fail e => j [s "__nm_fail(", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
       j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c n arms, s "_ => {\n", sts c d, s "}\n}\n}\n"]
 def sts (c : Fc) : List St → Text
@@ -447,7 +542,7 @@ def jumpsSt : St → Bool
   | .cases _ _ arms d => jumpsCases arms || jumpsSts d
   | .set _ _ => false | .store _ _ _ => false | .eval _ => false | .copyBytes _ _ _ => false
   | .zeroBytes _ _ => false | .trap _ _ => false | .ret _ => false | .retVoid => false
-  | .unreachable => false | .brk _ => false | .cont _ => false
+  | .unreachable => false | .brk _ => false | .cont _ => false | .fail _ => false
 def jumpsSts : List St → Bool
   | [] => false
   | x :: xs => jumpsSt x || jumpsSts xs
@@ -545,9 +640,57 @@ def prelude : String :=
   "#[inline(always)]\nfn __nm_ix(i: u64) -> usize { usize::try_from(i).unwrap_or(usize::MAX) }\n" ++
   "#[cold]\n#[inline(never)]\nfn __nm_trap() -> ! { panic!(\"trap\") }\n\n"
 
+/-- The helpers of the text, closure and failure constructs (WG-6697); printed only into a unit that uses one of
+them, so the units of the earlier constructs keep their text. -/
+def kernelPrelude : String :=
+  r#"fn __nm_cat(a: &str, b: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
+fn __nm_slt(a: &str, b: &str) -> u8 { (a < b) as u8 }
+fn __nm_slen(a: &str) -> u64 { a.chars().count() as u64 }
+fn __nm_sblen(a: &str) -> u64 { a.len() as u64 }
+fn __nm_sbat(a: &str, i: u64) -> u8 { let k = __nm_ix(i); if k < a.len() { a.as_bytes()[k] } else { __nm_trap() } }
+fn __nm_sbound(a: &str, i: u64) -> u8 { let k = __nm_ix(i); (k <= a.len() && a.is_char_boundary(k)) as u8 }
+fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<str> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::from(&a[o..e]), _ => __nm_trap() } }
+fn __nm_sofs(x: i128) -> Arc<str> { Arc::from(x.to_string()) }
+fn __nm_sofu(x: u128) -> Arc<str> { Arc::from(x.to_string()) }
+fn __nm_squote(a: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::from(t) }
+#[derive(Clone, Default, PartialEq, Eq)]
+struct Big { neg: bool, mag: Vec<u32> }
+fn __nm_bnorm(mut b: Big) -> Big { while b.mag.last() == Some(&0) { b.mag.pop(); } if b.mag.is_empty() { b.neg = false; } b }
+fn __nm_mcmp(a: &[u32], b: &[u32]) -> std::cmp::Ordering { if a.len() != b.len() { return a.len().cmp(&b.len()); } for i in (0..a.len()).rev() { if a[i] != b[i] { return a[i].cmp(&b[i]); } } std::cmp::Ordering::Equal }
+fn __nm_madd(a: &[u32], b: &[u32]) -> Vec<u32> { let n = a.len().max(b.len()); let mut r = Vec::with_capacity(n + 1); let mut c = 0u64; for i in 0..n { let s = c + *a.get(i).unwrap_or(&0) as u64 + *b.get(i).unwrap_or(&0) as u64; r.push(s as u32); c = s >> 32; } if c > 0 { r.push(c as u32); } r }
+fn __nm_msub(a: &[u32], b: &[u32]) -> Vec<u32> { let mut r = Vec::with_capacity(a.len()); let mut br = 0i64; for i in 0..a.len() { let mut d = a[i] as i64 - br - *b.get(i).unwrap_or(&0) as i64; if d < 0 { d += 1i64 << 32; br = 1; } else { br = 0; } r.push(d as u32); } while r.last() == Some(&0) { r.pop(); } r }
+fn __nm_mmul(a: &[u32], b: &[u32]) -> Vec<u32> { if a.is_empty() || b.is_empty() { return Vec::new(); } let mut r = vec![0u32; a.len() + b.len()]; for i in 0..a.len() { let mut c = 0u64; for j in 0..b.len() { let t = r[i + j] as u64 + a[i] as u64 * b[j] as u64 + c; r[i + j] = t as u32; c = t >> 32; } r[i + b.len()] = c as u32; } while r.last() == Some(&0) { r.pop(); } r }
+fn __nm_mdivmod(a: &[u32], d: &[u32]) -> (Vec<u32>, Vec<u32>) { let mut q = vec![0u32; a.len()]; let mut r: Vec<u32> = Vec::new(); for i in (0..a.len() * 32).rev() { let mut c = (a[i / 32] >> (i % 32)) & 1; for w in r.iter_mut() { let nc = *w >> 31; *w = (*w << 1) | c; c = nc; } if c > 0 { r.push(c); } if __nm_mcmp(&r, d) != std::cmp::Ordering::Less { r = __nm_msub(&r, d); q[i / 32] |= 1u32 << (i % 32); } } while q.last() == Some(&0) { q.pop(); } (q, r) }
+fn __nm_blit(s: &str) -> Big { let (neg, d) = match s.strip_prefix('-') { Some(t) => (true, t), None => (false, s) }; let mut m: Vec<u32> = Vec::new(); for ch in d.bytes() { let mut c = (ch - b'0') as u64; for w in m.iter_mut() { let t = *w as u64 * 10 + c; *w = t as u32; c = t >> 32; } if c > 0 { m.push(c as u32); } } __nm_bnorm(Big { neg, mag: m }) }
+fn __nm_bofu(x: u128) -> Big { __nm_bnorm(Big { neg: false, mag: vec![x as u32, (x >> 32) as u32, (x >> 64) as u32, (x >> 96) as u32] }) }
+fn __nm_bofs(x: i128) -> Big { let mut b = __nm_bofu(x.unsigned_abs()); b.neg = x < 0 && !b.mag.is_empty(); b }
+fn __nm_btos(b: Big) -> i128 { let mut m: u128 = 0; for (i, w) in b.mag.iter().take(4).enumerate() { m |= (*w as u128) << (32 * i); } if b.neg { (m as i128).wrapping_neg() } else { m as i128 } }
+fn __nm_bneg(a: Big) -> Big { let n = !a.neg && !a.mag.is_empty(); Big { neg: n, mag: a.mag } }
+fn __nm_badd(a: Big, b: Big) -> Big { if a.neg == b.neg { return __nm_bnorm(Big { neg: a.neg, mag: __nm_madd(&a.mag, &b.mag) }); } match __nm_mcmp(&a.mag, &b.mag) { std::cmp::Ordering::Equal => Big::default(), std::cmp::Ordering::Greater => __nm_bnorm(Big { neg: a.neg, mag: __nm_msub(&a.mag, &b.mag) }), std::cmp::Ordering::Less => __nm_bnorm(Big { neg: b.neg, mag: __nm_msub(&b.mag, &a.mag) }) } }
+fn __nm_bsub(a: Big, b: Big) -> Big { __nm_badd(a, __nm_bneg(b)) }
+fn __nm_bmul(a: Big, b: Big) -> Big { __nm_bnorm(Big { neg: a.neg != b.neg, mag: __nm_mmul(&a.mag, &b.mag) }) }
+fn __nm_bdm(a: &Big, b: &Big) -> (Big, Big) { let (qm, rm) = __nm_mdivmod(&a.mag, &b.mag); if !a.neg { return (__nm_bnorm(Big { neg: b.neg, mag: qm }), __nm_bnorm(Big { neg: false, mag: rm })); } if rm.is_empty() { return (__nm_bnorm(Big { neg: !b.neg, mag: qm }), Big::default()); } let q1 = __nm_madd(&qm, &[1]); (__nm_bnorm(Big { neg: !b.neg, mag: q1 }), __nm_bnorm(Big { neg: false, mag: __nm_msub(&b.mag, &rm) })) }
+fn __nm_bediv(a: Big, b: Big) -> Big { __nm_bdm(&a, &b).0 }
+fn __nm_bemod(a: Big, b: Big) -> Big { __nm_bdm(&a, &b).1 }
+fn __nm_blt(a: Big, b: Big) -> u8 { (if a.neg != b.neg { a.neg } else { let o = __nm_mcmp(&a.mag, &b.mag); if a.neg { o == std::cmp::Ordering::Greater } else { o == std::cmp::Ordering::Less } }) as u8 }
+fn __nm_beq(a: Big, b: Big) -> u8 { (a == b) as u8 }
+fn __nm_ble(a: Big, b: Big) -> u8 { __nm_blt(a.clone(), b.clone()) | __nm_beq(a, b) }
+fn __nm_bdec(a: Big) -> Arc<str> { if a.mag.is_empty() { return Arc::from("0"); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::from(s) }
+fn __nm_boff(x: f64) -> Big { let bits = x.to_bits(); let e = ((bits >> 52) & 0x7ff) as i64; let f = bits & ((1u64 << 52) - 1); let (m, ex) = if e == 0 { (f, -1074i64) } else { (f | (1u64 << 52), e - 1075) }; let neg = (bits >> 63) != 0; if ex >= 0 { let mut mag = vec![m as u32, (m >> 32) as u32]; let mut sh = ex as usize; while sh >= 32 { mag.insert(0, 0); sh -= 32; } if sh > 0 { let mut c = 0u32; for w in mag.iter_mut() { let nc = *w >> (32 - sh); *w = (*w << sh) | c; c = nc; } if c > 0 { mag.push(c); } } __nm_bnorm(Big { neg, mag }) } else { let sh = (-ex) as u32; let v = if sh >= 64 { 0 } else { m >> sh }; __nm_bnorm(Big { neg, mag: vec![v as u32, (v >> 32) as u32] }) } }
+fn __nm_btof64(a: Big) -> f64 { __nm_bdec(a).parse::<f64>().unwrap() }
+fn __nm_btof32(a: Big) -> f32 { __nm_bdec(a).parse::<f32>().unwrap() }
+fn __nm_fail(m: &str) -> ! { use std::io::Write; let q = __nm_squote(m); let mut o = std::io::stdout(); let _ = write!(o, "\n{{\"outcome\":\"failed\",\"message\":{}}}\n", q); let _ = o.flush(); std::process::exit(10) }
+
+"#
+
+def usesKernelIds (m : Module) : Bool :=
+  (moduleUses m).any fun u => u.ids.any fun i => Target.kernelIds.contains i
+
 /-- A whole Rust source file. -/
 def unit : Module → Text
-  | .mk ds => .cat (s prelude) (decls (envOf (.mk ds)) ds)
+  | .mk ds =>
+    .cat (s prelude) (.cat (s (if usesKernelIds (.mk ds) then kernelPrelude else "")) (decls (envOf (.mk ds)) ds))
 
 /-! ## 7. The target as data -/
 
@@ -576,6 +719,31 @@ def intWidths : List Nat := [8, 16, 32, 64, 128]
 def memoryWhy : String :=
   "safe Rust has no byte-addressed memory: a pointer is not an integer, and the target prints value types only (record, sum, array)"
 
+/-- The kernel primitives the lowering of `Codegen.Kernel` prints (WG-6697), by their id (`Codegen.Kernel.primId`):
+exact ids and families (`prim.iBin.*` is every integer operator at every width). -/
+def primNative : List String :=
+  ["prim.intAdd", "prim.intSub", "prim.intMul", "prim.intDiv", "prim.intMod", "prim.intNeg", "prim.intLt",
+   "prim.intLe", "prim.intEq", "prim.boolNot", "prim.boolAnd", "prim.boolOr", "prim.boolEq", "prim.strAppend",
+   "prim.strEq", "prim.strLen", "prim.strOfInt", "prim.strLt", "prim.strByteLen", "prim.strByteAt", "prim.strSlice",
+   "prim.u64Add", "prim.u64Sub", "prim.u64Mul", "prim.u64AddChecked", "prim.u64SubChecked", "prim.u64MulChecked",
+   "prim.u64Lt", "prim.u64Eq", "prim.u64OfInt", "prim.u64ToInt", "prim.charOfU32", "prim.charToU32", "prim.fExt",
+   "prim.fTrunc", "prim.arrMake", "prim.arrLen", "prim.arrGet", "prim.arrSet", "prim.arrPush", "prim.arrSlice",
+   "prim.arrFold", "prim.arrMap", "prim.arrEmpty", "prim.iBin.*", "prim.iUn.*", "prim.iCmp.*", "prim.iConv.*",
+   "prim.iOfInt.*", "prim.iToInt.*", "prim.charCmp.*", "prim.fBin.*", "prim.fUn.*", "prim.fCmp.*", "prim.fUno.*",
+   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"]
+
+def primTable : List (String × Support) :=
+  (primNative.map fun p => (p, Support.native)) ++
+  [ ("prim.fFma.*", .refused "the code model has no fused multiply-add: a multiply and an add are two roundings"),
+    ("prim.strOfBytes", .refused "the code model has no byte buffer"),
+    ("prim.bytesMake", .refused "the code model has no byte buffer"), ("prim.bytesLen", .refused "the code model has no byte buffer"),
+    ("prim.bytesGet.*", .refused "the code model has no byte buffer"), ("prim.bytesSet.*", .refused "the code model has no byte buffer"),
+    ("prim.bytesSlice", .refused "the code model has no byte buffer"), ("prim.bytesConcat", .refused "the code model has no byte buffer"),
+    ("prim.arrFoldK", .refused "a resumption point of the reference machine, not a program operation"),
+    ("prim.arrMapK", .refused "a resumption point of the reference machine, not a program operation"),
+    ("prim.callForeign", .refused "foreign code is not safe Rust; the reference machine does not evaluate it either"),
+    ("prim.*", .refused "this kernel primitive has no lowering to the code model yet") ]
+
 def supports : List (String × Support) :=
   [ ("ty.sint.8", .native), ("ty.sint.16", .native), ("ty.sint.32", .native), ("ty.sint.64", .native),
     ("ty.sint.128", .native),
@@ -587,6 +755,7 @@ def supports : List (String × Support) :=
     ("ty.float.*", .refused "Rust has stable binary32 and binary64 only (f16 and f128 are unstable)"),
     ("ty.ptr", .refused memoryWhy),
     ("ty.void", .native), ("ty.agg", .native), ("ty.fn", .native), ("ty.sum", .native), ("ty.array", .native),
+    ("ty.str", .shim "Arc<str>"), ("ty.big", .shim "Big (sign and u32 limbs, in the prelude)"), ("ty.clo", .shim "Arc<dyn Fn>"),
     ("ex.var", .native), ("ex.int", .native), ("ex.floatBits", .shim "f32/f64::from_bits"),
     ("ex.bin.add", .shim "wrapping_add"), ("ex.bin.sub", .shim "wrapping_sub"), ("ex.bin.mul", .shim "wrapping_mul"),
     ("ex.bin.shl", .shim "wrapping_shl"), ("ex.bin.shr", .shim "wrapping_shr"),
@@ -602,18 +771,32 @@ def supports : List (String × Support) :=
     ("ex.mkAgg", .native), ("ex.field", .native), ("ex.mkSum", .native), ("ex.mkArr", .native),
     ("ex.arrLen", .native), ("ex.arrGet", .native), ("ex.arrSet", .shim "Arc::make_mut"),
     ("ex.arrPush", .shim "Arc::make_mut"),
+    ("ex.strLit", .native), ("ex.strOp.cat", .shim "__nm_cat"), ("ex.strOp.eq", .shim "__nm_seq"),
+    ("ex.strOp.lt", .shim "__nm_slt"), ("ex.strOp.len", .shim "__nm_slen"), ("ex.strOp.byteLen", .shim "__nm_sblen"),
+    ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
+    ("ex.strOp.slice", .shim "__nm_sslice"), ("ex.strOp.ofSint", .shim "__nm_sofs"),
+    ("ex.strOp.ofUint", .shim "__nm_sofu"), ("ex.strOp.quote", .shim "__nm_squote"),
+    ("ex.bigOp.lit", .shim "__nm_blit"), ("ex.bigOp.add", .shim "__nm_badd"), ("ex.bigOp.sub", .shim "__nm_bsub"),
+    ("ex.bigOp.mul", .shim "__nm_bmul"), ("ex.bigOp.neg", .shim "__nm_bneg"), ("ex.bigOp.ediv", .shim "__nm_bediv"),
+    ("ex.bigOp.emod", .shim "__nm_bemod"), ("ex.bigOp.lt", .shim "__nm_blt"), ("ex.bigOp.le", .shim "__nm_ble"),
+    ("ex.bigOp.eq", .shim "__nm_beq"), ("ex.bigOp.ofS", .shim "__nm_bofs"), ("ex.bigOp.ofU", .shim "__nm_bofu"),
+    ("ex.bigOp.toS", .shim "__nm_btos"), ("ex.bigOp.dec", .shim "__nm_bdec"), ("ex.bigOp.ofFloat", .shim "__nm_boff"),
+    ("ex.bigOp.toF32", .shim "__nm_btof32"), ("ex.bigOp.toF64", .shim "__nm_btof64"),
+    ("ex.recUpd", .native), ("ex.mkClo", .shim "move closure over cloned captures"), ("ex.callClo", .native),
     ("st.set", .native), ("st.eval", .native), ("st.store", .refused memoryWhy),
     ("st.copyBytes", .refused memoryWhy), ("st.zeroBytes", .refused memoryWhy), ("st.trap", .shim "__nm_trap"),
     ("st.goto", .shim "dispatch loop"), ("st.branch", .shim "dispatch loop"), ("st.switch", .shim "dispatch loop"),
     ("st.ret", .native), ("st.retVoid", .native), ("st.unreachable", .shim "__nm_trap"), ("st.ite", .native),
     ("st.sw", .native), ("st.loop", .native), ("st.brk", .native), ("st.cont", .native), ("st.cases", .native),
+    ("st.fail", .shim "__nm_fail"),
     ("decl.func", .native), ("decl.note", .native), ("decl.aggregate", .native), ("decl.sum", .native),
     ("decl.externFunc", .refused "a call into foreign code is not safe Rust; the module's own functions are printed"),
     ("decl.externData", .refused "foreign data is not safe Rust"),
     ("decl.data", .refused memoryWhy),
     ("name.printer-prefix", .refused "identifiers beginning __nm_ are the printer's own"),
     ("host.*", .refused "the Rust target has no host adapter yet (docs/design/writers-and-translation.md)"),
-    ("prim.*", .refused "there is no Noema IR lowering to the code model for Rust yet") ]
+    ("kernel.ty.bytes", .refused "the code model has no byte buffer"),
+    ("kernel.int", .shim "i128 with an overflow trap: a result beyond 128 bits is a trap, not a wrong value") ] ++ primTable
 
 /-- The flags the printed meaning depends on: the language edition and unwinding panics (a trap is a panic and
 exits with 101; `-C panic=abort` would change the exit code). -/
@@ -669,7 +852,7 @@ def spec : TargetSpec :=
     shapes := [("record", "struct, #[derive(Clone)], one field per aggregate field"),
                ("sum", "enum __nm_<name> (#[derive(Clone)]) behind struct <name> { v: Arc<__nm_<name>> }"),
                ("array", "Arc<Vec<T>>: a read shares, an update copies when shared"),
-               ("string", "none: the code model has no string type"),
+               ("string", "Arc<str>: text is immutable UTF-8, a clone is a count"),
                ("ident", "the model's name verbatim, a raw identifier for a Rust keyword, one flat module")] }
 
 /-- The Rust target: the table, the scan and the printer. -/
