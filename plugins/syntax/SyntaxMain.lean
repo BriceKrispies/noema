@@ -192,6 +192,7 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut sent := 0
   let mut pending : Array (ObjId × SemObject) := typeObjects.toArray
   let mut census : Array CensusEntry := #[]
+  let mut regionsSent : Std.HashSet ObjId := {}
   let mut grammarsUsed : Std.HashMap String Unit := {}
   let mut srcBytes := 0
   for (mode, path) in ls do
@@ -220,11 +221,17 @@ def commit (c : Cfg) : IO UInt32 := do
         Telemetry.attrNat "tree_bytes" (fun _ => b.size)
         let regs ← Telemetry.spanPure (fun _ => "syntax.regions") fun _ =>
           match decode b with
-          | .ok t => some (regionObjects sid 64 t)
+          | .ok t => some (regionObjects 64 t)
           | .error _ => none
         if let some r := regs then
           match r with
-          | .ok rs => for (rid, rv) in rs do pending := pending.push (rid, .value ⟨.adt tFile [], rv⟩)
+          | .ok rs =>
+            -- one object per region content: a region already sent in this run (another file holds the same text)
+            -- is the same object and is not put again
+            for (rid, rv) in rs do
+              if !regionsSent.contains rid then
+                regionsSent := regionsSent.insert rid
+                pending := pending.push (rid, .value ⟨.adt tFile [], rv⟩)
           | .error e => do IO.eprintln s!"{path}: regions: {e}"; Sqlite.close db; return 1
     let (lvl, why) := cl.verdict.levelReason
     Telemetry.attr "level" (fun _ => lvl)
