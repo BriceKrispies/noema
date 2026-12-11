@@ -59,7 +59,20 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
         let stdin ← match stdinFile with
           | some f => IO.FS.readFile f
           | none => pure ""
-        let r ← launch exe a stdin cfg
+        -- the job's figures as attributes of the launcher's own span (WG-6711): a stage killed at its wall or memory
+        -- limit still has its CPU, peak memory and wall time in the launcher's trace
+        let r ← NoemaShell.Telemetry.span "sandbox.run" do
+          let r ← launch exe a stdin cfg
+          NoemaShell.Telemetry.attr "exe" (fun _ => exe)
+          NoemaShell.Telemetry.attrNat "exit" (fun _ => r.exitCode.toNat)
+          NoemaShell.Telemetry.attrNat "timed_out" (fun _ => if r.timedOut then 1 else 0)
+          NoemaShell.Telemetry.attrNat "mem_limit_hit" (fun _ => if r.memoryLimitHit then 1 else 0)
+          NoemaShell.Telemetry.attrNat "cpu_limit_hit" (fun _ => if r.cpuLimitHit then 1 else 0)
+          if let some v := r.userMs then NoemaShell.Telemetry.attrNat "user_ms" (fun _ => v)
+          if let some v := r.kernelMs then NoemaShell.Telemetry.attrNat "kernel_ms" (fun _ => v)
+          if let some v := r.peakMemBytes then NoemaShell.Telemetry.attrNat "peak_mem_bytes" (fun _ => v)
+          if let some v := r.wallMs then NoemaShell.Telemetry.attrNat "wall_ms" (fun _ => v)
+          pure r
         IO.print r.stdout
         IO.eprint r.stderr
         let figure := fun (n : Option Nat) => match n with | some v => toString v | none => "?"

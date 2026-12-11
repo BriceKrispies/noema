@@ -19,4 +19,5 @@ import NoemaShell.Plugin
 import NoemaShell.ProofCheck
 import NoemaShell.Bench
 import NoemaShell.Telemetry
+import NoemaShell.TelProfile
 import NoemaShell.PeCheck

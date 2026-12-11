@@ -145,13 +145,18 @@ def head? (sv : Server) : Option Snapshot := do
 
 def commit (c : Cfg) : IO UInt32 := do
   if c.repo.isEmpty || c.repo.contains ':' then do IO.eprintln "--repo NAME (no ':') is required"; return 2
-  let ls ← match parseLsFiles (← IO.FS.readBinFile c.files) with
+  -- telemetry (WG-6711): the inputs, the store open, one `syntax.file` span per file (path, bytes, level), the
+  -- classification and region split inside it, one `syntax.batch` stage per commit of a batch, and the census
+  let ls ← match ← Telemetry.stage "syntax.files" (do pure (parseLsFiles (← IO.FS.readBinFile c.files))) with
     | .ok r => pure r
     | .error m => do IO.eprintln s!"files: {m}"; return 1
   -- the bundle is read once and indexed; each file's tree is cut from it when that file is reached (no second copy)
-  let bundle ← if c.bundle.isEmpty then pure ByteArray.empty else IO.FS.readBinFile c.bundle
+  let bundle ← Telemetry.stage "syntax.bundle.read" do
+    let b ← if c.bundle.isEmpty then pure ByteArray.empty else IO.FS.readBinFile c.bundle
+    Telemetry.attrNat "bytes" (fun _ => b.size)
+    pure b
   let index ← if c.bundle.isEmpty then pure #[] else
-    match indexBundle bundle with
+    match ← Telemetry.stagePure "syntax.bundle.index" (fun _ => indexBundle bundle) with
     | .ok es => pure es
     | .error m => do IO.eprintln s!"bundle: {m}"; return 1
   let blobAt : Std.HashMap String (Nat × Nat) := index.foldl (fun m (p, o, n) => m.insert p (o, n)) {}
@@ -170,7 +175,7 @@ def commit (c : Cfg) : IO UInt32 := do
     let f := c.kinds ++ "/" ++ p.name ++ ".tsv"
     if !c.kinds.isEmpty && (← System.FilePath.pathExists f) then kindTexts := kindTexts.insert p.name (← IO.FS.readFile f)
   let kindCount (g : String) : Option Nat := (kindTexts.get? g).map kindCountOf
-  let (db, sv0) ← openServer c.db
+  let (db, sv0) ← Telemetry.stage "syntax.store.open" (openServer c.db)
   let hooks := dbHooks db
   let (rows0, bytes0) ← storeCounts db
   let snap := head? sv0
@@ -190,12 +195,15 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut grammarsUsed : Std.HashMap String Unit := {}
   let mut srcBytes := 0
   for (mode, path) in ls do
+    let fspan ← Telemetry.enter "syntax.file"
+    Telemetry.attr "path" (fun _ => path)
     let bytes ← try IO.FS.readBinFile (c.base ++ "/" ++ path) catch _ => do
       IO.eprintln s!"{path}: cannot read"; Sqlite.close db; return 1
+    Telemetry.attrNat "bytes" (fun _ => bytes.size)
     srcBytes := srcBytes + bytes.size
     let blob := blobOf path
     let ex : Export := { blob, refusal := refusals.get? path }
-    let cl := classify SyntaxLang.plugins kindCount c.repo mode path bytes ex
+    let cl ← Telemetry.spanPure (fun _ => "syntax.classify") fun _ => classify SyntaxLang.plugins kindCount c.repo mode path bytes ex
     let sid := sourceIdOfBytes c.repo mode path bytes
     -- the kind table of a grammar goes in with the first file that uses it
     if let .parsed g _ := cl.verdict then
@@ -209,26 +217,50 @@ def commit (c : Cfg) : IO UInt32 := do
     -- the child trees of the regions of a parsed file (WG-6540): one object each, keyed by their blob's content id
     if let .parsed _ _ := cl.verdict then
       if let some b := blob then
-        if let .ok t := decode b then
-          match regionObjects sid 64 t with
+        Telemetry.attrNat "tree_bytes" (fun _ => b.size)
+        let regs ← Telemetry.spanPure (fun _ => "syntax.regions") fun _ =>
+          match decode b with
+          | .ok t => some (regionObjects sid 64 t)
+          | .error _ => none
+        if let some r := regs then
+          match r with
           | .ok rs => for (rid, rv) in rs do pending := pending.push (rid, .value ⟨.adt tFile [], rv⟩)
           | .error e => do IO.eprintln s!"{path}: regions: {e}"; Sqlite.close db; return 1
     let (lvl, why) := cl.verdict.levelReason
+    Telemetry.attr "level" (fun _ => lvl)
     census := census.push { path, source := sid, level := lvl, reason := why }
+    Telemetry.leave fspan
     while pending.size ≥ batch do
+      let bspan ← Telemetry.enter "syntax.batch"
+      Telemetry.memAttrs "mem.begin"
       let grp := (pending.extract 0 batch).toList
       pending := pending.extract batch pending.size
-      for (id, o) in grp do
-        if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
+      let reusedHere ← Telemetry.spanPure (fun _ => "syntax.batch.reused") fun _ =>
+        grp.foldl (fun a (id, o) => if existingId id == some (Hash.contentIdOf o).hex then a + 1 else a) 0
+      reused := reused + reusedHere
       sent := sent + grp.length
-      let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-      let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+      let ops ← Telemetry.spanPure (fun _ => "syntax.batch.encode") fun _ =>
+        grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
+      let reqLine ← Telemetry.spanPure (fun _ => "syntax.batch.render") fun _ =>
+        req n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+      Telemetry.attrNat "objects" (fun _ => grp.length)
+      Telemetry.attrNat "request_bytes" (fun _ => reqLine.utf8ByteSize)
+      Telemetry.attrNat "files_so_far" (fun _ => census.size)
+      let (st', resp) ← Rpc.step hooks st reqLine
+      let r : Except String J := match errorOf resp with
+        | some e => .error s!"txn.commit: {cut e 600}"
+        | none => .ok (resultOf resp)
+      Telemetry.memAttrs "mem.end"
+      Telemetry.leave bspan
       n := n + 1
       match r with
       | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
       | .ok _ => st := st'
   -- the census names every file, so it goes last, with whatever is still pending
   pending := pending.push (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
+  let cspan ← Telemetry.enter "syntax.census"
+  Telemetry.memAttrs "mem.begin"
+  Telemetry.attrNat "files" (fun _ => census.size)
   for grp in chunks batch pending.toList do
     for (id, o) in grp do
       if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
@@ -239,6 +271,8 @@ def commit (c : Cfg) : IO UInt32 := do
     match r with
     | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
     | .ok _ => st := st'
+  Telemetry.memAttrs "mem.end"
+  Telemetry.leave cspan
   let (rows1, bytes1) ← storeCounts db
   let dbSize ← fileSize c.db
   IO.println s!"files: {ls.length} ({srcBytes} bytes), objects sent {sent}, reused at the same content id {reused}"

@@ -54,7 +54,7 @@ def methodOf (line : String) : String :=
   | .error _ => "(unparsed)"
 
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
-  let parsed := parse line
+  let parsed ← Telemetry.spanPure (fun _ => "rpc.parse") fun _ => parse line
   if let .ok req := parsed then
     let shellOwns := match req.get? "method" with
       | some (.str m) => (h.shell.find? (·.1 == m)).isSome
@@ -92,7 +92,12 @@ def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := d
               | some msg => return (← h.reload st0, (err id 4 "not persisted: the change was not committed" (.str msg)).render)
             else return (st', reply)
     st ← Telemetry.span "rpc.prepare" (do try h.prepare st req catch _ => pure st0)
-  let (st1, resp) ← Telemetry.spanPure (fun _ => "rpc.pure " ++ methodOf line)
+  -- the span is named from the request already parsed (WG-6711: parsing a large request line a second time only to
+  -- name its span cost as much as the parse itself)
+  let methodName : Unit → String := fun _ => match parsed with
+    | .ok req => match req.get? "method" with | some (.str m) => m | _ => "(no method)"
+    | .error _ => "(unparsed)"
+  let (st1, resp) ← Telemetry.spanPure (fun _ => "rpc.pure " ++ methodName ())
     (fun _ => st.handleParsed parsed (h.shell.map fun (n, d, _) => (n, d)))
   let st' := clearAttestation st1
   if storeChanged st0 st' then
