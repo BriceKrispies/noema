@@ -1,0 +1,17 @@
+[
+ {
+  "capability": "Ghidra P-code LOCK/UNLOCK markers (WG-6662): a CALLOTHER whose user-operation name, taken through Ctx.userops from its first input varnode, is exactly LOCK or UNLOCK translates as a sequential no-op under the rule ghidra-pcode.lock: in Flow.callOtherOp the continuation is lowered with the environment and state unchanged, no definitions or calls are added, and the rule token lock is returned, so the census detail column names every function translated this way. Every other CALLOTHER keeps its existing refusal callother:<name> byte-identical.",
+  "status": "partial",
+  "modules": [
+   "GhidraPlugin.TranslateFlow",
+   "GhidraPlugin.Translate",
+   "GhidraPlugin.Layer2"
+  ],
+  "limitations": [
+   "LOCK/UNLOCK markers are dropped, translated as sequential no-ops: atomicity against concurrent threads is not modelled, and the claim for a function translated this way is sequential step-for-step equivalence, the same claim level as every other translated function.",
+   "Only the exact names LOCK and UNLOCK are dropped: every other userop (SIMD shuffles and packs, the cpuid family, swi, invalidInstructionException, divpd and the rest) stays refused as callother:<name> exactly as before; this is one slice of WG-6588.",
+   "The rule keys on the user-operation name alone and does not inspect the output varnode or any further inputs; on the pinned noema-self export every LOCK/UNLOCK site has output '-' and the single const input naming it (14617 sites each, in 2710 functions, every such instruction carrying exactly one LOCK and one UNLOCK).",
+   "The translation rules are tested by census and agreement against native execution, not proven; no theorem is exported for this rule."
+  ]
+ }
+]
