@@ -192,7 +192,8 @@ namespace NoemaCsExport
                 string result;
                 try
                 {
-                    if (target != null) result = RunGeneric(target, f);
+                    if (name == "regex.cases.tsv") result = RegexCase(f);
+                    else if (target != null) result = RunGeneric(target, f);
                     else result = name == "models.cases.tsv" ? Model(f[1], f.Skip(2).ToArray()) : Enc(Call(asm, name.Substring(0, name.IndexOf(".cases.tsv", StringComparison.Ordinal)), f.Skip(1).ToArray()));
                 }
                 catch (TargetInvocationException e)
@@ -208,6 +209,30 @@ namespace NoemaCsExport
             File.WriteAllBytes(outPath, new UTF8Encoding(false).GetBytes(sb.ToString()));
             Console.WriteLine("agreed " + outPath);
             return 0;
+        }
+
+        /// <summary>
+        /// The regex oracle (WG-6696): a line is `id TAB op TAB i:OPTIONS TAB s:PATTERN TAB s:INPUT [TAB s:REPLACEMENT]` with
+        /// op one of ismatch, match, matches, count, replace, split. A match is its groups `INDEX.LENGTH.HEXVALUE`
+        /// (`-` for a group that took no part) joined by `;`.
+        /// </summary>
+        private static string RegexCase(string[] f)
+        {
+            var opts = (RegexOptions)(int)Arg(f[2]);
+            var re = new Regex((string)Arg(f[3]), opts);
+            var input = (string)Arg(f[4]);
+            Func<Match, string> enc = m => string.Join(";", m.Groups.Cast<Group>().Select(g => g.Success
+                ? g.Index.ToString(CultureInfo.InvariantCulture) + "." + g.Length.ToString(CultureInfo.InvariantCulture) + "." + Hex(g.Value) : "-"));
+            switch (f[1])
+            {
+                case "ismatch": return Enc(re.IsMatch(input));
+                case "match": return "G:" + enc(re.Match(input));
+                case "matches": return "MM:" + string.Join("~", re.Matches(input).Cast<Match>().Select(enc));
+                case "count": return Enc(re.Matches(input).Count);
+                case "replace": return Enc(re.Replace(input, (string)Arg(f[5])));
+                case "split": return Enc(re.Split(input));
+                default: throw new FormatException("regex operation " + f[1]);
+            }
         }
 
         private static object Arg(string tok)

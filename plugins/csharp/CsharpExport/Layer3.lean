@@ -186,6 +186,57 @@ def checkModels (cases outs : String) : (Nat × List String) :=
       if got == want then (acc.1 + 1, acc.2) else (acc.1, acc.2 ++ [s!"{id} {name} kernel {got} runtime {want}"])
     | _ => acc) (0, [])
 
+/-- A group of a regex match as the oracle writes it: `INDEX.LENGTH.HEXVALUE`, or `-` for a group that took no part. -/
+def encRxGroup (g : V) : String :=
+  match g with
+  | .obj fs =>
+    match fs.lookup "Success", fs.lookup "Index", fs.lookup "Length", fs.lookup "Value" with
+    | some (.bool true), some (.int i), some (.int l), some (.str v) => s!"{i}.{l}.{hexOf v}"
+    | _, _, _, _ => "-"
+  | _ => "?"
+
+def encRxMatch (m : V) : String :=
+  match m with
+  | .obj fs => match fs.lookup "Groups" with
+    | some (.list gs) => ";".intercalate (gs.map encRxGroup)
+    | _ => "?"
+  | _ => "?"
+
+/-- The answer of the regex models for one case, in the oracle's encoding. -/
+def regexAnswer (mutant : Bool) (op : String) (opts : V) (pat input : V) (repl : V) : String :=
+  let re := match pat, opts with
+    | .str p, .int o => rxValue p o
+    | _, _ => .null
+  let kind := match op with
+    | "ismatch" => "isMatch" | "matches" => "matches" | o => o
+  match rxOps mutant kind re (.str cultureFact) input repl with
+  | .ok v =>
+    match op, v with
+    | "match", m => "G:" ++ encRxMatch m
+    | "matches", .list ms => "MM:" ++ "~".intercalate (ms.map encRxMatch)
+    | _, v => encV v
+  | .error (.thrown n) => "x:" ++ n
+  | .error (.stuck m) => "stuck:" ++ m
+
+/-- Agreement of the regex models with the recorded runtime answers (WG-6696). A case the dialect refuses by name
+(`stuck:regex.refused.*`) is listed apart, never counted as agreeing. -/
+def checkRegex (cases outs : String) (mutant : Bool) : (Nat × List String × List String) :=
+  let recorded := (lines outs).filterMap fun
+    | id :: res :: _ => some (id, res)
+    | _ => none
+  lines cases |>.foldl (fun (acc : Nat × List String × List String) case =>
+    match case with
+    | id :: op :: toks =>
+      match toks.mapM decodeTok with
+      | .ok (o :: p :: i :: rest) =>
+        let got := regexAnswer mutant op o p i (rest.headD .null)
+        let want := (recorded.lookup id).getD "missing"
+        if got.startsWith "stuck:regex.refused." then (acc.1, acc.2.1, acc.2.2 ++ [s!"{id} {got.drop 6}"])
+        else if got == want then (acc.1 + 1, acc.2.1, acc.2.2)
+        else (acc.1, acc.2.1 ++ [s!"{id} kernel {got} runtime {want}"], acc.2.2)
+      | _ => (acc.1, acc.2.1 ++ [s!"{id} bad arguments"], acc.2.2)
+    | _ => acc) (0, [], [])
+
 /-- A statement of the sqlite resolution (WG-6552): its text, with whitespace collapsed, the tables it opens and the
 columns it reads and writes. -/
 structure Resolved where
