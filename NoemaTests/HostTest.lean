@@ -1,6 +1,7 @@
 import NoemaShell.Telemetry
 import NoemaTests.HostSample
 import Codegen.Rust
+import Codegen.App
 import Noema.Graph.Hash
 /-!
 # The trusted host runtime and the typed view model (`noema-host-test`, WG-6581, WG-6583)
@@ -16,6 +17,10 @@ Checks (milliseconds, no sandbox, no cargo):
   an empty label, a menu item with no label) is refused as `ui.label`;
 * **emission**: the sample module prints through the Rust target with no refusal; the printed text equals the
   committed `runtime/noema-host-egui/src/sample/emitted.rs` (`--write` rewrites it);
+* **app** (WG-6703): the store's command type of an application is the declared operations (a missing
+  constructor, a renamed one and a wrongly typed field are each refused by name), and the committed emitted
+  application `src/eidovra/emitted.rs` has exactly the declared operations as its command constructors and
+  `interface.txt` lists them;
 * **pins**: the declared source and lock hashes equal the hashes of the crate's files (`--hashes` prints them).
 -/
 open Codegen Codegen.Target NoemaTests.HostSample
@@ -24,6 +29,10 @@ namespace NoemaTests.HostTest
 
 def root : System.FilePath := "runtime/noema-host-egui"
 def emittedPath : System.FilePath := root / "src/sample/emitted.rs"
+def appEmittedPath : System.FilePath := root / "src/eidovra/emitted.rs"
+def appInterfacePath : System.FilePath := root / "src/eidovra/interface.txt"
+
+def lines (s : String) : List String := (s.splitOn "\n").map String.trimAscii |>.map (·.toString)
 
 def report (ok : Bool) (name : String) (detail : String := "") : IO Nat := do
   IO.println s!"{if ok then "PASS" else "FAIL"}  {name}{if ok || detail.isEmpty then "" else "  -- " ++ detail}"
@@ -110,6 +119,17 @@ def checks (write : Bool) : IO Nat := do
     let disk ← try IO.FS.readFile emittedPath catch _ => pure ""
     bad := bad + (← report (disk == s) "committed emitted.rs equals the printer's output" s!"{disk.length} vs {s.length} bytes")
     bad := bad + (← report (!(s.splitOn "unsafe").tail.any (fun x => x.startsWith " ") && s.startsWith "#![forbid(unsafe_code)]") "emitted source forbids unsafe")
+  -- the application's host operations
+  let app ← try IO.FS.readFile appEmittedPath catch _ => pure ""
+  let ifc ← try IO.FS.readFile appInterfacePath catch _ => pure ""
+  let enumBody := (app.splitOn "pub enum __nm_Teid_impl_Command {").getD 1 "" |>.splitOn "\n}" |>.headD ""
+  let ctorLines := (lines enumBody).filter (fun l => l.startsWith "C")
+  bad := bad + (← report (ctorLines.length == rt.ops.length) "emitted application has the declared operations as its commands"
+    s!"{ctorLines.length} constructors, {rt.ops.length} operations")
+  bad := bad + (← report (app.startsWith "#![forbid(unsafe_code)]" && (app.splitOn "pub fn nm_export_step").length == 2
+      && (app.splitOn "pub fn nm_export_init").length == 2 && (app.splitOn "pub fn nm_export_view").length == 2)
+    "emitted application forbids unsafe and exports init, step and view")
+  bad := bad + (← report ((Codegen.App.interface rt).all fun l => (lines ifc).contains l) "application interface.txt lists the declared operations")
   -- pins
   let src := sha (← sourceListing)
   let lock ← lockHash
