@@ -925,6 +925,26 @@ def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<"
 
+/-- The function a tag names: an identifier under type-only wrappers and parentheses, or the member of a namespace
+(`N.tag`, `import * as N`) that is the declaration of the tag. Anything else is a value computed at run time. -/
+def tagTarget (c : Ctx) (env : Env) (tag : NodeRec) : NodeRec :=
+  let g := castFreeF 64 c.t tag
+  if g.kind == "PropertyAccessExpression" then
+    match c.t.children g.id with
+    | [o, m] =>
+      if m.kind == "Identifier" && (isNamespaceRef c env o ||
+          (o.kind == "Identifier" && (lookupVar env o.sym).isNone && ((declOf c o).map (·.kind == "ModuleDeclaration")).getD false))
+      then m else g
+    | _ => g
+  else g
+
+/-- The checker's type of the receiver is `string`: a method of the built-in string applies, whatever the receiver's effects. -/
+def recvIsString (c : Ctx) (o : NodeRec) : Bool :=
+  let o := castFreeF 64 c.t o
+  match c.t.typeOf? o with
+  | none => false
+  | some ty => unitsStr ty.text == "string"
+
 /-- The ambient `Symbol` (not shadowed by a local). -/
 def isSymbolIdent (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   n.kind == "Identifier" && n.sym != 0 && (lookupVar env n.sym).isNone && isAmbient c.t n && c.t.symName n.sym == "Symbol"
@@ -1114,6 +1134,37 @@ def instanceOfBuffer (t : Tree) (n : NodeRec) : Bool :=
     | [_, op, r] => op.kind == "InstanceOfKeyword" && ambientNamed t r ["ArrayBuffer"]
     | _ => false)
 
+/-- Whether a use of a tag's `strings` parameter keeps the template object (the array of cooked strings) apart from reads of
+its length and elements: ECMA-262 GetTemplateObject makes one frozen array per site, so a tag that returns it, stores it,
+compares it, passes it on or writes to it observes an identity (and a frozen state) the translation does not model. -/
+def stringsUseKeeps (t : Tree) (x : NodeRec) : Bool :=
+  match t.node? x.parent with
+  | some pn =>
+    if pn.kind == "PropertyAccessExpression" then
+      match t.children pn.id with
+      | [o, m] => !(o.id == x.id && ["length", "join", "map", "reduce", "forEach", "slice", "filter", "indexOf", "includes"].contains (t.nameOf m))
+      | _ => true
+    else if pn.kind == "ElementAccessExpression" then
+      match t.children pn.id, t.node? pn.parent with
+      | o :: _, some gp =>
+        !(o.id == x.id) ||
+          (match gp.kind with
+           | "BinaryExpression" => (match t.children gp.id with | l :: op :: _ => l.id == pn.id && assignOps.contains op.kind | _ => true)
+           | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "DeleteExpression" => true
+           | _ => false)
+      | _, _ => true
+    else true
+  | none => true
+
+/-- A tag whose `strings` parameter (the first) is used only for reads of its length and elements. -/
+def tagLeaksStrings (t : Tree) (d : NodeRec) : Bool :=
+  match (t.children d.id).filter (·.kind == "Parameter") with
+  | p :: _ =>
+    match (t.children p.id).find? (fun k => k.kind == "Identifier") with
+    | some nm => (descendants t d.id).any fun x => x.kind == "Identifier" && x.sym == nm.sym && x.id != nm.id && stringsUseKeeps t x
+    | none => true
+  | [] => false
+
 /-- The tag is `String.raw` (the ambient `String`, not shadowed). -/
 def isStringRawTag (t : Tree) (env : Env) (tag : NodeRec) : Bool :=
   tag.kind == "PropertyAccessExpression" && (match t.children tag.id with
@@ -1183,6 +1234,26 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
 instead of translating the operand again. -/
 def preSlot (id : Nat) : Nat := 5000000 + id
 
+/-- The links of an optional chain (ECMA-262 OptionalChain): an access, an element access, a call, or a `!` assertion that
+continues the chain. -/
+def chainLinkKinds : List String := ["PropertyAccessExpression", "ElementAccessExpression", "CallExpression", "NonNullExpression"]
+
+/-- The innermost link of the chain below a node (the node itself included) that still has its `?.` token: the first one
+the evaluation meets. The receiver of a link is its first child. A parenthesised expression ends the chain. -/
+def innermostQF : Nat → Tree → NodeRec → Option NodeRec
+  | 0, _, _ => none
+  | fuel + 1, t, n =>
+    if !chainLinkKinds.contains n.kind then none
+    else
+      match (t.children n.id).head? with
+      | some r =>
+        match innermostQF fuel t r with
+        | some p => some p
+        | none => if (t.children n.id).any (·.kind == "QuestionDotToken") then some n else none
+      | none => none
+
+def innermostQ (t : Tree) (n : NodeRec) : Option NodeRec := innermostQF t.nodes.size t n
+
 /-- Kinds whose bodies do not run where they appear: a function value, a class, a method or an accessor. -/
 def isFnLike (k : String) : Bool :=
   ["ArrowFunction", "FunctionExpression", "FunctionDeclaration", "ClassExpression", "ClassDeclaration",
@@ -1238,6 +1309,7 @@ def mayThrowRead (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   n.kind == "PropertyAccessExpression" &&
     (match t.children n.id with
      | [o, m] =>
+       (lookupVar env (preSlot o.id)).isNone &&
        (memberKey? c m).any (fun k => !protoNames.contains k) &&
        !(o.kind == "Identifier" && (lookupVar env o.sym).isNone &&
           ((declOf c o).any (fun d => d.kind == "SourceFile" || d.kind == "EnumDeclaration") || isAmbient t o)) &&
@@ -1347,6 +1419,7 @@ def mayThrowElem (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   n.kind == "ElementAccessExpression" &&
     (match valueKids t n.id with
      | [o, _] =>
+       (lookupVar env (preSlot o.id)).isNone &&
        !(o.kind == "Identifier" && (lookupVar env o.sym).isNone &&
           ((declOf c o).any fun d =>
             d.kind == "EnumDeclaration" ||
@@ -1500,19 +1573,26 @@ def needsEffNode (c : Ctx) (env : Env) (id : Nat) (own : Bool) : Bool :=
       (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
   | none => false
 
+/-- `needsEffNode` with the `?.` tokens below the node hidden: an optional chain tests its receiver at each `?.`, and the
+node is classified as the accesses and calls it holds, which is what its translation (split at each `?.`) evaluates. -/
+def needsEffNodeQ (c : Ctx) (env : Env) (id : Nat) (own : Bool) : Bool :=
+  let qs := (descendants c.t id).filter (·.kind == "QuestionDotToken")
+  if qs.isEmpty then needsEffNode c env id own
+  else needsEffNode { c with t := qs.foldl (fun t q => t.hideQDot q.parent) c.t } env id own
+
 /-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
 threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
 def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   -- an operand already evaluated and bound at its slot has no effect left to sequence
-  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNode c env id true
+  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNodeQ c env id true
   | none => false
 
 /-- `needsEff` without the node itself being an `await`: the positions that translate a leading `await` of a call directly
 (a declaration's value, a `return`, an expression statement). -/
 def needsEffS (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
-  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNode c env id false
+  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNodeQ c env id false
   | none => false
 
 
@@ -2142,8 +2222,55 @@ def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (args : List Ex
 
 mutual
 
-/-- An expression, translated under `env`. -/
+/-- An expression, translated under `env`: an optional chain is split at its first `?.` (`chainExpr`), anything else is
+translated by `exprPlain`. -/
 def expr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
+  match lookupVar env (preSlot id), fuel with
+  | some (i, sh), _ => pure (.var i, sh)
+  | none, 0 => refuse "js.refused.depth" 0
+  | none, fuel + 1 => do
+        let n ← nodeAt c.t id
+        match innermostQ c.t n with
+        | some p => chainExpr fuel c env n p
+        | none => exprPlain fuel c env id
+  termination_by structural fuel
+
+/-- An optional chain `r?.rest` in a pure position (ECMA-262 OptionalChain): the receiver `r` of the innermost `?.` is
+evaluated once, and a nullish value ends the whole chain with `undefined`; otherwise the chain is translated again with
+that `?.` read as a plain access over the receiver's value (and the next `?.` is split the same way). A call `o.f?.(x)`
+keeps `o` as its `this`: `o` and the property are evaluated once for the test, the call reads the member again, so a
+member that may be an accessor is refused. -/
+def chainExpr (fuel : Nat) (c : Ctx) (env : Env) (n p : NodeRec) : TM (Expr × Sh) :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let some r := (t.children p.id).head? | refuse "js.refused.optional-chain" p.id
+        let c' := { c with t := t.hideQDot p.id }
+        if p.kind == "CallExpression" && r.kind == "PropertyAccessExpression" then
+          match t.children r.id with
+          | [o, m] =>
+            let key ← keyOfName c m
+            if c.cls.hasMember .getter key || isObjPropRead c r || hostish c env o || isHostNode c env r then
+              refuse "js.refused.optional-call-accessor" p.id
+            else
+              let (oe, osh) ← expr fuel c env o.id
+              let env1 : Env := (preSlot o.id, Sh.val) :: env
+              let (fe, fsh) ← expr fuel c env1 r.id
+              let env2 : Env := (preSlot r.id, Sh.val) :: env1
+              let (te, tsh) ← expr fuel c' env2 n.id
+              return (.letE (toVal oe osh) (.letE (toVal fe fsh)
+                (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV (toVal te tsh))), .val)
+          | _ => refuse "js.refused.optional-chain" p.id
+        else if p.kind == "CallExpression" && r.kind == "ElementAccessExpression" then refuse "js.refused.optional-call-element" p.id
+        else
+          let (re, rsh) ← expr fuel c env r.id
+          let env1 : Env := (preSlot r.id, Sh.val) :: env
+          let (te, tsh) ← expr fuel c' env1 n.id
+          return (.letE (toVal re rsh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV (toVal te tsh)), .val)
+  termination_by structural fuel
+
+def exprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
   match lookupVar env (preSlot id), fuel with
   | some (i, sh), _ => pure (.var i, sh)
   | none, 0 => refuse "js.refused.depth" 0
@@ -2356,7 +2483,8 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr �
   | fuel + 1 => do
         let t := c.t
         match valueKids t n.id with
-        | [tag, tpl] =>
+        | [tag0, tpl] =>
+          let tag := tagTarget c env tag0
           if isStringRawTag t env tag then rawTemplate fuel c env tpl n
           else if c.heap then refuse "js.refused.tagged-template-heap" n.id
           else if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
@@ -2366,6 +2494,7 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr �
               if ce.heap || ce.throws || ce.host then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
                   (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
+              else if tagLeaksStrings t d then refuse "js.refused.template-object-identity" n.id
               else do
                 -- the cooked segments and the substitution expressions, in source order
                 let segs : List (Option NodeRec × Option NodeRec) ← pure (
@@ -3018,6 +3147,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "isSafeInteger", [a] =>
             let (ae, ash) ← expr fuel c env a.id
             done (libApp1 "js.lib.isSafeIntegerV" (toVal ae ash)) .bool
+          | "isNaN", [a] =>
+            let (ae, ash) ← expr fuel c env a.id
+            done (libApp1 "js.lib.isNaNV" (toVal ae ash)) .bool
           | _, _ => refuse "js.refused.number-builtin" n.id
         else if ambientName == "Date" then
           -- `Date.parse(text)` (the ISO forms, D20) and `Date.UTC(...)` (ECMA-262 21.4.3); `Date.now()` reads the host clock
@@ -3290,14 +3422,16 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
   | fuel + 1 => do
         let t := c.t
         match valueKids t n.id with
-        | [tag, tpl] =>
+        | [tag0, tpl] =>
+          let tag := tagTarget c env tag0
           if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
           else
             match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
             | some d, some ce =>
-              if ce.throws || ce.host then refuse "js.refused.tagged-template-callee" n.id
+              if ce.host || (ce.throws && !ce.heap && t.mayBeObject n) then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
                   (t.children m.id).any (fun x => t.nameOf x == "raw")) then refuse "js.refused.tagged-template-raw" n.id
+              else if tagLeaksStrings t d then refuse "js.refused.template-object-identity" n.id
               else do
                 let segs : List (Option NodeRec × Option NodeRec) ← pure (
                   if tpl.kind == "NoSubstitutionTemplateLiteral" then [(some tpl, none)]
@@ -3334,8 +3468,9 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
                   markThrows
                   return { e := libApp2 "js.heap.promoteDeep" (appChain (.ref ce.defId []) args) (← heapVar env), sh := .val,
                            needsCheck := true, heapRes := true }
-                else
-                  return { e := appChain (.ref ce.defId []) args, sh := .val, needsCheck := false }
+                else do
+                  if ce.throws then markThrows
+                  return { e := appChain (.ref ce.defId []) args, sh := .val, needsCheck := ce.throws }
             | _, _ => refuse "js.refused.tagged-template-callee" n.id
         | _ => refuse "js.refused.tagged-template-shape" n.id
   termination_by structural fuel
@@ -3349,6 +3484,18 @@ def exprTop (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
   | some (i, sh), _ => pure { e := .var i, sh := sh, needsCheck := false }
   | none, 0 => refuse "js.refused.depth" 0
   | none, fuel + 1 => do
+        let n ← nodeAt c.t id
+        if (innermostQ c.t n).isSome then
+          -- an optional chain: its short-circuit is translated by `expr`
+          let (e, sh) ← expr fuel c env id
+          return { e := e, sh := sh, needsCheck := false }
+        else exprTopPlain fuel c env id
+  termination_by structural fuel
+
+def exprTopPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
         let t := c.t
         let n ← nodeAt t id
         match n.kind with
@@ -4067,6 +4214,14 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
 def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+    if (innermostQ c.t e).isSome then effectStmt fuel c env e k
+    else exprStmtPlain fuel c env e k
+  termination_by structural fuel
+
+def exprStmtPlain (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
         match e.kind with
@@ -4126,13 +4281,13 @@ def exprStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM Ex
           -- `x.push(a, ...)`
           match valueKids t e.id with
           | callee :: args =>
-            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => m.kind == "Identifier" && t.nameOf m == "push" | _ => false)
+            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => m.kind == "Identifier" && t.nameOf m == "push" && !recvClassObj c o | _ => false)
             if callee.kind == "SuperKeyword" then superCallStmt fuel c env e args k
             else if c.heap && isPush then
               match t.children callee.id with
               | [o, _] => pushStmt fuel c env e o args k
               | _ => refuse "js.refused.nested-mutation" e.id
-            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [_, m] => t.nameOf m == "push" | _ => false) then
+            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => t.nameOf m == "push" && !recvClassObj c o | _ => false) then
               match t.children callee.id with
               | [o, _] =>
                 match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
@@ -5046,6 +5201,70 @@ def effExpr (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env 
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
+        match lookupVar env (preSlot id) with
+        | some (i, _) =>
+          -- an operand already evaluated ahead of its node
+          let body ← k ((dest, Sh.val) :: env)
+          return .letE (.var i) body
+        | none =>
+          let n ← nodeAt c.t id
+          if n.kind == "DeleteExpression" then
+            -- `delete a?.b`: a nullish receiver ends the chain, and the deletion answers `true` (ECMA-262 13.5.1.2)
+            match valueKids c.t id with
+            | [x] =>
+              match innermostQ c.t x with
+              | some p => chainEff fuel c env n p (toVal (boolLit true) .bool) dest k
+              | none => effExprPlain fuel c env id dest k
+            | _ => effExprPlain fuel c env id dest k
+          else
+            match innermostQ c.t n with
+            | some p => chainEff fuel c env n p undefV dest k
+            | none => effExprPlain fuel c env id dest k
+  termination_by structural fuel
+
+/-- An optional chain `r?.rest` in an effect position (ECMA-262 OptionalChain): `whole` is the expression
+that holds the chain (the chain itself, or the `delete` of it). The receiver `r` of the innermost `?.` is evaluated once into
+its slot; when it is nullish the whole expression is `short` (`undefined`, or `true` for `delete`), otherwise the
+expression is translated again with that `?.` read as a plain access over the receiver already evaluated. The two ends
+meet at a join that continues. A call `o.f?.(x)` evaluates `o` and the property once for the test; the call then reads the
+member again, so a member that may be an accessor or a host member is refused. -/
+def chainEff (fuel : Nat) (c : Ctx) (env : Env) (whole p : NodeRec) (short : Expr) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+        let t := c.t
+        let some r := (t.children p.id).head? | refuse "js.refused.optional-chain" p.id
+        let c' := { c with t := t.hideQDot p.id }
+        let evalRecv (kk : Env → TM Expr) : TM Expr :=
+          if p.kind == "CallExpression" && r.kind == "PropertyAccessExpression" then
+            match t.children r.id with
+            | [o, m] => do
+              let key ← keyOfName c m
+              if c.cls.hasMember .getter key || isObjPropRead c r || hostish c env o || isHostNode c env r then
+                refuse "js.refused.optional-call-accessor" p.id
+              else effExpr fuel c env o.id (preSlot o.id) fun env1 => effExpr fuel c env1 r.id (preSlot r.id) kk
+            | _ => refuse "js.refused.optional-chain" p.id
+          else if p.kind == "CallExpression" && r.kind == "ElementAccessExpression" then refuse "js.refused.optional-call-element" p.id
+          else effExpr fuel c env r.id (preSlot r.id) kk
+        evalRecv fun env1 => do
+          let jsym := 1100000 + p.id
+          let destI := 8500000 + p.id
+          let carried := (heapCarry c ++ carriedOf env1 (assignedIn t whole.id)).eraseDups
+          let (jfn, j) ← mkJoin c env1 jsym carried [(dest, Sh.val)] (fun _ envIn => k envIn)
+          let envJ : Env := (jsym, Sh.val) :: env1
+          let rv ← slotE envJ (preSlot r.id) p.id
+          let test := libApp1 "js.lib.isNullish" rv
+          let shortB ← jumpTo envJ j [short] p.id
+          let restB ← effExpr fuel c' envJ whole.id destI fun envA => do
+            let ae ← slotE envA destI p.id
+            jumpTo envA j [ae] p.id
+          return .letE jfn (.ite test shortB restB)
+  termination_by structural fuel
+
+def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
         let t := c.t
         let n ← nodeAt t id
         if let some (i, sh) := lookupVar env (preSlot id) then
@@ -5780,6 +5999,22 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
                         let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                         finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
+                  else if builtinMethodNames.contains key && recvIsString c o then
+                    -- a built-in string method on a receiver or arguments with effects: the operands are evaluated in order, then
+                    -- the method is applied as `expr` applies it over the operands already bound
+                    effList fuel c env ((o :: args).map fun a => (a, preSlot a.id)) fun envA => do
+                      let rr ← exprTop fuel c envA n.id
+                      if rr.heapRes then
+                        checkThenRes c envA rr.e n.id fun envB => do
+                          let body ← k ((dest, Sh.val) :: envB)
+                          return .letE (.var 0) body
+                      else if rr.needsCheck then
+                        checkThen c envA (toVal rr.e rr.sh) n.id fun envB => do
+                          let body ← k ((dest, Sh.val) :: envB)
+                          return .letE (.var 0) body
+                      else do
+                        let body ← k ((dest, Sh.val) :: envA)
+                        return .letE (toVal rr.e rr.sh) body
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
                   else if !c.cls.hasMember .method key then refuse ("js.refused.method-" ++ kebab key) n.id
                   else

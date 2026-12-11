@@ -66,6 +66,11 @@ def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
 def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
   ((t.kids[id - 1]?).getD #[]).toList.filterMap t.node?
 
+/-- The tree with the `?.` token of one optional-chain link hidden from its children (ECMA-262 OptionalChain): the
+translation tests the receiver of the link itself, then translates the link as an ordinary access under this tree. -/
+def Tree.hideQDot (t : Tree) (id : Nat) : Tree :=
+  { t with kids := t.kids.modify (id - 1) fun ks => ks.filter fun i => (t.node? i).all fun n => n.kind != "QuestionDotToken" }
+
 def Tree.symName (t : Tree) (sym : Nat) : String :=
   if sym == 0 then "" else
   match t.syms[sym - 1]? with
