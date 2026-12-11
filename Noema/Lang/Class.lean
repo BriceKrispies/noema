@@ -146,7 +146,7 @@ def bytesOfHex (p : Pos) (s : String) : Except Err (List UInt8) := do
   if cs.size % 2 != 0 then throw ⟨p, "bytes(\"..\") needs an even number of hexadecimal digits"⟩
   let mut out : Array UInt8 := Array.mkEmpty (cs.size / 2)
   for k in [0:cs.size / 2] do
-    match hexVal? cs[2 * k]!, hexVal? cs[2 * k + 1]! with
+    match cs[2 * k]?.bind hexVal?, cs[2 * k + 1]?.bind hexVal? with
     | some h, some l => out := out.push (h * 16 + l).toUInt8
     | _, _ => throw ⟨p, "bytes(\"..\") holds hexadecimal digits only"⟩
   return out.toList
