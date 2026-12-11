@@ -1,0 +1,18 @@
+[{"status": "proven",
+  "statement":
+  "∀ {motive_1 : Noema.Lang.Term → Sort u} {motive_2 : List Noema.Lang.Term → Sort u} (t : Noema.Lang.Term) (F_1 : (t : Noema.Lang.Term) → t.below → motive_1 t) (F_2 : (t : List Noema.Lang.Term) → Noema.Lang.Term.below_1 t → motive_2 t), t.brecOn F_1 F_2 = F_1 t (Noema.Lang.Term.brecOn.go t F_1 F_2).2",
+  "module": "Noema.Lang.Term",
+  "intent":
+  "Compiler-generated equation lemma of the structural recursion over the nested inductive Term (size, into; WG-6693). It records the definitions' unfolding and claims nothing else.",
+  "id": "Noema.Lang.Term.brecOn.eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {motive_1 : Noema.Lang.Term → Sort u} {motive_2 : List Noema.Lang.Term → Sort u} (t : List Noema.Lang.Term) (F_1 : (t : Noema.Lang.Term) → t.below → motive_1 t) (F_2 : (t : List Noema.Lang.Term) → Noema.Lang.Term.below_1 t → motive_2 t), Noema.Lang.Term.brecOn_1 t F_1 F_2 = F_2 t (Noema.Lang.Term.brecOn_1.go t F_1 F_2).2",
+  "module": "Noema.Lang.Term",
+  "intent":
+  "Compiler-generated equation lemma of the mutual structural recursion over Term (size, sizeList, into, intoArgs; WG-6693). It records the definitions' unfolding and claims nothing else.",
+  "id": "Noema.Lang.Term.brecOn_1.eq",
+  "depends_on": [],
+  "assumptions": []}]
