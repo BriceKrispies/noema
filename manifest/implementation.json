@@ -1875,6 +1875,21 @@
    "capability":
    "Rust MIR graph and NMIR as dialects of the contract; NMIR held as one object per function with a module header, rebuilding the file's bytes"},
   {"status": "implemented",
+   "source": "WG-6497.json",
+   "modules":
+   ["Codegen.Target",
+    "Codegen.C",
+    "NoemaTests.TargetTest",
+    "NoemaTests.TargetFixture"],
+   "limitations":
+   ["Conformance is shown for the code model and C only. The output is Text: a binary target (SPIR-V) needs an Emission case for bytes.",
+    "The two direct callers of Codegen.C.unit (Backend.Lower.emitC, NynPlugin.emitC) still print without calling emit; the contract's check over the whole nyn valley module reports no refusal and the printed C is byte-identical, but the ingested definitions were not changed.",
+    "gcc is pinned as a binary with pinned children (tier appContainer), not as a toolchain tree.",
+    "Host operations are in the table only where the C backend declines them; the others are decided by the runtime's authority plan.",
+    "The shared agreement corpus and harness are WG-6498; the hook carries what the harness needs, and noema-cbackend-test reads its variants and limits from it."],
+   "capability":
+   "Target contract (WG-6497, under WG-6288): codegen/Codegen/Target.lean defines a target as data (TargetSpec: supported-construct table with native, shim and refused entries matched by id or prefix pattern, unlisted ids refused; reserved identifiers; hash-pinned tool objects with tier appContainer, tree manifest key or container image, and the build steps that run them; required and forbidden flags; trusted foreign runtime; representation shapes; agreement hook) and a scan plus a printer over a program model (Target M); Target.emit checks first and prints only a program with no refusal; refusals are named by target, construct id and place. docs/design/target-contract.md is the design note, with the mapping notes for Rust (WG-6291), WGSL (WG-6580) and SPIR-V."},
+  {"status": "implemented",
    "source": "WG-6544.json",
    "modules":
    ["RustThreads.Sched",
@@ -2127,6 +2142,6 @@
    "Ghidra census refusal explanations (WG-6665): the census TSV gains one trailing column, explanation, after the five existing columns (entry, symbol, insns, status, detail), which are byte-identical to before; the header gains the sixth field name only. A translated row carries '-' in the new column; a refused row carries a structured explanation derived by analysis over the function's P-code, the carried GPX2 section bytes, the user-operation table, the exported entries and the set of all exported instruction addresses (GhidraPlugin.Translate.Flow.explainRefusal, called from the census in GhidraMain; no translation, refusal string or definition changes). The explanation is one line: fields joined by ';', each field key=value split at the first '=', in the fixed order class, site, class-specific evidence, missing, closes-with. closes-with repeats the missing value, so the pointer to the closing capability is the capability id itself and there is one machine-checkable vocabulary. Numbers are canonical lowercase hex for addresses and offsets (hexStr), decimal for counts, sizes and indices, signed decimal for a computed target index, and yes/no for booleans; absent values are '-'. class is the existing reason head (the refusal detail before the first ':', or the whole detail), the same key the census counts reasons by. site is the hex address of the site instruction. Scan order for every class: instructions in the function's list order, operations in index order within an instruction, and for varnode searches an operation's inputs in order then its output. Missing-capability vocabulary: for indirect-jump, switch-target-shape, switch-table-bytes, switch-enumeration-bound, exporter-completeness, instruction-boundary-branch, host-effect-branch, const-register-branch and dynamic-branch-target; for callother, cpuid-input, trap-shape and userop:<name>; for intra-instruction-backward-branch, intra-instruction-loop; for varnode-size, varnode-width:<n>; for branch-out-of-function, instruction-boundary-branch and exporter-completeness; for the remaining refusal heads, exporter-completeness, arity:<op>, unknown-op:<op>, size-mismatch:<op>, float-width:<suffix>, the head itself for shift-amount-size, popcount-size, int2float-size, trunc-size and subpiece-offset-not-constant, unbound-temp, partial-unique-overlap, address-space:<name>, write-to-const, call-target-shape, branch-target-shape, intra-instruction-loop, and unknown-refusal as the fallback."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 370,
-  "exported_theorems": 2217,
-  "constants_audited": 57192}}
+  "modules_audited": 366,
+  "exported_theorems": 2218,
+  "constants_audited": 56931}}

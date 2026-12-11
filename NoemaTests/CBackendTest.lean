@@ -62,8 +62,8 @@ def tool : String := "tool.cbackend"
 def toolFlags : List String := []
 
 /-- Each run's limits: 8 GiB of memory and four minutes of CPU and wall time. -/
-def batchMemory : Nat := 8 * 1024 * 1024 * 1024
-def batchMs : Nat := 240000
+def batchMemory : Nat := Codegen.C.spec.agreement.memoryBytes
+def batchMs : Nat := Codegen.C.spec.agreement.wallMs
 
 def dirName (s : String) : String := String.ofList (s.toList.map fun ch => if ch.isAlphanum then ch else '-')
 
@@ -230,8 +230,11 @@ def batchRun (repo : System.FilePath) (snap : Snapshot) (sub : String) (src : St
     { memoryLimitBytes := batchMemory, cpuLimitMs := batchMs, wallTimeoutMs := batchMs,
       grants := grants ++ [{ path := dirReal.toString, write := true }] }
   let mut outs : List (String × String) := []
-  for (flag, name) in [("", "batch.out"), ("--gc-stress", "batch-gc.out")] do
-    let args := (if flag.isEmpty then [] else [flag]) ++ ["--out", (dirReal / name).toString]
+  -- the variants are the C target's agreement hook (`Codegen.C.spec.agreement`, WG-6497): the default run and `--gc-stress`
+  for (vname, vargs) in Codegen.C.spec.agreement.variants do
+    let flag := String.intercalate " " vargs
+    let name := if vargs.isEmpty then "batch.out" else s!"batch-{vname}.out"
+    let args := vargs ++ ["--out", (dirReal / name).toString]
     let t2 ← IO.monoMsNow
     let r ← (NoemaShell.Sandbox.launch exeReal.toString args stdin cfg : IO _)
     IO.println s!"[{sub}] timing: run {if flag.isEmpty then "default" else flag} {(← IO.monoMsNow) - t2} ms"

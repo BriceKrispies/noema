@@ -28,7 +28,7 @@ system and spec views it describes are derived queries over the layers, not laye
 | layer-2 emitters | `plugins/nyn` lowering NMIR to `Codegen.Code` and C; `codegen/Codegen/Spirv.lean` (the GPU kernels as SPIR-V) | built straight from layer 2, the transitional state VISION says to close |
 | target model | `codegen/Codegen/Code.lean`, `docs/design/c-emitter.md` sections 3 and 10 | a first-order typed program model with one printer per target; C is built, TypeScript and Rust are mapped construct by construct (10.2) but not written |
 | ingest with library models | `plugins/typescript/TypeScriptPlugin/Js*.lean`, `plugins/rust/translate` (`rust-translation.md`) | JavaScript and Rust MIR translated to kernel definitions with named refusals; JavaScript library models (dates, JSON, regular expressions, collections) checked against Node in `plugins/typescript/agreement` |
-| target contract | WG-6288, WG-6291 (`docs/agents/BRIEF.md`) | named as the one contract targets plug into; no code yet. WGSL appears in VISION as a target, but only SPIR-V is generated today |
+| target contract | `codegen/Codegen/Target.lean`, `docs/design/target-contract.md` (WG-6497 under WG-6288) | a target is data (supported-construct table with named refusals, hash-pinned toolchain, flags, agreement hook) plus a scan and a printer; `Target.emit` refuses by name or prints. C conforms (`Codegen.C.target`); Rust (WG-6291) and WGSL (WG-6580) are mapped in the note, not built. Only SPIR-V is generated of the GPU targets today |
 
 So the ingest side reaches layer 3 for two languages, and the emit side reaches executable output from layer 3. What
 does not exist is a writer that produces source in a target language's own idiom, with its own libraries.

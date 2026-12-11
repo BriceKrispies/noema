@@ -38,6 +38,13 @@ def kidPaths : List String :=
 def hashOf (p : String) : IO String := do
   pure (ToolRun.sha256Hex (← IO.FS.readBinFile p))
 
+/-- SHA-256 of the installed files the C target pins (`Codegen.C.gccPin`), under the pin's file names. -/
+def installedHashes : IO (List (String × String)) := do
+  let files := [("gcc.exe", s!"{M}/bin/gcc.exe"), ("cc1.exe", s!"{libexec}/cc1.exe"),
+    ("collect2.exe", s!"{libexec}/collect2.exe"), ("as.exe", s!"{T}/bin/as.exe"), ("ld.exe", s!"{T}/bin/ld.exe"),
+    ("libwinpthread-1.dll", s!"{M}/bin/libwinpthread-1.dll")]
+  files.mapM fun (n, p) => do pure (n, ← hashOf p)
+
 /-- The gcc driver's own flags, with the data copy `D` as the include and library roots. -/
 def flags (D : String) : List (List ArgPiece) :=
   ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-use-linker-plugin",
@@ -106,6 +113,10 @@ def driverSnapshot (repo : System.FilePath) (variants : List (String × List Str
   let mut kids : List (String × String) := []
   for p in kidPaths do kids := kids ++ [(p, ← hashOf ((p.splitOn ">").headD p))]
   let sha ← hashOf s!"{M}/bin/gcc.exe"
+  -- the toolchain is the one the C target pins (WG-6497): the installed files must hash as the contract says
+  let found ← installedHashes
+  let off := Codegen.Target.pinMismatches Codegen.C.gccPin found
+  unless off.isEmpty do return .error s!"the installed gcc is not the one the C target pins: {off}"
   let cflags := NoemaTests.CBackend.cflags ++ NoemaTests.CBackend.ldflags
   let mut snap := Snapshot.empty
   for (id, extra) in variants do

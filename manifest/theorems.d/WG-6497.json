@@ -1,0 +1,27 @@
+[{"status": "proven",
+  "statement":
+  "∀ {M : Type} {t : Codegen.Target.Target M} {m : M} {x : Codegen.Text}, t.emit m = Codegen.Target.Emission.ok x → t.check m = [] ∧ x = t.print m",
+  "module": "Codegen.Target",
+  "intent":
+  "A target prints a program only when its check found no refusal, and the text is the printer's: there is no other way from a program to output text under the contract.",
+  "id": "Codegen.Target.Target.emit_ok",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {M : Type} {t : Codegen.Target.Target M} {m : M} {rs : List Codegen.Target.Refusal}, t.emit m = Codegen.Target.Emission.refused rs → t.check m = rs ∧ rs ≠ []",
+  "module": "Codegen.Target",
+  "intent":
+  "A refused emission carries exactly the check's list of named refusals, and that list is not empty: a target refuses by name and never refuses silently.",
+  "id": "Codegen.Target.Target.emit_refused",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {M : Type} (t : Codegen.Target.Target M) (m : M), (∃ x, t.emit m = Codegen.Target.Emission.ok x) ∨ ∃ rs, t.emit m = Codegen.Target.Emission.refused rs",
+  "module": "Codegen.Target",
+  "intent":
+  "Every program gets one of the two outcomes: text, or a non-empty list of refusals.",
+  "id": "Codegen.Target.Target.emit_total",
+  "depends_on": [],
+  "assumptions": []}]

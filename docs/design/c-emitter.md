@@ -162,6 +162,10 @@ this slice.
 
 ### 4.1 C (built)
 
+C is the first target of the contract in `docs/design/target-contract.md` (WG-6497): its construct table, the flags
+below, the gcc pin, the reserved words and its agreement hook are data in `Codegen.C.spec`, and `Codegen.C.unit`
+below is its printer, unchanged.
+
 `Codegen.C.unit : Module → Text`.
 
 * **Prelude.** `<stdint.h>`; `ecg_ld_<t>`/`ecg_st_<t>` loads and stores through

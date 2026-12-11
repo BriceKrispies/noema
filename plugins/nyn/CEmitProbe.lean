@@ -313,7 +313,7 @@ def provision (D : String) : IO Unit := do
   IO.FS.writeFile s!"{D}/ready" "ok"
 
 /-- The documented flag set (design note §4.2). -/
-def cflags : List String := ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11"]
+def cflags : List String := Codegen.C.flags
 
 def gccArgsF (flags : List String) (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece) :=
   (flags ++ ["-fno-use-linker-plugin", "-Wl,--no-insert-timestamp", "-nostdinc"]).map (fun s => [ArgPiece.lit s]) ++
@@ -327,7 +327,7 @@ def gccArgs (D : String) (compileOnly : Bool) (nIn : Nat) : List (List ArgPiece)
 
 /-- The flag set of the whole-valley build (WG-6270): the documented set plus `-fno-math-errno`,
 which keeps `sqrt` an `sqrtsd` on every path (nyn lowers it to `llvm.sqrt`, which sets no errno). -/
-def valleyFlags : List String := ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-math-errno", "-std=gnu11"]
+def valleyFlags : List String := Codegen.C.flagsWith ["-fno-math-errno"]
 
 def mkGcc (D sha : String) (compileOnly : Bool) (nIn : Nat) (kids : List (String × String)) : ToolDecl :=
   { name := if compileOnly then "mingw-gcc-c" else "mingw-gcc-link", sha256 := sha, paths := [s!"{M}/bin/gcc.exe"],
@@ -670,6 +670,10 @@ def main (args : List String) : IO UInt32 := do
       | none => acc ++ [(o, 1)]) []
     log s!"all: adapter {fnsAll.length} ok / {bad} refused in {ms a0 a1} ms; compiled-Lean emitC {m.counts.instructions} inst -> {c.utf8ByteSize} bytes in {ms a1 a2} ms ({rate m.counts.instructions (ms a1 a2)} inst/s)"
     log s!"all: functions containing a refused opcode: {refusedFns.length}; refused instruction sites by opcode: {hist}"
+    -- the target contract (WG-6497): the whole valley module has no refusal under the C target's table
+    let c0 ← IO.monoMsNow
+    let contract := Codegen.C.check (NynPlugin.loweredModule fnsAll)
+    log s!"all: C target contract: {contract.length} refusals over the whole valley module in {ms c0 (← IO.monoMsNow)} ms{if contract.isEmpty then "" else ": " ++ (contract.take 5).foldl (fun a r => a ++ r.text ++ "; ") ""}"
     let fl := m.functions.toList
     let sumIR := fl.foldl (fun acc f => acc + f.instructions.size * f.registers.size) 0
     let maxF := fl.foldl (fun acc f => if f.instructions.size > acc.1 then (f.instructions.size, f.registers.size) else acc) (0, 0)

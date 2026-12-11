@@ -1,4 +1,5 @@
 import Codegen.Code
+import Codegen.Target
 /-!
 # `Codegen.C`: the C target printer
 
@@ -342,5 +343,113 @@ def prelude : String :=
 /-- A whole translation unit. -/
 def unit : Module → Text
   | .mk ds => .cat (s prelude) (decls ds)
+
+
+/-! ## The target contract (WG-6497)
+
+Everything that makes `Codegen.C.unit` a target in the sense of `Codegen.Target` is data below: the table of
+constructs it prints and refuses, the flags its printed meaning depends on, the pinned toolchain, the
+agreement hook.  `unit` is the printer and is unchanged. -/
+
+open Codegen.Target
+
+/-- The flags the printed meaning depends on (design note section 4.1): wrapping signed arithmetic, no
+type-based aliasing, no fused multiply-add, and the GNU dialect the `__asm__` labels and `__builtin_*` need. -/
+def requiredFlags : List String := ["-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11"]
+
+/-- The documented flag set: the optimisation level and the required flags, in the order the pinned tool
+objects have always carried them. -/
+def flags : List String := "-O2" :: requiredFlags
+
+/-- The documented set with `extra` before `-std` (the whole-valley build adds `-fno-math-errno`). -/
+def flagsWith (extra : List String) : List String :=
+  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off"] ++ extra ++ ["-std=gnu11"]
+
+/-- Flags that change what the printed C means. -/
+def forbiddenFlags : List String :=
+  ["-ffast-math", "-Ofast", "-funsafe-math-optimizations", "-ffp-contract=fast", "-fstrict-aliasing", "-fno-wrapv"]
+
+/-- The Noema IR primitives the C backend lowers (`NoemaTests.CBackend.primCode` is the lowering; the
+table and that function are checked against each other by `noema-target-test`). -/
+def primNames : List String :=
+  ["arrEmpty", "arrFold", "arrFoldK", "arrGet", "arrLen", "arrMake", "arrMap", "arrMapK", "arrPush", "arrSet", "arrSlice", "boolAnd", "boolEq", "boolNot", "boolOr", "bytesConcat", "bytesGet", "bytesLen", "bytesMake", "bytesSet", "bytesSlice", "charCmp", "charOfU32", "charToU32", "fBin", "fCmp", "fExt", "fFma", "fOfBits", "fOfInt", "fToBits", "fToInt", "fToIntSat", "fTrunc", "fUn", "fUno", "iBin", "iCmp", "iConv", "iOfInt", "iToInt", "iUn", "intAdd", "intDiv", "intEq", "intLe", "intLt", "intMod", "intMul", "intNeg", "intSub", "strAppend", "strByteAt", "strByteLen", "strEq", "strLen", "strLt", "strOfBytes", "strOfInt", "strSlice", "u64Add", "u64AddChecked", "u64Eq", "u64Lt", "u64Mul", "u64MulChecked", "u64OfInt", "u64Sub", "u64SubChecked", "u64ToInt"]
+
+/-- C's reserved words (C11) and the type names the prelude relies on; no producer-chosen name may be one. -/
+def reservedWords : List String :=
+  ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
+   "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed",
+   "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
+   "_Bool", "_Complex", "_Imaginary", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "int8_t", "int16_t",
+   "int32_t", "int64_t", "uintptr_t"]
+
+/-- What the C target prints and refuses.  Entries are matched in order.  Host operations are listed only
+where the backend declines them (`refusedHostOps`); the others are decided by the runtime's authority plan. -/
+def supports : List (String × Support) :=
+  [ ("ty.sint.8", .native), ("ty.sint.16", .native), ("ty.sint.32", .native), ("ty.sint.64", .native),
+    ("ty.sint.*", .refused "C has integer types of 8, 16, 32 and 64 bits only"),
+    ("ty.uint.8", .native), ("ty.uint.16", .native), ("ty.uint.32", .native), ("ty.uint.64", .native),
+    ("ty.uint.*", .refused "C has integer types of 8, 16, 32 and 64 bits only"),
+    ("ty.float.32", .native), ("ty.float.64", .native),
+    ("ty.float.*", .refused "C has binary32 and binary64 only"),
+    ("ty.ptr", .native), ("ty.void", .native), ("ty.agg", .native), ("ty.fn", .native),
+    ("ex.cmp.ord", .shim "ecg_ord"), ("ex.cmp.uno", .shim "ecg_ord"),
+    ("ex.cmp.*", .native), ("ex.bin.*", .native),
+    ("ex.floatBits", .shim "ecg_f32_bits/ecg_f64_bits"), ("ex.bitcast", .shim "ecg_bc_*"),
+    ("ex.sat", .shim "ecg_sat_*"), ("ex.load", .shim "ecg_ld_*"), ("ex.offset", .shim "ecg_off"),
+    ("ex.var", .native), ("ex.int", .native), ("ex.bnot", .native), ("ex.conv", .native), ("ex.sqrt", .native),
+    ("ex.addr", .native), ("ex.call", .native), ("ex.select", .native), ("ex.funcRef", .native),
+    ("ex.callInd", .native), ("ex.mkAgg", .native), ("ex.field", .native),
+    ("st.store", .shim "ecg_st_*"),
+    ("st.*", .native), ("decl.*", .native),
+    ("host.net.connect", .refused "the C runtime decides no network operation"),
+    ("host.net.listen", .refused "the C runtime decides no network operation"),
+    ("host.net.resolve", .refused "the C runtime decides no network operation"),
+    ("host.tool.run", .refused "a tool run is brokered by the shell; a native executable cannot start one") ] ++
+  primNames.map (fun n => (String.append "prim." n, .native)) ++
+  [ ("prim.*", .refused "the C runtime implements no such primitive") ]
+
+/-- The pinned MinGW-w64 gcc 13.2.0: the SHA-256 of the installed driver and of the files it starts, the
+same files `NoemaTests.PinnedGcc` pins as the binary and its children (checked there before any build). -/
+def gccPin : ToolPin :=
+  { object := "tool.mingw-gcc", tier := .appContainer,
+    files := [("gcc.exe", "b72bc0885782d829474e411596d69d6e863d4f57b2db806afdba51178f92cfec"),
+              ("cc1.exe", "0b10ea68966d8f712196320a40bad2f08dded07caf9f778b0c19afba157ebe56"),
+              ("collect2.exe", "61c20d8deb92b2828b2226602122b9e32b797527a7c557f2ecbcc2e66103168b"),
+              ("as.exe", "a2f49da17593e7f5181f69e459f02b697af14af1ce96891a3d44783029bc8c25"),
+              ("ld.exe", "908e752cb05a5f0e91af25bb2a5adb4a191701e36eee74c9e8f65bd77b04a4a3"),
+              ("libwinpthread-1.dll", "10eb8498f1fe8f4674cffc211dc6c7414e851e208ec9f369f7ff8885d8264146")] }
+
+/-- The C target as data. -/
+def spec : TargetSpec :=
+  { id := "c", version := 1,
+    supports := supports, reserved := reservedWords,
+    tools := [gccPin],
+    steps := [{ name := "build", object := "tool.mingw-gcc", flags := flags, consumes := "source",
+                produces := "executable" }],
+    requiredFlags := requiredFlags, forbiddenFlags := forbiddenFlags,
+    agreement :=
+      { reference := "reference-machine", corpus := "c-backend", observables := ["outcome", "console", "exit"],
+        projections := ["closure-env-erased"],
+        variants := [("default", []), ("gc-stress", ["--gc-stress"])],
+        memoryBytes := 8589934592, wallMs := 240000 },
+    trusted :=
+      ["codegen/runtime/noema_rt.c (collector, primitives, authority plan)", "codegen/runtime/noema_win.c",
+       "codegen/runtime/noema_fx_file.c", "codegen/runtime/noema_appc.c", "codegen/runtime/noema_broker.c",
+       "MinGW-w64 gcc 13.2.0, its C library and headers (pinned)",
+       "Windows system libraries: kernel32, user32, gdi32, userenv, advapi32, msvcrt"],
+    shapes := [("record", "runtime-value"), ("sum", "runtime-value"), ("array", "runtime-value"),
+               ("string", "utf8-bytes"), ("ident", "asm-label")] }
+
+/-- The C target: the table and the printer. -/
+def target : Target Module := { spec := spec, uses := moduleUses, print := unit }
+
+/-- The refusals of a module under the C target (empty when it prints). -/
+def check (m : Module) : List Refusal := target.check m
+
+/-- The C of a module, or its named refusals: the contract's entry point for C. -/
+def emit (m : Module) : Emission := target.emit m
+
+/-- The host operations the C backend declines, by name (what `spec` refuses under `host.`). -/
+def refusedHostOps : List String := spec.refusedIds "host."
 
 end Codegen.C
