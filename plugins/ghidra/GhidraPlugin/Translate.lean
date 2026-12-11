@@ -19,8 +19,15 @@ SLEIGH) followed by the memory regions of the `Layout`. Flags, registers and mem
 state transition `bytes -> bytes`. A `unique` varnode is an instruction-local temporary, a kernel `let`.
 
 **Memory model.** `ghidra.off : u64 -> int` maps a virtual address to an offset in `S` through the layout's regions
-(address, size, state offset); an address in no region is the structured failure `unmapped address`. A read or write
-that crosses the end of a region is not detected (the next region's bytes are read); this is a stated limit.
+(address, size, state offset); an address in no region is the structured failure `unmapped address`. A `LOAD` or
+`STORE` accesses through the checked offset `addrOffC` (WG-6590), which probes `ghidra.off` at the first and the
+last byte of the access: an unmapped first byte keeps the `unmapped address` failure, an access whose last byte
+lies in a different region than its first (and so does not continue its state offset by `size - 1`) fails with the
+structured failure `region-crossing` instead of reading or writing the neighbouring region's bytes, and a last
+byte in no region fails as `unmapped address` through the second probe. Two limits remain, both from probing an
+offset-only definition: regions adjacent in both address and state offset are indistinguishable from one merged
+region, so a crossing between them is not detected; and direct `ram` varnode accesses through `readVn`/`writeVn`
+outside `LOAD`/`STORE` keep the unchecked `ghidra.off`.
 
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
