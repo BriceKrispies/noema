@@ -937,6 +937,8 @@ def model (name : String) (args : List V) : Except Fail V :=
   | none =>
   match name, args with
   | "P:System.String.Length", [s] => do pure (.int (← asStr s).length)
+  | "P:System.String.Chars(System.Int32)", [.null, _] => .error (.thrown "NullReferenceException")
+  | "M:System.Int32.ToString", [n] => do pure (.str (toString (← asInt n)))
   | "P:System.String.Chars(System.Int32)", [s, i] => do
       let s ← asStr s
       let i ← asInt i
@@ -1171,6 +1173,35 @@ def model (name : String) (args : List V) : Except Fail V :=
           | some v => pure v
           | none => .error (.stuck "no Value")
       | v => .error (.stuck s!"KeyValuePair expected {vTag v}")
+  | "M:System.Char.ToString", [c] => do pure (.str (chrOf (← asChr c)).toString)
+  | "M:System.Exception.GetType", [e] =>
+      match e with
+      | .exn n => pure (.typ ((exnChain n).bind (·.head?) |>.getD n))
+      | .null => .error (.thrown "NullReferenceException")
+      | v => .error (.stuck s!"exception expected {vTag v}")
+  | "M:System.Int32.Parse(System.String)", [t] =>
+      match t with
+      | .null => .error (.thrown "ArgumentNullException")
+      | .str x =>
+        let ws := fun (c : Char) => c == ' ' || c == '	' || c == '
+' || c == '
+' || c.toNat == 11 || c.toNat == 12
+        let body := (x.toList.dropWhile ws).reverse.dropWhile ws |>.reverse
+        let (neg, ds) := match body with
+          | '-' :: r => (true, r)
+          | '+' :: r => (false, r)
+          | r => (false, r)
+        if ds.isEmpty || !ds.all (fun c => '0' ≤ c && c ≤ '9') then .error (.thrown "FormatException")
+        else
+          let v : Int := (ds.foldl (fun (a : Nat) c => a * 10 + (c.toNat - 48)) 0 : Nat)
+          let v := if neg then -v else v
+          if v < -2147483648 || v > 2147483647 then .error (.thrown "OverflowException") else .ok (.int v)
+      | v => .error (.stuck s!"string expected {vTag v}")
+  | "P:System.Reflection.MemberInfo.Name", [t] =>
+      match t with
+      | .typ n => pure (.str (((n.splitOn ".").getLast?).getD n))
+      | .null => .error (.thrown "NullReferenceException")
+      | v => .error (.stuck s!"type expected {vTag v}")
   | "P:System.Type.Name", [t] =>
       match t with
       | .typ n => pure (.str (((n.splitOn ".").getLast?).getD n))
@@ -1194,6 +1225,10 @@ def binOp (op : String) (a b : V) : Except Fail V :=
   match op, a, b with
   | "Add", .str x, .str y => .ok (.str (x ++ y))
   | "Add", .str x, .null => .ok (.str x)
+  | "Add", .str x, .int y => .ok (.str (x ++ toString y))
+  | "Add", .int x, .str y => .ok (.str (toString x ++ y))
+  | "Add", .str x, .chr y => .ok (.str (x ++ (chrOf y).toString))
+  | "Add", .chr x, .str y => .ok (.str ((chrOf x).toString ++ y))
   | "Add", .null, .str y => .ok (.str y)
   | "Add", .int x, .int y => .ok (.int (x + y))
   | "Subtract", .int x, .int y => .ok (.int (x - y))
@@ -1317,8 +1352,8 @@ def matchPat : Pat → V → Option Env → Option Env
       matchPats post (xs.drop (n - nq)) e2
   | .list _ _ _, _, _ => none
   | .neg p, v, e => match matchPat p v e with
-    | some _ => e
-    | none => none
+    | some _ => none
+    | none => e
   | .and p q, v, e => matchPat q v (matchPat p v e)
   | .or p q, v, e => match matchPat p v e with
     | some e' => some e'
@@ -1488,6 +1523,15 @@ def linqKey (d : String) : Option String :=
   | "Min", 1, _ => (ps.head?.bind seqElem).bind fun t => if isIntType t then some "LINQ:minInt" else none
   | "Max", 1, _ => (ps.head?.bind seqElem).bind fun t => if isIntType t then some "LINQ:maxInt" else none
   | "Range", 2, _ => some "LINQ:range"
+  | "Distinct", 1, _ => some "LINQ:distinct"
+  | "Union", 2, [_, none] => some "LINQ:union"
+  | "Intersect", 2, [_, none] => some "LINQ:intersect"
+  | "Except", 2, [_, none] => some "LINQ:except"
+  | "Concat", 2, [_, none] => some "LINQ:concat"
+  | "Last", 1, _ => some "LINQ:last"
+  | "LastOrDefault", 1, _ => some "LINQ:lastOrDefault"
+  | "ElementAt", 2, _ => if ps.getD 1 "" == "System.Int32" then some "LINQ:elementAt" else none
+  | "Join", 5, [_, _, some 2, some 2, some 3] => some "LINQ:join"
   | _, _, _ => none
 
 /-- The version check of an enumerator: the collection must not have changed since the enumeration began. -/
@@ -1750,10 +1794,59 @@ def iterLive : Nat → Nat → Nat → List V → V → (V → V → M (Bool × 
   | f + 1, n, ver, x :: rest, acc, step => do
       let (go, acc') ← step acc x
       if go then do checkVer n ver; iterLive f n ver rest acc' step else pure (true, acc')
+/-- The step of a set operator: an item passes when its key is not yet seen (and, for an intersection, is in the other
+sequence); the accumulator is the consumer's and the keys seen so far. The elements are compared by their encoding,
+which is the runtime's default equality for the scalars the translation allows. -/
+def isNullV : V → Bool
+  | .null => true
+  | _ => false
+def setStep (req : Option (List String)) (step : V → V → M (Bool × V)) : V → V → M (Bool × V) := fun st x =>
+  match st with
+  | .tup [a, .list seen] =>
+    match x with
+    | .obj _ | .ref _ | .lazy _ _ _ _ | .grp _ _ | .clo _ _ => stuck "set operator on a reference-typed element"
+    | _ =>
+      let k := encV x
+      let inSeen := seen.any fun v => match v with | .str t => t == k | _ => false
+      let allowed := match req with | some r => r.contains k | none => true
+      if inSeen || !allowed then pure (true, st)
+      else do
+        let (go, a') ← step a x
+        pure (go, .tup [a', .list (seen ++ [.str k])])
+  | _ => stuck "set accumulator"
+def accOf (st : V) : V := match st with | .tup [a, _] => a | v => v
 def iterLazy : Nat → V → String → V → List V → List V → V → (V → V → M (Bool × V)) → M (Bool × V)
   | 0, _, _, _, _, _, _, _ => stuck "fuel"
-  | f + 1, self, op, s, fns, _, acc, step =>
+  | f + 1, self, op, s, fns, ex, acc, step =>
     match op, fns with
+    | "distinct", [] => do
+        let (stopped, st) ← iterate f s (.tup [acc, .list []]) (setStep none step)
+        pure (stopped, accOf st)
+    | "union", [] => do
+        let (stopped, st) ← iterate f s (.tup [acc, .list []]) (setStep none step)
+        if stopped then pure (true, accOf st) else do
+          let (stopped2, st2) ← iterate f (ex.headD .null) st (setStep none step)
+          pure (stopped2, accOf st2)
+    | "except", [] => do
+        let other ← collect f (ex.headD .null)
+        let seen0 := other.map fun v => V.str (encV v)
+        let (stopped, st) ← iterate f s (.tup [acc, .list seen0]) (setStep none step)
+        pure (stopped, accOf st)
+    | "intersect", [] => do
+        let other ← collect f (ex.headD .null)
+        let (stopped, st) ← iterate f s (.tup [acc, .list []]) (setStep (some (other.map encV)) step)
+        pure (stopped, accOf st)
+    | "concat", [] => do
+        let (stopped, a) ← iterate f s acc step
+        if stopped then pure (true, a) else iterate f (ex.headD .null) a step
+    | "join", [ok, ik, rf] => do
+        let inner ← collect f (ex.headD .null)
+        let keyed ← inner.mapM fun y => do pure (encV (← callClo f ik [y]), y)
+        iterate f s acc (fun a x => do
+          let k := encV (← callClo f ok [x])
+          let ms := (keyed.filter fun p => p.1 == k).map (·.2)
+          let (stopped, a') ← iterItems f ms a (fun a2 y => do step a2 (← callClo f rf [x, y]))
+          pure (!stopped, a'))
     | "select", [fn] => iterate f s acc (fun a x => do step a (← callClo f fn [x]))
     | "where", [fn] =>
         iterate f s acc (fun a x => do
@@ -1824,6 +1917,32 @@ def collect : Nat → V → M (List V)
   match buf with
   | .list xs => pure xs
   | _ => pure []
+/-- The length of a sequence the runtime reads by index (a list or array, or a `Select` over one): `Last` and `ElementAt`
+run only the delegate of the element they reach. -/
+def directLen : Nat → V → M (Option Nat)
+  | 0, _ => pure none
+  | f + 1, v =>
+    match v with
+    | .list xs => pure (some xs.length)
+    | .arr xs => pure (some xs.length)
+    | .ref n => do
+        match ← heapGet n with
+        | .lobj _ xs => pure (some xs.length)
+        | _ => pure none
+    | .lazy "select" src [_] _ => directLen f src
+    | _ => pure none
+def directAt : Nat → V → Nat → M V
+  | 0, _, _ => stuck "fuel"
+  | f + 1, v, i =>
+    match v with
+    | .list xs => pure (xs.getD i .null)
+    | .arr xs => pure (xs.getD i .null)
+    | .ref n => do
+        match ← heapGet n with
+        | .lobj _ xs => pure (xs.getD i .null)
+        | _ => stuck "direct index"
+    | .lazy "select" src [fn] _ => do callClo f fn [← directAt f src i]
+    | _ => stuck "direct index"
 /-- The library members that need the heap or delegates: collections, LINQ to Objects, joining a sequence. -/
 def callM : Nat → String → List V → M V
   | 0, _, _ => stuck "fuel"
@@ -1839,6 +1958,29 @@ def callM : Nat → String → List V → M V
     | "LINQ:thenByDesc", [s, d, fact] => lazyOp "thenBy" s [d] [.bool true, fact]
     | "LINQ:groupBy", [s, k] => lazyOp "groupBy" s [k] []
     | "LINQ:groupBy2", [s, k, e] => lazyOp "groupBy" s [k, e] []
+    | "LINQ:distinct", [s] => lazyOp "distinct" s [] []
+    | "LINQ:union", [s, t] => if isNullV t then thrownM "ArgumentNullException" else lazyOp "union" s [] [t]
+    | "LINQ:intersect", [s, t] => if isNullV t then thrownM "ArgumentNullException" else lazyOp "intersect" s [] [t]
+    | "LINQ:except", [s, t] => if isNullV t then thrownM "ArgumentNullException" else lazyOp "except" s [] [t]
+    | "LINQ:concat", [s, t] => if isNullV t then thrownM "ArgumentNullException" else lazyOp "concat" s [] [t]
+    | "LINQ:join", [o, i, ok, ik, rf] =>
+        if isNullV i then thrownM "ArgumentNullException" else lazyOp "join" o [ok, ik, rf] [i]
+    | "LINQ:last", [s] => do
+        match ← directLen f s with
+        | some n => if n == 0 then thrownM "InvalidOperationException" else directAt f s (n - 1)
+        | none =>
+        match (← collect f s).getLast? with
+        | some x => pure x
+        | none => thrownM "InvalidOperationException"
+    | "LINQ:lastOrDefault", [s, d] => do pure (((← collect f s).getLast?).getD d)
+    | "LINQ:elementAt", [s, i] => do
+      match ← directLen f s, i with
+      | some n, .int k => if k < 0 || k ≥ (n : Int) then thrownM "ArgumentOutOfRangeException" else directAt f s k.toNat
+      | _, _ => do
+        let xs ← collect f s
+        match i with
+        | .int k => if k < 0 || k ≥ (xs.length : Int) then thrownM "ArgumentOutOfRangeException" else pure (xs.getD k.toNat .null)
+        | v => stuck s!"index {vTag v}"
     | "LINQ:toList", [s] => do
         if s matches .null then thrownM "ArgumentNullException" else
         let xs ← collect f s

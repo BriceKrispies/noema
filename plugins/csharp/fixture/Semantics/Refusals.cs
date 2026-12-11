@@ -11,17 +11,6 @@ namespace Semantics
     {
         int step = 3;
 
-        public static int LastItem(List<int> xs)
-        {
-            return xs.Last();
-        }
-
-        public static string JoinQuery(List<int> a, List<int> b)
-        {
-            var q = from x in a join y in b on x equals y select x;
-            return string.Join(",", q);
-        }
-
         public static string DoubleKey(List<double> xs)
         {
             return string.Join(",", xs.OrderBy(x => x));
