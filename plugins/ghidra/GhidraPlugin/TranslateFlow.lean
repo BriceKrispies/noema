@@ -292,4 +292,527 @@ def callOtherOp (ctx : Ctx) (env : Env) (i : Nat) (first : Option Vn) (lower : N
     .ok (e, cs, "lock" :: rs)
   else .error s!"callother:{nm}"
 
+/-! ## Refusal explanations (WG-6665)
+
+`explainRefusal` derives a structured explanation for one refused function from the function's
+P-code, the carried section bytes (`sections`/`sectionBytes`, through the same `Ctx` the translation
+builds in `translateFn`), the user-operation table, the exported function entries and the set of
+all exported instruction addresses. It is analysis only: it changes no translation, refusal string
+or definition. Symbol names and cross references are never read; facts about addresses are stated
+as address facts (an address is, or is not, an exported instruction address).
+
+**TSV format.** The census appends this string as one new trailing column `explanation` after the
+existing five columns, which are byte-identical to before; a translated row carries `-` there.
+The explanation is one line with no tab or newline: fields joined by `;`, each field `key=value`
+split at the first `=`. Field order is fixed: `class`, `site`, the class-specific evidence fields,
+`missing`, `closes-with`. `closes-with` repeats the `missing` value: the pointer to the closing
+capability is the capability id itself, so there is one machine-checkable vocabulary, not two.
+Numbers: addresses and offsets are canonical lowercase hex (`hexStr`, `0` for zero), counts,
+sizes and indices are decimal, a signed target index is decimal with `-` when negative, and
+booleans are `yes`/`no`. Absent values are `-`. `class` is the existing reason head: the part of
+the refusal detail before the first `:` (the whole detail when there is none), exactly the key
+the census counts reasons by. `site` is the hex address of the site instruction.
+
+**Scan order (all classes).** Instructions are scanned in the function's instruction list order
+and, within an instruction, operations in index order (`List.zipIdx` order). Varnode searches
+consider an operation's inputs in order, then its output. This is a syntactic first-match scan
+over the listed P-code, not an intra-instruction reachability simulation: an operation after a
+terminator, or skipped by a forward intra-instruction jump in the same instruction, is scanned
+like any other (see the WG-6665 capability limitations).
+
+**`indirect-jump`.** The site is the first `BRANCHIND` record, in `scanSwitch` order (the scan in
+this module: register abstracts persist across instructions in list order, `uniq` abstracts are
+cleared at each instruction, a write drops every overlapping abstract, a `STORE` drops every
+non-constant abstract), whose target refuses: the target space is not `const`, and it is not a
+size-8 target in an instruction `switchDispatch` (recomputed here from the same `Ctx`) carries a
+non-empty dispatch for. The record's abstract value gives `abs` and, by kind, `abs-value` (`cst`,
+hex), `abs-scale` (`mult`, decimal), `abs-base`+`abs-scale` (`tablePtr`), `abs-base`+`abs-size`
+(`rawEntry`), `abs-base`+`abs-size`+`abs-signed` (`entryRel`), or `abs-base`+`abs-size`+
+`abs-signed`+`abs-addbase` (`sw`; hashes are hex, sizes decimal). Then `target-space`
+(`const`/`reg`/`uniq`/`ram`/`other`, with `target-space-name` after it exactly for `other`),
+`target-size` (decimal) and `prov`. `target-addr` (hex) follows exactly when the target space is
+`ram`: the slot address in the target varnode. `prov` comes from `scanProv`, a second list-order
+scan defined below (register provenances persist, `uniq` provenances are cleared at each
+instruction, a write drops overlapping provenances, a `STORE` drops nothing because it defines
+no register or temporary): a varnode's provenance is `const` (const space), `ram` (ram space),
+`other` (other space), the provenance stored by its last exact-varnode defining write, or
+`incoming` when there is none; a `LOAD` output is `loaded`, a `COPY` output is `copy-` plus its
+input's provenance (a `copy-` provenance is kept as is, so copy chains collapse), and every other
+output is `computed`. At a `BRANCHIND` the recorded `prov` maps the target space first:
+`ram` gives `ram-slot`, `const` gives `const-space`, `other` gives `other-space`, and a register
+or temporary gives its provenance as just defined. `scanSwitch` and `scanProv` record the same
+`BRANCHIND` operations in the same order (each records an operation whose first input exists), so
+the `n`-th record of one aligns with the `n`-th of the other. For an `sw` abstract the shape
+checks pass in the order space (`reg`), size (8), entry size (`0 < esz ≤ 8`): the first failing
+check, if any, is `invalid` (`space`/`size`/`entry-size`) and the switch fields are
+`prefix=-;fail-index=-;fail-target=-;fail-reason=shape;fail-target-exported=-`. When the shape
+is valid, `prefix` is the length of `enumGo ctx tbase esz addbase signed (enumFuel ctx esz) 0`
+(the WG-6660 enumeration over the carried bytes, landing only on this function's instruction
+addresses), `fail-index` is that length, and the entry at `fail-index` is read directly:
+`Ctx.entryAt (tbase + fail-index * esz) esz` is `none` gives `fail-target=-`,
+`fail-reason=no-bytes`, `fail-target-exported=-`; a value `v` gives
+`fail-target = entryTarget addbase signed esz v` (hex, modulo `2 ^ 64` as in `entryTarget`),
+`fail-target-exported` is whether that address is in the set of all exported instruction
+addresses, and `fail-reason` is `fuel` when the computed target is an instruction of this
+function (the enumeration stopped on fuel alone) and `not-in-this-insns` otherwise. The missing
+capability is decided in this order: an `sw` abstract decides by its shape and failure
+(`invalid` gives `switch-target-shape`; a valid shape gives `switch-table-bytes` for
+`no-bytes`, `switch-enumeration-bound` for `fuel`, `exporter-completeness` when
+`fail-target-exported=no`, and `instruction-boundary-branch` when it is `yes`); then a ram
+target gives `host-effect-branch`; then `prov` `loaded`/`copy-loaded` or `abs=rawEntry` gives
+`host-effect-branch`; then `abs=cst` or `prov=copy-const` gives `const-register-branch`; every
+other `BRANCHIND` gives `dynamic-branch-target`. With no refusing record the evidence is
+`abs=none;target-space=-;target-size=-;prov=-` and the capability is `dynamic-branch-target`.
+
+**`callother:<name>`.** The name at an operation is derived exactly as in `callOtherOp`: the
+first `userops` entry whose index equals the first input varnode's offset, else `#` plus that
+offset in hex; with no first input the name is `?` and `userop-index` is `-`. The site is the
+first `CALLOTHER` operation whose derived name equals the detail suffix after `callother:` and
+is neither `LOCK` nor `UNLOCK` (falling back to the first non-`LOCK`/`UNLOCK` `CALLOTHER`, then
+to no site with the suffix itself as `userop`, `userop-index=-` and missing `unknown-refusal`).
+Evidence is `userop=<name>;userop-index=<decimal
+offset or ->`. The missing capability compares the ASCII-lowercased name (`String.toLower`):
+`cpuid` gives `cpuid-input`, a name in {`swi`, `invalidinstructionexception`} gives
+`trap-shape`, and any other name `n` gives `userop:<n>` with `n` as derived (case preserved).
+
+**`intra-instruction-backward-branch`.** The site is the first `BRANCH`/`CBRANCH` operation
+whose first input is a const varnode with `relTarget index input ≤ index`, with `relTarget` as
+defined at the top of this module. Evidence: `op=<name>;op-index=<decimal>;target-index=<signed
+decimal computed target>`. Missing capability `intra-instruction-loop`.
+
+**`varnode-size:<n>`.** `size` is the detail suffix. The site and varnode are the first varnode
+(inputs then output, in scan order) whose size equals the decimal `n` (when the suffix does not
+parse as decimal, the first varnode whose size is outside {1,2,4,8,16}). Evidence: `size=<suffix>`
+then the varnode fields below. Missing capability `varnode-width:<suffix>`.
+
+**`branch-out-of-function:<hex>`.** The target is the detail suffix parsed with `parseHex`. The
+site is the first `BRANCH`/`CBRANCH` with a ram first input at the target, or `BRANCHIND` with a
+const first input at the target. Evidence: `target=<hex>;target-exported=<whether the target is
+an exported instruction address>;op=<site operation name or ->` (an unparseable suffix gives
+`target=<suffix>;target-exported=-;op=-` and no site). Missing capability
+`instruction-boundary-branch` when exported, else `exporter-completeness`.
+
+**Varnode fields** (used above and below): `var-space`, then `var-space-name` exactly for an
+`other` space, then `var-off` (hex) and `var-size` (decimal); with no varnode found all three
+are `-` (four fields with the name field absent).
+
+**Other classes** (none occurs in the pinned round-5 census; each is still given an explanation
+by the first syntactic match named here, with `site=-`/`op=-` when there is none):
+`empty-function` — `insn-count=<decimal f.insns.size>`, the site is `-`, missing
+`exporter-completeness`. `entry-is-not-an-instruction` — site and `entry` are `f.entry`,
+`entry-in-insns` says whether it is among this function's instruction addresses, missing
+`exporter-completeness`. `arity:<op>`, `no-output:<op>` (output `none`), `unknown-op:<op>` and
+`size-mismatch:<op>` — the first operation named `<op>`, evidence `op=<op>`; missing `arity:<op>`
+for `arity`/`no-output`, `unknown-op:<op>` and `size-mismatch:<op>` for the others.
+`float-size:<suffix>` — the first varnode whose size is outside {4,8}; evidence
+`float-size=<suffix>` plus the varnode fields; missing `float-width:<suffix>`.
+`shift-amount-size` (operations `INT_LEFT`/`INT_RIGHT`/`INT_SRIGHT`), `popcount-size`
+(`POPCOUNT`), `int2float-size` (`INT2FLOAT`), `trunc-size` (`TRUNC`) and
+`subpiece-offset-not-constant` (`SUBPIECE`) — the first operation in the named set, evidence
+`op=<name or ->`; missing is the class head itself. `unbound:<name>` — the first `uniq` varnode
+whose `uname` equals the suffix, else the first `uniq` varnode; evidence `varnode=<suffix>` plus
+the varnode fields; missing `unbound-temp`. `partial-unique-overlap` — the first `uniq`
+varnode; evidence `op=<its operation>` plus the varnode fields; missing `partial-unique-overlap`.
+`space:<name>` — the first varnode in the named other space; evidence `space-name=<name>` plus
+the varnode fields; missing `address-space:<name>`. `write-to-const` — the first operation with
+a const output; evidence `op=<name>`; missing `write-to-const`. `call-target-space` — the
+first `CALL` whose first input is not ram; evidence `op=<name>`; missing `call-target-shape`.
+`call-target-size` — the first `CALLIND` whose first input's size is not 8; evidence
+`op=<name>;target-size=<decimal or ->`; missing `call-target-shape`. `branch-target-space` —
+the first `BRANCH`/`CBRANCH` whose first input is neither ram nor const; evidence
+`op=<name>;target-space=<space or ->`; missing `branch-target-shape`.
+`intra-instruction-loop` — the first `BRANCH`/`CBRANCH` with a const first input; evidence
+`op=<name>;op-index=<decimal or ->`; missing `intra-instruction-loop`. Any other head — no
+evidence fields beyond `class`/`site=-`, missing `unknown-refusal`. -/
+
+/-- The class head of a refusal detail: the part before the first `:` (the whole detail when
+there is none), the same key the census counts reasons by. -/
+def explHead (detail : String) : String := (detail.splitOn ":").headD detail
+
+/-- The detail suffix after a fixed prefix, or the whole detail when the prefix is absent. -/
+def explSuffix (detail pfx : String) : String :=
+  if detail.startsWith pfx then (detail.drop pfx.length).toString else detail
+
+/-- A varnode space as an explanation word. -/
+def explSpaceName : Space → String
+  | .const => "const" | .reg => "reg" | .uniq => "uniq" | .ram => "ram" | .other _ => "other"
+
+/-- A boolean as an explanation word. -/
+def explYesNo (b : Bool) : String := if b then "yes" else "no"
+
+/-- The provenance of a varnode under the explanation scan's lists: a const, ram or other space
+is its own provenance, a register or temporary is its stored provenance or `incoming`. -/
+def provOfVar (regs uniqs : List (Vn × String)) (v : Vn) : String :=
+  match v.space with
+  | .const => "const"
+  | .ram => "ram"
+  | .reg => ((regs.find? fun p => p.1 == v).map Prod.snd).getD "incoming"
+  | .uniq => ((uniqs.find? fun p => p.1 == v).map Prod.snd).getD "incoming"
+  | .other _ => "other"
+
+/-- The recorded provenance of a `BRANCHIND` target: the target space decides for ram, const and
+other spaces, and a register or temporary takes its `provOfVar` provenance. -/
+def provKindOf (regs uniqs : List (Vn × String)) (v : Vn) : String :=
+  match v.space with
+  | .ram => "ram-slot"
+  | .const => "const-space"
+  | .other _ => "other-space"
+  | .reg => provOfVar regs uniqs v
+  | .uniq => provOfVar regs uniqs v
+
+/-- The provenance list with every entry overlapping `v` dropped, as in `dropOverlap`. -/
+def dropOverlapP (l : List (Vn × String)) (v : Vn) : List (Vn × String) :=
+  l.filter (fun p => !(p.1.off < v.off + v.size && v.off < p.1.off + p.1.size))
+
+/-- The state of the provenance scan (`scanProv`): register and temporary provenances, and the
+`BRANCHIND` records in reverse order. -/
+structure ProvSt where
+  regs : List (Vn × String)
+  uniqs : List (Vn × String)
+  records : List (Nat × Vn × String)
+
+/-- One operation under the provenance scan: a `BRANCHIND` records its target's `provKindOf`
+provenance; any other operation writes its output's provenance (`loaded` for a `LOAD`, `copy-`
+plus the input provenance for a `COPY` with copy chains collapsed, `computed` otherwise) when
+the output is a register or temporary, dropping every overlapping entry. -/
+def provStepOp (addr : Nat) (st : ProvSt) (op : Op) : ProvSt :=
+  if op.name == "BRANCHIND" then
+    match op.ins[0]? with
+    | some t => { st with records := (addr, t, provKindOf st.regs st.uniqs t) :: st.records }
+    | none => st
+  else
+    let nk : String :=
+      if op.name == "LOAD" then "loaded"
+      else if op.name == "COPY" then
+        match op.ins[0]? with
+        | some v =>
+          let s := provOfVar st.regs st.uniqs v
+          if s.startsWith "copy-" then s else "copy-" ++ s
+        | none => "computed"
+      else "computed"
+    match op.out with
+    | some o =>
+      match o.space with
+      | .reg => { st with regs := (o, nk) :: dropOverlapP st.regs o }
+      | .uniq => { st with uniqs := (o, nk) :: dropOverlapP st.uniqs o }
+      | _ => st
+    | none => st
+
+/-- The provenance scan of a function: its `BRANCHIND` sites in instruction order, each with the
+provenance kind of its target varnode. Register provenances start empty and persist across
+instructions in list order; `uniq` provenances are cleared at each instruction. -/
+def scanProv (f : Func) : List (Nat × Vn × String) :=
+  let stepInsn (st : ProvSt) (insn : Insn) : ProvSt :=
+    let st0 : ProvSt := { st with uniqs := [] }
+    insn.ops.toList.foldl (provStepOp insn.addr) st0
+  (f.insns.toList.foldl stepInsn { regs := [], uniqs := [], records := [] }).records.reverse
+
+/-- The kind word of an abstract value under the explanation scans (`none` for no value). -/
+def explAbsKind : Option Abs → String
+  | none => "none"
+  | some (.cst _) => "cst"
+  | some (.mult _) => "mult"
+  | some (.tablePtr _ _) => "tablePtr"
+  | some (.rawEntry _ _) => "rawEntry"
+  | some (.entryRel _ _ _) => "entryRel"
+  | some (.sw _ _ _ _) => "sw"
+
+/-- The parameter fields of an abstract value, by kind, in explanation field order. -/
+def explAbsFields : Option Abs → List String
+  | none => []
+  | some (.cst v) => ["abs-value=" ++ hex v]
+  | some (.mult s) => ["abs-scale=" ++ toString s]
+  | some (.tablePtr b s) => ["abs-base=" ++ hex b, "abs-scale=" ++ toString s]
+  | some (.rawEntry b e) => ["abs-base=" ++ hex b, "abs-size=" ++ toString e]
+  | some (.entryRel b e s) => ["abs-base=" ++ hex b, "abs-size=" ++ toString e, "abs-signed=" ++ explYesNo s]
+  | some (.sw b e s a) =>
+    ["abs-base=" ++ hex b, "abs-size=" ++ toString e, "abs-signed=" ++ explYesNo s, "abs-addbase=" ++ hex a]
+
+/-- Whether a `BRANCHIND` record at `addr` with target `t` refuses, given the function's switch
+dispatch list: a const target never refuses here, and a size-8 target in a dispatched
+instruction does not refuse. -/
+def explIndirectRefuses (dispatch : List (Nat × List Nat)) (addr : Nat) (t : Vn) : Bool :=
+  !(t.space == .const) && !(t.size == 8 && dispatch.any (fun d => d.1 == addr))
+
+/-- The first operation in scan order satisfying `p`, as its instruction address, operation
+index and operation. -/
+def explFirstOp (f : Func) (p : Op → Bool) : Option (Nat × Nat × Op) :=
+  (f.insns.toList.flatMap (fun insn =>
+    insn.ops.toList.zipIdx.map (fun q => (insn.addr, q.2, q.1)))).find? (fun r => p r.2.2)
+
+/-- The first varnode in scan order (an operation's inputs in order, then its output) satisfying
+`p`, as its instruction address, operation index, operation and varnode. -/
+def explFirstVn (f : Func) (p : Vn → Bool) : Option (Nat × Nat × Op × Vn) :=
+  (f.insns.toList.flatMap (fun insn =>
+    insn.ops.toList.zipIdx.flatMap (fun q =>
+      (q.1.ins.toList ++ (match q.1.out with | some o => [o] | none => [])).map
+        (fun v => (insn.addr, q.2, q.1, v))))).find? (fun r => p r.2.2.2)
+
+/-- The varnode fields of an explanation evidence list (`var-space`, `var-space-name` exactly for
+an `other` space, `var-off`, `var-size`; all `-` for no varnode). -/
+def explVnFields : Option Vn → List String
+  | none => ["var-space=-", "var-off=-", "var-size=-"]
+  | some v =>
+    ["var-space=" ++ explSpaceName v.space] ++
+      (match v.space with | .other n => ["var-space-name=" ++ n] | _ => []) ++
+      ["var-off=" ++ hex v.off, "var-size=" ++ toString v.size]
+
+/-- The user-operation name and index at a `CALLOTHER` operation, exactly as in `callOtherOp`:
+the first table entry at the first input's offset, else `#` plus the offset in hex, and `?`/`-`
+with no first input. -/
+def explUserop (userops : Array (Nat × String)) (op : Op) : String × String :=
+  match op.ins[0]? with
+  | none => ("?", "-")
+  | some v =>
+    (((userops.find? (fun (p : Nat × String) => p.1 == v.off)).map Prod.snd).getD ("#" ++ hex v.off),
+     toString v.off)
+
+/-- Whether an operation is a `BRANCH`/`CBRANCH` to ram target `tgt`, or a `BRANCHIND` to const
+target `tgt` (the shapes that reach `jumpTo` and can refuse `branch-out-of-function`). -/
+def explBranchOutOp (tgt : Nat) (op : Op) : Bool :=
+  match op.ins[0]? with
+  | none => false
+  | some t =>
+    ((op.name == "BRANCH" || op.name == "CBRANCH") && t.space == .ram && t.off == tgt) ||
+    (op.name == "BRANCHIND" && t.space == .const && t.off == tgt)
+
+/-- Whether an operation is a const `BRANCH`/`CBRANCH` whose computed target index at `idx` is
+at most `idx` (the intra-instruction backward branch shape). -/
+def explIntraOp (idx : Nat) (op : Op) : Bool :=
+  match op.ins[0]? with
+  | none => false
+  | some t =>
+    (op.name == "BRANCH" || op.name == "CBRANCH") && t.space == .const &&
+      decide (relTarget idx t ≤ (idx : Int))
+
+/-- Join evidence fields and append the `missing`/`closes-with` pair (the latter repeating the
+former) as the explanation string. -/
+def explFinish (evidence : List String) (missing : String) : String :=
+  String.intercalate ";" (evidence ++ ["missing=" ++ missing, "closes-with=" ++ missing])
+
+/-- The structured explanation of one refused function (WG-6665): the census `explanation`
+column value for a refusal `detail` of function `f`, derived by analysis over `f`'s P-code and
+the carried section bytes as specified in the section comment above. `entries` is the set of
+exported function entries and `allInsns` the set of all exported instruction addresses. -/
+def explainRefusal (entries allInsns : Std.HashSet Nat) (userops : Array (Nat × String))
+    (sections : Array Section) (sectionBytes : Array String) (f : Func) (detail : String) : String :=
+  let head := explHead detail
+  if head == "indirect-jump" then
+    let thisInsns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
+    let ctx0 : Ctx := { next := none, insns := thisInsns, entries := entries, callable := entries, userops := userops, sections := sections, sectionBytes := sectionBytes, switchTargets := [] }
+    let dispatch := switchDispatch ctx0 f
+    let absRecs := scanSwitch f
+    let provRecs := scanProv f
+    let found := (absRecs.zipIdx.find? (fun r => explIndirectRefuses dispatch r.1.1 r.1.2.1)).map
+      (fun r =>
+        let prov := (((provRecs.drop r.2).head?).map (fun pr => pr.2.2)).getD (provKindOf [] [] r.1.2.1)
+        (r.1.1, r.1.2.1, r.1.2.2, prov))
+    match found with
+    | none =>
+      explFinish ["class=indirect-jump", "site=-", "abs=none", "target-space=-", "target-size=-", "prov=-"]
+        "dynamic-branch-target"
+    | some (addr, t, a, prov) =>
+      let base := ["class=indirect-jump", "site=" ++ hex addr, "abs=" ++ explAbsKind a] ++
+        explAbsFields a ++ ["target-space=" ++ explSpaceName t.space] ++
+        (match t.space with | .other n => ["target-space-name=" ++ n] | _ => []) ++
+        ["target-size=" ++ toString t.size, "prov=" ++ prov] ++
+        (if t.space == .ram then ["target-addr=" ++ hex t.off] else [])
+      match a with
+      | some (.sw tb esz sgn addb) =>
+        if !(t.space == .reg) then
+          explFinish (base ++ ["invalid=space", "prefix=-", "fail-index=-", "fail-target=-",
+            "fail-reason=shape", "fail-target-exported=-"]) "switch-target-shape"
+        else if !(t.size == 8) then
+          explFinish (base ++ ["invalid=size", "prefix=-", "fail-index=-", "fail-target=-",
+            "fail-reason=shape", "fail-target-exported=-"]) "switch-target-shape"
+        else if !(0 < esz && esz ≤ 8) then
+          explFinish (base ++ ["invalid=entry-size", "prefix=-", "fail-index=-", "fail-target=-",
+            "fail-reason=shape", "fail-target-exported=-"]) "switch-target-shape"
+        else
+          let pre := (enumGo ctx0 tb esz addb sgn (enumFuel ctx0 esz) 0).length
+          match ctx0.entryAt (tb + pre * esz) esz with
+          | none =>
+            explFinish (base ++ ["prefix=" ++ toString pre, "fail-index=" ++ toString pre,
+              "fail-target=-", "fail-reason=no-bytes", "fail-target-exported=-"]) "switch-table-bytes"
+          | some v =>
+            let tgt := entryTarget addb sgn esz v
+            let exported := allInsns.contains tgt
+            if ctx0.insns.contains tgt then
+              explFinish (base ++ ["prefix=" ++ toString pre, "fail-index=" ++ toString pre,
+                "fail-target=" ++ hex tgt, "fail-reason=fuel",
+                "fail-target-exported=" ++ explYesNo exported]) "switch-enumeration-bound"
+            else if exported then
+              explFinish (base ++ ["prefix=" ++ toString pre, "fail-index=" ++ toString pre,
+                "fail-target=" ++ hex tgt, "fail-reason=not-in-this-insns",
+                "fail-target-exported=yes"]) "instruction-boundary-branch"
+            else
+              explFinish (base ++ ["prefix=" ++ toString pre, "fail-index=" ++ toString pre,
+                "fail-target=" ++ hex tgt, "fail-reason=not-in-this-insns",
+                "fail-target-exported=no"]) "exporter-completeness"
+      | _ =>
+        let missing :=
+          if t.space == .ram then "host-effect-branch"
+          else if prov == "loaded" || prov == "copy-loaded" || explAbsKind a == "rawEntry" then
+            "host-effect-branch"
+          else if explAbsKind a == "cst" || prov == "copy-const" then "const-register-branch"
+          else "dynamic-branch-target"
+        explFinish base missing
+  else if head == "callother" then
+    let suf := explSuffix detail "callother:"
+    let named := fun op => op.name == "CALLOTHER" && (explUserop userops op).1 == suf &&
+      (explUserop userops op).1 != "LOCK" && (explUserop userops op).1 != "UNLOCK"
+    let anyRefusing := fun op => op.name == "CALLOTHER" && (explUserop userops op).1 != "LOCK" &&
+      (explUserop userops op).1 != "UNLOCK"
+    match explFirstOp f named with
+    | some (addr, _, op) =>
+      let (nm, ix) := explUserop userops op
+      let low := nm.toLower
+      let missing := if low == "cpuid" then "cpuid-input"
+        else if low == "swi" || low == "invalidinstructionexception" then "trap-shape"
+        else "userop:" ++ nm
+      explFinish ["class=callother", "site=" ++ hex addr, "userop=" ++ nm, "userop-index=" ++ ix] missing
+    | none =>
+      match explFirstOp f anyRefusing with
+      | some (addr, _, op) =>
+        let (nm, ix) := explUserop userops op
+        let low := nm.toLower
+        let missing := if low == "cpuid" then "cpuid-input"
+          else if low == "swi" || low == "invalidinstructionexception" then "trap-shape"
+          else "userop:" ++ nm
+        explFinish ["class=callother", "site=" ++ hex addr, "userop=" ++ nm, "userop-index=" ++ ix] missing
+      | none =>
+        explFinish ["class=callother", "site=-", "userop=" ++ suf, "userop-index=-"] "unknown-refusal"
+  else if head == "intra-instruction-backward-branch" then
+    match (f.insns.toList.flatMap (fun insn =>
+        insn.ops.toList.zipIdx.map (fun q => (insn.addr, q.2, q.1)))).find?
+        (fun r => explIntraOp r.2.1 r.2.2) with
+    | some (addr, idx, op) =>
+      let t := (op.ins[0]?).getD { space := .const, off := 0, size := 1 }
+      explFinish ["class=intra-instruction-backward-branch", "site=" ++ hex addr,
+        "op=" ++ op.name, "op-index=" ++ toString idx,
+        "target-index=" ++ toString (relTarget idx t)] "intra-instruction-loop"
+    | none =>
+      explFinish ["class=intra-instruction-backward-branch", "site=-", "op=-", "op-index=-",
+        "target-index=-"] "intra-instruction-loop"
+  else if head == "varnode-size" then
+    let suf := explSuffix detail "varnode-size:"
+    let found := match parseDec suf with
+      | some n => explFirstVn f (fun v => v.size == n)
+      | none => explFirstVn f (fun v => !(v.size == 1 || v.size == 2 || v.size == 4 || v.size == 8 || v.size == 16))
+    let site := (found.map (fun r => r.1)).getD 0
+    let siteStr := match found with | some _ => hex site | none => "-"
+    explFinish (["class=varnode-size", "site=" ++ siteStr, "size=" ++ suf] ++
+      explVnFields (found.map (fun r => r.2.2.2))) ("varnode-width:" ++ suf)
+  else if head == "branch-out-of-function" then
+    let suf := explSuffix detail "branch-out-of-function:"
+    match parseHex suf with
+    | none =>
+      explFinish ["class=branch-out-of-function", "site=-", "target=" ++ suf,
+        "target-exported=-", "op=-"] "exporter-completeness"
+    | some tgt =>
+      let found := explFirstOp f (explBranchOutOp tgt)
+      let siteStr := match found with | some r => hex r.1 | none => "-"
+      let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+      let exported := allInsns.contains tgt
+      let missing := if exported then "instruction-boundary-branch" else "exporter-completeness"
+      explFinish ["class=branch-out-of-function", "site=" ++ siteStr, "target=" ++ hex tgt,
+        "target-exported=" ++ explYesNo exported, "op=" ++ opStr] missing
+  else if head == "empty-function" then
+    explFinish ["class=empty-function", "site=-", "insn-count=" ++ toString f.insns.size]
+      "exporter-completeness"
+  else if head == "entry-is-not-an-instruction" then
+    let thisInsns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
+    explFinish ["class=entry-is-not-an-instruction", "site=" ++ hex f.entry, "entry=" ++ hex f.entry,
+      "entry-in-insns=" ++ explYesNo (thisInsns.contains f.entry)] "exporter-completeness"
+  else if head == "arity" || head == "no-output" || head == "unknown-op" || head == "size-mismatch" then
+    let suf := explSuffix detail (head ++ ":")
+    let p := if head == "no-output" then (fun op => op.name == suf && op.out.isNone)
+      else (fun op => op.name == suf)
+    let found := explFirstOp f p
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let missing := if head == "unknown-op" then "unknown-op:" ++ suf
+      else if head == "size-mismatch" then "size-mismatch:" ++ suf
+      else "arity:" ++ suf
+    explFinish ["class=" ++ head, "site=" ++ siteStr, "op=" ++ suf] missing
+  else if head == "float-size" then
+    let suf := explSuffix detail "float-size:"
+    let found := explFirstVn f (fun v => !(v.size == 4 || v.size == 8))
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    explFinish (["class=float-size", "site=" ++ siteStr, "float-size=" ++ suf] ++
+      explVnFields (found.map (fun r => r.2.2.2))) ("float-width:" ++ suf)
+  else if head == "shift-amount-size" || head == "popcount-size" || head == "int2float-size" ||
+      head == "trunc-size" || head == "subpiece-offset-not-constant" then
+    let names : List String :=
+      if head == "shift-amount-size" then ["INT_LEFT", "INT_RIGHT", "INT_SRIGHT"]
+      else if head == "popcount-size" then ["POPCOUNT"]
+      else if head == "int2float-size" then ["INT2FLOAT"]
+      else if head == "trunc-size" then ["TRUNC"]
+      else ["SUBPIECE"]
+    let found := explFirstOp f (fun op => names.contains op.name)
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    explFinish ["class=" ++ head, "site=" ++ siteStr, "op=" ++ opStr] head
+  else if head == "unbound" then
+    let suf := explSuffix detail "unbound:"
+    let named := explFirstVn f (fun v => v.space == .uniq && uname v == suf)
+    let found := match named with
+      | some r => some r
+      | none => explFirstVn f (fun v => v.space == Space.uniq)
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    explFinish (["class=unbound", "site=" ++ siteStr, "varnode=" ++ suf] ++
+      explVnFields (found.map (fun r => r.2.2.2))) "unbound-temp"
+  else if head == "partial-unique-overlap" then
+    let found := explFirstVn f (fun v => v.space == Space.uniq)
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.1.name)).getD "-"
+    explFinish (["class=partial-unique-overlap", "site=" ++ siteStr, "op=" ++ opStr] ++
+      explVnFields (found.map (fun r => r.2.2.2))) "partial-unique-overlap"
+  else if head == "space" then
+    let suf := explSuffix detail "space:"
+    let found := explFirstVn f (fun v => match v.space with | .other n => n == suf | _ => false)
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    explFinish (["class=space", "site=" ++ siteStr, "space-name=" ++ suf] ++
+      explVnFields (found.map (fun r => r.2.2.2))) ("address-space:" ++ suf)
+  else if head == "write-to-const" then
+    let found := explFirstOp f (fun op => match op.out with | some o => o.space == .const | none => false)
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    explFinish ["class=write-to-const", "site=" ++ siteStr, "op=" ++ opStr] "write-to-const"
+  else if head == "call-target-space" then
+    let found := explFirstOp f (fun op => op.name == "CALL" &&
+      (match op.ins[0]? with | some t => !(t.space == .ram) | none => false))
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    explFinish ["class=call-target-space", "site=" ++ siteStr, "op=" ++ opStr] "call-target-shape"
+  else if head == "call-target-size" then
+    let found := explFirstOp f (fun op => op.name == "CALLIND" &&
+      (match op.ins[0]? with | some t => !(t.size == 8) | none => false))
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    let szStr := match found with
+      | some r => (match r.2.2.ins[0]? with | some t => toString t.size | none => "-")
+      | none => "-"
+    explFinish ["class=call-target-size", "site=" ++ siteStr, "op=" ++ opStr,
+      "target-size=" ++ szStr] "call-target-shape"
+  else if head == "branch-target-space" then
+    let found := explFirstOp f (fun op => (op.name == "BRANCH" || op.name == "CBRANCH") &&
+      (match op.ins[0]? with | some t => !(t.space == .ram || t.space == .const) | none => false))
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    let spStr := match found with
+      | some r => (match r.2.2.ins[0]? with | some t => explSpaceName t.space | none => "-")
+      | none => "-"
+    explFinish ["class=branch-target-space", "site=" ++ siteStr, "op=" ++ opStr,
+      "target-space=" ++ spStr] "branch-target-shape"
+  else if head == "intra-instruction-loop" then
+    let found := explFirstOp f (fun op => (op.name == "BRANCH" || op.name == "CBRANCH") &&
+      (match op.ins[0]? with | some t => t.space == .const | none => false))
+    let siteStr := match found with | some r => hex r.1 | none => "-"
+    let opStr := (found.map (fun r => r.2.2.name)).getD "-"
+    let ixStr := match found with | some r => toString r.2.1 | none => "-"
+    explFinish ["class=intra-instruction-loop", "site=" ++ siteStr, "op=" ++ opStr,
+      "op-index=" ++ ixStr] "intra-instruction-loop"
+  else
+    explFinish ["class=" ++ head, "site=-"] "unknown-refusal"
+
 end GhidraPlugin.Translate.Flow
