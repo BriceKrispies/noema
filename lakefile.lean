@@ -88,6 +88,20 @@ lean_lib NoemaAuditFixture where
   globs := #[.one `NoemaAuditFixture.Bad]
   moreLeanArgs := #["-DwarningAsError=false"]
 
+/-- The Noema language, Tier 0 (WG-6693): the canonical clause reader and printer of every layer-3 object kind, with the
+whole-store round trip.  Rooted in the shell because it reads stores; the language itself is `Noema.Lang` (core). -/
+lean_exe noemalang where
+  exeName := "noema-lang"
+  root := `NoemaShell.LangMain
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- Tier 0 language tests (WG-6693): every kind and variant round trips, refusals carry positions, a derived type needs no
+printer change when it gains a constructor. Pure and small. -/
+lean_exe noemalangtest where
+  exeName := "noema-lang-test"
+  root := `NoemaTests.LangTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main

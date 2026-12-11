@@ -2,6 +2,7 @@ import Noema
 import Noema.Lib.Num.Vectors
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
+import Noema.Lang.Store
 import NoemaShell.GitDir
 import NoemaShell.Repo
 import Codegen.Code

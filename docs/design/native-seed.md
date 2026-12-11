@@ -95,7 +95,8 @@ Not proven, and not claimed:
    `up(...)` for `l2.link`/`l2.up`, and kernel definitions rendered from `Expr`/`Ty` — each parsed
    back into the existing layer-1/layer-2/kernel values, no new AST. The seed then carries the
    whole snapshot's linked layers, and derivation from a full store (e.g. `scripts/quarry-store.sh`
-   output) becomes possible.
+   output) becomes possible. The kernel-definition family (all 17 object kinds, derived from the Lean inductives)
+   is built: `docs/design/noema-lang-tier0.md` (WG-6693), `noema-lang`.
 2. **Tier-1 relations over the seed's own objects** (the `node`/`child`/`resolves`/`encloses`
    relations of `docs/design/extractors-as-rules.md`) so questions are asked of the seed text
    itself, and Tier-2 rewrites that edit seed terms and recompile — the edit loop of
