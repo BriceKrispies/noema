@@ -1,5 +1,6 @@
 import Noema.Lang.Store
 import Noema.Graph.Hash
+import Noema.Lang.Gate
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -186,14 +187,74 @@ def derivation (log : Log) : IO Unit := do
     | .error e => check log "derive: old type refuses star" (e.render.startsWith "1:1:" && (e.render.splitOn "not a constructor of").length > 1) e.render
   | _ => log.modify (·.push "FAIL derive: parse")
 
+
+/-! ## Tier 1 (WG-6694) -/
+
+def src (body : String) : String := "module t.\n" ++ body
+
+def fileOf (text : String) : Except Err Prog := elabFile { checkSpec := false } text
+
+def objsOf (text : String) : List (ObjId × SemObject) :=
+  match fileOf text with
+  | .ok p => p.objs.toList
+  | .error _ => []
+
+def tier1 (log : IO.Ref (Array String)) : IO Unit := do
+  -- renaming a binder changes the names note and nothing else (the definition keeps its content id)
+  let a := objsOf (src "def $f :: arrow(int, [], int).\n$f(X) := prim(intAdd, [X, lit(int(1))]).\n")
+  let b := objsOf (src "def $f :: arrow(int, [], int).\n$f(Count) := prim(intAdd, [Count, lit(int(1))]).\n")
+  let defOf (l : List (ObjId × SemObject)) := l.find? (·.1 == "t.f")
+  let noteOf (l : List (ObjId × SemObject)) := (l.find? (·.1 == "t.f#names")).map fun (_, o) => (toTerm o).render
+  check log "tier1: both files give a definition and a names note" (a.length == 2 && b.length == 2)
+  check log "tier1: renaming a binder keeps the definition (same content id)"
+    ((defOf a).map (fun (_, o) => (Noema.Hash.contentIdOf o).hex) == (defOf b).map (fun (_, o) => (Noema.Hash.contentIdOf o).hex) && (defOf a).isSome)
+  check log "tier1: renaming a binder changes the names note" (noteOf a != noteOf b && (noteOf a).isSome)
+  -- parse(print) identity
+  match fileOf (src "def $f :: arrow(int, [], int).\n$f(X) := prim(intAdd, [X, lit(int(1))]).\n") with
+  | .error e => log.modify (·.push s!"FAIL tier1 file: {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, sug, _) := printFile ctx objs
+    check log "tier1: the definition prints in Tier 1 form" (sug == 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL tier1 reprint: {e.render}")
+    | .ok p2 =>
+      check log "tier1: parse(print) gives the same objects" (p2.objs.toList.map (fun (i, o) => (i, (toTerm o).render)) == objs.map (fun (i, o) => (i, (toTerm o).render)))
+      check log "tier1: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+  -- refusals carry a position
+  match fileOf (src "def $g :: int.\n") with
+  | .ok _ => log.modify (·.push "FAIL tier1: a signature without an equation was accepted")
+  | .error e => check log "tier1: no equation is refused with a position" (e.render.startsWith "2:" && (e.render.splitOn "lang.no_clause").length > 1) e.render
+  match fileOf (src "# comment\n") with
+  | .ok _ => log.modify (·.push "FAIL tier1: stray text accepted")
+  | .error e => check log "tier1: stray text is refused" (e.render.startsWith "2:") e.render
+  -- holes: a hole is reachable from a root that calls it; a hole-free root is emittable
+  let hole := objsOf (src "def $h :: arrow(int, [], int).\n$h(X) := hole(int, \"later\").\ndef $r :: arrow(int, [], int).\n$r(X) := app(ref($h), X).\ndef $k :: arrow(int, [], int).\n$k(X) := X.\n")
+  let snap := Snapshot.ofList hole
+  check log "tier1: emission refuses a root that reaches a hole" ((reachableHoles snap ["t.r"]).map (·.1) == ["t.h"])
+  check log "tier1: emission allows a root without holes" ((reachableHoles snap ["t.k"]).isEmpty)
+  check log "tier1: the hole leaves a marker note" (hole.any (·.1 == "t.h#holes"))
+  -- gates: the claims of the ACs a gating test verifies become requiredProps; a test that verifies nothing is unresolved
+  let gated := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\ncontract AC-T-1.1 :: holds(lit(bool(true))).\nnote TEST-T-1 :: verifies([AC-T-1.1]).\nnote $c :: gate([TEST-T-1]).\n")
+  let g := requiredPropsOf (Snapshot.ofList gated) ["t.c"]
+  check log "tier1: requiredProps are the claims of the verified ACs" (g.required == ["eid.claim.ac-t-1.1"] && g.problems.isEmpty) (toString g.required)
+  let bare := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\nnote $c :: gate([TEST-T-2]).\n")
+  let g2 := requiredPropsOf (Snapshot.ofList bare) ["t.c"]
+  check log "tier1: a gating test that verifies nothing is unresolved" (!g2.problems.isEmpty && g2.required.isEmpty)
+  let noClaim := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\nnote TEST-T-3 :: verifies([AC-T-3.1]).\nnote $c :: gate([TEST-T-3]).\n")
+  let g3 := requiredPropsOf (Snapshot.ofList noClaim) ["t.c"]
+  check log "tier1: an AC without a claim is unresolved" (g3.problems.any fun s => (s.splitOn "has no claim").length > 1) (toString g3.problems)
+
 def main : IO UInt32 := do
   let log ← IO.mkRef #[]
   roundTrip log
   negatives log
   derivation log
+  tier1 log
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures)"
     return 0
   else
     for f in fails do IO.eprintln f
