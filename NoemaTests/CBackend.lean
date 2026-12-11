@@ -54,9 +54,9 @@ def fwCode : FloatWidth → Nat
   | .f32 => 0 | .f64 => 1
 
 /-- Host operations the C runtime does not decide (network and tool kinds): a program that performs
-one is refused by the backend, with its name. -/
-def refusedOps : List String :=
-  ["host.net.connect", "host.net.listen", "host.net.resolve", "host.tool.run"]
+one is refused by the backend, with its name.  The list is the C target's table (`Codegen.C.spec`,
+WG-6497), not a copy of it. -/
+def refusedOps : List String := Codegen.C.refusedHostOps
 
 /-- Kind codes of the runtime's operation table (the order of `Noema.Authority.Kind.all`); the
 window and input kinds (14 to 21, WG-6286) are decided by `codegen/runtime/noema_win.c`. -/
@@ -240,6 +240,8 @@ def xlE (P : Program) (names : List DefId) (G : List Ty) : Noema.Expr → Array 
     | _ => throw "case on a non-algebraic value"
   | .prim p args, fs => do
     let (n, ns) ← primCode p.erase
+    unless Codegen.C.spec.supports? (String.append "prim." n) do
+      throw s!"primitive {n} is not in the C target's supported set"
     let (args', fs1) ← xlEs P names G args fs
     return (.prm n ns args', p.sig.2, fs1)
   | .ite c t e, fs => do
@@ -471,8 +473,7 @@ there is no loop construct), so a program that recurses a million deep needs a s
 frames.  The backend's compile flags therefore carry the stack reservation (`-Wl,--stack`): the
 operating system commits it page by page, so a program that does not recurse deeply pays nothing. -/
 
-def cflags : List String :=
-  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-std=gnu11", "-w"]
+def cflags : List String := Codegen.C.flags ++ ["-w"]
 
 /-- The stack the generated program may use: 1 GiB reserved (not committed). -/
 def stackBytes : Nat := 1073741824

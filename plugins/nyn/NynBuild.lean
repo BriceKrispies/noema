@@ -158,8 +158,7 @@ def provision (D : String) (libs : List String) : IO Unit := do
   IO.FS.writeFile s!"{D}/ready" "ok"
 
 /-- The pinned flag set of the compile (`docs/design/c-emitter.md` section 12). -/
-def compileFlags : List String :=
-  ["-O2", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-math-errno", "-std=gnu11"]
+def compileFlags : List String := Codegen.C.flagsWith ["-fno-math-errno"]
 
 def driverFlags : List String := ["-fno-use-linker-plugin", "-nostdinc"]
 
