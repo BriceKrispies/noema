@@ -1,0 +1,313 @@
+import Std.Data.HashMap
+import NoemaShell.Telemetry
+/-!
+# The profile of a run (WG-6711): `noema telemetry profile TRACE...`
+
+A run of several processes (a driver script's stages, the sandbox launcher, Node, the exporter) writes one trace per
+process in the schema of `docs/telemetry.md`. This report reads them all (files, or directories whose `*.jsonl` files
+are read) and prints:
+
+1. the processes: name, pid, start and end on the run's timeline (from each header's `epoch_ns`), wall, CPU (the last
+   `proc.cpu_ns` gauge), peak working set and peak private bytes (the largest gauge, peaks included), spans, and whether
+   the trace ends with open spans (a process killed at its limit: its open spans are closed at its last record and
+   marked truncated);
+2. the launched jobs (`sandbox.run` spans of the launcher): executable, exit, limits hit, user and kernel CPU, the job's
+   peak memory and wall;
+3. top spans by self time and by total time over every process;
+4. distributions: per span name with at least `--min-calls` calls, p50/p90/p99/max, and for spans with a `bytes`,
+   `chars` or `nodes` attribute the time per kilobyte or per node; the slowest instances with their `path`/`key`;
+5. memory: the stages (spans with `mem.begin.*`/`mem.end.*` attributes) with private bytes at begin and end, the delta
+   and the peak so far; the growth of repeated stages (first and last end value, slope per call); and each process's
+   private-bytes timeline;
+6. the counters (sums by name: refusals, errors, missing modules);
+7. coverage: the distinct `path` attributes per span name (files reached).
+-/
+namespace NoemaShell.TelProfile
+open Noema Noema.Json NoemaShell.Telemetry
+
+inductive V where
+  | s (v : String)
+  | n (v : Nat)
+
+def V.str : V → String
+  | .s v => v
+  | .n v => toString v
+
+structure Span where
+  name : String
+  id : Nat
+  parent : Nat
+  tid : Nat
+  t0 : Nat
+  dur : Nat
+  self : Nat := 0
+  truncated : Bool := false
+  proc : Nat
+  attrs : Array (String × V) := #[]
+
+def Span.attr? (s : Span) (k : String) : Option V := (s.attrs.find? (·.1 == k)).map (·.2)
+def Span.num? (s : Span) (k : String) : Option Nat := match s.attr? k with | some (.n v) => some v | _ => none
+
+structure Proc where
+  file : String
+  name : String
+  pid : Nat
+  epoch : Nat
+  run : String
+  tmax : Nat := 0
+  spans : Nat := 0
+  truncated : Nat := 0
+  gaugeMax : Std.HashMap String Nat := {}
+  gaugeLast : Std.HashMap String Nat := {}
+  /-- (t, private or working-set bytes) samples, for the timeline -/
+  memSeries : Array (Nat × Nat) := #[]
+  badLines : Nat := 0
+  drops : Nat := 0
+
+def fNat (j : J) (k : String) : Option Nat := (j.get? k).bind J.getNat?
+def fStr (j : J) (k : String) : Option String := (j.get? k).bind J.getStr?
+
+def gib (b : Nat) : String :=
+  let mb := b / 1048576
+  if mb ≥ 1024 then s!"{mb / 1024}.{(mb % 1024) * 10 / 1024} GiB" else s!"{mb} MiB"
+
+def sec (ns : Nat) : String := ms3 (ns / 1000) ++ " s"
+
+/-- One trace file: its process record and its spans (open spans closed at the last record, marked truncated). -/
+def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.HashMap String Nat) := do
+  let h ← IO.FS.Handle.mk path .read
+  let mut p : Proc := { file := path, name := (System.FilePath.mk path).fileName.getD path, pid := 0, epoch := 0, run := "" }
+  let mut open_ : Std.HashMap Nat (String × Nat × Nat × Nat) := {}
+  let mut done : Array Span := #[]
+  let mut attrs : Std.HashMap Nat (Array (String × V)) := {}
+  let mut counters : Std.HashMap String Nat := {}
+  let mut first := true
+  repeat
+    let line ← h.getLine
+    if line.isEmpty then break
+    let l := line.trimAscii.toString
+    if l.isEmpty then continue
+    match parse l with
+    | .error _ => p := { p with badLines := p.badLines + 1 }
+    | .ok j =>
+      if first then
+        first := false
+        if (fStr j "schema") == some "noema-telemetry" then
+          p := { p with pid := (fNat j "pid").getD 0, epoch := (fNat j "epoch_ns").getD 0, run := (fStr j "run").getD "",
+                        name := (fStr j "process").getD p.name }
+          continue
+      let t := (fNat j "t").getD 0
+      p := { p with tmax := max p.tmax t }
+      match fStr j "k" with
+      | some "b" =>
+        match fNat j "id", fStr j "n" with
+        | some id, some n => open_ := open_.insert id (n, (fNat j "p").getD 0, t, (fNat j "tid").getD 0)
+        | _, _ => p := { p with badLines := p.badLines + 1 }
+      | some "e" =>
+        match fNat j "id" with
+        | some id =>
+          match open_.get? id with
+          | some (n, par, t0, tid) =>
+            open_ := open_.erase id
+            done := done.push { name := n, id, parent := par, tid, t0, dur := t - min t t0, proc := procIx }
+          | none => pure ()
+        | none => p := { p with badLines := p.badLines + 1 }
+      | some "a" =>
+        match fNat j "id", fStr j "n" with
+        | some id, some k =>
+          let v : V := match fStr j "s" with | some s => .s s | none => .n ((fNat j "v").getD 0)
+          attrs := attrs.insert id ((attrs.getD id #[]).push (k, v))
+        | _, _ => pure ()
+      | some "c" =>
+        match fStr j "n", fNat j "v" with
+        | some n, some v => counters := counters.insert n (counters.getD n 0 + v)
+        | _, _ => pure ()
+      | some "g" =>
+        match fStr j "n", fNat j "v" with
+        | some n, some v =>
+          p := { p with gaugeMax := p.gaugeMax.insert n (max v (p.gaugeMax.getD n 0)), gaugeLast := p.gaugeLast.insert n v }
+          if n == "proc.private_bytes" || (n == "proc.ws_bytes" && !p.gaugeMax.contains "proc.private_bytes") then
+            p := { p with memSeries := p.memSeries.push (t, v) }
+        | _, _ => pure ()
+      | some "drop" => p := { p with drops := p.drops + (fNat j "n").getD 0 }
+      | _ => pure ()
+  -- spans still open: the process ended (or was killed) inside them
+  for (id, (n, par, t0, tid)) in open_.toList do
+    done := done.push { name := n, id, parent := par, tid, t0, dur := p.tmax - min p.tmax t0, truncated := true, proc := procIx }
+  -- self time and attributes
+  let mut childSum : Std.HashMap Nat Nat := {}
+  for d in done do
+    if d.parent != 0 then childSum := childSum.insert d.parent (childSum.getD d.parent 0 + d.dur)
+  let spans := done.map fun d => { d with self := d.dur - min d.dur (childSum.getD d.id 0), attrs := attrs.getD d.id #[] }
+  p := { p with spans := spans.size, truncated := open_.size }
+  return (p, spans, counters)
+
+/-- The files of the arguments: a file, or every `*.jsonl` file of a directory (sorted). -/
+def traceFiles (args : List String) : IO (Array String) := do
+  let mut out : Array String := #[]
+  for a in args do
+    if ← System.FilePath.isDir a then
+      let es ← System.FilePath.readDir a
+      let fs := (es.filter fun e => e.fileName.endsWith ".jsonl").map (·.path.toString)
+      out := out ++ fs.qsort (· < ·)
+    else out := out.push a
+  return out
+
+def pct (xs : Array Nat) (q : Nat) : Nat :=
+  if xs.isEmpty then 0 else xs[min (xs.size - 1) (q * xs.size / 1000)]?.getD 0
+
+def label (s : Span) : String :=
+  match s.attr? "path", s.attr? "key", s.attr? "exe" with
+  | some v, _, _ => v.str
+  | _, some v, _ => v.str
+  | _, _, some v => v.str
+  | _, _, _ => s!"#{s.id}"
+
+def profile (args : List String) : IO UInt32 := do
+  let top := match args.dropWhile (· != "--top") with | _ :: v :: _ => v.toNat?.getD 25 | _ => 25
+  let minCalls := match args.dropWhile (· != "--min-calls") with | _ :: v :: _ => v.toNat?.getD 20 | _ => 20
+  let rec plain : List String → List String
+    | "--top" :: _ :: r => plain r
+    | "--min-calls" :: _ :: r => plain r
+    | x :: r => x :: plain r
+    | [] => []
+  let files ← traceFiles (plain args)
+  if files.isEmpty then
+    IO.eprintln "usage: noema telemetry profile [--top N] [--min-calls N] TRACE|DIR..."
+    return 2
+  let mut procs : Array Proc := #[]
+  let mut spans : Array Span := #[]
+  let mut counters : Std.HashMap String Nat := {}
+  for f in files do
+    let (p, ss, cs) ← readTrace f procs.size
+    procs := procs.push p
+    spans := spans ++ ss
+    for (k, v) in cs.toList do counters := counters.insert k (counters.getD k 0 + v)
+  -- a span without a path or key of its own is labelled by its nearest ancestor's (a file's classification, a batch)
+  let mut ix : Std.HashMap (Nat × Nat) Nat := {}
+  for i in [0:spans.size] do
+    if let some s := spans[i]? then ix := ix.insert (s.proc, s.id) i
+  let ancestors := ix
+  let labelOf (s : Span) : String := Id.run do
+    let mut cur := s
+    for _ in [0:64] do
+      if (cur.attr? "path").isSome || (cur.attr? "key").isSome || (cur.attr? "exe").isSome then
+        return (if cur.id == s.id then label cur else s!"in {label cur}")
+      match (ancestors.get? (cur.proc, cur.parent)).bind (spans[·]?) with
+      | some p => cur := p
+      | none => break
+    return label s
+  let epoch0 := procs.foldl (fun m p => if p.epoch == 0 then m else min m p.epoch) (procs.foldl (fun m p => max m p.epoch) 0)
+  let runs := (procs.map (·.run)).toList.eraseDups.filter (· != "")
+  IO.println s!"telemetry profile: {files.size} trace(s), run {", ".intercalate runs}"
+  -- 1. processes
+  IO.println ""
+  IO.println "processes (times on the run's timeline; CPU and memory from the process gauges)"
+  IO.println s!"  {padR "process" 34} {padL "pid" 6} {padL "start" 10} {padL "wall" 10} {padL "cpu" 10} {padL "peak ws" 10} {padL "peak priv" 10} {padL "spans" 8}  end"
+  for p in procs do
+    let start := if p.epoch == 0 then 0 else p.epoch - epoch0
+    let peakWs := max (p.gaugeMax.getD "proc.ws_bytes" 0) (p.gaugeMax.getD "proc.peak_ws_bytes" 0)
+    let peakPv := max (p.gaugeMax.getD "proc.private_bytes" 0) (p.gaugeMax.getD "proc.peak_private_bytes" 0)
+    let fin := if p.truncated > 0 then s!"TRUNCATED ({p.truncated} spans open: killed or stopped inside them)" else "clean"
+    IO.println s!"  {padR (p.name.take 34).toString 34} {padL (toString p.pid) 6} {padL (sec start) 10} {padL (sec p.tmax) 10} {padL (sec (p.gaugeLast.getD "proc.cpu_ns" 0)) 10} {padL (gib peakWs) 10} {padL (gib peakPv) 10} {padL (toString p.spans) 8}  {fin}{if p.drops > 0 then s!", {p.drops} dropped" else ""}{if p.badLines > 0 then s!", {p.badLines} bad lines" else ""}"
+  -- 2. jobs
+  let jobs := spans.filter (·.name == "sandbox.run")
+  if !jobs.isEmpty then
+    IO.println ""
+    IO.println "launched jobs (the sandbox launcher's figures for its job)"
+    IO.println s!"  {padR "executable" 34} {padL "exit" 6} {padL "wall" 10} {padL "user" 10} {padL "kernel" 10} {padL "job peak" 10}  limits"
+    for s in jobs do
+      let n := fun k => (s.num? k).getD 0
+      let exe := (System.FilePath.mk ((s.attr? "exe").map V.str |>.getD "?")).fileName.getD "?"
+      let lim := (if n "timed_out" == 1 then ["wall"] else []) ++ (if n "mem_limit_hit" == 1 then ["memory"] else []) ++
+        (if n "cpu_limit_hit" == 1 then ["cpu"] else [])
+      IO.println s!"  {padR (exe.take 34).toString 34} {padL (toString (n "exit")) 6} {padL (ms3 (n "wall_ms" * 1000000) ++ " ms") 10} {padL (toString (n "user_ms") ++ " ms") 10} {padL (toString (n "kernel_ms") ++ " ms") 10} {padL (gib (n "peak_mem_bytes")) 10}  {if lim.isEmpty then "none" else "HIT " ++ ", ".intercalate lim}"
+  -- 3. top spans
+  let mut byName : Std.HashMap String (Nat × Nat × Nat × Nat × Nat) := {}  -- calls, total, self, max, truncated
+  for s in spans do
+    let (c, t, sf, mx, tr) := byName.getD s.name (0, 0, 0, 0, 0)
+    byName := byName.insert s.name (c + 1, t + s.dur, sf + s.self, max mx s.dur, tr + (if s.truncated then 1 else 0))
+  let rows := byName.toList.toArray
+  let showTop (title : String) (key : Nat × Nat × Nat × Nat × Nat → Nat) : IO Unit := do
+    IO.println ""
+    IO.println title
+    IO.println s!"  {padR "name" 34} {padL "calls" 8} {padL "total ms" 13} {padL "self ms" 13} {padL "mean ms" 11} {padL "max ms" 12}"
+    let sorted := rows.qsort fun a b => key a.2 > key b.2 || (key a.2 == key b.2 && a.1 < b.1)
+    for (n, (c, t, sf, mx, tr)) in sorted.toList.take top do
+      IO.println s!"  {padR (n.take 34).toString 34} {padL (toString c) 8} {padL (ms3 t) 13} {padL (ms3 sf) 13} {padL (ms3 (t / max c 1)) 11} {padL (ms3 mx) 12}{if tr > 0 then s!"  ({tr} truncated)" else ""}"
+  showTop "top spans by self time (total minus direct children; truncated spans end at their process's last record)" (·.2.2.1)
+  showTop "top spans by total time" (·.2.1)
+  -- 4. distributions
+  IO.println ""
+  IO.println s!"distributions (span names with at least {minCalls} calls; per-unit columns from the span's bytes/chars/nodes attribute)"
+  let mut groups : Std.HashMap String (Array Span) := {}
+  for s in spans do
+    if !s.truncated then groups := groups.insert s.name ((groups.getD s.name #[]).push s)
+  let gl := (groups.toList.filter (·.2.size ≥ minCalls)).toArray.qsort fun a b =>
+    a.2.foldl (fun x s => x + s.dur) 0 > b.2.foldl (fun x s => x + s.dur) 0
+  for (n, ss) in gl.toList do
+    let ds := (ss.map (·.dur)).qsort (· < ·)
+    IO.println s!"  {n}: calls {ss.size}, p50 {ms3 (pct ds 500)} ms, p90 {ms3 (pct ds 900)} ms, p99 {ms3 (pct ds 990)} ms, max {ms3 (pct ds 1000)} ms"
+    for unit in ["nodes", "bytes", "chars"] do
+      let per := ss.filterMap fun s => match s.num? unit with
+        | some u => if u == 0 then none else some ((s.dur * (if unit == "nodes" then 1 else 1024)) / u)
+        | none => none
+      if per.size * 2 ≥ ss.size then
+        let ps := per.qsort (· < ·)
+        let u := if unit == "nodes" then "node" else "KiB"
+        IO.println s!"    per {u}: p50 {ms3 (pct ps 500)} ms, p90 {ms3 (pct ps 900)} ms, p99 {ms3 (pct ps 990)} ms, max {ms3 (pct ps 1000)} ms"
+        break
+    let slow := (ss.qsort fun a b => a.dur > b.dur).toList.take 8
+    for s in slow do
+      let extra := s.attrs.toList.filter (fun (k, _) => k != "path" && k != "key" && !k.startsWith "mem.") |>.map (fun (k, v) => s!"{k}={v.str}")
+      IO.println s!"    {padL (ms3 s.dur) 12} ms  {labelOf s}  {" ".intercalate extra}"
+  -- 5. memory
+  let stages := spans.filter fun s => (s.num? "mem.end.private").isSome || (s.num? "mem.begin.private").isSome
+  if !stages.isEmpty then
+    IO.println ""
+    IO.println "memory by stage (private bytes at the stage's begin and end; delta = retained by the stage; peak = the process's peak so far)"
+    IO.println s!"  {padR "stage" 34} {padL "calls" 7} {padL "begin" 10} {padL "end" 10} {padL "max delta" 10} {padL "peak" 10}"
+    let mut sg : Std.HashMap String (Array Span) := {}
+    for s in stages do sg := sg.insert s.name ((sg.getD s.name #[]).push s)
+    for (n, ss) in sg.toList.toArray.qsort (fun a b => a.1 < b.1) do
+      let ss := ss.qsort fun a b => a.t0 < b.t0
+      let g := fun (s : Span) (k : String) => (s.num? k).getD 0
+      let some fst := ss[0]? | continue
+      let some lst := ss.back? | continue
+      let maxDelta := ss.foldl (fun m s => max m (g s "mem.end.private" - min (g s "mem.end.private") (g s "mem.begin.private"))) 0
+      let peak := ss.foldl (fun m s => max m (g s "mem.end.peak_private")) 0
+      IO.println s!"  {padR (n.take 34).toString 34} {padL (toString ss.size) 7} {padL (gib (g fst "mem.begin.private")) 10} {padL (gib (g lst "mem.end.private")) 10} {padL (gib maxDelta) 10} {padL (gib peak) 10}{if lst.truncated then "  (truncated)" else ""}"
+      if ss.size ≥ 3 then
+        let ends := ss.filter (fun s => (s.num? "mem.end.private").isSome)
+        if ends.size ≥ 2 then
+          let a := (ends[0]?.map (g · "mem.end.private")).getD 0
+          let b := (ends.back?.map (g · "mem.end.private")).getD 0
+          let grows := b > a
+          let per := (if grows then b - a else a - b) / (ends.size - 1)
+          IO.println s!"    growth over {ends.size} calls: {gib a} -> {gib b}, {if grows then "+" else "-"}{per / 1024} KiB per call{if grows then " (accumulates: retained between calls)" else " (freed between calls)"}"
+  IO.println ""
+  IO.println "memory timeline (private bytes, or working set where private bytes are not recorded; ten points per process)"
+  for p in procs do
+    if p.memSeries.size ≥ 2 then
+      let step := max 1 (p.memSeries.size / 10)
+      let pts := (List.range ((p.memSeries.size + step - 1) / step)).filterMap fun i => p.memSeries[i * step]?
+      let pts := pts ++ (p.memSeries.back?.toList)
+      IO.println s!"  {p.name}: {" ".intercalate (pts.map fun (t, v) => s!"{ms3 (t / 1000)}s:{gib v}")}"
+  -- 6. counters
+  if !counters.isEmpty then
+    IO.println ""
+    IO.println "counters (sums)"
+    for (n, v) in (counters.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take (top * 4) do
+      IO.println s!"  {padR n 60} {padL (toString v) 10}"
+  -- 7. coverage
+  IO.println ""
+  IO.println "coverage (distinct `path` attributes per span name: files reached)"
+  let mut paths : Std.HashMap String (Std.HashMap String Unit) := {}
+  for s in spans do
+    if let some (.s v) := s.attr? "path" then
+      paths := paths.insert s.name ((paths.getD s.name {}).insert v ())
+  for (n, m) in paths.toList.toArray.qsort (fun a b => a.1 < b.1) do
+    IO.println s!"  {padR n 34} {padL (toString m.size) 8} files"
+  pure 0
+
+end NoemaShell.TelProfile

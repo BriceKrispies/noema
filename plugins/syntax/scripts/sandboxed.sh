@@ -4,7 +4,8 @@
 #   nsyn  the exporter (plugins/syntax/exporter/target/release/nsyn-export.exe), a native program
 #   NAME  a Lean executable of this repository (.lake/build/bin/NAME.exe), its runtime DLLs staged next to it
 # Read access: the directories named by --ro; write access: those named by --rw.  NOEMA_WALL_MS sets the wall limit
-# in milliseconds (default 600000).
+# in milliseconds (default 600000).  NOEMA_LAUNCHER_TELEMETRY=PATH records the launcher's own trace (WG-6711: the job's
+# CPU, peak memory, wall and the limits hit, kept even when the program is killed at a limit).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 win() { cygpath -w "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
@@ -26,5 +27,6 @@ while [ "$1" != "--" ]; do
   esac
 done
 shift
+if [ -n "${NOEMA_LAUNCHER_TELEMETRY:-}" ]; then opts+=("--telemetry=$NOEMA_LAUNCHER_TELEMETRY"); fi
 exec .lake/build/bin/noema-sandbox-demo.exe "$exe" "${stage[@]}" "${opts[@]}" \
   --mem 8000000000 --cpu "${SYNTAX_CPU:-1800000}" --wall "${NOEMA_WALL_MS:-600000}" -- "$@"
