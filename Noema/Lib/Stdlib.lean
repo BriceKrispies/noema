@@ -1,0 +1,25 @@
+import Noema.Lib.Stdlib.Core
+import Noema.Lib.Stdlib.Int
+import Noema.Lib.Stdlib.Rand
+import Noema.Lib.Stdlib.Float
+import Noema.Lib.Stdlib.Text
+/-!
+# The standard library of the Noema language (WG-6706)
+
+Every object of the library (`std.*` types and definitions), in one list, and the snapshot that holds them. The parts:
+`Noema.Stdlib.Core` (ordering, options, tuples, arrays, maps, sets, equality and order).
+-/
+namespace Noema.Stdlib
+
+open Noema
+
+/-- Every object of the standard library. -/
+def objects : Objs := coreObjects ++ defs (intDefs ++ randDefs ++ floatDefs ++ textDefs)
+
+/-- The snapshot of the standard library alone. -/
+def snapshot : Snapshot := Snapshot.ofList objects
+
+/-- The kernel's view of the library. -/
+def program : Program := snapshot.toProgram
+
+end Noema.Stdlib
