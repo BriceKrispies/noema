@@ -71,6 +71,33 @@ def copyDb (src dst : String) : IO Unit := do
   exec db "VACUUM INTO ?" #[some dst]
   close db
 
+/-- Two host files that embed the same region (WG-6712): the region is one object, named by its content, whose value
+is the same from either host, so the second file's commit puts an unchanged object and is accepted. -/
+def regionsShared (c : Counter) : IO Unit := do
+  let child : Layer1.Tree :=
+    { grammar := "javascript", pin := "p", abi := 14, kindCount := 1, base := 0, length := 3,
+      items := #[{ kind := 0, form := .branch, count := 1, text := .empty },
+                 { kind := 0, form := .token, count := 0, text := "x=1".toUTF8 }] }
+  let host (g : String) : Layer1.Tree :=
+    { grammar := g, pin := "p", abi := 14, kindCount := 1, base := 0, length := 3,
+      items := #[{ kind := 0, form := .branch, count := 1, text := .empty }, { kind := 0, form := .region, count := 0, text := Layer1.regionBodyBytes "javascript" 0 3 [.plain 3] (Layer1.encode child) }] }
+  match Layer1.regionObjects 4 (host "markdown"), Layer1.regionObjects 4 (host "html") with
+  | .ok ra, .ok rb =>
+    c.report "regions: an identical region in two hosts is one id with one value" (ra.length == 1 && ra == rb)
+    let objs (rs : List (ObjId × DataVal)) : List (ObjId × SemObject) := rs.map fun (i, v) => (i, .value ⟨.adt Layer1.tFile [], v⟩)
+    let (s1, _) := Store.initial.commitRev "main" [0] (snapOf (Layer1.typeObjects ++ objs ra)) "ingest" "file a" 10 []
+    let V : Verifier := ⟨fun _ _ _ => (.unresolved, "")⟩
+    let P : CommitPolicy := { roles := [{ name := "ingest", prefixes := ["syn."] }], requireProofs := false }
+    let t : Txn :=
+      { branch := "main", base := 1, ops := (objs rb).map fun (i, o) => .put i o,
+        author := "ingest", role := "ingest", message := "file b", time := 20 }
+    match Txn.commit V P s1 t with
+    | .ok _ => c.report "regions: the second host's commit is accepted" true
+    | .error e => c.report "regions: the second host's commit is accepted" false ((reprStr e).take 300).toString
+  | a, b =>
+    let err (r : Except String (List (ObjId × DataVal))) : String := match r with | .error e => e | .ok _ => "ok"
+    c.report "regions: an identical region in two hosts is one id with one value" false s!"{err a}; {err b}"
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
   let dir ← IO.FS.createTempDir
@@ -287,6 +314,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
       c.report "migrated database has version 2 and an empty deployments table"
         (rows.version == 2 && rows.deployments.isEmpty)
     close dm
+  regionsShared c
   -- ---- summary --------------------------------------------------------------------
   close db
   let np ← c.pass.get
