@@ -10,7 +10,12 @@ For each recorded case (a function at its link-map address, arguments as bit pat
 run on the reference machine from an initial state (registers per the Windows x64 calling convention, a stack
 region, the image's data the function reads) and the result is compared with the native result of the same function
 in the same executable image. A case whose function is refused, or whose run ends in a failure or an effect, is
-reported as not run, with its reason; it is never counted as agreeing.
+reported as not run, with its reason; it is never counted as agreeing. A function that dispatches or branches
+into a `GPX3` orphan block (WG-6664) runs with that block's definitions in the program: the closure below
+discovers every unit the root can reach (calls, branch targets and switch targets, from functions and from
+orphan blocks alike), computes their joint fixpoint (`jointSucc`) over that discovered universe, and the run
+assembles the surviving functions' and orphan blocks' definitions, so a landing on an orphan instruction finds
+its definition exactly as in the census.
 -/
 namespace GhidraPlugin.Agree
 
@@ -81,26 +86,130 @@ structure Ctx where
   entries : Std.HashSet Nat
   img : Pe.Image
   file : ByteArray
+  /-- the orphan blocks by their start, and the instruction-to-block / instruction-to-function maps, all built
+  once over the document for the dependency discovery in `discover` -/
+  orphanByStart : Std.HashMap Nat OrphanBlock
+  orphanStartOf : Std.HashMap Nat Nat
+  funcOwnerOf : Std.HashMap Nat Nat
+  allOrphans : Std.HashSet Nat
+  allInsns : Std.HashSet Nat
 
-/-- The functions reachable from `root` through the calls of translatable functions, and which of them translate. -/
-partial def closure (c : Ctx) (root : Nat) : Std.HashMap Nat (Except String Unit) := Id.run do
-  let mut seen : Std.HashMap Nat (Except String Unit) := {}
-  let mut work : List Nat := [root]
-  while !work.isEmpty do
-    match work with
-    | [] => pure ()
+/-- Classify a branch or switch target `t` for dependency discovery: the function entries and orphan block
+starts whose units must be in the discovered universe for a unit landing on `t`. An orphan instruction start
+leads to its block; a function instruction leads to its owner function exactly when the landing unit is an
+orphan pseudo-function (a function landing on another function's interior instruction refuses regardless, and
+landing on its entry is the entry itself, listed either way); anything else leads to the entry `t` itself when
+`t` is an exported entry. -/
+def scanClassify (c : Ctx) (pseudo : Bool) (t : Nat) : List Nat × List Nat :=
+  match c.orphanStartOf.get? t with
+  | some st => ([], [st])
+  | none =>
+    match c.funcOwnerOf.get? t with
+    | some e => if pseudo then ([e], []) else if c.entries.contains t then ([t], []) else ([], [])
+    | none => if c.entries.contains t then ([t], []) else ([], [])
+
+/-- The dependency units of one unit for discovery: call targets that are exported entries, branch and const
+`BRANCHIND` targets classified by `scanClassify`, and switch-dispatch targets enumerated under the
+all-candidate context (a superset of the targets under any smaller landable set, as in `unitDeps`). -/
+def scanUnitDeps (c : Ctx) (pseudo : Bool) (f : Func) : List Nat × List Nat :=
+  let addT (acc : List Nat × List Nat) (t : Nat) : List Nat × List Nat :=
+    let (es, os) := scanClassify c pseudo t
+    (es ++ acc.1, os ++ acc.2)
+  let branchAcc : List Nat × List Nat :=
+    f.insns.foldl (fun acc i =>
+      i.ops.foldl (fun acc op =>
+        match op.name with
+        | "CALL" =>
+          match op.ins[0]? with
+          | some v =>
+            if v.space == .ram && c.entries.contains v.off then (v.off :: acc.1, acc.2) else acc
+          | none => acc
+        | "BRANCH" | "CBRANCH" =>
+          match op.ins[0]? with
+          | some v => if v.space == .ram then addT acc v.off else acc
+          | none => acc
+        | "BRANCHIND" =>
+          match op.ins[0]? with
+          | some v => if v.space == .const then addT acc v.off else acc
+          | none => acc
+        | _ => acc) acc) ([], [])
+  let own : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
+  let extra : Std.HashSet Nat := if pseudo then c.allInsns else c.allOrphans
+  let ctxDisc : GhidraPlugin.Translate.Ctx := { next := none, insns := own, entries := c.entries, callable := c.entries, userops := c.doc.userops, sections := c.doc.sections, sectionBytes := c.doc.sectionData, orphans := extra, switchTargets := [] }
+  (GhidraPlugin.Translate.Flow.switchDispatch ctxDisc f).foldl
+    (fun acc p => p.2.foldl addT acc) branchAcc
+
+/-- The worklist step of `discover` (fuel-bounded recursion): pop one queued unit, mark it seen and queue its
+dependency units. The queued sets hold every unit ever queued, so each unit is queued at most once and the
+number of steps is at most the number of units in the document plus the root - the fuel `discover` supplies. -/
+def discoverGo (c : Ctx) : Nat →
+    Std.HashSet Nat → Std.HashSet Nat → Std.HashSet Nat → Std.HashSet Nat → List Nat → List Nat →
+    Std.HashSet Nat × Std.HashSet Nat
+  | 0, seenF, seenO, _, _, _, _ => (seenF, seenO)
+  | fuel + 1, seenF, seenO, queuedF, queuedO, workF, workO =>
+    match workF with
     | e :: rest =>
-      work := rest
-      if seen.contains e then continue
-      match c.byEntry.get? e with
-      | none => seen := seen.insert e (.error "no-such-function")
-      | some f =>
-        match translateFn c.entries c.entries c.doc.userops c.doc.sections c.doc.sectionData f with
-        | .ok (_, calls, _) =>
-          seen := seen.insert e (.ok ())
-          work := calls ++ work
-        | .error r => seen := seen.insert e (.error r)
-  return seen
+      if seenF.contains e then discoverGo c fuel seenF seenO queuedF queuedO rest workO
+      else
+        match c.byEntry.get? e with
+        | none => discoverGo c fuel (seenF.insert e) seenO queuedF queuedO rest workO
+        | some f =>
+          let (es, os) := scanUnitDeps c false f
+          let workF' := es.foldl (fun w x => if queuedF.contains x then w else x :: w) rest
+          let workO' := os.foldl (fun w x => if queuedO.contains x then w else x :: w) workO
+          let queuedF' := es.foldl (fun q x => q.insert x) queuedF
+          let queuedO' := os.foldl (fun q x => q.insert x) queuedO
+          discoverGo c fuel (seenF.insert e) seenO queuedF' queuedO' workF' workO'
+    | [] =>
+      match workO with
+      | st :: rest =>
+        if seenO.contains st then discoverGo c fuel seenF seenO queuedF queuedO [] rest
+        else
+          match c.orphanByStart.get? st with
+          | none => discoverGo c fuel seenF (seenO.insert st) queuedF queuedO [] rest
+          | some b =>
+            let (es, os) := scanUnitDeps c true (orphanFunc b)
+            let workF' := es.foldl (fun w x => if queuedF.contains x then w else x :: w) []
+            let workO' := os.foldl (fun w x => if queuedO.contains x then w else x :: w) rest
+            let queuedF' := es.foldl (fun q x => q.insert x) queuedF
+            let queuedO' := os.foldl (fun q x => q.insert x) queuedO
+            discoverGo c fuel seenF (seenO.insert st) queuedF' queuedO' workF' workO'
+      | [] => (seenF, seenO)
+
+/-- Every unit reachable from `root` by syntactic dependency (`scanUnitDeps`), the functions by entry and the
+orphan blocks by start: the universe `closure` runs the joint fixpoint over. Reachability here is syntactic
+over every operation of every discovered unit, an over-approximation of the calls and landings a translation
+actually makes (which is the safe direction: no unit a translation can reach is outside the universe). -/
+def discover (c : Ctx) (root : Nat) : Std.HashSet Nat × Std.HashSet Nat :=
+  discoverGo c (c.doc.funcs.size + c.doc.orphans.size + 3) {} {} (({} : Std.HashSet Nat).insert root) {} [root] []
+
+/-- The functions reachable from `root`, which of them translate, and the surviving orphan block starts:
+the joint fixpoint (`jointSucc`) over the discovered universe (`discover`), whose units' translation outcomes
+depend only on units inside the universe (every syntactic dependency is discovered), so the fixpoint there is
+the restriction of the document-wide one. A missing root keeps the refusal `no-such-function`. -/
+def closure (c : Ctx) (root : Nat) :
+    Std.HashMap Nat (Except String Unit) × Std.HashSet Nat := Id.run do
+  match c.byEntry.get? root with
+  | none =>
+    let mut seen : Std.HashMap Nat (Except String Unit) := {}
+    seen := seen.insert root (.error "no-such-function")
+    return (seen, {})
+  | some _ =>
+    let (seenF, seenO) := discover c root
+    let funcs : List Func := seenF.toList.filterMap c.byEntry.get?
+    let blocks : List OrphanBlock := seenO.toList.filterMap c.orphanByStart.get?
+    let (succF, succO) :=
+      jointSucc c.entries c.doc.userops c.doc.sections c.doc.sectionData funcs blocks
+    let candO : Std.HashSet Nat := orphanInsnAddrs blocks succO
+    let mut seen : Std.HashMap Nat (Except String Unit) := {}
+    for f in funcs do
+      if succF.contains f.entry then
+        seen := seen.insert f.entry (.ok ())
+      else
+        match translateFn c.entries c.entries c.doc.userops c.doc.sections c.doc.sectionData candO f with
+        | .error r => seen := seen.insert f.entry (.error r)
+        | .ok _ => seen := seen.insert f.entry (.ok ())
+    return (seen, succO)
 
 /-- The constants of the functions that point into the image: their data regions (a window of the image's bytes). -/
 def dataRegions (c : Ctx) (fs : List Func) : List (Nat × ByteArray) := Id.run do
@@ -131,20 +240,27 @@ structure Outcome' where
   value : Option Nat := none
 
 def runCase (c : Ctx) (entry : Nat) (cs : Case) : Outcome' := Id.run do
-  let cl := closure c entry
+  let (cl, succO) := closure c entry
   match cl.get? entry with
   | some (.ok ()) => pure ()
   | some (.error r) => return { status := s!"not-run:refused:{r}" }
   | none => return { status := "not-run:no-function" }
   let okSet : Std.HashSet Nat := cl.fold (fun s k v => match v with | .ok () => s.insert k | .error _ => s) {}
   let fs := okSet.toList.filterMap c.byEntry.get?
+  let succBlocks : List OrphanBlock := succO.toList.filterMap c.orphanByStart.get?
+  let candO : Std.HashSet Nat := orphanInsnAddrs succBlocks succO
+  let candAll : Std.HashSet Nat := candO.union (funcInsnAddrs fs okSet)
   let mut defs : List (DefId × DefDecl) := []
   for f in fs do
-    match translateFn c.entries okSet c.doc.userops c.doc.sections c.doc.sectionData f with
+    match translateFn c.entries okSet c.doc.userops c.doc.sections c.doc.sectionData candO f with
     | .ok (ds, _, _) => defs := ds ++ defs
     | .error r => return { status := s!"not-run:refused:{r}" }
-  -- layout: registers, the stack, the data the functions read
-  let data := dataRegions c fs
+  for b in succBlocks do
+    match translateFn c.entries okSet c.doc.userops c.doc.sections c.doc.sectionData candAll (orphanFunc b) with
+    | .ok (ds, _, _) => defs := (ds.filter (fun p => p.1 != fnId b.start)) ++ defs
+    | .error r => return { status := s!"not-run:refused:{r}" }
+  -- layout: registers, the stack, the data the functions read (the functions and the orphan blocks run)
+  let data := dataRegions c (fs ++ succBlocks.map orphanFunc)
   let mut regions : List Region := [{ base := stackBase, size := stackSize, stOff := regBytes }]
   let mut at_ := regBytes + stackSize
   for (v, b) in data do
@@ -186,8 +302,19 @@ comparison must then report. Returns the report lines and the number of disagree
 def agree (doc : Doc) (img : Pe.Image) (file : ByteArray) (syms : List (String × Nat)) (cases : Array Case)
     (native : Array Nat) (mutate : Bool) : Array String × Nat × Nat × Nat := Id.run do
   let symAt : Std.HashMap String Nat := syms.foldl (fun m p => if m.contains p.1 then m else m.insert p.1 p.2) {}
+  let orphanStartOf : Std.HashMap Nat Nat :=
+    doc.orphans.foldl (fun m b => b.insns.foldl (fun m i => m.insert i.addr b.start) m) {}
+  let funcOwnerOf : Std.HashMap Nat Nat :=
+    doc.funcs.foldl (fun m f => f.insns.foldl (fun m i => m.insert i.addr f.entry) m) {}
+  let allOrphans : Std.HashSet Nat :=
+    doc.orphans.foldl (fun s b => b.insns.foldl (fun s i => s.insert i.addr) s) {}
+  let allInsnAddrs : Std.HashSet Nat :=
+    allOrphans.union (doc.funcs.foldl (fun s f => f.insns.foldl (fun s i => s.insert i.addr) s) {})
   let c : Ctx := { doc := doc, byEntry := doc.funcs.foldl (fun m f => m.insert f.entry f) {},
-                   entries := doc.funcs.foldl (fun s f => s.insert f.entry) {}, img := img, file := file }
+                   entries := doc.funcs.foldl (fun s f => s.insert f.entry) {}, img := img, file := file,
+                   orphanByStart := doc.orphans.foldl (fun m b => m.insert b.start b) {},
+                   orphanStartOf := orphanStartOf, funcOwnerOf := funcOwnerOf,
+                   allOrphans := allOrphans, allInsns := allInsnAddrs }
   let mut lines : Array String := #[]
   let mut ran := 0
   let mut bad := 0

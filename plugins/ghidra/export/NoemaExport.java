@@ -5,8 +5,8 @@
 // order, instructions in address order, every set sorted.  After the functions it exports the orphan blocks
 // (WG-6664): the maximal contiguous instruction runs in executable, file-backed memory that no exported function
 // contains (OB records) - instructions only, claiming no function entry.  Undefined gaps in that memory are
-// disassembled on demand first (analysis disabled, so no new function is created and no claim changes); bytes
-// still holding no instruction after that are padding or data and are exported as no instruction.
+// disassembled on demand first, to a fixpoint (analysis disabled, so no new function is created and no claim
+// changes); bytes still holding no instruction after that are padding or data and are exported as no instruction.
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
@@ -14,6 +14,7 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.FunctionIterator;
+import ghidra.program.model.listing.Data;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.InstructionIterator;
 import ghidra.program.model.mem.MemoryBlock;
@@ -97,15 +98,9 @@ public class NoemaExport extends GhidraScript {
         }
     }
 
-    // Disassemble, on demand, the undefined gaps of every executable block's file-backed range (WG-6664): the
-    // bytes with no listing instruction at all, which the analysis left undisassembled (among them the switch case
-    // bodies that are reachable only through a jump table).  Each gap is seeded at its start and at every address
-    // an existing instruction references inside it, in address order, and disassembled restricted to the gap with
-    // flow following and code analysis disabled: instructions are created, but no function and no other claim is,
-    // so the exported FUNCTIONS/F records are exactly the analysis's.  A seed that is already an instruction or
-    // defined data is skipped (the disassembler requires an undefined start); bytes no seed disassembles remain
-    // without an instruction - padding or data - and are exported as none.  Runs in one transaction of its own.
-    private void disassembleUndefinedGaps(List<MemoryBlock> blocks, List<Long> fileLens) throws Exception {
+    // Every address an existing listing instruction references (memory references), collected afresh each round
+    // below so that references of instructions created by earlier rounds become seeds too.
+    private Set<Long> collectRefTargets() {
         Set<Long> refTargets = new HashSet<>();
         InstructionIterator all = currentProgram.getListing().getInstructions(true);
         while (all.hasNext()) {
@@ -113,53 +108,160 @@ public class NoemaExport extends GhidraScript {
                 if (r.isMemoryReference()) refTargets.add(r.getToAddress().getOffset());
             }
         }
+        return refTargets;
+    }
+
+    // The first seedable offset in [s, e) of one gap: a leading uniform padding run is not seeded - a run of
+    // 0xCC of any length, or of 0x00 of length at least four (content equality to those bytes is the only
+    // classification: such a range is padding, named in the complement) - so the seed is the first byte after
+    // the run, or -1 when the range is all padding.  Any other byte seeds at s itself.
+    private static long segmentStart(byte[] gapBytes, long gapStart, long s, long e) {
+        long i = s - gapStart;
+        long end = e - gapStart;
+        if (i < 0 || i >= end) return -1;
+        int b = gapBytes[(int) i] & 0xff;
+        if (b == 0xcc) {
+            long j = i + 1;
+            while (j < end && (gapBytes[(int) j] & 0xff) == 0xcc) j++;
+            return j < end ? gapStart + j : -1;
+        }
+        if (b == 0x00) {
+            long j = i + 1;
+            while (j < end && gapBytes[(int) j] == 0) j++;
+            if (j - i >= 4) return j < end ? gapStart + j : -1;
+        }
+        return s;
+    }
+
+    // The undefined ranges [start, end) within [lo, hiExcl): the bytes of the range no listing instruction covers.
+    private List<long[]> undefinedRanges(AddressSet range, long lo, long hiExcl) {
+        List<long[]> out = new ArrayList<>();
+        long cur = lo;
+        InstructionIterator ii = currentProgram.getListing().getInstructions(range, true);
+        while (ii.hasNext()) {
+            Instruction in = ii.next();
+            long a = in.getAddress().getOffset();
+            if (a > cur) out.add(new long[] {cur, Math.min(a, hiExcl)});
+            long e = a + in.getLength();
+            if (e > cur) cur = e;
+            if (cur >= hiExcl) break;
+        }
+        if (cur < hiExcl) out.add(new long[] {cur, hiExcl});
+        return out;
+    }
+
+    // One seed attempt, restricted to its gap (the caller supplies the gap's AddressSet, bytes and bounds):
+    // a seed already inside an instruction is skipped (not only one exactly at an instruction start, so a
+    // later seed interior to a stream an earlier seed created cannot disassemble overlapping bytes); a seed
+    // at defined data jumps over that data unit to the next seedable offset in the gap.  Returns 1 when an
+    // instruction now covers the seed, 0 otherwise.  Each attempted offset is recorded, so no round retries it.
+    private int attemptSeed(long seed, byte[] gapBytes, long gapStart, long gapEnd, Address blockStart, long base,
+            AddressSet gapSet, Set<Long> attempted) {
+        long cur = seed;
+        while (!attempted.contains(cur)) {
+            attempted.add(cur);
+            Address a = blockStart.add(cur - base);
+            if (currentProgram.getListing().getInstructionContaining(a) != null) return 0;
+            Data d = currentProgram.getListing().getDefinedDataAt(a);
+            if (d != null) {
+                long nxt = cur + d.getLength();
+                if (nxt <= cur || nxt >= gapEnd) return 0;
+                long ns = segmentStart(gapBytes, gapStart, nxt, gapEnd);
+                if (ns < 0) return 0;
+                cur = ns;
+                continue;
+            }
+            try {
+                DisassembleCommand cmd = new DisassembleCommand(a, gapSet, true);
+                cmd.enableCodeAnalysis(false);
+                cmd.applyTo(currentProgram, monitor);
+            } catch (RuntimeException e) {
+                println("orphan disassembly seed " + Long.toHexString(cur) + " failed: " + e);
+            }
+            return currentProgram.getListing().getInstructionContaining(a) != null ? 1 : 0;
+        }
+        return 0;
+    }
+
+    // Disassemble, on demand, the undefined gaps of every executable block's file-backed range (WG-6664, WG-6664
+    // phase 2): the bytes with no listing instruction at all, which the analysis left undisassembled (among them
+    // the switch case bodies that are reachable only through a jump table).  Seeding is to a fixpoint.  A
+    // flow-following stream seeded at a gap start stops at the first unconditional transfer out of its own
+    // fallthrough (a jump or a return), leaving the following bytes - the next case body, reached in the binary
+    // only as that fallthrough - undefined although their start is a known instruction boundary (the end of the
+    // stream, or the gap start); the drain below therefore reseeds the start of every still-undefined segment of
+    // the gap, and whole rounds repeat with reference targets collected afresh (references of instructions the
+    // earlier rounds created are seeds too), until a round creates nothing.  A segment that is all padding (see
+    // segmentStart) is never seeded and stays in the complement.  Only when the basic fixpoint has stagnated
+    // does one aligned phase also seed every 16-byte-aligned address in a remaining gap whose byte is neither
+    // 0xCC nor 0x00, after which the basic rounds run again.  Every seed is disassembled restricted to its gap
+    // with flow following and code analysis disabled, in address order: instructions are created, but no
+    // function and no other claim is, so the exported FUNCTIONS/F records are exactly the analysis's; bytes no
+    // seed disassembles remain without an instruction - padding or data - and are exported as none.  Runs in one
+    // transaction of its own, seeds and rounds sorted, so the result is deterministic.
+    private void disassembleUndefinedGaps(List<MemoryBlock> blocks, List<Long> fileLens) throws Exception {
         int tx = currentProgram.startTransaction("Noema orphan disassembly");
+        int totalCreated = 0;
         try {
-            for (int bi = 0; bi < blocks.size(); bi++) {
-                MemoryBlock b = blocks.get(bi);
-                long fl = fileLens.get(bi);
-                if (b.isOverlay() || !b.isExecute() || fl <= 0) continue;
-                Address start = b.getStart();
-                long base = start.getOffset();
-                long endExcl = base + fl;
-                AddressSet range = new AddressSet(start, start.add(fl - 1));
-                List<long[]> gaps = new ArrayList<>();
-                long cur = base;
-                InstructionIterator ii = currentProgram.getListing().getInstructions(range, true);
-                while (ii.hasNext()) {
-                    Instruction in = ii.next();
-                    long a = in.getAddress().getOffset();
-                    if (a > cur) gaps.add(new long[] {cur, a});
-                    long e = a + in.getLength();
-                    if (e > cur) cur = e;
-                }
-                if (cur < endExcl) gaps.add(new long[] {cur, endExcl});
-                for (long[] gap : gaps) {
-                    AddressSet gapSet = new AddressSet(start.add(gap[0] - base), start.add(gap[1] - base - 1));
-                    TreeSet<Long> seeds = new TreeSet<>();
-                    seeds.add(gap[0]);
-                    for (Long t : refTargets) {
-                        if (t >= gap[0] && t < gap[1]) seeds.add(t);
-                    }
-                    for (Long seed : seeds) {
-                        Address seedAddr = start.add(seed - base);
-                        if (currentProgram.getListing().getInstructionAt(seedAddr) != null) continue;
-                        if (currentProgram.getListing().getDefinedDataAt(seedAddr) != null) continue;
-                        try {
-                            DisassembleCommand cmd = new DisassembleCommand(seedAddr, gapSet, true);
-                            cmd.enableCodeAnalysis(false);
-                            cmd.applyTo(currentProgram, monitor);
-                        } catch (RuntimeException e) {
-                            println("orphan disassembly seed " + Long.toHexString(seed) + " failed: " + e);
+            for (int phase = 0; phase < 3; phase++) {
+                boolean useAligned = phase == 1;
+            for (int round = 0; round < 8; round++) {
+                Set<Long> refTargets = collectRefTargets();
+                int created = 0;
+                for (int bi = 0; bi < blocks.size(); bi++) {
+                    MemoryBlock b = blocks.get(bi);
+                    long fl = fileLens.get(bi);
+                    if (b.isOverlay() || !b.isExecute() || fl <= 0) continue;
+                    Address start = b.getStart();
+                    long base = start.getOffset();
+                    long endExcl = base + fl;
+                    AddressSet range = new AddressSet(start, start.add(fl - 1));
+                    for (long[] gap : undefinedRanges(range, base, endExcl)) {
+                        long gapLen = gap[1] - gap[0];
+                        if (gapLen <= 0 || gapLen > Integer.MAX_VALUE) continue;
+                        byte[] gapBytes = new byte[(int) gapLen];
+                        currentProgram.getMemory().getBytes(start.add(gap[0] - base), gapBytes);
+                        long first = segmentStart(gapBytes, gap[0], gap[0], gap[1]);
+                        if (first < 0) continue;
+                        AddressSet gapSet = new AddressSet(start.add(gap[0] - base), start.add(gap[1] - base - 1));
+                        TreeSet<Long> seeds = new TreeSet<>();
+                        seeds.add(first);
+                        for (Long t : refTargets) {
+                            if (t >= first && t < gap[1]) seeds.add(t);
+                        }
+                        if (useAligned) {
+                            for (long a = (gap[0] + 15) & ~15L; a < gap[1]; a += 16) {
+                                int bv = gapBytes[(int) (a - gap[0])] & 0xff;
+                                if (bv != 0xcc && bv != 0x00) seeds.add(a);
+                            }
+                        }
+                        Set<Long> attempted = new HashSet<>();
+                        for (Long seed : seeds) {
+                            created += attemptSeed(seed, gapBytes, gap[0], gap[1], start, base, gapSet, attempted);
+                        }
+                        for (int drain = 0; drain < gapLen + 2; drain++) {
+                            boolean progress = false;
+                            for (long[] sub : undefinedRanges(gapSet, gap[0], gap[1])) {
+                                long s = segmentStart(gapBytes, gap[0], sub[0], sub[1]);
+                                if (s < 0 || attempted.contains(s)) continue;
+                                int c = attemptSeed(s, gapBytes, gap[0], gap[1], start, base, gapSet, attempted);
+                                created += c;
+                                if (c > 0) progress = true;
+                            }
+                            if (!progress) break;
                         }
                     }
                 }
+                totalCreated += created;
+                if (created == 0) break;
+            }
             }
         } catch (Exception e) {
             currentProgram.endTransaction(tx, false);
             throw e;
         }
         currentProgram.endTransaction(tx, true);
+        println("NOEMA-ORPHAN-DISASSEMBLY created=" + totalCreated);
     }
 
     // The orphan blocks (WG-6664): for each executable block's file-backed range, in block-start order, the

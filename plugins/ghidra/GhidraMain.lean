@@ -51,7 +51,7 @@ def main (args : List String) : IO UInt32 := do
       if dg != d.digest then
         IO.eprintln s!"ROUNDTRIP-FAIL digest: stated {d.digest} computed {dg}"; pure 1
       else
-        let insns := d.funcs.foldl (fun n f => n + f.insns.size) 0
+        let insns := d.funcs.foldl (fun n f => n + f.insns.size) (d.orphans.foldl (fun n b => n + b.insns.size) 0)
         IO.println s!"ROUNDTRIP-OK bytes={text.utf8ByteSize} funcs={d.funcs.size} insns={insns} digest={dg}"
         pure 0
   | ["check", path, exe, mapPath] =>
@@ -74,6 +74,17 @@ def main (args : List String) : IO UInt32 := do
         | _, _ =>
           if bad < 20 then IO.eprintln s!"CHECK no image bytes at {hexStr i.addr}"
           bad := bad + 1
+    for b in d.orphans do
+      for i in b.insns do
+        insns := insns + 1
+        match imageBytes img file i.addr i.len, decodeHex i.bytes with
+        | some a, some b2 =>
+          if a != b2 then
+            if bad < 20 then IO.eprintln s!"CHECK bytes differ at {hexStr i.addr}"
+            bad := bad + 1
+        | _, _ =>
+          if bad < 20 then IO.eprintln s!"CHECK no image bytes at {hexStr i.addr}"
+          bad := bad + 1
     let lm := Noema.Pe.parseMap (← IO.FS.readFile mapPath)
     let entries : Std.HashSet Nat := d.funcs.foldl (fun s f => s.insert f.entry) {}
     let textLo := 0x140001000
@@ -89,15 +100,26 @@ def main (args : List String) : IO UInt32 := do
     let lm := Noema.Pe.parseMap (← IO.FS.readFile mapPath)
     let symAt : Std.HashMap Nat String := lm.syms.foldl (fun m p => if m.contains p.2 then m else m.insert p.2 p.1) {}
     let entries : Std.HashSet Nat := d.funcs.foldl (fun s f => s.insert f.entry) {}
-    let allInsns : Std.HashSet Nat := d.funcs.foldl (fun s f => f.insns.foldl (fun s i => s.insert i.addr) s) {}
-    -- pass 1: which functions translate (a call to a function not translated is the effect, so success does not
-    -- depend on the others)
-    let mut ok : Std.HashSet Nat := {}
+    let allInsns : Std.HashSet Nat :=
+      d.orphans.foldl (fun s b => b.insns.foldl (fun s i => s.insert i.addr) s)
+        (d.funcs.foldl (fun s f => f.insns.foldl (fun s i => s.insert i.addr) s) {})
+    -- The joint fixpoint (WG-6664): which functions and orphan blocks translate, with orphan instructions
+    -- landable exactly when their block is a survivor (and, for an orphan block, the survivors' function
+    -- instructions landable from it). A call to a function not translated is the effect, so success does not
+    -- depend on the callable set; `jointSucc` tests at the fixed callable set of all entries against the
+    -- survivors' landable sets, dependency-pruned (see `GhidraPlugin.Translate.jointSucc`).
+    let (succF, succO) := jointSucc entries d.userops d.sections d.sectionData d.funcs.toList d.orphans.toList
+    let ok : Std.HashSet Nat := succF
+    let succOrphInsns : Std.HashSet Nat := orphanInsnAddrs d.orphans.toList succO
+    let succFuncInsns : Std.HashSet Nat := funcInsnAddrs d.funcs.toList succF
+    let landOrph : Std.HashSet Nat := succOrphInsns.union succFuncInsns
+    -- the refusal reason of each non-surviving function, recomputed under the final landable sets
     let mut why : Std.HashMap Nat String := {}
     for f in d.funcs do
-      match translateFn entries entries d.userops d.sections d.sectionData f with
-      | .ok _ => ok := ok.insert f.entry
-      | .error e => why := why.insert f.entry e
+      if !succF.contains f.entry then
+        match translateFn entries entries d.userops d.sections d.sectionData succOrphInsns f with
+        | .error e => why := why.insert f.entry e
+        | .ok _ => why := why.insert f.entry "not-in-joint-fixpoint"
     -- pass 2: the final definitions, calls to untranslated functions as effects
     let mut defs : List (Noema.DefId × Noema.DefDecl) := []
     let mut rows : Array String := #[]
@@ -112,27 +134,34 @@ def main (args : List String) : IO UInt32 := do
       | some e =>
         let key := (e.splitOn ":").headD e
         reasons := reasons.insert key ((reasons.getD key 0) + 1)
-        rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData f e}"
+        rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData succOrphInsns f e}"
       | none =>
-        match translateFn entries ok d.userops d.sections d.sectionData f with
+        match translateFn entries ok d.userops d.sections d.sectionData succOrphInsns f with
         | .ok (ds, _, rs) =>
           defs := ds ++ defs
           if isV then nValleyOk := nValleyOk + 1
           rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\ttranslated\t{String.intercalate "," rs}\t-"
-        | .error e => rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData f e}"
-    -- orphan blocks (`GPX3`, WG-6664): each block translated through `translateFn` as a Func-shaped record, keeping
-    -- only its instruction definitions: the pseudo-entry alias `ghidra.fn:<start>` is dropped, because an orphan
-    -- block claims no function entry. A block that refuses (for example a branch out of the block, which
-    -- `translateFn`'s own-instruction boundary rejects) contributes no definitions and is named on stderr; the
-    -- census TSV rows and counts above are about functions and are unchanged.
+        | .error e => rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}\t{GhidraPlugin.Translate.Flow.explainRefusal entries allInsns d.userops d.sections d.sectionData succOrphInsns f e}"
+    -- orphan blocks (`GPX3`, WG-6664): each surviving block retranslated through `translateFn` as a
+    -- pseudo-function (`orphanFunc`) at the final callable set and the survivors' landable instructions
+    -- (`landOrph`), keeping only its instruction definitions: the pseudo-entry alias `ghidra.fn:<start>` is
+    -- dropped, because an orphan block claims no function entry. A block outside the joint fixpoint (a branch
+    -- to a non-surviving instruction, among other refusals) contributes no definitions and is named on stderr
+    -- with the reason it refuses under the final landable sets; the census TSV rows and counts above are about
+    -- functions and are unchanged.
     let mut nOrphRefused := 0
     for b in d.orphans do
-      let pf : Func := { entry := b.start, name := "orphan", thunk := false, body := b.insns.foldl (fun a i => a + i.len) 0, insns := b.insns }
-      match translateFn entries ok d.userops d.sections d.sectionData pf with
-      | .ok (ds, _, _) => defs := (ds.filter (fun p => p.1 != fnId b.start)) ++ defs
-      | .error e =>
+      if succO.contains b.start then
+        match translateFn entries ok d.userops d.sections d.sectionData landOrph (orphanFunc b) with
+        | .ok (ds, _, _) => defs := (ds.filter (fun p => p.1 != fnId b.start)) ++ defs
+        | .error e =>
+          nOrphRefused := nOrphRefused + 1
+          IO.eprintln s!"ORPHAN-REFUSED {hexStr b.start} {e}"
+      else
         nOrphRefused := nOrphRefused + 1
-        IO.eprintln s!"ORPHAN-REFUSED {hexStr b.start} {e}"
+        match translateFn entries entries d.userops d.sections d.sectionData landOrph (orphanFunc b) with
+        | .error e => IO.eprintln s!"ORPHAN-REFUSED {hexStr b.start} {e}"
+        | .ok _ => IO.eprintln s!"ORPHAN-REFUSED {hexStr b.start} not-in-joint-fixpoint"
     IO.eprintln s!"ORPHANS blocks={d.orphans.size} refused={nOrphRefused}"
     let lay : Layout := { regs := 0x2000, regions := [] }
     let P := program lay defs

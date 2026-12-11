@@ -40,12 +40,28 @@ virtual address with `Ctx.bytesAt` and `Ctx.entryAt`). The switch-table dispatch
 instruction list once (`Flow.switchDispatch`, the recognition this module must host because the per-instruction
 lowering otherwise sees no cross-instruction register values) and carries each `BRANCHIND` instruction's
 enumerated targets in `Ctx.switchTargets`. Enumeration is the sequential prefix of entries, from the table
-base the scan proved, while the computed target is an instruction of this function and carried bytes last
-(fuel: the total carried entry bytes); it stops at the first entry failing either, and a runtime target past
-the prefix fails as `dynamic-branch-target` rather than landing anywhere guessed. A dispatch is kept only
-when its prefix is non-empty, so a switch whose first entry is no instruction of the function (the case bodies
-Ghidra did not group into it) stays refused. A `GPX1` document carries no section bytes, finds no entry, and
-every dispatch list is empty, so its translation is exactly as before. Pointer-slot contents are not read.
+base the scan proved, while the computed target is a landable instruction of the context (`Ctx.hasInsn`) and
+carried bytes last (fuel: the total carried entry bytes); it stops at the first entry failing either, and a
+runtime target past the prefix fails as `dynamic-branch-target` rather than landing anywhere guessed. A
+dispatch is kept only when its prefix is non-empty. A `GPX1` document carries no section bytes, finds no entry,
+and every dispatch list is empty, so its translation is exactly as before. Pointer-slot contents are not read.
+
+**Orphan landings (WG-6664).** `translateFn` also threads a set of landable instruction addresses outside the
+unit (`orphans` into `Ctx`, accepted by `jumpTo` and by the switch enumeration exactly as the unit's own
+instructions are). For a function the callers supply the orphan-block instructions whose blocks translated
+successfully, so a switch dispatch or a branch lands on an orphan instruction only when that instruction's
+definition is in the program the caller builds; a switch whose first entry is an orphan instruction of a
+refused block stays refused, as a switch into a gap was refused before. For an orphan block translated as a
+pseudo-function (`orphanFunc`, claiming no entry) the callers supply the successfully translated instructions
+outside the block, orphan and function alike, so a case body that branches back to its switch function's
+epilogue translates exactly when that function does. Which units succeed is computed jointly by `jointSucc`
+below: functions and orphan blocks are translated against the candidate landable sets, units that refuse are
+removed with their instructions, dependents of removed units are retranslated, and the survivors are a
+fixpoint - every survivor translated against landable sets made only of survivors' instructions, so every
+definition a survivor references is in the assembled program. The census and agreement then retranslate the
+survivors with the final callable set (translated function entries) and the final landable sets; success is
+preserved because shrinking the callable set from all entries to the translated ones only turns an
+`app (ref ghidra.fn:...)` into the `ghidra.call` effect at the same sites, both of which translate.
 
 **Definitions.** One definition per instruction, `ghidra.insn:<address>`: it runs the instruction's operations and
 continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch target, or ends with `S` at a
@@ -53,8 +69,10 @@ continues with the next instruction (`app (ref ghidra.insn:<next>) S`), a branch
 pushed and popped by the instruction's own P-code. An unconditional `BRANCH` to the entry of another function in
 the export is a tail call: it applies that function's definition to the state and returns the result as this
 function's result, with no continuation; in the second pass a target whose function was not translated is the
-effect `ghidra.call` in tail position, named `effect:<target>` like a `CALL`. A branch to any other address
-outside this function is refused (`branch-out-of-function:<target>`). A function `ghidra.fn:<entry>` is its first
+effect `ghidra.call` in tail position, named `effect:<target>` like a `CALL`. A branch to a landable orphan
+instruction outside this function continues at its definition exactly as a branch inside the function does
+(above); a branch to any other address outside this function is refused (`branch-out-of-function:<target>`).
+A function `ghidra.fn:<entry>` is its first
 instruction.
 
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
@@ -147,13 +165,16 @@ def insnDecl (ctx : Ctx) (i : Insn) : R (DefDecl × List Nat × List String) := 
 `sectionBytes` are the image's section metadata and carried (`GPX2`) section bytes, threaded into every
 instruction's `Ctx`; the switch scan (`Flow.switchDispatch`) reads jump-table entries from them here, where the
 whole function's instruction list is in hand, and each instruction's `Ctx.switchTargets` carries its dispatch
-(see the module header). -/
+(see the module header). `orphans` is the landable set outside this unit threaded into `Ctx.orphans` (for a
+function, the successfully translated orphan-block instructions; for an orphan pseudo-function, the
+successfully translated instructions outside the block): a branch or a switch dispatch landing on one of
+those addresses continues at its definition, and no other outside address is landable. -/
 def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × String))
-    (sections : Array Section) (sectionBytes : Array String) (f : Func) :
+    (sections : Array Section) (sectionBytes : Array String) (orphans : Std.HashSet Nat) (f : Func) :
     R (List (DefId × DefDecl) × List Nat × List String) := do
   let insns : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
   if f.insns.isEmpty then throw "empty-function"
-  let ctx0 : Ctx := { next := none, insns := insns, entries := entries, callable := callable, userops := userops, sections := sections, sectionBytes := sectionBytes, switchTargets := [] }
+  let ctx0 : Ctx := { next := none, insns := insns, entries := entries, callable := callable, userops := userops, sections := sections, sectionBytes := sectionBytes, orphans := orphans, switchTargets := [] }
   let dispatch := Flow.switchDispatch ctx0 f
   let mut defs : List (DefId × DefDecl) := []
   let mut calls : List Nat := []
@@ -173,6 +194,159 @@ def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × St
   let entryDecl : DefDecl := { params := 0, ty := fnTy, body := .ref (insnId f.entry) [] }
   unless insns.contains f.entry do throw "entry-is-not-an-instruction"
   .ok ((fnId f.entry, entryDecl) :: defs.reverse, calls.eraseDups, rules.eraseDups)
+
+/-- An orphan block as a `Func`-shaped record for `translateFn` (WG-6664): the pseudo-entry is the block's
+first instruction, and callers drop the resulting `ghidra.fn:<start>` alias definition, because an orphan block
+claims no function entry. Its instructions are translated exactly as a function's are. -/
+def orphanFunc (b : OrphanBlock) : Func :=
+  { entry := b.start, name := "orphan", thunk := false,
+    body := b.insns.foldl (fun a i => a + i.len) 0, insns := b.insns }
+
+/-- The instruction addresses of the listed functions whose entries are in `succ`. -/
+def funcInsnAddrs (fs : List Func) (succ : Std.HashSet Nat) : Std.HashSet Nat :=
+  fs.foldl (fun s f => if succ.contains f.entry then f.insns.foldl (fun s i => s.insert i.addr) s else s) {}
+
+/-- The instruction addresses of the listed orphan blocks whose starts are in `succ`. -/
+def orphanInsnAddrs (bs : List OrphanBlock) (succ : Std.HashSet Nat) : Std.HashSet Nat :=
+  bs.foldl (fun s b => if succ.contains b.start then b.insns.foldl (fun s i => s.insert i.addr) s else s) {}
+
+/-- The units a unit's translation outcome can depend on through the landable set (WG-6664): for every ram
+`BRANCH`/`CBRANCH` target and const `BRANCHIND` target in the unit, and every target of its switch dispatches
+enumerated under the all-candidate context `extra` (whose sequential prefix is a superset of the prefix under
+any smaller landable set), the unit owning the target: `(start, true)` for an orphan block, `(entry, false)`
+for a function. A target in no listed unit contributes nothing. This is an over-approximation by design
+(reachability inside an instruction is not modelled): every way `translateFn`'s outcome can depend on the
+landable set goes through `jumpTo` on such a target or through such an enumerated switch target - call targets
+depend only on the callable set (fixed at all entries in `jointSucc`), fallthrough goes only to the unit's own
+next instruction, and every other operation's refusal is independent of the landable set - so a unit depending
+on no removed unit keeps the outcome of its last test when the landable sets shrink. -/
+def unitDeps (orphanStartOf funcOwnerOf : Std.HashMap Nat Nat) (entries : Std.HashSet Nat)
+    (userops : Array (Nat × String)) (sections : Array Section) (sectionBytes : Array String)
+    (extra : Std.HashSet Nat) (f : Func) : List (Nat × Bool) :=
+  let classify (t : Nat) : List (Nat × Bool) :=
+    match orphanStartOf.get? t with
+    | some st => [(st, true)]
+    | none =>
+      match funcOwnerOf.get? t with
+      | some e => [(e, false)]
+      | none => []
+  let branchDeps : List (Nat × Bool) :=
+    f.insns.foldl (fun acc i =>
+      i.ops.foldl (fun acc op =>
+        match op.name with
+        | "BRANCH" | "CBRANCH" =>
+          match op.ins[0]? with
+          | some v => if v.space == .ram then classify v.off ++ acc else acc
+          | none => acc
+        | "BRANCHIND" =>
+          match op.ins[0]? with
+          | some v => if v.space == .const then classify v.off ++ acc else acc
+          | none => acc
+        | _ => acc) acc) []
+  let own : Std.HashSet Nat := f.insns.foldl (fun s i => s.insert i.addr) {}
+  let ctx : Ctx := { next := none, insns := own, entries := entries, callable := entries, userops := userops, sections := sections, sectionBytes := sectionBytes, orphans := extra, switchTargets := [] }
+  let switchDeps : List (Nat × Bool) :=
+    (Flow.switchDispatch ctx f).foldl (fun acc p => p.2.foldl (fun acc t => classify t ++ acc) acc) []
+  branchDeps ++ switchDeps
+
+/-- The surviving units depending on a failed unit (the dirty set of `jointLoop`). -/
+def jointDependents (failF failO : Std.HashSet Nat)
+    (funcUnits : List (Func × List (Nat × Bool))) (orphUnits : List (OrphanBlock × List (Nat × Bool)))
+    (succF succO : Std.HashSet Nat) : Std.HashSet Nat × Std.HashSet Nat :=
+  let hit (deps : List (Nat × Bool)) : Bool :=
+    deps.any (fun d => if d.2 then failO.contains d.1 else failF.contains d.1)
+  (funcUnits.foldl (fun s u => if succF.contains u.1.entry && hit u.2 then s.insert u.1.entry else s) {},
+   orphUnits.foldl (fun s u => if succO.contains u.1.start && hit u.2 then s.insert u.1.start else s) {})
+
+/-- The retranslating loop of `jointSucc`: `succF`/`succO` are the units surviving so far and `dirtyF`/`dirtyO`
+the survivors depending on a unit removed at the last step. Each dirty unit is retranslated against the
+landable sets of the survivors (`candO` for a function, `candO` plus the survivors' function instructions for
+an orphan pseudo-function, both at the fixed callable set of all entries); failures are removed and their
+surviving dependents become the next dirty set. A pass in which every dirty unit still translates ends the
+loop, as does an empty dirty set. The fuel is the unit count plus one: every pass that recurses removes at
+least one unit. -/
+def jointLoop (entries : Std.HashSet Nat) (userops : Array (Nat × String))
+    (sections : Array Section) (sectionBytes : Array String)
+    (funcUnits : List (Func × List (Nat × Bool))) (orphUnits : List (OrphanBlock × List (Nat × Bool))) :
+    Nat → Std.HashSet Nat → Std.HashSet Nat → Std.HashSet Nat → Std.HashSet Nat →
+    Std.HashSet Nat × Std.HashSet Nat
+  | 0, sF, sO, _, _ => (sF, sO)
+  | fuel + 1, sF, sO, dF, dO =>
+    if dF.isEmpty && dO.isEmpty then (sF, sO)
+    else
+      let candO := orphanInsnAddrs (orphUnits.map Prod.fst) sO
+      let candAll := candO.union (funcInsnAddrs (funcUnits.map Prod.fst) sF)
+      let failF : Std.HashSet Nat :=
+        funcUnits.foldl (fun s u =>
+          if dF.contains u.1.entry then
+            match translateFn entries entries userops sections sectionBytes candO u.1 with
+            | .ok _ => s
+            | .error _ => s.insert u.1.entry
+          else s) {}
+      let failO : Std.HashSet Nat :=
+        orphUnits.foldl (fun s u =>
+          if dO.contains u.1.start then
+            match translateFn entries entries userops sections sectionBytes candAll (orphanFunc u.1) with
+            | .ok _ => s
+            | .error _ => s.insert u.1.start
+          else s) {}
+      if failF.isEmpty && failO.isEmpty then (sF, sO)
+      else
+        let sF' : Std.HashSet Nat := failF.toList.foldl (fun s e => s.erase e) sF
+        let sO' : Std.HashSet Nat := failO.toList.foldl (fun s e => s.erase e) sO
+        let (dF', dO') := jointDependents failF failO funcUnits orphUnits sF' sO'
+        jointLoop entries userops sections sectionBytes funcUnits orphUnits fuel sF' sO' dF' dO'
+
+/-- The jointly successful functions and orphan blocks of a universe of units (WG-6664): the greatest fixpoint
+of "translated against the survivors' instructions", computed dependency-pruned. The universe is the caller's
+choice (the census passes the whole document; agreement passes the dependency closure of one case's root), and
+`entries` is every exported function entry, used as the fixed callable set of every test translation. A
+function's landable set outside itself is the surviving orphan instructions; an orphan pseudo-function's is
+the surviving orphan and function instructions. Initially every unit is tested against all instructions of the
+universe; a unit that refuses there refuses under every smaller landable set too (success is monotone in the
+landable set at a fixed callable set: `jumpTo` acceptance and the switch prefix only grow with it), so it is
+removed for good. Survivors depending on a removed unit (`unitDeps`) are retranslated against the shrunken
+sets, repeatedly, until a dirty pass removes nothing. At that point every survivor translates against the
+final landable sets: dirty survivors were tested in that last pass against exactly those sets, and every other
+survivor was last tested against a superset of them and depends on no unit removed since that test (such a
+dependency would have made it dirty), so by the completeness of `unitDeps` its outcome is unchanged. Hence a
+dispatch or branch from a survivor lands only on an instruction of a survivor, whose definition the caller
+assembles by retranslating the survivors (with the final callable set, which preserves success as the module
+header states). Returns the surviving function entries and orphan block starts. -/
+def jointSucc (entries : Std.HashSet Nat) (userops : Array (Nat × String))
+    (sections : Array Section) (sectionBytes : Array String)
+    (funcs : List Func) (orphans : List OrphanBlock) :
+    Std.HashSet Nat × Std.HashSet Nat :=
+  let orphanStartOf : Std.HashMap Nat Nat :=
+    orphans.foldl (fun m b => b.insns.foldl (fun m i => m.insert i.addr b.start) m) {}
+  let funcOwnerOf : Std.HashMap Nat Nat :=
+    funcs.foldl (fun m f => f.insns.foldl (fun m i => m.insert i.addr f.entry) m) {}
+  let allOrph : Std.HashSet Nat :=
+    orphans.foldl (fun s b => b.insns.foldl (fun s i => s.insert i.addr) s) {}
+  let allFuncIns : Std.HashSet Nat :=
+    funcs.foldl (fun s f => f.insns.foldl (fun s i => s.insert i.addr) s) {}
+  let allIns := allOrph.union allFuncIns
+  let funcUnits := funcs.map (fun f =>
+    (f, unitDeps orphanStartOf funcOwnerOf entries userops sections sectionBytes allOrph f))
+  let orphUnits := orphans.map (fun b =>
+    (b, unitDeps orphanStartOf funcOwnerOf entries userops sections sectionBytes allIns (orphanFunc b)))
+  let succF : Std.HashSet Nat :=
+    funcs.foldl (fun s f =>
+      match translateFn entries entries userops sections sectionBytes allOrph f with
+      | .ok _ => s.insert f.entry
+      | .error _ => s) {}
+  let succO : Std.HashSet Nat :=
+    orphans.foldl (fun s b =>
+      match translateFn entries entries userops sections sectionBytes allIns (orphanFunc b) with
+      | .ok _ => s.insert b.start
+      | .error _ => s) {}
+  let failF0 : Std.HashSet Nat :=
+    funcs.foldl (fun s f => if succF.contains f.entry then s else s.insert f.entry) {}
+  let failO0 : Std.HashSet Nat :=
+    orphans.foldl (fun s b => if succO.contains b.start then s else s.insert b.start) {}
+  let (dF, dO) := jointDependents failF0 failO0 funcUnits orphUnits succF succO
+  jointLoop entries userops sections sectionBytes funcUnits orphUnits
+    (funcs.length + orphans.length + 1) succF succO dF dO
 
 /-- A program over the given definitions and the layout. -/
 def program (l : Layout) (defs : List (DefId × DefDecl)) : Program :=
