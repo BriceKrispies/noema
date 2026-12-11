@@ -1,0 +1,39 @@
+module eid.
+
+type $TimerRequest :: WakeAt($Timestamp) | Cancel().
+type $Effect :: Timer($TimerRequest) | Notify(str) | Log(str).
+type $WakeStep :: WakeStep(armed: $Option($Timestamp), effects: array($Effect)).
+
+def $arch.min_wake :: $Option($Timestamp) -> $Option($Timestamp) -> $Option($Timestamp).
+$arch.min_wake(None(), B) := B.
+$arch.min_wake(Some(Timestamp(A)), B) :=
+    case(B, [ None() => Some(Timestamp(A))
+            , Some(Timestamp(Bt)) => ( Bt < A -> Some(Timestamp(Bt)) ; Some(Timestamp(A)) ) ]).
+
+def $arch.same_wake :: $Option($Timestamp) -> $Option($Timestamp) -> bool.
+$arch.same_wake(None(), B) := case(B, [None() => true, Some(_) => false]).
+$arch.same_wake(Some(Timestamp(A)), B) :=
+    case(B, [None() => false, Some(Timestamp(Bt)) => A == Bt]).
+
+def $arch.finalise_wake :: $Option($Timestamp) -> $Option($Timestamp) -> $WakeStep.
+$arch.finalise_wake(Armed, Earliest) :=
+    (   $arch.same_wake(Armed, Earliest) -> WakeStep(Armed, [])
+    ;   WakeStep(Earliest,
+                 [ Timer(case(Earliest, [ None() => Cancel(), Some(T) => WakeAt(T) ])) ]) ).
+
+note $arch.finalise_wake :: satisfies(['REQ-ARCH-045']).
+
+command $host ::
+      timer.wake_at(at: int) | timer.cancel() | ui.notify(text: str) | log.write(line: str).
+
+def $arch.lower_timer :: $TimerRequest -> host.Command.
+$arch.lower_timer(WakeAt(Timestamp(T))) := Command("timer.wake_at", [Int(i64.to_int(T))]).
+$arch.lower_timer(Cancel())             := Command("timer.cancel", []).
+
+def $arch.lower_effect :: $Effect -> host.Command.
+$arch.lower_effect(Timer(R)) := $arch.lower_timer(R).
+$arch.lower_effect(Notify(S)) := Command("ui.notify", [Str(S)]).
+$arch.lower_effect(Log(S))    := Command("log.write", [Str(S)]).
+
+note $arch.lower_effect :: satisfies(['REQ-ARCH-045']).
+note $arch.lower_effect :: gate_schema($host).

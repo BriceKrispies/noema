@@ -1,0 +1,101 @@
+:- scope(eid).
+
+%% raster/colour-modes.md 8.4: fixed-point OKLab. Run-time path is integer only.
+type:Lab :- mk(l: i32, a: i32, b: i32).                 % the spec's [i32; 3]: a fixed array becomes a record
+type:PaletteLut :- mk(lab: array(type:Lab)).
+type:Nearest :- mk(found: bool, index: int, dist: i32).
+err:raster.no_opaque_entry.
+
+%% LIN16 (256 entries, 0..=65536) and CBRT15 (65537 entries, 0..=32768) are generated once (ADR-0361).
+%% They are stored as value objects. Their text is 256 and 65_537 integers, elided here and
+%% not counted in the slice sizes (section 9).
+value(colour.lin16, array(i32)) :- [
+    %% 256 integers
+].
+value(colour.cbrt15, array(u16)) :- [
+    %% 65537 integers
+].
+
+%% sum of three Q-products: row . (x, y, z), wrapping i32 (no overflow by the ranges of 8.4)
+colour.dot3(A: i32, B: i32, C: i32, X: i32, Y: i32, Z: i32) -> i32 :-
+    i32.add(i32.add(i32.mul(A, X), i32.mul(B, Y)), i32.mul(C, Z)).
+
+%% step 2 and 3: l16 = (S + 2^13) >> 14, then l' = CBRT15[l16]
+colour.cone(A: i32, B: i32, C: i32, R: i32, G: i32, Bl: i32) -> i32 :-
+    S = i32.shr(i32.add(colour.dot3(A, B, C, R, G, Bl), 8192i32), 14i32),
+    u16.to_i32(array.get(colour.cbrt15, i32.to_int(S))).
+
+%% step 4: coordinate = (row . (l', m', s') + 2^14) >> 15, arithmetic shift
+colour.coord(A: i32, B: i32, C: i32, L: i32, M: i32, S: i32) -> i32 :-
+    i32.shr(i32.add(colour.dot3(A, B, C, L, M, S), 16384i32), 15i32).
+
+colour.oklab(P: type:Rgba8) -> type:Lab :-
+    R = array.get(colour.lin16, u8.to_int(P.r)),
+    G = array.get(colour.lin16, u8.to_int(P.g)),
+    B = array.get(colour.lin16, u8.to_int(P.b)),
+    L = colour.cone(6754i32, 8787i32, 843i32, R, G, B),
+    M = colour.cone(3472i32, 11152i32, 1760i32, R, G, B),
+    S = colour.cone(1447i32, 4616i32, 10321i32, R, G, B),
+    type:Lab:mk(colour.coord(862i32, 3251i32, -17i32, L, M, S),
+                colour.coord(8102i32, -9948i32, 1846i32, L, M, S),
+                colour.coord(106i32, 3206i32, -3312i32, L, M, S)).
+implements(colour.oklab, [REQ-RAS-013]).
+
+%% 8.5: squared distance in i32
+colour.d2(P: type:Lab, Q: type:Lab) -> i32 :-
+    DL = i32.sub(P.l, Q.l), DA = i32.sub(P.a, Q.a), DB = i32.sub(P.b, Q.b),
+    i32.add(i32.add(i32.mul(DL, DL), i32.mul(DA, DA)), i32.mul(DB, DB)).
+
+%% 8.5 step 3: ascending scan, skip t, replace only on a strict improvement (lowest index wins ties)
+colour.scan(Lut: array(type:Lab), Q: type:Lab, T: int, I: int, Best: type:Nearest) -> type:Nearest :-
+    ( int.ge(I, array.len(Lut)) -> Best
+    ; int.eq(I, T) -> colour.scan(Lut, Q, T, int.add(I, 1), Best)
+    ; D = colour.d2(Q, array.get(Lut, I)),
+      ( bool.or(bool.not(Best.found), i32.lt(D, Best.dist))
+        -> colour.scan(Lut, Q, T, int.add(I, 1), type:Nearest:mk(true, I, D))
+        ; colour.scan(Lut, Q, T, int.add(I, 1), Best) ) ).
+
+%% colour-modes.md 8.5 and palette.md qry:palette.nearest (the sprite/library target lookup is the caller's)
+qry:palette.nearest(Lut: type:PaletteLut, P: type:Rgba8, T: type:PaletteIndex)
+        -> std.result(type:PaletteIndex, std.err_code) :-
+    ( u8.lt(P.a, 128u8) -> std.result:ok(T)
+    ; B = colour.scan(Lut.lab, colour.oklab(P), u8.to_int(T.index), 0, type:Nearest:mk(false, 0, 0i32)),
+      ( B.found -> std.result:ok(type:PaletteIndex:mk(u8.of_int(B.index)))
+      ; std.result:err(err:raster.no_opaque_entry) ) ).
+implements(qry:palette.nearest, [REQ-RAS-022, REQ-RAS-013]).
+errors(qry:palette.nearest, [err:raster.no_opaque_entry, err:palette.library_not_found, err:sprite.not_found]).
+
+%% AC-RAS-013.3 (alpha threshold), the part that does not need the tables: a < 128 returns t.
+AC-RAS-013.3 :-
+    forall([A: u8, T: u8],
+        imp(u8.lt(A, 128u8),
+            obs_eq(qry:palette.nearest(type:PaletteLut:mk(array.empty), type:Rgba8:mk(1u8, 2u8, 3u8, A),
+                                       type:PaletteIndex:mk(T)),
+                   std.result:ok(type:PaletteIndex:mk(T))))).
+evidence(AC-RAS-013.3, decide(1000000)).
+
+refused(AC-RAS-013.1, needs_bigfloat,
+        "(a) equality of LIN16/CBRT15 with the generation rule in 50-digit arithmetic: the kernel has no pow, cbrt or arbitrary precision (WG-6582 covers f64 elementary functions only)").
+refused(AC-RAS-022.1, needs_generator, "10_000 random colours and palettes, compared with nearest_index").
+refused(AC-RAS-013.2, needs_generator, "100_000 random opaque colours and palettes").
+
+%% colour-modes.md 8.2 (the small numeric function): luminance, round half up
+colour.luma(R: u8, G: u8, B: u8) -> u8 :-
+    W = u32.add(u32.add(u32.mul(54u32, u8.to_u32(R)), u32.mul(183u32, u8.to_u32(G))),
+                u32.add(u32.mul(19u32, u8.to_u32(B)), 128u32)),
+    u32.to_u8(u32.shr(W, 8u32)).
+implements(colour.luma, [REQ-RAS-011]).
+
+AC-RAS-011.1 :-
+    and(forall([R: u8, G: u8, B: u8],
+            obs_eq(u8.to_int(colour.luma(R, G, B)),
+                   int.div(int.add(int.add(int.mul(54, u8.to_int(R)), int.mul(183, u8.to_int(G))),
+                                   int.add(int.mul(19, u8.to_int(B)), 128)), 256))),
+        and(u8.eq(colour.luma(255u8, 255u8, 255u8), 255u8),
+        and(u8.eq(colour.luma(0u8, 0u8, 0u8), 0u8),
+        and(u8.eq(colour.luma(255u8, 0u8, 0u8), 54u8),
+        and(u8.eq(colour.luma(0u8, 255u8, 0u8), 182u8),
+            u8.eq(colour.luma(0u8, 0u8, 255u8), 19u8)))))).
+evidence(AC-RAS-011.1, decide(20000000)).
+TEST-RAS-011 :- verifies(AC-RAS-011.1, AC-RAS-011.2).
+refused(AC-RAS-011.2, not_written, "Gray8 and its conversions are outside this slice").

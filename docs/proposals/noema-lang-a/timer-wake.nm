@@ -1,0 +1,49 @@
+% An effect: the wake step of finalisation. Spec: architecture/effects-jobs.md 1 (Effect, TimerRequest); transition.md 2.3 step 1 (finalise);
+% REQ-ARCH-126, AC-ARCH-126.1 (TEST-ARCH-135); ADR-0015 (effects are a closed command vocabulary).
+:- open eid.
+
+:- type timestamp ---> timestamp(i64).                                              % data-model/identity.md
+:- type timer_request ---> wake_at(timestamp) ; cancel.                             % effects-jobs.md 1
+% Variant order is part of the canonical encoding of an effect list: it is the constructor order.
+% The payload types belong to other areas and are not translated yet: typed holes, reached only by `lower`.
+:- type store_request ---> hole("PER, eidovra-store").
+:- type job_request ---> hole("ARCH 3").
+:- type job_id ---> hole("ARCH 3.3").
+:- type gpu_request ---> hole("REN, eidovra-render-core").
+:- type clipboard_request ---> hole("PLAT, platform-model").
+:- type file_write_request ---> hole("PLAT").
+:- type file_pick_request ---> hole("PLAT").
+:- type notification ---> hole("UI, eidovra-ui-model").
+:- type domain_event ---> hole("ARCH, domain-events.md").
+:- type external_target ---> hole("PLAT").
+:- type log_record ---> hole("ARCH, diagnostics.md").
+:- type effect --->
+      store(store_request) ; job(job_request) ; cancel_job(job_id) ; gpu(gpu_request)
+    ; clipboard(clipboard_request) ; write_files(file_write_request) ; pick_file(file_pick_request)
+    ; timer(timer_request) ; notify(notification) ; emit(domain_event)
+    ; open_external(external_target) ; log(log_record).
+
+:- type wake ---> wake(armed: option(timestamp), effects: array(effect)).
+
+% transition.md 2.3 step 1: when the earliest contribution differs from armed_wake, arm it and return the Timer effect
+:- pred finalise.wake(in option(timestamp), in option(timestamp), out wake) is det.
+finalise.wake(Earliest, Armed, wake(Armed, [])) :- Earliest = Armed.
+finalise.wake(some(E), _, wake(some(E), [timer(wake_at(E))])).
+finalise.wake(none, _, wake(none, [timer(cancel)])).
+
+% the gate sees commands (name and typed fields), never Effect values: one clause per host-executed variant
+:- pred effect.command(in effect, out option(gate.command)) is det.
+effect.command(timer(wake_at(timestamp(T))), some(gate.command("timer.wake_at", [gate.int(T as int)]))).
+effect.command(timer(cancel), some(gate.command("timer.cancel", []))).
+effect.command(_, hole("remaining variants: owners PER, ARCH, REN, PLAT, UI")).
+
+:- cmdschema host_commands: [ timer.wake_at(at: int), timer.cancel ].
+
+:- property 'AC-ARCH-126.1': forall(Seed: u64, wake_never_cancels_live(Seed)).
+:- pred wake_never_cancels_live(in u64) is semidet.
+wake_never_cancels_live(Seed) :- hole("WakeSource test double and the 10,000-sequence generator of TEST-ARCH-135").
+:- evidence 'AC-ARCH-126.1': bounded(seeds(0, 10000), 10000000).
+
+:- link(finalise.wake, implements, ['transition.md 2.3 step 1', 'REQ-ARCH-126', 'ADR-0149', 'ADR-0116']).
+:- link(finalise.wake, gated_by,   ['TEST-ARCH-135']).
+:- link(effect.command, implements, ['ADR-0015']).
