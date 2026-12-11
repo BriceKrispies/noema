@@ -13,7 +13,7 @@ target.  The checks (no argument; milliseconds, no sandbox):
 * **byte identity**: the C text of the fixture modules (`NoemaTests.TargetFixture`) has the SHA-256 recorded
   from the printer before the contract existed, and `Codegen.C.emit` of a module without refusals is that same
   text;
-* **table**: every construct id of the model (`Target.allModelIds`) is covered by the fixture module and is not
+* **table**: every construct id of the model C lists (`Target.allModelIds` without `Target.valueIds`) is covered by the fixture module and is not
   `unlisted` in C's table; a width or a name the table does not list is refused;
 * **named refusals**: a 128-bit integer, a 16-bit float, a call through a non-function type, a producer's
   refusal marker and a reserved name are each refused by construct id and place, and nothing is printed; the
@@ -85,10 +85,13 @@ def checks : IO Nat := do
   | .refused rs => bad := bad + (← report false "everything is printable" (String.intercalate "; " (rs.map Refusal.text)))
   -- table
   let used := idsOf everything
-  bad := bad + (← report (Target.allModelIds.all used.contains) "the fixture uses every construct id of the model"
-    (String.intercalate "," (Target.allModelIds.filter (!used.contains ·))))
-  bad := bad + (← report (Target.allModelIds.all fun i => (spec.why i).isNone) "no construct id of the model is unlisted or refused for C"
-    (String.intercalate "," (Target.allModelIds.filter fun i => (spec.why i).isSome)))
+  -- the value constructs (sums, arrays; WG-6501) are not C's: C refuses them as unlisted (`NoemaTests.RustTest`)
+  let cIds := Target.allModelIds.filter (!Target.valueIds.contains ·)
+  bad := bad + (← report (cIds.all used.contains) "the fixture uses every construct id of the model C lists"
+    (String.intercalate "," (cIds.filter (!used.contains ·))))
+  bad := bad + (← report (cIds.all fun i => (spec.why i).isNone) "no construct id of the model C lists is unlisted or refused for C"
+    (String.intercalate "," (cIds.filter fun i => (spec.why i).isSome)))
+  bad := bad + (← report (Target.valueIds.all fun i => (spec.why i).isSome) "C does not list the value constructs (sums, arrays)")
   bad := bad + (← report ((Codegen.C.check everything).isEmpty) "C prints the fixture with no refusal")
   bad := bad + (← report ((spec.why "ty.sint.48").isSome && (spec.why "ex.future").isSome)
     "a width or a construct the table does not list is refused")

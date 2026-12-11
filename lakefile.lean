@@ -171,6 +171,14 @@ lean_exe noematargettest where
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- The Rust target (WG-6501): table, named refusals, printer, pinned toolchain tree and flags; `--run` compiles
+the corpus and the trap modules with the pinned rustc in the sandbox and compares each run with the reference. -/
+lean_exe noemaruststarget where
+  exeName := "noema-rust-target-test"
+  root := `NoemaTests.RustTest
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
 /-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the
 sandboxed Lean proof checker and prints pass/fail per fixture. -/
 lean_exe noemaevidencetest where
