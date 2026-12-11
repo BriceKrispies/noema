@@ -1,0 +1,14 @@
+[
+ {
+  "capability": "Target contract (WG-6497, under WG-6288): codegen/Codegen/Target.lean defines a target as data (TargetSpec: supported-construct table with native, shim and refused entries matched by id or prefix pattern, unlisted ids refused; reserved identifiers; hash-pinned tool objects with tier appContainer, tree manifest key or container image, and the build steps that run them; required and forbidden flags; trusted foreign runtime; representation shapes; agreement hook) and a scan plus a printer over a program model (Target M); Target.emit checks first and prints only a program with no refusal; refusals are named by target, construct id and place. docs/design/target-contract.md is the design note, with the mapping notes for Rust (WG-6291), WGSL (WG-6580) and SPIR-V.",
+  "status": "implemented",
+  "modules": ["Codegen.Target", "Codegen.C", "NoemaTests.TargetTest", "NoemaTests.TargetFixture"],
+  "limitations": [
+   "Conformance is shown for the code model and C only. The output is Text: a binary target (SPIR-V) needs an Emission case for bytes.",
+   "The two direct callers of Codegen.C.unit (Backend.Lower.emitC, NynPlugin.emitC) still print without calling emit; the contract's check over the whole nyn valley module reports no refusal and the printed C is byte-identical, but the ingested definitions were not changed.",
+   "gcc is pinned as a binary with pinned children (tier appContainer), not as a toolchain tree.",
+   "Host operations are in the table only where the C backend declines them; the others are decided by the runtime's authority plan.",
+   "The shared agreement corpus and harness are WG-6498; the hook carries what the harness needs, and noema-cbackend-test reads its variants and limits from it."
+  ]
+ }
+]
