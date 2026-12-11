@@ -1,0 +1,170 @@
+:- scope(eid).
+
+%% editor/aseprite/structure/types.md sections 3 and 3.2, narrowed to what cmd:sprite.create touches.
+type:SpriteName :- mk(text: str).
+type:SpriteSize :- mk(width: u32, height: u32).
+type:PixelRatio :- mk(x: u8, y: u8).
+type:DocumentId :- mk(raw: u64).
+type:SpriteId :- mk(raw: u64).
+type:FrameId :- mk(raw: u64).
+type:LayerId :- mk(raw: u64).
+type:CelId :- mk(raw: u64).
+type:Frame :- mk(id: type:FrameId, duration_ms: u32).
+type:Layer :- mk(id: type:LayerId, name: str, background: std.option(type:Rgba8)).
+type:Cel :- mk(id: type:CelId, layer: type:LayerId, width: u32, height: u32, fill: type:Rgba8).
+type:Sprite :- mk(id: type:SpriteId, document: type:DocumentId, name: type:SpriteName,
+                  size: type:SpriteSize, colour_mode: type:ColorMode, pixel_ratio: type:PixelRatio,
+                  palette: type:Palette, frame: type:Frame, layer: type:Layer,
+                  cel: std.option(type:Cel)).
+type:SpriteReceipt :- mk(sprite: type:SpriteId, frame: type:FrameId, layer: type:LayerId).
+type:SpriteCreate :- mk(document: type:DocumentId, name: type:SpriteName, size: type:SpriteSize,
+                        colour_mode: type:ColorMode, pixel_ratio: type:PixelRatio,
+                        background: std.option(type:Rgba8)).
+
+%% contracts.md 3 and 4, narrowed: open documents, the id counter, the sprites.
+%% type:Effect is defined in the effects slice.
+type:AppState :- mk(documents: array(type:DocumentId), next_id: u64, sprites: array(type:Sprite)).
+type:Transition :- mk(state: type:AppState, effects: array(type:Effect), receipt: type:SpriteReceipt).
+type:CommandResult :- ok(transition: type:Transition) ; refused(code: std.err_code).
+
+%% editor/aseprite/structure/errors.md
+err:document.not_found.
+err:sprite.invalid_size.
+err:sprite.invalid_name.
+err:sprite.invalid_pixel_ratio.
+err:sprite.pixel_budget_exceeded.
+
+%% sprite.md and types.md section 3.2: 1..=65535 each side, area at most 16_777_216 (REQ-ASE-498).
+sprite.size_ok(Z: type:SpriteSize) -> bool :-
+    W = u32.to_int(Z.width), H = u32.to_int(Z.height),
+    bool.and(bool.and(int.le(1, W), int.le(W, 65535)),
+             bool.and(bool.and(int.le(1, H), int.le(H, 65535)),
+                      int.le(int.mul(W, H), 16777216))).
+implements(sprite.size_ok, [REQ-ASE-498]).
+
+%% types.md: 1..=128 bytes, no control character U+0000..U+001F or U+007F.
+sprite.name_ok(N: type:SpriteName) -> bool :-
+    L = str.byte_len(N.text),
+    bool.and(int.le(1, L), bool.and(int.le(L, 128), sprite.no_control(N.text, 0))).
+
+sprite.no_control(T: str, I: int) -> bool :-
+    ( int.ge(I, str.byte_len(T)) -> true
+    ; B = str.byte_at(T, I),
+      ( bool.or(u8.lt(B, 32u8), u8.eq(B, 127u8)) -> false ; sprite.no_control(T, int.add(I, 1)) ) ).
+
+sprite.ratio_ok(R: type:PixelRatio) -> bool :-
+    bool.and(u8.lt(0u8, R.x), u8.lt(0u8, R.y)).
+
+document.exists(S: type:AppState, D: type:DocumentId) -> bool :-
+    array.fold(S.documents, false, document.match(D)).
+document.match(D: type:DocumentId, Seen: bool, X: type:DocumentId) -> bool :-
+    bool.or(Seen, u64.eq(D.raw, X.raw)).
+
+command.refuse(E: std.err_code) -> type:CommandResult :- refused(E).
+
+%% sprite.md "Semantics": ids are drawn from the counter in the order sprite, frame, layer, cel;
+%% one 100 ms frame; a background layer with an opaque canvas-sized cel, or an empty "Layer 1".
+sprite.install(S: type:AppState, P: type:SpriteCreate) -> type:CommandResult :-
+    N = S.next_id,
+    Sid = type:SpriteId:mk(N),
+    Fid = type:FrameId:mk(u64.add(N, 1u64)),
+    Lid = type:LayerId:mk(u64.add(N, 2u64)),
+    Frame = type:Frame:mk(Fid, 100u32),
+    W = P.size.width, H = P.size.height,
+    ( some(C) = P.background ->
+        Cel = type:Cel:mk(type:CelId:mk(u64.add(N, 3u64)), Lid, W, H, C),
+        Spr = type:Sprite:mk(Sid, P.document, P.name, P.size, P.colour_mode, P.pixel_ratio,
+                             palette.default(P.colour_mode), Frame,
+                             type:Layer:mk(Lid, "Background", std.option:some(C)), std.option:some(Cel)),
+        sprite.commit(S, Spr, u64.add(N, 4u64), type:SpriteReceipt:mk(Sid, Fid, Lid))
+    ; none = P.background ->
+        Spr = type:Sprite:mk(Sid, P.document, P.name, P.size, P.colour_mode, P.pixel_ratio,
+                             palette.default(P.colour_mode), Frame,
+                             type:Layer:mk(Lid, "Layer 1", std.option:none), std.option:none),
+        sprite.commit(S, Spr, u64.add(N, 3u64), type:SpriteReceipt:mk(Sid, Fid, Lid)) ).
+
+sprite.commit(S: type:AppState, Spr: type:Sprite, Next: u64, R: type:SpriteReceipt) -> type:CommandResult :-
+    type:CommandResult:ok(type:Transition:mk(
+        type:AppState:mk(S.documents, Next, array.push(S.sprites, Spr)), array.empty, R)).
+
+%% The command: its Errors line is the check order. The order is not stated by the spec (clarification 1).
+cmd:sprite.create(S: type:AppState, P: type:SpriteCreate) -> type:CommandResult :-
+    ( bool.not(document.exists(S, P.document)) -> command.refuse(err:document.not_found)
+    ; bool.not(sprite.size_ok(P.size)) -> command.refuse(err:sprite.invalid_size)
+    ; bool.not(sprite.name_ok(P.name)) -> command.refuse(err:sprite.invalid_name)
+    ; bool.not(sprite.ratio_ok(P.pixel_ratio)) -> command.refuse(err:sprite.invalid_pixel_ratio)
+    ; sprite.install(S, P) ).
+implements(cmd:sprite.create, [REQ-ASE-400, REQ-ASE-401, REQ-ASE-404]).
+errors(cmd:sprite.create, [err:document.not_found, err:sprite.invalid_size, err:sprite.invalid_name,
+                           err:sprite.invalid_pixel_ratio, err:sprite.pixel_budget_exceeded]).
+undo(cmd:sprite.create, entry(1), "removes the sprite").
+surface(cmd:sprite.create, ui, ui:menu.file.new_sprite).
+surface(cmd:sprite.create, mcp, "sprite_create").
+surface(cmd:sprite.create, cli, "eidovra sprite create").
+refused(err:sprite.pixel_budget_exceeded, unreachable,
+        "a sprite holds at most one canvas-sized cel here (REQ-ASE-498): at most 16_777_216 pixels, under the 67_108_864 of REQ-ASE-499").
+
+%% INV-RAS-020, as a machine invariant over every reachable state (palette.md 12).
+app.palettes_valid(S: type:AppState) -> bool :-
+    array.fold(S.sprites, true, app.palette_ok).
+app.palette_ok(Seen: bool, X: type:Sprite) -> bool :-
+    bool.and(Seen, palette.length_ok(array.len(X.palette.entries))).
+palette.length_ok(N: int) -> bool :- bool.and(int.le(1, N), int.le(N, 256)).
+INV-RAS-020 :- invariant(eid.app, app.palettes_valid).
+
+%% ---- the gating tests, then the claims they verify ----
+%% Derived rule (section 7.3): REQ in Satisfies -> its ACs -> their TESTs; plus TESTs whose AC text names the id;
+%% plus REQ-ASE-497/498/499, which constrain the command but are missing from its Satisfies (clarification 2).
+gates(cmd:sprite.create, [TEST-ASE-401, TEST-ASE-402, TEST-ASE-403, TEST-ASE-406,
+                          TEST-ASE-497, TEST-ASE-498, TEST-ASE-499, TEST-RAS-028]).
+
+AC-ASE-498.1 :-
+    and(sprite.size_ok(type:SpriteSize:mk(65535u32, 256u32)),
+    and(sprite.size_ok(type:SpriteSize:mk(4096u32, 4096u32)),
+    and(bool.not(sprite.size_ok(type:SpriteSize:mk(65536u32, 1u32))),
+    and(bool.not(sprite.size_ok(type:SpriteSize:mk(4097u32, 4096u32))),
+    and(bool.not(sprite.size_ok(type:SpriteSize:mk(0u32, 1u32))),
+        bool.not(sprite.size_ok(type:SpriteSize:mk(1u32, 0u32)))))))).
+evidence(AC-ASE-498.1, decide(1000)).
+
+%% AC-ASE-498.2: 4096 x 4096 with a background creates; the cel is full canvas size.
+AC-ASE-498.2 :-
+    and(test.created(test.create(type:SpriteSize:mk(4096u32, 4096u32))),
+        obs_eq(test.cel_area(test.create(type:SpriteSize:mk(4096u32, 4096u32))), std.option:some(16777216))).
+evidence(AC-ASE-498.2, decide(100000)).
+
+test.state0 : type:AppState :-
+    type:AppState:mk(array.push(array.empty, type:DocumentId:mk(1u64)), 10u64, array.empty).
+
+test.create(Z: type:SpriteSize) -> type:CommandResult :-
+    cmd:sprite.create(test.state0,
+        type:SpriteCreate:mk(type:DocumentId:mk(1u64), type:SpriteName:mk("a"), Z, type:ColorMode:rgba,
+                             type:PixelRatio:mk(1u8, 1u8), std.option:some(type:Rgba8:mk(255u8, 0u8, 0u8, 255u8)))).
+
+test.created(R: type:CommandResult) -> bool :-
+    ( ok(_) = R -> true ; refused(_) = R -> false ).
+
+test.cel_area(R: type:CommandResult) -> std.option(int) :-
+    ( ok(T) = R ->
+        X = array.get(T.state.sprites, 0).cel,
+        ( some(C) = X -> std.option:some(int.mul(u32.to_int(C.width), u32.to_int(C.height)))
+        ; none = X -> std.option:none )
+    ; refused(_) = R -> std.option:none ).
+
+%% The other gating tests, with the ACs the spec lists under them (Verifies, copied by rule).
+TEST-ASE-401 :- verifies(AC-ASE-400.1).
+TEST-ASE-402 :- verifies(AC-ASE-400.2).
+TEST-ASE-403 :- verifies(AC-ASE-401.1).
+TEST-ASE-406 :- verifies(AC-ASE-404.1).
+TEST-ASE-497 :- verifies(AC-ASE-497.1, AC-ASE-497.2).
+TEST-ASE-498 :- verifies(AC-ASE-498.1, AC-ASE-498.2).
+TEST-ASE-499 :- verifies(AC-ASE-499.1).
+TEST-RAS-028 :- verifies(AC-RAS-020.4).    % its claim is in the palette slice
+%% No clause yet for AC-ASE-400.1, 400.2, 401.1, 404.1, 497.1, 497.2, 499.1: each is a named refusal.
+refused(AC-ASE-400.1, needs_codec, "encode/decode of a Sprite: no codec is specified at the type level (DATA serialization is bytes)").
+refused(AC-ASE-400.2, needs_generator, "100 generated states per command: a generator over AppState is not a kernel form").
+refused(AC-ASE-401.1, needs_generator, "500 random create-and-undo sequences: needs undo history and a seeded generator").
+refused(AC-ASE-404.1, needs_table, "every limit of part C: the limits are prose, not a table").
+refused(AC-ASE-497.1, needs_generator, "300 random creates and duplicates plus qry:sprite.validate").
+refused(AC-ASE-497.2, needs_commands, "one command of every part C class: only sprite.create is written in this slice").
+refused(AC-ASE-499.1, needs_generator, "random command sequences near the 67_108_864 pixel budget").
