@@ -11,6 +11,12 @@
  * exit, through atexit) it drains what is left and writes one `drop` record per ring that dropped.
  *
  * Span ids are (ring number << 40) | sequence, so they are unique across threads and stay below 2^53.
+ *
+ * WG-6711: a trace must survive a kill (a wall or memory limit ends the process with TerminateProcess, so neither
+ * the stop nor atexit runs).  The drain thread therefore flushes the file at least every TEL_FLUSH_MS, and writes the
+ * process gauges (working set, private bytes, CPU) at the same period, so a killed run keeps everything up to the last
+ * period and its memory and CPU figures.  Attributes (`a` records) attach a key and a string or number to the
+ * innermost open span of the thread (a file path, a node count).
  * Only the Windows build records anything; other platforms compile to a no-op.
  */
 #include <lean/lean.h>
@@ -26,6 +32,7 @@
 #endif
 #include <windows.h>
 #include <process.h>
+#include <psapi.h>
 #endif
 
 #define TEL_RING_CAP (1u << 16)   /* records per thread ring (48 bytes each) */
@@ -33,15 +40,16 @@
 #define TEL_MAX_NAMES 4096
 #define TEL_NAME_SLOTS 8192       /* power of two, twice the name capacity */
 #define TEL_STACK 256
+#define TEL_FLUSH_MS 100          /* the flush and memory-sampling period: the longest a drained record waits for the file */
 
-enum { TEL_BEGIN = 1, TEL_END = 2, TEL_COUNT = 3 };
+enum { TEL_BEGIN = 1, TEL_END = 2, TEL_COUNT = 3, TEL_ATTR_STR = 4, TEL_ATTR_NUM = 5 };
 
 typedef struct {
-  uint64_t id;      /* begin/end: span id */
+  uint64_t id;      /* begin/end/attribute: span id */
   uint64_t parent;  /* begin: parent span id (0 = root) */
   uint64_t t;       /* ns since start */
-  uint64_t value;   /* count: the amount */
-  uint32_t name;    /* begin/count: name id */
+  uint64_t value;   /* count: the amount; attribute: the number, or a malloc'd NUL-terminated string (owned by the record) */
+  uint32_t name;    /* begin/count: name id; attribute: key id */
   uint32_t tid;     /* OS thread id */
   uint32_t kind;
   uint32_t pad;
@@ -74,6 +82,7 @@ static char *g_names[TEL_MAX_NAMES];
 static size_t g_name_len[TEL_MAX_NAMES];
 static uint32_t g_slot[TEL_NAME_SLOTS];  /* 0 = empty; else a name id */
 static uint32_t g_nnames = 1;
+static char *g_run = NULL;          /* the run id shared by the processes of one run (`--telemetry-run=ID`) */
 
 #ifdef _WIN32
 static CRITICAL_SECTION g_lock;
@@ -90,9 +99,7 @@ static uint64_t now_ns(void) {
 }
 
 /* Id of a name, interning it on first use.  Id 0 is "<overflow>" (table full). */
-static uint32_t name_intern(b_lean_obj_arg s) {
-  const char *p = lean_string_cstr(s);
-  size_t n = lean_string_size(s) - 1;
+static uint32_t name_intern_c(const char *p, size_t n) {
   uint64_t h = 1469598103934665603ULL;
   for (size_t i = 0; i < n; i++) { h ^= (unsigned char)p[i]; h *= 1099511628211ULL; }
   uint32_t id = 0;
@@ -115,6 +122,8 @@ static uint32_t name_intern(b_lean_obj_arg s) {
   LeaveCriticalSection(&g_lock);
   return id;
 }
+
+static uint32_t name_intern(b_lean_obj_arg s) { return name_intern_c(lean_string_cstr(s), lean_string_size(s) - 1); }
 
 /* The calling thread's ring; allocated on its first record.  Never NULL. */
 static tel_ring *ring_get(void) {
@@ -139,10 +148,18 @@ static tel_ring *ring_get(void) {
 }
 
 static inline void emit(tel_ring *r, uint32_t kind, uint32_t name, uint64_t id, uint64_t parent, uint64_t value) {
-  if (!r->buf) { __atomic_fetch_add(&g_overflow, 1, __ATOMIC_RELAXED); return; }
+  if (!r->buf) {
+    __atomic_fetch_add(&g_overflow, 1, __ATOMIC_RELAXED);
+    if (kind == TEL_ATTR_STR) free((void *)(uintptr_t)value);
+    return;
+  }
   uint64_t h = r->head;
   uint64_t t = __atomic_load_n(&r->tail, __ATOMIC_ACQUIRE);
-  if (h - t >= TEL_RING_CAP) { __atomic_fetch_add(&r->dropped, 1, __ATOMIC_RELAXED); return; }
+  if (h - t >= TEL_RING_CAP) {
+    __atomic_fetch_add(&r->dropped, 1, __ATOMIC_RELAXED);
+    if (kind == TEL_ATTR_STR) free((void *)(uintptr_t)value);
+    return;
+  }
   tel_rec *x = &r->buf[h & (TEL_RING_CAP - 1)];
   x->id = id; x->parent = parent; x->value = value;
   x->name = name; x->tid = r->tid; x->kind = kind; x->pad = 0;
@@ -207,6 +224,21 @@ static void write_rec(const tel_rec *x) {
     ob_str(",\"t\":"); ob_u64(x->t);
     ob_str(",\"tid\":"); ob_u64(x->tid); ob_str("}\n");
     break;
+  case TEL_ATTR_STR: {
+    const char *v = (const char *)(uintptr_t)x->value;
+    ob_str("{\"k\":\"a\",\"id\":"); ob_u64(x->id);
+    ob_str(",\"n\":"); write_json_str(nm, nl);
+    ob_str(",\"s\":"); write_json_str(v ? v : "", v ? strlen(v) : 0);
+    ob_str(",\"tid\":"); ob_u64(x->tid); ob_str("}\n");
+    free((void *)v);
+    break;
+  }
+  case TEL_ATTR_NUM:
+    ob_str("{\"k\":\"a\",\"id\":"); ob_u64(x->id);
+    ob_str(",\"n\":"); write_json_str(nm, nl);
+    ob_str(",\"v\":"); ob_u64(x->value);
+    ob_str(",\"tid\":"); ob_u64(x->tid); ob_str("}\n");
+    break;
   default: break;
   }
 }
@@ -240,14 +272,58 @@ static void write_drops(void) {
   if (o) fprintf(g_file, "{\"k\":\"drop\",\"tid\":0,\"n\":%llu}\n", (unsigned long long)o);
 }
 
+static uint64_t ft_ns(FILETIME f) { return ((((uint64_t)f.dwHighDateTime) << 32) | f.dwLowDateTime) * 100ULL; }
+
+/* The process gauges (`g` records, the value at time t): working set, private bytes and CPU time (user + kernel).
+   With `final`, also the peaks.  Written by the drain thread every TEL_FLUSH_MS, so a killed process keeps them. */
+static void write_gauges(int final) {
+  PROCESS_MEMORY_COUNTERS_EX pm;
+  memset(&pm, 0, sizeof pm);
+  pm.cb = sizeof pm;
+  uint64_t t = now_ns();
+  char line[256];
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm, sizeof pm)) {
+    snprintf(line, sizeof line, "{\"k\":\"g\",\"n\":\"proc.ws_bytes\",\"v\":%llu,\"t\":%llu}\n"
+             "{\"k\":\"g\",\"n\":\"proc.private_bytes\",\"v\":%llu,\"t\":%llu}\n",
+             (unsigned long long)pm.WorkingSetSize, (unsigned long long)t, (unsigned long long)pm.PrivateUsage,
+             (unsigned long long)t);
+    ob_str(line);
+    if (final) {
+      snprintf(line, sizeof line, "{\"k\":\"g\",\"n\":\"proc.peak_ws_bytes\",\"v\":%llu,\"t\":%llu}\n"
+               "{\"k\":\"g\",\"n\":\"proc.peak_private_bytes\",\"v\":%llu,\"t\":%llu}\n",
+               (unsigned long long)pm.PeakWorkingSetSize, (unsigned long long)t,
+               (unsigned long long)pm.PeakPagefileUsage, (unsigned long long)t);
+      ob_str(line);
+    }
+  }
+  FILETIME c, e, k, u;
+  if (GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) {
+    snprintf(line, sizeof line, "{\"k\":\"g\",\"n\":\"proc.cpu_ns\",\"v\":%llu,\"t\":%llu}\n",
+             (unsigned long long)(ft_ns(k) + ft_ns(u)), (unsigned long long)t);
+    ob_str(line);
+  }
+  ob_flush();
+}
+
 static DWORD WINAPI drain_main(LPVOID arg) {
   (void)arg;
+  ULONGLONG last = GetTickCount64();
+  write_gauges(0);
+  fflush(g_file);
   for (;;) {
     int stop = __atomic_load_n(&g_stop, __ATOMIC_ACQUIRE);
     size_t n = drain_pass();
     if (stop && n == 0) break;
+    ULONGLONG now = GetTickCount64();
+    if (now - last >= TEL_FLUSH_MS) {
+      /* the periodic flush: what was drained reaches the file even if the process is killed next */
+      write_gauges(0);
+      fflush(g_file);
+      last = now;
+    }
     Sleep(n ? 1 : 5);
   }
+  write_gauges(1);
   write_drops();
   fflush(g_file);
   return 0;
@@ -296,8 +372,19 @@ LEAN_EXPORT lean_obj_res noema_tel_start(b_lean_obj_arg path) {
   QueryPerformanceCounter(&g_q0);
   g_file = f;
   g_names[0] = (char *)"<overflow>"; g_name_len[0] = 10;
-  fprintf(f, "{\"schema\":\"noema-telemetry\",\"version\":1,\"unit\":\"ns\",\"clock\":\"QueryPerformanceCounter\",\"pid\":%lu}\n",
-          (unsigned long)GetCurrentProcessId());
+  /* epoch_ns: the wall clock (Unix ns) at t = 0, so traces of several processes of one run share a timeline */
+  FILETIME wall;
+  GetSystemTimePreciseAsFileTime(&wall);
+  unsigned long long epoch = (unsigned long long)(ft_ns(wall) - 11644473600000000000ULL);
+  fprintf(f, "{\"schema\":\"noema-telemetry\",\"version\":1,\"unit\":\"ns\",\"clock\":\"QueryPerformanceCounter\",\"pid\":%lu,\"epoch_ns\":%llu",
+          (unsigned long)GetCurrentProcessId(), epoch);
+  if (g_run) {
+    g_olen = 0;
+    ob_str(",\"run\":"); write_json_str(g_run, strlen(g_run));
+    fwrite(g_obuf, 1, g_olen, f); g_olen = 0;
+  }
+  fputs("}\n", f);
+  fflush(f);
   g_stop = 0;
   g_thread = CreateThread(NULL, 0, drain_main, NULL, 0, NULL);
   if (!g_thread) { fclose(f); g_file = NULL; return lean_io_result_mk_ok(lean_box(0)); }
@@ -351,6 +438,115 @@ LEAN_EXPORT lean_obj_res noema_tel_end(uint64_t id) {
   (void)id;
 #endif
   return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* The process memory now: 0 working set, 1 private bytes (commit), 2 peak working set, 3 peak private bytes; 0 when
+   off or not on Windows.  Used for the memory of a stage at its begin and end (`Telemetry.stage`). */
+LEAN_EXPORT uint64_t noema_tel_mem(uint8_t which) {
+#ifdef _WIN32
+  if (!__atomic_load_n(&g_on, __ATOMIC_RELAXED)) return 0;
+  PROCESS_MEMORY_COUNTERS_EX pm;
+  memset(&pm, 0, sizeof pm);
+  pm.cb = sizeof pm;
+  if (!K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&pm, sizeof pm)) return 0;
+  switch (which) {
+  case 0: return pm.WorkingSetSize;
+  case 1: return pm.PrivateUsage;
+  case 2: return pm.PeakWorkingSetSize;
+  default: return pm.PeakPagefileUsage;
+  }
+#else
+  (void)which;
+  return 0;
+#endif
+}
+
+/* Sets the run id written in the header (`--telemetry-run=ID`); before start only. */
+LEAN_EXPORT lean_obj_res noema_tel_set_run(b_lean_obj_arg id) {
+#ifdef _WIN32
+  if (g_state == 0) {
+    size_t n = lean_string_size(id) - 1;
+    char *c = (char *)malloc(n + 1);
+    if (c) { memcpy(c, lean_string_cstr(id), n); c[n] = 0; free(g_run); g_run = c; }
+  }
+#else
+  (void)id;
+#endif
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* Attaches KEY = VALUE (a string) to the innermost open span of this thread. */
+LEAN_EXPORT lean_obj_res noema_tel_attr(b_lean_obj_arg key, b_lean_obj_arg value) {
+#ifdef _WIN32
+  if (__atomic_load_n(&g_on, __ATOMIC_RELAXED) && t_depth) {
+    tel_ring *r = ring_get();
+    size_t n = lean_string_size(value) - 1;
+    char *c = (char *)malloc(n + 1);
+    if (c) {
+      memcpy(c, lean_string_cstr(value), n); c[n] = 0;
+      emit(r, TEL_ATTR_STR, name_intern(key), t_stack[(t_depth - 1) % TEL_STACK], 0, (uint64_t)(uintptr_t)c);
+    }
+  }
+#else
+  (void)key; (void)value;
+#endif
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* Attaches KEY = N (a number) to the innermost open span of this thread. */
+LEAN_EXPORT lean_obj_res noema_tel_attr_num(b_lean_obj_arg key, uint64_t n) {
+#ifdef _WIN32
+  if (__atomic_load_n(&g_on, __ATOMIC_RELAXED) && t_depth) {
+    tel_ring *r = ring_get();
+    emit(r, TEL_ATTR_NUM, name_intern(key), t_stack[(t_depth - 1) % TEL_STACK], 0, n);
+  }
+#else
+  (void)key; (void)n;
+#endif
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* The C side (WG-6711): spans and numeric attributes for C code linked into the same executable (the sandbox launcher's
+   phases).  The same records as the Lean calls; 0 / nothing when telemetry is off. */
+uint64_t noema_tel_cbegin(const char *name) {
+  uint64_t id = 0;
+#ifdef _WIN32
+  if (__atomic_load_n(&g_on, __ATOMIC_RELAXED)) {
+    tel_ring *r = ring_get();
+    uint32_t nid = name_intern_c(name, strlen(name));
+    uint32_t d = t_depth;
+    uint64_t parent = d ? t_stack[(d - 1) % TEL_STACK] : 0;
+    id = r->buf ? (((uint64_t)r->idx << 40) | (++r->seq)) : 0;
+    t_stack[d % TEL_STACK] = id;
+    t_depth = d + 1;
+    emit(r, TEL_BEGIN, nid, id, parent, 0);
+  }
+#else
+  (void)name;
+#endif
+  return id;
+}
+
+void noema_tel_cend(uint64_t id) {
+#ifdef _WIN32
+  if (__atomic_load_n(&g_on, __ATOMIC_RELAXED)) {
+    if (t_depth) t_depth--;
+    if (id && t_ring) emit(t_ring, TEL_END, 0, id, 0, 0);
+  }
+#else
+  (void)id;
+#endif
+}
+
+void noema_tel_cattr_num(const char *key, uint64_t n) {
+#ifdef _WIN32
+  if (__atomic_load_n(&g_on, __ATOMIC_RELAXED) && t_depth) {
+    tel_ring *r = ring_get();
+    emit(r, TEL_ATTR_NUM, name_intern_c(key, strlen(key)), t_stack[(t_depth - 1) % TEL_STACK], 0, n);
+  }
+#else
+  (void)key; (void)n;
+#endif
 }
 
 /* Adds N to the counter NAME (a point event with an amount). */

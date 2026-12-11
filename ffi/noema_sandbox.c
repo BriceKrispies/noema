@@ -13,6 +13,11 @@
 #include <string.h>
 #include <stdlib.h>
 
+/* telemetry of the launch phases (WG-6711, ffi/noema_telemetry.c): no-ops when telemetry is off */
+uint64_t noema_tel_cbegin(const char *name);
+void noema_tel_cend(uint64_t id);
+void noema_tel_cattr_num(const char *key, uint64_t n);
+
 static lean_obj_res io_err(const char *msg) {
   return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
 }
@@ -476,14 +481,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   }
 
   /* --- AppContainer profile, no capabilities --- */
-  sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+  { uint64_t ts = noema_tel_cbegin("sandbox.sweep");
+    sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+    noema_tel_cend(ts); }
   if (lean_string_size(pname) > 1) { /* the caller's name: its SID is the one noema_sandbox_profile_sid reported */
     WCHAR *wp = to_wide(lean_string_cstr(pname));
     if (!wp) { fail("profile name is not valid UTF-8"); goto done; }
     wcsncpy(profile, wp, 95); profile[95] = 0; free(wp); }
   else { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
     swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart); }
-  { HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+  { uint64_t ts = noema_tel_cbegin("sandbox.profile");
+    HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    noema_tel_cend(ts);
     if (FAILED(hr) || !acsid) { failc("AppContainer profile (a caller's profile name must not be in use)", (DWORD)hr); goto done; }
     profile_made = 1; }
   sc.AppContainerSid = acsid; sc.Capabilities = NULL; sc.CapabilityCount = 0;
@@ -493,6 +502,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     sc.Capabilities = &capattr; sc.CapabilityCount = 1; }
 
   /* --- staging directory with a private copy of the executable --- */
+  uint64_t tstage = noema_tel_cbegin("sandbox.stage");
   { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n == 0 || n > MAX_PATH - 64) { fail("temp path"); goto done; }
     WCHAR d[MAX_PATH + 64];
@@ -559,6 +569,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       if (!okc) goto done;
     } }
 
+  noema_tel_cend(tstage);
   /* --- private temp directory (GetTempPath in an AppContainer is LOCALAPPDATA\Packages\<profile>\AC\Temp) --- */
   if (want_temp) {
     const WCHAR *parts[4] = { L"Packages", profile, L"AC", L"Temp" };
@@ -595,12 +606,18 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   }
 
   /* --- directory grants --- */
+  uint64_t tgrant = noema_tel_cbegin("sandbox.grant");
+  noema_tel_cattr_num("dirs", ng);
   for (size_t i = 0; i < ng; i++) {
     if (!journal_add(jpath, L'G', gpaths[i])) { fail("write journal"); goto done; }
     gdone[i] = 1; /* mark first so a partial failure still revokes */
-    if (!acl_edit(gpaths[i], acsid, gmask[i], 1)) goto done;
+    uint64_t tg = noema_tel_cbegin("sandbox.grant.dir");
+    int okg = acl_edit(gpaths[i], acsid, gmask[i], 1);
+    noema_tel_cend(tg);
+    if (!okg) goto done;
     if (gtrav[i] && !acl_traverse_dirs(gpaths[i], acsid)) goto done;
   }
+  noema_tel_cend(tgrant);
 
   /* --- pipes (parent ends non-inheritable) --- */
   { SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
@@ -695,11 +712,13 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   if (ResumeThread(thr) == (DWORD)-1) { fail("resume"); goto done; }
   resumed = 1;
 
-  { DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
+  { uint64_t tc = noema_tel_cbegin("sandbox.child");
+    DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
     if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
     GetExitCodeProcess(proc, &exitcode);
     TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
-    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000); }
+    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000);
+    noema_tel_cend(tc); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
       if (code == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT || code == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT) mem_hit = 1;
@@ -754,6 +773,7 @@ done:
   if (attrs) { DeleteProcThreadAttributeList(attrs); free(attrs); }
   /* revoke ACEs, remove staging */
   { const char *cleanup_err = NULL;
+    uint64_t tr = noema_tel_cbegin("sandbox.cleanup");
     for (size_t i = 0; i < ng; i++) {
       if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
       free(gpaths[i]);
@@ -764,7 +784,8 @@ done:
     if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); }
     if (!cleanup_err) { /* nothing left to finish: the profile and the journal go */
       if (profile_made) DeleteAppContainerProfile(profile);
-      if (journaled) DeleteFileW(jpath); } }
+      if (journaled) DeleteFileW(jpath); }
+    noema_tel_cend(tr); }
   if (acsid) FreeSid(acsid);
   free(capsid);
   if (in_place) free(wstaged); /* otherwise it is one of sfiles, freed above */

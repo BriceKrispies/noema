@@ -1,0 +1,238 @@
+# Profile: Noema ingesting Angular, every stage traced (WG-6711)
+
+What this is: one traced run of the whole TypeScript ingest (`scripts/ts-ingest.sh`) over the Angular framework's
+`packages/` project, with a five-minute wall budget (the owner's limit for this task), every process under the sandbox
+launcher with an 8 GB memory cap. The raw traces are in `out/wg6711-angular/telemetry/` (14 files, one run id
+`ts-ingest-20261211T165759-14240`), the merged profile in `out/wg6711-angular/profile.txt`
+(`noema telemetry profile out/wg6711-angular/telemetry`), and the stage outcomes in `out/wg6711-angular/stages.tsv`.
+
+Machine: Intel i7-8700K (6 cores, 12 threads), 16 GB, Windows 10; one heavy process at a time.
+
+## Input
+
+- Angular `v22.3.3` (latest stable tag on 2026-12-11), commit `82eacbd7a99dd4e93d9716ed21fceb4278b9eadd`, cloned
+  with `--depth 1` into `ext/angular` (gitignored, `/ext/`). No install script or package install was run.
+- The whole repository: 11,749 tracked files; 6,464 `.ts`/`.tsx` files with 1,163,067 lines.
+- Project ingested: `packages/` with `packages/tsconfig.json`, the framework itself (core, common, compiler,
+  compiler-cli, forms, router, platform-*, animations, service-worker, upgrade, zone.js, ...). The other top-level
+  trees (`adev` docs site, `devtools`, `modules` benchmarks, `integration` tests) are applications built on it.
+  `packages/` holds 7,127 tracked files (46.4 MB): 4,723 `.ts` files with 999,390 lines, 913 `.md`, 805 `.js`,
+  341 `.bazel`, 169 `.json`, 79 `.rs`.
+- The whole of `packages/` is one TypeScript program (3,092 source files once resolved), checked in one process.
+
+## Outcome by stage
+
+All reachable stages finished in 96 s of the 300 s budget. Two stages refuse by name, and the stages that need
+their outputs then fail at once, so the sample covers every stage that can run on Angular as it is.
+
+| stage | program | result | wall (job) | CPU (user+kernel) | job peak memory | reached |
+|---|---|---|---|---|---|---|
+| files, kinds | git, 15 x `nsyn-export kinds` | ok | 5.8 s (kinds) | | | |
+| bundle (layer-1 parse) | `nsyn-export bundle` | ok | 13.8 s | 11.7 s | 195 MiB | 6,733 of 6,733 claimed files (394 unclaimed: `.bazel`, images, ...) |
+| export (checker) | node + `tsexport.cjs` | **refused**: `checker reports 70764 error(s)` | 33.8 s | 46.7 s | 1.6 GiB | the whole program parsed and checked (3,092 files); no export written |
+| commit (layer 1 to store) | `noema-syntax commit` | **rejected** at its 27th batch: `transaction rejected: unauthorizedChange` on an `equiv:syn.region:...` obligation | 19.2 s | 16.1 s | 797 MiB | 640 of 7,127 files (9.0%; 8.1 of 46.4 MB of source, 17.4%) |
+| census | `noema-ts census` | no export to read | 1.1 s | | 21 MiB | 0 |
+| js-census (layer-3 translation) | `noema-ts js-census` | no export to read | 1.0 s | | 21 MiB | 0 |
+| l2 (ts-checked constructs) | `noema-ts query-l2` | no export to read (after loading the partial store) | 4.9 s | 4.8 s | 1000 MiB | store of 640 files loaded |
+
+No stage hit the memory cap or its wall limit. The trace of every process is complete (no truncated spans, nothing
+dropped); the kill path was checked separately (below).
+
+### Why the export refuses (missing inputs, not a Noema fault)
+
+`tsexport.cjs` refuses a program the checker reports errors for (a file with errors is not an export of a program
+that builds). Angular's `packages/` cannot type-check without its npm dependencies, which were not installed (task
+rule: no package installs without the owner). The counters name what is missing:
+
+| error | count | meaning |
+|---|---|---|
+| TS2304 | 38,690 | cannot find name (test globals and Node globals) |
+| TS2593 | 22,754 | cannot find `describe`/`it`/`expect`: no test-runner types (`@types/jasmine`) |
+| TS2339 | 4,310 | property does not exist (types of the missing packages) |
+| TS2307 | 1,094 | cannot find module, by module: `typescript` 441, `rxjs` 197, `rxjs/operators` 90, `path` 63, `node:fs/promises` 27, `fs` 25, `@babel/core` 23, `assert` 14, `vscode-languageserver` 14, `node:path` 13, `node:fs` 11, `selenium-webdriver` 10, `zone.js` 8, `semver` 7, `magic-string` 6, `yargs` 5, `tinyglobby` 4, `source-map` 3, ... |
+| TS2688 | 27 | `Cannot find type definition file for 'angular'` (`compilerOptions.types: ["angular"]`) |
+
+So the export needs at least `typescript`, `rxjs`, `@types/node`, `@types/jasmine`, `@babel/*`, the `vscode-*`
+language-server packages, `selenium-webdriver`, `semver`, `magic-string`, `yargs`, `tinyglobby`, `source-map` and
+the `angular` type library (Angular's `package.json` pins them). Installing them needs the owner's decision.
+
+### Why the store commit is rejected (a design flaw)
+
+`Noema/Layer1/Regions.lean:23` names a region object by the content of its child blob (`regionId rb.child`) but
+stores, as its value, the child tree with the host file's source id (`fileOfTree ct src ""`). Two files that contain
+the same embedded region (the same code block in two Markdown files, for example) produce the same object id with
+different values; the second put is a change of an existing object, and the commit is rejected (`unauthorizedChange`).
+The rejected batch holds the `compiler-cli/preprocessor/test/golden/*/source.md` and `golden.md` files; the exact pair
+of files was not traced. The object's id is content addressed and its value is not. Filed as a follow-up (below).
+
+## Where the time goes (all processes, 96 s run)
+
+| where | wall | share of the job time | notes |
+|---|---|---|---|
+| sandbox launches: ACL grant and revoke on the codebase root | 14.4 s (7.1 s grant, 7.2 s cleanup, 6 launches) | 18% of the 81 s of jobs | up to 1.9 s per grant of `ext/angular` |
+| node: TypeScript checker, per file (`ts.check.file`) | 22.5 s | 73% of node's 30.9 s | p50 2.1 ms, p90 16 ms, p99 94 ms, max 495 ms per file |
+| node: `createProgram` (`ts.program`, read, parse, resolve) | 5.7 s | 19% of node | |
+| node: `getTypeChecker` | 1.3 s | | |
+| nsyn: tree-sitter parse + encode (`nsyn.parse`) | 11.0 s | 94% of the exporter's 11.8 s | single thread; reading is 0.08 ms per file |
+| commit: `syntax.classify` | 5.4 s | 33% of the commit's 16.2 s | p50 2.3 ms, max 370 ms per file |
+| commit: `rpc.pure txn.commit` (the pure commit: checking, encoding, hashing) | 2.8 s | 17% | grows with the request size, p50 60 ms, max 393 ms |
+| commit: `syntax.regions` | 2.3 s | 14% | |
+| commit: `syntax.batch.reused` (content ids of the batch's objects) | 1.4 s | 9% | |
+| commit: `syntax.batch.encode` (objects to JSON) | 1.2 s | 7% | |
+| commit: `store.persist.delta` (canonical rows and hashes again) | 1.1 s | 7% | |
+| commit: `store.load` + `rpc.parse` + `store.persist.objects` | 0.3 + 0.3 + 0.3 s | | |
+| l2: `store.load` of the 640-file store | 3.1 s | 63% of the l2 process | |
+| kinds: 15 sandbox launches for the kind tables | 5.8 s | | about 0.4 s per launch, mostly the sandbox |
+
+Top spans by self time (from `profile.txt`; `stage.*` are the driver's stage spans and `sandbox.child` is the
+launched program's wall seen from the launcher, so they overlap the programs' own spans):
+
+| span | calls | self ms | mean ms | max ms |
+|---|---|---|---|---|
+| `ts.check.file` | 3,092 | 22,530 | 7.3 | 495.1 |
+| `nsyn.parse` | 6,733 | 10,990 | 1.6 | 121.6 |
+| `sandbox.cleanup` | 6 | 7,248 | 1,208.0 | 1,881.0 |
+| `sandbox.grant.dir` | 17 | 7,129 | 419.4 | 1,874.4 |
+| `ts.program` | 1 | 5,721 | 5,721.4 | 5,721.4 |
+| `syntax.classify` | 640 | 5,395 | 8.4 | 369.6 |
+| `store.load` | 2 | 3,074 | 1,536.9 | 3,072.7 |
+| `rpc.pure txn.commit` | 27 | 2,829 | 104.8 | 392.7 |
+| `syntax.regions` | 580 | 2,343 | 4.0 | 146.5 |
+| `syntax.batch.reused` | 27 | 1,396 | 51.7 | 200.4 |
+| `ts.checker` | 1 | 1,336 | 1,336.1 | 1,336.1 |
+| `syntax.batch.encode` | 27 | 1,169 | 43.3 | 192.8 |
+| `store.persist.delta` | 27 | 1,134 | 42.0 | 166.2 |
+| `sandbox.launch` (own work) | 6 | 1,075 | 179.2 | |
+| `ts.l2.files` | 1 | 927 | 927.5 | 927.5 |
+| `ts.diagnostics` | 1 | 823 | 823.0 | 823.0 |
+| `syntax.file` (own work: read, source id) | 640 | 703 | 1.1 | |
+
+### Per file and per byte
+
+| span | p50 | p90 | p99 | max | per KiB p50 / p90 / p99 |
+|---|---|---|---|---|---|
+| `ts.check.file` (3,092 files) | 2.1 ms | 16.1 ms | 94.1 ms | 495.1 ms | 0.55 / 1.20 / 3.83 ms |
+| `nsyn.file` (6,733 files) | 0.54 ms | 4.0 ms | 19.6 ms | 122.2 ms | 0.29 / 0.94 / 1.95 ms |
+| `syntax.file` (640 files) | 3.7 ms | 29.6 ms | 148.3 ms | 530.2 ms | 1.15 / 2.12 / 3.80 ms |
+| `syntax.batch` (27 batches of 50 objects) | 147 ms | 703 ms | 1,058 ms | 1,058 ms | |
+
+Slowest files: checker `forms/test/reactive_integration_spec.ts` 495 ms, `forms/signals/test/web/form_field.spec.ts`
+396 ms, `core/test/acceptance/di_spec.ts` 237 ms, `platform-server/test/full_app_hydration_spec.ts` 208 ms; parse
+`compiler-cli/test/compliance/test_cases/r3_view_compiler_i18n/many_i18n_attributes.js` (530 KB) 122 ms,
+`common/locales/closure-locale.ts` 88 ms; layer-1 commit `common/locales/closure-locale.ts` 530 ms (classify 370 ms),
+`compiler-cli/preprocessor/ng-analyze/src/compiler/tests.rs` 295 ms.
+
+The per-node distribution of the translation (`js.translate.construct`, `js.settle.row`) and of the export's node walk
+(`ts.export.file` with `nodes`) are recorded by the instrumentation but have no Angular data: those stages need the
+export. On `corpus/web` (the instrumentation check, `out/wg6711-smoke-web/profile.txt`) they are: `ts.export.file`
+p50 3.4 ms per file, `js.settle.row` p50 0.17 ms, p90 4.2 ms per row.
+
+## Memory
+
+| process | peak private / working set | how it grows |
+|---|---|---|
+| nsyn-export | 189 MiB | the whole bundle is built in one `Vec`, then copied into a second one to rewrite the header (`plugins/syntax/exporter/src/main.rs:1049-1054`): twice the 69 MB bundle at the end |
+| node | 1.6 GiB working set (job peak 1.6 GiB) | rises steadily through the check (75 MiB at start, 828 MiB after `createProgram`, 1.0 GiB at 9 s, 1.6 GiB at 31 s): the checker's caches over 3,092 files |
+| noema-syntax commit | 790 MiB private at its last batch | 134 MiB after the first batch, +25.8 MiB per batch of 50 objects (about 1.07 MiB per file, 85 bytes retained per source byte); retained, never freed between batches |
+| noema-ts query-l2 | 994 MiB | `store.open` of the 640-file store takes 801 MiB (`ts.l2.store.open`: begin 15 MiB, end 816 MiB); `loadFiles` adds 172 MiB |
+| launcher | 10 MiB | |
+
+What retains it: the whole store is held in memory. `openServer` (`NoemaShell/Shell.lean:47-54`) builds the full
+pure store (`lz.toStore`: every revision's snapshot and every object) before the first request, and each batch's
+`txn.commit` adds a revision whose objects stay in the `Server` value. The commit tool's memory is therefore the store
+built so far, and a reader of the store (`query-l2`) pays the whole store up front.
+
+Would the 8 GB cap be hit on the whole framework? Estimates, labelled as such, scaling the measured growth by source
+bytes (the commit reached 17.4% of the bytes):
+
+| stage | estimate for all of `packages/` | basis |
+|---|---|---|
+| layer-1 commit | about 4 GB private (85 bytes per source byte x 46.4 MB, plus 100 MiB) | linear in bytes; under the cap |
+| any later reader of the store (`query-l2`, `noema-ts`, `noema` sessions) | about 4.6 GB just to open the store (801 MiB x 46.4/8.1), plus the export and the analysis | linear; close to the cap once the export is decoded beside it |
+| node export (checker plus the node walk, once the dependencies are present) | about 2.5 to 4 GB (1.6 GiB after the check, plus the type strings and the TSX1 lines held in memory before the write) | the walk calls `typeToString` on every expression; not measured on Angular |
+| `noema-ts census`/`js-census` decoding the export | unknown; the TSX1 export of `corpus/web` (31 files, 7,054 nodes) is 650 KB, and the decode holds every node, type and symbol record as Lean lists | not measured; most likely place for the cap to be reached |
+
+## Coverage of the five minutes, and throughput (estimates)
+
+| stage | reached in the sample | measured rate | estimate for the whole of `packages/` |
+|---|---|---|---|
+| layer-1 parse | 100% (6,733 files) | 570 files/s, 3.9 MB/s of source | 11.8 s (measured) |
+| checker (node) | 100% of the check; the export walk not run | 137 files/s checked | export walk about 15 s more (on `corpus/web` the walk took 0.65 of the check time) |
+| layer-1 commit | 9.0% of files, 17.4% of bytes | 40 files/s, 0.50 MB/s | about 95 s if linear in bytes; the per-batch time follows the request size (147 ms p50, up to 1,058 ms for an 8.9 MB request), with no growth in the number of files stored so far over this range |
+| census, translation, l2 | 0% | | not estimable without the export |
+
+## Hotspots, with the code responsible
+
+1. **ACL grant and revoke on the codebase root, every launch.** `codegen/runtime/noema_appc.c:146-161`
+   (`nappc_acl_edit_unlocked`): the AppContainer's read grant is an inheritable ACE set on the root with
+   `SetNamedSecurityInfoW`, which makes Windows propagate it to every file and directory below (O(files) per grant),
+   and the same again to revoke it. 14.4 s of the run (18% of job time), up to 1.9 s per grant of `ext/angular`; it
+   repeats for every stage that reads the codebase, and the stage's wall limit does not include it. Why slow: I/O,
+   repeated work (the same tree re-ACL'd by every launch).
+2. **TypeScript checker over test files.** `plugins/typescript/export/tsexport.cjs:58-70` (the check) on the program of
+   `packages/tsconfig.json`: 22.5 s, dominated by `*_spec.ts` files (the slowest ten are all tests). Not Noema's code:
+   the export checks the whole program the tsconfig names. Why slow: the work itself (type checking); the remedy is a
+   question of what program is ingested (the tsconfig's choice), recorded as a follow-up rather than a fix.
+3. **Layer-1 exporter is single-threaded.** `plugins/syntax/exporter/src/main.rs:1020-1046`: 6,733 files parsed one
+   after another (11.0 s CPU on 1 of 12 threads); files are independent. Why slow: sequential loop over independent
+   work (the hardware-congruency law).
+4. **The same tree decoded three times per file.** `Noema/Layer1/Ingest.lean:27` (`untrusted`), `:59` (`classify`) and
+   `plugins/syntax/SyntaxMain.lean:221` (regions) each `decode` the file's blob; `untrusted` also prints the tree to
+   compare it with the bytes. `syntax.classify` + `syntax.regions` are 7.7 s of the commit's 16.2 s. Why slow:
+   repeated work.
+5. **Each object is encoded and hashed three times and goes through JSON text.** `plugins/syntax/SyntaxMain.lean:238`
+   (`existingId`/`Hash.contentIdOf` for the reuse count), `:242` (`encObject` to JSON, then the request rendered as
+   text, 8.9 MB for one batch), `NoemaShell/Rpc.lean:57` (`rpc.parse` parses it back), the pure commit hashes and
+   encodes again, and `NoemaShell/Store.lean` `rowsForCommit` (`store.persist.delta`) encodes and hashes again for the
+   rows. 1.4 + 1.2 + 0.3 + 1.1 s plus part of `rpc.pure` 2.8 s. Why slow: repeated work and serialisation of an
+   in-process call.
+6. **The whole store is held in memory and loaded whole.** `NoemaShell/Shell.lean:47-54` (`openServer`:
+   `lz.toStore`), used by `noema-syntax commit` and `noema-ts query-l2`: 801 MiB and 3.1 s to open a 640-file store;
+   the commit retains about 1.07 MiB per file. Why slow and large: allocation and retention of every revision's
+   snapshot and object; it scales with the store, not with the work asked.
+7. **Region objects are content-addressed by id but not by value** (correctness, blocks the ingest).
+   `Noema/Layer1/Regions.lean:23`: the second file with an identical embedded region is rejected.
+8. **The pure commit's cost follows the request size.** `rpc.pure txn.commit` 2.8 s over 27 batches, up to 393 ms for
+   an 8.9 MB batch: the batch size is a count of objects (`--batch 50`), not of bytes, so a batch of large trees costs
+   20 times one of small files (`plugins/syntax/SyntaxMain.lean:188`). Why slow: per-request checking and encoding over
+   large values in one transaction; no measurement inside the pure handler (see limitations).
+9. **`query-l2` builds its file list with a quadratic append.** `plugins/typescript/TypeScriptMain.lean:136`
+   (`out := out ++ [...]` over every stored file), `ts.l2.files` 0.93 s for a 640-file store; quadratic in the number
+   of TypeScript files (4,723 for Angular). Why slow: list append in a loop.
+10. **Node holds the whole export in memory before writing.** `plugins/typescript/export/tsexport.cjs:102-244`:
+    `typeLines`, `symLines`, `nodeLines` and `lines` keep every line until the end; with the checker's 1.6 GiB this
+    is the export's memory risk for Angular. Why: allocation (not measured on Angular, the export refused first).
+
+Not reached on Angular, visible in the code and worth measuring once the export exists: the translation's
+whole-program passes in `plugins/typescript/TypeScriptPlugin/JsCensus.lean` (`constsOf` filters `moduleConsts` per file
+and appends with `acc.1 ++ [...]`; `reachMap` computes `reachFiles` for every file; `missingDefsOf` keeps `seen` as a
+list; `extraOf` searches rows with `rs.find?` per class member). The probe records each of these phases.
+
+## Refusals
+
+- Layer-1 parse refusals (kept as exact bytes, named): 646 files, by grammar: markdown 508, javascript 103,
+  typescript 29, json 6 (`nsyn.refusal parse-error <grammar>`; the list is `out/wg6711-angular/refusals.tsv`).
+- Checker: the export refused with 70,764 errors (above).
+- Layer-1 store commit: rejected, `unauthorizedChange` on `equiv:syn.region:2e116767...` (above).
+- Layer-3 translation refusals by name: none recorded (the stage needs the export).
+
+## The instrumentation (what was added)
+
+Every program of the ingest records spans when `--telemetry=PATH` is given, with `--telemetry-run=ID` naming the run;
+the driver passes both to every launch (`scripts/ts-ingest.sh`), and the sandbox launcher records its own phases and
+the job's figures. Details, span names and the new record kinds (attributes, gauges) are in `docs/telemetry.md`.
+
+- The trace survives a kill: tested by killing `noema-syntax commit` at a 7 s wall limit
+  (`out/wg6711-killtest/`): 5,635 records written, the last gauges 100 ms before the kill, 4 spans reported as
+  truncated by the profile.
+- Off-path cost: within the noise of the machine on every stage (`docs/telemetry.md`, the WG-6711 table), outputs
+  unchanged (the export of `corpus/web` byte-identical, the census and js-census reports and `l2.up` rows identical).
+
+## Limitations of this profile
+
+- The pure commit is one span (`rpc.pure txn.commit`): its checking, canonical encoding and hashing cannot be
+  separated from the shell (the pure core has no I/O).
+- Lean's runtime exposes no allocator statistics; memory is attributed by stage (begin, end, peak) and by process
+  gauges every 100 ms.
+- The machine was shared with other work, so the CPU figures are noisy; the shares and the per-file distributions are
+  the reliable part.
