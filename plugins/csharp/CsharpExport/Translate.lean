@@ -207,6 +207,19 @@ def nativeEntry (c : Ctx) (doc : String) : Option String :=
       | _ => none
     else none
 
+/-- The effect a reflective call is, where the export names it as a `reflection` effect at the site (same member, same
+member documented, same start): `reflect.Type.Member`. -/
+def siteEffect (c : Ctx) (n : Node) : Option String :=
+  c.recs.findSome? fun r =>
+    let (sl, sc, _, _) := spanAt r 4
+    if r.tag == "effect" && r.toks.getD 1 "" == "reflection" && unhex (r.toks.getD 0 "") == c.owner
+        && !["M:System.Exception.GetType", "M:System.Object.GetType", "P:System.Type.FullName", "P:System.Type.Name",
+             "P:System.Reflection.MemberInfo.Name"].contains n.extra
+        && unhex (r.toks.getD 2 "") == n.extra && sl == n.span.1 && sc == n.span.2.1 then
+      let body := ((n.extra.drop 2).toString.splitOn "(").headD ""
+      some ("reflect." ++ (if body.startsWith "System." then (body.drop 7).toString else body))
+    else none
+
 /-- Whether a type of a field's documentation id is one the export declares. -/
 def inExport (c : Ctx) (fieldDoc : String) : Bool :=
   let body := (fieldDoc.drop 2).toString
@@ -484,7 +497,7 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
                   do pure (.call s!"OP:Divide({sysName n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
                 else if let some k := arithOp n.extra n.ty then
                   do pure (.call k [← tExpr c fuel a, ← tExpr c fuel b])
-                else if (n.extra == "Or" || n.extra == "And") && (n.ty == "System.StringSplitOptions" || n.ty == "System.Text.RegularExpressions.RegexOptions") then
+                else if (n.extra == "Or" || n.extra == "And") && (n.ty == "System.StringSplitOptions" || n.ty == "System.Text.RegularExpressions.RegexOptions" || n.ty == "System.Reflection.BindingFlags") then
                   do pure (.call s!"OP:{n.extra}({n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
                 else if binKind n.extra || (n.extra == "Divide" && n.ty == "double") then
                   do pure (.bin n.extra (← tExpr c fuel a) (← tExpr c fuel b))
@@ -581,6 +594,7 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
       | none => pure []
     let args ← argExprs c false fuel (argsOf n)
     if let some kind := hostFact n.extra then pure (.effect kind false [])
+    else if let some k := siteEffect c n then pure (.effect k false (recv ++ args))
     else if n.extra.startsWith "P:System." || n.extra.startsWith "P:Microsoft." then callE n.extra (recv ++ args)
     else match recv, args with
       | [r], [] => do
@@ -613,7 +627,7 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
         | k, _ => refuse s!"switch expression part {k}"
       pure (.matchArms s (parsed.map (·.1)) (parsed.map (·.2)))
     | [] => refuse "switch expression without a scrutinee"
-  | k => refuse s!"expression {k}"
+  | k => refuse s!"expression {k}{if k == "None" then " (" ++ n.ty ++ ")" else ""}"
 /-- The arguments of a call: an `out` or `ref` argument is the variable or element the call writes; an omitted
 argument (its parameter's default) is dropped. -/
 def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List E)
@@ -657,7 +671,7 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
     let isThis := match receiverOf n with | some r => r.kind == "InstanceReference" | none => false
     let isDelegateInvoke := (n.extra.splitOn ".Invoke").length > 1 && !hasBody c n.extra
       && (match receiverOf n with | some r => isDelegateType c r.ty | none => false)
-    match effectOf n.extra with
+    match (match siteEffect c n with | some k => some (k, false) | none => effectOf n.extra) with
     | some (kind, async) => pure (.effect kind async (recv ++ args))
     | none =>
       if let some entry := nativeEntry c n.extra then pure (.effect ("native." ++ entry) false (recv ++ args))
@@ -814,7 +828,10 @@ def builderRoot : Nat → Node → Option String
 /-- A call whose value is discarded: the base constructor, an addition to a list local, a call on a `StringBuilder`
 local (the local's new string), or an effect. -/
 def invStmt (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
-  if n.extra == "M:System.Object.#ctor" then
+  if (constOf c n.extra).any (fun k => k.1 == "partial-no-impl") then do
+    -- a call of a partial method that has no implementation is removed; its arguments are still evaluated
+    pure (.seq ((← (argsOf n).mapM (tExpr c fuel)).map S.eval))
+  else if n.extra == "M:System.Object.#ctor" then
     -- the base constructor of a class: nothing to do for the object's fields
     match n.kids with
     | [recv] => if recv.kind == "InstanceReference" then pure .skip else refuse s!"discarded call {n.extra}"
@@ -826,11 +843,14 @@ def invStmt (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
       && (match receiverOf n with | some r => isDelegateType c r.ty | none => false) then
     -- a delegate called for its effect
     do pure (.eval (← tExpr c fuel n))
+  else if hasBody c n.extra && n.ty != "System.Text.StringBuilder" then do
+    -- a call of a member of the export for its effect
+    pure (.eval (← tExpr c fuel n))
   else if n.ty == "System.Text.StringBuilder" then
     match builderRoot fuel n with
     | some x => do pure (.assign x (← tExpr c fuel n))
     | none => refuse "builder call on a non-local"
-  else match effectOf n.extra with
+  else match (if (siteEffect c n).isSome then some ("", false) else effectOf n.extra) with
     | some _ => do pure (.eval (← tExpr c fuel n))
     | none => refuse s!"discarded call {n.extra}"
 
@@ -990,24 +1010,31 @@ def tStmt (c : Ctx) : Nat → Node → Except String S
     match n.kids with
     | scrut :: cases => do
         let scrutE ← tExpr c fuel scrut
+        let tmp := "$sw" ++ toString n.idx
         let mut sections : List (Option E × S) := []
         for cs in cases do
           unless cs.kind == "SwitchCase" do refuse s!"switch section {cs.kind}"
-          match cs.kids with
-          | clause :: body =>
-            let label ← match clause.extra, clause.kids with
-              | "Default", _ => pure none
-              | "SingleValue", [l] => do pure (some (← tExpr c fuel l))
-              | k, _ => refuse s!"case label {k}"
-            sections := sections ++ [(label, .seq (← body.mapM (tStmt c fuel)))]
-          | [] => refuse "switch section without a label"
+          -- a section has one or more labels (`case 1: case 2:`), then its statements
+          let clauses := cs.kids.takeWhile (·.kind == "CaseClause")
+          let body := cs.kids.dropWhile (·.kind == "CaseClause")
+          if clauses.isEmpty then refuse "switch section without a label"
+          let mut isDefault := false
+          let mut cond : Option E := none
+          for clause in clauses do
+            match clause.extra, clause.kids with
+            | "Default", _ => isDefault := true
+            | "SingleValue", [l] => do
+                let test := E.bin "Equals" (.var tmp) (← tExpr c fuel l)
+                cond := some (match cond with | none => test | some p => .bin "ConditionalOr" p test)
+            | k, _ => refuse s!"case label {k}"
+          sections := sections ++ [(if isDefault then none else cond, .seq (← body.mapM (tStmt c fuel)))]
         -- the sections are tested in order; `default` is the last alternative
         let mut rest : S := .skip
         for (label, body) in sections.reverse do
           match label with
           | none => rest := body
-          | some l => rest := .ite (.bin "Equals" scrutE l) body rest
-        pure rest
+          | some l => rest := .ite l body rest
+        pure (.seq [.assign tmp scrutE, .switchScope rest])
     | [] => refuse "switch without a scrutinee"
   | k => refuse s!"statement {k}"
 /-- A block's statements in order. A `using` declaration scopes the rest of the block: the resource is disposed when the

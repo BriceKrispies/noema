@@ -637,6 +637,10 @@ namespace NoemaCsExport
                         {
                             var sym = model.GetDeclaredSymbol(m) as IMethodSymbol;
                             if (sym == null) break;
+                            // a partial method with no implementation (WG-6696): ECMA-334 removes its calls, arguments included
+                            if (sym.IsPartialDefinition && sym.PartialImplementationPart == null)
+                                sb.Append("const\t").Append(Hex(DocId(sym))).Append("\tpartial-no-impl\t").Append(Hex("void")).Append('\t')
+                                  .Append(Hex("")).Append('\t').Append(Hex(rel)).Append('\t').Append(Span(m)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
                             ExportMember(sb, model, m, sym, rel, isGenerated, census, Count);
                             break;
                         }
