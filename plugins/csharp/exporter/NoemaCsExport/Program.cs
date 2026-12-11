@@ -76,6 +76,9 @@ namespace NoemaCsExport
             OperationKind.ConstantPattern, OperationKind.DiscardPattern, OperationKind.UsingDeclaration, OperationKind.Using,
             OperationKind.AnonymousObjectCreation, OperationKind.YieldReturn, OperationKind.YieldBreak, OperationKind.NameOf,
             OperationKind.TranslatedQuery, OperationKind.DelegateCreation, OperationKind.MethodReference,
+            OperationKind.Try, OperationKind.CatchClause, OperationKind.IsPattern, OperationKind.NegatedPattern,
+            OperationKind.RelationalPattern, OperationKind.BinaryPattern, OperationKind.TypePattern, OperationKind.TypeOf,
+            OperationKind.ConditionalAccess, OperationKind.ConditionalAccessInstance,
         };
 
         // Any failure is also written beside the export (FILE.err): the sandbox returns no stdout or stderr of a
@@ -647,6 +650,22 @@ namespace NoemaCsExport
                                   .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
                                 break;
                             }
+                            // a static readonly Regex built from constants (WG-6696): the options, U+0001, the pattern
+                            if (!fs.IsConst && fs.Type.ToDisplayString() == "System.Text.RegularExpressions.Regex"
+                                && vd.Initializer.Value is BaseObjectCreationExpressionSyntax roc && roc.ArgumentList != null
+                                && roc.ArgumentList.Arguments.Count >= 1 && roc.ArgumentList.Arguments.Count <= 2)
+                            {
+                                var pv = model.GetConstantValue(roc.ArgumentList.Arguments[0].Expression);
+                                var ov = roc.ArgumentList.Arguments.Count == 2 ? model.GetConstantValue(roc.ArgumentList.Arguments[1].Expression) : default;
+                                if (pv.HasValue && pv.Value is string pat && (roc.ArgumentList.Arguments.Count == 1 || ov.HasValue))
+                                {
+                                    var optv = roc.ArgumentList.Arguments.Count == 2 ? Convert.ToInt32(ov.Value, CultureInfo.InvariantCulture) : 0;
+                                    sb.Append("const\t").Append(Hex(DocId(fs))).Append("\tstatic-readonly-regex\t")
+                                      .Append(Hex(fs.Type.ToDisplayString())).Append('\t').Append(Hex(optv.ToString(CultureInfo.InvariantCulture) + "\u0001" + pat)).Append('\t')
+                                      .Append(Hex(rel)).Append('\t').Append(Span(vd)).Append('\t').Append(IsGenFlag(isGenerated)).Append('\n');
+                                    break;
+                                }
+                            }
                             var cv = fs.IsConst ? fs.ConstantValue
                                 : model.GetConstantValue(vd.Initializer.Value).Value;
                             if (cv == null) break;
@@ -762,7 +781,13 @@ namespace NoemaCsExport
 
             foreach (var a in attrs)
                 if (a == "System.Runtime.InteropServices.DllImportAttribute" || a == "System.Runtime.InteropServices.LibraryImportAttribute")
-                    Effect(sb, doc, "pinvoke", a, rel, decl, count);
+                {
+                    // the attribute, the library it names and the entry point (the member's own name when none is given)
+                    var ad = sym.GetAttributes().FirstOrDefault(x => x.AttributeClass?.ToDisplayString() == a);
+                    var lib = ad != null && ad.ConstructorArguments.Length > 0 ? ad.ConstructorArguments[0].Value?.ToString() ?? "" : "";
+                    var entry = ad?.NamedArguments.Where(n => n.Key == "EntryPoint").Select(n => n.Value.Value?.ToString()).FirstOrDefault() ?? sym.Name;
+                    Effect(sb, doc, "pinvoke", a + "|" + lib + "|" + entry, rel, decl, count);
+                }
             if (isExtern && !attrs.Any(a => a.Contains("DllImport") || a.Contains("LibraryImport")))
                 Effect(sb, doc, "pinvoke", "extern", rel, decl, count);
 
@@ -799,8 +824,12 @@ namespace NoemaCsExport
                     extra = DocId(target);
                     var ns = target.ContainingNamespace?.ToDisplayString() ?? "";
                     var ct = target.ContainingType?.ToDisplayString() ?? "";
-                    if (ns.StartsWith("System.Reflection", StringComparison.Ordinal) || ct == "System.Type" || ct == "System.Activator")
+                    if (ns.StartsWith("System.Reflection", StringComparison.Ordinal) || ct == "System.Type" || ct == "System.Activator"
+                        || ct == "System.Runtime.Loader.AssemblyLoadContext" || ct == "System.AppDomain")
                         Effect(sb, owner, "reflection", extra, file, op.Syntax, count, span);
+                    // the native boundary: loading a library, resolving its imports, reading memory through a native pointer
+                    if (ct == "System.Runtime.InteropServices.NativeLibrary" || ct == "System.Runtime.InteropServices.Marshal")
+                        Effect(sb, owner, "pinvoke", extra, file, op.Syntax, count, span);
                     if (target.Name == "Compile" && (ct.StartsWith("System.Linq.Expressions.", StringComparison.Ordinal) || ct.StartsWith("System.Linq.Expressions.Expression<", StringComparison.Ordinal)))
                         Effect(sb, owner, "expression-compile", extra, file, op.Syntax, count, span);
                     break;
@@ -870,9 +899,35 @@ namespace NoemaCsExport
                     break;
                 }
                 case IDeclarationPatternOperation dp:
-                    // the variable it binds (`_` for none), and whether it is `var` (it matches everything)
-                    extra = (dp.DeclaredSymbol?.Name ?? "_") + (dp.MatchesNull ? " var" : " typed");
+                    // the variable it binds (`_` for none), whether it is `var` (it matches everything), and the type it tests
+                    extra = (dp.DeclaredSymbol?.Name ?? "_") + (dp.MatchesNull ? " var" : " typed " + (dp.MatchedType?.ToDisplayString() ?? "-"));
                     break;
+                case ITypePatternOperation tp:
+                    extra = tp.MatchedType?.ToDisplayString() ?? "-";
+                    break;
+                case IRelationalPatternOperation rp:
+                    extra = rp.OperatorKind.ToString();
+                    break;
+                case IBinaryPatternOperation bp:
+                    extra = bp.OperatorKind.ToString();
+                    break;
+                case ITypeOfOperation to:
+                    extra = to.TypeOperand?.ToDisplayString() ?? "-";
+                    break;
+                case ITryOperation tr:
+                    extra = tr.Finally != null ? "finally" : "nofinally";
+                    break;
+                case ICatchClauseOperation cr:
+                {
+                    // the exception type with its base chain (the clause catches an exception whose type is one of them), the
+                    // variable it declares (or `-`), and whether the clause has a filter
+                    var chain = new List<string>();
+                    for (var bt = cr.ExceptionType; bt != null; bt = bt.BaseType) chain.Add(bt.ToDisplayString());
+                    var vname = "-";
+                    if (cr.ExceptionDeclarationOrExpression is IVariableDeclaratorOperation cvd) vname = cvd.Symbol.Name;
+                    extra = string.Join(";", chain) + "|" + vname + "|" + (cr.Filter != null ? "filter" : "nofilter");
+                    break;
+                }
                 case IUsingDeclarationOperation ud:
                 {
                     // the dispose member the compiler calls: the parameterless `DisposeAsync` or `Dispose` of the resource's type

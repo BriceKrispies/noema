@@ -1,4 +1,5 @@
 import CsharpExport.Model
+import CsharpExport.Regex
 /-!
 # The layer-3 kernel for a subset of C# (WG-6542)
 
@@ -54,6 +55,8 @@ inductive V where
   | lazy (op : String) (src : V) (fns : List V) (extra : List V)
   /-- One `IGrouping<K,E>`: the key and the items in source order. -/
   | grp (key : V) (items : List V)
+  /-- A `System.Type`, by its full name (`typeof`, a reflected type). -/
+  | typ (name : String)
   | null
   | unit
   deriving Inhabited
@@ -65,6 +68,14 @@ inductive Pat where
   | bind (x : String)
   | const (v : V)
   | list (pre : List Pat) (slice : Option (Option String)) (post : List Pat)
+  /-- `not p`: matches when `p` does not (it binds nothing). -/
+  | neg (p : Pat)
+  | and (p q : Pat)
+  | or (p q : Pat)
+  /-- A relational pattern (`> c`, `<= c`...): the operator's name and the constant. -/
+  | rel (op : String) (c : V)
+  /-- A type test on the kernel's own values: `string`, `char`, `bool`, or `nonnull` (a reference of the operand's own type). -/
+  | ty (t : String)
   deriving Inhabited
 
 /-- Expressions. -/
@@ -92,6 +103,10 @@ inductive E where
   | lam (fn : String) (caps : List String)
   /-- The invocation of a delegate value. -/
   | invoke (f : E) (args : List E)
+  /-- `e is pattern`: a match binds the pattern's variables in the scope that follows. -/
+  | isPat (e : E) (p : Pat)
+  /-- A static field: its state is a fact of the host (`static:DOC`), changed by `S.setStatic`. -/
+  | static (doc : String)
   deriving Inhabited
 
 /-- Statements. -/
@@ -111,6 +126,10 @@ inductive S where
   | usingScope (x : String) (dispose : String) (async : Bool) (body : S)
   /-- The declaration of a captured local: a fresh cell, so each execution (each loop iteration) has its own variable. -/
   | declBox (x : String) (e : E)
+  /-- `try`/`catch`/`finally`: each clause is the full name of the exception type it catches, the variable it declares and
+  its handler; the thrown exception is bound as `$exn` for a rethrow (`throw;`). -/
+  | tryCatch (body : S) (catches : List (String × Option String × S)) (fin : Option S)
+  | setStatic (doc : String) (e : E)
   | skip
   deriving Inhabited
 
@@ -167,6 +186,25 @@ def heapAlloc (v : V) : M Nat := do
 def heapSet (n : Nat) (v : V) : M Unit := do
   let s ← get
   if n < s.heap.size then set { s with heap := s.heap.setIfInBounds n v } else stuck s!"dangling reference {n}"
+
+/-- The state of a static field. The host states its initial value (`static:DOC`); a collection it states becomes an
+object of the heap on first use, so that every reader shares it. -/
+def getStatic (doc : String) : M V := do
+  let key := "static:" ++ doc
+  match (← get).facts.lookup key with
+  | none => stuck s!"the host states no initial value of the static field {doc}"
+  | some (.dobj ver es) => do
+      let n ← heapAlloc (.dobj ver es)
+      modify fun s => { s with facts := setFieldIn s.facts key (.ref n) }
+      pure (.ref n)
+  | some (.list xs) => do
+      let n ← heapAlloc (.lobj 0 xs)
+      modify fun s => { s with facts := setFieldIn s.facts key (.ref n) }
+      pure (.ref n)
+  | some v => pure v
+
+def putStatic (doc : String) (v : V) : M Unit :=
+  modify fun s => { s with facts := setFieldIn s.facts ("static:" ++ doc) v }
 
 /-- A variable's value: a boxed local is read through its cell. -/
 def getVar (x : String) : M V := do
@@ -257,6 +295,7 @@ def encScalar : V → String
   | .null => "n:"
   | .dbl x => "f:" ++ hex16 x.toBits.toNat
   | .ref n => "ref:" ++ toString n
+  | .typ n => "y:" ++ hexOf n
   | _ => "?"
 
 /-- The output encoding (fuel bounds the nesting): an object is `r:` and its fields by name; a list is `L:` and its
@@ -280,7 +319,7 @@ def vTag : V → String
   | .arr _ => "array" | .exn _ => "exception" | .obj _ => "object" | .list _ => "list" | .tup _ => "multi-result"
   | .task _ _ => "task" | .null => "null" | .unit => "unit" | .dbl _ => "double"
   | .ref _ => "reference" | .cell _ => "cell" | .lobj _ _ => "list object" | .dobj _ _ => "dictionary object"
-  | .clo _ _ => "delegate" | .lazy _ _ _ _ => "sequence" | .grp _ _ => "grouping"
+  | .clo _ _ => "delegate" | .lazy _ _ _ _ => "sequence" | .grp _ _ => "grouping" | .typ _ => "type"
 
 def asInt : V → Except Fail Int
   | .int n => .ok n
@@ -670,9 +709,232 @@ def exnCtorName (name : String) : Option String :=
     | none => none
   | _ => none
 
+/-- The base chain of an exception type of the models, by its short name: the full names, the type itself first. A catch
+clause catches an exception whose chain holds its type. The chains are checked against the runtime (`EXN:` models). -/
+def exnChain (n : String) : Option (List String) :=
+  let sys := fun (x : String) => "System." ++ x
+  let se := [sys "SystemException", sys "Exception"]
+  match n with
+  | "Exception" => some [sys "Exception"]
+  | "SystemException" => some se
+  | "ArgumentException" | "InvalidOperationException" | "FormatException" | "ArithmeticException"
+  | "IndexOutOfRangeException" | "NullReferenceException" | "InvalidCastException" | "NotSupportedException"
+  | "NotImplementedException" | "TypeLoadException" => some (sys n :: se)
+  | "ArgumentNullException" | "ArgumentOutOfRangeException" => some (sys n :: sys "ArgumentException" :: se)
+  | "ObjectDisposedException" => some (sys n :: sys "InvalidOperationException" :: se)
+  | "OverflowException" | "DivideByZeroException" => some (sys n :: sys "ArithmeticException" :: se)
+  | "KeyNotFoundException" => some ("System.Collections.Generic.KeyNotFoundException" :: se)
+  | "SwitchExpressionException" =>
+    some ("System.Runtime.CompilerServices.SwitchExpressionException" :: sys "InvalidOperationException" :: se)
+  | "DllNotFoundException" | "EntryPointNotFoundException" => some (sys n :: sys "TypeLoadException" :: se)
+  | "RegexParseException" => some ("System.Text.RegularExpressions.RegexParseException" :: sys "ArgumentException" :: se)
+  | "FileNotFoundException" => some ("System.IO.FileNotFoundException" :: "System.IO.IOException" :: se)
+  | _ => none
+
+/-! ### Regular expressions (the .NET dialect of the shared engine, `CsharpExport.Rx`) -/
+
+/-- A `Regex` value: its pattern and options. -/
+def rxValue (pat : String) (opts : Int) : V := .obj [("$opt", .int opts), ("$re", .str pat)]
+
+/-- The UTF-16 units of an ASCII string; a non-ASCII text is refused by name. -/
+def rxUnits (s : String) : Except Fail (List Nat) :=
+  let us := s.toList.map Char.toNat
+  if us.any (· ≥ 128) then .error (.stuck "regex.refused.non-ascii") else .ok us
+
+/-- The parsed pattern of a `Regex` value. `fact` is the culture the host states (null when it states none): an
+`IgnoreCase` pattern without `CultureInvariant` depends on it. -/
+def rxCompile (re : V) (fact : V) (mutant : Bool := false) : Except Fail (Rx.Parsed × Noema.Program) :=
+  match re with
+  | .obj [("$opt", .int opts), ("$re", .str pat)] =>
+      match rxUnits pat with
+      | .error e => .error e
+      | .ok us =>
+        if opts % 2 == 1 && (opts / 512) % 2 == 0 && !(cultureOk fact) then
+          .error (.stuck "regex.refused.culture-not-stated")
+        else
+          match Rx.parse opts.toNat us with
+          | .ok p => .ok (p, if mutant then Rx.progMutant else Rx.prog)
+          | .error (.invalid _) => .error (.thrown "RegexParseException")
+          | .error (.refused n) => .error (.stuck n)
+  | .null => .error (.thrown "NullReferenceException")
+  | v => .error (.stuck s!"regex expected {vTag v}")
+
+def unitsStr (us : List Nat) : String := String.ofList (us.map Char.ofNat)
+
+/-- A group of a match: its place and text; a group that took no part is the empty, unsuccessful group. -/
+def rxGroup (us : List Nat) (c : Option (Nat × Nat)) : V :=
+  match c with
+  | some (s, e) =>
+    .obj [("Index", .int s), ("Length", .int ((e : Int) - s)), ("Success", .bool true),
+          ("Value", .str (unitsStr (Rx.textOf us (s, e))))]
+  | none => .obj [("Index", .int 0), ("Length", .int 0), ("Success", .bool false), ("Value", .str "")]
+
+/-- A `Match` of the captures of a scan (group 0 first), and the failed match (`Match.Empty`) for none. -/
+def rxMatch (us : List Nat) (caps : Option Rx.Caps) : V :=
+  let gs := match caps with
+    | some cs => cs.map (rxGroup us)
+    | none => [rxGroup us none]
+  let g0 := gs.headD (rxGroup us none)
+  match g0 with
+  | .obj fs => .obj (fs ++ [("Groups", .list gs)])
+  | v => v
+
+/-- Runs an operation on a compiled pattern and an input text. -/
+def rxWith (re fact input : V) (mutant : Bool) (k : Rx.Parsed → Noema.Program → List Nat → Except Fail V) : Except Fail V := do
+  let (p, P) ← rxCompile re fact mutant
+  match input with
+  | .null => .error (.thrown "ArgumentNullException")
+  | .str t => k p P (← rxUnits t)
+  | v => .error (.stuck s!"string expected {vTag v}")
+
+/-- The models of the operations of `Regex` over the engine. `mutant` runs the mutant engine (greedy and lazy exchanged). -/
+def rxOps (mutant : Bool) (kind : String) (re fact input extra : V) : Except Fail V :=
+  rxWith re fact input mutant fun p P us => do
+    match kind with
+    | "isMatch" =>
+      match Rx.scanAt P p us 0 with
+      | .error e => .error (.stuck e)
+      | .ok r => pure (.bool r.isSome)
+    | "match" =>
+      match Rx.scanAt P p us 0 with
+      | .error e => .error (.stuck e)
+      | .ok r => pure (rxMatch us r)
+    | "matches" =>
+      match Rx.allMatches P p us with
+      | .error e => .error (.stuck e)
+      | .ok ms => pure (.list (ms.map fun c => rxMatch us (some c)))
+    | "count" =>
+      match Rx.allMatches P p us with
+      | .error e => .error (.stuck e)
+      | .ok ms => pure (.int ms.length)
+    | "replace" =>
+      match extra with
+      | .null => .error (.thrown "ArgumentNullException")
+      | .str r =>
+        if r.toList.any (fun c => c == '$') then .error (.stuck "regex.refused.replacement-template") else
+        match rxUnits r with
+        | .error e => .error e
+        | .ok rs =>
+          match Rx.allMatches P p us with
+          | .error e => .error (.stuck e)
+          | .ok ms => pure (.str (unitsStr (Rx.replaceAll us rs ms)))
+      | v => .error (.stuck s!"string expected {vTag v}")
+    | "split" =>
+      match Rx.allMatches P p us with
+      | .error e => .error (.stuck e)
+      | .ok ms => pure (.arr ((Rx.splitPieces us ms).map fun u => V.str (unitsStr u)))
+    | k => .error (.stuck s!"regex operation {k}")
+
+/-- The `Regex` constructor: the pattern must parse. -/
+def rxNew (pat : V) (o : Int) (fact : V) : Except Fail V :=
+  match pat with
+  | .null => .error (.thrown "ArgumentNullException")
+  | .str ps =>
+    let re := rxValue ps o
+    match rxCompile re fact with
+    | .error e => .error e
+    | .ok _ => pure re
+  | v => .error (.stuck s!"string expected {vTag v}")
+
+/-- The members of `System.Text.RegularExpressions` the models cover (WG-6696). Each takes the culture the host states
+(null when none) as its last argument. -/
+def rxModel (mutant : Bool) (name : String) (args : List V) : Option (Except Fail V) :=
+  let pre := "M:System.Text.RegularExpressions.Regex."
+  let o := "System.Text.RegularExpressions.RegexOptions"
+  match args with
+  | [pat, fact] =>
+    if name == pre ++ "#ctor(System.String)" then some (rxNew pat 0 fact) else none
+  | [a, b, fact] =>
+    if name == pre ++ s!"#ctor(System.String,{o})" then some (match b with | .int n => rxNew a n fact | v => .error (.stuck s!"options expected {vTag v}"))
+    else if name == pre ++ "IsMatch(System.String)" then some (rxOps mutant "isMatch" a fact b .null)
+    else if name == pre ++ "Match(System.String)" then some (rxOps mutant "match" a fact b .null)
+    else if name == pre ++ "Matches(System.String)" then some (rxOps mutant "matches" a fact b .null)
+    else if name == pre ++ "Count(System.String)" then some (rxOps mutant "count" a fact b .null)
+    else if name == pre ++ "Split(System.String)" then some (rxOps mutant "split" a fact b .null)
+    else if name == pre ++ "IsMatch(System.String,System.String)" then some (do rxOps mutant "isMatch" (← rxNew b 0 fact) fact a .null)
+    else if name == pre ++ "Match(System.String,System.String)" then some (do rxOps mutant "match" (← rxNew b 0 fact) fact a .null)
+    else if name == pre ++ "Matches(System.String,System.String)" then some (do rxOps mutant "matches" (← rxNew b 0 fact) fact a .null)
+    else if name == pre ++ "Split(System.String,System.String)" then some (do rxOps mutant "split" (← rxNew b 0 fact) fact a .null)
+    else none
+  | [a, b, c, fact] =>
+    if name == pre ++ "Replace(System.String,System.String)" then some (rxOps mutant "replace" a fact b c)
+    else if name == pre ++ "Replace(System.String,System.String,System.String)" then some (do rxOps mutant "replace" (← rxNew b 0 fact) fact a c)
+    else if name == pre ++ s!"IsMatch(System.String,System.String,{o})" then some (do rxOps mutant "isMatch" (← rxNew b (← asInt c) fact) fact a .null)
+    else if name == pre ++ s!"Match(System.String,System.String,{o})" then some (do rxOps mutant "match" (← rxNew b (← asInt c) fact) fact a .null)
+    else if name == pre ++ s!"Matches(System.String,System.String,{o})" then some (do rxOps mutant "matches" (← rxNew b (← asInt c) fact) fact a .null)
+    else none
+  | [a, b, c, d, fact] =>
+    if name == pre ++ s!"Replace(System.String,System.String,System.String,{o})" then
+      some (do rxOps mutant "replace" (← rxNew b (← asInt d) fact) fact a c)
+    else none
+  | _ => none
+
+/-- The members that read a match, a group or a collection of them, and the constants of `RegexOptions`. -/
+def rxAccess (name : String) (args : List V) : Option (Except Fail V) :=
+  let field (f : String) (v : V) : Except Fail V :=
+    match v with
+    | .obj fs => match fs.lookup f with
+        | some x => pure x
+        | none => .error (.stuck s!"no field {f}")
+    | .null => .error (.thrown "NullReferenceException")
+    | v => .error (.stuck s!"match expected {vTag v}")
+  let count (v : V) : Except Fail V :=
+    match v with
+    | .list xs => pure (.int xs.length)
+    | .null => .error (.thrown "NullReferenceException")
+    | v => .error (.stuck s!"collection expected {vTag v}")
+  let rxOr (a b : V) : Except Fail V := do
+    let x ← asInt a
+    let y ← asInt b
+    pure (.int (Int.ofNat (x.toNat ||| y.toNat)))
+  let rxAnd (a b : V) : Except Fail V := do
+    let x ← asInt a
+    let y ← asInt b
+    pure (.int (Int.ofNat (x.toNat &&& y.toNat)))
+  let optConst (n : Nat) : Option (Except Fail V) := some (pure (.int n))
+  match name, args with
+  | "P:System.Text.RegularExpressions.Capture.Value", [m] => some (field "Value" m)
+  | "P:System.Text.RegularExpressions.Capture.Index", [m] => some (field "Index" m)
+  | "P:System.Text.RegularExpressions.Capture.Length", [m] => some (field "Length" m)
+  | "M:System.Text.RegularExpressions.Capture.ToString", [m] => some (field "Value" m)
+  | "P:System.Text.RegularExpressions.Group.Success", [m] => some (field "Success" m)
+  | "P:System.Text.RegularExpressions.Match.Groups", [m] => some (field "Groups" m)
+  | "P:System.Text.RegularExpressions.GroupCollection.Count", [g] => some (count g)
+  | "P:System.Text.RegularExpressions.MatchCollection.Count", [g] => some (count g)
+  | "P:System.Text.RegularExpressions.GroupCollection.Item(System.Int32)", [g, i] =>
+      some (match g, i with
+        | .list xs, .int k => pure (if k < 0 || k ≥ (xs.length : Int) then rxGroup [] none else xs.getD k.toNat default)
+        | .null, _ => .error (.thrown "NullReferenceException")
+        | v, _ => .error (.stuck s!"groups expected {vTag v}"))
+  | "P:System.Text.RegularExpressions.MatchCollection.Item(System.Int32)", [g, i] =>
+      some (match g, i with
+        | .list xs, .int k => if k < 0 || k ≥ (xs.length : Int) then .error (.thrown "ArgumentOutOfRangeException") else pure (xs.getD k.toNat default)
+        | .null, _ => .error (.thrown "NullReferenceException")
+        | v, _ => .error (.stuck s!"matches expected {vTag v}"))
+  | "F:System.Text.RegularExpressions.RegexOptions.None", [] => optConst 0
+  | "F:System.Text.RegularExpressions.RegexOptions.IgnoreCase", [] => optConst 1
+  | "F:System.Text.RegularExpressions.RegexOptions.Multiline", [] => optConst 2
+  | "F:System.Text.RegularExpressions.RegexOptions.ExplicitCapture", [] => optConst 4
+  | "F:System.Text.RegularExpressions.RegexOptions.Compiled", [] => optConst 8
+  | "F:System.Text.RegularExpressions.RegexOptions.Singleline", [] => optConst 16
+  | "F:System.Text.RegularExpressions.RegexOptions.IgnorePatternWhitespace", [] => optConst 32
+  | "F:System.Text.RegularExpressions.RegexOptions.RightToLeft", [] => optConst 64
+  | "F:System.Text.RegularExpressions.RegexOptions.ECMAScript", [] => optConst 256
+  | "F:System.Text.RegularExpressions.RegexOptions.CultureInvariant", [] => optConst 512
+  | "F:System.Text.RegularExpressions.RegexOptions.NonBacktracking", [] => optConst 1024
+  | "OP:Or(System.Text.RegularExpressions.RegexOptions)", [a, b] => some (rxOr a b)
+  | "OP:And(System.Text.RegularExpressions.RegexOptions)", [a, b] => some (rxAnd a b)
+  | _, _ => none
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
+  match rxAccess name args with
+  | some r => r
+  | none =>
+  match rxModel false name args with
+  | some r => r
+  | none =>
   match name, args with
   | "P:System.String.Length", [s] => do pure (.int (← asStr s).length)
   | "P:System.String.Chars(System.Int32)", [s, i] => do
@@ -756,6 +1018,7 @@ def model (name : String) (args : List V) : Except Fail V :=
       | .list xs => pure (.list xs)
       | .arr xs => pure (.list xs)
       | _ => .error (.stuck "ToList of a non-collection")
+  | "P:System.Type.FullName", [.typ n] => pure (.str n)
   | "P:System.Type.FullName", [t] => do pure (.str (← asStr t))
   | "OP:ExplicitNarrowing(System.Int64,System.Int32)", [a] => do
       let n ← asInt a
@@ -908,7 +1171,17 @@ def model (name : String) (args : List V) : Except Fail V :=
           | some v => pure v
           | none => .error (.stuck "no Value")
       | v => .error (.stuck s!"KeyValuePair expected {vTag v}")
+  | "P:System.Type.Name", [t] =>
+      match t with
+      | .typ n => pure (.str (((n.splitOn ".").getLast?).getD n))
+      | .null => .error (.thrown "NullReferenceException")
+      | v => .error (.stuck s!"type expected {vTag v}")
   | n, _ =>
+    if n.startsWith "EXN:" then
+      match exnChain (n.drop 4).toString with
+      | some c => .ok (.str (";".intercalate c))
+      | none => .error (.stuck s!"no exception type {n}")
+    else
     match arithModel n args with
     | some r => r
     | none =>
@@ -927,6 +1200,10 @@ def binOp (op : String) (a b : V) : Except Fail V :=
   | "Divide", .dbl x, .dbl y => .ok (.dbl (x / y))
   | "Equals", x, y => .ok (.bool (encV x == encV y))
   | "NotEquals", x, y => .ok (.bool (encV x != encV y))
+  | "LessThan", .chr x, .chr y => .ok (.bool (x < y))
+  | "LessThanOrEqual", .chr x, .chr y => .ok (.bool (x ≤ y))
+  | "GreaterThan", .chr x, .chr y => .ok (.bool (x > y))
+  | "GreaterThanOrEqual", .chr x, .chr y => .ok (.bool (x ≥ y))
   | "LessThan", .int x, .int y => .ok (.bool (x < y))
   | "LessThanOrEqual", .int x, .int y => .ok (.bool (x ≤ y))
   | "GreaterThan", .int x, .int y => .ok (.bool (x > y))
@@ -992,6 +1269,16 @@ def doEffect (kind : String) (async : Bool) (args : List V) : M V := do
           logEffect ("store " ++ (k.drop 6).toString ++ "(" ++ ",".intercalate (rest.map encV) ++ ")")
           hostAnswer
         | [] => stuck s!"no effect {k}/0"
+      else if k.startsWith "reflect." || k.startsWith "native." then do
+        -- reflection and the native boundary: the host answers (a value, or the exception the call throws); the call is a
+        -- named effect of the trace, never approximated
+        logEffect (k ++ "(" ++ ",".intercalate (args.map encV) ++ ")")
+        match ← hostAnswer with
+        | .exn n => thrownM n
+        | a => pure a
+      else if k.startsWith "host.opt." then
+        -- a fact of the host that the body may not need: null when the host states none
+        pure (((← get).facts.lookup (k.drop 9).toString).getD .null)
       else if k == "host.env" then
         -- an environment variable: the stated environment; one it does not state is not set
         match args with
@@ -1029,6 +1316,24 @@ def matchPat : Pat → V → Option Env → Option Env
         | none => e1
       matchPats post (xs.drop (n - nq)) e2
   | .list _ _ _, _, _ => none
+  | .neg p, v, e => match matchPat p v e with
+    | some _ => e
+    | none => none
+  | .and p q, v, e => matchPat q v (matchPat p v e)
+  | .or p q, v, e => match matchPat p v e with
+    | some e' => some e'
+    | none => matchPat q v e
+  | .rel op c, v, e => match binOp op v c with
+    | .ok (.bool true) => e
+    | _ => none
+  | .ty t, v, e =>
+    match t, v with
+    | "string", .str _ => e
+    | "char", .chr _ => e
+    | "bool", .bool _ => e
+    | "nonnull", .null => none
+    | "nonnull", _ => e
+    | _, _ => none
 def matchPats : List Pat → List V → Option Env → Option Env
   | [], [], e => e
   | p :: ps, v :: vs, e => matchPats ps vs (matchPat p v e)
@@ -1351,6 +1656,14 @@ def evalE : Nat → E → M V
     | .matchArms scrut pats vals => do
         let v ← evalE f scrut
         evalArms f v pats vals
+    | .isPat e p => do
+        let v ← evalE f e
+        match matchPat p v (some (← get).env) with
+        | some env' => do
+            modify fun s => { s with env := env' }
+            pure (.bool true)
+        | none => pure (.bool false)
+    | .static doc => getStatic doc
 def evalArgs : Nat → List E → M (List V)
   | 0, _ => stuck "fuel"
   | _, [] => pure []
@@ -1771,6 +2084,48 @@ def exec : Nat → S → M Flow
         match res with
         | .tup [.int 2, v] => pure (.ret v)
         | _ => pure .normal
+    | .setStatic doc e => do putStatic doc (← evalE f e); pure .normal
+    | .tryCatch body catches fin => do
+        let r ← attempt (exec f body)
+        let r2 ← match r with
+          | .error (.thrown n) =>
+            match catches.find? (fun c => c.1 == "object" || c.1 == "System.Object" || ((exnChain n).getD []).contains c.1) with
+            | some (_, var, handler) => do
+                if (exnChain n).isNone && !(catches.any fun c => c.1 == "System.Exception" || c.1 == "object" || c.1 == "System.Object") then
+                  stuck s!"exception type {n} has no base chain in the models"
+                else
+                  modify fun s =>
+                    let env1 := match var with
+                      | some x => setVar s.env x (.exn n)
+                      | none => s.env
+                    { s with env := setVar env1 "$exn" (.exn n) }
+                  attempt (exec f handler)
+            | none =>
+              if (exnChain n).isNone then
+                -- an exception of a type the models do not list is caught by `Exception` and by no other clause
+                match catches.find? (fun c => c.1 == "System.Exception") with
+                | some (_, var, handler) => do
+                    modify fun s =>
+                      let env1 := match var with
+                        | some x => setVar s.env x (.exn n)
+                        | none => s.env
+                      { s with env := setVar env1 "$exn" (.exn n) }
+                    attempt (exec f handler)
+                | none => pure (Except.error (Fail.thrown n))
+              else pure (Except.error (Fail.thrown n))
+          | other => pure other
+        let finish : Except Fail Flow → M Flow := fun r => match r with
+          | .ok fl => pure fl
+          | .error e => throw e
+        match fin with
+        | none => finish r2
+        | some fb =>
+          match r2 with
+          | .error (.stuck m) => throw (.stuck m)
+          | _ => do
+            match ← exec f fb with
+            | .normal => finish r2
+            | other => pure other
     | .usingScope x dispose async body => do
         let r ← tryCatch (do let fl ← exec f body; pure (Except.ok fl)) (fun e => pure (Except.error e))
         let v ← getVar x
@@ -1884,6 +2239,18 @@ def decodeScalar (tok : String) : Except String V :=
       | .ok q => .ok q
       | .error _ => .error s!"query outside the model {tok}"
   | "A:" => if v == "-" then .ok (.arr []) else .ok (.arr ((String.splitOn v ",").map fun h => V.str (unhex h)))
+  | "y:" => .ok (.typ (unhex v))
+  | "x:" => .ok (.exn v)
+  | "o:" => .ok (.obj [("$type", .str (unhex v))])
+  | "H:" =>
+      -- the state of a `Dictionary<string, long>`: `HEXKEY=N` items separated by commas (`-` is empty)
+      if v == "-" then .ok (.dobj 0 []) else
+      ((String.splitOn v ",").mapM fun item =>
+        match String.splitOn item "=" with
+        | [k, n] => match n.toInt? with
+            | some i => Except.ok (V.str (unhex k), V.int i)
+            | none => Except.error s!"bad dictionary item {item}"
+        | _ => Except.error s!"bad dictionary item {item}").map fun es => V.dobj 0 es
   | "L:" =>
       if v.isEmpty then .ok (.list []) else
       .ok (.list ((String.splitOn v ";").map fun item =>
@@ -1932,6 +2299,10 @@ def mutV : V → V
 
 def mutPat : Pat → Pat
   | .const v => .const (mutV v)
+  | .neg p => .neg (mutPat p)
+  | .and p q => .and (mutPat p) (mutPat q)
+  | .or p q => .or (mutPat p) (mutPat q)
+  | .rel op c => .rel op (mutV c)
   | p => p
 
 mutual
@@ -1958,6 +2329,8 @@ def mutE : E → E
   | .callFn d args => .callFn d (mutEs args)
   | .lam fn caps => .lam fn caps
   | .invoke fe args => .invoke (mutE fe) (mutEs args)
+  | .isPat e p => .isPat (mutE e) (mutPat p)
+  | .static d => .static d
 def mutEs : List E → List E
   | [] => []
   | e :: rest => mutE e :: mutEs rest
@@ -1979,7 +2352,15 @@ def mutS : S → S
   | .eval e => .eval (mutE e)
   | .usingScope x d a b => .usingScope x d a (mutS b)
   | .declBox x e => .declBox x (mutE e)
+  | .setStatic d e => .setStatic d (mutE e)
+  | .tryCatch b cs fin => .tryCatch (mutS b) (mutCs cs) (mutOpt fin)
   | .skip => .skip
+def mutCs : List (String × Option String × S) → List (String × Option String × S)
+  | [] => []
+  | (t, v, h) :: rest => (t, v, mutS h) :: mutCs rest
+def mutOpt : Option S → Option S
+  | none => none
+  | some b => some (mutS b)
 def mutSs : List S → List S
   | [] => []
   | s :: rest => mutS s :: mutSs rest
