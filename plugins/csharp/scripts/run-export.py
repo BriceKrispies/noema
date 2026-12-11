@@ -14,12 +14,13 @@ commit's reply.
 import json, os, shutil, subprocess, sys
 
 NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
-TREES = ["plugins/csharp/exporter/NoemaCsExport", "corpus/dotnet"]
+TREES = ["plugins/csharp/exporter/NoemaCsExport", "plugins/csharp/fixture", "corpus/dotnet"]
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
                                                       "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
                                                       "Tools.cases.tsv", "Render.cases.tsv", "SplitTopLevel.cases.tsv", "RetiredToolRule.Apply.cases.tsv", "LaserHoursRule.Apply.cases.tsv")]
 EXTRA = ["corpus/db/schema.sql"]
+FIXTURE_CASES = sorted("plugins/csharp/agreement/fixture/" + n for n in os.listdir("plugins/csharp/agreement/fixture") if n.endswith(".cases.tsv"))
 TOOLS = "out/csharp/tools.jsonl"
 REV = 2
 PUBLISHED = "out/csharp/published.txt"
@@ -85,7 +86,7 @@ def main():
         sys.exit(f"the build did not publish: {missing}")
 
     # 2. the export: the built program and its references are inputs (by blob), the corpus is text
-    inputs = source_inputs(TREES[1:])
+    inputs = source_inputs(TREES[2:])
     for p in published:
         inputs[p] = {"blob": blobs[p]["sha256"]}
     (export,) = session([run_request(2, "tool.dotnet-quarry-export", ["out/exporter/NoemaCsExport.dll", "out/export.nsem"], inputs)])
@@ -94,9 +95,20 @@ def main():
     shutil.copyfile(o["blob"], out)
     print("wrote", out, o["sha256"], o["size"])
 
+    # 2b. the fixture export (WG-6691): the same program on the adversarial fixture project, to OUT-fixture.nsem
+    finputs = {k: v for k, v in source_inputs(TREES[1:2]).items() if k.startswith("plugins/")}
+    for p in published:
+        finputs[p] = {"blob": blobs[p]["sha256"]}
+    (fexp,) = session([run_request(2, "tool.dotnet-fixture-export", ["out/exporter/NoemaCsExport.dll", "out/fixture.nsem"], finputs)])
+    check("fixture export", fexp)
+    fo = [x for x in fexp["outputs"] if x["path"].endswith("fixture.nsem")][0]
+    fixture_out = out.replace(".nsem", "-fixture.nsem")
+    shutil.copyfile(fo["blob"], fixture_out)
+    print("wrote", fixture_out, fo["sha256"], fo["size"])
+
     # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
     # library models); the outputs come back as a blob and are copied next to the cases
-    for cases in CASES:
+    for cases in CASES + FIXTURE_CASES:
         agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
         agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
         # the export beside the program: the oracle applies the program's start-up state from it
@@ -105,11 +117,14 @@ def main():
         agree_inputs["corpus/db/schema.sql"] = open("corpus/db/schema.sql", "rb").read().decode("utf-8")
         name = os.path.basename(cases).replace(".cases.tsv", "")
         outp = f"out/{name}.outputs.tsv"
+        if cases in FIXTURE_CASES:
+            name = "fixture/" + name
+            outp = f"out/{os.path.basename(outp)}"
         (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
                                         ["out/exporter/NoemaCsExport.dll", cases, outp], agree_inputs)])
         check("agree " + name, agree)
         a = [x for x in agree["outputs"] if x["path"].endswith(os.path.basename(outp))][0]
-        os.makedirs("out/csharp", exist_ok=True)
+        os.makedirs(os.path.dirname(f"out/csharp/{name}.outputs.tsv"), exist_ok=True)
         shutil.copyfile(a["blob"], f"out/csharp/{name}.outputs.tsv")
         print("wrote out/csharp/" + name + ".outputs.tsv", a["sha256"], a["size"])
 

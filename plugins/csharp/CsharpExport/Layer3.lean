@@ -54,6 +54,14 @@ def fnDoc : String → Option String
   | "AuditRunAsync" => some "M:Quarry.Service.Maintenance.MaintenanceRunner.AuditRunAsync("
   | _ => none
 
+/-- The member a cases file names for the oracle: `#target ASSEMBLY TYPE METHOD`. -/
+def targetPre (cases : String) : Option String :=
+  (cases.splitOn "
+").findSome? fun l =>
+    match (stripCR l).splitOn " " with
+    | "#target" :: _ :: t :: m :: _ => some ("M:" ++ t ++ "." ++ m ++ "(")
+    | _ => none
+
 /-- The input binding of the first functions (the parameter object of `ClrType` is a record of its two read
 properties); every other function binds its parameters in order by `bindGeneric`. -/
 def bindInputs : String → List String → Except String Env
@@ -77,8 +85,6 @@ def bindGeneric (params : List (String × String × String)) (toks : List String
     env := env ++ [(p.1, ← decodeTok t)]
   pure env
 
-def fuelFor : Nat := 200000
-
 def isOutParam (p : String × String × String) : Bool := p.2.1 == "Out" || p.2.1 == "Ref"
 
 /-- The statements the body sent, as the oracle records them: hex of the expanded text, separated by `~`. -/
@@ -91,22 +97,26 @@ constructor's result is its object (`this`, after the body); a function with `ou
 `async` function answers a task, which the oracle awaits. -/
 def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : List V) (facts : List (String × V)) (ctor : Bool) : String :=
   let st : St := { env, host, trace := [], fns := defs, facts }
-  let (res, st') := Id.run ((exec fuelFor fn.body).run.run st)
   let outs := fn.params.filter isOutParam
-  let pack (v : V) : V :=
-    if outs.isEmpty then v
-    else .tup (v :: outs.map fun p => (lookupVar st'.env p.1).getD .null)
-  let value : Except Fail V := match res with
-    | .ok (.ret v) => .ok (pack v)
-    | .ok .normal =>
-      if ctor then (match lookupVar st'.env "this" with
-        | some v => .ok v
-        | none => .error (.stuck "no object"))
-      else .ok (pack .unit)
-    | .ok _ => .error (.stuck "flow")
-    | .error e => .error e
+  let prog : M V := do
+    internEnv
+    let fl ← exec fuelFor fn.body
+    let env' := (← get).env
+    let pack (v : V) : V :=
+      if outs.isEmpty then v
+      else .tup (v :: outs.map fun p => (lookupVar env' p.1).getD .null)
+    let v ← match fl with
+      | .ret v => pure (pack v)
+      | .normal =>
+        if ctor then (match lookupVar env' "this" with
+          | some v => pure v
+          | none => stuck "no object")
+        else pure (pack .unit)
+      | _ => stuck "flow"
+    resolveV 16 v
+  let (res, st') := Id.run (prog.run.run st)
   let shown :=
-    match value with
+    match res with
     | .ok v => encV (if fn.isAsync then .task none v else v)
     | .error (.thrown n) => if fn.isAsync then encV (.task (some n) .unit) else "x:" ++ n
     | .error (.stuck m) => "stuck:" ++ m
@@ -114,7 +124,7 @@ def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : Lis
 
 /-- Agreement of one function: agreeing cases, and the disagreeing case lines (id and the two results). -/
 def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bool) : Except String (Nat × List String) := do
-  let some pre := fnDoc name | .error s!"no function {name}"
+  let some pre := (fnDoc name).orElse (fun _ => targetPre cases) | .error s!"no function {name}"
   let some doc := memberDoc recs pre | .error s!"{name}: the member is not in the export"
   let startup : List (String × V) := recs.filterMap fun r =>
     if r.tag == "startup" then some ("startup:" ++ unhex (r.toks.getD 0 ""), V.str (unhex (r.toks.getD 2 ""))) else none
