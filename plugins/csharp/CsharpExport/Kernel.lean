@@ -23,6 +23,9 @@ corpus's SQL and identifiers), which the cases cover; `Char.ToUpperInvariant` ou
 -/
 namespace CsharpExport.Kernel
 
+/-- The fuel of a run: it bounds the nesting and the loops; running out is stuck, never a value. -/
+def fuelFor : Nat := 200000
+
 inductive V where
   | str (s : String)
   | chr (c : Nat)
@@ -35,6 +38,22 @@ inductive V where
   | tup (xs : List V)
   | task (fault : Option String) (v : V)
   | dbl (x : Float)
+  /-- A reference to a heap object (a `List<T>` or a `Dictionary<K,V>`): the object has an identity, so a query that
+  holds it sees a later change (WG-6691). -/
+  | ref (n : Nat)
+  /-- A boxed local variable: only ever an entry of the environment. A local that a lambda captures is a heap cell
+  shared by the lambda and the enclosing body (WG-6691). -/
+  | cell (n : Nat)
+  /-- The state of a heap `List<T>`: its version (every change bumps it, as the runtime's enumerator checks) and items. -/
+  | lobj (ver : Nat) (xs : List V)
+  /-- The state of a heap `Dictionary<K,V>`: its version and entries in insertion order. -/
+  | dobj (ver : Nat) (es : List (V × V))
+  /-- A delegate: the translated lambda or method it runs and the captured cells (by name). -/
+  | clo (fn : String) (cap : List (String × V))
+  /-- A deferred LINQ sequence: the operator, its source, its delegates and its fixed arguments. -/
+  | lazy (op : String) (src : V) (fns : List V) (extra : List V)
+  /-- One `IGrouping<K,E>`: the key and the items in source order. -/
+  | grp (key : V) (items : List V)
   | null
   | unit
   deriving Inhabited
@@ -69,7 +88,10 @@ inductive E where
   | matchArms (scrut : E) (pats : List Pat) (vals : List E)
   | coalesce (a b : E)
   | callFn (doc : String) (args : List E)
-  | hof (kind : String) (src : E) (x : String) (body : E)
+  /-- A lambda or method group as a value: the translated function and the variables it captures (boxed cells). -/
+  | lam (fn : String) (caps : List String)
+  /-- The invocation of a delegate value. -/
+  | invoke (f : E) (args : List E)
   deriving Inhabited
 
 /-- Statements. -/
@@ -87,6 +109,8 @@ inductive S where
   | setField (x : String) (field : String) (e : E)
   | eval (e : E)
   | usingScope (x : String) (dispose : String) (async : Bool) (body : S)
+  /-- The declaration of a captured local: a fresh cell, so each execution (each loop iteration) has its own variable. -/
+  | declBox (x : String) (e : E)
   | skip
   deriving Inhabited
 
@@ -111,6 +135,8 @@ structure St where
   trace : List String
   fns : List (String × FnDef) := []
   facts : List (String × V) := []
+  /-- The heap: variable cells and objects (`lobj`, `dobj`). -/
+  heap : Array V := #[]
 
 abbrev M := ExceptT Fail (StateM St)
 
@@ -127,12 +153,38 @@ def stuck {α : Type} (m : String) : M α := throw (.stuck m)
 
 def thrownM {α : Type} (n : String) : M α := throw (.thrown n)
 
+/-- The heap object or cell at an index. -/
+def heapGet (n : Nat) : M V := do
+  match (← get).heap[n]? with
+  | some v => pure v
+  | none => stuck s!"dangling reference {n}"
+
+def heapAlloc (v : V) : M Nat := do
+  let s ← get
+  set { s with heap := s.heap.push v }
+  pure s.heap.size
+
+def heapSet (n : Nat) (v : V) : M Unit := do
+  let s ← get
+  if n < s.heap.size then set { s with heap := s.heap.setIfInBounds n v } else stuck s!"dangling reference {n}"
+
+/-- A variable's value: a boxed local is read through its cell. -/
 def getVar (x : String) : M V := do
   match lookupVar (← get).env x with
+  | some (.cell n) => heapGet n
   | some v => pure v
   | none => stuck s!"unbound {x}"
 
-def putVar (x : String) (v : V) : M Unit := modify fun s => { s with env := setVar s.env x v }
+/-- Assigns a variable: a boxed local is written through its cell (so every closure that captured it sees the value). -/
+def putVar (x : String) (v : V) : M Unit := do
+  match lookupVar (← get).env x with
+  | some (.cell n) => heapSet n v
+  | _ => modify fun s => { s with env := setVar s.env x v }
+
+/-- Declares a captured local: a fresh cell holding the value. -/
+def declCell (x : String) (v : V) : M Unit := do
+  let n ← heapAlloc v
+  modify fun s => { s with env := setVar s.env x (.cell n) }
 
 def logEffect (entry : String) : M Unit := modify fun s => { s with trace := s.trace ++ [entry] }
 
@@ -153,15 +205,32 @@ def substr (s : String) (st ln : Int) : Except Fail V :=
   if st < 0 || ln < 0 || st + ln > (s.length : Int) then .error (.thrown "ArgumentOutOfRangeException")
   else .ok (.str (String.ofList ((s.toList.drop st.toNat).take ln.toNat)))
 
+/-! ### Strings: white space
+
+`char.IsWhiteSpace` for a UTF-16 code unit: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A,
+U+2028, U+2029, U+202F, U+205F, U+3000 (the Unicode categories Zs, Zl and Zp and the control characters the runtime
+adds). `Trim` and `TrimStart` remove it from the ends. A character outside the basic plane is never white space. -/
+
+def isWhiteSpace (c : Char) : Bool :=
+  let n := c.toNat
+  (9 ≤ n && n ≤ 13) || n == 32 || n == 0x85 || n == 0xA0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200A)
+    || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F || n == 0x3000
+
+def trimStart (s : String) : String := String.ofList (s.toList.dropWhile isWhiteSpace)
+
+def trimEnd (s : String) : String := String.ofList ((s.toList.reverse.dropWhile isWhiteSpace).reverse)
+
 /-- `String.Split(char[], options)`: the pieces between the separators; `RemoveEmptyEntries` (1) drops empty pieces,
-`None` (0) keeps them. The input `""` is one empty piece. -/
+`TrimEntries` (2) trims each piece first (white space as `char.IsWhiteSpace`), `None` (0) keeps them. The input `""` is
+one empty piece. -/
 def splitOn (s : String) (seps : List Nat) (opt : Int) : Except Fail V :=
-  if opt != 0 && opt != 1 then .error (.stuck s!"split options {opt}") else
+  if opt < 0 || opt > 3 then .error (.stuck s!"split options {opt}") else
   let step : (List String × String) → Char → (List String × String) := fun (acc, cur) c =>
     if seps.contains c.toNat then (acc ++ [cur], "") else (acc, cur ++ c.toString)
   let (done, last) := s.toList.foldl step ([], "")
   let pieces := done ++ [last]
-  let kept := if opt == 1 then pieces.filter (· != "") else pieces
+  let trimmed := if opt / 2 % 2 == 1 then pieces.map (fun p => trimEnd (trimStart p)) else pieces
+  let kept := if opt % 2 == 1 then trimmed.filter (· != "") else trimmed
   .ok (.arr (kept.map V.str))
 
 /-- The output encoding, shared with the oracle (`Enc` in exporter Program.cs). -/
@@ -187,6 +256,7 @@ def encScalar : V → String
   | .unit => "n:"
   | .null => "n:"
   | .dbl x => "f:" ++ hex16 x.toBits.toNat
+  | .ref n => "ref:" ++ toString n
   | _ => "?"
 
 /-- The output encoding (fuel bounds the nesting): an object is `r:` and its fields by name; a list is `L:` and its
@@ -209,6 +279,8 @@ def vTag : V → String
   | .str _ => "string" | .chr _ => "char" | .int _ => "int" | .bool _ => "bool"
   | .arr _ => "array" | .exn _ => "exception" | .obj _ => "object" | .list _ => "list" | .tup _ => "multi-result"
   | .task _ _ => "task" | .null => "null" | .unit => "unit" | .dbl _ => "double"
+  | .ref _ => "reference" | .cell _ => "cell" | .lobj _ _ => "list object" | .dobj _ _ => "dictionary object"
+  | .clo _ _ => "delegate" | .lazy _ _ _ _ => "sequence" | .grp _ _ => "grouping"
 
 def asInt : V → Except Fail Int
   | .int n => .ok n
@@ -304,21 +376,6 @@ def tryParseInt64 (s : String) : Except Fail V :=
     if v < -9223372036854775808 || v > 9223372036854775807 then .ok (.tup [.bool false, .int 0])
     else .ok (.tup [.bool true, .int v])
   | none => .ok (.tup [.bool false, .int 0])
-
-/-! ### Strings: white space
-
-`char.IsWhiteSpace` for a UTF-16 code unit: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A,
-U+2028, U+2029, U+202F, U+205F, U+3000 (the Unicode categories Zs, Zl and Zp and the control characters the runtime
-adds). `Trim` and `TrimStart` remove it from the ends. A character outside the basic plane is never white space. -/
-
-def isWhiteSpace (c : Char) : Bool :=
-  let n := c.toNat
-  (9 ≤ n && n ≤ 13) || n == 32 || n == 0x85 || n == 0xA0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200A)
-    || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F || n == 0x3000
-
-def trimStart (s : String) : String := String.ofList (s.toList.dropWhile isWhiteSpace)
-
-def trimEnd (s : String) : String := String.ofList ((s.toList.reverse.dropWhile isWhiteSpace).reverse)
 
 /-! ### Doubles: IEEE 754 binary64
 
@@ -459,6 +516,160 @@ def formatDouble (x : Float) (dec neg : String) : Except Fail V :=
       else String.ofList (digs.toList.take k.toNat) ++ dec ++ String.ofList (digs.toList.drop k.toNat)
     .ok (.str (sgn ++ body))
 
+
+/-! ### Strings: comparison, search, case
+
+The comparisons of the runtime are ordinal on UTF-16 code units. Members that take a `StringComparison` say which; the
+members that do not (and the culture overloads, `StringComparison.CurrentCulture`, `InvariantCulture` and their
+`IgnoreCase` forms) depend on the process's culture. The assumption, stated as the host fact `culture.compare`, is the
+runtime's invariant globalization mode: then every culture-sensitive comparison, search and casing is the ordinal one
+(case mapping: the simple invariant mapping, ASCII in the model). A call without that fact is stuck, never a guess. -/
+
+/-- The UTF-16 code units of a string. -/
+def utf16 (s : String) : List Nat :=
+  s.toList.flatMap fun c =>
+    let n := c.toNat
+    if n < 0x10000 then [n] else
+    let m := n - 0x10000
+    [0xD800 + m / 1024, 0xDC00 + m % 1024]
+
+/-- Lexicographic order of code unit lists (ordinal). -/
+def cmpUnits : List Nat → List Nat → Ordering
+  | [], [] => .eq
+  | [], _ => .lt
+  | _, [] => .gt
+  | a :: as, b :: bs => if a < b then .lt else if a > b then .gt else cmpUnits as bs
+
+def ordinalCmp (a b : String) : Ordering := cmpUnits (utf16 a) (utf16 b)
+
+/-- The fact that makes culture-sensitive string operations the ordinal ones. -/
+def cultureFact : String := "invariant-globalization"
+
+def cultureOk (fact : V) : Bool := match fact with | .str s => s == cultureFact | _ => false
+
+def asciiUpper (c : Char) : Char := if 'a' ≤ c && c ≤ 'z' then Char.ofNat (c.toNat - 32) else c
+def asciiLower (c : Char) : Char := if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c
+
+def isAscii (s : String) : Bool := s.toList.all fun (c : Char) => c.toNat < 128
+
+def isPrefixOfL : List Char → List Char → Bool
+  | [], _ => true
+  | _, [] => false
+  | a :: as, b :: bs => a == b && isPrefixOfL as bs
+
+/-- The first index at which `pat` occurs in `s` at or after `from` (code unit positions; BMP in the model). -/
+def indexOfFrom (s pat : List Char) (start : Nat) : Option Nat :=
+  let rec go : Nat → Nat → List Char → Option Nat
+    | 0, _, _ => none
+    | f + 1, i, rest => if isPrefixOfL pat rest then some i else match rest with | [] => none | _ :: t => go f (i + 1) t
+  go (s.length + 1) start (s.drop start)
+
+/-- The comparison of a `StringComparison` value and the culture fact: `ordinal` (value 4), `ordinal ignore case` (5);
+the culture values 0 to 3 are the ordinal ones under the stated culture fact. Returns whether to ignore case. -/
+def comparisonMode (cmp : Int) (fact : V) : Except Fail Bool :=
+  if cmp == 4 then .ok false else if cmp == 5 then .ok true
+  else if 0 ≤ cmp && cmp ≤ 3 then
+    if cultureOk fact then .ok (cmp == 1 || cmp == 3)
+    else .error (.stuck "a culture-sensitive comparison without the stated culture (host fact culture.compare)")
+  else .error (.thrown "ArgumentException")
+
+def foldCase (ic : Bool) (s : String) : Except Fail (List Char) :=
+  if ic && !isAscii s then .error (.stuck "case-insensitive comparison outside ASCII") else
+  .ok (if ic then s.toList.map asciiLower else s.toList)
+
+/-- The strings of a null-checked pair (`null` argument: `ArgumentNullException`). -/
+def strArg (v : V) : Except Fail String :=
+  match v with
+  | .str s => .ok s
+  | .null => .error (.thrown "ArgumentNullException")
+  | o => .error (.stuck s!"string expected {vTag o}")
+
+/-- The elements of a `Join` source, as the runtime's `ToString` shows them (invariant digits). -/
+def joinPiece : V → Except Fail String
+  | .str s => .ok s
+  | .chr c => .ok (Char.ofNat c).toString
+  | .int n => .ok (toString n)
+  | .bool b => .ok (if b then "True" else "False")
+  | .null => .ok ""
+  | o => .error (.stuck s!"string.Join of {vTag o}")
+
+/-- The top-level, comma-separated pieces of a documentation id's parameter list or type argument list. -/
+def topSplit (s : String) : List String :=
+  let rec go : List Char → Nat → String → List String → List String
+    | [], _, cur, acc => (acc ++ [cur])
+    | c :: rest, d, cur, acc =>
+      if c == '{' || c == '(' || c == '[' then go rest (d + 1) (cur.push c) acc
+      else if c == '}' || c == ')' || c == ']' then go rest (d - 1) (cur.push c) acc
+      else if c == ',' && d == 0 then go rest d "" (acc ++ [cur])
+      else go rest d (cur.push c) acc
+  if s.isEmpty then [] else go s.toList 0 "" []
+
+/-- The parameter types of a documentation id (empty when it has no parameter list). -/
+def docParams (d : String) : List String :=
+  match d.splitOn "(" with
+  | _ :: rest =>
+    let inner := "(".intercalate rest
+    topSplit (String.ofList (inner.toList.take (inner.length - 1)))
+  | [] => []
+
+/-- A value wrapped to a fixed-width integer type (the unchecked arithmetic of the compiler's default). -/
+def wrapTo (bits : Nat) (signed : Bool) (n : Int) : Int :=
+  let m : Int := 2 ^ bits
+  let r := n % m
+  if signed && r ≥ m / 2 then r - m else r
+
+/-- Integer division truncating toward zero; zero divides to `DivideByZeroException`, the smallest value over minus one
+to `OverflowException`. -/
+def arithDivide (bits : Nat) (a b : V) : Except Fail V := do
+  let x ← asInt a
+  let y ← asInt b
+  if y == 0 then .error (.thrown "DivideByZeroException")
+  else if y == -1 && x == -(2 ^ (bits - 1) : Int) then .error (.thrown "OverflowException")
+  else pure (.int (Int.tdiv x y))
+
+def arithBits (ty : String) : Option (Nat × Bool) :=
+  match ty with
+  | "System.Int32" => some (32, true)
+  | "System.Int64" => some (64, true)
+  | "System.UInt32" => some (32, false)
+  | _ => none
+
+/-- `OP:Add(System.Int32)` and the like: the wrapping `+`, `-`, `*` and the remainder of the integer types. -/
+def arithModel (name : String) (args : List V) : Option (Except Fail V) :=
+  match args with
+  | [a, b] =>
+    let op := String.ofList ((name.toList.drop 3).takeWhile (· != '('))
+    let ty := String.ofList (((name.toList.dropWhile (· != '(')).drop 1).takeWhile (· != ')'))
+    if !name.startsWith "OP:" then none else
+    match arithBits ty with
+    | some (bits, signed) =>
+      if op == "Add" then some (do pure (.int (wrapTo bits signed ((← asInt a) + (← asInt b)))))
+      else if op == "Subtract" then some (do pure (.int (wrapTo bits signed ((← asInt a) - (← asInt b)))))
+      else if op == "Multiply" then some (do pure (.int (wrapTo bits signed ((← asInt a) * (← asInt b)))))
+      else if op == "Remainder" then
+        some (do
+          let x ← asInt a
+          let y ← asInt b
+          if y == 0 then .error (.thrown "DivideByZeroException")
+          else if signed && y == -1 && x == -(2 ^ (bits - 1) : Int) then .error (.thrown "OverflowException")
+          else pure (.int (Int.tmod x y)))
+      else none
+    | none => none
+  | _ => none
+
+/-- Lifts a failure of the pure models into the same type (an `Except Fail` is its own). -/
+def liftExc {α : Type} (r : Except Fail α) : Except Fail α := r
+
+/-- The exception type a `System.*Exception` constructor makes (the oracle compares the type's name). -/
+def exnCtorName (name : String) : Option String :=
+  if !name.startsWith "M:System." then none else
+  match name.splitOn ".#ctor" with
+  | t :: _ :: _ =>
+    match (t.splitOn ".").getLast? with
+    | some last => if last.endsWith "Exception" then some last else none
+    | none => none
+  | _ => none
+
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
 parameters answers a `tup` of its value and its `out` values. -/
 def model (name : String) (args : List V) : Except Fail V :=
@@ -495,12 +706,8 @@ def model (name : String) (args : List V) : Except Fail V :=
   | "M:System.Text.StringBuilder.AppendLine(System.String)", [b, v, nl] => do
       pure (.str ((← asStr b) ++ (← asStr v) ++ (← asStr nl)))
   | "M:System.Text.StringBuilder.AppendLine", [b, nl] => do pure (.str ((← asStr b) ++ (← asStr nl)))
-  | "OP:Divide(System.Int32)", [a, b] => do
-      let y ← asInt b
-      if y == 0 then .error (.stuck "integer division by zero") else pure (.int (Int.tdiv (← asInt a) y))
-  | "OP:Divide(System.Int64)", [a, b] => do
-      let y ← asInt b
-      if y == 0 then .error (.stuck "integer division by zero") else pure (.int (Int.tdiv (← asInt a) y))
+  | "OP:Divide(System.Int32)", [a, b] => arithDivide 32 a b
+  | "OP:Divide(System.Int64)", [a, b] => arithDivide 64 a b
   | "M:System.String.Trim", [s] => do pure (.str (trimEnd (trimStart (← asStr s))))
   | "M:System.String.TrimStart", [s] => do pure (.str (trimStart (← asStr s)))
   | "M:System.Double.ToString", [x, dec, neg] =>
@@ -572,10 +779,142 @@ def model (name : String) (args : List V) : Except Fail V :=
   | "OP:ImplicitWidening(System.Int32,System.Int64)", [a] => do pure (.int (← asInt a))
   | "OP:ImplicitWidening(System.UInt32,System.Int64)", [a] => do pure (.int (← asInt a))
   | "OP:LogicalNot(System.Boolean)", [b] => do pure (.bool (!(← asBool b)))
-  | "OP:UnaryNegation(System.Int32)", [a] => do pure (.int (-(← asInt a)))
+  | "OP:UnaryNegation(System.Int32)", [a] => do pure (.int (wrapTo 32 true (-(← asInt a))))
   | "OP:Subtract(System.Int32,System.Int32)", [a, b] => do pure (.int ((← asInt a) - (← asInt b)))
   | "OP:LessThan(System.Int32,System.Int32)", [a, b] => do pure (.bool ((← asInt a) < (← asInt b)))
-  | n, _ => .error (.stuck s!"no model {n}/{args.length}")
+  | "F:System.String.Empty", [] => pure (.str "")
+  | "F:System.StringComparison.CurrentCulture", [] => pure (.int 0)
+  | "F:System.StringComparison.CurrentCultureIgnoreCase", [] => pure (.int 1)
+  | "F:System.StringComparison.InvariantCulture", [] => pure (.int 2)
+  | "F:System.StringComparison.InvariantCultureIgnoreCase", [] => pure (.int 3)
+  | "F:System.StringComparison.Ordinal", [] => pure (.int 4)
+  | "F:System.StringComparison.OrdinalIgnoreCase", [] => pure (.int 5)
+  | "F:System.StringSplitOptions.TrimEntries", [] => pure (.int 2)
+  | "M:System.String.Contains(System.String)", [s, t] => do
+      pure (.bool (indexOfFrom (← asStr s).toList (← strArg t).toList 0).isSome)
+  | "M:System.String.Contains(System.Char)", [s, c] => do
+      pure (.bool ((← asStr s).toList.contains (chrOf (← asChr c))))
+  | "M:System.String.StartsWith(System.String,System.StringComparison)", [s, t, cmp, fact] => do
+      let ic ← liftExc (comparisonMode (← asInt cmp) fact)
+      pure (.bool (isPrefixOfL (← liftExc (foldCase ic (← strArg t))) (← liftExc (foldCase ic (← asStr s)))))
+  | "M:System.String.StartsWith(System.String)", [s, t, fact] => do
+      let ic ← liftExc (comparisonMode 0 fact)
+      pure (.bool (isPrefixOfL (← liftExc (foldCase ic (← strArg t))) (← liftExc (foldCase ic (← asStr s)))))
+  | "M:System.String.StartsWith(System.Char)", [s, c] => do
+      let c := chrOf (← asChr c)
+      pure (.bool (match (← asStr s).toList with | h :: _ => h == c | [] => false))
+  | "M:System.String.EndsWith(System.String,System.StringComparison)", [s, t, cmp, fact] => do
+      let ic ← liftExc (comparisonMode (← asInt cmp) fact)
+      pure (.bool (isPrefixOfL (← liftExc (foldCase ic (← strArg t))).reverse (← liftExc (foldCase ic (← asStr s))).reverse))
+  | "M:System.String.EndsWith(System.String)", [s, t, fact] => do
+      let ic ← liftExc (comparisonMode 0 fact)
+      pure (.bool (isPrefixOfL (← liftExc (foldCase ic (← strArg t))).reverse (← liftExc (foldCase ic (← asStr s))).reverse))
+  | "M:System.String.EndsWith(System.Char)", [s, c] => do
+      let c := chrOf (← asChr c)
+      pure (.bool (match (← asStr s).toList.reverse with | h :: _ => h == c | [] => false))
+  | "M:System.String.IndexOf(System.Char)", [s, c] => do
+      pure (.int (match indexOfFrom (← asStr s).toList [chrOf (← asChr c)] 0 with | some i => (i : Int) | none => -1))
+  | "M:System.String.IndexOf(System.String)", [s, t, fact] => do
+      let ic ← liftExc (comparisonMode 0 fact)
+      pure (.int (match indexOfFrom (← liftExc (foldCase ic (← asStr s))) (← liftExc (foldCase ic (← strArg t))) 0 with
+        | some i => (i : Int) | none => -1))
+  | "M:System.String.IndexOf(System.String,System.StringComparison)", [s, t, cmp, fact] => do
+      let ic ← liftExc (comparisonMode (← asInt cmp) fact)
+      pure (.int (match indexOfFrom (← liftExc (foldCase ic (← asStr s))) (← liftExc (foldCase ic (← strArg t))) 0 with
+        | some i => (i : Int) | none => -1))
+  | "M:System.String.Equals(System.String,System.String,System.StringComparison)", [a, b, cmp, fact] => do
+      let ic ← liftExc (comparisonMode (← asInt cmp) fact)
+      match a, b with
+      | .null, .null => pure (.bool true)
+      | .null, _ => pure (.bool false)
+      | _, .null => pure (.bool false)
+      | _, _ => pure (.bool ((← liftExc (foldCase ic (← asStr a))) == (← liftExc (foldCase ic (← asStr b)))))
+  | "M:System.String.Equals(System.String,System.StringComparison)", [a, b, cmp, fact] => do
+      let ic ← liftExc (comparisonMode (← asInt cmp) fact)
+      match b with
+      | .null => pure (.bool false)
+      | _ => pure (.bool ((← liftExc (foldCase ic (← asStr a))) == (← liftExc (foldCase ic (← asStr b)))))
+  | "M:System.String.Substring(System.Int32)", [s, i] => do
+      let s ← asStr s
+      let i ← asInt i
+      if i < 0 || i > (s.length : Int) then .error (.thrown "ArgumentOutOfRangeException")
+      else pure (.str (String.ofList (s.toList.drop i.toNat)))
+  | "M:System.String.ToUpperInvariant", [s] => do
+      let s ← asStr s
+      if isAscii s then pure (.str (String.ofList (s.toList.map asciiUpper))) else .error (.stuck "ToUpperInvariant outside ASCII")
+  | "M:System.String.ToLowerInvariant", [s] => do
+      let s ← asStr s
+      if isAscii s then pure (.str (String.ofList (s.toList.map asciiLower))) else .error (.stuck "ToLowerInvariant outside ASCII")
+  | "M:System.String.ToUpper", [s, fact] => do
+      let _ ← comparisonMode 0 fact
+      let s ← asStr s
+      if isAscii s then pure (.str (String.ofList (s.toList.map asciiUpper))) else .error (.stuck "ToUpper outside ASCII")
+  | "M:System.String.ToLower", [s, fact] => do
+      let _ ← comparisonMode 0 fact
+      let s ← asStr s
+      if isAscii s then pure (.str (String.ofList (s.toList.map asciiLower))) else .error (.stuck "ToLower outside ASCII")
+  | "M:System.String.TrimEnd", [s] => do pure (.str (trimEnd (← asStr s)))
+  | "M:System.String.Replace(System.String,System.String)", [s, a, b] => do
+      let s ← asStr s
+      let a ← strArg a
+      let b := match b with | .str b => b | _ => ""
+      if a.isEmpty then .error (.thrown "ArgumentException") else
+      let rec go : Nat → List Char → List Char
+        | 0, rest => rest
+        | f + 1, rest =>
+          if isPrefixOfL a.toList rest then b.toList ++ go f (rest.drop a.length)
+          else match rest with | [] => [] | h :: t => h :: go f t
+      pure (.str (String.ofList (go (s.length + 1) s.toList)))
+  | "M:System.String.Replace(System.Char,System.Char)", [s, a, b] => do
+      let a := chrOf (← asChr a)
+      let b := chrOf (← asChr b)
+      pure (.str (String.ofList ((← asStr s).toList.map fun c => if c == a then b else c)))
+  | "M:System.String.PadLeft(System.Int32)", [s, n] => do
+      let s ← asStr s
+      let n ← asInt n
+      if n < 0 then .error (.thrown "ArgumentOutOfRangeException")
+      else pure (.str (String.ofList (List.replicate (n.toNat - s.length) ' ') ++ s))
+  | "M:System.String.PadLeft(System.Int32,System.Char)", [s, n, c] => do
+      let s ← asStr s
+      let n ← asInt n
+      if n < 0 then .error (.thrown "ArgumentOutOfRangeException")
+      else pure (.str (String.ofList (List.replicate (n.toNat - s.length) (chrOf (← asChr c))) ++ s))
+  | "M:System.String.PadRight(System.Int32)", [s, n] => do
+      let s ← asStr s
+      let n ← asInt n
+      if n < 0 then .error (.thrown "ArgumentOutOfRangeException")
+      else pure (.str (s ++ String.ofList (List.replicate (n.toNat - s.length) ' ')))
+  | "M:System.String.Split(System.Char,System.StringSplitOptions)", [s, c, o] => do
+      splitOn (← asStr s) [← asChr c] (← asInt o)
+  | "M:System.Math.Min(System.Int32,System.Int32)", [a, b] => do pure (.int (min (← asInt a) (← asInt b)))
+  | "M:System.Math.Max(System.Int32,System.Int32)", [a, b] => do pure (.int (max (← asInt a) (← asInt b)))
+  | "M:System.Math.Min(System.Int64,System.Int64)", [a, b] => do pure (.int (min (← asInt a) (← asInt b)))
+  | "M:System.Math.Max(System.Int64,System.Int64)", [a, b] => do pure (.int (max (← asInt a) (← asInt b)))
+  | "OP:Or(System.StringSplitOptions)", [a, b] => do pure (.int (Int.ofNat ((← asInt a).toNat ||| (← asInt b).toNat)))
+  | "OP:And(System.StringSplitOptions)", [a, b] => do pure (.int (Int.ofNat ((← asInt a).toNat &&& (← asInt b).toNat)))
+  | "P:System.Linq.IGrouping`2.Key", [g] => do
+      match g with
+      | .grp k _ => pure k
+      | v => .error (.stuck s!"grouping expected {vTag v}")
+  | "P:System.Collections.Generic.KeyValuePair`2.Key", [kv] => do
+      match kv with
+      | .obj fs => match fs.lookup "Key" with
+          | some v => pure v
+          | none => .error (.stuck "no Key")
+      | v => .error (.stuck s!"KeyValuePair expected {vTag v}")
+  | "P:System.Collections.Generic.KeyValuePair`2.Value", [kv] => do
+      match kv with
+      | .obj fs => match fs.lookup "Value" with
+          | some v => pure v
+          | none => .error (.stuck "no Value")
+      | v => .error (.stuck s!"KeyValuePair expected {vTag v}")
+  | n, _ =>
+    match arithModel n args with
+    | some r => r
+    | none =>
+    match exnCtorName n with
+    | some t => .ok (.exn t)
+    | none => .error (.stuck s!"no model {n}/{args.length}")
 
 /-- A binary operator of C#, on the kernel's values. -/
 def binOp (op : String) (a b : V) : Except Fail V :=
@@ -718,38 +1057,187 @@ inductive Flow where
   | cont
   | ret (v : V)
 
-/-- A stable sort by integer key (equal keys keep their order), as `OrderBy` sorts. -/
-def insertionSort (xs : List (Int × V)) : List V :=
-  let insert (p : Int × V) (sorted : List (Int × V)) : List (Int × V) :=
-    let before := sorted.takeWhile (fun q => q.1 ≤ p.1)
-    before ++ [p] ++ sorted.drop before.length
-  (xs.foldl (fun acc p => insert p acc) []).map (·.2)
+/-- The default order of the key types the translation admits (`Comparer<T>.Default`): integers, characters and booleans
+by value, strings ordinal under the stated culture fact. -/
+def cmpKey (fact a b : V) : Except Fail Ordering :=
+  match a, b with
+  | .int x, .int y => .ok (compare x y)
+  | .chr x, .chr y => .ok (compare x y)
+  | .bool x, .bool y => .ok (compare x.toNat y.toNat)
+  | .str x, .str y =>
+    if cultureOk fact then .ok (ordinalCmp x y)
+    else .error (.stuck "string keys are ordered by the current culture: state the culture (host fact culture.compare)")
+  | _, _ => .error (.stuck "sort key outside the modelled types")
 
-/-- The items of a collection value. -/
-def itemsOf : V → Option (List V)
-  | .list xs => some xs
-  | .arr xs => some xs
-  | .str s => some (s.toList.map fun c => V.chr c.toNat)
+/-- The levels of a sort chain compared in turn; a descending level reverses its order only. -/
+def cmpKeys (fact : V) : List Bool → List V → List V → Except Fail Ordering
+  | d :: ds, a :: as, b :: bs => do
+      let o ← cmpKey fact a b
+      let o := if d then o.swap else o
+      match o with
+      | .eq => cmpKeys fact ds as bs
+      | o => pure o
+  | _, _, _ => .ok .eq
+
+/-- Stable insertion: the new item goes after every item that is not greater (equal keys keep their order). -/
+def insertStable (fact : V) (descs : List Bool) (p : V × List V) : List (V × List V) → Except Fail (List (V × List V))
+  | [] => .ok [p]
+  | q :: rest => do
+      match ← cmpKeys fact descs q.2 p.2 with
+      | .gt => .ok (p :: q :: rest)
+      | _ => do
+          let r ← insertStable fact descs p rest
+          .ok (q :: r)
+
+def sortStable (fact : V) (descs : List Bool) (xs : List (V × List V)) : Except Fail (List V) := do
+  let sorted ← xs.foldlM (fun acc p => insertStable fact descs p acc) []
+  .ok (sorted.map (·.1))
+
+/-- The sort chain of an `OrderBy` followed by `ThenBy`s: the source, the key delegates with their direction, the culture
+fact. -/
+def orderChain : Nat → V → Option (V × List (V × Bool) × V)
+  | 0, _ => none
+  | _ + 1, .lazy "orderBy" s [k] [.bool d, fact] => some (s, [(k, d)], fact)
+  | f + 1, .lazy "thenBy" prev [k] [.bool d, fact2] =>
+      match orderChain f prev with
+      | some (s, ks, fact) =>
+          -- the culture is one stated fact: a level that compares strings carries it
+          some (s, ks ++ [(k, d)], match fact with | .null => fact2 | _ => fact)
+      | none => none
+  | _, _ => none
+
+/-- Groups by key in order of first appearance (default equality of the admitted key types). -/
+def groupPairs (ps : List (V × V)) : List (V × List V) :=
+  ps.foldl (fun (acc : List (V × List V)) (k, e) =>
+    if acc.any (fun g => encV g.1 == encV k) then acc.map fun g => if encV g.1 == encV k then (g.1, g.2 ++ [e]) else g
+    else acc ++ [(k, [e])]) []
+
+/-- Whether a value is a materialized collection and its count (no enumeration, no delegate call). -/
+def materialCount (heap : Array V) : V → Option Nat
+  | .ref n => match heap[n]? with
+      | some (.lobj _ xs) => some xs.length
+      | some (.dobj _ es) => some es.length
+      | _ => none
+  | .arr xs => some xs.length
+  | .list xs => some xs.length
   | _ => none
 
-/-- The result of a higher-order operation, from the lambda's value on each item. -/
-def hofResult (kind : String) (items results : List V) : M V :=
-  match kind with
-  | "select" => pure (.list results)
-  | "where" => do
-      let keep ← liftE ((results.zip items).mapM fun (r, v) => do
-        match r with
-        | .bool b => pure (if b then [v] else [])
-        | o => throw (Fail.stuck s!"where predicate {vTag o}"))
-      pure (.list keep.flatten)
-  | "orderBy" => do
-      let keyed ← liftE ((results.zip items).mapM fun (r, v) => do
-        match r with
-        | .int k => pure (k, v)
-        | o => throw (Fail.stuck s!"sort key {vTag o} (only integer keys are modelled)"))
-      pure (.list (insertionSort keyed))
-  | k => stuck s!"higher-order operation {k}"
+/-- The count the runtime knows without enumerating (`GetCount(onlyIfCheap: true)`): a collection's count, carried
+through `Select` and ordering. -/
+def cheapCount (heap : Array V) : Nat → V → Option Nat
+  | 0, _ => none
+  | f + 1, v =>
+    match v with
+    | .lazy "select" s _ _ => cheapCount heap f s
+    | .lazy "orderBy" s _ _ => cheapCount heap f s
+    | .lazy "thenBy" s _ _ => cheapCount heap f s
+    | _ => materialCount heap v
 
+/-- The documentation id of a LINQ member as a key of the models, by its parameter types: the operator with its
+delegates' shapes. A member with a comparer, an index-taking delegate or an element type the models do not cover has no
+key. -/
+def funcArity (p : String) : Option Nat :=
+  if p.startsWith "System.Func{" then some (topSplit (String.ofList ((p.toList.drop 12).dropLast))).length else none
+
+def isIntType (t : String) : Bool := t == "System.Int32"
+def isLongType (t : String) : Bool := t == "System.Int64"
+
+def seqElem (p : String) : Option String :=
+  if p.startsWith "System.Collections.Generic.IEnumerable{" then some (String.ofList ((p.toList.drop 39).dropLast)) else none
+
+def linqKey (d : String) : Option String :=
+  if !d.startsWith "M:System.Linq.Enumerable." then none else
+  let name := String.ofList (((d.toList.drop 25).takeWhile (fun c => c != '`' && c != '(')))
+  let ps := docParams d
+  if ps.any (fun p => (p.splitOn "Comparer").length > 1) then none else
+  let fa := ps.map funcArity
+  match name, ps.length, fa with
+  | "Select", 2, [_, some 2] => some "LINQ:select"
+  | "Where", 2, [_, some 2] => some "LINQ:where"
+  | "SelectMany", 2, [_, some 2] => some "LINQ:selectMany"
+  | "SelectMany", 3, [_, some 2, some 3] => some "LINQ:selectMany2"
+  | "OrderBy", 2, [_, some 2] => some "LINQ:orderBy"
+  | "OrderByDescending", 2, [_, some 2] => some "LINQ:orderByDesc"
+  | "ThenBy", 2, [_, some 2] => some "LINQ:thenBy"
+  | "ThenByDescending", 2, [_, some 2] => some "LINQ:thenByDesc"
+  | "GroupBy", 2, [_, some 2] => some "LINQ:groupBy"
+  | "GroupBy", 3, [_, some 2, some 2] => some "LINQ:groupBy2"
+  | "ToList", 1, _ => some "LINQ:toList"
+  | "ToArray", 1, _ => some "LINQ:toArray"
+  | "ToDictionary", 2, [_, some 2] => some "LINQ:toDictionary"
+  | "ToDictionary", 3, [_, some 2, some 2] => some "LINQ:toDictionary2"
+  | "First", 1, _ => some "LINQ:first"
+  | "First", 2, [_, some 2] => some "LINQ:first1"
+  | "FirstOrDefault", 1, _ => some "LINQ:firstOrDefault"
+  | "FirstOrDefault", 2, [_, some 2] => some "LINQ:firstOrDefault1"
+  | "Any", 1, _ => some "LINQ:any"
+  | "Any", 2, [_, some 2] => some "LINQ:any1"
+  | "All", 2, [_, some 2] => some "LINQ:all"
+  | "Count", 1, _ => some "LINQ:count"
+  | "Count", 2, [_, some 2] => some "LINQ:count1"
+  | "Contains", 2, _ => some "LINQ:contains"
+  | "Sum", 1, _ => (ps.head?.bind seqElem).bind fun t => if isIntType t then some "LINQ:sumInt" else if isLongType t then some "LINQ:sumLong" else none
+  | "Sum", 2, [_, some 2] =>
+      if (ps.getD 1 "").endsWith ",System.Int32}" then some "LINQ:sumInt1"
+      else if (ps.getD 1 "").endsWith ",System.Int64}" then some "LINQ:sumLong1" else none
+  | "Min", 1, _ => (ps.head?.bind seqElem).bind fun t => if isIntType t then some "LINQ:minInt" else none
+  | "Max", 1, _ => (ps.head?.bind seqElem).bind fun t => if isIntType t then some "LINQ:maxInt" else none
+  | "Range", 2, _ => some "LINQ:range"
+  | _, _, _ => none
+
+/-- The version check of an enumerator: the collection must not have changed since the enumeration began. -/
+def checkVer (n ver : Nat) : M Unit := do
+  match ← heapGet n with
+  | .lobj v _ => if v != ver then thrownM "InvalidOperationException" else pure ()
+  | .dobj v _ => if v != ver then thrownM "InvalidOperationException" else pure ()
+  | _ => pure ()
+
+/-- A heap list read as the list value the pure models take. -/
+def derefPure (v : V) : M V := do
+  match v with
+  | .ref n =>
+    match ← heapGet n with
+    | .lobj _ xs => pure (.list xs)
+    | o => pure o
+  | o => pure o
+
+/-- A list a pure model answers is a new `List<T>` object: it gets an identity on the heap. -/
+def allocLists (v : V) : M V := do
+  match v with
+  | .list xs => pure (.ref (← heapAlloc (.lobj 0 xs)))
+  | o => pure o
+
+/-- A key of the library members that need the heap or delegates (the pure models cannot answer them). -/
+def monadicFn (fn : String) : Bool := fn.startsWith "LINQ:" || fn.startsWith "COLL:" || fn.startsWith "STR:"
+
+/-- Runs a monadic body, giving the failure back as a value (so the caller can restore its scope first). -/
+def attempt {α : Type} (m : M α) : M (Except Fail α) :=
+  tryCatch (do let a ← m; pure (Except.ok a)) (fun e => pure (Except.error e))
+
+/-- A deferred operator: it checks its arguments when called, not when enumerated. -/
+def lazyOp (op : String) (src : V) (fns : List V) (extra : List V) : M V :=
+  match src with
+  | .null => thrownM "ArgumentNullException"
+  | _ =>
+    if fns.any (fun d => match d with | .null => true | _ => false) then thrownM "ArgumentNullException"
+    else pure (.lazy op src fns extra)
+/-- A member of a heap list: the receiver's object (a null receiver throws). -/
+def withList (r : V) (k : Nat → Nat → List V → M V) : M V :=
+  match r with
+  | .ref n => do
+      match ← heapGet n with
+      | .lobj ver xs => k n ver xs
+      | _ => stuck "list member on a non-list"
+  | .null => thrownM "NullReferenceException"
+  | _ => stuck "list member on a non-list"
+def withDict (r : V) (k : Nat → Nat → List (V × V) → M V) : M V :=
+  match r with
+  | .ref n => do
+      match ← heapGet n with
+      | .dobj ver es => k n ver es
+      | _ => stuck "dictionary member on a non-dictionary"
+  | .null => thrownM "NullReferenceException"
+  | _ => stuck "dictionary member on a non-dictionary"
 mutual
 def evalE : Nat → E → M V
   | 0, _ => stuck "fuel"
@@ -781,7 +1269,9 @@ def evalE : Nat → E → M V
     | .call fn args => do
         let vals ← evalArgs f args
         let outs ← evalOuts f args
-        let r ← liftE (model fn vals)
+        let r ← if monadicFn fn then callM f fn vals else do
+          let r ← liftE (model fn (← vals.mapM derefPure))
+          allocLists r
         if outs.isEmpty then pure r else
         match r with
         | .tup (ret :: ov) =>
@@ -814,12 +1304,13 @@ def evalE : Nat → E → M V
                   else pure V.unit
                 | _ => stuck s!"{doc}: flow"
               pure (if d.isAsync then .task none v else v)
-    | .hof kind src x body => do
-        match itemsOf (← evalE f src) with
-        | some items =>
-          let results ← hofItems f x body items
-          hofResult kind items results
-        | none => stuck s!"{kind} over a non-collection"
+    | .lam fn caps => do
+        let env := (← get).env
+        pure (.clo fn (caps.filterMap fun c => (lookupVar env c).map fun v => (c, v)))
+    | .invoke fe args => do
+        let c ← evalE f fe
+        let vs ← evalArgs f args
+        callClo f c vs
     | .field name e => do
         match ← evalE f e with
         | .obj fs => match fs.lookup name with
@@ -887,16 +1378,350 @@ def evalOuts : Nat → List E → M (List (String × Option V))
       let iv ← evalE f i
       pure ((x, some iv) :: (← evalOuts f rest))
   | f + 1, _ :: rest => evalOuts f rest
-/-- The lambda's value on each item, in order, with the parameter bound to the item (the scope is restored). -/
-def hofItems : Nat → String → E → List V → M (List V)
+/-- Runs a delegate on arguments: its translated body, in the captured scope, then the caller's scope is back. -/
+def callClo : Nat → V → List V → M V
+  | 0, _, _ => stuck "fuel"
+  | f + 1, c, args =>
+    match c with
+    | .clo name cap => do
+        match (← get).fns.lookup name with
+        | none =>
+          -- a method group of a library member: its model answers the call
+          if name.startsWith "model:" then
+            let key := (name.drop 6).toString
+            if monadicFn key then callM f key args
+            else do allocLists (← liftE (model key (← args.mapM derefPure)))
+          else stuck s!"no translated function {name}"
+        | some d =>
+          if d.params.length != args.length then stuck s!"{name}: arity" else do
+            let saved := (← get).env
+            modify fun s => { s with env := d.params.zip args ++ cap }
+            let r ← attempt (exec f d.body)
+            modify fun s => { s with env := saved }
+            match r with
+            | .error e => throw e
+            | .ok (.ret v) => pure v
+            | .ok .normal => pure .unit
+            | .ok _ => stuck s!"{name}: flow"
+    | .null => thrownM "NullReferenceException"
+    | v => stuck s!"invoke of {vTag v}"
+/-- Enumerates a sequence in the runtime's order, pushing each item to `step` with an accumulator; `step` answers
+whether to go on. The answer is whether the consumer stopped, and the accumulator. A delegate runs at the moment its item
+is pulled, so the interleaving of delegate calls and the consumer's body is the pull order of the runtime's iterators. -/
+def iterate : Nat → V → V → (V → V → M (Bool × V)) → M (Bool × V)
   | 0, _, _, _ => stuck "fuel"
-  | _, _, _, [] => pure []
-  | f + 1, x, body, v :: rest => do
-      let saved := (← get).env
-      putVar x v
-      let y ← evalE f body
-      modify fun s => { s with env := saved }
-      pure (y :: (← hofItems f x body rest))
+  | f + 1, src, acc, step =>
+    match src with
+    | .ref n => do
+        match ← heapGet n with
+        | .lobj ver xs => iterLive f n ver xs acc step
+        | .dobj ver es => iterLive f n ver (es.map fun e => V.obj [("Key", e.1), ("Value", e.2)]) acc step
+        | v => stuck s!"enumeration of a heap {vTag v}"
+    | .list xs => iterItems f xs acc step
+    | .arr xs => iterItems f xs acc step
+    | .str s => iterItems f (s.toList.map fun c => V.chr c.toNat) acc step
+    | .grp _ items => iterItems f items acc step
+    | .null => thrownM "ArgumentNullException"
+    | .lazy op s fns extra => iterLazy f (.lazy op s fns extra) op s fns extra acc step
+    | v => stuck s!"enumeration of {vTag v}"
+def iterItems : Nat → List V → V → (V → V → M (Bool × V)) → M (Bool × V)
+  | _, [], acc, _ => pure (false, acc)
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, x :: rest, acc, step => do
+      let (go, acc') ← step acc x
+      if go then iterItems f rest acc' step else pure (true, acc')
+/-- A heap collection is enumerated against its version: a change while enumerating throws at the next step. -/
+def iterLive : Nat → Nat → Nat → List V → V → (V → V → M (Bool × V)) → M (Bool × V)
+  | _, n, ver, [], acc, _ => do checkVer n ver; pure (false, acc)
+  | 0, _, _, _, _, _ => stuck "fuel"
+  | f + 1, n, ver, x :: rest, acc, step => do
+      let (go, acc') ← step acc x
+      if go then do checkVer n ver; iterLive f n ver rest acc' step else pure (true, acc')
+def iterLazy : Nat → V → String → V → List V → List V → V → (V → V → M (Bool × V)) → M (Bool × V)
+  | 0, _, _, _, _, _, _, _ => stuck "fuel"
+  | f + 1, self, op, s, fns, _, acc, step =>
+    match op, fns with
+    | "select", [fn] => iterate f s acc (fun a x => do step a (← callClo f fn [x]))
+    | "where", [fn] =>
+        iterate f s acc (fun a x => do
+          match ← callClo f fn [x] with
+          | .bool true => step a x
+          | .bool false => pure (true, a)
+          | v => stuck s!"where predicate {vTag v}")
+    | "selectMany", [fn] =>
+        iterate f s acc (fun a x => do
+          let inner ← callClo f fn [x]
+          let (stopped, a') ← iterate f inner a step
+          pure (!stopped, a'))
+    | "selectMany", [fn, res] =>
+        -- the collection delegate runs once per outer item, the result delegate once per pair
+        iterate f s acc (fun a x => do
+          let inner ← callClo f fn [x]
+          let (stopped, a') ← iterate f inner a (fun a2 y => do step a2 (← callClo f res [x, y]))
+          pure (!stopped, a'))
+    | "orderBy", _ | "thenBy", _ =>
+        match orderChain 64 self with
+        | some (base, keys, fact) => do
+            let (_, buf) ← iterate f base (.list []) (fun a x => match a with
+              | .list xs => pure (true, .list (xs ++ [x]))
+              | _ => stuck "sort buffer")
+            let items := match buf with | .list xs => xs | _ => []
+            -- the key delegates run once per item, one level after the other, before anything is produced
+            -- (the runtime computes no key for a sequence of fewer than two items)
+            let cols ← keys.mapM fun (kf, _) => if items.length < 2 then pure (items.map fun _ => V.null) else items.mapM fun x => callClo f kf [x]
+            let rows := (List.range items.length).map fun i => (items.getD i .null, cols.map fun c => c.getD i .null)
+            let sorted ← liftE (sortStable fact (keys.map (·.2)) rows)
+            iterItems f sorted acc step
+        | none => stuck "sort chain"
+    | "groupBy", kf :: rest => do
+        let (_, buf) ← iterate f s (.list []) (fun a x => do
+          let k ← callClo f kf [x]
+          let e ← match rest with
+            | [ef] => callClo f ef [x]
+            | _ => pure x
+          match a with
+          | .list ps => pure (true, .list (ps ++ [.tup [k, e]]))
+          | _ => stuck "group buffer")
+        let pairs := match buf with
+          | .list ps => ps.filterMap fun p => match p with | .tup [k, e] => some (k, e) | _ => none
+          | _ => []
+        iterItems f ((groupPairs pairs).map fun g => V.grp g.1 g.2) acc step
+    | "dictKeys", [] =>
+        match s with
+        | .ref n => do
+            match ← heapGet n with
+            | .dobj ver es => iterLive f n ver (es.map (·.1)) acc step
+            | _ => stuck "Keys of a non-dictionary"
+        | _ => stuck "Keys of a non-dictionary"
+    | "dictValues", [] =>
+        match s with
+        | .ref n => do
+            match ← heapGet n with
+            | .dobj ver es => iterLive f n ver (es.map (·.2)) acc step
+            | _ => stuck "Values of a non-dictionary"
+        | _ => stuck "Values of a non-dictionary"
+    | o, _ => stuck s!"sequence operator {o}"
+/-- All the items of a sequence, in order. -/
+def collect : Nat → V → M (List V)
+  | 0, _ => stuck "fuel"
+  | f + 1, src => do
+  let (_, buf) ← iterate f src (.list []) (fun a x => match a with
+    | .list xs => pure (true, .list (xs ++ [x]))
+    | _ => stuck "buffer")
+  match buf with
+  | .list xs => pure xs
+  | _ => pure []
+/-- The library members that need the heap or delegates: collections, LINQ to Objects, joining a sequence. -/
+def callM : Nat → String → List V → M V
+  | 0, _, _ => stuck "fuel"
+  | f + 1, fn, args =>
+    match fn, args with
+    | "LINQ:select", [s, d] => lazyOp "select" s [d] []
+    | "LINQ:where", [s, d] => lazyOp "where" s [d] []
+    | "LINQ:selectMany", [s, d] => lazyOp "selectMany" s [d] []
+    | "LINQ:selectMany2", [s, d, r] => lazyOp "selectMany" s [d, r] []
+    | "LINQ:orderBy", [s, d, fact] => lazyOp "orderBy" s [d] [.bool false, fact]
+    | "LINQ:orderByDesc", [s, d, fact] => lazyOp "orderBy" s [d] [.bool true, fact]
+    | "LINQ:thenBy", [s, d, fact] => lazyOp "thenBy" s [d] [.bool false, fact]
+    | "LINQ:thenByDesc", [s, d, fact] => lazyOp "thenBy" s [d] [.bool true, fact]
+    | "LINQ:groupBy", [s, k] => lazyOp "groupBy" s [k] []
+    | "LINQ:groupBy2", [s, k, e] => lazyOp "groupBy" s [k, e] []
+    | "LINQ:toList", [s] => do
+        if s matches .null then thrownM "ArgumentNullException" else
+        let xs ← collect f s
+        pure (.ref (← heapAlloc (.lobj 0 xs)))
+    | "LINQ:toArray", [s] => do
+        if s matches .null then thrownM "ArgumentNullException" else
+        pure (.arr (← collect f s))
+    | "LINQ:toDictionary", [s, k] => toDict f s k none
+    | "LINQ:toDictionary2", [s, k, e] => toDict f s k (some e)
+    | "LINQ:first", [s] => do
+        let (stopped, a) ← iterate f s .unit (fun _ x => pure (false, x))
+        if stopped then pure a else thrownM "InvalidOperationException"
+    | "LINQ:first1", [s, p] => do
+        let (stopped, a) ← iterate f s .unit (fun _ x => do
+          match ← callClo f p [x] with
+          | .bool true => pure (false, x)
+          | _ => pure (true, .unit))
+        if stopped then pure a else thrownM "InvalidOperationException"
+    | "LINQ:firstOrDefault", [s, d] => do
+        let (stopped, a) ← iterate f s .unit (fun _ x => pure (false, x))
+        pure (if stopped then a else d)
+    | "LINQ:firstOrDefault1", [s, p, d] => do
+        let (stopped, a) ← iterate f s .unit (fun _ x => do
+          match ← callClo f p [x] with
+          | .bool true => pure (false, x)
+          | _ => pure (true, .unit))
+        pure (if stopped then a else d)
+    | "LINQ:any", [s] => do
+        match cheapCount (← get).heap 64 s with
+        | some c => pure (.bool (c != 0))
+        | none => do
+          let (stopped, _) ← iterate f s .unit (fun _ _ => pure (false, .unit))
+          pure (.bool stopped)
+    | "LINQ:any1", [s, p] => do
+        let (stopped, _) ← iterate f s .unit (fun _ x => do
+          match ← callClo f p [x] with
+          | .bool true => pure (false, .unit)
+          | _ => pure (true, .unit))
+        pure (.bool stopped)
+    | "LINQ:all", [s, p] => do
+        let (stopped, _) ← iterate f s .unit (fun _ x => do
+          match ← callClo f p [x] with
+          | .bool true => pure (true, .unit)
+          | _ => pure (false, .unit))
+        pure (.bool (!stopped))
+    | "LINQ:count", [s] => do
+        match materialCount (← get).heap s with
+        | some c => pure (.int c)
+        | none => do
+          match s with
+          | .lazy "orderBy" _ _ _ | .lazy "thenBy" _ _ _ =>
+            match orderChain 64 s with
+            | some (base, _, _) => callM f "LINQ:count" [base]
+            | none => stuck "sort chain"
+          | _ => do
+            let (_, a) ← iterate f s (.int 0) (fun a _ => match a with
+              | .int n => pure (true, .int (n + 1))
+              | _ => stuck "count")
+            pure a
+    | "LINQ:count1", [s, p] => do
+        let (_, a) ← iterate f s (.int 0) (fun a x => do
+          match ← callClo f p [x], a with
+          | .bool true, .int n => pure (true, .int (n + 1))
+          | .bool false, a => pure (true, a)
+          | _, _ => stuck "count")
+        pure a
+    | "LINQ:contains", [s, v] => do
+        let (stopped, _) ← iterate f s .unit (fun _ x => pure (!(encV x == encV v), .unit))
+        pure (.bool stopped)
+    | "LINQ:sumInt", [s] => sumOf f s none 2147483648
+    | "LINQ:sumInt1", [s, d] => sumOf f s (some d) 2147483648
+    | "LINQ:sumLong", [s] => sumOf f s none 9223372036854775808
+    | "LINQ:sumLong1", [s, d] => sumOf f s (some d) 9223372036854775808
+    | "LINQ:minInt", [s] => extremum f s true
+    | "LINQ:maxInt", [s] => extremum f s false
+    | "LINQ:range", [a, b] => do
+        let start ← liftE (asInt a)
+        let count ← liftE (asInt b)
+        if count < 0 || start + count - 1 > 2147483647 then thrownM "ArgumentOutOfRangeException"
+        else pure (.list ((List.range count.toNat).map fun i => V.int (start + Int.ofNat i)))
+    | "STR:join", [sep, s] => do
+        let xs ← collect f s
+        let strs ← liftE (xs.mapM joinPiece)
+        pure (.str ((← liftE (asStr sep)).intercalate strs))
+    | "COLL:List.ctor0", [] => do pure (.ref (← heapAlloc (.lobj 0 [])))
+    | "COLL:List.ctor1", [a] => do
+        match a with
+        | .int n => if n < 0 then thrownM "ArgumentOutOfRangeException" else pure (.ref (← heapAlloc (.lobj 0 [])))
+        | .null => thrownM "ArgumentNullException"
+        | _ => do pure (.ref (← heapAlloc (.lobj 0 (← collect f a))))
+    | "COLL:List.add", [r, v] => withList r fun n ver xs => do heapSet n (.lobj (ver + 1) (xs ++ [v])); pure .unit
+    | "COLL:List.clear", [r] => withList r fun n ver _ => do heapSet n (.lobj (ver + 1) []); pure .unit
+    | "COLL:List.count", [r] => withList r fun _ _ xs => pure (.int xs.length)
+    | "COLL:List.item", [r, i] => withList r fun _ _ xs => do
+        match i with
+        | .int k => if k < 0 || k ≥ (xs.length : Int) then thrownM "ArgumentOutOfRangeException" else pure (xs.getD k.toNat default)
+        | _ => stuck "list index"
+    | "COLL:List.setItem", [r, i, v] => withList r fun n ver xs => do
+        match i with
+        | .int k =>
+            if k < 0 || k ≥ (xs.length : Int) then thrownM "ArgumentOutOfRangeException"
+            else do heapSet n (.lobj (ver + 1) (xs.set k.toNat v)); pure .unit
+        | _ => stuck "list index"
+    | "COLL:List.contains", [r, v] => withList r fun _ _ xs => pure (.bool (xs.any fun x => encV x == encV v))
+    | "COLL:Dict.ctor0", [] => do pure (.ref (← heapAlloc (.dobj 0 [])))
+    | "COLL:Dict.add", [r, k, v] => withDict r fun n ver es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ =>
+          if es.any (fun e => encV e.1 == encV k) then thrownM "ArgumentException"
+          else do heapSet n (.dobj (ver + 1) (es ++ [(k, v)])); pure .unit
+    | "COLL:Dict.item", [r, k] => withDict r fun _ _ es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ =>
+          match es.find? (fun e => encV e.1 == encV k) with
+          | some e => pure e.2
+          | none => thrownM "KeyNotFoundException"
+    | "COLL:Dict.setItem", [r, k, v] => withDict r fun n ver es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ =>
+          if es.any (fun e => encV e.1 == encV k) then
+            do heapSet n (.dobj (ver + 1) (es.map fun e => if encV e.1 == encV k then (e.1, v) else e)); pure .unit
+          else do heapSet n (.dobj (ver + 1) (es ++ [(k, v)])); pure .unit
+    | "COLL:Dict.tryGetValue", [r, k, d] => withDict r fun _ _ es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ =>
+          match es.find? (fun e => encV e.1 == encV k) with
+          | some e => pure (.tup [.bool true, e.2])
+          | none => pure (.tup [.bool false, d])
+    | "COLL:Dict.containsKey", [r, k] => withDict r fun _ _ es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ => pure (.bool (es.any fun e => encV e.1 == encV k))
+    | "COLL:Dict.count", [r] => withDict r fun _ _ es => pure (.int es.length)
+    | "COLL:Dict.keys", [r] => pure (.lazy "dictKeys" r [] [])
+    | "COLL:Dict.values", [r] => pure (.lazy "dictValues" r [] [])
+    | "COLL:Dict.getValueOrDefault", [r, k, d] => withDict r fun _ _ es => do
+        match k with
+        | .null => thrownM "ArgumentNullException"
+        | _ =>
+          match es.find? (fun e => encV e.1 == encV k) with
+          | some e => pure e.2
+          | none => pure d
+    | n, _ => stuck s!"no model {n}/{args.length}"
+/-- `ToDictionary`: key (and element) delegates run per item in order; a duplicate key throws after both ran. -/
+def toDict : Nat → V → V → Option V → M V
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, s, k, e => do
+  match s, k with
+  | .null, _ => thrownM "ArgumentNullException"
+  | _, .null => thrownM "ArgumentNullException"
+  | _, _ => do
+    let (_, acc) ← iterate f s (.list []) (fun a x => do
+      let key ← callClo f k [x]
+      let el ← match e with
+        | some ef => callClo f ef [x]
+        | none => pure x
+      match key, a with
+      | .null, _ => thrownM "ArgumentNullException"
+      | _, .list es =>
+        if es.any (fun p => match p with | .tup [k0, _] => encV k0 == encV key | _ => false) then thrownM "ArgumentException"
+        else pure (true, .list (es ++ [.tup [key, el]]))
+      | _, _ => stuck "dictionary buffer")
+    let es := match acc with
+      | .list ps => ps.filterMap fun p => match p with | .tup [k0, v0] => some (k0, v0) | _ => none
+      | _ => []
+    pure (.ref (← heapAlloc (.dobj 0 es)))
+/-- `Sum` over int or long: the runtime's checked addition (an overflow throws). -/
+def sumOf : Nat → V → Option V → Int → M V
+  | 0, _, _, _ => stuck "fuel"
+  | f + 1, s, sel, bound => do
+  let (_, acc) ← iterate f s (.int 0) (fun a x => do
+    let y ← match sel with
+      | some d => callClo f d [x]
+      | none => pure x
+    match a, y with
+    | .int t, .int v =>
+      let r := t + v
+      if r ≥ bound || r < -bound then thrownM "OverflowException" else pure (true, .int r)
+    | _, _ => stuck "Sum of a non-integer")
+  pure acc
+/-- `Min` and `Max` of integers: an empty sequence throws. -/
+def extremum : Nat → V → Bool → M V
+  | 0, _, _ => stuck "fuel"
+  | f + 1, s, isMin => do
+  let (_, acc) ← iterate f s .unit (fun a x => do
+    match a, x with
+    | .unit, .int _ => pure (true, x)
+    | .int t, .int v => pure (true, .int (if isMin then min t v else max t v))
+    | _, _ => stuck "Min or Max of a non-integer")
+  match acc with
+  | .unit => thrownM "InvalidOperationException"
+  | v => pure v
 /-- Executes a statement. The fuel bounds the nesting and the loops: running out is stuck, never a value. -/
 def exec : Nat → S → M Flow
   | 0, _ => stuck "fuel"
@@ -904,6 +1729,7 @@ def exec : Nat → S → M Flow
     match s with
     | .skip => pure .normal
     | .assign x e => do putVar x (← evalE f e); pure .normal
+    | .declBox x e => do declCell x (← evalE f e); pure .normal
     | .setIdx x i e => do
         let iv ← evalE f i
         let v ← evalE f e
@@ -933,9 +1759,18 @@ def exec : Nat → S → M Flow
         | v => stuck s!"condition {vTag v}"
     | .loop c body step => execLoop f c body step
     | .forEach x coll body => do
-        match itemsOf (← evalE f coll) with
-        | some xs => execEach f x xs body
-        | none => stuck "foreach over a non-collection"
+        let src ← evalE f coll
+        -- the loop variable is a new variable for every item (C# 5): a captured one is boxed by the body's first statement
+        let (stopped, res) ← iterate f src .unit (fun _ item => do
+          modify fun st => { st with env := setVar st.env x item }
+          match ← exec f body with
+          | .normal | .cont => pure (true, .unit)
+          | .brk => pure (false, .tup [.int 1])
+          | .ret v => pure (false, .tup [.int 2, v]))
+        if !stopped then pure .normal else
+        match res with
+        | .tup [.int 2, v] => pure (.ret v)
+        | _ => pure .normal
     | .usingScope x dispose async body => do
         let r ← tryCatch (do let fl ← exec f body; pure (Except.ok fl)) (fun e => pure (Except.error e))
         let v ← getVar x
@@ -967,17 +1802,53 @@ def execLoop : Nat → E → S → S → M Flow
         | .brk => pure .normal
         | other => pure other
       | v => stuck s!"loop condition {vTag v}"
-def execEach : Nat → String → List V → S → M Flow
-  | _, _, [], _ => pure .normal
-  | 0, _, _, _ => stuck "fuel"
-  | f + 1, x, v :: rest, body => do
-      putVar x v
-      let flow ← exec f body
-      match flow with
-      | .normal | .cont => execEach f x rest body
-      | .brk => pure .normal
-      | other => pure other
 end
+
+/-- The values a case gives the member are objects on the heap: a list is a `List<T>` with an identity. -/
+def internV : Nat → V → M V
+  | 0, v => pure v
+  | d + 1, v =>
+    match v with
+    | .list xs => do
+        let ys ← xs.mapM (internV d)
+        pure (.ref (← heapAlloc (.lobj 0 ys)))
+    | .obj fs => do pure (.obj (← fs.mapM fun (n, x) => do pure (n, ← internV d x)))
+    | .tup xs => do pure (.tup (← xs.mapM (internV d)))
+    | o => pure o
+
+def internEnv : M Unit := do
+  let env := (← get).env
+  let env' ← env.mapM fun (n, v) => do pure (n, ← internV 8 v)
+  modify fun s => { s with env := env' }
+
+/-- A result as a value the oracle's encoding reads: references are followed, a deferred sequence is enumerated (the
+oracle enumerates an `IEnumerable` it is given), a dictionary is outside the encoding. -/
+def resolveV : Nat → V → M V
+  | 0, v => pure v
+  | d + 1, v =>
+    match v with
+    | .ref n => do
+        match ← heapGet n with
+        | .lobj _ xs => do pure (.list (← xs.mapM (resolveV d)))
+        | _ => stuck "a dictionary result is outside the output encoding"
+    | .lazy op s fns ex => do
+        let xs ← collect fuelFor (.lazy op s fns ex)
+        pure (.list (← xs.mapM (resolveV d)))
+    | .grp _ items => do pure (.list (← items.mapM (resolveV d)))
+    | .obj fs => do pure (.obj (← fs.mapM fun (n, x) => do pure (n, ← resolveV d x)))
+    | .tup xs => do pure (.tup (← xs.mapM (resolveV d)))
+    | .arr xs => do pure (.arr (← xs.mapM (resolveV d)))
+    | .list xs => do pure (.list (← xs.mapM (resolveV d)))
+    | .task fault x => do pure (.task fault (← resolveV d x))
+    | o => pure o
+
+/-- A comma-separated list of integers (`-` is empty). -/
+def intItems (v : String) : Except String (List V) :=
+  if v == "-" then .ok [] else
+  (String.splitOn v ",").mapM fun (t : String) =>
+    match t.toInt? with
+    | some n => Except.ok (V.int n)
+    | none => Except.error s!"bad int {t}"
 
 /-- The input tokens of the oracle: `s:HEX`, `i:N`, `c:N`, `b:0|1`, `a:N,N,...` (char[]), `A:HEX,HEX,...` (string[];
 `A:-` is the empty array), `q:HEX` (the query string of the HTTP request), `L:` (SqlColumn lists). -/
@@ -1002,6 +1873,8 @@ def decodeScalar (tok : String) : Except String V :=
   | "f:" =>
       if v.length == 16 && v.all isHexDigit then .ok (.dbl (Float.ofBits (v.foldl (fun a c => a * 16 + hexVal c) 0).toUInt64))
       else .error s!"bad double {tok}"
+  | "I:" => (intItems v).map V.list
+  | "J:" => (intItems v).map V.arr
   | "Z:" => if v == "-" then .ok (.list []) else .ok (.list ((String.splitOn v ",").map fun h => V.str (unhex h)))
   | "l:" => match v.toInt? with
       | some n => .ok (.int n)
@@ -1083,7 +1956,8 @@ def mutE : E → E
   | .matchArms s ps vs => .matchArms (mutE s) (ps.map mutPat) (mutEs vs)
   | .coalesce a b => .coalesce (mutE a) (mutE b)
   | .callFn d args => .callFn d (mutEs args)
-  | .hof k s x b => .hof k (mutE s) x (mutE b)
+  | .lam fn caps => .lam fn caps
+  | .invoke fe args => .invoke (mutE fe) (mutEs args)
 def mutEs : List E → List E
   | [] => []
   | e :: rest => mutE e :: mutEs rest
@@ -1104,6 +1978,7 @@ def mutS : S → S
   | .setField x f e => .setField x f (.bin "Add" (mutE e) (.lit (.str "#")))
   | .eval e => .eval (mutE e)
   | .usingScope x d a b => .usingScope x d a (mutS b)
+  | .declBox x e => .declBox x (mutE e)
   | .skip => .skip
 def mutSs : List S → List S
   | [] => []

@@ -71,7 +71,7 @@ end
 /-- The tree of a member (the root is the body operation, index 0). -/
 def treeOf (recs : List Rec) (owner : String) : Except String Node :=
   let rows := rowsOf recs owner
-  match mkNode rows (rows.length + 1) 0 with
+  match mkNode rows (2 * rows.length + 2) 0 with
   | some n => .ok n
   | none => .error "refused not a method body (no root operation)"
 
@@ -82,6 +82,9 @@ properties (as the export lists them). -/
 structure Ctx where
   recs : List Rec
   owner : String
+  /-- The locals and parameters of the member that a lambda captures: each is a heap cell, so the lambda and the
+  enclosing body share the variable. -/
+  boxed : List String := []
 
 /-- The path the compiler wrote for a source file of the build: the build's stated folder and the file's path below it,
 with the separator of the build's folder. -/
@@ -198,21 +201,85 @@ def hostFact (doc : String) : Option String :=
   else if doc == "P:System.Environment.NewLine" then some "host.newline"
   else none
 
-/-- The documentation id of a generic collection member, without the type arguments (the models are keyed by it). -/
-def normDoc (d : String) : String :=
-  let strip (pre repl : String) : Option String :=
+/-- The characters after the brace that closes the type argument list (the depth counts the open ones). -/
+def afterBraces : List Char → Nat → List Char
+  | [], _ => []
+  | c :: rest, d =>
+    if d == 0 then c :: rest
+    else if c == '{' then afterBraces rest (d + 1)
+    else if c == '}' then afterBraces rest (d - 1)
+    else afterBraces rest d
+
+/-- The documentation id of a member of a generic collection with its type arguments removed and its kind of use as the
+key: `List<T>`, `Dictionary<K,V>`. The model keys (`COLL:`) are by member and arity, not by the element types. -/
+def collKey (d : String) : Option String :=
+  let strip (pre : String) : Option (String × String) :=
     if d.startsWith pre then
-      let rest := String.ofList (d.toList.drop pre.length)
-      let after := (rest.toList.dropWhile (· != '}')).drop 1
-      some (repl ++ String.ofList after)
+      let rest := (d.toList.drop pre.length)
+      some (String.ofList ((afterBraces rest 1).takeWhile (fun c => c != '(')), "")
     else none
-  match strip "M:System.Collections.Generic.List{" "M:System.Collections.Generic.List`1" with
+  let np := (docParams d).length
+  match strip "M:System.Collections.Generic.List{", strip "P:System.Collections.Generic.List{",
+        strip "M:System.Collections.Generic.Dictionary{", strip "P:System.Collections.Generic.Dictionary{" with
+  | some (m, _), _, _, _ =>
+    if m == ".#ctor" && np == 0 then some "COLL:List.ctor0"
+    else if m == ".#ctor" && np == 1 then some "COLL:List.ctor1"
+    else if m == ".Add" && np == 1 then some "COLL:List.add"
+    else if m == ".Clear" && np == 0 then some "COLL:List.clear"
+    else if m == ".Contains" && np == 1 then some "COLL:List.contains"
+    else none
+  | _, some (m, _), _, _ =>
+    if m == ".Count" then some "COLL:List.count"
+    else if m == ".Item" && np == 1 then some "COLL:List.item"
+    else none
+  | _, _, some (m, _), _ =>
+    if m == ".#ctor" && np == 0 then some "COLL:Dict.ctor0"
+    else if m == ".Add" && np == 2 then some "COLL:Dict.add"
+    else if m == ".TryGetValue" && np == 2 then some "COLL:Dict.tryGetValue"
+    else if m == ".ContainsKey" && np == 1 then some "COLL:Dict.containsKey"
+    else none
+  | _, _, _, some (m, _) =>
+    if m == ".Count" then some "COLL:Dict.count"
+    else if m == ".Keys" then some "COLL:Dict.keys"
+    else if m == ".Values" then some "COLL:Dict.values"
+    else if m == ".Item" && np == 1 then some "COLL:Dict.item"
+    else none
+  | _, _, _, _ =>
+    if d.startsWith "M:System.Collections.Generic.CollectionExtensions.GetValueOrDefault``2(" && np == 3
+       && ((docParams d).headD "").startsWith "System.Collections.Generic.IReadOnlyDictionary{" then some "COLL:Dict.getValueOrDefault"
+    else none
+
+/-- `string.Join` of a sequence (the generic `IEnumerable<T>` form, `IEnumerable<string>`, or a `params` array). -/
+def strKey (d : String) : Option String :=
+  if d.startsWith "M:System.String.Join(" || d.startsWith "M:System.String.Join``1(" then
+    match docParams d with
+    | [sep, src] =>
+      if sep == "System.String" && (src.startsWith "System.Collections.Generic.IEnumerable{" || src.endsWith "[]") then some "STR:join" else none
+    | _ => none
+  else none
+
+/-- The documentation id of a library member as the key of its model. -/
+def normDoc (d : String) : String :=
+  match linqKey d with
+  | some k => k
+  | none =>
+  match collKey d with
+  | some k => k
+  | none =>
+  match strKey d with
+  | some k => k
+  | none =>
+  let strip (pre repl : String) : Option String :=
+    if d.startsWith pre then some (repl ++ String.ofList (afterBraces (d.toList.drop pre.length) 1)) else none
+  match strip "P:System.Collections.Immutable.ImmutableArray{" "P:System.Collections.Immutable.ImmutableArray`1" with
   | some r => r
   | none =>
-    match strip "P:System.Collections.Immutable.ImmutableArray{" "P:System.Collections.Immutable.ImmutableArray`1" with
+    match strip "P:System.Collections.Generic.KeyValuePair{" "P:System.Collections.Generic.KeyValuePair`2" with
     | some r => r
     | none =>
-      if d.startsWith "M:System.Linq.Enumerable.ToList``1(" then "M:System.Linq.Enumerable.ToList``1" else d
+      match strip "P:System.Linq.IGrouping{" "P:System.Linq.IGrouping`2" with
+      | some r => r
+      | none => d
 
 /-- The class a member belongs to (its owner's documentation id without the member name and parameters). -/
 def classOfOwner (owner : String) : String :=
@@ -229,6 +296,7 @@ def disposeEffect (doc : String) : Option String :=
 /-- Whether the library model of a member answers a call of this arity (a call of a member with no model is a refusal,
 never a call that gets stuck at run time). -/
 def hasModel (fn : String) (k : Nat) : Bool :=
+  if monadicFn (normDoc fn) then true else
   match model (normDoc fn) (List.replicate k V.unit) with
   | .error (.stuck m) => !m.startsWith "no model"
   | _ => true
@@ -245,11 +313,69 @@ def argParts (n : Node) : String × String :=
   | [k] => (k, "None")
   | [] => ("", "None")
 
-/-- The higher-order operation a LINQ member is, when its lambda is inlined (a lambda with one parameter). -/
-def hofKind (doc : String) : Option String :=
-  if doc.startsWith "M:System.Linq.Enumerable.Select``2(" then some "select"
-  else if doc.startsWith "M:System.Linq.Enumerable.Where``1(" then some "where"
-  else if doc.startsWith "M:System.Linq.Enumerable.OrderBy``2(" && !doc.contains "IComparer" then some "orderBy"
+/-- The return type of a delegate type's display form (`System.Func<A, B>`): the last type argument. -/
+def delegateRet (ty : String) : Option String :=
+  if ty.startsWith "System.Func<" && ty.endsWith ">" then
+    ((topSplit (String.ofList ((ty.toList.drop 12).dropLast))).getLast?).map fun t => trimEnd (trimStart t)
+  else none
+
+/-- The names an operation tree refers to as locals or parameters, and the names it declares (a lambda's parameters, a
+local, a pattern variable, an `out` declaration), over the whole subtree. -/
+def nodesOf : Nat → Node → List Node
+  | 0, n => [n]
+  | f + 1, n => n :: n.kids.flatMap (nodesOf f)
+
+def lamMode (af : Node) : String × List String :=
+  match af.extra.splitOn "|" with
+  | [mode, ps] => (mode, ps.splitOn ";" |>.filter (· != ""))
+  | _ => ("?", [])
+
+def declaredIn (ns : List Node) : List String :=
+  ns.flatMap fun m =>
+    if m.kind == "VariableDeclarator" then [m.extra]
+    else if m.kind == "AnonymousFunction" then (lamMode m).2
+    else if m.kind == "DeclarationPattern" then [(m.extra.splitOn " ").headD ""]
+    else if m.kind == "DeclarationExpression" then (nodesOf 1000 m).filterMap fun l => if l.kind == "LocalReference" then some l.extra else none
+    else []
+
+/-- The variables a lambda takes from its surroundings (by reference): the locals and parameters it refers to that it does
+not declare. -/
+def freeNames (a : Node) : List String :=
+  let ns := nodesOf 1000 a
+  let refs := ns.filterMap fun m => if m.kind == "LocalReference" || m.kind == "ParameterReference" then some m.extra else none
+  let declared := declaredIn ns
+  (refs.filter fun r => !declared.contains r).eraseDups
+
+/-- The locals and parameters of a member that some lambda captures. -/
+def boxedOf (t : Node) : List String :=
+  ((nodesOf 1000 t).filter (·.kind == "AnonymousFunction")).flatMap freeNames |>.eraseDups
+
+/-- The name of the translated function a lambda becomes. -/
+def lamName (owner : String) (a : Node) : String := owner ++ "/lambda" ++ toString a.idx
+
+/-- Whether the type is a delegate type (the library's `Func` and `Action` families, or one the export declares). -/
+def isDelegateType (c : Ctx) (ty : String) : Bool :=
+  ty.startsWith "System.Func<" || ty.startsWith "System.Action<" || ty == "System.Action" || ty.startsWith "System.Predicate<"
+    || ty.startsWith "System.Comparison<"
+    || c.recs.any fun r => r.tag == "type" && unhex (r.toks.getD 0 "") == "T:" ++ ty && r.toks.getD 1 "" == "Delegate"
+
+/-- The wrapping arithmetic of the unchecked contexts of the pinned compiler's default, by the result type. -/
+def arithOp (op ty : String) : Option String :=
+  if (ty == "int" || ty == "long" || ty == "uint") && (op == "Add" || op == "Subtract" || op == "Multiply" || op == "Remainder") then
+    some s!"OP:{op}({sysName ty})"
+  else none
+
+/-- Whether a string member depends on the culture (or takes a `StringComparison` the translation reads at run time),
+and the position of its comparison argument. -/
+def cultureMember (doc : String) : Option (Option Nat) :=
+  if doc == "M:System.String.StartsWith(System.String)" || doc == "M:System.String.EndsWith(System.String)"
+     || doc == "M:System.String.IndexOf(System.String)" || doc == "M:System.String.ToUpper" || doc == "M:System.String.ToLower"
+  then some none
+  else if doc == "M:System.String.StartsWith(System.String,System.StringComparison)"
+     || doc == "M:System.String.EndsWith(System.String,System.StringComparison)"
+     || doc == "M:System.String.IndexOf(System.String,System.StringComparison)"
+     || doc == "M:System.String.Equals(System.String,System.StringComparison)" then some (some 1)
+  else if doc == "M:System.String.Equals(System.String,System.String,System.StringComparison)" then some (some 2)
   else none
 
 -- The expression of an operation. The fuel bounds the depth of the tree (its size), so the recursion is
@@ -312,13 +438,17 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     match n.kids with
     | [v] =>
       if n.extra == "Not" then do pure (.call "OP:LogicalNot(System.Boolean)" [← tExpr c fuel v])
-      else if n.extra == "Minus" then do pure (.call "OP:UnaryNegation(System.Int32)" [← tExpr c fuel v])
+      else if n.extra == "Minus" && n.ty == "int" then do pure (.call "OP:UnaryNegation(System.Int32)" [← tExpr c fuel v])
       else refuse s!"unary operator {n.extra}"
     | _ => refuse "unary shape"
   | "Binary" =>
     match n.kids with
     | [a, b] => if n.extra == "Divide" && (n.ty == "int" || n.ty == "long") then
                   do pure (.call s!"OP:Divide({sysName n.ty})" [← tExpr c fuel a, ← tExpr c fuel b])
+                else if let some k := arithOp n.extra n.ty then
+                  do pure (.call k [← tExpr c fuel a, ← tExpr c fuel b])
+                else if (n.extra == "Or" || n.extra == "And") && n.ty == "System.StringSplitOptions" then
+                  do pure (.call s!"OP:{n.extra}(System.StringSplitOptions)" [← tExpr c fuel a, ← tExpr c fuel b])
                 else if binKind n.extra || (n.extra == "Divide" && n.ty == "double") then
                   do pure (.bin n.extra (← tExpr c fuel a) (← tExpr c fuel b))
                 else refuse s!"operator {n.extra}{if n.ty == "double" then " on double" else ""}"
@@ -341,7 +471,20 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     | [q] => tExpr c fuel q
     | _ => refuse "query shape"
   | "NameOf" => pure (.lit (.str n.extra))
-  | "DelegateCreation" => refuse "delegate used as a value (not given to a higher-order call)"
+  | "DelegateCreation" =>
+    match n.kids with
+    | [af] =>
+      if af.kind == "AnonymousFunction" then
+        if (lamMode af).1 != "sync" then refuse "asynchronous lambda"
+        else if (nodesOf 1000 af).any (fun m => m.kind == "InstanceReference" && !m.ty.startsWith "<anonymous") then refuse "lambda that captures this"
+        else pure (.lam (lamName c.owner af) (freeNames af))
+      else if af.kind == "MethodReference" then
+        if !af.kids.isEmpty then refuse s!"method group of an instance member {af.extra}"
+        else if hasBody c af.extra then pure (.lam af.extra [])
+        else if hasModel af.extra (docParams af.extra).length then pure (.lam ("model:" ++ normDoc af.extra) [])
+        else refuse s!"no model for {af.extra}"
+      else refuse s!"delegate of {af.kind}"
+    | _ => refuse "delegate creation shape"
   | "Invocation" => tInvoke c fuel n
   | "ObjectCreation" => do
     let args ← argExprs c false fuel (argsOf n)
@@ -443,59 +586,71 @@ def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List
       | _, _ => refuse s!"argument {a.extra}"
 def tInvoke (c : Ctx) : Nat → Node → Except String E
   | 0, _ => refuse "expression nested too deeply"
-  | fuel + 1, n =>
-    match hofKind n.extra, argsOf n with
-    | some kind, [src, lam] =>
-      if (argParts src).1 != "Explicit" || (argParts lam).1 != "Explicit" then refuse s!"argument {n.extra}" else
-      match src.kids with
-      | [s] => do
-        let (x, body) ← tLambda c fuel lam
-        pure (.hof kind (← tExpr c fuel s) x body)
-      | _ => refuse "argument shape"
-    | _, _ => do
-        let recv ← match receiverOf n with
-          | some r => do pure [← tExpr c fuel r]
-          | none => pure []
-        let args ← argExprs c false fuel (argsOf n)
-        let isThis := match receiverOf n with | some r => r.kind == "InstanceReference" | none => false
-        match effectOf n.extra with
-        | some (kind, async) => pure (.effect kind async (recv ++ args))
-        | none =>
-          if n.extra == "M:System.Object.GetType" && isThis then pure (.lit (.str (classOfOwner c.owner)))
-          else if n.extra == "M:System.Double.ToString" then
-            -- the culture's symbols are stated facts of the host
-            callE n.extra (recv ++ args ++ [.effect "host.culture.decimal" false [], .effect "host.culture.negative" false []])
-          else if n.extra == "M:System.Text.StringBuilder.AppendLine(System.String)" || n.extra == "M:System.Text.StringBuilder.AppendLine" then
-            callE n.extra (recv ++ args ++ [.effect "host.newline" false []])
-          else if hasBody c n.extra then
-            if (receiverOf n).isSome then refuse s!"call of the instance member {n.extra}" else do
-              let all ← argExprs c true fuel (argsOf n)
-              if all.any (fun a => match a with | .out _ _ => true | _ => false) then refuse s!"call with out arguments {n.extra}"
-              else pure (.callFn n.extra all)
-          else callE n.extra (recv ++ args)
-/-- A lambda given to a higher-order call: its one parameter and its body expression (a block with one `return`). -/
-def tLambda (c : Ctx) : Nat → Node → Except String (String × E)
-  | 0, _ => refuse "lambda nested too deeply"
-  | fuel + 1, arg =>
-    match arg.kids with
-    | [dc] =>
-      if dc.kind != "DelegateCreation" then refuse "lambda argument shape" else
-      match dc.kids with
-      | [af] =>
-        if af.kind != "AnonymousFunction" then refuse "lambda argument shape" else
-        match af.extra.splitOn ";", af.kids with
-        | [x], [blk] =>
-          if blk.kind != "Block" then refuse "lambda body shape" else
-          match blk.kids with
-          | [r] =>
-            if r.kind != "Return" then refuse "lambda with statements" else
-            match r.kids with
-            | [e] => do pure (x, ← tExpr c fuel e)
-            | _ => refuse "lambda body shape"
-          | _ => refuse "lambda with statements"
-        | ps, _ => refuse s!"lambda with {ps.length} parameters"
-      | _ => refuse "lambda argument shape"
-    | _ => refuse "lambda argument shape"
+  | fuel + 1, n => do
+    let recv ← match receiverOf n with
+      | some r => do pure [← tExpr c fuel r]
+      | none => pure []
+    let args ← argExprs c false fuel (argsOf n)
+    let isThis := match receiverOf n with | some r => r.kind == "InstanceReference" | none => false
+    let isDelegateInvoke := (n.extra.splitOn ".Invoke").length > 1 && !hasBody c n.extra
+      && (match receiverOf n with | some r => isDelegateType c r.ty | none => false)
+    match effectOf n.extra with
+    | some (kind, async) => pure (.effect kind async (recv ++ args))
+    | none =>
+      if isDelegateInvoke then
+        match recv with
+        | [f] => pure (.invoke f args)
+        | _ => refuse "delegate invocation shape"
+      else if n.extra == "M:System.Object.GetType" && isThis then pure (.lit (.str (classOfOwner c.owner)))
+      else if n.extra == "M:System.Double.ToString" then
+        -- the culture's symbols are stated facts of the host
+        callE n.extra (recv ++ args ++ [.effect "host.culture.decimal" false [], .effect "host.culture.negative" false []])
+      else if n.extra == "M:System.Text.StringBuilder.AppendLine(System.String)" || n.extra == "M:System.Text.StringBuilder.AppendLine" then
+        callE n.extra (recv ++ args ++ [.effect "host.newline" false []])
+      else if let some cmpPos := cultureMember n.extra then
+        -- a comparison that depends on the culture: the culture is a stated fact, unless the call names an ordinal comparison
+        let named := match cmpPos with
+          | some i => (argsOf n)[i]?.bind fun a => (a.kids.head?).map fun k => k.extra
+          | none => none
+        let ordinal := named == some "F:System.StringComparison.Ordinal" || named == some "F:System.StringComparison.OrdinalIgnoreCase"
+        callE n.extra (recv ++ args ++ [if ordinal then .lit .null else .effect "host.culture.compare" false []])
+      else if let some key := linqKey n.extra then
+        -- the key's type and the delegates' shapes were checked by the key; the sort key types are checked here
+        let sortKey := key == "LINQ:orderBy" || key == "LINQ:orderByDesc" || key == "LINQ:thenBy" || key == "LINQ:thenByDesc"
+        let keyTypes := ["int", "long", "uint", "char", "bool", "string"]
+        if sortKey then
+          match (argsOf n)[1]?.bind fun a => (delegateRet ((a.kids.head?).map (·.ty) |>.getD "")) with
+          | some kt =>
+            if !keyTypes.contains kt then refuse s!"sort key of type {kt}"
+            else pure (.call key (args ++ [if kt == "string" then .effect "host.culture.compare" false [] else .lit .null]))
+          | none => refuse "sort key type"
+        else if key == "LINQ:thenBy" then refuse "ThenBy key"
+        else if key == "LINQ:groupBy" || key == "LINQ:groupBy2" || key == "LINQ:toDictionary" || key == "LINQ:toDictionary2" then
+          match (argsOf n)[1]?.bind fun a => (delegateRet ((a.kids.head?).map (·.ty) |>.getD "")) with
+          | some kt =>
+            if !(keyTypes.contains kt || kt.startsWith "<anonymous type") then refuse s!"grouping or dictionary key of type {kt}"
+            else pure (.call key args)
+          | none => refuse "key type"
+        else if key == "LINQ:firstOrDefault" || key == "LINQ:firstOrDefault1" then
+          match zeroOf n.ty with
+          | some z => pure (.call key (args ++ [.lit z]))
+          | none => refuse s!"default of type {n.ty}"
+        else if key == "LINQ:contains" then
+          let et := ((argsOf n)[1]?.bind fun a => a.kids.head?).map (·.ty) |>.getD ""
+          if keyTypes.contains et then pure (.call key args) else refuse s!"Contains of type {et}"
+        else pure (.call key args)
+      else if normDoc n.extra == "COLL:Dict.tryGetValue" then
+        -- the value a missing key leaves in the out variable is the default of the value type
+        let outTy := ((argsOf n)[1]?.bind fun a => a.kids.head?).map (·.ty) |>.getD ""
+        match zeroOf outTy with
+        | some z => callE n.extra (recv ++ args ++ [.lit z])
+        | none => refuse s!"default of type {outTy}"
+      else if hasBody c n.extra then
+        if (receiverOf n).isSome then refuse s!"call of the instance member {n.extra}" else do
+          let all ← argExprs c true fuel (argsOf n)
+          if all.any (fun a => match a with | .out _ _ => true | _ => false) then refuse s!"call with out arguments {n.extra}"
+          else pure (.callFn n.extra all)
+      else callE n.extra (recv ++ args)
 /-- A pattern: `var x` and `_` anywhere, a constant, a list pattern with at most one slice. -/
 def tPat (c : Ctx) : Nat → Node → Except String Pat
   | 0, _ => refuse "pattern nested too deeply"
@@ -550,15 +705,13 @@ def invStmt (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
     match n.kids with
     | [recv] => if recv.kind == "InstanceReference" then pure .skip else refuse s!"discarded call {n.extra}"
     | _ => refuse s!"discarded call {n.extra}"
-  else if (normDoc n.extra).startsWith "M:System.Collections.Generic.List`1.Add(" then
-    match receiverOf n, argsOf n with
-    | some r, [a] =>
-      if r.kind == "LocalReference" || r.kind == "ParameterReference" then do
-        match ← argExprs c false fuel [a] with
-        | [v] => pure (.assign r.extra (.call "OP:ListAppend" [.var r.extra, v]))
-        | _ => refuse "list add shape"
-      else refuse "list add on a non-local"
-    | _, _ => refuse "list add shape"
+  else if (normDoc n.extra).startsWith "COLL:" then do
+    -- a call of a collection member for its effect (`Add`, `Clear`): the heap object changes
+    pure (.eval (← tExpr c fuel n))
+  else if (n.extra.splitOn ".Invoke").length > 1 && !hasBody c n.extra
+      && (match receiverOf n with | some r => isDelegateType c r.ty | none => false) then
+    -- a delegate called for its effect
+    do pure (.eval (← tExpr c fuel n))
   else if n.ty == "System.Text.StringBuilder" then
     match builderRoot fuel n with
     | some x => do pure (.assign x (← tExpr c fuel n))
@@ -580,6 +733,14 @@ def statementExpr (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
           pure (.setIdx arr.extra (← tExpr c fuel i) (← tExpr c fuel value))
         else refuse "store to a static array element"
       | _ => refuse "array element shape"
+    else if target.kind == "PropertyReference" && (normDoc target.extra == "COLL:List.item" || normDoc target.extra == "COLL:Dict.item") then
+      match receiverOf target with
+      | some r => do
+        let rv ← tExpr c fuel r
+        let args ← argExprs c false fuel (argsOf target)
+        let setter := if normDoc target.extra == "COLL:List.item" then "COLL:List.setItem" else "COLL:Dict.setItem"
+        pure (.eval (.call setter (rv :: args ++ [← tExpr c fuel value])))
+      | none => refuse "indexer store without a receiver"
     else if target.kind == "PropertyReference" && target.extra.startsWith "P:" then
       match receiverOf target with
       | some r =>
@@ -590,11 +751,25 @@ def statementExpr (c : Ctx) (fuel : Nat) (n : Node) : Except String S :=
       | none => refuse "static property store"
     else refuse s!"assignment to {target.kind}"
   | "Increment", [v] =>
-    if v.kind == "LocalReference" then do pure (.assign v.extra (.bin "Add" (.var v.extra) (.lit (.int 1))))
+    if v.kind == "LocalReference" then
+      match arithOp "Add" v.ty with
+      | some k => pure (.assign v.extra (.call k [.var v.extra, .lit (.int 1)]))
+      | none => pure (.assign v.extra (.bin "Add" (.var v.extra) (.lit (.int 1))))
     else refuse "increment of a non-local"
   | "Decrement", [v] =>
-    if v.kind == "LocalReference" then do pure (.assign v.extra (.bin "Subtract" (.var v.extra) (.lit (.int 1))))
+    if v.kind == "LocalReference" then
+      match arithOp "Subtract" v.ty with
+      | some k => pure (.assign v.extra (.call k [.var v.extra, .lit (.int 1)]))
+      | none => pure (.assign v.extra (.bin "Subtract" (.var v.extra) (.lit (.int 1))))
     else refuse "decrement of a non-local"
+  | "CompoundAssignment", [target, value] =>
+    if target.kind == "LocalReference" || target.kind == "ParameterReference" then
+      if n.ty == "string" && n.extra == "Add" then do
+        pure (.assign target.extra (.bin "Add" (.var target.extra) (← tExpr c fuel value)))
+      else match arithOp n.extra n.ty with
+        | some k => do pure (.assign target.extra (.call k [.var target.extra, ← tExpr c fuel value]))
+        | none => refuse s!"compound assignment {n.extra} on {n.ty}"
+    else refuse s!"compound assignment to {target.kind}"
   | "Await", [_] => do pure (.eval (← tExpr c fuel n))
   | k, _ => refuse s!"statement expression {k}"
 
@@ -616,9 +791,13 @@ def tStmt (c : Ctx) : Nat → Node → Except String S
   | "VariableDeclarationGroup" | "VariableDeclaration" => do
       pure (.seq (← n.kids.mapM (tStmt c fuel)))
   | "VariableDeclarator" =>
+    -- a local that a lambda captures is a new variable at its declaration (a fresh cell each time it runs)
+    let boxed := c.boxed.contains n.extra
     match n.kids with
-    | [] => pure .skip
-    | [init] => do pure (.assign n.extra (← tExpr c fuel init))
+    | [] => pure (if boxed then .declBox n.extra (.lit .unit) else .skip)
+    | [init] => do
+        let e ← tExpr c fuel init
+        pure (if boxed then .declBox n.extra e else .assign n.extra e)
     | _ => refuse "declarator shape"
   | "ExpressionStatement" =>
     match n.kids with
@@ -629,7 +808,11 @@ def tStmt (c : Ctx) : Nat → Node → Except String S
     | "For", [before, cond, body, step] => do
         pure (.seq [← tStmt c fuel before, .loop (← tExpr c fuel cond) (← tStmt c fuel body) (← tStmt c fuel step)])
     | "ForEach", [coll, decl, body] =>
-      if decl.kind == "VariableDeclarator" then do pure (.forEach decl.extra (← tExpr c fuel coll) (← tStmt c fuel body))
+      if decl.kind == "VariableDeclarator" then do
+        let b ← tStmt c fuel body
+        -- the iteration variable is a new variable for each item: a captured one gets its own cell
+        let b := if c.boxed.contains decl.extra then S.seq [.declBox decl.extra (.var decl.extra), b] else b
+        pure (.forEach decl.extra (← tExpr c fuel coll) b)
       else refuse "foreach variable"
     | "While", [cond, body] => do pure (.loop (← tExpr c fuel cond) (← tStmt c fuel body) .skip)
     | k, _ => refuse s!"loop {k}"
@@ -710,6 +893,8 @@ structure Fn where
   isAsync : Bool
   /-- The members of the export this body calls (they must translate too). -/
   callees : List String
+  /-- The lambdas of the body, lifted to functions (a delegate value names one and carries the cells it captured). -/
+  lambdas : List (String × FnDef) := []
   /-- The statements the body sends to SQL, in tree order: the kind, the file, the line and the folded text. -/
   sql : List (String × String × Nat × String)
 
@@ -767,8 +952,21 @@ def treeHas (p : Node → Bool) : Nat → Node → Bool
 def calleesOf (c : Ctx) : Nat → Node → List String
   | 0, _ => []
   | f + 1, n =>
-    (if (n.kind == "Invocation" || n.kind == "ObjectCreation") && hasBody c n.extra then [n.extra] else [])
+    (if (n.kind == "Invocation" || n.kind == "ObjectCreation" || n.kind == "MethodReference") && hasBody c n.extra then [n.extra] else [])
       ++ n.kids.flatMap (calleesOf c f)
+
+/-- The lambdas of a body as functions: the parameters, and the body of each (a captured parameter is boxed on entry). -/
+def liftLambdas (c : Ctx) (fuel : Nat) (t : Node) : Except String (List (String × FnDef)) :=
+  ((nodesOf 1000 t).filter (·.kind == "AnonymousFunction")).mapM fun af => do
+    let (mode, ps) := lamMode af
+    if mode != "sync" then refuse "asynchronous lambda" else
+    match af.kids with
+    | [blk] => do
+        let body ← tStmt c fuel blk
+        let boxedParams := ps.filter c.boxed.contains
+        let prefix_ := boxedParams.map fun p => S.declBox p (.var p)
+        pure (lamName c.owner af, { params := ps, body := S.seq (prefix_ ++ [body]), ctor := false, isAsync := false })
+    | _ => refuse "lambda body shape"
 
 /-- The kernel function of a member's body. An iterator (`yield`) runs to completion: it answers the list of the
 yielded items. That is the iterator's meaning when its body is pure (no effect, no `await`), whatever the consumer, as
@@ -776,16 +974,22 @@ long as the consumer enumerates it fully: the laziness of an iterator shows only
 def translateBody (recs : List Rec) (owner : String) : Except String Fn := do
   let t ← treeOf recs owner
   let (isAsync, params) ← sigOf t.extra
-  let c : Ctx := { recs, owner }
+  let boxed := boxedOf t
+  -- a captured name that is declared by a pattern or an out declaration is not a variable the model can box
+  let patternDeclared := (nodesOf 1000 t).filter (fun m => m.kind == "DeclarationPattern" || m.kind == "DeclarationExpression")
+  if (declaredIn patternDeclared).any boxed.contains then refuse "captured pattern or out variable" else
+  let c : Ctx := { recs, owner, boxed }
   -- a tree has at most one node per body record: the record count bounds the translation's fuel
-  let fuel := (rowsOf recs owner).length.succ
+  let fuel := 3 * (rowsOf recs owner).length + 3
+  let lambdas ← liftLambdas c fuel t
   let body ← tStmt c fuel t
+  let body := S.seq ((params.filter (fun p => boxed.contains p.1 && p.2.1 != "Out" && p.2.1 != "Ref")).map (fun p => S.declBox p.1 (.var p.1)) ++ [body])
   let isIter := treeHas (fun m => m.kind == "YieldReturn" || m.kind == "YieldBreak") fuel t
   let impure := treeHas (fun m => m.kind == "Await" || (m.kind == "Invocation" && (effectOf m.extra).isSome)
       || (m.kind == "PropertyReference" && (hostFact m.extra).isSome)) fuel t
   if isIter && impure then refuse "iterator with effects (its laziness would be observable)" else
   let body := if isIter then S.seq [.assign "$y" (.lit (.list [])), body, .ret (.var "$y")] else body
-  pure { body, params, isAsync, callees := calleesOf c fuel t, sql := sqlSites recs owner t }
+  pure { body, params, isAsync, callees := calleesOf c fuel t, lambdas, sql := sqlSites recs owner t }
 
 def stripRefused (e : String) : String := if e.startsWith "refused " then String.ofList (e.toList.drop 8) else e
 
@@ -803,12 +1007,13 @@ def calleeClosure (recs : List Rec) : Nat → List String → List (String × Fn
         refuse s!"callee {String.ofList ((d.toList.drop 2).takeWhile (· != '('))} has out parameters"
       else
         calleeClosure recs f (rest ++ fn.callees)
-          (acc ++ [(d, { params := fn.params.map (·.1), body := fn.body, ctor := d.contains ".#ctor", isAsync := fn.isAsync })])
+          (acc ++ [(d, { params := fn.params.map (·.1), body := fn.body, ctor := d.contains ".#ctor", isAsync := fn.isAsync })]
+            ++ fn.lambdas)
 
 /-- The kernel function of a member's body and the members it calls. -/
 def translateAll (recs : List Rec) (owner : String) : Except String (Fn × List (String × FnDef)) := do
   let fn ← translateBody recs owner
   let defs ← calleeClosure recs 64 fn.callees []
-  pure (fn, defs)
+  pure (fn, fn.lambdas ++ defs)
 
 end CsharpExport.Translate

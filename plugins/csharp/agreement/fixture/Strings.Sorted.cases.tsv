@@ -1,0 +1,4 @@
+#target Semantics Semantics.Strings Sorted
+1	A:62,61,42,41	h:F.culture.compare=s:696e76617269616e742d676c6f62616c697a6174696f6e
+2	A:7a,5a,c3a9,65	h:F.culture.compare=s:696e76617269616e742d676c6f62616c697a6174696f6e
+3	A:-	h:F.culture.compare=s:696e76617269616e742d676c6f62616c697a6174696f6e

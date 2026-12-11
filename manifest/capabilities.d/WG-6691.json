@@ -1,0 +1,7 @@
+[{"capability": "C# delegates, closures and LINQ to Objects in the layer-3 translation (WG-6691): lambdas and method groups are first-class closures with shared captured cells (a foreach variable is new per item, a for variable is shared); Select, Where, SelectMany, OrderBy/ThenBy, GroupBy and Dictionary enumeration are deferred sequences with the runtime's interleaving, stable sort and list-modified exceptions; ToList, ToDictionary, First, Any, Count, Sum, Min and Max follow the runtime's exceptions; common string members state the culture as the host fact culture.compare; the adversarial fixture plugins/csharp/fixture/Semantics agrees with the pinned runtime on 147 recorded cases",
+  "status": "partial",
+  "modules": ["CsharpExport.Kernel", "CsharpExport.Translate", "CsharpExport.Layer3"],
+  "limitations": ["Take, Skip, Reverse, Distinct, Concat, Zip, Join, Last and ElementAt, indexed Select and Where, comparer overloads and double sort keys are refused by name",
+                  "Async lambdas and lambdas that capture this are refused",
+                  "A query that makes an anonymous type (let, a dependent second from) is refused",
+                  "The only culture the models accept is invariant-globalization"]}]
