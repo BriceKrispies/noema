@@ -663,3 +663,12 @@ Plugin material, never imported by `Noema`; depends on `Init` only.  Audited. -/
 lean_lib RustThreads where
   srcDir := "plugins/rust/threads"
   globs := #[.submodules `RustThreads]
+
+/-- The Rust target against the reference machine (WG-6697): `Codegen.Kernel` lowers the store definitions of the
+agreement corpus, the Rust table scans and prints them; `--run` compiles with the pinned rustc and runs each in the
+sandbox. -/
+lean_exe noemarustagree where
+  exeName := "noema-rust-agree"
+  root := `NoemaTests.RustAgree
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
