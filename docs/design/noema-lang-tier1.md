@@ -12,11 +12,36 @@ Tier 1 is sugar over the Tier 0 clause form of `docs/design/noema-lang-tier0.md`
 | `contract AC-X :: Stmt.` / `property AC-X :: Stmt.` | `eid.claim.ac-x` (`prop`), `#names`, `#holes` |
 | `evidence(TEST-X, AC-X, Ev).` / `evidence(AC-X, Ev).` | an `evidence` object on the claim |
 | `note T :: kind(..).` | the note `T#kind` |
+| `derive T :: [eq, cmp].` | `T#eq`, `T#cmp`: the structural equality and order of `T` (definitions) |
 | `object(Id, Term).` | any object, the Tier 0 clause |
 
 Bodies use the canonical forms `var lit ref app con prim case fn perform fail hole refused`, plus `X is V, Body` (let) and `( C -> T ; E )` chains. Equations with pattern heads are compiled to nested `case`. A binder's name is not part of the definition: names live in the `D#names` sidecar note (one name per slot, and the field count of each case alternative), so renaming a binder changes that note only and the definition keeps its content id (tested).
 
 Holes: `hole(Ty, "reason")` is `fail Ty "hole:reason"` with a `D#holes` marker note; `refused(Ty, "code")` is `fail Ty "refused:code"`.
+
+## The standard library (WG-6706)
+
+The standard library `Noema.Stdlib` (`Noema/Lib/Stdlib*.lean`) is a set of ordinary `std.*` kernel definitions and
+types; nothing in it is a primitive, and it needed no kernel change. Its type declarations are visible to every file
+(the reader resolves them without a store); `check` and `commit` add the library objects a file reaches and the store
+lacks to the snapshot and the transaction; `noema-lang std` prints the whole library as Tier 1 text (checked to read
+back to the same objects).
+
+| construct | Tier 1 sugar | Tier 0 | meaning |
+|---|---|---|---|
+| ordered map | `map(K, V)` | `adt(std.Map, [K, V])` | entries sorted by key under a comparator; iteration is in key order on every target. `std.map.{empty, singleton, entries, size, search, get, get_or, has, insert, remove, keys, values, of_entries, union}`, each taking `cmp(K)` first |
+| set | `set(K)` | `adt(std.Set, [K])` | sorted, no duplicates: `std.set.{empty, singleton, elements, size, has, insert, remove, of_array, union, inter, diff}` |
+| tuple | `tuple(A1, .., An)`, `n` in `2..8` | `adt(std.TupleN, [..])` | one constructor `Mk`; `std.fst`, `std.snd` |
+| option, ordering | `option(A)`, `ordering` | `adt(std.Option, [A])`, `adt(std.Ordering, [])` | `None`/`Some`; `Lt`/`Eq`/`Gt` |
+| structural equality, order | `eq(Ty)`, `cmp(Ty)` (expressions) | the `ref`/`app` spine `Noema.Stdlib.dictOf` builds | from `std.eq.<base>`, `std.eq.array` and the derived `T#eq`; floats: IEEE equality and IEEE totalOrder; a function type or `bytes` is refused (`lang.no_structural_order`) |
+| derived equality, order | `derive T :: [eq, cmp].` | the definitions `T#eq`, `T#cmp` | one dictionary argument per type parameter the fields use (a phantom parameter takes none), then the two values; constructor index first, then fields from the left |
+| arrays | | `std.array.{range, tabulate, concat, insert_at, remove_at, filter, any, all, bsearch}` | `range(lo, hi)` is `[lo, hi)`; `tabulate(n, f)` fails for `n < 0` |
+| int | | `std.int.{and, or, xor, not, shl, shr, pow2, pow, div_trunc, rem_trunc, div_floor, mod_floor, div_euclid, rem_euclid, div_round_half_even, abs, min, max, clamp}` | two's-complement bitwise operations on unbounded integers |
+| PRNG | | `std.rand.{draw_u64, unit_f64, range, pick, derive, derive_indexed}`, `std.blake3.{hash, derive_key}` | Eidovra's seed contract: SplitMix64 draws, BLAKE3 `derive_key("eidovra.seed.v1", le8(seed) ++ key)` seeds |
+| f64 | | `std.f64.{floor, ceil, trunc, round, round_half_even, fract, copysign, is_finite, scalbn, pow2, exp, ln, sin, cos, tan, atan, atan2, acos, pow}` | ADR-1160: only correctly rounded operations, no fused multiply-add; the transcendental functions transcribe the pure-Rust `libm` crate operation for operation, so every target returns its bits. `sin`/`cos`/`tan` of `|x| >= 2^20*pi/2` fail by name (no Payne-Hanek reduction) |
+| text | | `std.char.{is_whitespace, is_control, is_ascii*, code}`, `std.str.{chars, char_len, trim*, lower_ascii, upper_ascii, has_control, is_printable_ascii, prefix_bytes, prefix_chars, starts_with, ends_with, find, contains, is_nfc}` | Unicode `White_Space` and `Cc`; `is_nfc` answers for ASCII text and fails by name otherwise |
+
+Phantom type parameters need nothing new: a `type` may declare more parameters than its fields use.
 
 ## Spec vocabulary
 
@@ -34,7 +59,7 @@ Claim roles matter to the kernel. A `contract` is protected: every later transac
 
 ## Commands
 
-`noema-lang check | fmt | commit | show | gates | holes` (see `NoemaShell/LangMain.lean`). `commit` builds one `Txn` on the head and goes through `Txn.commit`; the store is never written directly. Run under `plugins/syntax/scripts/sandboxed.sh`.
+`noema-lang check | fmt | commit | show | gates | holes | std` (see `NoemaShell/LangMain.lean`). `commit` builds one `Txn` on the head and goes through `Txn.commit`; the store is never written directly. Run under `plugins/syntax/scripts/sandboxed.sh`.
 
 ## Slices
 
