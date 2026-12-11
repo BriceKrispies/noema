@@ -1,0 +1,22 @@
+[
+ {
+  "capability": "C# round 2 (WG-6696): the .NET Regex as a dialect of the shared regex engine (Params.unsetBackrefFails; the JS dialect is unchanged), with 210 recorded cases from the pinned runtime (188 agree, 22 refused by name); try/catch/finally with an exception base chain, is-patterns and relational/not/and/or patterns, typeof, conditional access, static fields, multi-label switch sections, partial methods without implementation, set operators, Join, Last and ElementAt (running only the delegate the runtime runs); reflection and P/Invoke sites as named effects with location, feeding link and assumption (noema-csharp effects); Quarry corpus/dotnet 17 -> 24 of 35 members translated",
+  "status": "partial",
+  "modules": [
+   "CsharpExport.Regex",
+   "CsharpExport.Kernel",
+   "CsharpExport.Translate",
+   "CsharpExport.Effects",
+   "CsharpExport.Layer3",
+   "Noema.Lib.Regex.Run"
+  ],
+  "limitations": [
+   "Regex constructs refused by name: lookbehind, named groups and backreferences, atomic and conditional groups, comment groups, Unicode categories, POSIX classes, class subtraction, counted repeats above the limit, nullable repeat bodies, non-ASCII patterns and inputs, and the options RightToLeft, ECMAScript, NonBacktracking, ExplicitCapture and IgnorePatternWhitespace",
+   "Regex.Replace with a replacement containing $ is refused",
+   "Source-generator bodies (Initialize, Emit) are refused by name: the Roslyn API surface they use is not modelled",
+   "Native success answers (P/Invoke, NativeLibrary) and reflection answers are the host's; only the failure path of a missing library is checked against the runtime",
+   "Exception messages are not modelled; only exception types",
+   "Comparer overloads of the set operators, anonymous types as set elements and lambdas that capture this are refused"
+  ]
+ }
+]

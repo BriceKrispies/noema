@@ -32,6 +32,8 @@ The matcher has no character set of its own. A dialect gives the sets as data:
 * `digit`, `word`, `space`: the inclusive code-unit ranges of `\d`, `\w` and `\s` (`\b` uses `word`);
 * `lineEnd`: the units that end a line (`.` does not match them; `^` and `$` match beside them in multiline mode);
 * `dollarFinalNewline`: `$` also matches before a final `LF` at the end of the input (.NET);
+* `unsetBackrefFails`: a backreference to a group that did not participate fails (.NET) instead of matching the empty
+  string (ECMAScript);
 * `fold`: ASCII case folding, applied by the parser through `Node.fold`;
 * `unitBits`: the string unit. Strings are UTF-16 code units, so only `16` is implemented; `Params.validate` refuses
   any other width by name.
@@ -97,6 +99,9 @@ structure Params where
   lineEnd : List (Nat × Nat) := [(10, 10), (13, 13), (0x2028, 0x2029)]
   /-- `$` also matches before a final LF at the end of the input (.NET); not in ECMAScript. -/
   dollarFinalNewline : Bool := false
+  /-- A backreference to a group that did not take part in the match fails (.NET); in ECMAScript it matches the empty
+  string. -/
+  unsetBackrefFails : Bool := false
   /-- ASCII case folding, applied by the parser through `Node.fold`. -/
   fold : Bool := false
   /-- The string unit in bits: strings are UTF-16 code units, so `16`; the only width implemented. -/
