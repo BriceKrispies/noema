@@ -25,7 +25,7 @@ Reading is total: a text is a list of clauses or one positioned refusal.
 -/
 namespace Noema.Lang
 
-def declarators : List String := ["type", "def", "contract", "property", "note", "module"]
+def declarators : List String := ["type", "def", "contract", "property", "note", "module", "derive"]
 def specPrefixes : List String := ["REQ", "AC", "TEST", "INV", "ADR", "SCN", "WP", "DEF"]
 def specKinds : List String := ["type", "cmd", "qry", "err", "eff", "evt", "ui", "term"]
 
