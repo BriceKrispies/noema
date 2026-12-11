@@ -17,7 +17,10 @@ This module is the shared base the split of WG-6658 required: the rule-family mo
 Since WG-6660 the instruction tail context (`Ctx`) also carries the `GPX2` section metadata and section bytes
 (meaning) with the by-address lookups `Ctx.bytesAt` and `Ctx.entryAt`, and the enumerated switch-dispatch targets
 for this instruction (`switchTargets`), computed by `translateFn` from those bytes; the switch dispatch of
-`GhidraPlugin.Translate.Flow` is the rule that reads them.
+`GhidraPlugin.Translate.Flow` is the rule that reads them. Since WG-6664 `Ctx` also carries the addresses of the
+`GPX3` orphan-block instructions (`orphans`, default empty): an instruction boundary of the image that is no
+function's instruction, which `jumpTo` and (`Ctx.hasInsn`, for the switch enumeration) accept exactly as they
+accept this function's own instructions.
 The namespace is the same one the definitions had in `Translate.lean`, so every public name
 (`GhidraPlugin.Translate.Layout`, `GhidraPlugin.Translate.fnTy`, and the rest) is unchanged;
 `Translate.lean` re-exports them by importing this module.
@@ -209,6 +212,10 @@ structure Ctx where
   next : Option Nat
   /-- the instruction addresses of the function -/
   insns : Std.HashSet Nat
+  /-- the instruction addresses of the image's orphan blocks (`GPX3` meaning, WG-6664): addresses a branch or a
+  switch dispatch may land on although no function contains them. Empty for a `GPX1`/`GPX2` document and for every
+  caller that does not supply it (the default keeps the existing `Ctx` constructions compiling unchanged). -/
+  orphans : Std.HashSet Nat := {}
   /-- the function entries of the image (claims) -/
   entries : Std.HashSet Nat
   /-- the entries whose functions are translated: a call to any other target is the effect `ghidra.call` -/
@@ -269,12 +276,21 @@ def Ctx.entryAt (ctx : Ctx) (va n : Nat) : Option Nat := Id.run do
     | _, _ => pure ()
   return none
 
+/-- Whether `a` is an instruction address this context may land on: an instruction of the function, or an
+orphan-block instruction when the context carries them (WG-6664). -/
+def Ctx.hasInsn (ctx : Ctx) (a : Nat) : Bool := ctx.insns.contains a || ctx.orphans.contains a
+
+/-- The instruction addresses of a document's orphan blocks (`GPX3`, WG-6664): the set `Ctx.orphans` carries. -/
+def orphanAddrs (d : Doc) : Std.HashSet Nat :=
+  d.orphans.foldl (fun s b => b.insns.foldl (fun s i => s.insert i.addr) s) {}
+
 /-- Continue at an address: the next instruction of the function (an `app` of its definition to the state), a tail
 call to another function's entry, or a refusal. The third component names the jump's rules: `effect:<target>` when
-the target is a function entry whose translation is not available, so an unconditional branch mirrors `CALL`. -/
+the target is a function entry whose translation is not available, so an unconditional branch mirrors `CALL`.
+An orphan-block instruction address continues at its definition exactly as a function instruction does. -/
 def jumpTo (ctx : Ctx) (env : Env) (a : Nat) : R (Expr × List Nat × List String) := do
   let s ← stateVar env
-  if ctx.insns.contains a then .ok (.app (.ref (insnId a) []) s, [], [])
+  if ctx.hasInsn a then .ok (.app (.ref (insnId a) []) s, [], [])
   else if ctx.callable.contains a then .ok (.app (.ref (fnId a) []) s, [a], [])
   else if ctx.entries.contains a then .ok (effectCall s (lit .u64 a), [], ["effect:" ++ hex a])
   else .error s!"branch-out-of-function:{hex a}"
