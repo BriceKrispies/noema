@@ -119,6 +119,20 @@ def main (args : List String) : IO UInt32 := do
           if isV then nValleyOk := nValleyOk + 1
           rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\ttranslated\t{String.intercalate "," rs}"
         | .error e => rows := rows.push s!"{hexStr f.entry}\t{sym}\t{f.insns.size}\trefused\t{e}"
+    -- orphan blocks (`GPX3`, WG-6664): each block translated through `translateFn` as a Func-shaped record, keeping
+    -- only its instruction definitions: the pseudo-entry alias `ghidra.fn:<start>` is dropped, because an orphan
+    -- block claims no function entry. A block that refuses (for example a branch out of the block, which
+    -- `translateFn`'s own-instruction boundary rejects) contributes no definitions and is named on stderr; the
+    -- census TSV rows and counts above are about functions and are unchanged.
+    let mut nOrphRefused := 0
+    for b in d.orphans do
+      let pf : Func := { entry := b.start, name := "orphan", thunk := false, body := b.insns.foldl (fun a i => a + i.len) 0, insns := b.insns }
+      match translateFn entries ok d.userops d.sections d.sectionData pf with
+      | .ok (ds, _, _) => defs := (ds.filter (fun p => p.1 != fnId b.start)) ++ defs
+      | .error e =>
+        nOrphRefused := nOrphRefused + 1
+        IO.eprintln s!"ORPHAN-REFUSED {hexStr b.start} {e}"
+    IO.eprintln s!"ORPHANS blocks={d.orphans.size} refused={nOrphRefused}"
     let lay : Layout := { regs := 0x2000, regions := [] }
     let P := program lay defs
     let mut untyped := 0
