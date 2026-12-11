@@ -13,6 +13,7 @@ import SyntaxLang.Toml
 import SyntaxLang.Markdown
 import SyntaxLang.Sql
 import SyntaxLang.Bash
+import SyntaxLang.Seed
 /-!
 # The registered syntax plugins (WG-6475, WG-6540)
 
