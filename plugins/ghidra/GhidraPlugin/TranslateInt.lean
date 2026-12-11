@@ -29,15 +29,22 @@ def intOp (name : String) (vs : Array Vn) (es : Array Expr) (osize : Nat) : R (O
   let two (f : IntWidth → Expr → Expr → Expr) (rule : String) : R (Option (Expr × String)) := do
     match a0, a1, s0, s1 with
     | some x, some y, some n0, some n1 =>
-      let w ← wOf n0
-      if n0 != n1 then .error s!"size-mismatch:{name}" else .ok (some (f w x y, rule))
+      -- a 10-byte operand rides zero-extended in a u128, so signed and carry logic would read the wrong sign bit
+      if n0 == 10 then .error "varnode-size:10"
+      else if n0 != n1 then .error s!"size-mismatch:{name}"
+      else do
+        let w ← wOf n0
+        .ok (some (f w x y, rule))
     | _, _, _, _ => .error s!"arity:{name}"
   let one (f : IntWidth → Expr → Expr) (rule : String) : R (Option (Expr × String)) := do
     match a0, s0 with
     | some x, some n0 => .ok (some (f (← wOf n0) x, rule))
     | _, _ => .error s!"arity:{name}"
   match name with
-  | "COPY" => one (fun _ x => x) "copy"
+  | "COPY" =>
+    match a0 with
+    | some x => .ok (some (x, "copy"))
+    | none => .error "arity:COPY"
   | "INT_ADD" => two (fun w x y => bin .add w x y) "int"
   | "INT_SUB" => two (fun w x y => bin .sub w x y) "int"
   | "INT_MULT" => two (fun w x y => bin .mul w x y) "int"
@@ -75,13 +82,16 @@ def intOp (name : String) (vs : Array Vn) (es : Array Expr) (osize : Nat) : R (O
     | _, _ => .error "arity:INT_ZEXT"
   | "INT_SEXT" =>
     match a0, s0 with
-    | some x, some n0 => .ok (some (sext (← wOf n0) wo x, "convert"))
+    | some x, some n0 =>
+      if n0 == 10 then .error "varnode-size:10"
+      else .ok (some (sext (← wOf n0) wo x, "convert"))
     | _, _ => .error "arity:INT_SEXT"
   | "INT_LEFT" | "INT_RIGHT" | "INT_SRIGHT" =>
     match a0, a1, s0, s1 with
     | some x, some y, some n0, some n1 =>
       let w ← wOf n0
-      if n1 > 8 then .error "shift-amount-size:16" else
+      if n0 == 10 then .error "varnode-size:10"
+      else if n1 > 8 then .error "shift-amount-size:16" else
       let wa ← wOf n1
       let amt := resize wa .u64 y
       let big := cmp .ge .u64 amt (lit .u64 (bitsOf w))
