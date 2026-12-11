@@ -1,10 +1,12 @@
 import NoemaTests.CBackendCorpus
+import NoemaTests.Agreement
+import NoemaTests.AgreementCorpus
 import NoemaTests.PinnedGcc
 import NoemaShell.NativeRun
 /-!
 # Agreement of the C backend with the reference machine (`noema-cbackend-test`, WG-6274, WG-6285, WG-6324)
 
-For every case of `NoemaTests.CBackendCorpus.cases` (the native differential cases and the corpus
+For every case of `NoemaTests.AgreementCorpus.cases` (the native differential cases, the corpus
 groups), the case runs as `runCase` does, with the native executable replaced by the C backend:
 
 1. the case is lowered to IR and run by the reference machine (`refRun`); its outcome, console and
@@ -32,29 +34,8 @@ open Noema Noema.Compile Noema.Authority Noema.Backend NoemaShell NativeTest
 
 namespace NoemaTests.CBackendTest
 
-mutual
-/-- A closure value reduced to its function index: the C backend's closure holds only the
-environment slots its body reads (the reference closure holds the whole environment), so the
-environment of a closure that is part of a program's result is not part of what must agree. -/
-def noClosureEnv : Noema.Json.J → Noema.Json.J
-  | .obj kvs =>
-    if kvs.any (·.1 == "clo") then .obj (kvs.filter (·.1 == "clo"))
-    else .obj (noClosureEnvKvs kvs)
-  | .arr xs => .arr (noClosureEnvList xs)
-  | j => j
-def noClosureEnvList : List Noema.Json.J → List Noema.Json.J
-  | [] => []
-  | x :: xs => noClosureEnv x :: noClosureEnvList xs
-def noClosureEnvKvs : List (String × Noema.Json.J) → List (String × Noema.Json.J)
-  | [] => []
-  | (k, v) :: kvs => (k, noClosureEnv v) :: noClosureEnvKvs kvs
-end
+open NoemaTests.Agreement (sameOutcome)
 
-def sameOutcome (c ref : String) : Bool :=
-  c == ref ||
-  match Noema.Json.parse c, Noema.Json.parse ref with
-  | .ok a, .ok b => (noClosureEnv a).render == (noClosureEnv b).render
-  | _, _ => false
 
 /-- The pinned gcc tool object the batch is compiled by, and its extra flags (none: the collector's
 stress run is a run-time switch of the one executable). -/
@@ -84,34 +65,17 @@ structure Prepared where
 
 /-- A case's reference run and its backend program (no C compile). -/
 def prepare (repo : System.FilePath) (sub : String) (c : Case) : ExceptT String IO Prepared := do
-  let s ← match snapshotOf c with
-    | .ok s => pure s
-    | .error e => throw s!"construction: {e}"
-  if let .error _ := Check.checkSnapshot s then throw "ill-typed snapshot"
-  let mainTy := match s.toProgram.def? "main" with
-    | some d => d.ty
-    | none => .unit
-  let E := latentEffects mainTy
-  if let .error _ := Check.infer s.toProgram [] E entry then throw "ill-typed entry"
-  let prog ← match lower s entry with
-    | .ok p => pure p
-    | .error _ => throw "lowering failed"
-  let man : AuthorityManifest :=
-    { defaultManifest with requested := requestedOfEntry mainTy, permitted := c.permitted,
-                           granted := c.granted, enforced := c.granted,
-                           executionPolicy := "differential-test", artifactId := c.name }
-  let eff := man.authority
-  let (ro, rh) := refRun prog eff c.fuel 1000 {} prog.start
-  let refJson := ro.json
-  check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
-  check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  let xp ← match NoemaTests.CBackend.xOfProgram s entry eff with
+  -- the reference is the shared harness's (`NoemaTests.Agreement.reference`)
+  let r ← match NoemaTests.Agreement.reference c with
+    | .ok r => pure r
+    | .error e => throw e
+  let xp ← match NoemaTests.CBackend.xOfProgram r.snap entry r.eff with
     | .ok x => pure x
     | .error e => throw s!"backend: {e}"
   let root := repo / "out" / sub / dirName c.name
   IO.FS.createDirAll root
   for d in c.dirs do IO.FS.createDirAll (root / d)
-  pure { name := c.name, eff, refJson, refConsole := rh.console, refExit := ro.exitCode, root, xp }
+  pure { name := c.name, eff := r.eff, refJson := r.json, refConsole := r.console, refExit := r.exit, root, xp }
 
 /-- The run-time input path: the identity program is applied to each value, which the batch feeds as
 one line of hex on standard input (the encoding of `Noema.DataVal`).  The values are those the C
@@ -269,7 +233,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL gcc: {e}"; return 1
   let sub := "cbackend"
-  let cases := NoemaTests.CBackendCorpus.cases
+  let cases := NoemaTests.AgreementCorpus.cases
   let idS ← match snapshotOf NoemaTests.CBackendCorpus.identityCase with
     | .ok s => pure s
     | .error e => do IO.println s!"FAIL input: construction: {e}"; return 1
@@ -339,7 +303,7 @@ def main (args : List String) : IO UInt32 := do
             match segmentOf out (inputN + k) with
             | none => some "no output (the run ended before this case)"
             | some (console, outcome, code) =>
-              if !sameOutcome outcome p.refJson then
+              if !NoemaTests.Agreement.sameOutcome outcome p.refJson then
                 some s!"C outcome {outcome.quote} differs from reference {p.refJson}"
               else if console != p.refConsole then
                 some s!"C console {console.quote} differs from reference {p.refConsole.quote}"
@@ -358,7 +322,7 @@ def main (args : List String) : IO UInt32 := do
             let expected := (RunOutcome.value d.toIR).json
             match segmentOf out k with
             | some (_, outcome, code) =>
-              if sameOutcome outcome expected && code == 0 then
+              if NoemaTests.Agreement.sameOutcome outcome expected && code == 0 then
                 passed := passed + 1
                 IO.println s!"[{sub}/{label}] PASS input {name}"
               else

@@ -58,5 +58,41 @@ a zero sum), arrays (copy on write, nested). The operands arrive on standard inp
 `Float32`), not from a model interpreter. Three trap modules (index out of range, `trap`, `unreachable`) expect
 exit 101 and no output. `noema-rust-target-test --run` compiles each in the release and debug steps and compares.
 
-Known limits: there is no Noema IR to code-model lowering for Rust yet, so the reference machine and the C
-backend corpus are not run through this printer; the reference here is the arithmetic of the corpus.
+## Lowering of store definitions (WG-6697)
+
+`Codegen.Kernel` lowers the definitions a store holds (kernel terms, the ones the reference machine evaluates) to
+`Codegen.Module`; `Codegen.Rust` prints it. The shape:
+
+* **Types** are read from the program. `int` is `Ty.big` (unbounded, printed as a `Big` sign-and-limbs type in the
+  generated prelude, no third-party crate); `bool` and `unit` are `uint 8`, `char` is `uint 32`, text is `Ty.str`, a
+  function type is `Ty.clo`, a one-constructor type is a record, any other algebraic type a sum, instantiated per
+  type arguments (a generic definition is lowered once per instance).
+* **Terms** are lowered in A-normal form so that evaluation and failure order are the reference machine's. A `fn`
+  is lambda-lifted (a function over its captured values and its argument, `mkClo` at the site, its own recursion
+  rebuilt from the captured values). A `case` that rebuilds a one-constructor value with some fields unchanged is a
+  record update (`recUpd`, Rust's `S { f: x, ..base }`).
+* **Failures** (`fail`, division by zero, checked overflow, out of range) are `st.fail` with the reference's message;
+  the generated program prints the same `failed` outcome line and exits 10. `nm_entry` returns the outcome line of
+  the root and the driver prints it.
+* **Floats** follow the reference's NaN policy exactly (the first NaN operand quieted, the default NaN for an invalid
+  operation, `f32`/`f64` conversions that keep sign and payload), written as bit operations so the compiler's
+  constant folding cannot change a result.
+* **Refusals before lowering** (`Codegen.Kernel.scan`, by construct id and definition): a reference to a definition
+  the program does not have (`lowering.missing-callee`), a reachable hole (`lowering.hole`: a `fail` whose message
+  starts `hole:`; `lowering.refused-body` for `refused:`, the convention of `reachableHoles` in
+  `Noema/Lang/Gate.lean`), a host effect (`host.<op>`), a byte buffer (`kernel.ty.bytes`), a primitive the table does
+  not list (`prim.fFma.*`, `prim.arrFoldK`, `prim.arrMapK`, byte-buffer primitives) and a closure as the result of the
+  root (`lowering.result.closure`).
+
+**Interim state: two lowerings.** C still takes the store through the IR route (`Noema.Compile`, the untyped
+runtime-object backend) so its output stays byte-identical; Rust takes the typed lowering above. Moving C onto the
+typed lowering is a follow-up.
+
+**Agreement.** `NoemaTests.Agreement` is the shared harness: the reference run of a case, the comparison under a
+target's hook, one corpus (`NoemaTests.AgreementCorpus`: the C backend corpus and 56 store definitions of the shapes
+the first Eidovra slice needs). C (`noema-cbackend-test`) and Rust (`noema-rust-agree`) both run its cases.
+`noema-rust-agree` lowers and prints every case in milliseconds; `--run` compiles each with the pinned rustc in the
+sandbox and compares (heavy; `--debug` adds the debug step, `--only <text>` selects cases).
+
+Known limits: host effects need the host adapter (WG-6581); byte buffers are refused until the target has a
+buffer type.
