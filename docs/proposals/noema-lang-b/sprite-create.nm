@@ -1,0 +1,135 @@
+module eid.
+
+type $Id(_) :: Id(u64).
+type $Tileset :: Tileset(id: $Id($Tileset)).
+type $Frame :: Frame(id: $Id($Frame), duration_ms: u32).
+type $LayerKind :: Image() | Group() | Tilemap(tileset: $Id($Tileset)).
+type $BlendMode :: Normal() | Multiply().
+type $LayerFlags :: LayerFlags(visible: bool, locked: bool, movement_locked: bool, background: bool,
+                               reference: bool, prefer_linked_cels: bool, continuous: bool,
+                               collapsed: bool, derived: bool).
+type $LayerName :: LayerName(str).
+type $Layer :: Layer(id: $Id($Layer), name: $LayerName, kind: $LayerKind, flags: $LayerFlags,
+                     opacity: u8, blend: $BlendMode, background_colour: $Option($Rgba8),
+                     children: array($Id($Layer))).
+type $PixelBuffer :: PixelBuffer(width: u32, height: u32, fill: $Rgba8).
+type $CelContent :: Image($PixelBuffer).
+type $Position :: Position(x: i32, y: i32).
+type $Cel :: Cel(id: $Id($Cel), layer: $Id($Layer), frame: $Id($Frame), content: $CelContent,
+                 position: $Position, opacity: u8, z_index: i16).
+type $SpriteName :: SpriteName(str).
+type $SpriteSize :: SpriteSize(width: u32, height: u32).
+type $PixelRatio :: PixelRatio(x: u8, y: u8).
+type $Sprite :: Sprite(id: $Id($Sprite), name: $SpriteName, size: $SpriteSize,
+                       colour_mode: $ColorMode, pixel_ratio: $PixelRatio, palette: $Palette,
+                       frames: array($Frame), frame_order: array($Id($Frame)),
+                       layers: array($Layer), root_layers: array($Id($Layer)), cels: array($Cel)).
+type $Document :: Document(next_id: u64, sprites: array($Sprite)).
+type $SpriteCreate :: SpriteCreate(name: $SpriteName, size: $SpriteSize, colour_mode: $ColorMode,
+                                   pixel_ratio: $PixelRatio, background: $Option($Rgba8)).
+type $SpriteReceipt :: SpriteReceipt(sprite: $Id($Sprite), frame: $Id($Frame), layer: $Id($Layer)).
+type $SpriteCreateError :: InvalidSize() | InvalidName() | InvalidPixelRatio() | PixelBudgetExceeded().
+type $SpriteCreateResult :: Created($Document, $SpriteReceipt) | Refused($SpriteCreateError).
+
+def $sprite.size_ok :: $SpriteSize -> bool.
+$sprite.size_ok(SpriteSize(W, H)) :=
+    1 =< W and W =< 65535 and 1 =< H and H =< 65535
+    and u32.as_u64(W) * u32.as_u64(H) =< 16777216.
+
+def $sprite.no_control :: str -> int -> bool.
+$sprite.no_control(S, I) :=
+    (   str.byte_len(S) =< I -> true
+    ;   C is str.byte_at(S, I),
+        ( C < 32 or C == 127 -> false ; $sprite.no_control(S, I + 1) ) ).
+
+def $sprite.name_ok :: $SpriteName -> bool.
+$sprite.name_ok(SpriteName(S)) :=
+    N is str.byte_len(S),
+    1 =< N and N =< 128 and $sprite.no_control(S, 0).
+
+def $sprite.ratio_ok :: $PixelRatio -> bool.
+$sprite.ratio_ok(PixelRatio(X, Y)) := X >= 1 and Y >= 1.
+
+def $sprite.pixels :: $SpriteSize -> $Option($Rgba8) -> u64.
+$sprite.pixels(SpriteSize(W, H), Bg) :=
+    case(Bg, [None() => 0, Some(_) => u32.as_u64(W) * u32.as_u64(H)]).
+
+def $sprite.layer_for :: u64 -> $Option($Rgba8) -> $Layer.
+$sprite.layer_for(N, Bg) :=
+    case(Bg,
+         [ None() => Layer(Id(N), LayerName("Layer 1"), Image(),
+                           LayerFlags(true, false, false, false, false, false, false, false, false),
+                           255, Normal(), None(), [])
+         , Some(C) => Layer(Id(N), LayerName("Background"), Image(),
+                            LayerFlags(true, false, false, true, false, false, false, false, false),
+                            255, Normal(), Some(C), []) ]).
+
+def $sprite.cels_for :: u64 -> $SpriteSize -> $Option($Rgba8) -> array($Cel).
+$sprite.cels_for(N, SpriteSize(W, H), Bg) :=
+    case(Bg,
+         [ None() => arr.empty($Cel)
+         , Some(C) => arr.push($Cel, arr.empty($Cel),
+                         Cel(Id(N + 3), Id(N + 2), Id(N + 1), Image(PixelBuffer(W, H, C)),
+                             Position(0, 0), 255, 0)) ]).
+
+def $sprite.id_count :: $Option($Rgba8) -> u64.
+$sprite.id_count(Bg) := case(Bg, [None() => 3, Some(_) => 4]).
+
+def $sprite.create :: $Document -> $SpriteCreate -> $SpriteCreateResult.
+$sprite.create(Document(Next, Sprites), SpriteCreate(Name, Size, Mode, Ratio, Bg)) :=
+    (   \+ $sprite.size_ok(Size)   -> Refused(InvalidSize())
+    ;   \+ $sprite.name_ok(Name)   -> Refused(InvalidName())
+    ;   \+ $sprite.ratio_ok(Ratio) -> Refused(InvalidPixelRatio())
+    ;   $sprite.pixels(Size, Bg) > 67108864 -> Refused(PixelBudgetExceeded())
+    ;   Created(
+            Document(Next + $sprite.id_count(Bg),
+                     arr.push($Sprite, Sprites,
+                         Sprite(Id(Next), Name, Size, Mode, Ratio, $palette.default(Mode),
+                                [Frame(Id(Next + 1), 100)], [Id(Next + 1)],
+                                [$sprite.layer_for(Next + 2, Bg)], [Id(Next + 2)],
+                                $sprite.cels_for(Next, Size, Bg)))),
+            SpriteReceipt(Id(Next), Id(Next + 1), Id(Next + 2))) ).
+
+def $sprite.error_code :: $SpriteCreateError -> str.
+$sprite.error_code(InvalidSize())          := "err:sprite.invalid_size".
+$sprite.error_code(InvalidName())          := "err:sprite.invalid_name".
+$sprite.error_code(InvalidPixelRatio())    := "err:sprite.invalid_pixel_ratio".
+$sprite.error_code(PixelBudgetExceeded())  := "err:sprite.pixel_budget_exceeded".
+
+def $test.size_case :: u32 -> u32 -> bool -> bool.
+$test.size_case(W, H, Want) :=
+    $sprite.size_ok(SpriteSize(W, H)) == Want.
+
+def $test.create_default :: $SpriteSize -> $ColorMode -> $Option($Rgba8) -> $SpriteCreateResult.
+$test.create_default(Size, Mode, Bg) :=
+    $sprite.create(Document(10, []), SpriteCreate(SpriteName("s"), Size, Mode, PixelRatio(1, 1), Bg)).
+
+contract $'AC-ASE-498.1' ::
+    $test.size_case(0, 1, false) and $test.size_case(1, 0, false)
+    and $test.size_case(65536, 1, false) and $test.size_case(65535, 256, true)
+    and $test.size_case(4096, 4096, true) and $test.size_case(4097, 4096, false).
+
+contract $'AC-ASE-498.2' ::
+    case($test.create_default(SpriteSize(4096, 4096), Rgba(), Some(Rgba8(0, 0, 0, 255))),
+         [Created(_, _) => true, Refused(_) => false]).
+
+def $test.gen_args :: u16 -> $SpriteCreate.
+$test.gen_args(Seed) := hole($SpriteCreate).
+
+def $test.sprite_valid :: $Document -> bool.
+$test.sprite_valid(D) := hole(bool).
+
+contract $'AC-ASE-497.1' ::
+    all(Seed: u16, Seed < 300 =>
+        case($sprite.create(Document(0, []), $test.gen_args(Seed)),
+             [Created(D, _) => $test.sprite_valid(D), Refused(_) => true])).
+
+note $sprite.create :: satisfies(['REQ-ASE-400', 'REQ-ASE-401', 'REQ-ASE-404', 'REQ-ASE-497', 'REQ-ASE-498', 'REQ-ASE-499']).
+note $sprite.create :: gate(['TEST-ASE-400', 'TEST-ASE-403', 'TEST-ASE-406', 'TEST-ASE-497', 'TEST-ASE-498', 'TEST-ASE-499']).
+note $sprite.create :: assumes(['create-check-order', 'create-id-order', 'create-background-colour-mode', 'create-budget-unreachable']).
+note $'AC-ASE-498.1' :: verifies(['TEST-ASE-498']).
+note $'AC-ASE-498.2' :: verifies(['TEST-ASE-498']).
+note $'AC-ASE-497.1' :: verifies(['TEST-ASE-497']).
+evidence($'TEST-ASE-498@AC-ASE-498.1', $'AC-ASE-498.1', decide(1000000)).
+evidence($'TEST-ASE-498@AC-ASE-498.2', $'AC-ASE-498.2', decide(1000000)).
+evidence($'TEST-ASE-497@AC-ASE-497.1', $'AC-ASE-497.1', decide(100000000)).

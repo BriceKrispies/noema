@@ -1,0 +1,20 @@
+% Declarations shared by the slices. core.* (option, result, pair, array.*, map.*, str.*) is the Noema
+% core library, written in this same language and not repeated here (proposal section 9).
+:- open eid.
+
+:- type id(T) ---> id(u64).          % Id<T> (data-model/identity.md); the text prefix is a link, not a field
+
+% one nullary constructor per err: row (rule T-err); 13 of the 1,040 rows are shown
+:- type err_code --->
+      document.not_found ; sprite.not_found ; sprite.invalid_size ; sprite.invalid_name
+    ; sprite.invalid_pixel_ratio ; sprite.pixel_budget_exceeded
+    ; palette.min_size ; palette.size_limit ; palette.index_out_of_range
+    ; palette.entry_in_use ; palette.entry_is_transparent ; palette.library_not_found
+    ; raster.no_opaque_entry.
+
+:- type counters ---> counters(sprite: u64, frame: u64, layer: u64, cel: u64).
+:- type document ---> document(id: id(document), sprites: map(id(sprite), sprite)).
+:- type library_palette ---> library_palette(id: id(library_palette), name: palette_name, palette: palette).
+:- type project ---> project(documents: map(id(document), document),
+                             library: map(id(library_palette), library_palette),
+                             counters: counters).

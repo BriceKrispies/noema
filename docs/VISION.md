@@ -221,6 +221,13 @@ information as possible, keeping every guarantee. In summary:
   transactions, and linked to the specification it implements. Any surface syntax is a printed view of the
   stored objects that parses back to the same content ids; the store is the source. Noema emits the targets
   (Rust over the target contract, WG-6288 and WG-6291; WGSL). The first user is Eidovra (WG-6579).
+- **The Noema language (owner decision, 2026-12-11, WG-6688).** The native surface of WG-6584 is a minimal
+  Prolog-derivative language called Noema: every layer-3 object kind has one canonical clause form (Tier 0) that prints
+  and parses back to identical objects, readable sugar sits on top (Tier 1, typed sugar staged later), and the
+  specification's own ids (REQ/AC/TEST/INV) are names in it, with acceptance criteria as claims and gating tests turned
+  into commit obligations. No modes or determinism; relations go to the Datalog engine. Eidovra's specification is
+  translated into it, and is edited only to make its behaviour mechanical (decision tables, text tables, formula blocks).
+  Design and decisions: `docs/proposals/noema-lang-synthesis.md`.
 - **The language laws** in `docs/agents/BRIEF.md` (hardware congruency, default-deny authority,
   determinism) apply to what Noema produces and to Noema's own model of a language. Ingested foreign code
   keeps its original semantics, and its deviations from the laws are recorded, not hidden.

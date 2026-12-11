@@ -1,0 +1,87 @@
+module eid.
+
+type $Rgba8 :: Rgba8(r: u8, g: u8, b: u8, a: u8).
+type $PaletteIndex :: PaletteIndex(index: u8).
+type $ColorMode :: Rgba() | Grayscale() | Indexed(transparent: $PaletteIndex).
+type $PaletteName :: PaletteName(str).
+type $Option(A) :: None() | Some(A).
+type $PaletteEntry :: PaletteEntry(rgba: $Rgba8, name: $Option($PaletteName)).
+type $Palette :: Palette(entries: array($PaletteEntry)).
+type $PaletteResult :: Ok($Palette) | Err(code: str).
+type $RgbaResult :: Ok($Rgba8) | Err(code: str).
+
+def $colour.canonicalise :: $Rgba8 -> $Rgba8.
+$colour.canonicalise(Rgba8(R, G, B, A)) :=
+    ( A == 0 -> Rgba8(0, 0, 0, 0) ; Rgba8(R, G, B, A) ).
+
+def $colour.eq :: $Rgba8 -> $Rgba8 -> bool.
+$colour.eq(Rgba8(R1, G1, B1, A1), Rgba8(R2, G2, B2, A2)) :=
+    R1 == R2 and G1 == G2 and B1 == B2 and A1 == A2.
+
+def $palette.canonicalise_entry :: $PaletteEntry -> $PaletteEntry.
+$palette.canonicalise_entry(PaletteEntry(C, Name)) :=
+    PaletteEntry($colour.canonicalise(C), Name).
+
+def $palette.new :: array($PaletteEntry) -> $PaletteResult.
+$palette.new(Es) :=
+    N is arr.len($PaletteEntry, Es),
+    (   N == 0  -> Err("palette.min_size")
+    ;   256 < N -> Err("palette.size_limit")
+    ;   Ok(Palette(arr.map($PaletteEntry, $PaletteEntry, Es, $palette.canonicalise_entry))) ).
+
+def $palette.len :: $Palette -> int.
+$palette.len(Palette(Es)) := arr.len($PaletteEntry, Es).
+
+def $palette.ramp :: int -> array($PaletteEntry) -> array($PaletteEntry).
+$palette.ramp(I, Acc) :=
+    (   I == 16 -> Acc
+    ;   V is u8.of_int(17 * I),
+        $palette.ramp(I + 1,
+            arr.push($PaletteEntry, Acc, PaletteEntry(Rgba8(V, V, V, 255), None()))) ).
+
+def $palette.default :: $ColorMode -> $Palette.
+$palette.default(Rgba())      := Palette($palette.ramp(0, arr.empty($PaletteEntry))).
+$palette.default(Grayscale()) := Palette($palette.ramp(0, arr.empty($PaletteEntry))).
+$palette.default(Indexed(PaletteIndex(T))) :=
+    R is $palette.ramp(0, arr.empty($PaletteEntry)),
+    (   T < 16
+    ->  Palette(arr.set($PaletteEntry, R, u8.to_int(T), PaletteEntry(Rgba8(0, 0, 0, 0), None())))
+    ;   Palette(R) ).
+
+def $colour.indexed_to_rgba :: $PaletteIndex -> $Palette -> $PaletteIndex -> $RgbaResult.
+$colour.indexed_to_rgba(PaletteIndex(I), Palette(Es), PaletteIndex(T)) :=
+    (   I == T -> Ok(Rgba8(0, 0, 0, 0))
+    ;   arr.len($PaletteEntry, Es) =< u8.to_int(I) -> Err("palette.index_out_of_range")
+    ;   case(arr.get($PaletteEntry, Es, u8.to_int(I)),
+             [PaletteEntry(C, _) => Ok($colour.canonicalise(C))]) ).
+
+def $palette.entry_rgba :: $Palette -> int -> $Rgba8.
+$palette.entry_rgba(Palette(Es), I) :=
+    case(arr.get($PaletteEntry, Es, I), [PaletteEntry(C, _) => C]).
+
+def $palette.ramp_ok :: $Palette -> u8 -> int -> bool.
+$palette.ramp_ok(P, T, I) :=
+    (   I == 16 -> true
+    ;   V is u8.of_int(17 * I),
+        $colour.eq($palette.entry_rgba(P, I),
+                   ( u8.to_int(T) == I -> Rgba8(0, 0, 0, 0) ; Rgba8(V, V, V, 255) ))
+        and $palette.ramp_ok(P, T, I + 1) ).
+
+def $test.new_ok :: u16 -> bool.
+$test.new_ok(N) :=
+    case($palette.new(arr.make($PaletteEntry, u16.to_int(N), PaletteEntry(Rgba8(1, 2, 3, 4), None()))),
+         [Ok(P) => $palette.len(P) == u16.to_int(N), Err(_) => false]).
+
+contract $'AC-RAS-020.1' ::
+    all(N: u16, N =< 257 => ( $test.new_ok(N) == ( 1 =< N and N =< 256 ) )).
+
+contract $'AC-RAS-020.4' ::
+    all(T: u8, $palette.len($palette.default(Indexed(PaletteIndex(T)))) == 16
+               and $palette.ramp_ok($palette.default(Indexed(PaletteIndex(T))), T, 0)).
+
+note $palette.new :: satisfies(['REQ-RAS-020', 'INV-RAS-010', 'INV-RAS-020']).
+note $palette.default :: satisfies(['REQ-RAS-020']).
+note $'AC-RAS-020.1' :: verifies(['TEST-RAS-020']).
+note $'AC-RAS-020.4' :: verifies(['TEST-RAS-028']).
+evidence($'TEST-RAS-020@AC-RAS-020.1', $'AC-RAS-020.1', decide(100000000)).
+evidence($'TEST-RAS-028@AC-RAS-020.4', $'AC-RAS-020.4', decide(100000000)).

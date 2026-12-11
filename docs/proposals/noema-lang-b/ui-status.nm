@@ -1,0 +1,26 @@
+module eid.
+
+type $AppStatus :: AppStatus(quit_requested: bool, epoch: u64, documents_open: u32,
+                             dirty_documents: array(u128), jobs_active: u32).
+type $ProgressFact :: ProgressFact(done: u64, total: u64).
+type $StatusSegment :: StatusSegment(id: str, text: str, icon: $Option(str),
+                                     progress: $Option($ProgressFact), activation: $Option(str)).
+
+def $ui.is_saving :: $AppStatus -> bool.
+$ui.is_saving(_) := hole(bool).
+
+def $ui.status_app_text :: $AppStatus -> str.
+$ui.status_app_text(St) :=
+    case(St,
+         [ AppStatus(Quit, _, _, Dirty, _) =>
+             (   Quit -> "Quitting\u2026"
+             ;   $ui.is_saving(St) -> "Saving\u2026"
+             ;   0 < arr.len(u128, Dirty) -> "Unsaved changes"
+             ;   "Ready" ) ]).
+
+def $ui.status_app :: $AppStatus -> $StatusSegment.
+$ui.status_app(St) :=
+    StatusSegment("ui:statusbar.app", $ui.status_app_text(St), None(), None(), None()).
+
+note $ui.status_app :: satisfies(['ui:statusbar.app']).
+note $ui.status_app :: assumes(['status-app-precedence', 'status-app-saving-source']).

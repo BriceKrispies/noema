@@ -1,0 +1,48 @@
+:- scope(eid).
+
+%% architecture/contracts.md section 5: the closed effect vocabulary. One variant per eff: id.
+%% Only the variants this slice touches are written; the others are listed as refusals below.
+type:NotificationLevel :- info ; success ; warning ; error ; progress.     % frontend/application-shell/types.md
+type:Notification :- mk(level: type:NotificationLevel, message: str, detail: std.option(str),
+                        dedupe_key: std.option(str), repeat: u32).
+type:Effect :- notify(request: type:Notification).
+implements(type:Effect/notify, [eff:Notify]).
+
+%% The pure side: a refusal becomes a user-visible notification (illustrative: no passage states
+%% which command emits which notification; clarification 6).
+effects.notice(C: std.err_code) -> type:Effect :-
+    type:Effect:notify(type:Notification:mk(type:NotificationLevel:error,
+        str.append("Refused: ", C.code), std.option:none, std.option:some(C.code), 1u32)).
+
+%% The host side: the closed command vocabulary the gate filters (SemObject.cmdschema, Noema.Gate).
+%% A host command carries int, str and path fields only.
+cmdschema(host.effects) :-
+    notify(level: int, message: str, detail: str, dedupe_key: str, repeat: int).
+
+%% Lowering of one effect to one host command: a pure function, generated from the two declarations
+%% above by the rule of section 7.5. An option becomes a string with "" for none (a lossy choice:
+%% clarification 7); an enum becomes its ctor index.
+type:HostArg :- int(value: int) ; str(value: str).
+type:HostCmd :- mk(name: str, args: array(type:HostArg)).
+
+effects.lower(E: type:Effect) -> type:HostCmd :-
+    notify(N) = E,
+    type:HostCmd:mk("notify",
+        array.push(array.push(array.push(array.push(array.push(array.empty,
+            type:HostArg:int(effects.level_index(N.level))),
+            type:HostArg:str(N.message)),
+            type:HostArg:str(effects.or_empty(N.detail))),
+            type:HostArg:str(effects.or_empty(N.dedupe_key))),
+            type:HostArg:int(u32.to_int(N.repeat)))).
+
+effects.level_index(L: type:NotificationLevel) -> int :-
+    ( info = L -> 0 ; success = L -> 1 ; warning = L -> 2 ; error = L -> 3 ; progress = L -> 4 ).
+
+effects.or_empty(O: std.option(str)) -> str :-
+    ( some(V) = O -> V ; none = O -> "" ).
+
+%% eff:WriteFiles carries FileWriteEntry { relative_path, bytes, sha256 } (platforms/types.md):
+%% a cmdschema field is int, str or path, so a byte payload has no field type.
+refused(eff:WriteFiles, no_bytes_field, "FieldTy has int, str and path only; the entry's bytes and sha256 cannot be a command field").
+refused(eff:Store, undefined_request, "StoreRequest is owned by PER; not written in this slice").
+refused(eff:WriteBlob, undefined_in_spec, "cited by SCN-04, defined nowhere (DEF-ARCH-R3 integration)").
