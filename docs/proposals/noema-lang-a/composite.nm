@@ -1,0 +1,42 @@
+% A numeric / renderer function. Spec: raster/compositing.md DivisionRule, 8.1, 8.3 (Normal blend: B(cb, cs) = cs,
+% so cmix = cs); blend-modes.md. ADR-0016: CPU and GPU renderers share this integer arithmetic bit for bit.
+% Only u8 and u32 values occur, so the same definitions lower to Rust and to WGSL.
+:- open eid.
+
+:- pred div255(in u32, out u32) is det.                          % round(n / 255), half up
+div255(N, (N + 127) / 255).
+
+% divr for num >= 0, den > 0: every call of 8.3 has num >= 0, bound 2^24 (compositing.md 16)
+:- pred divr(in u32, in u32, out u32) is det.
+divr(Num, Den, (2 * Num + Den) / (2 * Den)).
+
+:- pred mul255(in u8, in u8, out u8) is det.
+mul255(A, B, div255((A as u32) * (B as u32)) as u8).
+
+% one colour channel of 8.3: C = min(255, divr(N, D)), N = 255*as*cs + (255 - as)*ab*cb
+:- pred channel(in u8, in u8, in u32, in u32, in u32, out u8) is det.
+channel(Cs, Cb, As, Ab, D, min(255, divr(255 * As * (Cs as u32) + (255 - As) * Ab * (Cb as u32), D)) as u8).
+
+:- pred composite_normal(in rgba8, in rgba8, in u8, in u8, out rgba8) is det.
+composite_normal(Bd, rgba8(R, G, B, Aa), CelOp, LayerOp, Out) :-
+    As = mul255(mul255(Aa, CelOp), LayerOp) as u32,                                 % 8.1
+    ( As = 0 -> Out = Bd
+    ; Bd = rgba8(Rb, Gb, Bb, Ab8),
+      Ab = Ab8 as u32,
+      D = 255 * As + Ab * (255 - As),
+      Out = rgba8(channel(R, Rb, As, Ab, D), channel(G, Gb, As, Ab, D), channel(B, Bb, As, Ab, D),
+                  (As + div255(Ab * (255 - As))) as u8) ).                          % 8.3
+
+% AC-RAS-031.4: for as in 1..=16 and every ab, cb, cs in {0, 128, 255}, C_k = divr(N_k, D) and A = as + div255(ab * (255 - as))
+:- property 'AC-RAS-031.4': forall(As: u8, forall(Ab: u8, forall(Cb: u8, forall(Cs: u8,
+    ( As >= 1, As =< 16, ( Cs = 0 ; Cs = 128 ; Cs = 255 ) ->
+        composite_normal(rgba8(Cb, Cb, Cb, Ab), rgba8(Cs, Cs, Cs, As), 255, 255, rgba8(C, _, _, A)),
+        C = channel(Cs, Cb, As as u32, Ab as u32, 255 * (As as u32) + (Ab as u32) * (255 - (As as u32))),
+        A as u32 = As as u32 + div255((Ab as u32) * (255 - (As as u32)))
+    ; true ))))).
+:- evidence 'AC-RAS-031.4': decide(3145728).
+
+% the kernel runs per pixel on the GPU: one element of a data-parallel map over the framebuffer (WG-6580)
+:- link(composite_normal, gpu, kernel(map, workgroup(64, 1, 1))).
+:- link(composite_normal, implements, ['compositing.md 8.1', 'compositing.md 8.3', 'REQ-RAS-031', 'ADR-0016']).
+:- link(composite_normal, gated_by, ['TEST-RAS-030', 'TEST-RAS-031']).
