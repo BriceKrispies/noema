@@ -130,6 +130,8 @@ inductive S where
   its handler; the thrown exception is bound as `$exn` for a rethrow (`throw;`). -/
   | tryCatch (body : S) (catches : List (String × Option String × S)) (fin : Option S)
   | setStatic (doc : String) (e : E)
+  /-- The scope of a `switch` statement: a `break` in it leaves the switch, not the enclosing loop. -/
+  | switchScope (body : S)
   | skip
   deriving Inhabited
 
@@ -924,6 +926,15 @@ def rxAccess (name : String) (args : List V) : Option (Except Fail V) :=
   | "F:System.Text.RegularExpressions.RegexOptions.NonBacktracking", [] => optConst 1024
   | "OP:Or(System.Text.RegularExpressions.RegexOptions)", [a, b] => some (rxOr a b)
   | "OP:And(System.Text.RegularExpressions.RegexOptions)", [a, b] => some (rxAnd a b)
+  | "F:System.IntPtr.Zero", [] => some (pure (.int 0))
+  | "OP:Or(System.Reflection.BindingFlags)", [a, b] => some (rxOr a b)
+  | "F:System.Reflection.BindingFlags.IgnoreCase", [] => optConst 1
+  | "F:System.Reflection.BindingFlags.DeclaredOnly", [] => optConst 2
+  | "F:System.Reflection.BindingFlags.Instance", [] => optConst 4
+  | "F:System.Reflection.BindingFlags.Static", [] => optConst 8
+  | "F:System.Reflection.BindingFlags.Public", [] => optConst 16
+  | "F:System.Reflection.BindingFlags.NonPublic", [] => optConst 32
+  | "F:System.Reflection.BindingFlags.FlattenHierarchy", [] => optConst 64
   | _, _ => none
 
 /-- The library models. The name is the .NET member's documentation id (or `OP:` for an operator). A member with `out`
@@ -2227,6 +2238,10 @@ def exec : Nat → S → M Flow
         | .tup [.int 2, v] => pure (.ret v)
         | _ => pure .normal
     | .setStatic doc e => do putStatic doc (← evalE f e); pure .normal
+    | .switchScope body => do
+        match ← exec f body with
+        | .brk => pure .normal
+        | other => pure other
     | .tryCatch body catches fin => do
         let r ← attempt (exec f body)
         let r2 ← match r with
@@ -2495,6 +2510,7 @@ def mutS : S → S
   | .usingScope x d a b => .usingScope x d a (mutS b)
   | .declBox x e => .declBox x (mutE e)
   | .setStatic d e => .setStatic d (mutE e)
+  | .switchScope b => .switchScope (mutS b)
   | .tryCatch b cs fin => .tryCatch (mutS b) (mutCs cs) (mutOpt fin)
   | .skip => .skip
 def mutCs : List (String × Option String × S) → List (String × Option String × S)
