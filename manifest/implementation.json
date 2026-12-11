@@ -2180,6 +2180,21 @@
    "capability":
    "C# round 2 (WG-6696): the .NET Regex as a dialect of the shared regex engine (Params.unsetBackrefFails; the JS dialect is unchanged), with 210 recorded cases from the pinned runtime (188 agree, 22 refused by name); try/catch/finally with an exception base chain, is-patterns and relational/not/and/or patterns, typeof, conditional access, static fields, multi-label switch sections, partial methods without implementation, set operators, Join, Last and ElementAt (running only the delegate the runtime runs); reflection and P/Invoke sites as named effects with location, feeding link and assumption (noema-csharp effects); Quarry corpus/dotnet 17 -> 24 of 35 members translated"},
   {"status": "partial",
+   "source": "WG-6703.json",
+   "modules":
+   ["Codegen.Kernel",
+    "Codegen.App",
+    "Codegen.HostEgui",
+    "Codegen.UiModel",
+    "NoemaTests.StoreAgree",
+    "NoemaTests.EmitApp"],
+   "limitations":
+   ["id_counters, timers and effects_in_flight are arrays of pairs standing in for maps (WG-6706)",
+    "The host simulates the completion of store.append after a fixed latency; no real store is attached",
+    "Only the slice's acceptance cases agree between the reference machine and the emitted Rust (6 cases)"],
+   "capability":
+   "The first Eidovra slice (palette model, cmd:sprite.create size rules, ui:statusbar.app text table, timer wake) written as init/step/view in the Noema language, lowered from store definitions to Rust by the Rust target (exported entry points, host-operation check against the runtime declaration) and run in the trusted egui host with an explicit clock input to step; recorded input trace replays to an identical transcript"},
+  {"status": "partial",
    "source": "WG-6706.json",
    "modules":
    ["Noema.Lib.Stdlib",
@@ -2203,6 +2218,6 @@
    "Standard library (WG-6706): std.* as ordinary kernel definitions (no kernel change) - Ordering, Option, Tuple2..Tuple8 with fst/snd, ordered maps and sets kept sorted by key (iteration in key order, operations take a cmp dictionary), derived structural equality and order (derive T :: [eq, cmp]; eq(T)/cmp(T) expressions; phantom parameters take no dictionary), array tabulate/range/any/all/filter/concat/bsearch, unbounded-int bitwise operations and floor/trunc/round-half-even division, SplitMix64 draws and BLAKE3-keyed seed derivation, binary64 functions transcribed from libm 0.2.16 operation for operation (sin, cos, tan, atan, atan2, acos, exp, ln, pow, floor, ceil, trunc, round, round_half_even, scalbn, pow2), text predicates and ASCII text functions; Tier 1 sugar map(K,V), set(K), option(T), tuple(..), ordering, eq(T), cmp(T) with parse/print round trip; noema-lang std prints the library; 13 Rust agreement cases (13 agree, 0 disagree)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 394,
+  "modules_audited": 395,
   "exported_theorems": 2231,
-  "constants_audited": 60887}}
+  "constants_audited": 60912}}
