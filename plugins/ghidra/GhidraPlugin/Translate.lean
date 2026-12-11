@@ -33,7 +33,8 @@ outside this function is refused (`branch-out-of-function:<target>`). A function
 instruction.
 
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
-subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return).
+subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return, and a `BRANCHIND`
+whose target varnode is a constant).
 
 **Split (WG-6658).** This module is the assembly: it matches each operation, supplies the continuation or the
 `lower` recursion to the family handler, and builds the per-instruction and per-function definitions and the
@@ -84,7 +85,10 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
         match ins[0]? with
         | some t => Flow.callOp ctx env i t fun k env' => lowerFrom ctx ops fuel k env'
         | none => .error "arity:CALL"
-      | "BRANCHIND" => Flow.branchIndOp
+      | "BRANCHIND" =>
+        match ins[0]? with
+        | some t => Flow.branchIndOp ctx env t
+        | none => .error "arity:BRANCHIND"
       | "CALLIND" =>
         match ins[0]? with
         | some t => Flow.callIndOp env i t fun k env' => lowerFrom ctx ops fuel k env'

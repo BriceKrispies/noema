@@ -1,0 +1,16 @@
+[
+ {
+  "capability": "Ghidra P-code indirect branches (WG-6587): a BRANCHIND whose target varnode is a constant translates under the existing rule ghidra-pcode.flow as a direct branch to that address, exactly as a ram BRANCH/CBRANCH: jumpTo continues at an instruction of this function, applies ghidra.fn:<target> for a callable entry, performs the effect ghidra.call (named effect:<target>) for an entry whose translation is not available, and otherwise refuses branch-out-of-function:<target>. Every non-constant target shape stays refused as indirect-jump.",
+  "status": "partial",
+  "modules": [
+   "GhidraPlugin.TranslateFlow",
+   "GhidraPlugin.Translate"
+  ],
+  "limitations": [
+   "On the pinned noema-self export the constant subclass is empty: a census of all 732 BRANCHIND sites in the export (467 register, 200 ram, 65 uniq, 0 constant) finds no constant target, so the expected census delta on that export is zero in every class (indirect-jump stays 614, translated stays 12596, definitions stay 853138, untyped stays 0). The rule closes the shape for any export that contains it.",
+   "The 614 indirect-jump refusals on the pinned export fall into shapes whose target sets are not enumerable from the export's meaning alone, and they stay refused as indirect-jump: switch-table register targets (366 sites in 311 functions: a register adds a constant table base to a sign-extended 4-byte table load in the two preceding instructions), ram-slot targets (198 sites in 196 functions, 182 distinct constant addresses whose stored pointer is the target), registers copied from a loaded temporary or register (81 sites), temporaries loaded in the same instruction from a register-plus-constant pointer (23 sites), and registers with no defining instruction in the function (3 sites).",
+   "Closing the switch-table and ram-slot shapes needs the contents of the .rdata/.data cells they read (jump-table entries and pointer slots) carried in the export Doc as meaning, plus plumbing those bytes to translateFn; the Doc today carries section metadata only (name, address, size, permissions, initialised flag), no section bytes, and translateFn receives no Doc. Ghidra xrefs and function groupings are claims and are not used to recover targets.",
+   "The translation rules are tested by census and agreement against native execution, not proven; no theorem is exported for this rule."
+  ]
+ }
+]
