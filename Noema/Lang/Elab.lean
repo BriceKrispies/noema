@@ -1,5 +1,6 @@
 import Noema.Lang.Surface
 import Noema.Lang.Store
+import Noema.Lib.Stdlib
 /-!
 # The Noema language, Tier 1: elaboration to objects (WG-6694)
 
@@ -21,6 +22,12 @@ canonical Tier 0 forms, and the sugar is exactly this:
 * **Holes and refusals**: `hole(Ty, "reason")` is `fail Ty "hole:reason"` plus the marker note `<id>#holes`;
   `refused(Ty, "code")` is `fail Ty "refused:code"`; a refusal of a spec unit is a coded note.
 * **Spec vocabulary**: see `Noema.Lang.Gate`.
+* **Standard library types** (WG-6706): in a canonical term `map(K, V)`, `set(K)`, `option(A)`, `tuple(A1, .., An)`
+  (`n` in `2 ..= 8`) and `ordering` are the types `adt(std.Map, [K, V])`, `adt(std.Set, [K])`, `adt(std.Option, [A])`,
+  `adt(std.TupleN, [..])` and `adt(std.Ordering, [])` of `Noema.Stdlib`, whose declarations are always visible.
+* **Dictionaries** (WG-6706): the expressions `eq(Ty)` and `cmp(Ty)` are the structural equality
+  (`Ty -> Ty -> bool`) and order (`Ty -> Ty -> std.Ordering`) of a closed type, built by `Noema.Stdlib.dictOf` from
+  `std.eq.<base>`, `std.eq.array` and the derived `T#eq` (a `derive T :: [eq, cmp].` clause).
 
 Every sugar has an inverse in `Noema.Lang.Print` and the fallback `object(Id, Term)` (Tier 0), which this reader
 accepts too.  Reading is all or nothing: the first problem is returned with its position.
@@ -68,7 +75,7 @@ def Env.typeDecl? (e : Env) (n : String) : Option TypeDecl :=
   | some d => some d
   | none => match e.store.bind (·.get? n) with
     | some (.type d) => some d
-    | _ => none
+    | _ => Noema.Stdlib.stdLook n
 
 def Env.specExists (e : Env) (id : String) : Bool :=
   !e.checkSpec || (match e.store with | none => true | some s => (s.get? id).isSome)
@@ -89,10 +96,26 @@ def Env.idOf (e : Env) (claim : Bool) (t : Term) : Except Err String :=
     else .ok (if isImplTok tok then implId tok else if claim then claimId tok else spec)
   | _ => t.fail s!"expected an identifier, found {t.describe}"
 
+/-- The standard library type a sugared type term stands for (`map(K, V)` is `adt(std.Map, [K, V])`, ...). -/
+def stdTySugar? : Term → Option Term
+  | .app p "map" [k, v] => some (.app p "adt" [.atom p "std.Map", .list p [k, v]])
+  | .app p "set" [k] => some (.app p "adt" [.atom p "std.Set", .list p [k]])
+  | .app p "option" [a] => some (.app p "adt" [.atom p "std.Option", .list p [a]])
+  | .app p "tuple" xs =>
+    if 2 ≤ xs.length && xs.length ≤ Noema.Stdlib.maxTuple then
+      some (.app p "adt" [.atom p (Noema.Stdlib.tupId xs.length), .list p xs])
+    else none
+  | .app p "ordering" [] => some (.app p "adt" [.atom p "std.Ordering", .list p []])
+  | .atom p "ordering" => some (.app p "adt" [.atom p "std.Ordering", .list p []])
+  | _ => none
+
 /-- Replace the sugar of a canonical position: spec ids and `$` atoms become atoms, type variables `tvar(i)`. -/
 def toCanon (e : Env) (tv : List String) : Nat → Term → Except Err Term
   | 0, t => t.fail "terms nested too deeply"
   | f + 1, t =>
+    match stdTySugar? t with
+    | some t' => toCanon e tv f t'
+    | none =>
     match t with
     | .atom .. | .num .. | .str .. => .ok t
     | .list p xs => do return .list p (← xs.mapM (toCanon e tv f))
@@ -107,7 +130,8 @@ def toCanon (e : Env) (tv : List String) : Nat → Term → Except Err Term
       else if args.isEmpty then .ok (.atom p g)
       else do return .app p g (← args.mapM (toCanon e tv f))
 
-def canon (e : Env) (tv : List String) (t : Term) : Except Err Term := toCanon e tv (t.size + 1) t
+/-- The fuel covers the sugar: a sugared type adds at most three nodes (`adt`, its id and the list). -/
+def canon (e : Env) (tv : List String) (t : Term) : Except Err Term := toCanon e tv (4 * t.size + 1) t
 
 def decodeAs {α : Type} [NmTerm α] (e : Env) (tv : List String) (t : Term) : Except Err α := do
   ofTerm (← canon e tv t)
@@ -233,6 +257,14 @@ def elabE (ec : EC) : Nat → List String → Term → M Expr
       modify fun st => { st with holes := st.holes.push r }
       return .fail (← tyOf ty) ("hole:" ++ r)
     | .app _ "refused" [ty, .str _ c] => do return .fail (← tyOf ty) ("refused:" ++ c)
+    | .app _ "eq" [ty] => do
+      match Noema.Stdlib.dictOf .eq ec.env.typeDecl? (fun _ => none) 64 (← tyOf ty) with
+      | .ok b => return b.run
+      | .error m => thr t m
+    | .app _ "cmp" [ty] => do
+      match Noema.Stdlib.dictOf .cmp ec.env.typeDecl? (fun _ => none) 64 (← tyOf ty) with
+      | .ok b => return b.run
+      | .error m => thr t m
     | .app _ "$," [a, body] =>
       match a with
       | .app _ "$is" [x, v] => do

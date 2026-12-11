@@ -11,6 +11,8 @@ The inverse of `Noema.Lang.File`.  Every sugar has a stated inverse (`docs/desig
 | conditional chain, let sequence | an `ite` chain, a `letE` chain | the canonical `app`/`prim` forms never need either |
 | holes, refusals | a `fail` whose message starts `hole:` or `refused:` | `fail(Ty, "msg")` |
 | declarators, `$x`, spec ids | the object has the shape and the id has the form | quoted atoms and `object(Id, Term)` |
+| `map(K, V)`, `set(K)`, `option(A)`, `tuple(..)`, `ordering` | the type is `adt` of that `std` type with that many arguments | `adt(std.Map, [K, V])` |
+| `eq(Ty)`, `cmp(Ty)` | the expression is exactly the dictionary `Noema.Stdlib.dictOf` builds for `Ty` | the `ref`/`app` spine |
 
 Each object is printed by its first candidate that **reads back to exactly that object and its derived notes**
 (the printer reads its own output); if none does, the Tier 0 clause `object(Id, Term)` is printed, which every
@@ -195,10 +197,25 @@ def claimTerm (home : String) (id : String) : Term :=
 
 def tvLetters (n : Nat) : List String := (List.range n).map fun i => String.singleton (Char.ofNat (65 + i))
 
+/-- The sugared form of a standard library type term (the inverse of `stdTySugar?`). -/
+def stdTyUnsugar? : Term → Option Term
+  | .app p "adt" [.atom _ n, .list _ xs] =>
+    if n == "std.Map" && xs.length == 2 then some (.app p "map" xs)
+    else if n == "std.Set" && xs.length == 1 then some (.app p "set" xs)
+    else if n == "std.Option" && xs.length == 1 then some (.app p "option" xs)
+    else if n == "std.Ordering" && xs.isEmpty then some (.atom p "ordering")
+    else if 2 ≤ xs.length && xs.length ≤ Noema.Stdlib.maxTuple && n == Noema.Stdlib.tupId xs.length then some (.app p "tuple" xs)
+    else none
+  | _ => none
+
 /-- A canonical term with its identifiers written as `$x`/spec ids and `tvar(i)` as the parameter names. -/
 def nice (home : String) (tvs : List String) : Nat → Term → Term
   | 0, t => t
   | f + 1, t =>
+    match stdTyUnsugar? t with
+    | some (.app p g xs) => .app p g (xs.map (nice home tvs f))
+    | some t' => t'
+    | none =>
     match t with
     | .atom _ s => if s.contains '.' then idTerm home s else t
     | .list p xs => .list p (xs.map (nice home tvs f))
@@ -237,9 +254,45 @@ def PC.varT (pc : PC) (sc : List Nat) (i : Nat) : Term :=
 
 def mkApp' (f : String) (args : List Term) : Term := .app {} f args
 
+/-- The head reference and the arguments of an application spine. -/
+def spine : Expr → List Expr → Option (DefId × List Ty × List Expr)
+  | .ref d targs, acc => some (d, targs, acc)
+  | .app f a, acc => spine f (a :: acc)
+  | _, _ => none
+
+/-- The type whose dictionary an expression is, when it is exactly the one `Noema.Stdlib.dictOf` builds
+(so that it prints as `eq(Ty)` or `cmp(Ty)`). -/
+def dictTy? (look : TypeId → Option TypeDecl) (e : Expr) : Option (Noema.Stdlib.DictKind × Ty) := do
+  let (d, targs, _) ← spine e []
+  let (k, rest) ← if d.startsWith "std.eq." then some (Noema.Stdlib.DictKind.eq, String.ofList (d.toList.drop 7))
+    else if d.startsWith "std.cmp." then some (.cmp, String.ofList (d.toList.drop 8))
+    else if d.endsWith "#eq" then some (.eq, "")
+    else if d.endsWith "#cmp" then some (.cmp, "")
+    else none
+  let ty ← if rest == "array" then (match targs with | [t] => some (Ty.array t) | _ => none)
+    else if !rest.isEmpty then (if targs.isEmpty then Noema.Stdlib.baseTys.find? (Noema.Stdlib.baseName · == some rest) else none)
+    else some (.adt (String.ofList (d.toList.take (d.length - (if k == .eq then 3 else 4)))) targs)
+  match Noema.Stdlib.dictOf k look (fun _ => none) 64 ty with
+  | .ok b => if b.run == e then some (k, ty) else none
+  | .error _ => none
+
 mutual
 /-- The surface term of an expression, binders numbered in pre-order. -/
 def unE (pc : PC) : Expr → List Nat → StateM WS Term
+  | .app f a, sc =>
+    match dictTy? pc.typeDecl? (.app f a) with
+    | some (k, ty) => pure (mkApp' k.word [canonOf pc.home pc.tvs ty])
+    | none => do
+      let fT ← unE pc f sc
+      let aT ← unE pc a sc
+      match f, fT with
+      | .app _ _, .app p "app" xs => pure (.app p "app" (xs ++ [aT]))
+      | _, _ => pure (mkApp' "app" [fT, aT])
+  | .ref d targs, _ =>
+    match dictTy? pc.typeDecl? (.ref d targs) with
+    | some (k, ty) => pure (mkApp' k.word [canonOf pc.home pc.tvs ty])
+    | none => pure (if targs.isEmpty then mkApp' "ref" [idTerm pc.home d]
+      else mkApp' "ref" [idTerm pc.home d, canonOf pc.home pc.tvs targs])
   | .var i, sc => do
     -- a use marks the binder (the walker's marking is not needed here: names come from the note)
     pure (pc.varT sc i)
@@ -249,20 +302,11 @@ def unE (pc : PC) : Expr → List Nat → StateM WS Term
     let bT ← unE pc b ((s + 1) :: s :: sc)
     pure (mkApp' "fn" [binderT pc s, binderT pc (s + 1), canonOf pc.home pc.tvs d,
       .list {} (es.map (idTerm pc.home)), canonOf pc.home pc.tvs c, bT])
-  | .app f a, sc => do
-    let fT ← unE pc f sc
-    let aT ← unE pc a sc
-    match f, fT with
-    | .app _ _, .app p "app" xs => pure (.app p "app" (xs ++ [aT]))
-    | _, _ => pure (mkApp' "app" [fT, aT])
   | .letE v b, sc => do
     let s ← takeSlots 1
     let vT ← unE pc v sc
     let bT ← unE pc b (s :: sc)
     pure (mkOp {} "," (mkOp {} "is" (binderT pc s) vT) bT)
-  | .ref d targs, _ =>
-    pure (if targs.isEmpty then mkApp' "ref" [idTerm pc.home d]
-      else mkApp' "ref" [idTerm pc.home d, canonOf pc.home pc.tvs targs])
   | .con t targs k args, sc => do
     let aTs ← unL pc args sc
     let kT : Term := match pc.typeDecl? t with

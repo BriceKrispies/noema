@@ -25,7 +25,12 @@ noema-lang commit --in FILE --db DB --author A [--message M] [--authorize ID]...
 noema-lang show   --db DB --prefix P [--home H] [--out FILE]   stored objects as Tier 1 text
 noema-lang gates  --db DB                       the Datalog gate audit of the whole store
 noema-lang holes  --db DB --root ID...          the emission check: refuse when a hole or refusal is reachable from a root
+noema-lang std    [--out FILE]                  the standard library (`Noema.Stdlib`, WG-6706) as Tier 1 text, checked to read
+                                                back to the same objects
 ```
+
+The standard library is visible to every file: its types resolve without a store, and `check` and `commit` add the
+library objects that the file's objects reach and the store does not have yet to the snapshot and the transaction.
 
 Everything pure is `Noema.Lang.Store`; this file reads a store, writes a file and reports.  Nothing is
 committed to any store: a refusal writes nothing.
@@ -64,7 +69,7 @@ def parseArgs : List String → Cfg → Except String Cfg
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def langUsage : String :=
-  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID..."
+  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID... | std [--out FILE]"
 
 def kindCounts (objs : Array (ObjId × SemObject)) : List (String × Nat) :=
   let m : Std.HashMap String Nat := objs.foldl (init := {}) fun m (_, o) => m.insert o.kind (m.getD o.kind 0 + 1)
@@ -201,6 +206,26 @@ def statusCounts (pv : Preview) : String :=
   let m : Std.HashMap String Nat := ks.foldl (init := {}) fun m k => m.insert k (m.getD k 0 + 1)
   ", ".intercalate (m.toList.map fun (k, n) => s!"{k} {n}")
 
+/-- The standard library objects reachable from `objs` that `base` does not have. -/
+def stdNeeded (base : Option Snapshot) (objs : List (ObjId × SemObject)) : List (ObjId × SemObject) := Id.run do
+  let lib := Noema.Stdlib.snapshot
+  let mut seen : Std.HashSet String := {}
+  let mut todo : List String := objs.flatMap (·.2.deps)
+  let mut out : Array (ObjId × SemObject) := #[]
+  for _ in [0:lib.entries.length + objs.length + 2] do
+    match todo with
+    | [] => break
+    | x :: rest =>
+      todo := rest
+      if seen.contains x then continue
+      seen := seen.insert x
+      match lib.get? x with
+      | some o =>
+        if !((base.bind (·.get? x)).isSome) && !(objs.any (·.1 == x)) then out := out.push (x, o)
+        todo := o.deps.filter (fun d => !seen.contains d) ++ todo
+      | none => pure ()
+  return out.toList
+
 /-- Everything `check` and `commit` share: the file read against the store, the transaction, its gates. -/
 def prepare (c : Cfg) : IO (Option (Option (Sqlite.Db × Api.Server) × Prog × Snapshot × Gates × Txn)) := do
   if c.inp.isEmpty then IO.eprintln langUsage; return none
@@ -209,7 +234,7 @@ def prepare (c : Cfg) : IO (Option (Option (Sqlite.Db × Api.Server) × Prog × 
     match elabFile { checkSpec := false } text with
     | .error e => IO.eprintln s!"{c.inp}:{e.render}"; return none
     | .ok p =>
-      let snap := Snapshot.ofList p.objs.toList
+      let snap := Snapshot.ofList (stdNeeded none p.objs.toList ++ p.objs.toList)
       let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
       let g := requiredPropsOf snap defs
       return some (none, p, snap, g, default)
@@ -221,10 +246,11 @@ def prepare (c : Cfg) : IO (Option (Option (Sqlite.Db × Api.Server) × Prog × 
   match elabFile { store := some base } text with
   | .error e => Sqlite.close h; IO.eprintln s!"{c.inp}:{e.render}"; return none
   | .ok p =>
-    let merged := overlay (some base) p.objs.toList
+    let lib := stdNeeded (some base) p.objs.toList
+    let merged := overlay (some base) (lib ++ p.objs.toList)
     let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
     let g := requiredPropsOf merged defs
-    let t : Txn := { branch := Store.mainBranch, base := hd, ops := p.objs.toList.map fun (i, o) => Op.put i o,
+    let t : Txn := { branch := Store.mainBranch, base := hd, ops := (lib ++ p.objs.toList).map fun (i, o) => Op.put i o,
                      author := if c.author.isEmpty then "noema-lang" else c.author, role := "agent",
                      message := if c.message.isEmpty then s!"noema-lang: {c.inp}" else c.message,
                      authorizedChanges := c.authorize, requiredProps := g.required }
@@ -328,6 +354,17 @@ def doHoles (c : Cfg) : IO UInt32 := do
     for (d, ms) in hs do IO.eprintln s!"EMISSION REFUSED: {d} holds {ms}"
     return 1
 
+def doStd (c : Cfg) : IO UInt32 := do
+  let objs := sortObjs Noema.Stdlib.objects
+  let ctx : Ctx := { snap := Noema.Stdlib.snapshot }
+  let (out, sug, fb) := printFile ctx objs
+  let same ← match elabFile { checkSpec := false } out with
+    | .ok p2 => pure (sortObjs p2.objs.toList == objs)
+    | .error e => IO.eprintln s!"the library text does not read back: {e.render}"; pure false
+  writeOut c out
+  IO.eprintln s!"{objs.length} library objects: {sug} printed in Tier 1 form, {fb} as Tier 0 clauses; reads back to the same objects: {same}"
+  return if same then 0 else 1
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | cmd :: rest =>
@@ -344,5 +381,6 @@ def main (args : List String) : IO UInt32 := do
       | "show" => doShow c
       | "gates" => doGates c
       | "holes" => doHoles c
+      | "std" => doStd c
       | _ => IO.eprintln langUsage; return 2
   | [] => IO.eprintln langUsage; return 2
