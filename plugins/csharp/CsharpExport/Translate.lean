@@ -699,6 +699,18 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
             if !(keyTypes.contains kt || kt.startsWith "<anonymous type") then refuse s!"grouping or dictionary key of type {kt}"
             else pure (.call key args)
           | none => refuse "key type"
+        else if key == "LINQ:distinct" || key == "LINQ:union" || key == "LINQ:intersect" || key == "LINQ:except" then
+          -- the elements are compared by the runtime's default equality: only the scalars the models compare by value
+          let et := if n.ty.startsWith "System.Collections.Generic.IEnumerable<" then String.ofList ((n.ty.toList.drop 39).dropLast) else ""
+          if keyTypes.contains et then pure (.call key args) else refuse s!"set operator on elements of type {et}"
+        else if key == "LINQ:join" then
+          match (argsOf n)[2]?.bind fun a => (delegateRet ((a.kids.head?).map (·.ty) |>.getD "")) with
+          | some kt => if keyTypes.contains kt then pure (.call key args) else refuse s!"join key of type {kt}"
+          | none => refuse "join key type"
+        else if key == "LINQ:lastOrDefault" then
+          match zeroOf n.ty with
+          | some z => pure (.call key (args ++ [.lit z]))
+          | none => refuse s!"default of type {n.ty}"
         else if key == "LINQ:firstOrDefault" || key == "LINQ:firstOrDefault1" then
           match zeroOf n.ty with
           | some z => pure (.call key (args ++ [.lit z]))
@@ -745,7 +757,9 @@ def tPat (c : Ctx) : Nat → String → Node → Except String Pat
     | "TypePattern" => typeTest st n.extra
     | "ConstantPattern" =>
       match n.kids with
-      | [l] => if l.kind == "Literal" then do pure (.const (← literalOf l)) else refuse "constant pattern shape"
+      | [l0] =>
+        let l := if l0.kind == "Conversion" then (l0.kids.headD l0) else l0
+        if l.kind == "Literal" then do pure (.const (← literalOf l)) else refuse s!"constant pattern shape {l.kind}"
       | _ => refuse "constant pattern shape"
     | "NegatedPattern" =>
       match n.kids with
