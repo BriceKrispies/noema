@@ -36,6 +36,7 @@ noema-gate-test A
 noema-filemeta-test A
 noema-store-test A
 noema-primitive-test B
+noema-target-test B
 noema-container-test B
 noema-tool-test B
 noema-native-test B
