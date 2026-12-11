@@ -112,6 +112,12 @@ def agreeRun (exportPath casesPath outPath : String) (mutant : Bool) : IO UInt32
   let name := (System.FilePath.mk casesPath).fileName.getD ""
   let cases ← IO.FS.readFile casesPath
   let outs ← IO.FS.readFile outPath
+  if name == "regex.cases.tsv" then
+    let (ok, bad, refused) := Layer3.checkRegex cases outs mutant
+    IO.println s!"regex{if mutant then " (mutant)" else ""}: {ok} agree, {bad.length} disagree, {refused.length} refused by name"
+    for r in refused do IO.println s!"  REFUSED {r}"
+    for b in bad.take 20 do IO.println s!"  {b}"
+    return (if mutant then (if bad.isEmpty then 1 else 0) else (if bad.isEmpty then 0 else 1))
   if name == "models.cases.tsv" then
     let (ok, bad) := Layer3.checkModels cases outs
     IO.println s!"models: {ok} agree, {bad.length} disagree"
