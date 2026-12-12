@@ -6,8 +6,9 @@
 #   kinds    the node-kind tables of the grammars (nsyn-export kinds)
 #   toolchain the TypeScript compiler the repository declares (plugins/typescript/export/toolchain.cjs, WG-6726)
 #   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
-#   plan     the programs of the project, as its build finds them (tsexport.cjs --plan-out, WG-6725): the tsconfig of
-#            every workspace package and project reference inside PROJECT, then PROJECT's own for the rest
+#   plan     the programs of the project, as its build finds them (tsexport.cjs --plan-out, WG-6725, WG-6733): every
+#            tsconfig*.json of PROJECT and of each workspace package inside it, and every project reference; each file
+#            goes to its most specific configurations, a tie group tried in name order
 #   then, for each program N (the smallest, most specific first):
 #   export   the checker export of program N with the compiler it declares (Node, tsexport.cjs); a file its checker
 #            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv
@@ -118,7 +119,13 @@ stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$
 # plan with the compiler its own directory declares (toolchain.cjs resolve, a store hit after the first)
 node_export() {
   local i="$1" dir tc tsl
-  dir="$(dirname "$PROJECT/$(sed -n "s/^PROGRAM $i \(.*\) [^ ]* [^ ]*$/\1/p" "$OUT/plan.txt")")"
+  local line; line="$(grep "^PROGRAM $i " "$OUT/plan.txt")"
+  local cfg rank prior=()
+  cfg="$(echo "$line" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank [0-9]*\/[0-9]*$/\1/')"
+  rank="$(echo "$line" | sed 's/.* rank \([0-9]*\)\/.*/\1/')"
+  # a later configuration of a tie group checks only what the previous one rejected (WG-6733)
+  if [ "$rank" -gt 0 ]; then prior=(--prior "$(w "$OUT/export-$((i - 1)).tsx1.retry.tsv")"); fi
+  dir="$(dirname "$PROJECT/$cfg")"
   tc="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$dir")" \
     --pinned "$TSLIB" --out "$(w "$OUT/toolchain-$i.json")" | tr -d '\r')" || { echo "toolchain of program $i refused"; return 1; }
   tsl="$(echo "$tc" | sed -n 's/^TSLIB //p')"
@@ -126,10 +133,17 @@ node_export() {
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$tsl" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --program "$i" \
+    --plan "$(w "$OUT/plan.json")" --program "$i" "${prior[@]}" \
     --toolchain "$(w "$OUT/toolchain-$i.json")" --out "$(w "$OUT/export-$i.tsx1")" $(tel "02-export-$i")
 }
+# whether program $1 has files to check: a later configuration of a tie group has none when the previous one accepted all
+has_files() {
+  local i="$1"
+  grep -q "^PROGRAM $i .* rank 0/" "$OUT/plan.txt" && return 0
+  [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ]
+}
 for i in $(seq 0 $((NPROG - 1))); do
+  if ! has_files "$i"; then printf 'export-%s\tskipped: the earlier configurations of its tie group accepted every file\n' "$i" >> "$OUT/stages.tsv"; continue; fi
   stage 02 "export-$i" node_export "$i"
   stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
     "$(m "$PROJECT")" $(tel "04-census-$i")
@@ -142,6 +156,7 @@ stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT"
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)
 
 for i in $(seq 0 $((NPROG - 1))); do
+  [ -f "$OUT/export-$i.tsx1" ] || continue
   stage 06 "l2-$i" bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
     --export "$(m "$OUT/export-$i.tsx1")" --prefix "${REL:+$REL/}" $(tel "06-l2-$i")
 done

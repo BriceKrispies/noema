@@ -11,6 +11,7 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `TOOL typescript <u16>` | | the compiler version |
 | `TOOLCHAIN <u16 source> <integrity> <u16 tarball>` | | only for a compiler the repository declares (WG-6726, `plugins/typescript/TOOLCHAIN.md`): where it is declared, the package's sha512 integrity and the registry tarball it came from |
 | `HOST node <u16>` | | the node version that ran the exporter |
+| `PROGRAM <u16 tsconfig> <rank> <ranks>` | | only in an export of a plan (WG-6725, WG-6733, `plugins/typescript/TOOLCHAIN.md`): the configuration, relative to the project's directory, that checked and accepted every file of the export, and its place in its tie group |
 | `OPTIONS <u16>` | | the options that decide the meaning (no paths), as JSON |
 | `FILE <i> <u16 path> <sha256> <bytes>` | | one line per source file, sorted by path, with the bytes' digest |
 | `TYPE <i> <u16 text> <flags>` | | a checker type, interned in first-occurrence order (a claim: TypeScript's types are unsound and erased) |
@@ -57,6 +58,7 @@ def schema : String → Option (List K)
   | "TOOL" => some [.w, .h]
   | "TOOLCHAIN" => some [.h, .w, .h]
   | "HOST" => some [.w, .h]
+  | "PROGRAM" => some [.h, .n, .n]
   | "OPTIONS" => some [.h]
   | "FILE" => some [.n, .h, .w, .n]
   | "TYPE" => some [.n, .h, .n]
@@ -70,7 +72,7 @@ def schema : String → Option (List K)
 
 /-- The section a tag belongs to; the sections must come in this order. -/
 def phase : String → Option Nat
-  | "TOOL" | "TOOLCHAIN" | "HOST" | "OPTIONS" => some 0
+  | "TOOL" | "TOOLCHAIN" | "HOST" | "PROGRAM" | "OPTIONS" => some 0
   | "FILE" => some 1
   | "TYPE" => some 2
   | "SYM" | "ORIGIN" => some 3
