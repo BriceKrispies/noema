@@ -120,6 +120,20 @@ def build (t : ToolTree) (dest : System.FilePath) : IO (Except Refusal Unit) := 
       IO.FS.writeBinFile d bytes
       lines := lines.push (recordLine f (← d.metadata))
     IO.FS.writeFile (tmp / "manifest.txt") ("\n".intercalate lines.toList ++ "\n")
+    -- `check` trusts size and modification time.  A file system stamps writes from a coarse clock (about 16 ms on
+    -- Windows), so a same-size rewrite in the tick that staged a file would keep its recorded stamp.  Wait here until
+    -- the file system's own clock has passed every recorded stamp: any later write then gets a later stamp.
+    let latest := (← t.files.mapM fun f => do return (← (joinRel tmp f.path).metadata).modified).foldl
+      (fun a b => if b.sec > a.sec || (b.sec == a.sec && b.nsec.toNat > a.nsec.toNat) then b else a) ⟨0, 0⟩
+    let probe := tmp / ".clock"
+    let mut waited := 0
+    repeat
+      IO.FS.writeFile probe ""
+      let m := (← probe.metadata).modified
+      if m.sec > latest.sec || (m.sec == latest.sec && m.nsec.toNat > latest.nsec.toNat) || waited ≥ 200 then break
+      IO.sleep 2
+      waited := waited + 1
+    IO.FS.removeFile probe
     try IO.FS.rename tmp dest
     catch e =>
       if ← dest.pathExists then IO.FS.removeDirAll tmp   -- another process finished first

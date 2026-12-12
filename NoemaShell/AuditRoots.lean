@@ -19,7 +19,6 @@ import Codegen.Target
 import Codegen.Rust
 import Codegen.Runtime
 import Codegen.HostEgui
-import Codegen.UiModel
 import Codegen.Text
 import Codegen.Backend.Ir
 import Codegen.Backend.Lower
