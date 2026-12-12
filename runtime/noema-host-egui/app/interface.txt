@@ -1,0 +1,14 @@
+export nm_export_init = ui.demo.init
+export nm_export_step = ui.demo.step
+export nm_export_view = ui.demo.view
+C0 WindowSetTitle = op window.set_title(title:[u8]) authority ui.window
+C1 ClipboardWrite = op clipboard.write(text:[u8]) authority ui.clipboard
+C2 LogWrite = op log.write(line:[u8]) authority log.write
+C3 StorageWrite = op storage.write(key:[u8],contents:[u8]) authority storage.write
+C4 StoreAppend = op store.append(id:u64,entry:[u8]) authority storage.write
+C5 TimerWakeAt = op timer.wake_at(at:u64) authority timer
+C6 TimerCancel = op timer.cancel() authority timer
+C7 WindowClose = op window.close() authority ui.window
+C8 OpenUrl = op open_url(url:[u8]) authority app.open_url
+C9 PickFile = op pick_file(id:u64,title:[u8]) authority app.pick_file
+C10 WriteFile = op write_file(id:u64,path:[u8],contents:[u8]) authority app.write_file
