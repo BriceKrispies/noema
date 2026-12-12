@@ -2,6 +2,7 @@ import GhidraPlugin.TranslateBase
 import GhidraPlugin.TranslateInt
 import GhidraPlugin.TranslateFloat
 import GhidraPlugin.TranslateMemory
+import GhidraPlugin.TranslateSimd
 import GhidraPlugin.TranslateFlow
 import Noema.Core.Check
 import Noema.Core.Machine
@@ -78,13 +79,18 @@ instruction.
 **Rules** (`ghidra-pcode.<rule>`): `copy`, `int`, `bool`, `compare`, `shift`, `carry`, `convert` (zext, sext, piece,
 subpiece), `popcount`, `float`, `memory` (load, store), `flow` (branch, cbranch, call, return, a `BRANCHIND`
 whose target varnode is a constant, and a switch-table `BRANCHIND` dispatched over its enumerated targets,
-above), `lock` (a `LOCK`/`UNLOCK` `CALLOTHER` dropped as a sequential no-op, above).
+above, and otherwise a dispatch over the function's own instruction addresses), `lock` (a `LOCK`/`UNLOCK`/
+`XACQUIRE`/`XRELEASE` `CALLOTHER` dropped as a sequential no-op, above), `simd` (the packed SSE user operations,
+`GhidraPlugin.TranslateSimd`). A backward branch inside one instruction is a loop definition
+`ghidra.insn:<address>.loop<index>` (`Flow.loopHeaders`). A 10-byte varnode (an x87 tbyte) is a `u128` read and
+written as 8 + 2 bytes; integer arithmetic on one is refused (`varnode-size:10`).
 
 **Split (WG-6658).** This module is the assembly: it matches each operation, supplies the continuation or the
 `lower` recursion to the family handler, and builds the per-instruction and per-function definitions and the
 program. The handlers live one family per module, each moved verbatim: the integer value operations in
 `GhidraPlugin.TranslateInt`, the float value operations in `GhidraPlugin.TranslateFloat`, `LOAD`/`STORE` in
-`GhidraPlugin.TranslateMemory`, and the control-flow operations in `GhidraPlugin.TranslateFlow`. The definitions
+`GhidraPlugin.TranslateMemory`, the control-flow operations in `GhidraPlugin.TranslateFlow`, and the packed SSE
+user operations in `GhidraPlugin.TranslateSimd`. The definitions
 shared by all families (the layout and `ghidra.off`, the widths and expression helpers, the environment and the
 varnode read/write helpers, the instruction tail context with `jumpTo`/`fallthrough`) are in
 `GhidraPlugin.TranslateBase`, imported here and by the family modules; they keep the namespace
@@ -137,7 +143,7 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
         match ins[0]? with
         | some t => Flow.callIndOp env i t fun k env' => lowerFrom ctx ops fuel k env'
         | none => .error "arity:CALLIND"
-      | "CALLOTHER" => Flow.callOtherOp ctx env i ins[0]? fun k env' => lowerFrom ctx ops fuel k env'
+      | "CALLOTHER" => Flow.callOtherOp ctx env i ins op.out fun k env' => lowerFrom ctx ops fuel k env'
       | "LOAD" =>
         match op.out, ins[1]? with
         | some o, some p => Memory.loadOp env o p fun env' => lowerFrom ctx ops fuel (i + 1) env'
@@ -155,11 +161,34 @@ def lowerFrom (ctx : Ctx) (ops : Array Op) : Nat → Nat → Env → R Tr
           let (e, cs, rs) ← writeVn env o val fun env' => lowerFrom ctx ops fuel (i + 1) env'
           .ok (e, cs, rule :: rs)
 
-/-- The definition of one instruction. -/
-def insnDecl (ctx : Ctx) (i : Insn) : R (DefDecl × List Nat × List String) := do
+/-- The definitions of one instruction: its own, plus one per loop header (a backward branch inside the
+instruction continues at the header's definition, which re-enters the ops from there). -/
+def insnDecls (ctx0 : Ctx) (i : Insn) : R (List (DefId × DefDecl) × List Nat × List String) := do
   let env0 : Env := ["S", "self"]
-  let (body, calls, rules) ← lowerFrom ctx i.ops (i.ops.size + 2) 0 env0
-  .ok ({ params := 0, ty := fnTy, body := .fn .bytes fx .bytes body }, calls, rules)
+  let headers := Flow.loopHeaders i.ops
+  let loops : Std.HashMap Nat (DefId × List Vn) :=
+    headers.foldl (fun m h => m.insert h (Flow.loopId i.addr h, Flow.liveUnique i.ops h)) {}
+  let ctx := { ctx0 with loops := loops }
+  let mk := fun (start : Nat) (env : Env) => lowerFrom ctx i.ops (i.ops.size + 2) start env
+  let (body, calls0, rules0) ← mk 0 env0
+  let mut defs : List (DefId × DefDecl) :=
+    [(insnId i.addr, { params := 0, ty := fnTy, body := .fn .bytes fx .bytes body })]
+  let mut calls := calls0
+  let mut rules := rules0
+  for h in headers do
+    match loops[h]? with
+    | some (d, live) =>
+      let tys ← live.mapM fun v => do
+        let w ← wOf v.size
+        pure w.ty
+      let envL := (live.reverse.flatMap fun v => [uname v, "self"]) ++ ["S", "self"]
+      let (b, cs, rs) ← mk h envL
+      let lty := Flow.loopTy tys
+      defs := defs ++ [(d, { params := 0, ty := .arrow .bytes fx lty, body := .fn .bytes fx lty (Flow.fnWrap tys b) })]
+      calls := cs ++ calls
+      rules := rs ++ rules
+    | none => pure ()
+  .ok (defs, calls, rules)
 
 /-- The translation of one function: its definitions and the call targets, or a refusal reason. `sections` and
 `sectionBytes` are the image's section metadata and carried (`GPX2`) section bytes, threaded into every
@@ -187,8 +216,8 @@ def translateFn (entries callable : Std.HashSet Nat) (userops : Array (Nat × St
         | some n => if n.addr == i.addr + i.len then some n.addr else none
         | none => none
       let ctx : Ctx := { ctx0 with next := next, switchTargets := (dispatch.find? (fun p => p.1 == i.addr)).map Prod.snd |>.getD [] }
-      let (d, cs, rs) ← insnDecl ctx i
-      defs := (insnId i.addr, d) :: defs
+      let (ds, cs, rs) ← insnDecls ctx i
+      defs := ds.reverse ++ defs
       calls := cs ++ calls
       rules := rs ++ rules
   let entryDecl : DefDecl := { params := 0, ty := fnTy, body := .ref (insnId f.entry) [] }

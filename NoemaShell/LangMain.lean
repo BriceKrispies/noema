@@ -53,6 +53,7 @@ structure Cfg where
   prefix_ : String := ""
   home : String := ""
   roots : List String := []
+  batch : String := ""
 
 def parseArgs : List String → Cfg → Except String Cfg
   | [], c => .ok c
@@ -66,10 +67,11 @@ def parseArgs : List String → Cfg → Except String Cfg
   | "--prefix" :: v :: r, c => parseArgs r { c with prefix_ := v }
   | "--home" :: v :: r, c => parseArgs r { c with home := v }
   | "--root" :: v :: r, c => parseArgs r { c with roots := c.roots ++ [v] }
+  | "--batch" :: v :: r, c => parseArgs r { c with batch := v }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def langUsage : String :=
-  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID... | std [--out FILE]"
+  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | commit --batch LIST --db DB --author A [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID... | std [--out FILE]"
 
 def kindCounts (objs : Array (ObjId × SemObject)) : List (String × Nat) :=
   let m : Std.HashMap String Nat := objs.foldl (init := {}) fun m (_, o) => m.insert o.kind (m.getD o.kind 0 + 1)
@@ -79,7 +81,7 @@ def showCounts (objs : Array (ObjId × SemObject)) : String :=
   ", ".intercalate ((kindCounts objs).map fun (k, n) => s!"{k} {n}")
 
 def loadHead (db : String) : IO Snapshot := do
-  let (h, sv) ← openServer db
+  let (h, sv) ← Telemetry.stage "lang.store" (openServer db)
   Sqlite.close h
   match langHead? sv with
   | some s => pure s
@@ -212,7 +214,10 @@ def stdNeeded (base : Option Snapshot) (objs : List (ObjId × SemObject)) : List
   let mut seen : Std.HashSet String := {}
   let mut todo : List String := objs.flatMap (·.2.deps)
   let mut out : Array (ObjId × SemObject) := #[]
-  for _ in [0:lib.entries.length + objs.length + 2] do
+  -- every step pops one id; at most the initial ids plus the deps of each library object (pushed once, when it is
+  -- first reached) are ever pushed, so this bound is never reached before the list is empty
+  let fuel := todo.length + lib.entries.foldl (fun n (_, o) => n + o.deps.length) 0 + 1
+  for _ in [0:fuel] do
     match todo with
     | [] => break
     | x :: rest =>
@@ -226,35 +231,45 @@ def stdNeeded (base : Option Snapshot) (objs : List (ObjId × SemObject)) : List
       | none => pure ()
   return out.toList
 
+/-- A file read against the head of an open store: the objects, the head overlaid with them (and the library objects
+they reach), the gates, and the transaction that commits them. -/
+def prepareIn (c : Cfg) (inp msg text : String) (sv : Api.Server) : IO (Except String (Prog × Snapshot × Gates × Txn)) := do
+  let st := sv.api.store
+  let some hd := st.head Store.mainBranch | return .error "no head"
+  let some rv := st.getRev hd | return .error "no head revision"
+  let base := rv.snapshot
+  Telemetry.attrNat "store.objects" (fun _ => base.entries.length)
+  match ← Telemetry.stagePure "lang.elab" (fun _ => elabFile { store := some base } text) with
+  | .error e => return .error s!"{inp}:{e.render}"
+  | .ok p =>
+    Telemetry.attrNat "objects" (fun _ => p.objs.size)
+    let lib ← Telemetry.stagePure "lang.std" (fun _ => stdNeeded (some base) p.objs.toList)
+    let merged := overlay (some base) (lib ++ p.objs.toList)
+    let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
+    let g ← Telemetry.stagePure "lang.gates" (fun _ => requiredPropsOf merged defs)
+    let t : Txn := { branch := Store.mainBranch, base := hd, ops := (lib ++ p.objs.toList).map fun (i, o) => Op.put i o,
+                     author := if c.author.isEmpty then "noema-lang" else c.author, role := "agent",
+                     message := if msg.isEmpty then s!"noema-lang: {inp}" else msg,
+                     authorizedChanges := c.authorize, requiredProps := g.required }
+    return .ok (p, merged, g, t)
+
 /-- Everything `check` and `commit` share: the file read against the store, the transaction, its gates. -/
 def prepare (c : Cfg) : IO (Option (Option (Sqlite.Db × Api.Server) × Prog × Snapshot × Gates × Txn)) := do
   if c.inp.isEmpty then IO.eprintln langUsage; return none
-  let text ← readText c.inp
+  let text ← Telemetry.stage "lang.read" (readText c.inp)
+  Telemetry.attrNat "bytes" (fun _ => text.utf8ByteSize)
   if c.db.isEmpty then
-    match elabFile { checkSpec := false } text with
+    match ← Telemetry.stagePure "lang.elab" (fun _ => elabFile { checkSpec := false } text) with
     | .error e => IO.eprintln s!"{c.inp}:{e.render}"; return none
     | .ok p =>
       let snap := Snapshot.ofList (stdNeeded none p.objs.toList ++ p.objs.toList)
       let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
       let g := requiredPropsOf snap defs
       return some (none, p, snap, g, default)
-  let (h, sv) ← openServer c.db
-  let st := sv.api.store
-  let some hd := st.head Store.mainBranch | IO.eprintln "no head"; return none
-  let some rv := st.getRev hd | IO.eprintln "no head revision"; return none
-  let base := rv.snapshot
-  match elabFile { store := some base } text with
-  | .error e => Sqlite.close h; IO.eprintln s!"{c.inp}:{e.render}"; return none
-  | .ok p =>
-    let lib := stdNeeded (some base) p.objs.toList
-    let merged := overlay (some base) (lib ++ p.objs.toList)
-    let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
-    let g := requiredPropsOf merged defs
-    let t : Txn := { branch := Store.mainBranch, base := hd, ops := (lib ++ p.objs.toList).map fun (i, o) => Op.put i o,
-                     author := if c.author.isEmpty then "noema-lang" else c.author, role := "agent",
-                     message := if c.message.isEmpty then s!"noema-lang: {c.inp}" else c.message,
-                     authorizedChanges := c.authorize, requiredProps := g.required }
-    return some (some (h, sv), p, merged, g, t)
+  let (h, sv) ← Telemetry.stage "lang.store" (openServer c.db)
+  match ← prepareIn c c.inp c.message text sv with
+  | .error m => Sqlite.close h; IO.eprintln m; return none
+  | .ok (p, merged, g, t) => return some (some (h, sv), p, merged, g, t)
 
 def reportGates (g : Gates) : IO Unit := do
   for r in g.rows do IO.println s!"gate {r.def_} / {r.test} / {r.ac}: {r.status}"
@@ -265,14 +280,14 @@ def doCheck (c : Cfg) : IO UInt32 := do
   let some (srv?, p, merged, g, t) ← prepare c | return 1
   IO.println s!"{p.objs.size} objects ({showCounts p.objs})"
   let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
-  let holes := reachableHoles merged defs
+  let holes ← Telemetry.stagePure "lang.holes" (fun _ => reachableHoles merged defs)
   IO.println s!"holes and refusals in {holes.length} of {defs.length} definitions: {holes.map (fun (d, ms) => s!"{d} {ms}")}"
   reportGates g
   let mut bad := g.problems
   match srv? with
   | none => IO.println "kernel check skipped (no --db)"
   | some (h, sv) =>
-    match Txn.previewIn Api.verifier sv.api.store t with
+    match ← Telemetry.stagePure "lang.preview" (fun _ => Txn.previewIn Api.verifier sv.api.store t) with
     | .error r => bad := bad ++ [s!"preview rejected: {(Api.encRejection r).render}"]
     | .ok pv =>
       IO.println s!"kernel preview: {pv.problems.length} problems; obligations {pv.obligations.length}: {statusCounts pv}"
@@ -293,13 +308,13 @@ def doCommit (c : Cfg) : IO UInt32 := do
     for b in g.problems do IO.eprintln s!"REFUSED (gate): {b}"
     Sqlite.close h
     return 1
-  match Txn.commit Api.verifier sv.api.policy sv.api.store t with
+  match ← Telemetry.stagePure "lang.txn" (fun _ => Txn.commit Api.verifier sv.api.policy sv.api.store t) with
   | .error r =>
     IO.eprintln s!"REJECTED: {(Api.encRejection r).render}"
     Sqlite.close h
     return 1
   | .ok (st', rid) =>
-    match ← (Store.appendCommit h sv.api.store st').run with
+    match ← Telemetry.stage "lang.persist" (Store.appendCommit h sv.api.store st').run with
     | .ok _ =>
       Sqlite.close h
       let n := (st'.getRev rid).map (·.snapshot.entries.length) |>.getD 0
@@ -309,6 +324,49 @@ def doCommit (c : Cfg) : IO UInt32 := do
       Sqlite.close h
       IO.eprintln s!"NOT PERSISTED: {e.describe}"
       return 1
+
+/-- One commit session over many files (`commit --batch LIST`): the store is loaded once, and each line of LIST
+(`PATH` or `PATH<TAB>MESSAGE`) is read against the head left by the lines before it and committed as its own
+transaction, persisted before the next line is read.  A line that is refused leaves the store as it was and the
+session goes on.  One line of output per file: `ok PATH ...` or `FAIL PATH: reason`.  Exit 0 when every file
+committed, 1 otherwise. -/
+def doCommitBatch (c : Cfg) : IO UInt32 := do
+  if c.db.isEmpty then IO.eprintln "commit needs --db"; return 2
+  let lines := ((← readText c.batch).splitOn "\n").map (fun l => String.ofList (l.toList.filter (· != Char.ofNat 13))) |>.filter (!·.isEmpty)
+  let (h, sv0) ← Telemetry.stage "lang.store" (openServer c.db)
+  let out ← IO.getStdout
+  let mut sv := sv0
+  let mut bad := 0
+  for l in lines do
+    let (inp, msg) := match l.splitOn "\t" with
+      | [a, b] => (a, b)
+      | _ => (l, "")
+    let r : Except String (String × Noema.Store) ← Telemetry.stage "lang.unit" do
+      Telemetry.attr "path" (fun _ => inp)
+      let text ← Telemetry.stage "lang.read" (readText inp)
+      match ← prepareIn c inp msg text sv with
+      | .error m => pure (.error m)
+      | .ok (p, _, g, t) =>
+        if !g.problems.isEmpty then pure (.error s!"REFUSED (gate): {"; ".intercalate g.problems}")
+        else match ← Telemetry.stagePure "lang.txn" (fun _ => Txn.commit Api.verifier sv.api.policy sv.api.store t) with
+          | .error rj => pure (.error s!"REJECTED: {(Api.encRejection rj).render}")
+          | .ok (st', rid) =>
+            match ← Telemetry.stage "lang.persist" (Store.appendCommit h sv.api.store st').run with
+            | .error e => pure (.error s!"NOT PERSISTED: {e.describe}")
+            | .ok _ =>
+              let n := (st'.getRev rid).map (·.snapshot.entries.length) |>.getD 0
+              pure (.ok (s!"{p.objs.size} objects, revision {rid}, snapshot {n} objects", st'))
+    match r with
+    | .ok (m, st') =>
+      sv := { sv with api := { sv.api with store := st' } }
+      out.putStrLn s!"ok {inp}: {m}"
+    | .error m =>
+      bad := bad + 1
+      out.putStrLn s!"FAIL {inp}: {m}"
+    out.flush
+  Sqlite.close h
+  out.putStrLn s!"committed {lines.length - bad} of {lines.length} files"
+  return if bad == 0 then 0 else 1
 
 def doShow (c : Cfg) : IO UInt32 := do
   if c.db.isEmpty then IO.eprintln langUsage; return 2
@@ -365,9 +423,9 @@ def doStd (c : Cfg) : IO UInt32 := do
   IO.eprintln s!"{objs.length} library objects: {sug} printed in Tier 1 form, {fb} as Tier 0 clauses; reads back to the same objects: {same}"
   return if same then 0 else 1
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := Telemetry.withSwitch args fun args => do
   match args with
-  | cmd :: rest =>
+  | cmd :: rest => Telemetry.stage ("lang." ++ cmd) do
     match parseArgs rest {} with
     | .error e => IO.eprintln e; IO.eprintln langUsage; return 2
     | .ok c =>
@@ -377,7 +435,7 @@ def main (args : List String) : IO UInt32 := do
       | "fmt" => doFmt c
       | "roundtrip" => doRoundtrip c
       | "check" => doCheck c
-      | "commit" => doCommit c
+      | "commit" => if c.batch.isEmpty then doCommit c else doCommitBatch c
       | "show" => doShow c
       | "gates" => doGates c
       | "holes" => doHoles c
