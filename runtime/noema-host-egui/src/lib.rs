@@ -12,6 +12,7 @@
 pub mod app;
 pub mod command;
 pub mod host;
+pub mod hostio;
 pub mod model;
 pub mod png;
 pub mod trace;
