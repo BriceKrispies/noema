@@ -6,7 +6,6 @@
    "Codegen.Kernel",
    "Codegen.App",
    "Codegen.HostEgui",
-   "Codegen.UiModel",
    "NoemaTests.StoreAgree",
    "NoemaTests.EmitApp"
   ],
