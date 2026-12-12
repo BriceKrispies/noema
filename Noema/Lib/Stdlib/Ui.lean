@@ -21,12 +21,14 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
 | `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool) \| Separator \| Sub(label: Label, items: array(MenuItem))` |
 | `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem))` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu))` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool)` |
+| `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
+| `std.ui.Pressed` | `Mk(fill: Color, edge_dark: Color, edge_light: Color, edge_width: f64, offset: i32)`: the look of a `Button` or `IconButton` while the primary pointer button is held on it |
 | `std.ui.WidgetVisuals` | `Mk(bg_fill, weak_bg_fill: Color, bg_stroke_width: f64, bg_stroke: Color, corner_radius: u8, fg_stroke_width: f64, fg_stroke: Color, expansion: f64)` |
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
-| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
+| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
@@ -40,7 +42,20 @@ The three host operations at the end of `std.app.Command`, each performed only u
 `reason` is a code `<operation>.<cause>`: `open_url.authority-not-granted`, `open_url.scheme-not-allowed`,
 `write_file.path-outside-grant`, `write_file.io-error`, `pick_file.no-dialog-backend` (a host without a file dialog) and so on.
 
-A `Button`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
+`Started(entropy)` is the first event of every run, delivered exactly once before any other event and before the first
+frame: 64 bits the host draws from the operating system (a run's identity, such as a writer id, comes from it; the
+program reads no other randomness).  A trace records it as its first input, so a replay delivers the same value, and a
+replay of a trace that does not start with it is refused.
+
+An `Icon` draws the set pixels of its mask in its colour, scaled to its rectangle with no smoothing (the rectangle is
+meant to be an integer multiple of the mask).  An `IconButton` is a `Button` whose content is the mask, tinted with the
+text colour of the widget state it is drawn in.  While the primary pointer button is held on an enabled `Button` or
+`IconButton`, the host draws `Style.pressed` in place of its own visuals: the rectangle in `fill`, an inset edge
+`edge_width` points wide (top and left `edge_dark`, including the top-right and bottom-left corners; bottom and right
+`edge_light`), and the content moved `offset` points right and down; on release the button is drawn at rest again.
+Owner decisions A1 and B1 of `docs/design/std-ui-icon-pressed.md` (2026-12-12).
+
+A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
 namespace Noema.Stdlib
@@ -64,6 +79,8 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.MenuItem", sum [c "Entry" [.u32, label, .str, .bool, .bool], c "Separator" [],
                              c "Sub" [label, .array (ui "MenuItem")]]),
     ("std.ui.Menu", rec [label, .array (ui "MenuItem")]),
+    ("std.ui.Mask", rec [.u32, .u32, .array .u8]),
+    ("std.ui.Pressed", rec [color, color, color, .f64, .i32]),
     ("std.ui.Node", sum
       [ c "Fill" [rect, color],
         c "Border" [rect, .f64, color],
@@ -74,17 +91,20 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Number" [.u32, rect, label, .i64, .i64, .i64],
         c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32],
         c "Clip" [rect, .array (ui "Node")],
-        c "MenuBar" [rect, .array (ui "Menu")] ]),
+        c "MenuBar" [rect, .array (ui "Menu")],
+        c "Icon" [rect, ui "Mask", color],
+        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool] ]),
     ("std.ui.WidgetVisuals", rec [color, color, .f64, color, .u8, .f64, color, .f64]),
     ("std.ui.TextStyle", rec [.str, .f64, font]),
     ("std.ui.Style", rec
       ([.bool, color, color, .f64] ++ List.replicate 8 color ++ [color, .f64, color, .array (ui "WidgetVisuals")] ++
-       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64])),
+       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed"])),
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
         c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64],
-        c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str] ]),
+        c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str],
+        c "Started" [.u64] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
         c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [],

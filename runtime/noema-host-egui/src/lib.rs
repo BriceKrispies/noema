@@ -20,6 +20,7 @@ pub mod ui;
 #[cfg(feature = "window")]
 pub mod window;
 pub mod headless;
+pub mod script;
 #[cfg(all(target_arch = "wasm32", feature = "window"))]
 #[allow(unsafe_code)]
 pub mod web;

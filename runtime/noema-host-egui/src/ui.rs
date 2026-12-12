@@ -12,6 +12,10 @@ use std::collections::BTreeMap;
 pub struct Layout {
     pub rects: BTreeMap<u32, egui::Rect>,
     canvases: BTreeMap<u32, (u64, egui::TextureHandle)>,
+    /// mask textures (white where set, clear elsewhere; tinted when drawn), by the hash of the mask
+    masks: BTreeMap<u64, egui::TextureHandle>,
+    /// the pressed look of the frame being drawn
+    pressed: Option<m::Pressed>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
@@ -132,6 +136,38 @@ fn hash(px: &[u32]) -> u64 {
     px.iter().fold(0xcbf29ce484222325u64, |h, p| (h ^ *p as u64).wrapping_mul(0x100000001b3))
 }
 
+fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::TextureId {
+    let key = k.bits.iter().fold(0xcbf29ce484222325u64 ^ ((k.w as u64) << 32) ^ k.h as u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
+    layout.masks.entry(key).or_insert_with(|| {
+        let px: Vec<Color32> = k.bits.iter().map(|b| if *b == 1 { Color32::WHITE } else { Color32::TRANSPARENT }).collect();
+        ui.ctx().load_texture(format!("noema-mask-{key:016x}"), egui::ColorImage::new([k.w as usize, k.h as usize], px), egui::TextureOptions::NEAREST)
+    }).id()
+}
+
+fn uv() -> egui::Rect { egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)) }
+
+/// The mask scaled to the rectangle with no smoothing: the set pixels in `tint`.
+fn paint_mask(ui: &egui::Ui, layout: &mut Layout, r: egui::Rect, k: &m::Mask, tint: Color32) {
+    if k.w == 0 || k.h == 0 { return; }
+    let tex = mask_texture(ui, layout, k);
+    ui.painter().image(tex, r, uv(), tint);
+}
+
+/// The pressed look over a button's rectangle: the fill, then the inset edge (top row and left column dark, the
+/// top-right and bottom-left corners included; bottom row and right column light).  `Style.pressed`, owner decision B1.
+fn paint_pressed(ui: &egui::Ui, r: egui::Rect, p: &m::Pressed) {
+    let e = (p.edge_width as f32).min(r.width() / 2.0).min(r.height() / 2.0).max(0.0);
+    let pt = ui.painter();
+    pt.rect_filled(r, 0.0, color(p.fill));
+    if e <= 0.0 { return; }
+    let (x0, y0, x1, y1) = (r.min.x, r.min.y, r.max.x, r.max.y);
+    let fill = |a: Pos2, b: Pos2, c| pt.rect_filled(egui::Rect::from_min_max(a, b), 0.0, color(c));
+    fill(Pos2::new(x0 + e, y1 - e), Pos2::new(x1, y1), p.edge_light);
+    fill(Pos2::new(x1 - e, y0 + e), Pos2::new(x1, y1 - e), p.edge_light);
+    fill(Pos2::new(x0, y0), Pos2::new(x1, y0 + e), p.edge_dark);
+    fill(Pos2::new(x0, y0), Pos2::new(x0 + e, y1), p.edge_dark);
+}
+
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
         match n {
@@ -153,10 +189,66 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     font_id(text.size, text.font), color(text.color));
             }
             Node::Button { id, rect: r, label, text, enabled, selected } => {
-                let b = egui::Button::new(rich(text)).selected(*selected).min_size(rect(*r).size());
-                let resp = ui.put(rect(*r), |ui: &mut egui::Ui| ui.add_enabled(*enabled, b));
+                let rr = rect(*r);
+                let look = layout.pressed.clone();
+                let mut pressed = None;
+                let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                    // egui settles a press at the start of the pass, so whether the button is held now is known before
+                    // it is drawn: held, it is drawn in the pressed look (owner decision B1) under the id the button
+                    // has at rest, so the press still becomes a click on release
+                    let wid = ui.next_auto_id();
+                    let held = *enabled && ui.is_enabled()
+                        && ui.ctx().read_response(wid).is_some_and(|r| r.is_pointer_button_down_on());
+                    match look.filter(|_| held) {
+                        Some(p) => {
+                            let (_, at) = ui.allocate_space(rr.size());
+                            pressed = Some(p);
+                            ui.interact(at, wid, Sense::click())
+                        }
+                        None => ui.add_enabled(*enabled, egui::Button::new(rich(text)).selected(*selected).min_size(rr.size())),
+                    }
+                });
                 info(&resp, Role::Button, label);
                 layout.rects.insert(*id, resp.rect);
+                if let Some(p) = pressed {
+                    paint_pressed(ui, rr, &p);
+                    let o = egui::vec2(p.offset as f32, p.offset as f32);
+                    let fg = ui.style().visuals.widgets.active.text_color();
+                    ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
+                        text.text.as_str(), font_id(text.size, text.font), fg);
+                }
+                if resp.clicked() { events.push(Event::Click(*id)); }
+            }
+            Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
+            Node::IconButton { id, rect: r, label, mask, enabled, selected } => {
+                let rr = rect(*r);
+                let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                    ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
+                });
+                info(&resp, Role::Button, label);
+                layout.rects.insert(*id, resp.rect);
+                let pressed = layout.pressed.clone().filter(|_| *enabled && resp.is_pointer_button_down_on());
+                // the mask is centred at its own size (or the rectangle's, when it is smaller)
+                let (mw, mh) = ((mask.w as f32).min(rr.width()), (mask.h as f32).min(rr.height()));
+                let at = |o: f32| egui::Rect::from_min_size(
+                    Pos2::new((rr.min.x + (rr.width() - mw) / 2.0).floor() + o, (rr.min.y + (rr.height() - mh) / 2.0).floor() + o),
+                    egui::vec2(mw, mh));
+                match pressed {
+                    Some(p) => {
+                        paint_pressed(ui, rr, &p);
+                        let fg = ui.style().visuals.widgets.active.text_color();
+                        paint_mask(ui, layout, at(p.offset as f32), mask, fg);
+                    }
+                    None => {
+                        // the button's own state, as egui draws a button: open (selected), hovered, inactive or disabled
+                        let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
+                            else if *selected { ui.style().visuals.widgets.open }
+                            else { *ui.style().interact(&resp) };
+                        let fr = rr.expand(v.expansion);
+                        ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                        paint_mask(ui, layout, at(0.0), mask, v.text_color());
+                    }
+                }
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
             Node::Number { id, rect: r, label, value, min, max } => {
@@ -241,6 +333,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
 pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event> {
     let mut events = Vec::new();
     layout.rects.clear();
+    layout.pressed = Some(frame.style.pressed.clone());
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
         let st = std::sync::Arc::new(apply_style(&frame.style));
         ui.ctx().set_global_style(st.clone());

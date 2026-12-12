@@ -140,12 +140,16 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)"])
     "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
-      ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)"])
-    "std.app.Event lists the host's results with their types" (toString (tyShape "std.app.Event")))
+      ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
+       "Started(u64)"])
+    "std.app.Event lists the host's results with their types, then Started" (toString (tyShape "std.app.Event")))
+  bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") == ["Icon", "IconButton"])
+    "std.ui.Node ends with Icon and IconButton (owner decision A1)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
-    "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align"]
+    "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
+    "Tstd_ui_Mask", "Tstd_ui_Pressed"]
   for (path, exports, cmdTy, what) in
       [(appEmittedPath, demoExports, "std.app.Command", "demo"), (viewEmittedPath, demoViewExports, "", "view-only demo")] do
     match NoemaTests.AppEmit.emit snap exports cmdTy with
