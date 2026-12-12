@@ -99,21 +99,29 @@ it again.
 ## The programs of a repository (WG-6725, WG-6733)
 
 The export checks the programs the repository's build declares, each as its own program with the compiler its
-directory declares, not the project as one program. `tsexport.cjs --plan-out` writes the plan.
+directory declares, not the project as one program. `tsexport.cjs --plan-out` writes the plan. These are the owner's
+choices (WG-6733, options (i) and (ii)): they are reversible, and none needs knowledge of a build system (Bazel, Nx,
+tsc -b). A reader per build system can replace them if they assign files wrongly.
 
-* **Candidates:** every `tsconfig*.json` in the directory of a workspace package inside the project, plus every
-  project reference. Workspace packages come from `pnpm-workspace.yaml` `packages:` or `package.json` `workspaces`.
-* **Why every `tsconfig*.json`:** a package often checks its sources and its tests with different configurations
-  (`tsconfig-build.json`, `tsconfig-test.json`). Taking all of them needs no knowledge of the build system (Bazel,
-  Nx, tsc -b). This is the owner's choice (WG-6733): it is reversible, and a per-build-system reader can replace it
-  if it assigns files wrongly.
-* **Which program a file belongs to:** each source file goes to the most specific configuration that includes it. A
-  deeper directory comes first; within one directory, the configuration that includes fewer files comes first.
-* **Ties:** when two configurations of one directory include the same files, neither is more specific, so the plan
-  takes them in name order. Angular is an example: its `tsconfig-build.json` and `tsconfig-test.json` include the
-  same files and differ only in types. This order is a placeholder, not a decision (see WG-6733).
-* **The rest:** the project's own `tsconfig.json` takes every file no other program claimed. A configuration left
-  with no files is dropped.
-* **Refusals:** a file its checker rejects is refused by name. It is left out of the export, and its errors are
-  written to `<export>.refused.tsv` (path, line, column, code, message). Errors of the program itself are listed
-  under path `-`. Every other file is exported and goes on to census, translation and l2.
+* **Candidates:**
+  * every `tsconfig*.json` of the project's own directory;
+  * every `tsconfig*.json` of each workspace package's directory inside the project. Workspace packages come from
+    `pnpm-workspace.yaml` `packages:` or `package.json` `workspaces`;
+  * every project reference.
+
+  A package often checks its sources and its tests with different configurations (`tsconfig-build.json`,
+  `tsconfig-test.json`). A project may also keep the test configuration of all its packages beside its own (Angular's
+  `packages/tsconfig-test.json`).
+* **Most specific:** each source file goes to the most specific configurations that include it. The deepest directory
+  wins first; among configurations in one directory, the one that includes the fewest files wins.
+* **Ties:** configurations equal on both counts form a tie group, tried in name order. A file is checked with the
+  first one. A file it rejects is passed to the next (`<export>.retry.tsv`), which checks only those files, and so on.
+  Each configuration of a group is its own export (`--program N --prior <previous retry list>`), and the driver skips a
+  later one when the earlier ones accepted every file.
+* **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
+  configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
+  `TypeScriptPlugin/Export.lean`).
+* **Refusals:** a file every configuration of its group rejects is refused by name. It is left out of the export, and
+  its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
+  column, code, message and configuration. Errors of the program itself are listed under path `-`. Every other file
+  is exported and goes on to census, translation and l2.

@@ -8,16 +8,17 @@
 //                           [--plan PLAN.json --program N]
 //        node tsexport.cjs --tslib DIR --project TSCONFIG --repo DIR --plan-out PLAN.json
 //   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
-//   --plan-out: the programs of the project (WG-6725, WG-6733), as its build finds them: every tsconfig*.json in the
-//     directory of a workspace package inside the project (pnpm-workspace.yaml, package.json `workspaces`) and every
-//     project reference, the most specific first (the deeper directory, then the configuration with fewer files),
-//     then the project's own tsconfig. Each source file belongs to the first program that names it as a root; the
-//     project's own program takes every file of the project no other program claimed.
-//   --plan/--program: export program N of a plan: its own files, with every path relative to the project's directory.
+//   --plan-out: the programs of the project (WG-6725, WG-6733), as its build finds them: every tsconfig*.json of the
+//     project's directory and of each workspace package's directory inside it (pnpm-workspace.yaml, package.json
+//     `workspaces`), and every project reference. Each file goes to its most specific configurations (the deepest
+//     directory, then the fewest files); configurations that tie form a group, tried in name order.
+//   --plan/--program [--prior RETRY.tsv]: export program N of a plan: its own files, with every path relative to the
+//     project's directory; a later configuration of a tie group checks only the files in the previous one's retry list.
 //
 // A file the checker rejects is refused by name (WG-6725): it is left out of the export and its errors are written to
-// `<out>.refused.tsv` (path, line, column, code, message), with the program's own errors (no file) as path `-`. Every
-// other file of the program is exported.
+// `<out>.refused.tsv` (path, line, column, code, message, and in a plan the configuration), with the program's own errors
+// (no file) as path `-`. In a tie group the files a configuration rejects go to `<out>.retry.tsv` for the next one, and
+// only the last refuses. Every other file of the program is exported.
 //
 // Every text field is hex: lowercase hex of the UTF-16 code units, four digits per unit, so lone surrogates
 // survive. Numbers are decimal. Ids are 1-based per record kind, assigned in traversal order, so exporting the
@@ -100,45 +101,56 @@ function workspaceDirs(repo) {
 function plan(repo, outFile) {
   const configs = [];
   const seen = new Set();
-  const addRefs = (file) => {
-    const pc = readConfig(file);
+  const add = (f) => {
+    if (seen.has(key(f)) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return;
+    if (!(inBase(f) || path.dirname(path.resolve(f)) === baseDir)) return;
+    seen.add(key(f)); configs.push(path.resolve(f));
+    const pc = readConfig(f);
     for (const r of (pc && pc.projectReferences) || []) {
-      let f = path.resolve(r.path);
-      if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "tsconfig.json");
-      if (fs.existsSync(f) && !seen.has(key(f)) && key(f) !== key(rootProject)) { seen.add(key(f)); configs.push(f); addRefs(f); }
+      let g = path.resolve(r.path);
+      if (fs.existsSync(g) && fs.statSync(g).isDirectory()) g = path.join(g, "tsconfig.json");
+      add(g);
     }
   };
-  // every tsconfig*.json of a workspace package's directory is a candidate program (WG-6733): a package commonly
-  // builds its sources and its tests with different configurations
-  for (const d of workspaceDirs(repo)) {
-    for (const n of fs.readdirSync(d).filter((n) => /^tsconfig.*\.json$/i.test(n)).sort()) {
-      const f = path.join(d, n);
-      if (inBase(f) && fs.statSync(f).isFile() && key(f) !== key(rootProject) && !seen.has(key(f))) { seen.add(key(f)); configs.push(f); addRefs(f); }
+  const tsconfigsOf = (d) => fs.readdirSync(d).filter((n) => /^tsconfig.*\.json$/i.test(n)).sort().map((n) => path.join(d, n));
+  // the candidates (WG-6733): every tsconfig*.json of the project's own directory and of each workspace package's
+  // directory inside it, and every project reference; a package commonly builds its sources and its tests with
+  // different configurations, and a project may keep the test configuration of all its packages beside its own
+  add(rootProject);
+  for (const f of tsconfigsOf(baseDir)) add(f);
+  for (const d of workspaceDirs(repo)) if (inBase(path.join(d, "x"))) for (const f of tsconfigsOf(d)) add(f);
+  const rel = (f) => path.relative(baseDir, f).split(path.sep).join("/");
+  const info = configs.map((f) => {
+    const pc = readConfig(f);
+    const files = ((pc && pc.fileNames) || []).map((x) => path.resolve(x)).filter(inBase);
+    return { f, name: rel(f), depth: path.dirname(f).split(path.sep).length, count: files.length, files };
+  });
+  // each file goes to its most specific configurations: the deepest directory, then the fewest files. Those that tie
+  // form a group, tried in name order: a file is checked with the first and passed to the next when it rejects it
+  const byFile = new Map();
+  for (const c of info) for (const abs of c.files) {
+    const k = key(abs);
+    const e = byFile.get(k);
+    if (!e) byFile.set(k, { rel: rel(abs), best: [c] });
+    else {
+      const b = e.best[0];
+      if (c.depth > b.depth || (c.depth === b.depth && c.count < b.count)) e.best = [c];
+      else if (c.depth === b.depth && c.count === b.count) e.best.push(c);
     }
   }
-  addRefs(rootProject);
-  // the most specific program first: a deeper directory claims its files before an enclosing one, and in one
-  // directory the configuration that includes fewer files claims them before a broader one
-  const size = new Map(configs.map((f) => { const pc = readConfig(f); return [f, pc ? pc.fileNames.length : 0]; }));
-  configs.sort((a, b) => path.dirname(b).split(path.sep).length - path.dirname(a).split(path.sep).length
-    || size.get(a) - size.get(b) || (a < b ? -1 : a > b ? 1 : 0));
-  configs.push(rootProject);
-  const claimed = new Set();
-  const all = configs.map((f, i) => {
-    const pc = readConfig(f);
-    const mine = [];
-    if (i < configs.length - 1) {
-      for (const r of (pc && pc.fileNames) || []) {
-        const abs = path.resolve(r);
-        if (inBase(abs) && !claimed.has(key(abs))) { claimed.add(key(abs)); mine.push(path.relative(baseDir, abs).split(path.sep).join("/")); }
-      }
-    }
-    return { tsconfig: path.relative(baseDir, f).split(path.sep).join("/"), files: i < configs.length - 1 ? mine.sort() : null };
-  });
-  // a configuration whose files were all claimed by more specific ones is no program of its own
-  const programs = all.filter((p) => p.files === null || p.files.length > 0);
+  const groups = new Map();
+  for (const e of byFile.values()) {
+    const tie = e.best.slice().sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    const g = tie.map((c) => c.name).join("\n");
+    if (!groups.has(g)) groups.set(g, { tie, files: [] });
+    groups.get(g).files.push(e.rel);
+  }
+  const order = [...groups.entries()].sort(([ka, a], [kb, b]) => b.tie[0].depth - a.tie[0].depth
+    || a.tie[0].count - b.tie[0].count || (ka < kb ? -1 : ka > kb ? 1 : 0));
+  const programs = order.flatMap(([, g], gi) => g.tie.map((c, r) =>
+    ({ tsconfig: c.name, group: gi, rank: r, ranks: g.tie.length, files: g.files.sort() })));
   fs.writeFileSync(outFile, JSON.stringify({ base: ".", programs }, null, 1) + "\n");
-  process.stdout.write(programs.map((p, i) => `PROGRAM ${i} ${p.tsconfig} ${p.files ? p.files.length + " files" : "the rest"}`).join("\n") + "\n");
+  process.stdout.write(programs.map((p, i) => `PROGRAM ${i} ${p.tsconfig} ${p.files.length} files rank ${p.rank}/${p.ranks}`).join("\n") + "\n");
 }
 if (opt("--plan-out")) {
   T("ts.plan", () => plan(path.resolve(flag("--repo")), path.resolve(opt("--plan-out"))), true);
@@ -152,17 +164,23 @@ const planDoc = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
 const programNo = planDoc ? Number(flag("--program")) : 0;
 if (planDoc && !(programNo >= 0 && programNo < planDoc.programs.length)) throw new Error("no program " + programNo + " in the plan");
 const project = planDoc ? path.resolve(baseDir, planDoc.programs[programNo].tsconfig) : rootProject;
-/** Is `abs` a file this run exports?  Without a plan, every project file; with one, the program's own files, or for the
- * last program (the project's tsconfig) every project file no earlier program claimed. */
+const prog = planDoc ? planDoc.programs[programNo] : null;
+// a later configuration of a tie group checks only the files the earlier ones rejected (`--prior`: the previous one's
+// `<out>.retry.tsv`), and carries their diagnostics on
+const priorRows = (() => {
+  if (!prog || prog.rank === 0) return null;
+  const f = opt("--prior");
+  if (!f) throw new Error("program " + programNo + " is a later configuration of a tie group: --prior is required");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l !== "") : [];
+})();
+/** Is `abs` a file this run exports?  Without a plan, every project file; with one, the program's own files (in a later
+ * configuration of a tie group, those the earlier ones rejected). */
 const exportsFile = (() => {
-  if (!planDoc) return () => true;
-  const progs = planDoc.programs;
-  if (progs[programNo].files) {
-    const own = new Set(progs[programNo].files.map((f) => key(path.join(baseDir, f))));
-    return (abs) => own.has(key(abs));
-  }
-  const other = new Set(progs.flatMap((p) => (p.files || []).map((f) => key(path.join(baseDir, f)))));
-  return (abs) => !other.has(key(abs));
+  if (!prog) return () => true;
+  let own = prog.files;
+  if (priorRows) { const p = new Set(priorRows.map((l) => l.split("\t")[0])); own = own.filter((f) => p.has(f)); }
+  const set = new Set(own.map((f) => key(path.join(baseDir, f))));
+  return (abs) => set.has(key(abs));
 })();
 const out = path.resolve(flag("--out"));
 tel.attr("program", path.relative(baseDir, project).split(path.sep).join("/"));
@@ -234,7 +252,18 @@ const refused = new Set();
     }
     rows.push(`${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}`);
   }
-  if (rows.length > 0 || fs.existsSync(out + ".refused.tsv")) fs.writeFileSync(out + ".refused.tsv", rows.length ? rows.join("\n") + "\n" : "");
+  // in a plan every row names the configuration that rejected the file; a file rejected by an earlier configuration of
+  // its tie group carries those rows too. A configuration with a later one in its group passes its rejected files on
+  // (`<out>.retry.tsv`); the last one refuses them (`<out>.refused.tsv`)
+  let outRows = rows;
+  let sink = out + ".refused.tsv";
+  if (prog) {
+    const mine = rows.map((r) => r + "\t" + prog.tsconfig);
+    const rejected = new Set([...refused].map((sf) => relPath(sf.fileName)));
+    outRows = (priorRows || []).filter((l) => rejected.has(l.split("\t")[0])).concat(mine);
+    if (prog.rank + 1 < prog.ranks) sink = out + ".retry.tsv";
+  }
+  if (outRows.length > 0 || fs.existsSync(sink)) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
   tel.attr("refused_files", refused.size);
   tel.attr("program_errors", errors.filter((e) => !e.file).length);
   if (tel.on) for (const sf of refused) {
@@ -271,6 +300,8 @@ lines.push(`TOOL typescript ${u16(ts.version)}`);
   }
 }
 lines.push(`HOST node ${u16(process.version)}`);
+// the configuration that checked and accepted every file of this export (WG-6733); an export without a plan has none
+if (prog) lines.push(`PROGRAM ${u16(prog.tsconfig)} ${prog.rank} ${prog.ranks}`);
 // the options that decide what the program means; paths are left out (they are machine-local)
 const optionKeys = ["target", "module", "moduleResolution", "strict", "allowJs", "checkJs", "skipLibCheck", "lib", "types", "jsx"];
 lines.push(`OPTIONS ${u16(JSON.stringify(optionKeys.filter((k) => k in options).map((k) => [k, options[k]])))}`);
