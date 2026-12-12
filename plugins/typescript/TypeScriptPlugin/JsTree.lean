@@ -11,6 +11,18 @@ namespace TypeScriptPlugin.JsTree
 
 open TypeScriptPlugin.Export
 
+/-- What a module-scope name denotes once the import and export tables are followed. -/
+inductive Res where
+  /-- a declaration node: a function, a variable, a class, an enum or a namespace -/
+  | decl (node : Nat)
+  /-- a module namespace object: the root node of the module -/
+  | ns (sf : Nat)
+  /-- a binding of a module outside the project (a package, a library file) -/
+  | external
+  /-- no such export, an ambiguous star export, or a cycle of re-exports -/
+  | missing
+  deriving BEq, Repr, Inhabited
+
 structure Tree where
   nodes : Array NodeRec
   kids : Array (Array Nat)
@@ -27,12 +39,29 @@ structure Tree where
   /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
   module reference to a file outside the project (a package, a library file) has no entry. -/
   targetOf : Std.HashMap Nat Nat := {}
+  /-- The import or export declarations whose module is a source file of the project that this program does not export
+  (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
+  declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
+  otherProgOf : Std.HashMap Nat String := {}
+  /-- The function declarations of a function body that capture variables of the functions around them and translate as
+  closures made where they are declared (`closureFnDecls`, WG-6752), by node; and their names' symbols. -/
+  closureFns : Std.HashSet Nat := {}
+  closureFnSyms : Std.HashSet Nat := {}
   /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
   origins : Std.HashMap Nat String := {}
   /-- The texts of the checker's object or primitive types (an object, an enum or a non-primitive flag, not a type
   parameter), once (WG-6734): `memberNonNullish` looked each union member up by a scan of every type of the program.
   `none` for a tree not made by `ofDoc`, whose lookups scan. -/
   nonNullTexts : Option (Std.HashSet String) := none
+  /-- The binding each alias node resolves to, computed on first use (`JsModules.withAliasMemo`, WG-6762). Empty for a tree
+  without it: lookups resolve afresh. -/
+  aliasMemo : Std.HashMap Nat (Thunk Res) := {}
+  /-- The smallest start of an identifier node with a given symbol in a given file, by `(symbol, file)`, built on first use
+  (WG-6762): "is the name used earlier in its file" was a scan of every node of the program per declaration. `none` for a
+  tree not made by `ofDoc`, whose lookups scan. -/
+  identMin : Option (Thunk (Std.HashMap (Nat × Nat) Nat)) := none
+  /-- The names of the classes and interfaces of the program, built on first use (WG-6762). `none`: lookups scan. -/
+  typeDeclNames : Option (Thunk (Std.HashSet String)) := none
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -47,6 +76,137 @@ def utf16Units (s : String) : Array UInt16 :=
       let w := v - 65536
       (acc.push (UInt16.ofNat (55296 + w / 1024))).push (UInt16.ofNat (56320 + w % 1024))) #[]
 
+/-- The kinds that declare a member of an object, a class or a type, not a binding of a scope: a declaring identifier under
+one of them names a property. -/
+def memberDeclKinds : List String :=
+  ["PropertyAssignment", "ShorthandPropertyAssignment", "PropertyDeclaration", "MethodDeclaration", "PropertySignature",
+   "MethodSignature", "GetAccessor", "SetAccessor", "EnumMember"]
+
+/-- The kinds between a module-level binding's declaration and its source file. -/
+def moduleDeclPathKinds : List String :=
+  ["VariableDeclaration", "VariableDeclarationList", "VariableStatement", "ImportSpecifier", "NamedImports", "ImportClause",
+   "NamespaceImport", "ImportDeclaration", "ImportEqualsDeclaration", "FunctionDeclaration", "ClassDeclaration",
+   "EnumDeclaration"]
+
+/-- The identifier of a shorthand property `{ x }` given the symbol of the binding it reads (WG-6752). The checker's
+symbol of that identifier is the property's own; the value is the binding named `x` in scope (ECMA-262 13.2.5.4: the
+value of `IdentifierReference`). Without the checker's value symbol in the export, it is resolved by lexical scope where
+that is certain: when the file declares the name exactly once (a property or member name does not count) and that
+declaration is at module level (a variable, an import, a function, a class or an enum of the module), every reference to
+the name in the file is that binding. Otherwise the identifier keeps the property's symbol and the translation finds the
+value among the locals by name, as before. -/
+def resolveShorthands (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) : Array NodeRec := Id.run do
+  let node? (id : Nat) : Option NodeRec := ns[id - 1]?
+  let nameOf (sym : Nat) : String := match syms[sym - 1]? with | some r => unitsStr r.name | none => ""
+  -- the declaring identifiers of each (file, name): an identifier whose symbol is declared at its parent
+  let mut decl : Std.HashMap (Nat × String) (Array (Nat × Nat)) := {}
+  let mut shorts : Array (Nat × Nat) := #[]
+  for n in ns do
+    if n.kind == "ShorthandPropertyAssignment" then
+      match (kids[n.id - 1]?.getD #[]).toList.filterMap node? with
+      | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then shorts := shorts.push (n.id, nm.id)
+      | _ => pure ()
+    if n.kind == "Identifier" && n.sym != 0 then
+      match syms[n.sym - 1]?, node? n.parent with
+      | some r, some p =>
+        if r.declFile == n.file && p.file == n.file && r.declPos == p.start && !memberDeclKinds.contains p.kind then
+          let key := (n.file, nameOf n.sym)
+          let xs := decl.getD key #[]
+          if !xs.any (·.1 == n.sym) then decl := decl.insert key (xs.push (n.sym, p.id))
+      | _, _ => pure ()
+  let atModule (d : Nat) : Bool := Id.run do
+    let mut cur := d
+    for _ in [0:16] do
+      match node? cur with
+      | none => return false
+      | some x =>
+        if x.kind == "SourceFile" then return true
+        if !moduleDeclPathKinds.contains x.kind then return false
+        cur := x.parent
+    return false
+  let mut out := ns
+  for (_, nmId) in shorts do
+    match node? nmId with
+    | some nm =>
+      match (decl.getD (nm.file, nameOf nm.sym) #[]).toList with
+      | [(s, d)] => if atModule d then out := out.modify (nmId - 1) fun r => { r with sym := s }
+      | _ => pure ()
+    | none => pure ()
+  return out
+
+def fnLikeKindsT : List String :=
+  ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"]
+
+/-- The function declarations that translate as closures (WG-6752): a function declared as a statement of a function body
+that uses a variable (or parameter) of a function around it, or such a function declaration, is a closure over those
+bindings, made when its declaration statement runs. That is exact only when nothing can call it before: every reference
+to its name comes after the declaration in the source, and every binding it captures is declared before it, so the
+hoisting of the declaration (ECMA-262 FunctionDeclarationInstantiation) is not observable. A generator or an async
+function is not one. Returns the declarations by node and their names' symbols. -/
+def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) :
+    Std.HashSet Nat × Std.HashSet Nat := Id.run do
+  let node? (id : Nat) : Option NodeRec := ns[id - 1]?
+  let kidsOf (id : Nat) : List NodeRec := (kids[id - 1]?.getD #[]).toList.filterMap node?
+  -- the identifiers of each symbol, by start (for the use-before-declaration test)
+  let mut refs : Std.HashMap Nat (Array NodeRec) := {}
+  for n in ns do
+    if n.kind == "Identifier" && n.sym != 0 then refs := refs.insert n.sym ((refs.getD n.sym #[]).push n)
+  let inside (n : NodeRec) (f p : Nat) : Bool := f == n.file && n.start ≤ p && p < n.stop
+  -- the candidates: a non-generator, non-async declaration with a body, directly in the body block of a function
+  let mut cands : Array (NodeRec × Nat × Array NodeRec × Array NodeRec) := #[]
+  for n in ns do
+    if n.kind == "FunctionDeclaration" then
+      let ks := kidsOf n.id
+      let okShape := ks.any (·.kind == "Block") && !ks.any (fun k => k.kind == "AsyncKeyword" || k.kind == "AsteriskToken")
+      let inBody := match node? n.parent with
+        | some b => b.kind == "Block" && (node? b.parent).any (fun f => fnLikeKindsT.contains f.kind)
+        | none => false
+      let nameSym := match ks.find? (·.kind == "Identifier") with | some i => i.sym | none => 0
+      if okShape && inBody && nameSym != 0 then
+        -- the functions around it, and the identifiers below it
+        let mut fns : Array NodeRec := #[]
+        let mut cur := n.parent
+        for _ in [0:256] do
+          match node? cur with
+          | some x =>
+            if fnLikeKindsT.contains x.kind then fns := fns.push x
+            cur := x.parent
+          | none => break
+        let mut ids : Array NodeRec := #[]
+        let mut todo : Array Nat := #[n.id]
+        while true do
+          let some x := todo.back? | break
+          todo := todo.pop
+          for k in kidsOf x do
+            if k.kind == "Identifier" && k.sym != 0 then ids := ids.push k
+            todo := todo.push k.id
+        cands := cands.push (n, nameSym, fns, ids)
+  let mut out : Std.HashSet Nat := {}
+  let mut outSyms : Std.HashSet Nat := {}
+  for _ in [0:8] do
+    let mut changed := false
+    for (n, nameSym, fns, ids) in cands do
+      if out.contains n.id then continue
+      let mut caps := false
+      let mut ok := true
+      for d in ids do
+        match syms[d.sym - 1]? with
+        | some s =>
+          let isVar := s.flags &&& 3 != 0 || outSyms.contains d.sym
+          if s.declFile != 0 && isVar && !inside n s.declFile s.declPos && fns.any (fun f => inside f s.declFile s.declPos) then
+            caps := true
+            if !(s.declFile == n.file && s.declPos < n.start) then ok := false
+        | none => pure ()
+      let late := (refs.getD nameSym #[]).all fun r => r.file == n.file && (r.start > n.stop || inside n r.file r.start)
+      -- a reference inside its own body is a recursive call before the binding is made: not this case
+      let selfRef := (refs.getD nameSym #[]).any fun r => inside n r.file r.start && r.start != (kidsOf n.id |>.find? (·.kind == "Identifier") |>.map (·.start) |>.getD 0)
+      if caps && ok && late && !selfRef then
+        out := out.insert n.id
+        outSyms := outSyms.insert nameSym
+        changed := true
+    if !changed then break
+  return (out, outSyms)
+
 def Tree.ofDoc (d : Doc) : Tree :=
   let ns := d.nodes.toArray
   let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
@@ -60,11 +220,30 @@ def Tree.ofDoc (d : Doc) : Tree :=
       | some f => m.insert im.node f
       | none => m
     else m) {}
+  -- `E<hex of the file name>`: resolved to a project file outside the export; `.d.ts` in hex is 002e0064002e00740073
+  let otherProgOf := d.imports.foldl (fun (m : Std.HashMap Nat String) (im : ImportRec) =>
+    if im.target.startsWith "E" && !im.target.endsWith "002e0064002e00740073" then m.insert im.node (im.target.drop 1).toString
+    else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
     if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
+  let ns := resolveShorthands ns kids d.syms.toArray
+  let (closureFns, closureFnSyms) := closureFnDecls ns kids d.syms.toArray
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, origins := origins, nonNullTexts := some nonNull }
+    targetOf := targetOf, otherProgOf := otherProgOf,
+    identMin := some (Thunk.mk fun _ => ns.foldl (fun (m : Std.HashMap (Nat × Nat) Nat) n =>
+      if n.kind == "Identifier" then
+        match m.get? (n.sym, n.file) with
+        | some s => if n.start < s then m.insert (n.sym, n.file) n.start else m
+        | none => m.insert (n.sym, n.file) n.start
+      else m) {}),
+    typeDeclNames := some (Thunk.mk fun _ => let sy := d.syms.toArray; ns.foldl (fun (s : Std.HashSet String) n =>
+      if n.kind == "ClassDeclaration" || n.kind == "InterfaceDeclaration" then
+        match ((kids[n.id - 1]?).bind fun ks => ks.findSome? fun k => (ns[k - 1]?).bind fun c => if c.kind == "Identifier" then some c.sym else none) with
+        | some sym => if sym == 0 then s else match sy[sym - 1]? with | some r => s.insert (unitsStr r.name) | none => s
+        | none => s
+      else s) {}),
+    closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
 type parameter). -/
@@ -75,6 +254,13 @@ def Tree.nonNullishTypeText (t : Tree) (m : String) : Bool :=
       ty.flags &&& 262144 == 0
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
+
+/-- Whether an identifier with symbol `sym` starts before `start` in file `file`: the same answer as a scan of every node
+(WG-6762), from the index when the tree has one. -/
+def Tree.identBefore (t : Tree) (sym file start : Nat) : Bool :=
+  match t.identMin with
+  | some th => ((th.get).get? (sym, file)).any (· < start)
+  | none => t.nodes.any fun m => m.kind == "Identifier" && m.sym == sym && m.file == file && m.start < start
 
 /-- The children of a node, in source order. -/
 def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
@@ -144,6 +330,13 @@ def Tree.nameSym? (t : Tree) (id : Nat) : Option Nat :=
   match t.childOfKind? id "Identifier" with
   | some n => if n.sym == 0 then none else some n.sym
   | none => none
+
+/-- Whether the program declares a class or an interface with this name (WG-6762: from the index when the tree has one). -/
+def Tree.declaresTypeNamed (t : Tree) (txt : String) : Bool :=
+  match t.typeDeclNames with
+  | some th => th.get.contains txt
+  | none => t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
+      (t.nameSym? d.id).map t.symName == some txt
 
 /-- The node's text as written: its kind and the names of its identifier children, for diagnostics. -/
 def Tree.label (t : Tree) (n : NodeRec) : String :=

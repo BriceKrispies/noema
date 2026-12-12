@@ -75,7 +75,7 @@ def treeOf (d : Doc) (projectDir : String) : IO Tree := NoemaShell.Telemetry.sta
       NoemaShell.Telemetry.attrNat "bytes" (fun _ => s.utf8ByteSize)
       pure s
     srcs := srcs.push (utf16Units s)
-  NoemaShell.Telemetry.stagePure "ts.tree.index" fun _ => { Tree.ofDoc d with srcs := srcs }
+  NoemaShell.Telemetry.stagePure "ts.tree.index" fun _ => TypeScriptPlugin.JsModules.withAliasMemo { Tree.ofDoc d with srcs := srcs }
 
 /-- The export file decoded (`ts.export.read`, `ts.export.decode`, with the sizes). -/
 def loadDoc (path : String) : IO (Except String Doc) := do
