@@ -12,7 +12,9 @@
 #   l2       the ts-checked constructs and their links into the store (noema-ts query-l2)
 # The export runs before the store commit: it needs no store, and the stages after the commit need both.
 # Every program runs under the sandbox launcher with an 8 GB memory cap and a wall limit; the launcher writes its own
-# trace (the job's CPU, peak memory, wall, limits hit). BUDGET_MS (default: none) is the wall budget of the stages:
+# trace (the job's CPU, peak memory, wall, limits hit). The checkout and PROJECT are read through tree grants (WG-6713):
+# granted on first use, kept and reused by later launches and runs (`noema-sandbox-demo --tree-list`, `--tree-revoke
+# DIR`), so no launch rewrites the ACLs of the whole checkout. BUDGET_MS (default: none) is the wall budget of the stages:
 # each stage gets what is left, and the run stops at the first stage killed at a limit or when the budget is spent (a
 # stage that fails is recorded and the run goes on; a later stage whose input is missing fails by name).
 # Telemetry: every process writes OUT/telemetry/NN-STAGE*.jsonl with one run id; this script writes driver.jsonl (one
@@ -85,26 +87,26 @@ te
 # the budget covers the stages over the codebase; the file list and the grammars' kind tables come before it
 B0=$(date +%s%N)
 
-stage 01 bundle bash "$S" nsyn --ro "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
+stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --list "$(m "$OUT/files.txt")" $(tel 01-bundle)
 
 # node under the launcher directly (the limits and the launcher's trace are read when the stage runs)
 node_export() {
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
-    --grant-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSLIB" --grant-w "$(w "$OUT")" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSLIB" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSLIB" --project "$(w "$PROJECT/tsconfig.json")" \
     --out "$(w "$OUT/export.tsx1")" $(tel 02-export)
 }
 stage 02 export node_export
 
-stage 03 commit bash "$S" noema-syntax --ro "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
+stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)
 
-stage 04 census bash "$S" noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$T" -- census "$(m "$OUT/export.tsx1")" "$(m "$PROJECT")" $(tel 04-census)
+stage 04 census bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export.tsx1")" "$(m "$PROJECT")" $(tel 04-census)
 
-stage 05 jscensus bash "$S" noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export.tsx1")" \
+stage 05 jscensus bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export.tsx1")" \
   "$(m "$PROJECT")" "$(m "$OUT/up.tsv")" $(tel 05-jscensus)
 
 stage 06 l2 bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
