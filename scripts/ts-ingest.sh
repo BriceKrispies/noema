@@ -6,15 +6,16 @@
 #   kinds    the node-kind tables of the grammars (nsyn-export kinds)
 #   toolchain the TypeScript compiler the repository declares (plugins/typescript/export/toolchain.cjs, WG-6726)
 #   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
-#   plan     the programs of the project, as its build finds them (tsexport.cjs --plan-out, WG-6725, WG-6733): every
-#            tsconfig*.json of PROJECT and of each workspace package inside it, and every project reference; each file
-#            is tried with the configurations that include it, the most specific first, falling back level by level
-#   then, for each program N (the smallest, most specific first):
-#   export   the checker export of program N with the compiler it declares (Node, tsexport.cjs); a file its checker
-#            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv
-#            A program with no file to check is skipped, recorded with its configuration path in stages.tsv; one whose roots and
-#            options are those of an earlier program, and whose files that program rejected, reads its check (check-<hash>.json
-#            beside the exports) instead of checking the whole program again (WG-6761).
+#   plan     the build units of the project (tsexport.cjs --units-out, WG-6725, WG-6733: every tsconfig*.json of PROJECT and of
+#            each workspace package inside it, and every project reference, with the files each includes) and the programs
+#            the language-neutral planner makes of them (noema units plan, WG-6772, docs/design/build-units.md): each file is
+#            offered to the units that include it, the most specific first, falling back level by level
+#   then, for each unit (the most specific first):
+#   export   the checker export of the unit with the compiler it declares (Node, tsexport.cjs): its program is created once,
+#            checks only the files offered to it, and exports every program of the plan that is its own; a file its checker
+#            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv. A unit offered no file is not built,
+#            recorded with its configuration path in stages.tsv; a unit whose roots and options are those of an earlier unit
+#            of its chain (an alias, decided by the plan) reads that unit's check instead of building its program.
 #   census   the TypeScript census (noema-ts census)
 #   jscensus the layer-3 translation of every function and class (noema-ts js-census)
 #   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
@@ -117,59 +118,74 @@ TC="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo 
 te
 echo "$TC" | sed 's/^/toolchain: /'
 TSUSE="$(echo "$TC" | sed -n 's/^TSLIB //p')"
-# the programs (WG-6725): only the project's configuration files are read, with the declared compiler's config parser
+# the units (WG-6725, WG-6772): only the project's configuration files are read, with the declared compiler's config parser;
+# the plugin reports its units and their files, and the language-neutral planner (noema units plan) decides which unit owns
+# which file
 tb plan
 NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
   --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSUSE" --grant-w "$(w "$OUT")" \
   --mem 2000000000 --cpu 120000 --wall 120000 -- --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
-  --repo "$(w "$ROOT")" --plan-out "$(w "$OUT/plan.json")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' | tee "$OUT/plan.txt"
+  --repo "$(w "$ROOT")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
+"$NOEMA_CLI" units plan "$(w "$OUT/units.tsv")" "$(w "$OUT/plan.json")" | tr -d '\r' | tee "$OUT/plan.txt"
 te
 NPROG=$(grep -c '^PROGRAM ' "$OUT/plan.txt" || true)
 [ "$NPROG" -gt 0 ] || { echo "no programs (see $OUT/plan.txt)" | tee -a "$OUT/stages.tsv"; exit 1; }
+NUNITS=$(( $(sed -n 's/.* unit \([0-9]*\)\( alias [0-9]*\)\?$/\1/p' "$OUT/plan.txt" | sort -n | tail -1) + 1 ))
 # the budget covers the stages over the codebase; the file list, the kind tables and the toolchain come before it
 B0=$(date +%s%N)
 
 stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --list "$(m "$OUT/files.txt")" $(tel 01-bundle)
 
-# node under the launcher directly (the limits and the launcher's trace are read when the stage runs); program $1 of the
-# plan with the compiler its own directory declares (toolchain.cjs resolve, a store hit after the first)
+# node under the launcher directly (the limits and the launcher's trace are read when the stage runs); unit $1 of the plan
+# with the compiler its own directory declares (toolchain.cjs resolve, a store hit after the first). One process per unit:
+# its program is created once and every program of the plan that is the unit's own is exported from it (WG-6772)
 node_export() {
-  local i="$1" dir tc tsl
-  local line; line="$(grep "^PROGRAM $i " "$OUT/plan.txt")"
-  local cfg rank prior=()
-  cfg="$(echo "$line" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank [0-9]*\/[0-9]*$/\1/')"
-  rank="$(echo "$line" | sed 's/.* rank \([0-9]*\)\/.*/\1/')"
-  # a later configuration of a tie group checks only what the previous one rejected (WG-6733)
-  if [ "$rank" -gt 0 ]; then prior=(--prior "$(w "$OUT/export-$((i - 1)).tsx1.retry.tsv")"); fi
+  local u="$1" dir tc tsl cfg
+  cfg="$(grep -m1 " unit $u\( alias [0-9]*\)\?$" "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')"
   dir="$(dirname "$PROJECT/$cfg")"
   tc="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$dir")" \
-    --pinned "$TSLIB" --out "$(w "$OUT/toolchain-$i.json")" | tr -d '\r')" || { echo "toolchain of program $i refused"; return 1; }
+    --pinned "$TSLIB" --out "$(w "$OUT/toolchain-u$u.json")" | tr -d '\r')" || { echo "toolchain of unit $u refused"; return 1; }
   tsl="$(echo "$tc" | sed -n 's/^TSLIB //p')"
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$tsl" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --program "$i" "${prior[@]}" \
-    --toolchain "$(w "$OUT/toolchain-$i.json")" --out "$(w "$OUT/export-$i.tsx1")" $(tel "02-export-$i")
+    --plan "$(w "$OUT/plan.json")" --unit "$u" --out-dir "$(w "$OUT")" \
+    --toolchain "$(w "$OUT/toolchain-u$u.json")" $(tel "02-export-u$u")
 }
-# whether program $1 has files to check: a later configuration of a tie group has none when the previous one accepted all
+# whether program $1 has files to check: a later configuration of a chain has none when the previous one accepted all
 has_files() {
   local i="$1"
   grep -q "^PROGRAM $i .* rank 0/" "$OUT/plan.txt" && return 0
   [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ] && grep -qv $'^-\t' "$OUT/export-$((i - 1)).tsx1.retry.tsv"
 }
-for i in $(seq 0 $((NPROG - 1))); do
-  if ! has_files "$i"; then
-    printf 'export-%s\tskipped (%s): the earlier configurations of its tie group accepted every file, it owns none\n' "$i" \
-      "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"; continue
+# the units in processing order (the most specific first): every file's earlier chain members have run before its unit
+for u in $(seq 0 $((NUNITS - 1))); do
+  progs="$(sed -n "s/^PROGRAM \([0-9]*\) .* unit $u\( alias [0-9]*\)\?$/\1/p" "$OUT/plan.txt")"
+  [ -n "$progs" ] || continue
+  any=0
+  for i in $progs; do if has_files "$i"; then any=1; fi; done
+  if [ "$any" = 0 ]; then
+    for i in $progs; do
+      printf 'export-%s\tskipped (%s): the earlier configurations of its chain accepted every file, it owns none\n' "$i" \
+        "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
+    done
+    continue
   fi
-  stage 02 "export-$i" node_export "$i"
-  stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
-    "$(m "$PROJECT")" $(tel "04-census-$i")
-  stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
-    "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
+  stage 02 "export-u$u" node_export "$u"
+  for i in $progs; do
+    if [ ! -f "$OUT/export-$i.tsx1" ]; then
+      printf 'export-%s\tskipped (%s): the earlier configurations of its chain accepted every file, it owns none\n' "$i" \
+        "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
+      continue
+    fi
+    stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
+      "$(m "$PROJECT")" $(tel "04-census-$i")
+    stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
+      "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
+  done
 done
 
 stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
