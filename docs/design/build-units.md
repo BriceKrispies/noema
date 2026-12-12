@@ -107,3 +107,16 @@ programs. Per-file checks equal exported plus refused plus rejections that pass 
    the criterion that way.
 2. Each owning unit still creates its program (parse and bind of everything it loads). The per-unit program cost is outside
    this task; the check, the larger part of the 253 s, is what goes away.
+
+## Second stage: each source file parsed once per process (WG-6772)
+
+A unit's program parses every file it loads, so a file that several units load (the library, the packages every unit imports)
+is read and parsed again for each unit: `ts.program` was 66 s over 17 programs. The units run in one process per compiler
+(`--unit 0,1,2,...`, in plan order; the driver starts a new process when a unit declares another compiler), and with
+`--share-sources` a unit's program takes a file's syntax tree from a registry keyed by the file, the language version, the
+implied module format, the JS doc parsing mode and the document registry's key for the compilation settings (the options that
+affect a source file or its binding). Two programs under one key get one tree. The registry is the compiler host's
+`getSourceFile`; nothing else in the program changes. The counters `ts.source.parsed` and `ts.source.shared` in the journal
+show the reuse. The byte comparison of the exports decides whether sharing is safe: the checker binds a tree once, and a
+difference in any export would mean a bound tree is not program-independent for that option set, in which case the
+registry key has to name the option that differs.
