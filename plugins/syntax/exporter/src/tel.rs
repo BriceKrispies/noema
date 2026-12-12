@@ -145,6 +145,60 @@ impl Tel {
 
 /// Takes the switches out of the arguments and starts recording when asked. Exits with status 2 when the file
 /// cannot be created (as the Lean tools do).
+/// WG-6760: a process of a run in the run journal joins the run through NOEMA_RUN_DIR (exported by the run's top-level
+/// process): its trace is the next free `NN-nsyn-export.jsonl` of that folder, reserved with an exclusive create. Off when
+/// NOEMA_JOURNAL=off (a sandboxed process), and without a run folder nothing is recorded unless given a path.
+fn journal_file(run: &mut Option<String>) -> Option<String> {
+    if std::env::var("NOEMA_JOURNAL")
+        .map(|v| v == "off")
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let dir = std::path::PathBuf::from(
+        std::env::var("NOEMA_RUN_DIR")
+            .ok()
+            .filter(|d| !d.is_empty())?,
+    );
+    if !dir.is_dir() {
+        return None;
+    }
+    let mut top = 0u32;
+    for e in std::fs::read_dir(&dir).ok()?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".jsonl") {
+            if let Some(n) = name.split('-').next().and_then(|d| d.parse::<u32>().ok()) {
+                top = top.max(n);
+            }
+        }
+    }
+    for i in 1..=64u32 {
+        let p = dir.join(format!("{:02}-nsyn-export.jsonl", top + i));
+        if std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)
+            .is_ok()
+        {
+            if run.is_none() {
+                *run = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+            }
+            // the start line of this process in the run's peaks.log (its stop line is not written: the owner reads the trace)
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("peaks.log"))
+            {
+                use std::io::Write;
+                let _ = writeln!(log, "{{\"file\":\"{name}\",\"clean\":false}}");
+            }
+            return Some(p.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
 pub fn init(args: Vec<String>) -> Vec<String> {
     let mut path: Option<String> = None;
     let mut run: Option<String> = None;
@@ -158,7 +212,8 @@ pub fn init(args: Vec<String>) -> Vec<String> {
             rest.push(a);
         }
     }
-    if let Some(p) = path {
+    let target = path.or_else(|| journal_file(&mut run));
+    if let Some(p) = target {
         let mut file = File::create(&p).unwrap_or_else(|e| {
             eprintln!("nsyn-export: --telemetry: cannot write {p}: {e}");
             std::process::exit(2)

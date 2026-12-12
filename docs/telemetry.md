@@ -1,10 +1,68 @@
 # Telemetry
 
-Spans and counters for diagnosing where Noema spends time (WG-6265). Telemetry is off by default.
-It is switched on per run by `--telemetry[=PATH]`, and it records to a JSON Lines file.
+Spans and counters for diagnosing where Noema spends time (WG-6265). Every run is recorded by default into the run
+journal (WG-6760, below). `--telemetry[=PATH]` still writes one process's trace to a file of your choosing, and
+`NOEMA_JOURNAL=off` turns the default recording off. Traces are JSON Lines.
 
 Code: `ffi/noema_telemetry.c` (the recording runtime), `NoemaShell/Telemetry.lean` (the Lean API,
 the switch and the summary), and the call sites in `NoemaShell/` and `Noema/Backend/LeanGen.lean`.
+
+## Run journal (WG-6760)
+
+Each run is recorded by default in the run journal:
+
+```
+%LOCALAPPDATA%\Noema\runs\<run-id>\        (NOEMA_RUNS_DIR overrides the folder)
+  00-driver.jsonl, 01-bundle.jsonl, ...   one trace per process of the run (the schema below)
+  run.json                                command, cwd, start and end, exit, peaks, killed flag (written once, at the end)
+  lock                                    pid and identity of the live top-level process, and the start record
+                                          (second line; removed at the end)
+  peaks.log                               one line per process: its start, then its stop with its peaks
+```
+
+The run id is `YYYYMMDDTHHMMSSmmm-PID` (UTC), so the folder names sort by start time.
+
+- A run is one top-level invocation of a Noema executable (or of a driver script, `scripts/ts-ingest.sh`). The
+  top-level process reserves the folder and its lock on the calling thread, exports `NOEMA_RUN_DIR`, and arms the
+  recorder: records are kept in memory until the trace file is open. Opening the trace, appending the start line to
+  `peaks.log` and retention run on a background task that the exit waits for. Its unsandboxed children join the run
+  through that variable, each writing the next free `NN-<process>.jsonl`.
+- The exit writes the peaks and CPU time the process kept in memory, and the peaks of each child from its stop line in
+  `peaks.log`. A process with no stop line (killed, or a non-Lean writer) is summarised from its trace at that point.
+- A sandboxed child gets `NOEMA_JOURNAL=off` (the sandbox environment is otherwise minimal, so it cannot join): it
+  records only when it is given an explicit `--telemetry=PATH`. The sandbox launcher records the job's figures in its
+  own trace, and the driver passes the stage traces explicit paths in the run folder.
+- The Rust exporter (`nsyn-export`) and the Node checker (`telemetry.cjs`) join the same way (Node was checked by a manual run
+  joining a run folder; the Rust join is compiled but was not run, see the WG-6760 report). A standalone run of them
+  without a run folder records nothing unless given a path.
+- **Retention.** When a new top-level run starts, it takes the journal lock (`.lock`), keeps the newest
+  `NOEMA_RUNS_KEEP` folders (default 10; at least 1), and deletes the older ones. A folder whose run is live (its
+  `lock` names a live process with the recorded identity) is never deleted, however old. Deletion is only of direct
+  children of the journal folder, after resolving real paths; anything else is refused.
+- **run.json** holds `status` (`running` while live; `done` after a normal end; `killed` when the top-level process
+  died without ending the run), `killed`, `exit`, `command`, `cwd`, `pid`, `start`/`end` (ISO and ms), and
+  `processes`: for each trace, `peak_ws_bytes`, `peak_private_bytes`, `cpu_ns` and `clean` (false when the trace has no
+  stop record, i.e. the process was killed).
+- **Measured (WG-6760, this machine, Windows 10, job-capped, median of wall time; `off` = NOEMA_JOURNAL=off, `tel` =
+  off plus `--telemetry=PATH`, `on` = default journal):**
+  - one `describe` request, 10 repetitions: off 47.9 ms, tel 47.9 ms, on 49.8 ms. The journal adds about 2 ms.
+  - the store commit of the factorial script ten times over (90 requests), 7 repetitions: off 134.7 ms, tel 137.0 ms,
+    on 140.3 ms. The journal adds about 4 percent.
+  - a process that exits almost at once (no arguments), 10 repetitions: off 21.1 ms, on 30.8 ms. This is the worst
+    case: the exit waits for the background trace start, so the journal adds about 10 ms.
+- **Off:** `NOEMA_JOURNAL=off`. **Explicit file:** `--telemetry=PATH` writes that file only and creates no run folder.
+
+Commands:
+
+```
+noema runs list            the runs, newest first: id, status, exit, start, wall s, peak MB, command
+noema runs show ID         the profile of a run (the output of `noema telemetry profile FOLDER`)
+noema runs path           the journal folder
+noema runs begin PID CMD   (for drivers) start a run owned by process PID; prints its folder
+noema runs end FOLDER EXIT (for drivers) finish a run started by `runs begin`
+```
+
+`runs` commands are not recorded themselves.
 
 ## Switch
 
@@ -17,12 +75,12 @@ noema --db store.db --telemetry=t.jsonl call txn.commit '{...}'
 - `--telemetry` anywhere on the command line turns recording on; `--telemetry=PATH` also sets the file.
   The last one wins. An empty path is an error.
 - The switch is stripped before the rest of the arguments are parsed, so it works with every subcommand.
-- Every Noema executable takes it: `noema` (all subcommands), `noema-audit`, `noema-ingest`,
+- Every Noema executable takes it (and records into the journal when it is not given): `noema` (all subcommands), `noema-audit`, `noema-ingest`,
   `noema-sandbox-demo`, `noema-evidence-test`, `noema-nmir-test`, `noema-tests` and the other
   `noema-*-test` executables, `noema-cemit-probe`, and the programs Noema generates.
 - A generated program (`out/native/<hash>/prog.exe`, from `compile.native` or `exec.native`) takes the same
   switch when run directly. `exec.native` does not forward the switch to the program it runs in the sandbox.
-- Without the switch nothing is recorded and no file is written.
+- Without the switch, the process is recorded in the run journal (above), unless `NOEMA_JOURNAL=off`.
 - If the file cannot be created, the executable exits with status 2 and a message on stderr.
 - `--telemetry-run=ID` (WG-6711) writes `"run":ID` into the header, so the traces of the processes of one run (a
   driver script's stages) are recognised as one run. Like `--telemetry`, it is stripped before the other arguments are
