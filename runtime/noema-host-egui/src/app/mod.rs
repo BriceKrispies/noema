@@ -64,6 +64,15 @@ fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
 
 fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f0, h: k.f1, bits: k.f2.to_vec() } }
 
+fn glyph(k: &em::Tstd_ui_Glyph) -> m::Glyph { m::Glyph { w: k.f0, h: k.f1, cells: k.f2.to_vec() } }
+
+fn icons(p: &em::Tstd_ui_IconPalette) -> m::IconPalette {
+    m::IconPalette {
+        rest: p.f0.iter().map(color).collect(), hover: p.f1.iter().map(color).collect(),
+        pressed: p.f2.iter().map(color).collect(), disabled: p.f3.iter().map(color).collect(),
+    }
+}
+
 fn pressed(p: &em::Tstd_ui_Pressed) -> m::Pressed {
     m::Pressed { fill: color(&p.f0), edge_dark: color(&p.f1), edge_light: color(&p.f2), edge_width: p.f3, offset: p.f4 }
 }
@@ -87,6 +96,10 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C10(r, mk, c) => m::Node::Icon(rect(r), mask(mk), color(c)),
         N::C11(id, r, l, mk, enabled, selected) => m::Node::IconButton {
             id: *id, rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0 },
+        N::C12(r, g, st) => m::Node::GlyphIcon(rect(r), glyph(g),
+            m::IconState::from_code(*st).ok_or(ModelError::Glyph { what: "glyph state is not 0 to 3" })?),
+        N::C13(id, r, l, g, enabled, selected) => m::Node::GlyphButton {
+            id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0 },
     })
 }
 
@@ -111,6 +124,7 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
         text_styles: s.f27.iter().map(|t| m::TextStyle { name: t.f0.to_string(), size: t.f1, font: font(&t.f2) }).collect(),
         animation_time: s.f28,
         pressed: pressed(&s.f29),
+        icons: icons(&s.f30),
     }
 }
 
