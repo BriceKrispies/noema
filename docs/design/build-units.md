@@ -147,3 +147,11 @@ Which files a unit loads is known only once its program is created, so the last 
 the plan knows each unit's roots, not what module resolution reaches. A tree is therefore released once it has not been used
 by the last `--share-window` units (default 2); a released tree is parsed again if a later unit needs it, so the policy changes
 the time, never the bytes.
+
+### Sharing is off by default
+
+Measured on Angular (15 units, one process): sharing parsed trees saves 13 to 19 s of `ts.program` and 8 to 27 s of export wall
+and costs 0.7 to 1.4 GB more peak memory than parsing every file in each unit (3.14 GB without sharing, 3.85 GB with a window of 2,
+4.57 GB unlimited; with a window of 2, 27% of the parses are a tree parsed again after its release). The gain does not justify
+the memory, so `ts-ingest.sh` passes `--share-sources` only with `NOEMA_SHARE_SOURCES=1`. WG-6790 (the loaded set of each unit
+known from the plan stage, so a tree is freed after its true last user) is what turns it on.
