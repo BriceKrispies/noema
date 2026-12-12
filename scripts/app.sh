@@ -10,6 +10,8 @@
 # INIT, STEP and VIEW are the store ids of the application's exports.  Programs run under the Noema sandbox (8 GB cap,
 # wall limit); one heavy process (lake or cargo) at a time.  CARGO_TARGET_DIR defaults to out/target; the crate's
 # vendored dependencies come from runtime/noema-host-egui/vendor.  `view` selects the view-only host (feature view-only).
+# The window run takes the host's `--one-pixel-per-point` and `--no-dither` (see runtime/noema-host-egui/src/bin/noema-app.rs); set
+# APP_WINDOW_FLAGS to pass them, e.g. APP_WINDOW_FLAGS="--one-pixel-per-point --no-dither".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -57,6 +59,6 @@ case "$1" in
       sandboxed "$exe" --rw "$out" -- record "$out/app.trace" "$out/app.transcript"
       sandboxed "$exe" --ro "$out" -- replay "$out/app.trace" "$out/app.transcript"
     fi
-    WALL_MS=90000 sandboxed "$exe" --ro "$out" --rw "$out" -- window --size 1920x1080 --shot "$out/shot.png:30" --frames 400 ;;
+    WALL_MS=90000 sandboxed "$exe" --ro "$out" --rw "$out" -- window --size 1920x1080 ${APP_WINDOW_FLAGS:-} --shot "$out/shot.png:30" --frames 400 ;;
   *) echo "usage: $0 store DB FILE... | checks DB INIT STEP VIEW | emit DB OUTDIR INIT STEP VIEW | install OUTDIR [view] | run OUTDIR [view]" >&2; exit 2;;
 esac
