@@ -12,6 +12,9 @@
 #   then, for each program N (the smallest, most specific first):
 #   export   the checker export of program N with the compiler it declares (Node, tsexport.cjs); a file its checker
 #            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv
+#            A program with no file to check is skipped, recorded with its configuration path in stages.tsv; one whose roots and
+#            options are those of an earlier program, and whose files that program rejected, reads its check (check-<hash>.json
+#            beside the exports) instead of checking the whole program again (WG-6761).
 #   census   the TypeScript census (noema-ts census)
 #   jscensus the layer-3 translation of every function and class (noema-ts js-census)
 #   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
@@ -145,7 +148,10 @@ has_files() {
   [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ] && grep -qv $'^-\t' "$OUT/export-$((i - 1)).tsx1.retry.tsv"
 }
 for i in $(seq 0 $((NPROG - 1))); do
-  if ! has_files "$i"; then printf 'export-%s\tskipped: the earlier configurations of its tie group accepted every file\n' "$i" >> "$OUT/stages.tsv"; continue; fi
+  if ! has_files "$i"; then
+    printf 'export-%s\tskipped (%s): the earlier configurations of its tie group accepted every file, it owns none\n' "$i" \
+      "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"; continue
+  fi
   stage 02 "export-$i" node_export "$i"
   stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
     "$(m "$PROJECT")" $(tel "04-census-$i")

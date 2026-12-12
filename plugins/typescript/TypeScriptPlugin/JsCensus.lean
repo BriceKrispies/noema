@@ -113,7 +113,8 @@ def constructs (t : Tree) : List Construct :=
       | none =>
         if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩
         -- a function declared inside a function body (a generator too) is a construct of its own, as a module function
-        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") then
+        -- (one that captures bindings of the functions around it is a closure instead: `JsTree.closureFnDecls`)
+        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") && !t.closureFns.contains n.id then
           some ⟨t.fileName n.file ++ ":fn#" ++ toString n.id, n⟩
         else none
     else none
@@ -184,19 +185,50 @@ def closureConstructs (t : Tree) : List Construct :=
 def pieceKeyOf (t : Tree) (n : NodeRec) : Option (Nat × Nat) :=
   some ((JsModules.evalOrder t).findIdx (· == n.file), n.start)
 
+/-- The expression of a class's `extends` clause. -/
+def extendsExpr? (t : Tree) (cls : NodeRec) : Option NodeRec :=
+  match (t.children cls.id).find? fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) with
+  | some h =>
+    match t.children h.id with
+    | [e] => (t.children e.id).head?
+    | _ => none
+  | none => none
+
+/-- Whether the class, or an ancestor in the table, extends a class imported from another program of the ingest
+(`fromOtherProgram`, WG-6752). -/
+def otherBaseDeep (c : Ctx) : Nat → JsClasses.ClassInfo → Bool
+  | 0, _ => false
+  | fuel + 1, k =>
+    if k.extendsOther then (extendsExpr? c.t k.node).any (fromOtherProgram c)
+    else match k.super?.bind c.cls.get? with
+      | some s => otherBaseDeep c fuel s
+      | none => false
+
+/-- The name a class that is not carried is refused under: its base (or an ancestor's) is a class of another program
+of the ingest (`js.refused.base-in-other-program`, which linking the programs would translate), something else outside
+the table (`js.refused.class-extends`), or the class itself is not carried (`js.refused.class-declaration`). -/
+def unusableClassName (c : Ctx) (cls : JsClasses.ClassInfo) : String :=
+  if JsClasses.extendsOtherDeep c.cls 64 cls then
+    if otherBaseDeep c 64 cls then "js.refused.base-in-other-program" else "js.refused.class-extends"
+  else "js.refused.class-declaration"
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
   match cn.node.kind with
-  | "FunctionDeclaration" => translateFnR c cn.node
+  | "FunctionDeclaration" =>
+    -- a function declaration of a function body that captures bindings around it is a closure (`JsTree.closureFnDecls`)
+    if t.closureFns.contains cn.node.id then (translateClosure { c with heap := true } cn.node).runR
+    else translateFnR c cn.node
   | "ArrowFunction" | "FunctionExpression" =>
     (translateClosure { c with heap := true } cn.node).runR
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
     if kids.any (fun k => k.kind == "Decorator") then (.error ⟨"js.refused.decorator", cn.node.id⟩, #[])
     else if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
-        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
-      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor
+        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
+      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor. Only the `extends`
+      -- clause makes a base class: an `implements` clause names a type only and is erased (WG-6752)
       (.error ⟨"js.refused.host-subclass", cn.node.id⟩, #[])
     else
       match c.cls.byNode? cn.node.id with
@@ -205,7 +237,7 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
         | some (nm, node) => (.error ⟨nm, node⟩, #[])
         | none =>
           if cls.usable then (translateClassCtor c cls).runR
-          else (.error ⟨(if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩, #[])
+          else (.error ⟨(unusableClassName c cls), cn.node.id⟩, #[])
       | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
   | "VariableDeclaration" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
@@ -219,7 +251,7 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩, #[])
+      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id⟩, #[])
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
@@ -264,7 +296,10 @@ def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) 
     : m (List ((Construct × Except Refusal (DefDecl × Flags)) × Reads)) := do
   let reach ← P.span "js.round.hostReach" (fun _ => []) fun _ =>
     JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
-  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
+  -- the callees a call can name by declaration: a function declaration that is a closure (`JsTree.closureFnDecls`) is
+  -- not one, its binding is a local the call reads (its row stays in `info`, keyed by node like every closure)
+  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) =>
+    if t.closureFns.contains k then m else m.insert k v.1) {}
   let one (cn : Construct) : (Construct × Except Refusal (DefDecl × Flags)) × Reads :=
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
@@ -408,7 +443,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
   let init : Std.HashMap Nat (Callee × Flags) ←
     P.span "js.fixpoint.init" (fun _ => []) fun _ =>
-      cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
+      cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" && !t.closureFns.contains cn.node.id then {} else { heap := true })) {}
   -- what does not change between rounds, once
   let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
   let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
@@ -667,6 +702,30 @@ def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run
         bad := bad.push u
   return out
 
+/-- The definitions missing from `P` that take rows down, for the telemetry (WG-6752): each row of `ds` whose references
+meet `dangling` is counted under the first missing definition found below it (walking only through `dangling`); the
+count is the number of rows it takes down, the most first, at most `n` of them. -/
+def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat) : List (DefId × Nat) := Id.run do
+  let mut cnt : Std.HashMap DefId Nat := {}
+  for d in ds do
+    let start := (refDefsOf 100000000 d.body).filter dangling.contains
+    if start.isEmpty then continue
+    let mut seen : Std.HashSet DefId := {}
+    let mut todo : Array DefId := start.toArray
+    let mut root : Option DefId := none
+    while root.isNone do
+      let some x := todo.back? | break
+      todo := todo.pop
+      if !seen.contains x then
+        seen := seen.insert x
+        match P.def? x with
+        | none => root := some x
+        | some dd =>
+          for r in refDefsOf 100000000 dd.body do
+            if dangling.contains r then todo := todo.push r
+    if let some r := root then cnt := cnt.insert r (cnt.getD r 0 + 1)
+  return ((cnt.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))).toList.take n)
+
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
 A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
@@ -677,6 +736,10 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Cons
     let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
     let dangling ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
       danglingDefs P' (rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none)
+    -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
+    P.span "js.settle.dangling-roots" (fun _ =>
+      (danglingRoots P' dangling (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+        match p.2 with | .ok d => some d | .error _ => none) 60).map fun (r, k) => (r, AttrV.n k)) fun _ => ()
     let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
       match p.2 with
       | .ok d =>
@@ -990,7 +1053,7 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
   let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with | .ok _ => none | .error e => if isClosureT t p.1.node then none else some (e.name))
-  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
+  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration" && !t.closureFns.contains p.1.node.id
   let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
   let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
     (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length

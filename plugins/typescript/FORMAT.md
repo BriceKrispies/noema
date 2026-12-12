@@ -716,3 +716,50 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   `js.refused.logical-assignment-target`, `js.refused.assignment-position` (an assignment target of another shape),
   `js.refused.compound-on-nullable`.
 * Fixture `eval-order`: 65 functions, 133 cases, Node's answers recorded in `node.tsv`; every case agrees.
+
+## Coverage aimed at large programs (WG-6752)
+
+* **Calls of a function value that is neither a name nor a member** (`valueCallee?`, `callEff`): an immediately invoked
+  function `(function () {...})()` or `(() => ...)()`, a call of what a call answers `f()()`, a function chosen by `?:`,
+  `||` or `,`, under parentheses, `as` and `!`. The callee is evaluated first, then the arguments, and the value is called
+  with `this` undefined (ECMA-262 13.3.6.1: the callee is not a Reference to a property; a module is strict code). A
+  function written in place is exactly that closure; any other value is called through the host-capable invoker. A value
+  that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
+  `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). A function expression that
+  reads `this` is a closure the translation refuses (`js.refused.closure-this`). Fixture `value-call`.
+* **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
+  makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
+  subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
+* **A shorthand property of a module binding** (`{ logger }` where `logger` is an import or a module constant,
+  `JsTree.resolveShorthands`): the checker's symbol of the identifier is the property's own, so the value is resolved by
+  lexical scope where that is certain: the file declares the name exactly once (property and member names do not count)
+  and at module level, so every reference to the name in the file is that binding. A name the file declares more than
+  once, or only in a nested scope, is found among the locals by name as before, or refused
+  (`js.refused.shorthand-property-assignment`). Fixture `shorthand-module`.
+* **Dangling definitions, by root** (telemetry): the span `js.settle.dangling-roots` of a `js-census --telemetry` run names
+  the definitions missing from the program that take rows down, with the number of rows each takes down
+  (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the
+  missing definition, which the census names on that construct's own row.
+* **A class of another program of the ingest** (interim, until WG-6758 links the programs): an ingest exports each
+  program's own files, so a name imported from a project source file that another program exports (import target
+  `E<file>`, `Tree.otherProgOf`), or a symbol whose declaration is in such a file (`ORIGIN file/<name>`, not a `.d.ts`),
+  names code this program cannot translate (`fromOtherProgram`). A class whose base, or an ancestor's, is one is refused
+  as `js.refused.base-in-other-program` (was `js.refused.class-extends`); `instanceof` and `new` of one as
+  `js.refused.class-in-other-program` (were `js.refused.instance-of` and `js.refused.new-expression`). Only the name of
+  the refusal changes.
+* **A function declared in a function body that captures bindings around it** (`JsTree.closureFnDecls`): a function
+  declaration that is a statement of a function body and uses a variable or parameter of a function around it (or
+  another such declaration) is a closure over them, made when its declaration statement runs and bound to its name; a
+  captured binding that is rebound is a cell, as for any closure. This is exact only when the hoisting of the declaration
+  (ECMA-262 FunctionDeclarationInstantiation) cannot be observed: every reference to the name comes after the
+  declaration, every binding it captures is declared before it, it does not refer to itself, and it is neither a
+  generator nor async. Any other function declaration in a body is a function construct of its own, as before, and a
+  capture there stays refused by name (`js.refused.module-mutation`, `js.refused.free-identifier`, ...). Fixture
+  `closure-function` (its last case is the negative one).
+* **`Promise.resolve(v)`** (`js.heap.promiseResolve`, in a function that threads the heap): a promise is answered as it
+  is, a primitive is fulfilled, and an object is read for `then` through the invoker (synchronously, as the resolve
+  function does): without one it is fulfilled with the object, with one it would be adopted through a promise job, which
+  the model does not run (`js.refused.promise-thenable` at run time). A value-model object or a host handle is refused
+  (`js.refused.promise-resolve-value`), and so is `Promise.resolve` where the heap is not threaded
+  (`js.refused.promise-resolve`). The identity of promises is not modelled: `===` on them stays
+  `js.refused.object-identity`. Fixture `promise-resolve` (its last case is the negative one).
