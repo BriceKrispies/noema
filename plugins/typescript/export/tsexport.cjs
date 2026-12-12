@@ -190,6 +190,11 @@ const unitNos = planDoc ? flag("--unit").split(",").map(Number) : [0];
 // the compilation settings names exactly those, so two programs under one key get one tree.
 const registry = ts.createDocumentRegistry();
 const parsedFiles = new Map();
+// A tree is kept while the last `--share-window N` units (default 2) have used it, then released: which files a unit loads
+// is known only when its program has been created (module resolution), so the last unit to use a tree cannot be named ahead,
+// and a released tree is simply parsed again by a later unit. 0 keeps every tree to the end of the process.
+let unitSeq = 0;
+const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
 const sharedHost = (options) => {
   const host = ts.createCompilerHost(options);
   const settingsKey = registry.getKeyForCompilationSettings(options);
@@ -197,13 +202,16 @@ const sharedHost = (options) => {
   host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
     const o = typeof langOrOpts === "object" ? langOrOpts : { languageVersion: langOrOpts };
     const k = [fileName, settingsKey, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode].join("\0");
-    let sf = parsedFiles.get(k);
-    if (sf === undefined) {
-      sf = original(fileName, langOrOpts, onError, shouldCreate);
-      if (sf !== undefined) parsedFiles.set(k, sf);
+    const e = parsedFiles.get(k);
+    if (e === undefined) {
+      const sf = original(fileName, langOrOpts, onError, shouldCreate);
+      if (sf !== undefined) parsedFiles.set(k, { sf, seq: unitSeq });
       tel.count("ts.source.parsed", 1);
-    } else tel.count("ts.source.shared", 1);
-    return sf;
+      return sf;
+    }
+    e.seq = unitSeq;
+    tel.count("ts.source.shared", 1);
+    return e.sf;
   };
   return host;
 };
@@ -462,7 +470,9 @@ function emitProgram(R, shared) {
       id = symByKey.size + symNoDecl + 1;
       if (k !== null) symByKey.set(k, id); else symNoDecl += 1;
       symIds.set(s, id);
-      symLines.push(`SYM ${id} ${u16(s.getName())} ${s.flags} ${df} ${dpos}`);
+      const df = decl ? fileIndex.get(dsf) || 0 : 0;
+      const dpos = decl ? decl.getStart(dsf) : 0;
+      symLines.push(`SYM ${id} ${u16(s.getName())} ${flags} ${df} ${dpos}`);
       // the declaration file of a symbol declared outside the project's own files (WG-6643): a default library file
       // (`lib/<name>`), a file of an external package (`pkg/<path under node_modules>`), or another file (`file/<name>`)
       if (decl && df === 0) {
@@ -580,7 +590,9 @@ function emitProgram(R, shared) {
 // out of reach once it returns, so what stays is the shared trees; heap growing unit over unit beyond them is a leak to fix
 const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
 for (const u of unitNos) {
+  unitSeq += 1;
   T("ts.unit", () => runUnit(u));
+  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) parsedFiles.delete(k);
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
