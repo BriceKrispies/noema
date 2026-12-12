@@ -120,6 +120,20 @@ pub fn __nm_zero() -> Self { Tstd_ui_TextStyle { f0: Arc::<str>::from(""), f1: 0
 }
 
 #[derive(Clone)]
+pub struct Tstd_ui_Pressed {
+pub f0: Tstd_ui_Color,
+pub f1: Tstd_ui_Color,
+pub f2: Tstd_ui_Color,
+pub f3: f64,
+pub f4: i32,
+}
+
+impl Tstd_ui_Pressed {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 } }
+}
+
+#[derive(Clone)]
 pub struct Tstd_ui_Style {
 pub f0: u8,
 pub f1: Tstd_ui_Color,
@@ -150,11 +164,12 @@ pub f25: f64,
 pub f26: f64,
 pub f27: Arc<Vec<Tstd_ui_TextStyle>>,
 pub f28: f64,
+pub f29: Tstd_ui_Pressed,
 }
 
 impl Tstd_ui_Style {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64 } }
+pub fn __nm_zero() -> Self { Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64, f29: Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 } } }
 }
 
 #[derive(Clone)]
@@ -234,6 +249,18 @@ pub fn __nm_zero() -> Self { Tstd_ui_Menu { f0: Tstd_ui_Label { f0: 0u8, f1: Arc
 }
 
 #[derive(Clone)]
+pub struct Tstd_ui_Mask {
+pub f0: u32,
+pub f1: u32,
+pub f2: Arc<Vec<u8>>,
+}
+
+impl Tstd_ui_Mask {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Mask { f0: 0u32, f1: 0u32, f2: Arc::new(Vec::new()) } }
+}
+
+#[derive(Clone)]
 pub enum __nm_Tstd_ui_Node {
 C0(Tstd_ui_Rect, Tstd_ui_Color),
 C1(Tstd_ui_Rect, f64, Tstd_ui_Color),
@@ -245,6 +272,8 @@ C6(u32, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64),
 C7(u32, Tstd_ui_Rect, Tstd_ui_Label, u32, u32, Arc<Vec<u32>>),
 C8(Tstd_ui_Rect, Arc<Vec<Tstd_ui_Node>>),
 C9(Tstd_ui_Rect, Arc<Vec<Tstd_ui_Menu>>),
+C10(Tstd_ui_Rect, Tstd_ui_Mask, Tstd_ui_Color),
+C11(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Mask, u8, u8),
 }
 #[derive(Clone)]
 pub struct Tstd_ui_Node { pub v: Arc<__nm_Tstd_ui_Node> }
@@ -264,7 +293,7 @@ pub f3: Arc<str>,
 
 impl Tstd_ui_Frame {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Frame { f0: Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Arc::new(Vec::new()), f3: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Frame { f0: Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64, f29: Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 } }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Arc::new(Vec::new()), f3: Arc::<str>::from("") } }
 }
 
 pub fn nm_export_view(mut a0: Tui_demo_State, mut a1: i32, mut a2: i32) -> Tstd_ui_Frame {
@@ -584,24 +613,46 @@ let mut t_312: Tstd_ui_Text = Tstd_ui_Text::__nm_zero();
 let mut t_313: Tstd_ui_Align = Tstd_ui_Align::__nm_zero();
 let mut t_314: Tstd_ui_Align = Tstd_ui_Align::__nm_zero();
 let mut t_315: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
-let mut x_316: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
-let mut t_318: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
-let mut t_319: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
-let mut t_320: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
-let mut t_321: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
-let mut t_322: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
-let mut t_323: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
-let mut t_324: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
-let mut t_325: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
-let mut t_326: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
-let mut t_327: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
-let mut t_328: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
-let mut x_329: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
-let mut t_331: Tstd_ui_Style = Tstd_ui_Style::__nm_zero();
-let mut t_332: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_333: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_334: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_335: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_316: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_317: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>);
+let mut t_318: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>);
+let mut t_319: Arc<dyn Fn(i32) -> Tstd_ui_Rect> = (Arc::new(|_p0: i32| -> Tstd_ui_Rect { __nm_trap() }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>);
+let mut t_320: Tstd_ui_Rect = Tstd_ui_Rect::__nm_zero();
+let mut t_322: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_323: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_324: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_325: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_326: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_327: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
+let mut t_328: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_329: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>);
+let mut t_330: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>);
+let mut t_331: Arc<dyn Fn(i32) -> Tstd_ui_Rect> = (Arc::new(|_p0: i32| -> Tstd_ui_Rect { __nm_trap() }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>);
+let mut t_332: Tstd_ui_Rect = Tstd_ui_Rect::__nm_zero();
+let mut t_333: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_334: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_335: Big = Big::default();
+let mut t_336: Big = Big::default();
+let mut t_337: u8 = 0u8;
+let mut t_338: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
+let mut x_339: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_341: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
+let mut t_342: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
+let mut t_343: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
+let mut t_344: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_345: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
+let mut t_346: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
+let mut t_347: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
+let mut t_348: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_349: Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>);
+let mut t_350: Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> = (Arc::new(|_p0: Arc<str>| -> Tstd_ui_Node { __nm_trap() }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>);
+let mut t_351: Tstd_ui_Node = Tstd_ui_Node::__nm_zero();
+let mut x_352: Arc<Vec<Tstd_ui_Node>> = Arc::new(Vec::new());
+let mut t_354: Tstd_ui_Style = Tstd_ui_Style::__nm_zero();
+let mut t_355: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_356: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_357: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_358: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 t_10 = Arc::new(Vec::<Tstd_ui_Node>::new());
 t_12 = k_ui_demo_rc_11((0u32 as i32));
 t_13 = (&*(t_12.clone()))((0u32 as i32));
@@ -900,141 +951,163 @@ t_312 = Tstd_ui_Text { f0: t_306.clone(), f1: f64::from_bits(4622945017495814144
 t_313 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_314 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_315 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_303.clone(), t_312.clone(), t_313.clone(), t_314.clone())) };
-x_316 = { let mut __t = t_298.clone(); let __v = t_315.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_318 = k_ui_demo_btn_317(6u32);
+t_316 = { let mut __t = t_298.clone(); let __v = t_315.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_317 = k_ui_demo_rc_11((500u32 as i32));
+t_318 = (&*(t_317.clone()))((120u32 as i32));
 t_319 = (&*(t_318.clone()))((16u32 as i32));
-t_320 = (&*(t_319.clone()))(Arc::<str>::from("Open URL"));
-t_321 = { let mut __t = x_316.clone(); let __v = t_320.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_322 = k_ui_demo_btn_317(7u32);
-t_323 = (&*(t_322.clone()))((176u32 as i32));
-t_324 = (&*(t_323.clone()))(Arc::<str>::from("Pick file"));
-t_325 = { let mut __t = t_321.clone(); let __v = t_324.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_326 = k_ui_demo_btn_317(8u32);
-t_327 = (&*(t_326.clone()))((336u32 as i32));
-t_328 = (&*(t_327.clone()))(Arc::<str>::from("Write file"));
-x_329 = { let mut __t = t_325.clone(); let __v = t_328.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_331 = k_ui_demo_styl_330();
-t_332 = k_ui_demo_col_17(26u8);
-t_333 = (&*(t_332.clone()))(29u8);
-t_334 = (&*(t_333.clone()))(36u8);
-t_335 = (&*(t_334.clone()))(255u8);
-return Tstd_ui_Frame { f0: t_331.clone(), f1: t_335.clone(), f2: x_329.clone(), f3: Arc::<str>::from("Noema UI demo") };
+t_320 = (&*(t_319.clone()))((16u32 as i32));
+t_322 = k_ui_demo_mask_321();
+t_323 = k_ui_demo_col_17(255u8);
+t_324 = (&*(t_323.clone()))(200u8);
+t_325 = (&*(t_324.clone()))(90u8);
+t_326 = (&*(t_325.clone()))(255u8);
+t_327 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C10(t_320.clone(), t_322.clone(), t_326.clone())) };
+t_328 = { let mut __t = t_316.clone(); let __v = t_327.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_329 = k_ui_demo_rc_11((500u32 as i32));
+t_330 = (&*(t_329.clone()))((150u32 as i32));
+t_331 = (&*(t_330.clone()))((24u32 as i32));
+t_332 = (&*(t_331.clone()))((24u32 as i32));
+t_333 = k_ui_demo_labe_88(Arc::<str>::from("Icon button"));
+t_334 = k_ui_demo_mask_321();
+t_335 = __nm_blit(&*(Arc::<str>::from("1")));
+t_336 = cp_9.f0.clone();
+t_337 = __nm_blt(t_335.clone(), t_336.clone());
+t_338 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C11(9u32, t_332.clone(), t_333.clone(), t_334.clone(), 1u8, t_337)) };
+x_339 = { let mut __t = t_328.clone(); let __v = t_338.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_341 = k_ui_demo_btn_340(6u32);
+t_342 = (&*(t_341.clone()))((16u32 as i32));
+t_343 = (&*(t_342.clone()))(Arc::<str>::from("Open URL"));
+t_344 = { let mut __t = x_339.clone(); let __v = t_343.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_345 = k_ui_demo_btn_340(7u32);
+t_346 = (&*(t_345.clone()))((176u32 as i32));
+t_347 = (&*(t_346.clone()))(Arc::<str>::from("Pick file"));
+t_348 = { let mut __t = t_344.clone(); let __v = t_347.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_349 = k_ui_demo_btn_340(8u32);
+t_350 = (&*(t_349.clone()))((336u32 as i32));
+t_351 = (&*(t_350.clone()))(Arc::<str>::from("Write file"));
+x_352 = { let mut __t = t_348.clone(); let __v = t_351.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_354 = k_ui_demo_styl_353();
+t_355 = k_ui_demo_col_17(26u8);
+t_356 = (&*(t_355.clone()))(29u8);
+t_357 = (&*(t_356.clone()))(36u8);
+t_358 = (&*(t_357.clone()))(255u8);
+return Tstd_ui_Frame { f0: t_354.clone(), f1: t_358.clone(), f2: x_352.clone(), f3: Arc::<str>::from("Noema UI demo") };
 }
 
-pub fn lam_7(mut cp_336: Tui_demo_State, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> {
-return { let __c0 = cp_336.clone(); let __c1 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Frame { lam_8(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Frame>) };
+pub fn lam_7(mut cp_359: Tui_demo_State, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> {
+return { let __c0 = cp_359.clone(); let __c1 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Frame { lam_8(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Frame>) };
 }
 
 pub fn k_ui_demo_view_1(mut a0: Tui_demo_State) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>> {
 return { let __c0 = a0.clone(); (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> { lam_7(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>>) };
 }
 
-pub fn lam_339(mut cp_340: i32, mut cp_341: i32, mut cp_342: i32, mut a0: i32) -> Tstd_ui_Rect {
-return Tstd_ui_Rect { f0: cp_340, f1: cp_341, f2: cp_342, f3: a0 };
+pub fn lam_362(mut cp_363: i32, mut cp_364: i32, mut cp_365: i32, mut a0: i32) -> Tstd_ui_Rect {
+return Tstd_ui_Rect { f0: cp_363, f1: cp_364, f2: cp_365, f3: a0 };
 }
 
-pub fn lam_338(mut cp_343: i32, mut cp_344: i32, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> {
-return { let __c0 = cp_343; let __c1 = cp_344; let __c2 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Rect { lam_339(__c0.clone(), __c1.clone(), __c2.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>) };
+pub fn lam_361(mut cp_366: i32, mut cp_367: i32, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> {
+return { let __c0 = cp_366; let __c1 = cp_367; let __c2 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Rect { lam_362(__c0.clone(), __c1.clone(), __c2.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>) };
 }
 
-pub fn lam_337(mut cp_345: i32, mut a0: i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> {
-return { let __c0 = cp_345; let __c1 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { lam_338(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>) };
+pub fn lam_360(mut cp_368: i32, mut a0: i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> {
+return { let __c0 = cp_368; let __c1 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { lam_361(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>) };
 }
 
 pub fn k_ui_demo_rc_11(mut a0: i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>> {
-return { let __c0 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { lam_337(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>) };
+return { let __c0 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { lam_360(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>) };
 }
 
-pub fn lam_348(mut cp_349: u8, mut cp_350: u8, mut cp_351: u8, mut a0: u8) -> Tstd_ui_Color {
-return Tstd_ui_Color { f0: cp_349, f1: cp_350, f2: cp_351, f3: a0 };
+pub fn lam_371(mut cp_372: u8, mut cp_373: u8, mut cp_374: u8, mut a0: u8) -> Tstd_ui_Color {
+return Tstd_ui_Color { f0: cp_372, f1: cp_373, f2: cp_374, f3: a0 };
 }
 
-pub fn lam_347(mut cp_352: u8, mut cp_353: u8, mut a0: u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color> {
-return { let __c0 = cp_352; let __c1 = cp_353; let __c2 = a0; (Arc::new(move |_a0: u8| -> Tstd_ui_Color { lam_348(__c0.clone(), __c1.clone(), __c2.clone(), _a0) }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>) };
+pub fn lam_370(mut cp_375: u8, mut cp_376: u8, mut a0: u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color> {
+return { let __c0 = cp_375; let __c1 = cp_376; let __c2 = a0; (Arc::new(move |_a0: u8| -> Tstd_ui_Color { lam_371(__c0.clone(), __c1.clone(), __c2.clone(), _a0) }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>) };
 }
 
-pub fn lam_346(mut cp_354: u8, mut a0: u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> {
-return { let __c0 = cp_354; let __c1 = a0; (Arc::new(move |_a0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { lam_347(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>) };
+pub fn lam_369(mut cp_377: u8, mut a0: u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> {
+return { let __c0 = cp_377; let __c1 = a0; (Arc::new(move |_a0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { lam_370(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>) };
 }
 
 pub fn k_ui_demo_col_17(mut a0: u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> {
-return { let __c0 = a0; (Arc::new(move |_a0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { lam_346(__c0.clone(), _a0) }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>) };
+return { let __c0 = a0; (Arc::new(move |_a0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { lam_369(__c0.clone(), _a0) }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>) };
 }
 
 pub fn k_ui_demo_menu_28() -> Arc<Vec<Tstd_ui_Menu>> {
-let mut t_355: Arc<Vec<Tstd_ui_Menu>> = Arc::new(Vec::new());
-let mut t_356: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_357: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_358: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_359: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_360: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_361: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_362: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_363: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_364: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_365: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_366: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_367: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_368: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_369: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_370: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_371: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_372: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_373: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_374: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_375: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_376: Tstd_ui_Menu = Tstd_ui_Menu::__nm_zero();
-let mut t_377: Arc<Vec<Tstd_ui_Menu>> = Arc::new(Vec::new());
-let mut t_378: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_379: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_380: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_381: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
-let mut t_382: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_383: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_384: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_378: Arc<Vec<Tstd_ui_Menu>> = Arc::new(Vec::new());
+let mut t_379: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_380: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_381: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_382: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_383: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_384: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
 let mut t_385: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
-let mut t_386: Tstd_ui_Menu = Tstd_ui_Menu::__nm_zero();
-t_355 = Arc::new(Vec::<Tstd_ui_Menu>::new());
-t_356 = k_ui_demo_labe_88(Arc::<str>::from("File"));
-t_357 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
-t_358 = k_ui_demo_labe_88(Arc::<str>::from("Count"));
-t_359 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(10u32, t_358.clone(), Arc::<str>::from("Ctrl+K"), 1u8, 0u8)) };
-t_360 = { let mut __t = t_357.clone(); let __v = t_359.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_361 = k_ui_demo_labe_88(Arc::<str>::from("Recent"));
-t_362 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
-t_363 = k_ui_demo_labe_88(Arc::<str>::from("First"));
-t_364 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(11u32, t_363.clone(), Arc::<str>::from(""), 1u8, 1u8)) };
-t_365 = { let mut __t = t_362.clone(); let __v = t_364.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_366 = k_ui_demo_labe_88(Arc::<str>::from("Second (disabled)"));
-t_367 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(12u32, t_366.clone(), Arc::<str>::from(""), 0u8, 0u8)) };
-t_368 = { let mut __t = t_365.clone(); let __v = t_367.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_369 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C2(t_361.clone(), t_368.clone())) };
-t_370 = { let mut __t = t_360.clone(); let __v = t_369.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_371 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C1) };
-t_372 = { let mut __t = t_370.clone(); let __v = t_371.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_373 = k_ui_demo_labe_88(Arc::<str>::from("Quit"));
-t_374 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(13u32, t_373.clone(), Arc::<str>::from("Ctrl+Q"), 1u8, 0u8)) };
-t_375 = { let mut __t = t_372.clone(); let __v = t_374.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_376 = Tstd_ui_Menu { f0: t_356.clone(), f1: t_375.clone() };
-t_377 = { let mut __t = t_355.clone(); let __v = t_376.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_378 = k_ui_demo_labe_88(Arc::<str>::from("View"));
-t_379 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
-t_380 = k_ui_demo_labe_88(Arc::<str>::from("Zoom in"));
-t_381 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(20u32, t_380.clone(), Arc::<str>::from("Ctrl++"), 1u8, 0u8)) };
-t_382 = { let mut __t = t_379.clone(); let __v = t_381.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_383 = k_ui_demo_labe_88(Arc::<str>::from("Zoom out"));
-t_384 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(21u32, t_383.clone(), Arc::<str>::from("Ctrl+-"), 1u8, 0u8)) };
-t_385 = { let mut __t = t_382.clone(); let __v = t_384.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_386 = Tstd_ui_Menu { f0: t_378.clone(), f1: t_385.clone() };
-return { let mut __t = t_377.clone(); let __v = t_386.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+let mut t_386: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_387: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_388: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_389: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_390: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_391: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_392: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_393: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_394: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_395: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_396: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_397: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_398: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_399: Tstd_ui_Menu = Tstd_ui_Menu::__nm_zero();
+let mut t_400: Arc<Vec<Tstd_ui_Menu>> = Arc::new(Vec::new());
+let mut t_401: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_402: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_403: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_404: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_405: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_406: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_407: Tstd_ui_MenuItem = Tstd_ui_MenuItem::__nm_zero();
+let mut t_408: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
+let mut t_409: Tstd_ui_Menu = Tstd_ui_Menu::__nm_zero();
+t_378 = Arc::new(Vec::<Tstd_ui_Menu>::new());
+t_379 = k_ui_demo_labe_88(Arc::<str>::from("File"));
+t_380 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
+t_381 = k_ui_demo_labe_88(Arc::<str>::from("Count"));
+t_382 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(10u32, t_381.clone(), Arc::<str>::from("Ctrl+K"), 1u8, 0u8)) };
+t_383 = { let mut __t = t_380.clone(); let __v = t_382.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_384 = k_ui_demo_labe_88(Arc::<str>::from("Recent"));
+t_385 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
+t_386 = k_ui_demo_labe_88(Arc::<str>::from("First"));
+t_387 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(11u32, t_386.clone(), Arc::<str>::from(""), 1u8, 1u8)) };
+t_388 = { let mut __t = t_385.clone(); let __v = t_387.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_389 = k_ui_demo_labe_88(Arc::<str>::from("Second (disabled)"));
+t_390 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(12u32, t_389.clone(), Arc::<str>::from(""), 0u8, 0u8)) };
+t_391 = { let mut __t = t_388.clone(); let __v = t_390.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_392 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C2(t_384.clone(), t_391.clone())) };
+t_393 = { let mut __t = t_383.clone(); let __v = t_392.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_394 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C1) };
+t_395 = { let mut __t = t_393.clone(); let __v = t_394.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_396 = k_ui_demo_labe_88(Arc::<str>::from("Quit"));
+t_397 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(13u32, t_396.clone(), Arc::<str>::from("Ctrl+Q"), 1u8, 0u8)) };
+t_398 = { let mut __t = t_395.clone(); let __v = t_397.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_399 = Tstd_ui_Menu { f0: t_379.clone(), f1: t_398.clone() };
+t_400 = { let mut __t = t_378.clone(); let __v = t_399.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_401 = k_ui_demo_labe_88(Arc::<str>::from("View"));
+t_402 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
+t_403 = k_ui_demo_labe_88(Arc::<str>::from("Zoom in"));
+t_404 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(20u32, t_403.clone(), Arc::<str>::from("Ctrl++"), 1u8, 0u8)) };
+t_405 = { let mut __t = t_402.clone(); let __v = t_404.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_406 = k_ui_demo_labe_88(Arc::<str>::from("Zoom out"));
+t_407 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(21u32, t_406.clone(), Arc::<str>::from("Ctrl+-"), 1u8, 0u8)) };
+t_408 = { let mut __t = t_405.clone(); let __v = t_407.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_409 = Tstd_ui_Menu { f0: t_401.clone(), f1: t_408.clone() };
+return { let mut __t = t_400.clone(); let __v = t_409.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 }
 
-pub fn lam_387(mut cp_388: Arc<str>, mut a0: Arc<str>) -> Arc<str> {
-return __nm_cat(&*(cp_388.clone()), &*(a0.clone()));
+pub fn lam_410(mut cp_411: Arc<str>, mut a0: Arc<str>) -> Arc<str> {
+return __nm_cat(&*(cp_411.clone()), &*(a0.clone()));
 }
 
 pub fn k_ui_demo_cat_50(mut a0: Arc<str>) -> Arc<dyn Fn(Arc<str>) -> Arc<str>> {
-return { let __c0 = a0.clone(); (Arc::new(move |_a0: Arc<str>| -> Arc<str> { lam_387(__c0.clone(), _a0) }) as Arc<dyn Fn(Arc<str>) -> Arc<str>>) };
+return { let __c0 = a0.clone(); (Arc::new(move |_a0: Arc<str>| -> Arc<str> { lam_410(__c0.clone(), _a0) }) as Arc<dyn Fn(Arc<str>) -> Arc<str>>) };
 }
 
 pub fn k_ui_demo_num__52(mut a0: Big) -> Arc<str> {
@@ -1042,140 +1115,138 @@ return __nm_bdec(a0.clone());
 }
 
 pub fn k_ui_demo_labe_88(mut a0: Arc<str>) -> Tstd_ui_Label {
-let mut t_389: Big = Big::default();
-let mut t_390: Big = Big::default();
-let mut t_391: u8 = 0u8;
-let mut t_392: Big = Big::default();
-let mut t_393: Big = Big::default();
-let mut t_394: Big = Big::default();
-let mut t_395: Big = Big::default();
-let mut t_396: Big = Big::default();
-let mut t_397: u64 = 0u64;
-let mut t_398: Arc<str> = Arc::<str>::from("");
-t_389 = __nm_blit(&*(Arc::<str>::from("0")));
-t_390 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-if (((__nm_blt(t_389.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_ble(t_390.clone(), t_389.clone())))) != 0 {
+let mut t_412: Big = Big::default();
+let mut t_413: Big = Big::default();
+let mut t_414: u8 = 0u8;
+let mut t_415: Big = Big::default();
+let mut t_416: Big = Big::default();
+let mut t_417: Big = Big::default();
+let mut t_418: Big = Big::default();
+let mut t_419: Big = Big::default();
+let mut t_420: u64 = 0u64;
+let mut t_421: Arc<str> = Arc::<str>::from("");
+t_412 = __nm_blit(&*(Arc::<str>::from("0")));
+t_413 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
+if (((__nm_blt(t_412.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_ble(t_413.clone(), t_412.clone())))) != 0 {
 __nm_fail(&*(Arc::<str>::from("str.byteAt: index out of range")));
 } else {
 }
-t_391 = __nm_sbat(&*(a0.clone()), ((__nm_btos(t_389.clone())) as u64));
-t_392 = __nm_blit(&*(Arc::<str>::from("1")));
-t_393 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-t_394 = __nm_blit(&*(Arc::<str>::from("1")));
-t_395 = __nm_bsub(t_393.clone(), t_394.clone());
-t_396 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-if (((__nm_blt(t_392.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_395.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_396.clone(), t_392.clone())) | (__nm_blt(__nm_bsub(t_396.clone(), t_392.clone()), t_395.clone())))))))) != 0 {
+t_414 = __nm_sbat(&*(a0.clone()), ((__nm_btos(t_412.clone())) as u64));
+t_415 = __nm_blit(&*(Arc::<str>::from("1")));
+t_416 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
+t_417 = __nm_blit(&*(Arc::<str>::from("1")));
+t_418 = __nm_bsub(t_416.clone(), t_417.clone());
+t_419 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
+if (((__nm_blt(t_415.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_418.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_419.clone(), t_415.clone())) | (__nm_blt(__nm_bsub(t_419.clone(), t_415.clone()), t_418.clone())))))))) != 0 {
 __nm_fail(&*(Arc::<str>::from("str.slice: range out of bounds")));
 } else {
 }
-t_397 = (((__nm_btos(t_392.clone())) as u64)).wrapping_add(((__nm_btos(t_395.clone())) as u64));
-if ((((((__nm_sbound(&*(a0.clone()), ((__nm_btos(t_392.clone())) as u64))) == (0u8)) as u8)) | ((((__nm_sbound(&*(a0.clone()), t_397)) == (0u8)) as u8)))) != 0 {
+t_420 = (((__nm_btos(t_415.clone())) as u64)).wrapping_add(((__nm_btos(t_418.clone())) as u64));
+if ((((((__nm_sbound(&*(a0.clone()), ((__nm_btos(t_415.clone())) as u64))) == (0u8)) as u8)) | ((((__nm_sbound(&*(a0.clone()), t_420)) == (0u8)) as u8)))) != 0 {
 __nm_fail(&*(Arc::<str>::from("str.slice: not on character boundaries")));
 } else {
 }
-t_398 = __nm_sslice(&*(a0.clone()), ((__nm_btos(t_392.clone())) as u64), ((__nm_btos(t_395.clone())) as u64));
-return Tstd_ui_Label { f0: t_391, f1: t_398.clone() };
+t_421 = __nm_sslice(&*(a0.clone()), ((__nm_btos(t_415.clone())) as u64), ((__nm_btos(t_418.clone())) as u64));
+return Tstd_ui_Label { f0: t_414, f1: t_421.clone() };
 }
 
-pub fn lam_399(mut cp_400: Big, mut a0: u32) -> u32 {
-let mut t_401: Big = Big::default();
-let mut t_402: Big = Big::default();
-let mut t_403: u32 = 0u32;
-let mut t_404: u32 = 0u32;
-t_401 = __nm_blit(&*(Arc::<str>::from("8")));
-if (__nm_beq(t_401.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) != 0 {
+pub fn lam_422(mut cp_423: Big, mut a0: u32) -> u32 {
+let mut t_424: Big = Big::default();
+let mut t_425: Big = Big::default();
+let mut t_426: u32 = 0u32;
+let mut t_427: u32 = 0u32;
+t_424 = __nm_blit(&*(Arc::<str>::from("8")));
+if (__nm_beq(t_424.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) != 0 {
 __nm_fail(&*(Arc::<str>::from("division by zero")));
 } else {
 }
-t_402 = __nm_bemod(cp_400.clone(), t_401.clone());
-if (((__nm_blt(t_402.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_blt(__nm_blit(&*(Arc::<str>::from("4294967295"))), t_402.clone())))) != 0 {
+t_425 = __nm_bemod(cp_423.clone(), t_424.clone());
+if (((__nm_blt(t_425.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_blt(__nm_blit(&*(Arc::<str>::from("4294967295"))), t_425.clone())))) != 0 {
 __nm_fail(&*(Arc::<str>::from("u32 out of range")));
 } else {
 }
-t_403 = ((__nm_btos(t_402.clone())) as u32);
-t_404 = (t_403).wrapping_mul(32u32);
-return (a0).wrapping_add(t_404);
+t_426 = ((__nm_btos(t_425.clone())) as u32);
+t_427 = (t_426).wrapping_mul(32u32);
+return (a0).wrapping_add(t_427);
 }
 
 pub fn k_ui_demo_pixe_136(mut a0: Big) -> Arc<dyn Fn(u32) -> u32> {
-return { let __c0 = a0.clone(); (Arc::new(move |_a0: u32| -> u32 { lam_399(__c0.clone(), _a0) }) as Arc<dyn Fn(u32) -> u32>) };
+return { let __c0 = a0.clone(); (Arc::new(move |_a0: u32| -> u32 { lam_422(__c0.clone(), _a0) }) as Arc<dyn Fn(u32) -> u32>) };
 }
 
-pub fn lam_406(mut cp_407: u32, mut cp_408: i32, mut a0: Arc<str>) -> Tstd_ui_Node {
-let mut t_409: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>);
-let mut t_410: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>);
-let mut t_411: Arc<dyn Fn(i32) -> Tstd_ui_Rect> = (Arc::new(|_p0: i32| -> Tstd_ui_Rect { __nm_trap() }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>);
-let mut t_412: Tstd_ui_Rect = Tstd_ui_Rect::__nm_zero();
-let mut t_413: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
-let mut t_414: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_415: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_416: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_417: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_418: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_419: Tstd_ui_Text = Tstd_ui_Text::__nm_zero();
-t_409 = k_ui_demo_rc_11(cp_408);
-t_410 = (&*(t_409.clone()))((372u32 as i32));
-t_411 = (&*(t_410.clone()))((150u32 as i32));
-t_412 = (&*(t_411.clone()))((34u32 as i32));
-t_413 = k_ui_demo_labe_88(a0.clone());
-t_414 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_415 = k_ui_demo_col_17(240u8);
-t_416 = (&*(t_415.clone()))(244u8);
-t_417 = (&*(t_416.clone()))(250u8);
-t_418 = (&*(t_417.clone()))(255u8);
-t_419 = Tstd_ui_Text { f0: a0.clone(), f1: f64::from_bits(4624633867356078080u64), f2: t_414.clone(), f3: t_418.clone() };
-return Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(cp_407, t_412.clone(), t_413.clone(), t_419.clone(), 1u8, 0u8)) };
+pub fn k_ui_demo_mask_321() -> Tstd_ui_Mask {
+let mut t_428: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_429: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_430: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_431: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_432: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_433: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_434: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_435: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_436: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_437: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_438: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_439: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_440: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_441: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_442: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_443: Arc<Vec<u8>> = Arc::new(Vec::new());
+let mut t_444: Arc<Vec<u8>> = Arc::new(Vec::new());
+t_428 = Arc::new(Vec::<u8>::new());
+t_429 = { let mut __t = t_428.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_430 = { let mut __t = t_429.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_431 = { let mut __t = t_430.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_432 = { let mut __t = t_431.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_433 = { let mut __t = t_432.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_434 = { let mut __t = t_433.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_435 = { let mut __t = t_434.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_436 = { let mut __t = t_435.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_437 = { let mut __t = t_436.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_438 = { let mut __t = t_437.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_439 = { let mut __t = t_438.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_440 = { let mut __t = t_439.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_441 = { let mut __t = t_440.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_442 = { let mut __t = t_441.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_443 = { let mut __t = t_442.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
+t_444 = { let mut __t = t_443.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push(__v); __t };
+return Tstd_ui_Mask { f0: 4u32, f1: 4u32, f2: t_444.clone() };
 }
 
-pub fn lam_405(mut cp_420: u32, mut a0: i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> {
-return { let __c0 = cp_420; let __c1 = a0; (Arc::new(move |_a0: Arc<str>| -> Tstd_ui_Node { lam_406(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>) };
+pub fn lam_446(mut cp_447: u32, mut cp_448: i32, mut a0: Arc<str>) -> Tstd_ui_Node {
+let mut t_449: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>>);
+let mut t_450: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Rect> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Rect>>);
+let mut t_451: Arc<dyn Fn(i32) -> Tstd_ui_Rect> = (Arc::new(|_p0: i32| -> Tstd_ui_Rect { __nm_trap() }) as Arc<dyn Fn(i32) -> Tstd_ui_Rect>);
+let mut t_452: Tstd_ui_Rect = Tstd_ui_Rect::__nm_zero();
+let mut t_453: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
+let mut t_454: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_455: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_456: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_457: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_458: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_459: Tstd_ui_Text = Tstd_ui_Text::__nm_zero();
+t_449 = k_ui_demo_rc_11(cp_448);
+t_450 = (&*(t_449.clone()))((372u32 as i32));
+t_451 = (&*(t_450.clone()))((150u32 as i32));
+t_452 = (&*(t_451.clone()))((34u32 as i32));
+t_453 = k_ui_demo_labe_88(a0.clone());
+t_454 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_455 = k_ui_demo_col_17(240u8);
+t_456 = (&*(t_455.clone()))(244u8);
+t_457 = (&*(t_456.clone()))(250u8);
+t_458 = (&*(t_457.clone()))(255u8);
+t_459 = Tstd_ui_Text { f0: a0.clone(), f1: f64::from_bits(4624633867356078080u64), f2: t_454.clone(), f3: t_458.clone() };
+return Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(cp_447, t_452.clone(), t_453.clone(), t_459.clone(), 1u8, 0u8)) };
 }
 
-pub fn k_ui_demo_btn_317(mut a0: u32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> {
-return { let __c0 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { lam_405(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>) };
+pub fn lam_445(mut cp_460: u32, mut a0: i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> {
+return { let __c0 = cp_460; let __c1 = a0; (Arc::new(move |_a0: Arc<str>| -> Tstd_ui_Node { lam_446(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>) };
 }
 
-pub fn k_ui_demo_styl_330() -> Tstd_ui_Style {
-let mut t_421: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_422: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_423: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_424: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_425: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_426: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_427: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_428: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_429: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_430: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_431: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_432: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_433: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_434: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_435: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_436: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_437: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_438: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_439: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_440: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_441: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_442: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_443: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_444: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_445: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_446: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_447: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_448: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_449: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_450: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_451: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_452: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_453: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_454: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_455: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_456: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_457: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_458: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_459: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_460: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+pub fn k_ui_demo_btn_340(mut a0: u32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> {
+return { let __c0 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node> { lam_445(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>>) };
+}
+
+pub fn k_ui_demo_styl_353() -> Tstd_ui_Style {
 let mut t_461: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
 let mut t_462: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_463: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
@@ -1184,47 +1255,47 @@ let mut t_465: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Col
 let mut t_466: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_467: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
 let mut t_468: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_469: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_470: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_471: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_472: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_473: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_474: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_475: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_476: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_477: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_478: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_479: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_480: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_481: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_482: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_483: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_484: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_485: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_486: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
-let mut t_487: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_488: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_489: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_490: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_491: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_492: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_493: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_494: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_495: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_496: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_497: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_498: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_499: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_500: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_501: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_502: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_503: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_504: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
-let mut t_505: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_506: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_507: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_508: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_509: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_469: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_470: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_471: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_472: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_473: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_474: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_475: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_476: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_477: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_478: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_479: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_480: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_481: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_482: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_483: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_484: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_485: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_486: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_487: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_488: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_489: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_490: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_491: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_492: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_493: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_494: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_495: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_496: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_497: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_498: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_499: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_500: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_501: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_502: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_503: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_504: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_505: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_506: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_507: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_508: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_509: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
 let mut t_510: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
 let mut t_511: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_512: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
@@ -1237,12 +1308,12 @@ let mut t_518: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Col
 let mut t_519: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_520: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
 let mut t_521: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_522: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
-let mut t_523: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_524: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_525: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_526: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_527: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_522: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_523: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_524: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_525: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_526: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
+let mut t_527: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
 let mut t_528: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
 let mut t_529: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_530: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
@@ -1255,12 +1326,12 @@ let mut t_536: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Col
 let mut t_537: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_538: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
 let mut t_539: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_540: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
-let mut t_541: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_542: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
-let mut t_543: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
-let mut t_544: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
-let mut t_545: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_540: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_541: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_542: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_543: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_544: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
+let mut t_545: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
 let mut t_546: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
 let mut t_547: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_548: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
@@ -1273,186 +1344,252 @@ let mut t_554: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Col
 let mut t_555: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
 let mut t_556: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
 let mut t_557: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
-let mut t_558: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
-let mut t_559: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
-let mut t_560: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_561: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_562: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_563: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_564: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_565: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_566: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_567: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_568: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_569: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_570: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_571: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_572: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_573: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_574: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_575: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-let mut t_576: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
-let mut t_577: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
-let mut t_578: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
-t_421 = k_ui_demo_col_17(26u8);
-t_422 = (&*(t_421.clone()))(29u8);
-t_423 = (&*(t_422.clone()))(36u8);
-t_424 = (&*(t_423.clone()))(255u8);
-t_425 = k_ui_demo_col_17(30u8);
-t_426 = (&*(t_425.clone()))(34u8);
-t_427 = (&*(t_426.clone()))(42u8);
-t_428 = (&*(t_427.clone()))(255u8);
-t_429 = k_ui_demo_col_17(70u8);
-t_430 = (&*(t_429.clone()))(78u8);
-t_431 = (&*(t_430.clone()))(92u8);
-t_432 = (&*(t_431.clone()))(255u8);
-t_433 = k_ui_demo_col_17(32u8);
-t_434 = (&*(t_433.clone()))(36u8);
-t_435 = (&*(t_434.clone()))(44u8);
-t_436 = (&*(t_435.clone()))(255u8);
-t_437 = k_ui_demo_col_17(18u8);
-t_438 = (&*(t_437.clone()))(20u8);
-t_439 = (&*(t_438.clone()))(26u8);
-t_440 = (&*(t_439.clone()))(255u8);
-t_441 = k_ui_demo_col_17(22u8);
-t_442 = (&*(t_441.clone()))(25u8);
-t_443 = (&*(t_442.clone()))(32u8);
-t_444 = (&*(t_443.clone()))(255u8);
-t_445 = k_ui_demo_col_17(255u8);
-t_446 = (&*(t_445.clone()))(190u8);
-t_447 = (&*(t_446.clone()))(80u8);
-t_448 = (&*(t_447.clone()))(255u8);
-t_449 = k_ui_demo_col_17(255u8);
-t_450 = (&*(t_449.clone()))(100u8);
-t_451 = (&*(t_450.clone()))(100u8);
-t_452 = (&*(t_451.clone()))(255u8);
-t_453 = k_ui_demo_col_17(110u8);
-t_454 = (&*(t_453.clone()))(170u8);
-t_455 = (&*(t_454.clone()))(255u8);
-t_456 = (&*(t_455.clone()))(255u8);
-t_457 = k_ui_demo_col_17(140u8);
-t_458 = (&*(t_457.clone()))(148u8);
-t_459 = (&*(t_458.clone()))(162u8);
-t_460 = (&*(t_459.clone()))(255u8);
-t_461 = k_ui_demo_col_17(50u8);
-t_462 = (&*(t_461.clone()))(100u8);
-t_463 = (&*(t_462.clone()))(180u8);
-t_464 = (&*(t_463.clone()))(160u8);
-t_465 = k_ui_demo_col_17(120u8);
-t_466 = (&*(t_465.clone()))(170u8);
-t_467 = (&*(t_466.clone()))(255u8);
+let mut t_558: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_559: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_560: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_561: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_562: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
+let mut t_563: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
+let mut t_564: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_565: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_566: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_567: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_568: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_569: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_570: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_571: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_572: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_573: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_574: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_575: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_576: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_577: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_578: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_579: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_580: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
+let mut t_581: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
+let mut t_582: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_583: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_584: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_585: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_586: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_587: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_588: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_589: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_590: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_591: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_592: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_593: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_594: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_595: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_596: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_597: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_598: Tstd_ui_WidgetVisuals = Tstd_ui_WidgetVisuals::__nm_zero();
+let mut t_599: Arc<Vec<Tstd_ui_WidgetVisuals>> = Arc::new(Vec::new());
+let mut t_600: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_601: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_602: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_603: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_604: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_605: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_606: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_607: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_608: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_609: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_610: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_611: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_612: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_613: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_614: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_615: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_616: Tstd_ui_Font = Tstd_ui_Font::__nm_zero();
+let mut t_617: Tstd_ui_TextStyle = Tstd_ui_TextStyle::__nm_zero();
+let mut t_618: Arc<Vec<Tstd_ui_TextStyle>> = Arc::new(Vec::new());
+let mut t_619: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_620: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_621: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_622: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_623: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_624: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_625: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_626: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_627: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>>);
+let mut t_628: Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>> = (Arc::new(|_p0: u8| -> Arc<dyn Fn(u8) -> Tstd_ui_Color> { __nm_trap() }) as Arc<dyn Fn(u8) -> Arc<dyn Fn(u8) -> Tstd_ui_Color>>);
+let mut t_629: Arc<dyn Fn(u8) -> Tstd_ui_Color> = (Arc::new(|_p0: u8| -> Tstd_ui_Color { __nm_trap() }) as Arc<dyn Fn(u8) -> Tstd_ui_Color>);
+let mut t_630: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_631: Tstd_ui_Pressed = Tstd_ui_Pressed::__nm_zero();
+t_461 = k_ui_demo_col_17(26u8);
+t_462 = (&*(t_461.clone()))(29u8);
+t_463 = (&*(t_462.clone()))(36u8);
+t_464 = (&*(t_463.clone()))(255u8);
+t_465 = k_ui_demo_col_17(30u8);
+t_466 = (&*(t_465.clone()))(34u8);
+t_467 = (&*(t_466.clone()))(42u8);
 t_468 = (&*(t_467.clone()))(255u8);
-t_469 = Arc::new(Vec::<Tstd_ui_WidgetVisuals>::new());
-t_470 = k_ui_demo_col_17(34u8);
-t_471 = (&*(t_470.clone()))(38u8);
-t_472 = (&*(t_471.clone()))(46u8);
-t_473 = (&*(t_472.clone()))(255u8);
-t_474 = k_ui_demo_col_17(34u8);
-t_475 = (&*(t_474.clone()))(38u8);
-t_476 = (&*(t_475.clone()))(46u8);
-t_477 = (&*(t_476.clone()))(255u8);
-t_478 = k_ui_demo_col_17(60u8);
-t_479 = (&*(t_478.clone()))(66u8);
-t_480 = (&*(t_479.clone()))(78u8);
-t_481 = (&*(t_480.clone()))(255u8);
-t_482 = k_ui_demo_col_17(190u8);
-t_483 = (&*(t_482.clone()))(196u8);
-t_484 = (&*(t_483.clone()))(208u8);
-t_485 = (&*(t_484.clone()))(255u8);
-t_486 = Tstd_ui_WidgetVisuals { f0: t_473.clone(), f1: t_477.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_481.clone(), f4: 2u8, f5: f64::from_bits(4607182418800017408u64), f6: t_485.clone(), f7: f64::from_bits(0u64) };
-t_487 = { let mut __t = t_469.clone(); let __v = t_486.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_488 = k_ui_demo_col_17(52u8);
-t_489 = (&*(t_488.clone()))(58u8);
-t_490 = (&*(t_489.clone()))(70u8);
-t_491 = (&*(t_490.clone()))(255u8);
-t_492 = k_ui_demo_col_17(48u8);
-t_493 = (&*(t_492.clone()))(54u8);
-t_494 = (&*(t_493.clone()))(66u8);
+t_469 = k_ui_demo_col_17(70u8);
+t_470 = (&*(t_469.clone()))(78u8);
+t_471 = (&*(t_470.clone()))(92u8);
+t_472 = (&*(t_471.clone()))(255u8);
+t_473 = k_ui_demo_col_17(32u8);
+t_474 = (&*(t_473.clone()))(36u8);
+t_475 = (&*(t_474.clone()))(44u8);
+t_476 = (&*(t_475.clone()))(255u8);
+t_477 = k_ui_demo_col_17(18u8);
+t_478 = (&*(t_477.clone()))(20u8);
+t_479 = (&*(t_478.clone()))(26u8);
+t_480 = (&*(t_479.clone()))(255u8);
+t_481 = k_ui_demo_col_17(22u8);
+t_482 = (&*(t_481.clone()))(25u8);
+t_483 = (&*(t_482.clone()))(32u8);
+t_484 = (&*(t_483.clone()))(255u8);
+t_485 = k_ui_demo_col_17(255u8);
+t_486 = (&*(t_485.clone()))(190u8);
+t_487 = (&*(t_486.clone()))(80u8);
+t_488 = (&*(t_487.clone()))(255u8);
+t_489 = k_ui_demo_col_17(255u8);
+t_490 = (&*(t_489.clone()))(100u8);
+t_491 = (&*(t_490.clone()))(100u8);
+t_492 = (&*(t_491.clone()))(255u8);
+t_493 = k_ui_demo_col_17(110u8);
+t_494 = (&*(t_493.clone()))(170u8);
 t_495 = (&*(t_494.clone()))(255u8);
-t_496 = k_ui_demo_col_17(70u8);
-t_497 = (&*(t_496.clone()))(78u8);
-t_498 = (&*(t_497.clone()))(92u8);
-t_499 = (&*(t_498.clone()))(255u8);
-t_500 = k_ui_demo_col_17(220u8);
-t_501 = (&*(t_500.clone()))(224u8);
-t_502 = (&*(t_501.clone()))(230u8);
-t_503 = (&*(t_502.clone()))(255u8);
-t_504 = Tstd_ui_WidgetVisuals { f0: t_491.clone(), f1: t_495.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_499.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_503.clone(), f7: f64::from_bits(0u64) };
-t_505 = { let mut __t = t_487.clone(); let __v = t_504.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_506 = k_ui_demo_col_17(66u8);
-t_507 = (&*(t_506.clone()))(76u8);
-t_508 = (&*(t_507.clone()))(96u8);
-t_509 = (&*(t_508.clone()))(255u8);
-t_510 = k_ui_demo_col_17(62u8);
-t_511 = (&*(t_510.clone()))(72u8);
-t_512 = (&*(t_511.clone()))(92u8);
+t_496 = (&*(t_495.clone()))(255u8);
+t_497 = k_ui_demo_col_17(140u8);
+t_498 = (&*(t_497.clone()))(148u8);
+t_499 = (&*(t_498.clone()))(162u8);
+t_500 = (&*(t_499.clone()))(255u8);
+t_501 = k_ui_demo_col_17(50u8);
+t_502 = (&*(t_501.clone()))(100u8);
+t_503 = (&*(t_502.clone()))(180u8);
+t_504 = (&*(t_503.clone()))(160u8);
+t_505 = k_ui_demo_col_17(120u8);
+t_506 = (&*(t_505.clone()))(170u8);
+t_507 = (&*(t_506.clone()))(255u8);
+t_508 = (&*(t_507.clone()))(255u8);
+t_509 = Arc::new(Vec::<Tstd_ui_WidgetVisuals>::new());
+t_510 = k_ui_demo_col_17(34u8);
+t_511 = (&*(t_510.clone()))(38u8);
+t_512 = (&*(t_511.clone()))(46u8);
 t_513 = (&*(t_512.clone()))(255u8);
-t_514 = k_ui_demo_col_17(110u8);
-t_515 = (&*(t_514.clone()))(150u8);
-t_516 = (&*(t_515.clone()))(220u8);
+t_514 = k_ui_demo_col_17(34u8);
+t_515 = (&*(t_514.clone()))(38u8);
+t_516 = (&*(t_515.clone()))(46u8);
 t_517 = (&*(t_516.clone()))(255u8);
-t_518 = k_ui_demo_col_17(255u8);
-t_519 = (&*(t_518.clone()))(255u8);
-t_520 = (&*(t_519.clone()))(255u8);
+t_518 = k_ui_demo_col_17(60u8);
+t_519 = (&*(t_518.clone()))(66u8);
+t_520 = (&*(t_519.clone()))(78u8);
 t_521 = (&*(t_520.clone()))(255u8);
-t_522 = Tstd_ui_WidgetVisuals { f0: t_509.clone(), f1: t_513.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_517.clone(), f4: 3u8, f5: f64::from_bits(4609434218613702656u64), f6: t_521.clone(), f7: f64::from_bits(4607182418800017408u64) };
-t_523 = { let mut __t = t_505.clone(); let __v = t_522.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_524 = k_ui_demo_col_17(40u8);
-t_525 = (&*(t_524.clone()))(84u8);
-t_526 = (&*(t_525.clone()))(150u8);
-t_527 = (&*(t_526.clone()))(255u8);
-t_528 = k_ui_demo_col_17(40u8);
-t_529 = (&*(t_528.clone()))(84u8);
-t_530 = (&*(t_529.clone()))(150u8);
+t_522 = k_ui_demo_col_17(190u8);
+t_523 = (&*(t_522.clone()))(196u8);
+t_524 = (&*(t_523.clone()))(208u8);
+t_525 = (&*(t_524.clone()))(255u8);
+t_526 = Tstd_ui_WidgetVisuals { f0: t_513.clone(), f1: t_517.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_521.clone(), f4: 2u8, f5: f64::from_bits(4607182418800017408u64), f6: t_525.clone(), f7: f64::from_bits(0u64) };
+t_527 = { let mut __t = t_509.clone(); let __v = t_526.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_528 = k_ui_demo_col_17(52u8);
+t_529 = (&*(t_528.clone()))(58u8);
+t_530 = (&*(t_529.clone()))(70u8);
 t_531 = (&*(t_530.clone()))(255u8);
-t_532 = k_ui_demo_col_17(140u8);
-t_533 = (&*(t_532.clone()))(180u8);
-t_534 = (&*(t_533.clone()))(255u8);
+t_532 = k_ui_demo_col_17(48u8);
+t_533 = (&*(t_532.clone()))(54u8);
+t_534 = (&*(t_533.clone()))(66u8);
 t_535 = (&*(t_534.clone()))(255u8);
-t_536 = k_ui_demo_col_17(255u8);
-t_537 = (&*(t_536.clone()))(255u8);
-t_538 = (&*(t_537.clone()))(255u8);
+t_536 = k_ui_demo_col_17(70u8);
+t_537 = (&*(t_536.clone()))(78u8);
+t_538 = (&*(t_537.clone()))(92u8);
 t_539 = (&*(t_538.clone()))(255u8);
-t_540 = Tstd_ui_WidgetVisuals { f0: t_527.clone(), f1: t_531.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_535.clone(), f4: 3u8, f5: f64::from_bits(4611686018427387904u64), f6: t_539.clone(), f7: f64::from_bits(4607182418800017408u64) };
-t_541 = { let mut __t = t_523.clone(); let __v = t_540.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_542 = k_ui_demo_col_17(48u8);
-t_543 = (&*(t_542.clone()))(56u8);
-t_544 = (&*(t_543.clone()))(70u8);
-t_545 = (&*(t_544.clone()))(255u8);
-t_546 = k_ui_demo_col_17(48u8);
-t_547 = (&*(t_546.clone()))(56u8);
-t_548 = (&*(t_547.clone()))(70u8);
+t_540 = k_ui_demo_col_17(220u8);
+t_541 = (&*(t_540.clone()))(224u8);
+t_542 = (&*(t_541.clone()))(230u8);
+t_543 = (&*(t_542.clone()))(255u8);
+t_544 = Tstd_ui_WidgetVisuals { f0: t_531.clone(), f1: t_535.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_539.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_543.clone(), f7: f64::from_bits(0u64) };
+t_545 = { let mut __t = t_527.clone(); let __v = t_544.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_546 = k_ui_demo_col_17(66u8);
+t_547 = (&*(t_546.clone()))(76u8);
+t_548 = (&*(t_547.clone()))(96u8);
 t_549 = (&*(t_548.clone()))(255u8);
-t_550 = k_ui_demo_col_17(90u8);
-t_551 = (&*(t_550.clone()))(110u8);
-t_552 = (&*(t_551.clone()))(150u8);
+t_550 = k_ui_demo_col_17(62u8);
+t_551 = (&*(t_550.clone()))(72u8);
+t_552 = (&*(t_551.clone()))(92u8);
 t_553 = (&*(t_552.clone()))(255u8);
-t_554 = k_ui_demo_col_17(220u8);
-t_555 = (&*(t_554.clone()))(224u8);
-t_556 = (&*(t_555.clone()))(230u8);
+t_554 = k_ui_demo_col_17(110u8);
+t_555 = (&*(t_554.clone()))(150u8);
+t_556 = (&*(t_555.clone()))(220u8);
 t_557 = (&*(t_556.clone()))(255u8);
-t_558 = Tstd_ui_WidgetVisuals { f0: t_545.clone(), f1: t_549.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_553.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_557.clone(), f7: f64::from_bits(0u64) };
-t_559 = { let mut __t = t_541.clone(); let __v = t_558.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_560 = Arc::new(Vec::<Tstd_ui_TextStyle>::new());
-t_561 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_562 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Small"), f1: f64::from_bits(4622382067542392832u64), f2: t_561.clone() };
-t_563 = { let mut __t = t_560.clone(); let __v = t_562.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_564 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_565 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Body"), f1: f64::from_bits(4624633867356078080u64), f2: t_564.clone() };
-t_566 = { let mut __t = t_563.clone(); let __v = t_565.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_567 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C1) };
-t_568 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Monospace"), f1: f64::from_bits(4624070917402656768u64), f2: t_567.clone() };
-t_569 = { let mut __t = t_566.clone(); let __v = t_568.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_570 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_571 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Button"), f1: f64::from_bits(4624633867356078080u64), f2: t_570.clone() };
-t_572 = { let mut __t = t_569.clone(); let __v = t_571.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_573 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_574 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Heading"), f1: f64::from_bits(4627448617123184640u64), f2: t_573.clone() };
-t_575 = { let mut __t = t_572.clone(); let __v = t_574.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_576 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_577 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Caption"), f1: f64::from_bits(4622945017495814144u64), f2: t_576.clone() };
-t_578 = { let mut __t = t_575.clone(); let __v = t_577.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-return Tstd_ui_Style { f0: 1u8, f1: t_424.clone(), f2: t_428.clone(), f3: f64::from_bits(4607182418800017408u64), f4: t_432.clone(), f5: t_436.clone(), f6: t_440.clone(), f7: t_444.clone(), f8: t_448.clone(), f9: t_452.clone(), f10: t_456.clone(), f11: t_460.clone(), f12: t_464.clone(), f13: f64::from_bits(4607182418800017408u64), f14: t_468.clone(), f15: t_559.clone(), f16: f64::from_bits(4620693217682128896u64), f17: f64::from_bits(4618441417868443648u64), f18: f64::from_bits(4621819117588971520u64), f19: f64::from_bits(4617315517961601024u64), f20: f64::from_bits(4618441417868443648u64), f21: f64::from_bits(4621819117588971520u64), f22: f64::from_bits(4630826316843712512u64), f23: f64::from_bits(4627448617123184640u64), f24: f64::from_bits(4624070917402656768u64), f25: f64::from_bits(4616189618054758400u64), f26: f64::from_bits(4621819117588971520u64), f27: t_578.clone(), f28: f64::from_bits(4591870180066957722u64) };
+t_558 = k_ui_demo_col_17(255u8);
+t_559 = (&*(t_558.clone()))(255u8);
+t_560 = (&*(t_559.clone()))(255u8);
+t_561 = (&*(t_560.clone()))(255u8);
+t_562 = Tstd_ui_WidgetVisuals { f0: t_549.clone(), f1: t_553.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_557.clone(), f4: 3u8, f5: f64::from_bits(4609434218613702656u64), f6: t_561.clone(), f7: f64::from_bits(4607182418800017408u64) };
+t_563 = { let mut __t = t_545.clone(); let __v = t_562.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_564 = k_ui_demo_col_17(40u8);
+t_565 = (&*(t_564.clone()))(84u8);
+t_566 = (&*(t_565.clone()))(150u8);
+t_567 = (&*(t_566.clone()))(255u8);
+t_568 = k_ui_demo_col_17(40u8);
+t_569 = (&*(t_568.clone()))(84u8);
+t_570 = (&*(t_569.clone()))(150u8);
+t_571 = (&*(t_570.clone()))(255u8);
+t_572 = k_ui_demo_col_17(140u8);
+t_573 = (&*(t_572.clone()))(180u8);
+t_574 = (&*(t_573.clone()))(255u8);
+t_575 = (&*(t_574.clone()))(255u8);
+t_576 = k_ui_demo_col_17(255u8);
+t_577 = (&*(t_576.clone()))(255u8);
+t_578 = (&*(t_577.clone()))(255u8);
+t_579 = (&*(t_578.clone()))(255u8);
+t_580 = Tstd_ui_WidgetVisuals { f0: t_567.clone(), f1: t_571.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_575.clone(), f4: 3u8, f5: f64::from_bits(4611686018427387904u64), f6: t_579.clone(), f7: f64::from_bits(4607182418800017408u64) };
+t_581 = { let mut __t = t_563.clone(); let __v = t_580.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_582 = k_ui_demo_col_17(48u8);
+t_583 = (&*(t_582.clone()))(56u8);
+t_584 = (&*(t_583.clone()))(70u8);
+t_585 = (&*(t_584.clone()))(255u8);
+t_586 = k_ui_demo_col_17(48u8);
+t_587 = (&*(t_586.clone()))(56u8);
+t_588 = (&*(t_587.clone()))(70u8);
+t_589 = (&*(t_588.clone()))(255u8);
+t_590 = k_ui_demo_col_17(90u8);
+t_591 = (&*(t_590.clone()))(110u8);
+t_592 = (&*(t_591.clone()))(150u8);
+t_593 = (&*(t_592.clone()))(255u8);
+t_594 = k_ui_demo_col_17(220u8);
+t_595 = (&*(t_594.clone()))(224u8);
+t_596 = (&*(t_595.clone()))(230u8);
+t_597 = (&*(t_596.clone()))(255u8);
+t_598 = Tstd_ui_WidgetVisuals { f0: t_585.clone(), f1: t_589.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_593.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_597.clone(), f7: f64::from_bits(0u64) };
+t_599 = { let mut __t = t_581.clone(); let __v = t_598.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_600 = Arc::new(Vec::<Tstd_ui_TextStyle>::new());
+t_601 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_602 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Small"), f1: f64::from_bits(4622382067542392832u64), f2: t_601.clone() };
+t_603 = { let mut __t = t_600.clone(); let __v = t_602.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_604 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_605 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Body"), f1: f64::from_bits(4624633867356078080u64), f2: t_604.clone() };
+t_606 = { let mut __t = t_603.clone(); let __v = t_605.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_607 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C1) };
+t_608 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Monospace"), f1: f64::from_bits(4624070917402656768u64), f2: t_607.clone() };
+t_609 = { let mut __t = t_606.clone(); let __v = t_608.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_610 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_611 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Button"), f1: f64::from_bits(4624633867356078080u64), f2: t_610.clone() };
+t_612 = { let mut __t = t_609.clone(); let __v = t_611.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_613 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_614 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Heading"), f1: f64::from_bits(4627448617123184640u64), f2: t_613.clone() };
+t_615 = { let mut __t = t_612.clone(); let __v = t_614.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_616 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
+t_617 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Caption"), f1: f64::from_bits(4622945017495814144u64), f2: t_616.clone() };
+t_618 = { let mut __t = t_615.clone(); let __v = t_617.clone(); Arc::make_mut(&mut __t).push(__v); __t };
+t_619 = k_ui_demo_col_17(34u8);
+t_620 = (&*(t_619.clone()))(38u8);
+t_621 = (&*(t_620.clone()))(46u8);
+t_622 = (&*(t_621.clone()))(255u8);
+t_623 = k_ui_demo_col_17(18u8);
+t_624 = (&*(t_623.clone()))(20u8);
+t_625 = (&*(t_624.clone()))(26u8);
+t_626 = (&*(t_625.clone()))(255u8);
+t_627 = k_ui_demo_col_17(70u8);
+t_628 = (&*(t_627.clone()))(78u8);
+t_629 = (&*(t_628.clone()))(92u8);
+t_630 = (&*(t_629.clone()))(255u8);
+t_631 = Tstd_ui_Pressed { f0: t_622.clone(), f1: t_626.clone(), f2: t_630.clone(), f3: f64::from_bits(4607182418800017408u64), f4: (1u32 as i32) };
+return Tstd_ui_Style { f0: 1u8, f1: t_464.clone(), f2: t_468.clone(), f3: f64::from_bits(4607182418800017408u64), f4: t_472.clone(), f5: t_476.clone(), f6: t_480.clone(), f7: t_484.clone(), f8: t_488.clone(), f9: t_492.clone(), f10: t_496.clone(), f11: t_500.clone(), f12: t_504.clone(), f13: f64::from_bits(4607182418800017408u64), f14: t_508.clone(), f15: t_599.clone(), f16: f64::from_bits(4620693217682128896u64), f17: f64::from_bits(4618441417868443648u64), f18: f64::from_bits(4621819117588971520u64), f19: f64::from_bits(4617315517961601024u64), f20: f64::from_bits(4618441417868443648u64), f21: f64::from_bits(4621819117588971520u64), f22: f64::from_bits(4630826316843712512u64), f23: f64::from_bits(4627448617123184640u64), f24: f64::from_bits(4624070917402656768u64), f25: f64::from_bits(4616189618054758400u64), f26: f64::from_bits(4621819117588971520u64), f27: t_618.clone(), f28: f64::from_bits(4591870180066957722u64), f29: t_631.clone() };
 }
 
 

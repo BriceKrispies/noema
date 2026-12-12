@@ -44,9 +44,18 @@ impl<P: Program> Session<P> {
             match i {
                 Input::Screen(w, h) => self.screen = (*w, *h),
                 Input::Host(r) => self.host.feed_recorded(r.clone()),
+                Input::Started(e) => self.host.feed_started(*e),
                 Input::Move(x, y) | Input::Down(x, y) | Input::Up(x, y) => self.pointer = Some((*x, *y)),
                 _ => {}
             }
+        }
+        // `Started` comes first: before the frame is drawn and before any other event; a live run's entropy is the
+        // first input of the trace
+        let mut inputs = inputs;
+        if !self.host.started() {
+            self.host.ensure_started(now);
+            let drawn = self.host.take_log();
+            inputs.splice(0..0, drawn);
         }
         self.host.advance(now);
         let view = self.host.view(self.screen.0, self.screen.1)?;
@@ -92,11 +101,16 @@ impl<P: Program> Session<P> {
         Ok(())
     }
 
-    pub fn replay(&mut self, frames: &Frames) -> Result<(), ModelError> {
+    /// Replay a trace into this session.  A trace whose first input is not `started` is refused before any frame
+    /// runs: every run begins with the entropy it was given, so a trace without it cannot be reproduced.
+    pub fn replay(&mut self, frames: &Frames) -> Result<(), String> {
+        if !self.host.started() && !crate::trace::starts(frames) {
+            return Err("refused:replay.no-started: the trace's first input is not `started`".into());
+        }
         self.host.replaying = true;
         let r = frames.iter().try_for_each(|f| self.frame(f.clone()).map(|_| ()));
         self.host.replaying = false;
-        r
+        r.map_err(|e| e.to_string())
     }
 
     pub fn center(&self, id: u32) -> Option<(f32, f32)> {

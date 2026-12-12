@@ -3,6 +3,19 @@
 Status: proposal. This note changes `std.ui.Node` and `std.ui.Style`, which are public interfaces of the Noema standard
 library (`Noema/Lib/Stdlib/Ui.lean`). Nothing is implemented until the owner chooses.
 
+## Owner decisions (2026-12-12)
+
+- **A1** is adopted: `std.ui.Mask Mk(w, h, bits)` and the nodes `Icon(Rect, Mask, Color)` and
+  `IconButton(id, Rect, Label, Mask, enabled, selected)`, appended to `std.ui.Node`. The tint of an `IconButton` is the
+  text colour of the widget state it is drawn in. A malformed mask is refused as `refused:ui.mask`.
+- **B1** is adopted: `std.ui.Pressed Mk(fill, edge_dark, edge_light, edge_width, offset)`, appended to `std.ui.Style` as
+  `pressed`. The host draws it on a `Button` or `IconButton` while the primary pointer button is held on it.
+- **S1**, decided in the same change, is the run's entropy: `std.app.Event.Started(entropy: u64)`, appended. The host
+  delivers it exactly once, before any other event and before the first frame. The 64 bits come from the operating
+  system (the keys of a fresh `RandomState`). A trace records the value as its first input, `started N`, and a replay
+  delivers that value again. A replay of a trace whose first input is not `started` is refused as
+  `refused:replay.no-started`. `init` stays a value. A program that needs a writer identity takes it from this event.
+
 ## Why
 
 Two application needs are general, not specific to one application:
