@@ -462,3 +462,16 @@ file open were already allowed.
 - Span ids are 53-bit safe; a process with more than 255 threads that record spans shares the dead ring
   (counted as drops, `tid` 0).
 - Windows only. The file format is the same wherever it is written.
+
+## Host frame telemetry (WG-6834)
+
+The egui host (`runtime/noema-host-egui`) measures its own frames for long-session work, separately from the run
+journal: set `NOEMA_TELEMETRY=PATH` (and optionally `NOEMA_TELEMETRY_WINDOW=N`, default 120 frames) on `noema-app`
+(`record`, `replay` or `window`). Every N frames it appends one JSON line to PATH (`src/telemetry.rs` documents the
+fields): per-phase frame times as p50/p95/p99/max/mean in ms (`total`, `interval` between frame starts, `advance`,
+the program's `view`, `validate`, egui `draw`, `dispatch`, and `step` summed over the frame), window means of steps,
+frame nodes, canvas pixels and heap allocations per frame, and the size at the window's end of every structure the
+host keeps (`Host::sizes`, `Layout::sizes`, egui textures and memory entries, the headless session's trace) plus the
+live heap from the counting allocator `noema-app` installs. Nothing in it names an application. Off, the host pays
+a few `Instant::now` calls per frame. The binary's allocator counts in both cases (two relaxed atomic adds per
+allocation).
