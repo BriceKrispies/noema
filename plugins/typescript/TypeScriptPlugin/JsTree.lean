@@ -31,6 +31,10 @@ structure Tree where
   (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
   declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
   otherProgOf : Std.HashMap Nat String := {}
+  /-- The function declarations of a function body that capture variables of the functions around them and translate as
+  closures made where they are declared (`closureFnDecls`, WG-6752), by node; and their names' symbols. -/
+  closureFns : Std.HashSet Nat := {}
+  closureFnSyms : Std.HashSet Nat := {}
   /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
   origins : Std.HashMap Nat String := {}
   /-- The texts of the checker's object or primitive types (an object, an enum or a non-primitive flag, not a type
@@ -109,6 +113,79 @@ def resolveShorthands (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Ar
     | none => pure ()
   return out
 
+def fnLikeKindsT : List String :=
+  ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"]
+
+/-- The function declarations that translate as closures (WG-6752): a function declared as a statement of a function body
+that uses a variable (or parameter) of a function around it, or such a function declaration, is a closure over those
+bindings, made when its declaration statement runs. That is exact only when nothing can call it before: every reference
+to its name comes after the declaration in the source, and every binding it captures is declared before it, so the
+hoisting of the declaration (ECMA-262 FunctionDeclarationInstantiation) is not observable. A generator or an async
+function is not one. Returns the declarations by node and their names' symbols. -/
+def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) :
+    Std.HashSet Nat × Std.HashSet Nat := Id.run do
+  let node? (id : Nat) : Option NodeRec := ns[id - 1]?
+  let kidsOf (id : Nat) : List NodeRec := (kids[id - 1]?.getD #[]).toList.filterMap node?
+  -- the identifiers of each symbol, by start (for the use-before-declaration test)
+  let mut refs : Std.HashMap Nat (Array NodeRec) := {}
+  for n in ns do
+    if n.kind == "Identifier" && n.sym != 0 then refs := refs.insert n.sym ((refs.getD n.sym #[]).push n)
+  let inside (n : NodeRec) (f p : Nat) : Bool := f == n.file && n.start ≤ p && p < n.stop
+  -- the candidates: a non-generator, non-async declaration with a body, directly in the body block of a function
+  let mut cands : Array (NodeRec × Nat × Array NodeRec × Array NodeRec) := #[]
+  for n in ns do
+    if n.kind == "FunctionDeclaration" then
+      let ks := kidsOf n.id
+      let okShape := ks.any (·.kind == "Block") && !ks.any (fun k => k.kind == "AsyncKeyword" || k.kind == "AsteriskToken")
+      let inBody := match node? n.parent with
+        | some b => b.kind == "Block" && (node? b.parent).any (fun f => fnLikeKindsT.contains f.kind)
+        | none => false
+      let nameSym := match ks.find? (·.kind == "Identifier") with | some i => i.sym | none => 0
+      if okShape && inBody && nameSym != 0 then
+        -- the functions around it, and the identifiers below it
+        let mut fns : Array NodeRec := #[]
+        let mut cur := n.parent
+        for _ in [0:256] do
+          match node? cur with
+          | some x =>
+            if fnLikeKindsT.contains x.kind then fns := fns.push x
+            cur := x.parent
+          | none => break
+        let mut ids : Array NodeRec := #[]
+        let mut todo : Array Nat := #[n.id]
+        while true do
+          let some x := todo.back? | break
+          todo := todo.pop
+          for k in kidsOf x do
+            if k.kind == "Identifier" && k.sym != 0 then ids := ids.push k
+            todo := todo.push k.id
+        cands := cands.push (n, nameSym, fns, ids)
+  let mut out : Std.HashSet Nat := {}
+  let mut outSyms : Std.HashSet Nat := {}
+  for _ in [0:8] do
+    let mut changed := false
+    for (n, nameSym, fns, ids) in cands do
+      if out.contains n.id then continue
+      let mut caps := false
+      let mut ok := true
+      for d in ids do
+        match syms[d.sym - 1]? with
+        | some s =>
+          let isVar := s.flags &&& 3 != 0 || outSyms.contains d.sym
+          if s.declFile != 0 && isVar && !inside n s.declFile s.declPos && fns.any (fun f => inside f s.declFile s.declPos) then
+            caps := true
+            if !(s.declFile == n.file && s.declPos < n.start) then ok := false
+        | none => pure ()
+      let late := (refs.getD nameSym #[]).all fun r => r.file == n.file && (r.start > n.stop || inside n r.file r.start)
+      -- a reference inside its own body is a recursive call before the binding is made: not this case
+      let selfRef := (refs.getD nameSym #[]).any fun r => inside n r.file r.start && r.start != (kidsOf n.id |>.find? (·.kind == "Identifier") |>.map (·.start) |>.getD 0)
+      if caps && ok && late && !selfRef then
+        out := out.insert n.id
+        outSyms := outSyms.insert nameSym
+        changed := true
+    if !changed then break
+  return (out, outSyms)
+
 def Tree.ofDoc (d : Doc) : Tree :=
   let ns := d.nodes.toArray
   let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
@@ -130,8 +207,9 @@ def Tree.ofDoc (d : Doc) : Tree :=
   let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
     if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
   let ns := resolveShorthands ns kids d.syms.toArray
+  let (closureFns, closureFnSyms) := closureFnDecls ns kids d.syms.toArray
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, otherProgOf := otherProgOf, origins := origins, nonNullTexts := some nonNull }
+    targetOf := targetOf, otherProgOf := otherProgOf, closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
 type parameter). -/
