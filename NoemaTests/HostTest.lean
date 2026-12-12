@@ -143,8 +143,8 @@ def checks (write : Bool) : IO Nat := do
     "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
-       "Started(u64)"])
-    "std.app.Event lists the host's results with their types, then Started" (toString (tyShape "std.app.Event")))
+       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)"])
+    "std.app.Event lists the host's results with their types, then Started and the commits" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
       ["Icon", "IconButton", "GlyphIcon", "GlyphButton"])
     "std.ui.Node ends with Icon, IconButton, GlyphIcon and GlyphButton (owner decision A1, WG-6830)" (toString (tyShape "std.ui.Node")))
