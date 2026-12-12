@@ -263,6 +263,23 @@ def deriveCand (c : Ctx) (id : String) : List String :=
   | some (w, t) => [renderClause (.app {} "$derive" [mkOp {} "::" (idTerm c.home t) (.list {} [.atom {} w])])]
   | none => []
 
+/-- `entity $w :: [..].` for the note `w#entity` (WG-6797): verified like every candidate, together with every member it
+derives, so it is printed only when the stored members are exactly the derivation. -/
+def entityCand (c : Ctx) (id : String) (text : String) : List String :=
+  let word := String.ofList (id.toList.take (id.length - 7))
+  match parseNote text with
+  | some (n, rhs, _) =>
+    let tvs := tvLetters n
+    [renderClause (.app {} "$entity" [mkOp {} "::" (headT c.home word tvs) (niceTerm c.home tvs rhs)])]
+  | none => []
+
+/-- The objects a verified `entity` candidate must read back to: the note and every derived object, as stored. -/
+def entityExpect (c : Ctx) (present : Std.HashMap String SemObject) (id : String) : Option (List (ObjId × SemObject)) :=
+  let word := String.ofList (id.toList.take (id.length - 7))
+  match rederiveNote c.snap word with
+  | .ok objs => objs.mapM fun (i, _) => (present.get? i).map fun o => (i, o)
+  | .error _ => none
+
 /-- The Tier 0 clause: the candidate of last resort. -/
 def objectClause (id : ObjId) (o : SemObject) : String := Term.clauseInto (objectTerm id o) ""
 
@@ -286,10 +303,11 @@ def printFile (c : Ctx) (objs : List (ObjId × SemObject)) : String × Nat × Na
       | .defn d => deriveCand c id ++ defnCands c id d nm
       | .prop p => propCand c id p nm
       | .evidence e => evidenceCand c id e
-      | .note t txt => noteCand c id t txt
+      | .note t txt => if id.endsWith "#entity" then (if (entityExpect c present id).isSome then entityCand c id txt else []) else noteCand c id t txt
       | _ => []
     let expect := match o with
       | .type _ | .defn _ | .prop _ => (id, o) :: derived
+      | .note .. => if id.endsWith "#entity" then (entityExpect c present id).getD [(id, o)] else [(id, o)]
       | _ => [(id, o)]
     match cands.find? (fun s => c.verify s expect) with
     | some s =>
