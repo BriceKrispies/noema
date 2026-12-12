@@ -95,3 +95,25 @@ Not verified: the Sigstore provenance attestations the registry may offer. Their
 
 You can also delete the directory above by hand. The next ingest that needs a removed version fetches and verifies
 it again.
+
+## The programs of a repository (WG-6725, WG-6733)
+
+The export checks the programs the repository's build declares, each as its own program with the compiler its
+directory declares, not the project as one program. `tsexport.cjs --plan-out` writes the plan.
+
+* **Candidates:** every `tsconfig*.json` in the directory of a workspace package inside the project, plus every
+  project reference. Workspace packages come from `pnpm-workspace.yaml` `packages:` or `package.json` `workspaces`.
+* **Why every `tsconfig*.json`:** a package often checks its sources and its tests with different configurations
+  (`tsconfig-build.json`, `tsconfig-test.json`). Taking all of them needs no knowledge of the build system (Bazel,
+  Nx, tsc -b). This is the owner's choice (WG-6733): it is reversible, and a per-build-system reader can replace it
+  if it assigns files wrongly.
+* **Which program a file belongs to:** each source file goes to the most specific configuration that includes it. A
+  deeper directory comes first; within one directory, the configuration that includes fewer files comes first.
+* **Ties:** when two configurations of one directory include the same files, neither is more specific, so the plan
+  takes them in name order. Angular is an example: its `tsconfig-build.json` and `tsconfig-test.json` include the
+  same files and differ only in types. This order is a placeholder, not a decision (see WG-6733).
+* **The rest:** the project's own `tsconfig.json` takes every file no other program claimed. A configuration left
+  with no files is dropped.
+* **Refusals:** a file its checker rejects is refused by name. It is left out of the export, and its errors are
+  written to `<export>.refused.tsv` (path, line, column, code, message). Errors of the program itself are listed
+  under path `-`. Every other file is exported and goes on to census, translation and l2.

@@ -8,10 +8,11 @@
 //                           [--plan PLAN.json --program N]
 //        node tsexport.cjs --tslib DIR --project TSCONFIG --repo DIR --plan-out PLAN.json
 //   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
-//   --plan-out: the programs of the project (WG-6725), as its build finds them: the tsconfig.json of every workspace
-//     package inside the project (pnpm-workspace.yaml, package.json `workspaces`) and every project reference, the
-//     most specific first, then the project's own tsconfig. Each source file belongs to the first program that names
-//     it as a root; the project's own program takes every file of the project no other program claimed.
+//   --plan-out: the programs of the project (WG-6725, WG-6733), as its build finds them: every tsconfig*.json in the
+//     directory of a workspace package inside the project (pnpm-workspace.yaml, package.json `workspaces`) and every
+//     project reference, the most specific first (the deeper directory, then the configuration with fewer files),
+//     then the project's own tsconfig. Each source file belongs to the first program that names it as a root; the
+//     project's own program takes every file of the project no other program claimed.
 //   --plan/--program: export program N of a plan: its own files, with every path relative to the project's directory.
 //
 // A file the checker rejects is refused by name (WG-6725): it is left out of the export and its errors are written to
@@ -107,16 +108,23 @@ function plan(repo, outFile) {
       if (fs.existsSync(f) && !seen.has(key(f)) && key(f) !== key(rootProject)) { seen.add(key(f)); configs.push(f); addRefs(f); }
     }
   };
+  // every tsconfig*.json of a workspace package's directory is a candidate program (WG-6733): a package commonly
+  // builds its sources and its tests with different configurations
   for (const d of workspaceDirs(repo)) {
-    const f = path.join(d, "tsconfig.json");
-    if (inBase(f) && fs.existsSync(f) && key(f) !== key(rootProject) && !seen.has(key(f))) { seen.add(key(f)); configs.push(f); addRefs(f); }
+    for (const n of fs.readdirSync(d).filter((n) => /^tsconfig.*\.json$/i.test(n)).sort()) {
+      const f = path.join(d, n);
+      if (inBase(f) && fs.statSync(f).isFile() && key(f) !== key(rootProject) && !seen.has(key(f))) { seen.add(key(f)); configs.push(f); addRefs(f); }
+    }
   }
   addRefs(rootProject);
-  // the most specific program first: a deeper directory claims its files before an enclosing one
-  configs.sort((a, b) => b.split(path.sep).length - a.split(path.sep).length || (a < b ? -1 : a > b ? 1 : 0));
+  // the most specific program first: a deeper directory claims its files before an enclosing one, and in one
+  // directory the configuration that includes fewer files claims them before a broader one
+  const size = new Map(configs.map((f) => { const pc = readConfig(f); return [f, pc ? pc.fileNames.length : 0]; }));
+  configs.sort((a, b) => path.dirname(b).split(path.sep).length - path.dirname(a).split(path.sep).length
+    || size.get(a) - size.get(b) || (a < b ? -1 : a > b ? 1 : 0));
   configs.push(rootProject);
   const claimed = new Set();
-  const programs = configs.map((f, i) => {
+  const all = configs.map((f, i) => {
     const pc = readConfig(f);
     const mine = [];
     if (i < configs.length - 1) {
@@ -127,6 +135,8 @@ function plan(repo, outFile) {
     }
     return { tsconfig: path.relative(baseDir, f).split(path.sep).join("/"), files: i < configs.length - 1 ? mine.sort() : null };
   });
+  // a configuration whose files were all claimed by more specific ones is no program of its own
+  const programs = all.filter((p) => p.files === null || p.files.length > 0);
   fs.writeFileSync(outFile, JSON.stringify({ base: ".", programs }, null, 1) + "\n");
   process.stdout.write(programs.map((p, i) => `PROGRAM ${i} ${p.tsconfig} ${p.files ? p.files.length + " files" : "the rest"}`).join("\n") + "\n");
 }
