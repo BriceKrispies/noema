@@ -442,14 +442,14 @@ mod tests {
             vec![[5, 5, 5, 255], [110, 110, 120, 255], [0, 0, 0, 0], [90, 140, 230, 255]]);
         // the texture the host uploads is that, texel for texel
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
             let mut l = Layout::default();
             l.icons = Some(dark.clone());
             let a = glyph_texture(ui, &mut l, &g, &dark, IconState::Rest);
             let b = glyph_texture(ui, &mut l, &g, &dark, IconState::Pressed);
             assert_ne!(a, b);
             assert_eq!(a, glyph_texture(ui, &mut l, &g, &dark, IconState::Rest));
-        });
+        }).drop_without_applying_deltas();
     }
 
     fn style() -> m::Style {
@@ -463,7 +463,9 @@ mod tests {
             widgets: (0..5).map(|_| wv()).collect(),
             item_spacing_x: 4.0, item_spacing_y: 4.0, button_padding_x: 6.0, button_padding_y: 2.0, menu_margin: 8.0,
             window_margin: 6.0, interact_size_x: 24.0, interact_size_y: 24.0, icon_width: 14.0, icon_spacing: 6.0,
-            scroll_bar_width: 6.0, text_styles: vec![], animation_time: 0.0,
+            scroll_bar_width: 6.0, text_styles: ["Small", "Body", "Monospace", "Button", "Heading"].iter()
+                .map(|n| m::TextStyle { name: n.to_string(), size: 12.0, font: Font::Proportional }).collect(),
+            animation_time: 0.0,
             pressed: m::Pressed { fill: k(40), edge_dark: k(10), edge_light: k(80), edge_width: 1.0, offset: 1 },
             icons: IconPalette { rest: vec![], hover: vec![], pressed: vec![], disabled: vec![] },
         }
@@ -483,7 +485,7 @@ mod tests {
         raw.time = Some(n_frame as f64 / 60.0);
         raw.events = input;
         let mut ev = Vec::new();
-        let _ = ctx.run_ui(raw, |ui| { ev = draw(ui, &f, layout); });
+        ctx.run_ui(raw, |ui| { ev = draw(ui, &f, layout); }).drop_without_applying_deltas();
         ev
     }
 
