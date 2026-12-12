@@ -72,7 +72,7 @@ impl<P: Program> Session<P> {
         let mut events = Vec::new();
         let layout = &mut self.layout;
         let td = crate::telemetry::Stopwatch::start();
-        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &view, layout); });
+        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &*view, layout); });
         out.drop_without_applying_deltas();
         let draw_ns = td.ns();
         self.frame += 1;
