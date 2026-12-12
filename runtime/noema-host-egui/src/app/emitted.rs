@@ -1491,3 +1491,6 @@ t_591 = Arc::new(Vec::<Tstd_app_Command>::new());
 return Tui_demo_Out { f0: a0.clone(), f1: t_591.clone() };
 }
 
+
+/// The application's state: the type of its `init` export.
+pub type NmState = Tui_demo_State;

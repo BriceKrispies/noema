@@ -1293,3 +1293,6 @@ t_532 = { let mut __t = t_529.clone(); let __v = t_531.clone(); Arc::make_mut(&m
 return Tstd_ui_Style { f0: 1u8, f1: t_378.clone(), f2: t_382.clone(), f3: f64::from_bits(4607182418800017408u64), f4: t_386.clone(), f5: t_390.clone(), f6: t_394.clone(), f7: t_398.clone(), f8: t_402.clone(), f9: t_406.clone(), f10: t_410.clone(), f11: t_414.clone(), f12: t_418.clone(), f13: f64::from_bits(4607182418800017408u64), f14: t_422.clone(), f15: t_513.clone(), f16: f64::from_bits(4620693217682128896u64), f17: f64::from_bits(4618441417868443648u64), f18: f64::from_bits(4621819117588971520u64), f19: f64::from_bits(4617315517961601024u64), f20: f64::from_bits(4618441417868443648u64), f21: f64::from_bits(4621819117588971520u64), f22: f64::from_bits(4630826316843712512u64), f23: f64::from_bits(4627448617123184640u64), f24: f64::from_bits(4624070917402656768u64), f25: f64::from_bits(4616189618054758400u64), f26: f64::from_bits(4621819117588971520u64), f27: t_532.clone(), f28: f64::from_bits(4591870180066957722u64) };
 }
 
+
+/// The application's state: the type of its `init` export.
+pub type NmState = Tui_demo_State;
