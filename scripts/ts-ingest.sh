@@ -4,6 +4,7 @@
 # PROJECT is a directory holding tsconfig.json inside a git checkout; OUT must not exist. Stages, in dependency order:
 #   files    the tracked files under PROJECT (`git ls-files -s -z`, the input of every layer-1 ingest)
 #   kinds    the node-kind tables of the grammars (nsyn-export kinds)
+#   toolchain the TypeScript compiler the repository declares (plugins/typescript/export/toolchain.cjs, WG-6726)
 #   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
 #   export   the checker export of the project (Node, plugins/typescript/export/tsexport.cjs)
 #   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
@@ -23,7 +24,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -ge 2 ] && [ ! -e "$2" ] || { echo "usage: $0 PROJECT OUT (not existing) [BUDGET_MS]" >&2; exit 2; }
-: "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json)}"
+: "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json), the fallback}"
 PROJECT="$(cd "$1" && pwd)"; OUT="$2"; BUDGET="${3:-0}"
 mkdir -p "$OUT/telemetry" "$OUT/kinds"
 OUT="$(cd "$OUT" && pwd)"; T="$OUT/telemetry"
@@ -84,7 +85,16 @@ for g in bash css csharp go html javascript json markdown python rust sql toml t
   NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --grammar $g | grep -P '^\d+\t' > "$OUT/kinds/$g.tsv"
 done
 te
-# the budget covers the stages over the codebase; the file list and the grammars' kind tables come before it
+# the compiler the repository declares (WG-6726, plugins/typescript/TOOLCHAIN.md): from the verified store, fetched
+# once on a miss; the pinned TSLIB when the repository declares none. Not sandboxed: a miss reaches the npm registry.
+tb toolchain
+TC="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$PROJECT")" \
+  --pinned "$TSLIB" --out "$(w "$OUT/toolchain.json")" $(tel 00-toolchain) | tr -d '\r')" \
+  || { te; echo "toolchain refused (see above)" | tee -a "$OUT/stages.tsv"; exit 1; }
+te
+echo "$TC" | sed 's/^/toolchain: /'
+TSUSE="$(echo "$TC" | sed -n 's/^TSLIB //p')"
+# the budget covers the stages over the codebase; the file list, the kind tables and the toolchain come before it
 B0=$(date +%s%N)
 
 stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
@@ -93,10 +103,10 @@ stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$
 # node under the launcher directly (the limits and the launcher's trace are read when the stage runs)
 node_export() {
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
-    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSLIB" --grant-w "$(w "$OUT")" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSUSE" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
-    "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSLIB" --project "$(w "$PROJECT/tsconfig.json")" \
-    --out "$(w "$OUT/export.tsx1")" $(tel 02-export)
+    "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
+    --toolchain "$(w "$OUT/toolchain.json")" --out "$(w "$OUT/export.tsx1")" $(tel 02-export)
 }
 stage 02 export node_export
 
