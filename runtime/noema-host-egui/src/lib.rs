@@ -17,6 +17,7 @@ pub mod model;
 pub mod png;
 pub mod trace;
 pub mod ui;
+pub mod startup;
 #[cfg(feature = "window")]
 pub mod window;
 pub mod headless;
