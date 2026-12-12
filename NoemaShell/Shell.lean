@@ -7,6 +7,7 @@ import NoemaShell.Bench
 import NoemaShell.Telemetry
 import NoemaShell.TelProfile
 import NoemaShell.RunsCli
+import NoemaShell.BuildUnits
 import NoemaShell.Repo
 import NoemaShell.Toolchain
 open NoemaShell Noema
@@ -19,6 +20,7 @@ def usage : String :=
   "noema sandbox cleanup                  finish the cleanup of sandboxed launches that died (ACEs, staging directories, profiles)\n" ++
   "noema toolchain manifest|stage|verify|status ...   stage a tool's directory tree by hash manifest (see `noema toolchain`)
 " ++
+  "noema units plan MANIFEST OUT         the build units of a language plugin planned: one owner per file (docs/design/build-units.md)\n" ++
   "noema describe                         print the self-description of the API\n" ++
   "noema telemetry summary FILE           summarise a telemetry file (top spans, counters, threads)\n" ++
   "noema --telemetry[=PATH] ...           record spans to PATH (JSON Lines); without it, each run is recorded in the run journal\n" ++
@@ -146,6 +148,7 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | ["telemetry", "summary", f] => Telemetry.summary f
   | "telemetry" :: "profile" :: rest => TelProfile.profile rest
   | "runs" :: rest => RunsCli.cli rest
+  | "units" :: rest => BuildUnits.cli rest
   | "ingest" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest
   | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
   | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
