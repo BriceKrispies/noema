@@ -945,6 +945,13 @@ def valueCallee? (t : Tree) (callee : NodeRec) : Option NodeRec :=
   if ["FunctionExpression", "ArrowFunction", "CallExpression", "ConditionalExpression", "BinaryExpression"].contains s.kind
   then some s else none
 
+/-- Whether the identifier `nm` of the shorthand property `m` carries the symbol of the binding it reads, as
+`JsTree.resolveShorthands` gives it, rather than the property's own symbol (declared at `m`). -/
+def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
+  match t.syms[nm.sym - 1]? with
+  | some r => !(r.declFile == m.file && r.declPos == m.start)
+  | none => false
+
 /-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
   let o := castFreeF 64 c.t o
@@ -2729,7 +2736,12 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
               match hit with
               | some (i, (_, sh)) =>
                 acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal (.var i) sh)
-              | none => refuse "js.refused.shorthand-property-assignment" m.id
+              | none =>
+                -- a module binding the tree resolved the shorthand to (`JsTree.resolveShorthands`): read as the identifier
+                if shorthandResolved t m nm then
+                  let (ve, vsh) ← expr fuel c env nm.id
+                  acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal ve vsh)
+                else refuse "js.refused.shorthand-property-assignment" m.id
             | _ => refuse "js.refused.shorthand-property-assignment" m.id
           | "SpreadAssignment" =>
             match valueKids t m.id with
@@ -3722,7 +3734,9 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
                 match hit with
                 | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh)) false
-                | none => refuse "js.refused.shorthand-property-assignment" m.id
+                | none =>
+                  if shorthandResolved t m nm then step (strLitE (asciiUnits name)) (nodeValue nm) false
+                  else refuse "js.refused.shorthand-property-assignment" m.id
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
             | "SpreadAssignment" =>
               match valueKids t m.id with
