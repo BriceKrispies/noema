@@ -14,6 +14,8 @@ pub enum ModelError {
     BadNumber(&'static str),
     EmptyTextStyleName,
     NumberRange { id: u32 },
+    /// a mask whose byte count is not `w * h` or that holds a byte other than 0 and 1
+    Mask { what: &'static str },
 }
 
 impl fmt::Display for ModelError {
@@ -26,6 +28,7 @@ impl fmt::Display for ModelError {
             ModelError::BadNumber(w) => write!(f, "refused:ui.number: {w} is not a finite non-negative number"),
             ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
             ModelError::NumberRange { id } => write!(f, "refused:ui.number: number field {id} has min above max"),
+            ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
 }
@@ -66,6 +69,23 @@ pub enum MenuItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Menu { pub title: Label, pub items: Vec<MenuItem> }
 
+/// A single-colour mask: `w * h` bytes, row-major from the top left, each 0 (clear) or 1 (set).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mask { pub w: u32, pub h: u32, pub bits: Vec<u8> }
+
+impl Mask {
+    fn validate(&self, what: &'static str) -> Result<(), ModelError> {
+        if self.bits.len() as u64 != self.w as u64 * self.h as u64 || self.bits.iter().any(|b| *b > 1) {
+            return Err(ModelError::Mask { what });
+        }
+        Ok(())
+    }
+}
+
+/// The look of a `Button` or `IconButton` while the primary pointer button is held on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pressed { pub fill: Color, pub edge_dark: Color, pub edge_light: Color, pub edge_width: f64, pub offset: i32 }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
     Fill(Rect, Color),
@@ -79,6 +99,10 @@ pub enum Node {
     Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32> },
     Clip(Rect, Vec<Node>),
     MenuBar(Rect, Vec<Menu>),
+    /// the set pixels of the mask in the colour, scaled to the rectangle with no smoothing
+    Icon(Rect, Mask, Color),
+    /// a button whose content is the mask, tinted with the text colour of the state it is drawn in
+    IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +128,7 @@ pub struct Style {
     pub icon_width: f64, pub icon_spacing: f64, pub scroll_bar_width: f64,
     pub text_styles: Vec<TextStyle>,
     pub animation_time: f64,
+    pub pressed: Pressed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -129,6 +154,7 @@ impl Style {
             (self.interact_size_x, "interact_size_x"), (self.interact_size_y, "interact_size_y"),
             (self.icon_width, "icon_width"), (self.icon_spacing, "icon_spacing"),
             (self.scroll_bar_width, "scroll_bar_width"), (self.animation_time, "animation_time"),
+            (self.pressed.edge_width, "pressed edge_width"),
         ] { finite(v, n)?; }
         for t in &self.text_styles {
             if t.name.is_empty() { return Err(ModelError::EmptyTextStyleName); }
@@ -173,6 +199,8 @@ impl Frame {
                     }
                     Node::Clip(_, c) => walk(c, ids)?,
                     Node::MenuBar(_, ms) => { for m in ms { items(&m.items, ids); } }
+                    Node::Icon(_, mask, _) => mask.validate("icon")?,
+                    Node::IconButton { id, mask, .. } => { mask.validate("icon button")?; ids.push(*id) }
                 }
             }
             Ok(())
@@ -204,6 +232,9 @@ pub enum Event {
     FileWritten(u64),
     /// the host's: an operation was refused, with its reason code `<op>.<reason>` (the request id, `0` for `open_url`)
     HostRefused(u64, String),
+    /// the host's: the first event of every run, once, before any other event and the first frame; 64 bits the host
+    /// drew from the operating system (a replay delivers the recorded value)
+    Started(u64),
 }
 
 impl fmt::Display for Event {
@@ -220,6 +251,7 @@ impl fmt::Display for Event {
             Event::FilePickCancelled(id) => write!(f, "file_pick_cancelled {id}"),
             Event::FileWritten(id) => write!(f, "file_written {id}"),
             Event::HostRefused(id, r) => write!(f, "host_refused {id} {}", r.escape_default()),
+            Event::Started(e) => write!(f, "started {e}"),
         }
     }
 }

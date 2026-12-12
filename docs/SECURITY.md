@@ -1161,7 +1161,8 @@ or that escapes through a symbolic link, is refused as `write_file.path-outside-
 write) are recorded in the input trace; a replay feeds the recorded result back, opens no dialog, and checks a
 write against the recording instead of performing it. The vendored tree has no file dialog crate: the native
 window's `pick_file` is the named refusal `pick_file.no-dialog-backend`; headless runs and tests use a scripted
-dialog. A trace records the grants it ran under (its first line); replay uses them and refuses by name
+dialog. The one random input of a run is the entropy of its `Started` event, drawn from the operating system once
+and recorded as the trace's first input, so a replay is identical. A trace records the grants it ran under (its first line); replay uses them and refuses by name
 (`refused:grants-differ`) if the command line names different grants, so a trace is never replayed under other
 authority.
 

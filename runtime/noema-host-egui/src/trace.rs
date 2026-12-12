@@ -26,6 +26,8 @@ pub enum Input {
     Screen(f32, f32),
     /// a result the host got from the platform (a file pick, a file write): replay feeds it back instead of asking
     Host(Recorded),
+    /// the entropy of the run's `Started` event: the first input of every trace, which a replay delivers again
+    Started(u64),
 }
 
 impl Input {
@@ -41,7 +43,7 @@ impl Input {
                 key: egui::Key::from_name(name)?, physical_key: None, pressed: *pressed, repeat: false,
                 modifiers: modifiers(*mods) },
             // a size is the session's, not an egui event
-            Input::Screen(..) | Input::Host(_) => return None,
+            Input::Screen(..) | Input::Host(_) | Input::Started(_) => return None,
         })
     }
 }
@@ -66,6 +68,7 @@ pub fn encode(frames: &Frames) -> String {
                 Input::Text(t) => s.push_str(&format!("text {}\n", t.escape_default())),
                 Input::Key(k, p, m) => s.push_str(&format!("key {k} {} {m}\n", *p as u8)),
                 Input::Screen(w, h) => s.push_str(&format!("screen {w} {h}\n")),
+                Input::Started(e) => s.push_str(&format!("started {e}\n")),
                 Input::Host(Recorded::Pick { id, result }) => match result {
                     PickResult::Picked(p) => s.push_str(&format!("pick {id} {}\n", p.escape_default())),
                     PickResult::Cancelled => s.push_str(&format!("pick_cancelled {id}\n")),
@@ -106,6 +109,9 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// Whether a trace starts as every run does: its first input is `started` (the entropy of the run).
+pub fn starts(frames: &Frames) -> bool { matches!(frames.first().and_then(|f| f.first()), Some(Input::Started(_))) }
+
 /// The grants a trace was recorded under: its first line, `grants` and the tokens of `Authority::tokens`, tab separated.
 pub fn encode_grants(tokens: &[String]) -> String { format!("grants {}\n", tokens.join("\t")) }
 
@@ -137,6 +143,7 @@ pub fn decode(text: &str) -> Result<Frames, String> {
                 Input::Key(f[0].to_string(), f[1] == "1", f[2].parse().map_err(|_| format!("line {}: bad mods", n + 1))?)
             }
             "screen" => { let (w, h) = xy(rest)?; Input::Screen(w, h) }
+            "started" => Input::Started(rest.parse().map_err(|_| format!("line {}: bad entropy", n + 1))?),
             "pick" => {
                 let (id, p) = rest.split_once(' ').ok_or(format!("line {}: needs id path", n + 1))?;
                 Input::Host(Recorded::Pick { id: id.parse().map_err(|_| format!("line {}: bad id", n + 1))?, result: PickResult::Picked(unescape(p)) })
@@ -171,12 +178,14 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![Input::Key("A".into(), true, 1), Input::Key("Enter".into(), false, 0)], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
+        let f = vec![vec![Input::Started(18446744073709551615), Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![Input::Key("A".into(), true, 1), Input::Key("Enter".into(), false, 0)], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
                      vec![Input::Host(Recorded::Pick { id: 1, result: PickResult::Picked("a b\\c\t.txt".into()) }),
                           Input::Host(Recorded::Pick { id: 2, result: PickResult::Cancelled }),
                           Input::Host(Recorded::Pick { id: 3, result: PickResult::NoBackend }),
                           Input::Host(Recorded::Write { id: 4, path: "d/a b.txt".into(), contents: "l1\nl2\t\"q\"".into(), result: Ok(()) }),
                           Input::Host(Recorded::Write { id: 5, path: "x".into(), contents: String::new(), result: Err("io-error".into()) })]];
         assert_eq!(decode(&encode(&f)).unwrap(), f);
+        assert!(starts(&f));
+        assert!(!starts(&vec![vec![Input::Move(1.0, 2.0), Input::Started(1)]]));
     }
 }
