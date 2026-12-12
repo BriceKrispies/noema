@@ -1,25 +1,25 @@
-E click 1
+E @66 click 1
 C log.write incremented
 O ok log.write
-E click 1
+E @133 click 1
 C log.write incremented
 O ok log.write
-E click 1
+E @200 click 1
 C log.write incremented
 O ok log.write
-E text 3 untitledhello
+E @300 text 3 untitledhello
 C window.set_title untitledhello
 O ok window.set_title
-E number 2 6
-E number 2 10
-E pointer 4 2 3 1
-E pointer 4 4 3 1
-E menu 11
+E @366 number 2 6
+E @383 number 2 10
+E @450 pointer 4 2 3 1
+E @466 pointer 4 4 3 1
+E @633 menu 11
 C clipboard.write untitledhello
 O refused:runtime.host-egui:clipboard.write authority ui.clipboard not granted
-E menu 12
+E @783 menu 12
 C storage.write name untitledhello
 O refused:runtime.host-egui:storage.write authority storage.write not granted
-E menu 10
+E @933 menu 10
 C log.write reset
 O ok log.write

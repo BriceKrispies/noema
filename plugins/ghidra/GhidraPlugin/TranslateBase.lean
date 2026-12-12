@@ -1,5 +1,7 @@
 import GhidraPlugin.Export
 import Noema.Core.Machine
+import Noema.Rewrite.Subst
+import Std.Data.HashMap
 import Std.Data.HashSet
 /-!
 # Shared state of the P-code translation (WG-6658)
@@ -76,7 +78,7 @@ abbrev R := Except String
 
 def wOf (size : Nat) : R IntWidth :=
   match size with
-  | 1 => .ok .u8 | 2 => .ok .u16 | 4 => .ok .u32 | 8 => .ok .u64 | 16 => .ok .u128
+  | 1 => .ok .u8 | 2 => .ok .u16 | 4 => .ok .u32 | 8 => .ok .u64 | 10 => .ok .u128 | 16 => .ok .u128
   | n => .error s!"varnode-size:{n}"
 
 def sg : IntWidth → IntWidth
@@ -146,18 +148,50 @@ def readUnique (env : Env) (v : Vn) : R Expr := do
     i := i + 1
   throw s!"unbound:{uname v}"
 
+/-- A 10-byte value at `off` (an x87 tbyte), composed as a `u128` from its low 8 bytes and the next 2. -/
+def read10 (env : Env) (off : Expr) : R Expr := do
+  let s ← stateVar env
+  let lo := .prim (.bytesGet (MemScalar.int .u64)) [s, off]
+  let hi := .prim (.bytesGet (MemScalar.int .u16)) [s, .prim .intAdd [off, .lit (.int 8)]]
+  .ok (bin .or .u128 (resize .u64 .u128 lo) (bin .shl .u128 (resize .u16 .u128 hi) (lit .u128 64)))
+
 /-- A read of an input varnode. -/
 def readVn (env : Env) (v : Vn) : R Expr := do
   let w ← wOf v.size
   match v.space with
   | .const => .ok (lit w v.off)
   | .uniq => readUnique env v
-  | .reg => .ok (.prim (.bytesGet (.int w)) [← stateVar env, .lit (.int v.off)])
-  | .ram => .ok (.prim (.bytesGet (.int w)) [← stateVar env, addrOff (lit .u64 v.off)])
+  | .reg =>
+    if v.size == 10 then read10 env (.lit (.int v.off))
+    else .ok (.prim (.bytesGet (.int w)) [← stateVar env, .lit (.int v.off)])
+  | .ram =>
+    if v.size == 10 then read10 env (addrOff (lit .u64 v.off))
+    else .ok (.prim (.bytesGet (.int w)) [← stateVar env, addrOff (lit .u64 v.off)])
   | .other n => .error s!"space:{n}"
 
 /-- The translation of a sequence: the expression, the call targets, the rules used. -/
 abbrev Tr := Expr × List Nat × List String
+
+/-- Store a 10-byte value at `off`: the low 8 bytes, then the next 2. Both `off` and the value are
+bound first, so the stores read them at known indices in their scopes. -/
+def write10 (env : Env) (off val : Expr) (k : Env → R Tr) : R Tr := do
+  -- `val` sits inside the offset's binder, so its free variables shift up by one
+  let valS ← match Rewrite.shift 0 1 val with
+    | some v => .ok v
+    | none => .error "write10-shift"
+  let envO := "off" :: env
+  let envV := "val" :: envO
+  let sV ← stateVar envV
+  let offV ← lookup envV "off"
+  let st1 : Expr := .prim (.bytesSet (MemScalar.int .u64)) [sV, .var offV, resize .u128 .u64 (.var 0)]
+  let env1 := "S" :: envV
+  let s1 ← stateVar env1
+  let offV1 ← lookup env1 "off"
+  let valV1 ← lookup env1 "val"
+  let st2 : Expr := .prim (.bytesSet (MemScalar.int .u16)) [s1, .prim .intAdd [.var offV1, .lit (.int 8)],
+    resize .u128 .u16 (bin .shr .u128 (.var valV1) (lit .u128 64))]
+  let (e, cs, rs) ← k ("S" :: env1)
+  .ok (.letE off (.letE valS (.letE st1 (.letE st2 e))), cs, rs)
 
 /-- Bind the value of an output varnode and continue. -/
 def writeVn (env : Env) (v : Vn) (val : Expr) (k : Env → R Tr) : R Tr := do
@@ -167,14 +201,18 @@ def writeVn (env : Env) (v : Vn) (val : Expr) (k : Env → R Tr) : R Tr := do
     let (b, cs, rs) ← k (uname v :: env)
     .ok (.letE val b, cs, rs)
   | .reg =>
-    let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, .lit (.int v.off), val]
-    let (b, cs, rs) ← k ("S" :: env)
-    .ok (.letE st b, cs, rs)
+    if v.size == 10 then write10 env (.lit (.int v.off)) val k
+    else do
+      let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, .lit (.int v.off), val]
+      let (b, cs, rs) ← k ("S" :: env)
+      .ok (.letE st b, cs, rs)
   | .const => .error "write-to-const"
   | .ram =>
-    let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, addrOff (lit .u64 v.off), val]
-    let (b, cs, rs) ← k ("S" :: env)
-    .ok (.letE st b, cs, rs)
+    if v.size == 10 then write10 env (addrOff (lit .u64 v.off)) val k
+    else do
+      let st : Expr := .prim (.bytesSet (.int w)) [← stateVar env, addrOff (lit .u64 v.off), val]
+      let (b, cs, rs) ← k ("S" :: env)
+      .ok (.letE st b, cs, rs)
   | .other n => .error s!"space:{n}"
 
 /-- Where the regions of the layout sit: the address-to-offset definition. -/
@@ -238,6 +276,9 @@ structure Ctx where
   Empty when this instruction has no such dispatch (in particular always on `GPX1` input), and then a
   non-constant `BRANCHIND` keeps the refusal `indirect-jump`. -/
   switchTargets : List Nat
+  /-- the loop headers of this instruction: a header's op index to its loop definition and the temporaries
+  that definition takes (a backward intra-instruction branch applies it), built by `insnDecls` -/
+  loops : Std.HashMap Nat (DefId × List Vn) := {}
 
 /-- A lowercase hex digit byte to its value. -/
 def hexDig (c : UInt8) : Option Nat :=

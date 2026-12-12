@@ -1,0 +1,9 @@
+[
+  { "capability": "noema-lang telemetry: --telemetry/--telemetry-run with stages for store load, elaboration, std closure, gates, holes, preview, transaction and persist",
+    "status": "implemented", "modules": ["NoemaShell.LangMain"], "limitations": [] },
+  { "capability": "noema-lang commit --batch: one store load per session, one transaction per file, a refused file leaves the store unchanged",
+    "status": "implemented", "modules": ["NoemaShell.LangMain"],
+    "limitations": ["the store is still loaded whole at session start (WG-6715)"] },
+  { "capability": "derive read after every type of the file; a missing field dictionary is refused by name at read time",
+    "status": "implemented", "modules": ["Noema.Lang.File"], "limitations": [] }
+]
