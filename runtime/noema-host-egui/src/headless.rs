@@ -25,8 +25,8 @@ pub struct Session<P: Program> {
     pointer: Option<(f32, f32)>,
     /// the inputs fed so far, per frame: the trace being recorded
     pub trace: Frames,
-    /// per-frame times and sizes, when `NOEMA_TELEMETRY` names a file (`telemetry`)
-    pub telemetry: Option<crate::telemetry::Telemetry>,
+    /// per-frame times and sizes, when telemetry is on (`telemetry`)
+    pub telemetry: Option<crate::telemetry::Frames>,
 }
 
 impl<P: Program> Session<P> {
@@ -37,7 +37,7 @@ impl<P: Program> Session<P> {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
         Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
-            telemetry: crate::telemetry::Telemetry::from_env() }
+            telemetry: crate::telemetry::Frames::new() }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
