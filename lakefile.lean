@@ -102,6 +102,12 @@ lean_exe noemalangtest where
   root := `NoemaTests.LangTest
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- The complete official BLAKE3 test vectors against the evaluator (WG-6753): a heavy check, not a routine test. -/
+lean_exe noemablake3vectors where
+  exeName := "noema-blake3-vectors"
+  root := `NoemaTests.Blake3VectorsMain
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 lean_exe noematests where
   exeName := "noema-tests"
   root := `NoemaTests.Main

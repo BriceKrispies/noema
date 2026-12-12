@@ -138,14 +138,11 @@ def cmpArrayDef : DefDecl :=
 
 /-- `std.array.range lo hi`: the integers `lo, .., hi - 1` (empty when `hi <= lo`). -/
 def rangeDef : DefDecl :=
-  let S := tup2T (.array .int) .int
   gdef 0 [.int, .int] (.array .int) (a2 fun lo hi =>
     letB (subB hi lo) fun n =>
     iteB (leB n (intB 0)) (arrEmptyB .int)
-      (unpair (arrFoldB .unit S (arrMakeB .unit n unitB) (pairB (.array .int) .int (arrEmptyB .int) lo)
-          (lam2 S .unit S fun acc _ => unpair acc fun xs i =>
-            pairB (.array .int) .int (arrPushB .int xs i) (addB i (intB 1))))
-        fun xs _ => xs))
+      (arrFoldB .unit (.array .int) (arrMakeB .unit n unitB) (arrEmptyB .int)
+        (lam2 (.array .int) .unit (.array .int) fun acc _ => arrPushB .int acc (addB lo (arrLenB .int acc)))))
 
 /-- `std.array.tabulate[T] n f`: `[f 0, .., f (n - 1)]`; a negative `n` fails. -/
 def tabulateDef : DefDecl :=
