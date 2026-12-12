@@ -681,11 +681,9 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .iConv s d => pure (.conv (wty d) (wty s) a, d.ty)
   | .iOfInt w => do
     let t := wty w
-    if w == .u128 then
-      failIf (bLt a (kI 0)) "u128 out of range"
-    else if w == .i128 then pure ()
-    else
-      failIf (bor8 (bLt a (kI (wMin w))) (bLt (kI (wMax w)) a)) (w.name ++ " out of range")
+    -- every width is checked against its own bounds, 128-bit ones included: `__nm_btos` keeps the low
+    -- 128 bits, so an unchecked out-of-range value would wrap where the evaluator refuses (WG-6744)
+    failIf (bor8 (bLt a (kI (wMin w))) (bLt (kI (wMax w)) a)) (w.name ++ " out of range")
     pure (.conv t I128 (.bigOp .toS [a]), w.ty)
   | .iToInt w => do
     pure (if w.signed then .bigOp .ofS [.conv I128 (wty w) a] else .bigOp .ofU [.conv U128 (wty w) a], .int)
