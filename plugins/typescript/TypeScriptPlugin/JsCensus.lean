@@ -265,9 +265,8 @@ def constructAttrs (t : Tree) (cn : Construct) : List (String × AttrV) :=
 piece when `each` (the first round). -/
 def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) (cs : List Construct)
     (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
+    (decls : Std.HashMap (Nat × Nat) Nat) (hb : JsHost.Boundary)
     : m (List (Construct × Except Refusal (DefDecl × Flags))) := do
-  let decls ← P.span "js.round.declIndex" (fun _ => []) fun _ => declIndex t
-  let hb ← P.span "js.round.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
   let reach ← P.span "js.round.hostReach" (fun _ => []) fun _ =>
     JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
   let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
@@ -381,28 +380,160 @@ def effectfulNode (t : Tree) (id : Nat) : Bool :=
 /-- Whether a construct is a piece of module evaluation (a cell initialiser or a top-level statement). -/
 def isInitNode (n : NodeRec) : Bool := n.kind == "VariableDeclaration" || moduleStmtKinds.contains n.kind
 
-/-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
+/-- The functions and pieces whose translation changed between two rounds: a different outcome (translated or refused)
+or different flags. -/
+def changedIds (old new : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :=
+  let s := new.fold (fun (s : Std.HashSet Nat) k (v : Callee × Flags) =>
+    match old.get? k with
+    | some w => if w.2 == v.2 then s else s.insert k
+    | none => s.insert k) {}
+  old.fold (fun (s : Std.HashSet Nat) k _ => if new.contains k then s else s.insert k) s
+
+/-- The fixpoint of the rounds: the callable functions, with the flags of their translations.
+
+The first round translates every construct. A later round re-translates only the constructs a change of the previous
+round can reach (WG-6735): those that may look up a function or piece whose outcome or flags changed (`js.fixpoint.deps`:
+the nodes of a construct, the declarations its identifiers name, the constructors and members of those classes, of its
+enclosing class and of their ancestors, and the members of any class under a name it uses); those that name a property
+or symbol whose host reach changed; every reader of a module cell when a piece of module evaluation was translated or
+refused; and every construct when a function escapes to unknown callers or a private name's reach changed. The other
+constructs keep their translation. The host boundary and the declaration index are built once.
+
+The round that reaches the fixpoint is then repeated in full, and that full round is the result. When it does not
+reproduce the same outcomes and flags, a dependency was missed: `js.fixpoint.missed` is recorded and the rounds start
+again in full from the beginning, as before WG-6735, so the result is always that of the full rounds. -/
 def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
     (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
   let init : Std.HashMap Nat (Callee × Flags) ←
     P.span "js.fixpoint.init" (fun _ => []) fun _ =>
       cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
-  let rec go (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
+  -- what does not change between rounds, once
+  let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
+  let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
+  let initIds : Std.HashSet Nat := cs.foldl (fun (s : Std.HashSet Nat) cn => if isInitNode cn.node then s.insert cn.node.id else s) {}
+  let csA := cs.toArray
+  let infoOf (rs : List (Construct × Except Refusal (DefDecl × Flags))) : Std.HashMap Nat (Callee × Flags) :=
+    rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
+      match p.2 with
+      | .ok (_, fl) => m.insert p.1.node.id (calleeOf t p.1.key p.1.node fl, fl)
+      | .error _ => m) {}
+  let sameInfo (a b : Std.HashMap Nat (Callee × Flags)) : Bool :=
+    a.size == b.size && a.fold (fun ok k (v : Callee × Flags) => ok && match b.get? k with | some w => w.2 == v.2 | none => false) true
+  let hostIds (i : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :=
+    i.fold (fun (s : Std.HashSet Nat) k (v : Callee × Flags) => if v.2.host then s.insert k else s) {}
+  let full (k : Nat) (info : Std.HashMap Nat (Callee × Flags)) := roundM P (k == 0) t cs consts tb boxed info decls hb
+  -- the constructs a change from `old` to `new` can reach, or `none` for all of them
+  let reachOf (i : Std.HashMap Nat (Callee × Flags)) : JsHost.Reach := JsHost.Reach.of t hb (hostIds i).toList
+  -- the names and symbols each construct's nodes carry: a change of the host reach by property name or by symbol reaches
+  -- the constructs that name it
+  let named : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat) ←
+    P.span "js.fixpoint.names" (fun _ => []) fun _ =>
+      csA.foldl (fun (m : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat)) cn =>
+        m.insert cn.node.id ((cn.node :: descendants t cn.node.id).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
+          let acc := if n.sym != 0 then (acc.1, acc.2.insert n.sym) else acc
+          if n.kind == "Identifier" || n.kind == "PrivateIdentifier" then (acc.1.insert (t.nameOf n), acc.2) else acc) ({}, {}))) {}
+  -- what each construct's translation may look up in the callees (WG-6735): the nodes of its own subtree, the declarations
+  -- its identifiers name and, for a class among them or around it, the class's constructor and members and those of its
+  -- ancestors, and the members of every class whose key is a name it uses (a call through a receiver's type)
+  let c0 : Ctx := { t := t, decls := decls, cls := tb }
+  let classIds (ci : JsClasses.ClassInfo) : List Nat :=
+    let rec up : Nat → JsClasses.ClassInfo → List Nat
+      | 0, _ => []
+      | fuel + 1, ci =>
+        ci.node.id :: (ci.ctor.map (·.id)).toList ++ ci.members.map (·.node.id) ++
+          (match ci.super? with | some i => (tb.get? i).map (up fuel) |>.getD [] | none => [])
+    up 64 ci
+  let byKey : Std.HashMap String (List Nat) := tb.classes.foldl (fun (m : Std.HashMap String (List Nat)) ci =>
+    let m := match ci.ctor with | some ct => m.insert "constructor" (ct.id :: m.getD "constructor" []) | none => m
+    ci.members.foldl (fun m mb => m.insert mb.key (mb.node.id :: m.getD mb.key [])) m) {}
+  let cellDecls : Std.HashSet Nat := tb.cells.foldl (fun (s : Std.HashSet Nat) ci => s.insert ci.decl) {}
+  -- the constructs by the ids they may look up, and those that read a module cell
+  let (users, cellUsers) : Std.HashMap Nat (List Nat) × Std.HashSet Nat ←
+    P.span "js.fixpoint.deps" (fun _ => [("constructs", .n csA.size)]) fun _ =>
+      csA.foldl (fun (acc : Std.HashMap Nat (List Nat) × Std.HashSet Nat) cn =>
+        let sub := cn.node :: descendants t cn.node.id
+        let decls := sub.filterMap fun n => if n.kind == "Identifier" && n.sym != 0 then declOf c0 n else none
+        let own := sub.map (·.id)
+        let classes := (decls.filterMap fun d => tb.byNode? d.id) ++ (JsClasses.enclosing t tb cn.node.id).toList
+        let keyed := ((named.get? cn.node.id).map (·.1.toList)).getD [] |>.flatMap (byKey.getD · [])
+        let ids := own ++ decls.map (·.id) ++ classes.flatMap classIds ++ keyed
+        let readsCell := decls.any fun d => cellDecls.contains d.id
+        let us := ids.foldl (fun (m : Std.HashMap Nat (List Nat)) i =>
+          match m.get? i with
+          | some (j :: rest) => if j == cn.node.id then m else m.insert i (cn.node.id :: j :: rest)
+          | _ => m.insert i [cn.node.id]) acc.1
+        (us, if readsCell then acc.2.insert cn.node.id else acc.2)) ({}, {})
+  let symDiff {α : Type} [BEq α] [Hashable α] (a b : Std.HashSet α) : Std.HashSet α :=
+    b.fold (fun s k => if a.contains k then s else s.insert k) (a.fold (fun s k => if b.contains k then s else s.insert k) {})
+  -- the constructs a change from `old` to `new` can reach, with the reason; `none` for all of them
+  let dirtyOf (old new : Std.HashMap Nat (Callee × Flags)) : String × Option (Std.HashSet Nat) :=
+    let ch := changedIds old new
+    let ro := reachOf old
+    let rn := reachOf new
+    let dp := symDiff ro.props rn.props
+    let ds := symDiff ro.syms rn.syms
+    -- a function escaping to unknown callers reaches every call; a private name's key is not its text
+    if ro.escapes != rn.escapes then ("escapes", none)
+    else if dp.fold (fun any k => any || k.startsWith "#") false then ("private-key", none)
+    else
+      -- a piece of module evaluation translated or refused changes what a reader of any module cell may read
+      let initMoved := ch.fold (fun any k => any || (initIds.contains k && (old.contains k != new.contains k))) false
+      let viaIds : Std.HashSet Nat := ch.fold (fun (s : Std.HashSet Nat) k =>
+        (users.getD k []).foldl (fun s u => s.insert u) (s.insert k)) {}
+      ("partial", some (csA.foldl (fun (s : Std.HashSet Nat) cn =>
+        if viaIds.contains cn.node.id || (initMoved && cellUsers.contains cn.node.id)
+          || ((named.get? cn.node.id).any fun (ns, ss) => dp.fold (fun any k => any || ns.contains k) false ||
+                ds.fold (fun any k => any || ss.contains k) false)
+        then s.insert cn.node.id else s) {}))
+  -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
+  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
       : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags)) := do
-    let rs ← roundM P (k == 0) t cs consts tb boxed info
+    let rs ← full k info
     match fuel with
     | 0 => pure (rs, info)
     | fuel + 1 =>
       let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
-        let info' : Std.HashMap Nat (Callee × Flags) :=
-          rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
-            match p.2 with
-            | .ok (_, fl) => m.insert p.1.node.id (calleeOf t p.1.key p.1.node fl, fl)
-            | .error _ => m) {}
-        (info'.size == info.size && info'.fold (fun ok k (v : Callee × Flags) =>
-          ok && match info.get? k with | some w => w.2 == v.2 | none => false) true, info')
-      if same then pure (rs, info) else go (k + 1) fuel info'
-  let (rs, usedInfo) ← go 0 12 init
+        let info' := infoOf rs
+        (sameInfo info' info, info')
+      if same then pure (rs, info) else goFull (k + 1) fuel info'
+  -- `rs` is the translation under `prev`; the next round is under `info`
+  let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
+      (rs : List (Construct × Except Refusal (DefDecl × Flags)))
+      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags)) := do
+    let (why, dirty?) := dirtyOf prev info
+    let rs' ← match dirty? with
+      | none => do
+        let _ ← P.span "js.fixpoint.full" (fun _ => [("round", .n k), ("reason", .s why)]) fun _ => ()
+        full k info
+      | some dirty => do
+        let sub := cs.filter fun cn => dirty.contains cn.node.id
+        let part ← P.span "js.fixpoint.partial" (fun _ => [("round", .n k), ("constructs", .n sub.length), ("of", .n cs.length)])
+          fun _ => ()
+        let part ← (fun (_ : Unit) => roundM P false t sub consts tb boxed info decls hb) part
+        let byId : Std.HashMap Nat (Except Refusal (DefDecl × Flags)) :=
+          part.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) => m.insert p.1.node.id p.2) {}
+        pure (rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
+          match byId.get? p.1.node.id with
+          | some r => (p.1, r)
+          | none => p)
+    match fuel with
+    | 0 => pure (rs', info)
+    | fuel + 1 =>
+      let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
+        let info' := infoOf rs'
+        (sameInfo info' info, info')
+      if same then pure (rs', info) else go (k + 1) fuel info info' rs'
+  let rs0 ← full 0 init
+  let info1 := infoOf rs0
+  let (rs, usedInfo) ← if sameInfo info1 init then pure (rs0, init) else do
+    let (rsI, infoI) ← go 1 11 init info1 rs0
+    -- the check: the fixpoint round in full must reproduce the same outcomes and flags
+    let rsC ← full 99 infoI
+    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameInfo (infoOf rsC) (infoOf rsI)
+    if ok then pure (rsC, infoI)
+    else do
+      let _ ← P.span "js.fixpoint.missed" (fun _ => []) fun _ => ()
+      goFull 0 12 init
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
     (p.1, match p.2 with
       | .ok (d, fl) =>
