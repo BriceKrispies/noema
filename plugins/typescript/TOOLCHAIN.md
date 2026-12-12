@@ -99,7 +99,7 @@ it again.
 ## The programs of a repository (WG-6725, WG-6733)
 
 The export checks the programs the repository's build declares, each as its own program with the compiler its
-directory declares, not the project as one program. `tsexport.cjs --plan-out` writes the plan. These are the owner's
+directory declares, not the project as one program. `tsexport.cjs --units-out` reports the build units (WG-6772, `docs/design/build-units.md`) and `noema units plan` makes the plan. These are the owner's
 choices (WG-6733, options (i) and (ii)): they are reversible, and none needs knowledge of a build system (Bazel, Nx,
 tsc -b). A reader per build system can replace them if they assign files wrongly.
 
@@ -118,8 +118,10 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
 * **Fall-back:** a file a configuration rejects is passed to the next one (`<export>.retry.tsv`), which checks only
   those files. When every configuration of the most specific level rejects it, the next less specific level is tried,
   and so on up to the project's directory (the owner's choice, WG-6733; reversible). Files with the same chain of
-  configurations form a group. Each configuration of a group is its own export (`--program N --prior <previous retry
-  list>`), and the driver skips a later one when the earlier ones accepted every file.
+  configurations form a group. Each configuration of a group is its own export (`export-<program>.tsx1`); a configuration
+  is run once (`--unit N`), its program created once and checking only the files offered to it, and a later one whose earlier
+  ones accepted every file is not built. A configuration with the same fingerprint (roots, options, references) as an earlier one
+  of its chain is planned as its alias and reads that unit's check.
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
