@@ -21,7 +21,7 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
 | `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool) \| Separator \| Sub(label: Label, items: array(MenuItem))` |
 | `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem))` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool)` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool)` |
 | `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
 | `std.ui.Glyph` | `Mk(w: u32, h: u32, cells: array(u8))`: a palette-indexed colour icon, `w * h` bytes, row-major from the top left; cell `0` is transparent, cell `k` (1 or more) is slot `k` of the icon palette (`palette[k - 1]`); a host refuses a length other than `w * h` and a cell larger than the number of slots |
 | `std.ui.IconPalette` | `Mk(rest: array(Color), hover: array(Color), pressed: array(Color), disabled: array(Color))`: the colour of each slot (slot `k` is element `k - 1`) in each button state; the four arrays have the same length, which is the number of slots (the type fixes none) |
@@ -73,6 +73,19 @@ come after the `TextChanged` or `NumberChanged` of the same frame, so a program 
 `...Changed` and applies it on the commit, and restores its stored value when focus is lost without one.  A trace records
 the input (keys, pointer), not the event, so a replay produces the commit again.
 
+A `Canvas` carries a `revision` and a `damage` rectangle so that a host re-uploads only what changed (WG-6837, owner
+decision Q5 of WG-6834, 2026-12-12).  `revision` `0` means unversioned: the host compares the pixels with what it holds for
+the canvas `id` and uploads them all when they differ.  A revision other than `0` is the program's promise that every
+`Canvas` it draws with this `id` and this revision has the same `w`, `h` and `pixels`, so the host uploads nothing and
+compares nothing while the revision stays the same.  `damage` is a rectangle in canvas pixels (`x`, `y` from the top left,
+`w`, `h`), and the promise that every pixel outside it equals the pixel of revision `revision - 1` of the same `id`; an
+empty rectangle (`w` or `h` `0`) says nothing changed.  A host that holds revision `revision - 1` (not `0`) of the canvas at the
+same size uploads only the damaged pixels; in every other case (no texture yet, another size, a revision skipped or older) it
+uploads the whole canvas.  So a program that recomposes only part of an image names that part, and one that cannot say
+uses a new revision with the whole canvas as its damage.  A damage rectangle that does not lie inside the canvas (a negative
+component, or its right edge past the canvas width or its bottom edge past the canvas height) is refused as
+`refused:ui.canvas`.
+
 A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
@@ -109,7 +122,7 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Button" [.u32, rect, label, text, .bool, .bool],
         c "Field" [.u32, rect, label, .str],
         c "Number" [.u32, rect, label, .i64, .i64, .i64],
-        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32],
+        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32, .u64, rect],
         c "Clip" [rect, .array (ui "Node")],
         c "MenuBar" [rect, .array (ui "Menu")],
         c "Icon" [rect, ui "Mask", color],
