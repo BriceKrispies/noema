@@ -37,6 +37,20 @@ Slowness here is not a cache problem; the redundant work should never be schedul
   the plan, decided before any unit runs (the fall-through case, where a later unit is offered files only if the earlier one
   rejected some, is decided at run time from the earlier unit's retry list, as now, but by the planner's own rule).
 
+## Refinement found while implementing: one run per unit
+
+Every chain is a subsequence of one global order of the units (the specificity order), so a unit can be run once, after all
+units before it: the files offered to it are those it includes that no earlier unit accepted. The same configuration appears in
+the chains of many groups (Angular: `tsconfig-build.json` in 20 groups), and the pipeline planned one program for each
+appearance, creating the same program again and again. The plan keeps one program record per (group, rank) so that every
+export file keeps its name and bytes, but a unit is one process: its program is created once, it checks the union of the files
+offered to its programs, and it writes the export of each of its programs from that one checked program. Because the roots of
+two configurations with equal fingerprints are equal, their chains always contain both, so an alias is always an exact
+repeat of the earlier unit.
+
+Files with no owner in the project (the default library, declarations of other packages) are checked by every unit that loads
+them, as the program's own diagnostics; they are counted apart (`ts.check.external`) from the owned files (`ts.check.file`).
+
 ## Where it lives
 
 The planner is language-neutral Lean in the shell layer (`NoemaShell/BuildUnits.lean`, a `noema units plan` command plus the
