@@ -194,6 +194,7 @@ const parsedFiles = new Map();
 // is known only when its program has been created (module resolution), so the last unit to use a tree cannot be named ahead,
 // and a released tree is simply parsed again by a later unit. 0 keeps every tree to the end of the process.
 let unitSeq = 0;
+const releasedKeys = new Set();
 const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
 const sharedHost = (options) => {
   const host = ts.createCompilerHost(options);
@@ -207,6 +208,7 @@ const sharedHost = (options) => {
       const sf = original(fileName, langOrOpts, onError, shouldCreate);
       if (sf !== undefined) parsedFiles.set(k, { sf, seq: unitSeq });
       tel.count("ts.source.parsed", 1);
+      if (releasedKeys.has(k)) tel.count("ts.source.reparsed", 1);
       return sf;
     }
     e.seq = unitSeq;
@@ -592,7 +594,7 @@ const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.mem
 for (const u of unitNos) {
   unitSeq += 1;
   T("ts.unit", () => runUnit(u));
-  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) parsedFiles.delete(k);
+  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) { parsedFiles.delete(k); releasedKeys.add(k); }
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
