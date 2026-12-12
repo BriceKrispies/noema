@@ -1220,6 +1220,19 @@ def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
       ((declOf c callee).bind fun d => c.callees.get? d.id).any (·.heap)
   | [] => false
 
+/-- `Promise.resolve(...)` of the built-in `Promise` (WG-6752): a call that reads the heap (the `then` of an object), so it is
+an effect of a function that threads the heap, translated through `callExpr` (`js.heap.promiseResolve`). -/
+def isPromiseResolve (t : Tree) (env : Env) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" &&
+    match t.children n.id with
+    | callee :: _ =>
+      callee.kind == "PropertyAccessExpression" &&
+        match t.children callee.id with
+        | [o, m] => o.kind == "Identifier" && o.sym != 0 && (lookupVar env o.sym).isNone && isAmbient t o &&
+            t.symName o.sym == "Promise" && t.nameOf m == "resolve"
+        | _ => false
+    | [] => false
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
@@ -1241,7 +1254,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           ["Set", "Map"].contains (t.symName callee.sym))
     | [] => false
   | "CallExpression" =>
-    builtinCallAny t n || heapCallee c env n ||
+    builtinCallAny t n || heapCallee c env n || isPromiseResolve t env n ||
     match valueKids t n.id with
     | callee :: _ =>
       if callee.kind == "SuperKeyword" then true
@@ -3278,6 +3291,20 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let fn := match name with | "keys" => "js.forIn.keysOwn" | "values" => "js.forIn.valuesOwn" | _ => "js.forIn.entriesOwn"
               done (libApp2 fn (toVal ae ash) hv) .val
           | _ => refuse "js.refused.call-arity" n.id
+        else if ambientName == "Promise" && name == "resolve" && args.length ≤ 1 && !args.any (·.kind == "SpreadElement") then
+          -- `Promise.resolve(v)` (WG-6752): the promise of `v` (`js.heap.promiseResolve`), which reads `then` of an object;
+          -- without the heap an object is a value of the model, whose `then` is not read, so it is refused
+          if !c.heap then refuse "js.refused.promise-resolve" n.id
+          else do
+            let ve ← match args with
+              | [a] => do
+                let (ae, ash) ← expr fuel c env a.id
+                pure (toVal ae ash)
+              | _ => pure undefV
+            let hv ← heapVar env
+            markHeap
+            markThrows
+            return { e := libApp2 "js.heap.promiseResolve" ve hv, sh := .val, needsCheck := true, heapRes := true }
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
@@ -5485,6 +5512,8 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
             else if isArrayFindLast c n then genCall fuel c env n dest k
+            -- `Promise.resolve` answers a promise and the heap through `callExpr` (`methodCall`)
+            else if isPromiseResolve c.t env n then genCall fuel c env n dest k
             else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
             else genCall fuel c env n dest k
@@ -7116,6 +7145,9 @@ def needsHeapBuiltin (t : Tree) (id : Nat) : Bool :=
 /-- Whether a function body calls `JSON.stringify` or `JSON.parse`: they read and allocate objects of the heap. -/
 def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonCallAny c)
 
+/-- Whether a function body calls `Promise.resolve`, which reads the `then` of an object on the heap. -/
+def needsHeapPromise (t : Tree) (id : Nat) : Bool := (descendants t id).any (isPromiseResolve t [])
+
 /-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
 accessor): such a literal lives on the heap, with its functions as heap closures. -/
 def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
@@ -7129,7 +7161,7 @@ def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.k
 
 /-- The definition of a function, and what its translation used. -/
 def translateFnR (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) × Reads :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).runR
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapPromise c.t f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).runR
 
 def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) := (translateFnR c f).1
 

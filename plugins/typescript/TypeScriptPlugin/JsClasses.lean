@@ -612,10 +612,26 @@ def errorInitDef : DefDecl :=
             [id, strLit "message", dataPd (strVB (call1 "js.lib.toStr" msg)) bTrue bFalse bTrue, h]) fun _ h2 => h2))
       h)
 
+/-- `Promise.resolve(v)` (ECMA-262 27.2.4.7, PromiseResolve, and the resolve function of 27.2.1.3.2), in the promise values
+of the model (`js.Value` 11 fulfilled, 12 rejected; WG-6752): a promise is answered as it is; an object is read for `then`
+(through the invoker, so a getter runs, synchronously as in the resolve function), and with no `then` it is fulfilled
+with the object, while a `then` would adopt it through a promise job, which the model does not run
+(`js.refused.promise-thenable`); a primitive is fulfilled. Any other value of the model (a value-model object, a host
+handle) is refused (`js.refused.promise-resolve-value`). -/
+def promiseResolveDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    valueCase v [(11, 1, fun _ => resB v h), (12, 1, fun _ => resB v h)]
+      (refCase v
+        (fun id => resCase (callN "js.heap.get" [id, strLit "then", refVB id, refB "js.heap.invoke", h]) fun th h2 =>
+          iteB (ieq (call1 "js.lib.tag" th) (il 0)) (resB (conB valueId 11 [v]) h2) (failB resTy "js.refused.promise-thenable"))
+        (iteB (ile (call1 "js.lib.tag" v) (il 4)) (resB (conB valueId 11 [v]) h)
+          (failB resTy "js.refused.promise-resolve-value"))))
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
   [ ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
-    ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef) ]
+    ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
+    ("js.heap.promiseResolve", promiseResolveDef) ]
 
 end TypeScriptPlugin.JsClasses
