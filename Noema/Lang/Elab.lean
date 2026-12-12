@@ -75,7 +75,10 @@ def Env.typeDecl? (e : Env) (n : String) : Option TypeDecl :=
   | some d => some d
   | none => match e.store.bind (·.get? n) with
     | some (.type d) => some d
-    | _ => Noema.Stdlib.stdLook n
+    | _ =>  -- every type of the standard library, not only the core ones (`std.ui.*` reaches a store by the std closure)
+      match Noema.Stdlib.snapshot.get? n with
+      | some (.type d) => some d
+      | _ => none
 
 def Env.specExists (e : Env) (id : String) : Bool :=
   !e.checkSpec || (match e.store with | none => true | some s => (s.get? id).isSome)
