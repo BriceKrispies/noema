@@ -8,7 +8,7 @@ use crate::ui::{draw, Layout};
 use std::path::PathBuf;
 
 /// Options of a window run (smoke runs, a screenshot, a program resumed from a replayed trace).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct WindowOpts {
     /// close the window after this many frames; `None` runs until closed
     pub max_frames: Option<u64>,
@@ -16,6 +16,14 @@ pub struct WindowOpts {
     pub clock_base_ms: u64,
     /// save a screenshot of the window to `path` after the given number of frames, then close
     pub screenshot: Option<(PathBuf, u64)>,
+    /// the window's inner size in logical points
+    pub size: (f32, f32),
+}
+
+impl Default for WindowOpts {
+    fn default() -> Self {
+        WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0) }
+    }
 }
 
 pub struct App<P: Program> {
@@ -37,10 +45,15 @@ impl<P: Program> eframe::App for App<P> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64;
         self.host.advance(now);
-        match self.host.view() {
+        let area = ui.max_rect().size();
+        match self.host.view(area.x, area.y) {
             Ok(view) => {
                 let events = draw(ui, &view, &mut self.layout);
                 for e in events { self.host.dispatch(now, e); }
+                if self.layout.title.as_deref() != Some(view.title.as_str()) {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
+                    self.layout.title = Some(view.title.clone());
+                }
             }
             Err(e) => { ui.colored_label(egui::Color32::RED, e.to_string()); }
         }
@@ -60,8 +73,8 @@ impl<P: Program> eframe::App for App<P> {
                 let path = path.clone();
                 let done = self.shot_done.clone();
                 ctx.request_screenshot(move |img| {
-                    let [w, h] = img.size;
-                    let rgba: Vec<u8> = img.pixels.iter().flat_map(|p| p.to_array()).collect();
+                    let [w, h] = img.resolution();
+                    let rgba: Vec<u8> = img.pixels().iter().flat_map(|p| p.to_array()).collect();
                     let png = crate::png::encode_rgba(w as u32, h as u32, &rgba);
                     match std::fs::write(&path, png) {
                         Ok(()) => println!("screenshot {} ({w} x {h})", path.display()),
@@ -89,8 +102,9 @@ pub fn run<P: Program + 'static>(title: &str, authority: Authority, max_frames: 
 /// Run a host (fresh, or resumed from a replayed trace) in a native window.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_host<P: Program + 'static>(title: &str, host: Host<P>, opts: WindowOpts) -> eframe::Result {
+    let size = opts.size;
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([640.0, 400.0]).with_title(title),
+        viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_title(title),
         ..Default::default()
     };
     eframe::run_native(title, options, Box::new(move |_cc| Ok(Box::new(App::<P>::new(host, opts)))))

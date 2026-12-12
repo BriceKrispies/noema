@@ -18,18 +18,22 @@ pub enum Input {
     Down(f32, f32),
     Up(f32, f32),
     Text(String),
+    /// the drawing area's size in logical points (before the first frame and whenever the window is resized)
+    Screen(f32, f32),
 }
 
 impl Input {
-    pub fn to_egui(&self) -> Event {
-        match self {
+    pub fn to_egui(&self) -> Option<Event> {
+        Some(match self {
             Input::Move(x, y) => Event::PointerMoved(Pos2::new(*x, *y)),
             Input::Down(x, y) => Event::PointerButton {
                 pos: Pos2::new(*x, *y), button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
             Input::Up(x, y) => Event::PointerButton {
                 pos: Pos2::new(*x, *y), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
             Input::Text(t) => Event::Text(t.clone()),
-        }
+            // a size is the session's, not an egui event
+            Input::Screen(..) => return None,
+        })
     }
 }
 
@@ -45,6 +49,7 @@ pub fn encode(frames: &Frames) -> String {
                 Input::Down(x, y) => s.push_str(&format!("down {x} {y}\n")),
                 Input::Up(x, y) => s.push_str(&format!("up {x} {y}\n")),
                 Input::Text(t) => s.push_str(&format!("text {}\n", t.escape_default())),
+                Input::Screen(w, h) => s.push_str(&format!("screen {w} {h}\n")),
             }
         }
     }
@@ -92,6 +97,7 @@ pub fn decode(text: &str) -> Result<Frames, String> {
             "down" => { let (x, y) = xy(rest)?; Input::Down(x, y) }
             "up" => { let (x, y) = xy(rest)?; Input::Up(x, y) }
             "text" => Input::Text(unescape(rest)),
+            "screen" => { let (w, h) = xy(rest)?; Input::Screen(w, h) }
             k => return Err(format!("line {}: unknown input {k}", n + 1)),
         });
     }
