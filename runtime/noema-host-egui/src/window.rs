@@ -68,6 +68,7 @@ impl<P: Program> eframe::App for App<P> {
         if self.driving() {
             let f = &self.opts.drive[self.driven];
             for i in f {
+                // a driving trace's `started` is not this run's: the window's host has started already
                 if let crate::trace::Input::Host(r) = i { self.host.feed_recorded(r.clone()); }
             }
             // the trace is the input of this frame: the window's own pointer and keys are not mixed in

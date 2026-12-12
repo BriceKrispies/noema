@@ -1,5 +1,6 @@
 grants app.open_url	app.pick_file	app.write_file=app-files	log.write	storage.write	timer	ui.window
 frame
+started 1214513776187409624
 screen 1280 720
 frame
 frame
@@ -172,6 +173,27 @@ frame
 move 439 389
 frame
 up 439 389
+frame
+frame
+move 512 162
+frame
+down 512 162
+frame
+up 512 162
+frame
+frame
+text hello
+frame
+frame
+move 512 162
+frame
+down 512 162
+frame
+move 526 162
+frame
+move 540 162
+frame
+up 540 162
 frame
 frame
 screen 1120 630
