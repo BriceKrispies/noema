@@ -1,7 +1,7 @@
 # Writer-only exact write-back (WG-6796)
 
-Status: design for the owner's review. Nothing here is built. No code changes until the owner has decided the
-one-way choices in section 9.
+Status: design reviewed; the owner decided the one-way choices of section 9 on 2026-12-12 (recorded there). Nothing
+here is built yet. Implementation is broken into child tasks of WG-6796 in the order of section 10.
 
 ## 0. The decision this note implements
 
@@ -302,7 +302,8 @@ something the compiler never sees.)
 
 Recommendation (choice C6): refuse orphans by default and require an explicit disposition. The alternative, dropping
 comments of deleted nodes silently, is what most refactoring tools do and is exactly the kind of silent loss VISION
-forbids.
+forbids. **Decided (owner, 2026-12-12):** an edit that deletes commented code is refused unless it says, per comment,
+`drop` or `keep-at` a named node.
 
 **Exactness test.** Ingest-time comparison as in 3.1; per comment, the re-ingest check gives the same comment at the
 same anchor. Fixture per placement rule.
@@ -367,7 +368,7 @@ for: the fact type is extended, never bypassed), `writer.<lang>.asi-unsafe`,
 | TypeScript generally | | TypeScript has no preprocessor, so this class does not arise for the first language |
 
 Recommendation (choice C7): (a) where the configurations are declared and enumerable, (b) only for languages whose
-grammar forces inactive text to tokenise, (c) otherwise. Never hold inactive text as bytes: that is the byte copy the
+grammar forces inactive text to tokenise, (c) otherwise; decided as recommended (owner, 2026-12-12). Never hold inactive text as bytes: that is the byte copy the
 decision removes, and it is the first place one would sneak back in.
 
 ### 4.5 Files that are not program source
@@ -399,6 +400,9 @@ to avoid writing its writer; the census lists every file held as plain text with
 Recommendation: (a) by default, (c) for a format when Noema needs its meaning (Wasm is the obvious first). (b) only
 if the owner wants whole-repository reproduction to include assets before their format plugins exist; if chosen, it
 must be a separate value class that never counts towards "exact" and is listed in every report.
+
+**Decided (owner, 2026-12-12): (a).** Binaries and unknown formats are refused; their path, mode and hash are stored;
+format plugins come later. A plain-text file's decoded text is content the writer emits.
 
 ## 5. The writer for one language, in parts
 
@@ -455,6 +459,7 @@ Recommendation: (b) with (a) as the first lookup: a file-level profile first (th
 directory, then the repository; the neighbour rule only for facts that are positional (indentation depth, blank lines
 before a sibling). (c) later as an input to (b) where the project declares one and its files follow it (the profile
 records disagreement). (d) only for files with no facts at all (newly created files with no neighbours).
+Decided as recommended (owner, 2026-12-12).
 
 ## 7. Removal plan
 
@@ -493,6 +498,8 @@ of the data and not only of the code. Its cost is real: a refused file cannot be
 until its writer covers it (re-ingest from the repository is the way back), and every query that reads token text
 today moves to layer 2. (c) is a reasonable compromise if the owner wants refused files to stay recoverable from the
 store alone; the archive must then be outside the object model the writers see, and the audit forbids reading it.
+
+**Decided (owner, 2026-12-12): (b).** No source bytes at all in the store.
 
 The parse tree of a tree-sitter grammar is still used **during** ingest, to find tokens, gaps and comments for
 languages whose front end does not export them. It is an ingest input, like the file bytes, and is not stored.
@@ -573,53 +580,54 @@ here was measured for this note; these are read from the existing reports.
   refusal to explain.
 
 Recommendation: (a). The export grows, and the dependence of the translation on source text (`JsTree.srcs`) goes with
-it.
+it. Decided as recommended (owner, 2026-12-12).
 
 ## 9. One-way choices for the owner
 
-| # | Choice | Options | Recommendation |
-|---|---|---|---|
-| C1 | What exact write requires from layer 3 | (a) every construct of the file translated to layer 3; (b) the whole file as layer-2 nodes with facts, layer 3 where translated, and layer-3 edits only on translated constructs | (b): the writer prints from the language's own meaning (layer 2), which VISION counts as meaning; (a) makes write-back hostage to translation coverage, near zero on Angular today |
-| C2 | What layer 1 keeps | (a) trees and bytes, audit only; (b) facts, file records and hashes, no bytes; (c) (b) plus a cold archive of refused files' bytes | (b) |
-| C3 | Source of TypeScript facts | (a) the checker's scanner via the exporter; (b) alignment of tree-sitter and checker | (a) |
-| C4 | Opaque files (binary, unknown formats) | (a) refuse, store hash only; (b) a byte-buffer "opaque" class, written but never counted exact; (c) a format plugin per format | (a), with (c) per format as needed |
-| C5 | Style of new code | (a) neighbours; (b) a derived style profile; (c) the declared formatter config; (d) one canonical style | (b) with (a) for positional facts; (c) later as an input to (b) |
-| C6 | Comments whose anchor is deleted | refuse unless the edit gives a disposition; or drop silently; or move to the nearest surviving node | refuse unless a disposition is given |
-| C7 | Text the compiler never sees | per-configuration ingest; token-level syntax nodes where the grammar forces tokenising; refusal | all three in that order; never bytes |
-| C8 | Order of removal | (a) remove every verbatim path when the TypeScript writer lands, every other language refusing (`writer.no-writer <lang>`) until its writer exists; (b) remove each language's path when its writer lands | (a) for the write paths (checkout, print, seeds), so no second way out exists even briefly; the ingest-time checks of other languages stay until their writer replaces them, because they are not write paths and removing them early only loses checking |
-| C9 | Existing stores and content ids | (a) re-ingest every store under the new model (new ids for layer 1; layer-2 and layer-3 ids unchanged where their types are); (b) a migration that derives facts from stored trees | (a): a migration would read stored bytes, which is the path being removed; stores are rebuilt from their repositories |
+| # | Choice | Options | Recommendation | Decided (owner, 2026-12-12) |
+|---|---|---|---|---|
+| C1 | What exact write requires from layer 3 | (a) every construct of the file translated to layer 3; (b) the whole file as layer-2 nodes with facts, layer 3 where translated, and layer-3 edits only on translated constructs | (b) | **(b)**: print from the language layer (layer 2) plus typed facts; layer 3 where translated and for edits |
+| C2 | What layer 1 keeps | (a) trees and bytes, audit only; (b) facts, file records and hashes, no bytes; (c) (b) plus a cold archive of refused files' bytes | (b) | **(b)**: no source bytes at all in the store, not even for refused files |
+| C3 | Source of TypeScript facts | (a) the checker's scanner via the exporter; (b) alignment of tree-sitter and checker | (a) | **(a)** |
+| C4 | Opaque files (binary, unknown formats) | (a) refuse, store hash only; (b) a byte-buffer "opaque" class, written but never counted exact; (c) a format plugin per format | (a), with (c) per format as needed | **(a)**: refused; path, mode and hash stored; format plugins later. A plain-text file's decoded text is content the writer emits (4.5) |
+| C5 | Style of new code | (a) neighbours; (b) a derived style profile; (c) the declared formatter config; (d) one canonical style | (b) with (a) for positional facts; (c) later as an input to (b) | **as recommended** |
+| C6 | Comments whose anchor is deleted | refuse unless the edit gives a disposition; or drop silently; or move to the nearest surviving node | refuse unless a disposition is given | **refuse**: an edit that deletes commented code is refused unless it says, per comment, `drop` or `keep-at` a named node |
+| C7 | Text the compiler never sees | per-configuration ingest; token-level syntax nodes where the grammar forces tokenising; refusal | all three in that order; never bytes | **as recommended** |
+| C8 | Order of removal | (a) remove every verbatim write path when the TypeScript writer lands; (b) remove each language's path when its writer lands | (a) for the write paths; ingest-time checks of other languages stay until their writer replaces them | **(a)** as recommended |
+| C9 | Existing stores and content ids | (a) re-ingest every store under the new model; (b) a migration from stored trees | (a) | **(a)**: re-ingest, no migration |
 
 C2 and C9 change the object model of layer 1 and of `SourceDecl`, which is core: they are kernel-adjacent changes and
 are proposed here for that reason (BRIEF: each core change proposed to the owner first).
 
 ## 10. Dependency order of the implementation
 
-Each step needs the ones before it. No durations.
+Each step needs the ones before it. No durations. Each step is a child task of WG-6796 (key in brackets); the
+Workgraph dependencies follow this order (steps 3 and 7 can start beside step 1).
 
-1. **Core fact model and refusal record.** Typed fact types (section 4), anchors, file record, `writer.Refusal`,
+1. **Core fact model and refusal record** (WG-6798). Typed fact types (section 4), anchors, file record, `writer.Refusal`,
    the `Writer` interface, the shared layout printer, the parenthesis pass with its table format, the exactness harness
    (compare, first difference, attribution). Pure, in `Noema/`.
-2. **Audit rule `verbatim-write`** with its negative fixture, run in report-only mode against the writer roots that
+2. **Audit rule `verbatim-write`** (WG-6799) with its negative fixture, run in report-only mode against the writer roots that
    exist (none yet), so step 6 lands into a rule that already exists.
-3. **TypeScript exporter extension** (C3 (a)): trivia ranges, all tokens, literal raw texts, directive consumption
+3. **TypeScript exporter extension** (WG-6800) (C3 (a)): trivia ranges, all tokens, literal raw texts, directive consumption
    flags, JSDoc tag consumption.
-4. **TypeScript layer 2 as the whole checked AST**, with stable node ids under the existing construct keys; `l2.link`
+4. **TypeScript layer 2 as the whole checked AST** (WG-6801), with stable node ids under the existing construct keys; `l2.link`
    and `l2.up` as today.
-5. **TypeScript fact extraction** at ingest (every token and gap explained or refused) and the **TypeScript writer**,
+5. **TypeScript fact extraction** (WG-6802) at ingest (every token and gap explained or refused) and the **TypeScript writer**,
    with the ingest-time exactness check. Fixture per row of section 4.
-6. **`noema write`** (and `checkout.print` reimplemented on it) with counts and the refusal list; the re-ingest check.
-7. **JSONC/JSON writer** (tsconfig, package.json) and the plain-text writer, so whole fixture directories write.
-8. **Removal for the write paths** (C8): delete the printers of 1.2 and the write paths of 1.3, drop `syn.Raw`,
+6. **`noema write`** (WG-6803) (and `checkout.print` reimplemented on it) with counts and the refusal list; the re-ingest check.
+7. **JSONC/JSON writer** (WG-6804) (tsconfig, package.json) and the plain-text writer, so whole fixture directories write.
+8. **Removal for the write paths** (WG-6805) (C8): delete the printers of 1.2 and the write paths of 1.3, drop `syn.Raw`,
    `syn.Config` and `SourceDecl.bytes` per C2, re-ingest stores per C9, switch the audit rule to enforcing.
    Other languages refuse write with `writer.no-writer <lang>` from here.
-9. **Acceptance runs**: the TypeScript fixtures, `corpus/web`, and one Angular package (`service-worker`): exact or
+9. **Acceptance runs** (WG-6806): the TypeScript fixtures, `corpus/web`, and one Angular package (`service-worker`): exact or
    refused per file, refusals counted and listed.
-10. **Edit path**: the style profile (C5), comment dispositions (C6), layer-2 edits, then the inverse rules for
+10. **Edit path** (WG-6807): the style profile (C5), comment dispositions (C6), layer-2 edits, then the inverse rules for
     layer-3 edits on translated constructs; the acceptance edit (one layer-3 definition changed, only its region
     changes, re-ingest reproduces the edited store).
-11. **VISION.md** updated (section 11), and the design notes that describe the verbatim printer
-    (`multi-level-ir.md` "The writer", `writers-and-translation.md` "Today" and "Anatomy of a writer").
-12. **The other languages**, each: fact extraction, writer, removal of its ingest-time byte checks. Order by what
+11. **VISION.md** updated (section 12; done with this note under WG-6796), and the design notes that describe the verbatim printer
+    (`multi-level-ir.md` "The writer", `writers-and-translation.md` "Today" and "Anatomy of a writer"): WG-6808.
+12. **The other languages** (WG-6809), each: fact extraction, writer, removal of its ingest-time byte checks. Order by what
     unblocks most: nyn (Noema absorbs nyn, WG-6468; its lexer and canonical printer exist, and its lossless seed
     already stores trivia as a difference from the canonical printing, the closest existing thing to this design),
     then Markdown and the data formats (every repository has them), then Rust (macros: MIR is after expansion, so
@@ -630,16 +638,16 @@ Each step needs the ones before it. No durations.
 
 1. **"Prints from the store's meaning" cannot mean layer 3 alone.** Translation is many to one and TypeScript types
    are erased (2.2). Printing exactly needs the layer-2 form of every node. This note reads "meaning" as layers 2 and
-   3 together, which VISION's three layers support; C1 asks the owner to confirm.
+   3 together, which VISION's three layers support; the owner confirmed it (C1, 2026-12-12).
 2. **"No code path reproduces source by copying stored bytes" and plain text.** For files whose meaning is their text
    (prose, licences, `.txt`), any writer emits that text. The note treats decoded text values as content (allowed)
-   and stored source byte payloads as copies (forbidden) (2.3, 4.5). If the owner reads the rule as forbidding even
-   that, plain-text files can only be refused.
+   and stored source byte payloads as copies (forbidden) (2.3, 4.5). The owner confirmed this reading (C4, 2026-12-12).
 3. **Binary and unknown files.** A writer for a format Noema does not model is a byte copy by definition. Under the
    rule they are refused (C4 (a)); "produce the same codebase" then holds only for the files Noema models, and VISION's
    "Ingesting loses nothing" has to change to "loses nothing, or refuses by name" (section 12).
-4. **Refused files are not recoverable from the store** under C2 (b): VISION's lossless seed of a whole repository
-   holds only if every file is writable. C2 (c) keeps recoverability at the cost of a byte archive.
+4. **Refused files are not recoverable from the store** under C2 (b), which the owner chose: VISION's lossless seed
+   of a whole repository holds only if every file is writable; a refused file comes back only by re-ingesting it from
+   its repository once its writer covers it.
 5. **Existing evidence goes.** The current byte-identical gates (`noema-syntax print`, the Rust print commands, the
    nyn seeds and their recorded snapshot ids in `plugins/nyn/syntax/SEED.md`) stop being evidence when the printers
    are removed; for nyn and Rust there is no exact write-back between step 8 and their own writers (C8). If any nyn
@@ -647,9 +655,10 @@ Each step needs the ones before it. No durations.
    verbatim path; this note did not find one among the call sites above, but the nyn work should confirm it before
    step 8.
 
-## 12. Proposed VISION.md changes
+## 12. VISION.md changes
 
-Not applied; for the owner's decision with this note.
+Applied to `docs/VISION.md` with the owner's decisions (2026-12-12). The diff below is what was proposed; the applied
+text follows it, with "Ingesting loses nothing, or refuses by name".
 
 ```diff
 @@ What Noema is for
@@ -718,5 +727,4 @@ Not applied; for the owner's decision with this note.
 +   - Exact write: the writer reproduces every file, or refuses it by name; re-ingesting the output gives the same store.
 ```
 
-Section 4.5's treatment of opaque files and the "loses nothing, or refuses by name" wording depend on C4; the diff
-shows the recommended option.
+Section 4.5's treatment of opaque files and the "loses nothing, or refuses by name" wording follow C4 as decided.
