@@ -8,9 +8,13 @@ launcher with an 8 GB memory cap. The raw traces are in `out/wg6711-angular/tele
 
 Machine: Intel i7-8700K (6 cores, 12 threads), 16 GB, Windows 10; one heavy process at a time.
 
-There are two samples. The first (below, from "Input" on) ran without Angular's dependencies and stopped at the export
-and at a store-commit rejection. The second, in the next section, ran after the dependencies were installed and after
-WG-6712 (region objects) and WG-6713 (tree grants) were fixed, with a 2-minute limit.
+There are three samples:
+
+* The first (below, from "Input" on) ran without Angular's dependencies. It stopped at the export and at a
+  store-commit rejection.
+* The second ran after the dependencies were installed and after WG-6712 (region objects) and WG-6713 (tree grants)
+  were fixed, with a 2-minute limit.
+* The third is the second again, with the compiler Angular declares (WG-6726).
 
 ## Second sample: dependencies installed, WG-6712 and WG-6713 fixed, 2 minutes
 
@@ -82,6 +86,46 @@ the layer-1 commit would take about 95 s and end near 3.5 GiB private; any later
 whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one job would come close to the 4.5 GB
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
+
+## Third sample: the compiler Angular declares, TypeScript 6.0.3 (WG-6726)
+
+Run of `out/wg6711-angular-5` (same limits as the second: one job, 120 s, 4.5 GB). The TypeScript plugin now checks a
+repository with the compiler it declares (`plugins/typescript/TOOLCHAIN.md`). For Angular that is TypeScript 6.0.3,
+from its `pnpm-lock.yaml`.
+
+The first resolve fetched it from the npm registry, in 4.3 s. That covered three requests (4.5 MB tarball), the
+integrity, shasum and registry signature checks, and a Defender scan of the tarball and of the unpacked package, all
+clean. The entry was then stored at `%LOCALAPPDATA%\Noema\toolchains\npm\typescript\6.0.3+cb64efbb14993c3c`.
+
+In the sample, the toolchain step took 86 ms with `store hit` and `network_requests 0`: it rehashed 140 files and made
+no request.
+
+| stage | result | wall | CPU | job peak memory | reached |
+|---|---|---|---|---|---|
+| toolchain | 6.0.3 from the store | 0.09 s | | 72 MiB | |
+| bundle | ok | 11.9 s | 10.0 s | 193 MiB | 6,733 files |
+| export | **refused: 325 errors** under 6.0.3 (1,286 under the pinned 5.0.2) | 36.6 s | 47.4 s | 2.1 GiB | 3,761 files checked |
+| commit | stopped at the limit, no rejection | 49.7 s (stopped) | 35.8 s | 1.5 GiB private at the stop | 4,079 files |
+
+Every error is listed in `out/wg6711-angular-5/export-diag.tsx1.errors.tsv`. A refused export now writes
+`<out>.errors.tsv` beside it. Grouped by cause:
+
+| errors | cause | where |
+|---|---|---|
+| 114 | TS2550: an API newer than the `lib` the umbrella `packages/tsconfig.json` sets (`Promise.withResolvers`, es2024) | tests in `forms/signals`, `router`, `core/primitives`, `common` |
+| 112 | the zone.js sources and tests checked in one program with DOM, worker and Node globals (TS2345 `DedicatedWorkerGlobalScopeEventMap`, TS2339, TS2883) | `zone.js/lib`, `zone.js/test` |
+| 31 | TS2307: locale modules that Bazel generates at build time (`common/locales/*`) | `common/test/i18n`, `common/test/pipes` |
+| 25 | TS2307: modules a sub-workspace installs, which do not resolve from `packages/` because pnpm hoisting is off (`vscode-languageserver` 14, `vscode-jsonrpc/node` 9, `chalk`, `@angular/ssr/node`) | `compiler-cli/preprocessor/language-service` and others |
+| 28 | TS7006 implicit any, following from those unresolved packages' types | `compiler-cli/linker/babel`, the language service, `localize/tools` |
+| 4 | TS2451: the same global (`ngDevMode`, `ngI18nClosureMode`) declared by two packages of the one program | `core/src/util`, `compiler-cli` test fakes |
+| 3 | TS5101, TS5107: `baseUrl`, `downlevelIteration` and `moduleResolution=node10` are deprecated in 6.0, so the umbrella tsconfig itself is an error | `packages/tsconfig.json` |
+| 8 | other: a missing `override` (TS4114), two test classes that no longer match `ErrorHandler` (TS2720, TS2741), and `router/test` event names checked against the worker lib (TS2345, TS2339) | tests |
+
+So with the right compiler, almost every remaining error comes from checking all of `packages/` as one program
+through the umbrella tsconfig. Angular never builds that program: Bazel builds each package with its own
+configuration, lib and environment, and generates the locale files first. These errors are not Noema's to decide
+away. Which program to check, and whether the export proceeds with files the checker rejects, is the owner's question
+(WG-6725). Measured memory with 6.0.3: node 2.0 GiB working set, a job peak of 2.1 GiB.
 
 ## First sample (without dependencies, 5 minutes)
 

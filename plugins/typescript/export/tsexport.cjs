@@ -83,6 +83,17 @@ if (tel.on) {
   }
 }
 if (errors.length > 0) {
+  // the refusal names every error: `<out>.errors.tsv`, one line per error (file relative to the tsconfig, line, column,
+  // code, message), in the checker's order, so what the program lacks can be read without running it again
+  const rows = errors.map((e) => {
+    let where = "-\t0\t0";
+    if (e.file && e.start !== undefined) {
+      const lc = e.file.getLineAndCharacterOfPosition(e.start);
+      where = `${relPath(e.file.fileName)}\t${lc.line + 1}\t${lc.character + 1}`;
+    }
+    return `${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}`;
+  });
+  fs.writeFileSync(out + ".errors.tsv", rows.join("\n") + "\n");
   const d = errors[0];
   throw new Error(`checker reports ${errors.length} error(s); first: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
 }
