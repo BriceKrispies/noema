@@ -190,6 +190,11 @@ fn paint_pressed(ui: &egui::Ui, r: egui::Rect, p: &m::Pressed) {
     fill(Pos2::new(x0, y0), Pos2::new(x0 + e, y1), p.edge_dark);
 }
 
+/// A field is committed when it loses focus (Enter, Tab or a click elsewhere) and Escape was not what ended the edit.
+fn committed(ui: &egui::Ui, resp: &egui::Response) -> bool {
+    resp.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape))
+}
+
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
         match n {
@@ -318,6 +323,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 });
                 layout.rects.insert(*id, resp.rect);
                 if resp.changed() && v != *value { events.push(Event::NumberChanged(*id, v)); }
+                if committed(ui, &resp) { events.push(Event::NumberCommitted(*id, v)); }
             }
             Node::Field { id, rect: r, label, value } => {
                 let mut s = value.clone();
@@ -327,7 +333,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ..WidgetInfo::text_edit(true, value.as_str(), value.as_str(), "")
                 });
                 layout.rects.insert(*id, resp.rect);
-                if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s)); }
+                if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s.clone())); }
+                if committed(ui, &resp) { events.push(Event::FieldCommitted(*id, s)); }
             }
             Node::Canvas { id, rect: r, label, w, h, pixels } => {
                 let key = hash(pixels) ^ ((*w as u64) << 32) ^ *h as u64;
@@ -443,6 +450,77 @@ mod tests {
             assert_ne!(a, b);
             assert_eq!(a, glyph_texture(ui, &mut l, &g, &dark, IconState::Rest));
         });
+    }
+
+    fn style() -> m::Style {
+        let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
+        let wv = || m::WidgetVisuals { bg_fill: k(60), weak_bg_fill: k(50), bg_stroke_width: 1.0, bg_stroke: k(90), corner_radius: 2,
+            fg_stroke_width: 1.0, fg_stroke: k(200), expansion: 0.0 };
+        m::Style {
+            dark_mode: true, panel_fill: k(30), window_fill: k(35), window_stroke_width: 1.0, window_stroke: k(70),
+            faint_bg: k(32), extreme_bg: k(20), text_edit_bg: k(22), warn_fg: k(200), error_fg: k(210), hyperlink: k(180),
+            weak_text: k(150), selection_bg: k(80), selection_stroke_width: 1.0, selection_stroke: k(220),
+            widgets: (0..5).map(|_| wv()).collect(),
+            item_spacing_x: 4.0, item_spacing_y: 4.0, button_padding_x: 6.0, button_padding_y: 2.0, menu_margin: 8.0,
+            window_margin: 6.0, interact_size_x: 24.0, interact_size_y: 24.0, icon_width: 14.0, icon_spacing: 6.0,
+            scroll_bar_width: 6.0, text_styles: vec![], animation_time: 0.0,
+            pressed: m::Pressed { fill: k(40), edge_dark: k(10), edge_light: k(80), edge_width: 1.0, offset: 1 },
+            icons: IconPalette { rest: vec![], hover: vec![], pressed: vec![], disabled: vec![] },
+        }
+    }
+
+    /// One frame of a text field (id 1) and a number field (id 2); `raw` is the input of the frame.
+    fn frame_of(ctx: &egui::Context, layout: &mut Layout, text: &str, n: i64, n_frame: u32, input: Vec<egui::Event>) -> Vec<Event> {
+        let f = Frame {
+            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            nodes: vec![
+                Node::Field { id: 1, rect: m::Rect { x: 10, y: 10, w: 200, h: 24 }, label: m::Label::new("t", "field").unwrap(), value: text.to_string() },
+                Node::Number { id: 2, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: m::Label::new("n", "number").unwrap(), value: n, min: 0, max: 100 },
+            ],
+        };
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0)));
+        raw.time = Some(n_frame as f64 / 60.0);
+        raw.events = input;
+        let mut ev = Vec::new();
+        let _ = ctx.run_ui(raw, |ui| { ev = draw(ui, &f, layout); });
+        ev
+    }
+
+    fn click(p: Pos2) -> Vec<egui::Event> {
+        let b = |pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        vec![egui::Event::PointerMoved(p), b(true), b(false)]
+    }
+    fn key(k: egui::Key) -> Vec<egui::Event> {
+        vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]
+    }
+
+    /// A text field commits on Enter, on Tab and on focus loss, with its final text, and not on Escape.
+    #[test]
+    fn text_field_commits_on_enter_tab_and_focus_loss_not_escape() {
+        let in_field = Pos2::new(50.0, 22.0);
+        let elsewhere = Pos2::new(300.0, 250.0);
+        let cases: [(&str, Vec<egui::Event>, bool); 4] = [
+            ("enter", key(egui::Key::Enter), true),
+            ("tab", key(egui::Key::Tab), true),
+            ("focus loss", click(elsewhere), true),
+            ("escape", key(egui::Key::Escape), false),
+        ];
+        for (name, ending, commits) in cases {
+            let ctx = egui::Context::default();
+            let mut layout = Layout::default();
+            let mut n = 0;
+            let mut run = |layout: &mut Layout, text: &str, input: Vec<egui::Event>| { n += 1; frame_of(&ctx, layout, text, 7, n, input) };
+            run(&mut layout, "ab", vec![]);
+            run(&mut layout, "ab", click(in_field));
+            run(&mut layout, "ab", vec![]);
+            let typed = run(&mut layout, "ab", vec![egui::Event::Text("c".into())]);
+            assert!(typed.contains(&Event::TextChanged(1, "abc".into())), "{name}: typing changes {typed:?}");
+            assert!(!typed.iter().any(|e| matches!(e, Event::FieldCommitted(..))), "{name}: typing does not commit");
+            let ended = run(&mut layout, "abc", ending);
+            let got = ended.iter().any(|e| *e == Event::FieldCommitted(1, "abc".into()));
+            assert_eq!(got, commits, "{name}: {ended:?}");
+        }
     }
 
     #[test]

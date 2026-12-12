@@ -52,6 +52,8 @@ $step.on(Mk(C, N, T, P, K), _, CanvasPointer(_, _, _, Down)) :=
 $step.on(Mk(C, N, T, P, K), _, Tick()) := app(ref($out.of), con($State, [], 'Mk', [C, N, T, P, K])).
 $step.on(Mk(C, N, T, P, K), _, StoreDone(_)) := app(ref($out.of), con($State, [], 'Mk', [C, N, T, P, K])).
 $step.on(Mk(C, N, T, P, K), _, Started(_)) := app(ref($out.of), con($State, [], 'Mk', [C, N, T, P, K])).
+$step.on(Mk(C, N, T, P, K), _, FieldCommitted(_, _)) := app(ref($out.of), con($State, [], 'Mk', [C, N, T, P, K])).
+$step.on(Mk(C, N, T, P, K), _, NumberCommitted(_, _)) := app(ref($out.of), con($State, [], 'Mk', [C, N, T, P, K])).
 def $step :: arrow(adt($State, []), [], arrow(u64, [], arrow(adt(std.app.Event, []), [], adt($Out, [])))).
 $step(S, Now, E) := app(ref($step.on), S, Now, E).
 

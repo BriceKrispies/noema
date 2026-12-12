@@ -300,6 +300,10 @@ pub enum Event {
     /// the host's: the first event of every run, once, before any other event and the first frame; 64 bits the host
     /// drew from the operating system (a replay delivers the recorded value)
     Started(u64),
+    /// the host's: a text field was committed (Enter, Tab or focus loss, not Escape) with its final text
+    FieldCommitted(u32, String),
+    /// the host's: a number field was committed (Enter, Tab or focus loss, not Escape) with its final value
+    NumberCommitted(u32, i64),
 }
 
 impl fmt::Display for Event {
@@ -317,6 +321,8 @@ impl fmt::Display for Event {
             Event::FileWritten(id) => write!(f, "file_written {id}"),
             Event::HostRefused(id, r) => write!(f, "host_refused {id} {}", r.escape_default()),
             Event::Started(e) => write!(f, "started {e}"),
+            Event::FieldCommitted(id, t) => write!(f, "field_committed {id} {}", t.escape_default()),
+            Event::NumberCommitted(id, v) => write!(f, "number_committed {id} {v}"),
         }
     }
 }
