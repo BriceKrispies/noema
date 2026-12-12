@@ -195,7 +195,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-28 types and 200 definitions.
+28 types and 202 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -335,6 +335,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.f64.pow` | `arrow(f64, [], arrow(f64, [], f64))` |
 | `std.f64.pow2` | `arrow(int, [], f64)` |
 | `std.f64.pow_tail` | `arrow(f64, [], arrow(f64, [], arrow(f64, [], arrow(f64, [], f64))))` |
+| `std.f64.powi` | `arrow(f64, [], arrow(int, [], f64))` |
+| `std.f64.powi_step` | `arrow(f64, [], arrow(f64, [], arrow(int, [], f64)))` |
 | `std.f64.rem_pio2` | `arrow(f64, [], tuple(int, f64, f64))` |
 | `std.f64.rem_pio2_medium` | `arrow(f64, [], arrow(int, [], tuple(int, f64, f64)))` |
 | `std.f64.round` | `arrow(f64, [], f64)` |

@@ -145,6 +145,12 @@ def floatBody : B :=
     f1 "round_half_even" 0x400C000000000000, f1 "trunc" 0x40F86A04CCCCCCCD, f1 "fract" 0x40F86A04CCCCCCCD,
     fbits (callT "std.f64.scalbn" [] [fx 0x3FF8000000000000, intB (-1074)]), fbits (callT "std.f64.pow2" [] [intB 60])]
 
+/-- `f64.powi` (left-to-right product): N = 0, 1, 2, 3, a negative base, and 0.1^4 where the order matters. -/
+def powiBody : B :=
+  u64s [fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB 0]), fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB 1]),
+    fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB 2]), fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB 3]),
+    fbits (callT "std.f64.powi" [] [fx 0xC004000000000000, intB 3]), fbits (callT "std.f64.powi" [] [fx 0x3FB999999999999A, intB 4])]
+
 def floatOrderBody : B :=
   let c (x y : UInt64) : B := ordCode (callT "std.cmp.f64" [] [fx x, fx y])
   let e (x y : UInt64) : B := iteB (callT "std.eq.f64" [] [fx x, fx y]) (intB 1) (intB 0)
@@ -192,9 +198,11 @@ def cases : List Case := [
   ] ++ blakeVectorGroups.map (fun g => std s!"blake3 official vector lengths {g.head!}..{g.getLast!}, all three modes, extended output"
       (.array .u8) (blakeVectorsBody g) (fuel := 4000000000)) ++ [
   std "f64 functions" (.array .u64) floatBody,
+  std "f64 powi" (.array .u64) powiBody,
   std "f64 total order" .str floatOrderBody,
   std "text" .str textBody,
   std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
+  std "failure: negative powi exponent" .u64 (fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB (-1)])),
   std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]
 
 end NoemaTests.StdCorpus
