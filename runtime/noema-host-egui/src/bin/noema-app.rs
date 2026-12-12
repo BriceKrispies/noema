@@ -3,8 +3,11 @@
 //! `noema-app record <trace> <transcript>`: run the generic scripted user through egui frames; write the input
 //!   trace and the event/command/outcome transcript.
 //! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.
-//! `noema-app window [--size WxH] [--preload TRACE[:FRAMES]] [--shot PNG[:FRAME]] [--frames N]`: the app in an
+//! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--shot PNG[:FRAME]] [--frames N]`: the app in an
 //!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached.
+//!   `--one-pixel-per-point` makes the window and a `--shot` capture exactly `--size` pixels whatever the display's
+//!   scale (a 1920x1080 view is a 1920x1080 PNG on a 1.25-scale display); `--no-dither` turns the renderer's
+//!   dithering off, so flat colours are drawn exactly (both are `WindowOpts` settings of the host).
 
 use noema_host_egui::app::{default_authority, AppProgram};
 use noema_host_egui::headless::{script, Session};
@@ -38,6 +41,8 @@ fn window(args: &[String]) -> ExitCode {
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
+            "--one-pixel-per-point" => opts.one_pixel_per_point = true,
+            "--no-dither" => opts.dithering = false,
             "--frames" => opts.max_frames = it.next().and_then(|v| v.parse().ok()),
             "--size" => {
                 let v = it.next().map(String::as_str).unwrap_or("");
@@ -98,7 +103,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> | replay <trace> <transcript> | window [--size WxH] [--preload TRACE[:N]] [--shot PNG[:FRAME]] [--frames N]");
+            eprintln!("usage: noema-app record <trace> <transcript> | replay <trace> <transcript> | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--shot PNG[:FRAME]] [--frames N]");
             ExitCode::from(2)
         }
     }
