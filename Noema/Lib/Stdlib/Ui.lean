@@ -1,0 +1,82 @@
+import Noema.Lib.Stdlib.Build
+/-!
+# The application and frame types of the standard library (WG-6710)
+
+An application is three definitions: `init` (its first state), `step` (state, time and a `std.app.Event` to the next
+state and the `std.app.Command`s for the host) and `view` (state, width `i32` and height `i32` of the drawing area in logical points, to a `std.ui.Frame`).  A host draws the frame and
+reports input as events; it knows these types and nothing about the application.  The frame is retained and fully
+positioned: the program computes every rectangle, colour and text, so two hosts draw the same picture and a host
+holds no layout or colour of its own.
+
+Lengths are logical points (`i32` rectangles; `f64` for stroke widths, font sizes and spacing, which a host converts
+to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas pixel is a packed `0xAABBGGRR` word.
+
+| Type | Constructors |
+|---|---|
+| `std.ui.Color` | `Mk(r: u8, g: u8, b: u8, a: u8)` |
+| `std.ui.Rect` | `Mk(x: i32, y: i32, w: i32, h: i32)`, the top-left corner and the size |
+| `std.ui.Font` | `Proportional \| Monospace` |
+| `std.ui.Align` | `Start \| Center \| End` |
+| `std.ui.Label` | `Mk(first: u8, rest: str)`: an accessibility label, not empty by construction |
+| `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
+| `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool) \| Separator \| Sub(label: Label, items: array(MenuItem))` |
+| `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem))` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu))` |
+| `std.ui.WidgetVisuals` | `Mk(bg_fill, weak_bg_fill: Color, bg_stroke_width: f64, bg_stroke: Color, corner_radius: u8, fg_stroke_width: f64, fg_stroke: Color, expansion: f64)` |
+| `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
+| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
+| `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)` |
+| `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
+
+A `Button`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
+`Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
+-/
+namespace Noema.Stdlib
+
+open Noema
+
+private def ui (n : String) : Ty := .adt ("std.ui." ++ n) []
+private def c (n : String) (fs : List Ty) : CtorDecl := ⟨n, fs⟩
+private def rec (fs : List Ty) : TypeDecl := ⟨0, [c "Mk" fs]⟩
+private def sum (cs : List CtorDecl) : TypeDecl := ⟨0, cs⟩
+
+def uiTypes : List (TypeId × TypeDecl) :=
+  let color := ui "Color"; let rect := ui "Rect"; let font := ui "Font"; let align := ui "Align"
+  let label := ui "Label"; let text := ui "Text"
+  [ ("std.ui.Color", rec [.u8, .u8, .u8, .u8]),
+    ("std.ui.Rect", rec [.i32, .i32, .i32, .i32]),
+    ("std.ui.Font", sum [c "Proportional" [], c "Monospace" []]),
+    ("std.ui.Align", sum [c "Start" [], c "Center" [], c "End" []]),
+    ("std.ui.Label", rec [.u8, .str]),
+    ("std.ui.Text", rec [.str, .f64, font, color]),
+    ("std.ui.MenuItem", sum [c "Entry" [.u32, label, .str, .bool, .bool], c "Separator" [],
+                             c "Sub" [label, .array (ui "MenuItem")]]),
+    ("std.ui.Menu", rec [label, .array (ui "MenuItem")]),
+    ("std.ui.Node", sum
+      [ c "Fill" [rect, color],
+        c "Border" [rect, .f64, color],
+        c "Line" [.i32, .i32, .i32, .i32, .f64, color],
+        c "Text" [rect, text, align, align],
+        c "Button" [.u32, rect, label, text, .bool, .bool],
+        c "Field" [.u32, rect, label, .str],
+        c "Number" [.u32, rect, label, .i64, .i64, .i64],
+        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32],
+        c "Clip" [rect, .array (ui "Node")],
+        c "MenuBar" [rect, .array (ui "Menu")] ]),
+    ("std.ui.WidgetVisuals", rec [color, color, .f64, color, .u8, .f64, color, .f64]),
+    ("std.ui.TextStyle", rec [.str, .f64, font]),
+    ("std.ui.Style", rec
+      ([.bool, color, color, .f64] ++ List.replicate 8 color ++ [color, .f64, color, .array (ui "WidgetVisuals")] ++
+       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64])),
+    ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
+    ("std.app.Event", sum
+      [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
+        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64] ]),
+    ("std.app.Command", sum
+      [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
+        c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [] ]) ]
+
+def uiObjects : Objs := uiTypes.map fun (n, d) => (n, SemObject.type d)
+
+end Noema.Stdlib

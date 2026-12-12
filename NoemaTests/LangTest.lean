@@ -239,6 +239,8 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let snap := Snapshot.ofList hole
   check log "tier1: emission refuses a root that reaches a hole" ((reachableHoles snap ["t.r"]).map (·.1) == ["t.h"])
   check log "tier1: emission allows a root without holes" ((reachableHoles snap ["t.k"]).isEmpty)
+  check log "tier1: a hole behind repeated roots is still reached" ((reachableHoles snap (List.replicate 20 "t.k" ++ ["t.r"])).map (·.1) == ["t.h"])
+  check log "tier1: a root that is not in the store is reported missing" (reachableHoles snap ["t.absent"] == [("t.absent", ["missing:t.absent"])])
   check log "tier1: the hole leaves a marker note" (hole.any (·.1 == "t.h#holes"))
   -- gates: the claims of the ACs a gating test verifies become requiredProps; a test that verifies nothing is unresolved
   let gated := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\ncontract AC-T-1.1 :: holds(lit(bool(true))).\nnote TEST-T-1 :: verifies([AC-T-1.1]).\nnote $c :: gate([TEST-T-1]).\n")
@@ -336,6 +338,11 @@ $bad(X) := app(eq(arrow(int, [], int)), X, X).
       (src "type $inner :: i(int).\ntype $outer :: o(v: adt($inner, [])).\nderive $outer :: [eq].\n") with
   | .ok _ => log.modify (·.push "FAIL std: a derive over a field type with no equality was accepted")
   | .error e => check log "std: a missing field dictionary is refused by name" ((e.render.splitOn "needs t.inner#eq").length > 1) e.render
+  -- a constructor of a library type outside the core resolves by name against a store that does not hold it yet
+  match elabFile { store := some (Snapshot.ofList []), checkSpec := false }
+      (src "def $red :: adt(std.ui.Color, []).\n$red := con(std.ui.Color, [], 'Mk', [lit(u8(255)), lit(u8(0)), lit(u8(0)), lit(u8(255))]).\n") with
+  | .error e => log.modify (·.push s!"FAIL std: a std.ui constructor name did not resolve: {e.render}")
+  | .ok p => check log "std: a std.ui constructor resolves by name" (p.objs.toList.any (·.1 == "t.red"))
   -- the whole library as text
   let lib := sorted Noema.Stdlib.objects
   let (ltxt, _, _) := printFile { snap := Noema.Stdlib.snapshot } lib

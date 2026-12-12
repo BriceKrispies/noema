@@ -116,12 +116,16 @@ def holeMsgsL : List Expr → List String
 end
 
 /-- The holes and refusals reachable from the roots through definitions: `(definition, messages)`.  An emitter
-calls this before emitting a root and refuses when the list is not empty. -/
+calls this before emitting a root and refuses when the list is not empty.  A root or dependency that is not in
+the snapshot is reported as `(id, ["missing:" ++ id])`: there is nothing to emit for it. -/
 def reachableHoles (s : Snapshot) (roots : List String) : List (String × List String) := Id.run do
   let mut seen : Std.HashSet String := {}
   let mut todo := roots
   let mut out : Array (String × List String) := #[]
-  for _ in [0:s.entries.length + 2] do
+  -- each step pops one id; an object pushes its dependencies once, when it is first visited, so the pops are at
+  -- most the roots plus every dependency edge of the snapshot, and the walk always ends before the fuel does
+  let fuel := roots.length + s.entries.foldl (fun n (_, o) => n + o.deps.length) 0 + 1
+  for _ in [0:fuel] do
     match todo with
     | [] => break
     | x :: rest =>
@@ -136,7 +140,7 @@ def reachableHoles (s : Snapshot) (roots : List String) : List (String × List S
           if !ms.isEmpty then out := out.push (x, ms)
         | _ => pure ()
         todo := o.deps.filter (fun d => !seen.contains d) ++ todo
-      | none => pure ()
+      | none => out := out.push (x, ["missing:" ++ x])
   return out.toList
 
 /-! ## The Datalog audit of the whole store -/
