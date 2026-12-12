@@ -34,6 +34,11 @@ open Noema Noema.Json
 @[extern "noema_tel_attr_num", never_extract] opaque attrNumRaw : @& String → UInt64 → IO Unit
 /-- The process memory now (WG-6711): 0 working set, 1 private bytes, 2 peak working set, 3 peak private bytes. -/
 @[extern "noema_tel_mem", never_extract] opaque memRaw : UInt8 → UInt64
+/-- Arms the recorder: records are kept in memory until `openRaw` gives them a file (WG-6760). -/
+@[extern "noema_tel_arm", never_extract] opaque armRaw : IO Bool
+@[extern "noema_tel_open", never_extract] opaque openRaw : @& String → IO Bool
+/-- The peaks (0 working set, 1 private bytes) and CPU time (2, ns) written at stop. -/
+@[extern "noema_tel_final", never_extract] opaque finalRaw : UInt8 → IO UInt64
 
 /-- Where `--telemetry` without a path writes. -/
 def defaultPath : String := "noema-telemetry.jsonl"
@@ -155,33 +160,54 @@ exports `NOEMA_RUN_DIR` so its children join.  Best effort: a journal that canno
 def recordJournal (run : Option String) (rest : List String) (k : List String → IO UInt32) : IO UInt32 := do
   let some root ← Journal.runsDir | k rest
   let proc ← Journal.processName
+  -- the run folder: a process with NOEMA_RUN_DIR (or --telemetry-run=ID naming an existing folder) joins it; any other
+  -- process is top level and starts one.  Only the reservation (folder and lock) is on this thread.
   let envDir := ((← IO.getEnv "NOEMA_RUN_DIR").filter (!·.isEmpty)).map FilePath.mk
-  let fr : Option FilePath × Bool ← match envDir, run with
-    | some d, _ => pure (some d, false)
-    | none, some id => do
+  let mut folder : Option FilePath := none
+  let mut top := false
+  let mut start : J := J.obj []
+  match envDir with
+  | some d => folder := some d
+  | none =>
+    match run with
+    | some id =>
       let f := root / id
-      pure (if ← f.isDir then (some f, false) else (none, false))
-    | none, none => do
-      let r ← try (some <$> Journal.beginRun root ((← IO.appPath).toString :: rest) (Journal.pidRaw ()))
-        catch _ => pure none
-      pure (r.map (·.1), true)
-  let (folder, top) := fr
-  let started ← match folder with
-    | none => pure false
-    | some f => do
-      match ← (try Journal.joinFile f proc catch _ => pure none) with
-      | none => pure false
-      | some file =>
-        setRunRaw (f.fileName.getD "")
-        try startRaw file.toString catch _ => pure false
+      if ← f.isDir then folder := some f
+    | none =>
+      try
+        let (f, _, st) ← Journal.reserveRun root ((← IO.appPath).toString :: rest) (Journal.pidRaw ())
+        folder := some f
+        top := true
+        start := st
+      catch _ => pure ()
+  let some f := folder | k rest
   if top then
-    if let some f := folder then
-      try Journal.setEnvRaw "NOEMA_RUN_DIR" f.toString catch _ => pure ()
+    try Journal.setEnvRaw "NOEMA_RUN_DIR" f.toString catch _ => pure ()
+  -- the recorder is armed here, so records from now on are kept in memory; the trace file and (top level) retention
+  -- run on a background task, which the exit waits for
+  setRunRaw (f.fileName.getD "")
+  let armed ← try armRaw catch _ => pure false
+  let keep ← if top then some <$> Journal.keepCount else pure none
+  let task ← IO.asTask (Journal.startBackground root keep f proc (fun file => openRaw file.toString))
   let finish (code : UInt32) : IO Unit := do
-    if started then stopRaw
-    if top then
-      if let some f := folder then
-        try Journal.finishRun f code catch _ => pure ()
+    -- the exit waits for the background start (worst case: the process ends before the trace is open)
+    let opened : Option String ← match ← IO.wait task with
+      | .ok r => pure r
+      | .error _ => pure none
+    if armed then stopRaw
+    let ws ← finalRaw 0
+    let priv ← finalRaw 1
+    let cpu ← finalRaw 2
+    match opened with
+    | none => pure ()
+    | some name =>
+      if top then
+        let own : Journal.ProcSummary := { file := name, peakWs := ws.toNat, peakPrivate := priv.toNat, cpuNs := cpu.toNat, clean := true }
+        try Journal.finishRun f start code (some own) catch _ => pure ()
+      else
+        try Journal.recordStop f name ws.toNat priv.toNat cpu.toNat catch _ => pure ()
+    if top && opened.isNone then
+      try Journal.finishRun f start code none catch _ => pure ()
   let code ← try k rest catch e => do finish 1; throw e
   finish code
   pure code
